@@ -77,12 +77,17 @@ jobs:
               - *shared
               - 'scripts/e2e/machines-guest-services.mjs'
               - 'scripts/e2e/qemu-vnet.mjs'
+              - 'scripts/e2e/tinyemu-9p.mjs'
+              - 'scripts/e2e/v86-audio.mjs'
+              - 'scripts/e2e/v86-vsock.mjs'
+              - 'vendor/v86/**'
               - 'js/apps/machines/**'
               - 'js/wasm-worker/**'
               - 'js/wasm-canvas.js'
               - 'js/network/**'
               - 'js/vnet/**'
               - 'vendor/qemu/**'
+              - 'vendor/tinyemu/**'
 
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against
   # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct.iso).
@@ -170,6 +175,22 @@ jobs:
             https://i.copy.sh/buildroot-bzimage68.bin
           echo "507a759c70ab7a490a233be454d0b5b88bc667956a410b531cb4edc091e2eb1c  scripts/e2e/.cache/buildroot-bzimage68.bin" \
             | sha256sum -c -
+      # The 720 KB FreeDOS floppy for the v86 audio e2e (#727) — same
+      # cache-or-pinned-fetch shape as the Buildroot image above.
+      - name: Cache FreeDOS guest image
+        id: freedos-image
+        uses: actions/cache@v4
+        with:
+          path: scripts/e2e/.cache/freedos722.img
+          key: freedos722-8ecc7604
+      - name: Fetch FreeDOS guest image
+        if: steps.freedos-image.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p scripts/e2e/.cache
+          curl -fsSL --retry 3 -o scripts/e2e/.cache/freedos722.img \
+            https://i.copy.sh/freedos722.img
+          echo "8ecc7604d4c17c16e136d219a92e64747196d9ae044690e90be9ca0468b1ff12  scripts/e2e/.cache/freedos722.img" \
+            | sha256sum -c -
       - name: Start dev server
         run: |
           python3 dev-server.py 8931 &
@@ -183,6 +204,23 @@ jobs:
       # under vendor/qemu/), so no image cache/fetch step is needed.
       - name: Run qemu vnet e2e
         run: SHOT_DIR=shots node scripts/e2e/qemu-vnet.mjs 8931
+      # TinyEMU native virtio-9p → pc VFS + DHCP lease (#658) — fully vendored
+      # (engine + riscv64 guest under vendor/tinyemu/), no cache/fetch needed.
+      - name: Run tinyemu 9p e2e
+        run: SHOT_DIR=shots node scripts/e2e/tinyemu-9p.mjs 8931
+      # v86 audio bus mirror (#727): FreeDOS bell → PIT/gate events reach the
+      # main-thread bridge (asserted via the cb.machines.audioDebug channel).
+      - name: Run v86 audio e2e
+        run: SHOT_DIR=shots node scripts/e2e/v86-audio.mjs 8931
+      # v86 /Ctl over virtio-vsock (#708): build the i686 pcctl client, then a
+      # guest drives the desktop (clipset + open calc) over vsock with no NIC.
+      # Reuses the cached Buildroot 6.8 image (its kernel has CONFIG_VIRTIO_VSOCKETS).
+      - name: Build i686 pcctl (vsock guest client)
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc-multilib
+          gcc -m32 -static -Os -o scripts/e2e/.cache/pcctl vendor/qemu/guest/pcctl.c
+      - name: Run v86 vsock e2e
+        run: SHOT_DIR=shots node scripts/e2e/v86-vsock.mjs 8931
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

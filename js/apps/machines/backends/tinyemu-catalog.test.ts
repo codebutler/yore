@@ -17,3 +17,11 @@ test("profiles have unique ids and required fields", () => {
     expect(p.config.cmdline).toContain("console=hvc0");
   }
 });
+
+test("the riscv64 profile enables the native pc-VFS virtio-9p device (#658)", () => {
+  const p = TINYEMU_PROFILES.find((p) => p.id === "tinyemu-linux-riscv64");
+  expect(p?.config.pcVfs9p).toBe(true);
+  // networking stays on too — DHCP lease + internet egress; the 9p mount no
+  // longer depends on it.
+  expect(p?.config.net).toBe(true);
+});

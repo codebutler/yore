@@ -225,8 +225,14 @@ self.onmessage = async (e) => {
         // "virtio"); default to a ne2k otherwise. We omit any `relay_url`, so
         // v86 builds the NIC but no built-in relay — frames flow over the
         // net0-send/net0-receive bus to the host, which bridges them onto vnet.
-        const { net_device_type, pc_vfs_9p, pc_vfs_9p_extra, virtio_serial, ...restConfig } =
-          m.config || {};
+        const {
+          net_device_type,
+          pc_vfs_9p,
+          pc_vfs_9p_extra,
+          virtio_serial,
+          ctlVsock,
+          ...restConfig
+        } = m.config || {};
         // Forward every raw 9P T-message frame from a guest virtio-9p device to
         // the host (where pc's shared 9P server + VFS live), tagging it with the
         // device index `dev` so the host routes it to the right per-device
@@ -268,6 +274,10 @@ self.onmessage = async (e) => {
         const virtioConsoleConfig = virtio_serial
           ? { virtio_console: { ports: [{ console: true }, { name: "org.qemu.guest_agent.0" }] } }
           : {};
+        // virtio-vsock /Ctl (#708): the patched libv86's VirtioVsock is a dumb
+        // packet pipe (guest cid 3); the whole STREAM protocol runs host-side
+        // in VsockMux — the same split as the qemu backend's C device.
+        const vsockConfig = ctlVsock ? { virtio_vsock: true } : {};
         // Restore a saved snapshot via the `initial_state` config option (not a
         // manual `restore_state` after construction). The V86 constructor
         // instantiates its wasm ASYNCHRONOUSLY — `emulator.v86` isn't set until
@@ -294,6 +304,7 @@ self.onmessage = async (e) => {
           ...fs9pConfig,
           ...extra9pConfig,
           ...virtioConsoleConfig,
+          ...vsockConfig,
         });
         // Forward guest NIC frames to the host (which bridges them onto vnet).
         // COPY the frame instead of transferring its buffer: v86's ne2k hands
@@ -307,6 +318,35 @@ self.onmessage = async (e) => {
         emulator.add_listener("net0-send", (frame) => {
           self.postMessage({ type: "net-send", frame: new Uint8Array(frame) });
         });
+        // Audio bus mirror (#727): the SB16 + PC-speaker devices are fully
+        // emulated HERE, but v86's own SpeakerAdapter is a no-op in a worker
+        // (`typeof window` guard) — forward their bus events to the host's
+        // v86-audio-bridge. dac-send-data's [left, right] Float32Arrays are
+        // fresh JS-heap blocks the SB16 itself marks transferable (NOT wasm
+        // heap views like net0-send's frames), so transferring is safe.
+        emulator.add_listener("dac-send-data", (d) => {
+          self.postMessage({ type: "audio", ev: "dac-send-data", data: d }, [
+            d[0].buffer,
+            d[1].buffer,
+          ]);
+        });
+        for (const ev of [
+          "dac-enable",
+          "dac-disable",
+          "dac-tell-sampling-rate",
+          "pcspeaker-enable",
+          "pcspeaker-disable",
+          "pcspeaker-update",
+        ]) {
+          emulator.add_listener(ev, (data) => self.postMessage({ type: "audio", ev, data }));
+        }
+        // Guest→host raw vsock packets (#708). The device copies each packet
+        // out of the virtqueue into a fresh Uint8Array — transfer is safe.
+        if (ctlVsock) {
+          emulator.add_listener("virtio-vsock-tx", (packet) => {
+            self.postMessage({ type: "vsock-out", packet }, [packet.buffer]);
+          });
+        }
         // Expose UART 1 (COM2, guest /dev/ttyS1) to the host as a byte channel
         // — the qemu-guest-agent transport (#436). v86 raises one bus event
         // per OUTPUT byte; batch a burst into a single "serial-out" message
@@ -412,6 +452,15 @@ self.onmessage = async (e) => {
     case "vserial-in":
       // Host→guest bytes on a named virtio-serial port (#642).
       emulator?.bus?.send(`virtio-console${m.port}-input-bytes`, m.data);
+      break;
+    case "audio-send":
+      // Host audio bridge → emulator bus (#727): the SpeakerAdapter handshake
+      // ("speaker-has-initialized") and the SB16 DMA pump ("dac-request-data").
+      emulator?.bus?.send(m.ev, m.data);
+      break;
+    case "vsock-in":
+      // Host→guest raw vsock packet from the VsockMux (#708).
+      emulator?.bus?.send("virtio-vsock-rx", m.packet);
       break;
     case "9p-reply": {
       // Host's R-message for a forwarded virtio-9p request (#428-B).

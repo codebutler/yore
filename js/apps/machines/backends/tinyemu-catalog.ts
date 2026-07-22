@@ -18,9 +18,13 @@ export interface TinyEmuConfig {
   ramMB: number;
   /** kernel command line */
   cmdline: string;
-  /** enable the virtio NIC, bridged onto pc's js/vnet LAN (the guest DHCPs and
-   *  mounts pc's VFS at /mnt/pc over 9P — see the rootfs rcS) */
+  /** enable the virtio NIC, bridged onto pc's js/vnet LAN (the guest gets a
+   *  DHCP lease from the gateway — see the rootfs init) */
   net?: boolean;
+  /** enable the native virtio-9p pc-VFS device (#658): mount tag "pcvfs",
+   *  raw 9P frames bridged straight to pc's shared 9P server — the guest
+   *  mounts /mnt/pc with trans=virtio, no network in the path */
+  pcVfs9p?: boolean;
 }
 
 export const TINYEMU_PROFILES: Profile[] = [
@@ -28,12 +32,13 @@ export const TINYEMU_PROFILES: Profile[] = [
     id: "tinyemu-linux-riscv64",
     name: "Linux (RISC-V 64)",
     description:
-      "TinyEMU — riscv64 busybox, text console + network. ~100 KB engine, sub-second boot.",
+      "TinyEMU — riscv64 busybox, text console, network + pc files at /mnt/pc. ~100 KB engine, sub-second boot.",
     icon: "px-linux",
     config: {
       ramMB: 256,
       cmdline: "console=hvc0 root=/dev/vda rw",
       net: true,
+      pcVfs9p: true,
     } satisfies TinyEmuConfig,
   },
 ];

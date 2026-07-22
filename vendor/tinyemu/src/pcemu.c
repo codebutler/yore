@@ -39,6 +39,9 @@ extern void console_get_size(int *pw, int *ph);
 /* guest → host: a frame the emulated NIC wants to transmit. Set as the
    EthernetDevice's write_packet; pclib.js forwards it to the worker. */
 extern void net_recv_packet(EthernetDevice *bs, const uint8_t *buf, int len);
+/* provided by the virtio-9p-proxy patch (virtio.c): forget the raw-9P proxy
+   device so late host replies drop instead of touching a dead machine. */
+extern void pc_9p_proxy_detach(void);
 
 /* ------------------------------------------------------------------ */
 /* console fifo (guest input) — same ring as upstream jsemu.c          */
@@ -228,7 +231,8 @@ static BOOL vm_paused;
 #define PACK_KERNEL "/pack/kernel.bin"
 #define PACK_DRIVE  "/pack/root.bin"
 
-static VirtMachine *build_machine(int ram_mb, const char *cmdline, int net_enabled)
+static VirtMachine *build_machine(int ram_mb, const char *cmdline,
+                                  int net_enabled, int fs_enabled)
 {
     VirtMachineParams *p;
     VirtMachine *m;
@@ -274,6 +278,17 @@ static VirtMachine *build_machine(int ram_mb, const char *cmdline, int net_enabl
         net->opaque = NULL;
         p->tab_eth[0].net = net;
         p->eth_count = 1;
+    }
+
+    /* Native virtio-9p → pc VFS (#658): a raw-passthrough 9P device (mount
+       tag "pcvfs"). fs_dev = NULL selects the proxy mode added by the
+       virtio-9p-proxy patch — T-messages ship to the host, which answers
+       from pc's shared 9P/VFS server; no FSDevice, no guest networking
+       needed. The guest mounts it with trans=virtio (see guest-init.sh). */
+    if (fs_enabled) {
+        p->tab_fs[0].tag = strdup("pcvfs");
+        p->tab_fs[0].fs_dev = NULL;
+        p->fs_count = 1;
     }
 
     p->console = console_init();
@@ -343,9 +358,9 @@ void virt_machine_run(void *opaque)
 
 /* called from JS — boot a fresh riscv64 machine */
 EMSCRIPTEN_KEEPALIVE
-int pc_vm_start(int ram_mb, const char *cmdline, int net_enabled)
+int pc_vm_start(int ram_mb, const char *cmdline, int net_enabled, int fs_enabled)
 {
-    VirtMachine *m = build_machine(ram_mb, cmdline, net_enabled);
+    VirtMachine *m = build_machine(ram_mb, cmdline, net_enabled, fs_enabled);
     if (!m)
         return -1;
     global_vm = m;
@@ -363,14 +378,15 @@ void pc_vm_resume(void) { vm_paused = FALSE; }
 /* reset = tear the machine down and rebuild it from the pristine MEMFS
    image (the block device is copy-on-write, so this is a clean boot). */
 EMSCRIPTEN_KEEPALIVE
-int pc_vm_reset(int ram_mb, const char *cmdline, int net_enabled)
+int pc_vm_reset(int ram_mb, const char *cmdline, int net_enabled, int fs_enabled)
 {
     VirtMachine *old = global_vm;
     VirtMachine *m;
     global_vm = NULL; /* stop the run loop of the old instance */
+    pc_9p_proxy_detach(); /* drop in-flight host 9P replies for the old machine */
     if (old)
         virt_machine_end(old);
-    m = build_machine(ram_mb, cmdline, net_enabled);
+    m = build_machine(ram_mb, cmdline, net_enabled, fs_enabled);
     if (!m)
         return -1;
     global_vm = m;

@@ -367,6 +367,9 @@ export const V86_PROFILES: Profile[] = [
       },
       pc_vfs_9p: true, // pc VFS over virtio-9p (#428-B) — see buildroot above
       virtio_serial: true, // named org.qemu.guest_agent.0 port (#642) — see buildroot
+      // /Ctl over virtio-vsock (#708): this kernel carries CONFIG_VIRTIO_VSOCKETS,
+      // so the guest can drive the desktop with NO NIC in the path.
+      ctlVsock: true,
       cmdline: "tsc=reliable mitigations=off random.trust_cpu=on",
       memory_size: 134217728,
       vga_memory_size: 8388608,

@@ -33,4 +33,14 @@ mergeInto(LibraryManager.library, {
             Module.pcOnNetTx(HEAPU8.slice(buf, buf + len));
         }
     },
+
+    /* guest → host: a raw 9P T-message from the virtio-9p proxy device
+       (virtio-9p-proxy.patch, #658). Copy it out of the wasm heap; the worker
+       routes it to pc's shared 9P/VFS server on the main thread and answers
+       through the _pc_9p_reply export. */
+    fs9_pc_request: function (queue_idx, desc_idx, buf, len) {
+        if (Module.pcOn9pRequest) {
+            Module.pcOn9pRequest(queue_idx, desc_idx, HEAPU8.slice(buf, buf + len));
+        }
+    },
 });

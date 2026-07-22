@@ -25,6 +25,8 @@ import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
+import { createAudioBridge } from "./v86-audio-bridge.ts";
+import { VsockMux } from "./vsock-mux.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
 import type {
@@ -81,6 +83,10 @@ interface V86Config {
   pc_vfs_9p_extra?: boolean | { mount_tag?: string };
   // Multiport virtio-serial with a named org.qemu.guest_agent.0 port (#642).
   virtio_serial?: boolean;
+  // #708: expose /Ctl over virtio-vsock (host↔guest desktop-control socket,
+  // NIC-independent). Needs the patched libv86's VirtioVsock device + a guest
+  // kernel with CONFIG_VIRTIO_VSOCKETS (buildroot68 has it).
+  ctlVsock?: boolean;
   [key: string]: unknown;
 }
 
@@ -129,6 +135,8 @@ type WorkerToHost =
   | { type: "serial-out"; uart: number; data: Uint8Array }
   | { type: "vserial-out"; port: number; data: Uint8Array }
   | { type: "9p-request"; dev: number; id: number; bytes: Uint8Array }
+  | { type: "audio"; ev: string; data: unknown }
+  | { type: "vsock-out"; packet: Uint8Array }
   | SaveResult;
 
 export const v86Backend: Backend = {
@@ -243,6 +251,11 @@ export const v86Backend: Backend = {
     // byte channel (#436), surfaced on the VmHandle as serial(uart). Always
     // present — it's the fallback transport even when virtio-serial is enabled.
     const serialBridge = createSerialBridge(postToWorker, 1);
+    // Audio (#727): the worker mirrors the SB16/PC-speaker bus events here;
+    // the bridge plays them on the shared AudioContext and drives the SB16's
+    // pull-model DMA pump back through the worker. Always present — every x86
+    // guest has at least the PIT speaker (console bell / DOS beeps).
+    const audioBridge = createAudioBridge(postToWorker);
     // Multiport virtio-serial (#642): when the profile opts in, the guest-agent
     // channel rides a named `org.qemu.guest_agent.0` virtio-serial port instead,
     // so stock qemu-ga binds its canonical channel with no UART bridging. It's
@@ -252,6 +265,32 @@ export const v86Backend: Backend = {
     const vserialBridge = config.virtio_serial
       ? createVirtioSerialBridge(postToWorker, AGENT_PORT)
       : null;
+    // vsock /Ctl (#708): the patched libv86's VirtioVsock pipes raw vsock
+    // packets through the worker; the whole protocol runs here in VsockMux,
+    // and serveCtlVsock binds the SAME desktop-control seams the TCP
+    // transport uses — one behaviour, two transports (the qemu.ts shape).
+    // Gated per profile: only guests whose kernel carries the vsock driver
+    // set config.ctlVsock.
+    const vsockMux = config.ctlVsock
+      ? new VsockMux({
+          send: (packet) => worker.postMessage({ type: "vsock-in", packet }, [packet.buffer]),
+        })
+      : null;
+    let stopCtlVsock: (() => void) | null = null;
+    if (vsockMux) {
+      // Bind /Ctl asynchronously (the seams pull in the desktop app graph);
+      // the guest can't connect until it's booted, well after this resolves.
+      // The catch matters: a failed import here would otherwise silently leave
+      // every guest connection answered with RST and nothing in the console.
+      void Promise.all([
+        import("../../../guest-ctl/vsock.ts"),
+        import("../../../guest-services.ts"),
+      ])
+        .then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
+          stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());
+        })
+        .catch((e) => console.warn("[machines] v86 vsock /Ctl bind failed:", e));
+    }
     // virtio-9p bridges keyed by device index (dev): 0 = the primary pc_vfs_9p
     // device, 1+ = each additional pc-VFS device (#643). Each gets its own cid
     // so fid namespaces never collide across devices/transports.
@@ -302,6 +341,14 @@ export const v86Backend: Backend = {
           break;
         case "serial-out":
           if (m.uart === serialBridge.uart) serialBridge.deliver(m.data);
+          break;
+        case "audio":
+          // Mirrored SB16 / PC-speaker bus event (#727).
+          audioBridge.deliver(m.ev, m.data);
+          break;
+        case "vsock-out":
+          // Guest→host raw vsock packet → the /Ctl mux (#708).
+          vsockMux?.deliver(m.packet);
           break;
         case "vserial-out":
           // Guest→host bytes on the named virtio-serial agent port (#642).
@@ -505,7 +552,12 @@ export const v86Backend: Backend = {
       // Virtual hardware shown as status-bar indicators: an IDE hard disk, the
       // ATAPI optical drive (always present — insertCd targets it), and the
       // emulated NIC bridged onto the vnet LAN.
-      devices: [{ kind: "hdd" }, { kind: "cdrom" }, { kind: "network" }] as MachineDevice[],
+      devices: [
+        { kind: "hdd" },
+        { kind: "cdrom" },
+        { kind: "network" },
+        { kind: "audio", label: "Sound Blaster 16 + PC speaker" },
+      ] as MachineDevice[],
       pause() {
         worker.postMessage({ type: "pause" });
       },
@@ -544,6 +596,9 @@ export const v86Backend: Backend = {
       async destroy() {
         // Drop late 9P replies from every device once the VM is going away.
         for (const bridge of ninepBridges.values()) bridge.close();
+        audioBridge.destroy();
+        stopCtlVsock?.();
+        vsockMux?.destroy();
         try {
           netPort?.detach();
         } catch {

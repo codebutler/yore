@@ -1,5 +1,18 @@
+diff --git a/Makefile b/Makefile
+index 5132d223..3e34dd31 100644
+--- a/Makefile
++++ b/Makefile
+@@ -81,7 +81,7 @@ CARGO_FLAGS=$(CARGO_FLAGS_SAFE) -C target-feature=+bulk-memory -C target-feature
+ CORE_FILES=cjs.js const.js io.js main.js lib.js buffer.js ide.js pci.js floppy.js \
+ 	   dma.js pit.js vga.js ps2.js rtc.js uart.js vmware.js \
+ 	   acpi.js iso9660.js \
+-	   state.js ne2k.js sb16.js virtio.js virtio_console.js virtio_net.js virtio_balloon.js \
++	   state.js ne2k.js sb16.js virtio.js virtio_console.js virtio_vsock.js virtio_net.js virtio_balloon.js \
+ 	   bus.js log.js cpu.js \
+ 	   elf.js kernel.js
+ LIB_FILES=9p.js filesystem.js marshall.js
 diff --git a/lib/9p.js b/lib/9p.js
-index 246e108..848887a 100644
+index 246e1084..848887a4 100644
 --- a/lib/9p.js
 +++ b/lib/9p.js
 @@ -87,21 +87,51 @@ function range(size)
@@ -193,20 +206,21 @@ index 246e108..848887a 100644
      this.virtqueue = this.virtio.queues[0];
  }
 diff --git a/src/browser/starter.js b/src/browser/starter.js
-index 4e8a3eb..94259d3 100644
+index 4e8a3eb1..32e646ff 100644
 --- a/src/browser/starter.js
 +++ b/src/browser/starter.js
-@@ -245,6 +245,9 @@ V86.prototype.continue_init = async function(emulator, options)
+@@ -245,6 +245,10 @@ V86.prototype.continue_init = async function(emulator, options)
      settings.cpuid_level = options.cpuid_level;
      settings.virtio_balloon = options.virtio_balloon;
      settings.virtio_console = !!options.virtio_console;
++    settings.virtio_vsock = !!options.virtio_vsock;
 +    // Optional per-port descriptors for the virtio-console device (named ports,
 +    // e.g. org.qemu.guest_agent.0). See VirtioConsole for the shape.
 +    settings.virtio_console_ports = (options.virtio_console && options.virtio_console.ports) || null;
  
      const relay_url = options.network_relay_url || options.net_device && options.net_device.relay_url;
      if(relay_url)
-@@ -479,6 +482,20 @@ V86.prototype.continue_init = async function(emulator, options)
+@@ -479,6 +483,20 @@ V86.prototype.continue_init = async function(emulator, options)
      add_file("bzimage", options.bzimage);
      add_file("initrd", options.initrd);
  
@@ -228,28 +242,30 @@ index 4e8a3eb..94259d3 100644
      {
          settings.handle9p = options.filesystem.handle9p;
 diff --git a/src/cpu.js b/src/cpu.js
-index bd61d30..0e3eda7 100644
+index bd61d307..e2e62c4b 100644
 --- a/src/cpu.js
 +++ b/src/cpu.js
-@@ -32,7 +32,7 @@ import { IDEController } from "./ide.js";
+@@ -32,7 +32,8 @@ import { IDEController } from "./ide.js";
  import { VirtioNet } from "./virtio_net.js";
  import { VGAScreen } from "./vga.js";
  import { VirtioBalloon } from "./virtio_balloon.js";
 -import { Virtio9p, Virtio9pHandler, Virtio9pProxy } from "../lib/9p.js";
++import { VirtioVsock } from "./virtio_vsock.js";
 +import { Virtio9p, Virtio9pHandler, Virtio9pProxy, slot_for_9p_device } from "../lib/9p.js";
  
  import { load_kernel } from "./kernel.js";
  
-@@ -567,6 +567,8 @@ CPU.prototype.get_state = function()
+@@ -567,6 +568,9 @@ CPU.prototype.get_state = function()
      state[87] = this.fpu_status_word;
      state[88] = this.mxcsr;
      state[89] = this.devices.vmware;
 +    state[90] = this.devices.virtio_9p_extra ?
 +        this.devices.virtio_9p_extra.map(dev => dev.get_state()) : [];
++    state[91] = this.devices.virtio_vsock;
  
      return state;
  };
-@@ -731,10 +733,17 @@ CPU.prototype.set_state = function(state)
+@@ -731,10 +735,18 @@ CPU.prototype.set_state = function(state)
      this.devices.uart1 && this.devices.uart1.set_state(state[79]);
      this.devices.uart2 && this.devices.uart2.set_state(state[80]);
      this.devices.uart3 && this.devices.uart3.set_state(state[81]);
@@ -258,6 +274,7 @@ index bd61d30..0e3eda7 100644
      this.devices.virtio_net && this.devices.virtio_net.set_state(state[83]);
      this.devices.virtio_balloon && this.devices.virtio_balloon.set_state(state[84]);
      this.devices.vmware && state[89] && this.devices.vmware.set_state(state[89]);
++    this.devices.virtio_vsock && state[91] && this.devices.virtio_vsock.set_state(state[91]);
 +    if(this.devices.virtio_9p_extra && state[90])
 +    {
 +        for(let i = 0; i < this.devices.virtio_9p_extra.length && i < state[90].length; ++i)
@@ -268,7 +285,7 @@ index bd61d30..0e3eda7 100644
  
      this.fw_value = state[62];
  
-@@ -934,6 +943,13 @@ CPU.prototype.reboot_internal = function()
+@@ -934,10 +946,21 @@ CPU.prototype.reboot_internal = function()
      {
          this.devices.virtio_9p.reset();
      }
@@ -282,7 +299,15 @@ index bd61d30..0e3eda7 100644
      if(this.devices.virtio_console)
      {
          this.devices.virtio_console.reset();
-@@ -1219,19 +1235,34 @@ CPU.prototype.init = function(settings, device_bus)
+     }
++    if(this.devices.virtio_vsock)
++    {
++        this.devices.virtio_vsock.reset();
++    }
+     if(this.devices.virtio_net)
+     {
+         this.devices.virtio_net.reset();
+@@ -1219,19 +1242,40 @@ CPU.prototype.init = function(settings, device_bus)
  
          if(settings.fs9p)
          {
@@ -318,11 +343,17 @@ index bd61d30..0e3eda7 100644
          {
 -            this.devices.virtio_console = new VirtioConsole(this, device_bus);
 +            this.devices.virtio_console = new VirtioConsole(this, device_bus, settings.virtio_console_ports);
++        }
++        if(settings.virtio_vsock)
++        {
++            // pc (#708): host↔guest AF_VSOCK packet pipe (guest cid 3); the
++            // stream protocol lives host-side (VsockMux).
++            this.devices.virtio_vsock = new VirtioVsock(this, device_bus);
          }
          if(settings.virtio_balloon)
          {
 diff --git a/src/virtio_console.js b/src/virtio_console.js
-index 9762ed4..010fd5f 100644
+index 9762ed44..010fd5f5 100644
 --- a/src/virtio_console.js
 +++ b/src/virtio_console.js
 @@ -25,14 +25,24 @@ const VIRTIO_CONSOLE_F_EMERG_WRITE    = 2;
@@ -395,3 +426,181 @@ index 9762ed4..010fd5f 100644
  };
  
  VirtioConsole.prototype.reset = function() {
+diff --git a/src/virtio_vsock.js b/src/virtio_vsock.js
+new file mode 100644
+index 00000000..55da6bc8
+--- /dev/null
++++ b/src/virtio_vsock.js
+@@ -0,0 +1,172 @@
++import { VirtIO, VIRTIO_F_VERSION_1 } from "./virtio.js";
++
++// For Types Only
++import { CPU } from "./cpu.js";
++import { BusConnector } from "./bus.js";
++
++// virtio-vsock (device id 19) — pc addition (#708), the JS analog of the
++// qemu-wasm backend's hw/virtio/virtio-vsock-wasm.c: a DUMB packet pipe.
++// The device runs the guest's three virtqueues (0 = rx, 1 = tx, 2 = event)
++// and shuttles RAW vsock packets (44-byte virtio_vsock_hdr + payload)
++// between the guest and the host bus:
++//
++//   guest → host: every tx-queue buffer is forwarded verbatim as a
++//                 "virtio-vsock-tx" bus event.
++//   host → guest: "virtio-vsock-rx" bus events are written into posted
++//                 rx-queue buffers — one packet per buffer (the mainline
++//                 guest posts single 4 KiB buffers; the host caps packet
++//                 payloads accordingly). Packets arriving while no buffer
++//                 is posted are queued and drained on the next rx kick.
++//
++// ALL protocol (handshake, credit flow control, SHUTDOWN/RST) lives on the
++// host in pc's VsockMux — unit-tested, shared with the qemu backend. The
++// guest CID is fixed at 3 (VMADDR_CID_HOST=2 is the host), served from the
++// device config space as a u64.
++//
++// https://docs.oasis-open.org/virtio/virtio/v1.2/csd01/virtio-v1.2-csd01.html#x1-4400002
++
++const VSOCK_GUEST_CID = 3;
++
++/**
++ * @constructor
++ *
++ * @param {CPU} cpu
++ * @param {BusConnector} bus
++ */
++export function VirtioVsock(cpu, bus)
++{
++    /** @const @type {BusConnector} */
++    this.bus = bus;
++
++    // Host→guest packets awaiting a posted rx buffer.
++    /** @type {Array<Uint8Array>} */
++    this.rx_pending = [];
++
++    /** @type {VirtIO} */
++    this.virtio = new VirtIO(cpu,
++    {
++        name: "virtio-vsock",
++        pci_id: 0x09 << 3,
++        device_id: 0x1053,
++        subsystem_device_id: 19,
++        common:
++        {
++            initial_port: 0xE800,
++            queues:
++            [
++                { size_supported: 32, notify_offset: 0 }, // rx
++                { size_supported: 32, notify_offset: 1 }, // tx
++                { size_supported: 8, notify_offset: 2 },  // event
++            ],
++            features:
++            [
++                VIRTIO_F_VERSION_1,
++            ],
++            on_driver_ok: () => {},
++        },
++        notification:
++        {
++            initial_port: 0xE900,
++            single_handler: false,
++            handlers:
++            [
++                // rx kick: the guest posted fresh buffers — drain anything
++                // that arrived while the queue was empty.
++                (queue_id) =>
++                {
++                    this.FlushPending();
++                },
++                // tx kick: forward each raw packet to the host.
++                (queue_id) =>
++                {
++                    const queue = this.virtio.queues[queue_id];
++                    while(queue.has_request())
++                    {
++                        const bufchain = queue.pop_request();
++                        const buffer = new Uint8Array(bufchain.length_readable);
++                        bufchain.get_next_blob(buffer);
++                        this.bus.send("virtio-vsock-tx", buffer);
++                        this.Ack(queue_id, bufchain);
++                    }
++                },
++                // event kick: buffers for transport-reset events; nothing to
++                // do until the device ever needs to raise one.
++                (queue_id) => {},
++            ],
++        },
++        isr_status:
++        {
++            initial_port: 0xE700,
++        },
++        device_specific:
++        {
++            initial_port: 0xE600,
++            struct:
++            [
++                {
++                    bytes: 4,
++                    name: "guest_cid_low",
++                    read: () => VSOCK_GUEST_CID,
++                    write: data => { /* read only */ },
++                },
++                {
++                    bytes: 4,
++                    name: "guest_cid_high",
++                    read: () => 0,
++                    write: data => { /* read only */ },
++                },
++            ],
++        },
++    });
++
++    // host → guest: one raw vsock packet (hdr + payload).
++    this.bus.register("virtio-vsock-rx", function(data)
++    {
++        this.rx_pending.push(new Uint8Array(data));
++        this.FlushPending();
++    }, this);
++}
++
++VirtioVsock.prototype.FlushPending = function()
++{
++    const queue = this.virtio.queues[0];
++    if(!queue.is_configured())
++    {
++        return;
++    }
++    while(this.rx_pending.length && queue.has_request())
++    {
++        const bufchain = queue.pop_request();
++        const packet = this.rx_pending.shift();
++        bufchain.set_next_blob(packet);
++        queue.push_reply(bufchain);
++    }
++    queue.flush_replies();
++};
++
++VirtioVsock.prototype.Ack = function(queue_id, bufchain)
++{
++    bufchain.set_next_blob(new Uint8Array(0));
++    this.virtio.queues[queue_id].push_reply(bufchain);
++    this.virtio.queues[queue_id].flush_replies();
++};
++
++VirtioVsock.prototype.get_state = function()
++{
++    const state = [];
++    state[0] = this.virtio;
++    state[1] = this.rx_pending;
++    return state;
++};
++
++VirtioVsock.prototype.set_state = function(state)
++{
++    this.virtio.set_state(state[0]);
++    this.rx_pending = state[1] || [];
++};
++
++VirtioVsock.prototype.reset = function()
++{
++    this.rx_pending = [];
++    this.virtio.reset();
++};

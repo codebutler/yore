@@ -1,0 +1,19 @@
+#!/bin/sh
+# busybox udhcpc event script for the TinyEMU guest (#658) — written to
+# /etc/udhcpc.script in the rootfs by fetch-guest.sh (guest-init.sh passes it
+# via `udhcpc -s`). The minimal bound/renew/deconfig handling: address +
+# default route from the vnet gateway's DHCP lease.
+
+case "$1" in
+  deconfig)
+    ifconfig "$interface" 0.0.0.0
+    ;;
+  bound | renew)
+    ifconfig "$interface" "$ip" netmask "${subnet:-255.255.255.0}"
+    if [ -n "$router" ]; then
+      route del default 2>/dev/null
+      route add default gw "$router" dev "$interface" 2>/dev/null
+    fi
+    ;;
+esac
+exit 0

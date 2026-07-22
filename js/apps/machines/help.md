@@ -63,10 +63,12 @@ lightweight alternative to QEMU's RISC-V machine: a ~100 KB engine (versus
 QEMU's ~11 MB) that boots a busybox Linux to an interactive shell in about a
 second. Instead of a graphical framebuffer it presents a **text console** —
 click the terminal and type. Use pause/reset/power from the toolbar like any
-other machine. It joins the desktop's virtual network and **mounts pc's files
-at `/mnt/pc`** (9P over the gateway) automatically, just like the QEMU machines.
-It boots fresh each time (there's no saved-state in this first cut); it's here
-mainly to show how far a minimal emulator gets.
+other machine. pc's files are **mounted at `/mnt/pc` automatically over native
+virtio-9p** — a direct device-to-desktop bridge, so your files are there even
+with networking off. The guest also joins the desktop's virtual network with
+its own DHCP lease, so several TinyEMU machines can run side by side. It boots
+fresh each time (there's no saved-state in this first cut); it's here mainly
+to show how far a minimal emulator gets.
 
 ## Disk images
 
@@ -115,6 +117,16 @@ TCP/IP control panel for its IP) offers services any guest OS can use:
   printf 'OPEN 4\ncalc' | nc <gateway> 1024      # open the Calculator
   printf 'NOTIFY 5\nhello' | nc <gateway> 1024   # post a toast
   printf 'CLIPGET 0\n' | nc <gateway> 1024       # read the clipboard
+  ```
+
+  Desktop control is **also available over virtio-vsock** — no NIC or DHCP
+  needed — on guests whose kernel has vsock (the Buildroot Linux machine
+  does). The same verbs, addressed to the host at CID 2, port 1024; the
+  bundled `pcctl` client is the easy way:
+
+  ```
+  pcctl open calc         # open the Calculator (over vsock, network-free)
+  pcctl clipset "hello"   # set the desktop clipboard
   ```
 
 Guests can also reach each other — every running machine (and the Linux

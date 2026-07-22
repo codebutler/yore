@@ -31,6 +31,14 @@ v86 exposes device capabilities the prebuilt bundle can't reach:
   fs9p-rooted guest (Arch) can't also mount pc's VFS. Our patch adds a
   per-device mount tag and distinct PCI slots so multiple virtio-9p devices
   coexist.
+- **virtio-vsock device** (#708) — the stock bundle has no vsock device at all.
+  Our patch adds `src/virtio_vsock.js` (device id 19, guest cid 3, rx/tx/event
+  vqs), registered in `cpu.js` behind a `virtio_vsock: true` starter option. It
+  is a DUMB packet pipe — raw vsock packets shuttle over the `virtio-vsock-tx` /
+  `virtio-vsock-rx` bus events; the whole STREAM protocol runs host-side in
+  pc's `VsockMux` (the same split as the qemu-wasm C device). This gives a guest
+  a NIC-independent `/Ctl` desktop-control socket (`pcctl open`, clipboard,
+  notify), so it can drive the desktop with networking off.
 
 See `V86-PATCH.md` for the full story (root cause, the exact JS seams, why the
 prebuilt bundle can't reach these) and `patches/pc-virtio-devices.patch` for the

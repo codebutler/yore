@@ -18,6 +18,7 @@ import type {
 } from "../../lib/toy-shell-types.ts";
 import { importCss } from "../../css-import.ts";
 import { createGame as createGameRaw } from "./game.ts";
+import { createEl, wrapEl, wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
 
 const ToyShell = ToyShellRaw as unknown as ToyShellModule;
 const createGame = createGameRaw as unknown as CreateGameFn;
@@ -35,13 +36,15 @@ export function create() {
   let win: HTMLElement | null = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let scoreEl: HTMLElement | null = null;
-  let livesEl: HTMLElement | null = null;
+  let scoreEl: El | null = null;
+  let livesEl: El | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID) as unknown as HTMLElement | null;
-    return !!(w && !w.classList.contains("minimized"));
+    const w = getSingletonWindow(APP_ID);
+    if (!w) return false;
+    const winEl = wrapUnknown(w);
+    return !winEl.hasClass("minimized");
   }
 
   async function show(): Promise<void> {
@@ -73,8 +76,8 @@ export function create() {
   }
 
   function applyState(state: ToyGameState): void {
-    if (scoreEl) scoreEl.textContent = "SCORE " + state.score;
-    if (livesEl) livesEl.textContent = "LIVES " + state.lives;
+    if (scoreEl) scoreEl.text("SCORE " + state.score);
+    if (livesEl) livesEl.text("LIVES " + state.lives);
   }
 
   function ensureMounted(): Promise<void> {
@@ -85,18 +88,20 @@ export function create() {
   async function buildWindow(): Promise<void> {
     const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
 
-    const restartBtn = document.createElement("button");
-    restartBtn.className = "cb-toolbar-btn";
-    restartBtn.textContent = "New Game";
-    toolbar.append(restartBtn);
+    const restartBtn = createEl("button");
+    restartBtn.addClass("cb-toolbar-btn");
+    restartBtn.text("New Game");
+    wrapEl(toolbar).append(restartBtn);
 
-    scoreEl = document.createElement("span");
-    scoreEl.textContent = "SCORE 0";
-    livesEl = document.createElement("span");
-    livesEl.textContent = "LIVES 3";
-    const spacer = document.createElement("span");
-    spacer.className = "spacer";
-    statusbar.append(scoreEl, spacer, livesEl);
+    scoreEl = createEl("span");
+    scoreEl.text("SCORE 0");
+    livesEl = createEl("span");
+    livesEl.text("LIVES 3");
+    const spacer = createEl("span");
+    spacer.addClass("spacer");
+    wrapEl(statusbar).append(scoreEl);
+    wrapEl(statusbar).append(spacer);
+    wrapEl(statusbar).append(livesEl);
 
     win = (await mountWindow({
       app: APP_ID,
@@ -112,7 +117,7 @@ export function create() {
       body: wrapper,
     })) as unknown as HTMLElement;
 
-    restartBtn.addEventListener("click", () => game?.restart());
+    restartBtn.on("click", () => game?.restart());
 
     host = ToyShell.makeWindowedHost({ root: area, win, pointerEvents: "auto" });
   }

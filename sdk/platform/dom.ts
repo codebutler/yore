@@ -599,6 +599,13 @@ export class El {
   hasClass(c: string): boolean {
     return this.raw.classList.contains(c);
   }
+  /** Whether the element is currently attached to a document/shadow-root tree
+   *  (`Node.isConnected`) — a live-poll loop (a lobby match-list refresh timer)
+   *  uses this to stop once its window has been torn down, without holding an
+   *  opaque top-level host handle just to ask "am I still mounted". */
+  isConnected(): boolean {
+    return this.raw.isConnected;
+  }
   /** Whether `node` is this element or a descendant of it — a containment
    *  hit-test (an outside-pointer handler checking whether a click landed
    *  inside a menu/submenu). */
@@ -965,4 +972,24 @@ export function setOpaqueWindowKeyHandler(
 export function mountToDocumentBody(el: El): Dispose {
   document.body.appendChild(el.raw);
   return () => el.remove();
+}
+
+/** Append `child` into an opaque `.hostEl()` handout (`unknown`) — the single
+ *  unavoidable unknown→`El` bridge for a driver being ported OFF `wrapUnknown`
+ *  itself (#627 Phase 3 §3's `EngineHost` consumers: the driver builds its own
+ *  subtree with `createEl`/`El` methods same as always, but never unwraps the
+ *  opaque host handle it was handed — this does that once, here, so the call
+ *  site never names `wrapUnknown`). */
+export function mountHostChild(hostEl: unknown, child: El): void {
+  wrapUnknown(hostEl).append(child);
+}
+
+/** Register a DevTools-only global hook (`window.<name> = fn`) — for the
+ *  handful of `__x`/`xHost` escape hatches documented in `js/types/globals.d.ts`
+ *  (called only from the browser console, never by typed code). The one
+ *  legitimate `window.<key> =` write a DOM-free program needs; lives here so
+ *  the call site never names `window` itself. `name` must already be declared
+ *  on the ambient `Window` interface. */
+export function setDevHook<K extends keyof Window>(name: K, fn: Window[K]): void {
+  (window as Window)[name] = fn;
 }

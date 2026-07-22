@@ -1,0 +1,260 @@
+// v86-mouse-abs.mjs — end-to-end proof of v86 seamless (absolute) mouse (#727).
+//
+// v86 emulates VMware's vmmouse absolute pointing device; the machines backend
+// now auto-switches into seamless 1:1 tracking when a guest activates it (the
+// `vmware-absolute-mouse` bus event → the host hides the cursor and forwards
+// `mouse-absolute` coords, no click-to-capture). A GUI guest activates vmmouse
+// through its X driver; the console Buildroot guest has none, so this test
+// activates it directly from userspace with a tiny helper (vmmouse-enable.c:
+// iopl(3) + the VMware backdoor port 0x5658), which is exactly what v86's device
+// decodes. Two assertions, both real hardware round-trips — no mocking:
+//   1. after the guest enables vmmouse, the HOST switches to seamless — the VM
+//      canvas cursor becomes "none" (guest → v86 device → bus event → host).
+//   2. moving the host pointer over the canvas centre lands an ABSOLUTE packet
+//      in the guest-readable queue: the helper reads it back (0..65535 range)
+//      and relays it over the vsock /Ctl clipboard; x/y must be ~mid-range
+//      (host → mouse-abs → v86 device queue → guest `in` → clipboard).
+//
+// Build the two i686 guest clients first (CI does this in its own step):
+//   gcc -m32 -static -Os -o scripts/e2e/.cache/pcctl vendor/qemu/guest/pcctl.c
+//   gcc -m32 -static -Os -o scripts/e2e/.cache/vmmouse-enable scripts/e2e/vmmouse-enable.c
+//
+// Usage: node scripts/e2e/v86-mouse-abs.mjs [port]   (dev-server.py already up)
+
+import { chromium } from "playwright";
+import { existsSync, readFileSync } from "fs";
+
+const PORT = process.argv[2] || "8938";
+const BASE = `http://localhost:${PORT}`;
+const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
+
+function fail(msg) {
+  console.error(`E2E FAIL: ${msg}`);
+  process.exit(1);
+}
+
+const b64 = (p) => {
+  const url = new URL(p, import.meta.url);
+  if (!existsSync(url)) fail(`${p} missing — build it (see header)`);
+  return readFileSync(url).toString("base64");
+};
+const pcctlB64 = b64("./.cache/pcctl");
+const vmmouseB64 = b64("./.cache/vmmouse-enable");
+
+const localImage = existsSync(new URL("./.cache/buildroot-bzimage68.bin", import.meta.url))
+  ? `${BASE}/scripts/e2e/.cache/buildroot-bzimage68.bin`
+  : null;
+if (!localImage) fail("scripts/e2e/.cache/buildroot-bzimage68.bin missing (see e2e.yml cache step)");
+
+const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+const mouseLogs = [];
+page.on("console", (m) => {
+  const t = m.text();
+  if (/machines-mouse/i.test(t)) mouseLogs.push(t);
+  if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+});
+await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+await page.evaluate(async () => {
+  localStorage["cb.machines.mouseDebug"] = "1";
+  await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
+    type: "module",
+    updateViaCache: "none",
+  });
+  await navigator.serviceWorker.ready;
+});
+await page.reload({ waitUntil: "domcontentloaded" });
+await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
+await page.evaluate(() => {
+  localStorage["cb.machines.mouseDebug"] = "1";
+});
+await page.waitForTimeout(1500);
+
+// Boot-seeded windows re-seed on a timer and sit above the manager — hard-remove
+// them from the DOM before each interaction so they can't intercept clicks.
+const nukeTips = () =>
+  page.evaluate(() => {
+    for (const w of document.querySelectorAll('.tk-window[app="tips"], .tk-window[app="stickies"]'))
+      w.remove();
+  });
+await nukeTips();
+
+// Stage both i686 clients + the run script in pc's VFS; the guest fetches them
+// through the 9p automount at /mnt. BINARY payloads use the `blob:` field (a
+// string-only `body:` would store an empty file — #730). The run script enables
+// vmmouse, reads one absolute packet back, and relays it over the vsock /Ctl
+// clipboard (the NIC-free channel proven in #708) so the host can assert it.
+await page.evaluate(
+  async ({ pcctl, vmmouse }) => {
+    const vfs = await import("/js/vfs/index.ts");
+    const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    await vfs.write("/Home/pcctl", { blob: new Blob([bytes(pcctl)]) });
+    await vfs.write("/Home/vmmouse-enable", { blob: new Blob([bytes(vmmouse)]) });
+    const script = [
+      "cp /mnt/Home/pcctl /tmp/pcctl && chmod +x /tmp/pcctl",
+      "cp /mnt/Home/vmmouse-enable /tmp/vm && chmod +x /tmp/vm",
+      // vm enables vmmouse (→ host goes seamless) then polls ~8s for a packet,
+      // writing the latest "x y buttons" it reads to /tmp/absxy.txt.
+      "/tmp/vm /tmp/absxy.txt",
+      '/tmp/pcctl clipset "MOUSEABS $(cat /tmp/absxy.txt 2>/dev/null)"',
+      "echo MOUSEABS-DONE",
+    ].join("\n");
+    await vfs.write("/Home/mabs.sh", { body: script });
+  },
+  { pcctl: pcctlB64, vmmouse: vmmouseB64 },
+);
+console.log("pcctl + vmmouse-enable + run script staged in /Home");
+
+// Boot buildroot6 (ctlVsock: true) via the real backend.
+await page.evaluate(async (imageUrl) => {
+  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const orig = v86Backend.catalog.bind(v86Backend);
+  v86Backend.catalog = () =>
+    orig().map((p) =>
+      p.id === "buildroot6"
+        ? { ...p, config: { ...p.config, bzimage: { url: imageUrl, async: false } } }
+        : p,
+    );
+  const store = await import("/js/apps/machines/store.ts");
+  await store.createVm({ name: "E2E MouseAbs", backendId: "v86", profileId: "buildroot6" });
+  const reg = await import("/js/app-registry.ts");
+  await reg.openApp("machines");
+}, localImage);
+await nukeTips();
+const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+await manager.getByText("E2E MouseAbs").first().click({ timeout: 15_000 });
+await nukeTips();
+await manager.getByText("Start", { exact: true }).click({ timeout: 15_000 });
+await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
+await page.evaluate(() => {
+  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
+    w.$root?.querySelector("canvas"),
+  );
+  if (!vm) throw new Error("no canvas in VM window");
+  window.__vmWin = vm;
+  window.__vmCanvas = vm.$root.querySelector("canvas");
+});
+console.log("v86 worker constructed; waiting for guest boot…");
+
+async function canvasHash() {
+  return page.evaluate(() => {
+    const c = window.__vmCanvas;
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let h = 0;
+    for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0;
+    return h;
+  });
+}
+let settled = false;
+let last = null;
+const bootDeadline = Date.now() + 180_000;
+while (Date.now() < bootDeadline) {
+  await page.waitForTimeout(4000);
+  const h = await canvasHash();
+  if (h !== 0 && h === last) {
+    settled = true;
+    break;
+  }
+  last = h;
+}
+if (!settled) fail("guest console never settled (boot timeout)");
+await page.waitForTimeout(2000);
+console.log("guest console settled");
+
+await page.evaluate(() => {
+  window.__vmWin.classList.add("active");
+  window.__vmCanvas.focus();
+});
+
+// Type the run script (the #708 keyboard-char-drop trap: keep the typed surface
+// to one short, idempotent line — the assertion-critical bytes ride 9p + vsock).
+const SHIFTED = { "|": "Backslash", '"': "Quote", $: "Digit4", "&": "Digit7", "(": "Digit9", ")": "Digit0" };
+async function guestType(s) {
+  for (const ch of s) {
+    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
+    else if (SHIFTED[ch]) await page.keyboard.press(`Shift+${SHIFTED[ch]}`);
+    else if (ch === "/") await page.keyboard.press("Slash");
+    else if (ch === ".") await page.keyboard.press("Period");
+    else await page.keyboard.press(ch === " " ? "Space" : ch);
+    await page.waitForTimeout(30);
+  }
+}
+await page.keyboard.press("Enter"); // wake the prompt
+await page.waitForTimeout(500);
+
+// Where is the VM canvas on screen? (Recomputed fresh inside the loop — the
+// console canvas can resize/reposition as the guest settles.)
+const canvasCentre = () =>
+  page.evaluate(() => {
+    const r = window.__vmCanvas.getBoundingClientRect();
+    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+  });
+
+let cursorNone = false;
+let clip = "";
+for (let attempt = 0; attempt < 3 && !(cursorNone && /MOUSEABS \d/.test(clip)); attempt++) {
+  await page.evaluate(() => {
+    window.__vmWin.classList.add("active");
+    window.__vmCanvas.focus();
+  });
+  await guestType("sh /mnt/Home/mabs.sh");
+  await page.keyboard.press("Enter");
+
+  // While vmmouse-enable polls (~8s), the guest's REQUEST_ABSOLUTE flips the
+  // host into seamless mode; jiggle the host pointer over the canvas centre so
+  // an absolute packet reaches the guest-readable queue.
+  const moveDeadline = Date.now() + 9000;
+  let step = 0;
+  while (Date.now() < moveDeadline) {
+    // Recompute the centre each move (the canvas may have resized) and add a
+    // small oscillation so successive moves are distinct positions (the device
+    // coalesces identical ones).
+    const c = await canvasCentre();
+    const dx = (step % 2 === 0 ? 1 : -1) * 6;
+    await page.mouse.move(c.cx + dx, c.cy + dx, { steps: 2 });
+    if (!cursorNone) cursorNone = await page.evaluate(() => window.__vmCanvas.style.cursor === "none");
+    step++;
+    await page.waitForTimeout(250);
+  }
+  // The script's final clipset lands the read-back coordinate on the host.
+  const clipDeadline = Date.now() + 8000;
+  while (Date.now() < clipDeadline) {
+    clip = await page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
+    if (/MOUSEABS \d/.test(clip)) break;
+    await page.waitForTimeout(1000);
+  }
+}
+
+const canvas = page.locator('.tk-window[app="machines"] canvas').last();
+await canvas.screenshot({ path: `${SHOT_DIR}/v86-mouse-abs-verified.png` });
+console.log(`mouseDebug tail: ${JSON.stringify(mouseLogs.slice(-4))}`);
+console.log(`clipboard: ${JSON.stringify(clip)}`);
+
+// Assertion 1: the guest's vmmouse activation switched the host into seamless
+// mode (cursor hidden). This is the whole guest → v86 device → host round-trip.
+if (!cursorNone) fail("host never switched to seamless mode (canvas cursor != none) after guest enabled vmmouse");
+console.log("OK: guest enabled vmmouse → host switched to seamless (cursor hidden)");
+
+// Assertion 2: the host pointer's absolute position reached the guest-readable
+// queue. Centre of the canvas → ~0x8000 (32768) on each axis; allow a wide band
+// (the pointer oscillates ±6px and the canvas may be letterboxed in the window).
+const m = /MOUSEABS (\d+) (\d+)/.exec(clip);
+if (!m) fail(`guest never read back an absolute coordinate (clipboard=${JSON.stringify(clip)})`);
+const x = Number(m[1]);
+const y = Number(m[2]);
+if (!(x > 12000 && x < 54000 && y > 12000 && y < 54000)) {
+  fail(`read-back absolute coord (${x}, ${y}) not near canvas centre (~32768) — see v86-mouse-abs-verified.png`);
+}
+console.log(`OK: host pointer → guest-readable absolute queue → (${x}, ${y}) ≈ canvas centre`);
+
+// Clean up staged files.
+await page.evaluate(async () => {
+  const vfs = await import("/js/vfs/index.ts");
+  for (const f of ["/Home/pcctl", "/Home/vmmouse-enable", "/Home/mabs.sh"])
+    await vfs.remove(f).catch(() => {});
+});
+console.log(
+  `E2E PASS: v86 seamless mouse — guest-activated vmmouse → host seamless + absolute (${x}, ${y}) round-tripped`,
+);
+await browser.close();
+process.exit(0);

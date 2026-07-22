@@ -340,6 +340,15 @@ self.onmessage = async (e) => {
         ]) {
           emulator.add_listener(ev, (data) => self.postMessage({ type: "audio", ev, data }));
         }
+        // Seamless (absolute) mouse (#727): v86's vmware device (I/O port
+        // 0x5658) raises this whenever the guest's vmmouse driver toggles the
+        // absolute protocol. Mirror it to the host so it switches between
+        // pointer-lock capture (relative PS/2) and 1:1 absolute tracking with no
+        // static profile flag — a guest that enables vmmouse only once its GUI
+        // starts flips this mid-session.
+        emulator.add_listener("vmware-absolute-mouse", (on) => {
+          self.postMessage({ type: "mouse-abs-mode", on: !!on });
+        });
         // Guest→host raw vsock packets (#708). The device copies each packet
         // out of the virtqueue into a fresh Uint8Array — transfer is safe.
         if (ctlVsock) {
@@ -437,6 +446,13 @@ self.onmessage = async (e) => {
       break;
     case "mouse-button":
       emulator?.bus?.send("mouse-click", m.buttons);
+      break;
+    case "mouse-abs":
+      // Seamless absolute pointer (#727): [x, y, w, h] in canvas CSS px. v86's
+      // vmware device (I/O port 0x5658) scales x/w and y/h into the 0..0xFFFF
+      // VMMouse range guest-side. The host only sends these once the guest has
+      // activated the absolute protocol (see the vmware-absolute-mouse mirror).
+      emulator?.bus?.send("mouse-absolute", [m.x, m.y, m.w, m.h]);
       break;
     case "mouse-wheel":
       emulator?.bus?.send("mouse-wheel", [m.delta, 0]);

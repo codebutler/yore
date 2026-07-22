@@ -21,6 +21,7 @@ import { V86_PROFILES } from "./v86-catalog.ts";
 import { getInstalledImage, v86StreamedAssets } from "../image-store.ts";
 import { createKeyTranslator } from "./v86-keymap.ts";
 import { mouseDbg } from "./mouse-debug.ts";
+import { v86AbsPayload } from "./v86-abs-pointer.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
@@ -137,6 +138,7 @@ type WorkerToHost =
   | { type: "9p-request"; dev: number; id: number; bytes: Uint8Array }
   | { type: "audio"; ev: string; data: unknown }
   | { type: "vsock-out"; packet: Uint8Array }
+  | { type: "mouse-abs-mode"; on: boolean }
   | SaveResult;
 
 export const v86Backend: Backend = {
@@ -350,6 +352,13 @@ export const v86Backend: Backend = {
           // Guest→host raw vsock packet → the /Ctl mux (#708).
           vsockMux?.deliver(m.packet);
           break;
+        case "mouse-abs-mode":
+          // Guest toggled VMware's vmmouse absolute protocol (#727) → switch the
+          // host between pointer-lock capture and seamless 1:1 tracking. Defined
+          // in the input-capture section below (this closure fires only on real
+          // guest activation, long after boot() wires it).
+          setAbsolutePointer(m.on);
+          break;
         case "vserial-out":
           // Guest→host bytes on the named virtio-serial agent port (#642).
           if (vserialBridge && m.port === vserialBridge.port) vserialBridge.deliver(m.data);
@@ -476,6 +485,29 @@ export const v86Backend: Backend = {
     const dbg = mouseDbg("v86");
     let moveCount = 0;
 
+    // Seamless (absolute) pointer state (#727). v86 emulates VMware's vmmouse
+    // absolute device; when the guest's driver activates it, the worker mirrors
+    // a `mouse-abs-mode` signal here and we switch from pointer-lock capture
+    // (relative PS/2 deltas) to 1:1 absolute tracking — the cursor is hidden
+    // (the guest draws its own) and no click-to-capture / Esc dance is needed.
+    // A function declaration (hoisted) so worker.onmessage above can call it.
+    let absoluteActive = false;
+    function setAbsolutePointer(on: boolean) {
+      if (on === absoluteActive) return;
+      absoluteActive = on;
+      dbg("vmmouse absolute →", on);
+      if (on) {
+        try {
+          if (isLocked()) document.exitPointerLock();
+        } catch {
+          /* ignore */
+        }
+        canvas.style.cursor = "none";
+      } else {
+        canvas.style.cursor = "";
+      }
+    }
+
     const isActive = () => focused || isLocked();
 
     const onKey = (down: boolean) => (ev: KeyboardEvent) => {
@@ -495,6 +527,13 @@ export const v86Backend: Backend = {
     };
 
     const onMove = (ev: MouseEvent) => {
+      if (absoluteActive) {
+        // Seamless: forward the pointer's canvas-relative position (no lock).
+        const [x, y, w, h] = v86AbsPayload(ev.clientX, ev.clientY, canvas.getBoundingClientRect());
+        if (++moveCount % 200 === 1) dbg("abs", x, y);
+        worker.postMessage({ type: "mouse-abs", x, y, w, h });
+        return;
+      }
       if (!isLocked()) {
         if (++moveCount % 200 === 1) dbg("move dropped (pointer not locked)");
         return;
@@ -504,8 +543,10 @@ export const v86Backend: Backend = {
     };
     const onDown = (ev: MouseEvent) => {
       canvas.focus();
-      // First click captures the pointer (VirtualBox-style); Esc releases it.
-      if (!isLocked()) {
+      // Relative mode: the first click captures the pointer (VirtualBox-style;
+      // Esc releases it). Absolute mode needs no capture — buttons flow straight
+      // through, so skip the pointer-lock gate entirely.
+      if (!absoluteActive && !isLocked()) {
         dbg("mousedown → requestPointerLock");
         canvas.requestPointerLock?.();
         return;
@@ -515,13 +556,13 @@ export const v86Backend: Backend = {
       worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
     };
     const onUp = (ev: MouseEvent) => {
-      if (!isLocked()) return;
+      if (!absoluteActive && !isLocked()) return;
       if (ev.button < 3) buttons[ev.button] = false;
       dbg("button up", ev.button);
       worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
     };
     const onWheel = (ev: WheelEvent) => {
-      if (!isLocked()) return;
+      if (!absoluteActive && !isLocked()) return;
       ev.preventDefault();
       worker.postMessage({ type: "mouse-wheel", delta: ev.deltaY < 0 ? 1 : -1 });
     };

@@ -81,6 +81,8 @@ jobs:
               - 'scripts/e2e/tinyemu-9p.mjs'
               - 'scripts/e2e/v86-audio.mjs'
               - 'scripts/e2e/v86-vsock.mjs'
+              - 'scripts/e2e/v86-mouse-abs.mjs'
+              - 'scripts/e2e/vmmouse-enable.c'
               - 'vendor/v86/**'
               - 'js/apps/machines/**'
               - 'js/wasm-worker/**'
@@ -220,12 +222,18 @@ jobs:
       # v86 /Ctl over virtio-vsock (#708): build the i686 pcctl client, then a
       # guest drives the desktop (clipset + open calc) over vsock with no NIC.
       # Reuses the cached Buildroot 6.8 image (its kernel has CONFIG_VIRTIO_VSOCKETS).
-      - name: Build i686 pcctl (vsock guest client)
+      - name: Build i686 guest clients (pcctl + vmmouse-enable)
         run: |
           sudo apt-get update && sudo apt-get install -y gcc-multilib
           gcc -m32 -static -Os -o scripts/e2e/.cache/pcctl vendor/qemu/guest/pcctl.c
+          gcc -m32 -static -Os -o scripts/e2e/.cache/vmmouse-enable scripts/e2e/vmmouse-enable.c
       - name: Run v86 vsock e2e
         run: SHOT_DIR=shots node scripts/e2e/v86-vsock.mjs 8931
+      # v86 seamless (absolute) mouse (#727): a guest enables VMware vmmouse from
+      # userspace (vmmouse-enable.c), the host auto-switches to 1:1 tracking, and
+      # a host pointer move round-trips into the guest's absolute queue.
+      - name: Run v86 mouse-abs e2e
+        run: SHOT_DIR=shots node scripts/e2e/v86-mouse-abs.mjs 8931
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

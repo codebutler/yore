@@ -132,9 +132,13 @@ if [ ! -d "$SRC" ]; then
     # source file + CMake edits (see pc_vfs/integrate.py) rather than a
     # patches/*.patch — it introduces a whole new .cpp and the string-edit is
     # more churn-robust than a fixed-context diff.
-    echo "== integrating pc_vfs bridge =="
+    echo "== integrating pc_vfs + mactcp bridges =="
     cp "$VENDOR_DIR/pc_vfs/pc_vfs_bridge.cpp" "$SRC/src/wind/pc_vfs_bridge.cpp"
-    python3 "$VENDOR_DIR/pc_vfs/integrate.py" "$SRC/src/CMakeLists.txt"
+    # MacTCP `.IPP` networking veneer (#711): the second host-socket-seam
+    # consumer. Same integration shape as pc_vfs — a source file + CMake/main
+    # string-edits registered by integrate.py.
+    cp "$VENDOR_DIR/pc_vfs/mactcp_bridge.cpp" "$SRC/src/wind/mactcp_bridge.cpp"
+    python3 "$VENDOR_DIR/pc_vfs/integrate.py" "$SRC/src"
 fi
 
 # --- 4. configure + build ---

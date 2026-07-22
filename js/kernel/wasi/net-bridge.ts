@@ -38,6 +38,9 @@ export interface SockStream {
 export interface NetBackend {
   connect(host: string, port: number): Promise<SockStream>;
   resolve(host: string): Promise<string | null>;
+  /** pc's own dotted IPv4 (the gateway identity), or null when the network is
+   * down. Optional: a backend without it makes localAddr report ENOTCONN. */
+  localAddr?(): Promise<string | null>;
 }
 
 interface FdState {
@@ -183,6 +186,14 @@ export function createNetBridge(backend: NetBackend): NetBridge {
     async resolve(host) {
       try {
         return await backend.resolve(host);
+      } catch {
+        return null;
+      }
+    },
+
+    async localAddr() {
+      try {
+        return backend.localAddr ? await backend.localAddr() : null;
       } catch {
         return null;
       }

@@ -95,6 +95,10 @@ export const OP = {
   SOCK_CLOSE: 24, //   req: argOff=fd; resp: wrote=0
   SOCK_POLL: 25, //    req: argOff=fd, argLen=timeoutMs; resp: wrote=bitmask (1=readable, 4=closed/err)
   RESOLVE: 26, //      req: data=host; resp: data=dotted-ip(resLen) | empty, wrote=0 | -errno
+  LOCAL_ADDR: 27, //   req: (none); resp: data=dotted local IP(resLen) | empty, wrote=0 | -errno.
+  //                   "what's my IP" — pc's own gateway address, the identity an
+  //                   app runtime's sockets originate from (MacTCP ipctlGetAddr,
+  //                   winsock getsockname). No fd, no host.
 };
 
 /** Poll result bits (OP.SOCK_POLL response `wrote`). */
@@ -141,6 +145,9 @@ export interface NetHandlers {
   poll(fd: number, timeoutMs: number): Promise<number>;
   /** resolve(host) → a dotted IPv4 string, or null on failure. */
   resolve(host: string): Promise<string | null>;
+  /** localAddr() → pc's own dotted IPv4 (the gateway identity), or null when the
+   * network is down. "What's my IP" for an app runtime (MacTCP ipctlGetAddr). */
+  localAddr?(): Promise<string | null>;
 }
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
@@ -1418,6 +1425,24 @@ export function createServicer(
             status: 0,
             bytes: ip ? enc.encode(ip) : null,
             wrote: ip ? 0 : -NET_ERR.ECONNREFUSED,
+          });
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return;
+        }
+        case OP.LOCAL_ADDR: {
+          let addr: string | null = null;
+          if (net?.localAddr) {
+            try {
+              addr = await net.localAddr();
+            } catch {
+              addr = null;
+            }
+          }
+          encodeResponse(v, {
+            status: 0,
+            bytes: addr ? enc.encode(addr) : null,
+            wrote: addr ? 0 : -NET_ERR.ENOTCONN,
           });
           Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
           Atomics.notify(v.ctrl, I_TURN);

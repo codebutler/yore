@@ -717,6 +717,18 @@ export async function hostResolve(host: string): Promise<string | null> {
 }
 
 /**
+ * pc's own IPv4 address on the virtual network — the gateway IP (10.0.2.1),
+ * the identity every app runtime's sockets originate from. This is what
+ * "what's my IP" answers with for a pc app: winsock's getsockname, MacTCP's
+ * ipctlGetAddr. Returns the dotted gateway address, or null when the network
+ * is down (no identity to report). Pure config read, no I/O.
+ */
+export function hostAddress(): string | null {
+  if (!enabled) return null;
+  return parseCidr(config.gatewayCidr).ip;
+}
+
+/**
  * Open a TCP connection FROM pc (the gateway) to `host:port`, as a pc app would.
  * The one shared "pc host-socket" seam for app runtimes — Wine's winsock,
  * Executor's MacTCP .ipp, the terminal's curl, any pure-JS raw-socket app. Apps

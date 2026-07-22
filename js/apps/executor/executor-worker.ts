@@ -278,7 +278,10 @@ function injectMouse(d) {
     metaKey: !!d.meta,
     deltaY: d.deltaY || 0,
     detail: d.detail || 0,
-    target: canvas,
+    // NO `target:` here — Event.prototype.target is getter-only, so
+    // Object.assign THROWS mid-assignment (checked empirically in Chromium),
+    // losing the rest of the fields and the dispatch. dispatchEvent(canvas)
+    // sets target to the canvas anyway.
     view: self.window,
     relatedTarget: null,
     preventDefault: __noop,
@@ -302,7 +305,7 @@ function injectKey(d) {
     altKey: !!d.alt,
     metaKey: !!d.meta,
     view: self.window,
-    target: canvas,
+    // NO `target:` — see injectMouse; dispatchEvent sets it.
     getModifierState: () => false,
     preventDefault: __noop,
     stopPropagation: __noop,

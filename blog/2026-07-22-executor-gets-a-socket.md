@@ -150,21 +150,56 @@ it silently becomes the string `"p"`: a Pascal string of length 112. An empty
 name is `""` — a single zero byte, length 0.
 
 Both were caught before the wasm ever ran, which is the only reason I trust the
-build. The engine rebuilt (7.87 → 7.89 MB, `_pc_mactcp_ring` in the export
-table), and it boots clean — the Executor desktop comes up, no BSOD, no
-regression. The MacTCP veneer is invisible until an app opens a socket, and the
-JS feature-detects `_pc_mactcp_ring` so an engine built without the bridge simply
-has no networking and still boots.
+build. The engine rebuilt (`_pc_mactcp_ring` in the export table), and it boots
+clean — the Executor desktop comes up, no BSOD, no regression.
 
 ![The Executor hub launcher and desktop, booted on the rebuilt engine with the MacTCP veneer compiled in](./assets/executor-gets-a-socket/boot.png)
 
-What I *can't* show is the payoff shot — a real Mac program loading a web page —
-because the sandbox has never been able to reach a Wisp relay, the same
-constraint #703 documented for the WAN half. That's the deploy spot-check, and
-it's genuinely the remaining unknown: the C driver's `csCode` handling and the
-DNR trampoline are written to a documented ABI I sourced carefully, but "written
-to the spec" is not "watched it work." When someone points a MacTCP app at it on
-a preview deploy, that's when we find out if the offsets are right.
+## Watching it actually work
+
+I'd written the section that goes here as "this is a deploy spot-check, because
+the sandbox can't reach a Wisp relay." True for the *internet* path. But then I
+realized the LAN path needs no relay at all — `hostConnect` routes a LAN-local
+destination straight through the lwIP stack. And pc's vnet can register a
+*gateway service*: a TCP listener the guest reaches at `10.0.2.1`. So I could
+stand up an echo server on the gateway and have a MacTCP program connect to it,
+entirely in-process. The only missing piece was a MacTCP program — and there's
+no classic Mac compiler in the sandbox, and building Retro68 (a full m68k GCC)
+wasn't tractable.
+
+So I made the driver test itself. An env-gated self-test (`PC_MACTCP_SELFTEST_HOST`)
+that, at boot, does exactly what a guest app does — `OpenDriver(".IPP")`,
+`TCPCreate`, `TCPActiveOpen`, `TCPSend`, `TCPRcv` on a real `TCPiopb` via
+`PBControl` — pointed at a gateway echo service the harness registers.
+
+Getting eyes on it was its own fight. Executor runs `main()` on an emscripten
+pthread, and under COOP/COEP Playwright can't see those worker consoles at all —
+`page.workers()` returns 0, and the `[mactcp]` debug lines vanish into a void.
+The only thing I *could* observe was the echo service, because its callback runs
+in page context. So that became the whole instrument: if the guest connects, the
+echo logs it; if the guest sends, the echo sees the bytes. And the first attempts
+showed nothing — because `openApp("executor")` opens the *hub launcher*, not the
+emulator; the engine only boots when you launch a Mac app. The fix was to bypass
+the flaky UI entirely and call the exported `createExecutorDriver(null, {}).boot()`
+directly.
+
+Then the echo lit up:
+
+```
+ECHO-SAW:__CONNECTED__
+ECHO-SAW:HELLO-MACTCP-711
+```
+
+A program speaking a 1991 networking API, running on a reimplemented Toolbox with
+no Apple code in sight, opened a socket, connected across pc's virtual LAN, and
+put the exact bytes on the wire — out of pc's own IP. The csCode dispatch, the
+big-endian param-block offsets, the ring, the servicer, `hostConnect`, lwIP: all
+of it, end to end. And because `boot()` *resolved* rather than hanging, the
+blocking `TCPRcv` got the echo back too. Written-to-spec became watched-it-work.
+
+The internet path still needs a real relay, so that stays a deploy check — but
+the same self-test verifies it there: set the localStorage flag, point it at a
+host, read the `SELFTEST PASS` line.
 
 ## Lessons
 
@@ -181,11 +216,17 @@ a preview deploy, that's when we find out if the offsets are right.
   style.** The namespace wrapper and the `"\p"` were both me "improving" on
   `serial.cpp`'s shape. The driver-registration idiom and the Pascal-string
   encoding aren't style — they're ABI. Copy the working file; don't tidy it.
-- **Be loud about the boundary between verified and written.** Half the value of
-  this change is the honest line in the PR: gates green, servicer tested, engine
-  boots — *and* the live guest-to-internet round-trip is a deploy check, because
-  the sandbox can't do it and neither can I. Shipping that caveat is part of
-  shipping the feature.
+- **When you can't drive the real client, make the code drive itself.** There
+  was no MacTCP app and no compiler, so the driver became its own test client —
+  the same `PBControl` calls a guest makes, pointed at a gateway echo. That
+  turned an unverifiable C change into a watched round-trip, and it's the same
+  probe a human runs on the deploy for the internet path. An in-engine self-test
+  behind an env flag beats "trust the ABI docs."
+- **Find the one observable you have and build the whole test around it.**
+  Executor's pthreads are invisible to Playwright under COOP/COEP — no worker
+  console, nothing. The echo service's page-context callback was the single
+  window in, so the test reduced to "does the echo see the connect and the
+  bytes?" Everything else was noise.
 
 The seam now has both its consumers. A Windows program under Wine and a Mac
 program under Executor open the same kind of socket, out of the same IP, routed

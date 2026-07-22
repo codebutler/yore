@@ -500,6 +500,18 @@ export function createExecutorDriver(
               // ([mactcp] lines), for diagnosing the net veneer (#711).
               if (globalThis.localStorage?.getItem("cb.executor.netDebug") === "1")
                 m.ENV.PC_MACTCP_DEBUG = "1";
+              // localStorage["cb.executor.netSelfTest"]="<host>:<port>:<msg>" →
+              // the in-engine MacTCP self-test (#711): at boot the driver does a
+              // real OpenDriver/TCPCreate/ActiveOpen/Send/Rcv round-trip to a
+              // gateway echo service, logging SELFTEST PASS/FAIL. Test harness
+              // only — never set in normal use.
+              const selftest = globalThis.localStorage?.getItem("cb.executor.netSelfTest");
+              if (selftest) {
+                const [sHost, sPort, ...sMsg] = selftest.split(":");
+                m.ENV.PC_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
+                m.ENV.PC_MACTCP_SELFTEST_PORT = sPort || "7";
+                if (sMsg.length) m.ENV.PC_MACTCP_SELFTEST_MSG = sMsg.join(":");
+              }
             } catch {
               /* storage disabled */
             }

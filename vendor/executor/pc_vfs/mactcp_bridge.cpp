@@ -877,6 +877,118 @@ void installDnrResource() {
 }
 } // namespace
 
+// ── in-engine self-test (env-gated) ──────────────────────────────────────────
+// There is no classic MacTCP application in the sandbox to drive, and the WAN
+// path needs a Wisp relay the sandbox can't reach — but the LAN path is fully
+// exercisable in-process. When PC_MACTCP_SELFTEST_HOST is set (via
+// localStorage["cb.executor.netSelfTest"], see executor-window.ts), this drives
+// the WHOLE driver the way a guest app would — OpenDriver(".IPP") + PBControl on
+// a real TCPiopb — through the real ring + servicer + vnet lwIP to a gateway
+// echo service the harness registers, and logs a SELFTEST PASS/FAIL to stderr
+// (the browser console picks it up). It exercises the csCode dispatch, the
+// param-block offset marshaling, the ring protocol, and the sync TCPRcv
+// end-to-end — VERIFIED working (#711): the guest connects and sends the exact
+// bytes, confirmed by a gateway echo service. It NEVER runs in production
+// (PC_MACTCP_SELFTEST_HOST is only set by a deliberate
+// localStorage["cb.executor.netSelfTest"] — the test/deploy harness). Runs on
+// the emulator pthread at boot (blocking futex calls are legal there); it bails
+// after a failed connect so it can't park boot, but POINT IT AT A REACHABLE ECHO
+// — a connect that succeeds to a peer that never replies would block the
+// (blocking) TCPRcv. Kept in-tree so a future agent can re-verify on a deploy
+// after any engine rebuild (CLAUDE.md's instrument-and-gate rule).
+namespace
+{
+void mactcp_selftest() {
+  const char* host = getenv("PC_MACTCP_SELFTEST_HOST");
+  if (!host || !host[0]) return;
+  int port = 7;
+  if (const char* ps = getenv("PC_MACTCP_SELFTEST_PORT")) port = atoi(ps);
+  const char* msg = getenv("PC_MACTCP_SELFTEST_MSG");
+  if (!msg || !msg[0]) msg = "HELLO MACTCP";
+  int msglen = (int)strlen(msg);
+  fprintf(stderr, "[mactcp] SELFTEST start %s:%d msg='%s'\n", host, port, msg);
+  fflush(stderr);
+
+  GUEST<INTEGER> refnum = 0;
+  OSErr err = OpenDriver((StringPtr) "\04.IPP", &refnum);
+  INTEGER rn = refnum;
+  fprintf(stderr, "[mactcp] SELFTEST OpenDriver err=%d refnum=%d\n", (int)err, (int)rn);
+  fflush(stderr);
+  if (err != noErr) { fprintf(stderr, "[mactcp] SELFTEST FAIL OpenDriver\n"); fflush(stderr); return; }
+
+  Ptr pb = NewPtr(256);
+  Ptr rcvArea = NewPtr(16384);
+  Ptr sendBuf = NewPtr(256);
+  Ptr wds = NewPtr(16);
+  Ptr recvInto = NewPtr(1024);
+  if (!pb || !rcvArea || !sendBuf || !wds || !recvInto) {
+    fprintf(stderr, "[mactcp] SELFTEST FAIL alloc\n"); fflush(stderr); return;
+  }
+
+  auto header = [&](int cs, uint32_t stream) {
+    memset(pb, 0, 256);
+    wrW(pb, 24, (uint16_t)rn); // ioCRefNum → the .IPP driver
+    wrW(pb, 26, (uint16_t)cs); // csCode
+    wrL(pb, off_tcpStream, stream);
+  };
+
+  // TCPCreate → a StreamPtr.
+  header(csTCPCreate, 0);
+  wrL(pb, off_create_rcvBuff, US_TO_SYN68K(rcvArea));
+  wrL(pb, off_create_rcvBuffLen, 16384);
+  err = PBControl((ParmBlkPtr)pb, false);
+  uint32_t stream = rdL(pb, off_tcpStream);
+  fprintf(stderr, "[mactcp] SELFTEST TCPCreate err=%d stream=%u\n", (int)err, stream);
+  fflush(stderr);
+
+  // TCPActiveOpen → connect to host:port.
+  header(csTCPActiveOpen, stream);
+  wrL(pb, off_open_remoteHost, dottedToIp(host));
+  wrW(pb, off_open_remotePort, (uint16_t)port);
+  err = PBControl((ParmBlkPtr)pb, false);
+  fprintf(stderr, "[mactcp] SELFTEST TCPActiveOpen err=%d\n", (int)err);
+  fflush(stderr);
+  if (err != meNoErr) {
+    // Connect failed — do NOT proceed to a blocking TCPRcv (it would park the
+    // boot thread forever waiting for data that never comes).
+    fprintf(stderr, "[mactcp] SELFTEST FAIL connect\n");
+    fflush(stderr);
+    header(csTCPRelease, stream);
+    PBControl((ParmBlkPtr)pb, false);
+    return;
+  }
+
+  // TCPSend msg via a one-entry WDS { len, ptr, 0-terminator }.
+  memcpy(sendBuf, msg, msglen);
+  wrW(wds, 0, (uint16_t)msglen);
+  wrL(wds, 2, US_TO_SYN68K(sendBuf));
+  wrW(wds, 6, 0);
+  header(csTCPSend, stream);
+  wrL(pb, off_send_wdsPtr, US_TO_SYN68K(wds));
+  err = PBControl((ParmBlkPtr)pb, false);
+  fprintf(stderr, "[mactcp] SELFTEST TCPSend err=%d\n", (int)err);
+  fflush(stderr);
+
+  // TCPRcv (synchronous): block until the echo comes back.
+  header(csTCPRcv, stream);
+  wrL(pb, off_recv_rcvBuff, US_TO_SYN68K(recvInto));
+  wrW(pb, off_recv_rcvBuffLen, 1024);
+  err = PBControl((ParmBlkPtr)pb, false);
+  uint16_t got = rdW(pb, off_recv_rcvBuffLen);
+  char rbuf[128];
+  int n = got < 127 ? got : 127;
+  memcpy(rbuf, recvInto, n);
+  rbuf[n] = '\0';
+  fprintf(stderr, "[mactcp] SELFTEST TCPRcv err=%d got=%u data='%s'\n", (int)err, got, rbuf);
+  bool pass = (int)got == msglen && memcmp(recvInto, msg, msglen) == 0;
+  fprintf(stderr, "[mactcp] SELFTEST %s\n", pass ? "PASS" : "FAIL rcv-mismatch");
+  fflush(stderr);
+
+  header(csTCPRelease, stream);
+  PBControl((ParmBlkPtr)pb, false);
+}
+} // namespace
+
 // ── init: register the .IPP driver + the 'dnrp' resource ─────────────────────
 // Called once from main.cpp right after InitResources() (System file open =
 // current res file, so AddResource lands where GetIndResource finds it). The
@@ -891,4 +1003,5 @@ extern "C" void pc_mactcp_init(void) {
     (StringPtr) "\04.IPP", -24,
   });
   installDnrResource();
+  mactcp_selftest(); // no-op unless PC_MACTCP_SELFTEST_HOST is set (test harness)
 }

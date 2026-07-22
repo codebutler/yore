@@ -185,9 +185,19 @@ no per-runtime DHCP lease or virtual NIC (#711).
 - **Activation:** the JS side (`executor-window.ts`) feature-detects
   `_pc_mactcp_ring`, so an engine built WITHOUT this bridge simply has no
   networking and still boots. **A wasm rebuild (`build.sh`) is required to
-  activate it.** The live end-to-end path (a real classic MacTCP app browsing the
-  internet) is a deploy spot-check — the sandbox can't reach a Wisp relay, the
-  same constraint #703 documented for the Wisp half.
+  activate it.** The live WAN path (a real MacTCP app reaching the *internet*)
+  is a deploy spot-check — the sandbox can't reach a Wisp relay, the same
+  constraint #703 documented for the Wisp half.
+- **In-engine self-test (verified working).** The LAN path IS exercisable
+  headless. Set `localStorage["cb.executor.netSelfTest"]="<host>:<port>:<msg>"`
+  (default `10.0.2.1:7:HELLO MACTCP`) before launching a Mac app: at boot the
+  driver runs a real `OpenDriver(".IPP")` + `TCPCreate`/`TCPActiveOpen`/`TCPSend`/
+  `TCPRcv` round-trip and logs a `[mactcp] SELFTEST PASS/FAIL` line. Verified
+  end-to-end against a gateway echo service — the guest connects and sends the
+  exact bytes through the ring → servicer → `hostConnect` → lwIP LAN. Only runs
+  when the env var is set; point it at a REACHABLE echo (a blocking `TCPRcv`
+  against a peer that never replies would park the boot thread). The
+  browser-side driver is `js/apps/executor/mactcp-servicer.ts`.
 
 Registered into the build by `pc_vfs/integrate.py` alongside the `/mac` bridge:
 the source file is added to `wind_sources`, `_pc_mactcp_ring` to

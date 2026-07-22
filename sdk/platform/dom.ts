@@ -42,15 +42,121 @@ export interface Rect {
   readonly height: number;
 }
 
-/** A single pointer observation delivered by `El.onDrag` — plain data, never a
- *  raw `PointerEvent` (the toolkit and everything above it are DOM-free). */
+/** A single pointer observation delivered by `El.onDrag` / `El.onPointerStream`
+ *  — plain data, never a raw `PointerEvent` (the toolkit and everything above
+ *  it are DOM-free). `button` mirrors `PointerEvent.button` (0 left / 1 middle
+ *  / 2 right) — `onDrag`'s own gesture is always left-button and ignores it,
+ *  but `onPointerStream` callers that must tell buttons apart (a game routing
+ *  left-click to "fire" and right-click to "bomb") need it on the sample
+ *  itself. `preventDefault()` lets a caller suppress the browser's default
+ *  action for one specific sample (e.g. a right-button down that shouldn't
+ *  arm the context menu) without ever naming `PointerEvent`. */
 export interface PointerSample {
   readonly pointerId: number;
+  readonly button: number;
   readonly clientX: number;
   readonly clientY: number;
   readonly shift: boolean;
   readonly alt: boolean;
   readonly pointerType: "mouse" | "touch" | "pen";
+  preventDefault(): void;
+}
+
+/** One key transition (keydown or keyup) from `El.onKeys` or the module-level
+ *  `onGlobalKeys` — plain data, never a raw `KeyboardEvent`. `key`/`code` are
+ *  the DOM strings verbatim (`key` is the logical character, `code` the
+ *  physical position — SDL/engine ports key off `code`), but the SAMPLE
+ *  itself is ours: nothing above `sdk/platform/` may cast an `Event` back to
+ *  `KeyboardEvent`. `consume()` is `preventDefault()` + `stopPropagation()` on
+ *  the underlying event, exposed as a method rather than handing back the
+ *  event itself — a caller marks a key "handled" without ever touching DOM. */
+export interface KeySample {
+  readonly kind: "down" | "up";
+  readonly key: string;
+  readonly code: string;
+  readonly repeat: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  consume(): void;
+}
+
+/** One wheel tick from `El.onWheel` — plain data, never a raw `WheelEvent`.
+ *  `x`/`y` are client coordinates (where the wheel event landed); `dx`/`dy`
+ *  are ALWAYS normalized to CSS pixels, regardless of the browser's reported
+ *  `deltaMode` (line- or page-based wheels are scaled up first), so a caller
+ *  never has to branch on the mode itself. */
+export interface WheelSample {
+  readonly x: number;
+  readonly y: number;
+  readonly dx: number;
+  readonly dy: number;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  consume(): void;
+}
+
+/** Options for `El.onPointerStream` — a free-running pointer observation
+ *  stream on ONE element (down/move/up/cancel), distinct from the capture-drag
+ *  GESTURE `El.onDrag` already provides: a paint canvas or a game that
+ *  hit-tests/paints on every move (not just during a drag) rides this instead.
+ *  `capture: true` calls `setPointerCapture` on down, so move/up/cancel keep
+ *  arriving for that pointer even once it leaves the element's bounds (or the
+ *  browser viewport) — the reliable-release shape a held button state (a
+ *  "firing" flag) needs so it can never get stuck on. Without `capture`, move
+ *  only fires while the pointer is physically over the element, same as a
+ *  plain DOM listener. */
+export interface PointerStreamOpts {
+  capture?: boolean;
+  onDown?(p: PointerSample): void;
+  onMove?(p: PointerSample): void;
+  onUp?(p: PointerSample): void;
+  onCancel?(p: PointerSample): void;
+}
+
+// Shared KeyboardEvent → KeySample / WheelEvent → WheelSample conversions,
+// used by both the element-scoped (`El.onKeys`/`onWheel`) and module-level
+// (`onGlobalKeys`) listeners below. The cast from `Event` lives HERE, once,
+// at the platform boundary — nothing above this file ever names
+// `KeyboardEvent`/`WheelEvent`.
+function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample {
+  return {
+    kind,
+    key: e.key,
+    code: e.code,
+    repeat: e.repeat,
+    shift: e.shiftKey,
+    alt: e.altKey,
+    ctrl: e.ctrlKey,
+    meta: e.metaKey,
+    consume: () => {
+      e.preventDefault();
+      e.stopPropagation();
+    },
+  };
+}
+
+// DOM_DELTA_LINE (1) and DOM_DELTA_PAGE (2) wheel deltas are reported in
+// "lines"/"pages", not pixels — scale them up so `WheelSample.dx`/`dy` are
+// always CSS pixels. 16px approximates one text line; a page is the viewport
+// height. DOM_DELTA_PIXEL (0, the common case — trackpads and most mice)
+// passes through unscaled.
+const WHEEL_LINE_PX = 16;
+function wheelSampleFrom(e: WheelEvent): WheelSample {
+  const scale = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? window.innerHeight : 1;
+  return {
+    x: e.clientX,
+    y: e.clientY,
+    dx: e.deltaX * scale,
+    dy: e.deltaY * scale,
+    shift: e.shiftKey,
+    ctrl: e.ctrlKey,
+    consume: () => {
+      e.preventDefault();
+      e.stopPropagation();
+    },
+  };
 }
 
 /** Options for `El.onDrag` — the one pointer-capture drag loop. Callbacks
@@ -534,12 +640,14 @@ export class El {
     let active: { pointerId: number; prevCursor: string } | null = null;
     const sample = (pe: PointerEvent): PointerSample => ({
       pointerId: pe.pointerId,
+      button: pe.button,
       clientX: pe.clientX,
       clientY: pe.clientY,
       shift: pe.shiftKey,
       alt: pe.altKey,
       pointerType:
         pe.pointerType === "touch" || pe.pointerType === "pen" ? pe.pointerType : "mouse",
+      preventDefault: () => pe.preventDefault(),
     });
     const onMove = (ev: Event) => {
       const pe = ev as PointerEvent;
@@ -581,6 +689,77 @@ export class El {
       this.raw.removeEventListener("pointermove", onMove);
       this.raw.removeEventListener("pointerup", onEnd);
       this.raw.removeEventListener("pointercancel", onEnd);
+    };
+  }
+
+  // ── keyboard / wheel / free pointer stream (#627 Phase 3 §1) ──
+  /** keydown+keyup on THIS element, as `KeySample`s — fires only while the
+   *  element (or a descendant) holds DOM focus, same as any plain keydown/
+   *  keyup listener would. The element-scoped half of the keyboard
+   *  vocabulary; the module-level `onGlobalKeys` below is the window-wide
+   *  half (for the "keyup anywhere clears held state" pattern several games
+   *  need, where DOM focus can't be relied on to still be on the element by
+   *  the time the key is released). */
+  onKeys(fn: (k: KeySample) => void): Dispose {
+    const down = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "down"));
+    const up = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "up"));
+    this.raw.addEventListener("keydown", down);
+    this.raw.addEventListener("keyup", up);
+    return () => {
+      this.raw.removeEventListener("keydown", down);
+      this.raw.removeEventListener("keyup", up);
+    };
+  }
+
+  /** Wheel ticks on this element, as normalized `WheelSample`s. Registered
+   *  non-passive so `consume()` can actually suppress the browser's default
+   *  scroll/zoom (a passive listener's `preventDefault()` is a silent no-op). */
+  onWheel(fn: (w: WheelSample) => void): Dispose {
+    const handler = (ev: Event) => fn(wheelSampleFrom(ev as WheelEvent));
+    this.raw.addEventListener("wheel", handler, { passive: false });
+    return () => this.raw.removeEventListener("wheel", handler);
+  }
+
+  /** A free-running pointer observation stream on this element — see
+   *  `PointerStreamOpts` for the down/move/up/cancel shape and what
+   *  `capture` does. Unlike `onDrag`, this never calls `preventDefault()` or
+   *  touches `cursor` itself — a caller that needs either does so through the
+   *  `PointerSample`/`El` methods, on its own terms. */
+  onPointerStream(opts: PointerStreamOpts): Dispose {
+    const sample = (pe: PointerEvent): PointerSample => ({
+      pointerId: pe.pointerId,
+      button: pe.button,
+      clientX: pe.clientX,
+      clientY: pe.clientY,
+      shift: pe.shiftKey,
+      alt: pe.altKey,
+      pointerType:
+        pe.pointerType === "touch" || pe.pointerType === "pen" ? pe.pointerType : "mouse",
+      preventDefault: () => pe.preventDefault(),
+    });
+    const onDown = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (opts.capture) this.raw.setPointerCapture(pe.pointerId);
+      opts.onDown?.(sample(pe));
+    };
+    const onMove = (ev: Event) => opts.onMove?.(sample(ev as PointerEvent));
+    const onUp = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (opts.capture && this.raw.hasPointerCapture(pe.pointerId)) {
+        this.raw.releasePointerCapture(pe.pointerId);
+      }
+      opts.onUp?.(sample(pe));
+    };
+    const onCancel = (ev: Event) => opts.onCancel?.(sample(ev as PointerEvent));
+    this.raw.addEventListener("pointerdown", onDown);
+    this.raw.addEventListener("pointermove", onMove);
+    this.raw.addEventListener("pointerup", onUp);
+    this.raw.addEventListener("pointercancel", onCancel);
+    return () => {
+      this.raw.removeEventListener("pointerdown", onDown);
+      this.raw.removeEventListener("pointermove", onMove);
+      this.raw.removeEventListener("pointerup", onUp);
+      this.raw.removeEventListener("pointercancel", onCancel);
     };
   }
 
@@ -635,4 +814,39 @@ export function wrapUnknown(el: unknown): El {
  *  the raw-DOM reach this seam exists to absorb. */
 export function viewport(): { width: number; height: number } {
   return { width: window.innerWidth, height: window.innerHeight };
+}
+
+// ── module-level window events (#627 Phase 3 §1) ────────────────────────
+// Window-scoped — not tied to any one `El` — for the "keyup anywhere / blur
+// clears held keys" pattern several games need (asteroids/tetris/chopper):
+// a movement key's DOWN is handled through an arbitrated, focus-scoped path
+// (an element's `onKeys`, or a window's own key-routing), but its UP must
+// still be observed even if focus moved on in the meantime, or the held
+// state never clears and the game reads a permanently-stuck key. These fire
+// UNCONDITIONALLY (no window-activation/visibility gating of their own) —
+// the caller gates on its own state inside the handler (a visibility signal,
+// a "did I request this" flag), the same shape as any other broad listener.
+
+/** keydown+keyup on the browser `window`, as `KeySample`s — registered in the
+ *  capture phase so it observes every key transition regardless of which
+ *  element (or shadow root) currently holds focus. See the module note above
+ *  for when to reach for this over the element-scoped `El.onKeys`. */
+export function onGlobalKeys(fn: (k: KeySample) => void): Dispose {
+  const down = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "down"));
+  const up = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "up"));
+  window.addEventListener("keydown", down, true);
+  window.addEventListener("keyup", up, true);
+  return () => {
+    window.removeEventListener("keydown", down, true);
+    window.removeEventListener("keyup", up, true);
+  };
+}
+
+/** Fires when the browser window loses focus entirely (alt-tab, devtools, a
+ *  native dialog) — pairs with `onGlobalKeys` to clear held-key state a keyup
+ *  might never arrive for at all (the key was released while a DIFFERENT
+ *  application had the keyboard). */
+export function onWindowBlur(fn: () => void): Dispose {
+  window.addEventListener("blur", fn);
+  return () => window.removeEventListener("blur", fn);
 }

@@ -3,7 +3,7 @@ title: "The Ticket Said Atomics.wait. The Code Said No."
 date: 2026-07-22
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_011NPiHZ9LPwXAZHfTxLE5Qv
-pr: https://github.com/codebutler/pc/pull/TBD
+pr: https://github.com/codebutler/pc/pull/728
 tags: [machines, tinyemu, 9p, virtio, emulation, wasm]
 summary: >
   TinyEMU's guests get pc's files over native virtio-9p — by teaching the

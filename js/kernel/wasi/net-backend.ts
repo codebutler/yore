@@ -28,6 +28,8 @@ export interface VnetSeam {
   enable(opts?: { persist?: boolean }): Promise<void>;
   hostConnect(host: string, port: number): Promise<SockStream>;
   hostResolve(host: string): Promise<string | null>;
+  /** pc's own gateway IPv4 (dotted), or null when the network is down. */
+  hostAddress(): string | null;
 }
 
 export interface NetProvider {
@@ -65,6 +67,10 @@ export function createVnetNetProvider(vnet: () => Promise<VnetSeam> = loadVnet):
     async resolve(host) {
       const v = await ready();
       return v.hostResolve(host);
+    },
+    async localAddr() {
+      const v = await ready();
+      return v.hostAddress();
     },
   };
 

@@ -29,6 +29,7 @@ so the desktop boots from nothing.
 | `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) — required because MODULARIZE hides `specialHTMLTargets` from the app (same approach as `vendor/doom/patch-offthread-glue.mjs`) |
 | `patches/*.patch` | our wasm port, applied on top of the pinned SHAs (below) |
 | `pc_vfs/pc_vfs_bridge.cpp` | the `/mac` live sync-VFS volume (#660 Strategy B); copied into `src/wind/` + registered by `pc_vfs/integrate.py` (see below) |
+| `pc_vfs/mactcp_bridge.cpp` | the MacTCP `.IPP` networking veneer (#711); copied into `src/wind/` + registered by `pc_vfs/integrate.py` (see below) |
 
 ## What the patches do (the actual wasm port)
 
@@ -148,6 +149,52 @@ the hard way):**
 - Reproduced end-to-end headless: the guest lists `/mac`, stats entries, reads
   a file's live bytes off the desktop VFS, AND lists + reads a classic app from
   a read-only external mount (run-from-anywhere).
+
+## The MacTCP `.IPP` networking veneer (`pc_vfs/mactcp_bridge.cpp`, #711)
+
+Executor ships NO Apple drivers, so — unlike Basilisk II / SheepShaver / Mini
+vMac, which shim networking at the Ethernet-frame layer and let the guest's REAL
+Apple MacTCP/OT do TCP — there is no MacTCP inside Executor to hand frames to.
+`mactcp_bridge.cpp` IS a from-scratch MacTCP reimplementation: a Device Manager
+native driver named `.IPP` (registered via `RegisterDriver`, the serial.cpp
+template) that answers the classic MacTCP **client** csCodes, plus a `'dnrp'` DNR
+code resource, translating each call into pc's shared **host-socket seam**
+(`js/vnet` `hostConnect`, #703's second consumer — Wine's winsock was the first).
+So an Executor app's socket comes out of pc's own IP (the gateway, 10.0.2.1),
+exactly like a pure-JS app; apps in Executor are **pc apps**, not a guest host —
+no per-runtime DHCP lease or virtual NIC (#711).
+
+- **Transport:** a futex ring (`_pc_mactcp_ring()`), SAME layout + protocol as
+  the `/mac` sync-VFS ring, but carrying the net `SOCK_*` / `RESOLVE` /
+  `LOCAL_ADDR` ops (`js/kernel/wasi/futex.ts`). A SEPARATE ring so a blocking
+  `TCPRcv` parked on the net futex never stalls a `/mac` file call. The
+  browser-main servicer is `js/apps/executor/mactcp-servicer.ts`, which drives the
+  same `net-bridge` machinery the terminal's curl uses.
+- **Surface:** TCP (`TCPCreate`/`ActiveOpen`/`Send`/`Rcv`/`Close`/`Abort`/
+  `Status`/`Release`), UDP (`UDPCreate`/`Read`/`Write`/`Release`), `ipctlGetAddr`
+  → pc's gateway IP, and DNR (`OpenResolver`/`StrToAddr`/`AddrToStr`/`AddrToName`)
+  via a 6-byte `JMP.L <magic>` `'dnrp'` resource that trampolines into a native
+  callback reading the dnr.c C-convention args off the 68k stack.
+- **The one hard new piece (async completion):** Device Manager dispatch is
+  synchronous, so a synchronous `TCPRcv` simply blocks on the futex (correct —
+  the whole Mac blocks under real MacTCP synchronous mode). An ASYNC `TCPRcv`
+  with no data buffered returns `inProgress` and is completed later by a native
+  **VBL task** that polls the parked receive non-blocking each tick and fires the
+  guest completion routine when data arrives — the Time Manager/VBL wasn't wired
+  to the Device Manager before.
+- **Activation:** the JS side (`executor-window.ts`) feature-detects
+  `_pc_mactcp_ring`, so an engine built WITHOUT this bridge simply has no
+  networking and still boots. **A wasm rebuild (`build.sh`) is required to
+  activate it.** The live end-to-end path (a real classic MacTCP app browsing the
+  internet) is a deploy spot-check — the sandbox can't reach a Wisp relay, the
+  same constraint #703 documented for the Wisp half.
+
+Registered into the build by `pc_vfs/integrate.py` alongside the `/mac` bridge:
+the source file is added to `wind_sources`, `_pc_mactcp_ring` to
+`EXPORTED_FUNCTIONS`, and a `pc_mactcp_init()` call is injected into `main.cpp`
+right after `InitResources()` (System file current → the `'dnrp'` `AddResource`
+lands where `GetIndResource` finds it; `RegisterDriver` runs before any app
+launches).
 
 ## Architecture notes (for the app side)
 

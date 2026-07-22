@@ -109,6 +109,7 @@
     "js/apps/executor/hub-view.ts",
     "js/apps/executor/mac-volume-backing.ts",
     "js/apps/executor/mac-volume-servicer.ts",
+    "js/apps/executor/mactcp-servicer.ts",
     "js/apps/wine/index.ts",
     "js/apps/wine/view.ts",
     "js/apps/wine/wine-common.ts",

@@ -293,15 +293,15 @@ function injectMouse(d) {
   const target = d.kind === "mouseup" ? self.document : canvas;
   target.dispatchEvent(ev);
 }
-function injectKey(d) {
-  if (!canvas) return;
-  const ev = new Event(d.kind, { bubbles: true, cancelable: true });
+function makeKeyEvent(kind, d, charCode) {
+  const ev = new Event(kind, { bubbles: true, cancelable: true });
+  const mods = { Shift: !!d.shift, Control: !!d.ctrl, Alt: !!d.alt, Meta: !!d.meta };
   Object.assign(ev, {
     key: d.key,
     code: d.code,
-    keyCode: d.keyCode || 0,
-    which: d.keyCode || 0,
-    charCode: d.charCode || 0,
+    keyCode: charCode != null ? charCode : d.keyCode || 0,
+    which: charCode != null ? charCode : d.keyCode || 0,
+    charCode: charCode != null ? charCode : d.charCode || 0,
     location: d.location || 0,
     repeat: !!d.repeat,
     ctrlKey: !!d.ctrl,
@@ -310,13 +310,24 @@ function injectKey(d) {
     metaKey: !!d.meta,
     view: self.window,
     // NO `target:` — see injectMouse; dispatchEvent sets it.
-    getModifierState: () => false,
+    getModifierState: (k) => !!mods[k],
     preventDefault: __noop,
     stopPropagation: __noop,
   });
+  return ev;
+}
+function injectKey(d) {
+  if (!canvas) return;
   // SDL2 registers keyboard on the element SDL_EMSCRIPTEN_KEYBOARD_ELEMENT
   // names — the canvas.
-  canvas.dispatchEvent(ev);
+  canvas.dispatchEvent(makeKeyEvent(d.kind, d));
+  // A real keydown of a printable char is followed by a keypress carrying the
+  // (case-correct) character; SDL2's text path reads its charCode. Synthetic
+  // keydowns generate none, so emit it for printable keys (dosbox/scummvm do
+  // the same).
+  if (d.kind === "keydown" && typeof d.key === "string" && d.key.length === 1 && !d.ctrl && !d.meta) {
+    canvas.dispatchEvent(makeKeyEvent("keypress", d, d.key.charCodeAt(0)));
+  }
 }
 
 // ───────────────────────── engine lifecycle ──────────────────────────────────

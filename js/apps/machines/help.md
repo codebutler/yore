@@ -76,9 +76,20 @@ click the terminal and type. Use pause/reset/power from the toolbar like any
 other machine. pc's files are **mounted at `/mnt/pc` automatically over native
 virtio-9p** — a direct device-to-desktop bridge, so your files are there even
 with networking off. The guest also joins the desktop's virtual network with
-its own DHCP lease, so several TinyEMU machines can run side by side. It boots
-fresh each time (there's no saved-state in this first cut); it's here mainly
-to show how far a minimal emulator gets.
+its own DHCP lease, so several TinyEMU machines can run side by side. It also
+carries a bundled **`pcctl`** for desktop control over the network — its 2018
+kernel has no virtio-vsock, so `pcctl` talks to the gateway's `/Ctl` listener
+over plain TCP instead of vsock, but the verbs are identical:
+
+```
+pcctl open calc         # launch a pc app
+pcctl notify "hi"       # post a desktop toast
+pcctl clipset "hello"   # set the desktop clipboard   (guest → desktop)
+pcctl clipget           # read the desktop clipboard  (desktop → guest)
+```
+
+It boots fresh each time (there's no saved-state in this first cut); it's here
+mainly to show how far a minimal emulator gets.
 
 ## Disk images
 

@@ -75,7 +75,12 @@ one that additionally leases an address with **`udhcpc`** from the vnet
 gateway's DHCP pool (#658 — each instance gets a unique lease, so concurrent
 TinyEMU VMs coexist on the LAN; the old static `10.0.2.15` collided).
 `src/guest-udhcpc.script` is the udhcpc event hook (`/etc/udhcpc.script` in the
-image). `fetch-guest.sh` writes both into the fetched ext2 image with `debugfs`
+image). `src/guest-pcctl.sh` is a bundled **`pcctl`** (`/usr/bin/pcctl` in the
+image, #727) — desktop control (`open`/`notify`/`clipset`/`clipget`) over the
+gateway's `/Ctl` listener. This kernel has no virtio-vsock, so — unlike the
+qemu/v86 guests — it drives `/Ctl` over plain TCP with busybox `nc` (the
+protocol is transport-neutral; `timeout` bounds the long-lived connection).
+`fetch-guest.sh` writes all three into the fetched ext2 image with `debugfs`
 (no loopback mount; needs `e2fsprogs`).
 
 ### pc's files — native virtio-9p (#658), TCP fallback

@@ -79,6 +79,7 @@ jobs:
               - 'scripts/e2e/qemu-vnet.mjs'
               - 'scripts/e2e/qemu-audio.mjs'
               - 'scripts/e2e/tinyemu-9p.mjs'
+              - 'scripts/e2e/tinyemu-ctl.mjs'
               - 'scripts/e2e/v86-audio.mjs'
               - 'scripts/e2e/v86-vsock.mjs'
               - 'scripts/e2e/v86-mouse-abs.mjs'
@@ -216,6 +217,11 @@ jobs:
       # (engine + riscv64 guest under vendor/tinyemu/), no cache/fetch needed.
       - name: Run tinyemu 9p e2e
         run: SHOT_DIR=shots node scripts/e2e/tinyemu-9p.mjs 8931
+      # TinyEMU desktop control + bidirectional clipboard over the TCP /Ctl
+      # listener (#727) — the guest carries a baked-in `pcctl` (busybox nc), no
+      # vsock (its 2018 kernel has none). Fully vendored, no build/cache step.
+      - name: Run tinyemu /Ctl e2e
+        run: SHOT_DIR=shots node scripts/e2e/tinyemu-ctl.mjs 8931
       # v86 audio bus mirror (#727): FreeDOS bell → PIT/gate events reach the
       # main-thread bridge (asserted via the cb.machines.audioDebug channel).
       - name: Run v86 audio e2e

@@ -5,8 +5,9 @@ package. It is rebuilt from upstream source with fixes for real bugs, the
 same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts. The
 JS bundle (`vendor/tcpip/tcpip.mjs`) is unchanged — only the wasm differs.
 
-Two fixes are baked in: the pc#433 bridge-teardown leak (below) and the pc#714
-TUN-forward headroom fix (further down).
+Three fixes are baked in: the pc#433 bridge-teardown leak (below), and two pc#714
+guest-egress fixes (further down) — the TUN-forward Ethernet headroom, and the
+`LWIP_IP_ACCEPT_UDP_PORT` guest-UDP-forwarding fix.
 
 ## The bug (pc#433)
 
@@ -70,10 +71,37 @@ the Ethernet-header headroom a downstream forward needs. Proven by
 `js/vnet/wan/integration.test.ts` (a full guest→internet + internet→guest
 round trip on the real stack) and the tap-pool ABI regression.
 
-All three source patches are in `wasm-patches/`:
+## The third bug (pc#714) — guest UDP silently local-delivered, never forwarded
+
+With the headroom fix in place, guest **TCP** egress forwarded out `wan0`, but
+guest **UDP** (DNS to a foreign resolver, QUIC/HTTP3, any UDP app) never left:
+lwIP consumed every off-LAN guest UDP datagram locally (into `udp_input`, dropped
+for want of a listener) instead of forwarding it. TCP was unaffected — a
+protocol-specific asymmetry that pinned the cause to UDP's input path, not
+routing.
+
+**Root cause:** the shim's `wasm/include/lwipopts.h` defined
+`#define LWIP_IP_ACCEPT_UDP_PORT(dst_port) (1)`. lwIP's `ip4_input` consults this
+hook for a *not-for-us* UDP packet: if it returns true, lwIP **accepts the packet
+locally** (`netif = inp; check_ip_src = 0;`) instead of forwarding it. The hook
+exists narrowly so a DHCP *client* can receive an offer before it has an IP —
+but defining it to `(1)` accepts **every** UDP port, so *all* off-LAN guest UDP
+was swallowed. (Verified against the real stack: a guest UDP datagram to
+`1.1.1.1:53` showed 0 packets on the TUN vs 1 for the equivalent TCP SYN.)
+
+**The fix** (`0004-lwip-accept-udp-port-dhcp-only.patch`, `wasm/include/lwipopts.h`):
+restrict the hook to the DHCP ports —
+`((dst_port) == PP_NTOHS(67) || (dst_port) == PP_NTOHS(68))` — so DHCP still
+works (a gateway DHCP server / a client offer) while every other guest UDP
+forwards out `wan0` like TCP. Proven by `js/vnet/wan/udp-egress.test.ts` (a guest
+UDP datagram forwards out the TUN and the Wisp reply routes back) + the full vnet
+suite unchanged.
+
+All four source patches are in `wasm-patches/`:
 - `0001-lwip-STABLE-2_2_0-bridge-teardown.patch` (lwIP)
 - `0002-shim-remove_bridge_interface-deinit.patch` (tcpip.js shim)
 - `0003-shim-tun-forward-headroom.patch` (tcpip.js shim, `wasm/tun_interface.c`)
+- `0004-lwip-accept-udp-port-dhcp-only.patch` (tcpip.js shim, `wasm/include/lwipopts.h`)
 
 ## Why not `bun patch`?
 

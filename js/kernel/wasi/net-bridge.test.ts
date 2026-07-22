@@ -13,7 +13,9 @@ const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 
 /** A controllable fake stream + backend: the test pushes inbound data / closes
  *  and inspects what was sent. */
-function makeFakeBackend(opts: { resolveTo?: string | null; failConnect?: boolean } = {}) {
+function makeFakeBackend(
+  opts: { resolveTo?: string | null; failConnect?: boolean; localAddr?: string | null } = {},
+) {
   const streams: FakeStream[] = [];
   class FakeStream implements SockStream {
     sent: Uint8Array[] = [];
@@ -46,6 +48,9 @@ function makeFakeBackend(opts: { resolveTo?: string | null; failConnect?: boolea
     },
     async resolve(_host) {
       return opts.resolveTo === undefined ? `93.184.216.34` : opts.resolveTo;
+    },
+    async localAddr() {
+      return opts.localAddr === undefined ? "10.0.2.1" : opts.localAddr;
     },
   };
   return { backend, streams };
@@ -185,6 +190,17 @@ describe("createNetBridge", () => {
     expect(await ok.resolve("example.com")).toBe("1.2.3.4");
     const bad = createNetBridge(makeFakeBackend({ resolveTo: null }).backend);
     expect(await bad.resolve("nope.invalid")).toBe(null);
+  });
+
+  test("localAddr delegates to the backend; null when the backend lacks it", async () => {
+    const ok = createNetBridge(makeFakeBackend({ localAddr: "10.0.2.1" }).backend);
+    expect(await ok.localAddr()).toBe("10.0.2.1");
+    // A backend without localAddr (older shape) reports null, not a throw.
+    const bare = createNetBridge({
+      connect: makeFakeBackend().backend.connect,
+      resolve: async () => null,
+    });
+    expect(await bare.localAddr()).toBe(null);
   });
 
   test("closeAll closes every live stream", async () => {

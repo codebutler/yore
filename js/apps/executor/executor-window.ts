@@ -33,6 +33,8 @@ import {
   type SubscribableMacVfs,
   type MacMount,
 } from "./mac-volume-servicer.ts";
+import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts";
+import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import type { EmscriptenFS } from "../../emscripten-types.ts";
@@ -41,6 +43,11 @@ import type { EmscriptenFS } from "../../emscripten-types.ts";
 // vendor/executor/pc_vfs/pc_vfs_bridge.cpp. The host maps the ring at
 // `_pc_vfs_ring()` for `DATA_OFFSET + PC_VFS_DATA_BYTES` bytes.
 const PC_VFS_DATA_BYTES = 256 * 1024;
+
+// The pc_mactcp ring's data region (#711) — MUST match PC_MACTCP_DATA_BYTES in
+// vendor/executor/pc_vfs/mactcp_bridge.cpp. A SEPARATE ring from /mac so a
+// blocking TCPRcv parked on the net futex never stalls a /mac file call.
+const PC_MACTCP_DATA_BYTES = 64 * 1024;
 
 // Rootless (frameless) window mode — each Mac window becomes a real pc
 // window via the engine's pc-bridge (see rootless-window.ts). The DEFAULT;
@@ -94,6 +101,10 @@ interface ExecutorModule {
    * (#660 run-from-anywhere). Paired with the host servicer's addMount/removeMount. */
   _pc_vfs_mount(prefixPtr: number): void;
   _pc_vfs_unmount(prefixPtr: number): void;
+  /** MacTCP `.IPP` networking veneer (#711): byte address of the net futex ring
+   * in the shared wasm heap. OPTIONAL — present only in a wasm rebuilt with
+   * mactcp_bridge.cpp; the driver feature-detects it so an older wasm still boots. */
+  _pc_mactcp_ring?(): number;
   _malloc(n: number): number;
   _free(ptr: number): void;
   addRunDependency(id: string): void;
@@ -215,6 +226,7 @@ export function createExecutorDriver(
   let bootPromise: Promise<void> | null = null;
   let syncTimer: number | null = null;
   let macServicer: MacVolumeServicer | null = null;
+  let macTcpServicer: MacTcpServicer | null = null;
   let compositor: RootlessCompositor | null = null;
   let liveCanvas = canvas;
   let exited = false;
@@ -287,6 +299,8 @@ export function createExecutorDriver(
     // the references; the module is gone.
     macServicer?.stop();
     macServicer = null;
+    macTcpServicer?.stop();
+    macTcpServicer = null;
     module = null;
     bootPromise = null;
     // Defer out of the wasm exit call stack (we're invoked from inside the
@@ -343,6 +357,25 @@ export function createExecutorDriver(
         /* already present */
       }
     }
+  }
+
+  // Stand up the MacTCP `.IPP` net servicer (#711) on the browser-main thread:
+  // it maps the guest's shared wasm heap at `_pc_mactcp_ring()` and drives every
+  // socket the guest opens through the shared vnet host-socket seam (hostConnect)
+  // — so an Executor app's socket comes out of pc's own IP, exactly like Wine's
+  // winsock. Feature-detected: only a wasm rebuilt with mactcp_bridge.cpp exports
+  // the ring, so an older engine simply has no networking (the app still boots).
+  function startMacTcpServicer(m: ExecutorModule): void {
+    if (typeof m._pc_mactcp_ring !== "function") return; // wasm predates #711
+    const ringAddr = m._pc_mactcp_ring();
+    if (!ringAddr) return;
+    macTcpServicer = createMacTcpServicer(getSharedNetProvider().backend, {
+      ring: {
+        buffer: m.HEAPU8.buffer as SharedArrayBuffer,
+        byteOffset: ringAddr,
+        byteLength: DATA_OFFSET + PC_MACTCP_DATA_BYTES,
+      },
+    });
   }
 
   // One-time migration: a pre-#632 install's /Home/Mac moves (inode-
@@ -462,6 +495,23 @@ export function createExecutorDriver(
             try {
               if (globalThis.localStorage?.getItem("cb.executor.vfsDebug") === "1")
                 m.ENV.PC_VFS_DEBUG = "1";
+              // localStorage["cb.executor.netDebug"]="1" → the MacTCP `.IPP`
+              // driver (mactcp_bridge.cpp) narrates every socket call it services
+              // ([mactcp] lines), for diagnosing the net veneer (#711).
+              if (globalThis.localStorage?.getItem("cb.executor.netDebug") === "1")
+                m.ENV.PC_MACTCP_DEBUG = "1";
+              // localStorage["cb.executor.netSelfTest"]="<host>:<port>:<msg>" →
+              // the in-engine MacTCP self-test (#711): at boot the driver does a
+              // real OpenDriver/TCPCreate/ActiveOpen/Send/Rcv round-trip to a
+              // gateway echo service, logging SELFTEST PASS/FAIL. Test harness
+              // only — never set in normal use.
+              const selftest = globalThis.localStorage?.getItem("cb.executor.netSelfTest");
+              if (selftest) {
+                const [sHost, sPort, ...sMsg] = selftest.split(":");
+                m.ENV.PC_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
+                m.ENV.PC_MACTCP_SELFTEST_PORT = sPort || "7";
+                if (sMsg.length) m.ENV.PC_MACTCP_SELFTEST_MSG = sMsg.join(":");
+              }
             } catch {
               /* storage disabled */
             }
@@ -484,6 +534,10 @@ export function createExecutorDriver(
             // already exist in the VFS (ensureVfsDir above), so the scan finds
             // them through the servicer.
             startMacServicer(m, vfsMod);
+            // MacTCP net servicer (#711): the guest's `.IPP` driver isn't touched
+            // until an app opens a socket, but the ring must be mapped before the
+            // driver's first call, so stand it up here alongside the /mac ring.
+            startMacTcpServicer(m);
           },
         ],
         print: (t: string) => console.log("[executor]", t),
@@ -560,6 +614,8 @@ export function createExecutorDriver(
     // landed live through the ring — there is no mirror flush to run.
     macServicer?.stop();
     macServicer = null;
+    macTcpServicer?.stop();
+    macTcpServicer = null;
     try {
       await flush(m); // final pref persist before the threads die
     } catch (e) {

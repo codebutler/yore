@@ -307,6 +307,28 @@ self.onmessage = async (e) => {
         emulator.add_listener("net0-send", (frame) => {
           self.postMessage({ type: "net-send", frame: new Uint8Array(frame) });
         });
+        // Audio bus mirror (#727): the SB16 + PC-speaker devices are fully
+        // emulated HERE, but v86's own SpeakerAdapter is a no-op in a worker
+        // (`typeof window` guard) — forward their bus events to the host's
+        // v86-audio-bridge. dac-send-data's [left, right] Float32Arrays are
+        // fresh JS-heap blocks the SB16 itself marks transferable (NOT wasm
+        // heap views like net0-send's frames), so transferring is safe.
+        emulator.add_listener("dac-send-data", (d) => {
+          self.postMessage({ type: "audio", ev: "dac-send-data", data: d }, [
+            d[0].buffer,
+            d[1].buffer,
+          ]);
+        });
+        for (const ev of [
+          "dac-enable",
+          "dac-disable",
+          "dac-tell-sampling-rate",
+          "pcspeaker-enable",
+          "pcspeaker-disable",
+          "pcspeaker-update",
+        ]) {
+          emulator.add_listener(ev, (data) => self.postMessage({ type: "audio", ev, data }));
+        }
         // Expose UART 1 (COM2, guest /dev/ttyS1) to the host as a byte channel
         // — the qemu-guest-agent transport (#436). v86 raises one bus event
         // per OUTPUT byte; batch a burst into a single "serial-out" message
@@ -412,6 +434,11 @@ self.onmessage = async (e) => {
     case "vserial-in":
       // Host→guest bytes on a named virtio-serial port (#642).
       emulator?.bus?.send(`virtio-console${m.port}-input-bytes`, m.data);
+      break;
+    case "audio-send":
+      // Host audio bridge → emulator bus (#727): the SpeakerAdapter handshake
+      // ("speaker-has-initialized") and the SB16 DMA pump ("dac-request-data").
+      emulator?.bus?.send(m.ev, m.data);
       break;
     case "9p-reply": {
       // Host's R-message for a forwarded virtio-9p request (#428-B).

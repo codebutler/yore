@@ -25,6 +25,7 @@ import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
+import { createAudioBridge } from "./v86-audio-bridge.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
 import type {
@@ -129,6 +130,7 @@ type WorkerToHost =
   | { type: "serial-out"; uart: number; data: Uint8Array }
   | { type: "vserial-out"; port: number; data: Uint8Array }
   | { type: "9p-request"; dev: number; id: number; bytes: Uint8Array }
+  | { type: "audio"; ev: string; data: unknown }
   | SaveResult;
 
 export const v86Backend: Backend = {
@@ -243,6 +245,11 @@ export const v86Backend: Backend = {
     // byte channel (#436), surfaced on the VmHandle as serial(uart). Always
     // present — it's the fallback transport even when virtio-serial is enabled.
     const serialBridge = createSerialBridge(postToWorker, 1);
+    // Audio (#727): the worker mirrors the SB16/PC-speaker bus events here;
+    // the bridge plays them on the shared AudioContext and drives the SB16's
+    // pull-model DMA pump back through the worker. Always present — every x86
+    // guest has at least the PIT speaker (console bell / DOS beeps).
+    const audioBridge = createAudioBridge(postToWorker);
     // Multiport virtio-serial (#642): when the profile opts in, the guest-agent
     // channel rides a named `org.qemu.guest_agent.0` virtio-serial port instead,
     // so stock qemu-ga binds its canonical channel with no UART bridging. It's
@@ -302,6 +309,10 @@ export const v86Backend: Backend = {
           break;
         case "serial-out":
           if (m.uart === serialBridge.uart) serialBridge.deliver(m.data);
+          break;
+        case "audio":
+          // Mirrored SB16 / PC-speaker bus event (#727).
+          audioBridge.deliver(m.ev, m.data);
           break;
         case "vserial-out":
           // Guest→host bytes on the named virtio-serial agent port (#642).
@@ -505,7 +516,12 @@ export const v86Backend: Backend = {
       // Virtual hardware shown as status-bar indicators: an IDE hard disk, the
       // ATAPI optical drive (always present — insertCd targets it), and the
       // emulated NIC bridged onto the vnet LAN.
-      devices: [{ kind: "hdd" }, { kind: "cdrom" }, { kind: "network" }] as MachineDevice[],
+      devices: [
+        { kind: "hdd" },
+        { kind: "cdrom" },
+        { kind: "network" },
+        { kind: "audio", label: "Sound Blaster 16 + PC speaker" },
+      ] as MachineDevice[],
       pause() {
         worker.postMessage({ type: "pause" });
       },
@@ -544,6 +560,7 @@ export const v86Backend: Backend = {
       async destroy() {
         // Drop late 9P replies from every device once the VM is going away.
         for (const bridge of ninepBridges.values()) bridge.close();
+        audioBridge.destroy();
         try {
           netPort?.detach();
         } catch {

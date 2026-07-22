@@ -343,6 +343,8 @@
     "js/apps/wire/peer-state.ts",
     "js/apps/wire/protocol.ts",
     "js/apps/wire/transfer.ts",
-    "js/apps/wire/wishlist.ts"
+    "js/apps/wire/wishlist.ts",
+    "js/apps/flick/asciimation-backend.ts",
+    "js/apps/wire/browse-window.ts"
   ]
 }

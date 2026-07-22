@@ -47,6 +47,8 @@ echo "[tcpip] applying pc#714 TUN-forward headroom patch"
 git -C "$WORK/tcpip.js" apply "$HERE/wasm-patches/0003-shim-tun-forward-headroom.patch"
 echo "[tcpip] applying pc#714 UDP-forward (LWIP_IP_ACCEPT_UDP_PORT) patch"
 git -C "$WORK/tcpip.js" apply "$HERE/wasm-patches/0004-lwip-accept-udp-port-dhcp-only.patch"
+echo "[tcpip] applying pc#714 forward-checksum (no-offload) patch"
+git -C "$PKG/lwip" apply "$HERE/wasm-patches/0005-lwip-forward-checksum-no-offload.patch"
 touch "$PKG/lwip/.stamp"   # tell the Makefile lwIP is already cloned+patched
 
 echo "[tcpip] building tcpip.wasm (clang --target=wasm32-wasi)"

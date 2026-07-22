@@ -2952,7 +2952,7 @@
           "path": "js/vnet/wan/debug.ts",
           "title": "debug",
           "blurb": "opt-in tracing for the wan0 uplink.",
-          "exports": ["wanDebugEnabled", "dbg"]
+          "exports": ["wanDebugEnabled", "dbg", "tcpSynDetail"]
         },
         {
           "path": "js/vnet/wan/dns.ts",

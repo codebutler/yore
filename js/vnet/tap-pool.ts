@@ -1,5 +1,32 @@
 type FrameStream = { readable: ReadableStream; writable: WritableStream };
 
+// Opt-in tracing (shares cb.vnet.wanDebug) of frames the bridge delivers DOWN to
+// a leased guest. Paired with wan.ts's `wan tun tx`, it brackets lwIP's forward:
+// if the slirp emits a SYN/ACK (`wan tun tx`) but no `pool→guest` line follows,
+// lwIP dropped it in the forward; if `pool→guest` fires but the guest still
+// retransmits, the guest rejected the frame. Frame-level (no codecs import — this
+// is a bun-tested leaf); summarizes an ethernet II IPv4 TCP/UDP frame by hand.
+function poolDbgOn(): boolean {
+  try {
+    return localStorage.getItem("cb.vnet.wanDebug") === "1";
+  } catch {
+    return false;
+  }
+}
+function frameSummary(f: Uint8Array): string | null {
+  if (f.length < 34 || f[12] !== 0x08 || f[13] !== 0x00) return null; // not IPv4
+  const ihl = (f[14] & 0x0f) * 4;
+  const proto = f[14 + 9];
+  const dip = `${f[14 + 16]}.${f[14 + 17]}.${f[14 + 18]}.${f[14 + 19]}`;
+  const l4 = 14 + ihl;
+  if (proto === 6 && f.length >= l4 + 14) {
+    const dport = (f[l4 + 2] << 8) | f[l4 + 3];
+    return `TCP → ${dip}:${dport} flags 0x${f[l4 + 13].toString(16)}`;
+  }
+  if (proto === 17 && f.length >= l4 + 4) return `UDP → ${dip}:${(f[l4 + 2] << 8) | f[l4 + 3]}`;
+  return null;
+}
+
 // tap-pool.js — persistent tap-slot plumbing for the vnet bridge (js/vnet).
 //
 // Why this exists: the bridge is created once with a fixed pool of taps and a
@@ -56,7 +83,13 @@ export function makeSlot(tap: FrameStream): {
       // runtime), and const-initializer narrowing re-narrows an annotated
       // binding right back to null. The cast is the CFA escape hatch.
       const c = current as Lease | null;
-      if (c && value) c.guestWriter.write(value).catch(() => {});
+      if (c && value) {
+        if (poolDbgOn()) {
+          const s = frameSummary(value);
+          if (s) console.log("[vnet-wan] pool→guest", s);
+        }
+        c.guestWriter.write(value).catch(() => {});
+      }
     }
   })();
 

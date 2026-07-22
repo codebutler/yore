@@ -63,10 +63,12 @@ lightweight alternative to QEMU's RISC-V machine: a ~100 KB engine (versus
 QEMU's ~11 MB) that boots a busybox Linux to an interactive shell in about a
 second. Instead of a graphical framebuffer it presents a **text console** —
 click the terminal and type. Use pause/reset/power from the toolbar like any
-other machine. It joins the desktop's virtual network and **mounts pc's files
-at `/mnt/pc`** (9P over the gateway) automatically, just like the QEMU machines.
-It boots fresh each time (there's no saved-state in this first cut); it's here
-mainly to show how far a minimal emulator gets.
+other machine. pc's files are **mounted at `/mnt/pc` automatically over native
+virtio-9p** — a direct device-to-desktop bridge, so your files are there even
+with networking off. The guest also joins the desktop's virtual network with
+its own DHCP lease, so several TinyEMU machines can run side by side. It boots
+fresh each time (there's no saved-state in this first cut); it's here mainly
+to show how far a minimal emulator gets.
 
 ## Disk images
 

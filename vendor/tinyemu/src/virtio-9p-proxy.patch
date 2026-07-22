@@ -1,0 +1,83 @@
+--- a/virtio.c
++++ b/virtio.c
+@@ -2621,6 +2621,57 @@
+     goto error;
+ }
+ 
++/* --- pc (#658): raw 9P proxy mode ---------------------------------------
++   When virtio_9p_init is given a NULL FSDevice the device runs as a raw
++   passthrough: each T-message is copied whole out of the virtio queue and
++   handed to the host (fs9_pc_request — a JS library function; see
++   pclib.js), which answers ASYNCHRONOUSLY with a complete R-message frame
++   via the pc_9p_reply() export below. The in-C 9P protocol implementation
++   and the FSDevice layer are bypassed entirely — the host feeds the frame
++   to pc's shared 9P/VFS server (the same cid-multiplexed instance behind
++   the TCP :564 export and the v86/qemu virtio-9p mounts).
++
++   Deferred desc completion is safe: virtio_9p_open_cb (the async fs_open
++   path just above) already replies outside queue_notify's loop. Multiple
++   T-messages may be outstanding at once — 9P tags route the replies, and
++   each desc chain is completed independently. */
++
++/* provided by pclib.js: ship a T-message to the host (copies the bytes) */
++extern void fs9_pc_request(int queue_idx, int desc_idx,
++                           const uint8_t *buf, int len);
++
++static VIRTIO9PDevice *pc_9p_proxy_dev;
++
++static int virtio_9p_proxy_recv_request(VIRTIODevice *s1, int queue_idx,
++                                        int desc_idx, int read_size,
++                                        int write_size)
++{
++    uint8_t *buf;
++
++    buf = malloc(read_size);
++    memcpy_from_queue(s1, buf, queue_idx, desc_idx, 0, read_size);
++    fs9_pc_request(queue_idx, desc_idx, buf, read_size);
++    free(buf);
++    return 0; /* desc completes later, from pc_9p_reply() */
++}
++
++/* called from the host (worker JS) with a complete 9P R-message frame */
++void pc_9p_reply(int queue_idx, int desc_idx, const uint8_t *buf, int len)
++{
++    VIRTIODevice *s = (VIRTIODevice *)pc_9p_proxy_dev;
++    if (!s)
++        return; /* machine torn down since the request was issued */
++    memcpy_to_queue(s, queue_idx, desc_idx, 0, (void *)buf, len);
++    virtio_consume_desc(s, queue_idx, desc_idx, len);
++}
++
++/* forget the proxy device (machine teardown/reset — late replies drop) */
++void pc_9p_proxy_detach(void)
++{
++    pc_9p_proxy_dev = NULL;
++}
++/* --- end pc raw 9P proxy ------------------------------------------------ */
++
+ VIRTIODevice *virtio_9p_init(VIRTIOBusDef *bus, FSDevice *fs,
+                              const char *mount_tag)
+ 
+@@ -2632,7 +2683,8 @@
+     len = strlen(mount_tag);
+     s = mallocz(sizeof(*s));
+     virtio_init(&s->common, bus,
+-                9, 2 + len, virtio_9p_recv_request);
++                9, 2 + len,
++                fs ? virtio_9p_recv_request : virtio_9p_proxy_recv_request);
+     s->common.device_features = 1 << 0;
+ 
+     /* set the mount tag */
+@@ -2644,7 +2696,11 @@
+     s->fs = fs;
+     s->msize = 8192;
+     init_list_head(&s->fid_list);
+-    
++
++    /* pc (#658): NULL fs selects the raw proxy mode above */
++    if (!fs)
++        pc_9p_proxy_dev = s;
++
+     return (VIRTIODevice *)s;
+ }
+ 

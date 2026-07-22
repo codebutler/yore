@@ -12,27 +12,37 @@ mount -a
 
 ifconfig lo 127.0.0.1
 
-# The virtio NIC is bridged onto pc's js/vnet LAN (gateway 10.0.2.1/24). Use a
-# static address outside the DHCP pool (.100–.200) — the gateway is on-subnet,
-# so no default route is needed. (Single-instance: two networked TinyEMU VMs
-# at once would collide on this address; DHCP would be the upgrade.)
-ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up 2>/dev/null
+# The virtio NIC is bridged onto pc's js/vnet LAN (gateway 10.0.2.1/24).
+# DHCP (#658): lease from the gateway's pool so each instance gets a unique
+# address — two networked TinyEMU VMs no longer collide on a static IP.
+# -b: keep retrying in the background (the host attaches the vnet bridge port
+# just after the guest boots, so the first DISCOVER can lose the race) and
+# stay resident for renewals. The `ifconfig up` probe doubles as the
+# NIC-presence test (this fstab mounts no sysfs). Best-effort: no NIC / no
+# LAN just leaves the guest offline.
+if ifconfig eth0 up 2>/dev/null; then
+  udhcpc -i eth0 -b -s /etc/udhcpc.script >/dev/null 2>&1 &
+fi
 
-# Mount pc's shared VFS at /mnt/pc over 9P (trans=tcp to the gateway's :564
-# export — the same 9P server the QEMU guests reach). Backgrounded with a few
-# retries: the host attaches the vnet bridge port just after the guest boots,
-# so the first attempt can lose the race — and the shell must not block on it.
-# Best-effort: a disabled LAN or a kernel without the 9p/tcp transport just
+# pc's files at /mnt/pc — native virtio-9p first (#658): the "pcvfs" mount tag
+# is the raw-passthrough device wired straight to pc's 9P/VFS server, no
+# network in the path (works with the LAN off). msize 32768 stays within the
+# device's 16-entry virtio ring (no indirect descriptors). Fallback: 9p over
+# TCP to the vnet gateway's :564 export (an older committed engine, or the
+# profile shipped without the fs device), backgrounded with retries since the
+# vnet port attaches after boot. Best-effort either way: no transport just
 # leaves /mnt/pc empty.
 mkdir -p /mnt/pc
-(
-  i=0
-  while [ $i -lt 10 ]; do
-    mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=131072 10.0.2.1 /mnt/pc 2>/dev/null && break
-    sleep 1
-    i=$((i + 1))
-  done
-) &
+if ! mount -t 9p -o trans=virtio,version=9p2000.L,msize=32768 pcvfs /mnt/pc 2>/dev/null; then
+  (
+    i=0
+    while [ $i -lt 10 ]; do
+      mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=131072 10.0.2.1 /mnt/pc 2>/dev/null && break
+      sleep 1
+      i=$((i + 1))
+    done
+  ) &
+fi
 
 cd $HOME
 

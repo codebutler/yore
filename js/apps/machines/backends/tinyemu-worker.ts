@@ -38,6 +38,15 @@ scope.addEventListener("unhandledrejection", (ev) => {
 let mod = null;
 let Module = null;
 
+// ── Native virtio-9p proxy (#658): in-flight T-messages awaiting the host's
+// R-message. The engine hands us (queue_idx, desc_idx, bytes); we key them by
+// a monotonic id for the round-trip to the main thread's 9P server. `gen`
+// guards reset: replies minted against a torn-down machine are dropped before
+// they can touch the rebuilt one's virtio queues.
+let ninepGen = 0;
+let ninepNextId = 1;
+const ninepPending = new Map(); // id → { q, d, gen }
+
 async function fetchBytes(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`fetch ${url}: ${r.status}`);
@@ -60,6 +69,14 @@ async function boot(msg) {
     // guest → host: a frame the emulated NIC transmitted. Bridged to pc's
     // vnet LAN on the host side (transfer the buffer).
     pcOnNetTx: (frame) => scope.postMessage({ type: "net-send", frame }, [frame.buffer]),
+    // guest → host: a raw 9P T-message from the virtio-9p proxy device
+    // (#658). `bytes` is already a fresh copy (pclib.js HEAPU8.slice) —
+    // transfer it to the main thread's shared 9P server.
+    pcOn9pRequest: (q, d, bytes) => {
+      const id = ninepNextId++;
+      ninepPending.set(id, { q, d, gen: ninepGen });
+      scope.postMessage({ type: "9p-request", id, bytes }, [bytes.buffer]);
+    },
     // Route the engine's stdout (kernel printf via emscripten) to the host log
     // rather than the worker's own console, so it's visible in one place.
     print: (s) => scope.postMessage({ type: "log", message: s }),
@@ -75,8 +92,8 @@ async function boot(msg) {
   const rc = mod.ccall(
     "pc_vm_start",
     "number",
-    ["number", "string", "number"],
-    [msg.ramMB, msg.cmdline, msg.net ? 1 : 0],
+    ["number", "string", "number", "number"],
+    [msg.ramMB, msg.cmdline, msg.net ? 1 : 0, msg.fs9p ? 1 : 0],
   );
   if (rc !== 0) throw new Error("pc_vm_start failed (rc=" + rc + ")");
   scope.postMessage({ type: "ready" });
@@ -103,6 +120,31 @@ scope.onmessage = (e) => {
       mod.ccall("pc_net_rx", null, ["array", "number"], [f, f.length]);
       break;
     }
+    case "9p-reply": {
+      // host → guest: the complete 9P R-message for an in-flight T-message.
+      // Heap-allocate the frame (NOT ccall "array" — that's stack-allocated,
+      // and an R-message can be up to msize ≈ 32 KB) and complete the virtio
+      // desc via the engine's pc_9p_reply export. Replies from a machine
+      // generation that has since been reset are dropped.
+      const p = ninepPending.get(m.id);
+      if (!p) break;
+      ninepPending.delete(m.id);
+      if (p.gen !== ninepGen) break;
+      const bytes = m.bytes;
+      const ptr = mod.ccall("malloc", "number", ["number"], [bytes.length]);
+      try {
+        mod.HEAPU8.set(bytes, ptr);
+        mod.ccall(
+          "pc_9p_reply",
+          null,
+          ["number", "number", "number", "number"],
+          [p.q, p.d, ptr, bytes.length],
+        );
+      } finally {
+        mod.ccall("free", null, ["number"], [ptr]);
+      }
+      break;
+    }
     case "resize":
       Module.pcCols = m.cols;
       Module.pcRows = m.rows;
@@ -115,11 +157,15 @@ scope.onmessage = (e) => {
       mod.ccall("pc_vm_resume", null, [], []);
       break;
     case "reset":
+      // Invalidate in-flight 9P round-trips before the machine rebuilds — a
+      // late reply must not complete a desc on the NEW machine's queues.
+      ninepGen++;
+      ninepPending.clear();
       mod.ccall(
         "pc_vm_reset",
         "number",
-        ["number", "string", "number"],
-        [m.ramMB, m.cmdline, m.net ? 1 : 0],
+        ["number", "string", "number", "number"],
+        [m.ramMB, m.cmdline, m.net ? 1 : 0, m.fs9p ? 1 : 0],
       );
       break;
   }

@@ -1055,6 +1055,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
         alt: e.altKey,
         ctrl: e.ctrlKey,
         meta: e.metaKey,
+        inText: isTextInput(e),
         consume: () => e.preventDefault(),
       } satisfies KeySample) ??
         false),

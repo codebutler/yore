@@ -7,8 +7,8 @@
 // filling the window.
 
 import { CELL } from "../../state.ts";
-import { isTextInput } from "../../keyboard.ts";
 import type { ObstacleRect, ToyHost } from "../../lib/toy-shell-types.ts";
+import type { KeySample, PointerSample } from "../../../sdk/platform/dom.ts";
 
 const GCELL = CELL * 4;
 const MINE_DENSITY = 0.12;
@@ -179,8 +179,8 @@ export function createGame(
     return state!.revealedCount === state!.totalOpen - state!.totalMines;
   }
 
-  function pointerCell(e: MouseEvent) {
-    const r = host.canvas.getBoundingClientRect();
+  function pointerCell(e: PointerSample) {
+    const r = host.surface.clientRect();
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
     const c = Math.floor(x / GCELL);
@@ -189,7 +189,7 @@ export function createGame(
     return { c, r: row };
   }
 
-  function handleClick(e: MouseEvent, isRight: boolean) {
+  function handleClick(e: PointerSample, isRight: boolean) {
     if (!state) return false;
     if (state!.phase === "won" || state!.phase === "lost") {
       resetGame();
@@ -265,7 +265,7 @@ export function createGame(
     sizePx: number,
     bold: boolean,
   ) {
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     ctx.fillStyle = color ?? "#000";
     ctx.font = (bold ? "700 " : "") + sizePx + 'px "VT323", monospace';
     ctx.textAlign = "center";
@@ -274,7 +274,7 @@ export function createGame(
   }
 
   function drawPixelBomb(cx: number, cy: number, size: number, color: string) {
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     ctx.fillStyle = color;
     const s = size / 24;
     const x0 = cx - size / 2;
@@ -293,7 +293,7 @@ export function createGame(
   }
 
   function drawPixelFlag(cx: number, cy: number, size: number, color: string) {
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     ctx.fillStyle = color;
     const s = size / 24;
     const x0 = cx - size / 2;
@@ -310,7 +310,7 @@ export function createGame(
 
   function render() {
     if (!state) return;
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
@@ -407,45 +407,32 @@ export function createGame(
     rafId = requestAnimationFrame(loop);
   }
 
-  host.registerKeyHandler("mines", (e: { key: string }) => {
+  host.registerKeyHandler("mines", (k: KeySample) => {
     if (!state) return false;
-    if (e.key === "Escape") {
+    if (k.key === "Escape") {
       host.requestQuit?.();
       return true;
     }
-    if ((e.key === "r" || e.key === "R") && !isTextInput(e)) {
+    if ((k.key === "r" || k.key === "R") && !k.inText) {
       resetGame();
       publishState();
       return true;
     }
     return false;
   });
-  // Capture-phase so wallpaper mode preempts the desktop context menu
-  // before its bubble-phase handler kicks in. In windowed mode the
-  // canvas is the target so the desktop menu never fires anyway.
-  host.addPointerListener(
-    "click",
-    (ev: Event) => {
-      const e = ev as MouseEvent;
+  // The wallpaper host wires click/contextmenu at document capture-phase so it
+  // preempts the desktop context menu before its bubble-phase handler kicks in;
+  // consume() (preventDefault + stopPropagation) when we handled the cell. In
+  // windowed mode the canvas is the target so the desktop menu never fires.
+  host.addPointer({
+    onClick(e) {
       if (e.button !== 0) return;
-      if (handleClick(e, false)) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+      if (handleClick(e, false)) e.consume();
     },
-    true,
-  );
-  host.addPointerListener(
-    "contextmenu",
-    (ev: Event) => {
-      const e = ev as MouseEvent;
-      if (handleClick(e, true)) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+    onContextMenu(e) {
+      if (handleClick(e, true)) e.consume();
     },
-    true,
-  );
+  });
   host.onResize(() => {
     if (!destroyed) {
       resetGame();

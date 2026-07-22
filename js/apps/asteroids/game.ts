@@ -6,6 +6,7 @@
 // are tuned in px/sec and integrated by the dtMs passed each frame.
 
 import type { ToyHost, CreateGameOpts, ToyGameHandle } from "../../lib/toy-shell-types.ts";
+import { onGlobalKeys, onWindowBlur, type KeySample } from "../../../sdk/platform/dom.ts";
 
 const SHIP_RADIUS = 9;
 const SHIP_THRUST = 220; // px/sec² along facing
@@ -555,7 +556,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
 
   // ── Rendering ───────────────────────────────────────────────────────
   function render() {
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     const dark = host.isDark();
     const bg = dark ? "#020617" : "#0b1220";
     const fg = "#e2e8f0";
@@ -673,7 +674,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     if (cx + r > W && cy + r > H) draw(cx - W, cy - H);
   }
 
-  function drawAsteroid(ctx: CanvasRenderingContext2D, a: Rock, cx: number, cy: number) {
+  function drawAsteroid(ctx: OffscreenCanvasRenderingContext2D, a: Rock, cx: number, cy: number) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(a.rot);
@@ -692,7 +693,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
   }
 
   function drawShip(
-    ctx: CanvasRenderingContext2D,
+    ctx: OffscreenCanvasRenderingContext2D,
     s: Ship,
     cx: number,
     cy: number,
@@ -722,7 +723,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     ctx.restore();
   }
 
-  function drawUfo(ctx: CanvasRenderingContext2D, u: Ufo, cx: number, cy: number) {
+  function drawUfo(ctx: OffscreenCanvasRenderingContext2D, u: Ufo, cx: number, cy: number) {
     const r = u.r;
     ctx.save();
     ctx.translate(cx, cy);
@@ -749,7 +750,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     ctx.restore();
   }
 
-  function drawHud(ctx: CanvasRenderingContext2D, fg: string, dim: string) {
+  function drawHud(ctx: OffscreenCanvasRenderingContext2D, fg: string, dim: string) {
     // Score / lives glyphs / level / hint strip live in cb-statusbar in
     // app mode. Asteroids is app-only, so this function is a no-op now —
     // kept as a stub in case a wallpaper twin lands later.
@@ -814,19 +815,19 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     "D",
   ]);
 
-  function onKey(e: KeyboardEvent) {
-    if (e.type !== "keydown") return false;
-    if (e.key === "Escape") {
+  function onKey(k: KeySample) {
+    if (k.kind !== "down") return false;
+    if (k.key === "Escape") {
       host.requestQuit?.();
       return true;
     }
-    if (e.key === "p" || e.key === "P") {
+    if (k.key === "p" || k.key === "P") {
       if (phase === "play") phase = "paused";
       else if (phase === "paused") phase = "play";
       publishState();
       return true;
     }
-    if (e.key === "r" || e.key === "R") {
+    if (k.key === "r" || k.key === "R") {
       // R restarts only when meaningful — mid-game keypresses get
       // claimed by movement otherwise.
       if (phase === "gameover" || phase === "paused") {
@@ -835,32 +836,34 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
       }
     }
     if (phase === "gameover") return false;
-    if (e.key === " ") {
+    if (k.key === " ") {
       fireBullet();
       return true;
     }
-    if (e.key === "Shift") {
+    if (k.key === "Shift") {
       hyperspace();
       return true;
     }
-    if (HELD_KEYS.has(e.key)) {
-      keys.add(e.key);
+    if (HELD_KEYS.has(k.key)) {
+      keys.add(k.key);
       return true;
     }
     return false;
   }
 
-  const onWinKeyUp = (e: KeyboardEvent) => {
-    keys.delete(e.key);
-  };
-  const onWinBlur = () => {
+  // Releases (and panic-clear on blur) come through the window-scoped key/blur
+  // seams — the broker (host.registerKeyHandler) is keydown-only and
+  // focus-gated, so keyup must be observed at the window even if focus has
+  // moved on by the time the key is released.
+  const offKeyUp = onGlobalKeys((k) => {
+    if (k.kind === "up") keys.delete(k.key);
+  });
+  const offBlur = onWindowBlur(() => {
     keys.clear();
-  };
-  window.addEventListener("keyup", onWinKeyUp);
-  window.addEventListener("blur", onWinBlur);
+  });
   host.onQuit(() => {
-    window.removeEventListener("keyup", onWinKeyUp);
-    window.removeEventListener("blur", onWinBlur);
+    offKeyUp();
+    offBlur();
   });
 
   function loop(now: number) {

@@ -4,30 +4,25 @@
 // Snake/Arkanoid/Mines do. SCORE/LINES/LEVEL live in cb-statusbar;
 // piece previews stay on the canvas side panel.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`. Not
-// a toolkit app — it drives cb-window/toy-shell directly, same shape as the
-// other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
+// DOM-free (#627 Phase 3 §2): checked with the no-DOM lib by
+// tsconfig.nodom.json. Not a toolkit app — it drives cb-window/toy-shell
+// directly, same shape as the other toy games (see js/lib/toy-shell-types.ts
+// for the shared host contract). Every window handle this file touches is
+// opaque (`unknown`) — it never unwraps one itself.
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import * as ToyShellRaw from "../../lib/toy-shell.ts";
-import type {
-  CreateGameFn,
-  ToyGameHandle,
-  ToyGameState,
-  ToyHost,
-  ToyShellModule,
-} from "../../lib/toy-shell-types.ts";
+import { isWindowMinimized } from "../../window-manager/window-el.ts";
+import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
+import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
 import { importCss } from "../../css-import.ts";
-import { createGame as createGameRaw } from "./game.ts";
+import { createGame } from "./game.ts";
 import * as musicRaw from "./audio.ts";
+import { createEl, type El } from "../../../sdk/platform/dom.ts";
 
-const ToyShell = ToyShellRaw as unknown as ToyShellModule;
-const createGame = createGameRaw as unknown as CreateGameFn;
-
-// tetris/audio.js is an untyped .js leaf (thin FluidSynth/MIDI client) — cast
-// the one small structural surface app.ts actually calls at this seam.
+// tetris/audio.ts is a thin FluidSynth/MIDI client whose module scope touches
+// the audio DOM — type the one small structural surface app.ts actually calls
+// at this seam so app.ts stays DOM-free (the sanctioned .ts-seam pattern).
 interface TetrisMusicModule {
   preload(): Promise<unknown>;
   stop(): void;
@@ -46,20 +41,20 @@ const TITLE = "Tetris";
 const APP_ID = "tetris-app";
 
 export function create() {
-  let win: HTMLElement | null = null;
+  let win: unknown = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let scoreEl: HTMLElement | null = null;
-  let linesEl: HTMLElement | null = null;
-  let levelEl: HTMLElement | null = null;
-  let pauseBtn: HTMLButtonElement | null = null;
-  let musicBtn: HTMLButtonElement | null = null;
+  let scoreEl: El | null = null;
+  let linesEl: El | null = null;
+  let levelEl: El | null = null;
+  let pauseBtn: El | null = null;
+  let musicBtn: El | null = null;
   let musicSyncId: ReturnType<typeof setInterval> | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID) as unknown as HTMLElement | null;
-    return !!(w && !w.classList.contains("minimized"));
+    const w = getSingletonWindow(APP_ID);
+    return !!w && !isWindowMinimized(w);
   }
 
   async function show(): Promise<void> {
@@ -106,12 +101,13 @@ export function create() {
   }
 
   function applyState(state: ToyGameState): void {
-    if (scoreEl) scoreEl.textContent = "SCORE " + state.score;
-    if (linesEl) linesEl.textContent = "LINES " + state.lines;
-    if (levelEl) levelEl.textContent = "LEVEL " + state.level;
+    if (scoreEl) scoreEl.text("SCORE " + state.score);
+    if (linesEl) linesEl.text("LINES " + state.lines);
+    if (levelEl) levelEl.text("LEVEL " + state.level);
     if (pauseBtn) {
-      pauseBtn.textContent =
-        state.phase === "gameover" ? "New Game" : state.phase === "paused" ? "Resume" : "Pause";
+      pauseBtn.text(
+        state.phase === "gameover" ? "New Game" : state.phase === "paused" ? "Resume" : "Pause",
+      );
     }
   }
 
@@ -121,33 +117,39 @@ export function create() {
   }
 
   async function buildWindow(): Promise<void> {
-    const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
+    const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-    const restartBtn = document.createElement("button");
-    restartBtn.className = "cb-toolbar-btn";
-    restartBtn.textContent = "New Game";
-    restartBtn.title = "Restart (R)";
-    pauseBtn = document.createElement("button");
-    pauseBtn.className = "cb-toolbar-btn";
-    pauseBtn.textContent = "Pause";
-    pauseBtn.title = "Pause (P)";
-    musicBtn = document.createElement("button");
-    musicBtn.className = "cb-toolbar-btn cb-toolbar-btn--icon";
-    musicBtn.title = "Music (M)";
-    const musicIcon = document.createElement("span");
-    musicIcon.className = "px-icon px-music";
-    musicBtn.appendChild(musicIcon);
-    toolbar.append(restartBtn, pauseBtn, musicBtn);
+    const restartBtn = createEl("button");
+    restartBtn.addClass("cb-toolbar-btn");
+    restartBtn.text("New Game");
+    restartBtn.attr("title", "Restart (R)");
+    pauseBtn = createEl("button");
+    pauseBtn.addClass("cb-toolbar-btn");
+    pauseBtn.text("Pause");
+    pauseBtn.attr("title", "Pause (P)");
+    musicBtn = createEl("button");
+    musicBtn.addClass("cb-toolbar-btn");
+    musicBtn.addClass("cb-toolbar-btn--icon");
+    musicBtn.attr("title", "Music (M)");
+    const musicIcon = createEl("span");
+    musicIcon.addClass("px-icon");
+    musicIcon.addClass("px-music");
+    musicBtn.append(musicIcon);
+    toolbar.append(restartBtn);
+    toolbar.append(pauseBtn);
+    toolbar.append(musicBtn);
 
-    scoreEl = document.createElement("span");
-    scoreEl.textContent = "SCORE 0";
-    linesEl = document.createElement("span");
-    linesEl.textContent = "LINES 0";
-    levelEl = document.createElement("span");
-    levelEl.textContent = "LEVEL 1";
-    statusbar.append(scoreEl, linesEl, levelEl);
+    scoreEl = createEl("span");
+    scoreEl.text("SCORE 0");
+    linesEl = createEl("span");
+    linesEl.text("LINES 0");
+    levelEl = createEl("span");
+    levelEl.text("LEVEL 1");
+    statusbar.append(scoreEl);
+    statusbar.append(linesEl);
+    statusbar.append(levelEl);
 
-    win = (await mountWindow({
+    win = await mountWindow({
       app: APP_ID,
       title: TITLE,
       singleton: true,
@@ -159,18 +161,18 @@ export function create() {
       width: 420,
       height: 560,
       body: wrapper,
-    })) as unknown as HTMLElement;
+    });
     // 10x20 playfield at ~22px cells + ~140px side panel + window chrome.
 
-    restartBtn.addEventListener("click", () => game?.restart());
-    pauseBtn.addEventListener("click", () => game?.togglePause?.());
-    musicBtn.addEventListener("click", () => {
+    restartBtn.on("click", () => game?.restart());
+    pauseBtn.on("click", () => game?.togglePause?.());
+    musicBtn.on("click", () => {
       music.toggle();
       syncMusicBtn();
     });
 
     function syncMusicBtn(): void {
-      if (musicBtn) musicBtn.classList.toggle("is-active", music.isOn());
+      if (musicBtn) musicBtn.toggleClass("is-active", music.isOn());
     }
     // Re-sync periodically so M-key toggles + external player state
     // changes reflect on the button. Cheap enough that polling beats
@@ -178,7 +180,7 @@ export function create() {
     musicSyncId = setInterval(syncMusicBtn, 500);
     syncMusicBtn();
 
-    host = ToyShell.makeWindowedHost({ root: area, win, pointerEvents: "auto" });
+    host = makeWindowedHost({ area, win, pointerEvents: "auto" });
   }
 
   return { show, hide, isVisible, onQuit };

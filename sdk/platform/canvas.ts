@@ -30,7 +30,7 @@
 // `fitBackingToClientBox`, never the element attributes — those go through the
 // context's own `OffscreenCanvas`, which is what this handle mutates.
 
-import { El, createEl } from "./dom.ts";
+import { El, createEl, type Rect } from "./dom.ts";
 
 /** The on-screen box of a canvas, in CSS pixels, plus the `devicePixelRatio`
  *  in effect — the two numbers a caller multiplies to pick a crisp backing-store
@@ -100,6 +100,14 @@ export class CanvasEl {
     return { width: this.el.clientWidth(), height: this.el.clientHeight(), dpr: this.dpr() };
   }
 
+  /** The canvas's viewport-relative layout rectangle (`getBoundingClientRect`)
+   *  — left/top/right/bottom plus width/height, all CSS px. A game converting a
+   *  pointer's client coords to canvas-local pixels (`clientX - clientRect().left`)
+   *  reads this; `clientBox()` alone can't, since it carries no origin. */
+  clientRect(): Rect {
+    return this.el.measure();
+  }
+
   /** dpr-aware convenience: size the backing store to the CSS box × dpr
    *  (`round(clientWidth * dpr)` × `round(clientHeight * dpr)`) and return that
    *  box — the exact "crisp fill of my host" pattern a canvas driver runs on every
@@ -113,6 +121,23 @@ export class CanvasEl {
     }
     return box;
   }
+}
+
+/** The DOM-free half of `CanvasEl` — everything except `.el` (element
+ *  composition/attachment stays a platform-only concern; a caller that only
+ *  draws and sizes — a toy game behind `js/lib/toy-shell.ts`'s `ToyHost`, or
+ *  driver code behind a `.hostEl()` host — never needs to touch the element
+ *  itself, so it's typed against this narrower shape instead of `CanvasEl`).
+ *  `CanvasEl` satisfies this structurally already; there's no separate
+ *  construction path — a caller just hands out a `CanvasEl` where a
+ *  `CanvasSurface` is expected (#627 Phase 3 §2). */
+export interface CanvasSurface {
+  ctx(): OffscreenCanvasRenderingContext2D;
+  dpr(): number;
+  setBacking(w: number, h: number): void;
+  clientBox(): CanvasBox;
+  clientRect(): Rect;
+  fitBackingToClientBox(): CanvasBox;
 }
 
 /** Create a fresh detached `<canvas>` as a `CanvasEl` — append its `.el` where it

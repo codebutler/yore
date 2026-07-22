@@ -10,7 +10,11 @@
 // console/setTimeout exist but document/HTMLElement/Element do not). tsc also
 // pulls in the imported toolkit/bridge, which error as expected — so we assert
 // only on diagnostics whose file lives under js/apps/. Zero app-file errors =
-// the apps are DOM-free.
+// the apps are DOM-free. (js/lib/toy-shell.ts, the #627 Phase 3 §2
+// program-layer frame every nodom toy game reaches transitively, has its OWN
+// narrower textual "no DOM type names" contract — a document/window VALUE
+// read is fine there — enforced by scripts/check-toyshell-dom.mjs instead;
+// widening this tsc-level filter to js/lib/ would wrongly fail it.)
 //
 // DOM DRIVERS are the one documented exception (the ".hostEl() host + driver"
 // seam in .claude/rules/gui-apps.md): a '<name>-window.ts'/'screen-host.ts'/

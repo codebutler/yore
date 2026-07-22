@@ -14,6 +14,7 @@ import type {
   ToyGameHandle,
   ObstacleRect,
 } from "../../lib/toy-shell-types.ts";
+import type { KeySample } from "../../../sdk/platform/dom.ts";
 
 const GCELL = CELL * 4;
 const CHOMPER_SPEED = 180;
@@ -516,14 +517,14 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     rafId = requestAnimationFrame(loop);
   }
 
-  host.registerKeyHandler("chomp", (e: { key: string }) => {
+  host.registerKeyHandler("chomp", (k: KeySample) => {
     if (!state) return false;
-    if (e.key === "Escape") {
+    if (k.key === "Escape") {
       host.requestQuit?.();
       return true;
     }
     if (state.phase !== "playing") {
-      if (e.key === " " || e.key === "Enter") {
+      if (k.key === " " || k.key === "Enter") {
         resetGame();
         paused = false;
         publishState();
@@ -531,7 +532,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
       }
       return false;
     }
-    if (e.key === " ") {
+    if (k.key === " ") {
       paused = !paused;
       publishState();
       return true;
@@ -539,10 +540,10 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     if (paused) return false;
     let dx = 0,
       dy = 0;
-    if (e.key === "ArrowUp") dy = -1;
-    else if (e.key === "ArrowDown") dy = 1;
-    else if (e.key === "ArrowLeft") dx = -1;
-    else if (e.key === "ArrowRight") dx = 1;
+    if (k.key === "ArrowUp") dy = -1;
+    else if (k.key === "ArrowDown") dy = 1;
+    else if (k.key === "ArrowLeft") dx = -1;
+    else if (k.key === "ArrowRight") dx = 1;
     else return false;
     state.chomper.queuedDirX = dx;
     state.chomper.queuedDirY = dy;

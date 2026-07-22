@@ -28,6 +28,7 @@
 // `-window.ts` drivers; zero `any`.
 
 import { Box, Span, Label, Button, type Widget } from "../../../sdk/gui/toolkit.ts";
+import { wrapUnknown, wrapEl } from "../../../sdk/platform/dom.ts";
 import {
   current as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
@@ -67,9 +68,9 @@ function appendRow(card: Box, label: string, value: Widget): void {
 
 export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): void {
   const env = envUnknown as EnvelopeSlice | null | undefined;
-  const host = hostUnknown as HTMLElement;
-  host.replaceChildren();
-  host.style.padding = "8px 0";
+  const host = wrapUnknown(hostUnknown);
+  host.clearChildren();
+  host.style("padding", "8px 0");
 
   let payload: InvitePayload | null = null;
   try {
@@ -83,7 +84,7 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
       .text("(Could not parse invite payload.)")
       .color("rgb(201 58 58)")
       .italic();
-    host.appendChild(err.el as HTMLElement);
+    host.append(wrapEl(err.el as HTMLElement));
     return;
   }
   const invite = payload;
@@ -209,5 +210,5 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
 
   card.child(new Box().flexRow().gap(6).mT(4).children([acceptBtn, declineBtn]));
 
-  host.appendChild(card.el as HTMLElement);
+  host.append(wrapEl(card.el as HTMLElement));
 }

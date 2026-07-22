@@ -377,8 +377,12 @@ export class El {
   hasAttr(name: string): boolean {
     return this.raw.hasAttribute(name);
   }
-  focus(): void {
-    this.raw.focus();
+  /** `preventScroll` matters when grabbing focus into a freshly-mounted engine
+   *  canvas — without it the browser scrolls the container to reveal the
+   *  focused element (the DOOM boot focus-grab regression the P3 reviews
+   *  caught when a migration dropped the flag). */
+  focus(opts?: { preventScroll?: boolean }): void {
+    this.raw.focus(opts);
   }
   blur(): void {
     this.raw.blur();

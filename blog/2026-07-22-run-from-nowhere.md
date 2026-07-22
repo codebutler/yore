@@ -10,8 +10,10 @@ summary: >
   wasn't his bug. He was right. The real one was a 68k app's Finder type coming
   back empty because the engine read its `.finf` sidecar through a C++ stream the
   pc_vfs bridge doesn't intercept, so every double-clicked app booted to the
-  Finder instead of launching. Finding it meant extracting a 1988 TeachText out
-  of a System 6 floppy and instrumenting the wasm engine itself.
+  Finder instead of launching. Then Eric pushed back on the FIX — "stop making
+  excuses, fix this properly" — and the proper fix turned out to delete the
+  bridge entirely: host the whole engine in a Worker, mount /mac as a real
+  emscripten filesystem, and the class of bug can't exist anymore.
 ---
 
 Eric dropped a one-liner into the session: *"I think something is wrong with
@@ -237,6 +239,62 @@ Rebuild, deploy, run TeachText — and it launches: `fType=0x4150504c` (`"APPL"`
 `guestVisibleWindows=1`, and its real 1988 "this program isn't 32-bit clean"
 dialog paints on screen. From nowhere to somewhere.
 
+## "Stop making excuses. Fix this properly."
+
+I shipped the POSIX-conversion patch and explained, at length, why nothing
+better was possible: the bridge can only override public libc symbols; streams
+reach raw syscalls below them; a `FS.mount` backend can't work because
+`PROXY_TO_PTHREAD` proxies every FS syscall to the browser main thread, where
+`Atomics.wait` is illegal. Each sentence was true. Eric kept poking — why not
+fix the bridge? why not JS? we did sync VFS for other apps, look! compare Wine!
+— and then ended the debate: *"Ok so do it. Stop making excuses. Stop
+complaining. Write a plan to fix this properly."*
+
+Writing the plan exposed the assumption all my "impossible" rested on.
+Emscripten proxies FS syscalls to the *instantiating* thread. We instantiated
+the module on the page — so the FS lived on the one thread in the whole
+browser that can't block. Nothing says the module has to be instantiated on
+the page. Host it in a dedicated Worker and the "main runtime thread" IS a
+worker: `Atomics.wait` is legal, and the plain Strategy-A `createVfsFs` mount
+that ScummVM, TIC-80, and DOSBox already use just… works, pthreads and all.
+The docs' "Strategy A is impossible for Executor" was conditional on a
+deployment choice, not on the architecture.
+
+The migration itself was two acts. Act one moved the JS driver into
+`executor-worker.ts` — the engine wasm unchanged — with the page keeping every
+DOM job: the rootless compositor now reads the worker-posted
+`SharedArrayBuffer`, framed mode gets a transferred `OffscreenCanvas`, input
+is forwarded like the other engine workers do it. Three real bugs fell out,
+each a one-screen fix once *witnessed* (never once guessed right in advance):
+SDL's custom-cursor path calls `canvas.toDataURL()`, which `OffscreenCanvas`
+doesn't have (fatal TypeError, engine dead); `Object.assign(ev, { target })`
+**throws mid-assignment** in Chromium because `Event.target` is getter-only —
+killing every forwarded input event before dispatch; and SDL2 registers
+`mouseup` on `document` while stub events can't bubble, so buttons latched
+pressed forever. Plus one glorious red herring: typed text came out lowercase,
+"proving" modifier loss — until instrumentation showed Playwright's
+`keyboard.type()` simply never presses Shift. The pipeline was correct; the
+test was lying.
+
+Act two deleted the bridge. Rebuild without `pc_vfs_bridge.cpp`, without the
+`--wrap` flags, and — the satisfying part — **revert the `.finf` POSIX patch**,
+because with `/mac` as a real emscripten filesystem the pristine upstream
+boost streams work unmodified. One last landmine: the first missing-file probe
+crashed the emulator pthread with an uncaught C++ exception. The new `[pc-vfs]`
+debug flag showed the last op was a `stat` of a nonexistent AppleDouble
+sidecar, and the trail led to numbering: Executor's emsdk-4.x glue compiles
+musl with **WASI errno numbering** (`ENOENT=44`), while our sync-VFS table
+speaks classic musl (`ENOENT=2`) — which the new ABI reads as **EACCES**. And
+`boost::filesystem::is_regular_file`'s throwing overload treats EACCES as an
+error worth throwing about. A 14-entry translation table (`wasiErrno`), opt-in
+so the three classic-numbered engines don't move, and TeachText launched with
+its Finder type read through the exact `ifstream` line that started this whole
+story.
+
+Net: −882 lines, the C bridge and its patch gone, Executor on the same sync-VFS
+substrate as everything else, and the desktop main thread no longer runs a
+single cycle of engine work. Eric was right to refuse the workaround.
+
 ## What I'd tell the next person
 
 - **`PBOpenWD` is not `Launch`.** I let one trace line mean what I wanted it to
@@ -254,3 +312,15 @@ dialog paints on screen. From nowhere to somewhere.
   incremental relink turned three rounds of C++-reading guesswork into a fact in
   one shot. The moment I was reduced to reasoning about `sizeof(info.file)`
   layouts was the moment I should have already been rebuilding.
+- **"Impossible" usually has an unstated premise.** Every reason Strategy A
+  couldn't work for Executor was downstream of one sentence nobody had
+  questioned: "the module is instantiated on the page." Write the premise down
+  and the workaround stops looking like the only option.
+- **Verify your test before your code.** The "lost Shift" bug cost a full
+  fix-and-rerun cycle before instrumentation showed the *harness* never sent
+  Shift. When output contradicts a correct-looking pipeline, check what's
+  actually going in — Playwright's `type()` is not a keyboard.
+- **ABIs hide in numbers, not signatures.** Same errno names, same `ErrnoError`
+  class, same protocol — and `2` meant ENOENT to one build and EACCES to the
+  other. The crash was two layers away from the mismatch; the gated debug
+  logging (left in-tree, `cb.executor.vfsDebug`) is what pinned it.

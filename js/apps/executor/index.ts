@@ -345,9 +345,15 @@ function createManager() {
   // the box. One-shot by localStorage flag: deleting it deletes it — the seed
   // never resurrects.
   const SEED_KEY = "cb.executor.defaultAppsSeeded";
+  // localStorage via a structural cast — same DOM-free posture as settings.ts
+  // (the no-DOM gate's webworker lib has no localStorage on globalThis).
+  type MaybeStorage = {
+    localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
+  };
   async function seedDefaultApps(vfs: VfsMod): Promise<void> {
+    const ls = (globalThis as MaybeStorage).localStorage;
     try {
-      if (globalThis.localStorage?.getItem(SEED_KEY) === "1") return;
+      if (ls?.getItem(SEED_KEY) === "1") return;
     } catch {
       return; // storage disabled — skip rather than re-seed every open
     }
@@ -364,7 +370,7 @@ function createManager() {
         for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
         await vfs.write(dst, plan.record);
       }
-      globalThis.localStorage?.setItem(SEED_KEY, "1");
+      ls?.setItem(SEED_KEY, "1");
     } catch (e) {
       console.warn("[executor] TeachText seed failed:", e);
     }

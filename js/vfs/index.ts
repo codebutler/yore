@@ -16,7 +16,7 @@ import { appsByCategory } from "../app-registry.ts";
 import { userFS, type VersionListRow, type VersionRow } from "./user-fs.ts";
 import { staticFs } from "./static-fs.ts";
 import { netFS } from "../net-fs/index.ts";
-import { appEntry, wpEntry, saverEntry, type VfsEntry, type VfsFileHandle } from "./entries.ts";
+import { appEntry, wpEntry, saverEntry, type VfsEntry } from "./entries.ts";
 import { getSharedPathsSync } from "../net-fs/identity.ts";
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -761,24 +761,6 @@ function bodyToBlob(record: VfsEntry) {
   return new Blob([body], { type: record.mime || "text/plain" });
 }
 
-// Try to read fresh bytes from a FileSystemFileHandle (Chromium drag-
-// import path). Returns null on any failure so callers fall back to
-// the IDB Blob snapshot.
-async function tryHandleRead(handle: VfsFileHandle) {
-  if (!handle || typeof handle.queryPermission !== "function") return null;
-  try {
-    let state = await handle.queryPermission({ mode: "read" });
-    if (state === "prompt" && typeof handle.requestPermission === "function") {
-      state = await handle.requestPermission({ mode: "read" });
-    }
-    if (state !== "granted") return null;
-    return await handle.getFile();
-  } catch (err) {
-    console.warn("[vfs] live handle read failed, using snapshot:", err);
-    return null;
-  }
-}
-
 // Return the bytes of `path` as a Blob, regardless of how the record
 // stores them. Throws ENOENT if the path doesn't resolve.
 //
@@ -794,10 +776,6 @@ export async function readBlob(path: string): Promise<Blob> {
     return backend.fs.readBlob(subPathFor(backend, path));
   }
   const rec = await read(path);
-  if (rec.handle) {
-    const live = await tryHandleRead(rec.handle);
-    if (live) return live;
-  }
   if (rec.blob instanceof Blob) return rec.blob;
   if (rec.file) {
     const res = await fetch(rec.file);

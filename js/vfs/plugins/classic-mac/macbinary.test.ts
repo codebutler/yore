@@ -91,7 +91,6 @@ describe("foldIngest", () => {
     const plan = foldIngest("TeachText.bin", fixture())!;
     expect(plan).not.toBeNull();
     expect(plan.nameHint).toBe("TeachText");
-    expect(plan.noHandle).toBe(true);
     const rec = plan.record as RecLike;
     expect(rec.type).toBe("file");
     expect(rec.creator).toBe("executor");

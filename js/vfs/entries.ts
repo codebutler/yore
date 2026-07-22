@@ -36,18 +36,9 @@ export type VfsEntry = {
   kind?: string;
   origName?: string;
   originalPath?: string | null;
-  handle?: VfsFileHandle; // Chromium drag-import live handle
   x?: number;
   y?: number;
   [key: string]: unknown;
-};
-
-// The slice of a FileSystemFileHandle the VFS touches (structural — the
-// permission methods are Chromium extensions absent from lib.dom).
-export type VfsFileHandle = {
-  queryPermission?: (opts: { mode: string }) => Promise<string>;
-  requestPermission?: (opts: { mode: string }) => Promise<string>;
-  getFile: () => Promise<File>;
 };
 
 // One registry row as consumed by the entry mappers below (structural

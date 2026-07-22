@@ -51,6 +51,9 @@ write_guest_file() { # <local-src> <guest-path>
 }
 write_guest_file "$SCRIPT_DIR/src/guest-init.sh" /sbin/init
 write_guest_file "$SCRIPT_DIR/src/guest-udhcpc.script" /etc/udhcpc.script
+# pcctl — desktop control (/Ctl) over the TCP NIC; this kernel has no vsock, so
+# it uses the transport-neutral protocol over plain TCP (issue #727).
+write_guest_file "$SCRIPT_DIR/src/guest-pcctl.sh" /usr/bin/pcctl
 
 echo "=== vendored guest ==="
 ( cd "$DIST" && sha256sum bbl64.bin kernel-riscv64.bin root-riscv64.bin )

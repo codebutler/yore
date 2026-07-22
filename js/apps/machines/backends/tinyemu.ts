@@ -24,6 +24,7 @@ import { importCss } from "../../../css-import.ts";
 import * as vnet from "../../../vnet/index.ts";
 import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
+import { createNinePBridge } from "./v86-9p-bridge.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // Guest NIC MAC allocation on the shared vnet bridge — a module-level counter
@@ -103,6 +104,11 @@ interface WorkerNetSendMsg {
   type: "net-send";
   frame: Uint8Array;
 }
+interface Worker9pRequestMsg {
+  type: "9p-request";
+  id: number;
+  bytes: Uint8Array;
+}
 interface WorkerReadyMsg {
   type: "ready";
 }
@@ -117,6 +123,7 @@ interface WorkerLogMsg {
 type WorkerMsg =
   | WorkerConsoleMsg
   | WorkerNetSendMsg
+  | Worker9pRequestMsg
   | WorkerReadyMsg
   | WorkerErrorMsg
   | WorkerLogMsg;
@@ -134,6 +141,23 @@ export const tinyemuBackend: Backend = {
   },
   async boot(container, profile, _savedState, onProgress): Promise<VmHandle> {
     const config = profile.config as unknown as TinyEmuConfig;
+
+    // Native virtio-9p pc-VFS bridge (#658): raw 9P T-messages from the
+    // engine's proxy device round-trip to pc's SHARED 9P server — the same
+    // cid-isolated instance behind the TCP :564 export and the v86/qemu
+    // virtio-9p mounts (js/guest-services.ts). Resolve the server BEFORE the
+    // worker exists so the message handler below never races the import.
+    // Lazy import: guest-services pulls the VFS, which a non-9p boot never
+    // needs (mirrors v86.ts).
+    let ninepBridge: ReturnType<typeof createNinePBridge> | null = null;
+    let makeNinepBridge: ((postReply: (id: number, bytes: Uint8Array) => void) => void) | null =
+      null;
+    if (config.pcVfs9p) {
+      const { getNinePServer, allocCid } = await import("../../../guest-services.ts");
+      makeNinepBridge = (postReply) => {
+        ninepBridge = createNinePBridge({ server: getNinePServer(), cid: allocCid(), postReply });
+      };
+    }
 
     // Mount surface: fill the screen host with a dark terminal panel.
     ensureXtermCss(container);
@@ -175,6 +199,11 @@ export const tinyemuBackend: Backend = {
     // tcpip stream helper are reused unchanged.
     const postToWorker = { postMessage: (msg: unknown) => worker.postMessage(msg) };
     const netBridge = config.net ? createNetBridge(postToWorker) : null;
+    // The 9P reply path: R-message frames go back to the worker, which
+    // heap-copies them into the engine and completes the virtio desc.
+    makeNinepBridge?.((id, bytes) =>
+      worker.postMessage({ type: "9p-reply", id, bytes }, [bytes.buffer]),
+    );
 
     let bootResolve!: () => void;
     let bootReject!: (err: Error) => void;
@@ -195,6 +224,11 @@ export const tinyemuBackend: Backend = {
           break;
         case "net-send":
           netBridge?.deliver(m.frame);
+          break;
+        case "9p-request":
+          // A raw 9P T-message from the guest's pcvfs mount (#658) — feed it
+          // to the shared server; the bridge posts the R-message back.
+          ninepBridge?.handleRequest(m.id, m.bytes);
           break;
         case "error":
           bootReject(new Error(m.message));
@@ -228,6 +262,7 @@ export const tinyemuBackend: Backend = {
       ramMB: config.ramMB,
       cmdline: config.cmdline,
       net: !!config.net,
+      fs9p: !!config.pcVfs9p,
       cols: term.cols,
       rows: term.rows,
     });
@@ -252,8 +287,12 @@ export const tinyemuBackend: Backend = {
     let destroyed = false;
     return {
       // The rootfs is a virtio-block device (/dev/vda); a virtio NIC when the
-      // profile enables networking.
-      devices: config.net ? [{ kind: "hdd" }, { kind: "network" }] : [{ kind: "hdd" }],
+      // profile enables networking; the pcvfs virtio-9p share when enabled.
+      devices: [
+        { kind: "hdd" as const },
+        ...(config.pcVfs9p ? [{ kind: "hdd" as const, label: "pc files (virtio-9p)" }] : []),
+        ...(config.net ? [{ kind: "network" as const }] : []),
+      ],
       pause() {
         worker.postMessage({ type: "pause" });
       },
@@ -266,6 +305,7 @@ export const tinyemuBackend: Backend = {
           ramMB: config.ramMB,
           cmdline: config.cmdline,
           net: !!config.net,
+          fs9p: !!config.pcVfs9p,
         });
       },
       // TinyEMU has no VM snapshot mechanism, so there's nothing to persist.
@@ -279,6 +319,7 @@ export const tinyemuBackend: Backend = {
       async destroy(): Promise<void> {
         if (destroyed) return;
         destroyed = true;
+        ninepBridge?.close(); // late 9P server replies drop, don't post to a dead worker
         netPort?.detach();
         ro.disconnect();
         worker.terminate();

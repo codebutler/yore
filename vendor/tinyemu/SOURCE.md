@@ -41,7 +41,8 @@ in-browser-viable TinyEMU target.
 ## pc's changes (why this isn't stock JSLinux)
 
 Two source files under `src/` replace upstream's JSLinux entry, dropped over the
-pinned tree by `build.sh`:
+pinned tree by `build.sh` (which then applies `src/virtio-9p-proxy.patch` — see
+"pc's files" below):
 
 - **`src/pcemu.c`** (replaces `jsemu.c`) — a **self-contained** entry: bios /
   kernel / rootfs are read synchronously from MEMFS (the worker preloads them
@@ -60,7 +61,7 @@ pinned tree by `build.sh`:
 Compiled **without** `fs_net` / `fs_wget` / `block_net` / slirp (no runtime
 HTTP asset loading) and **without** `jsemu.c`.
 
-### Networking + pc's files (9P)
+### Networking (DHCP)
 
 The riscv64 machine's **virtio-net** device is enabled (`pcemu.c`'s
 `net_enabled` path, wired exactly like upstream `jsemu.c`): guest→host frames go
@@ -69,15 +70,36 @@ through the `pc_net_rx` export. The backend bridges those frames onto pc's
 `js/vnet` virtual LAN with the **shared `v86-net-bridge.js` + `tcpip` stream**
 (the same path v86/qemu use), so the guest gets a NIC on the desktop LAN.
 
-The guest then reaches pc's files with **no new emulator code** — plain 9p over
-TCP, the same transport the QEMU guests use. `src/guest-init.sh` replaces
-Bellard's `/sbin/init` (a tiny shell script) with one that additionally brings
-up `eth0` (static `10.0.2.15`, on the gateway's subnet so no route is needed)
-and background-mounts the gateway's `:564` 9P export at `/mnt/pc`
-(`trans=tcp,version=9p2000.L`). `fetch-guest.sh` writes it over `/sbin/init` in
-the fetched ext2 image with `debugfs` (no loopback mount; needs `e2fsprogs`).
-Single-instance: two networked TinyEMU VMs at once would collide on the static
-IP — DHCP would be the upgrade.
+`src/guest-init.sh` replaces Bellard's `/sbin/init` (a tiny shell script) with
+one that additionally leases an address with **`udhcpc`** from the vnet
+gateway's DHCP pool (#658 — each instance gets a unique lease, so concurrent
+TinyEMU VMs coexist on the LAN; the old static `10.0.2.15` collided).
+`src/guest-udhcpc.script` is the udhcpc event hook (`/etc/udhcpc.script` in the
+image). `fetch-guest.sh` writes both into the fetched ext2 image with `debugfs`
+(no loopback mount; needs `e2fsprogs`).
+
+### pc's files — native virtio-9p (#658), TCP fallback
+
+`src/virtio-9p-proxy.patch` (applied to `virtio.c` by `build.sh`) adds a **raw
+9P passthrough mode** to TinyEMU's virtio-9p device: when `virtio_9p_init` gets
+a NULL `FSDevice`, each T-message is copied whole out of the virtio queue to
+the host (`fs9_pc_request` → pclib.js → the worker), and the host answers
+asynchronously with a complete R-message via the `pc_9p_reply` export, which
+completes the desc (`pc_9p_proxy_detach` drops in-flight replies across a
+reset). The in-C 9P protocol + FSDevice layer are bypassed — the frames are
+served by **pc's shared cid-multiplexed 9P/VFS server**
+(`js/guest-services.ts` `getNinePServer()`, the same instance behind the TCP
+`:564` export and the v86/qemu virtio-9p mounts). `pcemu.c` wires it as
+`tab_fs[0]` (mount tag **`pcvfs`**) when `pc_vm_start`'s `fs_enabled` arg is
+set (the profile's `pcVfs9p` flag).
+
+The guest init mounts it at `/mnt/pc` with
+`trans=virtio,version=9p2000.L,msize=32768` — **no network in the path** (works
+with the LAN off). msize stays ≤ ~52 KB because the device's virtio ring is 16
+descriptors with no indirect-descriptor support (upstream's in-C 9P clamps to
+8192 for the same reason). If the virtio mount fails (older committed engine,
+or the fs device disabled), init falls back to the old **9p-over-TCP** mount of
+the gateway's `:564` export, backgrounded with retries.
 
 ## Runtime shape (what the backend relies on)
 
@@ -88,7 +110,7 @@ IP — DHCP would be the upgrade.
   touched (the workers rule). No `PROXY_TO_PTHREAD`, no emscripten-slot
   exclusivity — several instances can coexist.
 - Boot: the worker `FS.writeFile`s the three guest files into `/pack/` then
-  `ccall("pc_vm_start", …, [ramMB, cmdline])`.
+  `ccall("pc_vm_start", …, [ramMB, cmdline, net, fs9p])`.
 - Console is a virtio-console (`console=hvc0`) bridged to xterm.js on the main
   thread — a text terminal, not a framebuffer (that's TinyEMU's RISC-V mode).
 

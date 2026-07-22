@@ -1,4 +1,4 @@
-# v86 device patches (pc#642, pc#643)
+# v86 device patches (pc#642, pc#643, pc#708)
 
 `vendor/v86/{libv86.js,v86.wasm}` are SELF-BUILT from the pinned upstream commit
 plus `patches/pc-virtio-devices.patch`. This documents why (the prebuilt bundle
@@ -36,7 +36,24 @@ needs are hardcoded in that JS, with no config surface:
    fs9p-rooted guest (Arch, rooting on its own `host9p`) can't ALSO mount pc's
    VFS — #643's goal.
 
-Neither is expressible through `new V86({...})` options, so the bundle must be
+3. **virtio-vsock device** (#708). The stock bundle has NO vsock device — there
+   is no `src/virtio_vsock.js` and no starter option for it. The patch adds one:
+   a `VirtioVsock` (device id 19, PCI slot `0x09 << 3`, I/O ports `0xE6xx`–`0xE9xx`,
+   guest cid 3) with the three standard vsock virtqueues (rx/tx/event). It is a
+   DUMB packet pipe — the tx handler forwards each raw vsock packet as a
+   `virtio-vsock-tx` bus event and `virtio-vsock-rx` events are written into
+   posted rx buffers — so ALL the STREAM protocol (handshake, credit flow
+   control, RST) runs on the HOST in `js/apps/machines/backends/vsock-mux.ts`
+   (unit-tested, shared with the qemu-wasm backend, whose C `virtio-vsock-wasm.c`
+   device is the exact same dumb-pipe split). `src/cpu.js` builds it behind a
+   `virtio_vsock: true` option; `src/browser/starter.js` threads that option
+   through. The gate on the pc side is the profile's `ctlVsock` flag. This gives
+   a guest a NIC-independent `/Ctl` socket at `VMADDR_CID_HOST:1024`, so `pcctl`
+   drives the desktop with networking off. NOTE the guest kernel needs
+   `CONFIG_VIRTIO_VSOCKETS` — the committed Buildroot 6.8 image already has it
+   (`vmw_vsock_virtio_transport`), so no guest rebuild was needed.
+
+None is expressible through `new V86({...})` options, so the bundle must be
 rebuilt from patched source. (The Rust/wasm CPU core is unchanged — only the JS
 devices — but we rebuild both artifacts from one commit so the ABI matches.)
 

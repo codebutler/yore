@@ -60,7 +60,11 @@ export const MONITOR_CHR_SLOT = 3;
 // Shared argv pieces for every x86 profile (the display/input/monitor shape).
 const BASE_ARGS_HEAD = [
   "-M",
-  "pc",
+  // pcspk-audiodev routes the emulated PC speaker (PIT ch2 → port 61h) to the
+  // `snd` wasm audiodev (defined in BASE_ARGS_TAIL), so DOS beeps / the console
+  // bell play with no guest sound driver at all — alongside the AC97 card that
+  // modern guests use for real audio. Both feed the one wasm PCM ring.
+  "pc,pcspk-audiodev=snd",
   "-accel",
   "tcg,tb-size=500",
   "-L",
@@ -79,6 +83,18 @@ const BASE_ARGS_HEAD = [
 // input path (WASM_INPUT_MOUSE_ABS); the -M virt arch guests (VIRT_TAIL)
 // don't, and keep the relative pointer-lock path.
 const USB_TABLET_ARGS = ["-usb", "-device", "usb-tablet"];
+// Guest sound (#727): the `wasm` audiodev (audio/wasm.c — a lock-free PCM ring
+// to the embedder) fixed to s16 stereo 48 kHz so the JS side needs no format
+// negotiation, driven by an AC97 card. AC97 has the broadest in-box driver
+// coverage across the gallery (Win2K/XP built-in Intel 82801, Win98's AC97
+// driver, Linux snd-intel8x0) and is a light PCI device under TCG. The mixer
+// resamples the guest's native rate to the fixed backend format.
+const AUDIO_ARGS = [
+  "-audiodev",
+  "wasm,id=snd,out.frequency=48000,out.channels=2,out.format=s16",
+  "-device",
+  "AC97,audiodev=snd",
+];
 const BASE_ARGS_TAIL = [
   "-display",
   "wasm",
@@ -88,6 +104,7 @@ const BASE_ARGS_TAIL = [
   "null",
   "-parallel",
   "none",
+  ...AUDIO_ARGS,
 ];
 const BASE_ARGS = [...BASE_ARGS_HEAD, ...USB_TABLET_ARGS, ...BASE_ARGS_TAIL];
 
@@ -239,6 +256,9 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
         // the relative-pointer exceptions boot USB-less on pointer lock.
         absPointer: !relativePointer,
         opticalDrive,
+        // AC97 sound is in BASE_ARGS_TAIL (both pointer variants), so every x86
+        // guest has a card; qemu.ts wires the wasm-audio ring pump when set.
+        audio: true,
         ...(nicModel ? { net: true, nicModel } : {}),
       },
     });
@@ -431,6 +451,9 @@ const NATIVE_PROFILES: Profile[] = [
       ],
       // BASE_ARGS carries `-usb -device usb-tablet` → absolute pointer.
       absPointer: true,
+      // AC97 + PC speaker via the wasm audiodev are in BASE_ARGS_TAIL; the flag
+      // starts the host-side PCM pump + bridge (#727).
+      audio: true,
     },
   },
 ];

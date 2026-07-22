@@ -44,7 +44,9 @@ automatically (a virtio NIC with a DHCP lease from the gateway), so the
 are **mounted at `/mnt/pc`** inside the guest automatically once the network
 is up (9P over the gateway; no commands needed). Copy text between the
 machine and the desktop with the clipboard when the guest runs a graphical
-spice-vdagent.
+spice-vdagent. The x86 machines also have **sound** — an AC97 card (and the
+PC speaker) play through the desktop's audio, so guest audio and DOS beeps
+come out your speakers (subject to your volume / mute).
 
 Most classic x86 systems in the gallery can run on QEMU too — picking one
 that supports several engines asks which to use. Expect old Windows to

@@ -56,7 +56,13 @@ fi
 git -C "$WORK/qemu-wasm" checkout "$QEMU_COMMIT"
 git -C "$WORK/qemu-wasm" apply --check "$SCRIPT_DIR/wasm-display.patch" 2>/dev/null &&
   git -C "$WORK/qemu-wasm" apply "$SCRIPT_DIR/wasm-display.patch" ||
-  echo "(patch already applied)"
+  echo "(display patch already applied)"
+# wasm audio backend (#727): audio/wasm.c (new -audiodev wasm) + the qapi enum
+# entry that lets the CLI parser accept driver=wasm. Kept as its own patch so
+# it can be regenerated without touching the hand-authored display patch.
+git -C "$WORK/qemu-wasm" apply --check "$SCRIPT_DIR/wasm-audio.patch" 2>/dev/null &&
+  git -C "$WORK/qemu-wasm" apply "$SCRIPT_DIR/wasm-audio.patch" ||
+  echo "(audio patch already applied)"
 
 # virtio-vsock-wasm.c registration (#644). The wasm-display.patch adds the
 # SOURCE file (a clean new-file hunk), but its meson wiring is appended here
@@ -73,6 +79,22 @@ if ! grep -q 'virtio-vsock-wasm.c' "$VIRTIO_MESON"; then
 # virtio-vsock over the wasm ring seam (pc #644) — wasm target only.
 if cpu == 'wasm32'
   specific_ss.add(when: 'CONFIG_VIRTIO_PCI', if_true: files('virtio-vsock-wasm.c'))
+endif
+MESON
+fi
+
+# wasm audio backend registration (#727). Same rationale as the vsock meson
+# append above — the wasm-display.patch adds audio/wasm.c as a clean new-file
+# hunk, but its meson wiring goes here rather than as a fragile context hunk in
+# audio/meson.build. `system_ss` is the list noaudio/wavaudio join
+# unconditionally; the cpu guard keeps it wasm-only. Idempotent.
+AUDIO_MESON="$WORK/qemu-wasm/audio/meson.build"
+if ! grep -q "'wasm.c'" "$AUDIO_MESON"; then
+  cat >>"$AUDIO_MESON" <<'MESON'
+
+# Emscripten ring audio backend (pc #727) — wasm target only.
+if cpu == 'wasm32'
+  system_ss.add(files('wasm.c'))
 endif
 MESON
 fi

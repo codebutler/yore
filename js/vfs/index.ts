@@ -595,8 +595,32 @@ export async function read(path: string) {
 
 // ── Public API: write ────────────────────────────────────────────────
 
+// The `body:` field is the INLINE text payload (see user-fs.ts) and is only
+// ever decoded as a string (bodyToBlob below). A caller that passes binary
+// there — `{ body: new Blob([bytes]) }` / an ArrayBuffer / a TypedArray —
+// used to have it silently stored and then read back as an EMPTY file, with no
+// error anywhere (it cost an afternoon on the #708 e2e: a guest ran a 0-byte
+// binary as a no-op shell script and "succeeded"). Redirect the common binary
+// shapes to the `blob:` field (what the caller meant); reject anything else
+// loudly rather than storing an empty file.
+function normalizeWriteRecord(record: object): object {
+  const r = record as { body?: unknown; blob?: unknown };
+  if (r.body == null || typeof r.body === "string") return record;
+  const { body, ...rest } = r;
+  if (body instanceof Blob) return { ...rest, blob: body };
+  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+    return { ...rest, blob: new Blob([body as BlobPart]) };
+  }
+  throw new TypeError(
+    `vfs.write: \`body\` must be a string — pass binary data via the \`blob:\` field (got ${
+      (body as { constructor?: { name?: string } })?.constructor?.name || typeof body
+    })`,
+  );
+}
+
 export async function write(path: string, record: object) {
   path = normalize(path);
+  record = normalizeWriteRecord(record);
   const backend = writableBackend("write", path);
   const sub = subPathFor(backend, path);
   const result = await backend.fs.write!(sub, record);

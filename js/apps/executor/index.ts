@@ -64,6 +64,27 @@ interface PlaceResult {
   startupApp: string | null;
 }
 
+// Fold the raw MacBinary container at `path` into a classic-Mac record plan
+// (macType/macCreator/finderFlags + resource fork) via the classic-mac VFS
+// plugin, or null when the bytes aren't MacBinary or can't be read. Used when
+// bringing an app into the Mac from a source that never went through ingest
+// folding — a mounted ISO, a /Network peer share, a terminal-written .bin —
+// where the record carries no Mac xattrs and a plain copy would land an
+// unrecognized, unlaunchable file.
+async function foldRawMacBinary(
+  vfs: typeof import("../../vfs/index.ts"),
+  path: string,
+): Promise<{ record: object } | null> {
+  try {
+    const blob = await vfs.readBlob(path);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const { foldIngest } = await import("../../vfs/plugins/classic-mac/index.ts");
+    return foldIngest(path.slice(path.lastIndexOf("/") + 1), bytes);
+  } catch {
+    return null;
+  }
+}
+
 async function bringFileToMac(entry: {
   path?: string;
   name?: string;
@@ -95,10 +116,35 @@ async function bringFileToMac(entry: {
     const chain = ["/Home/Library", MAC_DIR];
     if (destDir !== MAC_DIR) chain.push(destDir);
     for (const dir of chain) await vfs.mkdir(dir).catch(() => {});
-    const finalName = await vfs.uniqueName(destDir, entry.name || "Untitled");
-    dst = destDir + "/" + finalName;
-    if (movable) await vfs.move(path, dst);
-    else await vfs.copy(path, dst);
+
+    // A raw MacBinary container that never went through ingest folding (an app
+    // on a mounted ISO, a /Network peer, a terminal-written .bin) carries no
+    // macType/forks on its record, so a plain move/copy lands an unrecognized
+    // file the guest Finder can't launch — the "runs from anywhere" promise
+    // silently failing for every non-folded source (#711). Fold it as we bring
+    // it in: parse the MacBinary and write a real Mac record (macType +
+    // resource fork). Disk images, already-folded records (macType present),
+    // and non-MacBinary files fall through to the plain move/copy so their
+    // stored bytes/forks ride along unchanged.
+    const srcRec = (await vfs.stat(path).catch(() => null)) as { macType?: unknown } | null;
+    const foldPlan =
+      diskImage || (srcRec && typeof srcRec.macType === "string")
+        ? null
+        : await foldRawMacBinary(vfs, path);
+    if (foldPlan) {
+      const folded = foldPlan.record as { origName?: string };
+      const finalName = await vfs.uniqueName(destDir, folded.origName || entry.name || "Untitled");
+      dst = destDir + "/" + finalName;
+      await vfs.write(dst, foldPlan.record);
+      // "Move" semantics from a writable source: retire the original container
+      // now that its content lives as a folded Mac record.
+      if (movable) await vfs.moveToTrash(path).catch(() => {});
+    } else {
+      const finalName = await vfs.uniqueName(destDir, entry.name || "Untitled");
+      dst = destDir + "/" + finalName;
+      if (movable) await vfs.move(path, dst);
+      else await vfs.copy(path, dst);
+    }
   }
 
   // Auto-launch only classic applications (v1 APPL-only). Read the placed

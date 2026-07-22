@@ -6,6 +6,7 @@
 // DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
 
+import { createEl, wrapUnknown } from "../../../../sdk/platform/dom.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.ts";
@@ -45,14 +46,18 @@ export const minivmacBackend: Backend = {
   catalog(): Profile[] {
     return MINIVMAC_PROFILES;
   },
-  async boot(container, profile, savedState): Promise<VmHandle> {
+  async boot(container: unknown, profile, savedState): Promise<VmHandle> {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
-      const canvas = document.createElement("canvas");
-      canvas.width = 512;
-      canvas.height = 342; // native Mac Plus resolution
-      const screen = mountGuestScreen(container, canvas);
+      const host = wrapUnknown(container);
+      // A plain canvas, NOT the sdk/platform/canvas.ts primitive: the engine
+      // host (js/wasm-worker/worker-host.ts) calls getContext("2d") on this
+      // element itself, which throws on a transferred-offscreen canvas.
+      const cv = createEl("canvas");
+      cv.attr("width", "512");
+      cv.attr("height", "342"); // native Mac Plus resolution
+      const screen = mountGuestScreen(host.raw as HTMLElement, cv.raw as HTMLCanvasElement);
 
       const config = profile.config as unknown as MinivmacConfig;
       const romBytes = await bytesOf(config.rom);
@@ -64,7 +69,7 @@ export const minivmacBackend: Backend = {
 
       const engine = await startEngine({
         engineUrl: ENGINE_URL,
-        canvas,
+        canvas: cv.raw as HTMLCanvasElement,
         romBytes, // Uint8Array — the harness copies into MEMFS / a disk SAB
         diskBytes,
       });

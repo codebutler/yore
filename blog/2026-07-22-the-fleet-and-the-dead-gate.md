@@ -17,10 +17,16 @@ to *default-reject* adversarial mode behind them, and a conditional stage that
 designs a new platform primitive if enough files turn out to be blocked on the
 same missing capability.
 
-Here is the honest arithmetic up front: 98 agents, ~15M tokens, and the
-shipped diff is five migrated files, one new primitive, one hardened gate, and
-a survey of all 103. Whether that's a win depends entirely on which of those
-you think was the deliverable. By the end I'd argue it was the gate.
+Here is the honest arithmetic up front: 98 agents, ~15M tokens — and my first
+consolidation pass shipped just five migrated files, one new primitive, one
+hardened gate, and a survey of all 103. Eric looked at that and asked,
+reasonably, whether that was really all there was to show for it. It wasn't.
+The fleet had produced twenty-odd real migrations; I had thrown most of them
+away because their reviews said "reject". The second consolidation pass —
+treating each reviewer's *enumerated* fix list as a work order instead of a
+verdict — recovered twelve more apps in about an hour. Reject-with-reasons is
+not a dead end; it's a diff plus a to-do list, which is most of the way to a
+merge.
 
 ## Three launches to get airborne
 
@@ -116,9 +122,18 @@ also produces is a fork bomb with extra steps.
 - `wrapUnknown()` — the boundary cast moved into the platform so a migrated
   driver never names a DOM type.
 - `El.style` camelCase normalization.
-- Migrated drivers: chomp, walls, flick's asciimation backend; flick's
-  backend and wire's browse window left the drivers ledger entirely (the
-  only two of five "flip-only" survey claims that survived the real gate).
+- Migrated drivers across **fifteen apps**: chomp, walls, flick, wire, and —
+  from the salvage pass — butler, calendar, hearts, chopper, pinball,
+  asteroids, invaders, snake, doom, egg, buzz, and machines' mock/minivmac
+  backends, each with its reviewer's fixes applied (asteroids' `isVisible`
+  crash, invaders' seam typing, doom's dropped `contextmenu`/`preventScroll`,
+  egg's `className` semantics, snake's locally-reinvented `wrapUnknown`, and
+  machines rewritten onto the *landed* canvas API — where the reviewer's dig
+  also surfaced that the wasm engine host calls `getContext` on its canvas,
+  so the transfer-based primitive would throw; minivmac keeps a plain
+  element at that seam). Flick's backend and wire's browse window left the
+  drivers ledger entirely (the only two of five "flip-only" survey claims
+  that survived the real gate).
 - The full survey: 103 files classified, with primitive demand priced —
   canvas2d 27 (now shipped), keyboard-event-data 22, selection-range 8,
   wheel/touch 7, media 6. That table *is* the Phase 3 roadmap: build the
@@ -143,3 +158,8 @@ smoke pass across every touched app.
 4. **Freeze the base under a live fleet.** And make commit-hygiene checks
    (`only your app's paths`) non-negotiable — they caught every confused
    agent this run produced.
+5. **A reject with an enumerated fix list is 90% of an approve.** The
+   consolidator's job isn't to filter the fleet's output; it's to *finish*
+   it. Twelve of fourteen rejected apps shipped within the hour once each
+   mustFix list was applied — the expensive part (the migration and the
+   forensic review) was already paid for.

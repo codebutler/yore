@@ -5,9 +5,9 @@
 //
 // DOM-typed driver (real `dom` lib via tsconfig.drivers.json, zero `any`):
 // reached from the DOM-free view.ts through the toolkit's `.hostEl()` escape
-// hatch (an opaque `unknown` handle cast `as never` at the call site — see
-// view.ts's comment), so real DOM types (HTMLElement) are legitimate here.
+// hatch (an opaque `unknown` handle — see view.ts's comment), wrapped via El.
 
+import { wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
 import {
   parseAsciimation,
   totalDurationMs,
@@ -17,8 +17,7 @@ import {
 import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
 
 export interface AsciimationBackendOpts {
-  stage: HTMLElement;
-  screen: HTMLElement;
+  screen: unknown;
   callbacks: PlaybackCallbacks;
 }
 
@@ -28,9 +27,10 @@ export interface AsciimationBackend extends PlaybackBackend {
 }
 
 export function createAsciimationBackend({
-  screen,
+  screen: screenEl,
   callbacks,
 }: AsciimationBackendOpts): AsciimationBackend {
+  const screen: El = wrapUnknown(screenEl);
   let frames: AsciimationFrame[] | null = null;
   let idx = 0;
   let totalMs = 0;
@@ -111,7 +111,7 @@ export function createAsciimationBackend({
   }
 
   function renderFrame(i: number): void {
-    if (screen && frames) screen.textContent = frames[i].body;
+    if (frames) screen.text(frames[i].body);
   }
 
   return {

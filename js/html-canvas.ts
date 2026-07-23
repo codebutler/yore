@@ -86,7 +86,19 @@ export async function captureElement(el: HTMLElement, opts: CaptureOpts = {}) {
 
   const parent = el.parentNode;
   const placeholder = document.createComment("cb-capture");
-  const savedStyle = el.getAttribute("style");
+  // Save ONLY the properties we temporarily override — never round-trip the
+  // whole `style` attribute. Chrome serializes
+  // `border: 1px solid rgb(var(--token) / α)` as empty longhands in
+  // getAttribute("style"); mutating any style property and then re-applying
+  // that attribute wipes the real border (computed → `0px none`). That hit
+  // every genie minimize / maximize morph: windows came back frameless.
+  // Property-level save/restore leaves the var()-based border (and every
+  // other untouched declaration) alone. See WindowSurface's longhand frame
+  // border for the matching defense-in-depth on the writer side.
+  const savedProps: Record<string, string> = {};
+  for (const prop of ["transform", "margin", "left", "top", "position", "width", "height"]) {
+    savedProps[prop] = el.style.getPropertyValue(prop);
+  }
 
   try {
     document.body.appendChild(canvas);
@@ -124,14 +136,17 @@ export async function captureElement(el: HTMLElement, opts: CaptureOpts = {}) {
     console.warn("[html-canvas] capture failed:", (err as Error).message);
     return null;
   } finally {
-    // Restore the element to its exact original spot + styling.
+    // Restore the element to its exact original spot + the properties we
+    // overrode. Untouched declarations (border, box-shadow, …) stay put.
     if (placeholder.parentNode) {
       placeholder.replaceWith(el);
     } else if (parent) {
       parent.appendChild(el);
     }
-    if (savedStyle === null) el.removeAttribute("style");
-    else el.setAttribute("style", savedStyle);
+    for (const [prop, value] of Object.entries(savedProps)) {
+      if (value) el.style.setProperty(prop, value);
+      else el.style.removeProperty(prop);
+    }
     canvas.remove();
   }
 }

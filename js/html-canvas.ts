@@ -161,13 +161,57 @@ function childDrawOrigin(child: HTMLElement): { x: number; y: number } {
   // Inside a layoutsubtree canvas, offsetLeft/Top are always 0 even for
   // position:absolute children — layout offsets don't propagate. Author
   // left/top (pinned in pinDesktopLayers / writeFrame) are the draw origin.
-  // Hit-testing for layers that must NOT steal window clicks (desktop,
-  // wallpaper) is handled separately via pointer-events under
-  // [data-html-canvas-hosts] — not by changing the draw origin.
-  const left = parseFloat(child.style.left);
-  const top = parseFloat(child.style.top);
+  //
+  // Read COMPUTED left/top, not the inline style. CSS transitions (show-
+  // desktop float, sheet parent-slide) assign the end value to style.left
+  // immediately and interpolate only the used/computed value — painting
+  // from style.left snapped every float to its destination on the first
+  // requestPaint. Hit-testing for wallpaper layers is separate (pointer-
+  // events under [data-html-canvas-hosts]).
+  const cs = getComputedStyle(child);
+  const left = parseFloat(cs.left);
+  const top = parseFloat(cs.top);
   if (Number.isFinite(left) && Number.isFinite(top)) return { x: left, y: top };
+  const sl = parseFloat(child.style.left);
+  const st = parseFloat(child.style.top);
+  if (Number.isFinite(sl) && Number.isFinite(st)) return { x: sl, y: st };
   return { x: child.offsetLeft || 0, y: child.offsetTop || 0 };
+}
+
+/** Hosts currently interpolating CSS left/top — keep the screen painting. */
+const _transitioningFrames = new Set<HTMLElement>();
+let _transitionPaintRaf = 0;
+
+function pumpTransitionPaints() {
+  _transitionPaintRaf = 0;
+  if (!_screenHost || _transitioningFrames.size === 0) return;
+  requestHostPaint(_screenHost);
+  _transitionPaintRaf = requestAnimationFrame(pumpTransitionPaints);
+}
+
+/**
+ * CSS left/top transitions on a frame box don't dirty the layoutsubtree
+ * canvas on their own — without a per-frame requestPaint the bitmap stays
+ * on the pre-transition frame (or snaps once via writeFrame). Watch the
+ * host and pump paints for the duration of left/top transitions.
+ */
+function watchFrameTransitions(el: HTMLElement) {
+  const onRun = (e: TransitionEvent) => {
+    if (e.target !== el) return;
+    if (e.propertyName !== "left" && e.propertyName !== "top") return;
+    _transitioningFrames.add(el);
+    if (!_transitionPaintRaf) _transitionPaintRaf = requestAnimationFrame(pumpTransitionPaints);
+  };
+  const onDone = (e: TransitionEvent) => {
+    if (e.target !== el) return;
+    if (e.propertyName !== "left" && e.propertyName !== "top") return;
+    _transitioningFrames.delete(el);
+    if (_screenHost) requestHostPaint(_screenHost);
+  };
+  el.addEventListener("transitionrun", onRun);
+  el.addEventListener("transitionstart", onRun);
+  el.addEventListener("transitionend", onDone);
+  el.addEventListener("transitioncancel", onDone);
 }
 
 function paintScreenHost(host: HostCanvas) {
@@ -231,6 +275,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   host.style.boxSizing = "border-box";
   host.style.pointerEvents = "auto";
   host.style.transformOrigin = "0 0";
+  watchFrameTransitions(host);
 
   // If width/height still missing (fluent size pending), measure after layout.
   requestAnimationFrame(() => {

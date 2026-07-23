@@ -42,6 +42,11 @@ function visibleWindows() {
 // Slide a window to (left, top), animating the move.
 function moveWindow(win: HTMLElement, left: number, top: number) {
   const box = frameOf(win);
+  // Flush current geometry so the upcoming left/top change is a real
+  // transition from the resting position (not a no-op against a stale
+  // computed style). Required for hosted canvases too — their paint path
+  // reads computed left/top each frame while the transition runs.
+  void box.offsetWidth;
   box.style.transition = `left ${FLOAT_MS}ms ease, top ${FLOAT_MS}ms ease`;
   writeFrame(win, { left, top });
   setTimeout(() => {

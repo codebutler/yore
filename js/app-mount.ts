@@ -749,7 +749,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // ensure `.visible` and leave the warp alone.
   const contentEl = document.getElementById("content");
   if (contentEl && contentEl.classList.contains("fonts-loaded")) {
-    if (manifest.sheet && win.classList.contains("fade-in") === false) {
+    if (manifest.sheet && !win.classList.contains("fade-in")) {
       win.classList.add("visible");
     } else {
       void win.offsetWidth;

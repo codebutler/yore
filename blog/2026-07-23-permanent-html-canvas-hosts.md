@@ -162,3 +162,11 @@ fall back to FLIP / fade / instant / tooltip.
     when it settles. Open capture also needs the host's CSS size stamped
     synchronously at wrap — CSS-only dialog sizes (file picker) used to
     land one rAF too late and the open path fell back to delay→pop.
+13. **Genie owns sheet appear — disarm `.fade-in`.** Every window mounts
+    with `.fade-in` (opacity 0 + scale 0.98, **0.5s** transition).
+    `mountWindow` flips `.visible` right after `attachSheet` returns —
+    before the open genie's rAF capture — so the snapshot was a nearly
+    blank mid-fade frame. Close captured a settled opaque window, which
+    is why dismiss looked fine and appear was delay→pop. Under permanent
+    hosts, `attachSheet` strips `.fade-in` and forces an opaque end state
+    before capture; the warp is the appear animation.

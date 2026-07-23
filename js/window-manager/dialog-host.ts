@@ -575,7 +575,9 @@ export function hostModal(
 //
 // Unlike the old <dialog>-based sheet, the window is centered by computing its
 // real left edge (cx - width/2) rather than `left: cx` + translateX(-50%) —
-// cb-window already owns `transform` for its fade-in, so we must not fight it.
+// under the genie path we disarm fade-in's transform; without genie the
+// plain fade still owns opacity/scale, so we still must not fight it with
+// a centering translate.
 /**
  * @param {HTMLElement} win
  * @param {HTMLElement} parentWin

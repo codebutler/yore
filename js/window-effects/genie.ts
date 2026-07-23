@@ -283,6 +283,16 @@ export async function runGenie(
     gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
   }
 
+  // Scale the duration at start time (so Shift-held / cbAnim.set apply to this
+  // run); the in-flight animation keeps the same duration throughout. A caller
+  // can override (e.g. to match a concurrent slide) via opts.duration.
+  //
+  // Stamp `start` BEFORE onPrimed so a concurrent slide kicked from onPrimed
+  // (sheet open) shares this clock — starting the slide first and the genie
+  // clock after left the slide one tick ahead and caused an end handoff snap.
+  const duration = opts.duration ?? animDuration(BASE_DURATION);
+  const start = performance.now();
+
   // Paint the opening frame NOW (synchronously) so the overlay is already
   // covering before the caller hides the live window — no blink either way.
   // Guard: a thrown draw (bad rects / lost GL context) must not leave the
@@ -297,11 +307,6 @@ export async function runGenie(
   }
   opts.onPrimed?.();
 
-  // Scale the duration at start time (so Shift-held / cbAnim.set apply to this
-  // run); the in-flight animation keeps the same duration throughout. A caller
-  // can override (e.g. to match a concurrent slide) via opts.duration.
-  const duration = opts.duration ?? animDuration(BASE_DURATION);
-  const start = performance.now();
   return new Promise((resolve) => {
     function frame(now: number) {
       const raw = Math.min(1, (now - start) / duration);

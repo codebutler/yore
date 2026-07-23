@@ -987,7 +987,19 @@ export class WindowSurface extends Box {
     this.flexCol();
     this.boxBorder();
     this.clip();
-    this.border("rgb(var(--c-accent) / 0.55)");
+    // Frame border as LONGHANDS, not the `border` shorthand. Chrome serializes
+    // `border: 1px solid rgb(var(--c-accent) / α)` as empty longhands in the
+    // style attribute; any getAttribute("style") → mutate → setAttribute
+    // roundtrip (html-canvas capture used to do this on every genie
+    // minimize/maximize) then wipes the border to computed 0px. Per-side
+    // longhands with the same var() color serialize and roundtrip cleanly —
+    // defense in depth alongside captureElement's property-level restore.
+    // Bottom stays 0: the bottom edge is drawn by cb-body::after (see
+    // FRAME_CSS) so collapse can clip it away with the body height.
+    const frameBorder = "1px solid rgb(var(--c-accent) / 0.55)";
+    this.setInline("border-top", frameBorder);
+    this.setInline("border-right", frameBorder);
+    this.setInline("border-left", frameBorder);
     this.setInline("border-bottom-width", "0");
     this.bg("var(--bg-window)");
     this.shadow("2px 2px 0 rgb(var(--c-accent) / 0.2)");

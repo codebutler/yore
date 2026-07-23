@@ -33,8 +33,15 @@ import {
   captureWindow,
   windowHostOf,
   disposeWindowHost,
+  screenHost,
 } from "../html-canvas.ts";
-import { frameOf, readFramePx, readFrameComputedPx, writeFrame } from "../window-frame.ts";
+import {
+  frameOf,
+  readFramePx,
+  readFrameComputedPx,
+  readFrameScreenRect,
+  writeFrame,
+} from "../window-frame.ts";
 import { animDuration } from "../anim-speed.ts";
 // Matches genie.js BASE_DURATION — the genie warp and the parent slide are
 // driven from this one duration so they run for EXACTLY the same time.
@@ -308,23 +315,40 @@ async function genieSheetIn(
     neck: "top", // parent sits above the sheet — pour up into it, don't fold
     // First overlay frame is up — kick the parent slide in lockstep.
     onPrimed: () => onReady?.(),
-    onFinish: () => {
-      // Pin parent+sheet to the final glued rect BEFORE tearing down the
-      // overlay — otherwise a slide still one frame short (or glue math
-      // that didn't match winFn) reveals at a different place than the
-      // last warp frame.
+    // Pin before the final overlay redraw (runGenie redraws at progress=1
+    // between onBeforeFinish and onFinish).
+    onBeforeFinish: () => {
       const last = winFn();
       onLand?.();
       const landed = winFn();
-      dbg("genieSheetIn:handoff", {
+      dbg("genieSheetIn:land", {
         ms: +(performance.now() - t0).toFixed(1),
         last,
         landed,
         dLeft: +(landed.left - last.left).toFixed(2),
         dTop: +(landed.top - last.top).toFixed(2),
       });
+    },
+    onFinish: async () => {
+      // Reveal under the (just-redrawn) overlay; paint into the screen
+      // bitmap before runGenie drops the overlay on the next frame.
       setWindowHostSkipped(win, false);
       revealSheet(win);
+      const liveHost = windowHostOf(win);
+      liveHost?.requestPaint?.();
+      screenHost()?.requestPaint?.();
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      const landed = winFn();
+      const screen = readFrameScreenRect(win);
+      dbg("genieSheetIn:handoff", {
+        ms: +(performance.now() - t0).toFixed(1),
+        landed,
+        screen,
+        dScreenLeft: +(screen.left - landed.left).toFixed(2),
+        dScreenTop: +(screen.top - landed.top).toFixed(2),
+        dScreenW: +(screen.width - landed.width).toFixed(2),
+        dScreenH: +(screen.height - landed.height).toFixed(2),
+      });
       dbg("genieSheetIn:finish", { ms: +(performance.now() - t0).toFixed(1) });
     },
   });

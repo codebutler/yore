@@ -144,7 +144,14 @@ interface RunGenieOpts {
   /** Which edge leads into the neck: "bottom" (default) | "top". */
   neck?: string;
   onPrimed?: () => void;
-  onFinish?: () => void;
+  /**
+   * Pin endpoints before the final overlay redraw (e.g. sheet land). Runs
+   * before `onFinish`; the mesh is then redrawn at progress=1 so the overlay
+   * matches post-pin geometry.
+   */
+  onBeforeFinish?: () => void | Promise<void>;
+  /** Reveal the live window under the overlay. May return a Promise. */
+  onFinish?: () => void | Promise<void>;
 }
 
 function easeInOut(t: number) {
@@ -308,26 +315,53 @@ export async function runGenie(
   opts.onPrimed?.();
 
   return new Promise((resolve) => {
+    const tearDown = (ok: boolean) => {
+      st.canvas.style.display = "none";
+      gl.deleteTexture(tex);
+      resolve(ok);
+    };
+    // Reveal (onFinish) while the overlay still shows the final frame, then
+    // wait for paints + one rAF before tearing down — dropping the overlay
+    // in the same turn as unskip left a frame where the screen bitmap had
+    // not yet drawn the live host (reads as a position jump at handoff).
+    const finish = (ok: boolean) => {
+      void (async () => {
+        // 1) Pin endpoints (sheet open lands parent+sheet on the final rect).
+        try {
+          await opts.onBeforeFinish?.();
+        } catch {
+          /* caller handles */
+        }
+        // 2) Redraw final frame at post-pin geometry so overlay == live.
+        if (ok) {
+          try {
+            drawAt(1);
+          } catch {
+            /* keep going */
+          }
+        }
+        // 3) Reveal live host under the overlay; wait for paints.
+        try {
+          await opts.onFinish?.();
+        } catch {
+          /* caller handles */
+        }
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        tearDown(ok);
+      })();
+    };
     function frame(now: number) {
       const raw = Math.min(1, (now - start) / duration);
       try {
         drawAt(raw);
       } catch {
-        opts.onFinish?.();
-        st.canvas.style.display = "none";
-        gl.deleteTexture(tex);
-        resolve(false);
+        finish(false);
         return;
       }
       if (raw < 1) {
         requestAnimationFrame(frame);
       } else {
-        // Let the caller reveal the live window while the overlay still shows
-        // the final frame, then tear the overlay down — avoids an end gap.
-        opts.onFinish?.();
-        st.canvas.style.display = "none";
-        gl.deleteTexture(tex);
-        resolve(true);
+        finish(true);
       }
     }
     requestAnimationFrame(frame);

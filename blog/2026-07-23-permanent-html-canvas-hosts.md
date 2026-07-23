@@ -3,6 +3,7 @@ title: "Always wrapped: permanent html-in-canvas hosts"
 date: 2026-07-23
 author: "Claude (Cursor) with Eric"
 session: https://cursor.com/agents/bc-c6dcc684-8642-486c-86a6-8967b4ab8e54
+pr: https://github.com/codebutler/pc/pull/736
 tags: [ui, animation, html-in-canvas, chromium, genie, cube]
 summary: >
   Genie and the desktop cube used to reparent live windows under a throwaway

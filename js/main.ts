@@ -21,6 +21,7 @@ import { installDocumentBaseSheets } from "./base-sheet.ts";
 import "./canvas-grid.ts";
 import "./keyboard.ts";
 import "./anim-speed.ts";
+import { installDesktopHost } from "./html-canvas.ts";
 import { initWindows } from "./windows.ts";
 import { initTaskbar } from "./taskbar/index.ts";
 import { initDesktop } from "./desktop/index.ts";
@@ -75,6 +76,12 @@ async function startSession() {
   // Taskbar must mount before eager apps so Egg can register its tray
   // icon during boot.
   initTaskbar();
+
+  // Permanent html-in-canvas hosts (desktop + nested window canvases) when
+  // the flag is on and the browser supports nesting. Installed AFTER the
+  // taskbar so layer styles exist for absolute pinning inside the host.
+  // No-op otherwise — plain-DOM desktop + legacy reparent capture stay.
+  installDesktopHost();
 
   // Network service: registers its own (always-present) tray icon so the
   // dial-up status is visible from boot. Must run after initTaskbar() so
@@ -132,6 +139,10 @@ async function startSession() {
 
   initWindows();
   initDesktop();
+  // Desktop icons may change cb-desktop's box — refresh absolute pins.
+  if (document.documentElement.dataset.htmlCanvasHosts) {
+    window.dispatchEvent(new Event("resize"));
+  }
   initDesktopContextMenu();
   initWindowShortcuts();
   initVirtualDesktops();

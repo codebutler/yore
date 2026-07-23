@@ -6,10 +6,10 @@
 // belong to the target and shows those that do — orthogonal to per-window
 // minimize state, so it rides on a dedicated `.cb-ws-hidden` class.
 //
-// When html-in-canvas is available the switch plays as a cube: we composite
-// each desktop into a face texture (the wallpaper canvas under a
-// drawElementImage capture of cb-desktop) and hand the pair to
-// js/window-effects/cube.js. With the flag off it's an instant cut.
+// When html-in-canvas nesting is available the desktop is a permanent
+// layoutsubtree canvas and the switch plays as a cube over warm face
+// bitmaps. With only the flat API (or the flag off) we either reparent-
+// capture (legacy) or cut instantly.
 //
 // Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar buzz (its own group
 // next to Show Desktop).
@@ -17,7 +17,7 @@
 import { listWindows, setWindowRevealHook, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.ts";
 import { emit as busEmit } from "./bus.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { isSupported, captureElement } from "./html-canvas.ts";
+import { isSupported, captureElement, captureDesktopHost, hostsEnabled } from "./html-canvas.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 
 export const NUM_DESKTOPS = 4;
@@ -67,14 +67,15 @@ export function moveWindowToDesktop(win: WindowEl, index: number) {
 
 // Composite the live desktop into one canvas for a cube face.
 //
-// The desktop's layers all live inside the #cb-screen container (see
-// index.html) — wallpaper, icons, windows, taskbar, and anything added later
-// (e.g. the PR-preview stamp). We enumerate that container's children, wrap
-// them in ONE container, and capture in a SINGLE pass so the snapshot matches
-// the live screen and every layer (taskbar included) travels with the cube
-// face — with nothing to remember per-layer. Pinned below the taskbar's z so
-// the live bar stays put. Returns null on failure.
+// With permanent hosts the screen canvas bitmap IS the face — copy it.
+// Otherwise fall back to the legacy reparent capture of every #cb-screen
+// layer (wallpaper, icons, windows, taskbar, preview stamp).
 async function captureDesktopFace() {
+  if (hostsEnabled()) {
+    const face = captureDesktopHost();
+    if (face) return face;
+  }
+
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const screen = document.getElementById("cb-screen");
@@ -84,8 +85,6 @@ async function captureDesktopFace() {
 
   const wrapper = document.createElement("div");
   wrapper.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;margin:0";
-  // Placeholders preserve each layer's exact slot for restore; the wrapper
-  // keeps their existing back-to-front order.
   const phs = layers.map(() => document.createComment("cb-layer"));
   layers.forEach((el, i) => el.replaceWith(phs[i]));
   wrapper.append(...layers);
@@ -99,14 +98,11 @@ async function captureDesktopFace() {
       zIndex: 999,
     });
   } finally {
-    // Unwrap: return every layer to exactly where it was.
     layers.forEach((el, i) => phs[i].replaceWith(el));
     wrapper.remove();
   }
   if (!cap) return null;
 
-  // Composite at the capture's own (dpr-supersampled) resolution so the cube
-  // face texture stays crisp on HiDPI — cap.width/height are already × dpr.
   const face = document.createElement("canvas");
   face.width = cap.width;
   face.height = cap.height;
@@ -187,22 +183,20 @@ export async function switchToDesktop(target: number) {
   const outgoing = current;
   try {
     const { primeCube, runCube } = await import("./window-effects/cube.ts");
-    // The first capture (the outgoing desktop) would otherwise flash the whole
-    // screen to the page void for the 2-frame capture-blank, since nothing has
-    // covered the screen yet. Lay an opaque cover (the last face of this desktop
-    // when we have it, else the wallpaper) over it; the capture blanks behind
-    // the cover, primeCube draws the FRESH face on top, then we drop the cover.
-    const cover = makeDesktopCover(outgoing);
-    document.body.appendChild(cover);
+    // Legacy reparent capture blanks the screen for two frames — cover it.
+    // Permanent hosts copy the warm screen bitmap, so no cover is needed.
+    const warm = hostsEnabled();
+    const cover = warm ? null : makeDesktopCover(outgoing);
+    if (cover) document.body.appendChild(cover);
     let fromFace;
     try {
       fromFace = await captureDesktopFace();
     } catch (err) {
-      cover.remove();
+      cover?.remove();
       throw err;
     }
     if (!fromFace) {
-      cover.remove();
+      cover?.remove();
       current = target;
       applyVisibility();
       updateBuzz();
@@ -210,15 +204,9 @@ export async function switchToDesktop(target: number) {
       return;
     }
     faceCache.set(outgoing, fromFace);
-    // Cover the screen with the outgoing desktop; every subsequent capture
-    // happens behind that cover (no flash). The cube stage (z 95000) sits above
-    // our cover (z 94999), so the live, fresh face replaces the cover with no
-    // gap, then the cover is dropped.
     primeCube(fromFace);
-    cover.remove();
+    cover?.remove();
     const faces = [{ canvas: fromFace, phi: 0 }];
-    // Capture each desktop along the path (intermediates + target). Advancing
-    // `current` makes applyVisibility/captureDesktopFace reflect that desktop.
     for (let j = sign; Math.abs(j) <= Math.abs(steps); j += sign) {
       current = (((current + sign) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
       applyVisibility();
@@ -226,7 +214,6 @@ export async function switchToDesktop(target: number) {
       if (face) faceCache.set(current, face);
       faces.push({ canvas: face || fromFace, phi: (j * Math.PI) / 2 });
     }
-    // `current` is now the target. Update the rest of the UI, then spin.
     updateBuzz();
     busEmit(TOPIC_WINDOWS_CHANGED);
     await runCube(faces, steps);

@@ -1524,6 +1524,12 @@ export class WindowSurface extends Box {
     for (const el of this.pendingBody) shadow.appendChild(el);
     this.pendingBody = [];
     target.appendChild(this.el);
+    // Permanent html-in-canvas host (no-op when flag off / browser too old
+    // for nested layoutsubtree). Dynamic import keeps the toolkit free of a
+    // hard boot dependency on the capture module.
+    void import("../../js/html-canvas.ts").then((hc) => {
+      if (hc.hostsEnabled() && this.el.isConnected) hc.wrapWindow(this.el);
+    });
     void loadWindowManager().then((wm) => wm.registerWindow(this.el));
     watchForDisconnect(this);
     return this;

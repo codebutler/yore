@@ -36,7 +36,12 @@ import { saveClusterOpenState } from "./window-manager/cluster.ts";
 import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
-import { isSupported as canHtmlCanvas } from "./html-canvas.ts";
+import {
+  isSupported as canHtmlCanvas,
+  hostsEnabled,
+  windowHostOf,
+  setWindowHostSkipped,
+} from "./html-canvas.ts";
 import { animDuration } from "./anim-speed.ts";
 import {
   WINDOW_SEL,
@@ -183,38 +188,33 @@ async function genieMinimize(
 ) {
   const { runGenie } = await import("./window-effects/genie.ts");
   const rect = win.getBoundingClientRect();
-  // captureWindow detaches the live window into an off-DOM canvas for two
-  // frames to settle a paint record — during which the window is NOT painted
-  // at its spot (the layoutsubtree canvas doesn't render its child), so the
-  // window would visibly blink out before the warp. Lay an opaque cover over
-  // the window's footprint first; the capture then blanks behind it, and the
-  // genie overlay (z 90000) is primed ON TOP of the cover before we drop it,
-  // so there's never a see-through gap.
-  const cover = makeWindowCover(win, rect);
-  document.body.appendChild(cover);
+  // Permanent hosts: the window-host bitmap is already warm — no reparent
+  // blank, so no opaque cover. Legacy path still needs the cover over the
+  // 2-frame capture detach.
+  const warm = hostsEnabled() && !!windowHostOf(win);
+  const cover = warm ? null : makeWindowCover(win, rect);
+  if (cover) document.body.appendChild(cover);
   try {
     const snapshot = await import("./html-canvas.ts").then((m) => m.captureWindow(win, { rect }));
     if (!snapshot) return false;
-    // Stash the snapshot so restore can pour the SAME pixels back out of the
-    // dock without re-capturing (a re-capture would flash the full window).
     win._genieSnapshot = snapshot;
     await runGenie(win, targetRect, "minimize", {
       snapshot,
-      // Hide the live window only once the overlay's opening frame is up, so it
-      // never blinks at full size before the warp. The overlay is already drawn
-      // (drawAt(0)) by the time this fires, so dropping the cover here reveals
-      // the overlay's pixel-perfect window, not a gap.
       onPrimed: () => {
-        for (const m of members) m.style.visibility = "hidden";
-        cover.remove();
+        for (const m of members) {
+          m.style.visibility = "hidden";
+          if (warm) setWindowHostSkipped(m, true);
+        }
+        cover?.remove();
       },
     });
   } finally {
-    cover.remove(); // safety net if onPrimed never fired (capture failed / threw)
+    cover?.remove();
   }
   for (const m of members) {
     m.classList.add("minimized");
     m.style.visibility = "";
+    if (warm) setWindowHostSkipped(m, false);
     m.classList.remove("active");
     removeFromActiveStack(m);
     notifyWindowDeactivated(m);

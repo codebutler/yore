@@ -251,13 +251,12 @@ function snapMenuItem(
 // MutationObserver detects removal by re-checking every live WindowSurface's
 // `el.isConnected` after any DOM mutation, deferred by a microtask — mirrors
 // `<cb-window>`'s own disconnectedCallback, which defers the SAME
-// `isConnected` recheck so a transient reparent (html-canvas.js's
-// `captureWindow`, which moves the element under an on-screen capture
-// canvas that is itself appended to `document.body` — so `isConnected`
-// stays true throughout the capture) never causes a false unregister. A
-// shallow per-container observer would get this wrong: it would see the
-// capture's reparent as a removal from the original container even though
-// the element never left the document.
+// `isConnected` recheck so a permanent wrap into a nested `cb-win-host`
+// canvas (html-canvas.js's `wrapWindow`, which moves the element under a
+// host that stays in the same parent — so `isConnected` stays true) never
+// causes a false unregister. A shallow per-container observer would get
+// this wrong: it would see the wrap as a removal from the original
+// container even though the element never left the document.
 const liveSurfaces = new Set<WindowSurface>();
 let disconnectObserver: MutationObserver | null = null;
 function watchForDisconnect(surface: WindowSurface): void {

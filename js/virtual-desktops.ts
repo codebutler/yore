@@ -6,10 +6,9 @@
 // belong to the target and shows those that do — orthogonal to per-window
 // minimize state, so it rides on a dedicated `.cb-ws-hidden` class.
 //
-// When html-in-canvas nesting is available the desktop is a permanent
-// layoutsubtree canvas and the switch plays as a cube over warm face
-// bitmaps. With only the flat API (or the flag off) we either reparent-
-// capture (legacy) or cut instantly.
+// When permanent nested hosts are up (`hostsEnabled()`), the switch plays as
+// a cube over warm face bitmaps from the desktop host. Otherwise it cuts
+// instantly — no reparent-capture middle path.
 //
 // Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar buzz (its own group
 // next to Show Desktop).
@@ -17,19 +16,13 @@
 import { listWindows, setWindowRevealHook, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.ts";
 import { emit as busEmit } from "./bus.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { isSupported, captureElement, captureDesktopHost, hostsEnabled } from "./html-canvas.ts";
+import { captureDesktopHost, hostsEnabled } from "./html-canvas.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 
 export const NUM_DESKTOPS = 4;
 
 let current = 0;
 let animating = false;
-
-// Last captured face per desktop. Used ONLY as the brief opaque cover over the
-// outgoing-face capture (see switchToDesktop) — the cube spin itself always
-// uses freshly captured faces, so a slightly-stale cover is swapped to the
-// fresh face the instant the cube is primed.
-const faceCache = new Map();
 
 function workspaceOf(win: WindowEl) {
   const w = win.dataset.workspace;
@@ -66,84 +59,9 @@ export function moveWindowToDesktop(win: WindowEl, index: number) {
 }
 
 // Composite the live desktop into one canvas for a cube face.
-//
-// With permanent hosts the screen canvas bitmap IS the face — copy it.
-// Otherwise fall back to the legacy reparent capture of every #cb-screen
-// layer (wallpaper, icons, windows, taskbar, preview stamp).
-async function captureDesktopFace() {
-  if (hostsEnabled()) {
-    const face = captureDesktopHost();
-    if (face) return face;
-  }
-
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const screen = document.getElementById("cb-screen");
-  if (!screen) return null;
-  const layers = [...screen.children];
-  if (!layers.length) return null;
-
-  const wrapper = document.createElement("div");
-  wrapper.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;margin:0";
-  const phs = layers.map(() => document.createComment("cb-layer"));
-  layers.forEach((el, i) => el.replaceWith(phs[i]));
-  wrapper.append(...layers);
-  document.body.appendChild(wrapper);
-
-  let cap;
-  try {
-    cap = await captureElement(wrapper, {
-      rect: { left: 0, top: 0, width: vw, height: vh },
-      asContainer: true,
-      zIndex: 999,
-    });
-  } finally {
-    layers.forEach((el, i) => phs[i].replaceWith(el));
-    wrapper.remove();
-  }
-  if (!cap) return null;
-
-  const face = document.createElement("canvas");
-  face.width = cap.width;
-  face.height = cap.height;
-  const ctx = face.getContext("2d") as CanvasRenderingContext2D;
-  ctx.fillStyle = getComputedStyle(document.body).backgroundColor || "#222";
-  ctx.fillRect(0, 0, face.width, face.height);
-  const grid = document.getElementById("grid") as HTMLCanvasElement | null;
-  if (grid && grid.width) ctx.drawImage(grid, 0, 0, face.width, face.height);
-  ctx.drawImage(cap, 0, 0, face.width, face.height);
-  return face;
-}
-
-// Build a full-screen opaque cover to lay over the live screen while the
-// outgoing desktop is captured. captureDesktopFace detaches every #cb-screen
-// layer into an off-DOM canvas for two frames — during which nothing is
-// painted at its place, so the whole screen would blink to the page void. The
-// cover hides that blank: it shows the last captured face of `forIndex` when we
-// have one (so the cover matches what's on screen), else the wallpaper (grid +
-// body bg) as a soft fallback for the first-ever switch. Sits just below the
-// cube stage (z 95000) so primeCube draws the fresh face on top before we drop
-// the cover.
-function makeDesktopCover(forIndex: number) {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const dpr = window.devicePixelRatio || 1;
-  const c = document.createElement("canvas");
-  c.width = Math.ceil(vw * dpr);
-  c.height = Math.ceil(vh * dpr);
-  c.style.cssText =
-    "position:fixed;inset:0;width:100vw;height:100vh;margin:0;pointer-events:none;z-index:94999";
-  const ctx = c.getContext("2d") as CanvasRenderingContext2D;
-  const cached = faceCache.get(forIndex);
-  if (cached) {
-    ctx.drawImage(cached, 0, 0, c.width, c.height);
-  } else {
-    ctx.fillStyle = getComputedStyle(document.body).backgroundColor || "#222";
-    ctx.fillRect(0, 0, c.width, c.height);
-    const grid = document.getElementById("grid") as HTMLCanvasElement | null;
-    if (grid && grid.width) ctx.drawImage(grid, 0, 0, c.width, c.height);
-  }
-  return c;
+// Permanent hosts: the screen canvas bitmap IS the face — copy it.
+function captureDesktopFace() {
+  return captureDesktopHost();
 }
 
 // Signed quarter turns from `current` to `target` — the SHORTEST way around
@@ -159,10 +77,10 @@ function ringSteps(target: number) {
   return s;
 }
 
-// Switch to desktop `target`. Plays the cube when supported + idle. When the
-// target is more than one step away, the cube rotates THROUGH the desktops in
-// between (each rendered on its own face as it passes), taking the shortest
-// path around the ring.
+// Switch to desktop `target`. Plays the cube when hosts are up + idle. When
+// the target is more than one step away, the cube rotates THROUGH the
+// desktops in between (each rendered on its own face as it passes), taking
+// the shortest path around the ring.
 export async function switchToDesktop(target: number) {
   if (animating) return;
   target = ((target % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
@@ -171,7 +89,7 @@ export async function switchToDesktop(target: number) {
   const steps = ringSteps(target);
   const sign = steps > 0 ? 1 : -1;
 
-  if (!isSupported()) {
+  if (!hostsEnabled()) {
     current = target;
     applyVisibility();
     updateBuzz();
@@ -180,38 +98,22 @@ export async function switchToDesktop(target: number) {
   }
 
   animating = true;
-  const outgoing = current;
   try {
     const { primeCube, runCube } = await import("./window-effects/cube.ts");
-    // Legacy reparent capture blanks the screen for two frames — cover it.
-    // Permanent hosts copy the warm screen bitmap, so no cover is needed.
-    const warm = hostsEnabled();
-    const cover = warm ? null : makeDesktopCover(outgoing);
-    if (cover) document.body.appendChild(cover);
-    let fromFace;
-    try {
-      fromFace = await captureDesktopFace();
-    } catch (err) {
-      cover?.remove();
-      throw err;
-    }
+    const fromFace = captureDesktopFace();
     if (!fromFace) {
-      cover?.remove();
       current = target;
       applyVisibility();
       updateBuzz();
       busEmit(TOPIC_WINDOWS_CHANGED);
       return;
     }
-    faceCache.set(outgoing, fromFace);
     primeCube(fromFace);
-    cover?.remove();
     const faces = [{ canvas: fromFace, phi: 0 }];
     for (let j = sign; Math.abs(j) <= Math.abs(steps); j += sign) {
       current = (((current + sign) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
       applyVisibility();
-      const face = await captureDesktopFace();
-      if (face) faceCache.set(current, face);
+      const face = captureDesktopFace();
       faces.push({ canvas: face || fromFace, phi: (j * Math.PI) / 2 });
     }
     updateBuzz();
@@ -318,7 +220,7 @@ export function initVirtualDesktops() {
   // throwaway draw) so the first desktop switch never stalls. Kick it off as
   // soon as the browser is idle after boot — earlier than a fixed timer — and
   // also on first buzz hover as a backstop against a very early click.
-  if (isSupported()) {
+  if (hostsEnabled()) {
     let warmed = false;
     const warm = () => {
       if (warmed) return;

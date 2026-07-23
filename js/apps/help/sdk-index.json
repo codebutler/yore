@@ -386,7 +386,7 @@
         {
           "path": "js/html-canvas.ts",
           "title": "html-canvas",
-          "blurb": "html-in-canvas — live-DOM rasterization + permanent canvas hosts.",
+          "blurb": "html-in-canvas — permanent nested canvas hosts for system effects.",
           "exports": [
             "isSupported",
             "isNestedSupported",

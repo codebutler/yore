@@ -72,10 +72,11 @@ Gate for permanent hosts:
 hostsEnabled() = isSupported() && isNestedSupported()
 ```
 
-Flag off → plain DOM, no wrap. Chrome 149 + flag → flat API still powers
-the legacy reparent capture for genie/cube, but no permanent hosts.
-Chrome 152 + flag → `#cb-screen` becomes a fullscreen host canvas, every
-`.tk-window` lives in a nested `cb-win-host`.
+Flag off or nesting unsupported → plain DOM, no wrap, effects fall back
+to FLIP / fade / instant / text tooltips. Chrome 152 + flag →
+`#cb-screen` becomes a fullscreen host canvas, every `.tk-window` lives
+in a nested `cb-win-host`. There is no middle "reparent for two frames"
+path anymore — all-or-nothing.
 
 ## The layout traps
 
@@ -102,7 +103,7 @@ With hosts on: calc is a nested canvas child, the desktop is the screen
 host's bitmap, the taskbar sits on the bottom edge, cube faces are a
 copy of that bitmap. With the flag off or a too-old browser: none of
 this installs — `#cb-screen` stays a div, windows stay plain DOM, effects
-fall back to the old paths (or FLIP when the API is missing entirely).
+fall back to FLIP / fade / instant / tooltip.
 
 ## Lessons
 
@@ -113,6 +114,6 @@ fall back to the old paths (or FLIP when the API is missing entirely).
 3. **layoutsubtree is a containing-block world.** Fixed/inset layout
    from the pre-canvas desktop does not survive the promotion without
    an explicit pin pass.
-4. **Warm textures delete code.** The cover divs and 2-frame waits were
-   load-bearing for the reparent hack; with permanent hosts they're
-   optional fallbacks.
+4. **Warm textures delete code.** The cover divs, 2-frame waits, and the
+   whole reparent-capture middle path were load-bearing for the old hack;
+   with permanent hosts they're gone — all-or-nothing.

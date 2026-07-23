@@ -25,7 +25,7 @@ import {
   unpinFromQuickLaunch,
   findPinByTarget,
 } from "./quick-launch.ts";
-import { isSupported as canPreview } from "../html-canvas.ts";
+import { hostsEnabled as canPreview } from "../html-canvas.ts";
 import { attachPreview } from "./task-preview.ts";
 import { isOnCurrentWorkspace } from "../virtual-desktops.ts";
 import { wireDragReorder as installDragReorder } from "./drag-reorder.ts";

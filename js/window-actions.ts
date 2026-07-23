@@ -36,12 +36,7 @@ import { saveClusterOpenState } from "./window-manager/cluster.ts";
 import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
-import {
-  isSupported as canHtmlCanvas,
-  hostsEnabled,
-  windowHostOf,
-  setWindowHostSkipped,
-} from "./html-canvas.ts";
+import { hostsEnabled, setWindowHostSkipped } from "./html-canvas.ts";
 import { animDuration } from "./anim-speed.ts";
 import {
   WINDOW_SEL,
@@ -160,26 +155,6 @@ function animateFromTarget(
 // overlapping warps would only muddy the effect). Returns false if the
 // snapshot couldn't be taken, so callers fall back to the FLIP.
 
-// An opaque stand-in laid over a window while it's being captured, so the
-// 2-frame capture-blank (the window detaches into an off-DOM canvas) is never
-// seen. Match the window's fill + corner radius so the cover reads as the
-// window itself momentarily losing its content, not a hole in the screen. Sits
-// just below the genie stage (z 90000) so the warp overlay draws on top of it.
-function makeWindowCover(win: Element, rect: RectLike) {
-  const cs = getComputedStyle(win);
-  let bg = cs.backgroundColor;
-  if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)") {
-    bg = "var(--bg-window)";
-  }
-  const cover = document.createElement("div");
-  cover.style.cssText =
-    `position:fixed;left:${rect.left}px;top:${rect.top}px;` +
-    `width:${rect.width}px;height:${rect.height}px;margin:0;pointer-events:none;` +
-    `z-index:89999;background:${bg};border-radius:${cs.borderRadius};` +
-    `box-shadow:${cs.boxShadow}`;
-  return cover;
-}
-
 async function genieMinimize(
   win: WindowEl,
   targetRect: DOMRect,
@@ -188,33 +163,23 @@ async function genieMinimize(
 ) {
   const { runGenie } = await import("./window-effects/genie.ts");
   const rect = win.getBoundingClientRect();
-  // Permanent hosts: the window-host bitmap is already warm — no reparent
-  // blank, so no opaque cover. Legacy path still needs the cover over the
-  // 2-frame capture detach.
-  const warm = hostsEnabled() && !!windowHostOf(win);
-  const cover = warm ? null : makeWindowCover(win, rect);
-  if (cover) document.body.appendChild(cover);
-  try {
-    const snapshot = await import("./html-canvas.ts").then((m) => m.captureWindow(win, { rect }));
-    if (!snapshot) return false;
-    win._genieSnapshot = snapshot;
-    await runGenie(win, targetRect, "minimize", {
-      snapshot,
-      onPrimed: () => {
-        for (const m of members) {
-          m.style.visibility = "hidden";
-          if (warm) setWindowHostSkipped(m, true);
-        }
-        cover?.remove();
-      },
-    });
-  } finally {
-    cover?.remove();
-  }
+  // Permanent hosts keep a warm bitmap — capture is a canvas copy, no blank.
+  const snapshot = await import("./html-canvas.ts").then((m) => m.captureWindow(win, { rect }));
+  if (!snapshot) return false;
+  win._genieSnapshot = snapshot;
+  await runGenie(win, targetRect, "minimize", {
+    snapshot,
+    onPrimed: () => {
+      for (const m of members) {
+        m.style.visibility = "hidden";
+        setWindowHostSkipped(m, true);
+      }
+    },
+  });
   for (const m of members) {
     m.classList.add("minimized");
     m.style.visibility = "";
-    if (warm) setWindowHostSkipped(m, false);
+    setWindowHostSkipped(m, false);
     m.classList.remove("active");
     removeFromActiveStack(m);
     notifyWindowDeactivated(m);
@@ -613,8 +578,8 @@ export function minimizeWindow(winOrChild: unknown) {
     focusPrevious();
   };
 
-  // Genie warp when html-in-canvas is available; FLIP otherwise.
-  if (canHtmlCanvas()) {
+  // Genie when permanent hosts are up; FLIP otherwise.
+  if (hostsEnabled()) {
     win.dataset.animating = "1";
     genieMinimize(win, targetRect, animMembers, finishMinimize).then((ok) => {
       delete win.dataset.animating;
@@ -685,7 +650,7 @@ export function restoreWindow(winOrId: unknown) {
   // The cluster loop above already removed .minimized (window now visible), so
   // hide it SYNCHRONOUSLY here — before genieRestore's async import resolves —
   // or it flashes at full size for a frame before the warp.
-  if (canHtmlCanvas() && win._genieSnapshot) {
+  if (hostsEnabled() && win._genieSnapshot) {
     for (const m of animMembers) m.style.visibility = "hidden";
     genieRestore(win, targetRect, animMembers, finishRestore).then((ok) => {
       if (!ok) {
@@ -717,8 +682,8 @@ const MAXIMIZE_MS = 230;
 // scaling a captured snapshot on a transform, so the window's content doesn't
 // reflow-jank mid-resize. `applyGeometry` performs the real style/class change
 // (run while the live window is hidden, so it reflows to its final size
-// off-screen). Falls back to an instant apply when html-in-canvas is
-// unavailable or the snapshot can't be taken. Fire-and-forget.
+// off-screen). Falls back to an instant apply when hosts are off or the
+// snapshot can't be taken. Fire-and-forget.
 async function morphResize(win: WindowEl, applyGeometry: () => void) {
   const { captureWindow } = await import("./html-canvas.ts");
   const fromRect = win.getBoundingClientRect();
@@ -798,9 +763,9 @@ export function maximizeWindow(winEl: unknown) {
     // half-size. Skip it; flex layout sizes correctly without help.
     if (!isMobile() && typeof win.applyHeight === "function") win.applyHeight(wa.height);
   };
-  // Genie-style morph when html-in-canvas is available (desktop only); instant
+  // Warm-bitmap morph when permanent hosts are up (desktop only); instant
   // otherwise.
-  if (canHtmlCanvas() && !isMobile()) morphResize(win, apply);
+  if (hostsEnabled() && !isMobile()) morphResize(win, apply);
   else {
     apply();
     bringToFront(win);
@@ -814,7 +779,7 @@ export function unmaximizeWindow(winEl: unknown) {
     restoreWindowRect(win);
     win.classList.remove("maximized");
   };
-  if (canHtmlCanvas() && !isMobile()) morphResize(win, apply);
+  if (hostsEnabled() && !isMobile()) morphResize(win, apply);
   else apply();
 }
 

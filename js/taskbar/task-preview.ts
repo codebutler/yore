@@ -1,14 +1,9 @@
 // Taskbar hover previews — a live thumbnail of the window above its task
-// button, the way Windows 7+ does it. Built on js/html-canvas.js: we
-// rasterize the live window (shadow DOM included) and downscale it into the
-// popover. No-op when drawElementImage isn't available, so the plain text
-// tooltip remains the experience with the flag off.
-//
-// Wired from task-buttons.js via attachPreview(btn, getWindow). The button
-// owns no state beyond the listeners; the singleton popover is reused across
-// every button.
+// button, the way Windows 7+ does it. Built on permanent html-canvas hosts:
+// we copy the warm window-host bitmap and downscale it into the popover.
+// No-op when hosts are off, so the plain text tooltip remains the experience.
 
-import { isSupported, captureWindow } from "../html-canvas.ts";
+import { hostsEnabled, captureWindow } from "../html-canvas.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
@@ -91,7 +86,7 @@ function hide() {
 // the live cb-window the button represents (resolved lazily so it tracks
 // re-renders). Returns nothing; listeners live for the button's lifetime.
 export function attachPreview(btn: HTMLElement, getWindow: () => HTMLElement | null) {
-  if (!isSupported()) return;
+  if (!hostsEnabled()) return;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
   let token = 0;
 

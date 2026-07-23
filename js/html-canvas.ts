@@ -1,4 +1,4 @@
-// html-in-canvas — live-DOM rasterization + permanent canvas hosts.
+// html-in-canvas — permanent nested canvas hosts for system effects.
 //
 // Chromium's experimental `CanvasRenderingContext2D.drawElementImage`
 // (chrome://flags → "Experimental Web Platform features", or
@@ -6,22 +6,14 @@
 // shadow roots and all — into a 2D canvas. That texture is what genie / the
 // desktop cube / taskbar previews warp.
 //
-// Two modes:
+// All-or-nothing: when the flag is on AND nested `<canvas layoutsubtree>`
+// works (Chromium ≥152 / after main@{#1660605}), `#cb-screen` becomes a
+// fullscreen host and every window lives in a nested `cb-win-host`. Identity
+// `onpaint` keeps them visible; effect capture is a warm bitmap copy.
 //
-// 1. **Permanent hosts** (preferred) — when the flag is on AND nested
-//    `<canvas layoutsubtree>` works (Chromium ≥152 / after main@{#1660605}),
-//    `#cb-screen` becomes a fullscreen layoutsubtree canvas and every window
-//    lives inside its own nested host canvas. Identity `onpaint` keeps them
-//    visible; effect capture is a bitmap copy — no reparent, no 2-frame blank.
-//
-// 2. **Legacy reparent capture** — when the flat API exists but nesting does
-//    not (Chrome 149 + flag), or hosts were not installed, `captureElement`
-//    momentarily reparents under a one-shot canvas (the old path). Callers
-//    still fall back to FLIP/instant when `isSupported()` is false.
-//
-// If the flag is off OR the browser is too old for nesting, permanent hosts
-// stay fully disabled (`hostsEnabled()` → false) and the desktop keeps its
-// plain-DOM structure.
+// Otherwise (`hostsEnabled()` → false) nothing here installs — plain DOM
+// desktop, and callers fall back to FLIP / fade / instant / text tooltips.
+// There is no middle "reparent for two frames" path.
 
 const WIN_HOST_CLASS = "cb-win-host";
 const SCREEN_HOST_CLASS = "cb-screen-host";
@@ -469,85 +461,31 @@ export function captureDesktopHost(): HTMLCanvasElement | null {
 }
 
 type CaptureRect = { left: number; top: number; width: number; height: number };
-type CaptureOpts = { rect?: CaptureRect; dpr?: number; zIndex?: number; asContainer?: boolean };
+type CaptureOpts = { rect?: CaptureRect; dpr?: number };
 
 /**
- * Rasterize a live element. Prefer a warm window-host bitmap when the element
- * is permanently wrapped; otherwise fall back to the legacy reparent dance
- * (only when the flat API is available).
+ * Snapshot a permanently-hosted window's warm bitmap. Returns null when
+ * hosts are off or the element isn't wrapped — callers fall back to FLIP /
+ * instant / tooltip.
  */
-export async function captureElement(el: HTMLElement, opts: CaptureOpts = {}) {
-  if (!isSupported() || !el || !el.isConnected) return null;
+export async function captureElement(el: HTMLElement, _opts: CaptureOpts = {}) {
+  if (!hostsEnabled() || !el || !el.isConnected) return null;
 
   const host = windowHostOf(el);
-  if (host) {
-    requestHostPaint(host);
-    // One frame so onpaint can land if a resize just happened.
-    await nextFrame();
-    const snap = copyCanvas(host);
-    // Match legacy return: a canvas sized to the capture.
-    return snap.width ? snap : null;
-  }
+  if (!host) return null;
 
-  return captureElementLegacy(el, opts);
-}
-
-async function captureElementLegacy(el: HTMLElement, opts: CaptureOpts = {}) {
-  const rect = opts.rect || el.getBoundingClientRect();
-  const w = Math.max(1, Math.ceil(rect.width));
-  const h = Math.max(1, Math.ceil(rect.height));
-  const dpr = opts.dpr ?? dprNow();
-
-  const canvas = document.createElement("canvas");
-  canvas.setAttribute("layoutsubtree", "");
-  canvas.width = Math.ceil(w * dpr);
-  canvas.height = Math.ceil(h * dpr);
-  const z = opts.zIndex ?? 2147483647;
-  canvas.style.cssText =
-    `position:fixed;left:${rect.left}px;top:${rect.top}px;` +
-    `width:${w}px;height:${h}px;margin:0;pointer-events:none;z-index:${z}`;
-
-  const parent = el.parentNode;
-  const placeholder = document.createComment("cb-capture");
-  const savedStyle = el.getAttribute("style");
-
-  try {
-    document.body.appendChild(canvas);
-    el.replaceWith(placeholder);
-    el.style.transform = "none";
-    el.style.margin = "0";
-    el.style.left = "0";
-    el.style.top = "0";
-    if (opts.asContainer) {
-      el.style.position = "relative";
-      el.style.width = `${w}px`;
-      el.style.height = `${h}px`;
-    } else {
-      el.style.position = "static";
-    }
-    canvas.appendChild(el);
-
-    await nextFrame();
-    await nextFrame();
-
-    const ctx = canvas.getContext("2d") as DrawElementCtx | null;
-    ctx?.drawElementImage(el, 0, 0);
-    return canvas;
-  } catch (err) {
-    console.warn("[html-canvas] capture failed:", (err as Error).message);
-    return null;
-  } finally {
-    if (placeholder.parentNode) placeholder.replaceWith(el);
-    else if (parent) parent.appendChild(el);
-    if (savedStyle === null) el.removeAttribute("style");
-    else el.setAttribute("style", savedStyle);
-    canvas.remove();
-  }
+  requestHostPaint(host);
+  // One frame so onpaint can land if a resize just happened.
+  await nextFrame();
+  const snap = copyCanvas(host);
+  return snap.width ? snap : null;
 }
 
 export async function captureWindow(win: HTMLElement, opts: CaptureOpts = {}) {
+  if (!hostsEnabled()) return null;
   const host = windowHostOf(win);
-  const rect = opts.rect || (host || win).getBoundingClientRect();
+  if (!host) return null;
+  const rect = opts.rect || host.getBoundingClientRect();
   const canvas = await captureElement(win, { ...opts, rect });
   if (!canvas) return null;
   return { canvas, rect, dpr: opts.dpr || dprNow() };

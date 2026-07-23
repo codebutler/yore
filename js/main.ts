@@ -80,7 +80,8 @@ async function startSession() {
   // Permanent html-in-canvas hosts (desktop + nested window canvases) when
   // the flag is on and the browser supports nesting. Installed AFTER the
   // taskbar so layer styles exist for absolute pinning inside the host.
-  // No-op otherwise — plain-DOM desktop + legacy reparent capture stay.
+  // No-op otherwise — plain-DOM desktop; effects fall back to FLIP/fade/
+  // instant/tooltip (no reparent-capture middle path).
   installDesktopHost();
 
   // Network service: registers its own (always-present) tray icon so the

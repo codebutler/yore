@@ -27,7 +27,7 @@
 // nothing about promises or button semantics (that lives in dialog.js).
 
 import { workingArea } from "./index.ts";
-import { isSupported as canHtmlCanvas } from "../html-canvas.ts";
+import { hostsEnabled } from "../html-canvas.ts";
 import { animDuration } from "../anim-speed.ts";
 // Matches genie.js BASE_DURATION — the genie warp and the parent slide are
 // driven from this one duration so they run for EXACTLY the same time.
@@ -182,8 +182,8 @@ async function genieSheetIn(
     import("../window-effects/genie.ts"),
   ]);
   // Make the sheet paintable + full-size for a clean texture: drop the fade
-  // transform/opacity and reveal it (captureWindow reparents it out of the page
-  // before the next paint, so this never flashes at the sheet's spot).
+  // transform/opacity and reveal it. Permanent hosts copy a warm bitmap —
+  // no reparent blank — then we hide the live sheet under the warp overlay.
   win.style.transform = "none";
   win.style.opacity = "1";
   win.style.visibility = "visible";
@@ -492,10 +492,10 @@ export function attachSheet(
   const cbBody = parentWin.querySelector<HTMLElement>("cb-body");
   if (cbBody) cbBody.inert = true;
 
-  // Genie unfurl when html-in-canvas is available; the plain cb-window fade
+  // Genie unfurl when permanent hosts are up; the plain cb-window fade
   // otherwise. For the genie path we keep the sheet unpainted from the start so
   // its default fade-in never shows underneath the warp.
-  const useGenie = canHtmlCanvas();
+  const useGenie = hostsEnabled();
   if (useGenie) win.style.visibility = "hidden";
 
   // The sheet stays glued below the parent's titlebar (centered). If that

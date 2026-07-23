@@ -386,8 +386,20 @@
         {
           "path": "js/html-canvas.ts",
           "title": "html-canvas",
-          "blurb": "html-in-canvas — live-DOM rasterization primitive.",
-          "exports": ["isSupported", "captureElement", "captureWindow"]
+          "blurb": "html-in-canvas — live-DOM rasterization + permanent canvas hosts.",
+          "exports": [
+            "isSupported",
+            "isNestedSupported",
+            "hostsEnabled",
+            "screenHost",
+            "windowHostOf",
+            "wrapWindow",
+            "installDesktopHost",
+            "setWindowHostSkipped",
+            "captureDesktopHost",
+            "captureElement",
+            "captureWindow"
+          ]
         },
         {
           "path": "js/icon-glyph.ts",

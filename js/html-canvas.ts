@@ -164,11 +164,19 @@ function paintScreenHost(host: HostCanvas) {
   ctx.reset();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   try {
-    // Direct children only (API contract). Nested window hosts inside
-    // #content paint first (reverse-tree onpaint order) and are composited
-    // into #content via Chromium's nested-canvas placeholder swap.
-    for (const child of host.children) {
-      if (!(child instanceof HTMLElement)) continue;
+    // Direct children only (API contract). Window hosts are lifted to
+    // direct children of the screen (see wrapWindow) so hit-testing works;
+    // paint taskbar last so it stays above windows.
+    const children = [...host.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+    children.sort((a, b) => {
+      const at = a.tagName === "CB-TASKBAR" ? 1 : 0;
+      const bt = b.tagName === "CB-TASKBAR" ? 1 : 0;
+      return at - bt;
+    });
+    for (const child of children) {
+      if (child.style.display === "none") continue;
+      if (child.classList.contains(WIN_HOST_CLASS) && (child as HostCanvas)._cbSkipPaint) continue;
+      if (child.style.visibility === "hidden") continue;
       const { x, y } = childDrawOrigin(child);
       drawChild(ctx, child, x, y);
     }
@@ -275,34 +283,25 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   ro.observe(host);
   host._cbRo = ro;
 
-  // Minimize with hosts: keep the window generating boxes (see base-sheet
-  // override) and keep the host painting a live bitmap for task previews.
-  // Hide the host from the desktop composite via visibility — not
-  // display:none (that would stop onpaint and wipe the warm texture on
-  // ResizeObserver 0×0).
+  // Minimize: drop the host from layout (display:none) so it leaves the
+  // desktop composite. Keep the last bitmap for taskbar previews — do NOT
+  // keep painting while the window is visibility/display hidden (that
+  // resets the canvas to a blank frame and is what made restore "poof").
   const syncVisibility = () => {
     const minimized = win.classList.contains("minimized");
     const cs = getComputedStyle(win);
-    if (minimized) {
-      host.style.display = "block";
-      host.style.visibility = "hidden";
+    if (minimized || cs.display === "none" || win.hidden) {
+      host.style.display = "none";
+      host.style.visibility = "";
       host.style.pointerEvents = "none";
-      host._cbSkipPaint = false;
-      requestHostPaint(host);
       if (_screenHost) requestHostPaint(_screenHost);
       return;
     }
-    if (cs.display === "none" || win.hidden) {
-      host.style.display = "none";
-      host.style.visibility = "";
-      host.style.pointerEvents = "auto";
-    } else {
-      host.style.display = "block";
-      host.style.visibility = "";
-      host.style.pointerEvents = "auto";
-      requestHostPaint(host);
-      if (_screenHost) requestHostPaint(_screenHost);
-    }
+    host.style.display = "block";
+    host.style.visibility = "";
+    host.style.pointerEvents = "auto";
+    requestHostPaint(host);
+    if (_screenHost) requestHostPaint(_screenHost);
   };
   const mo = new MutationObserver(syncVisibility);
   mo.observe(win, { attributes: true, attributeFilter: ["class", "style", "hidden"] });
@@ -321,9 +320,14 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
 }
 
 /**
- * Wrap a `.tk-window` in a permanent nested layoutsubtree host.
+ * Wrap a `.tk-window` in a permanent layoutsubtree host.
  * No-op when hosts are disabled or the window is already wrapped.
  * Returns the host canvas (or null).
+ *
+ * Window hosts are lifted to direct children of the screen host whenever
+ * possible. Nested-under-#content hosts composite visually but miss hit
+ * testing (clicks fall through) — the API hit-tests drawable subtrees of
+ * the canvas that called drawElementImage.
  */
 export function wrapWindow(win: HTMLElement): HostCanvas | null {
   if (!hostsEnabled() || !win || !win.isConnected) return null;
@@ -344,8 +348,17 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   const cssH = parseFloat(win.style.height) || rect.height || 1;
   syncBackingStore(host, cssW, cssH);
 
-  parent.insertBefore(host, win);
-  host.appendChild(win);
+  // Lift onto the screen host (before the taskbar) so paintScreenHost
+  // drawElementImage's them as first-class children — required for clicks.
+  if (_screenHost && _screenHost.contains(win)) {
+    const taskbar = _screenHost.querySelector("cb-taskbar");
+    if (taskbar) _screenHost.insertBefore(host, taskbar);
+    else _screenHost.appendChild(host);
+    host.appendChild(win);
+  } else {
+    parent.insertBefore(host, win);
+    host.appendChild(win);
+  }
   bindWindowGeometry(host, win);
 
   host.onpaint = () => paintWindowHost(host);
@@ -453,18 +466,13 @@ export function installDesktopHost(): HostCanvas | null {
   return host;
 }
 
-/** Hide a window host from the desktop composite (genie in flight).
- *  Does not stop painting when the window is minimized — minimized hosts
- *  stay live for taskbar previews (visibility owned by syncVisibility). */
+/** Hide a window host from the desktop composite (genie in flight). */
 export function setWindowHostSkipped(win: HTMLElement, skipped: boolean) {
   const host = windowHostOf(win);
   if (!host) return;
   host._cbSkipPaint = skipped;
-  if (skipped) {
-    host.style.visibility = "hidden";
-  } else if (!win.classList.contains("minimized")) {
-    host.style.visibility = "";
-  }
+  if (skipped) host.style.visibility = "hidden";
+  else if (host.style.display !== "none") host.style.visibility = "";
   if (_screenHost) requestHostPaint(_screenHost);
 }
 

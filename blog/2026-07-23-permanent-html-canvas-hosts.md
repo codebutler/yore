@@ -117,8 +117,13 @@ fall back to FLIP / fade / instant / tooltip.
 4. **Warm textures delete code.** The cover divs, 2-frame waits, and the
    whole reparent-capture middle path were load-bearing for the old hack;
    with permanent hosts they're gone — all-or-nothing.
-5. **Minimized ≠ stop painting.** `display:none` can't be
-   `drawElementImage`'d (no boxes). Hosted minimize keeps the window in
-   layout, hides the host from the desktop composite with
-   `visibility:hidden`, and lets `onpaint` keep the bitmap live for
-   taskbar previews.
+5. **Minimized freezes the host bitmap.** Keep painting while the window
+   is hidden blanks the canvas (`ctx.reset` + draw of an invisible
+   child) — that was the restore "poof". Hosts go `display:none` on
+   minimize; taskbar previews copy the last frame. Live previews can
+   come back once we have a side buffer that doesn't share the desktop
+   paint path.
+6. **Window hosts must be direct children of the screen canvas.** Nested
+   under `#content` they composite into the desktop bitmap but miss
+   hit-testing — clicks fall through. `wrapWindow` lifts them onto the
+   screen host (before the taskbar).

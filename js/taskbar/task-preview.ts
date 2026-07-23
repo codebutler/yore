@@ -1,9 +1,8 @@
 // Taskbar hover previews — a live thumbnail of the window above its task
 // button, the way Windows 7+ does it. Built on permanent html-canvas hosts:
 // we copy the warm window-host bitmap and downscale it into the popover.
-// Minimized windows keep painting into their host (hidden from the desktop
-// composite), so the preview stays live. No-op when hosts are off — plain
-// text tooltip then.
+// Minimized hosts keep their last painted frame (display:none) — copy
+// without requestPaint so we don't blank them. No-op when hosts are off.
 
 import { hostsEnabled, captureWindow } from "../html-canvas.ts";
 
@@ -88,8 +87,9 @@ export function attachPreview(btn: HTMLElement, getWindow: () => HTMLElement | n
       const win = getWindow();
       if (!win || !win.isConnected) return;
       const myToken = ++token;
-      // Minimized hosts keep a live bitmap — same capture path either way.
-      const cap = await captureWindow(win);
+      // Minimized hosts are display:none but still hold the last frame.
+      const minimized = win.classList.contains("minimized");
+      const cap = await captureWindow(win, { fresh: !minimized });
       if (!cap || myToken !== token) return;
       ensurePopover();
       if (!popover || !titleEl) return;

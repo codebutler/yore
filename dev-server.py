@@ -8,13 +8,20 @@
 # SharedArrayBuffer, which the Terminal's WASI worker+futex bridge (route B,
 # js/kernel/wasi/) needs to run real coreutils. GitHub Pages can't set these
 # headers, so production stamps them in sw.js
-# (registered by boot.js before any module loads); this dev server provides
-# them directly.
+# (registered by boot.js before any module loads); this serves them directly.
 #
 # Usage: python3 dev-server.py [port]   (default 8000)
 
 import sys
+import mimetypes
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+# Python maps `.ts` → `text/vnd.trolltech.linguist` (Qt). That makes the
+# browser refuse the module if the SW hasn't claimed the page yet. Serve
+# as JS MIME so the fetch succeeds; the SW still transpiles once active.
+mimetypes.add_type("text/javascript", ".ts")
+mimetypes.add_type("text/javascript", ".tsx")
+mimetypes.add_type("text/javascript", ".mts")
 
 
 class NoCacheHandler(SimpleHTTPRequestHandler):

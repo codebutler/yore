@@ -195,16 +195,17 @@ async function genieRestore(
   onComplete: () => void,
 ) {
   // Reuse the snapshot captured at minimize — pouring the same pixels back
-  // out avoids a flash. (Minimized hosts keep painting live for previews,
-  // but restore still uses this stash for a seamless genie.)
+  // out avoids a flash while the live host is still display:none / skipped.
   const snapshot = win._genieSnapshot;
   if (!snapshot) return false; // FLIP-minimized or reloaded → caller falls back
   const { runGenie } = await import("./window-effects/genie.ts");
-  // Un-minimize but keep the live window invisible (laid out, not painted)
-  // until the genie finishes; the overlay shows the warp meanwhile.
+  // Un-minimize but keep the live window + host out of the composite until
+  // the genie finishes. Skipping host paint is load-bearing: a paint while
+  // win.visibility is hidden resets the host canvas to blank ("poof").
   for (const m of members) {
     m.classList.remove("minimized");
     m.style.visibility = "hidden";
+    setWindowHostSkipped(m, true);
   }
   await runGenie(win, targetRect, "restore", {
     snapshot,
@@ -212,7 +213,10 @@ async function genieRestore(
     // Reveal the live window while the overlay still shows the final (full)
     // frame, then the overlay tears down — no gap.
     onFinish: () => {
-      for (const m of members) m.style.visibility = "";
+      for (const m of members) {
+        m.style.visibility = "";
+        setWindowHostSkipped(m, false);
+      }
     },
   });
   win._genieSnapshot = null;
@@ -624,6 +628,9 @@ export function restoreWindow(winOrId: unknown) {
     if (m.dataset.userClosed) continue; // stay hidden across restore
     m.dataset.animating = "1";
     delete m.dataset.closed;
+    // Skip host paint BEFORE removing .minimized — otherwise syncVisibility
+    // reveals the host and a paint of the still-hidden window blanks it.
+    if (hostsEnabled()) setWindowHostSkipped(m, true);
     m.classList.remove("minimized");
   }
   bringToFront(win);

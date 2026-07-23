@@ -114,14 +114,6 @@ canvas.cb-win-host {
   border: 0;
   /* Geometry (left/top/width/height/z-index) is set inline from the window. */
 }
-/* Hosted windows stay in layout while minimized so the window-host
-   layoutsubtree can keep painting a live bitmap (taskbar previews).
-   The host canvas itself is visibility:hidden — off the desktop
-   composite, still onpaint-able. Overrides .tk-window.minimized's
-   display:none !important (window-surface). */
-canvas.cb-win-host > .tk-window.minimized {
-  display: flex !important;
-}
 
 /* Desktop-OS selection model: chrome is unselectable by default so
    click-drag on buttons / titlebars / icons doesn't paint a text

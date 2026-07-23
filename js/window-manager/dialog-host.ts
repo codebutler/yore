@@ -209,7 +209,25 @@ function revealSheet(win: HTMLElement) {
   win.style.transform = "";
   win.style.opacity = "";
   win.style.visibility = "";
+  win.style.transition = "";
   win.classList.add("visible");
+}
+
+/** Genie owns sheet appear — drop the default window fade-in so capture isn't mid-tween. */
+function disarmWindowFadeIn(win: HTMLElement) {
+  // `.tk-window.fade-in` starts at opacity:0 / scale(0.98) with a 0.5s
+  // transition — the same ballpark as GENIE_MS. mountWindow flips `.visible`
+  // right after attachSheet returns (before our rAF capture), so the open
+  // snapshot was a nearly-blank mid-fade frame while close captured a settled
+  // opaque window. That reads as "delay then pop" on appear, fine on dismiss.
+  win.classList.remove("fade-in");
+  win.style.transition = "none";
+  win.classList.add("visible");
+  win.style.opacity = "1";
+  win.style.transform = "none";
+  win.style.visibility = "visible";
+  // Commit the no-transition end state before the next paint/capture.
+  void win.offsetWidth;
 }
 
 // Snapshot the sheet at full size and expand it out of the parent box. Both
@@ -240,10 +258,8 @@ async function genieSheetIn(
   // then skip the live host while the warp overlay runs. No flicker-hiding
   // gymnastics — those only mattered for the old reparent-for-two-frames
   // path, and hiding the host for capture blanked the appear texture.
-  win.classList.add("visible");
-  win.style.transform = "none";
-  win.style.opacity = "1";
-  win.style.visibility = "visible";
+  // Also kill `.fade-in` — see disarmWindowFadeIn.
+  disarmWindowFadeIn(win);
   setWindowHostSkipped(win, false);
   const host = windowHostOf(win);
   for (let i = 0; i < 3; i++) {
@@ -591,6 +607,7 @@ export function attachSheet(
   // otherwise. Don't pre-hide the sheet for "no flash" — that blanked the
   // host bitmap under permanent hosts. Capture shows it, then skip+warp.
   const useGenie = hostsEnabled();
+  if (useGenie) disarmWindowFadeIn(win);
 
   // The sheet stays glued below the parent's titlebar (centered). If that
   // placement would push it off the working area, we move the PARENT — not the

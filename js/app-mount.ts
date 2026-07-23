@@ -742,10 +742,19 @@ async function doMountWindow(manifest: WindowManifest) {
   // state — otherwise the synchronous class adds get coalesced and
   // the browser skips the fade-in transition entirely. showWindowGroup
   // does the same dance for re-shown windows.
+  //
+  // Sheets under permanent hosts: attachSheet already disarmed `.fade-in`
+  // (genie owns appear). Re-running the fade-in reflow here would put
+  // opacity back to 0 for a frame if anything re-added the class — just
+  // ensure `.visible` and leave the warp alone.
   const contentEl = document.getElementById("content");
   if (contentEl && contentEl.classList.contains("fonts-loaded")) {
-    void win.offsetWidth;
-    win.classList.add("visible");
+    if (manifest.sheet && win.classList.contains("fade-in") === false) {
+      win.classList.add("visible");
+    } else {
+      void win.offsetWidth;
+      win.classList.add("visible");
+    }
   }
   // Mobile: every window opens maximized — regular apps and utility
   // dialogs alike. CE-style chrome assumes the foreground window owns

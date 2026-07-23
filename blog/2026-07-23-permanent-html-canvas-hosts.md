@@ -147,3 +147,18 @@ fall back to FLIP / fade / instant / tooltip.
    jump at every handoff. Fix: `transform-origin: 0 0` for the returned
    matrices, and `readFrameScreenRect` / `frameScreenRectFromStyle` for
    overlay placement.
+10. **`win.style.left` is a lie after wrap.** Hosted geometry lives on the
+    `cb-win-host`. Run was still poking the child after `mountWindow`, so
+    it stuck at the cascade seed (top-left) instead of bottom-left.
+    Callers must use `writeFrame`.
+11. **Sheet genie endpoints read inline frame geom, not GBC.** During a
+    parent slide, `getBoundingClientRect()` lags `writeFrame` by a paint
+    (hit-test matrix updates in `onpaint`). A GBC-based neck stayed glued
+    to the pre-slide spot and the mesh stretched into a funnel. Glue and
+    genie both follow `readFramePx` now.
+12. **Dispose after the close warp captures.** `dialog.js` was calling
+    `disposeContent()` before `_sheetTeardown`, so the genie snapshotted
+    an empty body (blank warp). Teardown returns a Promise; dispose runs
+    when it settles. Open capture also needs the host's CSS size stamped
+    synchronously at wrap — CSS-only dialog sizes (file picker) used to
+    land one rAF too late and the open path fell back to delay→pop.

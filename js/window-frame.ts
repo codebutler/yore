@@ -97,6 +97,55 @@ export function readFramePx(win: HTMLElement): {
 }
 
 /**
+ * Screen-space box of the window's frame (host canvas when hosted).
+ *
+ * Effects (genie / maximize morph) capture the host bitmap and must place
+ * their overlay on THIS rect — not `win.getBoundingClientRect()`. Nested
+ * `drawElementImage` applies a DPR transform to both the host and the
+ * child; the child's rect compounds to DPR² while the visible pixels are
+ * the host at DPR¹. Using the child rect is the start/stop jump.
+ */
+export function readFrameScreenRect(win: HTMLElement): {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} {
+  const r = frameOf(win).getBoundingClientRect();
+  return { left: r.left, top: r.top, width: r.width, height: r.height };
+}
+
+/**
+ * Screen box implied by authored frame styles under the drawElementImage
+ * hit-test matrix (`transform-origin:0 0` + scale=devicePixelRatio).
+ *
+ * Use when the live transform is stale — e.g. right after `writeFrame`
+ * while the host is skipped from the screen composite so `onpaint` hasn't
+ * refreshed `style.transform`. Matches `readFrameScreenRect` once paint
+ * catches up.
+ */
+export function frameScreenRectFromStyle(win: HTMLElement): {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} {
+  const box = frameOf(win);
+  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+  const width = parseFloat(box.style.width);
+  const height = parseFloat(box.style.height);
+  if (!(width > 0) || !(height > 0)) return readFrameScreenRect(win);
+  const left = parseFloat(box.style.left);
+  const top = parseFloat(box.style.top);
+  return {
+    left: Number.isFinite(left) ? left : 0,
+    top: Number.isFinite(top) ? top : 0,
+    width: width * dpr,
+    height: height * dpr,
+  };
+}
+
+/**
  * Write frame geometry. Hosted windows: position/z-index go to the host
  * only; width/height update both host and child (and refresh the host
  * bitmap). Unhosted: ordinary style writes on the window.

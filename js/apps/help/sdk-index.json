@@ -755,6 +755,8 @@
             "isHosted",
             "readFrame",
             "readFramePx",
+            "readFrameScreenRect",
+            "frameScreenRectFromStyle",
             "writeFrame"
           ]
         },

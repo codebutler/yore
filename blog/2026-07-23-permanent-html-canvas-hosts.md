@@ -139,3 +139,11 @@ fall back to FLIP / fade / instant / tooltip.
    window hosts in `elementsFromPoint` order. With hosts on, those layers
    get `pointer-events: none` (icons opt back in) so titlebar drag and
    window chrome receive clicks.
+9. **Effect overlays must track the host, not the child.** Nested
+   `drawElementImage` applies a DPR hit-test matrix to both the window
+   host and its child; the child's `getBoundingClientRect()` compounds
+   to DPR² while the visible pixels are the host at DPR¹. Genie /
+   maximize morph used the child rect against a host bitmap — a few-px
+   jump at every handoff. Fix: `transform-origin: 0 0` for the returned
+   matrices, and `readFrameScreenRect` / `frameScreenRectFromStyle` for
+   overlay placement.

@@ -14,6 +14,7 @@
 // screen pixels into clip space against a full-viewport overlay canvas.
 
 import { captureWindow } from "../html-canvas.ts";
+import { readFrameScreenRect } from "../window-frame.ts";
 import { animDuration } from "../anim-speed.ts";
 
 const COLS = 16;
@@ -224,7 +225,7 @@ export async function runGenie(
   // can't see that through the winRectFn indirection — hence the cast.
   const winRect: RectLike = winRectFn
     ? winRectFn()
-    : (opts.rect as RectLike | undefined) || win.getBoundingClientRect();
+    : (opts.rect as RectLike | undefined) || readFrameScreenRect(win);
   const cap = opts.snapshot || (await captureWindow(win, { rect: winRect }));
   if (!cap) return false;
 

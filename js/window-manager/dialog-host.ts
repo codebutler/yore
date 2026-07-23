@@ -583,7 +583,7 @@ export function attachSheet(
   // the top of the warp stays glued to the titlebar instead of riding up into
   // the parent body.
   const neckTarget = () => {
-    const r = parentWin.getBoundingClientRect();
+    const r = frameOf(parentWin).getBoundingClientRect();
     const width = Math.min(r.width, win.offsetWidth);
     return {
       left: r.left + (r.width - width) / 2,
@@ -592,9 +592,18 @@ export function attachSheet(
       height: 0,
     };
   };
-  // Wide end: the sheet's current (glued) rect.
+  // Wide end: the sheet's current (glued) rect — host screen box when hosted.
   const sheetBox = () => {
-    const r = parentWin.getBoundingClientRect();
+    const hostRect = frameOf(win).getBoundingClientRect();
+    if (hostRect.width > 0 && hostRect.height > 0) {
+      return {
+        left: hostRect.left,
+        top: hostRect.top,
+        width: hostRect.width,
+        height: hostRect.height,
+      };
+    }
+    const r = frameOf(parentWin).getBoundingClientRect();
     const sw = win.offsetWidth;
     const sh = win.offsetHeight;
     return {

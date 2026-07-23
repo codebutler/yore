@@ -37,7 +37,13 @@ import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
 import { hostsEnabled, setWindowHostSkipped } from "./html-canvas.ts";
-import { readFrame, writeFrame } from "./window-frame.ts";
+import {
+  frameOf,
+  readFrame,
+  readFrameScreenRect,
+  frameScreenRectFromStyle,
+  writeFrame,
+} from "./window-frame.ts";
 import { animDuration } from "./anim-speed.ts";
 import {
   WINDOW_SEL,
@@ -103,20 +109,23 @@ function animateToTarget(
   targetRect: RectLike,
   opts: { onComplete?: () => void } = {},
 ) {
-  const transform = flipTransform(win.getBoundingClientRect(), targetRect);
+  // FLIP the frame box (host when hosted) — transforming the child inside a
+  // static host wouldn't move the painted host bitmap.
+  const box = frameOf(win);
+  const transform = flipTransform(box.getBoundingClientRect(), targetRect);
   const ms = animDuration(SHRINK_MS);
 
   win.dataset.animating = "1";
-  win.style.transformOrigin = "center";
-  win.style.transition = `transform ${ms}ms ease`;
-  void win.offsetHeight;
-  win.style.transform = transform;
+  box.style.transformOrigin = "center";
+  box.style.transition = `transform ${ms}ms ease`;
+  void box.offsetHeight;
+  box.style.transform = transform;
 
   setTimeout(() => {
     win.classList.add("minimized");
-    win.style.transform = "";
-    win.style.transition = "";
-    win.style.transformOrigin = "";
+    box.style.transform = "";
+    box.style.transition = "";
+    box.style.transformOrigin = "";
     delete win.dataset.animating;
     win.classList.remove("active");
     removeFromActiveStack(win);
@@ -131,18 +140,19 @@ function animateFromTarget(
   opts: { onComplete?: () => void } = {},
 ) {
   const ms = animDuration(SHRINK_MS);
-  win.style.transformOrigin = "center";
-  win.style.transition = "none";
-  win.style.transform = flipTransform(win.getBoundingClientRect(), targetRect);
-  void win.offsetHeight;
+  const box = frameOf(win);
+  box.style.transformOrigin = "center";
+  box.style.transition = "none";
+  box.style.transform = flipTransform(box.getBoundingClientRect(), targetRect);
+  void box.offsetHeight;
 
-  win.style.transition = `transform ${ms}ms ease`;
-  win.style.transform = "";
+  box.style.transition = `transform ${ms}ms ease`;
+  box.style.transform = "";
 
   setTimeout(() => {
-    win.style.transition = "";
-    win.style.transform = "";
-    win.style.transformOrigin = "";
+    box.style.transition = "";
+    box.style.transform = "";
+    box.style.transformOrigin = "";
     delete win.dataset.animating;
     if (opts.onComplete) opts.onComplete();
   }, ms);
@@ -163,13 +173,15 @@ async function genieMinimize(
   onComplete: () => void,
 ) {
   const { runGenie } = await import("./window-effects/genie.ts");
-  const rect = win.getBoundingClientRect();
-  // Permanent hosts keep a warm bitmap — capture is a canvas copy, no blank.
+  // Host screen box — matches the captured host bitmap (not the child's
+  // DPR² getBoundingClientRect).
+  const rect = readFrameScreenRect(win);
   const snapshot = await import("./html-canvas.ts").then((m) => m.captureWindow(win, { rect }));
   if (!snapshot) return false;
   win._genieSnapshot = snapshot;
   await runGenie(win, targetRect, "minimize", {
     snapshot,
+    rect,
     onPrimed: () => {
       for (const m of members) {
         m.style.visibility = "hidden";
@@ -208,9 +220,16 @@ async function genieRestore(
     m.style.visibility = "hidden";
     setWindowHostSkipped(m, true);
   }
+  // Prefer the live host screen box once layout is back; fall back to the
+  // rect stashed on the snapshot (also a host box as of the minimize path).
+  const rect = () => {
+    const live = readFrameScreenRect(win);
+    if (live.width > 0 && live.height > 0) return live;
+    return snapshot.rect;
+  };
   await runGenie(win, targetRect, "restore", {
     snapshot,
-    rect: snapshot.rect,
+    rect,
     // Reveal the live window while the overlay still shows the final (full)
     // frame, then the overlay tears down — no gap.
     onFinish: () => {
@@ -707,7 +726,7 @@ const MAXIMIZE_MS = 230;
 // snapshot can't be taken. Fire-and-forget.
 async function morphResize(win: WindowEl, applyGeometry: () => void) {
   const { captureWindow } = await import("./html-canvas.ts");
-  const fromRect = win.getBoundingClientRect();
+  const fromRect = readFrameScreenRect(win);
   const snap = await captureWindow(win, { rect: fromRect });
   if (!snap) {
     applyGeometry();
@@ -716,8 +735,12 @@ async function morphResize(win: WindowEl, applyGeometry: () => void) {
   }
   win.dataset.animating = "1";
   win.style.visibility = "hidden";
+  // Skip before geometry so the screen composite never shows the resized
+  // (still-hidden) host under the overlay. toRect comes from authored
+  // styles × DPR — paint can't refresh the hit-test matrix while skipped.
+  setWindowHostSkipped(win, true);
   applyGeometry();
-  const toRect = win.getBoundingClientRect();
+  const toRect = frameScreenRectFromStyle(win);
 
   const canvas = snap.canvas;
   canvas.style.cssText =
@@ -726,8 +749,8 @@ async function morphResize(win: WindowEl, applyGeometry: () => void) {
     `transform-origin:top left;pointer-events:none;z-index:90000;margin:0`;
   document.body.appendChild(canvas);
 
-  const sx = toRect.width / fromRect.width;
-  const sy = toRect.height / fromRect.height;
+  const sx = toRect.width / (fromRect.width || 1);
+  const sy = toRect.height / (fromRect.height || 1);
   const dx = toRect.left - fromRect.left;
   const dy = toRect.top - fromRect.top;
   const ms = animDuration(MAXIMIZE_MS);
@@ -740,6 +763,7 @@ async function morphResize(win: WindowEl, applyGeometry: () => void) {
   });
 
   win.style.visibility = "";
+  setWindowHostSkipped(win, false);
   delete win.dataset.animating;
   bringToFront(win);
   canvas.remove();

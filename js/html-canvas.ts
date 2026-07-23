@@ -120,6 +120,12 @@ function dprNow() {
 function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
   const t = ctx.drawElementImage(el, x, y);
   if (t && el instanceof HTMLElement) {
+    // drawElementImage's matrix is authored for transform-origin (0,0).
+    // The CSS default (50% 50%) reinterprets the same matrix around the
+    // center and desyncs hit-testing / getBoundingClientRect from the
+    // painted pixels — visible as a jump when genie/morph overlays hand
+    // off to the live host.
+    el.style.transformOrigin = "0 0";
     el.style.transform = t.toString();
   }
 }
@@ -218,11 +224,13 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   win.style.position = "static";
   win.style.margin = "0";
   win.style.boxSizing = "border-box";
+  win.style.transformOrigin = "0 0";
 
   host.style.position = host.style.position || "absolute";
   host.style.display = "block";
   host.style.boxSizing = "border-box";
   host.style.pointerEvents = "auto";
+  host.style.transformOrigin = "0 0";
 
   // If width/height still missing (fluent size pending), measure after layout.
   requestAnimationFrame(() => {
@@ -475,20 +483,24 @@ type CaptureOpts = {
 };
 
 function hostLayoutRect(host: HostCanvas): CaptureRect {
+  // Prefer the post-drawElementImage screen box (DPR transform applied).
+  // Style width/height are the pre-transform CSS sizes and are larger than
+  // the painted footprint when devicePixelRatio ≠ 1 — using them for genie
+  // placement jumps the overlay relative to the live host.
+  const r = host.getBoundingClientRect();
+  if (r.width > 0 && r.height > 0) {
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
   const w = parseFloat(host.style.width);
   const h = parseFloat(host.style.height);
-  if (w > 0 && h > 0) {
-    const left = parseFloat(host.style.left);
-    const top = parseFloat(host.style.top);
-    return {
-      left: Number.isFinite(left) ? left : 0,
-      top: Number.isFinite(top) ? top : 0,
-      width: w,
-      height: h,
-    };
-  }
-  const r = host.getBoundingClientRect();
-  return { left: r.left, top: r.top, width: r.width || 1, height: r.height || 1 };
+  const left = parseFloat(host.style.left);
+  const top = parseFloat(host.style.top);
+  return {
+    left: Number.isFinite(left) ? left : 0,
+    top: Number.isFinite(top) ? top : 0,
+    width: w > 0 ? w : 1,
+    height: h > 0 ? h : 1,
+  };
 }
 
 /**

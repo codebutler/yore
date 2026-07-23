@@ -10,7 +10,7 @@
 
 import { workingArea } from "../window-manager/index.ts";
 import { WINDOW_SEL } from "../window-manager/window-el.ts";
-import { frameOf, writeFrame } from "../window-frame.ts";
+import { frameOf, readFramePx, writeFrame } from "../window-frame.ts";
 
 const FLOAT_MS = 300;
 // How much of a window stays on-screen after it floats off its edge.
@@ -58,22 +58,29 @@ function floatToEdges() {
 
   snapshot = [];
   for (const win of visible) {
-    const rect = win.getBoundingClientRect();
-    snapshot.push({ win, left: rect.left, top: rect.top });
+    // Authored frame position (not the DPR-scaled getBoundingClientRect) so
+    // restore writeFrame lands on the same style coords drag/layout use.
+    const pos = readFramePx(win);
+    const box = frameOf(win).getBoundingClientRect();
+    snapshot.push({ win, left: pos.left, top: pos.top });
 
-    // Distance from each window edge to the matching working-area edge.
-    const dLeft = rect.left - wa.left;
-    const dRight = wa.right - (rect.left + rect.width);
-    const dTop = rect.top - wa.top;
-    const dBottom = wa.bottom - (rect.top + rect.height);
+    // Distance from each window edge to the matching working-area edge —
+    // use the on-screen box so "nearest edge" matches what the user sees.
+    const dLeft = box.left - wa.left;
+    const dRight = wa.right - (box.left + box.width);
+    const dTop = box.top - wa.top;
+    const dBottom = wa.bottom - (box.top + box.height);
     const min = Math.min(dLeft, dRight, dTop, dBottom);
 
-    // Slide off the nearest edge; the other axis stays put.
-    let left = rect.left;
-    let top = rect.top;
-    if (min === dLeft) left = wa.left - rect.width + PEEK;
+    // Slide off the nearest edge; the other axis stays put. Destinations
+    // are authored CSS coords (same space as writeFrame / readFramePx).
+    let left = pos.left;
+    let top = pos.top;
+    const cssW = pos.width || box.width;
+    const cssH = pos.height || box.height;
+    if (min === dLeft) left = wa.left - cssW + PEEK;
     else if (min === dRight) left = wa.right - PEEK;
-    else if (min === dTop) top = wa.top - rect.height + PEEK;
+    else if (min === dTop) top = wa.top - cssH + PEEK;
     else top = wa.bottom - PEEK;
     moveWindow(win, left, top);
     armRestoreGuard(win);

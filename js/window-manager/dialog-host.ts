@@ -30,6 +30,7 @@ import { workingArea } from "./index.ts";
 import {
   hostsEnabled,
   setWindowHostSkipped,
+  setWindowHostBitmapFrozen,
   captureWindow,
   windowHostOf,
   disposeWindowHost,
@@ -330,12 +331,13 @@ async function genieSheetIn(
       });
     },
     onFinish: async () => {
-      // Reveal under the (just-redrawn) overlay; paint into the screen
-      // bitmap before runGenie drops the overlay on the next frame.
+      // Reveal under the (just-redrawn) overlay. Keep the host bitmap FROZEN
+      // (the capture the overlay is textured with) so a live redraw can't
+      // shift layout under the handoff; only composite that warm bitmap
+      // into the screen. Unfreeze after the overlay has dropped.
+      setWindowHostBitmapFrozen(win, true);
       setWindowHostSkipped(win, false);
       revealSheet(win);
-      const liveHost = windowHostOf(win);
-      liveHost?.requestPaint?.();
       screenHost()?.requestPaint?.();
       await new Promise<void>((r) => requestAnimationFrame(() => r()));
       const landed = winFn();
@@ -350,6 +352,10 @@ async function genieSheetIn(
         dScreenH: +(screen.height - landed.height).toFixed(2),
       });
       dbg("genieSheetIn:finish", { ms: +(performance.now() - t0).toFixed(1) });
+      // Overlay tears down on the next rAF after we return — unfreeze after.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setWindowHostBitmapFrozen(win, false));
+      });
     },
   });
   if (!ok) {

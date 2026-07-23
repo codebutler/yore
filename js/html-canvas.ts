@@ -38,6 +38,12 @@ type HostCanvas = HTMLCanvasElement & {
    * have a warm bitmap; capture just copies it.
    */
   _cbSkipPaint?: boolean;
+  /**
+   * Keep the last host bitmap; skip paintWindowHost redraws. Used at genie
+   * handoff so the screen composites the same pixels the overlay is showing
+   * (a live redraw can shift layout a few px and read as a jump).
+   */
+  _cbFreezeBitmap?: boolean;
   _cbRo?: ResizeObserver;
   _cbMo?: MutationObserver;
   _cbGeomUnbind?: () => void;
@@ -160,6 +166,7 @@ function paintWindowHost(host: HostCanvas) {
   // screen-skipped so the full-size sheet never flashes before the genie).
   // Drawing a visibility/display-hidden tree blanks the canvas (that was
   // the minimize→restore "poof"), so refuse those.
+  if (host._cbFreezeBitmap) return;
   if (host.style.display === "none" || host.style.visibility === "hidden") return;
   if (win.style.visibility === "hidden" || win.classList.contains("minimized") || win.hidden) {
     return;
@@ -585,6 +592,17 @@ export function setWindowHostSkipped(
     host.style.pointerEvents = "auto";
   }
   if (_screenHost) requestHostPaint(_screenHost);
+}
+
+/** Freeze/unfreeze the host bitmap (see `_cbFreezeBitmap`). */
+export function setWindowHostBitmapFrozen(win: HTMLElement, frozen: boolean) {
+  const host = windowHostOf(win);
+  if (!host) return;
+  host._cbFreezeBitmap = frozen;
+  if (!frozen) {
+    requestHostPaint(host);
+    if (_screenHost) requestHostPaint(_screenHost);
+  }
 }
 
 function copyCanvas(src: HTMLCanvasElement): HTMLCanvasElement {

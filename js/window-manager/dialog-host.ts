@@ -254,13 +254,13 @@ async function genieSheetIn(
   onReady?: () => void,
 ) {
   const t0 = performance.now();
-  // Same capture path as close: show the sheet, copy the warm host bitmap,
-  // then skip the live host while the warp overlay runs. No flicker-hiding
-  // gymnastics — those only mattered for the old reparent-for-two-frames
-  // path, and hiding the host for capture blanked the appear texture.
-  // Also kill `.fade-in` — see disarmWindowFadeIn.
+  // Keep the live host OFF the screen composite for the whole open path
+  // (attachSheet already skipped it). Unskip-to-capture was the pre-genie
+  // flicker: full-size sheet painted at the parent's pre-slide spot for
+  // ~100ms, then the warp started. Instead: stay screen-skipped, keep the
+  // host paintable (`hide: false`), warm+copy the bitmap, freeze, genie.
   disarmWindowFadeIn(win);
-  setWindowHostSkipped(win, false);
+  setWindowHostSkipped(win, true, { hide: false });
   const host = windowHostOf(win);
   for (let i = 0; i < 3; i++) {
     if (host && host.width > 1 && host.height > 1) break;
@@ -277,19 +277,22 @@ async function genieSheetIn(
     neck: targetFn(),
   });
   if (!snapshot) {
+    setWindowHostSkipped(win, false);
     revealSheet(win);
     onReady?.();
     return;
   }
-  // Warp owns the pixels — hide the live host so it doesn't double with the overlay.
-  setWindowHostSkipped(win, true);
-  onReady?.(); // parent slide starts HERE, locked to the warp
+  // Freeze the host bitmap (visibility:hidden) so accidental paints can't
+  // blank it; warp owns the pixels from here.
+  setWindowHostSkipped(win, true, { hide: true });
   dbg("genieSheetIn:runGenie", { ms: +(performance.now() - t0).toFixed(1), duration });
   const ok = await runGenie(win, targetFn, "restore", {
     snapshot,
     rect: winFn,
     duration,
     neck: "top", // parent sits above the sheet — pour up into it, don't fold
+    // First overlay frame is up — kick the parent slide in lockstep.
+    onPrimed: () => onReady?.(),
     onFinish: () => {
       setWindowHostSkipped(win, false);
       revealSheet(win);
@@ -300,6 +303,7 @@ async function genieSheetIn(
     dbg("genieSheetIn:runGenie failed", { ms: +(performance.now() - t0).toFixed(1) });
     setWindowHostSkipped(win, false);
     revealSheet(win);
+    onReady?.();
   }
 }
 
@@ -606,10 +610,14 @@ export function attachSheet(
   if (cbBody) cbBody.inert = true;
 
   // Genie unfurl when permanent hosts are up; the plain cb-window fade
-  // otherwise. Don't pre-hide the sheet for "no flash" — that blanked the
-  // host bitmap under permanent hosts. Capture shows it, then skip+warp.
+  // otherwise. Under genie: disarm `.fade-in` and omit the host from the
+  // screen composite immediately (still paintable) so glue/capture never
+  // flash a full-size sheet at the pre-slide position before the warp.
   const useGenie = hostsEnabled();
-  if (useGenie) disarmWindowFadeIn(win);
+  if (useGenie) {
+    disarmWindowFadeIn(win);
+    setWindowHostSkipped(win, true, { hide: false });
+  }
 
   // The sheet stays glued below the parent's titlebar (centered). If that
   // placement would push it off the working area, we move the PARENT — not the

@@ -153,8 +153,17 @@ function paintWindowHost(host: HostCanvas) {
   // drawElementImage only accepts immediate children of this canvas. A
   // `win.remove()` that forgot to drop the host leaves an orphaned canvas
   // whose onpaint still fires — bail before the API throws.
-  if (!win || host._cbSkipPaint) return;
+  if (!win) return;
   if (win.parentElement !== host || !win.isConnected) return;
+  // `_cbSkipPaint` only means "omit from the screen composite" — the host
+  // must still be able to warm its own bitmap (sheet open captures while
+  // screen-skipped so the full-size sheet never flashes before the genie).
+  // Drawing a visibility/display-hidden tree blanks the canvas (that was
+  // the minimize→restore "poof"), so refuse those.
+  if (host.style.display === "none" || host.style.visibility === "hidden") return;
+  if (win.style.visibility === "hidden" || win.classList.contains("minimized") || win.hidden) {
+    return;
+  }
   const ctx = host.getContext("2d") as DrawElementCtx | null;
   if (!ctx) return;
   const dpr = dprNow();
@@ -320,8 +329,9 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   // resets the canvas to a blank frame and is what made restore "poof").
   //
   // Genie restore clears `.minimized` while `_cbSkipPaint` is still set.
-  // Respect the skip: keep the host in layout but hidden so MutationObserver
-  // doesn't wipe the visibility:hidden `setWindowHostSkipped` just applied.
+  // Respect the skip: keep the host in layout, pointer-events off. Do NOT
+  // force visibility:hidden here — sheet open needs a paintable host that
+  // is only omitted from the screen composite (`hide: false`).
   const syncVisibility = () => {
     const minimized = win.classList.contains("minimized");
     const cs = getComputedStyle(win);
@@ -334,7 +344,6 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
     }
     if (host._cbSkipPaint) {
       host.style.display = "block";
-      host.style.visibility = "hidden";
       host.style.pointerEvents = "none";
       if (_screenHost) requestHostPaint(_screenHost);
       return;
@@ -549,13 +558,32 @@ export function installDesktopHost(): HostCanvas | null {
   return host;
 }
 
-/** Hide a window host from the desktop composite (genie in flight). */
-export function setWindowHostSkipped(win: HTMLElement, skipped: boolean) {
+/**
+ * Omit a window host from the desktop composite (genie in flight).
+ *
+ * `hide` (default true) also sets `visibility:hidden` on the host, which
+ * freezes the bitmap — `paintWindowHost` refuses to draw a hidden tree
+ * (drawing it would blank the canvas). Pass `hide: false` when the host
+ * must stay paintable while screen-skipped (sheet open: warm capture
+ * without flashing the full-size sheet before the genie first frame).
+ */
+export function setWindowHostSkipped(
+  win: HTMLElement,
+  skipped: boolean,
+  opts: { hide?: boolean } = {},
+) {
   const host = windowHostOf(win);
   if (!host) return;
   host._cbSkipPaint = skipped;
-  if (skipped) host.style.visibility = "hidden";
-  else if (host.style.display !== "none") host.style.visibility = "";
+  const hide = opts.hide !== false;
+  if (skipped) {
+    host.style.pointerEvents = "none";
+    if (hide) host.style.visibility = "hidden";
+    else host.style.visibility = "";
+  } else if (host.style.display !== "none") {
+    host.style.visibility = "";
+    host.style.pointerEvents = "auto";
+  }
   if (_screenHost) requestHostPaint(_screenHost);
 }
 

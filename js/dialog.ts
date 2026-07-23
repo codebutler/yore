@@ -169,13 +169,30 @@ function openDialog({
       if (settled) return;
       settled = true;
       offKeys?.();
-      disposeContent();
       if (parentWin) {
         if (parentWin._cbSheet === slot) parentWin._cbSheet = null;
       } else if (screenDialog === slot) screenDialog = null;
-      win?._sheetTeardown?.();
-      win?._modalTeardown?.();
-      resolve(value);
+      // Sheet/modal teardown FIRST, then dispose the widget tree. disposeContent
+      // tears down the dialog body — if it runs before the sheet genie captures
+      // its texture, the warp animates a blank window (and the open path's
+      // sibling race left sheets popping in with no animation). Teardown may
+      // return a Promise that resolves when the close animation finishes.
+      const sheetTd = win?._sheetTeardown;
+      const modalTd = win?._modalTeardown;
+      if (win) {
+        win._sheetTeardown = undefined;
+        win._modalTeardown = undefined;
+      }
+      const finish = () => {
+        disposeContent();
+        resolve(value);
+      };
+      try {
+        const tdResult = sheetTd?.() ?? modalTd?.();
+        Promise.resolve(tdResult).then(finish, finish);
+      } catch {
+        finish();
+      }
     }
     if (parentWin) parentWin._cbSheet = slot;
     else screenDialog = slot;
@@ -309,8 +326,13 @@ function openDialog({
       }).then((w) => {
         win = w as WindowEl;
         if (settled) {
-          win._sheetTeardown?.();
-          win._modalTeardown?.();
+          // Open was cancelled before mount finished — tear down chrome, then
+          // drop widgets (same dispose-after-teardown order as resolveWith).
+          const sheetTd = win._sheetTeardown;
+          const modalTd = win._modalTeardown;
+          win._sheetTeardown = undefined;
+          win._modalTeardown = undefined;
+          Promise.resolve(sheetTd?.() ?? modalTd?.()).finally(() => disposeContent());
           return;
         }
         // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.

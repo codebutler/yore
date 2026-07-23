@@ -285,7 +285,16 @@ export async function runGenie(
 
   // Paint the opening frame NOW (synchronously) so the overlay is already
   // covering before the caller hides the live window — no blink either way.
-  drawAt(0);
+  // Guard: a thrown draw (bad rects / lost GL context) must not leave the
+  // caller awaiting a Promise that never resolves — sheet open would stick
+  // on visibility:hidden until something else reveals it.
+  try {
+    drawAt(0);
+  } catch {
+    st.canvas.style.display = "none";
+    gl.deleteTexture(tex);
+    return false;
+  }
   opts.onPrimed?.();
 
   // Scale the duration at start time (so Shift-held / cbAnim.set apply to this
@@ -296,7 +305,15 @@ export async function runGenie(
   return new Promise((resolve) => {
     function frame(now: number) {
       const raw = Math.min(1, (now - start) / duration);
-      drawAt(raw);
+      try {
+        drawAt(raw);
+      } catch {
+        opts.onFinish?.();
+        st.canvas.style.display = "none";
+        gl.deleteTexture(tex);
+        resolve(false);
+        return;
+      }
       if (raw < 1) {
         requestAnimationFrame(frame);
       } else {

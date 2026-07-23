@@ -370,9 +370,17 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   host._cbHostChild = win;
 
   const rect = win.getBoundingClientRect();
-  // Prefer authored style sizes when present (pre-layout mounts).
+  // Prefer authored style sizes when present (pre-layout mounts). CSS-only
+  // sizes (e.g. `.cb-file-picker-dialog { width:600px }`) show up on GBC but
+  // not win.style — stamp them onto the child BEFORE bindWindowGeometry so
+  // the host gets real CSS width/height synchronously. Otherwise the host
+  // canvas keeps an empty style size until a later rAF, and sheet genie
+  // capture (scheduled on the next rAF) copies a 0×0 / default bitmap and
+  // the open warp falls back to a delayed pop-in.
   const cssW = parseFloat(win.style.width) || rect.width || 1;
   const cssH = parseFloat(win.style.height) || rect.height || 1;
+  if (!win.style.width && cssW > 1) win.style.width = `${Math.ceil(cssW)}px`;
+  if (!win.style.height && cssH > 1) win.style.height = `${Math.ceil(cssH)}px`;
   syncBackingStore(host, cssW, cssH);
 
   // Lift onto the screen host (before the taskbar) so paintScreenHost

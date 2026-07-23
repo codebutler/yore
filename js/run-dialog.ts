@@ -543,10 +543,20 @@ export async function openRunDialog(initialValue = "") {
     onClose: () => close(),
   });
   activeWin = win;
-  // Anchor bottom-left, just above the taskbar. #content is fixed inset:0,
-  // so absolute coords == viewport coords.
-  win.style.left = "16px";
-  win.style.top = Math.max(8, window.innerHeight - win.offsetHeight - 56) + "px";
+  // Anchor bottom-left, just above the taskbar. Under permanent html-canvas
+  // hosts, left/top live on the `cb-win-host` — poking `win.style` is a no-op
+  // (and mountWindow may already have cascaded a top-left seed). Dynamic
+  // import: this file is in the pre-SW boot graph and can't statically pull
+  // a `.ts` module.
+  {
+    const { writeFrame, frameOf } = await import("./window-frame.ts");
+    const box = frameOf(win);
+    const h = box.offsetHeight || win.offsetHeight || 121;
+    writeFrame(win, {
+      left: 16,
+      top: Math.max(8, window.innerHeight - h - 56),
+    });
+  }
   // Run is a normal window for focus purposes: bring it to the front + make it
   // active on open (and it activates on click like any window). Browse opens
   // the picker with an explicit `parent`, so Run no longer needs to stay out of

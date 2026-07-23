@@ -200,17 +200,26 @@ async function genieSheetIn(
   winFn: () => RectLike,
   duration: number,
 ) {
-  const [{ captureWindow }, { runGenie }] = await Promise.all([
+  const [{ captureWindow, windowHostOf }, { runGenie }] = await Promise.all([
     import("../html-canvas.ts"),
     import("../window-effects/genie.ts"),
   ]);
   // Make the sheet paintable + full-size for a clean texture: drop the fade
   // transform/opacity and reveal it. Permanent hosts copy a warm bitmap —
   // no reparent blank — then we hide the live sheet under the warp overlay.
+  win.classList.add("visible");
   win.style.transform = "none";
   win.style.opacity = "1";
   win.style.visibility = "visible";
   setWindowHostSkipped(win, false);
+  // Host sizing can land one frame after wrap (CSS-only dialog sizes). Wait
+  // briefly for a non-empty bitmap before capturing — otherwise capture
+  // returns null and we fall through to a delayed pop-in with no warp.
+  for (let i = 0; i < 8; i++) {
+    const host = windowHostOf(win);
+    if (host && host.width > 1 && host.height > 1) break;
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  }
   const snapshot = await captureWindow(win, { rect: winFn() });
   if (!snapshot) {
     revealSheet(win);
@@ -218,7 +227,7 @@ async function genieSheetIn(
   }
   win.style.visibility = "hidden"; // overlay shows the warp; hide the live sheet
   setWindowHostSkipped(win, true);
-  await runGenie(win, targetFn, "restore", {
+  const ok = await runGenie(win, targetFn, "restore", {
     snapshot,
     rect: winFn,
     duration,
@@ -228,6 +237,11 @@ async function genieSheetIn(
       revealSheet(win);
     },
   });
+  // drawAt(0) failure returns false without onFinish — don't leave the sheet hidden.
+  if (!ok) {
+    setWindowHostSkipped(win, false);
+    revealSheet(win);
+  }
 }
 
 // Reverse: collapse the (visible) sheet back into the parent box (both tracked
@@ -602,43 +616,50 @@ export function attachSheet(
   }
 
   // The genie's two endpoints, re-read LIVE every frame so the warp tracks the
-  // parent while it slides. Both in viewport coords.
-  // Narrow end: a zero-height strip at the parent's titlebar BOTTOM, centered on
-  // the parent. Its width is CAPPED at the sheet's own width — the genie should
+  // parent while it slides. Both in viewport (CSS) pixels — same space as
+  // genie's vw/vh and as slideFrame/writeFrame.
+  //
+  // IMPORTANT: read authored frame geometry (readFramePx), NOT
+  // getBoundingClientRect(). Under permanent hosts, GBC is driven by the
+  // hit-test matrix `drawElementImage` writes during screen paint. That
+  // transform lags `writeFrame` by at least a frame (requestPaint is async),
+  // so a GBC-based neck stays glued to the parent's *pre-slide* spot while
+  // the live parent (painted from style left/top via childDrawOrigin) moves
+  // — the mesh stretches into a funnel from the bottom of the screen. Inline
+  // left/top are what slideFrame updates every rAF, so they stay locked to
+  // the visible parent.
+  // Narrow end: a zero-height strip at the parent's titlebar BOTTOM, centered
+  // on the parent. Width is CAPPED at the sheet's own width — the genie should
   // only ever grow outward (when the sheet is wider than the parent), never
   // start out wider than the sheet and shrink inward.
   const neckTarget = () => {
-    const r = frameOf(parentWin).getBoundingClientRect();
+    const p = readFramePx(parentWin);
+    const pw = p.width || frameOf(parentWin).offsetWidth || 1;
     const sheetHost = frameOf(win);
     const sheetW =
-      sheetHost.getBoundingClientRect().width || sheetHost.offsetWidth || win.offsetWidth || 1;
-    const width = Math.min(r.width, sheetW);
+      parseFloat(sheetHost.style.width) || sheetHost.offsetWidth || win.offsetWidth || 1;
+    const width = Math.min(pw, sheetW);
     return {
-      left: r.left + (r.width - width) / 2,
-      top: r.top + titlebarH(parentWin),
+      left: p.left + (pw - width) / 2,
+      top: p.top + titlebarH(parentWin),
       width,
       height: 0,
     };
   };
-  // Wide end: derive from the LIVE parent screen box so the warp stays glued
-  // to the titlebar while the parent slides. Sheet host GBC can be stale while
-  // `_cbSkipPaint` skips drawElementImage (transform not refreshed).
+  // Wide end: same parent inline box so the warp stays glued to the titlebar
+  // while the parent slides. Sheet host GBC is unreliable while `_cbSkipPaint`
+  // skips drawElementImage — use authored CSS size (already CSS px; do NOT
+  // multiply by DPR, genie space is CSS pixels).
   const sheetBox = () => {
-    const r = frameOf(parentWin).getBoundingClientRect();
+    const p = readFramePx(parentWin);
+    const pw = p.width || frameOf(parentWin).offsetWidth || 1;
     const sheetHost = frameOf(win);
-    const sr = sheetHost.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    let sw = sr.width;
-    let sh = sr.height;
-    if (!(sw > 1) || !(sh > 1)) {
-      // Freshly wrapped / skipped host — fall back to authored CSS size,
-      // scaled by DPR to match drawElementImage's screen box.
-      sw = (parseFloat(sheetHost.style.width) || sheetHost.offsetWidth || win.offsetWidth) * dpr;
-      sh = (parseFloat(sheetHost.style.height) || sheetHost.offsetHeight || win.offsetHeight) * dpr;
-    }
+    const sw = parseFloat(sheetHost.style.width) || sheetHost.offsetWidth || win.offsetWidth || 1;
+    const sh =
+      parseFloat(sheetHost.style.height) || sheetHost.offsetHeight || win.offsetHeight || 1;
     return {
-      left: r.left + (r.width - sw) / 2,
-      top: r.top + titlebarH(parentWin),
+      left: p.left + (pw - sw) / 2,
+      top: p.top + titlebarH(parentWin),
       width: sw,
       height: sh,
     };
@@ -676,33 +697,39 @@ export function attachSheet(
   });
   obs.observe(parentWin.parentNode || document.body, { childList: true });
 
-  return function teardownSheet() {
+  // Returns a Promise that resolves when the close animation (or fade) has
+  // finished and the sheet DOM is gone — dialog.js awaits this before
+  // disposeContent() so the genie can capture a still-painted body.
+  return function teardownSheet(): Promise<void> {
     cancelled = true;
     obs.disconnect();
     if (cbBody) cbBody.inert = false;
 
-    const finish = () => {
-      if (raf) cancelAnimationFrame(raf);
-      frameOf(parentWin).style.transition = "";
-      dim.remove();
-      win.remove();
-    };
+    return new Promise((resolve) => {
+      const finish = () => {
+        if (raf) cancelAnimationFrame(raf);
+        frameOf(parentWin).style.transition = "";
+        dim.remove();
+        win.remove();
+        resolve();
+      };
 
-    // Collapse the sheet back into the parent's box, CONCURRENTLY with the
-    // parent sliding home over the same duration — but only if the open warp
-    // already finished (else the snapshot/positions are unstable). The genie
-    // tracks both the parent and the glued sheet as they slide home.
-    if (useGenie && !entering) {
-      const closeDur = animDuration(GENIE_MS);
-      slideFrame(parentWin, origLeft, origTop, closeDur);
-      dim.classList.add("closing");
-      genieSheetOut(win, neckTarget, sheetBox, closeDur, finish);
-    } else {
-      slideFrame(parentWin, origLeft, origTop, SLIDE_MS);
-      dim.classList.add("closing");
-      win.classList.remove("visible"); // cb-window fade-out
-      win.style.opacity = "0";
-      setTimeout(finish, SLIDE_MS);
-    }
+      // Collapse the sheet back into the parent's box, CONCURRENTLY with the
+      // parent sliding home over the same duration — but only if the open warp
+      // already finished (else the snapshot/positions are unstable). The genie
+      // tracks both the parent and the glued sheet as they slide home.
+      if (useGenie && !entering) {
+        const closeDur = animDuration(GENIE_MS);
+        slideFrame(parentWin, origLeft, origTop, closeDur);
+        dim.classList.add("closing");
+        genieSheetOut(win, neckTarget, sheetBox, closeDur, finish);
+      } else {
+        slideFrame(parentWin, origLeft, origTop, SLIDE_MS);
+        dim.classList.add("closing");
+        win.classList.remove("visible"); // cb-window fade-out
+        win.style.opacity = "0";
+        setTimeout(finish, SLIDE_MS);
+      }
+    });
   };
 }

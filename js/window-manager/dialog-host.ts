@@ -168,16 +168,30 @@ function ensureDialogHostStyles() {
 const SLIDE_MS = 180;
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
-/** Animate a window frame to (left, top) over `ms` via writeFrame. */
+type SlideBox = HTMLElement & { _cbSlideToken?: object };
+
+/** Cancel an in-flight slideFrame on this window (if any). */
+function cancelSlideFrame(win: HTMLElement) {
+  const box = frameOf(win) as SlideBox;
+  box._cbSlideToken = undefined;
+}
+
+/**
+ * Animate a window frame to (left, top) over `ms` via writeFrame.
+ * Applies the first sample synchronously so a genie kicked from the same
+ * turn shares the clock — deferring the first write to rAF left the slide
+ * one frame behind the warp and caused an end-of-appear snap when the
+ * slide's final writeFrame landed after reveal.
+ */
 function slideFrame(win: HTMLElement, left: number, top: number, ms: number) {
-  const box = frameOf(win);
+  const box = frameOf(win) as SlideBox;
   box.style.transition = "";
   const from = readFrameComputedPx(win);
   const start = performance.now();
   const token = {};
-  (box as HTMLElement & { _cbSlideToken?: object })._cbSlideToken = token;
+  box._cbSlideToken = token;
   const step = (now: number) => {
-    if ((box as HTMLElement & { _cbSlideToken?: object })._cbSlideToken !== token) return;
+    if (box._cbSlideToken !== token) return;
     const t = Math.min(1, (now - start) / Math.max(1, ms));
     const e = easeOutCubic(t);
     writeFrame(win, {
@@ -187,7 +201,7 @@ function slideFrame(win: HTMLElement, left: number, top: number, ms: number) {
     if (t < 1) requestAnimationFrame(step);
     else writeFrame(win, { left, top });
   };
-  requestAnimationFrame(step);
+  step(start);
 }
 
 // Genie sheet effect — reuse the window-minimize genie warp so a sheet warps
@@ -251,8 +265,9 @@ async function genieSheetIn(
   targetFn: () => RectLike,
   winFn: () => RectLike,
   duration: number,
-  onReady?: () => void,
+  hooks: { onReady?: () => void; onLand?: () => void } = {},
 ) {
+  const { onReady, onLand } = hooks;
   const t0 = performance.now();
   // Keep the live host OFF the screen composite for the whole open path
   // (attachSheet already skipped it). Unskip-to-capture was the pre-genie
@@ -294,6 +309,20 @@ async function genieSheetIn(
     // First overlay frame is up — kick the parent slide in lockstep.
     onPrimed: () => onReady?.(),
     onFinish: () => {
+      // Pin parent+sheet to the final glued rect BEFORE tearing down the
+      // overlay — otherwise a slide still one frame short (or glue math
+      // that didn't match winFn) reveals at a different place than the
+      // last warp frame.
+      const last = winFn();
+      onLand?.();
+      const landed = winFn();
+      dbg("genieSheetIn:handoff", {
+        ms: +(performance.now() - t0).toFixed(1),
+        last,
+        landed,
+        dLeft: +(landed.left - last.left).toFixed(2),
+        dTop: +(landed.top - last.top).toFixed(2),
+      });
       setWindowHostSkipped(win, false);
       revealSheet(win);
       dbg("genieSheetIn:finish", { ms: +(performance.now() - t0).toFixed(1) });
@@ -301,6 +330,7 @@ async function genieSheetIn(
   });
   if (!ok) {
     dbg("genieSheetIn:runGenie failed", { ms: +(performance.now() - t0).toFixed(1) });
+    onLand?.();
     setWindowHostSkipped(win, false);
     revealSheet(win);
     onReady?.();
@@ -679,6 +709,8 @@ export function attachSheet(
       pendingSlide = null;
     }
   }
+  /** Final parent left/top the open slide is aiming at (for handoff pin). */
+  let slideDest: { left: number; top: number } | null = null;
   function startDeferredSlide() {
     if (slideStarted) return; // onReady + catch must not double-slide
     slideStarted = true;
@@ -687,10 +719,21 @@ export function attachSheet(
       // Height may have grown while we were capturing — recompute.
       placed = false;
       place();
+      // place() may have armed a pendingSlide or decided no-slide.
+      if (pendingSlide) {
+        slideDest = { ...pendingSlide };
+        const { left, top } = pendingSlide;
+        pendingSlide = null;
+        dbg("startDeferredSlide", { left, top, openDur, via: "replace" });
+        if (left !== origLeft || top !== origTop) slideFrame(parentWin, left, top, openDur);
+      } else {
+        slideDest = { left: origLeft, top: origTop };
+      }
       return;
     }
     const { left, top } = pendingSlide;
     pendingSlide = null;
+    slideDest = { left, top };
     dbg("startDeferredSlide", { left, top, openDur });
     if (left !== origLeft || top !== origTop) slideFrame(parentWin, left, top, openDur);
   }
@@ -699,8 +742,7 @@ export function attachSheet(
   // dim the parent's body region, every frame — so dragging/resizing/raising
   // the parent moves the pair as a unit.
   let raf = 0;
-  function glue() {
-    if (!placed) place();
+  function pinSheetToParent() {
     const tbH = titlebarH(parentWin);
     const parentBox = frameOf(parentWin);
     const { left, top, width: w, height: h } = readFramePx(parentWin);
@@ -716,7 +758,17 @@ export function attachSheet(
       top: Math.round(top + tbH),
       zIndex: z,
     });
+  }
+  function glue() {
+    if (!placed) place();
+    pinSheetToParent();
     raf = requestAnimationFrame(glue);
+  }
+  /** Cancel in-flight parent slide and land parent+sheet on the final rect. */
+  function landOpenGeometry() {
+    cancelSlideFrame(parentWin);
+    if (slideDest) writeFrame(parentWin, { left: slideDest.left, top: slideDest.top });
+    pinSheetToParent();
   }
 
   // The genie's two endpoints, re-read LIVE every frame so the warp tracks the
@@ -750,20 +802,23 @@ export function attachSheet(
       height: 0,
     };
   };
-  // Wide end: same parent inline box so the warp stays glued to the titlebar
-  // while the parent slides. Sheet host GBC is unreliable while `_cbSkipPaint`
-  // skips drawElementImage — use authored CSS size (already CSS px; do NOT
-  // multiply by DPR, genie space is CSS pixels).
+  // Wide end: SAME math as pinSheetToParent (incl. Math.round), from the
+  // parent's authored frame. Reading the sheet host's own left/top lagged
+  // glue by a frame (glue is a separate rAF), so the last warp frame sat a
+  // few px off where reveal landed. Parent style left/top are what slideFrame
+  // writes — CSS px, genie space; do NOT use GBC while skipped.
   const sheetBox = () => {
-    const p = readFramePx(parentWin);
-    const pw = p.width || frameOf(parentWin).offsetWidth || 1;
+    const tbH = titlebarH(parentWin);
+    const parentBox = frameOf(parentWin);
+    const { left, top, width: w } = readFramePx(parentWin);
+    const pw = w || parentBox.offsetWidth || 1;
     const sheetHost = frameOf(win);
     const sw = parseFloat(sheetHost.style.width) || sheetHost.offsetWidth || win.offsetWidth || 1;
     const sh =
       parseFloat(sheetHost.style.height) || sheetHost.offsetHeight || win.offsetHeight || 1;
     return {
-      left: p.left + (pw - sw) / 2,
-      top: p.top + titlebarH(parentWin),
+      left: Math.round(left + pw / 2 - sw / 2),
+      top: Math.round(top + tbH),
       width: sw,
       height: sh,
     };
@@ -795,9 +850,13 @@ export function attachSheet(
         startDeferredSlide();
         return;
       }
-      genieSheetIn(win, neckTarget, sheetBox, openDur, startDeferredSlide)
+      genieSheetIn(win, neckTarget, sheetBox, openDur, {
+        onReady: startDeferredSlide,
+        onLand: landOpenGeometry,
+      })
         .catch((err) => {
           dbg("genieSheetIn:catch", err);
+          landOpenGeometry();
           setWindowHostSkipped(win, false);
           revealSheet(win);
           startDeferredSlide();

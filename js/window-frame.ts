@@ -97,6 +97,35 @@ export function readFramePx(win: HTMLElement): {
 }
 
 /**
+ * Live (possibly mid-transition) frame position in CSS pixels.
+ * `readFramePx` reads inline style, which jumps to the end value the moment
+ * a CSS left/top transition is assigned — sheet glue / dim sync must use
+ * this so they track the parent while it slides to make room.
+ */
+export function readFrameComputedPx(win: HTMLElement): {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} {
+  const box = frameOf(win);
+  const cs = getComputedStyle(box);
+  const left = parseFloat(cs.left);
+  const top = parseFloat(cs.top);
+  const width = parseFloat(cs.width);
+  const height = parseFloat(cs.height);
+  if (Number.isFinite(left) && Number.isFinite(top)) {
+    return {
+      left,
+      top,
+      width: width > 0 ? width : box.offsetWidth || 0,
+      height: height > 0 ? height : box.offsetHeight || 0,
+    };
+  }
+  return readFramePx(win);
+}
+
+/**
  * Screen-space box of the window's frame (host canvas when hosted).
  *
  * Effects (genie / maximize morph) capture the host bitmap and must place

@@ -27,8 +27,8 @@
 // nothing about promises or button semantics (that lives in dialog.js).
 
 import { workingArea } from "./index.ts";
-import { hostsEnabled } from "../html-canvas.ts";
-import { frameOf, readFramePx, writeFrame } from "../window-frame.ts";
+import { hostsEnabled, setWindowHostSkipped } from "../html-canvas.ts";
+import { frameOf, readFramePx, readFrameComputedPx, writeFrame } from "../window-frame.ts";
 import { animDuration } from "../anim-speed.ts";
 // Matches genie.js BASE_DURATION — the genie warp and the parent slide are
 // driven from this one duration so they run for EXACTLY the same time.
@@ -135,12 +135,34 @@ function ensureDialogHostStyles() {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, dialogHostStyleSheet];
 }
 
-// Parent slide (fallback, non-genie path) when a sheet makes room.
+// Parent slide when a sheet makes room. Under permanent hosts, CSS left/top
+// transitions desync from the canvas paint (inline jumps; hit-test matrices
+// go stale while skipped) — so we rAF-writeFrame the slide instead. Same
+// duration either way so it stays locked to the genie.
 const SLIDE_MS = 180;
-const SLIDE = `left ${SLIDE_MS}ms ease-out, top ${SLIDE_MS}ms ease-out`;
-// The genie path slides the parent over the genie's own duration (`ms`), so the
-// two animations finish together.
-const slideFor = (ms: number) => `left ${ms}ms ease-out, top ${ms}ms ease-out`;
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+/** Animate a window frame to (left, top) over `ms` via writeFrame. */
+function slideFrame(win: HTMLElement, left: number, top: number, ms: number) {
+  const box = frameOf(win);
+  box.style.transition = "";
+  const from = readFrameComputedPx(win);
+  const start = performance.now();
+  const token = {};
+  (box as HTMLElement & { _cbSlideToken?: object })._cbSlideToken = token;
+  const step = (now: number) => {
+    if ((box as HTMLElement & { _cbSlideToken?: object })._cbSlideToken !== token) return;
+    const t = Math.min(1, (now - start) / Math.max(1, ms));
+    const e = easeOutCubic(t);
+    writeFrame(win, {
+      left: from.left + (left - from.left) * e,
+      top: from.top + (top - from.top) * e,
+    });
+    if (t < 1) requestAnimationFrame(step);
+    else writeFrame(win, { left, top });
+  };
+  requestAnimationFrame(step);
+}
 
 // Genie sheet effect — reuse the window-minimize genie warp so a sheet warps
 // out of (and sucks back into) its PARENT window's box, the way classic Mac OS X
@@ -188,18 +210,23 @@ async function genieSheetIn(
   win.style.transform = "none";
   win.style.opacity = "1";
   win.style.visibility = "visible";
+  setWindowHostSkipped(win, false);
   const snapshot = await captureWindow(win, { rect: winFn() });
   if (!snapshot) {
     revealSheet(win);
     return;
   }
   win.style.visibility = "hidden"; // overlay shows the warp; hide the live sheet
+  setWindowHostSkipped(win, true);
   await runGenie(win, targetFn, "restore", {
     snapshot,
     rect: winFn,
     duration,
     neck: "top", // parent sits above the sheet — pour up into it, don't fold
-    onFinish: () => revealSheet(win),
+    onFinish: () => {
+      setWindowHostSkipped(win, false);
+      revealSheet(win);
+    },
   });
 }
 
@@ -218,12 +245,15 @@ async function genieSheetOut(
       import("../window-effects/genie.ts"),
     ]);
     win.style.opacity = "1";
+    setWindowHostSkipped(win, false);
     const snapshot = await captureWindow(win, { rect: winFn() });
     if (snapshot) {
       win.style.visibility = "hidden";
+      setWindowHostSkipped(win, true);
       await runGenie(win, targetFn, "minimize", { snapshot, rect: winFn, duration, neck: "top" });
     }
   } finally {
+    setWindowHostSkipped(win, false);
     done();
   }
 }
@@ -480,14 +510,15 @@ export function attachSheet(
   { onDismiss }: { onDismiss?: () => void } = {},
 ) {
   ensureDialogHostStyles();
-  const layer = document.getElementById("content") || document.body;
   const dim = document.createElement("div");
   dim.className = "cb-dialog-sheet-dim";
-  // Insert the dim BEFORE the (already-mounted) sheet window so the window
-  // paints on top of it. dim + window share the parent's z-index, so DOM
-  // order is the tiebreaker — append-after would bury the sheet under its
-  // own dim and make it unclickable.
-  layer.insertBefore(dim, win);
+  // Insert the dim BEFORE the sheet's frame box (the window itself, or its
+  // cb-win-host when permanently hosted) so the window paints on top of it.
+  // dim + frame share a parent and z-index band — DOM order is the tiebreaker.
+  // Do NOT assume #content: hosted windows are lifted onto #cb-screen.
+  const sheetFrame = frameOf(win);
+  const layer = sheetFrame.parentNode || document.getElementById("content") || document.body;
+  layer.insertBefore(dim, sheetFrame);
   // Click the dimmed parent area to dismiss (the sheet has no close button).
   dim.addEventListener("mousedown", () => onDismiss?.());
   win.classList.add("cb-dialog-sheet");
@@ -506,6 +537,8 @@ export function attachSheet(
   // sheet — so the sheet is fully visible with the parent's titlebar above it
   // (classic Mac OS X sheet). The parent's pre-sheet position is restored on
   // close.
+  const parentFrame = frameOf(parentWin);
+  parentFrame.style.transition = "";
   const origPos = readFramePx(parentWin);
   const origLeft = origPos.left;
   const origTop = origPos.top;
@@ -515,15 +548,21 @@ export function attachSheet(
   const openDur = useGenie ? animDuration(GENIE_MS) : SLIDE_MS;
 
   // One-time placement: figure out where the sheet should sit and slide the
-  // PARENT there if needed. No-op until the sheet has a measured size.
+  // PARENT there if needed. Re-runs if the sheet's measured height grows
+  // substantially (file picker mounts empty for a frame — a too-early place
+  // would freeze a no-op and never slide the parent out of the way).
   let placed = false;
+  let placedForH = 0;
   function place() {
     const tbH = titlebarH(parentWin);
-    const w = parentWin.offsetWidth;
-    const h = parentWin.offsetHeight;
-    const sw = win.offsetWidth;
-    const sh = win.offsetHeight;
+    const parentBox = frameOf(parentWin);
+    const w = parentBox.offsetWidth || parentWin.offsetWidth;
+    const h = parentBox.offsetHeight || parentWin.offsetHeight;
+    const sheetBoxEl = frameOf(win);
+    const sw = sheetBoxEl.offsetWidth || win.offsetWidth;
+    const sh = sheetBoxEl.offsetHeight || win.offsetHeight;
     if (!sw || !sh) return;
+    if (placed && sh <= placedForH + 8) return;
     const wa = workingArea();
     const M = 12;
     const sheetCx = clamp(origLeft + w / 2, wa.left + M + sw / 2, wa.right - M - sw / 2);
@@ -531,17 +570,11 @@ export function attachSheet(
     const newLeft = Math.round(clamp(sheetCx - w / 2, wa.left + M, wa.right - M - w));
     const newTop = Math.round(clamp(sheetTop - tbH, wa.top + M, wa.bottom - M - h));
     placed = true;
+    placedForH = sh;
     if (newLeft === origLeft && newTop === origTop) return;
-    // Slide the parent into place (Mac sheet slide) — CONCURRENTLY with the
-    // genie, over the same duration. The genie tracks the parent's live
-    // (interpolating) position every frame, so the warp's origin moves with the
-    // dialog. Clear the transition after so a later user drag isn't laggy.
-    const parentFrame = frameOf(parentWin);
-    parentFrame.style.transition = slideFor(openDur);
-    writeFrame(parentWin, { left: newLeft, top: newTop });
-    setTimeout(() => {
-      parentFrame.style.transition = "";
-    }, openDur);
+    // rAF writeFrame slide — concurrent with the genie; glue/dim/genie endpoints
+    // all read the same inline geometry each frame (no CSS transition desync).
+    slideFrame(parentWin, newLeft, newTop, openDur);
   }
 
   // Glue the sheet directly below the parent's titlebar (centered on it) and
@@ -552,18 +585,16 @@ export function attachSheet(
     if (!placed) place();
     const tbH = titlebarH(parentWin);
     const parentBox = frameOf(parentWin);
-    const w = parentBox.offsetWidth;
-    const h = parentBox.offsetHeight;
-    const sw = win.offsetWidth;
-    const { left, top } = readFramePx(parentWin);
+    const { left, top, width: w, height: h } = readFramePx(parentWin);
+    const sw = frameOf(win).offsetWidth || win.offsetWidth;
     const z = parseInt(getComputedStyle(parentBox).zIndex, 10) || 0;
     dim.style.left = left + "px";
     dim.style.top = top + tbH + "px";
-    dim.style.width = w + "px";
-    dim.style.height = Math.max(0, h - tbH) + "px";
+    dim.style.width = (w || parentBox.offsetWidth) + "px";
+    dim.style.height = Math.max(0, (h || parentBox.offsetHeight) - tbH) + "px";
     dim.style.zIndex = String(z);
     writeFrame(win, {
-      left: Math.round(left + w / 2 - sw / 2),
+      left: Math.round(left + (w || parentBox.offsetWidth) / 2 - sw / 2),
       top: Math.round(top + tbH),
       zIndex: z,
     });
@@ -575,16 +606,13 @@ export function attachSheet(
   // Narrow end: a zero-height strip at the parent's titlebar BOTTOM, centered on
   // the parent. Its width is CAPPED at the sheet's own width — the genie should
   // only ever grow outward (when the sheet is wider than the parent), never
-  // start out wider than the sheet and shrink inward. So on a parent that's
-  // already wider than the sheet, the strip is the sheet's width (no horizontal
-  // motion); on a narrower parent, it's the parent's width and the sheet expands
-  // out past the edges. The top edge collapses onto this strip's center — i.e.
-  // exactly the titlebar bottom, where the sheet's own top edge attaches — so
-  // the top of the warp stays glued to the titlebar instead of riding up into
-  // the parent body.
+  // start out wider than the sheet and shrink inward.
   const neckTarget = () => {
     const r = frameOf(parentWin).getBoundingClientRect();
-    const width = Math.min(r.width, win.offsetWidth);
+    const sheetHost = frameOf(win);
+    const sheetW =
+      sheetHost.getBoundingClientRect().width || sheetHost.offsetWidth || win.offsetWidth || 1;
+    const width = Math.min(r.width, sheetW);
     return {
       left: r.left + (r.width - width) / 2,
       top: r.top + titlebarH(parentWin),
@@ -592,20 +620,22 @@ export function attachSheet(
       height: 0,
     };
   };
-  // Wide end: the sheet's current (glued) rect — host screen box when hosted.
+  // Wide end: derive from the LIVE parent screen box so the warp stays glued
+  // to the titlebar while the parent slides. Sheet host GBC can be stale while
+  // `_cbSkipPaint` skips drawElementImage (transform not refreshed).
   const sheetBox = () => {
-    const hostRect = frameOf(win).getBoundingClientRect();
-    if (hostRect.width > 0 && hostRect.height > 0) {
-      return {
-        left: hostRect.left,
-        top: hostRect.top,
-        width: hostRect.width,
-        height: hostRect.height,
-      };
-    }
     const r = frameOf(parentWin).getBoundingClientRect();
-    const sw = win.offsetWidth;
-    const sh = win.offsetHeight;
+    const sheetHost = frameOf(win);
+    const sr = sheetHost.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    let sw = sr.width;
+    let sh = sr.height;
+    if (!(sw > 1) || !(sh > 1)) {
+      // Freshly wrapped / skipped host — fall back to authored CSS size,
+      // scaled by DPR to match drawElementImage's screen box.
+      sw = (parseFloat(sheetHost.style.width) || sheetHost.offsetWidth || win.offsetWidth) * dpr;
+      sh = (parseFloat(sheetHost.style.height) || sheetHost.offsetHeight || win.offsetHeight) * dpr;
+    }
     return {
       left: r.left + (r.width - sw) / 2,
       top: r.top + titlebarH(parentWin),
@@ -631,7 +661,10 @@ export function attachSheet(
         return;
       }
       genieSheetIn(win, neckTarget, sheetBox, openDur)
-        .catch(() => revealSheet(win))
+        .catch(() => {
+          setWindowHostSkipped(win, false);
+          revealSheet(win);
+        })
         .finally(() => {
           entering = false;
         });
@@ -650,7 +683,7 @@ export function attachSheet(
 
     const finish = () => {
       if (raf) cancelAnimationFrame(raf);
-      parentWin.style.transition = "";
+      frameOf(parentWin).style.transition = "";
       dim.remove();
       win.remove();
     };
@@ -661,15 +694,11 @@ export function attachSheet(
     // tracks both the parent and the glued sheet as they slide home.
     if (useGenie && !entering) {
       const closeDur = animDuration(GENIE_MS);
-      const parentFrame = frameOf(parentWin);
-      parentFrame.style.transition = slideFor(closeDur);
-      writeFrame(parentWin, { left: origLeft, top: origTop });
+      slideFrame(parentWin, origLeft, origTop, closeDur);
       dim.classList.add("closing");
       genieSheetOut(win, neckTarget, sheetBox, closeDur, finish);
     } else {
-      const parentFrame = frameOf(parentWin);
-      parentFrame.style.transition = SLIDE;
-      writeFrame(parentWin, { left: origLeft, top: origTop });
+      slideFrame(parentWin, origLeft, origTop, SLIDE_MS);
       dim.classList.add("closing");
       win.classList.remove("visible"); // cb-window fade-out
       win.style.opacity = "0";

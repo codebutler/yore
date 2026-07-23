@@ -599,6 +599,17 @@ async function doMountWindow(manifest: WindowManifest) {
     win._modalTeardown = hostModal(win, host, { onDismiss: () => win._onDialogDismiss?.() });
   } else {
     surface.mountToContent();
+    // Wrap BEFORE attachSheet when permanent hosts are on. The surface's
+    // deferred wrapWindow import otherwise races the sheet genie — reparenting
+    // mid-capture / mid-warp leaves the mesh and glue fighting the host.
+    if (!manifest.modal) {
+      try {
+        const hc = await import("./html-canvas.ts");
+        if (hc.hostsEnabled()) hc.wrapWindow(win);
+      } catch {
+        /* hosts optional */
+      }
+    }
     // Sheet: a non-modal window visually attached to a parent window (dim +
     // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
     // the modal path so the dialog helper handles both uniformly.

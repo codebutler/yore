@@ -169,9 +169,13 @@ function buildPositions(
   const ww = winRect.width;
   const wh = winRect.height;
   // Target = the narrow dock/task-button footprint the window pours into.
+  // Converge onto the NEAR edge of that footprint (not its center):
+  //   • minimize into a dock BELOW → top of the task button
+  //   • sheet pouring UP into a parent → bottom of the neck strip
+  // Using the center left the minimize neck half a button-height too low.
   const tx0 = targetRect.left;
   const tw = targetRect.width;
-  const tcy = targetRect.top + targetRect.height / 2;
+  const ty = topLead ? targetRect.top + targetRect.height : targetRect.top;
 
   let k = 0;
   for (let r = 0; r <= ROWS; r++) {
@@ -188,7 +192,7 @@ function buildPositions(
       const winX = wx0 + u * ww;
       const tgtX = tx0 + u * tw;
       const x = winX + (tgtX - winX) * t;
-      const y = rowY + (tcy - rowY) * t;
+      const y = rowY + (ty - rowY) * t;
       // pixel → clip space
       out[k++] = (x / vw) * 2 - 1;
       out[k++] = 1 - (y / vh) * 2;

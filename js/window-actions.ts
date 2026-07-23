@@ -37,6 +37,7 @@ import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
 import { hostsEnabled, setWindowHostSkipped } from "./html-canvas.ts";
+import { readFrame, writeFrame } from "./window-frame.ts";
 import { animDuration } from "./anim-speed.ts";
 import {
   WINDOW_SEL,
@@ -759,22 +760,19 @@ export function maximizeWindow(winEl: unknown) {
   // _preMaxRect already holds the original floating geometry, so don't
   // overwrite it with the snapped rect.
   if (!win.classList.contains("snapped")) {
-    win._preMaxRect = {
-      left: win.style.left,
-      top: win.style.top,
-      width: win.style.width,
-      height: win.style.height,
-    };
+    win._preMaxRect = { ...readFrame(win) };
   }
   win.classList.remove("snapped");
   delete win.dataset.snapRegion;
   const wa = workingArea();
   const apply = () => {
     win.classList.add("maximized");
-    win.style.left = wa.left + "px";
-    win.style.top = wa.top + "px";
-    win.style.width = wa.width + "px";
-    win.style.height = wa.height + "px";
+    writeFrame(win, {
+      left: wa.left,
+      top: wa.top,
+      width: wa.width,
+      height: wa.height,
+    });
     // On mobile we hide chrome and rely on cb-body's flex: 1 1 auto to fill
     // the window. applyHeight forces explicit pixel heights on inner
     // scroll/grid elements based on chrome offsets — but the cb-toolbar /
@@ -826,20 +824,17 @@ export function snapWindow(win: unknown, region: string) {
     return;
   }
   if (!w.classList.contains("snapped") && !w.classList.contains("maximized")) {
-    w._preMaxRect = {
-      left: w.style.left,
-      top: w.style.top,
-      width: w.style.width,
-      height: w.style.height,
-    };
+    w._preMaxRect = { ...readFrame(w) };
   }
   w.classList.remove("maximized");
   w.classList.add("snapped");
   w.dataset.snapRegion = region;
-  w.style.left = r.left + "px";
-  w.style.top = r.top + "px";
-  w.style.width = r.width + "px";
-  w.style.height = r.height + "px";
+  writeFrame(w, {
+    left: r.left,
+    top: r.top,
+    width: r.width,
+    height: r.height,
+  });
   if (!isMobile() && typeof w.applyHeight === "function") w.applyHeight(r.height);
   bringToFront(w);
 }
@@ -848,10 +843,12 @@ export function snapWindow(win: unknown, region: string) {
 // maximized/snapped. Shared by unmaximizeWindow + snap toggle-off.
 function restoreWindowRect(win: WindowEl) {
   const r: Partial<NonNullable<WindowEl["_preMaxRect"]>> = win._preMaxRect || {};
-  win.style.left = r.left || "";
-  win.style.top = r.top || "";
-  win.style.width = r.width || "";
-  win.style.height = r.height || "";
+  writeFrame(win, {
+    left: r.left || null,
+    top: r.top || null,
+    width: r.width || null,
+    height: r.height || null,
+  });
   if (typeof win.applyHeight === "function" && r.height) {
     win.applyHeight(parseFloat(r.height) || win.offsetHeight);
   }

@@ -115,6 +115,20 @@ canvas.cb-win-host {
   /* Geometry (left/top/width/height/z-index) is set inline from the window. */
 }
 
+/* Permanent hosts: wallpaper / desktop / content layers still paint into the
+ * screen canvas, but their full-viewport hit boxes steal clicks from window
+ * hosts drawn later (drawElementImage hit order). Punch pointer-events through
+ * those layers; icons and window hosts keep receiving clicks. */
+html[data-html-canvas-hosts] #vignette,
+html[data-html-canvas-hosts] #grid,
+html[data-html-canvas-hosts] #content,
+html[data-html-canvas-hosts] cb-desktop {
+  pointer-events: none;
+}
+html[data-html-canvas-hosts] cb-desktop-icon {
+  pointer-events: auto;
+}
+
 /* Desktop-OS selection model: chrome is unselectable by default so
    click-drag on buttons / titlebars / icons doesn't paint a text
    selection. Form controls + contenteditable opt back in so typing

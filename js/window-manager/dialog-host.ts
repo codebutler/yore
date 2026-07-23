@@ -28,6 +28,7 @@
 
 import { workingArea } from "./index.ts";
 import { hostsEnabled } from "../html-canvas.ts";
+import { frameOf, readFramePx, writeFrame } from "../window-frame.ts";
 import { animDuration } from "../anim-speed.ts";
 // Matches genie.js BASE_DURATION — the genie warp and the parent slide are
 // driven from this one duration so they run for EXACTLY the same time.
@@ -383,8 +384,10 @@ export function hostModal(
     const w = win.offsetWidth;
     const h = win.offsetHeight;
     if (!w || !h) return;
-    win.style.left = Math.max(0, Math.round((window.innerWidth - w) / 2)) + "px";
-    win.style.top = Math.max(0, Math.round((window.innerHeight - h) / 2)) + "px";
+    writeFrame(win, {
+      left: Math.max(0, Math.round((window.innerWidth - w) / 2)),
+      top: Math.max(0, Math.round((window.innerHeight - h) / 2)),
+    });
   };
   centerWindow();
   // Re-centre on the next frame in case chrome/styles settle the size late.
@@ -503,8 +506,9 @@ export function attachSheet(
   // sheet — so the sheet is fully visible with the parent's titlebar above it
   // (classic Mac OS X sheet). The parent's pre-sheet position is restored on
   // close.
-  const origLeft = parentWin.offsetLeft;
-  const origTop = parentWin.offsetTop;
+  const origPos = readFramePx(parentWin);
+  const origLeft = origPos.left;
+  const origTop = origPos.top;
 
   // The genie and the parent slide run for the SAME duration (so they finish
   // together). animDuration captures Shift-slowmo / cbAnim.set at open time.
@@ -532,11 +536,11 @@ export function attachSheet(
     // genie, over the same duration. The genie tracks the parent's live
     // (interpolating) position every frame, so the warp's origin moves with the
     // dialog. Clear the transition after so a later user drag isn't laggy.
-    parentWin.style.transition = slideFor(openDur);
-    parentWin.style.left = newLeft + "px";
-    parentWin.style.top = newTop + "px";
+    const parentFrame = frameOf(parentWin);
+    parentFrame.style.transition = slideFor(openDur);
+    writeFrame(parentWin, { left: newLeft, top: newTop });
     setTimeout(() => {
-      parentWin.style.transition = "";
+      parentFrame.style.transition = "";
     }, openDur);
   }
 
@@ -547,20 +551,22 @@ export function attachSheet(
   function glue() {
     if (!placed) place();
     const tbH = titlebarH(parentWin);
-    const w = parentWin.offsetWidth;
-    const h = parentWin.offsetHeight;
+    const parentBox = frameOf(parentWin);
+    const w = parentBox.offsetWidth;
+    const h = parentBox.offsetHeight;
     const sw = win.offsetWidth;
-    const left = parentWin.offsetLeft;
-    const top = parentWin.offsetTop;
-    const z = parseInt(getComputedStyle(parentWin).zIndex, 10) || 0;
+    const { left, top } = readFramePx(parentWin);
+    const z = parseInt(getComputedStyle(parentBox).zIndex, 10) || 0;
     dim.style.left = left + "px";
     dim.style.top = top + tbH + "px";
     dim.style.width = w + "px";
     dim.style.height = Math.max(0, h - tbH) + "px";
     dim.style.zIndex = String(z);
-    win.style.left = Math.round(left + w / 2 - sw / 2) + "px";
-    win.style.top = Math.round(top + tbH) + "px";
-    win.style.zIndex = String(z);
+    writeFrame(win, {
+      left: Math.round(left + w / 2 - sw / 2),
+      top: Math.round(top + tbH),
+      zIndex: z,
+    });
     raf = requestAnimationFrame(glue);
   }
 
@@ -646,15 +652,15 @@ export function attachSheet(
     // tracks both the parent and the glued sheet as they slide home.
     if (useGenie && !entering) {
       const closeDur = animDuration(GENIE_MS);
-      parentWin.style.transition = slideFor(closeDur);
-      parentWin.style.left = origLeft + "px";
-      parentWin.style.top = origTop + "px";
+      const parentFrame = frameOf(parentWin);
+      parentFrame.style.transition = slideFor(closeDur);
+      writeFrame(parentWin, { left: origLeft, top: origTop });
       dim.classList.add("closing");
       genieSheetOut(win, neckTarget, sheetBox, closeDur, finish);
     } else {
-      parentWin.style.transition = SLIDE;
-      parentWin.style.left = origLeft + "px";
-      parentWin.style.top = origTop + "px";
+      const parentFrame = frameOf(parentWin);
+      parentFrame.style.transition = SLIDE;
+      writeFrame(parentWin, { left: origLeft, top: origTop });
       dim.classList.add("closing");
       win.classList.remove("visible"); // cb-window fade-out
       win.style.opacity = "0";

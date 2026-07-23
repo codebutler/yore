@@ -10,6 +10,7 @@
 
 import { workingArea } from "../window-manager/index.ts";
 import { WINDOW_SEL } from "../window-manager/window-el.ts";
+import { frameOf, writeFrame } from "../window-frame.ts";
 
 const FLOAT_MS = 300;
 // How much of a window stays on-screen after it floats off its edge.
@@ -40,11 +41,11 @@ function visibleWindows() {
 
 // Slide a window to (left, top), animating the move.
 function moveWindow(win: HTMLElement, left: number, top: number) {
-  win.style.transition = `left ${FLOAT_MS}ms ease, top ${FLOAT_MS}ms ease`;
-  win.style.left = left + "px";
-  win.style.top = top + "px";
+  const box = frameOf(win);
+  box.style.transition = `left ${FLOAT_MS}ms ease, top ${FLOAT_MS}ms ease`;
+  writeFrame(win, { left, top });
   setTimeout(() => {
-    win.style.transition = "";
+    box.style.transition = "";
   }, FLOAT_MS);
 }
 

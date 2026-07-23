@@ -127,11 +127,15 @@ fall back to FLIP / fade / instant / tooltip.
    under `#content` they composite into the desktop bitmap but miss
    hit-testing — clicks fall through. `wrapWindow` lifts them onto the
    screen host (before the taskbar).
-7. **Geometry redirect can't use IDL accessors.** Chromium no longer
-   exposes `left`/`top`/… as prototype getters on
-   `CSSStyleDeclaration`, and the toolkit writes via
-   `style.setProperty()` which bypasses any `style.left =` interceptor.
-   `bindWindowGeometry` patches `setProperty` / `removeProperty` /
-   `getPropertyValue` *and* installs own accessors — without that,
-   titlebar drag updates the (static-positioned) child and the host
-   never moves.
+7. **Frame geometry is a first-class API.** Chromium no longer exposes
+   `left`/`top`/… as `CSSStyleDeclaration` prototype accessors, and the
+   toolkit writes via `style.setProperty()` — so an IDL interceptor was
+   never going to work. Hosted windows put left/top/width/height/z-index
+   on the host canvas; callers use `writeFrame` / `readFrame` /
+   `frameOf` from `js/window-frame.ts` (WindowSurface's `left`/`top`/
+   `w`/`h`/`z` route through it). No CSSOM patching.
+8. **Wallpaper layers must not steal hits.** Under layoutsubtree,
+   full-bleed `#content` / `cb-desktop` hit boxes sit above later-painted
+   window hosts in `elementsFromPoint` order. With hosts on, those layers
+   get `pointer-events: none` (icons opt back in) so titlebar drag and
+   window chrome receive clicks.

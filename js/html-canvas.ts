@@ -14,8 +14,13 @@
 // Otherwise (`hostsEnabled()` → false) nothing here installs — plain DOM
 // desktop, and callers fall back to FLIP / fade / instant / text tooltips.
 // There is no middle "reparent for two frames" path.
+//
+// Window frame geometry (left/top/width/height/z-index) is a first-class
+// API in `js/window-frame.ts` — when hosted, those properties live on the
+// host canvas. Callers use writeFrame/readFrame; we do not patch CSSOM.
 
-const WIN_HOST_CLASS = "cb-win-host";
+import { WIN_HOST_CLASS, writeFrame } from "./window-frame.ts";
+
 const SCREEN_HOST_CLASS = "cb-screen-host";
 
 type DrawElementCtx = CanvasRenderingContext2D & {
@@ -147,9 +152,12 @@ function paintWindowHost(host: HostCanvas) {
 }
 
 function childDrawOrigin(child: HTMLElement): { x: number; y: number } {
-  // layoutsubtree can make getComputedStyle(position) report `static` even
-  // when the inline style is absolute — offsetLeft/Top then ignore top/left.
-  // Prefer the authored absolute offsets we pin in pinDesktopLayers / wrap.
+  // Inside a layoutsubtree canvas, offsetLeft/Top are always 0 even for
+  // position:absolute children — layout offsets don't propagate. Author
+  // left/top (pinned in pinDesktopLayers / writeFrame) are the draw origin.
+  // Hit-testing for layers that must NOT steal window clicks (desktop,
+  // wallpaper) is handled separately via pointer-events under
+  // [data-html-canvas-hosts] — not by changing the draw origin.
   const left = parseFloat(child.style.left);
   const top = parseFloat(child.style.top);
   if (Number.isFinite(left) && Number.isFinite(top)) return { x: left, y: top };
@@ -186,133 +194,30 @@ function paintScreenHost(host: HostCanvas) {
 }
 
 /**
- * Redirect geometry writes on `win` to the host canvas.
- *
- * Chromium's `CSSStyleDeclaration` no longer exposes prototype accessors for
- * `left`/`top`/… (descriptors are null), and the toolkit writes geometry via
- * `style.setProperty()` — which bypasses any IDL `style.left =` interceptor.
- * So we patch setProperty/removeProperty/getPropertyValue AND install own
- * accessors for direct assignment (cluster drag still uses `el.style.left =`).
+ * Move frame geometry onto the host and put the window in fill mode.
+ * Ongoing reads/writes go through `writeFrame` / `readFrame` — no CSSOM
+ * patching. Call AFTER `win` is a child of `host`.
  */
 function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
-  const style = win.style;
-  const camelProps = ["left", "top", "width", "height", "zIndex", "right", "bottom"] as const;
-  type CamelProp = (typeof camelProps)[number];
-  const kebabOf: Record<CamelProp, string> = {
-    left: "left",
-    top: "top",
-    width: "width",
-    height: "height",
-    zIndex: "z-index",
-    right: "right",
-    bottom: "bottom",
+  // Seed from the child's authored styles (still on win at wrap time).
+  const seed = {
+    left: win.style.left || null,
+    top: win.style.top || null,
+    width: win.style.width || null,
+    height: win.style.height || null,
+    zIndex: win.style.zIndex || null,
   };
-  const camelOfKebab = new Map<string, CamelProp>(
-    (Object.entries(kebabOf) as [CamelProp, string][]).map(([c, k]) => [k, c]),
-  );
+  writeFrame(win, seed);
 
-  const origSetProperty = style.setProperty.bind(style);
-  const origRemoveProperty = style.removeProperty.bind(style);
-  const origGetPropertyValue = style.getPropertyValue.bind(style);
-
-  // Read authored geometry BEFORE clearing / redirecting.
-  const seed: Partial<Record<CamelProp, string>> = {};
-  for (const prop of camelProps) {
-    const kebab = kebabOf[prop];
-    const v = style[prop] || origGetPropertyValue(kebab);
-    if (v) seed[prop] = v;
+  // Position/z live on the host only; clear them from the child so a stray
+  // `win.style.left` read isn't a lie about layout (callers should use
+  // readFrame, but defense in depth).
+  for (const p of ["left", "top", "right", "bottom", "z-index"] as const) {
+    win.style.removeProperty(p);
   }
-
-  for (const prop of camelProps) {
-    if (seed[prop]) host.style.setProperty(kebabOf[prop], seed[prop]!);
-  }
-
-  // Keep explicit pixel sizes on BOTH host and window. `width:100%` on the
-  // child with no host size is a circular dependency and collapses the host
-  // (and leaves an empty bitmap). left/top/z-index live only on the host.
-  const applySizeToWin = (prop: "width" | "height", v: string) => {
-    origSetProperty(prop, v);
-  };
-  if (seed.width) applySizeToWin("width", seed.width);
-  if (seed.height) applySizeToWin("height", seed.height);
-  for (const p of ["left", "top", "right", "bottom"] as const) {
-    origRemoveProperty(p);
-  }
-  style.position = "static";
-  style.margin = "0";
-  style.boxSizing = "border-box";
-
-  const paintAfterGeom = (sized: boolean) => {
-    if (sized) {
-      const cssW = parseFloat(host.style.width) || host.getBoundingClientRect().width || 1;
-      const cssH = parseFloat(host.style.height) || host.getBoundingClientRect().height || 1;
-      syncBackingStore(host, cssW, cssH);
-    }
-    requestHostPaint(host);
-    if (_screenHost) requestHostPaint(_screenHost);
-  };
-
-  const applyGeom = (camel: CamelProp, value: string, priority?: string) => {
-    const kebab = kebabOf[camel];
-    if (priority) host.style.setProperty(kebab, value, priority);
-    else host.style.setProperty(kebab, value);
-    if (camel === "width" || camel === "height") {
-      applySizeToWin(camel, value);
-      paintAfterGeom(true);
-    } else {
-      paintAfterGeom(false);
-    }
-  };
-
-  const clearGeom = (camel: CamelProp) => {
-    const kebab = kebabOf[camel];
-    host.style.removeProperty(kebab);
-    if (camel === "width" || camel === "height") origRemoveProperty(kebab);
-    paintAfterGeom(camel === "width" || camel === "height");
-  };
-
-  const normalizeKebab = (prop: string) =>
-    prop.startsWith("--") ? prop : prop.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
-
-  style.setProperty = (prop: string, value: string, priority?: string) => {
-    const kebab = normalizeKebab(prop);
-    const camel = camelOfKebab.get(kebab);
-    if (camel) {
-      applyGeom(camel, value, priority);
-      return;
-    }
-    origSetProperty(prop, value, priority);
-  };
-  style.removeProperty = (prop: string) => {
-    const kebab = normalizeKebab(prop);
-    const camel = camelOfKebab.get(kebab);
-    if (camel) {
-      clearGeom(camel);
-      return "";
-    }
-    return origRemoveProperty(prop);
-  };
-  style.getPropertyValue = (prop: string) => {
-    const kebab = normalizeKebab(prop);
-    const camel = camelOfKebab.get(kebab);
-    if (camel) return host.style.getPropertyValue(kebab);
-    return origGetPropertyValue(prop);
-  };
-
-  // Direct IDL assignment (cluster drag: `el.style.left = …`) — prototype
-  // accessors are gone, but own accessors on the instance still intercept.
-  for (const prop of camelProps) {
-    Object.defineProperty(style, prop, {
-      configurable: true,
-      enumerable: true,
-      get() {
-        return host.style.getPropertyValue(kebabOf[prop]) || "";
-      },
-      set(v: string) {
-        applyGeom(prop, v == null ? "" : String(v));
-      },
-    });
-  }
+  win.style.position = "static";
+  win.style.margin = "0";
+  win.style.boxSizing = "border-box";
 
   host.style.position = host.style.position || "absolute";
   host.style.display = "block";
@@ -323,16 +228,10 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   requestAnimationFrame(() => {
     if (!host.style.width || !host.style.height) {
       const r = win.getBoundingClientRect();
-      if (!host.style.width && r.width) {
-        const w = `${Math.ceil(r.width)}px`;
-        host.style.width = w;
-        applySizeToWin("width", w);
-      }
-      if (!host.style.height && r.height) {
-        const h = `${Math.ceil(r.height)}px`;
-        host.style.height = h;
-        applySizeToWin("height", h);
-      }
+      const patch: { width?: string; height?: string } = {};
+      if (!host.style.width && r.width) patch.width = `${Math.ceil(r.width)}px`;
+      if (!host.style.height && r.height) patch.height = `${Math.ceil(r.height)}px`;
+      if (patch.width || patch.height) writeFrame(win, patch);
     }
     const r = host.getBoundingClientRect();
     syncBackingStore(host, Math.max(1, r.width), Math.max(1, r.height));
@@ -391,12 +290,6 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   host._cbGeomUnbind = () => {
     ro.disconnect();
     mo.disconnect();
-    style.setProperty = origSetProperty;
-    style.removeProperty = origRemoveProperty;
-    style.getPropertyValue = origGetPropertyValue;
-    for (const prop of camelProps) {
-      delete (style as unknown as Record<string, unknown>)[prop];
-    }
   };
 }
 

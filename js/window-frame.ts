@@ -1,0 +1,128 @@
+// Window frame geometry — the positioned box a `.tk-window` occupies on the
+// desktop.
+//
+// When permanent html-in-canvas hosts are active, each window lives inside a
+// `cb-win-host` canvas; left/top/width/height/z-index belong on THAT host,
+// not the child (the child is `position:static` and fills the host). Callers
+// MUST go through `frameOf` / `readFrame` / `writeFrame` instead of poking
+// `win.style` — there is no CSSOM interceptor. With hosts off, `frameOf`
+// returns the window itself and these helpers are ordinary style writes.
+
+export const WIN_HOST_CLASS = "cb-win-host";
+
+export type FrameGeom = {
+  left?: string | number | null;
+  top?: string | number | null;
+  width?: string | number | null;
+  height?: string | number | null;
+  zIndex?: string | number | null;
+};
+
+export type FrameSnapshot = {
+  left: string;
+  top: string;
+  width: string;
+  height: string;
+  zIndex: string;
+};
+
+/** The element that owns this window's desktop frame geometry. */
+export function frameOf(win: HTMLElement): HTMLElement {
+  const p = win.parentElement;
+  if (p instanceof HTMLCanvasElement && p.classList.contains(WIN_HOST_CLASS)) return p;
+  return win;
+}
+
+export function isHosted(win: HTMLElement): boolean {
+  return frameOf(win) !== win;
+}
+
+function cssLen(v: string | number | null | undefined): string | null {
+  if (v == null || v === "") return null;
+  return typeof v === "number" ? `${v}px` : String(v);
+}
+
+function setProp(el: HTMLElement, prop: string, v: string | number | null | undefined) {
+  const css = cssLen(v);
+  if (css == null) el.style.removeProperty(prop);
+  else el.style.setProperty(prop, css);
+}
+
+function syncHostBacking(host: HTMLCanvasElement) {
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = parseFloat(host.style.width) || host.getBoundingClientRect().width || 1;
+  const cssH = parseFloat(host.style.height) || host.getBoundingClientRect().height || 1;
+  const w = Math.max(1, Math.ceil(cssW * dpr));
+  const h = Math.max(1, Math.ceil(cssH * dpr));
+  if (host.width !== w) host.width = w;
+  if (host.height !== h) host.height = h;
+}
+
+function requestHostPaints(host: HTMLCanvasElement) {
+  (host as { requestPaint?: () => void }).requestPaint?.();
+  const screen = document.getElementById("cb-screen");
+  if (screen instanceof HTMLCanvasElement && screen !== host) {
+    (screen as { requestPaint?: () => void }).requestPaint?.();
+  }
+}
+
+/** Read the authored frame geometry (inline styles on the frame box). */
+export function readFrame(win: HTMLElement): FrameSnapshot {
+  const box = frameOf(win);
+  return {
+    left: box.style.left,
+    top: box.style.top,
+    width: box.style.width,
+    height: box.style.height,
+    zIndex: box.style.zIndex,
+  };
+}
+
+/** Pixel numbers for layout math; falls back to the frame's layout box. */
+export function readFramePx(win: HTMLElement): {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} {
+  const f = readFrame(win);
+  const box = frameOf(win);
+  const r = box.getBoundingClientRect();
+  return {
+    left: parseFloat(f.left) || 0,
+    top: parseFloat(f.top) || 0,
+    width: parseFloat(f.width) || r.width || 0,
+    height: parseFloat(f.height) || r.height || 0,
+  };
+}
+
+/**
+ * Write frame geometry. Hosted windows: position/z-index go to the host
+ * only; width/height update both host and child (and refresh the host
+ * bitmap). Unhosted: ordinary style writes on the window.
+ */
+export function writeFrame(win: HTMLElement, geom: FrameGeom): void {
+  const box = frameOf(win);
+  const hosted = box !== win;
+  let sized = false;
+
+  if ("left" in geom) setProp(box, "left", geom.left);
+  if ("top" in geom) setProp(box, "top", geom.top);
+  if ("zIndex" in geom) setProp(box, "z-index", geom.zIndex);
+
+  if ("width" in geom) {
+    setProp(box, "width", geom.width);
+    if (hosted) setProp(win, "width", geom.width);
+    sized = true;
+  }
+  if ("height" in geom) {
+    setProp(box, "height", geom.height);
+    if (hosted) setProp(win, "height", geom.height);
+    sized = true;
+  }
+
+  if (hosted && box instanceof HTMLCanvasElement) {
+    if (sized) syncHostBacking(box);
+    requestHostPaints(box);
+  }
+}

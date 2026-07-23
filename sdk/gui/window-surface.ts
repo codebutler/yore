@@ -74,6 +74,7 @@ import { Box, Widget, Span, type ClickInfo } from "./toolkit.ts";
 import { Z_BANDS, type ZBand } from "./surface.ts";
 import { snapToCell } from "./drag-math.ts";
 import { createEl, type El } from "../platform/dom.ts";
+import { readFramePx, writeFrame } from "../../js/window-frame.ts";
 
 // Desktop grid unit. Mirrors js/state.js's `CELL` (10) — a pure, effectively
 // frozen constant, so it's hardcoded here rather than dynamically imported,
@@ -1271,6 +1272,32 @@ export class WindowSurface extends Box {
     this.opts.onGeomChanged?.();
   }
 
+  // ── Frame geometry (hosts-aware) ─────────────────────────────────────
+  // Permanent html-in-canvas hosts own left/top/width/height/z-index on the
+  // host canvas, not the `.tk-window` child. Route every frame write through
+  // `writeFrame` so drag/resize/z-order keep working whether or not hosts
+  // are installed — no CSSOM patching.
+  override left(v: number | string): this {
+    writeFrame(this.el, { left: v });
+    return this;
+  }
+  override top(v: number | string): this {
+    writeFrame(this.el, { top: v });
+    return this;
+  }
+  override w(v: number | string): this {
+    writeFrame(this.el, { width: v });
+    return this;
+  }
+  override h(v: number | string): this {
+    writeFrame(this.el, { height: v });
+    return this;
+  }
+  override z(n: number): this {
+    writeFrame(this.el, { zIndex: n });
+    return this;
+  }
+
   // ── Public API (cb-window parity) ──────────────────────────────────
 
   /** Same contract as CbWindow.setKeyHandler: the caller declares its
@@ -1650,8 +1677,9 @@ export class WindowSurface extends Box {
       snap: CELL,
       cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
       onStart: () => {
-        startLeft = parseFloat(this.el.style.left) || 0;
-        startTop = parseFloat(this.el.style.top) || 0;
+        const origin = readFramePx(this.el);
+        startLeft = origin.left;
+        startTop = origin.top;
         this.el.style.transition = "none";
         this.el.classList.add("dragging");
         if (dragAnywhere) document.documentElement.classList.add("cb-window-dragging");
@@ -1670,11 +1698,10 @@ export class WindowSurface extends Box {
               if (!m.hasAttribute("group-lead")) m.dataset.detached = "1";
             }
           }
-          clusterStarts = subtree.map((el) => ({
-            el,
-            left: parseFloat(el.style.left) || 0,
-            top: parseFloat(el.style.top) || 0,
-          }));
+          clusterStarts = subtree.map((el) => {
+            const p = readFramePx(el);
+            return { el, left: p.left, top: p.top };
+          });
           for (const s of clusterStarts) {
             if (s.el === this.el) continue;
             s.el.style.transition = "none";
@@ -1697,8 +1724,7 @@ export class WindowSurface extends Box {
           const dTop = top - startTop;
           for (const s of clusterStarts) {
             if (s.el === this.el) continue;
-            s.el.style.left = s.left + dLeft + "px";
-            s.el.style.top = s.top + dTop + "px";
+            writeFrame(s.el, { left: s.left + dLeft, top: s.top + dTop });
           }
         }
       },
@@ -1710,10 +1736,9 @@ export class WindowSurface extends Box {
         // Snap fully onto the grid on release (cb-window resets its
         // transform-overlay to 0 here; we instead resolve the position
         // itself to the pure snapped value — see the class doc comment).
-        const l = parseFloat(this.el.style.left) || 0;
-        const t = parseFloat(this.el.style.top) || 0;
-        const snappedL = snapToCell(l, CELL);
-        const snappedT = snapToCell(t, CELL);
+        const cur = readFramePx(this.el);
+        const snappedL = snapToCell(cur.left, CELL);
+        const snappedT = snapToCell(cur.top, CELL);
         this.left(snappedL);
         this.top(snappedT);
         setTimeout(() => this.el.classList.remove("settling"), SETTLE_MS);
@@ -1728,12 +1753,12 @@ export class WindowSurface extends Box {
           // leave every carried member offset by the snap remainder (up to
           // half a cell per axis) — the cluster visibly un-docks: a wallpaper
           // gap under the lead, the right-docked panel overlapped/shifted.
-          const snapDx = snappedL - l;
-          const snapDy = snappedT - t;
+          const snapDx = snappedL - cur.left;
+          const snapDy = snappedT - cur.top;
           for (const s of starts) {
             if (s.el === this.el) continue;
-            s.el.style.left = (parseFloat(s.el.style.left) || 0) + snapDx + "px";
-            s.el.style.top = (parseFloat(s.el.style.top) || 0) + snapDy + "px";
+            const p = readFramePx(s.el);
+            writeFrame(s.el, { left: p.left + snapDx, top: p.top + snapDy });
             s.el.style.transition = "";
             s.el.classList.remove("dragging");
             s.el.classList.add("settling");

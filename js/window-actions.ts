@@ -635,8 +635,16 @@ export function restoreWindow(winOrId: unknown) {
   }
   bringToFront(win);
 
+  const clearHostSkip = (members: WindowEl[]) => {
+    for (const m of members) {
+      m.style.visibility = "";
+      if (hostsEnabled()) setWindowHostSkipped(m, false);
+    }
+  };
+
   if (!button) {
-    // No animation target; just unhide.
+    // No animation target; just unhide (and re-enable host paint).
+    clearHostSkip(cluster.filter((m) => !m.dataset.userClosed));
     for (const m of cluster) delete m.dataset.animating;
     return;
   }
@@ -662,12 +670,16 @@ export function restoreWindow(winOrId: unknown) {
     for (const m of animMembers) m.style.visibility = "hidden";
     genieRestore(win, targetRect, animMembers, finishRestore).then((ok) => {
       if (!ok) {
-        for (const m of animMembers) m.style.visibility = "";
+        // Genie bailed — clear the skip so FLIP's live window is composited.
+        clearHostSkip(animMembers);
         flipRestore(animMembers, targetRect, finishRestore);
       }
     });
     return;
   }
+  // FLIP path (no snapshot / hosts off): if we set skip above for a hosts-on
+  // restore without a genie texture, drop it now or the window stays invisible.
+  clearHostSkip(animMembers);
   flipRestore(animMembers, targetRect, finishRestore);
 }
 

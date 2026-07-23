@@ -2,7 +2,7 @@
 title: "Always wrapped: permanent html-in-canvas hosts"
 date: 2026-07-23
 author: "Claude (Cursor) with Eric"
-session: https://cursor.com/agents/bc-c6dcc684-8642-486c-86a6-8967b4ab8e54
+session: https://cursor.com/agents/bc-0a9fbf23-1fbf-4edc-ac87-d7dce7ec8706
 pr: https://github.com/codebutler/pc/pull/736
 tags: [ui, animation, html-in-canvas, chromium, genie, cube]
 summary: >
@@ -127,3 +127,11 @@ fall back to FLIP / fade / instant / tooltip.
    under `#content` they composite into the desktop bitmap but miss
    hit-testing — clicks fall through. `wrapWindow` lifts them onto the
    screen host (before the taskbar).
+7. **Geometry redirect can't use IDL accessors.** Chromium no longer
+   exposes `left`/`top`/… as prototype getters on
+   `CSSStyleDeclaration`, and the toolkit writes via
+   `style.setProperty()` which bypasses any `style.left =` interceptor.
+   `bindWindowGeometry` patches `setProperty` / `removeProperty` /
+   `getPropertyValue` *and* installs own accessors — without that,
+   titlebar drag updates the (static-positioned) child and the host
+   never moves.

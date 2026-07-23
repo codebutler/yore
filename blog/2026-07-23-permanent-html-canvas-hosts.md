@@ -117,3 +117,8 @@ fall back to FLIP / fade / instant / tooltip.
 4. **Warm textures delete code.** The cover divs, 2-frame waits, and the
    whole reparent-capture middle path were load-bearing for the old hack;
    with permanent hosts they're gone — all-or-nothing.
+5. **Minimized ≠ stop painting.** `display:none` can't be
+   `drawElementImage`'d (no boxes). Hosted minimize keeps the window in
+   layout, hides the host from the desktop composite with
+   `visibility:hidden`, and lets `onpaint` keep the bitmap live for
+   taskbar previews.

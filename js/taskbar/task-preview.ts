@@ -60,20 +60,14 @@ function paintThumb(cap: { canvas: HTMLCanvasElement; rect: { width: number; hei
   ctx.drawImage(cap.canvas, 0, 0, sw, sh, 0, 0, thumbEl.width, thumbEl.height);
 }
 
-// Capture a window even if it's currently minimized (display:none can't
-// paint, so un-hide it invisibly for the snapshot, then re-hide).
+// Capture a window even if it's currently minimized. Permanent hosts keep
+// their last painted frame while display:none — copy that warm bitmap
+// without requestPaint (a fresh paint would reset the canvas, then draw
+// the still-hidden window blank).
 async function captureMaybeHidden(win: HTMLElement) {
   const wasMin = win.classList.contains("minimized");
   if (!wasMin) return captureWindow(win, { rect: win.getBoundingClientRect() });
-  win.classList.remove("minimized");
-  win.style.visibility = "hidden";
-  void win.offsetWidth;
-  try {
-    return await captureWindow(win, { rect: win.getBoundingClientRect() });
-  } finally {
-    win.classList.add("minimized");
-    win.style.visibility = "";
-  }
+  return captureWindow(win, { fresh: false });
 }
 
 function hide() {

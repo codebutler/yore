@@ -265,7 +265,9 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
 
   const ro = new ResizeObserver((entries) => {
     const cr = entries[0]?.contentRect;
-    if (!cr) return;
+    // display:none reports 0×0 — resizing the backing store to 1×1 would
+    // wipe the warm bitmap that minimized-window task previews copy.
+    if (!cr || cr.width < 1 || cr.height < 1) return;
     syncBackingStore(host, Math.max(1, cr.width), Math.max(1, cr.height));
     requestHostPaint(host);
     if (_screenHost) requestHostPaint(_screenHost);
@@ -461,22 +463,48 @@ export function captureDesktopHost(): HTMLCanvasElement | null {
 }
 
 type CaptureRect = { left: number; top: number; width: number; height: number };
-type CaptureOpts = { rect?: CaptureRect; dpr?: number };
+type CaptureOpts = {
+  rect?: CaptureRect;
+  dpr?: number;
+  /** When false, copy the host bitmap without requestPaint (minimized /
+   *  display:none hosts still hold their last frame; a fresh paint would
+   *  reset the canvas then draw a blank invisible window). Default true. */
+  fresh?: boolean;
+};
+
+function hostLayoutRect(host: HostCanvas): CaptureRect {
+  const w = parseFloat(host.style.width);
+  const h = parseFloat(host.style.height);
+  if (w > 0 && h > 0) {
+    const left = parseFloat(host.style.left);
+    const top = parseFloat(host.style.top);
+    return {
+      left: Number.isFinite(left) ? left : 0,
+      top: Number.isFinite(top) ? top : 0,
+      width: w,
+      height: h,
+    };
+  }
+  const r = host.getBoundingClientRect();
+  return { left: r.left, top: r.top, width: r.width || 1, height: r.height || 1 };
+}
 
 /**
  * Snapshot a permanently-hosted window's warm bitmap. Returns null when
  * hosts are off or the element isn't wrapped — callers fall back to FLIP /
  * instant / tooltip.
  */
-export async function captureElement(el: HTMLElement, _opts: CaptureOpts = {}) {
+export async function captureElement(el: HTMLElement, opts: CaptureOpts = {}) {
   if (!hostsEnabled() || !el || !el.isConnected) return null;
 
   const host = windowHostOf(el);
   if (!host) return null;
 
-  requestHostPaint(host);
-  // One frame so onpaint can land if a resize just happened.
-  await nextFrame();
+  if (opts.fresh !== false) {
+    requestHostPaint(host);
+    // One frame so onpaint can land if a resize just happened.
+    await nextFrame();
+  }
   const snap = copyCanvas(host);
   return snap.width ? snap : null;
 }
@@ -485,7 +513,9 @@ export async function captureWindow(win: HTMLElement, opts: CaptureOpts = {}) {
   if (!hostsEnabled()) return null;
   const host = windowHostOf(win);
   if (!host) return null;
-  const rect = opts.rect || host.getBoundingClientRect();
+  // Minimized hosts are display:none → getBoundingClientRect is 0×0; fall
+  // back to the authored style box kept in sync by bindWindowGeometry.
+  const rect = opts.rect || hostLayoutRect(host);
   const canvas = await captureElement(win, { ...opts, rect });
   if (!canvas) return null;
   return { canvas, rect, dpr: opts.dpr || dprNow() };

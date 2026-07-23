@@ -194,8 +194,9 @@ async function genieRestore(
   members: WindowEl[],
   onComplete: () => void,
 ) {
-  // Reuse the snapshot captured at minimize — the window is display:none now,
-  // and capturing it requires it to be on-screen-visible (which would flash).
+  // Reuse the snapshot captured at minimize — pouring the same pixels back
+  // out avoids a flash. (Minimized hosts keep painting live for previews,
+  // but restore still uses this stash for a seamless genie.)
   const snapshot = win._genieSnapshot;
   if (!snapshot) return false; // FLIP-minimized or reloaded → caller falls back
   const { runGenie } = await import("./window-effects/genie.ts");

@@ -265,8 +265,8 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
 
   const ro = new ResizeObserver((entries) => {
     const cr = entries[0]?.contentRect;
-    // display:none reports 0×0 — resizing the backing store to 1×1 would
-    // wipe the warm bitmap that minimized-window task previews copy.
+    // display:none (e.g. other-workspace .cb-ws-hidden) reports 0×0 —
+    // resizing the backing store to 1×1 would wipe pixels needlessly.
     if (!cr || cr.width < 1 || cr.height < 1) return;
     syncBackingStore(host, Math.max(1, cr.width), Math.max(1, cr.height));
     requestHostPaint(host);
@@ -275,14 +275,31 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   ro.observe(host);
   host._cbRo = ro;
 
-  // minimized / display:none on the window → hide the host so the desktop
-  // paint doesn't keep a stale window footprint.
+  // Minimize with hosts: keep the window generating boxes (see base-sheet
+  // override) and keep the host painting a live bitmap for task previews.
+  // Hide the host from the desktop composite via visibility — not
+  // display:none (that would stop onpaint and wipe the warm texture on
+  // ResizeObserver 0×0).
   const syncVisibility = () => {
+    const minimized = win.classList.contains("minimized");
     const cs = getComputedStyle(win);
-    if (win.classList.contains("minimized") || cs.display === "none" || win.hidden) {
+    if (minimized) {
+      host.style.display = "block";
+      host.style.visibility = "hidden";
+      host.style.pointerEvents = "none";
+      host._cbSkipPaint = false;
+      requestHostPaint(host);
+      if (_screenHost) requestHostPaint(_screenHost);
+      return;
+    }
+    if (cs.display === "none" || win.hidden) {
       host.style.display = "none";
+      host.style.visibility = "";
+      host.style.pointerEvents = "auto";
     } else {
       host.style.display = "block";
+      host.style.visibility = "";
+      host.style.pointerEvents = "auto";
       requestHostPaint(host);
       if (_screenHost) requestHostPaint(_screenHost);
     }
@@ -436,13 +453,18 @@ export function installDesktopHost(): HostCanvas | null {
   return host;
 }
 
-/** Mark a window host skipped in the next desktop paint (genie in flight). */
+/** Hide a window host from the desktop composite (genie in flight).
+ *  Does not stop painting when the window is minimized — minimized hosts
+ *  stay live for taskbar previews (visibility owned by syncVisibility). */
 export function setWindowHostSkipped(win: HTMLElement, skipped: boolean) {
   const host = windowHostOf(win);
   if (!host) return;
   host._cbSkipPaint = skipped;
-  if (skipped) host.style.visibility = "hidden";
-  else host.style.visibility = "";
+  if (skipped) {
+    host.style.visibility = "hidden";
+  } else if (!win.classList.contains("minimized")) {
+    host.style.visibility = "";
+  }
   if (_screenHost) requestHostPaint(_screenHost);
 }
 
@@ -466,9 +488,7 @@ type CaptureRect = { left: number; top: number; width: number; height: number };
 type CaptureOpts = {
   rect?: CaptureRect;
   dpr?: number;
-  /** When false, copy the host bitmap without requestPaint (minimized /
-   *  display:none hosts still hold their last frame; a fresh paint would
-   *  reset the canvas then draw a blank invisible window). Default true. */
+  /** When false, copy the host bitmap without requestPaint. Default true. */
   fresh?: boolean;
 };
 
@@ -513,8 +533,8 @@ export async function captureWindow(win: HTMLElement, opts: CaptureOpts = {}) {
   if (!hostsEnabled()) return null;
   const host = windowHostOf(win);
   if (!host) return null;
-  // Minimized hosts are display:none → getBoundingClientRect is 0×0; fall
-  // back to the authored style box kept in sync by bindWindowGeometry.
+  // Prefer an explicit rect; otherwise measure (visibility:hidden hosts
+  // still have a layout box; fall back to authored style sizes).
   const rect = opts.rect || hostLayoutRect(host);
   const canvas = await captureElement(win, { ...opts, rect });
   if (!canvas) return null;

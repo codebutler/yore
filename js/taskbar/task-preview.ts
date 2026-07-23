@@ -1,7 +1,9 @@
 // Taskbar hover previews — a live thumbnail of the window above its task
 // button, the way Windows 7+ does it. Built on permanent html-canvas hosts:
 // we copy the warm window-host bitmap and downscale it into the popover.
-// No-op when hosts are off, so the plain text tooltip remains the experience.
+// Minimized windows keep painting into their host (hidden from the desktop
+// composite), so the preview stays live. No-op when hosts are off — plain
+// text tooltip then.
 
 import { hostsEnabled, captureWindow } from "../html-canvas.ts";
 
@@ -60,16 +62,6 @@ function paintThumb(cap: { canvas: HTMLCanvasElement; rect: { width: number; hei
   ctx.drawImage(cap.canvas, 0, 0, sw, sh, 0, 0, thumbEl.width, thumbEl.height);
 }
 
-// Capture a window even if it's currently minimized. Permanent hosts keep
-// their last painted frame while display:none — copy that warm bitmap
-// without requestPaint (a fresh paint would reset the canvas, then draw
-// the still-hidden window blank).
-async function captureMaybeHidden(win: HTMLElement) {
-  const wasMin = win.classList.contains("minimized");
-  if (!wasMin) return captureWindow(win, { rect: win.getBoundingClientRect() });
-  return captureWindow(win, { fresh: false });
-}
-
 function hide() {
   if (!popover) return;
   popover.classList.remove("visible");
@@ -96,7 +88,8 @@ export function attachPreview(btn: HTMLElement, getWindow: () => HTMLElement | n
       const win = getWindow();
       if (!win || !win.isConnected) return;
       const myToken = ++token;
-      const cap = await captureMaybeHidden(win);
+      // Minimized hosts keep a live bitmap — same capture path either way.
+      const cap = await captureWindow(win);
       if (!cap || myToken !== token) return;
       ensurePopover();
       if (!popover || !titleEl) return;

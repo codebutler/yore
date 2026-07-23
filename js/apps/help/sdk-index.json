@@ -394,6 +394,7 @@
             "screenHost",
             "windowHostOf",
             "wrapWindow",
+            "disposeWindowHost",
             "installDesktopHost",
             "setWindowHostSkipped",
             "captureDesktopHost",

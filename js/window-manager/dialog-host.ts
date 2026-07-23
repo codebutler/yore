@@ -27,7 +27,13 @@
 // nothing about promises or button semantics (that lives in dialog.js).
 
 import { workingArea } from "./index.ts";
-import { hostsEnabled, setWindowHostSkipped, captureWindow, windowHostOf } from "../html-canvas.ts";
+import {
+  hostsEnabled,
+  setWindowHostSkipped,
+  captureWindow,
+  windowHostOf,
+  disposeWindowHost,
+} from "../html-canvas.ts";
 import { frameOf, readFramePx, readFrameComputedPx, writeFrame } from "../window-frame.ts";
 import { animDuration } from "../anim-speed.ts";
 // Matches genie.js BASE_DURATION — the genie warp and the parent slide are
@@ -230,33 +236,21 @@ async function genieSheetIn(
   onReady?: () => void,
 ) {
   const t0 = performance.now();
-  // Paintable for capture, but keep the HOST out of the screen composite
-  // (visibility:hidden on the host) so the full sheet doesn't flash for a
-  // frame before the warp covers it. paintWindowHost still runs — it only
-  // checks `_cbSkipPaint`, not host visibility; paintScreenHost skips
-  // visibility:hidden children.
+  // Same capture path as close: show the sheet, copy the warm host bitmap,
+  // then skip the live host while the warp overlay runs. No flicker-hiding
+  // gymnastics — those only mattered for the old reparent-for-two-frames
+  // path, and hiding the host for capture blanked the appear texture.
   win.classList.add("visible");
   win.style.transform = "none";
   win.style.opacity = "1";
   win.style.visibility = "visible";
+  setWindowHostSkipped(win, false);
   const host = windowHostOf(win);
-  if (host) {
-    host._cbSkipPaint = false;
-    host.style.visibility = "hidden";
-    host.style.pointerEvents = "none";
-  } else {
-    setWindowHostSkipped(win, false);
-  }
-  // One paint for a warm bitmap. Host CSS size is stamped at wrap now; if
-  // the bitmap is still empty, wait a couple frames — not eight (that was
-  // most of the open delay).
   for (let i = 0; i < 3; i++) {
     if (host && host.width > 1 && host.height > 1) break;
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
   }
-  if (host) (host as { requestPaint?: () => void }).requestPaint?.();
-  await new Promise<void>((r) => requestAnimationFrame(() => r()));
-  const snapshot = await captureWindow(win, { rect: winFn(), fresh: false });
+  const snapshot = await captureWindow(win, { rect: winFn() });
   dbg("genieSheetIn:capture", {
     ms: +(performance.now() - t0).toFixed(1),
     ok: !!snapshot,
@@ -267,15 +261,13 @@ async function genieSheetIn(
     neck: targetFn(),
   });
   if (!snapshot) {
-    setWindowHostSkipped(win, false);
     revealSheet(win);
-    onReady?.(); // still slide the parent so the sheet has room
+    onReady?.();
     return;
   }
-  // Overlay shows the warp; live sheet stays out of the composite.
-  win.style.visibility = "hidden";
+  // Warp owns the pixels — hide the live host so it doesn't double with the overlay.
   setWindowHostSkipped(win, true);
-  onReady?.(); // ← parent slide starts HERE, locked to the warp
+  onReady?.(); // parent slide starts HERE, locked to the warp
   dbg("genieSheetIn:runGenie", { ms: +(performance.now() - t0).toFixed(1), duration });
   const ok = await runGenie(win, targetFn, "restore", {
     snapshot,
@@ -288,7 +280,6 @@ async function genieSheetIn(
       dbg("genieSheetIn:finish", { ms: +(performance.now() - t0).toFixed(1) });
     },
   });
-  // drawAt(0) failure returns false without onFinish — don't leave the sheet hidden.
   if (!ok) {
     dbg("genieSheetIn:runGenie failed", { ms: +(performance.now() - t0).toFixed(1) });
     setWindowHostSkipped(win, false);
@@ -597,10 +588,9 @@ export function attachSheet(
   if (cbBody) cbBody.inert = true;
 
   // Genie unfurl when permanent hosts are up; the plain cb-window fade
-  // otherwise. For the genie path we keep the sheet unpainted from the start so
-  // its default fade-in never shows underneath the warp.
+  // otherwise. Don't pre-hide the sheet for "no flash" — that blanked the
+  // host bitmap under permanent hosts. Capture shows it, then skip+warp.
   const useGenie = hostsEnabled();
-  if (useGenie) win.style.visibility = "hidden";
 
   // The sheet stays glued below the parent's titlebar (centered). If that
   // placement would push it off the working area, we move the PARENT — not the
@@ -809,7 +799,11 @@ export function attachSheet(
         if (raf) cancelAnimationFrame(raf);
         frameOf(parentWin).style.transition = "";
         dim.remove();
-        win.remove();
+        // Drop the sheet AND its cb-win-host — a bare win.remove() leaves an
+        // orphaned host on #cb-screen whose onpaint then throws
+        // "Only immediate children of the <canvas>…".
+        disposeWindowHost(win);
+        dbg("teardown:disposed");
         resolve();
       };
 

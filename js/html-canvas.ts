@@ -31,6 +31,12 @@ type DrawElementCtx = CanvasRenderingContext2D & {
 type HostCanvas = HTMLCanvasElement & {
   _cbHostKind?: "screen" | "window";
   _cbHostChild?: HTMLElement;
+  /**
+   * Genie/morph owns the pixels: skip paintWindowHost AND omit this host
+   * from the screen composite so the live window doesn't double with the
+   * warp overlay. Not a capture/flicker tool — permanent hosts already
+   * have a warm bitmap; capture just copies it.
+   */
   _cbSkipPaint?: boolean;
   _cbRo?: ResizeObserver;
   _cbMo?: MutationObserver;
@@ -144,7 +150,11 @@ function requestHostPaint(canvas: HostCanvas) {
 
 function paintWindowHost(host: HostCanvas) {
   const win = host._cbHostChild;
+  // drawElementImage only accepts immediate children of this canvas. A
+  // `win.remove()` that forgot to drop the host leaves an orphaned canvas
+  // whose onpaint still fires — bail before the API throws.
   if (!win || host._cbSkipPaint) return;
+  if (win.parentElement !== host || !win.isConnected) return;
   const ctx = host.getContext("2d") as DrawElementCtx | null;
   if (!ctx) return;
   const dpr = dprNow();
@@ -397,9 +407,47 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   bindWindowGeometry(host, win);
 
   host.onpaint = () => paintWindowHost(host);
+
+  // If the window is removed from the host (sheet teardown, destroyWindowGroup,
+  // etc.) drop the host too — an empty cb-win-host still gets screen paints
+  // and its onpaint throws "Only immediate children…".
+  const childMo = new MutationObserver(() => {
+    if (win.parentElement === host && win.isConnected) return;
+    disposeWindowHost(win);
+  });
+  childMo.observe(host, { childList: true });
+  const prevUnbind = host._cbGeomUnbind;
+  host._cbGeomUnbind = () => {
+    childMo.disconnect();
+    prevUnbind?.();
+  };
+
   requestHostPaint(host);
   if (_screenHost) requestHostPaint(_screenHost);
   return host;
+}
+
+/**
+ * Remove a window's permanent host (and the window, if still inside it).
+ * Safe to call when hosts are off or the window isn't wrapped — then it's
+ * just `win.remove()`. Prefer this over a bare `win.remove()` so the
+ * orphaned `cb-win-host` canvas doesn't linger on `#cb-screen`.
+ */
+export function disposeWindowHost(win: HTMLElement | null | undefined) {
+  if (!win) return;
+  const host = windowHostOf(win);
+  if (!host) {
+    win.remove();
+    return;
+  }
+  host.onpaint = null;
+  host._cbSkipPaint = true;
+  host._cbGeomUnbind?.();
+  host._cbGeomUnbind = undefined;
+  host._cbHostChild = undefined;
+  win.remove();
+  host.remove();
+  if (_screenHost) requestHostPaint(_screenHost);
 }
 
 /**

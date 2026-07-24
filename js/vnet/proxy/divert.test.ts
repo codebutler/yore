@@ -1,0 +1,87 @@
+// dispatch + slirp: cb6 SYN is accepted and never treated as clearnet.
+import { describe, expect, test, beforeEach } from "bun:test";
+import { Slirp, type WanCtx, type TCPConnection, type UdpDatagram } from "../wan/slirp.ts";
+import {
+  createEthEncoderBuf,
+  makePacket,
+  parseEthernet,
+  ETHERTYPE_IPV6,
+  IPV6_NEXT_TCP,
+  parseIpv6Text,
+  type PacketSpec,
+} from "../wan/codecs.ts";
+import { toIpv6, IDENTITY_NET_FS } from "../cb6-addr.ts";
+import { rebuildProxyTable, resetProxyRegistryForTests, tryHandleCb6Tcp } from "./index.ts";
+
+const mac = (s: string) => new Uint8Array(s.split(":").map((x) => parseInt(x, 16)));
+const KEY = "a1b2c3d4e5f6789012345678abcdef01";
+const VM_MAC = mac("52:54:00:cb:01:01");
+const GW_MAC = mac("52:54:00:cb:00:03");
+const VM_IP6 = parseIpv6Text("fdcb:0:0:2::100");
+const GW_IP6 = parseIpv6Text("fdcb:0:0:2::2");
+const CB6_DEST = parseIpv6Text(toIpv6(IDENTITY_NET_FS, KEY));
+
+beforeEach(() => {
+  resetProxyRegistryForTests();
+});
+
+describe("cb6 divert", () => {
+  test("tryHandleCb6Tcp accepts and loads plugin; clearnet dest returns false", async () => {
+    let handled = false;
+    rebuildProxyTable({
+      server: {
+        proxy: {
+          identity: IDENTITY_NET_FS,
+          listen: [{ port: 80, protocol: "http" }],
+          module: async () => ({
+            async handleConnection() {
+              handled = true;
+            },
+          }),
+        },
+      },
+    });
+
+    const connects: TCPConnection[] = [];
+    const ctx: WanCtx = {
+      routerMac: GW_MAC,
+      routerIp: new Uint8Array([10, 0, 2, 2]),
+      routerIp6: GW_IP6,
+      lan: { network: new Uint8Array([10, 0, 2, 0]), mask: new Uint8Array([255, 255, 255, 0]) },
+      lan6: { network: parseIpv6Text("fdcb:0:0:2::"), prefixLen: 64 },
+      receive() {},
+      onTcpConnect(conn, destIp, destPort) {
+        if (tryHandleCb6Tcp(conn, destIp, destPort)) {
+          connects.push(conn);
+          return;
+        }
+        connects.push(conn);
+        conn.accept();
+      },
+      onUdpDatagram(_dg: UdpDatagram) {},
+    };
+    const slirp = new Slirp(ctx);
+    const enc = createEthEncoderBuf();
+    const syn: PacketSpec = {
+      eth: { ethertype: ETHERTYPE_IPV6, src: VM_MAC, dest: GW_MAC },
+      ipv6: { nextHeader: IPV6_NEXT_TCP, src: VM_IP6, dest: CB6_DEST },
+      tcp: {
+        sport: 51000,
+        dport: 80,
+        seq: 1,
+        ackn: 0,
+        winsize: 64240,
+        syn: true,
+      },
+    };
+    slirp.handleFrame(makePacket(enc, syn));
+    expect(connects.length).toBe(1);
+    // Allow microtask for plugin load.
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(handled).toBe(true);
+
+    // Clearnet dest is not claimed by tryHandleCb6Tcp alone.
+    expect(tryHandleCb6Tcp(connects[0]!, parseIpv6Text("2001:db8::1"), 80)).toBe(false);
+  });
+});

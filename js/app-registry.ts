@@ -112,6 +112,10 @@
 //                 verb's implementation can live out of the instance
 //                 (calc's press/display/clear), while intent methods that
 //                 double as verbs (Mail.openCompose) stay on the instance.
+//   proxy       — optional cb6 / guest-IPv6 gateway binding: eager
+//                 { identity, listen[], dns? } plus a lazy module thunk
+//                 exporting handleConnection (and optional listDnsNames).
+//                 Discovered by js/vnet/proxy/; must load without create().
 
 // ── Registry types ───────────────────────────────────────────────────
 // The standardized app-instance surface documented above. Every member
@@ -194,6 +198,11 @@ export interface AppManifest {
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
   scriptClass?: string;
+  /**
+   * Guest IPv6 / cb6 gateway binding — eager ports/DNS + lazy module thunk
+   * (same seam as scripting:). See js/vnet/proxy/ and the cb6 plan.
+   */
+  proxy?: import("./vnet/proxy/types.ts").ProxyManifest;
   _dynamic?: boolean;
 }
 

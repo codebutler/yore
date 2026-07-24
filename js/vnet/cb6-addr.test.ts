@@ -24,9 +24,7 @@ describe("cb6-addr", () => {
     expect(bytes[6]).toBe(0x00);
     expect(bytes[7]).toBe(0x01);
     // a1b2c3d4e5f67890
-    expect([...bytes.subarray(8, 16)]).toEqual([
-      0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x78, 0x90,
-    ]);
+    expect([...bytes.subarray(8, 16)]).toEqual([0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x78, 0x90]);
     // Golden compressed form (stable forever).
     expect(addr).toBe("fdcb:0:9:1:a1b2:c3d4:e5f6:7890");
   });

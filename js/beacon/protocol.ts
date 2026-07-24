@@ -1,6 +1,6 @@
 // Pure event protocol for Beacon — the signed, content-addressed
 // envelope every feed post rides in. A "feed" is simply an author's
-// Ed25519 pubkey; subscribing means following that pubkey. No DOM,
+// Nostr secp pubkey; subscribing means following that pubkey. No DOM,
 // storage, or network imports → bun-testable leaf.
 //
 // An event's SIGNED fields are everything except `sig`. `id` is the
@@ -8,7 +8,7 @@
 // evident: change any signed field and both the id check and the
 // signature check fail.
 
-import { bytesToHex, hexToBytes } from "../identity.ts";
+import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../identity.ts";
 
 export const ROOM = "cb-beacon";
 export const APP_ID = "cb-beacon";
@@ -68,31 +68,16 @@ export async function eventId(event: Record<string, unknown>): Promise<string> {
 // body (title + body). Returns { v, id, kind, author, ts, ...body, sig }.
 export async function makeEvent(
   fields: { kind: string; author: string; ts: number; title: string; body: string },
-  signingPrivateKey: CryptoKey,
+  signingPrivateKey: Uint8Array,
 ): Promise<BeaconEvent> {
   const base = { v: PROTOCOL_VERSION, ...fields };
   const id = await eventId(base);
   const withId = { ...base, id };
-  const sigBytes = await crypto.subtle.sign(
-    { name: "Ed25519" },
-    signingPrivateKey,
-    enc.encode(canonicalize(withId)),
-  );
-  return { ...withId, sig: bytesToHex(new Uint8Array(sigBytes)) };
+  const sig = await signBytes(signingPrivateKey, enc.encode(canonicalize(withId)));
+  return { ...withId, sig: bytesToHex(sig) };
 }
 
-const verifyKeyCache = new Map<string, CryptoKey>();
-async function importVerifyKey(pubkeyHex: string): Promise<CryptoKey> {
-  let key = verifyKeyCache.get(pubkeyHex);
-  if (key) return key;
-  key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
-    "verify",
-  ]);
-  verifyKeyCache.set(pubkeyHex, key);
-  return key;
-}
-
-// True iff `id` matches the canonical body AND `sig` is a valid Ed25519
+// True iff `id` matches the canonical body AND `sig` is a valid Schnorr
 // signature by `author` over the canonical signed body.
 export async function verifyEvent(event: unknown): Promise<boolean> {
   try {
@@ -103,13 +88,7 @@ export async function verifyEvent(event: unknown): Promise<boolean> {
     if (typeof e.title !== "string" || typeof e.body !== "string") return false;
     if (e.id !== (await eventId(e))) return false;
     const { sig, ...signed } = e;
-    const key = await importVerifyKey(e.author);
-    return await crypto.subtle.verify(
-      { name: "Ed25519" },
-      key,
-      hexToBytes(sig as string),
-      enc.encode(canonicalize(signed)),
-    );
+    return await verifyBytes(e.author, enc.encode(canonicalize(signed)), hexToBytes(sig as string));
   } catch {
     return false;
   }

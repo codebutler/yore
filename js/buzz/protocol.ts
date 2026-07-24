@@ -9,9 +9,12 @@
 // and `verify` — the one shared signing primitive for all of them — are
 // generic over the caller's payload type rather than one big enumerated
 // union.
+//
+// Signatures are BIP-340 Schnorr over the system Nostr secp identity
+// (see js/identity.ts). Invite ECDH uses the same key via ecdhSharedSecret.
 
 import type { Body } from "../apps/buzz/store.js";
-import { bytesToHex, hexToBytes } from "../identity.ts";
+import { bytesToHex, hexToBytes, signBytes, verifyBytes, ecdhSharedSecret } from "../identity.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -25,23 +28,11 @@ function canonical(payload: object): string {
 
 export async function sign<T extends object>(
   payload: T,
-  signingPrivateKey: CryptoKey,
+  signingPrivateKey: Uint8Array,
 ): Promise<string> {
   const bytes = enc.encode(canonical(payload));
-  const sig = await crypto.subtle.sign({ name: "Ed25519" }, signingPrivateKey, bytes);
-  return bytesToHex(new Uint8Array(sig));
-}
-
-const verifyKeyCache = new Map<string, CryptoKey>();
-
-async function importVerifyKey(pubkeyHex: string): Promise<CryptoKey> {
-  let key = verifyKeyCache.get(pubkeyHex);
-  if (key) return key;
-  key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
-    "verify",
-  ]);
-  verifyKeyCache.set(pubkeyHex, key);
-  return key;
+  const sig = await signBytes(signingPrivateKey, bytes);
+  return bytesToHex(sig);
 }
 
 export async function verify<T extends object>(
@@ -52,8 +43,7 @@ export async function verify<T extends object>(
   try {
     const bytes = enc.encode(canonical(payload));
     const sig = hexToBytes(sigHex);
-    const key = await importVerifyKey(signerPubkeyHex);
-    return await crypto.subtle.verify({ name: "Ed25519" }, key, sig, bytes);
+    return await verifyBytes(signerPubkeyHex, bytes, sig);
   } catch {
     return false;
   }
@@ -147,38 +137,28 @@ async function aesKeyFromBits(bits: BufferSource, contextSalt: string): Promise<
   );
 }
 
-// ECDH between our X25519 private key and a peer's X25519 public key,
-// turned into an AES-GCM 128 key.
+// ECDH between our secp private key and a peer's x-only pubkey,
+// turned into an AES-GCM 128 key. (Full NIP-44 for Chirp DMs lives in
+// js/nostr/ via NDK; Buzz invites keep this AES-GCM envelope shape.)
 const ecdhKeyCache = new Map<string, CryptoKey>();
 
 async function deriveEcdhKey(
-  ourPrivKey: CryptoKey,
+  ourPrivKey: Uint8Array,
   theirPubHex: string,
   contextSalt: string,
 ): Promise<CryptoKey> {
   const cacheKey = theirPubHex + ":" + contextSalt;
   const cached = ecdhKeyCache.get(cacheKey);
   if (cached) return cached;
-  const theirPub = await crypto.subtle.importKey(
-    "raw",
-    hexToBytes(theirPubHex),
-    { name: "X25519" },
-    false,
-    [],
-  );
-  const bits = await crypto.subtle.deriveBits(
-    { name: "X25519", public: theirPub },
-    ourPrivKey,
-    256,
-  );
-  const key = await aesKeyFromBits(new Uint8Array(bits), contextSalt);
+  const bits = await ecdhSharedSecret(ourPrivKey, theirPubHex);
+  const key = await aesKeyFromBits(bits, contextSalt);
   ecdhKeyCache.set(cacheKey, key);
   return key;
 }
 
 export async function encryptForPeer(
   payload: InviteInner,
-  ourEcdhPrivKey: CryptoKey,
+  ourEcdhPrivKey: Uint8Array,
   theirEcdhPubHex: string,
 ): Promise<InvitePayload> {
   const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");
@@ -197,7 +177,7 @@ export async function encryptForPeer(
 // index.ts's existing `!inner || !inner.roomSlug` guard.
 export async function decryptFromPeer(
   envelope: InvitePayload,
-  ourEcdhPrivKey: CryptoKey,
+  ourEcdhPrivKey: Uint8Array,
   theirEcdhPubHex: string,
 ): Promise<unknown> {
   const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");

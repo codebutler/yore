@@ -1,7 +1,7 @@
 import { ensureOnline, getTrystero, SELF } from "../network/index.ts";
 import { installPresenceProtocol } from "../network/presence.ts";
 import { emit as busEmit } from "../bus.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "./identity.ts";
+import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "../identity.ts";
 import { verifyEnvelope, isSignedMailEnvelope, type SignedMailEnvelope } from "./protocol.ts";
 import {
   ensureAllFolders,

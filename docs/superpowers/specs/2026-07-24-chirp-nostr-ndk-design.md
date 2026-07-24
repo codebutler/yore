@@ -1,7 +1,7 @@
 # Chirp → real Nostr client (full NDK) — design
 
 **Date:** 2026-07-24 (rev 8)  
-**Status:** approved for implementation (open questions resolved; system Nostr service locked)  
+**Status:** Phase 0 (secp identity cutover) in progress — approved design (rev 8)  
 **App id:** `chirp` · **Scheme:** `chirp:` · **Category:** `internet`  
 **Supersedes (for Chirp networking + identity crypto):**  
 `docs/superpowers/specs/2026-06-21-chirp-design.md` §§1–5, §9 (mesh feed, Ed25519 events, peer “be a relay”)

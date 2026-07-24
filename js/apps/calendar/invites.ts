@@ -22,20 +22,17 @@ import {
   type Attendee,
 } from "./store.ts";
 import {
-  current as currentMailIdentity,
+  requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
-} from "../../mail/identity.ts";
+} from "../../identity.ts";
 
 const INVITE_KIND = "calendar-invite";
 const RSVP_KIND = "calendar-rsvp";
 
-// The subset of a Mail identity invites.ts needs — matches identity.ts's
-// (non-exported) MailIdentity shape structurally, so `currentMailIdentity()`'s
-// return value (which carries an extra signingPrivateKey field) is assignable
-// here without a cast.
+// The subset of system identity invites.ts needs.
 interface InviteIdentity {
   signingPubkey: string;
-  screenName: string;
+  screenName: string | null;
 }
 
 // The Mail-envelope JSON payload for a calendar-invite. Mirrors invite-card.ts's

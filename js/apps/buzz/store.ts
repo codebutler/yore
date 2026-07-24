@@ -94,17 +94,14 @@ export interface RoomListItem {
   count: number;
 }
 
-// What `../../identity.ts`'s `current()` actually returns once loaded — a
-// local, honest interface for that untyped-JS boundary (same posture as
-// mail/identity.ts's own MailIdentity). Only store.me()'s exposed surface;
-// internal store.ts code calls current() directly and stays implicit-any,
-// matching js/buzz/presence.ts's established convention for this same seam.
+// What `../../identity.ts`'s `current()` actually returns once loaded —
+// local, honest interface for that boundary. Only store.me()'s exposed
+// surface; internal store.ts code calls current() directly.
 export interface CurrentIdentity {
   signingPubkey: string;
   ecdhPubkey: string;
-  signingPublicKey: CryptoKey;
-  signingPrivateKey: CryptoKey;
-  ecdhPrivateKey: CryptoKey;
+  signingPrivateKey: Uint8Array;
+  ecdhPrivateKey: Uint8Array;
   screenName: string | null;
   profile: string;
   prefs: {
@@ -278,7 +275,7 @@ export function createBuzzStore(): BuzzStore {
     body: Body;
     ts: number;
     peerId: PeerTarget;
-    signingPrivateKey: CryptoKey;
+    signingPrivateKey: Uint8Array;
   }): Promise<void> {
     const payload = { msgId: opts.msgId, body: opts.body, ts: opts.ts };
     const sig = await sign(payload, opts.signingPrivateKey);

@@ -431,13 +431,26 @@
         {
           "path": "js/identity.ts",
           "title": "identity",
-          "blurb": "Identity: Ed25519 signing keypair + X25519 ECDH keypair, both held in IndexedDB across sessions.",
-          "exports": ["loadOrCreate", "setScreenName", "setProfile", "setPref", "current"]
+          "blurb": "Identity: one Nostr secp256k1 keypair (BIP-340 Schnorr), held in IndexedDB across sessions.",
+          "exports": [
+            "bytesToHex",
+            "hexToBytes",
+            "generateKeypair",
+            "loadOrCreate",
+            "setScreenName",
+            "setProfile",
+            "setPref",
+            "current",
+            "requireCurrent",
+            "signBytes",
+            "verifyBytes",
+            "ecdhSharedSecret"
+          ]
         },
         {
           "path": "js/identity-storage.ts",
           "title": "identity-storage",
-          "blurb": "Persistent storage for the cryptographic identity record (keypairs + the small bag of metadata `identity.js` hangs of…",
+          "blurb": "Persistent storage for the cryptographic identity record (Nostr secp key + the small bag of metadata `identity.ts` ha…",
           "exports": ["getIdentity", "setIdentity"]
         },
         {
@@ -1324,12 +1337,6 @@
           "title": "api",
           "blurb": "Shared send pipeline for Mail.",
           "exports": ["sendEnvelope"]
-        },
-        {
-          "path": "js/mail/identity.ts",
-          "title": "identity",
-          "blurb": "",
-          "exports": ["loadOrCreate", "current"]
         },
         {
           "path": "js/mail/net.ts",
@@ -2497,6 +2504,31 @@
             "MemVfs",
             "toAsyncVfs"
           ]
+        }
+      ]
+    },
+    {
+      "id": "js/nostr",
+      "label": "js/nostr",
+      "modules": [
+        {
+          "path": "js/nostr/audit.ts",
+          "title": "audit",
+          "blurb": "local audit log of Blossom (and future) media uploads.",
+          "exports": [
+            "recordUpload",
+            "listUploads",
+            "getUpload",
+            "markUploadDeleted",
+            "removeUploadRow",
+            "_resetAuditDbForTests"
+          ]
+        },
+        {
+          "path": "js/nostr/index.ts",
+          "title": "index",
+          "blurb": "system Nostr service entry.",
+          "exports": ["ensureNostr"]
         }
       ]
     },

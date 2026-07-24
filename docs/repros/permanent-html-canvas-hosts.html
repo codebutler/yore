@@ -1,0 +1,233 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>POC: nested layoutsubtree (WPT shape) + permanent desktop/window hosts</title>
+<!--
+  Nested html-in-canvas requires Chromium after main@{#1660605} (≈ Chrome 152).
+  Chrome 149 throws: NotSupportedError: Nested canvases are not supported.
+-->
+<style>
+  html, body { margin: 0; background: #111; color: #eee; font: 13px ui-monospace, monospace; }
+  #status { position: fixed; right: 8px; top: 8px; z-index: 99; background: #000c; padding: 8px;
+            white-space: pre-wrap; max-width: 48ch; }
+</style>
+<body>
+<pre id="status">…</pre>
+<script>
+  const lines = [];
+  const log = (m) => { lines.push(m); console.log(m); document.getElementById("status").textContent = lines.join("\n"); };
+  const draw = (ctx, el, x, y) => /** @type {any} */ (ctx).drawElementImage(el, x, y);
+  const frames = (n = 2) => new Promise((r) => { const s = () => n-- <= 0 ? r() : requestAnimationFrame(s); requestAnimationFrame(s); });
+
+  if (!("drawElementImage" in CanvasRenderingContext2D.prototype)) {
+    log("FAIL: drawElementImage missing — enable CanvasDrawElement");
+  } else (async () => {
+    log("UA hint: enable --enable-features=CanvasDrawElement");
+    log("Chrome: " + (navigator.userAgentData?.brands?.map(b => b.brand+b.version).join(",") || navigator.userAgent));
+
+    // ── 1. Detect nested support ──
+    {
+      const outer = document.createElement("canvas");
+      outer.setAttribute("layoutsubtree", "");
+      outer.width = 40; outer.height = 40;
+      document.body.appendChild(outer);
+      const inner = document.createElement("canvas");
+      inner.setAttribute("layoutsubtree", "");
+      inner.width = 20; inner.height = 20;
+      const d = document.createElement("div");
+      d.style.cssText = "width:20px;height:20px;background:#0f0";
+      inner.appendChild(d);
+      outer.appendChild(inner);
+      await frames(2);
+      let nestedOk = false, err = null;
+      try {
+        inner.getContext("2d").drawElementImage(d, 0, 0);
+        nestedOk = true;
+      } catch (e) {
+        err = e.name + ": " + e.message;
+      }
+      outer.remove();
+      log(nestedOk ? "NESTED API: supported" : "NESTED API: BLOCKED — " + err);
+      if (!nestedOk) {
+        log("Need Chromium ≥152 / after main@{#1660605}. Aborting nested POC.");
+        document.body.appendChild(document.getElementById("status"));
+        return;
+      }
+    }
+
+    // ── 2. Official WPT shape (nested inside a wrapper div) ──
+    {
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("layoutsubtree", "");
+      canvas.width = 200; canvas.height = 300;
+      canvas.style.cssText = "position:fixed;left:8px;top:8px;width:200px;height:300px;outline:1px solid #0f0";
+      document.body.appendChild(canvas);
+
+      const target = document.createElement("div");
+      target.id = "target";
+      target.style.cssText = "width:100px;height:300px";
+
+      const siblingA = document.createElement("div");
+      siblingA.style.cssText = "width:100px;height:100px;background:#0f0";
+
+      const nested = document.createElement("canvas");
+      nested.setAttribute("layoutsubtree", "");
+      nested.width = 100; nested.height = 100;
+      nested.style.cssText = "width:100px;height:100px;display:block";
+
+      const na = document.createElement("div");
+      na.style.cssText = "width:50px;height:50px;background:#00f";
+      const nb = document.createElement("div");
+      nb.style.cssText = "width:50px;height:50px;background:#0ff";
+      nested.append(na, nb);
+
+      const siblingB = document.createElement("div");
+      siblingB.style.cssText = "width:100px;height:100px;background:#ff0;position:relative;margin-top:-10px";
+
+      target.append(siblingA, nested, siblingB);
+      canvas.appendChild(target);
+
+      const nestedCtx = nested.getContext("2d");
+      const ctx = canvas.getContext("2d");
+      let nestedPainted = false;
+      nested.onpaint = () => {
+        nestedCtx.drawElementImage(na, 0, 0);
+        nestedCtx.drawElementImage(nb, 50, 50);
+        nestedPainted = true;
+      };
+
+      await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error("WPT-shape paint timeout")), 3000);
+        canvas.onpaint = () => {
+          clearTimeout(t);
+          if (!nestedPainted) reject(new Error("nested paint did not fire before outer"));
+          else {
+            ctx.drawElementImage(target, 100, 0);
+            resolve();
+          }
+        };
+        nested.requestPaint();
+        canvas.requestPaint();
+      });
+
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const px = (x, y) => {
+        const i = (y * canvas.width + x) * 4;
+        return [img.data[i], img.data[i+1], img.data[i+2], img.data[i+3]];
+      };
+      const eq = (a, b) => a.every((v, i) => v === b[i]);
+      const checks = [
+        ["empty 50,50", px(50, 50), [0,0,0,0]],
+        ["green siblingA 110,10", px(110, 10), [0,255,0,255]],
+        ["blue nestedA 125,125", px(125, 125), [0,0,255,255]],
+        ["cyan nestedB 175,175", px(175, 175), [0,255,255,255]],
+        ["yellow siblingB 150,250", px(150, 250), [255,255,0,255]],
+      ];
+      let ok = 0;
+      for (const [name, got, want] of checks) {
+        const pass = eq(got, want);
+        if (pass) ok++;
+        else log(`WPT fail ${name}: got ${got} want ${want}`);
+      }
+      log(`WPT nested shape: ${ok}/${checks.length} pixels OK (nestedPaint before outer: yes)`);
+      canvas.remove();
+    }
+
+    // ── 3. Permanent desktop + nested window host (our intended model) ──
+    {
+      const dpr = devicePixelRatio || 1;
+      const desk = document.createElement("canvas");
+      desk.setAttribute("layoutsubtree", "");
+      desk.style.cssText = "position:fixed;left:0;top:320px;width:480px;height:260px;outline:1px solid #ff0";
+      desk.width = Math.ceil(480 * dpr);
+      desk.height = Math.ceil(260 * dpr);
+      document.body.appendChild(desk);
+
+      const wallpaper = document.createElement("div");
+      wallpaper.style.cssText = `position:absolute;left:0;top:0;width:480px;height:260px;background:#1a3050`;
+      desk.appendChild(wallpaper);
+
+      // Nested window host — direct child of desk
+      const winHost = document.createElement("canvas");
+      winHost.setAttribute("layoutsubtree", "");
+      const wx = 60, wy = 40, ww = 240, wh = 140;
+      winHost.style.cssText = `position:absolute;left:${wx}px;top:${wy}px;width:${ww}px;height:${wh}px;display:block`;
+      winHost.width = Math.ceil(ww * dpr);
+      winHost.height = Math.ceil(wh * dpr);
+
+      const win = document.createElement("div");
+      win.style.cssText = `width:${ww}px;height:${wh}px;box-sizing:border-box;background:#f2f6fa;color:#243c78;border:2px solid #4a6aaa;border-radius:6px;padding:10px`;
+      win.innerHTML = "<b>Window</b><p>nested host</p>";
+      winHost.appendChild(win);
+      desk.appendChild(winHost);
+
+      const taskbar = document.createElement("div");
+      taskbar.style.cssText = "position:absolute;left:0;top:232px;width:480px;height:28px;background:#222;color:#ccc;line-height:28px;padding:0 8px";
+      taskbar.textContent = "taskbar";
+      desk.appendChild(taskbar);
+
+      let winPaints = 0, deskPaints = 0;
+      winHost.onpaint = () => {
+        winPaints++;
+        const ctx = winHost.getContext("2d");
+        ctx.reset();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const t = draw(ctx, win, 0, 0);
+        if (t) win.style.transform = t.toString();
+      };
+      desk.onpaint = () => {
+        deskPaints++;
+        const ctx = desk.getContext("2d");
+        ctx.reset();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        for (const c of desk.children) {
+          if (c.dataset.skip) continue;
+          const t = draw(ctx, c, c.offsetLeft || 0, c.offsetTop || 0);
+          if (t && c instanceof HTMLElement) c.style.transform = t.toString();
+        }
+      };
+
+      winHost.requestPaint();
+      desk.requestPaint();
+      await frames(4);
+
+      // Window-host bitmap = genie texture (no reparent)
+      const hostPx = winHost.getContext("2d").getImageData(8, 8, 1, 1).data;
+      const deskPx = desk.getContext("2d").getImageData(
+        Math.floor((wx + 8) * dpr), Math.floor((wy + 8) * dpr), 1, 1,
+      ).data;
+
+      // Snap for effect
+      const snap = document.createElement("canvas");
+      snap.width = winHost.width; snap.height = winHost.height;
+      snap.getContext("2d").drawImage(winHost, 0, 0);
+      const snapPx = snap.getContext("2d").getImageData(8, 8, 1, 1).data;
+
+      // Cube face = desk bitmap copy
+      const face = document.createElement("canvas");
+      face.width = desk.width; face.height = desk.height;
+      face.getContext("2d").drawImage(desk, 0, 0);
+
+      // Genie: skip window in desk paint → hole shows wallpaper
+      win.dataset.skip = "1"; // skip flag on wrong el — skip the HOST
+      winHost.dataset.skip = "1";
+      desk.requestPaint();
+      await frames(2);
+      const hole = desk.getContext("2d").getImageData(
+        Math.floor((wx + 8) * dpr), Math.floor((wy + 8) * dpr), 1, 1,
+      ).data;
+
+      log(`DESK+WIN: paints win=${winPaints} desk=${deskPaints}`);
+      log(`  winHost rgba=${[...hostPx].join(",")} ${hostPx[3] ? "OK" : "EMPTY"}`);
+      log(`  desk@win rgba=${[...deskPx].join(",")} ${deskPx[0] > 200 ? "WINDOW" : "?"}`);
+      log(`  snap copy rgba=${[...snapPx].join(",")} ${snapPx[3] ? "effect-ready" : "EMPTY"}`);
+      log(`  cube face ${face.width}x${face.height} from desk bitmap`);
+      log(`  skip-win hole rgba=${[...hole].join(",")} (expect wallpaper blue ~26,48,80)`);
+
+      desk.remove();
+    }
+
+    document.body.appendChild(document.getElementById("status"));
+    log("DONE");
+  })().catch((e) => log("FAIL " + (e.stack || e)));
+</script>
+</body>

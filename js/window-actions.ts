@@ -36,7 +36,14 @@ import { saveClusterOpenState } from "./window-manager/cluster.ts";
 import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
-import { isSupported as canHtmlCanvas } from "./html-canvas.ts";
+import { hostsEnabled, setWindowHostSkipped } from "./html-canvas.ts";
+import {
+  frameOf,
+  readFrame,
+  readFrameScreenRect,
+  frameScreenRectFromStyle,
+  writeFrame,
+} from "./window-frame.ts";
 import { animDuration } from "./anim-speed.ts";
 import {
   WINDOW_SEL,
@@ -102,20 +109,23 @@ function animateToTarget(
   targetRect: RectLike,
   opts: { onComplete?: () => void } = {},
 ) {
-  const transform = flipTransform(win.getBoundingClientRect(), targetRect);
+  // FLIP the frame box (host when hosted) — transforming the child inside a
+  // static host wouldn't move the painted host bitmap.
+  const box = frameOf(win);
+  const transform = flipTransform(box.getBoundingClientRect(), targetRect);
   const ms = animDuration(SHRINK_MS);
 
   win.dataset.animating = "1";
-  win.style.transformOrigin = "center";
-  win.style.transition = `transform ${ms}ms ease`;
-  void win.offsetHeight;
-  win.style.transform = transform;
+  box.style.transformOrigin = "center";
+  box.style.transition = `transform ${ms}ms ease`;
+  void box.offsetHeight;
+  box.style.transform = transform;
 
   setTimeout(() => {
     win.classList.add("minimized");
-    win.style.transform = "";
-    win.style.transition = "";
-    win.style.transformOrigin = "";
+    box.style.transform = "";
+    box.style.transition = "";
+    box.style.transformOrigin = "";
     delete win.dataset.animating;
     win.classList.remove("active");
     removeFromActiveStack(win);
@@ -130,18 +140,19 @@ function animateFromTarget(
   opts: { onComplete?: () => void } = {},
 ) {
   const ms = animDuration(SHRINK_MS);
-  win.style.transformOrigin = "center";
-  win.style.transition = "none";
-  win.style.transform = flipTransform(win.getBoundingClientRect(), targetRect);
-  void win.offsetHeight;
+  const box = frameOf(win);
+  box.style.transformOrigin = "center";
+  box.style.transition = "none";
+  box.style.transform = flipTransform(box.getBoundingClientRect(), targetRect);
+  void box.offsetHeight;
 
-  win.style.transition = `transform ${ms}ms ease`;
-  win.style.transform = "";
+  box.style.transition = `transform ${ms}ms ease`;
+  box.style.transform = "";
 
   setTimeout(() => {
-    win.style.transition = "";
-    win.style.transform = "";
-    win.style.transformOrigin = "";
+    box.style.transition = "";
+    box.style.transform = "";
+    box.style.transformOrigin = "";
     delete win.dataset.animating;
     if (opts.onComplete) opts.onComplete();
   }, ms);
@@ -155,26 +166,6 @@ function animateFromTarget(
 // overlapping warps would only muddy the effect). Returns false if the
 // snapshot couldn't be taken, so callers fall back to the FLIP.
 
-// An opaque stand-in laid over a window while it's being captured, so the
-// 2-frame capture-blank (the window detaches into an off-DOM canvas) is never
-// seen. Match the window's fill + corner radius so the cover reads as the
-// window itself momentarily losing its content, not a hole in the screen. Sits
-// just below the genie stage (z 90000) so the warp overlay draws on top of it.
-function makeWindowCover(win: Element, rect: RectLike) {
-  const cs = getComputedStyle(win);
-  let bg = cs.backgroundColor;
-  if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)") {
-    bg = "var(--bg-window)";
-  }
-  const cover = document.createElement("div");
-  cover.style.cssText =
-    `position:fixed;left:${rect.left}px;top:${rect.top}px;` +
-    `width:${rect.width}px;height:${rect.height}px;margin:0;pointer-events:none;` +
-    `z-index:89999;background:${bg};border-radius:${cs.borderRadius};` +
-    `box-shadow:${cs.boxShadow}`;
-  return cover;
-}
-
 async function genieMinimize(
   win: WindowEl,
   targetRect: DOMRect,
@@ -182,39 +173,26 @@ async function genieMinimize(
   onComplete: () => void,
 ) {
   const { runGenie } = await import("./window-effects/genie.ts");
-  const rect = win.getBoundingClientRect();
-  // captureWindow detaches the live window into an off-DOM canvas for two
-  // frames to settle a paint record — during which the window is NOT painted
-  // at its spot (the layoutsubtree canvas doesn't render its child), so the
-  // window would visibly blink out before the warp. Lay an opaque cover over
-  // the window's footprint first; the capture then blanks behind it, and the
-  // genie overlay (z 90000) is primed ON TOP of the cover before we drop it,
-  // so there's never a see-through gap.
-  const cover = makeWindowCover(win, rect);
-  document.body.appendChild(cover);
-  try {
-    const snapshot = await import("./html-canvas.ts").then((m) => m.captureWindow(win, { rect }));
-    if (!snapshot) return false;
-    // Stash the snapshot so restore can pour the SAME pixels back out of the
-    // dock without re-capturing (a re-capture would flash the full window).
-    win._genieSnapshot = snapshot;
-    await runGenie(win, targetRect, "minimize", {
-      snapshot,
-      // Hide the live window only once the overlay's opening frame is up, so it
-      // never blinks at full size before the warp. The overlay is already drawn
-      // (drawAt(0)) by the time this fires, so dropping the cover here reveals
-      // the overlay's pixel-perfect window, not a gap.
-      onPrimed: () => {
-        for (const m of members) m.style.visibility = "hidden";
-        cover.remove();
-      },
-    });
-  } finally {
-    cover.remove(); // safety net if onPrimed never fired (capture failed / threw)
-  }
+  // Host screen box — matches the captured host bitmap (not the child's
+  // DPR² getBoundingClientRect).
+  const rect = readFrameScreenRect(win);
+  const snapshot = await import("./html-canvas.ts").then((m) => m.captureWindow(win, { rect }));
+  if (!snapshot) return false;
+  win._genieSnapshot = snapshot;
+  await runGenie(win, targetRect, "minimize", {
+    snapshot,
+    rect,
+    onPrimed: () => {
+      for (const m of members) {
+        m.style.visibility = "hidden";
+        setWindowHostSkipped(m, true);
+      }
+    },
+  });
   for (const m of members) {
     m.classList.add("minimized");
     m.style.visibility = "";
+    setWindowHostSkipped(m, false);
     m.classList.remove("active");
     removeFromActiveStack(m);
     notifyWindowDeactivated(m);
@@ -229,24 +207,36 @@ async function genieRestore(
   members: WindowEl[],
   onComplete: () => void,
 ) {
-  // Reuse the snapshot captured at minimize — the window is display:none now,
-  // and capturing it requires it to be on-screen-visible (which would flash).
+  // Reuse the snapshot captured at minimize — pouring the same pixels back
+  // out avoids a flash while the live host is still display:none / skipped.
   const snapshot = win._genieSnapshot;
   if (!snapshot) return false; // FLIP-minimized or reloaded → caller falls back
   const { runGenie } = await import("./window-effects/genie.ts");
-  // Un-minimize but keep the live window invisible (laid out, not painted)
-  // until the genie finishes; the overlay shows the warp meanwhile.
+  // Un-minimize but keep the live window + host out of the composite until
+  // the genie finishes. Skipping host paint is load-bearing: a paint while
+  // win.visibility is hidden resets the host canvas to blank ("poof").
   for (const m of members) {
     m.classList.remove("minimized");
     m.style.visibility = "hidden";
+    setWindowHostSkipped(m, true);
   }
+  // Prefer the live host screen box once layout is back; fall back to the
+  // rect stashed on the snapshot (also a host box as of the minimize path).
+  const rect = () => {
+    const live = readFrameScreenRect(win);
+    if (live.width > 0 && live.height > 0) return live;
+    return snapshot.rect;
+  };
   await runGenie(win, targetRect, "restore", {
     snapshot,
-    rect: snapshot.rect,
+    rect,
     // Reveal the live window while the overlay still shows the final (full)
     // frame, then the overlay tears down — no gap.
     onFinish: () => {
-      for (const m of members) m.style.visibility = "";
+      for (const m of members) {
+        m.style.visibility = "";
+        setWindowHostSkipped(m, false);
+      }
     },
   });
   win._genieSnapshot = null;
@@ -613,8 +603,8 @@ export function minimizeWindow(winOrChild: unknown) {
     focusPrevious();
   };
 
-  // Genie warp when html-in-canvas is available; FLIP otherwise.
-  if (canHtmlCanvas()) {
+  // Genie when permanent hosts are up; FLIP otherwise.
+  if (hostsEnabled()) {
     win.dataset.animating = "1";
     genieMinimize(win, targetRect, animMembers, finishMinimize).then((ok) => {
       delete win.dataset.animating;
@@ -658,12 +648,23 @@ export function restoreWindow(winOrId: unknown) {
     if (m.dataset.userClosed) continue; // stay hidden across restore
     m.dataset.animating = "1";
     delete m.dataset.closed;
+    // Skip host paint BEFORE removing .minimized — otherwise syncVisibility
+    // reveals the host and a paint of the still-hidden window blanks it.
+    if (hostsEnabled()) setWindowHostSkipped(m, true);
     m.classList.remove("minimized");
   }
   bringToFront(win);
 
+  const clearHostSkip = (members: WindowEl[]) => {
+    for (const m of members) {
+      m.style.visibility = "";
+      if (hostsEnabled()) setWindowHostSkipped(m, false);
+    }
+  };
+
   if (!button) {
-    // No animation target; just unhide.
+    // No animation target; just unhide (and re-enable host paint).
+    clearHostSkip(cluster.filter((m) => !m.dataset.userClosed));
     for (const m of cluster) delete m.dataset.animating;
     return;
   }
@@ -685,16 +686,20 @@ export function restoreWindow(winOrId: unknown) {
   // The cluster loop above already removed .minimized (window now visible), so
   // hide it SYNCHRONOUSLY here — before genieRestore's async import resolves —
   // or it flashes at full size for a frame before the warp.
-  if (canHtmlCanvas() && win._genieSnapshot) {
+  if (hostsEnabled() && win._genieSnapshot) {
     for (const m of animMembers) m.style.visibility = "hidden";
     genieRestore(win, targetRect, animMembers, finishRestore).then((ok) => {
       if (!ok) {
-        for (const m of animMembers) m.style.visibility = "";
+        // Genie bailed — clear the skip so FLIP's live window is composited.
+        clearHostSkip(animMembers);
         flipRestore(animMembers, targetRect, finishRestore);
       }
     });
     return;
   }
+  // FLIP path (no snapshot / hosts off): if we set skip above for a hosts-on
+  // restore without a genie texture, drop it now or the window stays invisible.
+  clearHostSkip(animMembers);
   flipRestore(animMembers, targetRect, finishRestore);
 }
 
@@ -717,11 +722,11 @@ const MAXIMIZE_MS = 230;
 // scaling a captured snapshot on a transform, so the window's content doesn't
 // reflow-jank mid-resize. `applyGeometry` performs the real style/class change
 // (run while the live window is hidden, so it reflows to its final size
-// off-screen). Falls back to an instant apply when html-in-canvas is
-// unavailable or the snapshot can't be taken. Fire-and-forget.
+// off-screen). Falls back to an instant apply when hosts are off or the
+// snapshot can't be taken. Fire-and-forget.
 async function morphResize(win: WindowEl, applyGeometry: () => void) {
   const { captureWindow } = await import("./html-canvas.ts");
-  const fromRect = win.getBoundingClientRect();
+  const fromRect = readFrameScreenRect(win);
   const snap = await captureWindow(win, { rect: fromRect });
   if (!snap) {
     applyGeometry();
@@ -730,8 +735,12 @@ async function morphResize(win: WindowEl, applyGeometry: () => void) {
   }
   win.dataset.animating = "1";
   win.style.visibility = "hidden";
+  // Skip before geometry so the screen composite never shows the resized
+  // (still-hidden) host under the overlay. toRect comes from authored
+  // styles × DPR — paint can't refresh the hit-test matrix while skipped.
+  setWindowHostSkipped(win, true);
   applyGeometry();
-  const toRect = win.getBoundingClientRect();
+  const toRect = frameScreenRectFromStyle(win);
 
   const canvas = snap.canvas;
   canvas.style.cssText =
@@ -740,8 +749,8 @@ async function morphResize(win: WindowEl, applyGeometry: () => void) {
     `transform-origin:top left;pointer-events:none;z-index:90000;margin:0`;
   document.body.appendChild(canvas);
 
-  const sx = toRect.width / fromRect.width;
-  const sy = toRect.height / fromRect.height;
+  const sx = toRect.width / (fromRect.width || 1);
+  const sy = toRect.height / (fromRect.height || 1);
   const dx = toRect.left - fromRect.left;
   const dy = toRect.top - fromRect.top;
   const ms = animDuration(MAXIMIZE_MS);
@@ -754,6 +763,7 @@ async function morphResize(win: WindowEl, applyGeometry: () => void) {
   });
 
   win.style.visibility = "";
+  setWindowHostSkipped(win, false);
   delete win.dataset.animating;
   bringToFront(win);
   canvas.remove();
@@ -774,22 +784,19 @@ export function maximizeWindow(winEl: unknown) {
   // _preMaxRect already holds the original floating geometry, so don't
   // overwrite it with the snapped rect.
   if (!win.classList.contains("snapped")) {
-    win._preMaxRect = {
-      left: win.style.left,
-      top: win.style.top,
-      width: win.style.width,
-      height: win.style.height,
-    };
+    win._preMaxRect = { ...readFrame(win) };
   }
   win.classList.remove("snapped");
   delete win.dataset.snapRegion;
   const wa = workingArea();
   const apply = () => {
     win.classList.add("maximized");
-    win.style.left = wa.left + "px";
-    win.style.top = wa.top + "px";
-    win.style.width = wa.width + "px";
-    win.style.height = wa.height + "px";
+    writeFrame(win, {
+      left: wa.left,
+      top: wa.top,
+      width: wa.width,
+      height: wa.height,
+    });
     // On mobile we hide chrome and rely on cb-body's flex: 1 1 auto to fill
     // the window. applyHeight forces explicit pixel heights on inner
     // scroll/grid elements based on chrome offsets — but the cb-toolbar /
@@ -798,9 +805,9 @@ export function maximizeWindow(winEl: unknown) {
     // half-size. Skip it; flex layout sizes correctly without help.
     if (!isMobile() && typeof win.applyHeight === "function") win.applyHeight(wa.height);
   };
-  // Genie-style morph when html-in-canvas is available (desktop only); instant
+  // Warm-bitmap morph when permanent hosts are up (desktop only); instant
   // otherwise.
-  if (canHtmlCanvas() && !isMobile()) morphResize(win, apply);
+  if (hostsEnabled() && !isMobile()) morphResize(win, apply);
   else {
     apply();
     bringToFront(win);
@@ -814,7 +821,7 @@ export function unmaximizeWindow(winEl: unknown) {
     restoreWindowRect(win);
     win.classList.remove("maximized");
   };
-  if (canHtmlCanvas() && !isMobile()) morphResize(win, apply);
+  if (hostsEnabled() && !isMobile()) morphResize(win, apply);
   else apply();
 }
 
@@ -841,20 +848,17 @@ export function snapWindow(win: unknown, region: string) {
     return;
   }
   if (!w.classList.contains("snapped") && !w.classList.contains("maximized")) {
-    w._preMaxRect = {
-      left: w.style.left,
-      top: w.style.top,
-      width: w.style.width,
-      height: w.style.height,
-    };
+    w._preMaxRect = { ...readFrame(w) };
   }
   w.classList.remove("maximized");
   w.classList.add("snapped");
   w.dataset.snapRegion = region;
-  w.style.left = r.left + "px";
-  w.style.top = r.top + "px";
-  w.style.width = r.width + "px";
-  w.style.height = r.height + "px";
+  writeFrame(w, {
+    left: r.left,
+    top: r.top,
+    width: r.width,
+    height: r.height,
+  });
   if (!isMobile() && typeof w.applyHeight === "function") w.applyHeight(r.height);
   bringToFront(w);
 }
@@ -863,10 +867,12 @@ export function snapWindow(win: unknown, region: string) {
 // maximized/snapped. Shared by unmaximizeWindow + snap toggle-off.
 function restoreWindowRect(win: WindowEl) {
   const r: Partial<NonNullable<WindowEl["_preMaxRect"]>> = win._preMaxRect || {};
-  win.style.left = r.left || "";
-  win.style.top = r.top || "";
-  win.style.width = r.width || "";
-  win.style.height = r.height || "";
+  writeFrame(win, {
+    left: r.left || null,
+    top: r.top || null,
+    width: r.width || null,
+    height: r.height || null,
+  });
   if (typeof win.applyHeight === "function" && r.height) {
     win.applyHeight(parseFloat(r.height) || win.offsetHeight);
   }

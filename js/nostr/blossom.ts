@@ -6,6 +6,7 @@ import { loadOrCreate, requireCurrent, bytesToHex, signBytes, hexToBytes } from 
 import { recordUpload, markUploadDeleted, getUpload, type UploadAuditRow } from "./audit.ts";
 import { DEFAULT_BLOSSOM_SERVERS } from "./relays.ts";
 import { isMockNostrEnabled } from "./mock.ts";
+import { localOriginUpload } from "./local-upload.ts";
 
 const enc = new TextEncoder();
 
@@ -147,7 +148,20 @@ export async function blossomUpload(
       lastErr = e;
     }
   }
-  throw lastErr || new Error("Blossom upload failed on all servers");
+  // Escape hatch B — same-origin SW upload when every public Blossom host fails.
+  try {
+    const local = await localOriginUpload(blob, { sourceApp: opts.sourceApp, mime });
+    return {
+      sha256: local.sha256,
+      url: local.url,
+      server: local.server,
+      mime: local.mime,
+      size: local.size,
+      audit: local.audit,
+    };
+  } catch (e) {
+    throw lastErr || e || new Error("Blossom upload failed on all servers");
+  }
 }
 
 /** Delete a blob by audit row id (BUD-02 DELETE). Marks audit on success. */

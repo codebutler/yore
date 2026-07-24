@@ -20,6 +20,15 @@ test("mediaProxyUrl builds a same-origin query", () => {
   expect(u).toContain("url=");
 });
 
+test("parseNostrUri handles npub and note bech32", async () => {
+  const { parseNostrUri, encodeNpub } = await import("./ensure.ts");
+  const { generateKeypair } = await import("../identity.ts");
+  const { nostrPubkey } = generateKeypair();
+  const npub = encodeNpub(nostrPubkey);
+  expect(parseNostrUri("nostr:" + npub)?.pubkey).toBe(nostrPubkey);
+  expect(parseNostrUri(npub)?.pubkey).toBe(nostrPubkey);
+});
+
 test("mockInject stores events", () => {
   mockReset();
   mockInject({

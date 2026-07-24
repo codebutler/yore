@@ -14,3 +14,29 @@ export const DEFAULT_BLOSSOM_SERVERS: readonly string[] = [
   "https://cdn.satellite.earth",
   "https://blossom.primal.net",
 ];
+
+const RELAY_PREF_KEY = "cb.nostr.relays";
+
+/** Local override of bootstrap relays (also published as kind 10002). */
+export function userRelays(): string[] {
+  try {
+    const raw = localStorage.getItem(RELAY_PREF_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string") && parsed.length) {
+        return parsed;
+      }
+    }
+  } catch {
+    /* defaults */
+  }
+  return [...DEFAULT_RELAYS];
+}
+
+export function setUserRelays(urls: string[]): void {
+  const cleaned = urls.map((u) => String(u || "").trim()).filter(Boolean);
+  localStorage.setItem(
+    RELAY_PREF_KEY,
+    JSON.stringify(cleaned.length ? cleaned : [...DEFAULT_RELAYS]),
+  );
+}

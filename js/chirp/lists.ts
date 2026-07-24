@@ -305,3 +305,65 @@ export async function removeFromList(id: string, pubkey: string) {
   if (target.members.length === before) return;
   await saveLists(lists);
 }
+
+// Bookmarks — NIP-51 kind 10003 public bookmark set (event ids). Local
+// VFS mirror + publish on change so other Nostr clients see the same set.
+export const BOOKMARKS_PATH = "/Home/Library/Chirp/bookmarks.json";
+export const TOPIC_BOOKMARKS_CHANGED = "cb.chirp.bookmarks-changed";
+
+export async function getBookmarks(): Promise<string[]> {
+  try {
+    const blob = await readBlob(BOOKMARKS_PATH);
+    const arr: unknown = JSON.parse(await blob.text());
+    return Array.isArray(arr) ? (arr as string[]).filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveBookmarks(ids: string[]) {
+  await ensureDir();
+  const blob = new Blob([JSON.stringify(ids)], { type: "application/json" });
+  await write(BOOKMARKS_PATH, {
+    type: "file",
+    blob,
+    mime: "application/json",
+    size: blob.size,
+    origName: "bookmarks.json",
+  });
+  busEmit(TOPIC_BOOKMARKS_CHANGED, null);
+}
+
+export async function isBookmarked(eventId: string): Promise<boolean> {
+  return (await getBookmarks()).includes(eventId);
+}
+
+export async function bookmark(eventId: string) {
+  const list = await getBookmarks();
+  if (list.includes(eventId)) return;
+  list.push(eventId);
+  await saveBookmarks(list);
+  try {
+    const { publishBookmarks } = await import("./net.ts");
+    await publishBookmarks(list);
+  } catch (e) {
+    console.warn("[chirp] publish bookmarks failed:", e);
+  }
+}
+
+export async function unbookmark(eventId: string) {
+  const prev = await getBookmarks();
+  const list = prev.filter((id) => id !== eventId);
+  if (list.length === prev.length) return;
+  await saveBookmarks(list);
+  try {
+    const { publishBookmarks } = await import("./net.ts");
+    await publishBookmarks(list);
+  } catch (e) {
+    console.warn("[chirp] publish bookmarks failed:", e);
+  }
+}
+
+export async function setBookmarks(ids: string[]) {
+  await saveBookmarks([...new Set(ids.filter(Boolean))]);
+}

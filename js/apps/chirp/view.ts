@@ -44,7 +44,7 @@ import { now } from "../../time.ts";
 import { setLastReadTs } from "../../chirp/store.ts";
 import { getMedia, hasMedia, putMedia, type MediaRec } from "../../chirp/store.ts";
 import {
-  like as netLike,
+  react as netReact,
   post as netPost,
   reply as netReply,
   repost as netRepost,
@@ -56,6 +56,7 @@ import {
 import { sendDm, listMockDms } from "../../chirp/dm.ts";
 import { SUGGESTED_FOLLOWS } from "../../chirp/suggested-follows.ts";
 import { decodeNpubOrHex } from "../../nostr/ensure.ts";
+import { verifyNip05, type Nip05Status } from "../../nostr/nip05.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "../../chirp/media.ts";
 import {
   addToList,
@@ -70,6 +71,9 @@ import {
   unblock as doUnblock,
   mute as doMute,
   unmute as doUnmute,
+  bookmark as doBookmark,
+  unbookmark as doUnbookmark,
+  getBookmarks,
   type AuthorList,
 } from "../../chirp/lists.ts";
 import {
@@ -88,11 +92,15 @@ const TABS = [
   { value: "following", label: "Following" },
   { value: "firehose", label: "Network" },
   { value: "messages", label: "Messages" },
+  { value: "bookmarks", label: "Bookmarks" },
   { value: "lists", label: "Lists" },
   { value: "search", label: "Search" },
   { value: "notifications", label: "Notifications" },
   { value: "profile", label: "Profile" },
 ];
+
+/** NIP-25 reaction picker contents (+ is the default like). */
+const REACTION_EMOJIS = ["+", "❤️", "😂", "🔥", "👍", "🎉"] as const;
 
 // Linkify token regex — a mention/hashtag not preceded by a word char.
 const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
@@ -180,6 +188,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   const dmPeer = signal<string | null>(null);
   const dmDraft = signal("");
   const dmVersion = signal(0);
+  const bookmarksVersion = signal(0);
+  const bookmarkIds = signal<string[]>([]);
+
+  async function refreshBookmarks(): Promise<void> {
+    bookmarkIds.set(await getBookmarks());
+    bookmarksVersion.set(bookmarksVersion.get() + 1);
+  }
+  void refreshBookmarks();
 
   let returnView = "following";
 
@@ -373,6 +389,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     if (!target) return card;
     const id = target.id;
     const likeColor = computed(() => (store.likedByMe(id) ? accent(1) : fg(0.6)));
+    const bookmarked = signal(false);
+    void getBookmarks().then((ids) => bookmarked.set(ids.includes(id)));
     card.child(
       new Box()
         .flexRow()
@@ -395,10 +413,41 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             "heart",
             computed(() => String(store.likeCount(id))),
             likeColor,
-          ).onClick(async () => {
-            if (store.likedByMe(id)) return; // one like
-            await netLike(id, target.author);
+          ).onClick((e) => {
+            const items: MenuItem[] = REACTION_EMOJIS.map((emoji) => ({
+              label: emoji === "+" ? "+ Like" : emoji,
+              action: async () => {
+                if (emoji === "+" && store.likedByMe(id)) return;
+                await netReact(id, target.author, emoji);
+              },
+            }));
+            openMenu({ x: e.left, y: e.bottom, items });
           }),
+        )
+        .child(
+          (() => {
+            const bmColor = computed(() => (bookmarked.get() ? accent(1) : fg(0.6)));
+            return new Box()
+              .inlineFlex()
+              .items("center")
+              .gap(4)
+              .padX(4)
+              .padY(2)
+              .cursor("var(--cursor-pointer)")
+              .bindStyle("color", bmColor)
+              .hover((s) => s.color(fg(0.9)))
+              .child(new Icon("bookmark").w(16).h(16))
+              .onClick(async () => {
+                if (bookmarked.get()) {
+                  await doUnbookmark(id);
+                  bookmarked.set(false);
+                } else {
+                  await doBookmark(id);
+                  bookmarked.set(true);
+                }
+                await refreshBookmarks();
+              });
+          })(),
         )
         .child(
           (() => {
@@ -779,7 +828,19 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .flexCol()
             .minW(0)
             .child(new Bold(name).size("1.2em"))
-            .child(new Span("@" + shortPubkey(pk)).opacity(0.55)),
+            .child(new Span("@" + shortPubkey(pk)).opacity(0.55))
+            .child(
+              (() => {
+                const nip05 = prof?.nip05;
+                if (!nip05) return new Box();
+                const badge = signal<string>(nip05);
+                void verifyNip05(pk, nip05).then((st: Nip05Status) => {
+                  if (st === "verified") badge.set("✓ " + nip05);
+                  else if (st === "failed") badge.set("✗ " + nip05);
+                });
+                return new Span().opacity(0.7).size(12).bindText(badge).mT(2);
+              })(),
+            ),
         ),
     );
     if (prof && prof.bio)
@@ -976,6 +1037,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     searchResults.set(local);
     searchStatusShown.set(true);
     searchStatus.set("Searching the network…");
+    const localCount = local.length;
     await netSearch(q, {
       onResult: (ev: ChirpEvent) => {
         if (token !== searchToken) return;
@@ -985,11 +1047,16 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       },
     });
     if (token !== searchToken) return;
-    searchStatus.set(
-      shown.size
-        ? `${shown.size} ${shown.size === 1 ? "result" : "results"}`
-        : "No matching posts found.",
-    );
+    const netOnly = shown.size - localCount;
+    if (!shown.size) {
+      searchStatus.set("No matching posts found (local cache; network search may be unsupported).");
+    } else if (netOnly > 0) {
+      searchStatus.set(`${shown.size} result${shown.size === 1 ? "" : "s"} (local + network)`);
+    } else {
+      searchStatus.set(
+        `${shown.size} local result${shown.size === 1 ? "" : "s"} (network search empty or unsupported)`,
+      );
+    }
   }
 
   const searchView = viewShell("search")
@@ -1314,6 +1381,21 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       ),
   );
 
+  // ---- Bookmarks (NIP-51 kind 10003) ----------------------------------------
+  const bookmarksView = viewShell("bookmarks").child(
+    feedWithEmpty(
+      computed(() => {
+        bookmarksVersion.get();
+        store.eventsVersion.get();
+        const ids = new Set(bookmarkIds.get());
+        return [...store.knownEvents.values()]
+          .filter((ev) => ids.has(ev.id) && ev.kind === "post")
+          .sort((a, b) => b.ts - a.ts);
+      }),
+      "No bookmarks yet — tap the bookmark icon on a post.",
+    ),
+  );
+
   // ---- Shared bits ----------------------------------------------------------
   function backButton(onClick: () => void): Box {
     return new Box()
@@ -1387,6 +1469,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     } else if (t === "lists") {
       openListId.set(null);
       refreshLists();
+    } else if (t === "bookmarks") {
+      void refreshBookmarks();
     } else if (t === "search") {
       queueMicrotask(() => searchInput.focus());
     }
@@ -1400,6 +1484,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .child(followingView)
     .child(firehoseView)
     .child(messagesView)
+    .child(bookmarksView)
     .child(listsView)
     .child(listFeedView)
     .child(searchView)

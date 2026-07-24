@@ -1,13 +1,18 @@
 // js/nostr/ensure.ts — NDK singleton (or mock pool). Lazy; not at desktop boot.
 
 import { loadOrCreate, requireCurrent, bytesToHex, signBytes, hexToBytes } from "../identity.ts";
-import { DEFAULT_RELAYS } from "./relays.ts";
+import { userRelays } from "./relays.ts";
 import { createMockPool, isMockNostrEnabled, type MockPool, type MockNostrEvent } from "./mock.ts";
-import { nip19 as nip19Raw } from "../../vendor/nostr-tools/nostr-tools.mjs";
+import { nip19 as nip19Raw, nip21 as nip21Raw } from "../../vendor/nostr-tools/nostr-tools.mjs";
 
 const nip19 = nip19Raw as {
   npubEncode: (hex: string) => string;
   decode: (s: string) => { type: string; data: unknown };
+};
+
+const nip21 = nip21Raw as {
+  parse: (uri: string) => { uri: string; value: string; decoded: { type: string; data: unknown } };
+  test: (value: string) => boolean;
 };
 
 export type { MockNostrEvent };
@@ -125,7 +130,7 @@ async function buildNdk(): Promise<NostrHandle> {
   const signer = new NDKPrivateKeySigner(me.nostrPrivKey);
   const cacheAdapter = new NDKCacheAdapterDexie({ dbName: "cb-ndk-cache" });
   const ndk = new NDK({
-    explicitRelayUrls: [...DEFAULT_RELAYS],
+    explicitRelayUrls: userRelays(),
     signer,
     cacheAdapter,
     enableOutboxModel: true,
@@ -238,6 +243,38 @@ export function decodeNpubOrHex(input: string): string | null {
     if (d.type === "npub" && typeof d.data === "string") return d.data;
     if (d.type === "nprofile" && d.data && typeof d.data === "object" && "pubkey" in d.data) {
       return (d.data as { pubkey: string }).pubkey;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Parse a NIP-21 `nostr:` URI into a pubkey and/or note id. */
+export function parseNostrUri(raw: string): { pubkey?: string; noteId?: string } | null {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  try {
+    let decoded: { type: string; data: unknown };
+    if (/^nostr:/i.test(s) && nip21.test(s)) {
+      decoded = nip21.parse(s).decoded;
+    } else {
+      // Bare bech32 (npub1… / note1… / nevent1…)
+      decoded = nip19.decode(s.replace(/^nostr:/i, ""));
+    }
+    if (decoded.type === "npub" && typeof decoded.data === "string") {
+      return { pubkey: decoded.data };
+    }
+    if (decoded.type === "note" && typeof decoded.data === "string") {
+      return { noteId: decoded.data };
+    }
+    if (decoded.type === "nprofile" && decoded.data && typeof decoded.data === "object") {
+      const pk = (decoded.data as { pubkey?: string }).pubkey;
+      if (pk) return { pubkey: pk };
+    }
+    if (decoded.type === "nevent" && decoded.data && typeof decoded.data === "object") {
+      const id = (decoded.data as { id?: string }).id;
+      if (id) return { noteId: id };
     }
   } catch {
     return null;

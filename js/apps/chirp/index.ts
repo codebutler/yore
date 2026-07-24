@@ -14,7 +14,7 @@ import {
   TOPIC_LISTS_CHANGED,
   TOPIC_MUTES_CHANGED,
 } from "../../chirp/lists.ts";
-import { decodeNpubOrHex } from "../../nostr/ensure.ts";
+import { decodeNpubOrHex, parseNostrUri } from "../../nostr/ensure.ts";
 import { createChirpStore } from "./store.ts";
 import { buildChirpView, type ChirpViewHandle } from "./view.ts";
 
@@ -130,6 +130,18 @@ export function create() {
     async openUrl(url: string) {
       await app.show();
       const u = String(url || "");
+      // NIP-21 nostr:… / bare bech32
+      if (/^nostr:/i.test(u) || /^(npub|note|nevent|nprofile)1/i.test(u)) {
+        const parsed = parseNostrUri(u);
+        if (parsed?.noteId) {
+          app.active()?.openThread?.(parsed.noteId);
+          return;
+        }
+        if (parsed?.pubkey) {
+          app.active()?.openProfileByPk(parsed.pubkey);
+          return;
+        }
+      }
       // chirp:dm?pk= / chirp:dm?npub=
       const dm = /(?:[?&](?:pk|npub)=)([A-Za-z0-9]+)/.exec(u);
       if (/^chirp:dm/i.test(u) || /[?&]dm=1/.test(u)) {

@@ -1,6 +1,6 @@
 # Vendored nostr-tools — provenance
 
-Vendored by `vendor/build.sh` on 2026-07-24T17:41:15.846Z.
+Vendored by `vendor/build.sh` on 2026-07-24T17:57:52.055Z.
 
 **Do not hand-edit `nostr-tools.mjs` — re-run `vendor/build.sh`.**
 

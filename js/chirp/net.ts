@@ -14,7 +14,7 @@ import {
   getLastReadTs,
   setLastReadTs,
 } from "./store.ts";
-import { getBlocks, getFollows, setFollows, TOPIC_BLOCKS_CHANGED } from "./lists.ts";
+import { getBlocks, getFollows, setFollows, setBookmarks, TOPIC_BLOCKS_CHANGED } from "./lists.ts";
 import { on as busOn } from "../bus.ts";
 import {
   NIP,
@@ -27,11 +27,18 @@ import {
   buildContacts,
   buildMuteList,
   buildMetadata,
+  buildBookmarkList,
+  buildRelayList,
   contactsFromNote,
+  bookmarksFromNote,
 } from "./nip.ts";
 import { sanitizeProfile } from "./protocol.ts";
 import type { ChirpEvent, ProfileEvent, RosterEntry } from "../apps/chirp/store.js";
 import type { MediaRec } from "./store.ts";
+import { setUserRelays } from "../nostr/relays.ts";
+
+/** Cap on public Network sample events accepted per session start. */
+const NETWORK_SAMPLE_CAP = 40;
 
 export interface NetHooks {
   onEvent: (ev: ChirpEvent) => void;
@@ -64,6 +71,13 @@ async function ingestNote(note: NostrNote): Promise<void> {
     if (me && note.pubkey === me.signingPubkey) {
       const pks = contactsFromNote(note);
       await setFollows(pks.map((pubkey) => ({ pubkey })));
+    }
+    return;
+  }
+  if (note.kind === NIP.BOOKMARK_LIST) {
+    const me = current();
+    if (me && note.pubkey === me.signingPubkey) {
+      await setBookmarks(bookmarksFromNote(note));
     }
     return;
   }
@@ -105,7 +119,17 @@ export async function start(h: NetHooks): Promise<void> {
   const baseFilters: import("../nostr/ensure.ts").NostrFilter[] = [
     {
       authors: [me.signingPubkey],
-      kinds: [NIP.TEXT, NIP.REPOST, NIP.REACTION, NIP.METADATA, NIP.CONTACTS, NIP.DELETE],
+      kinds: [
+        NIP.TEXT,
+        NIP.REPOST,
+        NIP.REACTION,
+        NIP.METADATA,
+        NIP.CONTACTS,
+        NIP.DELETE,
+        NIP.BOOKMARK_LIST,
+        NIP.MUTE_LIST,
+        NIP.RELAY_LIST,
+      ],
       limit: 200,
     },
     { "#p": [me.signingPubkey], kinds: [NIP.TEXT, NIP.REPOST, NIP.REACTION], limit: 100 },
@@ -117,10 +141,22 @@ export async function start(h: NetHooks): Promise<void> {
       limit: 300,
     });
   }
-  // Network sample — throttled public kind:1
-  baseFilters.push({ kinds: [NIP.TEXT], limit: 40 });
-
   unsubs.push(handle.subscribe(baseFilters, (ev) => void ingestNote(ev)));
+
+  // Network sample — separate throttled public kind:1 subscription.
+  let networkLeft = NETWORK_SAMPLE_CAP;
+  const followSet = new Set(followPks);
+  unsubs.push(
+    handle.subscribe([{ kinds: [NIP.TEXT], limit: NETWORK_SAMPLE_CAP }], (ev) => {
+      if (followSet.has(ev.pubkey) || ev.pubkey === me.signingPubkey) {
+        void ingestNote(ev);
+        return;
+      }
+      if (networkLeft <= 0) return;
+      networkLeft -= 1;
+      void ingestNote(ev);
+    }),
+  );
 
   // Seed roster from follows (Nostr has no live presence).
   hooks.onRoster?.(follows.map((f) => ({ pubkey: f.pubkey, screenName: f.screenName })));
@@ -199,8 +235,17 @@ export async function reply(
 }
 
 export async function like(targetId: string, targetAuthor: string): Promise<ChirpEvent> {
+  return react(targetId, targetAuthor, "+");
+}
+
+/** NIP-25 reaction — content is "+" (like) or an emoji. */
+export async function react(
+  targetId: string,
+  targetAuthor: string,
+  content = "+",
+): Promise<ChirpEvent> {
   if (!handle) handle = await ensureNostr();
-  const note = await handle.publish(buildReaction(targetId, targetAuthor));
+  const note = await handle.publish(buildReaction(targetId, targetAuthor, content));
   const ev = noteToChirpEvent(note)!;
   await putMyEvent(ev);
   await putSeen(ev);
@@ -250,7 +295,9 @@ export async function publishProfile(raw: {
   picture?: string;
   nip05?: string;
   website?: string;
+  links?: string[];
   avatarBlob?: Blob;
+  avatar?: { hash: string; mime?: string };
 }): Promise<ProfileEvent> {
   if (!handle) handle = await ensureNostr();
   let picture = raw.picture;
@@ -260,11 +307,21 @@ export async function publishProfile(raw: {
       mime: raw.avatarBlob.type,
     });
     picture = up.url;
+  } else if (raw.avatar?.hash) {
+    const local = await getMedia(raw.avatar.hash);
+    if (local?.blob) {
+      const up = await blossomUpload(local.blob, {
+        sourceApp: "chirp",
+        mime: raw.avatar.mime || local.mime,
+      });
+      picture = up.url;
+    }
   }
+  const website = raw.website || (raw.links && raw.links[0]) || undefined;
   const sanitized = sanitizeProfile({
     name: raw.name,
     bio: raw.bio,
-    links: raw.website ? [raw.website] : [],
+    links: raw.links || (website ? [website] : []),
   });
   const note = await handle.publish(
     buildMetadata({
@@ -290,6 +347,18 @@ export async function publishFollows(pubkeys: string[]): Promise<void> {
 export async function publishMutes(pubkeys: string[]): Promise<void> {
   if (!handle) handle = await ensureNostr();
   await handle.publish(buildMuteList(pubkeys));
+}
+
+export async function publishBookmarks(eventIds: string[]): Promise<void> {
+  if (!handle) handle = await ensureNostr();
+  await handle.publish(buildBookmarkList(eventIds));
+}
+
+/** Publish NIP-65 kind 10002 and persist local bootstrap override. */
+export async function publishRelayList(urls: string[]): Promise<void> {
+  setUserRelays(urls);
+  if (!handle) handle = await ensureNostr();
+  await handle.publish(buildRelayList(urls));
 }
 
 /** Resolve media for display — local IDB blob, else remote URL via COEP proxy. */
@@ -360,16 +429,22 @@ export async function searchNetwork(
   onResult?: (e: ChirpEvent) => void,
 ): Promise<ChirpEvent[]> {
   if (!handle) handle = await ensureNostr();
-  const notes = await handle.query([{ kinds: [NIP.TEXT], search: q, limit: 50 }]);
-  const out: ChirpEvent[] = [];
-  for (const n of notes) {
-    const ev = noteToChirpEvent(n);
-    if (ev) {
-      out.push(ev);
-      onResult?.(ev);
+  try {
+    const notes = await handle.query([{ kinds: [NIP.TEXT], search: q, limit: 50 }]);
+    const out: ChirpEvent[] = [];
+    for (const n of notes) {
+      const ev = noteToChirpEvent(n);
+      if (ev) {
+        out.push(ev);
+        onResult?.(ev);
+      }
     }
+    return out;
+  } catch (e) {
+    // NIP-50 unsupported / relay error — degrade silently; UI already shows local hits.
+    console.warn("[chirp] network search degraded:", e);
+    return [];
   }
-  return out;
 }
 
 export { getLastReadTs, setLastReadTs, now };

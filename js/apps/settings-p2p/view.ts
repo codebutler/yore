@@ -1,5 +1,5 @@
-// Settings → P2P — Nostr section (npub, Blossom upload audit + delete);
-// Trystero prefs placeholder for later.
+// Settings → P2P — Nostr section (npub, NIP-65 relays, Blossom upload audit
+// + delete); Trystero prefs placeholder for later.
 
 import {
   Window,
@@ -8,6 +8,7 @@ import {
   Bold,
   Button,
   EmptyState,
+  TextArea,
   signal,
   computed,
   each,
@@ -17,7 +18,9 @@ import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
 import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
 import { ensureNostr } from "../../nostr/ensure.ts";
-import { confirmDialog } from "../../dialog.ts";
+import { userRelays, setUserRelays } from "../../nostr/relays.ts";
+import { buildRelayList } from "../../chirp/nip.ts";
+import { confirmDialog, alertDialog } from "../../dialog.ts";
 
 export interface P2pSettingsView {
   refresh(): Promise<void>;
@@ -42,6 +45,7 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
   const status = signal("");
   const npubHint = signal("loading…");
   const blossomHint = signal(blossomServers().join(", "));
+  const relaysDraft = signal(userRelays().join("\n"));
   const empty = computed(() => rows.get().length === 0);
 
   async function refresh(): Promise<void> {
@@ -55,6 +59,29 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
       console.warn("[settings-p2p]", e);
     }
     blossomHint.set(blossomServers().join(", "));
+    relaysDraft.set(userRelays().join("\n"));
+  }
+
+  async function onSaveRelays(): Promise<void> {
+    const urls = relaysDraft
+      .get()
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!urls.length) {
+      await alertDialog("Add at least one wss:// relay URL.");
+      return;
+    }
+    try {
+      setUserRelays(urls);
+      const h = await ensureNostr();
+      await h.publish(buildRelayList(urls));
+      status.set("Published relay list (NIP-65 kind 10002).");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      status.set("Relay publish failed: " + msg);
+    }
+    await refresh();
   }
 
   async function onDelete(row: UploadAuditRow): Promise<void> {
@@ -118,6 +145,20 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
   each(rows, uploadRow, listHost);
   listHost.child(new EmptyState("No uploads yet.").bindVisible(empty));
 
+  const relaysInput = new TextArea()
+    .rows(4)
+    .placeholder("wss://relay.example.com\n(one per line)")
+    .onInput((v: string) => relaysDraft.set(v));
+  // Seed once; refresh() also rewrites the signal — bindValue isn't available
+  // for two-arg TextArea, so set initial via a microtask after mount.
+  queueMicrotask(() => {
+    try {
+      (relaysInput as { value?: (v: string) => unknown }).value?.(relaysDraft.get());
+    } catch {
+      /* */
+    }
+  });
+
   const root = new Window(cx.chrome)
     .flexCol()
     .gap(12)
@@ -125,6 +166,15 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
     .child(sectionLabel("Nostr"))
     .child(new Span().text("Public id (npub)").opacity(0.75).size(12))
     .child(new Box().child(new Span().bindText(npubHint).size(12)))
+    .child(new Span().text("Relays (NIP-65)").opacity(0.75).size(12))
+    .child(
+      new Span()
+        .opacity(0.65)
+        .size(11)
+        .text("Bootstrap + published kind 10002 list. One wss:// URL per line."),
+    )
+    .child(relaysInput)
+    .child(new Button("Save & publish relays").onClick(() => void onSaveRelays()))
     .child(new Span().text("Blossom servers").opacity(0.75).size(12))
     .child(new Span().opacity(0.65).size(11).bindText(blossomHint))
     .child(new Span().text("Blossom uploads").opacity(0.75).size(12))
@@ -132,7 +182,9 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
       new Span()
         .opacity(0.75)
         .size(12)
-        .text("Audit log of media uploaded from this desktop. Delete is best-effort per server."),
+        .text(
+          "Audit log of media uploaded from this desktop (Blossom or same-origin fallback). Delete is best-effort per server.",
+        ),
     )
     .child(listHost)
     .child(new Span().opacity(0.7).size(11).bindText(status))

@@ -1,5 +1,13 @@
 import { test, expect } from "bun:test";
-import { noteToChirpEvent, buildTextNote, buildReaction, NIP, contactsFromNote } from "./nip.ts";
+import {
+  noteToChirpEvent,
+  buildTextNote,
+  buildReaction,
+  buildBookmarkList,
+  buildRelayList,
+  NIP,
+  contactsFromNote,
+} from "./nip.ts";
 import type { NostrNote } from "../nostr/ensure.ts";
 
 function note(over: Partial<NostrNote> & { kind: number }): NostrNote {
@@ -46,6 +54,41 @@ test("buildTextNote + reaction shapes", () => {
   const r = buildReaction("eid", "author");
   expect(r.kind).toBe(7);
   expect(r.content).toBe("+");
+});
+
+test("emoji reactions map to kind reaction; + stays like", () => {
+  const like = noteToChirpEvent(
+    note({
+      kind: NIP.REACTION,
+      content: "+",
+      tags: [
+        ["e", "eid"],
+        ["p", "pk"],
+      ],
+    }),
+  );
+  expect(like?.kind).toBe("like");
+  const emoji = noteToChirpEvent(
+    note({
+      kind: NIP.REACTION,
+      content: "🔥",
+      tags: [
+        ["e", "eid"],
+        ["p", "pk"],
+      ],
+    }),
+  );
+  expect(emoji?.kind).toBe("reaction");
+  expect(emoji?.content).toBe("🔥");
+});
+
+test("buildBookmarkList + buildRelayList shapes", () => {
+  const b = buildBookmarkList(["aa".repeat(32)]);
+  expect(b.kind).toBe(NIP.BOOKMARK_LIST);
+  expect(b.tags[0]).toEqual(["e", "aa".repeat(32)]);
+  const r = buildRelayList(["wss://relay.example"]);
+  expect(r.kind).toBe(NIP.RELAY_LIST);
+  expect(r.tags[0]).toEqual(["r", "wss://relay.example"]);
 });
 
 test("contactsFromNote extracts p tags", () => {

@@ -98,16 +98,26 @@ export function noteToChirpEvent(note: NostrNote): ChirpEvent | null {
   if (note.kind === NIP.REACTION) {
     const target = tagValues(note.tags, "e")[0];
     if (!target) return null;
-    // Treat "+" / empty / ❤ as like; ignore other emoji for the like counter
-    // (Phase 4 emoji UI can broaden this).
     const c = note.content || "+";
-    if (c !== "+" && c !== "" && c !== "❤" && c !== "❤️") return null;
+    // "+" / empty / heart → like counter; other emoji → reaction events.
+    if (c === "+" || c === "" || c === "❤" || c === "❤️") {
+      return {
+        id: note.id,
+        kind: "like",
+        author: note.pubkey,
+        ts: note.created_at * 1000,
+        target,
+        content: c || "+",
+        tags: note.tags,
+      };
+    }
     return {
       id: note.id,
-      kind: "like",
+      kind: "reaction",
       author: note.pubkey,
       ts: note.created_at * 1000,
       target,
+      content: c,
       tags: note.tags,
     };
   }
@@ -224,6 +234,28 @@ export function buildMuteList(pubkeys: string[]) {
     content: "",
     tags: pubkeys.map((pk) => ["p", pk]),
   };
+}
+
+export function buildBookmarkList(eventIds: string[]) {
+  return {
+    kind: NIP.BOOKMARK_LIST,
+    content: "",
+    tags: eventIds.map((id) => ["e", id]),
+  };
+}
+
+export function buildRelayList(urls: string[]) {
+  // NIP-65: ["r", url, "read"|"write"|""]
+  return {
+    kind: NIP.RELAY_LIST,
+    content: "",
+    tags: urls.map((u) => ["r", u]),
+  };
+}
+
+export function bookmarksFromNote(note: NostrNote): string[] {
+  if (note.kind !== NIP.BOOKMARK_LIST) return [];
+  return tagValues(note.tags, "e");
 }
 
 export function buildMetadata(profile: {

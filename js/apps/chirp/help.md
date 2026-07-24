@@ -20,12 +20,26 @@ throttled sample of public notes (not your default landing tab).
 Cards uses **Chat (live)** → Buzz and **Message** → Chirp DM so the two
 never share one ambiguous button.
 
+## Reactions & bookmarks
+
+The heart button opens a **NIP-25** reaction picker (`+` is the default like;
+emoji reactions are published the same way). **Bookmark** saves a note to your
+NIP-51 bookmark set (kind 10003) and the Bookmarks tab.
+
+## NIP-05
+
+Edit Profile accepts a `name@domain` NIP-05 address. Profiles show a verified
+badge when `/.well-known/nostr.json` resolves to your pubkey (checked via the
+media proxy under COEP).
+
 ## Media
 
-Attach images/video/audio from the composer. Uploads go to a Blossom server
-(BUD-02) with a signed kind-24242 auth event. Display under COEP uses the
-service worker `/media-proxy`. Settings → **P2P** lists uploads and can
-request delete (best-effort per server — mirrors may remain).
+Attach images/video/audio from the composer. Uploads prefer a Blossom server
+(BUD-02) with a signed kind-24242 auth event; if every public host fails, Chirp
+falls back to a same-origin SW upload (`/media-upload`) so attach still works
+(weaker interop). Display under COEP uses `/media-proxy`. Settings → **P2P**
+lists uploads and can request delete (best-effort per server — mirrors may
+remain).
 
 ## Delete
 
@@ -38,8 +52,14 @@ global erasure.
 Mute publishes a NIP-51 mute list by default (portable across Nostr clients).
 Block stays local and rejects that author in your feeds.
 
-## Relays
+## Relays & deep links
 
-Ordinary Nostr relays + NIP-65 outbox. There is no peer “be a relay” mode
-and no pc-only relay product. Trystero is still used by Buzz/collab/games —
-not by Chirp’s feed.
+Ordinary Nostr relays + NIP-65 outbox. Edit/publish your kind **10002** list
+in Settings → P2P. There is no peer “be a relay” mode. `nostr:` / `npub1` /
+`note1` / `nevent1` links open in Chirp (NIP-21). Trystero is still used by
+Buzz/collab/games — not by Chirp’s feed.
+
+## Search
+
+Search checks the local cache first, then asks relays (NIP-50). If relays
+don’t support search, you still see local hits.

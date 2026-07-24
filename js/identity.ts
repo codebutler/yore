@@ -175,7 +175,7 @@ export async function verifyBytes(
 /**
  * secp256k1 ECDH shared secret (32-byte x-coordinate) between our priv
  * and a peer's x-only pubkey. Used by Buzz invite sealing; Chirp DMs
- * use NIP-44 via NDK instead.
+ * use NIP-44 (Buzz invites) or NDK messages (Chirp DMs) instead.
  */
 export async function ecdhSharedSecret(
   ourPrivKey: Uint8Array,

@@ -1,5 +1,5 @@
 {
-  "$comment": "tcpip.wasm is NOT copied from node_modules — it is a locally source-rebuilt artifact carrying the pc#433 bridge-teardown fix (bun patch can't carry a binary wasm). Rebuild it with vendor/tcpip/build-wasm.sh; see vendor/tcpip/WASM-PATCH.md.",
+  "$comment": "tcpip.wasm is NOT copied from node_modules — locally source-rebuilt (pc#433 / pc#714); see WASM-PATCH.md + build-wasm.sh. @tcpip/dhcp is likewise source-patched for DHCPINFORM (js-patches/ + dhcp-overlay/ + build-js.sh; see JS-PATCH.md) — vendor/build.sh copies the overlay over node_modules before bundling so a plain re-vendor keeps the fix.",
   "packages": ["tcpip", "@tcpip/dhcp", "@tcpip/dns", "@tcpip/v86"],
   "expects": ["createStack", "createDhcp", "createDns", "createV86NetworkStream"],
   "tsNoCheck": true

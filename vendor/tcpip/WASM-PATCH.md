@@ -2,15 +2,18 @@
 
 `vendor/tcpip.wasm` is **NOT** the pristine wasm shipped in the `tcpip` npm
 package. It is rebuilt from upstream source with fixes for real bugs, the
-same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts. The
-JS bundle (`vendor/tcpip/tcpip.mjs`) is mostly upstream; the one local
-addition is `Stack.disableRouterAdvertisements()` which calls the wasm export
-`pc_ra_disable` (settings-network "Enable Router Advertisements" toggle).
+same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts.
 
-Six patches are baked in: the pc#433 bridge-teardown leak, three pc#714
-guest-egress fixes (TUN-forward Ethernet headroom, `LWIP_IP_ACCEPT_UDP_PORT`,
-forwarded-checksum zeroing), and IPv6 dual-stack enablement (0006) plus
-Router Advertisements (0007).
+The JS bundle (`vendor/tcpip/tcpip.mjs`) is produced by `vendor/build.sh`
+(with the `@tcpip/dhcp` INFORM overlay — see `JS-PATCH.md`). After bundling,
+`build.sh` also binds `Stack.disableRouterAdvertisements()` → the wasm export
+`pc_ra_disable` (settings-network "Enable Router Advertisements" toggle). That
+binding is asserted on every rebundle so it can't silently drop.
+
+Six patches are baked into the wasm: the pc#433 bridge-teardown leak, three
+pc#714 guest-egress fixes (TUN-forward Ethernet headroom,
+`LWIP_IP_ACCEPT_UDP_PORT`, forwarded-checksum zeroing), and IPv6 dual-stack
+enablement (0006) plus Router Advertisements (0007).
 
 ## The bug (pc#433)
 

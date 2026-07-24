@@ -386,8 +386,22 @@
         {
           "path": "js/html-canvas.ts",
           "title": "html-canvas",
-          "blurb": "html-in-canvas — live-DOM rasterization primitive.",
-          "exports": ["isSupported", "captureElement", "captureWindow"]
+          "blurb": "html-in-canvas — permanent nested canvas hosts for system effects.",
+          "exports": [
+            "isSupported",
+            "isNestedSupported",
+            "hostsEnabled",
+            "screenHost",
+            "windowHostOf",
+            "wrapWindow",
+            "disposeWindowHost",
+            "installDesktopHost",
+            "setWindowHostSkipped",
+            "setWindowHostBitmapFrozen",
+            "captureDesktopHost",
+            "captureElement",
+            "captureWindow"
+          ]
         },
         {
           "path": "js/icon-glyph.ts",
@@ -731,6 +745,22 @@
             "maximizeWindow",
             "unmaximizeWindow",
             "snapWindow"
+          ]
+        },
+        {
+          "path": "js/window-frame.ts",
+          "title": "window-frame",
+          "blurb": "Window frame geometry — the positioned box a `.tk-window` occupies on the desktop.",
+          "exports": [
+            "WIN_HOST_CLASS",
+            "frameOf",
+            "isHosted",
+            "readFrame",
+            "readFramePx",
+            "readFrameComputedPx",
+            "readFrameScreenRect",
+            "frameScreenRectFromStyle",
+            "writeFrame"
           ]
         },
         {

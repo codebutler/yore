@@ -17,12 +17,19 @@
 #                               tsNoCheck prepends `// @ts-nocheck`
 #                               to the bundled output (opt-in).
 #
-# Behavioral patches to upstream packages: use `bun patch <pkg>` to
-# open a working copy, edit, then `bun patch --commit <pkg>` to write
-# patches/<pkg>+<ver>.patch and add `patchedDependencies` to
-# package.json. Patches are auto-applied on every `bun install` — the
-# bundle picks them up on the next vendor/build.sh run. Prefer this
-# over post-bundle sed against minified output.
+# Behavioral patches to upstream packages: use `bun patch <pkg>` ONLY when
+# the published package ships readable (unminified) source. Edit, then
+# `bun patch --commit <pkg>` to write patches/<pkg>+<ver>.patch and add
+# `patchedDependencies` to package.json. Patches auto-apply on every
+# `bun install` so the next vendor/build.sh run picks them up.
+#
+# NEVER bun-patch (or hand-edit) a minified dist blob — the diff is
+# unreviewable and silently bitrots on the next upstream bump. If the
+# package only publishes minified output, clone the tagged upstream
+# source, patch the TypeScript/JS source, rebuild, and vendor the
+# result (see vendor/tcpip/JS-PATCH.md + build-js.sh for @tcpip/dhcp,
+# and vendor/tcpip/WASM-PATCH.md for the wasm analogue). Do NOT
+# post-process the bundled .mjs with sed either — that loses on re-vendor.
 #
 # Doesn't touch sub-vendors that don't ship a build.json — vendor/doom
 # (emscripten WASM build) keeps its own build script.
@@ -64,6 +71,19 @@ for build_json in */build.json; do
   [[ -f "$subdir/entry.mjs" ]] || die "$subdir missing entry.mjs"
 
   out="$subdir/$name.mjs"
+
+  # Source-rebuilt JS overlays (readable upstream .ts patches → rebuilt dist).
+  # Mirrors the tcpip.wasm pattern: bun install would otherwise give us the
+  # pristine npm package, so copy our overlay over node_modules before bundling.
+  # See vendor/tcpip/JS-PATCH.md. Rebuild the overlay with
+  # `bash vendor/tcpip/build-js.sh --no-bundle`.
+  if [[ "$subdir" == "tcpip" && -d "$subdir/dhcp-overlay" ]]; then
+    dest="node_modules/@tcpip/dhcp/dist"
+    [[ -d "$dest" ]] || die "tcpip dhcp overlay present but $dest missing — run bun install first"
+    log "applying $subdir/dhcp-overlay → $dest (source-patched @tcpip/dhcp)"
+    cp "$subdir/dhcp-overlay/"* "$dest/"
+  fi
+
   # A subvendor may ship its own build.mjs (programmatic Bun.build) when the
   # default CLI bundle can't express its needs — e.g. y-codemirror, which keeps
   # yjs + CodeMirror core EXTERNAL (rewritten to the sibling vendor bundles) so
@@ -122,6 +142,37 @@ for build_json in */build.json; do
       die "$out missing export: $sym"
     fi
   done
+
+  # tcpip: the dhcp-overlay INFORM handler must survive the bundle. A
+  # re-vendor that somehow skipped the overlay would silently regress to
+  # throwing on DHCPINFORM (Windows guests).
+  #
+  # Also bind Stack.disableRouterAdvertisements → wasm `pc_ra_disable`
+  # (settings-network RA toggle; see vendor/tcpip/WASM-PATCH.md §0007).
+  # Not a behavioral patch of upstream JS — a one-line binding to our wasm
+  # export. Re-applied here so a plain `vendor/build.sh tcpip` can't drop it.
+  if [[ "$subdir" == "tcpip" ]]; then
+    if ! grep -q 'case"INFORM"' "$out"; then
+      die "$out missing DHCP INFORM handler — re-run: bash vendor/tcpip/build-js.sh"
+    fi
+    if ! grep -q 'disableRouterAdvertisements' "$out"; then
+      python3 - "$out" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+t = p.read_text()
+old = "this.#t=Number(setInterval(()=>{n.exports.process_queued_packets(),n.exports.process_timeouts()},100))"
+new = old + ";this.disableRouterAdvertisements=()=>{try{n.exports.pc_ra_disable()}catch{}}"
+if old not in t:
+    sys.exit("tcpip.mjs: RA-disable anchor not found — Stack.#d shape changed?")
+p.write_text(t.replace(old, new, 1))
+PY
+      log "bound Stack.disableRouterAdvertisements → pc_ra_disable"
+    fi
+    if ! grep -q 'disableRouterAdvertisements' "$out"; then
+      die "$out missing disableRouterAdvertisements — RA toggle binding failed"
+    fi
+  fi
 
   # Optional "copy": prebuilt assets pulled verbatim from node_modules
   # that ship self-contained and don't go through entry.mjs — e.g.
@@ -190,6 +241,23 @@ vendor/build.sh
     }).join('');
     fs.writeFileSync('$subdir/LICENSE', licenses.trim() + '\\n');
   "
+
+  # tcpip carries source-rebuilt artifacts beyond the plain npm bundle — point
+  # readers at the patch docs (SOURCE.md itself is regenerated above).
+  if [[ "$subdir" == "tcpip" ]]; then
+    cat >> "$subdir/SOURCE.md" <<'EOF'
+
+## Local source patches (not plain npm)
+
+- **wasm:** `tcpip.wasm` is rebuilt from upstream C with lwIP fixes — see
+  `WASM-PATCH.md` + `build-wasm.sh` + `wasm-patches/`.
+- **JS (`@tcpip/dhcp`):** DHCPINFORM/DECLINE support is a TypeScript source
+  patch, not a minified `bun patch` — see `JS-PATCH.md` + `build-js.sh` +
+  `js-patches/` + `dhcp-overlay/`. `vendor/build.sh` applies the overlay
+  before bundling.
+
+EOF
+  fi
 
   log "$name done — $(wc -c < "$out") bytes"
 done

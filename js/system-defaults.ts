@@ -25,7 +25,7 @@ import { SITE_ROOT } from "./net-web/config.ts";
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned).
-const DESKTOP_SEED_VERSION = 23;
+const DESKTOP_SEED_VERSION = 24;
 const DESKTOP_SEED_VERSION_KEY = "cb.desktop-seed-version";
 const QUICKLAUNCH_SEED_VERSION = 10;
 const QUICKLAUNCH_SEED_VERSION_KEY = "cb.quicklaunch-seed-version";
@@ -49,12 +49,14 @@ const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = "cb.type-migration-version";
 
 // Default icons for the desktop's main (top-right) section, in auto-flow
-// order: Home, Amp, Buzz, Butler, codebutler.com, GitHub.
-// PC, Network and Trash are NOT seeded — the desktop renderer stamps them
-// as built-in DOM-only icons (PC/Network lead the main section; Trash
-// owns the bottom band). Explicit `icon` on each entry so they
-// don't inherit from the resolved target (fragile: Home resolves to
-// a folder root with no icon; an app's category may move under /Apps).
+// order after the built-ins: Amp, Buzz, Butler, codebutler.com, GitHub.
+// PC, Home, Network and Trash are NOT seeded — the desktop renderer stamps
+// them as built-in DOM-only icons (PC/Network/Home lead the main section;
+// Trash owns the bottom band). Home used to be a VFS alias at
+// /Home/Desktop/Home, which made Filer show a phantom "Home" when browsing
+// Desktop (and let the alias be moved to /Home/Home). Explicit `icon` on
+// each entry so they don't inherit from the resolved target (fragile: an
+// app's category may move under /Apps).
 //
 // `kind: 'shortcut'` writes a .desktop-style record whose URL target
 // pops out into the user's real browser via file-opener (not the
@@ -64,7 +66,6 @@ const TYPE_MIGRATION_VERSION_KEY = "cb.type-migration-version";
 // and wrap responsively; see js/desktop/section-layout.js). Dragging an
 // icon gives it a saved x/y and pins it there.
 const DESKTOP_ITEMS = [
-  { kind: "alias", name: "Home", target: "/Home", icon: "px-home", ordinal: 1 },
   {
     kind: "alias",
     name: "Amp",
@@ -662,6 +663,22 @@ async function migrateTypes() {
   }
 }
 
+// Drop a leftover "/Home/Home" alias that pointed at /Home — residue from
+// when Home was a Desktop VFS alias and got moved (or dropped) up a level.
+// Filer then rendered a phantom Home folder inside Home. Safe every boot:
+// only removes the self-alias, never a real user folder of that name.
+async function cleanupPhantomHomeAlias() {
+  const entry = await stat("/Home/Home").catch(() => null);
+  if (!entry) return;
+  if (entry.type === "alias" && entry.target === "/Home") {
+    try {
+      await remove("/Home/Home");
+    } catch (err) {
+      console.warn("[system-defaults] phantom Home alias cleanup failed:", err);
+    }
+  }
+}
+
 // Run after initVFS() so the target folders exist. Idempotent and
 // version-gated — safe to call on every boot.
 export async function seedSystemDefaults() {
@@ -677,4 +694,5 @@ export async function seedSystemDefaults() {
   await seedDocuments();
   await seedGames();
   await reconcileDesktop();
+  await cleanupPhantomHomeAlias();
 }

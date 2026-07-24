@@ -12,17 +12,17 @@ LAN router for attached guests (Linux, Machines / v86).
 
 - Set this host's static IPv4 address and subnet mask.
 - Set this host's static IPv6 ULA and prefix length (must be `/64` for SLAAC).
-- **Enable Router Advertisements** — when on, the bridge emits ICMPv6 RAs so
-  guests can SLAAC under the prefix and install a default route via this
-  gateway.
 - Set the DNS servers used to resolve names.
 
-## DHCP
+## LAN
 
-- **Enable DHCP Server** — when on, guests can obtain IPv4 leases from this
-  host (option 3/6/54 point at the gateway).
-- Configure the DHCP address range and DNS records.
-- Check attached ports, host services, and current leases.
+Guest addressing and what this router offers on the LAN:
+
+- **Enable DHCP Server** — guests can obtain IPv4 leases (option 3/6/54 point
+  at the gateway). Configure the address range below.
+- **Enable Router Advertisements** — the bridge emits ICMPv6 RAs so guests can
+  SLAAC under the IPv6 prefix and install a default route via this gateway.
+- Manage DNS records, host services, attached ports, and current leases.
 
 ## Internet
 

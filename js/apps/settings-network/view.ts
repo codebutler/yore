@@ -360,23 +360,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       ),
     )
     .child(
-      groupBox("IPv6 address")
-        .child(
-          alignedRows([
-            ["IP address:", ip6Input],
-            ["Subnet prefix length:", prefix6Input],
-          ]),
-        )
-        .child(checkRow(raCheck, "Enable Router Advertisements"))
-        .child(
-          new Span()
-            .size(11)
-            .color(fg(0.55))
-            .mT(2)
-            .text(
-              "This host is the LAN router. With RAs on, guests SLAAC under the prefix and install a default route via this gateway.",
-            ),
-        ),
+      groupBox("IPv6 address").child(
+        alignedRows([
+          ["IP address:", ip6Input],
+          ["Subnet prefix length:", prefix6Input],
+        ]),
+      ),
     )
     .child(
       groupBox("DNS server addresses").child(
@@ -387,7 +376,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       ),
     );
 
-  // ── DHCP tab ──
+  // ── LAN tab (guest addressing: DHCPv4 + IPv6 RAs) ──
 
   const dnsRecordsArea = new TextArea()
     .rows(3)
@@ -559,7 +548,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(leasesTbody);
 
-  const dhcpPanel = new Box()
+  const lanPanel = new Box()
     .flexCol()
     .gap(8)
     .grow()
@@ -567,8 +556,21 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padT(8)
     .padX(12)
     .padB(0)
-    .bindVisible(computed(() => tab.get() === "dhcp"))
-    .child(checkRow(dhcpServerCheck, "Enable DHCP Server"))
+    .bindVisible(computed(() => tab.get() === "lan"))
+    .child(
+      groupBox("Guest addressing")
+        .child(checkRow(dhcpServerCheck, "Enable DHCP Server"))
+        .child(checkRow(raCheck, "Enable Router Advertisements"))
+        .child(
+          new Span()
+            .size(11)
+            .color(fg(0.55))
+            .mT(2)
+            .text(
+              "How guests get addresses on this LAN: DHCPv4 leases, and/or IPv6 SLAAC from Router Advertisements (default route via this gateway).",
+            ),
+        ),
+    )
     .child(
       groupBox("DHCP server").child(
         alignedRows([
@@ -812,7 +814,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       new Tabs(
         [
           { value: "general", label: "General" },
-          { value: "dhcp", label: "DHCP" },
+          { value: "lan", label: "LAN" },
           { value: "internet", label: "Internet" },
         ],
         tab,
@@ -823,7 +825,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .padB(0),
     )
     .child(generalPanel)
-    .child(dhcpPanel)
+    .child(lanPanel)
     .child(internetPanel)
     .child(btnRow)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));

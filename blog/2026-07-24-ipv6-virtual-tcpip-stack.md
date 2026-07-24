@@ -120,7 +120,8 @@ optional DHCPv4 server, optional Router Advertisements. The radios came out;
 calls a tiny wasm export (`pc_ra_disable`) through a one-line hook on
 `tcpip.mjs` — the first intentional edit to that bundle, because the stack
 keeps the wasm instance private and there was no other way to stop the bridge's
-auto-started RAs without a recycle lie.
+auto-started RAs without a recycle lie. Guest addressing (DHCP + RA) lives on
+a **LAN** tab next to each other; General is only who this router is.
 
 ## Lessons
 

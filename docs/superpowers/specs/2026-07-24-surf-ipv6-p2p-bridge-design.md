@@ -16,9 +16,18 @@ Copied into the implementation plan — do not re-open without updating both doc
 - One `proxy` object per app through **M7** (not `proxies[]`).
 - Addressing **H2** under `fdcb:0000:0009::/48` + human DNS; verify with `matches` on accept.
 - Identity **namespaced** now (`net-fs` / `ed25519`); unify is a separate project.
-- DNS names **global** (`alice.surf.internal`) through **M7**; pubkey-literal escape hatch.
+- **DNS labels = `name-<fullkey>`** (32-hex pubkey). The name is **display-only** and
+  ignored for resolution; the key alone selects identity / AAAA. Bare
+  `alice.surf.internal` does **not** resolve. Forms:
+  `http://alice-a1b2…cdef.surf.internal/`, `surf://alice-a1b2…cdef/`,
+  plus raw `[v6]` and optional `<fullkey>.pk.surf.internal`.
+- **Discovery stays lobby through M7.** Net-web exposes a single
+  `resolvePeer(pubkey) → peerId | null` seam (lobby/`findPeerByPubkey` behind
+  it today). Gateway/proxy never reads the roster. **Pubkey rendezvous**
+  (`joinRoom(f(pubkey))`, Hyperswarm-style) is a later net-web swap under
+  that seam — not part of M1–M7.
 - Termination = **prefix divert** (sink, never wan0), not per-peer `tcp.listen`.
-- HTTP :80/:8080 through **M7**; Sharing/Mail/SOCKS/TLS are **M8+**.
+- HTTP :80/:8080 through **M7**; Sharing/Mail/SOCKS/TLS/rendezvous are **M8+**.
 - Divert approach: sink dest ∈ cb6 `/48` and terminate TCP in JS by
   reusing/extracting the wan slirp TCP state machine — never wan0, never
   per-peer `tcp.listen`.
@@ -194,10 +203,12 @@ Surf site on a public gateway” product, not the guest-LAN story.
    (same shape as `scripting:`) loads handlers on first guest connect.
    See **Proxy plugins via manifests** below.
 
-4. **DNS** — gateway resolver stays authoritative for `*.internal`;  
-   zones and name→key sources come from plugin declarations (e.g.
-   Server’s `surf.internal` → net-web roster). No A record required through
-   M7 (AAAA-only is fine on a dual-stack guest).
+4. **DNS** — gateway resolver stays authoritative for `*.internal`;
+   zones come from plugin declarations (e.g. Server’s `surf.internal`).
+   Labels are **`{display}-{fullkey}`**; resolution parses the 32-hex
+   suffix and ignores the display prefix (no roster). Bare hostnames do
+   not resolve. Optional `<fullkey>.pk.<zone>` is equivalent without a
+   display prefix. No A record required through M7 (AAAA-only is fine).
 
 5. **Control panel** — TCP/IP or owning app toggle per binding (default
    on when vnet + the plugin’s backend are up).
@@ -258,8 +269,8 @@ proxy?: {
   listen: { port: number; protocol: string }[];
   /** Optional DNS zone contributed to the gateway resolver. */
   dns?: {
-    zone: string; // e.g. "surf.internal" → alice.surf.internal
-    // Name→pubkey comes from the module (roster), not the manifest.
+    zone: string; // e.g. "surf.internal"
+    // Labels: "{display}-{32hex}" — display ignored; key selects AAAA.
   };
   /**
    * Lazy load — must work WITHOUT launching the app window / create().
@@ -282,9 +293,12 @@ export interface ProxyConn {
 export interface ProxyModule {
   /** Handle one accepted guest connection (HTTP parse, 9P, …). */
   handleConnection(conn: ProxyConn): Promise<void>;
-  /** Optional: names for dns.zone (hostname → pubkey). */
+  /**
+   * Optional convenience listing for Settings / share sheets
+   * (`{display}-{pubkey}` labels). Not required for DNS resolution —
+   * the gateway parses the key from the query name.
+   */
   listDnsNames?(): { name: string; pubkey: string }[];
-  /** Optional: live updates so the resolver can drop stale AAAA. */
   onDnsNamesChanged?(fn: () => void): () => void;
 }
 ```
@@ -335,12 +349,13 @@ export const manifest = {
 ```
 
 ```ts
-// js/net-web/proxy.ts — leaf-ish; may import client/lobby, not apps/*
-import { fetchPage, fetchPost, getServers, onServersChanged } from "./index.ts";
+// js/net-web/proxy.ts — leaf-ish; may import client, not apps/*
+import { fetchPage, fetchPost } from "./index.ts";
+// fetchPage → resolvePeer(pubkey) inside client (lobby today; rendezvous later)
 
 export async function handleConnection(conn: ProxyConn): Promise<void> {
-  const req = await readHttpRequest(conn.socket); // local helper
-  // …
+  const req = await readHttpRequest(conn.socket);
+  // conn.peerKey is the full key (from v6 verify / DNS label) — not a roster hint
   if (req.method === "GET" || req.method === "HEAD") {
     const page = await fetchPage(conn.peerKey, req.path, req.query);
     await writeHttpResponse(conn.socket, page);
@@ -352,15 +367,23 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   }
 }
 
+// Optional: share-sheet / Settings labels only
 export function listDnsNames() {
   return getServers()
-    .filter((s) => s.hostname)
-    .map((s) => ({ name: s.hostname, pubkey: s.pubkey }));
+    .filter((s) => s.hostname && s.pubkey)
+    .map((s) => ({
+      name: `${s.hostname}-${s.pubkey}`.toLowerCase(),
+      pubkey: s.pubkey,
+    }));
 }
+```
 
-export function onDnsNamesChanged(fn: () => void) {
-  return onServersChanged(fn);
-}
+Example guest URLs:
+
+```text
+http://alice-a1b2c3d4e5f6789012345678abcdef01.surf.internal/blog
+http://a1b2c3d4e5f6789012345678abcdef01.pk.surf.internal/blog
+http://[fdcb:9:…]/blog
 ```
 
 HTTP semantics stay in the plugin (not the shared service):
@@ -433,8 +456,8 @@ a separate plugin.)
 
 ### Failure modes
 
-- Peer not in roster → DNS NXDOMAIN / connect fail (don’t hang the guest).
-- Trystero offline → same as Surf today; plugin surfaces 503.
+- Bad / truncated key in DNS label → NXDOMAIN (don’t hang the guest).
+- Peer unreachable via `resolvePeer` (lobby miss today) → 503/504 from plugin.
 - Path traversal / huge bodies → reuse net-web host limits inside the plugin.
 - Guest clears AAAA-only DNS → RA + DNS advertise IPv6 resolvers (shared).
 - Plugin module throws → shared layer closes the socket; don’t take down vnet.
@@ -510,10 +533,10 @@ Authoritative task list + checkboxes:
 | **M2** Plugin registry | `AppManifest.proxy` + port table + lazy `loadProxy` |
 | **M3** Prefix divert | Guest TCP to cb6 dest ↔ host duplex; never wan0 |
 | **M4** Dispatch | Accept → decode → plugin `handleConnection` |
-| **M5** DNS zones | Plugin zones answer AAAA (machinery + tests) |
-| **M6** Surf HTTP | Server + `net-web/proxy` serves peer pages |
+| **M5** DNS zones | `name-<fullkey>.<zone>` → AAAA (key parsed; no roster) |
+| **M6** Surf HTTP | Server + `net-web/proxy` + `resolvePeer` seam |
 | **M7** Guest + Settings | Real guest demo; bindings in TCP/IP settings |
-| **M8** More plugins | Sharing/9P, Mail, SOCKS, TLS (follow-up PRs) |
+| **M8** Follow-ups | Sharing/9P, Mail, SOCKS, TLS; **pubkey rendezvous** under `resolvePeer` |
 
 ## Resolved questions
 
@@ -521,9 +544,11 @@ Authoritative task list + checkboxes:
 2. Unify identities first? → **No**; namespace now; Eric’s unify is separate.
 3. Divert vs per-addr listen → **Prefix divert**; terminate via wan/slirp-style
    TCP SM extracted for the cb6 sink (M3).
-4. Global vs pairwise DNS → **Global** `alice.surf.internal` + `.pk.` escape hatch.
+4. DNS naming → **`name-<fullkey>`**; name display-only; bare hostname does not resolve.
 5. Server vs synthetic net-web → **Server** owns the declaration.
 6. `proxy` vs `proxies[]` → **One `proxy`** object per app through M7.
+7. Decouple lobby now? → **No for M1–M7.** Add `resolvePeer(pubkey)` seam;
+   keep lobby behind it; **rendezvous later** (separate / M8+) without redoing cb6.
 
 ## References
 

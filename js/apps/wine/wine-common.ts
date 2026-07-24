@@ -154,6 +154,8 @@ export interface WineExports {
   menu_open_hwnd?(): number;
   menu_open_top?(): number;
   menu_open_hover?(): number;
+  /** Hit-test an open dropdown at a guest-desktop point; updates hover index. */
+  menu_hover_from_point?(sx: number, sy: number): number;
   menu_bar_item_x?(hwnd: number, top: number): number;
   menu_paint_dropdown?(hwnd: number, top: number, x: number, y: number, hover: number): void;
   menu_dropdown_height?(hwnd: number, top: number): number;

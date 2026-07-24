@@ -73,6 +73,17 @@ function makeDomTarget(extra) {
 // SDL1's glue reads) resolve in global scope.
 self.window = self;
 self.screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 };
+// SDL1's lookupKeyCodeForEvent reads KeyboardEvent.DOM_KEY_LOCATION_RIGHT to
+// distinguish left/right modifiers. KeyboardEvent isn't defined in workers
+// (Window-only), so without this stub every non-A–Z key — and, once the
+// keyboardMap holds one, every blur-driven unpress — throws ReferenceError
+// inside SDL_PollEvent and the guest never sees another keystroke.
+self.KeyboardEvent = self.KeyboardEvent || {
+  DOM_KEY_LOCATION_STANDARD: 0,
+  DOM_KEY_LOCATION_LEFT: 1,
+  DOM_KEY_LOCATION_RIGHT: 2,
+  DOM_KEY_LOCATION_NUMPAD: 3,
+};
 self.document = makeDomTarget({
   getElementById: () => null,
   querySelector: () => null,
@@ -240,8 +251,13 @@ self.Audio = function () {
 // ───────────────────────── input injection ───────────────────────────────────
 // MouseEvent/KeyboardEvent aren't constructable in a worker; dispatch generic
 // Events carrying the fields SDL1's handlers read. DOSBox binds ALL mouse events
-// (incl. mouseup) on the canvas; keyboard goes to keyboardListeningElement,
-// which we set to the canvas at boot.
+// (incl. mouseup) on the canvas; keyboard goes to keyboardListeningElement ||
+// document (we leave the default — document — and dispatch keys there).
+//
+// NEVER Object.assign `target:` onto a synthetic Event — Event.prototype.target
+// is getter-only, so assign THROWS mid-flight (Chromium) and the rest of the
+// fields never land; the empty catch around input then swallows every keystroke.
+// Same footgun executor-worker.ts already documents; dispatchEvent sets target.
 let offscreen = null;
 function injectMouse(d) {
   const x = d.fx != null && offscreen ? Math.round(d.fx * offscreen.width) : d.x || 0;
@@ -266,7 +282,6 @@ function injectMouse(d) {
     metaKey: !!d.meta,
     deltaY: d.deltaY || 0,
     detail: d.detail || 0,
-    target: offscreen,
     view: self.window,
     relatedTarget: null,
     preventDefault: __noop,
@@ -289,8 +304,9 @@ function makeKeyEvent(type, d, charCode) {
     altKey: !!d.alt,
     metaKey: !!d.meta,
     view: self.window,
-    target: offscreen,
     getModifierState: () => false,
+    preventDefault: __noop,
+    stopPropagation: __noop,
   });
   return ev;
 }
@@ -438,7 +454,12 @@ self.onmessage = async (e) => {
     case "input":
       try {
         m.ev === "key" ? injectKey(m) : injectMouse(m);
-      } catch {}
+      } catch (err) {
+        self.postMessage({
+          type: "err",
+          text: "input: " + ((err && err.message) || err),
+        });
+      }
       break;
     case "rescan":
       try {

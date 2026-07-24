@@ -3,6 +3,7 @@ title: "IPv6 finally lands in the virtual TCP/IP stack"
 date: 2026-07-24
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f93e8-d8d6-7f55-8418-1ee68f16a363
+pr: https://github.com/codebutler/pc/pull/744
 tags: [networking, ipv6, lwip, wasm, wisp, vnet]
 summary: >
   The guest LAN and wan0 uplink were IPv4-only by design. Dual-stack meant

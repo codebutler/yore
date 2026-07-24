@@ -1,0 +1,87 @@
+diff --git a/vendor/wine-assembly/lib/renderer-input.js b/vendor/wine-assembly/lib/renderer-input.js
+index cb75f2d6..da2f8a66 100644
+--- a/vendor/wine-assembly/lib/renderer-input.js
++++ b/vendor/wine-assembly/lib/renderer-input.js
+@@ -669,6 +669,17 @@ function installInputHandlers(R) {
+       this._draggingWin.pendingY = (canvasY - this._draggingWin.offsetY) | 0;
+       return;
+     }
++    // Menu mode owns mouse move (mirrors mousedown's menu-open early return).
++    // Dropdown floats often sit outside the owning window's rect, so the
++    // WM_MOUSEMOVE window loop below cannot track them; bar-switch + row
++    // highlight live in menu_hover_from_point instead.
++    {
++      const weMenu = this.wasm && this.wasm.exports;
++      if (weMenu && weMenu.menu_open_hwnd && (weMenu.menu_open_hwnd() | 0) !== 0) {
++        this.handleMenuHover(canvasX, canvasY);
++        return;
++      }
++    }
+     // If a window has mouse capture, route all moves to it regardless of position.
+     // Works for both renderer-known windows and WAT-native child controls
+     // (listbox thumb drag, etc). Child-local lParam is computed from the
+@@ -765,8 +776,11 @@ function installInputHandlers(R) {
+     if (!hwnd) return;
+     if (!we.menu_hover_from_point || !we.menu_open_hover) return;
+     const oldHover = we.menu_open_hover() | 0;
++    const oldTop = we.menu_open_top ? (we.menu_open_top() | 0) : -1;
+     const newHover = we.menu_hover_from_point(canvasX, canvasY) | 0;
+-    if (newHover !== oldHover) {
++    const newTop = we.menu_open_top ? (we.menu_open_top() | 0) : -1;
++    // Repaint on dropdown-row hover OR top-level menubar switch (File→Edit).
++    if (newHover !== oldHover || newTop !== oldTop) {
+       this.repaint();
+     }
+   }
+diff --git a/vendor/wine-assembly/src/09c5-menu.wat b/vendor/wine-assembly/src/09c5-menu.wat
+index 39a06824..eb354eb0 100644
+--- a/vendor/wine-assembly/src/09c5-menu.wat
++++ b/vendor/wine-assembly/src/09c5-menu.wat
+@@ -1327,8 +1327,14 @@
+     (call $menu_close)
+     (i32.const 1))
+ 
+-  ;; Hover update for an open dropdown. Returns the resulting hover index
++  ;; Hover update while a menu is open. Returns the resulting hover index
+   ;; (or -1) after updating WAT tracking state.
++  ;;
++  ;; Win32 menubar tracking: while a popup is open, moving onto another
++  ;; top-level bar item switches the open menu (no click needed). The click
++  ;; path in $menu_handle_mouse_open already does this; hover previously
++  ;; only updated $menu_open_hover inside the current dropdown, so sliding
++  ;; File → Edit left the File popup stuck open.
+   (func $menu_hover_from_point (export "menu_hover_from_point")
+         (param $sx i32) (param $sy i32) (result i32)
+     (local $hwnd i32) (local $top i32)
+@@ -1348,8 +1354,29 @@
+       (local.get $hwnd) (local.get $top)
+       (local.get $dx) (local.get $dy)
+       (local.get $sx) (local.get $sy)))
+-    (global.set $menu_open_hover (local.get $idx))
+-    (local.get $idx))
++    (if (i32.ge_s (local.get $idx) (i32.const 0))
++      (then
++        (global.set $menu_open_hover (local.get $idx))
++        (return (local.get $idx))))
++
++    ;; Not in the current dropdown — check the menubar for a switch.
++    (local.set $idx (call $menu_hittest_bar
++      (local.get $hwnd) (local.get $bar_x) (local.get $bar_y)
++      (local.get $sx) (local.get $sy)))
++    (if (i32.and
++          (i32.ge_s (local.get $idx) (i32.const 0))
++          (i32.ne (local.get $idx) (local.get $top)))
++      (then
++        ;; Only switch onto items that own a popup. Command-only bar items
++        ;; (no children) stay click-to-activate; hovering them keeps the
++        ;; current popup open (Win32 does the same).
++        (if (call $menu_child_count (local.get $hwnd) (local.get $idx))
++          (then
++            (call $menu_open (local.get $hwnd) (local.get $idx))
++            (return (i32.const -1))))))
++
++    (global.set $menu_open_hover (i32.const -1))
++    (i32.const -1))
+ 
+   ;; Open a top-level menu item for a particular hwnd and point. Used by the
+   ;; browser event shell after it has already selected the top-level window.

@@ -64,6 +64,7 @@ test("looksLikeInternetName: LAN / local names never trigger the uplink prompt",
   expect(looksLikeInternetName("router")).toBe(false); // single-label
   expect(looksLikeInternetName("")).toBe(false);
   expect(looksLikeInternetName("server.cb")).toBe(false);
+  expect(looksLikeInternetName("gateway.internal")).toBe(false);
   expect(looksLikeInternetName("printer.local")).toBe(false);
   expect(looksLikeInternetName("nas.lan")).toBe(false);
   expect(looksLikeInternetName("2.0.0.10.in-addr.arpa")).toBe(false); // reverse

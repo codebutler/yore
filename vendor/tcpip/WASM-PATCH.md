@@ -1,14 +1,19 @@
-# vendor/tcpip.wasm — locally patched (pc#433, pc#714)
+# vendor/tcpip.wasm — locally patched (pc#433, pc#714, IPv6)
 
 `vendor/tcpip.wasm` is **NOT** the pristine wasm shipped in the `tcpip` npm
 package. It is rebuilt from upstream source with fixes for real bugs, the
-same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts. The
-JS bundle (`vendor/tcpip/tcpip.mjs`) is unchanged — only the wasm differs.
+same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts.
 
-Four fixes are baked in: the pc#433 bridge-teardown leak (below), and three pc#714
-guest-egress fixes (further down) — the TUN-forward Ethernet headroom, the
-`LWIP_IP_ACCEPT_UDP_PORT` guest-UDP-forwarding fix, and the forwarded-checksum
-zeroing fix.
+The JS bundle (`vendor/tcpip/tcpip.mjs`) is produced by `vendor/build.sh`
+(with the `@tcpip/dhcp` INFORM overlay — see `JS-PATCH.md`). After bundling,
+`build.sh` also binds `Stack.disableRouterAdvertisements()` → the wasm export
+`pc_ra_disable` (settings-network "Enable Router Advertisements" toggle). That
+binding is asserted on every rebundle so it can't silently drop.
+
+Six patches are baked into the wasm: the pc#433 bridge-teardown leak, three
+pc#714 guest-egress fixes (TUN-forward Ethernet headroom,
+`LWIP_IP_ACCEPT_UDP_PORT`, forwarded-checksum zeroing), and IPv6 dual-stack
+enablement (0006) plus Router Advertisements (0007).
 
 ## The bug (pc#433)
 
@@ -145,6 +150,43 @@ All five source patches are in `wasm-patches/`:
 - `0003-shim-tun-forward-headroom.patch` (tcpip.js shim, `wasm/tun_interface.c`)
 - `0004-lwip-accept-udp-port-dhcp-only.patch` (tcpip.js shim, `wasm/include/lwipopts.h`)
 - `0005-lwip-forward-checksum-no-offload.patch` (lwIP `src/core/ipv4/ip4.c`)
+- `0006-lwip-enable-ipv6.patch` (tcpip.js shim — dual-stack; see below)
+- `0007-shim-send-router-advertisements.patch` (tcpip.js shim — RA sender; see below)
+
+## IPv6 dual-stack (0006)
+
+Upstream tcpip.js is IPv4-only (`LWIP_IPV6` off; no CORE6FILES in the Makefile;
+interface create APIs take IPv4 CIDRs only). Patch 0006 turns the vendored wasm
+into a dual-stack stack without a JS ABI break:
+
+- `LWIP_IPV6=1` + `LWIP_IPV6_FORWARD=1` + CORE6FILES (nd6, ethip6, icmp6, …).
+- Every interface that gets an IPv4 address also gets ULA `fdcb:0:0:2::<last-octet>`
+  (mirrors `10.0.2.0/24`) plus a link-local on ethernet netifs.
+- `LWIP_HOOK_IP6_ROUTE` sends non-ULA destinations out the wan0 TUN.
+- Dual-stack `ip_addr_t` fixes in `tcp.c`/`udp.c`/`icmp.c` (callback signatures).
+
+## IPv6 Router Advertisements (0007)
+
+lwIP receives RAs; it does not send them. Patch 0007 adds a small RA sender on
+the LAN bridge so guests can SLAAC onto `fdcb:0:0:2::/64` and install a default
+route via the bridge link-local:
+
+- On `create_bridge_interface`: join `ff02::2`, send an immediate RA, then a
+  short initial burst (2s) followed by periodic RAs (600s).
+- `LWIP_HOOK_IP6_INPUT` peeks for Router Solicitations and answers with an RA.
+- RA contents: hop limit 64, router lifetime 1800s, Source LLADDR, Prefix Info
+  (`fdcb:0:0:2::/64`, L+A flags). Source is the bridge link-local.
+- `MEMP_NUM_SYS_TIMEOUT` bumped to `INTERNAL + 2` (bridge FDB + RA timer).
+- `remove_bridge_interface` cancels the RA timer before `bridgeif_deinit`.
+- Also corrects the ULA word layout from 0006 (`fdcb:0:0:2::host`, not
+  `fdcb::2:0:host`) so the C prefix matches the JS `WAN_LAN6_PREFIX`.
+- `EXPORT("pc_ra_disable")` — stop the current advertiser so the TCP/IP
+  panel's "Enable Router Advertisements" toggle can turn RAs off without
+  tearing down the bridge. `tcpip.mjs` exposes it as
+  `stack.disableRouterAdvertisements()`.
+
+wan0 stays a TUN — it does not emit RAs. The slirp still terminates off-LAN
+IPv6 once lwIP forwards it.
 
 ## Why not `bun patch`?
 
@@ -177,6 +219,6 @@ Linux TCP handshake through the vendored `.mjs` + this wasm.
 
 Bumping the `tcpip` dependency regenerates `tcpip.mjs` but **not** this wasm
 (build.json no longer copies it). You MUST re-run `build-wasm.sh` against the new
-version's matching upstream rev, re-check the five patches still apply (or
+version's matching upstream rev, re-check the seven patches still apply (or
 re-derive them), and re-run the regression gate — otherwise the committed wasm
 is stale relative to the bundled `.mjs`.

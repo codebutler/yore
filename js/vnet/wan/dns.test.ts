@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { encodeQuery, parseFirstA } from "./dns.ts";
+import { encodeQuery, parseFirstA, parseFirstAAAA, DNS_TYPE_AAAA } from "./dns.ts";
 
 test("encodeQuery builds a well-formed recursive A query", () => {
   const q = encodeQuery("example.com", 0x1234);
@@ -68,4 +68,27 @@ test("parseFirstA returns null when there is no A record", () => {
 test("parseFirstA tolerates a truncated / malformed response", () => {
   expect(parseFirstA(new Uint8Array([0, 0, 0, 0]))).toBeNull();
   expect(parseFirstA(new Uint8Array(0))).toBeNull();
+});
+
+test("encodeQuery builds a well-formed recursive AAAA query", () => {
+  const q = encodeQuery("example.com", 0x99aa, DNS_TYPE_AAAA);
+  const view = new DataView(q.buffer);
+  expect(view.getUint16(0)).toBe(0x99aa);
+  const o = 12 + 13;
+  expect(view.getUint16(o)).toBe(DNS_TYPE_AAAA);
+  expect(view.getUint16(o + 2)).toBe(1);
+});
+
+test("parseFirstAAAA returns the AAAA record", () => {
+  const resp = buildResponse("example.com", [
+    {
+      type: DNS_TYPE_AAAA,
+      ttl: 60,
+      rdata: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    },
+  ]);
+  const a = parseFirstAAAA(resp);
+  expect(a?.ip).toBe("2001:db8::1");
+  expect(a?.type).toBe(DNS_TYPE_AAAA);
+  expect(a?.ttl).toBe(60);
 });

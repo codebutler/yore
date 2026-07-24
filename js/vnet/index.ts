@@ -13,7 +13,13 @@
 // TCP listeners; the full story + the corruption regression test live in
 // ./tap-pool.js + ./tap-pool.test.js.
 import { createStack, createDhcp, createDns } from "../../vendor/tcpip/tcpip.mjs";
-import { DEFAULT_CONFIG, parseCidr, dhcpServeOptions, validateConfig } from "./config.ts";
+import {
+  DEFAULT_CONFIG,
+  parseCidr,
+  parseCidr6,
+  dhcpServeOptions,
+  validateConfig,
+} from "./config.ts";
 import type { VnetConfig } from "./config.ts";
 import { makeSlot } from "./tap-pool.ts";
 import { classifyDest, adaptByteStream, type HostSocket } from "./host-socket.ts";
@@ -25,12 +31,16 @@ import {
   looksLikeInternetName,
   macBytes,
   ipBytes,
+  ip6Bytes,
   WAN_ROUTER_IP,
   WAN_ROUTER_MAC,
+  WAN_ROUTER_IP6,
+  WAN_LAN6_PREFIX,
+  WAN_LAN6_PREFIX_LEN,
   WAN_DNS_UPSTREAM,
 } from "./wan/config.ts";
 import { getProvider, type ResolvedProvider } from "./wan/providers.ts";
-import { encodeQuery, parseFirstA } from "./wan/dns.ts";
+import { encodeQuery, parseFirstA, parseFirstAAAA, DNS_TYPE_A, DNS_TYPE_AAAA } from "./wan/dns.ts";
 import { dbg } from "./wan/debug.ts";
 
 export { registerService } from "./services.ts";
@@ -92,6 +102,9 @@ interface NetworkStack {
   ping: {
     createSession(opts: { host: string; timeout: number }): Promise<PingSession>;
   };
+  /** Stop ICMPv6 RAs on the LAN bridge (wasm `pc_ra_disable`). Optional for
+   *  older builds that lack the export. */
+  disableRouterAdvertisements?: () => void;
 }
 
 /** A registered tap port (addPort's bookkeeping record). */
@@ -281,12 +294,24 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       ip: `${gw}/${prefix}`,
     })) ?? null;
 
+  // Bridge create auto-starts ICMPv6 RAs (wasm patch 0007). If the user turned
+  // Router Advertisements off, stop them immediately so guests don't SLAAC.
+  if (config.routerAdvertisementsEnabled === false) {
+    netStack.disableRouterAdvertisements?.();
+  }
+
   // DHCP: createDhcp(transport) → { serve(options) }. The default route
   // (option 3), server identity (54), and DNS (6) all point at the lwIP gateway
   // (10.0.2.1): the guest sends off-LAN traffic to the gateway, which forwards
   // it out the wan0 TUN — no separate router address is advertised (pc#714).
-  const dhcp = await createDhcp(netStack.udp);
-  dhcpServer = (await dhcp.serve(dhcpServeOptions(config))) as DhcpServer;
+  // Opt-out via "Enable DHCP Server" on the TCP/IP panel — this host is a
+  // router; the server is a feature, not an always-on assumption.
+  if (config.dhcpServerEnabled !== false) {
+    const dhcp = await createDhcp(netStack.udp);
+    dhcpServer = (await dhcp.serve(dhcpServeOptions(config))) as DhcpServer;
+  } else {
+    dhcpServer = null;
+  }
 
   // DNS: createDns(transport) → { serve(DnsServerOptions), lookup, reverse }
   // serve() takes a `request` callback — no static record map. The handler
@@ -308,14 +333,17 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // Bring the uplink up now that the TUN is a live routed interface.
   if (wanTun && wanResolved) {
     const cidr = parseCidr(config.gatewayCidr);
+    const cidr6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
     wanHandle = enableWan(wanTun, {
       url: wanResolved.url,
       wispVersion: wanResolved.wispVersion,
       auth: wanResolved.auth,
       routerMac: macBytes(WAN_ROUTER_MAC),
       routerIp: ipBytes(WAN_ROUTER_IP),
+      routerIp6: ip6Bytes(WAN_ROUTER_IP6),
       // The guest LAN — so broadcast/on-LAN traffic (DHCP, mDNS) isn't uplinked.
       lan: { network: ipBytes(cidr.network), mask: ipBytes(cidr.netmask) },
+      lan6: { network: cidr6.network, prefixLen: cidr6.prefix },
       // Re-announce vnet state when the uplink connects/drops so the control
       // panel's status stops reading "Connecting…" once the socket is up.
       onStatusChange: () => {
@@ -439,6 +467,7 @@ export function dnsQueryOverStack(
   name: string,
   timeoutMs = 5000,
   connect: (host: string, port: number) => Promise<HostSocket> = hostConnect,
+  qtype: number = DNS_TYPE_A,
 ): Promise<Uint8Array | null> {
   return connect(WAN_DNS_UPSTREAM, 53).then(
     (sock) =>
@@ -476,7 +505,7 @@ export function dnsQueryOverStack(
         sock.onClose = () => finish(null);
         const timer = setTimeout(() => finish(null), timeoutMs);
         // DNS-over-TCP: 2-byte big-endian length prefix on the query.
-        const query = encodeQuery(name);
+        const query = encodeQuery(name, 0, qtype);
         const framed = new Uint8Array(2 + query.length);
         framed[0] = (query.length >> 8) & 0xff;
         framed[1] = query.length & 0xff;
@@ -488,20 +517,35 @@ export function dnsQueryOverStack(
 }
 
 /**
- * The gateway's upstream A-record resolver — the ONE place a name that isn't a
- * local record leaves for the internet. Runs DNS-over-TCP through the stack
+ * The gateway's upstream resolver — the ONE place a name that isn't a local
+ * record leaves for the internet. Runs DNS-over-TCP through the stack
  * (dnsQueryOverStack → lwIP → wan0), so DNS egresses exactly like every other
- * byte. Returns { ip, ttl } or null (no uplink / timeout / unresolvable). Shared
- * by the guest DNS server (buildDnsRequestHandler) and the host resolver
- * (hostResolve) so every consumer resolves identically.
+ * byte. Returns { ip, ttl, type } or null. Shared by the guest DNS server
+ * (buildDnsRequestHandler) and the host resolver (hostResolve).
  */
-async function forwardUpstream(name: string): Promise<{ ip: string; ttl: number } | null> {
+async function forwardUpstream(
+  name: string,
+  qtype: number = DNS_TYPE_A,
+): Promise<{ ip: string; ttl: number; type: string } | null> {
   if (!wanHandle) return null;
   try {
-    dbg("dns forward (tcp, via stack)", name, "→", WAN_DNS_UPSTREAM);
-    const resp = await dnsQueryOverStack(name);
-    const answer = resp ? parseFirstA(resp) : null;
-    if (answer) return { ip: answer.ip, ttl: answer.ttl };
+    dbg("dns forward (tcp, via stack)", name, "type", qtype, "→", WAN_DNS_UPSTREAM);
+    const resp = await dnsQueryOverStack(name, 5000, hostConnect, qtype);
+    const answer =
+      qtype === DNS_TYPE_AAAA
+        ? resp
+          ? parseFirstAAAA(resp)
+          : null
+        : resp
+          ? parseFirstA(resp)
+          : null;
+    if (answer) {
+      return {
+        ip: answer.ip,
+        ttl: answer.ttl,
+        type: qtype === DNS_TYPE_AAAA ? "AAAA" : "A",
+      };
+    }
     dbg("dns forward empty/timeout", name, resp ? "(unparsable answer)" : "(no reply)");
   } catch (err) {
     dbg("dns forward error", name, err);
@@ -522,15 +566,17 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
     aRecords.set(r.name.toLowerCase(), r.ip);
   }
   return async ({ name, type }: { name: string; type: string }) => {
-    // A only: local records win; anything unknown is forwarded over the uplink
-    // when it's up. AAAA falls through to NXDOMAIN so the guest retries with A
-    // (egress is IPv4). lwIP keeps owning the local `.cb` namespace.
+    // A and AAAA: local A records win for type A; AAAA has no local map yet
+    // (dnsRecords are IPv4) so it always forwards. Unknown names go over the
+    // uplink when it's up. Local records (default `*.internal`) stay authoritative.
     dbg("dns query", name, type, "wanUp?", !!wanHandle);
-    if (type !== "A") return undefined;
-    const local = aRecords.get(name.toLowerCase());
-    if (local) {
-      dbg("dns local hit", name, "→", local);
-      return { type: "A", ip: local, ttl: 300 };
+    if (type !== "A" && type !== "AAAA") return undefined;
+    if (type === "A") {
+      const local = aRecords.get(name.toLowerCase());
+      if (local) {
+        dbg("dns local hit", name, "→", local);
+        return { type: "A", ip: local, ttl: 300 };
+      }
     }
     if (!wanHandle) {
       dbg("dns no uplink → NXDOMAIN", name);
@@ -539,10 +585,10 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
       if (looksLikeInternetName(name)) void maybeOfferUplinkOnEgress(name);
       return undefined;
     }
-    const answer = await forwardUpstream(name);
+    const answer = await forwardUpstream(name, type === "AAAA" ? DNS_TYPE_AAAA : DNS_TYPE_A);
     if (answer) {
       dbg("dns answer", name, "→", answer.ip);
-      return { type: "A", ip: answer.ip, ttl: answer.ttl };
+      return { type: answer.type, ip: answer.ip, ttl: answer.ttl };
     }
     return undefined;
   };
@@ -624,9 +670,25 @@ export function addPort(
 }
 
 export function getStatus() {
+  const gw4Cfg = parseCidr(config.gatewayCidr).ip;
+  let gateway6: string | null = null;
+  let prefix6 = `${WAN_LAN6_PREFIX}/${WAN_LAN6_PREFIX_LEN}`;
+  try {
+    const v6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
+    gateway6 = v6.ip;
+    prefix6 = `${v6.networkText}/${v6.prefix}`;
+  } catch {
+    // keep defaults
+  }
   return {
     enabled,
-    gateway: enabled ? parseCidr(config.gatewayCidr).ip : null,
+    gateway: enabled ? gw4Cfg : null,
+    gateway6,
+    prefix6,
+    dhcpServerEnabled: config.dhcpServerEnabled !== false,
+    routerAdvertisementsEnabled: config.routerAdvertisementsEnabled !== false,
+    // wan0 TUN's ULA — not advertised to guests; surfaced so dual-stack is visible.
+    wan6: WAN_ROUTER_IP6,
     cidr: config.gatewayCidr,
     // attached = holds a tap-slot lease; waiting = registered while the pool
     // was exhausted, auto-attaches when a slot frees (#434).
@@ -693,7 +755,7 @@ function recordMap(cfg: typeof DEFAULT_CONFIG): Map<string, string> {
 /**
  * Resolve a host FROM pc, exactly the way the gateway resolves for a guest — the
  * one host-side name-resolution seam (curl's getaddrinfo, any pure-JS resolver).
- * A literal IPv4 or a local `.cb` record answers without leaving; anything else
+ * A literal IPv4 or a local DNS record answers without leaving; anything else
  * forwards over the wan uplink (bringing it up on demand). Returns a dotted IPv4
  * or null (unresolvable / no uplink / declined). Never opens a second Wisp
  * client — resolution rides the single gateway resolver (forwardUpstream).

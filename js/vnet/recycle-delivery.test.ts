@@ -8,7 +8,7 @@
 // up by re-cycling the whole lwIP stack while the guest's virtio-net port is
 // re-leased onto the new stack. This test drives the REAL vnet service against
 // the real tcpip.js stack, keeps ONE guest port attached across a re-cycle, and
-// checks a local `.cb` DNS lookup (synchronous handler — isolates DELIVERY from
+// checks a local `.internal` DNS lookup (synchronous handler — isolates DELIVERY from
 // the wan forward path) still round-trips afterward.
 import { test, expect, beforeAll } from "bun:test";
 import { encodeQuery, parseFirstA } from "./wan/dns.ts";
@@ -124,13 +124,13 @@ async function askGuest(guest, name, srcPort, ms = 3000) {
   return null;
 }
 
-test("a local .cb lookup still reaches the guest after a stack re-cycle", async () => {
+test("a local .internal lookup still reaches the guest after a stack re-cycle", async () => {
   await vnet.enable({ persist: false });
   const guest = makePersistentGuest();
   const port = vnet.addPort(guest.stream, { mac: "00:22:15:38:b0:3d" });
 
-  // Baseline: the default `gateway.cb → 10.0.2.1` record resolves to the guest.
-  expect(await askGuest(guest, "gateway.cb", 6001)).toBe("10.0.2.1");
+  // Baseline: the default `gateway.internal → 10.0.2.1` record resolves to the guest.
+  expect(await askGuest(guest, "gateway.internal", 6001)).toBe("10.0.2.1");
 
   // The re-cycle: exactly what saveWan / a config change does — disable() then
   // enable() back-to-back with the guest's port re-leased onto a fresh stack.
@@ -142,7 +142,7 @@ test("a local .cb lookup still reaches the guest after a stack re-cycle", async 
   await sleep(50);
 
   // The SAME port is now re-attached on the fresh stack. Does delivery survive?
-  expect(await askGuest(guest, "gateway.cb", 6002)).toBe("10.0.2.1");
+  expect(await askGuest(guest, "gateway.internal", 6002)).toBe("10.0.2.1");
 
   port.detach();
   await vnet.disable({ persist: false });

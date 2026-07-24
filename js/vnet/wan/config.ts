@@ -16,8 +16,16 @@ import { DEFAULT_PROVIDER_ID, providerIdForUrl } from "./providers.ts";
 //   • WAN_ROUTER_MAC is the synthetic ethernet source MAC the terminator uses
 //     when wrapping raw IP for the v86 slirp (js/vnet/wan/wan.ts); it never
 //     reaches any wire.
+// Dual-stack: WAN_ROUTER_IP6 is the TUN's ULA (fdcb:0:0:2::2). The LAN ULA
+// prefix (fdcb:0:0:2::/64) mirrors 10.0.2.0/24 — guests SLAAC under it from
+// RAs the lwIP bridge emits (wasm patch 0007); the slirp terminates off-LAN
+// IPv6 the same way it terminates IPv4.
 export const WAN_ROUTER_IP = "10.0.2.2";
 export const WAN_ROUTER_MAC = "52:54:00:cb:00:03";
+export const WAN_ROUTER_IP6 = "fdcb:0:0:2::2";
+/** Guest LAN ULA prefix (matches the IPv4 10.0.2.0/24). */
+export const WAN_LAN6_PREFIX = "fdcb:0:0:2::";
+export const WAN_LAN6_PREFIX_LEN = 64;
 
 /** Public resolver that guest DNS is forwarded to over Wisp UDP. */
 export const WAN_DNS_UPSTREAM = "1.1.1.1";
@@ -76,7 +84,7 @@ const LOCAL_DNS_SUFFIXES = [".cb", ".local", ".lan", ".home", ".internal", ".arp
  * Does this DNS name look like an internet destination (vs. a local/LAN name)?
  * True only for multi-label names that don't end in a known-local suffix, so the
  * "first internet access" uplink prompt never fires on LAN activity (single-label
- * NetBIOS/search names, `*.cb`, `*.local`, reverse `*.arpa`, …).
+ * NetBIOS/search names, `*.internal`, `*.local`, reverse `*.arpa`, legacy `*.cb`, …).
  */
 export function looksLikeInternetName(name: string): boolean {
   const n = (name || "").trim().toLowerCase().replace(/\.$/, "");
@@ -93,3 +101,6 @@ export function macBytes(mac: string): Uint8Array {
 export function ipBytes(ip: string): Uint8Array {
   return new Uint8Array(ip.split(".").map((x) => parseInt(x, 10)));
 }
+
+/** Parse an IPv6 literal into 16 bytes (thin wrapper for codecs.parseIpv6Text). */
+export { parseIpv6Text as ip6Bytes } from "./codecs.ts";

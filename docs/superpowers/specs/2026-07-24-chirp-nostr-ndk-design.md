@@ -1,7 +1,7 @@
 # Chirp → real Nostr client (full NDK) — design
 
-**Date:** 2026-07-24 (rev 7)  
-**Status:** draft — open questions resolved (§16); awaiting final approval  
+**Date:** 2026-07-24 (rev 8)  
+**Status:** approved for implementation (open questions resolved; system Nostr service locked)  
 **App id:** `chirp` · **Scheme:** `chirp:` · **Category:** `internet`  
 **Supersedes (for Chirp networking + identity crypto):**  
 `docs/superpowers/specs/2026-06-21-chirp-design.md` §§1–5, §9 (mesh feed, Ed25519 events, peer “be a relay”)
@@ -35,16 +35,21 @@ identities, and mesh-feed events are wiped or ignored. Volume is irrelevant.
    peer “be a relay,” no pc-specific relay product, no custom discovery bus.
    Bootstrap from normal public defaults; users’ relay lists are ordinary
    Nostr relay lists.
-9. **UI stays Chirp toolkit.** NDK owns protocol + relay + cache; Solid/toolkit
-   owns chrome. Do not adopt NDK’s React/Svelte packages.
+9. **Chirp UI stays toolkit.** NDK React/Svelte packages are not used.
 10. **Do not share WebSocket pools with Trystero.** Parallel relay connections
     are fine; neither library offers a clean shared-socket API.
-11. **Other apps:** migrate only where Nostr fits without gutting the product
-   (see §8). Calendar/Cards stay local-first with optional Nostr enrichment;
-   Beacon/Mail are candidates; games/collab/Wire stay Trystero-only.
-12. **Blind spots in §9 are requirements**, not footnotes — COEP/media,
-    Buzz-vs-DM entry points, honest NIP-09 delete. (nsec import/backup UI
-    deferred — mint silently like today’s identity.)
+11. **Nostr is a system service (`js/nostr/`), not Chirp-private.** NDK,
+    signer, Blossom upload/download, media proxy helpers, and upload audit
+    live there. Chirp / Beacon / Mail / Calendar consume it. A dedicated
+    **Settings → Nostr** app (`settings-nostr`) owns buried prefs: npub
+    display, relay/outbox hints, Blossom server list, **upload audit log +
+    delete**.
+12. **Other apps:** migrate only where Nostr fits (§8). Calendar/Cards
+    local-first + enrichment; Beacon/Mail candidates; games/collab/Wire stay
+    Trystero-only.
+13. **Blind spots in §9 are requirements** — COEP/media, Buzz-vs-DM entry
+    points, honest NIP-09 delete. (nsec import/backup UI deferred — silent
+    mint.)
 
 ---
 
@@ -73,38 +78,47 @@ Chirp would otherwise rebuild on `nostr-tools`.
 ## 2. Architecture spine
 
 ```
-┌──────────── js/apps/chirp/ (toolkit UI) ─────────────┐
-│  feeds · compose · profile · notifs · DMs · settings │
-└───────────────────────┬──────────────────────────────┘
-                        │ thin adapters
-┌───────────────────────▼──────────────────────────────┐
-│  js/chirp/  — Chirp service façade                   │
-│  net.ts     → NDK subscribe / publish / react        │
-│  dm.ts      → NDK messages (NIP-17 / NIP-44)         │
-│  store.ts   → NDK cache + small UI indexes           │
-│  media.ts   → Blossom / URL via COEP-safe pipeline   │
-│  lists.ts   → mute/block + publish NIP-51            │
+┌──────── Chirp / Beacon / Mail / Calendar (later) ────┐
+│  app UI only — no direct NDK / Blossom imports       │
 └───────────────────────┬──────────────────────────────┘
                         │
 ┌───────────────────────▼──────────────────────────────┐
-│  js/nostr/ (hoisted) — NDK singleton + signer        │
-│  vendor/ndk/         — full NDK + cache + messages   │
-│  relays via NDK outbox + NIP-65 (no custom pool)     │
+│  js/nostr/  — SYSTEM SERVICE                         │
+│  ensureNostr() → NDK singleton + signer              │
+│  blossom.ts   → upload / delete / server list        │
+│  audit.ts     → local upload audit log (IDB)         │
+│  media-url.ts → SW proxy / blob helpers              │
+│  mock.ts      → ?mocknostr=1 test double             │
+└───────────────┬───────────────────┬──────────────────┘
+                │                   │
+                │                   ▼
+                │     ┌─────────────────────────────┐
+                │     │ settings-nostr (Settings)   │
+                │     │ npub · relays · Blossom     │
+                │     │ upload audit + Delete       │
+                │     └─────────────────────────────┘
+                ▼
+┌──────────────────────────────────────────────────────┐
+│  vendor/ndk/ + Blossom HTTP + SW /media-proxy        │
 └──────────────────────────────────────────────────────┘
 
-js/identity.ts  →  secp nsec / npub hex → NDKPrivateKeySigner
+js/identity.ts  →  secp nsec / npub hex → signer for NDK + Blossom 24242
 
-Trystero (realtime only)  →  Buzz, collab, games, Wire, net-fs/web, dial-up
-                             (Mail stays Trystero until/unless §8 says otherwise)
+Trystero (realtime)  →  Buzz, collab, games, Wire, net-fs/web, dial-up
 ```
 
-- **App:** `js/apps/chirp/` — singleton toolkit window; no Trystero imports.
-- **Service:** `js/chirp/` — Chirp’s NDK façade (including DMs).
-- **Hoist:** `js/nostr/` — shared NDK + signer from identity (Chirp first
-  consumer; Beacon/Mail/Calendar may reuse later).
-- **Identity:** one secp key; Chirp does not mint a second key.
-- **Buzz:** unchanged transport story (Trystero); only identity/sign/ECDH
-  APIs update in the platform cutover.
+**Why a system service (not baked into Chirp):** Beacon, Mail, Calendar NIP-52,
+and Cards kind:0 lookup will need the same NDK/Blossom/audit. Chirp-owned
+singletons force cross-app imports (forbidden) or duplicate pools. Hoist once.
+
+**Why `settings-nostr`:** buried but discoverable; audit log + delete must not
+clutter Chirp’s social UI; relay/Blossom prefs are desktop-wide.
+
+- **Chirp:** `js/apps/chirp/` + `js/chirp/` façade that calls `js/nostr/` only.
+- **Settings:** `js/apps/settings-nostr/` — category `setting`, like
+  `settings-network` / `settings-sharing`.
+- **Lazy:** `ensureNostr()` on first consumer (Chirp open or settings open) —
+  not at desktop boot.
 
 ---
 
@@ -165,7 +179,7 @@ Delete. Mail uses system `js/identity.ts` only.
 | `@nostr-dev-kit/ndk` | Core: pool, subscriptions, publish, outbox, signers, user/profile |
 | `@nostr-dev-kit/messages` | NIP-17 DMs / conversations (Chirp DMs tab) |
 | `nostr-tools` | Transitive; bech32 / nip19 / low-level helpers |
-| Cache adapter | **`@nostr-dev-kit/cache-dexie`** preferred (IndexedDB); sqlite-wasm if needed |
+| Cache adapter | **`@nostr-dev-kit/cache-dexie`** (IndexedDB) — locked |
 | `@noble/secp256k1` / `@noble/hashes` / `@scure/*` | Transitive |
 
 Pull in when needed:

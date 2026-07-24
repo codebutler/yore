@@ -1,9 +1,24 @@
 # Surf over IPv6 — bridging key-addressed P2P into the guest stack
 
-**Status:** proposal (research + design; not scheduled)
+**Status:** planned
 **Date:** 2026-07-24
+**Plan:** [cb6 Guest Proxy — Implementation Plan](../plans/2026-07-24-cb6-proxy-plugins.md)
 **Related:** [Guest networking](./2026-06-21-guest-networking-design.md),
 vnet dual-stack / RAs (#744), `js/net-web/` (Surf), `js/vnet/wan/` (wan0 Wisp)
+
+## Decisions (locked for the plan)
+
+Copied into the implementation plan — do not re-open without updating both docs:
+
+- Pattern **C** only (gateway proxy); no guest mesh.
+- Shared `js/vnet/proxy/` is dumb; apps supply protocol via manifest `proxy:`.
+- First plugin owned by **Server** → `js/net-web/proxy.ts` (not Surf).
+- One `proxy` object per app in v1 (not `proxies[]`).
+- Addressing **H2** under `fdcb:0000:0009::/48` + human DNS; verify with `matches` on accept.
+- Identity **namespaced** now (`net-fs` / `ed25519`); unify is a separate project.
+- DNS names **global** (`alice.surf.internal`) for v1; pubkey-literal escape hatch.
+- Termination = **prefix divert** (sink, never wan0), not per-peer `tcp.listen`.
+- HTTP :80/:8080 only in v1 ship; Sharing/Mail are fast-follow.
 
 ## Summary
 
@@ -19,6 +34,12 @@ implement reachability as a **gateway-side proxy** on the existing vnet router �
 the same pattern Benjojo used to map `.onion` → IPv6 behind a local proxy, and
 that Tor2web / I2P HTTP proxies use for browsers that can’t speak the overlay.
 
+The gateway itself is **shared and dumb** (prefix divert, dest→key, port
+dispatch). **Protocol behavior is provided by apps** via a new manifest
+`proxy:` field (eager ports/DNS + lazy module thunk, same seam as
+`scripting:`). Server exports the first plugin (`js/net-web/proxy.ts`) so
+guest HTTP hits become net-web `webReq`s without vnet importing Surf/Server
+UI.
 ## Motivation
 
 Today the seams are disjoint:
@@ -201,11 +222,11 @@ Constraints:
   | **H3. Full key in DNS only; v6 is opaque handle** | No collision | Guest must use names, not raw key→IP |
   | **H4. Upgrade identity to Ed25519; ORCHID-style hash** | Aligns with Buzz/collab keys | Migration |
 
-**Recommendation:** ship **H2 or H1** for `http://[v6]/` plus **DNS names**
-(H3) as the human path. Document collision handling: on accept, verify the
-peer’s live pubkey hashes to the dest v6; mismatch → RST. When net-fs identity
-moves to real asymmetric keys, migrate to an ORCHID-like hash with a registered
-context id.
+**Decision (locked):** ship **H2** under `fdcb:0000:0009::/48` for
+`http://[v6]/` plus **DNS names** as the human path. Collision handling: on
+accept, verify the peer’s live pubkey hashes to the dest v6; mismatch → RST.
+When net-fs identity moves to real asymmetric keys, bump the version nibble /
+migrate to an ORCHID-like hash with a registered context id.
 
 Encoding must be **bun-tested** and stable forever once guests bookmark v6
 literals.
@@ -471,32 +492,31 @@ style); the host still only accepts ports some local manifest claims.
 - **Content trust:** HTTP from peers is untrusted HTML (same as Surf iframe
   today). Guest browsers get the same XSS surface; no extra privilege.
 
-## Implementation phases (suggested)
+## Implementation phases
+
+Authoritative task list + checkboxes:
+[cb6 Guest Proxy — Implementation Plan](../plans/2026-07-24-cb6-proxy-plugins.md).
 
 | Phase | Deliverable |
 |-------|-------------|
-| **0. Spec freeze** | This doc + choose H1/H2 addressing; identity versioning |
-| **1. Leaf addressing** | `cb6-addr.ts` + tests; pubkey ↔ v6 (per identity) |
-| **2. Proxy registry** | `AppManifest.proxy` type + scan APPS; load thunk API |
-| **3. DNS** | Zones from plugins; Server → `*.surf.internal` AAAA |
-| **4. Server/net-web plugin** | `js/net-web/proxy.ts` + Server manifest `proxy:` |
-| **5. Guest demo** | Linux guest `curl` / browser to a peer Surf page |
-| **6. Second plugin** | Sharing/9P or Mail; prove port table isn’t hard-coded |
-| **7. Polish** | Settings toggle, metrics, https/.internal CA (optional) |
+| **0. Spec alignment** | This doc ↔ plan; decisions locked |
+| **1. Leaf addressing** | `cb6-addr.ts` + tests |
+| **2. Proxy registry** | `AppManifest.proxy` + scan/load |
+| **3. SPIKE divert** | Prefix divert + TCP terminate |
+| **4. Wire proxy service** | Dispatch on accept |
+| **5. DNS** | Plugin zones → AAAA |
+| **6. Server/net-web plugin** | HTTP ↔ `webReq` |
+| **7. Guest demo + Settings** | curl e2e + bindings UI |
+| **8. Fast-follow** | Sharing/9P, Mail, SOCKS, TLS |
 
-## Open questions
+## Open questions (resolved for v1)
 
-1. Embed key bits in the IID (**H1/H2**) vs DNS-only handles (**H3**) for v1?
-2. Unify net-fs and Buzz identities before encoding keys into addresses?
-3. Transparent prefix divert (slirp-style) vs explicit `tcp.listen` on each
-   mapped address (lwIP may not listen on a /64 easily — likely **prefix divert
-   in the wan/forward path**, same family as today’s off-LAN terminator)?
-4. Should hostname DNS be global (`alice.surf.internal`) or pairwise
-   (`alice.pk.<self>.internal`) to avoid roster collisions?
-5. Own the net-web `proxy:` declaration on **Server** (as above) vs a
-   synthetic non-windowed “service” registry entry for `net-web` itself?
-6. One `proxy` object per app, or `proxies: ProxyBinding[]` when one app
-   exposes several unrelated protocols?
+1. ~~H1/H2 vs H3~~ → **H2 + DNS** (see Decisions).
+2. ~~Unify identities first?~~ → **No**; namespace now; Eric’s unify is separate.
+3. ~~Divert vs per-addr listen~~ → **Prefix divert** (Phase 3 spike picks A/B mechanism).
+4. ~~Global vs pairwise DNS~~ → **Global** `alice.surf.internal` + `.pk.` escape hatch.
+5. ~~Server vs synthetic net-web~~ → **Server** owns the declaration.
+6. ~~`proxy` vs `proxies[]`~~ → **One `proxy`** object per app in v1.
 
 ## References
 

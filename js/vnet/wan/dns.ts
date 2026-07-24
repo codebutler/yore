@@ -1,10 +1,8 @@
-// dns.ts — a minimal DNS A-record client for forwarding guest lookups over the
+// dns.ts — a minimal DNS A/AAAA client for forwarding guest lookups over the
 // wan uplink. lwIP's DNS server (10.0.2.1) stays authoritative for local `.cb`
 // names; anything it doesn't know is turned into a query here, sent as one Wisp
-// UDP datagram to a public resolver (:53), and the first A answer is returned.
-//
-// A-records only: AAAA lookups fall through to NXDOMAIN so the guest retries
-// with A (egress is IPv4). Pure/headless — `bun test` covers encode + parse.
+// UDP datagram to a public resolver (:53), and the first A or AAAA answer is
+// returned. Pure/headless — `bun test` covers encode + parse.
 
 /** Encode a domain name as a sequence of length-prefixed labels + a root zero. */
 function encodeName(name: string): Uint8Array {
@@ -21,8 +19,11 @@ function encodeName(name: string): Uint8Array {
   return new Uint8Array(bytes);
 }
 
-/** Build a standard recursive A query for `name`. */
-export function encodeQuery(name: string, id = 0): Uint8Array {
+export const DNS_TYPE_A = 1;
+export const DNS_TYPE_AAAA = 28;
+
+/** Build a standard recursive query for `name` (A by default, or AAAA). */
+export function encodeQuery(name: string, id = 0, type: number = DNS_TYPE_A): Uint8Array {
   const qname = encodeName(name);
   const buf = new Uint8Array(12 + qname.length + 4);
   const view = new DataView(buf.buffer);
@@ -32,7 +33,7 @@ export function encodeQuery(name: string, id = 0): Uint8Array {
   // ancount / nscount / arcount stay 0
   buf.set(qname, 12);
   const o = 12 + qname.length;
-  view.setUint16(o, 1); // QTYPE  = A
+  view.setUint16(o, type); // QTYPE
   view.setUint16(o + 2, 1); // QCLASS = IN
   return buf;
 }
@@ -49,13 +50,17 @@ function skipName(resp: Uint8Array, offset: number): number {
   }
 }
 
+import { formatIp } from "./codecs.ts";
+
 export interface DnsAnswer {
   ip: string;
   ttl: number;
+  /** 1 = A, 28 = AAAA */
+  type: number;
 }
 
-/** Return the first A record in a DNS response, or null. Tolerant of malformed data. */
-export function parseFirstA(resp: Uint8Array): DnsAnswer | null {
+/** Return the first A or AAAA record in a DNS response, or null. Tolerant of malformed data. */
+export function parseFirstAddress(resp: Uint8Array, prefer: number = DNS_TYPE_A): DnsAnswer | null {
   try {
     const view = new DataView(resp.buffer, resp.byteOffset, resp.byteLength);
     const qdcount = view.getUint16(4);
@@ -66,20 +71,47 @@ export function parseFirstA(resp: Uint8Array): DnsAnswer | null {
       o = skipName(resp, o);
       o += 4; // QTYPE + QCLASS
     }
+    let fallback: DnsAnswer | null = null;
     for (let i = 0; i < ancount; i++) {
       o = skipName(resp, o);
-      if (o + 10 > resp.length) return null;
+      if (o + 10 > resp.length) return fallback;
       const type = view.getUint16(o);
       const ttl = view.getUint32(o + 4);
       const rdlength = view.getUint16(o + 8);
       o += 10;
-      if (type === 1 && rdlength === 4 && o + 4 <= resp.length) {
-        return { ip: `${resp[o]}.${resp[o + 1]}.${resp[o + 2]}.${resp[o + 3]}`, ttl };
+      if (type === DNS_TYPE_A && rdlength === 4 && o + 4 <= resp.length) {
+        const ans: DnsAnswer = {
+          ip: `${resp[o]}.${resp[o + 1]}.${resp[o + 2]}.${resp[o + 3]}`,
+          ttl,
+          type,
+        };
+        if (prefer === DNS_TYPE_A) return ans;
+        fallback ??= ans;
+      } else if (type === DNS_TYPE_AAAA && rdlength === 16 && o + 16 <= resp.length) {
+        const ans: DnsAnswer = {
+          ip: formatIp(resp.subarray(o, o + 16)),
+          ttl,
+          type,
+        };
+        if (prefer === DNS_TYPE_AAAA) return ans;
+        fallback ??= ans;
       }
       o += rdlength;
     }
-    return null;
+    return fallback;
   } catch {
     return null;
   }
+}
+
+/** Return the first A record in a DNS response, or null. */
+export function parseFirstA(resp: Uint8Array): DnsAnswer | null {
+  const a = parseFirstAddress(resp, DNS_TYPE_A);
+  return a && a.type === DNS_TYPE_A ? a : null;
+}
+
+/** Return the first AAAA record, or null. */
+export function parseFirstAAAA(resp: Uint8Array): DnsAnswer | null {
+  const a = parseFirstAddress(resp, DNS_TYPE_AAAA);
+  return a && a.type === DNS_TYPE_AAAA ? a : null;
 }

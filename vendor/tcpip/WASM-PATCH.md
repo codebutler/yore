@@ -1,14 +1,13 @@
-# vendor/tcpip.wasm — locally patched (pc#433, pc#714)
+# vendor/tcpip.wasm — locally patched (pc#433, pc#714, IPv6)
 
 `vendor/tcpip.wasm` is **NOT** the pristine wasm shipped in the `tcpip` npm
 package. It is rebuilt from upstream source with fixes for real bugs, the
 same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts. The
 JS bundle (`vendor/tcpip/tcpip.mjs`) is unchanged — only the wasm differs.
 
-Four fixes are baked in: the pc#433 bridge-teardown leak (below), and three pc#714
-guest-egress fixes (further down) — the TUN-forward Ethernet headroom, the
-`LWIP_IP_ACCEPT_UDP_PORT` guest-UDP-forwarding fix, and the forwarded-checksum
-zeroing fix.
+Six patches are baked in: the pc#433 bridge-teardown leak, three pc#714
+guest-egress fixes (TUN-forward Ethernet headroom, `LWIP_IP_ACCEPT_UDP_PORT`,
+forwarded-checksum zeroing), and IPv6 dual-stack enablement (0006).
 
 ## The bug (pc#433)
 
@@ -145,6 +144,23 @@ All five source patches are in `wasm-patches/`:
 - `0003-shim-tun-forward-headroom.patch` (tcpip.js shim, `wasm/tun_interface.c`)
 - `0004-lwip-accept-udp-port-dhcp-only.patch` (tcpip.js shim, `wasm/include/lwipopts.h`)
 - `0005-lwip-forward-checksum-no-offload.patch` (lwIP `src/core/ipv4/ip4.c`)
+- `0006-lwip-enable-ipv6.patch` (tcpip.js shim — dual-stack; see below)
+
+## IPv6 dual-stack (0006)
+
+Upstream tcpip.js is IPv4-only (`LWIP_IPV6` off; no CORE6FILES in the Makefile;
+interface create APIs take IPv4 CIDRs only). Patch 0006 turns the vendored wasm
+into a dual-stack stack without a JS ABI break:
+
+- `LWIP_IPV6=1` + `LWIP_IPV6_FORWARD=1` + CORE6FILES (nd6, ethip6, icmp6, …).
+- Every interface that gets an IPv4 address also gets ULA `fdcb:0:0:2::<last-octet>`
+  (mirrors `10.0.2.0/24`) plus a link-local on ethernet netifs.
+- `LWIP_HOOK_IP6_ROUTE` sends non-ULA destinations out the wan0 TUN.
+- Dual-stack `ip_addr_t` fixes in `tcp.c`/`udp.c`/`icmp.c` (callback signatures).
+
+Guests still need an IPv6 address + default route (lwIP does not send RAs).
+Static config or a future RA sender; the wan0 slirp already terminates IPv6
+TCP/UDP + answers NDP for the router once packets reach it.
 
 ## Why not `bun patch`?
 
@@ -177,6 +193,6 @@ Linux TCP handshake through the vendored `.mjs` + this wasm.
 
 Bumping the `tcpip` dependency regenerates `tcpip.mjs` but **not** this wasm
 (build.json no longer copies it). You MUST re-run `build-wasm.sh` against the new
-version's matching upstream rev, re-check the five patches still apply (or
+version's matching upstream rev, re-check the six patches still apply (or
 re-derive them), and re-run the regression gate — otherwise the committed wasm
 is stale relative to the bundled `.mjs`.

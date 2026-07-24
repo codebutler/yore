@@ -49,10 +49,16 @@ echo "[tcpip] applying pc#714 UDP-forward (LWIP_IP_ACCEPT_UDP_PORT) patch"
 git -C "$WORK/tcpip.js" apply "$HERE/wasm-patches/0004-lwip-accept-udp-port-dhcp-only.patch"
 echo "[tcpip] applying pc#714 forward-checksum (no-offload) patch"
 git -C "$PKG/lwip" apply "$HERE/wasm-patches/0005-lwip-forward-checksum-no-offload.patch"
+echo "[tcpip] applying IPv6 dual-stack patch"
+git -C "$WORK/tcpip.js" apply "$HERE/wasm-patches/0006-lwip-enable-ipv6.patch"
 touch "$PKG/lwip/.stamp"   # tell the Makefile lwIP is already cloned+patched
 
 echo "[tcpip] building tcpip.wasm (clang --target=wasm32-wasi)"
-make -C "$PKG" CC=clang AR=llvm-ar build >/dev/null
+# Ubuntu's wasi-libc lives under /usr (headers in /usr/include/wasm32-wasi,
+# libs in /usr/lib/wasm32-wasi); clang needs an explicit --sysroot to find them.
+make -C "$PKG" CC=clang AR=llvm-ar \
+  CFLAGS="-Oz -Wall -std=c11 --target=wasm32-wasi --sysroot=/usr" \
+  build >/dev/null
 
 cp "$PKG/tcpip.wasm" "$OUT"
 echo "[tcpip] wrote $OUT ($(stat -c%s "$OUT") bytes, sha256 $(sha256sum "$OUT" | cut -c1-16))"

@@ -25,12 +25,16 @@ import {
   looksLikeInternetName,
   macBytes,
   ipBytes,
+  ip6Bytes,
   WAN_ROUTER_IP,
   WAN_ROUTER_MAC,
+  WAN_ROUTER_IP6,
+  WAN_LAN6_PREFIX,
+  WAN_LAN6_PREFIX_LEN,
   WAN_DNS_UPSTREAM,
 } from "./wan/config.ts";
 import { getProvider, type ResolvedProvider } from "./wan/providers.ts";
-import { encodeQuery, parseFirstA } from "./wan/dns.ts";
+import { encodeQuery, parseFirstA, parseFirstAAAA, DNS_TYPE_A, DNS_TYPE_AAAA } from "./wan/dns.ts";
 import { dbg } from "./wan/debug.ts";
 
 export { registerService } from "./services.ts";
@@ -314,8 +318,10 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       auth: wanResolved.auth,
       routerMac: macBytes(WAN_ROUTER_MAC),
       routerIp: ipBytes(WAN_ROUTER_IP),
+      routerIp6: ip6Bytes(WAN_ROUTER_IP6),
       // The guest LAN — so broadcast/on-LAN traffic (DHCP, mDNS) isn't uplinked.
       lan: { network: ipBytes(cidr.network), mask: ipBytes(cidr.netmask) },
+      lan6: { network: ip6Bytes(WAN_LAN6_PREFIX), prefixLen: WAN_LAN6_PREFIX_LEN },
       // Re-announce vnet state when the uplink connects/drops so the control
       // panel's status stops reading "Connecting…" once the socket is up.
       onStatusChange: () => {
@@ -439,6 +445,7 @@ export function dnsQueryOverStack(
   name: string,
   timeoutMs = 5000,
   connect: (host: string, port: number) => Promise<HostSocket> = hostConnect,
+  qtype: number = DNS_TYPE_A,
 ): Promise<Uint8Array | null> {
   return connect(WAN_DNS_UPSTREAM, 53).then(
     (sock) =>
@@ -476,7 +483,7 @@ export function dnsQueryOverStack(
         sock.onClose = () => finish(null);
         const timer = setTimeout(() => finish(null), timeoutMs);
         // DNS-over-TCP: 2-byte big-endian length prefix on the query.
-        const query = encodeQuery(name);
+        const query = encodeQuery(name, 0, qtype);
         const framed = new Uint8Array(2 + query.length);
         framed[0] = (query.length >> 8) & 0xff;
         framed[1] = query.length & 0xff;
@@ -488,20 +495,35 @@ export function dnsQueryOverStack(
 }
 
 /**
- * The gateway's upstream A-record resolver — the ONE place a name that isn't a
- * local record leaves for the internet. Runs DNS-over-TCP through the stack
+ * The gateway's upstream resolver — the ONE place a name that isn't a local
+ * record leaves for the internet. Runs DNS-over-TCP through the stack
  * (dnsQueryOverStack → lwIP → wan0), so DNS egresses exactly like every other
- * byte. Returns { ip, ttl } or null (no uplink / timeout / unresolvable). Shared
- * by the guest DNS server (buildDnsRequestHandler) and the host resolver
- * (hostResolve) so every consumer resolves identically.
+ * byte. Returns { ip, ttl, type } or null. Shared by the guest DNS server
+ * (buildDnsRequestHandler) and the host resolver (hostResolve).
  */
-async function forwardUpstream(name: string): Promise<{ ip: string; ttl: number } | null> {
+async function forwardUpstream(
+  name: string,
+  qtype: number = DNS_TYPE_A,
+): Promise<{ ip: string; ttl: number; type: string } | null> {
   if (!wanHandle) return null;
   try {
-    dbg("dns forward (tcp, via stack)", name, "→", WAN_DNS_UPSTREAM);
-    const resp = await dnsQueryOverStack(name);
-    const answer = resp ? parseFirstA(resp) : null;
-    if (answer) return { ip: answer.ip, ttl: answer.ttl };
+    dbg("dns forward (tcp, via stack)", name, "type", qtype, "→", WAN_DNS_UPSTREAM);
+    const resp = await dnsQueryOverStack(name, 5000, hostConnect, qtype);
+    const answer =
+      qtype === DNS_TYPE_AAAA
+        ? resp
+          ? parseFirstAAAA(resp)
+          : null
+        : resp
+          ? parseFirstA(resp)
+          : null;
+    if (answer) {
+      return {
+        ip: answer.ip,
+        ttl: answer.ttl,
+        type: qtype === DNS_TYPE_AAAA ? "AAAA" : "A",
+      };
+    }
     dbg("dns forward empty/timeout", name, resp ? "(unparsable answer)" : "(no reply)");
   } catch (err) {
     dbg("dns forward error", name, err);
@@ -522,15 +544,17 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
     aRecords.set(r.name.toLowerCase(), r.ip);
   }
   return async ({ name, type }: { name: string; type: string }) => {
-    // A only: local records win; anything unknown is forwarded over the uplink
-    // when it's up. AAAA falls through to NXDOMAIN so the guest retries with A
-    // (egress is IPv4). lwIP keeps owning the local `.cb` namespace.
+    // A and AAAA: local A records win for type A; AAAA has no local map yet
+    // (dnsRecords are IPv4) so it always forwards. Unknown names go over the
+    // uplink when it's up. lwIP keeps owning the local `.cb` namespace.
     dbg("dns query", name, type, "wanUp?", !!wanHandle);
-    if (type !== "A") return undefined;
-    const local = aRecords.get(name.toLowerCase());
-    if (local) {
-      dbg("dns local hit", name, "→", local);
-      return { type: "A", ip: local, ttl: 300 };
+    if (type !== "A" && type !== "AAAA") return undefined;
+    if (type === "A") {
+      const local = aRecords.get(name.toLowerCase());
+      if (local) {
+        dbg("dns local hit", name, "→", local);
+        return { type: "A", ip: local, ttl: 300 };
+      }
     }
     if (!wanHandle) {
       dbg("dns no uplink → NXDOMAIN", name);
@@ -539,10 +563,10 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
       if (looksLikeInternetName(name)) void maybeOfferUplinkOnEgress(name);
       return undefined;
     }
-    const answer = await forwardUpstream(name);
+    const answer = await forwardUpstream(name, type === "AAAA" ? DNS_TYPE_AAAA : DNS_TYPE_A);
     if (answer) {
       dbg("dns answer", name, "→", answer.ip);
-      return { type: "A", ip: answer.ip, ttl: answer.ttl };
+      return { type: answer.type, ip: answer.ip, ttl: answer.ttl };
     }
     return undefined;
   };

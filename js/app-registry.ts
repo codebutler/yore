@@ -241,6 +241,7 @@ import { manifest as settingsPackagesManifest } from "./apps/settings-packages/m
 import { manifest as settingsSharingManifest } from "./apps/settings-sharing/manifest.ts";
 import { manifest as settingsNetworkManifest } from "./apps/settings-network/manifest.ts";
 import { manifest as settingsSpeechManifest } from "./apps/settings-speech/manifest.ts";
+import { manifest as settingsNostrManifest } from "./apps/settings-nostr/manifest.ts";
 import { manifest as filerManifest } from "./apps/filer/manifest.ts";
 import { manifest as archiverManifest } from "./apps/archiver/manifest.ts";
 import { manifest as eggManifest } from "./apps/egg/manifest.ts";
@@ -352,6 +353,7 @@ export const APPS: Record<string, AppManifest> = {
   "settings-sharing": settingsSharingManifest,
   "settings-network": settingsNetworkManifest,
   "settings-speech": settingsSpeechManifest,
+  "settings-nostr": settingsNostrManifest,
   filer: filerManifest,
   archiver: archiverManifest,
   egg: eggManifest,

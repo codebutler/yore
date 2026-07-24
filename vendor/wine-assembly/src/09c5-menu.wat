@@ -1327,8 +1327,14 @@
     (call $menu_close)
     (i32.const 1))
 
-  ;; Hover update for an open dropdown. Returns the resulting hover index
+  ;; Hover update while a menu is open. Returns the resulting hover index
   ;; (or -1) after updating WAT tracking state.
+  ;;
+  ;; Win32 menubar tracking: while a popup is open, moving onto another
+  ;; top-level bar item switches the open menu (no click needed). The click
+  ;; path in $menu_handle_mouse_open already does this; hover previously
+  ;; only updated $menu_open_hover inside the current dropdown, so sliding
+  ;; File → Edit left the File popup stuck open.
   (func $menu_hover_from_point (export "menu_hover_from_point")
         (param $sx i32) (param $sy i32) (result i32)
     (local $hwnd i32) (local $top i32)
@@ -1348,8 +1354,29 @@
       (local.get $hwnd) (local.get $top)
       (local.get $dx) (local.get $dy)
       (local.get $sx) (local.get $sy)))
-    (global.set $menu_open_hover (local.get $idx))
-    (local.get $idx))
+    (if (i32.ge_s (local.get $idx) (i32.const 0))
+      (then
+        (global.set $menu_open_hover (local.get $idx))
+        (return (local.get $idx))))
+
+    ;; Not in the current dropdown — check the menubar for a switch.
+    (local.set $idx (call $menu_hittest_bar
+      (local.get $hwnd) (local.get $bar_x) (local.get $bar_y)
+      (local.get $sx) (local.get $sy)))
+    (if (i32.and
+          (i32.ge_s (local.get $idx) (i32.const 0))
+          (i32.ne (local.get $idx) (local.get $top)))
+      (then
+        ;; Only switch onto items that own a popup. Command-only bar items
+        ;; (no children) stay click-to-activate; hovering them keeps the
+        ;; current popup open (Win32 does the same).
+        (if (call $menu_child_count (local.get $hwnd) (local.get $idx))
+          (then
+            (call $menu_open (local.get $hwnd) (local.get $idx))
+            (return (i32.const -1))))))
+
+    (global.set $menu_open_hover (i32.const -1))
+    (i32.const -1))
 
   ;; Open a top-level menu item for a particular hwnd and point. Used by the
   ;; browser event shell after it has already selected the top-level window.

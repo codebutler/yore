@@ -13,12 +13,15 @@ Copied into the implementation plan — do not re-open without updating both doc
 - Pattern **C** only (gateway proxy); no guest mesh.
 - Shared `js/vnet/proxy/` is dumb; apps supply protocol via manifest `proxy:`.
 - First plugin owned by **Server** → `js/net-web/proxy.ts` (not Surf).
-- One `proxy` object per app in v1 (not `proxies[]`).
+- One `proxy` object per app through **M7** (not `proxies[]`).
 - Addressing **H2** under `fdcb:0000:0009::/48` + human DNS; verify with `matches` on accept.
 - Identity **namespaced** now (`net-fs` / `ed25519`); unify is a separate project.
-- DNS names **global** (`alice.surf.internal`) for v1; pubkey-literal escape hatch.
+- DNS names **global** (`alice.surf.internal`) through **M7**; pubkey-literal escape hatch.
 - Termination = **prefix divert** (sink, never wan0), not per-peer `tcp.listen`.
-- HTTP :80/:8080 only in v1 ship; Sharing/Mail are fast-follow.
+- HTTP :80/:8080 through **M7**; Sharing/Mail/SOCKS/TLS are **M8+**.
+- Divert approach: sink dest ∈ cb6 `/48` and terminate TCP in JS by
+  reusing/extracting the wan slirp TCP state machine — never wan0, never
+  per-peer `tcp.listen`.
 
 ## Summary
 
@@ -40,6 +43,7 @@ dispatch). **Protocol behavior is provided by apps** via a new manifest
 `scripting:`). Server exports the first plugin (`js/net-web/proxy.ts`) so
 guest HTTP hits become net-web `webReq`s without vnet importing Surf/Server
 UI.
+
 ## Motivation
 
 Today the seams are disjoint:
@@ -143,7 +147,7 @@ Surf site on a public gateway” product, not the guest-LAN story.
   HTTP/Surf.
 - Works offline among peers already on `cb-netweb` (no clearnet required).
 
-**Non-goals (v1 of this feature)**
+**Non-goals (through M7)**
 - Joining the public Yggdrasil/cjdns networks.
 - End-to-end overlay encryption beyond what Trystero/net-web already provide
   (we’re not replacing WebRTC crypto with a second mesh cipher).
@@ -192,8 +196,8 @@ Surf site on a public gateway” product, not the guest-LAN story.
 
 4. **DNS** — gateway resolver stays authoritative for `*.internal`;  
    zones and name→key sources come from plugin declarations (e.g.
-   Server’s `surf.internal` → net-web roster). No A record required for
-   v1 (AAAA-only is fine on a dual-stack guest).
+   Server’s `surf.internal` → net-web roster). No A record required through
+   M7 (AAAA-only is fine on a dual-stack guest).
 
 5. **Control panel** — TCP/IP or owning app toggle per binding (default
    on when vnet + the plugin’s backend are up).
@@ -204,7 +208,7 @@ Use a **pc-local ULA** so we never collide with Yggdrasil/cjdns/ORCHID on a
 machine that also runs those:
 
 ```
-fdcb:0000:0009:<hi>::<lo> /64   # "cb6 / Surf overlay" (example layout)
+fdcb:0000:0009::/48   # cb6 overlay sink (locked — see Decisions / plan M1)
 ```
 
 Constraints:
@@ -213,12 +217,12 @@ Constraints:
   Ed25519 — see `js/net-fs/identity.ts`). Fitting 128 bits of key into an IPv6
   that also carries a prefix leaves **zero** spare bits if we embed the key
   verbatim under a /64.
-- Practical options (pick in implementation plan):
+- Practical options considered (H2+DNS **locked** for M1+):
 
   | Option | Pros | Cons |
   |--------|------|------|
   | **H1. Truncated hash** (Ygg-like) | Fits /64; stable | Collision risk; need PoW or longer prefix |
-  | **H2. /48 with 80-bit embed** (onion→v6 style) | More key bits | Wider route; still truncated vs 128-bit id |
+  | **H2. /48 with embed** (onion→v6 style) | More key bits | Wider route; still truncated vs 128-bit id |
   | **H3. Full key in DNS only; v6 is opaque handle** | No collision | Guest must use names, not raw key→IP |
   | **H4. Upgrade identity to Ed25519; ORCHID-style hash** | Aligns with Buzz/collab keys | Migration |
 
@@ -370,7 +374,7 @@ HTTP semantics stay in the plugin (not the shared service):
 | Unknown v6 / bad hash | shared layer RSTs before `handleConnection` |
 
 Host-rendered Wren stays on the **serving** peer; the plugin only
-forwards already-rendered HTML/bytes. TLS out of v1 (LAN trust).
+forwards already-rendered HTML/bytes. TLS out through M7 (LAN trust).
 
 ### Example: Sharing (peer net-fs / 9P) — later
 
@@ -423,7 +427,7 @@ never collide in the same v6 (prefix nibble or separate /48s).
   **declaration** lives on Server so discovery stays manifest-driven and
   UI code stays out of the load path.
 
-Surf does **not** need a `proxy:` entry for v1. (A future Surf-only
+Surf does **not** need a `proxy:` entry through M7. (A later Surf-only
 binding — e.g. exposing the frontmost tab as a guest preview — would be
 a separate plugin.)
 
@@ -442,9 +446,10 @@ their own `proxy:` blocks. Candidates:
 
 | Owning manifest | Module home | Key identity | Guest protocol | Notes |
 |-----------------|-------------|--------------|----------------|-------|
-| **Server** | `js/net-web/proxy.ts` | net-fs | HTTP :80/:8080 | v1 |
-| **Sharing** | `js/net-fs/proxy.ts` | net-fs | 9P :564 | peer export; host :564 stays local VFS |
-| **Mail** | `js/mail/proxy.ts` | ed25519 | SMTP / IMAP-ish | needs identity namespace |
+| **Server** | `js/net-web/proxy.ts` | net-fs | HTTP :80/:8080 | M6 |
+| **Sharing** | `js/net-fs/proxy.ts` | net-fs | 9P :564 | M8; peer export; host :564 stays local VFS |
+| **Mail** | `js/mail/proxy.ts` | ed25519 | SMTP / IMAP-ish | M8; needs identity namespace |
+
 | **Buzz** | `js/buddies/…` | ed25519 | XMPP / IRC / long-poll | presence ≠ site |
 | **Chirp** | under chirp / feed svc | feed keys | ActivityPub / RSS | GET-friendly |
 | **Text / Paint / …** | collab gateway | invite + host key | HTTP bounce / WS later | invite URLs stay primary |
@@ -474,7 +479,8 @@ style); the host still only accepts ports some local manifest claims.
    fails for naive `curl http://[v6]` and non-HTTP services. Addressing still
    needed for generic TCP.
 3. **SOCKS5 on the gateway** — good for browsers with proxy config; bad UX for
-   “it just works” DHCP guests. Could be a **v1.5** alongside transparent proxy.
+   “it just works” DHCP guests. Could be an **M8 companion** alongside
+   transparent proxy.
 4. **Public clearnet gateway** (tor2web-style) — separate product; doesn’t help
    closed-loop guests and has serious auth/phishing properties.
 
@@ -492,31 +498,32 @@ style); the host still only accepts ports some local manifest claims.
 - **Content trust:** HTTP from peers is untrusted HTML (same as Surf iframe
   today). Guest browsers get the same XSS surface; no extra privilege.
 
-## Implementation phases
+## Milestones
 
 Authoritative task list + checkboxes:
 [cb6 Guest Proxy — Implementation Plan](../plans/2026-07-24-cb6-proxy-plugins.md).
 
-| Phase | Deliverable |
-|-------|-------------|
-| **0. Spec alignment** | This doc ↔ plan; decisions locked |
-| **1. Leaf addressing** | `cb6-addr.ts` + tests |
-| **2. Proxy registry** | `AppManifest.proxy` + scan/load |
-| **3. SPIKE divert** | Prefix divert + TCP terminate |
-| **4. Wire proxy service** | Dispatch on accept |
-| **5. DNS** | Plugin zones → AAAA |
-| **6. Server/net-web plugin** | HTTP ↔ `webReq` |
-| **7. Guest demo + Settings** | curl e2e + bindings UI |
-| **8. Fast-follow** | Sharing/9P, Mail, SOCKS, TLS |
+| Milestone | Ships when |
+|-----------|------------|
+| **M0** Docs locked | Design ↔ plan agree; decisions frozen |
+| **M1** Addressing | `cb6-addr` encode/decode/verify + golden tests |
+| **M2** Plugin registry | `AppManifest.proxy` + port table + lazy `loadProxy` |
+| **M3** Prefix divert | Guest TCP to cb6 dest ↔ host duplex; never wan0 |
+| **M4** Dispatch | Accept → decode → plugin `handleConnection` |
+| **M5** DNS zones | Plugin zones answer AAAA (machinery + tests) |
+| **M6** Surf HTTP | Server + `net-web/proxy` serves peer pages |
+| **M7** Guest + Settings | Real guest demo; bindings in TCP/IP settings |
+| **M8** More plugins | Sharing/9P, Mail, SOCKS, TLS (follow-up PRs) |
 
-## Open questions (resolved for v1)
+## Resolved questions
 
-1. ~~H1/H2 vs H3~~ → **H2 + DNS** (see Decisions).
-2. ~~Unify identities first?~~ → **No**; namespace now; Eric’s unify is separate.
-3. ~~Divert vs per-addr listen~~ → **Prefix divert** (Phase 3 spike picks A/B mechanism).
-4. ~~Global vs pairwise DNS~~ → **Global** `alice.surf.internal` + `.pk.` escape hatch.
-5. ~~Server vs synthetic net-web~~ → **Server** owns the declaration.
-6. ~~`proxy` vs `proxies[]`~~ → **One `proxy`** object per app in v1.
+1. H1/H2 vs H3 → **H2 + DNS** (see Decisions).
+2. Unify identities first? → **No**; namespace now; Eric’s unify is separate.
+3. Divert vs per-addr listen → **Prefix divert**; terminate via wan/slirp-style
+   TCP SM extracted for the cb6 sink (M3).
+4. Global vs pairwise DNS → **Global** `alice.surf.internal` + `.pk.` escape hatch.
+5. Server vs synthetic net-web → **Server** owns the declaration.
+6. `proxy` vs `proxies[]` → **One `proxy`** object per app through M7.
 
 ## References
 

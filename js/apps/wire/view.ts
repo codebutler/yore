@@ -800,7 +800,12 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       ),
     );
 
+  // items("stretch") undoes flexRow()'s align-items:center so the scrollback
+  // and member rail fill the row height instead of floating mid-pane as
+  // content-sized chips. clip() keeps overflow on the scrollback (not the
+  // pane), so the composer stays pinned while messages scroll.
   const lobbyPane = pane("lobby")
+    .clip()
     .child(
       new Box()
         .flexNone()
@@ -812,7 +817,16 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .size(14)
         .child(new Span("Public room. Everyone running Wire can read what you type here.")),
     )
-    .child(new Box().grow().minH(0).flexRow().gap(6).child(scrollback).child(members))
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .flexRow()
+        .items("stretch")
+        .gap(6)
+        .child(scrollback)
+        .child(members),
+    )
     .child(
       new Box()
         .flexNone()

@@ -125,8 +125,8 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 **Ships when:** design status is `planned`, decisions above match the design doc, and this plan is the authoritative task list.
 
-- [x] **M0.1** Align design doc Decisions + milestone table with this plan (no leftover phase/spike wording).
-- [ ] **M0.2** Commit `docs(cb6): lock milestone plan`
+- [x] **M0.1** Align design doc Decisions + milestone table with this plan.
+- [x] **M0.2** Commit `docs(cb6): rewrite plan as milestones M0–M8`
 
 **Acceptance:** design ↔ plan cross-link; CI unaffected.
 

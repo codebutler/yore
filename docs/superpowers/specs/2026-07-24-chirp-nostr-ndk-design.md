@@ -1,7 +1,7 @@
 # Chirp → real Nostr client (full NDK) — design
 
-**Status:** draft, awaiting approval  
-**Date:** 2026-07-24 (rev 6)  
+**Date:** 2026-07-24 (rev 7)  
+**Status:** draft — open questions resolved (§16); awaiting final approval  
 **App id:** `chirp` · **Scheme:** `chirp:` · **Category:** `internet`  
 **Supersedes (for Chirp networking + identity crypto):**  
 `docs/superpowers/specs/2026-06-21-chirp-design.md` §§1–5, §9 (mesh feed, Ed25519 events, peer “be a relay”)
@@ -174,7 +174,7 @@ Pull in when needed:
 |---------|------|
 | `@nostr-dev-kit/sessions` | Follows/session persistence if it replaces hand-rolled lists cleanly |
 | `@nostr-dev-kit/sync` | NIP-77 — optional |
-| Blossom client | Media upload/download |
+| Blossom client | Upload/download (BUD-01/02); kind 24242 auth + 10063 list |
 
 **Do not vendor (v1):** React/Svelte/mobile kits, wallet/zap packages (zaps =
 follow-on unless §14 flips).
@@ -257,34 +257,80 @@ Help text must say both exist and when to use which.
 
 Do not ship a single ambiguous “Message” that sometimes opens Buzz.
 
-### 5.4 Firehose honesty
+### 5.4 Home feed & Network
 
-Public kind:1 is spam-heavy. Prefer renaming Firehose → **Network** with a
-throttled/sampled public stream behind an explicit toggle; Following remains
-the default home. New keys start with an **empty Following** — cold-start UX
-in §9.3 (empty-state CTA / optional suggested follows), or day-one feels broken.
+**Home = Following** (normal Nostr Twitter-clone behavior). Rename Firehose →
+**Network**: optional, throttled/sampled public kind:1 — never the default
+landing tab.
 
-### 5.5 Media (and COEP)
+Cold start: empty Following is expected. Ship a **Suggested follows** UI wired
+to an in-repo list that starts **empty**; Eric adds his npub once identity is
+stable (§9.3). Empty-state CTA also allows paste/add npub.
 
-Drop mesh hash fetch. Attach via Blossom and/or https URL + imeta (NIP-92).
+### 5.5 Media — upload + display (must work in v1)
 
-**Hard constraint:** the desktop runs under `COEP: require-corp`. Cross-origin
-`<img>` / `<video>` / `<audio>` **do not paint** unless the resource sends
-`Cross-Origin-Resource-Policy` (or is same-origin). Random kind:0 `picture`
-URLs and many CDNs will fail silently.
+Drop mesh `mreq`/`mresp`. Media is required from the first NDK Chirp ship —
+no text-only phase.
 
-**v1 media strategy (pick implementation detail, lock the outcome):**
+#### Display (COEP)
 
-1. **Fetch → blob URL** via `fetch` only when CORS allows, then render from
-   `blob:` (same-origin); or
-2. **Same-origin proxy** (dev-server / SW path) that re-serves bytes with CORP; or
-3. **Allowlist hosts** known to send CORP (document; brittle).
+Page runs under `COEP: require-corp`. Bare cross-origin `<img src=https://…>`
+fails without CORP.
 
-Blossom uploads should prefer servers that are CORS + CORP friendly for
-read-back. Profile avatars use the same pipeline as post media — no raw
-hotlink hoping COEP will forgive it.
+**Locked display path:**
 
-Link-unfurl / OG previews are **out of v1** (same COEP pain).
+1. **Primary:** service-worker **media proxy** — e.g. same-origin
+   `/media-proxy?url=…` (or content-addressed cache URL). SW fetches upstream,
+   responds with bytes + `Cross-Origin-Resource-Policy: cross-origin` (and
+   sensible cache/size limits; https only).
+2. **Secondary:** when `fetch(url)` already succeeds with CORS, use
+   `blob:` object URLs (same-origin; no proxy hop).
+
+Avatars (`picture`) and post attachments use the same pipeline. Link unfurls /
+OG previews stay out of v1.
+
+#### Upload — how bytes leave the browser
+
+Attaching a file is two problems: **(1) get bytes onto a host with a public
+URL**, **(2) put that URL (and hash) on the Nostr event**. Options:
+
+| Option | How it works | Pros | Cons |
+|--------|----------------|------|------|
+| **A. Blossom `PUT /upload`** (BUD-02) | Resize locally → `PUT` to a Blossom server with `Authorization: Nostr <base64 kind:24242>` signed by our secp identity → server returns/serves `GET /<sha256>` | Standard Nostr media; other clients resolve via hash + author’s kind **10063** server list (BUD-03 / NIP-B7); content-addressed | Need ≥1 working server; quotas/payment (BUD-07) on some hosts; must verify CORS on upload (`Access-Control-Allow-Origin` required by BUD-01) |
+| **B. Same-origin upload relay** | Browser `PUT`s to pc origin (SW or tiny Worker/R2); server stores or forwards to Blossom | Avoids flaky browser↔Blossom CORS; can force CORP on read | Extra infra; if storage isn’t Blossom-compatible, weaker interop |
+| **C. Paste URL only** | User pastes `https://…`; we tag `imeta` | Tiny code | **Does not meet “media must work”** — no file picker path; display still needs proxy; not a real attach flow |
+| **D. Inline / data URLs** | Embed in event | — | **Reject** — size, relays, interop |
+| **E. Keep mesh mreq** | Old Chirp P2P fetch | Works on pc mesh | Not Nostr; dual stack; out of scope |
+
+**Locked upload path: A (Blossom), with B as escape hatch if public Blossom
+upload CORS/auth is too painful in practice.**
+
+Concrete v1 flow:
+
+1. User picks image (reuse resize caps from today’s `media.ts`).
+2. Compute sha256; `PUT /upload` to default Blossom base URL(s) with kind
+   **24242** auth from `js/identity`.
+3. On success, publish note/profile with URL + `imeta` / hash tags (NIP-92 /
+   BUD-08 as applicable).
+4. Publish/update kind **10063** (user Blossom server list) so other clients
+   can find mirrors.
+5. Render via SW proxy (or blob if CORS GET works).
+
+Default server list: one or two known public Blossom hosts (document in code;
+swappable). If dogfood shows upload broken (CORS, 401, payments), add **B** —
+e.g. R2 or Worker that either speaks Blossom GET-by-hash or forwards upload —
+without changing the event shape (still URL + hash on the note).
+
+#### Media concerns (honest)
+
+- **Public Blossom reliability** — servers fill up, rate-limit, or charge;
+  mitigate with 10063 multi-server + mirror later (BUD-04), and B if needed.
+- **Auth** — every upload is a signed Nostr event; identity cutover must land
+  before media.
+- **COEP** — upload CORS ≠ display CORP; SW proxy covers display even when
+  `<img>` hotlink would fail.
+- **Video/audio** — same upload/display pipeline; keep size caps; range
+  requests nice-to-have on proxy.
 
 ### 5.6 Relays
 
@@ -440,9 +486,8 @@ These are easy to miss and **block a believable client** if ignored.
 
 ### 9.1 COEP / media / avatars
 
-Covered in §5.5. Outcome: every remote image/video/audio Chirp shows must go
-through a CORP-safe path (blob after CORS fetch, same-origin proxy, or
-allowlisted CORP hosts). No bare cross-origin hotlinks in the shadow DOM.
+Covered in §5.5. **SW media proxy + blob fallback**; Blossom upload (A) with
+same-origin upload relay (B) as escape hatch. No bare cross-origin hotlinks.
 
 ### 9.2 Identity mint (no backup/import UI)
 
@@ -457,15 +502,16 @@ Users who clear site data get a new identity (toy-acceptable). Displaying
 **npub** as the public handle is in scope; treating the secret as a
 user-facing portable credential is not.
 
-### 9.3 Cold start (empty Following)
+### 9.3 Cold start (Following home)
 
-A fresh key has no follows and a hostile public Network feed. v1 must include
-at least one of:
+**Home tab = Following.** Empty Following is normal for a new key.
 
-- A small **suggested follows** pack (curated npubs) offered once, and/or
-- Empty Following state that pushes compose + “add npub” instead of a spam wall.
-
-Default home tab = **Following**, not Network (§5.4).
+- Ship **Suggested follows** UI + in-repo list module (e.g.
+  `js/chirp/suggested-follows.ts`) that exports an array of `{ npub, label? }`.
+  **List ships empty**; Eric adds his stable npub later — no fake pack.
+- Empty-state CTA: add/paste npub, and show Suggested when the list is
+  non-empty.
+- **Network** is optional/throttled, not the default home (§5.4).
 
 ### 9.4 Delete is a request (NIP-09)
 
@@ -521,7 +567,7 @@ PR-preview may additionally smoke a real relay.
 
 ## 12. Out of scope (this epic / Chirp v1)
 
-- Zaps / wallets / NIP-60 (unless §16 flips).
+- Zaps / wallets / NIP-60.
 - **Import / export / backup nsec** (silent mint only in v1).
 - NIP-07 extension signer (we are the signer).
 - Moving Buzz realtime onto relays.
@@ -532,6 +578,7 @@ PR-preview may additionally smoke a real relay.
 - Link unfurls / OG previews (COEP).
 - NDK React/Svelte UI kits.
 - Wire/collab/games/net-fs/web on Nostr.
+- Pre-filled suggested-follows celebrities (list starts empty).
 
 ---
 
@@ -549,20 +596,23 @@ PR-preview may additionally smoke a real relay.
 - Unit-test construction; optional PR-preview network smoke.
 
 ### Phase 2 — Chirp read path
-- Following + profiles (COEP-safe avatars); NDK outbox/NIP-65; delete mesh net
-  + peer-relay stores; cold-start empty state (§9.3).
+- Following as home + empty suggested-follows list; profiles via COEP-safe
+  avatars (SW proxy); NDK outbox/NIP-65; delete mesh net + peer-relay stores.
 
 ### Phase 3 — Chirp write path
 - kind 1/6/7, replies, kind 0, kind 3, notifications, tray (§9.7).
+- **Media attach** via Blossom + SW proxy (§5.5) — not deferred to a later
+  “polish only” phase; may land as Phase 3b if needed but **before** calling
+  Chirp feature-complete.
 
 ### Phase 4 — Chirp DMs + obvious extras
 - Messages tab (NIP-17); Cards/profile entry points (§5.3 / §9.5).
 - NIP-09 delete with honest copy (§9.4); NIP-05; NIP-25 emoji; bookmarks;
-  kind 10002 as standard prefs; NIP-21 schemes.
+  kind 10002 as standard prefs; NIP-21 schemes; mute publish on by default.
 
-### Phase 5 — Media + polish
-- Blossom/URL via COEP-safe pipeline (§5.5 / §9.1); search degrade; Network
-  feed policy; help.md (Buzz vs DM, delete caveat).
+### Phase 5 — Polish
+- Network feed throttle; search degrade; help.md; harden Blossom defaults /
+  optional same-origin upload escape hatch if public hosts fail dogfood.
 
 ### Later (separate, optional)
 - Beacon on NDK; Mail→Nostr; Calendar NIP-52 publish; Cards kind:0 polish; zaps.
@@ -594,32 +644,34 @@ PR-preview may additionally smoke a real relay.
 
 ---
 
-## 16. Open questions (resolve before Phase 2 coding)
+## 16. Resolved decisions (were open questions)
 
-1. **Firehose / Network policy:** sampled stream vs follows-only + toggle?
-2. **Cache adapter:** Dexie vs sqlite-wasm?
-3. **COEP media path:** blob-after-CORS vs SW/dev-server proxy vs allowlist?
-4. **Blossom in Phase 5 vs URL+blob first?**
-5. **Zaps in Chirp v1 or explicitly later?** (default: later)
-6. **Mute publish default on or opt-in?**
-7. **Suggested follows pack:** who curates the npubs?
-8. **Mail invite path for Calendar:** keep Mail until Mail migrates, or early
-   NIP-52 RSVP from Calendar?
+| # | Topic | Decision |
+|---|--------|----------|
+| 1 | Home / public feed | **Following** is home; **Network** = optional throttled public sample |
+| 2 | Cache | **Dexie** (IndexedDB) |
+| 3 | COEP display | **SW media proxy** primary; **blob** when CORS `fetch` works |
+| 4 | Media attach | **Must work in v1** — **Blossom upload (A)**; same-origin upload relay **(B)** if public Blossom fails; no text-only phase |
+| 5 | Zaps | **Not supported** (later) |
+| 6 | Mute publish | **On by default** (NIP-51) |
+| 7 | Suggested follows | **UI + empty in-repo list**; Eric fills npub later; empty-state CTA |
+| 8 | Calendar invites | **NIP-52** publish/RSVP from Calendar (not blocked on Mail) |
 
 ---
 
 ## 17. Success criteria
 
 - Same pubkey verifies on a stock Nostr client for kind 0 / 1 / DMs.
-- Chirp Following, compose, reply, like, delete, profile, **DMs** work via
-  NDK/NIP-65 with **no** Trystero `cb-feed` and **no** custom relay protocol.
+- Chirp **Following** home, compose, reply, like, delete, profile, **DMs**,
+  **media attach+display** work via NDK/NIP-65/Blossom with **no** Trystero
+  `cb-feed` and **no** custom relay protocol.
 - **Buzz realtime IM/typing/rooms still work on Trystero** after identity
   cutover.
 - Silent identity mint (no nsec import/export UI); Cards/profile distinguish
   Chat (live) vs Message (Nostr).
-- Remote media/avatars render under COEP (no blank CORP failures on the happy
-  path).
-- Delete UI does not claim global erasure.
+- Remote media/avatars render under COEP via SW proxy / blob.
+- Suggested-follows UI present; list may be empty.
+- Delete UI does not claim global erasure; mutes publish by default.
 - No Ed25519 in `js/identity.ts`; no Chirp mesh feed path; no “be a relay.”
 - Help clearly distinguishes Chirp DMs vs Buzz chat.
 - CI green with `mocknostr` (no public relay required for gates).

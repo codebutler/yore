@@ -85,6 +85,12 @@ interface VnetWanStatus {
 interface VnetStatus {
   enabled: boolean;
   gateway: string;
+  /** Bridge ULA (fdcb:0:0:2::<last-octet>), null when offline. */
+  gateway6?: string | null;
+  /** LAN ULA prefix advertised via RA, e.g. fdcb:0:0:2::/64. */
+  prefix6?: string | null;
+  /** wan0 TUN ULA (fdcb:0:0:2::2). */
+  wan6?: string | null;
   ports: VnetPort[];
   leases: VnetLease[];
   services: VnetService[];
@@ -295,6 +301,19 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     return true;
   }
 
+  /** Read-only value row for addresses that aren't four-octet (IPv6). */
+  function readonlyValue(text: ReadSignal<string>): Widget {
+    return new Span()
+      .size(12)
+      .color(fg(0.95))
+      .padY(2)
+      .padX(4)
+      .border(accent(0.25))
+      .bg(accent(0.04))
+      .grow()
+      .bindText(text);
+  }
+
   // ── General tab ──
 
   const enableCheck = new Checkbox().m(0).onChange((on) => void onToggleEnabled(on));
@@ -328,6 +347,40 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             ],
             true,
           ),
+        ),
+    )
+    .child(
+      groupBox("IPv6 address")
+        .child(radioRow("Obtain an IPv6 address automatically (SLAAC)", true))
+        .child(radioRow("Use the following IPv6 address:", false))
+        .child(
+          alignedRows(
+            [
+              ["IP address:", readonlyValue(computed(() => vstatus.get().gateway6 ?? "—"))],
+              [
+                "Subnet prefix length:",
+                readonlyValue(
+                  computed(() => {
+                    const p = vstatus.get().prefix6;
+                    if (!p) return "—";
+                    const n = p.split("/")[1];
+                    return n ?? "64";
+                  }),
+                ),
+              ],
+              ["LAN prefix:", readonlyValue(computed(() => vstatus.get().prefix6 ?? "—"))],
+            ],
+            true,
+          ),
+        )
+        .child(
+          new Span()
+            .size(11)
+            .color(fg(0.55))
+            .mT(2)
+            .text(
+              "ULA mirrors the IPv4 last octet (10.0.2.1 → fdcb:0:0:2::1). Guests SLAAC from Router Advertisements on this prefix.",
+            ),
         ),
     )
     .child(
@@ -674,7 +727,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .padX(8)
             .mT(2)
             .text(
-              "Off-LAN traffic is terminated locally and re-originated as Wisp streams to the selected gateway. The relay carries your traffic; end-to-end TLS keeps content encrypted. Demo servers are best-effort.",
+              "Off-LAN IPv4 and IPv6 are terminated locally and re-originated as Wisp streams to the selected gateway. The relay carries your traffic; end-to-end TLS keeps content encrypted. Demo servers are best-effort (often IPv4-only egress).",
             ),
         ),
     )
@@ -755,7 +808,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     const leaseCount = s.leases.length;
     const waitingCount = s.ports.filter((p) => p.waiting).length;
     const waitingNote = waitingCount ? `, ${waitingCount} waiting for a slot` : "";
-    return `Gateway ${s.gateway} — ${portCount} port${portCount !== 1 ? "s" : ""}, ${leaseCount} lease${leaseCount !== 1 ? "s" : ""}${waitingNote}`;
+    const v6 = s.gateway6 ? ` · ${s.gateway6}` : "";
+    return `Gateway ${s.gateway}${v6} — ${portCount} port${portCount !== 1 ? "s" : ""}, ${leaseCount} lease${leaseCount !== 1 ? "s" : ""}${waitingNote}`;
   });
 
   const root = new Window(cx.chrome)

@@ -648,9 +648,19 @@ export function addPort(
 }
 
 export function getStatus() {
+  const gw4Cfg = parseCidr(config.gatewayCidr).ip;
+  // ULA mirrors IPv4's last octet (10.0.2.1 → fdcb:0:0:2::1). Fixed /64;
+  // the bridge RA-advertises it so guests SLAAC. Always derived from config
+  // so the panel can show it even while the network is offline.
+  const hostId = Number(gw4Cfg.split(".")[3]);
+  const gateway6 = Number.isInteger(hostId) ? `${WAN_LAN6_PREFIX}${hostId}` : null;
   return {
     enabled,
-    gateway: enabled ? parseCidr(config.gatewayCidr).ip : null,
+    gateway: enabled ? gw4Cfg : null,
+    gateway6,
+    prefix6: `${WAN_LAN6_PREFIX}/${WAN_LAN6_PREFIX_LEN}`,
+    // wan0 TUN's ULA — not advertised to guests; surfaced so dual-stack is visible.
+    wan6: WAN_ROUTER_IP6,
     cidr: config.gatewayCidr,
     // attached = holds a tap-slot lease; waiting = registered while the pool
     // was exhausted, auto-attaches when a slot frees (#434).

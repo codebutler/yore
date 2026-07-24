@@ -146,9 +146,31 @@ for build_json in */build.json; do
   # tcpip: the dhcp-overlay INFORM handler must survive the bundle. A
   # re-vendor that somehow skipped the overlay would silently regress to
   # throwing on DHCPINFORM (Windows guests).
+  #
+  # Also bind Stack.disableRouterAdvertisements → wasm `pc_ra_disable`
+  # (settings-network RA toggle; see vendor/tcpip/WASM-PATCH.md §0007).
+  # Not a behavioral patch of upstream JS — a one-line binding to our wasm
+  # export. Re-applied here so a plain `vendor/build.sh tcpip` can't drop it.
   if [[ "$subdir" == "tcpip" ]]; then
     if ! grep -q 'case"INFORM"' "$out"; then
       die "$out missing DHCP INFORM handler — re-run: bash vendor/tcpip/build-js.sh"
+    fi
+    if ! grep -q 'disableRouterAdvertisements' "$out"; then
+      python3 - "$out" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+t = p.read_text()
+old = "this.#t=Number(setInterval(()=>{n.exports.process_queued_packets(),n.exports.process_timeouts()},100))"
+new = old + ";this.disableRouterAdvertisements=()=>{try{n.exports.pc_ra_disable()}catch{}}"
+if old not in t:
+    sys.exit("tcpip.mjs: RA-disable anchor not found — Stack.#d shape changed?")
+p.write_text(t.replace(old, new, 1))
+PY
+      log "bound Stack.disableRouterAdvertisements → pc_ra_disable"
+    fi
+    if ! grep -q 'disableRouterAdvertisements' "$out"; then
+      die "$out missing disableRouterAdvertisements — RA toggle binding failed"
     fi
   fi
 

@@ -386,8 +386,22 @@
         {
           "path": "js/html-canvas.ts",
           "title": "html-canvas",
-          "blurb": "html-in-canvas — live-DOM rasterization primitive.",
-          "exports": ["isSupported", "captureElement", "captureWindow"]
+          "blurb": "html-in-canvas — permanent nested canvas hosts for system effects.",
+          "exports": [
+            "isSupported",
+            "isNestedSupported",
+            "hostsEnabled",
+            "screenHost",
+            "windowHostOf",
+            "wrapWindow",
+            "disposeWindowHost",
+            "installDesktopHost",
+            "setWindowHostSkipped",
+            "setWindowHostBitmapFrozen",
+            "captureDesktopHost",
+            "captureElement",
+            "captureWindow"
+          ]
         },
         {
           "path": "js/icon-glyph.ts",
@@ -744,6 +758,22 @@
             "maximizeWindow",
             "unmaximizeWindow",
             "snapWindow"
+          ]
+        },
+        {
+          "path": "js/window-frame.ts",
+          "title": "window-frame",
+          "blurb": "Window frame geometry — the positioned box a `.tk-window` occupies on the desktop.",
+          "exports": [
+            "WIN_HOST_CLASS",
+            "frameOf",
+            "isHosted",
+            "readFrame",
+            "readFramePx",
+            "readFrameComputedPx",
+            "readFrameScreenRect",
+            "frameScreenRectFromStyle",
+            "writeFrame"
           ]
         },
         {
@@ -2129,6 +2159,7 @@
           "exports": [
             "DEFAULT_CONFIG",
             "parseCidr",
+            "parseCidr6",
             "validateConfig",
             "dhcpServeOptions",
             "maskToPrefix",
@@ -3039,7 +3070,7 @@
         {
           "path": "js/vnet/wan/codecs.ts",
           "title": "codecs",
-          "blurb": "Ethernet/IPv4/TCP/UDP/ARP/ICMP frame parse+write, the internet checksum, and a growable ring buffer.",
+          "blurb": "Ethernet/IPv4/IPv6/TCP/UDP/ARP/ICMP(v6) frame parse+write, the internet checksum, and a growable ring buffer.",
           "exports": [
             "ETHERTYPE_IPV4",
             "ETHERTYPE_ARP",
@@ -3047,14 +3078,28 @@
             "IPV4_PROTO_ICMP",
             "IPV4_PROTO_TCP",
             "IPV4_PROTO_UDP",
+            "IPV6_NEXT_TCP",
+            "IPV6_NEXT_UDP",
+            "IPV6_NEXT_ICMPV6",
+            "ICMPV6_ECHO_REQUEST",
+            "ICMPV6_ECHO_REPLY",
+            "ICMPV6_ROUTER_SOLICIT",
+            "ICMPV6_ROUTER_ADVERT",
+            "ICMPV6_NEIGHBOR_SOLICIT",
+            "ICMPV6_NEIGHBOR_ADVERT",
             "ETH_HEADER_SIZE",
             "MTU_DEFAULT",
             "IPV4_HEADER_SIZE",
+            "IPV6_HEADER_SIZE",
             "TCP_HEADER_SIZE",
             "GrowableRingbuffer",
             "createEthEncoderBuf",
             "makePacket",
             "ipToLong",
+            "formatIp",
+            "parseIp",
+            "parseIpv6Text",
+            "solicitedNodeMulticast",
             "parseEthernet"
           ]
         },
@@ -3065,6 +3110,9 @@
           "exports": [
             "WAN_ROUTER_IP",
             "WAN_ROUTER_MAC",
+            "WAN_ROUTER_IP6",
+            "WAN_LAN6_PREFIX",
+            "WAN_LAN6_PREFIX_LEN",
             "WAN_DNS_UPSTREAM",
             "loadWanPrefs",
             "saveWanPrefs",
@@ -3088,8 +3136,15 @@
         {
           "path": "js/vnet/wan/dns.ts",
           "title": "dns",
-          "blurb": "a minimal DNS A-record client for forwarding guest lookups over the wan uplink.",
-          "exports": ["encodeQuery", "parseFirstA"]
+          "blurb": "a minimal DNS A/AAAA client for forwarding guest lookups over the wan uplink.",
+          "exports": [
+            "DNS_TYPE_A",
+            "DNS_TYPE_AAAA",
+            "encodeQuery",
+            "parseFirstAddress",
+            "parseFirstA",
+            "parseFirstAAAA"
+          ]
         },
         {
           "path": "js/vnet/wan/providers.ts",

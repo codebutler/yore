@@ -32,8 +32,9 @@ export interface WindowEl extends HTMLElement {
   activate?: () => void;
   /** Dialog-helper dismiss hook (Esc / backdrop-click routes here). */
   _onDialogDismiss?: () => void;
-  _modalTeardown?: () => void;
-  _sheetTeardown?: () => void;
+  _modalTeardown?: () => void | Promise<void>;
+  /** May return a Promise that resolves when the close animation finishes. */
+  _sheetTeardown?: () => void | Promise<void>;
   /** Pending fade-out timer set by the hide paths (window-actions). */
   _hideTimer?: ReturnType<typeof setTimeout> | null;
   /** Stashed capture from genie-minimize, poured back out on restore. */

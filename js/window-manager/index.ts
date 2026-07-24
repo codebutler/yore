@@ -15,6 +15,7 @@ import { CELL } from "../state.ts";
 import { pushHandler } from "../keyboard.ts";
 import { emit as busEmit } from "../bus.ts";
 import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
+import { readFramePx, writeFrame, readFrame } from "../window-frame.ts";
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
@@ -254,17 +255,21 @@ const SHADOW_PX = 2;
 // by (SHADOW_PX, SHADOW_PX); only the strip sticking out past a's right /
 // bottom edge is visible over a neighbour. True ⇒ a must render below b.
 function shadowFallsOn(a: HTMLElement, b: HTMLElement) {
-  const aR = a.offsetLeft + a.offsetWidth;
-  const aB = a.offsetTop + a.offsetHeight;
-  const bL = b.offsetLeft;
-  const bT = b.offsetTop;
-  const bR = bL + b.offsetWidth;
-  const bB = bT + b.offsetHeight;
+  // Use viewport boxes — hosted windows are position:static inside their
+  // host, so offsetLeft/Top are 0 and useless for cluster shadow order.
+  const ar = a.getBoundingClientRect();
+  const br = b.getBoundingClientRect();
+  const aR = ar.right;
+  const aB = ar.bottom;
+  const bL = br.left;
+  const bT = br.top;
+  const bR = br.right;
+  const bB = br.bottom;
   const S = SHADOW_PX;
   // Right strip: [aR, aR+S] × [aT+S, aB+S]
-  const rightHit = bL < aR + S && bR > aR && bT < aB + S && bB > a.offsetTop + S;
+  const rightHit = bL < aR + S && bR > aR && bT < aB + S && bB > ar.top + S;
   // Bottom strip: [aL+S, aR+S] × [aB, aB+S]
-  const bottomHit = bL < aR + S && bR > a.offsetLeft + S && bT < aB + S && bB > aB;
+  const bottomHit = bL < aR + S && bR > ar.left + S && bT < aB + S && bB > aB;
   return rightHit || bottomHit;
 }
 
@@ -331,15 +336,19 @@ export function bringToFront(winEl: unknown) {
   // left, so a sum sort floats the Playlist on top and bleeds its shadow
   // onto the Sequencer). Topologically sort on the shadow-overlap graph
   // instead; tie-break by left+top so independent members stay stable.
-  groupMembers.sort((a, b) => a.offsetLeft + a.offsetTop - (b.offsetLeft + b.offsetTop));
+  groupMembers.sort((a, b) => {
+    const pa = readFramePx(a);
+    const pb = readFramePx(b);
+    return pa.left + pa.top - (pb.left + pb.top);
+  });
   for (const m of orderByShadowDependency(groupMembers)) {
-    m.style.zIndex = String(
-      m.hasAttribute("sticky")
+    writeFrame(m, {
+      zIndex: m.hasAttribute("sticky")
         ? nextStickyZ()
         : m.hasAttribute("always-on-top")
           ? nextAlwaysOnTopZ()
           : nextWindowZ(),
-    );
+    });
     if (!m.classList.contains("active")) m.classList.add("active");
     // Activating a window dismisses any pending attention pulse — by
     // definition the user is now looking at it.
@@ -371,7 +380,9 @@ export function focusPrevious() {
     ),
   ];
   if (visible.length) {
-    visible.sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0));
+    visible.sort(
+      (a, b) => (parseInt(readFrame(b).zIndex) || 0) - (parseInt(readFrame(a).zIndex) || 0),
+    );
     bringToFront(visible[0]);
   }
 }
@@ -517,17 +528,13 @@ function clampAllWindows() {
   const wa = workingArea();
   for (const win of document.querySelectorAll<WindowEl>(`${WINDOW_SEL}:not(.minimized)`)) {
     if (win.classList.contains("maximized") || win.classList.contains("snapped")) continue;
-    const L = parseFloat(win.style.left);
-    const T = parseFloat(win.style.top);
-    if (Number.isNaN(L) || Number.isNaN(T)) continue;
-    const winW = win.offsetWidth || 200;
-    const winH = win.offsetHeight || 100;
-    const maxL = Math.max(wa.left, wa.right - winW);
-    const maxT = Math.max(wa.top, wa.bottom - winH);
+    const { left: L, top: T, width: winW, height: winH } = readFramePx(win);
+    if (!Number.isFinite(L) || !Number.isFinite(T)) continue;
+    const maxL = Math.max(wa.left, wa.right - (winW || 200));
+    const maxT = Math.max(wa.top, wa.bottom - (winH || 100));
     const left = Math.max(wa.left, Math.min(maxL, L));
     const top = Math.max(wa.top, Math.min(maxT, T));
-    if (left !== L) win.style.left = left + "px";
-    if (top !== T) win.style.top = top + "px";
+    if (left !== L || top !== T) writeFrame(win, { left, top });
   }
 }
 
@@ -536,19 +543,23 @@ function reapplyMaximized() {
   for (const win of document.querySelectorAll<WindowEl>(
     `${WINDOW_SEL}.maximized:not(.minimized)`,
   )) {
-    win.style.left = wa.left + "px";
-    win.style.top = wa.top + "px";
-    win.style.width = wa.width + "px";
-    win.style.height = wa.height + "px";
+    writeFrame(win, {
+      left: wa.left,
+      top: wa.top,
+      width: wa.width,
+      height: wa.height,
+    });
     if (typeof win.applyHeight === "function") win.applyHeight(wa.height);
   }
   for (const win of document.querySelectorAll<WindowEl>(`${WINDOW_SEL}.snapped:not(.minimized)`)) {
     const r = snapRectFor(win.dataset.snapRegion || "", wa);
     if (!r) continue;
-    win.style.left = r.left + "px";
-    win.style.top = r.top + "px";
-    win.style.width = r.width + "px";
-    win.style.height = r.height + "px";
+    writeFrame(win, {
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+    });
     if (typeof win.applyHeight === "function") win.applyHeight(r.height);
   }
 }
@@ -589,10 +600,12 @@ export function setWindowGeom(
   // initial-layout pass must not stomp on it (e.g. Amp opens
   // maximized on mobile and would jump to its hardcoded coords).
   if (el.classList.contains("maximized")) return;
-  if (opts.left != null) el.style.left = snap(opts.left) + "px";
-  if (opts.top != null) el.style.top = snap(opts.top) + "px";
-  if (opts.width != null) el.style.width = snap(opts.width) + "px";
-  if (opts.height != null) el.style.height = snap(opts.height) + "px";
+  const geom: { left?: number; top?: number; width?: number; height?: number } = {};
+  if (opts.left != null) geom.left = snap(opts.left);
+  if (opts.top != null) geom.top = snap(opts.top);
+  if (opts.width != null) geom.width = snap(opts.width);
+  if (opts.height != null) geom.height = snap(opts.height);
+  writeFrame(el, geom);
 }
 
 // Return every cb-window in a cluster. Apps that operate on the whole

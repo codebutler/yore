@@ -14,15 +14,28 @@
 import { test, expect, beforeAll } from "bun:test";
 import { dhcpServeOptions, DEFAULT_CONFIG } from "../config.ts";
 import { enableWan, type WispClientLike, type WanDeps } from "./wan.ts";
-import { macBytes, ipBytes, WAN_ROUTER_MAC, WAN_ROUTER_IP } from "./config.ts";
+import {
+  macBytes,
+  ipBytes,
+  ip6Bytes,
+  WAN_ROUTER_MAC,
+  WAN_ROUTER_IP,
+  WAN_ROUTER_IP6,
+} from "./config.ts";
 import type { WispStream, WispStreamType } from "./wisp-client.ts";
 import {
   createEthEncoderBuf,
   makePacket,
   parseEthernet,
+  formatIp,
   ETHERTYPE_IPV4,
+  ETHERTYPE_IPV6,
   ETHERTYPE_ARP,
   IPV4_PROTO_TCP,
+  IPV6_NEXT_TCP,
+  IPV6_NEXT_ICMPV6,
+  ICMPV6_NEIGHBOR_SOLICIT,
+  ICMPV6_NEIGHBOR_ADVERT,
   type ParsedPacket,
 } from "./codecs.ts";
 
@@ -231,3 +244,119 @@ test("a host-originated stack.tcp.connect to an off-LAN IP egresses the wan0 TUN
 
   wan.disable();
 });
+
+// Dual-stack companion to the IPv4 pc#714 proof: a guest IPv6 SYN to an
+// off-LAN destination is forwarded out wan0, terminated by the slirp, and
+// re-originated as a Wisp CONNECT with a compressed IPv6 hostname.
+test("guest IPv6 off-LAN SYN egresses wan0 over Wisp with a compressed IPv6 host", async () => {
+  const stack = await tcpip.createStack();
+  const guestTap = await stack.interfaces.createTap({ mac: GUEST_MAC });
+  const wanTun = await stack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` });
+  await stack.interfaces.createBridge({
+    ports: [guestTap],
+    mac: GW_MAC,
+    ip: "10.0.2.1/24",
+  });
+
+  const fc = new FakeClient();
+  const wan = enableWan(
+    wanTun,
+    {
+      url: "wss://demo.example/",
+      routerMac: macBytes(WAN_ROUTER_MAC),
+      routerIp: ipBytes(WAN_ROUTER_IP),
+      routerIp6: ip6Bytes(WAN_ROUTER_IP6),
+      lan: { network: ip("10.0.2.0"), mask: ip("255.255.255.0") },
+      lan6: { network: ip6Bytes("fdcb:0:0:2::"), prefixLen: 64 },
+    },
+    { createClient: () => fc, ...noTimers },
+  );
+
+  const guestIp6 = ip6Bytes("fdcb:0:0:2::100");
+  const destIp6 = ip6Bytes("2001:db8::53");
+  const gwIp6 = ip6Bytes("fdcb:0:0:2::1");
+  const guest = guestNic6(guestTap, guestIp6);
+  await sleep(80);
+
+  // Neighbor Solicitation for the gateway ULA (with SLLAO so the bridge
+  // learns our MAC for the return path).
+  const nsBody = new Uint8Array(32);
+  nsBody.set(gwIp6, 4);
+  nsBody[24] = 1; // Source Link-Layer Address
+  nsBody[25] = 1;
+  nsBody.set(hexMac(GUEST_MAC), 26);
+  await guest.w.write(
+    makePacket(enc, {
+      eth: { ethertype: ETHERTYPE_IPV6, src: hexMac(GUEST_MAC), dest: hexMac(GW_MAC) },
+      ipv6: {
+        nextHeader: IPV6_NEXT_ICMPV6,
+        src: guestIp6,
+        dest: gwIp6,
+        hopLimit: 255,
+      },
+      icmp: { type: ICMPV6_NEIGHBOR_SOLICIT, code: 0, data: nsBody },
+    }),
+  );
+  await sleep(60);
+
+  await guest.w.write(
+    makePacket(enc, {
+      eth: { ethertype: ETHERTYPE_IPV6, src: hexMac(GUEST_MAC), dest: hexMac(GW_MAC) },
+      ipv6: { nextHeader: IPV6_NEXT_TCP, src: guestIp6, dest: destIp6, hopLimit: 64 },
+      tcp: { sport: 51000, dport: 443, seq: 1000, ackn: 0, winsize: 64240, syn: true },
+    }),
+  );
+  await sleep(200);
+
+  expect(fc.opened.length).toBe(1);
+  expect(fc.opened[0]).toMatchObject({ type: "tcp", host: "2001:db8::53", port: 443 });
+  const synack = guest.got.filter(
+    (p) => p.tcp?.syn && p.tcp?.ack && p.ipv6 && formatIp(p.ipv6.dest) === "fdcb:0:0:2::100",
+  );
+  expect(synack.length).toBeGreaterThan(0);
+
+  wan.disable();
+});
+
+/** IPv6 guest NIC: answers NDP NS for its own address; collects IPv6 frames. */
+function guestNic6(tap: Tap, guestIp6: Uint8Array) {
+  const w = tap.writable.getWriter();
+  const got: ParsedPacket[] = [];
+  (async () => {
+    const r = tap.readable.getReader();
+    for (;;) {
+      const { value, done } = await r.read();
+      if (done) break;
+      if (!value) continue;
+      const p = parseEthernet(value);
+      if (p.icmp && p.icmp.type === ICMPV6_NEIGHBOR_SOLICIT && p.ipv6 && p.icmp.data.length >= 20) {
+        const target = p.icmp.data.subarray(4, 20);
+        let match = true;
+        for (let i = 0; i < 16; i++) if (target[i] !== guestIp6[i]) match = false;
+        if (match) {
+          const withOpt = new Uint8Array(32);
+          withOpt[0] = 0x60; // S+O
+          withOpt.set(guestIp6, 4);
+          withOpt[24] = 2;
+          withOpt[25] = 1;
+          withOpt.set(hexMac(GUEST_MAC), 26);
+          await w.write(
+            makePacket(enc, {
+              eth: { ethertype: ETHERTYPE_IPV6, src: hexMac(GUEST_MAC), dest: p.eth!.src },
+              ipv6: {
+                nextHeader: IPV6_NEXT_ICMPV6,
+                src: guestIp6,
+                dest: p.ipv6.src,
+                hopLimit: 255,
+              },
+              icmp: { type: ICMPV6_NEIGHBOR_ADVERT, code: 0, data: withOpt },
+            }),
+          );
+        }
+      } else if (p.ipv6) {
+        got.push(p);
+      }
+    }
+  })();
+  return { w, got };
+}

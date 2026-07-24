@@ -21,11 +21,11 @@ see the plan's "Global Constraints".
 
 ## What was ported, and into what
 
-| pc file          | ported from       | notes                                                                                                                                                                                                                 |
-| ---------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `codecs.ts`      | `fake_network.js` | `parse_/write_` eth/ipv4/tcp/udp/arp/icmp, `calc_inet_checksum`, `GrowableRingbuffer`, `create_eth_encoder_buf`, `make_packet`. Converted to strict TS + camelCase; **dropped** the DHCP/DNS/NTP sub-protocol codecs. |
-| `slirp.ts`       | `fake_network.js` | `TCPConnection` (full state machine), `handle_fake_tcp` → `handleTcp`, `arp_whohas` → `handleArp`.                                                                                                                    |
-| `wisp-client.ts` | `wisp_network.js` | `WispNetworkAdapter` framing (`send_wisp_frame`/`process_incoming_wisp_frame`), the stream registry + congestion window.                                                                                              |
+| pc file          | ported from       | notes                                                                                                                                                                                                                                                                                                                                          |
+| ---------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `codecs.ts`      | `fake_network.js` | `parse_/write_` eth/ipv4/ipv6/tcp/udp/arp/icmp(v6), `calc_inet_checksum`, `GrowableRingbuffer`, `create_eth_encoder_buf`, `make_packet`, plus net-new `formatIp` / NDP helpers. Converted to strict TS + camelCase; **dropped** the DHCP/DNS/NTP sub-protocol codecs. IPv6 is net-new over upstream (which only logged "Unimplemented: ipv6"). |
+| `slirp.ts`       | `fake_network.js` | `TCPConnection` (full state machine, dual-stack), `handle_fake_tcp` → `handleTcp`/`handleTcp6`, `arp_whohas` → `handleArp`, plus NDP Neighbor Solicitation → Advertisement for the router IPv6.                                                                                                                                                |
+| `wisp-client.ts` | `wisp_network.js` | `WispNetworkAdapter` framing (`send_wisp_frame`/`process_incoming_wisp_frame`), the stream registry + congestion window.                                                                                                                                                                                                                       |
 
 ## What changed vs. upstream
 
@@ -48,6 +48,12 @@ see the plan's "Global Constraints".
 
 **Added** (net-new over v86):
 
+- **IPv6** — codecs parse/write IPv6 + ICMPv6; the slirp terminates IPv6 TCP/UDP
+  (same state machine, dual-stack ethertype), answers NDP Neighbor Solicitation
+  for the router ULA, and formats compressed IPv6 hostnames for Wisp CONNECT.
+  wan.ts wraps raw IPv6 TUN packets with ethertype `0x86DD`. DNS forwards AAAA.
+  Guests SLAAC via Router Advertisements from the lwIP bridge (wasm patch 0007),
+  not from this slirp — wan0 is a TUN and does not emit RAs.
 - **UDP over Wisp** — v86's Wisp `send()` left an explicit "forward UDP once the
   client supports UDP" TODO. `wisp-client.ts` adds the UDP stream type (CONNECT
   streamType `0x02`); `udp.ts` is a full UDP conntrack (4-tuple → stream, reply
@@ -64,7 +70,7 @@ see the plan's "Global Constraints".
   [v2 spec](https://github.com/MercuryWorkshop/wisp-protocol/tree/v2). Written
   from the spec, not ported.
 - `dns.ts` — a minimal A-record DNS client so lwIP's DNS server can forward
-  unknown names over Wisp (local `.cb` names stay authoritative).
+  unknown names over Wisp (local `*.internal` names stay authoritative).
 - `providers.ts` — the gateway provider registry. The two demo relays are v1;
   the **Puter** provider exchanges a user-supplied API token for a live relay via
   Puter's public `POST /wisp/relay-token/create` and connects with the v1

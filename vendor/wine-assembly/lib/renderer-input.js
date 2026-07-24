@@ -669,6 +669,17 @@ function installInputHandlers(R) {
       this._draggingWin.pendingY = (canvasY - this._draggingWin.offsetY) | 0;
       return;
     }
+    // Menu mode owns mouse move (mirrors mousedown's menu-open early return).
+    // Dropdown floats often sit outside the owning window's rect, so the
+    // WM_MOUSEMOVE window loop below cannot track them; bar-switch + row
+    // highlight live in menu_hover_from_point instead.
+    {
+      const weMenu = this.wasm && this.wasm.exports;
+      if (weMenu && weMenu.menu_open_hwnd && (weMenu.menu_open_hwnd() | 0) !== 0) {
+        this.handleMenuHover(canvasX, canvasY);
+        return;
+      }
+    }
     // If a window has mouse capture, route all moves to it regardless of position.
     // Works for both renderer-known windows and WAT-native child controls
     // (listbox thumb drag, etc). Child-local lParam is computed from the
@@ -765,8 +776,11 @@ function installInputHandlers(R) {
     if (!hwnd) return;
     if (!we.menu_hover_from_point || !we.menu_open_hover) return;
     const oldHover = we.menu_open_hover() | 0;
+    const oldTop = we.menu_open_top ? (we.menu_open_top() | 0) : -1;
     const newHover = we.menu_hover_from_point(canvasX, canvasY) | 0;
-    if (newHover !== oldHover) {
+    const newTop = we.menu_open_top ? (we.menu_open_top() | 0) : -1;
+    // Repaint on dropdown-row hover OR top-level menubar switch (File→Edit).
+    if (newHover !== oldHover || newTop !== oldTop) {
       this.repaint();
     }
   }

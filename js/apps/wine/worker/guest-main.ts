@@ -121,8 +121,6 @@ interface Renderer {
   invalidate(hwnd: number): void;
   handleMouseDown(x: number, y: number, button: number, opts?: { doubleClick?: boolean }): void;
   handleMouseMove(x: number, y: number): void;
-  /** Update open-menu hover via WAT `menu_hover_from_point` (not WM_MOUSEMOVE). */
-  handleMenuHover?(x: number, y: number): void;
   handleMouseUp(x: number, y: number, button: number): void;
   handleWheel(x: number, y: number, deltaY: number): void;
   handleKeyDown(vk: number): void;
@@ -870,14 +868,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         break;
       case "move": {
         if (!isDropdown) trackHoverHit(r, gx, gy);
-        // Menu hover is NOT driven by WM_MOUSEMOVE — the WAT exposes
-        // `menu_hover_from_point` and the vendored renderer wraps it as
-        // `handleMenuHover`, but nothing in pc ever called it. Dropdown
-        // floats sit outside the owning window's rect, so handleMouseMove's
-        // window loop also misses them. Call it on every move (no-ops when
-        // no menu is open); a hover change triggers repaint → composeDropdown
-        // re-paints the float with the highlight.
-        r.handleMenuHover?.(gx, gy);
+        // Menu hover/bar-switch lives inside the vendored handleMouseMove
+        // (menu mode owns moves when a popup is open — see renderer-input.js).
         r.handleMouseMove(gx, gy);
         // Native live window-move (port of syncLiveDrag): the guest only
         // commits win.x/y on mouseup, so mirror the pending drag position to

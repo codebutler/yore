@@ -9,6 +9,7 @@
 
 import type { WispStream } from "./wisp-client.ts";
 import type { UdpDatagram } from "./slirp.ts";
+import { formatIp } from "./codecs.ts";
 
 const DEFAULT_IDLE_MS = 30000; // typical UDP conntrack idle window
 
@@ -29,7 +30,7 @@ interface Flow {
 }
 
 function keyOf(dg: UdpDatagram): string {
-  return `${dg.guestIp.join(".")}:${dg.guestPort}:${dg.remoteIp.join(".")}:${dg.remotePort}`;
+  return `${formatIp(dg.guestIp)}:${dg.guestPort}:${formatIp(dg.remoteIp)}:${dg.remotePort}`;
 }
 
 export class UdpConntrack {
@@ -53,7 +54,7 @@ export class UdpConntrack {
     const key = keyOf(dg);
     let flow = this.flows.get(key);
     if (!flow) {
-      const stream = this.deps.openUdpStream(dg.remoteIp.join("."), dg.remotePort);
+      const stream = this.deps.openUdpStream(formatIp(dg.remoteIp), dg.remotePort);
       flow = { key, stream, dg, lastSeen: this.now() };
       stream.onData = (data) => {
         const f = this.flows.get(key);

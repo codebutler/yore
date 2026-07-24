@@ -3,6 +3,7 @@ import { test, expect } from "bun:test";
 import {
   DEFAULT_CONFIG,
   parseCidr,
+  parseCidr6,
   validateConfig,
   dhcpServeOptions,
   maskToPrefix,
@@ -17,8 +18,20 @@ test("parseCidr computes netmask + network", () => {
   expect(r.network).toBe("10.0.2.0");
 });
 
+test("parseCidr6 expands ULA and clears host bits for the network", () => {
+  const r = parseCidr6("fdcb:0:0:2::1/64");
+  expect(r.ip).toBe("fdcb:0:0:2::1");
+  expect(r.prefix).toBe(64);
+  expect(r.networkText).toBe("fdcb:0:0:2::");
+});
+
 test("default config is valid", () => {
   expect(validateConfig(DEFAULT_CONFIG)).toEqual({ ok: true });
+});
+
+test("rejects non-/64 IPv6 prefix", () => {
+  const r = validateConfig({ ...DEFAULT_CONFIG, gatewayCidr6: "fdcb:0:0:2::1/48" });
+  expect(r.ok).toBe(false);
 });
 
 test("rejects gateway outside its subnet", () => {
@@ -75,12 +88,12 @@ test("maskToPrefix converts a dotted-quad mask to a prefix length", () => {
 });
 
 test("parseDnsRecords parses name=ip lines, skipping blanks and malformed ones", () => {
-  expect(parseDnsRecords("gateway.cb=10.0.2.1\nfoo.cb=10.0.2.5")).toEqual([
-    { name: "gateway.cb", ip: "10.0.2.1" },
-    { name: "foo.cb", ip: "10.0.2.5" },
+  expect(parseDnsRecords("gateway.internal=10.0.2.1\nfoo.internal=10.0.2.5")).toEqual([
+    { name: "gateway.internal", ip: "10.0.2.1" },
+    { name: "foo.internal", ip: "10.0.2.5" },
   ]);
-  expect(parseDnsRecords("  gateway.cb = 10.0.2.1  \n\nnoequals\n")).toEqual([
-    { name: "gateway.cb", ip: "10.0.2.1" },
+  expect(parseDnsRecords("  gateway.internal = 10.0.2.1  \n\nnoequals\n")).toEqual([
+    { name: "gateway.internal", ip: "10.0.2.1" },
   ]);
   expect(parseDnsRecords("")).toEqual([]);
 });

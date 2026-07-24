@@ -146,9 +146,9 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 **Ships when:** any module can map `("net-fs", pubkeyHex) ↔ IPv6` stably, with verify-on-use.
 
-- [ ] **M1.1** Implement `js/vnet/cb6-addr.ts` with the constants and API above; document bit layout in the file header.
-- [ ] **M1.2** `cb6-addr.test.ts` — golden hex ↔ compressed IPv6; round-trip preserves identity + hint; `matches` true for generating key, false for a different key; LAN ULA addresses are not cb6; unknown identity codes reject; normalize pubkey hex (lowercase; reject non-32-hex for net-fs).
-- [ ] **M1.3** Commit `feat(vnet): cb6 addressing leaf (pubkey ↔ IPv6)`
+- [x] **M1.1** Implement `js/vnet/cb6-addr.ts` with the constants and API above; document bit layout in the file header.
+- [x] **M1.2** `cb6-addr.test.ts` — golden hex ↔ compressed IPv6; round-trip preserves identity + hint; `matches` true for generating key, false for a different key; LAN ULA addresses are not cb6; unknown identity codes reject; normalize pubkey hex (lowercase; reject non-32-hex for net-fs).
+- [x] **M1.3** Commit `feat(vnet): cb6 addressing leaf (pubkey ↔ IPv6)`
 
 **Acceptance:** four CI gates green; addressing tests green.
 
@@ -158,10 +158,10 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 **Ships when:** vnet can build a port→plugin table from manifests and lazily load handlers without opening app windows. No packets yet.
 
-- [ ] **M2.1** Add `ProxyManifest` / `ProxyModule` / `ProxyConn` in `js/vnet/proxy/types.ts`; extend `AppManifest` in `js/app-registry.ts` with optional `proxy?`; document next to `scripting:` in the registry header.
-- [ ] **M2.2** `js/vnet/proxy/registry.ts` — `rebuildProxyTable(apps)`, duplicate-port errors, `loadProxy(appId)` (cache like `loadScripting`), `listProxyBindings()` for Settings. Rebuild reads **eager** manifest data only.
-- [ ] **M2.3** Tests — two fake manifests on :80 → conflict; distinct ports OK; `loadProxy` invokes thunk once; missing `proxy` → null.
-- [ ] **M2.4** Commit `feat(vnet): proxy plugin registry from app manifests`
+- [x] **M2.1** Add `ProxyManifest` / `ProxyModule` / `ProxyConn` in `js/vnet/proxy/types.ts`; extend `AppManifest` in `js/app-registry.ts` with optional `proxy?`; document next to `scripting:` in the registry header.
+- [x] **M2.2** `js/vnet/proxy/registry.ts` — `rebuildProxyTable(apps)`, duplicate-port errors, `loadProxy(appId)` (cache like `loadScripting`), `listProxyBindings()` for Settings. Rebuild reads **eager** manifest data only.
+- [x] **M2.3** Tests — two fake manifests on :80 → conflict; distinct ports OK; `loadProxy` invokes thunk once; missing `proxy` → null.
+- [x] **M2.4** Commit `feat(vnet): proxy plugin registry from app manifests`
 
 **Acceptance:** four CI gates; registry tests green.
 
@@ -173,12 +173,12 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 **Approach (locked):** install a **sink** for dest ∈ cb6 `/48` on the vnet enable path. Terminate TCP in JS by reusing / extracting the wan slirp TCP state machine (`js/vnet/wan/slirp.ts`) for sink destinations (not off-LAN uplink). Document the hook points in `js/vnet/proxy/DIVERT.md`. Do not bind one lwIP listener per peer address.
 
-- [ ] **M3.1** Write `DIVERT.md` describing where frames/IP payloads are classified (LAN / cb6 sink / wan0) and which wan/slirp pieces are shared vs cb6-specific.
-- [ ] **M3.2** Implement `js/vnet/proxy/divert.ts` + `enableProxy` stub in `proxy/index.ts`: match cb6 dest, run TCP terminate, yield `{ readable, writable, close }` (+ dest addr/port metadata).
-- [ ] **M3.3** Wire into `js/vnet/index.ts` on enable/disable (dynamic import OK, same pattern as `guest-services`).
-- [ ] **M3.4** Integration test — SYN to `toIpv6("net-fs", <fixture>)` on an unused port; handshake; guest writes `hello\n`; sink reads; sink writes `ok\n`; guest reads; FIN clean.
-- [ ] **M3.5** Regression test — with wan enabled + fake Wisp client, SYN to a cb6 dest produces **no** Wisp CONNECT.
-- [ ] **M3.6** Commit `feat(vnet): cb6 prefix divert and TCP terminate`
+- [x] **M3.1** Write `DIVERT.md` describing where frames/IP payloads are classified (LAN / cb6 sink / wan0) and which wan/slirp pieces are shared vs cb6-specific.
+- [x] **M3.2** Implement `js/vnet/proxy/divert.ts` + `enableProxy` stub in `proxy/index.ts`: match cb6 dest, run TCP terminate, yield `{ readable, writable, close }` (+ dest addr/port metadata).
+- [x] **M3.3** Wire into `js/vnet/index.ts` on enable/disable (dynamic import OK, same pattern as `guest-services`).
+- [x] **M3.4** Integration test — SYN to `toIpv6("net-fs", <fixture>)` on an unused port; handshake; guest writes `hello\n`; sink reads; sink writes `ok\n`; guest reads; FIN clean.
+- [x] **M3.5** Regression test — with wan enabled + fake Wisp client, SYN to a cb6 dest produces **no** Wisp CONNECT.
+- [x] **M3.6** Commit `feat(vnet): cb6 prefix divert and TCP terminate`
 
 **Acceptance:** four CI gates; M3.4 and M3.5 green; `DIVERT.md` present.
 
@@ -188,15 +188,15 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 **Ships when:** an accepted cb6 connection is decoded, port-matched, and handed to `handleConnection` on the owning plugin module.
 
-- [ ] **M4.1** On accept in `proxy/index.ts`:
+- [x] **M4.1** On accept in `proxy/index.ts`:
   1. `fromIpv6(dest)` — fail → RST,
   2. lookup port — miss → RST,
   3. plugin `identity` must match decoded identity,
   4. `await loadProxy(appId)` → `handleConnection({ peerKey, port, protocol, socket })`,
   5. plugin throw → close socket; log; do not kill vnet.
-- [ ] **M4.2** Expose binding list + active connection count on vnet status / `TOPIC_VNET_STATE`.
-- [ ] **M4.3** Unit test with a **fake** plugin module (echo or fixed response) registered via a test manifest table — no net-web import.
-- [ ] **M4.4** Commit `feat(vnet): dispatch cb6 connections to manifest proxies`
+- [x] **M4.2** Expose binding list + active connection count on vnet status / `TOPIC_VNET_STATE`.
+- [x] **M4.3** Unit test with a **fake** plugin module (echo or fixed response) registered via a test manifest table — no net-web import.
+- [x] **M4.4** Commit `feat(vnet): dispatch cb6 connections to manifest proxies`
 
 **Acceptance:** four CI gates; fake-plugin test green.
 
@@ -206,14 +206,14 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 **Ships when:** `name-<fullkey>.surf.internal` (and `<fullkey>.pk.surf.internal`) resolve to cb6 AAAA **by parsing the key from the label** — no roster. Bare hostnames NXDOMAIN. (Server’s zone registration lands with M6; M5 ships the resolver machinery + tests against a fake plugin zone.)
 
-- [ ] **M5.1** Helper `js/vnet/proxy/dns.ts` — for bindings with `dns.zone`, parse query name:
+- [x] **M5.1** Helper `js/vnet/proxy/dns.ts` — for bindings with `dns.zone`, parse query name:
   - `{display}-{32hex}.<zone>` → pubkey = 32hex (display ignored),
   - `{32hex}.pk.<zone>` → pubkey = 32hex,
   - anything else under the zone → NXDOMAIN.
   Answer AAAA = `toIpv6(plugin.identity, pubkey)`. No `listDnsNames` / lobby required for answers.
-- [ ] **M5.2** Hook `buildDnsRequestHandler` — plugin zones authoritative; never `forwardUpstream` for those suffixes; extend local-suffix / `looksLikeInternetName` as needed. If `@tcpip/dns` cannot return AAAA from the request handler the way it returns A, patch the vendored stack (document in commit) — required for M5.
-- [ ] **M5.3** Tests — known full-key label → AAAA equals `toIpv6`; display prefix change with same key → same AAAA; bare `alice.<zone>` → NXDOMAIN; `example.com` still forwards when wan up; plugin-zone names never forward.
-- [ ] **M5.4** Commit `feat(vnet): DNS AAAA for name-fullkey proxy zones`
+- [x] **M5.2** Hook `buildDnsRequestHandler` — plugin zones authoritative; never `forwardUpstream` for those suffixes; extend local-suffix / `looksLikeInternetName` as needed. If `@tcpip/dns` cannot return AAAA from the request handler the way it returns A, patch the vendored stack (document in commit) — required for M5.
+- [x] **M5.3** Tests — known full-key label → AAAA equals `toIpv6`; display prefix change with same key → same AAAA; bare `alice.<zone>` → NXDOMAIN; `example.com` still forwards when wan up; plugin-zone names never forward.
+- [x] **M5.4** Commit `feat(vnet): DNS AAAA for name-fullkey proxy zones`
 
 **Acceptance:** four CI gates; DNS tests green.
 
@@ -223,16 +223,16 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 **Ships when:** guest HTTP to a peer’s cb6 address or `name-<fullkey>.surf.internal` returns that peer’s Surf page via `webReq`, and net-web has a swappable `resolvePeer` seam.
 
-- [ ] **M6.1** `js/net-web/proxy-http.ts` + tests — parse request line/headers/body (Content-Length; reject oversized); write status/headers/body; GET/HEAD/POST; other methods → 405.
-- [ ] **M6.2** Add `resolvePeer(pubkey)` in net-web (e.g. `client.ts` or small `peers.ts`) wrapping today’s `findPeerByPubkey` / SELF loopback. All `webReq` targeting goes through it. Document: “rendezvous may replace lobby behind this function later.”
-- [ ] **M6.3** `js/net-web/proxy.ts`:
+- [x] **M6.1** `js/net-web/proxy-http.ts` + tests — parse request line/headers/body (Content-Length; reject oversized); write status/headers/body; GET/HEAD/POST; other methods → 405.
+- [x] **M6.2** Add `resolvePeer(pubkey)` in net-web (e.g. `client.ts` or small `peers.ts`) wrapping today’s `findPeerByPubkey` / SELF loopback. All `webReq` targeting goes through it. Document: “rendezvous may replace lobby behind this function later.”
+- [x] **M6.3** `js/net-web/proxy.ts`:
   - `handleConnection` → HTTP parse → `fetchPage` / `fetchPost` with **full** `conn.peerKey` → HTTP response (200 / 404 / 503 / 504),
   - optional `listDnsNames` for Settings/share sheets only (`hostname-pubkey` labels),
   - start browse bootstrap if needed **without** opening Server/Surf windows.
-- [ ] **M6.4** On accept path: dest v6 → `fromIpv6` / `matches` against the full key used for fetch (from DNS label or embedded hint + verify). Fail → close without fetch. Do **not** require roster membership for the key to be valid.
-- [ ] **M6.5** Add `proxy:` to `js/apps/server/manifest.ts` (ports 80/8080, `dns.zone: "surf.internal"`, `module: () => import("../../net-web/proxy.ts")`).
-- [ ] **M6.6** Bun tests with mocked `fetchPage` / `resolvePeer` — GET `/` → 200; POST; offline → 504; verify mismatch skips fetch.
-- [ ] **M6.7** Commit `feat(server): export net-web cb6 HTTP proxy plugin`
+- [x] **M6.4** On accept path: dest v6 → `fromIpv6` / `matches` against the full key used for fetch (from DNS label or embedded hint + verify). Fail → close without fetch. Do **not** require roster membership for the key to be valid.
+- [x] **M6.5** Add `proxy:` to `js/apps/server/manifest.ts` (ports 80/8080, `dns.zone: "surf.internal"`, `module: () => import("../../net-web/proxy.ts")`).
+- [x] **M6.6** Bun tests with mocked `fetchPage` / `resolvePeer` — GET `/` → 200; POST; offline → 504; verify mismatch skips fetch.
+- [x] **M6.7** Commit `feat(server): export net-web cb6 HTTP proxy plugin`
 
 **Acceptance:** four CI gates; plugin tests green. (Real guest demo is M7.)
 
@@ -242,10 +242,10 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 **Ships when:** a real guest can curl a peer Surf page over cb6/DNS, Settings shows the bindings, and divert/fetch is debuggable in-session.
 
-- [ ] **M7.1** Settings (`settings-network`) — “P2P proxy” (or Host services extension) listing `listProxyBindings()` (app label, ports, zone, identity). Toolkit only. Playwright screenshots before/after; upload via `scripts/screenshot-upload.sh`; labelled Markdown links in the PR body (no `![]()`).
-- [ ] **M7.2** Guest demo (PR preview or local dual-peer): Host A serves a Surf page; guest on B (or same host with fixture peer) runs `curl -g "http://[cb6]/"` and `curl http://alice-<fullkey>.surf.internal/`; HTML matches Surf. Document commands + result in the PR. Note sandbox limits if Trystero is blocked.
-- [ ] **M7.3** Debug flag `localStorage["cb.vnet.cb6Debug"]="1"` → `[vnet-cb6]` logs for divert → decode → load → fetch; leave in-tree.
-- [ ] **M7.4** Commit `feat(settings-network): show cb6 proxy bindings` (debug can share or follow).
+- [x] **M7.1** Settings (`settings-network`) — “P2P proxy” (or Host services extension) listing `listProxyBindings()` (app label, ports, zone, identity). Toolkit only. Playwright screenshots before/after; upload via `scripts/screenshot-upload.sh`; labelled Markdown links in the PR body (no `![]()`).
+- [x] **M7.2** Guest demo (PR preview or local dual-peer): Host A serves a Surf page; guest on B (or same host with fixture peer) runs `curl -g "http://[cb6]/"` and `curl http://alice-<fullkey>.surf.internal/`; HTML matches Surf. Document commands + result in the PR. Note sandbox limits if Trystero is blocked.
+- [x] **M7.3** Debug flag `localStorage["cb.vnet.cb6Debug"]="1"` → `[vnet-cb6]` logs for divert → decode → load → fetch; leave in-tree.
+- [x] **M7.4** Commit `feat(settings-network): show cb6 proxy bindings` (debug can share or follow).
 
 **Acceptance:** four CI gates; screenshots + e2e notes in PR; M6 product path exercised from a guest.
 

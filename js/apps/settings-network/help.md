@@ -1,27 +1,28 @@
 # TCP/IP
 
-Configure the desktop's self-contained virtual network — the same kind of
-settings you'd find in a real operating system's TCP/IP control panel.
+Configure the desktop's self-contained virtual network — this machine is the
+LAN router for attached guests (Linux, Machines / v86).
 
 ## Enabling the network
 
 - The virtual network is enabled by default.
 - Use the enable checkbox to turn the virtual network on or off.
-- The badge shows whether it's currently Online or Offline.
 
 ## General
 
-- Set the IPv4 address and subnet for this machine.
-- IPv6 uses a fixed ULA (`fdcb:0:0:2::/64`) that mirrors the IPv4 last octet
-  (`10.0.2.1` → `fdcb:0:0:2::1`). Guests get addresses via SLAAC from Router
-  Advertisements — the panel shows the live gateway address and prefix.
+- Set this host's static IPv4 address and subnet mask.
+- Set this host's static IPv6 ULA and prefix length (must be `/64` for SLAAC).
+- **Enable Router Advertisements** — when on, the bridge emits ICMPv6 RAs so
+  guests can SLAAC under the prefix and install a default route via this
+  gateway.
 - Set the DNS servers used to resolve names.
 
 ## DHCP
 
-- Configure the DHCP server's address range.
-- Manage DNS records.
-- Check the current status of the DHCP service.
+- **Enable DHCP Server** — when on, guests can obtain IPv4 leases from this
+  host (option 3/6/54 point at the gateway).
+- Configure the DHCP address range and DNS records.
+- Check attached ports, host services, and current leases.
 
 ## Internet
 

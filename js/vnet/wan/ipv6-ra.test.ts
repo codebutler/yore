@@ -158,3 +158,37 @@ test("Router Solicitation is answered with an RA", async () => {
   // our sender always uses all-nodes).
   void ETH_ALL_NODES;
 });
+
+test("disableRouterAdvertisements stops further RAs (including RS replies)", async () => {
+  const stack = await tcpip.createStack();
+  const guestTap = await stack.interfaces.createTap({ mac: GUEST_MAC });
+  const guest = collectFrames(guestTap);
+  await stack.interfaces.createBridge({
+    ports: [guestTap],
+    mac: GW_MAC,
+    ip: "10.0.2.1/24",
+  });
+  await sleep(80);
+  expect(guest.got.filter(isRa).length).toBeGreaterThan(0);
+
+  // @ts-expect-error — local tcpip.mjs extension (not in upstream typings)
+  stack.disableRouterAdvertisements();
+  await sleep(50);
+  const afterDisable = guest.got.filter(isRa).length;
+
+  const guestLl = ip6("fe80::5054:ff:fecb:201");
+  await guest.w.write(
+    makePacket(enc, {
+      eth: { ethertype: ETHERTYPE_IPV6, src: hexMac(GUEST_MAC), dest: ETH_ALL_ROUTERS },
+      ipv6: {
+        nextHeader: IPV6_NEXT_ICMPV6,
+        src: guestLl,
+        dest: IP6_ALL_ROUTERS,
+        hopLimit: 255,
+      },
+      icmp: { type: ICMPV6_ROUTER_SOLICIT, code: 0, data: new Uint8Array(4) },
+    }),
+  );
+  await sleep(150);
+  expect(guest.got.filter(isRa).length).toBe(afterDisable);
+});

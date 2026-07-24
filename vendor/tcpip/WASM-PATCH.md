@@ -3,11 +3,14 @@
 `vendor/tcpip.wasm` is **NOT** the pristine wasm shipped in the `tcpip` npm
 package. It is rebuilt from upstream source with fixes for real bugs, the
 same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts. The
-JS bundle (`vendor/tcpip/tcpip.mjs`) is unchanged — only the wasm differs.
+JS bundle (`vendor/tcpip/tcpip.mjs`) is mostly upstream; the one local
+addition is `Stack.disableRouterAdvertisements()` which calls the wasm export
+`pc_ra_disable` (settings-network "Enable Router Advertisements" toggle).
 
 Six patches are baked in: the pc#433 bridge-teardown leak, three pc#714
 guest-egress fixes (TUN-forward Ethernet headroom, `LWIP_IP_ACCEPT_UDP_PORT`,
-forwarded-checksum zeroing), and IPv6 dual-stack enablement (0006).
+forwarded-checksum zeroing), and IPv6 dual-stack enablement (0006) plus
+Router Advertisements (0007).
 
 ## The bug (pc#433)
 
@@ -174,6 +177,10 @@ route via the bridge link-local:
 - `remove_bridge_interface` cancels the RA timer before `bridgeif_deinit`.
 - Also corrects the ULA word layout from 0006 (`fdcb:0:0:2::host`, not
   `fdcb::2:0:host`) so the C prefix matches the JS `WAN_LAN6_PREFIX`.
+- `EXPORT("pc_ra_disable")` — stop the current advertiser so the TCP/IP
+  panel's "Enable Router Advertisements" toggle can turn RAs off without
+  tearing down the bridge. `tcpip.mjs` exposes it as
+  `stack.disableRouterAdvertisements()`.
 
 wan0 stays a TUN — it does not emit RAs. The slirp still terminates off-LAN
 IPv6 once lwIP forwards it.

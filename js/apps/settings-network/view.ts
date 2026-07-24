@@ -22,7 +22,6 @@ import {
   FormRow,
   Button,
   Checkbox,
-  Radio,
   Tabs,
   Input,
   TextArea,
@@ -38,7 +37,6 @@ import {
   fg,
   success,
   warn,
-  type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -180,6 +178,30 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const alternateDnsInput = new IpInput("0.0.0.0");
   const dhcpStartInput = new IpInput("0.0.0.0");
   const dhcpEndInput = new IpInput("0.0.0.0");
+  const ip6Input = new Input()
+    .placeholder("fdcb:0:0:2::1")
+    .size(12)
+    .color(fg(0.95))
+    .bg("var(--bg-input)")
+    .border(accent(0.4))
+    .padY(2)
+    .padX(4)
+    .outline("none")
+    .grow()
+    .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
+  const prefix6Input = new Input()
+    .placeholder("64")
+    .size(12)
+    .color(fg(0.95))
+    .bg("var(--bg-input)")
+    .border(accent(0.4))
+    .padY(2)
+    .padX(4)
+    .w(48)
+    .maxLen(3)
+    .attr("inputmode", "numeric")
+    .outline("none")
+    .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
 
   // ── helpers ──
 
@@ -196,17 +218,14 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .child(new Legend().size(11).color(fg(0.7)).padY(0).padX(4).text(caption));
   }
 
-  /** Radio row — always visually checked or unchecked; functionally disabled. */
-  function radioRow(label: string, checked: boolean): Widget {
+  /** Checkbox row used for router features (DHCP server, RA). */
+  function checkRow(box: Checkbox, label: string): Widget {
     return new FieldLabel()
       .flexRow()
-      .gap(6)
-      .size(12)
-      .cursor("default")
-      .noSelect()
-      .when(!checked, (w) => w.opacity(0.45))
-      .child(new Radio().m(0).cursor("default").disabled(true).checked(checked))
-      .child(new Span().text(label));
+      .gap(7)
+      .cursor("pointer")
+      .child(box)
+      .child(new Span().size(12).text(label));
   }
 
   /** Two-column aligned-rows grid. */
@@ -237,11 +256,15 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     return {
       ip: ipInput.getValue(),
       mask: subnetMaskInput.getValue(),
+      ip6: ip6Input.getValue(),
+      prefix6: prefix6Input.getValue(),
       preferredDns: preferredDnsInput.getValue(),
       alternateDns: alternateDnsInput.getValue(),
       dhcpStart: dhcpStartInput.getValue(),
       dhcpEnd: dhcpEndInput.getValue(),
       dnsRecordsText: dnsRecordsArea.getValue(),
+      dhcpServerEnabled: dhcpServerCheck.isChecked(),
+      routerAdvertisementsEnabled: raCheck.isChecked(),
     };
   }
 
@@ -249,11 +272,15 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   function applyFields(f: NetFormFields): void {
     ipInput.setValue(f.ip);
     subnetMaskInput.setValue(f.mask);
+    ip6Input.value(f.ip6);
+    prefix6Input.value(f.prefix6);
     preferredDnsInput.setValue(f.preferredDns);
     alternateDnsInput.setValue(f.alternateDns);
     dhcpStartInput.setValue(f.dhcpStart);
     dhcpEndInput.setValue(f.dhcpEnd);
     dnsRecordsArea.value(f.dnsRecordsText);
+    dhcpServerCheck.checked(f.dhcpServerEnabled);
+    raCheck.checked(f.routerAdvertisementsEnabled);
   }
 
   function refresh(): void {
@@ -301,22 +328,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     return true;
   }
 
-  /** Read-only value row for addresses that aren't four-octet (IPv6). */
-  function readonlyValue(text: ReadSignal<string>): Widget {
-    return new Span()
-      .size(12)
-      .color(fg(0.95))
-      .padY(2)
-      .padX(4)
-      .border(accent(0.25))
-      .bg(accent(0.04))
-      .grow()
-      .bindText(text);
-  }
-
   // ── General tab ──
 
   const enableCheck = new Checkbox().m(0).onChange((on) => void onToggleEnabled(on));
+  const raCheck = new Checkbox().m(0);
+  const dhcpServerCheck = new Checkbox().m(0);
 
   const generalPanel = new Box()
     .flexCol()
@@ -336,66 +352,39 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .child(new Span().text("Enable virtual network")),
     )
     .child(
-      groupBox("IP address")
-        .child(radioRow("Obtain an IP address automatically", false))
-        .child(radioRow("Use the following IP address:", true))
-        .child(
-          alignedRows(
-            [
-              ["IP address:", ipInput.root],
-              ["Subnet mask:", subnetMaskInput.root],
-            ],
-            true,
-          ),
-        ),
+      groupBox("IP address").child(
+        alignedRows([
+          ["IP address:", ipInput.root],
+          ["Subnet mask:", subnetMaskInput.root],
+        ]),
+      ),
     )
     .child(
       groupBox("IPv6 address")
-        .child(radioRow("Obtain an IPv6 address automatically (SLAAC)", true))
-        .child(radioRow("Use the following IPv6 address:", false))
         .child(
-          alignedRows(
-            [
-              ["IP address:", readonlyValue(computed(() => vstatus.get().gateway6 ?? "—"))],
-              [
-                "Subnet prefix length:",
-                readonlyValue(
-                  computed(() => {
-                    const p = vstatus.get().prefix6;
-                    if (!p) return "—";
-                    const n = p.split("/")[1];
-                    return n ?? "64";
-                  }),
-                ),
-              ],
-              ["LAN prefix:", readonlyValue(computed(() => vstatus.get().prefix6 ?? "—"))],
-            ],
-            true,
-          ),
+          alignedRows([
+            ["IP address:", ip6Input],
+            ["Subnet prefix length:", prefix6Input],
+          ]),
         )
+        .child(checkRow(raCheck, "Enable Router Advertisements"))
         .child(
           new Span()
             .size(11)
             .color(fg(0.55))
             .mT(2)
             .text(
-              "ULA mirrors the IPv4 last octet (10.0.2.1 → fdcb:0:0:2::1). Guests SLAAC from Router Advertisements on this prefix.",
+              "This host is the LAN router. With RAs on, guests SLAAC under the prefix and install a default route via this gateway.",
             ),
         ),
     )
     .child(
-      groupBox("DNS server addresses")
-        .child(radioRow("Obtain DNS server address automatically", false))
-        .child(radioRow("Use the following DNS server addresses:", true))
-        .child(
-          alignedRows(
-            [
-              ["Preferred DNS server:", preferredDnsInput.root],
-              ["Alternate DNS server:", alternateDnsInput.root],
-            ],
-            true,
-          ),
-        ),
+      groupBox("DNS server addresses").child(
+        alignedRows([
+          ["Preferred DNS server:", preferredDnsInput.root],
+          ["Alternate DNS server:", alternateDnsInput.root],
+        ]),
+      ),
     );
 
   // ── DHCP tab ──
@@ -579,6 +568,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padX(12)
     .padB(0)
     .bindVisible(computed(() => tab.get() === "dhcp"))
+    .child(checkRow(dhcpServerCheck, "Enable DHCP Server"))
     .child(
       groupBox("DHCP server").child(
         alignedRows([
@@ -801,7 +791,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(snBtn("Apply", () => void applyConfig()));
 
-  const statusBarText: ReadSignal<string> = computed(() => {
+  const statusBarText = computed(() => {
     const s = vstatus.get();
     if (!s.enabled) return "Virtual network disabled";
     const portCount = s.ports.length;

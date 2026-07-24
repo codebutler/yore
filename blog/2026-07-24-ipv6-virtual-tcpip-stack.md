@@ -110,6 +110,18 @@ stack formats the CONNECT correctly; the public demo relays appear to be
 IPv4-only egress. Dual-stack internet for guests needs a relay that can dial
 AAAA — or a self-hosted Wisp with v6.
 
+## The TCP/IP panel is a router panel
+
+The control panel still looked like a client NIC — "Obtain an address
+automatically" radios, a read-only IPv6 block that described SLAAC as if *this*
+host were a guest. It isn't. This machine is the LAN router: static IPv4 + ULA,
+optional DHCPv4 server, optional Router Advertisements. The radios came out;
+"Enable DHCP Server" and "Enable Router Advertisements" went in. Turning RA off
+calls a tiny wasm export (`pc_ra_disable`) through a one-line hook on
+`tcpip.mjs` — the first intentional edit to that bundle, because the stack
+keeps the wasm instance private and there was no other way to stop the bridge's
+auto-started RAs without a recycle lie.
+
 ## Lessons
 
 - An ethertype constant with no parser is a TODO wearing a coat. The unused

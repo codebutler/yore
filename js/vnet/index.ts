@@ -13,7 +13,13 @@
 // TCP listeners; the full story + the corruption regression test live in
 // ./tap-pool.js + ./tap-pool.test.js.
 import { createStack, createDhcp, createDns } from "../../vendor/tcpip/tcpip.mjs";
-import { DEFAULT_CONFIG, parseCidr, dhcpServeOptions, validateConfig } from "./config.ts";
+import {
+  DEFAULT_CONFIG,
+  parseCidr,
+  parseCidr6,
+  dhcpServeOptions,
+  validateConfig,
+} from "./config.ts";
 import type { VnetConfig } from "./config.ts";
 import { makeSlot } from "./tap-pool.ts";
 import { classifyDest, adaptByteStream, type HostSocket } from "./host-socket.ts";
@@ -96,6 +102,9 @@ interface NetworkStack {
   ping: {
     createSession(opts: { host: string; timeout: number }): Promise<PingSession>;
   };
+  /** Stop ICMPv6 RAs on the LAN bridge (wasm `pc_ra_disable`). Optional for
+   *  older builds that lack the export. */
+  disableRouterAdvertisements?: () => void;
 }
 
 /** A registered tap port (addPort's bookkeeping record). */
@@ -285,12 +294,24 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       ip: `${gw}/${prefix}`,
     })) ?? null;
 
+  // Bridge create auto-starts ICMPv6 RAs (wasm patch 0007). If the user turned
+  // Router Advertisements off, stop them immediately so guests don't SLAAC.
+  if (config.routerAdvertisementsEnabled === false) {
+    netStack.disableRouterAdvertisements?.();
+  }
+
   // DHCP: createDhcp(transport) → { serve(options) }. The default route
   // (option 3), server identity (54), and DNS (6) all point at the lwIP gateway
   // (10.0.2.1): the guest sends off-LAN traffic to the gateway, which forwards
   // it out the wan0 TUN — no separate router address is advertised (pc#714).
-  const dhcp = await createDhcp(netStack.udp);
-  dhcpServer = (await dhcp.serve(dhcpServeOptions(config))) as DhcpServer;
+  // Opt-out via "Enable DHCP Server" on the TCP/IP panel — this host is a
+  // router; the server is a feature, not an always-on assumption.
+  if (config.dhcpServerEnabled !== false) {
+    const dhcp = await createDhcp(netStack.udp);
+    dhcpServer = (await dhcp.serve(dhcpServeOptions(config))) as DhcpServer;
+  } else {
+    dhcpServer = null;
+  }
 
   // DNS: createDns(transport) → { serve(DnsServerOptions), lookup, reverse }
   // serve() takes a `request` callback — no static record map. The handler
@@ -312,6 +333,7 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // Bring the uplink up now that the TUN is a live routed interface.
   if (wanTun && wanResolved) {
     const cidr = parseCidr(config.gatewayCidr);
+    const cidr6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
     wanHandle = enableWan(wanTun, {
       url: wanResolved.url,
       wispVersion: wanResolved.wispVersion,
@@ -321,7 +343,7 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       routerIp6: ip6Bytes(WAN_ROUTER_IP6),
       // The guest LAN — so broadcast/on-LAN traffic (DHCP, mDNS) isn't uplinked.
       lan: { network: ipBytes(cidr.network), mask: ipBytes(cidr.netmask) },
-      lan6: { network: ip6Bytes(WAN_LAN6_PREFIX), prefixLen: WAN_LAN6_PREFIX_LEN },
+      lan6: { network: cidr6.network, prefixLen: cidr6.prefix },
       // Re-announce vnet state when the uplink connects/drops so the control
       // panel's status stops reading "Connecting…" once the socket is up.
       onStatusChange: () => {
@@ -649,16 +671,22 @@ export function addPort(
 
 export function getStatus() {
   const gw4Cfg = parseCidr(config.gatewayCidr).ip;
-  // ULA mirrors IPv4's last octet (10.0.2.1 → fdcb:0:0:2::1). Fixed /64;
-  // the bridge RA-advertises it so guests SLAAC. Always derived from config
-  // so the panel can show it even while the network is offline.
-  const hostId = Number(gw4Cfg.split(".")[3]);
-  const gateway6 = Number.isInteger(hostId) ? `${WAN_LAN6_PREFIX}${hostId}` : null;
+  let gateway6: string | null = null;
+  let prefix6 = `${WAN_LAN6_PREFIX}/${WAN_LAN6_PREFIX_LEN}`;
+  try {
+    const v6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
+    gateway6 = v6.ip;
+    prefix6 = `${v6.networkText}/${v6.prefix}`;
+  } catch {
+    // keep defaults
+  }
   return {
     enabled,
     gateway: enabled ? gw4Cfg : null,
     gateway6,
-    prefix6: `${WAN_LAN6_PREFIX}/${WAN_LAN6_PREFIX_LEN}`,
+    prefix6,
+    dhcpServerEnabled: config.dhcpServerEnabled !== false,
+    routerAdvertisementsEnabled: config.routerAdvertisementsEnabled !== false,
     // wan0 TUN's ULA — not advertised to guests; surfaced so dual-stack is visible.
     wan6: WAN_ROUTER_IP6,
     cidr: config.gatewayCidr,

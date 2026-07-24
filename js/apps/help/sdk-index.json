@@ -2078,6 +2078,7 @@
           "exports": [
             "DEFAULT_CONFIG",
             "parseCidr",
+            "parseCidr6",
             "validateConfig",
             "dhcpServeOptions",
             "maskToPrefix",

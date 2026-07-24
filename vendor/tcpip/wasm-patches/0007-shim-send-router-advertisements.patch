@@ -59,11 +59,12 @@ diff --git a/packages/tcpip/wasm/ipv6_helpers.c b/packages/tcpip/wasm/ipv6_helpe
 index f703f41..4c89f12 100644
 --- a/packages/tcpip/wasm/ipv6_helpers.c
 +++ b/packages/tcpip/wasm/ipv6_helpers.c
-@@ -1,7 +1,33 @@
+@@ -1,7 +1,34 @@
  #include "ipv6_helpers.h"
  
 +#include <string.h>
 +
++#include "macros.h"
 +#include "lwip/ip.h"
 +#include "lwip/ip6.h"
 +#include "lwip/inet_chksum.h"
@@ -93,7 +94,7 @@ index f703f41..4c89f12 100644
  void pc_assign_ula(struct netif *netif, u8_t host_id) {
    s8_t idx = -1;
    ip6_addr_t addr6;
-@@ -25,3 +51,128 @@ struct netif *pc_ip6_route(const ip6_addr_t *src, const ip6_addr_t *dest) {
+@@ -25,3 +52,135 @@ struct netif *pc_ip6_route(const ip6_addr_t *src, const ip6_addr_t *dest) {
    if (!netif_is_up(pc_wan0_netif) || !netif_is_link_up(pc_wan0_netif)) return NULL;
    return pc_wan0_netif;
  }
@@ -208,6 +209,13 @@ index f703f41..4c89f12 100644
 +  pc_ra_initial_left = 0;
 +}
 +
++/* JS toggle (settings-network "Enable Router Advertisements"): stop whatever
++ * bridge is currently advertising. Safe when RA was never started. */
++EXPORT("pc_ra_disable")
++void pc_ra_disable(void) {
++  if (pc_ra_netif) pc_ra_stop(pc_ra_netif);
++}
++
 +int pc_ip6_input_hook(struct pbuf *p, struct netif *inp) {
 +  struct ip6_hdr *ip6hdr;
 +  struct icmp6_hdr *icmp6;
@@ -226,7 +234,7 @@ diff --git a/packages/tcpip/wasm/ipv6_helpers.h b/packages/tcpip/wasm/ipv6_helpe
 index 205a3b0..0c60a62 100644
 --- a/packages/tcpip/wasm/ipv6_helpers.h
 +++ b/packages/tcpip/wasm/ipv6_helpers.h
-@@ -3,16 +3,24 @@
+@@ -3,16 +3,25 @@
  
  #include "lwip/netif.h"
  #include "lwip/ip6_addr.h"
@@ -250,6 +258,7 @@ index 205a3b0..0c60a62 100644
 +/* Router Advertisement sender on the LAN bridge (SLAAC + default route). */
 +void pc_ra_start(struct netif *netif);
 +void pc_ra_stop(struct netif *netif);
++void pc_ra_disable(void);
 +/** LWIP_HOOK_IP6_INPUT — return 0 to continue processing. */
 +int pc_ip6_input_hook(struct pbuf *p, struct netif *inp);
 +

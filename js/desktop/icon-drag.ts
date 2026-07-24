@@ -36,7 +36,7 @@ function selectedIcons(iconEl: HTMLElement): DesktopIconEl[] {
 
 // Wire a desktop icon as a drag SOURCE.
 //   srcPath        VFS path stamped into the DataTransfer for file
-//                  drops. Null for built-ins (PC, Trash, Network), which
+//                  drops. Null for built-ins (PC, Home, Trash, Network), which
 //                  still need to be draggable for repositioning but
 //                  must not be acceptable as a file drop.
 //   onReposition({x,y})

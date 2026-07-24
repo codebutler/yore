@@ -1,7 +1,8 @@
 // js/nostr/audit.ts — local audit log of Blossom (and future) media uploads.
 // IndexedDB-backed in the browser; in-memory Map under bun test (no IDB).
 // Settings → Nostr lists these rows and can request per-server DELETE;
-// Chirp/other apps only append via recordUpload() after a successful PUT.
+// (Settings → P2P panel). Chirp/other apps only append via recordUpload()
+// after a successful PUT.
 
 const DB_NAME = "cb-nostr";
 const DB_VERSION = 1;
@@ -17,7 +18,7 @@ export interface UploadAuditRow {
   mime: string;
   size: number;
   uploadedAt: number;
-  /** App id that performed the upload (chirp, settings-nostr, …). */
+  /** App id that performed the upload (chirp, settings-p2p, …). */
   sourceApp: string;
   /** Set when a delete was requested successfully on this server. */
   deletedAt?: number;

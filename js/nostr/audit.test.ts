@@ -47,7 +47,7 @@ describe("nostr upload audit", () => {
       mime: "image/png",
       size: 1,
       uploadedAt: 1,
-      sourceApp: "settings-nostr",
+      sourceApp: "settings-p2p",
     });
     await markUploadDeleted(row.id, 50);
     expect((await getUpload(row.id))!.deletedAt).toBe(50);

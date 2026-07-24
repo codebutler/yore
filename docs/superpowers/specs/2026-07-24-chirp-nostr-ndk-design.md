@@ -40,10 +40,9 @@ identities, and mesh-feed events are wiped or ignored. Volume is irrelevant.
     are fine; neither library offers a clean shared-socket API.
 11. **Nostr is a system service (`js/nostr/`), not Chirp-private.** NDK,
     signer, Blossom upload/download, media proxy helpers, and upload audit
-    live there. Chirp / Beacon / Mail / Calendar consume it. A dedicated
-    **Settings → Nostr** app (`settings-nostr`) owns buried prefs: npub
+    live there. Chirp / Beacon / Mail / Calendar consume it. A     dedicated **Settings → P2P** app (`settings-p2p`) owns buried prefs: npub
     display, relay/outbox hints, Blossom server list, **upload audit log +
-    delete**.
+    delete**, and (later) Trystero mesh settings.
 12. **Other apps:** migrate only where Nostr fits (§8). Calendar/Cards
     local-first + enrichment; Beacon/Mail candidates; games/collab/Wire stay
     Trystero-only.
@@ -93,8 +92,8 @@ Chirp would otherwise rebuild on `nostr-tools`.
                 │                   │
                 │                   ▼
                 │     ┌─────────────────────────────┐
-                │     │ settings-nostr (Settings)   │
-                │     │ npub · relays · Blossom     │
+                │     │ settings-p2p (Settings)     │
+                │     │ Nostr · uploads · Trystero… │
                 │     │ upload audit + Delete       │
                 │     └─────────────────────────────┘
                 ▼
@@ -111,11 +110,12 @@ Trystero (realtime)  →  Buzz, collab, games, Wire, net-fs/web, dial-up
 and Cards kind:0 lookup will need the same NDK/Blossom/audit. Chirp-owned
 singletons force cross-app imports (forbidden) or duplicate pools. Hoist once.
 
-**Why `settings-nostr`:** buried but discoverable; audit log + delete must not
-clutter Chirp’s social UI; relay/Blossom prefs are desktop-wide.
+**Why `settings-p2p`:** buried but discoverable; holds Nostr prefs + upload
+audit today, and is the home for future **Trystero** mesh prefs — one P2P
+control panel, not a Nostr-only silo. Audit log must not clutter Chirp’s UI.
 
 - **Chirp:** `js/apps/chirp/` + `js/chirp/` façade that calls `js/nostr/` only.
-- **Settings:** `js/apps/settings-nostr/` — category `setting`, like
+- **Settings:** `js/apps/settings-p2p/` — category `setting`, like
   `settings-network` / `settings-sharing`.
 - **Lazy:** `ensureNostr()` on first consumer (Chirp open or settings open) —
   not at desktop boot.
@@ -328,7 +328,7 @@ Concrete v1 flow:
 4. Publish note/profile with URL + `imeta` / hash; update kind **10063**.
 5. Render via SW proxy (or blob if CORS GET works).
 
-**Settings → Nostr → Uploads:** list audit rows (newest first); **Delete**
+**Settings → P2P → Uploads:** list audit rows (newest first); **Delete**
 calls Blossom `DELETE /<sha256>` with 24242 `t=delete`, then marks/removes the
 audit row. Honest copy: deletes this server’s copy only; mirrors/notes may
 remain. Failed delete keeps the row and shows an error.
@@ -605,11 +605,11 @@ PR-preview may additionally smoke a real relay.
 - Mail drops secondary key store.
 - Trystero apps smoke on new sigs (**Buzz realtime unchanged**).
 
-### Phase 1 — Vendor NDK + `js/nostr/` + settings-nostr
+### Phase 1 — Vendor NDK + `js/nostr/` + settings-p2p
 - `vendor/ndk/` (core + cache + **messages**); Blossom client helpers.
 - `js/nostr/`: `ensureNostr()`, blossom upload/delete, **audit log IDB**,
   media-url helpers, `?mocknostr=1`.
-- `js/apps/settings-nostr/`: npub, Blossom servers, **Uploads audit + Delete**.
+- `js/apps/settings-p2p/`: npub, Blossom servers, **Uploads audit + Delete**.
 - Register in app-registry; lazy from Settings / first Chirp open.
 - Unit tests for audit + mock; optional PR-preview network smoke.
 
@@ -673,7 +673,7 @@ PR-preview may additionally smoke a real relay.
 | 5 | Zaps | **Not supported** (later) |
 | 6 | Mute publish | **On by default** (NIP-51) |
 | 7 | Suggested follows | **UI + empty in-repo list**; Eric fills npub later; empty-state CTA |
-| 9 | Nostr ownership | **`js/nostr/` system service** + **`settings-nostr`** (audit log + delete, prefs); Chirp is a consumer |
+| 9 | Nostr ownership | **`js/nostr/` system service** + **`settings-p2p`** (P2P settings; audit log + delete, prefs); Chirp is a consumer |
 
 ---
 
@@ -685,7 +685,7 @@ PR-preview may additionally smoke a real relay.
   `cb-feed` and **no** custom relay protocol.
 - **Buzz realtime IM/typing/rooms still work on Trystero** after identity
   cutover.
-- Settings → Nostr shows upload audit and can delete Blossom blobs for those
+- Settings → P2P shows upload audit and can delete Blossom blobs for those
   rows (best-effort per server).
 - Silent identity mint (no nsec import/export UI); Cards/profile distinguish
   Chat (live) vs Message (Nostr).

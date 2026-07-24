@@ -1,14 +1,14 @@
-// settings-nostr — lifecycle; UI in ./view.ts
+// settings-p2p — lifecycle; UI in ./view.ts
 
 import { toolkitApp } from "../../gui-app.ts";
-import { buildNostrSettingsView, type NostrSettingsView } from "./view.ts";
+import { buildP2pSettingsView, type P2pSettingsView } from "./view.ts";
 
 export function create() {
-  const app = toolkitApp<NostrSettingsView>(
+  const app = toolkitApp<P2pSettingsView>(
     {
-      app: "settings-nostr",
-      title: "Nostr",
-      label: "Nostr",
+      app: "settings-p2p",
+      title: "P2P",
+      label: "P2P",
       singleton: true,
       minimized: true,
       utility: true,
@@ -18,7 +18,7 @@ export function create() {
       width: 480,
       height: 520,
     },
-    (chrome) => buildNostrSettingsView(chrome),
+    (chrome) => buildP2pSettingsView(chrome),
     {
       onShow: (view) => view.refresh(),
       onQuit: (view) => view.dispose(),

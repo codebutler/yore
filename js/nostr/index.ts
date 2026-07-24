@@ -1,6 +1,6 @@
 // js/nostr/index.ts — system Nostr service entry.
 // NDK / Blossom / media-proxy land in later Phase 1 commits; audit log is
-// available immediately for settings-nostr and future upload callers.
+// available immediately for settings-p2p and future upload callers.
 
 export {
   recordUpload,

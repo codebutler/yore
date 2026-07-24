@@ -1,6 +1,5 @@
-// Settings → Nostr — upload audit log (+ stubs for npub / Blossom servers).
-// DOM-free toolkit view. Delete will call Blossom DELETE once blossom.ts
-// lands; until then we mark the audit row so the UI path is exercisable.
+// Settings → P2P — Nostr section (upload audit + stubs) today; Trystero
+// prefs can join this panel later. DOM-free toolkit view.
 
 import {
   Window,
@@ -18,7 +17,7 @@ import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { listUploads, markUploadDeleted, type UploadAuditRow } from "../../nostr/audit.ts";
 import { confirmDialog } from "../../dialog.ts";
 
-export interface NostrSettingsView {
+export interface P2pSettingsView {
   refresh(): Promise<void>;
   dispose(): void;
 }
@@ -36,7 +35,7 @@ function formatWhen(ts: number): string {
   }
 }
 
-function nostrSettingsView(cx: ViewCx): { root: Window } & Omit<NostrSettingsView, "dispose"> {
+function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "dispose"> {
   const rows = signal<UploadAuditRow[]>([]);
   const status = signal("");
   const npubHint = signal("npub (identity cutover pending)");
@@ -100,7 +99,7 @@ function nostrSettingsView(cx: ViewCx): { root: Window } & Omit<NostrSettingsVie
       );
   }
 
-  const listHost = new Box().flexCol().gap(4).grow().minH(200);
+  const listHost = new Box().flexCol().gap(4).grow().minH(180);
   each(rows, uploadRow, listHost);
   listHost.child(new EmptyState("No uploads yet.").bindVisible(empty));
 
@@ -108,23 +107,30 @@ function nostrSettingsView(cx: ViewCx): { root: Window } & Omit<NostrSettingsVie
     .flexCol()
     .gap(12)
     .p(14)
-    .child(sectionLabel("Identity"))
+    .child(sectionLabel("Nostr"))
     .child(new Span().text("Public id").opacity(0.75).size(12))
     .child(new Box().child(new Span().bindText(npubHint).size(12)))
-    .child(sectionLabel("Uploads"))
+    .child(new Span().text("Blossom uploads").opacity(0.75).size(12))
     .child(
       new Span()
         .opacity(0.75)
         .size(12)
-        .text("Blossom uploads from this desktop. Delete is best-effort per server."),
+        .text("Audit log of media uploaded from this desktop. Delete is best-effort per server."),
     )
     .child(listHost)
-    .child(new Span().opacity(0.7).size(11).bindText(status));
+    .child(new Span().opacity(0.7).size(11).bindText(status))
+    .child(sectionLabel("Trystero"))
+    .child(
+      new Span()
+        .opacity(0.65)
+        .size(12)
+        .text("Live mesh (Buzz, collab, games) settings will appear here later."),
+    );
 
   return { root, refresh };
 }
 
-export function buildNostrSettingsView(chrome: WindowChrome): NostrSettingsView {
-  const { refresh, dispose } = mountView(chrome, (cx) => nostrSettingsView(cx));
+export function buildP2pSettingsView(chrome: WindowChrome): P2pSettingsView {
+  const { refresh, dispose } = mountView(chrome, (cx) => p2pSettingsView(cx));
   return { refresh, dispose };
 }

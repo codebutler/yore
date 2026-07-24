@@ -4,7 +4,6 @@ import { Slirp, type WanCtx, type TCPConnection, type UdpDatagram } from "../wan
 import {
   createEthEncoderBuf,
   makePacket,
-  parseEthernet,
   ETHERTYPE_IPV6,
   IPV6_NEXT_TCP,
   parseIpv6Text,

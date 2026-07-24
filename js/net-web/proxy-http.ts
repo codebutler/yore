@@ -99,7 +99,7 @@ export async function writeHttpResponse(
   const headers: Record<string, string> = {
     "content-length": String(bodyBytes.length),
     connection: "close",
-    ...(res.headers || {}),
+    ...res.headers,
   };
   if (!headers["content-type"] && bodyBytes.length) {
     headers["content-type"] = "text/html; charset=utf-8";

@@ -96,6 +96,18 @@ next launch with no rebuild.
   Internet uplink is enabled in the TCP/IP control panel when the guest launches.
   Re-add by hand from the diff if it ever fails to apply after an upstream change.
 
+- **`z-menu-bar-switch.patch`** (pc Wine menubar tracking) — while a dropdown
+  is open, sliding onto another top-level bar item switches the open menu
+  (Win32 menubar tracking; no click needed). Upstream `$menu_hover_from_point`
+  only hit-tested inside the current dropdown; the click path already switched
+  via `$menu_hittest_bar` + `$menu_open`. Hover now does the same when the
+  pointed-to bar item has children. Also folds menu hover into
+  `handleMouseMove` itself (menu mode owns moves, mirroring the mousedown
+  early-return) and repaints when `menu_open_top` changes. Touches
+  `src/09c5-menu.wat` + `lib/renderer-input.js`. Named `z-*` so it applies
+  after the other menu patches. Additive; re-add by hand from the diff if it
+  ever fails to apply after an upstream change.
+
 ## Refresh
 
 Run `bash fetch.sh` (re-downloads every file above from the live demo site).

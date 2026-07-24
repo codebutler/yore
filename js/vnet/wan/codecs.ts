@@ -27,6 +27,8 @@ export const IPV6_NEXT_ICMPV6 = 58;
 
 export const ICMPV6_ECHO_REQUEST = 128;
 export const ICMPV6_ECHO_REPLY = 129;
+export const ICMPV6_ROUTER_SOLICIT = 133;
+export const ICMPV6_ROUTER_ADVERT = 134;
 export const ICMPV6_NEIGHBOR_SOLICIT = 135;
 export const ICMPV6_NEIGHBOR_ADVERT = 136;
 

@@ -145,6 +145,7 @@ All five source patches are in `wasm-patches/`:
 - `0004-lwip-accept-udp-port-dhcp-only.patch` (tcpip.js shim, `wasm/include/lwipopts.h`)
 - `0005-lwip-forward-checksum-no-offload.patch` (lwIP `src/core/ipv4/ip4.c`)
 - `0006-lwip-enable-ipv6.patch` (tcpip.js shim — dual-stack; see below)
+- `0007-shim-send-router-advertisements.patch` (tcpip.js shim — RA sender; see below)
 
 ## IPv6 dual-stack (0006)
 
@@ -158,9 +159,24 @@ into a dual-stack stack without a JS ABI break:
 - `LWIP_HOOK_IP6_ROUTE` sends non-ULA destinations out the wan0 TUN.
 - Dual-stack `ip_addr_t` fixes in `tcp.c`/`udp.c`/`icmp.c` (callback signatures).
 
-Guests still need an IPv6 address + default route (lwIP does not send RAs).
-Static config or a future RA sender; the wan0 slirp already terminates IPv6
-TCP/UDP + answers NDP for the router once packets reach it.
+## IPv6 Router Advertisements (0007)
+
+lwIP receives RAs; it does not send them. Patch 0007 adds a small RA sender on
+the LAN bridge so guests can SLAAC onto `fdcb:0:0:2::/64` and install a default
+route via the bridge link-local:
+
+- On `create_bridge_interface`: join `ff02::2`, send an immediate RA, then a
+  short initial burst (2s) followed by periodic RAs (600s).
+- `LWIP_HOOK_IP6_INPUT` peeks for Router Solicitations and answers with an RA.
+- RA contents: hop limit 64, router lifetime 1800s, Source LLADDR, Prefix Info
+  (`fdcb:0:0:2::/64`, L+A flags). Source is the bridge link-local.
+- `MEMP_NUM_SYS_TIMEOUT` bumped to `INTERNAL + 2` (bridge FDB + RA timer).
+- `remove_bridge_interface` cancels the RA timer before `bridgeif_deinit`.
+- Also corrects the ULA word layout from 0006 (`fdcb:0:0:2::host`, not
+  `fdcb::2:0:host`) so the C prefix matches the JS `WAN_LAN6_PREFIX`.
+
+wan0 stays a TUN — it does not emit RAs. The slirp still terminates off-LAN
+IPv6 once lwIP forwards it.
 
 ## Why not `bun patch`?
 
@@ -193,6 +209,6 @@ Linux TCP handshake through the vendored `.mjs` + this wasm.
 
 Bumping the `tcpip` dependency regenerates `tcpip.mjs` but **not** this wasm
 (build.json no longer copies it). You MUST re-run `build-wasm.sh` against the new
-version's matching upstream rev, re-check the six patches still apply (or
+version's matching upstream rev, re-check the seven patches still apply (or
 re-derive them), and re-run the regression gate — otherwise the committed wasm
 is stale relative to the bundled `.mjs`.

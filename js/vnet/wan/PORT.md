@@ -52,6 +52,8 @@ see the plan's "Global Constraints".
   (same state machine, dual-stack ethertype), answers NDP Neighbor Solicitation
   for the router ULA, and formats compressed IPv6 hostnames for Wisp CONNECT.
   wan.ts wraps raw IPv6 TUN packets with ethertype `0x86DD`. DNS forwards AAAA.
+  Guests SLAAC via Router Advertisements from the lwIP bridge (wasm patch 0007),
+  not from this slirp — wan0 is a TUN and does not emit RAs.
 - **UDP over Wisp** — v86's Wisp `send()` left an explicit "forward UDP once the
   client supports UDP" TODO. `wisp-client.ts` adds the UDP stream type (CONNECT
   streamType `0x02`); `udp.ts` is a full UDP conntrack (4-tuple → stream, reply

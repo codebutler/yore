@@ -24,6 +24,7 @@ import { encodeQuery, parseFirstA } from "../../js/vnet/wan/dns.ts";
 
 const args = process.argv.slice(2);
 const wantV2 = args.includes("--v2");
+const requireIpv6 = args.includes("--require-ipv6");
 const URL = args.find((a) => !a.startsWith("--")) || "wss://wisp.mercurywork.shop/";
 const concat = (arr) => {
   const total = arr.reduce((s, a) => s + a.length, 0);
@@ -69,6 +70,32 @@ udp.send(encodeQuery("example.com"));
 await sleep(3000);
 const answer = dnsChunks.length ? parseFirstA(concat(dnsChunks)) : null;
 check("UDP: DNS A record resolved", !!answer?.ip, answer ? `example.com → ${answer.ip}` : "no reply");
+
+// --- IPv6: CONNECT to a compressed AAAA literal. Public demo relays today
+// refuse with CLOSE 0x42 (unreachable) — our stack formats the host correctly
+// (see js/vnet/wan/integration.test.ts); dual-stack egress is a relay property.
+// Pass --require-ipv6 to make a refused dial fail this script.
+{
+  const dest6 = "2606:4700:4700::1111";
+  let closed = null;
+  const s6 = client.open("tcp", dest6, 443);
+  s6.onClose = (r) => {
+    closed = r;
+  };
+  await sleep(2500);
+  const ok = closed === null;
+  try {
+    s6.close();
+  } catch {
+    /* ignore */
+  }
+  const detail = ok ? "stream stayed open" : `CLOSE reason ${closed}`;
+  if (requireIpv6) {
+    check(`TCP IPv6 CONNECT to ${dest6}`, ok, detail);
+  } else {
+    console.log(`${ok ? "✓" : "·"} TCP IPv6 CONNECT to ${dest6} — ${detail}${ok ? "" : " (relay IPv4-only egress; not a pc failure)"}`);
+  }
+}
 
 client.destroy();
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll checks passed.");

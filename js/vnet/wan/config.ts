@@ -17,9 +17,9 @@ import { DEFAULT_PROVIDER_ID, providerIdForUrl } from "./providers.ts";
 //     when wrapping raw IP for the v86 slirp (js/vnet/wan/wan.ts); it never
 //     reaches any wire.
 // Dual-stack: WAN_ROUTER_IP6 is the TUN's ULA (fdcb:0:0:2::2). The LAN ULA
-// prefix (fdcb:0:0:2::/64) mirrors 10.0.2.0/24 — guests SLAAC under it when
-// the lwIP bridge sends RAs; the slirp terminates off-LAN IPv6 the same way
-// it terminates IPv4.
+// prefix (fdcb:0:0:2::/64) mirrors 10.0.2.0/24 — guests SLAAC under it from
+// RAs the lwIP bridge emits (wasm patch 0007); the slirp terminates off-LAN
+// IPv6 the same way it terminates IPv4.
 export const WAN_ROUTER_IP = "10.0.2.2";
 export const WAN_ROUTER_MAC = "52:54:00:cb:00:03";
 export const WAN_ROUTER_IP6 = "fdcb:0:0:2::2";

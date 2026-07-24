@@ -78,13 +78,37 @@ dual-stack on **without** changing the JS surface `tcpip.mjs` exposes:
 The wasm grew from ~95 KB to ~135 KB. Every existing IPv4 regression
 (`tap-pool`, the pc#714 integration suite) still passes against it.
 
-## What still isn't free
+## Router Advertisements (same session)
 
-lwIP receives Router Advertisements; it does not *send* them. Guests won't
-SLAAC onto `fdcb:0:0:2::/64` until something emits RAs — static config works
-today (`ip -6 addr add` + a default via `fdcb:0:0:2::1`). That's the honest
-follow-up: a small RA sender on the bridge, or wait for upstream tcpip.js to
-grow a real IPv6 API and stop hardcoding the ULA in C.
+lwIP receives RAs; it does not send them. Guests were stuck on static
+`ip -6 addr add` until we added patch 0007 — a small RA sender next to
+`ipv6_helpers`:
+
+- On bridge create: promote the link-local out of DAD TENTATIVE (virtual LAN,
+  nobody to DAD against), join `ff02::2`, send an immediate RA, then a short
+  burst and a 600s timer.
+- `LWIP_HOOK_IP6_INPUT` peeks for Router Solicitations and answers.
+- Prefix Info advertises `fdcb:0:0:2::/64` with L+A; source is the bridge
+  link-local; router lifetime 1800s.
+
+The first RA build was silent: `pc_ra_send` bailed because the link-local was
+still TENTATIVE, and the only frame on the wire was the MLD join for
+`ff02::2`. Forcing PREFERRED fixed that. The second bug was older — 0006's ULA
+word layout was `fdcb::2:0:host` instead of `fdcb:0:0:2::host` (hextet pairs vs
+a misplaced `WORD2`). 0007 corrects it so the C prefix matches the JS
+`WAN_LAN6_PREFIX`.
+
+Integration coverage: `ipv6-ra.test.ts` (unsolicited + RS→RA on the real wasm)
+and an IPv6 companion to the pc#714 test (guest SYN → wan0 → Wisp CONNECT with
+a compressed IPv6 hostname + SYN/ACK back).
+
+## Live Wisp IPv6: not yet
+
+`bun js/vnet/wan/probe-ipv6-wisp.ts` against Mercury and Anura: IPv4 CONNECT
+stays open, IPv6 CONNECT comes back `CLOSE reason 0x42` (unreachable). Our
+stack formats the CONNECT correctly; the public demo relays appear to be
+IPv4-only egress. Dual-stack internet for guests needs a relay that can dial
+AAAA — or a self-hosted Wisp with v6.
 
 ## Lessons
 
@@ -96,7 +120,10 @@ grow a real IPv6 API and stop hardcoding the ULA in C.
   drops IPv6 datagrams at the edge.
 - Hardcoding a ULA mapping from the IPv4 last octet is a cheat that preserves
   the ABI. Cheats that keep `tcpip.mjs` untouched are worth more than elegant
-  APIs you can't ship without a rebundle.
+  APIs you can't ship without a rebundle. Also check the hextet pairs —
+  `PP_HTONL(0x00000002)` in the wrong word invents a different prefix.
 - Test the real wasm. The codec unit tests would have been green with a
   broken route hook; `tap-pool` + the integration suite are what proved IPv4
-  didn't regress when CORE6FILES landed.
+  didn't regress when CORE6FILES landed. The RA debug dump (one MLD frame, no
+  type-134) beat another round of theorizing.
+- "Our stack supports IPv6" ≠ "the relay will dial it." Probe the gateway.

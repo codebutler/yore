@@ -321,19 +321,20 @@ upload CORS/auth is too painful in practice.**
 
 Concrete v1 flow:
 
-1. User picks image (reuse resize caps from today’s `media.ts`).
-2. Compute sha256; `PUT /upload` to default Blossom base URL(s) with kind
-   **24242** auth from `js/identity`.
-3. On success, publish note/profile with URL + `imeta` / hash tags (NIP-92 /
-   BUD-08 as applicable).
-4. Publish/update kind **10063** (user Blossom server list) so other clients
-   can find mirrors.
+1. User picks image (reuse resize caps from today’s `media.ts` / Chirp).
+2. `js/nostr/blossom.ts`: sha256 → `PUT /upload` with kind **24242** auth.
+3. **Append audit row** (`js/nostr/audit.ts`): `{ id, sha256, url, server, mime,
+   size, uploadedAt, sourceApp }` in IndexedDB — never silent.
+4. Publish note/profile with URL + `imeta` / hash; update kind **10063**.
 5. Render via SW proxy (or blob if CORS GET works).
 
+**Settings → Nostr → Uploads:** list audit rows (newest first); **Delete**
+calls Blossom `DELETE /<sha256>` with 24242 `t=delete`, then marks/removes the
+audit row. Honest copy: deletes this server’s copy only; mirrors/notes may
+remain. Failed delete keeps the row and shows an error.
+
 Default server list: one or two known public Blossom hosts (document in code;
-swappable). If dogfood shows upload broken (CORS, 401, payments), add **B** —
-e.g. R2 or Worker that either speaks Blossom GET-by-hash or forwards upload —
-without changing the event shape (still URL + hash on the note).
+swappable in settings). If dogfood shows upload broken, add escape hatch **B**.
 
 #### Media concerns (honest)
 
@@ -604,10 +605,13 @@ PR-preview may additionally smoke a real relay.
 - Mail drops secondary key store.
 - Trystero apps smoke on new sigs (**Buzz realtime unchanged**).
 
-### Phase 1 — Vendor NDK + `js/nostr/`
-- `vendor/ndk/` (core + cache + **messages**); `ensureNostr()`; lazy from Chirp.
-- `?mocknostr=1` test double (§9.8).
-- Unit-test construction; optional PR-preview network smoke.
+### Phase 1 — Vendor NDK + `js/nostr/` + settings-nostr
+- `vendor/ndk/` (core + cache + **messages**); Blossom client helpers.
+- `js/nostr/`: `ensureNostr()`, blossom upload/delete, **audit log IDB**,
+  media-url helpers, `?mocknostr=1`.
+- `js/apps/settings-nostr/`: npub, Blossom servers, **Uploads audit + Delete**.
+- Register in app-registry; lazy from Settings / first Chirp open.
+- Unit tests for audit + mock; optional PR-preview network smoke.
 
 ### Phase 2 — Chirp read path
 - Following as home + empty suggested-follows list; profiles via COEP-safe
@@ -669,7 +673,7 @@ PR-preview may additionally smoke a real relay.
 | 5 | Zaps | **Not supported** (later) |
 | 6 | Mute publish | **On by default** (NIP-51) |
 | 7 | Suggested follows | **UI + empty in-repo list**; Eric fills npub later; empty-state CTA |
-| 8 | Calendar invites | **NIP-52** publish/RSVP from Calendar (not blocked on Mail) |
+| 9 | Nostr ownership | **`js/nostr/` system service** + **`settings-nostr`** (audit log + delete, prefs); Chirp is a consumer |
 
 ---
 
@@ -681,6 +685,8 @@ PR-preview may additionally smoke a real relay.
   `cb-feed` and **no** custom relay protocol.
 - **Buzz realtime IM/typing/rooms still work on Trystero** after identity
   cutover.
+- Settings → Nostr shows upload audit and can delete Blossom blobs for those
+  rows (best-effort per server).
 - Silent identity mint (no nsec import/export UI); Cards/profile distinguish
   Chat (live) vs Message (Nostr).
 - Remote media/avatars render under COEP via SW proxy / blob.

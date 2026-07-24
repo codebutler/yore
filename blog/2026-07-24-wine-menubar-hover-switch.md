@@ -46,6 +46,12 @@ So this change does both:
    renderer gets tracking for free. `handleMenuHover` also repaints when
    `menu_open_top` changes, not only when the dropdown row index does.
 
+![Game menu open](assets/wine-menubar-hover-switch/game.png)
+
+![After hover to Options](assets/wine-menubar-hover-switch/options.png)
+
+![After hover to Help](assets/wine-menubar-hover-switch/help.png)
+
 ## What got cut from the PR
 
 This session also wandered into FreeCell deal hangs, GetCursorPos stubs,

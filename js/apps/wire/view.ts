@@ -818,14 +818,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .child(new Span("Public room. Everyone running Wire can read what you type here.")),
     )
     .child(
-      new Box()
-        .grow()
-        .minH(0)
-        .flexRow()
-        .items("stretch")
-        .gap(6)
-        .child(scrollback)
-        .child(members),
+      new Box().grow().minH(0).flexRow().items("stretch").gap(6).child(scrollback).child(members),
     )
     .child(
       new Box()

@@ -361,6 +361,7 @@ async function genieSheetIn(
   if (!ok) {
     dbg("genieSheetIn:runGenie failed", { ms: +(performance.now() - t0).toFixed(1) });
     onLand?.();
+    setWindowHostBitmapFrozen(win, false);
     setWindowHostSkipped(win, false);
     revealSheet(win);
     onReady?.();
@@ -751,8 +752,8 @@ export function attachSheet(
       place();
       // place() may have armed a pendingSlide or decided no-slide.
       if (pendingSlide) {
-        slideDest = { ...pendingSlide };
         const { left, top } = pendingSlide;
+        slideDest = { left, top };
         pendingSlide = null;
         dbg("startDeferredSlide", { left, top, openDur, via: "replace" });
         if (left !== origLeft || top !== origTop) slideFrame(parentWin, left, top, openDur);

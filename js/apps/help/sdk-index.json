@@ -397,6 +397,7 @@
             "disposeWindowHost",
             "installDesktopHost",
             "setWindowHostSkipped",
+            "setWindowHostBitmapFrozen",
             "captureDesktopHost",
             "captureElement",
             "captureWindow"

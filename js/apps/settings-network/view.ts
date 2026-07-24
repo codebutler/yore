@@ -558,8 +558,17 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padB(0)
     .bindVisible(computed(() => tab.get() === "lan"))
     .child(
-      groupBox("Guest addressing")
+      groupBox("DHCP server")
         .child(checkRow(dhcpServerCheck, "Enable DHCP Server"))
+        .child(
+          alignedRows([
+            ["Start address:", dhcpStartInput.root],
+            ["End address:", dhcpEndInput.root],
+          ]),
+        ),
+    )
+    .child(
+      groupBox("Router Advertisements")
         .child(checkRow(raCheck, "Enable Router Advertisements"))
         .child(
           new Span()
@@ -567,17 +576,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .color(fg(0.55))
             .mT(2)
             .text(
-              "How guests get addresses on this LAN: DHCPv4 leases, and/or IPv6 SLAAC from Router Advertisements (default route via this gateway).",
+              "When on, guests SLAAC under this host's IPv6 prefix and install a default route via the gateway.",
             ),
         ),
-    )
-    .child(
-      groupBox("DHCP server").child(
-        alignedRows([
-          ["Start address:", dhcpStartInput.root],
-          ["End address:", dhcpEndInput.root],
-        ]),
-      ),
     )
     .child(groupBox("DNS records").child(dnsRecordsArea))
     .child(groupBox("Host services").child(servicesList))

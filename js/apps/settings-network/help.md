@@ -18,10 +18,10 @@ LAN router for attached guests (Linux, Machines / v86).
 
 Guest addressing and what this router offers on the LAN:
 
-- **Enable DHCP Server** — guests can obtain IPv4 leases (option 3/6/54 point
-  at the gateway). Configure the address range below.
-- **Enable Router Advertisements** — the bridge emits ICMPv6 RAs so guests can
-  SLAAC under the IPv6 prefix and install a default route via this gateway.
+- **DHCP server** — enable the server and set the IPv4 lease range (option
+  3/6/54 point at the gateway).
+- **Router Advertisements** — when on, the bridge emits ICMPv6 RAs so guests
+  can SLAAC under the IPv6 prefix and install a default route via this gateway.
 - Manage DNS records, host services, attached ports, and current leases.
 
 ## Internet

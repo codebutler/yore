@@ -14,6 +14,7 @@
 // screen pixels into clip space against a full-viewport overlay canvas.
 
 import { captureWindow } from "../html-canvas.ts";
+import { readFrameScreenRect } from "../window-frame.ts";
 import { animDuration } from "../anim-speed.ts";
 
 const COLS = 16;
@@ -143,7 +144,14 @@ interface RunGenieOpts {
   /** Which edge leads into the neck: "bottom" (default) | "top". */
   neck?: string;
   onPrimed?: () => void;
-  onFinish?: () => void;
+  /**
+   * Pin endpoints before the final overlay redraw (e.g. sheet land). Runs
+   * before `onFinish`; the mesh is then redrawn at progress=1 so the overlay
+   * matches post-pin geometry.
+   */
+  onBeforeFinish?: () => void | Promise<void>;
+  /** Reveal the live window under the overlay. May return a Promise. */
+  onFinish?: () => void | Promise<void>;
 }
 
 function easeInOut(t: number) {
@@ -168,9 +176,13 @@ function buildPositions(
   const ww = winRect.width;
   const wh = winRect.height;
   // Target = the narrow dock/task-button footprint the window pours into.
+  // Converge onto the NEAR edge of that footprint (not its center):
+  //   • minimize into a dock BELOW → top of the task button
+  //   • sheet pouring UP into a parent → bottom of the neck strip
+  // Using the center left the minimize neck half a button-height too low.
   const tx0 = targetRect.left;
   const tw = targetRect.width;
-  const tcy = targetRect.top + targetRect.height / 2;
+  const ty = topLead ? targetRect.top + targetRect.height : targetRect.top;
 
   let k = 0;
   for (let r = 0; r <= ROWS; r++) {
@@ -187,7 +199,7 @@ function buildPositions(
       const winX = wx0 + u * ww;
       const tgtX = tx0 + u * tw;
       const x = winX + (tgtX - winX) * t;
-      const y = rowY + (tcy - rowY) * t;
+      const y = rowY + (ty - rowY) * t;
       // pixel → clip space
       out[k++] = (x / vw) * 2 - 1;
       out[k++] = 1 - (y / vh) * 2;
@@ -224,7 +236,7 @@ export async function runGenie(
   // can't see that through the winRectFn indirection — hence the cast.
   const winRect: RectLike = winRectFn
     ? winRectFn()
-    : (opts.rect as RectLike | undefined) || win.getBoundingClientRect();
+    : (opts.rect as RectLike | undefined) || readFrameScreenRect(win);
   const cap = opts.snapshot || (await captureWindow(win, { rect: winRect }));
   if (!cap) return false;
 
@@ -278,29 +290,78 @@ export async function runGenie(
     gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
   }
 
-  // Paint the opening frame NOW (synchronously) so the overlay is already
-  // covering before the caller hides the live window — no blink either way.
-  drawAt(0);
-  opts.onPrimed?.();
-
   // Scale the duration at start time (so Shift-held / cbAnim.set apply to this
   // run); the in-flight animation keeps the same duration throughout. A caller
   // can override (e.g. to match a concurrent slide) via opts.duration.
+  //
+  // Stamp `start` BEFORE onPrimed so a concurrent slide kicked from onPrimed
+  // (sheet open) shares this clock — starting the slide first and the genie
+  // clock after left the slide one tick ahead and caused an end handoff snap.
   const duration = opts.duration ?? animDuration(BASE_DURATION);
   const start = performance.now();
+
+  // Paint the opening frame NOW (synchronously) so the overlay is already
+  // covering before the caller hides the live window — no blink either way.
+  // Guard: a thrown draw (bad rects / lost GL context) must not leave the
+  // caller awaiting a Promise that never resolves — sheet open would stick
+  // on visibility:hidden until something else reveals it.
+  try {
+    drawAt(0);
+  } catch {
+    st.canvas.style.display = "none";
+    gl.deleteTexture(tex);
+    return false;
+  }
+  opts.onPrimed?.();
+
   return new Promise((resolve) => {
+    const tearDown = (ok: boolean) => {
+      st.canvas.style.display = "none";
+      gl.deleteTexture(tex);
+      resolve(ok);
+    };
+    // Reveal (onFinish) while the overlay still shows the final frame, then
+    // wait for paints + one rAF before tearing down — dropping the overlay
+    // in the same turn as unskip left a frame where the screen bitmap had
+    // not yet drawn the live host (reads as a position jump at handoff).
+    const finish = (ok: boolean) => {
+      void (async () => {
+        // 1) Pin endpoints (sheet open lands parent+sheet on the final rect).
+        try {
+          await opts.onBeforeFinish?.();
+        } catch {
+          /* caller handles */
+        }
+        // 2) Redraw final frame at post-pin geometry so overlay == live.
+        if (ok) {
+          try {
+            drawAt(1);
+          } catch {
+            /* keep going */
+          }
+        }
+        // 3) Reveal live host under the overlay; wait for paints.
+        try {
+          await opts.onFinish?.();
+        } catch {
+          /* caller handles */
+        }
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        tearDown(ok);
+      })();
+    };
     function frame(now: number) {
       const raw = Math.min(1, (now - start) / duration);
-      drawAt(raw);
+      try {
+        drawAt(raw);
+      } catch {
+        finish(false);
+        return;
+      }
       if (raw < 1) {
         requestAnimationFrame(frame);
       } else {
-        // Let the caller reveal the live window while the overlay still shows
-        // the final frame, then tear the overlay down — avoids an end gap.
-        opts.onFinish?.();
-        st.canvas.style.display = "none";
-        gl.deleteTexture(tex);
-        resolve(true);
+        finish(true);
       }
     }
     requestAnimationFrame(frame);

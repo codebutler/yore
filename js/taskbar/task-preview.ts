@@ -1,14 +1,10 @@
 // Taskbar hover previews — a live thumbnail of the window above its task
-// button, the way Windows 7+ does it. Built on js/html-canvas.js: we
-// rasterize the live window (shadow DOM included) and downscale it into the
-// popover. No-op when drawElementImage isn't available, so the plain text
-// tooltip remains the experience with the flag off.
-//
-// Wired from task-buttons.js via attachPreview(btn, getWindow). The button
-// owns no state beyond the listeners; the singleton popover is reused across
-// every button.
+// button, the way Windows 7+ does it. Built on permanent html-canvas hosts:
+// we copy the warm window-host bitmap and downscale it into the popover.
+// Minimized hosts keep their last painted frame (display:none) — copy
+// without requestPaint so we don't blank them. No-op when hosts are off.
 
-import { isSupported, captureWindow } from "../html-canvas.ts";
+import { hostsEnabled, captureWindow } from "../html-canvas.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
@@ -65,22 +61,6 @@ function paintThumb(cap: { canvas: HTMLCanvasElement; rect: { width: number; hei
   ctx.drawImage(cap.canvas, 0, 0, sw, sh, 0, 0, thumbEl.width, thumbEl.height);
 }
 
-// Capture a window even if it's currently minimized (display:none can't
-// paint, so un-hide it invisibly for the snapshot, then re-hide).
-async function captureMaybeHidden(win: HTMLElement) {
-  const wasMin = win.classList.contains("minimized");
-  if (!wasMin) return captureWindow(win, { rect: win.getBoundingClientRect() });
-  win.classList.remove("minimized");
-  win.style.visibility = "hidden";
-  void win.offsetWidth;
-  try {
-    return await captureWindow(win, { rect: win.getBoundingClientRect() });
-  } finally {
-    win.classList.add("minimized");
-    win.style.visibility = "";
-  }
-}
-
 function hide() {
   if (!popover) return;
   popover.classList.remove("visible");
@@ -91,7 +71,7 @@ function hide() {
 // the live cb-window the button represents (resolved lazily so it tracks
 // re-renders). Returns nothing; listeners live for the button's lifetime.
 export function attachPreview(btn: HTMLElement, getWindow: () => HTMLElement | null) {
-  if (!isSupported()) return;
+  if (!hostsEnabled()) return;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
   let token = 0;
 
@@ -107,7 +87,9 @@ export function attachPreview(btn: HTMLElement, getWindow: () => HTMLElement | n
       const win = getWindow();
       if (!win || !win.isConnected) return;
       const myToken = ++token;
-      const cap = await captureMaybeHidden(win);
+      // Minimized hosts are display:none but still hold the last frame.
+      const minimized = win.classList.contains("minimized");
+      const cap = await captureWindow(win, { fresh: !minimized });
       if (!cap || myToken !== token) return;
       ensurePopover();
       if (!popover || !titleEl) return;

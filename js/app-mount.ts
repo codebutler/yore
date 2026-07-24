@@ -220,6 +220,7 @@ import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import { DocumentCfg } from "./document-window.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
+import { readFrame, readFramePx, writeFrame } from "./window-frame.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option
 // in the header comment above. Kept permissive (all optional except app +
@@ -517,10 +518,14 @@ async function doMountWindow(manifest: WindowManifest) {
   // and grid-rounding the height would reintroduce letterbox slivers.
   // The resize handler preserves the ratio from then on.
   const snapSize = manifest.aspectBody ? (v: number) => v : snap;
-  if (manifest.width != null) win.style.width = snapSize(manifest.width) + "px";
-  if (manifest.height != null) win.style.height = snapSize(manifest.height) + "px";
+  if (manifest.width != null || manifest.height != null) {
+    writeFrame(win, {
+      ...(manifest.width != null ? { width: snapSize(manifest.width) } : {}),
+      ...(manifest.height != null ? { height: snapSize(manifest.height) } : {}),
+    });
+  }
   // Restore persisted geometry before the cascade/center fallback so the
-  // !win.style.left guard below sees the saved position and skips its
+  // empty-frame guard below sees the saved position and skips its
   // default placement. Size restore is gated on a resizable window —
   // shrink-to-fit dialogs (noResize) should always re-measure their body
   // rather than inherit a stale pixel size.
@@ -528,19 +533,21 @@ async function doMountWindow(manifest: WindowManifest) {
   if (pKey && !isMobile()) {
     const saved = loadGeom(pKey);
     if (saved) {
-      if (Number.isFinite(saved.left)) win.style.left = saved.left + "px";
-      if (Number.isFinite(saved.top)) win.style.top = saved.top + "px";
+      const geom: { left?: number; top?: number; width?: number; height?: number } = {};
+      if (Number.isFinite(saved.left)) geom.left = saved.left;
+      if (Number.isFinite(saved.top)) geom.top = saved.top;
       if (!manifest.noResize) {
-        if (Number.isFinite(saved.width)) win.style.width = saved.width + "px";
-        if (Number.isFinite(saved.height)) win.style.height = saved.height + "px";
+        if (Number.isFinite(saved.width)) geom.width = saved.width;
+        if (Number.isFinite(saved.height)) geom.height = saved.height;
       }
+      writeFrame(win, geom);
     }
   }
   if (manifest.width == null && manifest.height == null && !isMobile() && !manifest.noResize) {
     queueMicrotask(() => {
-      if (!win.style.width && !win.style.height) {
-        win.style.width = DEFAULT_WIDTH + "px";
-        win.style.height = DEFAULT_HEIGHT + "px";
+      const f = readFrame(win);
+      if (!f.width && !f.height) {
+        writeFrame(win, { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
         console.warn(
           `[mountWindow] "${manifest.app}/${manifest.title}" has no width/height — using ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT} fallback. Pass {width, height} to the manifest.`,
         );
@@ -592,6 +599,17 @@ async function doMountWindow(manifest: WindowManifest) {
     win._modalTeardown = hostModal(win, host, { onDismiss: () => win._onDialogDismiss?.() });
   } else {
     surface.mountToContent();
+    // Wrap BEFORE attachSheet when permanent hosts are on. The surface's
+    // deferred wrapWindow import otherwise races the sheet genie — reparenting
+    // mid-capture / mid-warp leaves the mesh and glue fighting the host.
+    if (!manifest.modal) {
+      try {
+        const hc = await import("./html-canvas.ts");
+        if (hc.hostsEnabled()) hc.wrapWindow(win);
+      } catch {
+        /* hosts optional */
+      }
+    }
     // Sheet: a non-modal window visually attached to a parent window (dim +
     // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
     // the modal path so the dialog helper handles both uniformly.
@@ -665,11 +683,12 @@ async function doMountWindow(manifest: WindowManifest) {
       // can override the save key by setting win._geomKey. Falls back
       // to the initial cache-derived key.
       const saveKey = win._geomKey || pKey;
+      const px = readFramePx(win);
       saveGeom(saveKey, {
-        left: parseFloat(win.style.left) || 0,
-        top: parseFloat(win.style.top) || 0,
-        width: parseFloat(win.style.width) || win.offsetWidth,
-        height: parseFloat(win.style.height) || win.offsetHeight,
+        left: px.left,
+        top: px.top,
+        width: px.width || win.offsetWidth,
+        height: px.height || win.offsetHeight,
       });
     });
   }
@@ -683,7 +702,8 @@ async function doMountWindow(manifest: WindowManifest) {
   // Skip modals: the host centers them (the <dialog>'s margin:auto on
   // desktop, inset:0 on mobile), so an inline cascade left/top would
   // override that — on mobile the inline top beats the stylesheet inset:0.
-  if (!manifest.modal && !win.style.left && !win.style.top) {
+  const placed = readFrame(win);
+  if (!manifest.modal && !placed.left && !placed.top) {
     if (manifest.center) {
       // Centering needs the window's measured dimensions. Most center-
       // true windows mount minimized (sign-on, dial-up dialogs), so
@@ -694,21 +714,21 @@ async function doMountWindow(manifest: WindowManifest) {
       // first successful center; subsequent shows keep wherever the
       // user has dragged it.
       const seed = cascadePosition();
-      win.style.left = seed.left + "px";
-      win.style.top = seed.top + "px";
+      writeFrame(win, { left: seed.left, top: seed.top });
       const ro = new ResizeObserver(() => {
         const w = win.offsetWidth,
           h = win.offsetHeight;
         if (!w || !h) return;
-        win.style.left = snap(Math.max(0, (window.innerWidth - w) / 2)) + "px";
-        win.style.top = snap(Math.max(0, (window.innerHeight - h) / 2)) + "px";
+        writeFrame(win, {
+          left: snap(Math.max(0, (window.innerWidth - w) / 2)),
+          top: snap(Math.max(0, (window.innerHeight - h) / 2)),
+        });
         ro.disconnect();
       });
       ro.observe(win);
     } else {
       const { left, top } = cascadePosition();
-      win.style.left = left + "px";
-      win.style.top = top + "px";
+      writeFrame(win, { left, top });
     }
   }
 
@@ -722,10 +742,19 @@ async function doMountWindow(manifest: WindowManifest) {
   // state — otherwise the synchronous class adds get coalesced and
   // the browser skips the fade-in transition entirely. showWindowGroup
   // does the same dance for re-shown windows.
+  //
+  // Sheets under permanent hosts: attachSheet already disarmed `.fade-in`
+  // (genie owns appear). Re-running the fade-in reflow here would put
+  // opacity back to 0 for a frame if anything re-added the class — just
+  // ensure `.visible` and leave the warp alone.
   const contentEl = document.getElementById("content");
   if (contentEl && contentEl.classList.contains("fonts-loaded")) {
-    void win.offsetWidth;
-    win.classList.add("visible");
+    if (manifest.sheet && !win.classList.contains("fade-in")) {
+      win.classList.add("visible");
+    } else {
+      void win.offsetWidth;
+      win.classList.add("visible");
+    }
   }
   // Mobile: every window opens maximized — regular apps and utility
   // dialogs alike. CE-style chrome assumes the foreground window owns

@@ -88,9 +88,45 @@ html, body {
 /* The virtual-desktop container groups the on-screen desktop layers (see
    index.html). \`display: contents\` means it generates no box and no stacking
    context, so its children lay out and stack exactly as if they were direct
-   <body> children — it only exists so the cube can enumerate the layers. */
+   <body> children — it only exists so the cube can enumerate the layers.
+   When permanent html-in-canvas hosts are active, #cb-screen is replaced by a
+   fullscreen <canvas layoutsubtree class="cb-screen-host"> and the contents
+   rules below do not apply. */
 #cb-screen {
   display: contents;
+}
+canvas#cb-screen.cb-screen-host {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  z-index: 0;
+  /* layoutsubtree children are hit-tested; the canvas bitmap is what paints. */
+  pointer-events: auto;
+}
+canvas.cb-win-host {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  /* Geometry (left/top/width/height/z-index) is set inline from the window. */
+}
+
+/* Permanent hosts: wallpaper / desktop / content layers still paint into the
+ * screen canvas, but their full-viewport hit boxes steal clicks from window
+ * hosts drawn later (drawElementImage hit order). Punch pointer-events through
+ * those layers; icons and window hosts keep receiving clicks. */
+html[data-html-canvas-hosts] #vignette,
+html[data-html-canvas-hosts] #grid,
+html[data-html-canvas-hosts] #content,
+html[data-html-canvas-hosts] cb-desktop {
+  pointer-events: none;
+}
+html[data-html-canvas-hosts] cb-desktop-icon {
+  pointer-events: auto;
 }
 
 /* Desktop-OS selection model: chrome is unselectable by default so

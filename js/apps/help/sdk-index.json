@@ -1439,7 +1439,7 @@
         {
           "path": "js/buzz/protocol.ts",
           "title": "protocol",
-          "blurb": "Sign / verify message envelopes, and the ECDH-derived AES-GCM helpers used by encrypted invites and private rooms.",
+          "blurb": "Sign / verify message envelopes, encrypted invites (NIP-44), and password-room AES-GCM helpers.",
           "exports": [
             "sign",
             "verify",
@@ -1506,7 +1506,14 @@
             "renameList",
             "deleteList",
             "addToList",
-            "removeFromList"
+            "removeFromList",
+            "BOOKMARKS_PATH",
+            "TOPIC_BOOKMARKS_CHANGED",
+            "getBookmarks",
+            "isBookmarked",
+            "bookmark",
+            "unbookmark",
+            "setBookmarks"
           ]
         },
         {
@@ -1532,6 +1539,7 @@
             "post",
             "reply",
             "like",
+            "react",
             "repost",
             "resolveMention",
             "search",
@@ -1539,6 +1547,8 @@
             "publishProfile",
             "publishFollows",
             "publishMutes",
+            "publishBookmarks",
+            "publishRelayList",
             "requestMedia",
             "mediaDisplayUrl",
             "backfillFrom",
@@ -1563,6 +1573,9 @@
             "buildDelete",
             "buildContacts",
             "buildMuteList",
+            "buildBookmarkList",
+            "buildRelayList",
+            "bookmarksFromNote",
             "buildMetadata",
             "contactsFromNote"
           ]
@@ -2571,13 +2584,25 @@
           "path": "js/nostr/ensure.ts",
           "title": "ensure",
           "blurb": "NDK singleton (or mock pool).",
-          "exports": ["ensureNostr", "_resetNostrForTests", "encodeNpub", "decodeNpubOrHex"]
+          "exports": [
+            "ensureNostr",
+            "_resetNostrForTests",
+            "encodeNpub",
+            "decodeNpubOrHex",
+            "parseNostrUri"
+          ]
         },
         {
           "path": "js/nostr/index.ts",
           "title": "index",
           "blurb": "system Nostr service entry (NDK + Blossom + media + audit).",
           "exports": []
+        },
+        {
+          "path": "js/nostr/local-upload.ts",
+          "title": "local-upload",
+          "blurb": "Escape hatch B: same-origin SW upload when public Blossom CORS/auth fails.",
+          "exports": ["localOriginUpload"]
         },
         {
           "path": "js/nostr/media-url.ts",
@@ -2592,10 +2617,16 @@
           "exports": ["isMockNostrEnabled", "mockReset", "mockInject", "mockAll", "createMockPool"]
         },
         {
+          "path": "js/nostr/nip05.ts",
+          "title": "nip05",
+          "blurb": "NIP-05 verification via SW media-proxy (COEP-safe).",
+          "exports": ["parseNip05", "clearNip05Cache", "verifyNip05"]
+        },
+        {
           "path": "js/nostr/relays.ts",
           "title": "relays",
           "blurb": "bootstrap relay + Blossom defaults (standard Nostr, not a pc-specific pool).",
-          "exports": ["DEFAULT_RELAYS", "DEFAULT_BLOSSOM_SERVERS"]
+          "exports": ["DEFAULT_RELAYS", "DEFAULT_BLOSSOM_SERVERS", "userRelays", "setUserRelays"]
         }
       ]
     },

@@ -25,16 +25,11 @@ import type { ChirpEvent, ProfileEvent } from "../apps/chirp/store.ts";
 import { matchesQuery } from "./protocol.ts";
 
 const DB_NAME = "cb-chirp";
-const DB_VERSION = 5;
-const STORES = ["mine", "seen", "media", "meta", "relay", "rmedia", "profiles"];
+// v6: mesh/relay stores wiped — Chirp is NDK/Nostr now (toy: no migration).
+const DB_VERSION = 6;
+const STORES = ["mine", "seen", "media", "meta", "profiles"];
 
 export const SEEN_CAP = 1000;
-// A relay aggregates everyone's events, so its caps are larger than the
-// per-user seen cache. Eviction is oldest-first (by ts for events, by
-// cachedAt for media) and the dropped count is returned to the caller so
-// net.js can log() it — never a silent truncation.
-export const RELAY_CAP = 5000;
-export const RELAY_MEDIA_CAP = 500;
 
 export interface MediaRec {
   blob: Blob;
@@ -43,6 +38,7 @@ export interface MediaRec {
   h?: number;
 }
 
+// Kept for type compatibility with older call sites; mesh relay is gone.
 export interface RelayMediaRec extends MediaRec {
   cachedAt: number;
 }
@@ -54,7 +50,9 @@ function openDB(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
+      // Wipe every store on upgrade — mesh history is not migrated.
+      for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name);
+      for (const s of STORES) db.createObjectStore(s);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error("IDB open failed"));
@@ -137,97 +135,41 @@ export async function hasMedia(hash: string) {
   return (await getMedia(hash)) != null;
 }
 
-// --- Relay aggregated store -------------------------------------------------
-// Persist a verified event into the relay aggregate. Returns the number of
-// events evicted to stay under RELAY_CAP (so the caller can log it).
-export async function putRelayEvent(event: ChirpEvent) {
-  await tx("relay", "readwrite", (os) => os.put(event, event.id));
-  const all = await allValues<ChirpEvent>("relay");
-  if (all.length <= RELAY_CAP) return 0;
-  const oldest = all.sort((a, b) => a.ts - b.ts).slice(0, all.length - RELAY_CAP);
-  await tx("relay", "readwrite", (os) => {
-    for (const e of oldest) os.delete(e.id);
-  });
-  return oldest.length;
+// --- Relay stubs (mesh peer-relay removed; NDK outbox replaces) -------------
+export async function putRelayEvent(_event: ChirpEvent) {
+  return 0;
 }
-
-// Events authored by `author` newer than `sinceTs`, oldest-first — the relay
-// answer to a follower's feedReq for an offline author.
 export async function getRelayEventsByAuthorSince(
-  author: string,
-  sinceTs: number,
-  { limit = 500 } = {},
+  _author: string,
+  _sinceTs: number,
+  _opts?: { limit?: number },
 ) {
-  const all = await allValues<ChirpEvent>("relay");
-  return all
-    .filter((e) => e.author === author && e.ts > sinceTs)
-    .sort((a, b) => a.ts - b.ts)
-    .slice(0, limit);
+  return [] as ChirpEvent[];
 }
-
-// Every relay event (for targeted re-push computation). Newest-first.
 export async function getAllRelayEvents() {
-  const all = await allValues<ChirpEvent>("relay");
-  return all.sort((a, b) => b.ts - a.ts);
+  return [] as ChirpEvent[];
 }
-
-// Global search: top-level relay-cached posts matching `query` (text substring
-// or exact #hashtag, via the shared matchesQuery), newest-first and capped.
-// Only meaningful when relay mode is on (the aggregate store is otherwise
-// empty) — this is what a serving relay answers a peer's search with.
 export async function searchRelay(query: string, { limit = 100 } = {}) {
-  const all = await allValues<ChirpEvent>("relay");
+  const all = await allValues<ChirpEvent>("seen");
   return all
     .filter((e: ChirpEvent) => matchesQuery(e, query))
     .sort((a, b) => b.ts - a.ts)
     .slice(0, limit);
 }
-
 export async function getRelayStats() {
-  const all = await allValues<ChirpEvent>("relay");
-  const authors = new Set(all.map((e) => e.author));
-  const media = await allValues<RelayMediaRec>("rmedia");
-  return { events: all.length, authors: authors.size, media: media.length };
+  return { events: 0, authors: 0, media: 0 };
 }
-
-export async function clearRelay() {
-  await tx("relay", "readwrite", (os) => os.clear());
-  await tx("rmedia", "readwrite", (os) => os.clear());
+export async function clearRelay() {}
+export async function putRelayMedia(_hash: string, _rec: RelayMediaRec) {
+  return 0;
 }
-
-// Relay media cache, keyed by content hash. `rec` carries { blob, mime, w, h,
-// cachedAt } — cachedAt drives oldest-first eviction (the store stays pure of
-// the wall-clock; net.js stamps it via time.js now()).
-export async function putRelayMedia(hash: string, rec: RelayMediaRec) {
-  await tx("rmedia", "readwrite", (os) => os.put(rec, hash));
-  // Collect (key, cachedAt) pairs so eviction can delete by key.
-  const entries = await openDB().then(
-    (db) =>
-      new Promise<{ key: IDBValidKey; cachedAt: number }[]>((resolve, reject) => {
-        const out: { key: IDBValidKey; cachedAt: number }[] = [];
-        const r = db.transaction("rmedia", "readonly").objectStore("rmedia").openCursor();
-        r.onsuccess = () => {
-          const c = r.result;
-          if (!c) return resolve(out);
-          out.push({ key: c.key, cachedAt: (c.value && c.value.cachedAt) || 0 });
-          c.continue();
-        };
-        r.onerror = () => reject(r.error);
-      }),
-  );
-  if (entries.length <= RELAY_MEDIA_CAP) return 0;
-  const oldest = entries
-    .sort((a, b) => a.cachedAt - b.cachedAt)
-    .slice(0, entries.length - RELAY_MEDIA_CAP);
-  await tx("rmedia", "readwrite", (os) => {
-    for (const e of oldest) os.delete(e.key);
-  });
-  return oldest.length;
+export async function getRelayMedia(_hash: string): Promise<RelayMediaRec | null> {
+  return null;
 }
-
-export async function getRelayMedia(hash: string): Promise<RelayMediaRec | null> {
-  return (await tx<RelayMediaRec | undefined>("rmedia", "readonly", (os) => os.get(hash))) || null;
+export async function getRelayEnabled() {
+  return false;
 }
+export async function setRelayEnabled(_on: boolean) {}
 
 // --- Profiles ---------------------------------------------------------------
 // Persist a verified "profile" event as the author's current metadata, but
@@ -252,17 +194,6 @@ export async function getProfile(pubkey: string): Promise<ProfileEvent | null> {
 
 export async function getAllProfiles() {
   return await allValues<ProfileEvent>("profiles");
-}
-
-// Relay mode toggle, persisted so a relay resumes serving after reload.
-export async function getRelayEnabled() {
-  return (
-    (await tx<boolean | undefined>("meta", "readonly", (os) => os.get("relayEnabled"))) === true
-  );
-}
-
-export async function setRelayEnabled(on: boolean) {
-  await tx("meta", "readwrite", (os) => os.put(on === true, "relayEnabled"));
 }
 
 // Small key/value meta (e.g. the notifications last-read watermark).

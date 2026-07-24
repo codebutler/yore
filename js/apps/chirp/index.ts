@@ -1,27 +1,20 @@
-// Chirp — P2P microblog. DOM-free lifecycle over the sdk/gui toolkit: view.ts
-// builds the widgets, store.ts owns the reactive domain model, chirp-window.ts
-// is the small DOM driver for the media <input> + @mention popover. This file
-// wires the window lifecycle (singleton, tray-resident), the net/bus
-// subscriptions that feed the store, the tray icon, and offline backfill. Every
-// cb-window handle is opaque; all UI lives in view.ts.
+// Chirp — Nostr microblog (NDK via js/nostr/). DOM-free lifecycle over the
+// sdk/gui toolkit: view.ts builds the widgets, store.ts owns the reactive
+// domain model, chirp-window.ts is the small DOM driver for the media
+// <input> + @mention popover.
 
 import { toolkitApp } from "../../gui-app.ts";
 import { on as busOn } from "../../bus.ts";
-import { current } from "../../identity.ts";
 import * as tray from "../../taskbar/tray.ts";
-import {
-  start as netStart,
-  stop as netStop,
-  backfillFrom as netBackfillFrom,
-  backfillAuthorVia as netBackfillAuthorVia,
-  findRelay,
-} from "../../chirp/net.ts";
+import { start as netStart, stop as netStop } from "../../chirp/net.ts";
+import { onDm } from "../../chirp/dm.ts";
 import {
   TOPIC_BLOCKS_CHANGED,
   TOPIC_FOLLOWS_CHANGED,
   TOPIC_LISTS_CHANGED,
   TOPIC_MUTES_CHANGED,
 } from "../../chirp/lists.ts";
+import { decodeNpubOrHex } from "../../nostr/ensure.ts";
 import { createChirpStore } from "./store.ts";
 import { buildChirpView, type ChirpViewHandle } from "./view.ts";
 
@@ -30,7 +23,6 @@ const TRAY_ID = "chirp";
 
 export function create() {
   const store = createChirpStore();
-  const backfilled = new Set<string>(); // pubkeys backfilled this session
   const cleanups: Array<() => void> = [];
   let netStarted = false;
   let hydrated = false;
@@ -46,21 +38,14 @@ export function create() {
     });
   }
 
-  async function maybeBackfill(): Promise<void> {
-    const roster = store.getRosterList();
-    const online = new Set(roster.map((r) => r.pubkey));
-    for (const r of roster) {
-      if (!store.followSetHas(r.pubkey) || backfilled.has(r.pubkey)) continue;
-      backfilled.add(r.pubkey);
-      await netBackfillFrom(r.pubkey, store.lastTsForAuthor(r.pubkey));
-    }
-    const pubkey = current()?.signingPubkey;
-    const relay = pubkey ? findRelay(pubkey) : null;
-    if (!relay) return;
-    for (const pk of store.followedPubkeys()) {
-      if (online.has(pk) || backfilled.has(pk)) continue;
-      backfilled.add(pk);
-      await netBackfillAuthorVia(relay.pubkey, pk, store.lastTsForAuthor(pk));
+  function updateTrayBadge(): void {
+    const n = store.unread();
+    if (tray.has(TRAY_ID)) {
+      try {
+        tray.update(TRAY_ID, { attention: n > 0, label: n > 0 ? `Chirp (${n})` : "Chirp" });
+      } catch {
+        /* */
+      }
     }
   }
 
@@ -71,6 +56,12 @@ export function create() {
     cleanups.push(busOn(TOPIC_BLOCKS_CHANGED, () => store.refreshBlocks()));
     cleanups.push(busOn(TOPIC_MUTES_CHANGED, () => store.refreshMutes()));
     cleanups.push(busOn(TOPIC_LISTS_CHANGED, () => view.refreshLists()));
+    cleanups.push(
+      onDm(() => {
+        updateTrayBadge();
+        view.bumpStatus();
+      }),
+    );
   }
 
   const app = toolkitApp<ChirpViewHandle>(
@@ -104,12 +95,12 @@ export function create() {
           await netStart({
             onEvent: (ev) => {
               store.ingestEvent(ev);
+              updateTrayBadge();
               app.active()?.bumpStatus();
             },
             onProfile: (ev) => store.ingestProfile(ev),
             onRoster: (r) => {
               store.setRoster(r);
-              void maybeBackfill();
               app.active()?.bumpStatus();
             },
           });
@@ -137,10 +128,33 @@ export function create() {
   return {
     ...app,
     async openUrl(url: string) {
-      // chirp:user?pk=<hex> — open a profile by pubkey.
-      const m = /[?&]pk=([0-9a-fA-F]{64})/.exec(url || "");
       await app.show();
-      if (m) app.active()?.openProfileByPk(m[1]);
+      const u = String(url || "");
+      // chirp:dm?pk= / chirp:dm?npub=
+      const dm = /(?:[?&](?:pk|npub)=)([A-Za-z0-9]+)/.exec(u);
+      if (/^chirp:dm/i.test(u) || /[?&]dm=1/.test(u)) {
+        const pk = dm ? decodeNpubOrHex(dm[1]) : null;
+        if (pk) app.active()?.openMessages?.(pk);
+        else app.active()?.openMessages?.();
+        return;
+      }
+      // chirp:note?id=
+      const note = /[?&](?:id|note)=([0-9a-fA-F]{64})/.exec(u);
+      if (note) {
+        app.active()?.openThread?.(note[1]);
+        return;
+      }
+      // chirp:user?pk= / npub=
+      const m = /[?&](?:pk|npub)=([A-Za-z0-9]+)/.exec(u);
+      if (m) {
+        const pk =
+          decodeNpubOrHex(m[1]) || (/^[0-9a-f]{64}$/i.test(m[1]) ? m[1].toLowerCase() : null);
+        if (pk) app.active()?.openProfileByPk(pk);
+      }
+    },
+    async openDm(pubkey: string) {
+      await app.show();
+      app.active()?.openMessages?.(pubkey);
     },
   };
 }

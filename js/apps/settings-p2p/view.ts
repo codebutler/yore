@@ -1,5 +1,5 @@
-// Settings → P2P — Nostr section (upload audit + stubs) today; Trystero
-// prefs can join this panel later. DOM-free toolkit view.
+// Settings → P2P — Nostr section (npub, Blossom upload audit + delete);
+// Trystero prefs placeholder for later.
 
 import {
   Window,
@@ -14,7 +14,9 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { listUploads, markUploadDeleted, type UploadAuditRow } from "../../nostr/audit.ts";
+import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
+import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
+import { ensureNostr } from "../../nostr/ensure.ts";
 import { confirmDialog } from "../../dialog.ts";
 
 export interface P2pSettingsView {
@@ -38,12 +40,21 @@ function formatWhen(ts: number): string {
 function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "dispose"> {
   const rows = signal<UploadAuditRow[]>([]);
   const status = signal("");
-  const npubHint = signal("npub (identity cutover pending)");
+  const npubHint = signal("loading…");
+  const blossomHint = signal(blossomServers().join(", "));
   const empty = computed(() => rows.get().length === 0);
 
   async function refresh(): Promise<void> {
     status.set("");
     rows.set(await listUploads({ includeDeleted: true }));
+    try {
+      const h = await ensureNostr();
+      npubHint.set(h.npub + (h.mock ? " (mock)" : ""));
+    } catch (e) {
+      npubHint.set("(identity unavailable)");
+      console.warn("[settings-p2p]", e);
+    }
+    blossomHint.set(blossomServers().join(", "));
   }
 
   async function onDelete(row: UploadAuditRow): Promise<void> {
@@ -55,9 +66,13 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
       { title: "Delete upload", okLabel: "Delete" },
     );
     if (!ok) return;
-    // Phase 1 blossom client will replace this local-only mark.
-    status.set("Blossom delete client not wired yet — marking audit row only.");
-    await markUploadDeleted(row.id);
+    try {
+      await blossomDelete(row.id);
+      status.set("Deleted on server (best-effort).");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      status.set("Delete failed: " + msg);
+    }
     await refresh();
   }
 
@@ -108,8 +123,10 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
     .gap(12)
     .p(14)
     .child(sectionLabel("Nostr"))
-    .child(new Span().text("Public id").opacity(0.75).size(12))
+    .child(new Span().text("Public id (npub)").opacity(0.75).size(12))
     .child(new Box().child(new Span().bindText(npubHint).size(12)))
+    .child(new Span().text("Blossom servers").opacity(0.75).size(12))
+    .child(new Span().opacity(0.65).size(11).bindText(blossomHint))
     .child(new Span().text("Blossom uploads").opacity(0.75).size(12))
     .child(
       new Span()

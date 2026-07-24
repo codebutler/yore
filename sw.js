@@ -59,6 +59,10 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  if (url.pathname.endsWith("/media-proxy") || url.pathname.endsWith("media-proxy")) {
+    event.respondWith(mediaProxy(url));
+    return;
+  }
   if (url.pathname.endsWith(".ts") || url.pathname.endsWith(".tsx")) {
     // `?raw` passthrough: a sandbox host fetches app source untranspiled so it
     // can transpile to CommonJS itself (e.g. a SES Compartment evaluates a CJS
@@ -89,6 +93,38 @@ self.addEventListener("fetch", (event) => {
   }
   event.respondWith(fetch(req, { cache: "no-cache" }).then(withIsolationHeaders));
 });
+
+async function mediaProxy(reqUrl) {
+  // COEP-safe fetch of remote https media. Caps size; stamps CORP so <img>
+  // under require-corp can paint the response.
+  const MAX = 12 * 1024 * 1024;
+  try {
+    const target = reqUrl.searchParams.get("url");
+    if (!target) return new Response("missing url", { status: 400 });
+    const u = new URL(target);
+    if (u.protocol !== "https:" && u.protocol !== "http:") {
+      return new Response("only http(s)", { status: 400 });
+    }
+    const upstream = await fetch(u.href, { redirect: "follow" });
+    if (!upstream.ok) {
+      return new Response("upstream " + upstream.status, { status: 502 });
+    }
+    const buf = await upstream.arrayBuffer();
+    if (buf.byteLength > MAX) return new Response("too large", { status: 413 });
+    const headers = new Headers();
+    headers.set(
+      "Content-Type",
+      upstream.headers.get("Content-Type") || "application/octet-stream",
+    );
+    headers.set("Cache-Control", "public, max-age=86400");
+    headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+    headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+    headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    return new Response(buf, { status: 200, headers });
+  } catch (e) {
+    return new Response(String(e && e.message ? e.message : e), { status: 502 });
+  }
+}
 
 async function transpileAndServe(req, pathname) {
   // Caching disabled in Phase 0 — transpile every request fresh.

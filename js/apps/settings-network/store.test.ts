@@ -26,7 +26,7 @@ const fields: NetFormFields = {
   alternateDns: "0.0.0.0",
   dhcpStart: "10.0.2.100",
   dhcpEnd: "10.0.2.200",
-  dnsRecordsText: "gateway.cb=10.0.2.1\nfiler.cb=10.0.2.2",
+  dnsRecordsText: "gateway.internal=10.0.2.1\nfiler.internal=10.0.2.2",
   dhcpServerEnabled: true,
   routerAdvertisementsEnabled: true,
 };
@@ -43,8 +43,8 @@ describe("fieldsToConfig", () => {
     // "0.0.0.0" placeholder alternate DNS is dropped.
     expect(cfg.dnsServers).toEqual(["10.0.2.1"]);
     expect(cfg.dnsRecords).toEqual([
-      { name: "gateway.cb", ip: "10.0.2.1" },
-      { name: "filer.cb", ip: "10.0.2.2" },
+      { name: "gateway.internal", ip: "10.0.2.1" },
+      { name: "filer.internal", ip: "10.0.2.2" },
     ]);
   });
 
@@ -69,7 +69,7 @@ describe("configToFields", () => {
       dhcpStart: "10.0.2.100",
       dhcpEnd: "10.0.2.200",
       dnsServers: ["10.0.2.1"],
-      dnsRecords: [{ name: "gateway.cb", ip: "10.0.2.1" }],
+      dnsRecords: [{ name: "gateway.internal", ip: "10.0.2.1" }],
     });
     expect(f.ip).toBe("10.0.2.1");
     expect(f.mask).toBe("255.255.255.0");
@@ -77,7 +77,7 @@ describe("configToFields", () => {
     expect(f.prefix6).toBe("64");
     expect(f.preferredDns).toBe("10.0.2.1");
     expect(f.alternateDns).toBe(""); // no second server → blank
-    expect(f.dnsRecordsText).toBe("gateway.cb=10.0.2.1");
+    expect(f.dnsRecordsText).toBe("gateway.internal=10.0.2.1");
     expect(f.dhcpServerEnabled).toBe(true);
     expect(f.routerAdvertisementsEnabled).toBe(false);
   });

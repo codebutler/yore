@@ -14,7 +14,7 @@ export const DEFAULT_CONFIG = {
   dhcpStart: "10.0.2.100",
   dhcpEnd: "10.0.2.200",
   dnsServers: ["10.0.2.1"],
-  dnsRecords: [{ name: "gateway.cb", ip: "10.0.2.1" }],
+  dnsRecords: [{ name: "gateway.internal", ip: "10.0.2.1" }],
 };
 
 const toLong = (ip: string) => {

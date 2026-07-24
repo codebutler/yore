@@ -1,8 +1,8 @@
 // dns.ts — a minimal DNS A/AAAA client for forwarding guest lookups over the
-// wan uplink. lwIP's DNS server (10.0.2.1) stays authoritative for local `.cb`
-// names; anything it doesn't know is turned into a query here, sent as one Wisp
-// UDP datagram to a public resolver (:53), and the first A or AAAA answer is
-// returned. Pure/headless — `bun test` covers encode + parse.
+// wan uplink. lwIP's DNS server (10.0.2.1) stays authoritative for local records
+// (default `*.internal`); unknown names forward here as a Wisp UDP datagram to
+// a public resolver (:53), and the first A or AAAA answer is returned.
+// Pure/headless — `bun test` covers encode + parse.
 
 /** Encode a domain name as a sequence of length-prefixed labels + a root zero. */
 function encodeName(name: string): Uint8Array {

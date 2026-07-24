@@ -34,15 +34,15 @@ describe("classifyDest", () => {
   });
 
   test("a local DNS name resolves then classifies by the resolved IP", () => {
-    const r = records([["gateway.cb", "10.0.2.1"]]);
-    expect(classifyDest("gateway.cb", r)).toEqual({ kind: "lan", ip: "10.0.2.1" });
+    const r = records([["gateway.internal", "10.0.2.1"]]);
+    expect(classifyDest("gateway.internal", r)).toEqual({ kind: "lan", ip: "10.0.2.1" });
     // case-insensitive lookup
-    expect(classifyDest("Gateway.CB", r)).toEqual({ kind: "lan", ip: "10.0.2.1" });
+    expect(classifyDest("Gateway.Internal", r)).toEqual({ kind: "lan", ip: "10.0.2.1" });
   });
 
   test("a local DNS name pointing off-LAN routes to the uplink (as the resolved IP)", () => {
-    const r = records([["proxy.cb", "203.0.113.9"]]);
-    expect(classifyDest("proxy.cb", r)).toEqual({ kind: "wan", host: "203.0.113.9" });
+    const r = records([["proxy.internal", "203.0.113.9"]]);
+    expect(classifyDest("proxy.internal", r)).toEqual({ kind: "wan", host: "203.0.113.9" });
   });
 
   test("whitespace around the host is tolerated", () => {

@@ -18,11 +18,14 @@ LAN router for attached guests (Linux, Machines / v86).
 
 Guest addressing and what this router offers on the LAN:
 
-- **DHCP server** — enable the server and set the IPv4 lease range (option
-  3/6/54 point at the gateway).
+- **DHCP server** — enable the server, set the IPv4 lease range, and see
+  current leases (option 3/6/54 point at the gateway).
 - **Router Advertisements** — when on, the bridge emits ICMPv6 RAs so guests
   can SLAAC under the IPv6 prefix and install a default route via this gateway.
-- Manage DNS records, host services, attached ports, and current leases.
+- **DNS records** — local A records (default `gateway.internal`); unknown
+  names forward over the uplink when it's up. Prefer `.internal` (IANA
+  private-use) over `.local` (mDNS).
+- **Host services** — listeners on the gateway, plus attached guest ports.
 
 ## Internet
 

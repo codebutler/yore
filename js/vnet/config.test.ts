@@ -88,12 +88,12 @@ test("maskToPrefix converts a dotted-quad mask to a prefix length", () => {
 });
 
 test("parseDnsRecords parses name=ip lines, skipping blanks and malformed ones", () => {
-  expect(parseDnsRecords("gateway.cb=10.0.2.1\nfoo.cb=10.0.2.5")).toEqual([
-    { name: "gateway.cb", ip: "10.0.2.1" },
-    { name: "foo.cb", ip: "10.0.2.5" },
+  expect(parseDnsRecords("gateway.internal=10.0.2.1\nfoo.internal=10.0.2.5")).toEqual([
+    { name: "gateway.internal", ip: "10.0.2.1" },
+    { name: "foo.internal", ip: "10.0.2.5" },
   ]);
-  expect(parseDnsRecords("  gateway.cb = 10.0.2.1  \n\nnoequals\n")).toEqual([
-    { name: "gateway.cb", ip: "10.0.2.1" },
+  expect(parseDnsRecords("  gateway.internal = 10.0.2.1  \n\nnoequals\n")).toEqual([
+    { name: "gateway.internal", ip: "10.0.2.1" },
   ]);
   expect(parseDnsRecords("")).toEqual([]);
 });

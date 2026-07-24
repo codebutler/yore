@@ -84,7 +84,7 @@ const LOCAL_DNS_SUFFIXES = [".cb", ".local", ".lan", ".home", ".internal", ".arp
  * Does this DNS name look like an internet destination (vs. a local/LAN name)?
  * True only for multi-label names that don't end in a known-local suffix, so the
  * "first internet access" uplink prompt never fires on LAN activity (single-label
- * NetBIOS/search names, `*.cb`, `*.local`, reverse `*.arpa`, …).
+ * NetBIOS/search names, `*.internal`, `*.local`, reverse `*.arpa`, legacy `*.cb`, …).
  */
 export function looksLikeInternetName(name: string): boolean {
   const n = (name || "").trim().toLowerCase().replace(/\.$/, "");

@@ -381,7 +381,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const dnsRecordsArea = new TextArea()
     .rows(3)
     .spellcheck(false)
-    .placeholder("gateway.cb=10.0.2.1")
+    .placeholder("gateway.internal=10.0.2.1")
     .size(12)
     .color(fg(0.95))
     .bg(accent(0.06))
@@ -565,7 +565,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             ["Start address:", dhcpStartInput.root],
             ["End address:", dhcpEndInput.root],
           ]),
-        ),
+        )
+        .child(new Label().size(11).opacity(0.6).mT(4).text("Leases"))
+        .child(leasesTable),
     )
     .child(
       groupBox("Router Advertisements")
@@ -581,12 +583,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         ),
     )
     .child(groupBox("DNS records").child(dnsRecordsArea))
-    .child(groupBox("Host services").child(servicesList))
     .child(
-      groupBox("Status")
-        .child(portsList)
-        .child(new Label().size(11).opacity(0.6).mT(4).text("DHCP Leases"))
-        .child(leasesTable),
+      groupBox("Host services")
+        .child(servicesList)
+        .child(new Label().size(11).opacity(0.6).mT(4).text("Ports"))
+        .child(portsList),
     );
 
   // ── Internet tab (wan0 Wisp uplink) ──

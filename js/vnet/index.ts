@@ -568,7 +568,7 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
   return async ({ name, type }: { name: string; type: string }) => {
     // A and AAAA: local A records win for type A; AAAA has no local map yet
     // (dnsRecords are IPv4) so it always forwards. Unknown names go over the
-    // uplink when it's up. lwIP keeps owning the local `.cb` namespace.
+    // uplink when it's up. Local records (default `*.internal`) stay authoritative.
     dbg("dns query", name, type, "wanUp?", !!wanHandle);
     if (type !== "A" && type !== "AAAA") return undefined;
     if (type === "A") {
@@ -755,7 +755,7 @@ function recordMap(cfg: typeof DEFAULT_CONFIG): Map<string, string> {
 /**
  * Resolve a host FROM pc, exactly the way the gateway resolves for a guest — the
  * one host-side name-resolution seam (curl's getaddrinfo, any pure-JS resolver).
- * A literal IPv4 or a local `.cb` record answers without leaving; anything else
+ * A literal IPv4 or a local DNS record answers without leaving; anything else
  * forwards over the wan uplink (bringing it up on demand). Returns a dotted IPv4
  * or null (unresolvable / no uplink / declined). Never opens a second Wisp
  * client — resolution rides the single gateway resolver (forwardUpstream).

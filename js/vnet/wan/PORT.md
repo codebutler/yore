@@ -70,7 +70,7 @@ see the plan's "Global Constraints".
   [v2 spec](https://github.com/MercuryWorkshop/wisp-protocol/tree/v2). Written
   from the spec, not ported.
 - `dns.ts` — a minimal A-record DNS client so lwIP's DNS server can forward
-  unknown names over Wisp (local `.cb` names stay authoritative).
+  unknown names over Wisp (local `*.internal` names stay authoritative).
 - `providers.ts` — the gateway provider registry. The two demo relays are v1;
   the **Puter** provider exchanges a user-supplied API token for a live relay via
   Puter's public `POST /wisp/relay-token/create` and connects with the v1

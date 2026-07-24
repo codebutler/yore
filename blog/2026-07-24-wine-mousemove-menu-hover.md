@@ -3,7 +3,7 @@ title: "The mouse moves that never reached the menu"
 date: 2026-07-24
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f93e7-9399-746d-b910-56cb482cc532
-pr: TBD
+pr: https://github.com/codebutler/pc/pull/743
 tags: [wine, input, menus, workers]
 summary: >
   Wine's open File menu never highlighted under the cursor — not because

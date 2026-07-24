@@ -1,7 +1,7 @@
 # Chirp → real Nostr client (full NDK) — design
 
 **Status:** draft, awaiting approval  
-**Date:** 2026-07-24 (rev 2)  
+**Date:** 2026-07-24 (rev 3)  
 **App id:** `chirp` · **Scheme:** `chirp:` · **Category:** `internet`  
 **Supersedes (for Chirp networking + identity crypto):**  
 `docs/superpowers/specs/2026-06-21-chirp-design.md` §§1–5, §9 (mesh feed, Ed25519 events, peer “be a relay”)
@@ -31,9 +31,13 @@ identities, and mesh-feed events are wiped or ignored. Volume is irrelevant.
    they sign. Signaling’s ephemeral Nostr keys stay unrelated to user identity.
 6. **No dual-key / bridge / dual-sign epoch.** One crypto system.
 7. **Vendor full NDK** (and deps) under `vendor/` — no CDN, COEP-safe.
-8. **UI stays Chirp toolkit.** NDK owns protocol + relay + cache; Solid/toolkit
+8. **Relays = Nostr standards only.** NDK outbox + NIP-65 (kind 10002). No
+   peer “be a relay,” no pc-specific relay product, no custom discovery bus.
+   Bootstrap from normal public defaults; users’ relay lists are ordinary
+   Nostr relay lists.
+9. **UI stays Chirp toolkit.** NDK owns protocol + relay + cache; Solid/toolkit
    owns chrome. Do not adopt NDK’s React/Svelte packages.
-9. **Other apps:** migrate only where Nostr fits without gutting the product
+10. **Other apps:** migrate only where Nostr fits without gutting the product
    (see §8). Calendar/Cards stay local-first with optional Nostr enrichment;
    Beacon/Mail are candidates; games/collab/Wire stay Trystero-only.
 
@@ -65,7 +69,7 @@ Chirp would otherwise rebuild on `nostr-tools`.
 
 ```
 ┌──────────── js/apps/chirp/ (toolkit UI) ─────────────┐
-│  feeds · compose · profile · notifs · DMs · relays   │
+│  feeds · compose · profile · notifs · DMs · settings │
 └───────────────────────┬──────────────────────────────┘
                         │ thin adapters
 ┌───────────────────────▼──────────────────────────────┐
@@ -80,7 +84,7 @@ Chirp would otherwise rebuild on `nostr-tools`.
 ┌───────────────────────▼──────────────────────────────┐
 │  js/nostr/ (hoisted) — NDK singleton + signer        │
 │  vendor/ndk/         — full NDK + cache + messages   │
-│  relays (explicit + outbox)                          │
+│  relays via NDK outbox + NIP-65 (no custom pool)     │
 └──────────────────────────────────────────────────────┘
 
 js/identity.ts  →  secp nsec / npub hex → NDKPrivateKeySigner
@@ -177,8 +181,12 @@ imports only. COEP-safe same-origin workers/wasm.
 
 - `js/nostr/`: `ensureNostr()` constructs NDK + `NDKPrivateKeySigner` from
   identity; Chirp (and later apps) call it.
-- Default `explicitRelayUrls` + user-editable list in Chirp Relay tab.
-- Outbox model on (NIP-65 / kind:10002).
+- **Outbox model on** (NIP-65). Read/write relays come from kind **10002**
+  when known; otherwise NDK’s normal bootstrap/`explicitRelayUrls` defaults —
+  the same pattern other Nostr clients use. Do not invent a parallel relay
+  registry or pc-only relay network.
+- Optional settings UI may edit/publish the user’s NIP-65 list (standard
+  relay preferences), not a bespoke “Relay” product tab.
 - **Chirp independent of Trystero online state** — relays ≠ WebRTC. Buzz
   still uses `ensureOnline()` as today.
 
@@ -203,7 +211,7 @@ imports only. COEP-safe same-origin workers/wasm.
 | Notifications | `#p` subscription | include DM receipts in badge policy |
 | Search | NIP-50 or local cache | |
 | Media | Blossom / URL + imeta | drop mesh `mreq`/`mresp` |
-| Relay tab | relay list + status | **not** “be a relay” |
+| Settings (optional) | NIP-65 kind 10002 | standard relay prefs only — not a custom pool |
 
 ### 5.2 New Chirp surfaces (obvious Nostr gains)
 
@@ -212,7 +220,7 @@ imports only. COEP-safe same-origin workers/wasm.
 | **DMs** | NIP-17 (+ NIP-44), `@nostr-dev-kit/messages` | New **Messages** tab (or panel): conversation list, thread, compose to npub |
 | **Delete note** | NIP-09 | “Delete” on own posts → kind 5 |
 | **NIP-05** | NIP-05 | Profile field `name@domain`; verified badge when check passes |
-| **Relay list / outbox** | NIP-65 kind 10002 | Publish read/write relays from Relay tab |
+| **Outbox / relay list** | NIP-65 kind 10002 | Follow the NIP; NDK outbox handles routing — no pc relay inventing |
 | **Emoji reactions** | NIP-25 | Reaction picker beyond heart/`+` (keep like as default `+`) |
 | **Bookmarks** | NIP-51 | Bookmark post → private/public bookmark set; Bookmarks view |
 | **Published mutes** | NIP-51 | Mute syncs across Nostr clients |
@@ -243,9 +251,14 @@ the default home.
 Drop mesh hash fetch. v1: Blossom upload and/or https URL + imeta (NIP-92).
 Until Blossom is wired, allow URL attach or a configured Blossom server.
 
-### 5.6 “Be a relay”
+### 5.6 Relays
 
-**Deleted.** Relays are external `wss://` endpoints the user configures.
+**Deleted:** peer “be a relay,” IndexedDB relay aggregate, any pc-specific
+relay network.
+
+**Use:** ordinary Nostr relays via NDK + NIP-65 outbox. Bootstrap defaults are
+whatever NDK/common clients use; the user’s kind 10002 is authoritative when
+present. No separate Chirp relay protocol.
 
 ---
 
@@ -272,7 +285,7 @@ Until Blossom is wired, allow URL attach or a configured Blossom server.
 | Loss / change | Mitigation |
 |---------------|------------|
 | Mesh-only audience (pc peers in `cb-feed`) | Posts are public on chosen relays (document clearly) |
-| Peer “be a relay” volunteering | Replaced by real relays |
+| Peer “be a relay” volunteering | Ordinary Nostr relays + NIP-65 |
 | Content-addressed P2P media (`mreq`) | Blossom / URLs |
 | Guaranteed delivery only among online mesh friends | Better with relays; different trust (relay operators) |
 | Custom string kinds (`post`/`like`/…) | Standard numeric kinds |
@@ -301,8 +314,8 @@ Until Blossom is wired, allow URL attach or a configured Blossom server.
 | `media.ts` | Blossom/URL; delete mesh fetch |
 | `interactions.ts` / `notifications.ts` | NIP-25 / `#p` / DM indicators |
 
-App view: add **Messages** tab; Relay tab = relay manager; wire delete /
-reactions / bookmarks / NIP-05 fields.
+App view: add **Messages** tab; drop mesh Relay tab (optional NIP-65 settings
+only); wire delete / reactions / bookmarks / NIP-05 fields.
 
 ---
 
@@ -426,14 +439,14 @@ event logs. Identity sigs only where applicable.
 - Unit-test construction; network smoke on PR preview.
 
 ### Phase 2 — Chirp read path
-- Following + profiles + Relay tab; delete mesh net + peer-relay stores.
+- Following + profiles; NDK outbox/NIP-65; delete mesh net + peer-relay stores.
 
 ### Phase 3 — Chirp write path
 - kind 1/6/7, replies, kind 0, kind 3, notifications, tray.
 
 ### Phase 4 — Chirp DMs + obvious extras
 - Messages tab (NIP-17); NIP-09 delete; NIP-05 field; NIP-25 emoji;
-  bookmarks; NIP-65 publish; NIP-21 schemes.
+  bookmarks; publish/edit kind 10002 only as standard prefs; NIP-21 schemes.
 
 ### Phase 5 — Media + polish
 - Blossom/URL; search degrade; Firehose policy; help.md (incl. Buzz vs DM).
@@ -448,7 +461,7 @@ event logs. Identity sigs only where applicable.
 - **bun test:** nip19 round-trip; mention helpers; event/DM helpers with mock
   signer (no network).
 - **Playwright:** compose/publish (mocknostr); follow; reply; like; delete;
-  profile + NIP-05 field; **DM send/receive via mock**; relay add/remove; tray.
+  profile + NIP-05 field; **DM send/receive via mock**; tray.
 - **Buzz regression:** typing/presence/IM still on Trystero after Phase 0.
 - **PR preview:** real relay note + DM smoke if WS allowed.
 - Four CI gates green.
@@ -469,11 +482,10 @@ event logs. Identity sigs only where applicable.
 
 1. **Firehose policy:** sampled Network vs follows-first default?
 2. **Cache adapter:** Dexie vs sqlite-wasm?
-3. **Default relay list:** which 4–8 URLs?
-4. **Blossom in Phase 5 vs URL-only first?**
-5. **Zaps in Chirp v1 or explicitly later?** (default: later)
-6. **Mute publish default on or opt-in?**
-7. **Mail invite path for Calendar:** keep Mail until Mail migrates, or early
+3. **Blossom in Phase 5 vs URL-only first?**
+4. **Zaps in Chirp v1 or explicitly later?** (default: later)
+5. **Mute publish default on or opt-in?**
+6. **Mail invite path for Calendar:** keep Mail until Mail migrates, or early
    NIP-52 RSVP from Calendar?
 
 ---
@@ -481,8 +493,8 @@ event logs. Identity sigs only where applicable.
 ## 16. Success criteria
 
 - Same pubkey verifies on a stock Nostr client for kind 0 / 1 / DMs.
-- Chirp Following, compose, reply, like, delete, profile, **DMs**, relays work
-  with **no** Trystero `cb-feed`.
+- Chirp Following, compose, reply, like, delete, profile, **DMs** work via
+  NDK/NIP-65 with **no** Trystero `cb-feed` and **no** custom relay protocol.
 - **Buzz realtime IM/typing/rooms still work on Trystero** after identity
   cutover.
 - No Ed25519 in `js/identity.ts`; no Chirp mesh feed path; no “be a relay.”

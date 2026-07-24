@@ -138,10 +138,12 @@ Surf site on a public gateway” product, not the guest-LAN story.
  Guest browser                    Host (pc)                         Peer
  ─────────────                    ─────────                         ────
  GET http://[fdcb:…:abcd]/        vnet DNS / RA
-      │                           vnet TCP terminate (new)
-      │  TCP SYN to fdcb:9::/64 ──► cb6 proxy
-      │                              │  v6 → pubkey
-      │                              │  net-web webReq(get, path)
+      │                           vnet TCP terminate (shared)
+      │  TCP SYN to fdcb:9::/64 ──► cb6 proxy service
+      │                              │  v6 → {identity, pubkey}
+      │                              │  port → manifest plugin
+      │                              │  Server.proxy → net-web/proxy.ts
+      │                              │       webReq(get, path)
       │                              └──────────────────────────► Trystero
       │◄──── HTTP response ◄──────── rendered HTML ◄─────────────┘
 ```
@@ -149,26 +151,31 @@ Surf site on a public gateway” product, not the guest-LAN story.
 ### Components
 
 1. **Addressing (`js/vnet/cb6-addr.ts`)** — pure, bun-tested leaf  
-   `pubkey → IPv6` and `IPv6 → pubkey | null` under a dedicated prefix.
+   `pubkey → IPv6` and `IPv6 → pubkey | null` under a dedicated prefix
+   (namespaced by identity family — see proxy plugins).
 
-2. **DNS** — extend the gateway resolver (already authoritative for
-   `*.internal`)  
-   - `alice.surf.internal` → AAAA for Alice’s pubkey (from net-web roster
-     hostname map)  
-   - Optional: `<pubkey-nibbles>.pk.surf.internal` for key-literal names  
-   - No A record required for v1 (AAAA-only is fine on a dual-stack guest).
+2. **Shared proxy service (`js/vnet/proxy/`)** — dumb gateway only  
+   Prefix divert / TCP terminate for the cb6 ULA; decode dest →
+   `{ identity, pubkey }`; look up `(identity, port)` in the **plugin
+   table** built from app manifests; hand the accepted stream to that
+   plugin. **Does not** import `js/net-web/`, `js/mail/`, `js/net-fs/`,
+   etc. — same seam as “no cross-app imports”: discovery via the
+   registry, load via thunk.
 
-3. **TCP proxy service on the gateway** — host TCP listener *or* wan0-style
-   terminator for prefix `fdcb:9::/64` (name TBD)  
-   On accept: parse dest IP → pubkey; parse HTTP; call existing
-   `js/net-web/client.ts` fetch; write response. Non-HTTP ports use a
-   **protocol table** (below).
+3. **Per-app / per-service proxy modules** — declared on manifests  
+   Own the real protocol (HTTP↔`webReq`, 9P↔net-fs, …). Eager **data**
+   in the manifest (ports, DNS zone, identity family) so Settings / DNS
+   can list bindings without loading the app; lazy **module** thunk
+   (same shape as `scripting:`) loads handlers on first guest connect.
+   See **Proxy plugins via manifests** below.
 
-4. **Roster glue** — when net-web `hello` updates the Surf roster, refresh
-   DNS mappings (hostname → AAAA). Stale peers NXDOMAIN / TCP RST.
+4. **DNS** — gateway resolver stays authoritative for `*.internal`;  
+   zones and name→key sources come from plugin declarations (e.g.
+   Server’s `surf.internal` → net-web roster). No A record required for
+   v1 (AAAA-only is fine on a dual-stack guest).
 
-5. **Control panel** — optional TCP/IP or Server toggle: “Expose Surf to
-   guests over IPv6” (default on when vnet + net-web are up).
+5. **Control panel** — TCP/IP or owning app toggle per binding (default
+   on when vnet + the plugin’s backend are up).
 
 ### Addressing scheme (concrete sketch)
 
@@ -203,61 +210,240 @@ context id.
 Encoding must be **bun-tested** and stable forever once guests bookmark v6
 literals.
 
-### HTTP mapping (Surf v1)
+## Proxy plugins via manifests
 
-| Guest request | Gateway action |
-|---------------|----------------|
+The shared service owns **transport + addressing**. Each app (or hoisted
+service under an owning app’s manifest) owns **what happens on the wire
+after accept**. Pattern matches existing registry seams:
+
+| Existing | Eager (manifest) | Lazy (thunk) |
+|----------|------------------|--------------|
+| `scripting` + `verbs` | verb schema | `./scripting.ts` handlers |
+| `fileActions` | menu labels / matchers | `runFileAction` on the instance |
+| **`proxy` (proposed)** | ports, DNS zone, identity | `./proxy.ts` (or `js/<svc>/proxy.ts`) |
+
+### Manifest shape
+
+```ts
+// On AppManifest (sketch):
+proxy?: {
+  /** Which pubkey family dest IPv6 encodes (namespaces cb6-addr). */
+  identity: "net-fs" | "ed25519" | string;
+  /** Guest-facing TCP ports this plugin claims under the cb6 prefix. */
+  listen: { port: number; protocol: string }[];
+  /** Optional DNS zone contributed to the gateway resolver. */
+  dns?: {
+    zone: string; // e.g. "surf.internal" → alice.surf.internal
+    // Name→pubkey comes from the module (roster), not the manifest.
+  };
+  /**
+   * Lazy load — must work WITHOUT launching the app window / create().
+   * Same rule as scripting: leaf-safe, no DOM at module load.
+   */
+  module: () => Promise<ProxyModule>;
+};
+```
+
+```ts
+// What proxy.module() resolves to (sketch):
+export interface ProxyConn {
+  peerKey: string;       // decoded + verified against dest v6
+  port: number;
+  protocol: string;      // from listen[]
+  // Byte stream already accepted by vnet (read/write/close).
+  socket: { read(): …; write(u8): …; close(): void };
+}
+
+export interface ProxyModule {
+  /** Handle one accepted guest connection (HTTP parse, 9P, …). */
+  handleConnection(conn: ProxyConn): Promise<void>;
+  /** Optional: names for dns.zone (hostname → pubkey). */
+  listDnsNames?(): { name: string; pubkey: string }[];
+  /** Optional: live updates so the resolver can drop stale AAAA. */
+  onDnsNamesChanged?(fn: () => void): () => void;
+}
+```
+
+Gateway boot / first cb6 packet:
+
+```
+for (app of APPS) if (app.proxy) register(app.proxy.listen → app.id)
+onAccept(dest, port):
+  key = cb6.decode(dest, identity)
+  plug = table.get(port)           // conflict = last-wins or lint error
+  mod  = await loadProxy(plug.id)  // manifest.proxy.module()
+  await mod.handleConnection({ peerKey: key, port, … })
+```
+
+Unmapped ports → RST. Two plugins must not claim the same port (registry
+lint / typecheck gate, like overlapping `openExts`).
+
+### Example: Server (P2P websites / net-web)
+
+Server is the control panel for the live site; net-web already lives at
+`js/net-web/` (hoisted — Surf browses, Server inspects, Weave publishes).
+The **HTTP guest binding** is declared on Server and implemented next to
+net-web so the gateway never `import`s Surf or Server UI.
+
+```ts
+// js/apps/server/manifest.ts
+export const manifest = {
+  label: "Server",
+  kind: "app",
+  category: "system",
+  icon: "px-server",
+  description: "Inspect + control the live web server: KV, files, request log, on/off.",
+  // …
+  module: () => import("./index.ts"),
+
+  // Guest IPv6 bridge — data eager, handlers lazy.
+  proxy: {
+    identity: "net-fs",
+    listen: [
+      { port: 80, protocol: "http" },
+      { port: 8080, protocol: "http" },
+    ],
+    dns: { zone: "surf.internal" },
+    module: () => import("../../net-web/proxy.ts"),
+  },
+};
+```
+
+```ts
+// js/net-web/proxy.ts — leaf-ish; may import client/lobby, not apps/*
+import { fetchPage, fetchPost, getServers, onServersChanged } from "./index.ts";
+
+export async function handleConnection(conn: ProxyConn): Promise<void> {
+  const req = await readHttpRequest(conn.socket); // local helper
+  // …
+  if (req.method === "GET" || req.method === "HEAD") {
+    const page = await fetchPage(conn.peerKey, req.path, req.query);
+    await writeHttpResponse(conn.socket, page);
+  } else if (req.method === "POST") {
+    const page = await fetchPost(conn.peerKey, req.path, req.body);
+    await writeHttpResponse(conn.socket, page);
+  } else {
+    await writeHttpResponse(conn.socket, { status: 405, … });
+  }
+}
+
+export function listDnsNames() {
+  return getServers()
+    .filter((s) => s.hostname)
+    .map((s) => ({ name: s.hostname, pubkey: s.pubkey }));
+}
+
+export function onDnsNamesChanged(fn: () => void) {
+  return onServersChanged(fn);
+}
+```
+
+HTTP semantics stay in the plugin (not the shared service):
+
+| Guest request | Plugin action |
+|---------------|---------------|
 | `GET /` / `GET /path` | `webReq` kind `get` |
 | `POST /path` + body | `webReq` kind `post` |
 | `HEAD` / other | 405 or best-effort GET |
 | Peer offline / timeout | 504 Gateway Timeout |
-| Unknown v6 / bad hash | TCP RST or 404 |
+| Unknown v6 / bad hash | shared layer RSTs before `handleConnection` |
 
-Host-rendered Wren stays on the **serving** peer (unchanged); the gateway only
-forwards already-rendered HTML/bytes.
+Host-rendered Wren stays on the **serving** peer; the plugin only
+forwards already-rendered HTML/bytes. TLS out of v1 (LAN trust).
 
-TLS (`https://`) is **out of v1** — guests trust the LAN gateway the same way
-they trust `http://10.0.2.1`. A later option is a gateway-issued cert for
-`*.surf.internal` (local CA in the guest image).
+### Example: Sharing (peer net-fs / 9P) — later
+
+Same identity family, different port — guests talk 9P to `[v6]:564`
+instead of only the host’s local VFS export.
+
+```ts
+// js/apps/settings-sharing/manifest.ts (sketch)
+export const manifest = {
+  label: "Sharing",
+  kind: "app",
+  category: "setting",
+  // …
+  module: () => import("./index.ts"),
+
+  proxy: {
+    identity: "net-fs",
+    listen: [{ port: 564, protocol: "9p" }],
+    // no dns zone — reuse pubkey / surf.internal AAAA, or add files.internal
+    module: () => import("../../net-fs/proxy.ts"),
+  },
+};
+```
+
+### Example: Mail — later (different identity)
+
+```ts
+// js/apps/mail/manifest.ts (sketch addition)
+proxy: {
+  identity: "ed25519",
+  listen: [
+    { port: 25, protocol: "smtp" },
+    { port: 587, protocol: "smtp" },
+  ],
+  dns: { zone: "mail.internal" },
+  module: () => import("../../mail/proxy.ts"),
+},
+```
+
+`cb6-addr` must namespace `identity` so a net-fs key and an Ed25519 key
+never collide in the same v6 (prefix nibble or separate /48s).
+
+### Why Server, not Surf?
+
+- **Surf** = browser UI (client of net-web).
+- **Server** = operator of the live site / natural home for “this machine
+  speaks net-web to the network.”
+- The guest gateway is acting as a **net-web client toward peers** (same
+  path Surf’s `fetchPage` uses); the module lives in `js/net-web/`, the
+  **declaration** lives on Server so discovery stays manifest-driven and
+  UI code stays out of the load path.
+
+Surf does **not** need a `proxy:` entry for v1. (A future Surf-only
+binding — e.g. exposing the frontmost tab as a guest preview — would be
+a separate plugin.)
 
 ### Failure modes
 
 - Peer not in roster → DNS NXDOMAIN / connect fail (don’t hang the guest).
-- Trystero offline → same as Surf app today; surface 503 from gateway.
-- Path traversal / huge bodies → reuse net-web host limits.
-- Guest clears AAAA-only DNS → ensure RA + DNS advertise IPv6 resolvers.
+- Trystero offline → same as Surf today; plugin surfaces 503.
+- Path traversal / huge bodies → reuse net-web host limits inside the plugin.
+- Guest clears AAAA-only DNS → RA + DNS advertise IPv6 resolvers (shared).
+- Plugin module throws → shared layer closes the socket; don’t take down vnet.
 
 ## Other protocols / services to expose later
 
-Once “dest IPv6 in cb6 prefix → pubkey → dispatch” exists, Surf is only the
-first **protocol binding**. Candidates already in the desktop:
+Once the shared proxy + first Server/net-web plugin exist, other apps add
+their own `proxy:` blocks. Candidates:
 
-| Service | Key identity today | Guest-facing protocol ideas | Notes |
-|---------|-------------------|-----------------------------|-------|
-| **Surf / net-web** | net-fs pubkey | HTTP/1.1 :80 | v1 target |
-| **net-fs `/Network`** | same pubkey | **9P** (already on gateway :564 for *local* VFS), WebDAV, or read-only HTTP file tree | Natural dual of Surf; peer share as `\\[v6]\` is hard — prefer 9P/WebDAV |
-| **Mail** | Ed25519 identity | SMTP submission / IMAP-ish, or simple HTTP API | Different key namespace than net-fs — needs a **keyring map** or unified identity |
-| **Buzz / Buddies IM** | Ed25519 | XMPP subset, IRC, or HTTP long-poll | Presence ≠ site serving |
-| **Chirp** | feed keys | ActivityPub-ish HTTP, or RSS over HTTP | Public-read feeds map cleanly to GET |
-| **Collab docs** (Text/Paint/…) | invite secret + host pubkey | **Not** raw Yjs over TCP at first — HTTPS page that opens collab, or a small WS gateway | Invite URLs stay primary for humans |
-| **Wire / Beacon** | room keys | HTTP status / WebSocket event stream | Ops/debug |
-| **Guest services /Ctl** | host-local today | Keep on gateway IP; optionally per-peer control plane later | Don’t conflate with Surf keys |
-| **Future: “ports” multi-site** | pubkey + port/site id | Encode site id in IPv6 interface id or URL path `/_site/N/` | Called out in `net-web/config.ts` |
-| **Future: SSH-like shell** | host or peer key | SSH to `[v6]:22` → host PTY bridge | High value for Linux guests; careful auth |
-| **Future: git / raw TCP** | peer key | TCP splice to a declared peer port | Generic “TCP port map” like onion `HiddenServicePort` |
+| Owning manifest | Module home | Key identity | Guest protocol | Notes |
+|-----------------|-------------|--------------|----------------|-------|
+| **Server** | `js/net-web/proxy.ts` | net-fs | HTTP :80/:8080 | v1 |
+| **Sharing** | `js/net-fs/proxy.ts` | net-fs | 9P :564 | peer export; host :564 stays local VFS |
+| **Mail** | `js/mail/proxy.ts` | ed25519 | SMTP / IMAP-ish | needs identity namespace |
+| **Buzz** | `js/buddies/…` | ed25519 | XMPP / IRC / long-poll | presence ≠ site |
+| **Chirp** | under chirp / feed svc | feed keys | ActivityPub / RSS | GET-friendly |
+| **Text / Paint / …** | collab gateway | invite + host key | HTTP bounce / WS later | invite URLs stay primary |
+| **Wire / Beacon** | under those apps | room keys | HTTP / WS status | ops |
+| **Terminal / Linux** | host PTY bridge | host or peer | SSH-like :22 | auth careful |
+| **(generic)** | per-app | peer key | TCP port map | onion `HiddenServicePort` analogue |
 
-**Dispatch table (gateway):**
+**Dispatch** is entirely the manifest-derived table — no hard-coded
+port→subsystem switch in vnet:
 
 ```
-(dest_v6, dest_port) → { subsystem, open(stream, peerKey) }
-  *:80, *:8080  → net-web HTTP
-  *:564         → net-fs 9P (peer export)
-  *:25 / *:587  → mail (later)
+(dest_v6, dest_port) → load(app.proxy.module).handleConnection(…)
+  Server:     *:80, *:8080
+  Sharing:    *:564
+  Mail:       *:25, *:587
   …
 ```
 
-Unmapped ports → RST. Peers advertise optional “open ports” in `hello` later
-(analogous to onion service descriptors).
+Peers may later advertise “open ports” in `hello` (onion-descriptor
+style); the host still only accepts ports some local manifest claims.
 
 ## Alternatives considered
 
@@ -290,12 +476,13 @@ Unmapped ports → RST. Peers advertise optional “open ports” in `hello` lat
 | Phase | Deliverable |
 |-------|-------------|
 | **0. Spec freeze** | This doc + choose H1/H2 addressing; identity versioning |
-| **1. Leaf addressing** | `cb6-addr.ts` + tests; pubkey ↔ v6 |
-| **2. DNS** | AAAA for `*.surf.internal` from roster |
-| **3. HTTP proxy** | Terminate TCP :80 to cb6 prefix → net-web GET/POST |
-| **4. Guest demo** | Linux guest `curl` / browser to a peer Surf page |
-| **5. Ports table** | 9P or second HTTP service; advertise in hello |
-| **6. Polish** | Settings toggle, metrics, https/.internal CA (optional) |
+| **1. Leaf addressing** | `cb6-addr.ts` + tests; pubkey ↔ v6 (per identity) |
+| **2. Proxy registry** | `AppManifest.proxy` type + scan APPS; load thunk API |
+| **3. DNS** | Zones from plugins; Server → `*.surf.internal` AAAA |
+| **4. Server/net-web plugin** | `js/net-web/proxy.ts` + Server manifest `proxy:` |
+| **5. Guest demo** | Linux guest `curl` / browser to a peer Surf page |
+| **6. Second plugin** | Sharing/9P or Mail; prove port table isn’t hard-coded |
+| **7. Polish** | Settings toggle, metrics, https/.internal CA (optional) |
 
 ## Open questions
 
@@ -306,6 +493,10 @@ Unmapped ports → RST. Peers advertise optional “open ports” in `hello` lat
    in the wan/forward path**, same family as today’s off-LAN terminator)?
 4. Should hostname DNS be global (`alice.surf.internal`) or pairwise
    (`alice.pk.<self>.internal`) to avoid roster collisions?
+5. Own the net-web `proxy:` declaration on **Server** (as above) vs a
+   synthetic non-windowed “service” registry entry for `net-web` itself?
+6. One `proxy` object per app, or `proxies: ProxyBinding[]` when one app
+   exposes several unrelated protocols?
 
 ## References
 

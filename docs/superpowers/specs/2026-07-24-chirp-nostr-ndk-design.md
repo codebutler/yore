@@ -1,7 +1,7 @@
 # Chirp → real Nostr client (full NDK) — design
 
 **Status:** draft, awaiting approval  
-**Date:** 2026-07-24 (rev 4)  
+**Date:** 2026-07-24 (rev 5)  
 **App id:** `chirp` · **Scheme:** `chirp:` · **Category:** `internet`  
 **Supersedes (for Chirp networking + identity crypto):**  
 `docs/superpowers/specs/2026-06-21-chirp-design.md` §§1–5, §9 (mesh feed, Ed25519 events, peer “be a relay”)
@@ -81,7 +81,7 @@ Chirp would otherwise rebuild on `nostr-tools`.
 │  net.ts     → NDK subscribe / publish / react        │
 │  dm.ts      → NDK messages (NIP-17 / NIP-44)         │
 │  store.ts   → NDK cache + small UI indexes           │
-│  media.ts   → Blossom / URL attachments              │
+│  media.ts   → Blossom / URL via COEP-safe pipeline   │
 │  lists.ts   → mute/block + publish NIP-51            │
 └───────────────────────┬──────────────────────────────┘
                         │
@@ -124,8 +124,9 @@ Replace Ed25519 + X25519 with one Nostr key:
 }
 ```
 
-Export helpers: `npub` / `nsec` (bech32) for copy/import. Optional later:
-NIP-49 encrypted secret at rest; v1 may store raw in IndexedDB like today.
+Export helpers: `npub` / `nsec` (bech32) for **backup/copy**. **Import nsec is
+out of scope for v1** (always mint on first run). Optional later: NIP-49
+encrypted secret at rest; v1 may store raw in IndexedDB like today.
 
 ### 3.2 Crypto API surface
 
@@ -229,7 +230,7 @@ imports only. COEP-safe same-origin workers/wasm.
 | **Bookmarks** | NIP-51 | Bookmark post → private/public bookmark set; Bookmarks view |
 | **Published mutes** | NIP-51 | Mute syncs across Nostr clients |
 | **`nostr:` / nevent links** | NIP-21 | Open profile/note from scheme or pasted entity |
-| **npub/nsec import-export** | nip19 | First-run + settings (§9.2) |
+| **npub/nsec backup** | nip19 | First-run + settings export (§9.2); **no import in v1** |
 
 ### 5.3 Explicitly not Buzz
 
@@ -259,7 +260,7 @@ Do not ship a single ambiguous “Message” that sometimes opens Buzz.
 Public kind:1 is spam-heavy. Prefer renaming Firehose → **Network** with a
 throttled/sampled public stream behind an explicit toggle; Following remains
 the default home. New keys start with an **empty Following** — cold-start UX
-in §9.3 (import nsec and/or follow suggestions), or day-one feels broken.
+in §9.3 (empty-state CTA / optional suggested follows), or day-one feels broken.
 
 ### 5.5 Media (and COEP)
 
@@ -443,28 +444,31 @@ allowlisted CORP hosts). No bare cross-origin hotlinks in the shadow DOM.
 
 ### 9.2 nsec onboarding & backup
 
-Identity cutover mints a **new** secp key (or user imports one). Required UX:
+Identity cutover **always mints a new** secp key on first run (same spirit as
+today’s Ed25519 `loadOrCreate`). **Importing an existing nsec is deferred** —
+not in Chirp/identity v1.
 
-1. **First run / after wipe:** choose **Create new** or **Import nsec**
-   (and optionally npub display-only is wrong — need the secret to publish).
+Required UX:
+
+1. **First run / after wipe:** mint keypair (no “import” choice).
 2. **Immediately show backup:** npub + nsec (copy buttons) with a clear warning
    that losing the nsec loses the identity; dismiss only after acknowledge
    (checkbox or “I saved my nsec”).
-3. **Settings later:** export nsec again (re-warn); import replaces identity
-   (confirm wipe of local Chirp cache / follow state as needed).
-4. **Same nsec on two desktops:** fine for Nostr; Buzz may show two peers with
-   one pubkey — one help-line, not a blocker.
+3. **Settings later:** export/show nsec again (re-warn). No “replace identity
+   from pasted nsec” until a later epic.
+4. **Same nsec on two desktops** (if user manually copies): fine for Nostr;
+   Buzz may show two peers with one pubkey — one help-line, not a blocker.
 
 ### 9.3 Cold start (empty Following)
 
 A fresh key has no follows and a hostile public Network feed. v1 must include
 at least one of:
 
-- Import nsec (brings existing follow list via kind 3 on relays), and/or
 - A small **suggested follows** pack (curated npubs) offered once, and/or
 - Empty Following state that pushes compose + “add npub” instead of a spam wall.
 
-Default home tab = **Following**, not Network (§5.4).
+(Import-nsec-as-cold-start is unavailable until import ships.) Default home
+tab = **Following**, not Network (§5.4).
 
 ### 9.4 Delete is a request (NIP-09)
 
@@ -521,6 +525,7 @@ PR-preview may additionally smoke a real relay.
 ## 12. Out of scope (this epic / Chirp v1)
 
 - Zaps / wallets / NIP-60 (unless §16 flips).
+- **Import existing nsec** (backup/export only in v1).
 - NIP-07 extension signer (we are the signer).
 - Moving Buzz realtime onto relays.
 - Sharing Trystero ↔ NDK WebSocket pools.
@@ -537,7 +542,7 @@ PR-preview may additionally smoke a real relay.
 
 ### Phase 0 — Identity secp cutover + onboarding
 - `js/identity.ts` → Nostr key; wipe old IDB.
-- First-run create/import nsec + backup acknowledge (§9.2).
+- First-run mint + backup acknowledge (§9.2); no nsec import.
 - Update Buzz/Mail/Beacon/Wire/collab sign + Buzz ECDH→NIP-44.
 - Mail drops secondary key store.
 - Trystero apps smoke on new sigs (**Buzz realtime unchanged**).
@@ -572,7 +577,7 @@ PR-preview may additionally smoke a real relay.
 
 - **bun test:** nip19 round-trip; mention helpers; event/DM helpers with mock
   signer (no network); COEP media helper unit tests if pure.
-- **Playwright:** create/import onboarding; compose/publish (`mocknostr`);
+- **Playwright:** mint + backup onboarding; compose/publish (`mocknostr`);
   follow; reply; like; delete copy; profile + NIP-05; **DM via mock**; Cards
   Chat vs Message targets; tray; avatar/media still visible under COEP.
 - **Buzz regression:** typing/presence/IM still on Trystero after Phase 0.
@@ -601,7 +606,8 @@ PR-preview may additionally smoke a real relay.
 4. **Blossom in Phase 5 vs URL+blob first?**
 5. **Zaps in Chirp v1 or explicitly later?** (default: later)
 6. **Mute publish default on or opt-in?**
-7. **Suggested follows pack:** who curates the npubs?
+7. **Suggested follows pack:** who curates the npubs? (import-nsec cold-start
+   is off the table for v1)
 8. **Mail invite path for Calendar:** keep Mail until Mail migrates, or early
    NIP-52 RSVP from Calendar?
 
@@ -614,8 +620,8 @@ PR-preview may additionally smoke a real relay.
   NDK/NIP-65 with **no** Trystero `cb-feed` and **no** custom relay protocol.
 - **Buzz realtime IM/typing/rooms still work on Trystero** after identity
   cutover.
-- First-run nsec create/import + backup acknowledge; Cards/profile distinguish
-  Chat (live) vs Message (Nostr).
+- First-run **mint** + backup acknowledge (export only; no import);
+  Cards/profile distinguish Chat (live) vs Message (Nostr).
 - Remote media/avatars render under COEP (no blank CORP failures on the happy
   path).
 - Delete UI does not claim global erasure.

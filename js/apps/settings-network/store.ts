@@ -5,7 +5,14 @@
 // without knowing a widget exists and headless-testable (store.test.ts).
 
 import { getConfig, setConfig, enable, disable, isEnabled, getStatus } from "../../vnet/index.ts";
-import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.ts";
+import {
+  validateConfig,
+  parseCidr,
+  parseCidr6,
+  maskToPrefix,
+  parseDnsRecords,
+  DEFAULT_CONFIG,
+} from "../../vnet/config.ts";
 import type { VnetConfig } from "../../vnet/config.ts";
 import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../vnet/wan/config.ts";
 import {
@@ -24,18 +31,26 @@ export interface DnsRecord {
 export interface NetFormFields {
   ip: string;
   mask: string;
+  ip6: string;
+  prefix6: string;
   preferredDns: string;
   alternateDns: string;
   dhcpStart: string;
   dhcpEnd: string;
   dnsRecordsText: string;
+  dhcpServerEnabled: boolean;
+  routerAdvertisementsEnabled: boolean;
 }
 
 /** Assemble a VnetConfig from raw form-field strings. */
 export function fieldsToConfig(f: NetFormFields): VnetConfig {
   const prefix = maskToPrefix(f.mask);
+  const p6 = Number(String(f.prefix6).trim()) || 64;
   return {
     gatewayCidr: `${f.ip}/${prefix}`,
+    gatewayCidr6: `${f.ip6.trim()}/${p6}`,
+    dhcpServerEnabled: !!f.dhcpServerEnabled,
+    routerAdvertisementsEnabled: !!f.routerAdvertisementsEnabled,
     dhcpStart: f.dhcpStart,
     dhcpEnd: f.dhcpEnd,
     dnsServers: [f.preferredDns, f.alternateDns]
@@ -57,15 +72,28 @@ export function configToFields(cfg: VnetConfig): NetFormFields {
   } catch {
     // leave defaults
   }
+  let ip6 = "fdcb:0:0:2::1";
+  let prefix6 = "64";
+  try {
+    const v6 = parseCidr6(cfg.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
+    ip6 = v6.ip;
+    prefix6 = String(v6.prefix);
+  } catch {
+    // leave defaults
+  }
   const dns = cfg.dnsServers || [];
   return {
     ip,
     mask,
+    ip6,
+    prefix6,
     preferredDns: dns[0] || "0.0.0.0",
     alternateDns: dns[1] || "",
     dhcpStart: cfg.dhcpStart || "0.0.0.0",
     dhcpEnd: cfg.dhcpEnd || "0.0.0.0",
     dnsRecordsText: (cfg.dnsRecords || []).map((r) => `${r.name}=${r.ip}`).join("\n"),
+    dhcpServerEnabled: cfg.dhcpServerEnabled !== false,
+    routerAdvertisementsEnabled: cfg.routerAdvertisementsEnabled !== false,
   };
 }
 

@@ -22,7 +22,6 @@ import {
   FormRow,
   Button,
   Checkbox,
-  Radio,
   Tabs,
   Input,
   TextArea,
@@ -38,7 +37,6 @@ import {
   fg,
   success,
   warn,
-  type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -85,6 +83,12 @@ interface VnetWanStatus {
 interface VnetStatus {
   enabled: boolean;
   gateway: string;
+  /** Bridge ULA (fdcb:0:0:2::<last-octet>), null when offline. */
+  gateway6?: string | null;
+  /** LAN ULA prefix advertised via RA, e.g. fdcb:0:0:2::/64. */
+  prefix6?: string | null;
+  /** wan0 TUN ULA (fdcb:0:0:2::2). */
+  wan6?: string | null;
   ports: VnetPort[];
   leases: VnetLease[];
   services: VnetService[];
@@ -174,6 +178,30 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const alternateDnsInput = new IpInput("0.0.0.0");
   const dhcpStartInput = new IpInput("0.0.0.0");
   const dhcpEndInput = new IpInput("0.0.0.0");
+  const ip6Input = new Input()
+    .placeholder("fdcb:0:0:2::1")
+    .size(12)
+    .color(fg(0.95))
+    .bg("var(--bg-input)")
+    .border(accent(0.4))
+    .padY(2)
+    .padX(4)
+    .outline("none")
+    .grow()
+    .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
+  const prefix6Input = new Input()
+    .placeholder("64")
+    .size(12)
+    .color(fg(0.95))
+    .bg("var(--bg-input)")
+    .border(accent(0.4))
+    .padY(2)
+    .padX(4)
+    .w(48)
+    .maxLen(3)
+    .attr("inputmode", "numeric")
+    .outline("none")
+    .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
 
   // ── helpers ──
 
@@ -190,17 +218,14 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .child(new Legend().size(11).color(fg(0.7)).padY(0).padX(4).text(caption));
   }
 
-  /** Radio row — always visually checked or unchecked; functionally disabled. */
-  function radioRow(label: string, checked: boolean): Widget {
+  /** Checkbox row used for router features (DHCP server, RA). */
+  function checkRow(box: Checkbox, label: string): Widget {
     return new FieldLabel()
       .flexRow()
-      .gap(6)
-      .size(12)
-      .cursor("default")
-      .noSelect()
-      .when(!checked, (w) => w.opacity(0.45))
-      .child(new Radio().m(0).cursor("default").disabled(true).checked(checked))
-      .child(new Span().text(label));
+      .gap(7)
+      .cursor("pointer")
+      .child(box)
+      .child(new Span().size(12).text(label));
   }
 
   /** Two-column aligned-rows grid. */
@@ -231,11 +256,15 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     return {
       ip: ipInput.getValue(),
       mask: subnetMaskInput.getValue(),
+      ip6: ip6Input.getValue(),
+      prefix6: prefix6Input.getValue(),
       preferredDns: preferredDnsInput.getValue(),
       alternateDns: alternateDnsInput.getValue(),
       dhcpStart: dhcpStartInput.getValue(),
       dhcpEnd: dhcpEndInput.getValue(),
       dnsRecordsText: dnsRecordsArea.getValue(),
+      dhcpServerEnabled: dhcpServerCheck.isChecked(),
+      routerAdvertisementsEnabled: raCheck.isChecked(),
     };
   }
 
@@ -243,11 +272,15 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   function applyFields(f: NetFormFields): void {
     ipInput.setValue(f.ip);
     subnetMaskInput.setValue(f.mask);
+    ip6Input.value(f.ip6);
+    prefix6Input.value(f.prefix6);
     preferredDnsInput.setValue(f.preferredDns);
     alternateDnsInput.setValue(f.alternateDns);
     dhcpStartInput.setValue(f.dhcpStart);
     dhcpEndInput.setValue(f.dhcpEnd);
     dnsRecordsArea.value(f.dnsRecordsText);
+    dhcpServerCheck.checked(f.dhcpServerEnabled);
+    raCheck.checked(f.routerAdvertisementsEnabled);
   }
 
   function refresh(): void {
@@ -298,6 +331,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   // ── General tab ──
 
   const enableCheck = new Checkbox().m(0).onChange((on) => void onToggleEnabled(on));
+  const raCheck = new Checkbox().m(0);
+  const dhcpServerCheck = new Checkbox().m(0);
 
   const generalPanel = new Box()
     .flexCol()
@@ -317,40 +352,36 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .child(new Span().text("Enable virtual network")),
     )
     .child(
-      groupBox("IP address")
-        .child(radioRow("Obtain an IP address automatically", false))
-        .child(radioRow("Use the following IP address:", true))
-        .child(
-          alignedRows(
-            [
-              ["IP address:", ipInput.root],
-              ["Subnet mask:", subnetMaskInput.root],
-            ],
-            true,
-          ),
-        ),
+      groupBox("IP address").child(
+        alignedRows([
+          ["IP address:", ipInput.root],
+          ["Subnet mask:", subnetMaskInput.root],
+        ]),
+      ),
     )
     .child(
-      groupBox("DNS server addresses")
-        .child(radioRow("Obtain DNS server address automatically", false))
-        .child(radioRow("Use the following DNS server addresses:", true))
-        .child(
-          alignedRows(
-            [
-              ["Preferred DNS server:", preferredDnsInput.root],
-              ["Alternate DNS server:", alternateDnsInput.root],
-            ],
-            true,
-          ),
-        ),
+      groupBox("IPv6 address").child(
+        alignedRows([
+          ["IP address:", ip6Input],
+          ["Subnet prefix length:", prefix6Input],
+        ]),
+      ),
+    )
+    .child(
+      groupBox("DNS server addresses").child(
+        alignedRows([
+          ["Preferred DNS server:", preferredDnsInput.root],
+          ["Alternate DNS server:", alternateDnsInput.root],
+        ]),
+      ),
     );
 
-  // ── DHCP tab ──
+  // ── LAN tab (guest addressing: DHCPv4 + IPv6 RAs) ──
 
   const dnsRecordsArea = new TextArea()
     .rows(3)
     .spellcheck(false)
-    .placeholder("gateway.cb=10.0.2.1")
+    .placeholder("gateway.internal=10.0.2.1")
     .size(12)
     .color(fg(0.95))
     .bg(accent(0.06))
@@ -517,7 +548,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(leasesTbody);
 
-  const dhcpPanel = new Box()
+  const lanPanel = new Box()
     .flexCol()
     .gap(8)
     .grow()
@@ -525,22 +556,38 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padT(8)
     .padX(12)
     .padB(0)
-    .bindVisible(computed(() => tab.get() === "dhcp"))
+    .bindVisible(computed(() => tab.get() === "lan"))
     .child(
-      groupBox("DHCP server").child(
-        alignedRows([
-          ["Start address:", dhcpStartInput.root],
-          ["End address:", dhcpEndInput.root],
-        ]),
-      ),
+      groupBox("DHCP server")
+        .child(checkRow(dhcpServerCheck, "Enable DHCP Server"))
+        .child(
+          alignedRows([
+            ["Start address:", dhcpStartInput.root],
+            ["End address:", dhcpEndInput.root],
+          ]),
+        )
+        .child(new Label().size(11).opacity(0.6).mT(4).text("Leases"))
+        .child(leasesTable),
+    )
+    .child(
+      groupBox("Router Advertisements")
+        .child(checkRow(raCheck, "Enable Router Advertisements"))
+        .child(
+          new Span()
+            .size(11)
+            .color(fg(0.55))
+            .mT(2)
+            .text(
+              "When on, guests SLAAC under this host's IPv6 prefix and install a default route via the gateway.",
+            ),
+        ),
     )
     .child(groupBox("DNS records").child(dnsRecordsArea))
-    .child(groupBox("Host services").child(servicesList))
     .child(
-      groupBox("Status")
-        .child(portsList)
-        .child(new Label().size(11).opacity(0.6).mT(4).text("DHCP Leases"))
-        .child(leasesTable),
+      groupBox("Host services")
+        .child(servicesList)
+        .child(new Label().size(11).opacity(0.6).mT(4).text("Ports"))
+        .child(portsList),
     );
 
   // ── Internet tab (wan0 Wisp uplink) ──
@@ -674,7 +721,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .padX(8)
             .mT(2)
             .text(
-              "Off-LAN traffic is terminated locally and re-originated as Wisp streams to the selected gateway. The relay carries your traffic; end-to-end TLS keeps content encrypted. Demo servers are best-effort.",
+              "Off-LAN IPv4 and IPv6 are terminated locally and re-originated as Wisp streams to the selected gateway. The relay carries your traffic; end-to-end TLS keeps content encrypted. Demo servers are best-effort (often IPv4-only egress).",
             ),
         ),
     )
@@ -748,14 +795,15 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(snBtn("Apply", () => void applyConfig()));
 
-  const statusBarText: ReadSignal<string> = computed(() => {
+  const statusBarText = computed(() => {
     const s = vstatus.get();
     if (!s.enabled) return "Virtual network disabled";
     const portCount = s.ports.length;
     const leaseCount = s.leases.length;
     const waitingCount = s.ports.filter((p) => p.waiting).length;
     const waitingNote = waitingCount ? `, ${waitingCount} waiting for a slot` : "";
-    return `Gateway ${s.gateway} — ${portCount} port${portCount !== 1 ? "s" : ""}, ${leaseCount} lease${leaseCount !== 1 ? "s" : ""}${waitingNote}`;
+    const v6 = s.gateway6 ? ` · ${s.gateway6}` : "";
+    return `Gateway ${s.gateway}${v6} — ${portCount} port${portCount !== 1 ? "s" : ""}, ${leaseCount} lease${leaseCount !== 1 ? "s" : ""}${waitingNote}`;
   });
 
   const root = new Window(cx.chrome)
@@ -768,7 +816,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       new Tabs(
         [
           { value: "general", label: "General" },
-          { value: "dhcp", label: "DHCP" },
+          { value: "lan", label: "LAN" },
           { value: "internet", label: "Internet" },
         ],
         tab,
@@ -779,7 +827,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .padB(0),
     )
     .child(generalPanel)
-    .child(dhcpPanel)
+    .child(lanPanel)
     .child(internetPanel)
     .child(btnRow)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));

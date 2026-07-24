@@ -21,12 +21,20 @@ import {
   makePacket,
   parseEthernet,
   ipToLong,
+  formatIp,
   GrowableRingbuffer,
   ETHERTYPE_IPV4,
+  ETHERTYPE_IPV6,
   ETHERTYPE_ARP,
   IPV4_PROTO_TCP,
   IPV4_PROTO_UDP,
   IPV4_HEADER_SIZE,
+  IPV6_HEADER_SIZE,
+  IPV6_NEXT_TCP,
+  IPV6_NEXT_UDP,
+  IPV6_NEXT_ICMPV6,
+  ICMPV6_NEIGHBOR_SOLICIT,
+  ICMPV6_NEIGHBOR_ADVERT,
   TCP_HEADER_SIZE,
   MTU_DEFAULT,
   type EthEncoderBuf,
@@ -72,9 +80,16 @@ export interface UdpDatagram {
 export interface WanCtx {
   routerMac: Uint8Array;
   routerIp: Uint8Array;
+  /** IPv6 address of the wan router (16 bytes). When set, NDP + IPv6 flows work. */
+  routerIp6?: Uint8Array;
   mtu?: number;
   /** The guest LAN subnet — traffic to it (or its broadcast) is NOT uplinked. */
   lan?: { network: Uint8Array; mask: Uint8Array };
+  /**
+   * Optional IPv6 LAN prefix (network + prefix length). Destinations inside it
+   * stay local — never uplinked over Wisp.
+   */
+  lan6?: { network: Uint8Array; prefixLen: number };
   /** Deliver a finished frame back to the guest (write to the tap). */
   receive(frame: Uint8Array): void;
   /**
@@ -114,18 +129,33 @@ export class Slirp {
         this.handleUdp(packet);
       }
       // ICMP intentionally dropped: Wisp carries no ICMP (see PORT.md).
+    } else if (packet.ipv6) {
+      if (packet.tcp) {
+        this.handleTcp6(packet);
+      } else if (packet.udp) {
+        this.handleUdp6(packet);
+      } else if (packet.icmp) {
+        this.handleIcmp6(packet);
+      }
     } else if (packet.arp && packet.arp.oper === 1 && packet.arp.ptype === ETHERTYPE_IPV4) {
       this.handleArp(packet);
     }
   }
 
-  /** wan → guest: inject a UDP reply for a tracked flow. */
+  /** wan → guest: inject a UDP reply for a tracked flow (IPv4 or IPv6). */
   deliverUdp(dg: UdpDatagram, replyData: Uint8Array): void {
-    const reply: PacketSpec = {
-      eth: { ethertype: ETHERTYPE_IPV4, src: this.ctx.routerMac, dest: dg.guestMac },
-      ipv4: { proto: IPV4_PROTO_UDP, src: dg.remoteIp, dest: dg.guestIp },
-      udp: { sport: dg.remotePort, dport: dg.guestPort, data: replyData },
-    };
+    const v6 = dg.guestIp.length === 16;
+    const reply: PacketSpec = v6
+      ? {
+          eth: { ethertype: ETHERTYPE_IPV6, src: this.ctx.routerMac, dest: dg.guestMac },
+          ipv6: { nextHeader: IPV6_NEXT_UDP, src: dg.remoteIp, dest: dg.guestIp },
+          udp: { sport: dg.remotePort, dport: dg.guestPort, data: replyData },
+        }
+      : {
+          eth: { ethertype: ETHERTYPE_IPV4, src: this.ctx.routerMac, dest: dg.guestMac },
+          ipv4: { proto: IPV4_PROTO_UDP, src: dg.remoteIp, dest: dg.guestIp },
+          udp: { sport: dg.remotePort, dport: dg.guestPort, data: replyData },
+        };
     this.receive(makePacket(this.ethEncoderBuf, reply));
   }
 
@@ -153,6 +183,41 @@ export class Slirp {
     return true;
   }
 
+  /**
+   * IPv6 analogue of isForwardable. Drops the unspecified address, loopback,
+   * link-local, and multicast (NDP is handled separately before this check);
+   * also drops destinations inside the configured LAN ULA prefix.
+   */
+  private isForwardable6(ip: Uint8Array): boolean {
+    if (ip.length !== 16) return false;
+    // ::/128 unspecified, ::1/128 loopback
+    let nonzero = false;
+    for (let i = 0; i < 15; i++) if (ip[i] !== 0) nonzero = true;
+    if (!nonzero && (ip[15] === 0 || ip[15] === 1)) return false;
+    // fe80::/10 link-local
+    if (ip[0] === 0xfe && (ip[1] & 0xc0) === 0x80) return false;
+    // ff00::/8 multicast
+    if (ip[0] === 0xff) return false;
+    const lan6 = this.ctx.lan6;
+    if (lan6 && lan6.network.length === 16) {
+      const bytes = lan6.prefixLen >> 3;
+      const rem = lan6.prefixLen & 7;
+      let onLan = true;
+      for (let i = 0; i < bytes; i++) {
+        if (ip[i] !== lan6.network[i]) {
+          onLan = false;
+          break;
+        }
+      }
+      if (onLan && rem) {
+        const mask = (0xff << (8 - rem)) & 0xff;
+        if ((ip[bytes] & mask) !== (lan6.network[bytes] & mask)) onLan = false;
+      }
+      if (onLan) return false;
+    }
+    return true;
+  }
+
   private handleArp(packet: ParsedPacket): void {
     const arp = packet.arp!;
     // Answer ONLY for our own gateway IP (10.0.2.2). lwIP owns 10.0.2.1 and
@@ -174,6 +239,37 @@ export class Slirp {
     this.receive(makePacket(this.ethEncoderBuf, reply));
   }
 
+  /** ICMPv6: answer Neighbor Solicitation for our router IPv6; drop the rest. */
+  private handleIcmp6(packet: ParsedPacket): void {
+    const icmp = packet.icmp!;
+    const routerIp6 = this.ctx.routerIp6;
+    if (!routerIp6 || icmp.type !== ICMPV6_NEIGHBOR_SOLICIT) return;
+    // NS body: 4 reserved + 16 target address (+ optional SLLAO we ignore).
+    if (icmp.data.length < 20) return;
+    const target = icmp.data.subarray(4, 20);
+    for (let i = 0; i < 16; i++) if (target[i] !== routerIp6[i]) return;
+
+    // NA: R+S+O flags, target = our address, TLLAO = our MAC.
+    const naBody = new Uint8Array(28);
+    naBody[0] = 0xe0; // Router | Solicited | Override
+    naBody.set(routerIp6, 4);
+    naBody[20] = 2; // Target Link-Layer Address
+    naBody[21] = 1; // length in units of 8 octets
+    naBody.set(this.ctx.routerMac, 22);
+
+    const reply: PacketSpec = {
+      eth: { ethertype: ETHERTYPE_IPV6, src: this.ctx.routerMac, dest: packet.eth!.src },
+      ipv6: {
+        nextHeader: IPV6_NEXT_ICMPV6,
+        src: routerIp6,
+        dest: packet.ipv6!.src,
+        hopLimit: 255,
+      },
+      icmp: { type: ICMPV6_NEIGHBOR_ADVERT, code: 0, data: naBody },
+    };
+    this.receive(makePacket(this.ethEncoderBuf, reply));
+  }
+
   private handleUdp(packet: ParsedPacket): void {
     const ip = packet.ipv4!;
     // Broadcast/multicast/on-LAN UDP (DHCP, mDNS, …) is flooded here by the
@@ -191,19 +287,38 @@ export class Slirp {
     });
   }
 
+  private handleUdp6(packet: ParsedPacket): void {
+    const ip = packet.ipv6!;
+    if (!this.isForwardable6(ip.dest)) return;
+    const udp = packet.udp!;
+    this.ctx.onUdpDatagram({
+      guestMac: new Uint8Array(packet.eth!.src),
+      guestIp: new Uint8Array(ip.src),
+      guestPort: udp.sport,
+      remoteIp: new Uint8Array(ip.dest),
+      remotePort: udp.dport,
+      data: new Uint8Array(udp.data),
+    });
+  }
+
   private handleTcp(packet: ParsedPacket): void {
-    const ip = packet.ipv4!;
-    // Defensive: on-LAN TCP is switched directly by the bridge and shouldn't
-    // reach this tap, but never uplink a non-forwardable destination.
-    if (!this.isForwardable(ip.dest)) return;
+    this.dispatchTcp(packet, packet.ipv4!.src, packet.ipv4!.dest, /*v6*/ false);
+  }
+
+  private handleTcp6(packet: ParsedPacket): void {
+    this.dispatchTcp(packet, packet.ipv6!.src, packet.ipv6!.dest, /*v6*/ true);
+  }
+
+  private dispatchTcp(packet: ParsedPacket, src: Uint8Array, dest: Uint8Array, v6: boolean): void {
+    if (v6 ? !this.isForwardable6(dest) : !this.isForwardable(dest)) return;
     const tcp = packet.tcp!;
-    const tuple = `${ip.src.join(".")}:${tcp.sport}:${ip.dest.join(".")}:${tcp.dport}`;
+    const tuple = `${formatIp(src)}:${tcp.sport}:${formatIp(dest)}:${tcp.dport}`;
 
     if (tcp.syn && !tcp.ack) {
       // A fresh SYN for a tuple we still hold means the old conn is stale.
       if (this.tcpConn.has(tuple)) this.tcpConn.delete(tuple);
 
-      const conn = new TCPConnection(this);
+      const conn = new TCPConnection(this, v6 ? 6 : 4);
       conn.state = TCP_STATE_SYN_RECEIVED;
       conn.tuple = tuple;
       conn.last = packet;
@@ -211,11 +326,11 @@ export class Slirp {
       // Copy the address fields — they alias the NIC TX buffer, so later guest
       // TX would otherwise silently retarget our replies (v86's own warning).
       conn.hsrc = new Uint8Array(packet.eth!.dest);
-      conn.psrc = new Uint8Array(ip.dest);
+      conn.psrc = new Uint8Array(dest);
       conn.sport = tcp.dport;
       conn.hdest = new Uint8Array(packet.eth!.src);
       conn.dport = tcp.sport;
-      conn.pdest = new Uint8Array(ip.src);
+      conn.pdest = new Uint8Array(src);
 
       // The ctx wires the Wisp stream and calls conn.accept() (which registers
       // the conn + sends SYN/ACK), so the tuple is present when we re-check.
@@ -227,19 +342,33 @@ export class Slirp {
       // Unknown tuple → reset, mirroring v86's RST construction.
       let bop = tcp.ackn;
       if (tcp.fin || tcp.syn) bop += 1;
-      const reply: PacketSpec = {
-        eth: { ethertype: ETHERTYPE_IPV4, src: this.ctx.routerMac, dest: packet.eth!.src },
-        ipv4: { proto: IPV4_PROTO_TCP, src: ip.dest, dest: ip.src },
-        tcp: {
-          sport: tcp.dport,
-          dport: tcp.sport,
-          seq: bop,
-          ackn: tcp.seq + (tcp.syn ? 1 : 0),
-          winsize: tcp.winsize,
-          rst: true,
-          ack: tcp.syn,
-        },
-      };
+      const reply: PacketSpec = v6
+        ? {
+            eth: { ethertype: ETHERTYPE_IPV6, src: this.ctx.routerMac, dest: packet.eth!.src },
+            ipv6: { nextHeader: IPV6_NEXT_TCP, src: dest, dest: src },
+            tcp: {
+              sport: tcp.dport,
+              dport: tcp.sport,
+              seq: bop,
+              ackn: tcp.seq + (tcp.syn ? 1 : 0),
+              winsize: tcp.winsize,
+              rst: true,
+              ack: tcp.syn,
+            },
+          }
+        : {
+            eth: { ethertype: ETHERTYPE_IPV4, src: this.ctx.routerMac, dest: packet.eth!.src },
+            ipv4: { proto: IPV4_PROTO_TCP, src: dest, dest: src },
+            tcp: {
+              sport: tcp.dport,
+              dport: tcp.sport,
+              seq: bop,
+              ackn: tcp.seq + (tcp.syn ? 1 : 0),
+              winsize: tcp.winsize,
+              rst: true,
+              ack: tcp.syn,
+            },
+          };
       this.receive(makePacket(this.ethEncoderBuf, reply));
       return;
     }
@@ -256,6 +385,8 @@ export class Slirp {
 export class TCPConnection {
   net: Slirp;
   mtu: number;
+  /** 4 or 6 — selects ethertype + IP header shape for replies. */
+  ipVersion: 4 | 6;
   state: TcpState = TCP_STATE_CLOSED;
   send_buffer: GrowableRingbuffer;
   send_chunk_buf: Uint8Array;
@@ -288,16 +419,32 @@ export class TCPConnection {
   onClose: () => void = () => {};
   onShutdown: () => void = () => {};
 
-  constructor(net: Slirp) {
+  constructor(net: Slirp, ipVersion: 4 | 6 = 4) {
     this.net = net;
     this.mtu = net.mtu;
-    const IPV4_PAYLOAD_SIZE = this.mtu - IPV4_HEADER_SIZE;
-    const TCP_PAYLOAD_SIZE = IPV4_PAYLOAD_SIZE - TCP_HEADER_SIZE;
+    this.ipVersion = ipVersion;
+    const ipHdr = ipVersion === 6 ? IPV6_HEADER_SIZE : IPV4_HEADER_SIZE;
+    const IP_PAYLOAD_SIZE = this.mtu - ipHdr;
+    const TCP_PAYLOAD_SIZE = IP_PAYLOAD_SIZE - TCP_HEADER_SIZE;
     this.send_buffer = new GrowableRingbuffer(2048, 0);
     this.send_chunk_buf = new Uint8Array(TCP_PAYLOAD_SIZE);
   }
 
-  private ipv4Reply(): PacketSpec {
+  private ipReply(): PacketSpec {
+    if (this.ipVersion === 6) {
+      return {
+        eth: { ethertype: ETHERTYPE_IPV6, src: this.hsrc, dest: this.hdest },
+        ipv6: { nextHeader: IPV6_NEXT_TCP, src: this.psrc, dest: this.pdest },
+        tcp: {
+          sport: this.sport,
+          dport: this.dport,
+          winsize: this.winsize,
+          ackn: this.ack,
+          seq: this.seq,
+          ack: true,
+        },
+      };
+    }
     return {
       eth: { ethertype: ETHERTYPE_IPV4, src: this.hsrc, dest: this.hdest },
       ipv4: { proto: IPV4_PROTO_TCP, src: this.psrc, dest: this.pdest },
@@ -322,7 +469,7 @@ export class TCPConnection {
       seq: this.seq,
     };
     Object.assign(replyTcp, tcpOptions);
-    const reply = this.ipv4Reply();
+    const reply = this.ipReply();
     reply.tcp = replyTcp;
     return reply;
   }
@@ -336,8 +483,8 @@ export class TCPConnection {
     if (this.state !== TCP_STATE_SYN_PROBE) {
       this.state = TCP_STATE_SYN_SENT;
     }
-    const reply = this.ipv4Reply();
-    reply.ipv4!.id = 2345;
+    const reply = this.ipReply();
+    if (reply.ipv4) reply.ipv4.id = 2345;
     reply.tcp = { sport: this.sport, dport: this.dport, seq: 1337, ackn: 0, winsize: 0, syn: true };
     this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
   }
@@ -352,7 +499,8 @@ export class TCPConnection {
     this.start_seq = tcp.seq;
     this.winsize = tcp.winsize;
 
-    const reply = this.ipv4Reply();
+    const ipHdr = this.ipVersion === 6 ? IPV6_HEADER_SIZE : IPV4_HEADER_SIZE;
+    const reply = this.ipReply();
     reply.tcp = {
       sport: this.sport,
       dport: this.dport,
@@ -361,7 +509,7 @@ export class TCPConnection {
       winsize: tcp.winsize,
       syn: true,
       ack: true,
-      options: { mss: this.mtu - TCP_HEADER_SIZE - IPV4_HEADER_SIZE },
+      options: { mss: this.mtu - TCP_HEADER_SIZE - ipHdr },
     };
     this.state = TCP_STATE_ESTABLISHED;
     this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
@@ -391,7 +539,7 @@ export class TCPConnection {
         this.start_seq = tcp.seq;
         this.last_received_ackn = tcp.ackn;
 
-        const reply = this.ipv4Reply();
+        const reply = this.ipReply();
         this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
         this.state = TCP_STATE_ESTABLISHED;
         this.onConnect?.();
@@ -432,7 +580,7 @@ export class TCPConnection {
         if (this.delayed_send_fin && !this.send_buffer.length) {
           this.delayed_send_fin = false;
           this.state = this.delayed_state!;
-          const reply = this.ipv4Reply();
+          const reply = this.ipReply();
           reply.tcp!.fin = true;
           this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
           return;
@@ -476,7 +624,7 @@ export class TCPConnection {
       this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
     } else if (tcp.ack && tcpData.length > 0) {
       this.ack += tcpData.length;
-      const reply = this.ipv4Reply();
+      const reply = this.ipReply();
       this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
       this.onData?.(tcpData);
     }
@@ -518,7 +666,7 @@ export class TCPConnection {
         this.delayed_state = next_state;
       } else {
         this.state = next_state;
-        const reply = this.ipv4Reply();
+        const reply = this.ipReply();
         reply.tcp!.fin = true;
         this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
       }
@@ -537,7 +685,7 @@ export class TCPConnection {
     if (this.send_buffer.length && !this.pending) {
       const data = this.send_chunk_buf;
       const n_ready = this.send_buffer.peek(data);
-      const reply = this.ipv4Reply();
+      const reply = this.ipReply();
       reply.tcp!.psh = true;
       reply.tcp_data = data.subarray(0, n_ready);
       this.net.receive(makePacket(this.net.ethEncoderBuf, reply));

@@ -12,14 +12,23 @@ import {
   makePacket,
   parseEthernet,
   ETHERTYPE_IPV4,
+  ETHERTYPE_IPV6,
   IPV4_PROTO_TCP,
   IPV4_PROTO_UDP,
+  IPV6_NEXT_TCP,
+  IPV6_NEXT_UDP,
+  IPV6_NEXT_ICMPV6,
+  ICMPV6_NEIGHBOR_SOLICIT,
+  ICMPV6_NEIGHBOR_ADVERT,
+  parseIpv6Text,
+  formatIp,
   type ParsedPacket,
   type PacketSpec,
 } from "./codecs.ts";
 
 const mac = (s: string) => new Uint8Array(s.split(":").map((x) => parseInt(x, 16)));
 const ip = (s: string) => new Uint8Array(s.split(".").map((x) => parseInt(x, 10)));
+const ip6 = (s: string) => parseIpv6Text(s);
 
 const VM_MAC = mac("52:54:00:cb:01:01");
 const GW_MAC = mac("52:54:00:cb:00:03");
@@ -27,6 +36,9 @@ const VM_IP = ip("10.0.2.100");
 const GW_IP = ip("10.0.2.2");
 const DEST_IP = ip("93.184.216.34");
 const GUEST_PORT = 51000;
+const VM_IP6 = ip6("fdcb:0:0:2::100");
+const GW_IP6 = ip6("fdcb:0:0:2::2");
+const DEST_IP6 = ip6("2001:db8::53");
 
 /** A test harness: records rx frames + flow events, auto-accepts TCP connects. */
 function harness(opts: { autoAccept?: boolean } = {}) {
@@ -266,4 +278,90 @@ test("ARP for the gateway IP is answered; other IPs are ignored", () => {
   slirp.handleFrame(arpFor(ip("10.0.2.1"))); // lwIP's IP — not ours
   slirp.handleFrame(arpFor(ip("10.0.2.150"))); // another guest
   expect(rx.length).toBe(before);
+});
+
+function harness6(opts: { autoAccept?: boolean } = {}) {
+  const autoAccept = opts.autoAccept ?? true;
+  const rx: ParsedPacket[] = [];
+  const events = {
+    connects: [] as { destIp: string; destPort: number; conn: TCPConnection }[],
+    udp: [] as UdpDatagram[],
+  };
+  const ctx: WanCtx = {
+    routerMac: GW_MAC,
+    routerIp: GW_IP,
+    routerIp6: GW_IP6,
+    lan: { network: ip("10.0.2.0"), mask: ip("255.255.255.0") },
+    lan6: { network: ip6("fdcb:0:0:2::"), prefixLen: 64 },
+    receive(frame) {
+      rx.push(parseEthernet(frame));
+    },
+    onTcpConnect(conn, destIp, destPort) {
+      events.connects.push({ destIp: formatIp(destIp), destPort, conn });
+      if (autoAccept) conn.accept();
+    },
+    onUdpDatagram(dg) {
+      events.udp.push(dg);
+    },
+  };
+  return { slirp: new Slirp(ctx), rx, events };
+}
+
+test("IPv6 TCP handshake: SYN → SYN/ACK over ethertype 0x86DD", () => {
+  const { slirp, rx, events } = harness6();
+  const syn: PacketSpec = {
+    eth: { ethertype: ETHERTYPE_IPV6, src: VM_MAC, dest: GW_MAC },
+    ipv6: { nextHeader: IPV6_NEXT_TCP, src: VM_IP6, dest: DEST_IP6 },
+    tcp: { sport: GUEST_PORT, dport: 443, seq: 1000, ackn: 0, winsize: 64240, syn: true },
+  };
+  slirp.handleFrame(new Uint8Array(makePacket(enc, syn)));
+  expect(events.connects).toHaveLength(1);
+  expect(events.connects[0].destIp).toBe("2001:db8::53");
+  expect(events.connects[0].destPort).toBe(443);
+  const reply = rx.filter((p) => p.tcp).at(-1)!;
+  expect(reply.eth?.ethertype).toBe(ETHERTYPE_IPV6);
+  expect(reply.tcp?.syn).toBe(true);
+  expect(reply.tcp?.ack).toBe(true);
+  expect(reply.ipv6?.nextHeader).toBe(IPV6_NEXT_TCP);
+});
+
+test("IPv6 UDP off-LAN is extracted; on-LAN ULA is not", () => {
+  const { slirp, events } = harness6();
+  const offLan: PacketSpec = {
+    eth: { ethertype: ETHERTYPE_IPV6, src: VM_MAC, dest: GW_MAC },
+    ipv6: { nextHeader: IPV6_NEXT_UDP, src: VM_IP6, dest: DEST_IP6 },
+    udp: { sport: 40000, dport: 53, data: new Uint8Array([9, 9]) },
+  };
+  slirp.handleFrame(new Uint8Array(makePacket(enc, offLan)));
+  expect(events.udp).toHaveLength(1);
+  expect(formatIp(events.udp[0].remoteIp)).toBe("2001:db8::53");
+
+  const onLan: PacketSpec = {
+    eth: { ethertype: ETHERTYPE_IPV6, src: VM_MAC, dest: GW_MAC },
+    ipv6: { nextHeader: IPV6_NEXT_UDP, src: VM_IP6, dest: ip6("fdcb:0:0:2::1") },
+    udp: { sport: 40000, dport: 53, data: new Uint8Array([1]) },
+  };
+  slirp.handleFrame(new Uint8Array(makePacket(enc, onLan)));
+  expect(events.udp).toHaveLength(1); // unchanged
+});
+
+test("NDP Neighbor Solicitation for the router is answered", () => {
+  const { slirp, rx } = harness6();
+  const nsBody = new Uint8Array(20);
+  nsBody.set(GW_IP6, 4); // target address
+  const ns: PacketSpec = {
+    eth: { ethertype: ETHERTYPE_IPV6, src: VM_MAC, dest: mac("33:33:ff:00:00:02") },
+    ipv6: {
+      nextHeader: IPV6_NEXT_ICMPV6,
+      src: VM_IP6,
+      dest: ip6("ff02::1:ff00:2"),
+      hopLimit: 255,
+    },
+    icmp: { type: ICMPV6_NEIGHBOR_SOLICIT, code: 0, data: nsBody },
+  };
+  slirp.handleFrame(new Uint8Array(makePacket(enc, ns)));
+  const na = rx.filter((p) => p.icmp).at(-1)!;
+  expect(na.icmp?.type).toBe(ICMPV6_NEIGHBOR_ADVERT);
+  expect([...(na.icmp?.data.subarray(4, 20) ?? [])]).toEqual([...GW_IP6]);
+  expect([...(na.icmp?.data.subarray(22, 28) ?? [])]).toEqual([...GW_MAC]);
 });

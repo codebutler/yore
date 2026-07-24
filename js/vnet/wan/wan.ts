@@ -33,17 +33,31 @@
 import { Slirp, type WanCtx, type TCPConnection, type UdpDatagram } from "./slirp.ts";
 import { UdpConntrack } from "./udp.ts";
 import { dbg, wanDebugEnabled, tcpSynDetail } from "./debug.ts";
+import { formatIp, ETHERTYPE_IPV4, ETHERTYPE_IPV6 } from "./codecs.ts";
 
 // The synthetic guest source MAC for the L3→L2 wrap (see the header note). It
 // never reaches the wire — the slirp echoes it into replies, which are then
 // stripped back to raw IP. Any stable value works; flows are keyed by IP tuple.
 const STUB_GUEST_MAC = new Uint8Array([0x52, 0x54, 0x00, 0xcb, 0x02, 0x00]);
-const ETH_IPV4 = [0x08, 0x00];
 
 /** Cheap L3/L4 summary of a raw IP packet lwIP forwarded out the TUN (guest →
  *  wan). Only built when wanDebug is on — traces whether a guest's off-LAN SYN
  *  actually reaches the slirp. */
 function wanRxSummary(ip: Uint8Array): string {
+  if (ip.length < 1) return `${ip.length}B`;
+  const version = ip[0] >> 4;
+  if (version === 6) {
+    if (ip.length < 40) return `IPv6 ${ip.length}B`;
+    const next = ip[6];
+    const dip = formatIp(ip.subarray(24, 40));
+    const l4 = 40;
+    if ((next === 6 || next === 17) && ip.length >= l4 + 4) {
+      const dp = (ip[l4 + 2] << 8) | ip[l4 + 3];
+      const flags = next === 6 && ip.length > l4 + 13 ? ` flags 0x${ip[l4 + 13].toString(16)}` : "";
+      return `${next === 6 ? "TCP6" : "UDP6"} → [${dip}]:${dp}${flags}`;
+    }
+    return `IPv6 next ${next} → [${dip}]`;
+  }
   if (ip.length < 20) return `${ip.length}B`;
   const proto = ip[9];
   const dip = `${ip[16]}.${ip[17]}.${ip[18]}.${ip[19]}`;
@@ -80,11 +94,15 @@ export interface WanConfig {
   auth?: { username: string; password: string };
   routerMac: Uint8Array;
   routerIp: Uint8Array;
+  /** Optional IPv6 router address (enables NDP + IPv6 TCP/UDP termination). */
+  routerIp6?: Uint8Array;
   mtu?: number;
   reconnectMs?: number;
   idleMs?: number;
   /** The guest LAN subnet — traffic to it (or its broadcast) is not uplinked. */
   lan?: { network: Uint8Array; mask: Uint8Array };
+  /** Optional IPv6 LAN prefix — destinations inside it stay local. */
+  lan6?: { network: Uint8Array; prefixLen: number };
   /** Called when the uplink connects/drops so the UI can refresh its status
    *  (connection state flips asynchronously after enableWan returns). */
   onStatusChange?: () => void;
@@ -119,13 +137,15 @@ export interface WanHandle {
 
 /** Wrap a raw IP packet in a synthetic ethernet header for the slirp: the guest
  *  is the frame source (its MAC is stripped again on the way out), so
- *  dst = router MAC, src = the stub guest MAC. */
+ *  dst = router MAC, src = the stub guest MAC. Ethertype follows the IP version
+ *  nibble so IPv6 packets keep ethertype 0x86DD. */
 function wrapIp(routerMac: Uint8Array, ip: Uint8Array): Uint8Array {
   const frame = new Uint8Array(14 + ip.length);
   frame.set(routerMac, 0);
   frame.set(STUB_GUEST_MAC, 6);
-  frame[12] = ETH_IPV4[0];
-  frame[13] = ETH_IPV4[1];
+  const ethertype = ip.length > 0 && ip[0] >> 4 === 6 ? ETHERTYPE_IPV6 : ETHERTYPE_IPV4;
+  frame[12] = ethertype >> 8;
+  frame[13] = ethertype & 0xff;
   frame.set(ip, 14);
   return frame;
 }
@@ -149,8 +169,10 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
   const ctx: WanCtx = {
     routerMac: cfg.routerMac,
     routerIp: cfg.routerIp,
+    routerIp6: cfg.routerIp6,
     mtu: cfg.mtu,
     lan: cfg.lan,
+    lan6: cfg.lan6,
     receive(frame) {
       // The slirp emits ethernet; strip the synthetic 14-byte header back to
       // raw IP for the L3 TUN. Fire-and-forget; small frames paced by TCP acks.
@@ -171,9 +193,10 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
       writer.write(frame.subarray(14)).catch(() => {});
     },
     onTcpConnect(conn: TCPConnection, destIp, destPort) {
-      const dest = `${destIp.join(".")}:${destPort}`;
+      const host = formatIp(destIp);
+      const dest = `${host}:${destPort}`;
       dbg("tcp connect", dest, "connected?", client.connected);
-      const stream = client.open("tcp", destIp.join("."), destPort);
+      const stream = client.open("tcp", host, destPort);
       // Guest → internet.
       conn.onData = (data) => stream.send(data);
       conn.onShutdown = () => stream.close();

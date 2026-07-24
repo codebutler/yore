@@ -1,12 +1,20 @@
 // config.js — pure config + validation for the virtual network (js/vnet).
 // No DOM / IndexedDB at module load: safe under `bun test`.
 
+import { parseIpv6Text, formatIp } from "./wan/codecs.ts";
+
 export const DEFAULT_CONFIG = {
   gatewayCidr: "10.0.2.1/24",
+  /** LAN bridge ULA + prefix length (guests SLAAC under this /64 via RAs). */
+  gatewayCidr6: "fdcb:0:0:2::1/64",
+  /** Serve DHCPv4 on the LAN (option 3/6/54 → this gateway). */
+  dhcpServerEnabled: true,
+  /** Emit ICMPv6 Router Advertisements so guests SLAAC + install a default route. */
+  routerAdvertisementsEnabled: true,
   dhcpStart: "10.0.2.100",
   dhcpEnd: "10.0.2.200",
   dnsServers: ["10.0.2.1"],
-  dnsRecords: [{ name: "gateway.cb", ip: "10.0.2.1" }],
+  dnsRecords: [{ name: "gateway.internal", ip: "10.0.2.1" }],
 };
 
 const toLong = (ip: string) => {
@@ -37,8 +45,39 @@ export function parseCidr(cidr: string) {
   };
 }
 
+/**
+ * Parse an IPv6 CIDR (`addr/prefix`). Returns the compressed address, prefix
+ * length, and the /prefix network address (host bits cleared) as 16 bytes + text.
+ */
+export function parseCidr6(cidr: string) {
+  const raw = String(cidr).trim();
+  const slash = raw.lastIndexOf("/");
+  if (slash < 0) throw new Error(`bad ipv6 cidr: ${cidr}`);
+  const ip = raw.slice(0, slash);
+  const prefix = Number(raw.slice(slash + 1));
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 128) {
+    throw new Error(`bad ipv6 cidr: ${cidr}`);
+  }
+  const addr = parseIpv6Text(ip);
+  const network = new Uint8Array(16);
+  const fullBytes = Math.floor(prefix / 8);
+  const rem = prefix % 8;
+  network.set(addr.subarray(0, fullBytes));
+  if (rem) network[fullBytes] = addr[fullBytes] & (0xff << (8 - rem));
+  return {
+    ip: formatIp(addr),
+    prefix,
+    network,
+    networkText: formatIp(network),
+    addr,
+  };
+}
+
 export type VnetConfig = {
   gatewayCidr: string;
+  gatewayCidr6: string;
+  dhcpServerEnabled: boolean;
+  routerAdvertisementsEnabled: boolean;
   dhcpStart: string;
   dhcpEnd: string;
   dnsServers: string[];
@@ -62,6 +101,12 @@ export function validateConfig(cfg: VnetConfig) {
     if (g >= s && g <= e) return { ok: false, error: "DHCP range must not include the gateway" };
     for (const d of cfg.dnsServers || []) toLong(d);
     for (const r of cfg.dnsRecords || []) toLong(r.ip);
+
+    const v6 = parseCidr6(cfg.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
+    // Guests SLAAC on a /64; anything else is almost certainly a misconfig.
+    if (v6.prefix !== 64) {
+      return { ok: false, error: "IPv6 prefix length must be 64 (SLAAC)" };
+    }
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

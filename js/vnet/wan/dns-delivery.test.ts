@@ -13,7 +13,7 @@
 // relay, so it runs headless in CI.
 //
 // Two handler shapes, same query:
-//   • SYNC handler (like a local `.cb` record)  → control: reply MUST arrive.
+//   • SYNC handler (like a local `.internal` record)  → control: reply MUST arrive.
 //   • ASYNC handler (like the wan forward path)  → the suspect: does it arrive?
 import { test, expect, describe, beforeAll } from "bun:test";
 import { encodeQuery, parseFirstA } from "./dns.ts";

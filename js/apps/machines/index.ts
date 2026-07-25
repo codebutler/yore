@@ -694,7 +694,9 @@ export function createMachines() {
   async function removeSelected(): Promise<void> {
     const id = view?.selectedId.get();
     if (!id || running.has(id)) return;
-    const ok = await confirmDialog("Remove this virtual machine and its saved state?");
+    const ok = await confirmDialog(
+      "Remove this virtual machine and its saved state from Library/Machines?",
+    );
     if (!ok) return;
     await deleteVm(id);
     view?.selectedId.set(null);

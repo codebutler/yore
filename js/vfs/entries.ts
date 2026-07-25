@@ -29,7 +29,9 @@ export type VfsEntry = {
   icon?: unknown; // 'px-*' class or a { base, inside } composited spec
   target?: string; // alias
   body?: string; // note/image inline payload
-  blob?: Blob; // OS-dragged bytes
+  blob?: Blob; // OS-dragged bytes (single-payload files)
+  /** Append-built multi-part payload from vfs.openWrite — prefer over `blob`. */
+  blobs?: Blob[];
   file?: string; // seeded static asset path
   mime?: string;
   size?: number;

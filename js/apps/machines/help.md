@@ -15,12 +15,17 @@ The main window lists the machines you have. From the toolbar you can:
   discards the machine's saved state, since a snapshot only fits the
   hardware it was taken on.
 - **Start** — boot the selected machine.
-- **Power Off** — stop a running machine.
-- **Remove** — delete a machine.
+- **Power Off** — stop a running machine and save its state for next time.
+- **Remove** — delete a machine (and its saved state) from
+  `/Home/Library/Machines/vms`.
 - **Images** — see the OS disk images downloaded to this computer, with
   their sizes, and remove any you no longer need. Removing an image doesn't
   remove machines that use it — the download is simply offered again the
   next time one starts.
+
+Each machine lives as a folder under `/Home/Library/Machines/vms/<id>/`
+(`vm.json` plus an optional `snapshot`). Deleting that folder in Filer is
+the same as Remove.
 
 ## Running a machine
 

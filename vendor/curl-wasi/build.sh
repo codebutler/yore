@@ -123,7 +123,7 @@ log "mbedTLS built"
 # The socket layer is redirected to cb_net.c by the --wrap link flags below, so
 # HAVE_SOCKET is preset (its cmake probe can't link a bare socket() under WASI).
 log "configuring curl"
-WRAP_SYMS=(socket connect bind send recv sendto recvfrom close poll select fcntl ioctl \
+WRAP_SYMS=(socket connect bind send recv sendto recvfrom read write close poll select fcntl ioctl \
   setsockopt getsockopt getpeername getsockname shutdown getaddrinfo freeaddrinfo getnameinfo)
 WRAP_FLAGS=""
 for s in "${WRAP_SYMS[@]}"; do WRAP_FLAGS="$WRAP_FLAGS -Wl,--wrap=$s"; done

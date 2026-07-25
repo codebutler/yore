@@ -9,10 +9,14 @@
 //
 // Socket fds live in a HIGH, fixed range (SOCK_FD_BASE ≥ WASI's file-fd space,
 // and < FD_SETSIZE so a stray select() fd_set can't overflow) so they never
-// collide with the WASI file-fd table. `__wrap_close/poll/fcntl/ioctl` route
-// socket-range fds here and delegate everything else to the real libc call
-// (`__real_*`). The rest (socket/connect/send/recv/getaddrinfo/…) are pure
+// collide with the WASI file-fd table. `__wrap_close/poll/fcntl/ioctl/read/write`
+// route socket-range fds here and delegate everything else to the real libc
+// call (`__real_*`). The rest (socket/connect/send/recv/getaddrinfo/…) are pure
 // socket calls with no file-fd meaning, so their wrappers never delegate.
+//
+// SOCK_FD_BASE is overridable at compile time: curl uses the default 500;
+// busybox.wasm also links ash's dup-slot stubs which claim 500..519, so its
+// build passes -DSOCK_FD_BASE=700.
 //
 // This is the editable source (like vendor/busybox/wasi-compat/cb_spawn.c) —
 // never hand-edit the emitted curl.wasm; re-run build.sh.
@@ -74,8 +78,11 @@ static int cb_errno(int neg) {
 // ── Socket fd namespace ──────────────────────────────────────────────────────
 // A one-shot curl process opens only a handful of WASI file fds (stdio + the
 // preopens + the CA bundle), so 500 clears them with wide margin, and 500+128
-// stays < FD_SETSIZE (1024) so any select() fd_set is safe.
+// stays < FD_SETSIZE (1024) so any select() fd_set is safe. Busybox overrides
+// to 700 (see file header).
+#ifndef SOCK_FD_BASE
 #define SOCK_FD_BASE 500
+#endif
 #define MAX_SOCK 128
 
 typedef struct {
@@ -94,6 +101,8 @@ extern int __real_close(int fd);
 extern int __real_poll(struct pollfd *fds, nfds_t nfds, int timeout);
 extern int __real_fcntl(int fd, int cmd, ...);
 extern int __real_ioctl(int fd, unsigned long req, ...);
+extern ssize_t __real_read(int fd, void *buf, size_t len);
+extern ssize_t __real_write(int fd, const void *buf, size_t len);
 
 // ── socket / connect ─────────────────────────────────────────────────────────
 
@@ -193,31 +202,68 @@ ssize_t __wrap_recvfrom(int fd, void *buf, size_t len, int flags,
 }
 
 // ── poll (curl's event loop; HAVE_POLL is set in the cmake config) ───────────
+// Busybox telnet polls stdin + the net fd together. When the set mixes socket
+// and file fds we can't park forever on just the socket (stdin would starve)
+// or just stdin (the net would starve) — slice-wait on the socket and
+// nonblocking-probe both sides each wake.
 
 static int probe_socks(struct pollfd *fds, nfds_t nfds); // defined just below
+
+static int probe_files(struct pollfd *fds, nfds_t nfds) {
+  int ready = 0;
+  for (nfds_t i = 0; i < nfds; i++) {
+    if (is_sock(fds[i].fd)) continue;
+    struct pollfd one = { .fd = fds[i].fd, .events = fds[i].events, .revents = 0 };
+    // timeout 0: wasi_vi_stubs' poll (busybox) routes this through cb.poll_stdin
+    // for fd 0; wasi-libc's poll does the same shape for curl (no file fds in
+    // its socket waits anyway).
+    if (__real_poll(&one, 1, 0) > 0 && one.revents) {
+      fds[i].revents = one.revents;
+      ready++;
+    } else {
+      fds[i].revents = 0;
+    }
+  }
+  return ready;
+}
 
 int __wrap_poll(struct pollfd *fds, nfds_t nfds, int timeout) {
   // Count socket fds; a set with none (incl. curl's pure-timeout poll(NULL,0,ms)
   // and any file-fd poll) delegates to the real WASI poll, which sleeps properly.
-  int nsock = 0, first_sock = -1;
+  int nsock = 0, nfile = 0, first_sock = -1;
   for (nfds_t i = 0; i < nfds; i++) {
     if (is_sock(fds[i].fd)) {
       nsock++;
       if (first_sock < 0) first_sock = (int)i;
+    } else {
+      nfile++;
     }
   }
   if (nsock == 0) return __real_poll(fds, nfds, timeout);
 
-  // Probe every socket fd without blocking first.
-  int ready = probe_socks(fds, nfds);
-  if (ready > 0 || timeout == 0) return ready;
+  // Socket-only (curl's event loop): park once for the full timeout.
+  if (nfile == 0) {
+    int ready = probe_socks(fds, nfds);
+    if (ready > 0 || timeout == 0) return ready;
+    int slice = timeout < 0 ? 60000 : timeout;
+    cb_sock_poll(fds[first_sock].fd, slice);
+    return probe_socks(fds, nfds);
+  }
 
-  // Nothing ready and we may block: park on the first socket fd for the
-  // timeout (curl only ever waits on POLLIN here — POLLOUT is granted eagerly
-  // in the probe, so a send-wait never reaches this point).
-  int slice = timeout < 0 ? 60000 : timeout;
-  cb_sock_poll(fds[first_sock].fd, slice);
-  return probe_socks(fds, nfds);
+  // Mixed stdin+socket (busybox telnet): multiplex with short socket parks.
+  int elapsed = 0;
+  for (;;) {
+    for (nfds_t i = 0; i < nfds; i++) fds[i].revents = 0;
+    int ready = probe_socks(fds, nfds) + probe_files(fds, nfds);
+    if (ready > 0) return ready;
+    if (timeout == 0) return 0;
+    if (timeout > 0 && elapsed >= timeout) return 0;
+    int slice = 50;
+    if (timeout > 0 && timeout - elapsed < slice) slice = timeout - elapsed;
+    if (slice <= 0) return 0;
+    cb_sock_poll(fds[first_sock].fd, slice);
+    elapsed += slice;
+  }
 }
 
 // Fill revents for each socket fd from a non-blocking cb.sock_poll; POLLOUT is
@@ -235,6 +281,18 @@ static int probe_socks(struct pollfd *fds, nfds_t nfds) {
     if (re) ready++;
   }
   return ready;
+}
+
+// busybox (and POSIX) use read()/write() on connected stream sockets; curl
+// uses send()/recv(). Route the socket-range fds through the bridge.
+ssize_t __wrap_read(int fd, void *buf, size_t len) {
+  if (is_sock(fd)) return __wrap_recv(fd, buf, len, 0);
+  return __real_read(fd, buf, len);
+}
+
+ssize_t __wrap_write(int fd, const void *buf, size_t len) {
+  if (is_sock(fd)) return __wrap_send(fd, buf, len, 0);
+  return __real_write(fd, buf, len);
 }
 
 // select() → poll() shim (curl uses poll when HAVE_POLL, but keep this correct

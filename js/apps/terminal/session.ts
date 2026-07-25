@@ -17,6 +17,7 @@ import {
 import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import * as vfs from "../../vfs/index.ts";
 import { installHostCommands } from "../../host-commands.ts";
+import { runSsh } from "../../ssh-client.ts";
 import { desktop } from "./desktop.ts";
 import { createVfsAdapter } from "./vfs-adapter.ts";
 
@@ -59,7 +60,9 @@ async function ensureBins(
         kernel as unknown as { register: (name: string, fn: Function) => void },
         desktop,
       );
-      return packages.flatMap((pkg) => pkg.applets).concat(hostNames);
+      // Interactive SSH client (Go x/crypto/ssh wasm over vnet.hostConnect).
+      kernel.register!("ssh", (ctx: object) => runSsh(ctx as Parameters<typeof runSsh>[0]));
+      return packages.flatMap((pkg) => pkg.applets).concat(hostNames, ["ssh"]);
     });
   }
   return installed;

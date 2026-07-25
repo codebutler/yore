@@ -15,7 +15,8 @@ async function loadModule(rel) {
   return WebAssembly.compile(bytes);
 }
 
-// Inert cb stubs: the smoke never spawns/forks; -1/0/127 are the "can't" codes.
+// Inert cb stubs: the smoke never spawns/forks/connects; -1/0/127 are the
+// "can't" codes. busybox.wasm also imports cb.sock_* (telnet); sh.wasm does not.
 const cbStubs = {
   spawn: () => 127,
   spawn_pipeline: () => 127,
@@ -29,6 +30,12 @@ const cbStubs = {
   poll_stdin_ms: () => 0,
   poll_stdin: () => 0,
   get_winsize: () => 0,
+  sock_connect: () => -5,
+  sock_send: () => -5,
+  sock_recv: () => -5,
+  sock_close: () => 0,
+  sock_poll: () => 0,
+  sock_resolve: () => -2,
 };
 
 describe("vendor/busybox boot smoke (#181)", () => {
@@ -90,6 +97,26 @@ describe("vendor/busybox boot smoke (#181)", () => {
     });
     expect(code).toBe(0);
     expect(out).toContain("x=6");
+  });
+
+  test("busybox.wasm: import surface includes vi + telnet cb bridges", async () => {
+    const module = await loadModule("../../../vendor/busybox/busybox.wasm");
+    const cb = WebAssembly.Module.imports(module)
+      .filter((i) => i.module === "cb")
+      .map((i) => i.name)
+      .sort();
+    expect(cb).toEqual(
+      [
+        "poll_stdin",
+        "get_winsize",
+        "sock_connect",
+        "sock_send",
+        "sock_recv",
+        "sock_close",
+        "sock_poll",
+        "sock_resolve",
+      ].sort(),
+    );
   });
 
   test("busybox.wasm: sed runs over stdin", async () => {

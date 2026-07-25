@@ -22,6 +22,7 @@ import {
 import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import { createSab, createServicer, raiseSignal } from "../../kernel/wasi/futex.ts";
 import { createHostCommands } from "../../host-commands.ts";
+import { runSsh } from "../../ssh-client.ts";
 import { createModuleWorker } from "../../make-worker.ts";
 import { LineDiscipline } from "../../tty/line-discipline.ts";
 import { createReadline } from "../../shell/readline.ts";
@@ -255,7 +256,23 @@ export async function openShSession(
     const jobCmd = jobCommands.get(ctx.argv[0]);
     if (jobCmd) return Promise.resolve(jobCmd(ctx));
     const host = hostCommands.get(ctx.argv[0]);
-    return host ? Promise.resolve(host(ctx)) : wasmRunner(ctx);
+    if (host) return Promise.resolve(host(ctx));
+    // Interactive SSH client (Go x/crypto/ssh wasm) — not a WASI applet; needs
+    // the terminal stdin + vnet hostConnect. Same resolve-first seam as host
+    // commands so `ssh user@host` works in ash (and inside pipelines/`$()`).
+    if (ctx.argv[0] === "ssh") {
+      return withForeground(async (stdin) =>
+        runSsh({
+          argv: ctx.argv,
+          env: ctx.env,
+          stdin,
+          stdout: ctx.stdout,
+          stderr: ctx.stderr,
+          winsize: ctx.winsize,
+        }),
+      );
+    }
+    return wasmRunner(ctx);
   };
 
   // Output pipe: bytes from ash's stdout/stderr (or from spawned applets whose
@@ -1196,6 +1213,7 @@ export async function openShSession(
       ...packages.flatMap((pkg: { applets: string[] }) => pkg.applets),
       ...hostCommands.keys(),
       ...jobCommands.keys(),
+      "ssh", // Go SSH client (js/ssh-client.ts) — not a WASI applet
       ...ASH_BUILTINS,
     ]),
   ].sort();

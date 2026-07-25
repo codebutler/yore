@@ -1,34 +1,23 @@
 # Dropbox-style folder sync over P2P
 
 **Date:** 2026-07-25  
-**Status:** PLAN — P1–P3/P5 locked; **P4 still open** (see §0)  
+**Status:** PLAN — all product forks locked (§0)  
 **Not this:** `docs/vfs-sync-api-plan.md` (guest↔host *synchronous* VFS bridge in `js/sync-fs/`). Different problem; do not reuse that name.
 
 ---
 
-## 0. Product decisions
+## 0. Product decisions (locked)
 
 | # | Decision | Status |
 |---|----------|--------|
 | P1 | **Folder-based invites** — capability link joins the share; friend or other device is just another peer with the link | **Locked** |
 | P2 | **Keep net-fs unchanged** — live `/Network` browse + Drop Box stays; sync is a new `js/folder-sync/` service | **Locked** |
 | P3 | **Conflicted copies** — divergent same-path edits → `name (conflicted copy from …).ext` | **Locked** |
-| P4 | **Offline catch-up when peers never overlap online** — (a) pure P2P only · (b) also park blobs on Blossom | **Open** — see Blossom note below |
+| P4 | **Pure P2P** — sync only progresses when ≥2 share members overlap online; no Blossom/HTTP blob relay in v1 | **Locked** |
 | P5 | **N peers per share** (one folder / many members); more folders = more shares | **Locked** |
+| P6 | **Filer icon overlays while a file is syncing** — corner badge on tiles/list rows during active up/download (see §7.1) | **Locked** |
 
-### What “Blossom” means for P4
-
-[Blossom](https://github.com/hzrd149/blossom) is a **content-addressed HTTP blob store** used by the Nostr world (BUD-02). pc already talks to it for Chirp media (`js/nostr/blossom.ts`): upload bytes → get a URL keyed by sha256; auth is a signed Nostr event.
-
-For folder sync it would be an **optional relay for file bytes**, not for discovery:
-
-- Peer A goes online, uploads changed file blobs to Blossom, announces hashes in the sync room (or a durable Nostr note).
-- Peer B comes online later — A is gone — and **downloads those hashes from Blossom** instead of needing a live WebRTC path to A.
-
-Without Blossom (P4a): sync only makes progress when at least two share members overlap online (classic BitTorrent/LAN feel).  
-With Blossom (P4b): catch-up can work even if members never overlap, at the cost of trusting/using public blob servers and upload bandwidth.
-
-**Recommendation remains P4a for v1** (simpler, no third-party blob dependency); add Blossom as Phase 4 if “we never see each other online” becomes a real pain.
+Blossom (Chirp’s content-addressed HTTP blob host) stays out of v1; possible Phase 4 if “peers never overlap online” becomes painful.
 
 ---
 
@@ -201,9 +190,31 @@ alongside the local file; both sync thereafter as independent paths. No silent L
 - Bootstrap when network is online and at least one share is configured (`bootstrap.ts`).
 - Background: no Start-menu app required for sync to run; optional **Sync** status window (tray) for progress / conflicts / peer list.
 - Settings UI: extend `settings-sharing` *or* add `settings-sync` — keep net-fs "Shared folders / Drop Box" wording distinct from "Synced folders."
-- Filer: badge or tint on sync roots; context menu **Share this folder…** / **Sync status**.
+- Filer: sync-root affordances + **live syncing overlays** (§7.1); context menu **Share this folder…** / **Sync status**.
 
 `onQuit` / tab close: flush journal; partial `openWrite` staging survives for resume (Wire-like).
+
+### 7.1 Filer icon overlays (P6)
+
+While a path inside a sync root is actively uploading or downloading, Filer (and the shared folder-view / desktop glyph path) must show a **corner overlay** on that entry’s icon — same family as today’s alias / shared-folder badges (`createGlyph` → `.cb-alias-glyph` / `.cb-shared-glyph` in `js/icon-glyph.ts` + `js/base-sheet.ts`).
+
+**States (v1):**
+
+| State | When | Overlay |
+|-------|------|---------|
+| `syncing` | bytes in flight for this path (up or down) | animated sync badge (pixelarticons already has `img/icons/pixelarticons/v1/sync.svg` — register `px-sync` if missing) |
+| idle | in a sync root, no transfer | no per-file overlay (optional later: quiet “synced” check) |
+| conflict | path looks like a conflicted-copy name, or engine flags it | optional distinct badge in Phase 3; conflicted *filename* is enough for v1 |
+
+**Plumbing:**
+
+1. `js/folder-sync/` exposes a reactive query, e.g. `getSyncStatus(path) → "idle" | "syncing" | …` plus `subscribeSyncStatus(cb)` / bus topic `cb.folder-sync.status` so UI does not poll.
+2. Extend `createGlyph` (or a thin wrapper) with `syncStatus?: "syncing"` → class `.cb-syncing-glyph` (corner `::after` / `::before`, mirror `.cb-shared-glyph`). Alias badge still wins if both would apply; syncing beats shared-folder badge on the same tile.
+3. `js/folder-view.ts` (Filer + file picker) and desktop icons under a sync root re-render / patch the glyph class when status changes for visible paths — do **not** full-refresh the folder on every chunk.
+4. List mode gets the same overlay on `.cb-folder-view-list-glyph`.
+5. Tooltip via `tooltip()`: “Uploading…” / “Downloading…” when syncing.
+
+Overlays are a **v1 success criterion**, not polish-only — land with transfers (Phase 2), not deferred past first usable sync.
 
 ---
 
@@ -220,9 +231,9 @@ alongside the local file; both sync thereafter as independent paths. No silent L
 
 ## 9. Phased delivery
 
-### Phase 0 — decisions + spike (optional)
+### Phase 0 — extract (optional)
 
-Confirm §0. Optional: extract Wire chunk framing into a shared module with a bun test (no sync yet).
+Optional: extract Wire chunk framing into a shared module with a bun test (no sync yet).
 
 ### Phase 1 — Pairing + empty sync
 
@@ -231,30 +242,32 @@ Confirm §0. Optional: extract Wire chunk framing into a shared module with a bu
 - Settings: create share, join via link, list peers (presence only)
 - No file bytes yet
 
-### Phase 2 — One-way then two-way file sync
+### Phase 2 — Two-way file sync + Filer overlays
 
 - Manifest + hash walk of local root
 - `need`/`chunk` download into staging → `vfs` commit
 - Upload path
 - `vfs.subscribe` → `chg`
 - Conflicted copies
+- **Sync status API + Filer/folder-view/desktop syncing overlays** (§7.1)
 - Bun tests for merge cases (table in §6) over a fake transport
 
 ### Phase 3 — UX polish
 
 - Tray / status window (progress, last sync, conflict count)
-- Filer affordances
+- Sync-root context menus / settings polish
 - Delete/rename/tombstone GC
 - Raise size limits; `openWrite` resume across reloads
 
 ### Phase 4 — Later (explicitly out of v1)
 
-- Blossom-backed offline relay for blobs when peers never overlap (P4b)
+- Blossom-backed offline relay for blobs when peers never overlap
 - Read-only invite links
 - Selective sync / ignore rules
 - Same-account device roster without pasteable links
 - Unifying net-fs identity with Nostr (already tracked elsewhere; sync should not wait on it)
 - Syncing into `/Network` or replacing net-fs
+- Idle “synced” checkmark overlay
 
 ---
 
@@ -265,7 +278,7 @@ Confirm §0. Optional: extract Wire chunk framing into a shared module with a bu
 | Merge / conflict pure logic | `bun test` with two in-memory trees + recorded journals |
 | Chunk codec / hash | `bun test` (leaf, no DOM) |
 | Invite / roomId | `bun test` (reuse collab invite helpers or shared extract) |
-| End-to-end two peers | Playwright: two contexts, `?user=a` / `?user=b`, `?mocknet=1`, create share → join → write file in A → appear in B; conflict case |
+| End-to-end two peers | Playwright: two contexts, `?user=a` / `?user=b`, `?mocknet=1`, create share → join → write file in A → appear in B; conflict case; assert `.cb-syncing-glyph` mid-transfer |
 | Quota / large file | unit + one Playwright with a few-MB blob |
 
 ---
@@ -311,4 +324,5 @@ Apps must not import each other; Settings and Filer call `js/folder-sync/` only.
 2. Offline edit on A, then both online → converges.
 3. Concurrent edit of same path → conflicted copy, no silent loss.
 4. Peer offline → local folder remains fully usable; `/Network` browse unchanged.
-5. CI: merge unit tests + one Playwright multi-context smoke.
+5. While a file is uploading/downloading, Filer shows a syncing icon overlay on that tile; overlay clears when the transfer finishes.
+6. CI: merge unit tests + one Playwright multi-context smoke (including overlay visible mid-transfer).

@@ -35,24 +35,45 @@ async function hostnameForSeed(): Promise<string> {
     return "MY-COMPUTER";
   }
 }
+
 /** True when Public already has a recognizable landing page. */
-async function publicHasIndex(): Promise<boolean> {
+export async function publicHasIndex(): Promise<boolean> {
   for (const name of INDEX_NAMES) {
     if (await stat(`${PUBLIC_ROOT}/${name}`).catch(() => null)) return true;
   }
   return false;
 }
 
+// mkdir is not recursive — Public is /Home/Library/Web/Public, and only
+// /Home/Library is seeded by VFS init. Weave's ensureSite used a local mkdirp;
+// without the same here, write() fails and Serving stays ENOENT until Publish.
+async function mkdirp(path: string, leafIcon: string): Promise<void> {
+  const parts = path.split("/").filter(Boolean);
+  let acc = "";
+  for (let i = 0; i < parts.length; i++) {
+    acc += "/" + parts[i];
+    const icon = i === parts.length - 1 ? leafIcon : "px-folder";
+    try {
+      await mkdir(acc, { icon: appFolderIcon(icon) });
+    } catch (e) {
+      if (!String((e as Error)?.message || "").includes("EEXIST")) {
+        throw e;
+      }
+    }
+  }
+}
+
 /**
  * Ensure PUBLIC_ROOT exists and has an index page.
  * @returns true if a seed write happened
+ * @throws if Public still has no index after the attempt (so callers can retry)
  */
 export async function ensurePublicIndex(): Promise<boolean> {
   try {
-    await mkdir(PUBLIC_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
+    await mkdirp(PUBLIC_ROOT, "px-globe");
   } catch (err) {
-    console.warn("[net-web] public mkdir failed:", err);
-    return false;
+    console.warn("[net-web] public mkdirp failed:", err);
+    throw err;
   }
   if (await publicHasIndex()) return false;
 
@@ -79,9 +100,13 @@ export async function ensurePublicIndex(): Promise<boolean> {
       title: "Home",
       body: fallbackBody(hostname),
     });
-    return true;
   } catch (err) {
     console.warn("[net-web] public starter write failed:", err);
-    return false;
+    throw err;
   }
+
+  if (!(await publicHasIndex())) {
+    throw new Error("[net-web] Public still has no index after seed");
+  }
+  return true;
 }

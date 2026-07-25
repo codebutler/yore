@@ -36,11 +36,15 @@ let started = false;
 /** One-shot heal so Serving-on never answers ENOENT for an empty Public. */
 let publicReady: Promise<void> | null = null;
 function ensurePublicReady(): Promise<void> {
+  // Only cache a *successful* seed. Soft failures used to resolve the promise
+  // with public still empty, and every later GET skipped the heal forever.
   return (publicReady ??= ensurePublicIndex()
     .then(() => {})
     .catch((err) => {
       console.warn("[net-web/host] ensurePublicIndex failed:", err);
       publicReady = null; // retry next request
+      // Don't fail the request on seed errors — servePage still returns ENOENT
+      // if Public is empty; a later request can heal once VFS is ready.
     }));
 }
 

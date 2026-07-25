@@ -325,14 +325,16 @@ under \`/Network/<your hostname>/Shared\`.
 // work out of the box. One fixed site per machine — no name, no config.
 async function seedSite() {
   const stored = parseInt(localStorage.getItem(SITE_SEED_VERSION_KEY) || "0", 10);
-  // Always heal Public — older boots only seeded Site, so Serving-on profiles
-  // can have an empty docroot. ensurePublicIndex is a no-op when an index exists.
-  try {
-    await ensurePublicIndex();
-  } catch (err) {
-    console.warn("[system-defaults] public seed failed:", err);
+  // Returning boots: Site already exists — heal Public so older profiles that
+  // only ever got /Home/Site still have a deployable docroot.
+  if (stored === SITE_SEED_VERSION) {
+    try {
+      await ensurePublicIndex();
+    } catch (err) {
+      console.warn("[system-defaults] public seed failed:", err);
+    }
+    return;
   }
-  if (stored === SITE_SEED_VERSION) return;
   let hostname = "MY-COMPUTER";
   try {
     hostname = (await getIdentity()).hostname || hostname;

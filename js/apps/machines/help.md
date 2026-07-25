@@ -65,9 +65,20 @@ VM screen to force classic pointer-lock capture (Esc releases it). To repair
 the guest with the keyboard only — spam **F8** while XP boots → **Safe Mode**
 → Start → Run → `devmgmt.msc` → Mice → roll back / uninstall the VMware
 pointing device (or uninstall VMware Tools from Add/Remove Programs) → reboot.
-Also turn off automatic restart on BSOD (System Properties → Advanced →
-Startup and Recovery) so the stop code stays on screen next time. If the disk
-isn't precious, Machines → **Reset Hard Disk** returns the gallery image.
+If the disk isn't precious, Machines → **Reset Hard Disk** returns the gallery
+image.
+
+**Capturing a BSOD.** XP does **not** print bugchecks to a serial console the
+way Linux does — the blue screen is VGA-only, and with "Automatically restart"
+on it flashes away. Before retrying Tools: spam **F8** at boot → choose
+**Disable automatic restart on system failure** (no need to change System
+Properties first). Reproduce the crash; the BSOD stays up — note the
+`STOP 0x…` code and the driver name on the bottom lines (often `vmmouse.sys`
+/ `i8042prt.sys` / `vmx_svga.sys`), or pause the VM and screenshot the canvas.
+After a crash that *did* reboot, check `C:\WINDOWS\Minidump\` and Event Viewer
+→ System for a Save Dump entry (small dumps are on by default if a pagefile
+exists). Full kernel debugging over COM1 is possible but needs a host debugger
+and `boot.ini` `/debug` — not wired up here.
 
 Virtual machines are demanding to run, so performance depends on your
 computer.

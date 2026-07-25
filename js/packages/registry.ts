@@ -236,18 +236,22 @@ const PACKAGES: Record<string, PackageEntry> = {
     volumeName: "Omnia Images",
   },
   // Windows-guest tools ISOs for the Machines app (issue #641), mirrored from
-  // their redistributable upstream into R2 by the "Rebuild Machines tools discs"
-  // workflow. Channel packages (js/packages/channel.js): the live version +
-  // digest come from packages/<id>/latest.json on R2 — bytes/sha256 zeroed here
-  // until the first publish (the "not yet published" state, same as the atlas
-  // overlays). The Machines app offers them from the running VM's "Insert CD"
-  // indicator (js/apps/machines/tools-discs.ts): fetched on first insert via
+  // their upstream into R2 by the "Rebuild Machines tools discs" workflow.
+  // Channel packages (js/packages/channel.js): the live version + digest come
+  // from packages/<id>/latest.json on R2 — bytes/sha256 zeroed here until the
+  // first publish (the "not yet published" state, same as the atlas overlays).
+  // The Machines app offers them from the running VM's "Insert CD" indicator
+  // (js/apps/machines/tools-discs.ts): fetched on first insert via
   // ensurePackageBlob, then hot-inserted into the guest's optical drive.
   //   - virtio-win: Red Hat's signed VirtIO Windows drivers (qxl / virtio-net /
   //     virtio-blk). The older ARCHIVE line (0.1.173) is mirrored — it still
   //     carries XP/2000-era drivers, matching the TCG-on-wasm guest ceiling.
   //   - spice-guest-tools: the SPICE guest agent (spice-vdagent) + QXL display
   //     driver installer, wrapped into an ISO by the workflow.
+  //   - vmware-tools: Broadcom/VMware's proprietary VMware Tools 10.0.12 ISO
+  //     from packages.vmware.com, mirrored verbatim. Broadcom documents 10.0.12
+  //     as the last VMware Tools line for Windows 2000/XP/Server 2003; use this
+  //     channel only as guest-install media for VMware Tools inside a VM.
   "virtio-win": {
     pkgId: "virtio-win",
     title: "VirtIO Windows Drivers",
@@ -271,6 +275,18 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "SPICE Guest Tools",
+  },
+  "vmware-tools": {
+    pkgId: "vmware-tools",
+    title: "VMware Tools for Windows",
+    isoName: "vmware-tools.iso",
+    channel: true,
+    icon: "px-cd",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/vmware-tools/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "VMware Tools",
   },
   // Butler's on-device LLM models (WebLLM/MLC builds). "files" packages: no
   // .iso and no mirror — each file downloads straight from the upstream

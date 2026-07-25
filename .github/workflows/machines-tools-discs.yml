@@ -1,10 +1,10 @@
-# Mirror the Windows-guest tools ISOs (virtio-win + spice-guest-tools) into the
-# pc-packages R2 bucket so the Machines app can offer them from a running VM's
-# "Insert CD" indicator (issue #641).
+# Mirror the Windows-guest tools ISOs (virtio-win, spice-guest-tools, and
+# VMware Tools) into the pc-packages R2 bucket so the Machines app can offer
+# them from a running VM's "Insert CD" indicator (issue #641).
 #
-# Both are redistributable upstream artifacts; we mirror them (not modify them)
-# so the browser can fetch them under COEP require-corp — R2 serves CORP + CORS,
-# which the upstream hosts do not. Each is a CHANNEL package
+# These are upstream artifacts; we mirror or wrap them so the browser can fetch
+# them under COEP require-corp — R2 serves CORP + CORS, which the upstream hosts
+# do not. Each is a CHANNEL package
 # (js/packages/channel.js): the app resolves the live version + digest from
 # packages/<id>/latest.json on R2 at runtime, so a republish is PURE R2 writes
 # — no commit back to js/packages/registry.js, no gh-pages redeploy, no push
@@ -17,6 +17,11 @@
 #   - spice-guest-tools: the SPICE guest agent + QXL driver installer, an .exe
 #     upstream — wrapped into an ISO here (xorriso) so it mounts as an optical
 #     disc in the guest.
+#   - vmware-tools: Broadcom/VMware's proprietary VMware Tools 10.0.12 Windows
+#     ISO, mirrored VERBATIM from packages.vmware.com. Broadcom documents this
+#     as the final line for Windows 2000/XP/Server 2003. The VMware EULA allows
+#     VMware Tools distribution only for guest-OS installation inside a VM; keep
+#     this channel limited to that install-media purpose.
 #
 # The upstream versions are pinned in the matrix below; bump them there to
 # mirror a newer build. Manual dispatch only (no in-repo build pipeline to
@@ -56,6 +61,10 @@ jobs:
             volume: SPICE_TOOLS
             source: https://www.spice-space.org/download/windows/spice-guest-tools/spice-guest-tools-0.132/spice-guest-tools-0.132.exe
             wrap: "true"
+          - id: vmware-tools
+            volume: VMWARETOOLS
+            source: https://packages.vmware.com/tools/releases/10.0.12/windows/VMware-tools-windows-10.0.12-4448496.iso
+            wrap: "false"
     steps:
       - uses: actions/checkout@v4.2.2
       # rclone/node steps below run under the runner's ambient node (v20); node

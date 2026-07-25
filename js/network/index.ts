@@ -672,11 +672,7 @@ function beginConnectToast() {
 function setConnectProgress(text: string, frac?: number) {
   setStatus(text);
   if (frac != null) setProgress(frac);
-  connectToast?.update(
-    frac == null
-      ? { text }
-      : { text, value: Math.round(frac * 100), max: 100 },
-  );
+  connectToast?.update(frac == null ? { text } : { text, value: Math.round(frac * 100), max: 100 });
 }
 
 async function runConnect() {

@@ -3,6 +3,7 @@ title: "Machines Lives in the Filesystem Now"
 date: 2026-07-25
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-03339f72-e795-48c1-a878-688439efe77a
+pr: https://github.com/codebutler/pc/pull/757
 tags: [machines, vfs, storage]
 summary: >
   VM metadata and RAM snapshots leave the private cb-machines IndexedDB

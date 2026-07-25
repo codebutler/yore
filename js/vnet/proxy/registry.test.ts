@@ -30,7 +30,7 @@ describe("proxy registry", () => {
           identity: "net-fs",
           listen: [
             { port: 80, protocol: "http" },
-            { port: 8080, protocol: "http" },
+            { port: 8000, protocol: "http" },
           ],
           dns: { zone: "surf.internal" },
           module: async () => {
@@ -42,7 +42,7 @@ describe("proxy registry", () => {
     };
     rebuildProxyTable(apps);
     expect(getProxyBinding(80)?.appId).toBe("server");
-    expect(getProxyBinding(8080)?.protocol).toBe("http");
+    expect(getProxyBinding(8000)?.protocol).toBe("http");
     expect(listProxyBindings()).toHaveLength(2);
     await loadProxy("server");
     await loadProxy("server");

@@ -56,7 +56,7 @@ Each milestone is a complete, reviewable increment with its own tests and commit
   when lobby should become optional.
 - **Termination = prefix divert** — intercept dest ∈ cb6 `/48` on the host stack path (same conceptual family as wan0’s off-LAN terminator). Reuse or extract TCP termination from `js/vnet/wan/slirp.ts` for the sink; do **not** `tcp.listen` per peer address; do **not** forward cb6 to Wisp.
 - **Default on** when vnet is enabled (cold `resolvePeer` miss → 503/504, not a hard gate to register the binding).
-- **HTTP only through M7** — ports 80 and 8080 via Server plugin. Sharing/9P, Mail, SOCKS, TLS, rendezvous land in **M8+**.
+- **HTTP only through M7** — port 80 via Server plugin. Sharing/9P, Mail, SOCKS, TLS, rendezvous land in **M8+**.
 - **TLS out through M7** — guests trust the LAN gateway like `http://10.0.2.1`.
 
 ## Global Constraints
@@ -230,7 +230,7 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
   - optional `listDnsNames` for Settings/share sheets only (`hostname-pubkey` labels),
   - start browse bootstrap if needed **without** opening Server/Surf windows.
 - [x] **M6.4** On accept path: dest v6 → `fromIpv6` / `matches` against the full key used for fetch (from DNS label or embedded hint + verify). Fail → close without fetch. Do **not** require roster membership for the key to be valid.
-- [x] **M6.5** Add `proxy:` to `js/apps/server/manifest.ts` (ports 80/8080, `dns.zone: "surf.internal"`, `module: () => import("../../net-web/proxy.ts")`).
+- [x] **M6.5** Add `proxy:` to `js/apps/server/manifest.ts` (port 80, `dns.zone: "surf.internal"`, `module: () => import("../../net-web/proxy.ts")`).
 - [x] **M6.6** Bun tests with mocked `fetchPage` / `resolvePeer` — GET `/` → 200; POST; offline → 504; verify mismatch skips fetch.
 - [x] **M6.7** Commit `feat(server): export net-web cb6 HTTP proxy plugin`
 

@@ -236,14 +236,25 @@ export type MachineDeviceKind = "hdd" | "cdrom" | "network" | "usb" | "audio" | 
 /** A single piece of the guest's virtual hardware, surfaced as a small
  *  VirtualBox-style indicator in the running VM window's status bar. `kind`
  *  picks the glyph + default tooltip; `label` overrides the tooltip with a
- *  device-specific string (e.g. the disk image name). Purely descriptive —
- *  the manager renders these read-only, except the `cdrom` indicator, which
- *  the manager wires to insertCd/ejectCd when the backend provides them. */
+ *  device-specific string (e.g. the disk image name). `id` distinguishes
+ *  siblings that share a kind (root disk vs pcvfs) so activity pulses flash
+ *  the right glyph. Purely descriptive — the manager renders these read-only,
+ *  except the `cdrom` indicator, which the manager wires to insertCd/ejectCd
+ *  when the backend provides them. */
 export interface MachineDevice {
   kind: MachineDeviceKind;
+  /** Stable id when two devices share a kind (e.g. "root" vs "pcvfs"). */
+  id?: string;
   /** tooltip override; defaults per kind */
   label?: string;
 }
+
+/** Activity pulse identity — `kind` alone for single devices; add `id` when
+ *  siblings share a kind so LEDs don't cross-flash. */
+export type DeviceActivityKey = {
+  kind: MachineDeviceKind;
+  id?: string;
+};
 
 /** One large part-streamed OS image a profile boots from (see imageAssets).
  *  The manager treats it opaquely except for display: url/size/chunkSize
@@ -293,7 +304,7 @@ export interface VmHandle {
   /** optional: subscribe to VirtualBox-style device-activity pulses (see
    *  header). The manager registers a single listener after boot; backends
    *  that omit this simply never flash their indicators. */
-  onActivity?(cb: (kind: MachineDeviceKind) => void): void;
+  onActivity?(cb: (key: DeviceActivityKey) => void): void;
   /** optional test hook: resolves true if a browser→guest clipboard push
    *  currently owns the guest clipboard hub (qemu clipboard peer). Proves the
    *  browser→hub path without a GUI guest; backends without clipboard omit it. */

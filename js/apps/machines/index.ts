@@ -629,7 +629,7 @@ export function createMachines() {
     // VirtualBox-style status-bar LEDs: backends that observe per-device IO
     // (NIC frames, audio PCM, …) pulse through onActivity; the view flashes
     // the matching glyph. No-op when the backend omits the channel.
-    handle?.onActivity?.((kind) => vmView.noteActivity(kind));
+    handle?.onActivity?.((key) => vmView.noteActivity(key));
     // Debug Console: when the backend exposes a monitor channel (QEMU always
     // does), reveal the toolbar button and stream the monitor bytes through
     // the pure parser into the console's signals. The channel keeps a single

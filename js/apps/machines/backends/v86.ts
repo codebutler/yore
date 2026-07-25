@@ -137,6 +137,7 @@ type WorkerToHost =
   | { type: "serial-out"; uart: number; data: Uint8Array }
   | { type: "vserial-out"; port: number; data: Uint8Array }
   | { type: "9p-request"; dev: number; id: number; bytes: Uint8Array }
+  | { type: "disk-activity"; kind: "hdd" | "cdrom" | "floppy"; id?: string }
   | { type: "audio"; ev: string; data: unknown }
   | { type: "vsock-out"; packet: Uint8Array }
   | { type: "mouse-abs-mode"; on: boolean }
@@ -354,6 +355,9 @@ export const v86Backend: Backend = {
           activity.pulse("audio");
           audioBridge.deliver(m.ev, m.data);
           break;
+        case "disk-activity":
+          activity.pulse(m.kind, m.id);
+          break;
         case "vsock-out":
           // Guest→host raw vsock packet → the /Ctl mux (#708).
           vsockMux?.deliver(m.packet);
@@ -371,7 +375,9 @@ export const v86Backend: Backend = {
           break;
         case "9p-request":
           // A raw 9P T-message from a guest virtio-9p device (#428-B / #643),
-          // routed to the bridge for that device index.
+          // routed to the bridge for that device index. Pulse the matching
+          // pcvfs LED (handle9p never emits bus 9p-*-end).
+          activity.pulse("hdd", m.dev === 1 ? "pcvfs-extra" : "pcvfs");
           ninepBridges.get(m.dev)?.handleRequest(m.id, m.bytes);
           break;
         case "save-result": {
@@ -596,12 +602,24 @@ export const v86Backend: Backend = {
     document.addEventListener("pointerlockchange", onPointerLockChange);
 
     return {
-      // Virtual hardware shown as status-bar indicators: an IDE hard disk, the
-      // ATAPI optical drive (always present — insertCd targets it), and the
-      // emulated NIC bridged onto the vnet LAN.
+      // Virtual hardware shown as status-bar indicators: IDE hard disk, ATAPI
+      // CD (always present — insertCd targets it), optional pc_vfs 9p share(s),
+      // NIC, and SB16/PC-speaker. Ids keep dual-HDD LEDs from cross-flashing.
       devices: [
-        { kind: "hdd" },
-        { kind: "cdrom" },
+        { kind: "hdd", id: "root" },
+        { kind: "cdrom", id: "cdrom" },
+        ...(config.pc_vfs_9p
+          ? [{ kind: "hdd" as const, id: "pcvfs", label: "pc files (virtio-9p)" }]
+          : []),
+        ...(config.pc_vfs_9p_extra
+          ? [
+              {
+                kind: "hdd" as const,
+                id: "pcvfs-extra",
+                label: "pc files (virtio-9p extra)",
+              },
+            ]
+          : []),
         { kind: "network" },
         { kind: "audio", label: "Sound Blaster 16 + PC speaker" },
       ] as MachineDevice[],

@@ -603,8 +603,22 @@ export const v86Backend: Backend = {
       if (absoluteActive) {
         // Seamless: forward the pointer's canvas-relative position (no lock).
         const [x, y, w, h] = v86AbsPayload(ev.clientX, ev.clientY, canvas.getBoundingClientRect());
-        if (++moveCount % 200 === 1) dbg("abs", x, y);
+        // Stock v86 MouseAdapter ALWAYS sends mouse-delta alongside mouse-absolute.
+        // Guest vmmouse wakes on the resulting PS/2 IRQ12, ignores those bytes,
+        // and reads absolute coords from the VMware backdoor. Machines disables
+        // the DOM adapter, so without this dual-send the absolute queue fills
+        // and the guest cursor only updates when a click happens to raise IRQ12.
+        const dx = ev.movementX;
+        const dy = ev.movementY;
+        if (++moveCount % 200 === 1) dbg("abs+delta", x, y, "dxy", dx, dy);
         worker.postMessage({ type: "mouse-abs", x, y, w, h });
+        // A zero movement still needs an IRQ wake (QEMU nudges dx by 1). The
+        // worker/PS2 path treats (0,0) as a no-op, so send a 1-unit nudge.
+        worker.postMessage({
+          type: "mouse-delta",
+          dx: dx || (dy ? 0 : 1),
+          dy,
+        });
         return;
       }
       if (!isLocked()) {

@@ -118,12 +118,12 @@ tracks under Machines (which disables v86's DOM MouseAdapter):
 2. **`src/vmware.js`** — `GETVERSION` sets `ECX = 4` (Workstation product type)
    alongside the magic in `EBX`, matching open-vm-tools / QEMU's vmport ABI.
 3. **`src/vmware.js` + `src/ps2.js`** — on every absolute/relative queue push
-   (including coalesced overwrites), emit `mouse-ps2-notify` so PS/2 raises
-   IRQ12 with a zero-motion packet. Guest `vmmouse` wakes on that IRQ and reads
-   the backdoor queue (same idea as QEMU's `i8042_isa_mouse_fake_event`). Stock
-   MouseAdapter also sent `mouse-delta` on every move, which raised IRQ12 as a
-   side effect; Machines only forwards `mouse-absolute`, so without this notify
-   the guest cursor only updated on clicks.
+   (including coalesced overwrites), emit `mouse-ps2-notify`. The PS/2 handler
+   matches QEMU's `ps2_mouse_fake_event`: nudge `dx+=1` (zero-motion is a no-op
+   in v86), or re-pulse IRQ12 if the aux buffer already has unread bytes —
+   flooding unread packets sticks `next_byte_is_ready` and drops later IRQs.
+   Machines also dual-sends host `mouse-delta` with every `mouse-absolute` (see
+   `v86.ts`), the pairing stock MouseAdapter always did.
 
 This does **not** implement GuestRPC / high-bandwidth port `0x5659` messaging.
 Full Tools services (shared folders, clipboard via Tools) still won't work.

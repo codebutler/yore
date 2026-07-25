@@ -86,10 +86,13 @@ backdoor. Stock v86's DOM MouseAdapter raised that IRQ as a side effect of also
 sending `mouse-delta`. Machines disables that adapter and only posts
 `mouse-absolute`, so no IRQ fired until a click produced a PS/2 packet.
 
-QEMU's answer is `i8042_isa_mouse_fake_event`. Ours is `mouse-ps2-notify`: a
-zero-motion PS/2 packet emitted from every VMware queue push (including
-coalesced overwrites). After that, absolute tracking is smooth without holding
-the button.
+QEMU's answer is `ps2_mouse_fake_event` (nudge `dx++`, then sync). Our first
+attempt — a zero-motion PS/2 packet — was a no-op in v86's `mouse_send_delta`
+and easy to ignore. The fix is twofold: (1) `mouse-ps2-notify` now matches QEMU
+(a 1-unit dx, or a re-pulse if the aux buffer is already unread — flooding that
+buffer sticks `next_byte_is_ready` and silently drops later IRQs); (2) the
+Machines host dual-sends `mouse-delta` with every `mouse-absolute`, the same
+pairing stock v86's DOM MouseAdapter always did.
 
 Caveat we already knew: full Tools services need GuestRPC (`0x5659` messaging),
 which v86 still doesn't implement. Mouse is the goal; the rest can wait.

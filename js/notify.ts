@@ -173,6 +173,8 @@ export function notifyProgress(
     done(finalText) {
       if (finalText != null) body.textContent = finalText;
       bar.remove();
+      // Drop action buttons (e.g. Cancel) once the work finished.
+      el.querySelectorAll("button").forEach((b) => b.remove());
       setTimeout(dismiss, 2000);
     },
     dismiss,

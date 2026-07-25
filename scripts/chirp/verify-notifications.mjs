@@ -29,11 +29,10 @@ const counts = await page.evaluate(async () => {
   const me = await id.loadOrCreate();
   const mine = await net.post("original post for notifs");
   // throwaway author
-  const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
-  const them = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const reply = await proto.makeEvent({ kind: "post", author: them, ts: Date.now(), text: "nice!", replyTo: mine.id }, kp.privateKey);
-  const likeEv = await proto.makeEvent({ kind: "like", author: them, ts: Date.now() + 1, target: mine.id }, kp.privateKey);
+  const themKp = id.generateKeypair();
+  const them = themKp.nostrPubkey;
+  const reply = await proto.makeEvent({ kind: "post", author: them, ts: Date.now(), text: "nice!", replyTo: mine.id }, themKp.nostrPrivKey);
+  const likeEv = await proto.makeEvent({ kind: "like", author: them, ts: Date.now() + 1, target: mine.id }, themKp.nostrPrivKey);
   // Verify the derivation directly.
   const notifs = await import("/js/chirp/notifications.ts");
   const events = [mine, reply, likeEv];

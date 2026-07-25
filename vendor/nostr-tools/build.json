@@ -1,0 +1,15 @@
+{
+  "packages": ["nostr-tools"],
+  "expects": [
+    "nip19",
+    "nip44",
+    "nip05",
+    "nip21",
+    "finalizeEvent",
+    "verifyEvent",
+    "getPublicKey",
+    "generateSecretKey",
+    "SimplePool"
+  ],
+  "tsNoCheck": true
+}

@@ -1,0 +1,5 @@
+{
+  "packages": ["@nostr-dev-kit/ndk", "@nostr-dev-kit/cache-dexie", "@nostr-dev-kit/messages"],
+  "expects": ["NDK", "NDKEvent", "NDKPrivateKeySigner", "NDKKind", "NDKCacheAdapterDexie", "NDKMessenger"],
+  "tsNoCheck": true
+}

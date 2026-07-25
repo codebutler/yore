@@ -34,7 +34,7 @@ export interface ChirpEvent {
   replyTo?: string;
   target?: string;
   comment?: string;
-  media?: { hash: string; mime: string; w?: number; h?: number };
+  media?: { hash: string; mime: string; w?: number; h?: number; url?: string };
   [k: string]: unknown;
 }
 
@@ -45,6 +45,8 @@ export interface ProfileEvent {
   bio?: string;
   links?: string[];
   avatar?: { hash: string; mime: string; w?: number; h?: number };
+  picture?: string;
+  nip05?: string;
   [k: string]: unknown;
 }
 
@@ -362,13 +364,36 @@ export function createChirpStore(): ChirpStore {
     async customAvatarUrl(pk) {
       profilesVersion.get();
       const prof = profiles.get(pk);
+      // Prefer kind:0 picture URL (COEP-safe via media proxy / blob).
+      const picture =
+        prof && typeof (prof as { picture?: string }).picture === "string"
+          ? (prof as { picture: string }).picture
+          : null;
+      if (picture && /^https?:\/\//i.test(picture)) {
+        let url = avatarUrlCache.get(picture);
+        if (url) return url;
+        try {
+          const { resolveMediaDisplayUrl } = await import("../../nostr/media-url.ts");
+          url = await resolveMediaDisplayUrl(picture);
+          avatarUrlCache.set(picture, url);
+          return url;
+        } catch {
+          /* fall through to mesh-style avatar ref */
+        }
+      }
       const ref = prof && prof.avatar;
       if (!ref || !ref.hash) return null;
       let url = avatarUrlCache.get(ref.hash);
       if (url) return url;
       let rec = (await hasMedia(ref.hash)) ? await getMedia(ref.hash) : null;
       if (!rec) rec = await netRequestMedia(pk, ref.hash);
-      if (!rec || !rec.blob) return null;
+      if (!rec) return null;
+      if ((rec as unknown as { url?: string }).url) {
+        url = (rec as unknown as { url: string }).url;
+        avatarUrlCache.set(ref.hash, url);
+        return url;
+      }
+      if (!rec.blob || rec.blob.size === 0) return null;
       url = avatarUrlCache.get(ref.hash);
       if (!url) {
         url = URL.createObjectURL(rec.blob);

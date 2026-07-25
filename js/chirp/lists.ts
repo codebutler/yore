@@ -62,12 +62,34 @@ export async function follow(pubkey: string, screenName: string) {
   if (list.some((f) => f.pubkey === pubkey)) return;
   list.push({ pubkey, screenName: screenName || "" });
   await save(list);
+  // Publish kind 3 (mute publish is on by default for mutes; follows always publish).
+  try {
+    const { publishFollows } = await import("./net.ts");
+    await publishFollows(list.map((f) => f.pubkey));
+  } catch (e) {
+    console.warn("[chirp] publish follows failed:", e);
+  }
 }
 
 export async function unfollow(pubkey: string) {
   const prev = await getFollows();
   const list = prev.filter((f) => f.pubkey !== pubkey);
   if (list.length === prev.length) return;
+  await save(list);
+  try {
+    const { publishFollows } = await import("./net.ts");
+    await publishFollows(list.map((f) => f.pubkey));
+  } catch (e) {
+    console.warn("[chirp] publish follows failed:", e);
+  }
+}
+
+/** Replace the entire follow list (used when publishing/importing kind 3). */
+export async function setFollows(members: { pubkey: string; screenName?: string }[]) {
+  const list: ListMember[] = members.map((m) => ({
+    pubkey: m.pubkey,
+    screenName: m.screenName || "",
+  }));
   await save(list);
 }
 
@@ -155,6 +177,13 @@ export async function mute(pubkey: string, screenName: string) {
   if (list.some((m) => m.pubkey === pubkey)) return;
   list.push({ pubkey, screenName: screenName || "" });
   await saveMutes(list);
+  // Mute publish on by default (NIP-51 kind 10000).
+  try {
+    const { publishMutes } = await import("./net.ts");
+    await publishMutes(list.map((m) => m.pubkey));
+  } catch (e) {
+    console.warn("[chirp] publish mutes failed:", e);
+  }
 }
 
 export async function unmute(pubkey: string) {
@@ -162,6 +191,12 @@ export async function unmute(pubkey: string) {
   const list = prev.filter((m) => m.pubkey !== pubkey);
   if (list.length === prev.length) return;
   await saveMutes(list);
+  try {
+    const { publishMutes } = await import("./net.ts");
+    await publishMutes(list.map((m) => m.pubkey));
+  } catch (e) {
+    console.warn("[chirp] publish mutes failed:", e);
+  }
 }
 
 // Named author lists: curated groups of authors you can read as a filtered
@@ -269,4 +304,66 @@ export async function removeFromList(id: string, pubkey: string) {
   target.members = target.members.filter((m) => m.pubkey !== pubkey);
   if (target.members.length === before) return;
   await saveLists(lists);
+}
+
+// Bookmarks — NIP-51 kind 10003 public bookmark set (event ids). Local
+// VFS mirror + publish on change so other Nostr clients see the same set.
+export const BOOKMARKS_PATH = "/Home/Library/Chirp/bookmarks.json";
+export const TOPIC_BOOKMARKS_CHANGED = "cb.chirp.bookmarks-changed";
+
+export async function getBookmarks(): Promise<string[]> {
+  try {
+    const blob = await readBlob(BOOKMARKS_PATH);
+    const arr: unknown = JSON.parse(await blob.text());
+    return Array.isArray(arr) ? (arr as string[]).filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveBookmarks(ids: string[]) {
+  await ensureDir();
+  const blob = new Blob([JSON.stringify(ids)], { type: "application/json" });
+  await write(BOOKMARKS_PATH, {
+    type: "file",
+    blob,
+    mime: "application/json",
+    size: blob.size,
+    origName: "bookmarks.json",
+  });
+  busEmit(TOPIC_BOOKMARKS_CHANGED, null);
+}
+
+export async function isBookmarked(eventId: string): Promise<boolean> {
+  return (await getBookmarks()).includes(eventId);
+}
+
+export async function bookmark(eventId: string) {
+  const list = await getBookmarks();
+  if (list.includes(eventId)) return;
+  list.push(eventId);
+  await saveBookmarks(list);
+  try {
+    const { publishBookmarks } = await import("./net.ts");
+    await publishBookmarks(list);
+  } catch (e) {
+    console.warn("[chirp] publish bookmarks failed:", e);
+  }
+}
+
+export async function unbookmark(eventId: string) {
+  const prev = await getBookmarks();
+  const list = prev.filter((id) => id !== eventId);
+  if (list.length === prev.length) return;
+  await saveBookmarks(list);
+  try {
+    const { publishBookmarks } = await import("./net.ts");
+    await publishBookmarks(list);
+  } catch (e) {
+    console.warn("[chirp] publish bookmarks failed:", e);
+  }
+}
+
+export async function setBookmarks(ids: string[]) {
+  await saveBookmarks([...new Set(ids.filter(Boolean))]);
 }

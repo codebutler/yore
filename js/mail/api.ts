@@ -16,7 +16,7 @@
 // (which is signed).
 
 import { emit as busEmit } from "../bus.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "./identity.ts";
+import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "../identity.ts";
 import { signEnvelope, newMsgId } from "./protocol.ts";
 import { writeMessage } from "./store.ts";
 import { retryAllPending, TOPIC_OUTBOX } from "./net.ts";
@@ -61,7 +61,7 @@ export async function sendEnvelope({
     v: 1,
     msgId: newMsgId(),
     from: me.signingPubkey,
-    fromName: me.screenName,
+    fromName: me.screenName || "",
     to,
     toName: "",
     subject: String(subject || ""),

@@ -1,0 +1,5 @@
+{
+  "packages": ["@noble/secp256k1"],
+  "expects": ["schnorr", "getPublicKey", "getSharedSecret", "utils", "hashes", "Point"],
+  "tsNoCheck": true
+}

@@ -1,14 +1,18 @@
 // Pure event protocol for Chirp — the signed, content-addressed envelope
-// every post rides in. Keyed by the author's Ed25519 pubkey (the Nostr
-// data model). No DOM, storage, or network imports → bun-testable leaf.
+// every post rides in. Keyed by the author's Nostr secp pubkey (64-hex).
+// No DOM, storage, or network imports → bun-testable leaf.
 //
 // An event's SIGNED fields are everything except `sig`. `id` is the
 // SHA-256 of the canonical signed body, so it is stable and tamper-
 // evident: change any signed field and both the id check and the
 // signature check fail.
+//
+// (Phase 0 still uses this mesh envelope + Schnorr. Phase 2+ replaces
+// the wire with NIP-01 via js/nostr/ — this leaf stays for unit tests
+// until that cutover deletes the mesh path.)
 
 import { ChirpEvent } from "../apps/chirp/store.js";
-import { bytesToHex, hexToBytes } from "../identity.ts";
+import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../identity.ts";
 
 export const ROOM = "cb-feed";
 export const APP_ID = "cb-chirp";
@@ -85,44 +89,23 @@ export async function makeEvent(
     comment?: string;
     media?: { hash: string; mime: string; w: number; h: number };
   },
-  signingPrivateKey: CryptoKey,
+  signingPrivateKey: Uint8Array,
 ) {
   const base = { v: PROTOCOL_VERSION, ...fields };
   const id = await eventId(base);
   const withId = { ...base, id };
-  const sigBytes = await crypto.subtle.sign(
-    { name: "Ed25519" },
-    signingPrivateKey,
-    enc.encode(canonicalize(withId)),
-  );
-  return { ...withId, sig: bytesToHex(new Uint8Array(sigBytes)) };
+  const sig = await signBytes(signingPrivateKey, enc.encode(canonicalize(withId)));
+  return { ...withId, sig: bytesToHex(sig) };
 }
 
-const verifyKeyCache = new Map<string, CryptoKey>();
-async function importVerifyKey(pubkeyHex: string): Promise<CryptoKey> {
-  let key = verifyKeyCache.get(pubkeyHex);
-  if (key) return key;
-  key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
-    "verify",
-  ]);
-  verifyKeyCache.set(pubkeyHex, key);
-  return key;
-}
-
-// True iff `id` matches the canonical body AND `sig` is a valid Ed25519
+// True iff `id` matches the canonical body AND `sig` is a valid Schnorr
 // signature by `author` over the canonical signed body.
 export async function verifyEvent(event: Record<string, unknown>) {
   try {
     if (!event || typeof event.sig !== "string" || typeof event.author !== "string") return false;
     if (event.id !== (await eventId(event))) return false;
     const { sig, ...signed } = event;
-    const key = await importVerifyKey(event.author);
-    return await crypto.subtle.verify(
-      { name: "Ed25519" },
-      key,
-      hexToBytes(sig),
-      enc.encode(canonicalize(signed)),
-    );
+    return await verifyBytes(event.author, enc.encode(canonicalize(signed)), hexToBytes(sig));
   } catch {
     return false;
   }

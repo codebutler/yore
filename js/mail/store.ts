@@ -160,8 +160,8 @@ const SEED_FLAG_KEY = "mail.seeded";
 
 export async function seedDefaultsIfNeeded(identity: {
   signingPubkey: string;
-  signingPrivateKey?: CryptoKey;
-  screenName: string;
+  signingPrivateKey?: Uint8Array;
+  screenName: string | null;
 }) {
   try {
     if (localStorage.getItem(SEED_FLAG_KEY)) return;

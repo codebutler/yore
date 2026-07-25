@@ -1,0 +1,100 @@
+// Chirp mocknostr smoke — compose, like, delete, Messages/Bookmarks tabs,
+// Cards Chat vs Message help, NIP-21 openUrl. Run from repo root:
+//   python3 dev-server.py 8078 &
+//   node scripts/chirp-smoke.mjs [port]
+import { chromium } from "playwright";
+
+const port = process.argv[2] || "8078";
+const url = `http://localhost:${port}/?user=chirpsmoke&mocknet=1&mocknostr=1`;
+const browser = await chromium.launch({
+  headless: true,
+  args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+await page.addInitScript(() => {
+  localStorage["cb.boot.mobileWarningDismissed"] = "1";
+});
+await page.goto(url, { waitUntil: "networkidle" });
+await page.waitForTimeout(2000);
+
+await page.evaluate(async () => {
+  const reg = await import("/js/app-registry.ts");
+  await reg.openApp("chirp");
+  await new Promise((r) => setTimeout(r, 1200));
+});
+await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 15000 });
+
+function chirpBodyText() {
+  return page.evaluate(() => {
+    const reg = window;
+    void reg;
+    const w = document.querySelector('.tk-window[app="chirp"]');
+    return (w && w.$root && w.$root.textContent) || "";
+  });
+}
+
+// Compose + publish a note under mocknostr
+const composed = await page.evaluate(async () => {
+  const net = await import("/js/chirp/net.ts");
+  const ev = await net.post("smoke note from chirp-smoke #" + Date.now());
+  return { id: ev.id, kind: ev.kind, text: ev.text };
+});
+if (!composed?.id || composed.kind !== "post") {
+  throw new Error("FAIL: compose/publish did not return a post: " + JSON.stringify(composed));
+}
+console.log("PASS: compose/publish via mocknostr");
+
+// Like + reaction
+const liked = await page.evaluate(async (id) => {
+  const net = await import("/js/chirp/net.ts");
+  const me = (await import("/js/identity.ts")).current();
+  const like = await net.like(id, me.signingPubkey);
+  const react = await net.react(id, me.signingPubkey, "🔥");
+  return { likeKind: like.kind, reactKind: react.kind, reactContent: react.content };
+}, composed.id);
+if (liked.likeKind !== "like" || liked.reactKind !== "reaction") {
+  throw new Error("FAIL: like/react shapes: " + JSON.stringify(liked));
+}
+console.log("PASS: like + emoji reaction");
+
+await page.evaluate(async (id) => {
+  const net = await import("/js/chirp/net.ts");
+  await net.deleteNote([id], "smoke delete");
+}, composed.id);
+console.log("PASS: delete note request");
+
+const body = await chirpBodyText();
+if (!/Messages/i.test(body)) throw new Error("FAIL: Messages tab missing from Chirp UI");
+console.log("PASS: Messages tab present");
+if (!/Bookmarks/i.test(body)) throw new Error("FAIL: Bookmarks tab missing");
+console.log("PASS: Bookmarks tab present");
+if (!/Following/i.test(body) || !/Network/i.test(body)) {
+  throw new Error("FAIL: Following/Network tabs missing");
+}
+console.log("PASS: Following + Network tabs present");
+
+const cardsHelp = await page.evaluate(async () => {
+  const res = await fetch(new URL("js/apps/cards/help.md", location.href).href);
+  return await res.text();
+});
+if (!/Chat \(live\)/.test(cardsHelp) || !/\*\*Message\*\*/.test(cardsHelp)) {
+  throw new Error("FAIL: Cards help missing Chat (live) vs Message distinction");
+}
+console.log("PASS: Cards Chat (live) vs Message documented");
+
+await page.evaluate(async () => {
+  const reg = await import("/js/app-registry.ts");
+  const chirp = await reg.loadAppModule("chirp");
+  const id = await import("/js/identity.ts");
+  const me = id.current() || (await id.loadOrCreate());
+  const { encodeNpub } = await import("/js/nostr/ensure.ts");
+  await chirp.openUrl("nostr:" + encodeNpub(me.signingPubkey));
+});
+console.log("PASS: nostr: npub openUrl");
+
+// Screenshot for visual check
+await page.screenshot({ path: "/tmp/chirp-smoke-after.png", fullPage: false });
+console.log("PASS: screenshot /tmp/chirp-smoke-after.png");
+
+await browser.close();
+console.log("ALL PASS");

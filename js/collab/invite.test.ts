@@ -10,9 +10,6 @@ import {
   randomNonce,
 } from "./invite.ts";
 
-const toHex = (buf) =>
-  [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-
 test("randomSecret is url-safe and 43 chars (32 bytes base64url)", () => {
   const s = randomSecret();
   expect(s).toMatch(/^[A-Za-z0-9_-]+$/);
@@ -40,14 +37,14 @@ test("parseJoinParams rejects non-join path and missing params", () => {
 });
 
 test("signRoomNonce / verifyRoomNonce: valid verifies, tampering fails", async () => {
-  const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const pubHex = toHex(await crypto.subtle.exportKey("raw", kp.publicKey));
+  const { generateKeypair } = await import("../identity.ts");
+  const kp = generateKeypair();
+  const pubHex = kp.nostrPubkey;
   const roomId = await roomIdForSecret(randomSecret());
   const nonce = randomNonce();
-  const sig = await signRoomNonce(kp.privateKey, roomId, nonce);
+  const sig = await signRoomNonce(kp.nostrPrivKey, roomId, nonce);
   expect(await verifyRoomNonce(pubHex, roomId, nonce, sig)).toBe(true);
   expect(await verifyRoomNonce(pubHex, roomId, randomNonce(), sig)).toBe(false); // tampered nonce
-  const other = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const otherHex = toHex(await crypto.subtle.exportKey("raw", other.publicKey));
-  expect(await verifyRoomNonce(otherHex, roomId, nonce, sig)).toBe(false); // wrong key
+  const other = generateKeypair();
+  expect(await verifyRoomNonce(other.nostrPubkey, roomId, nonce, sig)).toBe(false); // wrong key
 });

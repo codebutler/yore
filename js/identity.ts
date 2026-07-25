@@ -1,7 +1,8 @@
-// Identity: Ed25519 signing keypair + X25519 ECDH keypair, both held in
-// IndexedDB across sessions. The Ed25519 pubkey is the stable user
-// identity; the X25519 pubkey is announced in presence so peers can
-// derive shared secrets for invite encryption.
+// Identity: one Nostr secp256k1 keypair (BIP-340 Schnorr), held in
+// IndexedDB across sessions. The x-only pubkey (64-hex) is the stable
+// user identity — same key signs Buzz/Mail/collab envelopes and (via
+// js/nostr/) Nostr events / Blossom auth. ECDH for sealed payloads
+// (Buzz invites) uses the same secret.
 //
 // The `screenName` field on the record is a generic display name used
 // by every app that needs one (Buzz, Mail, Paint, DOOM). Identity
@@ -11,15 +12,20 @@
 // into app code for a default value.
 
 import { getIdentity, setIdentity, type IdentityRecord } from "./identity-storage.ts";
+import { schnorr, getSharedSecret, utils as secpUtils } from "../vendor/noble-secp/noble-secp.mjs";
 
-// The rehydrated in-memory identity: pubkeys as hex + live CryptoKey
-// handles for signing/deriving, plus the user-facing metadata.
+// The rehydrated in-memory identity. `signing*` / `ecdh*` names are kept
+// so Trystero apps that already pass those fields keep compiling; both
+// pair aliases point at the single Nostr key.
 export interface Identity {
   signingPubkey: string;
   ecdhPubkey: string;
-  signingPublicKey: CryptoKey;
-  signingPrivateKey: CryptoKey;
-  ecdhPrivateKey: CryptoKey;
+  signingPrivateKey: Uint8Array<ArrayBuffer>;
+  ecdhPrivateKey: Uint8Array<ArrayBuffer>;
+  /** Same bytes as signingPubkey — Nostr npub hex. */
+  nostrPubkey: string;
+  /** Same bytes as signingPrivateKey — Nostr nsec raw. */
+  nostrPrivKey: Uint8Array<ArrayBuffer>;
   screenName: string | null;
   profile: string;
   prefs: Record<string, PrefValue>;
@@ -33,44 +39,24 @@ export type PrefValue = string | boolean | Record<string, unknown>;
 let cached: Identity | null = null;
 let loadPromise: Promise<Identity> | null = null; // in-flight loadOrCreate(), shared by concurrent callers
 
-function bytesToHex(bytes: ArrayLike<number>) {
+export function bytesToHex(bytes: ArrayLike<number>) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function hexToBytes(hex: string) {
+export function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
   return out;
 }
 
-async function exportRaw(key: CryptoKey) {
-  const buf = await crypto.subtle.exportKey("raw", key);
-  return new Uint8Array(buf);
-}
-
-async function exportPkcs8(key: CryptoKey) {
-  const buf = await crypto.subtle.exportKey("pkcs8", key);
-  return new Uint8Array(buf);
-}
-
-async function generateKeypair() {
-  const signing = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
-    "sign",
-    "verify",
-  ])) as CryptoKeyPair;
-  const ecdh = (await crypto.subtle.generateKey({ name: "X25519" }, true, [
-    "deriveBits",
-  ])) as CryptoKeyPair;
-  const signingPub = await exportRaw(signing.publicKey);
-  const signingPriv = await exportPkcs8(signing.privateKey);
-  const ecdhPub = await exportRaw(ecdh.publicKey);
-  const ecdhPriv = await exportPkcs8(ecdh.privateKey);
-  return {
-    signingPubkey: bytesToHex(signingPub),
-    signingPrivKey: signingPriv,
-    ecdhPubkey: bytesToHex(ecdhPub),
-    ecdhPrivKey: ecdhPriv,
-  };
+/** Mint a throwaway secp keypair (tests / one-shot). Not persisted. */
+export function generateKeypair(): {
+  nostrPrivKey: Uint8Array<ArrayBuffer>;
+  nostrPubkey: string;
+} {
+  const nostrPrivKey = secpUtils.randomSecretKey() as Uint8Array<ArrayBuffer>;
+  const nostrPubkey = bytesToHex(schnorr.getPublicKey(nostrPrivKey));
+  return { nostrPrivKey, nostrPubkey };
 }
 
 const DEFAULT_PREFS = {
@@ -79,6 +65,21 @@ const DEFAULT_PREFS = {
   shareActivity: true,
   awayMessage: "I am away from my computer right now.",
 };
+
+function toIdentity(rec: IdentityRecord): Identity {
+  const priv = rec.nostrPrivKey;
+  return {
+    signingPubkey: rec.nostrPubkey,
+    ecdhPubkey: rec.nostrPubkey,
+    signingPrivateKey: priv,
+    ecdhPrivateKey: priv,
+    nostrPubkey: rec.nostrPubkey,
+    nostrPrivKey: priv,
+    screenName: rec.screenName,
+    profile: rec.profile || "",
+    prefs: rec.prefs ?? { ...DEFAULT_PREFS },
+  };
+}
 
 export async function loadOrCreate() {
   if (cached) return cached;
@@ -91,7 +92,7 @@ export async function loadOrCreate() {
   loadPromise = (async () => {
     let rec = await getIdentity();
     if (!rec) {
-      const kp = await generateKeypair();
+      const kp = generateKeypair();
       rec = {
         ...kp,
         screenName: null,
@@ -103,46 +104,10 @@ export async function loadOrCreate() {
     } else if (!rec.prefs) {
       rec.prefs = { ...DEFAULT_PREFS };
     }
-    cached = await rehydrate(rec);
+    cached = toIdentity(rec);
     return cached;
   })();
   return loadPromise;
-}
-
-async function rehydrate(rec: IdentityRecord): Promise<Identity> {
-  // Re-import the private keys as CryptoKey objects so we can sign / derive
-  // without re-reading IndexedDB on every operation.
-  const signingPrivateKey = await crypto.subtle.importKey(
-    "pkcs8",
-    rec.signingPrivKey,
-    { name: "Ed25519" },
-    false,
-    ["sign"],
-  );
-  const signingPublicKey = await crypto.subtle.importKey(
-    "raw",
-    hexToBytes(rec.signingPubkey),
-    { name: "Ed25519" },
-    true,
-    ["verify"],
-  );
-  const ecdhPrivateKey = await crypto.subtle.importKey(
-    "pkcs8",
-    rec.ecdhPrivKey,
-    { name: "X25519" },
-    false,
-    ["deriveBits"],
-  );
-  return {
-    signingPubkey: rec.signingPubkey,
-    ecdhPubkey: rec.ecdhPubkey,
-    signingPublicKey,
-    signingPrivateKey,
-    ecdhPrivateKey,
-    screenName: rec.screenName,
-    profile: rec.profile || "",
-    prefs: rec.prefs ?? { ...DEFAULT_PREFS },
-  };
 }
 
 async function currentRecord(): Promise<IdentityRecord> {
@@ -179,4 +144,50 @@ export function current() {
   return cached;
 }
 
-export { bytesToHex, hexToBytes };
+/** Like `current()`, but throws if `loadOrCreate()` hasn't run yet. */
+export function requireCurrent(): Identity {
+  if (!cached) throw new Error("identity not loaded — call loadOrCreate first");
+  return cached;
+}
+
+/** BIP-340 Schnorr sign over `message` bytes. Returns 64-byte signature. */
+export async function signBytes(
+  signingPrivateKey: Uint8Array,
+  message: Uint8Array,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const sig = await schnorr.signAsync(message, signingPrivateKey);
+  return sig as Uint8Array<ArrayBuffer>;
+}
+
+/** BIP-340 Schnorr verify. `pubkeyHex` is 64-char x-only hex. */
+export async function verifyBytes(
+  pubkeyHex: string,
+  message: Uint8Array,
+  sig: Uint8Array,
+): Promise<boolean> {
+  try {
+    return await schnorr.verifyAsync(sig, message, hexToBytes(pubkeyHex));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * secp256k1 ECDH shared secret (32-byte x-coordinate) between our priv
+ * and a peer's x-only pubkey. Used by Buzz invite sealing; Chirp DMs
+ * use NIP-44 (Buzz invites) or NDK messages (Chirp DMs) instead.
+ */
+export async function ecdhSharedSecret(
+  ourPrivKey: Uint8Array,
+  theirPubHex: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const xOnly = hexToBytes(theirPubHex);
+  if (xOnly.byteLength !== 32) throw new Error("ecdh: peer pubkey must be 32 bytes");
+  // BIP-340 even-Y lift → compressed SEC1 point for noble getSharedSecret.
+  const compressed = new Uint8Array(33);
+  compressed[0] = 0x02;
+  compressed.set(xOnly, 1);
+  const shared = getSharedSecret(ourPrivKey, compressed);
+  // noble returns 33-byte compressed point; drop the prefix byte.
+  return shared.slice(1) as Uint8Array<ArrayBuffer>;
+}

@@ -1,6 +1,9 @@
 # Chirp — design
 
-**Status:** approved design, pre-implementation
+**Status:** superseded for networking + identity crypto by
+[`2026-07-24-chirp-nostr-ndk-design.md`](./2026-07-24-chirp-nostr-ndk-design.md)
+(Nostr/NDK client). UI/tab ideas below still informative; mesh feed, Ed25519
+events, and peer “be a relay” are no longer the plan.
 **Date:** 2026-06-21
 **App id:** `chirp` · **Scheme:** `chirp:` · **Category:** `internet`
 

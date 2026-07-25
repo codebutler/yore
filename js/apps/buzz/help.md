@@ -39,6 +39,12 @@ name, keep a contact list, and trade messages in real time.
 - Set an **Away Message** that people see when they message you while
   you're away (`%n` their name, `%d` date, `%t` time).
 
+## Chirp DMs
+
+Buzz stays on the live mesh (typing, presence, rooms). For async private
+notes to a Nostr npub — including people offline — use **Chirp → Messages**
+instead. Cards labels this **Message** vs **Chat (live)**.
+
 ## Scripting
 
 Buzz can be driven from scripts — see the

@@ -1,32 +1,22 @@
-// Persistent storage for the cryptographic identity record (keypairs
-// + the small bag of metadata `identity.js` hangs off them). Lives in
+// Persistent storage for the cryptographic identity record (Nostr secp
+// key + the small bag of metadata `identity.ts` hangs off them). Lives in
 // its own `cb-identity` IndexedDB so the core identity layer doesn't
-// reach into app-specific schemas. On first read, transparently
-// migrates the legacy record out of the `cb-chat` DB (where it used
-// to share space with Buzz's buddies/messages/rooms stores) — so
-// existing installs don't lose their keypair.
+// reach into app-specific schemas.
+//
+// Schema v2 wiped Ed25519 + X25519 records (toy cutover to Nostr secp —
+// no migration). Legacy `cb-chat` identity probe is gone for the same
+// reason: restoring an old keypair would leave us on the wrong curve.
 
 const DB_NAME = "cb-identity";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = "identity";
 const KEY = "me";
 
-// Legacy location (Buzz's DB). Kept here as a one-way migration
-// source, NOT as a permanent dependency. Once an install has a record
-// in cb-identity, the legacy read is bypassed forever. The legacy
-// store can be removed via a schema bump on apps/buzz/storage.js
-// in a later pass — leaving it in place costs nothing.
-const LEGACY_DB_NAME = "cb-chat";
-const LEGACY_STORE = "identity";
-
 // The persisted identity record. Written by identity.ts (which owns the
-// shape); this layer only stores/retrieves it. Legacy records may lack
-// the newer optional fields.
+// shape); this layer only stores/retrieves it.
 export interface IdentityRecord {
-  signingPubkey: string;
-  signingPrivKey: Uint8Array<ArrayBuffer>;
-  ecdhPubkey: string;
-  ecdhPrivKey: Uint8Array<ArrayBuffer>;
+  nostrPrivKey: Uint8Array<ArrayBuffer>;
+  nostrPubkey: string;
   screenName: string | null;
   profile?: string;
   prefs?: Record<string, string | boolean | Record<string, unknown>>;
@@ -41,7 +31,9 @@ function openDb() {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      // Wipe on every version bump — toy crypto cutovers don't migrate.
+      if (db.objectStoreNames.contains(STORE)) db.deleteObjectStore(STORE);
+      db.createObjectStore(STORE);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -56,57 +48,24 @@ function reqP<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-async function readLegacyIdentity() {
-  // Probe the legacy DB without triggering its upgrade path — we don't
-  // want to create the cb-chat database here if the user has never
-  // opened Buzz. indexedDB.databases() (where supported) tells us
-  // up front whether cb-chat exists; if not, skip the read.
-  if (typeof indexedDB.databases === "function") {
-    try {
-      const list = await indexedDB.databases();
-      if (!list.some((d) => d.name === LEGACY_DB_NAME)) return null;
-    } catch {
-      /* fall through and just try the open */
-    }
-  }
-  // Open at version 1 to match what Buzz's storage.js uses. If the
-  // user's cb-chat DB is at a higher version, this would fail; the
-  // catch below treats that as "no legacy" and we move on.
-  try {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const r = indexedDB.open(LEGACY_DB_NAME, 1);
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-      r.onblocked = () => reject(new Error("legacy db blocked"));
-    });
-    if (!db.objectStoreNames.contains(LEGACY_STORE)) {
-      db.close();
-      return null;
-    }
-    const rec = await reqP<IdentityRecord | undefined>(
-      db.transaction(LEGACY_STORE).objectStore(LEGACY_STORE).get(KEY),
-    );
-    db.close();
-    return rec || null;
-  } catch (e) {
-    console.warn("[identity-storage] legacy probe failed:", e);
-    return null;
-  }
-}
-
 export async function getIdentity(): Promise<IdentityRecord | null> {
   const db = await openDb();
   const rec = await reqP<IdentityRecord | undefined>(
     db.transaction(STORE).objectStore(STORE).get(KEY),
   );
-  if (rec) return rec;
-  // Empty new DB — try the one-time legacy migration.
-  const legacy = await readLegacyIdentity();
-  if (legacy) {
-    await setIdentity(legacy);
-    return legacy;
+  if (!rec) return null;
+  // Reject anything that isn't a 32-byte secp secret (stale shapes).
+  const priv = rec.nostrPrivKey;
+  if (
+    !priv ||
+    !(priv instanceof Uint8Array) ||
+    priv.byteLength !== 32 ||
+    typeof rec.nostrPubkey !== "string" ||
+    !/^[0-9a-f]{64}$/i.test(rec.nostrPubkey)
+  ) {
+    return null;
   }
-  return null;
+  return rec;
 }
 
 export async function setIdentity(rec: IdentityRecord) {

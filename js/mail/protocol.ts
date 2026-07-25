@@ -1,5 +1,5 @@
 import { MailEnvelope } from "../apps/mail/mail-model.ts";
-import { bytesToHex, hexToBytes } from "./identity.ts";
+import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../identity.ts";
 
 const enc = new TextEncoder();
 
@@ -21,27 +21,11 @@ function canonicalSigned(envelope: MailEnvelope): string {
 
 export async function signEnvelope(
   envelope: MailEnvelope,
-  signingPrivateKey: CryptoKey,
+  signingPrivateKey: Uint8Array,
 ): Promise<string> {
   const bytes = enc.encode(canonicalSigned(envelope));
-  const sig = await crypto.subtle.sign({ name: "Ed25519" }, signingPrivateKey, bytes);
-  return bytesToHex(new Uint8Array(sig));
-}
-
-const verifyKeyCache = new Map<string, CryptoKey>();
-
-async function importVerifyKey(pubkeyHex: string): Promise<CryptoKey> {
-  const cached = verifyKeyCache.get(pubkeyHex);
-  if (cached) return cached;
-  const key = await crypto.subtle.importKey(
-    "raw",
-    hexToBytes(pubkeyHex),
-    { name: "Ed25519" },
-    true,
-    ["verify"],
-  );
-  verifyKeyCache.set(pubkeyHex, key);
-  return key;
+  const sig = await signBytes(signingPrivateKey, bytes);
+  return bytesToHex(sig);
 }
 
 // A MailEnvelope that has been signed and is ready to go over the wire —
@@ -76,8 +60,7 @@ export async function verifyEnvelope(envelope: SignedMailEnvelope): Promise<bool
   try {
     const bytes = enc.encode(canonicalSigned(envelope));
     const sig = hexToBytes(envelope.sig);
-    const key = await importVerifyKey(envelope.from);
-    return await crypto.subtle.verify({ name: "Ed25519" }, key, sig, bytes);
+    return await verifyBytes(envelope.from, bytes, sig);
   } catch {
     return false;
   }

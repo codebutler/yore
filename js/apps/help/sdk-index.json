@@ -445,13 +445,26 @@
         {
           "path": "js/identity.ts",
           "title": "identity",
-          "blurb": "Identity: Ed25519 signing keypair + X25519 ECDH keypair, both held in IndexedDB across sessions.",
-          "exports": ["loadOrCreate", "setScreenName", "setProfile", "setPref", "current"]
+          "blurb": "Identity: one Nostr secp256k1 keypair (BIP-340 Schnorr), held in IndexedDB across sessions.",
+          "exports": [
+            "bytesToHex",
+            "hexToBytes",
+            "generateKeypair",
+            "loadOrCreate",
+            "setScreenName",
+            "setProfile",
+            "setPref",
+            "current",
+            "requireCurrent",
+            "signBytes",
+            "verifyBytes",
+            "ecdhSharedSecret"
+          ]
         },
         {
           "path": "js/identity-storage.ts",
           "title": "identity-storage",
-          "blurb": "Persistent storage for the cryptographic identity record (keypairs + the small bag of metadata `identity.js` hangs of…",
+          "blurb": "Persistent storage for the cryptographic identity record (Nostr secp key + the small bag of metadata `identity.ts` ha…",
           "exports": ["getIdentity", "setIdentity"]
         },
         {
@@ -1356,12 +1369,6 @@
           "exports": ["sendEnvelope"]
         },
         {
-          "path": "js/mail/identity.ts",
-          "title": "identity",
-          "blurb": "",
-          "exports": ["loadOrCreate", "current"]
-        },
-        {
           "path": "js/mail/net.ts",
           "title": "net",
           "blurb": "",
@@ -1462,7 +1469,7 @@
         {
           "path": "js/buzz/protocol.ts",
           "title": "protocol",
-          "blurb": "Sign / verify message envelopes, and the ECDH-derived AES-GCM helpers used by encrypted invites and private rooms.",
+          "blurb": "Sign / verify message envelopes, encrypted invites (NIP-44), and password-room AES-GCM helpers.",
           "exports": [
             "sign",
             "verify",
@@ -1487,6 +1494,12 @@
       "label": "Chirp service",
       "modules": [
         {
+          "path": "js/chirp/dm.ts",
+          "title": "dm",
+          "blurb": "NIP-17 DM façade over js/nostr ensureNostr().messenger.",
+          "exports": ["mockDmReset", "sendDm", "listMockDms", "onDm", "openDmCompose"]
+        },
+        {
           "path": "js/chirp/interactions.ts",
           "title": "interactions",
           "blurb": "Pure derivation of interaction state from a flat event list.",
@@ -1503,6 +1516,7 @@
             "isFollowing",
             "follow",
             "unfollow",
+            "setFollows",
             "BLOCKS_PATH",
             "TOPIC_BLOCKS_CHANGED",
             "getBlocks",
@@ -1522,7 +1536,14 @@
             "renameList",
             "deleteList",
             "addToList",
-            "removeFromList"
+            "removeFromList",
+            "BOOKMARKS_PATH",
+            "TOPIC_BOOKMARKS_CHANGED",
+            "getBookmarks",
+            "isBookmarked",
+            "bookmark",
+            "unbookmark",
+            "setBookmarks"
           ]
         },
         {
@@ -1541,26 +1562,52 @@
         {
           "path": "js/chirp/net.ts",
           "title": "net",
-          "blurb": "js/chirp/net.js Chirp's networking.",
+          "blurb": "Chirp networking via js/nostr/ (NDK or ?mocknostr=1).",
           "exports": [
-            "MY_PUBKEY",
-            "getRoster",
             "start",
             "stop",
-            "isRelayMode",
-            "setRelayMode",
-            "findRelay",
-            "backfillAuthorVia",
-            "eventPush",
-            "resolveMention",
             "post",
-            "publishProfile",
             "reply",
             "like",
+            "react",
             "repost",
+            "resolveMention",
             "search",
+            "deleteNote",
+            "publishProfile",
+            "publishFollows",
+            "publishMutes",
+            "publishBookmarks",
+            "publishRelayList",
             "requestMedia",
-            "backfillFrom"
+            "mediaDisplayUrl",
+            "backfillFrom",
+            "backfillAuthorVia",
+            "findRelay",
+            "setRelayMode",
+            "isRelayMode",
+            "searchNetwork"
+          ]
+        },
+        {
+          "path": "js/chirp/nip.ts",
+          "title": "nip",
+          "blurb": "map between NIP-01 events and Chirp's UI event shape.",
+          "exports": [
+            "NIP",
+            "noteToChirpEvent",
+            "noteToProfile",
+            "buildTextNote",
+            "buildReaction",
+            "buildRepost",
+            "buildDelete",
+            "buildContacts",
+            "buildMuteList",
+            "buildBookmarkList",
+            "buildRelayList",
+            "bookmarksFromNote",
+            "buildMetadata",
+            "contactsFromNote"
           ]
         },
         {
@@ -1595,8 +1642,6 @@
           "blurb": "js/chirp/store.js Chirp's durable storage.",
           "exports": [
             "SEEN_CAP",
-            "RELAY_CAP",
-            "RELAY_MEDIA_CAP",
             "putMyEvent",
             "getMyEventsSince",
             "putSeen",
@@ -1612,14 +1657,20 @@
             "clearRelay",
             "putRelayMedia",
             "getRelayMedia",
+            "getRelayEnabled",
+            "setRelayEnabled",
             "putProfile",
             "getProfile",
             "getAllProfiles",
-            "getRelayEnabled",
-            "setRelayEnabled",
             "getLastReadTs",
             "setLastReadTs"
           ]
+        },
+        {
+          "path": "js/chirp/suggested-follows.ts",
+          "title": "suggested-follows",
+          "blurb": "cold-start suggested npubs.",
+          "exports": ["SUGGESTED_FOLLOWS"]
         }
       ]
     },
@@ -2528,6 +2579,85 @@
             "MemVfs",
             "toAsyncVfs"
           ]
+        }
+      ]
+    },
+    {
+      "id": "js/nostr",
+      "label": "js/nostr",
+      "modules": [
+        {
+          "path": "js/nostr/audit.ts",
+          "title": "audit",
+          "blurb": "local audit log of Blossom (and future) media uploads.",
+          "exports": [
+            "recordUpload",
+            "listUploads",
+            "getUpload",
+            "markUploadDeleted",
+            "removeUploadRow",
+            "_resetAuditDbForTests"
+          ]
+        },
+        {
+          "path": "js/nostr/blossom.ts",
+          "title": "blossom",
+          "blurb": "BUD-02 upload / delete with kind 24242 Nostr auth.",
+          "exports": [
+            "blossomServers",
+            "setBlossomServers",
+            "blossomAuthHeader",
+            "blossomUpload",
+            "blossomDelete"
+          ]
+        },
+        {
+          "path": "js/nostr/ensure.ts",
+          "title": "ensure",
+          "blurb": "NDK singleton (or mock pool).",
+          "exports": [
+            "ensureNostr",
+            "_resetNostrForTests",
+            "encodeNpub",
+            "decodeNpubOrHex",
+            "parseNostrUri"
+          ]
+        },
+        {
+          "path": "js/nostr/index.ts",
+          "title": "index",
+          "blurb": "system Nostr service entry (NDK + Blossom + media + audit).",
+          "exports": []
+        },
+        {
+          "path": "js/nostr/local-upload.ts",
+          "title": "local-upload",
+          "blurb": "Escape hatch B: same-origin SW upload when public Blossom CORS/auth fails.",
+          "exports": ["localOriginUpload"]
+        },
+        {
+          "path": "js/nostr/media-url.ts",
+          "title": "media-url",
+          "blurb": "COEP-safe display URLs for remote media/avatars.",
+          "exports": ["mediaProxyUrl", "resolveMediaDisplayUrl"]
+        },
+        {
+          "path": "js/nostr/mock.ts",
+          "title": "mock",
+          "blurb": "?mocknostr=1 in-memory NDK stand-in for CI/Playwright.",
+          "exports": ["isMockNostrEnabled", "mockReset", "mockInject", "mockAll", "createMockPool"]
+        },
+        {
+          "path": "js/nostr/nip05.ts",
+          "title": "nip05",
+          "blurb": "NIP-05 verification via SW media-proxy (COEP-safe).",
+          "exports": ["parseNip05", "clearNip05Cache", "verifyNip05"]
+        },
+        {
+          "path": "js/nostr/relays.ts",
+          "title": "relays",
+          "blurb": "bootstrap relay + Blossom defaults (standard Nostr, not a pc-specific pool).",
+          "exports": ["DEFAULT_RELAYS", "DEFAULT_BLOSSOM_SERVERS", "userRelays", "setUserRelays"]
         }
       ]
     },

@@ -54,6 +54,12 @@ Windows ISO obtained from Broadcom/VMware.
 Virtual machines are demanding to run, so performance depends on your
 computer.
 
+**CD/DVD images.** On machines with a removable optical drive, click the
+CD/DVD indicator in the status bar to insert an ISO or a tools disc. The
+machine reports insert/eject failures in the status bar, and **Eject** appears
+only after a disc has been inserted. To switch discs, choose another Insert
+option; the current disc is ejected before the replacement is attached.
+
 ## 64-bit machines (QEMU)
 
 The gallery's **Linux (x86_64)** machine runs on a full QEMU system

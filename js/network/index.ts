@@ -1,13 +1,13 @@
 // System-wide P2P network service. Owns the Trystero singleton, the
 // WebRTC capability probe, the tray icon that shows connection state,
-// and the dial-up modal that pops automatically when an app calls
-// ensureOnline() while offline.
+// and the Network status window (opened from the tray).
 //
-// The dial-up metaphor: any app that wants the network awaits
-// ensureOnline(). If we're offline, the modal opens and runs the
-// connect sequence (WebRTC probe → relay probe). Once online, all
-// pending ensureOnline() calls resolve and apps can call getTrystero()
-// to access the shared module for joinRoom().
+// Any app that wants the network awaits ensureOnline(). If we're
+// offline, a progress toast drives the connect sequence (WebRTC probe →
+// relay probe) without opening a window. Once online, all pending
+// ensureOnline() calls resolve and apps can call getTrystero() to
+// access the shared module for joinRoom(). The Status window stays
+// available from the tray for stats / manual Connect / Disconnect.
 //
 // State transitions fire onChange() listeners so apps can react to
 // disconnects (Buzz signs off, Paint share leaves the board).
@@ -23,7 +23,7 @@ import {
 import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { isMobile } from "../mobile.ts";
-import { dialTones, modemScreech, connectChime, hangupTone, DIAL_BEAT_MS } from "./sounds.ts";
+import { notify, notifyProgress } from "../notify.ts";
 import { property as busProperty, emit as busEmit } from "../bus.ts";
 import * as trystero from "../../vendor/trystero/trystero.mjs";
 import { MenuItem } from "../../sdk/gui/menu.ts";
@@ -543,10 +543,9 @@ function probeOnce(
 
 // Dev/test seam: `?mocknet=1` forces the connect sequence to succeed without
 // real signaling relays (which need the internet), so the online state and
-// the post-connect UI (stats panel, auto-close) can be exercised headless /
-// in the visual harness. Only the reachability probes short-circuit; the rest
-// of runConnect — phase pacing, setState('online'), the auto-close timer —
-// runs unchanged. Strictly opt-in via the query param; no effect otherwise.
+// Status-window stats can be exercised headless / in the visual harness.
+// Only the reachability probes short-circuit; setState('online') still runs.
+// Strictly opt-in via the query param; no effect otherwise.
 const MOCK_NET = (() => {
   try {
     return new URLSearchParams(location.search).get("mocknet") === "1";
@@ -610,14 +609,13 @@ async function probeRelays(
   }
   // Trystero opens N relay sockets on first joinRoom. We poll their
   // readyState and fire onProgress({ openCount, total }) each time
-  // another one reaches OPEN — runConnect uses that to drive a
-  // "Relay N/M reachable" status. We resolve true as soon as the
-  // first socket opens; remaining ones may still be in flight after
-  // we return (they'll keep negotiating for app rooms).
+  // another one reaches OPEN — runConnect uses that to drive toast /
+  // Status progress. Resolve as soon as the first socket opens;
+  // remaining ones may still be in flight after we return (they'll keep
+  // negotiating for app rooms).
   try {
     const start = Date.now();
     let lastOpen = -1;
-    let firstSeen = false;
     while (Date.now() - start < timeoutMs) {
       const sockets = (trystero.getRelaySockets() || {}) as Record<string, { readyState?: number }>;
       const all = Object.values(sockets);
@@ -628,26 +626,8 @@ async function probeRelays(
           onProgress?.({ openCount, total: all.length });
         } catch {}
       }
-      if (openCount > 0 && !firstSeen) {
-        firstSeen = true;
+      if (openCount > 0) {
         console.log("[network] first relay reachable after", Date.now() - start, "ms");
-        // Don't return immediately — let onProgress fire a couple more
-        // times so the user sees "2/4, 3/4" climbing. Cap at 1.5 s of
-        // post-first-open wait so we don't drag if remaining relays
-        // are slow.
-        const postFirstStart = Date.now();
-        while (Date.now() - postFirstStart < 1500 && Date.now() - start < timeoutMs) {
-          const now = (trystero.getRelaySockets() || {}) as Record<string, { readyState?: number }>;
-          const oc = Object.values(now).filter((ws) => ws && ws.readyState === 1).length;
-          if (oc !== lastOpen) {
-            lastOpen = oc;
-            try {
-              onProgress?.({ openCount: oc, total: Object.values(now).length });
-            } catch {}
-          }
-          if (oc === Object.values(now).length) break; // all open
-          await new Promise((r) => setTimeout(r, 100));
-        }
         return true;
       }
       await new Promise((r) => setTimeout(r, 100));
@@ -664,34 +644,47 @@ async function probeRelays(
 // ── Connect sequence ────────────────────────────────────────────────────
 
 let cancelRequested = false;
+type ConnectToast = ReturnType<typeof notifyProgress>;
+let connectToast: ConnectToast | null = null;
 
-// "Connected!" is held this long after the chime so the user has time
-// to see success before the modal auto-closes. Per-phase floors are no
-// longer needed — the dial/connect phases are paced by the real audio
-// durations returned by dialTones()/modemScreech() (the rendered modem
-// buffer lengths), with DIAL_BEAT_MS between them.
-const PHASE_FLOOR_MS = {
-  connected: 1100,
-};
+function dismissConnectToast() {
+  if (!connectToast) return;
+  connectToast.dismiss();
+  connectToast = null;
+}
 
-function sleep(ms: number) {
-  return new Promise((r) => setTimeout(r, ms));
+function beginConnectToast() {
+  dismissConnectToast();
+  connectToast = notifyProgress("Connecting…", {
+    title: "Network",
+    actions: [
+      {
+        label: "Cancel",
+        onClick: () => {
+          cancelRequested = true;
+        },
+      },
+    ],
+  });
+}
+
+/** Drive the connecting toast + Status window (if the user has it open). */
+function setConnectProgress(text: string, frac?: number) {
+  setStatus(text);
+  if (frac != null) setProgress(frac);
+  connectToast?.update(frac == null ? { text } : { text, value: Math.round(frac * 100), max: 100 });
 }
 
 async function runConnect() {
   cancelRequested = false;
+  beginConnectToast();
 
-  // showModal() is fire-and-forgotten by the caller, so the modal's DOM
-  // may not exist yet when we set the first status. Wait for it before
-  // touching modalEls — otherwise setStatus silently no-ops and Phase 1
-  // appears blank until the next setStatus fires ~1s later.
-  await ensureModal();
+  // Status window may already be open (tray → Status… / Connect). Refresh
+  // its connecting chrome if so — do NOT mount/show it for app-driven dials.
+  if (modalEls) updateModalForState();
 
-  // Real WebRTC probe runs in parallel with the scripted audio timeline
-  // below. Probe callbacks just log — the visible phase transitions are
-  // anchored to the audio, not to ICE milestones, so the dialog doesn't
-  // flash through phases faster than the user can read them.
-  const webrtcPromise = probeWebrtc({
+  setConnectProgress("Checking WebRTC…", 0.2);
+  const webrtcOk = await probeWebrtc({
     onHost: () => {
       if (cancelRequested) return;
       console.log("[network] WebRTC: local host candidate up");
@@ -702,36 +695,6 @@ async function runConnect() {
       console.log("[network] STUN-derived endpoint", m?.[0]?.trim() || "(parsed)");
     },
   });
-
-  // Phase 1: DTMF dial of 867-5309 plays while "Dialing…" is on screen.
-  // Real work behind this label: initializing the WebRTC peer + kicking
-  // off ICE candidate gathering (running in parallel above).
-  setStatus("Dialing…");
-  setProgress(0.1);
-  // dialTones() resolves to the real DTMF duration (and warms the handshake
-  // render in the background); pace the phase to the audio it just started.
-  const dialMs = await dialTones();
-  if (cancelRequested) return cancelledConnect();
-  await sleep(dialMs);
-  if (cancelRequested) return cancelledConnect();
-
-  // Beat of silence between dialing and the handshake screech.
-  await sleep(DIAL_BEAT_MS);
-  if (cancelRequested) return cancelledConnect();
-
-  // Phase 2: modem screech plays while "Connecting…" is on screen.
-  // Real work behind this label: gathering host + STUN-derived srflx
-  // ICE candidates. Holds at least for the screech audio; if the real
-  // WebRTC probe hasn't finished by then we wait silently on this
-  // status until it does (no truncation of real work).
-  setStatus("Connecting…");
-  setProgress(0.4);
-  const handshakeMs = await modemScreech();
-  if (cancelRequested) return cancelledConnect();
-  await sleep(handshakeMs);
-  if (cancelRequested) return cancelledConnect();
-
-  const webrtcOk = await webrtcPromise;
   if (cancelRequested) return cancelledConnect();
   if (!webrtcOk) {
     return failConnect(
@@ -740,14 +703,14 @@ async function runConnect() {
     );
   }
 
-  // Phase 3: relays — silent, real probe drives status + progress.
-  setStatus("Reaching relays…");
-  setProgress(0.7);
+  setConnectProgress("Reaching relays…", 0.7);
   const relaysOk = await probeRelays(trystero, {
     onProgress: ({ openCount, total }) => {
       if (cancelRequested) return;
-      setStatus(`Reaching relays (${openCount}/${total})…`);
-      setProgress(0.7 + 0.25 * (total ? openCount / total : 0));
+      setConnectProgress(
+        `Reaching relays (${openCount}/${total})…`,
+        0.7 + 0.25 * (total ? openCount / total : 0),
+      );
     },
   });
   if (cancelRequested) return cancelledConnect();
@@ -759,44 +722,44 @@ async function runConnect() {
   }
 
   trysteroMod = trystero;
-  setStatus("Connected!");
-  setProgress(1);
-  connectChime();
+  setConnectProgress("Connected!", 1);
   setState("online");
+  const toast = connectToast;
+  connectToast = null;
+  toast?.done("Connected!");
   const resolve = connectResolve;
   connectPromise = null;
   connectResolve = null;
   connectReject = null;
   if (resolve) resolve();
-
-  // Hold on "Connected!" so the chime lands and the user sees success.
-  // Only auto-close if the modal was auto-opened (by an app's
-  // ensureOnline call). If the user explicitly clicked the tray or
-  // "Status…", keep it visible so they can read the stats.
-  setTimeout(() => {
-    if (state === "online" && !userOpenedModal) hideModal();
-  }, PHASE_FLOOR_MS.connected);
 }
 
 function failConnect(code: string, message: string) {
+  dismissConnectToast();
   setStatus("");
   setProgress(0);
   // Land in offline (same as a clean hangup) but stash the error so the
-  // modal can show "Last attempt failed: …" + a Retry button. No
-  // separate `error` state — the icon doesn't need to differentiate
-  // "user hung up" from "dial failed."
+  // Status window can show "Last attempt failed: …" + a Retry button, and
+  // a toast offers Retry when the user isn't looking at Status.
   setState("offline", { error: { code, message } });
   const reject = connectReject;
   connectPromise = null;
   connectResolve = null;
   connectReject = null;
   if (reject) reject(Object.assign(new Error(code), { code }));
+  if (!userOpenedModal) {
+    notify(message || code, {
+      title: "Network",
+      timeout: 8000,
+      actions: [{ label: "Retry", onClick: () => ensureOnline().catch(() => {}) }],
+    });
+  }
 }
 
 function cancelledConnect() {
-  // Keep the modal open. setState('offline') flips the buttons back to
-  // Connect so the user can immediately re-dial; closing the modal out
-  // from under them after they click Cancel feels jumpy.
+  dismissConnectToast();
+  // If Status is open, leave it — setState('offline') flips buttons back
+  // to Connect so the user can immediately retry.
   setState("offline");
   const reject = connectReject;
   connectPromise = null;
@@ -816,8 +779,9 @@ export async function ensureOnline(): Promise<void> {
   });
   connectPromise = promise;
   setState("connecting");
-  showModal();
   // Fire-and-forget the connect sequence; consumers await connectPromise.
+  // Progress is a toast — the Status window is only shown when the user
+  // opens it from the tray.
   runConnect().catch((e) => console.error("[network] connect threw:", e));
   return promise;
 }
@@ -829,9 +793,14 @@ export async function disconnect() {
     cancelRequested = true;
     return;
   }
-  hangupTone();
   trysteroMod = null;
   setState("offline");
+}
+
+/** Open the Network Status window (tray Status… / visual harness). */
+export function openNetworkStatus() {
+  userOpenedModal = true;
+  return showModal();
 }
 
 // XP-style "two screens flashing" activity indicator. Callers (network
@@ -892,14 +861,13 @@ function updateTrayForState() {
 }
 
 function trayClick() {
-  // Toggle: if the modal is open, close it; otherwise show it. Manual
-  // tray click never auto-dials — Connect (in the modal) does that
-  // explicitly; ensureOnline() from apps is the only other dial path.
+  // Toggle: if Status is open, close it; otherwise show it. Manual tray
+  // click never auto-dials — Connect (in Status) / tray Connect… /
+  // ensureOnline() from apps are the dial paths.
   if (modalWin && !modalWin.classList.contains("minimized")) {
     hideModal();
   } else {
-    userOpenedModal = true; // user-initiated → keep open after connect
-    showModal();
+    openNetworkStatus();
   }
 }
 
@@ -919,23 +887,21 @@ function trayContext(e: { clientX: number; clientY: number }) {
   }
   items.push({
     label: "Status…",
-    action: () => {
-      userOpenedModal = true;
-      showModal();
-    },
+    action: () => openNetworkStatus(),
   });
   openContextMenu(e.clientX, e.clientY, items);
 }
 
-// ── Dial-up modal ───────────────────────────────────────────────────────
+// ── Network Status window ───────────────────────────────────────────────
 //
-// The modal body is built from sdk/gui toolkit widgets — every visual
+// Optional Status UI built from sdk/gui toolkit widgets — every visual
 // property is a fluent call, so the app has zero style.css (the classic
 // template.html + style.css + loadTemplate path this module used to ride is
 // retired, epic #420 Phase 4). This module is statically imported by main.ts,
-// so it lazy-loads the toolkit inside ensureModal() (always post-boot, when an
-// app first calls ensureOnline() or the user opens the modal) rather than
-// pulling it into the boot graph — same discipline as js/run-dialog.ts.
+// so it lazy-loads the toolkit inside ensureModal() (always post-boot, when
+// the user opens Status from the tray) rather than pulling it into the boot
+// graph — same discipline as js/run-dialog.ts. App-driven ensureOnline()
+// uses a progress toast and does not mount this window.
 
 type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
 // The modal body's controls, as toolkit WIDGETS (not raw elements) — the
@@ -960,10 +926,9 @@ interface ModalEls {
 let modalWin: ModalWin | null = null;
 let modalEls: ModalEls | null = null;
 let modalPromise: Promise<ModalWin> | null = null; // in-flight ensureModal() mount, shared by concurrent callers
-// True when the user explicitly opened the modal (tray click or
-// "Status…" from the context menu). Suppresses the auto-close that
-// fires when ensureOnline()'s auto-opened dialog reaches "Connected!"
-// — only auto-close dialogs that the user didn't ask for.
+// True when the user explicitly opened Status (tray click or "Status…").
+// Fail toasts with a Retry action are skipped while Status is open — the
+// window already shows the error + Retry button.
 let userOpenedModal = false;
 
 // Toolkit pieces the modal body needs — imported once, on first mount. Kept
@@ -1159,11 +1124,8 @@ function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
 
 async function ensureModal() {
   if (modalWin) return modalWin;
-  // ensureOnline() fires showModal() and runConnect() WITHOUT awaiting, and
-  // both await ensureModal(). mountWindow is async (it adopts the shadow
-  // stylesheet), so a plain `if (modalWin)` guard races: both calls pass it
-  // before modalWin is set and each mounts a window, leaving an orphan that
-  // never closes (auto-close only hides the one modalWin points at). Cache
+  // mountWindow is async (it adopts the shadow stylesheet), so a plain
+  // `if (modalWin)` guard races if Status is opened twice quickly. Cache
   // the in-flight promise so concurrent callers share a single mount.
   if (modalPromise) return modalPromise;
   modalPromise = (async () => {
@@ -1193,9 +1155,7 @@ async function ensureModal() {
     // so the switcher's icon slot resolves it via win.getAttribute('icon').
     win.setAttribute("icon", "px-modem");
     // Route the titlebar × through hideModal() so it clears userOpenedModal
-    // like every other close path. Without this, closing a user-opened modal
-    // via × leaves the flag stuck true, which then suppresses the auto-close
-    // on the next app-triggered (ensureOnline) connect.
+    // like every other close path (fail toasts reappear once Status is gone).
     win._closeAction = () => hideModal();
     els.connect.on("click", () => ensureOnline().catch(() => {}));
     els.retry.on("click", () => ensureOnline().catch(() => {}));
@@ -1261,9 +1221,8 @@ function updateModalForState() {
   }
   // connecting state: status/progress are driven by runConnect()
 
-  // Progress bar: only meaningful while the dial-up is in flight.
-  // Hidden when offline (not yet dialed / disconnected) and when
-  // online (the stats panel takes over).
+  // Progress bar: only meaningful while a connect is in flight.
+  // Hidden when offline / online (stats take over when online).
   setShown(modalEls.progressWrap, state === "connecting");
 
   // Stats panel: only visible while online.

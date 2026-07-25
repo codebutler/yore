@@ -510,10 +510,10 @@ emsdk install — not because of design uncertainty.
 
 ## Done when
 
-- [ ] Dual-HDD guests flash the correct glyph only (id-keyed)
-- [ ] v86: ATA root + ATAPI CD + pc_vfs (via 9p-request) work; no CDN false pulses
-- [ ] QEMU: boot medium, rootfs, tools CD, `/var/tmp` overlay, floppy kind all work; no disk-fetch LEDs
-- [ ] Mini vMac: disks.read/write pulse HDD
-- [ ] TinyEMU: C+pclib root pulses + 9p pcvfs pulses; rebuilt wasm committed
-- [ ] Mock + Playwright prove the flash visually
-- [ ] CI gates green; blog post updated to cover disk LEDs (same session PR)
+- [x] Dual-HDD guests flash the correct glyph only (id-keyed)
+- [x] v86: ATA root + ATAPI CD + pc_vfs (via 9p-request) work; no CDN false pulses
+- [x] QEMU: boot medium, rootfs, tools CD, `/var/tmp` overlay, floppy kind all work; no disk-fetch LEDs
+- [x] Mini vMac: disks.read/write pulse HDD
+- [x] TinyEMU: C+pclib root pulses + 9p pcvfs pulses; rebuilt wasm committed
+- [x] Mock + Playwright prove the flash visually
+- [x] CI gates green; blog post updated to cover disk LEDs (same session PR)

@@ -27,6 +27,15 @@ import * as services from "./services.ts";
 import { emit } from "../bus.ts";
 import { enableWan, type WanHandle } from "./wan/wan.ts";
 import {
+  enableProxy,
+  disableProxy,
+  listProxyBindings,
+  answerProxyDns,
+  looksLikeProxyZoneName,
+  enableCb6Sink,
+  proxyStatus,
+} from "./proxy/index.ts";
+import {
   loadWanPrefs,
   looksLikeInternetName,
   macBytes,
@@ -137,6 +146,8 @@ let _dnsServer: unknown = null;
 // The wan0 uplink handle, non-null while the (opt-in) Wisp bridge is up. The
 // DNS request handler reads this live to forward unknown names over Wisp UDP.
 let wanHandle: WanHandle | null = null;
+/** cb6-only TUN terminator when clearnet uplink is off but proxy bindings exist. */
+let cb6SinkHandle: { disable(): void } | null = null;
 // The last provider-resolve error (e.g. a bad Puter token) — surfaced in
 // getStatus() so the panel can show why the uplink didn't come up. The LAN
 // still comes up when the uplink can't; a failed uplink is non-fatal.
@@ -283,9 +294,12 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // written to the TUN, destined for a guest) routes through the bridge to the
   // guest, while off-LAN traffic falls through to the TUN. Reversing the order
   // makes the /0 TUN shadow the LAN and the return path dies (pc#714).
-  const wanTun = wanResolved
-    ? await netStack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` })
-    : null;
+  //
+  // Also create the TUN when cb6 proxy bindings exist (even with uplink off) so
+  // fdcb:0000:0009::/48 reaches the sink terminator (js/vnet/proxy/DIVERT.md).
+  await enableProxy();
+  const needTun = !!wanResolved || listProxyBindings().length > 0;
+  const wanTun = needTun ? await netStack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` }) : null;
 
   bridge =
     (await netStack.interfaces.createBridge({
@@ -330,7 +344,8 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
     request: buildDnsRequestHandler(config),
   });
 
-  // Bring the uplink up now that the TUN is a live routed interface.
+  // Bring the uplink / cb6 sink up now that the TUN is a live routed interface.
+  cb6SinkHandle = null;
   if (wanTun && wanResolved) {
     const cidr = parseCidr(config.gatewayCidr);
     const cidr6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
@@ -349,6 +364,16 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       onStatusChange: () => {
         if (enabled) announce();
       },
+    });
+  } else if (wanTun && listProxyBindings().length > 0) {
+    const cidr = parseCidr(config.gatewayCidr);
+    const cidr6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
+    cb6SinkHandle = enableCb6Sink(wanTun, {
+      routerMac: macBytes(WAN_ROUTER_MAC),
+      routerIp: ipBytes(WAN_ROUTER_IP),
+      routerIp6: ip6Bytes(WAN_ROUTER_IP6),
+      lan: { network: ipBytes(cidr.network), mask: ipBytes(cidr.netmask) },
+      lan6: { network: cidr6.network, prefixLen: cidr6.prefix },
     });
   }
 
@@ -394,6 +419,11 @@ export async function disable({ persist: persistPref = true }: { persist?: boole
     wanHandle.disable();
     wanHandle = null;
   }
+  if (cb6SinkHandle) {
+    cb6SinkHandle.disable();
+    cb6SinkHandle = null;
+  }
+  disableProxy();
   wanError = null;
 
   // Host-service listeners (like the DHCP/DNS servers below) have no close();
@@ -570,6 +600,18 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
     // (dnsRecords are IPv4) so it always forwards. Unknown names go over the
     // uplink when it's up. Local records (default `*.internal`) stay authoritative.
     dbg("dns query", name, type, "wanUp?", !!wanHandle);
+
+    // cb6 plugin zones — name-<fullkey>.zone → AAAA (no roster, never wan0).
+    if (looksLikeProxyZoneName(name)) {
+      const ans = answerProxyDns(name, type);
+      if (ans) {
+        dbg("dns cb6", name, "→", ans.ip);
+        return { type: ans.type, ip: ans.ip, ttl: ans.ttl };
+      }
+      dbg("dns cb6 NXDOMAIN", name);
+      return undefined;
+    }
+
     if (type !== "A" && type !== "AAAA") return undefined;
     if (type === "A") {
       const local = aRecords.get(name.toLowerCase());
@@ -705,6 +747,8 @@ export function getStatus() {
     wan: wanHandle ? wanHandle.status() : null,
     // Why the uplink didn't come up (e.g. a bad Puter token), else null.
     wanError,
+    // cb6 / P2P proxy bindings (manifest-driven).
+    cb6: proxyStatus(),
   };
 }
 

@@ -43,4 +43,11 @@ mergeInto(LibraryManager.library, {
             Module.pcOn9pRequest(queue_idx, desc_idx, HEAPU8.slice(buf, buf + len));
         }
     },
+
+    /* guest → host: virtio-block rootfs activity (Machines status-bar LED). */
+    pc_disk_activity: function () {
+        if (Module.pcOnDiskActivity) {
+            Module.pcOnDiskActivity();
+        }
+    },
 });

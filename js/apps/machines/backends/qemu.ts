@@ -180,7 +180,8 @@ type WorkerToHost =
   | { type: "serial-out"; uart: number; data: Uint8Array }
   | { type: "clip-out"; text?: string }
   | { type: "clip-owns"; id: number; owns: boolean }
-  | { type: "audio"; pcm: Int16Array; freq: number; channels: number };
+  | { type: "audio"; pcm: Int16Array; freq: number; channels: number }
+  | { type: "disk-activity"; kind: "hdd" | "cdrom" | "floppy"; id?: string };
 
 export const qemuBackend: Backend = {
   id: "qemu",
@@ -423,6 +424,9 @@ export const qemuBackend: Backend = {
           // Guest PCM chunk from the wasm audiodev ring (#727).
           activity.pulse("audio");
           audioBridge?.deliver(m.pcm, m.freq, m.channels);
+          break;
+        case "disk-activity":
+          activity.pulse(m.kind, m.id);
           break;
       }
     };
@@ -714,9 +718,10 @@ export const qemuBackend: Backend = {
               : config.media?.kind === "cdrom"
                 ? "cdrom"
                 : "hdd",
+          id: config.media ? "boot" : "root",
         },
         ...(config.opticalDrive && config.media?.kind !== "cdrom"
-          ? [{ kind: "cdrom" as const }]
+          ? [{ kind: "cdrom" as const, id: "toolscd" }]
           : []),
         ...(netPort ? [{ kind: "network" as const }] : []),
         ...(config.audio ? [{ kind: "audio" as const, label: "AC97 (wasm audio)" }] : []),

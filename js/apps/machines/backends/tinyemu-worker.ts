@@ -47,6 +47,7 @@ let Module = null;
 let ninepGen = 0;
 let ninepNextId = 1;
 const ninepPending = new Map(); // id → { q, d, gen }
+let lastDiskAct = 0;
 
 /** Last known durable overlay (boot seed + refreshed after each export).
  *  Re-applied after guest Reset so COW cells survive machine rebuild. */
@@ -126,6 +127,13 @@ async function boot(msg) {
       const id = ninepNextId++;
       ninepPending.set(id, { q, d, gen: ninepGen });
       scope.postMessage({ type: "9p-request", id, bytes }, [bytes.buffer]);
+    },
+    // guest → host: virtio-block rootfs activity (status-bar HDD LED).
+    pcOnDiskActivity: () => {
+      const t = Date.now();
+      if (t - lastDiskAct < 100) return;
+      lastDiskAct = t;
+      scope.postMessage({ type: "disk-activity", kind: "hdd", id: "root" });
     },
     // Route the engine's stdout (kernel printf via emscripten) to the host log
     // rather than the worker's own console, so it's visible in one place.

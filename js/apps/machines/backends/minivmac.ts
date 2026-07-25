@@ -17,6 +17,7 @@ import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.ts";
 import { acquireSlot, releaseSlot } from "../../../emscripten-slot.ts";
+import { createActivityEmitter } from "./device-activity.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // The worker resolves import(engineUrl) against its OWN module URL
@@ -78,16 +79,19 @@ export const minivmacBackend: Backend = {
         diskBytes = await bytesOf(config.disk);
       }
 
+      const activity = createActivityEmitter();
       const engine = await startEngine({
         engineUrl: ENGINE_URL,
         canvas: cv.raw as HTMLCanvasElement,
         romBytes, // Uint8Array — the harness copies into MEMFS / a disk SAB
         diskBytes,
+        onDiskActivity: () => activity.pulse("hdd", "root"),
       });
 
       return {
         // Classic Macs have a single hard disk; no optical drive or NIC here.
-        devices: [{ kind: "hdd" }],
+        devices: [{ kind: "hdd", id: "root" }],
+        onActivity: (cb) => activity.onActivity(cb),
         pause() {
           engine.pause();
         },

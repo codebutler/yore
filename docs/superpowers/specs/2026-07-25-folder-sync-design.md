@@ -1,22 +1,34 @@
 # Dropbox-style folder sync over P2P
 
 **Date:** 2026-07-25  
-**Status:** PLAN — product forks open (see §0)  
+**Status:** PLAN — P1–P3/P5 locked; **P4 still open** (see §0)  
 **Not this:** `docs/vfs-sync-api-plan.md` (guest↔host *synchronous* VFS bridge in `js/sync-fs/`). Different problem; do not reuse that name.
 
 ---
 
-## 0. Open product decisions
+## 0. Product decisions
 
-Pick these before coding. Defaults below are the recommended v1.
+| # | Decision | Status |
+|---|----------|--------|
+| P1 | **Folder-based invites** — capability link joins the share; friend or other device is just another peer with the link | **Locked** |
+| P2 | **Keep net-fs unchanged** — live `/Network` browse + Drop Box stays; sync is a new `js/folder-sync/` service | **Locked** |
+| P3 | **Conflicted copies** — divergent same-path edits → `name (conflicted copy from …).ext` | **Locked** |
+| P4 | **Offline catch-up when peers never overlap online** — (a) pure P2P only · (b) also park blobs on Blossom | **Open** — see Blossom note below |
+| P5 | **N peers per share** (one folder / many members); more folders = more shares | **Locked** |
 
-| # | Question | Options | Recommended |
-|---|----------|---------|-------------|
-| P1 | **Who syncs with whom?** | (a) same-user multi-device only · (b) invite-a-friend shared folder · (c) both | **(c) via one model:** capability invite; "my other tab/device" is just another peer holding the link |
-| P2 | **Relationship to net-fs `/Network`?** | (a) extend net-fs into sync · (b) new service, keep net-fs as live browse/inbox · (c) replace net-fs | **(b)** — different trust + semantics; see §2 |
-| P3 | **Conflicts** | (a) conflicted copies · (b) last-writer-wins · (c) block until resolve | **(a)** Dropbox-classic |
-| P4 | **Offline catch-up when both peers never overlap** | (a) pure P2P only · (b) optional Blossom/relay blob store | **(a) for v1**; Blossom later if needed |
-| P5 | **v1 topology** | (a) 2 peers, 1 folder · (b) N peers, 1 folder · (c) many folders | **(b)** one share, N peers; many folders = N shares |
+### What “Blossom” means for P4
+
+[Blossom](https://github.com/hzrd149/blossom) is a **content-addressed HTTP blob store** used by the Nostr world (BUD-02). pc already talks to it for Chirp media (`js/nostr/blossom.ts`): upload bytes → get a URL keyed by sha256; auth is a signed Nostr event.
+
+For folder sync it would be an **optional relay for file bytes**, not for discovery:
+
+- Peer A goes online, uploads changed file blobs to Blossom, announces hashes in the sync room (or a durable Nostr note).
+- Peer B comes online later — A is gone — and **downloads those hashes from Blossom** instead of needing a live WebRTC path to A.
+
+Without Blossom (P4a): sync only makes progress when at least two share members overlap online (classic BitTorrent/LAN feel).  
+With Blossom (P4b): catch-up can work even if members never overlap, at the cost of trusting/using public blob servers and upload bandwidth.
+
+**Recommendation remains P4a for v1** (simpler, no third-party blob dependency); add Blossom as Phase 4 if “we never see each other online” becomes a real pain.
 
 ---
 

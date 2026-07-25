@@ -16,6 +16,8 @@
 #define LOG_KERN (0<<3)
 #define LOG_USER (1<<3)
 #define LOG_DAEMON (3<<3)
+#define LOG_AUTH (4<<3)
+#define LOG_AUTHPRIV (10<<3)
 #define LOG_LOCAL0 (16<<3)
 #define LOG_MASK(pri) (1<<(pri))
 #define LOG_UPTO(pri) ((1<<((pri)+1))-1)

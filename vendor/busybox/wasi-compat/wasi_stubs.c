@@ -36,3 +36,52 @@ int mkstemp(char *tmpl) {
   errno = EEXIST;
   return -1;
 }
+
+/* DNS helpers referenced by libbb/xconnect when a lookup fails. The real
+ * resolution is --wrap'd to cb_net.c; these only satisfy the link for the
+ * error-reporting path. */
+#include <netdb.h>
+#include <arpa/inet.h>
+#include <signal.h>
+
+int h_errno;
+const char *gai_strerror(int err) {
+  (void)err;
+  return "Name or service not known";
+}
+
+/* wasi-libc declares inet_ntoa but doesn't define it (no IP stack). xconnect
+ * only uses it in an error bb_error_msg path after connect() fails. */
+char *inet_ntoa(struct in_addr in) {
+  static char buf[16];
+  const unsigned char *p = (const unsigned char *)&in.s_addr;
+  /* Manual dotted-quad — snprintf would pull more of libc, and this is
+   * diagnostic-only. Network byte order is already how s_addr is stored. */
+  char *d = buf;
+  for (int i = 0; i < 4; i++) {
+    unsigned v = p[i];
+    if (v >= 100) { *d++ = '0' + (char)(v / 100); v %= 100; *d++ = '0' + (char)(v / 10); v %= 10; }
+    else if (v >= 10) { *d++ = '0' + (char)(v / 10); v %= 10; }
+    *d++ = '0' + (char)v;
+    if (i < 3) *d++ = '.';
+  }
+  *d = 0;
+  return buf;
+}
+
+/* Service-name → port. Telnet passes a numeric port; returning NULL makes
+ * xconnect fall through to its numeric parser / default. */
+struct servent *getservbyname(const char *name, const char *proto) {
+  (void)name;
+  (void)proto;
+  return NULL;
+}
+
+/* telnet's console-escape ^]z tries kill(0, SIGTSTP) to suspend — no job
+ * control under WASI; ignore. */
+int kill(pid_t pid, int sig) {
+  (void)pid;
+  (void)sig;
+  errno = ENOSYS;
+  return -1;
+}

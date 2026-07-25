@@ -652,6 +652,12 @@
           "exports": ["wireSplitter"]
         },
         {
+          "path": "js/ssh-client.ts",
+          "title": "ssh-client",
+          "blurb": "OpenSSH client for the pc shell (`ssh user@host`).",
+          "exports": ["parseSshArgv", "runSsh"]
+        },
+        {
           "path": "js/startup.ts",
           "title": "startup",
           "blurb": "Startup folder — /Home/Library/Startup.",

@@ -1758,7 +1758,7 @@ The work spans these PRs off `main`:
 | M8 | **heredocs** (`cb.here_fd` in-memory fd + op-3 external stdin) + **/dev/null** adapter view (#182 items 1–2) | ✅ shipped |
 | M9 | **truthful isatty** for pipeline/capture stages + **real `read -t`** (timed futex poll) + boot smoke + CI rebuild gate (#181, #182 items 3/5) | ✅ shipped |
 | M10 | **ash is the DEFAULT shell** — JS-shell readline fronts ash; §10.0 reversed (§23.7) | ✅ shipped |
-| M11 | **network utils** — the WASI net bridge + real `curl`, routed through the vnet lwIP stack (§23.10) | ✅ curl shipped; busybox `wget`/`nslookup` next (needs a wasi-sdk busybox rebuild) |
+| M11 | **network utils** — the WASI net bridge + real `curl`, routed through the vnet lwIP stack (§23.10) | ✅ curl + busybox `telnet` shipped; `ssh` is a Go client (`vendor/ssh-client/`); busybox `wget`/`nslookup` still open |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -2378,9 +2378,15 @@ Headless coverage: `scripts/e2e/curl-wasi-mock.mjs` runs the committed
 whole `getaddrinfo → connect → send → poll → recv → close` path end-to-end
 without a live relay.
 
+**Busybox `telnet`:** same bridge, rebuilt into `busybox.wasm` with
+`CONFIG_TELNET` (+ TTYPE/AUTOLOGIN/WIDTH). Headless coverage:
+`scripts/e2e/busybox-telnet-mock.mjs`. Reaches shell-server's vnet `:23`
+telnetd (`telnet <gateway>`).
+
+**`ssh` client:** BusyBox has no SSH applet. The shell's `ssh` command is a
+Go `x/crypto/ssh` client compiled to `GOOS=js` (`vendor/ssh-client/`), dialed
+via `vnet.hostConnect` — companion to shell-server's `:22` sshd. Registered as
+a host command in both ash and the JS shell (`js/ssh-client.ts`).
+
 **Next — busybox `wget`/`nslookup`:** the bridge is tool-agnostic, so these need
-only a `cb_net`-shim + `WGET`/`NSLOOKUP` in the busybox config and a rebuilt
-`busybox.wasm`. That rebuild requires the wasi-sdk toolchain (busybox's awk/ash
-use real `setjmp`/`longjmp`, which needs wasi-sdk's `setjmp.h` + sjlj runtime —
-the apt wasi-libc lacks both), so it's deferred to an environment where wasi-sdk
-is reachable.
+only `WGET`/`NSLOOKUP` in the busybox config and a rebuilt `busybox.wasm`.

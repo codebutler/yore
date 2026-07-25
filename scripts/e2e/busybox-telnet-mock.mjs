@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+// busybox-telnet-mock.mjs — run the committed vendor/busybox/busybox.wasm
+// telnet applet under Node's WASI against a MOCK cb.sock_* network. Proves
+// getaddrinfo → connect → poll(stdin+net) → read → close for the telnet
+// client without a live vnet/telnetd. CI-safe.
+//
+//   node scripts/e2e/busybox-telnet-mock.mjs
+
+import { readFileSync } from "node:fs";
+import { WASI } from "node:wasi";
+import { fileURLToPath } from "node:url";
+
+const BB = fileURLToPath(new URL("../../vendor/busybox/busybox.wasm", import.meta.url));
+const dec = new TextDecoder();
+const enc = new TextEncoder();
+
+let failures = 0;
+const check = (name, ok, detail) => {
+  console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) failures++;
+};
+
+function runTelnet(args) {
+  const wasi = new WASI({
+    version: "preview1",
+    args: ["busybox", "telnet", ...args],
+    env: { TERM: "xterm", USER: "eric", HOME: "/Home", COLUMNS: "80", LINES: "24" },
+    returnOnExit: true,
+  });
+  const conns = new Map();
+  let memory;
+  const mem = () => new Uint8Array(memory.buffer);
+  const readStr = (p, l) => dec.decode(mem().slice(p, p + l));
+  const banner = enc.encode("Welcome to mock telnetd\r\n");
+  const log = { resolve: 0, connect: 0, send: 0, recv: 0, close: 0, hosts: [] };
+
+  const cb = {
+    poll_stdin: () => 0,
+    get_winsize: () => (80 << 16) | 24,
+    sock_connect(fd, hostPtr, hostLen, port) {
+      log.connect++;
+      log.hosts.push({ host: readStr(hostPtr, hostLen), port, fd });
+      conns.set(fd, { rx: banner, pos: 0, eof: false });
+      return 0;
+    },
+    sock_send(fd, bufPtr, len) {
+      log.send++;
+      return len;
+    },
+    sock_recv(fd, bufPtr, maxlen, _nonblock) {
+      const c = conns.get(fd);
+      if (!c) return -6;
+      if (c.eof) return 0;
+      if (c.pos >= c.rx.length) {
+        c.eof = true;
+        return 0;
+      }
+      const n = Math.min(maxlen, c.rx.length - c.pos);
+      mem().set(c.rx.subarray(c.pos, c.pos + n), bufPtr);
+      c.pos += n;
+      log.recv++;
+      return n;
+    },
+    sock_close(fd) {
+      log.close++;
+      conns.delete(fd);
+      return 0;
+    },
+    sock_poll(fd, _timeoutMs) {
+      const c = conns.get(fd);
+      if (!c) return 4;
+      if (!c.eof && c.pos < c.rx.length) return 1;
+      return 4; // HUP after banner so telnet exits
+    },
+    sock_resolve(hostPtr, hostLen, outPtr, outSize) {
+      log.resolve++;
+      readStr(hostPtr, hostLen);
+      const ip = enc.encode("10.0.2.2");
+      const n = Math.min(ip.length, outSize);
+      mem().set(ip.subarray(0, n), outPtr);
+      return n;
+    },
+  };
+
+  const m = new WebAssembly.Module(readFileSync(BB));
+  const inst = new WebAssembly.Instance(m, { ...wasi.getImportObject(), cb });
+  memory = inst.exports.memory;
+  let code = 0;
+  try {
+    code = wasi.start(inst);
+  } catch (e) {
+    code = e?.code ?? 1;
+  }
+  return { code, log };
+}
+
+console.log("Running committed busybox.wasm telnet against a mock cb.sock_* network…");
+
+const named = runTelnet(["gateway.local"]);
+check("named host resolves via cb.sock_resolve", named.log.resolve >= 1);
+check("connects via cb.sock_connect", named.log.connect >= 1, `hosts=${JSON.stringify(named.log.hosts)}`);
+check("reads the banner via cb.sock_recv", named.log.recv >= 1);
+check("socket fd is in the busybox SOCK_FD_BASE range (≥700)", named.log.hosts[0]?.fd >= 700);
+
+const ip = runTelnet(["10.0.2.2", "23"]);
+check("IP-literal skips resolve", ip.log.resolve === 0);
+check("IP-literal connects to port 23", ip.log.connect === 1 && ip.log.hosts[0]?.port === 23);
+check("IP-literal reads the banner", ip.log.recv >= 1);
+
+console.log(failures ? `\n${failures} check(s) failed.` : "\nAll checks passed.");
+process.exit(failures ? 1 : 0);

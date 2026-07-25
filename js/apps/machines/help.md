@@ -36,13 +36,20 @@ Starting a machine opens its screen in a window, where the guest OS runs as
 if on real hardware. Each machine keeps its own state separate from the
 desktop.
 
+**One tab at a time.** A machine's hard disk and saved state live in this
+browser's storage, shared by every tab. Starting the same machine in two tabs
+at once would let each overwrite the other's disk on Power Off — so Start
+refuses when that machine is already running in another tab. Power it off
+there first (or close that tab); a crashed tab drops its claim automatically.
+
 **Mouse.** Click the screen to give the machine your keyboard and mouse; by
 default the classic x86 machines capture the pointer (click to grab, Esc to
 release), the way VirtualBox does. A guest that runs a VMware-compatible mouse
-driver (the Linux `vmmouse`/`xf86-input-vmmouse`, or VMware/VirtualBox guest
-additions on Windows) is detected automatically and switches to **seamless
-tracking** — the desktop cursor and the guest cursor line up 1:1 with no
-capture step, exactly like the QEMU machines' USB tablet.
+driver (the Linux `vmmouse`/`xf86-input-vmmouse`, or VMware Tools on Windows)
+is detected automatically and switches to **seamless tracking** — the desktop
+cursor and the guest cursor line up 1:1 with no capture step, exactly like the
+QEMU machines' USB tablet. (VirtualBox Guest Additions talk a different
+protocol and won't unlock seamless mouse under v86.)
 
 For Windows 2000/XP-era v86 guests, use the CD indicator's **Insert VMware
 Tools…** item, then run the VMware Tools installer from the guest's CD drive.

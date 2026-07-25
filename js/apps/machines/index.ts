@@ -17,6 +17,7 @@ import { toolkitApp, mountToolkitWindow, mountToolkitInstanceWindow } from "../.
 import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
+import { acquireResourceLock, type ResourceLock } from "../../resource-lock.ts";
 import {
   listVms,
   deleteVm,
@@ -81,8 +82,17 @@ export function createMachines() {
   let catalog: Map<string, Profile> | null = null; // `${backendId}:${profileId}` -> Profile
   const running = new Map<
     string,
-    { win: unknown; handle: () => VmHandle | null; powerOff: () => void }
+    {
+      win: unknown;
+      handle: () => VmHandle | null;
+      powerOff: () => void;
+      /** Cross-tab exclusive claim on this VM's disk/snapshot — released on power-off. */
+      lock: ResourceLock;
+    }
   >();
+
+  /** Web Locks name for a VM — stable across tabs of this origin. */
+  const vmLockName = (id: string) => `cb.machines.vm:${id}`;
 
   // Resolve every gallery backend's catalog once so the list/details can show
   // each VM's OS icon + specs. Keyed by `${backendId}:${profileId}` so profile
@@ -443,9 +453,26 @@ export function createMachines() {
     if (!found) return;
     // Re-bound so the narrowed types flow into the hoisted `save` below.
     const vm = found;
+    // Cross-tab fence BEFORE touching disk/snapshot/images: two tabs that
+    // both boot the same VM would each load the overlay into a separate
+    // emulator and last-Power-Off-wins on flush — silent guest FS loss.
+    // navigator.locks drops the claim if this tab dies, so a crash can't
+    // wedge the VM forever. Same-tab re-entry is already caught by `running`.
+    const lock = await acquireResourceLock(vmLockName(vmId));
+    if (!lock) {
+      await alertDialog(
+        `"${vm.name}" is already running in another browser tab.\n\nPower it off there before starting it here.`,
+      );
+      return;
+    }
+    const releaseLock = () => lock.release();
+
     const backend = await getBackend(vm.backendId);
     const catalogProfile = backend.catalog().find((p: { id: string }) => p.id === vm.profileId);
-    if (!catalogProfile) return;
+    if (!catalogProfile) {
+      releaseLock();
+      return;
+    }
     // Apply the VM's Settings overrides (keys declared by the backend's
     // settingsFields) over the profile's backend-private config — the one
     // sanctioned merge point (see backends/backend-types.ts).
@@ -459,7 +486,10 @@ export function createMachines() {
     // image the backend declares is in the local store before booting; the
     // backend's boot() then reads it from there. Cancel abandons the boot.
     const assets = backend.imageAssets?.(catalogProfile) ?? [];
-    if (assets.length && !(await ensureImagesInstalled(assets))) return;
+    if (assets.length && !(await ensureImagesInstalled(assets))) {
+      releaseLock();
+      return;
+    }
     const savedState = await loadSnapshot(id);
     const diskOverlay = await loadDiskOverlay(id);
 
@@ -661,6 +691,44 @@ export function createMachines() {
       downloading = true;
       vmView.statusText.set(`${vm.name} — ${formatBootProgress(p)}`);
     };
+    // Release the cross-tab claim when the VM window closes — AFTER any
+    // disk/snapshot flush so a waiting tab can't load a pre-flush overlay.
+    // Registered before boot() so a failed start still frees the lock when
+    // the user dismisses the window (release is idempotent).
+    const unsubLock = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+      if (closingWin !== win) return;
+      unsubLock();
+      (async () => {
+        try {
+          if (handle) {
+            if (handle.saveDisk) {
+              try {
+                const disk = await handle.saveDisk();
+                await saveDiskOverlay(id, disk);
+              } catch (err) {
+                console.error("[machines] disk flush failed", err);
+              }
+            }
+            try {
+              const blob = await handle.saveState();
+              await saveSnapshot(id, blob);
+            } catch (err) {
+              console.error("[machines] snapshot failed", err);
+            }
+            try {
+              await handle.destroy();
+            } catch (err) {
+              console.error("[machines] destroy failed", err);
+            }
+          }
+        } catch (err) {
+          console.error("[machines] power-off failed", err);
+        } finally {
+          releaseLock();
+        }
+      })();
+    });
+
     try {
       // vmView.screenHost is Widget.hostEl's opaque `unknown` — cast at this
       // DOM boundary (screen-host.ts), same as filer's pathBarHost/bodyHost
@@ -678,6 +746,9 @@ export function createMachines() {
       console.error("[machines] boot failed", err);
       const msg = (err as { message?: string } | undefined)?.message ?? err;
       vmView.statusText.set(`${vm.name} — failed to start: ${msg}`);
+      // Nothing to flush — free the claim so another tab can start this VM
+      // without waiting for the failed window to be closed.
+      releaseLock();
       return;
     }
     if (!downloading) vmView.statusText.set(`${vm.name} — running`);
@@ -711,39 +782,14 @@ export function createMachines() {
       });
     }
 
-    running.set(id, { win, handle: () => handle, powerOff });
+    running.set(id, { win, handle: () => handle, powerOff, lock });
     await markBooted(id, Date.now());
 
-    // Two ordered TOPIC_BEFORE_CLOSE handlers per running VM, registered in
-    // this order so the first always runs before the second (bus dispatches
-    // in subscription order): flush disk + snapshot + destroy the emulator
-    // FIRST (needs `running`'s entry still present via `handle()`), THEN drop
-    // it from `running` and refresh the manager. Disk BEFORE RAM snapshot so
-    // a later discarded snapshot still leaves the hard disk. Fires on both
-    // the × button and a programmatic closeWindow(win) (Power Off).
-    const unsubSnapshot = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-      if (closingWin !== win) return;
-      unsubSnapshot();
-      (async () => {
-        try {
-          if (handle) {
-            if (handle.saveDisk) {
-              try {
-                const disk = await handle.saveDisk();
-                await saveDiskOverlay(id, disk);
-              } catch (err) {
-                console.error("[machines] disk flush failed", err);
-              }
-            }
-            const blob = await handle.saveState();
-            await saveSnapshot(id, blob);
-            await handle.destroy();
-          }
-        } catch (err) {
-          console.error("[machines] power-off failed", err);
-        }
-      })();
-    });
+    // Drop from `running` + refresh the manager on close. Disk/snapshot flush
+    // + cross-tab lock release live in `unsubLock` above (registered before
+    // boot so a failed start still cleans up). bus dispatches in subscription
+    // order — lock/flush runs first, then this. Fires on both the × button
+    // and a programmatic closeWindow(win) (Power Off).
     const unsubRunning = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
       if (closingWin !== win) return;
       unsubRunning();
@@ -804,10 +850,17 @@ export function createMachines() {
         // reliable (async) snapshot can't be taken here. Normal closes (× /
         // Power Off) snapshot via the shared TOPIC_BEFORE_CLOSE handler above
         // and usually drain `running`; here we just stop each emulator
-        // synchronously so its audio/timers/wasm don't leak.
-        for (const { handle } of running.values()) {
+        // synchronously so its audio/timers/wasm don't leak, and drop each
+        // cross-tab lock so another tab can start the VM (disk may be stale
+        // — same as any hard kill).
+        for (const { handle, lock: held } of running.values()) {
           try {
             handle?.()?.destroy();
+          } catch {
+            /* ignore */
+          }
+          try {
+            held.release();
           } catch {
             /* ignore */
           }

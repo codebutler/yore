@@ -42,6 +42,7 @@ git -C "$WORK/v86" checkout -q "$UPSTREAM_REF"
 echo "[v86] applying pc device patches"
 git -C "$WORK/v86" apply "$HERE/patches/pc-virtio-devices.patch"
 git -C "$WORK/v86" apply "$HERE/patches/pc-ne2k-multicast.patch"
+git -C "$WORK/v86" apply "$HERE/patches/pc-vmware-backdoor-cpl3.patch"
 
 echo "[v86] ensuring wasm32-unknown-unknown rust target"
 rustup target add wasm32-unknown-unknown >/dev/null 2>&1 || true

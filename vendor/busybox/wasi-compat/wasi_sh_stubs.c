@@ -113,9 +113,12 @@ int setrlimit(int r, const struct rlimit *l) { (void)r; (void)l; return 0; }
 /* signals out-of-band → suspend just "returns interrupted". */
 int sigsuspend(const sigset_t *m) { (void)m; errno = EINTR; return -1; }
 
-/* No real termios; pretend a cooked tty (the JS line-discipline owns the tty). */
+/* No real termios; pretend a cooked tty (the JS line-discipline owns the tty).
+ * The terminal already delivers raw keystrokes to external applets (vi/telnet),
+ * so cfmakeraw + tcsetattr are intentional no-ops — same as before telnet. */
 int tcgetattr(int fd, struct termios *t) { (void)fd; memset(t, 0, sizeof(*t)); return 0; }
 int tcsetattr(int fd, int a, const struct termios *t) { (void)fd; (void)a; (void)t; return 0; }
+void cfmakeraw(struct termios *t) { (void)t; }
 
 /* supplementary groups: none under WASI */
 int getgroups(int size, gid_t list[]) { (void)size; (void)list; return 0; }

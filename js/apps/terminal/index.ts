@@ -12,12 +12,46 @@
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.ts";
 import { appWindows } from "../../app-registry.ts";
-import { confirmDialog } from "../../dialog.ts";
+import { confirmDialog, promptDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver } from "./terminal-window.ts";
+
+async function pickRemotePeer(): Promise<string | null> {
+  let roster: Array<{ hostname: string; pubkey: string }> = [];
+  try {
+    const { listRemoteShells } = await import("../../shell-server/p2p-client.ts");
+    const { ensureOnline } = await import("../../network/index.ts");
+    await ensureOnline().catch(() => {});
+    const { start: startLobby, isStarted } = await import("../../shell-server/lobby.ts");
+    if (!isStarted()) await startLobby().catch(() => {});
+    // Brief wait for hellos after lobby join.
+    await new Promise((r) => setTimeout(r, 400));
+    roster = listRemoteShells();
+  } catch {
+    /* offline / lobby failed — fall through to prompt */
+  }
+
+  if (roster.length === 1) return roster[0]!.pubkey;
+  if (roster.length > 1) {
+    // Menu of serving peers — openMenu is fire-and-forget, so use prompt with
+    // a hint list when multiple; a full picker can come later.
+    const hint = roster.map((r) => `${r.hostname} (${r.pubkey.slice(0, 8)}…)`).join("\n");
+    const entered = await promptDialog(`Peer pubkey (64 hex).\nServing:\n${hint}`, {
+      title: "Remote shell",
+      okLabel: "Connect",
+    });
+    return entered ? entered.trim().toLowerCase() : null;
+  }
+
+  const entered = await promptDialog("Peer pubkey (64 hex characters)", {
+    title: "Remote shell",
+    okLabel: "Connect",
+  });
+  return entered ? entered.trim().toLowerCase() : null;
+}
 
 export function create() {
   // Live drivers, for the force-quit teardown path (normal closes tear down via
@@ -39,7 +73,16 @@ export function create() {
           { header: "New Tab" },
           ...PROVIDER_META.filter((p) => p.menu).map((p) => ({
             label: p.label,
-            action: () => void driver.newTab({ shell: p.id, cwd: driver.activeCwd() }),
+            action: () => {
+              if (p.id === "remote") {
+                void (async () => {
+                  const peer = await pickRemotePeer();
+                  if (peer) await driver.newTab({ shell: "remote", peer });
+                })();
+                return;
+              }
+              void driver.newTab({ shell: p.id, cwd: driver.activeCwd() });
+            },
           })),
         ],
       });
@@ -65,7 +108,9 @@ export function create() {
           radio("renderer", "xterm.js", "xterm"),
           { separator: true },
           { header: "Default Shell" },
-          ...PROVIDER_META.map((p) => radio("shell", p.label, p.id)),
+          ...PROVIDER_META.filter((p) => p.id !== "remote").map((p) =>
+            radio("shell", p.label, p.id),
+          ),
         ],
       });
     };

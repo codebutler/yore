@@ -30,5 +30,6 @@ extern int h_errno;
 #define EAI_NONAME -2
 #define EAI_AGAIN  -3
 #define EAI_FAIL   -4
+#define EAI_MEMORY -10
 #define EAI_SYSTEM -11
 #endif

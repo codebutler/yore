@@ -3,10 +3,12 @@
 Two `wasm32-wasi` **multicall** binaries built from one [BusyBox](https://busybox.net)
 1.36.1 tree, the terminal's Phase-3 tools (#91):
 
-- **`busybox.wasm`** — `grep` / `sed` / `awk` (item #1). The text tools — **not**
-  part of uutils coreutils (the 74 applets in `vendor/coreutils/`; see §14.2 of
-  `vendor/coreutils/SOURCE.md`), so they ship as a second binary mounted on
-  `/bin` alongside `coreutils.wasm`.
+- **`busybox.wasm`** — `grep` / `sed` / `awk` / `vi` / **`telnet`** (item #1 +
+  net clients). The text tools — **not** part of uutils coreutils (the 74
+  applets in `vendor/coreutils/`; see §14.2 of `vendor/coreutils/SOURCE.md`),
+  so they ship as a second binary mounted on `/bin` alongside `coreutils.wasm`.
+  `telnet` rides the same `cb.sock_*` net bridge as `curl` (WASI has no sockets)
+  so `telnet 10.0.2.2` reaches the shell-server telnetd on the vnet gateway.
 - **`sh.wasm`** — `ash`, a real shell (item #2). REPL, builtins, `$(())`
   arithmetic, `for`/`while`/`if`/`case`, functions, and parameter expansion all
   work; external commands + pipes need the `cb_spawn` host bridge (see "sh.wasm"
@@ -22,7 +24,7 @@ on the first argv (`busybox grep …`, `sh -c …`). `applets.json` is the
 | Version | **1.36.1** (pinned, tag `1_36_1`) |
 | Target | `wasm32-wasi` (preview1) |
 | Toolchain | wasi-sdk 25 (clang 19 + wasi-sysroot) |
-| `busybox.wasm` | `awk grep sed`, ~150 KB |
+| `busybox.wasm` | `awk grep sed vi telnet`, ~190 KB |
 | `sh.wasm` | `ash` + builtins/arith + forkshell, ~165 KB |
 | Build opts | `-Os` + `--gc-sections` + `--strip-all` |
 | License | GPL-2.0 (see `LICENSE`) |
@@ -30,7 +32,8 @@ on the first argv (`busybox grep …`, `sh -c …`). `applets.json` is the
 Layout:
 - `busybox.wasm` / `sh.wasm` — the multicall binaries (checked-in static assets;
   the WASI host fetches + compiles them, caching the `WebAssembly.Module`).
-- `applets.json` — `["awk","grep","sed","vi"]` (the `busybox.wasm` `/bin` list).
+- `applets.json` — `["awk","grep","sed","telnet","vi"]` (the `busybox.wasm`
+  `/bin` list).
   `vi` is a full-screen editor (#91 item 3); it works in the terminal's ash tab,
   the default JS-shell tab, and the Ghostty renderer (raw-mode + alt-screen). Its
   only extra shims are `poll()` + `ioctl()` in `wasi-compat/wasi_vi_stubs.c`,
@@ -44,8 +47,16 @@ Layout:
   its `refresh()` re-queries the size after every key — combined with the
   terminal injecting a NUL wake-up key on resize, **resize-mid-edit reflows
   live** (#119; `FEATURE_VI_USE_SIGNALS` stays off — no signals needed).
-  busybox.wasm therefore imports `wasi_snapshot_preview1` + `cb.poll_stdin` +
-  `cb.get_winsize` (the import check allows exactly those two `cb` imports).
+  **`telnet`** links the shared `cb_net.c` bridge from `vendor/curl-wasi/`
+  (`-Wl,--wrap=socket,connect,read,write,poll,…` → `cb.sock_*`). Socket fds
+  sit at `SOCK_FD_BASE=700` (curl uses 500; busybox also links ash's dup-slot
+  stubs which claim 500..519). A small source patch
+  (`wasi-compat/telnet-no-xmove-fd.patch`) stops telnet from `xmove_fd()`ing
+  the connected socket onto fixed fd 3 — WASI `dup2` can't alias a bridged
+  socket onto a file-fd slot. Mixed stdin+socket `poll` multiplexes with
+  short socket parks (see `cb_net.c`). busybox.wasm therefore imports
+  `wasi_snapshot_preview1` + `cb.poll_stdin` + `cb.get_winsize` + the six
+  `cb.sock_*` / `cb.sock_resolve` bridge imports.
   One vi source patch rides the busybox.wasm build:
   `wasi-compat/vi-win-resize.patch` resets `last_status_cksum` in the
   no-SIGWINCH resize branch so the status line is re-emitted at the new bottom

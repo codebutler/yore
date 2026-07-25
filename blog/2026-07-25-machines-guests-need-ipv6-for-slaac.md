@@ -4,11 +4,11 @@ date: 2026-07-25
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-483e4e03-bcd7-42d8-a3b6-f8b2a301ed72
 pr: https://github.com/codebutler/pc/pull/753
-tags: [networking, ipv6, machines, qemu, slaac, vnet]
+tags: [networking, ipv6, machines, qemu, v86, slaac, vnet, ne2k]
 summary: >
   After dual-stack landed on the virtual LAN, Machines guests still had no
-  automatic IPv6 address. The host was sending correct Router Advertisements;
-  the gallery Linux kernel had simply been built with CONFIG_IPV6 unset.
+  automatic IPv6 address. QEMU gallery Linux lacked CONFIG_IPV6; v86's ne2k
+  stub dropped all ethernet multicast, so RAs never reached XP/Linux guests.
 ---
 
 Yesterday the virtual TCP/IP stack grew IPv6: wan0, ULA `fdcb:0:0:2::/64`, and
@@ -69,11 +69,37 @@ DHCPv6 address assignment). IPv6 just isn't installed by default. In `cmd`:
 netsh interface ipv6 install
 ```
 
-(or the older `ipv6 install`). After that, XP should pick up
-`fdcb:0:0:2::/64` from our bridge RAs the same way the rebuilt Linux guest
-does. The gallery disk ships without that optional component, so a fresh boot
-looks IPv4-only until you install it. 95 / 98 / ME / 2000 are a different
-story — no usable inbox IPv6.
+(or the older `ipv6 install`). After that it solicits and should SLAAC onto
+`fdcb:0:0:2::/64`. The gallery disk ships without that optional component, so a
+fresh boot looks IPv4-only until you install it. 95 / 98 / ME / 2000 are a
+different story — no usable inbox IPv6.
+
+## …except v86's ne2k was eating the RAs
+
+Eric then reported the real XP (and Linux-on-v86) failure mode: after
+`ipv6 enable`, link-local appeared, but **no ULA**. Same shape on a v86 Linux
+guest with IPv6 on — `fe80::` yes, SLAAC no.
+
+That is not "XP can't SLAAC." Link-local does not need RAs; global/ULA does.
+The bridge was answering Router Solicitations. The frames died in v86's
+emulated NE2000:
+
+```js
+else if((this.rxcr & 8) && (data[0] & 1) === 1)
+{
+    // multicast
+    // XXX
+    return;   // ← drops every ethernet multicast frame
+}
+```
+
+IPv6 NDP rides ethernet multicast (`33:33:…` for `ff02::1` / solicited-node).
+IPv4 DHCP uses broadcast, which the same receive path accepts — so dual-stack
+looked "half working" forever. QEMU guests were fine because they use
+virtio-net, not this stub.
+
+`patches/pc-ne2k-multicast.patch` accepts multicast when AM is set; rebuild
+`libv86.js` via `vendor/v86/build.sh`.
 
 TinyEMU's prebuilt Bellard rootfs is still IPv4-only until that image is
 rebuilt with IPv6 — the host RAs reach it; the kernel just can't use them.
@@ -86,3 +112,7 @@ rebuilt with IPv6 — the host RAs reach it; the kernel just can't use them.
    `inet6` means "frames arrived; stack absent," not "RA broken."
 3. **Dual-stack is two enablements.** Turning on lwIP IPv6 and sending RAs
    does nothing for a guest built with `# CONFIG_IPV6 is not set`.
+4. **Link-local ≠ SLAAC.** `fe80::` with no ULA means the stack is up and RAs
+   are not landing — often an L2 multicast filter, not the RA builder.
+5. **IPv4 green does not prove IPv6 L2.** Broadcast ≠ multicast; ne2k's stub
+   only bit the IPv6 path.

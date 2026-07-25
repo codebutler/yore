@@ -148,7 +148,6 @@
     "js/apps/sonar/index.ts",
     "js/apps/starfield/index.ts",
     "js/apps/terminal/index.ts",
-    "js/apps/terminal/vfs-adapter.ts",
     "js/apps/tetris/audio.ts",
     "js/apps/tetris/game.ts",
     "js/apps/turing/game.ts",

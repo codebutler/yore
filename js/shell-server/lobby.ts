@@ -1,0 +1,221 @@
+// Shell-server P2P lobby — join `cb-shell`, announce serving presence, keep
+// a roster of peers offering a shell. Mirrors net-web/lobby.ts.
+
+import { getTrystero, noteActivity, SELF } from "../network/index.ts";
+import { installPresenceProtocol } from "../network/presence.ts";
+import { emit as busEmit } from "../bus.ts";
+import { loadOrCreate } from "../identity.ts";
+import { getIdentity as getNetFsIdentity } from "../net-fs/identity.ts";
+import { getServingEnabledSync } from "./config.ts";
+import {
+  ROOM,
+  APP_ID,
+  ACT_HELLO,
+  ACT_OFFER,
+  ACT_DECIDE,
+  ACT_DATA,
+  ACT_RESIZE,
+  ACT_HANGUP,
+  HEARTBEAT_MS,
+  STALE_MS,
+  PROTOCOL_VERSION,
+  type HelloPayload,
+  type OfferPayload,
+  type DecidePayload,
+  type DataPayload,
+  type ResizePayload,
+  type HangupPayload,
+} from "./protocol.ts";
+
+export const TOPIC_ROSTER_CHANGED = "cb.shellServer.roster";
+
+export type PeerTarget = string | typeof SELF | undefined;
+
+type SendFn<T> = (payload: T, target?: PeerTarget) => unknown;
+type RecvFn<T> = (handler: (payload: T, peerId: string | typeof SELF) => void) => void;
+
+interface ShellRoom {
+  makeAction<T>(name: string): [SendFn<T>, RecvFn<T>];
+  onPeerJoin(fn: (peerId: string) => void): void;
+  onPeerLeave(fn: (peerId: string) => void): void;
+  leave(): void;
+}
+
+export interface ShellActions {
+  sendOffer: SendFn<OfferPayload>;
+  recvOffer: RecvFn<OfferPayload>;
+  sendDecide: SendFn<DecidePayload>;
+  recvDecide: RecvFn<DecidePayload>;
+  sendData: SendFn<DataPayload>;
+  recvData: RecvFn<DataPayload>;
+  sendResize: SendFn<ResizePayload>;
+  recvResize: RecvFn<ResizePayload>;
+  sendHangup: SendFn<HangupPayload>;
+  recvHangup: RecvFn<HangupPayload>;
+}
+
+export interface RosterRec {
+  peerId: string;
+  hostname: string;
+  pubkey: string;
+  ts: number;
+}
+
+let room: ShellRoom | null = null;
+let actions: ShellActions | null = null;
+let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
+let presence: ReturnType<typeof installPresenceProtocol> | null = null;
+
+const roster = new Map<string, RosterRec>();
+const byPubkey = new Map<string, string>();
+
+function notify() {
+  busEmit(TOPIC_ROSTER_CHANGED);
+}
+
+export function getRoster(): RosterRec[] {
+  return Array.from(roster.values());
+}
+
+export function findPeerByPubkey(pubkey: string): string | null {
+  return byPubkey.get(pubkey) || null;
+}
+
+export function getActions(): ShellActions | null {
+  return actions;
+}
+
+export function isStarted() {
+  return room !== null;
+}
+
+export async function start() {
+  if (room) return;
+  const trystero = getTrystero();
+  room = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as ShellRoom;
+
+  const [sendOffer, recvOffer] = room.makeAction<OfferPayload>(ACT_OFFER);
+  const [sendDecide, recvDecide] = room.makeAction<DecidePayload>(ACT_DECIDE);
+  const [sendData, recvData] = room.makeAction<DataPayload>(ACT_DATA);
+  const [sendResize, recvResize] = room.makeAction<ResizePayload>(ACT_RESIZE);
+  const [sendHangup, recvHangup] = room.makeAction<HangupPayload>(ACT_HANGUP);
+  actions = {
+    sendOffer: wrapSend(sendOffer),
+    recvOffer,
+    sendDecide: wrapSend(sendDecide),
+    recvDecide,
+    sendData: wrapSend(sendData),
+    recvData,
+    sendResize: wrapSend(sendResize),
+    recvResize,
+    sendHangup: wrapSend(sendHangup),
+    recvHangup,
+  };
+
+  // One recv handler per action (Trystero keeps only the last); demux fans out.
+  const { wireP2pRecv } = await import("./p2p-wire.ts");
+  wireP2pRecv(actions);
+
+  presence = installPresenceProtocol(room, {
+    action: ACT_HELLO,
+    heartbeatMs: HEARTBEAT_MS,
+    build: async (): Promise<HelloPayload> => {
+      const sys = await loadOrCreate();
+      let hostname = "pc";
+      try {
+        hostname = (await getNetFsIdentity()).hostname || hostname;
+      } catch {
+        /* */
+      }
+      return {
+        v: PROTOCOL_VERSION,
+        hostname,
+        pubkey: sys.nostrPubkey,
+        serving: getServingEnabledSync(),
+        ts: Date.now(),
+      };
+    },
+    recv: (payload: HelloPayload, peerId: string) => {
+      noteActivity("rx");
+      handleHello(payload, peerId);
+    },
+  });
+
+  room.onPeerLeave((peerId: string) => {
+    const rec = roster.get(peerId);
+    roster.delete(peerId);
+    if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+    if (rec) notify();
+  });
+
+  staleSweepTimer = setInterval(sweepStale, STALE_MS / 2);
+}
+
+export async function broadcastHello() {
+  presence?.announce();
+}
+
+export function stop() {
+  if (presence) {
+    presence.stop();
+    presence = null;
+  }
+  if (staleSweepTimer) {
+    clearInterval(staleSweepTimer);
+    staleSweepTimer = null;
+  }
+  if (room) {
+    try {
+      room.leave();
+    } catch {
+      /* */
+    }
+  }
+  room = null;
+  actions = null;
+  roster.clear();
+  byPubkey.clear();
+  notify();
+}
+
+function handleHello(payload: HelloPayload, peerId: string) {
+  if (!payload || typeof payload !== "object") return;
+  if (payload.v !== PROTOCOL_VERSION) return;
+  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
+
+  if (payload.serving === false) {
+    const rec = roster.get(peerId);
+    if (rec) {
+      roster.delete(peerId);
+      if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      notify();
+    }
+    return;
+  }
+
+  const prev = roster.get(peerId);
+  const rec = { peerId, hostname: payload.hostname, pubkey: payload.pubkey, ts: Date.now() };
+  roster.set(peerId, rec);
+  byPubkey.set(payload.pubkey, peerId);
+  if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
+}
+
+function sweepStale() {
+  const now = Date.now();
+  let changed = false;
+  for (const [peerId, rec] of roster.entries()) {
+    if (now - rec.ts > STALE_MS) {
+      roster.delete(peerId);
+      if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      changed = true;
+    }
+  }
+  if (changed) notify();
+}
+
+function wrapSend<T>(fn: SendFn<T>): SendFn<T> {
+  return function tracedSend(payload: T, target?: PeerTarget) {
+    noteActivity("tx");
+    return fn(payload, target);
+  };
+}

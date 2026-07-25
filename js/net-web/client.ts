@@ -63,12 +63,23 @@ export function evictForPubkey(pubkey: string) {
   infoCache.delete(pubkey);
 }
 
+/**
+ * Map an app pubkey to a Trystero send target.
+ * Lobby / hello today; pubkey rendezvous may replace this later (cb6 plan M8).
+ * Returns SELF for our own key, a peerId string when known, or null if offline.
+ */
+export function resolvePeer(pubkey: string): string | typeof SELF | null {
+  const self = getIdentitySync();
+  if (self && pubkey === self.pubkey) return SELF;
+  return findPeerByPubkey(pubkey);
+}
+
 function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
   // A request addressed to our own pubkey routes to the network layer's
   // SELF target, which loops it back to our own host handler — the full
   // req→serve→resp path a peer would take, no special-case here.
-  const self: { pubkey: string } | null = getIdentitySync();
-  const target = self && pubkey === self.pubkey ? SELF : findPeerByPubkey(pubkey);
+  // resolvePeer is the swappable seam (lobby today; pubkey rendezvous later).
+  const target = resolvePeer(pubkey);
   if (!target) return Promise.resolve({ ok: false, error: "EOFFLINE" });
   const actions = getActions();
   if (!actions) return Promise.resolve({ ok: false, error: "EOFFLINE" });

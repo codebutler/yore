@@ -1,8 +1,41 @@
 // dns.ts — resolve name-<fullkey>.<zone> / <fullkey>.pk.<zone> → AAAA.
 // No roster: the key is in the label.
 
-import { toIpv6, pubkeyFromDnsLabel } from "../cb6-addr.ts";
+import { toIpv6, pubkeyFromDnsLabel, normalizePubkeyHex } from "../cb6-addr.ts";
 import { bindingForDnsZone, listProxyDnsZones } from "./registry.ts";
+
+/**
+ * Guest-facing http URL for a key-addressed node (Settings / share sheet).
+ * Form: `http://{name}-{fullkey}.{zone}/` — name is display-only; the trailing
+ * 32-hex key is identity. Truncates the display name so the DNS label stays
+ * ≤ 63 octets.
+ */
+export function formatProxyNodeUrl(opts: {
+  hostname: string;
+  pubkey: string;
+  zone: string;
+}): string {
+  const key = normalizePubkeyHex(opts.pubkey);
+  const zone = String(opts.zone || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\.$/, "");
+  if (!zone) throw new Error("formatProxyNodeUrl: zone required");
+
+  let name = String(opts.hostname || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  // DNS label max 63: leave room for "-" + 32-hex key.
+  const maxName = 63 - 1 - 32;
+  if (name.length > maxName) {
+    name = name.slice(0, maxName).replace(/-+$/, "");
+  }
+  if (!name) return `http://${key}.pk.${zone}/`;
+  return `http://${name}-${key}.${zone}/`;
+}
 
 export interface DnsAnswer {
   type: "AAAA";

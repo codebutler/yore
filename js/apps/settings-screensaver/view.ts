@@ -135,13 +135,13 @@ function screensaverView(
   const poolSection = new Box()
     .flexCol()
     .gap(6)
-    .child(new Label().upper().letterSpacing(0.06).size(11).opacity(0.6).text("Screen savers"))
+    .child(new Label().upper().letterSpacing(0.06).size(14).opacity(0.6).text("Screen savers"))
     .child(pool)
     .child(
       new Label()
         .color(accent(0.9))
         .opacity(0.85)
-        .size(12)
+        .size(16)
         .text("Enable at least one saver to run when idle.")
         .bindVisible(computed(() => !anyEnabled.get())),
     );
@@ -183,7 +183,7 @@ function screensaverView(
     .gap(14)
     .padY(12)
     .padX(14)
-    .size(13)
+    .size(16)
     .minW(300)
     .color(fg(0.9))
     .child(poolSection)

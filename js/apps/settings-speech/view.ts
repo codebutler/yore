@@ -154,7 +154,7 @@ function speechView(
         new Box()
           .flexRow()
           .justify("between")
-          .size(12)
+          .size(16)
           .opacity(0.65)
           .child(new Span().text("Slower"))
           .child(new Span().text("Default"))
@@ -171,7 +171,7 @@ function speechView(
   };
 
   const alertsIntro = new Label()
-    .size(12)
+    .size(16)
     .opacity(0.75)
     .text(
       "The Talking Alerts option allows alerts to be announced by speaking a phrase and/or the alert text.",
@@ -215,7 +215,7 @@ function speechView(
   const delayTicks = new Box()
     .flexRow()
     .justify("between")
-    .size(12)
+    .size(16)
     .opacity(0.65)
     .children(DELAY_STEPS.map((s) => new Span().text(String(s))));
 
@@ -231,7 +231,7 @@ function speechView(
         .gap(2)
         .child(delaySlider)
         .child(delayTicks)
-        .child(new Label().size(12).opacity(0.65).align("center").text("Seconds")),
+        .child(new Label().size(16).opacity(0.65).align("center").text("Seconds")),
     )
     .child(
       speakerButton(() => {
@@ -282,7 +282,7 @@ function speechView(
     .gap(10)
     .padY(12)
     .padX(14)
-    .size(13)
+    .size(16)
     // Wide enough for the Talking Alerts page (its intro copy wraps), so
     // switching Options pages doesn't resize the (shrink-to-fit, noResize)
     // window.

@@ -42,7 +42,8 @@ import {
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_VNET_STATE } from "../../vnet/index.ts";
-import { APPS } from "../../app-registry.ts";
+import { formatProxyNodeUrl, listProxyDnsZones } from "../../vnet/proxy/index.ts";
+import { getIdentity } from "../../net-fs/identity.ts";
 import {
   loadFields,
   saveFields,
@@ -129,7 +130,7 @@ class IpInput {
       .focusWithin((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
     this.octets = [0, 1, 2, 3].map((i) =>
       new Input({ bare: true })
-        .size(12)
+        .size(16)
         .color(fg(0.95))
         .bg("transparent")
         .borderNone()
@@ -156,7 +157,7 @@ class IpInput {
     this.octets.forEach((inp, i) => {
       this.root.child(inp);
       if (i < 3) {
-        this.root.child(new Span().size(12).color(fg(0.6)).padY(0).padX(1).noSelect().text("."));
+        this.root.child(new Span().size(16).color(fg(0.6)).padY(0).padX(1).noSelect().text("."));
       }
     });
     this.setValue(initial || "");
@@ -196,7 +197,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const dhcpEndInput = new IpInput("0.0.0.0");
   const ip6Input = new Input()
     .placeholder("fdcb:0:0:2::1")
-    .size(12)
+    .size(16)
     .color(fg(0.95))
     .bg("var(--bg-input)")
     .border(accent(0.4))
@@ -207,7 +208,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
   const prefix6Input = new Input()
     .placeholder("64")
-    .size(12)
+    .size(16)
     .color(fg(0.95))
     .bg("var(--bg-input)")
     .border(accent(0.4))
@@ -231,7 +232,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .m(0)
       .flexCol()
       .gap(4)
-      .child(new Legend().size(11).color(fg(0.7)).padY(0).padX(4).text(caption));
+      .child(new Legend().size(14).color(fg(0.7)).padY(0).padX(4).text(caption));
   }
 
   /** Checkbox row used for router features (DHCP server, RA). */
@@ -241,7 +242,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .gap(7)
       .cursor("pointer")
       .child(box)
-      .child(new Span().size(12).text(label));
+      .child(new Span().size(16).text(label));
   }
 
   /** Two-column aligned-rows grid. */
@@ -251,8 +252,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     for (const [labelText, inputW] of rows) {
       // Grid's implicit column-stretch (the classic layout) has no flexbox
       // equivalent by default — grow() reproduces it explicitly.
-      const row = new FormRow(labelText, inputW.grow(), { labelWidth: 160, gap: 6 });
-      row.labelWidget.size(12).color(fg(0.8)).nowrap();
+      const row = new FormRow(labelText, inputW.grow(), { labelWidth: 180, gap: 6 });
+      row.labelWidget.size(16).color(fg(0.8)).nowrap();
       grid.child(row);
     }
     return grid;
@@ -260,7 +261,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   // The standard tinted secondary face (Button.tint()).
   function snBtn(label: string, onClick: () => void): Button {
-    return new Button(label).tint().nowrap().onClick(onClick);
+    // tint() defaults to 13px; match the panel body (14) so footer actions
+    // aren't a step smaller than the form they confirm.
+    return new Button(label).tint().size(16).nowrap().onClick(onClick);
   }
 
   // ── widget ↔ form-field marshaling ──
@@ -313,6 +316,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     validation.set("");
     saveStatus.set("");
     renderStatus();
+    void refreshNodeUrl();
   }
 
   function renderStatus(): void {
@@ -398,7 +402,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .rows(3)
     .spellcheck(false)
     .placeholder("gateway.internal=10.0.2.1")
-    .size(12)
+    .size(16)
     .color(fg(0.95))
     .bg(accent(0.06))
     .border(accent(0.3))
@@ -426,7 +430,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     (p) =>
       p === PORTS_EMPTY
         ? new Span()
-            .size(12)
+            .size(16)
             .opacity(0.55)
             .italic()
             .bindText(
@@ -435,7 +439,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         : new Box()
             .flexRow()
             .gap(5)
-            .size(12)
+            .size(16)
             .padY(1)
             .padX(3)
             .child(new Icon("server").w(14).h(14).opacity(0.7))
@@ -445,7 +449,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             // old silent no-network.
             .child(
               new Span()
-                .size(11)
+                .size(14)
                 .italic()
                 .opacity(0.65)
                 .text(p.waiting ? "— waiting for a network slot" : ""),
@@ -466,7 +470,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     (svc) =>
       svc === SERVICES_EMPTY
         ? new Span()
-            .size(12)
+            .size(16)
             .opacity(0.55)
             .italic()
             .bindText(
@@ -477,7 +481,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         : new Box()
             .flexRow()
             .gap(5)
-            .size(12)
+            .size(16)
             .padY(1)
             .padX(3)
             .child(new Icon("cloud-server").w(14).h(14).opacity(0.7))
@@ -485,7 +489,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .child(new Span().opacity(0.65).text(`gateway :${svc.port}`))
             .child(
               new Span()
-                .size(11)
+                .size(14)
                 .italic()
                 .color(svc.listening ? accent(0.9) : fg(0.5))
                 .text(svc.listening ? "listening" : "not listening"),
@@ -495,89 +499,73 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .gap(2)
     .minH(16);
 
-  // P2P proxy (cb6): manifest-driven bindings under fdcb:0:9::/48 — guests
-  // curl peer Surf etc. via name-<fullkey>.zone; not gateway-local services.
-  type Cb6Row = {
-    appId: string;
-    label: string;
-    identity: string;
-    ports: string;
-    dnsZone: string;
-  };
-  const CB6_EMPTY: Cb6Row = {
-    appId: "\0empty",
-    label: "",
-    identity: "",
-    ports: "",
-    dnsZone: "",
-  };
-  function groupCb6Bindings(bindings: VnetCb6Binding[]): Cb6Row[] {
-    const byApp = new Map<string, Cb6Row>();
-    for (const b of bindings) {
-      let row = byApp.get(b.appId);
-      if (!row) {
-        row = {
-          appId: b.appId,
-          label: APPS[b.appId]?.label || b.appId,
-          identity: b.identity,
-          ports: "",
-          dnsZone: b.dnsZone || "—",
-        };
-        byApp.set(b.appId, row);
-      }
-      const portBit = `${b.protocol} :${b.port}`;
-      row.ports = row.ports ? `${row.ports}, ${portBit}` : portBit;
-      if (b.dnsZone) row.dnsZone = b.dnsZone;
+  // P2P proxy (cb6): show this node's guest URL — not internal binding
+  // jargon (ports / identity codes). Guests curl name-<fullkey>.zone.
+  const nodeUrl = signal("");
+  const nodeUrlHint = signal("Loading…");
+  // Wrapping text (not a single-line input) so the full name-<key>.zone URL
+  // stays readable; Copy owns the clipboard path.
+  const nodeUrlLabel = new Span()
+    .size(16)
+    .grow()
+    .minW(0)
+    .wordBreak("break-all")
+    .bindText(computed(() => nodeUrl.get() || "—"));
+  const copyNodeBtn = new Button("Copy")
+    .tint()
+    .nowrap()
+    .bindDisabled(computed(() => !nodeUrl.get()))
+    .onClick(() => void onCopyNodeUrl());
+
+  async function refreshNodeUrl(): Promise<void> {
+    const zone =
+      listProxyDnsZones()[0] ||
+      (vstatus.get().cb6?.bindings ?? []).find((b) => b.dnsZone)?.dnsZone ||
+      null;
+    if (!zone) {
+      nodeUrl.set("");
+      nodeUrlHint.set(
+        vstatus.get().enabled
+          ? "No guest P2P services are available."
+          : "Enable the virtual network to use P2P proxy URLs.",
+      );
+      return;
     }
-    return [...byApp.values()];
+    try {
+      const id = await getIdentity();
+      const url = formatProxyNodeUrl({
+        hostname: id.hostname,
+        pubkey: id.pubkey,
+        zone,
+      });
+      nodeUrl.set(url);
+      nodeUrlHint.set(
+        vstatus.get().enabled
+          ? "Paste into a guest browser (Linux, Machines) to open this desktop's Surf site. The name is just a label — the hex key identifies the machine."
+          : "Enable the virtual network so guests can resolve this URL.",
+      );
+    } catch (e) {
+      nodeUrl.set("");
+      nodeUrlHint.set("Identity unavailable.");
+      console.warn("[settings-network] node url:", e);
+    }
   }
-  const cb6List = each(
-    computed(() => {
-      const rows = groupCb6Bindings(vstatus.get().cb6?.bindings ?? []);
-      return rows.length ? rows : [CB6_EMPTY];
-    }),
-    (row) =>
-      row === CB6_EMPTY
-        ? new Span()
-            .size(12)
-            .opacity(0.55)
-            .italic()
-            .bindText(
-              computed(() =>
-                vstatus.get().enabled
-                  ? "No P2P proxy bindings (no app declared proxy:)."
-                  : "Network offline.",
-              ),
-            )
-        : new Box()
-            .flexRow()
-            .gap(5)
-            .size(12)
-            .padY(1)
-            .padX(3)
-            .child(new Icon("globe").w(14).h(14).opacity(0.7))
-            .child(new Span().text(row.label))
-            .child(new Span().opacity(0.65).text(row.ports))
-            .child(new Span().opacity(0.65).text(row.dnsZone))
-            .child(new Span().size(11).opacity(0.55).text(`(${row.identity})`))
-            .child(
-              new Span()
-                .size(11)
-                .italic()
-                .color(vstatus.get().cb6?.enabled ? accent(0.9) : fg(0.5))
-                .bindText(
-                  computed(() => {
-                    const c = vstatus.get().cb6;
-                    if (!c?.enabled) return "idle";
-                    const n = c.activeConnections;
-                    return n > 0 ? `active (${n})` : "ready";
-                  }),
-                ),
-            ),
-  )
-    .flexCol()
-    .gap(2)
-    .minH(16);
+
+  async function onCopyNodeUrl(): Promise<void> {
+    const url = nodeUrl.get();
+    if (!url) return;
+    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    try {
+      await nav.clipboard?.writeText(url);
+    } catch (e) {
+      console.warn("[settings-network] clipboard:", e);
+      return;
+    }
+    copyNodeBtn.text("Copied!").disabled(true);
+    setTimeout(() => {
+      copyNodeBtn.text("Copy").disabled(!nodeUrl.get());
+    }, 1200);
+  }
 
   const LEASES_EMPTY: VnetLease = { ip: "\0empty", mac: "" };
   const leasesTbody = each(
@@ -626,14 +614,14 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const leasesTable = new Table()
     .wFull()
     .borderCollapse()
-    .size(12)
+    .size(16)
     .child(
       new TableHead().child(
         new TableRow().children(
           ["IP", "MAC", "Hostname"].map((col) =>
             new TableHeaderCell()
               .align("left")
-              .size(11)
+              .size(14)
               .opacity(0.6)
               .weight(400)
               .borderBottom(accent(0.2))
@@ -666,7 +654,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             ["End address:", dhcpEndInput.root],
           ]),
         )
-        .child(new Label().size(11).opacity(0.6).mT(4).text("Leases"))
+        .child(new Label().size(14).opacity(0.6).mT(4).text("Leases"))
         .child(leasesTable),
     )
     .child(
@@ -674,7 +662,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .child(checkRow(raCheck, "Enable Router Advertisements"))
         .child(
           new Span()
-            .size(11)
+            .size(14)
             .color(fg(0.55))
             .mT(2)
             .text(
@@ -686,21 +674,21 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .child(
       groupBox("Host services")
         .child(servicesList)
-        .child(new Label().size(11).opacity(0.6).mT(4).text("Ports"))
+        .child(new Label().size(14).opacity(0.6).mT(4).text("Ports"))
         .child(portsList),
     )
     .child(
       groupBox("P2P proxy")
-        .child(cb6List)
+        .child(new Label().size(14).opacity(0.6).text("This node"))
         .child(
-          new Span()
-            .size(11)
-            .color(fg(0.55))
-            .mT(2)
-            .text(
-              "Guests reach key-addressed peers under fdcb:0:9::/48 (e.g. http://name-<fullkey>.surf.internal/). Name is display-only; the 32-hex key is identity.",
-            ),
-        ),
+          new Box()
+            .flexRow()
+            .gap(8)
+            .items("start")
+            .child(nodeUrlLabel)
+            .child(copyNodeBtn.flexNone()),
+        )
+        .child(new Span().size(14).color(fg(0.55)).mT(2).bindText(nodeUrlHint)),
     );
 
   // ── Internet tab (wan0 Wisp uplink) ──
@@ -807,7 +795,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .child(new Dot(8).bindColor(computed(() => (udpCap.get().ok ? success(1) : warn(1)))))
             .child(
               new Span()
-                .size(11)
+                .size(14)
                 .color(fg(0.7))
                 .bindText(computed(() => udpCap.get().text)),
             ),
@@ -821,7 +809,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         )
         .child(
           new Span()
-            .size(11)
+            .size(14)
             .color(fg(0.6))
             .mT(2)
             .bindText(providerNote)
@@ -829,7 +817,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         )
         .child(
           new Notice("info")
-            .size(11)
+            .size(14)
             .padY(4)
             .padX(8)
             .mT(2)
@@ -846,11 +834,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .gap(7)
             .items("center")
             .child(new Dot(9).bindColor(wanDotColor))
-            .child(new Span().size(12).color(fg(0.85)).bindText(wanStatusText)),
+            .child(new Span().size(16).color(fg(0.85)).bindText(wanStatusText)),
         )
         .child(
           new Span()
-            .size(11)
+            .size(14)
             .color(accent(0.9))
             .mT(2)
             .bindText(wanError)
@@ -873,7 +861,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       // left + tint); size/padding/grow stay per-caller layout overrides.
       new Notice("info")
         .color(accent(1))
-        .size(11)
+        .size(14)
         .padY(2)
         .padX(6)
         .grow()
@@ -883,7 +871,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(
       new Span()
-        .size(11)
+        .size(14)
         .opacity(0.75)
         .color(accent(0.9))
         .grow()
@@ -923,7 +911,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .title("TCP/IP")
     .fill()
     .clip()
-    .size(13)
+    .size(16)
     .color(fg(0.9))
     .child(
       new Tabs(
@@ -945,7 +933,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .child(btnRow)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 
-  onCleanup(on(TOPIC_VNET_STATE, () => renderStatus()));
+  onCleanup(
+    on(TOPIC_VNET_STATE, () => {
+      renderStatus();
+      void refreshNodeUrl();
+    }),
+  );
   refresh();
 
   return { root, refresh };

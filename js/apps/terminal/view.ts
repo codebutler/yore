@@ -1,6 +1,7 @@
 // view.ts — the Terminal window chrome as toolkit widgets: the tab strip (an
 // `each()` row of tab widgets over the store's reactive tab list, each with a
-// glyph + live-title label + close affordance) and a "+" button, above ONE
+// glyph + live-title label + close affordance; drag-reorderable via the shared
+// toolkit `.reorderable()` / `.reorderItem()` pair) and a "+" button, above ONE
 // `.hostEl()` panes host that terminal-window.ts (the DOM driver) fills with the
 // per-tab renderer screens. Zero app CSS — fluent widget styles + token colors
 // only. The heavy half (renderers, WASI sessions, keyboard, focus, gutter) lives
@@ -65,6 +66,8 @@ export function buildTerminalView(
       .hover((s) => s.opacity(1).bg(fg(0.15)))
       .attr("tabindex", "-1")
       .attr("aria-label", "Close tab")
+      // Opt out of the tab's HTML5 drag so a press on close never lifts it.
+      .noDrag()
       .child(new Icon("close").size(12))
       // pointerdown (not click) so the tab isn't activated first.
       .on("pointerdown", (e) => {
@@ -75,6 +78,7 @@ export function buildTerminalView(
 
     const provider = providerById(tab.shell);
     return new Box()
+      .reorderItem(tab.id)
       .flexRow()
       .gap(6)
       .padL(10)
@@ -95,8 +99,17 @@ export function buildTerminalView(
 
   // The tab strip: an each()-driven row of tab widgets that grows to fill, with
   // the "+" button pinned at its right. items("stretch") so tabs fill the bar
-  // height and their right dividers run full-height.
-  const tabsHost = new Box().flexRow().grow().minW(0).clip();
+  // height and their right dividers run full-height. reorderable() wires the
+  // shared toolkit drag-reorder (sdk/gui/drag-reorder.ts) so other apps' tab
+  // strips can reuse the same host/item pair.
+  const tabsHost = new Box()
+    .flexRow()
+    .grow()
+    .minW(0)
+    .clip()
+    .reorderable({
+      onReorder: (srcId, targetId, after) => store.reorderTab(srcId, targetId, after),
+    });
   each(store.tabs, renderTab, tabsHost);
 
   const newBtn = new GhostButton()

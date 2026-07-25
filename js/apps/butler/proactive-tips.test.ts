@@ -15,7 +15,7 @@ function base(over: Partial<AwarenessSnapshot> = {}): AwarenessSnapshot {
     calendar: { eventsToday: 0, nextEvent: null },
     tasks: { dueToday: 0 },
     network: "online",
-    idleMs: 20_000,
+    idleMs: 8_000,
     screensaver: false,
     modalOpen: false,
     updatedAt: Date.now(),
@@ -38,7 +38,7 @@ test("gateReason blocks gaming / screensaver / cooldown", () => {
     gateReason(base(), { mode: "tips", busy: false, lastFireAt: Date.now(), now: Date.now() }),
   ).toBe("cooldown");
   expect(gateReason(base(), { mode: "off", busy: false, lastFireAt: 0 })).toBe("off");
-  expect(gateReason(base({ idleMs: 1000 }), { mode: "tips", busy: false, lastFireAt: 0 })).toBe(
+  expect(gateReason(base({ idleMs: 500 }), { mode: "tips", busy: false, lastFireAt: 0 })).toBe(
     "idle",
   );
   expect(gateReason(base(), { mode: "tips", busy: false, lastFireAt: 0 })).toBe("ok");
@@ -129,7 +129,7 @@ test("doc-getting-started matches short focused Text buffer", () => {
         text: "hello there",
         selection: null,
       },
-      idleMs: 20_000,
+      idleMs: 8_000,
     }),
   );
   expect(tip?.id).toBe("doc-getting-started");

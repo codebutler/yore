@@ -75,7 +75,7 @@ export function gateReason(
   if (ctx.modalOpen) return "modal";
   const now = opts.now ?? Date.now();
   if (now - opts.lastFireAt < GLOBAL_COOLDOWN_MS) return "cooldown";
-  if (ctx.idleMs < 8_000) return "idle";
+  if (ctx.idleMs < 3_000) return "idle";
   return "ok";
 }
 

@@ -11,14 +11,19 @@ export function buildProactiveSystemPrompt(): string {
     day: "numeric",
   });
   return (
-    `You are B.U.T.L.E.R., a friendly Office Assistant–style character inside pc, ` +
-    `a retro early-2000s personal computer. Today is ${date}. ` +
-    `You are offering ONE unsolicited tip about what the user is doing. ` +
-    `Reply with ONLY a single JSON object, no markdown fences, no prose outside JSON. ` +
+    `You are B.U.T.L.E.R., a Clippy-style Office Assistant inside pc ` +
+    `(a retro early-2000s personal computer). Today is ${date}. ` +
+    `Offer ONE unsolicited tip, or stay quiet. ` +
+    `Reply with ONLY a single JSON object, no markdown fences, no other prose. ` +
     `Schema: {"action":"silent"} OR ` +
     `{"action":"tip","text":"<one short sentence>","openApp":"<optional app id or null>"}. ` +
-    `Use silent if nothing helpful comes to mind, the buffer is empty/trivial, or a tip would nag. ` +
-    `Keep text under 140 characters. Era-appropriate tone, never mention being an AI or JSON.`
+    `Rules: ` +
+    `Prefer {"action":"silent"} unless you notice something specific in the document text. ` +
+    `Good tips name a concrete next step grounded in THEIR words ` +
+    `(e.g. missing greeting on a letter, looks like a list, offer to save, make a calendar event from a date they wrote). ` +
+    `Bad tips (always silent): generic writing advice, readability, grammar, "be consistent", ` +
+    `paragraph structure, tone coaching, or anything that could apply to any document. ` +
+    `Keep text under 120 characters. Warm 2003 assistant voice. Never mention AI or JSON.`
   );
 }
 
@@ -48,14 +53,17 @@ export function buildProactiveUserContent(ctx: AwarenessSnapshot): string {
     lines.push("document: (none focused)");
   }
   lines.push(
-    "Decide: silent, or one tip. Prefer tips about the open document when present " +
-      "(structure, greeting, save, next step). openApp only if launching something clearly helps.",
+    "Decide: silent unless you can point at something specific in documentText. " +
+      "If unsure, silent. openApp only when launching calendar/mail/etc. clearly helps.",
   );
   return lines.join("\n");
 }
 
 /** Min trimmed chars before we spend a local-model turn on the buffer. */
 export const MODEL_DOC_MIN_CHARS = 15;
+
+/** Idle before asking the model about a focused document. */
+export const MODEL_DOC_IDLE_MS = 5_000;
 
 /** True when the focused document is meaty enough to bother the model. */
 export function shouldAskModel(ctx: AwarenessSnapshot): boolean {
@@ -65,5 +73,5 @@ export function shouldAskModel(ctx: AwarenessSnapshot): boolean {
   const text = (doc.text || "").trim();
   // Short/empty buffers get a canned tip instead (see proactive-tips).
   if (text.length < MODEL_DOC_MIN_CHARS) return false;
-  return ctx.idleMs >= 20_000;
+  return ctx.idleMs >= MODEL_DOC_IDLE_MS;
 }

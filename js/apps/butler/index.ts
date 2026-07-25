@@ -218,7 +218,11 @@ export function create() {
     if (tip.animation) await driver?.play(tip.animation);
     const prefs = store.loadPrefs();
     const speak = tip.speak !== false && prefs.proactiveVoice !== false && store.voiceOn();
-    const line = `${tip.text} (Click me for Yes, Esc for No.)`;
+    // Only offer Yes when there is something to do — advice-only tips are Esc/dismiss.
+    const line =
+      tip.action.kind === "none"
+        ? `${tip.text} (Esc to dismiss.)`
+        : `${tip.text} (Click me for Yes, Esc for No.)`;
     if (speak) await driver?.speak(line);
     else await driver?.think(line);
   }

@@ -36,7 +36,7 @@ const NETWORKED_APPS = new Set(["mail", "buzz", "chirp", "beacon", "cards", "sur
 export const CANNED_TIPS: CannedTip[] = [
   {
     id: "meeting-soon",
-    idleMs: 8_000,
+    idleMs: 3_000,
     cooldownMs: 30 * 60_000,
     match: (ctx) => {
       const next = ctx.calendar.nextEvent;
@@ -55,7 +55,7 @@ export const CANNED_TIPS: CannedTip[] = [
   },
   {
     id: "offline-networked",
-    idleMs: 12_000,
+    idleMs: 4_000,
     cooldownMs: 20 * 60_000,
     once: true,
     match: (ctx) => {
@@ -75,7 +75,7 @@ export const CANNED_TIPS: CannedTip[] = [
   // is visible without waiting on WebLLM. Meaty buffers go to the model path.
   {
     id: "doc-getting-started",
-    idleMs: 18_000,
+    idleMs: 4_000,
     cooldownMs: 12 * 60_000,
     match: (ctx) => {
       const doc = ctx.document;

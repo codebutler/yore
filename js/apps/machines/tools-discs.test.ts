@@ -22,5 +22,5 @@ test("tools disc ids and labels are unique", () => {
 
 test("the expected upstream tools discs are offered", () => {
   const ids = TOOLS_DISCS.map((d) => d.pkgId).sort();
-  expect(ids).toEqual(["spice-guest-tools", "virtio-win"]);
+  expect(ids).toEqual(["spice-guest-tools", "virtio-win", "vmware-tools"]);
 });

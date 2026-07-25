@@ -14,6 +14,16 @@ test("getPackage throws on unknown id", () => {
   expect(() => getPackage("nope")).toThrow();
 });
 
+test("vmware-tools is a channel ISO package for Machines guest tools", () => {
+  const e = getPackage("vmware-tools");
+  expect(e.title).toBe("VMware Tools for Windows");
+  expect(e.isoName).toBe("vmware-tools.iso");
+  expect(e.channel).toBe(true);
+  expect(e.url).toBe("https://pc-previews.eric-c6b.workers.dev/packages/vmware-tools/1.iso");
+  expect(e.sha256).toMatch(/^[0-9a-f]{64}$/);
+  expect(e.bytes).toBe(0);
+});
+
 test("files-kind packages carry a manifest thunk and size, and no iso fields", () => {
   const files = listPackages().filter((p) => p.kind === "files");
   expect(files.length).toBeGreaterThan(0);

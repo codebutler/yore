@@ -12,6 +12,8 @@
 // DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
 
+import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
+
 /**
  * Wrap `canvas` in a centering letterbox and mount it into `container`
  * (vm-view's screen host). Returns the wrapper element.
@@ -33,6 +35,9 @@ export function mountGuestScreen(container: HTMLElement, canvas: HTMLCanvasEleme
     maxHeight: "100%",
     imageRendering: "pixelated",
   });
+  // Host Start-menu shortcuts (Meta tap / Ctrl+Esc) must yield while this
+  // canvas holds keyboard focus — see isInputCaptured() in input-capture.ts.
+  canvas.setAttribute(ATTR_CAPTURE_INPUT, "");
   screen.appendChild(canvas);
   container.appendChild(screen);
   return screen;

@@ -24,6 +24,7 @@
 // of a Cmd+Tab) gets a chance to land and cancel the tap.
 
 import { emit as busEmit, property as busProperty } from "./bus.ts";
+import { isInputCaptured } from "./input-capture.ts";
 
 const MAX_HOLD_MS = 500;
 const DEFER_MS = 80;
@@ -40,7 +41,7 @@ const saverActive = busProperty("cb.screensaver.active", false);
 let metaDownAt = 0; // 0 = not currently held
 let lastNonMetaAt = 0;
 let blurAt = 0;
-let suppressTap = false; // saver was up at Meta-down → that press only woke it
+let suppressTap = false; // saver / guest capture at Meta-down → no Start tap
 
 window.addEventListener(
   "keydown",
@@ -50,7 +51,9 @@ window.addEventListener(
         metaDownAt = performance.now();
         // If the saver/lock is up, this Meta press is the keystroke that
         // dismisses it — don't ALSO fire a Start-menu tap on keyup.
-        suppressTap = saverActive.get();
+        // Same for a Machines (etc.) guest that already owns the keyboard:
+        // the Win/Cmd key is for the guest, not the host Start menu.
+        suppressTap = saverActive.get() || isInputCaptured();
       }
       return;
     }
@@ -79,11 +82,14 @@ window.addEventListener(
     if (e.altKey || e.ctrlKey || e.shiftKey) return;
     const t = document.activeElement as HTMLElement | null;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    if (isInputCaptured()) return;
     // Defer briefly to catch a late blur (Cmd+Tab on macOS dispatches
     // the Cmd keyup BEFORE the blur — by ~10ms).
     setTimeout(() => {
       if (blurAt >= upAt - 5) return;
       if (lastNonMetaAt >= upAt - 5) return;
+      // Re-check: pointer lock / canvas focus may have landed during defer.
+      if (isInputCaptured()) return;
       busEmit(TOPIC_META_TAP);
     }, DEFER_MS);
   },

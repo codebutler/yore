@@ -64,7 +64,16 @@ const DEVICE_ACTIVITY_KF = keyframes("machines-device-activity", {
 export type MachineDeviceKind = "hdd" | "cdrom" | "network" | "usb" | "audio" | "floppy";
 export interface MachineDevice {
   kind: MachineDeviceKind;
+  id?: string;
   label?: string;
+}
+export type DeviceActivityKey = {
+  kind: MachineDeviceKind;
+  id?: string;
+};
+
+function activityGenKey(kind: MachineDeviceKind, id?: string): string {
+  return id ? `${kind}:${id}` : `${kind}:`;
 }
 
 export interface VmViewHandle {
@@ -88,9 +97,11 @@ export interface VmViewHandle {
   /** The current unterminated monitor line (the readline "(qemu) " prompt /
    *  mid-echo input). Rendered as the live bottom line of the console. */
   monitorPartial: Signal<string>;
-  /** Flash the status-bar LED for `kind` (VirtualBox-style activity). Wired
-   *  by index.ts from the backend's `onActivity` channel. */
-  noteActivity: (kind: MachineDeviceKind) => void;
+  /** Flash the status-bar LED for an activity key (VirtualBox-style). Wired
+   *  by index.ts from the backend's `onActivity` channel. When `id` is set,
+   *  only the matching device glyph flashes; otherwise every glyph of that
+   *  kind flashes (single-device backends). */
+  noteActivity: (key: DeviceActivityKey) => void;
   /** Opaque host element (see `Widget.hostEl`) — dom-host.js mounts the
    *  backend's guest screen (a `<canvas>` etc.) into this. Never read/cast
    *  in .ts app code — pass straight through to dom-host.js. */
@@ -149,30 +160,35 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   const monitorLines = signal<string[]>([]);
   const monitorPartial = signal("");
   const monitorOpen = signal(false);
-  // Per-kind generation counters — bumping one flashes every indicator of
-  // that kind. Kept as a signal so bindWidget-rebuilt glyphs re-arm their
-  // effects against the latest counts without the host holding Icon refs.
-  const activityGen = signal<Partial<Record<MachineDeviceKind, number>>>({});
-  function noteActivity(kind: MachineDeviceKind): void {
+  // Per-device generation counters — bumping one flashes the matching
+  // indicator. Keyed by `${kind}:${id ?? ""}` so dual-HDD guests (root vs
+  // pcvfs) don't cross-flash. A pulse with no id bumps the bare `${kind}:`
+  // key, which every glyph of that kind also watches (kind-wide flash).
+  const activityGen = signal<Record<string, number>>({});
+  function noteActivity(key: DeviceActivityKey): void {
+    const k = activityGenKey(key.kind, key.id);
     const cur = activityGen.get();
-    activityGen.set({ ...cur, [kind]: (cur[kind] ?? 0) + 1 });
+    activityGen.set({ ...cur, [k]: (cur[k] ?? 0) + 1 });
   }
-  function armActivityFlash(kind: MachineDeviceKind, icon: Icon): void {
-    // IMPORTANT: do not read activityGen outside this effect — a read during
-    // bindWidget's render would subscribe the whole device cluster to every
-    // pulse, rebuild the glyphs, and skip the flash (n === last on arm).
-    let last: number | null = null;
+  function armActivityFlash(dev: MachineDevice, icon: Icon): void {
+    // Watch this device's key, and the bare kind key so pulse(kind) with no
+    // id still flashes every glyph of that kind. IMPORTANT: do not read
+    // activityGen outside this effect — a read during bindWidget's render
+    // would subscribe the whole cluster to every pulse and skip the flash.
+    const specific = activityGenKey(dev.kind, dev.id);
+    const bare = activityGenKey(dev.kind);
+    let lastSpecific: number | null = null;
+    let lastBare: number | null = null;
     icon.own(
       effect(() => {
-        const n = activityGen.get()[kind] ?? 0;
-        if (last === null) {
-          last = n;
-          return;
-        }
-        if (n === last) return;
-        last = n;
-        // play() clears itself on animationend; mock/backends throttle so
-        // pulses rarely overlap the 220ms window.
+        const gen = activityGen.get();
+        const nSpec = gen[specific] ?? 0;
+        const nBare = gen[bare] ?? 0;
+        const specBump = lastSpecific !== null && nSpec !== lastSpecific;
+        const bareBump = lastBare !== null && nBare !== lastBare;
+        lastSpecific = nSpec;
+        lastBare = nBare;
+        if (!specBump && !bareBump) return;
         icon.play(DEVICE_ACTIVITY_KF, { ms: 220, ease: "ease-out" });
       }),
     );
@@ -287,7 +303,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   // the backend pulses activity for this kind.
   function indicator(dev: MachineDevice): Widget {
     const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
-    armActivityFlash(dev.kind, icon);
+    armActivityFlash(dev, icon);
     return new Span()
       .inlineFlex()
       .items("center")
@@ -318,7 +334,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
       });
     };
     const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
-    armActivityFlash(dev.kind, icon);
+    armActivityFlash(dev, icon);
     return new Span()
       .inlineFlex()
       .items("center")

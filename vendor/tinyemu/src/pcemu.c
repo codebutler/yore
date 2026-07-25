@@ -39,6 +39,8 @@ extern void console_get_size(int *pw, int *ph);
 /* guest → host: a frame the emulated NIC wants to transmit. Set as the
    EthernetDevice's write_packet; pclib.js forwards it to the worker. */
 extern void net_recv_packet(EthernetDevice *bs, const uint8_t *buf, int len);
+/* guest → host: virtio-block rootfs activity (status-bar HDD LED). */
+extern void pc_disk_activity(void);
 /* provided by the virtio-9p-proxy patch (virtio.c): forget the raw-9P proxy
    device so late host replies drop instead of touching a dead machine. */
 extern void pc_9p_proxy_detach(void);
@@ -129,6 +131,7 @@ static int bf_read_async(BlockDevice *bs, uint64_t sector_num, uint8_t *buf,
     int i;
     if (!bf->f)
         return -1;
+    pc_disk_activity();
     for (i = 0; i < n; i++) {
         if (bf->sector_table[sector_num]) {
             memcpy(buf, bf->sector_table[sector_num], SECTOR_SIZE);
@@ -155,6 +158,7 @@ static int bf_write_async(BlockDevice *bs, uint64_t sector_num,
        so a reset re-reads a clean disk. */
     if ((int64_t)(sector_num + n) > bf->nb_sectors)
         return -1;
+    pc_disk_activity();
     for (i = 0; i < n; i++) {
         if (!bf->sector_table[sector_num])
             bf->sector_table[sector_num] = malloc(SECTOR_SIZE);

@@ -13,4 +13,5 @@ export {
   listRemoteShells,
 } from "./bootstrap.ts";
 export { TELNET_PORT } from "./telnet.ts";
+export { SSH_PORT, setSshPassword } from "./ssh.ts";
 export type { SessionInfo, ShellSession, ByteSurface } from "./types.ts";

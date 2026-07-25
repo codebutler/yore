@@ -7,22 +7,32 @@ import { getState, networkState } from "../network/index.ts";
 import { getServingEnabledSync, setServingEnabled, servingEnabledProp } from "./config.ts";
 import { kickAll, listSessions, sessionCount } from "./sessions.ts";
 import { isTelnetListening, startTelnetTcp, stopTelnetTcp } from "./tcp.ts";
+import { isSshListening, startSshTcp, stopSshTcp } from "./ssh.ts";
 import * as lobby from "./lobby.ts";
 import * as p2pHost from "./p2p-host.ts";
 
 let booted = false;
 
 function isActive() {
-  return getServingEnabledSync() && (sessionCount() > 0 || isTelnetListening());
+  return getServingEnabledSync() && (sessionCount() > 0 || isTelnetListening() || isSshListening());
+}
+
+function startListeners() {
+  startTelnetTcp();
+  startSshTcp();
+  if (lobby.isStarted()) p2pHost.start();
+}
+
+function stopListeners() {
+  stopTelnetTcp();
+  stopSshTcp();
+  p2pHost.stop();
 }
 
 function applyServing(on: boolean) {
-  if (on) {
-    startTelnetTcp();
-    if (lobby.isStarted()) p2pHost.start();
-  } else {
-    stopTelnetTcp();
-    p2pHost.stop();
+  if (on) startListeners();
+  else {
+    stopListeners();
     kickAll();
   }
   if (lobby.isStarted()) lobby.broadcastHello();
@@ -33,10 +43,7 @@ async function startLobbyIfOnline() {
   if (getState() !== "online") return;
   try {
     await lobby.start();
-    if (getServingEnabledSync()) {
-      p2pHost.start();
-      startTelnetTcp();
-    }
+    if (getServingEnabledSync()) startListeners();
     notifyServicesChanged();
   } catch (e) {
     console.error("[shell-server] lobby start failed:", e);
@@ -44,8 +51,7 @@ async function startLobbyIfOnline() {
 }
 
 function stopLobby() {
-  p2pHost.stop();
-  stopTelnetTcp();
+  stopListeners();
   kickAll();
   try {
     lobby.stop();
@@ -80,8 +86,9 @@ export async function start() {
 
   if (getState() === "online") await startLobbyIfOnline();
   else if (getServingEnabledSync()) {
-    // Telnet can listen before P2P (vnet independent of Trystero).
+    // vnet listeners work without Trystero.
     startTelnetTcp();
+    startSshTcp();
   }
 }
 
@@ -90,6 +97,7 @@ export function getStatus() {
   return {
     serving: getServingEnabledSync(),
     telnetListening: isTelnetListening(),
+    sshListening: isSshListening(),
     p2pLobby: lobby.isStarted(),
     roster: lobby.getRoster(),
     sessions: listSessions(),

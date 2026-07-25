@@ -39,11 +39,18 @@ v86 exposes device capabilities the prebuilt bundle can't reach:
   pc's `VsockMux` (the same split as the qemu-wasm C device). This gives a guest
   a NIC-independent `/Ctl` desktop-control socket (`pcctl open`, clipboard,
   notify), so it can drive the desktop with networking off.
+- **VMware backdoor from ring 3** — real VMware lets user-mode code touch I/O
+  ports `0x5658`/`0x5659` even when IOPL/TSS would deny them (hypervisor
+  intercepts the #GP). Stock v86 enforces the privilege check, so the VMware
+  Tools installer fails with "should only be installed inside a virtual
+  machine." `patches/pc-vmware-backdoor-cpl3.patch` skips the I/O privilege
+  check for those ports and reports Workstation (type 4) from GETVERSION.
 
 See `V86-PATCH.md` for the full story (root cause, the exact JS seams, why the
 prebuilt bundle can't reach these), `patches/pc-virtio-devices.patch` (named
-virtio-console / multi-9p / vsock), and `patches/pc-ne2k-multicast.patch`
-(accept ethernet multicast so IPv6 NDP/SLAAC works on the default ne2k NIC).
+virtio-console / multi-9p / vsock), `patches/pc-ne2k-multicast.patch`
+(accept ethernet multicast so IPv6 NDP/SLAAC works on the default ne2k NIC),
+and `patches/pc-vmware-backdoor-cpl3.patch` (ring-3 VMware backdoor).
 
 OS images are NOT vendored — they are fetched at boot from the v86 author's
 image repo (`copy/images` / `i.copy.sh`) via `raw.githubusercontent.com`, which
@@ -68,10 +75,11 @@ Then, from anywhere:
 bash vendor/v86/build.sh
 ```
 
-It clones the pinned commit, applies `patches/pc-virtio-devices.patch` then
-`patches/pc-ne2k-multicast.patch`, builds `v86.wasm` (cargo) + `libv86.js`
-(Closure), and copies all four artifacts into `vendor/v86/`. **Never hand-edit
-the committed `libv86.js` / `v86.wasm`** — edit the patches and rebuild.
+It clones the pinned commit, applies `patches/pc-virtio-devices.patch`,
+`patches/pc-ne2k-multicast.patch`, then `patches/pc-vmware-backdoor-cpl3.patch`,
+builds `v86.wasm` (cargo) + `libv86.js` (Closure), and copies all four artifacts
+into `vendor/v86/`. **Never hand-edit the committed `libv86.js` / `v86.wasm`** —
+edit the patches and rebuild.
 
 To bump the upstream commit: change `UPSTREAM_REF` in `build.sh`, re-apply the
 patches against the new tree (fix any conflicts, regenerate the patches), and

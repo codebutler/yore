@@ -39,10 +39,11 @@ desktop.
 **Mouse.** Click the screen to give the machine your keyboard and mouse; by
 default the classic x86 machines capture the pointer (click to grab, Esc to
 release), the way VirtualBox does. A guest that runs a VMware-compatible mouse
-driver (the Linux `vmmouse`/`xf86-input-vmmouse`, or VMware/VirtualBox guest
-additions on Windows) is detected automatically and switches to **seamless
-tracking** — the desktop cursor and the guest cursor line up 1:1 with no
-capture step, exactly like the QEMU machines' USB tablet.
+driver (the Linux `vmmouse`/`xf86-input-vmmouse`, or VMware Tools on Windows)
+is detected automatically and switches to **seamless tracking** — the desktop
+cursor and the guest cursor line up 1:1 with no capture step, exactly like the
+QEMU machines' USB tablet. (VirtualBox Guest Additions talk a different
+protocol and won't unlock seamless mouse under v86.)
 
 For Windows 2000/XP-era v86 guests, use the CD indicator's **Insert VMware
 Tools…** item, then run the VMware Tools installer from the guest's CD drive.

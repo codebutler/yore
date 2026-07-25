@@ -1,0 +1,36 @@
+diff --git a/src/rust/cpu/cpu.rs b/src/rust/cpu/cpu.rs
+index 19f79b08..7681b60f 100644
+--- a/src/rust/cpu/cpu.rs
++++ b/src/rust/cpu/cpu.rs
+@@ -2897,6 +2897,15 @@ pub unsafe fn update_cs_size(new_size: bool) {
+ 
+ #[inline(never)]
+ pub unsafe fn test_privileges_for_io(port: i32, size: i32) -> bool {
++    // Real VMware (and KVM with enable_vmware_backdoor) lets ring-3 guests
++    // touch the backdoor ports even when IOPL/TSS would deny them — the
++    // hypervisor intercepts the resulting #GP and emulates the I/O. Without
++    // that, user-mode VMware Tools installers fail TouchBackDoor with
++    // "The VMware Tools should only be installed inside a virtual machine."
++    // Kernel drivers already pass (CPL0); this is specifically for setup.exe.
++    if config::VMWARE_HYPERVISOR_PORT && (port == 0x5658 || port == 0x5659) {
++        return true;
++    }
+     if *protected_mode && (*cpl > getiopl() as u8 || (*flags & FLAG_VM != 0)) {
+         if !*tss_size_32 {
+             dbg_log!("#GP for port io, 16-bit TSS  port={:x} size={}", port, size);
+diff --git a/src/vmware.js b/src/vmware.js
+index 28d6a39b..42d9701b 100644
+--- a/src/vmware.js
++++ b/src/vmware.js
+@@ -222,7 +222,11 @@ VMwareMouse.prototype.port_read32 = function()
+     switch(reg32[REG_ECX] & 0xFFFF)
+     {
+         case CMD_GETVERSION:
++            // EBX = magic (TouchBackDoor success), ECX = VMX type
++            // (4 = VMware Workstation; see open-vm-tools vm_vmx_type.h).
++            // Leaving ECX as the command number confuses some Tools probes.
+             reg32[REG_EBX] = VMWARE_MAGIC;
++            reg32[REG_ECX] = 4;
+             return 6;
+ 
+         case CMD_GETTIME:

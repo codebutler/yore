@@ -1,0 +1,302 @@
+# Dropbox-style folder sync over P2P
+
+**Date:** 2026-07-25  
+**Status:** PLAN — product forks open (see §0)  
+**Not this:** `docs/vfs-sync-api-plan.md` (guest↔host *synchronous* VFS bridge in `js/sync-fs/`). Different problem; do not reuse that name.
+
+---
+
+## 0. Open product decisions
+
+Pick these before coding. Defaults below are the recommended v1.
+
+| # | Question | Options | Recommended |
+|---|----------|---------|-------------|
+| P1 | **Who syncs with whom?** | (a) same-user multi-device only · (b) invite-a-friend shared folder · (c) both | **(c) via one model:** capability invite; "my other tab/device" is just another peer holding the link |
+| P2 | **Relationship to net-fs `/Network`?** | (a) extend net-fs into sync · (b) new service, keep net-fs as live browse/inbox · (c) replace net-fs | **(b)** — different trust + semantics; see §2 |
+| P3 | **Conflicts** | (a) conflicted copies · (b) last-writer-wins · (c) block until resolve | **(a)** Dropbox-classic |
+| P4 | **Offline catch-up when both peers never overlap** | (a) pure P2P only · (b) optional Blossom/relay blob store | **(a) for v1**; Blossom later if needed |
+| P5 | **v1 topology** | (a) 2 peers, 1 folder · (b) N peers, 1 folder · (c) many folders | **(b)** one share, N peers; many folders = N shares |
+
+---
+
+## 1. What exists today (and what it is *not*)
+
+| Piece | Role today | Gap vs Dropbox |
+|-------|------------|----------------|
+| **`js/net-fs/`** | Live remote FS under `/Network/<host>/…`. Lobby room `cb-netfs`. Create-only drop into shared roots (default `/Home/Shared`), ≤1 MB, no subfolders, no overwrite, no push invalidate | Online browse + inbox, **not** a local replica |
+| **`js/apps/wire/`** | Napster search + **64 KB chunked** binary transfer, resume, 16 MB cap | Explicit pull, not continuous sync |
+| **`js/collab/`** | Yjs CRDT over invite-secret rooms | Open *documents*, not folder trees |
+| **`js/vfs` versions** | Local Time Machine on overwrite | Single-writer undo, not multi-peer merge |
+| **`vfs.subscribe`** | Local in-process change feed | Peers never hear it |
+| **net-fs identity** | Random hostname + 16-byte hex id (unsigned) | Not Nostr; planned unify is separate |
+| **System identity** | Nostr secp / BIP-340 (`js/identity.ts`) | Already used by Buzz, Mail, Wire, collab |
+
+**Bottom line:** building blocks are there (Trystero, Wire chunking, collab invites, VFS replica storage, Settings → Sharing UX). The missing piece is a **sync engine + protocol + local replica**, not more RPC on net-fs.
+
+---
+
+## 2. Recommended shape
+
+### Keep net-fs; add `js/folder-sync/`
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  /Home/Sync/<share>/…          local replica (userFS)       │
+│         ▲                                                │
+│         │ vfs.subscribe + apply ops                      │
+│  js/folder-sync/                                         │
+│    engine · manifest · transfer · store · bootstrap      │
+│         │                                                │
+│         ▼ Trystero room per share (password = invite)    │
+│  peer's /Home/Sync/<share>/…                             │
+└─────────────────────────────────────────────────────────────┘
+
+Orthogonal:
+  /Network/<host>/Shared/…     live browse / drop-box (net-fs, unchanged)
+```
+
+**Why not extend net-fs?**
+
+1. net-fs security model is intentionally weak-inbox (create-only, public lobby).
+2. Sync needs overwrite, mkdir, delete, rename, large blobs, change push.
+3. Sync needs a **local** tree that works offline; `/Network` disappears when the peer does.
+4. Naming: `js/sync-fs/` is already the guest futex bridge — new home must be `js/folder-sync/` (or similar).
+
+**Why not Yjs for the tree?** Folder sync wants content-addressed files + simple conflict copies, not a CRDT of every byte. Yjs stays for live editors; sync ships whole-file (or chunk) replacements keyed by path + content hash.
+
+---
+
+## 3. Trust & discovery
+
+Reuse the **collab invite** pattern (`js/collab/invite.ts`):
+
+- Share URL: `sync:join?s=<secret>&k=<creatorPubkey>` (or `folder-sync:…` — register in `url-schemes`).
+- `roomId = hash(secret)`; Trystero room password = secret (eavesdroppers on the relay can't join).
+- Presence hello signed with **system Nostr key** (not net-fs random id). Verify against claimed pubkey.
+- ACL v1: anyone with the link is a full read/write peer (Dropbox shared-folder semantics). Per-peer read-only is a later knob.
+- No global sync lobby. Discovery = invite only. (Contrast net-fs's public `cb-netfs` roster.)
+
+Pairing UX:
+
+1. Settings → Sync (or Sharing tab) → **New shared folder** → pick/create local path → copy invite link.
+2. Peer opens link (or Buzz/Mail handoff) → chooses local path (default `/Home/Sync/<name>`) → joins room → initial pull.
+3. Both stay members until they leave; link can be rotated (new secret = new room; old peers orphaned — document this).
+
+---
+
+## 4. Data model
+
+### Per-share local state (IDB or VFS sidecar under `/Home/Library/Sync/<shareId>/`)
+
+Prefer VFS for inspectability (Filer, backup), consistent with Machines hygiene:
+
+```
+/Home/Library/Sync/<shareId>/
+  share.json          # { id, name, roomHint, creatorPubkey, localRoot, peers[], createdAt }
+  clock.json          # per-peer logical clocks / last-seen vector
+  staging/            # partial downloads (openWrite), purged on complete
+```
+
+Replica root (user-visible):
+
+```
+/Home/Sync/<name>/…   # or user-chosen existing folder
+```
+
+### File identity on the wire
+
+Each synced entry:
+
+```ts
+type SyncEntry = {
+  path: string;          // posix relative to share root, no ".."
+  type: "file" | "folder";
+  size: number;          // 0 for folder
+  mtime: number;         // authoring peer's modifiedAt
+  hash: string;          // sha256 of file bytes; "" for folder
+  deleted?: boolean;     // tombstone
+  peer: string;          // author pubkey
+  seq: number;           // author's per-share monotonic seq
+};
+```
+
+**Stable path is the sync key** (Dropbox-like). Local userFS inodes are *not* shared across peers — same as today's `netfs:` vs UUID split.
+
+Tombstones live in the manifest until all known peers have ack'd past that seq (or a TTL, e.g. 30 days), then GC.
+
+---
+
+## 5. Protocol (Trystero room `cb-fsync-<roomIdShort>`)
+
+Action names ≤12 bytes:
+
+| Action | Direction | Payload |
+|--------|-----------|---------|
+| `hello` | broadcast | `{ v, pubkey, shareId, vectorClock, hostname }` + sig |
+| `manGet` | targeted | `{ reqId, since?: vectorClock }` — request manifest delta |
+| `manPut` | targeted | `{ reqId, entries: SyncEntry[] }` — compact delta or full |
+| `need` | targeted | `{ reqId, path, hash }` — want file bytes |
+| `chunk` | targeted | binary `Uint8Array` + meta `{ reqId, seq, total, done, hash }` (Wire pattern) |
+| `chg` | broadcast | `{ entries: SyncEntry[] }` — push after local commit |
+| `ack` | targeted | `{ peer, vectorClock }` — "I have applied through …" |
+
+**Wire reuse:** lift chunking/resume from `js/apps/wire/transfer.ts` into a shared helper (`js/p2p-transfer.ts` or under `folder-sync/transfer.ts`) so Wire and sync share one binary path. Prefer `vfs.openWrite` for staging (large-files plan Phase 1).
+
+**Limits (v1 proposals):**
+
+- Chunk 64 KB (Wire).
+- Max file 64 MB (raise when quota UX is solid); reject with clear error.
+- Manifest delta preferred; full tree only on first join or clock reset.
+- Concurrent transfers: 2 up / 2 down per peer (Wire's slot idea).
+
+---
+
+## 6. Sync algorithm (v1)
+
+On local change (`vfs.subscribe(localRoot)`):
+
+1. Debounce (~300ms), rehash touched files, bump local `seq`, append to outbound journal.
+2. Broadcast `chg` with new/updated/tombstone entries.
+3. Persist journal so a crash mid-sync doesn't lose intent.
+
+On peer `chg` / after `manGet` merge:
+
+For each remote entry vs local:
+
+| Case | Action |
+|------|--------|
+| Remote only (or remote newer hash, local unchanged since last sync) | download → write |
+| Local only | upload when peer `need`s (or push-offer later) |
+| Same path, **different hash**, both changed since last common clock | **conflict** |
+| Same hash | no-op (update mtime metadata only if desired) |
+| Remote tombstone, local unchanged | delete local (trash, not hard remove) |
+| Remote tombstone, local changed | conflict (keep local, clear tombstone on next chg) |
+
+**Conflict (P3a):** write peer bytes as  
+`name (conflicted copy from <hostname> <date>).ext`  
+alongside the local file; both sync thereafter as independent paths. No silent LWW.
+
+**Initial join:** `manGet` full → `need` each missing hash → apply folders first (topo-sort) → files. Progress toast / Sync status window.
+
+**Clock:** per-peer monotonic `seq` + vector of `{pubkey → seq}` is enough for v1. No hybrid-logical-clock unless we see skew bugs.
+
+---
+
+## 7. Engine lifecycle
+
+- **Service, not an app** — `js/folder-sync/` like `js/net-fs/` / `js/mail/`.
+- Bootstrap when network is online and at least one share is configured (`bootstrap.ts`).
+- Background: no Start-menu app required for sync to run; optional **Sync** status window (tray) for progress / conflicts / peer list.
+- Settings UI: extend `settings-sharing` *or* add `settings-sync` — keep net-fs "Shared folders / Drop Box" wording distinct from "Synced folders."
+- Filer: badge or tint on sync roots; context menu **Share this folder…** / **Sync status**.
+
+`onQuit` / tab close: flush journal; partial `openWrite` staging survives for resume (Wire-like).
+
+---
+
+## 8. Security notes
+
+- Invite secret = capability. Rotating = new room; document that old links die.
+- Sign `hello` and manifest entries (or the `chg` envelope) with system Nostr key so a room member can't spoof another peer's pubkey.
+- Path sanitization: reject absolute paths, `..`, NULs; confine writes under `localRoot`.
+- Do not sync `/Home/Library/Sync/…` sidecars into the replica (echo loop).
+- Quotas: check `storageQuotaShortfall` before accepting large `need`s.
+- net-fs remains the "semi-public inbox"; sync is private-by-link. Don't auto-publish sync roots onto `/Network`.
+
+---
+
+## 9. Phased delivery
+
+### Phase 0 — decisions + spike (optional)
+
+Confirm §0. Optional: extract Wire chunk framing into a shared module with a bun test (no sync yet).
+
+### Phase 1 — Pairing + empty sync
+
+- `js/folder-sync/{protocol,identity,store,lobby,bootstrap}.ts`
+- Invite mint/parse + URL scheme
+- Settings: create share, join via link, list peers (presence only)
+- No file bytes yet
+
+### Phase 2 — One-way then two-way file sync
+
+- Manifest + hash walk of local root
+- `need`/`chunk` download into staging → `vfs` commit
+- Upload path
+- `vfs.subscribe` → `chg`
+- Conflicted copies
+- Bun tests for merge cases (table in §6) over a fake transport
+
+### Phase 3 — UX polish
+
+- Tray / status window (progress, last sync, conflict count)
+- Filer affordances
+- Delete/rename/tombstone GC
+- Raise size limits; `openWrite` resume across reloads
+
+### Phase 4 — Later (explicitly out of v1)
+
+- Blossom-backed offline relay for blobs when peers never overlap (P4b)
+- Read-only invite links
+- Selective sync / ignore rules
+- Same-account device roster without pasteable links
+- Unifying net-fs identity with Nostr (already tracked elsewhere; sync should not wait on it)
+- Syncing into `/Network` or replacing net-fs
+
+---
+
+## 10. Testing
+
+| Layer | How |
+|-------|-----|
+| Merge / conflict pure logic | `bun test` with two in-memory trees + recorded journals |
+| Chunk codec / hash | `bun test` (leaf, no DOM) |
+| Invite / roomId | `bun test` (reuse collab invite helpers or shared extract) |
+| End-to-end two peers | Playwright: two contexts, `?user=a` / `?user=b`, `?mocknet=1`, create share → join → write file in A → appear in B; conflict case |
+| Quota / large file | unit + one Playwright with a few-MB blob |
+
+---
+
+## 11. Explicit non-goals (v1)
+
+- Replacing net-fs live browse
+- CRDT/merged document editing (use collab)
+- Encrypted-at-rest beyond what IDB/origin already provides
+- Cross-origin sync to non-pc clients
+- Automatic sync of arbitrary `/Home` (must opt into a share root)
+
+---
+
+## 12. File / module map (proposed)
+
+```
+js/folder-sync/
+  protocol.ts      # room, actions, limits, types
+  invite.ts        # thin wrap/reuse of collab invite crypto
+  store.ts         # share.json / clock / staging paths
+  manifest.ts      # walk local tree → SyncEntry[]; hash files
+  merge.ts         # pure merge + conflict naming (bun-tested)
+  transfer.ts      # chunk send/recv; staging via openWrite
+  engine.ts        # subscribe, journal, schedule, apply
+  lobby.ts         # joinRoom per share, hello, routing
+  bootstrap.ts     # start/stop with network + config
+  index.ts         # public API: listShares, createShare, joinShare, …
+
+js/apps/settings-sync/   # or tab on settings-sharing
+js/apps/sync-status/     # optional tray status window (phase 3)
+
+url-schemes: sync:join
+```
+
+Apps must not import each other; Settings and Filer call `js/folder-sync/` only.
+
+---
+
+## 13. Success criteria for v1
+
+1. Two browsers join one invite; a file saved under A's sync root appears under B's within a few seconds while both online.
+2. Offline edit on A, then both online → converges.
+3. Concurrent edit of same path → conflicted copy, no silent loss.
+4. Peer offline → local folder remains fully usable; `/Network` browse unchanged.
+5. CI: merge unit tests + one Playwright multi-context smoke.

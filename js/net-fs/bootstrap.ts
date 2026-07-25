@@ -16,6 +16,7 @@ import { invalidate } from "../vfs/index.ts";
 const vfsInvalidate = invalidate as (path: string, extra?: { kind?: string }) => void;
 import { registerService, notifyServicesChanged } from "../app-registry.ts";
 import {
+  getIdentity,
   getSharingEnabled,
   getSharingEnabledSync,
   setSharingEnabled,
@@ -46,6 +47,10 @@ export async function start() {
   if (booted) return;
   booted = true;
 
+  // Warm the machine identity so self-listing under /Network and
+  // client.resolvePeer → SELF work before the first announce.
+  await getIdentity().catch((e) => console.warn("[net-fs] identity load failed:", e));
+
   registerService("sharing", {
     label: "Sharing",
     isActive: isSharingActive,
@@ -73,11 +78,14 @@ export async function start() {
   // notifyServicesChanged so Task Manager refreshes the row right away
   // (don't wait for the lobby teardown microtask chain — the user-facing
   // toggle is already the source of truth for isSharingActive).
+  // Also invalidate /Network so the self folder appears/disappears with
+  // the toggle (roster-changed alone won't fire for that).
   _unsubEnabled = sharingEnabledProp.on((enabled: boolean, prev: boolean | undefined) => {
     // property.on fires immediately with current value; skip the boot
     // call so we don't tear/build the lobby before maybeStartLobby below.
     if (prev === undefined) return;
     notifyServicesChanged();
+    vfsInvalidate("/Network");
     if (enabled && getState() === "online") {
       maybeStartLobby().catch((e) => console.warn("[net-fs] start after enable failed:", e));
     } else if (!enabled) {
@@ -87,6 +95,10 @@ export async function start() {
 
   if (getState() === "online") {
     await maybeStartLobby();
+  } else {
+    // Sharing may still be on while offline — show the self folder now
+    // that identity is warm (opening it dials via ensureNetworkForBrowse).
+    vfsInvalidate("/Network");
   }
 }
 

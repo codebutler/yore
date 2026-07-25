@@ -27,6 +27,7 @@ import {
 } from "./protocol.ts";
 import { getActions } from "./lobby.ts";
 import { getSharedPaths, getSharingEnabled } from "./identity.ts";
+import { SELF } from "../network/index.ts";
 
 const HOME = "/Home";
 
@@ -84,13 +85,15 @@ export function stop() {
   // down the room invalidates the handlers, so we just flip the flag.
 }
 
-async function handleRequest(payload: ReqPayload, peerId: string) {
+async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) {
   const actions = getActions();
   if (!actions) return;
   const reqId = payload && payload.reqId;
   if (!reqId) return;
   const respond = (resp: HostResp) => {
     try {
+      // peerId is a string for real peers; SELF for loopback (browsing
+      // our own machine under /Network/<me>).
       actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
     } catch (e) {
       console.warn("[net-fs/host] resp send failed:", e);

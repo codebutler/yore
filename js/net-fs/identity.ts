@@ -112,8 +112,9 @@ export async function getIdentity() {
 }
 
 // Sync read of the loaded identity record (pubkey + hostname), or null
-// before getIdentity() has resolved once. Lets net-web recognize "me"
-// (loopback + listing your own server) without awaiting.
+// before getIdentity() has resolved once. Lets net-fs / net-web recognize
+// "me" (loopback + listing your own machine under /Network or Surf)
+// without awaiting.
 export function getIdentitySync() {
   return cached;
 }

@@ -18,7 +18,9 @@
 // network …) shows the guest's virtual hardware at a glance. The cluster is
 // driven by the backend's `devices` list (set on the `devices` signal after
 // boot); the CD/DVD indicator is clickable — it opens Insert CD Image /
-// Eject when the backend supports removable media (`canControlCd`).
+// Eject when the backend supports removable media (`canControlCd`). When a
+// backend reports IO via `onActivity`, the matching glyph flashes (same
+// brightness-pop cadence as the network tray modem).
 
 import {
   Window,
@@ -36,6 +38,7 @@ import {
   signal,
   computed,
   effect,
+  keyframes,
   accent,
   fg,
   bgWindow,
@@ -47,6 +50,14 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { TOOLS_DISCS } from "./tools-discs.ts";
+
+// XP/VirtualBox-style activity LED — brief brightness pop. One-shot via
+// Widget.play() so it still fires under prefers-reduced-motion (same rule as
+// toolkit one-shots: meaningful state cue, not ambient motion).
+const DEVICE_ACTIVITY_KF = keyframes("machines-device-activity", {
+  "0%": { filter: "brightness(1.8)" },
+  "100%": { filter: "brightness(1)" },
+});
 
 /** One piece of the guest's virtual hardware (mirrors backend-types.ts's
  *  MachineDevice) — rendered as a small VirtualBox-style status-bar glyph. */
@@ -77,6 +88,9 @@ export interface VmViewHandle {
   /** The current unterminated monitor line (the readline "(qemu) " prompt /
    *  mid-echo input). Rendered as the live bottom line of the console. */
   monitorPartial: Signal<string>;
+  /** Flash the status-bar LED for `kind` (VirtualBox-style activity). Wired
+   *  by index.ts from the backend's `onActivity` channel. */
+  noteActivity: (kind: MachineDeviceKind) => void;
   /** Opaque host element (see `Widget.hostEl`) — dom-host.js mounts the
    *  backend's guest screen (a `<canvas>` etc.) into this. Never read/cast
    *  in .ts app code — pass straight through to dom-host.js. */
@@ -108,15 +122,14 @@ function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
     .onClick(onClick);
 }
 
-// Glyph + default tooltip per device kind. Only hdd/cdrom/network are emitted
-// by today's backends; the rest map to sensible registered glyphs so a future
-// backend reporting them still renders something meaningful.
+// Glyph + default tooltip per device kind. v86/qemu emit hdd/cdrom/network/audio;
+// usb/floppy stay mapped so a future backend reporting them still renders.
 const DEVICE_GLYPH: Record<MachineDeviceKind, string> = {
   hdd: "hdd",
   cdrom: "cd",
   network: "globe",
   usb: "cpu",
-  audio: "monitor",
+  audio: "speaker",
   floppy: "save",
 };
 const DEVICE_TIP: Record<MachineDeviceKind, string> = {
@@ -136,6 +149,34 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   const monitorLines = signal<string[]>([]);
   const monitorPartial = signal("");
   const monitorOpen = signal(false);
+  // Per-kind generation counters — bumping one flashes every indicator of
+  // that kind. Kept as a signal so bindWidget-rebuilt glyphs re-arm their
+  // effects against the latest counts without the host holding Icon refs.
+  const activityGen = signal<Partial<Record<MachineDeviceKind, number>>>({});
+  function noteActivity(kind: MachineDeviceKind): void {
+    const cur = activityGen.get();
+    activityGen.set({ ...cur, [kind]: (cur[kind] ?? 0) + 1 });
+  }
+  function armActivityFlash(kind: MachineDeviceKind, icon: Icon): void {
+    // IMPORTANT: do not read activityGen outside this effect — a read during
+    // bindWidget's render would subscribe the whole device cluster to every
+    // pulse, rebuild the glyphs, and skip the flash (n === last on arm).
+    let last: number | null = null;
+    icon.own(
+      effect(() => {
+        const n = activityGen.get()[kind] ?? 0;
+        if (last === null) {
+          last = n;
+          return;
+        }
+        if (n === last) return;
+        last = n;
+        // play() clears itself on animationend; mock/backends throttle so
+        // pulses rarely overlap the 220ms window.
+        icon.play(DEVICE_ACTIVITY_KF, { ms: 220, ease: "ease-out" });
+      }),
+    );
+  }
 
   // The Debug Console button appears when the backend exposes a monitor
   // (QEMU always does); it flips the console panel open/closed.
@@ -242,14 +283,17 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     .minH(0)
     .bindShowB(monitorOpen);
 
-  // A single passive indicator glyph (hard disk, network, …).
+  // A single passive indicator glyph (hard disk, network, …). Flashes when
+  // the backend pulses activity for this kind.
   function indicator(dev: MachineDevice): Widget {
+    const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
+    armActivityFlash(dev.kind, icon);
     return new Span()
       .inlineFlex()
       .items("center")
       .color(fg(0.45))
       .tooltip(dev.label ?? DEVICE_TIP[dev.kind])
-      .child(new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14));
+      .child(icon);
   }
 
   // The CD/DVD indicator when the backend can hot-swap media: a clickable glyph
@@ -273,6 +317,8 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
         ],
       });
     };
+    const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
+    armActivityFlash(dev.kind, icon);
     return new Span()
       .inlineFlex()
       .items("center")
@@ -280,7 +326,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
       .cursor("pointer")
       .hover((s) => s.color(accent(1)))
       .tooltip(`${dev.label ?? DEVICE_TIP[dev.kind]} — insert a CD image or eject`)
-      .child(new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14))
+      .child(icon)
       .onClick(openCdMenu);
   }
 
@@ -311,6 +357,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     hasMonitor,
     monitorLines,
     monitorPartial,
+    noteActivity,
     screenHost,
   };
 }

@@ -8,7 +8,8 @@
 import { wrapUnknown } from "../../../../sdk/platform/dom.ts";
 import { createCanvas } from "../../../../sdk/platform/canvas.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { Backend, VmHandle } from "./backend-types.ts";
+import { createActivityEmitter } from "./device-activity.ts";
+import type { Backend, MachineDeviceKind, VmHandle } from "./backend-types.ts";
 
 export const mockBackend: Backend = {
   id: "mock",
@@ -39,15 +40,27 @@ export const mockBackend: Backend = {
 
     const screen = mountGuestScreen(host.raw as HTMLElement, cv.el.raw as HTMLCanvasElement);
     let paused = false;
+    // Cycle device LEDs so screenshots/tests can exercise the activity flash
+    // without a real guest. Destroy clears the timer.
+    const activity = createActivityEmitter();
+    const pulseKinds: MachineDeviceKind[] = ["hdd", "cdrom", "audio"];
+    let pulseIdx = 0;
+    const pulseTimer = setInterval(() => {
+      if (paused) return;
+      activity.pulse(pulseKinds[pulseIdx++ % pulseKinds.length]!);
+    }, 350);
     return {
-      devices: [{ kind: "hdd" }, { kind: "cdrom" }],
+      devices: [{ kind: "hdd" }, { kind: "cdrom" }, { kind: "audio" }],
+      onActivity: (cb) => activity.onActivity(cb),
       // Removable-media control so tests/screenshots can exercise the CD
       // indicator menu (Insert CD Image… / Eject) without booting a real v86.
       insertCd(image) {
+        activity.pulse("cdrom");
         ctx.fillStyle = "#3f6";
         ctx.fillText(`CD inserted: ${image.byteLength} bytes`, 12, 60);
       },
       ejectCd() {
+        activity.pulse("cdrom");
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 50, 320, 20);
       },
@@ -69,6 +82,7 @@ export const mockBackend: Backend = {
         return new Blob([new Uint8Array([paused ? 1 : 0])]);
       },
       async destroy() {
+        clearInterval(pulseTimer);
         screen.remove();
       },
     };

@@ -1,4 +1,4 @@
-// js/apps/terminal/vfs-adapter.js — bridge the desktop VFS (js/vfs, async,
+// js/ash/vfs-adapter.js — bridge the desktop VFS (js/vfs, async,
 // IDB-backed, typed records) to the two shapes the terminal engine needs:
 //   • `sync`     — the async SyncVfs (stat/list/read(range)/write(range)/
 //                  truncate/mkdir/remove) the WASI servicer fulfils for the
@@ -14,8 +14,8 @@
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";
 
-function vfsError(code: string, path: string) {
-  const e = new Error(`${code}: ${path}`);
+function vfsError(code: string, path: string): Error & { code: string } {
+  const e = new Error(`${code}: ${path}`) as Error & { code: string };
   e.code = code;
   return e;
 }
@@ -28,8 +28,8 @@ function vfsError(code: string, path: string) {
 const DEV_DIR = "/dev";
 const DEV_NULL = "/dev/null";
 
-/** @param {import("../../vfs/index.ts")} vfs the js/vfs module */
-export function createVfsAdapter(vfs: typeof import("../../vfs/index.ts")) {
+/** @param {import("../vfs/index.ts")} vfs the js/vfs module */
+export function createVfsAdapter(vfs: typeof import("../vfs/index.ts")) {
   async function readWhole(path: string) {
     const blob = await vfs.readBlob(path);
     return new Uint8Array(await blob.arrayBuffer());

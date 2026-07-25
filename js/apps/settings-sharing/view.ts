@@ -1,7 +1,8 @@
 // Sharing settings view, on the sdk/gui toolkit (DOM-free). Master
 // enable/disable, computer name (visible to peers under /Network), the list of
 // folders peers can browse + drop files into, the net-web "serve my site"
-// switch, and the script-permissions table (issue #66). Writes flow through
+// switch, the shell-server "Allow remote shell (telnet)" switch, and the
+// script-permissions table (issue #66). Writes flow through
 // js/net-fs/identity.js; a hostname/folder save triggers a hello re-broadcast
 // so connected peers pick up the change immediately.
 
@@ -40,6 +41,10 @@ import { broadcastHello, isStarted } from "../../net-fs/lobby.ts";
 import { invalidate as vfsInvalidate } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { getServingEnabledSync, setServingEnabled } from "../../net-web/config.ts";
+import {
+  getServingEnabledSync as getShellServingSync,
+  setServingEnabled as setShellServing,
+} from "../../shell-server/config.ts";
 import { APPS } from "../../app-registry.ts";
 import {
   addSharedFolder,
@@ -113,6 +118,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     enabled.set(on);
     hostInput.value(id.hostname);
     webCheck.checked(getServingEnabledSync());
+    shellCheck.checked(getShellServingSync());
     await refreshFolders();
     await refreshPermissions();
     setStatus("");
@@ -323,6 +329,17 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .child(webCheck)
     .child(new Span().text("Serve my web site"));
 
+  const shellCheck = new Checkbox().m(0).onChange((on) => {
+    setShellServing(on);
+    setStatus(on ? "Remote shell on (telnet :23, ssh :22, P2P)." : "Remote shell off.");
+  });
+  const shellRow = new FieldLabel()
+    .flexRow()
+    .gap(8)
+    .cursor("pointer")
+    .child(shellCheck)
+    .child(new Span().text("Allow remote shell"));
+
   const divider = () => new Box().borderTop(accent(0.25)).mY(2);
 
   // ── script permissions (issue #66) ──
@@ -398,6 +415,16 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
         "When on, peers can browse your site in ",
         bold("Surf"),
         ". Edit its pages in Weave.",
+      ]),
+    )
+    .child(shellRow)
+    .child(
+      blurb([
+        "When on, guests can ",
+        bold("telnet"),
+        " (:23) or ",
+        bold("ssh"),
+        " (:22) to the gateway, and peers can open a Remote tab (consent required).",
       ]),
     )
     .child(divider())

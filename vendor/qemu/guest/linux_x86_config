@@ -795,7 +795,10 @@ CONFIG_INET_TCP_DIAG=y
 CONFIG_TCP_CONG_CUBIC=y
 CONFIG_DEFAULT_TCP_CONG="cubic"
 # CONFIG_TCP_MD5SIG is not set
-# CONFIG_IPV6 is not set
+# Dual-stack with pc's vnet LAN: guests SLAAC under fdcb:0:0:2::/64 from
+# bridge Router Advertisements (pc#744). Without this the kernel drops every
+# IPv6 frame (RAs included) and `ip addr` never shows an inet6 address.
+CONFIG_IPV6=y
 # CONFIG_MPTCP is not set
 # CONFIG_NETWORK_SECMARK is not set
 CONFIG_NET_PTP_CLASSIFY=y

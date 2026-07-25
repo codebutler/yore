@@ -1,8 +1,9 @@
-# v86 device patches (pc#642, pc#643, pc#708)
+# v86 device patches (pc#642, pc#643, pc#708, ne2k multicast)
 
 `vendor/v86/{libv86.js,v86.wasm}` are SELF-BUILT from the pinned upstream commit
-plus `patches/pc-virtio-devices.patch`. This documents why (the prebuilt bundle
-can't reach these capabilities), what the patch changes, and how to rebuild.
+plus `patches/pc-virtio-devices.patch` and `patches/pc-ne2k-multicast.patch`.
+This documents why (the prebuilt bundle can't reach these capabilities), what
+the patches change, and how to rebuild.
 
 ## Why not the prebuilt bundle?
 
@@ -57,9 +58,22 @@ None is expressible through `new V86({...})` options, so the bundle must be
 rebuilt from patched source. (The Rust/wasm CPU core is unchanged — only the JS
 devices — but we rebuild both artifacts from one commit so the ABI matches.)
 
-## What the patch changes
+## What the patches change
 
-`patches/pc-virtio-devices.patch` (against the pinned commit in `build.sh`):
+### `patches/pc-ne2k-multicast.patch`
+
+Upstream `Ne2k.prototype.receive` stubs multicast with `// XXX` + `return`, so
+when the guest enables AM (rxcr bit 3) every ethernet multicast frame is
+dropped. IPv6 NDP (Router Advertisements / Neighbor Solicitations to
+`33:33:…`) never reaches the guest — link-local still forms from the MAC, but
+SLAAC never completes. This is why Windows XP (inbox ne2k) and default-ne2k
+Linux profiles on v86 showed `fe80::` with no `fdcb:0:0:2::/64` ULA after
+`ipv6 install` / with IPv6 enabled. The patch accepts multicast when AM is set
+(MAR hash not consulted; mar defaults to all-ones).
+
+### `patches/pc-virtio-devices.patch`
+
+Against the pinned commit in `build.sh`:
 
 - **`src/virtio_console.js`** — `VirtioConsole(cpu, bus, port_config)`. When
   `port_config` (an array of `{ name?, console? }`) is supplied, the port count

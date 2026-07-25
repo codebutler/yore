@@ -87,6 +87,7 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
   const tipLastFire = new Map<string, number>();
   const modelCalls: number[] = [];
 
+  let lastGateLog = "";
   const unsub = awarenessProp.on((ctx: AwarenessSnapshot) => {
     void evaluate(ctx);
   });
@@ -122,9 +123,21 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
       lastFireAt,
     });
     if (reason !== "ok") {
-      deps.dbg("gate", reason, { idleMs: ctx.idleMs, mode });
+      // Deduplicate the idle/cooldown spam so the console is readable.
+      const sig = `${reason}:${mode}:${Math.floor(ctx.idleMs / 1000)}`;
+      if (sig !== lastGateLog) {
+        lastGateLog = sig;
+        deps.dbg("gate", reason, {
+          idleMs: ctx.idleMs,
+          mode,
+          focus: ctx.focus?.appId ?? null,
+          doc: ctx.document?.appId ?? null,
+          model: deps.isModelLoaded(),
+        });
+      }
       return;
     }
+    lastGateLog = "ok";
 
     // Prefer canned tips (cheap, reliable) before spending a model turn.
     const canned = matchCannedTip(ctx);
@@ -133,14 +146,14 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
       return;
     }
 
-    if (
+    const wantModel =
       mode === "tips" &&
       deps.isModelLoaded() &&
       shouldAskModel(ctx) &&
       !deps.isDismissed("model-doc-suggest") &&
-      tipCooldownOk("model-doc-suggest", Date.now()) &&
-      recordModelCall(Date.now())
-    ) {
+      tipCooldownOk("model-doc-suggest", Date.now());
+
+    if (wantModel && recordModelCall(Date.now())) {
       inFlight = true;
       try {
         deps.dbg("model-turn", { app: ctx.document?.appId, chars: ctx.document?.text.length });
@@ -161,7 +174,18 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
       } finally {
         inFlight = false;
       }
+      return;
     }
+
+    deps.dbg("gate", "ok-no-tip", {
+      idleMs: ctx.idleMs,
+      mode,
+      focus: ctx.focus?.appId ?? null,
+      docApp: ctx.document?.appId ?? null,
+      docChars: ctx.document?.text.trim().length ?? 0,
+      model: deps.isModelLoaded(),
+      shouldAsk: shouldAskModel(ctx),
+    });
   }
 
   async function fire(tip: TipPresentation, mode: ProactiveMode): Promise<void> {

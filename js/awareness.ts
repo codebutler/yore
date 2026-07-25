@@ -157,12 +157,15 @@ export function installAwareness(): () => void {
     }),
   );
 
+  // Intentional: do NOT listen to pointermove / visibilitychange.
+  // Tip idle means "stopped typing / clicking / scrolling", not "mouse
+  // frozen". pointermove was resetting idleMs on every jitter (and while
+  // the user watched the proactiveDebug console), so tips never cleared
+  // the gate idle check.
   document.addEventListener("pointerdown", noteActivity, { passive: true });
-  document.addEventListener("pointermove", noteActivity, { passive: true });
   document.addEventListener("keydown", noteActivity, { passive: true });
   document.addEventListener("wheel", noteActivity, { passive: true });
   document.addEventListener("touchstart", noteActivity, { passive: true });
-  document.addEventListener("visibilitychange", noteActivity);
 
   idleTimer = setInterval(() => {
     tickIdle();
@@ -181,10 +184,8 @@ export function uninstallAwareness(): void {
     idleTimer = null;
   }
   document.removeEventListener("pointerdown", noteActivity);
-  document.removeEventListener("pointermove", noteActivity);
   document.removeEventListener("keydown", noteActivity);
   document.removeEventListener("wheel", noteActivity);
   document.removeEventListener("touchstart", noteActivity);
-  document.removeEventListener("visibilitychange", noteActivity);
   awarenessProp.set(emptySnapshot());
 }

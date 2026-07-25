@@ -101,7 +101,7 @@ it left off). After that the machine boots entirely from local storage:
 offline-capable, with no network stalls mid-run. Disk writes go to a
 temporary overlay for the session, so the downloaded image stays pristine.
 
-Downloaded images live in `/Home/Library/Machines` — the toolbar's
+Downloaded images live in `/Home/Library/Machines/<id>/disk.img` — the toolbar's
 **Images** button lists them; deleting an image's folder there (or
 Remove in the Images list) uninstalls it.
 

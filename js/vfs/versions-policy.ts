@@ -16,8 +16,9 @@ import { VfsEntry } from "./entries.ts";
 // `target` counts for aliases; `mime` rides along with byte payloads.
 // `forks` is the named-alternate-streams bag (e.g. a classic Mac
 // resource fork at forks.rsrc — see user-fs.js) — its bytes are content
-// exactly like `blob`.
-const CONTENT_FIELDS = ["body", "blob", "file", "target", "mime", "forks"];
+// exactly like `blob`. `blobs` is the append-built multi-part payload
+// used by vfs.openWrite (see open-write.ts).
+const CONTENT_FIELDS = ["body", "blob", "blobs", "file", "target", "mime", "forks"];
 
 // True when any content field differs between the prior and next record.
 // Strings/primitives compare by value; Blobs (and the `forks` bag) by
@@ -42,8 +43,15 @@ export function contentChanged(prev: UserRecord, next: VfsEntry) {
 export function payloadSize(record: UserRecord) {
   if (!record) return 0;
   let n = 0;
-  if (record.blob && typeof record.blob.size === "number") n += record.blob.size;
-  else if (typeof record.body === "string") n += record.body.length;
+  if (Array.isArray(record.blobs)) {
+    for (const b of record.blobs) {
+      if (b && typeof (b as Blob).size === "number") n += (b as Blob).size;
+    }
+  } else if (record.blob && typeof record.blob.size === "number") {
+    n += record.blob.size;
+  } else if (typeof record.body === "string") {
+    n += record.body.length;
+  }
   // Named alternate streams (forks.rsrc etc.) count toward the budget —
   // they snapshot with the record like any other payload.
   if (record.forks && typeof record.forks === "object") {

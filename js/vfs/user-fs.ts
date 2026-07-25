@@ -50,6 +50,10 @@
 //   file:    { blob: Blob, mime, size, kind?,        (catch-all for OS drops
 //              origName, icon }                       that don't fit a real
 //                                                     editor — PDF, .zip, etc.)
+//            OR { blobs: Blob[], mime, size, … }     (append-built via
+//                                                     vfs.openWrite — each
+//                                                     write adds one part;
+//                                                     readBlob coalesces)
 //
 // ── Named alternate streams (`forks`) ────────────────────────────
 // Any record may additionally carry `forks: { <name>: Blob }` — named

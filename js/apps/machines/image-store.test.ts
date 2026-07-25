@@ -1,5 +1,5 @@
-// image-store.test.ts — the pure part-scheme / segment-plan helpers. The
-// part-URL derivation MUST match both live consumers of the copy.sh scheme
+// image-store.test.ts — the pure part-scheme helpers. The part-URL
+// derivation MUST match both live consumers of the copy.sh scheme
 // (libv86's AsyncXHRPartfileBuffer and qemu-worker.js's createLazyPartsFile);
 // the fixtures below are real catalog URLs.
 
@@ -13,8 +13,6 @@ import {
   partCount,
   partUrlFor,
   pinHttps,
-  planSegments,
-  segmentSizeFor,
   v86StreamedAssets,
 } from "./image-store.ts";
 
@@ -40,7 +38,7 @@ describe("partUrlFor", () => {
   });
 });
 
-describe("part & segment math", () => {
+describe("part math", () => {
   test("partCount rounds up", () => {
     expect(partCount(10 * MB, MB)).toBe(10);
     expect(partCount(10 * MB + 1, MB)).toBe(11);
@@ -48,26 +46,6 @@ describe("part & segment math", () => {
   test("expectedPartBytes truncates the final part", () => {
     expect(expectedPartBytes(2 * MB + 100, MB, 0)).toBe(MB);
     expect(expectedPartBytes(2 * MB + 100, MB, 2)).toBe(100);
-  });
-  test("segmentSizeFor is a whole number of parts", () => {
-    for (const chunk of [262144, 524288, 1048576]) {
-      expect(segmentSizeFor(chunk) % chunk).toBe(0);
-      expect(segmentSizeFor(chunk)).toBe(64 * MB); // powers of two divide 64 MiB exactly
-    }
-  });
-  test("planSegments covers the image exactly, part-aligned", () => {
-    const size = 150 * MB + 12345; // deliberately not segment- or part-aligned
-    const chunk = 262144;
-    const plan = planSegments(size, chunk);
-    expect(plan[0].start).toBe(0);
-    expect(plan[plan.length - 1].end).toBe(size);
-    for (let i = 1; i < plan.length; i++) {
-      expect(plan[i].start).toBe(plan[i - 1].end);
-      expect(plan[i].start % chunk).toBe(0);
-      expect(plan[i].firstPart).toBe(plan[i - 1].lastPart);
-    }
-    const totalParts = plan.reduce((a, s) => a + (s.lastPart - s.firstPart), 0);
-    expect(totalParts).toBe(partCount(size, chunk));
   });
 });
 

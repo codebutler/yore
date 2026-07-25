@@ -18,6 +18,15 @@ import { staticFs } from "./static-fs.ts";
 import { netFS } from "../net-fs/index.ts";
 import { appEntry, wpEntry, saverEntry, type VfsEntry } from "./entries.ts";
 import { getSharedPathsSync } from "../net-fs/identity.ts";
+import {
+  createWriter,
+  recordParts,
+  coalesceBlob,
+  type OpenWriteOpts,
+  type VfsWriter,
+} from "./open-write.ts";
+export type { OpenWriteOpts, VfsWriter } from "./open-write.ts";
+export { recordParts, coalesceBlob, partsByteLength, truncateParts } from "./open-write.ts";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -621,12 +630,87 @@ function normalizeWriteRecord(record: object): object {
 export async function write(path: string, record: object) {
   path = normalize(path);
   record = normalizeWriteRecord(record);
+  // A whole-file `blob` write replaces any append-built `blobs` parts —
+  // omit the key so the put doesn't keep a stale array.
+  const r = record as { blob?: unknown; blobs?: unknown };
+  if (r.blob instanceof Blob && !Array.isArray(r.blobs)) {
+    const { blobs: _drop, ...rest } = r as { blobs?: unknown; [k: string]: unknown };
+    record = rest;
+  }
   const backend = writableBackend("write", path);
   const sub = subPathFor(backend, path);
   const result = await backend.fs.write!(sub, record);
   const entry = reshape(backend, [result])[0];
   notifyChange(path, { id: entry.id });
   return entry;
+}
+
+/**
+ * Open a file for incremental writing (create/truncate, or append/resume).
+ * Each `writer.write(chunk)` appends and persists — one logical path that
+ * grows, like a real filesystem. Prefer this over inventing seg-*.bin trees.
+ *
+ * Progressive writes default to `versioning: false` so chunked downloads
+ * don't snapshot gigabytes into the versions store.
+ */
+export async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise<VfsWriter> {
+  path = normalize(path);
+  writableBackend("openWrite", path); // EROFS check up front
+  const mime = opts.mime;
+  return createWriter(
+    path,
+    {
+      async load() {
+        const rec = await stat(path);
+        if (!rec || rec.type === "folder") return null;
+        const parts = recordParts(rec);
+        return { parts, mime: typeof rec.mime === "string" ? rec.mime : undefined };
+      },
+      async save(parts, meta) {
+        const parent = dirname(path);
+        if (parent !== "/" && !(await stat(parent))) {
+          throw new Error("ENOENT: parent not found: " + parent);
+        }
+        const blob = parts.length ? coalesceBlob(parts, meta.mime || mime) : new Blob([]);
+        const rec: Record<string, unknown> = {
+          type: "file",
+          blob,
+          mime: meta.mime || mime || "application/octet-stream",
+          size: meta.size,
+          origName: basename(path),
+          versioning: meta.versioning,
+        };
+        // Keep parts for efficient further appends (Chrome reuses already-
+        // persisted Blob handles on the next put).
+        if (parts.length) rec.blobs = parts.slice();
+        await write(path, rec);
+      },
+    },
+    opts,
+  );
+}
+
+// Keep this much headroom under the browser's storage quota — IDB stores
+// carry per-record overhead, and filling the quota to the byte would break
+// every other app's writes.
+const QUOTA_HEADROOM = 256 * 1024 * 1024;
+
+/** Quota guard for multi-GB downloads. Returns null when it fits (or when
+ *  the estimate API is unavailable), else a human-readable reason. */
+export async function storageQuotaShortfall(bytesNeeded: number): Promise<string | null> {
+  try {
+    const est = await navigator.storage?.estimate?.();
+    if (!est?.quota) return null;
+    const available = est.quota - (est.usage ?? 0) - QUOTA_HEADROOM;
+    if (bytesNeeded <= available) return null;
+    const gb = (n: number) => (n / (1024 * 1024 * 1024)).toFixed(1);
+    return (
+      `Not enough browser storage: need ${gb(bytesNeeded)} GB but only ` +
+      `${gb(Math.max(0, available))} GB is available. Free up space and try again.`
+    );
+  } catch {
+    return null;
+  }
 }
 
 // `opts` carries optional folder xattrs (currently just `icon`). On
@@ -705,7 +789,12 @@ export async function copy(srcPath: string, dstPath: string) {
   // Backends that materialize bytes on demand (mounted ISOs, host
   // folders) carry no blob/body/file on the record — fetch the bytes so
   // the copy actually has content.
-  if (!(payload.blob instanceof Blob) && payload.body == null && !payload.file) {
+  if (
+    !(payload.blob instanceof Blob) &&
+    !Array.isArray(payload.blobs) &&
+    payload.body == null &&
+    !payload.file
+  ) {
     payload.blob = await readBlob(srcPath);
   }
   return write(dstPath, payload);
@@ -800,6 +889,10 @@ export async function readBlob(path: string): Promise<Blob> {
     return backend.fs.readBlob(subPathFor(backend, path));
   }
   const rec = await read(path);
+  const parts = recordParts(rec);
+  if (parts.length) {
+    return coalesceBlob(parts, typeof rec.mime === "string" ? rec.mime : undefined);
+  }
   if (rec.blob instanceof Blob) return rec.blob;
   if (rec.file) {
     const res = await fetch(rec.file);
@@ -873,7 +966,12 @@ export async function readURL(path: string) {
     scheduleRevoke(id);
     return cached.url;
   }
-  const blob = rec.blob instanceof Blob ? rec.blob : bodyToBlob(rec);
+  const parts = recordParts(rec);
+  const blob = parts.length
+    ? coalesceBlob(parts, typeof rec.mime === "string" ? rec.mime : undefined)
+    : rec.blob instanceof Blob
+      ? rec.blob
+      : bodyToBlob(rec);
   const url = URL.createObjectURL(blob);
   liveUrls.set(id, { url, timer: null });
   scheduleRevoke(id);
@@ -1256,6 +1354,8 @@ export const vfs = {
   unmount,
   isEjectable,
   write,
+  openWrite,
+  storageQuotaShortfall,
   mkdir,
   patch,
   move,

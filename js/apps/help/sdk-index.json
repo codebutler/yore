@@ -861,6 +861,8 @@
             "isSharedPath",
             "read",
             "write",
+            "openWrite",
+            "storageQuotaShortfall",
             "mkdir",
             "patch",
             "rename",
@@ -922,6 +924,20 @@
           "title": "mounters",
           "blurb": "Mounter catalog — the registry of MOUNTABLE VOLUME TYPES, so generic surfaces (the terminal's `mount`/`umount`, the i…",
           "exports": ["listMounters", "mountByType", "mountEntry", "ejectVolume"]
+        },
+        {
+          "path": "js/vfs/open-write.ts",
+          "title": "open-write",
+          "blurb": "incremental file writes for the VFS (append / resume).",
+          "exports": [
+            "recordParts",
+            "partsByteLength",
+            "coalesceBlob",
+            "truncateParts",
+            "byteLengthOf",
+            "asBlob",
+            "createWriter"
+          ]
         },
         {
           "path": "js/vfs/plugins.js",

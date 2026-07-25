@@ -41,8 +41,9 @@ v86 exposes device capabilities the prebuilt bundle can't reach:
   notify), so it can drive the desktop with networking off.
 
 See `V86-PATCH.md` for the full story (root cause, the exact JS seams, why the
-prebuilt bundle can't reach these) and `patches/pc-virtio-devices.patch` for the
-source diff.
+prebuilt bundle can't reach these), `patches/pc-virtio-devices.patch` (named
+virtio-console / multi-9p / vsock), and `patches/pc-ne2k-multicast.patch`
+(accept ethernet multicast so IPv6 NDP/SLAAC works on the default ne2k NIC).
 
 OS images are NOT vendored — they are fetched at boot from the v86 author's
 image repo (`copy/images` / `i.copy.sh`) via `raw.githubusercontent.com`, which
@@ -67,11 +68,11 @@ Then, from anywhere:
 bash vendor/v86/build.sh
 ```
 
-It clones the pinned commit, applies `patches/pc-virtio-devices.patch`, builds
-`v86.wasm` (cargo) + `libv86.js` (Closure), and copies all four artifacts into
-`vendor/v86/`. **Never hand-edit the committed `libv86.js` / `v86.wasm`** — edit
-`patches/pc-virtio-devices.patch` (or add a patch) and rebuild.
+It clones the pinned commit, applies `patches/pc-virtio-devices.patch` then
+`patches/pc-ne2k-multicast.patch`, builds `v86.wasm` (cargo) + `libv86.js`
+(Closure), and copies all four artifacts into `vendor/v86/`. **Never hand-edit
+the committed `libv86.js` / `v86.wasm`** — edit the patches and rebuild.
 
 To bump the upstream commit: change `UPSTREAM_REF` in `build.sh`, re-apply the
-patch against the new tree (fix any conflicts, regenerate the patch), and
+patches against the new tree (fix any conflicts, regenerate the patches), and
 rebuild.

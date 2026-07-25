@@ -37,6 +37,7 @@ interface TestStack {
     createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<unknown>;
     remove?(iface: unknown): Promise<void>;
   };
+  disableRouterAdvertisements?: () => void;
 }
 let tcpip: { createStack: () => Promise<TestStack> };
 
@@ -118,6 +119,7 @@ test("bridge emits an unsolicited RA with the ULA prefix on create", async () =>
   const prefix = raPrefix(ra);
   expect(prefix).not.toBeNull();
   expect([...prefix!.subarray(0, 8)]).toEqual([...ULA_PREFIX.subarray(0, 8)]);
+  stack.disableRouterAdvertisements?.();
 });
 
 test("Router Solicitation is answered with an RA", async () => {
@@ -157,6 +159,7 @@ test("Router Solicitation is answered with an RA", async () => {
   // And still ethertype-multicast to all-nodes (or unicast back — either is fine;
   // our sender always uses all-nodes).
   void ETH_ALL_NODES;
+  stack.disableRouterAdvertisements?.();
 });
 
 test("disableRouterAdvertisements stops further RAs (including RS replies)", async () => {

@@ -27,11 +27,22 @@ import {
 } from "./protocol.ts";
 import { getActions } from "./lobby.ts";
 import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "./config.ts";
+import { ensurePublicIndex } from "./ensure-public.ts";
 import { renderPage } from "./render.ts";
 import { logRequest } from "./request-log.ts";
 import { SELF } from "../network/index.ts";
 
 let started = false;
+/** One-shot heal so Serving-on never answers ENOENT for an empty Public. */
+let publicReady: Promise<void> | null = null;
+function ensurePublicReady(): Promise<void> {
+  return (publicReady ??= ensurePublicIndex()
+    .then(() => {})
+    .catch((err) => {
+      console.warn("[net-web/host] ensurePublicIndex failed:", err);
+      publicReady = null; // retry next request
+    }));
+}
 
 // The minimal shape this module reads off a VFS record / listing entry.
 // vfs/index.js's stat()/list() are untyped JS (return `any`) — this is the
@@ -62,6 +73,7 @@ export function stop() {
 async function serve(payload: WebReqPayload): Promise<WebResp> {
   if (!payload || payload.v !== PROTOCOL_VERSION) return { ok: false, error: "EPROTO" };
   if (!getServingEnabledSync()) return { ok: false, error: "EDISABLED" };
+  await ensurePublicReady();
   switch (payload.kind) {
     case KIND_INFO:
       return doInfo();

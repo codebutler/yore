@@ -155,7 +155,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     });
   } catch (err) {
     const code = err instanceof Error ? err.message : String(err);
-    const status = code === "ETIMEDOUT" ? 504 : 503;
+    const status = code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
     await writeHttpResponse(conn.socket.writable, {
       status,
       body: code,

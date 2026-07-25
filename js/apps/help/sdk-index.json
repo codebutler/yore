@@ -1958,6 +1958,12 @@
           "exports": ["stripHostPort", "hostLooksLikeAddress", "renderDirectoryPage"]
         },
         {
+          "path": "js/net-web/ensure-public.ts",
+          "title": "ensure-public",
+          "blurb": "make sure net-web has something to serve.",
+          "exports": ["ensurePublicIndex"]
+        },
+        {
           "path": "js/net-web/host.ts",
           "title": "host",
           "blurb": "Net-web host.",

@@ -216,3 +216,20 @@ export function listServices() {
     listening: s.listening,
   }));
 }
+
+/** Drop a single registration (idempotent). */
+export function unregisterService(port: number): void {
+  services.delete(port);
+}
+
+/**
+ * Test-only: clear every host-service registration. vnet.enable() →
+ * ensureGuestServices() leaves :80/:564/:1024 in this map for the process
+ * lifetime; serial bun-test files that also call serveCtlTcp/serveNinePTcp
+ * need a clean slate.
+ */
+export function resetServicesForTests(): void {
+  services.clear();
+  liveStack = null;
+  generation++;
+}

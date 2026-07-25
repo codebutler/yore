@@ -363,7 +363,13 @@
           "path": "js/guest-services.ts",
           "title": "guest-services",
           "blurb": "the desktop's built-in host services on the virtual LAN.",
-          "exports": ["allocCid", "getNinePServer", "buildGuestCtlSeams", "ensureGuestServices"]
+          "exports": [
+            "resetGuestServicesForTests",
+            "allocCid",
+            "getNinePServer",
+            "buildGuestCtlSeams",
+            "ensureGuestServices"
+          ]
         },
         {
           "path": "js/gui-app.ts",
@@ -1946,6 +1952,12 @@
           "exports": ["openDB", "idbGet", "idbPut", "idbEntries", "idbDelete", "idbClear"]
         },
         {
+          "path": "js/net-web/directory-page.ts",
+          "title": "directory-page",
+          "blurb": "default HTML for gateway / unknown-Host HTTP.",
+          "exports": ["stripHostPort", "hostLooksLikeAddress", "renderDirectoryPage"]
+        },
+        {
           "path": "js/net-web/host.ts",
           "title": "host",
           "blurb": "Net-web host.",
@@ -2014,8 +2026,13 @@
         {
           "path": "js/net-web/proxy.ts",
           "title": "proxy",
-          "blurb": "Server's cb6 HTTP plugin: guest HTTP ↔ net-web webReq.",
-          "exports": ["handleConnection", "listDnsNames"]
+          "blurb": "Server's HTTP plugin: guest HTTP ↔ net-web webReq.",
+          "exports": [
+            "handleConnection",
+            "listDnsNames",
+            "ensureGatewayHttpListen",
+            "resetGatewayHttpListenForTests"
+          ]
         },
         {
           "path": "js/net-web/proxy-http.ts",
@@ -2236,7 +2253,15 @@
           "path": "js/vnet/services.ts",
           "title": "services",
           "blurb": "host services on the virtual LAN (js/vnet).",
-          "exports": ["registerService", "attachAll", "detachAll", "connSurface", "listServices"]
+          "exports": [
+            "registerService",
+            "attachAll",
+            "detachAll",
+            "connSurface",
+            "listServices",
+            "unregisterService",
+            "resetServicesForTests"
+          ]
         },
         {
           "path": "js/vnet/tap-pool.ts",

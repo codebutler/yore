@@ -18,17 +18,37 @@
 // bringing the LAN up doesn't pull them in.
 
 import { serveCtlTcp } from "./guest-ctl/tcp.ts";
-import type { CtlSeams } from "./guest-ctl/protocol.ts";
-import { serveNinePTcp } from "./ninep-tcp.ts";
+import { CTL_PORT, type CtlSeams } from "./guest-ctl/protocol.ts";
+import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
 import { openApp, APPS } from "./app-registry.ts";
 import { openEntry } from "./file-opener.ts";
 import { copyText, getClipboardText } from "./clipboard.ts";
 import { notify } from "./notify.ts";
 import * as vfs from "./vfs/index.ts";
+import { unregisterService } from "./vnet/services.ts";
 
 let registered = false;
 /** In-flight first registration — concurrent callers await the same promise. */
 let registering: Promise<void> | null = null;
+
+/** Port claimed by ensureGatewayHttpListen (js/net-web/proxy.ts). */
+const SURF_HTTP_PORT = 80;
+
+/** Test-only: undo ensureGuestServices so later files can re-register. */
+export async function resetGuestServicesForTests(): Promise<void> {
+  registered = false;
+  registering = null;
+  unregisterService(CTL_PORT);
+  unregisterService(NINEP_TCP_PORT);
+  unregisterService(SURF_HTTP_PORT);
+  // Clear the proxy module's listen memo (best-effort — may be unloaded).
+  try {
+    const { resetGatewayHttpListenForTests } = await import("./net-web/proxy.ts");
+    resetGatewayHttpListenForTests();
+  } catch {
+    /* ignore */
+  }
+}
 
 // ---- The shared 9P server + cid namespace -------------------------------
 //

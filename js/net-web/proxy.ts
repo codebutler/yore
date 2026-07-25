@@ -205,8 +205,14 @@ export function ensureGatewayHttpListen(): { port: number; unregister: () => voi
   return gatewayListen;
 }
 
-/** Test-only. */
+/** Test-only. Clears the listen memo; port may already be gone via unregisterService. */
 export function resetGatewayHttpListenForTests() {
-  gatewayListen?.unregister();
-  gatewayListen = null;
+  if (gatewayListen) {
+    try {
+      gatewayListen.unregister();
+    } catch {
+      /* already dropped */
+    }
+    gatewayListen = null;
+  }
 }

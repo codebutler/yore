@@ -60,15 +60,22 @@ involved — exactly the RA design.
 
 ![QEMU Linux dual-stack after the rebuild](assets/machines-guest-ipv6-slaac/qemu-linux-dual-stack.png)
 
-## Windows is a different story
+## Windows XP can SLAAC — once IPv6 is installed
 
-The gallery Windows images are 95 / 98 / ME / 2000 / XP. None of them ship a
-usable IPv6 stack that will SLAAC from RAs (XP needs an optional install; the
-prebuilt disk doesn't have it). So a Windows guest "not getting an automatic
-IPv6 address" after #744 is an OS limitation, not a missing DHCPv6 server on
-the LAN. IPv4 DHCP for those guests is unchanged.
+XP does support RA/SLAAC; that *is* how its IPv6 stack gets addresses (no
+DHCPv6 address assignment). IPv6 just isn't installed by default. In `cmd`:
 
-TinyEMU's prebuilt Bellard rootfs is in the same boat until that image is
+```
+netsh interface ipv6 install
+```
+
+(or the older `ipv6 install`). After that, XP should pick up
+`fdcb:0:0:2::/64` from our bridge RAs the same way the rebuilt Linux guest
+does. The gallery disk ships without that optional component, so a fresh boot
+looks IPv4-only until you install it. 95 / 98 / ME / 2000 are a different
+story — no usable inbox IPv6.
+
+TinyEMU's prebuilt Bellard rootfs is still IPv4-only until that image is
 rebuilt with IPv6 — the host RAs reach it; the kernel just can't use them.
 
 ## Lessons

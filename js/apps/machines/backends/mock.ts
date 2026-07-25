@@ -40,7 +40,7 @@ export const mockBackend: Backend = {
     const screen = mountGuestScreen(host.raw as HTMLElement, cv.el.raw as HTMLCanvasElement);
     let paused = false;
     return {
-      devices: [{ kind: "hdd" }, { kind: "cdrom" }],
+      devices: [{ kind: "hdd" }, { kind: "cdrom" }, { kind: "audio" }],
       // Removable-media control so tests/screenshots can exercise the CD
       // indicator menu (Insert CD Image… / Eject) without booting a real v86.
       insertCd(image) {

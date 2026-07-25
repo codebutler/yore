@@ -1138,6 +1138,7 @@ const ICONS_CSS = `
 .px-volume-2      { --icon: url(../img/icons/pixelarticons/volume-2.svg); }
 .px-volume-3      { --icon: url(../img/icons/pixelarticons/volume-3.svg); }
 .px-volume-x      { --icon: url(../img/icons/pixelarticons/v1/volume-x.svg); }
+.px-speaker       { --icon: url(../img/icons/pixelarticons/v1/speaker.svg); }
 .px-settings-cog  { --icon: url(../img/icons/pixelarticons/settings-2.svg); }
 
 /* Status / feedback */

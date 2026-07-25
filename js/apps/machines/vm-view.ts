@@ -108,15 +108,14 @@ function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
     .onClick(onClick);
 }
 
-// Glyph + default tooltip per device kind. Only hdd/cdrom/network are emitted
-// by today's backends; the rest map to sensible registered glyphs so a future
-// backend reporting them still renders something meaningful.
+// Glyph + default tooltip per device kind. v86/qemu emit hdd/cdrom/network/audio;
+// usb/floppy stay mapped so a future backend reporting them still renders.
 const DEVICE_GLYPH: Record<MachineDeviceKind, string> = {
   hdd: "hdd",
   cdrom: "cd",
   network: "globe",
   usb: "cpu",
-  audio: "monitor",
+  audio: "speaker",
   floppy: "save",
 };
 const DEVICE_TIP: Record<MachineDeviceKind, string> = {

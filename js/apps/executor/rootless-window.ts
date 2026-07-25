@@ -382,19 +382,25 @@ export function createRootlessCompositor(
 
   // Size the pc window so the body exactly fits the buffer canvas — any
   // residual chrome inset (dw/dh) is added to the frame, never clipped
-  // off the canvas. Must run while the window is visible (measurable).
+  // off the canvas. Always write style width/height (even before the
+  // window is measurable): mountToolkitWindow keeps the INITIAL mount
+  // size, and a guest struct-rect shrink after async mount (Flynn's
+  // Connect dialog goes 1100→343) used to leave a full-desktop-wide
+  // black host behind the canvas — read as "garbage under the menubar".
   function fitView(view: GuestView): void {
     const winEl = view.winEl;
     const host = view.canvas?.parentElement;
-    if (!winEl || !host || !view.canvas) return;
+    if (!winEl || !view.canvas) return;
     view.canvas.style.width = view.w + "px";
     view.canvas.style.height = view.h + "px";
-    const dw = winEl.offsetWidth - host.clientWidth;
-    const dh = winEl.offsetHeight - host.clientHeight;
-    if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
-      winEl.style.width = view.w + dw + "px";
-      winEl.style.height = view.h + dh + "px";
+    let dw = 0;
+    let dh = 0;
+    if (host && winEl.offsetWidth > 0) {
+      dw = Math.max(0, winEl.offsetWidth - host.clientWidth);
+      dh = Math.max(0, winEl.offsetHeight - host.clientHeight);
     }
+    winEl.style.width = view.w + dw + "px";
+    winEl.style.height = view.h + dh + "px";
   }
 
   function positionView(view: GuestView): void {
@@ -812,6 +818,14 @@ export function createRootlessCompositor(
         view.canvas.style.height = h + "px";
         view.image = new ImageData(w, h);
         view.lastDirtySeq = 0; // force full reblit
+        fitView(view);
+      } else if (
+        view.winEl &&
+        (view.winEl.style.width !== view.w + "px" || view.winEl.style.height !== view.h + "px")
+      ) {
+        // Self-heal: async mount's first fitView can race a later guest
+        // shrink, or run while offsetWidth is still 0 and skip — leave the
+        // frame at the stale mount size. Re-fit whenever style drifts.
         fitView(view);
       }
       if (gx !== view.gx || gy !== view.gy) {

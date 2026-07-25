@@ -125,6 +125,10 @@ if [ ! -d "$SRC" ]; then
     # executor-scrap.patch (issue #659) touches sdl2.cpp/.h + CMakeLists that
     # executor-main.patch also edits, so it MUST apply after it.
     git apply "$VENDOR_DIR/patches/executor-scrap.patch"
+    # Always-color GetNewDialog + explicit black pen for editText frames
+    # (Flynn Connect dialog had invisible field/button chrome on B&W ports).
+    git apply "$VENDOR_DIR/patches/executor-color-dialogs.patch"
+    git apply "$VENDOR_DIR/patches/executor-menubar-gap.patch"
     git -C syn68k apply "$VENDOR_DIR/patches/executor-syn68k.patch"
     git -C PowerCore apply "$VENDOR_DIR/patches/executor-powercore.patch"
     git -C multiversal apply "$VENDOR_DIR/patches/executor-multiversal.patch"

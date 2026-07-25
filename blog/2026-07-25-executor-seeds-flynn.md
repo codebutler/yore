@@ -109,6 +109,33 @@ Open Executor → Installed Apps → Flynn → type a host → Connect. The Mac
 asks MacTCP; MacTCP asks pc; pc asks you once about the relay. After that
 it's just Telnet, from 1988, in a tab.
 
+## Two pixels that lied about the engine
+
+The first screenshots looked like Executor was broken: Connect's edit fields
+had no frames, and a dirty strip ran under the Platinum menubar. Two separate
+bugs; neither was "QuickDraw can't draw a rectangle."
+
+**Invisible field chrome.** Flynn's DLOGs ship with no `dctb`. Classic
+`GetNewDialog` then builds a B&W `GrafPort`. Under our 32bpp rootless
+buffers, `FrameRect` / `FrameRoundRect` for editText and buttons draw into
+that port and never show up — labels fine, boxes gone. TeachText's alerts
+use `NewColorDialog` and looked fine for the same reason. Fix on the binary
+we ship: inject a proper System 7 `dctb` (white content, black frame) for
+every DLOG id via `buildMacBinary`. The engine-side belt-and-suspenders —
+always-color `GetNewDialog` + an explicit black pen before editText
+`FrameRect` — lives in `vendor/executor/patches/executor-color-dialogs.patch`
+for the next wasm rebuild (the matching toolchain rebuild crashed on launch;
+don't ship a broken `executor.wasm` to paper over a resource fork).
+
+**Garbage under the menubar.** The strip canvas was clean. The Connect
+*window* was not: guest struct geometry first published at screen width
+(1100), then shrank to the dialog (343×211) while `mountToolkitWindow` was
+still async. `fitView` either ran against the fat size or skipped while
+`offsetWidth` was 0, and the pc frame stayed 1100px wide with a black host
+behind a 343px canvas — a full-desktop ink bar tucked under the menubar.
+Fix: always write `style.width`/`height` from the buffer size (even before
+layout), and self-heal every frame when the frame drifts from the canvas.
+
 ## Lessons
 
 1. **Showcase apps earn their keep.** A MacTCP veneer without a MacTCP
@@ -120,3 +147,6 @@ it's just Telnet, from 1988, in a tab.
 4. **WAN consent is the integration test.** If clicking Connect surfaces
    "reach the internet (1.1.1.1)", the guest-to-host socket path already
    works — you just haven't said yes yet.
+5. **Measure the DOM, not the theory.** "Menubar garbage" was an oversized
+   sibling window. `getBoundingClientRect` + a forced `style.width = canvas.width`
+   beat three rounds of Executor source archaeology.

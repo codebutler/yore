@@ -52,7 +52,9 @@ pinned tree by `build.sh` (which then applies `src/virtio-9p-proxy.patch` — se
   is compiled. Adds `pause` / `resume` / `reset` control exports the backend
   drives (`reset` tears down and rebuilds from the pristine copy-on-write block
   device → a clean boot). The block device is copy-on-write in RAM: guest writes
-  never touch the committed image.
+  never touch the committed image. Persistent disks export/import those COW
+  cells via `pc_disk_dirty_count` / `pc_disk_export_dirties` /
+  `pc_disk_apply_dirty` (CBHD overlay in the Machines store).
 - **`src/pclib.js`** (replaces `js/lib.js`) — just the two console hooks the
   text-console machine needs (`console_write` → the worker's `pcOnConsole`,
   `console_get_size` ← the worker's `pcCols`/`pcRows`). Upstream's framebuffer /

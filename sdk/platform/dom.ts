@@ -271,6 +271,21 @@ export class El {
   remove(): void {
     this.raw.remove();
   }
+  /** First descendant matching `selector`, wrapped as an `El` (null if none).
+   *  Used by strip-level utilities (drag-reorder clearing/finding items) that
+   *  can't hold per-child handles. */
+  query(selector: string): El | null {
+    const hit = this.raw.querySelector(selector);
+    return hit instanceof HTMLElement ? new El(hit) : null;
+  }
+  /** All descendants matching `selector`, each wrapped as an `El`. */
+  queryAll(selector: string): El[] {
+    const out: El[] = [];
+    for (const n of this.raw.querySelectorAll(selector)) {
+      if (n instanceof HTMLElement) out.push(new El(n));
+    }
+    return out;
+  }
 
   // ── events (caller owns the returned disposer) ──
   on(event: string, handler: (e: Event) => void): Dispose {

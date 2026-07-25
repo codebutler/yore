@@ -1,9 +1,9 @@
-# v86 device patches (pc#642, pc#643, pc#708, ne2k multicast)
+# v86 device patches (pc#642, pc#643, pc#708, ne2k multicast, VMware CPL3)
 
 `vendor/v86/{libv86.js,v86.wasm}` are SELF-BUILT from the pinned upstream commit
-plus `patches/pc-virtio-devices.patch` and `patches/pc-ne2k-multicast.patch`.
-This documents why (the prebuilt bundle can't reach these capabilities), what
-the patches change, and how to rebuild.
+plus `patches/pc-virtio-devices.patch`, `patches/pc-ne2k-multicast.patch`, and
+`patches/pc-vmware-backdoor-cpl3.patch`. This documents why (the prebuilt bundle
+can't reach these capabilities), what the patches change, and how to rebuild.
 
 ## Why not the prebuilt bundle?
 
@@ -104,6 +104,24 @@ Against the pinned commit in `build.sh`:
 
 All changes are backward compatible: without the new options every device
 behaves exactly as upstream (verified — existing v86 profiles boot unchanged).
+
+### `patches/pc-vmware-backdoor-cpl3.patch`
+
+Two small seams so the official VMware Tools Windows installer can detect the
+guest as a VMware VM (needed for absolute mouse / `vmmouse.sys` install):
+
+1. **`src/rust/cpu/cpu.rs`** — `test_privileges_for_io` returns true for ports
+   `0x5658` / `0x5659` when `VMWARE_HYPERVISOR_PORT` is set, matching real
+   VMware's ring-3 backdoor privilege. Without this, `setup.exe`'s user-mode
+   `IN EAX, DX` `#GP`s and Tools reports "should only be installed inside a
+   virtual machine." (Kernel `vmmouse.sys` already works at CPL0.)
+2. **`src/vmware.js`** — `GETVERSION` sets `ECX = 4` (Workstation product type)
+   alongside the magic in `EBX`, matching open-vm-tools / QEMU's vmport ABI.
+
+This does **not** implement GuestRPC / high-bandwidth port `0x5659` messaging
+— only the privilege + version probe the installer needs. Full Tools services
+(shared folders, clipboard via Tools) still won't work; absolute mouse will
+once the pointing-device driver is installed.
 
 ## pc-side consumers
 

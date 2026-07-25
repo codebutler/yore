@@ -12,8 +12,14 @@
  * backend mirrors to the host to switch into seamless 1:1 tracking.
  *
  * Enable sequence (mirrors the Linux kernel's drivers/input/mouse/vmmouse.c):
- *   ECX=10 (VERSION), ECX=41 EBX=0x45414552 (ENABLE), ECX=41 EBX=0x53424D52
- *   (REQUEST_ABSOLUTE). Needs port-I/O privilege — iopl(3) (root in the guest).
+ *   ECX=10 (VERSION), ECX=41 EBX=0x45414552 (ENABLE), ECX=41 EBX=0x53424152
+ *   (REQUEST_ABSOLUTE / "RABS").
+ *
+ * Intentionally does NOT call iopl(3): real VMware (and pc's patched v86) lets
+ * ring-3 touch port 0x5658. That is exactly what the Windows VMware Tools
+ * installer probes via TouchBackDoor — success here without iopl proves the
+ * installer can detect the guest as a VM. On an unpatched emulator the `inl`
+ * SIGSEGVs and the e2e fails.
  *
  * With a path argument it then POLLS the absolute-position queue (STATUS cmd 40,
  * DATA cmd 39) for a few seconds and writes the latest "x y buttons" it reads
@@ -27,10 +33,10 @@
 
 #include <stdio.h>
 #include <unistd.h>
-#include <sys/io.h>
 
 #define VMWARE_MAGIC 0x564D5868u /* "VMXh" — EAX gate in v86's port_read32 */
 #define VMWARE_PORT 0x5658u
+#define VMX_TYPE_WORKSTATION 4u /* open-vm-tools vm_vmx_type.h / our GETVERSION */
 
 /* One backdoor call: `inl %dx, %eax` with the VMware register convention. All
  * four registers go in/out through a memory image {eax, ebx, ecx, edx} so EBX —
@@ -78,22 +84,31 @@ static void report(const char *path, const char *line) {
 
 int main(int argc, char **argv) {
   const char *out = argc > 1 ? argv[1] : 0;
-  if (iopl(3) != 0) {
-    perror("iopl");
-    report(out, "IOPLFAIL\n");
+  /* TouchBackDoor: VERSION with EBX primed to ~magic; success iff EBX comes
+   * back as the magic (exactly what open-vm-tools Hostinfo_TouchBackDoor
+   * checks). No iopl — proves ring-3 backdoor privilege. */
+  unsigned int ebx = ~VMWARE_MAGIC, ecx = 0, edx = 0;
+  unsigned int version = vmmouse_cmd(10, ~VMWARE_MAGIC, &ebx, &ecx, &edx);
+  if (ebx != VMWARE_MAGIC) {
+    printf("TOUCHBACKDOOR-FAIL (ebx=0x%x version=%u)\n", ebx, version);
+    report(out, "TOUCHBACKDOOR-FAIL\n");
     return 1;
   }
-  unsigned int version = vmmouse_cmd(10, 0, 0, 0, 0); /* VERSION → 6 on v86 */
+  if (ecx != VMX_TYPE_WORKSTATION) {
+    printf("GETVERSION-TYPE-FAIL (ecx=%u want %u)\n", ecx, VMX_TYPE_WORKSTATION);
+    report(out, "GETVERSION-TYPE-FAIL\n");
+    return 1;
+  }
   vmmouse_cmd(41, 0x45414552u, 0, 0, 0); /* ABSPOINTER_COMMAND: ENABLE (v86 = 1161905490) */
   vmmouse_cmd(41, 0x53424152u, 0, 0, 0); /* ABSPOINTER_COMMAND: REQUEST_ABSOLUTE (v86 = 1396851026) */
   /* ENABLE pushes a single "ack" dword onto the data queue; drain it so the
    * 4-dword position packets that follow read back 4-aligned (otherwise x/y are
    * shifted by one and x reads the buttons word, i.e. 0). */
   vmmouse_cmd(39, 1, 0, 0, 0);
-  printf("VMMOUSE-ENABLED (version=%u)\n", version);
+  printf("VMMOUSE-ENABLED (version=%u type=%u ring3-ok)\n", version, ecx);
   {
     char line[64];
-    snprintf(line, sizeof line, "v=%u nopacket\n", version); /* v==6 ⇒ decode OK */
+    snprintf(line, sizeof line, "v=%u t=%u nopacket\n", version, ecx);
     report(out, line); /* overwritten below once a packet arrives */
   }
 

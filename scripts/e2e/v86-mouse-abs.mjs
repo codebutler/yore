@@ -6,8 +6,9 @@
 // `mouse-absolute` coords, no click-to-capture). A GUI guest activates vmmouse
 // through its X driver; the console Buildroot guest has none, so this test
 // activates it directly from userspace with a tiny helper (vmmouse-enable.c:
-// iopl(3) + the VMware backdoor port 0x5658), which is exactly what v86's device
-// decodes. Two assertions, both real hardware round-trips — no mocking:
+// ring-3 `inl` on the VMware backdoor port 0x5658 — no iopl, matching the
+// Windows Tools installer's TouchBackDoor probe). Two assertions, both real
+// hardware round-trips — no mocking:
 //   1. after the guest enables vmmouse, the HOST switches to seamless — the VM
 //      canvas cursor becomes "none" (guest → v86 device → bus event → host).
 //   2. moving the host pointer over the canvas centre lands an ABSOLUTE packet

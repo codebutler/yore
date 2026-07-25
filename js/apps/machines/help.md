@@ -53,10 +53,21 @@ protocol and won't unlock seamless mouse under v86.)
 
 For Windows 2000/XP-era v86 guests, use the CD indicator's **Insert VMware
 Tools…** item, then run the VMware Tools installer from the guest's CD drive.
-That installs VMware's `vmmouse` driver, which lets v86 switch from
-pointer-lock capture to seamless absolute mouse tracking. If the package has
-not been published yet, use **Insert CD Image…** with a VMware Tools 10.0.12
-Windows ISO obtained from Broadcom/VMware.
+Prefer a **Custom** install with only the **mouse** (pointing device) component
+— the SVGA/other drivers are more likely to BSOD under v86 and aren't needed
+for seamless mouse. That installs VMware's `vmmouse` driver, which lets v86
+switch from pointer-lock capture to seamless absolute mouse tracking. If the
+package has not been published yet, use **Insert CD Image…** with a VMware
+Tools 10.0.12 Windows ISO obtained from Broadcom/VMware.
+
+If Tools BSODs mid-install or the mouse dies afterward: **Shift+click** the
+VM screen to force classic pointer-lock capture (Esc releases it). To repair
+the guest with the keyboard only — spam **F8** while XP boots → **Safe Mode**
+→ Start → Run → `devmgmt.msc` → Mice → roll back / uninstall the VMware
+pointing device (or uninstall VMware Tools from Add/Remove Programs) → reboot.
+Also turn off automatic restart on BSOD (System Properties → Advanced →
+Startup and Recovery) so the stop code stays on screen next time. If the disk
+isn't precious, Machines → **Reset Hard Disk** returns the gallery image.
 
 Virtual machines are demanding to run, so performance depends on your
 computer.

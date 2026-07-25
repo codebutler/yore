@@ -43,10 +43,10 @@ v86 exposes device capabilities the prebuilt bundle can't reach:
   code touch I/O ports `0x5658`/`0x5659` even when IOPL/TSS would deny them.
   Stock v86 enforces the privilege check, so the VMware Tools installer fails
   with "should only be installed inside a virtual machine." The same patch also
-  calls `ps2.mouse_fake_event()` on every absolute mouse packet (QEMU-style,
-  via a direct device call — not `bus.send`) so guest `vmmouse` wakes when
-  Machines forwards only `mouse-absolute`. See
-  `patches/pc-vmware-backdoor-cpl3.patch`.
+  calls `ps2.mouse_fake_event()` on every absolute mouse packet (QEMU-style
+  packet stuff via a direct device call — not `bus.send`, never a bare PIC
+  pulse) so guest `vmmouse` wakes when Machines forwards only `mouse-absolute`.
+  See `patches/pc-vmware-backdoor-cpl3.patch`.
 
 See `V86-PATCH.md` for the full story (root cause, the exact JS seams, why the
 prebuilt bundle can't reach these), `patches/pc-virtio-devices.patch` (named

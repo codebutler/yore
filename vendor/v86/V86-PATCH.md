@@ -123,11 +123,12 @@ tracks under Machines (which disables v86's DOM MouseAdapter):
    `bus.send`: v86's BusConnector only delivers to the paired half, and both
    devices sit on the emulator-side bus — a same-side `mouse-ps2-notify` was a
    silent no-op (click-only cursor after Tools install). `mouse_fake_event`
-   nudges `dx+=1` when the PS/2 stream is live; if Tools disabled streaming it
-   pulses IRQ12 at the PIC without stuffing bytes (unread aux bytes stick
-   `next_byte_is_ready` and wedge later IRQs). Machines also dual-sends host
-   `mouse-delta` with every `mouse-absolute` (see `v86.ts`), matching stock
-   MouseAdapter.
+   always stuffs one PS/2 packet (`dx+=1` via `send_mouse_packet`, bypassing
+   stream/`use_mouse` gates) — a bare PIC IRQ12 with OBF clear can bugcheck
+   Windows `i8042prt` mid-install. If the aux buffer is already unread, only
+   re-pulse (flooding sticks `next_byte_is_ready`). Machines dual-sends host
+   `mouse-delta` with every `mouse-absolute` (see `v86.ts`), and Shift+click
+   forces relative pointer-lock capture when seamless mode is wedged.
 
 This does **not** implement GuestRPC / high-bandwidth port `0x5659` messaging.
 Full Tools services (shared folders, clipboard via Tools) still won't work.

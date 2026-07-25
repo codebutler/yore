@@ -1,8 +1,8 @@
 diff --git a/src/ps2.js b/src/ps2.js
-index 6c8d1353..4b1f3795 100644
+index 6c8d1353..42ef4bb8 100644
 --- a/src/ps2.js
 +++ b/src/ps2.js
-@@ -335,6 +335,40 @@ PS2.prototype.mouse_send_delta = function(delta_x, delta_y)
+@@ -335,6 +335,41 @@ PS2.prototype.mouse_send_delta = function(delta_x, delta_y)
      }
  };
  
@@ -11,13 +11,13 @@ index 6c8d1353..4b1f3795 100644
 + * i8042_isa_mouse_fake_event). Called DIRECTLY from VMwareMouse — must not go
 + * through bus.send: v86's BusConnector delivers only to the paired half, and
 + * both PS2 and VMwareMouse sit on the emulator-side bus, so a same-side
-+ * bus.send never reaches this device (the previous mouse-ps2-notify path was
-+ * a silent no-op).
++ * bus.send never reaches this device.
 + *
-+ * Windows VMware Tools often leaves PS/2 data reporting / stream disabled once
-+ * vmmouse.sys owns the device; mouse_send_delta is then a no-op. Pulse IRQ12 at
-+ * the PIC without stuffing bytes in that case — unread aux bytes stick
-+ * next_byte_is_ready and wedge raise_irq for keyboard and mouse.
++ * Always stuff one PS/2 packet (like QEMU's mouse_dx++ / sync), bypassing the
++ * use_mouse / stream gates Tools may clear. Never raise IRQ12 with an empty
++ * aux buffer — a bare PIC pulse (OBF clear) can bugcheck Windows i8042prt
++ * mid-driver-install. If the aux buffer already has unread bytes, only
++ * re-pulse; flooding sticks next_byte_is_ready and wedges later IRQs.
 + */
 +PS2.prototype.mouse_fake_event = function()
 +{
@@ -30,14 +30,15 @@ index 6c8d1353..4b1f3795 100644
 +        this.mouse_irq();
 +        return;
 +    }
-+    if(this.use_mouse && this.mouse_stream_active())
++    this.mouse_delta_x += 1;
++    const dx = this.mouse_delta_x | 0;
++    const dy = this.mouse_delta_y | 0;
++    if(dx || dy)
 +    {
-+        // QEMU nudges dx+=1; a zero-motion packet is a no-op in mouse_send_delta.
-+        this.mouse_send_delta(1, 0);
-+        return;
++        this.mouse_delta_x -= dx;
++        this.mouse_delta_y -= dy;
++        this.send_mouse_packet(dx, dy);
 +    }
-+    this.cpu.device_lower_irq(12);
-+    this.cpu.device_raise_irq(12);
 +};
 +
  PS2.prototype.mouse_send_click = function(left, middle, right)

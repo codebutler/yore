@@ -94,10 +94,13 @@ PS/2. Dual-sending host `mouse-delta` also fails once Tools disables PS/2
 streaming (`mouse_send_delta` becomes a no-op without an active stream).
 
 The fix that actually lands: `VMwareMouse.notify_ps2()` calls
-`ps2.mouse_fake_event()` **directly**. That matches QEMU when the stream is
-live, and pulses IRQ12 at the PIC when it isn't — without stuffing unread aux
-bytes that stick `next_byte_is_ready` and wedge later IRQs. The host still
-dual-sends deltas as belt-and-suspenders.
+`ps2.mouse_fake_event()` **directly**, and that helper always stuffs one PS/2
+packet like QEMU (`dx+=1` → `send_mouse_packet`). An earlier bare PIC IRQ12
+with the output buffer empty was a plausible XP `i8042prt` BSOD during Tools
+install — never do that. The host still dual-sends deltas, and **Shift+click**
+forces classic pointer-lock capture if seamless mode is wedged after a partial
+install.
 
 Caveat we already knew: full Tools services need GuestRPC (`0x5659` messaging),
 which v86 still doesn't implement. Mouse is the goal; the rest can wait.
+Prefer a Custom Tools install with only the mouse component under v86.

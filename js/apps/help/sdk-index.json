@@ -3111,6 +3111,7 @@
           "title": "dns",
           "blurb": "resolve name-<fullkey>.<zone> / <fullkey>.pk.<zone> → AAAA.",
           "exports": [
+            "formatProxyNodeUrl",
             "answerProxyDns",
             "isProxyDnsName",
             "looksLikeProxyZoneName",

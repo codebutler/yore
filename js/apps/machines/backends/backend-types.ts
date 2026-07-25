@@ -56,7 +56,7 @@
 //   produced by THIS backend's saveDisk(); applied onto the pristine shared
 //   base image so guest disk writes persist across power cycles and survive
 //   discarding the RAM snapshot (e.g. after a hardware Settings change).
-//   Backends without a writable HDA (TinyEMU, Mini vMac) ignore it.
+//   Backends without a writable HDA omit saveDisk and ignore the blob.
 //
 // Threading: emulation MUST run off the main thread (the workers rule —
 //   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new

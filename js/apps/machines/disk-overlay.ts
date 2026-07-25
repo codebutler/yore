@@ -112,6 +112,38 @@ export function overlayByteLength(bytes: Uint8Array | Blob | undefined | null): 
  *  common copy.sh part sizes). */
 export const QEMU_DEFAULT_BLOCK_SIZE = 262144;
 
+/** TinyEMU virtio-block COW unit (pcemu.c SECTOR_SIZE). */
+export const TINYEMU_BLOCK_SIZE = 512;
+
+/** Apply a CBHD overlay onto a pristine base image (same blockSize). */
+export function applyDiskOverlay(base: Uint8Array, overlay: Uint8Array): Uint8Array {
+  const { blockSize, blocks } = unpackDiskOverlay(overlay);
+  const out = new Uint8Array(base);
+  for (const b of blocks) {
+    const off = b.index * blockSize;
+    if (off + blockSize > out.byteLength) continue;
+    out.set(b.data, off);
+  }
+  return out;
+}
+
+/** Pack TinyEMU sector dirties (512-byte COW cells) into CBHD. */
+export function packFromTinyEmuDirties(
+  indices: ArrayLike<number>,
+  data: Uint8Array,
+  count: number,
+): Uint8Array {
+  const blocks: DirtyBlock[] = [];
+  for (let i = 0; i < count; i++) {
+    const index = Number(indices[i]);
+    const off = i * TINYEMU_BLOCK_SIZE;
+    const slice = data.subarray(off, off + TINYEMU_BLOCK_SIZE);
+    if (slice.byteLength !== TINYEMU_BLOCK_SIZE) continue;
+    blocks.push({ index, data: new Uint8Array(slice) });
+  }
+  return packDiskOverlay(blocks, TINYEMU_BLOCK_SIZE);
+}
+
 /** Pack QEMU lazy-file dirty chunks (Map or entries of index → bytes). */
 export function packFromQemuDirties(
   dirties: Iterable<[number, Uint8Array]> | Map<number, Uint8Array>,

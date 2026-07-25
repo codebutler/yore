@@ -22,6 +22,7 @@
 "use strict";
 
 import createTinyEmu from "../../../../vendor/tinyemu/tinyemu-riscv64.mjs";
+import { packFromTinyEmuDirties, TINYEMU_BLOCK_SIZE, unpackDiskOverlay } from "../disk-overlay.ts";
 
 const scope = self;
 
@@ -47,10 +48,59 @@ let ninepGen = 0;
 let ninepNextId = 1;
 const ninepPending = new Map(); // id → { q, d, gen }
 
+/** Last known durable overlay (boot seed + refreshed after each export).
+ *  Re-applied after guest Reset so COW cells survive machine rebuild. */
+let seededOverlay = null;
+
 async function fetchBytes(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`fetch ${url}: ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
+}
+
+function applyOverlayBytes(bytes) {
+  const { blockSize, blocks } = unpackDiskOverlay(bytes);
+  if (blockSize !== TINYEMU_BLOCK_SIZE) {
+    throw new Error(`expected ${TINYEMU_BLOCK_SIZE}-byte blocks, got ${blockSize}`);
+  }
+  const ptr = mod.ccall("malloc", "number", ["number"], [TINYEMU_BLOCK_SIZE]);
+  try {
+    for (const b of blocks) {
+      mod.HEAPU8.set(b.data, ptr);
+      mod.ccall(
+        "pc_disk_apply_dirty",
+        "number",
+        ["number", "number", "number"],
+        [b.index, ptr, TINYEMU_BLOCK_SIZE],
+      );
+    }
+  } finally {
+    mod.ccall("free", null, ["number"], [ptr]);
+  }
+}
+
+/** Pack current COW dirties into a fresh CBHD Uint8Array (or null if none). */
+function exportOverlayBytes() {
+  const count = mod.ccall("pc_disk_dirty_count", "number", [], []);
+  if (count <= 0) return null;
+  const idxPtr = mod.ccall("malloc", "number", ["number"], [count * 4]);
+  const dataPtr = mod.ccall("malloc", "number", ["number"], [count * TINYEMU_BLOCK_SIZE]);
+  try {
+    const n = mod.ccall(
+      "pc_disk_export_dirties",
+      "number",
+      ["number", "number", "number"],
+      [idxPtr, dataPtr, count],
+    );
+    if (n <= 0) return null;
+    const indices = Array.from(new Uint32Array(mod.HEAPU8.buffer, idxPtr, n));
+    const data = new Uint8Array(n * TINYEMU_BLOCK_SIZE);
+    data.set(new Uint8Array(mod.HEAPU8.buffer, dataPtr, n * TINYEMU_BLOCK_SIZE));
+    return packFromTinyEmuDirties(indices, data, n);
+  } finally {
+    mod.ccall("free", null, ["number"], [idxPtr]);
+    mod.ccall("free", null, ["number"], [dataPtr]);
+  }
 }
 
 async function boot(msg) {
@@ -96,6 +146,21 @@ async function boot(msg) {
     [msg.ramMB, msg.cmdline, msg.net ? 1 : 0, msg.fs9p ? 1 : 0],
   );
   if (rc !== 0) throw new Error("pc_vm_start failed (rc=" + rc + ")");
+  // Seed the COW table from the durable CBHD overlay so prior guest writes
+  // reappear AND re-export on the next saveDisk (baking into root.bin would
+  // hide them from sector_table).
+  if (msg.diskOverlay && msg.diskOverlay.byteLength) {
+    try {
+      seededOverlay = new Uint8Array(msg.diskOverlay);
+      applyOverlayBytes(seededOverlay);
+    } catch (err) {
+      seededOverlay = null;
+      scope.postMessage({
+        type: "log",
+        message: "disk overlay apply failed: " + (err?.message || err),
+      });
+    }
+  }
   scope.postMessage({ type: "ready" });
 }
 
@@ -159,6 +224,13 @@ scope.onmessage = (e) => {
     case "reset":
       // Invalidate in-flight 9P round-trips before the machine rebuilds — a
       // late reply must not complete a desc on the NEW machine's queues.
+      // Capture live dirties first so guest Reset keeps the hard disk.
+      try {
+        const live = exportOverlayBytes();
+        if (live && live.byteLength > 16) seededOverlay = live;
+      } catch {
+        /* best-effort */
+      }
       ninepGen++;
       ninepPending.clear();
       mod.ccall(
@@ -167,6 +239,37 @@ scope.onmessage = (e) => {
         ["number", "string", "number", "number"],
         [m.ramMB, m.cmdline, m.net ? 1 : 0, m.fs9p ? 1 : 0],
       );
+      if (seededOverlay) {
+        try {
+          applyOverlayBytes(seededOverlay);
+        } catch (err) {
+          scope.postMessage({
+            type: "log",
+            message: "disk overlay re-apply after reset failed: " + (err?.message || err),
+          });
+        }
+      }
       break;
+    case "save-disk": {
+      // Pack COW dirty sectors into CBHD for the VM's disks/hda overlay.
+      try {
+        const packed = exportOverlayBytes();
+        if (!packed || packed.byteLength <= 16) {
+          scope.postMessage({ type: "save-disk-result", id: m.id, buf: new ArrayBuffer(0) });
+          break;
+        }
+        seededOverlay = packed;
+        const copy = new Uint8Array(packed.byteLength);
+        copy.set(packed);
+        scope.postMessage({ type: "save-disk-result", id: m.id, buf: copy.buffer }, [copy.buffer]);
+      } catch (err) {
+        scope.postMessage({
+          type: "save-disk-result",
+          id: m.id,
+          error: String(err?.message || err),
+        });
+      }
+      break;
+    }
   }
 };

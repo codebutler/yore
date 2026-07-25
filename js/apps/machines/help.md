@@ -96,8 +96,9 @@ pcctl clipset "hello"   # set the desktop clipboard   (guest → desktop)
 pcctl clipget           # read the desktop clipboard  (desktop → guest)
 ```
 
-It boots fresh each time (there's no saved-state in this first cut); it's here
-mainly to show how far a minimal emulator gets.
+Guest disk writes persist in the machine's hard-disk overlay (there's no
+RAM snapshot — Power Off flushes the rootfs COW sectors). Reset Hard Disk
+in Settings restores the pristine busybox image.
 
 ## Disk images
 

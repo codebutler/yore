@@ -1,7 +1,13 @@
 // minivmac.ts — Mini vMac (68k Mac) backend. The engine runs off the main
 // thread via js/wasm-worker/; this adapter creates the canvas, fetches the
-// vendored ROM + disk (or a restored snapshot), and maps the harness handle
-// onto the Machines VmHandle contract.
+// vendored ROM + disk (or a restored persistent disk), and maps the harness
+// handle onto the Machines VmHandle contract.
+//
+// Persistence: Mini vMac has no RAM snapshot — only the hard disk. Guest
+// writes land in the shared disk SAB; saveDisk() returns the whole image
+// (a few MB) as the VM's disks/hda overlay. The vendored .dsk stays pristine.
+// Legacy VMs that stored the disk under `snapshot` (mislabelled) still boot;
+// the next power-off migrates bytes into disks/hda and clears the snapshot.
 //
 // DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
@@ -46,7 +52,7 @@ export const minivmacBackend: Backend = {
   catalog(): Profile[] {
     return MINIVMAC_PROFILES;
   },
-  async boot(container: unknown, profile, savedState): Promise<VmHandle> {
+  async boot(container: unknown, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
@@ -61,11 +67,16 @@ export const minivmacBackend: Backend = {
 
       const config = profile.config as unknown as MinivmacConfig;
       const romBytes = await bytesOf(config.rom);
-      // savedState (a Blob) overrides the vendored disk so the VM restores
-      // where it left off instead of booting fresh.
-      const diskBytes = savedState
-        ? new Uint8Array(await savedState.arrayBuffer())
-        : await bytesOf(config.disk);
+      // Prefer the durable disks/hda overlay; fall back to a legacy snapshot
+      // that was actually a full disk image; else the pristine vendored .dsk.
+      let diskBytes: Uint8Array;
+      if (diskOverlay && diskOverlay.size > 0) {
+        diskBytes = new Uint8Array(await diskOverlay.arrayBuffer());
+      } else if (savedState && savedState.size > 0) {
+        diskBytes = new Uint8Array(await savedState.arrayBuffer());
+      } else {
+        diskBytes = await bytesOf(config.disk);
+      }
 
       const engine = await startEngine({
         engineUrl: ENGINE_URL,
@@ -86,7 +97,11 @@ export const minivmacBackend: Backend = {
         reset() {
           engine.reset();
         },
+        // No RAM snapshot — only the disk persists (via saveDisk).
         async saveState() {
+          return new Blob([]);
+        },
+        async saveDisk() {
           const bytes = await engine.readDisk(0);
           // readDisk may return a Uint8Array backed by a SharedArrayBuffer;
           // copy into a plain ArrayBuffer so Blob can accept it.

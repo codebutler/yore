@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  applyDiskOverlay,
   packDiskOverlay,
   packFromQemuDirties,
+  packFromTinyEmuDirties,
   packFromV86State,
+  TINYEMU_BLOCK_SIZE,
   unpackDiskOverlay,
   unpackToQemuDirties,
   unpackToV86State,
@@ -67,5 +70,14 @@ describe("disk-overlay", () => {
     expect(blocks).toHaveLength(1);
     expect(blocks[0].index).toBe(7);
     expect([...blocks[0].data]).toEqual([...d]);
+  });
+
+  test("tinyemu dirties + apply onto base", () => {
+    const base = new Uint8Array(TINYEMU_BLOCK_SIZE * 4);
+    const d = new Uint8Array(TINYEMU_BLOCK_SIZE).fill(0xab);
+    const packed = packFromTinyEmuDirties([2], d, 1);
+    const out = applyDiskOverlay(base, packed);
+    expect([...out.subarray(2 * TINYEMU_BLOCK_SIZE, 3 * TINYEMU_BLOCK_SIZE)]).toEqual([...d]);
+    expect(out[0]).toBe(0);
   });
 });

@@ -116,6 +116,9 @@ typedef struct BlockDeviceFile {
     uint8_t **sector_table; /* snapshot (copy-on-write) mode */
 } BlockDeviceFile;
 
+/* Drive 0 COW table — exported for persistent-disk flush (saveDisk). */
+static BlockDeviceFile *g_drive0_bf;
+
 static int64_t bf_get_sector_count(BlockDevice *bs)
 {
     BlockDeviceFile *bf = bs->opaque;
@@ -190,7 +193,58 @@ static BlockDevice *block_device_init_mem(const char *filename)
     bs->get_sector_count = bf_get_sector_count;
     bs->read_async = bf_read_async;
     bs->write_async = bf_write_async;
+    g_drive0_bf = bf;
     return bs;
+}
+
+/* Number of dirty (written) 512-byte sectors on drive 0. */
+EMSCRIPTEN_KEEPALIVE
+int pc_disk_dirty_count(void)
+{
+    int64_t i, n = 0;
+    if (!g_drive0_bf)
+        return -1;
+    for (i = 0; i < g_drive0_bf->nb_sectors; i++) {
+        if (g_drive0_bf->sector_table[i])
+            n++;
+    }
+    return (int)n;
+}
+
+/* Export dirty sectors: indices[max] + data[max * 512]. Returns count written,
+   or -1 on error. Used by the worker to pack a CBHD persistent-disk overlay. */
+EMSCRIPTEN_KEEPALIVE
+int pc_disk_export_dirties(uint32_t *indices, uint8_t *data, int max)
+{
+    int64_t i;
+    int n = 0;
+    if (!g_drive0_bf || !indices || !data || max < 0)
+        return -1;
+    for (i = 0; i < g_drive0_bf->nb_sectors && n < max; i++) {
+        if (!g_drive0_bf->sector_table[i])
+            continue;
+        indices[n] = (uint32_t)i;
+        memcpy(data + (size_t)n * SECTOR_SIZE, g_drive0_bf->sector_table[i],
+               SECTOR_SIZE);
+        n++;
+    }
+    return n;
+}
+
+/* Seed one COW cell from a durable overlay (call after pc_vm_start so
+   g_drive0_bf exists). Prior dirties then stay in sector_table and re-export
+   on the next saveDisk — baking into root.bin would lose them. */
+EMSCRIPTEN_KEEPALIVE
+int pc_disk_apply_dirty(uint32_t index, const uint8_t *data, int len)
+{
+    if (!g_drive0_bf || !data || len != SECTOR_SIZE)
+        return -1;
+    if ((int64_t)index >= g_drive0_bf->nb_sectors)
+        return -1;
+    if (!g_drive0_bf->sector_table[index])
+        g_drive0_bf->sector_table[index] = malloc(SECTOR_SIZE);
+    memcpy(g_drive0_bf->sector_table[index], data, SECTOR_SIZE);
+    return 0;
 }
 
 static int load_file_mem(uint8_t **pbuf, const char *filename)

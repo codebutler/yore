@@ -76,12 +76,23 @@ Settings gained a Storage section with **Reset Hard Disk…** — deletes
 describes the shared-base / per-VM overlay story instead of "temporary
 overlay for the session."
 
-## What this session didn't do
+## Mini vMac and TinyEMU came along for the ride
 
-Mini vMac and TinyEMU still have no `saveDisk` — Mini vMac's "snapshot"
-was always disk bytes under another name; TinyEMU has nothing. Extents /
-`writeAt` on the VFS can wait: whole-file replace of a sparse overlay is
-enough while overlays stay much smaller than the base.
+Mini vMac never had a RAM snapshot — `saveState()` was already
+`readDisk(0)` mislabelled. It now exposes that as `saveDisk()` (whole
+`.dsk`, a few MB) and returns an empty RAM blob. Legacy VMs that stuffed
+the disk under `snapshot` still boot; the next power-off migrates into
+`disks/hda`.
 
-Lesson I'll keep: when the guest already tracks dirty blocks, don't invent
-a second journaling layer — export theirs and put a boring header on it.
+TinyEMU's rootfs COW lived only in C (`sector_table`). Three small
+exports (`pc_disk_dirty_count` / `export_dirties` / `apply_dirty`) plus a
+rebuild let the worker pack 512-byte cells into the same CBHD format.
+Apply seeds the table after `pc_vm_start` (and again after guest Reset)
+so a later flush doesn't forget the previous overlay.
+
+## Lesson
+
+When the guest already tracks dirty blocks, don't invent a second
+journaling layer — export theirs and put a boring header on it. And if
+something is already persisting under the wrong name (Mini vMac's
+"snapshot"), rename the seam before you grow a second store.

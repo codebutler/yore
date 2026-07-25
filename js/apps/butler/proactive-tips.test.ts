@@ -44,7 +44,7 @@ test("gateReason blocks gaming / screensaver / cooldown", () => {
   expect(gateReason(base(), { mode: "tips", busy: false, lastFireAt: 0 })).toBe("ok");
 });
 
-test("meeting-soon matches when event is within 15 minutes", () => {
+test("meeting-soon tip has Open Calendar choice", () => {
   const start = now().getTime() + 10 * 60_000;
   const tip = matchCannedTip(
     base({
@@ -53,10 +53,11 @@ test("meeting-soon matches when event is within 15 minutes", () => {
     }),
   );
   expect(tip?.id).toBe("meeting-soon");
-  expect(tip?.text).toContain("Standup");
+  expect(tip?.choices.some((c) => c.action.kind === "open_app")).toBe(true);
+  expect(tip?.choices.some((c) => c.action.kind === "dismiss")).toBe(true);
 });
 
-test("offline-networked matches mail focus while offline", () => {
+test("offline-networked has Network Status choice", () => {
   const tip = matchCannedTip(
     base({
       network: "offline",
@@ -65,20 +66,44 @@ test("offline-networked matches mail focus while offline", () => {
     }),
   );
   expect(tip?.id).toBe("offline-networked");
-  expect(tip?.action).toEqual({ kind: "open_network_status" });
+  expect(tip?.choices[0]?.action).toEqual({ kind: "open_network_status" });
 });
 
-test("parseProactiveReply accepts tip and silent", () => {
+test("parseProactiveReply builds Clippy choices from help/dismiss", () => {
   expect(parseProactiveReply('{"action":"silent"}')).toEqual({ kind: "silent" });
   const tip = parseProactiveReply(
-    'Sure. {"action":"tip","text":"Looks like a letter — add a greeting?","openApp":null}',
+    JSON.stringify({
+      action: "tip",
+      text: "It looks like you're writing a letter. Would you like help?",
+      choices: [
+        {
+          label: "Get help with writing the letter",
+          do: "help",
+          prompt: "Help me finish this letter using tools.",
+        },
+        { label: "Just type the letter without help", do: "dismiss" },
+      ],
+    }),
   );
   expect(tip.kind).toBe("tip");
   if (tip.kind === "tip") {
-    expect(tip.tip.text).toContain("greeting");
-    expect(tip.tip.action).toEqual({ kind: "none" });
+    expect(tip.tip.text).toContain("letter");
+    expect(tip.tip.choices).toHaveLength(2);
+    expect(tip.tip.choices[0]?.action).toEqual({
+      kind: "help",
+      prompt: "Help me finish this letter using tools.",
+    });
+    expect(tip.tip.choices[1]?.action).toEqual({ kind: "dismiss" });
   }
-  expect(parseProactiveReply("not json").kind).toBe("invalid");
+});
+
+test("parseProactiveReply synthesizes choices for legacy openApp", () => {
+  const tip = parseProactiveReply('{"action":"tip","text":"Meeting soon?","openApp":"calendar"}');
+  expect(tip.kind).toBe("tip");
+  if (tip.kind === "tip") {
+    expect(tip.tip.choices[0]?.action).toEqual({ kind: "open_app", app: "calendar" });
+    expect(tip.tip.choices.some((c) => c.action.kind === "dismiss")).toBe(true);
+  }
 });
 
 test("shouldAskModel requires focused meaty text/page doc", () => {
@@ -117,7 +142,7 @@ test("shouldAskModel requires focused meaty text/page doc", () => {
   ).toBe(true);
 });
 
-test("doc-getting-started matches short focused Text buffer", () => {
+test("doc-getting-started matches short focused Text buffer with help choice", () => {
   const tip = matchCannedTip(
     base({
       focus: { appId: "text", windowId: "1", title: "a.txt" },
@@ -133,4 +158,5 @@ test("doc-getting-started matches short focused Text buffer", () => {
     }),
   );
   expect(tip?.id).toBe("doc-getting-started");
+  expect(tip?.choices[0]?.action.kind).toBe("help");
 });

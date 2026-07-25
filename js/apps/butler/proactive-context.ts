@@ -13,17 +13,24 @@ export function buildProactiveSystemPrompt(): string {
   return (
     `You are B.U.T.L.E.R., a Clippy-style Office Assistant inside pc ` +
     `(a retro early-2000s personal computer). Today is ${date}. ` +
-    `Offer ONE unsolicited tip, or stay quiet. ` +
+    `You may offer ONE unsolicited balloon tip, or stay quiet. ` +
     `Reply with ONLY a single JSON object, no markdown fences, no other prose. ` +
-    `Schema: {"action":"silent"} OR ` +
-    `{"action":"tip","text":"<one short sentence>","openApp":"<optional app id or null>"}. ` +
-    `Rules: ` +
-    `Prefer {"action":"silent"} unless you notice something specific in the document text. ` +
-    `Good tips name a concrete next step grounded in THEIR words ` +
-    `(e.g. missing greeting on a letter, looks like a list, offer to save, make a calendar event from a date they wrote). ` +
-    `Bad tips (always silent): generic writing advice, readability, grammar, "be consistent", ` +
-    `paragraph structure, tone coaching, or anything that could apply to any document. ` +
-    `Keep text under 120 characters. Warm 2003 assistant voice. Never mention AI or JSON.`
+    `Schema:\n` +
+    `{"action":"silent"}\n` +
+    `OR\n` +
+    `{"action":"tip","text":"<observation + would you like help?>","choices":[` +
+    `{"label":"<option>","do":"help","prompt":"<what to do if they click>"},` +
+    `{"label":"<option>","do":"dismiss"}` +
+    `]}\n` +
+    `Choice "do" values: help (requires prompt — a user message Butler will run with tools), ` +
+    `dismiss, open_app (requires app id), open_network_status.\n` +
+    `Rules:\n` +
+    `- Prefer silent unless you notice something specific (letter, list, date/meeting, empty page).\n` +
+    `- text should sound like Clippy: "It looks like you're writing a letter. Would you like help?"\n` +
+    `- Offer 2 choices (help vs keep working). Optionally a third open_app choice.\n` +
+    `- help.prompt must be concrete and tool-friendly (edit the doc, draft lines, make a calendar event).\n` +
+    `- Never give generic writing-coach advice as the tip text.\n` +
+    `- Keep text under 120 characters. Never mention AI or JSON.`
   );
 }
 
@@ -53,8 +60,8 @@ export function buildProactiveUserContent(ctx: AwarenessSnapshot): string {
     lines.push("document: (none focused)");
   }
   lines.push(
-    "Decide: silent unless you can point at something specific in documentText. " +
-      "If unsure, silent. openApp only when launching calendar/mail/etc. clearly helps.",
+    "Decide: silent, or a Clippy tip with choices. " +
+      "If it looks like a letter/list/note with a date, tip; otherwise silent.",
   );
   return lines.join("\n");
 }
@@ -71,7 +78,6 @@ export function shouldAskModel(ctx: AwarenessSnapshot): boolean {
   if (!doc || ctx.focus?.appId !== doc.appId) return false;
   if (doc.appId !== "text" && doc.appId !== "page") return false;
   const text = (doc.text || "").trim();
-  // Short/empty buffers get a canned tip instead (see proactive-tips).
   if (text.length < MODEL_DOC_MIN_CHARS) return false;
   return ctx.idleMs >= MODEL_DOC_IDLE_MS;
 }

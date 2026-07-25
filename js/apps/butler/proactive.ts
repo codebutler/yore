@@ -32,19 +32,18 @@ export type ProactiveDeps = {
   /** Run a short non-tool completion; return assistant text. */
   complete: (system: string, user: string) => Promise<string>;
   present: (tip: TipPresentation, mode: ProactiveMode) => Promise<void>;
-  runAction: (tip: TipPresentation) => Promise<void>;
   dbg: (...args: unknown[]) => void;
 };
 
 export type ProactiveHandle = {
   /** Force an evaluate pass (tests / debug). */
   tick: () => void;
-  /** User accepted the pending tip's Yes action. */
-  accept: () => void;
   /** User dismissed; forever=true → persist don't-show-again. */
   dismissPending: (forever?: boolean) => void;
+  /** Clear pending after a choice was taken (without marking dismissed). */
+  clearPending: () => void;
   dispose: () => void;
-  /** Last presented tip (for Yes wiring from UI). */
+  /** Last presented tip (balloon still up). */
   pending: () => TipPresentation | null;
 };
 
@@ -158,10 +157,21 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
       await fire(
         {
           id: "doc-model-cold",
-          text: "I noticed your document — poke me to wake up and I can take a look.",
+          text: "It looks like you're writing something. Wake me up if you'd like help.",
           animation: "GetAttention",
-          action: { kind: "none" },
           speak: true,
+          choices: [
+            {
+              id: "wake",
+              label: "Wake up B.U.T.L.E.R.",
+              action: { kind: "wake" },
+            },
+            {
+              id: "no",
+              label: "Just keep writing",
+              action: { kind: "dismiss" },
+            },
+          ],
         },
         mode,
       );
@@ -230,18 +240,15 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
 
   return {
     tick: () => void evaluate(awarenessProp.get()),
-    accept: () => {
-      const tip = pending;
-      pending = null;
-      if (!tip) return;
-      void deps.runAction(tip);
-    },
     dismissPending: (forever = false) => {
       const tip = pending;
       pending = null;
       if (!tip) return;
       deps.dismiss(tip.id, forever);
       deps.dbg("dismiss", tip.id, { forever });
+    },
+    clearPending: () => {
+      pending = null;
     },
     dispose: () => {
       disposed = true;

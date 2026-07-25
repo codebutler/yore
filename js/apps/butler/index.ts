@@ -27,8 +27,9 @@ import {
   listRunningProcesses,
 } from "../../app-registry.ts";
 import { installProactive, type ProactiveHandle } from "./proactive.ts";
-import type { ProactiveMode, TipPresentation } from "./proactive-tips.ts";
+import type { ProactiveMode, TipChoice, TipPresentation } from "./proactive-tips.ts";
 import type { ButlerProactiveMode } from "./store.ts";
+import { getAwareness } from "../../awareness-state.ts";
 import {
   MODELS,
   DEFAULT_MODEL_ID,
@@ -187,7 +188,6 @@ export function create() {
       isModelLoaded: () => llm.isLoaded(),
       complete: (system, user) => completeProactive(system, user),
       present: (tip, mode) => presentTip(tip, mode),
-      runAction: (tip) => runTipAction(tip),
       dbg: proactiveDebug,
     });
   }
@@ -216,20 +216,45 @@ export function create() {
     tray.update(TRAY_ID, { attention: true, label: "B.U.T.L.E.R. — tip waiting" });
     await app.show();
     if (tip.animation) await driver?.play(tip.animation);
+    driver?.showTipBalloon({
+      prompt: tip.text,
+      choices: tip.choices.map((c) => ({ id: c.id, label: c.label })),
+      onChoice: (choiceId, dontShowAgain) => {
+        void onTipChoice(tip, choiceId, dontShowAgain);
+      },
+    });
     const prefs = store.loadPrefs();
     const speak = tip.speak !== false && prefs.proactiveVoice !== false && store.voiceOn();
-    // Only offer Yes when there is something to do — advice-only tips are Esc/dismiss.
-    const line =
-      tip.action.kind === "none"
-        ? `${tip.text} (Esc to dismiss.)`
-        : `${tip.text} (Click me for Yes, Esc for No.)`;
-    if (speak) await driver?.speak(line);
-    else await driver?.think(line);
+    if (speak) void driver?.speak(tip.text);
   }
 
-  async function runTipAction(tip: TipPresentation): Promise<void> {
+  async function onTipChoice(
+    tip: TipPresentation,
+    choiceId: string,
+    dontShowAgain: boolean,
+  ): Promise<void> {
+    const choice = tip.choices.find((c) => c.id === choiceId);
     tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
-    const action = tip.action;
+    driver?.clearReply();
+    driver?.setTipExpanded(false);
+    if (dontShowAgain || choice?.action.kind === "dismiss_forever") {
+      proactive?.dismissPending(true);
+    } else {
+      proactive?.clearPending();
+    }
+    if (!choice) return;
+    await runChoiceAction(tip, choice);
+  }
+
+  async function runChoiceAction(tip: TipPresentation, choice: TipChoice): Promise<void> {
+    const action = choice.action;
+    if (action.kind === "dismiss" || action.kind === "dismiss_forever") return;
+    if (action.kind === "wake") {
+      driver?.unlockVoice();
+      if (!llm.isLoaded()) void loadActiveModel();
+      else void greet({ poked: true });
+      return;
+    }
     if (action.kind === "open_app") {
       try {
         await openApp(action.app);
@@ -245,7 +270,39 @@ export function create() {
       } catch (e) {
         console.error("[butler] tip open_network_status failed", e);
       }
+      return;
     }
+    if (action.kind === "help") {
+      await runHelpTurn(tip, action.prompt);
+    }
+  }
+
+  /** Clippy "Get help…" → a real chat turn with tools, doc context attached. */
+  async function runHelpTurn(tip: TipPresentation, prompt: string): Promise<void> {
+    if (!store.chat) return;
+    if (!llm.isLoaded()) {
+      void loadActiveModel();
+      return;
+    }
+    if (store.generating.get()) return;
+    if (!store.toolsOn()) {
+      store.setTools(true);
+      persistPrefs();
+      await reloadEngine("proactive help needs tools");
+      if (!llm.isLoaded()) return;
+    }
+    const aw = getAwareness();
+    const doc = aw.document;
+    let context = `[Context: user accepted tip "${tip.id}".]`;
+    if (doc && aw.focus?.appId === doc.appId) {
+      context =
+        `[Context: user accepted tip "${tip.id}" while editing ${doc.appId}` +
+        `${doc.path ? ` (${doc.path})` : ""}. Document follows.]\n` +
+        doc.text.slice(0, 4000);
+    }
+    store.pushUser(`${prompt}\n\n${context}`);
+    driver?.clearReply();
+    await streamReply();
   }
 
   function ensureTrayIcon(): void {
@@ -264,12 +321,8 @@ export function create() {
   // ── character / input actions ────────────────────────────────────────────
   function onCharacterClick(): void {
     if (store.loading.get()) return;
-    // Pending proactive tip: click = Yes.
-    if (proactive?.pending()) {
-      tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
-      proactive.accept();
-      return;
-    }
+    // Tip balloon is up — choices are the links; poke doesn't auto-accept.
+    if (proactive?.pending()) return;
     // Prime audio inside the click gesture — the greeting speaks much later.
     driver?.unlockVoice();
     if (!llm.isLoaded()) {
@@ -285,6 +338,7 @@ export function create() {
       tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
       proactive.dismissPending(false);
       driver?.clearReply();
+      driver?.setTipExpanded(false);
       return;
     }
     if (store.speaking.get()) {
@@ -300,29 +354,26 @@ export function create() {
 
   // ── settings menu ──────────────────────────────────────────────────────
   function openSettingsMenu(x: number, y: number): void {
+    const pendingTip = proactive?.pending() ?? null;
     openMenu({
       x,
       y,
       items: [
         { label: "Voice", indicator: "check", current: store.voiceOn(), action: toggleVoice },
-        ...(proactive?.pending()
+        ...(pendingTip
           ? [
               { separator: true as const },
-              { label: "Do it", action: () => proactive?.accept() },
+              ...pendingTip.choices.map((c) => ({
+                label: c.label,
+                action: () => void onTipChoice(pendingTip, c.id, false),
+              })),
               {
-                label: "Dismiss tip",
-                action: () => {
-                  proactive?.dismissPending(false);
-                  tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
-                  driver?.clearReply();
-                },
-              },
-              {
-                label: "Don't show again",
+                label: "Don't show this tip again",
                 action: () => {
                   proactive?.dismissPending(true);
                   tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
                   driver?.clearReply();
+                  driver?.setTipExpanded(false);
                 },
               },
             ]

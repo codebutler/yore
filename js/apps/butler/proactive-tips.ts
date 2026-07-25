@@ -1,25 +1,35 @@
-// Canned proactive tips — deterministic matchers over an AwarenessSnapshot.
-// The model path (proactive-context / proactive.ts) handles content-aware
-// suggestions; these cover high-signal system moments that should work even
-// when the LLM is cold.
+// Canned proactive tips — Clippy-style prompts with multiple-choice actions.
+// The model path emits the same TipPresentation shape.
 
 import { minutesUntilEra, type AwarenessSnapshot } from "../../awareness-state.ts";
 import { MODEL_DOC_MIN_CHARS } from "./proactive-context.ts";
 
 export type ProactiveMode = "off" | "tray" | "tips";
 
-export type TipAction =
+/** What happens when the user clicks a choice link. */
+export type TipChoiceAction =
+  | { kind: "dismiss" }
+  | { kind: "dismiss_forever" }
   | { kind: "open_app"; app: string }
   | { kind: "open_network_status" }
-  | { kind: "none" };
+  /** Load the model / wake Butler (cold-start tip). */
+  | { kind: "wake" }
+  /** Start a normal Butler chat turn (tools on) with this user prompt. */
+  | { kind: "help"; prompt: string };
+
+export type TipChoice = {
+  id: string;
+  label: string;
+  action: TipChoiceAction;
+};
 
 export type TipPresentation = {
   id: string;
+  /** Observation / question shown above the choices (Clippy balloon prompt). */
   text: string;
   animation?: string;
-  action: TipAction;
-  /** Speak the tip when mode is tips + voice; otherwise think/text only. */
   speak?: boolean;
+  choices: TipChoice[];
 };
 
 export type CannedTip = {
@@ -46,10 +56,21 @@ export const CANNED_TIPS: CannedTip[] = [
       const when = mins <= 1 ? "about to start" : `in ${mins} minutes`;
       return {
         id: "meeting-soon",
-        text: `Looks like "${next.title}" is ${when}. Want me to open Calendar?`,
+        text: `It looks like "${next.title}" is ${when}. Would you like help?`,
         animation: "GetAttention",
-        action: { kind: "open_app", app: "calendar" },
         speak: true,
+        choices: [
+          {
+            id: "open-cal",
+            label: "Open Calendar",
+            action: { kind: "open_app", app: "calendar" },
+          },
+          {
+            id: "no-help",
+            label: "Just keep working",
+            action: { kind: "dismiss" },
+          },
+        ],
       };
     },
   },
@@ -64,15 +85,24 @@ export const CANNED_TIPS: CannedTip[] = [
       if (!app || !NETWORKED_APPS.has(app)) return null;
       return {
         id: "offline-networked",
-        text: "You're offline — want me to open Network Status so we can dial up?",
+        text: "It looks like you're offline. Would you like to dial up?",
         animation: "Suggest",
-        action: { kind: "open_network_status" },
         speak: true,
+        choices: [
+          {
+            id: "dial",
+            label: "Open Network Status",
+            action: { kind: "open_network_status" },
+          },
+          {
+            id: "no-dial",
+            label: "Keep working offline",
+            action: { kind: "dismiss" },
+          },
+        ],
       };
     },
   },
-  // Short / empty Text+Page — works with a cold model so the Text integration
-  // is visible without waiting on WebLLM. Meaty buffers go to the model path.
   {
     id: "doc-getting-started",
     idleMs: 4_000,
@@ -88,11 +118,26 @@ export const CANNED_TIPS: CannedTip[] = [
         id: "doc-getting-started",
         text:
           n === 0
-            ? `Blank ${label} page — want a hand getting started?`
-            : `Looks like you're just getting started in ${label}. Need a prompt?`,
+            ? `It looks like you have a blank ${label} page. Would you like help?`
+            : `It looks like you're just getting started in ${label}. Would you like help?`,
         animation: "Suggest",
-        action: { kind: "none" },
         speak: true,
+        choices: [
+          {
+            id: "help-start",
+            label: "Get help getting started",
+            action: {
+              kind: "help",
+              prompt:
+                "I'm staring at a mostly blank document. Suggest a short outline or opening lines I can use, then offer to write them into the document with tools if I want.",
+            },
+          },
+          {
+            id: "no-help",
+            label: "Just type without help",
+            action: { kind: "dismiss" },
+          },
+        ],
       };
     },
   },

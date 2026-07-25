@@ -36,6 +36,23 @@ function appConfigWithContext(modelId: string, contextWindowSize: number) {
 
 let model: ReturnType<typeof webLLM> | null = null;
 let loadedModelId: string | null = null;
+// Track the context-window override we loaded with so a tools on/off toggle
+// (same model id, different KV-cache size) forces a real reload instead of
+// loadModel's same-id early-return.
+let loadedContextWindow: number | undefined;
+// Serialize load/unload so a settings toggle can't dispose an in-flight
+// engine out from under a concurrent loadModel (→ "Object has already been
+// disposed" on the next streamText).
+let lifecycleGate: Promise<void> = Promise.resolve();
+
+function enqueueLifecycle<T>(fn: () => Promise<T>): Promise<T> {
+  const run = lifecycleGate.then(fn, fn);
+  lifecycleGate = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
 
 // WebLLMLanguageModel (from @browser-ai/web-llm) keeps `engine` and
 // `getEngine` typed private — preloading the engine (and unloading it in
@@ -106,28 +123,30 @@ function ensureWorker() {
 export async function loadModel(
   modelId: string,
   onProgress: (report: InitProgressReport) => void,
-  opts: { contextWindowSize?: number },
+  opts: { contextWindowSize?: number } = {},
 ) {
-  if (loadedModelId === modelId && model) return;
-  if (model) await unload();
-  const cb = onProgress ?? (() => {});
-  // Pass a Worker via the provider's `worker` option so generation runs
-  // off the main thread — without this, big models freeze the desktop
-  // UI during streaming and tool dispatch.
-  model = webLLM(modelId, { worker: ensureWorker(), initProgressCallback: cb });
-  const m = model; // narrowed non-null right above; kept local across the awaits below
-  // getEngine/engine are typed private on WebLLMLanguageModel, but preloading
-  // the engine (and unloading it below) is the supported lifecycle hook.
-  // getEngine(options) merges `options` into the MLCEngineConfig, so a custom
-  // `appConfig` (with the bumped context_window_size override) takes effect.
-  const engineOpts = opts?.contextWindowSize
-    ? { appConfig: appConfigWithContext(modelId, opts.contextWindowSize) }
-    : {};
-  await internals(m).getEngine(engineOpts, cb);
-  loadedModelId = modelId;
+  return enqueueLifecycle(async () => {
+    const ctx = opts?.contextWindowSize;
+    if (loadedModelId === modelId && model && loadedContextWindow === ctx) return;
+    if (model) await unloadUnlocked();
+    const cb = onProgress ?? (() => {});
+    // Pass a Worker via the provider's `worker` option so generation runs
+    // off the main thread — without this, big models freeze the desktop
+    // UI during streaming and tool dispatch.
+    model = webLLM(modelId, { worker: ensureWorker(), initProgressCallback: cb });
+    const m = model; // narrowed non-null right above; kept local across the awaits below
+    // getEngine/engine are typed private on WebLLMLanguageModel, but preloading
+    // the engine (and unloading it below) is the supported lifecycle hook.
+    // getEngine(options) merges `options` into the MLCEngineConfig, so a custom
+    // `appConfig` (with the bumped context_window_size override) takes effect.
+    const engineOpts = ctx ? { appConfig: appConfigWithContext(modelId, ctx) } : {};
+    await internals(m).getEngine(engineOpts, cb);
+    loadedModelId = modelId;
+    loadedContextWindow = ctx;
+  });
 }
 
-export async function unload() {
+async function unloadUnlocked() {
   if (!model) return;
   try {
     await internals(model).engine?.unload?.();
@@ -136,10 +155,15 @@ export async function unload() {
   }
   model = null;
   loadedModelId = null;
+  loadedContextWindow = undefined;
   // Tear down the Worker too — keeping it across model switches risks
   // a stale engine handle inside the worker context.
   if (worker) {
     worker.terminate();
     worker = null;
   }
+}
+
+export async function unload() {
+  return enqueueLifecycle(() => unloadUnlocked());
 }

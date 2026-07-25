@@ -301,33 +301,50 @@ export function create() {
 
   // Changing model/tools makes mid-conversation continuity meaningless (the
   // history was produced under a different setup), so swap in a fresh chat.
-  function resetChatTo(model: string): void {
+  // `tools` must be passed explicitly when toggling — the checkbox already
+  // holds the new value, but store.toolsOn() still reflects the old chat
+  // until newChat runs (toolkit-port regression vs. the classic path, which
+  // read toolsBox.checked here).
+  function resetChatTo(model: string, opts?: { tools?: boolean }): void {
     abort?.abort();
     stopSpeaking();
-    const tools = store.toolsOn();
+    const tools = opts?.tools ?? store.toolsOn();
     const voice = store.voiceOn();
     store.newChat({ model, tools, voice: voice ? undefined : false });
     driver?.clearReply();
+  }
+
+  // Unload must finish before loadActiveModel: a fire-and-forget unload races
+  // loadModel's same-id early-return, then disposes the engine underneath the
+  // "loaded" handle → streamText throws "Object has already been disposed".
+  async function reloadEngine(reason: string): Promise<void> {
+    try {
+      await llm.unload();
+      store.loaded.set(false);
+      await loadActiveModel();
+    } catch (e) {
+      console.error(`[butler] reload after ${reason} failed`, e);
+    }
   }
 
   function applyModel(newModel: string): void {
     if (newModel === store.model()) return;
     resetChatTo(newModel);
     persistPrefs();
-    if (llm.isLoaded()) void llm.unload();
-    loadActiveModel().catch((e) => console.error("[butler] reload after model change failed", e));
+    void reloadEngine("model change");
   }
 
   function applyTools(newTools: boolean): void {
     if (newTools === store.toolsOn()) return;
-    resetChatTo(store.model());
+    console.log(
+      `[butler] tool calling ${newTools ? "enabled" : "disabled"} (model ${store.model()})`,
+    );
+    resetChatTo(store.model(), { tools: newTools });
     persistPrefs();
     // Context window is chosen at load time from the tools flag, so toggling
-    // must reload the engine (bigger KV cache).
-    if (llm.isLoaded()) {
-      void llm.unload();
-      loadActiveModel().catch((e) => console.error("[butler] reload after tools change failed", e));
-    }
+    // must reload the engine (bigger KV cache). If asleep, the next wake picks
+    // up the new flag on its own.
+    if (llm.isLoaded()) void reloadEngine("tools change");
   }
 
   function applyEngine(id: string): void {

@@ -1,9 +1,14 @@
 // store.ts — persistence for Machines. Pure record helpers (bun-tested)
-// + an IndexedDB wrapper (cb-machines): `vms` holds metadata, `snapshots`
-// holds each VM's saved machine state Blob. Direct .ts port of the classic
-// store.js (unchanged logic/shape) — indexedDB is legal under the app
-// no-DOM gate (tsconfig.nodom.json's webworker lib includes it), so no
-// DOM-boundary split was needed here. Mirrors js/apps/buzz/storage.js.
+// + a VFS-backed library under /Home/Library/Machines/vms/<id>/:
+//   vm.json     — VmRecord metadata
+//   snapshot    — opaque save-state Blob (RAM/device; whole-file replace)
+//
+// Formerly IndexedDB `cb-machines` (vms + snapshots). Phase 2 of the VFS
+// storage plan: bytes and metadata live in the filesystem so Filer can see
+// / trash them, matching base images in image-store.ts. On first use we
+// deleteDatabase("cb-machines") — no cross-version migrate (toy posture).
+
+import { MACHINES_DIR } from "./image-store.ts";
 
 export interface VmRecord {
   id: string;
@@ -18,6 +23,11 @@ export interface VmRecord {
    *  boot (`mergeVmConfig`). Absent when the VM runs the profile defaults. */
   overrides?: Record<string, unknown>;
 }
+
+/** Per-VM folder: `/Home/Library/Machines/vms/<id>/`. */
+export const VMS_DIR = `${MACHINES_DIR}/vms`;
+export const VM_JSON = "vm.json";
+export const VM_SNAPSHOT = "snapshot";
 
 // ── Pure display helpers (ported from the classic manager.js) ────────
 const MB = 1024 * 1024;
@@ -48,7 +58,7 @@ export function bootSource(config: {
   return "—";
 }
 
-// ── Pure helpers (no indexedDB/crypto at module load) ────────────────
+// ── Pure helpers (no vfs/indexedDB/crypto at module load) ────────────
 
 /** Effective boot config: the profile's backend-private config with the VM's
  *  stored overrides shallow-merged on top. The manager never interprets the
@@ -100,89 +110,205 @@ export function makeVmRecord(
   };
 }
 
-// ── IndexedDB (cb-machines) ──────────────────────────────────────────
-const DB_NAME = "cb-machines";
-const DB_VERSION = 1;
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains("vms")) db.createObjectStore("vms", { keyPath: "id" });
-      if (!db.objectStoreNames.contains("snapshots")) db.createObjectStore("snapshots"); // key = vmId
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-  return dbPromise;
+/** Folder path for a VM id (filesystem-safe UUIDs / ids as-is). */
+export function vmDir(id: string): string {
+  return `${VMS_DIR}/${id}`;
 }
 
-function tx(store: string, mode: IDBTransactionMode = "readonly"): Promise<IDBObjectStore> {
-  return openDb().then((db) => db.transaction(store, mode).objectStore(store));
+export function vmJsonPath(id: string): string {
+  return `${vmDir(id)}/${VM_JSON}`;
 }
-function reqP<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+
+export function vmSnapshotPath(id: string): string {
+  return `${vmDir(id)}/${VM_SNAPSHOT}`;
+}
+
+/** True when a parsed object looks like a VmRecord. */
+export function isVmRecord(v: unknown): v is VmRecord {
+  if (!v || typeof v !== "object") return false;
+  const r = v as Record<string, unknown>;
+  return (
+    typeof r.id === "string" &&
+    typeof r.name === "string" &&
+    typeof r.backendId === "string" &&
+    typeof r.profileId === "string" &&
+    typeof r.createdAt === "number" &&
+    (r.lastBootedAt === null || typeof r.lastBootedAt === "number")
+  );
+}
+
+// ── VFS-backed store ─────────────────────────────────────────────────
+
+type Vfs = typeof import("../../vfs/index.ts");
+const vfs = (): Promise<Vfs> => import("../../vfs/index.ts");
+
+const LEGACY_DB = "cb-machines";
+let legacyWipe: Promise<void> | null = null;
+
+/** One-shot drop of the pre-VFS IndexedDB. No migrate — toy posture (L9). */
+function wipeLegacyIdb(): Promise<void> {
+  if (legacyWipe) return legacyWipe;
+  legacyWipe = (async () => {
+    try {
+      if (typeof indexedDB === "undefined") return;
+      await new Promise<void>((resolve) => {
+        const req = indexedDB.deleteDatabase(LEGACY_DB);
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+        req.onblocked = () => resolve();
+      });
+    } catch {
+      /* ignore */
+    }
+  })();
+  return legacyWipe;
+}
+
+async function mkdirp(v: Vfs, dir: string): Promise<void> {
+  const parts = dir.split("/").filter(Boolean);
+  let cur = "";
+  for (const p of parts) {
+    cur += "/" + p;
+    if (!(await v.stat(cur))) await v.mkdir(cur);
+  }
+}
+
+async function readVmJson(v: Vfs, id: string): Promise<VmRecord | null> {
+  const path = vmJsonPath(id);
+  if (!(await v.stat(path))) return null;
+  try {
+    const text = await (await v.readBlob(path)).text();
+    const parsed: unknown = JSON.parse(text);
+    if (!isVmRecord(parsed) || parsed.id !== id) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function writeVmJson(v: Vfs, rec: VmRecord): Promise<void> {
+  await mkdirp(v, vmDir(rec.id));
+  const blob = new Blob([JSON.stringify(rec, null, 2)], { type: "application/json" });
+  await v.write(vmJsonPath(rec.id), {
+    type: "file",
+    blob,
+    mime: "application/json",
+    size: blob.size,
+    origName: VM_JSON,
+    versioning: false,
   });
 }
 
 export async function listVms(): Promise<VmRecord[]> {
-  return reqP((await tx("vms")).getAll());
+  await wipeLegacyIdb();
+  const v = await vfs();
+  if (!(await v.stat(VMS_DIR))) return [];
+  const entries = await v.list(VMS_DIR).catch(() => []);
+  const out: VmRecord[] = [];
+  for (const e of entries as { name: string; type?: string }[]) {
+    if (e.type !== "folder") continue;
+    const rec = await readVmJson(v, e.name);
+    if (rec) out.push(rec);
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
+
 export async function createVm(opts: {
   name: string;
   backendId: string;
   profileId: string;
 }): Promise<VmRecord> {
-  const taken = (await listVms()).map((v) => v.name);
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const taken = (await listVms()).map((vm) => vm.name);
   const rec = makeVmRecord(
     { name: dedupeName(opts.name, taken), backendId: opts.backendId, profileId: opts.profileId },
     Date.now(),
   );
-  await reqP((await tx("vms", "readwrite")).put(rec));
+  await writeVmJson(v, rec);
   return rec;
 }
+
 export async function renameVm(id: string, name: string): Promise<void> {
-  const store = await tx("vms", "readwrite");
-  const rec = await reqP<VmRecord | undefined>(store.get(id));
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const rec = await readVmJson(v, id);
   if (!rec) return;
-  await reqP(store.put({ ...rec, name }));
+  await writeVmJson(v, { ...rec, name });
 }
+
 /** Persist the Settings dialog's result: a rename plus the normalized
  *  hardware overrides (null clears the field back to profile defaults). */
 export async function updateVmSettings(
   id: string,
   patch: { name?: string; overrides: Record<string, unknown> | null },
 ): Promise<void> {
-  const store = await tx("vms", "readwrite");
-  const rec = await reqP<VmRecord | undefined>(store.get(id));
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const rec = await readVmJson(v, id);
   if (!rec) return;
   const next: VmRecord = { ...rec };
   if (patch.name !== undefined) next.name = patch.name;
   if (patch.overrides) next.overrides = patch.overrides;
   else delete next.overrides;
-  await reqP(store.put(next));
+  await writeVmJson(v, next);
 }
+
 export async function markBooted(id: string, now: number): Promise<void> {
-  const store = await tx("vms", "readwrite");
-  const rec = await reqP<VmRecord | undefined>(store.get(id));
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const rec = await readVmJson(v, id);
   if (!rec) return;
-  await reqP(store.put({ ...rec, lastBootedAt: now }));
+  await writeVmJson(v, { ...rec, lastBootedAt: now });
 }
+
 export async function deleteVm(id: string): Promise<void> {
-  await reqP((await tx("vms", "readwrite")).delete(id));
-  await deleteSnapshot(id);
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const dir = vmDir(id);
+  if (await v.stat(dir)) await v.moveToTrash(dir);
 }
+
+/**
+ * Persist a full save-state Blob. Empty blobs (backends with no snapshot,
+ * e.g. TinyEMU) clear any prior snapshot instead of storing a useless file.
+ */
 export async function saveSnapshot(vmId: string, blob: Blob): Promise<void> {
-  await reqP((await tx("snapshots", "readwrite")).put(blob, vmId));
+  await wipeLegacyIdb();
+  const v = await vfs();
+  if (!blob || blob.size === 0) {
+    await deleteSnapshot(vmId);
+    return;
+  }
+  await mkdirp(v, vmDir(vmId));
+  await v.write(vmSnapshotPath(vmId), {
+    type: "file",
+    blob,
+    mime: "application/octet-stream",
+    size: blob.size,
+    origName: VM_SNAPSHOT,
+    versioning: false,
+  });
 }
+
 export async function loadSnapshot(vmId: string): Promise<Blob | undefined> {
-  return reqP((await tx("snapshots")).get(vmId));
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const path = vmSnapshotPath(vmId);
+  const st = await v.stat(path);
+  if (!st || st.type === "folder") return undefined;
+  if (typeof st.size === "number" && st.size === 0) return undefined;
+  try {
+    const blob = await v.readBlob(path);
+    return blob.size > 0 ? blob : undefined;
+  } catch {
+    return undefined;
+  }
 }
+
 export async function deleteSnapshot(vmId: string): Promise<void> {
-  await reqP((await tx("snapshots", "readwrite")).delete(vmId));
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const path = vmSnapshotPath(vmId);
+  if (await v.stat(path)) await v.remove(path);
 }

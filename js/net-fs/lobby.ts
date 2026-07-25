@@ -7,7 +7,7 @@
 // Exposes the {sendReq, recvReq, sendResp, recvResp} action handles so
 // host.js and client.js can use them without re-entering Trystero.
 
-import { getTrystero, noteActivity } from "../network/index.ts";
+import { getTrystero, noteActivity, SELF } from "../network/index.ts";
 import type { Room } from "../../vendor/trystero/trystero.mjs";
 import { installPresenceProtocol } from "../network/presence.ts";
 import { getIdentity } from "./identity.ts";
@@ -26,13 +26,18 @@ import {
 // Bus topic for roster changes. Subscribers re-query getRoster().
 export const TOPIC_ROSTER_CHANGED = "cb.netfs.roster-changed";
 
+// A send target: a specific peer id, the loopback SELF sentinel (see
+// network/index.js), or omitted for a room-wide broadcast.
+export type PeerTarget = string | typeof SELF | undefined;
+
 // Action handles shared with host.js / client.js. Declared method-style so
 // the (narrower-typed) real Trystero senders/receivers assign cleanly.
+// recv* peerId is string | SELF because loopback delivery uses the sentinel.
 export interface LobbyActions {
-  sendReq(payload: unknown, target?: unknown): unknown;
-  recvReq<T = unknown>(fn: (payload: T, peerId: string) => void): void;
-  sendResp(payload: unknown, target?: unknown): unknown;
-  recvResp<T = unknown>(fn: (payload: T, peerId: string) => void): void;
+  sendReq(payload: unknown, target?: PeerTarget): unknown;
+  recvReq<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
+  sendResp(payload: unknown, target?: PeerTarget): unknown;
+  recvResp<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
 }
 
 interface RosterEntry {
@@ -83,10 +88,12 @@ export async function start() {
 
   const [sendReq, recvReq] = joined.makeAction(ACT_REQ);
   const [sendResp, recvResp] = joined.makeAction(ACT_RESP);
+  // Cast: Trystero's TargetPeers is string-only; our wrapped senders also
+  // accept SELF (handled by the network layer's makeAction proxy).
   actions = {
-    sendReq: wrapSend(sendReq),
+    sendReq: wrapSend(sendReq) as LobbyActions["sendReq"],
     recvReq: recvReq as unknown as LobbyActions["recvReq"],
-    sendResp: wrapSend(sendResp),
+    sendResp: wrapSend(sendResp) as LobbyActions["sendResp"],
     recvResp: recvResp as unknown as LobbyActions["recvResp"],
   };
 
@@ -158,8 +165,9 @@ function handleHello(payload: unknown, peerId: string) {
   if (p.v !== PROTOCOL_VERSION) return;
   if (typeof p.hostname !== "string" || typeof p.pubkey !== "string") return;
   // Ignore our own broadcast if it loops back somehow (Trystero shouldn't,
-  // but cheap to guard).
-  // (peerId is opaque; identifying self requires comparing pubkey.)
+  // but cheap to guard). Self is surfaced in /Network via identity, not
+  // the remote roster — see netFS.list + listingPeers().
+  if (_identity && p.pubkey === _identity.pubkey) return;
   const prev = roster.get(peerId);
   const rec = {
     peerId,

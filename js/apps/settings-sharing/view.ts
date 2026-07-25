@@ -402,9 +402,9 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .child(enabledRow)
     .child(
       blurb([
-        "When on, peers see your computer in their ",
+        "When on, your computer appears in ",
         bold("/Network"),
-        " folder and can browse / drop into the folders below.",
+        " (here and on peers) and they can browse / drop into the folders below.",
       ]),
     )
     .child(gated)

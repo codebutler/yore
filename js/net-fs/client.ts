@@ -3,8 +3,14 @@
 //
 // Cache TTLs are short (5 s for listings) so the /Network folder feels
 // live without hammering the network on every focus event or keystroke.
+//
+// Requests addressed to our own pubkey route via the network layer's
+// SELF target (same pattern as net-web/client.ts) so browsing
+// /Network/<me> exercises the full host path without a special case.
 
 import { getActions, findPeerByPubkey } from "./lobby.ts";
+import { getIdentitySync } from "./identity.ts";
+import { SELF } from "../network/index.ts";
 import {
   KIND_LIST,
   KIND_STAT,
@@ -75,12 +81,24 @@ export function evictForPubkey(pubkey: string) {
   for (const k of Array.from(readCache.keys())) if (k.startsWith(prefix)) readCache.delete(k);
 }
 
+/**
+ * Map an app pubkey to a Trystero send target.
+ * Returns SELF for our own key, a peerId string when known, or null if offline.
+ */
+export function resolvePeer(pubkey: string): string | typeof SELF | null {
+  const self = getIdentitySync();
+  if (self && pubkey === self.pubkey) return SELF;
+  return findPeerByPubkey(pubkey);
+}
+
 function sendAndWait(
   pubkey: string,
   body: { kind: string; path: string; payload?: unknown },
 ): Promise<NfsResp> {
-  const peerId = findPeerByPubkey(pubkey);
-  if (!peerId) return Promise.resolve({ ok: false, error: "EOFFLINE" });
+  // Own-pubkey requests loop back through the host handler via SELF —
+  // the same req→serve→resp path a remote peer would take.
+  const target = resolvePeer(pubkey);
+  if (!target) return Promise.resolve({ ok: false, error: "EOFFLINE" });
   const actions = getActions();
   if (!actions) return Promise.resolve({ ok: false, error: "EOFFLINE" });
 
@@ -93,7 +111,7 @@ function sendAndWait(
     }, REQ_TIMEOUT_MS);
     pending.set(reqId, { resolve, timer });
     try {
-      actions.sendReq(req, peerId);
+      actions.sendReq(req, target);
     } catch {
       clearTimeout(timer);
       pending.delete(reqId);

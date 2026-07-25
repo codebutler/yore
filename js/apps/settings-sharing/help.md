@@ -20,3 +20,12 @@ network.
   try to add them.
 
 Only share folders you're comfortable letting other people see and write to.
+
+## Web site
+
+- "Serve my web site" lets peers browse your site in Surf.
+
+## Remote shell
+
+- "Allow remote shell (telnet)" listens on the virtual LAN gateway at port 23.
+  Guests (and Wine telnet) can connect and get a pc ash shell. Off by default.

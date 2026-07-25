@@ -20,7 +20,7 @@ import { beep } from "../../audio.ts";
 import { tooltip } from "../../tooltip.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
-import { openShSession } from "./sh-session.ts";
+import { openShSession } from "../../ash/sh-session.ts";
 import { providerById } from "./terminal-model.ts";
 import type { TerminalStore } from "./store.ts";
 import type { TerminalRenderer as Renderer } from "./renderer-types.ts";

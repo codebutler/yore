@@ -612,6 +612,11 @@ export async function initDesktop() {
   import("../net-web/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] net-web bootstrap failed:", e));
+  // Shell server (vnet telnet → pc ash; later P2P/SSH). Starts listening only
+  // when Sharing → "Allow remote shell" is on.
+  import("../shell-server/bootstrap.ts")
+    .then((m) => m.start())
+    .catch((e) => console.warn("[desktop] shell-server bootstrap failed:", e));
   await rerender();
   // Re-inset + reflow when the taskbar is re-docked to another edge — the
   // working area changes shape, so icons must move clear of the bar. (A

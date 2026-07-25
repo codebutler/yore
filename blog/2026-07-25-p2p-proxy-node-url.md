@@ -36,8 +36,8 @@ http://name-<fullkey>.surf.internal/
 ```
 
 Name is display-only. The trailing 32-hex key is identity. Port 80 is
-implied; 8080 is an alternate listen the guest never has to care about.
-`net-fs` is the IPv6 identity namespace byte in `cb6-addr` — an internal
+implied. (`:8080` used to be a second listen on the same plugin; we dropped
+it.) `net-fs` is the IPv6 identity namespace byte in `cb6-addr` — an internal
 constant, not a UI label.
 
 So Settings should mint that URL from this machine's net-fs identity

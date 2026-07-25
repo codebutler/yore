@@ -10,7 +10,7 @@
 // the real tcpip.js stack, keeps ONE guest port attached across a re-cycle, and
 // checks a local `.internal` DNS lookup (synchronous handler — isolates DELIVERY from
 // the wan forward path) still round-trips afterward.
-import { test, expect, beforeAll } from "bun:test";
+import { test, expect, beforeAll, afterEach } from "bun:test";
 import { encodeQuery, parseFirstA } from "./wan/dns.ts";
 
 let vnet;
@@ -23,6 +23,20 @@ beforeAll(async () => {
     vnet = await import("./index.ts");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
+  }
+});
+
+afterEach(async () => {
+  try {
+    await vnet?.disable?.({ persist: false });
+  } catch {
+    /* ignore */
+  }
+  try {
+    const { resetGuestServicesForTests } = await import("../guest-services.ts");
+    await resetGuestServicesForTests();
+  } catch {
+    /* guest-services may be unloadable headless */
   }
 });
 

@@ -4,8 +4,15 @@
 // vendored tcpip.js lwIP stack: the /Ctl protocol (js/guest-ctl/tcp.js) and
 // the 9P-over-TCP export (js/ninep-tcp.js) answered on a loopback connection,
 // exactly the byte flow a Machines guest sees at the gateway.
-import { test, expect, describe, beforeAll } from "bun:test";
-import { registerService, attachAll, detachAll, listServices, connSurface } from "./services.ts";
+import { test, expect, describe, beforeAll, beforeEach } from "bun:test";
+import {
+  registerService,
+  attachAll,
+  detachAll,
+  listServices,
+  connSurface,
+  unregisterService,
+} from "./services.ts";
 import { serveCtlTcp } from "../guest-ctl/tcp.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "../ninep-tcp.ts";
 import { CTL_PORT } from "../guest-ctl/protocol.ts";
@@ -86,6 +93,15 @@ describe("vnet services registry", () => {
 });
 
 describe("guest services over the real stack (loopback)", () => {
+  // vnet.enable() in sibling files (recycle-delivery, pool-exhaustion) can
+  // leave ensureGuestServices' :564/:1024/:80 registrations in this process;
+  // steal the ports back so these loopback tests own the handlers.
+  beforeEach(() => {
+    unregisterService(CTL_PORT);
+    unregisterService(NINEP_TCP_PORT);
+    unregisterService(80);
+  });
+
   test("/Ctl round-trip: CLIPSET, CLIPGET, OPEN, bad verb", async () => {
     const stack = await createStack();
     let clip = "";

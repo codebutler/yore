@@ -38,20 +38,43 @@ export function formatProxyNodeUrl(opts: {
 }
 
 export interface DnsAnswer {
-  type: "AAAA";
+  type: "A" | "AAAA";
   ip: string;
   ttl: number;
+}
+
+export interface AnswerProxyDnsOpts {
+  /** Gateway IPv4 for A records (name-based vhost on :80). */
+  gatewayIp?: string;
+  /** LAN gateway IPv6 for zone-apex AAAA (directory on ULA :80). */
+  gatewayIp6?: string;
 }
 
 /**
  * Try to answer a DNS query for a proxy plugin zone.
  * Returns undefined → caller may NXDOMAIN or forward.
+ *
+ * Dual-stack: A → gateway IPv4 (Host header selects the peer on :80);
+ * AAAA → cb6 address for name-<key> labels, or LAN gateway for the zone apex.
  */
-export function answerProxyDns(name: string, type: string): DnsAnswer | undefined {
+export function answerProxyDns(
+  name: string,
+  type: string,
+  opts: AnswerProxyDnsOpts = {},
+): DnsAnswer | undefined {
   if (type !== "AAAA" && type !== "A") return undefined;
-  // A records: no IPv4 for cb6 names.
-  if (type === "A") {
-    if (isProxyDnsName(name)) return undefined; // NXDOMAIN (authoritative empty)
+
+  const n = name.toLowerCase().replace(/\.$/, "");
+  const zone = zoneOf(n);
+  if (!zone) return undefined;
+
+  const gatewayIp = opts.gatewayIp || "10.0.2.1";
+  const gatewayIp6 = opts.gatewayIp6 || "fdcb:0:0:2::1";
+
+  // Zone apex → directory on the gateway (both stacks).
+  if (n === zone) {
+    if (type === "A") return { type: "A", ip: gatewayIp, ttl: 60 };
+    if (type === "AAAA") return { type: "AAAA", ip: gatewayIp6, ttl: 60 };
     return undefined;
   }
 
@@ -60,6 +83,10 @@ export function answerProxyDns(name: string, type: string): DnsAnswer | undefine
 
   const binding = bindingForDnsZone(parsed.zone);
   if (!binding) return undefined;
+
+  if (type === "A") {
+    return { type: "A", ip: gatewayIp, ttl: 60 };
+  }
 
   try {
     const ip = toIpv6(binding.identity, parsed.pubkey);

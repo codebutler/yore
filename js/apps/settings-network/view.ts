@@ -460,7 +460,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .minH(16);
 
   // Host services on the LAN (#434): what a guest can reach at the gateway
-  // (the 9P VFS export on :564, the /Ctl desktop-control bridge on :1024).
+  // (Surf HTTP :80, 9P :564, /Ctl :1024).
   const SERVICES_EMPTY: VnetService = { port: -1, label: "", listening: false };
   const servicesList = each(
     computed(() => {

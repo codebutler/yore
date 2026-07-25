@@ -6,7 +6,7 @@
 // absent under bun and every touch point is already guarded, and the
 // guest-services attach inside enable() fails soft (console.warn) — the LAN
 // itself must still come up.
-import { test, expect, beforeAll } from "bun:test";
+import { test, expect, beforeAll, afterEach } from "bun:test";
 
 let vnet;
 beforeAll(async () => {
@@ -19,6 +19,20 @@ beforeAll(async () => {
     vnet = await import("./index.ts");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
+  }
+});
+
+afterEach(async () => {
+  try {
+    await vnet?.disable?.({ persist: false });
+  } catch {
+    /* ignore */
+  }
+  try {
+    const { resetGuestServicesForTests } = await import("../guest-services.ts");
+    await resetGuestServicesForTests();
+  } catch {
+    /* guest-services may be unloadable headless */
   }
 });
 

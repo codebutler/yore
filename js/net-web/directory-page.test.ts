@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  hostLooksLikeAddress,
-  renderDirectoryPage,
-  stripHostPort,
-} from "./directory-page.ts";
+import { hostLooksLikeAddress, renderDirectoryPage, stripHostPort } from "./directory-page.ts";
 import { toIpv6, IDENTITY_NET_FS } from "../vnet/cb6-addr.ts";
 
 const KEY_A = "a1b2c3d4e5f6789012345678abcdef01";

@@ -59,9 +59,7 @@ describe("proxy dns", () => {
       ip: "10.0.2.1",
       ttl: 60,
     });
-    expect(
-      answerProxyDns("surf.internal", "AAAA", { gatewayIp6: "fdcb:0:0:2::1" }),
-    ).toEqual({
+    expect(answerProxyDns("surf.internal", "AAAA", { gatewayIp6: "fdcb:0:0:2::1" })).toEqual({
       type: "AAAA",
       ip: "fdcb:0:0:2::1",
       ttl: 60,

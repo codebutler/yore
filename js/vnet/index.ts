@@ -601,11 +601,14 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
     // uplink when it's up. Local records (default `*.internal`) stay authoritative.
     dbg("dns query", name, type, "wanUp?", !!wanHandle);
 
-    // cb6 plugin zones — name-<fullkey>.zone → AAAA (no roster, never wan0).
+    // Proxy plugin zones — name-<fullkey>.zone → A (gateway) + AAAA (cb6);
+    // zone apex → gateway on both stacks (directory page). Never wan0.
     if (looksLikeProxyZoneName(name)) {
-      const ans = answerProxyDns(name, type);
+      const gw4 = parseCidr(cfg.gatewayCidr).ip;
+      const gw6 = parseCidr6(cfg.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6).ip;
+      const ans = answerProxyDns(name, type, { gatewayIp: gw4, gatewayIp6: gw6 });
       if (ans) {
-        dbg("dns cb6", name, "→", ans.ip);
+        dbg("dns cb6", name, type, "→", ans.ip);
         return { type: ans.type, ip: ans.ip, ttl: ans.ttl };
       }
       dbg("dns cb6 NXDOMAIN", name);

@@ -1,15 +1,33 @@
-// proxy.ts — Server's cb6 HTTP plugin: guest HTTP ↔ net-web webReq.
+// proxy.ts — Server's HTTP plugin: guest HTTP ↔ net-web webReq.
 // Loads without opening Server/Surf windows. DNS labels carry the full key;
 // the display name prefix is ignored.
+//
+// Two accept paths share this handler:
+//   • cb6 divert (IPv6 fdcb:0000:0009::/48:80) — dest encodes a key hint
+//   • gateway tcp.listen :80 (IPv4 10.0.2.1 + LAN ULA) — Host header selects
+//
+// net-web/index is lazy-imported so the unknown-Host directory path stays
+// headless under `bun test` (index → bootstrap → network → keyboard/DOM).
 
 import type { ProxyConn } from "../vnet/proxy/types.ts";
-import { matches, IDENTITY_NET_FS, pubkeyFromDnsLabel } from "../vnet/cb6-addr.ts";
+import { matches, IDENTITY_NET_FS, pubkeyFromDnsLabel, isCb6Address } from "../vnet/cb6-addr.ts";
+import { listProxyDnsZones } from "../vnet/proxy/registry.ts";
+import { registerService, type TcpConn } from "../vnet/services.ts";
+import { parseCidr, parseCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
 import { readHttpRequest, writeHttpResponse } from "./proxy-http.ts";
-import { fetchPage, fetchPost, getServers, ensureNetworkForBrowse } from "./index.ts";
+import {
+  hostLooksLikeAddress,
+  renderDirectoryPage,
+  stripHostPort,
+  type DirectoryServer,
+} from "./directory-page.ts";
+
+const HTTP_PORT = 80;
 
 function peerKeyFromHost(hostHeader: string | undefined): string | null {
   if (!hostHeader) return null;
-  const host = hostHeader.split(":")[0]!.toLowerCase();
+  const host = stripHostPort(hostHeader);
+  if (!host || hostLooksLikeAddress(hostHeader)) return null;
   const labels = host.split(".");
   if (labels.length >= 3 && labels[1] === "pk") {
     return pubkeyFromDnsLabel(labels[0]!);
@@ -18,6 +36,17 @@ function peerKeyFromHost(hostHeader: string | undefined): string | null {
     return pubkeyFromDnsLabel(labels[0]!);
   }
   return pubkeyFromDnsLabel(host);
+}
+
+/** Host names a peer we can serve on this connection (cb6 must match dest). */
+function routablePeerKey(hostHeader: string | undefined, destAddr: string): string | null {
+  if (hostLooksLikeAddress(hostHeader)) return null;
+  const key = peerKeyFromHost(hostHeader);
+  if (!key) return null;
+  if (destAddr && isCb6Address(destAddr)) {
+    if (!matches(IDENTITY_NET_FS, key, destAddr)) return null;
+  }
+  return key;
 }
 
 function bodyToPostFields(body: Uint8Array): Record<string, string> {
@@ -34,13 +63,48 @@ function bodyToPostFields(body: Uint8Array): Record<string, string> {
   return out;
 }
 
-export async function handleConnection(conn: ProxyConn): Promise<void> {
-  try {
-    await ensureNetworkForBrowse();
-  } catch {
-    /* best-effort */
-  }
+async function loadNetWeb() {
+  return import("./index.ts");
+}
 
+let dnsNamesCache: { name: string; pubkey: string }[] = [];
+
+function serversToDnsNames(servers: DirectoryServer[]) {
+  return servers
+    .filter((s) => s.hostname && s.pubkey)
+    .map((s) => ({
+      name: `${String(s.hostname).toLowerCase()}-${s.pubkey}`,
+      pubkey: s.pubkey,
+    }));
+}
+
+async function directoryHtml(): Promise<string> {
+  const zone = listProxyDnsZones()[0] || "surf.internal";
+  let servers: DirectoryServer[] = [];
+  try {
+    const nw = await loadNetWeb();
+    servers = nw.getServers() as DirectoryServer[];
+    dnsNamesCache = serversToDnsNames(servers);
+  } catch {
+    servers = [];
+  }
+  return renderDirectoryPage({
+    servers,
+    zone,
+    gatewayIp: parseCidr(DEFAULT_CONFIG.gatewayCidr).ip,
+    gatewayIp6: parseCidr6(DEFAULT_CONFIG.gatewayCidr6).ip,
+  });
+}
+
+async function writeDirectory(writable: WritableStream<Uint8Array>, headOnly: boolean) {
+  await writeHttpResponse(writable, {
+    status: 200,
+    headers: { "content-type": "text/html; charset=utf-8" },
+    body: headOnly ? "" : await directoryHtml(),
+  });
+}
+
+export async function handleConnection(conn: ProxyConn): Promise<void> {
   let req;
   try {
     req = await readHttpRequest(conn.socket.readable);
@@ -52,12 +116,14 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
-  const key = peerKeyFromHost(req.headers.host);
-  if (!key || !matches(IDENTITY_NET_FS, key, conn.destAddr)) {
-    await writeHttpResponse(conn.socket.writable, {
-      status: 400,
-      body: "Bad Host: use name-<fullkey>.surf.internal",
-    });
+  const key = routablePeerKey(req.headers.host, conn.destAddr);
+  if (!key) {
+    // Missing / IP / unknown Host → directory of hostnames (v4 + v6).
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      await writeHttpResponse(conn.socket.writable, { status: 405, body: "Method Not Allowed" });
+      return;
+    }
+    await writeDirectory(conn.socket.writable, req.method === "HEAD");
     return;
   }
 
@@ -66,11 +132,21 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
+  conn.peerKey = key;
+
+  const nw = await loadNetWeb();
+  // Dial only when proxying a peer page — directory answers are local.
+  try {
+    await nw.ensureNetworkForBrowse();
+  } catch {
+    /* best-effort */
+  }
+
   try {
     const page =
       req.method === "POST"
-        ? await fetchPost(key, req.path, bodyToPostFields(req.body))
-        : await fetchPage(key, req.path, req.query);
+        ? await nw.fetchPost(key, req.path, bodyToPostFields(req.body))
+        : await nw.fetchPage(key, req.path, req.query);
     const html = page?.body ?? "";
     await writeHttpResponse(conn.socket.writable, {
       status: 200,
@@ -87,12 +163,50 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   }
 }
 
-/** Optional Settings / share-sheet labels (not required for DNS). */
+/**
+ * Optional Settings / share-sheet labels (not required for DNS).
+ * Sync contract from ProxyModule — returns the last roster snapshot seen by
+ * a live handleConnection; empty until then (Settings also builds URLs from
+ * identity directly).
+ */
 export function listDnsNames(): { name: string; pubkey: string }[] {
-  return getServers()
-    .filter((s) => s.hostname && s.pubkey)
-    .map((s) => ({
-      name: `${String(s.hostname).toLowerCase()}-${s.pubkey}`,
-      pubkey: s.pubkey,
-    }));
+  return dnsNamesCache;
+}
+
+let gatewayListen: { port: number; unregister: () => void } | null = null;
+
+/**
+ * Listen on gateway :80 (IPv4 + LAN ULA) via the host-services seam.
+ * Idempotent — safe to call from ensureGuestServices on every vnet enable.
+ */
+export function ensureGatewayHttpListen(): { port: number; unregister: () => void } {
+  if (gatewayListen) return gatewayListen;
+  gatewayListen = registerService({
+    port: HTTP_PORT,
+    label: "Surf HTTP",
+    onConnection(socket: TcpConn) {
+      const proxyConn: ProxyConn = {
+        peerKey: "",
+        port: HTTP_PORT,
+        protocol: "http",
+        // Empty dest → not cb6; Host header alone selects the peer.
+        destAddr: "",
+        socket,
+      };
+      void handleConnection(proxyConn);
+    },
+  });
+  // Warm listDnsNames for Settings once the live façade is available.
+  void loadNetWeb()
+    .then((nw) => {
+      dnsNamesCache = serversToDnsNames(nw.getServers() as DirectoryServer[]);
+    })
+    .catch(() => {});
+  return gatewayListen;
+}
+
+/** Test-only. */
+export function resetGatewayHttpListenForTests() {
+  gatewayListen?.unregister();
+  gatewayListen = null;
 }

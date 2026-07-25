@@ -46,9 +46,32 @@ describe("proxy dns", () => {
     expect(b?.ip).toBe(a!.ip);
   });
 
+  test("A for name-key points at the gateway (vhost on :80)", () => {
+    const a = answerProxyDns(`alice-${KEY}.surf.internal`, "A", {
+      gatewayIp: "10.0.2.1",
+    });
+    expect(a).toEqual({ type: "A", ip: "10.0.2.1", ttl: 60 });
+  });
+
+  test("zone apex answers A + AAAA on the gateway", () => {
+    expect(answerProxyDns("surf.internal", "A", { gatewayIp: "10.0.2.1" })).toEqual({
+      type: "A",
+      ip: "10.0.2.1",
+      ttl: 60,
+    });
+    expect(
+      answerProxyDns("surf.internal", "AAAA", { gatewayIp6: "fdcb:0:0:2::1" }),
+    ).toEqual({
+      type: "AAAA",
+      ip: "fdcb:0:0:2::1",
+      ttl: 60,
+    });
+  });
+
   test("bare hostname does not resolve", () => {
     expect(parseProxyDnsName("alice.surf.internal")).toBeNull();
     expect(answerProxyDns("alice.surf.internal", "AAAA")).toBeUndefined();
+    expect(answerProxyDns("alice.surf.internal", "A")).toBeUndefined();
   });
 
   test("zone detection", () => {

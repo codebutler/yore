@@ -1,6 +1,8 @@
 // guest-services.js — the desktop's built-in host services on the virtual LAN.
 //
 // Whenever the virtual network is up, the gateway offers more than DHCP/DNS:
+//   • :80   — Surf HTTP (js/net-web/proxy.ts): directory + name-based vhosts
+//             on IPv4/LAN ULA (cb6 :80 stays on the divert path)
 //   • :564  — the 9P VFS export (js/ninep-tcp.js): a guest mounts pc's real
 //             filesystem with the stock tcp transport —
 //             mount -t 9p -o trans=tcp,port=564,version=9p2000.L <gateway> /mnt/pc
@@ -25,6 +27,8 @@ import { notify } from "./notify.ts";
 import * as vfs from "./vfs/index.ts";
 
 let registered = false;
+/** In-flight first registration — concurrent callers await the same promise. */
+let registering: Promise<void> | null = null;
 
 // ---- The shared 9P server + cid namespace -------------------------------
 //
@@ -96,15 +100,29 @@ function buildSeams(): CtlSeams {
 
 /**
  * Register the built-in LAN services (idempotent). Listeners actually start
- * when vnet attaches them to a live stack.
+ * when vnet attaches them to a live stack. Async so the Surf HTTP :80
+ * registration completes before attachAll runs.
  */
-export function ensureGuestServices() {
+export async function ensureGuestServices() {
   if (registered) return;
-  registered = true;
+  if (registering) return registering;
+  registering = (async () => {
+    serveCtlTcp(buildSeams());
 
-  serveCtlTcp(buildSeams());
+    // TCP transport over the shared server; cids come from the shared allocator
+    // so they can never collide with a virtio-9p mount's cid.
+    serveNinePTcp(lazyServer, { allocCid });
 
-  // TCP transport over the shared server; cids come from the shared allocator
-  // so they can never collide with a virtio-9p mount's cid.
-  serveNinePTcp(lazyServer, { allocCid });
+    // Surf HTTP on gateway :80 (IPv4 + LAN ULA). Dynamic import keeps this
+    // module free of a static net-web edge at load time — same pattern as
+    // vnet → guest-services itself. Awaited so attachAll sees the registration.
+    try {
+      const { ensureGatewayHttpListen } = await import("./net-web/proxy.ts");
+      ensureGatewayHttpListen();
+    } catch (err) {
+      console.warn("guest-services: Surf HTTP listen failed:", err);
+    }
+    registered = true;
+  })();
+  await registering;
 }

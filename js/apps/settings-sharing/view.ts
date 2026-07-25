@@ -331,14 +331,14 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
 
   const shellCheck = new Checkbox().m(0).onChange((on) => {
     setShellServing(on);
-    setStatus(on ? "Remote shell on (telnet :23 on the virtual LAN)." : "Remote shell off.");
+    setStatus(on ? "Remote shell on (telnet :23 + P2P)." : "Remote shell off.");
   });
   const shellRow = new FieldLabel()
     .flexRow()
     .gap(8)
     .cursor("pointer")
     .child(shellCheck)
-    .child(new Span().text("Allow remote shell (telnet)"));
+    .child(new Span().text("Allow remote shell"));
 
   const divider = () => new Box().borderTop(accent(0.25)).mY(2);
 
@@ -420,9 +420,9 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .child(shellRow)
     .child(
       blurb([
-        "When on, guests on the virtual LAN can ",
+        "When on, guests can ",
         bold("telnet"),
-        " to the gateway (:23) and get a pc shell.",
+        " to the gateway (:23), and peers can open a Remote tab to your shell (consent required).",
       ]),
     )
     .child(divider())

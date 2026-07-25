@@ -1,11 +1,14 @@
-// Shell-server bootstrap. Registers a Task Manager service row and binds
-// vnet telnet (:23) whenever serving is enabled. P2P + SSH doors land later
-// on the same serving switch / session table.
+// Shell-server bootstrap. Registers a Task Manager service row, joins the
+// P2P lobby when the network is online, and binds vnet telnet (:23) + P2P
+// host accept whenever serving is enabled.
 
 import { registerService, notifyServicesChanged } from "../app-registry.ts";
+import { getState, networkState } from "../network/index.ts";
 import { getServingEnabledSync, setServingEnabled, servingEnabledProp } from "./config.ts";
 import { kickAll, listSessions, sessionCount } from "./sessions.ts";
 import { isTelnetListening, startTelnetTcp, stopTelnetTcp } from "./tcp.ts";
+import * as lobby from "./lobby.ts";
+import * as p2pHost from "./p2p-host.ts";
 
 let booted = false;
 
@@ -14,10 +17,40 @@ function isActive() {
 }
 
 function applyServing(on: boolean) {
-  if (on) startTelnetTcp();
-  else {
+  if (on) {
+    startTelnetTcp();
+    if (lobby.isStarted()) p2pHost.start();
+  } else {
     stopTelnetTcp();
+    p2pHost.stop();
     kickAll();
+  }
+  if (lobby.isStarted()) lobby.broadcastHello();
+  notifyServicesChanged();
+}
+
+async function startLobbyIfOnline() {
+  if (getState() !== "online") return;
+  try {
+    await lobby.start();
+    if (getServingEnabledSync()) {
+      p2pHost.start();
+      startTelnetTcp();
+    }
+    notifyServicesChanged();
+  } catch (e) {
+    console.error("[shell-server] lobby start failed:", e);
+  }
+}
+
+function stopLobby() {
+  p2pHost.stop();
+  stopTelnetTcp();
+  kickAll();
+  try {
+    lobby.stop();
+  } catch {
+    /* */
   }
   notifyServicesChanged();
 }
@@ -32,12 +65,24 @@ export async function start() {
     quit: () => setServingEnabled(false),
   });
 
+  networkState.on((next: string, prev: string) => {
+    if (prev === undefined) return;
+    if (next === "online" && prev !== "online") {
+      startLobbyIfOnline().catch((e) => console.warn("[shell-server] start failed:", e));
+    }
+    if (prev === "online" && next !== "online") stopLobby();
+  });
+
   servingEnabledProp.on((_v: boolean, prev: boolean | undefined) => {
     if (prev === undefined) return;
     applyServing(getServingEnabledSync());
   });
 
-  if (getServingEnabledSync()) applyServing(true);
+  if (getState() === "online") await startLobbyIfOnline();
+  else if (getServingEnabledSync()) {
+    // Telnet can listen before P2P (vnet independent of Trystero).
+    startTelnetTcp();
+  }
 }
 
 /** Control-panel / scripting surface. */
@@ -45,9 +90,12 @@ export function getStatus() {
   return {
     serving: getServingEnabledSync(),
     telnetListening: isTelnetListening(),
+    p2pLobby: lobby.isStarted(),
+    roster: lobby.getRoster(),
     sessions: listSessions(),
   };
 }
 
 export { setServingEnabled, getServingEnabledSync, listSessions, kickAll };
 export { kickSession } from "./sessions.ts";
+export { openRemoteSession, listRemoteShells } from "./p2p-client.ts";

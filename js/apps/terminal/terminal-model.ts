@@ -18,11 +18,13 @@ export interface ProviderMeta {
 
 // Everything a tab's "shell" can be. `ash` (PC Shell) is the default; `js` is
 // the legacy JS shell (reachable only via the defaults menu); `linux` boots the
-// Linux kernel console on demand. Mirrors the classic PROVIDERS table.
+// Linux kernel console on demand; `remote` opens a peer's ash over P2P
+// (shell-server). Mirrors the classic PROVIDERS table.
 export const PROVIDER_META: ProviderMeta[] = [
   { id: "ash", label: "PC Shell", menu: true, cwd: true },
   { id: "js", label: "JS shell (legacy)", menu: false, cwd: true },
   { id: "linux", label: "Linux", menu: true, cwd: false },
+  { id: "remote", label: "Remote…", menu: true, cwd: false },
 ];
 
 export const DEFAULTS_KEY = "cb.term.defaults";
@@ -48,9 +50,11 @@ export function isProvider(id: string | undefined | null): boolean {
 export function parseTabDefaults(raw: string | null): TabDefaults {
   try {
     const d = JSON.parse(raw || "{}");
+    // `remote` needs a peer pubkey — never a persisted default.
+    const shell = d.shell === "remote" || !isProvider(d.shell) ? "ash" : d.shell;
     return {
       renderer: d.renderer === "xterm" ? "xterm" : "ghostty",
-      shell: isProvider(d.shell) ? d.shell : "ash",
+      shell,
     };
   } catch {
     return { renderer: "ghostty", shell: "ash" };
@@ -59,7 +63,9 @@ export function parseTabDefaults(raw: string | null): TabDefaults {
 
 /** The bare pixelarticons glyph name for a tab's shell (Icon prepends `px-`). */
 export function tabGlyph(shell: string): string {
-  return shell === "linux" ? "linux" : "terminal";
+  if (shell === "linux") return "linux";
+  if (shell === "remote") return "wifi";
+  return "terminal";
 }
 
 /** How a renderer kind reads in the tab tooltip. */

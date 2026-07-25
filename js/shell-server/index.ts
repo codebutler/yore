@@ -1,5 +1,5 @@
-// js/shell-server/ — remote access to the pc ash shell over vnet (telnet)
-// and later P2P / SSH. Hoisted service (like js/net-web/), not an app.
+// js/shell-server/ — remote access to the pc ash shell over vnet (telnet),
+// P2P (Trystero), and later SSH. Hoisted service (like js/net-web/), not an app.
 
 export {
   start,
@@ -9,6 +9,8 @@ export {
   listSessions,
   kickAll,
   kickSession,
+  openRemoteSession,
+  listRemoteShells,
 } from "./bootstrap.ts";
 export { TELNET_PORT } from "./telnet.ts";
 export type { SessionInfo, ShellSession, ByteSurface } from "./types.ts";

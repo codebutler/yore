@@ -41,6 +41,13 @@ additions on Windows) is detected automatically and switches to **seamless
 tracking** — the desktop cursor and the guest cursor line up 1:1 with no
 capture step, exactly like the QEMU machines' USB tablet.
 
+For Windows 2000/XP-era v86 guests, use the CD indicator's **Insert VMware
+Tools…** item, then run the VMware Tools installer from the guest's CD drive.
+That installs VMware's `vmmouse` driver, which lets v86 switch from
+pointer-lock capture to seamless absolute mouse tracking. If the package has
+not been published yet, use **Insert CD Image…** with a VMware Tools 10.0.12
+Windows ISO obtained from Broadcom/VMware.
+
 Virtual machines are demanding to run, so performance depends on your
 computer.
 

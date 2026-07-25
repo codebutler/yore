@@ -2113,6 +2113,7 @@
             "start",
             "stop",
             "evictForPubkey",
+            "resolvePeer",
             "list",
             "stat",
             "read",
@@ -2177,7 +2178,7 @@
           "path": "js/net-fs/peer-names.ts",
           "title": "peer-names",
           "blurb": "Display-name resolution for the /Network folder.",
-          "exports": ["uniqueFolderName", "buildNameIndex"]
+          "exports": ["uniqueFolderName", "listingPeers", "buildNameIndex"]
         },
         {
           "path": "js/net-fs/protocol.ts",

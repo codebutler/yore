@@ -4,6 +4,10 @@
 // so every folder visible under `<peer>/` is a shared folder; files
 // inside those folders are writable.
 //
+// When file sharing is on, the local machine appears in the /Network
+// root too (self first). Requests to our own pubkey loop back through
+// the host via client.resolvePeer → SELF — same path peers take.
+//
 // Sub-path convention (relative to the /Network mount):
 //   '/'                              → list of peers (one folder per peer)
 //   '/<hostname>'                    → that peer's shared-folder list
@@ -16,7 +20,8 @@
 
 import * as client from "./client.ts";
 import { getRoster } from "./lobby.ts";
-import { buildNameIndex } from "./peer-names.ts";
+import { buildNameIndex, listingPeers, type Peer } from "./peer-names.ts";
+import { getIdentitySync, getSharingEnabledSync } from "./identity.ts";
 
 // ── Path helpers ─────────────────────────────────────────────────────
 
@@ -37,9 +42,27 @@ function splitPeerPath(sub: string) {
   };
 }
 
+// Peers shown under /Network: remote roster, plus self when sharing is on.
+function networkPeers(): Peer[] {
+  const roster = getRoster().map((p) => ({ hostname: p.hostname, pubkey: p.pubkey }));
+  const id = getSharingEnabledSync() ? getIdentitySync() : null;
+  const me = id ? { hostname: id.hostname, pubkey: id.pubkey } : null;
+  return listingPeers(roster, me);
+}
+
+function nameIndex() {
+  return buildNameIndex(networkPeers());
+}
+
 function resolveHostname(hostname: string) {
-  const idx = buildNameIndex(getRoster());
-  return idx.get(hostname) || null; // { hostname, pubkey, peerId } or null
+  return nameIndex().get(hostname) || null; // { hostname, pubkey } or null
+}
+
+function folderNameForPubkey(pubkey: string): string | null {
+  for (const [name, peer] of nameIndex()) {
+    if (peer.pubkey === pubkey) return name;
+  }
+  return null;
 }
 
 function idFor(pubkey: string, remotePath: string) {
@@ -113,11 +136,24 @@ export const netFS = {
   async list(sub: string) {
     const { hostname, remote } = splitPeerPath(sub);
     if (!hostname) {
-      // /Network root — one folder per online peer.
-      const idx = buildNameIndex(getRoster());
-      return [...idx.entries()].map(([name, peer]) => ({
-        ...peerFolderEntry({ hostname: name, pubkey: peer.pubkey }),
-      }));
+      // /Network root — self (when sharing is on) first, then online peers.
+      const peers = networkPeers();
+      const idx = buildNameIndex(peers);
+      const me = getSharingEnabledSync() ? getIdentitySync() : null;
+      const out: ReturnType<typeof peerFolderEntry>[] = [];
+      if (me) {
+        for (const [name, peer] of idx) {
+          if (peer.pubkey === me.pubkey) {
+            out.push(peerFolderEntry({ hostname: name, pubkey: peer.pubkey }));
+            break;
+          }
+        }
+      }
+      for (const [name, peer] of idx) {
+        if (me && peer.pubkey === me.pubkey) continue;
+        out.push(peerFolderEntry({ hostname: name, pubkey: peer.pubkey }));
+      }
+      return out;
     }
     const peer = resolveHostname(hostname);
     if (!peer) return [];
@@ -211,14 +247,14 @@ export const netFS = {
     const parsed = parseId(id);
     if (!parsed) return null;
     if (parsed.pubkey == null) return rootEntry();
-    // Find the peer by pubkey, then fall through to a path-based stat
-    // using the current hostname.
-    const peer = getRoster().find((p) => p.pubkey === parsed.pubkey);
-    if (!peer) return null;
+    // Resolve the current folder name (collision suffix included), then
+    // fall through to a path-based stat. Includes self when sharing is on.
+    const folderName = folderNameForPubkey(parsed.pubkey);
+    if (!folderName) return null;
     if (parsed.remotePath === "/") {
-      return peerFolderEntry({ hostname: peer.hostname, pubkey: peer.pubkey });
+      return peerFolderEntry({ hostname: folderName, pubkey: parsed.pubkey });
     }
-    return this.stat("/" + peer.hostname + parsed.remotePath);
+    return this.stat("/" + folderName + parsed.remotePath);
   },
 
   async readById(id: string) {
@@ -248,9 +284,9 @@ export const netFS = {
     const parsed = parseId(id);
     if (!parsed) return null;
     if (parsed.pubkey == null) return "/";
-    const peer = getRoster().find((p) => p.pubkey === parsed.pubkey);
-    if (!peer) return null;
-    return "/" + peer.hostname + (parsed.remotePath === "/" ? "" : parsed.remotePath);
+    const folderName = folderNameForPubkey(parsed.pubkey);
+    if (!folderName) return null;
+    return "/" + folderName + (parsed.remotePath === "/" ? "" : parsed.remotePath);
   },
 };
 

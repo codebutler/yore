@@ -15,6 +15,7 @@ import { workingArea } from "../window-manager/index.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
 import { showLogOffDialog } from "../boot-session.ts";
 import { TOPIC_META_TAP } from "../meta-tracker.ts";
+import { isInputCaptured } from "../input-capture.ts";
 import { on as busOn } from "../bus.ts";
 import { isMobile } from "../mobile.ts";
 import { getEdge } from "./edge.ts";
@@ -706,12 +707,14 @@ export function initStartMenu() {
   busOn(TOPIC_META_TAP, openMenu);
 
   // Ctrl+Esc — the original Win95 Start shortcut. Unambiguous, no
-  // chord-detection needed. Always works.
+  // chord-detection needed. Always works — except when a guest (Machines)
+  // owns the keyboard; then Esc is for the guest, not the host Start menu.
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const t = document.activeElement as HTMLElement | null;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    if (isInputCaptured()) return;
     e.preventDefault();
     openMenu();
   });

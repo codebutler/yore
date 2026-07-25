@@ -2370,7 +2370,8 @@ function createHostImports(ctx) {
     },
     draw_text: (x, y, textPtr, textLen, color) => {
       if (!ctx.renderer) return;
-      const bytes = new Uint8Array(ctx.getMemory(), textPtr, textLen);
+      // Guest memory is SharedArrayBuffer — TextDecoder needs a copy, not a view.
+      const bytes = new Uint8Array(ctx.getMemory()).slice(textPtr, textPtr + textLen);
       const text = new TextDecoder().decode(bytes);
       const c = ctx.renderer.ctx;
       c.fillStyle = '#' + (color >>> 0).toString(16).padStart(6, '0');

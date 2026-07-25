@@ -1,0 +1,193 @@
+// Smoke: inject putty.exe into VFS, launch via Wine, screenshot + log.
+import { chromium } from "playwright";
+import { readFile, mkdir } from "node:fs/promises";
+import path from "node:path";
+
+const BASE = process.env.BASE || "http://localhost:8000";
+const EXE = process.argv[2] || "/tmp/putty/putty-0.60.exe";
+const SHOTS = "/tmp/putty-shots";
+await mkdir(SHOTS, { recursive: true });
+
+const browser = await chromium.launch({
+  args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const logs = [];
+page.on("pageerror", (e) => {
+  logs.push("[pageerror] " + e.message);
+  console.log("[pageerror]", e.message);
+});
+page.on("console", (m) => {
+  const t = m.text();
+  // Broad filter — dialog/window lifecycle is what we're debugging.
+  if (
+    /wine|putty|error|unimplemented|crash|WSA|sock|freeze|adopt|UNIMPLEMENTED|ShowWindow|CreateWindow|SetWindowText|Dialog|CreateDialog|view-open|Exit|Missing|wasm/i.test(
+      t,
+    )
+  ) {
+    logs.push("[console] " + t.slice(0, 500));
+    console.log("[console]", t.slice(0, 500));
+  }
+});
+
+await page.goto(BASE + "/?user=PuttyTest&mocknet=1");
+await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+  timeout: 60000,
+});
+await page.evaluate(() => {
+  localStorage.setItem("cb.wine.decorations", "managed");
+  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("cb.wine.cursorDebug", "1");
+  localStorage.setItem("cb.wine.verbose", "0");
+  localStorage.setItem("cb.tips.disabled", "1");
+  localStorage.setItem("cb.tips.showOnStartup", "0");
+});
+await page.reload();
+await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+  timeout: 60000,
+});
+
+const dismissTips = async () => {
+  await page.evaluate(() => {
+    for (const w of document.querySelectorAll('.tk-window[app="tips"], .tk-window')) {
+      const label = w.querySelector(".cb-title-label")?.textContent || "";
+      if (/tip of the day/i.test(label)) {
+        w.querySelector("cb-close, .cb-close")?.click();
+        for (const b of w.querySelectorAll("button")) {
+          if (/close/i.test(b.textContent || "")) b.click();
+        }
+      }
+    }
+  });
+};
+await dismissTips();
+
+const exeBytes = await readFile(EXE);
+const exeName = path.basename(EXE).toLowerCase();
+const b64 = exeBytes.toString("base64");
+console.log("Injecting", exeName, exeBytes.length, "bytes");
+
+await page.evaluate(
+  async ({ b64, name }) => {
+    const vfs = await import("/js/vfs/index.ts");
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    for (const d of ["/Home/Programs", "/Home/Programs/PuTTY"]) {
+      try {
+        await vfs.mkdir(d);
+      } catch {}
+    }
+    await vfs.write("/Home/Programs/PuTTY/" + name, {
+      type: "file",
+      blob: new Blob([bytes]),
+      mime: "application/octet-stream",
+      size: bytes.length,
+      origName: name,
+    });
+  },
+  { b64, name: exeName },
+);
+
+console.log("Launching via wine.openExe…");
+const launchResult = await page.evaluate(
+  async ({ name }) => {
+    const reg = await import("/js/app-registry.ts");
+    const wine = await reg.loadAppModule("wine");
+    const p = "/Home/Programs/PuTTY/" + name;
+    try {
+      await wine.openExe(p);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, err: String(e?.stack || e) };
+    }
+  },
+  { name: exeName },
+);
+console.log("launchResult", launchResult);
+
+for (let i = 0; i < 45; i++) {
+  await page.waitForTimeout(1000);
+  const state = await page.evaluate(() => {
+    const wins = [...document.querySelectorAll('.tk-window[app="wine"]')];
+    const dlg = document.querySelector("dialog.cb-dialog, .cb-dialog");
+    return {
+      wins: wins.map((w) => ({
+        title: w.getAttribute("name") || w.querySelector(".cb-title-label")?.textContent || "",
+        minimized: w.classList.contains("minimized"),
+        w: w.offsetWidth,
+        h: w.offsetHeight,
+        visible: !!(w.offsetWidth && w.offsetHeight) && !w.classList.contains("minimized"),
+        label: w.querySelector(".cb-title-label")?.textContent || "",
+      })),
+      dlg: dlg
+        ? {
+            text: (dlg.textContent || "").replace(/\s+/g, " ").slice(0, 180),
+            open: dlg.open ?? true,
+          }
+        : null,
+    };
+  });
+  console.log(`t=${i + 1}s`, JSON.stringify(state));
+  await dismissTips();
+  if (state.wins.some((w) => w.visible && w.w > 200 && w.h > 150)) {
+    console.log("Visible wine window adopted");
+    // Let child paints settle after auto-show.
+    await page.waitForTimeout(1500);
+    await dismissTips();
+    break;
+  }
+  if (state.dlg) {
+    await page.evaluate(() => {
+      for (const b of document.querySelectorAll("dialog.cb-dialog button, .cb-dialog button")) {
+        if (/ok|close|cancel/i.test(b.textContent || "")) {
+          b.click();
+          break;
+        }
+      }
+    });
+  }
+}
+
+await page.screenshot({ path: path.join(SHOTS, "putty-after-launch.png"), fullPage: false });
+console.log("Screenshot →", path.join(SHOTS, "putty-after-launch.png"));
+
+const info = await page.evaluate(() => {
+  const wins = [...document.querySelectorAll('.tk-window[app="wine"]')];
+  return wins.map((w) => {
+    const root = w.$root || w.shadowRoot;
+    const canvas = root?.querySelector("canvas");
+    let sample = null;
+    if (canvas) {
+      try {
+        const ctx = canvas.getContext("2d");
+        // Offscreen transferred — getContext may fail; try anyway
+        const img = ctx?.getImageData?.(0, 0, Math.min(40, canvas.width), Math.min(40, canvas.height));
+        if (img) {
+          let nonZero = 0;
+          for (let i = 0; i < img.data.length; i += 4) {
+            if (img.data[i] || img.data[i + 1] || img.data[i + 2]) nonZero++;
+          }
+          sample = { w: canvas.width, h: canvas.height, nonZero };
+        } else {
+          sample = { w: canvas.width, h: canvas.height, transferred: true };
+        }
+      } catch (e) {
+        sample = { err: String(e), w: canvas.width, h: canvas.height };
+      }
+    }
+    return {
+      title: w.getAttribute("name"),
+      label: w.querySelector(".cb-title-label")?.textContent,
+      className: w.className,
+      rect: {
+        w: w.offsetWidth,
+        h: w.offsetHeight,
+        min: w.classList.contains("minimized"),
+      },
+      canvas: sample,
+    };
+  });
+});
+console.log("wine info", JSON.stringify(info, null, 2));
+await page.screenshot({ path: path.join(SHOTS, "putty-final.png") });
+await browser.close();
+console.log("Done. Unique log lines:", new Set(logs).size);

@@ -1308,7 +1308,14 @@ export function createWineWorkerDriver(
         vendorBase: new URL("../../../vendor/wine-assembly/", import.meta.url).href,
         runtimeDllBase: new URL("../../../vendor/wine-runtime/", import.meta.url).href,
         dropdownCanvas: dropdownOffscreen,
-        verbose: false,
+        // Opt-in guest/host API tracing: localStorage["cb.wine.verbose"]="1"
+        verbose: (() => {
+          try {
+            return localStorage.getItem("cb.wine.verbose") === "1";
+          } catch {
+            return false;
+          }
+        })(),
         cursorDebug,
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder

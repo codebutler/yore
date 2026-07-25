@@ -1170,7 +1170,10 @@
     (then (global.set $focus_hwnd (i32.const 0))
       (local.set $focus_lost (i32.const 1))))
     ;; When destroying main_hwnd, promote to next window only if it's a sibling
-    ;; top-level window — NOT a child of the destroyed window.
+    ;; top-level window — NOT a child of the destroyed window. If there's no
+    ;; sibling: a throwaway dialog (PuTTY's defuse About box) just clears
+    ;; main_hwnd so the next CreateDialog can reclaim it; a real main window
+    ;; sets quit_flag (app is exiting).
     (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
     (then
       (if (i32.and
@@ -1178,7 +1181,10 @@
             (i32.ne (call $wnd_get_parent (i32.add (global.get $main_hwnd) (i32.const 1)))
                     (global.get $main_hwnd)))
         (then (global.set $main_hwnd (i32.add (global.get $main_hwnd) (i32.const 1))))
-        (else (global.set $quit_flag (i32.const 1))))))
+        (else
+          (if (call $dlg_record_for_hwnd (local.get $arg0))
+            (then (global.set $main_hwnd (i32.const 0)))
+            (else (global.set $quit_flag (i32.const 1))))))))
     ;; Recursively destroy window and all its children (frees table slots)
     (call $wnd_destroy_recursive (local.get $arg0))
     ;; Transfer focus to main_hwnd: deliver WM_SETFOCUS synchronously via EIP redirect.
@@ -8154,9 +8160,48 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
 
-  ;; 663: MapDialogRect — STUB: unimplemented
+  ;; 663: MapDialogRect(hDlg, lpRect) — 2 args stdcall.
+  ;; Convert a dialog-unit RECT in-place to pixels. Uses the same base units
+  ;; as GetDialogBaseUnits below (6×13 for 8pt MS Sans Serif). Win32 formula:
+  ;;   x' = x * baseX / 4 ;  y' = y * baseY / 8
+  ;; hDlg is ignored — a per-dialog font would refine the base units, but the
+  ;; system-font approximation matches how the JS renderer scales templates
+  ;; (dluX=1.5 = 6/4) and is enough for apps like PuTTY that size controls
+  ;; via MapDialogRect at WM_INITDIALOG.
   (func $handle_MapDialogRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $wa i32) (local $v i32)
+    (if (i32.eqz (local.get $arg1))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (local.set $wa (call $g2w (local.get $arg1)))
+    ;; left
+    (local.set $v (i32.load (local.get $wa)))
+    (i32.store (local.get $wa)
+      (i32.wrap_i64 (i64.div_s
+        (i64.mul (i64.extend_i32_s (local.get $v)) (i64.const 6))
+        (i64.const 4))))
+    ;; top
+    (local.set $v (i32.load offset=4 (local.get $wa)))
+    (i32.store offset=4 (local.get $wa)
+      (i32.wrap_i64 (i64.div_s
+        (i64.mul (i64.extend_i32_s (local.get $v)) (i64.const 13))
+        (i64.const 8))))
+    ;; right
+    (local.set $v (i32.load offset=8 (local.get $wa)))
+    (i32.store offset=8 (local.get $wa)
+      (i32.wrap_i64 (i64.div_s
+        (i64.mul (i64.extend_i32_s (local.get $v)) (i64.const 6))
+        (i64.const 4))))
+    ;; bottom
+    (local.set $v (i32.load offset=12 (local.get $wa)))
+    (i32.store offset=12 (local.get $wa)
+      (i32.wrap_i64 (i64.div_s
+        (i64.mul (i64.extend_i32_s (local.get $v)) (i64.const 13))
+        (i64.const 8))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; 664: GetDialogBaseUnits() → DWORD (loword=X, hiword=Y base units)
@@ -8631,9 +8676,13 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 700: IsProcessorFeaturePresent — return TRUE (1 arg stdcall) — STUB: unimplemented
+  ;; 700: IsProcessorFeaturePresent(ProcessorFeature) — 1 arg stdcall.
+  ;; VC6+/modern CRT startups probe this; returning FALSE for every feature is
+  ;; safe (no SSE paths taken). Was crash_unimplemented — PuTTY 0.70+ died in
+  ;; CRT init before WinMain.
   (func $handle_IsProcessorFeaturePresent (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 701: CoRegisterMessageFilter(lpMsgFilter, lplpMsgFilter) — 2 args stdcall

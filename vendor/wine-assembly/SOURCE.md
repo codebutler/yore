@@ -108,6 +108,52 @@ next launch with no rebuild.
   after the other menu patches. Additive; re-add by hand from the diff if it
   ever fails to apply after an upstream change.
 
+- **`map-dialog-rect.patch`** (PuTTY / dialog-heavy Win32 apps) — implements
+  `MapDialogRect`, which upstream left as `crash_unimplemented`. Converts a
+  dialog-unit `RECT` in-place to pixels with the same 6×13 base units
+  `GetDialogBaseUnits` already returns (`x' = x*6/4`, `y' = y*13/8`). PuTTY's
+  config dialog calls this during `WM_INITDIALOG` and died before painting
+  without it. Touches `src/09a-handlers.wat` only. Additive; re-add by hand
+  from the diff if it ever fails to apply after an upstream change.
+
+- **`create-dialog-ws-visible.patch`** (PuTTY / CreateDialog apps) — fixes so
+  CreateDialog-based UIs actually appear and paint their children:
+  1. `lib/renderer.js` `createDialog` honours template `WS_VISIBLE` (was
+     hard-coded `visible: false`);
+  2. `CreateDialogParamA` calls `host_show_window(SW_SHOW)` when the bit is
+     set;
+  3. After `WM_INITDIALOG` returns (`CACA0001`), auto-show top-level dialogs
+     whose template omitted `WS_VISIBLE` (PuTTY 0.60's `SaneDialogBox` never
+     calls `ShowWindow`). The auto-show ORs `WS_VISIBLE` into GWL_STYLE,
+     drains the dialog's pending erase/ncpaint from `dlg_fill_bkgnd`, then
+     flushes WAT-native child paints — without the style bit,
+     `paint_drain_native_control_paints` cleared child paint flags as "not
+     effectively visible", leaving a solid grey client.
+  Also: `DestroyWindow` of a throwaway dialog clears `main_hwnd` instead of
+  quitting; stubs `IsProcessorFeaturePresent` (FALSE) for newer CRT startups;
+  system-class `CreateWindowEx` children get a real `CREATESTRUCT` (with
+  `lpszName`) on synchronous `WM_CREATE` so BUTTON/STATIC labels aren't empty.
+  Touches `lib/renderer.js`, `src/09a5-handlers-window.wat`,
+  `src/09b-dispatch.wat`, `src/09a-handlers.wat`.
+
+- **`treeview-putty.patch`** (PuTTY config category tree) — makes the
+  WAT-native `SysTreeView32` usable for PuTTY's Session panel:
+  1. Moves `TV_TABLE` from `0x9000` → `0x11400` (was overlapping
+     `CONTROL_TABLE` and silently corrupting items);
+  2. Normalises `TVI_ROOT`, stores `TVIF_PARAM`/`TVIF_TEXT`, implements
+     `TVM_SELECTITEM` / `TVGN_CARET` / `TVM_GETITEMA` text copy-out;
+  3. Posts `TVN_SELCHANGEDA` (never synchronous `SendMessage`) so PuTTY
+     0.60's `WM_INITDIALOG` → `TreeView_SelectItem` can finish and the
+     dialog auto-show before `create_controls` runs for `"Session"`;
+  4. Paints item text + selection; `WM_LBUTTONDOWN` hit-tests rows for
+     category switches.
+  Touches `src/01-header.wat`, `src/09c2-treeview.wat`.
+
+- **`sab-text-decoder.patch`** — `TextDecoder` rejects SharedArrayBuffer-
+  backed views; `host.js` `h.log` and `lib/host-imports.js` `draw_text`
+  `.slice()` first (same pattern as winsock cstr). Without this, TreeView
+  `TextOut` during paint throws and leaves blank labels.
+
 ## Refresh
 
 Run `bash fetch.sh` (re-downloads every file above from the live demo site).

@@ -54,6 +54,43 @@
         (local.set $arg0 (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
         (if (local.get $arg0)
           (then
+            ;; PuTTY 0.60's SaneDialogBox: CreateDialog + GetMessage loop, no
+            ;; WS_VISIBLE on the template, no ShowWindow after init. Auto-show
+            ;; top-level dialogs after WM_INITDIALOG. (Not gated on main_hwnd —
+            ;; PuTTY's defuse About DestroyWindow clears main_hwnd; the next
+            ;; CreateDialog reclaims it.) Hidden CreateDialog callers
+            ;; ShowWindow(SW_HIDE) after CreateDialog returns.
+            ;;
+            ;; Must mirror handle_ShowWindow / DialogBoxParamA:
+            ;;   1. OR WS_VISIBLE into GWL_STYLE — host_show_window alone only
+            ;;      flips the JS `visible` bit. Without the style bit,
+            ;;      wnd_is_effectively_visible fails for every child, and
+            ;;      paint_drain_native_control_paints CLEARS their paint flags
+            ;;      (blank client: grey face from erase, no buttons/tree).
+            ;;   2. Drain the dialog's pending WM_ERASEBKGND / WM_NCPAINT that
+            ;;      dlg_fill_bkgnd queued — paint_flush_shown defers children
+            ;;      while wnd_has_pending_ancestor_erase is set.
+            (if (i32.and
+                  (i32.ne (call $dlg_record_for_hwnd (local.get $arg0)) (i32.const 0))
+                  (i32.eqz (call $wnd_get_parent (local.get $arg0))))
+              (then
+                (drop (call $wnd_set_style (local.get $arg0)
+                  (i32.or (call $wnd_get_style (local.get $arg0)) (i32.const 0x10000000))))
+                (if (i32.eqz (global.get $main_hwnd))
+                  (then (global.set $main_hwnd (local.get $arg0))))
+                (drop (call $host_show_window (local.get $arg0) (i32.const 1)))
+                (if (i32.and (call $nc_flags_test (local.get $arg0)) (i32.const 1))
+                  (then
+                    (call $nc_flags_clear (local.get $arg0) (i32.const 1))
+                    (call $defwndproc_do_ncpaint (local.get $arg0))))
+                (if (i32.and (call $nc_flags_test (local.get $arg0)) (i32.const 2))
+                  (then
+                    (call $nc_flags_clear (local.get $arg0) (i32.const 2))
+                    (drop (call $host_erase_background (local.get $arg0) (i32.const 16)))))
+                ;; Seed a full update region so paint_seed_child_paints has a
+                ;; parent rect to intersect against (no-op without one).
+                (call $paint_flag_set_inv (local.get $arg0))
+                (drop (call $paint_seed_child_paints (local.get $arg0)))))
             (drop (call $paint_drain_native_control_paints))
             (drop (call $paint_flush_shown_native_children (local.get $arg0)))))
         (global.set $eip (call $gl32 (global.get $esp)))

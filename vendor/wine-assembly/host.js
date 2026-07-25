@@ -109,7 +109,9 @@ class WineAssembly {
     // --- Browser-specific overrides ---
     h.log = (ptr, len) => {
       if (self.verbose) {
-        const bytes = new Uint8Array(self.memory.buffer, ptr, len);
+        // Guest memory is a SharedArrayBuffer (threads); TextDecoder rejects a
+        // shared-backed view — copy first (same fix as winsock cstr / draw_text).
+        const bytes = new Uint8Array(self.memory.buffer).slice(ptr, ptr + len);
         const text = new TextDecoder().decode(bytes);
         console.log('[wine-asm]', text);
         self.logToUI('[wine-asm] ' + text);

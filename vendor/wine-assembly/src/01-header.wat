@@ -553,7 +553,10 @@
   ;; 0x00010B00  1KB     OWNER_TABLE   (256 entries × 4 bytes, ends 0x10F00)
   ;; 0x00010F00  256B    Free
   ;; 0x00011000  64B     WAT-owned MessageBox system strings
-  ;; 0x00011040  ~3KB    Free (up to GUEST_BASE)
+  ;; 0x00011040  ~960B   Free
+  ;; 0x00011400  1KB     TV_TABLE (SysTreeView32 items — was wrongly at 0x9000
+  ;;                       inside CONTROL_TABLE; see 09c2-treeview.wat)
+  ;; 0x00011800  ~2KB    Free (up to GUEST_BASE)
   ;; --- DX tables moved to high memory to avoid guest address collision ---
   ;; 0x07FEC000 16KB     D3DIM_MATRICES (256 entries × 64 bytes, ends 0x07FF0000)
   ;; 0x07FF0000 32KB     DX_OBJECTS     (1024 entries × 32 bytes, ends 0x07FF8000)

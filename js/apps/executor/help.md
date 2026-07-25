@@ -63,11 +63,18 @@ launches (stored in your browser). Files written elsewhere on `vol:`
 
 Executor targets roughly **System 6 / early System 7-era** software:
 well-behaved 68k applications and games. There is no serial port, no
-networking, no AppleTalk, no INITs/CDEVs (system extensions), and PowerPC
-support is minimal. Programs that poke undocumented parts of the system will
-not run — that's the nature of an API reimplementation. For real full-machine
-emulation with genuine Apple system software, use **Machines** (Mini vMac)
-instead.
+AppleTalk, no INITs/CDEVs (system extensions), and PowerPC support is
+minimal. **TCP networking works** via a from-scratch MacTCP `.IPP` driver
+that talks to pc's host sockets — MacTCP apps (like the bundled
+[Flynn](https://github.com/ecliptik/flynn) Telnet client) reach the
+internet as pc apps, not as a guest host. Programs that poke undocumented
+parts of the system will not run — that's the nature of an API
+reimplementation. For real full-machine emulation with genuine Apple
+system software, use **Machines** (Mini vMac) instead.
+
+**Bundled apps** (seeded into `/Home/Library/Mac` on first hub open):
+**TeachText** (System 6 editor) and **Flynn** (Telnet/Finger). Delete either
+and it stays gone — the seed is one-shot.
 
 ## Compatibility Database
 

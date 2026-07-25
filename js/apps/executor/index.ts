@@ -327,42 +327,62 @@ function createManager() {
 
   type VfsMod = typeof import("../../vfs/index.ts");
 
-  // Seed the bundled TeachText (vendor/executor/apps/TeachText.bin — Apple's
-  // System 6 editor, extracted from the System 6.0.8 disk image already
-  // vendored for Mini vMac) into the Mac folder ONE TIME, so the hub's
-  // Installed Apps list offers a real classic app next to the Browser out of
-  // the box. One-shot by localStorage flag: deleting it deletes it — the seed
-  // never resurrects.
-  const SEED_KEY = "cb.executor.defaultAppsSeeded";
+  // Seed the bundled classic Mac apps (vendor/executor/apps/*.bin) into the
+  // Mac folder ONE TIME each, so the hub's Installed Apps list offers real
+  // apps next to the Browser out of the box. One-shot by per-app localStorage
+  // flag: deleting an app deletes it — that seed never resurrects. Adding a
+  // new bundled app just needs a new row here (and its own seed key) so
+  // existing installs still pick it up once.
+  //
+  //   TeachText — Apple's System 6 editor (from vendor/minivmac/System-6.0.8.dsk)
+  //   Flynn     — Telnet/Finger client (https://github.com/ecliptik/flynn);
+  //               the showcase for Executor's MacTCP `.IPP` veneer (#711)
+  const BUNDLED_APPS: { name: string; bin: string; seedKey: string }[] = [
+    {
+      name: "TeachText",
+      bin: "TeachText.bin",
+      // Legacy key from the TeachText-only seed — keep reading it so installs
+      // that already got TeachText don't get a second copy under a new key.
+      seedKey: "cb.executor.defaultAppsSeeded",
+    },
+    { name: "Flynn", bin: "Flynn.bin", seedKey: "cb.executor.seed.Flynn" },
+  ];
   // localStorage via a structural cast — same DOM-free posture as settings.ts
   // (the no-DOM gate's webworker lib has no localStorage on globalThis).
   type MaybeStorage = {
     localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
   };
-  async function seedDefaultApps(vfs: VfsMod): Promise<void> {
-    const ls = (globalThis as MaybeStorage).localStorage;
+  async function seedOneApp(
+    vfs: VfsMod,
+    ls: NonNullable<MaybeStorage["localStorage"]> | undefined,
+    app: (typeof BUNDLED_APPS)[number],
+  ): Promise<void> {
     try {
-      if (ls?.getItem(SEED_KEY) === "1") return;
+      if (ls?.getItem(app.seedKey) === "1") return;
     } catch {
       return; // storage disabled — skip rather than re-seed every open
     }
     try {
-      const dst = MAC_DIR + "/TeachText";
+      const dst = MAC_DIR + "/" + app.name;
       if (!(await vfs.stat(dst).catch(() => null))) {
-        const url = new URL("../../../vendor/executor/apps/TeachText.bin", import.meta.url);
+        const url = new URL(`../../../vendor/executor/apps/${app.bin}`, import.meta.url);
         const res = await fetch(url);
         if (!res.ok) throw new Error(`fetch ${res.status}`);
         const bytes = new Uint8Array(await res.arrayBuffer());
         const { foldIngest } = await import("../../vfs/plugins/classic-mac/index.ts");
-        const plan = foldIngest("TeachText", bytes);
+        const plan = foldIngest(app.name, bytes);
         if (!plan) throw new Error("not MacBinary");
         for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
         await vfs.write(dst, plan.record);
       }
-      ls?.setItem(SEED_KEY, "1");
+      ls?.setItem(app.seedKey, "1");
     } catch (e) {
-      console.warn("[executor] TeachText seed failed:", e);
+      console.warn(`[executor] ${app.name} seed failed:`, e);
     }
+  }
+  async function seedDefaultApps(vfs: VfsMod): Promise<void> {
+    const ls = (globalThis as MaybeStorage).localStorage;
+    for (const app of BUNDLED_APPS) await seedOneApp(vfs, ls, app);
   }
 
   async function scanApps(vfs: VfsMod): Promise<HubApp[]> {

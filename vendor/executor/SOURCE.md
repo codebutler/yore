@@ -13,8 +13,9 @@ so the desktop boots from nothing.
   binary GPL-terms in practice, same as vendor/doom).
 - Pinned revision: `27bc5d88d448732e10bd3b988cf71aa329e5571b` (master,
   2026-07) + the submodule SHAs recorded by that revision.
-- Built 2026-07-18 with emscripten 6.0.3, boost 1.86.0, SDL2 port 2.32.10
-  (rebuilt for the Scrap ↔ pc-clipboard bridge, issue #659; unchanged toolchain).
+- Built 2026-07-25 with emscripten 3.1.74, boost 1.86.0, SDL2 port 2.32.10
+  (rebuilt for always-color `GetNewDialog` + menubar clip fix; prior Scrap
+  bridge rebuild was 2026-07-18).
 - **This is upstream's first wasm build as far as we know** — no wasm/
   emscripten support exists upstream; everything wasm-specific is in
   `patches/` + the build pipeline here.
@@ -29,7 +30,8 @@ so the desktop boots from nothing.
 | `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) — required because MODULARIZE hides `specialHTMLTargets` from the app (same approach as `vendor/doom/patch-offthread-glue.mjs`) |
 | `patches/*.patch` | our wasm port, applied on top of the pinned SHAs (below) |
 | `pc_vfs/mactcp_bridge.cpp` | the MacTCP `.IPP` networking veneer (#711); copied into `src/wind/` + registered by `pc_vfs/integrate.py` (see below). (The `/mac` FILE bridge that used to live beside it is retired — `/mac`/`/ext` are VFSFS mounts made by the worker host now; see "The `/mac` live sync-VFS volumes" below) |
-| `apps/TeachText.bin` | Apple's System 6 TeachText 1.2 (APPL/ttxt) in MacBinary form — the default Mac app the Executor hub seeds into `/Home/Library/Mac` next to the Browser. Extracted from `vendor/minivmac/System-6.0.8.dsk` (already vendored): strip the 84-byte DiskCopy 4.2 header (`dd bs=1 skip=84`), `hmount` the HFS image, `hcopy -m ":TeachText"` (hfsutils). Same Apple system-software provenance as the disk image itself |
+| `apps/TeachText.bin` | Apple's System 6 TeachText 1.2 (APPL/ttxt) in MacBinary form — a default Mac app the Executor hub seeds into `/Home/Library/Mac` next to the Browser. Extracted from `vendor/minivmac/System-6.0.8.dsk` (already vendored): strip the 84-byte DiskCopy 4.2 header (`dd bs=1 skip=84`), `hmount` the HFS image, `hcopy -m ":TeachText"` (hfsutils). Same Apple system-software provenance as the disk image itself |
+| `apps/Flynn.bin` | [Flynn](https://github.com/ecliptik/flynn) v1.10.2 (APPL/FLYN) — a Telnet/Finger client for classic 68k Macs, the showcase app for the MacTCP `.IPP` veneer (#711). ISC — see `apps/Flynn.LICENSE`. Extracted from the upstream release disk (`Flynn-1.10.2.dsk`): `hmount` + `hcopy -m ":Flynn"` (hfsutils). Re-extract from a newer release the same way; bump the seed only when the binary changes |
 
 ## What the patches do (the actual wasm port)
 
@@ -105,6 +107,21 @@ so the desktop boots from nothing.
   side of `getScrap`'s `MAIN_THREAD_EM_ASM` allocates the return buffer, the
   C++ side frees it). MUST apply AFTER `executor-main.patch` (both edit
   `sdl2.cpp`/`sdl2.h`/`CMakeLists.txt`).
+- **`executor-color-dialogs.patch`** — `GetNewDialog` always creates a color
+  dialog (`color_p = true`), matching `NewColorDialog`. Classic Toolbox only
+  used a `CGrafPort` when a `dctb`/`ictb` was present; otherwise
+  `NewWindow` made a B&W `GrafPort`. Under our 32bpp rootless buffers that
+  B&W port leaves `FrameRect`/`FrameRoundRect` for edit-fields and push
+  buttons invisible (Flynn's Connect dialog — labels fine, chrome gone —
+  while TeachText's `NewColorDialog` alerts looked correct). Also
+  `PenNormal()` + `RGBForeColor(black)` before editText `FrameRect` in
+  `dialHandle.cpp`. Do **not** paper this over by injecting `dctb` into
+  guest apps that render fine on a real Mac.
+- **`executor-menubar-gap.patch`** — `mbdf_draw` / hilite use
+  `r.bottom = MBarHeight` (QD rects exclude `bottom`). The previous
+  `MBarHeight - 1` left the bottom rule row outside the clip, so `LineTo`
+  was a no-op and any MBarHeight/GrayRgn skew showed up as a garbage strip
+  under the bar.
 ## The `/mac` live sync-VFS volumes (VFSFS in the worker host — no engine code)
 
 The guest's `/mac` + `/ext` folders read **live** from the pc desktop VFS with

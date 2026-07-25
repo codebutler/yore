@@ -34,11 +34,37 @@ function replace(name, from, to) {
     console.log(`patch-glue: applied ${name}`);
 }
 
-replace(
-    "shadow-dom canvas lookup",
-    "var findEventTarget=target=>{target=maybeCStringToJsString(target);var domElement=specialHTMLTargets[target]||globalThis.document?.querySelector(target);return domElement};",
-    "var findEventTarget=target=>{target=maybeCStringToJsString(target);if((target==='#canvas'||target==='canvas')&&Module['canvas'])return Module['canvas'];var domElement=specialHTMLTargets[target]||globalThis.document?.querySelector(target);return domElement};",
-);
+// Emscripten 3.1.74+ dropped optional chaining here in favour of an explicit
+// typeof check (`typeof document!="undefined"?document.querySelector…`).
+// Accept either shape so a toolchain bump doesn't silently ship a broken
+// shadow-DOM canvas lookup.
+{
+    const variants = [
+        {
+            from: "var findEventTarget=target=>{target=maybeCStringToJsString(target);var domElement=specialHTMLTargets[target]||globalThis.document?.querySelector(target);return domElement};",
+            to: "var findEventTarget=target=>{target=maybeCStringToJsString(target);if((target==='#canvas'||target==='canvas')&&Module['canvas'])return Module['canvas'];var domElement=specialHTMLTargets[target]||globalThis.document?.querySelector(target);return domElement};",
+        },
+        {
+            from: 'var findEventTarget=target=>{target=maybeCStringToJsString(target);var domElement=specialHTMLTargets[target]||(typeof document!="undefined"?document.querySelector(target):null);return domElement};',
+            to: 'var findEventTarget=target=>{target=maybeCStringToJsString(target);if((target==="#canvas"||target==="canvas")&&Module["canvas"])return Module["canvas"];var domElement=specialHTMLTargets[target]||(typeof document!="undefined"?document.querySelector(target):null);return domElement};',
+        },
+    ];
+    const already = variants.some((v) => src.includes(v.to));
+    if (already) {
+        console.log("patch-glue: shadow-dom canvas lookup already applied");
+    } else {
+        const hit = variants.find((v) => src.includes(v.from));
+        if (!hit) {
+            console.error(
+                "patch-glue: PATTERN NOT FOUND for shadow-dom canvas lookup — glue shape changed, update patch-glue.mjs",
+            );
+            failed = true;
+        } else {
+            src = src.split(hit.from).join(hit.to);
+            console.log("patch-glue: applied shadow-dom canvas lookup");
+        }
+    }
+}
 
 // Guest self-exit crash (Executor's Browser File ▸ Quit → ExitToShell →
 // process exit). Executor runs main()/SDL on a proxied pthread; when it
@@ -54,11 +80,35 @@ replace(
 // exited, the stray input is dropped instead of asserting. Two forms — the
 // mouse handler is braced, the rest (key/wheel/focus/touch/…) are not — and
 // the canvasResized proxy uses a different variable, so it's untouched.
-replace(
-    "proxy-to-dead-thread guard (braced)",
-    "if(targetThread){__emscripten_run_callback_on_thread(",
-    "if(targetThread&&PThread.pthreads[targetThread]){__emscripten_run_callback_on_thread(",
-);
+// Braced form: older emscriptens inlined the proxy call; 3.1.74+ allocates
+// a mouseEventData buffer first. Match either.
+{
+    const braced = [
+        {
+            from: "if(targetThread){__emscripten_run_callback_on_thread(",
+            to: "if(targetThread&&PThread.pthreads[targetThread]){__emscripten_run_callback_on_thread(",
+        },
+        {
+            from: "if(targetThread){var mouseEventData=_malloc(64);",
+            to: "if(targetThread&&PThread.pthreads[targetThread]){var mouseEventData=_malloc(64);",
+        },
+    ];
+    const already = braced.some((v) => src.includes(v.to));
+    if (already) {
+        console.log("patch-glue: proxy-to-dead-thread guard (braced) already applied");
+    } else {
+        const hit = braced.find((v) => src.includes(v.from));
+        if (!hit) {
+            console.error(
+                "patch-glue: PATTERN NOT FOUND for proxy-to-dead-thread guard (braced) — glue shape changed, update patch-glue.mjs",
+            );
+            failed = true;
+        } else {
+            src = src.split(hit.from).join(hit.to);
+            console.log("patch-glue: applied proxy-to-dead-thread guard (braced)");
+        }
+    }
+}
 replace(
     "proxy-to-dead-thread guard (unbraced)",
     "if(targetThread)__emscripten_run_callback_on_thread(",

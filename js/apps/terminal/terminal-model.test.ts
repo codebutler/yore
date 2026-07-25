@@ -12,8 +12,8 @@ test("PROVIDER_META taxonomy", () => {
   expect(providerById("ash")?.label).toBe("PC Shell");
   expect(providerById("ash")?.cwd).toBe(true);
   expect(providerById("linux")?.cwd).toBe(false);
-  // menu:true providers are the "+" new-tab entries (ash + linux, not js).
-  expect(PROVIDER_META.filter((p) => p.menu).map((p) => p.id)).toEqual(["ash", "linux"]);
+  // menu:true providers are the "+" new-tab entries (ash + linux + remote, not js).
+  expect(PROVIDER_META.filter((p) => p.menu).map((p) => p.id)).toEqual(["ash", "linux", "remote"]);
   expect(providerById("nope")).toBeUndefined();
 });
 
@@ -45,6 +45,7 @@ test("tabGlyph + rendererLabel", () => {
   expect(tabGlyph("linux")).toBe("linux");
   expect(tabGlyph("ash")).toBe("terminal");
   expect(tabGlyph("js")).toBe("terminal");
+  expect(tabGlyph("remote")).toBe("wifi");
   expect(rendererLabel("ghostty")).toBe("Ghostty");
   expect(rendererLabel("xterm")).toBe("xterm.js");
 });

@@ -18,8 +18,8 @@ import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import * as vfs from "../../vfs/index.ts";
 import { installHostCommands } from "../../host-commands.ts";
 import { runSsh } from "../../ssh-client.ts";
-import { desktop } from "./desktop.ts";
-import { createVfsAdapter } from "./vfs-adapter.ts";
+import { desktop } from "../../ash/desktop.ts";
+import { createVfsAdapter } from "../../ash/vfs-adapter.ts";
 
 // The shared kernel runs ONE wasiRunner over the desktop VFS, backed by the
 // vendored wasm packages (coreutils for ls/cat/…, busybox for grep/sed/awk,

@@ -20,7 +20,7 @@ import { beep } from "../../audio.ts";
 import { tooltip } from "../../tooltip.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
-import { openShSession } from "./sh-session.ts";
+import { openShSession } from "../../ash/sh-session.ts";
 import { providerById } from "./terminal-model.ts";
 import type { TerminalStore } from "./store.ts";
 import type { TerminalRenderer as Renderer } from "./renderer-types.ts";
@@ -40,6 +40,8 @@ interface ShellSession {
 interface OpenerOpts {
   winsize: { cols: number; rows: number };
   cwd?: string;
+  /** System pubkey of the peer for `remote` sessions. */
+  peer?: string;
 }
 
 // xterm.css styles the .xterm DOM that renderer.open() creates inside the
@@ -68,10 +70,17 @@ function ensureXtermCss(el: HTMLElement): void {
 // Session providers — each opens a tab's "shell". The Linux provider reaches the
 // Linux app's published openConsole() intent via loadAppModule (network-service
 // auto-connect pattern — NOT a cross-app import).
+async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
+  const { openRemoteSession } = await import("../../shell-server/p2p-client.ts");
+  if (!opts.peer) throw new Error("remote: peer pubkey required");
+  return openRemoteSession({ pubkey: opts.peer, winsize: opts.winsize });
+}
+
 const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
   ash: openShSession,
   js: openSession,
   linux: async () => (await loadAppModule("linux")).openConsole?.(),
+  remote: openRemoteTab,
 } as unknown as Record<string, (opts: OpenerOpts) => Promise<ShellSession>>;
 
 // Ghostty (default) compiles its ~0.6 MB WASM lazily on first use; xterm.js is
@@ -106,6 +115,8 @@ export interface NewTabOpts {
   renderer?: string;
   shell?: string;
   cwd?: string;
+  /** Peer system pubkey when shell === "remote". */
+  peer?: string;
 }
 
 export interface TerminalDriver {
@@ -349,6 +360,7 @@ export function createTerminalDriver(
       const session = await OPENERS[shell]({
         winsize: { cols: renderer.cols(), rows: renderer.rows() },
         cwd: provider?.cwd ? opts.cwd : undefined,
+        peer: opts.peer,
       });
       if (disposed || !heavy.has(id)) {
         session.kill();

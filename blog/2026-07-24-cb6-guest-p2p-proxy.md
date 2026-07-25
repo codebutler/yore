@@ -37,10 +37,7 @@ Protocol behavior lives in apps. Server declares:
 ```ts
 proxy: {
   identity: "net-fs",
-  listen: [
-    { port: 80, protocol: "http" },
-    { port: 8080, protocol: "http" },
-  ],
+    listen: [{ port: 80, protocol: "http" }],
   dns: { zone: "surf.internal" },
   module: () => import("../../net-web/proxy.ts"),
 },
@@ -76,11 +73,11 @@ TUN so guests aren't waiting on Wisp for P2P.
 
 ## What shipped
 
-Settings → TCP/IP → LAN now has a **P2P proxy** group: Server on `:80`/`:8080`,
-zone `surf.internal`, identity `net-fs`, ready when vnet is up. Debug with
+Settings → TCP/IP → LAN now has a **P2P proxy** group (this node's guest URL +
+Copy; Server listens on `:80`). Debug with
 `localStorage["cb.vnet.cb6Debug"]="1"`.
 
-![TCP/IP LAN tab showing P2P proxy bindings for Server on ports 80 and 8080](./assets/cb6-guest-p2p-proxy/settings-p2p-proxy.png)
+![TCP/IP LAN tab showing P2P proxy bindings for Server](./assets/cb6-guest-p2p-proxy/settings-p2p-proxy.png)
 
 Guest e2e still wants a real dual-peer / PR-preview session (this sandbox
 can't prove Trystero + guest together). The unit path is green: addressing

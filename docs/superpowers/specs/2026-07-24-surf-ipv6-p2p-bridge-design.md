@@ -27,7 +27,7 @@ Copied into the implementation plan — do not re-open without updating both doc
   (`joinRoom(f(pubkey))`, Hyperswarm-style) is a later net-web swap under
   that seam — not part of M1–M7.
 - Termination = **prefix divert** (sink, never wan0), not per-peer `tcp.listen`.
-- HTTP :80/:8080 through **M7**; Sharing/Mail/SOCKS/TLS/rendezvous are **M8+**.
+- HTTP :80 through **M7**; Sharing/Mail/SOCKS/TLS/rendezvous are **M8+**.
 - Divert approach: sink dest ∈ cb6 `/48` and terminate TCP in JS by
   reusing/extracting the wan slirp TCP state machine — never wan0, never
   per-peer `tcp.listen`.
@@ -340,7 +340,6 @@ export const manifest = {
     identity: "net-fs",
     listen: [
       { port: 80, protocol: "http" },
-      { port: 8080, protocol: "http" },
     ],
     dns: { zone: "surf.internal" },
     module: () => import("../../net-web/proxy.ts"),
@@ -469,7 +468,7 @@ their own `proxy:` blocks. Candidates:
 
 | Owning manifest | Module home | Key identity | Guest protocol | Notes |
 |-----------------|-------------|--------------|----------------|-------|
-| **Server** | `js/net-web/proxy.ts` | net-fs | HTTP :80/:8080 | M6 |
+| **Server** | `js/net-web/proxy.ts` | net-fs | HTTP :80 | M6 |
 | **Sharing** | `js/net-fs/proxy.ts` | net-fs | 9P :564 | M8; peer export; host :564 stays local VFS |
 | **Mail** | `js/mail/proxy.ts` | ed25519 | SMTP / IMAP-ish | M8; needs identity namespace |
 
@@ -485,7 +484,7 @@ port→subsystem switch in vnet:
 
 ```
 (dest_v6, dest_port) → load(app.proxy.module).handleConnection(…)
-  Server:     *:80, *:8080
+  Server:     *:80
   Sharing:    *:564
   Mail:       *:25, *:587
   …

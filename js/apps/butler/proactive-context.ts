@@ -54,13 +54,16 @@ export function buildProactiveUserContent(ctx: AwarenessSnapshot): string {
   return lines.join("\n");
 }
 
+/** Min trimmed chars before we spend a local-model turn on the buffer. */
+export const MODEL_DOC_MIN_CHARS = 15;
+
 /** True when the focused document is meaty enough to bother the model. */
 export function shouldAskModel(ctx: AwarenessSnapshot): boolean {
   const doc = ctx.document;
   if (!doc || ctx.focus?.appId !== doc.appId) return false;
   if (doc.appId !== "text" && doc.appId !== "page") return false;
   const text = (doc.text || "").trim();
-  // Skip empty / nearly-empty buffers; canned tips cover empty-state later.
-  if (text.length < 40) return false;
+  // Short/empty buffers get a canned tip instead (see proactive-tips).
+  if (text.length < MODEL_DOC_MIN_CHARS) return false;
   return ctx.idleMs >= 20_000;
 }

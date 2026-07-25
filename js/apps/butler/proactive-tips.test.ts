@@ -92,11 +92,45 @@ test("shouldAskModel requires focused meaty text/page doc", () => {
           path: "/Home/a.txt",
           title: "a.txt",
           dirty: true,
-          text: "Hi Mom, I hope you are well. I wanted to write and say hello from camp.",
+          text: "too short",
+          selection: null,
+        },
+        idleMs: 25_000,
+      }),
+    ),
+  ).toBe(false);
+  expect(
+    shouldAskModel(
+      base({
+        focus: { appId: "text", windowId: "1", title: "a.txt" },
+        document: {
+          appId: "text",
+          path: "/Home/a.txt",
+          title: "a.txt",
+          dirty: true,
+          text: "Hi Mom, I hope you are well.",
           selection: null,
         },
         idleMs: 25_000,
       }),
     ),
   ).toBe(true);
+});
+
+test("doc-getting-started matches short focused Text buffer", () => {
+  const tip = matchCannedTip(
+    base({
+      focus: { appId: "text", windowId: "1", title: "a.txt" },
+      document: {
+        appId: "text",
+        path: "/Home/a.txt",
+        title: "a.txt",
+        dirty: true,
+        text: "hello there",
+        selection: null,
+      },
+      idleMs: 20_000,
+    }),
+  );
+  expect(tip?.id).toBe("doc-getting-started");
 });

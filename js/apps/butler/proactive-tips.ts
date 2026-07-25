@@ -4,6 +4,7 @@
 // when the LLM is cold.
 
 import { minutesUntilEra, type AwarenessSnapshot } from "../../awareness-state.ts";
+import { MODEL_DOC_MIN_CHARS } from "./proactive-context.ts";
 
 export type ProactiveMode = "off" | "tray" | "tips";
 
@@ -66,6 +67,31 @@ export const CANNED_TIPS: CannedTip[] = [
         text: "You're offline — want me to open Network Status so we can dial up?",
         animation: "Suggest",
         action: { kind: "open_network_status" },
+        speak: true,
+      };
+    },
+  },
+  // Short / empty Text+Page — works with a cold model so the Text integration
+  // is visible without waiting on WebLLM. Meaty buffers go to the model path.
+  {
+    id: "doc-getting-started",
+    idleMs: 18_000,
+    cooldownMs: 12 * 60_000,
+    match: (ctx) => {
+      const doc = ctx.document;
+      if (!doc || ctx.focus?.appId !== doc.appId) return null;
+      if (doc.appId !== "text" && doc.appId !== "page") return null;
+      const n = (doc.text || "").trim().length;
+      if (n >= MODEL_DOC_MIN_CHARS) return null;
+      const label = doc.appId === "page" ? "Page" : "Text";
+      return {
+        id: "doc-getting-started",
+        text:
+          n === 0
+            ? `Blank ${label} page — want a hand getting started?`
+            : `Looks like you're just getting started in ${label}. Need a prompt?`,
+        animation: "Suggest",
+        action: { kind: "none" },
         speak: true,
       };
     },

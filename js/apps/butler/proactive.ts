@@ -146,6 +146,28 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
       return;
     }
 
+    // Meaty doc + tips on, but model still cold → visible nudge (don't wait
+    // silently on WebLLM download).
+    if (
+      mode === "tips" &&
+      shouldAskModel(ctx) &&
+      !deps.isModelLoaded() &&
+      !deps.isDismissed("doc-model-cold") &&
+      tipCooldownOk("doc-model-cold", Date.now())
+    ) {
+      await fire(
+        {
+          id: "doc-model-cold",
+          text: "I noticed your document — poke me to wake up and I can take a look.",
+          animation: "GetAttention",
+          action: { kind: "none" },
+          speak: true,
+        },
+        mode,
+      );
+      return;
+    }
+
     const wantModel =
       mode === "tips" &&
       deps.isModelLoaded() &&

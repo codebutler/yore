@@ -1,0 +1,118 @@
+// open-write.test.ts — pure helpers + createWriter against an in-memory store.
+
+import { describe, expect, test } from "bun:test";
+import {
+  asBlob,
+  byteLengthOf,
+  coalesceBlob,
+  createWriter,
+  partsByteLength,
+  recordParts,
+  truncateParts,
+  type OpenWriteStore,
+} from "./open-write.ts";
+
+describe("recordParts / coalesce / truncate", () => {
+  test("recordParts reads blobs[] or a single blob", () => {
+    const a = new Blob(["aa"]);
+    const b = new Blob(["bbb"]);
+    expect(recordParts({ blobs: [a, b] })).toEqual([a, b]);
+    expect(recordParts({ blob: a })).toEqual([a]);
+    expect(recordParts({ blob: a, blobs: [b] })).toEqual([b]); // blobs wins
+    expect(recordParts(null)).toEqual([]);
+    expect(recordParts({})).toEqual([]);
+  });
+
+  test("partsByteLength sums sizes", () => {
+    expect(partsByteLength([new Blob(["hi"]), new Blob(["there"])])).toBe(7);
+  });
+
+  test("coalesceBlob is a composite view", async () => {
+    const blob = coalesceBlob([new Blob(["hel"]), new Blob(["lo"])]);
+    expect(blob.size).toBe(5);
+    expect(await blob.text()).toBe("hello");
+  });
+
+  test("truncateParts slices the last part", async () => {
+    const parts = [new Blob(["abcd"]), new Blob(["efgh"])];
+    expect(partsByteLength(truncateParts(parts, 0))).toBe(0);
+    expect(partsByteLength(truncateParts(parts, 8))).toBe(8);
+    const mid = truncateParts(parts, 6);
+    expect(partsByteLength(mid)).toBe(6);
+    expect(await coalesceBlob(mid).text()).toBe("abcdef");
+  });
+
+  test("truncateParts rejects out of range", () => {
+    expect(() => truncateParts([new Blob(["x"])], 2)).toThrow(RangeError);
+    expect(() => truncateParts([new Blob(["x"])], -1)).toThrow(RangeError);
+  });
+
+  test("byteLengthOf / asBlob accept BufferSource", () => {
+    const u8 = new Uint8Array([1, 2, 3]);
+    expect(byteLengthOf(u8)).toBe(3);
+    expect(asBlob(u8).size).toBe(3);
+    expect(byteLengthOf(new Blob(["ab"]))).toBe(2);
+  });
+});
+
+describe("createWriter", () => {
+  function memStore(): OpenWriteStore & { saved: { parts: Blob[]; size: number } | null } {
+    const state: { saved: { parts: Blob[]; size: number; mime?: string } | null } = {
+      saved: null,
+    };
+    return {
+      get saved() {
+        return state.saved;
+      },
+      async load() {
+        if (!state.saved) return null;
+        return { parts: state.saved.parts.slice(), mime: state.saved.mime };
+      },
+      async save(parts, meta) {
+        state.saved = { parts: parts.slice(), size: meta.size, mime: meta.mime };
+      },
+    };
+  }
+
+  test("truncate/create starts empty and grows with write", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    expect(w.size).toBe(0);
+    expect(store.saved?.size).toBe(0);
+    await w.write(new Blob(["hello"]));
+    expect(w.size).toBe(5);
+    await w.write(new Uint8Array([32, 119, 111])); // " wo"
+    expect(w.size).toBe(8);
+    await w.close();
+    expect(await coalesceBlob(store.saved!.parts).text()).toBe("hello wo");
+  });
+
+  test("append resumes from durable bytes", async () => {
+    const store = memStore();
+    const w1 = await createWriter("/Home/x.bin", store, { append: false });
+    await w1.write(new Blob(["abc"]));
+    await w1.abort(); // leave partial
+
+    const w2 = await createWriter("/Home/x.bin", store, { append: true });
+    expect(w2.size).toBe(3);
+    await w2.write(new Blob(["def"]));
+    await w2.close();
+    expect(await coalesceBlob(store.saved!.parts).text()).toBe("abcdef");
+  });
+
+  test("truncate shrinks durable bytes", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    await w.write(new Blob(["0123456789"]));
+    await w.truncate(4);
+    expect(w.size).toBe(4);
+    expect(await coalesceBlob(store.saved!.parts).text()).toBe("0123");
+  });
+
+  test("write after close rejects", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    await w.close();
+    await expect(w.write(new Blob(["x"]))).rejects.toThrow(/EBADF/);
+  });
+});

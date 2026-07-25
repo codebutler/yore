@@ -64,6 +64,7 @@ describe("payloadSize", () => {
   test("forks add to the payload", () => {
     expect(payloadSize({ blob: { size: 100 }, forks: { rsrc: { size: 50 } } })).toBe(150);
     expect(payloadSize({ forks: { rsrc: { size: 50 }, extra: { size: 5 } } })).toBe(55);
+    expect(payloadSize({ blobs: [{ size: 40 } as Blob, { size: 60 } as Blob] })).toBe(100);
   });
 });
 

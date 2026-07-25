@@ -38,9 +38,9 @@ test("gateReason blocks gaming / screensaver / cooldown", () => {
     gateReason(base(), { mode: "tips", busy: false, lastFireAt: Date.now(), now: Date.now() }),
   ).toBe("cooldown");
   expect(gateReason(base(), { mode: "off", busy: false, lastFireAt: 0 })).toBe("off");
-  expect(
-    gateReason(base({ idleMs: 1000 }), { mode: "tips", busy: false, lastFireAt: 0 }),
-  ).toBe("idle");
+  expect(gateReason(base({ idleMs: 1000 }), { mode: "tips", busy: false, lastFireAt: 0 })).toBe(
+    "idle",
+  );
   expect(gateReason(base(), { mode: "tips", busy: false, lastFireAt: 0 })).toBe("ok");
 });
 

@@ -53,9 +53,7 @@ export function minutesUntil(dtStart: number, fromMs?: number): number {
   return minutesUntilEra(dtStart);
 }
 
-function patch(
-  partial: Partial<import("./awareness-model.ts").AwarenessSnapshot>,
-): void {
+function patch(partial: Partial<import("./awareness-model.ts").AwarenessSnapshot>): void {
   const cur = awarenessProp.get();
   awarenessProp.set({
     ...cur,

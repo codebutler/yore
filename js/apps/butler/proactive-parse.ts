@@ -34,8 +34,7 @@ export function parseProactiveReply(raw: string): ProactiveParse {
   if (obj.action !== "tip") return { kind: "invalid", reason: "bad-action" };
   const text = typeof obj.text === "string" ? obj.text.trim() : "";
   if (!text) return { kind: "invalid", reason: "empty-text" };
-  const openApp =
-    typeof obj.openApp === "string" && obj.openApp.trim() ? obj.openApp.trim() : null;
+  const openApp = typeof obj.openApp === "string" && obj.openApp.trim() ? obj.openApp.trim() : null;
   const action: TipAction = openApp ? { kind: "open_app", app: openApp } : { kind: "none" };
   return {
     kind: "tip",

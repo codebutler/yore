@@ -59,12 +59,15 @@ type GateReason =
   | "idle"
   | "dismissed";
 
-export function gateReason(ctx: AwarenessSnapshot, opts: {
-  mode: ProactiveMode;
-  busy: boolean;
-  lastFireAt: number;
-  now?: number;
-}): GateReason {
+export function gateReason(
+  ctx: AwarenessSnapshot,
+  opts: {
+    mode: ProactiveMode;
+    busy: boolean;
+    lastFireAt: number;
+    now?: number;
+  },
+): GateReason {
   if (opts.mode === "off") return "off";
   if (opts.busy) return "busy";
   if (ctx.screensaver) return "screensaver";
@@ -104,7 +107,8 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
 
   function tipCooldownOk(id: string, at: number): boolean {
     const canned = CANNED_TIPS.find((t) => t.id === id);
-    const cd = id === "model-doc-suggest" ? MODEL_COOLDOWN_MS : (canned?.cooldownMs ?? GLOBAL_COOLDOWN_MS);
+    const cd =
+      id === "model-doc-suggest" ? MODEL_COOLDOWN_MS : (canned?.cooldownMs ?? GLOBAL_COOLDOWN_MS);
     const last = tipLastFire.get(id) ?? 0;
     return at - last >= cd;
   }

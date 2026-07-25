@@ -3,7 +3,7 @@ title: "The LAN spoke IPv6; the guests didn't listen"
 date: 2026-07-25
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-483e4e03-bcd7-42d8-a3b6-f8b2a301ed72
-pr: null
+pr: https://github.com/codebutler/pc/pull/753
 tags: [networking, ipv6, machines, qemu, slaac, vnet]
 summary: >
   After dual-stack landed on the virtual LAN, Machines guests still had no

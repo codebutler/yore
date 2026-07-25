@@ -1,15 +1,6 @@
 // Persist share configs + per-share clocks/manifests under /Home/Library/Sync.
 
-import {
-  mkdir,
-  write,
-  readBlob,
-  list,
-  remove,
-  moveToTrash,
-  appFolderIcon,
-  stat,
-} from "../vfs/index.ts";
+import { mkdir, write, readBlob, list, remove, moveToTrash, appFolderIcon } from "../vfs/index.ts";
 import { DEFAULT_SYNC_ROOT, LIBRARY_ROOT, type SyncEntry, type VectorClock } from "./protocol.ts";
 import { buildSyncJoinUrl } from "./invite.ts";
 
@@ -110,19 +101,16 @@ export function inviteUrlFor(rec: ShareRecord): string {
 
 export async function ensureLocalRoot(localRoot: string, name: string): Promise<void> {
   await ensureLibrary();
-  // Create intermediate segments under /Home.
+  // Always mkdir (idempotent) — do not gate on stat(). Synthetic intermediate
+  // folders can report as existing while the backend has no record, and the
+  // child mkdir then ENOENTs (same trap as vfs.ensureFolder).
   const parts = localRoot.split("/").filter(Boolean);
   let cur = "";
   for (const p of parts) {
     cur += "/" + p;
     if (cur === "/Home") continue;
-    try {
-      await stat(cur);
-    } catch {
-      await mkdir(cur, cur === localRoot ? { icon: appFolderIcon("px-sync") } : undefined);
-    }
+    await mkdir(cur, cur === localRoot ? { icon: appFolderIcon("px-sync") } : undefined);
   }
-  // Stamp name as folder label via ensure — mkdir is idempotent.
   void name;
 }
 

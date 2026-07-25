@@ -66,3 +66,19 @@ test("the shim only reacts to the two bus channels it bridges", () => {
   bridge.netShim.bus.send("some-other-channel", new Uint8Array([9]));
   expect(worker.posted).toHaveLength(0);
 });
+
+test("onTraffic fires for guest→host and host→guest frames", async () => {
+  const worker = fakeWorker();
+  let hits = 0;
+  const bridge = createNetBridge(worker, () => {
+    hits++;
+  });
+  const stream = createV86NetworkStream(bridge.netShim);
+
+  bridge.deliver(new Uint8Array([1]));
+  expect(hits).toBe(1);
+
+  const writer = stream.writable.getWriter();
+  await writer.write(new Uint8Array([2]));
+  expect(hits).toBe(2);
+});

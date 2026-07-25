@@ -27,6 +27,7 @@ import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createAudioBridge } from "./v86-audio-bridge.ts";
+import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
@@ -245,10 +246,14 @@ export const v86Backend: Backend = {
       postMessage: (m: unknown, t?: Transferable[]) =>
         t ? worker.postMessage(m, t) : worker.postMessage(m),
     };
+    // VirtualBox-style status-bar LEDs — NIC + audio have real host-side
+    // events today; disk/CD wait on a guest-IO seam.
+    const activity = createActivityEmitter();
     // vnet bridge: the emulator's NIC lives in the worker, so guest→host frames
     // arrive as "net-send" messages and are fed in via netBridge.deliver(); the
-    // shim it exposes is handed to createV86NetworkStream below.
-    const netBridge = createNetBridge(postToWorker);
+    // shim it exposes is handed to createV86NetworkStream below. Both directions
+    // pulse the network LED.
+    const netBridge = createNetBridge(postToWorker, () => activity.pulse("network"));
     // Serial bridge for UART 1 (COM2 → guest /dev/ttyS1): the qemu-guest-agent
     // byte channel (#436), surfaced on the VmHandle as serial(uart). Always
     // present — it's the fallback transport even when virtio-serial is enabled.
@@ -346,6 +351,7 @@ export const v86Backend: Backend = {
           break;
         case "audio":
           // Mirrored SB16 / PC-speaker bus event (#727).
+          activity.pulse("audio");
           audioBridge.deliver(m.ev, m.data);
           break;
         case "vsock-out":
@@ -599,6 +605,7 @@ export const v86Backend: Backend = {
         { kind: "network" },
         { kind: "audio", label: "Sound Blaster 16 + PC speaker" },
       ] as MachineDevice[],
+      onActivity: (cb) => activity.onActivity(cb),
       pause() {
         worker.postMessage({ type: "pause" });
       },

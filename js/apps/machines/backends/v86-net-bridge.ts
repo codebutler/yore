@@ -20,10 +20,15 @@ export interface V86NetShim {
 }
 
 /**
- * @param {{ postMessage: (m: unknown) => void }} worker  the v86 worker (or any postMessage target)
+ * @param worker  the v86/qemu/tinyemu worker (or any postMessage target)
+ * @param onTraffic  optional: fired on every frame in either direction so the
+ *   host can pulse the status-bar network LED (VirtualBox-style activity).
  * @returns {{ netShim: V86NetShim, deliver: (frame: Uint8Array) => void }}
  */
-export function createNetBridge(worker: { postMessage: (m: unknown) => void }): {
+export function createNetBridge(
+  worker: { postMessage: (m: unknown) => void },
+  onTraffic?: () => void,
+): {
   netShim: V86NetShim;
   deliver: (frame: Uint8Array) => void;
 } {
@@ -37,7 +42,10 @@ export function createNetBridge(worker: { postMessage: (m: unknown) => void }): 
     bus: {
       /** @param {string} name @param {Uint8Array} frame */
       send(name: string, frame: Uint8Array) {
-        if (name === "net0-receive") worker.postMessage({ type: "net-recv", frame });
+        if (name === "net0-receive") {
+          onTraffic?.();
+          worker.postMessage({ type: "net-recv", frame });
+        }
       },
     },
   };
@@ -45,6 +53,7 @@ export function createNetBridge(worker: { postMessage: (m: unknown) => void }): 
     netShim,
     /** Feed a guest→host frame (a worker "net-send") into the network stream. */
     deliver(frame) {
+      onTraffic?.();
       if (onNetSend) onNetSend(frame);
     },
   };

@@ -137,6 +137,12 @@
 // Image / Eject) whenever the backend also exposes insertCd. Backends that
 // omit devices simply show no cluster.
 //
+// onActivity(cb) is the OPTIONAL companion channel for those glyphs: backends
+// that can observe per-device IO (NIC frames, audio PCM, …) call through a
+// createActivityEmitter().pulse(kind) helper; the manager registers once and
+// flashes the matching status-bar LED (VirtualBox-style). Presence stays on
+// `devices`; activity is edge-triggered pulses, not sticky busy flags.
+//
 // ── Why this file is a DOM-typed driver, not a nodom module ─────────────────
 //
 // Backend.boot's `container` parameter is a real `HTMLElement` (the emulator
@@ -284,6 +290,10 @@ export interface VmHandle {
   /** optional: the guest's virtual hardware, shown as VirtualBox-style
    *  status-bar indicators (see header) */
   devices?: MachineDevice[];
+  /** optional: subscribe to VirtualBox-style device-activity pulses (see
+   *  header). The manager registers a single listener after boot; backends
+   *  that omit this simply never flash their indicators. */
+  onActivity?(cb: (kind: MachineDeviceKind) => void): void;
   /** optional test hook: resolves true if a browser→guest clipboard push
    *  currently owns the guest clipboard hub (qemu clipboard peer). Proves the
    *  browser→hub path without a GUI guest; backends without clipboard omit it. */

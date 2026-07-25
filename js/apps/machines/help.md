@@ -36,6 +36,12 @@ Starting a machine opens its screen in a window, where the guest OS runs as
 if on real hardware. Each machine keeps its own state separate from the
 desktop.
 
+**One tab at a time.** A machine's hard disk and saved state live in this
+browser's storage, shared by every tab. Starting the same machine in two tabs
+at once would let each overwrite the other's disk on Power Off — so Start
+refuses when that machine is already running in another tab. Power it off
+there first (or close that tab); a crashed tab drops its claim automatically.
+
 **Mouse.** Click the screen to give the machine your keyboard and mouse; by
 default the classic x86 machines capture the pointer (click to grab, Esc to
 release), the way VirtualBox does. A guest that runs a VMware-compatible mouse

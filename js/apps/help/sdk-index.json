@@ -590,6 +590,12 @@
           "exports": ["isQuickLookOpen", "closeQuickLook", "openQuickLook", "toggleQuickLook"]
         },
         {
+          "path": "js/resource-lock.ts",
+          "title": "resource-lock",
+          "blurb": "Cross-tab exclusive resource locks via the Web Locks API.",
+          "exports": ["resourceLocksSupported", "acquireResourceLock", "createMemoryLockManager"]
+        },
+        {
           "path": "js/run-dialog.ts",
           "title": "run-dialog",
           "blurb": "Run dialog — keyboard-driven launcher.",

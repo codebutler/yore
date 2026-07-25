@@ -61,6 +61,8 @@ export interface SettingsViewOpts {
   initial: Record<string, SettingValue>;
   onCancel: () => void;
   onOk: (result: SettingsResult) => void;
+  /** Discard persistent hard-disk overlay + RAM snapshot (powered-off only). */
+  onResetDisk?: () => void;
 }
 
 // The same section frame as the manager's details pane (view.ts's
@@ -134,6 +136,26 @@ export function buildSettingsView(
   const body = new Box().flex("1 1 auto").minH(0).scroll().flexCol().gap(10).p(10);
   body.child(section("info-box", "General", generalBody));
   if (opts.fields.length) body.child(section("cpu", "System", systemBody));
+  if (opts.onResetDisk) {
+    const storageBody = new Box()
+      .flexCol()
+      .gap(8)
+      .padX(10)
+      .padY(8)
+      .child(
+        new Span(
+          "Guest disk writes are kept in a per-machine overlay. Reset discards that overlay and the saved state, restoring the pristine base image.",
+        ).opacity(0.85),
+      )
+      .child(
+        new Button("Reset Hard Disk…")
+          .minW(140)
+          .padX(12)
+          .padY(3)
+          .onClick(() => opts.onResetDisk?.()),
+      );
+    body.child(section("hdd", "Storage", storageBody));
+  }
 
   // ── Footer (same recipe as gallery-view's Cancel/OK strip) ──
   const cancelBtn = new Button("Cancel").minW(76).padX(14).padY(3).onClick(opts.onCancel);

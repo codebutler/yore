@@ -146,12 +146,11 @@ describe("qemu-catalog", () => {
       // The boot argv points at the materialized image, with an explicit format.
       expect(argv).toContain("file=/pack/media.img,format=raw");
       if (media.lazy) {
-        // Part-streamed: any size, but must carry the chunk size, and a
-        // writable (hda) drive must ride the temporary COW overlay — the
-        // lazy MEMFS view is read-only.
+        // Part-streamed: any size, but must carry the chunk size. HDA is
+        // writable via the worker's dirty journal (no snapshot=on).
         expect(media.chunkSize).toBeGreaterThan(0);
         expect(media.url.endsWith(".zst")).toBe(false);
-        if (media.kind === "hda") expect(argv).toContain("snapshot=on");
+        expect(argv).not.toContain("snapshot=on");
       } else {
         // Whole-fetch: capped so MEMFS never eats the engine heap.
         expect(media.size).toBeLessThanOrEqual(256 * 1024 * 1024);

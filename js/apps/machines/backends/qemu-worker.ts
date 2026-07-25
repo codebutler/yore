@@ -39,6 +39,12 @@
 
 "use strict";
 
+import {
+  packFromQemuDirties,
+  QEMU_DEFAULT_BLOCK_SIZE,
+  unpackToQemuDirties,
+} from "../disk-overlay.ts";
+
 self.addEventListener("error", (ev) => {
   self.postMessage({
     type: "worker-log",
@@ -450,141 +456,149 @@ function diskFetchSync(url, ctl, data) {
   return -1;
 }
 
-// ── lazy part-streamed disk (media.lazy) ───────────────────────────────────
-// A read-only MEMFS file whose bytes are fetched on demand as fixed-size part
-// files — the v86/copy.sh scheme: `<base>/<start>-<end><ext>` per chunk (the
-// image URL's dirname is the base; e.g. …/windows2k-v2/0-262144.img). Modeled
-// on emscripten's FS.createLazyFile (same node surgery: a length-bearing
-// `contents` object + overridden stream_ops.read), but parts-aware and
-// chunk-wise (createLazyFile is single-URL Range + byte-at-a-time). QEMU opens
-// the file read-only (the drive rides snapshot=on for writes), so
-// stream_ops.write is never hit.
+// ── lazy part-streamed disk (media.lazy / writable HDA) ────────────────────
+// A MEMFS file whose bytes are fetched on demand as fixed-size part files —
+// the v86/copy.sh scheme: `<base>/<start>-<end><ext>` per chunk. Modeled on
+// emscripten's FS.createLazyFile (length-bearing `contents` + overridden
+// stream_ops), but parts-aware. When `writable` (HDA), guest writes COW into
+// a dirty-block journal flushed to the VM's CBHD overlay on power-off — the
+// shared base image stays pristine (no QEMU snapshot=on temp qcow2).
 //
-// The chunk cache lives in THIS worker's JS heap (not the engine's 2.3 GB
-// wasm memory), and grows only with chunks the guest actually touches.
+// The chunk cache + dirties live in THIS worker's JS heap (not the engine's
+// 2.3 GB wasm memory), and grow only with chunks the guest actually touches.
 //
-// DOWNLOADED image (media.blob set — the machines image store, #605): the
-// same lazy MEMFS node, but every read is served synchronously from the
-// disk-backed Blob via FileReaderSync on exact slices — no network, no fetch
-// worker, no Atomics bridge, no prefetch, no cache growth. FileReaderSync is
-// worker-only and the FS reads run on this worker's own thread, so it's
-// legal here; a slice read off IDB-backed storage is microseconds-cheap.
-function createLazyPartsFile(FS, parent, name, { url, size, chunkSize, blob }) {
-  if (blob) {
-    const reader = new FileReaderSync();
-    const readSpan = (position, length) =>
-      new Uint8Array(reader.readAsArrayBuffer(blob.slice(position, position + length)));
-    // Single-chunk memo for the byte-at-a-time mmap fallback path
-    // (contents.get) so it doesn't do one Blob read per byte.
-    let memoIdx = -1;
-    let memo = null;
-    const contents = {
-      length: size,
-      get(idx) {
-        if (idx < 0 || idx >= size) return undefined;
-        const n = (idx / chunkSize) | 0;
-        if (n !== memoIdx) {
-          const start = n * chunkSize;
-          memo = readSpan(start, Math.min(chunkSize, size - start));
-          memoIdx = n;
-        }
-        return memo[idx % chunkSize];
-      },
-    };
-    const node = FS.createFile(parent, name, { isDevice: false }, true, false);
-    node.contents = contents;
-    Object.defineProperties(node, {
-      usedBytes: {
-        get() {
-          return size;
-        },
-      },
-    });
-    const stream_ops = { ...node.stream_ops };
-    stream_ops.read = (stream, buffer, offset, length, position) => {
-      if (position >= size) return 0;
-      const n = Math.min(size - position, length);
-      buffer.set(readSpan(position, n), offset);
-      return n;
-    };
-    node.stream_ops = stream_ops;
-    return;
+// DOWNLOADED image (media.blob set — the machines image store, #605): every
+// read is served synchronously from the disk-backed Blob via FileReaderSync
+// on exact slices — no network, no fetch worker, no Atomics bridge.
+
+/** @type {{ blockSize: number, dirties: Map<number, Uint8Array> } | null} */
+let mediaJournal = null;
+
+function createLazyPartsFile(
+  FS,
+  parent,
+  name,
+  { url, size, chunkSize, blob, writable, initialDirties },
+) {
+  const cs = chunkSize || QEMU_DEFAULT_BLOCK_SIZE;
+  /** @type {Map<number, Uint8Array>} writable COW journal (full cs-sized blocks) */
+  const dirties: Map<number, Uint8Array> = new Map();
+  if (initialDirties) {
+    for (const [idx, data] of initialDirties) {
+      if (data instanceof Uint8Array && data.byteLength === cs) dirties.set(idx, data);
+    }
   }
-  const extMatch = url.match(/\.[^./]+$/);
-  const ext = extMatch ? extMatch[0] : "";
-  let base = url.slice(0, url.length - ext.length);
-  if (!base.endsWith("/")) base += "-";
-  const numChunks = Math.ceil(size / chunkSize);
-  /** @type {Map<number, Uint8Array>} chunk index -> part bytes */
-  const cache: Map<number, Uint8Array> = new Map();
-  /** @type {Set<number>} chunk indices with a read-ahead fetch in flight */
-  const inflight: Set<number> = new Set();
-  // Shared staging for the sync fetch bridge (one part at a time; blocking
-  // reads are serialized on this thread, so a single buffer is safe).
-  const ctl = new Int32Array(new SharedArrayBuffer(8));
-  const staging = new Uint8Array(new SharedArrayBuffer(chunkSize));
+  if (writable) mediaJournal = { blockSize: cs, dirties };
+  else mediaJournal = null;
 
-  const partUrlFor = (n) => {
-    const start = n * chunkSize;
-    return `${base}${start}-${start + chunkSize}${ext}`;
-  };
-
-  // Blocking fetch: the guest read is stalled on THIS exact chunk (Atomics.wait
-  // via the sync bridge). Hit only when read-ahead hasn't already landed it.
-  const fetchPart = (n) => {
-    const partUrl = partUrlFor(n);
-    const len = diskFetchSync(partUrl, ctl, staging);
-    if (len < 0) {
-      self.postMessage({ type: "disk-error", message: `disk fetch failed: ${partUrl}` });
-      throw new Error(`lazy disk: ${partUrl}: fetch failed`);
+  const readBaseSpan = (() => {
+    if (blob) {
+      const reader = new FileReaderSync();
+      return (position, length) =>
+        new Uint8Array(reader.readAsArrayBuffer(blob.slice(position, position + length)));
     }
-    return staging.slice(0, len); // copy out of shared memory (next fetch reuses it)
-  };
+    return null;
+  })();
 
-  // Read-ahead: guest disk I/O at boot is heavily sequential, so speculatively
-  // fetch the next few chunks in the BACKGROUND — a plain async fetch on this
-  // worker's own event loop, which turns between the guest's blocking reads
-  // (the sync bridge exists precisely because THIS thread blocks during a
-  // guest-driven read; prefetch never blocks, so it resolves in those gaps).
-  // A subsequent read of a prefetched chunk is then a cache hit — no
-  // Atomics.wait stall, which is the dominant cold-boot cost. no-referrer for
-  // the same i.copy.sh reason as the sync path (its 403-on-Referer behaviour);
-  // a prefetch failure is swallowed — if the guest actually reads that chunk,
-  // the blocking path re-fetches it and surfaces the real error.
-  const PREFETCH_AHEAD = 8;
-  const prefetchAhead = (from) => {
-    for (let n = from + 1; n <= from + PREFETCH_AHEAD && n < numChunks; n++) {
-      if (cache.has(n) || inflight.has(n)) continue;
-      inflight.add(n);
-      fetch(partUrlFor(n), { referrerPolicy: "no-referrer" })
-        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status))))
-        .then((buf) => {
-          if (!cache.has(n)) cache.set(n, new Uint8Array(buf));
-        })
-        .catch(() => {})
-        .finally(() => inflight.delete(n));
-    }
+  // Network path state (only when no blob).
+  let fetchChunk = null;
+  let prefetchAhead = (_from) => {};
+  if (!blob) {
+    const extMatch = url.match(/\.[^./]+$/);
+    const ext = extMatch ? extMatch[0] : "";
+    let base = url.slice(0, url.length - ext.length);
+    if (!base.endsWith("/")) base += "-";
+    const numChunks = Math.ceil(size / cs);
+    /** @type {Map<number, Uint8Array>} */
+    const cache: Map<number, Uint8Array> = new Map();
+    /** @type {Set<number>} */
+    const inflight: Set<number> = new Set();
+    const ctl = new Int32Array(new SharedArrayBuffer(8));
+    const staging = new Uint8Array(new SharedArrayBuffer(cs));
+    const partUrlFor = (n) => {
+      const start = n * cs;
+      return `${base}${start}-${start + cs}${ext}`;
+    };
+    const fetchPart = (n) => {
+      const partUrl = partUrlFor(n);
+      const len = diskFetchSync(partUrl, ctl, staging);
+      if (len < 0) {
+        self.postMessage({ type: "disk-error", message: `disk fetch failed: ${partUrl}` });
+        throw new Error(`lazy disk: ${partUrl}: fetch failed`);
+      }
+      return staging.slice(0, len);
+    };
+    const PREFETCH_AHEAD = 8;
+    prefetchAhead = (from) => {
+      for (let n = from + 1; n <= from + PREFETCH_AHEAD && n < numChunks; n++) {
+        if (dirties.has(n) || cache.has(n) || inflight.has(n)) continue;
+        inflight.add(n);
+        fetch(partUrlFor(n), { referrerPolicy: "no-referrer" })
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status))))
+          .then((buf) => {
+            if (!dirties.has(n) && !cache.has(n)) cache.set(n, new Uint8Array(buf));
+          })
+          .catch(() => {})
+          .finally(() => inflight.delete(n));
+      }
+    };
+    fetchChunk = (n) => {
+      let c = cache.get(n);
+      if (!c) {
+        c = fetchPart(n);
+        cache.set(n, c);
+      }
+      return c;
+    };
+  }
+
+  const loadBlobChunk = (n) => {
+    const start = n * cs;
+    const len = Math.min(cs, size - start);
+    const out = new Uint8Array(cs);
+    out.set(readBaseSpan(start, len), 0);
+    return out;
   };
 
   const chunk = (n) => {
-    let c = cache.get(n);
-    if (!c) {
-      c = fetchPart(n);
-      cache.set(n, c);
-    }
-    return c;
+    const d = dirties.get(n);
+    if (d) return d;
+    // Network path: return the cached part reference (no copy on read).
+    if (fetchChunk) return fetchChunk(n);
+    return loadBlobChunk(n);
   };
 
-  // `contents` needs .length (stat/llseek via usedBytes) and .get(idx)
-  // (mmap's fallback path); bulk reads go through our chunk-wise read below.
+  const ensureDirty = (n) => {
+    let d = dirties.get(n);
+    if (d) return d;
+    // COW: copy base bytes into a fresh cs-sized block before mutating.
+    if (fetchChunk) {
+      const base = fetchChunk(n);
+      d = new Uint8Array(cs);
+      d.set(base.subarray(0, Math.min(cs, base.byteLength)), 0);
+    } else {
+      d = loadBlobChunk(n);
+    }
+    dirties.set(n, d);
+    return d;
+  };
+
+  // Single-chunk memo for contents.get (mmap byte path).
+  let memoIdx = -1;
+  let memo = null;
   const contents = {
     length: size,
     get(idx) {
       if (idx < 0 || idx >= size) return undefined;
-      return chunk((idx / chunkSize) | 0)[idx % chunkSize];
+      const n = (idx / cs) | 0;
+      if (n !== memoIdx) {
+        memo = chunk(n);
+        memoIdx = n;
+      }
+      return memo[idx % cs];
     },
   };
-  const node = FS.createFile(parent, name, { isDevice: false }, true, false);
+  const node = FS.createFile(parent, name, { isDevice: false }, true, !!writable);
   node.contents = contents;
   Object.defineProperties(node, {
     usedBytes: {
@@ -600,17 +614,33 @@ function createLazyPartsFile(FS, parent, name, { url, size, chunkSize, blob }) {
     let done = 0;
     while (done < n) {
       const p = position + done;
-      const c = chunk((p / chunkSize) | 0);
-      const co = p % chunkSize;
-      const take = Math.min(n - done, chunkSize - co);
+      const c = chunk((p / cs) | 0);
+      const co = p % cs;
+      const take = Math.min(n - done, cs - co);
       buffer.set(c.subarray(co, co + take), offset + done);
       done += take;
     }
-    // Kick read-ahead from the last chunk this read touched — the next chunks
-    // are very likely the next read (sequential boot I/O).
-    prefetchAhead(((position + n - 1) / chunkSize) | 0);
+    if (!blob) prefetchAhead(((position + n - 1) / cs) | 0);
     return n;
   };
+  if (writable) {
+    stream_ops.write = (stream, buffer, offset, length, position) => {
+      if (position >= size) return 0;
+      const n = Math.min(size - position, length);
+      let done = 0;
+      while (done < n) {
+        const p = position + done;
+        const ci = (p / cs) | 0;
+        const co = p % cs;
+        const take = Math.min(n - done, cs - co);
+        const d = ensureDirty(ci);
+        d.set(buffer.subarray(offset + done, offset + done + take), co);
+        memoIdx = -1; // invalidate mmap memo
+        done += take;
+      }
+      return n;
+    };
+  }
   node.stream_ops = stream_ops;
 }
 
@@ -627,13 +657,16 @@ async function boot(m) {
     if (!resp.ok) throw new Error(`fetch ${name}: ${resp.status}`);
     packEntries.push([name, new Uint8Array(await resp.arrayBuffer())]);
   }
-  // Derived x86 profiles boot a remote disk image: fetch it whole into
-  // MEMFS as /pack/media.img, streaming progress to the BootProgress seam.
-  // Lazy (part-streamed) media skips the prefetch entirely — the MEMFS file
-  // is created as a lazy view in preRun (createLazyPartsFile below).
+  // Derived x86 profiles boot a remote disk image. Whole-fetch non-HDA
+  // (fda/cdrom) lands in MEMFS via writeFile. HDA — lazy or whole-fetch —
+  // always uses createLazyPartsFile so guest writes journal into mediaJournal
+  // (persisted as CBHD). Lazy (part-streamed) media skips the prefetch —
+  // the MEMFS file is created as a lazy view in preRun.
   // no-referrer: the v86 image host (i.copy.sh) 403s any request carrying a
   // Referer, and a worker's fetches don't inherit the page's referrer meta.
-  if (m.media && !m.media.lazy) {
+  /** @type {Blob | null} whole-fetched HDA bytes for the lazy writable path */
+  let wholeHdaBlob = null;
+  if (m.media && !m.media.lazy && !m.media.blob) {
     const resp = await fetch(m.media.url, { referrerPolicy: "no-referrer" });
     if (!resp.ok) throw new Error(`fetch boot image: ${resp.status}`);
     const fileName = m.media.url.split("/").pop();
@@ -653,15 +686,35 @@ async function boot(m) {
       image.set(c, off);
       off += c.byteLength;
     }
-    packEntries.push(["media.img", image]);
+    if (m.media.kind === "hda") wholeHdaBlob = new Blob([image]);
+    else packEntries.push(["media.img", image]);
   }
   const savedState = m.savedState ? new Uint8Array(m.savedState) : null;
+
+  /** @type {Map<number, Uint8Array> | null} */
+  let initialDirties = null;
+  if (m.diskOverlay && m.diskOverlay.byteLength) {
+    try {
+      const { blockSize, blocks } = unpackToQemuDirties(new Uint8Array(m.diskOverlay));
+      initialDirties = new Map();
+      for (const b of blocks) initialDirties.set(b.index, b.data);
+      // Prefer the overlay's blockSize when the media didn't declare one.
+      if (m.media && !m.media.chunkSize) m.media.chunkSize = blockSize;
+    } catch (err) {
+      self.postMessage({
+        type: "worker-log",
+        message: "disk overlay ignored: " + (err?.message || err),
+      });
+    }
+  }
 
   // Warm the disk fetch worker before the engine can issue a (synchronous)
   // lazy-disk read — see warmDiskWorker's note on the deadlock this avoids.
   // A downloaded image (media.blob, #605) reads via FileReaderSync instead —
   // no fetch bridge to warm.
-  if (m.media?.lazy && !m.media.blob) await warmDiskWorker();
+  const mediaBlob = m.media?.blob || wholeHdaBlob;
+  const useLazyMedia = !!(m.media && (m.media.lazy || mediaBlob || m.media.kind === "hda"));
+  if (useLazyMedia && m.media?.lazy && !mediaBlob) await warmDiskWorker();
 
   const factory = (await import(/* @vite-ignore */ urls.get(m.engineJs))).default;
 
@@ -681,12 +734,15 @@ async function boot(m) {
         for (const [name, bytes] of packEntries) {
           FS.writeFile("/pack/" + name, bytes);
         }
-        if (m.media?.lazy) {
-          createLazyPartsFile(FS, "/pack", "media.img", m.media);
-          // snapshot=on writes its temporary qcow2 overlay to g_get_tmp_dir()
-          // → /var/tmp under emscripten, which MEMFS doesn't create by default.
-          FS.mkdir("/var");
-          FS.mkdir("/var/tmp");
+        if (useLazyMedia && m.media) {
+          createLazyPartsFile(FS, "/pack", "media.img", {
+            url: m.media.url,
+            size: m.media.size,
+            chunkSize: m.media.chunkSize || QEMU_DEFAULT_BLOCK_SIZE,
+            blob: mediaBlob,
+            writable: m.media.kind === "hda",
+            initialDirties,
+          });
         }
         if (savedState) {
           FS.writeFile("/state.bin", savedState);
@@ -815,6 +871,25 @@ self.onmessage = async (e) => {
     case "save":
       await saveState(m.id);
       break;
+    case "save-disk": {
+      try {
+        if (!mediaJournal || mediaJournal.dirties.size === 0) {
+          self.postMessage({ type: "save-disk-result", id: m.id, buf: new ArrayBuffer(0) });
+          break;
+        }
+        const packed = packFromQemuDirties(mediaJournal.dirties, mediaJournal.blockSize);
+        self.postMessage({ type: "save-disk-result", id: m.id, buf: packed.buffer }, [
+          packed.buffer,
+        ]);
+      } catch (err) {
+        self.postMessage({
+          type: "save-disk-result",
+          id: m.id,
+          error: String(err?.message || err),
+        });
+      }
+      break;
+    }
     case "destroy":
       // Best-effort quiesce; the host terminates this worker right after,
       // which also kills the engine's nested pthread workers.

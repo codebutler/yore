@@ -1,7 +1,7 @@
 # VFS incremental writes, Machines persistent disks, and app storage hygiene
 
 **Date:** 2026-07-25  
-**Status:** IN PROGRESS — Phase 1 done (#754); Phase 2 (VM store → VFS) in flight  
+**Status:** IN PROGRESS — Phase 1 done (#754); Phase 2 done (#757); Phase 5 (persistent disks) in flight 
 **Related:** Machines persistent disks (conversation), image-store (#605 / #611),
 no-DOM / capability hosts (#627)
 
@@ -28,7 +28,7 @@ no-DOM / capability hosts (#627)
 | ------ | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | L1     | VFS grows **one logical file** via incremental write (`openWrite`), not app-level `seg-*.bin` trees.                         | **Yes**                                      |
 | L2     | ~~`writeLarge` with visible segment dirs~~ — **rejected**. Chromium already handles huge Blobs; we want POSIX-shaped append. | **Rejected**                                 |
-| L3     | Machines base images, per-VM disk overlays, and RAM snapshots all live under VFS (`/Home/Library/Machines/…`).               | **Yes** (images + VM meta/snapshots; disks later) |
+| L3     | Machines base images, per-VM disk overlays, and RAM snapshots all live under VFS (`/Home/Library/Machines/…`).               | **Yes** (images + VM meta/snapshots + disks/hda) |
 | L4     | Disk persistence ≠ save-state.                                                                                               | **Yes**                                      |
 | L5–L10 | App storage hygiene (no app IDB / raw Web Storage) — unchanged intent; phased later.                                         | **Defer**                                    |
 
@@ -74,7 +74,7 @@ are ignored and re-downloaded into `disk.img`.
 | 2     | Machines VM records + snapshots → VFS (`vm.json` + `snapshot` file; wipe `cb-machines`) |
 | 3     | Prefs hygiene gate (ban raw `localStorage` under `js/apps/`)                            |
 | 4     | Ban app `indexedDB`; Wire partials → `openWrite`; Buzz → service hoist                  |
-| 5     | Persistent disks (`flushDisk`, sparse/random updates — may need `writeAt` / extent API) |
+| 5     | Persistent disks — CBHD sparse overlay in `disks/hda`; `saveDisk` on VmHandle (v86 + QEMU). Whole-file replace is enough (no `writeAt` yet). |
 | 6     | Optional: make ordinary `write({ blob: huge })` "Just Work" with the same internals     |
 
 ### Phase 2 layout (this change)

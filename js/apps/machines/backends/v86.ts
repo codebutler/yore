@@ -39,6 +39,7 @@ import type {
   SettingsField,
   VmHandle,
 } from "./backend-types.ts";
+import { packFromV86State, unpackToV86State } from "../disk-overlay.ts";
 
 // Distinct tap-port MAC per booted v86 guest, in the project's
 // 52:54:00:cb:00:NN range (the Linux guest owns :02). Incremented per boot so
@@ -121,6 +122,12 @@ interface SaveResult {
   buf?: ArrayBuffer;
   error?: string;
 }
+interface SaveDiskResult {
+  type: "save-disk-result";
+  id: number;
+  state?: unknown;
+  error?: string;
+}
 type WorkerToHost =
   | { type: "ready" }
   | { type: "error"; message: string }
@@ -138,6 +145,7 @@ type WorkerToHost =
   | { type: "vserial-out"; port: number; data: Uint8Array }
   | { type: "9p-request"; dev: number; id: number; bytes: Uint8Array }
   | { type: "audio"; ev: string; data: unknown }
+  | SaveDiskResult
   | { type: "vsock-out"; packet: Uint8Array }
   | { type: "mouse-abs-mode"; on: boolean }
   | SaveResult;
@@ -202,7 +210,7 @@ export const v86Backend: Backend = {
       },
     ];
   },
-  async boot(container, profile, savedState, onProgress): Promise<VmHandle> {
+  async boot(container, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const canvas = document.createElement("canvas");
     // Seed an initial size so fitWindowToGuest has dimensions before the first
     // frame; the worker reports the real resolution on the first ImageBitmap.
@@ -235,7 +243,9 @@ export const v86Backend: Backend = {
     });
 
     const pendingSaves = new Map<number, (v: SaveResult) => void>();
+    const pendingDiskSaves = new Map<number, (v: SaveDiskResult) => void>();
     let saveSeq = 0;
+    let diskSaveSeq = 0;
     // createNetBridge/createSerialBridge (v86-net-bridge.js/v86-serial-bridge.js,
     // out of scope for this conversion) declare their `worker` param as a loose
     // `{ postMessage: (m, t?) => void }` shape via JSDoc — Worker's own
@@ -382,6 +392,14 @@ export const v86Backend: Backend = {
           }
           break;
         }
+        case "save-disk-result": {
+          const resolve = pendingDiskSaves.get(m.id);
+          if (resolve) {
+            pendingDiskSaves.delete(m.id);
+            resolve(m);
+          }
+          break;
+        }
       }
     };
 
@@ -428,11 +446,21 @@ export const v86Backend: Backend = {
       }
     }
     // ArrayBuffers are transferred to the worker so restore is zero-copy.
+    // diskOverlayState is structured-cloned (nested Uint8Arrays) — small.
     const transfer: ArrayBuffer[] = [];
     let savedBuf: ArrayBuffer | null = null;
     if (savedState) {
       savedBuf = await savedState.arrayBuffer();
       transfer.push(savedBuf);
+    }
+    let diskOverlayState: unknown = null;
+    if (diskOverlay && diskOverlay.size > 0) {
+      try {
+        const bytes = new Uint8Array(await diskOverlay.arrayBuffer());
+        diskOverlayState = unpackToV86State(bytes);
+      } catch (e) {
+        console.warn("[machines] v86 disk overlay ignored (bad CBHD):", e);
+      }
     }
     worker.postMessage(
       {
@@ -445,6 +473,7 @@ export const v86Backend: Backend = {
         height: 400,
         config: bootConfig,
         savedState: savedBuf,
+        diskOverlayState,
       },
       transfer,
     );
@@ -640,6 +669,20 @@ export const v86Backend: Backend = {
         });
         if (result.error) throw new Error(result.error);
         return new Blob([result.buf as ArrayBuffer]);
+      },
+      async saveDisk() {
+        const id = ++diskSaveSeq;
+        const result = await new Promise<SaveDiskResult>((resolve) => {
+          pendingDiskSaves.set(id, resolve);
+          worker.postMessage({ type: "save-disk", id });
+        });
+        if (result.error) throw new Error(result.error);
+        const packed = packFromV86State(result.state);
+        // Empty overlay (no dirty blocks) → empty Blob so the store clears.
+        if (packed.byteLength <= 16) return new Blob([]);
+        const copy = new Uint8Array(packed.byteLength);
+        copy.set(packed);
+        return new Blob([copy]);
       },
       async destroy() {
         // Drop late 9P replies from every device once the VM is going away.

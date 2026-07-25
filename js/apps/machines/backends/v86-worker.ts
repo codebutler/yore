@@ -287,6 +287,14 @@ self.onmessage = async (e) => {
         // 'restore_state')"), and every saved-state boot fails. Passing the
         // snapshot as `initial_state` lets v86 restore it (and autostart) inside
         // its own post-wasm-load init, race-free.
+        //
+        // Persistent disk overlay: when the host sends `diskOverlayState` (the
+        // libv86 async-buffer get_state shape), delay autostart so we can
+        // buffer.set_state() after the HDA exists, then run(). A RAM snapshot
+        // may already embed dirties; re-applying the durable overlay wins so a
+        // discarded snapshot (hardware Settings change) still keeps the disk.
+        const diskOverlayState = m.diskOverlayState;
+        const delayStart = !!diskOverlayState;
         emulator = new self.V86({
           wasm_path: m.wasmPath,
           bios: { url: m.biosUrl },
@@ -296,7 +304,7 @@ self.onmessage = async (e) => {
           disable_mouse: true,
           disable_speaker: true,
           net_device: { type: net_device_type || "ne2k" },
-          autostart: true,
+          autostart: !delayStart,
           ...(m.savedState ? { initial_state: { buffer: m.savedState } } : {}),
           ...restConfig,
           // Last so the deliberate pc_vfs_9p flag wins over any (vestigial)
@@ -428,6 +436,32 @@ self.onmessage = async (e) => {
           for (const dev of emulator?.v86?.cpu?.devices?.virtio_9p_extra || []) {
             if (dev?.handle_fn && !(dev.tag_bufchain instanceof Map)) dev.tag_bufchain = new Map();
           }
+          // Apply the durable HDA dirty-block overlay (host-unpacked CBHD →
+          // libv86 buffer.set_state shape) before the guest runs.
+          if (diskOverlayState) {
+            try {
+              const buf = emulator?.v86?.cpu?.devices?.ide?.primary?.master?.buffer;
+              if (buf?.set_state) buf.set_state(diskOverlayState);
+              else
+                self.postMessage({
+                  type: "worker-log",
+                  message: "disk overlay: no HDA buffer to apply",
+                });
+            } catch (err) {
+              self.postMessage({
+                type: "worker-log",
+                message: "disk overlay apply failed: " + (err?.message || err),
+              });
+            }
+            try {
+              emulator.run();
+            } catch (err) {
+              self.postMessage({
+                type: "worker-log",
+                message: "disk overlay run() failed: " + (err?.message || err),
+              });
+            }
+          }
           self.postMessage({ type: "download-progress", done: true });
         });
         startShipping();
@@ -528,6 +562,23 @@ self.onmessage = async (e) => {
       } catch (err) {
         self.postMessage({
           type: "save-result",
+          id: m.id,
+          error: String(err?.message || err),
+        });
+      }
+      break;
+    }
+    case "save-disk": {
+      // Sparse dirty blocks from the async HDA buffer (ya/za/Ba.get_state).
+      // Host packs them into CBHD. Sync whole-buffer disks (z) return a
+      // different shape — host's packFromV86State skips those as empty.
+      try {
+        const buf = emulator?.v86?.cpu?.devices?.ide?.primary?.master?.buffer;
+        const state = buf?.get_state ? buf.get_state() : null;
+        self.postMessage({ type: "save-disk-result", id: m.id, state });
+      } catch (err) {
+        self.postMessage({
+          type: "save-disk-result",
           id: m.id,
           error: String(err?.message || err),
         });

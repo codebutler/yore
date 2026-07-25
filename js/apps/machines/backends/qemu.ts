@@ -153,6 +153,12 @@ interface SaveResult {
   buf?: ArrayBuffer;
   error?: string;
 }
+interface SaveDiskResult {
+  type: "save-disk-result";
+  id: number;
+  buf?: ArrayBuffer;
+  error?: string;
+}
 type WorkerToHost =
   | { type: "ready" }
   | { type: "error"; message: string }
@@ -166,6 +172,7 @@ type WorkerToHost =
     }
   | { type: "frame"; bitmap: ImageBitmap; resized?: boolean }
   | SaveResult
+  | SaveDiskResult
   | { type: "net-send"; frame: Uint8Array }
   | { type: "vsock-out"; packet: Uint8Array }
   | { type: "disk-error"; message: string }
@@ -211,7 +218,7 @@ export const qemuBackend: Backend = {
       },
     ];
   },
-  async boot(container, profile, savedState, onProgress): Promise<VmHandle> {
+  async boot(container, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as QemuConfig;
 
     // Everything the guest needs is vendored (all three arches under
@@ -307,7 +314,9 @@ export const qemuBackend: Backend = {
     });
 
     const pendingSaves = new Map<number, (v: SaveResult) => void>();
+    const pendingDiskSaves = new Map<number, (v: SaveDiskResult) => void>();
     let saveSeq = 0;
+    let diskSaveSeq = 0;
     const pendingClipProbes = new Map<number, (v: boolean) => void>();
     let clipProbeSeq = 0;
 
@@ -351,6 +360,14 @@ export const qemuBackend: Backend = {
           const resolve = pendingSaves.get(m.id);
           if (resolve) {
             pendingSaves.delete(m.id);
+            resolve(m);
+          }
+          break;
+        }
+        case "save-disk-result": {
+          const resolve = pendingDiskSaves.get(m.id);
+          if (resolve) {
+            pendingDiskSaves.delete(m.id);
             resolve(m);
           }
           break;
@@ -488,6 +505,11 @@ export const qemuBackend: Backend = {
     // Chardev ring slots the worker should pump: the monitor slot (always) and
     // the guest-agent slot (0) when the profile has an agent.
     const chrSlots = [...(gaBridge ? [gaBridge.uart] : []), monBridge.uart];
+    let diskOverlayBuf: ArrayBuffer | null = null;
+    if (diskOverlay && diskOverlay.size > 0) {
+      diskOverlayBuf = await diskOverlay.arrayBuffer();
+      transfer.push(diskOverlayBuf);
+    }
     worker.postMessage(
       {
         type: "init",
@@ -505,6 +527,7 @@ export const qemuBackend: Backend = {
         audio: !!config.audio,
         args,
         savedState: savedBuf,
+        diskOverlay: diskOverlayBuf,
       },
       transfer,
     );
@@ -755,6 +778,23 @@ export const qemuBackend: Backend = {
         if (result.error) throw new Error(result.error);
         return new Blob([result.buf as ArrayBuffer]);
       },
+      // Persistent HDA overlay (CBHD). Omitted for profiles without a hard disk
+      // (native Buildroot rootfs, fda/cdrom-only derived guests) — the manager
+      // feature-tests saveDisk.
+      ...(config.media?.kind === "hda"
+        ? {
+            async saveDisk() {
+              const id = ++diskSaveSeq;
+              const result = await new Promise<SaveDiskResult>((resolve) => {
+                pendingDiskSaves.set(id, resolve);
+                worker.postMessage({ type: "save-disk", id });
+              });
+              if (result.error) throw new Error(result.error);
+              if (!result.buf || result.buf.byteLength === 0) return new Blob([]);
+              return new Blob([result.buf]);
+            },
+          }
+        : {}),
       async destroy() {
         clearInterval(watchdog);
         stopCtlVsock?.();

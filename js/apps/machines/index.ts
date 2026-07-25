@@ -24,6 +24,9 @@ import {
   loadSnapshot,
   saveSnapshot,
   deleteSnapshot,
+  loadDiskOverlay,
+  saveDiskOverlay,
+  deleteDiskOverlay,
   markBooted,
   updateVmSettings,
   mergeVmConfig,
@@ -238,16 +241,29 @@ export function createMachines() {
       // A backend snapshot bakes the old hardware in (v86's save-state is
       // full guest RAM) — restoring it under different hardware would be
       // stale/incompatible, so changing hardware discards the saved state
-      // (with consent; cancelling keeps everything unchanged).
+      // (with consent; cancelling keeps everything unchanged). The persistent
+      // hard-disk overlay is kept — disk ≠ RAM snapshot.
       const hwChanged = JSON.stringify(overrides ?? {}) !== JSON.stringify(vm.overrides ?? {});
       if (hwChanged && (await loadSnapshot(vmId))) {
         const ok = await confirmDialog(
-          "Changing hardware settings discards this machine's saved state. Continue?",
+          "Changing hardware settings discards this machine's saved state (the hard disk is kept). Continue?",
         );
         if (!ok) return;
         await deleteSnapshot(vmId);
       }
       await updateVmSettings(vmId, { name, overrides });
+      closeWindow(win);
+      settingsOpenFor = null;
+      refresh();
+    }
+
+    async function resetDisk(): Promise<void> {
+      const ok = await confirmDialog(
+        "Reset this machine's hard disk to the pristine image and discard its saved state? Installed software and files inside the guest will be lost.",
+      );
+      if (!ok) return;
+      await deleteDiskOverlay(vmId);
+      await deleteSnapshot(vmId);
       closeWindow(win);
       settingsOpenFor = null;
       refresh();
@@ -261,9 +277,9 @@ export function createMachines() {
         sheet: managerWin,
         noTaskButton: true,
         width: 420,
-        height: 340,
+        height: 420,
         minWidth: 320,
-        minHeight: 220,
+        minHeight: 260,
       },
       (chrome) =>
         buildSettingsView(chrome, {
@@ -275,6 +291,7 @@ export function createMachines() {
             settingsOpenFor = null;
           },
           onOk: (result) => void save(result),
+          onResetDisk: () => void resetDisk(),
         }),
     );
     // Cover every close path (Escape/× as well as the buttons above).
@@ -443,6 +460,7 @@ export function createMachines() {
     const assets = backend.imageAssets?.(catalogProfile) ?? [];
     if (assets.length && !(await ensureImagesInstalled(assets))) return;
     const savedState = await loadSnapshot(id);
+    const diskOverlay = await loadDiskOverlay(id);
 
     let handle: VmHandle | null = null;
     let paused = false;
@@ -612,6 +630,7 @@ export function createMachines() {
         profile,
         savedState,
         onProgress,
+        diskOverlay,
       )) as VmHandle;
     } catch (err) {
       console.error("[machines] boot failed", err);
@@ -655,16 +674,25 @@ export function createMachines() {
 
     // Two ordered TOPIC_BEFORE_CLOSE handlers per running VM, registered in
     // this order so the first always runs before the second (bus dispatches
-    // in subscription order): snapshot + destroy the emulator FIRST (needs
-    // `running`'s entry still present via `handle()`), THEN drop it from
-    // `running` and refresh the manager. Fires on both the × button and a
-    // programmatic closeWindow(win) (Power Off).
+    // in subscription order): flush disk + snapshot + destroy the emulator
+    // FIRST (needs `running`'s entry still present via `handle()`), THEN drop
+    // it from `running` and refresh the manager. Disk BEFORE RAM snapshot so
+    // a later discarded snapshot still leaves the hard disk. Fires on both
+    // the × button and a programmatic closeWindow(win) (Power Off).
     const unsubSnapshot = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
       if (closingWin !== win) return;
       unsubSnapshot();
       (async () => {
         try {
           if (handle) {
+            if (handle.saveDisk) {
+              try {
+                const disk = await handle.saveDisk();
+                await saveDiskOverlay(id, disk);
+              } catch (err) {
+                console.error("[machines] disk flush failed", err);
+              }
+            }
             const blob = await handle.saveState();
             await saveSnapshot(id, blob);
             await handle.destroy();
@@ -695,7 +723,7 @@ export function createMachines() {
     const id = view?.selectedId.get();
     if (!id || running.has(id)) return;
     const ok = await confirmDialog(
-      "Remove this virtual machine and its saved state from Library/Machines?",
+      "Remove this virtual machine, its hard disk, and its saved state from Library/Machines?",
     );
     if (!ok) return;
     await deleteVm(id);

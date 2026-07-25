@@ -25,6 +25,7 @@ import * as vnet from "../../../vnet/index.ts";
 import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
+import { createActivityEmitter } from "./device-activity.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // Guest NIC MAC allocation on the shared vnet bridge — a module-level counter
@@ -193,12 +194,17 @@ export const tinyemuBackend: Backend = {
 
     const worker = new Worker(new URL("./tinyemu-worker.ts", import.meta.url), { type: "module" });
 
+    // VirtualBox-style status-bar LEDs — NIC frames today; 9p/rootfs wait on
+    // a clearer per-device seam (two hdd glyphs share one kind).
+    const activity = createActivityEmitter();
     // vnet bridge (profiles with `net: true`): the emulated NIC lives in the
     // worker, so guest→host frames arrive as "net-send" and host→guest frames
     // go back as "net-recv" — the exact v86/qemu shape, so the shared bridge +
-    // tcpip stream helper are reused unchanged.
+    // tcpip stream helper are reused unchanged. Both directions pulse the LED.
     const postToWorker = { postMessage: (msg: unknown) => worker.postMessage(msg) };
-    const netBridge = config.net ? createNetBridge(postToWorker) : null;
+    const netBridge = config.net
+      ? createNetBridge(postToWorker, () => activity.pulse("network"))
+      : null;
     // The 9P reply path: R-message frames go back to the worker, which
     // heap-copies them into the engine and completes the virtio desc.
     makeNinepBridge?.((id, bytes) =>
@@ -293,6 +299,7 @@ export const tinyemuBackend: Backend = {
         ...(config.pcVfs9p ? [{ kind: "hdd" as const, label: "pc files (virtio-9p)" }] : []),
         ...(config.net ? [{ kind: "network" as const }] : []),
       ],
+      onActivity: (cb) => activity.onActivity(cb),
       pause() {
         worker.postMessage({ type: "pause" });
       },

@@ -38,6 +38,7 @@ import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
 import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts";
+import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import type {
   Backend,
@@ -243,11 +244,18 @@ export const qemuBackend: Backend = {
         t ? worker.postMessage(m, t) : worker.postMessage(m),
     };
 
+    // VirtualBox-style status-bar LEDs — NIC + audio have real host-side
+    // events today; guest block-device IO isn't surfaced yet.
+    const activity = createActivityEmitter();
+
     // vnet bridge (profiles with `net: true`): the emulated NIC lives in the
     // worker (the -netdev wasm ring seam), so guest→host frames arrive as
     // "net-send" messages and host→guest frames go back as "net-recv" — the
-    // exact v86 shape, so the bridge + tcpip stream helper are shared.
-    const netBridge = config.net ? createNetBridge(postToWorker) : null;
+    // exact v86 shape, so the bridge + tcpip stream helper are shared. Both
+    // directions pulse the network LED.
+    const netBridge = config.net
+      ? createNetBridge(postToWorker, () => activity.pulse("network"))
+      : null;
 
     // qemu-guest-agent channel (profiles with `guestAgent: true`): chardev
     // slot 0 ↔ the guest's org.qemu.guest_agent.0 virtio-serial port. The
@@ -396,6 +404,7 @@ export const qemuBackend: Backend = {
         }
         case "audio":
           // Guest PCM chunk from the wasm audiodev ring (#727).
+          activity.pulse("audio");
           audioBridge?.deliver(m.pcm, m.freq, m.channels);
           break;
       }
@@ -689,6 +698,7 @@ export const qemuBackend: Backend = {
         ...(netPort ? [{ kind: "network" as const }] : []),
         ...(config.audio ? [{ kind: "audio" as const, label: "AC97 (wasm audio)" }] : []),
       ] as MachineDevice[],
+      onActivity: (cb) => activity.onActivity(cb),
       // The qemu-guest-agent byte channel, per the backend-types contract:
       // channel 1 is the QGA transport (v86 bridges COM2/ttyS1 there; here
       // it's the org.qemu.guest_agent.0 virtio-serial port).

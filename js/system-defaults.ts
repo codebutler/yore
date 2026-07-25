@@ -22,6 +22,7 @@ import {
 import { getIdentity, getSharedPaths, setSharedPaths } from "./net-fs/identity.ts";
 import { DEFAULT_SHARED } from "./net-fs/protocol.ts";
 import { SITE_ROOT } from "./net-web/config.ts";
+import { ensurePublicIndex } from "./net-web/ensure-public.ts";
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned).
@@ -324,7 +325,16 @@ under \`/Network/<your hostname>/Shared\`.
 // work out of the box. One fixed site per machine — no name, no config.
 async function seedSite() {
   const stored = parseInt(localStorage.getItem(SITE_SEED_VERSION_KEY) || "0", 10);
-  if (stored === SITE_SEED_VERSION) return;
+  // Returning boots: Site already exists — heal Public so older profiles that
+  // only ever got /Home/Site still have a deployable docroot.
+  if (stored === SITE_SEED_VERSION) {
+    try {
+      await ensurePublicIndex();
+    } catch (err) {
+      console.warn("[system-defaults] public seed failed:", err);
+    }
+    return;
+  }
   let hostname = "MY-COMPUTER";
   try {
     hostname = (await getIdentity()).hostname || hostname;
@@ -397,6 +407,12 @@ web server.*
   } catch (err) {
     console.warn("[system-defaults] site index write failed:", err);
     return;
+  }
+  // Re-run after Site exists so Public can copy the authoring index.
+  try {
+    await ensurePublicIndex();
+  } catch (err) {
+    console.warn("[system-defaults] public seed failed:", err);
   }
   try {
     localStorage.setItem(SITE_SEED_VERSION_KEY, String(SITE_SEED_VERSION));

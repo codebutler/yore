@@ -178,6 +178,7 @@ let shipTimer = 0;
 let shipping = false;
 let lastW = 0;
 let lastH = 0;
+let mediaQueue = Promise.resolve();
 
 function startShipping() {
   const tick = () => {
@@ -202,6 +203,46 @@ function startShipping() {
     shipTimer = setTimeout(tick, 1000 / 60);
   };
   if (!shipTimer) shipTimer = setTimeout(tick, 1000 / 60);
+}
+
+async function runCdMediaOp(m) {
+  // Hot-swap removable media (#435). v86 always builds the IDE secondary
+  // master as an ATAPI cdrom (empty when no `cdrom` config), so set_cdrom /
+  // eject_cdrom work on ANY x86 guest. BUT restoring a save-state re-points
+  // `cpu.devices.cdrom` to undefined in the normal secondary-cdrom layout
+  // (v86 only re-derives that pointer for the rare primary-master-cdrom
+  // case), while the ATAPI drive itself survives the snapshot — so re-point
+  // it at the secondary master before the public API dereferences it, or a
+  // restored guest would throw on insert/eject.
+  const cpu = emulator?.v86?.cpu;
+  if (cpu?.devices && !cpu.devices.cdrom && cpu.devices.ide?.secondary?.master) {
+    cpu.devices.cdrom = cpu.devices.ide.secondary.master;
+  }
+  if (!emulator) throw new Error("v86 is not running");
+  if (m.type === "insert-cd") {
+    emulator.eject_cdrom();
+    // v86's Ca() requires an ArrayBuffer (not a typed-array view); the
+    // host transfers one in as m.data.
+    await emulator.set_cdrom({ buffer: m.data });
+  } else {
+    emulator.eject_cdrom();
+  }
+}
+
+function enqueueMediaOp(m) {
+  const run = mediaQueue
+    .catch(() => undefined)
+    .then(async () => {
+      try {
+        await runCdMediaOp(m);
+        self.postMessage({ type: "media-result", id: m.id });
+      } catch (err) {
+        const message = String(err?.message || err);
+        self.postMessage({ type: "worker-log", message: m.type + " failed: " + message });
+        self.postMessage({ type: "media-result", id: m.id, error: message });
+      }
+    });
+  mediaQueue = run.catch(() => undefined);
 }
 
 self.onmessage = async (e) => {
@@ -536,29 +577,7 @@ self.onmessage = async (e) => {
     }
     case "insert-cd":
     case "eject-cd": {
-      // Hot-swap removable media (#435). v86 always builds the IDE secondary
-      // master as an ATAPI cdrom (empty when no `cdrom` config), so set_cdrom /
-      // eject_cdrom work on ANY x86 guest. BUT restoring a save-state re-points
-      // `cpu.devices.cdrom` to undefined in the normal secondary-cdrom layout
-      // (v86 only re-derives that pointer for the rare primary-master-cdrom
-      // case), while the ATAPI drive itself survives the snapshot — so re-point
-      // it at the secondary master before the public API dereferences it, or a
-      // restored guest would throw on insert/eject.
-      try {
-        const cpu = emulator?.v86?.cpu;
-        if (cpu?.devices && !cpu.devices.cdrom && cpu.devices.ide?.secondary?.master)
-          cpu.devices.cdrom = cpu.devices.ide.secondary.master;
-        if (m.type === "insert-cd")
-          // v86's Ca() requires an ArrayBuffer (not a typed-array view); the
-          // host transfers one in as m.data.
-          await emulator?.set_cdrom({ buffer: m.data });
-        else emulator?.eject_cdrom();
-      } catch (err) {
-        self.postMessage({
-          type: "worker-log",
-          message: m.type + " failed: " + (err?.message || err),
-        });
-      }
+      enqueueMediaOp(m);
       break;
     }
     case "pause":

@@ -128,13 +128,13 @@
 //
 // insertCd(image)/ejectCd() are OPTIONAL removable-media control: hot-swap
 // a CD image (an ArrayBuffer) into the guest's optical drive while it runs, or
-// eject it. v86 provides them (the IDE secondary master is always an ATAPI drive,
-// so any x86 guest can accept media); backends with no optical drive (Mini vMac)
+// eject it. v86 and QEMU provide them; backends with no optical drive (Mini vMac)
 // omit them — callers feature-test (`handle.insertCd?.(bytes)`). The Machines app
 // uses this for "Insert CD Image…" (pick an .iso from pc's files — e.g. an
-// upstream tools ISO like virtio-win — then insertCd). insertCd TAKES OWNERSHIP
-// of the ArrayBuffer (it may be transferred to a worker) — pass a buffer you
-// won't reuse.
+// upstream tools ISO like virtio-win — then insertCd). These methods resolve only
+// after the backend has accepted the swap, and reject when the backend reports a
+// failure. insertCd TAKES OWNERSHIP of the ArrayBuffer (it may be transferred to
+// a worker) — pass a buffer you won't reuse.
 //
 // devices is OPTIONAL descriptive metadata: the guest's virtual hardware
 // (disks, optical drive, NIC, …) listed as MachineDevice entries. The manager
@@ -303,9 +303,9 @@ export interface VmHandle {
   /** optional human-monitor / debug console byte channel (see header) */
   monitor?: SerialChannel | null;
   /** optional: hot-insert a CD image (takes buffer ownership; see header) */
-  insertCd?(image: ArrayBuffer): void;
+  insertCd?(image: ArrayBuffer): Promise<void>;
   /** optional: eject the CD (see header) */
-  ejectCd?(): void;
+  ejectCd?(): Promise<void>;
   /** optional: the guest's virtual hardware, shown as VirtualBox-style
    *  status-bar indicators (see header) */
   devices?: MachineDevice[];

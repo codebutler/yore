@@ -65,12 +65,12 @@ export const mockBackend: Backend = {
       onActivity: (cb) => activity.onActivity(cb),
       // Removable-media control so tests/screenshots can exercise the CD
       // indicator menu (Insert CD Image… / Eject) without booting a real v86.
-      insertCd(image) {
+      async insertCd(image) {
         activity.pulse("cdrom", "cdrom");
         ctx.fillStyle = "#3f6";
         ctx.fillText(`CD inserted: ${image.byteLength} bytes`, 12, 60);
       },
-      ejectCd() {
+      async ejectCd() {
         activity.pulse("cdrom", "cdrom");
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 50, 320, 20);

@@ -40,6 +40,7 @@ import { createSerialBridge } from "./v86-serial-bridge.ts";
 import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
+import { createAsyncOperationQueue } from "../media-ops.ts";
 import type {
   Backend,
   ImageAsset,
@@ -159,6 +160,11 @@ interface SaveDiskResult {
   buf?: ArrayBuffer;
   error?: string;
 }
+interface MediaResult {
+  type: "media-result";
+  id: number;
+  error?: string;
+}
 type WorkerToHost =
   | { type: "ready" }
   | { type: "error"; message: string }
@@ -173,6 +179,7 @@ type WorkerToHost =
   | { type: "frame"; bitmap: ImageBitmap; resized?: boolean }
   | SaveResult
   | SaveDiskResult
+  | MediaResult
   | { type: "net-send"; frame: Uint8Array }
   | { type: "vsock-out"; packet: Uint8Array }
   | { type: "disk-error"; message: string }
@@ -318,6 +325,9 @@ export const qemuBackend: Backend = {
     const pendingDiskSaves = new Map<number, (v: SaveDiskResult) => void>();
     let saveSeq = 0;
     let diskSaveSeq = 0;
+    const pendingMedia = new Map<number, (v: MediaResult) => void>();
+    let mediaSeq = 0;
+    const mediaOps = createAsyncOperationQueue();
     const pendingClipProbes = new Map<number, (v: boolean) => void>();
     let clipProbeSeq = 0;
 
@@ -369,6 +379,14 @@ export const qemuBackend: Backend = {
           const resolve = pendingDiskSaves.get(m.id);
           if (resolve) {
             pendingDiskSaves.delete(m.id);
+            resolve(m);
+          }
+          break;
+        }
+        case "media-result": {
+          const resolve = pendingMedia.get(m.id);
+          if (resolve) {
+            pendingMedia.delete(m.id);
             resolve(m);
           }
           break;
@@ -524,8 +542,8 @@ export const qemuBackend: Backend = {
         net: !!config.net,
         ctlVsock: !!config.ctlVsock,
         chrSlots,
-        // The HMP monitor slot: insertCd/ejectCd drive `change`/`eject toolscd`
-        // by writing into this chardev's guest-bound ring (#641).
+        // The HMP monitor slot: insertCd/ejectCd drive `eject -f`/`change` by
+        // writing into this chardev's guest-bound ring (#641).
         monitorSlot: monBridge.uart,
         clip: !!config.clipboard,
         audio: !!config.audio,
@@ -537,6 +555,20 @@ export const qemuBackend: Backend = {
     );
 
     await booted;
+
+    async function requestMediaOp(
+      type: "insert-cd" | "eject-cd",
+      image?: ArrayBuffer,
+    ): Promise<void> {
+      const id = ++mediaSeq;
+      const result = new Promise<MediaResult>((resolve) => {
+        pendingMedia.set(id, resolve);
+      });
+      if (image) worker.postMessage({ type, id, data: image }, [image]);
+      else worker.postMessage({ type, id });
+      const m = await result;
+      if (m.error) throw new Error(m.error);
+    }
 
     // ── vnet: bridge the guest NIC onto the virtual LAN (v86.ts's shape) ────
     // Bring the LAN up transiently (persist:false) so a VM boot never clobbers
@@ -741,15 +773,16 @@ export const qemuBackend: Backend = {
       // `toolscd` ATAPI drive while the guest runs, or eject it. Present only
       // on profiles that boot the tools drive (qemu-catalog's TOOLS_CD_ARGS) —
       // callers feature-test. The worker writes the bytes into MEMFS and drives
-      // an HMP `change`/`eject toolscd` over the monitor. insertCd takes buffer
-      // ownership (it's transferred to the worker) per the contract.
+      // an acknowledged HMP `eject -f`/`change` sequence over the monitor.
+      // insertCd takes buffer ownership (it's transferred to the worker) per
+      // the contract.
       ...(config.opticalDrive
         ? {
             insertCd(image: ArrayBuffer) {
-              worker.postMessage({ type: "insert-cd", data: image }, [image]);
+              return mediaOps.enqueue(() => requestMediaOp("insert-cd", image));
             },
             ejectCd() {
-              worker.postMessage({ type: "eject-cd" });
+              return mediaOps.enqueue(() => requestMediaOp("eject-cd"));
             },
           }
         : {}),

@@ -46,6 +46,7 @@ import {
 import { buildVmView } from "./vm-view.ts";
 import { buildDownloadView } from "./download-view.ts";
 import { buildImagesView } from "./images-view.ts";
+import { nextCdMediaState } from "./media-ops.ts";
 import {
   downloadImage,
   installedBytes,
@@ -488,7 +489,7 @@ export function createMachines() {
           },
           onReset: () => handle?.reset(),
           onInsertCd: () => insertCdImage(),
-          onEjectCd: () => handle?.ejectCd?.(),
+          onEjectCd: () => ejectCd(),
           onInsertToolsDisc: (pkgId) => insertToolsDisc(pkgId),
           onPowerOff: () => powerOff(),
           onMonitorCommand: (cmd) => {
@@ -500,11 +501,51 @@ export function createMachines() {
         }),
     );
 
+    const errMessage = (err: unknown): string =>
+      (err as { message?: string } | undefined)?.message ?? String(err);
+    const currentCdState = () => (vmView.cdMediaInserted.get() ? "inserted" : "empty");
+
+    const insertCdBuffer = async (
+      buffer: ArrayBuffer,
+      label: string,
+      hint: string,
+    ): Promise<void> => {
+      if (!handle?.insertCd) return;
+      vmView.cdMediaBusy.set(true);
+      vmView.statusText.set(`${vm.name} — inserting ${label}…`);
+      try {
+        await handle.insertCd(buffer);
+        vmView.cdMediaInserted.set(nextCdMediaState(currentCdState(), "insert") === "inserted");
+        vmView.statusText.set(`${vm.name} — inserted ${label} (${hint})`);
+      } catch (err) {
+        console.error("[machines] insert CD failed", err);
+        vmView.statusText.set(`${vm.name} — insert CD failed: ${errMessage(err)}`);
+      } finally {
+        vmView.cdMediaBusy.set(false);
+      }
+    };
+
+    const ejectCd = async (): Promise<void> => {
+      if (!handle?.ejectCd || !vmView.cdMediaInserted.get()) return;
+      vmView.cdMediaBusy.set(true);
+      vmView.statusText.set(`${vm.name} — ejecting CD…`);
+      try {
+        await handle.ejectCd();
+        vmView.cdMediaInserted.set(nextCdMediaState(currentCdState(), "eject") === "inserted");
+        vmView.statusText.set(`${vm.name} — CD ejected`);
+      } catch (err) {
+        console.error("[machines] eject CD failed", err);
+        vmView.statusText.set(`${vm.name} — eject CD failed: ${errMessage(err)}`);
+      } finally {
+        vmView.cdMediaBusy.set(false);
+      }
+    };
+
     // "Insert CD Image…": pick a disc image from pc's files and hot-insert it
     // into the running guest's optical drive (VirtualBox's optical-drive menu).
-    // Standard tools ISOs (virtio-win, spice-guest-tools) go in this way too —
-    // download the upstream ISO into pc, then insert it. Only wired up for
-    // backends that expose insertCd (v86); the indicator stays inert otherwise
+    // Standard tools ISOs (VirtIO, SPICE, VMware Tools) go in this way too —
+    // download the upstream ISO into pc, then insert it. Wired up for backends
+    // that expose insertCd (v86 and QEMU); the indicator stays inert otherwise
     // (vmView.canControlCd).
     const insertCdImage = async (): Promise<void> => {
       if (!handle?.insertCd) return;
@@ -520,22 +561,24 @@ export function createMachines() {
         if (!path) return;
         const { readBlob } = await import("../../vfs/index.ts");
         const blob = await readBlob(path);
-        handle.insertCd(await blob.arrayBuffer());
         const name = path.split("/").pop();
-        vmView.statusText.set(`${vm.name} — inserted ${name} (guest: mount /dev/sr0 /mnt)`);
+        await insertCdBuffer(
+          await blob.arrayBuffer(),
+          name ?? "CD image",
+          "guest: mount /dev/sr0 /mnt",
+        );
       } catch (err) {
         console.error("[machines] insert CD image failed", err);
-        const msg = (err as { message?: string } | undefined)?.message ?? err;
-        vmView.statusText.set(`${vm.name} — insert CD failed: ${msg}`);
+        vmView.statusText.set(`${vm.name} — insert CD failed: ${errMessage(err)}`);
       }
     };
 
-    // Insert a mirrored upstream tools disc (virtio-win / spice-guest-tools,
-    // #641): download it on demand via the disc-package system (ensurePackageBlob
-    // runs the Setup wizard → verify → persist, or re-uses an already-installed
-    // copy) and hot-insert the raw .iso bytes into the running guest's optical
-    // drive. A Windows guest then installs its qxl/virtio drivers + spice-vdagent
-    // from it. Same insertCd path as a hand-picked .iso; only the source differs.
+    // Insert a mirrored upstream tools disc (#641): download it on demand via
+    // the disc-package system (ensurePackageBlob runs the Setup wizard → verify
+    // → persist, or re-uses an already-installed copy) and hot-insert the raw
+    // .iso bytes into the running guest's optical drive. A Windows guest then
+    // installs the drivers/agents from it. Same insertCd path as a hand-picked
+    // .iso; only the source differs.
     const insertToolsDisc = async (pkgId: string): Promise<void> => {
       if (!handle?.insertCd) return;
       try {
@@ -544,8 +587,7 @@ export function createMachines() {
         vmView.statusText.set(`${vm.name} — fetching ${title}…`);
         const { ensurePackageBlob } = await import("../../packages/install.ts");
         const blob = await ensurePackageBlob(pkgId);
-        handle.insertCd(await blob.arrayBuffer());
-        vmView.statusText.set(`${vm.name} — inserted ${title} (guest: run its installer)`);
+        await insertCdBuffer(await blob.arrayBuffer(), title, "guest: run its installer");
       } catch (err) {
         // CancelError = the user backed out of the Setup wizard; just restore
         // the running status rather than flashing a failure.
@@ -555,7 +597,7 @@ export function createMachines() {
           return;
         }
         console.error("[machines] insert tools disc failed", err);
-        vmView.statusText.set(`${vm.name} — insert failed: ${e?.message ?? err}`);
+        vmView.statusText.set(`${vm.name} — insert failed: ${e?.message ?? errMessage(err)}`);
       }
     };
 
@@ -640,9 +682,9 @@ export function createMachines() {
     }
     if (!downloading) vmView.statusText.set(`${vm.name} — running`);
     // Populate the VirtualBox-style device cluster from the backend's reported
-    // hardware, and make the CD/DVD indicator interactive (Insert CD Image /
-    // Eject) only when this backend supports removable media (v86 does; Mini
-    // vMac has no optical drive).
+    // hardware, and make the CD/DVD indicator interactive only when this
+    // backend supports removable media (v86 and QEMU do; Mini vMac has no
+    // optical drive).
     if (handle?.devices) vmView.devices.set(handle.devices);
     if (handle?.insertCd) vmView.canControlCd.set(true);
     // VirtualBox-style status-bar LEDs: backends that observe per-device IO

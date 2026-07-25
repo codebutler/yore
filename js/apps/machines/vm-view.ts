@@ -17,9 +17,9 @@
 // right-aligned cluster of small device indicators (hard disk, CD/DVD,
 // network …) shows the guest's virtual hardware at a glance. The cluster is
 // driven by the backend's `devices` list (set on the `devices` signal after
-// boot); the CD/DVD indicator is clickable — it opens Insert CD Image /
-// Eject when the backend supports removable media (`canControlCd`). When a
-// backend reports IO via `onActivity`, the matching glyph flashes (same
+// boot); the CD/DVD indicator is clickable — it opens Insert CD Image and,
+// once the host has confirmed media is present, Eject. When a backend reports
+// IO via `onActivity`, the matching glyph flashes (same
 // brightness-pop cadence as the network tray modem).
 
 import {
@@ -84,9 +84,13 @@ export interface VmViewHandle {
    *  cluster from it. Empty until (and unless) a backend reports devices. */
   devices: Signal<MachineDevice[]>;
   /** Whether the CD/DVD indicator is interactive — index.ts flips this true
-   *  once the booted backend exposes removable-media control (v86's insertCd/
-   *  ejectCd). While false the cdrom glyph is a passive presence indicator. */
+   *  once the booted backend exposes removable-media control. While false the
+   *  cdrom glyph is a passive presence indicator. */
   canControlCd: Signal<boolean>;
+  /** Host-confirmed removable-media state. */
+  cdMediaInserted: Signal<boolean>;
+  /** True while an insert/eject request is awaiting backend completion. */
+  cdMediaBusy: Signal<boolean>;
   /** Set true by index.ts when the booted backend exposes a debug monitor
    *  (VmHandle.monitor — QEMU always does) — reveals the Debug Console
    *  toolbar button. */
@@ -111,11 +115,11 @@ export interface VmViewHandle {
 export interface VmViewOpts {
   onPause: () => void;
   onReset: () => void;
-  onInsertCd: () => void;
-  onEjectCd: () => void;
+  onInsertCd: () => void | Promise<void>;
+  onEjectCd: () => void | Promise<void>;
   /** Fetch a mirrored tools disc (js/apps/machines/tools-discs.ts) and
    *  hot-insert it — index.ts runs ensurePackageBlob(pkgId) → insertCd. */
-  onInsertToolsDisc: (pkgId: string) => void;
+  onInsertToolsDisc: (pkgId: string) => void | Promise<void>;
   onPowerOff: () => void;
   /** A line the user entered in the Debug Console — index.ts writes it to the
    *  backend's monitor channel (with a trailing newline). */
@@ -156,6 +160,8 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   const statusText = signal("");
   const devices = signal<MachineDevice[]>([]);
   const canControlCd = signal(false);
+  const cdMediaInserted = signal(false);
+  const cdMediaBusy = signal(false);
   const hasMonitor = signal(false);
   const monitorLines = signal<string[]>([]);
   const monitorPartial = signal("");
@@ -313,35 +319,39 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   }
 
   // The CD/DVD indicator when the backend can hot-swap media: a clickable glyph
-  // that opens Insert CD Image / Eject (VirtualBox's optical-drive menu).
-  function cdControl(dev: MachineDevice): Widget {
+  // that opens Insert CD Image and, once occupied, Eject.
+  function cdControl(dev: MachineDevice, inserted: boolean, busy: boolean): Widget {
     const openCdMenu = (e: ClickInfo): void => {
       openMenu({
         x: e.left,
         y: e.top,
         items: [
-          { label: "Insert CD Image…", icon: "px-cd", action: opts.onInsertCd },
-          // The mirrored upstream tools ISOs (virtio-win / spice-guest-tools)
-          // — a Windows guest installs its qxl/virtio drivers + spice-vdagent
-          // from these. Downloaded on first pick, then hot-inserted (#641).
+          { label: "Insert CD Image…", icon: "px-cd", disabled: busy, action: opts.onInsertCd },
+          // The mirrored upstream tools ISOs (VirtIO, SPICE, VMware Tools) —
+          // a Windows guest installs drivers/agents from these. Downloaded on
+          // first pick, then hot-inserted (#641).
           ...TOOLS_DISCS.map((d) => ({
             label: d.label,
             icon: "px-download",
+            disabled: busy,
             action: () => opts.onInsertToolsDisc(d.pkgId),
           })),
-          { label: "Eject", icon: "px-eject", action: opts.onEjectCd },
+          ...(inserted
+            ? [{ label: "Eject", icon: "px-eject", disabled: busy, action: opts.onEjectCd }]
+            : []),
         ],
       });
     };
     const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
     armActivityFlash(dev, icon);
+    const state = busy ? "working" : inserted ? "media inserted" : "empty";
     return new Span()
       .inlineFlex()
       .items("center")
-      .color(fg(0.55))
-      .cursor("pointer")
+      .color(inserted ? accent(0.9) : fg(0.55))
+      .cursor("var(--cursor-pointer)")
       .hover((s) => s.color(accent(1)))
-      .tooltip(`${dev.label ?? DEVICE_TIP[dev.kind]} — insert a CD image or eject`)
+      .tooltip(`${dev.label ?? DEVICE_TIP[dev.kind]} — ${state}`)
       .child(icon)
       .onClick(openCdMenu);
   }
@@ -351,10 +361,14 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   const deviceCluster = bindWidget(() => {
     const list = devices.get();
     const canCd = canControlCd.get();
+    const inserted = cdMediaInserted.get();
+    const busy = cdMediaBusy.get();
     const row = new Box().flexRow().items("center").gap(8);
     if (list.length) row.borderLeft(accent(0.3)).padL(10).mL(4);
     row.children(
-      list.map((dev) => (dev.kind === "cdrom" && canCd ? cdControl(dev) : indicator(dev))),
+      list.map((dev) =>
+        dev.kind === "cdrom" && canCd ? cdControl(dev, inserted, busy) : indicator(dev),
+      ),
     );
     return row;
   }).flexNone();
@@ -370,6 +384,8 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     statusText,
     devices,
     canControlCd,
+    cdMediaInserted,
+    cdMediaBusy,
     hasMonitor,
     monitorLines,
     monitorPartial,

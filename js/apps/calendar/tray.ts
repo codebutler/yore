@@ -11,6 +11,7 @@ import { onChange, getAllSync, loadAll } from "./store.ts";
 import { expandEvents } from "./recurrence.ts";
 import { startOfDay, addDays } from "./util/date.ts";
 import { now } from "../../time.ts";
+import { setCalendarAwareness } from "../../awareness-state.ts";
 
 let registered = false;
 let dailyTimer: number | null = null;
@@ -33,7 +34,8 @@ export function ensureTray({ onClick }: { onClick?: () => void } = {}) {
 function refresh() {
   loadAll()
     .then(() => {
-      const count = countToday();
+      const { count, nextEvent } = summarizeUpcoming();
+      setCalendarAwareness({ eventsToday: count, nextEvent });
       updateTray("calendar", {
         attention: count > 0,
         label: count > 0 ? `Calendar — ${count} event${count === 1 ? "" : "s"} today` : "Calendar",
@@ -42,7 +44,7 @@ function refresh() {
     .catch((e) => console.error("[calendar] tray refresh:", e));
 }
 
-function countToday() {
+function summarizeUpcoming() {
   const today = now();
   const start = startOfDay(today).getTime();
   const end = startOfDay(addDays(today, 1)).getTime();
@@ -52,7 +54,23 @@ function countToday() {
   // shouldn't both contribute).
   const seen = new Set();
   for (const inst of instances) seen.add(inst.parentId || inst.id);
-  return seen.size;
+
+  // Next upcoming instance today (Butler derives minutes-until at tip time).
+  // Use the era-pinned clock so dtStart (also authored via now()) compares.
+  const from = today.getTime();
+  let nextEvent: { title: string; dtStart: number } | null = null;
+  let bestStart = Infinity;
+  for (const inst of instances) {
+    const t = inst.dtStart;
+    if (t < from) continue;
+    if (t >= bestStart) continue;
+    bestStart = t;
+    nextEvent = {
+      title: String(inst.title || "(untitled)"),
+      dtStart: t,
+    };
+  }
+  return { count: seen.size, nextEvent };
 }
 
 // Set a one-shot timer for the next local-midnight so the badge flips

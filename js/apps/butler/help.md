@@ -14,6 +14,10 @@ things for you.
 
 - Answer questions in plain language.
 - Launch apps and carry out actions across the desktop on your behalf.
+- Offer unsolicited tips (Clippy-style) when you're idle — a meeting starting
+  soon, going offline in Mail, or a suggestion about the document you're
+  writing. Toggle this under Settings → Proactive tips. Click the character
+  to accept a tip, Esc to dismiss.
 
 ## Scripting
 

@@ -41,6 +41,7 @@ import { init as initVFS } from "./vfs/index.ts";
 import { WINDOW_SEL } from "./window-manager/window-el.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.ts";
+import { installAwareness } from "./awareness.ts";
 // Install base.css + icons.css into the document FIRST, before anything
 // else runs — synchronous <style> insertion positioned BEFORE the main.css
 // <link>, so the cascade order matches the old @import chain exactly and
@@ -151,6 +152,7 @@ async function startSession() {
   initScreensaver();
   initClipboard();
   installScriptingBridges();
+  installAwareness();
 }
 
 // Fade-in: reveal content (and any boot/app windows) once fonts are ready.

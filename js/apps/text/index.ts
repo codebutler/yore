@@ -26,6 +26,8 @@ import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
 import { markDocumentEdited } from "../../document-window.ts";
+import { clearDocumentContext, setDocumentContext } from "../../awareness-state.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import * as share from "./share.ts";
 import {
   createVoice,
@@ -59,6 +61,7 @@ interface WinHandle {
   dataset: { closed?: string };
   getAttribute(name: string): string | null;
   setTitle(title: string): void;
+  _documentEdited?: boolean;
   _instance?: TextEntry;
   _history?: {
     canUndo(): boolean;
@@ -206,6 +209,7 @@ export function create() {
   }
 
   let beforeCloseUnsub: (() => void) | null = null;
+  let windowsUnsub: (() => void) | null = null;
   let unbindPageHide: (() => void) | null = null;
   function entryOf(win: WinHandle | null | undefined): TextEntry | undefined {
     return win?._instance;
@@ -229,7 +233,10 @@ export function create() {
       } catch {
         /* ignore */
       }
+      // If this was the published doc, drop it (focus sync will republish another).
+      clearDocumentContext("text");
     });
+    windowsUnsub = busOn(TOPIC_WINDOWS_CHANGED, () => syncAwarenessFocus());
     unbindPageHide = bindPageHide(() => {
       for (const win of liveTexts()) flushSave(entryOf(win));
     });
@@ -336,6 +343,7 @@ export function create() {
         scheduleSave(e);
         updateStatus(e);
         schedulePreview(e);
+        publishAwareness(e);
       },
       onUserEdit: () => {
         const e = getEntry();
@@ -343,7 +351,9 @@ export function create() {
       },
       onSelectionChange: () => {
         const e = getEntry();
-        if (e) updateStatus(e);
+        if (!e) return;
+        updateStatus(e);
+        publishAwareness(e);
       },
       onPreviewToggle: () => {
         const e = getEntry();
@@ -453,6 +463,32 @@ export function create() {
   function updateStatus(entry: TextEntry): void {
     const sel = entry.view.editor.getSelection();
     entry.view.setStatus(statusCounts(entry.view.editor.getValue(), sel.line, sel.col));
+  }
+
+  // Push the focused Text buffer onto cb.awareness for Butler tips.
+  let awarenessTimer: ReturnType<typeof setTimeout> | null = null;
+  function publishAwareness(entry: TextEntry): void {
+    if (awarenessTimer) clearTimeout(awarenessTimer);
+    awarenessTimer = setTimeout(() => {
+      awarenessTimer = null;
+      const front = frontmostWindow("text") as WinHandle | null;
+      if (!front || front !== entry.win || !isWinVisible(entry.win)) return;
+      setDocumentContext({
+        appId: "text",
+        path: entry.path,
+        title: pathLabel(entry.path) || "Text",
+        dirty: !!entry.win._documentEdited,
+        text: entry.view.editor.getValue(),
+        selection: null,
+      });
+    }, 250);
+  }
+
+  function syncAwarenessFocus(): void {
+    const front = frontmostWindow("text") as WinHandle | null;
+    const entry = front && isWinVisible(front) ? entryOf(front) : undefined;
+    if (entry) publishAwareness(entry);
+    else clearDocumentContext("text");
   }
 
   // ── Save ─────────────────────────────────────────────────────────────────
@@ -678,6 +714,11 @@ export function create() {
     stopSpeaking();
     voice?.dispose();
     voice = null;
+    if (awarenessTimer) {
+      clearTimeout(awarenessTimer);
+      awarenessTimer = null;
+    }
+    clearDocumentContext("text");
     try {
       share.stopActiveSession();
     } catch {
@@ -689,6 +730,8 @@ export function create() {
       /* ignore */
     }
     beforeCloseUnsub = null;
+    windowsUnsub?.();
+    windowsUnsub = null;
     unbindPageHide?.();
     unbindPageHide = null;
   }

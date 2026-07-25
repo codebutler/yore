@@ -40,7 +40,12 @@
 //     module load, and `CSSStyleSheet` doesn't exist outside a browser.
 
 import { list as vfsList, isWritablePath, isSharedPath, isUserReadOnly } from "./vfs/index.ts";
-import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
+import {
+  createGlyph,
+  glyphForEntry,
+  upgradeGlyphWhenDetected,
+  setGlyphSyncStatus,
+} from "./icon-glyph.ts";
 // arrowKeyTileNav is the one icon-tile.js helper still imported directly —
 // it drives handleArrowKey below, which is scoped to the WHOLE view root
 // (not a single grid instance: icon mode rebuilds a fresh IconGrid every
@@ -49,6 +54,8 @@ import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-gly
 // wireMarquee moved into the toolkit's IconGrid widget (shell-migration epic
 // #420, picker-family PR-A1) — see buildIconBody below.
 import { arrowKeyTileNav } from "./icon-tile.ts";
+import { getSyncStatus, subscribeSyncStatus } from "./folder-sync/status.ts";
+import { tooltip } from "./tooltip.ts";
 import { makeDraggable, makeFolderDropTarget } from "./drop-targets.ts";
 import { dropOnFolder } from "./drop-action.ts";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
@@ -450,11 +457,17 @@ export function createFolderView(opts: {
       tile.dataset.selectable = "false";
     }
 
+    const syncStatus = getSyncStatus(entry.path);
     const glyphEl = createGlyph(glyphForEntry(entry), {
       className: "cb-folder-view-glyph",
       isAlias: entry.type === "alias" || entry.type === "shortcut",
       isShared: entry.type === "folder" && isSharedPath(entry.path),
+      syncStatus,
     });
+    glyphEl.dataset.syncPath = entry.path;
+    if (syncStatus !== "idle") {
+      tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
+    }
     tile.appendChild(glyphEl);
     // Generic files upgrade to their libmagic-detected family icon in place.
     upgradeGlyphWhenDetected(glyphEl, entry);
@@ -625,11 +638,17 @@ export function createFolderView(opts: {
         cell: (r) => {
           const wrap = document.createElement("span");
           wrap.className = "cb-folder-view-list-name";
+          const syncStatus = getSyncStatus(r.path);
           const glyphEl = createGlyph(glyphForEntry(r), {
             className: "cb-folder-view-list-glyph",
             isAlias: r.type === "alias" || r.type === "shortcut",
             isShared: r.type === "folder" && isSharedPath(r.path),
+            syncStatus,
           });
+          glyphEl.dataset.syncPath = r.path;
+          if (syncStatus !== "idle") {
+            tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
+          }
           wrap.appendChild(glyphEl);
           upgradeGlyphWhenDetected(glyphEl, r);
           const label = document.createElement("span");
@@ -797,12 +816,22 @@ export function createFolderView(opts: {
   }
 
   function destroy() {
+    unsubSync?.();
+    unsubSync = null;
     if (iconGrid) {
       iconGrid.dispose();
       iconGrid = null;
     }
     while (root.firstChild) root.removeChild(root.firstChild);
   }
+
+  // Live sync overlays: patch glyph classes without a full folder refresh.
+  let unsubSync: (() => void) | null = subscribeSyncStatus((path, state) => {
+    for (const el of root.querySelectorAll<HTMLElement>(`[data-sync-path]`)) {
+      if (el.dataset.syncPath !== path) continue;
+      setGlyphSyncStatus(el, state);
+    }
+  });
 
   render();
   return {

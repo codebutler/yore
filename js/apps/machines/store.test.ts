@@ -1,5 +1,15 @@
 import { test, expect } from "bun:test";
-import { dedupeName, makeVmRecord, mergeVmConfig, normalizeOverrides } from "./store.ts";
+import {
+  dedupeName,
+  isVmRecord,
+  makeVmRecord,
+  mergeVmConfig,
+  normalizeOverrides,
+  vmDir,
+  vmJsonPath,
+  vmSnapshotPath,
+  VMS_DIR,
+} from "./store.ts";
 
 test("dedupeName returns base when free", () => {
   expect(dedupeName("FreeDOS", [])).toBe("FreeDOS");
@@ -77,4 +87,26 @@ test("makeVmRecord builds a full record", () => {
     createdAt: 1000,
     lastBootedAt: null,
   });
+});
+
+test("vm paths nest under /Home/Library/Machines/vms", () => {
+  expect(VMS_DIR).toBe("/Home/Library/Machines/vms");
+  expect(vmDir("abc")).toBe("/Home/Library/Machines/vms/abc");
+  expect(vmJsonPath("abc")).toBe("/Home/Library/Machines/vms/abc/vm.json");
+  expect(vmSnapshotPath("abc")).toBe("/Home/Library/Machines/vms/abc/snapshot");
+});
+
+test("isVmRecord accepts a full record and rejects junk", () => {
+  expect(
+    isVmRecord({
+      id: "x",
+      name: "N",
+      backendId: "v86",
+      profileId: "freedos",
+      createdAt: 1,
+      lastBootedAt: null,
+    }),
+  ).toBe(true);
+  expect(isVmRecord({ id: "x", name: "N" })).toBe(false);
+  expect(isVmRecord(null)).toBe(false);
 });

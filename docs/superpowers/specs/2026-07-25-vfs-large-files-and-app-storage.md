@@ -1,7 +1,7 @@
 # VFS incremental writes, Machines persistent disks, and app storage hygiene
 
 **Date:** 2026-07-25  
-**Status:** IN PROGRESS — Phase 1 (`openWrite`) landing; later phases still draft  
+**Status:** IN PROGRESS — Phase 1 done (#754); Phase 2 (VM store → VFS) in flight  
 **Related:** Machines persistent disks (conversation), image-store (#605 / #611),
 no-DOM / capability hosts (#627)
 
@@ -28,7 +28,7 @@ no-DOM / capability hosts (#627)
 | ------ | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | L1     | VFS grows **one logical file** via incremental write (`openWrite`), not app-level `seg-*.bin` trees.                         | **Yes**                                      |
 | L2     | ~~`writeLarge` with visible segment dirs~~ — **rejected**. Chromium already handles huge Blobs; we want POSIX-shaped append. | **Rejected**                                 |
-| L3     | Machines base images, per-VM disk overlays, and RAM snapshots all live under VFS (`/Home/Library/Machines/…`).               | **Yes** (images done; disks/snapshots later) |
+| L3     | Machines base images, per-VM disk overlays, and RAM snapshots all live under VFS (`/Home/Library/Machines/…`).               | **Yes** (images + VM meta/snapshots; disks later) |
 | L4     | Disk persistence ≠ save-state.                                                                                               | **Yes**                                      |
 | L5–L10 | App storage hygiene (no app IDB / raw Web Storage) — unchanged intent; phased later.                                         | **Defer**                                    |
 
@@ -71,11 +71,21 @@ are ignored and re-downloaded into `disk.img`.
 
 | Phase | Work                                                                                    |
 | ----- | --------------------------------------------------------------------------------------- |
-| 2     | Machines VM records + snapshots → VFS (`vm.json`, `snapshot` via `openWrite`)           |
+| 2     | Machines VM records + snapshots → VFS (`vm.json` + `snapshot` file; wipe `cb-machines`) |
 | 3     | Prefs hygiene gate (ban raw `localStorage` under `js/apps/`)                            |
 | 4     | Ban app `indexedDB`; Wire partials → `openWrite`; Buzz → service hoist                  |
 | 5     | Persistent disks (`flushDisk`, sparse/random updates — may need `writeAt` / extent API) |
 | 6     | Optional: make ordinary `write({ blob: huge })` "Just Work" with the same internals     |
+
+### Phase 2 layout (this change)
+
+```
+/Home/Library/Machines/vms/<vmId>/
+  vm.json      # VmRecord
+  snapshot     # optional RAM/device save-state Blob (whole-file replace)
+```
+
+Legacy `cb-machines` IndexedDB is deleted on first store access — no migrate.
 
 ### Target Machines layout
 

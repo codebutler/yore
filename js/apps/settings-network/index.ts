@@ -17,8 +17,8 @@ export function create() {
       noMinimize: true,
       noMaximize: true,
       noResize: true,
-      width: 440,
-      height: 600,
+      width: 480,
+      height: 640,
     },
     (chrome) => buildNetworkView(chrome, { requestHide: () => app.hide() }),
     {

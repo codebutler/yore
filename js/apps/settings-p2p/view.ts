@@ -104,7 +104,7 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
   }
 
   function sectionLabel(text: string) {
-    return new Span().opacity(0.7).size(12).text(text);
+    return new Span().opacity(0.7).size(16).text(text);
   }
 
   function uploadRow(row: UploadAuditRow) {
@@ -119,17 +119,17 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
           .flexCol()
           .gap(2)
           .grow()
-          .child(new Bold().text(shortHash(row.sha256)).size(13))
+          .child(new Bold().text(shortHash(row.sha256)).size(16))
           .child(
             new Span()
               .opacity(0.65)
-              .size(11)
+              .size(14)
               .text(
                 `${row.mime} · ${row.size} B · ${row.sourceApp} · ${formatWhen(row.uploadedAt)}` +
                   (deleted ? " · deleted" : ""),
               ),
           )
-          .child(new Span().opacity(0.5).size(10).text(row.server)),
+          .child(new Span().opacity(0.5).size(14).text(row.server)),
       )
       .child(
         new Button(deleted ? "Deleted" : "Delete")
@@ -164,35 +164,35 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
     .gap(12)
     .p(14)
     .child(sectionLabel("Nostr"))
-    .child(new Span().text("Public id (npub)").opacity(0.75).size(12))
-    .child(new Box().child(new Span().bindText(npubHint).size(12)))
-    .child(new Span().text("Relays (NIP-65)").opacity(0.75).size(12))
+    .child(new Span().text("Public id (npub)").opacity(0.75).size(16))
+    .child(new Box().child(new Span().bindText(npubHint).size(16)))
+    .child(new Span().text("Relays (NIP-65)").opacity(0.75).size(16))
     .child(
       new Span()
         .opacity(0.65)
-        .size(11)
+        .size(14)
         .text("Bootstrap + published kind 10002 list. One wss:// URL per line."),
     )
     .child(relaysInput)
     .child(new Button("Save & publish relays").onClick(() => void onSaveRelays()))
-    .child(new Span().text("Blossom servers").opacity(0.75).size(12))
-    .child(new Span().opacity(0.65).size(11).bindText(blossomHint))
-    .child(new Span().text("Blossom uploads").opacity(0.75).size(12))
+    .child(new Span().text("Blossom servers").opacity(0.75).size(16))
+    .child(new Span().opacity(0.65).size(14).bindText(blossomHint))
+    .child(new Span().text("Blossom uploads").opacity(0.75).size(16))
     .child(
       new Span()
         .opacity(0.75)
-        .size(12)
+        .size(16)
         .text(
           "Audit log of media uploaded from this desktop (Blossom or same-origin fallback). Delete is best-effort per server.",
         ),
     )
     .child(listHost)
-    .child(new Span().opacity(0.7).size(11).bindText(status))
+    .child(new Span().opacity(0.7).size(14).bindText(status))
     .child(sectionLabel("Trystero"))
     .child(
       new Span()
         .opacity(0.65)
-        .size(12)
+        .size(16)
         .text("Live mesh (Buzz, collab, games) settings will appear here later."),
     );
 

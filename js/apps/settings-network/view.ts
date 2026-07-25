@@ -130,7 +130,7 @@ class IpInput {
       .focusWithin((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
     this.octets = [0, 1, 2, 3].map((i) =>
       new Input({ bare: true })
-        .size(12)
+        .size(16)
         .color(fg(0.95))
         .bg("transparent")
         .borderNone()
@@ -157,7 +157,7 @@ class IpInput {
     this.octets.forEach((inp, i) => {
       this.root.child(inp);
       if (i < 3) {
-        this.root.child(new Span().size(12).color(fg(0.6)).padY(0).padX(1).noSelect().text("."));
+        this.root.child(new Span().size(16).color(fg(0.6)).padY(0).padX(1).noSelect().text("."));
       }
     });
     this.setValue(initial || "");
@@ -197,7 +197,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const dhcpEndInput = new IpInput("0.0.0.0");
   const ip6Input = new Input()
     .placeholder("fdcb:0:0:2::1")
-    .size(12)
+    .size(16)
     .color(fg(0.95))
     .bg("var(--bg-input)")
     .border(accent(0.4))
@@ -208,7 +208,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
   const prefix6Input = new Input()
     .placeholder("64")
-    .size(12)
+    .size(16)
     .color(fg(0.95))
     .bg("var(--bg-input)")
     .border(accent(0.4))
@@ -232,7 +232,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .m(0)
       .flexCol()
       .gap(4)
-      .child(new Legend().size(11).color(fg(0.7)).padY(0).padX(4).text(caption));
+      .child(new Legend().size(14).color(fg(0.7)).padY(0).padX(4).text(caption));
   }
 
   /** Checkbox row used for router features (DHCP server, RA). */
@@ -242,7 +242,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .gap(7)
       .cursor("pointer")
       .child(box)
-      .child(new Span().size(12).text(label));
+      .child(new Span().size(16).text(label));
   }
 
   /** Two-column aligned-rows grid. */
@@ -252,8 +252,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     for (const [labelText, inputW] of rows) {
       // Grid's implicit column-stretch (the classic layout) has no flexbox
       // equivalent by default — grow() reproduces it explicitly.
-      const row = new FormRow(labelText, inputW.grow(), { labelWidth: 160, gap: 6 });
-      row.labelWidget.size(12).color(fg(0.8)).nowrap();
+      const row = new FormRow(labelText, inputW.grow(), { labelWidth: 180, gap: 6 });
+      row.labelWidget.size(16).color(fg(0.8)).nowrap();
       grid.child(row);
     }
     return grid;
@@ -261,7 +261,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   // The standard tinted secondary face (Button.tint()).
   function snBtn(label: string, onClick: () => void): Button {
-    return new Button(label).tint().nowrap().onClick(onClick);
+    // tint() defaults to 13px; match the panel body (14) so footer actions
+    // aren't a step smaller than the form they confirm.
+    return new Button(label).tint().size(16).nowrap().onClick(onClick);
   }
 
   // ── widget ↔ form-field marshaling ──
@@ -400,7 +402,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .rows(3)
     .spellcheck(false)
     .placeholder("gateway.internal=10.0.2.1")
-    .size(12)
+    .size(16)
     .color(fg(0.95))
     .bg(accent(0.06))
     .border(accent(0.3))
@@ -428,7 +430,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     (p) =>
       p === PORTS_EMPTY
         ? new Span()
-            .size(12)
+            .size(16)
             .opacity(0.55)
             .italic()
             .bindText(
@@ -437,7 +439,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         : new Box()
             .flexRow()
             .gap(5)
-            .size(12)
+            .size(16)
             .padY(1)
             .padX(3)
             .child(new Icon("server").w(14).h(14).opacity(0.7))
@@ -447,7 +449,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             // old silent no-network.
             .child(
               new Span()
-                .size(11)
+                .size(14)
                 .italic()
                 .opacity(0.65)
                 .text(p.waiting ? "— waiting for a network slot" : ""),
@@ -468,7 +470,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     (svc) =>
       svc === SERVICES_EMPTY
         ? new Span()
-            .size(12)
+            .size(16)
             .opacity(0.55)
             .italic()
             .bindText(
@@ -479,7 +481,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         : new Box()
             .flexRow()
             .gap(5)
-            .size(12)
+            .size(16)
             .padY(1)
             .padX(3)
             .child(new Icon("cloud-server").w(14).h(14).opacity(0.7))
@@ -487,7 +489,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .child(new Span().opacity(0.65).text(`gateway :${svc.port}`))
             .child(
               new Span()
-                .size(11)
+                .size(14)
                 .italic()
                 .color(svc.listening ? accent(0.9) : fg(0.5))
                 .text(svc.listening ? "listening" : "not listening"),
@@ -504,7 +506,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   // Wrapping text (not a single-line input) so the full name-<key>.zone URL
   // stays readable; Copy owns the clipboard path.
   const nodeUrlLabel = new Span()
-    .size(12)
+    .size(16)
     .grow()
     .minW(0)
     .wordBreak("break-all")
@@ -612,14 +614,14 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const leasesTable = new Table()
     .wFull()
     .borderCollapse()
-    .size(12)
+    .size(16)
     .child(
       new TableHead().child(
         new TableRow().children(
           ["IP", "MAC", "Hostname"].map((col) =>
             new TableHeaderCell()
               .align("left")
-              .size(11)
+              .size(14)
               .opacity(0.6)
               .weight(400)
               .borderBottom(accent(0.2))
@@ -652,7 +654,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             ["End address:", dhcpEndInput.root],
           ]),
         )
-        .child(new Label().size(11).opacity(0.6).mT(4).text("Leases"))
+        .child(new Label().size(14).opacity(0.6).mT(4).text("Leases"))
         .child(leasesTable),
     )
     .child(
@@ -660,7 +662,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .child(checkRow(raCheck, "Enable Router Advertisements"))
         .child(
           new Span()
-            .size(11)
+            .size(14)
             .color(fg(0.55))
             .mT(2)
             .text(
@@ -672,12 +674,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .child(
       groupBox("Host services")
         .child(servicesList)
-        .child(new Label().size(11).opacity(0.6).mT(4).text("Ports"))
+        .child(new Label().size(14).opacity(0.6).mT(4).text("Ports"))
         .child(portsList),
     )
     .child(
       groupBox("P2P proxy")
-        .child(new Label().size(11).opacity(0.6).text("This node"))
+        .child(new Label().size(14).opacity(0.6).text("This node"))
         .child(
           new Box()
             .flexRow()
@@ -686,7 +688,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .child(nodeUrlLabel)
             .child(copyNodeBtn.flexNone()),
         )
-        .child(new Span().size(11).color(fg(0.55)).mT(2).bindText(nodeUrlHint)),
+        .child(new Span().size(14).color(fg(0.55)).mT(2).bindText(nodeUrlHint)),
     );
 
   // ── Internet tab (wan0 Wisp uplink) ──
@@ -793,7 +795,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .child(new Dot(8).bindColor(computed(() => (udpCap.get().ok ? success(1) : warn(1)))))
             .child(
               new Span()
-                .size(11)
+                .size(14)
                 .color(fg(0.7))
                 .bindText(computed(() => udpCap.get().text)),
             ),
@@ -807,7 +809,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         )
         .child(
           new Span()
-            .size(11)
+            .size(14)
             .color(fg(0.6))
             .mT(2)
             .bindText(providerNote)
@@ -815,7 +817,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         )
         .child(
           new Notice("info")
-            .size(11)
+            .size(14)
             .padY(4)
             .padX(8)
             .mT(2)
@@ -832,11 +834,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .gap(7)
             .items("center")
             .child(new Dot(9).bindColor(wanDotColor))
-            .child(new Span().size(12).color(fg(0.85)).bindText(wanStatusText)),
+            .child(new Span().size(16).color(fg(0.85)).bindText(wanStatusText)),
         )
         .child(
           new Span()
-            .size(11)
+            .size(14)
             .color(accent(0.9))
             .mT(2)
             .bindText(wanError)
@@ -859,7 +861,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       // left + tint); size/padding/grow stay per-caller layout overrides.
       new Notice("info")
         .color(accent(1))
-        .size(11)
+        .size(14)
         .padY(2)
         .padX(6)
         .grow()
@@ -869,7 +871,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(
       new Span()
-        .size(11)
+        .size(14)
         .opacity(0.75)
         .color(accent(0.9))
         .grow()
@@ -909,7 +911,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .title("TCP/IP")
     .fill()
     .clip()
-    .size(13)
+    .size(16)
     .color(fg(0.9))
     .child(
       new Tabs(

@@ -58,6 +58,15 @@ sheets can reuse it later without reinventing the 63-octet label truncate.
 
 ![After: This node URL with Copy button](./assets/p2p-proxy-node-url/after.png)
 
+## Type scale, while we were here
+
+Same glance: the panel body was hand-set to 11–12px. Toolkit inputs default
+to 16. VT323 at 12 reads as a footnote. Settings apps (TCP/IP, Sharing, P2P,
+Speech, Screensaver) now use body **16** / secondary **14**, matching the
+rest of the desktop — and TCP/IP grew to 480×640 so the form still fits.
+
+![TCP/IP General at the new type scale](./assets/p2p-proxy-node-url/general-type.png)
+
 ## Lessons
 
 1. **Status ≠ product.** A bindings dump is a great debug view and a terrible
@@ -66,3 +75,5 @@ sheets can reuse it later without reinventing the 63-octet label truncate.
    `cb.vnet.cb6Debug` logs, not next to a Copy button.
 3. **Put URL minting in the shared leaf.** Settings and a future share sheet
    should call the same `formatProxyNodeUrl`, not each invent label rules.
+4. **Don't shrink below the toolkit.** A compact XP homage that overrides
+   every `.size(16)` input to 12 just makes the control panel hard to read.

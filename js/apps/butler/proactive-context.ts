@@ -69,8 +69,8 @@ export function buildProactiveUserContent(ctx: AwarenessSnapshot): string {
 /** Min trimmed chars before we spend a local-model turn on the buffer. */
 export const MODEL_DOC_MIN_CHARS = 15;
 
-/** Idle before asking the model about a focused document. */
-export const MODEL_DOC_IDLE_MS = 5_000;
+/** Idle before asking the model about a focused document (aligned with gate). */
+export const MODEL_DOC_IDLE_MS = 3_000;
 
 /** True when the focused document is meaty enough to bother the model. */
 export function shouldAskModel(ctx: AwarenessSnapshot): boolean {

@@ -21,7 +21,10 @@ import {
 
 const GLOBAL_COOLDOWN_MS = 8 * 60_000;
 const MODEL_BUDGET_PER_HOUR = 6;
+/** After we actually showed a model tip. */
 const MODEL_COOLDOWN_MS = 10 * 60_000;
+/** After the model said silent — short, so a later edit can ask again. */
+const MODEL_SILENT_COOLDOWN_MS = 45_000;
 
 export type ProactiveDeps = {
   getMode: () => ProactiveMode;
@@ -84,6 +87,8 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
   let inFlight = false;
   let disposed = false;
   const tipLastFire = new Map<string, number>();
+  /** Cooldown length last applied per tip id (so silent can be shorter). */
+  const tipCooldownFor = new Map<string, number>();
   const modelCalls: number[] = [];
 
   let lastGateLog = "";
@@ -105,12 +110,21 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
     return true;
   }
 
-  function tipCooldownOk(id: string, at: number): boolean {
+  function tipCooldownMs(id: string): number {
+    if (tipCooldownFor.has(id)) return tipCooldownFor.get(id)!;
     const canned = CANNED_TIPS.find((t) => t.id === id);
-    const cd =
-      id === "model-doc-suggest" ? MODEL_COOLDOWN_MS : (canned?.cooldownMs ?? GLOBAL_COOLDOWN_MS);
+    if (id === "model-doc-suggest") return MODEL_COOLDOWN_MS;
+    return canned?.cooldownMs ?? GLOBAL_COOLDOWN_MS;
+  }
+
+  function tipCooldownOk(id: string, at: number): boolean {
     const last = tipLastFire.get(id) ?? 0;
-    return at - last >= cd;
+    return at - last >= tipCooldownMs(id);
+  }
+
+  function tipCooldownRemaining(id: string, at: number): number {
+    const last = tipLastFire.get(id) ?? 0;
+    return Math.max(0, tipCooldownMs(id) - (at - last));
   }
 
   async function evaluate(ctx: AwarenessSnapshot): Promise<void> {
@@ -178,14 +192,18 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
       return;
     }
 
-    const wantModel =
-      mode === "tips" &&
-      deps.isModelLoaded() &&
-      shouldAskModel(ctx) &&
-      !deps.isDismissed("model-doc-suggest") &&
-      tipCooldownOk("model-doc-suggest", Date.now());
+    const at = Date.now();
+    const ask = shouldAskModel(ctx);
+    const loaded = deps.isModelLoaded();
+    const dismissed = deps.isDismissed("model-doc-suggest");
+    const coolLeft = tipCooldownRemaining("model-doc-suggest", at);
+    const wantModel = mode === "tips" && loaded && ask && !dismissed && coolLeft === 0;
 
-    if (wantModel && recordModelCall(Date.now())) {
+    if (wantModel) {
+      if (!recordModelCall(at)) {
+        deps.dbg("gate", "ok-no-tip", { why: "model-budget", idleMs: ctx.idleMs });
+        return;
+      }
       inFlight = true;
       try {
         deps.dbg("model-turn", { app: ctx.document?.appId, chars: ctx.document?.text.length });
@@ -195,11 +213,13 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
         );
         const parsed = parseProactiveReply(raw);
         if (parsed.kind === "tip") {
+          tipCooldownFor.set("model-doc-suggest", MODEL_COOLDOWN_MS);
           await fire(parsed.tip, mode);
         } else {
           deps.dbg("model-result", parsed.kind === "silent" ? "silent" : parsed.reason);
-          // Count as a soft fire so we don't hammer the GPU on SILENT loops.
+          // Short cooldown only — a later edit should be allowed to ask again.
           tipLastFire.set("model-doc-suggest", Date.now());
+          tipCooldownFor.set("model-doc-suggest", MODEL_SILENT_COOLDOWN_MS);
         }
       } catch (e) {
         deps.dbg("model-error", e);
@@ -209,17 +229,30 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
       return;
     }
 
-    const noTipSig = `ok-no-tip:${ctx.focus?.appId}:${ctx.document?.appId}:${deps.isModelLoaded()}:${shouldAskModel(ctx)}`;
+    const why = !ask
+      ? ctx.idleMs < 3_000
+        ? "shouldAsk-idle"
+        : "shouldAsk-other"
+      : !loaded
+        ? "model-cold"
+        : dismissed
+          ? "dismissed"
+          : coolLeft > 0
+            ? "model-cooldown"
+            : "no-match";
+    const noTipSig = `ok-no-tip:${why}:${coolLeft}:${ctx.document?.text.trim().length}`;
     if (noTipSig !== lastGateLog) {
       lastGateLog = noTipSig;
       deps.dbg("gate", "ok-no-tip", {
+        why,
         idleMs: ctx.idleMs,
         mode,
         focus: ctx.focus?.appId ?? null,
         docApp: ctx.document?.appId ?? null,
         docChars: ctx.document?.text.trim().length ?? 0,
-        model: deps.isModelLoaded(),
-        shouldAsk: shouldAskModel(ctx),
+        model: loaded,
+        shouldAsk: ask,
+        cooldownMs: coolLeft,
       });
     }
   }
@@ -229,6 +262,10 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
     const at = Date.now();
     lastFireAt = at;
     tipLastFire.set(tip.id, at);
+    if (!tipCooldownFor.has(tip.id)) {
+      const canned = CANNED_TIPS.find((t) => t.id === tip.id);
+      tipCooldownFor.set(tip.id, canned?.cooldownMs ?? MODEL_COOLDOWN_MS);
+    }
     pending = tip;
     deps.dbg("fire", tip.id, tip.text);
     try {

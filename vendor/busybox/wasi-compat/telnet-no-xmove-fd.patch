@@ -1,0 +1,23 @@
+--- a/networking/telnet.c
++++ b/networking/telnet.c
+@@ -111,7 +111,10 @@
+ 
+ typedef unsigned char byte;
+ 
+-enum { netfd = 3 };
++/* WASI/cb_net: sockets live in a high fd range (≥ SOCK_FD_BASE). telnet used
++ * to xmove_fd() the connected socket onto fixed fd 3 so poll/read stay simple,
++ * but dup2 can't alias a bridged socket onto a WASI file fd — keep the real fd. */
++static int netfd = -1;
+ 
+ struct globals {
+ 	int	iaclen; /* could even use byte, but it's a loss on x86 */
+@@ -654,7 +657,7 @@
+ 	if (*argv) /* extra params?? */
+ 		bb_show_usage();
+ 
+-	xmove_fd(create_and_connect_stream_or_die(host, port), netfd);
++	netfd = create_and_connect_stream_or_die(host, port);
+ 	printf("Connected to %s\n", host);
+ 
+ 	setsockopt_keepalive(netfd);

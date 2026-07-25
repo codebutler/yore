@@ -2,9 +2,12 @@
 # Build two wasm32-wasi multicall binaries from BusyBox 1.36.1, the terminal's
 # Phase-3 tools (#91), each dispatched on argv (`busybox grep …`) like
 # coreutils.wasm:
-#   - busybox.wasm — grep / sed / awk (the text tools, item #1)
+#   - busybox.wasm — grep / sed / awk / vi / telnet (text tools + telnet client).
+#                    telnet links the shared cb_net.c bridge (curl-wasi) so
+#                    BSD sockets become cb.sock_* futex ops → vnet.
 #   - sh.wasm      — ash (a real shell, item #2). REPL/builtins/arith/functions
 #                    work; external commands need the cb_spawn host bridge (M2).
+#                    (SSH is NOT a busybox applet — see vendor/ssh-client/.)
 #
 # Self-contained-WASM subvendor (doom/wren/coreutils pattern): no build.json, so
 # vendor/build.sh skips it; the committed .wasm files run as-is. You only need
@@ -133,18 +136,21 @@ set_config() {  # apply CONFIG_X=y for each arg
   for sym in "$@"; do sed -i "s/^# CONFIG_${sym} is not set/CONFIG_${sym}=y/" .config; done
 }
 
-# === busybox.wasm — grep / sed / awk / vi (shell patched out) ================
-log "configuring busybox.wasm (grep/sed/awk/vi)"
+# === busybox.wasm — grep / sed / awk / vi / telnet (shell patched out) =======
+log "configuring busybox.wasm (grep/sed/awk/vi/telnet)"
 cp "$WORK/Config.src.orig" shell/Config.src
 sed -i 's/^\tdefault SH_IS_ASH/\tdefault SH_IS_NONE/' shell/Config.src
 # vi: force the status-line redraw on the no-SIGWINCH resize path (#119).
 # vi.c isn't compiled into sh.wasm, so this can't move the ash binary.
 patch -p1 < "$COMPAT/vi-win-resize.patch"
+# telnet: keep the cb_net socket fd (don't xmove_fd onto fixed fd 3 — WASI
+# dup2 can't alias a bridged socket onto a file-fd slot).
+patch -p1 < "$COMPAT/telnet-no-xmove-fd.patch"
 sed -i '/^[[:space:]]*select SHELL_ASH/d; /^[[:space:]]*select SHELL_HUSH/d' shell/Config.src
 make mrproper >/dev/null 2>&1
 make allnoconfig HOSTCC=gcc >/dev/null
-# pass 1: turn the applets on so VI's sub-features expand into .config
-set_config AWK SED GREP VI LFS
+# pass 1: turn the applets on so VI/TELNET sub-features expand into .config
+set_config AWK SED GREP VI TELNET LFS
 sed -i 's|^CONFIG_EXTRA_LDLIBS=.*|CONFIG_EXTRA_LDLIBS=""|' .config
 # `yes "" | oldconfig` (not silentoldconfig): VI introduces new sub-feature
 # symbols and busybox's silentoldconfig PROMPTS for them (dies on redirected
@@ -156,15 +162,37 @@ sed -i 's|^CONFIG_EXTRA_LDLIBS=.*|CONFIG_EXTRA_LDLIBS=""|' .config
 # and reflows, the explicit no-SIGWINCH path in vi.c). WIN_RESIZE routes that
 # re-query through ioctl(TIOCGWINSZ) → the cb.get_winsize host import in
 # wasi_vi_stubs.c, so resize-mid-edit reflows live (#119).
+# Telnet: pass TERM/USER + window size (NAWS) so the shell-server telnetd and
+# other servers get a usable session. IPv6 stays off — the cb_net bridge is
+# IPv4-only (same as curl.wasm).
 set_config FEATURE_VI_COLON FEATURE_VI_SEARCH FEATURE_VI_YANKMARK FEATURE_VI_DOT_CMD \
-  FEATURE_VI_WIN_RESIZE
+  FEATURE_VI_WIN_RESIZE FEATURE_TELNET_TTYPE FEATURE_TELNET_AUTOLOGIN FEATURE_TELNET_WIDTH
+# Force IPv6 off even if oldconfig defaulted it on with TELNET.
+sed -i 's/^CONFIG_FEATURE_IPV6=y/# CONFIG_FEATURE_IPV6 is not set/' .config
 ( set +o pipefail; yes "" | make oldconfig HOSTCC=gcc >/dev/null )
 grep -q '^CONFIG_SHELL_ASH=y' .config && die "ash leaked into busybox.wasm"
 grep -q '^CONFIG_VI=y' .config || die "vi not enabled for busybox.wasm"
+grep -q '^CONFIG_TELNET=y' .config || die "telnet not enabled for busybox.wasm"
 log "building busybox.wasm"
-# busybox.wasm links the termios stubs (wasi_sh_stubs.o) + the vi poll shim,
-# for vi's raw mode. (sh.wasm does NOT get wasi_vi_stubs.o → ash binary unchanged.)
-build_wasm "$HERE/busybox.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/wasi_vi_stubs.o"
+# cb_net.c: BSD-sockets → cb.sock_* bridge (shared with curl-wasi). SOCK_FD_BASE
+# 700 avoids the ash dup-slot range (500..519) also linked via wasi_sh_stubs.o.
+# --wrap redirects socket/read/write/poll/… to the bridge; vi's poll/ioctl
+# become __real_* and still service stdin / TIOCGWINSZ.
+CB_NET_SRC="$HERE/../curl-wasi/wasi-compat/cb_net.c"
+[ -f "$CB_NET_SRC" ] || die "missing $CB_NET_SRC (shared net bridge)"
+CURL_EXTRA="$HERE/../curl-wasi/wasi-compat/curl_extra.h"
+"$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
+  -include "$COMPAT/wasi_extra.h" -include "$CURL_EXTRA" -DSOCK_FD_BASE=700 \
+  -O2 -c "$CB_NET_SRC" -o "$WORK/cb_net.o"
+WRAP_SYMS=(socket connect bind send recv sendto recvfrom read write close poll select fcntl ioctl \
+  setsockopt getsockopt getpeername getsockname shutdown getaddrinfo freeaddrinfo getnameinfo)
+WRAP_FLAGS=()
+for s in "${WRAP_SYMS[@]}"; do WRAP_FLAGS+=("-Wl,--wrap=$s"); done
+# busybox.wasm links the termios stubs (wasi_sh_stubs.o) + the vi poll shim +
+# the net bridge. (sh.wasm does NOT get wasi_vi_stubs.o / cb_net.o → ash
+# binary stays free of the net import surface.)
+build_wasm "$HERE/busybox.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/wasi_vi_stubs.o" \
+  "$WORK/cb_net.o" "${WRAP_FLAGS[@]}"
 
 # === sh.wasm — ash (a real shell) ============================================
 log "configuring sh.wasm (ash)"
@@ -195,15 +223,15 @@ log "building sh.wasm"
 build_wasm "$HERE/sh.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/cb_spawn.o"
 
 cp "$SRC/LICENSE" "$HERE/LICENSE"
-printf '["awk","grep","sed","vi"]\n' > "$HERE/applets.json"
+printf '["awk","grep","sed","telnet","vi"]\n' > "$HERE/applets.json"
 
-# sanity: busybox.wasm is wasi-only EXCEPT cb.poll_stdin (vi's ESC-lookahead
-# readability probe, #112) and cb.get_winsize (vi's live TIOCGWINSZ, #119);
-# sh.wasm additionally imports the cb.spawn* bridge (M2/M2b/M3 #91 option B).
-# M3: cb.spawn_redirect (redirections) + cb.spawn_capture ($(external)) are also expected.
+# sanity: busybox.wasm imports wasi_snapshot_preview1 + cb.poll_stdin /
+# cb.get_winsize (vi) + the cb.sock_* net bridge (telnet). sh.wasm additionally
+# imports the cb.spawn* bridge (M2/M2b/M3 #91 option B).
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
-  const allowed=["poll_stdin","get_winsize"];
+  const allowed=["poll_stdin","get_winsize",
+    "sock_connect","sock_send","sock_recv","sock_close","sock_poll","sock_resolve"];
   const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="cb"&&allowed.includes(i.name)));
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
   const cbNames=WebAssembly.Module.imports(m).filter(i=>i.module==="cb").map(i=>i.name);

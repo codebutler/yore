@@ -107,8 +107,8 @@ behaves exactly as upstream (verified — existing v86 profiles boot unchanged).
 
 ### `patches/pc-vmware-backdoor-cpl3.patch`
 
-Two small seams so the official VMware Tools Windows installer can detect the
-guest as a VMware VM (needed for absolute mouse / `vmmouse.sys` install):
+Seams so official VMware Tools can install **and** absolute mouse actually
+tracks under Machines (which disables v86's DOM MouseAdapter):
 
 1. **`src/rust/cpu/cpu.rs`** — `test_privileges_for_io` returns true for ports
    `0x5658` / `0x5659` when `VMWARE_HYPERVISOR_PORT` is set, matching real
@@ -117,11 +117,16 @@ guest as a VMware VM (needed for absolute mouse / `vmmouse.sys` install):
    virtual machine." (Kernel `vmmouse.sys` already works at CPL0.)
 2. **`src/vmware.js`** — `GETVERSION` sets `ECX = 4` (Workstation product type)
    alongside the magic in `EBX`, matching open-vm-tools / QEMU's vmport ABI.
+3. **`src/vmware.js` + `src/ps2.js`** — on every absolute/relative queue push
+   (including coalesced overwrites), emit `mouse-ps2-notify` so PS/2 raises
+   IRQ12 with a zero-motion packet. Guest `vmmouse` wakes on that IRQ and reads
+   the backdoor queue (same idea as QEMU's `i8042_isa_mouse_fake_event`). Stock
+   MouseAdapter also sent `mouse-delta` on every move, which raised IRQ12 as a
+   side effect; Machines only forwards `mouse-absolute`, so without this notify
+   the guest cursor only updated on clicks.
 
-This does **not** implement GuestRPC / high-bandwidth port `0x5659` messaging
-— only the privilege + version probe the installer needs. Full Tools services
-(shared folders, clipboard via Tools) still won't work; absolute mouse will
-once the pointing-device driver is installed.
+This does **not** implement GuestRPC / high-bandwidth port `0x5659` messaging.
+Full Tools services (shared folders, clipboard via Tools) still won't work.
 
 ## pc-side consumers
 

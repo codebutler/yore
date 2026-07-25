@@ -73,5 +73,23 @@ With this build: Insert VMware Tools… → run the installer → it should get 
 the VM check. Install at least the mouse driver, then the host should log
 `vmmouse absolute → true` and drop pointer lock.
 
+If the installer asks for `i8042prt.sys`, point it at
+`C:\WINDOWS\system32\drivers` — that is Windows' own PS/2 port driver, not a
+VMware file.
+
+## The second bug: moves only on click
+
+Once Tools installed, the cursor barely moved unless you held a button — classic
+"queue fills, nothing wakes the guest." `vmmouse` still expects a **PS/2 IRQ12**
+on every sample; it ignores the PS/2 bytes and reads absolute coords from the
+backdoor. Stock v86's DOM MouseAdapter raised that IRQ as a side effect of also
+sending `mouse-delta`. Machines disables that adapter and only posts
+`mouse-absolute`, so no IRQ fired until a click produced a PS/2 packet.
+
+QEMU's answer is `i8042_isa_mouse_fake_event`. Ours is `mouse-ps2-notify`: a
+zero-motion PS/2 packet emitted from every VMware queue push (including
+coalesced overwrites). After that, absolute tracking is smooth without holding
+the button.
+
 Caveat we already knew: full Tools services need GuestRPC (`0x5659` messaging),
 which v86 still doesn't implement. Mouse is the goal; the rest can wait.

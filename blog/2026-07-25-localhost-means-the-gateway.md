@@ -66,6 +66,15 @@ Flynn's default ~10s ULP timeout), rejects with a clear error, and
 best-effort cancels a late duplex so it doesn't leak. The guest gets
 `meOpenFailed` instead of a permanent freeze.
 
+## Bonus bug: telnetd waited on the lobby
+
+While driving Flynn’s Connect dialog, Settings showed “Remote shell on” and
+still nothing answered `:23`. `bootstrap.start()` awaited `lobby.start()`
+(Trystero) *before* binding telnet/ssh whenever the network was already
+online. A hung lobby left the UI claiming serving was on while the listener
+never started. Local vnet daemons don’t need P2P — start them first; lobby
+is best-effort in the background.
+
 ## What to dial
 
 With **Allow remote shell** on and the virtual LAN up:
@@ -76,6 +85,15 @@ With **Allow remote shell** on and the virtual LAN up:
 
 If remote shell is off, expect a failed connect (now within ~15s), not a
 wedged Finder.
+
+## Flynn UI status (honest)
+
+`hostConnect` → telnetd → ash is green. Flynn’s Connect dialog *does* open
+a session on `vnet:23` (`listSessions` shows telnet peers), but the window
+ends **Disconnected** with an `executor.wasm` **memory access out of
+bounds** — so MacTCP/Flynn still isn’t an interactive shell yet. That’s a
+separate crash on the guest side of the ring, not the routing rewrite.
+
 
 ## Lessons
 

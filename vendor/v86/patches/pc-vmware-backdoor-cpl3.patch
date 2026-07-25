@@ -1,41 +1,48 @@
 diff --git a/src/ps2.js b/src/ps2.js
-index 6c8d1353..7c9e3c28 100644
+index 6c8d1353..4b1f3795 100644
 --- a/src/ps2.js
 +++ b/src/ps2.js
-@@ -39,6 +39,33 @@ export function PS2(cpu, bus)
-         this.mouse_send_delta(data[0], data[1]);
-     }, this);
+@@ -335,6 +335,40 @@ PS2.prototype.mouse_send_delta = function(delta_x, delta_y)
+     }
+ };
  
-+    // Wake guest vmmouse drivers via IRQ12 (QEMU's ps2_mouse_fake_event).
-+    // A zero-motion packet is a no-op in mouse_send_delta and is ignored by
-+    // some guests; match QEMU by nudging dx+=1. If the aux buffer already has
-+    // unread bytes, just re-pulse IRQ12 — do NOT flood the buffer (unread
-+    // bytes stick next_byte_is_ready and silently drop later IRQs).
-+    this.bus.register("mouse-ps2-notify", function()
++/**
++ * Wake guest vmmouse drivers via IRQ12 (QEMU's ps2_mouse_fake_event /
++ * i8042_isa_mouse_fake_event). Called DIRECTLY from VMwareMouse — must not go
++ * through bus.send: v86's BusConnector delivers only to the paired half, and
++ * both PS2 and VMwareMouse sit on the emulator-side bus, so a same-side
++ * bus.send never reaches this device (the previous mouse-ps2-notify path was
++ * a silent no-op).
++ *
++ * Windows VMware Tools often leaves PS/2 data reporting / stream disabled once
++ * vmmouse.sys owns the device; mouse_send_delta is then a no-op. Pulse IRQ12 at
++ * the PIC without stuffing bytes in that case — unread aux bytes stick
++ * next_byte_is_ready and wedge raise_irq for keyboard and mouse.
++ */
++PS2.prototype.mouse_fake_event = function()
++{
++    if(!this.have_mouse)
 +    {
-+        if(!this.have_mouse || !this.use_mouse)
-+        {
-+            return;
-+        }
-+        if(this.mouse_buffer.length)
-+        {
-+            this.mouse_irq();
-+            return;
-+        }
-+        if(!this.mouse_stream_active())
-+        {
-+            // Stream disabled (command_register bit5 / enable_mouse_stream) —
-+            // still pulse IRQ12 so a filter driver can wake and read the
-+            // VMware backdoor queue.
-+            this.mouse_irq();
-+            return;
-+        }
++        return;
++    }
++    if(this.mouse_buffer.length)
++    {
++        this.mouse_irq();
++        return;
++    }
++    if(this.use_mouse && this.mouse_stream_active())
++    {
++        // QEMU nudges dx+=1; a zero-motion packet is a no-op in mouse_send_delta.
 +        this.mouse_send_delta(1, 0);
-+    }, this);
++        return;
++    }
++    this.cpu.device_lower_irq(12);
++    this.cpu.device_raise_irq(12);
++};
 +
-     this.bus.register("mouse-wheel", function(data)
-     {
-         if(!this.have_mouse || !this.use_mouse || !this.mouse_stream_active())
+ PS2.prototype.mouse_send_click = function(left, middle, right)
+ {
+     if(!this.have_mouse || !this.use_mouse)
 diff --git a/src/rust/cpu/cpu.rs b/src/rust/cpu/cpu.rs
 index 19f79b08..7681b60f 100644
 --- a/src/rust/cpu/cpu.rs
@@ -57,27 +64,47 @@ index 19f79b08..7681b60f 100644
          if !*tss_size_32 {
              dbg_log!("#GP for port io, 16-bit TSS  port={:x} size={}", port, size);
 diff --git a/src/vmware.js b/src/vmware.js
-index 28d6a39b..0fc654d8 100644
+index 28d6a39b..99e5a129 100644
 --- a/src/vmware.js
 +++ b/src/vmware.js
-@@ -172,6 +172,8 @@ VMwareMouse.prototype.push_absolute = function(wheel, move_only)
+@@ -156,6 +156,19 @@ export function VMwareMouse(cpu, bus)
+     cpu.io.register_write(VMWARE_PORT, this, nop, nop, nop);
+ }
+ 
++/**
++ * Pulse PS/2 IRQ12 so the guest vmmouse driver wakes and drains this queue.
++ * Direct device call — see PS2.prototype.mouse_fake_event.
++ */
++VMwareMouse.prototype.notify_ps2 = function()
++{
++    const ps2 = this.cpu.devices.ps2;
++    if(ps2 && ps2.mouse_fake_event)
++    {
++        ps2.mouse_fake_event();
++    }
++};
++
+ VMwareMouse.prototype.push_absolute = function(wheel, move_only)
+ {
+     if(!this.enabled || !this.absolute || this.last_x < 0)
+@@ -172,6 +185,8 @@ VMwareMouse.prototype.push_absolute = function(wheel, move_only)
      {
          this.queue[this.queue.length - 3] = this.last_x;
          this.queue[this.queue.length - 2] = this.last_y;
 +        // Still wake the guest — coalescing must not drop the IRQ.
-+        this.bus.send("mouse-ps2-notify");
++        this.notify_ps2();
          return;
      }
      this.push_packet(this.buttons, this.last_x, this.last_y, wheel, move_only);
-@@ -193,6 +195,7 @@ VMwareMouse.prototype.push_relative = function(dx, dy, wheel, move_only)
+@@ -193,6 +208,7 @@ VMwareMouse.prototype.push_relative = function(dx, dy, wheel, move_only)
      {
          this.queue[this.queue.length - 3] += dx;
          this.queue[this.queue.length - 2] += dy;
-+        this.bus.send("mouse-ps2-notify");
++        this.notify_ps2();
          return;
      }
      this.push_packet(this.buttons | RELATIVE_PACKET, dx, dy, wheel, move_only);
-@@ -209,6 +212,11 @@ VMwareMouse.prototype.push_packet = function(status, x, y, wheel, move_only)
+@@ -209,6 +225,11 @@ VMwareMouse.prototype.push_packet = function(status, x, y, wheel, move_only)
      }
      this.queue.push(status, x, y, wheel);
      this.tail_is_move = move_only;
@@ -85,11 +112,11 @@ index 28d6a39b..0fc654d8 100644
 +    // ignore the PS/2 bytes). QEMU does the same via i8042_isa_mouse_fake_event.
 +    // Without a notify, absolute moves never raise IRQ12 when the embedder
 +    // disables v86's DOM MouseAdapter (Machines) — cursor only updates on click.
-+    this.bus.send("mouse-ps2-notify");
++    this.notify_ps2();
  };
  
  VMwareMouse.prototype.port_read32 = function()
-@@ -222,7 +230,11 @@ VMwareMouse.prototype.port_read32 = function()
+@@ -222,7 +243,11 @@ VMwareMouse.prototype.port_read32 = function()
      switch(reg32[REG_ECX] & 0xFFFF)
      {
          case CMD_GETVERSION:

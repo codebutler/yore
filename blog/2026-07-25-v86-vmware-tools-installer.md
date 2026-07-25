@@ -6,9 +6,9 @@ session: https://cursor.com/agents/bc-bfba7c28-cd72-44ac-9168-0e79ed111578
 tags: [machines, v86, vmware, mouse, tools]
 summary: >
   The VMware Tools installer rejected Windows XP under v86 with "should only be
-  installed inside a virtual machine," even though absolute mouse already worked
-  for kernel drivers. The missing piece was ring-3 access to the backdoor port —
-  one privilege check and a GETVERSION product type, then setup.exe can proceed.
+  installed inside a virtual machine." Ring-3 backdoor access fixed that — then
+  the cursor only moved on click because VMware→PS2 wake used bus.send on the
+  wrong bus half. Direct mouse_fake_event is the real fix.
 ---
 
 We already had the hard part of seamless mouse for v86: the host switches to
@@ -86,13 +86,18 @@ backdoor. Stock v86's DOM MouseAdapter raised that IRQ as a side effect of also
 sending `mouse-delta`. Machines disables that adapter and only posts
 `mouse-absolute`, so no IRQ fired until a click produced a PS/2 packet.
 
-QEMU's answer is `ps2_mouse_fake_event` (nudge `dx++`, then sync). Our first
-attempt — a zero-motion PS/2 packet — was a no-op in v86's `mouse_send_delta`
-and easy to ignore. The fix is twofold: (1) `mouse-ps2-notify` now matches QEMU
-(a 1-unit dx, or a re-pulse if the aux buffer is already unread — flooding that
-buffer sticks `next_byte_is_ready` and silently drops later IRQs); (2) the
-Machines host dual-sends `mouse-delta` with every `mouse-absolute`, the same
-pairing stock v86's DOM MouseAdapter always did.
+QEMU's answer is `ps2_mouse_fake_event` (nudge `dx++`, then sync). We first
+tried `bus.send("mouse-ps2-notify")` from the VMware device to PS/2 — and it
+did **nothing**. v86's `BusConnector` only delivers to the *paired* half of the
+bus; both devices sit on the emulator side, so a same-side `send` never reaches
+PS/2. Dual-sending host `mouse-delta` also fails once Tools disables PS/2
+streaming (`mouse_send_delta` becomes a no-op without an active stream).
+
+The fix that actually lands: `VMwareMouse.notify_ps2()` calls
+`ps2.mouse_fake_event()` **directly**. That matches QEMU when the stream is
+live, and pulses IRQ12 at the PIC when it isn't — without stuffing unread aux
+bytes that stick `next_byte_is_ready` and wedge later IRQs. The host still
+dual-sends deltas as belt-and-suspenders.
 
 Caveat we already knew: full Tools services need GuestRPC (`0x5659` messaging),
 which v86 still doesn't implement. Mouse is the goal; the rest can wait.

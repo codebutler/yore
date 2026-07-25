@@ -606,8 +606,9 @@ export const v86Backend: Backend = {
         // Stock v86 MouseAdapter ALWAYS sends mouse-delta alongside mouse-absolute.
         // Guest vmmouse wakes on the resulting PS/2 IRQ12, ignores those bytes,
         // and reads absolute coords from the VMware backdoor. Machines disables
-        // the DOM adapter, so without this dual-send the absolute queue fills
-        // and the guest cursor only updates when a click happens to raise IRQ12.
+        // the DOM adapter, so without this dual-send (and the libv86
+        // mouse_fake_event wake on queue push) the absolute queue fills and the
+        // guest cursor only updates when a click happens to raise IRQ12.
         const dx = ev.movementX;
         const dy = ev.movementY;
         if (++moveCount % 200 === 1) dbg("abs+delta", x, y, "dxy", dx, dy);

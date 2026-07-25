@@ -5,6 +5,7 @@ import {
   answerProxyDns,
   parseProxyDnsName,
   looksLikeProxyZoneName,
+  formatProxyNodeUrl,
 } from "./index.ts";
 import { toIpv6, IDENTITY_NET_FS } from "../cb6-addr.ts";
 
@@ -53,5 +54,26 @@ describe("proxy dns", () => {
   test("zone detection", () => {
     expect(looksLikeProxyZoneName(`x-${KEY}.surf.internal`)).toBe(true);
     expect(looksLikeProxyZoneName("example.com")).toBe(false);
+  });
+
+  test("formatProxyNodeUrl prefers name-key form", () => {
+    expect(formatProxyNodeUrl({ hostname: "Alice", pubkey: KEY, zone: "surf.internal" })).toBe(
+      `http://alice-${KEY}.surf.internal/`,
+    );
+  });
+
+  test("formatProxyNodeUrl falls back to .pk when name empty", () => {
+    expect(formatProxyNodeUrl({ hostname: "  ", pubkey: KEY, zone: "surf.internal" })).toBe(
+      `http://${KEY}.pk.surf.internal/`,
+    );
+  });
+
+  test("formatProxyNodeUrl truncates long hostnames to DNS label limit", () => {
+    const long = "a".repeat(40);
+    const url = formatProxyNodeUrl({ hostname: long, pubkey: KEY, zone: "surf.internal" });
+    const host = new URL(url).hostname;
+    const label = host.slice(0, host.length - ".surf.internal".length);
+    expect(label.length).toBeLessThanOrEqual(63);
+    expect(label.endsWith(`-${KEY}`)).toBe(true);
   });
 });

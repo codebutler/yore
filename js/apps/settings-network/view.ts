@@ -42,7 +42,8 @@ import {
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_VNET_STATE } from "../../vnet/index.ts";
-import { APPS } from "../../app-registry.ts";
+import { formatProxyNodeUrl, listProxyDnsZones } from "../../vnet/proxy/index.ts";
+import { getIdentity } from "../../net-fs/identity.ts";
 import {
   loadFields,
   saveFields,
@@ -313,6 +314,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     validation.set("");
     saveStatus.set("");
     renderStatus();
+    void refreshNodeUrl();
   }
 
   function renderStatus(): void {
@@ -495,89 +497,73 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .gap(2)
     .minH(16);
 
-  // P2P proxy (cb6): manifest-driven bindings under fdcb:0:9::/48 — guests
-  // curl peer Surf etc. via name-<fullkey>.zone; not gateway-local services.
-  type Cb6Row = {
-    appId: string;
-    label: string;
-    identity: string;
-    ports: string;
-    dnsZone: string;
-  };
-  const CB6_EMPTY: Cb6Row = {
-    appId: "\0empty",
-    label: "",
-    identity: "",
-    ports: "",
-    dnsZone: "",
-  };
-  function groupCb6Bindings(bindings: VnetCb6Binding[]): Cb6Row[] {
-    const byApp = new Map<string, Cb6Row>();
-    for (const b of bindings) {
-      let row = byApp.get(b.appId);
-      if (!row) {
-        row = {
-          appId: b.appId,
-          label: APPS[b.appId]?.label || b.appId,
-          identity: b.identity,
-          ports: "",
-          dnsZone: b.dnsZone || "—",
-        };
-        byApp.set(b.appId, row);
-      }
-      const portBit = `${b.protocol} :${b.port}`;
-      row.ports = row.ports ? `${row.ports}, ${portBit}` : portBit;
-      if (b.dnsZone) row.dnsZone = b.dnsZone;
+  // P2P proxy (cb6): show this node's guest URL — not internal binding
+  // jargon (ports / identity codes). Guests curl name-<fullkey>.zone.
+  const nodeUrl = signal("");
+  const nodeUrlHint = signal("Loading…");
+  // Wrapping text (not a single-line input) so the full name-<key>.zone URL
+  // stays readable; Copy owns the clipboard path.
+  const nodeUrlLabel = new Span()
+    .size(12)
+    .grow()
+    .minW(0)
+    .wordBreak("break-all")
+    .bindText(computed(() => nodeUrl.get() || "—"));
+  const copyNodeBtn = new Button("Copy")
+    .tint()
+    .nowrap()
+    .bindDisabled(computed(() => !nodeUrl.get()))
+    .onClick(() => void onCopyNodeUrl());
+
+  async function refreshNodeUrl(): Promise<void> {
+    const zone =
+      listProxyDnsZones()[0] ||
+      (vstatus.get().cb6?.bindings ?? []).find((b) => b.dnsZone)?.dnsZone ||
+      null;
+    if (!zone) {
+      nodeUrl.set("");
+      nodeUrlHint.set(
+        vstatus.get().enabled
+          ? "No guest P2P services are available."
+          : "Enable the virtual network to use P2P proxy URLs.",
+      );
+      return;
     }
-    return [...byApp.values()];
+    try {
+      const id = await getIdentity();
+      const url = formatProxyNodeUrl({
+        hostname: id.hostname,
+        pubkey: id.pubkey,
+        zone,
+      });
+      nodeUrl.set(url);
+      nodeUrlHint.set(
+        vstatus.get().enabled
+          ? "Paste into a guest browser (Linux, Machines) to open this desktop's Surf site. The name is just a label — the hex key identifies the machine."
+          : "Enable the virtual network so guests can resolve this URL.",
+      );
+    } catch (e) {
+      nodeUrl.set("");
+      nodeUrlHint.set("Identity unavailable.");
+      console.warn("[settings-network] node url:", e);
+    }
   }
-  const cb6List = each(
-    computed(() => {
-      const rows = groupCb6Bindings(vstatus.get().cb6?.bindings ?? []);
-      return rows.length ? rows : [CB6_EMPTY];
-    }),
-    (row) =>
-      row === CB6_EMPTY
-        ? new Span()
-            .size(12)
-            .opacity(0.55)
-            .italic()
-            .bindText(
-              computed(() =>
-                vstatus.get().enabled
-                  ? "No P2P proxy bindings (no app declared proxy:)."
-                  : "Network offline.",
-              ),
-            )
-        : new Box()
-            .flexRow()
-            .gap(5)
-            .size(12)
-            .padY(1)
-            .padX(3)
-            .child(new Icon("globe").w(14).h(14).opacity(0.7))
-            .child(new Span().text(row.label))
-            .child(new Span().opacity(0.65).text(row.ports))
-            .child(new Span().opacity(0.65).text(row.dnsZone))
-            .child(new Span().size(11).opacity(0.55).text(`(${row.identity})`))
-            .child(
-              new Span()
-                .size(11)
-                .italic()
-                .color(vstatus.get().cb6?.enabled ? accent(0.9) : fg(0.5))
-                .bindText(
-                  computed(() => {
-                    const c = vstatus.get().cb6;
-                    if (!c?.enabled) return "idle";
-                    const n = c.activeConnections;
-                    return n > 0 ? `active (${n})` : "ready";
-                  }),
-                ),
-            ),
-  )
-    .flexCol()
-    .gap(2)
-    .minH(16);
+
+  async function onCopyNodeUrl(): Promise<void> {
+    const url = nodeUrl.get();
+    if (!url) return;
+    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    try {
+      await nav.clipboard?.writeText(url);
+    } catch (e) {
+      console.warn("[settings-network] clipboard:", e);
+      return;
+    }
+    copyNodeBtn.text("Copied!").disabled(true);
+    setTimeout(() => {
+      copyNodeBtn.text("Copy").disabled(!nodeUrl.get());
+    }, 1200);
+  }
 
   const LEASES_EMPTY: VnetLease = { ip: "\0empty", mac: "" };
   const leasesTbody = each(
@@ -691,16 +677,16 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(
       groupBox("P2P proxy")
-        .child(cb6List)
+        .child(new Label().size(11).opacity(0.6).text("This node"))
         .child(
-          new Span()
-            .size(11)
-            .color(fg(0.55))
-            .mT(2)
-            .text(
-              "Guests reach key-addressed peers under fdcb:0:9::/48 (e.g. http://name-<fullkey>.surf.internal/). Name is display-only; the 32-hex key is identity.",
-            ),
-        ),
+          new Box()
+            .flexRow()
+            .gap(8)
+            .items("start")
+            .child(nodeUrlLabel)
+            .child(copyNodeBtn.flexNone()),
+        )
+        .child(new Span().size(11).color(fg(0.55)).mT(2).bindText(nodeUrlHint)),
     );
 
   // ── Internet tab (wan0 Wisp uplink) ──
@@ -945,7 +931,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .child(btnRow)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 
-  onCleanup(on(TOPIC_VNET_STATE, () => renderStatus()));
+  onCleanup(
+    on(TOPIC_VNET_STATE, () => {
+      renderStatus();
+      void refreshNodeUrl();
+    }),
+  );
   refresh();
 
   return { root, refresh };

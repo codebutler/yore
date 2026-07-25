@@ -21,6 +21,7 @@ export {
   isProxyDnsName,
   looksLikeProxyZoneName,
   parseProxyDnsName,
+  formatProxyNodeUrl,
 } from "./dns.ts";
 export { enableCb6Sink } from "./sink.ts";
 

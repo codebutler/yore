@@ -58,6 +58,13 @@ import {
   type Keyframes,
 } from "./style-rule.ts";
 import { snapWithElastic } from "./drag-math.ts";
+import {
+  wireReorderable,
+  REORDER_CSS,
+  REORDER_ITEM_CLASS,
+  REORDER_STRIP_CLASS,
+  type ReorderableOpts,
+} from "./drag-reorder.ts";
 // #627 Phase 2: the toolkit's DOM writes route through the platform node
 // handle (`El`) instead of touching `HTMLElement` directly. `Widget` owns one
 // `El` per element; the core write path (style/class/text/attr/children/events/
@@ -67,6 +74,8 @@ import { createEl, type El, type PointerSample, type Rect } from "../platform/do
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
+export { applyReorder } from "./drag-reorder.ts";
+export type { ReorderableOpts } from "./drag-reorder.ts";
 
 type Dispose = () => void;
 
@@ -1228,6 +1237,31 @@ export class Widget {
       }),
     );
     return this;
+  }
+
+  /** Make this widget a drag-to-reorder STRIP host for its each()-driven
+   *  children. Pair with `.reorderItem(id)` on each child; mutate the
+   *  backing signal in `onReorder` via `applyReorder` (or equivalent) and
+   *  `each()` re-asserts DOM order. Indicators + MIME isolation live in
+   *  `sdk/gui/drag-reorder.ts` — terminal's tab strip is the reference. */
+  reorderable(opts: ReorderableOpts): this {
+    this.cls(REORDER_STRIP_CLASS);
+    if (opts.axis === "y") this.attr("data-reorder-axis", "y");
+    this.rootCss(REORDER_CSS);
+    this.own(wireReorderable(this.node, opts));
+    return this;
+  }
+
+  /** Mark this widget as a reorderable strip item (pair with a host's
+   *  `.reorderable()`). Sets `data-id`, the item class, and `draggable`. */
+  reorderItem(id: string): this {
+    return this.cls(REORDER_ITEM_CLASS).id(id).attr("draggable", "true");
+  }
+
+  /** Opt a nested click target out of a parent `.reorderItem`'s HTML5 drag
+   *  (a tab's close button — press must close, never lift the tab). */
+  noDrag(): this {
+    return this.attr("data-no-drag", "");
   }
 
   /** Set a DOM attribute (ARIA roles/labels, autocomplete, …). */

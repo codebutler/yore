@@ -202,7 +202,12 @@ unwound into stores — the audit that closed it is the reference for what
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
   array — trailing per-tab widget for badges — plus `.pane(value, widget)`
   to wire that pane's `bindVisible` to the strip's signal; weave's devtabs
-  and help's Contents/Index are the reference uses), `ContentFrame` (a
+  and help's Contents/Index are the reference uses — these are FIXED option
+  strips, not document/session tabs), `Widget.reorderable` / `.reorderItem`
+  / `.noDrag` + `applyReorder` (HTML5 drag-to-reorder for an `each()`-driven
+  strip — terminal's tab bar is the reference; put the primitive on the host
+  + each item, mutate the signal in `onReorder`, don't hand-roll DnD),
+  `ContentFrame` (a
   sandboxed iframe owning `.sandbox()`/`.src()`/`.srcdoc()` — link/form
   interception that needs `contentDocument` stays app-specific, wired off
   the inherited `.hostEl()` escape hatch; weave/help/surf's preview,

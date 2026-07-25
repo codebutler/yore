@@ -6,6 +6,7 @@
 // widget strip binds to — id / number / shell / renderer kind / live title.
 
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { applyReorder } from "../../../sdk/gui/drag-reorder.ts";
 import { DEFAULTS_KEY, parseTabDefaults, type TabDefaults } from "./terminal-model.ts";
 
 // No-DOM app code (tsconfig.nodom.json's webworker lib has no `localStorage`),
@@ -32,6 +33,8 @@ export interface TerminalStore {
   nextNumber(): number;
   addTab(tab: TerminalTab): void;
   removeTab(id: string): void;
+  /** Drag-reorder: move `srcId` before/after `targetId` (see applyReorder). */
+  reorderTab(srcId: string, targetId: string, after: boolean): void;
   getTab(id: string): TerminalTab | undefined;
   count(): number;
   ids(): string[];
@@ -54,6 +57,8 @@ export function createTerminalStore(): TerminalStore {
     nextNumber: () => ++counter,
     addTab: (tab) => tabs.set([...tabs.get(), tab]),
     removeTab: (id) => tabs.set(tabs.get().filter((t) => t.id !== id)),
+    reorderTab: (srcId, targetId, after) =>
+      tabs.set(applyReorder(tabs.get(), (t) => t.id, srcId, targetId, after)),
     getTab: (id) => tabs.get().find((t) => t.id === id),
     count: () => tabs.get().length,
     ids: () => tabs.get().map((t) => t.id),

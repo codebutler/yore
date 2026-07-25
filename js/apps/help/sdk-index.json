@@ -468,6 +468,12 @@
           "exports": ["getIdentity", "setIdentity"]
         },
         {
+          "path": "js/input-capture.ts",
+          "title": "input-capture",
+          "blurb": "Input-capture detection — leaf module (no listeners, safe under bun test).",
+          "exports": ["ATTR_CAPTURE_INPUT", "isInputCaptured"]
+        },
+        {
           "path": "js/keyboard.ts",
           "title": "keyboard",
           "blurb": "Global keyboard event broker.",

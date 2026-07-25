@@ -34,6 +34,7 @@ interface ProfileSlice {
   bio?: string;
   links?: string[];
   avatar?: AvatarRef;
+  nip05?: string;
 }
 interface MediaRec {
   blob?: Blob;
@@ -349,6 +350,11 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   linksInputWidget.el.style.resize = "vertical";
   const linksInput = linksInputWidget.el as HTMLTextAreaElement;
 
+  const nip05InputWidget = styleField(new Input({ bare: true }));
+  nip05InputWidget.value((prof && prof.nip05) || "");
+  nip05InputWidget.placeholder("name@example.com");
+  const nip05Input = nip05InputWidget.el as HTMLInputElement;
+
   const field = (labelText: string, control: Widget) => {
     const wrap = new FieldLabel().flexCol().gap(4);
     wrap.child(new Box().opacity(0.7).text(labelText));
@@ -359,6 +365,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .child(field("Avatar", avatarRow))
     .child(field("Name", nameInputWidget))
     .child(field("Bio", bioInputWidget))
+    .child(field("NIP-05", nip05InputWidget))
     .child(field("Links", linksInputWidget));
 
   const ok = await customDialog({
@@ -381,8 +388,14 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     name: string;
     bio: string;
     links: string[];
+    nip05?: string;
     avatar?: AvatarRef;
-  } = { name: newName || me.screenName || "", bio: bioInput.value, links };
+  } = {
+    name: newName || me.screenName || "",
+    bio: bioInput.value,
+    links,
+    nip05: nip05Input.value.trim() || undefined,
+  };
   if (stagedAvatar === undefined) {
     if (prof && prof.avatar) fields.avatar = prof.avatar;
   } else if (stagedAvatar) {

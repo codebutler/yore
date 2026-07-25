@@ -19,10 +19,10 @@ An address book of contact cards — a rolodex of the people you know.
 ## Reaching people
 
 - When a card has the right key, its buttons light up: **Send Mail** opens
-  a message, **Open Chat** starts an IM, and the **Copy** buttons put the
-  key on your clipboard.
+  Mail, **Chat (live)** starts a Buzz IM, **Message** opens a Chirp Nostr
+  DM, and the **Copy** buttons put the key on your clipboard.
 - The dot next to the title shows whether that contact is currently
-  online.
+  online (Buzz presence).
 
 ## Scripting
 

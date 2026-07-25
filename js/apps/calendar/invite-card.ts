@@ -30,9 +30,9 @@
 import { Box, Span, Label, Button, type Widget } from "../../../sdk/gui/toolkit.ts";
 import { wrapUnknown, wrapEl } from "../../../sdk/platform/dom.ts";
 import {
-  current as currentMailIdentity,
+  requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
-} from "../../mail/identity.ts";
+} from "../../identity.ts";
 import { respondToInvite } from "./invites.ts";
 import { categoryColor, categoryFor } from "./categories.ts";
 import { formatDateLong, formatTimeRange } from "./util/date.ts";

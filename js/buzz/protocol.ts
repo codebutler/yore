@@ -1,5 +1,5 @@
-// Sign / verify message envelopes, and the ECDH-derived AES-GCM helpers
-// used by encrypted invites and private rooms.
+// Sign / verify message envelopes, encrypted invites (NIP-44), and
+// password-room AES-GCM helpers.
 //
 // Also the canonical home for Buzz's wire message shapes: the (unsigned)
 // payload interfaces below are what net.ts's LobbyActions type and
@@ -9,9 +9,22 @@
 // and `verify` — the one shared signing primitive for all of them — are
 // generic over the caller's payload type rather than one big enumerated
 // union.
+//
+// Signatures are BIP-340 Schnorr over the system Nostr secp identity
+// (see js/identity.ts). Peer invites use NIP-44 v2 over the same secp
+// key; private rooms keep password-derived AES-GCM.
 
 import type { Body } from "../apps/buzz/store.js";
-import { bytesToHex, hexToBytes } from "../identity.ts";
+import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../identity.ts";
+import { nip44 as nip44Raw } from "../../vendor/nostr-tools/nostr-tools.mjs";
+
+const nip44 = nip44Raw as {
+  v2: {
+    utils: { getConversationKey: (priv: Uint8Array, pubHex: string) => Uint8Array };
+    encrypt: (plaintext: string, conversationKey: Uint8Array) => string;
+    decrypt: (payload: string, conversationKey: Uint8Array) => string;
+  };
+};
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -25,23 +38,11 @@ function canonical(payload: object): string {
 
 export async function sign<T extends object>(
   payload: T,
-  signingPrivateKey: CryptoKey,
+  signingPrivateKey: Uint8Array,
 ): Promise<string> {
   const bytes = enc.encode(canonical(payload));
-  const sig = await crypto.subtle.sign({ name: "Ed25519" }, signingPrivateKey, bytes);
-  return bytesToHex(new Uint8Array(sig));
-}
-
-const verifyKeyCache = new Map<string, CryptoKey>();
-
-async function importVerifyKey(pubkeyHex: string): Promise<CryptoKey> {
-  let key = verifyKeyCache.get(pubkeyHex);
-  if (key) return key;
-  key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
-    "verify",
-  ]);
-  verifyKeyCache.set(pubkeyHex, key);
-  return key;
+  const sig = await signBytes(signingPrivateKey, bytes);
+  return bytesToHex(sig);
 }
 
 export async function verify<T extends object>(
@@ -52,8 +53,7 @@ export async function verify<T extends object>(
   try {
     const bytes = enc.encode(canonical(payload));
     const sig = hexToBytes(sigHex);
-    const key = await importVerifyKey(signerPubkeyHex);
-    return await crypto.subtle.verify({ name: "Ed25519" }, key, sig, bytes);
+    return await verifyBytes(signerPubkeyHex, bytes, sig);
   } catch {
     return false;
   }
@@ -113,11 +113,15 @@ export interface WarnPayload {
 export type WarnEnvelope = Signed<WarnPayload>;
 
 // The invite envelope is itself an encrypted blob (see encryptForPeer/
-// decryptFromPeer below) — `sig` covers the {iv, ciphertext} pair, not
-// the plaintext invite fields.
+// decryptFromPeer below) — `sig` covers the ciphertext fields, not the
+// plaintext invite. Peer ECDH invites use NIP-44 v2 (`v: 2`); password
+// rooms use AES-GCM hex (`iv` present, `v` omitted or 1).
 export interface InvitePayload {
-  iv: string;
   ciphertext: string;
+  /** AES-GCM IV (hex) for password-room payloads; absent for NIP-44. */
+  iv?: string;
+  /** 2 = NIP-44; omitted/1 = AES-GCM hex ciphertext. */
+  v?: 1 | 2;
 }
 export type InviteEnvelope = Signed<InvitePayload>;
 
@@ -129,66 +133,14 @@ export interface InviteInner {
   ts: number;
 }
 
-// Derive an AES-GCM key from a shared secret + a context salt. Used by
-// both ECDH (for invites) and PBKDF2 (for private-room passwords).
-async function aesKeyFromBits(bits: BufferSource, contextSalt: string): Promise<CryptoKey> {
-  const baseKey = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    {
-      name: "HKDF",
-      hash: "SHA-256",
-      salt: enc.encode(contextSalt),
-      info: enc.encode("cb-buzz-1"),
-    },
-    baseKey,
-    { name: "AES-GCM", length: 128 },
-    false,
-    ["encrypt", "decrypt"],
-  );
-}
-
-// ECDH between our X25519 private key and a peer's X25519 public key,
-// turned into an AES-GCM 128 key.
-const ecdhKeyCache = new Map<string, CryptoKey>();
-
-async function deriveEcdhKey(
-  ourPrivKey: CryptoKey,
-  theirPubHex: string,
-  contextSalt: string,
-): Promise<CryptoKey> {
-  const cacheKey = theirPubHex + ":" + contextSalt;
-  const cached = ecdhKeyCache.get(cacheKey);
-  if (cached) return cached;
-  const theirPub = await crypto.subtle.importKey(
-    "raw",
-    hexToBytes(theirPubHex),
-    { name: "X25519" },
-    false,
-    [],
-  );
-  const bits = await crypto.subtle.deriveBits(
-    { name: "X25519", public: theirPub },
-    ourPrivKey,
-    256,
-  );
-  const key = await aesKeyFromBits(new Uint8Array(bits), contextSalt);
-  ecdhKeyCache.set(cacheKey, key);
-  return key;
-}
-
 export async function encryptForPeer(
   payload: InviteInner,
-  ourEcdhPrivKey: CryptoKey,
+  ourEcdhPrivKey: Uint8Array,
   theirEcdhPubHex: string,
 ): Promise<InvitePayload> {
-  const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv },
-    key,
-    enc.encode(JSON.stringify(payload)),
-  );
-  return { iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ct)) };
+  const conversationKey = nip44.v2.utils.getConversationKey(ourEcdhPrivKey, theirEcdhPubHex);
+  const ciphertext = nip44.v2.encrypt(JSON.stringify(payload), conversationKey);
+  return { v: 2, ciphertext };
 }
 
 // The decrypted result is peer-controlled plaintext (a malicious holder
@@ -197,10 +149,32 @@ export async function encryptForPeer(
 // index.ts's existing `!inner || !inner.roomSlug` guard.
 export async function decryptFromPeer(
   envelope: InvitePayload,
-  ourEcdhPrivKey: CryptoKey,
+  ourEcdhPrivKey: Uint8Array,
   theirEcdhPubHex: string,
 ): Promise<unknown> {
-  const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");
+  const conversationKey = nip44.v2.utils.getConversationKey(ourEcdhPrivKey, theirEcdhPubHex);
+  // Prefer NIP-44 when marked, or when no AES-GCM iv is present (v2 shape).
+  if (envelope.v === 2 || !envelope.iv) {
+    const pt = nip44.v2.decrypt(envelope.ciphertext, conversationKey);
+    return JSON.parse(pt);
+  }
+  // Legacy AES-GCM hex envelope (pre-NIP-44 cutover) — still decryptable
+  // so an in-flight invite from an older peer isn't silently dropped.
+  const { ecdhSharedSecret } = await import("../identity.ts");
+  const bits = await ecdhSharedSecret(ourEcdhPrivKey, theirEcdhPubHex);
+  const baseKey = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: enc.encode("invite"),
+      info: enc.encode("cb-buzz-1"),
+    },
+    baseKey,
+    { name: "AES-GCM", length: 128 },
+    false,
+    ["decrypt"],
+  );
   const iv = hexToBytes(envelope.iv);
   const ct = hexToBytes(envelope.ciphertext);
   const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
@@ -243,12 +217,13 @@ export async function encryptWithKey<T extends object>(
     key,
     enc.encode(JSON.stringify(payload)),
   );
-  return { iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ct)) };
+  return { v: 1, iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ct)) };
 }
 
 // Same "peer-controlled plaintext" reasoning as decryptFromPeer above —
 // callers narrow before trusting fields.
 export async function decryptWithKey(envelope: InvitePayload, key: CryptoKey): Promise<unknown> {
+  if (!envelope.iv) throw new Error("AES-GCM envelope missing iv");
   const iv = hexToBytes(envelope.iv);
   const ct = hexToBytes(envelope.ciphertext);
   const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);

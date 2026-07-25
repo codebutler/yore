@@ -331,9 +331,12 @@ function cardsView(cx: ViewCx): {
   const mailBtn = actionButton("Send Mail")
     .bindDisabled(computed(() => !hasMail.get()))
     .onClick(() => void sendMailAction());
-  const chatBtn = actionButton("Open Chat")
+  const chatBtn = actionButton("Chat (live)")
     .bindDisabled(computed(() => !hasBuddies.get()))
     .onClick(() => void openChatAction());
+  const dmBtn = actionButton("Message")
+    .bindDisabled(computed(() => !(hasBuddies.get() || hasMail.get())))
+    .onClick(() => void openDmAction());
   const copyBBtn = actionButton("Copy Buzz")
     .bindDisabled(computed(() => !hasBuddies.get()))
     .onClick(() => void copyAction(copyBBtn, "buddiesPubkey"));
@@ -354,6 +357,14 @@ function cardsView(cx: ViewCx): {
     const mod = await loadAppModule("buzz");
     if (!mod.isVisible?.()) await mod.show?.();
     mod.openIm?.(card.buddiesPubkey);
+  }
+  async function openDmAction(): Promise<void> {
+    const card = activeCard.get();
+    const pk = card?.buddiesPubkey || card?.mailPubkey;
+    if (!pk) return;
+    const mod = await loadAppModule("chirp");
+    if (!mod.isVisible?.()) await mod.show?.();
+    await (mod as { openDm?: (pk: string) => Promise<void> }).openDm?.(pk);
   }
   async function copyAction(btn: Button, field: "buddiesPubkey" | "mailPubkey"): Promise<void> {
     const card = activeCard.get();
@@ -379,6 +390,7 @@ function cardsView(cx: ViewCx): {
     .mT(8)
     .child(mailBtn)
     .child(chatBtn)
+    .child(dmBtn)
     .child(copyBBtn)
     .child(copyMBtn);
 

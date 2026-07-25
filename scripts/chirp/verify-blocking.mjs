@@ -20,10 +20,10 @@ await page.waitForTimeout(400);
 const them = await page.evaluate(async () => {
   const proto = await import("/js/chirp/protocol.ts");
   const store = await import("/js/chirp/store.ts");
-  const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
-  const pk = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const ev = await proto.makeEvent({ kind: "post", author: pk, ts: Date.now(), text: "spam from blockee" }, kp.privateKey);
+  const id = await import("/js/identity.ts");
+  const themKp = id.generateKeypair();
+  const pk = themKp.nostrPubkey;
+  const ev = await proto.makeEvent({ kind: "post", author: pk, ts: Date.now(), text: "spam from blockee" }, themKp.nostrPrivKey);
   await store.putSeen(ev);
   return pk;
 });

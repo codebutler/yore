@@ -1,80 +1,65 @@
 # Chirp
 
-A peer-to-peer microblog — post short notes, follow people, and read what
-others are sharing across the network.
+Chirp is a **Nostr client**. Notes, likes, follows, profiles, and DMs travel
+over public Nostr relays (via NDK). Your identity is the desktop secp256k1
+key — the same pubkey verifies in Damus, Primal, and other clients.
 
-## Posting
+## Home = Following
 
-- Type into the box at the top (up to 280 characters) and click **Chirp**.
-- Attach an image, video, or audio clip with the attach button (up to 8 MB
-  for video and audio). Use `#hashtags` to make a post findable, and
-  `@names` to mention people.
+The **Following** tab is home. Empty Following is normal for a new key —
+paste an npub on someone’s profile and Follow. **Network** is an optional,
+throttled sample of public notes (not your default landing tab).
 
-## Reading
+## Messages vs Buzz
 
-- **Firehose** shows posts from everyone Chirp can currently see.
-- **Following** shows only posts from people you follow.
-- **Notifications** collects replies and mentions directed at you.
-- **Profile** is your own posts and details.
+|           | Chirp **Messages**             | Buzz **Chat**                   |
+| --------- | ------------------------------ | ------------------------------- |
+| Transport | Nostr relays (NIP-17)          | Live WebRTC mesh                |
+| When      | Async private notes to an npub | “Are they online? Instant chat” |
 
-## Your profile
+Cards uses **Chat (live)** → Buzz and **Message** → Chirp DM so the two
+never share one ambiguous button.
 
-- Every author gets a unique **identicon** avatar derived from their key —
-  no setup needed. Open the **Profile** tab and click **Edit Profile** to
-  set a display name, a short bio, links, and upload your own avatar image.
-- Your name, bio, links, and avatar travel with your posts (signed, so no
-  one can forge them) and are cached by relays, so people can see your
-  profile even when you're offline.
-- Open someone else's profile from a post to see their avatar, bio, and
-  links — click a link to open it in the browser.
+## Reactions & bookmarks
 
-## Following & replying
+The heart button opens a **NIP-25** reaction picker (`+` is the default like;
+emoji reactions are published the same way). **Bookmark** saves a note to your
+NIP-51 bookmark set (kind 10003) and the Bookmarks tab.
 
-- Open someone's profile from a post and follow them to keep their posts
-  in your **Following** feed.
-- Click a post to open its thread, where you can read replies and post
-  your own.
-- Tap a hashtag to see other cached posts carrying that tag.
+## NIP-05
+
+Edit Profile accepts a `name@domain` NIP-05 address. Profiles show a verified
+badge when `/.well-known/nostr.json` resolves to your pubkey (checked via the
+media proxy under COEP).
+
+## Media
+
+Attach images/video/audio from the composer. Uploads prefer a Blossom server
+(BUD-02) with a signed kind-24242 auth event; if every public host fails, Chirp
+falls back to a same-origin SW upload (`/media-upload`) so attach still works
+(weaker interop). Display under COEP uses `/media-proxy`. Settings → **P2P**
+lists uploads and can request delete (best-effort per server — mirrors may
+remain).
+
+## Delete
+
+**Delete** on your own posts publishes a NIP-09 deletion _request_. Relays
+and other clients may ignore it or keep a copy. Chirp does **not** claim
+global erasure.
+
+## Mute / block
+
+Mute publishes a NIP-51 mute list by default (portable across Nostr clients).
+Block stays local and rejects that author in your feeds.
+
+## Relays & deep links
+
+Ordinary Nostr relays + NIP-65 outbox. Edit/publish your kind **10002** list
+in Settings → P2P. There is no peer “be a relay” mode. `nostr:` / `npub1` /
+`note1` / `nevent1` links open in Chirp (NIP-21). Trystero is still used by
+Buzz/collab/games — not by Chirp’s feed.
 
 ## Search
 
-- The **Search** tab finds posts by text or by `#hashtag`. Matches from
-  what Chirp has already cached appear instantly.
-- If any **relay** is online, Chirp also asks it for matching posts from
-  across the network — so you can discover posts from people you haven't
-  seen yet. Every result is signed, so a relay can't fake a match.
-
-## Lists
-
-- Group authors into named **lists** and read a timeline filtered to just
-  that group. Open the **Lists** tab and click **New List**.
-- Add someone to a list from their profile with **Add to List** (the menu
-  also lets you create a new list on the spot). Open a list to see its
-  members and remove anyone with the **×** on their chip.
-- A list's menu (⋯) lets you rename or delete it. Lists are private to you
-  and never broadcast; deleting a list doesn't unfollow its members.
-
-## Muting & blocking
-
-- **Mute** hides someone from your feeds and notifications while still
-  letting their posts through — you'll see nothing from them unless you
-  visit their profile directly, and you can unmute any time.
-- **Block** is stronger: it hides them _and_ refuses their incoming posts
-  to you.
-- Both are private to you and reachable from a person's profile.
-
-## Being online
-
-Chirp is peer-to-peer, so it pulls posts from peers who are connected at
-the same time as you. The status line at the bottom shows whether you're
-online or offline.
-
-## Being a relay
-
-Because a post is only reachable while its author (or someone who cached
-it) is online, Chirp lets you volunteer as a **relay**. Turn on **Be a
-relay** in the **Relay** tab and, while your computer stays online, Chirp
-aggregates and re-serves everyone's posts — so people can catch up on a
-person's posts even when that person is offline. Every post is signed, so
-a relay can store and re-serve content but can never forge or alter it.
-The tab shows how many events, authors, and media your relay is holding.
+Search checks the local cache first, then asks relays (NIP-50). If relays
+don’t support search, you still see local hits.

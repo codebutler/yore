@@ -11,7 +11,6 @@ import {
   Bold,
   Box,
   Button,
-  Checkbox,
   computed,
   each,
   effect,
@@ -45,16 +44,19 @@ import { now } from "../../time.ts";
 import { setLastReadTs } from "../../chirp/store.ts";
 import { getMedia, hasMedia, putMedia, type MediaRec } from "../../chirp/store.ts";
 import {
-  like as netLike,
+  react as netReact,
   post as netPost,
   reply as netReply,
   repost as netRepost,
   requestMedia as netRequestMedia,
   resolveMention,
   search as netSearch,
-  setRelayMode,
-  isRelayMode,
+  deleteNote as netDelete,
 } from "../../chirp/net.ts";
+import { sendDm, listMockDms } from "../../chirp/dm.ts";
+import { SUGGESTED_FOLLOWS } from "../../chirp/suggested-follows.ts";
+import { decodeNpubOrHex } from "../../nostr/ensure.ts";
+import { verifyNip05, type Nip05Status } from "../../nostr/nip05.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "../../chirp/media.ts";
 import {
   addToList,
@@ -69,9 +71,11 @@ import {
   unblock as doUnblock,
   mute as doMute,
   unmute as doUnmute,
+  bookmark as doBookmark,
+  unbookmark as doUnbookmark,
+  getBookmarks,
   type AuthorList,
 } from "../../chirp/lists.ts";
-import { getRelayStats } from "../../chirp/store.ts";
 import {
   linkLabel,
   MAX_CHARS,
@@ -85,14 +89,18 @@ import { attachAutocomplete, openEditProfile, openFilePicker } from "./chirp-win
 import type { ChirpEvent, ChirpStore, Notification } from "./store.ts";
 
 const TABS = [
-  { value: "firehose", label: "Firehose" },
   { value: "following", label: "Following" },
+  { value: "firehose", label: "Network" },
+  { value: "messages", label: "Messages" },
+  { value: "bookmarks", label: "Bookmarks" },
   { value: "lists", label: "Lists" },
   { value: "search", label: "Search" },
   { value: "notifications", label: "Notifications" },
   { value: "profile", label: "Profile" },
-  { value: "relay", label: "Relay" },
 ];
+
+/** NIP-25 reaction picker contents (+ is the default like). */
+const REACTION_EMOJIS = ["+", "❤️", "😂", "🔥", "👍", "🎉"] as const;
 
 // Linkify token regex — a mention/hashtag not preceded by a word char.
 const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
@@ -129,6 +137,8 @@ export interface ChirpViewHandle {
   dispose(): void;
   openNotifications(): void;
   openProfileByPk(pk: string): void;
+  openMessages(pk?: string): void;
+  openThread(id: string): void;
   bumpStatus(): void;
   refreshLists(): void;
 }
@@ -140,6 +150,8 @@ export function buildChirpView(chrome: WindowChrome, opts: ChirpViewOpts): Chirp
     dispose: h.dispose,
     openNotifications: h.openNotifications,
     openProfileByPk: h.openProfileByPk,
+    openMessages: h.openMessages,
+    openThread: h.openThread,
     bumpStatus: h.bumpStatus,
     refreshLists: h.refreshLists,
   };
@@ -149,6 +161,8 @@ interface ChirpViewInternal {
   root: Window;
   openNotifications(): void;
   openProfileByPk(pk: string): void;
+  openMessages(pk?: string): void;
+  openThread(id: string): void;
   bumpStatus(): void;
   refreshLists(): void;
 }
@@ -159,8 +173,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   const mediaUrls = new Set<string>(); // post <video>/<audio> URLs, revoked on dispose
 
   // ---- Navigation state -----------------------------------------------------
-  const tabSel = signal("firehose"); // the highlighted top-level tab
-  const bodyView = signal("firehose"); // which of the 10 views is shown
+  const tabSel = signal("following"); // home = Following
+  const bodyView = signal("following");
   const profilePk = signal<string | null>(null);
   const threadRoot = signal<ChirpEvent | null>(null);
   const hashtagTag = signal<string | null>(null);
@@ -170,11 +184,20 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     () => new Set<string>((listMeta.get()?.members ?? []).map((m) => m.pubkey)),
   );
   const listsSig = signal<AuthorList[]>([]);
-  const relayMode = signal(false);
   const statusVersion = signal(0);
-  const relayStats = signal({ events: 0, authors: 0, media: 0 });
+  const dmPeer = signal<string | null>(null);
+  const dmDraft = signal("");
+  const dmVersion = signal(0);
+  const bookmarksVersion = signal(0);
+  const bookmarkIds = signal<string[]>([]);
 
-  let returnView = "firehose"; // tab to return to from a thread/hashtag drill-down
+  async function refreshBookmarks(): Promise<void> {
+    bookmarkIds.set(await getBookmarks());
+    bookmarksVersion.set(bookmarksVersion.get() + 1);
+  }
+  void refreshBookmarks();
+
+  let returnView = "following";
 
   function me() {
     return store.me();
@@ -366,6 +389,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     if (!target) return card;
     const id = target.id;
     const likeColor = computed(() => (store.likedByMe(id) ? accent(1) : fg(0.6)));
+    const bookmarked = signal(false);
+    void getBookmarks().then((ids) => bookmarked.set(ids.includes(id)));
     card.child(
       new Box()
         .flexRow()
@@ -388,10 +413,60 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             "heart",
             computed(() => String(store.likeCount(id))),
             likeColor,
-          ).onClick(async () => {
-            if (store.likedByMe(id)) return; // one like
-            await netLike(id, target.author);
+          ).onClick((e) => {
+            const items: MenuItem[] = REACTION_EMOJIS.map((emoji) => ({
+              label: emoji === "+" ? "+ Like" : emoji,
+              action: async () => {
+                if (emoji === "+" && store.likedByMe(id)) return;
+                await netReact(id, target.author, emoji);
+              },
+            }));
+            openMenu({ x: e.left, y: e.bottom, items });
           }),
+        )
+        .child(
+          (() => {
+            const bmColor = computed(() => (bookmarked.get() ? accent(1) : fg(0.6)));
+            return new Box()
+              .inlineFlex()
+              .items("center")
+              .gap(4)
+              .padX(4)
+              .padY(2)
+              .cursor("var(--cursor-pointer)")
+              .bindStyle("color", bmColor)
+              .hover((s) => s.color(fg(0.9)))
+              .child(new Icon("bookmark").w(16).h(16))
+              .onClick(async () => {
+                if (bookmarked.get()) {
+                  await doUnbookmark(id);
+                  bookmarked.set(false);
+                } else {
+                  await doBookmark(id);
+                  bookmarked.set(true);
+                }
+                await refreshBookmarks();
+              });
+          })(),
+        )
+        .child(
+          (() => {
+            const m = me();
+            if (!m || target.author !== m.signingPubkey) return new Box();
+            return new Button("Delete").tint().onClick(async () => {
+              const ok = await confirmDialog(
+                "Publish a deletion request (NIP-09)?\n\n" +
+                  "Relays and other clients may keep a copy. This does not guarantee erasure from the internet.",
+                { title: "Request deletion", okLabel: "Request delete" },
+              );
+              if (!ok) return;
+              try {
+                await netDelete([target.id]);
+              } catch (e) {
+                console.error("[Chirp] delete failed", e);
+              }
+            });
+          })(),
         ),
     );
     return card;
@@ -641,16 +716,23 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   let applyingTab = false;
 
   // ---- Views ----------------------------------------------------------------
-  const firehoseView = viewShell("firehose")
-    .child(composer())
-    .child(feedList(computed(() => store.firehose())));
-
-  const followingView = viewShell("following").child(
+  const firehoseView = viewShell("firehose").child(
     feedWithEmpty(
-      computed(() => store.following()),
-      "No posts from people you follow yet.",
+      computed(() => store.firehose()),
+      "Network is a throttled public sample — not your home feed.",
     ),
   );
+
+  const followingView = viewShell("following")
+    .child(composer())
+    .child(
+      feedWithEmpty(
+        computed(() => store.following()),
+        SUGGESTED_FOLLOWS.length
+          ? "No posts from people you follow yet. Try a suggested follow below."
+          : "Following is empty — paste an npub on a profile to follow. Network tab samples public notes.",
+      ),
+    );
 
   const notificationsView = viewShell("notifications").child(
     new Box()
@@ -746,7 +828,19 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .flexCol()
             .minW(0)
             .child(new Bold(name).size("1.2em"))
-            .child(new Span("@" + shortPubkey(pk)).opacity(0.55)),
+            .child(new Span("@" + shortPubkey(pk)).opacity(0.55))
+            .child(
+              (() => {
+                const nip05 = prof?.nip05;
+                if (!nip05) return new Box();
+                const badge = signal<string>(nip05);
+                void verifyNip05(pk, nip05).then((st: Nip05Status) => {
+                  if (st === "verified") badge.set("✓ " + nip05);
+                  else if (st === "failed") badge.set("✗ " + nip05);
+                });
+                return new Span().opacity(0.7).size(12).bindText(badge).mT(2);
+              })(),
+            ),
         ),
     );
     if (prof && prof.bio)
@@ -805,6 +899,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           else await doBlock(pk, name);
         }),
       );
+      actions.child(new Button("Message").onClick(() => openMessages(pk)));
       actions.child(
         new Button("Add to List").onClick((e) => openAddToListMenu(e.left, e.bottom, pk, name)),
       );
@@ -942,6 +1037,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     searchResults.set(local);
     searchStatusShown.set(true);
     searchStatus.set("Searching the network…");
+    const localCount = local.length;
     await netSearch(q, {
       onResult: (ev: ChirpEvent) => {
         if (token !== searchToken) return;
@@ -951,11 +1047,16 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       },
     });
     if (token !== searchToken) return;
-    searchStatus.set(
-      shown.size
-        ? `${shown.size} ${shown.size === 1 ? "result" : "results"}`
-        : "No matching posts found.",
-    );
+    const netOnly = shown.size - localCount;
+    if (!shown.size) {
+      searchStatus.set("No matching posts found (local cache; network search may be unsupported).");
+    } else if (netOnly > 0) {
+      searchStatus.set(`${shown.size} result${shown.size === 1 ? "" : "s"} (local + network)`);
+    } else {
+      searchStatus.set(
+        `${shown.size} local result${shown.size === 1 ? "" : "s"} (network search empty or unsupported)`,
+      );
+    }
   }
 
   const searchView = viewShell("search")
@@ -1201,57 +1302,98 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     });
   }
 
-  // ---- Relay view -----------------------------------------------------------
-  async function loadRelayStats(): Promise<void> {
-    relayMode.set(isRelayMode());
-    relayStats.set(await getRelayStats());
-  }
-
-  const relayView = viewShell("relay").child(
+  // ---- Messages (NIP-17) view -----------------------------------------------
+  const messagesView = viewShell("messages").child(
     new Box()
       .grow()
       .minH(0)
       .scrollY()
+      .p(14)
+      .flexCol()
+      .gap(10)
+      .child(new Bold().text("Messages").size(16))
+      .child(
+        new Para(
+          "Nostr DMs (NIP-17) — async private notes to an npub. For live typing/presence chat, use Buzz instead.",
+        )
+          .opacity(0.7)
+          .lineHeight(1.35),
+      )
+      .child(
+        new Input().placeholder("npub or hex pubkey…").onInput((v: string) => dmPeer.set(v.trim())),
+      )
+      .child(
+        new TextArea()
+          .rows(3)
+          .placeholder("Write a DM…")
+          .onInput((v: string) => dmDraft.set(v)),
+      )
+      .child(
+        new Button("Send DM")
+          .bindDisabled(computed(() => !dmPeer.get() || !dmDraft.get().trim()))
+          .onClick(async () => {
+            const raw = dmPeer.get() || "";
+            const pk = decodeNpubOrHex(raw);
+            const text = dmDraft.get().trim();
+            if (!pk || !text) return;
+            try {
+              await sendDm(pk, text);
+              dmDraft.set("");
+              dmVersion.set(dmVersion.get() + 1);
+            } catch (e) {
+              console.error("[Chirp] DM failed", e);
+            }
+          }),
+      )
       .child(
         new Box()
-          .p(14)
           .flexCol()
-          .gap(12)
+          .gap(6)
           .child(
-            new Checkbox("Be a relay").bindChecked(relayMode).onChange(async (on) => {
-              await setRelayMode(on, () => loadRelayStats());
-              relayMode.set(on);
-              bumpStatus();
-              loadRelayStats();
-            }),
-          )
-          .child(
-            new Para(
-              "A relay aggregates and re-serves everyone's signed posts in the feed, so followers can catch up on a person's posts even while that person is offline. Because every post is signed, a relay can't forge or alter content — it only stores and re-serves. Leave this on while your computer stays online to help the network.",
-            )
-              .opacity(0.75)
-              .lineHeight(1.35),
-          )
-          .child(
-            new Box()
-              .gridCols("auto 1fr")
-              .gap("4px 14px")
-              .padT(8)
-              .borderTop(fg(0.12))
-              .child(new Span("Events cached").opacity(0.65))
-              .child(
-                new Span().tabularNums().bindText(computed(() => String(relayStats.get().events))),
-              )
-              .child(new Span("Authors").opacity(0.65))
-              .child(
-                new Span().tabularNums().bindText(computed(() => String(relayStats.get().authors))),
-              )
-              .child(new Span("Media cached").opacity(0.65))
-              .child(
-                new Span().tabularNums().bindText(computed(() => String(relayStats.get().media))),
-              ),
+            each(
+              computed(() => {
+                dmVersion.get();
+                const pk = decodeNpubOrHex(dmPeer.get() || "");
+                try {
+                  return listMockDms(pk || undefined);
+                } catch {
+                  return [];
+                }
+              }),
+              (m) =>
+                new Box()
+                  .flexCol()
+                  .gap(2)
+                  .padY(4)
+                  .borderBottom(fg(0.1))
+                  .child(
+                    new Span()
+                      .size(11)
+                      .opacity(0.6)
+                      .text(
+                        `${shortPubkey(m.from)} → ${shortPubkey(m.to)} · ${relTime(m.ts, now().getTime())}`,
+                      ),
+                  )
+                  .child(new Span().text(m.text)),
+              new Box().flexCol(),
+            ),
           ),
       ),
+  );
+
+  // ---- Bookmarks (NIP-51 kind 10003) ----------------------------------------
+  const bookmarksView = viewShell("bookmarks").child(
+    feedWithEmpty(
+      computed(() => {
+        bookmarksVersion.get();
+        store.eventsVersion.get();
+        const ids = new Set(bookmarkIds.get());
+        return [...store.knownEvents.values()]
+          .filter((ev) => ids.has(ev.id) && ev.kind === "post")
+          .sort((a, b) => b.ts - a.ts);
+      }),
+      "No bookmarks yet — tap the bookmark icon on a post.",
+    ),
   );
 
   // ---- Shared bits ----------------------------------------------------------
@@ -1279,8 +1421,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   // ---- Status bar -----------------------------------------------------------
   const statusText = computed(() => {
     statusVersion.get();
-    const base = (networkState.get() as string) || "offline";
-    return relayMode.get() ? `${base} · relaying` : base;
+    return "nostr · " + ((networkState.get() as string) || "connecting");
   });
   function bumpStatus(): void {
     statusVersion.set(statusVersion.get() + 1);
@@ -1295,6 +1436,20 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     bodyView.set("notifications");
     returnView = "notifications";
     markNotificationsRead();
+  }
+
+  function openMessages(pk?: string): void {
+    applyingTab = true;
+    tabSel.set("messages");
+    applyingTab = false;
+    bodyView.set("messages");
+    returnView = "messages";
+    if (pk) dmPeer.set(pk);
+  }
+
+  function openThreadById(id: string): void {
+    const ev = store.knownEvents.get(id);
+    if (ev) openThread(ev);
   }
 
   // ---- Tab side-effects -----------------------------------------------------
@@ -1314,28 +1469,27 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     } else if (t === "lists") {
       openListId.set(null);
       refreshLists();
+    } else if (t === "bookmarks") {
+      void refreshBookmarks();
     } else if (t === "search") {
       queueMicrotask(() => searchInput.focus());
-    } else if (t === "relay") {
-      loadRelayStats();
     }
   });
 
   // ---- Assemble -------------------------------------------------------------
-  relayMode.set(isRelayMode());
-
   const body = new Box()
     .grow()
     .minH(0)
     .relative()
-    .child(firehoseView)
     .child(followingView)
+    .child(firehoseView)
+    .child(messagesView)
+    .child(bookmarksView)
     .child(listsView)
     .child(listFeedView)
     .child(searchView)
     .child(notificationsView)
     .child(profileView)
-    .child(relayView)
     .child(hashtagView)
     .child(threadView);
 
@@ -1366,6 +1520,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     root,
     openNotifications,
     openProfileByPk: (pk: string) => openProfile(pk, ""),
+    openMessages,
+    openThread: openThreadById,
     bumpStatus,
     refreshLists,
   };

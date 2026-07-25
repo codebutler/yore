@@ -40,7 +40,7 @@ import {
   TOPIC_OUTBOX,
   TOPIC_ROSTER,
 } from "../../mail/net.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../mail/identity.ts";
+import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
 import { signEnvelope, newMsgId } from "../../mail/protocol.ts";
 import { ensureTray, updateUnread } from "./tray.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
@@ -477,7 +477,7 @@ export function create() {
       v: 1,
       msgId: entry.msgId,
       from: me.signingPubkey,
-      fromName: me.screenName,
+      fromName: me.screenName || "",
       to: entry.toValue || "",
       toName: "",
       subject: entry.cview.getSubject() || "",

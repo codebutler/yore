@@ -12,12 +12,12 @@ import {
   matchesQuery,
 } from "./protocol.ts";
 
-// Generate a throwaway Ed25519 keypair + its raw-hex public key.
-async function makeKeypair() {
-  const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
-  const pubHex = Array.from(raw, (b) => b.toString(16).padStart(2, "0")).join("");
-  return { kp, pubHex };
+import { generateKeypair } from "../identity.ts";
+
+// Generate a throwaway secp keypair + its raw-hex public key.
+function makeKeypair() {
+  const kp = generateKeypair();
+  return { priv: kp.nostrPrivKey, pubHex: kp.nostrPubkey };
 }
 
 test("canonicalize is stable regardless of key order and excludes sig", () => {
@@ -29,10 +29,10 @@ test("canonicalize is stable regardless of key order and excludes sig", () => {
 });
 
 test("makeEvent produces a verifiable, content-addressed post", async () => {
-  const { kp, pubHex } = await makeKeypair();
+  const { priv, pubHex } = makeKeypair();
   const ev = await makeEvent(
     { kind: EVENT_KINDS.POST, author: pubHex, ts: 1000, text: "hello chirp" },
-    kp.privateKey,
+    priv,
   );
   expect(ev.kind).toBe("post");
   expect(ev.text).toBe("hello chirp");
@@ -41,20 +41,20 @@ test("makeEvent produces a verifiable, content-addressed post", async () => {
 });
 
 test("tampering with text fails verification", async () => {
-  const { kp, pubHex } = await makeKeypair();
+  const { priv, pubHex } = makeKeypair();
   const ev = await makeEvent(
     { kind: EVENT_KINDS.POST, author: pubHex, ts: 1000, text: "hello" },
-    kp.privateKey,
+    priv,
   );
   const forged = { ...ev, text: "goodbye" };
   expect(await verifyEvent(forged)).toBe(false);
 });
 
 test("JSON round-trip preserves numeric ts and verifies", async () => {
-  const { kp, pubHex } = await makeKeypair();
+  const { priv, pubHex } = makeKeypair();
   const ev = await makeEvent(
     { kind: EVENT_KINDS.POST, author: pubHex, ts: Date.now(), text: "round-trip" },
-    kp.privateKey,
+    priv,
   );
   expect(typeof ev.ts).toBe("number");
   const parsed = JSON.parse(JSON.stringify(ev));
@@ -63,21 +63,18 @@ test("JSON round-trip preserves numeric ts and verifies", async () => {
 });
 
 test("a wrong author pubkey fails verification", async () => {
-  const { kp, pubHex } = await makeKeypair();
-  const other = await makeKeypair();
-  const ev = await makeEvent(
-    { kind: EVENT_KINDS.POST, author: pubHex, ts: 1, text: "x" },
-    kp.privateKey,
-  );
+  const { priv, pubHex } = makeKeypair();
+  const other = makeKeypair();
+  const ev = await makeEvent({ kind: EVENT_KINDS.POST, author: pubHex, ts: 1, text: "x" }, priv);
   const lyingAuthor = { ...ev, author: other.pubHex };
   expect(await verifyEvent(lyingAuthor)).toBe(false);
 });
 
 test("a reply is a post carrying replyTo, and verifies", async () => {
-  const { kp, pubHex } = await makeKeypair();
+  const { priv, pubHex } = makeKeypair();
   const ev = await makeEvent(
     { kind: EVENT_KINDS.POST, author: pubHex, ts: 5, text: "re: hi", replyTo: "parent-id" },
-    kp.privateKey,
+    priv,
   );
   expect(ev.kind).toBe("post");
   expect(ev.replyTo).toBe("parent-id");
@@ -85,14 +82,14 @@ test("a reply is a post carrying replyTo, and verifies", async () => {
 });
 
 test("like and repost events verify and carry target", async () => {
-  const { kp, pubHex } = await makeKeypair();
+  const { priv, pubHex } = makeKeypair();
   const like = await makeEvent(
     { kind: EVENT_KINDS.LIKE, author: pubHex, ts: 1, target: "post-id" },
-    kp.privateKey,
+    priv,
   );
   const repost = await makeEvent(
     { kind: EVENT_KINDS.REPOST, author: pubHex, ts: 2, target: "post-id", comment: "nice" },
-    kp.privateKey,
+    priv,
   );
   expect(like.kind).toBe("like");
   expect(like.target).toBe("post-id");
@@ -131,9 +128,7 @@ test("canonicalize preserves nested object fields, key-sorted at every depth", (
 });
 
 test("a media post signs and verifies (nested ref is covered by the signature)", async () => {
-  const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
-  const hex = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const { priv, pubHex: hex } = makeKeypair();
   const ev = await makeEvent(
     {
       kind: EVENT_KINDS.POST,
@@ -142,7 +137,7 @@ test("a media post signs and verifies (nested ref is covered by the signature)",
       text: "pic",
       media: { hash: "deadbeef", mime: "image/jpeg", w: 800, h: 600 },
     },
-    kp.privateKey,
+    priv,
   );
   expect(await verifyEvent(ev)).toBe(true);
   // Tampering with a nested media field must break verification.
@@ -223,12 +218,9 @@ test("matchesQuery ignores replies and non-post kinds", () => {
 });
 
 test("a profile event signs and verifies; tampering breaks it", async () => {
-  const { kp, pubHex } = await makeKeypair();
+  const { priv, pubHex } = makeKeypair();
   const body = sanitizeProfile({ name: "Grace", bio: "hopper", links: ["https://navy.mil/x"] });
-  const ev = await makeEvent(
-    { kind: EVENT_KINDS.PROFILE, author: pubHex, ts: 7, ...body },
-    kp.privateKey,
-  );
+  const ev = await makeEvent({ kind: EVENT_KINDS.PROFILE, author: pubHex, ts: 7, ...body }, priv);
   expect(await verifyEvent(ev)).toBe(true);
   expect(await verifyEvent({ ...ev, bio: "tampered" })).toBe(false);
 });

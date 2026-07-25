@@ -51,14 +51,32 @@ function withIsolationHeaders(res) {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
+const LOCAL_MEDIA_CACHE = "cb-media-local-v1";
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
+  const url = new URL(req.url);
   // Let cross-origin requests (Google Fonts, unpkg, relays) pass through
   // untouched — only our own same-origin assets carry the stale-cache bug.
-  const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  // Escape hatch B: same-origin Blossom fallback (PUT /media-upload).
+  if (req.method === "PUT" && (url.pathname.endsWith("/media-upload") || url.pathname.endsWith("media-upload"))) {
+    event.respondWith(mediaUpload(req, url));
+    return;
+  }
+  if (req.method !== "GET") return;
+
+  if (url.pathname.endsWith("/media-proxy") || url.pathname.endsWith("media-proxy")) {
+    event.respondWith(mediaProxy(url));
+    return;
+  }
+  // Serve locally uploaded blobs (content-addressed).
+  const mediaMatch = url.pathname.match(/\/media\/([0-9a-f]{64})$/i);
+  if (mediaMatch) {
+    event.respondWith(mediaServe(mediaMatch[1]));
+    return;
+  }
   if (url.pathname.endsWith(".ts") || url.pathname.endsWith(".tsx")) {
     // `?raw` passthrough: a sandbox host fetches app source untranspiled so it
     // can transpile to CommonJS itself (e.g. a SES Compartment evaluates a CJS
@@ -89,6 +107,83 @@ self.addEventListener("fetch", (event) => {
   }
   event.respondWith(fetch(req, { cache: "no-cache" }).then(withIsolationHeaders));
 });
+
+async function mediaUpload(req, reqUrl) {
+  // Same-origin upload escape hatch when public Blossom CORS fails.
+  const MAX = 12 * 1024 * 1024;
+  try {
+    const buf = await req.arrayBuffer();
+    if (buf.byteLength > MAX) return new Response("too large", { status: 413 });
+    const digest = await crypto.subtle.digest("SHA-256", buf);
+    const sha = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const mime = req.headers.get("Content-Type") || "application/octet-stream";
+    const mediaPath = reqUrl.pathname.replace(/media-upload$/, "media/" + sha);
+    const mediaUrl = reqUrl.origin + mediaPath;
+    const headers = new Headers();
+    headers.set("Content-Type", mime);
+    headers.set("Cache-Control", "public, max-age=31536000");
+    headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+    headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+    headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    const stored = new Response(buf, { status: 200, headers });
+    const cache = await caches.open(LOCAL_MEDIA_CACHE);
+    await cache.put(new Request(mediaUrl), stored.clone());
+    const out = new Headers();
+    out.set("Content-Type", "application/json");
+    out.set("Cross-Origin-Resource-Policy", "cross-origin");
+    out.set("Cross-Origin-Embedder-Policy", "require-corp");
+    out.set("Cross-Origin-Opener-Policy", "same-origin");
+    return new Response(JSON.stringify({ sha256: sha, url: mediaUrl }), { status: 200, headers: out });
+  } catch (e) {
+    return new Response(String(e && e.message ? e.message : e), { status: 500 });
+  }
+}
+
+async function mediaServe(sha) {
+  try {
+    const cache = await caches.open(LOCAL_MEDIA_CACHE);
+    // Match any scope path ending in /media/<sha>
+    const keys = await cache.keys();
+    const hit = keys.find((r) => new URL(r.url).pathname.endsWith("/media/" + sha));
+    if (!hit) return new Response("not found", { status: 404 });
+    const res = await cache.match(hit);
+    return res || new Response("not found", { status: 404 });
+  } catch (e) {
+    return new Response(String(e && e.message ? e.message : e), { status: 500 });
+  }
+}
+
+async function mediaProxy(reqUrl) {
+  // COEP-safe fetch of remote https media. Caps size; stamps CORP so <img>
+  // under require-corp can paint the response.
+  const MAX = 12 * 1024 * 1024;
+  try {
+    const target = reqUrl.searchParams.get("url");
+    if (!target) return new Response("missing url", { status: 400 });
+    const u = new URL(target);
+    if (u.protocol !== "https:" && u.protocol !== "http:") {
+      return new Response("only http(s)", { status: 400 });
+    }
+    const upstream = await fetch(u.href, { redirect: "follow" });
+    if (!upstream.ok) {
+      return new Response("upstream " + upstream.status, { status: 502 });
+    }
+    const buf = await upstream.arrayBuffer();
+    if (buf.byteLength > MAX) return new Response("too large", { status: 413 });
+    const headers = new Headers();
+    headers.set(
+      "Content-Type",
+      upstream.headers.get("Content-Type") || "application/octet-stream",
+    );
+    headers.set("Cache-Control", "public, max-age=86400");
+    headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+    headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+    headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    return new Response(buf, { status: 200, headers });
+  } catch (e) {
+    return new Response(String(e && e.message ? e.message : e), { status: 502 });
+  }
+}
 
 async function transpileAndServe(req, pathname) {
   // Caching disabled in Phase 0 — transpile every request fresh.

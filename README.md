@@ -62,7 +62,7 @@ js/
   main.js           boot
   apps/<name>/      one folder per app
   vfs/              virtual filesystem (mount table at js/vfs/index.js)
-  network/          Trystero wrapper + dial-up modal
+  network/          Trystero wrapper + connect toast / Status window
   windows.js        cb-window primitive + layout
   dialog.js         alertDialog / confirmDialog / customDialog
   tooltip.js        delegated tooltip manager
@@ -91,7 +91,7 @@ synthesized read-only listings.
 Peer-to-peer over WebRTC via [Trystero](https://github.com/dmotz/trystero),
 vendored under `vendor/trystero/`. Apps call `await ensureOnline()` then
 `getTrystero().joinRoom(...)` — the central proxy in `js/network/index.js`
-adds shared TURN config and opens the dial-up modal when offline. There
+adds shared TURN config and shows a connect toast when offline. There
 is no central server; rooms are joined via BitTorrent trackers.
 
 Network-visible identifiers (room names, chat topics, peer ids) are

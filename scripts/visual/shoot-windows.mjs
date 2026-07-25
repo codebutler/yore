@@ -100,29 +100,26 @@ async function freezeShadows() {
 
 // Screenshot one element handle. Before shooting, hide clutter that
 // otherwise pollutes the diff: any lingering `.cb-tooltip` (a hover tip from
-// an earlier scene can bleed onto the next shot) and the auto-opened Network
-// dial-up modal. With `solo`, also hide every OTHER cb-window so an
-// overlapping neighbour doesn't bleed into this element's box. We toggle
+// an earlier scene can bleed onto the next shot) and Network connect toasts /
+// the Status window if open. With `solo`, also hide every OTHER cb-window so
+// an overlapping neighbour doesn't bleed into this element's box. We toggle
 // `visibility` (not `display`) so layout — and the target's on-screen
 // position — is preserved, then restore it after the shot.
 // Hide clutter that bleeds into a shot. Idempotent (skips already-hidden) so
-// it can run again right before the screenshot — the Network dial-up modal
-// opens ASYNC when the harness has no network, often after the first pass.
-// Solo only hides cb-windows; the dial-up DIM SHEET is a body floater, so it
-// (and the modal body) must be named explicitly. Hidden via `visibility` to
-// preserve layout; restored in unhideClutter().
+// it can run again right before the screenshot. Solo only hides cb-windows;
+// toast / dim-sheet floaters are body-mounted and must be named explicitly.
+// Hidden via `visibility` to preserve layout; restored in unhideClutter().
 const HIDE_CLUTTER = `(doSolo) => {
   window.__shootHidden = window.__shootHidden || [];
   const hide = (el) => { if (el.__shootHid) return; el.__shootHid = 1; window.__shootHidden.push([el, el.style.visibility]); el.style.visibility = 'hidden'; };
-  // Light-DOM floaters solo can't reach: a stale hover tooltip, the Network
-  // dial-up modal's full-width backdrop dim-sheet (the modal auto-opens when
-  // the harness has no network), and the desktop's BSOD error overlay — a
-  // fixed max-z div that an unhandled error (an app killed mid-boot, an
-  // offline fetch) raises over EVERYTHING, turning every later capture into
-  // a solid blue rectangle. The error itself is recorded via pageErrors.
-  document.querySelectorAll('.cb-tooltip, .cb-dialog-sheet-dim, #bsod').forEach(hide);
-  // The dial-up modal window itself — unless it's the shoot target (the
-  // sys-network-dialup scene captures it deliberately).
+  // Light-DOM floaters solo can't reach: a stale hover tooltip, dialog
+  // dim-sheets, Network connect toasts, and the desktop's BSOD error
+  // overlay — a fixed max-z div that an unhandled error (an app killed
+  // mid-boot, an offline fetch) raises over EVERYTHING, turning every
+  // later capture into a solid blue rectangle. The error itself is
+  // recorded via pageErrors.
+  document.querySelectorAll('.cb-tooltip, .cb-dialog-sheet-dim, .cb-notify-stack, #bsod').forEach(hide);
+  // Network Status window — unless it's the shoot target (sys-network-dialup).
   document.querySelectorAll('.tk-window[app="network"]:not([data-shoot-target])').forEach(hide);
   if (doSolo) document.querySelectorAll('.tk-window:not([data-shoot-target])').forEach(hide);
 }`;
@@ -263,25 +260,14 @@ const SCENES = [
   { name: 'sys-dialog-prompt', shoot: '.tk-window.cb-dialog', open: async () => { (await import('/js/dialog.ts')).promptDialog('New name:', { title: 'Rename', defaultValue: 'untitled.txt' }); } },
   { name: 'sys-context-menu', shoot: '.cb-context-menu', open: async () => { (await import('/js/context-menu.js')).openContextMenu(420, 320, [{ label: 'Open' }, { label: 'Get Info' }, { separator: true }, { label: 'Move to Trash' }]); } },
   { name: 'sys-start-menu', shoot: 'cb-start-menu, .cb-start-menu', open: async () => { (document.querySelector('cb-start-button') || document.querySelector('.cb-start-button'))?.click(); } },
-  // The Network dial-up modal. ensureOnline() opens it; with no network it
-  // settles to 'error', so force the canonical 'offline' state (Connect
-  // button, no progress/error/stats) for a stable shot. The modal is a
-  // SINGLETON — an earlier scene/app may already have opened it, in which
-  // case it carries the data-pre-scene tag; clear that so the scene
-  // selector captures it (and un-minimize it) regardless.
+  // Network Status window (tray Status…). Offline/not-connected chrome —
+  // Connect button, no progress/error/stats. ensureOnline() no longer opens
+  // this window (connect feedback is a toast); open it explicitly.
   { name: 'sys-network-dialup', win: true, open: async () => {
     const n = await import('/js/network/index.ts');
-    n.ensureOnline().catch(() => {});
-    await new Promise((r) => setTimeout(r, 350));
+    await n.openNetworkStatus();
     const w = /** @type {any} */ (document.querySelector('.tk-window[app="network"]'));
     if (w) { w.removeAttribute('data-pre-scene'); w.classList.remove('minimized'); }
-    const root = w && w.$root;
-    if (root) {
-      const q = (s) => root.querySelector(s);
-      q('.cb-network-status').textContent = 'Not connected.';
-      for (const s of ['.cb-network-progress', '.cb-network-error', '.cb-network-stats', '.cb-network-cancel', '.cb-network-retry', '.cb-network-disconnect']) { const el = q(s); if (el) el.hidden = true; }
-      q('.cb-network-connect').hidden = false;
-    }
   } },
   { name: 'mail-compose', win: true, open: async () => { const r = await import('/js/app-registry.ts'); await r.openApp('mail'); const c = await import('/js/apps/mail/compose.js'); await c.openCompose({ to: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', toName: 'Ada Lovelace', subject: 'Lunch Thursday?', body: 'Are you free around noon?' }); } },
   { name: 'calendar-editor', win: true, open: async () => { const r = await import('/js/app-registry.ts'); await r.openApp('calendar'); const e = await import('/js/apps/calendar/editor.js'); await e.open({}); } },

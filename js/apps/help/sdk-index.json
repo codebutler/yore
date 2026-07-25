@@ -1192,6 +1192,7 @@
             "clearMessageLog",
             "ensureOnline",
             "disconnect",
+            "openNetworkStatus",
             "noteActivity",
             "initNetwork"
           ]
@@ -1201,20 +1202,6 @@
           "title": "presence",
           "blurb": "Reusable peer-discovery presence protocol.",
           "exports": ["installPresenceProtocol"]
-        },
-        {
-          "path": "js/network/sounds.ts",
-          "title": "sounds",
-          "blurb": "Modem sounds for the dial-up modal.",
-          "exports": [
-            "DIAL_DURATION_MS",
-            "DIAL_BEAT_MS",
-            "HANDSHAKE_DURATION_MS",
-            "dialTones",
-            "modemScreech",
-            "connectChime",
-            "hangupTone"
-          ]
         }
       ]
     },

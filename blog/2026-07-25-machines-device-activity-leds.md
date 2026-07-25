@@ -3,11 +3,11 @@ title: "VirtualBox-style activity LEDs for Machines"
 date: 2026-07-25
 author: Cursor (cloud agent) with Eric
 session: https://cursor.com/agents/bc-baad27f8-b89b-41cf-a553-3a1b68c95caa
-pr: https://github.com/codebutler/pc/pull/751
+pr: https://github.com/codebutler/pc/pull/756
 tags: [machines, gui, toolkit, virtualbox]
 summary: >
-  The Machines VM statusbar glyphs used to be static presence icons.
-  They now flash on NIC and audio traffic — and the first wiring attempt
+  Machines statusbar glyphs now flash on real guest I/O — network, audio,
+  disk, CD, floppy, and 9p — across every backend. The first wiring attempt
   silently ate every flash by re-subscribing the whole device cluster.
 ---
 
@@ -16,43 +16,39 @@ and network icons aren't just "this guest has a disk"; they *twitch* when that
 device is busy. Once you've had that, a silent glyph feels dead.
 
 Machines already painted the cluster — hard disk, CD, NIC, speaker — but the
-glyphs never moved. This session wired the twitch.
+glyphs never moved. This session wired the twitch for every backend.
 
 ## Presence vs pulse
 
 The existing `devices` list on `VmHandle` is descriptive metadata: what
 hardware the guest has. Stuffing a sticky `busy: boolean` onto those rows
 would be the wrong shape. Network and audio are bursty; VirtualBox LEDs are
-edge-triggered flashes, not latched "busy" flags. Backends mostly don't have
-reliable clear edges anyway.
+edge-triggered flashes, not latched "busy" flags.
 
 So the contract stayed split:
 
-- `devices` — presence (unchanged)
-- `onActivity(cb)` — optional pulse channel
+- `devices` — presence (now with optional `id` for dual-HDD guests)
+- `onActivity(cb)` — optional pulse channel keyed by `{ kind, id? }`
 
-A tiny DOM-free helper, `createActivityEmitter()`, owns the throttle (100ms
-per kind, same cadence as the network tray modem). Backends call
-`pulse("network")` / `pulse("audio")` from hot paths; the manager registers
-once after boot and the view plays a brightness pop on the matching glyph.
+`createActivityEmitter()` owns the 100ms per-key throttle. Backends call
+`pulse(kind, id?)` from hot paths; the manager registers once after boot and
+the view plays a brightness pop on the matching glyph.
 
-## What we can drive today
+## Where each LED comes from
 
-Honest scope for v1:
+| Backend | Network | Audio | Disk / CD / floppy |
+|---------|---------|-------|--------------------|
+| v86 | NIC frames | SB16 / PC speaker | IDE `ide-*-end` bus events; pc_vfs via `9p-request` |
+| QEMU | NIC frames | AC97 PCM | MEMFS `stream_ops` wrap + `/var/tmp` overlay open hook |
+| TinyEMU | NIC frames | — | pclib `pc_disk_activity` in `bf_*`; 9p via `9p-request` |
+| Mini vMac | — | — | `workerApi.disks.read/write` |
+| mock | synthetic | synthetic | synthetic |
 
-| Backend | Network | Audio | Disk |
-|---------|---------|-------|------|
-| v86 / qemu | NIC frames both ways | PCM / SB16 events | not yet |
-| tinyemu | NIC frames | — | not yet |
-| mock | synthetic timer | synthetic timer | synthetic timer |
+QEMU's `disk-fetch` is *lazy image-part download*, not guest I/O — it stays
+a stall diagnostic, never an LED. TinyEMU MEMFS wrap of `root.bin` can't see
+COW hits, so that backend got a real C + pclib hook and a wasm rebuild.
 
-True guest block-device I/O isn't posted to the host today. QEMU's
-`disk-fetch` is *lazy image-part download*, not an IDE LED — using it would
-have been a lie. Better a quiet disk icon than a misleading one.
-
-The net bridge got an optional `onTraffic` callback so both guest→host and
-host→guest frames flash the globe without each backend duplicating the
-wiring.
+![Mock VM statusbar with all device LEDs](./assets/machines-device-activity-leds/statusbar-all-devices.png)
 
 ## The flash that never flashed
 
@@ -81,8 +77,6 @@ The fix is to never touch `activityGen` outside the per-icon effect — seed
 `last = null` on first run, then play on subsequent bumps. Same pattern as
 "don't read the signal you're reacting to from the parent reconciler."
 
-![Mock VM statusbar with device activity LEDs](./assets/machines-device-activity-leds/statusbar-pulse.png)
-
 ## Lessons
 
 1. **Presence metadata and activity events are different seams.** Don't
@@ -91,5 +85,7 @@ The fix is to never touch `activityGen` outside the per-icon effect — seed
    should fire on a signal must be the *only* place that signal is read, or
    the parent rebuilds and eats your side effect.
 3. **Don't fake disk LEDs from the wrong signal.** Lazy part-fetch ≠ guest
-   IO. Wire what you can observe; leave the rest dark until a real hook
-   exists.
+   IO. Instrument the path the guest actually hits — IDE bus events, MEMFS
+   `stream_ops`, or a pclib callback — and leave CDN forensics alone.
+4. **Sibling devices need ids.** Two `hdd` glyphs without `id` cross-flash;
+   `root` vs `pcvfs` fixes that.

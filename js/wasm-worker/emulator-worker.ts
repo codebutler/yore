@@ -21,6 +21,17 @@ import { INPUT } from "./protocol.ts";
 }> = [];
 /** @type {MessagePort|null} */ let audioPort: MessagePort | null = null;
 
+// Disk-activity LED throttle (host also throttles; keep the worker→host
+// queue from flooding during sector storms). Outbound postMessage works
+// even while the emulator loop is parked in Atomics.wait.
+let lastDiskAct = 0;
+function noteDiskActivity(): void {
+  const t = Date.now();
+  if (t - lastDiskAct < 100) return;
+  lastDiskAct = t;
+  self.postMessage({ type: "disk-activity", kind: "hdd", id: "root" });
+}
+
 self.onmessage = (e) => {
   const m = e.data;
   if (m.type === "init") boot(m);
@@ -155,6 +166,7 @@ async function boot({
         /** @type {number} */ count: number,
       ) => {
         module.HEAPU8.set(disks[id].bytes.subarray(start, start + count), ptr);
+        noteDiskActivity();
         return count;
       },
       write: (
@@ -164,6 +176,7 @@ async function boot({
         /** @type {number} */ count: number,
       ) => {
         disks[id].bytes.set(module.HEAPU8.subarray(ptr, ptr + count), start);
+        noteDiskActivity();
         return count;
       },
       close: () => {},

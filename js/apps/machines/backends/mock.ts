@@ -43,24 +43,35 @@ export const mockBackend: Backend = {
     // Cycle device LEDs so screenshots/tests can exercise the activity flash
     // without a real guest. Destroy clears the timer.
     const activity = createActivityEmitter();
-    const pulseKinds: MachineDeviceKind[] = ["hdd", "cdrom", "audio"];
+    const pulseKinds: { kind: MachineDeviceKind; id?: string }[] = [
+      { kind: "hdd", id: "root" },
+      { kind: "cdrom", id: "cdrom" },
+      { kind: "audio" },
+      { kind: "network" },
+    ];
     let pulseIdx = 0;
     const pulseTimer = setInterval(() => {
       if (paused) return;
-      activity.pulse(pulseKinds[pulseIdx++ % pulseKinds.length]!);
+      const p = pulseKinds[pulseIdx++ % pulseKinds.length]!;
+      activity.pulse(p.kind, p.id);
     }, 350);
     return {
-      devices: [{ kind: "hdd" }, { kind: "cdrom" }, { kind: "audio" }],
+      devices: [
+        { kind: "hdd", id: "root" },
+        { kind: "cdrom", id: "cdrom" },
+        { kind: "audio" },
+        { kind: "network" },
+      ],
       onActivity: (cb) => activity.onActivity(cb),
       // Removable-media control so tests/screenshots can exercise the CD
       // indicator menu (Insert CD Image… / Eject) without booting a real v86.
       insertCd(image) {
-        activity.pulse("cdrom");
+        activity.pulse("cdrom", "cdrom");
         ctx.fillStyle = "#3f6";
         ctx.fillText(`CD inserted: ${image.byteLength} bytes`, 12, 60);
       },
       ejectCd() {
-        activity.pulse("cdrom");
+        activity.pulse("cdrom", "cdrom");
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 50, 320, 20);
       },

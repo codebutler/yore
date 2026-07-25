@@ -32,6 +32,7 @@ export async function startEngine({
   diskBytes,
   maxW = 512,
   maxH = 342,
+  onDiskActivity,
 }: {
   engineUrl: string;
   canvas: HTMLCanvasElement;
@@ -39,6 +40,8 @@ export async function startEngine({
   diskBytes: Uint8Array;
   maxW?: number;
   maxH?: number;
+  /** Optional: guest disk read/write activity (Machines statusbar LED). */
+  onDiskActivity?: () => void;
 }): Promise<{
   pause(): void;
   resume(): void;
@@ -90,6 +93,8 @@ export async function startEngine({
       canvas.height = m.h;
     } else if (m.type === "exit") {
       alive = false;
+    } else if (m.type === "disk-activity") {
+      onDiskActivity?.();
     }
   };
 

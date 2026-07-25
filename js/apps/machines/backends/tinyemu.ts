@@ -110,6 +110,11 @@ interface Worker9pRequestMsg {
   id: number;
   bytes: Uint8Array;
 }
+interface WorkerDiskActivityMsg {
+  type: "disk-activity";
+  kind: "hdd" | "cdrom" | "floppy";
+  id?: string;
+}
 interface WorkerReadyMsg {
   type: "ready";
 }
@@ -125,6 +130,7 @@ type WorkerMsg =
   | WorkerConsoleMsg
   | WorkerNetSendMsg
   | Worker9pRequestMsg
+  | WorkerDiskActivityMsg
   | WorkerReadyMsg
   | WorkerErrorMsg
   | WorkerLogMsg;
@@ -194,8 +200,7 @@ export const tinyemuBackend: Backend = {
 
     const worker = new Worker(new URL("./tinyemu-worker.ts", import.meta.url), { type: "module" });
 
-    // VirtualBox-style status-bar LEDs — NIC frames today; 9p/rootfs wait on
-    // a clearer per-device seam (two hdd glyphs share one kind).
+    // VirtualBox-style status-bar LEDs — NIC, rootfs block IO, and 9p share.
     const activity = createActivityEmitter();
     // vnet bridge (profiles with `net: true`): the emulated NIC lives in the
     // worker, so guest→host frames arrive as "net-send" and host→guest frames
@@ -231,9 +236,14 @@ export const tinyemuBackend: Backend = {
         case "net-send":
           netBridge?.deliver(m.frame);
           break;
+        case "disk-activity":
+          activity.pulse(m.kind, m.id);
+          break;
         case "9p-request":
           // A raw 9P T-message from the guest's pcvfs mount (#658) — feed it
-          // to the shared server; the bridge posts the R-message back.
+          // to the shared server; the bridge posts the R-message back. Pulse
+          // the pcvfs LED (independent of rootfs via device id).
+          activity.pulse("hdd", "pcvfs");
           ninepBridge?.handleRequest(m.id, m.bytes);
           break;
         case "error":
@@ -295,8 +305,10 @@ export const tinyemuBackend: Backend = {
       // The rootfs is a virtio-block device (/dev/vda); a virtio NIC when the
       // profile enables networking; the pcvfs virtio-9p share when enabled.
       devices: [
-        { kind: "hdd" as const },
-        ...(config.pcVfs9p ? [{ kind: "hdd" as const, label: "pc files (virtio-9p)" }] : []),
+        { kind: "hdd" as const, id: "root", label: "rootfs (virtio-block)" },
+        ...(config.pcVfs9p
+          ? [{ kind: "hdd" as const, id: "pcvfs", label: "pc files (virtio-9p)" }]
+          : []),
         ...(config.net ? [{ kind: "network" as const }] : []),
       ],
       onActivity: (cb) => activity.onActivity(cb),

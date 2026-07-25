@@ -340,6 +340,21 @@ self.onmessage = async (e) => {
         ]) {
           emulator.add_listener(ev, (data) => self.postMessage({ type: "audio", ev, data }));
         }
+        // Disk activity LEDs (#751 follow-through): IDE bus already reports
+        // transfer completion. Normal gallery layout — channel 0 = hda, channel
+        // 1 = secondary ATAPI CD. Prefer *-end (one pulse per transfer).
+        const ideKind = (ch) => (ch === 1 ? "cdrom" : ch === 0 ? "hdd" : null);
+        const idePulse = (data) => {
+          const kind = ideKind(data?.[0]);
+          if (!kind) return;
+          self.postMessage({
+            type: "disk-activity",
+            kind,
+            id: kind === "hdd" ? "root" : "cdrom",
+          });
+        };
+        emulator.add_listener("ide-read-end", idePulse);
+        emulator.add_listener("ide-write-end", idePulse);
         // Seamless (absolute) mouse (#727): v86's vmware device (I/O port
         // 0x5658) raises this whenever the guest's vmmouse driver toggles the
         // absolute protocol. Mirror it to the host so it switches between

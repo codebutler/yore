@@ -305,6 +305,12 @@ function insertToolsCd(buf: ArrayBuffer) {
   const prev = toolsCdPath;
   const path = `/pack/toolscd-${++toolsCdSeq}.iso`;
   engine.FS.writeFile(path, new Uint8Array(buf));
+  // Wrap BEFORE HMP change so the open that follows uses our stream_ops.
+  try {
+    wrapDiskActivity(engine.FS.lookupPath(path).node, "cdrom", "toolscd");
+  } catch {
+    /* ignore */
+  }
   toolsCdPath = path;
   // `change <drive> <file> <format>`: swap the medium in the empty `toolscd`
   // ATAPI drive. The guest sees an ATAPI media-change and mounts it (Windows
@@ -469,6 +475,98 @@ function diskFetchSync(url, ctl, data) {
 // worker, no Atomics bridge, no prefetch, no cache growth. FileReaderSync is
 // worker-only and the FS reads run on this worker's own thread, so it's
 // legal here; a slice read off IDB-backed storage is microseconds-cheap.
+// ── disk-activity LEDs ─────────────────────────────────────────────────────
+// Guest block I/O hits MEMFS stream_ops we own (or can wrap). Always
+// shallow-copy ops — node.stream_ops for normal files is the SHARED
+// MEMFS.ops_table.file.stream object; mutating in place would wrap BIOS too.
+// Never pulse from disk-fetch (CDN part download, not guest I/O).
+
+function mediaActivityKind(kind: string | undefined): "hdd" | "cdrom" | "floppy" {
+  if (kind === "fda") return "floppy";
+  if (kind === "cdrom") return "cdrom";
+  return "hdd";
+}
+
+function wrapDiskActivity(
+  node: {
+    stream_ops: Record<string, unknown>;
+    contents?: { get?: (idx: number) => unknown };
+    _cbDiskAct?: boolean;
+  },
+  kind: "hdd" | "cdrom" | "floppy",
+  id?: string,
+): void {
+  if (!node || node._cbDiskAct) return;
+  node._cbDiskAct = true;
+  const ops = { ...node.stream_ops } as {
+    read?: (...args: unknown[]) => number;
+    write?: (...args: unknown[]) => number;
+    [k: string]: unknown;
+  };
+  const prevRead = ops.read;
+  const prevWrite = ops.write;
+  const fire = () => self.postMessage({ type: "disk-activity", kind, id });
+  if (prevRead) {
+    ops.read = (...args: unknown[]) => {
+      const n = prevRead.apply(ops, args);
+      if (n > 0) fire();
+      return n;
+    };
+  }
+  if (prevWrite) {
+    ops.write = (...args: unknown[]) => {
+      const n = prevWrite.apply(ops, args);
+      if (n > 0) fire();
+      return n;
+    };
+  }
+  node.stream_ops = ops;
+  const c = node.contents;
+  if (c && typeof c.get === "function") {
+    const prevGet = c.get.bind(c);
+    c.get = (idx: number) => {
+      const v = prevGet(idx);
+      if (v !== undefined) fire();
+      return v;
+    };
+  }
+}
+
+function tryWrapPath(
+  FS: { lookupPath: (p: string) => { node: Parameters<typeof wrapDiskActivity>[0] } },
+  path: string,
+  kind: "hdd" | "cdrom" | "floppy",
+  id?: string,
+): void {
+  try {
+    wrapDiskActivity(FS.lookupPath(path).node, kind, id);
+  } catch {
+    /* file absent for this profile */
+  }
+}
+
+function installTmpOverlayHook(FS: {
+  open: (...args: unknown[]) => { node?: Parameters<typeof wrapDiskActivity>[0] };
+}): void {
+  // snapshot=on qcow2 overlays land under /var/tmp. Wrap on first open so
+  // dirty-cluster reads/writes pulse the boot HDD LED.
+  const origOpen = FS.open.bind(FS);
+  FS.open = (...args: unknown[]) => {
+    const stream = origOpen(...args);
+    const pathArg = args[0];
+    const p =
+      typeof pathArg === "string"
+        ? pathArg
+        : pathArg && typeof pathArg === "object" && "path" in pathArg
+          ? String((pathArg as { path: string }).path)
+          : "";
+    if (p.startsWith("/var/tmp/") && stream?.node) {
+      wrapDiskActivity(stream.node, "hdd", "boot");
+    }
+    return stream;
+  };
+}
+
 function createLazyPartsFile(FS, parent, name, { url, size, chunkSize, blob }) {
   if (blob) {
     const reader = new FileReaderSync();
@@ -687,9 +785,17 @@ async function boot(m) {
           // → /var/tmp under emscripten, which MEMFS doesn't create by default.
           FS.mkdir("/var");
           FS.mkdir("/var/tmp");
+          installTmpOverlayHook(FS);
         }
         if (savedState) {
           FS.writeFile("/state.bin", savedState);
+        }
+        // Activity LEDs: wrap boot medium + native rootfs. Never wrap BIOS /
+        // kernel images (false HDD blinks).
+        const bootKind = mediaActivityKind(m.media?.kind);
+        tryWrapPath(FS, "/pack/media.img", bootKind, m.media ? "boot" : "root");
+        for (const rf of ["rootfs.bin", "rootfs-aarch64.bin", "rootfs-riscv64.bin"]) {
+          tryWrapPath(FS, "/pack/" + rf, "hdd", "root");
         }
       },
     ],

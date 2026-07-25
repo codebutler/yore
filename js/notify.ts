@@ -11,10 +11,11 @@
 // theme tokens, no per-app sheet. This is the ONE notification surface — apps
 // must not hand-roll their own toast DOM.
 //
-// notifyProgress(text, { title? }) → a STICKY toast with a live <progress> bar;
-// returns { update({text?, value?, max?}), done(text?), dismiss() }. Used for
-// the Linux tool-load indicator (#141): update() during the download (a real
-// bar) / compile tail (omit value → indeterminate), done() to finish + auto-fade.
+// notifyProgress(text, { title?, actions? }) → a STICKY toast with a live
+// <progress> bar; returns { update({text?, value?, max?}), done(text?),
+// dismiss() }. Used for the Linux tool-load indicator (#141) and Network
+// connect: update() during work (a real bar, or omit value → indeterminate),
+// done() to finish + auto-fade. Optional actions (e.g. Cancel) match notify().
 
 let container: HTMLDivElement | null = null;
 
@@ -119,14 +120,17 @@ export function notify(
 /**
  * Show a sticky toast with a live <progress> bar (e.g. a download).
  * @param {string} text
- * @param {{ title?: string }} [opts]
+ * @param {{ title?: string, actions?: Array<{ label: string, onClick?: () => void }> }} [opts]
  * @returns {{ update: (p?: { text?: string, value?: number, max?: number }) => void, done: (text?: string) => void, dismiss: () => void }}
  *   update: set the label and/or bar (omit value/max → indeterminate animated bar);
  *   done: set a final label, drop the bar, and auto-fade after ~2s.
  */
 export function notifyProgress(
   text: string,
-  opts: { title?: string } = {},
+  opts: {
+    title?: string;
+    actions?: Array<{ label: string; onClick?: () => void }>;
+  } = {},
 ): {
   update: (p?: { text?: string; value?: number; max?: number }) => void;
   done: (text?: string) => void;
@@ -137,6 +141,25 @@ export function notifyProgress(
   const bar = document.createElement("progress");
   bar.style.cssText = "width:100%;margin-top:6px;display:block;height:12px;";
   el.appendChild(bar);
+  if (opts.actions?.length) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;justify-content:flex-end;margin-top:8px;";
+    for (const action of opts.actions) {
+      const btn = document.createElement("button");
+      btn.textContent = action.label;
+      btn.style.cssText =
+        "font:inherit;padding:2px 10px;cursor:var(--cursor-pointer);" +
+        "color:rgb(var(--c-fg));background:var(--bg-button);" +
+        "border:1px solid rgb(var(--c-fg) / 0.35);";
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        action.onClick?.();
+        dismiss();
+      });
+      row.appendChild(btn);
+    }
+    el.appendChild(row);
+  }
   return {
     update(p = {}) {
       if (p.text != null) body.textContent = p.text;
@@ -150,6 +173,8 @@ export function notifyProgress(
     done(finalText) {
       if (finalText != null) body.textContent = finalText;
       bar.remove();
+      // Drop action buttons (e.g. Cancel) once the work finished.
+      el.querySelectorAll("button").forEach((b) => b.remove());
       setTimeout(dismiss, 2000);
     },
     dismiss,

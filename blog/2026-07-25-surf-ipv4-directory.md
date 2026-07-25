@@ -59,6 +59,21 @@ imported `net-web/index`, which pulls `bootstrap` → `network` → `keyboard`, 
 was lazy-importing the façade only when we actually need the roster or a peer
 fetch. Directory answers stay a pure HTML builder plus HTTP framing.
 
+## The ENOENT that Publish "fixed"
+
+Separately: a fresh Serving-on profile still 404'd every `GET /` until you opened
+Weave and hit Publish. Net-web serves `/Home/Library/Web/Public`, not
+`/Home/Site`. We had added an `ensurePublicIndex` heal — and it still no-oped
+in practice, because `mkdir` is **not** recursive. VFS init creates
+`/Home/Library`; Public needs `/Web` in the middle. Weave already had a local
+`mkdirp`. Our seed did a single `mkdir(PUBLIC_ROOT)`, swallowed the failure,
+then `write` also failed. Worse, `host.ts` cached that soft failure as
+"Public is ready," so every later request skipped the heal forever.
+
+Fix: mkdirp the Public path (same segment loop Weave uses), only cache a
+successful seed, and seed Site before Public on first boot so the deploy copy
+is the real starter page — not a thin fallback that blocked the Site copy.
+
 ## Lessons
 
 1. **`proxy.listen` is not `tcp.listen`.** IPv4 host services still go through
@@ -67,3 +82,5 @@ fetch. Directory answers stay a pure HTML builder plus HTTP framing.
    gateway, keep AAAA on cb6, share one HTTP handler.
 3. **Prefer a directory over a cryptic 400** when the guest clearly meant "show
    me what's here" — especially on a bare IP Host.
+4. **`mkdir` ≠ `mkdir -p`.** A heal that swallows ENOENT and then caches
+   success is how "Publish fixes it" becomes the real bootstrap path.

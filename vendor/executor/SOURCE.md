@@ -13,8 +13,9 @@ so the desktop boots from nothing.
   binary GPL-terms in practice, same as vendor/doom).
 - Pinned revision: `27bc5d88d448732e10bd3b988cf71aa329e5571b` (master,
   2026-07) + the submodule SHAs recorded by that revision.
-- Built 2026-07-18 with emscripten 6.0.3, boost 1.86.0, SDL2 port 2.32.10
-  (rebuilt for the Scrap ↔ pc-clipboard bridge, issue #659; unchanged toolchain).
+- Built 2026-07-25 with emscripten 3.1.74, boost 1.86.0, SDL2 port 2.32.10
+  (rebuilt for always-color `GetNewDialog` + menubar clip fix; prior Scrap
+  bridge rebuild was 2026-07-18).
 - **This is upstream's first wasm build as far as we know** — no wasm/
   emscripten support exists upstream; everything wasm-specific is in
   `patches/` + the build pipeline here.
@@ -106,6 +107,21 @@ so the desktop boots from nothing.
   side of `getScrap`'s `MAIN_THREAD_EM_ASM` allocates the return buffer, the
   C++ side frees it). MUST apply AFTER `executor-main.patch` (both edit
   `sdl2.cpp`/`sdl2.h`/`CMakeLists.txt`).
+- **`executor-color-dialogs.patch`** — `GetNewDialog` always creates a color
+  dialog (`color_p = true`), matching `NewColorDialog`. Classic Toolbox only
+  used a `CGrafPort` when a `dctb`/`ictb` was present; otherwise
+  `NewWindow` made a B&W `GrafPort`. Under our 32bpp rootless buffers that
+  B&W port leaves `FrameRect`/`FrameRoundRect` for edit-fields and push
+  buttons invisible (Flynn's Connect dialog — labels fine, chrome gone —
+  while TeachText's `NewColorDialog` alerts looked correct). Also
+  `PenNormal()` + `RGBForeColor(black)` before editText `FrameRect` in
+  `dialHandle.cpp`. Do **not** paper this over by injecting `dctb` into
+  guest apps that render fine on a real Mac.
+- **`executor-menubar-gap.patch`** — `mbdf_draw` / hilite use
+  `r.bottom = MBarHeight` (QD rects exclude `bottom`). The previous
+  `MBarHeight - 1` left the bottom rule row outside the clip, so `LineTo`
+  was a no-op and any MBarHeight/GrayRgn skew showed up as a garbage strip
+  under the bar.
 ## The `/mac` live sync-VFS volumes (VFSFS in the worker host — no engine code)
 
 The guest's `/mac` + `/ext` folders read **live** from the pc desktop VFS with

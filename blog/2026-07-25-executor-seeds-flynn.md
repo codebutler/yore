@@ -109,32 +109,32 @@ Open Executor → Installed Apps → Flynn → type a host → Connect. The Mac
 asks MacTCP; MacTCP asks pc; pc asks you once about the relay. After that
 it's just Telnet, from 1988, in a tab.
 
-## Two pixels that lied about the engine
+## Two pixels that lied about the guest
 
-The first screenshots looked like Executor was broken: Connect's edit fields
-had no frames, and a dirty strip ran under the Platinum menubar. Two separate
-bugs; neither was "QuickDraw can't draw a rectangle."
+The first screenshots looked like Flynn was broken: Connect's edit fields
+had no frames, and a dirty strip ran under the Platinum menubar. Flynn
+renders fine on a real Mac. Two Executor bugs; neither belonged in the
+guest binary.
 
-**Invisible field chrome.** Flynn's DLOGs ship with no `dctb`. Classic
-`GetNewDialog` then builds a B&W `GrafPort`. Under our 32bpp rootless
-buffers, `FrameRect` / `FrameRoundRect` for editText and buttons draw into
-that port and never show up — labels fine, boxes gone. TeachText's alerts
-use `NewColorDialog` and looked fine for the same reason. Fix on the binary
-we ship: inject a proper System 7 `dctb` (white content, black frame) for
-every DLOG id via `buildMacBinary`. The engine-side belt-and-suspenders —
-always-color `GetNewDialog` + an explicit black pen before editText
-`FrameRect` — lives in `vendor/executor/patches/executor-color-dialogs.patch`
-for the next wasm rebuild (the matching toolchain rebuild crashed on launch;
-don't ship a broken `executor.wasm` to paper over a resource fork).
+**Invisible field chrome.** Flynn's DLOGs (correctly) ship with no `dctb`.
+Classic `GetNewDialog` then builds a B&W `GrafPort`. Under our 32bpp
+rootless buffers that port's `FrameRect` / `FrameRoundRect` for editText
+and buttons never show — labels fine, boxes gone. TeachText's alerts use
+`NewColorDialog` and looked fine for the same reason. The wrong fix is
+stuffing a `dctb` into Flynn.bin. The right fix is in Executor:
+`GetNewDialog` always creates a color dialog (matching `NewColorDialog`),
+plus an explicit black pen before editText `FrameRect`
+(`vendor/executor/patches/executor-color-dialogs.patch`, rebuilt into
+`executor.wasm`).
 
-**Garbage under the menubar.** The strip canvas was clean. The Connect
-*window* was not: guest struct geometry first published at screen width
-(1100), then shrank to the dialog (343×211) while `mountToolkitWindow` was
-still async. `fitView` either ran against the fat size or skipped while
-`offsetWidth` was 0, and the pc frame stayed 1100px wide with a black host
-behind a 343px canvas — a full-desktop ink bar tucked under the menubar.
-Fix: always write `style.width`/`height` from the buffer size (even before
-layout), and self-heal every frame when the frame drifts from the canvas.
+**Garbage under the menubar.** Two layers. On the engine side, `mbdf_draw`
+used `r.bottom = MBarHeight - 1` with QD's exclusive bottom, so the rule
+row sat outside the clip (`executor-menubar-gap.patch`). On the pc side,
+Connect's guest struct geometry first published at screen width (1100),
+then shrank to 343×211 while `mountToolkitWindow` was still async —
+`fitView` skipped or stuck, leaving a full-desktop black host behind a
+343px canvas. Fix: always write `style.width`/`height` from the buffer
+size, and self-heal every frame when the frame drifts.
 
 ## Lessons
 
@@ -147,6 +147,5 @@ layout), and self-heal every frame when the frame drifts from the canvas.
 4. **WAN consent is the integration test.** If clicking Connect surfaces
    "reach the internet (1.1.1.1)", the guest-to-host socket path already
    works — you just haven't said yes yet.
-5. **Measure the DOM, not the theory.** "Menubar garbage" was an oversized
-   sibling window. `getBoundingClientRect` + a forced `style.width = canvas.width`
-   beat three rounds of Executor source archaeology.
+5. **Don't patch the guest for a host bug.** If it looks right on a real
+   Mac, the binary is fine — fix Executor (or the compositor), not Flynn.

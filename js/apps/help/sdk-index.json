@@ -1917,7 +1917,7 @@
           "path": "js/net-web/client.ts",
           "title": "client",
           "blurb": "Net-web client.",
-          "exports": ["start", "stop", "evictForPubkey", "info", "get", "post"]
+          "exports": ["start", "stop", "evictForPubkey", "resolvePeer", "info", "get", "post"]
         },
         {
           "path": "js/net-web/config.ts",
@@ -2004,6 +2004,18 @@
             "STALE_MS",
             "newReqId"
           ]
+        },
+        {
+          "path": "js/net-web/proxy.ts",
+          "title": "proxy",
+          "blurb": "Server's cb6 HTTP plugin: guest HTTP ↔ net-web webReq.",
+          "exports": ["handleConnection", "listDnsNames"]
+        },
+        {
+          "path": "js/net-web/proxy-http.ts",
+          "title": "proxy-http",
+          "blurb": "minimal HTTP/1.1 request/response over a byte duplex.",
+          "exports": ["readHttpRequest", "writeHttpResponse"]
         },
         {
           "path": "js/net-web/render.ts",
@@ -2155,6 +2167,24 @@
       "id": "js/vnet",
       "label": "Virtual network",
       "modules": [
+        {
+          "path": "js/vnet/cb6-addr.ts",
+          "title": "cb6-addr",
+          "blurb": "identity-namespaced pubkey ↔ IPv6 under the cb6 sink prefix.",
+          "exports": [
+            "CB6_PREFIX",
+            "CB6_PREFIX_BYTES",
+            "IDENTITY_NET_FS",
+            "IDENTITY_NET_FS_CODE",
+            "pubkeyToBytes",
+            "normalizePubkeyHex",
+            "isCb6Address",
+            "toIpv6",
+            "fromIpv6",
+            "matches",
+            "pubkeyFromDnsLabel"
+          ]
+        },
         {
           "path": "js/vnet/config.ts",
           "title": "config",
@@ -3067,6 +3097,69 @@
       ]
     },
     {
+      "id": "js/vnet/proxy",
+      "label": "js/vnet/proxy",
+      "modules": [
+        {
+          "path": "js/vnet/proxy/dispatch.ts",
+          "title": "dispatch",
+          "blurb": "accepted cb6 TCP → plugin handleConnection.",
+          "exports": ["cb6ActiveConnections", "tryHandleCb6Tcp", "adaptTcpConnection"]
+        },
+        {
+          "path": "js/vnet/proxy/dns.ts",
+          "title": "dns",
+          "blurb": "resolve name-<fullkey>.<zone> / <fullkey>.pk.<zone> → AAAA.",
+          "exports": [
+            "answerProxyDns",
+            "isProxyDnsName",
+            "looksLikeProxyZoneName",
+            "parseProxyDnsName"
+          ]
+        },
+        {
+          "path": "js/vnet/proxy/index.ts",
+          "title": "index",
+          "blurb": "enable/disable cb6 proxy (registry + status).",
+          "exports": [
+            "enableProxy",
+            "disableProxy",
+            "isProxyEnabled",
+            "proxyStatus",
+            "resetProxyForTests"
+          ]
+        },
+        {
+          "path": "js/vnet/proxy/registry.ts",
+          "title": "registry",
+          "blurb": "scan APPS manifests for proxy: bindings; lazy-load modules.",
+          "exports": [
+            "ProxyPortConflictError",
+            "rebuildProxyTable",
+            "getProxyTable",
+            "getProxyBinding",
+            "listProxyBindings",
+            "listProxyDnsZones",
+            "bindingForDnsZone",
+            "loadProxy",
+            "resetProxyRegistryForTests"
+          ]
+        },
+        {
+          "path": "js/vnet/proxy/sink.ts",
+          "title": "sink",
+          "blurb": "wan0 TUN without Wisp: terminate cb6 TCP, drop/close the rest.",
+          "exports": ["enableCb6Sink"]
+        },
+        {
+          "path": "js/vnet/proxy/types.ts",
+          "title": "types",
+          "blurb": "manifest + module shapes for the cb6 proxy plugin seam.",
+          "exports": []
+        }
+      ]
+    },
+    {
       "id": "js/vnet/wan",
       "label": "js/vnet/wan",
       "modules": [
@@ -3192,7 +3285,7 @@
           "path": "js/vnet/wan/wan.ts",
           "title": "wan",
           "blurb": "the wan0 uplink interface.",
-          "exports": ["enableWan"]
+          "exports": ["wrapIp", "enableWan"]
         },
         {
           "path": "js/vnet/wan/wisp-client.ts",

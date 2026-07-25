@@ -177,15 +177,19 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
       return;
     }
 
-    deps.dbg("gate", "ok-no-tip", {
-      idleMs: ctx.idleMs,
-      mode,
-      focus: ctx.focus?.appId ?? null,
-      docApp: ctx.document?.appId ?? null,
-      docChars: ctx.document?.text.trim().length ?? 0,
-      model: deps.isModelLoaded(),
-      shouldAsk: shouldAskModel(ctx),
-    });
+    const noTipSig = `ok-no-tip:${ctx.focus?.appId}:${ctx.document?.appId}:${deps.isModelLoaded()}:${shouldAskModel(ctx)}`;
+    if (noTipSig !== lastGateLog) {
+      lastGateLog = noTipSig;
+      deps.dbg("gate", "ok-no-tip", {
+        idleMs: ctx.idleMs,
+        mode,
+        focus: ctx.focus?.appId ?? null,
+        docApp: ctx.document?.appId ?? null,
+        docChars: ctx.document?.text.trim().length ?? 0,
+        model: deps.isModelLoaded(),
+        shouldAsk: shouldAskModel(ctx),
+      });
+    }
   }
 
   async function fire(tip: TipPresentation, mode: ProactiveMode): Promise<void> {

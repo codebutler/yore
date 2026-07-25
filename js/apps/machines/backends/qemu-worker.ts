@@ -252,7 +252,7 @@ function pumpAudio() {
 /** @type {number[]} */
 let chrSlots: number[] = [];
 // The HMP monitor chardev slot (init's `monitorSlot`) — insertCd/ejectCd feed
-// `change`/`eject toolscd` into this ring so the human monitor executes them.
+// `eject -f`/`change` into this ring so the human monitor executes them.
 let monitorSlot = -1;
 // Monotonic tools-CD filename. QEMU keeps the raw block file open while media
 // is inserted, so we NEVER overwrite it in place — each insert writes a fresh
@@ -272,23 +272,25 @@ function pumpChr() {
     const data = new Uint8Array(n);
     for (let i = 0; i < n; i++) data[i] = heap[base + ((tail + i) % chrRingSize)];
     engine._qemu_wasm_chr_out_set_tail(slot, head);
+    if (slot === monitorSlot) noteMonitorOutput(data);
     self.postMessage({ type: "serial-out", uart: slot, data }, [data.buffer]);
   }
 }
 
 /** @param {number} slot @param {Uint8Array} bytes host→guest serial bytes */
 function chrReceive(slot: number, bytes: Uint8Array) {
-  if (!engine || !chrRingSize) return;
+  if (!engine || !chrRingSize) return false;
   const head = engine._qemu_wasm_chr_in_head(slot);
   const tail = engine._qemu_wasm_chr_in_tail(slot);
   const free = (tail + chrRingSize - head - 1) % chrRingSize;
-  if (bytes.length > free) return; // drop whole write; the QGA client retries
+  if (bytes.length > free) return false; // caller decides whether to retry/drop
   const base = engine._qemu_wasm_chr_in_buf(slot);
   const heap = engine.HEAPU8;
   for (let i = 0; i < bytes.length; i++) {
     heap[base + ((head + i) % chrRingSize)] = bytes[i];
   }
   engine._qemu_wasm_chr_in_set_head(slot, (head + bytes.length) % chrRingSize);
+  return true;
 }
 
 // ── removable optical media (#641) ─────────────────────────────────────────
@@ -298,42 +300,143 @@ function chrReceive(slot: number, bytes: Uint8Array) {
 // to the host's Debug Console, so the action is visible there). Commands are a
 // few dozen bytes, well under the ring, so a single chrReceive delivers each.
 const hmpEnc = new TextEncoder();
+const hmpDec = new TextDecoder();
+const HMP_WRITE_BACKOFF_MS = [0, 20, 50, 100, 200, 400];
+const HMP_ACK_TIMEOUT_MS = 2500;
+const HMP_ERROR_RE =
+  /\b(error|could not|failed|locked|not found|no such|not inserted|no medium|no removable media)\b/i;
+let mediaQueue = Promise.resolve();
+const hmpWaiters = new Set();
+
+function delay(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function hmpFailure(text: string, allowEmpty: boolean) {
+  const lower = text.toLowerCase();
+  if (allowEmpty && /(not inserted|no medium|no removable media|is empty)/i.test(lower)) return "";
+  const line = text
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .find((s) => HMP_ERROR_RE.test(s));
+  return line || "";
+}
+
+function noteMonitorOutput(bytes: Uint8Array) {
+  const text = hmpDec.decode(bytes, { stream: true });
+  if (!text) return;
+  for (const waiter of hmpWaiters) waiter.push(text);
+}
+
+function waitForMonitorReply(cmd: string, opts = {}) {
+  const allowEmpty = !!opts.allowEmpty;
+  let text = "";
+  let seenEcho = false;
+  let timer = 0;
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  const waiter = {
+    push(chunk: string) {
+      text += chunk;
+      if (!seenEcho) {
+        const echoAt = text.indexOf(cmd);
+        if (echoAt < 0) return;
+        seenEcho = true;
+        text = text.slice(echoAt + cmd.length);
+      }
+      const promptAt = text.indexOf("(qemu)");
+      if (promptAt < 0) return;
+      const reply = text.slice(0, promptAt);
+      const failure = hmpFailure(reply, allowEmpty);
+      cleanup();
+      if (failure) reject(new Error(failure));
+      else resolve();
+    },
+  };
+  function cleanup() {
+    clearTimeout(timer);
+    hmpWaiters.delete(waiter);
+  }
+  timer = setTimeout(() => {
+    cleanup();
+    reject(new Error(`timed out waiting for QEMU monitor reply to "${cmd}"`));
+  }, HMP_ACK_TIMEOUT_MS);
+  hmpWaiters.add(waiter);
+  return { promise, cancel: cleanup };
+}
+
 /** @param {string} cmd a single HMP command line (no trailing newline) */
-function monitorCmd(cmd: string) {
-  if (monitorSlot < 0) return;
-  chrReceive(monitorSlot, hmpEnc.encode(cmd + "\n"));
+async function monitorCmd(cmd: string, opts = {}) {
+  if (monitorSlot < 0) throw new Error("QEMU monitor is unavailable");
+  const bytes = hmpEnc.encode(cmd + "\n");
+  for (const wait of HMP_WRITE_BACKOFF_MS) {
+    if (wait) await delay(wait);
+    const waiter = waitForMonitorReply(cmd, opts);
+    if (chrReceive(monitorSlot, bytes)) {
+      await waiter.promise;
+      return;
+    }
+    waiter.cancel();
+  }
+  throw new Error(`QEMU monitor ring stayed full while sending "${cmd}"`);
 }
 
 /** Write an ISO into MEMFS and point the `toolscd` drive at it. Takes buffer
  *  ownership (transferred from the host). @param {ArrayBuffer} buf */
-function insertToolsCd(buf: ArrayBuffer) {
-  if (!engine) return;
-  const prev = toolsCdPath;
+async function insertToolsCd(buf: ArrayBuffer) {
+  if (!engine) throw new Error("QEMU is not running");
+  await ejectToolsCd({ allowEmpty: true });
   const path = `/pack/toolscd-${++toolsCdSeq}.iso`;
   engine.FS.writeFile(path, new Uint8Array(buf));
-  toolsCdPath = path;
+  // Wrap BEFORE HMP change so the open that follows uses our stream_ops.
+  try {
+    wrapDiskActivity(engine.FS.lookupPath(path).node, "cdrom", "toolscd");
+  } catch {
+    /* ignore */
+  }
   // `change <drive> <file> <format>`: swap the medium in the empty `toolscd`
   // ATAPI drive. The guest sees an ATAPI media-change and mounts it (Windows
   // autoruns). format=raw skips QEMU's probe warning on the raw ISO.
-  monitorCmd(`change toolscd ${path} raw`);
-  // The previous image's block file is now released by `change` — reclaim its
-  // MEMFS bytes. Best-effort: a still-open handle just leaves the file.
-  if (prev) {
+  try {
+    await monitorCmd(`change toolscd ${path} raw`);
+    toolsCdPath = path;
+  } catch (err) {
     try {
-      engine.FS.unlink(prev);
+      engine.FS.unlink(path);
     } catch {}
+    throw err;
   }
 }
 
-function ejectToolsCd() {
-  if (!engine) return;
-  monitorCmd("eject toolscd");
+async function ejectToolsCd(opts = {}) {
+  if (!engine) throw new Error("QEMU is not running");
+  await monitorCmd("eject -f toolscd", opts);
   if (toolsCdPath) {
     try {
       engine.FS.unlink(toolsCdPath);
     } catch {}
     toolsCdPath = "";
   }
+}
+
+function enqueueMediaOp(id: number, op: () => Promise<void>) {
+  const run = mediaQueue
+    .catch(() => undefined)
+    .then(async () => {
+      try {
+        await op();
+        self.postMessage({ type: "media-result", id });
+      } catch (err) {
+        const message = String(err?.message || err);
+        self.postMessage({ type: "worker-log", message: "media op failed: " + message });
+        self.postMessage({ type: "media-result", id, error: message });
+      }
+    });
+  mediaQueue = run.catch(() => undefined);
 }
 
 // ── clipboard bridge (the qemu-vdagent hub ↔ browser; ui/wasm.c peer) ──────
@@ -919,10 +1022,10 @@ self.onmessage = async (e) => {
       chrReceive(m.uart, m.data);
       break;
     case "insert-cd":
-      insertToolsCd(m.data);
+      enqueueMediaOp(m.id, () => insertToolsCd(m.data));
       break;
     case "eject-cd":
-      ejectToolsCd();
+      enqueueMediaOp(m.id, () => ejectToolsCd());
       break;
     case "clip-in":
       clipSet(m.text);

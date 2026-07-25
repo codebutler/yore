@@ -31,6 +31,7 @@ import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
+import { createAsyncOperationQueue } from "../media-ops.ts";
 import type {
   Backend,
   ImageAsset,
@@ -128,6 +129,11 @@ interface SaveDiskResult {
   state?: unknown;
   error?: string;
 }
+interface MediaResult {
+  type: "media-result";
+  id: number;
+  error?: string;
+}
 type WorkerToHost =
   | { type: "ready" }
   | { type: "error"; message: string }
@@ -149,6 +155,7 @@ type WorkerToHost =
   | SaveDiskResult
   | { type: "vsock-out"; packet: Uint8Array }
   | { type: "mouse-abs-mode"; on: boolean }
+  | MediaResult
   | SaveResult;
 
 export const v86Backend: Backend = {
@@ -247,6 +254,9 @@ export const v86Backend: Backend = {
     const pendingDiskSaves = new Map<number, (v: SaveDiskResult) => void>();
     let saveSeq = 0;
     let diskSaveSeq = 0;
+    const pendingMedia = new Map<number, (v: MediaResult) => void>();
+    let mediaSeq = 0;
+    const mediaOps = createAsyncOperationQueue();
     // createNetBridge/createSerialBridge (v86-net-bridge.js/v86-serial-bridge.js,
     // out of scope for this conversion) declare their `worker` param as a loose
     // `{ postMessage: (m, t?) => void }` shape via JSDoc — Worker's own
@@ -406,6 +416,14 @@ export const v86Backend: Backend = {
           }
           break;
         }
+        case "media-result": {
+          const resolve = pendingMedia.get(m.id);
+          if (resolve) {
+            pendingMedia.delete(m.id);
+            resolve(m);
+          }
+          break;
+        }
       }
     };
 
@@ -485,6 +503,20 @@ export const v86Backend: Backend = {
     );
 
     await booted;
+
+    async function requestMediaOp(
+      type: "insert-cd" | "eject-cd",
+      image?: ArrayBuffer,
+    ): Promise<void> {
+      const id = ++mediaSeq;
+      const result = new Promise<MediaResult>((resolve) => {
+        pendingMedia.set(id, resolve);
+      });
+      if (image) worker.postMessage({ type, id, data: image }, [image]);
+      else worker.postMessage({ type, id });
+      const m = await result;
+      if (m.error) throw new Error(m.error);
+    }
 
     // ── vnet: bridge the guest NIC (in the worker) onto the virtual LAN ──────
     // The emulator runs in the worker, so we hand createV86NetworkStream a tiny
@@ -671,13 +703,13 @@ export const v86Backend: Backend = {
         }
         return null;
       },
-      insertCd(image) {
+      async insertCd(image) {
         // Hot-insert a CD image (#435). Transfer the ArrayBuffer to the worker
         // (zero-copy) — the contract says insertCd takes buffer ownership.
-        worker.postMessage({ type: "insert-cd", data: image }, [image]);
+        await mediaOps.enqueue(() => requestMediaOp("insert-cd", image));
       },
-      ejectCd() {
-        worker.postMessage({ type: "eject-cd" });
+      async ejectCd() {
+        await mediaOps.enqueue(() => requestMediaOp("eject-cd"));
       },
       async saveState() {
         const id = ++saveSeq;

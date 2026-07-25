@@ -138,13 +138,14 @@ const MEDIA_ARGS: Record<string, string[]> = {
   cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
 };
 
-// Lazy (part-streamed) variants: the MEMFS file is a read-only lazy view
-// fetching 256KB–1MB parts on demand (qemu-worker's createLazyPartsFile), so
-// a writable disk needs snapshot=on — QEMU's automatic temporary qcow2 COW
-// overlay (writes land in /tmp in MEMFS, base stays read-only). A cdrom is
-// read-only by nature; no overlay.
+// Lazy (part-streamed) variants: the MEMFS file is a lazy view fetching
+// 256KB–1MB parts on demand (qemu-worker's createLazyPartsFile). HDA is
+// writable — dirties are journaled in the worker and flushed to the VM's
+// CBHD overlay on power-off (VirtualBox-style; shared base stays pristine).
+// No snapshot=on: that temp qcow2 was session-only and discarded guest writes.
+// A cdrom is read-only by nature.
 const LAZY_MEDIA_ARGS: Record<string, string[]> = {
-  hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk,snapshot=on", "-boot", "c"],
+  hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk", "-boot", "c"],
   cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
 };
 
@@ -190,10 +191,10 @@ const LEGACY_WINDOWS_NIC: Record<string, string> = {
  * Two media shapes qualify:
  *   - plain whole-fetch images up to MAX_MEDIA_BYTES (fetched into MEMFS),
  *   - part-streamed images (`async` + `use_parts` + `fixed_chunk_size`, the
- *     uniform copy.sh scheme, any size): materialized as a LAZY read-only
- *     MEMFS file fetching parts on demand (`media.lazy`), with writes going
- *     to a temporary qcow2 overlay (snapshot=on) — the whole reason big
- *     guests like Windows 2000 can boot under qemu at all.
+ *     uniform copy.sh scheme, any size): materialized as a LAZY MEMFS file
+ *     fetching parts on demand (`media.lazy`); HDA writes are journaled and
+ *     persisted as a per-VM CBHD overlay — the whole reason big guests like
+ *     Windows 2000 can boot under qemu at all.
  * The derived profile keeps the source's id/name/icon so the gallery can
  * group the two into one tile.
  * @param {Profile[]} v86Profiles

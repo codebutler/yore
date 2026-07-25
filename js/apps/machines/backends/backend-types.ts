@@ -36,22 +36,27 @@
 //   (Mini vMac's fixed hardware) simply omits the method — the Settings dialog
 //   then offers rename only.
 //
-// boot(container, profile, savedState?, onProgress?) — mounts the guest's
-//   screen into the given container element and resolves to a VmHandle once the
-//   emulator is CONSTRUCTED (NOT necessarily once the guest OS is up: a backend
-//   that streams its OS image fetches it asynchronously and keeps loading after
-//   boot() resolves). `onProgress` (BootProgress) is the OPTIONAL asset-download
-//   reporting seam: the backend calls it as boot assets download and once more
-//   with `{done:true}` when the guest has finished loading. It may fire BOTH
-//   before AND after boot() resolves (construction ≠ loaded), so the caller
-//   keeps the callback live past the await — the Machines manager renders it in
-//   the VM window's status bar. Backends with nothing to stream (mock, Mini
-//   vMac's vendored disk, a v86 save-state restore) simply never call it, so the
-//   caller must not depend on ever receiving a progress event. Rejects on
-//   construction failure — the caller shows the error in the VM window's status
-//   bar. `savedState` is a Blob previously produced by THIS backend's
-//   saveState(); a backend must tolerate a stale/incompatible snapshot by
-//   rejecting cleanly (not hanging).
+// boot(container, profile, savedState?, onProgress?, diskOverlay?) — mounts the
+//   guest's screen into the given container element and resolves to a VmHandle
+//   once the emulator is CONSTRUCTED (NOT necessarily once the guest OS is up:
+//   a backend that streams its OS image fetches it asynchronously and keeps
+//   loading after boot() resolves). `onProgress` (BootProgress) is the OPTIONAL
+//   asset-download reporting seam: the backend calls it as boot assets download
+//   and once more with `{done:true}` when the guest has finished loading. It
+//   may fire BOTH before AND after boot() resolves (construction ≠ loaded), so
+//   the caller keeps the callback live past the await — the Machines manager
+//   renders it in the VM window's status bar. Backends with nothing to stream
+//   (mock, Mini vMac's vendored disk, a v86 save-state restore) simply never
+//   call it, so the caller must not depend on ever receiving a progress event.
+//   Rejects on construction failure — the caller shows the error in the VM
+//   window's status bar. `savedState` is a Blob previously produced by THIS
+//   backend's saveState(); a backend must tolerate a stale/incompatible
+//   snapshot by rejecting cleanly (not hanging). `diskOverlay` is an OPTIONAL
+//   sparse dirty-block Blob (CBHD from store.ts / disk-overlay.ts) previously
+//   produced by THIS backend's saveDisk(); applied onto the pristine shared
+//   base image so guest disk writes persist across power cycles and survive
+//   discarding the RAM snapshot (e.g. after a hardware Settings change).
+//   Backends without a writable HDA omit saveDisk and ignore the blob.
 //
 // Threading: emulation MUST run off the main thread (the workers rule —
 //   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new
@@ -86,11 +91,14 @@
 //   Backends whose images are vendored/whole-fetched (Mini vMac, qemu's
 //   native profile) simply omit the method.
 //
-// Save-state: saveState() Blobs are stored per-VM in IndexedDB (store.ts) and
-// round-tripped verbatim. There is no cross-version migration seam — a
-// backend that changes its snapshot format must reject old blobs cleanly in
-// boot() (falls back to a cold boot at the caller's discretion). Snapshots
-// can be large (v86: full guest RAM); don't call saveState() on a cadence.
+// Save-state: saveState() Blobs are stored per-VM under
+// /Home/Library/Machines/vms/<id>/snapshot and round-tripped verbatim. There
+// is no cross-version migration seam — a backend that changes its snapshot
+// format must reject old blobs cleanly in boot() (falls back to a cold boot
+// at the caller's discretion). Snapshots can be large (v86: full guest RAM);
+// don't call saveState() on a cadence. Disk persistence is SEPARATE:
+// saveDisk() → disks/hda (sparse overlay); flush disk BEFORE the RAM
+// snapshot on power-off so a discarded snapshot still leaves the hard disk.
 //
 // Input: the host side of a backend owns pointer/keyboard capture on its own
 // canvas (pointer lock, key translation) — see v86.js. The manager never
@@ -309,8 +317,11 @@ export interface VmHandle {
    *  currently owns the guest clipboard hub (qemu clipboard peer). Proves the
    *  browser→hub path without a GUI guest; backends without clipboard omit it. */
   clipboardOwnsProbe?(): Promise<boolean>;
-  /** snapshot for persistence */
+  /** snapshot for persistence (RAM / device state — not the hard disk) */
   saveState(): Promise<Blob>;
+  /** optional: sparse dirty-block overlay for the guest hard disk (CBHD).
+   *  Backends without a writable HDA omit this — the manager feature-tests. */
+  saveDisk?(): Promise<Blob>;
   /** full power-off teardown */
   destroy(): Promise<void>;
 }
@@ -330,5 +341,6 @@ export interface Backend {
     profile: Profile,
     savedState?: Blob,
     onProgress?: (p: BootProgress) => void,
+    diskOverlay?: Blob,
   ): Promise<VmHandle>;
 }

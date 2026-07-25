@@ -1,12 +1,15 @@
 // store.ts — persistence for Machines. Pure record helpers (bun-tested)
 // + a VFS-backed library under /Home/Library/Machines/vms/<id>/:
-//   vm.json     — VmRecord metadata
-//   snapshot    — opaque save-state Blob (RAM/device; whole-file replace)
+//   vm.json       — VmRecord metadata
+//   snapshot      — opaque save-state Blob (RAM/device; whole-file replace)
+//   disks/hda     — sparse dirty-block overlay (CBHD; VirtualBox-style COW)
 //
 // Formerly IndexedDB `cb-machines` (vms + snapshots). Phase 2 of the VFS
 // storage plan: bytes and metadata live in the filesystem so Filer can see
 // / trash them, matching base images in image-store.ts. On first use we
 // deleteDatabase("cb-machines") — no cross-version migrate (toy posture).
+// Persistent disks (phase 5): base images stay pristine under
+// /Home/Library/Machines/<imageId>/; per-VM dirties live in disks/hda.
 
 import { MACHINES_DIR } from "./image-store.ts";
 
@@ -28,6 +31,7 @@ export interface VmRecord {
 export const VMS_DIR = `${MACHINES_DIR}/vms`;
 export const VM_JSON = "vm.json";
 export const VM_SNAPSHOT = "snapshot";
+export const VM_DISK_HDA = "disks/hda";
 
 // ── Pure display helpers (ported from the classic manager.js) ────────
 const MB = 1024 * 1024;
@@ -121,6 +125,10 @@ export function vmJsonPath(id: string): string {
 
 export function vmSnapshotPath(id: string): string {
   return `${vmDir(id)}/${VM_SNAPSHOT}`;
+}
+
+export function vmDiskPath(id: string, name: "hda" = "hda"): string {
+  return `${vmDir(id)}/disks/${name}`;
 }
 
 /** True when a parsed object looks like a VmRecord. */
@@ -310,5 +318,49 @@ export async function deleteSnapshot(vmId: string): Promise<void> {
   await wipeLegacyIdb();
   const v = await vfs();
   const path = vmSnapshotPath(vmId);
+  if (await v.stat(path)) await v.remove(path);
+}
+
+/**
+ * Persist a sparse hard-disk overlay (CBHD). Empty / missing blobs clear any
+ * prior overlay — same posture as saveSnapshot for backends with no disk.
+ */
+export async function saveDiskOverlay(vmId: string, blob: Blob): Promise<void> {
+  await wipeLegacyIdb();
+  const v = await vfs();
+  if (!blob || blob.size === 0) {
+    await deleteDiskOverlay(vmId);
+    return;
+  }
+  await mkdirp(v, `${vmDir(vmId)}/disks`);
+  await v.write(vmDiskPath(vmId), {
+    type: "file",
+    blob,
+    mime: "application/octet-stream",
+    size: blob.size,
+    origName: "hda",
+    versioning: false,
+  });
+}
+
+export async function loadDiskOverlay(vmId: string): Promise<Blob | undefined> {
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const path = vmDiskPath(vmId);
+  const st = await v.stat(path);
+  if (!st || st.type === "folder") return undefined;
+  if (typeof st.size === "number" && st.size === 0) return undefined;
+  try {
+    const blob = await v.readBlob(path);
+    return blob.size > 0 ? blob : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function deleteDiskOverlay(vmId: string): Promise<void> {
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const path = vmDiskPath(vmId);
   if (await v.stat(path)) await v.remove(path);
 }

@@ -126,6 +126,12 @@ interface WorkerLogMsg {
   type: "log";
   message: string;
 }
+interface WorkerSaveDiskMsg {
+  type: "save-disk-result";
+  id: number;
+  buf?: ArrayBuffer;
+  error?: string;
+}
 type WorkerMsg =
   | WorkerConsoleMsg
   | WorkerNetSendMsg
@@ -133,7 +139,8 @@ type WorkerMsg =
   | WorkerDiskActivityMsg
   | WorkerReadyMsg
   | WorkerErrorMsg
-  | WorkerLogMsg;
+  | WorkerLogMsg
+  | WorkerSaveDiskMsg;
 
 const enc = new TextEncoder();
 
@@ -146,7 +153,7 @@ export const tinyemuBackend: Backend = {
   catalog(): Profile[] {
     return TINYEMU_PROFILES;
   },
-  async boot(container, profile, _savedState, onProgress): Promise<VmHandle> {
+  async boot(container, profile, _savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as TinyEmuConfig;
 
     // Native virtio-9p pc-VFS bridge (#658): raw 9P T-messages from the
@@ -222,6 +229,8 @@ export const tinyemuBackend: Backend = {
       bootResolve = res;
       bootReject = rej;
     });
+    const pendingDiskSaves = new Map<number, (v: WorkerSaveDiskMsg) => void>();
+    let diskSaveSeq = 0;
 
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data as WorkerMsg;
@@ -246,6 +255,14 @@ export const tinyemuBackend: Backend = {
           activity.pulse("hdd", "pcvfs");
           ninepBridge?.handleRequest(m.id, m.bytes);
           break;
+        case "save-disk-result": {
+          const resolve = pendingDiskSaves.get(m.id);
+          if (resolve) {
+            pendingDiskSaves.delete(m.id);
+            resolve(m);
+          }
+          break;
+        }
         case "error":
           bootReject(new Error(m.message));
           break;
@@ -270,18 +287,28 @@ export const tinyemuBackend: Backend = {
     ro.observe(mount);
 
     onProgress?.({ loaded: 0, fileName: "riscv64 guest" });
-    worker.postMessage({
-      type: "boot",
-      bios: ENGINE_BIOS,
-      kernel: ENGINE_KERNEL,
-      root: ENGINE_ROOT,
-      ramMB: config.ramMB,
-      cmdline: config.cmdline,
-      net: !!config.net,
-      fs9p: !!config.pcVfs9p,
-      cols: term.cols,
-      rows: term.rows,
-    });
+    let diskOverlayBuf: ArrayBuffer | null = null;
+    const transfer: Transferable[] = [];
+    if (diskOverlay && diskOverlay.size > 0) {
+      diskOverlayBuf = await diskOverlay.arrayBuffer();
+      transfer.push(diskOverlayBuf);
+    }
+    worker.postMessage(
+      {
+        type: "boot",
+        bios: ENGINE_BIOS,
+        kernel: ENGINE_KERNEL,
+        root: ENGINE_ROOT,
+        ramMB: config.ramMB,
+        cmdline: config.cmdline,
+        net: !!config.net,
+        fs9p: !!config.pcVfs9p,
+        cols: term.cols,
+        rows: term.rows,
+        diskOverlay: diskOverlayBuf,
+      },
+      transfer,
+    );
 
     await booted;
 
@@ -327,13 +354,21 @@ export const tinyemuBackend: Backend = {
           fs9p: !!config.pcVfs9p,
         });
       },
-      // TinyEMU has no VM snapshot mechanism, so there's nothing to persist.
-      // Return an empty Blob (NOT a rejection — the manager's power-off handler
-      // skips destroy() if saveState throws, which would leak the worker) and
-      // ignore any savedState in boot() → reopening cold-boots. The rootfs is
-      // copy-on-write in RAM anyway, so guest changes are always ephemeral.
+      // No RAM snapshot — only the rootfs COW overlay persists (saveDisk).
+      // Empty Blob (not a rejection): the manager's power-off handler skips
+      // destroy() if saveState throws, which would leak the worker.
       async saveState(): Promise<Blob> {
         return new Blob([]);
+      },
+      async saveDisk(): Promise<Blob> {
+        const id = ++diskSaveSeq;
+        const result = await new Promise<WorkerSaveDiskMsg>((resolve) => {
+          pendingDiskSaves.set(id, resolve);
+          worker.postMessage({ type: "save-disk", id });
+        });
+        if (result.error) throw new Error(result.error);
+        if (!result.buf || result.buf.byteLength === 0) return new Blob([]);
+        return new Blob([result.buf]);
       },
       async destroy(): Promise<void> {
         if (destroyed) return;

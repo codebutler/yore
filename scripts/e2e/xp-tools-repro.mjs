@@ -395,24 +395,34 @@ async function guestRun(cmd) {
   await dismissHostModals();
 }
 
-// Insert Tools (modal backdrop must be gone or the menu click is swallowed).
+// Insert Tools. Dismiss Network modal FIRST (it blocks clicks), then open the
+// CD menu and click Insert in the same breath — a second dismiss closes the menu.
 log("insert Tools…");
-await dismissHostModals();
 await unlockPointer();
-await dismissHostModals();
-await page.evaluate(() => {
-  const root = window.__vmWin?.$root;
-  const tipOf = (el) =>
-    el.__cbTooltip || el.getAttribute("data-tooltip") || el.getAttribute("title") || "";
-  const hit = [...root.querySelectorAll("*")].find((el) => /CD\/DVD/i.test(String(tipOf(el))));
-  hit?.click?.();
-});
-await page.waitForTimeout(400);
-await dismissHostModals();
-await page
-  .getByText("Insert VMware Tools", { exact: false })
-  .first()
-  .click({ timeout: 15_000, force: true });
+let inserted = false;
+for (let attempt = 0; attempt < 8 && !inserted; attempt++) {
+  await dismissHostModals();
+  await page.evaluate(() => {
+    const root = window.__vmWin?.$root;
+    const tipOf = (el) =>
+      el.__cbTooltip || el.getAttribute("data-tooltip") || el.getAttribute("title") || "";
+    const hit = [...root.querySelectorAll("*")].find((el) => /CD\/DVD/i.test(String(tipOf(el))));
+    hit?.click?.();
+  });
+  try {
+    await page
+      .getByText("Insert VMware Tools", { exact: false })
+      .first()
+      .click({ timeout: 4_000, force: true });
+    inserted = true;
+    log("clicked Insert VMware Tools attempt", attempt);
+  } catch (err) {
+    log("Insert Tools click retry", attempt, String(err?.message || err).slice(0, 60));
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(400);
+  }
+}
+if (!inserted) throw new Error("could not click Insert VMware Tools");
 {
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {

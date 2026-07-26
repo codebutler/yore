@@ -63,6 +63,22 @@ async function dismissHostModals() {
   }
 }
 
+/** OCR a screenshot (tesseract). Used to gate Files Needed / reboot prompts. */
+function ocrPng(path) {
+  try {
+    const r = spawnSync("tesseract", [path, "stdout"], {
+      encoding: "utf8",
+      timeout: 25_000,
+      maxBuffer: 2 * 1024 * 1024,
+    });
+    return String(r.stdout || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  } catch {
+    return "";
+  }
+}
+
 function pngStats(path) {
   const empty = { blueFrac: 0, blackFrac: 1, meanLuma: 0 };
   try {
@@ -565,7 +581,9 @@ log("sawWizard", sawWizard, "installStarted", installStarted);
 /** "Files Needed" for i8042prt.sys — point at Windows' own PS/2 driver. */
 async function answerFilesNeeded() {
   if (!(await guestKeysActive())) await ensureGuestKeys();
-  await page.keyboard.press("Control+A");
+  await page.keyboard.down("ControlLeft");
+  await page.keyboard.press("KeyA");
+  await page.keyboard.up("ControlLeft");
   await page.waitForTimeout(80);
   await typeText("C:\\WINDOWS\\system32\\drivers");
   await page.waitForTimeout(120);
@@ -573,39 +591,44 @@ async function answerFilesNeeded() {
   log("answered Files Needed → C:\\WINDOWS\\system32\\drivers");
 }
 
-// Wait for copy/driver phase. Tools often pops "Files Needed" for
-// i8042prt.sys (blog/help: use C:\WINDOWS\system32\drivers). Do NOT spam
-// Enter/Alt+N while Installing — that hits Cancel.
-log("waiting for install to finish (answer i8042prt Files Needed)…");
+// Wait for copy/driver phase. OCR-gate dialogs: typing "C:\\…" while the
+// Installing page is up activates Cancel (C accelerator). Only type the
+// i8042prt path when OCR sees Files Needed / i8042prt.
+log("waiting for install to finish (OCR-gated Files Needed)…");
 for (let i = 0; i < 72; i++) {
   await page.waitForTimeout(5000);
   await dismissHostModals();
   if (!(await guestKeysActive())) await ensureGuestKeys();
-  // Every ~20s while drivers may prompt: refill the Files Needed path.
-  // Only after the gray wizard is up (luma>~120) — otherwise we type into
-  // Notepad/Run left over from a failed launch.
-  if (i >= 2 && i <= 48 && i % 4 === 0) {
-    const st0 = await canvasStats();
-    if (st0.meanLuma > 118 && st0.meanLuma < 160) await answerFilesNeeded();
-  }
   if (i % 3 === 2) {
     const p = await shot(`05-inst-${String(i).padStart(2, "0")}`);
     const st = await canvasStats();
     const pageSt = pngStats(p);
+    const text = ocrPng(p);
     log(
-      `inst +${(i + 1) * 5}s blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
+      `inst +${(i + 1) * 5}s blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} ocr=${JSON.stringify(text.slice(0, 80))}`,
     );
     if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
       copyFileSync(p, `${OUT}/BSOD-install.png`);
       throw new Error("BSOD during Tools install");
     }
-    // Late: Finish / reboot prompt only (never Alt+N / Alt+C).
-    if (i >= 36) {
+    if (/i8042prt|Files Needed|Copy files from/i.test(text)) {
+      await answerFilesNeeded();
+    } else if (/sure you want to cancel/i.test(text)) {
+      // No is default — Enter resumes install. Never Alt+Y.
       await page.keyboard.press("Enter");
-      await page.waitForTimeout(200);
+      log("dismissed Cancel confirm (No)");
+    } else if (/must restart|restart your system|configuration changes/i.test(text)) {
+      installFinished = true;
+      log("reboot prompt detected — Yes");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(150);
+      await altKey("Y");
+      break;
+    } else if (/Installation Completed|Click Finish|Finish/i.test(text) && i >= 6) {
+      await page.keyboard.press("Enter");
       await altKey("F");
     }
-    if (i >= 24 && st.meanLuma > 90 && st.meanLuma < 115 && st.blackFrac < 0.05) {
+    if (i >= 30 && st.meanLuma > 90 && st.meanLuma < 115 && st.blackFrac < 0.05) {
       installFinished = true;
       log("install heuristic: wizard likely gone");
       break;
@@ -645,9 +668,14 @@ if (!installStarted) {
   log("skip silent — GUI install was started");
 }
 
-log("guest shutdown -r, then host Reset…");
-await guestRun("shutdown.exe -r -t 0");
-await page.waitForTimeout(12000);
+// Prefer Tools' own reboot prompt (Yes). guestRun(shutdown) hangs when that
+// modal still owns focus — fall back to host Reset.
+log("reboot via Yes / host Reset…");
+await ensureGuestKeys();
+await page.keyboard.press("Enter");
+await page.waitForTimeout(100);
+await altKey("Y");
+await page.waitForTimeout(8000);
 await hostReset();
 
 let postDesktop = false;

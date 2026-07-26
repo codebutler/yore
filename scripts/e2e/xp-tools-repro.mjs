@@ -381,35 +381,26 @@ async function focusGuestCapture() {
 }
 
 /**
- * Open XP Run by clicking the guest Start button, then R. Ctrl+Esc is unreliable
- * under pointer-lock (Escape is special-cased by Chromium). One R only — a
- * second R types into the Open field.
+ * Start→Run path that previously launched setup.exe (Meta+R then Ctrl+Esc,R).
+ * Uplink consent is pre-declined so Connect modal can't steal Enter.
  */
 async function guestRun(cmd) {
   await dismissHostModals();
   await unlockPointer();
-  await dismissHostModals();
-  const canvas = page.locator('.tk-window[app="machines"] canvas').first();
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("no canvas box for guestRun");
-  // Click empty desktop first so the window has focus, then Start (bottom-left).
-  await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.55);
-  await page.waitForTimeout(400);
-  await unlockPointer();
-  await page.mouse.click(box.x + 36, box.y + box.height - 18);
-  await page.waitForTimeout(900);
-  await shot("run-after-start-click");
+  await focusGuestCapture();
+  await page.keyboard.down("Meta");
   await page.keyboard.press("KeyR");
-  await page.waitForTimeout(1200);
-  await shot("run-after-r");
+  await page.keyboard.up("Meta");
+  await page.waitForTimeout(500);
+  await page.keyboard.press("Control+Escape");
+  await page.waitForTimeout(700);
+  await page.keyboard.press("KeyR");
+  await page.waitForTimeout(1100);
   await page.keyboard.press("Control+A");
   await page.waitForTimeout(120);
   await typeText(cmd);
   await page.waitForTimeout(300);
   await shot(`run-${cmd.slice(0, 28).replace(/[^A-Za-z0-9]+/g, "_")}`);
-  await dismissHostModals();
-  await page.evaluate(() => window.__vmCanvas?.focus?.());
-  await page.waitForTimeout(150);
   await page.keyboard.press("Enter");
   log("guestRun", cmd);
   await page.waitForTimeout(2500);
@@ -458,14 +449,69 @@ await shot("03-tools-inserted");
 
 // Authoritative path: silent mouse-only (help.md). Interactive Alt+C is Cancel
 // on later wizard pages and aborted a prior run mid-install.
-// Feature IDs (case-sensitive): Mouse is the PS/2 driver under Drivers.
-// Include Common+Drivers parents; omit SVGA (BSOD-prone under v86).
-// Keep the Run line short — long lines scroll and make screenshot review harder.
+// Interactive setup (screenshot-driven). Short Run line — previously launched
+// the Preparing dialog. Custom = Alt+S (Cu&stom); Alt+C is Complete/Cancel.
+log("launching setup.exe (interactive)…");
+await guestRun("d:\\setup.exe");
+let sawWizard = false;
+for (let step = 0; step < 20; step++) {
+  await dismissHostModals();
+  const p = await shot(`04-wiz-${String(step).padStart(2, "0")}`);
+  const st = await canvasStats();
+  const pageSt = pngStats(p);
+  log(
+    `wiz ${step} blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
+  );
+  if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
+    copyFileSync(p, `${OUT}/BSOD-install.png`);
+    throw new Error("BSOD during Tools install");
+  }
+  if (st.meanLuma > 90 && st.blackFrac < 0.2) sawWizard = true;
+  await focusGuestCapture();
+  if (step < 2) {
+    await page.keyboard.press("Enter"); // Welcome / next
+  } else if (step === 2) {
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(200);
+    await page.keyboard.down("Alt");
+    await page.keyboard.press("KeyA"); // Accept
+    await page.keyboard.up("Alt");
+    await page.waitForTimeout(200);
+    await page.keyboard.down("Alt");
+    await page.keyboard.press("KeyN");
+    await page.keyboard.up("Alt");
+  } else if (step === 3) {
+    // Cu&stom — NOT Alt+C (Complete / Cancel).
+    await page.keyboard.down("Alt");
+    await page.keyboard.press("KeyS");
+    await page.keyboard.up("Alt");
+    await page.waitForTimeout(400);
+    await page.keyboard.down("Alt");
+    await page.keyboard.press("KeyN");
+    await page.keyboard.up("Alt");
+  } else if (step >= 4 && step <= 12) {
+    // Custom tree / Ready / Installing — Next or Install.
+    await page.keyboard.down("Alt");
+    await page.keyboard.press(step === 8 ? "KeyI" : "KeyN");
+    await page.keyboard.up("Alt");
+    await page.waitForTimeout(150);
+    await page.keyboard.press("Enter");
+  } else {
+    await page.keyboard.press("Enter");
+    await page.keyboard.down("Alt");
+    await page.keyboard.press("KeyF");
+    await page.keyboard.up("Alt");
+  }
+  await page.waitForTimeout(4000);
+}
+await shot("05-wiz-done");
+log("sawWizard", sawWizard);
+
+// Also fire silent mouse-only (authoritative). Short enough for Run.
 log("silent mouse-only install…");
-// Lowercase drive letter (path is case-insensitive); MSI props stay UPPERCASE.
 const silentCmd = 'd:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
 await guestRun(silentCmd);
-for (let i = 0; i < 60; i++) {
+for (let i = 0; i < 48; i++) {
   await page.waitForTimeout(5000);
   await dismissHostModals();
   if (i % 4 === 3) {
@@ -482,20 +528,6 @@ for (let i = 0; i < 60; i++) {
   }
 }
 await shot("05-silent-done");
-
-// Verify driver file present (best-effort via Run dir).
-log("checking vmmouse.sys…");
-await guestRun("cmd.exe /c dir /s /b C:\\WINDOWS\\system32\\drivers\\vmmouse.sys > C:\\vmmouse-check.txt");
-await page.waitForTimeout(4000);
-await guestRun("notepad.exe C:\\vmmouse-check.txt");
-await page.waitForTimeout(3000);
-await shot("05b-vmmouse-check");
-await page.keyboard.down("Alt");
-await page.keyboard.press("KeyF");
-await page.keyboard.up("Alt");
-await page.waitForTimeout(200);
-await page.keyboard.press("KeyX");
-await page.waitForTimeout(500);
 
 log("guest shutdown -r, then host Reset…");
 await guestRun("shutdown.exe -r -t 0");

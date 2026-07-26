@@ -189,3 +189,34 @@ test(
   },
   { timeout: TELNET_BANNER_HOLD_MS + 2000 },
 );
+
+test(
+  "wrapTelnetSurface coalesces multiple held PTY chunks into one write",
+  async () => {
+    const rawChunks: Uint8Array[] = [];
+    const raw: ByteSurface = {
+      onData() {},
+      onClose() {},
+      write(b) {
+        rawChunks.push(Uint8Array.from(b));
+      },
+      close() {},
+    };
+    const session = {
+      write() {},
+      onData() {},
+      resize() {},
+      kill() {},
+    } satisfies ShellSession;
+
+    const wrapped = wrapTelnetSurface(raw, session);
+    wrapped.write(new TextEncoder().encode("\n\n"));
+    wrapped.write(new TextEncoder().encode("BusyBox ash\n$ "));
+    expect(rawChunks).toHaveLength(1); // greeting only
+
+    await Bun.sleep(TELNET_BANNER_HOLD_MS);
+    expect(rawChunks).toHaveLength(2);
+    expect(Buffer.from(rawChunks[1]!).toString()).toBe("\r\n\r\nBusyBox ash\r\n$ ");
+  },
+  { timeout: TELNET_BANNER_HOLD_MS + 2000 },
+);

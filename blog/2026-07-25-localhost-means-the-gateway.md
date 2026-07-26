@@ -147,6 +147,40 @@ count.
 
 ![Flynn connected to gateway telnet after the VBL fix](assets/2026-07-25-localhost-means-the-gateway/flynn-connected.png)
 
+## Connected, with a blank white terminal
+
+After the VBL fix, Flynn stayed up and MacTCP logged a clean path:
+`ActiveOpen OK` → `TCPStatus unread=4096` → `Rcv got=9` (IAC) → a
+banner-sized `Rcv`. The status bar said `Echo Off | 10.0.2.1 :23`. The
+canvas was still a white void with a cursor at (0,0).
+
+Three separate wire bugs stacked into "looks blank":
+
+1. **Duplicate `SOCK_CONNECT`.** Flynn issues `TCPActiveOpen` twice on the
+   same stream. The net-bridge used to open a second TCP session; both IAC
+   greetings landed in one recv (`got=18`). Fixed as a same-fd same-host:port
+   no-op (C-side too, after wasm rebuild).
+2. **NVT newlines.** BusyBox ash emits Unix `\n`. Flynn's terminal treats
+   bare LF as "down one row, same column," so the banner walked off the
+   right edge. `toNvtNewlines` turns bare LF into CRLF on the telnet write
+   path.
+3. **IAC/banner hold + stale `TCPRcv` want.** When the IAC greeting and the
+   ash banner share one segment, Flynn's telnet parser paints every other
+   character of the banner (`uyo 13…`). Holding ash→wire for ~400ms after
+   the IAC fixes that — but ash often emits `\n\n` and the BusyBox line as
+   two PTY chunks, and flushing them as two TCP writes let Flynn `TCPRcv`
+   a lone `\r\n\r\n` crumb. Worse, the next `TCPRcv` sometimes arrives with
+   `want` equal to the previous `got` (9) instead of `amtUnreadData`, so
+   the banner was sliced into a 9-byte head. The MacTCP veneer now bumps
+   any `want < 64` up to 4096 (Flynn's `read_buf` is that big), and the
+   hold flushes pending PTY chunks as **one** wire write.
+
+After those landed, the canvas finally shows the real ash banner:
+
+![Flynn showing BusyBox ash after Connect](assets/2026-07-25-localhost-means-the-gateway/flynn-shell.png)
+
+![BusyBox banner crop](assets/2026-07-25-localhost-means-the-gateway/flynn-shell-banner-3x.png)
+
 ## Lessons
 
 1. **"localhost" in a host-socket runtime means this pc's service plane**,
@@ -161,3 +195,7 @@ count.
 5. **Match the call shape when returning from `callback_install`.**
    Trap/interrupt handlers return `MAGIC_RTE_ADDRESS`. JSR-style
    `execute68K` callees pop the pushed exit address — same as RTS.
+6. **Wire-correct ≠ screen-correct for a classic telnet client.** Log the
+   bytes MacTCP actually `TCPRcv`d (`cb.netBridge.recvDebug`), then check
+   NVT newlines, IAC segmentation, and whether the guest's `rcvBuffLen`
+   is a real buffer size or yesterday's `got`.

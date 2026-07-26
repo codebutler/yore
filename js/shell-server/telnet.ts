@@ -185,7 +185,9 @@ export function createTelnetParser(hooks: TelnetParserHooks): {
 // Flynn reads IAC within a few hundred ms but often never sends WILL/DO, so a
 // long fallback left the banner stuck and the UI looked blank. ~300ms is enough
 // for the IAC-only Rcv now that duplicate SOCK_CONNECT (got=18) is fixed.
-export const TELNET_BANNER_HOLD_MS = 300;
+// Long enough for Flynn's IAC-only TCPRcv after ActiveOpen; short enough that
+// a client that never negotiates still sees the banner quickly.
+export const TELNET_BANNER_HOLD_MS = 400;
 
 /**
  * Wrap a raw TCP surface with telnet IAC filtering and send the greeting.
@@ -215,8 +217,19 @@ export function wrapTelnetSurface(raw: ByteSurface, session: ShellSession): Byte
       clearTimeout(holdTimer);
       holdTimer = null;
     }
-    for (const chunk of pending) {
-      if (!closed) writeShell(chunk);
+    // One wire write for the whole held banner. Ash often emits `\n\n` then
+    // the BusyBox line as separate PTY chunks; flushing them as two TCP
+    // segments lets Flynn TCPRcv `\r\n\r\n` alone and leave the canvas blank.
+    if (!closed && pending.length) {
+      let total = 0;
+      for (const c of pending) total += c.length;
+      const all = new Uint8Array(total);
+      let o = 0;
+      for (const c of pending) {
+        all.set(c, o);
+        o += c.length;
+      }
+      writeShell(all);
     }
     pending.length = 0;
   };

@@ -6,9 +6,9 @@ session: https://cursor.com/agents/bc-2e5db0f7-877b-425a-818c-9769ec90db66
 pr: https://github.com/codebutler/pc/pull/778
 tags: [wine, boxedwine, wasm, research, compatibility]
 summary: >
-  Real Wine in-browser without a full OS is BoxedWine. Rootless pc windows
-  are a hard requirement — so we want winepc.drv (android-shaped), not an
-  X11 composite hack on top of their SDL desktop.
+  Real Wine in-browser without a full OS is BoxedWine. Hard requirements:
+  rootless via winepc.drv, TCP on vnet.hostConnect, and a real PCM audio
+  bridge — not their stock SDL desktop / ENETUNREACH / stuttery WebAudio.
 ---
 
 pc’s Wine app is [wine-assembly](https://github.com/vgrichina/wine-assembly):
@@ -93,14 +93,25 @@ Keep the catalog, `pe.ts` → DOSBox handoff, SyncVfs/futex, lifecycle — and
 Parallel engine under `engines/boxed/`; Wine+driver FS as a package; assembly
 stays the default MIT opener.
 
+## TCP and audio aren’t optional either
+
+Stock web BoxedWine returns **`ENETUNREACH`** for host sockets. We already have
+the answer: `vnet.hostConnect` — one lwIP stack, LAN vs wan0, same seam
+wine-assembly winsock and Executor MacTCP use. Patch BoxedWine’s native socket
+layer; don’t give the engine a private Wisp client.
+
+Audio: upstream still says “not perfect” / MT stutter. Ship the Executor /
+ScummVM pattern — PCM out of the Worker onto `js/audio.ts` — and treat crackle
+as a Phase 1 blocker, not a footnote.
+
 ## Lessons
 
 1. **“Wine in wasm” means “CPU + Linux ABI + Wine,”** not “emcc the Wine tree.”
 2. **User-mode emulators need a host OS ABI.** BoxedWine already is that shim.
 3. **Rootless belongs in a Wine display driver**, not in an X11 composite hack.
-   android/mac are the templates; `/dev/pcwm` is our `/dev/dsp`.
-4. **Pin Wine, own the rebase.** That’s the cost of disagreeing with
-   BoxedWine’s “emulate X11” decision — and it’s the right cost for pc.
+4. **Net and audio re-use pc seams** (`hostConnect`, PCM→master gain) — don’t
+   inherit the emulator’s browser stubs.
+5. **Pin Wine, own the rebase** for `winepc.drv`.
 
-Full write-up (rev 2): 
+Full write-up (rev 3):
 [`docs/boxedwine-integration-report.md`](../docs/boxedwine-integration-report.md).

@@ -4,6 +4,7 @@ import {
   escapeIac,
   TELNET_BANNER_HOLD_MS,
   telnetGreeting,
+  toNvtNewlines,
   wrapTelnetSurface,
 } from "./telnet.ts";
 import type { ByteSurface, ShellSession } from "./types.ts";
@@ -76,6 +77,15 @@ test("escapeIac doubles 0xFF", () => {
   expect(escapeIac(plain)).toBe(plain); // same reference when no IAC
 });
 
+test("toNvtNewlines turns bare LF into CRLF", () => {
+  expect([...toNvtNewlines(new TextEncoder().encode("a\nb\n"))]).toEqual([
+    ...new TextEncoder().encode("a\r\nb\r\n"),
+  ]);
+  // Already CRLF — unchanged (same reference when no bare LF).
+  const crlf = new TextEncoder().encode("a\r\nb\r\n");
+  expect(toNvtNewlines(crlf)).toBe(crlf);
+});
+
 test("wrapTelnetSurface sends greeting and forwards clean bytes", () => {
   const rawChunks: Uint8Array[] = [];
   let rawOnData: ((b: Uint8Array) => void) | null = null;
@@ -143,7 +153,7 @@ test("wrapTelnetSurface holds shell banner until client negotiates", async () =>
   // Client DO/WILL reply means Flynn already TCPRcv'd the IAC alone.
   rawOnData!(new Uint8Array([IAC, DO, OPT_ECHO]));
   expect(rawChunks).toHaveLength(2);
-  expect(Buffer.from(rawChunks[1]!).toString()).toBe("BusyBox ash\n$ ");
+  expect(Buffer.from(rawChunks[1]!).toString()).toBe("BusyBox ash\r\n$ ");
 });
 
 test(
@@ -175,7 +185,7 @@ test(
 
     await Bun.sleep(TELNET_BANNER_HOLD_MS);
     expect(rawChunks).toHaveLength(2);
-    expect(Buffer.from(rawChunks[1]!).toString()).toBe("ABC\n$ ");
+    expect(Buffer.from(rawChunks[1]!).toString()).toBe("ABC\r\n$ ");
   },
   { timeout: TELNET_BANNER_HOLD_MS + 2000 },
 );

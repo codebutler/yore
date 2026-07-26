@@ -200,6 +200,11 @@ export function wrapTelnetSurface(raw: ByteSurface, session: ShellSession): Byte
   const pending: Uint8Array[] = [];
   let holdTimer: ReturnType<typeof setTimeout> | null = null;
 
+  const writeShell = (bytes: Uint8Array) => {
+    // NVT newlines then IAC-escape — order matters (CR is not 0xFF).
+    raw.write(escapeIac(toNvtNewlines(bytes)));
+  };
+
   const flushPending = () => {
     if (!hold) return;
     hold = false;
@@ -208,7 +213,7 @@ export function wrapTelnetSurface(raw: ByteSurface, session: ShellSession): Byte
       holdTimer = null;
     }
     for (const chunk of pending) {
-      if (!closed) raw.write(escapeIac(chunk));
+      if (!closed) writeShell(chunk);
     }
     pending.length = 0;
   };
@@ -258,8 +263,7 @@ export function wrapTelnetSurface(raw: ByteSurface, session: ShellSession): Byte
         pending.push(bytes);
         return;
       }
-      // Escape IAC in shell output so clients don't mis-parse 0xFF.
-      raw.write(escapeIac(bytes));
+      writeShell(bytes);
     },
     close() {
       if (closed) return;
@@ -281,6 +285,28 @@ export function escapeIac(bytes: Uint8Array): Uint8Array {
     const b = bytes[i]!;
     out[j++] = b;
     if (b === IAC) out[j++] = IAC;
+  }
+  return out;
+}
+
+/**
+ * Telnet NVT line endings: bare LF → CRLF. Flynn (and classic Mac telnet
+ * clients) treat LF as "down one row, same column" — a BusyBox ash banner
+ * that uses Unix `\n` alone paints off the right edge (looks blank). Already
+ * CRLF sequences are left alone; bare CR is unchanged.
+ */
+export function toNvtNewlines(bytes: Uint8Array): Uint8Array {
+  let extra = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] === 0x0a && (i === 0 || bytes[i - 1] !== 0x0d)) extra++;
+  }
+  if (!extra) return bytes;
+  const out = new Uint8Array(bytes.length + extra);
+  let j = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i]!;
+    if (b === 0x0a && (i === 0 || bytes[i - 1] !== 0x0d)) out[j++] = 0x0d;
+    out[j++] = b;
   }
   return out;
 }

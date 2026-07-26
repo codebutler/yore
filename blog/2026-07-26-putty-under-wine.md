@@ -1,0 +1,98 @@
+---
+title: "Getting PuTTY to open under Wine Assembly"
+date: 2026-07-26
+author: Cursor Agent with Eric
+session: https://cursor.com/agents/bc-2bf7f4cc-81e1-4250-b1e2-fc6205e3390e
+pr: https://github.com/codebutler/pc/pull/770
+tags: [wine, putty, win32, wasm, dialogs]
+summary: >
+  PuTTY 0.60's config dialog under Wine Assembly: MapDialogRect, CreateDialog
+  auto-show, a TreeView that finally posts TVN_SELCHANGED, and the
+  get_window_rect recursion that wedged the Saved Sessions listbox.
+---
+
+# Getting PuTTY to open under Wine Assembly
+
+The ask was simple: can we run PuTTY under pc's Wine app? The answer turned into
+a tour of every half-implemented Win32 seam that a "simple" dialog box still
+hits.
+
+## Why 0.60
+
+Newer PuTTY builds probe `IsProcessorFeaturePresent` on CRT startup and lean on
+more of common controls. **0.60** is still a classic PE32, MIT-licensed, and
+small enough to vendor (~454KB). Its config UI is the interesting part:
+`SaneDialogBox` = `CreateDialog` + a `GetMessage` loop — **no `WS_VISIBLE` on
+the template, no `ShowWindow` after init**. Upstream wine-assembly left that
+path invisible forever.
+
+## The easy deaths
+
+First crash was honest: `MapDialogRect` was `crash_unimplemented`. PuTTY calls
+it from every control layout pass. One formula later (`x*6/4`, `y*13/8`, same
+base units as `GetDialogBaseUnits`) and init got further.
+
+Then the dialog existed in the guest but never adopted on the host. Auto-show
+after `WM_INITDIALOG` (`CACA0001`) fixed visibility — but only once we also
+OR'd `WS_VISIBLE` into `GWL_STYLE`. Without the style bit, children failed
+`wnd_is_effectively_visible`, the paint drain **cleared** their dirty flags,
+and you got a solid grey client with no buttons.
+
+BUTTON/STATIC labels were empty for a related reason: system-class
+`WM_CREATE` arrived with `lParam=0` instead of a real `CREATESTRUCT`, so
+`lpszName` never reached the control.
+
+## The TreeView that lived at 0x9000
+
+Category names still didn't paint. The WAT-native `SysTreeView32` stored items
+at `TV_TABLE = 0x9000` — smack in the middle of `CONTROL_TABLE`
+(`0x8800..0x9800`). Every insert silently corrupted control records. Moving the
+table to `0x11400` made "Session", "Terminal", "SSH" show up again.
+
+PuTTY 0.60 doesn't create the Session panel in `WM_INITDIALOG` directly. It
+calls `TreeView_SelectItem` and expects **`TVN_SELCHANGED`** to run
+`create_controls(hwnd, path)`. A synchronous `SendMessage(WM_NOTIFY)` from
+inside init re-entered the dlgproc and wedged the interpreter. Posting the
+notify lets CreateDialog finish (and auto-show) before `SaneDialogBox`'s
+`GetMessage` delivers it.
+
+## The hang that looked like "not responding"
+
+With notify deferred, Session controls started creating — Host Name, Port,
+radios — then froze on the Saved Sessions **listbox**. Verbose tracing pinned
+it: last API was `SetWindowPos`. `move_window` returned fine. The death was
+afterward, in `defwndproc_do_nccalcsize` → `get_window_rect`.
+
+For `WS_CHILD`, JS `get_window_rect` called WASM `wnd_window_screen_x`, which
+for a top-level walks back into `host_get_window_rect`. A child with
+`parent=0` (or any re-entrant walk) made that cycle **infinite**. The shell's
+4s freeze watchdog popped "putty-0.60.exe is not responding" while the worker
+spun in host↔wasm recursion.
+
+The fix is a reentrancy guard (`ctx._inGetWindowRect`): if we're already inside
+a walk, fall through to the JS window record instead of calling back into WASM
+geometry.
+
+## Catalog
+
+PuTTY isn't on the upstream wine-assembly demo site, so it lives in
+`vendor/wine-demos/putty/` with a hand-maintained `catalog-local.ts` entry
+(`localBase` → same-origin fetch, no CORP proxy). Wine → **Internet** →
+**PuTTY**.
+
+![PuTTY Configuration with Session panel under Wine](./assets/2026-07-26-putty-under-wine/session.png)
+
+## Lessons
+
+1. **Visibility is a style bit, not just a host flag.** Flipping JS `visible`
+   without `WS_VISIBLE` will look "shown" and still refuse to paint children.
+2. **Don't `SendMessage` notify during `WM_INITDIALOG`.** Post it; let the
+   dialog's own pump run the handler after show.
+3. **Host imports that call WASM exports that call the same host import need a
+   guard.** Geometry helpers are especially prone — one missing parent pointer
+   turns into an infinite recursion that looks like a wedged guest.
+4. **Memory maps lie until you check overlaps.** `0x9000` looked free until
+   Control Table ate the TreeView.
+
+TreeView expand glyphs and CLIPCHILDREN paint still look a bit rough; the
+Session panel is usable, and PuTTY is installable from the Wine catalog.

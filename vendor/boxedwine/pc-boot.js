@@ -56,9 +56,15 @@
   }
 
   function buildArgs() {
+    // Mirror upstream boxedwine-shell.js getEmulatorParams (app zip → c:/files,
+    // scratch d: drive, optional -w). Missing -mount_drive is fine for ski32
+    // but keep parity so demos that touch D: behave the same.
     const params = ["-root", ROOT, "-zip", rootZip];
     if (appZip) {
       params.push("-mount", appZip, appDir);
+    }
+    params.push("-mount_drive", "/d_drive", "d");
+    if (appZip) {
       params.push("-w", appDir);
     }
     params.push("-resolution", resolution);

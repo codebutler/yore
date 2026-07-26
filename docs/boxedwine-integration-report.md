@@ -1,8 +1,8 @@
 # BoxedWine integration report — real Wine, usermode, on pc
 
-**Status:** Phase 0 spike in progress — ST BoxedWine vendored; SkiFree framed
-boot path wired (`cb.wine.engine=boxed`). Rootless / vnet / audio still TODO.
-**Date:** 2026-07-26 (rev 5 — Phase 0 kickoff)
+**Status:** Phase 0 spike green — SkiFree paints via Worker OffscreenCanvas
+(`cb.wine.engine=boxed`). Rootless / vnet / audio still Phase 1.
+**Date:** 2026-07-26 (rev 6 — Phase 0 paint fix)
 **Context:** pc’s Wine app today is [wine-assembly](https://github.com/vgrichina/wine-assembly)
 (MIT i486 PE interpreter + Win32 HLE). Compatibility is thin even for Win95-era
 apps. This report answers: what would it take to integrate **BoxedWine**
@@ -445,11 +445,16 @@ Work items:
 
 ## 6. Work breakdown
 
-### Phase 0 — Boot spike (framed OK, not shippable UX)
+### Phase 0 — Boot spike (framed OK, not shippable UX) ✅
 
-- Vendor BoxedWine JIT wasm; run notepad/SkiFree on one OffscreenCanvas.
-- Prove Worker, memory, teardown.
-- **Exit:** process runs; pixels appear. No catalog yet.
+- Vendor BoxedWine **26R1 ST** wasm + Wine6 FS + `ski32.zip` under
+  `vendor/boxedwine/` (`pc-boot.js` embed shim).
+- Dual-engine pref: `localStorage["cb.wine.engine"]="boxed"`; catalog launches
+  packaged demos without VFS install.
+- Worker DOM shims: `#canvas` querySelector, real OffscreenCanvas scratch
+  canvases, **setTimeout-backed rAF** (native Worker rAF stalls after
+  “Showing Window”).
+- **Exit:** SkiFree pixels on framed canvas (`scripts/e2e/boxedwine-ski.mjs`).
 
 ### Phase 1 — Rootless GDI + vnet TCP + audio bridge
 

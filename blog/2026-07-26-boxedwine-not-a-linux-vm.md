@@ -115,6 +115,38 @@ integration patterns — Wayland→one pc window per toplevel, virtio-net→vnet
 virtio-snd→shared audio, 9P host files. BoxedWine should feel like those seams
 with an i386 Wine inside, not like a second SDL desktop.
 
+## Phase 0: SkiFree actually painted (after a blue afternoon)
+
+“Go” meant ship the spike, not more docs. We vendored BoxedWine **26R1
+SingleThreaded** (`vendor/boxedwine/`), wrote a Worker-safe `pc-boot.js`, and
+wired `localStorage["cb.wine.engine"]="boxed"` so the Wine catalog can launch
+packaged demos. SkiFree booted — titlebar said `SKI32.EXE`, console said
+`Showing Window` — and then sat on a **solid Wine-desktop blue** forever.
+
+Upstream’s own HTML shell, fed the same wasm + zips on the **main thread**,
+painted SkiFree in a few seconds (snow, yellow signs, skier). So the artifacts
+were fine; our Worker path was lying.
+
+Two self-inflicted stalls:
+
+1. **Fake DOM too fake.** Emscripten registers SDL events with
+   `document.querySelector("#canvas")`. Ours returned `null`, so every
+   `registerOrRemoveHandler` warned and input never attached. Scratch canvases
+   from `document.createElement("canvas")` also returned `getContext: () => null`.
+2. **Worker `requestAnimationFrame` doesn’t keep ticking** for a transferred
+   OffscreenCanvas the way the page’s rAF does. Emscripten’s MainLoop armed one
+   frame after “Showing Window” and never came back — classic blue desktop, no
+   GDI. Forcing rAF → `setTimeout(..., 16)` unblocked the loop; the next logs
+   were the same `ole:start_rpcss` / font chatter the main-thread demo prints,
+   and then SkiFree.
+
+![SkiFree running under BoxedWine inside pc’s Wine app (Phase 0 framed
+canvas)](assets/2026-07-26-boxedwine-not-a-linux-vm/skifree-phase0.png)
+
+Phase 0 is still a framed SDL desktop (not rootless), `-nosound`, Wine6 FS with
+the expected `wineboot.exe not found` noise, packaged demos only. Phase 1 is
+still `winepc.drv` + `/dev/pcwm`, `vnet.hostConnect`, and real PCM.
+
 ## Lessons
 
 1. **“Wine in wasm” means “CPU + Linux ABI + Wine,”** not “emcc the Wine tree.”
@@ -122,6 +154,8 @@ with an i386 Wine inside, not like a second SDL desktop.
 3. **Rootless belongs in a Wine display driver**, not in an X11 composite hack.
 4. **Net/audio: hostConnect + PCM→`js/audio`**, not private Wisp / stock SDL.
 5. **Pin Wine, own the rebase** for `winepc.drv`.
+6. **Worker + OffscreenCanvas: `#canvas` must resolve, and don’t trust Worker
+   rAF** — drive the ST main loop with `setTimeout` until proven otherwise.
 
-Full write-up (rev 4):
+Full write-up:
 [`docs/boxedwine-integration-report.md`](../docs/boxedwine-integration-report.md).

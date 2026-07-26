@@ -24,11 +24,53 @@ function makeDomTarget(extra) {
   );
 }
 
+/** Real OffscreenCanvas wrapped so SDL/Emscripten can treat it like HTMLCanvasElement. */
+function wrapCanvas(offscreen, id) {
+  if (!offscreen.style) offscreen.style = {};
+  if (offscreen.tabIndex === undefined) offscreen.tabIndex = -1;
+  if (!offscreen.id) offscreen.id = id || "canvas";
+  if (!offscreen.addEventListener) {
+    const et = new EventTarget();
+    offscreen.addEventListener = et.addEventListener.bind(et);
+    offscreen.removeEventListener = et.removeEventListener.bind(et);
+    offscreen.dispatchEvent = et.dispatchEvent.bind(et);
+  }
+  if (!offscreen.getBoundingClientRect) {
+    offscreen.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      x: 0,
+      y: 0,
+      width: offscreen.width || 800,
+      height: offscreen.height || 600,
+      right: offscreen.width || 800,
+      bottom: offscreen.height || 600,
+      toJSON: () => ({}),
+    });
+  }
+  if (!offscreen.focus) offscreen.focus = __noop;
+  if (!offscreen.blur) offscreen.blur = __noop;
+  if (!offscreen.toDataURL) {
+    // Cursor path in SDL glue calls toDataURL; OffscreenCanvas lacks it.
+    offscreen.toDataURL = () => "";
+  }
+  if (!offscreen.parentNode) {
+    offscreen.parentNode = {
+      appendChild: __noop,
+      removeChild: __noop,
+      insertBefore: __noop,
+      replaceChild: __noop,
+    };
+  }
+  return offscreen;
+}
+
 function fakeEl(id, extra) {
   return Object.assign(
     makeDomTarget({
       id,
       style: {},
+      classList: { add: __noop, remove: __noop, contains: () => false },
       value: "",
       innerHTML: "",
       textContent: "",
@@ -37,23 +79,32 @@ function fakeEl(id, extra) {
       disabled: false,
       width: 800,
       height: 600,
+      clientWidth: 800,
+      clientHeight: 600,
+      offsetWidth: 800,
+      offsetHeight: 800,
       getContext: () => null,
       getBoundingClientRect: () => ({
         left: 0,
         top: 0,
+        x: 0,
+        y: 0,
         width: 800,
         height: 600,
         right: 800,
         bottom: 600,
+        toJSON: () => ({}),
       }),
       click: __noop,
       focus: __noop,
       blur: __noop,
       appendChild: __noop,
       removeChild: __noop,
+      insertBefore: __noop,
       setAttribute: __noop,
       getAttribute: () => null,
       remove: __noop,
+      parentNode: null,
     }),
     extra || {},
   );
@@ -90,42 +141,180 @@ self.screen = {
   availWidth: 1920,
   availHeight: 1080,
 };
+
+function queryOne(sel) {
+  if (!sel) return null;
+  const s = String(sel);
+  if (s === "#canvas" || s === "canvas") return elements.canvas;
+  if (s.startsWith("#")) return elements[s.slice(1)] || null;
+  return null;
+}
+
 self.document = makeDomTarget({
   getElementById: (id) => elements[id] || fakeEl(id),
-  querySelector: () => null,
-  querySelectorAll: () => [],
-  createElement: (tag) => fakeEl(tag),
+  querySelector: queryOne,
+  querySelectorAll: (sel) => {
+    const el = queryOne(sel);
+    return el ? [el] : [];
+  },
+  createElement: (tag) => {
+    const t = String(tag).toLowerCase();
+    if (t === "canvas") {
+      // SDL cursor + Browser image decode create scratch canvases.
+      return wrapCanvas(new OffscreenCanvas(8, 8), "scratch");
+    }
+    if (t === "img" || t === "image") {
+      // Workers have no Image(); return a stub that never loads.
+      return fakeEl("img", { src: "", onload: null, onerror: null, complete: false });
+    }
+    if (t === "audio") {
+      return fakeEl("audio", {
+        src: "",
+        play: () => Promise.resolve(),
+        pause: __noop,
+        load: __noop,
+      });
+    }
+    return fakeEl(t);
+  },
+  createElementNS: (_ns, tag) => self.document.createElement(tag),
   documentElement: { style: {} },
-  body: { style: {}, appendChild: __noop },
+  body: fakeEl("body", {
+    style: {},
+    appendChild: __noop,
+    removeChild: __noop,
+    insertBefore: __noop,
+  }),
+  head: fakeEl("head"),
   hidden: false,
   visibilityState: "visible",
   hasFocus: () => true,
   cookie: "",
+  title: "boxedwine",
   exitPointerLock: __noop,
   exitFullscreen: __noop,
   fullscreenElement: null,
   pointerLockElement: null,
 });
+
+// rAF: Dedicated-worker requestAnimationFrame is unreliable with a transferred
+// OffscreenCanvas in Chromium (main loop arms one frame then never reticks —
+// Symptom: "Showing Window" then a stuck Wine-desktop blue). Always drive SDL's
+// MainLoop with setTimeout so the ST emulator keeps running.
+const _rafTimers = new Map();
+let _rafSeq = 1;
+self.requestAnimationFrame = (cb) => {
+  const id = _rafSeq++;
+  _rafTimers.set(
+    id,
+    setTimeout(() => {
+      _rafTimers.delete(id);
+      try {
+        cb(performance.now());
+      } catch (e) {
+        console.error("[boxedwine] rAF callback error", e);
+      }
+    }, 16),
+  );
+  return id;
+};
+self.cancelAnimationFrame = (id) => {
+  const t = _rafTimers.get(id);
+  if (t != null) clearTimeout(t);
+  _rafTimers.delete(id);
+};
+
 self.window = makeDomTarget({
-  innerWidth: 1920,
-  innerHeight: 1080,
+  innerWidth: 800,
+  innerHeight: 600,
   devicePixelRatio: 1,
   screen: self.screen,
   document: self.document,
-  location: { href: "http://boxedwine.local/", hash: "", search: "" },
-  requestAnimationFrame: (cb) => setTimeout(() => cb(performance.now()), 16),
-  cancelAnimationFrame: clearTimeout,
+  location: { href: "http://boxedwine.local/", hash: "", search: "", pathname: "/" },
+  requestAnimationFrame: self.requestAnimationFrame.bind(self),
+  cancelAnimationFrame: self.cancelAnimationFrame.bind(self),
   matchMedia: () => ({
     matches: false,
     addEventListener: __noop,
     removeEventListener: __noop,
+    addListener: __noop,
+    removeListener: __noop,
   }),
-  getComputedStyle: () => ({ getPropertyValue: () => "" }),
+  getComputedStyle: () =>
+    new Proxy(
+      {},
+      {
+        get: (_t, prop) => {
+          if (prop === "getPropertyValue") return () => "";
+          return "";
+        },
+      },
+    ),
   alert: __noop,
   onerror: null,
+  setTimeout: self.setTimeout.bind(self),
+  clearTimeout: self.clearTimeout.bind(self),
+  setInterval: self.setInterval.bind(self),
+  clearInterval: self.clearInterval.bind(self),
+  performance: self.performance,
 });
 // Emscripten / shell often read these as globals.
 self.alert = __noop;
+// specialHTMLTargets captures globalThis.window/document at glue load time.
+self.Window = self.Window || function Window() {};
+
+// SDL_Init still probes AudioContext even with -nosound. Mirror ScummVM's
+// Worker polyfill so init doesn't abort before video comes up.
+const AUDIO_SAMPLE_RATE = 44100;
+self.AudioContext = self.webkitAudioContext = function FakeAudioContext() {
+  return {
+    sampleRate: AUDIO_SAMPLE_RATE,
+    state: "running",
+    currentTime: 0,
+    destination: {},
+    listener: {},
+    createScriptProcessor(bufferSize, _inCh, outCh) {
+      const channels = Math.max(1, outCh | 0);
+      const node = {
+        onaudioprocess: null,
+        connect: __noop,
+        disconnect: __noop,
+        bufferSize,
+      };
+      // Don't spin a real timer under -nosound — a hot setInterval starves the
+      // wasm main loop in the SingleThreaded build. SDL still gets a node.
+      node.disconnect = __noop;
+      return node;
+    },
+    createGain: () => ({
+      connect: __noop,
+      disconnect: __noop,
+      gain: { value: 1 },
+    }),
+    createBufferSource: () => ({
+      connect: __noop,
+      disconnect: __noop,
+      start: __noop,
+      stop: __noop,
+      buffer: null,
+    }),
+    createBuffer: (ch, len, rate) => ({
+      numberOfChannels: ch,
+      length: len,
+      sampleRate: rate,
+      getChannelData: () => new Float32Array(len),
+    }),
+    decodeAudioData: (buf, ok, fail) => {
+      try {
+        ok && ok(buf);
+      } catch (e) {
+        fail && fail(e);
+      }
+    },
+    resume: () => Promise.resolve(),
+    close: () => Promise.resolve(),
+  };
+};
 
 self.onmessage = (ev) => {
   const msg = ev.data || {};
@@ -149,8 +338,9 @@ async function boot(msg) {
   const canvas = msg.canvas;
   if (!canvas) throw new Error("boot: missing OffscreenCanvas");
 
-  // Point fake getElementById("canvas") at the real OffscreenCanvas for any
-  // glue that still looks it up; Module.canvas is set explicitly in pc-boot.
+  wrapCanvas(canvas, "canvas");
+  // Point fake getElementById("canvas") / querySelector("#canvas") at the
+  // real OffscreenCanvas — Emscripten's JSEvents looks up "#canvas" by selector.
   elements.canvas = canvas;
 
   self.BoxedWineBoot = {

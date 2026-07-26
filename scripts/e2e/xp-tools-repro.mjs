@@ -1,4 +1,4 @@
-// Drive VMware Tools (mouse-only) on XP → reboot → assert seamless absolute mouse.
+// Drive VMware Tools (mouse-only, silent) on XP → reboot → assert seamless absolute mouse.
 // No SwiftShader: v86 is 2d ImageBitmap; software GL hung screenshots on this VM.
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync, copyFileSync } from "fs";
@@ -27,9 +27,23 @@ page.on("console", (m) => {
 
 const shot = async (name) => {
   const p = `${OUT}/${name}.png`;
-  const t0 = Date.now();
-  await page.screenshot({ path: p, fullPage: false, timeout: 15_000, animations: "disabled" });
-  log("shot", name, `${Date.now() - t0}ms`);
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const t0 = Date.now();
+      await page.screenshot({
+        path: p,
+        fullPage: false,
+        timeout: 30_000,
+        animations: "disabled",
+      });
+      log("shot", name, `${Date.now() - t0}ms`);
+      return p;
+    } catch (err) {
+      log("shot retry", name, attempt, String(err?.message || err).slice(0, 80));
+      await page.waitForTimeout(1500 * attempt);
+    }
+  }
+  log("shot FAILED", name);
   return p;
 };
 
@@ -47,7 +61,6 @@ async function dismissHostModals() {
   }
 }
 
-/** Full-page PNG stats (BSOD scan). */
 function pngStats(path) {
   const empty = { blueFrac: 0, blackFrac: 1, meanLuma: 0 };
   try {
@@ -69,7 +82,6 @@ function pngStats(path) {
       tot++;
       lumaSum += 0.299 * r0 + 0.587 * g0 + 0.114 * b0;
       if (r0 < 18 && g0 < 18 && b0 < 18) black++;
-      // Pure BSOD / "starting up" blue (not Bliss sky which has green mix).
       if (b0 > 140 && r0 < 50 && g0 < 50) blue++;
     }
     if (!tot) return empty;
@@ -79,10 +91,6 @@ function pngStats(path) {
   }
 }
 
-/**
- * Sample ONLY the guest canvas pixels (host chrome would fake "desktop ready").
- * Rejects XP splash (black) and "Windows is starting up" (uniform blue).
- */
 async function canvasStats() {
   return page.evaluate(() => {
     const c = window.__vmCanvas;
@@ -90,7 +98,6 @@ async function canvasStats() {
       return { blueFrac: 0, blackFrac: 1, meanLuma: 0, w: 0, h: 0, ok: false };
     }
     const ctx = c.getContext("2d", { willReadFrequently: true });
-    // ImageBitmap path may taint — fall back to draw into offscreen if needed.
     let img;
     try {
       img = ctx.getImageData(0, 0, c.width, c.height);
@@ -111,7 +118,7 @@ async function canvasStats() {
       black = 0,
       lumaSum = 0,
       tot = 0;
-    const step = 16 * 4; // every ~16px
+    const step = 16 * 4;
     for (let i = 0; i < d.length; i += step) {
       const r0 = d[i],
         g0 = d[i + 1],
@@ -132,10 +139,8 @@ async function canvasStats() {
   });
 }
 
-/** Real XP desktop (Bliss / explorer), not splash or "starting up". */
 function looksLikeDesktop(st) {
   if (!st?.ok || st.w < 640 || st.h < 400) return false;
-  // Splash: blackFrac high. "Starting up": blueFrac high. Desktop: mixed, low pure-blue.
   return st.blackFrac < 0.25 && st.blueFrac < 0.08 && st.meanLuma > 40 && st.meanLuma < 220;
 }
 
@@ -217,7 +222,6 @@ log("create + start XP…");
 const created = await page.evaluate(async () => {
   const store = await import("/js/apps/machines/store.ts");
   const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
-  // Bypass #605 IDB pre-download (1.5GB QuotaExceeded on this VM); stream hda.
   v86Backend.imageAssets = () => [];
   const vm = await store.createVm({
     name: "E2E XP Tools",
@@ -240,8 +244,7 @@ await manager.getByText("Start", { exact: true }).click({ timeout: 15_000 });
   const deadline = Date.now() + 12 * 60_000;
   while (Date.now() < deadline) {
     if (await canvas.count()) break;
-    const nn = page.getByText("Not now", { exact: true });
-    if (await nn.count()) await nn.first().click().catch(() => {});
+    await dismissHostModals();
     await page.waitForTimeout(2000);
   }
   if (!(await canvas.count())) throw new Error("no canvas");
@@ -271,7 +274,6 @@ for (let i = 0; i < 100; i++) {
     throw new Error("BSOD during boot");
   }
   if (i >= 20 && looksLikeDesktop(st)) {
-    // Require two consecutive hits so we don't catch a transitional frame.
     await page.waitForTimeout(4000);
     const st2 = await canvasStats();
     if (looksLikeDesktop(st2)) {
@@ -284,7 +286,9 @@ if (!desktopReady) {
   await shot("02-desktop-TIMEOUT");
   throw new Error("XP desktop never appeared");
 }
+await dismissHostModals();
 await shot("02-desktop");
+await dismissHostModals();
 
 let resetBtnXY = null;
 let vmBox = null;
@@ -310,7 +314,7 @@ let vmBox = null;
   log("toolbar", { resetBtnXY, vmBox });
 }
 
-/** Exit pointer lock WITHOUT sending Escape (Esc closes guest Run/MSI dialogs). */
+/** Exit pointer lock WITHOUT Escape (Esc closes guest Run/MSI dialogs). */
 async function unlockPointer() {
   await page.evaluate(() => {
     try {
@@ -324,6 +328,7 @@ async function unlockPointer() {
 
 async function hostReset() {
   await unlockPointer();
+  await dismissHostModals();
   if (!resetBtnXY) throw new Error("no Reset button coords");
   await page.mouse.click(resetBtnXY.x, resetBtnXY.y);
   log("clicked host Reset", resetBtnXY);
@@ -354,7 +359,6 @@ async function typeText(text) {
 }
 
 async function focusGuestCapture() {
-  // Click deep in the guest canvas — never the host Pause/Reset toolbar.
   const canvas = page.locator('.tk-window[app="machines"] canvas').first();
   const box = await canvas.boundingBox();
   if (box) {
@@ -365,7 +369,6 @@ async function focusGuestCapture() {
   await page.waitForTimeout(500);
 }
 
-/** XP Start → Run. No Meta/Win chord (unreliable); no Escape unlock afterward. */
 async function guestRun(cmd) {
   await dismissHostModals();
   await unlockPointer();
@@ -374,7 +377,6 @@ async function guestRun(cmd) {
   await page.keyboard.press("Control+Escape");
   await page.waitForTimeout(900);
   await dismissHostModals();
-  // Re-focus guest if a host modal ate the Start menu chord.
   await focusGuestCapture();
   await page.keyboard.press("Control+Escape");
   await page.waitForTimeout(700);
@@ -384,7 +386,7 @@ async function guestRun(cmd) {
   await page.waitForTimeout(120);
   await typeText(cmd);
   await page.waitForTimeout(200);
-  await shot(`run-${cmd.slice(0, 24).replace(/[^A-Za-z0-9]+/g, "_")}`);
+  await shot(`run-${cmd.slice(0, 28).replace(/[^A-Za-z0-9]+/g, "_")}`);
   await page.keyboard.press("Enter");
   log("guestRun", cmd);
   await page.waitForTimeout(500);
@@ -413,67 +415,18 @@ await page.getByText("Insert VMware Tools", { exact: false }).first().click({ ti
 }
 await shot("03-tools-inserted");
 
-// Interactive Custom path (screenshot-driven). Escape is NOT used between steps.
-log("launching setup.exe (interactive Custom)…");
-await guestRun("D:\\setup.exe");
-await page.waitForTimeout(8000);
-let sawInstaller = false;
-for (let step = 0; step < 18; step++) {
-  await dismissHostModals();
-  const p = await shot(`04-wiz-${String(step).padStart(2, "0")}`);
-  const st = await canvasStats();
-  const pageSt = pngStats(p);
-  log(
-    `wiz ${step} canvas blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
-  );
-  if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
-    copyFileSync(p, `${OUT}/BSOD-install.png`);
-    throw new Error("BSOD during Tools install");
-  }
-  if (st.meanLuma > 80 && st.blackFrac < 0.3) sawInstaller = true;
-  await focusGuestCapture();
-  if (step < 2) {
-    await page.keyboard.press("Enter");
-  } else if (step === 2) {
-    await page.keyboard.press("Space");
-    await page.waitForTimeout(200);
-    await page.keyboard.down("Alt");
-    await page.keyboard.press("KeyA");
-    await page.keyboard.up("Alt");
-    await page.waitForTimeout(200);
-    await page.keyboard.down("Alt");
-    await page.keyboard.press("KeyN");
-    await page.keyboard.up("Alt");
-  } else if (step === 3) {
-    await page.keyboard.down("Alt");
-    await page.keyboard.press("KeyC");
-    await page.keyboard.up("Alt");
-    await page.waitForTimeout(300);
-    await page.keyboard.down("Alt");
-    await page.keyboard.press("KeyN");
-    await page.keyboard.up("Alt");
-  } else if (step >= 4 && step <= 10) {
-    await page.keyboard.down("Alt");
-    await page.keyboard.press(step === 8 ? "KeyI" : "KeyN");
-    await page.keyboard.up("Alt");
-    await page.waitForTimeout(150);
-    await page.keyboard.press("Enter");
-  } else {
-    await page.keyboard.press("Enter");
-    await page.keyboard.down("Alt");
-    await page.keyboard.press("KeyF");
-    await page.keyboard.up("Alt");
-  }
-  await page.waitForTimeout(3500);
-}
-
-// Silent mouse-only (authoritative). Do not Escape-unlock while MSI may be up.
-log("silent mouse-only install (authoritative)…");
-await guestRun('cmd.exe /c D:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Mouse"');
-for (let i = 0; i < 48; i++) {
+// Authoritative path: silent mouse-only (help.md). Interactive Alt+C is Cancel
+// on later wizard pages and aborted a prior run mid-install.
+// Feature IDs (case-sensitive): Mouse is the PS/2 driver under Drivers.
+// Include Common+Drivers parents; omit SVGA (BSOD-prone under v86).
+log("silent mouse-only install…");
+const silentCmd =
+  'cmd.exe /c D:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
+await guestRun(silentCmd);
+for (let i = 0; i < 60; i++) {
   await page.waitForTimeout(5000);
   await dismissHostModals();
-  if (i % 3 === 2) {
+  if (i % 4 === 3) {
     const p = await shot(`05-silent-${String(i).padStart(2, "0")}`);
     const st = await canvasStats();
     const pageSt = pngStats(p);
@@ -488,11 +441,25 @@ for (let i = 0; i < 48; i++) {
 }
 await shot("05-silent-done");
 
-// Soft reboot (flush NTFS), then host Reset. Unlock WITHOUT Escape.
+// Verify driver file present (best-effort via Run dir).
+log("checking vmmouse.sys…");
+await guestRun("cmd.exe /c dir /s /b C:\\WINDOWS\\system32\\drivers\\vmmouse.sys > C:\\vmmouse-check.txt");
+await page.waitForTimeout(4000);
+await guestRun("notepad.exe C:\\vmmouse-check.txt");
+await page.waitForTimeout(3000);
+await shot("05b-vmmouse-check");
+await page.keyboard.down("Alt");
+await page.keyboard.press("KeyF");
+await page.keyboard.up("Alt");
+await page.waitForTimeout(200);
+await page.keyboard.press("KeyX");
+await page.waitForTimeout(500);
+
 log("guest shutdown -r, then host Reset…");
 await guestRun("shutdown.exe -r -t 0");
-await page.waitForTimeout(10000);
+await page.waitForTimeout(12000);
 await hostReset();
+
 let postDesktop = false;
 for (let i = 0; i < 80; i++) {
   await page.waitForTimeout(3000);
@@ -516,7 +483,6 @@ for (let i = 0; i < 80; i++) {
 await shot("06-post-reboot");
 if (!postDesktop) log("WARN: post-reboot desktop heuristic timed out");
 
-// Probe seamless: move only (no click). Expect cursor:none + abs+delta / vmmouse absolute.
 log("probing seamless mouse…");
 const probeNotes = [];
 page.removeAllListeners("console");
@@ -529,6 +495,7 @@ page.on("console", (m) => {
   }
 });
 await unlockPointer();
+await dismissHostModals();
 if (vmBox) {
   const cx = vmBox.x + 40;
   const cy = vmBox.y + 90;
@@ -559,7 +526,7 @@ log("cursor", cursor, "abs", abs.length, "rel", rel.length, "seamless", seamless
 
 const summary = {
   created,
-  sawInstaller,
+  silentCmd,
   cursor,
   absoluteLogs: abs,
   relativeLogs: rel.slice(-40),

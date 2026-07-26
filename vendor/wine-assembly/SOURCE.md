@@ -176,6 +176,16 @@ next launch with no rebuild.
   treat KEYUP as another KEYDOWN. Touches `src/09a-handlers.wat`,
   `src/09a5-handlers-window.wat`, `lib/renderer-input.js`.
 
+- **`zzz-putty-config-panels.patch`** (PuTTY config dialog polish) — panel
+  switches left ghosted labels because `InvalidateRect(..., TRUE)` erased with
+  child exclusion and BS_GROUPBOX interiors are transparent; sync erase now
+  uses a full-client fill (`brush|0x80000000`) then reseeds child paints.
+  Also: TreeView `TVM_INSERTITEMA` copies `TVIF_TEXT` into owned heap (PuTTY
+  reuses a scratch buffer); dialog edits get `WM_CHAR` only when focus is an
+  EDIT (terminal stays single-char via ToAsciiEx). Touches
+  `src/09a-handlers.wat`, `src/09c2-treeview.wat`, `lib/host-imports.js`,
+  `lib/renderer-input.js`.
+
 - **`get-window-rect-reentrancy.patch`** — `get_window_rect` for `WS_CHILD`
   called `wnd_window_screen_*`, which calls back into `get_window_rect` for
   top-levels; a child with `parent=0` (or any re-entrant walk) recursed

@@ -2658,6 +2658,13 @@ function createHostImports(ctx) {
       if (_env.DBG_INV) console.log('[ERASE] hwnd=0x' + hwnd.toString(16) + ' brush=0x' + hbrBackground.toString(16));
       // WM_ERASEBKGND default handler: fill client area with WNDCLASS.hbrBackground
       // hbrBackground=0 means NULL_BRUSH — don't erase (app handles it)
+      // Bit 31 (0x80000000) = full client erase: skip child exclusion. Used by
+      // InvalidateRect(..., bErase) after DestroyWindow panel swaps (PuTTY
+      // config) — groupboxes are transparent in the middle, so excluding their
+      // rects leaves ghosted labels from the previous panel.
+      hbrBackground = hbrBackground >>> 0;
+      const fullErase = (hbrBackground & 0x80000000) !== 0;
+      if (fullErase) hbrBackground &= 0x7FFFFFFF;
       if (hbrBackground === 0) return 1;
       if (!ctx.renderer) return 1;
       const win = ctx.renderer.windows[hwnd];
@@ -2716,8 +2723,10 @@ function createHostImports(ctx) {
       }
       const hdc = host.alloc_window_dc(hwnd, 0);
       const we = ctx.exports || (ctx.renderer.wasm && ctx.renderer.wasm.exports);
-      if (we && we.dc_apply_client_erase_clip) we.dc_apply_client_erase_clip(hdc, hwnd);
-      else if (we && we.dc_apply_client_clip) we.dc_apply_client_clip(hdc, hwnd);
+      if (!fullErase) {
+        if (we && we.dc_apply_client_erase_clip) we.dc_apply_client_erase_clip(hdc, hwnd);
+        else if (we && we.dc_apply_client_clip) we.dc_apply_client_clip(hdc, hwnd);
+      }
       _drawWithClip(hdc, (t) => {
         t.ctx.fillStyle = color;
         t.ctx.fillRect(t.ox, t.oy, w, h);

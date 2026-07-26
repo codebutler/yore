@@ -169,6 +169,16 @@ triple every keystroke: PuTTY translates chars itself from `WM_KEYDOWN` via
 `ToAsciiEx`, our stub also returned a char on `WM_KEYUP` (`lParam` never set
 `KF_UP`), and the shell synthesized an extra `WM_CHAR`. Fix: soft-stub
 `SetKeyboardState`, real `TranslateMessage`, key-up-aware `ToAsciiEx`/`lParam`,
-and no shell-side `WM_CHAR`. TreeView expand glyphs still look a bit rough.
-Config UI is usable, dial reaches ash, typing works, and PuTTY is installable
-from the Wine catalog.
+and no shell-side `WM_CHAR` for the terminal.
+
+The config dialog had its own sequel. Switching Category tree nodes
+`DestroyWindow`s the old panel and `InvalidateRect(NULL, TRUE)`s — but our
+erase excluded every visible child rect, and `BS_GROUPBOX` is transparent in
+the middle, so Session labels stayed forever under Appearance. Sync erase now
+fills the whole client (`brush|0x80000000`), then reseeds child paints. Dialog
+edits still need `WM_CHAR` (PuTTY's `IsDialogMessage` stub doesn't
+`TranslateMessage`), so the shell posts keypress only into the focused WAT
+EDIT — Host Name accepts `10.0.2.1` without tripling the terminal again.
+
+TreeView expand glyphs still look a bit rough. Config UI is usable, dial
+reaches ash, typing works, and PuTTY is installable from the Wine catalog.

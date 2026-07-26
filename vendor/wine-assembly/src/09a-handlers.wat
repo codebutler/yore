@@ -1821,6 +1821,9 @@
   )
 
   ;; 115: InvalidateRect(hwnd, lprc, bErase). lprc=NULL → full client rect.
+  ;; bErase≠0 queues WM_ERASEBKGND (nc_flags bit 1) so panel swaps that
+  ;; DestroyWindow children then InvalidateRect(NULL, TRUE) — PuTTY config —
+  ;; actually clear the ghosted old controls before the new panel paints.
   (func $handle_InvalidateRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $l i32) (local $t i32) (local $r i32) (local $b i32) (local $wa i32) (local $cs i32)
     (if (i32.eqz (local.get $arg0))
@@ -1840,6 +1843,21 @@
         (local.set $r (i32.and (local.get $cs) (i32.const 0xFFFF)))
         (local.set $b (i32.shr_u (local.get $cs) (i32.const 16)))))
     (call $update_invalidate_rect (local.get $arg0) (local.get $l) (local.get $t) (local.get $r) (local.get $b))
+    (if (local.get $arg2)
+      (then
+        (call $nc_flags_set (local.get $arg0) (i32.const 2)) ;; WM_ERASEBKGND pending
+        ;; CreateDialog wires the DLGPROC as the window proc (no DefDlgProc
+        ;; wrapper). PuTTY's GenericMainDlgProc returns FALSE for WM_ERASEBKGND
+        ;; / WM_PAINT without fallthrough, so a queued erase never paints.
+        ;; Erase synchronously with FULL client fill (brush | 0x80000000) —
+        ;; child-excluding erase leaves ghosts under transparent groupboxes
+        ;; after DestroyWindow panel swaps (PuTTY config). Then re-seed
+        ;; children so they redraw on the cleared face.
+        (drop (call $host_erase_background (local.get $arg0) (i32.const 0x80000010)))
+        (call $paint_flag_set_inv (local.get $arg0))
+        (drop (call $paint_seed_child_paints (local.get $arg0)))
+        (drop (call $paint_drain_native_control_paints))
+        (drop (call $paint_flush_shown_native_children (local.get $arg0)))))
     (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
       (then (global.set $paint_pending (i32.const 1)))
       (else (call $paint_flag_set (local.get $arg0))))
@@ -2002,7 +2020,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
-  ;; 127: IsDialogMessageA(hDlg, lpMsg) — return 0 (not a dialog message, let app process)
+  ;; 127: IsDialogMessageA(hDlg, lpMsg) — return 0 (not handled; app DispatchMessages).
+  ;; Dialog EDIT typing is covered by shell keypress → handleKeyPress →
+  ;; send_message(WM_CHAR) to the focused WAT EDIT (see renderer-input.js).
   (func $handle_IsDialogMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args

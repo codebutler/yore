@@ -146,14 +146,19 @@
       (then
         (i32.store offset=24 (local.get $base)
           (i32.load (i32.add (local.get $lParam_wa) (i32.const 44))))))
-    ;; TVIF_TEXT — store guest pointer (PuTTY passes stable pathname storage).
+    ;; TVIF_TEXT — copy into owned heap storage. PuTTY reuses a stack/scratch
+    ;; buffer across TVM_INSERTITEMA calls; keeping the guest pointer left
+    ;; parent labels (Session/Terminal/Window/Connection) empty or wrong.
     (i32.store offset=28 (local.get $base) (i32.const 0))
     (if (i32.and (local.get $mask) (i32.const 0x1))
       (then
         (local.set $psz (i32.load (i32.add (local.get $lParam_wa) (i32.const 24))))
         (if (i32.and (local.get $psz)
                      (i32.ne (local.get $psz) (i32.const -1)))
-          (then (i32.store offset=28 (local.get $base) (local.get $psz))))))
+          (then
+            (local.set $text_len (call $strlen (call $g2w (local.get $psz))))
+            (i32.store offset=28 (local.get $base)
+              (call $ctrl_text_dup (local.get $psz) (local.get $text_len)))))))
     ;; Link into parent child list when parent is a real item. Root items
     ;; (parent=0) need no sibling chain — paint walks all occupied slots.
     (if (local.get $hParent)

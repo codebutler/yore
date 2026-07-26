@@ -582,11 +582,18 @@ export function createWineWorkerDriver(
     };
     const onContextMenu = (e: Event): void => e.preventDefault();
     const onKeyDown = (e: KeyboardEvent): void => {
-      // WM_KEYDOWN only — WM_CHAR comes from guest TranslateMessage (Win32),
-      // or from the app's own ToAscii path (PuTTY). Synthesizing WM_CHAR here
-      // used to triple every PuTTY keystroke (KEYDOWN + KEYUP + WM_CHAR).
       post({ type: "input", hwnd, kind: "keydown", vk: e.keyCode });
       if (keepForBrowser(e)) return;
+      // keypress → worker handleKeyPress delivers WM_CHAR only to WAT EDIT
+      // controls (config dialogs). Non-edit windows (PuTTY terminal) ignore it
+      // so ToAsciiEx-on-KEYDOWN stays single-char.
+      const ch =
+        !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1
+          ? e.key.charCodeAt(0)
+          : e.key === "Enter"
+            ? 13
+            : 0;
+      if (ch) post({ type: "input", hwnd, kind: "keypress", ch });
       e.preventDefault();
       e.stopPropagation();
     };

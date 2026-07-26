@@ -10,7 +10,9 @@ summary: >
   freezes the whole Mac UI. 127.0.0.1 looked right and wasn't — once wan0
   exists, stack loopback black-holes, and hostConnect had no timeout either.
   After that: a VBL callback returned MAGIC_RTE instead of RTS and took the
-  tab down on the first retrace after Connect.
+  tab down on the first retrace after Connect. And once the banner painted,
+  every keystroke hit the wire twice because MACTCP_COMPLETE evaluated doSend
+  twice.
 ---
 
 Flynn Telnet shipped as a bundled Executor app. The obvious smoke test —
@@ -181,6 +183,35 @@ After those landed, the canvas finally shows the real ash banner:
 
 ![BusyBox banner crop](assets/2026-07-25-localhost-means-the-gateway/flynn-shell-banner-3x.png)
 
+## `ls` became `llss` (and Echo Off didn't lie)
+
+With the banner up, typing `ls` produced `$ llss` and
+`llss: command not found`. Flynn's status bar said **Echo Off**, so this
+wasn't local echo painting a second copy — the shell was really receiving
+doubled bytes.
+
+The tempting theories were all keyboard-side: SDL keydown+keypress both
+injected, KeyTranslate posting twice, Mac autoKey firing too soon
+(Flynn sets `KeyThresh=12`, ~200ms). Instrumentation killed them in order:
+one Mac `keyDown` per press, one `TCPSend` ctl call — and still two
+`doSend` / two `client→wire` of the same byte. Disabling `SetAutokey`
+didn't change the wire.
+
+The bug was a C macro. `MACTCP_COMPLETE(pbp, err)` used to do:
+
+```c
+(pbp)->ioParam.ioResult = (err);
+return (err);
+```
+
+Call sites pass side-effecting expressions — most importantly
+`MACTCP_COMPLETE(pbp, doSend(pb, (int)sp))`. Evaluating `err` twice ran
+`SOCK_SEND` twice. Every TCP payload (IAC negotiate, every keystroke)
+left the Mac twice. Fix: bind once into `_mactcp_err`, then store /
+complete / return that.
+
+![Flynn after the double-send fix — `ls` not `llss`](assets/2026-07-25-localhost-means-the-gateway/flynn-keystroke-fixed.png)
+
 ## Lessons
 
 1. **"localhost" in a host-socket runtime means this pc's service plane**,
@@ -199,3 +230,6 @@ After those landed, the canvas finally shows the real ash banner:
    bytes MacTCP actually `TCPRcv`d (`cb.netBridge.recvDebug`), then check
    NVT newlines, IAC segmentation, and whether the guest's `rcvBuffLen`
    is a real buffer size or yesterday's `got`.
+7. **Macros that take `err` must evaluate it once** when callers pass
+   `doSend()` / `doRcvSync()`. "Echo Off + doubled glyphs" looked like a
+   keyboard bug; the wire log said it was `SOCK_SEND` twice per ctl.

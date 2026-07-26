@@ -759,12 +759,17 @@ REGISTER_FUNCTION_PTR(mactcp_close, D0(A0, A1));
 
 // Fire the completion routine inline (synchronous or fast async), exactly like
 // serial.cpp's DOCOMPLETION: set ioResult; if async + ioCompletion, call it.
+// Evaluate `err` exactly once — callers pass doSend()/doRcvSync()/… which
+// perform side effects (SOCK_SEND, etc.). A naive `(pbp)->ioResult = (err);
+// return (err);` would run those twice and double every TCP payload (Flynn
+// keystrokes → `llss` on the wire).
 #define MACTCP_COMPLETE(pbp, err)                                            \
   do {                                                                       \
-    (pbp)->ioParam.ioResult = (err);                                         \
+    OSErr _mactcp_err = (err);                                               \
+    (pbp)->ioParam.ioResult = _mactcp_err;                                   \
     if (((pbp)->ioParam.ioTrap & asyncTrpBit) && (pbp)->ioParam.ioCompletion) \
-      callCompletion(US_TO_SYN68K(pbp), US_TO_SYN68K((pbp)->ioParam.ioCompletion), (err)); \
-    return (err);                                                            \
+      callCompletion(US_TO_SYN68K(pbp), US_TO_SYN68K((pbp)->ioParam.ioCompletion), _mactcp_err); \
+    return _mactcp_err;                                                      \
   } while (0)
 
 static OSErr C_mactcp_open(ParmBlkPtr pbp, DCtlPtr dcp) {

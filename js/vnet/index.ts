@@ -389,8 +389,15 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // fresh stack. Best-effort — a service failure must not take the LAN down.
   // guest-services is dynamic-imported so this module stays importable without
   // dragging the desktop seams (clipboard/notify/vfs) in at load time.
+  // Register and attach are separate so a headless/DOM-less ensureGuestServices
+  // failure still leaves liveStack set for later registerService callers
+  // (shell-server, tests).
   try {
     await (await import("../guest-services.ts")).ensureGuestServices();
+  } catch (err) {
+    console.warn("vnet: guest services registration failed:", err);
+  }
+  try {
     await services.attachAll(netStack);
   } catch (err) {
     console.warn("vnet: host services failed to attach:", err);
@@ -881,6 +888,13 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
     if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
     ip = resolved;
   }
+  // Host services (shell-server :23/:22, 9P, /Ctl, …) listen on this stack via
+  // registerService → stack.tcp.listen. A connect TO the gateway's own address
+  // (10.0.2.1) from a socket that also originates there never completes — lwIP
+  // won't handshake with itself (same class of bug as DNS-to-own-IP). Guests on
+  // a real lease reach those listeners fine; hostConnect (Wine / ash / curl)
+  // must loop back. services.test.ts already proves listen↔127.0.0.1.
+  if (ip === cidr.ip) ip = "127.0.0.1";
   return adaptByteStream(await stack.tcp.connect({ host: ip, port }));
 }
 

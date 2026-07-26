@@ -84,11 +84,18 @@ export async function start() {
     applyServing(getServingEnabledSync());
   });
 
-  if (getState() === "online") await startLobbyIfOnline();
-  else if (getServingEnabledSync()) {
-    // vnet listeners work without Trystero.
+  // vnet telnet/ssh do NOT need Trystero. Start them before (and independently
+  // of) the P2P lobby — otherwise a hung lobby.start() (mocknet / no relays)
+  // leaves Settings saying "Remote shell on" while :23 never binds, and sync
+  // ActiveOpen / winsock connect black-holes on a dead listener.
+  if (getServingEnabledSync()) {
     startTelnetTcp();
     startSshTcp();
+  }
+
+  // Lobby is best-effort for peer discovery; never gate local listeners on it.
+  if (getState() === "online") {
+    startLobbyIfOnline().catch((e) => console.warn("[shell-server] lobby start failed:", e));
   }
 }
 

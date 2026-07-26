@@ -99,11 +99,18 @@ directly (`connectLocalService`). No lwIP loopback required. With that,
 Sharing → Allow remote shell + Internet uplink on, `hostConnect` gets the
 telnet IAC greeting and an ash session shows up in the shell-server table.
 
+Same story for `127.0.0.1` / `localhost` / `::1` — they used to classify as
+WAN and then black-hole once wan0 was up (the netif-order quirk that also
+froze Flynn under Executor). `classifyDest` now rewrites loopback to the
+gateway IP, so `hostConnect("127.0.0.1", 23)` hits the same
+`connectLocalService` path. Type `127.0.0.1` in PuTTY the way you would on a
+real box; it means "this pc".
+
 PuTTY's `-telnet 10.0.2.1` path now gets past a pile of missing caret/IMM32
 stubs (`SetCaretPos`, `CreateCaret`, `ImmSetCompositionWindow`, …) into a
 terminal window titled "PuTTY", but it still never issues winsock
 `socket`/`connect` — so the session table stays empty. Config UI + hostConnect
-are green; finishing PuTTY's own dial is the next seam.
+(including loopback) are green; finishing PuTTY's own dial is the next seam.
 
 ## Lessons
 
@@ -117,7 +124,9 @@ are green; finishing PuTTY's own dial is the next seam.
 4. **Memory maps lie until you check overlaps.** `0x9000` looked free until
    Control Table ate the TreeView.
 5. **pc talking to its own gateway services can't go through lwIP.** Short-
-   circuit hostConnect; don't ask the stack to dial itself.
+   circuit hostConnect; don't ask the stack to dial itself. And treat
+   `127.0.0.1` / `localhost` as the gateway — never as WAN, never as the
+   browser host's real loopback.
 
 TreeView expand glyphs and CLIPCHILDREN paint still look a bit rough; the
 Session panel is usable, and PuTTY is installable from the Wine catalog.

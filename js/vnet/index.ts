@@ -820,6 +820,7 @@ export async function hostResolve(host: string): Promise<string | null> {
   const dest = classifyDest(host, {
     lanNetwork: cidr.network,
     lanNetmask: cidr.netmask,
+    gatewayIp: cidr.ip,
     localRecords: recordMap(config),
   });
   // A literal IP or a local record is already an address (classifyDest returns
@@ -860,14 +861,22 @@ export function hostAddress(): string | null {
  *
  * `host` may be a hostname or a dotted IP. Rejects when the network is down,
  * when an off-LAN destination has no internet uplink, or when a name can't be
- * resolved.
+ * resolved. Loopback (`127.0.0.1` / `localhost` / `::1`) is rewritten to the
+ * gateway by classifyDest — same "this pc" meaning Executor/Flynn use.
  */
+// Bound on stack.tcp.connect. lwIP hairpin/WAN connects that never complete
+// (nothing listening, black-hole route) would otherwise park a sync guest
+// forever — Flynn's TCPActiveOpen freezes the whole Mac UI. Slightly above
+// Flynn's default 10s ULP timeout so a healthy connect still wins.
+const HOST_CONNECT_MS = 15_000;
+
 export async function hostConnect(host: string, port: number): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
   const cidr = parseCidr(config.gatewayCidr);
   const dest = classifyDest(host, {
     lanNetwork: cidr.network,
     lanNetmask: cidr.netmask,
+    gatewayIp: cidr.ip,
     localRecords: recordMap(config),
   });
   let ip: string;
@@ -893,11 +902,40 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
   // there never completes — lwIP won't handshake with itself (same class of
   // bug as DNS-to-own-IP). Guests on a real lease reach those listeners fine;
   // hostConnect (Wine / ash / curl) short-circuits to the service handler with
-  // a paired stream (Chromium's stack.tcp.connect to 127.0.0.1 also hangs).
+  // a paired stream. classifyDest already rewrote 127.0.0.1/localhost → gateway,
+  // so this path covers both the literal gateway and "localhost" dials.
   if (ip === cidr.ip) {
     return adaptByteStream(services.connectLocalService(port));
   }
-  return adaptByteStream(await stack.tcp.connect({ host: ip, port }));
+  const duplexP = stack.tcp.connect({ host: ip, port });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = await Promise.race([
+    duplexP.then((d) => ({ ok: true as const, d })),
+    new Promise<{ ok: false }>((resolve) => {
+      timer = setTimeout(() => resolve({ ok: false }), HOST_CONNECT_MS);
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (!timedOut.ok) {
+    // Best-effort abort of the still-pending connect so it doesn't leak a
+    // half-open stream if lwIP eventually answers.
+    duplexP
+      .then((d) => {
+        try {
+          void d.readable.cancel();
+        } catch {
+          /* ignore */
+        }
+        try {
+          void d.writable.close();
+        } catch {
+          /* ignore */
+        }
+      })
+      .catch(() => {});
+    throw new Error(`vnet: connect to ${ip}:${port} timed out`);
+  }
+  return adaptByteStream(timedOut.d);
 }
 
 /** True for a strict dotted-quad IPv4 literal (each octet ≤ 255). */

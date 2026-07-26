@@ -39,6 +39,23 @@ test("hostConnect rejects when the network is down", async () => {
   await expect(vnet.hostConnect("10.0.2.1", 7788)).rejects.toThrow(/network is down/);
 });
 
+async function expectServiceBanner(host: string, port: number, banner: Uint8Array) {
+  const sock = await vnet.hostConnect(host, port);
+  const got = await new Promise<Uint8Array>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("timeout waiting for service banner")), 5000);
+    sock.onData = (b) => {
+      clearTimeout(t);
+      resolve(b);
+    };
+    sock.onClose = () => {
+      clearTimeout(t);
+      reject(new Error("closed before banner"));
+    };
+  });
+  sock.close();
+  expect([...got]).toEqual([...banner]);
+}
+
 test(
   "hostConnect to the gateway IP reaches a local registerService listener",
   async () => {
@@ -56,20 +73,32 @@ test(
     try {
       // Give the accept loop a tick after registerService's startListener.
       await new Promise((r) => setTimeout(r, 50));
-      const sock = await vnet.hostConnect("10.0.2.1", port);
-      const got = await new Promise<Uint8Array>((resolve, reject) => {
-        const t = setTimeout(() => reject(new Error("timeout waiting for service banner")), 5000);
-        sock.onData = (b) => {
-          clearTimeout(t);
-          resolve(b);
-        };
-        sock.onClose = () => {
-          clearTimeout(t);
-          reject(new Error("closed before banner"));
-        };
-      });
-      sock.close();
-      expect([...got]).toEqual([...banner]);
+      await expectServiceBanner("10.0.2.1", port, banner);
+    } finally {
+      handle.unregister();
+    }
+  },
+  { timeout: 30000 },
+);
+
+test(
+  "hostConnect to 127.0.0.1 / localhost reaches the same local service (loopback→gateway)",
+  async () => {
+    await vnet.enable({ persist: false });
+    const port = 17924;
+    const banner = new TextEncoder().encode("hello-via-loopback");
+    const handle = vnet.registerService({
+      port,
+      label: "hostConnect loopback probe",
+      onConnection(conn) {
+        const w = conn.writable.getWriter();
+        w.write(banner).finally(() => w.releaseLock());
+      },
+    });
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      await expectServiceBanner("127.0.0.1", port, banner);
+      await expectServiceBanner("localhost", port, banner);
     } finally {
       handle.unregister();
     }

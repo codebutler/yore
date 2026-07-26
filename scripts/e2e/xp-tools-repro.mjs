@@ -47,14 +47,16 @@ const shot = async (name) => {
   return p;
 };
 
-/** Host Network "Connect to the Internet" steals keyboard from the guest. */
+/** Host Network "Connect to the Internet" steals keyboard / blocks clicks. */
 async function dismissHostModals() {
-  for (let i = 0; i < 4; i++) {
-    const nn = page.getByText("Not now", { exact: true });
-    if (await nn.count()) {
-      await nn.first().click().catch(() => {});
+  for (let i = 0; i < 6; i++) {
+    const nn = page.getByRole("button", { name: "Not now" });
+    const nnText = page.getByText("Not now", { exact: true });
+    if ((await nn.count()) || (await nnText.count())) {
+      const target = (await nn.count()) ? nn.first() : nnText.first();
+      await target.click({ force: true }).catch(() => {});
       log("dismissed host modal (Not now)");
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(400);
       continue;
     }
     break;
@@ -393,8 +395,11 @@ async function guestRun(cmd) {
   await dismissHostModals();
 }
 
-// Insert Tools
+// Insert Tools (modal backdrop must be gone or the menu click is swallowed).
 log("insert Tools…");
+await dismissHostModals();
+await unlockPointer();
+await dismissHostModals();
 await page.evaluate(() => {
   const root = window.__vmWin?.$root;
   const tipOf = (el) =>
@@ -402,11 +407,16 @@ await page.evaluate(() => {
   const hit = [...root.querySelectorAll("*")].find((el) => /CD\/DVD/i.test(String(tipOf(el))));
   hit?.click?.();
 });
-await page.waitForTimeout(350);
-await page.getByText("Insert VMware Tools", { exact: false }).first().click({ timeout: 10_000 });
+await page.waitForTimeout(400);
+await dismissHostModals();
+await page
+  .getByText("Insert VMware Tools", { exact: false })
+  .first()
+  .click({ timeout: 15_000, force: true });
 {
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
+    await dismissHostModals();
     const st = await page.evaluate(() => window.__vmWin?.$root?.textContent?.slice(0, 200) || "");
     log("status", st.replace(/\s+/g, " ").slice(0, 120));
     if (/inserted/i.test(st) && !/fetching|inserting/i.test(st)) break;

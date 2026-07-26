@@ -595,11 +595,34 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
   for (const r of cfg.dnsRecords || []) {
     aRecords.set(r.name.toLowerCase(), r.ip);
   }
+  // Lazy-bind Oscar hijack matcher (keeps vnet free of a static buzz edge at
+  // module load; first DNS query resolves the leaf).
+  let oscarHijack: ((n: string) => boolean) | null = null;
+  const loadOscarHijack = async () => {
+    if (!oscarHijack) {
+      const m = await import("../buzz/proxy/oscar-hosts.ts");
+      oscarHijack = m.isOscarHijackName;
+    }
+    return oscarHijack;
+  };
   return async ({ name, type }: { name: string; type: string }) => {
     // A and AAAA: local A records win for type A; AAAA has no local map yet
     // (dnsRecords are IPv4) so it always forwards. Unknown names go over the
     // uplink when it's up. Local records (default `*.internal`) stay authoritative.
     dbg("dns query", name, type, "wanUp?", !!wanHandle);
+
+    // Classic AIM hostname hijack — login.oscar.aol.com etc. → gateway.
+    // Must run before wan0 forward so Mac AIM 4.x never egresses clearnet.
+    if (type === "A" || type === "AAAA") {
+      const isHijack = await loadOscarHijack();
+      if (isHijack(name)) {
+        const gw4 = parseCidr(cfg.gatewayCidr).ip;
+        const gw6 = parseCidr6(cfg.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6).ip;
+        const ip = type === "A" ? gw4 : gw6;
+        dbg("dns oscar-hijack", name, type, "→", ip);
+        return { type, ip, ttl: 60 };
+      }
+    }
 
     // Proxy plugin zones — name-<fullkey>.zone → A (gateway) + AAAA (cb6);
     // zone apex → gateway on both stacks (directory page). Never wan0.

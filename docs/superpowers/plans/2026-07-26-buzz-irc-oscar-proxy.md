@@ -106,16 +106,16 @@ AIM together.
 **Ships when:** `"buzz"` identity encodes/decodes; 64-hex labels parse; Oscar
 hijack name list is a pure tested table.
 
-- [ ] **B1.1** Add `IDENTITY_BUZZ = "buzz"`, code `0x0002` to `cb6-addr.ts`.
+- [x] **B1.1** Add `IDENTITY_BUZZ = "buzz"`, code `0x0002` to `cb6-addr.ts`.
       Support 64-hex pubkey normalize for buzz (keep 32-hex for `net-fs`).
       Embed = first 8 bytes of the 32-byte key; `matches()` verifies full key.
-- [ ] **B1.2** DNS helpers: parse `name-<32>.<32>.buzz.internal` and
+- [x] **B1.2** DNS helpers: parse `name-<32>.<32>.buzz.internal` and
       `<32>.<32>.pk.buzz.internal`; extend `formatProxyNodeUrl` for 64-hex
       (or add `formatBuzzProxyNodeUrl`). Golden tests.
-- [ ] **B1.3** Pure module `js/buzz/proxy/oscar-hosts.ts` listing
+- [x] **B1.3** Pure module `js/buzz/proxy/oscar-hosts.ts` listing
       `login.oscar.aol.com`, `oscar.aol.com`, … → “answer gateway”. Wire into
       vnet DNS in B3; tests only assert the table + matcher in B1.
-- [ ] **B1.4** Commit `feat(vnet): buzz cb6 identity + 64-hex DNS helpers`
+- [x] **B1.4** Commit `feat(vnet): buzz cb6 identity + 64-hex DNS helpers`
 
 **Acceptance:** `bun test` for cb6-addr + dns helpers green; four gates green.
 
@@ -126,15 +126,15 @@ hijack name list is a pure tested table.
 **Ships when:** lobby+presence can run with no Buzz window; app sign-on uses
 the same service.
 
-- [ ] **B2.1** Add `js/buzz/service.ts`: refcounted `ensureBuzzService()` /
+- [x] **B2.1** Add `js/buzz/service.ts`: refcounted `ensureBuzzService()` /
       `releaseBuzzService()`; wraps `joinLobby` + presence `start`/`stop`;
       exports `getServiceStatus()`, `resolvePeer(pubkey)` seam (roster lookup).
-- [ ] **B2.2** Refactor `js/apps/buzz` sign-on / sign-off to take/release a
+- [x] **B2.2** Refactor `js/apps/buzz` sign-on / sign-off to take/release a
       service ref instead of owning lobby lifecycle alone. No behavior change
       for interactive users.
-- [ ] **B2.3** Unit/integration test: ensure → roster APIs callable → release
+- [x] **B2.3** Unit/integration test: ensure → roster APIs callable → release
       tears down when no app ref (mock network where needed).
-- [ ] **B2.4** Commit `feat(buzz): headless ensureBuzzService for proxy`
+- [x] **B2.4** Commit `feat(buzz): headless ensureBuzzService for proxy`
 
 **Acceptance:** Buzz app still signs on/off cleanly in Playwright smoke; service
 module imports without DOM.
@@ -146,17 +146,17 @@ module imports without DOM.
 **Ships when:** guest SYN to gateway `:6667` / `:5190` reaches
 `js/buzz/proxy` `handleConnection`; Settings shows the bindings.
 
-- [ ] **B3.1** `proxy:` on `js/apps/buzz/manifest.ts` (irc 6667, oscar 5190,
+- [x] **B3.1** `proxy:` on `js/apps/buzz/manifest.ts` (irc 6667, oscar 5190,
       plus placeholder companion ports once B5 locks the redirect table).
-- [ ] **B3.2** `js/buzz/proxy/index.ts` — `handleConnection` switches on
+- [x] **B3.2** `js/buzz/proxy/index.ts` — `handleConnection` switches on
       `conn.protocol` / port; calls `ensureBuzzService()`; stubs that send a
       clear banner then close are OK until B4/B5.
-- [ ] **B3.3** Register gateway listens (mirror `ensureGatewayHttpListen`) so
+- [x] **B3.3** Register gateway listens (mirror `ensureGatewayHttpListen`) so
       IPv4/ULA guests hit the plugin without cb6. Wire Oscar hijack names into
       `buildDnsRequestHandler`.
-- [ ] **B3.4** Settings → TCP/IP: show IRC/AIM gateway endpoints + short note
+- [x] **B3.4** Settings → TCP/IP: show IRC/AIM gateway endpoints + short note
       about `login.oscar.aol.com` hijack.
-- [ ] **B3.5** Commit `feat(buzz): register IRC/OSCAR gateway proxy`
+- [x] **B3.5** Commit `feat(buzz): register IRC/OSCAR gateway proxy`
 
 **Acceptance:** port table lists buzz bindings; DNS hijack answers in unit
 tests; Settings screenshot.
@@ -168,14 +168,14 @@ tests; Settings screenshot.
 **Ships when:** guest IRC client can register, see roster nicks, IM a peer,
 join a Buzz room.
 
-- [ ] **B4.1** Pure IRC framing/parser (`js/buzz/proxy/irc/`) + bun tests
+- [x] **B4.1** Pure IRC framing/parser (`js/buzz/proxy/irc/`) + bun tests
       (PING/PONG, PRIVMSG split, safe line limits).
-- [ ] **B4.2** Session: nick ↔ pubkey map; `PRIVMSG` ↔ IM; presence →
+- [x] **B4.2** Session: nick ↔ pubkey map; `PRIVMSG` ↔ IM; presence →
       JOIN/QUIT notifications to the IRC client.
-- [ ] **B4.3** Channels: `JOIN`/`PART`/`LIST`/`NAMES`/`TOPIC` ↔ Buzz rooms
+- [x] **B4.3** Channels: `JOIN`/`PART`/`LIST`/`NAMES`/`TOPIC` ↔ Buzz rooms
       (hoist room wire helpers into `js/buzz/` if still app-private).
-- [ ] **B4.4** AWAY + CTCP ACTION; WHOIS with pubkey.
-- [ ] **B4.5** Commit `feat(buzz): IRC gateway facade over Buzz service`
+- [x] **B4.4** AWAY + CTCP ACTION; WHOIS with pubkey.
+- [x] **B4.5** Commit `feat(buzz): IRC gateway facade over Buzz service`
 
 **Acceptance:** scripted TCP client or guest irssi against `10.0.2.1:6667`
 exchanges IM with a second peer (PR preview / dual-session). Bun tests for
@@ -188,16 +188,16 @@ parser.
 **Ships when:** Windows AIM **5.1.x** pointed at the gateway signs on, sees
 buddies from the Buzz roster, and can IM.
 
-- [ ] **B5.1** FLAP framing leaf + bun tests.
-- [ ] **B5.2** Auth/sign-on SNAC subset: accept any password; issue local
+- [x] **B5.1** FLAP framing leaf + bun tests.
+- [x] **B5.2** Auth/sign-on SNAC subset: accept any password; issue local
       cookie; **BOS redirect** to gateway ports we listen on. Lock companion
       port list from a real AIM 5.1 connection trace; update manifest `listen`.
-- [ ] **B5.3** Buddy list + presence SNACs ← roster; updates on
+- [x] **B5.3** Buddy list + presence SNACs ← roster; updates on
       `cb.buzz.presence.changed`.
-- [ ] **B5.4** ICBM IM (+ typing if cheap) ↔ `sendIm` / `recvIm`.
-- [ ] **B5.5** Away/location ↔ Buzz status.
-- [ ] **B5.6** Commit `feat(buzz): OSCAR subset for classic AIM over gateway`
-- [ ] **B5.7** Manual/Playwright-adjacent demo notes: Wine or XP guest, AIM
+- [x] **B5.4** ICBM IM (+ typing if cheap) ↔ `sendIm` / `recvIm`.
+- [x] **B5.5** Away/location ↔ Buzz status.
+- [x] **B5.6** Commit `feat(buzz): OSCAR subset for classic AIM over gateway`
+- [x] **B5.7** Manual/Playwright-adjacent demo notes: Wine or XP guest, AIM
       5.1 Host=`10.0.2.1` Port=`5190`.
 
 **Acceptance:** AIM 5.1 signs on and IMs a Buzz peer; framing tests green.
@@ -211,12 +211,12 @@ along the whole pipeline (leave in-tree).
 **Ships when:** Oscar chat rooms work; Mac AIM 4.x can connect via DNS hijack;
 IRC polish complete.
 
-- [ ] **B6.1** Oscar chat foodgroup subset ↔ Buzz rooms (create/join/send/leave).
-- [ ] **B6.2** Verify Mac AIM 4.x path: no Host UI → `login.oscar.aol.com`
+- [x] **B6.1** Oscar chat foodgroup subset ↔ Buzz rooms (create/join/send/leave).
+- [x] **B6.2** Verify Mac AIM 4.x path: no Host UI → `login.oscar.aol.com`
       hijack only; fix extra hostnames/ports the client probes.
-- [ ] **B6.3** IRC nick collision policy + edge cases; shared session helpers
+- [x] **B6.3** IRC nick collision policy + edge cases; shared session helpers
       with Oscar.
-- [ ] **B6.4** Commit `feat(buzz): OSCAR chat rooms + classic Mac DNS path`
+- [x] **B6.4** Commit `feat(buzz): OSCAR chat rooms + classic Mac DNS path`
 
 **Acceptance:** AIM chat room ↔ Buzz `#slug`; Mac 4.x sign-on documented;
 gates green.
@@ -227,11 +227,11 @@ gates green.
 
 **Ships when:** Settings copy-paste endpoints; help blurb; blog post in-branch.
 
-- [ ] **B7.1** Settings: copy `irc://…`, AIM host/port, hijack explanation.
-- [ ] **B7.2** `js/apps/buzz/help.md` (or settings help) — short “Guest IRC /
+- [x] **B7.1** Settings: copy `irc://…`, AIM host/port, hijack explanation.
+- [x] **B7.2** `js/apps/buzz/help.md` (or settings help) — short “Guest IRC /
       classic AIM” section.
-- [ ] **B7.3** Blog post via `session-blog-post` skill (same PR).
-- [ ] **B7.4** Update cb6 design Buzz row pointer if not done in B0.3.
+- [x] **B7.3** Blog post via `session-blog-post` skill (same PR).
+- [x] **B7.4** Update cb6 design Buzz row pointer if not done in B0.3.
 
 **Acceptance:** labelled screenshot links in PR; blog present; gates green.
 

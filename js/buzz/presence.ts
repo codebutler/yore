@@ -299,7 +299,16 @@ function handlePeerLeave(peerId: string): void {
   }
 }
 
+let running = false;
+
+export function isPresenceRunning(): boolean {
+  return running;
+}
+
 export function start(room: LobbyRoom): void {
+  // Idempotent — ensureBuzzService and the Buzz app may both call start.
+  if (running) return;
+  running = true;
   const actions = getLobbyActions();
   actions?.recvPresence?.(handleIncomingPresence);
   room.onPeerJoin(handlePeerJoin);
@@ -337,11 +346,17 @@ export function start(room: LobbyRoom): void {
     },
   );
 
-  document.addEventListener("mousemove", noteActivity, { passive: true });
-  document.addEventListener("keydown", noteActivity, { passive: true });
+  try {
+    document.addEventListener("mousemove", noteActivity, { passive: true });
+    document.addEventListener("keydown", noteActivity, { passive: true });
+  } catch {
+    // Headless / non-DOM hosts (bun tests) — activity tracking is optional.
+  }
 }
 
 export function stop(): void {
+  if (!running) return;
+  running = false;
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   if (idleTimer) clearInterval(idleTimer);
   if (pendingRebroadcast) {
@@ -361,8 +376,12 @@ export function stop(): void {
   // Door-sound state — reset so the next sign-on session starts fresh.
   suppressDoorUntil = 0;
   lastDoorTs = 0;
-  document.removeEventListener("mousemove", noteActivity);
-  document.removeEventListener("keydown", noteActivity);
+  try {
+    document.removeEventListener("mousemove", noteActivity);
+    document.removeEventListener("keydown", noteActivity);
+  } catch {
+    // non-DOM
+  }
   roster.clear();
   pubkeyIndex.clear();
   myStatus = "available";

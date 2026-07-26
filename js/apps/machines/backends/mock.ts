@@ -9,7 +9,18 @@ import { wrapUnknown } from "../../../../sdk/platform/dom.ts";
 import { createCanvas } from "../../../../sdk/platform/canvas.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
+import { packDiskOverlay, V86_BLOCK_SIZE } from "../disk-overlay.ts";
 import type { Backend, MachineDeviceKind, VmHandle } from "./backend-types.ts";
+
+/** Deterministic one-block CBHD so pagehide / Power Off persistence is testable. */
+function mockDiskOverlay(): Blob {
+  const data = new Uint8Array(V86_BLOCK_SIZE);
+  data.fill(0xab);
+  const packed = packDiskOverlay([{ index: 0, data }], V86_BLOCK_SIZE);
+  const copy = new Uint8Array(packed.byteLength);
+  copy.set(packed);
+  return new Blob([copy]);
+}
 
 export const mockBackend: Backend = {
   id: "mock",
@@ -91,6 +102,9 @@ export const mockBackend: Backend = {
       },
       async saveState() {
         return new Blob([new Uint8Array([paused ? 1 : 0])]);
+      },
+      async saveDisk() {
+        return mockDiskOverlay();
       },
       async destroy() {
         clearInterval(pulseTimer);

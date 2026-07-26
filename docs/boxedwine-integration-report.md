@@ -1,14 +1,14 @@
 # BoxedWine integration report — real Wine, usermode, on pc
 
 **Status:** research / design — no implementation yet
-**Date:** 2026-07-26
+**Date:** 2026-07-26 (rev 2 — rootless hard requirement; prefer `winepc.drv`)
 **Context:** pc’s Wine app today is [wine-assembly](https://github.com/vgrichina/wine-assembly)
 (MIT i486 PE interpreter + Win32 HLE). Compatibility is thin even for Win95-era
 apps. This report answers: what would it take to integrate **BoxedWine**
 ([danoon2/Boxedwine](https://github.com/danoon2/Boxedwine), GPLv2) — which runs
 **unmodified 32-bit Wine** under a usermode x86 + Linux syscall shim — fully
-into pc, including whether we can keep wine-assembly’s **rootless** per-window
-desktop model.
+into pc with **rootless** per-window desktop integration as a **hard
+requirement** (same product bar as today’s Wine app).
 
 **Non-goal:** booting a full Windows/Linux VM (that’s Machines).
 
@@ -20,16 +20,16 @@ desktop model.
 |----------|--------|
 | Does BoxedWine run a real Linux kernel? | **No.** Usermode x86 + ~180 Linux syscalls + TinyCore userspace FS. |
 | Does it run real Wine? | **Yes.** Unmodified i386 Wine 3.1–11.0 as guest ELFs. |
-| Can it land in a Worker like today’s Wine? | **Yes.** Emscripten wasm already exists; pc already has COOP/COEP + classic-worker SDL patterns (DOSBox, ScummVM, Executor). |
-| Rootless (one pc window per HWND) out of the box? | **No.** Stock BoxedWine composites all guest windows into **one SDL “emulated desktop”**. |
-| Is rootless achievable? | **Yes, with substantial display-bridge work** — Wine is already rootless-on-X11; BoxedWine emulates X11. We’d map X windows → pc `cb-window`s (Executor-style), or write a thin Wine display driver. |
-| Should it replace wine-assembly? | **Not as v1.** Keep wine-assembly as the light MIT path; add BoxedWine as a second engine (same app or sibling app) for hard apps. |
-| Biggest costs | GPLv2 boundary, ~35–50 MB Wine FS payload, no WebGL/D3D on web today, no host TCP on web today, rootless is a project not a flag. |
+| Rootless out of the box? | **No.** Stock build = one SDL “emulated desktop.” |
+| Preferred rootless path | **Proper Wine display driver (`winepc.drv`)** — not an X11 composite bridge. |
+| Why not X11 bridge? | Fighting BoxedWine’s single-desktop design; reverse-engineering WM semantics from X events. A driver speaks HWND natively (wineandroid / winemac prior art). |
+| Should it replace wine-assembly? | **Not as default.** Keep assembly as light MIT path; BoxedWine + `winepc.drv` for hard apps — both rootless. |
+| Biggest costs | Custom Wine graphics driver + BoxedWine `/dev` host bridge; pinned Wine FS rebuild; GPLv2; ~35–50 MB FS; web GL/TCP still absent. |
 
-**Recommended product shape:** a dual-engine Wine app (or a separate
-`boxedwine` app) that launches curated / hard PE titles into a **framed**
-BoxedWine window first; treat **rootless** as a follow-on phase modelled on
-Executor’s `rootless-window.ts`.
+**Product shape:** dual-engine `wine` app. Assembly stays default opener.
+BoxedWine path **ships rootless** (via `winepc.drv`). A single framed canvas is
+allowed only as an internal boot spike / fullscreen fallback — not the
+shipping window model.
 
 ---
 
@@ -45,413 +45,375 @@ Filer / catalog
   → wine-worker-shell mounts real pc windows (native or managed chrome)
 ```
 
-Key properties we care about for any replacement:
+Hard product requirements to preserve for BoxedWine:
 
 - **One process per `.exe`** (`instanceKey` = inode), Worker-isolated (#594).
-- **Rootless desktop integration** — guest top-level windows are real
-  `.tk-window`s; `cb.wine.decorations` = `native` | `managed`.
-- **Live FS** — C:\ write-through to exe folder; Z:\ → `/Home` (Strategy C,
-  `live-fs.ts` + SyncVfs).
+- **Rootless** — each top-level HWND → a real `.tk-window`;
+  `cb.wine.decorations` = `native` | `managed`.
+- **Live FS** — exe-folder `C:\` + `Z:\` → `/Home`.
 - **Winsock → Wisp** when Internet uplink is on.
-- **Clipboard** via EDIT-buffer exports (Win32 clipboard API still stubbed
-  upstream).
-- **MIT** interpreter + small `vendor/wine-runtime/` VC6 redist.
-- **Failure mode:** missing API → `crash_unimplemented`.
+- **Clipboard** across host apps.
 
-Portable seams (keep): catalog UI, `pe.ts` + DOSBox handoff, SyncVfs/futex,
-app lifecycle (`create` / `openFile` / `openExe` / `onQuit`), progress dialog,
-watchdog patterns.
+Portable seams: catalog UI, `pe.ts` + DOSBox handoff, SyncVfs/futex, app
+lifecycle, progress/watchdog.
 
-Wine-assembly-specific (do **not** force BoxedWine through these):
-`wine-worker-shell.ts` hwnd protocol, WAT compile, VirtualFS wrap, audio-ops
-proxy, clipboard export patches, winsock WAT imports.
+Do **not** overload wine-assembly’s WAT-specific protocol forever — but the
+**compositor contract** (hwnd-keyed view-open / geom / paint / input) is the
+right shape for `winepc.drv` to target. Prefer a shared `WineRootlessHost`
+interface both engines can drive.
 
 ---
 
 ## 3. What BoxedWine actually is
 
-### 3.1 Stack
+### 3.1 Stock stack
 
 ```
 Win16 / Win32 PE
-  → Wine (i386 ELF, unmodified) + wineserver (ordinary guest process)
-    → Linux syscalls (INT 0x80 / clone / futex / mmap / socketcall / …)
-      → BoxedWine kernel shim + soft MMU + CPU
-        → X11 server (in-process) → composite into ONE SDL window/canvas
+  → Wine (i386 ELF) + wineserver (guest process)
+    → Linux syscalls
+      → BoxedWine CPU + syscall shim + soft MMU
+        → winex11.drv → BoxedWine X11 server → ONE SDL canvas
         → OSS /dev/dsp → SDL audio
-        → native sockets (desktop) / stubbed ENETUNREACH (Emscripten)
+        → sockets: native (desktop) / ENETUNREACH (Emscripten)
 ```
 
-Confirmed sources: [README](https://github.com/danoon2/Boxedwine/blob/master/README.md),
+Sources: [README](https://github.com/danoon2/Boxedwine/blob/master/README.md),
 [CPUemulation.md](https://github.com/danoon2/Boxedwine/blob/master/docs/CPUemulation.md),
-[VOGONS 26R1](https://www.vogons.org/viewtopic.php?t=108211),
-[PR #151 WASM JIT](https://github.com/danoon2/Boxedwine/pull/151).
+[VOGONS 26R1](https://www.vogons.org/viewtopic.php?t=108211) (dropped custom
+`winex11.drv` in favor of X11 emulation),
+[PR #151](https://github.com/danoon2/Boxedwine/pull/151) (WASM JIT).
 
-### 3.2 Layers (detail)
+### 3.2 Why BoxedWine left custom drivers
 
-| Layer | Reality |
-|-------|---------|
-| **CPU** | Interpreter (all platforms); native JIT (x86/x64/ARM64 hosts); **WASM JIT** merged 2026-07 on master (`BOXEDWINE_WASM_JIT`). SSE2-class Pentium 4 default. |
-| **Linux shim** | ~182 `syscall_*` handlers — enough for Wine, not a general Linux. Soft MMU with shared-memory page handlers (required since Wine 6). |
-| **ELF loader** | ELF32 + `/lib/ld-linux.so.2`; Tiny Core Linux base FS. |
-| **Wine** | Packaged as zip FS (`TinyCore15Wine10.0.zip`, `…Wine11.0.zip`, …). Prefix at `/home/username/.wine/`; Windows `C:` under `dosdevices/c:`. Versions **3.1–11.0** on current README. |
-| **wineserver** | Normal guest process; Unix-domain sockets emulated in-process. |
-| **Threads** | ST cooperative scheduler (stutter-prone) or MT host pthreads (`PROXY_TO_PTHREAD`). |
-| **Display** | Stock `winex11.drv` → BoxedWine X11 server → **single** `SDL_Window` “emulated desktop”. Wine draws its own decorations (no guest WM). Default 800×600. |
-| **3D (web)** | OpenGL / Direct3D / Vulkan **not supported** on Emscripten (cannot convert to WebGL per 26R1 notes). GDI / DirectDraw work (SkiFree, Pinball, Caesar 3 demos). |
-| **Net (web)** | Host TCP **stubbed** (`ENETUNREACH`). wineserver Unix sockets still work. |
-| **Audio (web)** | OSS→SDL→WebAudio; “improved, still not perfect”; MT still stutters. |
+Author replaced a forked `winex11.drv` with in-process X11 emulation because
+upstream `winex11` churn (Vulkan, Wayland, …) made keeping a fork painful
+after Wine ~5. That was the right call **for a single SDL desktop**. It is the
+**wrong** default for pc: we need HWND→host-window as a first-class ABI, and
+X11 is an impedance layer in the wrong direction.
 
-### 3.3 Payload (measured from 26R1 web release)
+### 3.3 Payload / license / web gaps (unchanged)
 
 | Asset | Size |
 |-------|------|
 | `boxedwine.wasm` (MT) | ~2.3 MB |
-| `boxedwine.js` + shell | ~0.5 MB |
-| Wine 6 stripped zip | ~35.5 MB |
-| Wine 11 stripped zip | ~47 MB |
-| Cold load (SkiFree-class) | wasm+js + 35–47 MB FS (+ tiny app zip) |
+| Wine 6 / 11 stripped zip | ~35.5 MB / ~47 MB |
 
-App-specific FS shrink is possible (cache-opened-files workflow in upstream
-docs) — closer to ~20 MB zipped for minimal CLI, or per-app slices.
-
-### 3.4 License
-
-- **BoxedWine:** GPLv2 (or later, per headers).
-- **Wine inside the zip:** LGPL (Wine project).
-- pc already vendors GPLv2 engines (DOSBox, QEMU, Doom, ScummVM) with
-  `vendor/*/LICENSE` + `SOURCE.md`. BoxedWine fits that precedent — **not** the
-  AGPL ban that blocks Puter/Mercury for Wisp.
-- Practical rule: isolate under `vendor/boxedwine/`, keep a clear Worker
-  boundary, ship source offer / LICENSE like the other GPL engines. Do not
-  silently fold into “the MIT Wine app” without attribution.
-
-### 3.5 Compatibility ceiling
-
-Closer to host Wine than wine-assembly, minus CPU cost and web gaps:
-
-- **Win16 + Win32** pre-~2010: primary focus.
-- Post-2010 games: limited; newer .NET broken (Mono demos exist).
-- **No 64-bit Windows** (i386 only).
-- Web: GDI/DirectDraw era is the honest slice until a GL→WebGL/WebGPU path
-  exists.
-- Native BoxedWine reports ~20% of host CPU on Cinebench; web WASM JIT is
-  ~2.5× interpreter (still far from native Wine).
+- **GPLv2** emulator + Wine LGPL inside the zip — same precedent as DOSBox/QEMU.
+- Web: no GL/D3D→WebGL, host TCP stubbed, audio imperfect; WASM JIT ~2.5× interp.
 
 ---
 
-## 4. Integration architecture for pc
+## 4. Rootless architecture — `winepc.drv` (preferred)
 
-### 4.1 Recommended layout
+### 4.1 Why a proper driver beats an X11 bridge
+
+| | X11 bridge (rejected for shipping) | `winepc.drv` |
+|--|-----------------------------------|--------------|
+| Semantics | Infer HWND life from X Map/Configure/Damage | `pCreateWindow` / `pWindowPosChanged` / `pCreateWindowSurface` — native Wine |
+| Popups / owned / layered | Heuristics against X transient hints | Driver decides with Win32 style bits |
+| Z-order / activation | Fight Wine’s “decorate myself, no WM” mode | Driver owns `pActivateWindow` / insert-after |
+| Maintenance | Coupled to BoxedWine’s X server quirks | Coupled to Wine’s `user_driver_funcs` (stable-ish; pin Wine version) |
+| Prior art in Wine | None for “fake WM on top of winex11” | **wineandroid.drv**, **winemac.drv**, **winewayland.drv** |
+| BoxedWine fit | Uses the path they optimized for SDL | Needs a small host device (like `/dev/dsp`) |
+
+**Decision:** X11 bridge is spike-only if ever useful. Shipping path is a real
+Wine user/graphics driver.
+
+### 4.2 Prior art to copy
+
+**Closest: `wineandroid.drv`.** HWND → host surfaces via ioctl/socket to a
+separate UI process; `pCreateWindow` / `pWindowPosChanged` /
+`pCreateWindowSurface`; buffer queue for pixels. pc is the “UI process.”
+
+Also relevant:
+
+- **`winemac.drv`** — one Cocoa window per top-level HWND (rootless desktop).
+- **`winewayland.drv`** — modern `window_surface` + toplevel/transient split.
+- **Executor `pcbridge.cpp` + `rootless-window.ts`** — in-repo host compositor
+  pattern (seqlock window table, dirty rects, input ring). Different guest ABI,
+  same pc-side job.
+
+### 4.3 Target stack (shipping)
 
 ```
-js/apps/wine/                    # keep catalog + pe routing + MIT engine
-  engines/
-    assembly/                    # today’s worker shell + guest-main (moved)
-    boxed/                       # NEW — BoxedWine driver
-      boxed-worker.ts            # classic Worker bootstrap
-      boxed-main.ts              # Module / FS mount / run loop
-      protocol.ts                # thinner contract (framed first)
-      display.ts                 # canvas adopt + input (framed)
-      # later: rootless-x11.ts   # X11 → multi cb-window
+Win32 app
+  → Wine user32 / win32u
+    → winepc.drv  (PE)  +  winepc.so unixlib  (ELF, guest)
+         │
+         │  ioctl / read / write on /dev/pcwm
+         │  (or SEQPACKET unix socket to a BoxedWine “host” endpoint)
+         ▼
+BoxedWine kernel device  (new, ~like /dev/dsp)
+         │
+         │  SAB + protocol  (hwnd, rects, dirty, buffer ptr / copy, title, z)
+         ▼
+pc Worker shell  →  WineRootlessHost
+         │
+         ▼
+one cb-window + OffscreenCanvas per top-level HWND
+(native guest CSD  or  managed pc titlebar)
+```
+
+Wine’s X11 driver is **not loaded** in our prefix (`HKEY_CURRENT_USER\Software\
+Wine\Drivers` / build-time: ship FS without relying on winex11). BoxedWine’s
+X11 server can stay in the binary unused, or we compile it out later.
+
+### 4.4 Driver surface (`user_driver_funcs`)
+
+Implement the windowing + surface subset first (GDI apps). Defer
+`pOpenGLInit` / `pVulkanInit` (web can’t host them usefully yet).
+
+**Must for rootless GDI v1:**
+
+| Hook | Role |
+|------|------|
+| `pUpdateDisplayDevices` / `pChangeDisplaySettings` | Report one (or N) monitors sized to the pc desktop |
+| `pCreateDesktop` / `pSetDesktopWindow` | Desktop hwnd; usually invisible on pc |
+| `pCreateWindow` / `pDestroyWindow` | Host view create/destroy |
+| `pShowWindow` / `pWindowPosChanging` / `pWindowPosChanged` | Map, move, resize, z-order → shell |
+| `pSetWindowText` / `pSetWindowIcons` | Title / icon |
+| `pSetParent` | Owned / child reparent (popups) |
+| `pSetCapture` / `pActivateWindow` | Focus + capture |
+| `pProcessEvents` | Pump host→guest input (translate to Wine messages) |
+| `pCreateWindowSurface` + `window_surface_funcs` | Backing store; flush dirty → host canvas |
+| `pSetCursor` | Cursor id / custom bitmap → `css/cursors` map |
+| Clipboard hooks (`pUpdateClipboard` / …) | Bridge to `js/clipboard.ts` |
+| `pSysCommand` | SC_CLOSE / minimize / restore ↔ pc chrome |
+
+**Layered / shaped windows:** needed for real menus and some splash screens —
+android/wayland have paths; budget them in v1.1 if Notepad menus work via
+owned popups alone.
+
+**Fullscreen exclusive / DirectDraw:** may temporarily take over a single
+maximized pc window (still “a real window,” not a nested virtual desktop of
+many apps). Document as the fullscreen policy; multi-HWND rootless remains
+the default for overlapped GDI.
+
+### 4.5 Host device ABI (`/dev/pcwm`)
+
+Keep the guest driver dumb: it only marshals Wine callbacks. BoxedWine grows
+a virtual character device (pattern: `/dev/dsp`, `/dev/fb0`, `/dev/input/event*`
+already in-tree).
+
+Suggested message types (bidirectional, length-prefixed or ioctl codes):
+
+**Guest → host**
+
+- `CREATE` / `DESTROY` (hwnd, parent, style, exstyle)
+- `POS` (hwnd, window/client/visible rects, insert_after, flags)
+- `TITLE` / `ICON`
+- `SURFACE_FLUSH` (hwnd, dirty rect, format, guest physical addr + pitch **or**
+  copied bits into a ring — copy is simpler for wasm soft-MMU)
+- `CURSOR` / `CLIPBOARD_SET`
+- `QUIT` / fatal
+
+**Host → guest**
+
+- Input: move / button / wheel / key (desktop coords → driver maps to hwnd)
+- Chrome: close / minimize / restore / resize (managed mode)
+- `CLIPBOARD_GET`
+- Display: desktop size change (`native` mode = pc desktop)
+
+**Memory:** prefer **copy-out on flush** for v1 (avoid pinning guest pages
+across Atomics waits). Upgrade to shared mapping later if profiling demands it
+(Executor shares wasm memory; BoxedWine soft-MMU makes that sharper).
+
+Pin the ABI in `docs/` + a bun-tested codec module (same discipline as
+`js/apps/wine/worker/protocol.ts`).
+
+### 4.6 pc compositor
+
+Extract a small **`WineRootlessHost`** used by:
+
+1. today’s wine-assembly shell (adapter over existing `view-open` protocol), and
+2. the BoxedWine `/dev/pcwm` servicer.
+
+Responsibilities (already exist in spirit in `wine-worker-shell.ts`):
+
+- Mount / adopt / close toolkit windows per hwnd
+- `transferControlToOffscreen` per view
+- `native` vs `managed` chrome (`cb.wine.decorations`)
+- Input coordinate mapping; modal / capture
+- Dropdown / owned-popup surfaces
+- Watchdog, clipboard poll, teardown
+
+Do **not** invent a second compositor. Rootless is one product surface.
+
+### 4.7 Building the driver into the Wine FS
+
+BoxedWine’s Wine zips are built with `tools/buildWine/buildAll.sh` (Debian 11
+i386 VM). Our pipeline:
+
+1. Fork/patch that recipe to build **`winepc.drv` + `winepc.so`** against a
+   **pinned Wine tag** (start with **Wine 11.0** to match current BoxedWine FS).
+2. Install driver into the zip; set registry so Wine loads `pc` instead of `x11`.
+3. Publish as pc disc/files package (`ensurePackage`), not as a git blob if
+   multi-version; keep build scripts + driver source in-repo
+   (`vendor/boxedwine/winepc/` or `js/apps/wine/winepc-drv/`).
+4. `fetch.sh` rebuilds emulator wasm; separate job rebuilds Wine FS when the
+   driver or Wine pin moves.
+
+**Churn policy:** pin Wine; bump deliberately. This is the maintenance cost
+BoxedWine avoided — we accept it because rootless is mandatory. Tracking
+`WINE_GDI_DRIVER_VERSION` / `user_driver_funcs` layout diffs is the main rebase
+tax.
+
+### 4.8 Why not only a unixlib without a full driver?
+
+A hack that intercepts winex11’s X calls still leaves X semantics in the middle.
+`__wine_set_user_driver` is the supported plug point; use it.
+
+---
+
+## 5. Rest of the integration (unchanged intent)
+
+### 5.1 Layout
+
+```
+js/apps/wine/
+  engines/assembly/          # today’s stack (moved)
+  engines/boxed/             # BoxedWine worker + /dev/pcwm servicer
+  rootless-host.ts           # shared compositor
+  winepc-abi.ts              # bun-tested host↔guest codec
 vendor/boxedwine/
   SOURCE.md, LICENSE, fetch.sh
-  boxedwine.{js,wasm}            # ST and/or MT+JIT builds from master
-js/packages/registry.js          # NEW disc/files package(s) for Wine FS zips
+  boxedwine.{js,wasm}        # JIT build from master
+  patches/                   # /dev/pcwm, sockets→Wisp, …
+  winepc/                    # driver sources + Wine FS build notes
 ```
 
-Alternative: separate app id `boxedwine` (clearer GPL boundary, Open With for
-`.exe`). Same technical work; prefer **same app + engine setting** if the
-catalog should stay one front door (mirrors Executor hub / Machines backends).
-
-### 4.2 Engine selection
+### 5.2 Engine selection
 
 | Trigger | Engine |
 |---------|--------|
-| Default double-click `.exe` | wine-assembly (fast start, rootless, MIT) |
-| Catalog demo tagged `engine: "boxed"` | BoxedWine |
-| Pref `cb.wine.engine=boxed` | BoxedWine for all PE |
-| Open With → BoxedWine | Explicit |
-| DOS MZ | DOSBox (unchanged) |
-| Future: assembly crash / unimplemented | Optional “Retry with BoxedWine” |
+| Default `.exe` | wine-assembly |
+| Catalog `engine: "boxed"` / pref / Open With | BoxedWine + winepc |
+| DOS MZ | DOSBox |
+| Future: NE / Win16 | Prefer BoxedWine (assembly can’t) |
 
-### 4.3 Worker & build
+### 5.3 Worker / packaging / FS / audio / net
 
-- **Classic Worker** + Emscripten glue (same as DOSBox/ScummVM), not the
-  wine-assembly WAT path.
-- Prefer **master with WASM JIT** (`make jit` / `multiThreadedJit`), not the
-  26R1 interpreter-only web demos.
-- **MT + pthreads** needs SAB — already satisfied project-wide
-  (`dev-server.py` / `sw.js` COOP/COEP).
-- INITIAL_MEMORY ~512 MB, growth toward ~3 GB on JIT builds — budget
-  concurrent instances (one BoxedWine ≈ one heavy Executor).
-- Vendoring: rebuild via `fetch.sh` / documented emsdk pin; never hand-edit
-  wasm. Follow `.claude/rules/vendoring.md` + `sdl-emscripten.md`.
-
-### 4.4 Display — two phases
-
-#### Phase A — Framed (ship first)
-
-One pc window = one BoxedWine SDL canvas (Wine virtual desktop inside).
-
-```
-boot → transferControlToOffscreen(single canvas)
-     → SDL paints emulated 800×600 (or configurable) desktop
-     → shell forwards pointer/keys in canvas-local coords
-     → Wine-drawn decorations visible inside the frame
-```
-
-Maps cleanly onto DOSBox / ScummVM shells. Product: “Windows box” for hard
-titles. **Does not** match today’s rootless Wine aesthetic — document that in
-help / catalog badges (`Assembly` vs `BoxedWine`).
-
-#### Phase B — Rootless (the hard part)
-
-Wine already creates one X11 window per top-level HWND. BoxedWine’s X11 server
-already tracks those windows (`source/x11/xwindow.cpp`, texture cache keyed by
-id) but **blits them into one SDL surface**.
-
-Rootless means stopping at the X11 layer and publishing windows to pc:
-
-```
-Wine HWND → winex11 → BoxedWine XWindow
-                         ↓ (new bridge)
-              view table (hwnd, frame rect, buffer, dirty, title, z)
-                         ↓
-              pc compositor (Executor rootless-window.ts pattern)
-                         ↓
-              one cb-window + OffscreenCanvas per visible X window
-```
-
-**Closest in-tree analog:** Executor’s rootless bridge
-(`js/apps/executor/rootless-window.ts` + `vendor/executor` `pcbridge.cpp`) —
-seqlock window table, dirty rects, input ring, identity desktop coords.
-
-**Implementation options (pick one):**
-
-| Option | Pros | Cons |
-|--------|------|------|
-| **B1. Fork X11 composite path** — when an X window maps/configures/damages, export buffer to host instead of (or in addition to) SDL blit | Reuses stock Wine; no Wine rebuild | Touches BoxedWine GPL core; menus/popups/owned windows fiddly; GL windows still special-cased upstream as “main SDL window changes” |
-| **B2. Custom Wine display driver** — `winepc.drv` that calls host imports directly (like wine-assembly’s CreateWindow host API) | Cleanest ABI for pc; skip X11 | Must track upstream Wine; BoxedWine *left* custom winex11 for this reason |
-| **B3. Hybrid** — framed for fullscreen/DDraw/GL; rootless for GDI apps | Matches real constraints | Two codepaths; catalog must tag modes |
-
-**Recommendation:** Phase A framed → Phase B1 X11 bridge for GDI apps, with
-fullscreen/DirectDraw staying framed (B3). Do **not** start with B2.
-
-Rootless feature parity checklist (from today’s wine-assembly shell):
-
-- [ ] Map/unmap → mount/close pc window
-- [ ] ConfigureNotify → move/resize
-- [ ] Damage → dirty blit (full buffer OK for v1)
-- [ ] Title / icon
-- [ ] Z-order / activation / modality
-- [ ] Transient / owned popups (menus, tooltips) — dropdown float surface
-- [ ] Cursors (X cursor → `css/cursors.css` map)
-- [ ] `native` vs `managed` chrome (Wine CSD vs pc titlebar)
-- [ ] Minimize / restore / WM_CLOSE
-- [ ] Multi-monitor / desktop-sized guest screen in native mode
-- [ ] OpenGL/D3D path (likely remains framed forever on web)
-
-### 4.5 Filesystem
-
-| Need | Approach |
-|------|----------|
-| Wine + TinyCore base | **Disc or files package** via `ensureDisc` / `ensurePackage` — too big for casual `vendor/` growth if we ship multiple Wine versions; emulator wasm stays in `vendor/boxedwine/`. Ondemand zip (range requests) is an upstream option if CORP hosting cooperates. |
-| Per-app `C:\` | Mount exe directory (and siblings) at Wine’s `drive_c` app folder or a dedicated drive letter (`-mount` / web `app=`). Writable → SyncVfs Strategy A (`emscripten-vfs-fs.ts`), already used by ScummVM/Executor. |
-| Host browse (`Z:`) | Mount `/Home` (or whole VFS) as another drive — same product idea as wine-assembly Z:. |
-| Persistence | Writable overlay in `/Home/Library/Wine/Boxed/<instance>/` (registry, user files); base zip read-only. |
-
-Do **not** reuse `live-fs.ts` (tied to wine-assembly `VirtualFS`). New adapter.
-
-### 4.6 Audio
-
-Use the **PCM / SDL** bridge pattern (Executor, ScummVM), not wine-assembly’s
-proxy `AudioContext` opcode stream. Wire to `js/audio.ts` master gain.
-Accept upstream’s “not perfect” web audio; budget time for click/underrun
-fixes if demos demand it.
-
-### 4.7 Networking
-
-Upstream web build: sockets → `ENETUNREACH`.
-
-Options:
-
-1. **v1: offline only** for BoxedWine (document it).
-2. **Bridge host sockets** inside BoxedWine’s `KNativeSocketObject` Emscripten
-   path → existing Wisp / `vnet.hostConnect` (same seam as wine-assembly
-   winsock and Executor MacTCP). GPL patch in `vendor/boxedwine/patches/`.
-3. Rely on in-guest Wine + some future SOCKS — still needs a host egress.
-
-Recommend **(2)** once framed launch works; wineserver Unix sockets already
-work without it.
-
-### 4.8 Clipboard
-
-Wine’s real clipboard inside the guest is more complete than wine-assembly’s
-EDIT-buffer hack. Bridge options:
-
-- SDL clipboard APIs ↔ `js/clipboard.ts` (framed).
-- Rootless: also track focus HWND for consistent paste targets.
-
-Expect a small BoxedWine/Emscripten patch plus shell polling (pattern already
-in `wine-worker-shell.ts`).
-
-### 4.9 Catalog & demos
-
-- Keep the catalog UI.
-- Tag entries: `engine: "assembly" | "boxed"`, optional `wineVersion`.
-- Assembly demos stay on the existing CORP proxy.
-- BoxedWine demos: either reuse binaries (many are the same Win98 set) or
-  point at BoxedWine’s own demo zips; install under
-  `/Home/Library/Wine/Programs/<label>/` unchanged.
-- Help.md: split “Assembly (light, rootless)” vs “BoxedWine (real Wine,
-  framed / experimental rootless)”.
-
-### 4.10 `.exe` ownership
-
-Wine manifest keeps `openExts: ["exe","scr"]`. BoxedWine as secondary:
-
-- `secondaryOpens` if separate app, **or**
-- engine pref + Open With inside the same app.
-
-Win16/NE: today sniffed toward DOSBox (imperfect). BoxedWine **can** run
-Win16 — a future sniff refinement could route NE → BoxedWine instead of
-DOSBox.
+- Classic Worker + Emscripten Module; prefer **WASM JIT** build; COOP/COEP
+  already OK.
+- Emulator in `vendor/boxedwine/`; Wine+driver FS via `ensurePackage`.
+- Mount exe dir + `/Home` as drives; writable overlay under
+  `/Home/Library/Wine/Boxed/<instance>/`. Strategy A SyncVfs (not
+  assembly’s VirtualFS wrap).
+- Audio: SDL/PCM → `js/audio.ts` (not assembly audio-ops).
+- Net: patch Emscripten `ENETUNREACH` stub → Wisp/`vnet.hostConnect`.
 
 ---
 
-## 5. Work breakdown
+## 6. Work breakdown (rootless-first)
 
-Effort is characterized by **invasiveness**, not calendar time.
+### Phase 0 — Boot spike (framed OK, not shippable UX)
 
-### Phase 0 — Spike (prove the wasm boots in our Worker)
+- Vendor BoxedWine JIT wasm; run notepad/SkiFree on one OffscreenCanvas.
+- Prove Worker, memory, audio callback, teardown.
+- **Exit:** process runs; pixels appear. No catalog yet.
 
-- Build BoxedWine emscripten **JIT** target from master; vendor under
-  `vendor/boxedwine/` with SOURCE.md + LICENSE + fetch script.
-- Minimal classic Worker: load Module, mount Wine11 zip from `/tmp` or
-  Cache, run `ski32` or notepad against OffscreenCanvas.
-- Confirm COOP/COEP, audio callback, memory growth, teardown.
-- **Exit criterion:** one framed window runs SkiFree/Pinball on pc desktop.
+### Phase 1 — `winepc.drv` MVP (rootless GDI)
 
-### Phase 1 — Product framed path
+- Implement driver hooks in §4.4 for overlapped GDI windows.
+- BoxedWine `/dev/pcwm` + SAB protocol + `WineRootlessHost`.
+- Build Wine11 FS with driver; registry selects `pc`.
+- `native` decorations first (Wine CSD drawn into surface; chromeless
+  pc window) — matches today’s default.
+- Input + close/minimize; clipboard v1.
+- **Exit:** Notepad + Solitaire as **separate pc windows**; looks like current
+  Wine app. Catalog can expose a few `engine: "boxed"` demos.
 
-- `engines/boxed/` driver + thin protocol (`boot` / `status` / `exited` /
-  `shutdown` / input / single canvas).
-- Disc/files package for Wine FS; `ensurePackage` on first BoxedWine launch.
-- Mount exe folder; writable overlay under Library.
-- Catalog badges + `cb.wine.engine`; Open With.
-- Watchdog / End Program (reuse shell patterns, new protocol).
-- Clipboard + optional Wisp socket patch.
-- E2E script (`scripts/e2e/boxedwine-*.mjs`) + help.md.
-- **Exit criterion:** double-click a tagged demo → framed BoxedWine; Filer
-  Open With works; CI gates green; GPL notices correct.
+### Phase 2 — Product completeness
 
-### Phase 2 — Rootless GDI
+- `managed` chrome; owned popups / menus; cursors parity.
+- Exe-folder mount + Z: + overlay persistence.
+- Wisp sockets; watchdog; Open With; help.md.
+- E2E (`scripts/e2e/boxedwine-rootless.mjs`).
+- **Exit:** dual-engine Wine app; assembly still default; BoxedWine rootless
+  for tagged / opted-in titles.
 
-- Instrument BoxedWine X11 path to publish window table (Executor-like ABI).
-- pc compositor (can share ideas with `executor/rootless-window.ts`; do not
-  overload wine-assembly `view-open` until the ABI matches).
-- `native` / `managed` chrome mapping.
-- Popup/menu surfaces; cursor bridge.
-- **Exit criterion:** Notepad + Solitaire feel like today’s Wine app
-  (separate pc windows); fullscreen DDraw still framed.
+### Phase 3 — Hardening
 
-### Phase 3 — Hardening (as needed)
-
-- Per-app minimal FS slices (payload diet).
-- GL/D3D → WebGPU exploration (large; may never match DXVK).
-- NE→BoxedWine routing; assembly→boxed retry UX.
-- Multi-instance memory cap / evict.
-- Upstream tracking (Wine 11 → newer; WASM JIT cache in IDB).
+- Layered windows; fullscreen DirectDraw policy.
+- Payload diet (per-app FS slices); multi-instance memory cap.
+- Optional: strip unused X11 server from BoxedWine build.
+- GL/WebGPU — only if a real title demands it; separate design.
+- Wine pin bumps.
 
 ---
 
-## 6. What we explicitly will not do
+## 7. Explicit non-goals
 
-- Boot a full Linux or Windows disk for this feature (Machines).
-- Compile WineHQ itself to wasm as a PE runtime (still needs x86 + a Unix
-  ABI — you’d reinvent BoxedWine).
-- Expect qemu-user / Box64 / FEX to drop in — they assume a Linux host, not
-  a browser; porting them is a longer path to the same shim BoxedWine has.
-- Force BoxedWine through `wine-worker-shell.ts` hwnd protocol in Phase 1.
-- Promise post-2010 D3D games in the browser.
+- Shipping framed-only BoxedWine as the product window model.
+- X11 composite bridge as the long-term rootless design.
+- Compiling WineHQ alone to wasm (still needs CPU + Unix ABI).
+- qemu-user / Box64-in-browser as the first attempt.
+- Post-2010 D3D in-tab promises.
 
 ---
 
-## 7. Comparison matrix
+## 8. Comparison matrix
 
-| | wine-assembly (today) | BoxedWine framed | BoxedWine rootless | Machines (Win VM) |
-|--|----------------------|------------------|--------------------|-------------------|
-| Real Wine | No (HLE) | Yes | Yes | Real Windows |
-| Linux kernel | No | No (syscall shim) | No | Optional guest |
-| Rootless pc windows | Yes | No | Yes (after Phase 2) | Guest desktop only |
-| Win16 | No (→DOSBox) | Yes | Yes | Yes (in guest) |
-| Web 3D | Partial DX stubs | No | No | Guest GPU/2D |
-| Web TCP | Wisp bridge | Needs patch | Needs patch | Guest NIC |
-| Payload | ~230 KB wasm + tiny DLLs | ~2.3 MB + 35–50 MB FS | same | Hundreds of MB–GB disk |
-| License | MIT (+ MS redist) | GPLv2 + Wine LGPL | same | Engine-dependent |
-| Fit for Win98 GDI toys | Good when APIs exist | Better compatibility | Best of both (if built) | Overkill |
-| Fit for installers / odd PE | Poor | Much better | Much better | Best |
+| | wine-assembly | BoxedWine + winepc.drv | BoxedWine stock SDL | Machines |
+|--|---------------|------------------------|---------------------|----------|
+| Real Wine | No | **Yes** | Yes | Real Windows |
+| Rootless pc windows | Yes | **Yes (required)** | No | Guest desktop |
+| Driver model | HLE host imports | **Wine user driver** | winex11→X11→SDL | virtio/GPU |
+| Win16 | →DOSBox | Yes | Yes | In guest |
+| Web 3D | Partial stubs | No (deferred) | No | Guest |
+| Payload | Tiny | ~2.3 MB + 35–50 MB FS | same | Huge |
+| License | MIT | GPLv2 + LGPL Wine | same | Engine-dependent |
 
 ---
 
-## 8. Risks & open questions
+## 9. Risks
 
-1. **Rootless cost vs value.** Framed alone may be “good enough” if the goal
-   is compatibility; rootless is what makes it feel like pc. Confirm product
-   priority before Phase 2.
-2. **Upstream X11 stability.** BoxedWine’s X11 emulator is young relative to
-   the project; multi-window export may hit bugs winex11 assumes a real
-   server for.
-3. **Memory.** Multiple BoxedWine instances + Wine11 FS overlays will pressure
-   32-bit wasm heaps; need a concurrency policy early.
-4. **GPL surface area of patches.** Socket + rootless patches live in
-   `vendor/boxedwine/patches/` and must be reapplied on fetch — same
-   discipline as wine-assembly patches.
-5. **JIT maturity.** WASM JIT just landed; pin a commit, run our demo matrix
-   before calling Phase 1 done.
-6. **Legal redistribution of demoware** — already handled for assembly demos
-   via proxy; BoxedWine demo zips need the same CORP/license pass.
+1. **`user_driver_funcs` churn** — pin Wine 11; budget rebase when bumping.
+   This is the cost BoxedWine refused; we accept it for rootless.
+2. **Surface flush performance** — copy-out may be heavy; profile Solitaire /
+   Minesweeper before sharing guest pages.
+3. **Popup / menu correctness** — historically the pain center (wine-assembly
+   already special-cases dropdown canvases).
+4. **Soft-MMU + OffscreenCanvas** — keep flush on the Worker that owns the
+   Module; don’t block the wrong thread.
+5. **GPL patches** in BoxedWine for `/dev/pcwm` + sockets — reapply via
+   `patches/` on every fetch.
+6. **JIT maturity** — pin commit; demo matrix before calling Phase 1 done.
 
 ---
 
-## 9. Decision ask
+## 10. Decision ask (updated)
 
-Before implementation:
+1. **App shape:** dual-engine `wine` (recommended) vs separate `boxedwine` app?
+2. **Default opener:** assembly remains default? (recommended)
+3. **Wine pin:** Wine 11.0 FS for v1?
+4. **Flush strategy:** copy-out v1 OK?
+5. **Fullscreen DDraw:** single maximized pc window OK as policy?
 
-1. **App shape:** dual-engine `wine` vs separate `boxedwine` app?
-2. **v1 display:** framed-only OK, with rootless as explicit Phase 2?
-3. **Default `.exe` opener:** stay assembly, BoxedWine opt-in?
-4. **Wine FS delivery:** disc package on CORP host vs files package vs
-   vendored single Wine11 zip in-repo (~47 MB — allowed by “vendor heavy
-   engines,” but noisy)?
-
-Suggested defaults if we want to start without another round trip:
-
-1. Dual-engine under `wine` (catalog stays one door).
-2. Framed v1; rootless Phase 2.
-3. Assembly remains default opener.
-4. Wine11 zip as `ensurePackage` / disc package (not in git).
+Rootless-via-driver is **not** a question — it’s the requirement.
 
 ---
 
-## 10. References
+## 11. References
 
-**Upstream**
+**Wine drivers**
+
+- `include/wine/gdi_driver.h` — `user_driver_funcs`, `window_surface`
+- `dlls/wineandroid.drv/` — ioctl/host UI split (best template)
+- `dlls/winemac.drv/` — rootless desktop windows
+- `dlls/winewayland.drv/` — modern surface/toplevel model
+- `dlls/win32u/driver.c` — loader / null driver defaults
+
+**BoxedWine**
 
 - https://github.com/danoon2/Boxedwine
-- https://www.boxedwine.org/ · web build configuration · Linux kernel emulation page
-- https://www.vogons.org/viewtopic.php?t=108211 (26R1: X11 emulation, perf)
-- https://github.com/danoon2/Boxedwine/pull/151 (WASM JIT)
-- https://github.com/danoon2/Boxedwine/releases/tag/26R1.0
-- https://github.com/DustinBrett/daedalOS (prior art: BoxedWine in a browser desktop)
+- https://www.vogons.org/viewtopic.php?t=108211 — why custom winex11 died
+- https://github.com/danoon2/Boxedwine/pull/151 — WASM JIT
+- `docs/How-To-Build-Wine-FileSystem.md` — FS build
 
 **pc**
 
-- `js/apps/wine/` — current assembly integration
-- `vendor/wine-assembly/SOURCE.md`, `vendor/wine-runtime/SOURCE.md`
-- `js/apps/executor/rootless-window.ts` — rootless precedent
-- `js/apps/dosbox/`, `js/apps/scummvm/` — classic SDL worker precedent
-- `js/apps/machines/backends/` — multi-engine app precedent
-- `docs/vfs-sync-api-plan.md` — SyncVfs strategies
-- `.claude/rules/{workers,vendoring,disc-packages,sdl-emscripten}.md`
+- `js/apps/wine/wine-worker-shell.ts` — current rootless host
+- `js/apps/executor/rootless-window.ts` — seqlock compositor precedent
+- `docs/vfs-sync-api-plan.md`, `.claude/rules/{workers,vendoring,sdl-emscripten,disc-packages}.md`

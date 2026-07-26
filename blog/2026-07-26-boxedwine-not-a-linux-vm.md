@@ -1,13 +1,14 @@
 ---
-title: "BoxedWine is not a Linux VM — and rootless isn’t free"
+title: "BoxedWine is not a Linux VM — rootless needs a real Wine driver"
 date: 2026-07-26
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-2e5db0f7-877b-425a-818c-9769ec90db66
+pr: https://github.com/codebutler/pc/pull/778
 tags: [wine, boxedwine, wasm, research, compatibility]
 summary: >
-  We asked what it would take to run real Wine in wasm without a full OS.
-  The answer already has a name — BoxedWine — but rootless pc windows are a
-  display bridge project, not a checkbox.
+  Real Wine in-browser without a full OS is BoxedWine. Rootless pc windows
+  are a hard requirement — so we want winepc.drv (android-shaped), not an
+  X11 composite hack on top of their SDL desktop.
 ---
 
 pc’s Wine app is [wine-assembly](https://github.com/vgrichina/wine-assembly):
@@ -54,45 +55,52 @@ Web gaps are real: **no OpenGL/D3D→WebGL**, **host TCP stubbed**, audio still
 rough under pthreads. Compatibility ceiling is “Wine minus the shim bugs minus
 a big constant factor,” not “full Proton in a tab.”
 
-## Rootless is the interesting part
+## Rootless is a hard requirement
 
 wine-assembly’s best trick isn’t the interpreter — it’s that every guest window
-is a real pc window (`view-open` → OffscreenCanvas → `.tk-window`), with
-`native` / `managed` chrome. That’s the desktop illusion.
+is a real pc window (`view-open` → OffscreenCanvas → `.tk-window`). That’s the
+product bar. Framed “Windows box in a canvas” is fine for a boot spike; it is
+not a shippable Wine UX on pc.
 
-Stock BoxedWine does the opposite: Wine talks to an **in-process X11 server**,
-and everything composites into **one SDL “emulated desktop.”** Wine is
-rootless-by-nature on Linux; BoxedWine chose a virtual screen (and Wine-drawn
-decorations) because that’s what SDL/web give you for free.
+Stock BoxedWine composites everything into **one SDL desktop** via an
+in-process X11 server. They used to ship a custom `winex11.drv` and abandoned
+it when upstream churn (Vulkan/Wayland) got painful — the right call *for
+SDL*, the wrong default *for us*.
 
-So yes — we *can* get rootless. It isn’t a flag. It’s a display bridge:
+## Write a driver, don’t scrape X11
 
-- Phase A: framed “Windows box” (DOSBox-shaped) — ship compatibility first.
-- Phase B: publish X11 windows the way Executor publishes Mac windows
-  (`rootless-window.ts` + a seqlock table), and let pc mount one `cb-window`
-  per HWND.
+Wine already has the plug point: `user_driver_funcs`
+(`pCreateWindow`, `pWindowPosChanged`, `pCreateWindowSurface`, …). Prior art:
 
-A custom `winepc.drv` would be prettier and would put us back on the treadmill
-BoxedWine left when upstream `winex11` started churning for Vulkan/Wayland.
-Forking the X11 composite path is the boring, correct Phase B.
+- **`wineandroid.drv`** — HWND → host surfaces over ioctl/socket (closest)
+- **`winemac.drv`** — one Cocoa window per top-level HWND
+- **Executor’s `pcbridge`** — in-repo host compositor pattern
+
+So the shipping stack is:
+
+```
+Wine → winepc.drv → /dev/pcwm (BoxedWine device) → SAB → WineRootlessHost → cb-windows
+```
+
+Not “decode X MapNotify and hope.” The maintenance tax BoxedWine refused
+(pin Wine, rebase the driver on bumps) is the price of rootless-as-requirement.
+We accept it; we pin Wine 11 for v1.
 
 ## What we’d keep vs throw away
 
-Keep the catalog, `pe.ts` → DOSBox handoff, SyncVfs/futex, app lifecycle.
-Do **not** ram BoxedWine through `wine-worker-shell.ts`’s hwnd protocol — that
-contract *is* wine-assembly. Parallel driver under `engines/boxed/`, Wine FS as
-a disc/files package, assembly stays the default MIT opener.
+Keep the catalog, `pe.ts` → DOSBox handoff, SyncVfs/futex, lifecycle — and
+**extract** the rootless compositor so assembly and BoxedWine share one host.
+Parallel engine under `engines/boxed/`; Wine+driver FS as a package; assembly
+stays the default MIT opener.
 
 ## Lessons
 
 1. **“Wine in wasm” means “CPU + Linux ABI + Wine,”** not “emcc the Wine tree.”
-2. **User-mode emulators need a host OS ABI.** QEMU-user without Linux is a
-   science project; BoxedWine *is* that science project, finished enough to demo.
-3. **Rootless is a WM problem.** Compatibility engines tend to give you a
-   framebuffer; pc wants HWND→window. Executor already paid that tax for Mac —
-   copy the pattern, not the wine-assembly messages.
-4. **Dual-engine beats rewrite.** Keep the light path; add the heavy one where
-   HLE runs out of road.
+2. **User-mode emulators need a host OS ABI.** BoxedWine already is that shim.
+3. **Rootless belongs in a Wine display driver**, not in an X11 composite hack.
+   android/mac are the templates; `/dev/pcwm` is our `/dev/dsp`.
+4. **Pin Wine, own the rebase.** That’s the cost of disagreeing with
+   BoxedWine’s “emulate X11” decision — and it’s the right cost for pc.
 
-Full write-up with phases, payload numbers, and the decision ask:
+Full write-up (rev 2): 
 [`docs/boxedwine-integration-report.md`](../docs/boxedwine-integration-report.md).

@@ -337,31 +337,30 @@ async function hostReset() {
 }
 
 async function typeText(text) {
+  // ShiftLeft (not "Shift") — v86 keymap maps ShiftLeft; bare Shift is flaky
+  // and turned D:\ into d; (colon → semicolon).
+  const shift = async (key) => {
+    await page.keyboard.down("ShiftLeft");
+    await page.waitForTimeout(20);
+    await page.keyboard.press(key);
+    await page.keyboard.up("ShiftLeft");
+    await page.waitForTimeout(20);
+  };
   for (const ch of text) {
     if (ch === "\\") await page.keyboard.press("Backslash");
     else if (ch === "/") await page.keyboard.press("Slash");
-    else if (ch === ":") {
-      await page.keyboard.down("Shift");
-      await page.keyboard.press("Semicolon");
-      await page.keyboard.up("Shift");
-    } else if (ch === '"') {
-      await page.keyboard.down("Shift");
-      await page.keyboard.press("Quote");
-      await page.keyboard.up("Shift");
-    } else if (ch === " ") await page.keyboard.press("Space");
+    else if (ch === ":") await shift("Semicolon");
+    else if (ch === '"') await shift("Quote");
+    else if (ch === " ") await page.keyboard.press("Space");
     else if (ch === "=") await page.keyboard.press("Equal");
     else if (ch === ",") await page.keyboard.press("Comma");
     else if (ch === ".") await page.keyboard.press("Period");
     else if (ch === "-") await page.keyboard.press("Minus");
-    else if (/[A-Z]/.test(ch)) {
-      // MSI props (REBOOT, ADDLOCAL) are case-sensitive — must Shift+letter.
-      await page.keyboard.down("Shift");
-      await page.keyboard.press(`Key${ch}`);
-      await page.keyboard.up("Shift");
-    } else if (/[a-z]/.test(ch)) await page.keyboard.press(`Key${ch.toUpperCase()}`);
+    else if (/[A-Z]/.test(ch)) await shift(`Key${ch}`);
+    else if (/[a-z]/.test(ch)) await page.keyboard.press(`Key${ch.toUpperCase()}`);
     else if (/[0-9]/.test(ch)) await page.keyboard.press(`Digit${ch}`);
     else log("skip", JSON.stringify(ch));
-    await page.waitForTimeout(35);
+    await page.waitForTimeout(40);
   }
 }
 
@@ -378,30 +377,25 @@ async function focusGuestCapture() {
 }
 
 /**
- * Start→Run→type→Enter. Proven path: pointer-lock capture, then Win+R and
- * Ctrl+Esc,R (both — Meta alone is flaky under v86). Type via Playwright so
- * uppercase MSI props keep Shift. Before Enter, dismiss host Connect modal
- * without unlocking / clicking the guest (that steals Run focus).
+ * Start→Run→type→Enter. ONLY Ctrl+Esc,R (not also Win+R) — a second R types
+ * into the Open field and produced `rd;\setup.exe`. ShiftLeft for ':' / MSI
+ * props. Dismiss host Connect before Enter without clicking the guest.
  */
 async function guestRun(cmd) {
   await dismissHostModals();
   await unlockPointer();
   await dismissHostModals();
   await focusGuestCapture();
-  // Win+R
-  await page.keyboard.down("Meta");
-  await page.keyboard.press("KeyR");
-  await page.keyboard.up("Meta");
-  await page.waitForTimeout(500);
-  // Classic Start→Run
   await page.keyboard.press("Control+Escape");
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(1000);
   await page.keyboard.press("KeyR");
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(1400);
+  // Clear any leftover (do not type another R).
   await page.keyboard.press("Control+A");
-  await page.waitForTimeout(120);
-  // Playwright types uppercase with Shift — required for REBOOT/ADDLOCAL.
-  await page.keyboard.type(cmd, { delay: 45 });
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Backspace");
+  await page.waitForTimeout(150);
+  await typeText(cmd);
   await page.waitForTimeout(300);
   await shot(`run-${cmd.slice(0, 28).replace(/[^A-Za-z0-9]+/g, "_")}`);
   await dismissHostModals();
@@ -459,7 +453,8 @@ await shot("03-tools-inserted");
 // Include Common+Drivers parents; omit SVGA (BSOD-prone under v86).
 // Keep the Run line short — long lines scroll and make screenshot review harder.
 log("silent mouse-only install…");
-const silentCmd = 'D:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
+// Lowercase drive letter (path is case-insensitive); MSI props stay UPPERCASE.
+const silentCmd = 'd:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
 await guestRun(silentCmd);
 for (let i = 0; i < 60; i++) {
   await page.waitForTimeout(5000);

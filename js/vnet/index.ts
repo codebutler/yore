@@ -864,10 +864,10 @@ export function hostAddress(): string | null {
  * resolved. Loopback (`127.0.0.1` / `localhost` / `::1`) is rewritten to the
  * gateway by classifyDest — same "this pc" meaning Executor/Flynn use.
  */
-// Bound on stack.tcp.connect. lwIP hairpin/WAN connects that never complete
-// (nothing listening, black-hole route) would otherwise park a sync guest
-// forever — Flynn's TCPActiveOpen freezes the whole Mac UI. Slightly above
-// Flynn's default 10s ULP timeout so a healthy connect still wins.
+/** Bound on stack.tcp.connect. lwIP hairpin/WAN connects that never complete
+ *  (nothing listening, black-hole route) would otherwise park a sync guest
+ *  forever — Flynn's TCPActiveOpen freezes the whole Mac UI. Slightly above
+ *  Flynn's default 10s ULP timeout so a healthy connect still wins. */
 const HOST_CONNECT_MS = 15_000;
 
 export async function hostConnect(host: string, port: number): Promise<HostSocket> {

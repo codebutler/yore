@@ -39,12 +39,14 @@ v86 exposes device capabilities the prebuilt bundle can't reach:
   pc's `VsockMux` (the same split as the qemu-wasm C device). This gives a guest
   a NIC-independent `/Ctl` desktop-control socket (`pcctl open`, clipboard,
   notify), so it can drive the desktop with networking off.
-- **VMware backdoor from ring 3** — real VMware lets user-mode code touch I/O
-  ports `0x5658`/`0x5659` even when IOPL/TSS would deny them (hypervisor
-  intercepts the #GP). Stock v86 enforces the privilege check, so the VMware
-  Tools installer fails with "should only be installed inside a virtual
-  machine." `patches/pc-vmware-backdoor-cpl3.patch` skips the I/O privilege
-  check for those ports and reports Workstation (type 4) from GETVERSION.
+- **VMware backdoor from ring 3 + PS/2 wake** — real VMware lets user-mode
+  code touch I/O ports `0x5658`/`0x5659` even when IOPL/TSS would deny them.
+  Stock v86 enforces the privilege check, so the VMware Tools installer fails
+  with "should only be installed inside a virtual machine." The same patch also
+  calls `ps2.mouse_fake_event()` on every absolute mouse packet (QEMU-style
+  packet stuff via a direct device call — not `bus.send`, never a bare PIC
+  pulse) so guest `vmmouse` wakes when Machines forwards only `mouse-absolute`.
+  See `patches/pc-vmware-backdoor-cpl3.patch`.
 
 See `V86-PATCH.md` for the full story (root cause, the exact JS seams, why the
 prebuilt bundle can't reach these), `patches/pc-virtio-devices.patch` (named

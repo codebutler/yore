@@ -564,19 +564,25 @@ export const v86Backend: Backend = {
     // (relative PS/2 deltas) to 1:1 absolute tracking — the cursor is hidden
     // (the guest draws its own) and no click-to-capture / Esc dance is needed.
     // A function declaration (hoisted) so worker.onmessage above can call it.
+    //
+    // `forceRelative` is the escape hatch when a half-installed Tools mouse
+    // driver leaves seamless mode on but the guest cursor dead: Shift+click
+    // captures the pointer and routes relative PS/2 deltas until Esc releases.
     let absoluteActive = false;
+    let forceRelative = false;
+    const seamless = () => absoluteActive && !forceRelative;
     function setAbsolutePointer(on: boolean) {
       if (on === absoluteActive) return;
       absoluteActive = on;
-      dbg("vmmouse absolute →", on);
-      if (on) {
+      dbg("vmmouse absolute →", on, forceRelative ? "(forceRelative)" : "");
+      if (on && !forceRelative) {
         try {
           if (isLocked()) document.exitPointerLock();
         } catch {
           /* ignore */
         }
         canvas.style.cursor = "none";
-      } else {
+      } else if (!on && !forceRelative) {
         canvas.style.cursor = "";
       }
     }
@@ -600,11 +606,26 @@ export const v86Backend: Backend = {
     };
 
     const onMove = (ev: MouseEvent) => {
-      if (absoluteActive) {
+      if (seamless()) {
         // Seamless: forward the pointer's canvas-relative position (no lock).
         const [x, y, w, h] = v86AbsPayload(ev.clientX, ev.clientY, canvas.getBoundingClientRect());
-        if (++moveCount % 200 === 1) dbg("abs", x, y);
+        // Stock v86 MouseAdapter ALWAYS sends mouse-delta alongside mouse-absolute.
+        // Guest vmmouse wakes on the resulting PS/2 IRQ12, ignores those bytes,
+        // and reads absolute coords from the VMware backdoor. Machines disables
+        // the DOM adapter, so without this dual-send (and the libv86
+        // mouse_fake_event wake on queue push) the absolute queue fills and the
+        // guest cursor only updates when a click happens to raise IRQ12.
+        const dx = ev.movementX;
+        const dy = ev.movementY;
+        if (++moveCount % 200 === 1) dbg("abs+delta", x, y, "dxy", dx, dy);
         worker.postMessage({ type: "mouse-abs", x, y, w, h });
+        // A zero movement still needs an IRQ wake (QEMU nudges dx by 1). The
+        // worker/PS2 path treats (0,0) as a no-op, so send a 1-unit nudge.
+        worker.postMessage({
+          type: "mouse-delta",
+          dx: dx || (dy ? 0 : 1),
+          dy,
+        });
         return;
       }
       if (!isLocked()) {
@@ -617,9 +638,17 @@ export const v86Backend: Backend = {
     const onDown = (ev: MouseEvent) => {
       canvas.focus();
       // Relative mode: the first click captures the pointer (VirtualBox-style;
-      // Esc releases it). Absolute mode needs no capture — buttons flow straight
-      // through, so skip the pointer-lock gate entirely.
-      if (!absoluteActive && !isLocked()) {
+      // Esc releases it). Absolute/seamless mode needs no capture — buttons
+      // flow straight through. Shift+click forces relative capture even when
+      // the guest has enabled vmmouse (recovery after a broken Tools install).
+      if (seamless() && ev.shiftKey && !isLocked()) {
+        forceRelative = true;
+        canvas.style.cursor = "";
+        dbg("mousedown → forceRelative + requestPointerLock");
+        canvas.requestPointerLock?.();
+        return;
+      }
+      if (!seamless() && !isLocked()) {
         dbg("mousedown → requestPointerLock");
         canvas.requestPointerLock?.();
         return;
@@ -629,13 +658,13 @@ export const v86Backend: Backend = {
       worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
     };
     const onUp = (ev: MouseEvent) => {
-      if (!absoluteActive && !isLocked()) return;
+      if (!seamless() && !isLocked()) return;
       if (ev.button < 3) buttons[ev.button] = false;
       dbg("button up", ev.button);
       worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
     };
     const onWheel = (ev: WheelEvent) => {
-      if (!absoluteActive && !isLocked()) return;
+      if (!seamless() && !isLocked()) return;
       ev.preventDefault();
       worker.postMessage({ type: "mouse-wheel", delta: ev.deltaY < 0 ? 1 : -1 });
     };
@@ -647,8 +676,17 @@ export const v86Backend: Backend = {
       releaseHeldKeys();
     };
     const onPointerLockChange = () => {
-      dbg("pointerlockchange → locked:", isLocked());
-      if (!isLocked()) releaseHeldKeys();
+      const locked = isLocked();
+      dbg("pointerlockchange → locked:", locked, forceRelative ? "(forceRelative)" : "");
+      worker.postMessage({ type: "mouse-pointer-lock", on: locked });
+      if (!locked) {
+        releaseHeldKeys();
+        if (forceRelative) {
+          forceRelative = false;
+          dbg("forceRelative cleared");
+          if (absoluteActive) canvas.style.cursor = "none";
+        }
+      }
     };
 
     canvas.addEventListener("mousemove", onMove);

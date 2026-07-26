@@ -10,6 +10,7 @@
 // deleteDatabase("cb-machines") — no cross-version migrate (toy posture).
 // Persistent disks (phase 5): base images stay pristine under
 // /Home/Library/Machines/<imageId>/; per-VM dirties live in disks/hda.
+// The manager flushes that overlay on a timer, on Power Off, and on pagehide.
 
 import { MACHINES_DIR } from "./image-store.ts";
 

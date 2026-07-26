@@ -18,7 +18,9 @@ The main window lists the machines you have. From the toolbar you can:
   restoring the pristine shared base image.
 - **Start** — boot the selected machine.
 - **Power Off** — stop a running machine, flush its hard disk, and save
-  its state for next time.
+  its state for next time. The hard disk is also flushed periodically
+  while the machine is running (and again if you reload or close the
+  browser tab), so guest writes survive without an explicit Power Off.
 - **Remove** — delete a machine (disk overlay and saved state included)
   from `/Home/Library/Machines/vms`.
 - **Images** — see the OS disk images downloaded to this computer, with
@@ -53,10 +55,37 @@ protocol and won't unlock seamless mouse under v86.)
 
 For Windows 2000/XP-era v86 guests, use the CD indicator's **Insert VMware
 Tools…** item, then run the VMware Tools installer from the guest's CD drive.
-That installs VMware's `vmmouse` driver, which lets v86 switch from
-pointer-lock capture to seamless absolute mouse tracking. If the package has
-not been published yet, use **Insert CD Image…** with a VMware Tools 10.0.12
-Windows ISO obtained from Broadcom/VMware.
+Prefer a **Custom** install with only the **mouse** (pointing device) component
+— the SVGA/other drivers are more likely to BSOD under v86 and aren't needed
+for seamless mouse. That installs VMware's `vmmouse` driver, which lets v86
+switch from pointer-lock capture to seamless absolute mouse tracking. If the
+package has not been published yet, use **Insert CD Image…** with a VMware
+Tools 10.0.12 Windows ISO obtained from Broadcom/VMware.
+
+If the installer pops **Files Needed** for `i8042prt.sys`, point **Copy files
+from** at `C:\WINDOWS\system32\drivers` (Windows' own PS/2 port driver — not a
+VMware file) and OK. Prefer Custom → mouse only so SVGA/network drivers are
+less likely to BSOD under v86.
+
+If Tools BSODs mid-install or the mouse dies afterward: **Shift+click** the
+VM screen to force classic pointer-lock capture (Esc releases it). To repair
+the guest with the keyboard only — spam **F8** while XP boots → **Safe Mode**
+→ Start → Run → `devmgmt.msc` → Mice → roll back / uninstall the VMware
+pointing device (or uninstall VMware Tools from Add/Remove Programs) → reboot.
+If the disk isn't precious, Machines → **Reset Hard Disk** returns the gallery
+image.
+
+**Capturing a BSOD.** XP does **not** print bugchecks to a serial console the
+way Linux does — the blue screen is VGA-only, and with "Automatically restart"
+on it flashes away. Before retrying Tools: spam **F8** at boot → choose
+**Disable automatic restart on system failure** (no need to change System
+Properties first). Reproduce the crash; the BSOD stays up — note the
+`STOP 0x…` code and the driver name on the bottom lines (often `vmmouse.sys`
+/ `i8042prt.sys` / `vmx_svga.sys`), or pause the VM and screenshot the canvas.
+After a crash that _did_ reboot, check `C:\WINDOWS\Minidump\` and Event Viewer
+→ System for a Save Dump entry (small dumps are on by default if a pagefile
+exists). Full kernel debugging over COM1 is possible but needs a host debugger
+and `boot.ini` `/debug` — not wired up here.
 
 Virtual machines are demanding to run, so performance depends on your
 computer.
@@ -117,8 +146,9 @@ pcctl clipget           # read the desktop clipboard  (desktop → guest)
 ```
 
 Guest disk writes persist in the machine's hard-disk overlay (there's no
-RAM snapshot — Power Off flushes the rootfs COW sectors). Reset Hard Disk
-in Settings restores the pristine busybox image.
+RAM snapshot — the rootfs COW sectors flush on the same autosave / Power
+Off / tab-close path as other machines). Reset Hard Disk in Settings
+restores the pristine busybox image.
 
 ## Disk images
 
@@ -134,8 +164,9 @@ the same OS image reads the same base file under
 `/Home/Library/Machines/<id>/disk.img`. Guest writes go into a **per-machine
 sparse overlay** (`vms/<id>/disks/hda`), so installing software or saving
 files inside one machine does not dirty the shared image or other
-machines. Power Off flushes that overlay; **Reset Hard Disk** in Settings
-deletes it. The toolbar's **Images** button lists downloaded bases;
+machines. The overlay is flushed while the machine runs (every ~30s), on
+Power Off, and when the browser tab reloads or closes; **Reset Hard Disk**
+in Settings deletes it. The toolbar's **Images** button lists downloaded bases;
 deleting an image's folder there (or Remove in the Images list) uninstalls
 the shared base (machines that used it will offer to download again).
 

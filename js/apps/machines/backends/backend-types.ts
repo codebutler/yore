@@ -97,7 +97,8 @@
 // format must reject old blobs cleanly in boot() (falls back to a cold boot
 // at the caller's discretion). Snapshots can be large (v86: full guest RAM);
 // don't call saveState() on a cadence. Disk persistence is SEPARATE:
-// saveDisk() → disks/hda (sparse overlay); flush disk BEFORE the RAM
+// saveDisk() → disks/hda (sparse overlay); the manager autosaves the overlay
+// on a timer and on pagehide, and always flushes disk BEFORE the RAM
 // snapshot on power-off so a discarded snapshot still leaves the hard disk.
 //
 // Input: the host side of a backend owns pointer/keyboard capture on its own

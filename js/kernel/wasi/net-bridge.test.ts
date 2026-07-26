@@ -211,4 +211,32 @@ describe("createNetBridge", () => {
     net.closeAll();
     expect(streams.every((s) => s.closed)).toBe(true);
   });
+
+  test("duplicate connect to same host:port is a no-op (no second stream)", async () => {
+    const { backend, streams } = makeFakeBackend();
+    const net = createNetBridge(backend);
+    const fd = 11;
+    expect(await net.connect(fd, "10.0.2.1", 23)).toBe(0);
+    expect(await net.connect(fd, "10.0.2.1", 23)).toBe(0);
+    expect(streams).toHaveLength(1);
+    streams[0].deliver(enc("hello"));
+    // A phantom second stream must not also fill rx.
+    expect(dec((await net.recv(fd, 100, true)).bytes)).toBe("hello");
+  });
+
+  test("reconnect to a different host closes the previous stream", async () => {
+    const { backend, streams } = makeFakeBackend();
+    const net = createNetBridge(backend);
+    const fd = 12;
+    await net.connect(fd, "a", 80);
+    await net.connect(fd, "b", 80);
+    expect(streams).toHaveLength(2);
+    expect(streams[0].closed).toBe(true);
+    expect(streams[1].closed).toBe(false);
+    // Stale onData from the first stream must not reach recv.
+    streams[0].deliver(enc("stale"));
+    expect((await net.recv(fd, 100, true)).status).toBe(-NET_ERR.EAGAIN);
+    streams[1].deliver(enc("fresh"));
+    expect(dec((await net.recv(fd, 100, true)).bytes)).toBe("fresh");
+  });
 });

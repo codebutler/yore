@@ -2274,6 +2274,7 @@
           "blurb": "host services on the virtual LAN (js/vnet).",
           "exports": [
             "registerService",
+            "setServiceHandler",
             "attachAll",
             "detachAll",
             "connSurface",
@@ -3052,8 +3053,10 @@
             "TELNET_PORT",
             "telnetGreeting",
             "createTelnetParser",
+            "TELNET_BANNER_HOLD_MS",
             "wrapTelnetSurface",
-            "escapeIac"
+            "escapeIac",
+            "toNvtNewlines"
           ]
         },
         {

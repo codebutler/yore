@@ -60,6 +60,11 @@ switch from pointer-lock capture to seamless absolute mouse tracking. If the
 package has not been published yet, use **Insert CD Image…** with a VMware
 Tools 10.0.12 Windows ISO obtained from Broadcom/VMware.
 
+If the installer pops **Files Needed** for `i8042prt.sys`, point **Copy files
+from** at `C:\WINDOWS\system32\drivers` (Windows' own PS/2 port driver — not a
+VMware file) and OK. Prefer Custom → mouse only so SVGA/network drivers are
+less likely to BSOD under v86.
+
 If Tools BSODs mid-install or the mouse dies afterward: **Shift+click** the
 VM screen to force classic pointer-lock capture (Esc releases it). To repair
 the guest with the keyboard only — spam **F8** while XP boots → **Safe Mode**

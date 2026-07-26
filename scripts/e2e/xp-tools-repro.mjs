@@ -545,14 +545,30 @@ for (let step = 0; step < advance.length; step++) {
 await shot("04-installing");
 log("sawWizard", sawWizard, "installStarted", installStarted);
 
-// Wait for copy/driver phase. Sending Enter while Installing can activate
-// Cancel if it has focus — stay silent for several minutes, then only Finish.
-log("waiting for install to finish (keys silenced until late)…");
+/** "Files Needed" for i8042prt.sys — point at Windows' own PS/2 driver. */
+async function answerFilesNeeded() {
+  if (!(await guestKeysActive())) await ensureGuestKeys();
+  await page.keyboard.press("Control+A");
+  await page.waitForTimeout(80);
+  await typeText("C:\\WINDOWS\\system32\\drivers");
+  await page.waitForTimeout(120);
+  await page.keyboard.press("Enter");
+  log("answered Files Needed → C:\\WINDOWS\\system32\\drivers");
+}
+
+// Wait for copy/driver phase. Tools often pops "Files Needed" for
+// i8042prt.sys (blog/help: use C:\WINDOWS\system32\drivers). Do NOT spam
+// Enter/Alt+N while Installing — that hits Cancel.
+log("waiting for install to finish (answer i8042prt Files Needed)…");
 for (let i = 0; i < 72; i++) {
   await page.waitForTimeout(5000);
   await dismissHostModals();
-  // Do not click; keep lock. No keystrokes until install has had time to run.
   if (!(await guestKeysActive())) await ensureGuestKeys();
+  // Every ~20s while drivers may prompt: refill the Files Needed path.
+  // Harmless if the dialog isn't up (Installing page has no text field).
+  if (i >= 2 && i <= 48 && i % 4 === 0) {
+    await answerFilesNeeded();
+  }
   if (i % 3 === 2) {
     const p = await shot(`05-inst-${String(i).padStart(2, "0")}`);
     const st = await canvasStats();
@@ -564,14 +580,12 @@ for (let i = 0; i < 72; i++) {
       copyFileSync(p, `${OUT}/BSOD-install.png`);
       throw new Error("BSOD during Tools install");
     }
-    // After ~2.5 min: Enter dismisses Cancel-confirm (No default) or Finish.
-    // Still never Alt+N / Alt+C.
-    if (i >= 30) {
+    // Late: Finish / reboot prompt only (never Alt+N / Alt+C).
+    if (i >= 36) {
       await page.keyboard.press("Enter");
       await page.waitForTimeout(200);
       await altKey("F");
     }
-    // Desktop-only (wizard gone) after a long install ≈ done.
     if (i >= 24 && st.meanLuma > 90 && st.meanLuma < 115 && st.blackFrac < 0.05) {
       installFinished = true;
       log("install heuristic: wizard likely gone");

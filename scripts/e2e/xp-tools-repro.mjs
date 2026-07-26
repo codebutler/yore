@@ -378,43 +378,39 @@ async function focusGuestCapture() {
 }
 
 /**
- * Start→Run→type→Enter. Do NOT dismiss host modals mid-chord — that click
- * closes the Start menu / Run dialog. Dismiss once up front, type, then if a
- * Network modal steals focus before Enter, dismiss and re-click the Run field
- * (bottom-left of the guest) so Enter hits OK — not the host Connect button.
+ * Start→Run→type→Enter. Proven path: pointer-lock capture, then Win+R and
+ * Ctrl+Esc,R (both — Meta alone is flaky under v86). Type via Playwright so
+ * uppercase MSI props keep Shift. Before Enter, dismiss host Connect modal
+ * without unlocking / clicking the guest (that steals Run focus).
  */
 async function guestRun(cmd) {
   await dismissHostModals();
   await unlockPointer();
   await dismissHostModals();
   await focusGuestCapture();
-  await page.keyboard.press("Control+Escape");
-  await page.waitForTimeout(1000);
+  // Win+R
+  await page.keyboard.down("Meta");
   await page.keyboard.press("KeyR");
-  await page.waitForTimeout(1400);
+  await page.keyboard.up("Meta");
+  await page.waitForTimeout(500);
+  // Classic Start→Run
+  await page.keyboard.press("Control+Escape");
+  await page.waitForTimeout(800);
+  await page.keyboard.press("KeyR");
+  await page.waitForTimeout(1200);
   await page.keyboard.press("Control+A");
-  await page.waitForTimeout(150);
-  await typeText(cmd);
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(120);
+  // Playwright types uppercase with Shift — required for REBOOT/ADDLOCAL.
+  await page.keyboard.type(cmd, { delay: 45 });
+  await page.waitForTimeout(300);
   await shot(`run-${cmd.slice(0, 28).replace(/[^A-Za-z0-9]+/g, "_")}`);
-  // Modal often pops during typing (XP NTP). Enter would activate Connect.
-  // Dismiss it, then focus the canvas WITHOUT a guest click (a click steals
-  // XP focus from the Run dialog). Scancodes still reach the guest Run OK.
   await dismissHostModals();
-  await page.evaluate(() => {
-    try {
-      document.exitPointerLock?.();
-    } catch {
-      /* ignore */
-    }
-    window.__vmCanvas?.focus?.();
-  });
-  await page.waitForTimeout(200);
+  await page.evaluate(() => window.__vmCanvas?.focus?.());
+  await page.waitForTimeout(150);
   await page.keyboard.press("Enter");
   log("guestRun", cmd);
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(2000);
   await shot(`run-after-enter-${cmd.slice(0, 16).replace(/[^A-Za-z0-9]+/g, "_")}`);
-  await dismissHostModals();
 }
 
 // Insert Tools. Dismiss Network modal FIRST (it blocks clicks), then open the

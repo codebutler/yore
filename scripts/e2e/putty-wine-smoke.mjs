@@ -49,9 +49,10 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 
 const dismissTips = async () => {
   await page.evaluate(() => {
-    for (const w of document.querySelectorAll('.tk-window[app="tips"], .tk-window')) {
+    for (const w of document.querySelectorAll(".tk-window")) {
+      const app = w.getAttribute("app") || "";
       const label = w.querySelector(".cb-title-label")?.textContent || "";
-      if (/tip of the day/i.test(label)) {
+      if (app === "stickies" || /tip of the day/i.test(label)) {
         w.querySelector("cb-close, .cb-close")?.click();
         for (const b of w.querySelectorAll("button")) {
           if (/close/i.test(b.textContent || "")) b.click();
@@ -130,9 +131,15 @@ for (let i = 0; i < 45; i++) {
   await dismissTips();
   if (state.wins.some((w) => w.visible && w.w > 200 && w.h > 150)) {
     console.log("Visible wine window adopted");
-    // Let child paints settle after auto-show.
-    await page.waitForTimeout(1500);
+    // Let Session-panel create + paints settle after deferred TVN_SELCHANGED.
+    await page.waitForTimeout(2500);
     await dismissTips();
+    // Dismiss freeze/"not responding" if a prior wedge left one up.
+    await page.evaluate(() => {
+      for (const b of document.querySelectorAll("dialog.cb-dialog button, .cb-dialog button")) {
+        if (/wait|end|ok|close/i.test(b.textContent || "")) b.click();
+      }
+    });
     break;
   }
   if (state.dlg) {

@@ -154,6 +154,13 @@ next launch with no rebuild.
   `.slice()` first (same pattern as winsock cstr). Without this, TreeView
   `TextOut` during paint throws and leaves blank labels.
 
+- **`get-window-rect-reentrancy.patch`** — `get_window_rect` for `WS_CHILD`
+  called `wnd_window_screen_*`, which calls back into `get_window_rect` for
+  top-levels; a child with `parent=0` (or any re-entrant walk) recursed
+  forever and wedged the guest (PuTTY Session panel dies on the Saved
+  Sessions listbox `SetWindowPos`). Guard with `ctx._inGetWindowRect` and
+  fall through to the JS window record. Touches `lib/host-imports.js`.
+
 ## Refresh
 
 Run `bash fetch.sh` (re-downloads every file above from the live demo site).

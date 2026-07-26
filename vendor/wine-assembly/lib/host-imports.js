@@ -2560,21 +2560,29 @@ function createHostImports(ctx) {
         return;
       }
       const we = ctx.exports || (ctx.renderer.wasm && ctx.renderer.wasm.exports);
-      if (we && we.wnd_get_style_export && we.wnd_window_screen_x && we.wnd_window_screen_y && we.wnd_screen_w && we.wnd_screen_h) {
+      // Guard: wnd_window_screen_* call back into get_window_rect for
+      // top-levels. A WS_CHILD with parent=0 (or a re-entrant walk) would
+      // recurse forever — fall through to the JS window record instead.
+      if (!ctx._inGetWindowRect && we && we.wnd_get_style_export && we.wnd_window_screen_x && we.wnd_window_screen_y && we.wnd_screen_w && we.wnd_screen_h) {
         try {
           const style = we.wnd_get_style_export(hwnd) >>> 0;
           if (style & 0x40000000) {
-            const x = we.wnd_window_screen_x(hwnd) | 0;
-            const y = we.wnd_window_screen_y(hwnd) | 0;
-            const w = we.wnd_screen_w(hwnd) | 0;
-            const h = we.wnd_screen_h(hwnd) | 0;
-            mem.setInt32(rectPtr, x, true);
-            mem.setInt32(rectPtr + 4, y, true);
-            mem.setInt32(rectPtr + 8, x + w, true);
-            mem.setInt32(rectPtr + 12, y + h, true);
-            return;
+            ctx._inGetWindowRect = true;
+            try {
+              const x = we.wnd_window_screen_x(hwnd) | 0;
+              const y = we.wnd_window_screen_y(hwnd) | 0;
+              const w = we.wnd_screen_w(hwnd) | 0;
+              const h = we.wnd_screen_h(hwnd) | 0;
+              mem.setInt32(rectPtr, x, true);
+              mem.setInt32(rectPtr + 4, y, true);
+              mem.setInt32(rectPtr + 8, x + w, true);
+              mem.setInt32(rectPtr + 12, y + h, true);
+              return;
+            } finally {
+              ctx._inGetWindowRect = false;
+            }
           }
-        } catch (_) {}
+        } catch (_) { ctx._inGetWindowRect = false; }
       }
       const win = ctx.renderer.windows[hwnd];
       if (!win) {

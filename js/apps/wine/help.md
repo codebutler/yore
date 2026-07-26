@@ -42,8 +42,9 @@ frames (each program in a pc window) via the `cb.wine.decorations` preference
 
 ## Good first picks
 
-Notepad, Calculator, Solitaire, FreeCell, Minesweeper, SkiFree, and
-Space Cadet Pinball. Screensavers launch straight into their preview.
+Notepad, Calculator, Solitaire, FreeCell, Minesweeper, SkiFree,
+Space Cadet Pinball, and **PuTTY** (SSH/Telnet client — Internet category).
+Screensavers launch straight into their preview.
 
 ## Limits
 

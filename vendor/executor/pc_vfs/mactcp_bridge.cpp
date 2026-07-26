@@ -628,16 +628,33 @@ int16_t doSend(void* pb, int fd) {
 int16_t doRcvSync(void* pb, int fd) {
   uint16_t want = rdW(pb, off_recv_rcvBuffLen);
   uint32_t rcvBuff = rdL(pb, off_recv_rcvBuff);
+  // Flynn has been observed to issue a follow-up TCPRcv with want==previous
+  // got (e.g. 9) instead of amtUnreadData — the Status/Receive csParam union
+  // leaves rcvBuffLen=9 in the PB and a stale len leaks into the next Rcv.
+  // When the guest asks for a tiny buffer but the socket is still readable,
+  // expand the want so the BusyBox banner isn't sliced into a 9-byte
+  // `\r\n\r\nBusyB` crumb (and so telnet_process sees a coherent chunk).
+  if (want > 0 && want < 64) {
+    int mask = net_round(OP_SOCK_POLL, fd, 0, nullptr, 0, 0, nullptr, 0, nullptr);
+    if (mask & POLL_READABLE) {
+      DBG("Rcv(sync) fd=%d bump want %u → 4096 (stale-len workaround)", fd, want);
+      want = 4096;
+      wrW(pb, off_recv_rcvBuffLen, want);
+    }
+  }
   int cap = want;
   if (cap > PC_MACTCP_DATA_BYTES) cap = PC_MACTCP_DATA_BYTES;
   int res_len = 0;
   int n = net_round(OP_SOCK_RECV, fd, cap, nullptr, 0, /*nonblock*/ 0,
                     guestPtr(rcvBuff), want, &res_len);
-  DBG("Rcv(sync) fd=%d want=%u got=%d", fd, want, n);
+  DBG("Rcv(sync) fd=%d want=%u got=%d res_len=%d", fd, want, n, res_len);
   if (n <= 0) {
     wrW(pb, off_recv_rcvBuffLen, 0);
     return meConnectionClosing; // 0 EOF or negative reset
   }
+  // Prefer the byte count we actually copied; I_WROTE and I_RES_LEN should
+  // match, but if they diverge trust the memcpy length.
+  if (res_len <= 0) res_len = n;
   wrW(pb, off_recv_rcvBuffLen, (uint16_t)res_len);
   // Re-arm ASR edge-detect so further arrivals notify again.
   if (Stream* s = getStream((uint32_t)fd)) s->wasReadable = false;

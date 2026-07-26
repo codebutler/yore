@@ -197,6 +197,21 @@ export function createNetBridge(backend: NetBackend): NetBridge {
         return { bytes: new Uint8Array(0), status: s.error ? -NET_ERR.ECONNRESET : 0 };
       }
       const bytes = drain(s, maxlen);
+      // Opt-in: localStorage["cb.netBridge.recvDebug"]="1" — proves what
+      // MacTCP/Flynn actually pulled from the fd (vs what telnetd wrote).
+      try {
+        if (globalThis.localStorage?.getItem("cb.netBridge.recvDebug") === "1") {
+          const head = [...bytes.slice(0, 24)]
+            .map((b) => b.toString(16).padStart(2, "0"))
+            .join(" ");
+          const text = new TextDecoder().decode(bytes).replace(/[^\x20-\x7e\r\n]/g, ".");
+          console.log(
+            `[net-bridge] recv fd=${fd} n=${bytes.length} head=${head} text=${JSON.stringify(text)}`,
+          );
+        }
+      } catch {
+        /* */
+      }
       return { bytes, status: bytes.length };
     },
 

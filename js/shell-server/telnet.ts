@@ -169,19 +169,20 @@ export function createTelnetParser(hooks: TelnetParserHooks): {
 }
 
 /**
- * How long to hold shell→wire bytes after the IAC greeting.
+ * Fallback: how long to hold shell→wire after the IAC greeting when the
+ * client never negotiates (raw TCP / netcat). Prefer releasing on the first
+ * client byte — see wrapTelnetSurface.
  *
  * Flynn's MacTCP client TCPRcvs whatever is queued. When IAC negotiation and
  * the BusyBox banner share one segment, Flynn paints every other character of
  * the banner (`uyo 13… ul-nsel(s)` instead of `BusyBox… built-in shell (ash)`).
- *
- * Releasing on the client's first byte is too early: Flynn often sends WILL/DO
- * *before* its first TCPRcv, which flushes the banner onto the still-unread
- * greeting and coalesces them again (`got=18` = 9 IAC + `\n\nBusyBox`). Hold
- * for a fixed window after the greeting so ActiveOpen + first Rcv see IAC alone;
- * the banner follows as a later segment (`got=9`, then `got≈68`).
+ * A short timer flushes the banner onto still-unread IAC whenever Flynn's first
+ * poll is slower than the timer (`got=18` = 9 IAC + `\n\nBusyBox`). Flynn only
+ * sends WILL/DO *after* telnet_process of the greeting, so the first client
+ * byte means the IAC-only Rcv already completed — safe to release the banner
+ * as a later segment (`got=9`, then `got≈68`).
  */
-export const TELNET_BANNER_HOLD_MS = 500;
+export const TELNET_BANNER_HOLD_MS = 10_000;
 
 /**
  * Wrap a raw TCP surface with telnet IAC filtering and send the greeting.
@@ -229,8 +230,8 @@ export function wrapTelnetSurface(raw: ByteSurface, session: ShellSession): Byte
   });
 
   raw.onData((chunk) => {
-    // Do NOT flush on client bytes — Flynn negotiates before reading; that
-    // would coalesce the banner with the unread IAC greeting again.
+    // Client negotiation ⇒ Flynn already TCPRcv'd the IAC-only greeting.
+    flushPending();
     parser.feed(chunk);
   });
   raw.onClose(() => {

@@ -111,7 +111,7 @@ test("wrapTelnetSurface sends greeting and forwards clean bytes", () => {
   expect(resizes).toEqual([{ cols: 80, rows: 24 }]);
 });
 
-test("wrapTelnetSurface holds shell banner despite early client negotiate", async () => {
+test("wrapTelnetSurface holds shell banner until client negotiates", async () => {
   const rawChunks: Uint8Array[] = [];
   let rawOnData: ((b: Uint8Array) => void) | null = null;
   const raw: ByteSurface = {
@@ -140,41 +140,42 @@ test("wrapTelnetSurface holds shell banner despite early client negotiate", asyn
   // Still held — must not coalesce with the IAC greeting.
   expect(rawChunks).toHaveLength(1);
 
-  // Flynn often sends WILL/DO before its first TCPRcv — must NOT flush yet.
+  // Client DO/WILL reply means Flynn already TCPRcv'd the IAC alone.
   rawOnData!(new Uint8Array([IAC, DO, OPT_ECHO]));
-  expect(rawChunks).toHaveLength(1);
-
-  await Bun.sleep(TELNET_BANNER_HOLD_MS + 50);
   expect(rawChunks).toHaveLength(2);
   expect(Buffer.from(rawChunks[1]!).toString()).toBe("BusyBox ash\n$ ");
 });
 
-test("wrapTelnetSurface releases held banner after TELNET_BANNER_HOLD_MS", async () => {
-  const rawChunks: Uint8Array[] = [];
-  const raw: ByteSurface = {
-    onData() {},
-    onClose() {},
-    write(b) {
-      rawChunks.push(Uint8Array.from(b));
-    },
-    close() {},
-  };
-  const session = {
-    write() {},
-    onData() {},
-    resize() {},
-    kill() {},
-  } satisfies ShellSession;
+test(
+  "wrapTelnetSurface releases held banner after TELNET_BANNER_HOLD_MS",
+  async () => {
+    const rawChunks: Uint8Array[] = [];
+    const raw: ByteSurface = {
+      onData() {},
+      onClose() {},
+      write(b) {
+        rawChunks.push(Uint8Array.from(b));
+      },
+      close() {},
+    };
+    const session = {
+      write() {},
+      onData() {},
+      resize() {},
+      kill() {},
+    } satisfies ShellSession;
 
-  const wrapped = wrapTelnetSurface(raw, session);
-  wrapped.write(new TextEncoder().encode("ABC\n$ "));
-  expect(rawChunks).toHaveLength(1);
+    const wrapped = wrapTelnetSurface(raw, session);
+    wrapped.write(new TextEncoder().encode("ABC\n$ "));
+    expect(rawChunks).toHaveLength(1);
 
-  // Still held well before the timer fires.
-  await Bun.sleep(50);
-  expect(rawChunks).toHaveLength(1);
+    // Still held well before the fallback (client-reply is the fast path).
+    await Bun.sleep(50);
+    expect(rawChunks).toHaveLength(1);
 
-  await Bun.sleep(TELNET_BANNER_HOLD_MS);
-  expect(rawChunks).toHaveLength(2);
-  expect(Buffer.from(rawChunks[1]!).toString()).toBe("ABC\n$ ");
-});
+    await Bun.sleep(TELNET_BANNER_HOLD_MS);
+    expect(rawChunks).toHaveLength(2);
+    expect(Buffer.from(rawChunks[1]!).toString()).toBe("ABC\n$ ");
+  },
+  { timeout: TELNET_BANNER_HOLD_MS + 2000 },
+);

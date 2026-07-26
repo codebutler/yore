@@ -568,10 +568,17 @@ self.onmessage = async (e) => {
       // (with dma_autoinit) immediately reload dma_bytes_left. The guest's
       // IRQ handler has to run before another pull, or the same wave buffer
       // is re-transferred — XP UI clicks then play several times. Host
-      // messages are handled while the emulator is idle, so force a tick.
+      // messages are handled while the emulator is idle; run several quanta
+      // so the wave driver can pause the DSP (one main_loop is often not
+      // enough under a loaded XP guest).
       if (m.ev === "dac-request-data") {
         const core = emulator?.v86;
-        if (core?.idle) core.do_tick();
+        if (core) {
+          for (let i = 0; i < 4 && core.running && !core.stopping; i++) {
+            if (!core.idle) break;
+            core.do_tick();
+          }
+        }
       }
       break;
     case "vsock-in":

@@ -2245,7 +2245,7 @@
           "path": "js/vnet/host-socket.ts",
           "title": "host-socket",
           "blurb": "the shared \"pc host-socket\" seam for app runtimes (Wine's winsock, Executor's MacTCP .ipp, the terminal's curl, any p…",
-          "exports": ["classifyDest", "adaptByteStream"]
+          "exports": ["isLoopbackHost", "classifyDest", "adaptByteStream"]
         },
         {
           "path": "js/vnet/index.ts",
@@ -2278,6 +2278,7 @@
             "detachAll",
             "connSurface",
             "listServices",
+            "connectLocalService",
             "unregisterService",
             "resetServicesForTests"
           ]

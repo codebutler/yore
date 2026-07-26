@@ -171,6 +171,16 @@ next launch with no rebuild.
   Sessions listbox `SetWindowPos`). Guard with `ctx._inGetWindowRect` and
   fall through to the JS window record. Touches `lib/host-imports.js`.
 
+- **`z-run-slice-budget.patch`** — `host.js` `run()` executes the
+  interpreter in ≤100ms wall-clock chunks (500-step sub-slices) and invokes
+  optional `onSliceHeartbeat` between them, so a single heavy `WM_PAINT` can't
+  pin the worker past the shell's 4s freeze watchdog. Touches `host.js`.
+
+- **`z-yield-after-paint.patch`** — `GetMessageA` sets `$yield_flag` after
+  delivering a posted message or `WM_PAINT` (same as `WM_TIMER`), so a heavy
+  painter like PuTTY's terminal can't burn one `run()` slice past the shell's
+  4s freeze watchdog under software GL. Touches `src/09a5-handlers-window.wat`.
+
 - **`z-winsock-async-select.patch`** (PuTTY telnet dial) — makes a real
   winsock dial work for apps that `LoadLibrary`/`GetProcAddress` ws2_32
   (PuTTY 0.60) instead of linking the import table Wine already covers:

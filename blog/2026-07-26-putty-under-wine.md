@@ -82,6 +82,8 @@ PuTTY isn't on the upstream wine-assembly demo site, so it lives in
 
 ![PuTTY Configuration with Session panel under Wine](./assets/2026-07-26-putty-under-wine/session.png)
 
+![PuTTY telnet to 127.0.0.1 showing BusyBox ash](./assets/2026-07-26-putty-under-wine/session-shell.png)
+
 ## Shell-server: the gateway that wouldn't answer itself
 
 After rebase, main had landed Sharing → **Allow remote shell** (`js/shell-server/`:
@@ -162,6 +164,7 @@ window `127.0.0.1 - PuTTY`.
 7. **A stub that always returns success can be worse than unimplemented.**
    `DeleteMenu` → TRUE turned a cleanup loop into a hang.
 
-TreeView expand glyphs and CLIPCHILDREN paint still look a bit rough; the
-terminal paint/size can glitch under SwiftShader. Config UI is usable, dial
-reaches ash, and PuTTY is installable from the Wine catalog.
+TreeView expand glyphs and CLIPCHILDREN paint still look a bit rough, and the
+terminal client area can paint only half-width under SwiftShader — but the
+BusyBox banner and `$` prompt are real. Config UI is usable, dial reaches
+ash, and PuTTY is installable from the Wine catalog.

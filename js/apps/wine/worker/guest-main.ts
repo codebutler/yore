@@ -153,6 +153,8 @@ interface WineInstance {
   init(canvas?: unknown): Promise<void>;
   loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   run(stepsPerSlice?: number): void;
+  /** pc-local: host.js calls this between inner run chunks (freeze watchdog). */
+  onSliceHeartbeat?: () => void;
 }
 
 interface HostImports {
@@ -1146,6 +1148,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       if (dllConfigs.length) post({ type: "status", text: `Loading ${dllConfigs.length} DLL(s)…` });
       await w.loadDlls(dllConfigs);
 
+      // host.js budgets each step to ~100ms (z-run-slice-budget); also pulse a
+      // heartbeat between inner chunks so a single TextOut-heavy WM_PAINT can't
+      // starve the shell's freeze watchdog under software GL.
+      w.onSliceHeartbeat = () => post({ type: "heartbeat" });
       w.run();
       post({ type: "running" });
       post({ type: "status", text: `Starting ${msg.name}…` });

@@ -14,8 +14,11 @@ export type WineRunMode = "managed" | "native";
 
 /** Worker posts a heartbeat on this cadence while the run loop is alive. */
 export const HEARTBEAT_MS = 500;
-/** Main declares the guest unresponsive after this long without a beat. */
-export const WATCHDOG_TIMEOUT_MS = 4000;
+/** Main declares the guest unresponsive after this long without a beat.
+ *  8s (was 4s): PuTTY's first terminal paint under software GL can stall a
+ *  single host GDI call past the old budget even with sliced run(); false
+ *  "not responding" prompts were worse than a slightly slower hang detect. */
+export const WATCHDOG_TIMEOUT_MS = 8000;
 /** Grace the shell gives a graceful shutdown before terminate(). */
 export const SHUTDOWN_GRACE_MS = 1500;
 

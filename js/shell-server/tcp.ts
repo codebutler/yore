@@ -5,68 +5,85 @@
 //   telnet <gateway>
 // Wine's telnet.exe against the gateway works the same way.
 
-import { registerService, connSurface, type TcpConn } from "../vnet/services.ts";
+import { registerService, setServiceHandler, connSurface, type TcpConn } from "../vnet/services.ts";
 import { acceptConnection } from "./sessions.ts";
 import { TELNET_PORT, wrapTelnetSurface } from "./telnet.ts";
 import { getServingEnabledSync } from "./config.ts";
 
 let handle: { port: number; unregister: () => void } | null = null;
+/** True while startTelnetTcp has the live accept handler installed. */
+let active = false;
+
+function onTelnetConnection(conn: TcpConn): void {
+  if (!getServingEnabledSync() || !active) {
+    // Serving flipped off mid-flight — refuse.
+    try {
+      conn.readable.cancel();
+    } catch {
+      /* */
+    }
+    try {
+      conn.writable.getWriter().close();
+    } catch {
+      /* */
+    }
+    return;
+  }
+  const surface = connSurface(conn);
+  const port = TELNET_PORT;
+  acceptConnection({
+    surface,
+    transport: "telnet",
+    peer: `vnet:${port}`,
+    wrapSurface: (surf, session) => wrapTelnetSurface(surf, session),
+  }).catch((err) => {
+    console.warn("[shell-server] telnet accept failed:", err);
+    try {
+      surface.close();
+    } catch {
+      /* */
+    }
+  });
+}
 
 /**
  * Start listening on vnet :23 (idempotent). No-op if already registered.
  * The vnet stack attaches listeners when the LAN is up.
+ *
+ * stop→start rebinds the handler on the existing registration instead of
+ * opening a second lwIP listen (which stacked accept loops and doubled IAC
+ * greetings into Flynn's first TCPRcv).
  */
 export function startTelnetTcp(opts: { port?: number } = {}): void {
-  if (handle) return;
   const port = opts.port ?? TELNET_PORT;
+  if (handle && active) return;
+  active = true;
+  if (handle) {
+    // Re-enable after stopTelnetTcp without a second listen().
+    setServiceHandler(port, onTelnetConnection, "telnetd (pc shell)");
+    return;
+  }
   handle = registerService({
     port,
     label: "telnetd (pc shell)",
-    onConnection(conn: TcpConn) {
-      if (!getServingEnabledSync()) {
-        // Serving flipped off mid-flight — refuse.
-        try {
-          conn.readable.cancel();
-        } catch {
-          /* */
-        }
-        try {
-          conn.writable.getWriter().close();
-        } catch {
-          /* */
-        }
-        return;
-      }
-      const surface = connSurface(conn);
-      acceptConnection({
-        surface,
-        transport: "telnet",
-        peer: `vnet:${port}`,
-        wrapSurface: (surf, session) => wrapTelnetSurface(surf, session),
-      }).catch((err) => {
-        console.warn("[shell-server] telnet accept failed:", err);
-        try {
-          surface.close();
-        } catch {
-          /* */
-        }
-      });
-    },
+    onConnection: onTelnetConnection,
   });
 }
 
-/** Stop the :23 listener (idempotent). Active sessions are left alone —
- *  caller should kickAll() if a hard stop is wanted. */
+/** Stop accepting new :23 sessions (idempotent). Active sessions are left
+ *  alone — caller should kickAll() if a hard stop is wanted. Keeps the lwIP
+ *  listen registered so a later startTelnetTcp() can rebind without stacking
+ *  accept loops. */
 export function stopTelnetTcp(): void {
   if (!handle) return;
+  active = false;
   try {
-    handle.unregister();
+    setServiceHandler(handle.port, onTelnetConnection, "telnetd (pc shell, stopped)");
   } catch {
     /* */
   }
-  handle = null;
 }
 
 export function isTelnetListening(): boolean {
-  return !!handle;
+  return !!handle && active;
 }

@@ -107,9 +107,16 @@ async function startListener(stack: TcpStack, entry: ServiceEntry, gen: number) 
     try {
       for await (const conn of listener) {
         if (gen !== generation) return;
-        if (!services.has(entry.port)) continue; // unregistered — drop
+        // Dispatch via the LIVE map entry. After unregister + re-register on
+        // the same port, this loop's closed-over `entry` is stale — a has(port)
+        // check alone would keep calling the old onConnection (and a second
+        // listen() from re-register means two accept loops). Identity match
+        // drops conns on the orphaned listener; only the current entry's loop
+        // (or a replaced handler on the same entry) may dispatch.
+        const current = services.get(entry.port);
+        if (current !== entry) continue;
         try {
-          entry.onConnection(conn);
+          current.onConnection(conn);
         } catch (err) {
           console.warn(`vnet: service ${entry.label} connection handler threw:`, err);
         }
@@ -122,6 +129,24 @@ async function startListener(stack: TcpStack, entry: ServiceEntry, gen: number) 
       if (gen === generation) entry.listening = false;
     }
   })();
+}
+
+/**
+ * Replace the connection handler for an already-registered port without
+ * opening another lwIP listen. Used by telnetd/sshd stop→start so we don't
+ * stack accept loops on :23/:22 (unregister + registerService would).
+ */
+export function setServiceHandler(
+  port: number,
+  onConnection: (conn: TcpConn) => void,
+  label?: string,
+): void {
+  const existing = services.get(port);
+  if (!existing) {
+    throw new Error(`vnet service: no service registered on :${port}`);
+  }
+  existing.onConnection = onConnection;
+  if (label) existing.label = label;
 }
 
 /**

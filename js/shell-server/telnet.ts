@@ -169,6 +169,21 @@ export function createTelnetParser(hooks: TelnetParserHooks): {
 }
 
 /**
+ * How long to hold shell→wire bytes after the IAC greeting.
+ *
+ * Flynn's MacTCP client TCPRcvs whatever is queued. When IAC negotiation and
+ * the BusyBox banner share one segment, Flynn paints every other character of
+ * the banner (`uyo 13… ul-nsel(s)` instead of `BusyBox… built-in shell (ash)`).
+ *
+ * Releasing on the client's first byte is too early: Flynn often sends WILL/DO
+ * *before* its first TCPRcv, which flushes the banner onto the still-unread
+ * greeting and coalesces them again (`got=18` = 9 IAC + `\n\nBusyBox`). Hold
+ * for a fixed window after the greeting so ActiveOpen + first Rcv see IAC alone;
+ * the banner follows as a later segment (`got=9`, then `got≈68`).
+ */
+export const TELNET_BANNER_HOLD_MS = 500;
+
+/**
  * Wrap a raw TCP surface with telnet IAC filtering and send the greeting.
  * Shell-bound bytes are cleaned; NAWS updates session.resize.
  */
@@ -178,6 +193,24 @@ export function wrapTelnetSurface(raw: ByteSurface, session: ShellSession): Byte
     close: null as (() => void) | null,
   };
   let closed = false;
+
+  // Buffer ash output until the IAC greeting can stand alone on the wire.
+  let hold = true;
+  const pending: Uint8Array[] = [];
+  let holdTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const flushPending = () => {
+    if (!hold) return;
+    hold = false;
+    if (holdTimer !== null) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+    for (const chunk of pending) {
+      if (!closed) raw.write(escapeIac(chunk));
+    }
+    pending.length = 0;
+  };
 
   const parser = createTelnetParser({
     onData(bytes) {
@@ -195,15 +228,21 @@ export function wrapTelnetSurface(raw: ByteSurface, session: ShellSession): Byte
     },
   });
 
-  raw.onData((chunk) => parser.feed(chunk));
+  raw.onData((chunk) => {
+    // Do NOT flush on client bytes — Flynn negotiates before reading; that
+    // would coalesce the banner with the unread IAC greeting again.
+    parser.feed(chunk);
+  });
   raw.onClose(() => {
     if (closed) return;
     closed = true;
+    flushPending();
     listeners.close?.();
   });
 
-  // Offer our options immediately.
+  // Offer our options immediately (alone on the wire while `hold` is set).
   raw.write(telnetGreeting());
+  holdTimer = setTimeout(flushPending, TELNET_BANNER_HOLD_MS);
 
   return {
     onData(cb) {
@@ -214,12 +253,17 @@ export function wrapTelnetSurface(raw: ByteSurface, session: ShellSession): Byte
     },
     write(bytes) {
       if (closed) return;
+      if (hold) {
+        pending.push(bytes);
+        return;
+      }
       // Escape IAC in shell output so clients don't mis-parse 0xFF.
       raw.write(escapeIac(bytes));
     },
     close() {
       if (closed) return;
       closed = true;
+      flushPending();
       raw.close();
     },
   };

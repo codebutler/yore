@@ -171,6 +171,29 @@ next launch with no rebuild.
   Sessions listbox `SetWindowPos`). Guard with `ctx._inGetWindowRect` and
   fall through to the JS window record. Touches `lib/host-imports.js`.
 
+- **`z-winsock-async-select.patch`** (PuTTY telnet dial) — makes a real
+  winsock dial work for apps that `LoadLibrary`/`GetProcAddress` ws2_32
+  (PuTTY 0.60) instead of linking the import table Wine already covers:
+  1. `GetProcAddress` allowlists missing names (`htonl`/`ntohl`/`ntohs`/
+     `inet_ntoa`/`bind`/`WSAAsyncSelect`/…) and returns a soft-stub thunk
+     (`api_id=0xFFFF`) instead of NULL — without this, `try_connect` never
+     reaches `socket`/`connect`;
+  2. `$winsock_soft_stub` in `handle_fallback` implements those APIs
+     (byte-swap helpers, static `inet_ntoa` buffer, no-op `bind`, and a
+     real `WSAAsyncSelect` via new `host.sock_async_select`);
+  3. Successful `connect` posts `FD_CONNECT` + `FD_WRITE` through
+     `host.sock_post_event` (PuTTY only marks the session connected from
+     `WM_NETEVENT`);
+  4. `WSAGetLastError` reads `host_sock_last_error`; `DeleteMenu` returns
+     FALSE so PuTTY's `while (DeleteMenu(m, 0, MF_BYPOSITION));` can't
+     infinite-loop before `start_backend`.
+  Touches `src/{01-header,09a-handlers,09a6-handlers-crt}.wat`. Named
+  `z-*` so it applies after `winsock-wisp.patch` + `caret-stubs.patch`.
+  JS side: `js/apps/wine/worker/{guest-main,winsock,protocol}.ts` +
+  `wine-worker-shell.ts` (async-select registry, `sock-notify` for
+  `FD_READ`/`FD_CLOSE`, heartbeated CONNECT so ash spawn doesn't trip the
+  4s freeze watchdog).
+
 ## Refresh
 
 Run `bash fetch.sh` (re-downloads every file above from the live demo site).

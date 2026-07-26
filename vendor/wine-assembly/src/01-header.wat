@@ -419,6 +419,10 @@
   (import "host" "sock_ioctl" (func $host_sock_ioctl (param i32 i32 i32) (result i32)))
   (import "host" "sock_select" (func $host_sock_select (param i32 i32 i32 i32) (result i32)))
   (import "host" "sock_last_error" (func $host_sock_last_error (result i32)))
+  ;; pc-local (z-winsock-async-select.patch): WSAAsyncSelect interest registry.
+  (import "host" "sock_async_select" (func $host_sock_async_select (param i32 i32 i32 i32) (result i32)))
+  ;; Post a deferred FD_* event after sync connect (FD_CONNECT/FD_WRITE).
+  (import "host" "sock_post_event" (func $host_sock_post_event (param i32 i32 i32)))
 
   (import "host" "memory" (memory 2048 2048 shared))
   (export "memory" (memory 0))
@@ -820,6 +824,8 @@
   ;; gethostbyname returns a pointer into (winsock keeps per-thread static
   ;; storage; a single reused buffer matches that contract). 0 = not yet allocated.
   (global $winsock_hostent (mut i32) (i32.const 0))
+  ;; Static inet_ntoa output buffer (guest addr); "ddd.ddd.ddd.ddd\0" fits in 16.
+  (global $winsock_ntoa (mut i32) (i32.const 0))
 
   (global $free_list (mut i32) (i32.const 0))  ;; WASM-space head of free list (0 = empty)
   (global $fake_cmdline_addr (mut i32) (i32.const 0))

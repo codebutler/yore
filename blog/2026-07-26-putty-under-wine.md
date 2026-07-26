@@ -4,11 +4,11 @@ date: 2026-07-26
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-2bf7f4cc-81e1-4250-b1e2-fc6205e3390e
 pr: https://github.com/codebutler/pc/pull/770
-tags: [wine, putty, win32, wasm, dialogs]
+tags: [wine, putty, win32, wasm, dialogs, winsock, shell-server]
 summary: >
-  PuTTY 0.60's config dialog under Wine Assembly: MapDialogRect, CreateDialog
-  auto-show, a TreeView that finally posts TVN_SELCHANGED, and the
-  get_window_rect recursion that wedged the Saved Sessions listbox.
+  PuTTY 0.60 under Wine Assembly: config dialog (TreeView, CreateDialog
+  auto-show), loopback hostConnect to shell-server, and the WSAAsyncSelect
+  dial path that finally opens a live ash session.
 ---
 
 # Getting PuTTY to open under Wine Assembly
@@ -106,11 +106,37 @@ gateway IP, so `hostConnect("127.0.0.1", 23)` hits the same
 `connectLocalService` path. Type `127.0.0.1` in PuTTY the way you would on a
 real box; it means "this pc".
 
-PuTTY's `-telnet 10.0.2.1` path now gets past a pile of missing caret/IMM32
-stubs (`SetCaretPos`, `CreateCaret`, `ImmSetCompositionWindow`, …) into a
-terminal window titled "PuTTY", but it still never issues winsock
-`socket`/`connect` — so the session table stays empty. Config UI + hostConnect
-(including loopback) are green; finishing PuTTY's own dial is the next seam.
+## The dial that never dialed
+
+Caret/IMM32 soft-stubs got PuTTY into a terminal window titled "PuTTY". The
+session table stayed empty. Verbose tracing showed why: PuTTY **doesn't** link
+ws2_32's import table — it `LoadLibrary`/`GetProcAddress`s every socket call.
+Missing names (`htonl`, `ntohl`, `ntohs`, `inet_ntoa`, `bind`,
+`WSAAsyncSelect`, …) returned NULL, so `try_connect` never reached a real
+`socket`/`connect`.
+
+Wine's dispatch table can't easily grow those ordinals here (upstream gen
+tools aren't runnable in this tree), so GetProcAddress now allowlists the
+gaps and hands back a soft-stub thunk (`api_id=0xFFFF`). `handle_fallback`
+implements the byte-swap helpers, a static `inet_ntoa` buffer, no-op `bind`,
+and a real `WSAAsyncSelect` via new `host.sock_async_select` /
+`host.sock_post_event` imports. On sync connect success we post
+`FD_CONNECT` + `FD_WRITE` — PuTTY only marks the session connected from
+`WM_NETEVENT`. Main-thread `FD_READ`/`FD_CLOSE` ride `sock-notify` the other
+way.
+
+Two more footguns on the same path:
+
+- **`DeleteMenu` always returned TRUE**, so PuTTY's
+  `while (DeleteMenu(savedsess_menu, 0, MF_BYPOSITION));` infinite-looped
+  before `start_backend`. Return FALSE.
+- **`connect` parked without heartbeats.** Spawning ash on the shell-server
+  side can exceed the shell's 4s freeze watchdog. CONNECT now uses the same
+  deferred/heartbeated SAB wait as blocking `recv`.
+
+With Sharing → Allow remote shell + Internet uplink on,
+`putty.exe -telnet 127.0.0.1` opens a shell-server session and retitles the
+window `127.0.0.1 - PuTTY`.
 
 ## Lessons
 
@@ -127,6 +153,11 @@ terminal window titled "PuTTY", but it still never issues winsock
    circuit hostConnect; don't ask the stack to dial itself. And treat
    `127.0.0.1` / `localhost` as the gateway — never as WAN, never as the
    browser host's real loopback.
+6. **`GetProcAddress` NULL is a silent product bug.** Apps that resolve
+   winsock dynamically look "running" until you notice they never dial.
+7. **A stub that always returns success can be worse than unimplemented.**
+   `DeleteMenu` → TRUE turned a cleanup loop into a hang.
 
 TreeView expand glyphs and CLIPCHILDREN paint still look a bit rough; the
-Session panel is usable, and PuTTY is installable from the Wine catalog.
+terminal paint/size can glitch under SwiftShader. Config UI is usable, dial
+reaches ash, and PuTTY is installable from the Wine catalog.

@@ -8,6 +8,7 @@ import {
   INADDR_NONE,
   SOCK_OP,
   WSA,
+  FD,
   _encodeRequest,
   _decodeResponse,
   type NetBackend,
@@ -283,6 +284,21 @@ describe("servicer: connect / send / recv / close", () => {
     await round(sab, srv, { op: SOCK_OP.CONNECT, fd, a: 80, payload: enc.encode("h") });
     srv.closeAll();
     expect(net.streams[0].closed).toBe(true);
+  });
+
+  test("onSockEvent fires FD_READ then FD_CLOSE for WSAAsyncSelect", async () => {
+    const sab = createSockSab();
+    const net = fakeNet();
+    const events: Array<{ fd: number; event: number; err?: number }> = [];
+    const srv = createSockServicer(sab, net.backend, (fd, event, err) => {
+      events.push({ fd, event, err });
+    });
+    const fd = (await round(sab, srv, { op: SOCK_OP.SOCKET })).status;
+    await round(sab, srv, { op: SOCK_OP.CONNECT, fd, a: 80, payload: enc.encode("h") });
+    net.streams[0].push([9]);
+    expect(events.some((e) => e.fd === fd && e.event === FD.READ)).toBe(true);
+    net.streams[0].end(false);
+    expect(events.some((e) => e.fd === fd && e.event === FD.CLOSE && e.err === 0)).toBe(true);
   });
 });
 

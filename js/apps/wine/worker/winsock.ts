@@ -221,14 +221,16 @@ export class SyncSockClient {
 
   /** connect(fd, host, port). Optimistic: Wisp has no connect-ack, so success
    *  means the CONNECT stream was opened — an unreachable host surfaces later
-   *  as a reset on the first recv/send. Returns 0 or SOCKET_ERROR. */
+   *  as a reset on the first recv/send. Returns 0 or SOCKET_ERROR.
+   *  Uses a deferred (heartbeated) wait: hostConnect → shell-server ash spawn
+   *  can exceed the shell's 4s freeze watchdog if we park without beats. */
   connect(fd: number, host: string, port: number): number {
     const hostBytes = enc.encode(host.slice(0, this.capacity));
     this.ctrl[I_FD] = fd;
     this.ctrl[I_A] = port & 0xffff;
     this.data.set(hostBytes, 0);
     this.ctrl[I_LEN] = hostBytes.length;
-    this._round(SOCK_OP.CONNECT, 0);
+    this._round(SOCK_OP.CONNECT, /* deferred */ 1);
     const st = this.ctrl[I_STATUS];
     if (st < 0) {
       this.lastErr = -st;
@@ -341,7 +343,23 @@ export interface SockServicer {
   closeAll(): void;
 }
 
-export function createSockServicer(sab: SharedArrayBuffer, net: NetBackend): SockServicer {
+/** FD_* bits from winsock.h — posted to WSAAsyncSelect interested windows. */
+export const FD = {
+  READ: 0x01,
+  WRITE: 0x02,
+  OOB: 0x04,
+  ACCEPT: 0x08,
+  CONNECT: 0x10,
+  CLOSE: 0x20,
+} as const;
+
+export type SockEventNotify = (fd: number, event: number, err?: number) => void;
+
+export function createSockServicer(
+  sab: SharedArrayBuffer,
+  net: NetBackend,
+  onSockEvent?: SockEventNotify,
+): SockServicer {
   const { ctrl, data, capacity } = viewsOf(sab);
   const fds = new Map<number, FdState>();
   let nextFd = 1;
@@ -415,12 +433,16 @@ export function createSockServicer(sab: SharedArrayBuffer, net: NetBackend): Soc
             s.rx.push(b.slice());
             s.rxLen += b.length;
             wake(s);
+            // Notify after the first byte of a burst; PuTTY's FD_READ handler
+            // drains with recv() which may block for more via the SAB.
+            onSockEvent?.(fd, FD.READ);
           };
           stream.onClose = (error) => {
             s.closed = true;
             s.error = error;
             s.stream = null;
             wake(s);
+            onSockEvent?.(fd, FD.CLOSE, error ? WSA.ECONNRESET : 0);
           };
           return respondInt(0);
         } catch {

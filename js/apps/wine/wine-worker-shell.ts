@@ -1273,7 +1273,10 @@ export function createWineWorkerDriver(
       let netSab: SharedArrayBuffer | undefined;
       if (loadWanPrefs().enabled) {
         netSab = createSockSab();
-        netServicer = createSockServicer(netSab, makeHostBackend());
+        netServicer = createSockServicer(netSab, makeHostBackend(), (fd, event, err) => {
+          // FD_READ / FD_CLOSE from the async stream → guest WSAAsyncSelect.
+          post({ type: "sock-notify", fd, event, err });
+        });
       }
 
       // Native mode: the guest screen == the real pc desktop, kept in sync

@@ -209,6 +209,16 @@ export interface PickedFileMessage {
   bytes: Uint8Array | null;
 }
 
+/** Main→worker: a winsock FD_* event for WSAAsyncSelect (PuTTY WM_NETEVENT). */
+export interface SockNotifyMessage {
+  type: "sock-notify";
+  fd: number;
+  /** FD_READ=1, FD_WRITE=2, FD_CONNECT=0x10, FD_CLOSE=0x20, … */
+  event: number;
+  /** Winsock error in the high word of lParam (0 = none). */
+  err?: number;
+}
+
 export type MainToWorker =
   | BootMessage
   | CanvasMessage
@@ -222,7 +232,8 @@ export type MainToWorker =
   | AudioEndedMessage
   | AudioDecodedMessage
   | ClipboardHostMessage
-  | PickedFileMessage;
+  | PickedFileMessage
+  | SockNotifyMessage;
 
 // ── worker → main ──────────────────────────────────────────────────────────
 

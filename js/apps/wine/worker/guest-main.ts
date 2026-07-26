@@ -265,6 +265,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // Internet uplink was enabled at launch; the WAT's sock_* host imports (below)
   // are ALWAYS installed and fail cleanly when this is null. See winsock.ts.
   let sockClient: SyncSockClient | null = null;
+  /** WSAAsyncSelect interest: fd → {hwnd, msg, events}. */
+  const asyncSelect = new Map<number, { hwnd: number; msg: number; events: number }>();
+
+  function postSockEvent(fd: number, event: number, err = 0): void {
+    const reg = asyncSelect.get(fd);
+    if (!reg || !(reg.events & event)) return;
+    const ex = exports();
+    if (!ex?.post_message_q) return;
+    // lParam = (error << 16) | FD_*  (WSAGETSELECTEVENT / WSAGETSELECTERROR)
+    ex.post_message_q(reg.hwnd, reg.msg, fd, ((err & 0xffff) << 16) | (event & 0xffff));
+  }
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
 
@@ -502,6 +513,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
     im.host.sock_close = (fd: number): number => {
       sockClient?.close(fd);
+      asyncSelect.delete(fd);
       return 0;
     };
 
@@ -542,6 +554,22 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     };
 
     im.host.sock_last_error = (): number => (sockClient ? sockClient.lastError() : 0);
+
+    // WSAAsyncSelect(s, hWnd, wMsg, lEvent) — register interest; events=0 clears.
+    im.host.sock_async_select = (fd: number, hwnd: number, msg: number, events: number): number => {
+      if (!sockClient) return SOCKET_ERROR;
+      if (!events) {
+        asyncSelect.delete(fd);
+        return 0;
+      }
+      asyncSelect.set(fd, { hwnd: hwnd >>> 0, msg: msg >>> 0, events: events >>> 0 });
+      return 0;
+    };
+
+    // Post FD_* after a sync connect (called from WAT handle_connect).
+    im.host.sock_post_event = (fd: number, event: number, err: number): void => {
+      postSockEvent(fd, event >>> 0, err >>> 0);
+    };
 
     // select: poll each readfd (a closed socket counts readable so recv returns
     // EOF); writable sockets are always ready. Blocks up to the timeval (NULL =
@@ -1217,6 +1245,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // right after a cross-app copy sees the text without waiting a tick.
         clipHostText = normalizeNewlines(msg.text);
         syncClipboardOnce();
+        break;
+      case "sock-notify":
+        // Main-thread stream got data/close — deliver WM_NETEVENT to the guest.
+        postSockEvent(msg.fd, msg.event, msg.err ?? 0);
         break;
       case "debug-hang":
         // TEST ONLY: pin the event loop forever. Heartbeats stop because the

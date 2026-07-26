@@ -217,10 +217,15 @@
     ;; Copy name string
     (call $memcpy (i32.add (call $g2w (local.get $v)) (i32.const 2))
     (call $g2w (local.get $arg1)) (i32.add (local.get $tmp) (i32.const 1)))
-    ;; Look up api_id — if unknown (0xFFFF), return NULL instead of creating broken thunk
+    ;; Look up api_id — if unknown (0xFFFF), return NULL UNLESS the name is on
+    ;; the winsock soft-stub allowlist (PuTTY LoadLibrary/GetProcAddress's
+    ;; ws2_32; a NULL here means it never dials). Those get a thunk with
+    ;; api_id=0xFFFF so $handle_fallback can soft-implement them.
     (local.set $i (call $lookup_api_id (i32.add (call $g2w (local.get $v)) (i32.const 2))))
     (if (i32.eq (local.get $i) (i32.const 0xFFFF))
-      (then (br $gpa))) ;; return 0 — function not found
+      (then
+        (if (i32.eqz (call $winsock_gpa_allow (i32.add (call $g2w (local.get $v)) (i32.const 2))))
+          (then (br $gpa))))) ;; return 0 — function not found
     ;; Create thunk: store RVA and api_id at THUNK_BASE + num_thunks*8
     (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
     (i32.sub (local.get $v) (global.get $image_base)))
@@ -8119,10 +8124,12 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 656: DeleteMenu — STUB: unimplemented
+  ;; 656: DeleteMenu(hMenu, uPosition, uFlags) — 3 args stdcall.
+  ;; Return FALSE: we don't track per-item menu contents for deletion, and
+  ;; TRUE forever turns PuTTY's `while (DeleteMenu(m, 0, MF_BYPOSITION));`
+  ;; (clear saved-session submenu) into an infinite loop.
   (func $handle_DeleteMenu (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; DeleteMenu(hMenu, uPosition, uFlags) — return TRUE
-    (global.set $eax (i32.const 1))
+    (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
@@ -9237,9 +9244,16 @@
 
   ;; 928: connect(s, name, namelen) — 3 args stdcall. Host reads the sockaddr_in
   ;; (port + address) and opens the Wisp stream; returns 0 or SOCKET_ERROR.
+  ;; On success, post FD_CONNECT|FD_WRITE for WSAAsyncSelect (PuTTY sets
+  ;; `connected` only from WM_NETEVENT / FD_CONNECT — a sync connect alone
+  ;; leaves the session half-open).
   (func $handle_connect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (call $host_sock_connect
       (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
+    (if (i32.eqz (global.get $eax))
+      (then
+        (call $host_sock_post_event (local.get $arg0) (i32.const 0x10) (i32.const 0)) ;; FD_CONNECT
+        (call $host_sock_post_event (local.get $arg0) (i32.const 0x02) (i32.const 0)))) ;; FD_WRITE
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
@@ -9335,7 +9349,7 @@
 
   ;; 925: WSAGetLastError() — 0 args stdcall
   (func $handle_WSAGetLastError (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (global.set $eax (call $host_sock_last_error))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 

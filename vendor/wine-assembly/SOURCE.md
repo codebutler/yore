@@ -194,11 +194,15 @@ next launch with no rebuild.
      which wiped the dialog-ready userdata flag (`== 1`) so `WM_COMMAND`
      ignored Open/Cancel; also posts `WM_NULL` when `DF_END` is set so the
      stale `flags` local in the GetMessage loop wakes.
-  2. WAT EDIT never sent `EN_CHANGE` — typed Host Name painted but never
-     reached `cfg->host`, so Open only beeped (`cfg_launchable`).
+  2. WAT EDIT never sent `EN_CHANGE` on user edits — typed Host Name painted
+     but never reached `cfg->host`, so Open only beeped (`cfg_launchable`).
+     Notify on WM_CHAR / cut / paste / delete only — **not** `WM_SETTEXT`
+     (Win32 omits it; firing during PuTTY `dlg_refresh` reenters layout and
+     blanks the Session panel).
   3. TreeView: nested-if for `TVIF_TEXT` (aligned `psz` pointers are even —
-     `(i32.and psz …)` dropped parent labels); expand glyph is a plain `[-]`
-     via `frame_rect` instead of `draw_edge` (which looked like `"F"`).
+     `(i32.and psz …)` dropped parent labels / GETITEM copy-out); expand
+     glyph is a plain `[-]` via `frame_rect` instead of `draw_edge` (which
+     looked like `"F"`).
   Touches `src/{01-header,09a-handlers,09a7-handlers-dispatch,09c-help,
   09c2-treeview,09c3-controls}.wat`.
 

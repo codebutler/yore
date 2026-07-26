@@ -176,6 +176,15 @@ next launch with no rebuild.
   optional `onSliceHeartbeat` between them, so a single heavy `WM_PAINT` can't
   pin the worker past the shell's 4s freeze watchdog. Touches `host.js`.
 
+- **`z-putty-terminal-gdi.patch`** — PuTTY terminal half-width paint: (1)
+  `CreateFontA` was reading weight/italic/face from the wrong stack slots
+  (`face` @ `esp+52` was `iPitchAndFamily` / `FIXED_PITCH=1`), so Courier
+  never loaded and cells used proportional `sans-serif` spaces (~half width);
+  (2) `ExtTextOutA/W` ignored `ETO_OPAQUE` / `lpDx`, so backgrounds only
+  filled `measureText` width. Fixes offsets + new `host.gdi_ext_text_out`.
+  Touches `src/{01-header,09a-handlers,09a4-handlers-gdi}.wat`,
+  `lib/host-imports.js`.
+
 - **`z-yield-after-paint.patch`** — `GetMessageA` sets `$yield_flag` after
   delivering a posted message or `WM_PAINT` (same as `WM_TIMER`), so a heavy
   painter like PuTTY's terminal can't burn one `run()` slice past the shell's

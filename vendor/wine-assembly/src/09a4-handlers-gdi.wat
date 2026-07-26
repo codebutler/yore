@@ -243,14 +243,19 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
 
-  ;; 168: CreateFontA — 14 params on stack
+  ;; 168: CreateFontA — 14 params on stack (stdcall, esp → ret at entry):
+  ;;   +4 height, +8 width, +12 escapement, +16 orientation, +20 weight,
+  ;;   +24 italic, +28 underline, +32 strikeOut, +36 charset, +40 outPrec,
+  ;;   +44 clipPrec, +48 quality, +52 pitchAndFamily, +56 faceName.
+  ;; (Was reading weight@+16 / italic@+20 / face@+52 — pitchAndFamily=1
+  ;;  (FIXED_PITCH) became the face pointer, so Courier never loaded and
+  ;;  PuTTY's terminal fell back to proportional sans → half-width cells.)
   (func $handle_CreateFontA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; arg0=nHeight, esp+16=fnWeight, esp+20=bItalic, esp+52=lpszFace
     (global.set $eax (call $host_create_font
       (local.get $arg0)                                              ;; height
-      (call $gl32 (i32.add (global.get $esp) (i32.const 16)))       ;; weight
-      (call $gl32 (i32.add (global.get $esp) (i32.const 20)))       ;; italic
-      (call $g2w (call $gl32 (i32.add (global.get $esp) (i32.const 52)))) ;; faceName
+      (call $gl32 (i32.add (global.get $esp) (i32.const 20)))       ;; weight
+      (call $gl32 (i32.add (global.get $esp) (i32.const 24)))       ;; italic
+      (call $g2w (call $gl32 (i32.add (global.get $esp) (i32.const 56)))) ;; faceName
     ))
     (global.set $esp (i32.add (global.get $esp) (i32.const 60))) (return)
   )

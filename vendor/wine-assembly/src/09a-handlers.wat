@@ -4401,15 +4401,18 @@
   )
 
   ;; 364: ExtTextOutW(hdc, x, y, options, lprect, lpString, c, lpDx) — 8 args stdcall
-  ;; Delegates to gdi_text_out in wide mode; clipping rect and lpDx are ignored
-  ;; (matches ExtTextOutA behaviour — host reads UTF-16 LE directly).
+  ;; Honor ETO_OPAQUE / ETO_CLIPPED / lpDx (PuTTY terminal cell grid).
   (func $handle_ExtTextOutW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $lpString i32) (local $count i32)
+    (local $lpString i32) (local $count i32) (local $lpDx i32)
     (local.set $lpString (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; arg5
     (local.set $count    (call $gl32 (i32.add (global.get $esp) (i32.const 28)))) ;; arg6 (wchar count)
-    (global.set $eax (call $host_gdi_text_out
+    (local.set $lpDx     (call $gl32 (i32.add (global.get $esp) (i32.const 32)))) ;; arg7
+    (global.set $eax (call $host_gdi_ext_text_out
       (local.get $arg0) (local.get $arg1) (local.get $arg2)
-      (call $g2w (local.get $lpString)) (local.get $count) (i32.const 1)))
+      (local.get $arg3) ;; options
+      (if (result i32) (local.get $arg4) (then (call $g2w (local.get $arg4))) (else (i32.const 0)))
+      (call $g2w (local.get $lpString)) (local.get $count) (i32.const 1)
+      (if (result i32) (local.get $lpDx) (then (call $g2w (local.get $lpDx))) (else (i32.const 0)))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 36)))
   )
 
@@ -9499,14 +9502,18 @@
   )
 
   ;; 949: ExtTextOutA(hdc, x, y, options, lprect, lpString, c, lpDx) — 8 args stdcall
-  ;; Delegates to TextOut, ignoring clipping/spacing.
+  ;; Honor ETO_OPAQUE / ETO_CLIPPED / lpDx (same as ExtTextOutW).
   (func $handle_ExtTextOutA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $lpString i32) (local $count i32)
+    (local $lpString i32) (local $count i32) (local $lpDx i32)
     (local.set $lpString (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; arg5
     (local.set $count (call $gl32 (i32.add (global.get $esp) (i32.const 28))))    ;; arg6
-    (global.set $eax (call $host_gdi_text_out
+    (local.set $lpDx  (call $gl32 (i32.add (global.get $esp) (i32.const 32))))    ;; arg7
+    (global.set $eax (call $host_gdi_ext_text_out
       (local.get $arg0) (local.get $arg1) (local.get $arg2)
-      (call $g2w (local.get $lpString)) (local.get $count) (i32.const 0)))
+      (local.get $arg3) ;; options
+      (if (result i32) (local.get $arg4) (then (call $g2w (local.get $arg4))) (else (i32.const 0)))
+      (call $g2w (local.get $lpString)) (local.get $count) (i32.const 0)
+      (if (result i32) (local.get $lpDx) (then (call $g2w (local.get $lpDx))) (else (i32.const 0)))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 36))) ;; 8 args + ret
   )
 

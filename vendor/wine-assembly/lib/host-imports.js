@@ -4057,18 +4057,29 @@ function createHostImports(ctx) {
     gdi_get_window_org_y: (hdc) => _getDcState(hdc).winOrgY | 0,
 
     gdi_text_out: (hdc, x, y, textPtr, nCount, isWide) => {
+      return host.gdi_ext_text_out(hdc, x, y, 0, 0, textPtr, nCount, isWide, 0);
+    },
+
+    // ExtTextOutA/W — honors ETO_OPAQUE (0x2), ETO_CLIPPED (0x4), and lpDx[].
+    // PuTTY's terminal paints every cell run with ETO_OPAQUE|ETO_CLIPPED and an
+    // lpDx of font_width per glyph; ignoring those left blank cells at ~half
+    // proportional-space width and a gray unpainted right half.
+    gdi_ext_text_out: (hdc, x, y, options, rectPtr, textPtr, nCount, isWide, lpDxPtr) => {
       const mem = new Uint8Array(ctx.getMemory());
-      let text = '';
+      const dv = new DataView(ctx.getMemory());
+      const chars = [];
       if (isWide) {
-        const dv = new DataView(ctx.getMemory());
         for (let i = 0; i < nCount; i++) {
           const ch = dv.getUint16(textPtr + i * 2, true);
-          if (!ch) break;
-          text += String.fromCharCode(ch);
+          chars.push(ch ? String.fromCharCode(ch) : ' ');
         }
       } else {
-        for (let i = 0; i < nCount && mem[textPtr + i]; i++) text += String.fromCharCode(mem[textPtr + i]);
+        for (let i = 0; i < nCount; i++) {
+          const ch = mem[textPtr + i];
+          chars.push(ch ? String.fromCharCode(ch) : ' ');
+        }
       }
+      const text = chars.join('');
 
       const dc = _getDcState(hdc);
       const textColor = dc.textColor || 0;
@@ -4077,6 +4088,10 @@ function createHostImports(ctx) {
       const bkColor = dc.bkColor !== undefined ? dc.bkColor : 0xFFFFFF;
       const font = _resolveFont(hdc);
       const fontHeight = parseInt(font.match(/(\d+)px/)?.[1]) || 13;
+      const ETO_OPAQUE = 0x0002;
+      const ETO_CLIPPED = 0x0004;
+      const opaque = (options & ETO_OPAQUE) !== 0;
+      const clipped = (options & ETO_CLIPPED) !== 0 && rectPtr;
 
       // TA_* flags: horizontal (mask 6) → LEFT=0, RIGHT=2, CENTER=6;
       // vertical (mask 24) → TOP=0, BOTTOM=8, BASELINE=24.
@@ -4086,33 +4101,72 @@ function createHostImports(ctx) {
       const canvasAlign = hAlign === 2 ? 'right' : hAlign === 6 ? 'center' : 'left';
       const canvasBaseline = vAlign === 24 ? 'alphabetic' : vAlign === 8 ? 'bottom' : 'top';
 
-      const drawText = (c, dx, dy) => {
+      let rect = null;
+      if (rectPtr) {
+        rect = {
+          left: dv.getInt32(rectPtr, true),
+          top: dv.getInt32(rectPtr + 4, true),
+          right: dv.getInt32(rectPtr + 8, true),
+          bottom: dv.getInt32(rectPtr + 12, true),
+        };
+      }
+
+      const drawText = (c, dx, dy, ox, oy) => {
         c.font = font;
-        const tw = Math.round(c.measureText(text).width);
-        // Background rect must match the aligned glyph box, not a fixed top-left anchor.
-        let bgX = dx;
-        if (hAlign === 2) bgX = dx - tw;
-        else if (hAlign === 6) bgX = dx - (tw >> 1);
-        let bgY = dy;
-        if (vAlign === 8) bgY = dy - fontHeight;
-        else if (vAlign === 24) bgY = dy - Math.round(fontHeight * 0.8);
-        if (bkMode === 2) {
+        c.textAlign = 'left';
+        c.textBaseline = canvasBaseline;
+
+        // ETO_OPAQUE: fill the caller RECT (cell run) with bkColor — not the
+        // measured glyph box (spaces under a proportional font are half-width).
+        if (opaque && rect) {
           const br = bkColor & 0xFF, bg2 = (bkColor >> 8) & 0xFF, bb = (bkColor >> 16) & 0xFF;
           c.fillStyle = `rgb(${br},${bg2},${bb})`;
-          c.fillRect(bgX, bgY, tw, fontHeight);
+          c.fillRect(ox + rect.left, oy + rect.top,
+            Math.max(0, rect.right - rect.left), Math.max(0, rect.bottom - rect.top));
         }
+
+        if (clipped && rect) {
+          c.save();
+          c.beginPath();
+          c.rect(ox + rect.left, oy + rect.top,
+            Math.max(0, rect.right - rect.left), Math.max(0, rect.bottom - rect.top));
+          c.clip();
+        }
+
         c.fillStyle = `rgb(${r},${g},${b})`;
-        c.textAlign = canvasAlign;
-        c.textBaseline = canvasBaseline;
-        c.fillText(text, dx, dy);
-        c.textAlign = 'left';
+        if (lpDxPtr && chars.length) {
+          // Per-glyph advances (INT array) — terminal cell grid.
+          let cx = dx;
+          for (let i = 0; i < chars.length; i++) {
+            c.fillText(chars[i], cx, dy);
+            cx += dv.getInt32(lpDxPtr + i * 4, true);
+          }
+        } else {
+          // TextOut / ExtTextOut without lpDx: optional bkMode fill of glyph box.
+          const tw = Math.round(c.measureText(text).width);
+          let bgX = dx;
+          if (hAlign === 2) bgX = dx - tw;
+          else if (hAlign === 6) bgX = dx - (tw >> 1);
+          let bgY = dy;
+          if (vAlign === 8) bgY = dy - fontHeight;
+          else if (vAlign === 24) bgY = dy - Math.round(fontHeight * 0.8);
+          if (!opaque && bkMode === 2) {
+            const br = bkColor & 0xFF, bg2 = (bkColor >> 8) & 0xFF, bb = (bkColor >> 16) & 0xFF;
+            c.fillStyle = `rgb(${br},${bg2},${bb})`;
+            c.fillRect(bgX, bgY, tw, fontHeight);
+            c.fillStyle = `rgb(${r},${g},${b})`;
+          }
+          c.textAlign = canvasAlign;
+          c.fillText(text, dx, dy);
+          c.textAlign = 'left';
+        }
         c.textBaseline = 'alphabetic';
+        if (clipped && rect) c.restore();
       };
 
-      // Route every DC kind through the same resolver used by fills/blits.
-      // Explicit DC-table window handles are not hwnd+0x40000 encoded, so
-      // the old _isWindowDC gate silently skipped TextOut on real window DCs.
-      _drawWithClip(hdc, (target) => { drawText(target.ctx, target.ox + x, target.oy + y); });
+      _drawWithClip(hdc, (target) => {
+        drawText(target.ctx, target.ox + x, target.oy + y, target.ox, target.oy);
+      });
       return 1;
     },
 

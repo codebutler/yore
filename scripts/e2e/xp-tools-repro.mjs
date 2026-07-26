@@ -366,38 +366,39 @@ async function typeText(text) {
 }
 
 async function focusGuestCapture() {
+  // Empty desktop region (icons are top-left / top-right; taskbar is bottom).
   const canvas = page.locator('.tk-window[app="machines"] canvas').first();
   const box = await canvas.boundingBox();
   if (box) {
-    await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.6);
+    await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.72);
   } else {
-    await canvas.click({ position: { x: 400, y: 300 } });
+    await canvas.click({ position: { x: 280, y: 520 } });
   }
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(400);
 }
 
+/**
+ * Start→Run→type→Enter. Do NOT dismiss host modals mid-chord — that click
+ * closes the Start menu / Run dialog. Dismiss once up front, then only keys.
+ */
 async function guestRun(cmd) {
   await dismissHostModals();
   await unlockPointer();
   await dismissHostModals();
   await focusGuestCapture();
+  // One clean Start→Run chord (Ctrl+Esc, R).
   await page.keyboard.press("Control+Escape");
-  await page.waitForTimeout(900);
-  await dismissHostModals();
-  await focusGuestCapture();
-  await page.keyboard.press("Control+Escape");
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(1000);
   await page.keyboard.press("KeyR");
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(1400);
   await page.keyboard.press("Control+A");
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(150);
   await typeText(cmd);
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(250);
   await shot(`run-${cmd.slice(0, 28).replace(/[^A-Za-z0-9]+/g, "_")}`);
   await page.keyboard.press("Enter");
   log("guestRun", cmd);
-  await page.waitForTimeout(500);
-  await dismissHostModals();
+  await page.waitForTimeout(800);
 }
 
 // Insert Tools. Dismiss Network modal FIRST (it blocks clicks), then open the

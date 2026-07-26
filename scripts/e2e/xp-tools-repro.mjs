@@ -513,7 +513,9 @@ await shot("03-tools-inserted");
 // still never armed vmmouse absolute after reboot — ADDLOCAL=Mouse targets the
 // VMware PS/2 pointing device that speaks the backdoor protocol.
 log("silent mouse-only install…");
-const silentCmd = 'd:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
+// ALL minus SVGA (BSOD-prone under v86) — ensures Mouse is included; bare
+// ADDLOCAL=Mouse can leave the INF registered without the service started.
+const silentCmd = 'd:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=ALL REMOVE=SVGA,Hgfs"';
 let sawWizard = false;
 let installStarted = true; // silent path counts as started once Run submits
 let installFinished = false;
@@ -655,7 +657,7 @@ log("waiting for Tools/vmmouse to settle…");
 await page.waitForTimeout(90000);
 await shot("06-settled");
 
-// Verify vmmouse.sys landed (OCR a cmd /k dir window).
+// Verify vmmouse.sys + whether the driver is loaded (OCR cmd windows).
 log("verifying vmmouse.sys…");
 await guestRun("cmd /k dir C:\\WINDOWS\\system32\\drivers\\vmmouse.sys");
 await page.waitForTimeout(2500);
@@ -664,7 +666,21 @@ await page.waitForTimeout(2500);
   const text = ocrPng(p);
   log("vmcheck ocr", JSON.stringify(text.slice(0, 160)));
   if (/File Not Found|cannot find/i.test(text)) log("WARN: vmmouse.sys missing after install");
-  if (/vmmouse\.sys/i.test(text) && !/File Not Found/i.test(text)) log("vmmouse.sys present");
+  // tesseract often reads vmmouse.sys as unnouse-sys / unmouse.
+  if (/vmmouse\.sys|unnouse|unmouse/i.test(text) && !/File Not Found/i.test(text)) {
+    log("vmmouse.sys present on disk");
+  }
+  await page.keyboard.down("AltLeft");
+  await page.keyboard.press("F4");
+  await page.keyboard.up("AltLeft");
+}
+log("driverquery for vm*…");
+await guestRun("cmd /k driverquery | findstr /i vm");
+await page.waitForTimeout(3000);
+{
+  const p = await shot("06-driverquery");
+  const text = ocrPng(p);
+  log("driverquery ocr", JSON.stringify(text.slice(0, 200)));
   await page.keyboard.down("AltLeft");
   await page.keyboard.press("F4");
   await page.keyboard.up("AltLeft");
@@ -681,7 +697,6 @@ page.on("console", (m) => {
     log("console", t.slice(0, 200));
   }
 });
-await unlockPointer();
 await dismissHostModals();
 // Refresh vm box (window may have moved).
 vmBox = await page.evaluate(() => {
@@ -697,8 +712,12 @@ if (vmBox) {
   const cy = vmBox.y + 90;
   const cw = vmBox.width - 80;
   const ch = vmBox.height - 140;
-  // Hover + move for ~45s — absolute mode may arm after the first packets.
-  for (let round = 0; round < 15; round++) {
+  // Click once to arm relative capture — some XP vmmouse builds only flip to
+  // absolute after seeing PS/2 traffic. Then unlock and keep moving.
+  await page.mouse.click(cx + cw * 0.5, cy + ch * 0.5);
+  await page.waitForTimeout(400);
+  for (let round = 0; round < 20; round++) {
+    if (round === 3) await unlockPointer();
     for (const [fx, fy] of [
       [0.25, 0.25],
       [0.5, 0.5],
@@ -707,13 +726,14 @@ if (vmBox) {
       [0.4, 0.6],
     ]) {
       await page.mouse.move(cx + cw * fx, cy + ch * fy, { steps: 8 });
-      await page.waitForTimeout(120);
+      await page.waitForTimeout(100);
     }
     if (probeNotes.some((t) => /vmmouse absolute → true|abs\+/i.test(t))) {
       log("seamless armed at probe round", round);
       break;
     }
   }
+  await unlockPointer();
 }
 await shot("07-mouse-probe");
 const cursor = await page.evaluate(() => {

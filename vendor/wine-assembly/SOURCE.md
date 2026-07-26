@@ -186,6 +186,22 @@ next launch with no rebuild.
   `src/09a-handlers.wat`, `src/09c2-treeview.wat`, `lib/host-imports.js`,
   `lib/renderer-input.js`.
 
+- **`zzzz-putty-open-dialog.patch`** (PuTTY Open + Category tree) — three
+  gaps that left the config box looking broken and Open inert:
+  1. `Set/GetWindowLong` positive indices must be real `cbWndExtra` storage,
+     not aliases of `GWL_USERDATA`. PuTTY's `SaneDialogBox` zeroes
+     `BOXFLAGS`/`BOXRESULT` at `DLGWINDOWEXTRA+0/+4` after `CreateDialog`,
+     which wiped the dialog-ready userdata flag (`== 1`) so `WM_COMMAND`
+     ignored Open/Cancel; also posts `WM_NULL` when `DF_END` is set so the
+     stale `flags` local in the GetMessage loop wakes.
+  2. WAT EDIT never sent `EN_CHANGE` — typed Host Name painted but never
+     reached `cfg->host`, so Open only beeped (`cfg_launchable`).
+  3. TreeView: nested-if for `TVIF_TEXT` (aligned `psz` pointers are even —
+     `(i32.and psz …)` dropped parent labels); expand glyph is a plain `[-]`
+     via `frame_rect` instead of `draw_edge` (which looked like `"F"`).
+  Touches `src/{01-header,09a-handlers,09a7-handlers-dispatch,09c-help,
+  09c2-treeview,09c3-controls}.wat`.
+
 - **`get-window-rect-reentrancy.patch`** — `get_window_rect` for `WS_CHILD`
   called `wnd_window_screen_*`, which calls back into `get_window_rect` for
   top-levels; a child with `parent=0` (or any re-entrant walk) recursed

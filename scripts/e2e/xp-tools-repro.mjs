@@ -381,24 +381,29 @@ async function focusGuestCapture() {
 }
 
 /**
- * Start→Run→type→Enter. ONLY Ctrl+Esc,R (not also Win+R) — a second R types
- * into the Open field and produced `rd;\setup.exe`. ShiftLeft for ':' / MSI
- * props. Dismiss host Connect before Enter without clicking the guest.
+ * Open XP Run by clicking the guest Start button, then R. Ctrl+Esc is unreliable
+ * under pointer-lock (Escape is special-cased by Chromium). One R only — a
+ * second R types into the Open field.
  */
 async function guestRun(cmd) {
   await dismissHostModals();
   await unlockPointer();
   await dismissHostModals();
-  await focusGuestCapture();
-  await page.keyboard.press("Control+Escape");
-  await page.waitForTimeout(1000);
+  const canvas = page.locator('.tk-window[app="machines"] canvas').first();
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("no canvas box for guestRun");
+  // Click empty desktop first so the window has focus, then Start (bottom-left).
+  await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.55);
+  await page.waitForTimeout(400);
+  await unlockPointer();
+  await page.mouse.click(box.x + 36, box.y + box.height - 18);
+  await page.waitForTimeout(900);
+  await shot("run-after-start-click");
   await page.keyboard.press("KeyR");
-  await page.waitForTimeout(1400);
-  // Clear any leftover (do not type another R).
+  await page.waitForTimeout(1200);
+  await shot("run-after-r");
   await page.keyboard.press("Control+A");
-  await page.waitForTimeout(150);
-  await page.keyboard.press("Backspace");
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(120);
   await typeText(cmd);
   await page.waitForTimeout(300);
   await shot(`run-${cmd.slice(0, 28).replace(/[^A-Za-z0-9]+/g, "_")}`);
@@ -407,7 +412,7 @@ async function guestRun(cmd) {
   await page.waitForTimeout(150);
   await page.keyboard.press("Enter");
   log("guestRun", cmd);
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(2500);
   await shot(`run-after-enter-${cmd.slice(0, 16).replace(/[^A-Za-z0-9]+/g, "_")}`);
 }
 

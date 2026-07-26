@@ -164,6 +164,18 @@ next launch with no rebuild.
   PuTTY's telnet/SSH session window calls these on open. Touches
   `src/09a-handlers.wat`, `src/09a6-handlers-crt.wat`.
 
+- **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
+  `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
+  and tear down the telnet session. Sorted after `z-winsock-async-select`
+  (same `handle_fallback` site). Touches `src/09a6-handlers-crt.wat`.
+
+- **`zz-putty-keyboard.patch`** — stop tripling PuTTY keystrokes: (1) real
+  `TranslateMessage` posts `WM_CHAR` (shell no longer synthesizes it — see
+  `wine-worker-shell.ts`); (2) `ToAsciiEx` returns 0 on key-up scan bit;
+  (3) key `lParam` carries `KF_UP` / repeat so PuTTY's `TranslateKey` doesn't
+  treat KEYUP as another KEYDOWN. Touches `src/09a-handlers.wat`,
+  `src/09a5-handlers-window.wat`, `lib/renderer-input.js`.
+
 - **`get-window-rect-reentrancy.patch`** — `get_window_rect` for `WS_CHILD`
   called `wnd_window_screen_*`, which calls back into `get_window_rect` for
   top-levels; a child with `parent=0` (or any re-entrant walk) recursed

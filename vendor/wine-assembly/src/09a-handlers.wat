@@ -3696,10 +3696,17 @@
   ;; *lpChar. Returns 1 on success, 0 if no translation, -1 for dead keys.
   ;; Minimal: handle letters/digits with Shift, and a handful of punctuation
   ;; that SDL apps rely on (Space, Enter, Esc, Tab).
+  ;; uScanCode high bit (0x8000) = key-up — return 0 (PuTTY feeds KEYUP through
+  ;; the same TranslateKey/ToAsciiEx path; a char here triples every keystroke).
   (func $handle_ToAsciiEx
     (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $vk i32) (local $ks i32) (local $out i32) (local $shift i32) (local $ch i32)
     (local.set $vk (local.get $arg0))
+    (if (i32.and (local.get $arg1) (i32.const 0x8000))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
+        (return)))
     (local.set $ks (call $g2w (local.get $arg2)))
     (local.set $out (call $g2w (local.get $arg3)))
     (local.set $shift (i32.and (i32.load8_u (i32.add (local.get $ks) (i32.const 0x10))) (i32.const 0x80)))

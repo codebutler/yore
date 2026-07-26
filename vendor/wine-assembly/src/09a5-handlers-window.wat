@@ -1502,9 +1502,49 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 77: TranslateMessage(lpMsg) — translates virtual-key messages to char messages
-  ;; We handle keyboard input in the renderer, so this is a no-op that returns success
+  ;; 77: TranslateMessage(lpMsg) — KEYDOWN → post WM_CHAR (Win32 semantics).
+  ;; Previously a no-op; the JS shell synthesized WM_CHAR on every keydown instead.
+  ;; That triples input for apps like PuTTY 0.60 that skip TranslateMessage and
+  ;; call ToAsciiEx from WM_KEYDOWN themselves (KEYDOWN char + KEYUP char + WM_CHAR).
+  ;; Real TranslateMessage + no shell WM_CHAR: Notepad still gets chars; PuTTY gets one.
   (func $handle_TranslateMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $msg i32) (local $hwnd i32) (local $message i32) (local $wParam i32) (local $lParam i32)
+    (local $ch i32) (local $shift i32)
+    (local.set $msg (call $g2w (local.get $arg0)))
+    (if (local.get $msg)
+      (then
+        (local.set $hwnd (i32.load (local.get $msg)))
+        (local.set $message (i32.load offset=4 (local.get $msg)))
+        (local.set $wParam (i32.load offset=8 (local.get $msg)))
+        (local.set $lParam (i32.load offset=12 (local.get $msg)))
+        ;; WM_KEYDOWN=0x100 / WM_SYSKEYDOWN=0x104 only
+        (if (i32.or (i32.eq (local.get $message) (i32.const 0x0100))
+                     (i32.eq (local.get $message) (i32.const 0x0104)))
+          (then
+            (local.set $shift (i32.and (call $host_get_async_key_state (i32.const 0x10)) (i32.const 0x8000)))
+            (local.set $ch (i32.const 0))
+            (if (i32.and (i32.ge_u (local.get $wParam) (i32.const 0x41)) (i32.le_u (local.get $wParam) (i32.const 0x5A)))
+              (then (local.set $ch
+                (select (local.get $wParam) (i32.add (local.get $wParam) (i32.const 0x20)) (local.get $shift)))))
+            (if (i32.eqz (local.get $ch))
+              (then (if (i32.and (i32.ge_u (local.get $wParam) (i32.const 0x30)) (i32.le_u (local.get $wParam) (i32.const 0x39)))
+                (then (if (i32.eqz (local.get $shift))
+                  (then (local.set $ch (local.get $wParam))))))))
+            (if (i32.eqz (local.get $ch))
+              (then
+                (if (i32.eq (local.get $wParam) (i32.const 0x20)) (then (local.set $ch (i32.const 0x20))))
+                (if (i32.eq (local.get $wParam) (i32.const 0x0D)) (then (local.set $ch (i32.const 0x0D))))
+                (if (i32.eq (local.get $wParam) (i32.const 0x1B)) (then (local.set $ch (i32.const 0x1B))))
+                (if (i32.eq (local.get $wParam) (i32.const 0x09)) (then (local.set $ch (i32.const 0x09))))
+                (if (i32.eq (local.get $wParam) (i32.const 0x08)) (then (local.set $ch (i32.const 0x08))))))
+            (if (local.get $ch)
+              (then
+                (drop (call $post_queue_push
+                  (local.get $hwnd)
+                  (select (i32.const 0x0106) (i32.const 0x0102)
+                    (i32.eq (local.get $message) (i32.const 0x0104)))
+                  (local.get $ch)
+                  (local.get $lParam)))))))))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )

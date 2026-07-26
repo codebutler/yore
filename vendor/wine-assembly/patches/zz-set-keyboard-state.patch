@@ -1,0 +1,20 @@
+diff --git a/vendor/wine-assembly/src/09a6-handlers-crt.wat b/vendor/wine-assembly/src/09a6-handlers-crt.wat
+index 28969186..8ac961a7 100644
+--- a/vendor/wine-assembly/src/09a6-handlers-crt.wat
++++ b/vendor/wine-assembly/src/09a6-handlers-crt.wat
+@@ -458,6 +458,15 @@
+         (global.set $eax (i32.const 500))
+         (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+         (return)))
++    ;; SetKeyboardState(lpKeyState[256]) → BOOL — 1 arg.
++    ;; PuTTY writes its key-state snapshot here before ToAscii; we don't keep
++    ;; a host-side table (GetKeyboardState still reads live async keys), but
++    ;; must accept the call — crashing kills the telnet session on first key.
++    (if (i32.eq (local.get $h) (i32.const 0xc5a870af))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
+     ;; ── Winsock soft stubs (PuTTY GetProcAddress path) ─────────────
+     ;; Args still sit on the guest stack; read them, then stdcall-clean.
+     (if (call $winsock_soft_stub (local.get $h))

@@ -951,8 +951,9 @@ function installInputHandlers(R) {
         this.invalidate(editTarget);
         const parentWin = this._findParentWindow(editTarget);
         if (parentWin) this.invalidate(parentWin.hwnd);
+        // lParam: repeat=1. Apps (PuTTY) read HIWORD for KF_UP / scan.
         this.inputQueue.push({
-          type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 0,
+          type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 1,
         });
         return;
       }
@@ -961,12 +962,15 @@ function installInputHandlers(R) {
     if (vkCode === 16) this._shiftDown = true;
     else if (vkCode === 17) this._ctrlDown = true;
     this.inputQueue.push({
-      type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 0,
+      type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 1,
     });
   }
 
   P.handleKeyUp = function(vkCode) {
-    if (this._asyncKeys) this._asyncKeys[vkCode & 0xFF] = false;
+    // Do NOT clear _asyncKeys here — DOM keyup often arrives before the guest
+    // has dispatched the matching WM_KEYDOWN (Playwright / fast typists).
+    // checkInput clears the bit when WM_KEYUP is delivered, so GetKeyboardState
+    // / ToAsciiEx still see Shift during the KEYDOWN they pair with.
     if (vkCode === 16) this._shiftDown = false;
     if (vkCode === 17) this._ctrlDown = false;
     if (vkCode === 18) {
@@ -977,8 +981,9 @@ function installInputHandlers(R) {
         this._altTapped = false;
       }
     }
+    // bit 30 = previous down, bit 31 = transition up (KF_UP in HIWORD).
     this.inputQueue.push({
-      type: 'key', hwnd: 0, msg: 0x0101, wParam: vkCode, lParam: 0,
+      type: 'key', hwnd: 0, msg: 0x0101, wParam: vkCode, lParam: 0xC0000001,
     });
   }
 

@@ -164,7 +164,11 @@ window `127.0.0.1 - PuTTY`.
 7. **A stub that always returns success can be worse than unimplemented.**
    `DeleteMenu` → TRUE turned a cleanup loop into a hang.
 
-TreeView expand glyphs still look a bit rough. The half-width terminal was
-`CreateFontA` reading the face name from `iPitchAndFamily` (so Courier never
-loaded) plus `ExtTextOut` ignoring `ETO_OPAQUE`/`lpDx` — fixed. Config UI is
-usable, dial reaches ash, and PuTTY is installable from the Wine catalog.
+Typing used to crash on unimplemented `SetKeyboardState`, then (once stubbed)
+triple every keystroke: PuTTY translates chars itself from `WM_KEYDOWN` via
+`ToAsciiEx`, our stub also returned a char on `WM_KEYUP` (`lParam` never set
+`KF_UP`), and the shell synthesized an extra `WM_CHAR`. Fix: soft-stub
+`SetKeyboardState`, real `TranslateMessage`, key-up-aware `ToAsciiEx`/`lParam`,
+and no shell-side `WM_CHAR`. TreeView expand glyphs still look a bit rough.
+Config UI is usable, dial reaches ash, typing works, and PuTTY is installable
+from the Wine catalog.

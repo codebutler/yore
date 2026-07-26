@@ -113,8 +113,8 @@ const BASE_ARGS = [...BASE_ARGS_HEAD, ...USB_TABLET_ARGS, ...BASE_ARGS_TAIL];
 // usb-tablet`). The gallery's Windows XP image was prepared under v86 —
 // which emulates NO USB controller — so its XP install can't complete USB
 // enumeration here: every boot pops "Found New Hardware: Universal Serial
-// Bus (USB) Controller" (re-detected each session, since lazy-media writes
-// land in a temporary snapshot overlay) and the tablet never binds, leaving
+// Bus (USB) Controller" (re-detected each cold boot without a disk overlay)
+// and the tablet never binds, leaving
 // the absolute input path with no consumer — a completely dead mouse. Its
 // PS/2 IntelliMouse works (verified by driving v86's bus directly and via
 // the pointer-lock path under qemu), so relative capture is the reliable
@@ -141,8 +141,9 @@ const MEDIA_ARGS: Record<string, string[]> = {
 // Lazy (part-streamed) variants: the MEMFS file is a lazy view fetching
 // 256KB–1MB parts on demand (qemu-worker's createLazyPartsFile). HDA is
 // writable — dirties are journaled in the worker and flushed to the VM's
-// CBHD overlay on power-off (VirtualBox-style; shared base stays pristine).
-// No snapshot=on: that temp qcow2 was session-only and discarded guest writes.
+// CBHD overlay (autosave / power-off / pagehide; VirtualBox-style; shared
+// base stays pristine). No snapshot=on: that temp qcow2 was session-only
+// and discarded guest writes.
 // A cdrom is read-only by nature.
 const LAZY_MEDIA_ARGS: Record<string, string[]> = {
   hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk", "-boot", "c"],

@@ -18,7 +18,9 @@ The main window lists the machines you have. From the toolbar you can:
   restoring the pristine shared base image.
 - **Start** — boot the selected machine.
 - **Power Off** — stop a running machine, flush its hard disk, and save
-  its state for next time.
+  its state for next time. The hard disk is also flushed periodically
+  while the machine is running (and again if you reload or close the
+  browser tab), so guest writes survive without an explicit Power Off.
 - **Remove** — delete a machine (disk overlay and saved state included)
   from `/Home/Library/Machines/vms`.
 - **Images** — see the OS disk images downloaded to this computer, with
@@ -144,8 +146,9 @@ pcctl clipget           # read the desktop clipboard  (desktop → guest)
 ```
 
 Guest disk writes persist in the machine's hard-disk overlay (there's no
-RAM snapshot — Power Off flushes the rootfs COW sectors). Reset Hard Disk
-in Settings restores the pristine busybox image.
+RAM snapshot — the rootfs COW sectors flush on the same autosave / Power
+Off / tab-close path as other machines). Reset Hard Disk in Settings
+restores the pristine busybox image.
 
 ## Disk images
 
@@ -161,8 +164,9 @@ the same OS image reads the same base file under
 `/Home/Library/Machines/<id>/disk.img`. Guest writes go into a **per-machine
 sparse overlay** (`vms/<id>/disks/hda`), so installing software or saving
 files inside one machine does not dirty the shared image or other
-machines. Power Off flushes that overlay; **Reset Hard Disk** in Settings
-deletes it. The toolbar's **Images** button lists downloaded bases;
+machines. The overlay is flushed while the machine runs (every ~30s), on
+Power Off, and when the browser tab reloads or closes; **Reset Hard Disk**
+in Settings deletes it. The toolbar's **Images** button lists downloaded bases;
 deleting an image's folder there (or Remove in the Images list) uninstalls
 the shared base (machines that used it will offer to download again).
 

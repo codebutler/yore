@@ -5626,9 +5626,17 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))) ;; 3 args stdcall
   )
 
-  ;; 459: GetCaretPos — STUB: unimplemented
+  ;; 459: GetCaretPos(lpPoint) → BOOL — 1 arg stdcall.
+  ;; Soft caret: no real blink position; report (0,0).
   (func $handle_GetCaretPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $wa i32)
+    (if (local.get $arg0)
+      (then
+        (local.set $wa (call $g2w (local.get $arg0)))
+        (i32.store (local.get $wa) (i32.const 0))
+        (i32.store offset=4 (local.get $wa) (i32.const 0))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 460: GetUpdateRect(hwnd, lpRect, bErase) — writes updateRgn bbox if present;

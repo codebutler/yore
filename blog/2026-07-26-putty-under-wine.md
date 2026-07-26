@@ -82,6 +82,29 @@ PuTTY isn't on the upstream wine-assembly demo site, so it lives in
 
 ![PuTTY Configuration with Session panel under Wine](./assets/2026-07-26-putty-under-wine/session.png)
 
+## Shell-server: the gateway that wouldn't answer itself
+
+After rebase, main had landed Sharing → **Allow remote shell** (`js/shell-server/`:
+vnet `:23` telnetd + `:22` sshd). Wine apps are supposed to dial the gateway
+the same way ash does — `hostConnect("10.0.2.1", 23)`.
+
+That call hung forever in Chromium. Wine/ash sockets originate **as** the
+gateway; lwIP won't complete a TCP handshake to its own address (the same
+class of bug as DNS-to-own-IP). Guests with a real DHCP lease reach
+`registerService` listeners fine; hostConnect could not.
+
+The fix is a short-circuit in `hostConnect`: when the destination is the
+gateway IP, pair two `TransformStream`s and call the service's `onConnection`
+directly (`connectLocalService`). No lwIP loopback required. With that,
+Sharing → Allow remote shell + Internet uplink on, `hostConnect` gets the
+telnet IAC greeting and an ash session shows up in the shell-server table.
+
+PuTTY's `-telnet 10.0.2.1` path now gets past a pile of missing caret/IMM32
+stubs (`SetCaretPos`, `CreateCaret`, `ImmSetCompositionWindow`, …) into a
+terminal window titled "PuTTY", but it still never issues winsock
+`socket`/`connect` — so the session table stays empty. Config UI + hostConnect
+are green; finishing PuTTY's own dial is the next seam.
+
 ## Lessons
 
 1. **Visibility is a style bit, not just a host flag.** Flipping JS `visible`
@@ -93,6 +116,8 @@ PuTTY isn't on the upstream wine-assembly demo site, so it lives in
    turns into an infinite recursion that looks like a wedged guest.
 4. **Memory maps lie until you check overlaps.** `0x9000` looked free until
    Control Table ate the TreeView.
+5. **pc talking to its own gateway services can't go through lwIP.** Short-
+   circuit hostConnect; don't ask the stack to dial itself.
 
 TreeView expand glyphs and CLIPCHILDREN paint still look a bit rough; the
 Session panel is usable, and PuTTY is installable from the Wine catalog.

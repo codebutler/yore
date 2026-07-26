@@ -154,6 +154,16 @@ next launch with no rebuild.
   `.slice()` first (same pattern as winsock cstr). Without this, TreeView
   `TextOut` during paint throws and leaves blank labels.
 
+- **`caret-stubs.patch`** (PuTTY terminal window) — soft-stubs USER32 caret
+  + IMM32 APIs that aren't in `api_table.json` yet (`CreateCaret` /
+  `DestroyCaret` / `ShowCaret` / `HideCaret` / `SetCaretPos` /
+  `GetCaretBlinkTime` / `ImmSetCompositionWindow` /
+  `ImmSetCompositionFontA` / `ImmGetCompositionString*` / `ImmNotifyIME` /
+  `TranslateCharsetInfo` / `GetDoubleClickTime` via `handle_fallback`
+  name-hash match) and implements `GetCaretPos` (was `crash_unimplemented`).
+  PuTTY's telnet/SSH session window calls these on open. Touches
+  `src/09a-handlers.wat`, `src/09a6-handlers-crt.wat`.
+
 - **`get-window-rect-reentrancy.patch`** — `get_window_rect` for `WS_CHILD`
   called `wnd_window_screen_*`, which calls back into `get_window_rect` for
   top-levels; a child with `parent=0` (or any re-entrant walk) recursed

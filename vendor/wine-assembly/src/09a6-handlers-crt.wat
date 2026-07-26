@@ -377,8 +377,87 @@
     (call $bsearch_probe)
   )
 
-  ;; fallback: unknown API — crash with full details
+  ;; fallback: unknown API — crash with full details.
+  ;; Soft-stub a few USER32 caret APIs PuTTY (and other terminals) need that
+  ;; aren't in api_table.json yet. Match by FNV-1a of the import name
+  ;; ($hash_api_name); stdcall ret+args cleanup matches each signature.
   (func $handle_fallback (param $name_ptr i32) (param $api_id i32)
+    (local $h i32)
+    (local.set $h (call $hash_api_name (local.get $name_ptr)))
+    ;; SetCaretPos(x, y) → BOOL — 2 args
+    (if (i32.eq (local.get $h) (i32.const 0x843e7db8))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; CreateCaret(hwnd, bitmap, w, h) → BOOL — 4 args
+    (if (i32.eq (local.get $h) (i32.const 0x507df8f0))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    ;; DestroyCaret() → BOOL — 0 args
+    (if (i32.eq (local.get $h) (i32.const 0xac736ba8))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
+    ;; HideCaret(hwnd) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0xa861c4e0))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; ShowCaret(hwnd) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0xc12b5c03))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; GetCaretBlinkTime() → UINT — 0 args (default ~530ms)
+    (if (i32.eq (local.get $h) (i32.const 0x2ff1d0c5))
+      (then
+        (global.set $eax (i32.const 530))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
+    ;; ImmSetCompositionWindow(hIMC, lpCompForm) → BOOL — 2 args (no IME)
+    (if (i32.eq (local.get $h) (i32.const 0x36926b84))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; ImmSetCompositionFontA(hIMC, lf) → BOOL — 2 args
+    (if (i32.eq (local.get $h) (i32.const 0x30fe0dac))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; ImmGetCompositionStringW/A(hIMC, index, buf, len) → LONG — 4 args (no data)
+    (if (i32.or
+          (i32.eq (local.get $h) (i32.const 0x2a3e782e))
+          (i32.eq (local.get $h) (i32.const 0x1c3e6224)))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    ;; ImmNotifyIME(hIMC, action, index, value) → BOOL — 4 args
+    (if (i32.eq (local.get $h) (i32.const 0x86f52f68))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    ;; TranslateCharsetInfo(lpSrc, lpCs, flags) → BOOL — 3 args
+    (if (i32.eq (local.get $h) (i32.const 0x90a27f7f))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
+    ;; GetDoubleClickTime() → UINT — 0 args (default 500ms)
+    (if (i32.eq (local.get $h) (i32.const 0x7e49f02b))
+      (then
+        (global.set $eax (i32.const 500))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
     (call $host_log_i32 (local.get $api_id))
     (call $host_crash_unimplemented
       (local.get $name_ptr)

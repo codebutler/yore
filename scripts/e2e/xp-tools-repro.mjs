@@ -478,38 +478,43 @@ if (!inserted) throw new Error("could not click Insert VMware Tools");
 }
 await shot("03-tools-inserted");
 
-// Interactive Custom / mouse-only (help.md). Keys only once pointer-locked —
-// re-clicking steals MSI focus (Welcome stuck for 20 steps in prior runs).
-log("interactive Custom install (keys only, no re-click)…");
+// Interactive Custom install (help.md). Keys only once pointer-locked —
+// re-clicking steals MSI focus. After Install starts, STOP sending Alt+N /
+// Enter (those hit Cancel on the Installing page and abort the copy).
+log("interactive Custom install (keys only; idle while Installing)…");
 const silentCmd = 'd:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
 await guestRun("d:\\setup.exe");
 let sawWizard = false;
-// Wait out "Preparing…" before sending keys at Welcome.
-for (let w = 0; w < 10; w++) {
+let installStarted = false;
+let installFinished = false;
+// Wait out "Preparing…" before Welcome keys.
+for (let w = 0; w < 12; w++) {
   await page.waitForTimeout(2500);
   await dismissHostModals();
   await ensureGuestKeys();
   const p = await shot(`04-prep-${String(w).padStart(2, "0")}`);
   const st = await canvasStats();
   log(`prep ${w} luma=${st.meanLuma.toFixed(1)} black=${st.blackFrac.toFixed(3)}`);
-  // Preparing dialog is small (higher desktop blue visible); Welcome is a large
-  // light gray wizard — meanLuma rises once it paints.
-  if (w >= 2 && st.meanLuma > 100 && st.blackFrac < 0.12) break;
+  // Welcome wizard paints a large light-gray panel (~125 luma). Preparing is
+  // a small dialog (~100) — don't break early or Enter is spent on Preparing.
+  if (w >= 4 && st.meanLuma > 118 && st.blackFrac < 0.12) break;
 }
-for (let step = 0; step < 18; step++) {
+// Advance Welcome → License → Custom → Ready → Install, then WAIT.
+const advance = ["welcome", "license", "custom", "ready", "install"];
+for (let step = 0; step < advance.length; step++) {
   await dismissHostModals();
-  const p = await shot(`04-wiz-${String(step).padStart(2, "0")}`);
+  const p = await shot(`04-adv-${advance[step]}`);
   const st = await canvasStats();
   const pageSt = pngStats(p);
   log(
-    `wiz ${step} blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
+    `adv ${advance[step]} blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
   );
   if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
     copyFileSync(p, `${OUT}/BSOD-install.png`);
     throw new Error("BSOD during Tools install");
   }
   if (st.meanLuma > 90 && st.blackFrac < 0.2) sawWizard = true;
-  await ensureGuestKeys(); // no-op once locked — must not click
+  await ensureGuestKeys();
   if (step === 0) {
     await page.keyboard.press("Enter"); // Welcome → Next
   } else if (step === 1) {
@@ -522,53 +527,90 @@ for (let step = 0; step < 18; step++) {
     await altKey("S");
     await page.waitForTimeout(400);
     await altKey("N");
-  } else if (step >= 3 && step <= 12) {
-    // Custom feature tree: try to disable everything except Mouse via keys is
-    // hard; accept defaults then Install. Alt+I on Ready to Install.
-    await altKey(step === 8 ? "I" : "N");
-    await page.waitForTimeout(100);
+  } else if (step === 3) {
+    // Ready / feature tree: Next then Install.
+    await altKey("N");
+    await page.waitForTimeout(600);
+    await altKey("I");
+    await page.waitForTimeout(200);
     await page.keyboard.press("Enter");
+    installStarted = true;
   } else {
+    await altKey("I");
     await page.keyboard.press("Enter");
-    await altKey("F");
+    installStarted = true;
   }
-  await page.waitForTimeout(4500);
+  await page.waitForTimeout(3500);
 }
-await shot("05-wiz-done");
-log("sawWizard", sawWizard);
+await shot("04-installing");
+log("sawWizard", sawWizard, "installStarted", installStarted);
 
-// If the GUI path stalled, try silent mouse-only (no second GUI). Close any
-// leftover wizard first so setup.exe isn't blocked by an existing instance.
-log("silent mouse-only fallback…");
-await ensureGuestKeys();
-await altKey("F"); // Finish if done
-await page.keyboard.down("AltLeft");
-await page.keyboard.press("F4");
-await page.keyboard.up("AltLeft");
-await page.waitForTimeout(800);
-await guestRun(silentCmd);
-for (let i = 0; i < 36; i++) {
+// Wait for copy/driver phase. Sending Enter while Installing can activate
+// Cancel if it has focus — stay silent for several minutes, then only Finish.
+log("waiting for install to finish (keys silenced until late)…");
+for (let i = 0; i < 72; i++) {
   await page.waitForTimeout(5000);
   await dismissHostModals();
-  await ensureGuestKeys();
-  if (i % 4 === 3) {
-    const p = await shot(`05-silent-${String(i).padStart(2, "0")}`);
+  // Do not click; keep lock. No keystrokes until install has had time to run.
+  if (!(await guestKeysActive())) await ensureGuestKeys();
+  if (i % 3 === 2) {
+    const p = await shot(`05-inst-${String(i).padStart(2, "0")}`);
     const st = await canvasStats();
     const pageSt = pngStats(p);
     log(
-      `silent +${(i + 1) * 5}s blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
+      `inst +${(i + 1) * 5}s blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
     );
     if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
-      copyFileSync(p, `${OUT}/BSOD-silent.png`);
-      throw new Error("BSOD during silent Tools install");
+      copyFileSync(p, `${OUT}/BSOD-install.png`);
+      throw new Error("BSOD during Tools install");
     }
-    if (i >= 11) {
+    // After ~2.5 min: Enter dismisses Cancel-confirm (No default) or Finish.
+    // Still never Alt+N / Alt+C.
+    if (i >= 30) {
       await page.keyboard.press("Enter");
+      await page.waitForTimeout(200);
       await altKey("F");
+    }
+    // Desktop-only (wizard gone) after a long install ≈ done.
+    if (i >= 24 && st.meanLuma > 90 && st.meanLuma < 115 && st.blackFrac < 0.05) {
+      installFinished = true;
+      log("install heuristic: wizard likely gone");
+      break;
     }
   }
 }
-await shot("05-silent-done");
+await shot("05-inst-done");
+log("installFinished", installFinished);
+
+// Silent only if the GUI path never clearly started Installing.
+if (!installStarted) {
+  log("silent mouse-only fallback (GUI never reached Install)…");
+  await guestRun(silentCmd);
+  for (let i = 0; i < 36; i++) {
+    await page.waitForTimeout(5000);
+    await dismissHostModals();
+    await ensureGuestKeys();
+    if (i % 4 === 3) {
+      const p = await shot(`05-silent-${String(i).padStart(2, "0")}`);
+      const st = await canvasStats();
+      const pageSt = pngStats(p);
+      log(
+        `silent +${(i + 1) * 5}s blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
+      );
+      if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
+        copyFileSync(p, `${OUT}/BSOD-silent.png`);
+        throw new Error("BSOD during silent Tools install");
+      }
+      if (i >= 11) {
+        await page.keyboard.press("Enter");
+        await altKey("F");
+      }
+    }
+  }
+  await shot("05-silent-done");
+} else {
+  log("skip silent — GUI install was started");
+}
 
 log("guest shutdown -r, then host Reset…");
 await guestRun("shutdown.exe -r -t 0");

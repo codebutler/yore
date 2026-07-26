@@ -368,29 +368,60 @@ async function typeText(text) {
   }
 }
 
-async function focusGuestCapture() {
-  // Empty desktop region (icons are top-left / top-right; taskbar is bottom).
+/** True when v86 will accept host keyboard (canvas focused or pointer-locked). */
+async function guestKeysActive() {
+  return page.evaluate(() => {
+    const c = window.__vmCanvas;
+    if (!c) return false;
+    const root = c.getRootNode();
+    const locked = (root.pointerLockElement ?? document.pointerLockElement) === c;
+    return locked || document.activeElement === c || c === root.activeElement;
+  });
+}
+
+/**
+ * Grab keyboard for the guest. CRITICAL: once pointer-locked, do NOT click
+ * again — a click while locked is delivered as a real guest button at the
+ * guest cursor (often the desktop), which steals focus from MSI / Run and
+ * was why Welcome stayed stuck through 20 wizard steps.
+ */
+async function ensureGuestKeys() {
+  if (await guestKeysActive()) return;
   const canvas = page.locator('.tk-window[app="machines"] canvas').first();
   const box = await canvas.boundingBox();
+  // Empty desktop region (icons top-left; taskbar bottom). First click only
+  // requestPointerLock (no guest button); subsequent keys flow.
   if (box) {
     await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.72);
   } else {
     await canvas.click({ position: { x: 280, y: 520 } });
   }
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(500);
+  if (!(await guestKeysActive())) {
+    // Fallback: focus the canvas element so isActive() sees focused=true.
+    await page.evaluate(() => window.__vmCanvas?.focus?.());
+    await page.waitForTimeout(200);
+  }
+}
+
+async function altKey(letter) {
+  await page.keyboard.down("AltLeft");
+  await page.waitForTimeout(30);
+  await page.keyboard.press(`Key${letter.toUpperCase()}`);
+  await page.keyboard.up("AltLeft");
+  await page.waitForTimeout(80);
 }
 
 /**
- * Start→Run path that previously launched setup.exe (Meta+R then Ctrl+Esc,R).
- * Uplink consent is pre-declined so Connect modal can't steal Enter.
+ * Start→Run. Keep pointer lock across the chord — unlocking mid-flow drops
+ * keys (v86 only forwards when focused||locked). Uplink consent is pre-declined.
  */
 async function guestRun(cmd) {
   await dismissHostModals();
-  await unlockPointer();
-  await focusGuestCapture();
-  await page.keyboard.down("Meta");
+  await ensureGuestKeys();
+  await page.keyboard.down("MetaLeft");
   await page.keyboard.press("KeyR");
-  await page.keyboard.up("Meta");
+  await page.keyboard.up("MetaLeft");
   await page.waitForTimeout(500);
   await page.keyboard.press("Control+Escape");
   await page.waitForTimeout(700);
@@ -447,14 +478,25 @@ if (!inserted) throw new Error("could not click Insert VMware Tools");
 }
 await shot("03-tools-inserted");
 
-// Authoritative path: silent mouse-only (help.md). Interactive Alt+C is Cancel
-// on later wizard pages and aborted a prior run mid-install.
-// Interactive setup (screenshot-driven). Short Run line — previously launched
-// the Preparing dialog. Custom = Alt+S (Cu&stom); Alt+C is Complete/Cancel.
-log("launching setup.exe (interactive)…");
+// Interactive Custom / mouse-only (help.md). Keys only once pointer-locked —
+// re-clicking steals MSI focus (Welcome stuck for 20 steps in prior runs).
+log("interactive Custom install (keys only, no re-click)…");
+const silentCmd = 'd:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
 await guestRun("d:\\setup.exe");
 let sawWizard = false;
-for (let step = 0; step < 20; step++) {
+// Wait out "Preparing…" before sending keys at Welcome.
+for (let w = 0; w < 10; w++) {
+  await page.waitForTimeout(2500);
+  await dismissHostModals();
+  await ensureGuestKeys();
+  const p = await shot(`04-prep-${String(w).padStart(2, "0")}`);
+  const st = await canvasStats();
+  log(`prep ${w} luma=${st.meanLuma.toFixed(1)} black=${st.blackFrac.toFixed(3)}`);
+  // Preparing dialog is small (higher desktop blue visible); Welcome is a large
+  // light gray wizard — meanLuma rises once it paints.
+  if (w >= 2 && st.meanLuma > 100 && st.blackFrac < 0.12) break;
+}
+for (let step = 0; step < 18; step++) {
   await dismissHostModals();
   const p = await shot(`04-wiz-${String(step).padStart(2, "0")}`);
   const st = await canvasStats();
@@ -467,53 +509,48 @@ for (let step = 0; step < 20; step++) {
     throw new Error("BSOD during Tools install");
   }
   if (st.meanLuma > 90 && st.blackFrac < 0.2) sawWizard = true;
-  await focusGuestCapture();
-  if (step < 2) {
-    await page.keyboard.press("Enter"); // Welcome / next
-  } else if (step === 2) {
+  await ensureGuestKeys(); // no-op once locked — must not click
+  if (step === 0) {
+    await page.keyboard.press("Enter"); // Welcome → Next
+  } else if (step === 1) {
     await page.keyboard.press("Space");
-    await page.waitForTimeout(200);
-    await page.keyboard.down("Alt");
-    await page.keyboard.press("KeyA"); // Accept
-    await page.keyboard.up("Alt");
-    await page.waitForTimeout(200);
-    await page.keyboard.down("Alt");
-    await page.keyboard.press("KeyN");
-    await page.keyboard.up("Alt");
-  } else if (step === 3) {
-    // Cu&stom — NOT Alt+C (Complete / Cancel).
-    await page.keyboard.down("Alt");
-    await page.keyboard.press("KeyS");
-    await page.keyboard.up("Alt");
-    await page.waitForTimeout(400);
-    await page.keyboard.down("Alt");
-    await page.keyboard.press("KeyN");
-    await page.keyboard.up("Alt");
-  } else if (step >= 4 && step <= 12) {
-    // Custom tree / Ready / Installing — Next or Install.
-    await page.keyboard.down("Alt");
-    await page.keyboard.press(step === 8 ? "KeyI" : "KeyN");
-    await page.keyboard.up("Alt");
     await page.waitForTimeout(150);
+    await altKey("A");
+    await altKey("N");
+  } else if (step === 2) {
+    // Cu&stom — NOT Alt+C (Complete / Cancel).
+    await altKey("S");
+    await page.waitForTimeout(400);
+    await altKey("N");
+  } else if (step >= 3 && step <= 12) {
+    // Custom feature tree: try to disable everything except Mouse via keys is
+    // hard; accept defaults then Install. Alt+I on Ready to Install.
+    await altKey(step === 8 ? "I" : "N");
+    await page.waitForTimeout(100);
     await page.keyboard.press("Enter");
   } else {
     await page.keyboard.press("Enter");
-    await page.keyboard.down("Alt");
-    await page.keyboard.press("KeyF");
-    await page.keyboard.up("Alt");
+    await altKey("F");
   }
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(4500);
 }
 await shot("05-wiz-done");
 log("sawWizard", sawWizard);
 
-// Also fire silent mouse-only (authoritative). Short enough for Run.
-log("silent mouse-only install…");
-const silentCmd = 'd:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
+// If the GUI path stalled, try silent mouse-only (no second GUI). Close any
+// leftover wizard first so setup.exe isn't blocked by an existing instance.
+log("silent mouse-only fallback…");
+await ensureGuestKeys();
+await altKey("F"); // Finish if done
+await page.keyboard.down("AltLeft");
+await page.keyboard.press("F4");
+await page.keyboard.up("AltLeft");
+await page.waitForTimeout(800);
 await guestRun(silentCmd);
-for (let i = 0; i < 48; i++) {
+for (let i = 0; i < 36; i++) {
   await page.waitForTimeout(5000);
   await dismissHostModals();
+  await ensureGuestKeys();
   if (i % 4 === 3) {
     const p = await shot(`05-silent-${String(i).padStart(2, "0")}`);
     const st = await canvasStats();
@@ -524,6 +561,10 @@ for (let i = 0; i < 48; i++) {
     if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
       copyFileSync(p, `${OUT}/BSOD-silent.png`);
       throw new Error("BSOD during silent Tools install");
+    }
+    if (i >= 11) {
+      await page.keyboard.press("Enter");
+      await altKey("F");
     }
   }
 }

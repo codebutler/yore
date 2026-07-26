@@ -75,7 +75,7 @@ on it flashes away. Before retrying Tools: spam **F8** at boot → choose
 Properties first). Reproduce the crash; the BSOD stays up — note the
 `STOP 0x…` code and the driver name on the bottom lines (often `vmmouse.sys`
 / `i8042prt.sys` / `vmx_svga.sys`), or pause the VM and screenshot the canvas.
-After a crash that *did* reboot, check `C:\WINDOWS\Minidump\` and Event Viewer
+After a crash that _did_ reboot, check `C:\WINDOWS\Minidump\` and Event Viewer
 → System for a Save Dump entry (small dumps are on by default if a pagefile
 exists). Full kernel debugging over COM1 is possible but needs a host debugger
 and `boot.ini` `/debug` — not wired up here.

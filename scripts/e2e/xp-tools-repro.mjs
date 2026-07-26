@@ -63,12 +63,17 @@ async function dismissHostModals() {
   }
 }
 
-/** OCR a screenshot (tesseract). Used to gate Files Needed / reboot prompts. */
+/** OCR a screenshot (tesseract). Crop to the VM body first — full-page OCR
+ *  was ~56s and hit the old 25s kill, returning "". */
 function ocrPng(path) {
   try {
-    const r = spawnSync("tesseract", [path, "stdout"], {
+    const crop = `${path}.crop.png`;
+    spawnSync("ffmpeg", ["-y", "-v", "error", "-i", path, "-vf", "crop=720:500:340:230", crop], {
+      timeout: 10_000,
+    });
+    const r = spawnSync("tesseract", [crop, "stdout", "--psm", "6"], {
       encoding: "utf8",
-      timeout: 25_000,
+      timeout: 90_000,
       maxBuffer: 2 * 1024 * 1024,
     });
     return String(r.stdout || "")

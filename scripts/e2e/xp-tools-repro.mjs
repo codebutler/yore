@@ -398,19 +398,22 @@ async function guestRun(cmd) {
   await page.waitForTimeout(250);
   await shot(`run-${cmd.slice(0, 28).replace(/[^A-Za-z0-9]+/g, "_")}`);
   // Modal often pops during typing (XP NTP). Enter would activate Connect.
+  // Dismiss it, then focus the canvas WITHOUT a guest click (a click steals
+  // XP focus from the Run dialog). Scancodes still reach the guest Run OK.
   await dismissHostModals();
-  {
-    const canvas = page.locator('.tk-window[app="machines"] canvas').first();
-    const box = await canvas.boundingBox();
-    if (box) {
-      // Run dialog Open field sits lower-left on the XP desktop.
-      await page.mouse.click(box.x + box.width * 0.22, box.y + box.height * 0.78);
-      await page.waitForTimeout(250);
+  await page.evaluate(() => {
+    try {
+      document.exitPointerLock?.();
+    } catch {
+      /* ignore */
     }
-  }
+    window.__vmCanvas?.focus?.();
+  });
+  await page.waitForTimeout(200);
   await page.keyboard.press("Enter");
   log("guestRun", cmd);
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(1500);
+  await shot(`run-after-enter-${cmd.slice(0, 16).replace(/[^A-Za-z0-9]+/g, "_")}`);
   await dismissHostModals();
 }
 

@@ -672,10 +672,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // that we'd immediately close. Avoids a mount race where the
         // secondary's async toolkit window survives the close/rebind.
         const zombiePrimary = [...views.values()].find(
-          (v) =>
-            v.primary &&
-            !live.has(v.hwnd) &&
-            !r.windows[v.hwnd]?._minimized,
+          (v) => v.primary && !live.has(v.hwnd) && !r.windows[v.hwnd]?._minimized,
         );
         if (zombiePrimary) {
           const from = zombiePrimary.hwnd;

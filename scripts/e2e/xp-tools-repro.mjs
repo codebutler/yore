@@ -379,14 +379,15 @@ async function focusGuestCapture() {
 
 /**
  * Start→Run→type→Enter. Do NOT dismiss host modals mid-chord — that click
- * closes the Start menu / Run dialog. Dismiss once up front, then only keys.
+ * closes the Start menu / Run dialog. Dismiss once up front, type, then if a
+ * Network modal steals focus before Enter, dismiss and re-click the Run field
+ * (bottom-left of the guest) so Enter hits OK — not the host Connect button.
  */
 async function guestRun(cmd) {
   await dismissHostModals();
   await unlockPointer();
   await dismissHostModals();
   await focusGuestCapture();
-  // One clean Start→Run chord (Ctrl+Esc, R).
   await page.keyboard.press("Control+Escape");
   await page.waitForTimeout(1000);
   await page.keyboard.press("KeyR");
@@ -396,9 +397,21 @@ async function guestRun(cmd) {
   await typeText(cmd);
   await page.waitForTimeout(250);
   await shot(`run-${cmd.slice(0, 28).replace(/[^A-Za-z0-9]+/g, "_")}`);
+  // Modal often pops during typing (XP NTP). Enter would activate Connect.
+  await dismissHostModals();
+  {
+    const canvas = page.locator('.tk-window[app="machines"] canvas').first();
+    const box = await canvas.boundingBox();
+    if (box) {
+      // Run dialog Open field sits lower-left on the XP desktop.
+      await page.mouse.click(box.x + box.width * 0.22, box.y + box.height * 0.78);
+      await page.waitForTimeout(250);
+    }
+  }
   await page.keyboard.press("Enter");
   log("guestRun", cmd);
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(1000);
+  await dismissHostModals();
 }
 
 // Insert Tools. Dismiss Network modal FIRST (it blocks clicks), then open the
@@ -445,9 +458,9 @@ await shot("03-tools-inserted");
 // on later wizard pages and aborted a prior run mid-install.
 // Feature IDs (case-sensitive): Mouse is the PS/2 driver under Drivers.
 // Include Common+Drivers parents; omit SVGA (BSOD-prone under v86).
+// Keep the Run line short — long lines scroll and make screenshot review harder.
 log("silent mouse-only install…");
-const silentCmd =
-  'cmd.exe /c D:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
+const silentCmd = 'D:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
 await guestRun(silentCmd);
 for (let i = 0; i < 60; i++) {
   await page.waitForTimeout(5000);

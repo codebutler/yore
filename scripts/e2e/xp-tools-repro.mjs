@@ -553,7 +553,8 @@ for (let i = 0; i < 72; i++) {
       copyFileSync(p, `${OUT}/BSOD-install.png`);
       throw new Error("BSOD during Tools install");
     }
-    if (/i8042prt|Files Needed|Copy files from/i.test(text)) {
+    // tesseract mangles i8042prt.sys → "18042pt.ys" on this crop/DPI.
+    if (/i8042prt|18042pt|Files Needed|Copy files from|Service Pack 3|Servine Pack/i.test(text)) {
       await answerFilesNeeded();
     } else if (/sure you want to cancel/i.test(text)) {
       // No is default — Enter resumes install. Never Alt+Y.
@@ -583,7 +584,14 @@ for (let i = 0; i < 72; i++) {
       log("Yes on reboot prompt — leaving install loop");
       break;
     }
-    if (i >= 30 && st.meanLuma > 90 && st.meanLuma < 115 && st.blackFrac < 0.05) {
+    // Desktop-only heuristic — never while a Files Needed / wizard OCR hit.
+    if (
+      i >= 36 &&
+      st.meanLuma > 90 &&
+      st.meanLuma < 115 &&
+      st.blackFrac < 0.05 &&
+      !/18042|Files Needed|VMware Tools Setup|Servine Pack|Service Pack/i.test(text)
+    ) {
       installFinished = true;
       log("install heuristic: wizard likely gone");
       break;

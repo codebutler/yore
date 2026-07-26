@@ -235,9 +235,14 @@ enum {
   off_tcpStream = 28, // StreamPtr (unsigned long)
   off_csParam = 32,   // union base
 };
-// TCPCreatePB @csParam
-enum { off_create_rcvBuff = 32, off_create_rcvBuffLen = 36, off_create_userDataPtr = 44 };
-// TCPOpenPB @csParam
+// TCPCreatePB @csParam (MacTCP.h, mac68k)
+enum {
+  off_create_rcvBuff = 32,
+  off_create_rcvBuffLen = 36,
+  off_create_notifyProc = 40, // TCPNotifyUPP (ASR)
+  off_create_userDataPtr = 44,
+};
+// TCPOpenPB @csParam — 4 leading SInt8s, then hosts/ports
 enum {
   off_open_remoteHost = 36, // ip_addr
   off_open_remotePort = 40, // tcp_port (u16)
@@ -252,13 +257,27 @@ enum {
   off_recv_rcvBuff = 36,        // Ptr
   off_recv_rcvBuffLen = 40,     // u16 (in/out)
 };
-// TCPStatusPB @csParam (only the fields we fill)
+// TCPStatusPB @csParam — mac68k (longs 2-byte aligned). Earlier veneer had
+// these off-by-2 and wrote amtUnreadData over securityLevelPtr — Flynn's
+// TCPStatus after Connect then dereferenced garbage → wasm OOB.
 enum {
-  off_status_remoteHost = 40,
-  off_status_remotePort = 44,
-  off_status_localHost = 46,
-  off_status_connectionState = 54, // SInt8
-  off_status_amtUnreadData = 62,   // u16
+  off_status_remoteHost = 38,       // ip_addr (after ulpTimeout* + unused long)
+  off_status_remotePort = 42,       // tcp_port
+  off_status_localHost = 44,        // ip_addr
+  off_status_localPort = 48,        // tcp_port
+  off_status_connectionState = 52,  // SInt8
+  off_status_amtUnreadData = 60,    // u16
+  off_status_securityLevelPtr = 62, // Ptr (OUT — must be nil if unused)
+  off_status_connStatPtr = 94,      // TCPConnectionStats* (IN; leave nil)
+};
+// ASR event codes (MacTCP.h)
+enum {
+  evTCPClosing = 1,
+  evTCPULPTimeout = 2,
+  evTCPTerminate = 3,
+  evTCPDataArrival = 4,
+  evTCPUrgent = 5,
+  evTCPICMPReceived = 6,
 };
 // GetAddrParamBlock: ourAddress @28 (where tcpStream sits for TCP), netMask @32.
 enum { off_getaddr_ourAddress = 28, off_getaddr_ourNetMask = 32 };
@@ -326,7 +345,14 @@ struct Stream {
   bool connected; // TCP: an ActiveOpen succeeded
   uint32_t rcvBuff; // guest receive buffer (from Create) — unused by us, kept for Status
   uint32_t rcvBuffLen;
-  uint16_t localPort; // UDP bound port (informational)
+  uint32_t notifyProc;  // guest TCPNotifyUPP (ASR); 0 = none
+  uint32_t userDataPtr; // ASR userDataPtr from TCPCreate
+  bool wasReadable;     // edge-detect for TCPDataArrival ASR
+  bool wasClosed;       // edge-detect for TCPTerminate ASR
+  uint32_t localHost;  // gateway IP after ActiveOpen (Status)
+  uint16_t localPort;  // UDP bound / TCP local (informational)
+  uint32_t remoteHost; // dotted→BE, filled on ActiveOpen (Status)
+  uint16_t remotePort;
 };
 Stream g_streams[MAX_STREAMS];
 
@@ -349,6 +375,27 @@ Stream* getStream(uint32_t sp) {
 void freeStream(uint32_t sp) {
   Stream* s = getStream(sp);
   if (s) s->used = false;
+}
+
+// Fire the guest ASR (TCPNotifyProc). Pascal stack: args left-to-right, callee
+// cleans. Signature: pascal void (StreamPtr, uint16 event, Ptr userData,
+// uint16 terminReason, ICMPReport* icmpMsg).
+void callAsr(uint32_t streamPtr, Stream* s, uint16_t eventCode, uint16_t terminReason) {
+  if (!s || !s->notifyProc) return;
+  DBG("ASR stream=%u event=%u", streamPtr, eventCode);
+  LONGINT saved0 = EM_D0, saved1 = EM_D1, saved2 = EM_D2;
+  LONGINT savea0 = EM_A0, savea1 = EM_A1;
+  PUSHUL(streamPtr);
+  PUSHUW(eventCode);
+  PUSHUL(s->userDataPtr);
+  PUSHUW(terminReason);
+  PUSHUL(0); // icmpMsg = nil
+  execute68K((syn68k_addr_t)s->notifyProc);
+  EM_D0 = saved0;
+  EM_D1 = saved1;
+  EM_D2 = saved2;
+  EM_A0 = savea0;
+  EM_A1 = savea1;
 }
 } // namespace
 
@@ -407,6 +454,7 @@ bool tryCompletePending(Pending& p) {
       return true;
     }
     wrW(guestPtr(p.pb), off_recv_rcvBuffLen, (uint16_t)res_len);
+    if (Stream* s = getStream((uint32_t)p.fd)) s->wasReadable = false;
     callCompletion(p.pb, p.completion, meNoErr);
     return true;
   }
@@ -443,13 +491,44 @@ VBLTask g_vblTask;
 bool g_vblInstalled = false;
 
 syn68k_addr_t vblPoll(syn68k_addr_t /*addr*/, void* /*arg*/) {
+  // Drain parked async TCPRcvs first (no ASR / no notifyProc required).
   for (int i = 0; i < MAX_PENDING; i++) {
     if (g_pending[i].used && tryCompletePending(g_pending[i]))
       g_pending[i].used = false;
   }
-  // Re-arm: VInstall clears vblCount to 0 when it fires; reset so it keeps ticking.
+  // ASR edge-detect: apps that register TCPCreate.notifyProc wait for
+  // TCPDataArrival before posting TCPRcv. Flynn does NOT (notify=0) — it
+  // polls TCPStatus.amtUnreadData from its event loop instead.
+  for (int i = 0; i < MAX_STREAMS; i++) {
+    Stream* s = &g_streams[i];
+    if (!s->used || s->udp || !s->connected || !s->notifyProc) continue;
+    uint32_t sp = (uint32_t)(MACTCP_FD_BASE + i);
+    // Validate the UPP before touching the net ring — a corrupt pointer here
+    // used to take down the whole renderer (wasm OOB via execute68K).
+    if (s->notifyProc < 0x1000 || s->notifyProc > 0x00FFFFFF) {
+      DBG("ASR skip bad notifyProc=%u stream=%u", s->notifyProc, sp);
+      s->notifyProc = 0;
+      continue;
+    }
+    int mask = net_round(OP_SOCK_POLL, (int)sp, 0, nullptr, 0, 0, nullptr, 0, nullptr);
+    bool readable = (mask & POLL_READABLE) != 0;
+    bool closed = (mask & POLL_CLOSED) != 0;
+    if (readable && !s->wasReadable)
+      callAsr(sp, s, evTCPDataArrival, 0);
+    if (closed && !s->wasClosed) {
+      callAsr(sp, s, evTCPTerminate, 0);
+      s->connected = false;
+    }
+    s->wasReadable = readable;
+    s->wasClosed = closed;
+  }
+  // Re-arm: VInstall dequeues the task if vblCount is still 0 after return.
   g_vblTask.vblCount = VBL_INTERVAL;
-  return MAGIC_RTE_ADDRESS;
+  // VBL tasks are invoked via execute68K/CALL_EMULATOR, which pushes
+  // MAGIC_EXIT_EMULATOR_ADDRESS — same as a JSR. Return with RTS semantics
+  // (pop + continue), NOT MAGIC_RTE_ADDRESS. RTE expects an exception frame
+  // that was never pushed; the resulting junk PC was the Flynn Connect OOB.
+  return POPADDR();
 }
 
 void ensureVblInstalled() {
@@ -462,10 +541,13 @@ void ensureVblInstalled() {
   // write translates back to exactly that guest address — the same idiom as
   // qIMV.cpp's default-search-proc install. The VBL handler then does
   // execute68K(vblAddr) and lands in vblPoll.
-  g_vblTask.vblAddr = (ProcPtr)SYN68K_TO_US(callback_install(&vblPoll, nullptr));
+  syn68k_addr_t magic = callback_install(&vblPoll, nullptr);
+  DBG("VBL install magic=%u", (unsigned)magic);
+  g_vblTask.vblAddr = (ProcPtr)SYN68K_TO_US(magic);
   g_vblTask.vblCount = VBL_INTERVAL;
   g_vblTask.vblPhase = 0;
-  VInstall(&g_vblTask);
+  OSErr verr = VInstall(&g_vblTask);
+  DBG("VBL VInstall err=%d", (int)verr);
 }
 } // namespace
 
@@ -484,13 +566,21 @@ int16_t doActiveOpen(void* pb, Stream* s, int fd) {
   int rc = net_round(OP_SOCK_CONNECT, fd, port, dotted, (int)strlen(dotted), 0, nullptr, 0, nullptr);
   if (rc == 0) {
     s->connected = true;
+    s->remoteHost = host;
+    s->remotePort = port;
+    s->wasReadable = false;
+    s->wasClosed = false;
     // Fill localHost with our gateway IP (best-effort; ignore failure).
     int res_len = 0;
     char local[32] = { 0 };
     if (net_round(OP_LOCAL_ADDR, 0, 0, nullptr, 0, 0, local, sizeof(local) - 1, &res_len) == 0 && res_len > 0) {
       local[res_len] = '\0';
-      wrL(pb, off_open_localHost, dottedToIp(local));
+      s->localHost = dottedToIp(local);
+      wrL(pb, off_open_localHost, s->localHost);
     }
+    // Ensure the VBL is ticking so ASRs fire when the greeting arrives.
+    ensureVblInstalled();
+    DBG("ActiveOpen OK fd=%d local=%u", fd, s->localHost);
     return meNoErr;
   }
   return meOpenFailed;
@@ -541,16 +631,33 @@ int16_t doRcvSync(void* pb, int fd) {
     return meConnectionClosing; // 0 EOF or negative reset
   }
   wrW(pb, off_recv_rcvBuffLen, (uint16_t)res_len);
+  // Re-arm ASR edge-detect so further arrivals notify again.
+  if (Stream* s = getStream((uint32_t)fd)) s->wasReadable = false;
   return meNoErr;
 }
 
 int16_t doStatus(void* pb, Stream* s, int fd) {
   // Best-effort: report connection state and amount of unread data via a
   // non-blocking poll. 8 = ESTABLISHED, 0 = closed (MacTCP connectionState).
+  // SOCK_POLL only returns a readability bit — not a byte count — so when
+  // readable we advertise a generous amtUnreadData. Flynn (and typical
+  // MacTCP clients) then TCPRcv up to that many bytes; the recv returns the
+  // true count. Advertising 1 forced one-byte reads and starved telnet
+  // negotiation / banner display.
   int mask = net_round(OP_SOCK_POLL, fd, 0, nullptr, 0, 0, nullptr, 0, nullptr);
   bool up = s->connected && !(mask & POLL_CLOSED);
+  uint16_t unread = (mask & POLL_READABLE) ? 4096 : 0;
+  wrL(pb, off_status_remoteHost, s->remoteHost);
+  wrW(pb, off_status_remotePort, s->remotePort);
+  wrL(pb, off_status_localHost, s->localHost);
+  wrW(pb, off_status_localPort, s->localPort);
   wrB(pb, off_status_connectionState, up ? 8 : 0);
-  wrW(pb, off_status_amtUnreadData, (mask & POLL_READABLE) ? 1 : 0);
+  wrW(pb, off_status_amtUnreadData, unread);
+  // Outputs Flynn (and others) may copy wholesale — leave pointer fields nil so
+  // a guest never dereferences leftover PB garbage (prior OOB vector).
+  wrL(pb, off_status_securityLevelPtr, 0);
+  wrL(pb, off_status_connStatPtr, 0);
+  if (unread) DBG("TCPStatus fd=%d up=%d unread=%u mask=%d", fd, (int)up, unread, mask);
   return meNoErr;
 }
 
@@ -663,8 +770,11 @@ static OSErr C_mactcp_ctl(ParmBlkPtr pbp, DCtlPtr /*dcp*/) {
       Stream* s = getStream((uint32_t)fd);
       s->rcvBuff = rdL(pb, off_create_rcvBuff);
       s->rcvBuffLen = rdL(pb, off_create_rcvBuffLen);
+      s->notifyProc = rdL(pb, off_create_notifyProc);
+      s->userDataPtr = rdL(pb, off_create_userDataPtr);
       wrL(pb, off_tcpStream, (uint32_t)fd);
-      DBG("TCPCreate -> stream %d", fd);
+      DBG("TCPCreate -> stream %d notify=%u", fd, s->notifyProc);
+      if (s->notifyProc) ensureVblInstalled();
       MACTCP_COMPLETE(pbp, meNoErr);
     }
     case csTCPActiveOpen: {
@@ -952,6 +1062,23 @@ void mactcp_selftest() {
     // Connect failed — do NOT proceed to a blocking TCPRcv (it would park the
     // boot thread forever waiting for data that never comes).
     fprintf(stderr, "[mactcp] SELFTEST FAIL connect\n");
+    fflush(stderr);
+    header(csTCPRelease, stream);
+    PBControl((ParmBlkPtr)pb, false);
+    return;
+  }
+
+  // TCPStatus (Flynn's idle poll) — exercises StatusPB offsets + pointer clears.
+  header(csTCPStatus, stream);
+  err = PBControl((ParmBlkPtr)pb, false);
+  uint8_t st = rdB(pb, off_status_connectionState);
+  uint16_t unread = rdW(pb, off_status_amtUnreadData);
+  uint32_t sec = rdL(pb, off_status_securityLevelPtr);
+  fprintf(stderr, "[mactcp] SELFTEST TCPStatus err=%d state=%u unread=%u secPtr=%u\n",
+          (int)err, (unsigned)st, unread, sec);
+  fflush(stderr);
+  if (err != meNoErr || st != 8 || sec != 0) {
+    fprintf(stderr, "[mactcp] SELFTEST FAIL status\n");
     fflush(stderr);
     header(csTCPRelease, stream);
     PBControl((ParmBlkPtr)pb, false);

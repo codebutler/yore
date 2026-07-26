@@ -9,6 +9,8 @@ summary: >
   Flynn's MacTCP ActiveOpen is synchronous. A connect that never finishes
   freezes the whole Mac UI. 127.0.0.1 looked right and wasn't — once wan0
   exists, stack loopback black-holes, and hostConnect had no timeout either.
+  After that: a VBL callback returned MAGIC_RTE instead of RTS and took the
+  tab down on the first retrace after Connect.
 ---
 
 Flynn Telnet shipped as a bundled Executor app. The obvious smoke test —
@@ -86,14 +88,64 @@ With **Allow remote shell** on and the virtual LAN up:
 If remote shell is off, expect a failed connect (now within ~15s), not a
 wedged Finder.
 
-## Flynn UI status (honest)
+## The OOB after Connect
 
-`hostConnect` → telnetd → ash is green. Flynn’s Connect dialog *does* open
-a session on `vnet:23` (`listSessions` shows telnet peers), but the window
-ends **Disconnected** with an `executor.wasm` **memory access out of
-bounds** — so MacTCP/Flynn still isn’t an interactive shell yet. That’s a
-separate crash on the guest side of the ring, not the routing rewrite.
+With routing and telnetd fixed, Flynn's Connect still took the tab down:
+`Uncaught RuntimeError: memory access out of bounds` in `executor.wasm`,
+status bar stuck on Disconnected. The MacTCP selftest against an echo
+service on `:2323` kept saying PASS — so the sync Create → ActiveOpen →
+Send → Rcv path was fine. Flynn's path wasn't.
 
+Two red herrings first:
+
+1. **TCPStatusPB offsets.** An earlier veneer had written `amtUnreadData`
+   over `securityLevelPtr` (power alignment vs mac68k). Flynn copies the
+   whole status struct after every idle poll. We corrected the mac68k
+   offsets and nil out the pointer outs. Necessary, not sufficient —
+   selftest with Status still passed while Flynn still crashed.
+2. **ASR / notifyProc.** Flynn passes `notifyProc = 0` and polls
+   `amtUnreadData` from its event loop. The VBL ASR path wasn't the
+   caller. (We still tightened it: never `execute68K` a garbage UPP.)
+
+The tell was the log order under `cb.executor.netDebug=1`:
+
+```
+[mactcp] ActiveOpen OK fd=600 local=…
+[mactcp] vblPoll alive
+PAGE CRASH
+```
+
+No `TCPStatus` line. Crash on the first VBL tick after OpenDriver, once
+the guest returned to its event loop. Selftest never yielded to VBL
+between ActiveOpen and Release — it held the emulator pthread the whole
+way — so it never hit the bad return.
+
+## MAGIC_RTE vs RTS
+
+Executor's VBL runner (`ROMlib_vcatch`) does `execute68K(vblAddr)`.
+`CALL_EMULATOR` pushes `MAGIC_EXIT_EMULATOR_ADDRESS` and jumps — same
+shape as a JSR. A real Mac VBL task ends with RTS (the shim in
+`vbl.cpp` is literally `0x4E75`). Our `vblPoll` returned
+`MAGIC_RTE_ADDRESS` instead: RTE expects an exception frame that was
+never pushed, synthesizes a junk PC, and the next fetch is a wasm OOB.
+
+`dnrCallback` already did it right (`return POPADDR()`). `vblPoll` now
+matches:
+
+```c
+g_vblTask.vblCount = VBL_INTERVAL;
+return POPADDR(); // not MAGIC_RTE_ADDRESS
+```
+
+After that, Flynn stays up: `TCPStatus` ticks, `Rcv(sync)` drains the
+BusyBox banner, the window titles itself `Flynn - 10.0.2.1` with
+`10.0.2.1 :23` in the status bar, and `listSessions` shows the telnet
+peer. While in there we also stopped advertising `amtUnreadData` as a
+boolean 0/1 (that forced one-byte `TCPRcv`s and starved telnet
+negotiation) — readable now reports 4096 and the recv returns the true
+count.
+
+![Flynn connected to gateway telnet after the VBL fix](assets/2026-07-25-localhost-means-the-gateway/flynn-connected.png)
 
 ## Lessons
 
@@ -103,3 +155,9 @@ separate crash on the guest side of the ring, not the routing rewrite.
    that's the gateway IP, not `127.0.0.1`.
 3. **A sync guest ABI without a host-side timeout is a UI freeze waiting
    to happen.** Bound the wait at the seam that owns the network.
+4. **A selftest that never returns to the event loop won't catch a VBL
+   bug.** PASS on Create/Open/Send/Rcv is not PASS on "app ran for one
+   retrace."
+5. **Match the call shape when returning from `callback_install`.**
+   Trap/interrupt handlers return `MAGIC_RTE_ADDRESS`. JSR-style
+   `execute68K` callees pop the pushed exit address — same as RTS.

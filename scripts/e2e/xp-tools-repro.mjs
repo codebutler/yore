@@ -381,6 +381,7 @@ async function typeText(text) {
     else if (ch === ",") await page.keyboard.press("Comma");
     else if (ch === ".") await page.keyboard.press("Period");
     else if (ch === "-") await page.keyboard.press("Minus");
+    else if (ch === "|") await shift("Backslash");
     else if (/[A-Z]/.test(ch)) await shift(`Key${ch}`);
     else if (/[a-z]/.test(ch)) await page.keyboard.press(`Key${ch.toUpperCase()}`);
     else if (/[0-9]/.test(ch)) await page.keyboard.press(`Digit${ch}`);

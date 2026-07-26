@@ -629,9 +629,14 @@ for (let i = 0; i < 72; i++) {
       await page.waitForTimeout(150);
       await altKey("Y");
       break;
-    } else if (/Installation Completed|Click Finish|Finish/i.test(text) && i >= 6) {
+    } else if (
+      // tesseract often truncates "Finish" → "Fr" / "Completed" → "Fampleted".
+      /Complet|Fampleted|Click the Fr|Click Finish|\bFinish\b/i.test(text) &&
+      i >= 6
+    ) {
       await page.keyboard.press("Enter");
       await altKey("F");
+      log("Finish page — Enter/Alt+F");
     }
     if (i >= 30 && st.meanLuma > 90 && st.meanLuma < 115 && st.blackFrac < 0.05) {
       installFinished = true;

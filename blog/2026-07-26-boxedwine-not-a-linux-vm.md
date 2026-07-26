@@ -6,9 +6,9 @@ session: https://cursor.com/agents/bc-2e5db0f7-877b-425a-818c-9769ec90db66
 pr: https://github.com/codebutler/pc/pull/778
 tags: [wine, boxedwine, wasm, research, compatibility]
 summary: >
-  Real Wine in-browser without a full OS is BoxedWine. Hard requirements:
-  rootless via winepc.drv, TCP on vnet.hostConnect, and a real PCM audio
-  bridge — not their stock SDL desktop / ENETUNREACH / stuttery WebAudio.
+  Real Wine in-browser is BoxedWine, not linux-wasm (wrong ISA). Steal
+  linux-wasm’s pc seams — rootless windows, vnet, PCM audio — and drive them
+  from winepc.drv + hostConnect, not a nested kernel.
 ---
 
 pc’s Wine app is [wine-assembly](https://github.com/vgrichina/wine-assembly):

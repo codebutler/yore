@@ -27,20 +27,20 @@ page.on("console", (m) => {
 
 const shot = async (name) => {
   const p = `${OUT}/${name}.png`;
-  for (let attempt = 1; attempt <= 4; attempt++) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const t0 = Date.now();
       await page.screenshot({
         path: p,
         fullPage: false,
-        timeout: 30_000,
+        timeout: 12_000,
         animations: "disabled",
       });
       log("shot", name, `${Date.now() - t0}ms`);
       return p;
     } catch (err) {
       log("shot retry", name, attempt, String(err?.message || err).slice(0, 80));
-      await page.waitForTimeout(1500 * attempt);
+      await page.waitForTimeout(800 * attempt);
     }
   }
   log("shot FAILED", name);
@@ -637,6 +637,14 @@ for (let i = 0; i < 72; i++) {
       await page.keyboard.press("Enter");
       await altKey("F");
       log("Finish page — Enter/Alt+F");
+      // Reboot dialog follows; Yes then STOP this loop. Further page.screenshot
+      // during a live guest reboot hangs Playwright for 30s×retries.
+      await page.waitForTimeout(2500);
+      await page.keyboard.press("Enter");
+      await altKey("Y");
+      installFinished = true;
+      log("Yes on reboot prompt — leaving install loop");
+      break;
     }
     if (i >= 30 && st.meanLuma > 90 && st.meanLuma < 115 && st.blackFrac < 0.05) {
       installFinished = true;

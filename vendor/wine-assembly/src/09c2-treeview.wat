@@ -183,20 +183,23 @@
         (local.set $dst (i32.load (i32.add (local.get $tvitem_wa) (i32.const 16))))
         (local.set $max (i32.load (i32.add (local.get $tvitem_wa) (i32.const 20))))
         (local.set $src (i32.load offset=28 (local.get $base)))
-        (if (i32.and (local.get $dst) (i32.gt_s (local.get $max) (i32.const 0)))
+        ;; Nested if — never (i32.and dst …): aligned pszText buffers are even.
+        (if (local.get $dst)
           (then
-            (if (local.get $src)
+            (if (i32.gt_s (local.get $max) (i32.const 0))
               (then
-                (local.set $len (call $strlen (call $g2w (local.get $src))))
-                (if (i32.ge_s (local.get $len) (local.get $max))
-                  (then (local.set $len (i32.sub (local.get $max) (i32.const 1)))))
-                (if (i32.gt_s (local.get $len) (i32.const 0))
-                  (then (call $memcpy (call $g2w (local.get $dst))
-                          (call $g2w (local.get $src)) (local.get $len))))
-                (i32.store8 (i32.add (call $g2w (local.get $dst)) (local.get $len))
-                  (i32.const 0)))
-              (else
-                (i32.store8 (call $g2w (local.get $dst)) (i32.const 0))))))))
+                (if (local.get $src)
+                  (then
+                    (local.set $len (call $strlen (call $g2w (local.get $src))))
+                    (if (i32.ge_s (local.get $len) (local.get $max))
+                      (then (local.set $len (i32.sub (local.get $max) (i32.const 1)))))
+                    (if (i32.gt_s (local.get $len) (i32.const 0))
+                      (then (call $memcpy (call $g2w (local.get $dst))
+                              (call $g2w (local.get $src)) (local.get $len))))
+                    (i32.store8 (i32.add (call $g2w (local.get $dst)) (local.get $len))
+                      (i32.const 0)))
+                  (else
+                    (i32.store8 (call $g2w (local.get $dst)) (i32.const 0)))))))))
     ;; TVIF_STATE (0x8)
     (if (i32.and (local.get $mask) (i32.const 0x8))
       (then

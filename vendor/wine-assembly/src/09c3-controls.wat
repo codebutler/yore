@@ -5197,7 +5197,8 @@
           (then
             (call $edit_reset_caret_timer (local.get $hwnd) (local.get $state_w))))
         (call $invalidate_hwnd (local.get $hwnd))
-        (call $edit_notify_en_change (local.get $hwnd))
+        ;; No EN_CHANGE on WM_SETTEXT — Win32 omits it, and firing here reenters
+        ;; PuTTY's dlg_refresh → winctrl_handle_command mid-layout (blank panel).
         (return (i32.const 1))))
 
     ;; ---------- WM_GETTEXT (0x000D) ----------

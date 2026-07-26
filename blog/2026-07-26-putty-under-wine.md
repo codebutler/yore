@@ -164,7 +164,7 @@ window `127.0.0.1 - PuTTY`.
 7. **A stub that always returns success can be worse than unimplemented.**
    `DeleteMenu` → TRUE turned a cleanup loop into a hang.
 
-TreeView expand glyphs and CLIPCHILDREN paint still look a bit rough, and the
-terminal client area can paint only half-width under SwiftShader — but the
-BusyBox banner and `$` prompt are real. Config UI is usable, dial reaches
-ash, and PuTTY is installable from the Wine catalog.
+TreeView expand glyphs still look a bit rough. The half-width terminal was
+`CreateFontA` reading the face name from `iPitchAndFamily` (so Courier never
+loaded) plus `ExtTextOut` ignoring `ETO_OPAQUE`/`lpDx` — fixed. Config UI is
+usable, dial reaches ash, and PuTTY is installable from the Wine catalog.

@@ -4,8 +4,8 @@
 //
 // Live gateway round-trip: enable() → hostConnect("10.0.2.1", port) → a
 // registerService listener. That path used to hang (lwIP self-connect); it now
-// rewrites to 127.0.0.1. The off-LAN half — stack.tcp.connect out wan0 to a
-// fake Wisp terminator — is in js/vnet/wan/integration.test.ts.
+// short-circuits via connectLocalService. The off-LAN half — stack.tcp.connect
+// out wan0 to a fake Wisp terminator — is in js/vnet/wan/integration.test.ts.
 
 import { test, expect, beforeAll, afterEach } from "bun:test";
 import type * as Vnet from "./index.ts";

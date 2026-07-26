@@ -217,6 +217,36 @@ export function listServices() {
   }));
 }
 
+/**
+ * Open a connection to a registered host service without going through lwIP.
+ * Used by hostConnect when the destination is the gateway's own address —
+ * stack.tcp.connect to self never completes in Chromium (bun's browser-mode
+ * path happens to allow 127.0.0.1 loopback; real Chrome does not).
+ *
+ * Returns a TcpConn for the *client* side; the service's onConnection receives
+ * the peer. Throws if nothing is registered on `port`.
+ */
+export function connectLocalService(port: number): TcpConn {
+  const entry = services.get(port);
+  if (!entry) throw new Error(`vnet: connection refused (no service on :${port})`);
+  // Crossed streams: client writable → server readable, and vice versa.
+  const toServer = new TransformStream<Uint8Array, Uint8Array>();
+  const toClient = new TransformStream<Uint8Array, Uint8Array>();
+  try {
+    entry.onConnection({
+      readable: toServer.readable,
+      writable: toClient.writable,
+    });
+  } catch (err) {
+    console.warn(`vnet: service ${entry.label} connection handler threw:`, err);
+    throw err;
+  }
+  return {
+    readable: toClient.readable,
+    writable: toServer.writable,
+  };
+}
+
 /** Drop a single registration (idempotent). */
 export function unregisterService(port: number): void {
   services.delete(port);

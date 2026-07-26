@@ -45,6 +45,9 @@ export interface NetBackend {
 
 interface FdState {
   stream: SockStream | null;
+  /** Last successful connect target — used to no-op duplicate connects. */
+  host: string | null;
+  port: number;
   rx: Uint8Array[];
   rxHead: number; // read offset into rx[0]
   rxLen: number; // total buffered bytes
@@ -69,10 +72,34 @@ export function createNetBridge(backend: NetBackend): NetBridge {
   function ensure(fd: number): FdState {
     let s = fds.get(fd);
     if (!s) {
-      s = { stream: null, rx: [], rxHead: 0, rxLen: 0, closed: false, error: false, waiter: null };
+      s = {
+        stream: null,
+        host: null,
+        port: 0,
+        rx: [],
+        rxHead: 0,
+        rxLen: 0,
+        closed: false,
+        error: false,
+        waiter: null,
+      };
       fds.set(fd, s);
     }
     return s;
+  }
+
+  /** Detach and close a live stream so its onData can't keep filling rx. */
+  function dropStream(s: FdState): void {
+    const prev = s.stream;
+    if (!prev) return;
+    prev.onData = null;
+    prev.onClose = null;
+    try {
+      prev.close();
+    } catch {
+      /* */
+    }
+    s.stream = null;
   }
 
   function wake(s: FdState): void {
@@ -106,15 +133,34 @@ export function createNetBridge(backend: NetBackend): NetBridge {
   return {
     async connect(fd, host, port) {
       const s = ensure(fd);
+      // Duplicate ActiveOpen on the same MacTCP stream (seen with Flynn) used
+      // to open a SECOND TCP connection while leaving the first stream's
+      // onData hooked — both IAC greetings landed in one rx → got=18 and a
+      // blank/garbled terminal. Same host:port while still open → no-op.
+      if (s.stream && !s.closed && s.host === host && s.port === port) {
+        return 0;
+      }
+      // Replacing a live stream: detach first so stale onData can't push.
+      dropStream(s);
+      s.rx = [];
+      s.rxHead = 0;
+      s.rxLen = 0;
+      s.closed = false;
+      s.error = false;
       try {
         const stream = await backend.connect(host, port);
         s.stream = stream;
+        s.host = host;
+        s.port = port;
         stream.onData = (b) => {
+          // Ignore late data if this stream was superseded.
+          if (s.stream !== stream) return;
           s.rx.push(b.slice());
           s.rxLen += b.length;
           wake(s);
         };
         stream.onClose = (error) => {
+          if (s.stream !== stream) return;
           s.closed = true;
           s.error = error;
           s.stream = null;
@@ -124,6 +170,8 @@ export function createNetBridge(backend: NetBackend): NetBridge {
       } catch {
         s.closed = true;
         s.error = true;
+        s.host = null;
+        s.port = 0;
         return -NET_ERR.ECONNREFUSED;
       }
     },
@@ -155,7 +203,7 @@ export function createNetBridge(backend: NetBackend): NetBridge {
     close(fd) {
       const s = fds.get(fd);
       if (s) {
-        s.stream?.close();
+        dropStream(s);
         s.closed = true;
         wake(s);
         fds.delete(fd);

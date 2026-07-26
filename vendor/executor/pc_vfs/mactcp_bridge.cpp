@@ -563,6 +563,14 @@ int16_t doActiveOpen(void* pb, Stream* s, int fd) {
   char dotted[16];
   ipToDotted(host, dotted);
   DBG("ActiveOpen fd=%d %s:%u", fd, dotted, port);
+  // Flynn has been observed to issue TCPActiveOpen twice on the same stream
+  // after Connect; a second SOCK_CONNECT opened another TCP session and both
+  // telnet IAC greetings coalesced in the recv buffer (got=18). Treat an
+  // already-connected stream as success.
+  if (s->connected && s->remoteHost == host && s->remotePort == port) {
+    DBG("ActiveOpen already connected fd=%d — no-op", fd);
+    return meNoErr;
+  }
   int rc = net_round(OP_SOCK_CONNECT, fd, port, dotted, (int)strlen(dotted), 0, nullptr, 0, nullptr);
   if (rc == 0) {
     s->connected = true;

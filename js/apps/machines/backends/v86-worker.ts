@@ -534,6 +534,13 @@ self.onmessage = async (e) => {
       // v86 expects [dx, -dy] (screen-y is inverted relative to movementY).
       emulator?.bus?.send("mouse-delta", [m.dx, -m.dy]);
       break;
+    case "mouse-pointer-lock":
+      // Tell the VMware device whether the host pointer is locked so it can
+      // switch between absolute queue packets and relative ones (needed when
+      // the user Shift+clicks to force relative capture after a broken Tools
+      // install leaves seamless mode dead).
+      emulator?.bus?.send("mouse-pointer-lock", !!m.on);
+      break;
     case "mouse-button":
       emulator?.bus?.send("mouse-click", m.buttons);
       break;

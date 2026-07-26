@@ -107,8 +107,8 @@ behaves exactly as upstream (verified — existing v86 profiles boot unchanged).
 
 ### `patches/pc-vmware-backdoor-cpl3.patch`
 
-Two small seams so the official VMware Tools Windows installer can detect the
-guest as a VMware VM (needed for absolute mouse / `vmmouse.sys` install):
+Seams so official VMware Tools can install **and** absolute mouse actually
+tracks under Machines (which disables v86's DOM MouseAdapter):
 
 1. **`src/rust/cpu/cpu.rs`** — `test_privileges_for_io` returns true for ports
    `0x5658` / `0x5659` when `VMWARE_HYPERVISOR_PORT` is set, matching real
@@ -117,11 +117,21 @@ guest as a VMware VM (needed for absolute mouse / `vmmouse.sys` install):
    virtual machine." (Kernel `vmmouse.sys` already works at CPL0.)
 2. **`src/vmware.js`** — `GETVERSION` sets `ECX = 4` (Workstation product type)
    alongside the magic in `EBX`, matching open-vm-tools / QEMU's vmport ABI.
+3. **`src/vmware.js` + `src/ps2.js`** — on every absolute/relative queue push
+   (including coalesced overwrites), call `ps2.mouse_fake_event()` **directly**
+   (QEMU's `ps2_mouse_fake_event` / `i8042_isa_mouse_fake_event`). Must not use
+   `bus.send`: v86's BusConnector only delivers to the paired half, and both
+   devices sit on the emulator-side bus — a same-side `mouse-ps2-notify` was a
+   silent no-op (click-only cursor after Tools install). `mouse_fake_event`
+   always stuffs one PS/2 packet (`dx+=1` via `send_mouse_packet`, bypassing
+   stream/`use_mouse` gates) — a bare PIC IRQ12 with OBF clear can bugcheck
+   Windows `i8042prt` mid-install. If the aux buffer is already unread, only
+   re-pulse (flooding sticks `next_byte_is_ready`). Machines dual-sends host
+   `mouse-delta` with every `mouse-absolute` (see `v86.ts`), and Shift+click
+   forces relative pointer-lock capture when seamless mode is wedged.
 
-This does **not** implement GuestRPC / high-bandwidth port `0x5659` messaging
-— only the privilege + version probe the installer needs. Full Tools services
-(shared folders, clipboard via Tools) still won't work; absolute mouse will
-once the pointing-device driver is installed.
+This does **not** implement GuestRPC / high-bandwidth port `0x5659` messaging.
+Full Tools services (shared folders, clipboard via Tools) still won't work.
 
 ## pc-side consumers
 

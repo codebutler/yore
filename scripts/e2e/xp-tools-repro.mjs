@@ -509,79 +509,16 @@ if (!inserted) throw new Error("could not click Insert VMware Tools");
 }
 await shot("03-tools-inserted");
 
-// Interactive Custom install (help.md). Keys only once pointer-locked —
-// re-clicking steals MSI focus. After Install starts, STOP sending Alt+N /
-// Enter (those hit Cancel on the Installing page and abort the copy).
-log("interactive Custom install (keys only; idle while Installing)…");
+// Silent mouse-only (help.md). The GUI Custom path installed USB/VMXNet and
+// still never armed vmmouse absolute after reboot — ADDLOCAL=Mouse targets the
+// VMware PS/2 pointing device that speaks the backdoor protocol.
+log("silent mouse-only install…");
 const silentCmd = 'd:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
 let sawWizard = false;
-let installStarted = false;
+let installStarted = true; // silent path counts as started once Run submits
 let installFinished = false;
-// Launch setup; retry if Welcome/Preparing never paints (Run MRU / focus miss).
-let prepOk = false;
-for (let attempt = 0; attempt < 3 && !prepOk; attempt++) {
-  await guestRun("d:\\setup.exe");
-  for (let w = 0; w < 14; w++) {
-    await page.waitForTimeout(2500);
-    await dismissHostModals();
-    await ensureGuestKeys();
-    const p = await shot(`04-prep-${attempt}-${String(w).padStart(2, "0")}`);
-    const st = await canvasStats();
-    log(`prep a${attempt}/${w} luma=${st.meanLuma.toFixed(1)} black=${st.blackFrac.toFixed(3)}`);
-    // Welcome (~125) or large Preparing bump — not bare desktop (~95–105).
-    if (st.meanLuma > 118 && st.blackFrac < 0.12) {
-      prepOk = true;
-      break;
-    }
-  }
-  if (!prepOk) log("setup.exe launch retry — no Preparing/Welcome yet");
-}
-if (!prepOk) log("WARN: proceeding without clear Welcome luma");
-// Advance Welcome → License → Custom → Ready → Install, then WAIT.
-const advance = ["welcome", "license", "custom", "ready", "install"];
-for (let step = 0; step < advance.length; step++) {
-  await dismissHostModals();
-  const p = await shot(`04-adv-${advance[step]}`);
-  const st = await canvasStats();
-  const pageSt = pngStats(p);
-  log(
-    `adv ${advance[step]} blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
-  );
-  if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
-    copyFileSync(p, `${OUT}/BSOD-install.png`);
-    throw new Error("BSOD during Tools install");
-  }
-  if (st.meanLuma > 90 && st.blackFrac < 0.2) sawWizard = true;
-  await ensureGuestKeys();
-  if (step === 0) {
-    await page.keyboard.press("Enter"); // Welcome → Next
-  } else if (step === 1) {
-    await page.keyboard.press("Space");
-    await page.waitForTimeout(150);
-    await altKey("A");
-    await altKey("N");
-  } else if (step === 2) {
-    // Cu&stom — NOT Alt+C (Complete / Cancel).
-    await altKey("S");
-    await page.waitForTimeout(400);
-    await altKey("N");
-  } else if (step === 3) {
-    // Ready / feature tree: Next then Install.
-    await altKey("N");
-    await page.waitForTimeout(600);
-    await altKey("I");
-    await page.waitForTimeout(200);
-    await page.keyboard.press("Enter");
-    installStarted = true;
-  } else {
-    await altKey("I");
-    await page.keyboard.press("Enter");
-    installStarted = true;
-  }
-  await page.waitForTimeout(3500);
-}
-await shot("04-installing");
-log("sawWizard", sawWizard, "installStarted", installStarted);
+await guestRun(silentCmd);
+await shot("04-silent-launched");
 
 /** "Files Needed" for i8042prt.sys — point at Windows' own PS/2 driver. */
 async function answerFilesNeeded() {
@@ -654,52 +591,22 @@ for (let i = 0; i < 72; i++) {
   }
 }
 await shot("05-inst-done");
-log("installFinished", installFinished);
+log("installFinished", installFinished, "sawWizard", sawWizard);
 
-// Silent only if the GUI path never clearly started Installing.
-if (!installStarted) {
-  log("silent mouse-only fallback (GUI never reached Install)…");
-  await guestRun(silentCmd);
-  for (let i = 0; i < 36; i++) {
-    await page.waitForTimeout(5000);
-    await dismissHostModals();
-    await ensureGuestKeys();
-    if (i % 4 === 3) {
-      const p = await shot(`05-silent-${String(i).padStart(2, "0")}`);
-      const st = await canvasStats();
-      const pageSt = pngStats(p);
-      log(
-        `silent +${(i + 1) * 5}s blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
-      );
-      if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
-        copyFileSync(p, `${OUT}/BSOD-silent.png`);
-        throw new Error("BSOD during silent Tools install");
-      }
-      if (i >= 11) {
-        await page.keyboard.press("Enter");
-        await altKey("F");
-      }
-    }
-  }
-  await shot("05-silent-done");
-} else {
-  log("skip silent — GUI install was started");
-}
-
-// Prefer Tools' own reboot prompt (Yes). Only hard-Reset if the guest is
-// still sitting on that dialog after a soft reboot attempt — Reset mid-Yes
-// previously raced the orderly driver load.
-log("reboot via Yes (soft), Reset only if stuck…");
-await ensureGuestKeys();
-await page.keyboard.press("Enter");
-await page.waitForTimeout(100);
-await altKey("Y");
-await page.waitForTimeout(20000);
+// Soft reboot via shutdown (silent /qn has REBOOT=R so no MSI reboot dialog).
+log("guest shutdown -r…");
+await guestRun("shutdown.exe -r -t 0");
+await page.waitForTimeout(15000);
 {
   const p = await shot("06-pre-reset-check");
   const text = ocrPng(p);
-  if (/must restart|restart your system|configuration changes/i.test(text)) {
-    log("still on reboot prompt — host Reset");
+  const st = await canvasStats();
+  // If still on desktop (shutdown ignored) or reboot dialog, host Reset.
+  if (
+    /must restart|restart your system/i.test(text) ||
+    (st.ok && looksLikeDesktop(st) && st.meanLuma > 90)
+  ) {
+    log("host Reset (shutdown may not have taken)");
     await hostReset();
   } else {
     log("soft reboot underway (no Reset)");
@@ -739,6 +646,21 @@ if (!postDesktop) log("WARN: post-reboot desktop heuristic timed out");
 log("waiting for Tools/vmmouse to settle…");
 await page.waitForTimeout(90000);
 await shot("06-settled");
+
+// Verify vmmouse.sys landed (OCR a cmd /k dir window).
+log("verifying vmmouse.sys…");
+await guestRun("cmd /k dir C:\\WINDOWS\\system32\\drivers\\vmmouse.sys");
+await page.waitForTimeout(2500);
+{
+  const p = await shot("06-vmcheck");
+  const text = ocrPng(p);
+  log("vmcheck ocr", JSON.stringify(text.slice(0, 160)));
+  if (/File Not Found|cannot find/i.test(text)) log("WARN: vmmouse.sys missing after install");
+  if (/vmmouse\.sys/i.test(text) && !/File Not Found/i.test(text)) log("vmmouse.sys present");
+  await page.keyboard.down("AltLeft");
+  await page.keyboard.press("F4");
+  await page.keyboard.up("AltLeft");
+}
 
 log("probing seamless mouse…");
 const probeNotes = [];

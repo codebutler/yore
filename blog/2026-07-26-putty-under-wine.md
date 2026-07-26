@@ -180,5 +180,46 @@ edits still need `WM_CHAR` (PuTTY's `IsDialogMessage` stub doesn't
 `TranslateMessage`), so the shell posts keypress only into the focused WAT
 EDIT — Host Name accepts `10.0.2.1` without tripling the terminal again.
 
-TreeView expand glyphs still look a bit rough. Config UI is usable, dial
-reaches ash, typing works, and PuTTY is installable from the Wine catalog.
+## Open that looked like a no-op
+
+Typing into Host Name worked; clicking **Open** still felt dead. Three
+separate bugs stacked:
+
+1. **`SetWindowLong` positive indices aliased `GWL_USERDATA`.** PuTTY's
+   `SaneDialogBox` zeroes `BOXFLAGS`/`BOXRESULT` at `DLGWINDOWEXTRA+0/+4`
+   right after `CreateDialog`, which wiped our dialog-ready userdata flag
+   (`== 1`). `WM_COMMAND` from Open/Cancel was ignored. Real `cbWndExtra`
+   storage + a `WM_NULL` when `DF_END` is set wakes the stale `flags` local
+   in the GetMessage loop.
+2. **EDIT never sent `EN_CHANGE`.** The face painted what you typed, but
+   `cfg->host` stayed empty, so Open only beeped (`cfg_launchable`). Notify
+   on user edits — not on `WM_SETTEXT` (that reentered `dlg_refresh` and
+   blanked the Session panel).
+3. **Winsock was WAN-gated.** `netSab` was only created when the Internet
+   uplink was on. With Sharing → Allow remote shell alone, `connect` failed
+   immediately ("Unknown network error"). Loopback/shell-server only needs
+   `hostConnect`; always wire the seam.
+
+Even after Open dialed, the **Configuration window stayed on screen** as a
+zombie: it was the primary shell view (first guest window), DestroyWindow
+removed it from the renderer, and the compositor kept the boot panel rather
+than handing it to the terminal. Rebind the primary onto the successor hwnd
+*before* spawning a secondary — and cancel `spawnSecondary`'s async mount by
+identity (`views.get(hwnd) !== view`), not `views.has(hwnd)`, or the rebind
+onto the same hwnd resurrects an orphan pc window.
+
+TreeView parent labels were a WAT paren bug: nested-if for `TVIF_TEXT` left
+the module unbalanced, so insert/gettext helpers never ran. Expand glyphs are
+plain `[-]` via `frame_rect` (the old `draw_edge` minus bar looked like
+`"F"`).
+
+![PuTTY Configuration with visible Category tree](./assets/2026-07-26-putty-under-wine/config-tree.png)
+
+![Host filled, Telnet selected, ready to Open](./assets/2026-07-26-putty-under-wine/config-filled.png)
+
+![After Open: 127.0.0.1 - PuTTY with BusyBox ash](./assets/2026-07-26-putty-under-wine/shell-after-open.png)
+
+Config UI is usable, Open reaches ash without needing the Internet uplink,
+the config frame yields to the terminal, and PuTTY is installable from the
+Wine catalog. The freeze watchdog still occasionally pops after dial (click
+Wait); that's a separate select/heartbeat seam.

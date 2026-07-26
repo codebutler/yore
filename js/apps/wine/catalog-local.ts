@@ -23,6 +23,4 @@ export const WINE_LOCAL_DEMOS: LocalWineDemo[] = [
   },
 ];
 
-export const WINE_LOCAL_DEMO_GROUPS: string[] = [
-  ...new Set(WINE_LOCAL_DEMOS.map((d) => d.group)),
-];
+export const WINE_LOCAL_DEMO_GROUPS: string[] = [...new Set(WINE_LOCAL_DEMOS.map((d) => d.group))];

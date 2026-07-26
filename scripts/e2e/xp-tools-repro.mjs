@@ -33,6 +33,20 @@ const shot = async (name) => {
   return p;
 };
 
+/** Host Network "Connect to the Internet" steals keyboard from the guest. */
+async function dismissHostModals() {
+  for (let i = 0; i < 4; i++) {
+    const nn = page.getByText("Not now", { exact: true });
+    if (await nn.count()) {
+      await nn.first().click().catch(() => {});
+      log("dismissed host modal (Not now)");
+      await page.waitForTimeout(300);
+      continue;
+    }
+    break;
+  }
+}
+
 /** Full-page PNG stats (BSOD scan). */
 function pngStats(path) {
   const empty = { blueFrac: 0, blackFrac: 1, meanLuma: 0 };
@@ -244,8 +258,7 @@ log("waiting for XP desktop (canvas pixels, not host chrome)…");
 let desktopReady = false;
 for (let i = 0; i < 100; i++) {
   await page.waitForTimeout(3000);
-  const nn = page.getByText("Not now", { exact: true });
-  if (await nn.count()) await nn.first().click().catch(() => {});
+  await dismissHostModals();
   if (i % 2 !== 0) continue;
   const p = await shot(`02-boot-${String(i).padStart(2, "0")}`);
   const pageBlue = pngStats(p).blueFrac;
@@ -354,9 +367,17 @@ async function focusGuestCapture() {
 
 /** XP Start → Run. No Meta/Win chord (unreliable); no Escape unlock afterward. */
 async function guestRun(cmd) {
+  await dismissHostModals();
+  await unlockPointer();
+  await dismissHostModals();
   await focusGuestCapture();
   await page.keyboard.press("Control+Escape");
   await page.waitForTimeout(900);
+  await dismissHostModals();
+  // Re-focus guest if a host modal ate the Start menu chord.
+  await focusGuestCapture();
+  await page.keyboard.press("Control+Escape");
+  await page.waitForTimeout(700);
   await page.keyboard.press("KeyR");
   await page.waitForTimeout(1200);
   await page.keyboard.press("Control+A");
@@ -366,6 +387,8 @@ async function guestRun(cmd) {
   await shot(`run-${cmd.slice(0, 24).replace(/[^A-Za-z0-9]+/g, "_")}`);
   await page.keyboard.press("Enter");
   log("guestRun", cmd);
+  await page.waitForTimeout(500);
+  await dismissHostModals();
 }
 
 // Insert Tools
@@ -396,6 +419,7 @@ await guestRun("D:\\setup.exe");
 await page.waitForTimeout(8000);
 let sawInstaller = false;
 for (let step = 0; step < 18; step++) {
+  await dismissHostModals();
   const p = await shot(`04-wiz-${String(step).padStart(2, "0")}`);
   const st = await canvasStats();
   const pageSt = pngStats(p);
@@ -448,6 +472,7 @@ log("silent mouse-only install (authoritative)…");
 await guestRun('cmd.exe /c D:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Mouse"');
 for (let i = 0; i < 48; i++) {
   await page.waitForTimeout(5000);
+  await dismissHostModals();
   if (i % 3 === 2) {
     const p = await shot(`05-silent-${String(i).padStart(2, "0")}`);
     const st = await canvasStats();
@@ -471,8 +496,7 @@ await hostReset();
 let postDesktop = false;
 for (let i = 0; i < 80; i++) {
   await page.waitForTimeout(3000);
-  const nn = page.getByText("Not now", { exact: true });
-  if (await nn.count()) await nn.first().click().catch(() => {});
+  await dismissHostModals();
   if (i % 2 !== 0) continue;
   const p = await shot(`06-reboot-${String(i).padStart(2, "0")}`);
   const st = await canvasStats();

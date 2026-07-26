@@ -182,7 +182,10 @@ export function createTelnetParser(hooks: TelnetParserHooks): {
  * byte means the IAC-only Rcv already completed — safe to release the banner
  * as a later segment (`got=9`, then `got≈68`).
  */
-export const TELNET_BANNER_HOLD_MS = 10_000;
+// Flynn reads IAC within a few hundred ms but often never sends WILL/DO, so a
+// long fallback left the banner stuck and the UI looked blank. ~300ms is enough
+// for the IAC-only Rcv now that duplicate SOCK_CONNECT (got=18) is fixed.
+export const TELNET_BANNER_HOLD_MS = 300;
 
 /**
  * Wrap a raw TCP surface with telnet IAC filtering and send the greeting.

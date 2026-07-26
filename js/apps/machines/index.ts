@@ -83,6 +83,10 @@ const QGA_PROBE_TIMEOUT_MS = 1500;
 // pristine shared base. RAM snapshots stay Power-Off/pagehide-only (too large
 // / pause-y for a timer — see backend-types.ts).
 const DISK_AUTOSAVE_MS = 30_000;
+// Debounce after guest HDD activity so a reload soon after a write still has a
+// main-thread-cached overlay to shove into IDB during pagehide (worker
+// round-trips are raced by tab teardown).
+const DISK_AUTOSAVE_DEBOUNCE_MS = 5_000;
 
 export function createMachines() {
   let view: MachinesViewHandle | null = null;
@@ -100,6 +104,11 @@ export function createMachines() {
   /** In-flight persist chains per VM — serialize autosave vs final flush. */
   const flushing = new Map<string, Promise<void>>();
   const autosaveTimers = new Map<string, ReturnType<typeof setInterval>>();
+  const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Last non-empty overlay packed from the worker — written immediately on
+   *  pagehide so IDB starts in the unload turn without waiting on a worker
+   *  that the browser is about to kill. */
+  const lastDiskOverlay = new Map<string, Blob>();
   let unbindPageHide: (() => void) | null = null;
 
   /** Web Locks name for a VM — stable across tabs of this origin. */
@@ -110,6 +119,11 @@ export function createMachines() {
     if (t != null) {
       clearInterval(t);
       autosaveTimers.delete(id);
+    }
+    const d = debounceTimers.get(id);
+    if (d != null) {
+      clearTimeout(d);
+      debounceTimers.delete(id);
     }
   }
 
@@ -164,9 +178,11 @@ export function createMachines() {
         const disk = await handle.saveDisk();
         // Autosave: skip empty so a no-op flush never deletes a prior overlay.
         // Final: empty clears (same posture as saveSnapshot for diskless backends).
-        if (opts.mode === "autosave") {
-          if (disk.size > 0) await saveDiskOverlay(id, disk);
-        } else {
+        if (disk.size > 0) {
+          lastDiskOverlay.set(id, disk);
+          await saveDiskOverlay(id, disk);
+        } else if (opts.mode === "final") {
+          lastDiskOverlay.delete(id);
           await saveDiskOverlay(id, disk);
         }
       } catch (err) {
@@ -192,6 +208,7 @@ export function createMachines() {
       } catch {
         /* ignore */
       }
+      lastDiskOverlay.delete(id);
     }
   }
 
@@ -207,13 +224,31 @@ export function createMachines() {
     );
   }
 
+  /** After guest HDD IO, pack soon so pagehide has a cached overlay ready.
+   *  Don't reset an already-scheduled timer — continuous sector storms would
+   *  otherwise push the flush forever. */
+  function scheduleDiskAutosave(id: string, getHandle: () => VmHandle | null): void {
+    if (!getHandle()?.saveDisk) return;
+    if (debounceTimers.has(id)) return;
+    debounceTimers.set(
+      id,
+      setTimeout(() => {
+        debounceTimers.delete(id);
+        const h = getHandle();
+        if (h?.saveDisk) void persistVm(id, h, { mode: "autosave" });
+      }, DISK_AUTOSAVE_DEBOUNCE_MS),
+    );
+  }
+
   // Browser reload / tab close: dirties are still in the worker — flush every
-  // running VM (disk first, then snapshot) before the page dies. Best-effort:
-  // Chromium usually lets the IDB writes finish once started; without this,
-  // Start after reload always boots the pristine shared base.
+  // running VM (disk first, then snapshot) before the page dies. Write any
+  // cached overlay FIRST so the IDB transaction starts in this turn; the
+  // worker round-trip for a fresher pack is best-effort (tab teardown races it).
   unbindPageHide = bindPageHide(() => {
     for (const [id, rec] of running) {
       stopAutosave(id);
+      const cached = lastDiskOverlay.get(id);
+      if (cached && cached.size > 0) void saveDiskOverlay(id, cached);
       void persistVm(id, rec.handle(), {
         mode: "final",
         lock: rec.lock,
@@ -866,7 +901,12 @@ export function createMachines() {
     // VirtualBox-style status-bar LEDs: backends that observe per-device IO
     // (NIC frames, audio PCM, …) pulse through onActivity; the view flashes
     // the matching glyph. No-op when the backend omits the channel.
-    handle?.onActivity?.((key) => vmView.noteActivity(key));
+    // HDD pulses also debounce a disk autosave so a reload soon after a guest
+    // write has a main-thread-cached overlay for pagehide.
+    handle?.onActivity?.((key) => {
+      vmView.noteActivity(key);
+      if (key.kind === "hdd") scheduleDiskAutosave(id, () => handle);
+    });
     // Debug Console: when the backend exposes a monitor channel (QEMU always
     // does), reveal the toolbar button and stream the monitor bytes through
     // the pure parser into the console's signals. The channel keeps a single

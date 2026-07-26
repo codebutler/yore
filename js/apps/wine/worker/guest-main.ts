@@ -773,8 +773,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     // window (still in r.windows, hidden by SC_MINIMIZE) is not gone: keep the
     // view and minimize the pc window instead of closing/freezing it. A truly
     // gone (destroyed or SW_HIDE) window closes its pc window — except the
-    // primary frame, which the app session owns until the program exits (the
-    // shell applies the same rules on its side).
+    // primary frame, which the app session owns until the program exits.
+    // When the primary guest window dies while a sibling still lives (PuTTY's
+    // config dialog → terminal), rebind the primary view onto that sibling so
+    // the boot panel shows the new window instead of a stale config corpse.
     for (const view of Array.from(views.values())) {
       if (live.has(view.hwnd)) continue;
       const gwin = r.windows[view.hwnd];
@@ -785,10 +787,29 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         }
         continue;
       }
-      if (!view.primary || exited) {
-        views.delete(view.hwnd);
-        post({ type: "view-close", hwnd: view.hwnd });
+      if (view.primary && !exited) {
+        const successor = wins[wins.length - 1];
+        if (successor) {
+          const other = views.get(successor.hwnd);
+          if (other && other !== view) {
+            views.delete(other.hwnd);
+            post({ type: "view-close", hwnd: other.hwnd });
+          }
+          const from = view.hwnd;
+          views.delete(from);
+          view.hwnd = successor.hwnd;
+          view.sized = false;
+          view.lastTitle = null;
+          view.lastX = null;
+          view.lastY = null;
+          views.set(view.hwnd, view);
+          post({ type: "view-rebind", from, to: view.hwnd });
+          continue;
+        }
+        continue;
       }
+      views.delete(view.hwnd);
+      post({ type: "view-close", hwnd: view.hwnd });
     }
 
     composeDropdown(r);

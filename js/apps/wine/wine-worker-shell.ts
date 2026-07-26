@@ -44,7 +44,6 @@ import {
   type SockServicer,
   type NetBackend,
 } from "./worker/winsock.ts";
-import { loadWanPrefs } from "../../vnet/wan/config.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { buildGuestFrame } from "./view.ts";
 import { wineCursorDebug, type WineDecorations } from "./settings.ts";
@@ -1120,6 +1119,16 @@ export function createWineWorkerDriver(
         if (v) destroyView(v);
         break;
       }
+      case "view-rebind": {
+        const v = views.get(m.from);
+        if (!v) break;
+        views.delete(m.from);
+        const dup = views.get(m.to);
+        if (dup && dup !== v) destroyView(dup);
+        v.hwnd = m.to;
+        views.set(m.to, v);
+        break;
+      }
       case "view-minimize":
         onViewMinimize(m.hwnd);
         break;
@@ -1273,20 +1282,18 @@ export function createWineWorkerDriver(
         if (e.path) hostBacking.invalidatePath(e.path);
       });
 
-      // Wine usermode socket egress (winsock → pc's vnet seam): wire it only
-      // when the Internet uplink (settings-network) is on. The worker's
-      // SyncSockClient blocks on netSab; we service it against js/vnet's
-      // hostConnect — LAN-local destinations reach other guests over the
-      // bridge, everything else egresses via the same Wisp uplink the control
-      // panel configures. Off ⇒ no netSab ⇒ guest sockets fail as before.
-      let netSab: SharedArrayBuffer | undefined;
-      if (loadWanPrefs().enabled) {
-        netSab = createSockSab();
-        netServicer = createSockServicer(netSab, makeHostBackend(), (fd, event, err) => {
-          // FD_READ / FD_CLOSE from the async stream → guest WSAAsyncSelect.
-          post({ type: "sock-notify", fd, event, err });
-        });
-      }
+      // Wine usermode socket egress (winsock → pc's vnet seam). Always wire
+      // netSab: hostConnect routes LAN-local destinations (shell-server on
+      // 10.0.2.1 / 127.0.0.1) over the bridge without needing the Internet
+      // uplink, and WAN destinations use the same Wisp path the control panel
+      // configures. Previously we only created netSab when WAN was enabled, so
+      // PuTTY Open to a loopback host failed with "Unknown network error"
+      // whenever the uplink was off.
+      const netSab = createSockSab();
+      netServicer = createSockServicer(netSab, makeHostBackend(), (fd, event, err) => {
+        // FD_READ / FD_CLOSE from the async stream → guest WSAAsyncSelect.
+        post({ type: "sock-notify", fd, event, err });
+      });
 
       // Native mode: the guest screen == the real pc desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).

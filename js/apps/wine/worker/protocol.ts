@@ -315,6 +315,15 @@ export interface ViewCloseMessage {
   hwnd: number;
 }
 
+/** Primary guest window was destroyed while a sibling still lives (PuTTY
+ *  config → terminal). Rebind the primary shell view to `to` and drop any
+ *  secondary view that was tracking it. */
+export interface ViewRebindMessage {
+  type: "view-rebind";
+  from: number;
+  to: number;
+}
+
 /** The guest minimized its window (WM_SYSCOMMAND / SC_MINIMIZE) — minimize the
  *  pc window to the taskbar instead of destroying/freezing it. The view stays
  *  alive; a taskbar restore round-trips back as restore-request. */
@@ -442,6 +451,7 @@ export type WorkerToMain =
   | ViewTitleMessage
   | ViewPositionMessage
   | ViewCloseMessage
+  | ViewRebindMessage
   | ViewMinimizeMessage
   | ViewRestoreMessage
   | CursorMessage

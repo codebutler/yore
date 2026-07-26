@@ -92,9 +92,10 @@ next launch with no rebuild.
   with a synthetic address; `connect` maps that address back to the hostname so
   the gateway does the real DNS. A `$g2w_or0` helper NULL-guards select's
   optional fd_set pointers. Additive except the rewritten handler bodies; the
-  bridge is inert (every op returns INVALID_SOCKET/SOCKET_ERROR) unless the
-  Internet uplink is enabled in the TCP/IP control panel when the guest launches.
-  Re-add by hand from the diff if it ever fails to apply after an upstream change.
+  bridge is always wired at Wine launch (`netSab` in `wine-worker-shell.ts`):
+  `hostConnect` routes LAN/loopback (shell-server) without the Internet uplink,
+  and WAN destinations use the control-panel Wisp path. Re-add by hand from the
+  diff if it ever fails to apply after an upstream change.
 
 - **`z-menu-bar-switch.patch`** (pc Wine menubar tracking) — while a dropdown
   is open, sliding onto another top-level bar item switches the open menu

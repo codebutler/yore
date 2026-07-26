@@ -31,6 +31,15 @@ function onTelnetConnection(conn: TcpConn): void {
   }
   const surface = connSurface(conn);
   const port = TELNET_PORT;
+  // Trace accepts when net/shell debug is on — stacked :23 listeners show up
+  // as two accepts for one Flynn ActiveOpen (got=18 = two IAC greetings).
+  try {
+    if (globalThis.localStorage?.getItem("cb.shellServer.acceptDebug") === "1") {
+      console.log("[shell-server] telnet accept", port);
+    }
+  } catch {
+    /* */
+  }
   acceptConnection({
     surface,
     transport: "telnet",

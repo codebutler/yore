@@ -147,18 +147,20 @@
         (i32.store offset=24 (local.get $base)
           (i32.load (i32.add (local.get $lParam_wa) (i32.const 44))))))
     ;; TVIF_TEXT — copy into owned heap storage. PuTTY reuses a stack/scratch
-    ;; buffer across TVM_INSERTITEMA calls; keeping the guest pointer left
-    ;; parent labels (Session/Terminal/Window/Connection) empty or wrong.
+    ;; buffer across TVM_INSERTITEMA calls. Nested if (not i32.and ptr) —
+    ;; aligned guest pointers are even, so (i32.and psz …) was always 0 and
+    ;; parent labels (Session/Terminal/Window/Connection) never stored.
     (i32.store offset=28 (local.get $base) (i32.const 0))
     (if (i32.and (local.get $mask) (i32.const 0x1))
       (then
         (local.set $psz (i32.load (i32.add (local.get $lParam_wa) (i32.const 24))))
-        (if (i32.and (local.get $psz)
-                     (i32.ne (local.get $psz) (i32.const -1)))
+        (if (local.get $psz)
           (then
-            (local.set $text_len (call $strlen (call $g2w (local.get $psz))))
-            (i32.store offset=28 (local.get $base)
-              (call $ctrl_text_dup (local.get $psz) (local.get $text_len)))))))
+            (if (i32.ne (local.get $psz) (i32.const -1))
+              (then
+                (local.set $text_len (call $strlen (call $g2w (local.get $psz))))
+                (i32.store offset=28 (local.get $base)
+                  (call $ctrl_text_dup (local.get $psz) (local.get $text_len)))))))))
     ;; Link into parent child list when parent is a real item. Root items
     ;; (parent=0) need no sibling chain — paint walks all occupied slots.
     (if (local.get $hParent)
@@ -432,21 +434,24 @@
               (local.set $x (i32.add (i32.const 4) (i32.mul (local.get $depth) (i32.const 16))))
               (local.set $selected (i32.eq (local.get $handle) (global.get $tv_selected)))
 
-              ;; Expand/collapse glyph when the item has children
+              ;; Expand/collapse glyph when the item has children — plain [-]
+              ;; box (we always show children). Avoid draw_edge here: with the
+              ;; 1px minus bar it read as a letter "F" in screenshots.
               (if (i32.load offset=8 (local.get $base))
                 (then
                   (drop (call $host_gdi_fill_rect (local.get $hdc)
                     (local.get $x) (i32.add (local.get $y) (i32.const 3))
                     (i32.add (local.get $x) (i32.const 9)) (i32.add (local.get $y) (i32.const 12))
-                    (i32.const 0x30010)))
-                  (drop (call $host_gdi_draw_edge (local.get $hdc)
+                    (i32.const 0x30010))) ;; WHITE face
+                  (drop (call $host_gdi_frame_rect (local.get $hdc)
                     (local.get $x) (i32.add (local.get $y) (i32.const 3))
                     (i32.add (local.get $x) (i32.const 9)) (i32.add (local.get $y) (i32.const 12))
-                    (i32.const 0x0A) (i32.const 0x0F)))
+                    (i32.const 0x30014) ;; BLACK frame
+                    (local.get $hwnd)))
                   (drop (call $host_gdi_fill_rect (local.get $hdc)
                     (i32.add (local.get $x) (i32.const 2)) (i32.add (local.get $y) (i32.const 7))
                     (i32.add (local.get $x) (i32.const 7)) (i32.add (local.get $y) (i32.const 8))
-                    (i32.const 0x30014)))
+                    (i32.const 0x30014))) ;; minus bar
                   (local.set $x (i32.add (local.get $x) (i32.const 12)))))
 
               (local.set $state (i32.load offset=20 (local.get $base)))

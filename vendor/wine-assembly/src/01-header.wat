@@ -564,7 +564,11 @@
   ;; 0x00011040  ~960B   Free
   ;; 0x00011400  1KB     TV_TABLE (SysTreeView32 items — was wrongly at 0x9000
   ;;                       inside CONTROL_TABLE; see 09c2-treeview.wat)
-  ;; 0x00011800  ~2KB    Free (up to GUEST_BASE)
+  ;; 0x00011800  1KB     WND_EXTRA_PTRS (256 × 4 — guest ptr to cbWndExtra blob)
+  ;; 0x00011C00  1KB     WND_EXTRA_SIZE (256 × 4 — allocated byte length)
+  ;;                       (ends 0x12000 = GUEST_BASE). Used by Set/GetWindowLong
+  ;;                       positive indices — must NOT alias GWL_USERDATA
+  ;;                       (PuTTY SaneDialogBox BOXFLAGS@30 / BOXRESULT@34).
   ;; --- DX tables moved to high memory to avoid guest address collision ---
   ;; 0x07FEC000 16KB     D3DIM_MATRICES (256 entries × 64 bytes, ends 0x07FF0000)
   ;; 0x07FF0000 32KB     DX_OBJECTS     (1024 entries × 32 bytes, ends 0x07FF8000)
@@ -655,6 +659,12 @@
   ;; Parent is only for WS_CHILD geometry/clipping. Owner is for owned
   ;; top-level/modal windows and GetWindow(GW_OWNER).
   (global $OWNER_TABLE i32 (i32.const 0x00010B00))
+  ;; WND_EXTRA_PTRS / WND_EXTRA_SIZE — per-slot cbWndExtra storage for
+  ;; SetWindowLong/GetWindowLong positive byte offsets (dialog DWLP_* and
+  ;; PuTTY's BOXFLAGS/BOXRESULT at DLGWINDOWEXTRA+0/+4). Parallel to
+  ;; WND_RECORDS; must stay separate from record+12 GWL_USERDATA.
+  (global $WND_EXTRA_PTRS i32 (i32.const 0x00011800))
+  (global $WND_EXTRA_SIZE i32 (i32.const 0x00011C00))
   ;; EDIT visual-line scratch table. Each entry is { char_start, char_len }.
   ;; Used by WAT EDIT controls so wrapped text, caret, hit-testing and scroll
   ;; all share one layout model instead of mixing DrawText with manual math.

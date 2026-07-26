@@ -413,22 +413,32 @@ async function altKey(letter) {
 }
 
 /**
- * Start→Run. Keep pointer lock across the chord — unlocking mid-flow drops
- * keys (v86 only forwards when focused||locked). Uplink consent is pre-declined.
+ * Start→Run via Win+R only. Do NOT follow with Ctrl+Esc,R — that opens Start
+ * and steals focus while leaving Run showing the image's MRU (`sdelete -z` on
+ * this XP gallery), so typeText never replaces the field.
  */
 async function guestRun(cmd) {
   await dismissHostModals();
   await ensureGuestKeys();
+  // Dismiss Start / leftover dialogs without closing an in-progress MSI.
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
   await page.keyboard.down("MetaLeft");
   await page.keyboard.press("KeyR");
   await page.keyboard.up("MetaLeft");
-  await page.waitForTimeout(500);
-  await page.keyboard.press("Control+Escape");
-  await page.waitForTimeout(700);
-  await page.keyboard.press("KeyR");
-  await page.waitForTimeout(1100);
-  await page.keyboard.press("Control+A");
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(900);
+  // Clear MRU: Ctrl+A then Backspace (Ctrl+A alone has failed when focus was
+  // on Start). Spam Backspace as belt-and-suspenders.
+  await page.keyboard.down("ControlLeft");
+  await page.keyboard.press("KeyA");
+  await page.keyboard.up("ControlLeft");
+  await page.waitForTimeout(80);
+  await page.keyboard.press("Backspace");
+  await page.waitForTimeout(40);
+  for (let i = 0; i < 40; i++) await page.keyboard.press("Backspace");
+  await page.waitForTimeout(100);
   await typeText(cmd);
   await page.waitForTimeout(300);
   await shot(`run-${cmd.slice(0, 28).replace(/[^A-Za-z0-9]+/g, "_")}`);
@@ -483,22 +493,29 @@ await shot("03-tools-inserted");
 // Enter (those hit Cancel on the Installing page and abort the copy).
 log("interactive Custom install (keys only; idle while Installing)…");
 const silentCmd = 'd:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=Common,Drivers,Mouse"';
-await guestRun("d:\\setup.exe");
 let sawWizard = false;
 let installStarted = false;
 let installFinished = false;
-// Wait out "Preparing…" before Welcome keys.
-for (let w = 0; w < 12; w++) {
-  await page.waitForTimeout(2500);
-  await dismissHostModals();
-  await ensureGuestKeys();
-  const p = await shot(`04-prep-${String(w).padStart(2, "0")}`);
-  const st = await canvasStats();
-  log(`prep ${w} luma=${st.meanLuma.toFixed(1)} black=${st.blackFrac.toFixed(3)}`);
-  // Welcome wizard paints a large light-gray panel (~125 luma). Preparing is
-  // a small dialog (~100) — don't break early or Enter is spent on Preparing.
-  if (w >= 4 && st.meanLuma > 118 && st.blackFrac < 0.12) break;
+// Launch setup; retry if Welcome/Preparing never paints (Run MRU / focus miss).
+let prepOk = false;
+for (let attempt = 0; attempt < 3 && !prepOk; attempt++) {
+  await guestRun("d:\\setup.exe");
+  for (let w = 0; w < 14; w++) {
+    await page.waitForTimeout(2500);
+    await dismissHostModals();
+    await ensureGuestKeys();
+    const p = await shot(`04-prep-${attempt}-${String(w).padStart(2, "0")}`);
+    const st = await canvasStats();
+    log(`prep a${attempt}/${w} luma=${st.meanLuma.toFixed(1)} black=${st.blackFrac.toFixed(3)}`);
+    // Welcome (~125) or large Preparing bump — not bare desktop (~95–105).
+    if (st.meanLuma > 118 && st.blackFrac < 0.12) {
+      prepOk = true;
+      break;
+    }
+  }
+  if (!prepOk) log("setup.exe launch retry — no Preparing/Welcome yet");
 }
+if (!prepOk) log("WARN: proceeding without clear Welcome luma");
 // Advance Welcome → License → Custom → Ready → Install, then WAIT.
 const advance = ["welcome", "license", "custom", "ready", "install"];
 for (let step = 0; step < advance.length; step++) {
@@ -565,9 +582,11 @@ for (let i = 0; i < 72; i++) {
   await dismissHostModals();
   if (!(await guestKeysActive())) await ensureGuestKeys();
   // Every ~20s while drivers may prompt: refill the Files Needed path.
-  // Harmless if the dialog isn't up (Installing page has no text field).
+  // Only after the gray wizard is up (luma>~120) — otherwise we type into
+  // Notepad/Run left over from a failed launch.
   if (i >= 2 && i <= 48 && i % 4 === 0) {
-    await answerFilesNeeded();
+    const st0 = await canvasStats();
+    if (st0.meanLuma > 118 && st0.meanLuma < 160) await answerFilesNeeded();
   }
   if (i % 3 === 2) {
     const p = await shot(`05-inst-${String(i).padStart(2, "0")}`);

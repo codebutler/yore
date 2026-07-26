@@ -191,8 +191,9 @@ next launch with no rebuild.
   `z-*` so it applies after `winsock-wisp.patch` + `caret-stubs.patch`.
   JS side: `js/apps/wine/worker/{guest-main,winsock,protocol}.ts` +
   `wine-worker-shell.ts` (async-select registry, `sock-notify` for
-  `FD_READ`/`FD_CLOSE`, heartbeated CONNECT so ash spawn doesn't trip the
-  4s freeze watchdog).
+  `FD_*`, `sock-connect-async` so WSAAsyncSelect `connect` returns
+  `WSAEWOULDBLOCK` instead of parking the interpreter on ash spawn,
+  non-blocking mode forced by `WSAAsyncSelect`).
 
 ## Refresh
 

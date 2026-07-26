@@ -130,9 +130,13 @@ Two more footguns on the same path:
 - **`DeleteMenu` always returned TRUE**, so PuTTY's
   `while (DeleteMenu(savedsess_menu, 0, MF_BYPOSITION));` infinite-looped
   before `start_backend`. Return FALSE.
-- **`connect` parked without heartbeats.** Spawning ash on the shell-server
-  side can exceed the shell's 4s freeze watchdog. CONNECT now uses the same
-  deferred/heartbeated SAB wait as blocking `recv`.
+- **`connect` parked the interpreter.** Spawning ash on the shell-server side
+  can exceed the shell's 4s freeze watchdog. With `WSAAsyncSelect` registered
+  (PuTTY's real path), `connect` now returns `WSAEWOULDBLOCK` immediately and
+  main completes via `sock-connect-async` → `FD_CONNECT` — same contract as
+  real Winsock, and the run loop keeps breathing. `WSAAsyncSelect` also forces
+  non-blocking mode so `FD_READ`/`recv` returns `WSAEWOULDBLOCK` instead of
+  parking forever on an empty buffer.
 
 With Sharing → Allow remote shell + Internet uplink on,
 `putty.exe -telnet 127.0.0.1` opens a shell-server session and retitles the

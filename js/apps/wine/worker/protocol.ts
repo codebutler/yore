@@ -420,6 +420,15 @@ export interface FileDownloadMessage {
   bytes: Uint8Array;
 }
 
+/** WSAAsyncSelect connect: worker returns WSAEWOULDBLOCK immediately; main
+ *  opens the stream and replies with sock-notify FD_CONNECT (PuTTY). */
+export interface SockConnectAsyncMessage {
+  type: "sock-connect-async";
+  fd: number;
+  host: string;
+  port: number;
+}
+
 export type WorkerToMain =
   | StatusMessage
   | CompiledMessage
@@ -444,4 +453,5 @@ export type WorkerToMain =
   | AudioOpsMessage
   | AudioDecodeMessage
   | PickFileMessage
-  | FileDownloadMessage;
+  | FileDownloadMessage
+  | SockConnectAsyncMessage;

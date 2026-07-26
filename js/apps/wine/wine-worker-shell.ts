@@ -1142,6 +1142,14 @@ export function createWineWorkerDriver(
           m.drive === "z" ? hostServicer : m.drive === "net" ? netServicer : servicer
         )?.service();
         break;
+      case "sock-connect-async":
+        // WSAAsyncSelect connect: worker already returned WSAEWOULDBLOCK.
+        // Open the stream without parking the guest; FD_* arrives via sock-notify.
+        lastBeat = performance.now();
+        void netServicer?.connectAsync(m.fd, m.host, m.port).finally(() => {
+          lastBeat = performance.now();
+        });
+        break;
       case "storage-set":
         // Registry/INI write-through — validate the prefix main-side so a
         // compromised worker can't write arbitrary localStorage keys.

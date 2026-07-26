@@ -45,7 +45,15 @@ import {
 } from "../wine-common.ts";
 import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
 import { SyncVfsClient } from "../../../kernel/wasi/futex.ts";
-import { SyncSockClient, FIONBIO, INVALID_SOCKET, SOCKET_ERROR, dottedToAddr } from "./winsock.ts";
+import {
+  SyncSockClient,
+  FIONBIO,
+  INVALID_SOCKET,
+  SOCKET_ERROR,
+  WSA,
+  FD,
+  dottedToAddr,
+} from "./winsock.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {
@@ -495,7 +503,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           (mem[sockaddrWa + 6] << 16) |
           (mem[sockaddrWa + 7] << 24)) >>>
         0;
-      return sockClient.connect(fd, sockClient.hostForAddr(sAddr), port);
+      const host = sockClient.hostForAddr(sAddr);
+      // Win32: WSAAsyncSelect puts the socket in non-blocking mode; connect()
+      // returns WSAEWOULDBLOCK and completion arrives as FD_CONNECT. Parking
+      // the interpreter on hostConnect (ash spawn) otherwise freezes the guest.
+      const reg = asyncSelect.get(fd);
+      if (reg && reg.events & FD.CONNECT) {
+        post({ type: "sock-connect-async", fd, host, port });
+        sockClient.setLastError(WSA.EWOULDBLOCK);
+        return SOCKET_ERROR;
+      }
+      return sockClient.connect(fd, host, port);
     };
 
     im.host.sock_send = (fd: number, bufWa: number, len: number): number => {
@@ -556,6 +574,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     im.host.sock_last_error = (): number => (sockClient ? sockClient.lastError() : 0);
 
     // WSAAsyncSelect(s, hWnd, wMsg, lEvent) — register interest; events=0 clears.
+    // Real Winsock also forces non-blocking mode (PuTTY's FD_READ recv path
+    // expects WSAEWOULDBLOCK when the buffer is empty).
     im.host.sock_async_select = (fd: number, hwnd: number, msg: number, events: number): number => {
       if (!sockClient) return SOCKET_ERROR;
       if (!events) {
@@ -563,6 +583,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         return 0;
       }
       asyncSelect.set(fd, { hwnd: hwnd >>> 0, msg: msg >>> 0, events: events >>> 0 });
+      sockClient.setNonblocking(fd, true);
       return 0;
     };
 

@@ -300,6 +300,21 @@ describe("servicer: connect / send / recv / close", () => {
     net.streams[0].end(false);
     expect(events.some((e) => e.fd === fd && e.event === FD.CLOSE && e.err === 0)).toBe(true);
   });
+
+  test("connectAsync posts FD_CONNECT + FD_WRITE without a SAB round", async () => {
+    const sab = createSockSab();
+    const net = fakeNet();
+    const events: Array<{ fd: number; event: number; err?: number }> = [];
+    const srv = createSockServicer(sab, net.backend, (fd, event, err) => {
+      events.push({ fd, event, err });
+    });
+    const fd = (await round(sab, srv, { op: SOCK_OP.SOCKET })).status;
+    await srv.connectAsync(fd, "127.0.0.1", 23);
+    expect(net.streams[0].host).toBe("127.0.0.1");
+    expect(net.streams[0].port).toBe(23);
+    expect(events.some((e) => e.fd === fd && e.event === FD.CONNECT && !e.err)).toBe(true);
+    expect(events.some((e) => e.fd === fd && e.event === FD.WRITE)).toBe(true);
+  });
 });
 
 describe("client ⇄ servicer turn protocol (synchronous ops)", () => {

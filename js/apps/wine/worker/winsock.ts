@@ -177,6 +177,12 @@ export class SyncSockClient {
     return this.lastErr;
   }
 
+  /** Surface a winsock error for the next WSAGetLastError (e.g. WSAEWOULDBLOCK
+   *  after a non-blocking connect kicked off via WSAAsyncSelect). */
+  setLastError(err: number): void {
+    this.lastErr = err;
+  }
+
   /** gethostbyname: assign (or reuse) a synthetic s_addr for `host`. Returns
    *  the s_addr the guest stores in sin_addr; 0 for an empty name. */
   assignAddr(host: string): number {
@@ -339,6 +345,11 @@ interface FdState {
 
 export interface SockServicer {
   service(): Promise<void>;
+  /** Non-blocking connect for WSAAsyncSelect sockets: attach the stream and
+   *  fire FD_CONNECT/FD_WRITE (or FD_CONNECT with err) via onSockEvent. The
+   *  worker must NOT park on the SAB for this — ash spawn can outlast a run
+   *  slice and trip the freeze watchdog. */
+  connectAsync(fd: number, host: string, port: number): Promise<void>;
   /** Close every live stream (guest teardown). */
   closeAll(): void;
 }
@@ -427,23 +438,7 @@ export function createSockServicer(
         const port = ctrl[I_A];
         const host = dec.decode(data.slice(0, ctrl[I_LEN]));
         try {
-          const stream = await net.connect(host, port);
-          s.stream = stream;
-          stream.onData = (b) => {
-            s.rx.push(b.slice());
-            s.rxLen += b.length;
-            wake(s);
-            // Notify after the first byte of a burst; PuTTY's FD_READ handler
-            // drains with recv() which may block for more via the SAB.
-            onSockEvent?.(fd, FD.READ);
-          };
-          stream.onClose = (error) => {
-            s.closed = true;
-            s.error = error;
-            s.stream = null;
-            wake(s);
-            onSockEvent?.(fd, FD.CLOSE, error ? WSA.ECONNRESET : 0);
-          };
+          await attachStream(fd, s, host, port);
           return respondInt(0);
         } catch {
           s.closed = true;
@@ -496,6 +491,49 @@ export function createSockServicer(
     }
   }
 
+  async function attachStream(fd: number, s: FdState, host: string, port: number): Promise<void> {
+    const stream = await net.connect(host, port);
+    // Fd may have been closed while we awaited.
+    if (!fds.has(fd)) {
+      stream.close();
+      return;
+    }
+    s.stream = stream;
+    stream.onData = (b) => {
+      s.rx.push(b.slice());
+      s.rxLen += b.length;
+      wake(s);
+      // Notify after the first byte of a burst; PuTTY's FD_READ handler
+      // drains with recv() (non-blocking under WSAAsyncSelect).
+      onSockEvent?.(fd, FD.READ);
+    };
+    stream.onClose = (error) => {
+      s.closed = true;
+      s.error = error;
+      s.stream = null;
+      wake(s);
+      onSockEvent?.(fd, FD.CLOSE, error ? WSA.ECONNRESET : 0);
+    };
+  }
+
+  async function connectAsync(fd: number, host: string, port: number): Promise<void> {
+    const s = fds.get(fd);
+    if (!s) {
+      onSockEvent?.(fd, FD.CONNECT, WSA.EINVAL);
+      return;
+    }
+    try {
+      await attachStream(fd, s, host, port);
+      if (!fds.has(fd)) return;
+      onSockEvent?.(fd, FD.CONNECT);
+      onSockEvent?.(fd, FD.WRITE);
+    } catch {
+      s.closed = true;
+      s.error = true;
+      onSockEvent?.(fd, FD.CONNECT, WSA.ECONNREFUSED);
+    }
+  }
+
   function closeAll(): void {
     for (const s of fds.values()) {
       s.stream?.close();
@@ -505,7 +543,7 @@ export function createSockServicer(
     fds.clear();
   }
 
-  return { service, closeAll };
+  return { service, connectAsync, closeAll };
 }
 
 // ── Test helpers ────────────────────────────────────────────────────────────

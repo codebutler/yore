@@ -109,7 +109,8 @@ X11 is an impedance layer in the wrong direction.
 | Wine 6 / 11 stripped zip | ~35.5 MB / ~47 MB |
 
 - **GPLv2** emulator + Wine LGPL inside the zip — same precedent as DOSBox/QEMU.
-- Web: no GL/D3D→WebGL, host TCP stubbed, audio imperfect; WASM JIT ~2.5× interp.
+- Web stock: no GL/D3D→WebGL; TCP stubbed; audio imperfect. **pc build must
+  fix TCP + audio** (§5.4–5.5). WASM JIT ~2.5× interp.
 
 ---
 

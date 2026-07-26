@@ -201,7 +201,7 @@ export function createNetBridge(backend: NetBackend): NetBridge {
       // MacTCP/Flynn actually pulled from the fd (vs what telnetd wrote).
       try {
         if (globalThis.localStorage?.getItem("cb.netBridge.recvDebug") === "1") {
-          const head = [...bytes.slice(0, 24)]
+          const head = Array.from(bytes.subarray(0, 24))
             .map((b) => b.toString(16).padStart(2, "0"))
             .join(" ");
           const text = new TextDecoder().decode(bytes).replace(/[^\x20-\x7e\r\n]/g, ".");

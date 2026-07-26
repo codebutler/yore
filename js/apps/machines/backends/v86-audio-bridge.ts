@@ -14,13 +14,21 @@
 //    running cursor of AudioBufferSourceNodes (the js/wasm-worker/
 //    audio-bridge.ts pattern). The SB16's DMA pump is PULL-model: it only
 //    transfers the next block when the adapter asks ("dac-request-data" →
-//    dac_handle_request → dma_transfer_next), so while the DAC is enabled a
-//    timer requests more whenever the scheduled lead runs low — without it
-//    guest audio stalls after the first block and the driver waits forever
-//    on a DMA IRQ.
+//    dac_handle_request → dma_transfer_next), so while the DAC is enabled we
+//    request more whenever the scheduled lead runs low — without it guest
+//    audio stalls after the first block and the driver waits forever on a
+//    DMA IRQ.
 //  - PC speaker: a square OscillatorNode driven by the PIT ("pcspeaker-update"
 //    [mode, reload] → 1193182/reload Hz), gated by port 61h
 //    ("pcspeaker-enable"/"disable"). This is the console bell + DOS beeps.
+//
+// Pumping follows v86's own ScriptProcessor SpeakerAdapter (libv86 `lb`):
+// event-driven (dac-enable / after each queued block / AudioBufferSource
+// "ended"), a ~200ms lead, and at most one in-flight dac-request-data. The
+// earlier setInterval(25ms) flood could queue many pulls before the guest's
+// SB16 IRQ handler ran — with dma_autoinit that re-reads the same guest
+// buffer and XP UI clicks repeated; underruns from the thin lead + no refill
+// burst also chopped the startup sound.
 //
 // Deliberately skipped (v1): the SB16 mixer volume registers ("mixer-*"
 // events) — output rides the master gain at unity, like v86's ScriptProcessor
@@ -49,12 +57,16 @@ function audioDbg(): (...args: unknown[]) => void {
 
 /** PIT input clock (Hz) — 1.193182 MHz, the constant since the 5150. */
 const PIT_HZ = 1193181.666;
-/** Keep this much audio scheduled ahead of the clock (s). */
-const LEAD_S = 0.1;
-/** First-block scheduling latency pad (s). */
+/** Keep this much audio scheduled ahead of the clock (s). Matches v86 `lb`. */
+const LEAD_S = 0.2;
+/** First-block / underrun scheduling latency pad (s). */
 const PAD_S = 0.02;
-/** DMA pump cadence (ms). */
-const PUMP_MS = 25;
+/**
+ * If the SB16 has nothing to send (DMA idle), no dac-send-data arrives to
+ * clear the in-flight bit — drop it after this so a later ended/enable can
+ * ask again without spinning a tight poll loop.
+ */
+const PENDING_MS = 100;
 /** PC-speaker loudness into the master gain (the real thing was piercing). */
 const SPEAKER_GAIN = 0.12;
 
@@ -73,7 +85,10 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
   let destroyed = false;
   let sampleRate = 22050; // SB16 default until dac-tell-sampling-rate
   let cursor = 0; // next DAC block start, in AudioContext time
-  let pump: ReturnType<typeof setInterval> | null = null;
+  let dacEnabled = false;
+  /** At most one outstanding dac-request-data (prevents autoinit over-pull). */
+  let pending = false;
+  let pendingTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Lazy node graph — built on the first audible event so a silent guest
   // never touches the AudioContext (and ensureAudio()'s pre-gesture suspend
@@ -129,6 +144,42 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
     s.gain.gain.value = audible ? SPEAKER_GAIN : 0;
   }
 
+  function clearPendingTimer() {
+    if (pendingTimer) clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
+
+  function leadS(ctx: AudioContext): number {
+    return cursor - ctx.currentTime;
+  }
+
+  /** Ask the SB16 for another DMA block when the scheduled lead is thin. */
+  function pump() {
+    if (destroyed || !dacEnabled || pending) return;
+    const ctx = getAudioCtx();
+    // No context yet (pre-gesture): still request so the guest's DMA IRQ
+    // path keeps moving; schedule() is a no-op until ensureAudio unlocks.
+    if (ctx && leadS(ctx) > LEAD_S) return;
+    pending = true;
+    clearPendingTimer();
+    pendingTimer = setTimeout(() => {
+      // SB16 had nothing to send (DMA idle / paused). Drop the bit so a later
+      // ended/enable can ask again — don't tight-loop request here.
+      pending = false;
+      pendingTimer = null;
+      dbg("dac request timed out (no dac-send-data)");
+    }, PENDING_MS);
+    post.postMessage({ type: "audio-send", ev: "dac-request-data", data: undefined });
+  }
+
+  // Fire-and-forget (v86 `lb` stacks several on underrun). Callbacks no-op
+  // once destroyed/disabled — no cancel list needed.
+  function schedulePump(delayMs: number) {
+    setTimeout(() => {
+      if (!destroyed && dacEnabled) pump();
+    }, delayMs);
+  }
+
   // structured-clone delivery guarantees plain ArrayBuffer backing (never SAB)
   function schedule(left: Float32Array<ArrayBuffer>, right: Float32Array<ArrayBuffer>) {
     const g = graph();
@@ -139,27 +190,32 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
     const src = g.ctx.createBufferSource();
     src.buffer = buf;
     src.connect(g.out);
-    const at = Math.max(cursor, g.ctx.currentTime + PAD_S);
+    // Consumption-driven pull (v86 `lb` binds pump to "ended").
+    src.addEventListener("ended", () => {
+      if (!destroyed && dacEnabled) pump();
+    });
+
+    const now = g.ctx.currentTime;
+    const chunkS = buf.duration;
+    if (cursor < now) {
+      // Underrun: v86 `lb` resets the cursor and schedules a burst of pumps
+      // to rebuild the lead — without this, boot-time jank leaves audible gaps
+      // in long WAVs (XP startup sound).
+      cursor = now;
+      const need = LEAD_S - chunkS;
+      for (let t = 0; t <= need; ) {
+        t += chunkS;
+        cursor += chunkS;
+        schedulePump(1000 * t);
+      }
+    }
+
+    const at = Math.max(cursor, now + PAD_S);
     src.start(at);
-    cursor = at + buf.duration;
+    cursor = at + chunkS;
     stats.dacBlocks++;
     if (stats.dacBlocks % 50 === 1)
       dbg(`dac block #${stats.dacBlocks} ${left.length} frames @${sampleRate}Hz`);
-  }
-
-  function startPump() {
-    if (pump) return;
-    pump = setInterval(() => {
-      const ctx = getAudioCtx();
-      // Request the next DMA block whenever the scheduled lead runs low.
-      if (!ctx || cursor - ctx.currentTime < LEAD_S) {
-        post.postMessage({ type: "audio-send", ev: "dac-request-data", data: undefined });
-      }
-    }, PUMP_MS);
-  }
-  function stopPump() {
-    if (pump) clearInterval(pump);
-    pump = null;
   }
 
   // The SB16 sent "speaker-confirm-initialized" at construction (before this
@@ -177,15 +233,26 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
           break;
         case "dac-enable":
           dbg("dac ENABLE (pump on)");
-          startPump();
+          dacEnabled = true;
+          pending = false;
+          clearPendingTimer();
+          pump();
           break;
         case "dac-disable":
           dbg("dac disable (pump off)");
-          stopPump();
+          dacEnabled = false;
+          pending = false;
+          clearPendingTimer();
           break;
         case "dac-send-data": {
           const [l, r] = data as [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>];
+          pending = false;
+          clearPendingTimer();
           schedule(l, r);
+          // Immediate follow-up like v86 `lb` (`setTimeout(pump, 0)`): keep
+          // filling until the lead is healthy. One-in-flight + the worker's
+          // post-pull CPU tick prevent autoinit from replaying a short click.
+          schedulePump(0);
           break;
         }
         case "pcspeaker-enable":
@@ -209,7 +276,9 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      stopPump();
+      dacEnabled = false;
+      pending = false;
+      clearPendingTimer();
       try {
         osc?.stop();
       } catch {

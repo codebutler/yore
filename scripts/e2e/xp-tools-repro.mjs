@@ -150,6 +150,9 @@ await page.goto(`${BASE}/?user=E2E&mocknet=1`, { waitUntil: "domcontentloaded" }
 await page.evaluate(async () => {
   localStorage["cb.machines.mouseDebug"] = "1";
   localStorage["cb.boot.mobileWarningDismissed"] = "1";
+  // Decline uplink consent up front — XP NTP (time.windows.com) otherwise pops
+  // "Connect to the Internet" mid-Run and steals Enter / clicks from the guest.
+  localStorage["cb.vnet.uplinkOffered"] = "1";
   await navigator.storage?.persist?.().catch(() => {});
   await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
     type: "module",
@@ -162,6 +165,7 @@ await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout
 await page.evaluate(() => {
   localStorage["cb.machines.mouseDebug"] = "1";
   localStorage["cb.boot.mobileWarningDismissed"] = "1";
+  localStorage["cb.vnet.uplinkOffered"] = "1";
 });
 await page.waitForTimeout(1200);
 await page.evaluate(() => {

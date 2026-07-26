@@ -199,7 +199,7 @@
                     (i32.store8 (i32.add (call $g2w (local.get $dst)) (local.get $len))
                       (i32.const 0)))
                   (else
-                    (i32.store8 (call $g2w (local.get $dst)) (i32.const 0)))))))))
+                    (i32.store8 (call $g2w (local.get $dst)) (i32.const 0))))))))))
     ;; TVIF_STATE (0x8)
     (if (i32.and (local.get $mask) (i32.const 0x8))
       (then

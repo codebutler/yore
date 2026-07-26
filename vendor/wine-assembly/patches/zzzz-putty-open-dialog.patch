@@ -186,7 +186,7 @@ index bf96cc37..f9bf6c26 100644
    (func $wnd_get_parent (param $hwnd i32) (result i32)
      (local $idx i32)
 diff --git a/vendor/wine-assembly/src/09c2-treeview.wat b/vendor/wine-assembly/src/09c2-treeview.wat
-index 92312987..d4813694 100644
+index 92312987..d3fa2763 100644
 --- a/vendor/wine-assembly/src/09c2-treeview.wat
 +++ b/vendor/wine-assembly/src/09c2-treeview.wat
 @@ -147,18 +147,20 @@
@@ -249,7 +249,7 @@ index 92312987..d4813694 100644
 +                    (i32.store8 (i32.add (call $g2w (local.get $dst)) (local.get $len))
 +                      (i32.const 0)))
 +                  (else
-+                    (i32.store8 (call $g2w (local.get $dst)) (i32.const 0)))))))))
++                    (i32.store8 (call $g2w (local.get $dst)) (i32.const 0))))))))))
      ;; TVIF_STATE (0x8)
      (if (i32.and (local.get $mask) (i32.const 0x8))
        (then

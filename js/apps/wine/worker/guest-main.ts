@@ -662,40 +662,63 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       .filter((w) => w.visible && !w.isChild && w.w > 0 && w.h > 0)
       .sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
 
-    const live = new Set<number>();
+    const live = new Set<number>(wins.map((w) => w.hwnd));
     for (const win of wins) {
       r._syncWindowStyle(win);
-      live.add(win.hwnd);
       let view = views.get(win.hwnd);
       if (!view) {
-        // First-ever window adopts the shell's boot panel (primary); later
-        // ones get sibling pc windows. Painting starts once the shell
-        // transfers the canvas back (the `canvas` reply).
-        const crop = contentCrop(win, mode);
-        view = {
-          hwnd: win.hwnd,
-          primary: !primaryAssigned,
-          canvas: null,
-          ctx: null,
-          crop,
-          sized: false,
-          lastTitle: null,
-          lastX: null,
-          lastY: null,
-          minimized: false,
-        };
-        primaryAssigned = true;
-        views.set(win.hwnd, view);
-        post({
-          type: "view-open",
-          hwnd: win.hwnd,
-          primary: view.primary,
-          w: crop.w,
-          h: crop.h,
-          x: win.x,
-          y: win.y,
-          title: win.title || exeName,
-        });
+        // If the primary's guest window just died (PuTTY config → terminal),
+        // rebind it onto this hwnd instead of spawning a secondary pc window
+        // that we'd immediately close. Avoids a mount race where the
+        // secondary's async toolkit window survives the close/rebind.
+        const zombiePrimary = [...views.values()].find(
+          (v) =>
+            v.primary &&
+            !live.has(v.hwnd) &&
+            !r.windows[v.hwnd]?._minimized,
+        );
+        if (zombiePrimary) {
+          const from = zombiePrimary.hwnd;
+          views.delete(from);
+          zombiePrimary.hwnd = win.hwnd;
+          zombiePrimary.sized = false;
+          zombiePrimary.lastTitle = null;
+          zombiePrimary.lastX = null;
+          zombiePrimary.lastY = null;
+          zombiePrimary.crop = contentCrop(win, mode);
+          views.set(win.hwnd, zombiePrimary);
+          post({ type: "view-rebind", from, to: win.hwnd });
+          view = zombiePrimary;
+        } else {
+          // First-ever window adopts the shell's boot panel (primary); later
+          // ones get sibling pc windows. Painting starts once the shell
+          // transfers the canvas back (the `canvas` reply).
+          const crop = contentCrop(win, mode);
+          view = {
+            hwnd: win.hwnd,
+            primary: !primaryAssigned,
+            canvas: null,
+            ctx: null,
+            crop,
+            sized: false,
+            lastTitle: null,
+            lastX: null,
+            lastY: null,
+            minimized: false,
+          };
+          primaryAssigned = true;
+          views.set(win.hwnd, view);
+          post({
+            type: "view-open",
+            hwnd: win.hwnd,
+            primary: view.primary,
+            w: crop.w,
+            h: crop.h,
+            x: win.x,
+            y: win.y,
+            title: win.title || exeName,
+          });
+        }
       }
       // This window is visible again: if it was minimized, tell the shell to
       // restore its pc window (guest-initiated restore, or the follow-up to a

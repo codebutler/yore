@@ -363,8 +363,12 @@ export function createWineWorkerDriver(
         return frame;
       },
     ).then(({ win: el }) => {
-      // Torn down (or the guest window died) while mounting — drop it.
-      if (tornDown || !views.has(hwnd)) {
+      // Torn down, closed, or rebound onto another ShellView while mounting —
+      // drop the orphan. `views.has(hwnd)` alone is not enough: PuTTY's config
+      // → terminal path view-closes this secondary then view-rebinds the
+      // primary onto the same hwnd, which would re-pass a has() check and
+      // leave a second pc window on screen.
+      if (tornDown || views.get(hwnd) !== view) {
         closeWindow(el);
         return;
       }

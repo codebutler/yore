@@ -46,18 +46,25 @@ takes a worker round-trip (`save-disk` → pack → VFS/IDB write). Chromium
 will often finish an IndexedDB transaction that started during unload;
 it will not wait politely for a worker that has already been torn down.
 
-So the fix is a pair:
+So the fix is a stack:
 
-1. **Autosave the overlay every 30s** while the VM runs. Disk only —
+1. **Autosave the overlay every 30s** while the VM runs, plus a
+   debounced save ~5s after guest HDD activity. Disk only —
    `saveState()` is full guest RAM and the contract already says don't
    call it on a cadence.
-2. **Final flush on `pagehide` / Power Off / onQuit** — disk, then
-   snapshot, then destroy + release the cross-tab lock.
+2. **Cache the last packed CBHD on the main thread.** On `pagehide`,
+   write that cache into VFS *immediately* so the IndexedDB transaction
+   starts in the unload turn — a worker round-trip alone loses to tab
+   teardown.
+3. **Final flush on `pagehide` / Power Off / onQuit** — freshest disk
+   from the worker if it answers, then snapshot, then destroy + release
+   the cross-tab lock.
 
 Autosaves skip empty blobs so a no-op never deletes a good overlay.
 Final flushes still clear on empty (diskless backends). Per-VM persist
 calls chain through a promise map so a timer tick can't interleave with
-Power Off.
+Power Off. An e2e with the mock backend does a real `page.reload()` and
+asserts the next Start passes the overlay into `boot()`.
 
 The DOM residue is four lines in `machines-window.ts` (`bindPageHide`),
 same shape as Text's `text-window.ts`, so `index.ts` stays behind the

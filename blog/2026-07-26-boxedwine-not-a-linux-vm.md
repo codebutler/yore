@@ -98,20 +98,30 @@ stays the default MIT opener.
 Stock web BoxedWine returns **`ENETUNREACH`** for host sockets. We already have
 the answer: `vnet.hostConnect` — one lwIP stack, LAN vs wan0, same seam
 wine-assembly winsock and Executor MacTCP use. Patch BoxedWine’s native socket
-layer; don’t give the engine a private Wisp client.
+layer; don’t give the engine a private Wisp client (and don’t invent a
+virtio-net NIC — that’s the linux-wasm/Machines model).
 
-Audio: upstream still says “not perfect” / MT stutter. Ship the Executor /
-ScummVM pattern — PCM out of the Worker onto `js/audio.ts` — and treat crackle
-as a Phase 1 blocker, not a footnote.
+Audio: upstream still says “not perfect” / MT stutter. Ship PCM onto
+`js/audio.ts` the way `js/linux/guest-audio.ts` already does for virtio-snd —
+crackle is a Phase 1 blocker.
+
+## What about our Linux-on-WASM kernel?
+
+Tempting: we already run a real Linux in-tab (`docs/linux.md`). Put Wine there?
+
+No. That kernel is **`wasm32-linux-musl`**. Wine’s PE path needs **x86**. Nested
+qemu-user-inside-linux-wasm is a worse BoxedWine. What we *do* take: the
+integration patterns — Wayland→one pc window per toplevel, virtio-net→vnet,
+virtio-snd→shared audio, 9P host files. BoxedWine should feel like those seams
+with an i386 Wine inside, not like a second SDL desktop.
 
 ## Lessons
 
 1. **“Wine in wasm” means “CPU + Linux ABI + Wine,”** not “emcc the Wine tree.”
-2. **User-mode emulators need a host OS ABI.** BoxedWine already is that shim.
+2. **linux-wasm ≠ Wine host** — same “Linux” word, wrong ISA; steal seams only.
 3. **Rootless belongs in a Wine display driver**, not in an X11 composite hack.
-4. **Net and audio re-use pc seams** (`hostConnect`, PCM→master gain) — don’t
-   inherit the emulator’s browser stubs.
+4. **Net/audio: hostConnect + PCM→`js/audio`**, not private Wisp / stock SDL.
 5. **Pin Wine, own the rebase** for `winepc.drv`.
 
-Full write-up (rev 3):
+Full write-up (rev 4):
 [`docs/boxedwine-integration-report.md`](../docs/boxedwine-integration-report.md).

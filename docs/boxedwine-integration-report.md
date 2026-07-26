@@ -1,7 +1,8 @@
 # BoxedWine integration report — real Wine, usermode, on pc
 
-**Status:** research / design — no implementation yet
-**Date:** 2026-07-26 (rev 4 — linux-wasm ruled out as Wine host; steal its pc seams)
+**Status:** Phase 0 spike in progress — ST BoxedWine vendored; SkiFree framed
+boot path wired (`cb.wine.engine=boxed`). Rootless / vnet / audio still TODO.
+**Date:** 2026-07-26 (rev 5 — Phase 0 kickoff)
 **Context:** pc’s Wine app today is [wine-assembly](https://github.com/vgrichina/wine-assembly)
 (MIT i486 PE interpreter + Win32 HLE). Compatibility is thin even for Win95-era
 apps. This report answers: what would it take to integrate **BoxedWine**

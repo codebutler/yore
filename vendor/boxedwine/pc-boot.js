@@ -1,0 +1,143 @@
+// pc-boot.js — Worker-safe BoxedWine embed shim (pc-authored, not upstream).
+//
+// Expects, before importScripts(this file) then importScripts("boxedwine.js"):
+//
+//   self.BoxedWineBoot = {
+//     canvas: OffscreenCanvas | HTMLCanvasElement,
+//     vendorBase: string,          // absolute URL ending in /
+//     rootZip: string,             // e.g. "boxedwine.zip"
+//     appZip?: string,             // e.g. "ski32.zip"
+//     program?: string,            // e.g. "ski32.exe"
+//     resolution?: string,         // e.g. "800x600"
+//     sound?: boolean,             // default false for spike
+//     onStatus?: (msg: string) => void,
+//     onLog?: (msg: string) => void,
+//   };
+//
+// Flow mirrors upstream boxedwine-shell.js initialSetup / getEmulatorParams,
+// stripped of DOM UI, IDBFS, and drag-drop. Zips are fetched into MEMFS; the
+// emulator reads them via -zip / -mount.
+
+(function () {
+  const boot = self.BoxedWineBoot || {};
+  const base = boot.vendorBase || "";
+  const rootZip = boot.rootZip || "boxedwine.zip";
+  const appZip = boot.appZip || "";
+  const program = boot.program || "";
+  const resolution = boot.resolution || "800x600";
+  const sound = boot.sound === true;
+  const appDir = "/home/username/.wine/dosdevices/c:/files";
+  const ROOT = "/root";
+
+  function status(msg) {
+    try {
+      boot.onStatus && boot.onStatus(String(msg));
+    } catch (_) {}
+  }
+  function log(msg) {
+    try {
+      boot.onLog && boot.onLog(String(msg));
+    } catch (_) {}
+    console.log("[boxedwine]", msg);
+  }
+
+  async function fetchBytes(name) {
+    const url = base + name;
+    status("Fetching " + name + "…");
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("fetch " + name + ": HTTP " + res.status);
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  function createFile(name, buf) {
+    // Upstream shell drops zips at MEMFS "/"; -zip / -mount take the basename.
+    FS.createDataFile("/", name, buf, true, true);
+    log("File created: /" + name);
+  }
+
+  function buildArgs() {
+    const params = ["-root", ROOT, "-zip", rootZip];
+    if (appZip) {
+      params.push("-mount", appZip, appDir);
+      params.push("-w", appDir);
+    }
+    params.push("-resolution", resolution);
+    if (!sound) params.push("-nosound");
+    params.push("/bin/wine");
+    if (program) params.push(program);
+    else {
+      params.push("explorer", "/desktop=shell");
+    }
+    log("Emulator params: " + params.join(" "));
+    return params;
+  }
+
+  async function setupFs() {
+    status("Preparing filesystem…");
+    try {
+      FS.mkdir(ROOT);
+    } catch (_) {}
+    try {
+      FS.mkdir("/d_drive");
+    } catch (_) {}
+
+    const rootBytes = await fetchBytes(rootZip);
+    createFile(rootZip, rootBytes);
+
+    if (appZip) {
+      const appBytes = await fetchBytes(appZip);
+      createFile(appZip, appBytes);
+    }
+  }
+
+  // Module must exist before boxedwine.js evaluates (it does
+  // `var Module = typeof Module != 'undefined' ? Module : {}`).
+  self.Module = {
+    preRun: [
+      function () {
+        Module.addRunDependency("pc-boxedwine-setup");
+        setupFs()
+          .then(function () {
+            const args = buildArgs();
+            for (let i = 0; i < args.length; i++) Module.arguments.push(args[i]);
+            status("Starting Wine…");
+            Module.removeRunDependency("pc-boxedwine-setup");
+          })
+          .catch(function (err) {
+            const msg = (err && err.message) || String(err);
+            status("Boot failed: " + msg);
+            console.error("[boxedwine] setup failed", err);
+            try {
+              self.postMessage({ type: "fatal", message: msg });
+            } catch (_) {}
+          });
+      },
+    ],
+    arguments: [],
+    canvas: boot.canvas,
+    locateFile: function (path) {
+      return base + path;
+    },
+    print: function (text) {
+      log(text);
+    },
+    printErr: function (text) {
+      console.error("[boxedwine]", text);
+    },
+    setStatus: function (text) {
+      if (text) status(text);
+    },
+    onAbort: function (what) {
+      const msg = "aborted: " + what;
+      status(msg);
+      try {
+        self.postMessage({ type: "fatal", message: msg });
+      } catch (_) {}
+    },
+    onExit: function (code) {
+      try {
+        self.postMessage({ type: "exited", code: code | 0 });
+      } catch (_) {}
+    },
+  };
+})();

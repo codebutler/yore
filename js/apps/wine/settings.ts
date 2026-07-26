@@ -51,3 +51,30 @@ export function wineCursorDebug(): boolean {
     return false;
   }
 }
+
+// ── Engine selection (assembly vs BoxedWine) ────────────────────────────────
+// Phase 0: `boxed` only runs packaged demos that ship a BoxedWine app zip
+// (see engines/boxed/packages.ts). Default remains wine-assembly.
+
+export type WineEngine = "assembly" | "boxed";
+
+const ENGINE_KEY = "cb.wine.engine";
+
+export function wineEngine(): WineEngine {
+  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
+  try {
+    return ls?.getItem(ENGINE_KEY) === "boxed" ? "boxed" : "assembly";
+  } catch {
+    return "assembly";
+  }
+}
+
+export function setWineEngine(engine: WineEngine): void {
+  const ls = (globalThis as { localStorage?: { setItem(k: string, v: string): void } })
+    .localStorage;
+  try {
+    ls?.setItem(ENGINE_KEY, engine);
+  } catch {
+    /* private mode */
+  }
+}

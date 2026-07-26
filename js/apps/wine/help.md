@@ -45,9 +45,25 @@ frames (each program in a pc window) via the `cb.wine.decorations` preference
 Notepad, Calculator, Solitaire, FreeCell, Minesweeper, SkiFree, and
 Space Cadet Pinball. Screensavers launch straight into their preview.
 
+## Engines
+
+By default Wine uses **wine-assembly** (light Win32 interpreter, rootless
+windows). An experimental **BoxedWine** engine (real 32-bit Wine under a
+usermode x86 shim) is available for packaged demos:
+
+- Set `localStorage["cb.wine.engine"] = "boxed"`, then run **SkiFree** from
+  the catalog (Phase 0 — framed window, Wine 6 FS, no arbitrary `.exe` yet).
+- Set it back to `"assembly"` (or clear the key) for the normal path.
+
+See `docs/boxedwine-integration-report.md` for the full plan (rootless
+`winepc.drv`, vnet TCP, PCM audio).
+
 ## Limits
 
-- The guest desktop is 640×480.
-- Programs run in a sandboxed C: drive — files they save stay in that session.
-- It's an interpreter, not a full Windows: most era-typical programs work,
-  some of the ambitious ones (big game demos, installers) are experiments.
+- The guest desktop is 640×480 (assembly / managed mode).
+- Programs run in a sandboxed C: drive — files they save stay in that session
+  unless the exe folder is writable (then saves write through).
+- wine-assembly is an interpreter, not a full Windows: most era-typical
+  programs work, some of the ambitious ones (big game demos, installers) are
+  experiments.
+- BoxedWine Phase 0 is framed (one canvas), offline, packaged demos only.

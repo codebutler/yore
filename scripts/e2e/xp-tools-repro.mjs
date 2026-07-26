@@ -353,7 +353,12 @@ async function typeText(text) {
     else if (ch === ",") await page.keyboard.press("Comma");
     else if (ch === ".") await page.keyboard.press("Period");
     else if (ch === "-") await page.keyboard.press("Minus");
-    else if (/[A-Za-z]/.test(ch)) await page.keyboard.press(`Key${ch.toUpperCase()}`);
+    else if (/[A-Z]/.test(ch)) {
+      // MSI props (REBOOT, ADDLOCAL) are case-sensitive — must Shift+letter.
+      await page.keyboard.down("Shift");
+      await page.keyboard.press(`Key${ch}`);
+      await page.keyboard.up("Shift");
+    } else if (/[a-z]/.test(ch)) await page.keyboard.press(`Key${ch.toUpperCase()}`);
     else if (/[0-9]/.test(ch)) await page.keyboard.press(`Digit${ch}`);
     else log("skip", JSON.stringify(ch));
     await page.waitForTimeout(35);

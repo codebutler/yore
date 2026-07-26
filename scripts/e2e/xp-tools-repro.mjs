@@ -678,18 +678,28 @@ if (!installStarted) {
   log("skip silent — GUI install was started");
 }
 
-// Prefer Tools' own reboot prompt (Yes). guestRun(shutdown) hangs when that
-// modal still owns focus — fall back to host Reset.
-log("reboot via Yes / host Reset…");
+// Prefer Tools' own reboot prompt (Yes). Only hard-Reset if the guest is
+// still sitting on that dialog after a soft reboot attempt — Reset mid-Yes
+// previously raced the orderly driver load.
+log("reboot via Yes (soft), Reset only if stuck…");
 await ensureGuestKeys();
 await page.keyboard.press("Enter");
 await page.waitForTimeout(100);
 await altKey("Y");
-await page.waitForTimeout(8000);
-await hostReset();
+await page.waitForTimeout(20000);
+{
+  const p = await shot("06-pre-reset-check");
+  const text = ocrPng(p);
+  if (/must restart|restart your system|configuration changes/i.test(text)) {
+    log("still on reboot prompt — host Reset");
+    await hostReset();
+  } else {
+    log("soft reboot underway (no Reset)");
+  }
+}
 
 let postDesktop = false;
-for (let i = 0; i < 80; i++) {
+for (let i = 0; i < 100; i++) {
   await page.waitForTimeout(3000);
   await dismissHostModals();
   if (i % 2 !== 0) continue;
@@ -703,13 +713,24 @@ for (let i = 0; i < 80; i++) {
     copyFileSync(p, `${OUT}/BSOD-reboot.png`);
     throw new Error("BSOD after reboot");
   }
-  if (i >= 16 && looksLikeDesktop(st)) {
-    postDesktop = true;
-    break;
+  // Need a settled desktop — prior run probed during the hourglass and missed
+  // vmmouse coming up ~a minute later.
+  if (i >= 24 && looksLikeDesktop(st)) {
+    await page.waitForTimeout(8000);
+    const st2 = await canvasStats();
+    if (looksLikeDesktop(st2)) {
+      postDesktop = true;
+      break;
+    }
   }
 }
 await shot("06-post-reboot");
 if (!postDesktop) log("WARN: post-reboot desktop heuristic timed out");
+
+// Give VMware Tools / vmmouse.sys time to start after the shell appears.
+log("waiting for Tools/vmmouse to settle…");
+await page.waitForTimeout(90000);
+await shot("06-settled");
 
 log("probing seamless mouse…");
 const probeNotes = [];
@@ -724,22 +745,36 @@ page.on("console", (m) => {
 });
 await unlockPointer();
 await dismissHostModals();
+// Refresh vm box (window may have moved).
+vmBox = await page.evaluate(() => {
+  const w = [...document.querySelectorAll('.tk-window[app="machines"]')].find((el) =>
+    el.$root?.querySelector("canvas"),
+  );
+  if (!w) return null;
+  const wr = w.getBoundingClientRect();
+  return { x: wr.x, y: wr.y, width: wr.width, height: wr.height };
+});
 if (vmBox) {
   const cx = vmBox.x + 40;
   const cy = vmBox.y + 90;
   const cw = vmBox.width - 80;
   const ch = vmBox.height - 140;
-  await page.mouse.move(cx + 10, cy + 10);
-  await page.waitForTimeout(200);
-  for (const [fx, fy] of [
-    [0.25, 0.25],
-    [0.5, 0.5],
-    [0.75, 0.35],
-    [0.6, 0.7],
-    [0.4, 0.6],
-  ]) {
-    await page.mouse.move(cx + cw * fx, cy + ch * fy, { steps: 12 });
-    await page.waitForTimeout(250);
+  // Hover + move for ~45s — absolute mode may arm after the first packets.
+  for (let round = 0; round < 15; round++) {
+    for (const [fx, fy] of [
+      [0.25, 0.25],
+      [0.5, 0.5],
+      [0.75, 0.35],
+      [0.6, 0.7],
+      [0.4, 0.6],
+    ]) {
+      await page.mouse.move(cx + cw * fx, cy + ch * fy, { steps: 8 });
+      await page.waitForTimeout(120);
+    }
+    if (probeNotes.some((t) => /vmmouse absolute → true|abs\+/i.test(t))) {
+      log("seamless armed at probe round", round);
+      break;
+    }
   }
 }
 await shot("07-mouse-probe");
@@ -749,7 +784,7 @@ const cursor = await page.evaluate(() => {
 });
 const abs = probeNotes.filter((t) => /absolute|abs\+|seamless|vmmouse absolute/i.test(t));
 const rel = probeNotes.filter((t) => /pointerlock|delta /i.test(t) && !/abs\+/.test(t));
-const seamless = abs.length > 0 || cursor === "none";
+const seamless = abs.some((t) => /vmmouse absolute → true|abs\+/i.test(t)) || cursor === "none";
 log("cursor", cursor, "abs", abs.length, "rel", rel.length, "seamless", seamless);
 
 const summary = {

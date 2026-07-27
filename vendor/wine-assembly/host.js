@@ -249,6 +249,27 @@ class WineAssembly {
           mem[scratchWa + s.length] = 0;
           ex.send_message(portHwnd, 0x000C, 0, guestPtr); // WM_SETTEXT
           console.log('[wine] Connect: forced IDC_PORTNUM=6667 on', portHwnd);
+          // Dump child edit/combo texts (prove DDX can read what we set).
+          try {
+            const dump = [];
+            for (let id = 1; id < 1200; id++) {
+              const ch = ex.ctrl_find_by_id
+                ? (ex.ctrl_find_by_id(hwnd >>> 0, id) >>> 0) : 0;
+              if (!ch) continue;
+              const cls = ex.ctrl_get_class ? (ex.ctrl_get_class(ch) | 0) : 0;
+              if (cls !== 2 && cls !== 5) continue; // EDIT / COMBOBOX
+              const dWa = 0xA00;
+              const dGuest = (imageBase - 0x12000 + dWa) >>> 0;
+              for (let i = 0; i < 64; i++) mem[dWa + i] = 0;
+              const n = ex.send_message(ch, 0x000D, 63, dGuest) | 0;
+              let s = '';
+              for (let i = 0; i < n; i++) s += String.fromCharCode(mem[dWa + i]);
+              dump.push({ id, cls, n, s });
+            }
+            console.log('[wine] Connect: control texts', JSON.stringify(dump));
+          } catch (eDump) {
+            console.log('[wine] Connect: text dump err', eDump && eDump.message);
+          }
           // Auto-OK: managed-chrome clicks often miss the guest button.
           // Nested SendMessage(WM_COMMAND/IDOK) into the dialog proc — with
           // EIP restore for ordinary mid-modal sends, this reaches OnOK /
@@ -259,6 +280,9 @@ class WineAssembly {
             try {
               const okBtn = ex.ctrl_find_by_id
                 ? (ex.ctrl_find_by_id(hwnd >>> 0, 1) >>> 0) : 0;
+              const titlesBefore = self.renderer
+                ? Object.values(self.renderer.windows).map((w) => w && w.title).filter(Boolean)
+                : [];
               let sent = false;
               if (ex.dialog_handle_key) {
                 const r = ex.dialog_handle_key(hwnd >>> 0, 13, 0) | 0;
@@ -274,6 +298,11 @@ class WineAssembly {
                 ex.post_message_q(hwnd >>> 0, 0x0111, 1, okBtn);
                 console.log('[wine] Connect: posted WM_COMMAND IDOK btn', okBtn);
               }
+              const titlesAfter = self.renderer
+                ? Object.values(self.renderer.windows).map((w) => w && w.title).filter(Boolean)
+                : [];
+              console.log('[wine] Connect: titles after OK', JSON.stringify(titlesAfter),
+                'was', JSON.stringify(titlesBefore));
             } catch (e2) {
               console.log('[wine] Connect auto-OK err', e2 && e2.message);
             }

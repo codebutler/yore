@@ -34,7 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
 var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
 
 function createHostImports(ctx) {
-  console.log("[wine-host-imports-build] mm-twips-font-logical-164");
+  console.log("[wine-host-imports-build] mm-twips-font-logical-165");
   var _readStrA = _mu1.readStrA;
   // ctx.getMemory()    -> ArrayBuffer (late-bound)
   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)
@@ -4183,10 +4183,15 @@ function createHostImports(ctx) {
         _clippedPut(t.ctx, dstData, t.ox + dx, t.oy + dy);
       });
       // Comic Chat PageView panels (MM_TWIPS mode 6) BitBlt into a window DC
-      // then return — without scheduleRepaint the OffscreenCanvas never
-      // composites to the visible wine view (blank white chrome).
-      if (isDstWindow && ctx.renderer && ctx.renderer.scheduleRepaint) {
-        ctx.renderer.scheduleRepaint();
+      // then return — without a compositor pass the OffscreenCanvas never
+      // reaches the visible wine view (blank white chrome). Force-flush on
+      // mode 6 so we don't wait for a later rAF that soft-hold may starve.
+      if (isDstWindow && ctx.renderer) {
+        if (_mm === 6 && ctx.renderer.flushRepaint) {
+          ctx.renderer.flushRepaint(true);
+        } else if (ctx.renderer.scheduleRepaint) {
+          ctx.renderer.scheduleRepaint();
+        }
       }
       return 1;
     },

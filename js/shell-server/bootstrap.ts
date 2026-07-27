@@ -86,8 +86,9 @@ export async function start() {
 
   // vnet telnet/ssh do NOT need Trystero. Start them before (and independently
   // of) the P2P lobby — otherwise a hung lobby.start() (mocknet / no relays)
-  // leaves Settings saying "Remote shell on" while :23 never binds, and Flynn
-  // MacTCP ActiveOpen freezes on a black-hole connect.
+  // leaves Settings saying "Remote shell on" while :23 never binds, and sync
+  // guests (Flynn MacTCP ActiveOpen / Wine winsock) black-hole on a dead
+  // listener.
   if (getServingEnabledSync()) {
     startTelnetTcp();
     startSshTcp();

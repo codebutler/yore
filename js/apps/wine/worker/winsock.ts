@@ -177,6 +177,12 @@ export class SyncSockClient {
     return this.lastErr;
   }
 
+  /** Surface a winsock error for the next WSAGetLastError (e.g. WSAEWOULDBLOCK
+   *  after a non-blocking connect kicked off via WSAAsyncSelect). */
+  setLastError(err: number): void {
+    this.lastErr = err;
+  }
+
   /** gethostbyname: assign (or reuse) a synthetic s_addr for `host`. Returns
    *  the s_addr the guest stores in sin_addr; 0 for an empty name. */
   assignAddr(host: string): number {
@@ -221,14 +227,16 @@ export class SyncSockClient {
 
   /** connect(fd, host, port). Optimistic: Wisp has no connect-ack, so success
    *  means the CONNECT stream was opened — an unreachable host surfaces later
-   *  as a reset on the first recv/send. Returns 0 or SOCKET_ERROR. */
+   *  as a reset on the first recv/send. Returns 0 or SOCKET_ERROR.
+   *  Uses a deferred (heartbeated) wait: hostConnect → shell-server ash spawn
+   *  can exceed the shell's 4s freeze watchdog if we park without beats. */
   connect(fd: number, host: string, port: number): number {
     const hostBytes = enc.encode(host.slice(0, this.capacity));
     this.ctrl[I_FD] = fd;
     this.ctrl[I_A] = port & 0xffff;
     this.data.set(hostBytes, 0);
     this.ctrl[I_LEN] = hostBytes.length;
-    this._round(SOCK_OP.CONNECT, 0);
+    this._round(SOCK_OP.CONNECT, /* deferred */ 1);
     const st = this.ctrl[I_STATUS];
     if (st < 0) {
       this.lastErr = -st;
@@ -337,11 +345,32 @@ interface FdState {
 
 export interface SockServicer {
   service(): Promise<void>;
+  /** Non-blocking connect for WSAAsyncSelect sockets: attach the stream and
+   *  fire FD_CONNECT/FD_WRITE (or FD_CONNECT with err) via onSockEvent. The
+   *  worker must NOT park on the SAB for this — ash spawn can outlast a run
+   *  slice and trip the freeze watchdog. */
+  connectAsync(fd: number, host: string, port: number): Promise<void>;
   /** Close every live stream (guest teardown). */
   closeAll(): void;
 }
 
-export function createSockServicer(sab: SharedArrayBuffer, net: NetBackend): SockServicer {
+/** FD_* bits from winsock.h — posted to WSAAsyncSelect interested windows. */
+export const FD = {
+  READ: 0x01,
+  WRITE: 0x02,
+  OOB: 0x04,
+  ACCEPT: 0x08,
+  CONNECT: 0x10,
+  CLOSE: 0x20,
+} as const;
+
+export type SockEventNotify = (fd: number, event: number, err?: number) => void;
+
+export function createSockServicer(
+  sab: SharedArrayBuffer,
+  net: NetBackend,
+  onSockEvent?: SockEventNotify,
+): SockServicer {
   const { ctrl, data, capacity } = viewsOf(sab);
   const fds = new Map<number, FdState>();
   let nextFd = 1;
@@ -409,19 +438,7 @@ export function createSockServicer(sab: SharedArrayBuffer, net: NetBackend): Soc
         const port = ctrl[I_A];
         const host = dec.decode(data.slice(0, ctrl[I_LEN]));
         try {
-          const stream = await net.connect(host, port);
-          s.stream = stream;
-          stream.onData = (b) => {
-            s.rx.push(b.slice());
-            s.rxLen += b.length;
-            wake(s);
-          };
-          stream.onClose = (error) => {
-            s.closed = true;
-            s.error = error;
-            s.stream = null;
-            wake(s);
-          };
+          await attachStream(fd, s, host, port);
           return respondInt(0);
         } catch {
           s.closed = true;
@@ -474,6 +491,49 @@ export function createSockServicer(sab: SharedArrayBuffer, net: NetBackend): Soc
     }
   }
 
+  async function attachStream(fd: number, s: FdState, host: string, port: number): Promise<void> {
+    const stream = await net.connect(host, port);
+    // Fd may have been closed while we awaited.
+    if (!fds.has(fd)) {
+      stream.close();
+      return;
+    }
+    s.stream = stream;
+    stream.onData = (b) => {
+      s.rx.push(b.slice());
+      s.rxLen += b.length;
+      wake(s);
+      // Notify after the first byte of a burst; PuTTY's FD_READ handler
+      // drains with recv() (non-blocking under WSAAsyncSelect).
+      onSockEvent?.(fd, FD.READ);
+    };
+    stream.onClose = (error) => {
+      s.closed = true;
+      s.error = error;
+      s.stream = null;
+      wake(s);
+      onSockEvent?.(fd, FD.CLOSE, error ? WSA.ECONNRESET : 0);
+    };
+  }
+
+  async function connectAsync(fd: number, host: string, port: number): Promise<void> {
+    const s = fds.get(fd);
+    if (!s) {
+      onSockEvent?.(fd, FD.CONNECT, WSA.EINVAL);
+      return;
+    }
+    try {
+      await attachStream(fd, s, host, port);
+      if (!fds.has(fd)) return;
+      onSockEvent?.(fd, FD.CONNECT);
+      onSockEvent?.(fd, FD.WRITE);
+    } catch {
+      s.closed = true;
+      s.error = true;
+      onSockEvent?.(fd, FD.CONNECT, WSA.ECONNREFUSED);
+    }
+  }
+
   function closeAll(): void {
     for (const s of fds.values()) {
       s.stream?.close();
@@ -483,7 +543,7 @@ export function createSockServicer(sab: SharedArrayBuffer, net: NetBackend): Soc
     fds.clear();
   }
 
-  return { service, closeAll };
+  return { service, connectAsync, closeAll };
 }
 
 // ── Test helpers ────────────────────────────────────────────────────────────

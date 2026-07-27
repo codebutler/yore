@@ -33,8 +33,17 @@ import type { WineDriver, WineBootInput } from "./wine-common.ts";
 import { sniffExeKind } from "./pe.ts";
 import { wineDecorations } from "./settings.ts";
 import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
+import { WINE_LOCAL_DEMOS, WINE_LOCAL_DEMO_GROUPS } from "./catalog-local.ts";
 import { installDemo, isInstalled, removeDemo, exePath, demoDlls } from "./demos-store.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
+
+/** Upstream demos + pc-local entries (PuTTY, …). Locals first so Internet
+ *  shows up near the top of the category rail. */
+const ALL_DEMOS: WineDemo[] = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
+const ALL_DEMO_GROUPS: string[] = [
+  ...WINE_LOCAL_DEMO_GROUPS,
+  ...WINE_DEMO_GROUPS.filter((g) => !WINE_LOCAL_DEMO_GROUPS.includes(g)),
+];
 
 export interface WineLaunchOptions {
   /** Extra command line (e.g. "/s" for screensavers — defaulted for .scr). */
@@ -286,7 +295,7 @@ export function create() {
 
   async function scanRows(): Promise<DemoRow[]> {
     return Promise.all(
-      WINE_DEMOS.map(async (demo) => ({ demo, installed: await isInstalled(demo) })),
+      ALL_DEMOS.map(async (demo) => ({ demo, installed: await isInstalled(demo) })),
     );
   }
 
@@ -360,7 +369,7 @@ export function create() {
         chrome.setTitle("Wine");
         let viewRef: DemosViewHandle | undefined;
         const view = buildDemosView(chrome, {
-          groups: WINE_DEMO_GROUPS,
+          groups: ALL_DEMO_GROUPS,
           onRun: (demo) => void runDemo(viewRef!, demo),
           onRemove: (demo) => void removeDemoFlow(viewRef!, demo),
           onOpen: () => void openLocal(),

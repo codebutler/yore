@@ -2,14 +2,12 @@
 // needs the heavy singleton module (kept apart from host-socket.test.ts's pure
 // leaf coverage of classifyDest + adaptByteStream).
 //
-// What is NOT here: a live LAN round-trip (enable() → hostConnect("10.0.2.1") →
-// a gateway service). The routing decision and the byte-stream adaptation it
-// feeds are covered headless in host-socket.test.ts; the off-LAN half — a
-// host-originated stack.tcp.connect forwarded out the wan0 TUN to the (fake)
-// Wisp terminator — is proven end to end in js/vnet/wan/integration.test.ts.
-// A real relay hop is verified in the browser / on the PR preview deploy.
+// Live gateway round-trip: enable() → hostConnect("10.0.2.1", port) → a
+// registerService listener. That path used to hang (lwIP self-connect); it now
+// short-circuits via connectLocalService. The off-LAN half — stack.tcp.connect
+// out wan0 to a fake Wisp terminator — is in js/vnet/wan/integration.test.ts.
 
-import { test, expect, beforeAll } from "bun:test";
+import { test, expect, beforeAll, afterEach } from "bun:test";
 import type * as Vnet from "./index.ts";
 
 // The vendored-bundle node-loader dodge (identical to pool-exhaustion.test.ts /
@@ -30,9 +28,80 @@ beforeAll(async () => {
   }
 });
 
+afterEach(async () => {
+  if (vnet.isEnabled()) await vnet.disable({ persist: false });
+});
+
 test("hostConnect rejects when the network is down", async () => {
   // The module starts disabled; the seam must refuse rather than silently
   // no-op (a caller awaiting a dead socket would hang otherwise).
   expect(vnet.isEnabled()).toBe(false);
   await expect(vnet.hostConnect("10.0.2.1", 7788)).rejects.toThrow(/network is down/);
 });
+
+async function expectServiceBanner(host: string, port: number, banner: Uint8Array) {
+  const sock = await vnet.hostConnect(host, port);
+  const got = await new Promise<Uint8Array>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("timeout waiting for service banner")), 5000);
+    sock.onData = (b) => {
+      clearTimeout(t);
+      resolve(b);
+    };
+    sock.onClose = () => {
+      clearTimeout(t);
+      reject(new Error("closed before banner"));
+    };
+  });
+  sock.close();
+  expect([...got]).toEqual([...banner]);
+}
+
+test(
+  "hostConnect to the gateway IP reaches a local registerService listener",
+  async () => {
+    await vnet.enable({ persist: false });
+    const port = 17923;
+    const banner = new TextEncoder().encode("hello-from-service");
+    const handle = vnet.registerService({
+      port,
+      label: "hostConnect self-connect probe",
+      onConnection(conn) {
+        const w = conn.writable.getWriter();
+        w.write(banner).finally(() => w.releaseLock());
+      },
+    });
+    try {
+      // Give the accept loop a tick after registerService's startListener.
+      await new Promise((r) => setTimeout(r, 50));
+      await expectServiceBanner("10.0.2.1", port, banner);
+    } finally {
+      handle.unregister();
+    }
+  },
+  { timeout: 30000 },
+);
+
+test(
+  "hostConnect to 127.0.0.1 / localhost reaches the same local service (loopback→gateway)",
+  async () => {
+    await vnet.enable({ persist: false });
+    const port = 17924;
+    const banner = new TextEncoder().encode("hello-via-loopback");
+    const handle = vnet.registerService({
+      port,
+      label: "hostConnect loopback probe",
+      onConnection(conn) {
+        const w = conn.writable.getWriter();
+        w.write(banner).finally(() => w.releaseLock());
+      },
+    });
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      await expectServiceBanner("127.0.0.1", port, banner);
+      await expectServiceBanner("localhost", port, banner);
+    } finally {
+      handle.unregister();
+    }
+  },
+  { timeout: 30000 },
+);

@@ -45,7 +45,15 @@ import {
 } from "../wine-common.ts";
 import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
 import { SyncVfsClient } from "../../../kernel/wasi/futex.ts";
-import { SyncSockClient, FIONBIO, INVALID_SOCKET, SOCKET_ERROR, dottedToAddr } from "./winsock.ts";
+import {
+  SyncSockClient,
+  FIONBIO,
+  INVALID_SOCKET,
+  SOCKET_ERROR,
+  WSA,
+  FD,
+  dottedToAddr,
+} from "./winsock.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {
@@ -145,6 +153,8 @@ interface WineInstance {
   init(canvas?: unknown): Promise<void>;
   loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   run(stepsPerSlice?: number): void;
+  /** pc-local: host.js calls this between inner run chunks (freeze watchdog). */
+  onSliceHeartbeat?: () => void;
 }
 
 interface HostImports {
@@ -265,6 +275,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // Internet uplink was enabled at launch; the WAT's sock_* host imports (below)
   // are ALWAYS installed and fail cleanly when this is null. See winsock.ts.
   let sockClient: SyncSockClient | null = null;
+  /** WSAAsyncSelect interest: fd → {hwnd, msg, events}. */
+  const asyncSelect = new Map<number, { hwnd: number; msg: number; events: number }>();
+
+  function postSockEvent(fd: number, event: number, err = 0): void {
+    const reg = asyncSelect.get(fd);
+    if (!reg || !(reg.events & event)) return;
+    const ex = exports();
+    if (!ex?.post_message_q) return;
+    // lParam = (error << 16) | FD_*  (WSAGETSELECTEVENT / WSAGETSELECTERROR)
+    ex.post_message_q(reg.hwnd, reg.msg, fd, ((err & 0xffff) << 16) | (event & 0xffff));
+  }
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
 
@@ -484,7 +505,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           (mem[sockaddrWa + 6] << 16) |
           (mem[sockaddrWa + 7] << 24)) >>>
         0;
-      return sockClient.connect(fd, sockClient.hostForAddr(sAddr), port);
+      const host = sockClient.hostForAddr(sAddr);
+      // Win32: WSAAsyncSelect puts the socket in non-blocking mode; connect()
+      // returns WSAEWOULDBLOCK and completion arrives as FD_CONNECT. Parking
+      // the interpreter on hostConnect (ash spawn) otherwise freezes the guest.
+      const reg = asyncSelect.get(fd);
+      if (reg && reg.events & FD.CONNECT) {
+        post({ type: "sock-connect-async", fd, host, port });
+        sockClient.setLastError(WSA.EWOULDBLOCK);
+        return SOCKET_ERROR;
+      }
+      return sockClient.connect(fd, host, port);
     };
 
     im.host.sock_send = (fd: number, bufWa: number, len: number): number => {
@@ -502,6 +533,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
     im.host.sock_close = (fd: number): number => {
       sockClient?.close(fd);
+      asyncSelect.delete(fd);
       return 0;
     };
 
@@ -542,6 +574,25 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     };
 
     im.host.sock_last_error = (): number => (sockClient ? sockClient.lastError() : 0);
+
+    // WSAAsyncSelect(s, hWnd, wMsg, lEvent) — register interest; events=0 clears.
+    // Real Winsock also forces non-blocking mode (PuTTY's FD_READ recv path
+    // expects WSAEWOULDBLOCK when the buffer is empty).
+    im.host.sock_async_select = (fd: number, hwnd: number, msg: number, events: number): number => {
+      if (!sockClient) return SOCKET_ERROR;
+      if (!events) {
+        asyncSelect.delete(fd);
+        return 0;
+      }
+      asyncSelect.set(fd, { hwnd: hwnd >>> 0, msg: msg >>> 0, events: events >>> 0 });
+      sockClient.setNonblocking(fd, true);
+      return 0;
+    };
+
+    // Post FD_* after a sync connect (called from WAT handle_connect).
+    im.host.sock_post_event = (fd: number, event: number, err: number): void => {
+      postSockEvent(fd, event >>> 0, err >>> 0);
+    };
 
     // select: poll each readfd (a closed socket counts readable so recv returns
     // EOF); writable sockets are always ready. Blocks up to the timeval (NULL =
@@ -611,40 +662,60 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       .filter((w) => w.visible && !w.isChild && w.w > 0 && w.h > 0)
       .sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
 
-    const live = new Set<number>();
+    const live = new Set<number>(wins.map((w) => w.hwnd));
     for (const win of wins) {
       r._syncWindowStyle(win);
-      live.add(win.hwnd);
       let view = views.get(win.hwnd);
       if (!view) {
-        // First-ever window adopts the shell's boot panel (primary); later
-        // ones get sibling pc windows. Painting starts once the shell
-        // transfers the canvas back (the `canvas` reply).
-        const crop = contentCrop(win, mode);
-        view = {
-          hwnd: win.hwnd,
-          primary: !primaryAssigned,
-          canvas: null,
-          ctx: null,
-          crop,
-          sized: false,
-          lastTitle: null,
-          lastX: null,
-          lastY: null,
-          minimized: false,
-        };
-        primaryAssigned = true;
-        views.set(win.hwnd, view);
-        post({
-          type: "view-open",
-          hwnd: win.hwnd,
-          primary: view.primary,
-          w: crop.w,
-          h: crop.h,
-          x: win.x,
-          y: win.y,
-          title: win.title || exeName,
-        });
+        // If the primary's guest window just died (PuTTY config → terminal),
+        // rebind it onto this hwnd instead of spawning a secondary pc window
+        // that we'd immediately close. Avoids a mount race where the
+        // secondary's async toolkit window survives the close/rebind.
+        const zombiePrimary = [...views.values()].find(
+          (v) => v.primary && !live.has(v.hwnd) && !r.windows[v.hwnd]?._minimized,
+        );
+        if (zombiePrimary) {
+          const from = zombiePrimary.hwnd;
+          views.delete(from);
+          zombiePrimary.hwnd = win.hwnd;
+          zombiePrimary.sized = false;
+          zombiePrimary.lastTitle = null;
+          zombiePrimary.lastX = null;
+          zombiePrimary.lastY = null;
+          zombiePrimary.crop = contentCrop(win, mode);
+          views.set(win.hwnd, zombiePrimary);
+          post({ type: "view-rebind", from, to: win.hwnd });
+          view = zombiePrimary;
+        } else {
+          // First-ever window adopts the shell's boot panel (primary); later
+          // ones get sibling pc windows. Painting starts once the shell
+          // transfers the canvas back (the `canvas` reply).
+          const crop = contentCrop(win, mode);
+          view = {
+            hwnd: win.hwnd,
+            primary: !primaryAssigned,
+            canvas: null,
+            ctx: null,
+            crop,
+            sized: false,
+            lastTitle: null,
+            lastX: null,
+            lastY: null,
+            minimized: false,
+          };
+          primaryAssigned = true;
+          views.set(win.hwnd, view);
+          post({
+            type: "view-open",
+            hwnd: win.hwnd,
+            primary: view.primary,
+            w: crop.w,
+            h: crop.h,
+            x: win.x,
+            y: win.y,
+            title: win.title || exeName,
+          });
+        }
       }
       // This window is visible again: if it was minimized, tell the shell to
       // restore its pc window (guest-initiated restore, or the follow-up to a
@@ -722,8 +793,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     // window (still in r.windows, hidden by SC_MINIMIZE) is not gone: keep the
     // view and minimize the pc window instead of closing/freezing it. A truly
     // gone (destroyed or SW_HIDE) window closes its pc window — except the
-    // primary frame, which the app session owns until the program exits (the
-    // shell applies the same rules on its side).
+    // primary frame, which the app session owns until the program exits.
+    // When the primary guest window dies while a sibling still lives (PuTTY's
+    // config dialog → terminal), rebind the primary view onto that sibling so
+    // the boot panel shows the new window instead of a stale config corpse.
     for (const view of Array.from(views.values())) {
       if (live.has(view.hwnd)) continue;
       const gwin = r.windows[view.hwnd];
@@ -734,10 +807,29 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         }
         continue;
       }
-      if (!view.primary || exited) {
-        views.delete(view.hwnd);
-        post({ type: "view-close", hwnd: view.hwnd });
+      if (view.primary && !exited) {
+        const successor = wins[wins.length - 1];
+        if (successor) {
+          const other = views.get(successor.hwnd);
+          if (other && other !== view) {
+            views.delete(other.hwnd);
+            post({ type: "view-close", hwnd: other.hwnd });
+          }
+          const from = view.hwnd;
+          views.delete(from);
+          view.hwnd = successor.hwnd;
+          view.sized = false;
+          view.lastTitle = null;
+          view.lastX = null;
+          view.lastY = null;
+          views.set(view.hwnd, view);
+          post({ type: "view-rebind", from, to: view.hwnd });
+          continue;
+        }
+        continue;
       }
+      views.delete(view.hwnd);
+      post({ type: "view-close", hwnd: view.hwnd });
     }
 
     composeDropdown(r);
@@ -1097,6 +1189,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       if (dllConfigs.length) post({ type: "status", text: `Loading ${dllConfigs.length} DLL(s)…` });
       await w.loadDlls(dllConfigs);
 
+      // host.js budgets each step to ~100ms (z-run-slice-budget); also pulse a
+      // heartbeat between inner chunks so a single TextOut-heavy WM_PAINT can't
+      // starve the shell's freeze watchdog under software GL.
+      w.onSliceHeartbeat = () => post({ type: "heartbeat" });
       w.run();
       post({ type: "running" });
       post({ type: "status", text: `Starting ${msg.name}…` });
@@ -1217,6 +1313,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // right after a cross-app copy sees the text without waiting a tick.
         clipHostText = normalizeNewlines(msg.text);
         syncClipboardOnce();
+        break;
+      case "sock-notify":
+        // Main-thread stream got data/close — deliver WM_NETEVENT to the guest.
+        postSockEvent(msg.fd, msg.event, msg.err ?? 0);
         break;
       case "debug-hang":
         // TEST ONLY: pin the event loop forever. Heartbeats stop because the

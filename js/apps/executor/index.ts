@@ -264,7 +264,8 @@ function createManager() {
     if (!frameless) {
       const running = instances.get(FRAMED_KEY);
       if (running) running.driver.raise();
-      else void mountFramedInstance(FRAMED_KEY, startupApp, "Executor", "px-apple", "executor-framed");
+      else
+        void mountFramedInstance(FRAMED_KEY, startupApp, "Executor", "px-apple", "executor-framed");
       return;
     }
     const existing = instances.get(key);

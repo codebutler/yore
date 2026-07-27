@@ -7,7 +7,8 @@ pr: https://github.com/codebutler/pc/pull/786
 tags: [executor, macpaint, geomys, classic-mac, mactcp, gopher]
 summary: >
   Bundle Bill Atkinson's MacPaint and ecliptik/geomys into Executor's hub —
-  one bitmap editor, one Gopher client, two more reasons to open Installed Apps.
+  then auto-frame MacPaint under frameless so its 1-bit screen smash survives
+  next to Geomys still running rootless.
 ---
 
 # Executor seeds MacPaint and Geomys
@@ -37,48 +38,62 @@ rebuild (`macpaint-1.3-gry2.zip`, md5 `e1d1ffde…`). Same extract path. No
 
 Click **Continue**.
 
-## Framed or it looks haunted
+## Why rootless ate MacPaint
 
-In default frameless/rootless mode, MacPaint's screen-drawn tool palette
-lands as a full-desktop grey stipple with blank tool squares — ARDI's old
-compat DB already rated MacPaint 1.5 MEDIUM for that palette quirk. Worse,
-Continue under rootless tripped `RuntimeError: memory access out of bounds`
-in `executor.wasm` and left a white document window.
+Default frameless boots the engine with `--bpp 32` so every Mac window can
+own a private XRGB buffer the JS compositor blits. MacPaint 1.x never heard
+of PixMaps. Its `BufToScrn` / `FatToScrn` assembly treats
+`screenBits.rowBytes` as a **1-bit BitMap stride** (FatBits even hard-codes
+64). Under 32bpp that field carries the PixMap flag `0x8000`, the MULU/ADD
+walks off the wasm heap on **Continue**, and the tool palette never lands —
+full-desktop grey stipple, blank squares, ARDI's old MEDIUM rating made
+flesh.
 
-Switch Executor to **Single Window** (framed 640×480) first. Same Continue,
-same OOB warning in the console — but the tools actually paint: lasso,
-marquee, bucket, spray, pencil, the whole Susan Kare set. The menubar strip
-still corrupts into a barcode band (MacPaint writing straight at screen
-memory that framed mode only half-tames), and the document window stays
-fragile. Help text now says so: prefer Single Window, expect the warning,
-treat it as the MEDIUM app ARDI said it was.
+Geomys and Flynn are fine in rootless. MacPaint is the screen-smasher.
+
+## Auto-frame just MacPaint
+
+A true 1-bit rootless path would mean rebuilding `executor.wasm`. What we
+have instead: under global frameless, launching MacPaint (name **or**
+creator `MPNT`) mounts a private 640×480 framed canvas — `--bpp` omitted —
+while Geomys/Flynn keep their rootless engines. The driver already keyed
+framed off `host != null`; the hub just passes a host for the smasher.
+
+Same Continue, same console OOB warning (MacPaint still jams a few rows
+past the menubar), but the Susan Kare tools paint inside a window titled
+**MacPaint**, and the taskbar can hold MacPaint + Geomys side by side —
+one framed, one rootless.
 
 ![Executor hub listing Browser, TeachText, Geomys, MacPaint, Flynn](./assets/executor-seeds-macpaint-geomys/hub.png)
 
-![MacPaint in framed Executor — tools visible, menubar band corrupted](./assets/executor-seeds-macpaint-geomys/macpaint.png)
+![MacPaint auto-framed under frameless — tools visible, menubar band corrupted](./assets/executor-seeds-macpaint-geomys/macpaint-autoframe.png)
 
-![Geomys launched under Executor with Platinum chrome and Ready status](./assets/executor-seeds-macpaint-geomys/geomys.png)
+![Geomys still rootless with Platinum chrome while MacPaint is framed](./assets/executor-seeds-macpaint-geomys/geomys-rootless.png)
 
 ## What shipped
 
 - `vendor/executor/apps/MacPaint.bin` (+ LICENSE) — Gryphel/CHM MacPaint 1.3
 - `vendor/executor/apps/Geomys.bin` (+ LICENSE) — Geomys 1.2.1
 - Hub seeds `cb.executor.seed.MacPaint` / `cb.executor.seed.Geomys`
-- Help text that names both apps and MacPaint's Single Window preference
+- Per-app framed override for MacPaint under frameless (`needsFramedScreen`)
+- Help text that says MacPaint always opens framed
 
 Open Executor → Installed Apps → Geomys for a clean MacTCP Gopher client, or
-MacPaint after **Switch to Single Window…** if you want the paint bucket that
-started it all — barcode menubar and all.
+MacPaint for the paint bucket that started it all — no mode toggle required,
+barcode menubar and all.
 
 ## Lessons
 
 1. **Provenance before abandonware.** Gryphel's CHM rebuild beats a
    Macintosh Garden mystery disk when the LICENSE has to live in-tree next
    to TeachText.
-2. **Screen-drawers want framed.** Rootless is wrong for apps that blit
-   palettes onto the desktop; the decoration toggle exists for them.
-3. **ARDI MEDIUM means ship with the warning.** Blank tools and a 32-bit
-   dialog aren't a regression — they're the historical rating. Document it
-   instead of claiming HIGH.
-4. **Per-app seed keys still pay rent.** TeachText / Flynn / MacPaint /
+2. **Screen-drawers want framed — per app, not globally.** Rootless's
+   mandatory 32bpp PixMap is fatal for 1-bit `screenBits` smashers; force a
+   host canvas for those apps and leave everyone else frameless.
+3. **Read `rowBytes` before theorizing the compositor.** The blank tools
+   looked like a publish/blit bug; the heap OOB on Continue was
+   `0x8000 | stride` math from 1984.
+4. **ARDI MEDIUM means ship with the warning.** The 32-bit-clean dialog and
+   barcode menubar aren't regressions — document them.
+5. **Per-app seed keys still pay rent.** TeachText / Flynn / MacPaint /
    Geomys each flip once; deleting any of them stays deleted.

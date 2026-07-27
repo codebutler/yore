@@ -99,6 +99,30 @@ cap ether reads per interrupt burst and shrink the pre-allocated CD SAB
 Still no SheepShaver, no RAM snapshot, no live SyncVfs ExtFS (seed/flush is the
 honest MVP — The Outside World is a copy, not a mount).
 
+## The click that froze for two seconds
+
+After I/O landed, every mouse click stalled the page for a couple of seconds and
+double-click never worked. Two bugs stacked:
+
+1. **Clipboard on the pointer path.** We called `navigator.clipboard.readText()`
+   from every canvas `mousedown` to push host text into the guest SAB. In
+   Chromium that IPC regularly blocks the renderer for 1–3s — even when the
+   promise is fire-and-forget — which also destroys the double-click interval.
+   Fix: push the sync pc mirror (`getClipboardText()`) on click; refresh the OS
+   clipboard only on canvas `focus`, never from the pointer path.
+
+2. **Mousemove clobbering button state.** Host input acquired the UI lock per
+   event and wrote `mouseButtonState = -1` ("no change") on every move. A
+   pending mousedown that the emul hadn't drained yet got overwritten before
+   the guest saw it — clicks dropped. Infinite Mac's pattern is an input queue
+   with coalesce + `setTimeout(0)` retry: latest mouse position, at most one
+   button change and one key per flush so a down+up in the same tick can't
+   collapse to "up only."
+
+After the fix, Playwright measured click wall times under 80ms and a host
+`dblclick` under 130ms; double-clicking Macintosh HD / Infinite HD opens
+folders again.
+
 ## Lessons
 
 1. **Borrow the Wasm fork, not just the native upstream.** kanjitalk755 is the

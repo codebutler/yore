@@ -41,6 +41,8 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   let registered = false;
   let nickMap = new Map<string, NickEntry>();
   const joined = new Set<string>();
+  /** Channels touched before NICK/USER (Comic Chat PRIVMSGs #room first). */
+  const pendingJoin = new Set<string>();
   let release: (() => void) | null = null;
 
   const write = (cmd: string, params: string[] = [], prefix = SERVER) => {
@@ -86,6 +88,26 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     },
   };
 
+  const joinChannel = async (slug: string): Promise<boolean> => {
+    if (!slug || joined.has(slug)) return joined.has(slug);
+    const ok = await joinBridgeRoom(slug, handlers);
+    if (!ok) {
+      numeric("403", [channelForSlug(slug), "Cannot join channel"]);
+      return false;
+    }
+    joined.add(slug);
+    const chan = channelForSlug(slug);
+    write("JOIN", [chan], `${nick}!${user || nick}@${SERVER}`);
+    numeric("332", [chan, "Buzz room #" + slug]);
+    refreshNicks();
+    const names = [nick, ...nickMap.values()].map((n) =>
+      typeof n === "string" ? n : n.nick,
+    );
+    numeric("353", ["=", chan, names.join(" ")]);
+    numeric("366", [chan, "End of /NAMES list."]);
+    return true;
+  };
+
   const finishRegister = async () => {
     if (registered || !nick) return;
     registered = true;
@@ -110,6 +132,12 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       `Signed on as host ${me?.screenName || "?"} — PRIVMSG nicks = Buzz IMs, JOIN #slug = rooms`,
     ]);
     dbg("registered", nick);
+    // Comic Chat (and some classic clients) PRIVMSG #channel before NICK/USER.
+    // Join those rooms now so the client gets JOIN/332/353 and opens the room.
+    for (const slug of pendingJoin) {
+      await joinChannel(slug);
+    }
+    pendingJoin.clear();
   };
 
   const lineBuf = createLineBuffer((line) => {
@@ -139,7 +167,6 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         break;
       }
       case "PRIVMSG": {
-        if (!registered) break;
         const target = msg.params[0] || "";
         let text = msg.params[1] || "";
         let action = false;
@@ -149,8 +176,14 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         }
         if (target.startsWith("#")) {
           const slug = slugFromChannel(target);
+          if (!registered) {
+            pendingJoin.add(slug);
+            break;
+          }
+          if (!joined.has(slug)) await joinChannel(slug);
           await sendBridgeChat(slug, text, { action });
         } else {
+          if (!registered) break;
           refreshNicks();
           const entry = resolveNick(nickMap, target);
           if (!entry) {
@@ -166,23 +199,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         if (!registered) break;
         for (const part of (msg.params[0] || "").split(",")) {
           if (!part) continue;
-          const slug = slugFromChannel(part);
-          const ok = await joinBridgeRoom(slug, handlers);
-          if (!ok) {
-            numeric("403", [channelForSlug(slug), "Cannot join channel"]);
-            continue;
-          }
-          joined.add(slug);
-          const chan = channelForSlug(slug);
-          write("JOIN", [chan], `${nick}!${user || nick}@${SERVER}`);
-          numeric("332", [chan, "Buzz room #" + slug]);
-          refreshNicks();
-          const names = [nick, ...nickMap.values()].map((n) =>
-            typeof n === "string" ? n : n.nick,
-          );
-          // Also include anyone — we don't track in-room members separately.
-          numeric("353", ["=", chan, names.join(" ")]);
-          numeric("366", [chan, "End of /NAMES list."]);
+          await joinChannel(slugFromChannel(part));
         }
         break;
       }

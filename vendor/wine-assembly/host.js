@@ -2,7 +2,7 @@
 // Win98Renderer is loaded from lib/renderer.js (included via <script> in index.html)
 
 class WineAssembly {
-  static SOURCE_VERSION = '143';
+  static SOURCE_VERSION = '144';
 
   constructor() {
     this.instance = null;
@@ -925,7 +925,7 @@ class WineAssembly {
                       ex.post_message_q(hwnd >>> 0, 0x0111, id, btn);
                       console.log('[wine] ChatRoomList: retry click id', id, 'wait', waitN);
                     }
-                    if (lv) ex.send_message(lv, 0x0203, 1, 0);
+                    // Do not sync-send LBUTTONDBLCLK — blocks worker timers.
                     if (waitN === 12 && ex.destroy_window) {
                       console.log('[wine] ChatRoomList: force destroy_window', hwnd >>> 0);
                       try { ex.destroy_window(hwnd >>> 0); } catch (_) { /* */ }
@@ -941,7 +941,25 @@ class WineAssembly {
                   console.log('[wine] ChatRoomList join retry err', e3 && e3.message);
                 }
               };
-              setTimeout(() => afterGoTo(0), 1000);
+              console.log('[wine] ChatRoomList: scheduling afterGoTo');
+              // Prefer interval — under soft-hold a single setTimeout can be
+              // starved by the guest run slice; interval keeps polling.
+              let afterGoToStarted = false;
+              const afterGoToKick = setInterval(() => {
+                if (afterGoToStarted) return;
+                afterGoToStarted = true;
+                clearInterval(afterGoToKick);
+                console.log('[wine] ChatRoomList: afterGoTo kick');
+                afterGoTo(0);
+              }, 1000);
+              setTimeout(() => {
+                if (!afterGoToStarted) {
+                  console.log('[wine] ChatRoomList: afterGoTo setTimeout fallback');
+                  afterGoToStarted = true;
+                  clearInterval(afterGoToKick);
+                  afterGoTo(0);
+                }
+              }, 1200);
             } catch (e2) {
               console.log('[wine] ChatRoomList join err', e2 && e2.message);
               if (attempts < 20) setTimeout(tryJoin, 500);

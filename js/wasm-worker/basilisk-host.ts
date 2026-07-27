@@ -226,13 +226,75 @@ export async function startBasiliskEngine({
   };
   raf = requestAnimationFrame(tick);
 
-  const withLock = (fn: () => void) => {
-    if (!tryAcquireUiLock(control)) return;
+  // Infinite Mac input queue: coalesce events under the UI lock and retry if
+  // the emul holds it. A naive withLock that sets mouseButtonState=-1 on every
+  // mousemove was clobbering pending mousedown/up (clicks dropped → double-
+  // click broken; felt like the mouse "froze").
+  type InputEv =
+    | { type: "mousemove"; x: number; y: number }
+    | { type: "mousedown" }
+    | { type: "mouseup" }
+    | { type: "keydown"; mkc: number }
+    | { type: "keyup"; mkc: number };
+  const inputQueue: InputEv[] = [];
+  let inputFlushTimer = 0;
+
+  const flushInput = () => {
+    inputFlushTimer = 0;
+    if (!inputQueue.length || paused) return;
+    if (!tryAcquireUiLock(control)) {
+      inputFlushTimer = window.setTimeout(flushInput, 0);
+      return;
+    }
     try {
-      fn();
+      let hasPos = false;
+      let x = 0;
+      let y = 0;
+      let button = -1; // -1 = no change this batch
+      let hasKey = false;
+      let keyCode = 0;
+      let keyState = 0;
+      // Coalesce moves to the latest position; at most one button change and
+      // one key event per flush so a down+up in the same tick isn't collapsed
+      // to "up" (which drops the click and breaks double-click).
+      let i = 0;
+      for (; i < inputQueue.length; i++) {
+        const ev = inputQueue[i]!;
+        if (ev.type === "mousemove") {
+          hasPos = true;
+          x = ev.x;
+          y = ev.y;
+        } else if (ev.type === "mousedown" || ev.type === "mouseup") {
+          if (button !== -1) break;
+          button = ev.type === "mousedown" ? 1 : 0;
+        } else if (ev.type === "keydown" || ev.type === "keyup") {
+          if (hasKey) break;
+          hasKey = true;
+          keyCode = ev.mkc;
+          keyState = ev.type === "keydown" ? 1 : 0;
+        }
+      }
+      inputQueue.splice(0, i);
+      if (hasPos) {
+        Atomics.store(control, INPUT.mousePositionX, x);
+        Atomics.store(control, INPUT.mousePositionY, y);
+        Atomics.store(control, INPUT.mousePositionFlag, 1);
+      }
+      Atomics.store(control, INPUT.mouseButtonState, button);
+      if (hasKey) {
+        Atomics.store(control, INPUT.keyCode, keyCode);
+        Atomics.store(control, INPUT.keyState, keyState);
+        Atomics.store(control, INPUT.keyEventFlag, 1);
+      }
     } finally {
       releaseUiLock(control);
     }
+    if (inputQueue.length) inputFlushTimer = window.setTimeout(flushInput, 0);
+  };
+
+  const enqueueInput = (ev: InputEv) => {
+    inputQueue.push(ev);
+    if (!inputFlushTimer) inputFlushTimer = window.setTimeout(flushInput, 0);
   };
 
   const macXY = (ev: MouseEvent): [number, number] => {
@@ -247,18 +309,17 @@ export async function startBasiliskEngine({
 
   const onMove = (ev: MouseEvent) => {
     if (paused) return;
-    withLock(() => {
-      const [x, y] = macXY(ev);
-      Atomics.store(control, INPUT.mousePositionX, x);
-      Atomics.store(control, INPUT.mousePositionY, y);
-      Atomics.store(control, INPUT.mousePositionFlag, 1);
-      Atomics.store(control, INPUT.mouseButtonState, -1); // no button change
-    });
+    const [x, y] = macXY(ev);
+    enqueueInput({ type: "mousemove", x, y });
   };
 
-  const onBtn = (down: boolean) => {
+  const onBtn = (down: boolean) => (ev: MouseEvent) => {
     if (paused) return;
-    withLock(() => Atomics.store(control, INPUT.mouseButtonState, down ? 1 : 0));
+    // Always stamp position with the button event — a click without a prior
+    // mousemove (or after a coalesce race) still lands where the user clicked.
+    const [x, y] = macXY(ev);
+    enqueueInput({ type: "mousemove", x, y });
+    enqueueInput({ type: down ? "mousedown" : "mouseup" });
   };
 
   const onKey =
@@ -268,16 +329,11 @@ export async function startBasiliskEngine({
       const mkc = toMacKeyCode(ev.code);
       if (mkc == null) return;
       ev.preventDefault();
-      withLock(() => {
-        Atomics.store(control, INPUT.keyCode, mkc);
-        Atomics.store(control, INPUT.keyState, down ? 1 : 0);
-        Atomics.store(control, INPUT.keyEventFlag, 1);
-        Atomics.store(control, INPUT.mouseButtonState, -1);
-      });
+      enqueueInput({ type: down ? "keydown" : "keyup", mkc });
     };
 
-  const md = () => onBtn(true);
-  const mu = () => onBtn(false);
+  const md = onBtn(true);
+  const mu = onBtn(false);
   const kd = onKey(true);
   const ku = onKey(false);
 
@@ -402,6 +458,8 @@ export async function startBasiliskEngine({
       const files = await flushP;
       Atomics.store(control, INPUT.running, 0);
       Atomics.notify(control, INPUT.running);
+      if (inputFlushTimer) clearTimeout(inputFlushTimer);
+      inputQueue.length = 0;
       canvas.removeEventListener("mousemove", onMove);
       canvas.removeEventListener("mousedown", md);
       window.removeEventListener("mouseup", mu);

@@ -213,33 +213,37 @@ export const basiliskiiBackend: Backend = {
         console.warn("[machines] basiliskii vnet attach failed — guest will have no network:", e);
       }
 
-      // Clipboard + audio unlock on canvas gesture (QEMU pattern).
+      // Clipboard + audio unlock on canvas gesture.
+      // Never call navigator.clipboard.readText() from the click path — in
+      // Chromium that IPC regularly stalls the page for 1–3s (even when
+      // fire-and-forget) and destroys double-click timing. Push the sync
+      // pc mirror on click; refresh the OS clipboard only on focus, off the
+      // pointer path.
       let lastClip = getPcClipboardText() || "";
-      const syncClipboardToGuest = () => {
+      let audioUnlocked = false;
+      const pushClip = (text: string) => {
+        if (!text || text === lastClip) return;
+        lastClip = text;
+        engine?.pushClipboard(text);
+      };
+      const refreshOsClipboard = () => {
         navigator.clipboard
           ?.readText()
-          .then((text) => {
-            if (text && text !== lastClip) {
-              lastClip = text;
-              engine?.pushClipboard(text);
-            }
-          })
-          .catch(() => {
-            const mirror = getPcClipboardText();
-            if (mirror && mirror !== lastClip) {
-              lastClip = mirror;
-              engine?.pushClipboard(mirror);
-            }
-          });
+          .then((text) => pushClip(text))
+          .catch(() => {});
       };
       const onCanvasGesture = () => {
-        syncClipboardToGuest();
-        void (async () => {
-          await ensureAudio();
-          engine?.markAudioRunning();
-        })();
+        pushClip(getPcClipboardText() || "");
+        if (!audioUnlocked) {
+          audioUnlocked = true;
+          void (async () => {
+            await ensureAudio();
+            engine?.markAudioRunning();
+          })();
+        }
       };
       canvas.addEventListener("mousedown", onCanvasGesture);
+      canvas.addEventListener("focus", refreshOsClipboard);
 
       const devices: MachineDevice[] = [
         { kind: "hdd", id: "root", label: "System 7.5 HD" },
@@ -277,6 +281,7 @@ export const basiliskiiBackend: Backend = {
         },
         async destroy() {
           canvas.removeEventListener("mousedown", onCanvasGesture);
+          canvas.removeEventListener("focus", refreshOsClipboard);
           netPort?.detach();
           netPort = null;
           const files = (await engine?.destroy()) ?? [];

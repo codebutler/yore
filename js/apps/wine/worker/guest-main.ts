@@ -1102,21 +1102,21 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const bytes = u8().slice(bufWa, bufWa + len);
       const n = sockClient.send(fd, bytes);
       try {
-        const preview = new TextDecoder()
-          .decode(bytes.subarray(0, Math.min(bytes.length, 120)))
-          .replace(/\r/g, "\\r")
-          .replace(/\n/g, "\\n");
+        const previewRaw = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.length, 120)));
+        const preview = previewRaw.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
         if (sockDbg()) console.log("[wine-sock] send", fd, n, JSON.stringify(preview));
         // Comic Chat: after LIST (Chat Room List), inject a client-side JOIN
         // for the Connect dialog's channel. A server-pushed JOIN aborts the
         // debug build; sending JOIN as the guest keeps the state machine happy.
         // Delay past Go To (~2–3s) so JOIN does not race the room-list dialog.
-        const nickSent = preview.match(/^NICK\s+(\S+)/i);
+        // Match on raw bytes — escaped preview lets \S+ swallow "\\r\\n" into
+        // the nick (→ CIUserJoin peer path, puiSelf null, waf.avb).
+        const nickSent = previewRaw.match(/^NICK\s+([^\s\r\n]+)/i);
         if (nickSent?.[1]) {
-          comicIrcNick = nickSent[1].replace(/[^\x20-\x7e]/g, "");
-          console.log("[wine-sock] tracked NICK", comicIrcNick);
+          comicIrcNick = nickSent[1].replace(/[^\w\[\]\\`^{|}-]/g, "").slice(0, 32);
+          if (comicIrcNick) console.log("[wine-sock] tracked NICK", JSON.stringify(comicIrcNick));
         }
-        if (/^LIST\b/i.test(preview) && sockClient) {
+        if (/^LIST\b/i.test(previewRaw) && sockClient) {
           const joinFd = fd;
           const enc = new TextEncoder();
           comicCookedSayArmed = true;
@@ -1782,7 +1782,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-136`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-137`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1797,7 +1797,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-136";
+        const sourceVersion = "pc-comic-chat-137";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

@@ -249,6 +249,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // Host-app focus (pc window group active). NC paint's active caption bit
   // gates on this — false when another pc app is frontmost.
   let hostAppActive = true;
+  // Last guest frontmost top-level — compose diffs this so opening/closing a
+  // dialog (Help → About) re-paints both captions (survivor goes active again).
+  let lastFrontHwnd = 0;
   const views = new Map<number, View>();
 
   // The dropdown float surface (transferred at boot) + its last narrated
@@ -868,6 +871,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       }
       views.delete(view.hwnd);
       post({ type: "view-close", hwnd: view.hwnd });
+    }
+
+    // Caption active bit follows the guest frontmost top-level. When a dialog
+    // opens (Help → About) or closes, the survivor must NC-repaint or it keeps
+    // the grey inactive caption from while the dialog was up.
+    const front = frontTopLevelHwnd();
+    if (front !== lastFrontHwnd) {
+      const prev = lastFrontHwnd;
+      lastFrontHwnd = front;
+      if (prev && r.windows[prev]) r.invalidate(prev);
+      if (front && r.windows[front]) r.invalidate(front);
     }
 
     composeDropdown(r);

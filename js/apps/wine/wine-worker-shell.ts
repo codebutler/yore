@@ -30,7 +30,9 @@ import {
   minimizeWindow,
   restoreWindow,
   showWindowGroup,
+  TOPIC_WINDOW_CLOSED,
 } from "../../window-actions.ts";
+import { bringToFront, removeFromActiveStack } from "../../window-manager/index.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
@@ -57,7 +59,7 @@ import {
   type WineCallbacks,
   type WineDriver,
 } from "./wine-common.ts";
-import { on as busOn } from "../../bus.ts";
+import { on as busOn, emit as busEmit } from "../../bus.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
@@ -510,9 +512,30 @@ export function createWineWorkerDriver(
       view.canvasEl = null;
       if (view.winEl && exited) closeWindow(view.winEl);
     } else if (view.winEl) {
-      closeWindow(view.winEl);
+      // Guest hwnd is already gone — remove THIS host only. closeWindow would
+      // hideSingleWindow (secondaries lack group-lead): ghost panel, no
+      // focusPrevious. destroyWindowGroup would tear down the whole wine-*
+      // cluster including Calculator. Hard-remove + raise a survivor so the
+      // owner regains host focus (and guest NC paint follows via host-focus /
+      // front-hwnd invalidate).
+      const win = view.winEl;
+      win.classList.remove("visible", "active");
+      removeFromActiveStack(win);
+      win.remove();
+      busEmit(TOPIC_WINDOW_CLOSED, win);
     }
     views.delete(view.hwnd);
+    const survivor = [...views.values()].find(
+      (v) =>
+        v.winEl?.isConnected &&
+        !v.minimized &&
+        !v.winEl.classList.contains("minimized") &&
+        !v.winEl.dataset.closed,
+    );
+    if (survivor?.winEl) {
+      bringToFront(survivor.winEl);
+      syncHostFocus();
+    }
   }
 
   // Size the pc window so its body exactly fits the view's content region

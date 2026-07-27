@@ -62,3 +62,51 @@ export function wineFocusDebug(): boolean {
     return false;
   }
 }
+
+// ── Engine selection (assembly vs BoxedWine) ────────────────────────────────
+// `boxed` runs catalog / Open… PEs via zip-on-the-fly into MEMFS (vendored
+// ski32/putty zips remain a fast path — see engines/boxed/packages.ts).
+// Default remains wine-assembly.
+
+export type WineEngine = "assembly" | "boxed";
+
+const ENGINE_KEY = "cb.wine.engine";
+
+/** Catalog toolbar / prefs options (value → localStorage). */
+export const WINE_ENGINE_OPTIONS: ReadonlyArray<{ value: WineEngine; label: string }> = [
+  { value: "assembly", label: "Assembly" },
+  { value: "boxed", label: "BoxedWine" },
+];
+
+export function wineEngine(): WineEngine {
+  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
+  try {
+    return ls?.getItem(ENGINE_KEY) === "boxed" ? "boxed" : "assembly";
+  } catch {
+    return "assembly";
+  }
+}
+
+export function setWineEngine(engine: WineEngine): void {
+  const ls = (
+    globalThis as {
+      localStorage?: {
+        setItem(k: string, v: string): void;
+        removeItem(k: string): void;
+      };
+    }
+  ).localStorage;
+  try {
+    if (engine === "assembly") ls?.removeItem(ENGINE_KEY);
+    else ls?.setItem(ENGINE_KEY, engine);
+  } catch {
+    /* private mode */
+  }
+}
+
+/** One-line hint for the catalog status bar. */
+export function wineEngineStatus(engine: WineEngine = wineEngine()): string {
+  return engine === "boxed"
+    ? "Engine: BoxedWine — any catalog/Open… PE (framed until winepc.drv)"
+    : "Engine: Assembly — wine-assembly (default)";
+}

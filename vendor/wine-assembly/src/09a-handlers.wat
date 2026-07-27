@@ -7156,9 +7156,23 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 603: GetCharWidthW — STUB: unimplemented
+  ;; 603: GetCharWidthW(hdc, iFirst, iLast, lpBuffer) — also serves GetCharWidthA/32*
+  ;; via hash aliases. Fills lpBuffer[i] with the average char width for the
+  ;; font selected in hdc (good enough for MFC/WordPad layout).
   (func $handle_GetCharWidthW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $i i32) (local $buf i32) (local $ave i32)
+    (local.set $ave (i32.shr_u (call $host_get_text_metrics (local.get $arg0)) (i32.const 16)))
+    (if (i32.eqz (local.get $ave)) (then (local.set $ave (i32.const 8))))
+    (local.set $buf (call $g2w (local.get $arg3)))
+    (local.set $i (local.get $arg1))
+    (block $done (loop $lp
+      (br_if $done (i32.gt_u (local.get $i) (local.get $arg2)))
+      (i32.store (local.get $buf) (local.get $ave))
+      (local.set $buf (i32.add (local.get $buf) (i32.const 4)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $lp)))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
   ;; 604: GetTextExtentPoint32W — STUB: unimplemented
@@ -7182,9 +7196,32 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 606: GetTextFaceW — STUB: unimplemented
+  ;; 606: GetTextFaceW(hdc, nCount, lpFaceName) → int — UTF-16 "Arial".
+  ;; GetTextFaceA (missing from the generated table) is soft-stubbed in
+  ;; $handle_fallback with the ANSI form of the same face name.
   (func $handle_GetTextFaceW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $dst i32) (local $n i32)
+    (local.set $n (local.get $arg1))
+    (if (i32.eqz (local.get $arg2))
+      (then
+        (global.set $eax (i32.const 6))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
+    (local.set $dst (call $g2w (local.get $arg2)))
+    (if (i32.gt_s (local.get $n) (i32.const 0))
+      (then (i32.store16 (local.get $dst) (i32.const 0x41)))) ;; A
+    (if (i32.gt_s (local.get $n) (i32.const 1))
+      (then (i32.store16 (i32.add (local.get $dst) (i32.const 2)) (i32.const 0x72)))) ;; r
+    (if (i32.gt_s (local.get $n) (i32.const 2))
+      (then (i32.store16 (i32.add (local.get $dst) (i32.const 4)) (i32.const 0x69)))) ;; i
+    (if (i32.gt_s (local.get $n) (i32.const 3))
+      (then (i32.store16 (i32.add (local.get $dst) (i32.const 6)) (i32.const 0x61)))) ;; a
+    (if (i32.gt_s (local.get $n) (i32.const 4))
+      (then (i32.store16 (i32.add (local.get $dst) (i32.const 8)) (i32.const 0x6c)))) ;; l
+    (if (i32.gt_s (local.get $n) (i32.const 5))
+      (then (i32.store16 (i32.add (local.get $dst) (i32.const 10)) (i32.const 0))))
+    (global.set $eax (i32.const 5))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
   ;; 607: MsgWaitForMultipleObjects(nCount, pHandles, fWaitAll, dwMilliseconds, dwWakeMask) → DWORD

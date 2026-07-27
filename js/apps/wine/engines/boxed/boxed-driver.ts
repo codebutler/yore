@@ -1,0 +1,370 @@
+// boxed-driver.ts — main-thread shell for the BoxedWine worker.
+// Phase 0: framed OffscreenCanvas. Phase 1: netSab + wmSab + audioSab →
+// createSockServicer / createWmServicer / createAudioServicer → vnet /
+// WineRootlessHost / js/audio.ts. Rootless paints only when winepc.drv emits
+// CREATE frames; until then SDL framed canvas remains the display.
+
+import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
+import {
+  createSockSab,
+  createSockServicer,
+  type NetBackend,
+  type SockServicer,
+} from "../../worker/winsock.ts";
+import { installCanvasRefocus } from "../../../../wasm-canvas.ts";
+import { createWmSab, createWmServicer, type WmServicer } from "./wm-servicer.ts";
+import { createAudioSab, createAudioServicer, type AudioServicer } from "./audio-servicer.ts";
+import { createWineRootlessHost, type WineRootlessHost } from "../../rootless-host.ts";
+import { wineDecorations } from "../../settings.ts";
+import { boxedDriveMap } from "./mounts.ts";
+
+const VENDOR = new URL("../../../../../vendor/boxedwine/", import.meta.url).href;
+
+export interface BoxedBootOpts {
+  /** Override root FS zip (default boxedwine.zip / Wine6). */
+  rootZip?: string;
+  /** App content zip mounted as C:\files (basename in MEMFS / fetch name). */
+  appZip?: string;
+  /**
+   * Optional in-memory zip bytes (any PE launch). When set, pc-boot writes
+   * them to MEMFS as `appZip` and skips the vendor fetch.
+   */
+  appZipBytes?: Uint8Array;
+  /** Guest exe name inside the app zip / working dir. */
+  program?: string;
+  resolution?: string;
+  /** Enable guest sound (PCM bridge). Default true when audio SAB is wired. */
+  sound?: boolean;
+  /** Instance key for overlay path (Phase 2 mounts). */
+  instanceKey?: string;
+}
+
+function makeHostBackend(): NetBackend {
+  let seam: Promise<typeof import("../../../../vnet/index.ts")> | null = null;
+  return {
+    async connect(host, port) {
+      seam ??= import("../../../../vnet/index.ts");
+      const vnet = await seam;
+      // Ensure the LAN stack is up so hostConnect can hairpin to shell-server
+      // (10.0.2.1 / localhost). WAN uplink is optional for LAN destinations.
+      if (!vnet.isEnabled()) {
+        await vnet.enable({ persist: false });
+      }
+      return vnet.hostConnect(host, port);
+    },
+  };
+}
+
+export function createBoxedWineDriver(
+  hostEl: unknown,
+  callbacks: WineCallbacks,
+  bootOpts: BoxedBootOpts = {},
+): WineDriver {
+  const host = hostEl as HTMLElement;
+  host.replaceChildren();
+  host.style.cssText =
+    "position:relative;width:100%;height:100%;min-height:400px;background:#000;overflow:hidden;";
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 800;
+  canvas.height = 600;
+  canvas.style.cssText =
+    "display:block;width:100%;height:100%;image-rendering:pixelated;background:#000;outline:0;";
+  canvas.tabIndex = -1;
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  host.appendChild(canvas);
+
+  let worker: Worker | null = null;
+  let running = false;
+  let booted = false;
+  let netServicer: SockServicer | null = null;
+  let wmServicer: WmServicer | null = null;
+  let audioServicer: AudioServicer | null = null;
+  let rootless: WineRootlessHost | null = null;
+  let guestAudioStop: (() => void) | null = null;
+  const inputCleanups: (() => void)[] = [];
+
+  function teardown(): void {
+    running = false;
+    while (inputCleanups.length) {
+      try {
+        inputCleanups.pop()?.();
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      rootless?.dispose();
+    } catch {
+      /* ignore */
+    }
+    rootless = null;
+    try {
+      wmServicer?.close();
+    } catch {
+      /* ignore */
+    }
+    wmServicer = null;
+    try {
+      audioServicer?.close();
+    } catch {
+      /* ignore */
+    }
+    audioServicer = null;
+    try {
+      guestAudioStop?.();
+    } catch {
+      /* ignore */
+    }
+    guestAudioStop = null;
+    try {
+      netServicer?.closeAll();
+    } catch {
+      /* ignore */
+    }
+    netServicer = null;
+    if (worker) {
+      try {
+        worker.postMessage({ type: "quit" });
+      } catch {
+        /* ignore */
+      }
+      try {
+        worker.terminate();
+      } catch {
+        /* ignore */
+      }
+      worker = null;
+    }
+  }
+
+  /** Forward DOM events on the placeholder canvas → Worker SDL inject. */
+  function attachInput(w: Worker): void {
+    installCanvasRefocus(canvas, { isLive: () => running });
+    const buttons = [false, false, false];
+    const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
+    const frac = (ev: MouseEvent) => {
+      const r = canvas.getBoundingClientRect();
+      const wdt = r.width || 1;
+      const hgt = r.height || 1;
+      return {
+        fx: Math.min(1, Math.max(0, (ev.clientX - r.left) / wdt)),
+        fy: Math.min(1, Math.max(0, (ev.clientY - r.top) / hgt)),
+      };
+    };
+    const sendMouse = (kind: string, ev: MouseEvent, button?: number) => {
+      if (!running) return;
+      // Once rootless owns the primary host, SDL canvas input is unused.
+      if (!canvas.isConnected) return;
+      const { fx, fy } = frac(ev);
+      w.postMessage({
+        type: "input",
+        ev: "mouse",
+        kind,
+        fx,
+        fy,
+        button: button ?? 0,
+        buttons: buttonsMask(),
+        ctrl: ev.ctrlKey,
+        shift: ev.shiftKey,
+        alt: ev.altKey,
+        meta: ev.metaKey,
+        deltaY: kind === "wheel" ? (ev as WheelEvent).deltaY : 0,
+      });
+    };
+    const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
+    const onDown = (ev: MouseEvent) => {
+      canvas.focus({ preventScroll: true });
+      if (ev.button < 3) buttons[ev.button] = true;
+      sendMouse("mousedown", ev, ev.button);
+    };
+    const onUp = (ev: MouseEvent) => {
+      if (ev.button < 3) buttons[ev.button] = false;
+      sendMouse("mouseup", ev, ev.button);
+    };
+    const onWheel = (ev: WheelEvent) => {
+      ev.preventDefault();
+      sendMouse("wheel", ev);
+    };
+    canvas.addEventListener("mousemove", onMove);
+    canvas.addEventListener("mousedown", onDown);
+    window.addEventListener("mouseup", onUp);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    inputCleanups.push(() => {
+      canvas.removeEventListener("mousemove", onMove);
+      canvas.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mouseup", onUp);
+      canvas.removeEventListener("wheel", onWheel);
+    });
+
+    const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
+    const hasFocus = () => canvas.isConnected && canvasRoot.activeElement === canvas;
+    const sendKey = (kind: string, ev: KeyboardEvent) => {
+      if (!running || !hasFocus()) return;
+      ev.preventDefault();
+      w.postMessage({
+        type: "input",
+        ev: "key",
+        kind,
+        key: ev.key,
+        code: ev.code,
+        keyCode: ev.keyCode,
+        charCode: 0,
+        location: ev.location,
+        repeat: ev.repeat,
+        ctrl: ev.ctrlKey,
+        shift: ev.shiftKey,
+        alt: ev.altKey,
+        meta: ev.metaKey,
+      });
+    };
+    const onKeyDown = (ev: KeyboardEvent) => sendKey("keydown", ev);
+    const onKeyUp = (ev: KeyboardEvent) => sendKey("keyup", ev);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    inputCleanups.push(() => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    });
+  }
+
+  async function boot(input: WineBootInput): Promise<void> {
+    if (booted) return;
+    booted = true;
+    callbacks.onStatus("Starting BoxedWine…");
+
+    const program = bootOpts.program || input.name;
+    const appZipBytes = bootOpts.appZipBytes;
+    const appZip = bootOpts.appZip || (appZipBytes ? "app.zip" : "");
+    if (!appZip || !program) {
+      callbacks.onStatus("BoxedWine: missing app zip / program.");
+      throw new Error("BoxedWine boot requires an app zip and program name.");
+    }
+
+    const netSab = createSockSab();
+    netServicer = createSockServicer(netSab, makeHostBackend());
+
+    const wmSab = createWmSab();
+    rootless = createWineRootlessHost({
+      mode: wineDecorations(),
+      onStatus: callbacks.onStatus,
+      onAdopted: () => {
+        running = true;
+        callbacks.onAdopted();
+        callbacks.setTitle(program);
+      },
+      onHostToGuest: (bytes) => wmServicer?.pushHostToGuest(bytes),
+      getPrimaryHostEl: () => host,
+    });
+    wmServicer = createWmServicer(wmSab, (msg) => rootless?.handleGuestMessage(msg));
+
+    const audioSab = createAudioSab();
+    const { createGuestAudioSink } = await import("../../../../linux/guest-audio.ts");
+    const guestAudio = createGuestAudioSink();
+    guestAudioStop = () => guestAudio.stop();
+    audioServicer = createAudioServicer(audioSab, { getSink: () => guestAudio.sink });
+
+    const drives = boxedDriveMap({
+      instanceKey: bootOpts.instanceKey || program,
+      exeDirHost: null,
+    });
+
+    const offscreen = canvas.transferControlToOffscreen();
+    worker = new Worker(new URL("./boxed-worker.ts", import.meta.url));
+    attachInput(worker);
+    worker.onmessage = (ev: MessageEvent) => {
+      const msg = ev.data || {};
+      if (msg.type === "status") callbacks.onStatus(String(msg.message || ""));
+      else if (msg.type === "ready") {
+        running = true;
+        callbacks.onAdopted();
+        callbacks.setTitle(program);
+        try {
+          canvas.focus({ preventScroll: true });
+        } catch {
+          /* ignore */
+        }
+      } else if (msg.type === "go" && msg.drive === "net") {
+        void netServicer?.service().catch((err) => {
+          console.error("[boxedwine] net servicer error", err);
+        });
+      } else if (msg.type === "go" && msg.drive === "wm") {
+        try {
+          wmServicer?.service();
+        } catch (err) {
+          console.error("[boxedwine] wm servicer error", err);
+        }
+      } else if (msg.type === "go" && msg.drive === "audio") {
+        try {
+          audioServicer?.service();
+        } catch (err) {
+          console.error("[boxedwine] audio servicer error", err);
+        }
+      } else if (msg.type === "heartbeat") {
+        // Watchdog feed for long blocking recv — no-op for now (no hang detector).
+      } else if (msg.type === "fatal") {
+        running = false;
+        const message = String(msg.message || "BoxedWine crashed");
+        callbacks.onStatus("Fatal: " + message);
+        if (callbacks.onFailed) callbacks.onFailed(message);
+        else {
+          void import("../../../../dialog.ts").then(({ alertDialog }) =>
+            alertDialog(message, { title: "BoxedWine" }),
+          );
+        }
+      } else if (msg.type === "exited") {
+        running = false;
+      }
+    };
+    worker.onerror = (e) => {
+      running = false;
+      const message = "Worker error: " + (e.message || "unknown");
+      callbacks.onStatus(message);
+      callbacks.onFailed?.(message);
+    };
+
+    // PCM bridge is the shipping audio path — enable guest sound by default.
+    const sound = bootOpts.sound !== false;
+
+    const transfer: Transferable[] = [offscreen];
+    let zipPayload: Uint8Array | null = null;
+    if (appZipBytes) {
+      // Copy into a fresh buffer so we can transfer without retaining SAB views.
+      zipPayload = appZipBytes.slice();
+      transfer.push(zipPayload.buffer);
+    }
+
+    worker.postMessage(
+      {
+        type: "boot",
+        canvas: offscreen,
+        vendorBase: VENDOR,
+        rootZip: bootOpts.rootZip || "boxedwine.zip",
+        appZip,
+        appZipBytes: zipPayload,
+        program,
+        programArgs: input.args || "",
+        resolution: bootOpts.resolution || "800x600",
+        sound,
+        netSab,
+        wmSab,
+        audioSab,
+        overlayHost: drives.overlayHost,
+        bwNetDebug: localStorage.getItem("cb.wine.bwNetDebug") === "1",
+        bwWmDebug: localStorage.getItem("cb.wine.bwWmDebug") === "1",
+        bwAudioDebug: localStorage.getItem("cb.wine.bwAudioDebug") === "1",
+      },
+      transfer,
+    );
+  }
+
+  return {
+    boot,
+    requestClose(): boolean {
+      teardown();
+      return false;
+    },
+    teardown,
+    isRunning: () => running,
+  };
+}

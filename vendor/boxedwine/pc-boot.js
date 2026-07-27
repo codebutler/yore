@@ -1,0 +1,187 @@
+// pc-boot.js — Worker-safe BoxedWine embed shim (pc-authored, not upstream).
+//
+// Expects, before importScripts(this file) then importScripts("boxedwine.js"):
+//
+//   self.BoxedWineBoot = {
+//     canvas: OffscreenCanvas | HTMLCanvasElement,
+//     vendorBase: string,          // absolute URL ending in /
+//     rootZip: string,             // e.g. "boxedwine.zip"
+//     appZip?: string,             // e.g. "ski32.zip" (MEMFS basename / fetch name)
+//     appZipBytes?: Uint8Array,    // optional — skip fetch; write straight to MEMFS
+//     program?: string,            // e.g. "ski32.exe"
+//     programArgs?: string,        // e.g. "-telnet 10.0.2.1" (appended after program)
+//     resolution?: string,         // e.g. "800x600"
+//     sound?: boolean,             // default false for spike
+//     onStatus?: (msg: string) => void,
+//     onLog?: (msg: string) => void,
+//   };
+//
+// Flow mirrors upstream boxedwine-shell.js initialSetup / getEmulatorParams,
+// stripped of DOM UI, IDBFS, and drag-drop. Root zip is fetched into MEMFS;
+// app zip is either fetched (vendored demos) or provided as bytes (any PE).
+// The emulator reads them via -zip / -mount.
+
+(function () {
+  const boot = self.BoxedWineBoot || {};
+  const base = boot.vendorBase || "";
+  const rootZip = boot.rootZip || "boxedwine.zip";
+  const appZip = boot.appZip || "";
+  const appZipBytes =
+    boot.appZipBytes instanceof Uint8Array
+      ? boot.appZipBytes
+      : boot.appZipBytes
+        ? new Uint8Array(boot.appZipBytes)
+        : null;
+  const program = boot.program || "";
+  const programArgs = boot.programArgs || "";
+  const resolution = boot.resolution || "800x600";
+  const sound = boot.sound === true;
+  const appDir = "/home/username/.wine/dosdevices/c:/files";
+  const ROOT = "/root";
+
+  function status(msg) {
+    try {
+      boot.onStatus && boot.onStatus(String(msg));
+    } catch (_) {}
+  }
+  function log(msg) {
+    try {
+      boot.onLog && boot.onLog(String(msg));
+    } catch (_) {}
+    console.log("[boxedwine]", msg);
+  }
+
+  async function fetchBytes(name) {
+    // Same-origin static asset under vendor/boxedwine/ (pc-boot vendorBase),
+    // not a remote CDN — Worker has no FS access so we HTTP-GET into MEMFS.
+    const url = base + name;
+    status("Loading " + name + "…");
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("fetch " + name + ": HTTP " + res.status);
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  function createFile(name, buf) {
+    // Upstream shell drops zips at MEMFS "/"; -zip / -mount take the basename.
+    FS.createDataFile("/", name, buf, true, true);
+    log("File created: /" + name);
+  }
+
+  function buildArgs() {
+    // Mirror upstream boxedwine-shell.js getEmulatorParams (app zip → c:/files,
+    // scratch d: drive, optional -w). Missing -mount_drive is fine for ski32
+    // but keep parity so demos that touch D: behave the same.
+    const params = ["-root", ROOT, "-zip", rootZip];
+    if (appZip) {
+      params.push("-mount", appZip, appDir);
+    }
+    params.push("-mount_drive", "/d_drive", "d");
+    if (appZip) {
+      params.push("-w", appDir);
+    }
+    params.push("-resolution", resolution);
+    if (!sound) params.push("-nosound");
+    // Quiet Wine + skip Gecko/Mono prompts — ST wasm is CPU-bound; debug
+    // channel formatting and optional downloads just stretch the blank window.
+    params.push("-env", "WINEDEBUG=-all");
+    params.push("-env", "WINEDLLOVERRIDES=mscoree,mshtml=");
+    params.push("/bin/wine");
+    if (program) {
+      params.push(program);
+      // Split on whitespace — PuTTY-style `-telnet 10.0.2.1`. No quoted
+      // paths needed for Phase 1 demos.
+      if (programArgs) {
+        const extra = String(programArgs).trim().split(/\s+/).filter(Boolean);
+        for (let i = 0; i < extra.length; i++) params.push(extra[i]);
+      }
+    } else {
+      params.push("explorer", "/desktop=shell");
+    }
+    log("Emulator params: " + params.join(" "));
+    return params;
+  }
+
+  async function setupFs() {
+    status("Preparing filesystem…");
+    try {
+      FS.mkdir(ROOT);
+    } catch (_) {}
+    try {
+      FS.mkdir("/d_drive");
+    } catch (_) {}
+
+    const rootBytes = await fetchBytes(rootZip);
+    createFile(rootZip, rootBytes);
+
+    if (appZip) {
+      if (appZipBytes) {
+        status("Mounting " + appZip + "…");
+        createFile(appZip, appZipBytes);
+      } else {
+        const appBytes = await fetchBytes(appZip);
+        createFile(appZip, appBytes);
+      }
+    }
+  }
+
+  // Module must exist before boxedwine.js evaluates (it does
+  // `var Module = typeof Module != 'undefined' ? Module : {}`).
+  // Merge into any pre-seeded Module (bwNetSab / bwNetOnGo from the Worker).
+  const prev = self.Module && typeof self.Module === "object" ? self.Module : {};
+  self.Module = Object.assign(prev, {
+    preRun: [
+      function () {
+        Module.addRunDependency("pc-boxedwine-setup");
+        setupFs()
+          .then(function () {
+            const args = buildArgs();
+            for (let i = 0; i < args.length; i++) Module.arguments.push(args[i]);
+            status("Starting Wine…");
+            Module.removeRunDependency("pc-boxedwine-setup");
+          })
+          .catch(function (err) {
+            const msg = (err && err.message) || String(err);
+            status("Boot failed: " + msg);
+            console.error("[boxedwine] setup failed", err);
+            try {
+              self.postMessage({ type: "fatal", message: msg });
+            } catch (_) {}
+          });
+      },
+    ],
+    arguments: [],
+    canvas: boot.canvas,
+    locateFile: function (path) {
+      return base + path;
+    },
+    print: function (text) {
+      // Worker onLog promotes real milestones (Loaded/Mounted/Launching/
+      // Showing Window) onto the host progress dialog — don't paraphrase here.
+      log(text);
+    },
+    printErr: function (text) {
+      console.error("[boxedwine]", text);
+      const t = String(text || "");
+      // wineboot is intentionally absent in the TinyCore web FS (.so.hide);
+      // ntdll fails fast (c0000135). Only appears if WINEDEBUG isn't -all.
+      if (/failed to start wineboot|wineboot\.exe.*not found/i.test(t)) {
+        status("Skipping wineboot (prebuilt prefix)…");
+      }
+    },
+    setStatus: function (text) {
+      if (text) status(text);
+    },
+    onAbort: function (what) {
+      const msg = "aborted: " + what;
+      status(msg);
+      try {
+        self.postMessage({ type: "fatal", message: msg });
+      } catch (_) {}
+    },
+    onExit: function (code) {
+      try {
+        self.postMessage({ type: "exited", code: code | 0 });
+      } catch (_) {}
+    },
+  });
+})();

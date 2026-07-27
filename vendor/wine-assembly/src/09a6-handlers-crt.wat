@@ -377,12 +377,12 @@
     (call $bsearch_probe)
   )
 
-  ;; fallback: unknown API — crash with full details.
-  ;; Soft-stub a few USER32 caret APIs PuTTY (and other terminals) need that
-  ;; aren't in api_table.json yet. Match by FNV-1a of the import name
-  ;; ($hash_api_name); stdcall ret+args cleanup matches each signature.
+  ;; fallback: unknown API — soft-stubs (PuTTY caret/IME/winsock + WordPad
+  ;; face/metrics names missing from api_table.json), then crash.
+  ;; Match by FNV-1a of the import name ($hash_api_name); stdcall ret+args
+  ;; cleanup matches each signature.
   (func $handle_fallback (param $name_ptr i32) (param $api_id i32)
-    (local $h i32)
+    (local $h i32) (local $dst i32) (local $n i32)
     (local.set $h (call $hash_api_name (local.get $name_ptr)))
     ;; SetCaretPos(x, y) → BOOL — 2 args
     (if (i32.eq (local.get $h) (i32.const 0x843e7db8))
@@ -457,6 +457,34 @@
       (then
         (global.set $eax (i32.const 500))
         (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
+    ;; GetTextFaceA(hdc, nCount, lpFaceName) → int. 3-arg stdcall.
+    ;; For fallback we re-read from the guest stack: [esp+4]=hdc, +8=nCount, +12=lp.
+    (if (i32.eq (local.get $h) (i32.const 0x926968d0))
+      (then
+        (local.set $n (call $gl32 (i32.add (global.get $esp) (i32.const 8))))
+        (local.set $dst (call $gl32 (i32.add (global.get $esp) (i32.const 12))))
+        (if (i32.eqz (local.get $dst))
+          (then
+            (global.set $eax (i32.const 6)) ;; chars needed for "Arial"
+            (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+            (return)))
+        (local.set $dst (call $g2w (local.get $dst)))
+        (if (i32.gt_s (local.get $n) (i32.const 0))
+          (then
+            (i32.store8 (local.get $dst) (i32.const 0x41)) ;; A
+            (if (i32.gt_s (local.get $n) (i32.const 1))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 1)) (i32.const 0x72)))) ;; r
+            (if (i32.gt_s (local.get $n) (i32.const 2))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 2)) (i32.const 0x69)))) ;; i
+            (if (i32.gt_s (local.get $n) (i32.const 3))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 3)) (i32.const 0x61)))) ;; a
+            (if (i32.gt_s (local.get $n) (i32.const 4))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 4)) (i32.const 0x6c)))) ;; l
+            (if (i32.gt_s (local.get $n) (i32.const 5))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 5)) (i32.const 0))))))
+        (global.set $eax (i32.const 5))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
         (return)))
     ;; SetKeyboardState(lpKeyState[256]) → BOOL — 1 arg.
     ;; PuTTY writes its key-state snapshot here before ToAscii; we don't keep

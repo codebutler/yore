@@ -1637,10 +1637,24 @@ function createHostImports(ctx) {
     const wey = dc.winExtY || 1;
     const vex = dc.vpExtX != null ? dc.vpExtX : 1;
     const vey = dc.vpExtY != null ? dc.vpExtY : 1;
-    return {
-      x: Math.round(((x - (dc.winOrgX | 0)) * vex) / wex) + (dc.vpOrgX | 0),
-      y: Math.round(((y - (dc.winOrgY | 0)) * vey) / wey) + (dc.vpOrgY | 0),
-    };
+    const wx = dc.winOrgX | 0;
+    const wy = dc.winOrgY | 0;
+    const vx = dc.vpOrgX | 0;
+    const vy = dc.vpOrgY | 0;
+    const dx = x - wx;
+    const dy = y - wy;
+    let ox = Math.round((dx * vex) / wex) + vx;
+    let oy = Math.round((dy * vey) / wey) + vy;
+    // SetScrollSizes(MM_TWIPS, CSize(1,1)): 1 twip → round(96/1440)=0, then
+    // UpdateBars/OnDraw IDIV0 and SEH parks mid-paint. Non-zero logical delta
+    // must stay non-zero in device space (sign follows the viewport extent).
+    if (dx !== 0 && ox === vx) {
+      ox = vx + (vex >= 0 ? (dx > 0 ? 1 : -1) : (dx > 0 ? -1 : 1));
+    }
+    if (dy !== 0 && oy === vy) {
+      oy = vy + (vey >= 0 ? (dy > 0 ? 1 : -1) : (dy > 0 ? -1 : 1));
+    }
+    return { x: ox, y: oy };
   }
   function _dpToLp(dc, x, y) {
     const wex = dc.winExtX || 1;
@@ -2214,7 +2228,17 @@ function createHostImports(ctx) {
       return 0;
     },
     get_ticks: () => Date.now() & 0x7FFFFFFF,
-    yield: (reason) => { /* no-op in CLI — browser host can use this to pause */ },
+    yield: (reason) => {
+      // Chunked $wnd_send_message calls this between nested $run slices so a
+      // heavy PageView OnDraw doesn't starve the shell freeze watchdog.
+      if (typeof ctx.onYield === "function") {
+        try {
+          ctx.onYield(reason | 0);
+        } catch {
+          /* */
+        }
+      }
+    },
 
     // ---- Unified voice audio bridge ----
     // Both waveOut (stream submit) and DSOUND (snapshot/loop) sit on top of a

@@ -7083,7 +7083,7 @@
     (local $wp i32) (local $slot i32)
     (local $old_eip i32) (local $old_esp i32) (local $old_eax i32) (local $old_ecx i32) (local $old_edx i32)
     (local $old_ebx i32) (local $old_esi i32) (local $old_edi i32) (local $old_ebp i32)
-    (local $result i32)
+    (local $result i32) (local $chunks i32)
     (local.set $wp (call $wnd_table_get (local.get $hwnd)))
     (if (i32.eqz (local.get $wp)) (then (return (i32.const 0))))
     ;; RichEdit-backed installer controls are painted by the WAT edit control
@@ -7141,7 +7141,20 @@
     (call $gs32 (global.get $esp) (global.get $sync_msg_ret_thunk))
     (global.set $eip (local.get $wp))
     (global.set $steps (i32.const 0))
-    (call $run (i32.const 1000000))
+    ;; Chunk nested $run so Comic Chat PageView OnDraw (AddLine→UpdateWindow)
+    ;; can finish past the old 1M-step cap, and host_yield between chunks keeps
+    ;; the shell freeze watchdog alive (single run(1M) blocked heartbeats).
+    (local.set $chunks (i32.const 0))
+    (block $msg_done
+      (loop $msg_chunks
+        (br_if $msg_done (i32.eqz (global.get $eip)))
+        (br_if $msg_done (i32.eq (global.get $eip) (global.get $exit_park_thunk)))
+        (br_if $msg_done (i32.eq (global.get $eip) (global.get $sync_msg_ret_thunk)))
+        (br_if $msg_done (i32.ge_u (local.get $chunks) (i32.const 400)))
+        (call $run (i32.const 50000))
+        (call $host_yield (i32.const 0xF41E)) ;; PageView/paint chunk beat
+        (local.set $chunks (i32.add (local.get $chunks) (i32.const 1)))
+        (br $msg_chunks)))
     ;; Capture wndproc result (its EAX) before restoring caller's regs.
     (local.set $result (global.get $eax))
     ;; Modal DialogBoxParamA interaction inside SendMessage:

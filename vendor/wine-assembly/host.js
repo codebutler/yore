@@ -2,7 +2,7 @@
 // Win98Renderer is loaded from lib/renderer.js (included via <script> in index.html)
 
 class WineAssembly {
-  static SOURCE_VERSION = '120';
+  static SOURCE_VERSION = '121';
 
   constructor() {
     this.instance = null;
@@ -97,6 +97,11 @@ class WineAssembly {
           self.renderer.repaint();
         }
       },
+    };
+    // Nested $wnd_send_message chunks call host.yield — pulse the shell
+    // watchdog (Comic Chat PageView OnDraw can run for seconds).
+    ctx.onYield = () => {
+      if (typeof self.onSliceHeartbeat === 'function') self.onSliceHeartbeat();
     };
     if (!opts.detached) {
       self._helpCtx = ctx;

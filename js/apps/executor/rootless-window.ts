@@ -374,6 +374,9 @@ export function createRootlessCompositor(
       view.winEl = winEl;
       // Strip pc's frame (background/border/shadow): Platinum IS the frame.
       winEl.classList.add("wl-csd");
+      // Click-to-raise among sibling Mac windows (WM group stacking otherwise
+      // freezes z by shadow/position — Amp wants that; Mac windows don't).
+      winEl.setAttribute("independent-stack", "");
       view.unwire = wireInput(view);
       positionView(view);
       // Show FIRST, then fit: windows mount minimized (display:none), and
@@ -520,6 +523,8 @@ export function createRootlessCompositor(
       const winEl = win as HTMLElement;
       st.winEl = winEl;
       winEl.classList.add("wl-csd");
+      // Same click-to-raise policy as content windows (see mountView).
+      winEl.setAttribute("independent-stack", "");
       // The app's taskbar glyph (read by the taskbar's glyphForWindow): a real
       // extracted Mac icon rides `data-icon-img` (raster), a px-* class rides
       // the `icon` attribute.
@@ -883,8 +888,11 @@ export function createRootlessCompositor(
     }
 
     // Guest → pc raise: when the GUEST brings a window forward (an app's
-    // own SelectWindow), the pc window follows. Host-initiated raises
-    // already happened on the pc side (activation-on-mousedown).
+    // own SelectWindow), the pc window follows. Host pointerdown already
+    // activate()s; with independent-stack that puts the clicked window on
+    // top of its siblings. This path covers guest-initiated raises too —
+    // showWindowGroup → bringToFront is idempotent when already frontmost
+    // as a cluster, and still re-orders siblings under independent-stack.
     const frontHwnd = U[tableW + H_FRONT];
     if (frontHwnd !== lastFrontHwnd) {
       lastFrontHwnd = frontHwnd;
@@ -894,7 +902,7 @@ export function createRootlessCompositor(
       // was invisible — nothing could overlap the band). Mirroring that as
       // a pc raise trampled unrelated pc apps and stole focus, so system
       // chrome never rides the raise mirror.
-      if (fv?.winEl && !fv.shell && !fv.winEl.classList.contains("active")) {
+      if (fv?.winEl && !fv.shell) {
         showWindowGroup(fv.winEl);
       }
     }

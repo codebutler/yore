@@ -328,20 +328,34 @@ export function bringToFront(winEl: unknown) {
   });
 
   // Assign sequential z-indices within the group so any group click brings
-  // them all up. Stacking order has to honour drop shadows: box-shadows
-  // fall down and to the right, so whenever member A's shadow strip lands
-  // on member B, A must paint BELOW B. That's a partial order, not a
-  // single scalar — a left+top sum gets it wrong once members differ in
-  // size (Amp's wide Sequencer sits below the Playlist but starts further
-  // left, so a sum sort floats the Playlist on top and bleeds its shadow
-  // onto the Sequencer). Topologically sort on the shadow-overlap graph
-  // instead; tie-break by left+top so independent members stay stable.
-  groupMembers.sort((a, b) => {
-    const pa = readFramePx(a);
-    const pb = readFramePx(b);
-    return pa.left + pa.top - (pb.left + pb.top);
-  });
-  for (const m of orderByShadowDependency(groupMembers)) {
+  // them all up above other apps. Two stacking policies:
+  //
+  //   • Default (Amp cluster panels): honour drop shadows — box-shadows fall
+  //     down and to the right, so whenever member A's shadow strip lands on
+  //     member B, A must paint BELOW B. Topological sort on the shadow-
+  //     overlap graph; tie-break by left+top.
+  //   • `[independent-stack]` (Executor Mac windows): the group still rises
+  //     as one taskbar cluster, but the clicked window goes on TOP of its
+  //     siblings — same click-to-raise as an ungrouped window. Without this,
+  //     shadow/position order freezes sibling z so clicking a buried Mac
+  //     window never brings it forward.
+  const independent = groupMembers.some((m) => m.hasAttribute("independent-stack"));
+  let ordered: WindowEl[];
+  if (independent) {
+    const others = groupMembers.filter((m) => m !== win);
+    others.sort(
+      (a, b) => (parseInt(readFrame(a).zIndex) || 0) - (parseInt(readFrame(b).zIndex) || 0),
+    );
+    ordered = [...others, win];
+  } else {
+    groupMembers.sort((a, b) => {
+      const pa = readFramePx(a);
+      const pb = readFramePx(b);
+      return pa.left + pa.top - (pb.left + pb.top);
+    });
+    ordered = orderByShadowDependency(groupMembers);
+  }
+  for (const m of ordered) {
     writeFrame(m, {
       zIndex: m.hasAttribute("sticky")
         ? nextStickyZ()

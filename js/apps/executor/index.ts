@@ -337,6 +337,9 @@ function createManager() {
   //   TeachText — Apple's System 6 editor (from vendor/minivmac/System-6.0.8.dsk)
   //   Flynn     — Telnet/Finger client (https://github.com/ecliptik/flynn);
   //               the showcase for Executor's MacTCP `.IPP` veneer (#711)
+  //   MacPaint  — Bill Atkinson's bitmap editor (CHM / Gryphel 1.3 rebuild)
+  //   Geomys    — Gopher browser (https://github.com/ecliptik/geomys); another
+  //               MacTCP showcase next to Flynn
   const BUNDLED_APPS: { name: string; bin: string; seedKey: string }[] = [
     {
       name: "TeachText",
@@ -346,6 +349,8 @@ function createManager() {
       seedKey: "cb.executor.defaultAppsSeeded",
     },
     { name: "Flynn", bin: "Flynn.bin", seedKey: "cb.executor.seed.Flynn" },
+    { name: "MacPaint", bin: "MacPaint.bin", seedKey: "cb.executor.seed.MacPaint" },
+    { name: "Geomys", bin: "Geomys.bin", seedKey: "cb.executor.seed.Geomys" },
   ];
   // localStorage via a structural cast — same DOM-free posture as settings.ts
   // (the no-DOM gate's webworker lib has no localStorage on globalThis).

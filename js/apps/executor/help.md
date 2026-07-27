@@ -66,15 +66,17 @@ well-behaved 68k applications and games. There is no serial port, no
 AppleTalk, no INITs/CDEVs (system extensions), and PowerPC support is
 minimal. **TCP networking works** via a from-scratch MacTCP `.IPP` driver
 that talks to pc's host sockets — MacTCP apps (like the bundled
-[Flynn](https://github.com/ecliptik/flynn) Telnet client) reach the
+[Flynn](https://github.com/ecliptik/flynn) Telnet client and
+[Geomys](https://github.com/ecliptik/geomys) Gopher browser) reach the
 internet as pc apps, not as a guest host. Programs that poke undocumented
 parts of the system will not run — that's the nature of an API
 reimplementation. For real full-machine emulation with genuine Apple
 system software, use **Machines** (Mini vMac) instead.
 
 **Bundled apps** (seeded into `/Home/Library/Mac` on first hub open):
-**TeachText** (System 6 editor) and **Flynn** (Telnet/Finger). Delete either
-and it stays gone — the seed is one-shot.
+**TeachText** (System 6 editor), **Flynn** (Telnet/Finger), **MacPaint**
+(bitmap editor), and **Geomys** (Gopher). Delete any of them and it stays
+gone — each seed is one-shot.
 
 ## Compatibility Database
 

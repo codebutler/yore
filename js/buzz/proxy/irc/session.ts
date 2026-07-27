@@ -112,14 +112,11 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     const chan = channelForSlug(slug);
     write("JOIN", [chan], `${nick}!${user || nick}@${SERVER}`);
     numeric("332", [chan, "Buzz room #" + slug]);
-    refreshNicks();
-    const ircNicks = ircChannelNicks(slug);
-    const rosterNicks = [...nickMap.values()].map((n) => n.nick);
-    const names = [...new Set([nick, ...ircNicks, ...rosterNicks])];
-    numeric("353", ["=", chan, names.join(" ")]);
+    // Comic Chat's debug build aborts when NAMES lists peers it has no
+    // comic-character data for. Only advertise this nick on JOIN; HostBot
+    // still sees everyone via ircChannelNicks on its own NAMES/JOIN.
+    numeric("353", ["=", chan, nick]);
     numeric("366", [chan, "End of /NAMES list."]);
-    // Skip peer JOIN announces — Comic Chat's debug build aborts on them
-    // while Chat Room List is up. NAMES already lists co-members.
     return true;
   };
 
@@ -188,10 +185,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         }
         if (target.startsWith("#")) {
           const slug = slugFromChannel(target);
-          if (!registered) {
-            pendingJoin.add(slug);
-            break;
-          }
+          if (!registered) break;
           // Never server-PUSH a JOIN for PRIVMSG — Comic Chat aborts on that.
           // Drop channel traffic until the client has JOINed itself.
           if (!joined.has(slug)) break;

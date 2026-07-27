@@ -1,8 +1,10 @@
 # BoxedWine integration report — real Wine, usermode, on pc
 
-**Status:** Phase 0 spike green — SkiFree paints via Worker OffscreenCanvas
-(`cb.wine.engine=boxed`). TCP→hostConnect done; rootless / audio still Phase 1.
-**Date:** 2026-07-26 (rev 6 — Phase 0 paint fix)
+**Status:** Phase 0 green; Phase 1 host seams landed (TCP ✅, PCM bridge ✅,
+`/dev/pcwm` + `WineRootlessHost` + ABI ✅). **Guest `winepc.drv` PE not in FS
+yet** — display remains framed SDL until the Wine FS rebuild (§4.7). Phase 2
+partial (catalog badges, mount helpers, E2E hooks). Phase 3 policies documented.
+**Date:** 2026-07-27 (rev 7 — Phase 1 host stack)
 **Context:** pc’s Wine app today is [wine-assembly](https://github.com/vgrichina/wine-assembly)
 (MIT i486 PE interpreter + Win32 HLE). Compatibility is thin even for Win95-era
 apps. This report answers: what would it take to integrate **BoxedWine**
@@ -463,31 +465,39 @@ Ship blockers in one milestone (can sequence internally, but none are
 
 1. **`winepc.drv` MVP** — §4.4 hooks; `/dev/pcwm`; `WineRootlessHost`;
    Wine11 FS; `native` chrome; Notepad + Solitaire as separate pc windows.
+   **Host done:** `winepc-abi.ts`, `rootless-host.ts`, `wm-servicer.ts`,
+   `BOXEDWINE_PC_WM` + `pc-wm.js`, skeleton under `vendor/boxedwine/winepc/`.
+   **Guest PE blocked** on i386 Wine FS rebuild (`winepc/BUILD.md`).
 2. **Sockets → `vnet.hostConnect`** — **done** (`BOXEDWINE_PC_VNET` rebuild,
    `pc-net.js`, `createSockServicer`; PuTTY telnet → shell-server
    `scripts/e2e/boxedwine-tcp.mjs`). Remaining: broader UDP/select coverage.
-3. **PCM audio bridge** — Worker→main onto `js/audio.ts`; no stock SDL
-   WebAudio path in the shipping build; crackle-free acceptance demos.
+3. **PCM audio bridge** — **done (host + emulator):** `BOXEDWINE_PC_AUDIO` +
+   `pc-audio.js` + `audio-servicer.ts` → `guest-audio` / `js/audio.ts`.
+   Acceptance demos still need a sounding title under the new path.
 
-**Exit:** rootless windows + a guest TCP client reaches LAN and (with uplink)
-WAN + audio is clearly better than upstream web demos.
+**Exit (partial):** TCP + PCM bridge ship; rootless **host** ready; product
+rootless windows wait on `winepc.drv` in the FS zip.
 
 ### Phase 2 — Product completeness
 
-- `managed` chrome; owned popups / menus; cursors parity.
-- Exe-folder mount + Z: + overlay persistence.
+- `managed` chrome — **host supports** via `cb.wine.decorations` (needs winepc).
+- Owned popups / menus; cursors parity — pending guest driver.
+- Exe-folder mount + Z: + overlay persistence — **helpers** in
+  `engines/boxed/mounts.ts`; SyncVfs wiring later.
 - UDP / select / nonblocking coverage as demos demand.
-- Watchdog; Open With; help.md; catalog badges.
-- E2E: rootless + TCP + audio (`scripts/e2e/boxedwine-*.mjs`).
+- Watchdog; Open With; help.md; **catalog Engine badges** (done).
+- E2E: TCP + ski + ABI/audio smoke (`scripts/e2e/boxedwine-*.mjs`).
 - **Exit:** dual-engine Wine app; assembly still default; BoxedWine for
   tagged / opted-in titles.
 
 ### Phase 3 — Hardening
 
-- Layered windows; fullscreen DirectDraw policy.
+- Layered windows; **fullscreen DirectDraw policy:** one maximized pc window
+  (still a real `.tk-window`, not a nested multi-app desktop).
 - Audio MIDI / multi-stream mixing if needed.
 - Payload diet; multi-instance memory cap.
-- Optional: strip unused X11 server from BoxedWine build.
+- Optional: strip unused X11 server from BoxedWine build (after winepc is
+  default and winex11 is unused).
 - GL/WebGPU — only if a real title demands it; separate design.
 - Wine pin bumps.
 

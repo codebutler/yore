@@ -12,7 +12,7 @@ Launching **Wine** from the Start menu opens a catalog of classic Windows 98
 programs — games, accessories, screensavers, and DirectX samples from the
 wine-assembly demo collection. From here you can:
 
-- **Browse by category** in the left rail, or sort the table by name/status.
+- **Browse by category** in the left rail, or sort the table by name/status/engine.
 - **Double-click a program** (or select it and press **Run**): the first run
   downloads its files into `/Home/Library/Wine/Programs/`, then launches it.
   After that it runs offline from your disk.
@@ -48,15 +48,18 @@ Space Cadet Pinball. Screensavers launch straight into their preview.
 ## Engines
 
 The catalog toolbar **Engine** menu chooses the backend (persisted as
-`cb.wine.engine`):
+`cb.wine.engine`). The table’s **Engine** column marks titles that also ship a
+BoxedWine package:
 
 - **Assembly** (default) — wine-assembly, light Win32 interpreter, rootless
   windows. Use this for most catalog programs and Open….
-- **BoxedWine** — real 32-bit Wine under a usermode x86 shim. Phase 0: framed
-  window, packaged demos only (**SkiFree**). No arbitrary `.exe` yet.
+- **BoxedWine** — real 32-bit Wine under a usermode x86 shim. Packaged demos
+  (**SkiFree**, **PuTTY**). Display is still the framed SDL desktop until
+  `winepc.drv` lands in the Wine FS; TCP uses the desktop vnet stack; PCM
+  audio goes through the system master gain.
 
-See `docs/boxedwine-integration-report.md` for the full plan (rootless
-`winepc.drv`, vnet TCP, PCM audio).
+See `docs/boxedwine-integration-report.md` for the full plan (`winepc.drv`,
+`/dev/pcwm`, mounts, hardening).
 
 ## Limits
 
@@ -66,4 +69,5 @@ See `docs/boxedwine-integration-report.md` for the full plan (rootless
 - wine-assembly is an interpreter, not a full Windows: most era-typical
   programs work, some of the ambitious ones (big game demos, installers) are
   experiments.
-- BoxedWine Phase 0 is framed (one canvas), offline, packaged demos only.
+- BoxedWine packaged demos only for arbitrary PE; rootless needs the guest
+  driver binary (not in the shipped Wine6 zip yet).

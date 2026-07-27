@@ -14,15 +14,20 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 
 | File | Notes |
 |------|--------|
-| `boxedwine.js` / `boxedwine.wasm` | Emscripten ST glue + wasm (**pc rebuild** with `BOXEDWINE_PC_VNET`) |
+| `boxedwine.js` / `boxedwine.wasm` | Emscripten ST glue + wasm (**pc rebuild** with `BOXEDWINE_PC_VNET` + `BOXEDWINE_PC_WM`) |
 | `boxedwine.zip` | Stripped Wine **6.0** TinyCore FS (~35 MB) from the ST web bundle |
 | `ski32.zip` | SkiFree demo app zip (upstream web demo) |
 | `putty.zip` | PuTTY 0.60 — TCP acceptance (`-telnet 10.0.2.1`) |
 | `boxedwine-shell.js` | Upstream HTML shell (reference only — pc uses `pc-boot.js`) |
 | `pc-boot.js` | **pc-authored** embed shim: Worker-safe Module + zip load + argv |
 | `pc-net.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_vnet_*` |
+| `pc-wm.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_pcwm_*` (`/dev/pcwm`) |
+| `pc-audio.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_pcm_*` (OSS → `js/audio.ts`) |
 | `patches/sockets-vnet-26R1.patch` | GPL patch to `knativesocket.cpp` |
-| `build.sh` | Rebuild ST web with the vnet socket bridge (needs emsdk) |
+| `patches/pcwm-26R1.patch` | GPL patch: `/dev/pcwm` char device + VFS registration |
+| `patches/pcaudio-26R1.patch` | GPL patch: `kdspaudio` → `bw_pcm_*` (bypass SDL WebAudio) |
+| `winepc/` | `winepc.drv` skeleton + FS build notes (guest PE not shipped yet) |
+| `build.sh` | Rebuild ST web with vnet + pcwm + pcm bridges (needs emsdk) |
 | `readme.txt` | Upstream web-build notes (no GL/D3D on web) |
 | `LICENSE` | GPLv2 |
 
@@ -60,8 +65,23 @@ GDI/DirectDraw + TCP spike (SkiFree, PuTTY).
 
 ```sh
 bash vendor/boxedwine/fetch.sh   # upstream ST artifacts (overwrites js/wasm)
-bash vendor/boxedwine/build.sh   # apply sockets-vnet patch + rebuild (needs emsdk)
+bash vendor/boxedwine/build.sh   # apply vnet + pcwm + pcm patches + rebuild (needs emsdk)
 ```
+
+### Rootless (`/dev/pcwm`)
+
+`BOXEDWINE_PC_WM` registers `/dev/pcwm`. The Worker passes `Module.bwWmSab`;
+main-thread `createWmServicer` + `WineRootlessHost` decode `PCWM` frames
+(`js/apps/wine/winepc-abi.ts`). **Guest `winepc.drv` is not in the Wine6 zip
+yet** — see `winepc/BUILD.md`. Until then the framed SDL canvas is the display;
+the SAB path stays wired and idle.
+
+### Audio (PCM)
+
+`BOXEDWINE_PC_AUDIO` makes `KDspAudioSdl` call `bw_pcm_{open,write,close}`
+instead of SDL WebAudio. Main-thread `createAudioServicer` resamples to 48 kHz
+s16le and feeds `js/linux/guest-audio.ts` → master gain. Driver boots with
+sound enabled (no `-nosound`). Debug: `localStorage["cb.wine.bwAudioDebug"]="1"`.
 
 ## License
 

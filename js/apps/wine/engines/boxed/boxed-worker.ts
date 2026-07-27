@@ -475,24 +475,39 @@ async function boot(msg) {
     },
   };
 
-  // pc-net.js (linked into boxedwine.js) reads these off Module before any
-  // guest socket syscall. netSab is optional only if the main driver omitted it.
+  // pc-net / pc-wm / pc-audio js-libraries read these off Module before any
+  // guest syscall. SABs are optional only if the main driver omitted them.
   self.Module = self.Module || {};
-  function applyNetHooks(mod) {
-    if (!msg.netSab || !mod) return;
-    mod.bwNetSab = msg.netSab;
-    mod.bwNetOnGo = () => self.postMessage({ type: "go", drive: "net" });
-    mod.bwNetHeartbeat = () => self.postMessage({ type: "heartbeat" });
-    // Workers have no localStorage — main thread passes bwNetDebug on boot.
-    if (msg.bwNetDebug) mod.bwNetDebug = true;
+  function applyPcHooks(mod) {
+    if (!mod) return;
+    if (msg.netSab) {
+      mod.bwNetSab = msg.netSab;
+      mod.bwNetOnGo = () => self.postMessage({ type: "go", drive: "net" });
+      mod.bwNetHeartbeat = () => self.postMessage({ type: "heartbeat" });
+      if (msg.bwNetDebug) mod.bwNetDebug = true;
+    }
+    if (msg.wmSab) {
+      mod.bwWmSab = msg.wmSab;
+      mod.bwWmOnGo = () => self.postMessage({ type: "go", drive: "wm" });
+      mod.bwWmHeartbeat = () => self.postMessage({ type: "heartbeat" });
+      if (msg.bwWmDebug) mod.bwWmDebug = true;
+    }
+    if (msg.audioSab) {
+      mod.bwAudioSab = msg.audioSab;
+      mod.bwAudioOnGo = () => self.postMessage({ type: "go", drive: "audio" });
+      mod.bwAudioHeartbeat = () => self.postMessage({ type: "heartbeat" });
+      if (msg.bwAudioDebug) mod.bwAudioDebug = true;
+    }
+    // Phase 2 mount hint (overlay path) — logged for FS work; SyncVfs later.
+    if (msg.overlayHost) mod.bwOverlayHost = msg.overlayHost;
   }
-  applyNetHooks(self.Module);
+  applyPcHooks(self.Module);
 
   self.postMessage({ type: "status", message: "Loading BoxedWine…" });
   importScripts(msg.vendorBase + "pc-boot.js");
-  // pc-boot.js assigns self.Module = { preRun, canvas, … } — re-apply net hooks
-  // after that overwrite so the js-library still sees them.
-  applyNetHooks(self.Module);
+  // pc-boot.js assigns self.Module = { preRun, canvas, … } — re-apply hooks
+  // after that overwrite so the js-libraries still see them.
+  applyPcHooks(self.Module);
   importScripts(msg.vendorBase + "boxedwine.js");
   // ready is deferred until Showing Window (or readyFallback).
 }

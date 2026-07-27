@@ -1,0 +1,98 @@
+// wm-servicer.ts — main-thread peer for /dev/pcwm SAB rounds (pc-wm.js).
+// DOM-free leaf (SharedArrayBuffer + Atomics only). Decodes guest frames with
+// winepc-abi and fans them out; host→guest replies sit in a queue drained by READ.
+
+import { decodePcwmMessage, type DecodedPcwmMessage } from "../../winepc-abi.ts";
+
+const WM_OP = { WRITE: 1, READ: 2, POLL: 3 } as const;
+const I_TURN = 0;
+const I_OP = 1;
+const I_A = 3; // READ maxlen
+const I_B = 4; // READ nonblock
+const I_STATUS = 6;
+const I_LEN = 7;
+const HEADER_SLOTS = 8;
+const DATA_OFFSET = HEADER_SLOTS * 4;
+const TURN_WORKER = 0;
+const TURN_SERVICER = 1;
+const EAGAIN = 11;
+const EINVAL = 22;
+const EIO = 5;
+const DEFAULT_DATA_BYTES = 512 * 1024;
+
+export function createWmSab(dataBytes = DEFAULT_DATA_BYTES): SharedArrayBuffer {
+  return new SharedArrayBuffer(DATA_OFFSET + dataBytes);
+}
+
+export interface WmServicer {
+  service(): void;
+  pushHostToGuest(bytes: Uint8Array): void;
+  close(): void;
+}
+
+export function createWmServicer(
+  sab: SharedArrayBuffer,
+  onGuestMessage: (msg: DecodedPcwmMessage) => void,
+): WmServicer {
+  const ctrl = new Int32Array(sab, 0, HEADER_SLOTS);
+  const data = new Uint8Array(sab, DATA_OFFSET);
+  const capacity = sab.byteLength - DATA_OFFSET;
+  const outQ: Uint8Array[] = [];
+  let closed = false;
+
+  function reply(status: number, payload?: Uint8Array): void {
+    ctrl[I_STATUS] = status | 0;
+    if (payload && payload.length) {
+      const n = Math.min(payload.length, capacity);
+      data.set(payload.subarray(0, n), 0);
+      ctrl[I_LEN] = n;
+    } else {
+      ctrl[I_LEN] = 0;
+    }
+    Atomics.store(ctrl, I_TURN, TURN_WORKER);
+    Atomics.notify(ctrl, I_TURN, 1);
+  }
+
+  return {
+    service() {
+      if (closed) return;
+      if (Atomics.load(ctrl, I_TURN) !== TURN_SERVICER) return;
+      const op = ctrl[I_OP] | 0;
+      try {
+        if (op === WM_OP.WRITE) {
+          const len = Math.max(0, Math.min(ctrl[I_LEN] | 0, capacity));
+          const frame = data.slice(0, len);
+          const msg = decodePcwmMessage(frame);
+          if (msg) onGuestMessage(msg);
+          reply(len);
+        } else if (op === WM_OP.READ) {
+          const maxlen = Math.max(0, Math.min(ctrl[I_A] | 0, capacity));
+          const nonblock = (ctrl[I_B] | 0) !== 0;
+          if (!outQ.length) {
+            reply(nonblock ? -EAGAIN : 0);
+            return;
+          }
+          const next = outQ.shift()!;
+          const n = Math.min(next.length, maxlen || capacity);
+          reply(n, next.subarray(0, n));
+        } else if (op === WM_OP.POLL) {
+          const readable = outQ.length ? 1 : 0;
+          reply(readable | 2); // bit0 readable, bit1 writable
+        } else {
+          reply(-EINVAL);
+        }
+      } catch (e) {
+        console.error("[bw-pcwm] service error", e);
+        reply(-EIO);
+      }
+    },
+    pushHostToGuest(bytes) {
+      if (closed || !bytes.length) return;
+      outQ.push(bytes.slice());
+    },
+    close() {
+      closed = true;
+      outQ.length = 0;
+    },
+  };
+}

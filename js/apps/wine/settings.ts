@@ -95,6 +95,6 @@ export function setWineEngine(engine: WineEngine): void {
 /** One-line hint for the catalog status bar. */
 export function wineEngineStatus(engine: WineEngine = wineEngine()): string {
   return engine === "boxed"
-    ? "Engine: BoxedWine — packaged demos only (SkiFree)"
+    ? "Engine: BoxedWine — packaged demos (SkiFree, PuTTY); framed until winepc.drv"
     : "Engine: Assembly — wine-assembly (default)";
 }

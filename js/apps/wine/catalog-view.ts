@@ -25,11 +25,17 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WineDemo } from "./catalog.ts";
+import { boxedPackageForDemo } from "./engines/boxed/packages.ts";
 import { WINE_ENGINE_OPTIONS, type WineEngine, wineEngine } from "./settings.ts";
 
 export interface DemoRow {
   demo: WineDemo;
   installed: boolean;
+}
+
+/** Catalog "Engine" badge — BoxedWine when a packaged zip exists. */
+function engineBadge(demo: WineDemo): string {
+  return boxedPackageForDemo(demo.id) ? "Assembly · BoxedWine" : "Assembly";
 }
 
 export interface DemosViewOpts {
@@ -139,6 +145,13 @@ export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): Demos
         accessor: (r: DemoRow) => (r.installed ? "Installed" : ""),
         sortable: true,
         width: 90,
+      },
+      {
+        id: "engine",
+        header: "Engine",
+        accessor: (r: DemoRow) => engineBadge(r.demo),
+        sortable: true,
+        width: 150,
       },
     ])
     .persist("wine-demos.table")

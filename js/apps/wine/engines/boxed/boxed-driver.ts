@@ -1,6 +1,8 @@
 // boxed-driver.ts — main-thread shell for the BoxedWine worker.
-// Phase 0: framed OffscreenCanvas. Phase 1 TCP: netSab → createSockServicer
-// → vnet.hostConnect (same SAB codec as wine-assembly winsock).
+// Phase 0: framed OffscreenCanvas. Phase 1: netSab + wmSab + audioSab →
+// createSockServicer / createWmServicer / createAudioServicer → vnet /
+// WineRootlessHost / js/audio.ts. Rootless paints only when winepc.drv emits
+// CREATE frames; until then SDL framed canvas remains the display.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
 import {
@@ -10,6 +12,11 @@ import {
   type SockServicer,
 } from "../../worker/winsock.ts";
 import { installCanvasRefocus } from "../../../../wasm-canvas.ts";
+import { createWmSab, createWmServicer, type WmServicer } from "./wm-servicer.ts";
+import { createAudioSab, createAudioServicer, type AudioServicer } from "./audio-servicer.ts";
+import { createWineRootlessHost, type WineRootlessHost } from "../../rootless-host.ts";
+import { wineDecorations } from "../../settings.ts";
+import { boxedDriveMap } from "./mounts.ts";
 
 const VENDOR = new URL("../../../../../vendor/boxedwine/", import.meta.url).href;
 
@@ -21,7 +28,10 @@ export interface BoxedBootOpts {
   /** Guest exe name inside the app zip / working dir. */
   program?: string;
   resolution?: string;
+  /** Enable guest sound (PCM bridge). Default true when audio SAB is wired. */
   sound?: boolean;
+  /** Instance key for overlay path (Phase 2 mounts). */
+  instanceKey?: string;
 }
 
 function makeHostBackend(): NetBackend {
@@ -63,6 +73,10 @@ export function createBoxedWineDriver(
   let running = false;
   let booted = false;
   let netServicer: SockServicer | null = null;
+  let wmServicer: WmServicer | null = null;
+  let audioServicer: AudioServicer | null = null;
+  let rootless: WineRootlessHost | null = null;
+  let guestAudioStop: (() => void) | null = null;
   const inputCleanups: (() => void)[] = [];
 
   function teardown(): void {
@@ -74,6 +88,30 @@ export function createBoxedWineDriver(
         /* ignore */
       }
     }
+    try {
+      rootless?.dispose();
+    } catch {
+      /* ignore */
+    }
+    rootless = null;
+    try {
+      wmServicer?.close();
+    } catch {
+      /* ignore */
+    }
+    wmServicer = null;
+    try {
+      audioServicer?.close();
+    } catch {
+      /* ignore */
+    }
+    audioServicer = null;
+    try {
+      guestAudioStop?.();
+    } catch {
+      /* ignore */
+    }
+    guestAudioStop = null;
     try {
       netServicer?.closeAll();
     } catch {
@@ -111,6 +149,8 @@ export function createBoxedWineDriver(
     };
     const sendMouse = (kind: string, ev: MouseEvent, button?: number) => {
       if (!running) return;
+      // Once rootless owns the primary host, SDL canvas input is unused.
+      if (!canvas.isConnected) return;
       const { fx, fy } = frac(ev);
       w.postMessage({
         type: "input",
@@ -191,14 +231,39 @@ export function createBoxedWineDriver(
     const program = bootOpts.program || input.name;
     const appZip = bootOpts.appZip || "";
     if (!appZip && !bootOpts.program) {
-      callbacks.onStatus("BoxedWine Phase 0: packaged demos only (try SkiFree).");
+      callbacks.onStatus("BoxedWine: packaged demos only (try SkiFree).");
       throw new Error(
-        "BoxedWine Phase 0 cannot mount arbitrary .exe yet — launch a packaged demo (SkiFree).",
+        "BoxedWine cannot mount arbitrary .exe yet — launch a packaged demo (SkiFree).",
       );
     }
 
     const netSab = createSockSab();
     netServicer = createSockServicer(netSab, makeHostBackend());
+
+    const wmSab = createWmSab();
+    rootless = createWineRootlessHost({
+      mode: wineDecorations(),
+      onStatus: callbacks.onStatus,
+      onAdopted: () => {
+        running = true;
+        callbacks.onAdopted();
+        callbacks.setTitle(program);
+      },
+      onHostToGuest: (bytes) => wmServicer?.pushHostToGuest(bytes),
+      getPrimaryHostEl: () => host,
+    });
+    wmServicer = createWmServicer(wmSab, (msg) => rootless?.handleGuestMessage(msg));
+
+    const audioSab = createAudioSab();
+    const { createGuestAudioSink } = await import("../../../../linux/guest-audio.ts");
+    const guestAudio = createGuestAudioSink();
+    guestAudioStop = () => guestAudio.stop();
+    audioServicer = createAudioServicer(audioSab, { getSink: () => guestAudio.sink });
+
+    const drives = boxedDriveMap({
+      instanceKey: bootOpts.instanceKey || program,
+      exeDirHost: null,
+    });
 
     const offscreen = canvas.transferControlToOffscreen();
     worker = new Worker(new URL("./boxed-worker.ts", import.meta.url));
@@ -219,6 +284,18 @@ export function createBoxedWineDriver(
         void netServicer?.service().catch((err) => {
           console.error("[boxedwine] net servicer error", err);
         });
+      } else if (msg.type === "go" && msg.drive === "wm") {
+        try {
+          wmServicer?.service();
+        } catch (err) {
+          console.error("[boxedwine] wm servicer error", err);
+        }
+      } else if (msg.type === "go" && msg.drive === "audio") {
+        try {
+          audioServicer?.service();
+        } catch (err) {
+          console.error("[boxedwine] audio servicer error", err);
+        }
       } else if (msg.type === "heartbeat") {
         // Watchdog feed for long blocking recv — no-op for now (no hang detector).
       } else if (msg.type === "fatal") {
@@ -236,6 +313,9 @@ export function createBoxedWineDriver(
       callbacks.onStatus("Worker error: " + (e.message || "unknown"));
     };
 
+    // PCM bridge is the shipping audio path — enable guest sound by default.
+    const sound = bootOpts.sound !== false;
+
     worker.postMessage(
       {
         type: "boot",
@@ -246,9 +326,14 @@ export function createBoxedWineDriver(
         program,
         programArgs: input.args || "",
         resolution: bootOpts.resolution || "800x600",
-        sound: bootOpts.sound === true,
+        sound,
         netSab,
+        wmSab,
+        audioSab,
+        overlayHost: drives.overlayHost,
         bwNetDebug: localStorage.getItem("cb.wine.bwNetDebug") === "1",
+        bwWmDebug: localStorage.getItem("cb.wine.bwWmDebug") === "1",
+        bwAudioDebug: localStorage.getItem("cb.wine.bwAudioDebug") === "1",
       },
       [offscreen],
     );

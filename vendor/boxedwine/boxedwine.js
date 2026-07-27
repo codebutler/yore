@@ -4882,6 +4882,220 @@ var stringToUTF8Array = (str, heap, outIdx, maxBytesToWrite) => {
       }
     };
 
+  var BwPcm = {
+  PCM_OP:{
+  OPEN:1,
+  WRITE:2,
+  CLOSE:3,
+  },
+  I_TURN:0,
+  I_OP:1,
+  I_FD:2,
+  I_A:3,
+  I_B:4,
+  I_C:5,
+  I_STATUS:6,
+  I_LEN:7,
+  HEADER_SLOTS:8,
+  TURN_WORKER:0,
+  TURN_SERVICER:1,
+  WAIT_SLICE_MS:250,
+  ENODEV:19,
+  EIO:5,
+  views:null,
+  ensureViews() {
+        if (this.views) return this.views;
+        const sab = typeof Module !== "undefined" && Module["bwAudioSab"];
+        if (!sab) {
+          err("[bw-pcm] Module.bwAudioSab missing — PCM bridge unavailable");
+          return null;
+        }
+        this.views = {
+          ctrl: new Int32Array(sab, 0, this.HEADER_SLOTS),
+          data: new Uint8Array(sab, this.HEADER_SLOTS * 4),
+          capacity: sab.byteLength - this.HEADER_SLOTS * 4,
+        };
+        return this.views;
+      },
+  onGo() {
+        try {
+          if (typeof Module !== "undefined" && typeof Module["bwAudioOnGo"] === "function") {
+            Module["bwAudioOnGo"]();
+          }
+        } catch (e) {
+          err("[bw-pcm] onGo failed: " + e);
+        }
+      },
+  heartbeat() {
+        try {
+          if (typeof Module !== "undefined" && typeof Module["bwAudioHeartbeat"] === "function") {
+            Module["bwAudioHeartbeat"]();
+          }
+        } catch (_) {}
+      },
+  round(op, a, b, c, payload, deferred) {
+        const v = this.ensureViews();
+        if (!v) return -this.ENODEV;
+        const ctrl = v.ctrl;
+        const data = v.data;
+        ctrl[this.I_OP] = op;
+        ctrl[this.I_FD] = 0;
+        ctrl[this.I_A] = a | 0;
+        ctrl[this.I_B] = b | 0;
+        ctrl[this.I_C] = c | 0;
+        if (payload && payload.length) {
+          const n = Math.min(payload.length, v.capacity);
+          data.set(payload.subarray(0, n), 0);
+          ctrl[this.I_LEN] = n;
+        } else {
+          ctrl[this.I_LEN] = 0;
+        }
+        Atomics.store(ctrl, this.I_TURN, this.TURN_SERVICER);
+        this.onGo();
+        while (Atomics.load(ctrl, this.I_TURN) === this.TURN_SERVICER) {
+          Atomics.wait(ctrl, this.I_TURN, this.TURN_SERVICER, this.WAIT_SLICE_MS);
+          if (Atomics.load(ctrl, this.I_TURN) !== this.TURN_SERVICER) break;
+          if (deferred) this.heartbeat();
+        }
+        return ctrl[this.I_STATUS] | 0;
+      },
+  };
+  function _bw_pcm_close() {
+      if (Module["bwAudioDebug"]) console.log("[bw-pcm] close");
+      return BwPcm.round(BwPcm.PCM_OP.CLOSE, 0, 0, 0, null, 0);
+    }
+
+  function _bw_pcm_open(format, freq, channels) {
+      if (Module["bwAudioDebug"]) {
+        console.log("[bw-pcm] open fmt=" + format + " freq=" + freq + " ch=" + channels);
+      }
+      return BwPcm.round(BwPcm.PCM_OP.OPEN, format | 0, freq | 0, channels | 0, null, 0);
+    }
+
+  
+  function _bw_pcm_write(ptr, len) {
+      len = len | 0;
+      if (len <= 0) return 0;
+      const v = BwPcm.ensureViews();
+      if (!v) return -BwPcm.ENODEV;
+      const n = Math.min(len, v.capacity);
+      const copy = new Uint8Array(n);
+      copy.set(HEAPU8.subarray(ptr | 0, (ptr | 0) + n));
+      return BwPcm.round(BwPcm.PCM_OP.WRITE, 0, 0, 0, copy, 0);
+    }
+
+  var BwPcwm = {
+  WM_OP:{
+  WRITE:1,
+  READ:2,
+  POLL:3,
+  },
+  I_TURN:0,
+  I_OP:1,
+  I_FD:2,
+  I_A:3,
+  I_B:4,
+  I_C:5,
+  I_STATUS:6,
+  I_LEN:7,
+  HEADER_SLOTS:8,
+  TURN_WORKER:0,
+  TURN_SERVICER:1,
+  WAIT_SLICE_MS:250,
+  EAGAIN:11,
+  EIO:5,
+  ENODEV:19,
+  views:null,
+  ensureViews() {
+        if (this.views) return this.views;
+        const sab = typeof Module !== "undefined" && Module["bwWmSab"];
+        if (!sab) {
+          err("[bw-pcwm] Module.bwWmSab missing — /dev/pcwm unavailable");
+          return null;
+        }
+        this.views = {
+          ctrl: new Int32Array(sab, 0, this.HEADER_SLOTS),
+          data: new Uint8Array(sab, this.HEADER_SLOTS * 4),
+          capacity: sab.byteLength - this.HEADER_SLOTS * 4,
+        };
+        return this.views;
+      },
+  onGo() {
+        try {
+          if (typeof Module !== "undefined" && typeof Module["bwWmOnGo"] === "function") {
+            Module["bwWmOnGo"]();
+          }
+        } catch (e) {
+          err("[bw-pcwm] onGo failed: " + e);
+        }
+      },
+  heartbeat() {
+        try {
+          if (typeof Module !== "undefined" && typeof Module["bwWmHeartbeat"] === "function") {
+            Module["bwWmHeartbeat"]();
+          }
+        } catch (_) {}
+      },
+  round(op, a, b, c, payload, deferred) {
+        const v = this.ensureViews();
+        if (!v) return -this.ENODEV;
+        const ctrl = v.ctrl;
+        const data = v.data;
+        ctrl[this.I_OP] = op;
+        ctrl[this.I_FD] = 0;
+        ctrl[this.I_A] = a | 0;
+        ctrl[this.I_B] = b | 0;
+        ctrl[this.I_C] = c | 0;
+        if (payload && payload.length) {
+          const n = Math.min(payload.length, v.capacity);
+          data.set(payload.subarray(0, n), 0);
+          ctrl[this.I_LEN] = n;
+        } else {
+          ctrl[this.I_LEN] = 0;
+        }
+        Atomics.store(ctrl, this.I_TURN, this.TURN_SERVICER);
+        this.onGo();
+        while (Atomics.load(ctrl, this.I_TURN) === this.TURN_SERVICER) {
+          Atomics.wait(ctrl, this.I_TURN, this.TURN_SERVICER, this.WAIT_SLICE_MS);
+          if (Atomics.load(ctrl, this.I_TURN) !== this.TURN_SERVICER) break;
+          if (deferred) this.heartbeat();
+        }
+        return ctrl[this.I_STATUS] | 0;
+      },
+  };
+  function _bw_pcwm_poll() {
+      return BwPcwm.round(BwPcwm.WM_OP.POLL, 0, 0, 0, null, 0);
+    }
+
+  
+  function _bw_pcwm_read(ptr, len, nonblock) {
+      len = len | 0;
+      if (len <= 0) return 0;
+      if (Module["bwWmDebug"]) console.log("[bw-pcwm] read len=" + len + " nb=" + nonblock);
+      const v = BwPcwm.ensureViews();
+      if (!v) return -BwPcwm.ENODEV;
+      const maxlen = Math.min(len, v.capacity);
+      const st = BwPcwm.round(BwPcwm.WM_OP.READ, maxlen, nonblock ? 1 : 0, 0, null, 1);
+      if (st < 0) return st;
+      const got = v.ctrl[BwPcwm.I_LEN] | 0;
+      if (got > 0) HEAPU8.set(v.data.subarray(0, got), ptr | 0);
+      return got;
+    }
+
+  
+  function _bw_pcwm_write(ptr, len) {
+      len = len | 0;
+      if (len <= 0) return 0;
+      if (Module["bwWmDebug"]) console.log("[bw-pcwm] write len=" + len);
+      const v = BwPcwm.ensureViews();
+      if (!v) return -BwPcwm.ENODEV;
+      const n = Math.min(len, v.capacity);
+      const copy = new Uint8Array(n);
+      copy.set(HEAPU8.subarray(ptr | 0, (ptr | 0) + n));
+      const st = BwPcwm.round(BwPcwm.WM_OP.WRITE, 0, 0, 0, copy, 0);
+      return st;
+    }
+
   var BwVnet = {
   SOCK_OP:{
   SOCKET:1,
@@ -10180,6 +10394,8 @@ missingLibrarySymbols.forEach(missingLibrarySymbol)
   'jstoi_s',
   'IDBFS',
   'BwVnet',
+  'BwPcwm',
+  'BwPcm',
 ];
 unexportedSymbols.forEach(unexportedRuntimeSymbol);
 
@@ -10219,24 +10435,24 @@ function checkIncomingModuleAPI() {
   ignoredModuleProp('wasmBinary');
 }
 var ASM_CONSTS = {
-  321092: () => {  },  
- 321093: ($0) => { var str = UTF8ToString($0) + '\n\n' + 'Abort/Retry/Ignore/AlwaysIgnore? [ariA] :'; var reply = window.prompt(str, "i"); if (reply === null) { reply = "i"; } return reply.length === 1 ? reply.charCodeAt(0) : -1; },  
- 321308: () => { if (typeof(AudioContext) !== 'undefined') { return true; } else if (typeof(webkitAudioContext) !== 'undefined') { return true; } return false; },  
- 321455: () => { if ((typeof(navigator.mediaDevices) !== 'undefined') && (typeof(navigator.mediaDevices.getUserMedia) !== 'undefined')) { return true; } else if (typeof(navigator.webkitGetUserMedia) !== 'undefined') { return true; } return false; },  
- 321689: ($0) => { if(typeof(Module['SDL2']) === 'undefined') { Module['SDL2'] = {}; } var SDL2 = Module['SDL2']; if (!$0) { SDL2.audio = {}; } else { SDL2.capture = {}; } if (!SDL2.audioContext) { if (typeof(AudioContext) !== 'undefined') { SDL2.audioContext = new AudioContext(); } else if (typeof(webkitAudioContext) !== 'undefined') { SDL2.audioContext = new webkitAudioContext(); } if (SDL2.audioContext) { if ((typeof navigator.userActivation) === 'undefined') { autoResumeAudioContext(SDL2.audioContext); } } } return SDL2.audioContext === undefined ? -1 : 0; },  
- 322241: () => { var SDL2 = Module['SDL2']; return SDL2.audioContext.sampleRate; },  
- 322309: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; var have_microphone = function(stream) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); SDL2.capture.silenceTimer = undefined; SDL2.capture.silenceBuffer = undefined } SDL2.capture.mediaStreamNode = SDL2.audioContext.createMediaStreamSource(stream); SDL2.capture.scriptProcessorNode = SDL2.audioContext.createScriptProcessor($1, $0, 1); SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) { if ((SDL2 === undefined) || (SDL2.capture === undefined)) { return; } audioProcessingEvent.outputBuffer.getChannelData(0).fill(0.0); SDL2.capture.currentCaptureBuffer = audioProcessingEvent.inputBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.mediaStreamNode.connect(SDL2.capture.scriptProcessorNode); SDL2.capture.scriptProcessorNode.connect(SDL2.audioContext.destination); SDL2.capture.stream = stream; }; var no_microphone = function(error) { }; SDL2.capture.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.capture.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { SDL2.capture.currentCaptureBuffer = SDL2.capture.silenceBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); if ((navigator.mediaDevices !== undefined) && (navigator.mediaDevices.getUserMedia !== undefined)) { navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(have_microphone).catch(no_microphone); } else if (navigator.webkitGetUserMedia !== undefined) { navigator.webkitGetUserMedia({ audio: true, video: false }, have_microphone, no_microphone); } },  
- 324002: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; SDL2.audio.scriptProcessorNode = SDL2.audioContext['createScriptProcessor']($1, 0, $0); SDL2.audio.scriptProcessorNode['onaudioprocess'] = function (e) { if ((SDL2 === undefined) || (SDL2.audio === undefined)) { return; } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); SDL2.audio.silenceTimer = undefined; SDL2.audio.silenceBuffer = undefined; } SDL2.audio.currentOutputBuffer = e['outputBuffer']; dynCall('vp', $2, [$3]); }; SDL2.audio.scriptProcessorNode['connect'](SDL2.audioContext['destination']); if (SDL2.audioContext.state === 'suspended') { SDL2.audio.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.audio.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { if ((typeof navigator.userActivation) !== 'undefined') { if (navigator.userActivation.hasBeenActive) { SDL2.audioContext.resume(); } } SDL2.audio.currentOutputBuffer = SDL2.audio.silenceBuffer; dynCall('vp', $2, [$3]); SDL2.audio.currentOutputBuffer = undefined; }; SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); } },  
- 325177: ($0, $1) => { var SDL2 = Module['SDL2']; var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.capture.currentCaptureBuffer.getChannelData(c); if (channelData.length != $1) { throw 'Web Audio capture buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } if (numChannels == 1) { for (var j = 0; j < $1; ++j) { setValue($0 + (j * 4), channelData[j], 'float'); } } else { for (var j = 0; j < $1; ++j) { setValue($0 + (((j * numChannels) + c) * 4), channelData[j], 'float'); } } } },  
- 325782: ($0, $1) => { var SDL2 = Module['SDL2']; var buf = $0 >>> 2; var numChannels = SDL2.audio.currentOutputBuffer['numberOfChannels']; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.audio.currentOutputBuffer['getChannelData'](c); if (channelData.length != $1) { throw 'Web Audio output buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } for (var j = 0; j < $1; ++j) { channelData[j] = HEAPF32[buf + (j*numChannels + c)]; } } },  
- 326271: ($0) => { var SDL2 = Module['SDL2']; if ($0) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); } if (SDL2.capture.stream !== undefined) { var tracks = SDL2.capture.stream.getAudioTracks(); for (var i = 0; i < tracks.length; i++) { SDL2.capture.stream.removeTrack(tracks[i]); } } if (SDL2.capture.scriptProcessorNode !== undefined) { SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) {}; SDL2.capture.scriptProcessorNode.disconnect(); } if (SDL2.capture.mediaStreamNode !== undefined) { SDL2.capture.mediaStreamNode.disconnect(); } SDL2.capture = undefined; } else { if (SDL2.audio.scriptProcessorNode != undefined) { SDL2.audio.scriptProcessorNode.disconnect(); } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); } SDL2.audio = undefined; } if ((SDL2.audioContext !== undefined) && (SDL2.audio === undefined) && (SDL2.capture === undefined)) { SDL2.audioContext.close(); SDL2.audioContext = undefined; } },  
- 327277: ($0, $1, $2) => { var w = $0; var h = $1; var pixels = $2; if (!Module['SDL2']) Module['SDL2'] = {}; var SDL2 = Module['SDL2']; if (SDL2.ctxCanvas !== Module['canvas']) { SDL2.ctx = Browser.createContext(Module['canvas'], false, true); SDL2.ctxCanvas = Module['canvas']; } if (SDL2.w !== w || SDL2.h !== h || SDL2.imageCtx !== SDL2.ctx) { SDL2.image = SDL2.ctx.createImageData(w, h); SDL2.w = w; SDL2.h = h; SDL2.imageCtx = SDL2.ctx; } var data = SDL2.image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = 0xff; src++; dst += 4; } } else { if (SDL2.data32Data !== data) { SDL2.data32 = new Int32Array(data.buffer); SDL2.data8 = new Uint8Array(data.buffer); SDL2.data32Data = data; } var data32 = SDL2.data32; num = data32.length; data32.set(HEAP32.subarray(src, src + num)); var data8 = SDL2.data8; var i = 3; var j = i + 4*num; if (num % 8 == 0) { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; } } else { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; } } } SDL2.ctx.putImageData(SDL2.image, 0, 0); },  
- 328743: ($0, $1, $2, $3, $4) => { var w = $0; var h = $1; var hot_x = $2; var hot_y = $3; var pixels = $4; var canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h; var ctx = canvas.getContext("2d"); var image = ctx.createImageData(w, h); var data = image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = (val >> 24) & 0xff; src++; dst += 4; } } else { var data32 = new Int32Array(data.buffer); num = data32.length; data32.set(HEAP32.subarray(src, src + num)); } ctx.putImageData(image, 0, 0); var url = hot_x === 0 && hot_y === 0 ? "url(" + canvas.toDataURL() + "), auto" : "url(" + canvas.toDataURL() + ") " + hot_x + " " + hot_y + ", auto"; var urlBuf = _malloc(url.length + 1); stringToUTF8(url, urlBuf, url.length + 1); return urlBuf; },  
- 329731: ($0) => { if (Module['canvas']) { Module['canvas'].style['cursor'] = UTF8ToString($0); } },  
- 329814: () => { if (Module['canvas']) { Module['canvas'].style['cursor'] = 'none'; } },  
- 329883: () => { return window.innerWidth; },  
- 329913: () => { return window.innerHeight; },  
- 329944: ($0, $1) => { alert(UTF8ToString($0) + "\n\n" + UTF8ToString($1)); }
+  299268: () => {  },  
+ 299269: ($0) => { var str = UTF8ToString($0) + '\n\n' + 'Abort/Retry/Ignore/AlwaysIgnore? [ariA] :'; var reply = window.prompt(str, "i"); if (reply === null) { reply = "i"; } return reply.length === 1 ? reply.charCodeAt(0) : -1; },  
+ 299484: () => { if (typeof(AudioContext) !== 'undefined') { return true; } else if (typeof(webkitAudioContext) !== 'undefined') { return true; } return false; },  
+ 299631: () => { if ((typeof(navigator.mediaDevices) !== 'undefined') && (typeof(navigator.mediaDevices.getUserMedia) !== 'undefined')) { return true; } else if (typeof(navigator.webkitGetUserMedia) !== 'undefined') { return true; } return false; },  
+ 299865: ($0) => { if(typeof(Module['SDL2']) === 'undefined') { Module['SDL2'] = {}; } var SDL2 = Module['SDL2']; if (!$0) { SDL2.audio = {}; } else { SDL2.capture = {}; } if (!SDL2.audioContext) { if (typeof(AudioContext) !== 'undefined') { SDL2.audioContext = new AudioContext(); } else if (typeof(webkitAudioContext) !== 'undefined') { SDL2.audioContext = new webkitAudioContext(); } if (SDL2.audioContext) { if ((typeof navigator.userActivation) === 'undefined') { autoResumeAudioContext(SDL2.audioContext); } } } return SDL2.audioContext === undefined ? -1 : 0; },  
+ 300417: () => { var SDL2 = Module['SDL2']; return SDL2.audioContext.sampleRate; },  
+ 300485: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; var have_microphone = function(stream) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); SDL2.capture.silenceTimer = undefined; SDL2.capture.silenceBuffer = undefined } SDL2.capture.mediaStreamNode = SDL2.audioContext.createMediaStreamSource(stream); SDL2.capture.scriptProcessorNode = SDL2.audioContext.createScriptProcessor($1, $0, 1); SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) { if ((SDL2 === undefined) || (SDL2.capture === undefined)) { return; } audioProcessingEvent.outputBuffer.getChannelData(0).fill(0.0); SDL2.capture.currentCaptureBuffer = audioProcessingEvent.inputBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.mediaStreamNode.connect(SDL2.capture.scriptProcessorNode); SDL2.capture.scriptProcessorNode.connect(SDL2.audioContext.destination); SDL2.capture.stream = stream; }; var no_microphone = function(error) { }; SDL2.capture.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.capture.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { SDL2.capture.currentCaptureBuffer = SDL2.capture.silenceBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); if ((navigator.mediaDevices !== undefined) && (navigator.mediaDevices.getUserMedia !== undefined)) { navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(have_microphone).catch(no_microphone); } else if (navigator.webkitGetUserMedia !== undefined) { navigator.webkitGetUserMedia({ audio: true, video: false }, have_microphone, no_microphone); } },  
+ 302178: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; SDL2.audio.scriptProcessorNode = SDL2.audioContext['createScriptProcessor']($1, 0, $0); SDL2.audio.scriptProcessorNode['onaudioprocess'] = function (e) { if ((SDL2 === undefined) || (SDL2.audio === undefined)) { return; } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); SDL2.audio.silenceTimer = undefined; SDL2.audio.silenceBuffer = undefined; } SDL2.audio.currentOutputBuffer = e['outputBuffer']; dynCall('vp', $2, [$3]); }; SDL2.audio.scriptProcessorNode['connect'](SDL2.audioContext['destination']); if (SDL2.audioContext.state === 'suspended') { SDL2.audio.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.audio.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { if ((typeof navigator.userActivation) !== 'undefined') { if (navigator.userActivation.hasBeenActive) { SDL2.audioContext.resume(); } } SDL2.audio.currentOutputBuffer = SDL2.audio.silenceBuffer; dynCall('vp', $2, [$3]); SDL2.audio.currentOutputBuffer = undefined; }; SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); } },  
+ 303353: ($0, $1) => { var SDL2 = Module['SDL2']; var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.capture.currentCaptureBuffer.getChannelData(c); if (channelData.length != $1) { throw 'Web Audio capture buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } if (numChannels == 1) { for (var j = 0; j < $1; ++j) { setValue($0 + (j * 4), channelData[j], 'float'); } } else { for (var j = 0; j < $1; ++j) { setValue($0 + (((j * numChannels) + c) * 4), channelData[j], 'float'); } } } },  
+ 303958: ($0, $1) => { var SDL2 = Module['SDL2']; var buf = $0 >>> 2; var numChannels = SDL2.audio.currentOutputBuffer['numberOfChannels']; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.audio.currentOutputBuffer['getChannelData'](c); if (channelData.length != $1) { throw 'Web Audio output buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } for (var j = 0; j < $1; ++j) { channelData[j] = HEAPF32[buf + (j*numChannels + c)]; } } },  
+ 304447: ($0) => { var SDL2 = Module['SDL2']; if ($0) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); } if (SDL2.capture.stream !== undefined) { var tracks = SDL2.capture.stream.getAudioTracks(); for (var i = 0; i < tracks.length; i++) { SDL2.capture.stream.removeTrack(tracks[i]); } } if (SDL2.capture.scriptProcessorNode !== undefined) { SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) {}; SDL2.capture.scriptProcessorNode.disconnect(); } if (SDL2.capture.mediaStreamNode !== undefined) { SDL2.capture.mediaStreamNode.disconnect(); } SDL2.capture = undefined; } else { if (SDL2.audio.scriptProcessorNode != undefined) { SDL2.audio.scriptProcessorNode.disconnect(); } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); } SDL2.audio = undefined; } if ((SDL2.audioContext !== undefined) && (SDL2.audio === undefined) && (SDL2.capture === undefined)) { SDL2.audioContext.close(); SDL2.audioContext = undefined; } },  
+ 305453: ($0, $1, $2) => { var w = $0; var h = $1; var pixels = $2; if (!Module['SDL2']) Module['SDL2'] = {}; var SDL2 = Module['SDL2']; if (SDL2.ctxCanvas !== Module['canvas']) { SDL2.ctx = Browser.createContext(Module['canvas'], false, true); SDL2.ctxCanvas = Module['canvas']; } if (SDL2.w !== w || SDL2.h !== h || SDL2.imageCtx !== SDL2.ctx) { SDL2.image = SDL2.ctx.createImageData(w, h); SDL2.w = w; SDL2.h = h; SDL2.imageCtx = SDL2.ctx; } var data = SDL2.image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = 0xff; src++; dst += 4; } } else { if (SDL2.data32Data !== data) { SDL2.data32 = new Int32Array(data.buffer); SDL2.data8 = new Uint8Array(data.buffer); SDL2.data32Data = data; } var data32 = SDL2.data32; num = data32.length; data32.set(HEAP32.subarray(src, src + num)); var data8 = SDL2.data8; var i = 3; var j = i + 4*num; if (num % 8 == 0) { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; } } else { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; } } } SDL2.ctx.putImageData(SDL2.image, 0, 0); },  
+ 306919: ($0, $1, $2, $3, $4) => { var w = $0; var h = $1; var hot_x = $2; var hot_y = $3; var pixels = $4; var canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h; var ctx = canvas.getContext("2d"); var image = ctx.createImageData(w, h); var data = image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = (val >> 24) & 0xff; src++; dst += 4; } } else { var data32 = new Int32Array(data.buffer); num = data32.length; data32.set(HEAP32.subarray(src, src + num)); } ctx.putImageData(image, 0, 0); var url = hot_x === 0 && hot_y === 0 ? "url(" + canvas.toDataURL() + "), auto" : "url(" + canvas.toDataURL() + ") " + hot_x + " " + hot_y + ", auto"; var urlBuf = _malloc(url.length + 1); stringToUTF8(url, urlBuf, url.length + 1); return urlBuf; },  
+ 307907: ($0) => { if (Module['canvas']) { Module['canvas'].style['cursor'] = UTF8ToString($0); } },  
+ 307990: () => { if (Module['canvas']) { Module['canvas'].style['cursor'] = 'none'; } },  
+ 308059: () => { return window.innerWidth; },  
+ 308089: () => { return window.innerHeight; },  
+ 308120: ($0, $1) => { alert(UTF8ToString($0) + "\n\n" + UTF8ToString($1)); }
 };
 
 // Imports from the Wasm binary.
@@ -10361,6 +10577,18 @@ var wasmImports = {
   _munmap_js: __munmap_js,
   /** @export */
   _tzset_js: __tzset_js,
+  /** @export */
+  bw_pcm_close: _bw_pcm_close,
+  /** @export */
+  bw_pcm_open: _bw_pcm_open,
+  /** @export */
+  bw_pcm_write: _bw_pcm_write,
+  /** @export */
+  bw_pcwm_poll: _bw_pcwm_poll,
+  /** @export */
+  bw_pcwm_read: _bw_pcwm_read,
+  /** @export */
+  bw_pcwm_write: _bw_pcwm_write,
   /** @export */
   bw_vnet_close: _bw_vnet_close,
   /** @export */

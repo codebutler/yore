@@ -164,7 +164,7 @@ Two 68k Macintosh engines sit next to the x86/RISC-V machines:
   disk; the next start cold-boots into your saved desktop.
   - **Ethernet** bridges onto the desktop vnet LAN (DHCP on `10.0.2.0/24`).
   - **CD-ROM** — use the status-bar CD indicator to Insert / Eject an `.iso`
-    (up to 128 MB).
+    (up to 32 MB).
   - **Audio** — Mac system beeps and sound play through the desktop mixer.
   - **Clipboard** — guest copy mirrors to the desktop; click the guest screen
     to pull the browser clipboard into Mac scrap.

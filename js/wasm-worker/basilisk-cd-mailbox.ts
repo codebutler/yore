@@ -2,8 +2,11 @@
 // The emul thread never drains worker onmessage, so media ops are posted as
 // Atomics flags + a pre-shared CD image SAB that idleWait drains. Leaf module.
 
-/** Max CD image size we accept for hot-insert (bytes). */
-export const CD_MAX_BYTES = 128 * 1024 * 1024;
+/** Max CD image size we accept for hot-insert (bytes).
+ *  Pre-allocated as a SAB at boot (worker can't accept a new SAB mid-emul),
+ *  so keep this modest — 128 MiB was enough to pressure smaller tabs during
+ *  Welcome-to-Macintosh. 32 MiB covers typical Mac OS tools ISOs. */
+export const CD_MAX_BYTES = 32 * 1024 * 1024;
 
 /** Int32 indices into the CD control SAB. */
 export const CD_CTRL = Object.freeze({

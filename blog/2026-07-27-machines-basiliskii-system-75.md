@@ -87,6 +87,15 @@ the wasm. The patch lives at
 `vendor/basiliskii/patches/0001-ether-forward-all-destinations.patch` and
 `build.sh` applies it on regenerate.
 
+One boot hang followed the I/O wiring: the Happy Mac progress bar froze near
+zero. Cause was us — `enqueueAudio` posted PCM into a MessagePort during
+Welcome-to-Macintosh *before* any user gesture unlocked the AudioContext.
+Infinite Mac gates that on `audioContextRunningFlag`; without the gate,
+`AudioRefresh` spams IRQs and extension load starves. Fix: return a "buffer
+full" size and no-op enqueue until the host marks the context running; also
+cap ether reads per interrupt burst and shrink the pre-allocated CD SAB
+(32 MiB).
+
 Still no SheepShaver, no RAM snapshot, no live SyncVfs ExtFS (seed/flush is the
 honest MVP — The Outside World is a copy, not a mount).
 

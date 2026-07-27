@@ -40,10 +40,20 @@ let lastDiskAct = 0;
 let audioPort: MessagePort | null = null;
 let audioQueued = 0;
 let etherRead: ((dest: Uint8Array) => number) | null = null;
+/** Max frames drained per EtherInterrupt burst — prevents a vnet flood from
+ *  trapping the emul thread in ether_js.cpp's while(etherRead) loop. */
+let etherReadBudget = 0;
 let clipboardSAB: SharedArrayBuffer | null = null;
 let cdCtrl: Int32Array | null = null;
 let cdImage: Uint8Array | null = null;
 let moduleFS: EmuFS | null = null;
+
+const ETHER_READ_BURST = 32;
+/** Pretend the JS audio buffer is full until the host marks the AudioContext
+ *  running — otherwise AudioRefresh spams INTFLAG_AUDIO through Welcome-to-
+ *  Macintosh and the boot progress bar freezes (Infinite Mac gates the same
+ *  way via audioContextRunningFlagAddr). */
+const AUDIO_BUFFER_FULL = 1 << 20;
 
 interface EmuFS {
   mkdir: (path: string) => void;
@@ -305,6 +315,7 @@ async function boot({
     acquireInputLock: (_instructionCount?: number) => {
       const got = tryAcquireEmulLock(control);
       if (!got) return 0;
+      etherReadBudget = ETHER_READ_BURST;
       // Honor host pause: block until unpaused.
       if (Atomics.load(control, INPUT.paused) === 1) {
         Atomics.wait(control, INPUT.paused, 1);
@@ -315,14 +326,20 @@ async function boot({
     releaseInputLock: () => releaseEmulLock(control),
 
     idleWait: () => {
-      drainCdMailbox();
-      if (Atomics.load(control, INPUT.stopFlag) === 1) {
-        flushExtfs();
-        Atomics.store(control, INPUT.running, 0);
+      try {
+        drainCdMailbox();
+        if (Atomics.load(control, INPUT.stopFlag) === 1) {
+          flushExtfs();
+          Atomics.store(control, INPUT.running, 0);
+        }
+        // Sleep until the UI posts READY_FOR_EMUL_THREAD or ~14ms elapses.
+        const r = Atomics.wait(control, INPUT.lock, 0 /* READY_FOR_UI_THREAD */, 14);
+        return r === "ok";
+      } catch (err) {
+        // idleWait is the main JS entry from the emul loop — never throw out.
+        console.error("[basilisk] idleWait error", err);
+        return false;
       }
-      // Sleep until the UI posts READY_FOR_EMUL_THREAD or ~14ms elapses.
-      const r = Atomics.wait(control, INPUT.lock, 0 /* READY_FOR_UI_THREAD */, 14);
-      return r === "ok";
     },
 
     sleep: (timeSeconds: number) => {
@@ -396,6 +413,9 @@ async function boot({
       // Host sets audioContextRunningFlag after ensureAudio / user gesture.
     },
     enqueueAudio: (ptr: number, len: number) => {
+      // Match Infinite Mac: don't fill a buffer we can't play yet. Flooding
+      // postMessage here during Welcome-to-Macintosh starves extension load.
+      if (!Atomics.load(control, INPUT.audioContextRunningFlag)) return 0;
       if (!audioPort || len <= 0) return 0;
       const bytes = module.HEAPU8.slice(ptr, ptr + len);
       audioPort.postMessage({ type: "pcm", bytes }, [bytes.buffer as ArrayBuffer]);
@@ -404,7 +424,10 @@ async function boot({
       if (audioQueued > len * 8) audioQueued = len * 4;
       return len;
     },
-    audioBufferSize: () => audioQueued,
+    audioBufferSize: () => {
+      if (!Atomics.load(control, INPUT.audioContextRunningFlag)) return AUDIO_BUFFER_FULL;
+      return audioQueued;
+    },
 
     etherSeed: () => {
       const buf = new Uint32Array(1);
@@ -420,7 +443,8 @@ async function boot({
       postToHost({ type: "net-send", frame: frameBytes }, [frameBytes.buffer as ArrayBuffer]);
     },
     etherRead: (ptr: number, max: number) => {
-      if (!etherRead) return 0;
+      if (!etherRead || etherReadBudget <= 0) return 0;
+      etherReadBudget--;
       const dest = module.HEAPU8.subarray(ptr, ptr + max);
       return etherRead(dest);
     },

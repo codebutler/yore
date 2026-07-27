@@ -3,6 +3,7 @@ title: "MacPaint's HLock still thinks it's 1984"
 date: 2026-07-27
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-4f3d2537-5c79-41bb-9787-318f0c8a0614
+pr: https://github.com/codebutler/pc/pull/792
 tags: [executor, macpaint, rootless, wasm, 24-bit, quickdraw]
 summary: >
   Frameless MacPaint crashed on Continue with a wasm OOB — not because

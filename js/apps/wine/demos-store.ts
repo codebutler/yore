@@ -10,6 +10,7 @@
 
 import { stat, mkdir, write, moveToTrash } from "../../vfs/index.ts";
 import type { WineDemo } from "./catalog.ts";
+import { DEMO_COMPANION_REMOTES } from "./companions.ts";
 
 // The upstream demo site sends neither CORS nor CORP headers, so the page
 // (COEP require-corp) can't fetch it directly — the pc preview Worker proxies
@@ -62,6 +63,12 @@ export function planFiles(demo: WineDemo): DemoFilePlan[] {
         remote: f.url,
         rel: f.vfsPath.replace(/^c:\\/i, "").replace(/\\/g, "/"),
       });
+    }
+  }
+  for (const remote of DEMO_COMPANION_REMOTES[demo.id] ?? []) {
+    const rel = basename(remote);
+    if (!plans.some((p) => p.rel.toLowerCase() === rel.toLowerCase())) {
+      plans.push({ remote, rel });
     }
   }
   return plans;

@@ -1,0 +1,128 @@
+// pc-wm.js — Emscripten JS library for BoxedWine → /dev/pcwm SAB bridge.
+// Linked via `--js-library=pc-wm.js` (see build.sh). C++ (BOXEDWINE_PC_WM)
+// calls bw_pcwm_{write,read,poll}; each is a synchronous SAB round using the
+// same turn protocol as pc-net.js / js/apps/wine/worker/winsock.ts.
+//
+// Before importScripts(boxedwine.js), the Worker must set:
+//   Module.bwWmSab / Module.bwWmOnGo / Module.bwWmHeartbeat
+//
+// Ops (guest char-device messages, opaque to this library):
+//   WRITE — guest→host payload bytes
+//   READ  — host→guest into buffer (blocking or nonblock)
+//   POLL  — readiness bitmask: bit0=readable, bit1=writable
+
+addToLibrary({
+  $BwPcwm: {
+    WM_OP: { WRITE: 1, READ: 2, POLL: 3 },
+    I_TURN: 0,
+    I_OP: 1,
+    I_FD: 2,
+    I_A: 3,
+    I_B: 4,
+    I_C: 5,
+    I_STATUS: 6,
+    I_LEN: 7,
+    HEADER_SLOTS: 8,
+    TURN_WORKER: 0,
+    TURN_SERVICER: 1,
+    WAIT_SLICE_MS: 250,
+    EAGAIN: 11,
+    EIO: 5,
+    ENODEV: 19,
+    views: null,
+
+    ensureViews() {
+      if (this.views) return this.views;
+      const sab = typeof Module !== "undefined" && Module["bwWmSab"];
+      if (!sab) {
+        err("[bw-pcwm] Module.bwWmSab missing — /dev/pcwm unavailable");
+        return null;
+      }
+      this.views = {
+        ctrl: new Int32Array(sab, 0, this.HEADER_SLOTS),
+        data: new Uint8Array(sab, this.HEADER_SLOTS * 4),
+        capacity: sab.byteLength - this.HEADER_SLOTS * 4,
+      };
+      return this.views;
+    },
+
+    onGo() {
+      try {
+        if (typeof Module !== "undefined" && typeof Module["bwWmOnGo"] === "function") {
+          Module["bwWmOnGo"]();
+        }
+      } catch (e) {
+        err("[bw-pcwm] onGo failed: " + e);
+      }
+    },
+
+    heartbeat() {
+      try {
+        if (typeof Module !== "undefined" && typeof Module["bwWmHeartbeat"] === "function") {
+          Module["bwWmHeartbeat"]();
+        }
+      } catch (_) {}
+    },
+
+    round(op, a, b, c, payload, deferred) {
+      const v = this.ensureViews();
+      if (!v) return -this.ENODEV;
+      const ctrl = v.ctrl;
+      const data = v.data;
+      ctrl[this.I_OP] = op;
+      ctrl[this.I_FD] = 0;
+      ctrl[this.I_A] = a | 0;
+      ctrl[this.I_B] = b | 0;
+      ctrl[this.I_C] = c | 0;
+      if (payload && payload.length) {
+        const n = Math.min(payload.length, v.capacity);
+        data.set(payload.subarray(0, n), 0);
+        ctrl[this.I_LEN] = n;
+      } else {
+        ctrl[this.I_LEN] = 0;
+      }
+      Atomics.store(ctrl, this.I_TURN, this.TURN_SERVICER);
+      this.onGo();
+      while (Atomics.load(ctrl, this.I_TURN) === this.TURN_SERVICER) {
+        Atomics.wait(ctrl, this.I_TURN, this.TURN_SERVICER, this.WAIT_SLICE_MS);
+        if (Atomics.load(ctrl, this.I_TURN) !== this.TURN_SERVICER) break;
+        if (deferred) this.heartbeat();
+      }
+      return ctrl[this.I_STATUS] | 0;
+    },
+  },
+
+  bw_pcwm_write__deps: ["$BwPcwm"],
+  bw_pcwm_write(ptr, len) {
+    len = len | 0;
+    if (len <= 0) return 0;
+    if (Module["bwWmDebug"]) console.log("[bw-pcwm] write len=" + len);
+    const v = BwPcwm.ensureViews();
+    if (!v) return -BwPcwm.ENODEV;
+    const n = Math.min(len, v.capacity);
+    const copy = new Uint8Array(n);
+    copy.set(HEAPU8.subarray(ptr | 0, (ptr | 0) + n));
+    const st = BwPcwm.round(BwPcwm.WM_OP.WRITE, 0, 0, 0, copy, 0);
+    return st;
+  },
+
+  bw_pcwm_read__deps: ["$BwPcwm"],
+  bw_pcwm_read(ptr, len, nonblock) {
+    len = len | 0;
+    if (len <= 0) return 0;
+    if (Module["bwWmDebug"]) console.log("[bw-pcwm] read len=" + len + " nb=" + nonblock);
+    const v = BwPcwm.ensureViews();
+    if (!v) return -BwPcwm.ENODEV;
+    const maxlen = Math.min(len, v.capacity);
+    const st = BwPcwm.round(BwPcwm.WM_OP.READ, maxlen, nonblock ? 1 : 0, 0, null, 1);
+    if (st < 0) return st;
+    const got = v.ctrl[BwPcwm.I_LEN] | 0;
+    if (got > 0) HEAPU8.set(v.data.subarray(0, got), ptr | 0);
+    return got;
+  },
+
+  bw_pcwm_poll__deps: ["$BwPcwm"],
+  bw_pcwm_poll() {
+    return BwPcwm.round(BwPcwm.WM_OP.POLL, 0, 0, 0, null, 0);
+  },
+});

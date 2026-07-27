@@ -1,0 +1,393 @@
+// winepc-abi.ts — host↔guest codec for Wine rootless (`/dev/pcwm` + future
+// assembly adapter). Pure leaf: no DOM, bun-testable. Binary frames are
+// little-endian; see docs/boxedwine-integration-report.md §4.5.
+//
+// Guest → host: CREATE / DESTROY / POS / TITLE / SURFACE_FLUSH / CURSOR / QUIT
+// Host → guest: INPUT / CHROME
+
+const MAGIC = 0x4d574350; // 'PCWM' LE
+const VERSION = 1;
+
+/** Guest → host opcodes. */
+export const PCWM_G2H = {
+  CREATE: 1,
+  DESTROY: 2,
+  POS: 3,
+  TITLE: 4,
+  SURFACE_FLUSH: 5,
+  CURSOR: 6,
+  QUIT: 7,
+} as const;
+
+/** Host → guest opcodes. */
+export const PCWM_H2G = {
+  INPUT: 10,
+  CHROME: 11,
+} as const;
+
+/** Pixel format for SURFACE_FLUSH (Wine DIB / window_surface). */
+export const PCWM_FMT = {
+  BGRA32: 1,
+} as const;
+
+export type PcwmInputKind = "down" | "up" | "move" | "wheel" | "keydown" | "keyup" | "keypress";
+
+const INPUT_KIND_TO_CODE: Record<PcwmInputKind, number> = {
+  down: 1,
+  up: 2,
+  move: 3,
+  wheel: 4,
+  keydown: 5,
+  keyup: 6,
+  keypress: 7,
+};
+
+const INPUT_CODE_TO_KIND: Record<number, PcwmInputKind> = {
+  1: "down",
+  2: "up",
+  3: "move",
+  4: "wheel",
+  5: "keydown",
+  6: "keyup",
+  7: "keypress",
+};
+
+export type PcwmChromeAction = "close" | "minimize" | "restore" | "resize";
+
+const CHROME_ACTION_TO_CODE: Record<PcwmChromeAction, number> = {
+  close: 1,
+  minimize: 2,
+  restore: 3,
+  resize: 4,
+};
+
+const CHROME_CODE_TO_ACTION: Record<number, PcwmChromeAction> = {
+  1: "close",
+  2: "minimize",
+  3: "restore",
+  4: "resize",
+};
+
+export type DecodedPcwmMessage =
+  | {
+      type: "CREATE";
+      hwnd: number;
+      parent: number;
+      style: number;
+      exstyle: number;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      title: string;
+    }
+  | { type: "DESTROY"; hwnd: number }
+  | {
+      type: "POS";
+      hwnd: number;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      flags: number;
+    }
+  | { type: "TITLE"; hwnd: number; title: string }
+  | {
+      type: "SURFACE_FLUSH";
+      hwnd: number;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      format: number;
+      pitch: number;
+      /** BGRA rows for the dirty rect; each row is `pitch` bytes. */
+      pixels: Uint8Array;
+    }
+  | { type: "CURSOR"; name: string }
+  | { type: "QUIT"; reason: string };
+
+export interface PcwmInput {
+  hwnd: number;
+  kind: PcwmInputKind;
+  x?: number;
+  y?: number;
+  /** Native mode: coords are absolute pc-desktop px. */
+  abs?: boolean;
+  button?: number;
+  deltaY?: number;
+  vk?: number;
+  ch?: number;
+  dbl?: boolean;
+}
+
+export interface PcwmChrome {
+  hwnd: number;
+  action: PcwmChromeAction;
+  w?: number;
+  h?: number;
+}
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function writeHeader(dv: DataView, opcode: number, payloadLen: number): void {
+  // [magic u32][version u16][opcode u16][payloadLen u32] = 12 byte header
+  dv.setUint32(0, MAGIC, true);
+  dv.setUint16(4, VERSION, true);
+  dv.setUint16(6, opcode, true);
+  dv.setUint32(8, payloadLen, true);
+}
+
+const HDR = 12;
+
+function alloc(opcode: number, payloadLen: number): { buf: Uint8Array; dv: DataView } {
+  const buf = new Uint8Array(HDR + payloadLen);
+  const dv = new DataView(buf.buffer);
+  writeHeader(dv, opcode, payloadLen);
+  return { buf, dv };
+}
+
+function writeStr(buf: Uint8Array, off: number, s: string): number {
+  const bytes = enc.encode(s);
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  dv.setUint32(off, bytes.length, true);
+  buf.set(bytes, off + 4);
+  return 4 + bytes.length;
+}
+
+function readStr(buf: Uint8Array, off: number): { s: string; next: number } {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const n = dv.getUint32(off, true);
+  const start = off + 4;
+  const s = dec.decode(buf.subarray(start, start + n));
+  return { s, next: start + n };
+}
+
+/** Encode host→guest INPUT. */
+export function encodeInput(msg: PcwmInput): Uint8Array {
+  const kind = INPUT_KIND_TO_CODE[msg.kind];
+  if (!kind) throw new Error(`pcwm: bad input kind ${msg.kind}`);
+  // hwnd i32, kind u16, flags u16, x i32, y i32, button i32, deltaY f64, vk i32, ch i32
+  const { buf, dv } = alloc(PCWM_H2G.INPUT, 4 + 2 + 2 + 4 + 4 + 4 + 8 + 4 + 4);
+  let o = HDR;
+  dv.setInt32(o, msg.hwnd | 0, true);
+  o += 4;
+  dv.setUint16(o, kind, true);
+  o += 2;
+  let flags = 0;
+  if (msg.abs) flags |= 1;
+  if (msg.dbl) flags |= 2;
+  dv.setUint16(o, flags, true);
+  o += 2;
+  dv.setInt32(o, msg.x ?? 0, true);
+  o += 4;
+  dv.setInt32(o, msg.y ?? 0, true);
+  o += 4;
+  dv.setInt32(o, msg.button ?? 0, true);
+  o += 4;
+  dv.setFloat64(o, msg.deltaY ?? 0, true);
+  o += 8;
+  dv.setInt32(o, msg.vk ?? 0, true);
+  o += 4;
+  dv.setInt32(o, msg.ch ?? 0, true);
+  return buf;
+}
+
+/** Encode host→guest CHROME (close / minimize / restore / resize). */
+export function encodeChrome(msg: PcwmChrome): Uint8Array {
+  const action = CHROME_ACTION_TO_CODE[msg.action];
+  if (!action) throw new Error(`pcwm: bad chrome action ${msg.action}`);
+  const { buf, dv } = alloc(PCWM_H2G.CHROME, 4 + 2 + 2 + 4 + 4);
+  let o = HDR;
+  dv.setInt32(o, msg.hwnd | 0, true);
+  o += 4;
+  dv.setUint16(o, action, true);
+  o += 2;
+  dv.setUint16(o, 0, true);
+  o += 2;
+  dv.setInt32(o, msg.w ?? 0, true);
+  o += 4;
+  dv.setInt32(o, msg.h ?? 0, true);
+  return buf;
+}
+
+/** Encode a guest→host message (tests + guest `/dev/pcwm` writer). */
+export function encodeGuestMessage(msg: DecodedPcwmMessage): Uint8Array {
+  switch (msg.type) {
+    case "CREATE": {
+      const titleBytes = enc.encode(msg.title);
+      const { buf, dv } = alloc(PCWM_G2H.CREATE, 8 * 4 + 4 + titleBytes.length);
+      let o = HDR;
+      for (const n of [msg.hwnd, msg.parent, msg.style, msg.exstyle, msg.x, msg.y, msg.w, msg.h]) {
+        dv.setInt32(o, n | 0, true);
+        o += 4;
+      }
+      writeStr(buf, o, msg.title);
+      return buf;
+    }
+    case "DESTROY": {
+      const { buf, dv } = alloc(PCWM_G2H.DESTROY, 4);
+      dv.setInt32(HDR, msg.hwnd | 0, true);
+      return buf;
+    }
+    case "POS": {
+      const { buf, dv } = alloc(PCWM_G2H.POS, 6 * 4);
+      let o = HDR;
+      for (const n of [msg.hwnd, msg.x, msg.y, msg.w, msg.h, msg.flags]) {
+        dv.setInt32(o, n | 0, true);
+        o += 4;
+      }
+      return buf;
+    }
+    case "TITLE": {
+      const titleBytes = enc.encode(msg.title);
+      const { buf, dv } = alloc(PCWM_G2H.TITLE, 4 + 4 + titleBytes.length);
+      dv.setInt32(HDR, msg.hwnd | 0, true);
+      writeStr(buf, HDR + 4, msg.title);
+      return buf;
+    }
+    case "SURFACE_FLUSH": {
+      const pix = msg.pixels;
+      const { buf, dv } = alloc(PCWM_G2H.SURFACE_FLUSH, 7 * 4 + 4 + pix.byteLength);
+      let o = HDR;
+      for (const n of [msg.hwnd, msg.x, msg.y, msg.w, msg.h, msg.format, msg.pitch]) {
+        dv.setInt32(o, n | 0, true);
+        o += 4;
+      }
+      dv.setUint32(o, pix.byteLength, true);
+      o += 4;
+      buf.set(pix, o);
+      return buf;
+    }
+    case "CURSOR": {
+      const nameBytes = enc.encode(msg.name);
+      const { buf } = alloc(PCWM_G2H.CURSOR, 4 + nameBytes.length);
+      writeStr(buf, HDR, msg.name);
+      return buf;
+    }
+    case "QUIT": {
+      const reasonBytes = enc.encode(msg.reason);
+      const { buf } = alloc(PCWM_G2H.QUIT, 4 + reasonBytes.length);
+      writeStr(buf, HDR, msg.reason);
+      return buf;
+    }
+  }
+}
+
+/** Decode one guest→host frame. Returns null on truncated / bad magic. */
+export function decodePcwmMessage(bytes: Uint8Array): DecodedPcwmMessage | null {
+  if (bytes.byteLength < HDR) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0, true) !== MAGIC) return null;
+  if (dv.getUint16(4, true) !== VERSION) return null;
+  const opcode = dv.getUint16(6, true);
+  const payloadLen = dv.getUint32(8, true);
+  if (bytes.byteLength < HDR + payloadLen) return null;
+  const p = HDR;
+
+  switch (opcode) {
+    case PCWM_G2H.CREATE: {
+      if (payloadLen < 8 * 4 + 4) return null;
+      const hwnd = dv.getInt32(p, true);
+      const parent = dv.getInt32(p + 4, true);
+      const style = dv.getInt32(p + 8, true);
+      const exstyle = dv.getInt32(p + 12, true);
+      const x = dv.getInt32(p + 16, true);
+      const y = dv.getInt32(p + 20, true);
+      const w = dv.getInt32(p + 24, true);
+      const h = dv.getInt32(p + 28, true);
+      const { s: title } = readStr(bytes, p + 32);
+      return { type: "CREATE", hwnd, parent, style, exstyle, x, y, w, h, title };
+    }
+    case PCWM_G2H.DESTROY:
+      return { type: "DESTROY", hwnd: dv.getInt32(p, true) };
+    case PCWM_G2H.POS:
+      return {
+        type: "POS",
+        hwnd: dv.getInt32(p, true),
+        x: dv.getInt32(p + 4, true),
+        y: dv.getInt32(p + 8, true),
+        w: dv.getInt32(p + 12, true),
+        h: dv.getInt32(p + 16, true),
+        flags: dv.getInt32(p + 20, true),
+      };
+    case PCWM_G2H.TITLE: {
+      const hwnd = dv.getInt32(p, true);
+      const { s: title } = readStr(bytes, p + 4);
+      return { type: "TITLE", hwnd, title };
+    }
+    case PCWM_G2H.SURFACE_FLUSH: {
+      if (payloadLen < 7 * 4 + 4) return null;
+      const hwnd = dv.getInt32(p, true);
+      const x = dv.getInt32(p + 4, true);
+      const y = dv.getInt32(p + 8, true);
+      const w = dv.getInt32(p + 12, true);
+      const h = dv.getInt32(p + 16, true);
+      const format = dv.getInt32(p + 20, true);
+      const pitch = dv.getInt32(p + 24, true);
+      const n = dv.getUint32(p + 28, true);
+      const start = p + 32;
+      if (start + n > bytes.byteLength) return null;
+      return {
+        type: "SURFACE_FLUSH",
+        hwnd,
+        x,
+        y,
+        w,
+        h,
+        format,
+        pitch,
+        pixels: bytes.subarray(start, start + n),
+      };
+    }
+    case PCWM_G2H.CURSOR: {
+      const { s: name } = readStr(bytes, p);
+      return { type: "CURSOR", name };
+    }
+    case PCWM_G2H.QUIT: {
+      const { s: reason } = readStr(bytes, p);
+      return { type: "QUIT", reason };
+    }
+    default:
+      return null;
+  }
+}
+
+/** Decode host→guest INPUT (tests / guest side). */
+export function decodeInput(bytes: Uint8Array): PcwmInput | null {
+  if (bytes.byteLength < HDR + 36) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0, true) !== MAGIC || dv.getUint16(6, true) !== PCWM_H2G.INPUT) return null;
+  const o = HDR;
+  const kind = INPUT_CODE_TO_KIND[dv.getUint16(o + 4, true)];
+  if (!kind) return null;
+  const flags = dv.getUint16(o + 6, true);
+  return {
+    hwnd: dv.getInt32(o, true),
+    kind,
+    abs: !!(flags & 1),
+    dbl: !!(flags & 2),
+    x: dv.getInt32(o + 8, true),
+    y: dv.getInt32(o + 12, true),
+    button: dv.getInt32(o + 16, true),
+    deltaY: dv.getFloat64(o + 20, true),
+    vk: dv.getInt32(o + 28, true),
+    ch: dv.getInt32(o + 32, true),
+  };
+}
+
+/** Decode host→guest CHROME (tests / guest side). */
+export function decodeChrome(bytes: Uint8Array): PcwmChrome | null {
+  if (bytes.byteLength < HDR + 16) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0, true) !== MAGIC || dv.getUint16(6, true) !== PCWM_H2G.CHROME) return null;
+  const action = CHROME_CODE_TO_ACTION[dv.getUint16(HDR + 4, true)];
+  if (!action) return null;
+  return {
+    hwnd: dv.getInt32(HDR, true),
+    action,
+    w: dv.getInt32(HDR + 8, true),
+    h: dv.getInt32(HDR + 12, true),
+  };
+}

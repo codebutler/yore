@@ -18,16 +18,25 @@ import {
   SearchField,
   DataTable,
   Progress,
+  Select,
   signal,
   computed,
   effect,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WineDemo } from "./catalog.ts";
+import { boxedPackageForDemo } from "./engines/boxed/packages.ts";
+import { WINE_ENGINE_OPTIONS, type WineEngine, wineEngine } from "./settings.ts";
 
 export interface DemoRow {
   demo: WineDemo;
   installed: boolean;
+}
+
+/** Catalog "Engine" badge — both engines can launch any catalog PE. */
+function engineBadge(demo: WineDemo): string {
+  // Packaged BoxedWine zips skip the download/install step.
+  return boxedPackageForDemo(demo.id) ? "Assembly · BoxedWine ★" : "Assembly · BoxedWine";
 }
 
 export interface DemosViewOpts {
@@ -36,6 +45,8 @@ export interface DemosViewOpts {
   onRemove: (demo: WineDemo) => void;
   /** "Open…" — pick and run a local .exe from the VFS. */
   onOpen: () => void;
+  /** Persist engine preference (Assembly vs BoxedWine). */
+  onEngine: (engine: WineEngine) => void;
 }
 
 export interface DemosViewHandle {
@@ -99,11 +110,19 @@ export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): Demos
 
   const search = new SearchField(query, { placeholder: "Search programs" }).w(200);
 
+  const engineSel = new Select([...WINE_ENGINE_OPTIONS])
+    .value(wineEngine())
+    .minW(120)
+    .tooltip("Which engine runs .exe launches from this window")
+    .onChange((v) => opts.onEngine(v === "boxed" ? "boxed" : "assembly"));
+
   const toolbar = new Toolbar()
     .child(openBtn)
     .child(runBtn)
     .child(removeBtn)
     .child(new Spacer())
+    .child(new Label().text("Engine").opacity(0.7))
+    .child(engineSel)
     .child(search);
 
   const table = new DataTable<DemoRow>()
@@ -127,6 +146,13 @@ export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): Demos
         accessor: (r: DemoRow) => (r.installed ? "Installed" : ""),
         sortable: true,
         width: 90,
+      },
+      {
+        id: "engine",
+        header: "Engine",
+        accessor: (r: DemoRow) => engineBadge(r.demo),
+        sortable: true,
+        width: 150,
       },
     ])
     .persist("wine-demos.table")

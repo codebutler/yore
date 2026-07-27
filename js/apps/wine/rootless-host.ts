@@ -1,0 +1,509 @@
+// rootless-host.ts — shared Wine rootless compositor (docs/boxedwine-integration-
+// report.md §4.6). One product surface for:
+//
+//   framed (Phase 0 spike) — single SDL/OffscreenCanvas desktop; not this file.
+//   rootless (shipping)    — each top-level HWND → a real `.tk-window`.
+//
+// wine-assembly paints via transferred OffscreenCanvas in the worker
+// (wine-worker-shell.ts). BoxedWine `/dev/pcwm` delivers SURFACE_FLUSH pixels
+// on the MAIN thread (SAB / copy-out) — so this host keeps a regular
+// <canvas> + 2d context per hwnd and NEVER calls transferControlToOffscreen.
+// BGRA dirty rects are converted to RGBA and putImageData'd here.
+//
+// DOM-typed, zero `any`, registered in tsconfig.drivers.json (exempt from the
+// no-DOM gate). Assembly protocol adapter comes later; BoxedWine pcwm is first.
+
+import { closeWindow, showWindowGroup } from "../../window-actions.ts";
+import {
+  encodeChrome,
+  encodeInput,
+  type DecodedPcwmMessage,
+  type PcwmInputKind,
+  PCWM_FMT,
+} from "./winepc-abi.ts";
+
+export type WineRootlessMode = "native" | "managed";
+
+export interface WineRootlessHostOpts {
+  mode: WineRootlessMode;
+  onStatus?: (s: string) => void;
+  /** First CREATE adopted the primary boot panel. */
+  onAdopted?: () => void;
+  /** Deliver a host→guest frame (INPUT / CHROME) the host already encoded. */
+  onHostToGuest: (bytes: Uint8Array) => void;
+  /** Boot panel host element for the primary hwnd. */
+  getPrimaryHostEl: () => HTMLElement | null;
+  /** Registry / mount app id (default "wine"). */
+  appId?: string;
+}
+
+export interface WineRootlessHost {
+  handleGuestMessage(msg: DecodedPcwmMessage): void;
+  dispose(): void;
+}
+
+interface HostView {
+  hwnd: number;
+  primary: boolean;
+  canvas: HTMLCanvasElement | null;
+  ctx: CanvasRenderingContext2D | null;
+  image: ImageData | null;
+  host: HTMLElement | null;
+  winEl: HTMLElement | null;
+  setTitle: (t: string) => void;
+  lastW: number;
+  lastH: number;
+  lastX: number;
+  lastY: number;
+  title: string;
+  unwire: (() => void) | null;
+  /** Secondary still mounting — drop on settle if destroyed meantime. */
+  dead: boolean;
+}
+
+function keepForBrowser(e: KeyboardEvent): boolean {
+  const vk = e.keyCode;
+  if (e.metaKey) return true;
+  if (vk === 44 || vk === 116 || vk === 122 || vk === 123) return true;
+  if (e.ctrlKey && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true;
+  if (e.ctrlKey && e.shiftKey && (vk === 73 || vk === 74 || vk === 67)) return true;
+  if (e.ctrlKey && (vk === 187 || vk === 189 || vk === 48)) return true;
+  if (e.altKey && vk === 115) return true;
+  return false;
+}
+
+function closestTkWindow(el: HTMLElement | null): HTMLElement | null {
+  let cur: HTMLElement | null = el;
+  while (cur) {
+    if (cur.classList.contains("tk-window")) return cur;
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+function winSetTitle(winEl: HTMLElement | null, title: string): void {
+  const w = winEl as (HTMLElement & { setTitle?: (t: string) => void }) | null;
+  w?.setTitle?.(title);
+}
+
+const DEFAULT_W = 320;
+const DEFAULT_H = 240;
+
+export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootlessHost {
+  const native = opts.mode === "native";
+  const appId = opts.appId ?? "wine";
+  const views = new Map<number, HostView>();
+  let primaryAssigned = false;
+  let disposed = false;
+
+  function sendInput(partial: {
+    hwnd: number;
+    kind: PcwmInputKind;
+    x?: number;
+    y?: number;
+    abs?: boolean;
+    button?: number;
+    deltaY?: number;
+    vk?: number;
+    ch?: number;
+    dbl?: boolean;
+  }): void {
+    if (disposed) return;
+    opts.onHostToGuest(encodeInput(partial));
+  }
+
+  function sendChromeClose(hwnd: number): void {
+    if (disposed) return;
+    opts.onHostToGuest(encodeChrome({ hwnd, action: "close" }));
+  }
+
+  function makeCanvas(view: HostView): HTMLCanvasElement {
+    const canvas = document.createElement("canvas");
+    canvas.width = view.lastW;
+    canvas.height = view.lastH;
+    canvas.tabIndex = 0;
+    canvas.style.cssText =
+      "position:absolute;left:0;top:0;display:block;outline:none;" +
+      "image-rendering:pixelated;cursor:var(--cursor-default);";
+    canvas.style.width = view.lastW + "px";
+    canvas.style.height = view.lastH + "px";
+    if (native) canvas.setAttribute("data-no-drag", "");
+    return canvas;
+  }
+
+  function bindCanvas(view: HostView, canvas: HTMLCanvasElement): void {
+    view.canvas = canvas;
+    view.ctx = canvas.getContext("2d", { alpha: false });
+    view.image = new ImageData(view.lastW, view.lastH);
+    view.unwire = wireViewInput(view);
+  }
+
+  function ensureBuffer(view: HostView, w: number, h: number): void {
+    if (w <= 0 || h <= 0) return;
+    if (view.lastW === w && view.lastH === h && view.canvas && view.image) return;
+    view.lastW = w;
+    view.lastH = h;
+    const cv = view.canvas;
+    if (!cv) return;
+    // Main-thread 2d canvas: width/height attrs are writable (unlike post-transfer).
+    cv.width = w;
+    cv.height = h;
+    cv.style.width = w + "px";
+    cv.style.height = h + "px";
+    view.image = new ImageData(w, h);
+  }
+
+  function fitView(view: HostView): void {
+    const { winEl, host: hostBox, canvas } = view;
+    if (!canvas) return;
+    canvas.style.width = view.lastW + "px";
+    canvas.style.height = view.lastH + "px";
+    if (!winEl || !hostBox) return;
+    const dw = winEl.offsetWidth - hostBox.clientWidth;
+    const dh = winEl.offsetHeight - hostBox.clientHeight;
+    if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
+      winEl.style.width = view.lastW + dw + "px";
+      winEl.style.height = view.lastH + dh + "px";
+    } else {
+      winEl.style.width = view.lastW + "px";
+      winEl.style.height = view.lastH + "px";
+    }
+  }
+
+  function positionNative(view: HostView): void {
+    if (!native || !view.winEl) return;
+    view.winEl.style.left = view.lastX + "px";
+    view.winEl.style.top = view.lastY + "px";
+  }
+
+  function wireViewInput(view: HostView): () => void {
+    const cv = view.canvas!;
+    const hwnd = view.hwnd;
+
+    const coords = (clientX: number, clientY: number): { x: number; y: number; abs?: boolean } => {
+      if (native) {
+        const content = document.getElementById("content");
+        const origin = content?.getBoundingClientRect();
+        return {
+          x: Math.round(clientX - (origin?.left ?? 0)),
+          y: Math.round(clientY - (origin?.top ?? 0)),
+          abs: true,
+        };
+      }
+      const rect = cv.getBoundingClientRect();
+      return {
+        x: Math.floor(((clientX - rect.left) * view.lastW) / Math.max(1, rect.width)),
+        y: Math.floor(((clientY - rect.top) * view.lastH) / Math.max(1, rect.height)),
+      };
+    };
+
+    const mouse = (kind: PcwmInputKind, e: MouseEvent): void => {
+      sendInput({
+        hwnd,
+        kind,
+        ...coords(e.clientX, e.clientY),
+        button: e.button,
+        dbl: kind === "down" && e.detail >= 2,
+      });
+    };
+
+    let dragging = false;
+    const windowMouseMove = (e: MouseEvent): void => {
+      if (!dragging) return;
+      e.preventDefault();
+      mouse("move", e);
+    };
+    const windowMouseUp = (e: MouseEvent): void => {
+      if (!dragging) return;
+      dragging = false;
+      e.preventDefault();
+      mouse("up", e);
+      window.removeEventListener("mousemove", windowMouseMove, true);
+      window.removeEventListener("mouseup", windowMouseUp, true);
+    };
+
+    const onMouseDown = (e: MouseEvent): void => {
+      e.preventDefault();
+      cv.focus();
+      mouse("down", e);
+      dragging = true;
+      window.addEventListener("mousemove", windowMouseMove, true);
+      window.addEventListener("mouseup", windowMouseUp, true);
+    };
+    const onMouseMove = (e: MouseEvent): void => {
+      if (dragging) return;
+      mouse("move", e);
+    };
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault();
+      sendInput({
+        hwnd,
+        kind: "wheel",
+        ...coords(e.clientX, e.clientY),
+        deltaY: e.deltaY,
+      });
+    };
+    const onContextMenu = (e: Event): void => e.preventDefault();
+    const onKeyDown = (e: KeyboardEvent): void => {
+      sendInput({ hwnd, kind: "keydown", vk: e.keyCode });
+      if (keepForBrowser(e)) return;
+      const ch =
+        !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1
+          ? e.key.charCodeAt(0)
+          : e.key === "Enter"
+            ? 13
+            : 0;
+      if (ch) sendInput({ hwnd, kind: "keypress", ch });
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const onKeyUp = (e: KeyboardEvent): void => {
+      sendInput({ hwnd, kind: "keyup", vk: e.keyCode });
+      if (!keepForBrowser(e)) e.preventDefault();
+    };
+
+    cv.addEventListener("mousedown", onMouseDown);
+    cv.addEventListener("mousemove", onMouseMove);
+    cv.addEventListener("wheel", onWheel, { passive: false });
+    cv.addEventListener("contextmenu", onContextMenu);
+    cv.addEventListener("keydown", onKeyDown);
+    cv.addEventListener("keyup", onKeyUp);
+
+    return () => {
+      cv.removeEventListener("mousedown", onMouseDown);
+      cv.removeEventListener("mousemove", onMouseMove);
+      cv.removeEventListener("wheel", onWheel);
+      cv.removeEventListener("contextmenu", onContextMenu);
+      cv.removeEventListener("keydown", onKeyDown);
+      cv.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("mousemove", windowMouseMove, true);
+      window.removeEventListener("mouseup", windowMouseUp, true);
+    };
+  }
+
+  function adoptPrimary(view: HostView): void {
+    const host = opts.getPrimaryHostEl();
+    if (!host) {
+      opts.onStatus?.("rootless: no primary host element");
+      return;
+    }
+    primaryAssigned = true;
+    const canvas = makeCanvas(view);
+    host.replaceChildren();
+    host.appendChild(canvas);
+    view.host = host;
+    view.winEl = closestTkWindow(host);
+    if (!native) {
+      view.setTitle = (t) => winSetTitle(view.winEl, t);
+      if (view.title) view.setTitle(view.title);
+    }
+    if (native && view.winEl) view.winEl.classList.add("wl-csd");
+    bindCanvas(view, canvas);
+    fitView(view);
+    positionNative(view);
+    opts.onAdopted?.();
+  }
+
+  function spawnSecondary(view: HostView): void {
+    const hwnd = view.hwnd;
+    void (async () => {
+      const [{ mountToolkitWindow }, { buildGuestFrame }] = await Promise.all([
+        import("../../gui-app.ts"),
+        import("./view.ts"),
+      ]);
+      if (disposed || view.dead || !views.has(hwnd)) return;
+
+      const { win: el } = await mountToolkitWindow(
+        {
+          app: appId,
+          group: appId,
+          title: `${appId} · ${hwnd.toString(16)}`,
+          label: view.title || appId,
+          width: view.lastW + (native ? 0 : 8),
+          height: view.lastH + (native ? 0 : 30),
+          noResize: true,
+          noMaximize: true,
+          minimized: true,
+          ...(native ? { noTitlebar: true } : { onClose: () => sendChromeClose(hwnd) }),
+        },
+        (chrome) => {
+          if (!native) {
+            chrome.setTitle(view.title || appId);
+            view.setTitle = (t) => chrome.setTitle(t);
+          }
+          const frame = buildGuestFrame(chrome, native);
+          frame.withHost((hostEl) => {
+            const hostBox = hostEl as HTMLElement;
+            const canvas = makeCanvas(view);
+            hostBox.appendChild(canvas);
+            view.host = hostBox;
+            bindCanvas(view, canvas);
+          });
+          return frame;
+        },
+      );
+
+      if (disposed || view.dead || !views.has(hwnd)) {
+        closeWindow(el);
+        return;
+      }
+      const winEl = el as HTMLElement;
+      view.winEl = winEl;
+      if (native) winEl.classList.add("wl-csd");
+      fitView(view);
+      positionNative(view);
+      showWindowGroup(el);
+    })();
+  }
+
+  function destroyView(view: HostView): void {
+    view.dead = true;
+    view.unwire?.();
+    view.unwire = null;
+    if (view.primary) {
+      // Primary stays for the session — only drop the canvas.
+      view.canvas?.remove();
+      view.canvas = null;
+      view.ctx = null;
+      view.image = null;
+      view.host = null;
+    } else if (view.winEl) {
+      closeWindow(view.winEl);
+      view.winEl = null;
+    }
+    views.delete(view.hwnd);
+  }
+
+  function blitFlush(
+    view: HostView,
+    msg: Extract<DecodedPcwmMessage, { type: "SURFACE_FLUSH" }>,
+  ): void {
+    if (msg.format !== PCWM_FMT.BGRA32) return;
+    if (!view.ctx || !view.image || !view.canvas) return;
+    let { x, y, w, h, pitch, pixels } = msg;
+    if (w <= 0 || h <= 0) return;
+    // Grow the backing store if the dirty rect extends past the current size.
+    const needW = Math.max(view.lastW, x + w);
+    const needH = Math.max(view.lastH, y + h);
+    if (needW !== view.lastW || needH !== view.lastH) {
+      ensureBuffer(view, needW, needH);
+      fitView(view);
+    }
+    if (!view.image || !view.ctx) return;
+
+    x = Math.max(0, Math.min(x, view.lastW));
+    y = Math.max(0, Math.min(y, view.lastH));
+    w = Math.min(w, view.lastW - x);
+    h = Math.min(h, view.lastH - y);
+    if (w <= 0 || h <= 0) return;
+    if (pitch < w * 4) pitch = w * 4;
+
+    const out = view.image.data;
+    const iw = view.image.width;
+    for (let row = 0; row < h; row++) {
+      let src = row * pitch;
+      let dst = ((y + row) * iw + x) * 4;
+      if (src + w * 4 > pixels.byteLength) break;
+      for (let col = 0; col < w; col++) {
+        out[dst] = pixels[src + 2]!; // R
+        out[dst + 1] = pixels[src + 1]!; // G
+        out[dst + 2] = pixels[src]!; // B
+        out[dst + 3] = pixels[src + 3]!; // A
+        src += 4;
+        dst += 4;
+      }
+    }
+    view.ctx.putImageData(view.image, 0, 0, x, y, w, h);
+  }
+
+  function onCreate(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): void {
+    if (views.has(msg.hwnd)) return;
+    const w = msg.w > 0 ? msg.w : DEFAULT_W;
+    const h = msg.h > 0 ? msg.h : DEFAULT_H;
+    const view: HostView = {
+      hwnd: msg.hwnd,
+      primary: !primaryAssigned,
+      canvas: null,
+      ctx: null,
+      image: null,
+      host: null,
+      winEl: null,
+      setTitle: () => {},
+      lastW: w,
+      lastH: h,
+      lastX: msg.x,
+      lastY: msg.y,
+      title: msg.title || "",
+      unwire: null,
+      dead: false,
+    };
+    views.set(msg.hwnd, view);
+    if (view.primary) adoptPrimary(view);
+    else spawnSecondary(view);
+  }
+
+  function handleGuestMessage(msg: DecodedPcwmMessage): void {
+    if (disposed) return;
+    switch (msg.type) {
+      case "CREATE":
+        onCreate(msg);
+        break;
+      case "DESTROY": {
+        const v = views.get(msg.hwnd);
+        if (v) destroyView(v);
+        break;
+      }
+      case "POS": {
+        const v = views.get(msg.hwnd);
+        if (!v) break;
+        v.lastX = msg.x;
+        v.lastY = msg.y;
+        if (msg.w > 0 && msg.h > 0) ensureBuffer(v, msg.w, msg.h);
+        if (native) positionNative(v);
+        else fitView(v);
+        // Native still needs the CSS box sized to the guest client.
+        if (native) fitView(v);
+        break;
+      }
+      case "TITLE": {
+        const v = views.get(msg.hwnd);
+        if (!v) break;
+        v.title = msg.title;
+        v.setTitle(msg.title);
+        break;
+      }
+      case "SURFACE_FLUSH": {
+        const v = views.get(msg.hwnd);
+        if (v) blitFlush(v, msg);
+        break;
+      }
+      case "CURSOR":
+        // Win32 has one screen cursor — apply to every view canvas.
+        for (const v of views.values()) {
+          if (v.canvas) v.canvas.style.cursor = `var(--cursor-${msg.name})`;
+        }
+        break;
+      case "QUIT":
+        opts.onStatus?.(msg.reason || "guest quit");
+        break;
+    }
+  }
+
+  function dispose(): void {
+    if (disposed) return;
+    disposed = true;
+    for (const view of Array.from(views.values())) {
+      view.dead = true;
+      view.unwire?.();
+      view.unwire = null;
+      if (view.primary) {
+        view.canvas?.remove();
+      } else if (view.winEl) {
+        closeWindow(view.winEl);
+      }
+      views.delete(view.hwnd);
+    }
+  }
+
+  return { handleGuestMessage, dispose };
+}

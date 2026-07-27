@@ -29,14 +29,37 @@ import { stat as vfsStat, list as vfsList, readBlob, isWritablePath } from "../.
 import { pickPath } from "../../file-picker.ts";
 import { buildWineView } from "./view.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";
-import type { WineDriver, WineBootInput } from "./wine-common.ts";
-import { wineInstanceToken } from "./wine-common.ts";
-import { sniffExeKind } from "./pe.ts";
-import { wineDecorations } from "./settings.ts";
+import { createBoxedWineDriver } from "./engines/boxed/boxed-driver.ts";
+import { boxedPackageForDemo } from "./engines/boxed/packages.ts";
+import { buildAppZipFromSiblings } from "./engines/boxed/app-zip.ts";
+import {
+  augmentSiblingsWithRuntimeDlls,
+  wineInstanceToken,
+  type WineDriver,
+  type WineBootInput,
+} from "./wine-common.ts";
+import { detectRequiredDlls, sniffExeKind } from "./pe.ts";
+import {
+  wineDecorations,
+  wineEngine,
+  setWineEngine,
+  wineEngineStatus,
+  type WineEngine,
+} from "./settings.ts";
 import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
 import { WINE_LOCAL_DEMOS, WINE_LOCAL_DEMO_GROUPS } from "./catalog-local.ts";
-import { installDemo, isInstalled, removeDemo, exePath, demoDlls } from "./demos-store.ts";
+import {
+  installDemo,
+  isInstalled,
+  removeDemo,
+  exePath,
+  demoDlls,
+  demoBaseUrl,
+} from "./demos-store.ts";
+import { EXE_COMPANION_REMOTES } from "./companions.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
+
+const RUNTIME_DLL_BASE = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
 
 /** Upstream demos + pc-local entries (PuTTY, …). Locals first so Internet
  *  shows up near the top of the category rail. */
@@ -53,6 +76,8 @@ export interface WineLaunchOptions {
   winver?: number;
   /** DLL basenames to force-load beyond import-table detection. */
   dlls?: string[];
+  /** Catalog demo id — selects vendored BoxedWine zip when present. */
+  demoId?: string;
 }
 
 // Sibling-import budget: everything next to the exe becomes the guest's C:\,
@@ -120,122 +145,183 @@ async function gatherSiblings(entry: WineEntry): Promise<WineBootInput["siblings
   return out;
 }
 
+/** Fetch companion PEs (e.g. wordpad.exe for write.exe) when missing from the
+ *  sibling snapshot — covers Open… of a lone write.exe and older installs
+ *  that predate DEMO_COMPANION_REMOTES. */
+async function ensureCompanionExes(
+  exeName: string,
+  siblings: NonNullable<WineBootInput["siblings"]>,
+): Promise<NonNullable<WineBootInput["siblings"]>> {
+  const remotes = EXE_COMPANION_REMOTES[exeName.toLowerCase()];
+  if (!remotes?.length) return siblings;
+  const seen = new Set(
+    siblings.map((s) => {
+      const p = s.relPath.replace(/\\/g, "/");
+      return p.slice(p.lastIndexOf("/") + 1).toLowerCase();
+    }),
+  );
+  const out = siblings.slice();
+  const base = demoBaseUrl();
+  for (const remote of remotes) {
+    const name = remote.slice(remote.lastIndexOf("/") + 1);
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    try {
+      const resp = await fetch(base + remote);
+      if (!resp.ok) continue;
+      out.push({ relPath: name, bytes: new Uint8Array(await resp.arrayBuffer()) });
+      seen.add(key);
+    } catch {
+      /* companion fetch is best-effort; launch may still fail clearly */
+    }
+  }
+  return out;
+}
+
 export function create() {
   // Live drivers for onQuit teardown (the registry drops windows before
   // toolkit hooks could reach them — same reasoning as DOSBox/ClassiCube).
   const drivers = new Set<WineDriver>();
 
   async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<void> {
-    const name = entryName(entry);
-    const blob = await readBlob(entry.path).catch(() => null);
-    if (!blob) {
-      await alertDialog(`Can’t read “${name}”.`, { title: "Wine" });
-      return;
-    }
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const kind = sniffExeKind(bytes);
-    if (kind === "dos") {
-      // DOS/Win16 program — DOSBox's territory. Hand the entry over.
-      const dos = (await loadAppModule("dosbox")) as
-        | { openFile?: (entry: WineEntry) => Promise<void> | void }
-        | undefined;
-      if (typeof dos?.openFile === "function") return dos.openFile(entry);
-      return;
-    }
-    if (kind === "unknown") {
-      await alertDialog(`“${name}” doesn’t look like a Windows program.`, { title: "Wine" });
-      return;
+    let name = entryName(entry);
+    const engine = wineEngine();
+    const useBoxed = engine === "boxed";
+    const boxedPkg = opts.demoId ? boxedPackageForDemo(opts.demoId) : null;
+    // Vendored zip fast-path (SkiFree / PuTTY) — no VFS PE read.
+    const packagedBoxed = useBoxed && !!boxedPkg;
+
+    let bytes = new Uint8Array(0);
+    let siblings: WineBootInput["siblings"] = [];
+    let mirrorDir: string | undefined;
+    let appZipBytes: Uint8Array | undefined;
+
+    if (!packagedBoxed) {
+      const blob = await readBlob(entry.path).catch(() => null);
+      if (!blob) {
+        await alertDialog(`Can’t read “${name}”.`, { title: "Wine" });
+        return;
+      }
+      bytes = new Uint8Array(await blob.arrayBuffer());
+      const kind = sniffExeKind(bytes);
+      if (kind === "dos") {
+        const dos = (await loadAppModule("dosbox")) as
+          | { openFile?: (e: WineEntry) => Promise<void> | void }
+          | undefined;
+        if (typeof dos?.openFile === "function") return dos.openFile(entry);
+        return;
+      }
+      if (kind === "unknown") {
+        await alertDialog(`“${name}” doesn’t look like a Windows program.`, { title: "Wine" });
+        return;
+      }
+      siblings = await gatherSiblings(entry);
+      siblings = await ensureCompanionExes(name, siblings);
+      // Assembly's ShellExecuteA is a no-op success — Write would ExitProcess
+      // immediately. BoxedWine's real Wine chains to wordpad.exe; here we
+      // boot WordPad directly when the companion is present.
+      if (!useBoxed && /^write\.exe$/i.test(name)) {
+        const wp = siblings.find((s) => {
+          const base = s.relPath.replace(/\\/g, "/");
+          return /^wordpad\.exe$/i.test(base.slice(base.lastIndexOf("/") + 1));
+        });
+        if (wp) {
+          name = "wordpad.exe";
+          // Copy so `bytes` stays Uint8Array<ArrayBuffer> (sibling buffers may
+          // be ArrayBufferLike under TS 6's generic Uint8Array).
+          bytes = new Uint8Array(wp.bytes);
+          siblings = await ensureCompanionExes(name, siblings);
+        }
+      }
+      const exeDir = String(entry.path).slice(0, String(entry.path).lastIndexOf("/"));
+      mirrorDir = exeDir && isWritablePath(exeDir) ? exeDir : undefined;
+      if (useBoxed) {
+        // Assembly resolves VC6/MFC via the worker; BoxedWine needs those DLLs
+        // inside the app zip (C:\files) — Wine's LoadLibrary looks next to the PE.
+        siblings = await augmentSiblingsWithRuntimeDlls({
+          exeBytes: bytes,
+          siblings,
+          extraDlls: opts.dlls,
+          detect: detectRequiredDlls,
+          runtimeDllBase: RUNTIME_DLL_BASE,
+        });
+        // Snapshot exe folder → MEMFS zip mounted as C:\files (same contract as ski32.zip).
+        appZipBytes = buildAppZipFromSiblings(name, bytes, siblings);
+      }
     }
 
-    const siblings = await gatherSiblings(entry);
-    // The exe's own folder backs the guest C:\ (two-way mirror, DOSBox-style),
-    // so saves/new files persist there and show in Filer — but only when it's
-    // writable; a read-only location (a mounted disc) gets a transient C:\.
-    const exeDir = String(entry.path).slice(0, String(entry.path).lastIndexOf("/"));
-    const mirrorDir = exeDir && isWritablePath(exeDir) ? exeDir : undefined;
-    // This window stays HIDDEN during boot (a standard progress dialog narrates
-    // the phase) and BECOMES the program's first window on adoption; further
-    // guest windows mount their own cb-windows from the driver. Decoration mode
-    // (settings.ts) decides the framing:
-    //   managed — pc's titlebar is the frame (default).
-    //   native  — the guest's Win98 titlebar is the frame; mount chromeless
-    //             (noTitlebar + wl-csd), matching pc's CSD Wayland clients.
-    const mode = wineDecorations();
+    // BoxedWine is framed (one SDL canvas) until winepc.drv — always managed chrome.
+    const mode = useBoxed ? "managed" : wineDecorations();
     const native = mode === "native";
+    const label = packagedBoxed ? boxedPkg!.label : name;
+    const title = useBoxed ? `${label} — BoxedWine` : name;
+    const program = packagedBoxed ? boxedPkg!.program : name;
     // Per-instance group so Calc + Notepad don't share one taskbar cluster /
     // z-stack, and sibling guest windows can independent-stack within it.
     const group = "wine-" + wineInstanceToken(String(entry.id ?? entry.path));
     let winRef: unknown = null;
     let instRef: WineWindowInstance | null = null;
-    // The standard boot progress dialog (js/dialog.js) — created just before
-    // boot, dismissed on adoption or when the window closes.
     let loading: { setMessage: (m: string) => void; close: () => void } | null = null;
-    // The primary window stays HIDDEN while booting; `revealPrimary` shows it on
-    // adoption. Declared here (assigned post-mount) so the driver's onAdopted
-    // callback — wired at build time, before `win` exists — can reach `win`.
     let revealPrimary = () => {};
     const { win, value } = await mountToolkitInstanceWindow<WineWindowInstance>(
       {
         app: "wine",
-        instanceKey: String(entry.id ?? entry.path),
-        title: name,
-        label: name,
+        instanceKey: String(entry.id ?? entry.path) + (useBoxed ? ":boxed" : ""),
+        title,
+        label,
         minimized: true,
-        noResize: true,
-        noMaximize: true,
-        width: 380,
-        height: 150,
-        // Native mode gets no pc titlebar — the guest draws its own; its own ×
-        // posts WM_CLOSE. Managed mode keeps pc's titlebar, whose × asks the
-        // running program to close (WM_CLOSE — save prompts appear as their own
-        // windows); the pc window only really closes when the guest window dies.
+        noResize: !useBoxed,
+        noMaximize: !useBoxed,
+        width: useBoxed ? 820 : 380,
+        height: useBoxed ? 660 : 150,
         ...(native
           ? { noTitlebar: true }
           : {
-              // Force-remove via destroyWindowGroup, NOT closeWindow: closeWindow
-              // re-runs this very onClose (it IS the window's _closeAction), so a
-              // guest-already-gone close (requestClose() → false) would recurse
-              // until the stack blows. destroyWindowGroup is the terminal remove
-              // that skips the action; TOPIC_BEFORE_CLOSE (driver teardown) has
-              // already fired on the closeWindow that got us here.
               onClose: (w: unknown) => {
                 if (!instRef?.driver.requestClose()) destroyWindowGroup(w);
               },
             }),
       },
       (chrome) => {
-        if (!native) chrome.setTitle(name + " — Wine");
+        if (!native) chrome.setTitle(useBoxed ? title : name + " — Wine");
         const view = buildWineView(chrome, native);
         let driver: WineDriver | undefined;
-        // #594: the guest always runs in a dedicated Worker so a runaway program
-        // can't freeze the tab. (The legacy main-thread runner was retired once
-        // the worker path stabilized — its FS couldn't ride the sync-VFS servicer.)
-        // hostEl runs synchronously — driver is assigned before build returns.
         view.withHost((el) => {
-          driver = createWineWorkerDriver(
-            el,
-            {
-              onStatus: (m) => loading?.setMessage(m),
-              onAdopted: () => {
-                // The guest's first window appeared: reveal this (hidden)
-                // window and dismiss the boot dialog.
-                revealPrimary();
-                loading?.close();
-                loading = null;
-              },
-              setTitle: (t) => chrome.setTitle(t),
-              getPrimaryWin: () => winRef,
+          const cbs = {
+            onStatus: (m: string) => loading?.setMessage(m),
+            onAdopted: () => {
+              revealPrimary();
+              loading?.close();
+              loading = null;
             },
-            mode,
-            group,
-          );
+            onFailed: (message: string) => {
+              loading?.close();
+              loading = null;
+              try {
+                instRef?.driver.teardown();
+              } catch {
+                /* ignore */
+              }
+              if (winRef) destroyWindowGroup(winRef);
+              void alertDialog(message, { title: useBoxed ? "BoxedWine" : "Wine" });
+            },
+            setTitle: (t: string) => chrome.setTitle(t),
+            getPrimaryWin: () => winRef,
+          };
+          driver = useBoxed
+            ? createBoxedWineDriver(el, cbs, {
+                appZip: packagedBoxed ? boxedPkg!.appZip : "app.zip",
+                appZipBytes: packagedBoxed ? undefined : appZipBytes,
+                program,
+                resolution: boxedPkg?.resolution || "800x600",
+                instanceKey: String(entry.id ?? entry.path),
+              })
+            : createWineWorkerDriver(el, cbs, mode, group);
         });
         return { driver: driver!, booted: false };
       },
     );
     winRef = win;
-    // Native: the driver strips pc's own frame (wl-csd) on the primary window
-    // when it adopts it — kept in the DOM-typed driver, not here (no-DOM gate).
     revealPrimary = () => showWindowGroup(win);
     const inst = value;
     instRef = inst;
@@ -246,20 +332,16 @@ export function create() {
       loading = null;
     });
     if (!inst.booted) {
-      // Fresh launch: keep the window HIDDEN and narrate the boot in a standard
-      // progress dialog (indeterminate bar + Cancel). Cancel closes the window
-      // → teardown. The window is revealed on adoption; a boot that never opens
-      // a window is closed + explained by the driver (failWithoutWindow).
       inst.booted = true;
       drivers.add(inst.driver);
       loading = progressDialog({
-        title: name,
-        message: "Starting…",
+        title: label,
+        message: useBoxed ? "Starting BoxedWine…" : "Starting…",
         onCancel: () => void closeWindow(win),
       });
       void inst.driver
         .boot({
-          name,
+          name: program,
           bytes,
           siblings,
           mirrorDir,
@@ -268,11 +350,9 @@ export function create() {
           dlls: opts.dlls,
         })
         .catch(() => {
-          /* surfaced by the driver (failWithoutWindow / statusbar) */
+          /* surfaced by the driver */
         });
     } else {
-      // Cache hit (re-opening the same exe): the guest's already running — just
-      // bring its window back to the front.
       showWindowGroup(win);
     }
   }
@@ -309,14 +389,29 @@ export function create() {
     view.setRows(rows);
     const installed = rows.filter((r) => r.installed).length;
     view.setStatus(
-      `${rows.length} programs · ${installed} installed — double-click to download & run, or Open… a local .exe`,
+      `${rows.length} programs · ${installed} installed · ${wineEngineStatus()} — double-click to run, or Open…`,
     );
+  }
+
+  function onEngineChange(view: DemosViewHandle, engine: WineEngine): void {
+    setWineEngine(engine);
+    view.setStatus(wineEngineStatus(engine));
   }
 
   async function runDemo(view: DemosViewHandle, demo: WineDemo): Promise<void> {
     if (busy) return;
     busy = true;
     try {
+      // Vendored BoxedWine zips (SkiFree / PuTTY) — skip VFS install.
+      if (wineEngine() === "boxed" && boxedPackageForDemo(demo.id)) {
+        view.setStatus(`Launching ${demo.label} (BoxedWine)…`);
+        await openExeEntry(
+          { path: `/Home/Library/Wine/Programs/${demo.id}/.boxed`, id: `boxed:${demo.id}` },
+          { demoId: demo.id },
+        );
+        view.setStatus(`Launched ${demo.label} (BoxedWine)`);
+        return;
+      }
       if (!(await isInstalled(demo))) {
         view.setStatus(`Downloading ${demo.label}…`);
         view.setProgress(0);
@@ -326,13 +421,15 @@ export function create() {
         });
         await refreshCatalog(view);
       }
-      view.setStatus(`Launching ${demo.label}…`);
+      const eng = wineEngine() === "boxed" ? "BoxedWine" : "Wine";
+      view.setStatus(`Launching ${demo.label} (${eng})…`);
       const entry = (await vfsStat(exePath(demo))) as WineEntry | null;
       if (!entry) throw new Error("installed file vanished");
       await openExeEntry(entry, {
         args: demo.args,
         winver: demo.winver,
         dlls: demoDlls(demo),
+        demoId: demo.id,
       });
       view.setStatus(`Launched ${demo.label}`);
     } catch (err) {
@@ -378,6 +475,7 @@ export function create() {
           onRun: (demo) => void runDemo(viewRef!, demo),
           onRemove: (demo) => void removeDemoFlow(viewRef!, demo),
           onOpen: () => void openLocal(),
+          onEngine: (engine) => onEngineChange(viewRef!, engine),
         });
         viewRef = view;
         return view;

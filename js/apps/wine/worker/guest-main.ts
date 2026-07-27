@@ -604,6 +604,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Comic Chat: after LIST (Chat Room List), inject a client-side JOIN
         // for the Connect dialog's channel. A server-pushed JOIN aborts the
         // debug build; sending JOIN as the guest keeps the state machine happy.
+        // Delay past Go To (~2–3s) so JOIN does not race the room-list dialog.
         if (/^LIST\b/i.test(preview) && sockClient) {
           const client = sockClient;
           const joinFd = fd;
@@ -615,7 +616,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             } catch (e) {
               console.warn("[wine-sock] inject JOIN failed", e);
             }
-          }, 1200);
+          }, 4500);
         }
       } catch {
         /* ignore decode */

@@ -497,58 +497,22 @@ class WineAssembly {
                 btnLabels.push({ id, hwnd: bh, s });
               }
               console.log('[wine] ChatRoomList: buttons', JSON.stringify(btnLabels));
-              // Post NM_DBLCLK / LVN_ITEMACTIVATE to the dialog with NMLISTVIEW.
-              const nmWa = 0xE00;
-              for (let i = 0; i < 64; i++) mem[nmWa + i] = 0;
-              const nmG = guestOf(nmWa);
-              // hdr.hwndFrom
-              mem[nmWa] = lv & 0xff; mem[nmWa + 1] = (lv >>> 8) & 0xff;
-              mem[nmWa + 2] = (lv >>> 16) & 0xff; mem[nmWa + 3] = (lv >>> 24) & 0xff;
-              mem[nmWa + 4] = 1045 & 0xff; mem[nmWa + 5] = (1045 >>> 8) & 0xff; // idFrom
-              // code = NM_DBLCLK (-3) / LVN_ITEMACTIVATE (-114 = 0xFFFFFF8E)
-              const codes = [0xFFFFFFFD, 0xFFFFFF8E];
-              for (const code of codes) {
-                mem[nmWa + 8] = code & 0xff;
-                mem[nmWa + 9] = (code >>> 8) & 0xff;
-                mem[nmWa + 10] = (code >>> 16) & 0xff;
-                mem[nmWa + 11] = (code >>> 24) & 0xff;
-                mem[nmWa + 12] = 0; // iItem = 0
+              // Enter room via "&Go To" (id 1038) only. Prior sync WM_NOTIFY /
+              // LBUTTONDBLCLK / empty-id-1011 storms hung or aborted chat.exe
+              // under ExitProcess-park before panes could paint.
+              const go = btnLabels.find((b) => b.id === 1038)
+                || btnLabels.find((b) => /go\s*to|join|enter|open/i.test(b.s));
+              if (go) {
                 if (ex.post_message_q) {
-                  const r = ex.post_message_q(hwnd >>> 0, 0x004E, 1045, nmG) | 0;
-                  console.log('[wine] ChatRoomList: posted WM_NOTIFY', code.toString(16), r);
+                  const pr = ex.post_message_q(hwnd >>> 0, 0x0111, go.id, go.hwnd) | 0;
+                  console.log('[wine] ChatRoomList: posted click', go.id, JSON.stringify(go.s), pr);
                 }
                 if (ex.send_message) {
-                  const r2 = ex.send_message(hwnd >>> 0, 0x004E, 1045, nmG) | 0;
-                  console.log('[wine] ChatRoomList: sync WM_NOTIFY', code.toString(16), r2);
+                  const bm = ex.send_message(go.hwnd, 0x00F5, 0, 0) | 0;
+                  console.log('[wine] ChatRoomList: BM_CLICK', go.id, bm);
                 }
-              }
-              // Prefer double-click on list; then click every labeled Join/OK.
-              if (lv && ex.send_message) {
-                const dbl = ex.send_message(lv, 0x0203, 1, 0) | 0;
-                console.log('[wine] ChatRoomList: sync LBUTTONDBLCLK', dbl);
-              }
-              for (const b of btnLabels) {
-                // Comic Chat labels the enter-room control "&Go To" (id 1038).
-                if (!/join|ok|enter|open|go\s*to/i.test(b.s) && b.id !== 1011 && b.id !== 1 && b.id !== 1038) {
-                  continue;
-                }
-                if (ex.post_message_q) {
-                  const pr = ex.post_message_q(hwnd >>> 0, 0x0111, b.id, b.hwnd) | 0;
-                  console.log('[wine] ChatRoomList: posted click', b.id, JSON.stringify(b.s), pr);
-                }
-                if (ex.send_message) {
-                  const sr = ex.send_message(hwnd >>> 0, 0x0111, b.id, b.hwnd) | 0;
-                  console.log('[wine] ChatRoomList: sync click', b.id, JSON.stringify(b.s), sr);
-                  // BM_CLICK on the button itself (generates BN_CLICKED).
-                  const bm = ex.send_message(b.hwnd, 0x00F5, 0, 0) | 0;
-                  console.log('[wine] ChatRoomList: BM_CLICK', b.id, bm);
-                }
-              }
-              // Focus list + VK_RETURN (some MFC lists treat Enter as Go To).
-              if (lv && ex.send_message) {
-                ex.send_message(lv, 0x0007, 0, 0); // WM_SETFOCUS
-                const er = ex.send_message(lv, 0x0100, 0x0D, 0) | 0; // WM_KEYDOWN VK_RETURN
-                console.log('[wine] ChatRoomList: list VK_RETURN', er);
+              } else {
+                console.log('[wine] ChatRoomList: no Go To button in', JSON.stringify(btnLabels));
               }
               setTimeout(() => {
                 try {

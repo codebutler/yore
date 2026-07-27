@@ -8,7 +8,11 @@
 // its lifetime tracks the app's registry record — which the tray icon keeps
 // alive across window closes. A fresh create() builds a fresh service.
 
-import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runtime/index.js";
+import {
+  bootNixSystem,
+  makeConsoleSession,
+  ENGINE_ABI,
+} from "../../vendor/linux-wasm/runtime/index.js";
 import { serveCtlVsock } from "../guest-ctl/vsock.ts";
 import type { CtlSeams } from "../guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./guest-audio.ts";
@@ -18,6 +22,20 @@ import * as vfs from "../vfs/index.ts";
 import * as vnet from "../vnet/index.ts";
 import { wrapNetForDebug } from "./net-debug.ts";
 import { ensureLinuxImage } from "../packages/linux-channel.ts";
+import { acquireResourceLock, type ResourceLock } from "../resource-lock.ts";
+import {
+  DEFAULT_STATE_DISK_BYTES,
+  LINUX_LOCK_NAME,
+  loadBootMirror,
+  loadLinuxState,
+  materializeStateDiskImage,
+  resetLinuxState,
+  saveLinuxState,
+  saveStateDiskOverlay,
+} from "./linux-store.ts";
+
+const DISK_AUTOSAVE_MS = 30_000;
+const DISK_AUTOSAVE_DEBOUNCE_MS = 5_000;
 
 // The vendored engine lives under vendor/linux-wasm/; the guest image
 // (vmlinux + initramfs + squashfs + nix-cache URL) comes from the versioned
@@ -49,6 +67,8 @@ interface NixSystemHandle {
   console(vtermno: number): NixConsole;
   pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void;
   net?: NixNetDevice;
+  saveDisk?(): Blob | null;
+  hasStateDisk?(): boolean;
   kill(): void;
 }
 interface NixConsoleSession {
@@ -104,6 +124,19 @@ export function createKernelService(
   const freeList: number[] = [];
   /** @type {Set<{ hangup(text?: string): void }>} live sessions, for shutdown hangup */
   const sessions: Set<{ hangup(text?: string): void }> = new Set();
+
+  // #177: Machines-grade state-disk persistence. Cross-tab lock held for the
+  // whole boot; dirty CBHD cached for pagehide; autosave + flush-before-kill.
+  /** @type {ResourceLock | null} */
+  let stateLock: ResourceLock | null = null;
+  /** @type {Blob | null} last packed overlay (pagehide writes this immediately) */
+  let lastDiskOverlay: Blob | null = null;
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let autosaveTimer: ReturnType<typeof setInterval> | null = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** @type {Promise<void>} */
+  let flushing: Promise<void> = Promise.resolve();
 
   // pc (#141): tool-loading activity, so the Linux app can show a tray/toast
   // indicator while a big tool binary (nix.wasm ~16MB, clang.wasm ~57MB) is
@@ -178,12 +211,50 @@ export function createKernelService(
       })
       .catch((e: unknown) => console.error("[linux] Greenfield pre-warm failed", e));
     bootPromise = (async () => {
+      // #177: one writer for the state disk across tabs.
+      const lock = await acquireResourceLock(LINUX_LOCK_NAME);
+      if (!lock) {
+        throw new Error(
+          "Linux is already running in another tab — close it before starting here.",
+        );
+      }
+      stateLock = lock;
+
       // The single versioned `linux` image (vmlinux+initramfs+squashfs) is
       // downloaded once via the disc installer, verified, and persisted; we
       // mount it and read the three members out. The compiler toolchain is a
       // separate lazy R2 cache (nixCacheBaseUrl). An incompatible (stale-cached)
       // pc throws EngineTooOldError here instead of crashing mid-boot. (#315)
       const img = await ensureLinuxImage();
+
+      // State disk: quota check on first create, then materialize CBHD dirties.
+      let state = await loadLinuxState();
+      if (!state) {
+        const shortfall = await vfs.storageQuotaShortfall(DEFAULT_STATE_DISK_BYTES);
+        if (shortfall) {
+          await stateLock.release();
+          stateLock = null;
+          throw new Error(`Not enough storage for the Linux system disk (${shortfall}).`);
+        }
+        state = { installed: false, diskBytes: DEFAULT_STATE_DISK_BYTES };
+        await saveLinuxState(state);
+      }
+      const stateImage = await materializeStateDiskImage(state.diskBytes);
+
+      // Bootloader mirror: prefer generation kernel/initrd when ABI matches.
+      let vmlinux = img.vmlinux;
+      let initramfs = img.initramfs;
+      const mirror = await loadBootMirror();
+      if (
+        mirror &&
+        state.installed &&
+        mirror.manifest?.kernelAbi != null &&
+        mirror.manifest.kernelAbi === ENGINE_ABI
+      ) {
+        vmlinux = mirror.vmlinux;
+        initramfs = mirror.initramfs;
+      }
+
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
       // ErrorEvent (blob-URL module worker) — it logs an opaque "[object Event]"
@@ -197,9 +268,13 @@ export function createKernelService(
         rejectBoot = reject;
       });
       const booted: Promise<NixSystemHandle> = bootNixSystem({
-        vmlinux: img.vmlinux,
-        initramfs: img.initramfs,
+        vmlinux,
+        initramfs,
         squashfs: img.squashfs,
+        stateDisk: {
+          image: stateImage,
+          onDirty: () => scheduleDiskAutosave(),
+        },
         nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
         vfs: baseVfs,
         onLog: (t) => {
@@ -319,9 +394,84 @@ export function createKernelService(
         // consent prompt and brings wan0 up (js/vnet — on-demand dial, shared by
         // every guest). Nothing Linux-specific to do here.
       }
+      startDiskAutosave();
+      // Mark installed once the guest has a state disk (installer writes the
+      // stamp in-guest; host records the fact so next boot prefers the mirror).
+      if (h.hasStateDisk?.()) {
+        void saveLinuxState({
+          installed: true,
+          diskBytes: state.diskBytes,
+          kernelAbi: ENGINE_ABI,
+        });
+      }
       return h;
-    })();
+    })().catch(async (e) => {
+      stopDiskAutosave();
+      try {
+        await stateLock?.release();
+      } catch {}
+      stateLock = null;
+      bootPromise = null;
+      throw e;
+    });
     return bootPromise;
+  }
+
+  function scheduleDiskAutosave() {
+    if (!handle?.saveDisk) return;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      void persistStateDisk({ mode: "autosave" });
+    }, DISK_AUTOSAVE_DEBOUNCE_MS);
+  }
+
+  function startDiskAutosave() {
+    stopDiskAutosave();
+    if (!handle?.saveDisk) return;
+    autosaveTimer = setInterval(() => {
+      void persistStateDisk({ mode: "autosave" });
+    }, DISK_AUTOSAVE_MS);
+  }
+
+  function stopDiskAutosave() {
+    if (autosaveTimer) clearInterval(autosaveTimer);
+    autosaveTimer = null;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+
+  /** Pack + persist the RW state disk. Serializes concurrent callers. */
+  function persistStateDisk(opts: { mode: "autosave" | "final" }): Promise<void> {
+    flushing = flushing.then(
+      () => persistStateDiskBody(opts),
+      () => persistStateDiskBody(opts),
+    );
+    return flushing;
+  }
+
+  async function persistStateDiskBody(opts: { mode: "autosave" | "final" }): Promise<void> {
+    const h = handle;
+    if (!h?.saveDisk) return;
+    try {
+      const disk = h.saveDisk();
+      if (disk && disk.size > 0) {
+        lastDiskOverlay = disk;
+        await saveStateDiskOverlay(disk);
+      } else if (opts.mode === "final" && lastDiskOverlay && lastDiskOverlay.size > 0) {
+        await saveStateDiskOverlay(lastDiskOverlay);
+      }
+    } catch (e) {
+      console.error("[linux] state disk flush failed", e);
+    }
+  }
+
+  /** pagehide: write the last cached overlay immediately (no worker wait). */
+  function flushCachedDiskOnPageHide() {
+    if (lastDiskOverlay && lastDiskOverlay.size > 0) {
+      void saveStateDiskOverlay(lastDiskOverlay);
+    }
+    void persistStateDisk({ mode: "final" });
   }
 
   /**
@@ -439,10 +589,17 @@ export function createKernelService(
     h.console(wlConsoleVt).write(`( ${cmd} & )\n`);
   }
 
-  /** Tear the kernel down (Shut Down): stop the 9P server + drop all state.
+  /** Tear the kernel down (Shut Down): flush state disk, then kill.
    *  Tabs still attached to a console get a final "[Linux has shut down]"
    *  notice (hangup) — the windows are the Terminal app's, so they stay open. */
-  function shutdown() {
+  async function shutdown() {
+    stopDiskAutosave();
+    // Flush BEFORE kill so dirty sectors land in IDB (Machines contract).
+    try {
+      await persistStateDisk({ mode: "final" });
+    } catch (e) {
+      console.error("[linux] final disk flush failed", e);
+    }
     // (hangup → kill → onKill deletes the entry; deleting the CURRENT entry
     // during Set iteration is safe per spec)
     for (const s of sessions) s.hangup();
@@ -469,16 +626,29 @@ export function createKernelService(
     wlConsoleVt = -1;
     wlProxyPromise = null;
     compositorReady = null;
+    lastDiskOverlay = null;
     if (activity) {
       activity = null;
       emitActivity();
     }
+    try {
+      await stateLock?.release();
+    } catch {}
+    stateLock = null;
+  }
+
+  /** Factory Reset: wipe vdb + boot mirror; next boot re-seeds from the ISO. */
+  async function resetLinux(opts: { keepHome?: boolean } = {}) {
+    await shutdown();
+    await resetLinuxState(opts);
   }
 
   return {
     ensureBooted,
     openConsole,
     shutdown,
+    resetLinux,
+    flushCachedDiskOnPageHide,
     isBooted,
     hasFreeConsole,
     onActivity,

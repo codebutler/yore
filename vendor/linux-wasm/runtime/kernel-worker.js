@@ -12,7 +12,6 @@ import { DynamicLoader } from "./dylink.js";
 import { makeCaptureStack, isPendingUnwind, stopUnwind, startRewind } from "./asyncify.js";
 import { instrument as softmmuInstrument, isInstrumented } from "./softmmu-pass.js";
 import { FfiTrampolines } from "./ffi-codegen.js";
-import { EchoDevice } from "./virtio/echo-device.js";
 import { WlDevice } from "./virtio/wl-device.js";
 import { NetDevice } from "./virtio/net-device.js";
 import { BlkDevice } from "./virtio/blk-device.js";
@@ -108,6 +107,29 @@ import { SharedQueues } from "./virtio/shared-queues.js";
 
   /// A string denoting the runner name (same as Worker name), useful for debugging.
   let runner_name = "[Unknown]";
+
+  /// pc (#128 MMU boot speed): content-keyed cache of compiled user-executable
+  /// Modules, seeded from the host at worker creation (init message). Under the
+  /// software MMU EVERY exec must instrument the binary (softmmu-pass over a
+  /// multi-MB wasm) + compile it — seconds per exec — and a shell-heavy boot
+  /// spawns the SAME busybox dozens of times, each in a FRESH worker, so nothing
+  /// was ever reused (the boot took minutes and CI timed out once the #166
+  /// crashes were fixed). WebAssembly.Module is structured-cloneable and clones
+  /// share compiled code, so the host holds the canonical cache and each new
+  /// worker gets a snapshot; a miss here instruments+compiles locally and posts
+  /// the module back (exec_module_add) for all future workers. Keyed on a
+  /// 2xFNV-1a content hash + length of the PRE-instrument bytes (instrumentation
+  /// is deterministic, so equal inputs => equal instrumented module).
+  let exec_modules = new Map();
+  const exec_hash = (bytes) => {
+    let h1 = 0x811c9dc5 | 0;
+    let h2 = 0x01000193 | 0;
+    for (let i = 0; i < bytes.length; i++) {
+      h1 = (Math.imul(h1 ^ bytes[i], 0x01000193) | 0) >>> 0;
+      h2 = (Math.imul(h2 ^ bytes[i], 0x0100019b) | 0) >>> 0;
+    }
+    return h1.toString(16) + ":" + h2.toString(16) + ":" + bytes.length;
+  };
 
   /// SAB-backed storage for last process in switch_to (when it returns back from another task).
   let switch_to_last_task = null;
@@ -331,17 +353,23 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// serviceable from a userspace task worker.
   let virtio_queues = null;
 
-  /// squashfs image bytes for the BlkDevice (VW_DEV_BLK=3); set from the boot
-  /// message in init(). Zero-length when no squashfs was provided (--no-nix).
+  /// squashfs image bytes for the seed BlkDevice (VW_DEV_BLK=3); set from the
+  /// boot message in init(). Zero-length when no squashfs was provided (--no-nix).
   let squashfsImage = new Uint8Array(0);
+  /// #177: RW state-disk image + dirty bitmap (VW_DEV_BLK_STATE=1 → /dev/vdb).
+  /// SharedArrayBuffer views handed in via the boot message; absent → no state
+  /// disk (installer-only / busybox boots).
+  let stateDiskImage = null;
+  let stateDiskDirty = null;
 
   /// Wayland Phase 1 (1a/1b): the JS virtio device models for the `virtio_wasm`
   /// transport, keyed by the host device index `dev` the guest passes in every
   /// import call. Lazily built on first use because they need the guest's
   /// raise_interrupt export (only available once vmlinux_instance exists; the
   /// kick comes from the CPU-0 worker, which holds the same shared `memory`).
-  /// The transport assigns dev=0 to virtio_wl and dev=1 to the echo self-test,
-  /// with irq = VIRTIO_WASM_IRQ_BASE(8) + dev (see drivers/virtio/virtio_wasm.c).
+  /// The transport assigns dev=0 to virtio_wl and (since ABI 12 / #177) dev=1 to
+  /// the RW state blk (reclaiming the echo self-test slot), with
+  /// irq = VIRTIO_WASM_IRQ_BASE(8) + dev (see drivers/virtio/virtio_wasm.c).
   ///
   /// CPU-0 RULE (1a finding, now owned by VirtioWasmDevice): pc boots maxcpus=1,
   /// so CPU 0 is the only online CPU; the kernel's nominal IRQ_CPU=1 idle loop
@@ -351,7 +379,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// memory.atomic.wait64's on raised_irqs[0], and dispatches on wake.
   const VIRTIO_WASM_IRQ_BASE = 8;
   const VW_DEV_WL = 0;
-  const VW_DEV_ECHO = 1;
+  // #177: RW state disk (/dev/vdb). Reclaims host index 1 from VW_DEV_ECHO.
+  const VW_DEV_BLK_STATE = 1;
   const VW_DEV_NET = 2;
   const VW_DEV_BLK = 3;
   // Issue #10 option 3: virtio-vsock — AF_VSOCK socket channel for the /Ctl
@@ -496,8 +525,19 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           forwardNotify: (dev, q) => port.postMessage({ method: "virtioconsole_notify", dev, q }),
         });
         publish_raised_irqs_addr();
-      } else if (id === VW_DEV_ECHO) d = new EchoDevice(common);
-      else if (id === VW_DEV_NET) {
+      } else if (id === VW_DEV_BLK_STATE) {
+        // #177: RW installed-system disk. Image + dirty bitmap are SABs shared
+        // with every worker (any may service the vring) and with the main
+        // thread (saveDisk packs the journal). Absent → 0-capacity empty disk.
+        const image = stateDiskImage || new Uint8Array(0);
+        d = new BlkDevice({
+          ...common,
+          image,
+          readOnly: false,
+          dirtyBitmap: stateDiskDirty,
+          onDirty: () => port.postMessage({ method: "blk_dirty", dev: id }),
+        });
+      } else if (id === VW_DEV_NET) {
         // virtio-net: this worker owns the TX queue (guest egress). Each frame
         // the guest transmits is posted FIRE-AND-FORGET to the main thread,
         // which enqueues it on handle.net.readable. RX (host→guest) is driven
@@ -695,10 +735,41 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       // layout. Skip if the image is already instrumented (a test fixture the
       // harness pre-instrumented — isInstrumented checks the __mmu_start export).
       // NOMMU kernels pass pt_base 0 and this is a no-op (byte-identical boot).
-      if (Number(pt_base || 0) !== 0 && !isInstrumented(bytes)) {
-        bytes = softmmuInstrument(bytes, { checked: true, exportControls: true });
+      // pc (#128 MMU boot speed): on the software MMU, check the content-keyed
+      // Module cache BEFORE the expensive instrument+compile (see exec_modules'
+      // declaration for the design). NOMMU (pt_base 0) keeps its original
+      // byte-identical path.
+      let table_initial;
+      if (Number(pt_base || 0) !== 0) {
+        const key = exec_hash(bytes);
+        const hit = exec_modules.get(key);
+        if (hit) {
+          user_executable = Promise.resolve(hit.module);
+          table_initial = hit.table_initial;
+        } else {
+          if (!isInstrumented(bytes)) {
+            bytes = softmmuInstrument(bytes, { checked: true, exportControls: true });
+          }
+          table_initial = table_import_initial(bytes);
+          user_executable = WebAssembly.compile(bytes);
+          const ti = table_initial;
+          user_executable.then(
+            (m) => {
+              exec_modules.set(key, { module: m, table_initial: ti });
+              port.postMessage({
+                method: "exec_module_add",
+                hash: key,
+                module: m,
+                table_initial: ti,
+              });
+            },
+            () => {}, // compile errors surface via the normal await path
+          );
+        }
+      } else {
+        user_executable = WebAssembly.compile(bytes);
+        table_initial = table_import_initial(bytes);
       }
-      user_executable = WebAssembly.compile(bytes);
       user_executable_params = {
         data_start: data_start,
         table_start: table_start,
@@ -708,7 +779,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         pt_base: Number(pt_base || 0),
         // pc (#139 Gate 0.2): size the user table from the binary's import
         // section (a table smaller than declared fails instantiate).
-        table_initial: table_import_initial(bytes),
+        table_initial: table_initial,
       };
 
       // We release our reference already, just to be sure. The promise chain will still have a reference until the
@@ -775,6 +846,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
     wasm_cpu_clock_get_monotonic: () => {
       // Convert this double in ms to u64 in us.
       // Modern browsers can on good days reach 5us accuracy, given that the platform supports it.
+      // The `performance.timeOrigin +` anchoring is LOAD-BEARING, not decorative: the kernel's
+      // read_persistent_clock64 (patches/kernel/0028) reads this import's ABSOLUTE value at boot
+      // to initialize CLOCK_REALTIME (the guest's wall clock / "RTC"). A 0-based monotonic value
+      // here would silently boot the guest at the 1970 epoch, which breaks TLS certificate
+      // validation ("not yet valid") and with it Cachix substitution. The clocksource itself only
+      // consumes deltas, which is why this doubled as the persistent clock with no new import.
       return BigInt(Math.round(1000 * (performance.timeOrigin + performance.now()))) * 1000n;
     },
 
@@ -850,6 +927,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
 
       runner_name = message.runner_name;
       if (message.trace_syscalls) trace_enabled = true; // pc (#139): opt-in deep-debug syscall tracing (off by default)
+      // pc (#128 MMU boot speed): compiled-Module cache seeded by the host at
+      // worker creation (see exec_module_cache in kernel-host.js). A snapshot —
+      // modules first compiled AFTER this worker was created aren't in it, which
+      // is fine: exec falls back to instrument+compile and posts the result back
+      // for future workers.
+      if (message.exec_modules) exec_modules = message.exec_modules;
       memory = message.memory;
       locks = message.locks;
       switch_to_last_task = message.last_task; // Only defined for tasks and CPU 0 (init task).
@@ -862,6 +945,13 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       // Absent on --no-nix boots; the 0-capacity device simply mounts empty.
       if (message.squashfs) {
         squashfsImage = new Uint8Array(message.squashfs);
+      }
+      // #177: RW state disk (SAB views — same buffer every worker + main).
+      if (message.stateDisk) {
+        stateDiskImage = new Uint8Array(message.stateDisk);
+      }
+      if (message.stateDiskDirty) {
+        stateDiskDirty = new Uint8Array(message.stateDiskDirty);
       }
 
       if (message.user_executable) {
@@ -1429,6 +1519,23 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             // Ideally libc would do this instead of the usual __init_array stuff (e.g. override __libc_start_init in
             // musl). However, a reference to __wasm_call_ctors becomes a GOT import in -fPIC code, perhaps rightfully
             // so with the current implementation and use case on LLVM. Anyway, we do it here, slightly early on...
+            //
+            // pc (#166, MMU flip): the ctors run BEFORE _start -> __libc_start_main -> __init_tp installs the real
+            // thread pointer, so __musl_tp is still 0 here. Any TLS-touching ctor (libc++ iostream init ->
+            // __uselocale -> __pthread_self()->locale) then dereferences a null struct pthread — masked on NOMMU
+            // (page 0 is readable linear memory), a SIGSEGV under CONFIG_MMU that took down every exec'd binary in
+            // startup. Seed a valid main-thread pointer first (musl __set_thread_area.c __wasm_early_tp_init, when
+            // present); __init_tp later installs the real main pthread. Guarded so an older guest libc without the
+            // export just keeps the pre-fix behaviour (fine on NOMMU).
+            // pc (#166): seed a valid main-thread pointer before ctors (see musl
+            // __set_thread_area.c __wasm_early_tp_init). Ctors run before _start ->
+            // __init_tp, so a TLS-touching ctor (libc++ iostream -> __uselocale)
+            // would otherwise deref a null struct pthread — NOMMU-masked, SIGSEGV
+            // under the software MMU. Guarded so an older guest libc without the
+            // export keeps the pre-fix behaviour.
+            if (instance.exports.__wasm_early_tp_init) {
+              instance.exports.__wasm_early_tp_init();
+            }
             if (instance.exports.__wasm_call_ctors) {
               instance.exports.__wasm_call_ctors();
             }

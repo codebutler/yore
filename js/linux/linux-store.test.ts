@@ -1,0 +1,150 @@
+import { describe, it, expect } from "bun:test";
+import {
+  DEFAULT_STATE_DISK_BYTES,
+  LINUX_LOCK_NAME,
+  LINUX_ROOT,
+  applyStateDiskOverlayBytes,
+  loadBootMirror,
+  resetLinuxState,
+  saveLinuxState,
+  loadLinuxState,
+  saveStateDiskOverlay,
+  loadStateDiskOverlay,
+  materializeStateDiskImage,
+  STATE_SECTOR,
+  writeBootMirror,
+  type LinuxStoreVfs,
+} from "./linux-store.ts";
+import { packDiskOverlay } from "../apps/machines/disk-overlay.ts";
+
+/** In-memory VFS fake for linux-store I/O tests. */
+function memVfs(): LinuxStoreVfs {
+  /** @type {Map<string, { type: string, blob?: Blob, body?: string, size?: number }>} */
+  const nodes = new Map();
+  nodes.set("/Home", { type: "folder" });
+  nodes.set("/Home/Library", { type: "folder" });
+
+  return {
+    async stat(path) {
+      const n = nodes.get(path);
+      if (!n) return null;
+      return { type: n.type, size: n.size ?? (n.blob ? n.blob.size : n.body?.length) };
+    },
+    async mkdir(path) {
+      nodes.set(path, { type: "folder" });
+    },
+    async write(path, record) {
+      const blob =
+        record.blob instanceof Blob
+          ? record.blob
+          : typeof record.body === "string"
+            ? new Blob([record.body])
+            : new Blob([]);
+      nodes.set(path, {
+        type: "file",
+        blob,
+        body: typeof record.body === "string" ? record.body : undefined,
+        size: blob.size,
+      });
+    },
+    async readBlob(path) {
+      const n = nodes.get(path);
+      if (!n || n.type === "folder") throw new Error("ENOENT " + path);
+      if (n.blob) return n.blob;
+      return new Blob([n.body || ""]);
+    },
+    async remove(path) {
+      nodes.delete(path);
+    },
+    async list(path) {
+      const prefix = path.endsWith("/") ? path : path + "/";
+      const out = [];
+      for (const p of nodes.keys()) {
+        if (!p.startsWith(prefix)) continue;
+        const rest = p.slice(prefix.length);
+        if (!rest || rest.includes("/")) continue;
+        out.push({ path: p, name: rest });
+      }
+      return out;
+    },
+  };
+}
+
+describe("linux-store", () => {
+  it("exposes the lock name and default disk size", () => {
+    expect(LINUX_LOCK_NAME).toBe("cb.linux.state");
+    expect(DEFAULT_STATE_DISK_BYTES).toBeGreaterThan(0);
+    expect(LINUX_ROOT).toBe("/Home/Library/Linux");
+  });
+
+  it("applies CBHD dirties onto a zero image (pure)", () => {
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0xab;
+    const overlay = packDiskOverlay([{ index: 2, data: sector }], STATE_SECTOR);
+    const image = applyStateDiskOverlayBytes(STATE_SECTOR * 4, overlay);
+    expect(image.byteLength).toBe(STATE_SECTOR * 4);
+    expect(image[STATE_SECTOR * 2]).toBe(0xab);
+    expect(image[0]).toBe(0);
+  });
+
+  it("round-trips state.json via injectable VFS", async () => {
+    const v = memVfs();
+    await saveLinuxState({ installed: true, diskBytes: 1024 * 1024, generation: 3 }, v);
+    const s = await loadLinuxState(v);
+    expect(s?.installed).toBe(true);
+    expect(s?.generation).toBe(3);
+    expect(s?.diskBytes).toBe(1024 * 1024);
+  });
+
+  it("materializes a zero image and applies saved CBHD dirties", async () => {
+    const v = memVfs();
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0xab;
+    const overlay = packDiskOverlay([{ index: 2, data: sector }], STATE_SECTOR);
+    await saveStateDiskOverlay(new Blob([overlay]), v);
+    const loaded = await loadStateDiskOverlay(v);
+    expect(loaded?.size).toBe(overlay.byteLength);
+
+    const image = await materializeStateDiskImage(STATE_SECTOR * 4, v);
+    expect(image.byteLength).toBe(STATE_SECTOR * 4);
+    expect(image[STATE_SECTOR * 2]).toBe(0xab);
+  });
+
+  it("reset clears disk overlay and state", async () => {
+    const v = memVfs();
+    await saveLinuxState({ installed: true, diskBytes: 4096 }, v);
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 1;
+    await saveStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 0, data: sector }], STATE_SECTOR)]),
+      v,
+    );
+    await resetLinuxState({}, v);
+    expect(await loadLinuxState(v)).toBeNull();
+    expect(await loadStateDiskOverlay(v)).toBeUndefined();
+  });
+
+  it("writeBootMirror updates current + state.json", async () => {
+    const v = memVfs();
+    const kern = new Uint8Array([1, 2, 3]);
+    const initrd = new Uint8Array([4, 5]);
+    await writeBootMirror(
+      {
+        generation: 2,
+        vmlinux: kern,
+        initramfs: initrd,
+        manifest: { kernelAbi: 12, system: "/nix/var/nix/profiles/system-2-link", generation: 2 },
+      },
+      v,
+    );
+    const mirror = await loadBootMirror(v);
+    expect(mirror).not.toBeNull();
+    expect(new Uint8Array(mirror!.vmlinux)).toEqual(kern);
+    expect(new Uint8Array(mirror!.initramfs)).toEqual(initrd);
+    expect(mirror!.manifest?.kernelAbi).toBe(12);
+    const state = await loadLinuxState(v);
+    expect(state?.installed).toBe(true);
+    expect(state?.generation).toBe(2);
+    expect(state?.kernelAbi).toBe(12);
+  });
+});

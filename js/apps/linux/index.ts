@@ -17,11 +17,13 @@ import * as tray from "../../taskbar/tray.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openEntry } from "../../file-opener.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
+import { confirmDialog } from "../../dialog.ts";
 import { notify, notifyProgress } from "../../notify.ts";
 import { createKernelService } from "../../linux/kernel-service.ts";
 import { collectApplications, groupApplications } from "../../linux/desktop-entries.ts";
 import { GUEST_FS_MOUNT } from "../../linux/guest-fs.ts";
 import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
+import { bindPageHide } from "./linux-window.ts";
 
 const TRAY_ID = "linux";
 
@@ -52,6 +54,12 @@ export function create() {
     notify: (s: string) => notify(s, { title: "Linux" }),
   };
   const kernel = createKernelService({ ctl });
+
+  // Browser reload / tab close: dirties live in the worker — write the last
+  // cached CBHD first (Machines contract), then best-effort final pack.
+  let unbindPageHide: (() => void) | null = bindPageHide(() => {
+    kernel.flushCachedDiskOnPageHide();
+  });
 
   // Tool-loading indicator (#141): the first exec of a big tool (nix.wasm ~16MB,
   // clang.wasm ~57MB) downloads + compiles it (tens of seconds); after that it's
@@ -187,9 +195,48 @@ export function create() {
         // Lazy submenu — rebuilt from the live /Linux mount on every open.
         { label: "Applications", icon: "px-linux", items: applicationItems },
         { separator: true },
-        { label: "Shut Down Linux", action: () => quitApp(TRAY_ID) },
+        {
+          label: "Reset Linux…",
+          action: () => {
+            void resetLinux();
+          },
+        },
+        {
+          // Await flush-before-kill; registry onQuit does not await promises.
+          label: "Shut Down Linux",
+          action: () => {
+            void shutDownLinux();
+          },
+        },
       ],
     });
+  }
+
+  async function shutDownLinux() {
+    try {
+      await kernel.shutdown();
+    } catch (e) {
+      console.error("[linux] shut down failed", e);
+    }
+    unbindPageHide?.();
+    unbindPageHide = null;
+    tray.remove(TRAY_ID);
+    await quitApp(TRAY_ID);
+  }
+
+  async function resetLinux() {
+    const ok = await confirmDialog(
+      "Reset Linux to a fresh install from the current ISO? Installed packages, the Nix store, and boot generations will be erased. Your offline home copy under Library/Linux/home is kept.",
+    );
+    if (!ok) return;
+    try {
+      await kernel.resetLinux({ keepHome: true });
+      notify("Linux reset — next start reinstalls from the ISO.", { title: "Linux" });
+    } catch (e) {
+      console.error("[linux] reset failed", e);
+      const msg = e instanceof Error ? e.message : String(e);
+      notify(`Couldn't reset Linux — ${msg}`, { title: "Linux" });
+    }
   }
 
   // Published intent: bind the next free hvc console as a TerminalSession,
@@ -234,13 +281,25 @@ export function create() {
   }
   function hide() {}
 
-  // Shut Down: quitApp → this onQuit → registry sweeps the tray icon record.
-  // kernel.shutdown() hangs up any tabs still attached (they're Terminal's
-  // windows — they stay open showing "[Linux has shut down]").
+  // Force-quit / kill path. Registry does NOT await onQuit — best-effort
+  // flush+kill (same contract as Machines). The tray Shut Down item awaits
+  // shutdown itself before calling quitApp.
   function onQuit() {
-    kernel.shutdown();
+    unbindPageHide?.();
+    unbindPageHide = null;
+    void kernel.shutdown();
     tray.remove(TRAY_ID);
   }
 
-  return { show, hide, isVisible, onQuit, openConsole, launchGuestApp, openTrayMenu };
+  return {
+    show,
+    hide,
+    isVisible,
+    onQuit,
+    openConsole,
+    launchGuestApp,
+    openTrayMenu,
+    shutDownLinux,
+    resetLinux,
+  };
 }

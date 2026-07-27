@@ -125,9 +125,9 @@
   (import "host" "create_font" (func $host_create_font (param i32 i32 i32 i32) (result i32)))
   ;; create_font(height, weight, italic, facePtr) → handle
   (import "host" "measure_text" (func $host_measure_text (param i32 i32 i32) (result i32)))
-  ;; measure_text(hdc, textPtr, nCount) → pixel width
+  ;; measure_text(hdc, textPtr, nCount) → width in DC logical units (twips under MM_TWIPS)
   (import "host" "get_text_metrics" (func $host_get_text_metrics (param i32) (result i32)))
-  ;; get_text_metrics(hdc) → (height | (aveCharWidth << 16))
+  ;; get_text_metrics(hdc) → (height | (aveCharWidth << 16)) in DC logical units
   ;; GDI host imports
   (import "host" "gdi_create_pen" (func $host_gdi_create_pen (param i32 i32 i32) (result i32)))
   (import "host" "gdi_create_solid_brush" (func $host_gdi_create_solid_brush (param i32) (result i32)))

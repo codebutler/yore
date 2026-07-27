@@ -880,19 +880,9 @@ function createHostImports(ctx) {
     return _dcState[hdc];
   };
 
-  // Resolve the CSS font string for a DC's currently selected font
-  const _resolveFont = (hdc) => {
-    const dc = _getDcState(hdc);
-    if (dc.selectedFont) {
-      const font = _gdiObjects[dc.selectedFont];
-      if (font && font.css) return font.css;
-    }
-    return '13px monospace'; // system default
-  };
-
-  // Build CSS font string from LOGFONT-like properties
-  const _buildCssFont = (height, weight, italic, face) => {
-    const sz = Math.max(8, Math.abs(height) || 13);
+  // Build CSS font string from device-pixel size + LOGFONT face/weight.
+  const _buildCssFont = (pxHeight, weight, italic, face) => {
+    const sz = Math.max(8, Math.abs(pxHeight) || 13);
     const parts = [];
     if (italic) parts.push('italic');
     if (weight >= 700) parts.push('bold');
@@ -908,6 +898,48 @@ function createHostImports(ctx) {
     const lower = (face || '').toLowerCase();
     parts.push(faceMap[lower] || face || 'sans-serif');
     return parts.join(' ');
+  };
+
+  // Realize LOGFONT lfHeight into device pixels for the DC's map mode.
+  // Comic Chat balloons use CreateFont(400, …) under MM_TWIPS (400 twips ≈ 27px
+  // at 96dpi). Treating 400 as CSS px made measure/draw ~15× too big and broke
+  // SplitHeight (nToCopy = end - m_str underflow → CRT strncpy pad forever).
+  const _deviceFontPx = (hdc, lfHeight) => {
+    const h = Math.abs(lfHeight | 0) || 13;
+    const dc = _getDcState(hdc);
+    const mode = (dc && dc.mapMode) | 0;
+    if (mode > 1) {
+      const p0 = _lpToDp(dc, 0, 0);
+      const p1 = _lpToDp(dc, 0, h);
+      return Math.max(8, Math.abs(p1.y - p0.y) || Math.round(h * 96 / 1440));
+    }
+    return Math.max(8, h);
+  };
+
+  // Resolve the CSS font string for a DC's currently selected font
+  const _resolveFont = (hdc) => {
+    const dc = _getDcState(hdc);
+    if (dc.selectedFont) {
+      const font = _gdiObjects[dc.selectedFont];
+      if (font) {
+        const px = _deviceFontPx(hdc, font.height);
+        if (font._cssPx !== px) {
+          font._cssPx = px;
+          font.css = _buildCssFont(px, font.weight, font.italic, font.face);
+        }
+        if (font.css) return font.css;
+      }
+    }
+    return '13px monospace'; // system default
+  };
+
+  // Device-pixel text width → DC logical units (Win32 GetTextExtent contract).
+  const _pxWidthToLogical = (hdc, pxWidth) => {
+    const dc = _getDcState(hdc);
+    if (((dc.mapMode | 0) <= 1) || pxWidth <= 0) return pxWidth | 0;
+    const a = _dpToLp(dc, 0, 0);
+    const b = _dpToLp(dc, pxWidth, 0);
+    return Math.max(0, Math.abs(b.x - a.x) | 0);
   };
 
   // Create an offscreen canvas (works in browser and Node with skia-canvas)
@@ -5425,35 +5457,48 @@ function createHostImports(ctx) {
     // --- Font support ---
     create_font: (height, weight, italic, facePtr) => {
       const face = facePtr ? readStr(facePtr, 64) : '';
-      const css = _buildCssFont(height, weight, italic, face);
-      return _gdiAlloc({ type: 'font', height: Math.abs(height) || 16, weight, italic, face, css });
+      // Store LOGFONT lfHeight as-is; CSS px is realized per-DC in _resolveFont
+      // (MM_TWIPS 400 → ~27px, MM_TEXT 13 → 13px).
+      const lfHeight = height | 0;
+      const provisionalPx = Math.abs(lfHeight) || 16;
+      const css = _buildCssFont(provisionalPx > 96 ? Math.round(provisionalPx * 96 / 1440) : provisionalPx, weight, italic, face);
+      return _gdiAlloc({ type: 'font', height: lfHeight, weight, italic, face, css, _cssPx: 0 });
     },
     measure_text: (hdc, textPtr, nCount) => {
       const mem = new Uint8Array(ctx.getMemory());
       let text = '';
       for (let i = 0; i < nCount && mem[textPtr + i]; i++) text += String.fromCharCode(mem[textPtr + i]);
       const font = _resolveFont(hdc);
-      let c;
-      if (ctx.renderer) {
-        c = ctx.renderer.ctx;
-      } else {
-        // Node/headless: approximate
-        const sz = parseInt(font.match(/(\d+)px/)?.[1]) || 13;
-        return text.length * Math.round(sz * 0.6);
-      }
-      c.font = font;
-      return Math.round(c.measureText(text).width);
-    },
-    get_text_metrics: (hdc) => {
-      // Returns packed: (height | (aveCharWidth << 16))
-      const font = _resolveFont(hdc);
-      const height = parseInt(font.match(/(\d+)px/)?.[1]) || 13;
-      let aveW = Math.round(height * 0.6); // reasonable default
+      let px;
       if (ctx.renderer) {
         const c = ctx.renderer.ctx;
         c.font = font;
-        aveW = Math.round(c.measureText('x').width);
+        px = Math.round(c.measureText(text).width);
+      } else {
+        // Node/headless: approximate
+        const sz = parseInt(font.match(/(\d+)px/)?.[1]) || 13;
+        px = text.length * Math.round(sz * 0.6);
       }
+      return _pxWidthToLogical(hdc, px);
+    },
+    get_text_metrics: (hdc) => {
+      // Returns packed: (height | (aveCharWidth << 16)) in LOGICAL units.
+      const dc = _getDcState(hdc);
+      const fontObj = dc.selectedFont ? _gdiObjects[dc.selectedFont] : null;
+      const css = _resolveFont(hdc);
+      let height;
+      if ((dc.mapMode | 0) > 1 && fontObj) {
+        height = Math.abs(fontObj.height | 0) || 13;
+      } else {
+        height = parseInt(css.match(/(\d+)px/)?.[1]) || 13;
+      }
+      let aveWPx = Math.round((parseInt(css.match(/(\d+)px/)?.[1]) || 13) * 0.6);
+      if (ctx.renderer) {
+        const c = ctx.renderer.ctx;
+        c.font = css;
+        aveWPx = Math.round(c.measureText('x').width);
+      }
+      const aveW = _pxWidthToLogical(hdc, aveWPx);
       return (height & 0xFFFF) | ((aveW & 0xFFFF) << 16);
     },
 

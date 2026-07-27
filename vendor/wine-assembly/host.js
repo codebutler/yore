@@ -625,28 +625,20 @@ class WineAssembly {
                           touched.add(pane.hwnd >>> 0);
                         }
                       }
-                      // Only resize/paint windows we touched (+ main). Broadcasting
-                      // WM_SIZE to every hwnd re-entered RecalcLayout and hung.
-                      for (const w of wins) {
-                        if (!w || !w.visible) continue;
-                        const hw = w.hwnd >>> 0;
-                        const isMain = !w.isChild && /Comic Chat/i.test(w.title || '');
-                        if (!touched.has(hw) && !isMain) continue;
-                        if (!(w.w > 0) || !(w.h > 0)) continue;
-                        if (ex.host_resize_commit) {
-                          ex.host_resize_commit(hw, w.x | 0, w.y | 0, w.w | 0, w.h | 0);
-                        }
-                        if (ex.post_message_q) {
-                          ex.post_message_q(hw, 0x000F, 0, 0); // WM_PAINT
-                        }
-                        if (ex.nc_post_paint) ex.nc_post_paint(hw);
-                      }
+                      // Geometry only — do NOT host_resize_commit / post WM_SIZE
+                      // here. Touched-pane WM_SIZE still re-enters RecalcLayout
+                      // under park and trips the not-responding watchdog.
+                      // PageView already paints once GetClientRect is non-zero
+                      // (see wine-clipbox after fill); HostBot PRIVMSG drives
+                      // further panel blits.
                       if (self.renderer && self.renderer.flushRepaint) {
                         self.renderer.flushRepaint(true);
                       }
                       console.log(
                         '[wine] ChatRoomList: resize+paint seeded after Go To; filled',
                         filled,
+                        'touched',
+                        touched.size,
                       );
                     } catch (ePaint) {
                       console.log('[wine] ChatRoomList: post-paint err', ePaint && ePaint.message);

@@ -1114,16 +1114,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             // echo). Host WM_COMMAND can't reach MFC OnActionsSay under
             // soft-hold. HostBot JOIN → AssignArbitraryAvatar/LoadAvatar hangs
             // the sync FD park even for small waf.avb — use cooked self-say.
-            setTimeout(() => {
-              // Compact UDI (#GgeeEeeeMmode) — one digit per field (index+'0').
-              // Compact UDI; strncpy size underflow is clamped in guest-main.
+            // SayEntry::Execute no-ops when GetAvatar(pui) is still null —
+            // wait for tux.avb CreateFile/parse after JOIN before injecting.
+            const injectCookedSay = (tag: string) => {
               const say = enc.encode(
                 `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
                   "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
               );
               post({ type: "sock-inject-rx", fd: joinFd, bytes: say });
-              console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd);
-            }, 1500);
+              console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd, tag);
+            };
+            setTimeout(() => injectCookedSay("t+6s"), 6000);
+            setTimeout(() => injectCookedSay("t+12s"), 12000);
           }, 4500);
         }
       } catch {
@@ -1694,7 +1696,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-133`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-134`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1709,7 +1711,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-133";
+        const sourceVersion = "pc-comic-chat-134";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

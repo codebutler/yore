@@ -270,6 +270,12 @@ next launch with no rebuild.
   `ExitProcess(0)` called `host_exit` immediately after paint. Touches
   `src/{09a-handlers,09a5-handlers-window}.wat`.
 
+- **`zzzzzzzzzzzzzzz-child-wm-size.patch`** (Comic Chat) — `MoveWindow` /
+  `SetWindowPos` deliver synchronous `WM_SIZE` with raw child cx/cy (no
+  top-level chrome subtraction). Splitter `RecalcLayout` was never running
+  because size messages were wrong/missing and ExitProcess park has no
+  pump. Touches `src/09a-handlers.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

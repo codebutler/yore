@@ -57,13 +57,12 @@ not an option.
 
 | Asset | Size | Plan |
 |---|---|---|
-| `BasiliskII.js` + `BasiliskII.wasm` | ~1.7 MB wasm + ~156 KB glue | Vendor under `vendor/basiliskii/`. Prefer copying Infinite Mac's committed emscripten output at a pinned SHA for the spike; `build.sh` documents the Docker rebuild (`mihaip/macemu` `_embootstrap.sh` → `_emconfigure.sh` → `make`). |
+| `BasiliskII.js` + `BasiliskII.wasm` | ~1.7 MB wasm + ~156 KB glue | Vendor under `vendor/basiliskii/`. Import Infinite Mac's committed emscripten output at a pinned SHA; `build.sh` documents the Docker rebuild (`mihaip/macemu` `_embootstrap.sh` → `_emconfigure.sh` → `make`). |
 | `Quadra-650.rom` | 1 MB | Vendor (from Infinite Mac `src/Data/`, same redistribution posture as Mini vMac's ROM). |
-| System 7.x HD (`.dsk`) | **40 MB** (System 7.0 / 7.1 / 7.5) | **Disc package** via `ensureDisc` / image-store — too large to treat like Mini vMac's 1.5 MB floppy. Engine+ROM stay in `vendor/`; the HD is content. Fallback if disc-packaging is painful for the spike: vendor System 7.0 HD temporarily and move it out before merge. |
+| System 7.5 HD (`.dsk`) | **40 MB** | **Disc package** `mac-system75` via `ensureDisc` — too large to treat like Mini vMac's 1.5 MB floppy. Engine+ROM stay in `vendor/`; the HD is content. If 7.5 fails to boot cleanly, use System 7.0 HD (same size) and rename the gallery profile. |
 | Prefs template | ~1 KB | Generate at boot (see below); seed from Infinite Mac's `BasiliskIIPrefs.txt`. |
 
-Recommended v1 profile: **System 7.5** on a Quadra 650 ROM, 640×480, 16–32 MB
-RAM. System 7.0 is the smaller/safer spike disk if 7.5 misbehaves.
+v1 profile: **System 7.5** on a Quadra 650 ROM, 640×480, 16 MB RAM.
 
 ## Architecture
 
@@ -166,13 +165,12 @@ support lands.
 
 ### Persistence
 
-- Disk bytes live in a **SharedArrayBuffer** (host snapshots without a worker
-  round-trip — the emulator loop parks the worker in `Atomics.wait`, same
-  Mini vMac lesson).
-- `saveDisk()` → for v1, either (a) full image `Blob` like Mini vMac, or
-  (b) **CBHD dirty blocks** tracked on `disks.write` (preferred before merge
-  if the HD is ≥40 MB, so autosave doesn't rewrite 40 MB to IDB every 30s).
-  Apply `diskOverlay` onto the pristine base at boot via
+- Disk bytes live in a **SharedArrayBuffer** (host can observe guest writes
+  without a worker round-trip — the emulator loop parks the worker in
+  `Atomics.wait`, same Mini vMac lesson).
+- `saveDisk()` → **CBHD dirty blocks** tracked on `disks.write` (4 KiB cells).
+  Full-image saves are not acceptable at 40 MB (autosave would rewrite tens of
+  MB to IDB every 30s). Apply `diskOverlay` onto the pristine base at boot via
   `disk-overlay.ts`'s `applyOverlay`.
 - `saveState()` → empty `Blob` (no RAM snapshot). Must not throw (TinyEMU
   lesson — throwing skips `destroy()` and leaks the worker).
@@ -231,20 +229,16 @@ Add the adapter to `tsconfig.drivers.json` `files` (DOM-typed, like Mini vMac).
   framebuffer + absolute mouse. Use `dev-server.py` (COOP/COEP → SAB).
 - **Gates:** lint / format:check / typecheck / bun test.
 
-## Risks (de-risk in this order)
+## Risks
 
-1. **Engine boot spike (highest).** Can the pinned Infinite Mac
-   `BasiliskII.wasm` reach a Finder desktop under a *minimal* throwaway
-   `workerApi` host with whole-disk SAB + generated prefs? If not, stop and
-   reassess before Machines integration.
-2. **`workerApi` fidelity.** Missing stubs (ether, clipboard, extfs probes)
+1. **`workerApi` fidelity.** Missing stubs (ether, clipboard, extfs probes)
    can hang boot — instrument and match Infinite Mac's no-op behavior.
-3. **HD delivery.** 40 MB needs a disc-package or temporary vendor path;
-   decide in Milestone A once the spike disk is chosen.
-4. **Disk persistence size.** Full-image `saveDisk` at 40 MB will hurt;
-   CBHD dirty tracking should land before calling the feature done.
-5. **Audio** — optional; ship muted if needed.
-6. **ROM/disk provenance** — document in `SOURCE.md`; same community
+2. **Disc package publish.** 40 MB HD must land on the CORP host with sha256
+   in `packages/registry.ts` before the gallery tile can cold-boot.
+3. **CBHD dirty tracking.** Required for the 40 MB HD; wire it in the worker
+   before calling the feature done.
+4. **Audio** — optional; ship muted (`nosound true`) if needed.
+5. **ROM/disk provenance** — document in `SOURCE.md`; same community
    redistribution posture as Mini vMac / Infinite Mac.
 
 ## Follow-ups (explicitly not this PR)

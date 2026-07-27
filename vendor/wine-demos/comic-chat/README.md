@@ -19,3 +19,11 @@ comic strips. Source: https://github.com/microsoft/comic-chat
 i686-w64-mingw32-gcc -shared -o lhwrap.dll src/lhwrap.c src/lhwrap.def \
   -nostdlib -lkernel32 -e _DllMain@12 -s -Wl,--kill-at
 ```
+
+## Local PE patches (Wine soft-hold)
+
+`chat.exe` (debug 1.0-pre) `CBWoodringNormal::SplitHeight` / `CLabel::SplitHeight`
+can compute a negative `nToCopy = end - m_str` when balloon height/font twips
+disagree under Wine Assembly. That underflows into CRT `strncpy` and hangs the
+sync FD_READ path. Both sites jump to a small cave that returns NULL when
+`nToCopy` is negative or `> 0x1000` instead of calling `strncpy`.

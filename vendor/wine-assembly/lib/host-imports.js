@@ -4184,11 +4184,12 @@ function createHostImports(ctx) {
       });
       // Comic Chat PageView panels (MM_TWIPS mode 6) BitBlt into a window DC
       // then return — without a compositor pass the OffscreenCanvas never
-      // reaches the visible wine view (blank white chrome). Force-flush on
-      // mode 6 so we don't wait for a later rAF that soft-hold may starve.
+      // reaches the visible wine view (blank white chrome).
+      // flushRepaint(true) only scheduleRepaint()'s in browser (rAF); soft-hold
+      // can starve rAF — call repaint() synchronously for mode 6 panels.
       if (isDstWindow && ctx.renderer) {
-        if (_mm === 6 && ctx.renderer.flushRepaint) {
-          ctx.renderer.flushRepaint(true);
+        if (_mm === 6 && typeof ctx.renderer.repaint === "function") {
+          try { ctx.renderer.repaint(); } catch { /* */ }
         } else if (ctx.renderer.scheduleRepaint) {
           ctx.renderer.scheduleRepaint();
         }

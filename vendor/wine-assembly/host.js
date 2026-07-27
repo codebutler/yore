@@ -119,8 +119,8 @@ class WineAssembly {
     };
     h.log_i32 = (val) => {
       const v = val >>> 0;
-      // Always surface ExitProcess-park marker (Comic Chat bring-up).
-      if (v === 0xE2170029 || self.verbose) {
+      // Always surface ExitProcess-park + EndDialog markers (Comic Chat).
+      if (v === 0xE2170029 || v === 0xE2170114 || self.verbose) {
         console.log('[wine-asm] i32:', '0x' + v.toString(16));
         self.logToUI('[wine-asm] i32: 0x' + v.toString(16));
       }
@@ -249,16 +249,20 @@ class WineAssembly {
           mem[scratchWa + s.length] = 0;
           ex.send_message(portHwnd, 0x000C, 0, guestPtr); // WM_SETTEXT
           console.log('[wine] Connect: forced IDC_PORTNUM=6667 on', portHwnd);
-          // Auto-OK: managed-chrome clicks often miss the guest button, and
-          // soft-hold's nested DoModal needs WM_COMMAND(IDOK) delivered into
-          // the dialog proc. dialog_handle_key(Enter) posts BN_CLICKED on OK.
+          // Auto-OK: managed-chrome clicks often miss the guest button.
+          // Prefer posting WM_COMMAND(IDOK) so CACA0004's modal pump
+          // dispatches it (same path as a real default-button click).
+          // Fall back to dialog_handle_key(Enter) → nested SendMessage.
           setTimeout(() => {
             try {
-              if (ex.dialog_handle_key) {
+              if (ex.post_message_q) {
+                ex.post_message_q(hwnd >>> 0, 0x0111, 1, 0); // WM_COMMAND IDOK
+                console.log('[wine] Connect: posted WM_COMMAND IDOK');
+              } else if (ex.dialog_handle_key) {
                 const r = ex.dialog_handle_key(hwnd >>> 0, 13, 0) | 0;
                 console.log('[wine] Connect: auto-Enter via dialog_handle_key →', r);
               } else if (ex.send_message) {
-                ex.send_message(hwnd >>> 0, 0x0111, 1, 0); // WM_COMMAND IDOK
+                ex.send_message(hwnd >>> 0, 0x0111, 1, 0);
                 console.log('[wine] Connect: auto WM_COMMAND IDOK');
               }
             } catch (e2) {

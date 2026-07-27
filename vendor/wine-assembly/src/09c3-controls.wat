@@ -6473,10 +6473,13 @@
     ;; Capture wndproc result (its EAX) before restoring caller's regs.
     (local.set $result (global.get $eax))
     ;; Modal DialogBoxParamA interaction inside SendMessage:
-    ;;  - Mid-modal (dlg_pump set, not ended): keep guest EIP/ESP — nested
-    ;;    $run may have yielded into WM_INITDIALOG / CACA0004 setup.
-    ;;  - Just EndDialog'd (dlg_ended): sync_msg_ret sets EIP=0; steer to
-    ;;    $dlg_loop_thunk so CACA0004 can tear down and return dlg_ret_addr.
+    ;;  - Just EndDialog'd: sync_msg_ret sets EIP=0; steer to $dlg_loop_thunk
+    ;;    so CACA0004 can tear down and return dlg_ret_addr.
+    ;;  - Nested DoModal just redirected EIP to dlg_proc / dlg_loop (park
+    ;;    drained WM_LOGINDLG → ChatInitialize → DialogBoxParamA): keep it.
+    ;;  - Ordinary nested sends (WM_SETTEXT / WM_COMMAND from JS) finish at
+    ;;    EIP=0 via CACA0005 — must restore the caller's EIP (usually the
+    ;;    modal pump), or the Connect OK path never reaches EndDialog teardown.
     (if (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
       (then
         (if (global.get $dlg_ended)
@@ -6486,8 +6489,12 @@
             (global.set $steps (i32.const 0))
             (return (local.get $result)))
           (else
-            (global.set $steps (i32.const 0))
-            (return (local.get $result))))))
+            (if (i32.or
+                  (i32.eq (global.get $eip) (global.get $dlg_loop_thunk))
+                  (i32.eq (global.get $eip) (global.get $dlg_proc)))
+              (then
+                (global.set $steps (i32.const 0))
+                (return (local.get $result))))))))
     (global.set $eip (local.get $old_eip))
     (global.set $esp (local.get $old_esp))
     (global.set $eax (local.get $old_eax))

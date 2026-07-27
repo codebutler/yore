@@ -342,8 +342,11 @@ next launch with no rebuild.
 
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzz-enddialog-steer-loop.patch`** (Comic Chat) —
   after nested `send_message` hits `EndDialog`, steer EIP to `$dlg_loop_thunk`
-  (sync-msg ret leaves EIP=0). Log `0xE2170114` from `EndDialog`. Touches
-  `src/{09c3-controls,09a-handlers}.wat`.
+  (sync-msg ret leaves EIP=0). Keep EIP only when nested DoModal redirected
+  to `dlg_proc`/`dlg_loop` — ordinary mid-modal sends (Connect port
+  `WM_SETTEXT`) must restore the pump EIP. Log `0xE2170114` from `EndDialog`.
+  Touches `src/{09c3-controls,09a-handlers}.wat`. Host posts `WM_COMMAND IDOK`
+  after forcing the port (`host.js`).
 
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`

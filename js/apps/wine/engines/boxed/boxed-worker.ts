@@ -457,7 +457,7 @@ async function boot(msg) {
       if (/^Loaded .+ in \d+ ms/i.test(t) || /^Mounted .+ in \d+ ms/i.test(t)) {
         status = t.trim();
       } else if (/^Starting \.\.\./i.test(t)) {
-        status = "Starting emulator…";
+        status = "Starting…";
       } else if (/^Launching\b/i.test(t)) {
         status = t.trim();
       } else if (/Showing Window/i.test(t)) {

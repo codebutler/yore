@@ -34,6 +34,19 @@ top (`git apply`). There is NO separate wasm build — `lib/compile-wat.js`
 compiles the patched `src/*.wat` at runtime — so a patch takes effect on the
 next launch with no rebuild.
 
+- **`nc-active-focus.patch`** (pc Wine host-focus captions) — replaces the
+  hard-coded active caption flag in `$defwndproc_do_ncpaint`
+  (`flags = 1 ;; active (TODO: focus-aware)`) with a new host import
+  `is_window_active(hwnd)`. The default JS implementation (in
+  `lib/host-imports.js`) returns 1 only for the frontmost visible top-level
+  by `zOrder`; pc's worker overrides it to also gate on host-app focus so
+  opening Calc (or another Wine instance) greys every Wine titlebar. Touches
+  `src/{01-header,09c4-defwndproc}.wat` + `lib/host-imports.js`. Additive;
+  re-add by hand from the diff if it ever fails to apply after an upstream
+  change. JS side: `js/apps/wine/worker/{guest-main,protocol}.ts` +
+  `wine-worker-shell.ts` (`host-focus` message on `.tk-window.active` group
+  edges).
+
 - **`clipboard-exports.patch`** (pc issue #659 follow-up) — adds three exports
   to `src/13-exports.wat` (`get_clipboard_ptr`, `get_clipboard_len`,
   `set_clipboard`) that expose the system EDIT control's single in-guest

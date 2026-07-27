@@ -30,6 +30,7 @@ import { pickPath } from "../../file-picker.ts";
 import { buildWineView } from "./view.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";
 import type { WineDriver, WineBootInput } from "./wine-common.ts";
+import { wineInstanceToken } from "./wine-common.ts";
 import { sniffExeKind } from "./pe.ts";
 import { wineDecorations } from "./settings.ts";
 import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
@@ -161,6 +162,9 @@ export function create() {
     //             (noTitlebar + wl-csd), matching pc's CSD Wayland clients.
     const mode = wineDecorations();
     const native = mode === "native";
+    // Per-instance group so Calc + Notepad don't share one taskbar cluster /
+    // z-stack, and sibling guest windows can independent-stack within it.
+    const group = "wine-" + wineInstanceToken(String(entry.id ?? entry.path));
     let winRef: unknown = null;
     let instRef: WineWindowInstance | null = null;
     // The standard boot progress dialog (js/dialog.js) — created just before
@@ -223,6 +227,7 @@ export function create() {
               getPrimaryWin: () => winRef,
             },
             mode,
+            group,
           );
         });
         return { driver: driver!, booted: false };

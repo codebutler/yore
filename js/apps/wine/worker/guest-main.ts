@@ -562,20 +562,21 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const host = sockClient.hostForAddr(sAddr);
       console.log("[wine-sock] connect", fd, host, port, "addr", sAddr >>> 0);
       // Win32: WSAAsyncSelect puts the socket in non-blocking mode; connect()
-      // returns WSAEWOULDBLOCK and completion arrives as FD_CONNECT. Parking
-      // the interpreter on hostConnect (ash spawn) otherwise freezes the guest.
-      // Comic Chat (and some Win16-era clients) treat ANY connect() SOCKET_ERROR
-      // as "Cannot find a server named …" without checking WSAEWOULDBLOCK — so
-      // gateway/LAN dials (connectLocalService, fast) stay synchronous; WAN
-      // keeps the async path so ash/Wisp spawn doesn't freeze the UI pump.
+      // normally returns WSAEWOULDBLOCK with completion via FD_CONNECT. Comic
+      // Chat (and some Win16-era clients) treat ANY connect() SOCKET_ERROR as
+      // "Cannot find a server named …" without checking WSAGetLastError — so
+      // we always complete synchronously here. handle_connect posts FD_CONNECT
+      // on success (PuTTY still needs that). The SAB CONNECT round is deferred
+      // + heartbeated, so ash/Wisp spawn won't trip the freeze watchdog.
       const reg = asyncSelect.get(fd);
-      if (reg && reg.events & FD.CONNECT) {
-        if (!isFastLocalDial(host)) {
-          post({ type: "sock-connect-async", fd, host, port });
-          sockClient.setLastError(WSA.EWOULDBLOCK);
-          return SOCKET_ERROR;
-        }
-        console.log("[wine-sock] connect sync local", host, port);
+      if (reg && (reg.events & FD.CONNECT)) {
+        console.log(
+          "[wine-sock] connect sync (async-select)",
+          host,
+          port,
+          "local",
+          isFastLocalDial(host),
+        );
       }
       return sockClient.connect(fd, host, port);
     };
@@ -1126,7 +1127,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-40";
+        const sourceVersion = "pc-comic-chat-41";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then(
             (r) => {

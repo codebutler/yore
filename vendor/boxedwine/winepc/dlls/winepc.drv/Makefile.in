@@ -1,0 +1,11 @@
+MODULE    = winepc.drv
+UNIXLIB   = winepc.so
+IMPORTS   = user32 gdi32
+
+SOURCES = \
+	init.c \
+	window.c \
+	surface.c \
+	pcwm_io.c \
+	unix_pcwm.c \
+	winepc.drv.spec

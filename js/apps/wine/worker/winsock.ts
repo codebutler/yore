@@ -49,6 +49,8 @@ export const WSA = {
   ECONNRESET: 10054,
   ECONNREFUSED: 10061,
   ENETDOWN: 10050,
+  /** Protocol wrong type for socket (no UDP backend). */
+  EPROTOTYPE: 10041,
 } as const;
 
 export const AF_INET = 2;
@@ -331,10 +333,17 @@ export interface SockStream {
 export interface NetBackend {
   /** Open a stream to host:port. May reject (offline / bad provider). */
   connect(host: string, port: number): Promise<SockStream>;
+  /**
+   * Connected UDP (Phase 2). Optional — when missing, SOCK_DGRAM connect
+   * returns WSAEPROTOTYPE. Same SockStream shape as TCP (send → datagram).
+   */
+  udpConnect?(host: string, port: number): Promise<SockStream>;
 }
 
 interface FdState {
   stream: SockStream | null;
+  /** SOCK_STREAM (1) or SOCK_DGRAM (2). */
+  type: number;
   rx: Uint8Array[];
   rxHead: number; // read offset into rx[0]
   rxLen: number; // total buffered bytes
@@ -375,8 +384,17 @@ export function createSockServicer(
   const fds = new Map<number, FdState>();
   let nextFd = 1;
 
-  function newFd(): FdState {
-    return { stream: null, rx: [], rxHead: 0, rxLen: 0, closed: false, error: false, waiter: null };
+  function newFd(type = SOCK_STREAM): FdState {
+    return {
+      stream: null,
+      type,
+      rx: [],
+      rxHead: 0,
+      rxLen: 0,
+      closed: false,
+      error: false,
+      waiter: null,
+    };
   }
 
   function wake(s: FdState): void {
@@ -427,8 +445,14 @@ export function createSockServicer(
     const fd = ctrl[I_FD];
     switch (op) {
       case SOCK_OP.SOCKET: {
+        // I_B = type (SOCK_STREAM=1, SOCK_DGRAM=2). 0 / missing → STREAM
+        // (older encodeRequest tests omit type).
+        let type = ctrl[I_B] | 0;
+        if (type === 0) type = SOCK_STREAM;
+        if (type !== SOCK_STREAM && type !== SOCK_DGRAM) return respondInt(-WSA.EINVAL);
+        if (type === SOCK_DGRAM && !net.udpConnect) return respondInt(-WSA.EPROTOTYPE);
         const id = nextFd++;
-        fds.set(id, newFd());
+        fds.set(id, newFd(type));
         respondInt(id);
         return;
       }
@@ -492,7 +516,10 @@ export function createSockServicer(
   }
 
   async function attachStream(fd: number, s: FdState, host: string, port: number): Promise<void> {
-    const stream = await net.connect(host, port);
+    const stream =
+      s.type === SOCK_DGRAM
+        ? await (net.udpConnect ?? (() => Promise.reject(new Error("no udp"))))(host, port)
+        : await net.connect(host, port);
     // Fd may have been closed while we awaited.
     if (!fds.has(fd)) {
       stream.close();

@@ -26,7 +26,7 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 | `patches/sockets-vnet-26R1.patch` | GPL patch to `knativesocket.cpp` |
 | `patches/pcwm-26R1.patch` | GPL patch: `/dev/pcwm` char device + VFS registration |
 | `patches/pcaudio-26R1.patch` | GPL patch: `kdspaudio` → `bw_pcm_*` (bypass SDL WebAudio) |
-| `winepc/` | `winepc.drv` skeleton + FS build notes (guest PE not shipped yet) |
+| `winepc/` | Full `winepc.drv` sources (init/window/surface/unixlib) + BUILD.md — guest PE not in zip yet |
 | `build.sh` | Rebuild ST web with vnet + pcwm + pcm bridges (needs emsdk) |
 | `readme.txt` | Upstream web-build notes (no GL/D3D on web) |
 | `LICENSE` | GPLv2 |
@@ -38,10 +38,11 @@ telnet). We rebuild with `-DBOXEDWINE_PC_VNET` so `KNativeSocketObject` talks
 `bw_vnet_*` → SharedArrayBuffer rounds (same codec as wine-assembly
 `winsock.ts`) → main-thread `createSockServicer` → `vnet.hostConnect`.
 
-Outbound TCP only: `bind(0.0.0.0:0)` is a no-op success (Wine/PuTTY always
-binds before connect); `listen`/`accept` return `EOPNOTSUPP`. Sockopts, name
-lookups, `sendmsg`/`recvmsg`, and common ioctls (`FIONBIO`/`FIONREAD`/
-`SIOCATMARK`) are stubbed so synthetic SAB fds never hit host POSIX. Debug:
+Outbound TCP + connected UDP (`SOCK_DGRAM` → `vnet.hostUdpConnect`):
+`bind(0.0.0.0:0)` is a no-op success (Wine/PuTTY always binds before connect);
+`listen`/`accept` return `EOPNOTSUPP`. Sockopts, name lookups, `sendmsg`/
+`recvmsg`, and common ioctls (`FIONBIO`/`FIONREAD`/`SIOCATMARK`) are stubbed
+so synthetic SAB fds never hit host POSIX. Debug:
 `localStorage["cb.wine.bwNetDebug"]="1"`.
 
 ### Boot UX

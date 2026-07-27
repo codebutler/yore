@@ -1,11 +1,14 @@
 # BoxedWine integration report — real Wine, usermode, on pc
 
 **Status:** Phase 0 green; Phase 1 host seams landed (TCP ✅, PCM bridge ✅,
-`/dev/pcwm` + `WineRootlessHost` + ABI ✅). **Guest `winepc.drv` PE not in FS
-yet** — display remains framed SDL until the Wine FS rebuild (§4.7). Phase 2:
-**any catalog/Open… PE** via zip-on-the-fly (`app-zip.ts`); packaged ski/putty
-fast path kept. Mount helpers + badges. Phase 3 policies documented.
-**Date:** 2026-07-27 (rev 8 — arbitrary PE under BoxedWine)
+`/dev/pcwm` + `WineRootlessHost` + ABI ✅). **Guest `winepc.drv` sources complete**
+under `vendor/boxedwine/winepc/dlls/winepc.drv/` — **PE still not in FS zip**
+(needs i386 Wine farm; display remains framed SDL until §4.7). Phase 2: any PE
+zip-on-the-fly; SyncVfs host SABs (Z: + overlay); UDP via `hostUdpConnect`;
+watchdog; owned-popup / clipboard / cursor / fullscreen opcodes. Phase 3:
+DirectDraw = one maximized pc window; single-instance memory cap (override
+`cb.wine.boxedAllowMulti`).
+**Date:** 2026-07-27 (rev 9 — Phase 1–3 host + winepc sources)
 **Context:** pc’s Wine app today is [wine-assembly](https://github.com/vgrichina/wine-assembly)
 (MIT i486 PE interpreter + Win32 HLE). Compatibility is thin even for Win95-era
 apps. This report answers: what would it take to integrate **BoxedWine**
@@ -467,36 +470,41 @@ Ship blockers in one milestone (can sequence internally, but none are
 1. **`winepc.drv` MVP** — §4.4 hooks; `/dev/pcwm`; `WineRootlessHost`;
    Wine11 FS; `native` chrome; Notepad + Solitaire as separate pc windows.
    **Host done:** `winepc-abi.ts`, `rootless-host.ts`, `wm-servicer.ts`,
-   `BOXEDWINE_PC_WM` + `pc-wm.js`, skeleton under `vendor/boxedwine/winepc/`.
-   **Guest PE blocked** on i386 Wine FS rebuild (`winepc/BUILD.md`).
-2. **Sockets → `vnet.hostConnect`** — **done** (`BOXEDWINE_PC_VNET` rebuild,
-   `pc-net.js`, `createSockServicer`; PuTTY telnet → shell-server
-   `scripts/e2e/boxedwine-tcp.mjs`). Remaining: broader UDP/select coverage.
+   `BOXEDWINE_PC_WM` + `pc-wm.js`.
+   **Guest sources done:** `dlls/winepc.drv/{init,window,surface,pcwm_io,unix_pcwm}.c`
+   + Makefile.in / .spec (`winepc/BUILD.md`).
+   **Guest PE blocked** on i386 Wine FS rebuild + `Graphics=pc` registry.
+2. **Sockets → `vnet.hostConnect`** — **done** (TCP). **UDP:** `hostUdpConnect` +
+   `NetBackend.udpConnect` + `pc-net.js` SOCK_DGRAM. Select ≈ per-fd
+   `bw_vnet_poll` (guest).
 3. **PCM audio bridge** — **done (host + emulator):** `BOXEDWINE_PC_AUDIO` +
    `pc-audio.js` + `audio-servicer.ts` → `guest-audio` / `js/audio.ts`.
    Acceptance demos still need a sounding title under the new path.
 
-**Exit (partial):** TCP + PCM bridge ship; rootless **host** ready; product
-rootless windows wait on `winepc.drv` in the FS zip.
+**Exit (partial):** TCP + UDP host + PCM + rootless host + winepc **sources**;
+product rootless windows wait on `winepc.drv` in the FS zip.
 
 ### Phase 2 — Product completeness
 
 - `managed` chrome — **host supports** via `cb.wine.decorations` (needs winepc).
-- Owned popups / menus; cursors parity — pending guest driver.
-- Exe-folder mount + Z: + overlay persistence — **helpers** in
-  `engines/boxed/mounts.ts`; SyncVfs wiring later.
-- UDP / select / nonblocking coverage as demos demand.
-- Watchdog; Open With; help.md; **catalog Engine badges** (done).
+- Owned popups / menus / cursors / clipboard / fullscreen — **host + ABI done**;
+  guest emits once winepc PE loads.
+- Exe-folder mount + Z: + overlay — helpers + `ensureBoxedOverlay`; host SyncVfs
+  SABs wired (`hostSab` / `overlaySab`); guest FS bridge still needed.
+- UDP / poll — **done** (connected UDP); unbound sendto/listen still out.
+- Watchdog (heartbeat quiet warn); help.md; **catalog Engine badges** (done).
 - E2E: TCP + ski + ABI/audio smoke (`scripts/e2e/boxedwine-*.mjs`).
 - **Exit:** dual-engine Wine app; assembly still default; BoxedWine for
   tagged / opted-in titles.
 
 ### Phase 3 — Hardening
 
-- Layered windows; **fullscreen DirectDraw policy:** one maximized pc window
-  (still a real `.tk-window`, not a nested multi-app desktop).
-- Audio MIDI / multi-stream mixing if needed.
-- Payload diet; multi-instance memory cap.
+- Layered windows deferred (owned popups cover menus for v1).
+- **Fullscreen DirectDraw policy:** host `FULLSCREEN` → `maximizeWindow` (one
+  maximized `.tk-window`).
+- Audio MIDI / multi-stream mixing if needed — deferred.
+- Multi-instance memory cap — **one** BoxedWine session (`BOXED_MAX_CONCURRENT`;
+  override `cb.wine.boxedAllowMulti`).
 - Optional: strip unused X11 server from BoxedWine build (after winepc is
   default and winex11 is unused).
 - GL/WebGPU — only if a real title demands it; separate design.

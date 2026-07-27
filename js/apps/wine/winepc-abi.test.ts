@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   decodeChrome,
+  decodeClipboard,
   decodeInput,
   decodePcwmMessage,
   encodeChrome,
+  encodeClipboard,
   encodeGuestMessage,
   encodeInput,
   PCWM_FMT,
@@ -100,5 +102,26 @@ describe("winepc-abi", () => {
 
     const chrome = decodeChrome(encodeChrome({ hwnd: 42, action: "close" }));
     expect(chrome).toEqual({ hwnd: 42, action: "close", w: 0, h: 0 });
+  });
+
+  test("ICON / CLIPBOARD_SET / FULLSCREEN / H2G CLIPBOARD", () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const icon = decodePcwmMessage(encodeGuestMessage({ type: "ICON", hwnd: 3, png }));
+    expect(icon?.type).toBe("ICON");
+    if (icon?.type === "ICON") {
+      expect(icon.hwnd).toBe(3);
+      expect([...icon.png]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    }
+
+    expect(decodePcwmMessage(encodeGuestMessage({ type: "CLIPBOARD_SET", text: "hi" }))).toEqual({
+      type: "CLIPBOARD_SET",
+      text: "hi",
+    });
+
+    expect(
+      decodePcwmMessage(encodeGuestMessage({ type: "FULLSCREEN", hwnd: 9, enter: true })),
+    ).toEqual({ type: "FULLSCREEN", hwnd: 9, enter: true });
+
+    expect(decodeClipboard(encodeClipboard("paste me"))).toBe("paste me");
   });
 });

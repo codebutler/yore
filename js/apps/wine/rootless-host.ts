@@ -13,9 +13,15 @@
 // DOM-typed, zero `any`, registered in tsconfig.drivers.json (exempt from the
 // no-DOM gate). Assembly protocol adapter comes later; BoxedWine pcwm is first.
 
-import { closeWindow, showWindowGroup } from "../../window-actions.ts";
+import {
+  closeWindow,
+  maximizeWindow,
+  showWindowGroup,
+  unmaximizeWindow,
+} from "../../window-actions.ts";
 import {
   encodeChrome,
+  encodeClipboard,
   encodeInput,
   type DecodedPcwmMessage,
   type PcwmInputKind,
@@ -39,11 +45,34 @@ export interface WineRootlessHostOpts {
 
 export interface WineRootlessHost {
   handleGuestMessage(msg: DecodedPcwmMessage): void;
+  /** Push host clipboard text into the guest (H2G CLIPBOARD). */
+  pushClipboard(text: string): void;
   dispose(): void;
 }
 
+/** Win32 cursor name → css/cursors.css var suffix (unknown → default). */
+const CURSOR_ALIASES: Record<string, string> = {
+  default: "default",
+  arrow: "default",
+  text: "text",
+  ibeam: "text",
+  wait: "wait",
+  progress: "progress",
+  crosshair: "crosshair",
+  pointer: "pointer",
+  hand: "pointer",
+  move: "move",
+  "col-resize": "col-resize",
+  "row-resize": "row-resize",
+  "not-allowed": "not-allowed",
+  help: "help",
+  grab: "grab",
+  grabbing: "grabbing",
+};
+
 interface HostView {
   hwnd: number;
+  parent: number;
   primary: boolean;
   canvas: HTMLCanvasElement | null;
   ctx: CanvasRenderingContext2D | null;
@@ -59,6 +88,8 @@ interface HostView {
   unwire: (() => void) | null;
   /** Secondary still mounting — drop on settle if destroyed meantime. */
   dead: boolean;
+  /** Owned popup / menu (non-zero parent hwnd). */
+  owned: boolean;
 }
 
 function keepForBrowser(e: KeyboardEvent): boolean {
@@ -313,25 +344,27 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       ]);
       if (disposed || view.dead || !views.has(hwnd)) return;
 
+      // Owned popups/menus: chromeless always (parent HWND owns the chrome).
+      const chromeless = native || view.owned;
       const { win: el } = await mountToolkitWindow(
         {
           app: appId,
           group: appId,
           title: `${appId} · ${hwnd.toString(16)}`,
           label: view.title || appId,
-          width: view.lastW + (native ? 0 : 8),
-          height: view.lastH + (native ? 0 : 30),
+          width: view.lastW + (chromeless ? 0 : 8),
+          height: view.lastH + (chromeless ? 0 : 30),
           noResize: true,
           noMaximize: true,
           minimized: true,
-          ...(native ? { noTitlebar: true } : { onClose: () => sendChromeClose(hwnd) }),
+          ...(chromeless ? { noTitlebar: true } : { onClose: () => sendChromeClose(hwnd) }),
         },
         (chrome) => {
-          if (!native) {
+          if (!chromeless) {
             chrome.setTitle(view.title || appId);
             view.setTitle = (t) => chrome.setTitle(t);
           }
-          const frame = buildGuestFrame(chrome, native);
+          const frame = buildGuestFrame(chrome, chromeless);
           frame.withHost((hostEl) => {
             const hostBox = hostEl as HTMLElement;
             const canvas = makeCanvas(view);
@@ -349,7 +382,15 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       }
       const winEl = el as HTMLElement;
       view.winEl = winEl;
-      if (native) winEl.classList.add("wl-csd");
+      if (chromeless) winEl.classList.add("wl-csd");
+      // Owned popups stack above their parent when we know it.
+      if (view.owned) {
+        const parent = views.get(view.parent);
+        if (parent?.winEl) {
+          const z = Number.parseInt(getComputedStyle(parent.winEl).zIndex || "0", 10);
+          if (Number.isFinite(z)) winEl.style.zIndex = String(z + 1);
+        }
+      }
       fitView(view);
       positionNative(view);
       showWindowGroup(el);
@@ -420,9 +461,11 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     if (views.has(msg.hwnd)) return;
     const w = msg.w > 0 ? msg.w : DEFAULT_W;
     const h = msg.h > 0 ? msg.h : DEFAULT_H;
+    const owned = msg.parent !== 0 && views.has(msg.parent);
     const view: HostView = {
       hwnd: msg.hwnd,
-      primary: !primaryAssigned,
+      parent: msg.parent | 0,
+      primary: !primaryAssigned && !owned,
       canvas: null,
       ctx: null,
       image: null,
@@ -436,10 +479,28 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       title: msg.title || "",
       unwire: null,
       dead: false,
+      owned,
     };
     views.set(msg.hwnd, view);
     if (view.primary) adoptPrimary(view);
     else spawnSecondary(view);
+  }
+
+  function applyFullscreen(hwnd: number, enter: boolean): void {
+    const v = views.get(hwnd);
+    if (!v?.winEl) return;
+    // Phase 3 DirectDraw policy: one maximized pc window (still a real
+    // .tk-window), not a nested multi-app desktop.
+    if (enter) maximizeWindow(v.winEl);
+    else unmaximizeWindow(v.winEl);
+  }
+
+  function applyCursor(name: string): void {
+    const key = CURSOR_ALIASES[name] || CURSOR_ALIASES[name.toLowerCase()] || "default";
+    const css = `var(--cursor-${key})`;
+    for (const v of views.values()) {
+      if (v.canvas) v.canvas.style.cursor = css;
+    }
   }
 
   function handleGuestMessage(msg: DecodedPcwmMessage): void {
@@ -478,15 +539,27 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         break;
       }
       case "CURSOR":
-        // Win32 has one screen cursor — apply to every view canvas.
-        for (const v of views.values()) {
-          if (v.canvas) v.canvas.style.cursor = `var(--cursor-${msg.name})`;
-        }
+        applyCursor(msg.name);
+        break;
+      case "ICON":
+        // Titlebar icons: store for a future paintGlyph path; no emoji fallback.
+        void msg.png;
+        break;
+      case "CLIPBOARD_SET":
+        void import("../../clipboard.ts").then(({ copyText }) => copyText(msg.text));
+        break;
+      case "FULLSCREEN":
+        applyFullscreen(msg.hwnd, msg.enter);
         break;
       case "QUIT":
         opts.onStatus?.(msg.reason || "guest quit");
         break;
     }
+  }
+
+  function pushClipboard(text: string): void {
+    if (disposed) return;
+    opts.onHostToGuest(encodeClipboard(text));
   }
 
   function dispose(): void {
@@ -505,5 +578,5 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     }
   }
 
-  return { handleGuestMessage, dispose };
+  return { handleGuestMessage, pushClipboard, dispose };
 }

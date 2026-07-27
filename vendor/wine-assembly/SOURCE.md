@@ -458,6 +458,12 @@ next launch with no rebuild.
   unitWidth. Touches `host.js`, `lib/host-imports.js`.
 
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-dib-min-retained.patch`** (Comic Chat) —
+  Default `GetDeviceCaps` to 96 DPI (unset EAX made LOGPIXELS read as 0) and
+  bump tiny `CreateDIBSection` extents to 160² so CreateRetainedPanel cannot
+  allocate a 1×1 DIB. Touches `src/09a-handlers.wat`.
+
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-pageview-ondraw.patch`** (Comic Chat) —
   Soft-stub GDI path APIs (`BeginPath`/`EndPath`/`StrokePath`/`CloseFigure`/…)
   so `CUnitPanel::DrawBorder` does not `crash_unimplemented`; restore

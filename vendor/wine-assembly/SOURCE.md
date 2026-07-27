@@ -348,6 +348,13 @@ next launch with no rebuild.
   Touches `src/{09c3-controls,09a-handlers}.wat`. Host posts `WM_COMMAND IDOK`
   after forcing the port (`host.js`).
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzz-getwindowtext-controls.patch`** (Comic Chat) —
+  `GetWindowTextA` / `GetWindowTextLengthA` read WAT control text via
+  `WM_GETTEXT` / `WM_GETTEXTLENGTH` (mirrors `SetWindowTextA` /
+  `GetDlgItemTextA`). Host `_windowText` only has top-level captions, so MFC
+  `DDX_Text` saw empty/0 for Connect's port after `WM_SETTEXT` and DDV blocked
+  OK/`EndDialog`. Touches `src/09a-handlers.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

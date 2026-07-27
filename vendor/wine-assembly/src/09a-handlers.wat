@@ -1501,7 +1501,20 @@
   )
 
   ;; 92: GetWindowTextA(hwnd, lpString, nMaxCount) → int
+  ;; WAT child controls (EDIT/BUTTON/STATIC/…) keep text in EditState etc.
+  ;; via WM_SETTEXT — same as SetWindowTextA / GetDlgItemTextA. The host
+  ;; _windowText map only tracks top-level captions. MFC DDX_Text uses
+  ;; GetWindowText on the control HWND; without this route Connect's port
+  ;; stays 0 after our WM_SETTEXT force and DDV rejects OK.
   (func $handle_GetWindowTextA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (call $ctrl_table_get_class (local.get $arg0))
+      (then
+        (global.set $eax (call $wnd_send_message (local.get $arg0)
+          (i32.const 0x000D)            ;; WM_GETTEXT
+          (local.get $arg2)             ;; nMaxCount
+          (local.get $arg1)))           ;; lpString (guest ptr)
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
     (global.set $eax (call $host_get_window_text
       (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))) (return)
@@ -10064,6 +10077,13 @@
 
   ;; GetWindowTextLengthA(hwnd) → length in chars (no NUL).
   (func $handle_GetWindowTextLengthA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (call $ctrl_table_get_class (local.get $arg0))
+      (then
+        (global.set $eax (call $wnd_send_message (local.get $arg0)
+          (i32.const 0x000E)            ;; WM_GETTEXTLENGTH
+          (i32.const 0) (i32.const 0)))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
     (global.set $eax (call $host_get_window_text_length (local.get $arg0)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))  ;; ret + 1 arg
   )

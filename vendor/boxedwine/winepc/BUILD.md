@@ -58,6 +58,8 @@ E2E: `node scripts/e2e/boxedwine-rootless.mjs http://127.0.0.1:8000`
 4. **Page-split writes** — `devs/devpcwm.cpp` reassembles PCWM frames.
 5. **Ready signal** — first `/dev/pcwm` write marks the guest ready.
 6. **Ship via R2** — do not commit the ~504 MB zip; use `boxedwine-fs` + rclone.
+7. **Driver-only republish** — rebuild `dlls/winepc.drv` → copy PE/so into
+   `winepc/dist/`, push; the disc workflow injects them into the live channel zip.
 
 ## ABI contract
 

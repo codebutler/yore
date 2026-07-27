@@ -1,0 +1,28 @@
+diff --git a/vendor/wine-assembly/src/13-exports.wat b/vendor/wine-assembly/src/13-exports.wat
+index ba44ca54..0723384a 100644
+--- a/vendor/wine-assembly/src/13-exports.wat
++++ b/vendor/wine-assembly/src/13-exports.wat
+@@ -730,6 +730,23 @@
+     (call $dialog_ancestor (local.get $hwnd)))
+   (func (export "dialog_handle_key") (param $dlg i32) (param $vk i32) (param $shift i32) (result i32)
+     (call $dialog_handle_key (local.get $dlg) (local.get $vk) (local.get $shift)))
++  ;; Comic Chat Connect: MFC dlgproc returns 0 for synthetic WM_COMMAND(IDOK)
++  ;; under soft-hold, so host falls back to this after forcing port text.
++  ;; Marks the modal done and steers EIP to CACA0004 for teardown — same as
++  ;; EndDialog + park/send_message handoff. Result is DoModal's return value.
++  (func (export "force_end_dialog") (param $hwnd i32) (param $result i32) (result i32)
++    (if (i32.eqz (local.get $hwnd)) (then (return (i32.const 0))))
++    (if (i32.eqz (global.get $dlg_pump_hwnd)) (then (return (i32.const 0))))
++    (if (i32.ne (local.get $hwnd) (global.get $dlg_pump_hwnd))
++      (then (return (i32.const 0))))
++    (call $host_log_i32 (i32.const 0xE2170115)) ;; force_end_dialog marker
++    (global.set $dlg_ended (i32.const 1))
++    (global.set $dlg_result (local.get $result))
++    (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 1))
++    (i32.store (global.get $SHARED_DLG_RESULT) (local.get $result))
++    (global.set $eip (global.get $dlg_loop_thunk))
++    (global.set $steps (i32.const 0))
++    (i32.const 1))
+   (func (export "wnd_first_visible_control_class") (param $cls i32) (result i32)
+     (call $wnd_first_visible_control_class (local.get $cls)))
+   (func (export "edit_command_target") (result i32)

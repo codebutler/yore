@@ -285,9 +285,15 @@ class WineAssembly {
               const titlesBefore = self.renderer
                 ? Object.values(self.renderer.windows).map((w) => w && w.title).filter(Boolean)
                 : [];
-              // Send WM_COMMAND(IDOK) directly — dialog_handle_key may pick a
-              // non-OK "default" button (BS_DEFPUSHBUTTON scan).
+              // Simulate a real OK button click (WM_LBUTTONDOWN/UP). Direct
+              // WM_COMMAND(IDOK) to the MFC dlgproc returned 0 (unhandled) —
+              // button_wndproc's BN_CLICKED path posts/sends to the parent
+              // the same way a user click would.
               if (ex.send_message && okBtn) {
+                const down = ex.send_message(okBtn, 0x0201, 1, 0) | 0; // WM_LBUTTONDOWN
+                const up = ex.send_message(okBtn, 0x0202, 0, 0) | 0;   // WM_LBUTTONUP
+                console.log('[wine] Connect: click OK btn → down', down, 'up', up);
+                // Fallback: explicit WM_COMMAND in case button click didn't notify.
                 const r = ex.send_message(hwnd >>> 0, 0x0111, 1, okBtn) | 0;
                 console.log('[wine] Connect: send_message IDOK →', r);
               } else if (ex.dialog_handle_key) {
@@ -303,6 +309,22 @@ class WineAssembly {
                 : [];
               console.log('[wine] Connect: titles after OK', JSON.stringify(titlesAfter),
                 'was', JSON.stringify(titlesBefore));
+              // Fallback: MFC dlgproc returns 0 for synthetic IDOK under
+              // soft-hold. Registry already seeded server/port/channel into
+              // the CDialog members at InitDialog — EndDialog(IDOK) lets
+              // ChatInitialize proceed to IRC connect.
+              setTimeout(() => {
+                try {
+                  const still = self.renderer && self.renderer.windows
+                    && Object.values(self.renderer.windows).some(
+                      (w) => w && /^Connect$/i.test(w.title || ''));
+                  if (!still || !ex.force_end_dialog) return;
+                  const fr = ex.force_end_dialog(hwnd >>> 0, 1) | 0;
+                  console.log('[wine] Connect: force_end_dialog →', fr);
+                } catch (e3) {
+                  console.log('[wine] Connect force_end err', e3 && e3.message);
+                }
+              }, 400);
             } catch (e2) {
               console.log('[wine] Connect auto-OK err', e2 && e2.message);
             }

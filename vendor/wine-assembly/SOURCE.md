@@ -355,6 +355,12 @@ next launch with no rebuild.
   `DDX_Text` saw empty/0 for Connect's port after `WM_SETTEXT` and DDV blocked
   OK/`EndDialog`. Touches `src/09a-handlers.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzz-force-end-dialog.patch`** (Comic Chat) —
+  export `force_end_dialog` so host can finish Connect when synthetic
+  `WM_COMMAND(IDOK)` returns 0 from the MFC dlgproc under soft-hold.
+  Registry-seeded members are already valid; DoModal(IDOK) proceeds to IRC.
+  Touches `src/13-exports.wat`. Companion: `host.js` fallback after auto-OK.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

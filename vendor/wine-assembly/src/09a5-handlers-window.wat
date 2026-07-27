@@ -1587,7 +1587,9 @@
     (if (i32.eq (local.get $arg1) (i32.const 0x0010))
     (then
       (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
-        (then (global.set $quit_flag (i32.const 1))))
+        (then
+          (global.set $user_close_requested (i32.const 1))
+          (global.set $quit_flag (i32.const 1))))
       (if (i32.eq (local.get $arg0) (global.get $focus_hwnd))
         (then (global.set $focus_hwnd (i32.const 0))))
       (call $wnd_destroy_recursive (local.get $arg0))
@@ -1693,8 +1695,8 @@
   ;; Soft no-op. Comic Chat's MFC FileNew posts WM_QUIT when splitter
   ;; CreateView fails (winsplit asserts) — both before and after ShowWindow —
   ;; which would tear down the message loop before the first paint. Real app
-  ;; exit still works: DefWindowProc(WM_CLOSE) and DestroyWindow on main_hwnd
-  ;; set quit_flag directly.
+  ;; exit still works: DefWindowProc(WM_CLOSE) arms user_close_requested and
+  ;; sets quit_flag (DestroyWindow(main) after show is ignored otherwise).
   (func $handle_PostQuitMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)

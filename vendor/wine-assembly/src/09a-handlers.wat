@@ -1169,6 +1169,20 @@
   ;; 83: DestroyWindow
   (func $handle_DestroyWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $focus_lost i32) (local $wndproc i32) (local $ret_addr i32)
+    ;; After the guest has shown its primary window, ignore DestroyWindow on
+    ;; main_hwnd unless DefWindowProc(WM_CLOSE) armed user_close_requested.
+    ;; Comic Chat's MFC FileNew tears down the frame when splitter CreateView
+    ;; fails; without this the session dies a beat after the first paint.
+    ;; Real close still works: WM_CLOSE sets user_close_requested + quit_flag
+    ;; then destroys via $wnd_destroy_recursive (not this API).
+    (if (i32.and
+          (i32.eq (local.get $arg0) (global.get $main_hwnd))
+          (i32.and (global.get $show_window_activated)
+                   (i32.eqz (global.get $user_close_requested))))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
     ;; If the destroyed window held focus, clear focus_hwnd. After main_hwnd
     ;; promotion below, we'll transfer focus to the (possibly new) main_hwnd.
     (if (i32.eq (local.get $arg0) (global.get $focus_hwnd))
@@ -3598,7 +3612,9 @@
     (if (i32.eq (local.get $arg1) (i32.const 0x0010))
     (then
       (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
-        (then (global.set $quit_flag (i32.const 1))))
+        (then
+          (global.set $user_close_requested (i32.const 1))
+          (global.set $quit_flag (i32.const 1))))
       (if (i32.eq (local.get $arg0) (global.get $focus_hwnd))
         (then (global.set $focus_hwnd (i32.const 0))))
       (call $wnd_destroy_recursive (local.get $arg0))

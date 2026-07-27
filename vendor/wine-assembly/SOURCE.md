@@ -219,8 +219,15 @@ next launch with no rebuild.
 - **`zzzzzzz-postquit-noop.patch`** (Comic Chat) — `PostQuitMessage` is a
   soft no-op. MFC posts WM_QUIT when splitter `CreateView` fails during
   Comic Chat FileNew; that raced the first paint. Exit still works via
-  `WM_CLOSE` / `DestroyWindow` on `main_hwnd` (those set `quit_flag`
-  directly). Touches `src/09a5-handlers-window.wat`.
+  `WM_CLOSE` (see next patch). Touches `src/09a5-handlers-window.wat`.
+
+- **`zzzzzzzz-destroy-main-postshow.patch`** (Comic Chat) — after the guest
+  has activated its primary window, `DestroyWindow(main_hwnd)` is ignored
+  unless `DefWindowProc(WM_CLOSE)` armed `user_close_requested`. MFC's
+  failed-frame teardown still called `DestroyWindow` after ShowWindow
+  (which set `quit_flag` and killed the session a beat after first paint).
+  Titlebar × / File→Exit go through `WM_CLOSE` and still quit. Touches
+  `src/01-header.wat`, `src/09a-handlers.wat`, `src/09a5-handlers-window.wat`.
 
 
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in

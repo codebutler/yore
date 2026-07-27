@@ -883,6 +883,11 @@
   ;; — they probe display state immediately after CreateWindowEx and expect WM_SIZE
   ;; to have populated client-rect globals before they look at them.
   (global $createwnd_implicit_show (mut i32) (i32.const 0))
+  ;; Armed by DefWindowProc(WM_CLOSE) on main_hwnd (titlebar × / File→Exit).
+  ;; DestroyWindow(main) after ShowWindow is ignored unless this is set — Comic
+  ;; Chat's MFC frame tears itself down when splitter CreateView fails, which
+  ;; raced the first paint (PostQuitMessage is already a soft no-op).
+  (global $user_close_requested (mut i32) (i32.const 0))
   (global $focus_hwnd (mut i32) (i32.const 0))
   ;; Most-recent EDIT control (class 2) to hold the keyboard focus. Menu
   ;; commands (Edit▸Cut/Copy/Paste/Delete/Select All) and the popup enable-state

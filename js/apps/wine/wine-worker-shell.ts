@@ -1235,6 +1235,12 @@ export function createWineWorkerDriver(
             lastBeat = performance.now();
           });
         break;
+      case "sock-inject-rx": {
+        lastBeat = performance.now();
+        const ok = netServicer?.injectRecv(m.fd, m.bytes) ?? false;
+        console.log("[wine-sock] injectRecv", m.fd, m.bytes.length, ok);
+        break;
+      }
       case "storage-set":
         // Registry/INI write-through — validate the prefix main-side so a
         // compromised worker can't write arbitrary localStorage keys.

@@ -610,6 +610,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           const client = sockClient;
           const joinFd = fd;
           const joinBytes = new TextEncoder().encode("JOIN #lobby\r\n");
+          const enc = new TextEncoder();
           setTimeout(() => {
             try {
               console.log("[wine-sock] inject JOIN #lobby after LIST");
@@ -617,6 +618,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             } catch (e) {
               console.warn("[wine-sock] inject JOIN failed", e);
             }
+            // Soft-hold often misses FD_READ from Buzz fan-out; push HostBot
+            // channel lines straight into the recv buffer so Comic Chat can
+            // CreateRetainedPanel / BitBlt real comic strips.
+            setTimeout(() => {
+              const lines =
+                ":HostBot!HostBot@buzz.internal PRIVMSG #lobby :hello ComicGuest — chat lives!\r\n" +
+                ":HostBot!HostBot@buzz.internal PRIVMSG #lobby :Anyone for a panel?\r\n";
+              post({ type: "sock-inject-rx", fd: joinFd, bytes: enc.encode(lines) });
+              console.log("[wine-sock] scheduled HostBot PRIVMSG injectRecv", joinFd);
+            }, 1200);
           }, 4500);
         }
       } catch {

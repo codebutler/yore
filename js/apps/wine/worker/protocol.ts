@@ -450,6 +450,13 @@ export interface SockConnectAsyncMessage {
   port: number;
 }
 
+/** Push bytes into a live socket's recv buffer (Comic Chat HostBot smoke). */
+export interface SockInjectRxMessage {
+  type: "sock-inject-rx";
+  fd: number;
+  bytes: Uint8Array;
+}
+
 export type WorkerToMain =
   | StatusMessage
   | CompiledMessage
@@ -476,4 +483,5 @@ export type WorkerToMain =
   | AudioDecodeMessage
   | PickFileMessage
   | FileDownloadMessage
-  | SockConnectAsyncMessage;
+  | SockConnectAsyncMessage
+  | SockInjectRxMessage;

@@ -3769,6 +3769,15 @@ function createHostImports(ctx) {
       }
       // Guard against 0-size blits (e.g. 0x0 windows) — canvas throws IndexSizeError
       if (w <= 0 || bh <= 0) return 1;
+      // Comic Chat sometimes BitBlts twip extents on an MM_TEXT DC (mapMode 0
+      // / undefined extents) → 12k-px tall canvases that freeze the worker.
+      if (w > 4096 || bh > 4096) {
+        if (!globalThis._ccBltHuge) globalThis._ccBltHuge = 0;
+        if (globalThis._ccBltHuge++ < 8) {
+          console.warn("[wine-blt] skip huge", w, "x", bh, "mode", _mm);
+        }
+        return 1;
+      }
       const isSrcWindow = _isWindowDC(srcDC);
       const isDstWindow = _isWindowDC(dstDC);
       // ROP constants

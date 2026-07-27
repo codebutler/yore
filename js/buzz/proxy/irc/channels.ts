@@ -44,9 +44,29 @@ export function ircChannelPrivmsg(
   const chan = s.startsWith("#") ? s : "#" + s;
   const body = action ? `\x01ACTION ${text}\x01` : text;
   const prefix = `${from.nick}!${from.nick}@buzz.internal`;
-  for (const m of members.get(s) || []) {
+  const set = members.get(s) || new Set();
+  let delivered = 0;
+  for (const m of set) {
     if (m === from) continue;
     m.write("PRIVMSG", [chan.startsWith("#") ? chan : "#" + s, body], prefix);
+    delivered++;
+  }
+  try {
+    if (globalThis.localStorage?.getItem("cb.buzz.ircDebug") === "1") {
+      console.log(
+        "[buzz-irc] fanout PRIVMSG",
+        "#" + s,
+        "from",
+        from.nick,
+        "members",
+        set.size,
+        "delivered",
+        delivered,
+        body.slice(0, 60),
+      );
+    }
+  } catch {
+    /* */
   }
 }
 

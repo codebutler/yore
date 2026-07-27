@@ -299,6 +299,13 @@ next launch with no rebuild.
   pump left panes unpainted. Touches `src/09b-dispatch.wat`. Companion
   soft-hold resize seed lives in `host.js` (not patched — vendored runtime).
 
+- **`zzzzzzzzzzzzzzzzzzzz-charupperbuff-soft.patch`** (Comic Chat) — soft
+  `CharUpperBuffA` / `CharLowerBuffA` in `handle_fallback` (not in
+  `api_table.json`). ChatInitialize uppercases nick/server buffers and
+  previously `crash_unimplemented`. Touches `src/09a6-handlers-crt.wat`.
+  Companion: soft-hold posts `WM_LOGINDLG` (`WM_USER+1`) to AfxFrameOrView
+  children so first-login Connect runs without `OnActivateView` (`host.js`).
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

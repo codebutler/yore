@@ -910,6 +910,33 @@ class WineAssembly {
                   }
                   console.log('[wine] soft-hold seeded resize for sized hwnds');
                 }
+                // Comic Chat: first login is PostMessage(WM_LOGINDLG) from
+                // CPageView::OnActivateView. Soft-hold never activates the
+                // view, so ChatInitialize never runs. After layout, post
+                // WM_USER+1 (WM_LOGINDLG) to child views so the Connect /
+                // nickname dialogs can appear under the park drain.
+                const isComic = wins.some(
+                  (w) => w && /Comic Chat/i.test(w.title || ''));
+                if (isComic && ex.post_message_q) {
+                  setTimeout(() => {
+                    try {
+                      const later = self.renderer
+                        ? Object.values(self.renderer.windows) : [];
+                      let n = 0;
+                      for (const w of later) {
+                        if (!w || !w.isChild) continue;
+                        // PageView is an AfxFrameOrView child; skip listview/edit
+                        const cls = w.className || '';
+                        if (!/AfxFrameOrView/i.test(cls)) continue;
+                        ex.post_message_q(w.hwnd >>> 0, 0x401, 0, 0);
+                        n++;
+                      }
+                      console.log('[wine] soft-hold posted WM_LOGINDLG to', n, 'views');
+                    } catch (e) {
+                      console.log('[wine] soft-hold login post err', e && e.message);
+                    }
+                  }, 2000);
+                }
               } catch (e) {
                 console.log('[wine] soft-hold resize seed err', e && e.message);
               }

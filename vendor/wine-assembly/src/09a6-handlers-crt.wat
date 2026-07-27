@@ -681,6 +681,51 @@
       (then
         (call $handle_StgCreateDocfile_soft)
         (return)))
+    ;; CharUpperBuffA(lpsz, cchLength) → DWORD — 2 args. Comic Chat's
+    ;; ChatInitialize / Connect path uppercases nick/server buffers.
+    (if (i32.eq (local.get $h) (i32.const 0x005424e9))
+      (then
+        (local.set $pp (call $gl32 (i32.add (global.get $esp) (i32.const 4)))) ;; lpsz
+        (local.set $h (call $gl32 (i32.add (global.get $esp) (i32.const 8)))) ;; cch (reuse $h)
+        (if (i32.and (local.get $pp) (local.get $h))
+          (then
+            (local.set $pp (call $g2w (local.get $pp)))
+            (block $done (loop $lp
+              (br_if $done (i32.eqz (local.get $h)))
+              (local.set $api_id (i32.load8_u (local.get $pp))) ;; reuse as char
+              (if (i32.and
+                    (i32.ge_u (local.get $api_id) (i32.const 0x61))
+                    (i32.le_u (local.get $api_id) (i32.const 0x7a)))
+                (then (i32.store8 (local.get $pp)
+                        (i32.sub (local.get $api_id) (i32.const 0x20)))))
+              (local.set $pp (i32.add (local.get $pp) (i32.const 1)))
+              (local.set $h (i32.sub (local.get $h) (i32.const 1)))
+              (br $lp)))))
+        (global.set $eax (call $gl32 (i32.add (global.get $esp) (i32.const 8))))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; CharLowerBuffA(lpsz, cchLength) → DWORD — 2 args.
+    (if (i32.eq (local.get $h) (i32.const 0xcb851d62))
+      (then
+        (local.set $pp (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
+        (local.set $h (call $gl32 (i32.add (global.get $esp) (i32.const 8))))
+        (if (i32.and (local.get $pp) (local.get $h))
+          (then
+            (local.set $pp (call $g2w (local.get $pp)))
+            (block $done (loop $lp
+              (br_if $done (i32.eqz (local.get $h)))
+              (local.set $api_id (i32.load8_u (local.get $pp)))
+              (if (i32.and
+                    (i32.ge_u (local.get $api_id) (i32.const 0x41))
+                    (i32.le_u (local.get $api_id) (i32.const 0x5a)))
+                (then (i32.store8 (local.get $pp)
+                        (i32.add (local.get $api_id) (i32.const 0x20)))))
+              (local.set $pp (i32.add (local.get $pp) (i32.const 1)))
+              (local.set $h (i32.sub (local.get $h) (i32.const 1)))
+              (br $lp)))))
+        (global.set $eax (call $gl32 (i32.add (global.get $esp) (i32.const 8))))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
     ;; ── Winsock soft stubs (PuTTY GetProcAddress path) ─────────────
     ;; Args still sit on the guest stack; read them, then stdcall-clean.
     (if (call $winsock_soft_stub (local.get $h))

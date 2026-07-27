@@ -734,6 +734,10 @@
   ;; under soft-hold, so host falls back to this after forcing port text.
   ;; Marks the modal done and steers EIP to CACA0004 for teardown — same as
   ;; EndDialog + park/send_message handoff. Result is DoModal's return value.
+  (func (export "get_dlg_pump_hwnd") (result i32)
+    (global.get $dlg_pump_hwnd))
+  (func (export "get_dlg_ended") (result i32)
+    (global.get $dlg_ended))
   (func (export "force_end_dialog") (param $hwnd i32) (param $result i32) (result i32)
     ;; 0xE2170115 + hwnd + dlg_pump — diagnose soft-hold Connect OK fallback.
     (call $host_log_i32 (i32.const 0xE2170115))

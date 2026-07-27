@@ -231,6 +231,9 @@ class WineAssembly {
           if (!win || !/^Connect$/i.test(win.title || '')) return;
           const ex = self.instance && self.instance.exports;
           if (!ex || !ex.send_message || !ex.get_image_base) return;
+          console.log('[wine] Connect: dialog_loaded hwnd', hwnd >>> 0,
+            'pump', ex.get_dlg_pump_hwnd ? (ex.get_dlg_pump_hwnd() >>> 0) : -1,
+            'ended', ex.get_dlg_ended ? (ex.get_dlg_ended() | 0) : -1);
           // Controls live in WAT CONTROL_TABLE, not renderer.windows.
           const portHwnd = ex.ctrl_find_by_id
             ? (ex.ctrl_find_by_id(hwnd >>> 0, 1026) >>> 0) // IDC_PORTNUM
@@ -318,9 +321,25 @@ class WineAssembly {
                   const still = self.renderer && self.renderer.windows
                     && Object.values(self.renderer.windows).some(
                       (w) => w && /^Connect$/i.test(w.title || ''));
-                  if (!still || !ex.force_end_dialog) return;
-                  const fr = ex.force_end_dialog(hwnd >>> 0, 1) | 0;
-                  console.log('[wine] Connect: force_end_dialog →', fr);
+                  const pump = ex.get_dlg_pump_hwnd ? (ex.get_dlg_pump_hwnd() >>> 0) : -1;
+                  const ended = ex.get_dlg_ended ? (ex.get_dlg_ended() | 0) : -1;
+                  console.log('[wine] Connect: pre-force still', !!still,
+                    'hwnd', hwnd >>> 0, 'pump', pump, 'ended', ended);
+                  if (!still) return;
+                  if (ex.force_end_dialog && pump) {
+                    const fr = ex.force_end_dialog(hwnd >>> 0, 1) | 0;
+                    console.log('[wine] Connect: force_end_dialog →', fr);
+                    return;
+                  }
+                  // dlg_pump already 0 — modal state lost but host chrome remains.
+                  // Destroy the orphaned Connect frame so the session can proceed.
+                  if (self.renderer && self.renderer.destroyWindow) {
+                    self.renderer.destroyWindow(hwnd >>> 0);
+                    console.log('[wine] Connect: destroyed orphan host window', hwnd >>> 0);
+                  } else if (ex.destroy_dialog_frame) {
+                    ex.destroy_dialog_frame(hwnd >>> 0);
+                    console.log('[wine] Connect: destroy_dialog_frame', hwnd >>> 0);
+                  }
                 } catch (e3) {
                   console.log('[wine] Connect force_end err', e3 && e3.message);
                 }

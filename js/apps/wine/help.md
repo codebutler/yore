@@ -47,13 +47,13 @@ Space Cadet Pinball. Screensavers launch straight into their preview.
 
 ## Engines
 
-By default Wine uses **wine-assembly** (light Win32 interpreter, rootless
-windows). An experimental **BoxedWine** engine (real 32-bit Wine under a
-usermode x86 shim) is available for packaged demos:
+The catalog toolbar **Engine** menu chooses the backend (persisted as
+`cb.wine.engine`):
 
-- Set `localStorage["cb.wine.engine"] = "boxed"`, then run **SkiFree** from
-  the catalog (Phase 0 — framed window, Wine 6 FS, no arbitrary `.exe` yet).
-- Set it back to `"assembly"` (or clear the key) for the normal path.
+- **Assembly** (default) — wine-assembly, light Win32 interpreter, rootless
+  windows. Use this for most catalog programs and Open….
+- **BoxedWine** — real 32-bit Wine under a usermode x86 shim. Phase 0: framed
+  window, packaged demos only (**SkiFree**). No arbitrary `.exe` yet.
 
 See `docs/boxedwine-integration-report.md` for the full plan (rootless
 `winepc.drv`, vnet TCP, PCM audio).

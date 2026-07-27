@@ -60,6 +60,12 @@ export type WineEngine = "assembly" | "boxed";
 
 const ENGINE_KEY = "cb.wine.engine";
 
+/** Catalog toolbar / prefs options (value → localStorage). */
+export const WINE_ENGINE_OPTIONS: ReadonlyArray<{ value: WineEngine; label: string }> = [
+  { value: "assembly", label: "Assembly" },
+  { value: "boxed", label: "BoxedWine" },
+];
+
 export function wineEngine(): WineEngine {
   const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
   try {
@@ -70,11 +76,25 @@ export function wineEngine(): WineEngine {
 }
 
 export function setWineEngine(engine: WineEngine): void {
-  const ls = (globalThis as { localStorage?: { setItem(k: string, v: string): void } })
-    .localStorage;
+  const ls = (
+    globalThis as {
+      localStorage?: {
+        setItem(k: string, v: string): void;
+        removeItem(k: string): void;
+      };
+    }
+  ).localStorage;
   try {
-    ls?.setItem(ENGINE_KEY, engine);
+    if (engine === "assembly") ls?.removeItem(ENGINE_KEY);
+    else ls?.setItem(ENGINE_KEY, engine);
   } catch {
     /* private mode */
   }
+}
+
+/** One-line hint for the catalog status bar. */
+export function wineEngineStatus(engine: WineEngine = wineEngine()): string {
+  return engine === "boxed"
+    ? "Engine: BoxedWine — packaged demos only (SkiFree)"
+    : "Engine: Assembly — wine-assembly (default)";
 }

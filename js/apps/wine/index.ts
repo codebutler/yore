@@ -33,7 +33,13 @@ import { createBoxedWineDriver } from "./engines/boxed/boxed-driver.ts";
 import { boxedPackageForDemo } from "./engines/boxed/packages.ts";
 import type { WineDriver, WineBootInput } from "./wine-common.ts";
 import { sniffExeKind } from "./pe.ts";
-import { wineDecorations, wineEngine } from "./settings.ts";
+import {
+  wineDecorations,
+  wineEngine,
+  setWineEngine,
+  wineEngineStatus,
+  type WineEngine,
+} from "./settings.ts";
 import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
 import { installDemo, isInstalled, removeDemo, exePath, demoDlls } from "./demos-store.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
@@ -126,7 +132,7 @@ export function create() {
     const useBoxed = engine === "boxed" && !!boxedPkg;
     if (engine === "boxed" && !boxedPkg) {
       await alertDialog(
-        "BoxedWine Phase 0 only runs packaged demos (SkiFree). Set localStorage cb.wine.engine=assembly for wine-assembly, or run SkiFree from the catalog.",
+        "BoxedWine Phase 0 only runs packaged demos (SkiFree). Switch Engine back to Assembly in the Wine catalog, or run SkiFree.",
         { title: "BoxedWine" },
       );
       return;
@@ -280,8 +286,13 @@ export function create() {
     view.setRows(rows);
     const installed = rows.filter((r) => r.installed).length;
     view.setStatus(
-      `${rows.length} programs · ${installed} installed — double-click to download & run, or Open… a local .exe`,
+      `${rows.length} programs · ${installed} installed · ${wineEngineStatus()} — double-click to run, or Open…`,
     );
+  }
+
+  function onEngineChange(view: DemosViewHandle, engine: WineEngine): void {
+    setWineEngine(engine);
+    view.setStatus(wineEngineStatus(engine));
   }
 
   async function runDemo(view: DemosViewHandle, demo: WineDemo): Promise<void> {
@@ -360,6 +371,7 @@ export function create() {
           onRun: (demo) => void runDemo(viewRef!, demo),
           onRemove: (demo) => void removeDemoFlow(viewRef!, demo),
           onOpen: () => void openLocal(),
+          onEngine: (engine) => onEngineChange(viewRef!, engine),
         });
         viewRef = view;
         return view;

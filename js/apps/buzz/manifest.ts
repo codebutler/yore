@@ -20,6 +20,21 @@ export const manifest = {
   help: "js/apps/buzz/help.md",
   module: () => import("./index.ts"),
 
+  // Guest IRC + classic AIM (OSCAR) bridge — see
+  // docs/superpowers/specs/2026-07-26-buzz-irc-oscar-proxy-design.md
+  proxy: {
+    identity: "buzz",
+    listen: [
+      { port: 6667, protocol: "irc" },
+      { port: 5190, protocol: "oscar" },
+      { port: 5191, protocol: "oscar" },
+      { port: 5192, protocol: "oscar" },
+      { port: 5193, protocol: "oscar" },
+    ],
+    dns: { zone: "buzz.internal" },
+    module: () => import("../../buzz/proxy/index.ts"),
+  },
+
   // Scriptable surface — see docs/cross-app-scripting.md §7.
   verbs: {
     openIm: {

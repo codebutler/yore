@@ -27,9 +27,12 @@ import { createExecutorDriver, type ExecutorInstance } from "./executor-window.t
 import {
   executorDecorations,
   setExecutorDecorations,
+  executorPrefs,
+  setExecutorPrefs,
   MAC_DIR,
   MAC_DISKS_DIR,
   type ExecutorDecorations,
+  type ExecutorPrefs,
 } from "./settings.ts";
 
 // ── openFile: bring a classic Mac file to the Mac, then run it ──
@@ -158,15 +161,26 @@ async function bringFileToMac(entry: {
   return { placed: true, startupApp };
 }
 
-// Switch frameless ↔ framed. The mode is picked in create(), so a switch
-// is a Mac restart: quit (engine teardown) + relaunch under the new mode.
-async function switchDecorations(mode: ExecutorDecorations): Promise<void> {
-  const ok = await confirmDialog(
-    "Switching the window mode restarts the Mac. Unsaved work in Mac programs will be lost. Restart now?",
-    { title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
-  );
-  if (!ok) return;
+// Switch frameless ↔ framed. While an engine is live this is a Mac restart
+// (quit + relaunch under the new mode). With nothing running, just persist —
+// the next launch() reads executorDecorations() live.
+// Returns the mode that should show in the Settings Select (previous value
+// if the user cancels a restart confirm).
+async function switchDecorations(
+  mode: ExecutorDecorations,
+  opts?: { hasRunningEngine?: boolean },
+): Promise<ExecutorDecorations> {
+  const current = executorDecorations();
+  if (mode === current) return mode;
+  if (opts?.hasRunningEngine) {
+    const ok = await confirmDialog(
+      "Switching the window mode restarts the Mac. Unsaved work in Mac programs will be lost. Restart now?",
+      { title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
+    );
+    if (!ok) return current;
+  }
   setExecutorDecorations(mode);
+  if (!opts?.hasRunningEngine) return mode;
   await quitApp("executor");
   // quitApp resolves before the deferred teardown drops the record (it
   // waits out the window fade) — relaunching against the dying record
@@ -175,6 +189,7 @@ async function switchDecorations(mode: ExecutorDecorations): Promise<void> {
     await new Promise((r) => setTimeout(r, 100));
   }
   void openApp("executor");
+  return mode;
 }
 
 // Sanitize a launch key into an ASCII token safe for the window `group`
@@ -226,7 +241,9 @@ function createManager() {
   interface Instance {
     driver: ExecutorInstance;
   }
-  const frameless = executorDecorations() === "frameless";
+  // Read live — Settings can flip the mode while the hub is open with no
+  // engine running; a create()-time capture would ignore that until relaunch.
+  const isFrameless = (): boolean => executorDecorations() === "frameless";
   // Keyed by launch id: BROWSER_KEY for the fileless Browser instance, the
   // app's VFS path for a Filer launch (so relaunching focuses the running one
   // instead of spawning a duplicate), FRAMED_KEY for the lone framed Mac.
@@ -253,7 +270,8 @@ function createManager() {
   // get a per-app framed 640×480 window so their 1-bit BufToScrn path survives.
   // Framed (global): the single Mac screen — one instance, so any launch
   // focuses the running Mac (it can't inject a second app, the same #638
-  // in-guest limit) or cold-boots it with `startupApp`.
+  // in-guest limit) or cold-boots it with `startupApp`. Mode is read live
+  // (`isFrameless`) so a Settings flip with no engine running takes effect.
   function launch(
     key: string,
     startupApp: string | null,
@@ -261,7 +279,7 @@ function createManager() {
     appIcon: string,
     macCreator?: string | null,
   ): void {
-    if (!frameless) {
+    if (!isFrameless()) {
       const running = instances.get(FRAMED_KEY);
       if (running) running.driver.raise();
       else
@@ -368,11 +386,10 @@ function createManager() {
   }
 
   // ── The "Executor" hub window (the Start-menu launch target) ──
-  // A single window like Wine's catalog: two tabs — Installed Apps (the
-  // Browser plus every APPL in the Mac folder; a row launches that app's own
-  // instance) and the Compatibility Database — plus the window-mode toggle in
-  // the footer. The in-flight promise IS the singleton cache (CLAUDE.md's
-  // concurrency-safe hand-cache); it clears on close so the next open remounts.
+  // A single window like Wine's catalog: Installed Apps + Compatibility DB +
+  // Settings (upstream CLI shortlist + window mode). The in-flight promise
+  // IS the singleton cache (CLAUDE.md's concurrency-safe hand-cache); it
+  // clears on close so the next open remounts.
   let hubWin: Promise<{ win: unknown }> | null = null;
 
   type VfsMod = typeof import("../../vfs/index.ts");
@@ -471,7 +488,6 @@ function createManager() {
     const unsub = vfs.subscribe(MAC_DIR + "/", () => {
       void scanApps(vfs).then((a) => apps.set(a));
     });
-    const frameless = executorDecorations() === "frameless";
     const { win } = await mountToolkitWindow(
       {
         app: "executor",
@@ -486,8 +502,12 @@ function createManager() {
           apps,
           onLaunch: (a) => launch(a.key, a.startupApp, a.name, a.icon),
           compatEntries,
-          modeToggleLabel: frameless ? "Switch to Single Window…" : "Switch to Frameless Windows…",
-          onSwitchMode: () => void switchDecorations(frameless ? "framed" : "frameless"),
+          decorations: executorDecorations(),
+          prefs: executorPrefs(),
+          onPrefs: (patch: Partial<ExecutorPrefs>) => {
+            setExecutorPrefs(patch);
+          },
+          onSwitchMode: (mode) => switchDecorations(mode, { hasRunningEngine: instances.size > 0 }),
         }),
     );
     onWindowClose(win, () => {
@@ -558,7 +578,8 @@ function createManager() {
 
   return {
     // Start-menu launch opens the Executor hub (the launcher window), NOT an
-    // engine — you pick what to run from its Installed Apps tab.
+    // engine — pick what to run from Installed Apps, or tweak engine prefs
+    // under Settings.
     show(): void {
       openHub();
     },

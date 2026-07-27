@@ -472,7 +472,7 @@ their own `proxy:` blocks. Candidates:
 | **Sharing** | `js/net-fs/proxy.ts` | net-fs | 9P :564 | M8; peer export; host :564 stays local VFS |
 | **Mail** | `js/mail/proxy.ts` | ed25519 | SMTP / IMAP-ish | M8; needs identity namespace |
 
-| **Buzz** | `js/buddies/…` | ed25519 | XMPP / IRC / long-poll | presence ≠ site |
+| **Buzz** | `js/buzz/proxy/` | buzz (Nostr secp) | IRC :6667 + OSCAR :5190 | See [Buzz IRC/OSCAR design](./2026-07-26-buzz-irc-oscar-proxy-design.md); gateway-first, classic AIM |
 | **Chirp** | under chirp / feed svc | feed keys | ActivityPub / RSS | GET-friendly |
 | **Text / Paint / …** | collab gateway | invite + host key | HTTP bounce / WS later | invite URLs stay primary |
 | **Wire / Beacon** | under those apps | room keys | HTTP / WS status | ops |

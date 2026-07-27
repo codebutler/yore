@@ -1,33 +1,55 @@
 // dns.ts — resolve name-<fullkey>.<zone> / <fullkey>.pk.<zone> → AAAA.
-// No roster: the key is in the label.
+// No roster: the key is in the label. Also answers service labels under a
+// zone (irc.buzz.internal / aim.buzz.internal) as the gateway.
 
-import { toIpv6, pubkeyFromDnsLabel, normalizePubkeyHex } from "../cb6-addr.ts";
+import {
+  toIpv6,
+  pubkeyFromDnsLabel,
+  pubkeyFromSplitDnsRest,
+  normalizePubkeyHex,
+  splitPubkeyDnsLabels,
+  pubkeyHexLen,
+} from "../cb6-addr.ts";
 import { bindingForDnsZone, listProxyDnsZones } from "./registry.ts";
+
+/** Well-known service host labels under a proxy zone → gateway (not cb6). */
+const ZONE_SERVICE_LABELS = new Set(["irc", "aim", "oscar"]);
 
 /**
  * Guest-facing http URL for a key-addressed node (Settings / share sheet).
- * Form: `http://{name}-{fullkey}.{zone}/` — name is display-only; the trailing
- * 32-hex key is identity. Truncates the display name so the DNS label stays
- * ≤ 63 octets.
+ * Form: `http://{name}-{fullkey}.{zone}/` for 32-hex keys.
+ * For 64-hex (buzz): `http://{name}-{32}.{32}.{zone}/`.
  */
 export function formatProxyNodeUrl(opts: {
   hostname: string;
   pubkey: string;
   zone: string;
 }): string {
-  const key = normalizePubkeyHex(opts.pubkey);
   const zone = String(opts.zone || "")
     .trim()
     .toLowerCase()
     .replace(/\.$/, "");
   if (!zone) throw new Error("formatProxyNodeUrl: zone required");
 
+  const key = normalizePubkeyHex(opts.pubkey);
   let name = String(opts.hostname || "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-+|-+$/g, "");
+
+  if (key.length === 64) {
+    const { a, b } = splitPubkeyDnsLabels(key);
+    // First label: name-a (max 63). a is 32 → name ≤ 30.
+    const maxName = 63 - 1 - 32;
+    if (name.length > maxName) {
+      name = name.slice(0, maxName).replace(/-+$/, "");
+    }
+    if (!name) return `http://${a}.${b}.pk.${zone}/`;
+    return `http://${name}-${a}.${b}.${zone}/`;
+  }
+
   // DNS label max 63: leave room for "-" + 32-hex key.
   const maxName = 63 - 1 - 32;
   if (name.length > maxName) {
@@ -55,7 +77,8 @@ export interface AnswerProxyDnsOpts {
  * Returns undefined → caller may NXDOMAIN or forward.
  *
  * Dual-stack: A → gateway IPv4 (Host header selects the peer on :80);
- * AAAA → cb6 address for name-<key> labels, or LAN gateway for the zone apex.
+ * AAAA → cb6 address for name-<key> labels, or LAN gateway for the zone apex
+ * and service labels (irc/aim).
  */
 export function answerProxyDns(
   name: string,
@@ -71,8 +94,17 @@ export function answerProxyDns(
   const gatewayIp = opts.gatewayIp || "10.0.2.1";
   const gatewayIp6 = opts.gatewayIp6 || "fdcb:0:0:2::1";
 
-  // Zone apex → directory on the gateway (both stacks).
+  // Zone apex → directory / gateway on both stacks.
   if (n === zone) {
+    if (type === "A") return { type: "A", ip: gatewayIp, ttl: 60 };
+    if (type === "AAAA") return { type: "AAAA", ip: gatewayIp6, ttl: 60 };
+    return undefined;
+  }
+
+  const rest = n.slice(0, n.length - zone.length - 1);
+
+  // Service labels: irc.buzz.internal / aim.buzz.internal → gateway.
+  if (!rest.includes(".") && ZONE_SERVICE_LABELS.has(rest)) {
     if (type === "A") return { type: "A", ip: gatewayIp, ttl: 60 };
     if (type === "AAAA") return { type: "AAAA", ip: gatewayIp6, ttl: 60 };
     return undefined;
@@ -89,7 +121,9 @@ export function answerProxyDns(
   }
 
   try {
-    const ip = toIpv6(binding.identity, parsed.pubkey);
+    const expectLen = pubkeyHexLen(binding.identity);
+    const key = normalizePubkeyHex(parsed.pubkey, expectLen);
+    const ip = toIpv6(binding.identity, key);
     return { type: "AAAA", ip, ttl: 60 };
   } catch {
     return undefined;
@@ -124,20 +158,35 @@ export function parseProxyDnsName(
 
   const rest = n.slice(0, n.length - zone.length - 1); // strip ".$zone"
 
-  // `<fullkey>.pk.<zone>`
+  // Service labels are not key addresses.
+  if (!rest.includes(".") && ZONE_SERVICE_LABELS.has(rest)) return null;
+
+  // `…pk.<zone>` forms: `<32>.pk`, `<32>.<32>.pk`
   if (rest.endsWith(".pk")) {
-    const label = rest.slice(0, -3);
-    if (!label.includes(".")) {
-      const pubkey = pubkeyFromDnsLabel(label);
+    const withoutPk = rest.slice(0, -3);
+    if (!withoutPk.includes(".")) {
+      const pubkey = pubkeyFromDnsLabel(withoutPk);
       if (pubkey) return { zone, pubkey };
+      return null;
     }
+    const pubkey = pubkeyFromSplitDnsRest(rest);
+    if (pubkey) return { zone, pubkey };
     return null;
   }
 
-  // single label `name-<fullkey>` or bare fullkey under zone (discouraged)
-  if (rest.includes(".")) return null;
+  // Split 64-hex: `name-<32>.<32>`, `<32>.<32>`
+  if (rest.includes(".")) {
+    const pubkey = pubkeyFromSplitDnsRest(rest);
+    if (!pubkey) return null;
+    const left = rest.split(".")[0]!;
+    const m = /^(.+)-[0-9a-f]{32}$/.exec(left);
+    return { zone, pubkey, display: m?.[1] };
+  }
+
+  // single label `name-<fullkey>` or bare fullkey under zone (32-hex)
   const pubkey = pubkeyFromDnsLabel(rest);
   if (!pubkey) return null;
-  const display = rest.length > 33 ? rest.slice(0, rest.length - 33) : undefined;
+  const keyLen = pubkey.length;
+  const display = rest.length > keyLen + 1 ? rest.slice(0, rest.length - keyLen - 1) : undefined;
   return { zone, pubkey, display };
 }

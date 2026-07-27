@@ -518,8 +518,10 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .onClick(() => void onCopyNodeUrl());
 
   async function refreshNodeUrl(): Promise<void> {
+    const zones = listProxyDnsZones();
     const zone =
-      listProxyDnsZones()[0] ||
+      zones.find((z) => z === "surf.internal") ||
+      zones[0] ||
       (vstatus.get().cb6?.bindings ?? []).find((b) => b.dnsZone)?.dnsZone ||
       null;
     if (!zone) {
@@ -549,6 +551,34 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       nodeUrlHint.set("Identity unavailable.");
       console.warn("[settings-network] node url:", e);
     }
+  }
+
+  const buzzIrcUrl = signal("irc://10.0.2.1:6667");
+  const buzzAimHint = signal(
+    "AIM Host 10.0.2.1 Port 5190 — Mac AIM 4 uses login.oscar.aol.com (hijacked to gateway).",
+  );
+  const copyIrcBtn = new Button("Copy IRC")
+    .tint()
+    .nowrap()
+    .onClick(() => void onCopyText(buzzIrcUrl.get(), copyIrcBtn));
+  const copyAimBtn = new Button("Copy AIM")
+    .tint()
+    .nowrap()
+    .onClick(() => void onCopyText("10.0.2.1:5190", copyAimBtn));
+
+  async function onCopyText(text: string, btn: Button): Promise<void> {
+    if (!text) return;
+    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    try {
+      await nav.clipboard?.writeText(text);
+    } catch (e) {
+      console.warn("[settings-network] clipboard:", e);
+      return;
+    }
+    btn.text("Copied!").disabled(true);
+    setTimeout(() => {
+      btn.text(text.startsWith("irc") ? "Copy IRC" : "Copy AIM").disabled(false);
+    }, 1200);
   }
 
   async function onCopyNodeUrl(): Promise<void> {
@@ -679,7 +709,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(
       groupBox("P2P proxy")
-        .child(new Label().size(14).opacity(0.6).text("This node"))
+        .child(new Label().size(14).opacity(0.6).text("Surf (HTTP)"))
         .child(
           new Box()
             .flexRow()
@@ -688,7 +718,40 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .child(nodeUrlLabel)
             .child(copyNodeBtn.flexNone()),
         )
-        .child(new Span().size(14).color(fg(0.55)).mT(2).bindText(nodeUrlHint)),
+        .child(new Span().size(14).color(fg(0.55)).mT(2).bindText(nodeUrlHint))
+        .child(new Label().size(14).opacity(0.6).mT(10).text("Buzz IRC"))
+        .child(
+          new Box()
+            .flexRow()
+            .gap(8)
+            .items("start")
+            .child(new Span().size(16).grow().minW(0).wordBreak("break-all").bindText(buzzIrcUrl))
+            .child(copyIrcBtn.flexNone()),
+        )
+        .child(
+          new Span()
+            .size(14)
+            .color(fg(0.55))
+            .mT(2)
+            .text("Guest irssi/mIRC → irc.buzz.internal:6667 (or 10.0.2.1)."),
+        )
+        .child(new Label().size(14).opacity(0.6).mT(10).text("Buzz AIM (classic OSCAR)"))
+        .child(
+          new Box()
+            .flexRow()
+            .gap(8)
+            .items("start")
+            .child(
+              new Span()
+                .size(16)
+                .grow()
+                .minW(0)
+                .wordBreak("break-all")
+                .text("aim.buzz.internal:5190"),
+            )
+            .child(copyAimBtn.flexNone()),
+        )
+        .child(new Span().size(14).color(fg(0.55)).mT(2).bindText(buzzAimHint)),
     );
 
   // ── Internet tab (wan0 Wisp uplink) ──

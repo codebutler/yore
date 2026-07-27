@@ -22,7 +22,7 @@ test("mock backend conforms to the Backend interface", () => {
   assertBackendShape(mockBackend);
 });
 
-test("production gallery lists v86 + minivmac + qemu + tinyemu and excludes the mock backend", () => {
-  expect(GALLERY_BACKEND_IDS).toEqual(["v86", "minivmac", "qemu", "tinyemu"]);
+test("production gallery lists v86 + minivmac + basiliskii + qemu + tinyemu and excludes the mock backend", () => {
+  expect(GALLERY_BACKEND_IDS).toEqual(["v86", "minivmac", "basiliskii", "qemu", "tinyemu"]);
   expect(GALLERY_BACKEND_IDS).not.toContain("mock");
 });

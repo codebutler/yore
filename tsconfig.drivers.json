@@ -51,6 +51,7 @@
     "js/apps/machines/backends/mock.ts",
     "js/apps/machines/backends/mouse-debug.ts",
     "js/apps/machines/backends/minivmac.ts",
+    "js/apps/machines/backends/basiliskii.ts",
     "js/apps/machines/backends/qemu.ts",
     "js/apps/machines/backends/qemu-audio-bridge.ts",
     "js/apps/machines/backends/screen.ts",

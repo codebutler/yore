@@ -434,8 +434,7 @@ export function createBoxedWineDriver(
         rootZipBytes = await ensureBoxedwineRootBytes();
       } catch (err) {
         const message =
-          "BoxedWine Wine FS install failed: " +
-          (err instanceof Error ? err.message : String(err));
+          "BoxedWine Wine FS install failed: " + (err instanceof Error ? err.message : String(err));
         callbacks.onStatus(message);
         callbacks.onFailed?.(message);
         throw err instanceof Error ? err : new Error(message);

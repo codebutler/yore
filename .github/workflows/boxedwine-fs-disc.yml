@@ -8,8 +8,8 @@
 # Built by vendor/boxedwine/winepc/build-fs.sh. This workflow does NOT rebuild
 # Wine; it uploads a prebuilt zip:
 #   1. inputs.source_url, if set
-#   2. else vendor/boxedwine/Wine-11.0-winepc.zip (when present in the tree)
-#   3. else vendor/boxedwine/boxedwine.zip (legacy / transitional checkout)
+#   2. else vendor/boxedwine/Wine-11.0-winepc.zip (local/CI artifact when present)
+#   3. else vendor/boxedwine/boxedwine.zip (local override; gitignored)
 #
 # Required repo secrets: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
 # CLOUDFLARE_ACCOUNT_ID (rclone → R2; zip is ~504 MiB → S3 multipart, not
@@ -29,10 +29,6 @@ on:
         required: false
         default: "1"
         type: string
-  # Auto-publish when this workflow lands on a branch (first cutover).
-  push:
-    paths:
-      - ".github/workflows/boxedwine-fs-disc.yml"
 
 concurrency: boxedwine-fs-disc
 
@@ -43,10 +39,6 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4.2.2
-        with:
-          # Transitional: may still carry boxedwine.zip via Git LFS until the
-          # R2 cutover commit removes it. Harmless once the zip is gone.
-          lfs: true
 
       - uses: actions/setup-node@v4
         with:

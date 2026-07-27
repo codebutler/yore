@@ -340,6 +340,11 @@ next launch with no rebuild.
   Connect OK sets `dlg_ended` but never tears down. Touches `src/09b-dispatch.wat`.
   Companion: host auto-Enter on Connect after forcing port (`host.js`).
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzz-enddialog-steer-loop.patch`** (Comic Chat) —
+  after nested `send_message` hits `EndDialog`, steer EIP to `$dlg_loop_thunk`
+  (sync-msg ret leaves EIP=0). Log `0xE2170114` from `EndDialog`. Touches
+  `src/{09c3-controls,09a-handlers}.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

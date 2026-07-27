@@ -1864,6 +1864,10 @@
 
   ;; 114: EndDialog(hDlg, nResult) — end modal dialog, set result
   (func $handle_EndDialog (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; 0xE2170114 — trace Connect OK / EndDialog under soft-hold
+    (call $host_log_i32 (i32.const 0xE2170114))
+    (call $host_log_i32 (local.get $arg0))
+    (call $host_log_i32 (local.get $arg1))
     (global.set $dlg_ended (i32.const 1))
     (global.set $dlg_result (local.get $arg1))
     (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 1))

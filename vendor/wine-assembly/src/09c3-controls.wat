@@ -6472,17 +6472,22 @@
     (call $run (i32.const 1000000))
     ;; Capture wndproc result (its EAX) before restoring caller's regs.
     (local.set $result (global.get $eax))
-    ;; Modal DialogBoxParamA started inside this SendMessage (Comic Chat's
-    ;; soft-hold posts WM_LOGINDLG → ChatInitialize → DoModal). The nested
-    ;; $run yielded with EIP/ESP set up for WM_INITDIALOG + CACA0004. Do NOT
-    ;; restore the caller's regs — that orphans the dialog (EndDialog flags
-    ;; set, but the modal pump never runs, so OK never dismisses).
-    (if (i32.and
-          (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
-          (i32.eqz (global.get $dlg_ended)))
+    ;; Modal DialogBoxParamA interaction inside SendMessage:
+    ;;  - Mid-modal (dlg_pump set, not ended): keep guest EIP/ESP — nested
+    ;;    $run may have yielded into WM_INITDIALOG / CACA0004 setup.
+    ;;  - Just EndDialog'd (dlg_ended): sync_msg_ret sets EIP=0; steer to
+    ;;    $dlg_loop_thunk so CACA0004 can tear down and return dlg_ret_addr.
+    (if (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
       (then
-        (global.set $steps (i32.const 0))
-        (return (local.get $result))))
+        (if (global.get $dlg_ended)
+          (then
+            (global.set $eip (global.get $dlg_loop_thunk))
+            (global.set $esp (local.get $old_esp))
+            (global.set $steps (i32.const 0))
+            (return (local.get $result)))
+          (else
+            (global.set $steps (i32.const 0))
+            (return (local.get $result)))))
     (global.set $eip (local.get $old_eip))
     (global.set $esp (local.get $old_esp))
     (global.set $eax (local.get $old_eax))

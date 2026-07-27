@@ -217,7 +217,9 @@ export function create() {
         });
         if (wp) {
           name = "wordpad.exe";
-          bytes = wp.bytes;
+          // Copy so `bytes` stays Uint8Array<ArrayBuffer> (sibling buffers may
+          // be ArrayBufferLike under TS 6's generic Uint8Array).
+          bytes = new Uint8Array(wp.bytes);
           siblings = await ensureCompanionExes(name, siblings);
         }
       }

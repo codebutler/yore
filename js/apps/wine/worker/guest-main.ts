@@ -387,6 +387,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           run?: (steps: number) => void;
         };
         if (reparksAfterSpeechPrivmsg && parkNow && eip1 !== parkNow) {
+          console.log(
+            "[wine-sock] speech left non-park eip",
+            eip1.toString(16),
+            "— draining before re-park",
+          );
           const finishT0 = Date.now();
           let slices = 0;
           while (
@@ -404,6 +409,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             exRun.run(250000);
             slices++;
             eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+            if (slices <= 3 || slices % 20 === 0) {
+              console.log(
+                "[wine-sock] drain slice",
+                slices,
+                "eip",
+                eip1.toString(16),
+                "ms",
+                Date.now() - finishT0,
+              );
+            }
           }
           if (eip1 !== parkNow && typeof exRun.set_eip === "function") {
             exRun.set_eip(parkNow);

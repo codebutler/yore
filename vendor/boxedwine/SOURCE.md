@@ -14,22 +14,40 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 
 | File | Notes |
 |------|--------|
-| `boxedwine.js` / `boxedwine.wasm` | Emscripten ST glue + wasm (~2.2 MB) |
+| `boxedwine.js` / `boxedwine.wasm` | Emscripten ST glue + wasm (**pc rebuild** with `BOXEDWINE_PC_VNET`) |
 | `boxedwine.zip` | Stripped Wine **6.0** TinyCore FS (~35 MB) from the ST web bundle |
 | `ski32.zip` | SkiFree demo app zip (upstream web demo) |
+| `putty.zip` | PuTTY 0.60 — TCP acceptance (`-telnet 10.0.2.1`) |
 | `boxedwine-shell.js` | Upstream HTML shell (reference only — pc uses `pc-boot.js`) |
 | `pc-boot.js` | **pc-authored** embed shim: Worker-safe Module + zip load + argv |
+| `pc-net.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_vnet_*` |
+| `patches/sockets-vnet-26R1.patch` | GPL patch to `knativesocket.cpp` |
+| `build.sh` | Rebuild ST web with the vnet socket bridge (needs emsdk) |
 | `readme.txt` | Upstream web-build notes (no GL/D3D on web) |
 | `LICENSE` | GPLv2 |
 
+### TCP (pc)
+
+Stock web BoxedWine calls Emscripten `socket()` → SOCKFS/WebSocket (useless for
+telnet). We rebuild with `-DBOXEDWINE_PC_VNET` so `KNativeSocketObject` talks
+`bw_vnet_*` → SharedArrayBuffer rounds (same codec as wine-assembly
+`winsock.ts`) → main-thread `createSockServicer` → `vnet.hostConnect`.
+
+Outbound TCP only: `bind(0.0.0.0:0)` is a no-op success (Wine/PuTTY always
+binds before connect); `listen`/`accept` return `EOPNOTSUPP`. Sockopts, name
+lookups, `sendmsg`/`recvmsg`, and common ioctls (`FIONBIO`/`FIONREAD`/
+`SIOCATMARK`) are stubbed so synthetic SAB fds never hit host POSIX. Debug:
+`localStorage["cb.wine.bwNetDebug"]="1"`.
+
 Wine **11** FS is not vendored here yet — will ship as an `ensurePackage` /
 disc package when the driver stack needs it. ST Wine6 is enough for the
-GDI/DirectDraw spike (SkiFree, etc.).
+GDI/DirectDraw + TCP spike (SkiFree, PuTTY).
 
 ## Reproduce
 
 ```sh
-bash vendor/boxedwine/fetch.sh
+bash vendor/boxedwine/fetch.sh   # upstream ST artifacts (overwrites js/wasm)
+bash vendor/boxedwine/build.sh   # apply sockets-vnet patch + rebuild (needs emsdk)
 ```
 
 ## License

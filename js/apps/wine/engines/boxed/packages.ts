@@ -19,6 +19,13 @@ export const BOXED_PACKAGES: Record<string, BoxedPackage> = {
     resolution: "800x600",
     label: "SkiFree",
   },
+  /** PuTTY 0.60 — TCP acceptance demo (shell-server via hostConnect). */
+  putty: {
+    appZip: "putty.zip",
+    program: "putty.exe",
+    resolution: "800x600",
+    label: "PuTTY",
+  },
 };
 
 export function boxedPackageForDemo(demoId: string): BoxedPackage | null {

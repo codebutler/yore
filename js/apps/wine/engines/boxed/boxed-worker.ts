@@ -349,14 +349,31 @@ async function boot(msg) {
     rootZip: msg.rootZip || "boxedwine.zip",
     appZip: msg.appZip || "",
     program: msg.program || "",
+    programArgs: msg.programArgs || "",
     resolution: msg.resolution || "800x600",
     sound: !!msg.sound,
     onStatus: (m) => self.postMessage({ type: "status", message: m }),
     onLog: (m) => self.postMessage({ type: "log", message: m }),
   };
 
+  // pc-net.js (linked into boxedwine.js) reads these off Module before any
+  // guest socket syscall. netSab is optional only if the main driver omitted it.
+  self.Module = self.Module || {};
+  function applyNetHooks(mod) {
+    if (!msg.netSab || !mod) return;
+    mod.bwNetSab = msg.netSab;
+    mod.bwNetOnGo = () => self.postMessage({ type: "go", drive: "net" });
+    mod.bwNetHeartbeat = () => self.postMessage({ type: "heartbeat" });
+    // Workers have no localStorage — main thread passes bwNetDebug on boot.
+    if (msg.bwNetDebug) mod.bwNetDebug = true;
+  }
+  applyNetHooks(self.Module);
+
   self.postMessage({ type: "status", message: "Loading BoxedWine…" });
   importScripts(msg.vendorBase + "pc-boot.js");
+  // pc-boot.js assigns self.Module = { preRun, canvas, … } — re-apply net hooks
+  // after that overwrite so the js-library still sees them.
+  applyNetHooks(self.Module);
   importScripts(msg.vendorBase + "boxedwine.js");
   self.postMessage({ type: "ready" });
 }

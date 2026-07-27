@@ -144,8 +144,44 @@ Two self-inflicted stalls:
 canvas)](assets/2026-07-26-boxedwine-not-a-linux-vm/skifree-phase0.png)
 
 Phase 0 is still a framed SDL desktop (not rootless), `-nosound`, Wine6 FS with
-the expected `wineboot.exe not found` noise, packaged demos only. Phase 1 is
-still `winepc.drv` + `/dev/pcwm`, `vnet.hostConnect`, and real PCM.
+the expected `wineboot.exe not found` noise, packaged demos only. Phase 1 still
+owes `winepc.drv` + `/dev/pcwm` and real PCM — but **TCP landed** in the same
+session.
+
+## Phase 1 TCP: PuTTY → shell-server (the `EOPNOTSUPP` comedy)
+
+The seam we wanted was already written for wine-assembly: SAB rounds in
+`js/apps/wine/worker/winsock.ts` → main-thread `createSockServicer` →
+`vnet.hostConnect`. BoxedWine just needed the other end.
+
+Stock 26R1 still calls host `::socket()` (Emscripten SOCKFS / WebSocket — useless
+for telnet). We rebuilt with `-DBOXEDWINE_PC_VNET`: `KNativeSocketObject` talks
+`bw_vnet_*` via an Emscripten `--js-library` (`vendor/boxedwine/pc-net.js`), same
+SAB layout as assembly. Driver always creates a `netSab` and services
+`{type:"go", drive:"net"}`.
+
+First E2E with packaged PuTTY (`-telnet 10.0.2.1`) got a dialog:
+
+> Network error: **Operation not supported**
+
+That’s Linux `EOPNOTSUPP` / Wine `WSAEOPNOTSUPP`. The smoking gun was our own
+stub: under `BOXEDWINE_PC_VNET` we returned `-K_EOPNOTSUPP` from **`bind()`**.
+Wine/PuTTY always `bind(0.0.0.0:0)` before `connect`. Client bind is a no-op
+success now.
+
+That got `connect` to `status=0` and a shell-server session counter bump — but
+PuTTY still showed the fatal dialog. Host `::sendmsg` / `::recvfrom` / `::ioctl`
+were still running against the synthetic SAB fd (often `1`, i.e. stdout). Sticky
+`errno` turned into `EIO`; Wine’s `sendmsg` path never hit our `writeNative`.
+Stubbing **`sendmsg`/`recvmsg`/`ioctl`(`FIONBIO`/`FIONREAD`/`SIOCATMARK`)** /
+sockopts / name lookups fixed it. Data started flowing: telnet IAC, then 76
+bytes of banner.
+
+![PuTTY under BoxedWine telnet’d to pc’s shell-server at 10.0.2.1 — BusyBox
+ash](assets/2026-07-26-boxedwine-not-a-linux-vm/putty-tcp.png)
+
+Acceptance: `scripts/e2e/boxedwine-tcp.mjs`. Debug: `localStorage["cb.wine.bwNetDebug"]="1"`.
+Outbound TCP only — `listen`/`accept` stay unsupported.
 
 ## Lessons
 
@@ -156,6 +192,9 @@ still `winepc.drv` + `/dev/pcwm`, `vnet.hostConnect`, and real PCM.
 5. **Pin Wine, own the rebase** for `winepc.drv`.
 6. **Worker + OffscreenCanvas: `#canvas` must resolve, and don’t trust Worker
    rAF** — drive the ST main loop with `setTimeout` until proven otherwise.
+7. **A synthetic fd must never touch host POSIX** — stub bind/sockopt/ioctl/
+   sendmsg, not just socket/connect/send/recv. “Operation not supported” was
+   our bind stub; the silent EIO was `::sendmsg` on fd 1.
 
 Full write-up:
 [`docs/boxedwine-integration-report.md`](../docs/boxedwine-integration-report.md).

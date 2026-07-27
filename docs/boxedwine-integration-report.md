@@ -1,7 +1,7 @@
 # BoxedWine integration report — real Wine, usermode, on pc
 
 **Status:** Phase 0 spike green — SkiFree paints via Worker OffscreenCanvas
-(`cb.wine.engine=boxed`). Rootless / vnet / audio still Phase 1.
+(`cb.wine.engine=boxed`). TCP→hostConnect done; rootless / audio still Phase 1.
 **Date:** 2026-07-26 (rev 6 — Phase 0 paint fix)
 **Context:** pc’s Wine app today is [wine-assembly](https://github.com/vgrichina/wine-assembly)
 (MIT i486 PE interpreter + Win32 HLE). Compatibility is thin even for Win95-era
@@ -463,8 +463,9 @@ Ship blockers in one milestone (can sequence internally, but none are
 
 1. **`winepc.drv` MVP** — §4.4 hooks; `/dev/pcwm`; `WineRootlessHost`;
    Wine11 FS; `native` chrome; Notepad + Solitaire as separate pc windows.
-2. **Sockets → `vnet.hostConnect`** — patch Emscripten native socket path;
-   SAB servicer; LAN + wan0; watchdog-safe blocking recv; PuTTY-class TCP.
+2. **Sockets → `vnet.hostConnect`** — **done** (`BOXEDWINE_PC_VNET` rebuild,
+   `pc-net.js`, `createSockServicer`; PuTTY telnet → shell-server
+   `scripts/e2e/boxedwine-tcp.mjs`). Remaining: broader UDP/select coverage.
 3. **PCM audio bridge** — Worker→main onto `js/audio.ts`; no stock SDL
    WebAudio path in the shipping build; crackle-free acceptance demos.
 

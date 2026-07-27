@@ -8,6 +8,7 @@
 //     rootZip: string,             // e.g. "boxedwine.zip"
 //     appZip?: string,             // e.g. "ski32.zip"
 //     program?: string,            // e.g. "ski32.exe"
+//     programArgs?: string,        // e.g. "-telnet 10.0.2.1" (appended after program)
 //     resolution?: string,         // e.g. "800x600"
 //     sound?: boolean,             // default false for spike
 //     onStatus?: (msg: string) => void,
@@ -24,6 +25,7 @@
   const rootZip = boot.rootZip || "boxedwine.zip";
   const appZip = boot.appZip || "";
   const program = boot.program || "";
+  const programArgs = boot.programArgs || "";
   const resolution = boot.resolution || "800x600";
   const sound = boot.sound === true;
   const appDir = "/home/username/.wine/dosdevices/c:/files";
@@ -70,8 +72,15 @@
     params.push("-resolution", resolution);
     if (!sound) params.push("-nosound");
     params.push("/bin/wine");
-    if (program) params.push(program);
-    else {
+    if (program) {
+      params.push(program);
+      // Split on whitespace — PuTTY-style `-telnet 10.0.2.1`. No quoted
+      // paths needed for Phase 1 demos.
+      if (programArgs) {
+        const extra = String(programArgs).trim().split(/\s+/).filter(Boolean);
+        for (let i = 0; i < extra.length; i++) params.push(extra[i]);
+      }
+    } else {
       params.push("explorer", "/desktop=shell");
     }
     log("Emulator params: " + params.join(" "));
@@ -98,7 +107,9 @@
 
   // Module must exist before boxedwine.js evaluates (it does
   // `var Module = typeof Module != 'undefined' ? Module : {}`).
-  self.Module = {
+  // Merge into any pre-seeded Module (bwNetSab / bwNetOnGo from the Worker).
+  const prev = self.Module && typeof self.Module === "object" ? self.Module : {};
+  self.Module = Object.assign(prev, {
     preRun: [
       function () {
         Module.addRunDependency("pc-boxedwine-setup");
@@ -145,5 +156,5 @@
         self.postMessage({ type: "exited", code: code | 0 });
       } catch (_) {}
     },
-  };
+  });
 })();

@@ -116,6 +116,7 @@
     "js/apps/wine/view.ts",
     "js/apps/wine/wine-common.ts",
     "js/apps/wine/worker/protocol.ts",
+    "js/apps/wine/winepc-abi.ts",
     "js/apps/wine/worker/shim.ts",
     "js/apps/wine/worker/audio.ts",
     "js/apps/wine/worker/guest-main.ts",

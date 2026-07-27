@@ -103,6 +103,7 @@
     "js/apps/executor/executor-window.ts",
     "js/apps/executor/rootless-window.ts",
     "js/apps/wine/wine-worker-shell.ts",
+    "js/apps/wine/rootless-host.ts",
     "js/apps/wine/engines/boxed/boxed-driver.ts",
     "js/apps/crosshair/index.ts",
     "js/apps/matrix/index.ts",

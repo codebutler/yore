@@ -357,6 +357,52 @@ class WineAssembly {
           console.log('[wine] Connect port patch err', e && e.message);
         }
       }, 400);
+
+      // Comic Chat Chat Room List — dump controls + try Join after LIST/JOIN.
+      setTimeout(() => {
+        try {
+          const win = self.renderer && self.renderer.windows
+            ? self.renderer.windows[hwnd >>> 0] : null;
+          if (!win || !/Chat Room List/i.test(win.title || '')) return;
+          const ex = self.instance && self.instance.exports;
+          if (!ex || !ex.ctrl_find_by_id) return;
+          const dump = [];
+          for (let id = 1; id < 2000; id++) {
+            const ch = ex.ctrl_find_by_id(hwnd >>> 0, id) >>> 0;
+            if (!ch) continue;
+            const cls = ex.ctrl_get_class ? (ex.ctrl_get_class(ch) | 0) : -1;
+            const style = ex.ctrl_get_style ? (ex.ctrl_get_style(ch) >>> 0) : 0;
+            dump.push({ id, cls, style, hwnd: ch });
+          }
+          console.log('[wine] ChatRoomList: controls', JSON.stringify(dump));
+          // Prefer Join/OK buttons; also close the list after IRC JOIN so the
+          // main comic panes can show HostBot PRIVMSGs.
+          setTimeout(() => {
+            try {
+              for (const id of [1, 1001, 1014, 1000, 1011, 2]) {
+                const btn = ex.ctrl_find_by_id(hwnd >>> 0, id) >>> 0;
+                if (!btn) continue;
+                const cls = ex.ctrl_get_class ? (ex.ctrl_get_class(btn) | 0) : -1;
+                console.log('[wine] ChatRoomList: try click id', id, 'cls', cls, 'hwnd', btn);
+                if (ex.post_message_q) {
+                  ex.post_message_q(hwnd >>> 0, 0x0111, id, btn); // WM_COMMAND
+                }
+              }
+              if (ex.force_end_dialog) {
+                const r = ex.force_end_dialog(hwnd >>> 0, 1) | 0;
+                console.log('[wine] ChatRoomList: force_end_dialog', r);
+              } else if (ex.post_message_q) {
+                ex.post_message_q(hwnd >>> 0, 0x0010, 0, 0); // WM_CLOSE
+                console.log('[wine] ChatRoomList: posted WM_CLOSE');
+              }
+            } catch (e2) {
+              console.log('[wine] ChatRoomList click err', e2 && e2.message);
+            }
+          }, 2000);
+        } catch (e) {
+          console.log('[wine] ChatRoomList dump err', e && e.message);
+        }
+      }, 500);
     };
 
     h.set_window_text = (hwnd, textPtr) => {

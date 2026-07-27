@@ -57,6 +57,7 @@
     "js/apps/machines/backends/tinyemu.ts",
     "js/apps/machines/backends/v86.ts",
     "js/apps/machines/backends/v86-audio-bridge.ts",
+    "js/apps/machines/machines-window.ts",
     "js/apps/machines/screen-host.ts",
     "js/apps/mail/mail-window.ts",
     "js/apps/mines/app.ts",

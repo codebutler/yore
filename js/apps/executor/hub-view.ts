@@ -1,12 +1,15 @@
 // hub-view.ts — the "Executor" hub window: the Start-menu launch target,
 // modelled on Wine's catalog (js/apps/wine/catalog-view.ts). ONE window with
-// two tabs:
+// three tabs:
 //   • Installed Apps — the launchable Mac software: the Browser (always) plus
 //     every classic application in /Home/Library/Mac. Clicking a row spawns
 //     that app's OWN engine instance with its OWN taskbar entry (the
 //     per-instance model, docs/executor-per-instance-plan.md) — the hub is a
 //     launcher, not an engine.
 //   • Compatibility Database — embeds the ARDI compat view (compat-view.ts).
+//   • Settings — upstream Executor CLI shortlist (appearance / system /
+//     applzone / refresh / sticky / sound) plus the frameless↔framed window
+//     mode. Prefs persist immediately; engines pick them up on next boot.
 //
 // Pure toolkit UI (no DOM): the app list is a reactive signal and launching
 // is a callback, both supplied by index.ts (which owns the manager + VFS).
@@ -18,19 +21,31 @@ import {
   Para,
   Icon,
   Img,
-  Button,
   ListRow,
   TabbedPane,
   StatusBar,
+  FormRow,
+  Select,
+  Checkbox,
+  Panel,
   each,
   signal,
   fg,
+  bgWindow,
   type Widget,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { buildCompatView } from "./compat-view.ts";
 import type { CompatEntry } from "./compat-store.ts";
+import {
+  APPLZONE_OPTIONS,
+  REFRESH_OPTIONS,
+  SYSTEM_OPTIONS,
+  type ExecutorAppearance,
+  type ExecutorDecorations,
+  type ExecutorPrefs,
+} from "./settings.ts";
 
 // One launchable row. `key` dedups a running instance (the Browser's fixed key
 // or the app's VFS path); `startupApp` is the VFS path for a real app, null
@@ -46,11 +61,15 @@ export interface ExecutorHubOpts {
   apps: ReadSignal<HubApp[]>;
   onLaunch: (app: HubApp) => void;
   compatEntries: CompatEntry[];
-  /** Label for the window-mode toggle in the footer + its action. Frameless
-   *  ↔ framed is a system-wide Executor preference (restarts the Mac), so it
-   *  lives here — not the everyday launch flow. */
-  modeToggleLabel: string;
-  onSwitchMode: () => void;
+  /** Current window-mode + engine prefs (read once at mount; the Settings
+   *  tab writes through the callbacks below). */
+  decorations: ExecutorDecorations;
+  prefs: ExecutorPrefs;
+  onPrefs: (patch: Partial<ExecutorPrefs>) => void;
+  /** Persist frameless↔framed (and restart running engines). Resolves to the
+   *  mode that should show in the Select — equal to the request on success,
+   *  or the previous mode if the user cancels a restart confirm. */
+  onSwitchMode: (mode: ExecutorDecorations) => Promise<ExecutorDecorations>;
 }
 
 export interface ExecutorHubHandle {
@@ -63,6 +82,121 @@ function appGlyph(icon: string): Widget {
     : new Icon(icon.replace(/^px-/, "")).size(22);
 }
 
+function section(icon: string, title: string, body: Box): Panel {
+  return new Panel()
+    .gap(0)
+    .padX(0)
+    .padY(0)
+    .border(fg(0.15))
+    .rounded(3)
+    .clip()
+    .bg(bgWindow())
+    .headerBand([new Icon(icon).w(16).h(16), new Label().text(title).weight(700)])
+    .child(body);
+}
+
+function buildSettingsPane(opts: ExecutorHubOpts): Box {
+  const LABEL_W = 130;
+  const prefs = { ...opts.prefs };
+  const modeSig = signal<ExecutorDecorations>(opts.decorations);
+
+  const modeSelect = new Select([
+    { value: "frameless", label: "Frameless (Platinum windows)" },
+    { value: "framed", label: "Single window (640×480)" },
+  ])
+    .grow()
+    .bindValue(modeSig)
+    .onChange((v) => {
+      void opts.onSwitchMode(v as ExecutorDecorations).then((applied) => modeSig.set(applied));
+    });
+
+  const appearanceSelect = new Select([
+    { value: "mac", label: "Mac (System 7)" },
+    { value: "windows", label: "Windows (blue title bars)" },
+  ])
+    .grow()
+    .value(prefs.appearance)
+    .onChange((v) => {
+      prefs.appearance = v as ExecutorAppearance;
+      opts.onPrefs({ appearance: prefs.appearance });
+    });
+
+  const systemSelect = new Select(SYSTEM_OPTIONS)
+    .grow()
+    .value(prefs.system)
+    .onChange((v) => {
+      prefs.system = v;
+      opts.onPrefs({ system: v });
+    });
+
+  const applzoneSelect = new Select(APPLZONE_OPTIONS)
+    .grow()
+    .value(prefs.applzone ?? "")
+    .onChange((v) => {
+      prefs.applzone = v || null;
+      opts.onPrefs({ applzone: prefs.applzone });
+    });
+
+  const refreshSelect = new Select(REFRESH_OPTIONS)
+    .grow()
+    .value(prefs.refresh != null ? String(prefs.refresh) : "")
+    .onChange((v) => {
+      prefs.refresh = v ? Number(v) : null;
+      opts.onPrefs({ refresh: prefs.refresh });
+    });
+
+  const stickyCheck = new Checkbox("Sticky menus").checked(prefs.stickyMenus).onChange((on) => {
+    prefs.stickyMenus = on;
+    opts.onPrefs({ stickyMenus: on });
+  });
+
+  const soundCheck = new Checkbox("Sound").checked(prefs.sound).onChange((on) => {
+    prefs.sound = on;
+    opts.onPrefs({ sound: on });
+  });
+
+  const desktopBody = new Box()
+    .flexCol()
+    .gap(8)
+    .padX(10)
+    .padY(8)
+    .child(new FormRow("Window mode", modeSelect, { labelWidth: LABEL_W }))
+    .child(
+      new Para("Switching window mode restarts any running Mac.").m(0).size(12).color(fg(0.55)),
+    );
+
+  const engineBody = new Box()
+    .flexCol()
+    .gap(8)
+    .padX(10)
+    .padY(8)
+    .child(new FormRow("Appearance", appearanceSelect, { labelWidth: LABEL_W }))
+    .child(new FormRow("System version", systemSelect, { labelWidth: LABEL_W }))
+    .child(new FormRow("App memory", applzoneSelect, { labelWidth: LABEL_W }))
+    .child(new FormRow("Screen refresh", refreshSelect, { labelWidth: LABEL_W }))
+    .child(new FormRow("", stickyCheck, { labelWidth: LABEL_W }))
+    .child(new FormRow("", soundCheck, { labelWidth: LABEL_W }));
+
+  return new Box()
+    .flexCol()
+    .grow()
+    .minW(0)
+    .minH(0)
+    .scrollY()
+    .gap(10)
+    .p(10)
+    .child(section("monitor", "Desktop", desktopBody))
+    .child(section("cpu", "Engine", engineBody))
+    .child(
+      new Para(
+        "Engine settings apply the next time you launch a Mac app from Installed Apps (or double-click one in your files).",
+      )
+        .m(0)
+        .size(12)
+        .color(fg(0.55)),
+    );
+}
+
 export function buildExecutorHubView(
   chrome: WindowChrome,
   opts: ExecutorHubOpts,
@@ -72,6 +206,7 @@ export function buildExecutorHubView(
     [
       { value: "apps", label: "Installed Apps" },
       { value: "compat", label: "Compatibility Database" },
+      { value: "settings", label: "Settings" },
     ],
     current,
   );
@@ -101,11 +236,13 @@ export function buildExecutorHubView(
   // ── Compatibility Database: the existing compat view (a placeable Box) ──
   const compatPane = buildCompatView(opts.compatEntries).root.grow();
 
-  tabs.pane("apps", appsPane).pane("compat", compatPane);
+  // ── Settings: upstream CLI shortlist + window mode ──
+  const settingsPane = buildSettingsPane(opts).grow();
 
-  // Footer: the frameless↔framed toggle (a system-wide Executor preference).
+  tabs.pane("apps", appsPane).pane("compat", compatPane).pane("settings", settingsPane);
+
   const footer = new StatusBar().child(
-    new Button(opts.modeToggleLabel).tint().onClick(() => opts.onSwitchMode()),
+    new Label().text("Settings apply on next Mac launch").size(12).color(fg(0.55)),
   );
 
   const root = new Window(chrome)
@@ -114,6 +251,7 @@ export function buildExecutorHubView(
     .child(tabs)
     .child(appsPane)
     .child(compatPane)
+    .child(settingsPane)
     .child(footer);
   return { root };
 }

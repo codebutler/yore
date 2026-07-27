@@ -7420,9 +7420,10 @@
   )
 
   ;; 605: GetClipBox(hdc, lpRect) → regionType — 2 args stdcall
-  ;; Host returns device client size; convert the RECT to logical via DPtoLP
-  ;; so MM_TWIPS views (Comic Chat PageView) see Y-up twips. Otherwise
-  ;; `if (page.top < clip.bottom) break` fires and no panels ever draw.
+  ;; Return device client size. DPtoLP here let Comic Chat PageView enter
+  ;; OnDraw but then hang/assert under ExitProcess-park (wingdix); keep
+  ;; device units so Go To stays stable. Pane geometry fill still sizes the
+  ;; splitter chrome; panel blit under MM_TWIPS is a follow-up.
   (func $handle_GetClipBox (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $sz i32)
     (local $wa i32)
@@ -7434,8 +7435,6 @@
       (i32.and (local.get $sz) (i32.const 0xFFFF)))      ;; right = width
     (i32.store offset=12 (local.get $wa)
       (i32.shr_u (local.get $sz) (i32.const 16)))        ;; bottom = height
-    ;; RECT is two POINTs — DPtoLP both corners into logical space.
-    (drop (call $host_gdi_dp_to_lp (local.get $arg0) (local.get $wa) (i32.const 2)))
     (global.set $eax (i32.const 2))  ;; SIMPLEREGION
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )

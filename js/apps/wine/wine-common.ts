@@ -48,6 +48,9 @@ export interface WineCallbacks {
   /** The first guest window appeared and adopted the primary window — index.ts
    *  closes the progress dialog and reveals this (until-now hidden) window. */
   onAdopted: () => void;
+  /** Boot failed before a usable guest window — close progress, tear down the
+   *  runner window, and surface `message` (alert). Optional for older callers. */
+  onFailed?: (message: string) => void;
   setTitle: (title: string) => void;
   /** The primary cb-window element (set by index.ts right after mount). */
   getPrimaryWin: () => unknown;

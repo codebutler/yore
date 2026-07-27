@@ -304,17 +304,23 @@ export function createBoxedWineDriver(
         // Watchdog feed for long blocking recv — no-op for now (no hang detector).
       } else if (msg.type === "fatal") {
         running = false;
-        callbacks.onStatus("Fatal: " + msg.message);
-        void import("../../../../dialog.ts").then(({ alertDialog }) =>
-          alertDialog(String(msg.message || "BoxedWine crashed"), { title: "BoxedWine" }),
-        );
+        const message = String(msg.message || "BoxedWine crashed");
+        callbacks.onStatus("Fatal: " + message);
+        if (callbacks.onFailed) callbacks.onFailed(message);
+        else {
+          void import("../../../../dialog.ts").then(({ alertDialog }) =>
+            alertDialog(message, { title: "BoxedWine" }),
+          );
+        }
       } else if (msg.type === "exited") {
         running = false;
       }
     };
     worker.onerror = (e) => {
       running = false;
-      callbacks.onStatus("Worker error: " + (e.message || "unknown"));
+      const message = "Worker error: " + (e.message || "unknown");
+      callbacks.onStatus(message);
+      callbacks.onFailed?.(message);
     };
 
     // PCM bridge is the shipping audio path — enable guest sound by default.

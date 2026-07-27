@@ -208,6 +208,17 @@ export function create() {
               loading?.close();
               loading = null;
             },
+            onFailed: (message: string) => {
+              loading?.close();
+              loading = null;
+              try {
+                instRef?.driver.teardown();
+              } catch {
+                /* ignore */
+              }
+              if (winRef) destroyWindowGroup(winRef);
+              void alertDialog(message, { title: useBoxed ? "BoxedWine" : "Wine" });
+            },
             setTitle: (t: string) => chrome.setTitle(t),
             getPrimaryWin: () => winRef,
           };

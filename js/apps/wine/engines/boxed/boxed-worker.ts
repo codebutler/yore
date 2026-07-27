@@ -429,14 +429,67 @@ async function boot(msg) {
   // importScripts(boxedwine.js) returns in ~1s; SkiFree needs ~15–25s more of
   // ST wine init — posting ready immediately left users staring at a blank
   // canvas while the progress dialog had already closed.
+  //
+  // Some titles (Write / WordPad under Wine6 ST) never log Showing Window and
+  // leave a black canvas if we "ready" on a blind timeout — fail instead.
   let readySent = false;
+  let failed = false;
+  let showingWindow = false;
+  let launchStartedAt = 0;
+  let launchProg = String(msg.program || "").trim() || "program";
+  let launchTick = null;
+
+  const clearLaunchTick = () => {
+    if (launchTick != null) {
+      self.clearInterval(launchTick);
+      launchTick = null;
+    }
+  };
+
   const sendReady = (why) => {
-    if (readySent) return;
+    if (readySent || failed) return;
     readySent = true;
+    clearLaunchTick();
+    self.clearTimeout(readyFallback);
     self.postMessage({ type: "status", message: "Ready" });
     self.postMessage({ type: "ready", why: why || "show" });
   };
-  const readyFallback = self.setTimeout(() => sendReady("timeout"), 60000);
+
+  const sendFail = (message) => {
+    if (readySent || failed) return;
+    failed = true;
+    clearLaunchTick();
+    self.clearTimeout(readyFallback);
+    self.postMessage({ type: "status", message: message });
+    self.postMessage({ type: "fatal", message });
+  };
+
+  // Heartbeat so "Launching…" doesn't look wedged during the quiet ST stretch.
+  const startLaunchTick = () => {
+    launchStartedAt = Date.now();
+    clearLaunchTick();
+    launchTick = self.setInterval(() => {
+      if (readySent || failed || showingWindow) return;
+      const sec = Math.round((Date.now() - launchStartedAt) / 1000);
+      self.postMessage({
+        type: "status",
+        message: "Launching " + launchProg + "… (" + sec + "s — Wine is still starting)",
+      });
+    }, 4000);
+  };
+
+  // No Showing Window → don't open a black framed window.
+  const readyFallback = self.setTimeout(() => {
+    if (showingWindow) sendReady("timeout-after-show");
+    else {
+      sendFail(
+        "“" +
+          launchProg +
+          "” didn’t open a window under BoxedWine (no display after 45s). " +
+          "Try Engine → Assembly, or a different program (SkiFree / Notepad work).",
+      );
+    }
+  }, 45000);
 
   self.BoxedWineBoot = {
     canvas,
@@ -453,23 +506,23 @@ async function boot(msg) {
       const t = String(m || "");
       self.postMessage({ type: "log", message: t });
       // Promote real BoxedWine milestones only (no invented stages). The long
-      // quiet stretch after Launching is emulator work — leave that line up
-      // until ready (don't flash Showing/Painting).
+      // quiet stretch after Launching is emulator work — heartbeat updates the
+      // dialog so it doesn't look frozen.
       let status = "";
       if (/^Loaded .+ in \d+ ms/i.test(t) || /^Mounted .+ in \d+ ms/i.test(t)) {
         status = t.trim();
       } else if (/^Starting \.\.\./i.test(t)) {
         status = "Starting…";
       } else if (/^Launching\b/i.test(t)) {
-        const prog = String(msg.program || "").trim();
-        status = prog ? "Launching " + prog + "…" : "Launching…";
+        launchProg = String(msg.program || "").trim() || "program";
+        status = "Launching " + launchProg + "…";
+        startLaunchTick();
       } else if (/Showing Window/i.test(t)) {
         // knativescreenSDL — first emulated display. Keep Launching status;
         // settle so first frames land before we un-minimize.
-        self.setTimeout(() => {
-          self.clearTimeout(readyFallback);
-          sendReady("showing-window");
-        }, 3000);
+        showingWindow = true;
+        clearLaunchTick();
+        self.setTimeout(() => sendReady("showing-window"), 3000);
         return;
       }
       if (status) self.postMessage({ type: "status", message: status });

@@ -283,6 +283,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let sockClient: SyncSockClient | null = null;
   /** WSAAsyncSelect interest: fd → {hwnd, msg, events}. */
   const asyncSelect = new Map<number, { hwnd: number; msg: number; events: number }>();
+  /** Set when sock_recv sees a speech PRIVMSG during sync FD dispatch — AddLine
+   *  leaves a non-park "modal" EIP; re-park only then (never after NOTICE/JOIN). */
+  let reparksAfterSpeechPrivmsg = false;
 
   /** Gateway/LAN dials that finish via connectLocalService (no ash/Wisp spawn). */
   function isFastLocalDial(host: string): boolean {
@@ -374,16 +377,22 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         }
         let eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
         const parkNow = ex.get_exit_park_thunk ? (ex.get_exit_park_thunk() >>> 0) : 0;
-        // Comic Chat soft-hold: nested SendMessage may keep a non-park EIP
-        // (wnd_send_message treats any EIP change as "modal pump"). AddLine /
-        // ShowSay does that — force the yield thunk so later FD_READ/paint
-        // still have a live park loop.
+        // AddLine/ShowSay leave a non-park "modal" EIP so later FD_READ/paint
+        // never drain under ExitProcess-park. Re-park ONLY after a speech
+        // PRIVMSG — forcing park after NOTICE/JOIN aborts mid-handler and
+        // hangs the next CIUserJoin (seen as sync FD with no "done").
         const exSet = ex as WineExports & { set_eip?: (eip: number) => void };
-        if (parkNow && eip1 !== parkNow && typeof exSet.set_eip === "function") {
+        if (
+          reparksAfterSpeechPrivmsg &&
+          parkNow &&
+          eip1 !== parkNow &&
+          typeof exSet.set_eip === "function"
+        ) {
           exSet.set_eip(parkNow);
           eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : parkNow;
-          console.log("[wine-sock] re-parked after sync FD", eip1.toString(16));
+          console.log("[wine-sock] re-parked after speech PRIVMSG", eip1.toString(16));
         }
+        reparksAfterSpeechPrivmsg = false;
         console.log(
           "[wine-sock] sync FD notify done",
           fd,
@@ -797,6 +806,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           .replace(/\n/g, "\\n");
         if (sockDbg() || /PRIVMSG|JOIN|353|366/i.test(preview)) {
           console.log("[wine-sock] recv", fd, status, JSON.stringify(preview));
+        }
+        // Speech PRIVMSG (not `# Appears as` / other `#` controls) → AddLine.
+        if (/PRIVMSG/i.test(preview) && !/#\s*Appears as/i.test(preview) && !/PRIVMSG[^:]*:\s*#/.test(preview)) {
+          reparksAfterSpeechPrivmsg = true;
         }
       } catch {
         if (sockDbg()) console.log("[wine-sock] recv", fd, status);
@@ -1337,7 +1350,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-114`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-115`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1352,7 +1365,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-114";
+        const sourceVersion = "pc-comic-chat-115";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

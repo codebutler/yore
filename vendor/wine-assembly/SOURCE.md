@@ -276,6 +276,12 @@ next launch with no rebuild.
   post queue so splitter `RecalcLayout` runs without AfxWinMain's pump.
   Touches `src/{09a-handlers,09b-dispatch}.wat`.
 
+- **`zzzzzzzzzzzzzzzz-unionrect.patch`** (Comic Chat) — implement
+  `UnionRect` (bounding-box of two RECTs). MFC splitter RecalcLayout hits
+  it while the ExitProcess park drains queued `WM_SIZE`s; the old
+  `crash_unimplemented` tore down the WASM module mid-layout. Touches
+  `src/09a-handlers.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

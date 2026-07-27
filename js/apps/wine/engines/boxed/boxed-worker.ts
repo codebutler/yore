@@ -4,7 +4,7 @@
 // thread. Phase 0: framed single OffscreenCanvas (SkiFree / Wine6 FS).
 //
 // Protocol:
-//   → { type:"boot", canvas, vendorBase, rootZip, appZip?, program?, resolution?, sound? }
+//   → { type:"boot", canvas, vendorBase, rootZip, rootZipBytes?, appZip?, program?, … }
 //   → { type:"input", ev:"mouse"|"key", … }  (SDL inject — see ScummVM/Executor)
 //   → { type:"quit" }
 //   ← { type:"status"|"ready"|"log"|"fatal"|"exited"|"go"|"heartbeat" }
@@ -495,12 +495,14 @@ async function boot(msg) {
     canvas,
     vendorBase: msg.vendorBase,
     rootZip: msg.rootZip || "boxedwine.zip",
+    rootZipBytes: msg.rootZipBytes || null,
     appZip: msg.appZip || "",
     appZipBytes: msg.appZipBytes || null,
     program: msg.program || "",
     programArgs: msg.programArgs || "",
     resolution: msg.resolution || "800x600",
     sound: !!msg.sound,
+    wineDebug: msg.wineDebug,
     onStatus: (m) => self.postMessage({ type: "status", message: m }),
     onLog: (m) => {
       const t = String(m || "");
@@ -542,7 +544,16 @@ async function boot(msg) {
     }
     if (msg.wmSab) {
       mod.bwWmSab = msg.wmSab;
-      mod.bwWmOnGo = () => self.postMessage({ type: "go", drive: "wm" });
+      mod.bwWmOnGo = () => {
+        // Wine11 + winepc never logs SDL "Showing Window" — first /dev/pcwm
+        // write means the guest graphics driver is up (CREATE/POS/…).
+        if (!showingWindow) {
+          showingWindow = true;
+          clearLaunchTick();
+          self.setTimeout(() => sendReady("pcwm-write"), 1500);
+        }
+        self.postMessage({ type: "go", drive: "wm" });
+      };
       mod.bwWmHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwWmDebug) mod.bwWmDebug = true;
     }
@@ -552,8 +563,17 @@ async function boot(msg) {
       mod.bwAudioHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwAudioDebug) mod.bwAudioDebug = true;
     }
-    // Phase 2 mount hint (overlay path) — logged for FS work; SyncVfs later.
+    // Phase 2 SyncVfs SABs — ready for a guest pcvfs / Wine drive map.
+    if (msg.hostSab) {
+      mod.bwHostSab = msg.hostSab;
+      mod.bwHostOnGo = () => self.postMessage({ type: "go", drive: "z" });
+    }
+    if (msg.overlaySab) {
+      mod.bwOverlaySab = msg.overlaySab;
+      mod.bwOverlayOnGo = () => self.postMessage({ type: "go", drive: "overlay" });
+    }
     if (msg.overlayHost) mod.bwOverlayHost = msg.overlayHost;
+    if (msg.zDriveHost) mod.bwZDriveHost = msg.zDriveHost;
   }
   applyPcHooks(self.Module);
 

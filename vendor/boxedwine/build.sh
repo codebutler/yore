@@ -3,6 +3,7 @@
 #   BOXEDWINE_PC_VNET  — sockets → vnet.hostConnect (pc-net.js)
 #   BOXEDWINE_PC_WM    — /dev/pcwm → WineRootlessHost (pc-wm.js)
 #   BOXEDWINE_PC_AUDIO — OSS /dev/dsp → js/audio.ts (pc-audio.js)
+# Rootless pixels come from guest winepc.drv (Wine 11 FS zip), not an X11 bridge.
 # Requires emsdk on PATH (emcc). Pins source to 26R1.0 + patches.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -18,16 +19,20 @@ git checkout -- \
   source/kernel/knativesocket.cpp \
   source/sdl/startupArgs.cpp \
   platform/sdl/kdspaudio.cpp \
+  platform/sdl/knativesystem.cpp \
+  platform/sdl/knativescreenSDL.cpp \
   project/emscripten/makefile
 rm -f include/devpcwm.h source/kernel/devs/devpcwm.cpp
+rm -f include/pcwm_emit.h source/kernel/pcwm_emit.cpp
 git apply "$ROOT/patches/sockets-vnet-26R1.patch"
 git apply "$ROOT/patches/pcwm-26R1.patch"
 git apply "$ROOT/patches/pcaudio-26R1.patch"
+# /dev/pcwm reassembly (guest write() is page-split ~4KB) — overwrite patch stub.
+cp "$ROOT/devs/devpcwm.cpp" source/kernel/devs/devpcwm.cpp
 cp "$ROOT/pc-net.js" project/emscripten/pc-net.js
 cp "$ROOT/pc-wm.js" project/emscripten/pc-wm.js
 cp "$ROOT/pc-audio.js" project/emscripten/pc-audio.js
-# makefile flags (idempotent). kernel/devs/*.cpp is already in SOURCES via
-# $(wildcard …/source/kernel/**/*.cpp) — no source-list edit needed.
+# makefile flags (idempotent).
 mf=project/emscripten/makefile
 grep -q BOXEDWINE_PC_VNET "$mf" || sed -i \
   -e 's/CPPFLAGS ?= -O3 /CPPFLAGS ?= -O3 -DBOXEDWINE_PC_VNET /' \

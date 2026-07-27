@@ -1282,6 +1282,29 @@ export function createWineWorkerDriver(
         void copyText(m.text);
         clipHostSent = normalizeNewlines(m.text);
         break;
+      case "debug-frame": {
+        // #region agent log
+        try {
+          let bin = "";
+          const u8 = m.png;
+          const chunk = 0x8000;
+          for (let i = 0; i < u8.length; i += chunk) {
+            bin += String.fromCharCode(...u8.subarray(i, i + chunk));
+          }
+          const b64 = btoa(bin);
+          (
+            window as unknown as { __cbWineDebugFrame?: { hwnd: number; b64: string } }
+          ).__cbWineDebugFrame = {
+            hwnd: m.hwnd,
+            b64,
+          };
+          console.log("[wine-shell] debug-frame stored", (m.hwnd >>> 0).toString(16), u8.length);
+        } catch (e) {
+          console.warn("[wine-shell] debug-frame store fail", e);
+        }
+        // #endregion
+        break;
+      }
       case "exited":
         onExited(m);
         break;

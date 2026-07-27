@@ -6,10 +6,9 @@ session: https://cursor.com/agents/bc-2782efa6-903b-45d9-b850-ee9e296c19ed
 pr: https://github.com/codebutler/pc/pull/785
 tags: [wine, comic-chat, win32, ole, mfc, wasm, irc, buzz]
 summary: >
-  Microsoft Comic Chat 1.0-pre under Wine Assembly, connected to pc’s
-  internal Buzz IRC (#lobby): Connect → Chat Room List → Go To, with a
-  live room screenshot — even while real MM_TWIPS PageView OnDraw still
-  hangs the ExitProcess park.
+  Microsoft Comic Chat 1.0-pre under Wine Assembly on Buzz IRC (#lobby).
+  After Phase-B BitBlt present finally fired, panels were still solid
+  black — FillRect/Ellipse never LP→DPed under MM_TWIPS while BitBlt did.
 ---
 
 # Comic Chat under Wine Assembly
@@ -90,9 +89,36 @@ Geometry fill worked; content still looked dead white:
 - SysListView32 CreateWindow → class 18, pane fill after Go To, member seed
 - Live room against Buzz IRC `#lobby`
 
-What’s still fake: the comic **characters/panels** — guest PageView OnDraw
-is gated off because it hangs. The beige `#lobby` card is host GDI, not
-ComicArt.
+## Present fired. Panels were still black.
+
+Phase-B `alloc_window_dc` finally made mode-6 BitBlt call `repaint()` —
+`[wine-blt] present mode 6 153 x 153 hwnd 1000a`. Playwright still showed
+solid lavender for a while (screenshot before the OffscreenCanvas frame
+landed), then a **perfect black square** where the comic panel should be.
+
+Instrumentation settled it in one run:
+
+- Source memDC / DIB was `sameCanvas: true` on the lobby top-level back
+  buffer at `(ox,oy)=(5,43)` — not the wrong surface.
+- `src` stats: `avg [0,0,0]`, `nearWhite: 0` — the retained panel was
+  empty black, not missing present.
+- A worker `convertToBlob` dump matched the window once the compositor
+  had painted: chrome + HostBot + a 153² black blob.
+
+BitBlt had grown real `MM_TWIPS` LP→DP months of patches ago. **FillRect,
+Rectangle, Ellipse, Polygon, LineTo, Arc, and IntersectClipRect had not.**
+PageView OnDraw fills the 154² DIB with twip extents (`0,0`→`2300,-2300`);
+canvas `fillRect` with a negative height walks *off* the bitmap, then
+BitBlt dutifully SRCCOPYs the still-black device rect to the window.
+
+![Before: solid black panel after present](assets/comic-chat-black-panel/before-black-panel.png)
+
+![After: YOU SHOULDA BEEN THERE STARRING](assets/comic-chat-black-panel/after-panels.png)
+
+One helper (`_mapRectLogical` / `_mapPtLogical`) on those primitives and
+the probe flipped to white + content (`nearWhite: 18975`, sample
+`[255,255,255,255]`). The panel text is guest ComicArt path drawing, not
+a host placeholder.
 
 ## Lessons
 
@@ -106,7 +132,12 @@ ComicArt.
    PageView `WM_PAINT` after Go To looked right and wedged park. Geometry
    + selective paint (and host placeholder) was the stable cut.
 5. **Instrument before stacking workarounds.** The blank member pane was
-   “never class 18,” not “IRC didn’t join.”
+   “never class 18,” not “IRC didn’t join.” The black panel was “FillRect
+   never mapped,” not “present still broken.”
+6. **Partial map-mode support is a footgun.** BitBlt/StretchBlt/TextOut
+   under MM_TWIPS with FillRect still in device space looks exactly like
+   a compositor bug.
 
-PuTTY taught us dialogs and winsock. Comic Chat is teaching us MFC documents,
-splitters, and MM_TWIPS — and we finally have a room that answers.
+PuTTY taught us dialogs and winsock. Comic Chat taught us MFC documents,
+splitters, and that every GDI call has to speak the same coordinate
+language — or the blit presents a perfect black lie.

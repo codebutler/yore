@@ -395,6 +395,14 @@ export interface ExitedMessage {
   sawWindow: boolean;
 }
 
+/** OffscreenCanvas PNG dump (blank-present debug; gated in guest-main). */
+export interface DebugFrameMessage {
+  type: "debug-frame";
+  hwnd: number;
+  /** PNG bytes of the transferred view OffscreenCanvas. */
+  png: Uint8Array;
+}
+
 /** Boot failed before the program could run. */
 export interface FatalMessage {
   type: "fatal";
@@ -476,6 +484,7 @@ export type WorkerToMain =
   | StorageSetMessage
   | OpenUrlMessage
   | ExitedMessage
+  | DebugFrameMessage
   | FatalMessage
   | ShutdownDoneMessage
   | ClipboardCopyMessage

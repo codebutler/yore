@@ -465,6 +465,14 @@ next launch with no rebuild.
   (previous present sat after SRCCOPY `return 1` and gated on legacy
   `_isWindowDC`, so panels stayed blank white). Touches `lib/host-imports.js`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-mm-twips-primitives.patch`** (Comic Chat) —
+  Apply the same LP→DP (+ `_unbakeOrg`) path BitBlt already uses to
+  `FillRect` / `Rectangle` / `Ellipse` / `Polygon` / `LineTo` / `Arc` /
+  `IntersectClipRect`. PageView OnDraw paints the retained panel under
+  `MM_TWIPS` (Y-up twip extents); without mapping, fills landed off the
+  154² DIB (solid black SRCCOPY) while BitBlt still presented the empty
+  panel. Touches `lib/host-imports.js` (cache bump `pc-comic-chat-170`).
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-soft-de-seh-cap.patch`** (Comic Chat) —
   All `#DE` paths soft-DIV0 (mem/8/16/overflow too) so UpdateBars cannot
   `raise_exception` mid-OnDraw; SEH frame/scope walk caps (`0xE21700E2`/

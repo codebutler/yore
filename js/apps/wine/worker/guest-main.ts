@@ -98,6 +98,7 @@ interface GuestWin {
   wasm?: { exports: WineExports } | null;
   wasmMemory?: unknown;
   _backCanvas?: OffscreenCanvas;
+  _backCtx?: OffscreenCanvasRenderingContext2D;
   _dxFrameLayer?: { canvas: OffscreenCanvas } | null;
 }
 
@@ -302,17 +303,19 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
    * already mid-smash. Called from heartbeats / host_yield.
    */
   function clampComicChatStrncpy(): void {
-    const ex = exports() as (WineExports & {
-      get_eip?: () => number;
-      get_esp?: () => number;
-      get_ecx?: () => number;
-      get_image_base?: () => number;
-      set_ecx?: (v: number) => void;
-      set_eip?: (n: number) => void;
-      set_eax?: (v: number) => void;
-    }) | null;
+    const ex = exports() as
+      | (WineExports & {
+          get_eip?: () => number;
+          get_esp?: () => number;
+          get_ecx?: () => number;
+          get_image_base?: () => number;
+          set_ecx?: (v: number) => void;
+          set_eip?: (n: number) => void;
+          set_eax?: (v: number) => void;
+        })
+      | null;
     if (!ex?.get_eip || !wine?.memory) return;
-    const base = ex.get_image_base ? (ex.get_image_base() >>> 0) : 0;
+    const base = ex.get_image_base ? ex.get_image_base() >>> 0 : 0;
     if (!base) return;
     const eip = ex.get_eip() >>> 0;
     const fnLo = (base + 0x5afd0) >>> 0;
@@ -333,10 +336,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         wine.memory &&
         typeof ex.set_eip === "function"
       ) {
-        const ebp = (ex as { get_ebp: () => number }).get_ebp() >>> 0;
+        const ebp = (ex as unknown as { get_ebp: () => number }).get_ebp() >>> 0;
         const gBase =
           typeof (ex as { get_guest_base?: () => number }).get_guest_base === "function"
-            ? ((ex as { get_guest_base: () => number }).get_guest_base() >>> 0)
+            ? (ex as { get_guest_base: () => number }).get_guest_base() >>> 0
             : 0x12000;
         const ebpWa = (ebp - base + gBase) >>> 0;
         const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
@@ -385,16 +388,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     if (eip < fnLo || eip >= fnHi) return;
     if (typeof ex.get_ecx !== "function" || typeof ex.set_ecx !== "function") return;
     try {
-      const esp = ex.get_esp ? (ex.get_esp() >>> 0) : 0;
+      const esp = ex.get_esp ? ex.get_esp() >>> 0 : 0;
       const edi =
         typeof (ex as { get_edi?: () => number }).get_edi === "function"
-          ? ((ex as { get_edi: () => number }).get_edi() >>> 0)
+          ? (ex as unknown as { get_edi: () => number }).get_edi() >>> 0
           : 0;
       let use = 0;
       let dv: DataView | null = null;
       const gBase =
         typeof (ex as { get_guest_base?: () => number }).get_guest_base === "function"
-          ? ((ex as { get_guest_base: () => number }).get_guest_base() >>> 0)
+          ? (ex as { get_guest_base: () => number }).get_guest_base() >>> 0
           : 0x12000;
       if (esp && wine.memory) {
         const wa = (esp - base + gBase) >>> 0;
@@ -405,7 +408,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       }
       // Size arg: esp+0xc at entry; after push edi/esi/ebx → esp+0x18.
       if (dv) {
-        const afterPushes = eip >= ((base + 0x5afdb) >>> 0);
+        const afterPushes = eip >= (base + 0x5afdb) >>> 0;
         const sizeOff = use + (afterPushes ? 0x18 : 0xc);
         const size = dv.getUint32(sizeOff, true);
         if (size > MAX) {
@@ -414,7 +417,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           dv.setUint32(sizeOff, MAX, true);
           // Always try to clamp caller's [ebp-8] when ebp is a SplitHeight-like frame.
           if (typeof (ex as { get_ebp?: () => number }).get_ebp === "function") {
-            const ebp = (ex as { get_ebp: () => number }).get_ebp() >>> 0;
+            const ebp = (ex as unknown as { get_ebp: () => number }).get_ebp() >>> 0;
             const ebpWa = (ebp - base + gBase) >>> 0;
             const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
             if (ebpUse >= 8 && ebpUse < wine.memory.buffer.byteLength) {
@@ -454,10 +457,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         const retOff = use + (afterPushes ? 0xc : 0);
         const ret = dv.getUint32(retOff, true);
         if (
-          (ret === ((base + 0x3c7fe) >>> 0) || ret === ((base + 0x3ca77) >>> 0)) &&
+          (ret === (base + 0x3c7fe) >>> 0 || ret === (base + 0x3ca77) >>> 0) &&
           typeof (ex as { get_ebp?: () => number }).get_ebp === "function"
         ) {
-          const ebp = (ex as { get_ebp: () => number }).get_ebp() >>> 0;
+          const ebp = (ex as unknown as { get_ebp: () => number }).get_ebp() >>> 0;
           const ebpWa = (ebp - base + gBase) >>> 0;
           const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
           if (ebpUse >= 0x20 && ebpUse + 4 < wine.memory.buffer.byteLength) {
@@ -487,12 +490,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
                 if (ecxNow > MAX) ex.set_ecx(safe);
               }
               if (strncpyClampLogs++ < 16) {
-                console.warn(
-                  "[wine-sock] clamp SplitHeight nToCopy",
-                  nToCopy,
-                  "→",
-                  safe,
-                );
+                console.warn("[wine-sock] clamp SplitHeight nToCopy", nToCopy, "→", safe);
               }
             }
           }
@@ -534,9 +532,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         }
         if (edi < 0x10000 && typeof ex.set_eip === "function") {
           const park =
-            typeof (ex as { get_exit_park_thunk?: () => number }).get_exit_park_thunk ===
-            "function"
-              ? ((ex as { get_exit_park_thunk: () => number }).get_exit_park_thunk() >>> 0)
+            typeof (ex as { get_exit_park_thunk?: () => number }).get_exit_park_thunk === "function"
+              ? (ex as unknown as { get_exit_park_thunk: () => number }).get_exit_park_thunk() >>> 0
               : 0;
           if (park) {
             console.warn("[wine-sock] CRT strncpy bad EDI — park", park.toString(16));
@@ -578,18 +575,20 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         return;
       }
     }
-    const ex = exports() as (WineExports & {
-      send_message?: (hwnd: number, msg: number, wParam: number, lParam: number) => number;
-      get_exit_park_thunk?: () => number;
-      get_eip?: () => number;
-    }) | null;
+    const ex = exports() as
+      | (WineExports & {
+          send_message?: (hwnd: number, msg: number, wParam: number, lParam: number) => number;
+          get_exit_park_thunk?: () => number;
+          get_eip?: () => number;
+        })
+      | null;
     if (!ex?.post_message_q) return;
     // lParam = (error << 16) | FD_*  (WSAGETSELECTEVENT / WSAGETSELECTERROR)
     const lParam = ((err & 0xffff) << 16) | (event & 0xffff);
-    const park = ex.get_exit_park_thunk ? (ex.get_exit_park_thunk() >>> 0) : 0;
-    const eip = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+    const park = ex.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
+    const eip = ex.get_eip ? ex.get_eip() >>> 0 : 0;
     const atPark = !!(park && eip === park);
-    const qBefore = ex.get_post_queue_count ? (ex.get_post_queue_count() >>> 0) : -1;
+    const qBefore = ex.get_post_queue_count ? ex.get_post_queue_count() >>> 0 : -1;
     // Comic Chat soft-hold: after Chat Room List closes there is no MFC
     // DoModal pump — only ExitProcess-park. Posted FD_READ can sit behind a
     // full 64-slot queue (or never drain before the next edge). Sync-dispatch
@@ -609,7 +608,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         qBefore,
       );
       try {
-        const eip0 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+        const eip0 = ex.get_eip ? ex.get_eip() >>> 0 : 0;
         const t0 = Date.now();
         // Heartbeat while sync-dispatching: HostBot Join/Say can run for
         // seconds inside one SendMessage; without this the shell watchdog
@@ -618,7 +617,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           try {
             clampComicChatStrncpy();
             post({ type: "heartbeat" });
-            const eip = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+            const eip = ex.get_eip ? ex.get_eip() >>> 0 : 0;
             if (Date.now() - t0 > 800) {
               console.log(
                 "[wine-sock] sync FD still running",
@@ -640,8 +639,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         } finally {
           clearInterval(beat);
         }
-        let eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
-        const parkNow = ex.get_exit_park_thunk ? (ex.get_exit_park_thunk() >>> 0) : 0;
+        let eip1 = ex.get_eip ? ex.get_eip() >>> 0 : 0;
+        const parkNow = ex.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
         // AddLine → OnUpdate → UpdateWindow nests OnDraw inside this sync FD.
         // Blind set_eip(park) aborts mid-OnDraw (no mode-6 BitBlt; next paint
         // wedges). Finish the nested guest work with run() first, then park
@@ -656,7 +655,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           get_image_base?: () => number;
         };
         if (reparksAfterSpeechPrivmsg && parkNow && eip1 !== parkNow) {
-          const imgBase = exRun.get_image_base ? (exRun.get_image_base() >>> 0) : 0x400000;
+          const imgBase = exRun.get_image_base ? exRun.get_image_base() >>> 0 : 0x400000;
           // chat.exe CRT strncpy zero-pad loop (image+0x5b0b9). A corrupt
           // count spins here for billions of iters — clamp ECX to finish.
           const strncpyPadEip = (imgBase + 0x5b0b9) >>> 0;
@@ -672,79 +671,79 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             if (typeof exRun.set_eip === "function") exRun.set_eip(parkNow);
             eip1 = parkNow;
           } else {
-          console.log(
-            "[wine-sock] speech left non-park eip",
-            eip1.toString(16),
-            "— draining before re-park",
-          );
-          const finishT0 = Date.now();
-          let slices = 0;
-          let clamped = false;
-          while (
-            eip1 &&
-            eip1 !== parkNow &&
-            typeof exRun.run === "function" &&
-            slices < 120 &&
-            Date.now() - finishT0 < 12000
-          ) {
-            try {
-              post({ type: "heartbeat" });
-            } catch {
-              /* */
-            }
-            if (eip1 === strncpyPadEip && typeof exRun.get_ecx === "function") {
-              const ecx = exRun.get_ecx() >>> 0;
-              const edi = exRun.get_edi ? (exRun.get_edi() >>> 0) : 0;
-              if (ecx > 0x100000 && typeof exRun.set_ecx === "function") {
-                console.warn(
-                  "[wine-sock] clamp CRT strncpy pad ecx",
-                  ecx,
-                  "edi",
-                  edi.toString(16),
+            console.log(
+              "[wine-sock] speech left non-park eip",
+              eip1.toString(16),
+              "— draining before re-park",
+            );
+            const finishT0 = Date.now();
+            let slices = 0;
+            let clamped = false;
+            while (
+              eip1 &&
+              eip1 !== parkNow &&
+              typeof exRun.run === "function" &&
+              slices < 120 &&
+              Date.now() - finishT0 < 12000
+            ) {
+              try {
+                post({ type: "heartbeat" });
+              } catch {
+                /* */
+              }
+              if (eip1 === strncpyPadEip && typeof exRun.get_ecx === "function") {
+                const ecx = exRun.get_ecx() >>> 0;
+                const edi = exRun.get_edi ? exRun.get_edi() >>> 0 : 0;
+                if (ecx > 0x100000 && typeof exRun.set_ecx === "function") {
+                  console.warn(
+                    "[wine-sock] clamp CRT strncpy pad ecx",
+                    ecx,
+                    "edi",
+                    edi.toString(16),
+                  );
+                  // dec ecx; jnz — ecx=0 wraps to 0xFFFFFFFF and never exits.
+                  // Leave one iteration so the loop falls through to the epilogue.
+                  exRun.set_ecx(1);
+                  clamped = true;
+                }
+              }
+              exRun.run(250000);
+              slices++;
+              eip1 = ex.get_eip ? ex.get_eip() >>> 0 : 0;
+              if (slices <= 3 || slices % 20 === 0 || clamped) {
+                console.log(
+                  "[wine-sock] drain slice",
+                  slices,
+                  "eip",
+                  eip1.toString(16),
+                  "ms",
+                  Date.now() - finishT0,
+                  clamped ? "clamped" : "",
                 );
-                // dec ecx; jnz — ecx=0 wraps to 0xFFFFFFFF and never exits.
-                // Leave one iteration so the loop falls through to the epilogue.
-                exRun.set_ecx(1);
-                clamped = true;
+                clamped = false;
               }
             }
-            exRun.run(250000);
-            slices++;
-            eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
-            if (slices <= 3 || slices % 20 === 0 || clamped) {
+            if (eip1 !== parkNow && typeof exRun.set_eip === "function") {
+              exRun.set_eip(parkNow);
+              eip1 = ex.get_eip ? ex.get_eip() >>> 0 : parkNow;
               console.log(
-                "[wine-sock] drain slice",
-                slices,
-                "eip",
+                "[wine-sock] re-parked after speech PRIVMSG (forced)",
                 eip1.toString(16),
+                "slices",
+                slices,
                 "ms",
                 Date.now() - finishT0,
-                clamped ? "clamped" : "",
               );
-              clamped = false;
+            } else {
+              console.log(
+                "[wine-sock] re-parked after speech PRIVMSG",
+                eip1.toString(16),
+                "slices",
+                slices,
+                "ms",
+                Date.now() - finishT0,
+              );
             }
-          }
-          if (eip1 !== parkNow && typeof exRun.set_eip === "function") {
-            exRun.set_eip(parkNow);
-            eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : parkNow;
-            console.log(
-              "[wine-sock] re-parked after speech PRIVMSG (forced)",
-              eip1.toString(16),
-              "slices",
-              slices,
-              "ms",
-              Date.now() - finishT0,
-            );
-          } else {
-            console.log(
-              "[wine-sock] re-parked after speech PRIVMSG",
-              eip1.toString(16),
-              "slices",
-              slices,
-              "ms",
-              Date.now() - finishT0,
-            );
-          }
           } // eipLooksGuest drain
         }
         reparksAfterSpeechPrivmsg = false;
@@ -794,18 +793,26 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         ) {
           gCap._ccPaintChunkCap = 800;
           (gCap as { _ccPaintChunkBase?: number })._ccPaintChunkBase =
-            ((globalThis as { _ccPaintChunks?: number })._ccPaintChunks || 0);
+            (globalThis as { _ccPaintChunks?: number })._ccPaintChunks || 0;
           (gCap as { _ccPaintCapLogged?: number })._ccPaintCapLogged = 0;
           try {
-            const sendMsg = (ex as WineExports & {
-              send_message: (h: number, m: number, w: number, l: number) => number;
-              host_invalidate_hwnd?: (h: number) => void;
-            }).send_message;
+            const sendMsg = (
+              ex as WineExports & {
+                send_message: (h: number, m: number, w: number, l: number) => number;
+                host_invalidate_hwnd?: (h: number) => void;
+              }
+            ).send_message;
             const invHwnd = (ex as WineExports & { host_invalidate_hwnd?: (h: number) => void })
               .host_invalidate_hwnd;
             const wins = Object.values(
-              (renderer as { windows?: Record<string, { hwnd?: number; className?: string; w?: number; h?: number; isChild?: boolean }> })
-                .windows || {},
+              (
+                renderer as {
+                  windows?: Record<
+                    string,
+                    { hwnd?: number; className?: string; w?: number; h?: number; isChild?: boolean }
+                  >;
+                }
+              ).windows || {},
             );
             const pageViews = wins
               .filter(
@@ -816,7 +823,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
                   (w.w || 0) >= 160 &&
                   (w.h || 0) >= 80,
               )
-              .sort((a, b) => (b.w! * b.h!) - (a.w! * a.h!));
+              .sort((a, b) => b.w! * b.h! - a.w! * a.h!);
             for (const pv of pageViews.slice(0, 2)) {
               const hw = (pv.hwnd || 0) >>> 0;
               if (!hw) continue;
@@ -834,7 +841,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
                 console.log("[wine-sock] sync PageView WM_PAINT after SAY", hw, `${pv.w}x${pv.h}`);
                 sendMsg(hw, 0x000f, 0, 0);
                 // Finish nested OnDraw if it left park — short budget.
-                let eipP = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+                let eipP = ex.get_eip ? ex.get_eip() >>> 0 : 0;
                 while (
                   parkNow &&
                   eipP &&
@@ -845,7 +852,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
                 ) {
                   exRun.run(50000);
                   slices++;
-                  eipP = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+                  eipP = ex.get_eip ? ex.get_eip() >>> 0 : 0;
                 }
                 if (parkNow && eipP !== parkNow && typeof exRun.set_eip === "function") {
                   exRun.set_eip(parkNow);
@@ -1214,7 +1221,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // the nick (→ CIUserJoin peer path, puiSelf null, waf.avb).
         const nickSent = previewRaw.match(/^NICK\s+([^\s\r\n]+)/i);
         if (nickSent?.[1]) {
-          comicIrcNick = nickSent[1].replace(/[^\w\[\]\\`^{|}-]/g, "").slice(0, 32);
+          comicIrcNick = nickSent[1].replace(/[^\w[\]\\`^{|}-]/g, "").slice(0, 32);
           if (comicIrcNick) console.log("[wine-sock] tracked NICK", JSON.stringify(comicIrcNick));
         }
         if (/^LIST\b/i.test(previewRaw) && sockClient) {
@@ -1248,11 +1255,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
                 `:buzz.internal 366 ${nick} ${chan} :End of /NAMES list.\r\n`,
             );
             const injectWhenParked = (attempts: number, bytes: Uint8Array, tag: string) => {
-              const ex = exports() as (WineExports & {
-                get_exit_park_thunk?: () => number;
-                get_eip?: () => number;
-                set_eip?: (eip: number) => void;
-              }) | null;
+              const ex = exports() as
+                | (WineExports & {
+                    get_exit_park_thunk?: () => number;
+                    get_eip?: () => number;
+                    set_eip?: (eip: number) => void;
+                  })
+                | null;
               const park = ex?.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
               const eip = ex?.get_eip ? ex.get_eip() >>> 0 : 0;
               if (park && eip && eip !== park && typeof ex?.set_eip === "function") {
@@ -1310,10 +1319,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // Worker has no localStorage — sockDbg() alone stays dark.
       try {
         const full = new TextDecoder().decode(bytes);
-        const preview = full
-          .slice(0, 160)
-          .replace(/\r/g, "\\r")
-          .replace(/\n/g, "\\n");
+        const preview = full.slice(0, 160).replace(/\r/g, "\\r").replace(/\n/g, "\\n");
         if (sockDbg() || /PRIVMSG|JOIN|353|366/i.test(full)) {
           console.log("[wine-sock] recv", fd, status, JSON.stringify(preview));
         }
@@ -1340,20 +1346,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             const g = globalThis as typeof globalThis & { __comicPanesFilled?: boolean };
             if (!g.__comicPanesFilled && attempts < 80) {
               if (attempts === 0 || attempts % 10 === 0) {
-                console.log(
-                  "[wine-sock] waiting for pane fill before cooked SAY",
-                  "try",
-                  attempts,
-                );
+                console.log("[wine-sock] waiting for pane fill before cooked SAY", "try", attempts);
               }
               setTimeout(() => injectCookedSay(attempts + 1), 250);
               return;
             }
-            const ex = exports() as (WineExports & {
-              get_exit_park_thunk?: () => number;
-              get_eip?: () => number;
-              set_eip?: (eip: number) => void;
-            }) | null;
+            const ex = exports() as
+              | (WineExports & {
+                  get_exit_park_thunk?: () => number;
+                  get_eip?: () => number;
+                  set_eip?: (eip: number) => void;
+                })
+              | null;
             const park = ex?.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
             const eip = ex?.get_eip ? ex.get_eip() >>> 0 : 0;
             if (park && eip !== park && typeof ex?.set_eip === "function") {
@@ -1535,6 +1539,53 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       .filter((w) => w.visible && !w.isChild && w.w > 0 && w.h > 0)
       .sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
 
+    // #region agent log
+    // Comic Chat blank-present: count non-white on each top-level back-canvas
+    // and the cropped view blit (H2 wrong region / H3 Offscreen surface).
+    const composePxDbg = (): boolean => {
+      try {
+        const g = globalThis as unknown as {
+          _ccGotBlt6?: boolean;
+          _ccComposeDbg?: number;
+          _ccPresentDbg?: boolean;
+        };
+        if (g._ccPresentDbg === false) return false;
+        if (!g._ccGotBlt6) return false;
+        const n = (g._ccComposeDbg ?? 0) + 1;
+        g._ccComposeDbg = n;
+        return n <= 8;
+      } catch {
+        return false;
+      }
+    };
+    const countNw = (
+      ctx2d: OffscreenCanvasRenderingContext2D,
+      x: number,
+      y: number,
+      cw: number,
+      ch: number,
+    ) => {
+      try {
+        const d = ctx2d.getImageData(x, y, Math.max(1, cw), Math.max(1, ch)).data;
+        let nw = 0,
+          nearWhite = 0,
+          a0 = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3]! < 16) {
+            a0++;
+            continue;
+          }
+          if (d[i]! >= 250 && d[i + 1]! >= 250 && d[i + 2]! >= 250) nearWhite++;
+          else nw++;
+        }
+        return { nw, nearWhite, a0, n: (d.length / 4) | 0, sample: [d[0], d[1], d[2], d[3]] };
+      } catch (e) {
+        return { err: String((e as Error)?.message || e) };
+      }
+    };
+    const doComposePx = composePxDbg();
+    // #endregion
+
     const live = new Set<number>(wins.map((w) => w.hwnd));
     for (const win of wins) {
       r._syncWindowStyle(win);
@@ -1644,6 +1695,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       r.wasmMemory = win.wasmMemory || wine?.memory;
       r.drawWindow(win);
       if (win._backCanvas) {
+        // #region agent log
+        let backStats: unknown = null;
+        let viewStats: unknown = null;
+        if (doComposePx && win._backCtx) {
+          backStats = {
+            full: countNw(win._backCtx, 0, 0, win._backCanvas.width, win._backCanvas.height),
+            crop: countNw(win._backCtx, crop.x, crop.y, crop.w, crop.h),
+          };
+        }
+        // #endregion
         view.ctx.imageSmoothingEnabled = false;
         view.ctx.drawImage(win._backCanvas, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
         if (win._dxFrameLayer?.canvas) {
@@ -1659,6 +1720,47 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             crop.h,
           );
         }
+        // #region agent log
+        if (doComposePx) {
+          viewStats = countNw(view.ctx, 0, 0, crop.w, crop.h);
+          console.log(
+            "[wine-compose] present-blit",
+            JSON.stringify({
+              hypothesisId: "H2-H3",
+              hwnd: (win.hwnd >>> 0).toString(16),
+              title: win.title || "",
+              winWH: `${win.w}x${win.h}`,
+              backWH: `${win._backCanvas.width}x${win._backCanvas.height}`,
+              crop: { x: crop.x, y: crop.y, w: crop.w, h: crop.h },
+              viewWH: view.canvas ? `${view.canvas.width}x${view.canvas.height}` : null,
+              destRect: { x: 0, y: 0, w: crop.w, h: crop.h },
+              back: backStats,
+              viewAfter: viewStats,
+              hasViewCanvas: !!view.canvas,
+            }),
+          );
+          // One PNG dump of the lobby view after mode-6 present (H3).
+          const g = globalThis as unknown as { _ccDumpPng?: boolean; _ccGotBlt6?: boolean };
+          if (!g._ccDumpPng && g._ccGotBlt6 && view.canvas && /lobby/i.test(win.title || "")) {
+            g._ccDumpPng = true;
+            const hwndDump = win.hwnd;
+            const cnv = view.canvas;
+            void cnv
+              .convertToBlob({ type: "image/png" })
+              .then(async (blob) => {
+                const buf = new Uint8Array(await blob.arrayBuffer());
+                console.log(
+                  "[wine-compose] debug-frame png",
+                  buf.length,
+                  "hwnd",
+                  (hwndDump >>> 0).toString(16),
+                );
+                post({ type: "debug-frame", hwnd: hwndDump, png: buf }, [buf.buffer]);
+              })
+              .catch((e) => console.warn("[wine-compose] debug-frame fail", e));
+          }
+        }
+        // #endregion
       }
     }
 
@@ -1910,7 +2012,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-167`));
+      ws.importScripts(
+        ...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-170`),
+      );
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1925,7 +2029,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-167";
+        const sourceVersion = "pc-comic-chat-170";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

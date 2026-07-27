@@ -236,11 +236,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         refreshNicks();
         const slug = slugFromChannel(chan);
         const names = [
-          ...new Set([
-            nick,
-            ...ircChannelNicks(slug),
-            ...[...nickMap.values()].map((e) => e.nick),
-          ]),
+          ...new Set([nick, ...ircChannelNicks(slug), ...[...nickMap.values()].map((e) => e.nick)]),
         ];
         numeric("353", ["=", chan, names.join(" ")]);
         numeric("366", [chan || "*", "End of /NAMES list."]);

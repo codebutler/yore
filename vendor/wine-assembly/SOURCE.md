@@ -458,6 +458,13 @@ next launch with no rebuild.
   unitWidth. Touches `host.js`, `lib/host-imports.js`.
 
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-blt-present-phaseb-dc.patch`** (Comic Chat) —
+  Treat Phase-B `alloc_window_dc` handles (`0x300001+`) as window DCs in
+  BitBlt/StretchBlt (`_isWindowDcAny`), and sync-`repaint()` on the SRCCOPY
+  early-return path so MM_TWIPS panel blits composite to the wine view
+  (previous present sat after SRCCOPY `return 1` and gated on legacy
+  `_isWindowDC`, so panels stayed blank white). Touches `lib/host-imports.js`.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-soft-de-seh-cap.patch`** (Comic Chat) —
   All `#DE` paths soft-DIV0 (mem/8/16/overflow too) so UpdateBars cannot
   `raise_exception` mid-OnDraw; SEH frame/scope walk caps (`0xE21700E2`/

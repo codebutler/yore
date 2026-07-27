@@ -320,16 +320,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     const padLo = (base + 0x5b0b7) >>> 0;
     const epi = (base + 0x5b0c6) >>> 0; // mov eax,[esp+10]; pops; ret
     const MAX = 4096;
-    // SplitHeight @0x43c7c7 stores nToCopy before malloc/strncpy — clamp early
-    // so we never allocate megabytes from an underflowed end - m_str.
+    // SplitHeight @0x43c7c7 stores nToCopy before malloc/strncpy. Underflowed
+    // end-m_str (~0xFFxxxxxx) or maxLines<=0 makes strncpy hang / smash the
+    // heap — abort the split (return NULL) instead of trying to "fix" the copy.
     const splitStore = (base + 0x3c7c7) >>> 0;
     const splitCall = (base + 0x3c7f9) >>> 0;
+    const splitRetNull = (base + 0x3c75e) >>> 0; // xor eax,eax; jmp epilogue
+    const splitMaxLinesStore = (base + 0x3c748) >>> 0;
     try {
       if (
-        eip >= splitStore &&
-        eip <= splitCall &&
         typeof (ex as { get_ebp?: () => number }).get_ebp === "function" &&
-        wine.memory
+        wine.memory &&
+        typeof ex.set_eip === "function"
       ) {
         const ebp = (ex as { get_ebp: () => number }).get_ebp() >>> 0;
         const gBase =
@@ -340,34 +342,39 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
         if (ebpUse >= 0x20 && ebpUse + 4 < wine.memory.buffer.byteLength) {
           const dvEarly = new DataView(wine.memory.buffer);
-          const localOff = ebpUse - 8;
-          const nToCopy = dvEarly.getUint32(localOff, true);
-          if (nToCopy > MAX) {
-            let safe = 256;
-            try {
-              const thisPtr = dvEarly.getUint32(ebpUse - 0x20, true);
-              const thisWa = (thisPtr - base + gBase) >>> 0;
-              const thisUse = thisWa < wine.memory.buffer.byteLength ? thisWa : thisPtr;
-              const mStr = dvEarly.getUint32(thisUse + 0x10, true);
-              const strWa = (mStr - base + gBase) >>> 0;
-              const strUse = strWa < wine.memory.buffer.byteLength ? strWa : mStr;
-              const mem = new Uint8Array(wine.memory.buffer);
-              let len = 0;
-              while (len < MAX && strUse + len < mem.length && mem[strUse + len]) len++;
-              safe = len;
-            } catch {
-              /* */
+          // After idiv → [ebp-0x1c] = maxLines. <=0 → starts[maxLines-1] OOB.
+          if (eip >= splitMaxLinesStore && eip < splitStore) {
+            const maxLines = dvEarly.getInt32(ebpUse - 0x1c, true);
+            if (maxLines <= 0) {
+              ex.set_eip(splitRetNull);
+              if (strncpyClampLogs++ < 16) {
+                console.warn(
+                  "[wine-sock] SplitHeight maxLines<=0 → return NULL",
+                  maxLines,
+                  "eip",
+                  eip.toString(16),
+                );
+              }
+              return;
             }
-            dvEarly.setUint32(localOff, safe, true);
-            if (strncpyClampLogs++ < 16) {
-              console.warn(
-                "[wine-sock] clamp SplitHeight nToCopy (pre-strncpy)",
-                nToCopy,
-                "→",
-                safe,
-                "eip",
-                eip.toString(16),
-              );
+          }
+          if (eip >= splitStore && eip <= splitCall) {
+            const localOff = ebpUse - 8;
+            const nToCopy = dvEarly.getUint32(localOff, true);
+            const nSigned = dvEarly.getInt32(localOff, true);
+            if (nToCopy > MAX || nSigned < 0) {
+              ex.set_eip(splitRetNull);
+              if (strncpyClampLogs++ < 16) {
+                console.warn(
+                  "[wine-sock] SplitHeight bad nToCopy → return NULL",
+                  nToCopy,
+                  "signed",
+                  nSigned,
+                  "eip",
+                  eip.toString(16),
+                );
+              }
+              return;
             }
           }
         }
@@ -612,19 +619,21 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             clampComicChatStrncpy();
             post({ type: "heartbeat" });
             const eip = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
-            console.log(
-              "[wine-sock] sync FD still running",
-              fd,
-              event,
-              "ms",
-              Date.now() - t0,
-              "eip",
-              eip.toString(16),
-            );
+            if (Date.now() - t0 > 800) {
+              console.log(
+                "[wine-sock] sync FD still running",
+                fd,
+                event,
+                "ms",
+                Date.now() - t0,
+                "eip",
+                eip.toString(16),
+              );
+            }
           } catch {
             /* */
           }
-        }, 500);
+        }, 50);
         let ret = 0;
         try {
           ret = ex.send_message(reg.hwnd, reg.msg, fd, lParam);
@@ -1205,13 +1214,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         if (sockDbg() || /PRIVMSG|JOIN|353|366/i.test(full)) {
           console.log("[wine-sock] recv", fd, status, JSON.stringify(preview));
         }
-        // Scan the FULL buffer — combined JOIN+353+PRIVMSG puts speech past 160.
-        // Control comments are `PRIVMSG … :#…`; cooked say is `:(#G…)` (paren first).
-        if (
-          /PRIVMSG/i.test(full) &&
-          !/#\s*Appears as/i.test(full) &&
-          !/PRIVMSG[^:\r\n]*:\s*#/i.test(full)
-        ) {
+        // Real IRC speech only — Buzz NOTICE prose contains the word "PRIVMSG"
+        // and must not arm speech re-park. Control comments are `:#…`; cooked
+        // say is `:(#G…)` (paren before hash).
+        if (/(?:^|[\r\n]):\S+!\S+@\S+\s+PRIVMSG\s+\S+\s+:(?!#)/i.test(full)) {
           reparksAfterSpeechPrivmsg = true;
         }
         // 353/AddToMembersList often SEH-aborts OnReceive before a bundled
@@ -1782,7 +1788,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-137`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-138`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1797,7 +1803,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-137";
+        const sourceVersion = "pc-comic-chat-138";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

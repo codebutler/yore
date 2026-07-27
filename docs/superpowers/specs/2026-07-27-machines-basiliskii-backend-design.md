@@ -59,7 +59,7 @@ not an option.
 |---|---|---|
 | `BasiliskII.js` + `BasiliskII.wasm` | ~1.7 MB wasm + ~156 KB glue | Vendor under `vendor/basiliskii/`. Import Infinite Mac's committed emscripten output at a pinned SHA; `build.sh` documents the Docker rebuild (`mihaip/macemu` `_embootstrap.sh` → `_emconfigure.sh` → `make`). |
 | `Quadra-650.rom` | 1 MB | Vendor (from Infinite Mac `src/Data/`, same redistribution posture as Mini vMac's ROM). |
-| System 7.5 HD (`.dsk`) | **40 MB** | **Disc package** `mac-system75` via `ensureDisc` — too large to treat like Mini vMac's 1.5 MB floppy. Engine+ROM stay in `vendor/`; the HD is content. If 7.5 fails to boot cleanly, use System 7.0 HD (same size) and rename the gallery profile. |
+| System 7.5 HD (`.dsk`) | **40 MB** | **Vendored** under `vendor/basiliskii/` (same offline posture as Mini vMac; repo already carries larger QEMU blobs). A later `ensureDisc("mac-system75")` move is fine. |
 | Prefs template | ~1 KB | Generate at boot (see below); seed from Infinite Mac's `BasiliskIIPrefs.txt`. |
 
 v1 profile: **System 7.5** on a Quadra 650 ROM, 640×480, 16 MB RAM.
@@ -200,8 +200,7 @@ the product rule. Revisit if we want Mini vMac + Basilisk side by side later.
   icon: "px-computer",
   config: {
     rom: "vendor/basiliskii/Quadra-650.rom",
-    // Resolved via ensureDisc / image-store; not a raw vendor path.
-    diskPackage: "mac-system75", // exact id TBD in packages/registry.js
+    disk: "vendor/basiliskii/System-7.5.HD.dsk",
     ramsize: 16 * 1024 * 1024,
     screen: [640, 480],
   },
@@ -233,10 +232,8 @@ Add the adapter to `tsconfig.drivers.json` `files` (DOM-typed, like Mini vMac).
 
 1. **`workerApi` fidelity.** Missing stubs (ether, clipboard, extfs probes)
    can hang boot — instrument and match Infinite Mac's no-op behavior.
-2. **Disc package publish.** 40 MB HD must land on the CORP host with sha256
-   in `packages/registry.ts` before the gallery tile can cold-boot.
-3. **CBHD dirty tracking.** Required for the 40 MB HD; wire it in the worker
-   before calling the feature done.
+2. **CBHD dirty tracking.** Required for the 40 MB HD; wire it in the worker
+   so autosave does not rewrite the full image to IDB.
 4. **Audio** — optional; ship muted (`nosound true`) if needed.
 5. **ROM/disk provenance** — document in `SOURCE.md`; same community
    redistribution posture as Mini vMac / Infinite Mac.

@@ -150,6 +150,23 @@ RAM snapshot — the rootfs COW sectors flush on the same autosave / Power
 Off / tab-close path as other machines). Reset Hard Disk in Settings
 restores the pristine busybox image.
 
+## Classic Mac (Mini vMac & Basilisk II)
+
+Two 68k Macintosh engines sit next to the x86/RISC-V machines:
+
+- **Mac OS — System 6.0.8** runs on **Mini vMac** (Macintosh Plus, 512×342
+  1-bit). One floppy-sized disk; writes persist in the machine's hard-disk
+  overlay. No networking or CD-ROM.
+- **Mac OS — System 7.5** runs on **Basilisk II** (Quadra 650-class, color
+  640×480). The engine is Infinite Mac's Wasm port of kanjitalk755/macemu.
+  Guest disk writes persist as a sparse overlay (same autosave / Power Off
+  path as other machines). No networking, CD-ROM, or RAM snapshot in this
+  build — Power Off keeps the hard disk; the next start cold-boots into
+  your saved desktop.
+
+Only one classic-Mac Wasm engine runs at a time (quit Mini vMac before
+starting Basilisk II, or the reverse).
+
 ## Disk images
 
 Large operating systems (Windows 2000/98/NT, ReactOS, the BSDs, BeOS,

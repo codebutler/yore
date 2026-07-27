@@ -458,6 +458,12 @@ next launch with no rebuild.
   unitWidth. Touches `host.js`, `lib/host-imports.js`.
 
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-soft-de-seh-cap.patch`** (Comic Chat) —
+  All `#DE` paths soft-DIV0 (mem/8/16/overflow too) so UpdateBars cannot
+  `raise_exception` mid-OnDraw; SEH frame/scope walk caps (`0xE21700E2`/
+  `00E3`) so corrupt soft-hold chains cannot wedge `$run` after RealizePalette.
+  Touches `src/05-alu.wat`, `src/11-seh.wat`.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-dib-defer-canvas.patch`** (Comic Chat) —
   Defer OffscreenCanvas in `CreateDIBSection` (lazy via `_getDrawTarget`) so
   nested `send_message` OnDraw cannot wedge on SwiftShader canvas alloc; log

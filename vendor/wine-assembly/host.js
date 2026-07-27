@@ -139,12 +139,16 @@ class WineAssembly {
       // 0xE217**** = Comic Chat / soft-hold diagnostics (DIV0, decode-cap,
       // prefix-cap, FD notify, …). Always surface — OnDraw wedges otherwise
       // look like silence after RealizePalette.
+      // 0xC000**** = NTSTATUS from raise_exception (EIP + code follow 0xE21700E1);
+      // without this the fault site was filtered and post-DIB hangs looked mute.
       if (v === 0xE2170029 || v === 0xE2170114 || v === 0xE2170115 || v === 0xE2170111
           || v === 0xE2170116 || v === 0xE2170117
           || v === 0xE2170118 || v === 0xE2170119 || v === 0xE217011A
           || v === 0xE217011C || v === 0xE217011D
           || (v >>> 16) === 0xE217
+          || (v >>> 16) === 0xC000
           || (v >>> 16) === 0xC0DE || (v >>> 16) === 0x57C0
+          || globalThis._ccDibDoneAt
           || v < 200 || self.verbose) {
         console.log('[wine-asm] i32:', '0x' + v.toString(16), v);
         self.logToUI('[wine-asm] i32: 0x' + v.toString(16));

@@ -244,6 +244,12 @@ next launch with no rebuild.
   `src/09a5-handlers-window.wat`, `src/09a-handlers.wat`.
 
 
+- **`zzzzzzzzzzz-printdlg-soft-cancel.patch`** (Comic Chat) — `PrintDlgA`
+  soft-returns FALSE (cancel) instead of showing the placeholder
+  "Not implemented" stub dialog. MFC print prep during Comic Chat bring-up
+  was popping that dialog over the just-adopted frame. Touches
+  `src/09a-handlers.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

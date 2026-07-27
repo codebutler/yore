@@ -129,6 +129,7 @@ if [ ! -d "$SRC" ]; then
     # (Flynn Connect dialog had invisible field/button chrome on B&W ports).
     git apply "$VENDOR_DIR/patches/executor-color-dialogs.patch"
     git apply "$VENDOR_DIR/patches/executor-menubar-gap.patch"
+    git apply "$VENDOR_DIR/patches/executor-rootless-1bit.patch"
     git -C syn68k apply "$VENDOR_DIR/patches/executor-syn68k.patch"
     git -C PowerCore apply "$VENDOR_DIR/patches/executor-powercore.patch"
     git -C multiversal apply "$VENDOR_DIR/patches/executor-multiversal.patch"

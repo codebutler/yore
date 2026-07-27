@@ -45,6 +45,19 @@ Buzz stays on the live mesh (typing, presence, rooms). For async private
 notes to a Nostr npub — including people offline — use **Chirp → Messages**
 instead. Cards labels this **Message** vs **Chat (live)**.
 
+## Guest IRC & classic AIM
+
+With the virtual network enabled, guests can reach Buzz without opening
+this window:
+
+- **IRC** — connect to `irc.buzz.internal:6667` or `10.0.2.1:6667`.
+  `PRIVMSG` nicks are live peers; `JOIN #slug` joins a Buzz room.
+- **Classic AIM (OSCAR)** — AIM 5.x on Windows XP: Setup → Connection →
+  Host `10.0.2.1`, Port `5190`. Mac OS 8/9 AIM 4.x often cannot set a
+  host; the guest DNS hijacks `login.oscar.aol.com` to the gateway.
+
+Endpoints are also listed under **Settings → Network → TCP/IP → P2P proxy**.
+
 ## Scripting
 
 Buzz can be driven from scripts — see the

@@ -123,6 +123,9 @@ export interface WineDemo {
   winver?: number;
   /** Abort the install if any data file fails to download. */
   requiredFiles?: boolean;
+  /** Same-origin base URL (trailing slash). When set, install fetches from
+   *  here instead of the wine-assembly CORP proxy — used by catalog-local.ts. */
+  localBase?: string;
 }
 
 export const WINE_DEMOS: WineDemo[] = ${JSON.stringify(entries, null, 2)};

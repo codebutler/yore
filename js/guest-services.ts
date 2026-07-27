@@ -142,6 +142,12 @@ export async function ensureGuestServices() {
     } catch (err) {
       console.warn("guest-services: Surf HTTP listen failed:", err);
     }
+    try {
+      const { ensureGatewayBuzzListen } = await import("./buzz/proxy/index.ts");
+      ensureGatewayBuzzListen();
+    } catch (err) {
+      console.warn("guest-services: Buzz IRC/OSCAR listen failed:", err);
+    }
     registered = true;
   })();
   await registering;

@@ -32,6 +32,7 @@ so the desktop boots from nothing.
 | `pc_vfs/mactcp_bridge.cpp` | the MacTCP `.IPP` networking veneer (#711); copied into `src/wind/` + registered by `pc_vfs/integrate.py` (see below). (The `/mac` FILE bridge that used to live beside it is retired — `/mac`/`/ext` are VFSFS mounts made by the worker host now; see "The `/mac` live sync-VFS volumes" below) |
 | `apps/TeachText.bin` | Apple's System 6 TeachText 1.2 (APPL/ttxt) in MacBinary form — a default Mac app the Executor hub seeds into `/Home/Library/Mac` next to the Browser. Extracted from `vendor/minivmac/System-6.0.8.dsk` (already vendored): strip the 84-byte DiskCopy 4.2 header (`dd bs=1 skip=84`), `hmount` the HFS image, `hcopy -m ":TeachText"` (hfsutils). Same Apple system-software provenance as the disk image itself |
 | `apps/Flynn.bin` | [Flynn](https://github.com/ecliptik/flynn) v1.10.2 (APPL/FLYN) — a Telnet/Finger client for classic 68k Macs, the showcase app for the MacTCP `.IPP` veneer (#711). ISC — see `apps/Flynn.LICENSE`. Extracted from the upstream release disk (`Flynn-1.10.2.dsk`): `hmount` + `hcopy -m ":Flynn"` (hfsutils). Re-extract from a newer release the same way; bump the seed only when the binary changes |
+| `appearance/` | Upstream `--appearance mac\|windows` resource packs (`mac.rsrc` / `windows.rsrc` + AppleDouble `.ad` sidecars). Not in the cmrc extract set — seeded into each instance System Folder by `executor-worker.ts` so the hub Settings appearance toggle works. See `appearance/README.md`. |
 
 ## What the patches do (the actual wasm port)
 
@@ -82,7 +83,12 @@ so the desktop boots from nothing.
     polls per rAF to mount one pc window per Mac window; mouse/keyboard
     come back through an SPSC **input ring** (`pc_rootless_ring()`),
     drained on the SDL thread into the stock IEventListener callbacks
-    (`SDL_WaitEventTimeout(4)` bounds injection latency). Exports ride
+    (`SDL_WaitEventTimeout(4)` bounds injection latency). Input types
+    include mouse/key, screen-resize, host-raise (`SelectWindow`), and
+    host app focus → `suspendEvent` / `resumeEvent` (types 7/8) — rootless
+    has no SDL window that receives `FOCUS_LOST`/`FOCUS_GAINED`, so the
+    page pushes these when the Executor group's `.active` state flips,
+    matching the stock SDL/Wayland front-ends. Exports ride
     `-sEXPORTED_FUNCTIONS` + `HEAPU8,HEAPU32` in EXPORTED_RUNTIME_METHODS.
   - `src/file/fileMisc.cpp` + `src/toolevent.cpp`: `ROMlib_rescanMacVolumes()`
     — re-scan the `MacVolumes` paths for disk images that appeared since

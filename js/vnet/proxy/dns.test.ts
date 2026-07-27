@@ -98,3 +98,49 @@ describe("proxy dns", () => {
     expect(label.endsWith(`-${KEY}`)).toBe(true);
   });
 });
+
+const KEY64 = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
+
+describe("proxy dns buzz zone", () => {
+  beforeEach(() => {
+    resetProxyRegistryForTests();
+    rebuildProxyTable({
+      buzz: {
+        proxy: {
+          identity: "buzz",
+          listen: [
+            { port: 6667, protocol: "irc" },
+            { port: 5190, protocol: "oscar" },
+          ],
+          dns: { zone: "buzz.internal" },
+          module: async () => ({
+            async handleConnection() {},
+          }),
+        },
+      },
+    });
+  });
+
+  test("irc/aim service labels → gateway", () => {
+    expect(answerProxyDns("irc.buzz.internal", "A", { gatewayIp: "10.0.2.1" })).toEqual({
+      type: "A",
+      ip: "10.0.2.1",
+      ttl: 60,
+    });
+    expect(answerProxyDns("aim.buzz.internal", "AAAA", { gatewayIp6: "fdcb:0:0:2::1" })).toEqual({
+      type: "AAAA",
+      ip: "fdcb:0:0:2::1",
+      ttl: 60,
+    });
+  });
+
+  test("parses split 64-hex labels", () => {
+    const a = KEY64.slice(0, 32);
+    const b = KEY64.slice(32);
+    const p = parseProxyDnsName(`alice-${a}.${b}.buzz.internal`);
+    expect(p?.pubkey).toBe(KEY64);
+    expect(formatProxyNodeUrl({ hostname: "Alice", pubkey: KEY64, zone: "buzz.internal" })).toBe(
+      `http://alice-${a}.${b}.buzz.internal/`,
+    );
+  });
+});

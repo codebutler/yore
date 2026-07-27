@@ -34,6 +34,7 @@ import { boxedPackageForDemo } from "./engines/boxed/packages.ts";
 import { buildAppZipFromSiblings } from "./engines/boxed/app-zip.ts";
 import {
   augmentSiblingsWithRuntimeDlls,
+  wineInstanceToken,
   type WineDriver,
   type WineBootInput,
 } from "./wine-common.ts";
@@ -46,6 +47,7 @@ import {
   type WineEngine,
 } from "./settings.ts";
 import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
+import { WINE_LOCAL_DEMOS, WINE_LOCAL_DEMO_GROUPS } from "./catalog-local.ts";
 import {
   installDemo,
   isInstalled,
@@ -58,6 +60,14 @@ import { EXE_COMPANION_REMOTES } from "./companions.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
 
 const RUNTIME_DLL_BASE = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
+
+/** Upstream demos + pc-local entries (PuTTY, …). Locals first so Internet
+ *  shows up near the top of the category rail. */
+const ALL_DEMOS: WineDemo[] = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
+const ALL_DEMO_GROUPS: string[] = [
+  ...WINE_LOCAL_DEMO_GROUPS,
+  ...WINE_DEMO_GROUPS.filter((g) => !WINE_LOCAL_DEMO_GROUPS.includes(g)),
+];
 
 export interface WineLaunchOptions {
   /** Extra command line (e.g. "/s" for screensavers — defaulted for .scr). */
@@ -246,6 +256,9 @@ export function create() {
     const label = packagedBoxed ? boxedPkg!.label : name;
     const title = useBoxed ? `${label} — BoxedWine` : name;
     const program = packagedBoxed ? boxedPkg!.program : name;
+    // Per-instance group so Calc + Notepad don't share one taskbar cluster /
+    // z-stack, and sibling guest windows can independent-stack within it.
+    const group = "wine-" + wineInstanceToken(String(entry.id ?? entry.path));
     let winRef: unknown = null;
     let instRef: WineWindowInstance | null = null;
     let loading: { setMessage: (m: string) => void; close: () => void } | null = null;
@@ -303,7 +316,7 @@ export function create() {
                 resolution: boxedPkg?.resolution || "800x600",
                 instanceKey: String(entry.id ?? entry.path),
               })
-            : createWineWorkerDriver(el, cbs, mode);
+            : createWineWorkerDriver(el, cbs, mode, group);
         });
         return { driver: driver!, booted: false };
       },
@@ -367,7 +380,7 @@ export function create() {
 
   async function scanRows(): Promise<DemoRow[]> {
     return Promise.all(
-      WINE_DEMOS.map(async (demo) => ({ demo, installed: await isInstalled(demo) })),
+      ALL_DEMOS.map(async (demo) => ({ demo, installed: await isInstalled(demo) })),
     );
   }
 
@@ -458,7 +471,7 @@ export function create() {
         chrome.setTitle("Wine");
         let viewRef: DemosViewHandle | undefined;
         const view = buildDemosView(chrome, {
-          groups: WINE_DEMO_GROUPS,
+          groups: ALL_DEMO_GROUPS,
           onRun: (demo) => void runDemo(viewRef!, demo),
           onRemove: (demo) => void removeDemoFlow(viewRef!, demo),
           onOpen: () => void openLocal(),

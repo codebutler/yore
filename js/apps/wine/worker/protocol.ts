@@ -14,8 +14,11 @@ export type WineRunMode = "managed" | "native";
 
 /** Worker posts a heartbeat on this cadence while the run loop is alive. */
 export const HEARTBEAT_MS = 500;
-/** Main declares the guest unresponsive after this long without a beat. */
-export const WATCHDOG_TIMEOUT_MS = 4000;
+/** Main declares the guest unresponsive after this long without a beat.
+ *  8s (was 4s): PuTTY's first terminal paint under software GL can stall a
+ *  single host GDI call past the old budget even with sliced run(); false
+ *  "not responding" prompts were worse than a slightly slower hang detect. */
+export const WATCHDOG_TIMEOUT_MS = 8000;
 /** Grace the shell gives a graceful shutdown before terminate(). */
 export const SHUTDOWN_GRACE_MS = 1500;
 
@@ -209,6 +212,24 @@ export interface PickedFileMessage {
   bytes: Uint8Array | null;
 }
 
+/** Main→worker: a winsock FD_* event for WSAAsyncSelect (PuTTY WM_NETEVENT). */
+export interface SockNotifyMessage {
+  type: "sock-notify";
+  fd: number;
+  /** FD_READ=1, FD_WRITE=2, FD_CONNECT=0x10, FD_CLOSE=0x20, … */
+  event: number;
+  /** Winsock error in the high word of lParam (0 = none). */
+  err?: number;
+}
+
+/** Main→worker: the Wine instance's pc window group gained/lost host focus
+ *  (another pc app is active). Guest NC paint uses this so Win98 titlebars
+ *  unhilite — matching Executor's IN_SUSPEND/IN_RESUME. */
+export interface HostFocusMessage {
+  type: "host-focus";
+  focused: boolean;
+}
+
 export type MainToWorker =
   | BootMessage
   | CanvasMessage
@@ -222,7 +243,9 @@ export type MainToWorker =
   | AudioEndedMessage
   | AudioDecodedMessage
   | ClipboardHostMessage
-  | PickedFileMessage;
+  | PickedFileMessage
+  | SockNotifyMessage
+  | HostFocusMessage;
 
 // ── worker → main ──────────────────────────────────────────────────────────
 
@@ -299,6 +322,15 @@ export interface ViewPositionMessage {
 export interface ViewCloseMessage {
   type: "view-close";
   hwnd: number;
+}
+
+/** Primary guest window was destroyed while a sibling still lives (PuTTY
+ *  config → terminal). Rebind the primary shell view to `to` and drop any
+ *  secondary view that was tracking it. */
+export interface ViewRebindMessage {
+  type: "view-rebind";
+  from: number;
+  to: number;
 }
 
 /** The guest minimized its window (WM_SYSCOMMAND / SC_MINIMIZE) — minimize the
@@ -409,6 +441,15 @@ export interface FileDownloadMessage {
   bytes: Uint8Array;
 }
 
+/** WSAAsyncSelect connect: worker returns WSAEWOULDBLOCK immediately; main
+ *  opens the stream and replies with sock-notify FD_CONNECT (PuTTY). */
+export interface SockConnectAsyncMessage {
+  type: "sock-connect-async";
+  fd: number;
+  host: string;
+  port: number;
+}
+
 export type WorkerToMain =
   | StatusMessage
   | CompiledMessage
@@ -419,6 +460,7 @@ export type WorkerToMain =
   | ViewTitleMessage
   | ViewPositionMessage
   | ViewCloseMessage
+  | ViewRebindMessage
   | ViewMinimizeMessage
   | ViewRestoreMessage
   | CursorMessage
@@ -433,4 +475,5 @@ export type WorkerToMain =
   | AudioOpsMessage
   | AudioDecodeMessage
   | PickFileMessage
-  | FileDownloadMessage;
+  | FileDownloadMessage
+  | SockConnectAsyncMessage;

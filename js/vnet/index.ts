@@ -389,8 +389,15 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // fresh stack. Best-effort — a service failure must not take the LAN down.
   // guest-services is dynamic-imported so this module stays importable without
   // dragging the desktop seams (clipboard/notify/vfs) in at load time.
+  // Register and attach are separate so a headless/DOM-less ensureGuestServices
+  // failure still leaves liveStack set for later registerService callers
+  // (shell-server, tests).
   try {
     await (await import("../guest-services.ts")).ensureGuestServices();
+  } catch (err) {
+    console.warn("vnet: guest services registration failed:", err);
+  }
+  try {
     await services.attachAll(netStack);
   } catch (err) {
     console.warn("vnet: host services failed to attach:", err);
@@ -595,11 +602,34 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
   for (const r of cfg.dnsRecords || []) {
     aRecords.set(r.name.toLowerCase(), r.ip);
   }
+  // Lazy-bind Oscar hijack matcher (keeps vnet free of a static buzz edge at
+  // module load; first DNS query resolves the leaf).
+  let oscarHijack: ((n: string) => boolean) | null = null;
+  const loadOscarHijack = async () => {
+    if (!oscarHijack) {
+      const m = await import("../buzz/proxy/oscar-hosts.ts");
+      oscarHijack = m.isOscarHijackName;
+    }
+    return oscarHijack;
+  };
   return async ({ name, type }: { name: string; type: string }) => {
     // A and AAAA: local A records win for type A; AAAA has no local map yet
     // (dnsRecords are IPv4) so it always forwards. Unknown names go over the
     // uplink when it's up. Local records (default `*.internal`) stay authoritative.
     dbg("dns query", name, type, "wanUp?", !!wanHandle);
+
+    // Classic AIM hostname hijack — login.oscar.aol.com etc. → gateway.
+    // Must run before wan0 forward so Mac AIM 4.x never egresses clearnet.
+    if (type === "A" || type === "AAAA") {
+      const isHijack = await loadOscarHijack();
+      if (isHijack(name)) {
+        const gw4 = parseCidr(cfg.gatewayCidr).ip;
+        const gw6 = parseCidr6(cfg.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6).ip;
+        const ip = type === "A" ? gw4 : gw6;
+        dbg("dns oscar-hijack", name, type, "→", ip);
+        return { type, ip, ttl: 60 };
+      }
+    }
 
     // Proxy plugin zones — name-<fullkey>.zone → A (gateway) + AAAA (cb6);
     // zone apex → gateway on both stacks (directory page). Never wan0.
@@ -813,6 +843,7 @@ export async function hostResolve(host: string): Promise<string | null> {
   const dest = classifyDest(host, {
     lanNetwork: cidr.network,
     lanNetmask: cidr.netmask,
+    gatewayIp: cidr.ip,
     localRecords: recordMap(config),
   });
   // A literal IP or a local record is already an address (classifyDest returns
@@ -853,14 +884,22 @@ export function hostAddress(): string | null {
  *
  * `host` may be a hostname or a dotted IP. Rejects when the network is down,
  * when an off-LAN destination has no internet uplink, or when a name can't be
- * resolved.
+ * resolved. Loopback (`127.0.0.1` / `localhost` / `::1`) is rewritten to the
+ * gateway by classifyDest — same "this pc" meaning Executor/Flynn use.
  */
+/** Bound on stack.tcp.connect. lwIP hairpin/WAN connects that never complete
+ *  (nothing listening, black-hole route) would otherwise park a sync guest
+ *  forever — Flynn's TCPActiveOpen freezes the whole Mac UI. Slightly above
+ *  Flynn's default 10s ULP timeout so a healthy connect still wins. */
+const HOST_CONNECT_MS = 15_000;
+
 export async function hostConnect(host: string, port: number): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
   const cidr = parseCidr(config.gatewayCidr);
   const dest = classifyDest(host, {
     lanNetwork: cidr.network,
     lanNetmask: cidr.netmask,
+    gatewayIp: cidr.ip,
     localRecords: recordMap(config),
   });
   let ip: string;
@@ -881,7 +920,45 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
     if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
     ip = resolved;
   }
-  return adaptByteStream(await stack.tcp.connect({ host: ip, port }));
+  // Host services (shell-server :23/:22, 9P, /Ctl, …) listen via registerService.
+  // A connect TO the gateway's own address from a socket that also originates
+  // there never completes — lwIP won't handshake with itself (same class of
+  // bug as DNS-to-own-IP). Guests on a real lease reach those listeners fine;
+  // hostConnect (Wine / ash / curl) short-circuits to the service handler with
+  // a paired stream. classifyDest already rewrote 127.0.0.1/localhost → gateway,
+  // so this path covers both the literal gateway and "localhost" dials.
+  if (ip === cidr.ip) {
+    return adaptByteStream(services.connectLocalService(port));
+  }
+  const duplexP = stack.tcp.connect({ host: ip, port });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = await Promise.race([
+    duplexP.then((d) => ({ ok: true as const, d })),
+    new Promise<{ ok: false }>((resolve) => {
+      timer = setTimeout(() => resolve({ ok: false }), HOST_CONNECT_MS);
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (!timedOut.ok) {
+    // Best-effort abort of the still-pending connect so it doesn't leak a
+    // half-open stream if lwIP eventually answers.
+    duplexP
+      .then((d) => {
+        try {
+          void d.readable.cancel();
+        } catch {
+          /* ignore */
+        }
+        try {
+          void d.writable.close();
+        } catch {
+          /* ignore */
+        }
+      })
+      .catch(() => {});
+    throw new Error(`vnet: connect to ${ip}:${port} timed out`);
+  }
+  return adaptByteStream(timedOut.d);
 }
 
 /** True for a strict dotted-quad IPv4 literal (each octet ≤ 255). */

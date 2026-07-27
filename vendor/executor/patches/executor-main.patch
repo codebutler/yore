@@ -560,7 +560,7 @@ new file mode 100644
 index 00000000..39dff0f4
 --- /dev/null
 +++ b/src/wind/pcbridge.cpp
-@@ -0,0 +1,794 @@
+@@ -0,0 +1,805 @@
 +/* pc rootless-windows bridge — see pcbridge.h for the model.
 + *
 + * Everything here runs on the emulator (Toolbox) thread except
@@ -1254,6 +1254,17 @@ index 00000000..39dff0f4
 +            case 6:
 +                __atomic_store_n(&pendingRaise, (uint32_t)rec.aux,
 +                                 __ATOMIC_RELEASE);
++                break;
++            /* Host app focus ↔ MultiFinder suspend/resume. Rootless has
++             * no SDL window that receives FOCUS_LOST/GAINED (input rides
++             * the ring; the SDL canvas is a worker stub), so the page
++             * pushes these when the Executor group loses/gains .active —
++             * same callbacks the stock SDL/Wayland front-ends use. */
++            case 7:
++                listener->suspendEvent();
++                break;
++            case 8:
++                listener->resumeEvent(/*updateClipboard=*/true);
 +                break;
 +            case 1:
 +                listener->mouseButtonEvent(true, rec.x, rec.y);

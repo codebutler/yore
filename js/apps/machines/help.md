@@ -18,7 +18,9 @@ The main window lists the machines you have. From the toolbar you can:
   restoring the pristine shared base image.
 - **Start** — boot the selected machine.
 - **Power Off** — stop a running machine, flush its hard disk, and save
-  its state for next time.
+  its state for next time. The hard disk is also flushed periodically
+  while the machine is running (and again if you reload or close the
+  browser tab), so guest writes survive without an explicit Power Off.
 - **Remove** — delete a machine (disk overlay and saved state included)
   from `/Home/Library/Machines/vms`.
 - **Images** — see the OS disk images downloaded to this computer, with
@@ -144,8 +146,33 @@ pcctl clipget           # read the desktop clipboard  (desktop → guest)
 ```
 
 Guest disk writes persist in the machine's hard-disk overlay (there's no
-RAM snapshot — Power Off flushes the rootfs COW sectors). Reset Hard Disk
-in Settings restores the pristine busybox image.
+RAM snapshot — the rootfs COW sectors flush on the same autosave / Power
+Off / tab-close path as other machines). Reset Hard Disk in Settings
+restores the pristine busybox image.
+
+## Classic Mac (Mini vMac & Basilisk II)
+
+Two 68k Macintosh engines sit next to the x86/RISC-V machines:
+
+- **Mac OS — System 6.0.8** runs on **Mini vMac** (Macintosh Plus, 512×342
+  1-bit). One floppy-sized disk; writes persist in the machine's hard-disk
+  overlay. No networking or CD-ROM.
+- **Mac OS — System 7.5** runs on **Basilisk II** (Quadra 650-class, color
+  640×480). The engine is Infinite Mac's Wasm port of kanjitalk755/macemu.
+  Guest disk writes persist as a sparse overlay (same autosave / Power Off
+  path as other machines). No RAM snapshot yet — Power Off keeps the hard
+  disk; the next start cold-boots into your saved desktop.
+  - **Ethernet** bridges onto the desktop vnet LAN (DHCP on `10.0.2.0/24`).
+  - **CD-ROM** — use the status-bar CD indicator to Insert / Eject an `.iso`
+    (up to 32 MB).
+  - **Audio** — Mac system beeps and sound play through the desktop mixer.
+  - **Clipboard** — guest copy mirrors to the desktop; click the guest screen
+    to pull the browser clipboard into Mac scrap.
+  - **The Outside World** (ExtFS) seeds from `/Home/Documents` at boot and
+    flushes guest writes back there on Power Off.
+
+Only one classic-Mac Wasm engine runs at a time (quit Mini vMac before
+starting Basilisk II, or the reverse).
 
 ## Disk images
 
@@ -161,8 +188,9 @@ the same OS image reads the same base file under
 `/Home/Library/Machines/<id>/disk.img`. Guest writes go into a **per-machine
 sparse overlay** (`vms/<id>/disks/hda`), so installing software or saving
 files inside one machine does not dirty the shared image or other
-machines. Power Off flushes that overlay; **Reset Hard Disk** in Settings
-deletes it. The toolbar's **Images** button lists downloaded bases;
+machines. The overlay is flushed while the machine runs (every ~30s), on
+Power Off, and when the browser tab reloads or closes; **Reset Hard Disk**
+in Settings deletes it. The toolbar's **Images** button lists downloaded bases;
 deleting an image's folder there (or Remove in the Images list) uninstalls
 the shared base (machines that used it will offer to download again).
 

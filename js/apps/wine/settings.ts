@@ -52,6 +52,17 @@ export function wineCursorDebug(): boolean {
   }
 }
 
+// localStorage["cb.wine.focusDebug"] = "1" → narrate host-focus edges
+// ([wine-focus] lines) when the Wine group loses/gains pc activation.
+export function wineFocusDebug(): boolean {
+  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
+  try {
+    return ls?.getItem("cb.wine.focusDebug") === "1";
+  } catch {
+    return false;
+  }
+}
+
 // ── Engine selection (assembly vs BoxedWine) ────────────────────────────────
 // `boxed` runs catalog / Open… PEs via zip-on-the-fly into MEMFS (vendored
 // ski32/putty zips remain a fast path — see engines/boxed/packages.ts).

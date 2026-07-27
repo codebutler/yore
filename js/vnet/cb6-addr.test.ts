@@ -3,11 +3,14 @@ import { describe, expect, test } from "bun:test";
 import {
   CB6_PREFIX_BYTES,
   IDENTITY_NET_FS,
+  IDENTITY_BUZZ,
   fromIpv6,
   isCb6Address,
   matches,
   normalizePubkeyHex,
   pubkeyFromDnsLabel,
+  pubkeyFromSplitDnsRest,
+  splitPubkeyDnsLabels,
   toIpv6,
 } from "./cb6-addr.ts";
 import { parseIpv6Text } from "./wan/codecs.ts";
@@ -15,6 +18,8 @@ import { parseIpv6Text } from "./wan/codecs.ts";
 /** Fixture: 32 hex chars. */
 const KEY_A = "a1b2c3d4e5f6789012345678abcdef01";
 const KEY_B = "ffffffffffffffffffffffffffffffff";
+/** Fixture: 64 hex chars (buzz / Nostr x-only). */
+const KEY_BUZZ = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
 
 describe("cb6-addr", () => {
   test("toIpv6 embeds /48 + identity + first 8 key bytes", () => {
@@ -74,5 +79,30 @@ describe("cb6-addr", () => {
     const a = toIpv6(IDENTITY_NET_FS, KEY_A);
     const b = toIpv6(IDENTITY_NET_FS, KEY_B);
     expect(a).not.toBe(b);
+  });
+
+  test("buzz identity embeds code 0x0002 + first 8 key bytes", () => {
+    const addr = toIpv6(IDENTITY_BUZZ, KEY_BUZZ);
+    const bytes = parseIpv6Text(addr);
+    expect(bytes[6]).toBe(0x00);
+    expect(bytes[7]).toBe(0x02);
+    expect([...bytes.subarray(8, 16)]).toEqual([0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x78, 0x90]);
+    expect(addr).toBe("fdcb:0:9:2:a1b2:c3d4:e5f6:7890");
+    expect(matches(IDENTITY_BUZZ, KEY_BUZZ, addr)).toBe(true);
+    expect(fromIpv6(addr)?.identity).toBe(IDENTITY_BUZZ);
+  });
+
+  test("split 64-hex DNS rest", () => {
+    const { a, b } = splitPubkeyDnsLabels(KEY_BUZZ);
+    expect(a + b).toBe(KEY_BUZZ);
+    expect(pubkeyFromSplitDnsRest(`${a}.${b}`)).toBe(KEY_BUZZ);
+    expect(pubkeyFromSplitDnsRest(`alice-${a}.${b}`)).toBe(KEY_BUZZ);
+    expect(pubkeyFromSplitDnsRest(`${a}.${b}.pk`)).toBe(KEY_BUZZ);
+  });
+
+  test("normalizePubkeyHex accepts 64-hex", () => {
+    expect(normalizePubkeyHex(KEY_BUZZ.toUpperCase())).toBe(KEY_BUZZ);
+    expect(normalizePubkeyHex(KEY_BUZZ, 64)).toBe(KEY_BUZZ);
+    expect(() => normalizePubkeyHex(KEY_A, 64)).toThrow();
   });
 });

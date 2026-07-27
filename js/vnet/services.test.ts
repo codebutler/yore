@@ -7,6 +7,7 @@
 import { test, expect, describe, beforeAll, beforeEach } from "bun:test";
 import {
   registerService,
+  setServiceHandler,
   attachAll,
   detachAll,
   listServices,
@@ -84,6 +85,34 @@ describe("vnet services registry", () => {
 
     detachAll();
     expect(listServices().find((s) => s.port === 7801)?.listening).toBe(false);
+    svc.unregister();
+    c.writable
+      .getWriter()
+      .close()
+      .catch(() => {});
+  });
+
+  test("setServiceHandler rebinds without a second listen", async () => {
+    const stack = await createStack();
+    const first = [];
+    const second = [];
+    const svc = registerService({
+      port: 7802,
+      label: "a",
+      onConnection(conn) {
+        first.push(conn);
+      },
+    });
+    await attachAll(stack);
+    setServiceHandler(7802, (conn) => second.push(conn), "b");
+    expect(listServices().find((s) => s.port === 7802)?.label).toBe("b");
+
+    const c = await stack.tcp.connect({ host: "127.0.0.1", port: 7802 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(first.length).toBe(0);
+    expect(second.length).toBe(1);
+
+    detachAll();
     svc.unregister();
     c.writable
       .getWriter()

@@ -57,6 +57,10 @@
   ;; move_window(hwnd, x, y, w, h, flags)  flags: SWP_NOSIZE=1, SWP_NOMOVE=2
   (import "host" "get_window_rect" (func $host_get_window_rect (param i32 i32)))
   ;; get_window_rect(hwnd, wasmRectPtr) — writes left,top,right,bottom as i32s
+  (import "host" "is_window_active" (func $host_is_window_active (param i32) (result i32)))
+  ;; is_window_active(hwnd) → 1 when this top-level should paint an active
+  ;; caption (host app focused AND hwnd is the guest's frontmost top-level).
+  ;; Used by $defwndproc_do_ncpaint — replaces the hard-coded active flag.
   (import "host" "destroy_window" (func $host_destroy_window (param i32)))
   ;; destroy_window(hwnd) — remove from renderer's window table
   (import "host" "draw_text" (func $host_draw_text (param i32 i32 i32 i32 i32)))
@@ -219,6 +223,10 @@
   (import "host" "gdi_text_out" (func $host_gdi_text_out (param i32 i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_text_out(hdc, x, y, textWasmAddr, nCount, isWide) → 1
   ;; When isWide=1 the buffer is UTF-16 LE (nCount = wchar count); otherwise ANSI bytes.
+  ;; ExtTextOut: options (ETO_OPAQUE/ETO_CLIPPED), optional RECT (0=null), optional lpDx (0=null).
+  (import "host" "gdi_ext_text_out" (func $host_gdi_ext_text_out
+    (param i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
+  ;; gdi_ext_text_out(hdc, x, y, options, rectWa, textWa, nCount, isWide, lpDxWa) → 1
   (import "host" "gdi_draw_text" (func $host_gdi_draw_text (param i32 i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_draw_text(hdc, textWA, nCount, rectWA, uFormat, isWide) → height
   (import "host" "gdi_set_pixel" (func $host_gdi_set_pixel (param i32 i32 i32 i32) (result i32)))
@@ -419,6 +427,10 @@
   (import "host" "sock_ioctl" (func $host_sock_ioctl (param i32 i32 i32) (result i32)))
   (import "host" "sock_select" (func $host_sock_select (param i32 i32 i32 i32) (result i32)))
   (import "host" "sock_last_error" (func $host_sock_last_error (result i32)))
+  ;; pc-local (z-winsock-async-select.patch): WSAAsyncSelect interest registry.
+  (import "host" "sock_async_select" (func $host_sock_async_select (param i32 i32 i32 i32) (result i32)))
+  ;; Post a deferred FD_* event after sync connect (FD_CONNECT/FD_WRITE).
+  (import "host" "sock_post_event" (func $host_sock_post_event (param i32 i32 i32)))
 
   (import "host" "memory" (memory 2048 2048 shared))
   (export "memory" (memory 0))
@@ -553,7 +565,14 @@
   ;; 0x00010B00  1KB     OWNER_TABLE   (256 entries × 4 bytes, ends 0x10F00)
   ;; 0x00010F00  256B    Free
   ;; 0x00011000  64B     WAT-owned MessageBox system strings
-  ;; 0x00011040  ~3KB    Free (up to GUEST_BASE)
+  ;; 0x00011040  ~960B   Free
+  ;; 0x00011400  1KB     TV_TABLE (SysTreeView32 items — was wrongly at 0x9000
+  ;;                       inside CONTROL_TABLE; see 09c2-treeview.wat)
+  ;; 0x00011800  1KB     WND_EXTRA_PTRS (256 × 4 — guest ptr to cbWndExtra blob)
+  ;; 0x00011C00  1KB     WND_EXTRA_SIZE (256 × 4 — allocated byte length)
+  ;;                       (ends 0x12000 = GUEST_BASE). Used by Set/GetWindowLong
+  ;;                       positive indices — must NOT alias GWL_USERDATA
+  ;;                       (PuTTY SaneDialogBox BOXFLAGS@30 / BOXRESULT@34).
   ;; --- DX tables moved to high memory to avoid guest address collision ---
   ;; 0x07FEC000 16KB     D3DIM_MATRICES (256 entries × 64 bytes, ends 0x07FF0000)
   ;; 0x07FF0000 32KB     DX_OBJECTS     (1024 entries × 32 bytes, ends 0x07FF8000)
@@ -644,6 +663,12 @@
   ;; Parent is only for WS_CHILD geometry/clipping. Owner is for owned
   ;; top-level/modal windows and GetWindow(GW_OWNER).
   (global $OWNER_TABLE i32 (i32.const 0x00010B00))
+  ;; WND_EXTRA_PTRS / WND_EXTRA_SIZE — per-slot cbWndExtra storage for
+  ;; SetWindowLong/GetWindowLong positive byte offsets (dialog DWLP_* and
+  ;; PuTTY's BOXFLAGS/BOXRESULT at DLGWINDOWEXTRA+0/+4). Parallel to
+  ;; WND_RECORDS; must stay separate from record+12 GWL_USERDATA.
+  (global $WND_EXTRA_PTRS i32 (i32.const 0x00011800))
+  (global $WND_EXTRA_SIZE i32 (i32.const 0x00011C00))
   ;; EDIT visual-line scratch table. Each entry is { char_start, char_len }.
   ;; Used by WAT EDIT controls so wrapped text, caret, hit-testing and scroll
   ;; all share one layout model instead of mixing DrawText with manual math.
@@ -817,6 +842,8 @@
   ;; gethostbyname returns a pointer into (winsock keeps per-thread static
   ;; storage; a single reused buffer matches that contract). 0 = not yet allocated.
   (global $winsock_hostent (mut i32) (i32.const 0))
+  ;; Static inet_ntoa output buffer (guest addr); "ddd.ddd.ddd.ddd\0" fits in 16.
+  (global $winsock_ntoa (mut i32) (i32.const 0))
 
   (global $free_list (mut i32) (i32.const 0))  ;; WASM-space head of free list (0 = empty)
   (global $fake_cmdline_addr (mut i32) (i32.const 0))

@@ -1,0 +1,29 @@
+diff --git a/vendor/wine-assembly/host.js b/vendor/wine-assembly/host.js
+index 83f3e59e..699f2a38 100644
+--- a/vendor/wine-assembly/host.js
++++ b/vendor/wine-assembly/host.js
+@@ -109,7 +109,9 @@ class WineAssembly {
+     // --- Browser-specific overrides ---
+     h.log = (ptr, len) => {
+       if (self.verbose) {
+-        const bytes = new Uint8Array(self.memory.buffer, ptr, len);
++        // Guest memory is a SharedArrayBuffer (threads); TextDecoder rejects a
++        // shared-backed view — copy first (same fix as winsock cstr / draw_text).
++        const bytes = new Uint8Array(self.memory.buffer).slice(ptr, ptr + len);
+         const text = new TextDecoder().decode(bytes);
+         console.log('[wine-asm]', text);
+         self.logToUI('[wine-asm] ' + text);
+diff --git a/vendor/wine-assembly/lib/host-imports.js b/vendor/wine-assembly/lib/host-imports.js
+index e91132b3..d74c0734 100644
+--- a/vendor/wine-assembly/lib/host-imports.js
++++ b/vendor/wine-assembly/lib/host-imports.js
+@@ -2370,7 +2370,8 @@ function createHostImports(ctx) {
+     },
+     draw_text: (x, y, textPtr, textLen, color) => {
+       if (!ctx.renderer) return;
+-      const bytes = new Uint8Array(ctx.getMemory(), textPtr, textLen);
++      // Guest memory is SharedArrayBuffer — TextDecoder needs a copy, not a view.
++      const bytes = new Uint8Array(ctx.getMemory()).slice(textPtr, textPtr + textLen);
+       const text = new TextDecoder().decode(bytes);
+       const c = ctx.renderer.ctx;
+       c.fillStyle = '#' + (color >>> 0).toString(16).padStart(6, '0');

@@ -99,11 +99,18 @@ export interface InstallProgress {
 // Download every file of `demo` into its folder (skipping ones already
 // present). Throws when a required-files demo loses a data file; a plain
 // demo tolerates stragglers (mirrors upstream loadFiles semantics).
+function installBase(demo: WineDemo): string {
+  // Local/vendored demos (catalog-local.ts) ship beside the app — fetch
+  // same-origin instead of through the wine-assembly CORP proxy.
+  if (demo.localBase) return demo.localBase;
+  return demoBaseUrl();
+}
+
 export async function installDemo(
   demo: WineDemo,
   onProgress?: (p: InstallProgress) => void,
 ): Promise<void> {
-  const base = demoBaseUrl();
+  const base = installBase(demo);
   const dir = demoDir(demo);
   const plans = planFiles(demo);
   const dirs = new Set<string>([dir]);

@@ -351,6 +351,32 @@ function flush(m) {
   return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
 }
 
+// Write upstream's --appearance resource packs into the instance System
+// Folder as AppleDouble pairs (`mac.rsrc` + `%mac.rsrc`, same for windows).
+// Vendored under vendor/executor/appearance/ (`.ad` = the `%` resource-fork
+// sidecar — git-friendlier than a literal `%` filename). Idempotent overwrite
+// so pack refreshes land on the next boot.
+async function seedAppearancePacks(FS, systemFolder) {
+  const base = new URL("../../../vendor/executor/appearance/", self.location.href);
+  try {
+    FS.mkdirTree(systemFolder);
+  } catch {
+    /* already exists */
+  }
+  for (const name of ["mac.rsrc", "windows.rsrc"]) {
+    const [dataRes, adRes] = await Promise.all([
+      fetch(new URL(name, base)),
+      fetch(new URL(name + ".ad", base)),
+    ]);
+    if (!dataRes.ok || !adRes.ok) {
+      throw new Error(`appearance pack fetch failed for ${name}`);
+    }
+    const [data, ad] = await Promise.all([dataRes.arrayBuffer(), adRes.arrayBuffer()]);
+    FS.writeFile(systemFolder + "/" + name, new Uint8Array(data));
+    FS.writeFile(systemFolder + "/%" + name, new Uint8Array(ad));
+  }
+}
+
 async function boot(msg) {
   scrapText = msg.scrapText || "";
   canvas = wrapCanvas(msg.canvas || new OffscreenCanvas(640, 480));
@@ -447,7 +473,18 @@ async function boot(msg) {
         m.addRunDependency("executor-idbfs");
         m.FS.syncfs(true, (err) => {
           if (err) console.warn("[executor-worker] IDBFS restore failed:", err);
+          // Seed --appearance packs (mac.rsrc / windows.rsrc). Upstream's
+          // InitPaths only extracts System/Browser/Printer/godata.sav from
+          // cmrc; the appearance overlays live in skel and aren't embedded.
+          // Write them into the instance System Folder (AppleDouble pair)
+          // before main() so ROMlib_set_appearance can open them. Vendored
+          // under vendor/executor/appearance/ (see that README).
+          m.addRunDependency("executor-appearance");
           m.removeRunDependency("executor-idbfs");
+          const systemFolder = (msg.env && msg.env.SystemFolder) || idbfsDir + "/System Folder";
+          seedAppearancePacks(m.FS, systemFolder)
+            .catch((e) => console.warn("[executor-worker] appearance seed failed:", e))
+            .finally(() => m.removeRunDependency("executor-appearance"));
         });
 
         // Mount /mac (+ the run-from-anywhere /ext) as live VFSFS views of the

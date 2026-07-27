@@ -9,7 +9,18 @@ import { wrapUnknown } from "../../../../sdk/platform/dom.ts";
 import { createCanvas } from "../../../../sdk/platform/canvas.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
+import { packDiskOverlay, V86_BLOCK_SIZE } from "../disk-overlay.ts";
 import type { Backend, MachineDeviceKind, VmHandle } from "./backend-types.ts";
+
+/** Deterministic one-block CBHD so pagehide / Power Off persistence is testable. */
+function mockDiskOverlay(): Blob {
+  const data = new Uint8Array(V86_BLOCK_SIZE);
+  data.fill(0xab);
+  const packed = packDiskOverlay([{ index: 0, data }], V86_BLOCK_SIZE);
+  const copy = new Uint8Array(packed.byteLength);
+  copy.set(packed);
+  return new Blob([copy]);
+}
 
 export const mockBackend: Backend = {
   id: "mock",
@@ -26,10 +37,20 @@ export const mockBackend: Backend = {
       },
     ];
   },
-  async boot(container: unknown, profile): Promise<VmHandle> {
+  async boot(
+    container: unknown,
+    profile,
+    _savedState,
+    _onProgress,
+    diskOverlay,
+  ): Promise<VmHandle> {
     const host = wrapUnknown(container);
     const cv = createCanvas();
     cv.setBacking(320, 200);
+
+    // Test hook: did Start pass a persisted overlay into boot()?
+    const overlaySize = diskOverlay instanceof Blob ? diskOverlay.size : 0;
+    (globalThis as { __mockLastDiskOverlaySize?: number }).__mockLastDiskOverlaySize = overlaySize;
 
     const ctx = cv.ctx();
     ctx.fillStyle = "#000";
@@ -37,6 +58,7 @@ export const mockBackend: Backend = {
     ctx.fillStyle = "#3f6";
     ctx.font = "16px monospace";
     ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
+    if (overlaySize > 0) ctx.fillText(`overlay: ${overlaySize}b`, 12, 50);
 
     const screen = mountGuestScreen(host.raw as HTMLElement, cv.el.raw as HTMLCanvasElement);
     let paused = false;
@@ -91,6 +113,9 @@ export const mockBackend: Backend = {
       },
       async saveState() {
         return new Blob([new Uint8Array([paused ? 1 : 0])]);
+      },
+      async saveDisk() {
+        return mockDiskOverlay();
       },
       async destroy() {
         clearInterval(pulseTimer);

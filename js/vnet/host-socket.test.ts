@@ -4,9 +4,10 @@
 import { test, expect, describe } from "bun:test";
 import { classifyDest, adaptByteStream, type DestClassifier } from "./host-socket.ts";
 
-const LAN: Pick<DestClassifier, "lanNetwork" | "lanNetmask"> = {
+const LAN: Pick<DestClassifier, "lanNetwork" | "lanNetmask" | "gatewayIp"> = {
   lanNetwork: "10.0.2.0",
   lanNetmask: "255.255.255.0",
+  gatewayIp: "10.0.2.1",
 };
 const records = (pairs: [string, string][] = []) =>
   ({ ...LAN, localRecords: new Map(pairs) }) satisfies DestClassifier;
@@ -15,6 +16,15 @@ describe("classifyDest", () => {
   test("a literal IP inside the LAN subnet routes on-LAN", () => {
     expect(classifyDest("10.0.2.150", records())).toEqual({ kind: "lan", ip: "10.0.2.150" });
     expect(classifyDest("10.0.2.1", records())).toEqual({ kind: "lan", ip: "10.0.2.1" });
+  });
+
+  test("loopback means this pc (the gateway), never WAN", () => {
+    // Rewrite to the gateway IP — stack 127.0.0.1 black-holes once wan0 is up
+    // (see host-loopback.test.ts). Guests already dial 10.0.2.1 for host services.
+    expect(classifyDest("127.0.0.1", records())).toEqual({ kind: "lan", ip: "10.0.2.1" });
+    expect(classifyDest("::1", records())).toEqual({ kind: "lan", ip: "10.0.2.1" });
+    expect(classifyDest("localhost", records())).toEqual({ kind: "lan", ip: "10.0.2.1" });
+    expect(classifyDest("LocalHost", records())).toEqual({ kind: "lan", ip: "10.0.2.1" });
   });
 
   test("a literal IP outside the LAN subnet routes to the uplink (as the IP)", () => {
@@ -38,6 +48,11 @@ describe("classifyDest", () => {
     expect(classifyDest("gateway.internal", r)).toEqual({ kind: "lan", ip: "10.0.2.1" });
     // case-insensitive lookup
     expect(classifyDest("Gateway.Internal", r)).toEqual({ kind: "lan", ip: "10.0.2.1" });
+  });
+
+  test("a local DNS name pointing at loopback rewrites to the gateway", () => {
+    const r = records([["me.local", "127.0.0.1"]]);
+    expect(classifyDest("me.local", r)).toEqual({ kind: "lan", ip: "10.0.2.1" });
   });
 
   test("a local DNS name pointing off-LAN routes to the uplink (as the resolved IP)", () => {

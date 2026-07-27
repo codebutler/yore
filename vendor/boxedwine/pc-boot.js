@@ -44,8 +44,10 @@
   }
 
   async function fetchBytes(name) {
+    // Same-origin static asset under vendor/boxedwine/ (pc-boot vendorBase),
+    // not a remote CDN — Worker has no FS access so we HTTP-GET into MEMFS.
     const url = base + name;
-    status("Fetching " + name + "…");
+    status("Loading " + name + "…");
     const res = await fetch(url);
     if (!res.ok) throw new Error("fetch " + name + ": HTTP " + res.status);
     return new Uint8Array(await res.arrayBuffer());

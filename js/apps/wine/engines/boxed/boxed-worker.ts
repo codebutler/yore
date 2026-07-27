@@ -452,20 +452,19 @@ async function boot(msg) {
       const t = String(m || "");
       self.postMessage({ type: "log", message: t });
       // Promote real BoxedWine milestones only (no invented stages). The long
-      // quiet stretch after Launching is emulator work — leave that line up.
+      // quiet stretch after Launching is emulator work — leave that line up
+      // until ready (don't flash Showing/Painting).
       let status = "";
       if (/^Loaded .+ in \d+ ms/i.test(t) || /^Mounted .+ in \d+ ms/i.test(t)) {
         status = t.trim();
       } else if (/^Starting \.\.\./i.test(t)) {
         status = "Starting…";
       } else if (/^Launching\b/i.test(t)) {
-        status = t.trim();
+        const prog = String(msg.program || "").trim();
+        status = prog ? "Launching " + prog + "…" : "Launching…";
       } else if (/Showing Window/i.test(t)) {
-        // knativescreenSDL klog — first emulated display (often Wine desktop
-        // blue a beat before the app paints).
-        self.postMessage({ type: "status", message: "Showing window…" });
-        self.postMessage({ type: "status", message: "Painting…" });
-        // Short settle so the first SkiFree frames land before we un-minimize.
+        // knativescreenSDL — first emulated display. Keep Launching status;
+        // settle so first frames land before we un-minimize.
         self.setTimeout(() => {
           self.clearTimeout(readyFallback);
           sendReady("showing-window");

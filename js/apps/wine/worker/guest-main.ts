@@ -735,32 +735,22 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             // channel lines straight into the recv buffer so Comic Chat can
             // CreateRetainedPanel / BitBlt real comic strips.
             setTimeout(() => {
-              // Appear-as first so ChangeAvatarEntry loads anna.avb by name
-              // (avoids GetNextAvatarName empty-list crash). Then spoken lines
-              // become SayEntry → ProcessLine → comic panels.
-              // JOIN + Appear first (so CIUserJoin/LoadAvatar run alone), then
-              // Say lines. A single burst of Appear+Say used to never return
-              // from parked SendMessage. Host MessageBox must return IDIGNORE
-              // for VC++ asserts or Join aborts into ExitProcess-park.
-              // Use tux (already loaded for ComicGuest) — anna.avb (~300KB)
-              // wedged LoadAvatar inside parked FD_READ. GetAvatar3 dups tux.
+              // JOIN alone: CIUserJoin → AssignArbitraryAvatar → GetNextAvatarName
+              // (chat.exe patched to "tux") → DupAvatar of ComicGuest's tux.
+              // Skip Appear-as — ChangeAvatarEntry/UpdateMemberListIcon floods
+              // ImageList/CString asserts and never returns from parked FD_READ.
+              // Then Say lines → SayEntry → ProcessLine → comic panels.
               const join =
                 ":HostBot!HostBot@buzz.internal JOIN :#lobby\r\n";
-              const appear =
-                ":HostBot!HostBot@buzz.internal PRIVMSG #lobby :# Appears as tux.\r\n";
               const says =
                 ":HostBot!HostBot@buzz.internal PRIVMSG #lobby :hello ComicGuest - chat lives!\r\n" +
                 ":HostBot!HostBot@buzz.internal PRIVMSG #lobby :Anyone for a panel?\r\n";
               post({ type: "sock-inject-rx", fd: joinFd, bytes: enc.encode(join) });
               console.log("[wine-sock] scheduled HostBot JOIN injectRecv", joinFd);
               setTimeout(() => {
-                post({ type: "sock-inject-rx", fd: joinFd, bytes: enc.encode(appear) });
-                console.log("[wine-sock] scheduled HostBot APPEAR injectRecv", joinFd);
-              }, 1500);
-              setTimeout(() => {
                 post({ type: "sock-inject-rx", fd: joinFd, bytes: enc.encode(says) });
                 console.log("[wine-sock] scheduled HostBot SAY injectRecv", joinFd);
-              }, 3500);
+              }, 2000);
             }, 1200);
           }, 4500);
         }
@@ -1328,7 +1318,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-91`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-92`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1343,7 +1333,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-91";
+        const sourceVersion = "pc-comic-chat-92";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

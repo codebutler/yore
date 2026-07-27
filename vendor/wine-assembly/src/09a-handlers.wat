@@ -7420,6 +7420,9 @@
   )
 
   ;; 605: GetClipBox(hdc, lpRect) → regionType — 2 args stdcall
+  ;; Host returns device client size; convert the RECT to logical via DPtoLP
+  ;; so MM_TWIPS views (Comic Chat PageView) see Y-up twips. Otherwise
+  ;; `if (page.top < clip.bottom) break` fires and no panels ever draw.
   (func $handle_GetClipBox (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $sz i32)
     (local $wa i32)
@@ -7431,6 +7434,8 @@
       (i32.and (local.get $sz) (i32.const 0xFFFF)))      ;; right = width
     (i32.store offset=12 (local.get $wa)
       (i32.shr_u (local.get $sz) (i32.const 16)))        ;; bottom = height
+    ;; RECT is two POINTs — DPtoLP both corners into logical space.
+    (drop (call $host_gdi_dp_to_lp (local.get $arg0) (local.get $wa) (i32.const 2)))
     (global.set $eax (i32.const 2))  ;; SIMPLEREGION
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
@@ -7657,10 +7662,17 @@
   (func $handle_DeferWindowPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; Apply position immediately (no batching needed)
     ;; arg0=hDWP, arg1=hWnd, arg2=hInsertAfter, arg3=x, arg4=y, cx=stack[24], cy=stack[28], uFlags=stack[32]
+    (local $cx i32) (local $cy i32) (local $flags i32)
+    (local.set $cx (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
+    (local.set $cy (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
+    (local.set $flags (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
     (call $host_move_window (local.get $arg1) (local.get $arg3) (local.get $arg4)
-      (call $gl32 (i32.add (global.get $esp) (i32.const 24)))
-      (call $gl32 (i32.add (global.get $esp) (i32.const 28)))
-      (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
+      (local.get $cx) (local.get $cy) (local.get $flags))
+    ;; Keep CONTROL_GEOM in sync — GetClientRect for Edit/ListView reads it,
+    ;; not the renderer. MFC splitter RecalcLayout only uses DeferWindowPos,
+    ;; so without this Comic Chat MemberList/Say stay 0×0 in WAT.
+    (call $ctrl_geom_sync (local.get $arg1) (local.get $arg3) (local.get $arg4)
+      (local.get $cx) (local.get $cy) (local.get $flags))
     ;; Refresh CLIENT_RECT now (MFC's AfxWndProc may not forward NCCALCSIZE to
     ;; DefWindowProc, so queuing the message alone doesn't update our table),
     ;; and queue a paint so the moved child redraws.

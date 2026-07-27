@@ -557,6 +557,126 @@ class WineAssembly {
                     && /Chat Room List/i.test(self.renderer.windows[hwnd >>> 0].title || '');
                   if (!still) {
                     console.log('[wine] ChatRoomList: dialog closed after Join');
+                    // Do NOT re-post ID_FILE_NEW — a second FileNew under
+                    // ExitProcess-park tears the frame down (CreateView assert).
+                    // Comic Chat CreateView leaves PageView/MemberList at 0×0
+                    // (nested splitter RecalcLayout never sizes the views).
+                    // Fill zero-size content from sized pane parents (parent-
+                    // relative 0,0), sync CONTROL_GEOM, then WM_SIZE/paint.
+                    try {
+                      const wins = self.renderer
+                        ? Object.values(self.renderer.windows) : [];
+                      const byHwnd = {};
+                      for (const w of wins) {
+                        if (w && w.hwnd) byHwnd[w.hwnd >>> 0] = w;
+                      }
+                      const watParent = (hw) =>
+                        (ex.wnd_get_parent ? ex.wnd_get_parent(hw) : 0) >>> 0;
+                      const needsSize = (w) =>
+                        !w || !(w.w > 0) || !(w.h > 0);
+                      const sizeChildInto = (w, pHwnd, nw, nh) => {
+                        const p = byHwnd[pHwnd >>> 0];
+                        if (!p || !(nw > 0) || !(nh > 0)) return false;
+                        const cls = w.className || '';
+                        console.log(
+                          '[wine] ChatRoomList: fill child',
+                          w.hwnd >>> 0, cls, `${w.w}x${w.h}`, '→', `${nw}x${nh}`,
+                          'parent', pHwnd >>> 0,
+                        );
+                        // Child coords are parent-client relative.
+                        w.x = 0;
+                        w.y = 0;
+                        w.w = nw | 0;
+                        w.h = nh | 0;
+                        w.parentHwnd = pHwnd >>> 0;
+                        w.isChild = true;
+                        if (ex.host_reparent_hwnd) {
+                          ex.host_reparent_hwnd(w.hwnd >>> 0, pHwnd >>> 0);
+                        }
+                        if (ex.ctrl_set_geom) {
+                          ex.ctrl_set_geom(w.hwnd >>> 0, 0, 0, nw | 0, nh | 0);
+                        }
+                        if (self.renderer && self.renderer._computeClientRect) {
+                          self.renderer._computeClientRect(w);
+                        }
+                        return true;
+                      };
+                      let filled = 0;
+                      // Pass 1: children whose WAT/renderer parent is already sized.
+                      for (const w of wins) {
+                        if (!w || !w.isChild) continue;
+                        const cls = w.className || '';
+                        if (/tooltip/i.test(cls)) continue;
+                        if (!needsSize(w) && w.w > 0) continue;
+                        const pHwnd = watParent(w.hwnd >>> 0) || (w.parentHwnd >>> 0);
+                        const p = byHwnd[pHwnd];
+                        if (!p || !(p.w > 0) || !(p.h > 0)) continue;
+                        // Skip filling from the main frame — use pane parents.
+                        if (!p.isChild && /Comic Chat/i.test(p.title || '')) continue;
+                        const short = /EDIT|ToolbarWindow|msctls_statusbar/i.test(cls)
+                          || (cls === 'AfxWnd40sd' && (w.h > 0 && w.h <= 40));
+                        const nh = short ? Math.max(w.h || 40, 40) : p.h;
+                        const nw = Math.max(p.w, short ? p.w : 1);
+                        if (sizeChildInto(w, pHwnd, nw, nh)) filled++;
+                      }
+                      // Pass 2: orphan PageView / MemberList / Say → vacant panes.
+                      const panes = wins.filter((w) => w && w.isChild
+                        && w.w > 0 && w.h > 0
+                        && /AfxMDIFrame|AfxFrameOrView/i.test(w.className || ''))
+                        .slice()
+                        .sort((a, b) => (b.w * b.h) - (a.w * a.h));
+                      const takePane = (pred) => {
+                        const i = panes.findIndex(pred);
+                        if (i < 0) return null;
+                        return panes.splice(i, 1)[0];
+                      };
+                      for (const w of wins) {
+                        if (!w || !w.isChild || !needsSize(w)) continue;
+                        const cls = w.className || '';
+                        let pane = null;
+                        if (/SysListView/i.test(cls)) {
+                          pane = takePane((p) => p.w > 0 && p.w <= 120 && p.h >= 80)
+                            || takePane((p) => p.w > 0 && p.h >= 80);
+                        } else if (/AfxFrameOrView/i.test(cls)) {
+                          pane = takePane((p) => p.w >= 160 && p.h >= 80)
+                            || takePane((p) => p.w > 0 && p.h > 0);
+                        } else if (/^EDIT$/i.test(cls) || (cls === 'AfxWnd40sd' && (w.h > 0 && w.h <= 40))) {
+                          // Say box: full width of largest remaining / chat view.
+                          pane = takePane((p) => /AfxFrameOrView/i.test(p.className || '') && p.w >= 200)
+                            || panes[0];
+                          if (pane && panes[0] === pane) panes.shift();
+                        }
+                        if (!pane) continue;
+                        const short = /EDIT|AfxWnd40sd|ToolbarWindow/i.test(cls);
+                        const nh = short ? Math.max(w.h || 40, 40) : pane.h;
+                        if (sizeChildInto(w, pane.hwnd >>> 0, pane.w, nh)) filled++;
+                      }
+                      // Seed WM_SIZE + paint for every visible sized hwnd.
+                      for (const w of wins) {
+                        if (!w || !w.visible || !(w.w > 0) || !(w.h > 0)) continue;
+                        const hw = w.hwnd >>> 0;
+                        const packed = (w.w & 0xFFFF) | ((w.h & 0xFFFF) << 16);
+                        if (ex.host_resize_commit) {
+                          ex.host_resize_commit(hw, w.x | 0, w.y | 0, w.w | 0, w.h | 0);
+                        }
+                        // Synchronous WM_SIZE so RecalcLayout / OnSize runs
+                        // under the park drain before the next paint slice.
+                        if (ex.send_message) {
+                          try { ex.send_message(hw, 0x0005, 0, packed); } catch (_) { /* ignore */ }
+                        }
+                        if (ex.nc_post_paint) ex.nc_post_paint(hw);
+                        if (ex.host_invalidate_hwnd) ex.host_invalidate_hwnd(hw);
+                      }
+                      if (self.renderer && self.renderer.flushRepaint) {
+                        self.renderer.flushRepaint(true);
+                      }
+                      console.log(
+                        '[wine] ChatRoomList: resize+paint seeded after Go To; filled',
+                        filled,
+                      );
+                    } catch (ePaint) {
+                      console.log('[wine] ChatRoomList: post-paint err', ePaint && ePaint.message);
+                    }
                     return;
                   }
                   for (const id of [1011, 1038, 1, 1001, 1014]) {

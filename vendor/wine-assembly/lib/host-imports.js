@@ -34,6 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
 var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
 
 function createHostImports(ctx) {
+  console.log("[wine-host-imports-build] mm-twips-56");
   var _readStrA = _mu1.readStrA;
   // ctx.getMemory()    -> ArrayBuffer (late-bound)
   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)
@@ -3189,6 +3190,11 @@ function createHostImports(ctx) {
     gdi_delete_object: (h) => { delete _gdiObjects[h]; return 1; },
     gdi_delete_dc: (hdc) => { _dcFree(hdc >>> 0); delete _dcState[hdc]; delete _gdiObjects[hdc]; return 1; },
     gdi_get_clip_box: (hdc) => {
+      if (!globalThis._ccClipLog) globalThis._ccClipLog = 0;
+      if (globalThis._ccClipLog++ < 16) {
+        const dc = _getDcState(hdc);
+        console.log('[wine-clipbox]', 'hdc', (hdc>>>0).toString(16), 'mode', dc && (dc.mapMode|0));
+      }
       const rec = _dcTable.get(hdc);
       if (rec) {
         if (rec.kind === 'mem' && rec.selectedBitmap) {
@@ -3696,6 +3702,8 @@ function createHostImports(ctx) {
       // Logical → device (MM_TWIPS + negative height for Comic Chat panels).
       // Win32 BitBlt takes logical units; height=-unitHeight under Y-up modes
       // used to hit our `bh <= 0` guard and never paint the comic page.
+      const _inDx = dx, _inDy = dy, _inW = w, _inH = bh;
+      const dstDcState = _getDcState(dstDC);
       const dstR = _logicalRectToDevice(dstDC, dx, dy, w, bh);
       const srcOrigin = _lpToDp(_getDcState(srcDC), sx, sy);
       const dUn = _unbakeOrg(dstDC, dstR.x, dstR.y);
@@ -3706,6 +3714,28 @@ function createHostImports(ctx) {
       bh = dstR.h;
       sx = sUn.x;
       sy = sUn.y;
+      if (!globalThis._ccBltLog) globalThis._ccBltLog = 0;
+      if (globalThis._ccBltLog++ < 20) {
+        console.log(
+          "[wine-blt]",
+          "mode",
+          dstDcState.mapMode | 0,
+          "in",
+          _inDx,
+          _inDy,
+          _inW,
+          _inH,
+          "→",
+          dx,
+          dy,
+          w,
+          bh,
+          "ext",
+          dstDcState.winExtX,
+          dstDcState.vpExtX,
+          dstDcState.vpExtY,
+        );
+      }
       // Guard against 0-size blits (e.g. 0x0 windows) — canvas throws IndexSizeError
       if (w <= 0 || bh <= 0) return 1;
       const isSrcWindow = _isWindowDC(srcDC);
@@ -4234,6 +4264,21 @@ function createHostImports(ctx) {
       const dc = _getDcState(hdc);
       const prev = dc.mapMode != null ? dc.mapMode : 1;
       _applyMapModeDefaults(dc, mode | 0);
+      if (!globalThis._ccMapLog) globalThis._ccMapLog = 0;
+      if (globalThis._ccMapLog++ < 16) {
+        console.log(
+          "[wine-map]",
+          "hdc",
+          (hdc >>> 0).toString(16),
+          "mode",
+          mode,
+          "prev",
+          prev,
+          "vp",
+          dc.vpExtX,
+          dc.vpExtY,
+        );
+      }
       return prev;
     },
     gdi_get_map_mode: (hdc) => {
@@ -4279,13 +4324,34 @@ function createHostImports(ctx) {
     gdi_dp_to_lp: (hdc, ptsWA, count) => {
       const dc = _getDcState(hdc);
       const dv = new DataView(ctx.getMemory());
+      const before = [];
       for (let i = 0; i < count; i++) {
         const off = ptsWA + i * 8;
         const x = dv.getInt32(off, true);
         const y = dv.getInt32(off + 4, true);
+        before.push([x, y]);
         const p = _dpToLp(dc, x, y);
         dv.setInt32(off, p.x, true);
         dv.setInt32(off + 4, p.y, true);
+      }
+      if (!globalThis._ccDpLog) globalThis._ccDpLog = 0;
+      if (globalThis._ccDpLog++ < 12) {
+        const after = [];
+        for (let i = 0; i < count; i++) {
+          const off = ptsWA + i * 8;
+          after.push([dv.getInt32(off, true), dv.getInt32(off + 4, true)]);
+        }
+        console.log(
+          "[wine-dptolp]",
+          "hdc",
+          (hdc >>> 0).toString(16),
+          "mode",
+          dc.mapMode | 0,
+          "in",
+          JSON.stringify(before),
+          "out",
+          JSON.stringify(after),
+        );
       }
       return 1;
     },

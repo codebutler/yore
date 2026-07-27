@@ -401,7 +401,7 @@ next launch with no rebuild.
   `BitBlt`/`StretchBlt` acceptance of negative logical height. Comic Chat's
   page panels blit with `height=-unitHeight` under Y-up twips; the old
   `bh <= 0` guard dropped every panel, leaving blank white panes after Go To.
-  Touches `lib/host-imports.js`, `src/{01-header,09a-handlers,09a4-handlers-gdi}.wat`.
+  Also `GetClipBox` DPtoLPs the RECT (PageView bails when clip.bottom stays device-Y-down). After Go To, host fills 0×0 PageView/MemberList into sized splitter panes (parent-relative), syncs `DeferWindowPos`→`CONTROL_GEOM`, and `CreateWindowEx` calls `host_set_parent`. Touches `lib/host-imports.js`, `host.js`, `src/{01-header,09a-handlers,09a5-handlers-window,13-exports,09a4-handlers-gdi}.wat`.
 
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-listview-keep-lparam.patch`** (Comic Chat) —
   Do not rewrite InsertItem `lParam` from a missed `LVN_GETDISPINFO` reflect —

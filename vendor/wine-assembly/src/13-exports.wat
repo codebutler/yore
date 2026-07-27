@@ -232,6 +232,27 @@
     (call $post_resize_messages
       (local.get $hwnd)
       (select (i32.const 2) (i32.const 0) (call $wnd_max_get (local.get $hwnd)))))
+  ;; Host-driven reparent (WAT WND table + renderer). Needed when Comic Chat
+  ;; CreateView children are filled into splitter panes after Go To — GDI
+  ;; resolves the top-level canvas via wnd_top_level (WAT parent walk).
+  (func (export "host_reparent_hwnd") (param $hwnd i32) (param $parent i32)
+    (call $wnd_set_parent (local.get $hwnd) (local.get $parent))
+    (call $host_set_parent (local.get $hwnd) (local.get $parent)))
+  ;; Full InvalidateRect(hwnd, NULL, TRUE) + child paint seed — for host
+  ;; to force PageView WM_PAINT after Comic Chat Go To.
+  ;; (wnd_get_parent is exported once below with the other wnd_* getters.)
+  (func (export "host_invalidate_hwnd") (param $hwnd i32)
+    (local $cs i32) (local $r i32) (local $b i32)
+    (local.set $cs (call $host_get_window_client_size (local.get $hwnd)))
+    (local.set $r (i32.and (local.get $cs) (i32.const 0xFFFF)))
+    (local.set $b (i32.shr_u (local.get $cs) (i32.const 16)))
+    (call $update_invalidate_rect
+      (local.get $hwnd) (i32.const 0) (i32.const 0) (local.get $r) (local.get $b))
+    (if (i32.eq (local.get $hwnd) (global.get $main_hwnd))
+      (then (global.set $paint_pending (i32.const 1)))
+      (else (call $paint_flag_set (local.get $hwnd))))
+    (drop (call $paint_seed_child_paints (local.get $hwnd)))
+    (call $host_invalidate (local.get $hwnd)))
   (func (export "wnd_is_maximized") (param $hwnd i32) (result i32)
     (call $wnd_max_get (local.get $hwnd)))
   ;; User-initiated move commit (host title-bar drag). Moving a Win98 window

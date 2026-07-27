@@ -68,8 +68,44 @@ index 202bd52c..ba1aec0e 100644
              }
  
              if(EqualRect(&PORT_RECT(gp), &oldGDRect))
+diff --git a/src/quickdraw/qPixMapConv.cpp b/src/quickdraw/qPixMapConv.cpp
+index 8345272c..d73b2844 100644
+--- a/src/quickdraw/qPixMapConv.cpp
++++ b/src/quickdraw/qPixMapConv.cpp
+@@ -16,6 +16,7 @@
+ #include <quickdraw/picture.h>
+ #include <mman/mman.h>
+ #include <vdriver/vdriver.h>
++#include <wind/pcbridge.h>
+ #include <algorithm>
+ 
+ using namespace Executor;
+@@ -196,6 +197,23 @@ void Executor::ROMlib_fg_bk(uint32_t *fg_pixel_out, uint32_t *bk_pixel_out,
+             bk_rgb = CPORT_RGB_BK_COLOR(current_port);
+             bk_pixel = pixel_from_rgb(&bk_rgb, rgb_spec);
+         }
++        else if(pcRootlessEnabled() && rgb_spec
++                && rgb_spec->bpp
++                    != PIXMAP_PIXEL_SIZE(GD_PMAP(LM(TheGDevice))))
++        {
++            /* pc rootless: the port's fg/bk pixel values are color INDEXES
++             * in TheGDevice's depth (Color2Index). When the target is a
++             * rootless 32bpp winbuf under a shallower screen, a raw
++             * pass-through misreads the index as a deep pixel (1-bit white
++             * index 0 → 0x000000 black). Resolve index → RGB via the
++             * device's color table, then RGB → pixel in the target spec. */
++            canonical_from_bogo_color(PORT_FG_COLOR(current_port), nullptr,
++                                      nullptr, &fg_rgb);
++            fg_pixel = pixel_from_rgb(&fg_rgb, rgb_spec);
++            canonical_from_bogo_color(PORT_BK_COLOR(current_port), nullptr,
++                                      nullptr, &bk_rgb);
++            bk_pixel = pixel_from_rgb(&bk_rgb, rgb_spec);
++        }
+         else
+         {
+             canonical_from_bogo_color(PORT_FG_COLOR(current_port), rgb_spec,
 diff --git a/src/quickdraw/qStdRgn.cpp b/src/quickdraw/qStdRgn.cpp
-index 468bba15..c62d5784 100644
+index 468bba15..8533ba51 100644
 --- a/src/quickdraw/qStdRgn.cpp
 +++ b/src/quickdraw/qStdRgn.cpp
 @@ -270,7 +270,23 @@ const uint32_t Executor::ROMlib_pixel_size_mask[6] = {
@@ -123,8 +159,50 @@ index 468bba15..c62d5784 100644
      }
      else
      {
+@@ -375,10 +404,12 @@ blt_pixpat_to_pixmap_simple_mode(RgnHandle rh, INTEGER mode,
+             uint32_t bk_color;
+ 
+             dst_rgb_spec = pixmap_rgb_spec(dst);
+-            canonical_from_bogo_color(PORT_FG_COLOR(the_port), dst_rgb_spec,
+-                                      &fg_color, nullptr);
+-            canonical_from_bogo_color(PORT_BK_COLOR(the_port), dst_rgb_spec,
+-                                      &bk_color, nullptr);
++            /* pc rootless: route through ROMlib_fg_bk (same conversion for
++             * a CGrafPort) so the winbuf depth-mismatch handling applies —
++             * a raw canonical_from_bogo_color pass-through misreads the
++             * port's device-depth color indexes as deep pixels. */
++            ROMlib_fg_bk(&fg_color, &bk_color, nullptr, nullptr,
++                         dst_rgb_spec, true, false);
+ 
+             xdblt_pattern(rh, mode, -dst_left, -dst_top,
+                           src->pat1Data, dst, fg_color,
+diff --git a/src/vdriver/vdriver.cpp b/src/vdriver/vdriver.cpp
+index 91cd12c3..105ef6e7 100644
+--- a/src/vdriver/vdriver.cpp
++++ b/src/vdriver/vdriver.cpp
+@@ -1,6 +1,7 @@
+ #include <vdriver/vdriver.h>
+ #include <error/error.h>
+ #include <quickdraw/region.h>
++#include <wind/pcbridge.h>
+ 
+ #include <thread>
+ #include <condition_variable>
+@@ -173,6 +174,12 @@ void VideoDriver::setRootlessRegion(RgnHandle rgn)
+ 
+ void VideoDriver::updateScreen(int top, int left, int bottom, int right)
+ {
++    /* pc rootless: screen damage lands in screen-backed windows' content.
++     * Both funnels pass through here — QuickDraw draws (dirty_rect_accrue)
++     * AND direct screen-memory writes caught by refresh mode
++     * (flush_shadow_screen); both run on the emulator thread. */
++    pcRootlessScreenDamaged(top, left, bottom, right);
++
+     std::lock_guard lk(mutex_);
+     dirtyRects_.add(top, left, bottom, right);
+     requestUpdate();
 diff --git a/src/wind/pcbridge.cpp b/src/wind/pcbridge.cpp
-index f02c742a..2dfedaed 100644
+index f02c742a..bb45ca4c 100644
 --- a/src/wind/pcbridge.cpp
 +++ b/src/wind/pcbridge.cpp
 @@ -10,11 +10,13 @@
@@ -146,7 +224,11 @@ index f02c742a..2dfedaed 100644
   * construction); we translate by (sx,sy) into buffer coords.
   */
  
-@@ -36,6 +38,7 @@
+@@ -33,9 +35,11 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <vector>
++#include <climits>
  #include <cstdlib>
  #include <cstring>
  #include <unordered_map>
@@ -154,7 +236,7 @@ index f02c742a..2dfedaed 100644
  
  #ifdef EMSCRIPTEN
  #include <emscripten.h>
-@@ -121,15 +124,19 @@ InputRing ring = { 0, 0, RING_CAP, 0, {} };
+@@ -121,15 +125,19 @@ InputRing ring = { 0, 0, RING_CAP, 0, {} };
  struct BufRec
  {
      WindowPeek w;
@@ -176,7 +258,7 @@ index f02c742a..2dfedaed 100644
  };
  
  std::unordered_map<uint32_t, BufRec> byWin; /* WindowPeek → rec */
-@@ -208,6 +215,16 @@ void setPortBaseAddr(WindowPeek w, uint32_t biased, int rowBytes)
+@@ -208,6 +216,16 @@ void setPortBaseAddr(WindowPeek w, uint32_t biased, int rowBytes)
      }
  }
  
@@ -193,7 +275,7 @@ index f02c742a..2dfedaed 100644
  bool screen32()
  {
      return PIXMAP_PIXEL_SIZE(GD_PMAP(LM(MainDevice))) == 32;
-@@ -247,6 +264,91 @@ void markFullDirty(BufRec &r)
+@@ -247,6 +265,93 @@ void markFullDirty(BufRec &r)
      atomicStore(&s.dirtySeq, seq + 1);
  }
  
@@ -202,8 +284,10 @@ index f02c742a..2dfedaed 100644
 + * white=0x00FFFFFF). Only the content rect is written — frame insets are
 + * painted by WDEF via PcFrameRedirect into this same buffer, and must not
 + * be clobbered (struct regions often extend above screenBits.bounds; those
-+ * pixels have no screen source). */
-+void expandScreenBacked(BufRec &r)
++ * pixels have no screen source). The optional clip (buffer coords) limits
++ * the refresh to a damaged sub-rect. */
++void expandScreenBacked(BufRec &r, int cl = INT_MIN, int ct = INT_MIN,
++                        int cr = INT_MAX, int cb = INT_MAX)
 +{
 +    if(!r.screenBacked || !r.bytes)
 +        return;
@@ -216,11 +300,11 @@ index f02c742a..2dfedaed 100644
 +    const int screenW = sb.bounds.right - sb.bounds.left;
 +    const int screenH = sb.bounds.bottom - sb.bounds.top;
 +
-+    /* Content rect in buffer coords. */
-+    const int x0 = std::max(0, r.fl);
-+    const int y0 = std::max(0, r.ft);
-+    const int x1 = std::min(r.sw, r.fl + r.cw);
-+    const int y1 = std::min(r.sh, r.ft + r.ch);
++    /* Content rect in buffer coords, intersected with the clip. */
++    const int x0 = std::max({0, r.fl, cl});
++    const int y0 = std::max({0, r.ft, ct});
++    const int x1 = std::min({r.sw, r.fl + r.cw, cr});
++    const int y1 = std::min({r.sh, r.ft + r.ch, cb});
 +    if(x0 >= x1 || y0 >= y1)
 +        return;
 +
@@ -285,7 +369,7 @@ index f02c742a..2dfedaed 100644
  /* Drop a registry record without touching the WindowRecord: used when the
   * guest ABANDONED the window (InitWindows at app launch resets
   * LM(WindowList) without CloseWindow) — the record's memory may already be
-@@ -258,17 +360,22 @@ void dropRecordNoPort(uint32_t key)
+@@ -258,17 +363,22 @@ void dropRecordNoPort(uint32_t key)
          return;
      BufRec &r = it->second;
      table.wins[r.slot].hwnd = 0;
@@ -309,7 +393,7 @@ index f02c742a..2dfedaed 100644
  }
  } /* namespace */
  
-@@ -290,7 +397,7 @@ bool Executor::pcRootlessEnabled()
+@@ -290,7 +400,7 @@ bool Executor::pcRootlessEnabled()
  
  void Executor::pcRootlessWindowCreated(WindowPeek w)
  {
@@ -318,7 +402,7 @@ index f02c742a..2dfedaed 100644
          return;
      /* A live window can't share an address with another live window: an
       * existing entry here means the old WindowRecord was abandoned (app
-@@ -319,6 +426,12 @@ void Executor::pcRootlessWindowCreated(WindowPeek w)
+@@ -319,6 +429,12 @@ void Executor::pcRootlessWindowCreated(WindowPeek w)
      r.rowBytes = r.sw * 4;
      r.slot = slot;
      r.shellApp = shellIsCurApp();
@@ -331,7 +415,7 @@ index f02c742a..2dfedaed 100644
      r.bytes = (uint8_t *)malloc((size_t)r.rowBytes * r.sh);
      if(!r.bytes)
          return;
-@@ -326,15 +439,22 @@ void Executor::pcRootlessWindowCreated(WindowPeek w)
+@@ -326,15 +442,22 @@ void Executor::pcRootlessWindowCreated(WindowPeek w)
  
      auto [it, ok] = byWin.emplace(winKey(w), r);
      BufRec &rec = it->second;
@@ -356,7 +440,7 @@ index f02c742a..2dfedaed 100644
      pcRootlessPublish();
  }
  
-@@ -345,14 +465,25 @@ void Executor::pcRootlessWindowDisposed(WindowPeek w)
+@@ -345,14 +468,25 @@ void Executor::pcRootlessWindowDisposed(WindowPeek w)
          return;
      BufRec &r = it->second;
  
@@ -388,7 +472,7 @@ index f02c742a..2dfedaed 100644
      free(r.bytes);
      byWin.erase(it);
      pcRootlessPublish();
-@@ -463,7 +594,8 @@ void Executor::pcRootlessSyncFrame(WindowPeek w)
+@@ -463,7 +597,8 @@ void Executor::pcRootlessSyncFrame(WindowPeek w)
      r.ft = r.gy - r.sy;
      r.biased = biasedAddr(r);
      byBiased[r.biased] = &r;
@@ -398,7 +482,7 @@ index f02c742a..2dfedaed 100644
  
      publishGeometry(r);
      markFullDirty(r);
-@@ -512,11 +644,16 @@ void Executor::pcRootlessPublish()
+@@ -512,11 +647,16 @@ void Executor::pcRootlessPublish()
          if(it == byWin.end())
              continue;
          seen.push_back(winKey(wp));
@@ -418,7 +502,34 @@ index f02c742a..2dfedaed 100644
          count++;
  
          StringHandle th = WINDOW_TITLE(wp);
-@@ -613,12 +750,23 @@ PcFrameRedirect::PcFrameRedirect(WindowPeek w)
+@@ -601,6 +741,26 @@ bool Executor::pcRootlessNoteDirty(uint32_t baseAddr, int top, int left,
+     return true;
+ }
+ 
++void Executor::pcRootlessScreenDamaged(int top, int left, int bottom, int right)
++{
++    if(!pcRootlessEnabled() || byWin.empty())
++        return;
++    /* Screen-backed windows draw their CONTENT straight onto screenBits;
++     * without this, a guest draw (a QD draw to the screen, or a direct
++     * screen-memory smash caught by refresh mode — MacPaint brush strokes)
++     * only reaches the host at the next Window-Manager publish. Refresh the
++     * damaged sub-rect of every intersecting screen-backed display buffer
++     * (coords are screen-relative == guest-global for the screen). */
++    for(auto &kv : byWin)
++    {
++        BufRec &r = kv.second;
++        if(!r.screenBacked || !r.bytes)
++            continue;
++        expandScreenBacked(r, left - r.sx, top - r.sy,
++                           right - r.sx, bottom - r.sy);
++    }
++}
++
+ /* ── PcFrameRedirect ─────────────────────────────────────────────────── */
+ 
+ PcFrameRedirect::PcFrameRedirect(WindowPeek w)
+@@ -613,12 +773,23 @@ PcFrameRedirect::PcFrameRedirect(WindowPeek w)
      if(it == byWin.end())
          return;
      BufRec &r = it->second;
@@ -442,7 +553,7 @@ index f02c742a..2dfedaed 100644
  
      /* Safety: never let a frame draw escape the buffer — intersect the
       * wmgr clip with the struct region (both in global coords). */
-@@ -639,6 +787,8 @@ PcFrameRedirect::~PcFrameRedirect()
+@@ -639,6 +810,8 @@ PcFrameRedirect::~PcFrameRedirect()
      PixMapHandle pm = CPORT_PIXMAP_X_NO_ASSERT((CGrafPtr)LM(WMgrCPort));
      PIXMAP_BASEADDR(pm) = (Ptr)(uintptr_t)savedBase_;
      (*pm)->rowBytes = savedRowBytes_;
@@ -452,7 +563,7 @@ index f02c742a..2dfedaed 100644
      {
          CopyRgn(savedClip_, PORT_CLIP_REGION(wmgr_port));
 diff --git a/src/wind/pcbridge.h b/src/wind/pcbridge.h
-index be7e6d19..c5c433f4 100644
+index be7e6d19..a1dad7db 100644
 --- a/src/wind/pcbridge.h
 +++ b/src/wind/pcbridge.h
 @@ -3,14 +3,27 @@
@@ -529,3 +640,18 @@ index be7e6d19..c5c433f4 100644
  bool pcRootlessIsWinBuf(uint32_t baseAddr);
  
  /* Dirty-note hook for the QuickDraw accrue sites. Coordinates are
+@@ -80,6 +94,14 @@ bool pcRootlessIsWinBuf(uint32_t baseAddr);
+  * skips the global screen accrue). */
+ bool pcRootlessNoteDirty(uint32_t baseAddr, int top, int left, int bottom, int right);
+ 
++/* Screen-damage hook (from VideoDriver::updateScreen — covers QuickDraw's
++ * dirty_rect_accrue AND refresh mode's flush_shadow_screen, which catches
++ * apps writing screen memory directly): guest draws to the shared screen
++ * land in screen-backed windows' content, so refresh the damaged sub-rect
++ * of every intersecting screen-backed display buffer. Coordinates are
++ * screen-relative (== guest-global for the screen). */
++void pcRootlessScreenDamaged(int top, int left, int bottom, int right);
++
+ /* Drain the input ring into the vdriver event callbacks. Called on the SDL
+  * (front-end) thread each event-loop iteration. */
+ void pcRootlessDrainInput(IEventListener *listener);

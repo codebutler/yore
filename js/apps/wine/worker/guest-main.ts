@@ -286,6 +286,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   /** Set when sock_recv sees a speech PRIVMSG during sync FD dispatch — AddLine
    *  leaves a non-park "modal" EIP; re-park only then (never after NOTICE/JOIN). */
   let reparksAfterSpeechPrivmsg = false;
+  /** Last NICK from Comic Chat (CIUserJoin uses case-sensitive strcmp). */
+  let comicIrcNick = "ComicGuest";
+  /** After LIST, arm one cooked-SAY inject once 366 is observed in recv. */
+  let comicCookedSayArmed = false;
+  let comicCookedSayFd = 0;
   /** Rate-limit CRT strncpy clamp logs. */
   let strncpyClampLogs = 0;
 
@@ -1106,29 +1111,31 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // for the Connect dialog's channel. A server-pushed JOIN aborts the
         // debug build; sending JOIN as the guest keeps the state machine happy.
         // Delay past Go To (~2–3s) so JOIN does not race the room-list dialog.
+        const nickSent = preview.match(/^NICK\s+(\S+)/i);
+        if (nickSent?.[1]) {
+          comicIrcNick = nickSent[1].replace(/[^\x20-\x7e]/g, "");
+          console.log("[wine-sock] tracked NICK", comicIrcNick);
+        }
         if (/^LIST\b/i.test(preview) && sockClient) {
           const joinFd = fd;
           const enc = new TextEncoder();
+          comicCookedSayArmed = true;
+          comicCookedSayFd = joinFd;
           setTimeout(() => {
             // Do NOT client-JOIN Buzz here: its JOIN/353 fan-out races a second
             // 353 inject and re-enters CIUserJoin (ASSERT puiSelf==NULL → OOB).
-            // One controlled handshake sets puiSelf; cooked say creates panels.
-            const nick = "ComicGuest";
+            // Handshake only — cooked SAY is injected AFTER this FD returns.
+            // Bundling SAY in the same OnReceive loses it when AddToMembersList
+            // SEH-aborts the static recvBuff parse loop mid-353.
+            const nick = comicIrcNick || "ComicGuest";
             const chan = "#lobby";
-            // OnReceive drains the whole recv buffer in one FD_READ, so append
-            // cooked self-SAY after 366: SingleJoin sets puiSelf, then
-            // ProcessSay runs in the same OnReceive — before soft-hold can
-            // leave EIP off-park and make a later inject a 2ms no-op.
-            // (Server never echoes self PRIVMSG; HostBot avatar load hangs.)
             const handshake = enc.encode(
               `:${nick}!${nick}@buzz.internal JOIN :${chan}\r\n` +
                 `:buzz.internal 332 ${nick} ${chan} :Buzz room lobby\r\n` +
                 `:buzz.internal 353 ${nick} = ${chan} :${nick}\r\n` +
-                `:buzz.internal 366 ${nick} ${chan} :End of /NAMES list.\r\n` +
-                `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
-                "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
+                `:buzz.internal 366 ${nick} ${chan} :End of /NAMES list.\r\n`,
             );
-            const injectWhenParked = (attempts: number) => {
+            const injectWhenParked = (attempts: number, bytes: Uint8Array, tag: string) => {
               const ex = exports() as (WineExports & {
                 get_exit_park_thunk?: () => number;
                 get_eip?: () => number;
@@ -1137,11 +1144,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
               const park = ex?.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
               const eip = ex?.get_eip ? ex.get_eip() >>> 0 : 0;
               if (park && eip && eip !== park && typeof ex?.set_eip === "function") {
-                // NOTICE/etc. may still hold EIP off-park; force park so this
-                // inject takes the sync FD path (post_message_q never drains).
                 if (attempts === 0 || attempts % 8 === 0) {
                   console.log(
-                    "[wine-sock] park before join+say inject",
+                    "[wine-sock] park before inject",
+                    tag,
                     eip.toString(16),
                     "attempt",
                     attempts,
@@ -1151,9 +1157,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
               }
               const eip2 = ex?.get_eip ? ex.get_eip() >>> 0 : 0;
               if (!park || eip2 === park || attempts >= 30) {
-                post({ type: "sock-inject-rx", fd: joinFd, bytes: handshake });
+                post({ type: "sock-inject-rx", fd: joinFd, bytes });
                 console.log(
-                  "[wine-sock] scheduled join-echo+353+cookedSAY injectRecv",
+                  "[wine-sock] scheduled",
+                  tag,
+                  "injectRecv",
                   joinFd,
                   "eip",
                   (eip2 || 0).toString(16),
@@ -1161,22 +1169,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
                   eip2 === park,
                   "attempts",
                   attempts,
+                  "nick",
+                  nick,
                 );
                 return;
               }
-              setTimeout(() => injectWhenParked(attempts + 1), 100);
+              setTimeout(() => injectWhenParked(attempts + 1, bytes, tag), 100);
             };
-            injectWhenParked(0);
-            // Fallback SAY if the combined buffer was truncated / partial-read.
-            const injectCookedSay = (tag: string) => {
-              const say = enc.encode(
-                `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
-                  "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
-              );
-              post({ type: "sock-inject-rx", fd: joinFd, bytes: say });
-              console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd, tag);
-            };
-            setTimeout(() => injectCookedSay("fallback+8s"), 8000);
+            injectWhenParked(0, handshake, "join-echo+353");
           }, 4500);
         }
       } catch {
@@ -1197,16 +1197,51 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // Always log IRC traffic (Comic Chat soft-hold FD_READ diagnosis).
       // Worker has no localStorage — sockDbg() alone stays dark.
       try {
-        const preview = new TextDecoder()
-          .decode(bytes.subarray(0, Math.min(bytes.length, 160)))
+        const full = new TextDecoder().decode(bytes);
+        const preview = full
+          .slice(0, 160)
           .replace(/\r/g, "\\r")
           .replace(/\n/g, "\\n");
-        if (sockDbg() || /PRIVMSG|JOIN|353|366/i.test(preview)) {
+        if (sockDbg() || /PRIVMSG|JOIN|353|366/i.test(full)) {
           console.log("[wine-sock] recv", fd, status, JSON.stringify(preview));
         }
-        // Speech PRIVMSG (not `# Appears as` / other `#` controls) → AddLine.
-        if (/PRIVMSG/i.test(preview) && !/#\s*Appears as/i.test(preview) && !/PRIVMSG[^:]*:\s*#/.test(preview)) {
+        // Scan the FULL buffer — combined JOIN+353+PRIVMSG puts speech past 160.
+        // Control comments are `PRIVMSG … :#…`; cooked say is `:(#G…)` (paren first).
+        if (
+          /PRIVMSG/i.test(full) &&
+          !/#\s*Appears as/i.test(full) &&
+          !/PRIVMSG[^:\r\n]*:\s*#/i.test(full)
+        ) {
           reparksAfterSpeechPrivmsg = true;
+        }
+        // 353/AddToMembersList often SEH-aborts OnReceive before a bundled
+        // PRIVMSG. Fire cooked SAY on a fresh FD after this sync dispatch.
+        if (comicCookedSayArmed && /\b366\b/.test(full)) {
+          comicCookedSayArmed = false;
+          const sayFd = comicCookedSayFd || fd;
+          const nick = comicIrcNick || "ComicGuest";
+          const chan = "#lobby";
+          const enc = new TextEncoder();
+          const say = enc.encode(
+            `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
+              "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
+          );
+          // After current send_message returns + re-parks (see non-speech path).
+          setTimeout(() => {
+            const ex = exports() as (WineExports & {
+              get_exit_park_thunk?: () => number;
+              get_eip?: () => number;
+              set_eip?: (eip: number) => void;
+            }) | null;
+            const park = ex?.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
+            const eip = ex?.get_eip ? ex.get_eip() >>> 0 : 0;
+            if (park && eip !== park && typeof ex?.set_eip === "function") {
+              console.log("[wine-sock] park before post-366 SAY", eip.toString(16));
+              ex.set_eip(park);
+            }
+            post({ type: "sock-inject-rx", fd: sayFd, bytes: say });
+            console.log("[wine-sock] scheduled cooked self SAY injectRecv", sayFd, "after-366");
+          }, 150);
         }
       } catch {
         if (sockDbg()) console.log("[wine-sock] recv", fd, status);

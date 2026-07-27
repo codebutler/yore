@@ -879,68 +879,76 @@ class WineAssembly {
             }
           }
         }
-        if (!self.instance.exports.get_eip() && !self.instance.exports.get_yield_reason()) {
+        // Soft-hold side effects (resize seed + Comic Chat WM_LOGINDLG).
+        // Two entry paths: (1) EIP==0 after WinMain return — park then seed;
+        // (2) ExitProcess already parked on CACA0029 (0xE2170029) — seed in
+        // place. Without (2), a healthy park never hits EIP==0 and Connect
+        // never appears.
+        const parkFn = self.instance.exports.get_exit_park_thunk;
+        const park = parkFn ? (parkFn() >>> 0) : 0;
+        const curEip = self.instance.exports.get_eip
+          ? (self.instance.exports.get_eip() >>> 0) : 0;
+        const softHoldArm = () => {
+          if (self._softHoldLogged) return;
+          const wins = self.renderer && self.renderer.windows
+            ? Object.values(self.renderer.windows) : [];
+          const hasVisibleTop = wins.some(
+            (w) => w && w.visible && !w.isChild && w.w > 0 && w.h > 0);
+          if (!hasVisibleTop) return;
+          self._softHoldLogged = true;
+          console.log('[wine] soft-hold armed — resize seed + login');
+          try {
+            const ex = self.instance.exports;
+            if (ex.host_resize_commit) {
+              for (const w of wins) {
+                if (!w || !w.visible || !(w.w > 0) || !(w.h > 0)) continue;
+                ex.host_resize_commit(
+                  w.hwnd >>> 0, w.x | 0, w.y | 0, w.w | 0, w.h | 0);
+              }
+              console.log('[wine] soft-hold seeded resize for sized hwnds');
+            }
+            // Comic Chat: first login is PostMessage(WM_LOGINDLG) from
+            // CPageView::OnActivateView. Soft-hold never activates the
+            // view, so ChatInitialize never runs. After layout, post
+            // WM_USER+1 (WM_LOGINDLG) to one AfxFrameOrView so Connect
+            // can appear under the park drain / modal handoff.
+            const isComic = wins.some(
+              (w) => w && /Comic Chat/i.test(w.title || ''));
+            if (isComic && ex.post_message_q) {
+              setTimeout(() => {
+                try {
+                  const later = self.renderer
+                    ? Object.values(self.renderer.windows) : [];
+                  const view = later.find(
+                    (w) => w && w.isChild && /AfxFrameOrView/i.test(w.className || ''));
+                  if (view) {
+                    ex.post_message_q(view.hwnd >>> 0, 0x401, 0, 0);
+                    console.log('[wine] soft-hold posted WM_LOGINDLG to hwnd', view.hwnd >>> 0);
+                  } else {
+                    console.log('[wine] soft-hold: no AfxFrameOrView for WM_LOGINDLG');
+                  }
+                } catch (e) {
+                  console.log('[wine] soft-hold login post err', e && e.message);
+                }
+              }, 2000);
+            }
+          } catch (e) {
+            console.log('[wine] soft-hold resize seed err', e && e.message);
+          }
+        };
+        if (park && curEip === park) {
+          softHoldArm();
+        }
+        if (!curEip && !self.instance.exports.get_yield_reason()) {
           // Comic Chat (debug MFC): InitInstance returns FALSE after ShowWindow
           // when splitter CreateView fails — WinMain returns without ExitProcess,
           // so EIP hits 0. Park on the soft-exit thunk so the painted window stays.
-          const parkFn = self.instance.exports.get_exit_park_thunk;
-          const park = parkFn ? (parkFn() >>> 0) : 0;
-          // Prefer a live top-level guest window over the WAT flag: MessageBox /
-          // dialog traffic can leave show_window_activated unset even after
-          // ShowWindow(main) painted (Comic Chat).
           const wins = self.renderer && self.renderer.windows
             ? Object.values(self.renderer.windows) : [];
           const hasVisibleTop = wins.some(
             (w) => w && w.visible && !w.isChild && w.w > 0 && w.h > 0);
           if (hasVisibleTop && park && self.instance.exports.set_eip) {
-            if (!self._softHoldLogged) {
-              self._softHoldLogged = true;
-              console.log('[wine] soft-hold after guest return — parking');
-              // Comic Chat: InitInstance returns before AfxWinMain's pump, so
-              // CChatView::OnSize never ran and nested splitters stay 0×0.
-              // Queue WM_SIZE for every already-sized hwnd so the park drain
-              // can RecalcLayout panes (host_resize_commit → post_resize_messages).
-              try {
-                const ex = self.instance.exports;
-                if (ex.host_resize_commit) {
-                  for (const w of wins) {
-                    if (!w || !w.visible || !(w.w > 0) || !(w.h > 0)) continue;
-                    ex.host_resize_commit(
-                      w.hwnd >>> 0, w.x | 0, w.y | 0, w.w | 0, w.h | 0);
-                  }
-                  console.log('[wine] soft-hold seeded resize for sized hwnds');
-                }
-                // Comic Chat: first login is PostMessage(WM_LOGINDLG) from
-                // CPageView::OnActivateView. Soft-hold never activates the
-                // view, so ChatInitialize never runs. After layout, post
-                // WM_USER+1 (WM_LOGINDLG) to child views so the Connect /
-                // nickname dialogs can appear under the park drain.
-                const isComic = wins.some(
-                  (w) => w && /Comic Chat/i.test(w.title || ''));
-                if (isComic && ex.post_message_q) {
-                  setTimeout(() => {
-                    try {
-                      const later = self.renderer
-                        ? Object.values(self.renderer.windows) : [];
-                      // One view only — each WM_LOGINDLG → DoModal; posting to
-                      // every AfxFrameOrView queued nested Connect dialogs.
-                      const view = later.find(
-                        (w) => w && w.isChild && /AfxFrameOrView/i.test(w.className || ''));
-                      if (view) {
-                        ex.post_message_q(view.hwnd >>> 0, 0x401, 0, 0);
-                        console.log('[wine] soft-hold posted WM_LOGINDLG to hwnd', view.hwnd >>> 0);
-                      } else {
-                        console.log('[wine] soft-hold: no AfxFrameOrView for WM_LOGINDLG');
-                      }
-                    } catch (e) {
-                      console.log('[wine] soft-hold login post err', e && e.message);
-                    }
-                  }, 2000);
-                }
-              } catch (e) {
-                console.log('[wine] soft-hold resize seed err', e && e.message);
-              }
-            }
+            softHoldArm();
             self.instance.exports.set_eip(park);
             if (self.running) { setTimeout(step, 0); }
             return;

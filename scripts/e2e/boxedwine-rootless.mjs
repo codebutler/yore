@@ -58,42 +58,34 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 
 if (localMeta) {
+  // Point the channel at the same-origin vendored zip (dev-server serves it).
+  // Do NOT route.fulfill the 504MB body — Playwright base64-encodes path
+  // fulfills and hits ERR_STRING_TOO_LONG.
+  const rel = localMeta.path.includes("Wine-11.0-winepc.zip")
+    ? "vendor/boxedwine/Wine-11.0-winepc.zip"
+    : "vendor/boxedwine/boxedwine.zip";
+  const zipUrl = `${BASE.replace(/\/$/, "")}/${rel}`;
   const pkgBase = "https://pc-previews.eric-c6b.workers.dev/packages/boxedwine-fs";
-  await page.route(`${pkgBase}/**`, async (route) => {
-    const url = route.request().url();
-    if (url.endsWith("latest.json")) {
-      const body = JSON.stringify({
-        version: 1,
-        image: {
-          url: `${pkgBase}/1.iso`,
-          bytes: localMeta.bytes,
-          sha256: localMeta.sha256,
-        },
-      });
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        headers: {
-          "access-control-allow-origin": "*",
-          "cross-origin-resource-policy": "cross-origin",
-        },
-        body,
-      });
-    }
-    if (url.endsWith(".iso")) {
-      return route.fulfill({
-        status: 200,
-        contentType: "application/octet-stream",
-        headers: {
-          "access-control-allow-origin": "*",
-          "cross-origin-resource-policy": "cross-origin",
-          "content-length": String(localMeta.bytes),
-        },
-        path: localMeta.path,
-      });
-    }
-    return route.fallback();
+  await page.route(`${pkgBase}/latest.json`, async (route) => {
+    const body = JSON.stringify({
+      version: 1,
+      image: {
+        url: zipUrl,
+        bytes: localMeta.bytes,
+        sha256: localMeta.sha256,
+      },
+    });
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: {
+        "access-control-allow-origin": "*",
+        "cross-origin-resource-policy": "cross-origin",
+      },
+      body,
+    });
   });
+  console.log("Channel image URL →", zipUrl);
 }
 
 const logs = [];

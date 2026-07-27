@@ -389,50 +389,38 @@ class WineAssembly {
             console.log('[wine] ChatRoomList: listview probe', probe.toString(16),
               'hwnd', lv, 'cls', ex.ctrl_get_class ? (ex.ctrl_get_class(lv) | 0) : -1);
           }
-          // Seed channel edits if empty (Connect channel → list dialog).
-          for (const editId of [1042, 1044]) {
-            const eh = ex.ctrl_find_by_id(hwnd >>> 0, editId) >>> 0;
-            if (!eh) continue;
-            const dWa = 0xA00;
-            for (let i = 0; i < 64; i++) mem[dWa + i] = 0;
-            const n = ex.send_message(eh, 0x000D, 63, guestOf(dWa)) | 0;
-            if (n > 0) continue;
-            const t = '#lobby';
-            const tWa = 0x980;
-            for (let i = 0; i < t.length; i++) mem[tWa + i] = t.charCodeAt(i);
-            mem[tWa + t.length] = 0;
-            ex.send_message(eh, 0x000C, 0, guestOf(tWa));
-            console.log('[wine] ChatRoomList: seeded edit', editId, '#lobby');
-          }
+          // Do NOT seed edits 1042/1044 — those are filter fields
+          // ("Containing user"); putting "#lobby" there hides IRC 322 rooms.
           let attempts = 0;
+          const readItemText = (index) => {
+            const itemWa = 0xB00;
+            const textWa = 0xB80;
+            for (let i = 0; i < 40; i++) mem[itemWa + i] = 0;
+            for (let i = 0; i < 64; i++) mem[textWa + i] = 0;
+            const tp = guestOf(textWa);
+            mem[itemWa + 20] = tp & 0xff;
+            mem[itemWa + 21] = (tp >>> 8) & 0xff;
+            mem[itemWa + 22] = (tp >>> 16) & 0xff;
+            mem[itemWa + 23] = (tp >>> 24) & 0xff;
+            mem[itemWa + 24] = 63; // cchTextMax
+            const n = ex.send_message(lv, 0x102D, index, guestOf(itemWa)) | 0; // GETITEMTEXTA
+            let s = '';
+            for (let i = 0; i < n && i < 63; i++) s += String.fromCharCode(mem[textWa + i]);
+            return { n, s };
+          };
           const tryJoin = () => {
             attempts += 1;
             try {
               let count = lv ? (ex.send_message(lv, 0x1004, 0, 0) | 0) : 0; // LVM_GETITEMCOUNT
-              // If Comic Chat hasn't inserted yet, plant #lobby ourselves.
-              if (lv && count <= 0 && attempts >= 3) {
-                const itemWa = 0xB00;
-                const textWa = 0xB40;
-                const t = '#lobby';
-                for (let i = 0; i < 64; i++) mem[itemWa + i] = 0;
-                for (let i = 0; i < t.length; i++) mem[textWa + i] = t.charCodeAt(i);
-                mem[textWa + t.length] = 0;
-                // LVITEMA: mask=LVIF_TEXT|LVIF_STATE, iItem=0, state=SELECTED|FOCUSED
-                mem[itemWa] = 0x09; mem[itemWa + 1] = 0; mem[itemWa + 2] = 0; mem[itemWa + 3] = 0;
-                const tp = guestOf(textWa);
-                mem[itemWa + 12] = 0x03; // state
-                mem[itemWa + 16] = 0x03; // stateMask
-                mem[itemWa + 20] = tp & 0xff;
-                mem[itemWa + 21] = (tp >>> 8) & 0xff;
-                mem[itemWa + 22] = (tp >>> 16) & 0xff;
-                mem[itemWa + 23] = (tp >>> 24) & 0xff;
-                const ins = ex.send_message(lv, 0x1007, 0, guestOf(itemWa)) | 0; // LVM_INSERTITEMA
-                count = ex.send_message(lv, 0x1004, 0, 0) | 0;
-                console.log('[wine] ChatRoomList: planted #lobby idx', ins, 'count', count);
-              }
               console.log('[wine] ChatRoomList: LVM_GETITEMCOUNT', count, 'try', attempts);
+              if (count > 0) {
+                const txt = readItemText(0);
+                console.log('[wine] ChatRoomList: item0 text', JSON.stringify(txt));
+              }
+              // Wait for Comic Chat's own LVM_INSERTITEM from IRC 322 — Join
+              // needs the app's LVIF_PARAM room object, not a host-planted row.
               if (count <= 0) {
-                if (attempts < 12) setTimeout(tryJoin, 400);
+                if (attempts < 20) setTimeout(tryJoin, 500);
                 return;
               }
               // Select item 0
@@ -443,37 +431,42 @@ class WineAssembly {
               const sel = ex.send_message(lv, 0x102B, 0, guestOf(itemWa)) | 0; // LVM_SETITEMSTATE
               const next = ex.send_message(lv, 0x100C, 0xFFFFFFFF, 0x0002) | 0; // GETNEXTITEM SELECTED
               console.log('[wine] ChatRoomList: select0', sel, 'nextSel', next);
+              // Prefer double-click (opens room); then Join button.
+              if (lv && ex.send_message) {
+                const dbl = ex.send_message(lv, 0x0203, 1, 0) | 0; // WM_LBUTTONDBLCLK
+                console.log('[wine] ChatRoomList: sync LBUTTONDBLCLK', dbl);
+              }
               if (joinBtn && ex.post_message_q) {
                 const pr = ex.post_message_q(hwnd >>> 0, 0x0111, 1011, joinBtn) | 0;
                 console.log('[wine] ChatRoomList: posted Join id 1011 ret', pr);
               }
-              // Fallback: double-click first row via NM_DBLCLK
               setTimeout(() => {
                 try {
                   const still = self.renderer && self.renderer.windows
                     && self.renderer.windows[hwnd >>> 0]
                     && /Chat Room List/i.test(self.renderer.windows[hwnd >>> 0].title || '');
-                  if (!still) return;
-                  if (lv && ex.post_message_q) {
-                    ex.post_message_q(lv, 0x0203, 1, 0); // WM_LBUTTONDBLCLK y=0
-                    console.log('[wine] ChatRoomList: posted LBUTTONDBLCLK on list');
+                  if (!still) {
+                    console.log('[wine] ChatRoomList: dialog closed after Join');
+                    return;
                   }
-                  for (const id of [1011, 1, 1001, 1014]) {
+                  for (const id of [1011, 1038, 1, 1001, 1014]) {
                     const btn = ex.ctrl_find_by_id(hwnd >>> 0, id) >>> 0;
                     if (!btn || !ex.post_message_q) continue;
                     ex.post_message_q(hwnd >>> 0, 0x0111, id, btn);
                     console.log('[wine] ChatRoomList: retry click id', id);
                   }
+                  if (lv) ex.send_message(lv, 0x0203, 1, 0);
                 } catch (e3) {
                   console.log('[wine] ChatRoomList join retry err', e3 && e3.message);
                 }
-              }, 800);
+              }, 1000);
             } catch (e2) {
               console.log('[wine] ChatRoomList join err', e2 && e2.message);
-              if (attempts < 12) setTimeout(tryJoin, 400);
+              if (attempts < 20) setTimeout(tryJoin, 500);
             }
           };
-          setTimeout(tryJoin, 1200);
+          // Start after LIST→322 has had time to populate (inject JOIN is ~1.2s).
+          setTimeout(tryJoin, 1800);
         } catch (e) {
           console.log('[wine] ChatRoomList dump err', e && e.message);
         }

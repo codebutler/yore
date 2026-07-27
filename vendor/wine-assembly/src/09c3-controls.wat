@@ -6871,6 +6871,14 @@
       (then (return (call $wat_wndproc_dispatch
                       (local.get $hwnd) (local.get $msg)
                       (local.get $wParam) (local.get $lParam)))))
+    ;; ListView (class 18): same MFC subclass trap — Comic Chat's Chat Room
+    ;; List SendMessage(LVM_*) hits AfxWndProc and never reaches our WAT
+    ;; SysListView32, so IRC 322 rooms never appear and host.js plant/Join
+    ;; sees GETITEMCOUNT=0. Prefer the WAT listview path.
+    (if (i32.eq (call $ctrl_table_get_class (local.get $hwnd)) (i32.const 18))
+      (then (return (call $listview_wndproc
+                      (local.get $hwnd) (local.get $msg)
+                      (local.get $wParam) (local.get $lParam)))))
     ;; WAT-native (>= 0xFFFF0000)
     (if (i32.ge_u (local.get $wp) (i32.const 0xFFFF0000))
       (then (return (call $wat_wndproc_dispatch

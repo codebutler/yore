@@ -279,6 +279,12 @@
                 (global.set $eip (i32.const 0))
                 (global.set $steps (i32.const 0))
                 (return)))
+            ;; Trace posted WM_COMMAND under soft-hold (Comic Chat Connect OK).
+            (if (i32.eq (local.get $arg3) (i32.const 0x0111))
+              (then
+                (call $host_log_i32 (i32.const 0xE2170111))
+                (call $host_log_i32 (local.get $arg2))
+                (call $host_log_i32 (local.get $arg0))))
             (drop (call $wnd_send_message
                     (local.get $arg2) (local.get $arg3)
                     (local.get $arg0) (local.get $arg1)))

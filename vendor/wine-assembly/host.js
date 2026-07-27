@@ -120,7 +120,7 @@ class WineAssembly {
     h.log_i32 = (val) => {
       const v = val >>> 0;
       // Always surface ExitProcess-park + EndDialog markers (Comic Chat).
-      if (v === 0xE2170029 || v === 0xE2170114 || v === 0xE2170115 || self.verbose) {
+      if (v === 0xE2170029 || v === 0xE2170114 || v === 0xE2170115 || v === 0xE2170111 || self.verbose) {
         console.log('[wine-asm] i32:', '0x' + v.toString(16));
         self.logToUI('[wine-asm] i32: 0x' + v.toString(16));
       }
@@ -298,62 +298,20 @@ class WineAssembly {
               const titlesBefore = self.renderer
                 ? Object.values(self.renderer.windows).map((w) => w && w.title).filter(Boolean)
                 : [];
-              // Simulate a real OK button click (WM_LBUTTONDOWN/UP). Direct
-              // WM_COMMAND(IDOK) to the MFC dlgproc returned 0 (unhandled) —
-              // button_wndproc's BN_CLICKED path posts/sends to the parent
-              // the same way a user click would.
-              if (ex.send_message && okBtn) {
-                const down = ex.send_message(okBtn, 0x0201, 1, 0) | 0; // WM_LBUTTONDOWN
-                const up = ex.send_message(okBtn, 0x0202, 0, 0) | 0;   // WM_LBUTTONUP
-                console.log('[wine] Connect: click OK btn → down', down, 'up', up);
-                // Fallback: explicit WM_COMMAND in case button click didn't notify.
-                const r = ex.send_message(hwnd >>> 0, 0x0111, 1, okBtn) | 0;
-                console.log('[wine] Connect: send_message IDOK →', r);
-              } else if (ex.dialog_handle_key) {
-                const r = ex.dialog_handle_key(hwnd >>> 0, 13, 0) | 0;
-                console.log('[wine] Connect: auto-Enter via dialog_handle_key →', r);
-              }
+              // Connect is CreateDialog (modeless) — dlg_pump stays 0. Nested
+              // SendMessage(IDOK) from JS blocked the worker (~14s) and tripped
+              // the hang watchdog. Post WM_COMMAND and let ExitProcess-park
+              // drain it on the normal guest tick (same as a posted button
+              // notification). Do NOT sync-call the dlgproc from host.
               if (ex.post_message_q && okBtn) {
-                ex.post_message_q(hwnd >>> 0, 0x0111, 1, okBtn);
-                console.log('[wine] Connect: posted WM_COMMAND IDOK btn', okBtn);
+                const pr = ex.post_message_q(hwnd >>> 0, 0x0111, 1, okBtn) | 0;
+                const eip = ex.get_eip ? (ex.get_eip() >>> 0) : -1;
+                const park = ex.get_exit_park_thunk ? (ex.get_exit_park_thunk() >>> 0) : -1;
+                console.log('[wine] Connect: posted WM_COMMAND IDOK btn', okBtn,
+                  'ret', pr, 'eip', eip.toString(16), 'park', park.toString(16),
+                  'atPark', eip === park);
               }
-              const titlesAfter = self.renderer
-                ? Object.values(self.renderer.windows).map((w) => w && w.title).filter(Boolean)
-                : [];
-              console.log('[wine] Connect: titles after OK', JSON.stringify(titlesAfter),
-                'was', JSON.stringify(titlesBefore));
-              // Fallback: MFC dlgproc returns 0 for synthetic IDOK under
-              // soft-hold. Registry already seeded server/port/channel into
-              // the CDialog members at InitDialog — EndDialog(IDOK) lets
-              // ChatInitialize proceed to IRC connect.
-              setTimeout(() => {
-                try {
-                  const still = self.renderer && self.renderer.windows
-                    && Object.values(self.renderer.windows).some(
-                      (w) => w && /^Connect$/i.test(w.title || ''));
-                  const pump = ex.get_dlg_pump_hwnd ? (ex.get_dlg_pump_hwnd() >>> 0) : -1;
-                  const ended = ex.get_dlg_ended ? (ex.get_dlg_ended() | 0) : -1;
-                  console.log('[wine] Connect: pre-force still', !!still,
-                    'hwnd', hwnd >>> 0, 'pump', pump, 'ended', ended);
-                  if (!still) return;
-                  if (ex.force_end_dialog && pump) {
-                    const fr = ex.force_end_dialog(hwnd >>> 0, 1) | 0;
-                    console.log('[wine] Connect: force_end_dialog →', fr);
-                    return;
-                  }
-                  // dlg_pump already 0 — modal state lost but host chrome remains.
-                  // Destroy the orphaned Connect frame so the session can proceed.
-                  if (self.renderer && self.renderer.destroyWindow) {
-                    self.renderer.destroyWindow(hwnd >>> 0);
-                    console.log('[wine] Connect: destroyed orphan host window', hwnd >>> 0);
-                  } else if (ex.destroy_dialog_frame) {
-                    ex.destroy_dialog_frame(hwnd >>> 0);
-                    console.log('[wine] Connect: destroy_dialog_frame', hwnd >>> 0);
-                  }
-                } catch (e3) {
-                  console.log('[wine] Connect force_end err', e3 && e3.message);
-                }
-              }, 400);
+              console.log('[wine] Connect: titles', JSON.stringify(titlesBefore));
             } catch (e2) {
               console.log('[wine] Connect auto-OK err', e2 && e2.message);
             }

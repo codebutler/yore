@@ -3214,24 +3214,27 @@
           (then
             (local.set $src_g (i32.load offset=20 (local.get $lv_w)))
             (local.set $need (i32.load offset=24 (local.get $lv_w)))
-            (if (i32.and (local.get $src_g) (i32.gt_s (local.get $need) (i32.const 0)))
+            ;; Never (i32.and ptr cond) — even guest ptrs & 1 == 0 (TreeView lesson).
+            (if (local.get $src_g)
               (then
-                (local.set $items_w (call $g2w (i32.load (local.get $sw))))
-                (local.set $p (local.get $items_w))
-                (local.set $i (i32.const 0))
-                (block $at (loop $skip
-                  (br_if $at (i32.eq (local.get $i) (local.get $idx)))
-                  (local.set $p (i32.add (local.get $p)
-                                  (i32.add (call $strlen (local.get $p)) (i32.const 1))))
-                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
-                  (br $skip)))
-                (local.set $slen (call $strlen (local.get $p)))
-                (if (i32.ge_s (local.get $slen) (local.get $need))
-                  (then (local.set $slen (i32.sub (local.get $need) (i32.const 1)))))
-                (if (i32.lt_s (local.get $slen) (i32.const 0))
-                  (then (local.set $slen (i32.const 0))))
-                (call $memcpy (call $g2w (local.get $src_g)) (local.get $p) (local.get $slen))
-                (i32.store8 (i32.add (call $g2w (local.get $src_g)) (local.get $slen)) (i32.const 0))))))
+                (if (i32.gt_s (local.get $need) (i32.const 0))
+                  (then
+                    (local.set $items_w (call $g2w (i32.load (local.get $sw))))
+                    (local.set $p (local.get $items_w))
+                    (local.set $i (i32.const 0))
+                    (block $at (loop $skip
+                      (br_if $at (i32.eq (local.get $i) (local.get $idx)))
+                      (local.set $p (i32.add (local.get $p)
+                                      (i32.add (call $strlen (local.get $p)) (i32.const 1))))
+                      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                      (br $skip)))
+                    (local.set $slen (call $strlen (local.get $p)))
+                    (if (i32.ge_s (local.get $slen) (local.get $need))
+                      (then (local.set $slen (i32.sub (local.get $need) (i32.const 1)))))
+                    (if (i32.lt_s (local.get $slen) (i32.const 0))
+                      (then (local.set $slen (i32.const 0))))
+                    (call $memcpy (call $g2w (local.get $src_g)) (local.get $p) (local.get $slen))
+                    (i32.store8 (i32.add (call $g2w (local.get $src_g)) (local.get $slen)) (i32.const 0))))))))
         (if (i32.and (local.get $mask) (i32.const 0x0004)) ;; LVIF_PARAM
           (then
             (if (i32.load offset=28 (local.get $sw))
@@ -3266,30 +3269,31 @@
         (if (i32.and (local.get $mask) (i32.const 0x0001)) ;; LVIF_TEXT
           (then
             (local.set $src_g (i32.load offset=20 (local.get $lv_w)))
-            (if (i32.and (local.get $src_g)
-                         (i32.ne (local.get $src_g) (i32.const -1)))
+            (if (local.get $src_g)
               (then
-                (local.set $src_w (call $g2w (local.get $src_g)))
-                (local.set $slen (call $strlen (local.get $src_w)))
-                ;; Only handle replacing item 0 when it's the sole item (Comic Chat).
-                (if (i32.and (i32.eqz (local.get $idx))
-                             (i32.eq (local.get $count) (i32.const 1)))
+                (if (i32.ne (local.get $src_g) (i32.const -1))
                   (then
-                    (local.set $need (i32.add (local.get $slen) (i32.const 1)))
-                    (local.set $cap (i32.load offset=8 (local.get $sw)))
-                    (if (i32.gt_u (local.get $need) (local.get $cap))
+                    (local.set $src_w (call $g2w (local.get $src_g)))
+                    (local.set $slen (call $strlen (local.get $src_w)))
+                    ;; Only handle replacing item 0 when it's the sole item (Comic Chat).
+                    (if (i32.and (i32.eqz (local.get $idx))
+                                 (i32.eq (local.get $count) (i32.const 1)))
                       (then
-                        (local.set $cap (i32.const 256))
+                        (local.set $need (i32.add (local.get $slen) (i32.const 1)))
+                        (local.set $cap (i32.load offset=8 (local.get $sw)))
                         (if (i32.gt_u (local.get $need) (local.get $cap))
-                          (then (local.set $cap (i32.mul (local.get $need) (i32.const 2)))))
-                        (call $heap_free (i32.load (local.get $sw)))
-                        (local.set $new_buf (call $heap_alloc (local.get $cap)))
-                        (i32.store (local.get $sw) (local.get $new_buf))
-                        (i32.store offset=8 (local.get $sw) (local.get $cap))))
-                    (local.set $items_w (call $g2w (i32.load (local.get $sw))))
-                    (call $memcpy (local.get $items_w) (local.get $src_w) (local.get $slen))
-                    (i32.store8 (i32.add (local.get $items_w) (local.get $slen)) (i32.const 0))
-                    (i32.store offset=4 (local.get $sw) (local.get $need))))))))
+                          (then
+                            (local.set $cap (i32.const 256))
+                            (if (i32.gt_u (local.get $need) (local.get $cap))
+                              (then (local.set $cap (i32.mul (local.get $need) (i32.const 2)))))
+                            (call $heap_free (i32.load (local.get $sw)))
+                            (local.set $new_buf (call $heap_alloc (local.get $cap)))
+                            (i32.store (local.get $sw) (local.get $new_buf))
+                            (i32.store offset=8 (local.get $sw) (local.get $cap))))
+                        (local.set $items_w (call $g2w (i32.load (local.get $sw))))
+                        (call $memcpy (local.get $items_w) (local.get $src_w) (local.get $slen))
+                        (i32.store8 (i32.add (local.get $items_w) (local.get $slen)) (i32.const 0))
+                        (i32.store offset=4 (local.get $sw) (local.get $need))))))))))
         (if (i32.and (local.get $mask) (i32.const 0x0004)) ;; LVIF_PARAM
           (then
             (if (i32.load offset=28 (local.get $sw))

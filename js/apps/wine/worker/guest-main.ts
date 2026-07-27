@@ -301,6 +301,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   function postSockEvent(fd: number, event: number, err = 0): void {
     const reg = asyncSelect.get(fd);
     if (!reg || !(reg.events & event)) return;
+    // Real Winsock FD_READ is edge-triggered after unread data arrives.
+    // Stale sock-notify (already drained) or a spurious edge with an empty
+    // rx buffer must not reach Comic Chat: OnReceive writes startPtr[nRead]
+    // without checking SOCKET_ERROR / WSAEWOULDBLOCK, so nRead=-1 corrupts
+    // the IRC buffer and later AddLine/STOSD OOBs or hangs the sync park.
+    if (event === 1 /* FD_READ */ && sockClient && !err) {
+      const ready = sockClient.poll(fd);
+      if (ready !== 1) {
+        console.log("[wine-sock] skip empty FD_READ", fd, "poll", ready);
+        return;
+      }
+    }
     const ex = exports() as (WineExports & {
       send_message?: (hwnd: number, msg: number, wParam: number, lParam: number) => number;
       get_exit_park_thunk?: () => number;
@@ -360,8 +372,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         } finally {
           clearInterval(beat);
         }
-        const eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+        let eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
         const parkNow = ex.get_exit_park_thunk ? (ex.get_exit_park_thunk() >>> 0) : 0;
+        // Comic Chat soft-hold: nested SendMessage may keep a non-park EIP
+        // (wnd_send_message treats any EIP change as "modal pump"). AddLine /
+        // ShowSay does that — force the yield thunk so later FD_READ/paint
+        // still have a live park loop.
+        const exSet = ex as WineExports & { set_eip?: (eip: number) => void };
+        if (parkNow && eip1 !== parkNow && typeof exSet.set_eip === "function") {
+          exSet.set_eip(parkNow);
+          eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : parkNow;
+          console.log("[wine-sock] re-parked after sync FD", eip1.toString(16));
+        }
         console.log(
           "[wine-sock] sync FD notify done",
           fd,
@@ -728,32 +750,27 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             // One controlled handshake sets puiSelf; cooked say creates panels.
             const nick = "ComicGuest";
             const chan = "#lobby";
-            const steps: { label: string; delay: number; bytes: Uint8Array }[] = [
-              {
-                label: "join-echo+353",
-                delay: 0,
-                bytes: enc.encode(
-                  `:${nick}!${nick}@buzz.internal JOIN :${chan}\r\n` +
-                    `:buzz.internal 332 ${nick} ${chan} :Buzz room lobby\r\n` +
-                    `:buzz.internal 353 ${nick} = ${chan} :${nick}\r\n` +
-                    `:buzz.internal 366 ${nick} ${chan} :End of /NAMES list.\r\n`,
-                ),
-              },
-              {
-                label: "cooked-say",
-                delay: 1200,
-                bytes: enc.encode(
-                  `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
-                    "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
-                ),
-              },
-            ];
-            for (const step of steps) {
-              setTimeout(() => {
-                post({ type: "sock-inject-rx", fd: joinFd, bytes: step.bytes });
-                console.log("[wine-sock] scheduled", step.label, "injectRecv", joinFd);
-              }, step.delay);
-            }
+            // Handshake sets puiSelf. Host drives Say via WM_COMMAND after Go To
+            // (WAT EDIT swallows WM_CHAR CR before CSayCtrl::OnChar).
+            const handshake = enc.encode(
+              `:${nick}!${nick}@buzz.internal JOIN :${chan}\r\n` +
+                `:buzz.internal 332 ${nick} ${chan} :Buzz room lobby\r\n` +
+                `:buzz.internal 353 ${nick} = ${chan} :${nick}\r\n` +
+                `:buzz.internal 366 ${nick} ${chan} :End of /NAMES list.\r\n`,
+            );
+            post({ type: "sock-inject-rx", fd: joinFd, bytes: handshake });
+            console.log("[wine-sock] scheduled join-echo+353 injectRecv", joinFd);
+            // Cooked self-say shortly after 353 (puiSelf set). Keep this before
+            // host Say WM_COMMAND so the post queue isn't full.
+            setTimeout(() => {
+              // Compact UDI (#GgeeEeeeMmode) — one digit per field (index+'0').
+              const say = enc.encode(
+                `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
+                  "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
+              );
+              post({ type: "sock-inject-rx", fd: joinFd, bytes: say });
+              console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd);
+            }, 1500);
           }, 4500);
         }
       } catch {
@@ -1320,7 +1337,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-100`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-114`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1335,7 +1352,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-100";
+        const sourceVersion = "pc-comic-chat-114";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

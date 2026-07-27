@@ -420,6 +420,23 @@ next launch with no rebuild.
   `crash_unimplemented` → WASM `unreachable`, dropping the IRC session
   before any HostBot panels. Touches `src/09a6-handlers-crt.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-imagelist-draw.patch`** (Comic Chat) —
+  soft-stub `ImageList_GetImageCount` / `ImageList_Draw` / related ImageList
+  draw helpers in `$handle_fallback` so MemberList / avatar list paint does
+  not `crash_unimplemented` under soft-hold. Touches `src/09a6-handlers-crt.wat`.
+
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-stosd-oob-guard.patch`** (Comic Chat) —
+  DF=0-only guard on `$th_rep_stosd`: skip forward `REP STOSD` fills that
+  would trap `memory.fill` (corrupt ECX/EDI from empty-buffer `FD_READ` →
+  OnReceive). Logs `0xE2175705` + eip/edi/ecx/bytes. Does not clamp DF=1
+  (that corrupts CRT memsets). Touches `src/05b-string-ops.wat`.
+
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-comic-say-submit.patch`** (Comic Chat) —
+  After Go To, host SETTEXTs the Say EDIT and sync-sends `WM_COMMAND`
+  `ID_ACTIONS_SAY` on the Say parent / main frame (WAT class-2 EDIT swallows
+  WM_CHAR CR so `CSayCtrl::OnChar` never runs). Rebinds guest memory after
+  each `send_message` (growth detaches views). Touches `host.js`.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-pageview-ondraw.patch`** (Comic Chat) —
   Soft-stub GDI path APIs (`BeginPath`/`EndPath`/`StrokePath`/`CloseFigure`/…)
   so `CUnitPanel::DrawBorder` does not `crash_unimplemented`; restore

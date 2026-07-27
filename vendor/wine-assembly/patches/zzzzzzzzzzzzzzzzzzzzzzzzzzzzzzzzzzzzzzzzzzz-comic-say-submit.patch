@@ -1,0 +1,101 @@
+diff --git a/vendor/wine-assembly/host.js b/vendor/wine-assembly/host.js
+index 976c8ec8..0ab2466b 100644
+--- a/vendor/wine-assembly/host.js
++++ b/vendor/wine-assembly/host.js
+@@ -2,7 +2,7 @@
+ // Win98Renderer is loaded from lib/renderer.js (included via <script> in index.html)
+ 
+ class WineAssembly {
+-  static SOURCE_VERSION = '101';
++  static SOURCE_VERSION = '114';
+ 
+   constructor() {
+     this.instance = null;
+@@ -785,11 +785,82 @@ class WineAssembly {
+                           console.log('[wine] ChatRoomList: re-paint err', eR && eR.message);
+                         }
+                       };
+-                      // After JOIN/353 + cooked self-say create panels (~6–8s).
+-                      // Earlier paints hang the worker in OnDraw before say runs.
+-                      setTimeout(() => paintPageViews('t1'), 10000);
+-                      setTimeout(() => paintPageViews('t2'), 14000);
+-                      setTimeout(() => paintPageViews('t3'), 18000);
++                      // WAT class-2 EDIT swallows WM_CHAR CR (CSayCtrl::OnChar
++                      // never runs). After LIST+4.5s inject sets puiSelf, SETTEXT
++                      // the Say box and WM_COMMAND ID_ACTIONS_SAY on its parent
++                      // (CSayWnd::OnActionsSay → cui.Say → ChatSendText).
++                      const submitSay = (tag) => {
++                        try {
++                          const now = self.renderer && self.renderer.windows
++                            ? Object.values(self.renderer.windows) : wins;
++                          const ed = now.filter((w) => w && w.isChild
++                            && /^EDIT$/i.test(w.className || '')
++                            && w.w >= 80 && w.h >= 16 && w.h <= 80)
++                            .sort((a, b) => (b.w * b.h) - (a.w * a.h))[0];
++                          if (!ed) {
++                            console.log('[wine] ChatRoomList: no Say EDIT', tag);
++                            return;
++                          }
++                          const hw = ed.hwnd >>> 0;
++                          const parent = (ed.parentHwnd >>> 0) || 0;
++                          const text = 'hello from ComicGuest - chat lives!';
++                          // Same scratch band as MemberList LVM_INSERTITEM (0xE00).
++                          // Re-bind after every send_message — guest growth
++                          // detaches prior Uint8Array views (DataView OOB).
++                          const textWa = 0xE00;
++                          const gotWa = 0xE50;
++                          let memSay = new Uint8Array(self.memory.buffer);
++                          for (let i = 0; i < 80; i++) memSay[textWa + i] = 0;
++                          for (let i = 0; i < text.length && i < 79; i++) {
++                            memSay[textWa + i] = text.charCodeAt(i);
++                          }
++                          const tg = guestOf2(textWa);
++                          const setRet = ex.send_message(hw, 0x000C, 0, tg) | 0;
++                          memSay = new Uint8Array(self.memory.buffer);
++                          for (let i = 0; i < 80; i++) memSay[gotWa + i] = 0;
++                          const gotLen = ex.send_message(hw, 0x000D, 79, guestOf2(gotWa)) | 0;
++                          memSay = new Uint8Array(self.memory.buffer);
++                          let got = '';
++                          for (let i = 0; i < gotLen && i < 79; i++) {
++                            const c = memSay[gotWa + i];
++                            if (!c) break;
++                            got += String.fromCharCode(c);
++                          }
++                          const ID_ACTIONS_SAY = 32783;
++                          const parentRec = now.find((w) => w && (w.hwnd >>> 0) === parent);
++                          // Only Say frame + main AfxFrameOrView — flooding
++                          // post_message_q (tooltips etc.) fills the 64-slot
++                          // queue and drops later FD_READ for cooked PRIVMSG.
++                          const main = now.find((w) => w && !w.isChild
++                            && /AfxFrameOrView/i.test(w.className || '')
++                            && w.w >= 300);
++                          const targets = [parent, main ? (main.hwnd >>> 0) : 0]
++                            .filter(Boolean);
++                          const cmdReTs = [];
++                          for (const th of [...new Set(targets)]) {
++                            // Sync send while parked so OnActionsSay runs now.
++                            const tr = ex.send_message(th, 0x0111, ID_ACTIONS_SAY, 0) | 0;
++                            cmdReTs.push(`cmd:${th}=${tr}`);
++                          }
++                          console.log(
++                            '[wine] ChatRoomList: Say submit',
++                            tag, hw, `${ed.w}x${ed.h}`,
++                            'set', setRet, 'gettext', gotLen, JSON.stringify(got),
++                            'parent', parent,
++                            parentRec ? parentRec.className : '?',
++                            'main', main ? (main.hwnd >>> 0) : 0,
++                            cmdReTs.join(','),
++                          );
++                        } catch (eSay) {
++                          console.log('[wine] ChatRoomList: Say submit err', eSay && eSay.message);
++                        }
++                      };
++                      // After LIST+4.5s handshake +1.5s cooked inject (~6s).
++                      setTimeout(() => submitSay('t0'), 8000);
++                      setTimeout(() => submitSay('t0b'), 11000);
++                      setTimeout(() => paintPageViews('t1'), 12000);
++                      setTimeout(() => paintPageViews('t2'), 16000);
++                      setTimeout(() => paintPageViews('t3'), 20000);
+                       if (self.renderer && self.renderer.flushRepaint) {
+                         self.renderer.flushRepaint(true);
+                       }

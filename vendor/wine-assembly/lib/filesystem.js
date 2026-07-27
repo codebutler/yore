@@ -631,11 +631,15 @@ function createFilesystemImports(ctx) {
       const pattern = readStr(patternWA, isWide);
       if (ctx.log) ctx.log(`FindFirstFile("${pattern}")`);
       const { handle, entry } = vfs.findFirstFile(pattern);
+      // Comic Chat GetAllAvatarNames / backdrop scan — always surface.
+      const comicScan = /\.avb|\.bmp|ComicArt|Backdrop/i.test(pattern);
       if (!handle) {
-        if (_traceFs()) console.log(`[fs] FindFirstFile("${pattern}") → FAIL`);
+        if (_traceFs() || comicScan) console.log(`[fs] FindFirstFile("${pattern}") → FAIL`);
         return INVALID_HANDLE;
       }
-      if (ctx._debugFindFile) console.log(`[FF] FindFirst("${pattern}") => "${entry.name}" size=${entry.size}`);
+      if (ctx._debugFindFile || comicScan) {
+        console.log(`[FF] FindFirst("${pattern}") => "${entry.name}" size=${entry.size}`);
+      }
       if (_traceFs()) console.log(`[fs] FindFirstFile("${pattern}") → "${entry.name}" size=${entry.size}`);
       fillFindData(findDataGA, entry, isWide);
       return handle;

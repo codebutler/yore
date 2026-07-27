@@ -332,7 +332,23 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         qBefore,
       );
       try {
-        ex.send_message(reg.hwnd, reg.msg, fd, lParam);
+        const eip0 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+        const ret = ex.send_message(reg.hwnd, reg.msg, fd, lParam);
+        const eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+        const parkNow = ex.get_exit_park_thunk ? (ex.get_exit_park_thunk() >>> 0) : 0;
+        console.log(
+          "[wine-sock] sync FD notify done",
+          fd,
+          event,
+          "ret",
+          ret | 0,
+          "eip",
+          eip0.toString(16),
+          "→",
+          eip1.toString(16),
+          "park",
+          eip1 === parkNow,
+        );
       } catch (e) {
         console.warn("[wine-sock] sync FD notify failed", e);
       }
@@ -691,7 +707,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             // channel lines straight into the recv buffer so Comic Chat can
             // CreateRetainedPanel / BitBlt real comic strips.
             setTimeout(() => {
+              // Appear-as first so ChangeAvatarEntry loads anna.avb by name
+              // (avoids GetNextAvatarName empty-list crash). Then spoken lines
+              // become SayEntry → ProcessLine → comic panels.
               const lines =
+                ":HostBot!HostBot@buzz.internal PRIVMSG #lobby :# Appears as anna.\r\n" +
                 ":HostBot!HostBot@buzz.internal PRIVMSG #lobby :hello ComicGuest — chat lives!\r\n" +
                 ":HostBot!HostBot@buzz.internal PRIVMSG #lobby :Anyone for a panel?\r\n";
               post({ type: "sock-inject-rx", fd: joinFd, bytes: enc.encode(lines) });
@@ -1263,7 +1283,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => msg.vendorBase + f));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-81`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1278,7 +1298,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-79";
+        const sourceVersion = "pc-comic-chat-81";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

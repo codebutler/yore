@@ -225,14 +225,12 @@ class WineAssembly {
       // Sync snapshot — setTimeout below runs after WM_INITDIALOG / yields.
       try {
         const ex0 = self.instance && self.instance.exports;
-        const title0 = self.renderer && self.renderer.windows
+        const title0 = (self.renderer && self.renderer.windows
           && self.renderer.windows[hwnd >>> 0]
-          && self.renderer.windows[hwnd >>> 0].title;
-        if (ex0 && /^Connect$/i.test(title0 || '')) {
-          console.log('[wine] Connect: dialog_loaded SYNC hwnd', hwnd >>> 0,
-            'pump', ex0.get_dlg_pump_hwnd ? (ex0.get_dlg_pump_hwnd() >>> 0) : -1,
-            'ended', ex0.get_dlg_ended ? (ex0.get_dlg_ended() | 0) : -1);
-        }
+          && self.renderer.windows[hwnd >>> 0].title) || '';
+        console.log('[wine] dialog_loaded SYNC hwnd', hwnd >>> 0,
+          'title', JSON.stringify(title0),
+          'pump', ex0 && ex0.get_dlg_pump_hwnd ? (ex0.get_dlg_pump_hwnd() >>> 0) : -1);
       } catch (_) { /* ignore */ }
       // Comic Chat Connect: DDX sometimes leaves IDC_PORTNUM empty/0 (DDV then
       // rejects OK). After WM_INITDIALOG, force "6667" on the port edit.

@@ -842,6 +842,11 @@
     (i32.load offset=4
       (i32.add (global.get $CONTROL_TABLE) (i32.mul (local.get $idx) (i32.const 16)))))
 
+  ;; Child HWND by dialog-control id (0 if missing). Used by host.js to patch
+  ;; Comic Chat Connect's IDC_PORTNUM after dialog load.
+  (func (export "ctrl_find_by_id") (param $parent i32) (param $id i32) (result i32)
+    (call $ctrl_find_by_id (local.get $parent) (local.get $id)))
+
   ;; Window style (also exposed for renderer drawing decisions).
   (func (export "wnd_get_style_export") (param $hwnd i32) (result i32)
     (call $wnd_get_style (local.get $hwnd)))

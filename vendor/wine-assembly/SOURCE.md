@@ -329,6 +329,11 @@ next launch with no rebuild.
   forces Connect `IDC_PORTNUM` to `6667` after dialog load when DDX left it
   at 0 (`host.js`). Touches `src/09a-handlers.wat`, `host.js`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzz-ctrl-find-by-id-export.patch`** (Comic Chat) —
+  export `ctrl_find_by_id` so host.js can WM_SETTEXT Connect's port edit
+  (controls aren't mirrored into `renderer.windows`). Touches
+  `src/13-exports.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

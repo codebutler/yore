@@ -230,16 +230,15 @@ class WineAssembly {
             ? self.renderer.windows[hwnd >>> 0] : null;
           if (!win || !/^Connect$/i.test(win.title || '')) return;
           const ex = self.instance && self.instance.exports;
-          if (!ex || !ex.send_message || !ex.ctrl_get_id || !ex.get_image_base) return;
-          let portHwnd = 0;
-          for (const w of Object.values(self.renderer.windows)) {
-            if (!w || (w.parentHwnd >>> 0) !== (hwnd >>> 0)) continue;
-            if ((ex.ctrl_get_id(w.hwnd >>> 0) >>> 0) === 1026) { // IDC_PORTNUM
-              portHwnd = w.hwnd >>> 0;
-              break;
-            }
+          if (!ex || !ex.send_message || !ex.get_image_base) return;
+          // Controls live in WAT CONTROL_TABLE, not renderer.windows.
+          const portHwnd = ex.ctrl_find_by_id
+            ? (ex.ctrl_find_by_id(hwnd >>> 0, 1026) >>> 0) // IDC_PORTNUM
+            : 0;
+          if (!portHwnd) {
+            console.log('[wine] Connect: IDC_PORTNUM not found on hwnd', hwnd >>> 0);
+            return;
           }
-          if (!portHwnd) return;
           // Scratch below GUEST_BASE (0x12000); guest VA via inverse g2w.
           const scratchWa = 0x900;
           const imageBase = ex.get_image_base() >>> 0;
@@ -249,7 +248,7 @@ class WineAssembly {
           for (let i = 0; i < s.length; i++) mem[scratchWa + i] = s.charCodeAt(i);
           mem[scratchWa + s.length] = 0;
           ex.send_message(portHwnd, 0x000C, 0, guestPtr); // WM_SETTEXT
-          console.log('[wine] Connect: forced IDC_PORTNUM=6667');
+          console.log('[wine] Connect: forced IDC_PORTNUM=6667 on', portHwnd);
         } catch (e) {
           console.log('[wine] Connect port patch err', e && e.message);
         }

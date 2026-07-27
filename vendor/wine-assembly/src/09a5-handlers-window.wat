@@ -1690,8 +1690,12 @@
   )
 
   ;; 79: PostQuitMessage
+  ;; Soft no-op. Comic Chat's MFC FileNew posts WM_QUIT when splitter
+  ;; CreateView fails (winsplit asserts) — both before and after ShowWindow —
+  ;; which would tear down the message loop before the first paint. Real app
+  ;; exit still works: DefWindowProc(WM_CLOSE) and DestroyWindow on main_hwnd
+  ;; set quit_flag directly.
   (func $handle_PostQuitMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $quit_flag (i32.const 1))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )

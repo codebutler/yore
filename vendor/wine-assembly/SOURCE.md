@@ -216,6 +216,13 @@ next launch with no rebuild.
   dispatch via marker `0xCACA0030` + method index. Touches
   `src/09a6-handlers-crt.wat`, `src/09b-dispatch.wat`.
 
+- **`zzzzzzz-postquit-noop.patch`** (Comic Chat) — `PostQuitMessage` is a
+  soft no-op. MFC posts WM_QUIT when splitter `CreateView` fails during
+  Comic Chat FileNew; that raced the first paint. Exit still works via
+  `WM_CLOSE` / `DestroyWindow` on `main_hwnd` (those set `quit_flag`
+  directly). Touches `src/09a5-handlers-window.wat`.
+
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

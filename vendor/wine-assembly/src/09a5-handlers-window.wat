@@ -6,6 +6,7 @@
   (func $handle_CreateWindowExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $tmp i32) (local $v i32) (local $i i32) (local $menu_id i32) (local $parent_hwnd i32) (local $hwnd i32)
     (local $detected_class i32) (local $name_w i32)
+    (local $cs i32) (local $cbt i32) (local $depth i32) (local $gcs i32)
     ;; Copy stack parameters that USER32 owns for the whole CreateWindowExA
     ;; operation. Later helper/import calls may use scratch paths; do not keep
     ;; treating the caller's stack frame as the source of truth.
@@ -521,44 +522,51 @@
     (if (i32.eqz (local.get $detected_class))
       (then
         (global.set $pending_child_create (local.get $hwnd))
-        ;; Build CREATESTRUCT at image_base+0x100 for this child. Must run BEFORE
-        ;; frame cleanup — needs [esp+24..esp+48]. MFC SDI passes a CCreateContext*
-        ;; as lpParam (arg 12) so CView::OnCreate can call CDocument::AddView.
-        ;; Without this, lParam would be delivered as 0 and the view never attaches
-        ;; to the document.
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x100)) (call $gl32 (i32.add (global.get $esp) (i32.const 48)))) ;; lpCreateParams
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x104)) (call $gl32 (i32.add (global.get $esp) (i32.const 44)))) ;; hInstance
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x108)) (call $gl32 (i32.add (global.get $esp) (i32.const 40)))) ;; hMenu
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x10c)) (local.get $parent_hwnd))                               ;; hwndParent
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x110)) (call $gl32 (i32.add (global.get $esp) (i32.const 32)))) ;; cy (nHeight)
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x114)) (call $gl32 (i32.add (global.get $esp) (i32.const 28)))) ;; cx (nWidth)
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x118)) (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; y
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x11c)) (local.get $arg4))                                       ;; x
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x120)) (local.get $arg3))                                       ;; style
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x124)) (local.get $arg2))                                       ;; lpszName
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x128)) (local.get $arg1))                                       ;; lpszClass
-        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x12c)) (local.get $arg0))                                       ;; dwExStyle
-        ;; If a CBT hook is installed, fire HCBT_CREATEWND for this child so MFC
-        ;; (and anything else using per-hwnd subclassing) can swap in its real
-        ;; wndproc via SetWindowLongA before we start delivering messages.
+        ;; Nestable CREATESTRUCT: guest-visible copy at
+        ;; image_base+0x100+depth*0x50 so nested CreateView cannot smash the
+        ;; outer CCreateContext* (Comic Chat splitters).
+        (local.set $depth (global.get $child_cbt_depth))
+        (if (i32.ge_u (local.get $depth) (i32.const 8))
+          (then (local.set $depth (i32.const 7))))
+        (local.set $gcs (i32.add (global.get $image_base)
+          (i32.add (i32.const 0x100) (i32.mul (local.get $depth) (i32.const 0x50)))))
+        (local.set $cs (call $g2w (local.get $gcs)))
+        (call $gs32 (local.get $gcs) (call $gl32 (i32.add (global.get $esp) (i32.const 48)))) ;; lpCreateParams
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 4)) (call $gl32 (i32.add (global.get $esp) (i32.const 44))))
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 8)) (call $gl32 (i32.add (global.get $esp) (i32.const 40))))
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 12)) (local.get $parent_hwnd))
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 16)) (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 20)) (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 24)) (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 28)) (local.get $arg4))
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 32)) (local.get $arg3))
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 36)) (local.get $arg2))
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 40)) (local.get $arg1))
+        (call $gs32 (i32.add (local.get $gcs) (i32.const 44)) (local.get $arg0))
+        ;; Mirror depth-0 into classic image_base+0x100 for deferred GetMessage path
+        (if (i32.eqz (local.get $depth))
+          (then (call $memcpy (call $g2w (i32.add (global.get $image_base) (i32.const 0x100)))
+                              (local.get $cs) (i32.const 48))))
         (if (global.get $cbt_hook_proc)
           (then
-            ;; Save state for CACA0026 continuation, clean CreateWindowExA frame (52 bytes).
+            ;; CBT_CREATEWND immediately after CREATESTRUCT in the same nest slot
+            (call $gs32 (i32.add (local.get $gcs) (i32.const 0x30)) (local.get $gcs))
+            (call $gs32 (i32.add (local.get $gcs) (i32.const 0x34)) (i32.const 0))
             (global.set $child_cbt_saved_hwnd (local.get $hwnd))
             (global.set $child_cbt_saved_ret (call $gl32 (global.get $esp)))
-            ;; Build CBT_CREATEWND at image_base+0x140 = { lpcs=&CREATESTRUCT, hwndInsertAfter=0 }
-            ;; CREATESTRUCT was already populated above.
-            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x140)) (i32.add (global.get $image_base) (i32.const 0x100)))
-            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x144)) (i32.const 0))
+            ;; Persist hwnd/ret in WASM nest bookkeeping (survives nested create)
+            (local.set $cbt (call $child_cs_slot (local.get $depth)))
+            (i32.store offset=56 (local.get $cbt) (local.get $hwnd))
+            (i32.store offset=60 (local.get $cbt) (call $gl32 (global.get $esp)))
+            (i32.store (local.get $cbt) (local.get $gcs)) ;; guest CS VA for CACA0026
+            (global.set $child_cbt_depth (i32.add (local.get $depth) (i32.const 1)))
             (global.set $esp (i32.add (global.get $esp) (i32.const 52)))
-            ;; Push stdcall hook args: lParam, wParam, nCode
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (i32.add (global.get $image_base) (i32.const 0x140)))  ;; lParam = &CBT_CREATEWND
+            (call $gs32 (global.get $esp) (i32.add (local.get $gcs) (i32.const 0x30)))
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (local.get $hwnd))                               ;; wParam = child hwnd
+            (call $gs32 (global.get $esp) (local.get $hwnd))
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (i32.const 3))                                         ;; nCode = HCBT_CREATEWND
-            ;; Push CACA0026 return thunk
+            (call $gs32 (global.get $esp) (i32.const 3))
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
             (call $gs32 (global.get $esp) (global.get $child_cbt_ret_thunk))
             (global.set $eax (local.get $hwnd))

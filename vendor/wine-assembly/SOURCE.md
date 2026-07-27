@@ -282,6 +282,12 @@ next launch with no rebuild.
   `crash_unimplemented` tore down the WASM module mid-layout. Touches
   `src/09a-handlers.wat`.
 
+- **`zzzzzzzzzzzzzzzzz-nested-child-create.patch`** (Comic Chat) — nestable
+  child `CREATESTRUCT` / CBT slots (`image_base+0x100+depth*0x50` + WASM
+  bookkeeping). MFC nested `CreateView` was smashing the outer
+  `CCreateContext*` in the single scratch CREATESTRUCT. Touches
+  `src/{01-header,10-helpers,09a5-handlers-window,09b-dispatch}.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

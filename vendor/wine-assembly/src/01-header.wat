@@ -865,6 +865,10 @@
   (global $dialog_cbt_ret_thunk (mut i32) (i32.const 0)) ;; Dialog CBT hook → WM_INITDIALOG/return (CACA0028)
   (global $child_cbt_saved_hwnd (mut i32) (i32.const 0))
   (global $child_cbt_saved_ret  (mut i32) (i32.const 0))
+  ;; Nest depth for child CreateWindowEx CBT/WM_CREATE. CREATESTRUCT lives in a
+  ;; per-depth WASM slot (see $child_cs_slot) so nested MFC CreateView doesn't
+  ;; smash the outer CCreateContext* (Comic Chat splitters).
+  (global $child_cbt_depth (mut i32) (i32.const 0))
   (global $dialog_cbt_saved_hwnd (mut i32) (i32.const 0))
   (global $dialog_cbt_saved_ret  (mut i32) (i32.const 0))
   (global $dialog_cbt_saved_proc (mut i32) (i32.const 0))

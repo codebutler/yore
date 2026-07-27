@@ -189,35 +189,49 @@
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0026))
       (then
         ;; Clear pending_child_create — WM_CREATE is now delivered synchronously.
-        ;; (pending_child_size is kept; it flows through the message loop.)
         (global.set $pending_child_create (i32.const 0))
-        ;; Push saved_hwnd + saved_ret on stack for CACA0027 to pop
+        ;; Top of nest stack (depth was incremented at CreateWindow)
+        (local.set $arg4 (i32.sub (global.get $child_cbt_depth) (i32.const 1)))
+        (if (i32.lt_s (local.get $arg4) (i32.const 0))
+          (then (local.set $arg4 (i32.const 0))))
+        (local.set $arg0 (call $child_cs_slot (local.get $arg4))) ;; bookkeeping slot
+        (local.set $arg1 (i32.load (local.get $arg0))) ;; guest CREATESTRUCT VA
+        (local.set $arg2 (i32.load offset=56 (local.get $arg0))) ;; hwnd
+        (local.set $arg3 (i32.load offset=60 (local.get $arg0))) ;; ret
+        (if (i32.eqz (local.get $arg2))
+          (then (local.set $arg2 (global.get $child_cbt_saved_hwnd))))
+        (if (i32.eqz (local.get $arg3))
+          (then (local.set $arg3 (global.get $child_cbt_saved_ret))))
+        (if (i32.eqz (local.get $arg1))
+          (then (local.set $arg1 (i32.add (global.get $image_base) (i32.const 0x100)))))
+        ;; Push saved_hwnd + saved_ret for CACA0027
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-        (call $gs32 (global.get $esp) (global.get $child_cbt_saved_hwnd))
+        (call $gs32 (global.get $esp) (local.get $arg2))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-        (call $gs32 (global.get $esp) (global.get $child_cbt_saved_ret))
-        ;; Push WndProc args: hwnd, WM_CREATE, 0, &CREATESTRUCT
+        (call $gs32 (global.get $esp) (local.get $arg3))
+        ;; Push WndProc args: hwnd, WM_CREATE, 0, &CREATESTRUCT (nested slot)
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-        (call $gs32 (global.get $esp) (i32.add (global.get $image_base) (i32.const 0x100)))
+        (call $gs32 (global.get $esp) (local.get $arg1))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
         (call $gs32 (global.get $esp) (i32.const 0))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
         (call $gs32 (global.get $esp) (i32.const 0x0001))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-        (call $gs32 (global.get $esp) (global.get $child_cbt_saved_hwnd))
-        ;; Push CACA0027 return thunk
+        (call $gs32 (global.get $esp) (local.get $arg2))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
         (call $gs32 (global.get $esp) (global.get $child_create_ret_thunk))
-        ;; Jump to the child's (possibly-subclassed) wndproc
-        (global.set $eip (call $wnd_table_get (global.get $child_cbt_saved_hwnd)))
+        (global.set $eip (call $wnd_table_get (local.get $arg2)))
         (if (i32.eqz (global.get $eip))
           (then (global.set $eip (global.get $wndproc_addr))))
         (global.set $steps (i32.const 0))
         (return)))
 
-    ;; CACA0027: child WM_CREATE returned → pop saved state, hand hwnd back
+    ;; CACA0027: child WM_CREATE returned → pop nest depth + saved state
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0027))
       (then
+        (if (i32.gt_u (global.get $child_cbt_depth) (i32.const 0))
+          (then (global.set $child_cbt_depth
+                  (i32.sub (global.get $child_cbt_depth) (i32.const 1)))))
         (global.set $eip (call $gl32 (global.get $esp)))
         (global.set $eax (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
         (global.set $esp (i32.add (global.get $esp) (i32.const 8)))

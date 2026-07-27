@@ -1875,6 +1875,12 @@
     (global.set $post_queue_count (i32.add (global.get $post_queue_count) (i32.const 1)))
     (i32.const 1))
 
+  ;; Nested child CreateWindow CREATESTRUCT stack at WASM 0xA00.
+  ;; 8 slots × 64 bytes. Layout per slot:
+  ;;   +0  CREATESTRUCT (48)  +48 CBT_CREATEWND (8)  +56 hwnd  +60 ret
+  (func $child_cs_slot (param $depth i32) (result i32)
+    (i32.add (i32.const 0xA00) (i32.mul (local.get $depth) (i32.const 64))))
+
   ;; Skip a DLGTEMPLATE variable-length field (OrdOrString):
   ;;   0x0000 → null (skip 2 bytes)
   ;;   0xFFFF → ordinal (skip 4 bytes: 0xFFFF + u16 value)

@@ -315,6 +315,61 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     const padLo = (base + 0x5b0b7) >>> 0;
     const epi = (base + 0x5b0c6) >>> 0; // mov eax,[esp+10]; pops; ret
     const MAX = 4096;
+    // SplitHeight @0x43c7c7 stores nToCopy before malloc/strncpy — clamp early
+    // so we never allocate megabytes from an underflowed end - m_str.
+    const splitStore = (base + 0x3c7c7) >>> 0;
+    const splitCall = (base + 0x3c7f9) >>> 0;
+    try {
+      if (
+        eip >= splitStore &&
+        eip <= splitCall &&
+        typeof (ex as { get_ebp?: () => number }).get_ebp === "function" &&
+        wine.memory
+      ) {
+        const ebp = (ex as { get_ebp: () => number }).get_ebp() >>> 0;
+        const gBase =
+          typeof (ex as { get_guest_base?: () => number }).get_guest_base === "function"
+            ? ((ex as { get_guest_base: () => number }).get_guest_base() >>> 0)
+            : 0x12000;
+        const ebpWa = (ebp - base + gBase) >>> 0;
+        const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
+        if (ebpUse >= 0x20 && ebpUse + 4 < wine.memory.buffer.byteLength) {
+          const dvEarly = new DataView(wine.memory.buffer);
+          const localOff = ebpUse - 8;
+          const nToCopy = dvEarly.getUint32(localOff, true);
+          if (nToCopy > MAX) {
+            let safe = 256;
+            try {
+              const thisPtr = dvEarly.getUint32(ebpUse - 0x20, true);
+              const thisWa = (thisPtr - base + gBase) >>> 0;
+              const thisUse = thisWa < wine.memory.buffer.byteLength ? thisWa : thisPtr;
+              const mStr = dvEarly.getUint32(thisUse + 0x10, true);
+              const strWa = (mStr - base + gBase) >>> 0;
+              const strUse = strWa < wine.memory.buffer.byteLength ? strWa : mStr;
+              const mem = new Uint8Array(wine.memory.buffer);
+              let len = 0;
+              while (len < MAX && strUse + len < mem.length && mem[strUse + len]) len++;
+              safe = len;
+            } catch {
+              /* */
+            }
+            dvEarly.setUint32(localOff, safe, true);
+            if (strncpyClampLogs++ < 16) {
+              console.warn(
+                "[wine-sock] clamp SplitHeight nToCopy (pre-strncpy)",
+                nToCopy,
+                "→",
+                safe,
+                "eip",
+                eip.toString(16),
+              );
+            }
+          }
+        }
+      }
+    } catch {
+      /* */
+    }
     if (eip < fnLo || eip >= fnHi) return;
     if (typeof ex.get_ecx !== "function" || typeof ex.set_ecx !== "function") return;
     try {
@@ -325,11 +380,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           : 0;
       let use = 0;
       let dv: DataView | null = null;
+      const gBase =
+        typeof (ex as { get_guest_base?: () => number }).get_guest_base === "function"
+          ? ((ex as { get_guest_base: () => number }).get_guest_base() >>> 0)
+          : 0x12000;
       if (esp && wine.memory) {
-        const gBase =
-          typeof (ex as { get_guest_base?: () => number }).get_guest_base === "function"
-            ? ((ex as { get_guest_base: () => number }).get_guest_base() >>> 0)
-            : 0x12000;
         const wa = (esp - base + gBase) >>> 0;
         use = wa < wine.memory.buffer.byteLength ? wa : esp;
         if (use + 0x20 < wine.memory.buffer.byteLength) {
@@ -342,9 +397,43 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         const sizeOff = use + (afterPushes ? 0x18 : 0xc);
         const size = dv.getUint32(sizeOff, true);
         if (size > MAX) {
+          const retAt = afterPushes ? use + 0xc : use;
+          const retAddr = dv.getUint32(retAt, true);
           dv.setUint32(sizeOff, MAX, true);
+          // Always try to clamp caller's [ebp-8] when ebp is a SplitHeight-like frame.
+          if (typeof (ex as { get_ebp?: () => number }).get_ebp === "function") {
+            const ebp = (ex as { get_ebp: () => number }).get_ebp() >>> 0;
+            const ebpWa = (ebp - base + gBase) >>> 0;
+            const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
+            if (ebpUse >= 8 && ebpUse < wine.memory.buffer.byteLength) {
+              const localOff = ebpUse - 8;
+              const nLocal = dv.getUint32(localOff, true);
+              if (nLocal === size || nLocal > MAX) {
+                dv.setUint32(localOff, Math.min(256, MAX), true);
+                if (strncpyClampLogs++ < 16) {
+                  console.warn(
+                    "[wine-sock] clamp caller [ebp-8]",
+                    nLocal,
+                    "→",
+                    256,
+                    "ret",
+                    retAddr.toString(16),
+                  );
+                }
+              }
+            }
+          }
           if (strncpyClampLogs++ < 16) {
-            console.warn("[wine-sock] clamp CRT strncpy stack size", size, "→", MAX);
+            console.warn(
+              "[wine-sock] clamp CRT strncpy stack size",
+              size,
+              "→",
+              MAX,
+              "ret",
+              retAddr.toString(16),
+              "eip",
+              eip.toString(16),
+            );
           }
         }
         // SplitHeight keeps nToCopy in [ebp-8]. strncpy does not save ebp, so
@@ -353,14 +442,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         const retOff = use + (afterPushes ? 0xc : 0);
         const ret = dv.getUint32(retOff, true);
         if (
-          ret === ((base + 0x3c7fe) >>> 0) &&
+          (ret === ((base + 0x3c7fe) >>> 0) || ret === ((base + 0x3ca77) >>> 0)) &&
           typeof (ex as { get_ebp?: () => number }).get_ebp === "function"
         ) {
           const ebp = (ex as { get_ebp: () => number }).get_ebp() >>> 0;
-          const gBase =
-            typeof (ex as { get_guest_base?: () => number }).get_guest_base === "function"
-              ? ((ex as { get_guest_base: () => number }).get_guest_base() >>> 0)
-              : 0x12000;
           const ebpWa = (ebp - base + gBase) >>> 0;
           const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
           if (ebpUse >= 0x20 && ebpUse + 4 < wine.memory.buffer.byteLength) {
@@ -1609,7 +1694,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-130`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-131`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1624,7 +1709,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-130";
+        const sourceVersion = "pc-comic-chat-131";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

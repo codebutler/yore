@@ -539,7 +539,16 @@ class WineAssembly {
                 if (ex.send_message) {
                   const sr = ex.send_message(hwnd >>> 0, 0x0111, b.id, b.hwnd) | 0;
                   console.log('[wine] ChatRoomList: sync click', b.id, JSON.stringify(b.s), sr);
+                  // BM_CLICK on the button itself (generates BN_CLICKED).
+                  const bm = ex.send_message(b.hwnd, 0x00F5, 0, 0) | 0;
+                  console.log('[wine] ChatRoomList: BM_CLICK', b.id, bm);
                 }
+              }
+              // Focus list + VK_RETURN (some MFC lists treat Enter as Go To).
+              if (lv && ex.send_message) {
+                ex.send_message(lv, 0x0007, 0, 0); // WM_SETFOCUS
+                const er = ex.send_message(lv, 0x0100, 0x0D, 0) | 0; // WM_KEYDOWN VK_RETURN
+                console.log('[wine] ChatRoomList: list VK_RETURN', er);
               }
               setTimeout(() => {
                 try {

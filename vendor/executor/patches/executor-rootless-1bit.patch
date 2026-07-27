@@ -1,5 +1,48 @@
+diff --git a/src/base/mactype.h b/src/base/mactype.h
+index 677b578a..bb3d2e4f 100644
+--- a/src/base/mactype.h
++++ b/src/base/mactype.h
+@@ -55,8 +55,16 @@ inline uint16_t *SYN68K_TO_US_CHECK0_CHECKNEG1(syn68k_addr_t addr)
+ {
+     if(addr == (syn68k_addr_t)-1)
+         return (uint16_t*) -1;
+-    else
+-        return SYN68K_TO_US_CHECK0(addr);
++    /* Non-32-bit-clean apps (MacPaint et al.) implement HLock as
++     * BSET #7,(masterPtr) — the classic 24-bit lock flag in the high
++     * byte of the pointer itself. Toolbox traps then receive that tagged
++     * value as a StringPtr/Ptr. Under 32-bit syn68k the high bit makes
++     * SYN68K_TO_US land outside the wasm heap (OOB). Strip only the
++     * classic lock-only tag (high byte 0x80); leave other high-byte
++     * values alone so host↔guest round-trips stay intact. */
++    if((addr & 0xFF000000) == 0x80000000)
++        addr &= 0x00FFFFFF;
++    return SYN68K_TO_US_CHECK0(addr);
+ }
+ 
+ inline syn68k_addr_t US_TO_SYN68K_CHECK0_CHECKNEG1(const void* addr)
+diff --git a/src/config/front-ends/sdl2/sdl2.cpp b/src/config/front-ends/sdl2/sdl2.cpp
+index 6dd3d042..94b9bf0a 100644
+--- a/src/config/front-ends/sdl2/sdl2.cpp
++++ b/src/config/front-ends/sdl2/sdl2.cpp
+@@ -90,7 +90,14 @@ bool SDL2VideoDriver::setMode(int width, int height, int bpp, bool grayscale_p)
+         if(!bpp)
+             bpp = framebuffer_.bpp;
+         if(!bpp)
+-            bpp = 8;
++        {
++            /* pc rootless expects a real 1-bit screenBits BitMap so classic
++             * BufToScrn / ScreenRow smashers work; SDL's historic default of
++             * 8bpp breaks that (screenBits.rowBytes becomes width/8 while the
++             * framebuffer is packed 8bpp). */
++            const char *rootless = getenv("PC_ROOTLESS_WINDOWS");
++            bpp = (rootless && rootless[0] == '1') ? 1 : 8;
++        }
+ 
+         framebuffer_ = Framebuffer(width, height, bpp);
+ 
 diff --git a/src/quickdraw/qGDevice.cpp b/src/quickdraw/qGDevice.cpp
-index 202bd52..ba1aec0 100644
+index 202bd52c..ba1aec0e 100644
 --- a/src/quickdraw/qGDevice.cpp
 +++ b/src/quickdraw/qGDevice.cpp
 @@ -413,6 +413,9 @@ static void gd_update_all_ports(GDHandle gdh, GUEST<Ptr> oldBaseAddr, Rect oldGD
@@ -26,7 +69,7 @@ index 202bd52..ba1aec0 100644
  
              if(EqualRect(&PORT_RECT(gp), &oldGDRect))
 diff --git a/src/quickdraw/qStdRgn.cpp b/src/quickdraw/qStdRgn.cpp
-index 468bba1..c62d578 100644
+index 468bba15..c62d5784 100644
 --- a/src/quickdraw/qStdRgn.cpp
 +++ b/src/quickdraw/qStdRgn.cpp
 @@ -270,7 +270,23 @@ const uint32_t Executor::ROMlib_pixel_size_mask[6] = {
@@ -81,7 +124,7 @@ index 468bba1..c62d578 100644
      else
      {
 diff --git a/src/wind/pcbridge.cpp b/src/wind/pcbridge.cpp
-index f02c742..727e501 100644
+index f02c742a..2dfedaed 100644
 --- a/src/wind/pcbridge.cpp
 +++ b/src/wind/pcbridge.cpp
 @@ -10,11 +10,13 @@
@@ -103,7 +146,15 @@ index f02c742..727e501 100644
   * construction); we translate by (sx,sy) into buffer coords.
   */
  
-@@ -121,15 +123,19 @@ InputRing ring = { 0, 0, RING_CAP, 0, {} };
+@@ -36,6 +38,7 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <unordered_map>
++#include <MemoryMgr.h>
+ 
+ #ifdef EMSCRIPTEN
+ #include <emscripten.h>
+@@ -121,15 +124,19 @@ InputRing ring = { 0, 0, RING_CAP, 0, {} };
  struct BufRec
  {
      WindowPeek w;
@@ -125,7 +176,7 @@ index f02c742..727e501 100644
  };
  
  std::unordered_map<uint32_t, BufRec> byWin; /* WindowPeek → rec */
-@@ -208,6 +214,16 @@ void setPortBaseAddr(WindowPeek w, uint32_t biased, int rowBytes)
+@@ -208,6 +215,16 @@ void setPortBaseAddr(WindowPeek w, uint32_t biased, int rowBytes)
      }
  }
  
@@ -142,12 +193,16 @@ index f02c742..727e501 100644
  bool screen32()
  {
      return PIXMAP_PIXEL_SIZE(GD_PMAP(LM(MainDevice))) == 32;
-@@ -247,6 +263,56 @@ void markFullDirty(BufRec &r)
+@@ -247,6 +264,91 @@ void markFullDirty(BufRec &r)
      atomicStore(&s.dirtySeq, seq + 1);
  }
  
-+/* Expand a screen-backed window's 1-bit screenBits crop into its 32bpp
-+ * host display buffer (big-endian XRGB: black=0x00000000, white=0x00FFFFFF). */
++/* Expand a screen-backed window's CONTENT from the 1-bit screenBits crop
++ * into its 32bpp host display buffer (big-endian XRGB: black=0x00000000,
++ * white=0x00FFFFFF). Only the content rect is written — frame insets are
++ * painted by WDEF via PcFrameRedirect into this same buffer, and must not
++ * be clobbered (struct regions often extend above screenBits.bounds; those
++ * pixels have no screen source). */
 +void expandScreenBacked(BufRec &r)
 +{
 +    if(!r.screenBacked || !r.bytes)
@@ -155,23 +210,34 @@ index f02c742..727e501 100644
 +
 +    const BitMap &sb = qdGlobals().screenBits;
 +    const uint8_t *srcBase = (const uint8_t *)(char *)sb.baseAddr;
-+    const int srcRB = sb.rowBytes;
++    const int srcRB = BITMAP_ROWBYTES(&sb);
 +    const int screenL = sb.bounds.left;
 +    const int screenT = sb.bounds.top;
 +    const int screenW = sb.bounds.right - sb.bounds.left;
 +    const int screenH = sb.bounds.bottom - sb.bounds.top;
 +
-+    for(int y = 0; y < r.sh; y++)
++    /* Content rect in buffer coords. */
++    const int x0 = std::max(0, r.fl);
++    const int y0 = std::max(0, r.ft);
++    const int x1 = std::min(r.sw, r.fl + r.cw);
++    const int y1 = std::min(r.sh, r.ft + r.ch);
++    if(x0 >= x1 || y0 >= y1)
++        return;
++
++    for(int y = y0; y < y1; y++)
 +    {
 +        const int srcY = (r.sy + y) - screenT;
 +        uint8_t *dstRow = r.bytes + (size_t)y * r.rowBytes;
-+        for(int x = 0; x < r.sw; x++)
++        for(int x = x0; x < x1; x++)
 +        {
 +            const int srcX = (r.sx + x) - screenL;
 +            bool black = false;
-+            if(srcY >= 0 && srcX >= 0 && srcX < screenW && srcY < screenH)
++            if(srcY >= 0 && srcX >= 0 && srcX < screenW && srcY < screenH
++               && srcRB > 0)
 +            {
-+                const uint8_t byte = srcBase[(size_t)srcY * srcRB + (srcX >> 3)];
++                const size_t off = (size_t)srcY * (size_t)srcRB
++                    + (size_t)(srcX >> 3);
++                const uint8_t byte = srcBase[off];
 +                black = (byte & (0x80 >> (srcX & 7))) != 0;
 +            }
 +            uint8_t *d = dstRow + (size_t)x * 4;
@@ -193,32 +259,57 @@ index f02c742..727e501 100644
 +            }
 +        }
 +    }
-+    markFullDirty(r);
++
++    /* Dirty just the content — frame chrome is dirtied by PcFrameRedirect
++     * draws through pcRootlessNoteDirty. */
++    WinSlot &s = table.wins[r.slot];
++    uint32_t seq = atomicLoad(&s.dirtySeq);
++    uint32_t ack = atomicLoad(&s.dirtyAck);
++    if(ack == seq)
++    {
++        s.dl = x0;
++        s.dt = y0;
++        s.dr = x1;
++        s.db = y1;
++    }
++    else
++    {
++        s.dl = std::min(s.dl, x0);
++        s.dt = std::min(s.dt, y0);
++        s.dr = std::max(s.dr, x1);
++        s.db = std::max(s.db, y1);
++    }
++    atomicStore(&s.dirtySeq, seq + 1);
 +}
 +
  /* Drop a registry record without touching the WindowRecord: used when the
   * guest ABANDONED the window (InitWindows at app launch resets
   * LM(WindowList) without CloseWindow) — the record's memory may already be
-@@ -258,7 +324,8 @@ void dropRecordNoPort(uint32_t key)
+@@ -258,17 +360,22 @@ void dropRecordNoPort(uint32_t key)
          return;
      BufRec &r = it->second;
      table.wins[r.slot].hwnd = 0;
--    byBiased.erase(r.biased);
-+    if(!r.screenBacked)
-+        byBiased.erase(r.biased);
++    /* Display buffers are always registered in byBiased (for PcFrameRedirect
++     * / dirty notes), even when the window port stays screen-backed. */
+     byBiased.erase(r.biased);
      free(r.bytes);
      byWin.erase(it);
  }
-@@ -268,7 +335,7 @@ void rebias(BufRec &r, WindowPeek w)
+ 
++/* Recompute biased baseAddr after a geometry change. Private-buffer windows
++ * also retarget the port; screen-backed windows keep portBits on screenBits. */
+ void rebias(BufRec &r, WindowPeek w)
+ {
      byBiased.erase(r.biased);
      r.biased = biasedAddr(r);
      byBiased[r.biased] = &r;
 -    setPortBaseAddr(w, r.biased, r.rowBytes);
-+    setPortWinBuf(w, r.biased, r.rowBytes);
++    if(!r.screenBacked)
++        setPortWinBuf(w, r.biased, r.rowBytes);
  }
  } /* namespace */
  
-@@ -290,7 +357,7 @@ bool Executor::pcRootlessEnabled()
+@@ -290,7 +397,7 @@ bool Executor::pcRootlessEnabled()
  
  void Executor::pcRootlessWindowCreated(WindowPeek w)
  {
@@ -227,32 +318,31 @@ index f02c742..727e501 100644
          return;
      /* A live window can't share an address with another live window: an
       * existing entry here means the old WindowRecord was abandoned (app
-@@ -319,6 +386,11 @@ void Executor::pcRootlessWindowCreated(WindowPeek w)
+@@ -319,6 +426,12 @@ void Executor::pcRootlessWindowCreated(WindowPeek w)
      r.rowBytes = r.sw * 4;
      r.slot = slot;
      r.shellApp = shellIsCurApp();
-+    /* B&W GrafPort on a <32bpp screen: keep portBits on screenBits so
++    /* B&W GrafPort on a 1-bit screen: keep portBits on screenBits so
 +     * classic screen-smashers (BufToScrn / ScreenRow) see a real 1-bit
-+     * BitMap. Host compositor gets a separate 32bpp display buffer. */
-+    r.screenBacked = !screen32() && !CGrafPort_p(w);
-+    r.biased = 0;
++     * BitMap. Host compositor still gets a 32bpp display buffer (registered
++     * in byBiased for PcFrameRedirect — frame chrome often sits above the
++     * screen and must not be drawn into the framebuffer). */
++    r.screenBacked = (vdriver && vdriver->bpp() == 1) && !CGrafPort_p(w);
      r.bytes = (uint8_t *)malloc((size_t)r.rowBytes * r.sh);
      if(!r.bytes)
          return;
-@@ -326,15 +398,22 @@ void Executor::pcRootlessWindowCreated(WindowPeek w)
+@@ -326,15 +439,22 @@ void Executor::pcRootlessWindowCreated(WindowPeek w)
  
      auto [it, ok] = byWin.emplace(winKey(w), r);
      BufRec &rec = it->second;
--    rec.biased = biasedAddr(rec);
--    byBiased[rec.biased] = &rec;
--    setPortBaseAddr(w, rec.biased, rec.rowBytes);
 +
++    /* Always register the display/private buffer. Screen-backed ports stay
++     * on screenBits; only private-buffer windows retarget the port. */
+     rec.biased = biasedAddr(rec);
+     byBiased[rec.biased] = &rec;
+-    setPortBaseAddr(w, rec.biased, rec.rowBytes);
 +    if(!rec.screenBacked)
-+    {
-+        rec.biased = biasedAddr(rec);
-+        byBiased[rec.biased] = &rec;
 +        setPortWinBuf(w, rec.biased, rec.rowBytes);
-+    }
  
      WinSlot &s = table.wins[slot];
      memset(&s, 0, sizeof(s));
@@ -266,7 +356,7 @@ index f02c742..727e501 100644
      pcRootlessPublish();
  }
  
-@@ -345,14 +424,25 @@ void Executor::pcRootlessWindowDisposed(WindowPeek w)
+@@ -345,14 +465,25 @@ void Executor::pcRootlessWindowDisposed(WindowPeek w)
          return;
      BufRec &r = it->second;
  
@@ -289,52 +379,26 @@ index f02c742..727e501 100644
 +            pixmap_set_pixel_fields(*pm, PIXMAP_PIXEL_SIZE(screenPM));
 +            PIXMAP_SET_ROWBYTES(pm, PIXMAP_ROWBYTES(screenPM));
 +        }
-+        byBiased.erase(r.biased);
 +    }
 +    /* screenBacked: port already points at screenBits — leave it alone. */
  
-     table.wins[r.slot].hwnd = 0;
--    byBiased.erase(r.biased);
+-    table.wins[r.slot].hwnd = 0;
+     byBiased.erase(r.biased);
++    table.wins[r.slot].hwnd = 0;
      free(r.bytes);
      byWin.erase(it);
      pcRootlessPublish();
-@@ -374,7 +464,8 @@ void Executor::pcRootlessWindowMoved(WindowPeek w)
-     r.gy = gy;
-     r.sx = gx - r.fl;
-     r.sy = gy - r.ft;
--    rebias(r, w);
-+    if(!r.screenBacked)
-+        rebias(r, w);
-     publishGeometry(r);
-     pcRootlessPublish();
- }
-@@ -451,7 +542,8 @@ void Executor::pcRootlessSyncFrame(WindowPeek w)
-         }
-     }
- 
--    byBiased.erase(r.biased);
-+    if(!r.screenBacked)
-+        byBiased.erase(r.biased);
-     free(r.bytes);
-     r.bytes = nb;
-     r.sx = nsx;
-@@ -461,9 +553,12 @@ void Executor::pcRootlessSyncFrame(WindowPeek w)
-     r.rowBytes = newRowBytes;
-     r.fl = r.gx - r.sx;
+@@ -463,7 +594,8 @@ void Executor::pcRootlessSyncFrame(WindowPeek w)
      r.ft = r.gy - r.sy;
--    r.biased = biasedAddr(r);
--    byBiased[r.biased] = &r;
+     r.biased = biasedAddr(r);
+     byBiased[r.biased] = &r;
 -    setPortBaseAddr(w, r.biased, r.rowBytes);
 +    if(!r.screenBacked)
-+    {
-+        r.biased = biasedAddr(r);
-+        byBiased[r.biased] = &r;
 +        setPortWinBuf(w, r.biased, r.rowBytes);
-+    }
  
      publishGeometry(r);
      markFullDirty(r);
-@@ -512,11 +607,16 @@ void Executor::pcRootlessPublish()
+@@ -512,11 +644,16 @@ void Executor::pcRootlessPublish()
          if(it == byWin.end())
              continue;
          seen.push_back(winKey(wp));
@@ -354,22 +418,44 @@ index f02c742..727e501 100644
          count++;
  
          StringHandle th = WINDOW_TITLE(wp);
-@@ -613,6 +713,10 @@ PcFrameRedirect::PcFrameRedirect(WindowPeek w)
+@@ -613,12 +750,23 @@ PcFrameRedirect::PcFrameRedirect(WindowPeek w)
      if(it == byWin.end())
          return;
      BufRec &r = it->second;
-+    /* Screen-backed: frame drawing already lands on screenBits (which the
-+     * display buffer crops on publish). Don't redirect WMgrCPort. */
-+    if(r.screenBacked)
-+        return;
++    /* Redirect WMgrCPort onto the window's 32bpp display/private buffer —
++     * including screen-backed B&W windows. Their content stays on screenBits,
++     * but the struct frame (title bar, etc.) often extends above the screen;
++     * drawing that into the framebuffer underflows and traps. The display
++     * buffer covers the full struct rect; expandScreenBacked only refreshes
++     * the content crop so frame pixels survive. */
  
      PixMapHandle pm = CPORT_PIXMAP_X_NO_ASSERT((CGrafPtr)LM(WMgrCPort));
      savedBase_ = (void *)(uintptr_t)(uint32_t)(uintptr_t)(char *)PIXMAP_BASEADDR(pm);
+     savedRowBytes_ = (*pm)->rowBytes.get();
++    savedPixelSize_ = PIXMAP_PIXEL_SIZE(pm);
+     PIXMAP_BASEADDR(pm) = (Ptr)(uintptr_t)r.biased;
+     (*pm)->rowBytes = (int16_t)(r.rowBytes | (savedRowBytes_ & 0xC000));
++    /* Under a <32bpp screen WMgrCPort is still the device depth — force 32bpp
++     * descriptors so frame blits match the display buffer (same as winbufs). */
++    if(savedPixelSize_ != 32)
++        pixmap_set_pixel_fields(*pm, 32);
+ 
+     /* Safety: never let a frame draw escape the buffer — intersect the
+      * wmgr clip with the struct region (both in global coords). */
+@@ -639,6 +787,8 @@ PcFrameRedirect::~PcFrameRedirect()
+     PixMapHandle pm = CPORT_PIXMAP_X_NO_ASSERT((CGrafPtr)LM(WMgrCPort));
+     PIXMAP_BASEADDR(pm) = (Ptr)(uintptr_t)savedBase_;
+     (*pm)->rowBytes = savedRowBytes_;
++    if(savedPixelSize_ && savedPixelSize_ != PIXMAP_PIXEL_SIZE(pm))
++        pixmap_set_pixel_fields(*pm, savedPixelSize_);
+     if(savedClip_)
+     {
+         CopyRgn(savedClip_, PORT_CLIP_REGION(wmgr_port));
 diff --git a/src/wind/pcbridge.h b/src/wind/pcbridge.h
-index be7e6d1..dd1a693 100644
+index be7e6d19..c5c433f4 100644
 --- a/src/wind/pcbridge.h
 +++ b/src/wind/pcbridge.h
-@@ -3,14 +3,26 @@
+@@ -3,14 +3,27 @@
  /* pc rootless-windows bridge (wasm host integration, not upstream).
   *
   * When enabled (env PC_ROOTLESS_WINDOWS=1, set from the embedding page via
@@ -386,12 +472,13 @@ index be7e6d1..dd1a693 100644
   *     with a BIASED baseAddr, so the classic dual-duty portBits.bounds
   *     (pixel addressing AND LocalToGlobal) keeps working unchanged.
 + *
-+ *   - Depth < 32 (classic 1-bit): CGrafPort / color windows still get private
++ *   - Depth == 1 (classic 1-bit): CGrafPort / color windows still get private
 + *     32bpp buffers (QD blitters treat those baseAddrs as 32bpp winbufs).
 + *     B&W GrafPort windows stay SCREEN-BACKED — portBits remain on
 + *     screenBits so BufToScrn / ScreenRow smashers keep working; a separate
-+ *     32bpp display buffer is filled from the screenBits crop on publish
-+ *     for the host compositor.
++ *     32bpp display buffer is filled from the screenBits CONTENT crop on
++ *     publish for the host compositor, while WDEF frame chrome is redirected
++ *     into that display buffer (struct regions often extend above the screen).
 + *
   *   - CalcVis stops subtracting the windows above: nothing occludes
 - *     anything, each window always owns its full content pixels.
@@ -400,7 +487,7 @@ index be7e6d1..dd1a693 100644
   *   - The QuickDraw dirty-rect funnel routes window-buffer damage into a
   *     per-window dirty rect instead of the global screen dirty list.
   *   - Window Manager mutations publish a seqlock'd snapshot table into
-@@ -18,10 +30,6 @@
+@@ -18,10 +31,6 @@
   *     retitle/restack one host window per Mac window and blit dirty
   *     regions. An SPSC input ring carries mouse/key events back in, drained
   *     on the SDL thread into the normal IEventListener callbacks.
@@ -411,24 +498,34 @@ index be7e6d1..dd1a693 100644
   */
  
  #include <WindowMgr.h>
-@@ -51,8 +59,8 @@ void pcRootlessPublish();
+@@ -51,8 +60,10 @@ void pcRootlessPublish();
  /* RAII: while alive, WMgrCPort's pixmap points at `w`'s backing buffer and
   * its clip is intersected with w's struct region — so frame drawing (WDEF
   * wDraw/wDrawGIcon, content erases) lands in the window's buffer instead
 - * of the invisible screen. Inert when disabled, w is null/unregistered, or
 - * thePort isn't the window-manager port. Nests safely. */
-+ * of the invisible screen. Inert when disabled, w is null/unregistered,
-+ * screen-backed, or thePort isn't the window-manager port. Nests safely. */
++ * of the invisible screen. Applies to private-buffer AND screen-backed
++ * windows (screen-backed content stays on screenBits; only the frame is
++ * redirected). Inert when disabled, w is null/unregistered, or thePort
++ * isn't the window-manager port. Nests safely. */
  class PcFrameRedirect
  {
  public:
-@@ -71,7 +79,8 @@ private:
+@@ -65,13 +76,16 @@ private:
+     bool active_ = false;
+     void *savedBase_ = nullptr;
+     int16_t savedRowBytes_ = 0;
++    int16_t savedPixelSize_ = 0;
+     RgnHandle savedClip_ = nullptr;
+ };
+ 
  /* True if this baseAddr (as stored in a BitMap/PixMap) is a registered
   * window buffer — the "screen-like bits" extension used by
   * active_screen_addr_p so depth inference and blit specialization treat
 - * window buffers exactly like the screen. */
-+ * window buffers exactly like the screen. Screen-backed B&W windows are
-+ * NOT registered here (their ports stay on screenBits). */
++ * window buffers exactly like the screen. Screen-backed B&W window *ports*
++ * stay on screenBits; their display buffers ARE registered here so
++ * PcFrameRedirect frame draws hit the 32bpp winbuf path. */
  bool pcRootlessIsWinBuf(uint32_t baseAddr);
  
  /* Dirty-note hook for the QuickDraw accrue sites. Coordinates are

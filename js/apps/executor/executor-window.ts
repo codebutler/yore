@@ -506,16 +506,17 @@ export function createExecutorDriver(
       const rootless = host == null && rootlessEnabled();
       // Rootless: the guest screen IS the pc desktop (identity coordinate
       // map) — size it to the viewport minus the taskbar so maximize/drag
-      // pins (apps pass screen bounds) span the real desktop. Depth is the
-      // engine default (1-bit BitMap): color windows still get private 32bpp
-      // winbufs via the rootless bridge; B&W ports stay screen-backed so
-      // classic screen-smashers (BufToScrn / ScreenRow) keep working.
+      // pins (apps pass screen bounds) span the real desktop. Pass --bpp 1
+      // explicitly: SDL2 otherwise defaults to 8bpp, but the rootless bridge
+      // needs a real 1-bit BitMap so B&W ports can stay screen-backed for
+      // classic smashers (BufToScrn / ScreenRow). Color windows still get
+      // private 32bpp winbufs via the bridge.
       const taskbar = document.querySelector("cb-taskbar");
       const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
       const deskW = Math.max(SCREEN_W, window.innerWidth);
       const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
       const args = rootless
-        ? ["--size", `${deskW}x${deskH}`]
+        ? ["--size", `${deskW}x${deskH}`, "--bpp", "1"]
         : ["--size", `${SCREEN_W}x${SCREEN_H}`];
       // Hub Settings shortlist (appearance / system / applzone / refresh /
       // sticky / sound) — see settings.ts. Applied every boot so a prefs

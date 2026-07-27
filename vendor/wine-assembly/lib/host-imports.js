@@ -2067,8 +2067,7 @@ function createHostImports(ctx) {
       // Join/Say (HostBot Appear never loaded anna.avb). Prefer Ignore for
       // any assert-shaped box; OK for ordinary prompts.
       const assertish = /Debug Assertion Failed|Assertion failed|Microsoft Visual C\+\+ Debug/i.test(
-        `${caption}
-${text}`,
+        `${caption}\n${text}`,
       );
       const buttons = (uType >>> 0) & 0xf;
       if (assertish || buttons === 2 /* MB_ABORTRETRYIGNORE */) return 5;

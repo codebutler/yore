@@ -594,6 +594,14 @@ export function createRootlessCompositor(
     if (hostFocused === focused) return;
     const prev = hostFocused;
     hostFocused = focused;
+    if (rootlessDebug) {
+      const active = document.querySelector(".tk-window.active");
+      console.log(
+        `[executor-rootless] hostFocus ${prev}→${focused}` +
+          (prev === null ? " (initial)" : ` → ${focused ? "RESUME" : "SUSPEND"}`) +
+          ` active=${active?.getAttribute("app")}/${active?.getAttribute("group")}`,
+      );
+    }
     if (prev === null) return; // initial sample — don't suspend a fresh boot
     pushInput(focused ? IN_RESUME : IN_SUSPEND, 0, 0, 0);
   }

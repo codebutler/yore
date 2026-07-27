@@ -18,9 +18,10 @@ import { wineDecorations } from "../../settings.ts";
 import {
   boxedDriveMap,
   boxedMultiAllowed,
-  boxedRootZip,
+  boxedRootZipOverride,
   BOXED_MAX_CONCURRENT,
   ensureBoxedOverlay,
+  ensureBoxedwineRootBytes,
 } from "./mounts.ts";
 import { createSab, createServicer } from "../../../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../../../sync-fs/vfs-backing.ts";
@@ -36,8 +37,18 @@ let boxedLiveCount = 0;
 const WATCHDOG_MS = 12_000;
 
 export interface BoxedBootOpts {
-  /** Override root FS zip (default boxedwine.zip = Wine 11 + winepc.drv). */
+  /**
+   * Vendor basename for the root FS zip when skipping the package channel
+   * (localStorage `cb.wine.boxedRootZip` or explicit override). Default boot
+   * uses ensurePackageBlob("boxedwine-fs") → rootZipBytes instead.
+   */
   rootZip?: string;
+  /**
+   * In-memory root FS zip (Wine 11 + winepc). When set, pc-boot writes them
+   * to MEMFS and skips the vendor fetch. Production fills this via
+   * ensurePackageBlob; e2e may pass bytes directly.
+   */
+  rootZipBytes?: Uint8Array;
   /** App content zip mounted as C:\files (basename in MEMFS / fetch name). */
   appZip?: string;
   /**
@@ -410,12 +421,36 @@ export function createBoxedWineDriver(
     // PCM bridge is the shipping audio path — enable guest sound by default.
     const sound = bootOpts.sound !== false;
 
+    // Root FS: package channel (R2 → Setup wizard → VFS) unless the caller
+    // passed bytes or a vendor basename override (cb.wine.boxedRootZip).
+    const vendorRoot = bootOpts.rootZip || boxedRootZipOverride();
+    let rootZip = vendorRoot || "boxedwine.zip";
+    let rootZipBytes: Uint8Array | null = bootOpts.rootZipBytes
+      ? bootOpts.rootZipBytes.slice()
+      : null;
+    if (!rootZipBytes && !vendorRoot) {
+      callbacks.onStatus("Installing BoxedWine Wine FS…");
+      try {
+        rootZipBytes = await ensureBoxedwineRootBytes();
+      } catch (err) {
+        const message =
+          "BoxedWine Wine FS install failed: " +
+          (err instanceof Error ? err.message : String(err));
+        callbacks.onStatus(message);
+        callbacks.onFailed?.(message);
+        throw err instanceof Error ? err : new Error(message);
+      }
+    }
+
     const transfer: Transferable[] = [offscreen];
     let zipPayload: Uint8Array | null = null;
     if (appZipBytes) {
       // Copy into a fresh buffer so we can transfer without retaining SAB views.
       zipPayload = appZipBytes.slice();
       transfer.push(zipPayload.buffer);
+    }
+    if (rootZipBytes) {
+      transfer.push(rootZipBytes.buffer);
     }
 
     boxedLiveCount += 1;
@@ -426,7 +461,8 @@ export function createBoxedWineDriver(
         type: "boot",
         canvas: offscreen,
         vendorBase: VENDOR,
-        rootZip: bootOpts.rootZip || boxedRootZip(),
+        rootZip,
+        rootZipBytes,
         appZip,
         appZipBytes: zipPayload,
         program,

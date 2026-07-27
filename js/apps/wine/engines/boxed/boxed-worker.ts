@@ -4,7 +4,7 @@
 // thread. Phase 0: framed single OffscreenCanvas (SkiFree / Wine6 FS).
 //
 // Protocol:
-//   → { type:"boot", canvas, vendorBase, rootZip, appZip?, program?, resolution?, sound? }
+//   → { type:"boot", canvas, vendorBase, rootZip, rootZipBytes?, appZip?, program?, … }
 //   → { type:"input", ev:"mouse"|"key", … }  (SDL inject — see ScummVM/Executor)
 //   → { type:"quit" }
 //   ← { type:"status"|"ready"|"log"|"fatal"|"exited"|"go"|"heartbeat" }
@@ -495,6 +495,7 @@ async function boot(msg) {
     canvas,
     vendorBase: msg.vendorBase,
     rootZip: msg.rootZip || "boxedwine.zip",
+    rootZipBytes: msg.rootZipBytes || null,
     appZip: msg.appZip || "",
     appZipBytes: msg.appZipBytes || null,
     program: msg.program || "",

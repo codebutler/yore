@@ -1,17 +1,100 @@
 // boxedwine-rootless.mjs — winepc.drv rootless: SkiFree CREATE + snow.
-// Default boxedwine.zip is Wine 11 + Graphics=pc (no X11 bridge).
+// Root FS comes from the boxedwine-fs disc package (R2). For offline/local
+// runs, set BOXEDWINE_FS_ZIP to a Wine-*-winepc.zip (or leave unset to use
+// vendor/boxedwine/Wine-11.0-winepc.zip / boxedwine.zip when present) — the
+// script fulfills the Worker package URLs from that file.
 // Usage: node scripts/e2e/boxedwine-rootless.mjs [baseUrl]
 import { chromium } from "playwright";
-import { mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { access, mkdir, stat, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 
 const BASE = process.argv[2] || "http://127.0.0.1:8000";
 const OUT = "/tmp/boxedwine-rootless";
 await mkdir(OUT, { recursive: true });
 
+async function resolveLocalZip() {
+  const candidates = [
+    process.env.BOXEDWINE_FS_ZIP,
+    "vendor/boxedwine/Wine-11.0-winepc.zip",
+    "vendor/boxedwine/boxedwine.zip",
+  ].filter(Boolean);
+  for (const c of candidates) {
+    const p = resolve(c);
+    try {
+      await access(p);
+      const st = await stat(p);
+      if (st.size > 1_000_000) return p;
+    } catch {
+      /* try next */
+    }
+  }
+  return null;
+}
+
+const localZip = await resolveLocalZip();
+let localMeta = null;
+if (localZip) {
+  console.log("Using local FS zip for package fulfill:", localZip);
+  const st = await stat(localZip);
+  const hash = createHash("sha256");
+  await new Promise((resolveP, reject) => {
+    createReadStream(localZip)
+      .on("data", (c) => hash.update(c))
+      .on("error", reject)
+      .on("end", resolveP);
+  });
+  localMeta = {
+    bytes: st.size,
+    sha256: hash.digest("hex"),
+    path: localZip,
+  };
+}
+
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+
+if (localMeta) {
+  const pkgBase = "https://pc-previews.eric-c6b.workers.dev/packages/boxedwine-fs";
+  await page.route(`${pkgBase}/**`, async (route) => {
+    const url = route.request().url();
+    if (url.endsWith("latest.json")) {
+      const body = JSON.stringify({
+        version: 1,
+        image: {
+          url: `${pkgBase}/1.iso`,
+          bytes: localMeta.bytes,
+          sha256: localMeta.sha256,
+        },
+      });
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: {
+          "access-control-allow-origin": "*",
+          "cross-origin-resource-policy": "cross-origin",
+        },
+        body,
+      });
+    }
+    if (url.endsWith(".iso")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/octet-stream",
+        headers: {
+          "access-control-allow-origin": "*",
+          "cross-origin-resource-policy": "cross-origin",
+          "content-length": String(localMeta.bytes),
+        },
+        path: localMeta.path,
+      });
+    }
+    return route.fallback();
+  });
+}
 
 const logs = [];
 const marks = {
@@ -35,11 +118,37 @@ page.on("console", (m) => {
   ) {
     marks.fatal = t.slice(0, 200);
   }
-  if (/pcwm:|bw-pcwm|winepc|Loaded boxedwine|Launching|working directory|fatal|Failed/i.test(t)) {
+  if (
+    /pcwm:|bw-pcwm|winepc|Loaded boxedwine|Launching|working directory|fatal|Failed|BoxedWine Wine FS|Installing/i.test(
+      t,
+    )
+  ) {
     console.log("CONSOLE", t.slice(0, 280));
   }
 });
 page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
+
+/** Click Setup wizard Next/Finish while the installer window is up. */
+async function clickSetupNext(timeoutMs = 600000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const clicked = await page.evaluate(() => {
+      const win = document.querySelector('.tk-window[app="installer"]');
+      if (!win || win.classList.contains("minimized")) return false;
+      const btn =
+        win.querySelector("button.setup-next") ||
+        [...(win.$root?.querySelectorAll("button") || [])].find((b) =>
+          /^(Next|Finish)/i.test((b.textContent || "").trim()),
+        );
+      if (!btn || btn.disabled) return false;
+      btn.click();
+      return true;
+    });
+    if (clicked) return true;
+    await page.waitForTimeout(400);
+  }
+  return false;
+}
 
 await page.goto(`${BASE}/?user=boxedwine-rootless-e2e&mocknet=1`, {
   waitUntil: "domcontentloaded",
@@ -50,7 +159,7 @@ await page.evaluate(async () => {
   localStorage.setItem("cb.tips.disabled", "1");
   localStorage.setItem("cb.wine.engine", "boxed");
   localStorage.setItem("cb.wine.bwWmDebug", "1");
-  localStorage.removeItem("cb.wine.boxedRootZip"); // default FS = Wine11 winepc
+  localStorage.removeItem("cb.wine.boxedRootZip"); // package channel
   await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
   for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
 });
@@ -60,7 +169,8 @@ await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
 });
 await page.waitForSelector("cb-taskbar", { timeout: 60000 });
 
-await page.evaluate(async () => {
+// Drive openExe in the background — Setup wizard blocks ensurePackageBlob.
+const openPromise = page.evaluate(async () => {
   for (const w of [...document.querySelectorAll(".tk-window")]) {
     const app = w.getAttribute("app") || "";
     if (app === "stickies" || app === "tips") w.querySelector("cb-close,.cb-close")?.click();
@@ -89,7 +199,20 @@ await page.evaluate(async () => {
   await wine.openExe("/Home/Library/Wine/Programs/ski32/.boxed", { demoId: "ski32" });
 });
 
-const deadline = Date.now() + 180000;
+// Choose Components → Next, then Finish after install (download can be minutes).
+console.log("Waiting for BoxedWine Wine FS Setup…");
+if (!(await clickSetupNext(120000))) {
+  console.log("WARN: no Choose Components Next (already installed?)");
+}
+// Finish appears after download+verify; allow long timeout for ~504MB.
+void (async () => {
+  const ok = await clickSetupNext(900000);
+  console.log(ok ? "Clicked Setup Finish" : "WARN: no Finish click");
+})();
+
+await openPromise.catch((e) => console.log("openExe error:", e.message));
+
+const deadline = Date.now() + 300000;
 while (Date.now() < deadline && !(marks.skiFreeCreate && marks.pcwmFlush > 0)) {
   await page.waitForTimeout(500);
 }
@@ -153,8 +276,11 @@ try {
   console.log("screenshot skipped:", e.message);
 }
 await writeFile(`${OUT}/logs.txt`, logs.join("\n"));
-await writeFile(`${OUT}/result.json`, JSON.stringify({ marks, stats }, null, 2));
-console.log("RESULT", JSON.stringify({ marks, stats }, null, 2));
+await writeFile(
+  `${OUT}/result.json`,
+  JSON.stringify({ marks, stats, localZip: !!localZip }, null, 2),
+);
+console.log("RESULT", JSON.stringify({ marks, stats, localZip: !!localZip }, null, 2));
 await browser.close();
 
 const ok =

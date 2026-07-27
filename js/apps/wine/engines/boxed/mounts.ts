@@ -66,9 +66,9 @@ export function boxedMultiAllowed(): boolean {
   }
 }
 
-/** BoxedWine root FS zip under vendor/boxedwine/. Default is Wine 11 +
- *  winepc.drv (`boxedwine.zip`, LFS). Override for experiments only. */
-export function boxedRootZip(): string {
+/** Optional vendor/ URL basename override (experiments / e2e). When null,
+ *  the driver loads the shipping FS via ensurePackageBlob("boxedwine-fs"). */
+export function boxedRootZipOverride(): string | null {
   const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
   try {
     const v = ls?.getItem("cb.wine.boxedRootZip");
@@ -76,5 +76,19 @@ export function boxedRootZip(): string {
   } catch {
     /* ignore */
   }
-  return "boxedwine.zip";
+  return null;
+}
+
+/** Package id for the Wine 11 + winepc.drv root FS on R2 (pc-packages). */
+export const BOXEDWINE_FS_PKG = "boxedwine-fs";
+
+/**
+ * Resolve root FS bytes for BoxedWine boot. Production path is the
+ * disc-package channel (Setup wizard → /Home/Library/Discs/boxedwine-fs.iso).
+ * Callers that already have bytes (e2e) pass them via bootOpts instead.
+ */
+export async function ensureBoxedwineRootBytes(): Promise<Uint8Array> {
+  const { ensurePackageBlob } = await import("../../../../packages/install.ts");
+  const blob = await ensurePackageBlob(BOXEDWINE_FS_PKG);
+  return new Uint8Array(await blob.arrayBuffer());
 }

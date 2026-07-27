@@ -7,9 +7,10 @@ Host codec: `js/apps/wine/winepc-abi.ts`. Host compositor:
 `js/apps/wine/rootless-host.ts`. Emulator device: `patches/pcwm-26R1.patch` +
 `devs/devpcwm.cpp` (frame reassembly) + `pc-wm.js`.
 
-The committed root FS (`vendor/boxedwine/boxedwine.zip`, Git LFS) is Wine 11.0
-built by `build-fs.sh` with this driver and `Graphics=pc`. There is no X11→PCWM
-bridge.
+The shipping root FS is the **`boxedwine-fs`** disc package on R2 (Wine 11.0 +
+this driver + `Graphics=pc`), installed at runtime via `ensurePackageBlob`.
+Build it with `build-fs.sh`, then publish with the
+`Rebuild BoxedWine FS disc` workflow. There is no X11→PCWM bridge.
 
 ## Sources (drop into Wine)
 
@@ -35,18 +36,19 @@ sudo apt-get install -y gcc-multilib g++-multilib mingw-w64-i686-dev \
   libxi-dev:i386 libxcursor-dev:i386 libxrandr-dev:i386 \
   libxcomposite-dev:i386 libxinerama-dev:i386 libgl-dev:i386 zip
 bash vendor/boxedwine/winepc/build-fs.sh
-cp /tmp/winepc-fs-build/Wine-11.0-winepc.zip vendor/boxedwine/boxedwine.zip
-git add vendor/boxedwine/boxedwine.zip   # Git LFS — do not force a normal blob
+# Publish (repo R2 secrets) — Actions → "Rebuild BoxedWine FS disc"
+# with source_url, or copy into the tree for the workflow's path fallback:
+cp /tmp/winepc-fs-build/Wine-11.0-winepc.zip vendor/boxedwine/
 ```
 
 The script: clones Wine 11.0, injects `dlls/winepc.drv`, configures i386 with
 `PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig`, installs into a TinyCore
 base zip, host-`wineboot`s a prefix, writes BoxedWine-shaped dosdevices
 (`c(_colon_).link` / `z(_colon_).link`), sets `Graphics=pc`, disables
-update-timestamp churn, and writes `Wine-$VERSION-winepc.zip` (gitignored
-build name).
+update-timestamp churn, and writes `Wine-$VERSION-winepc.zip` (gitignored).
 
 E2E: `node scripts/e2e/boxedwine-rootless.mjs http://127.0.0.1:8000`
+(uses a local zip via `BOXEDWINE_FS_ZIP` / tree path when R2 isn’t populated).
 
 ## Gotchas
 
@@ -55,7 +57,7 @@ E2E: `node scripts/e2e/boxedwine-rootless.mjs http://127.0.0.1:8000`
 3. **`.update-timestamp=disable`** — zip FS mtimes retrigger wineboot otherwise.
 4. **Page-split writes** — `devs/devpcwm.cpp` reassembles PCWM frames.
 5. **Ready signal** — first `/dev/pcwm` write marks the guest ready.
-6. **GitHub 100 MB limit** — `boxedwine.zip` must stay on Git LFS.
+6. **Ship via R2** — do not commit the ~504 MB zip; use `boxedwine-fs` + rclone.
 
 ## ABI contract
 

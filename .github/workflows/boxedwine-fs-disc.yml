@@ -1,0 +1,135 @@
+# Publish the BoxedWine Wine 11 + winepc.drv root FS zip to the pc-packages
+# R2 bucket as channel package `boxedwine-fs` (issue #297 channel pointer).
+#
+# The object is a zip (not an ISO filesystem) — Wine boots it via
+# ensurePackageBlob("boxedwine-fs") → MEMFS `-zip`. Keys still use the
+# packages/<id>/<version>.iso convention the preview Worker serves.
+#
+# Built by vendor/boxedwine/winepc/build-fs.sh. This workflow does NOT rebuild
+# Wine; it uploads a prebuilt zip:
+#   1. inputs.source_url, if set
+#   2. else vendor/boxedwine/Wine-11.0-winepc.zip (when present in the tree)
+#   3. else vendor/boxedwine/boxedwine.zip (legacy / transitional checkout)
+#
+# Required repo secrets: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
+# CLOUDFLARE_ACCOUNT_ID (rclone → R2; zip is ~504 MiB → S3 multipart, not
+# wrangler). First publish needs --no-check-dest (403 on missing HeadObject).
+
+name: Rebuild BoxedWine FS disc
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_url:
+        description: "Optional URL of Wine-*-winepc.zip (overrides tree paths)"
+        required: false
+        type: string
+      version:
+        description: "Channel version number (bumped on each republish)"
+        required: false
+        default: "1"
+        type: string
+  # Auto-publish when this workflow lands on a branch (first cutover).
+  push:
+    paths:
+      - ".github/workflows/boxedwine-fs-disc.yml"
+
+concurrency: boxedwine-fs-disc
+
+jobs:
+  publish:
+    runs-on: namespace-profile-md
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          # Transitional: may still carry boxedwine.zip via Git LFS until the
+          # R2 cutover commit removes it. Harmless once the zip is gone.
+          lfs: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Resolve zip source
+        id: src
+        env:
+          SOURCE_URL: ${{ github.event.inputs.source_url }}
+        run: |
+          set -euo pipefail
+          if [ -n "${SOURCE_URL:-}" ]; then
+            echo "Fetching ${SOURCE_URL}"
+            curl -fsSL "$SOURCE_URL" -o disc.iso
+          elif [ -f vendor/boxedwine/Wine-11.0-winepc.zip ]; then
+            cp -f vendor/boxedwine/Wine-11.0-winepc.zip disc.iso
+          elif [ -f vendor/boxedwine/boxedwine.zip ]; then
+            # Reject Git LFS pointer files (tiny) — need real bytes.
+            bytes=$(stat -c%s vendor/boxedwine/boxedwine.zip)
+            if [ "$bytes" -lt 1000000 ]; then
+              echo "::error::vendor/boxedwine/boxedwine.zip looks like an LFS pointer ($bytes bytes). Provide source_url or a real Wine-*-winepc.zip."
+              exit 1
+            fi
+            cp -f vendor/boxedwine/boxedwine.zip disc.iso
+          else
+            echo "::error::No BoxedWine FS zip found. Dispatch with source_url=… or place Wine-11.0-winepc.zip under vendor/boxedwine/."
+            exit 1
+          fi
+          ls -l disc.iso
+          echo "bytes=$(stat -c%s disc.iso)" >> "$GITHUB_OUTPUT"
+
+      - name: Compute digest sidecar
+        env:
+          VERSION: ${{ github.event.inputs.version || '1' }}
+        run: |
+          set -euo pipefail
+          bytes=$(stat -c%s disc.iso) sha256=$(sha256sum disc.iso | cut -d' ' -f1)
+          bytes="$bytes" sha256="$sha256" node -e '
+            const fs = require("node:fs");
+            fs.writeFileSync("disc.json", JSON.stringify({
+              bytes: Number(process.env.bytes), sha256: process.env.sha256,
+            }) + "\n");
+          '
+          cat disc.json
+          {
+            echo "### boxedwine-fs v${VERSION}"
+            echo '```json'
+            cat disc.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install rclone (S3 multipart → R2)
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+
+      - name: Upload to R2 + publish channel pointer
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+          VERSION: ${{ github.event.inputs.version || '1' }}
+          ID: boxedwine-fs
+        run: |
+          set -euo pipefail
+          rclone copyto disc.iso "r2:pc-packages/${ID}/${VERSION}.iso" \
+            --s3-no-check-bucket --no-check-dest --s3-chunk-size 100M -v
+          echo "Verifying live URL…"
+          curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/${ID}/${VERSION}.iso" \
+            | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
+          node -e '
+            const fs = require("node:fs");
+            const { bytes, sha256 } = require("./disc.json");
+            const version = Number(process.env.VERSION);
+            const id = process.env.ID;
+            const url = `https://pc-previews.eric-c6b.workers.dev/packages/${id}/${version}.iso`;
+            fs.writeFileSync("latest.json", JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n");
+          '
+          cat latest.json
+          rclone copyto latest.json "r2:pc-packages/${ID}/latest.json" \
+            --s3-no-check-bucket --no-check-dest -v
+          echo "Verifying pointer…"
+          curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/${ID}/latest.json"

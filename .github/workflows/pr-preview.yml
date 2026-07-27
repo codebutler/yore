@@ -102,8 +102,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-          # boxedwine.zip is Git LFS — preview must serve the real FS zip.
-          lfs: true
       - name: Install rclone
         if: steps.cfg.outputs.configured == 'true'
         run: |

@@ -2,7 +2,8 @@
 
 **Status:** Phase 0 green; Phase 1 host seams landed (TCP ✅, PCM bridge ✅,
 `/dev/pcwm` + `WineRootlessHost` + ABI ✅). **Default root FS is Wine 11 +
-`winepc.drv`** (`vendor/boxedwine/boxedwine.zip`, Git LFS) with `Graphics=pc`.
+`winepc.drv`** (R2 package `boxedwine-fs` via `ensurePackageBlob`) with
+`Graphics=pc`.
 X11→PCWM bridge **removed**. `/dev/pcwm` reassembles page-split guest writes.
 Phase 2: any PE zip-on-the-fly; SyncVfs host SABs; UDP via `hostUdpConnect`;
 watchdog; owned-popup / clipboard / cursor / fullscreen. Phase 3: DirectDraw =
@@ -472,8 +473,9 @@ Ship blockers in one milestone (can sequence internally, but none are
    `BOXEDWINE_PC_WM` + `pc-wm.js`.
    **Guest sources done:** `dlls/winepc.drv/{init,window,surface,pcwm_io,unix_pcwm}.c`
    + Makefile.in / .spec (`winepc/BUILD.md`).
-   **Guest PE shipping:** `build-fs.sh` → `boxedwine.zip` (Wine 11.0 + winepc,
-   Git LFS). E2E: `scripts/e2e/boxedwine-rootless.mjs`. X11→PCWM bridge deleted.
+   **Guest PE shipping:** `build-fs.sh` → R2 channel `boxedwine-fs` (Wine 11.0
+   + winepc, `ensurePackageBlob`). E2E: `scripts/e2e/boxedwine-rootless.mjs`.
+   X11→PCWM bridge deleted.
 2. **Sockets → `vnet.hostConnect`** — **done** (TCP). **UDP:** `hostUdpConnect` +
    `NetBackend.udpConnect` + `pc-net.js` SOCK_DGRAM. Select ≈ per-fd
    `bw_vnet_poll` (guest).

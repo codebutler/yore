@@ -87,10 +87,8 @@ system software, use **Machines** (Mini vMac) instead.
 **Bundled apps** (seeded into `/Home/Library/Mac` on first hub open):
 **TeachText** (System 6 editor), **Flynn** (Telnet/Finger), **MacPaint**
 (bitmap editor — Bill Atkinson's classic; click **Continue** past the
-32-bit-clean warning — MacPaint always opens in a 640×480 framed window
-even when Executor is otherwise frameless, because it smashes 1-bit rows
-straight into screen memory), and **Geomys** (Gopher browser). Delete any
-of them and it stays gone — each seed is one-shot.
+32-bit-clean warning), and **Geomys** (Gopher browser). Delete any of them
+and it stays gone — each seed is one-shot.
 
 ## Compatibility Database
 
@@ -103,7 +101,9 @@ details and comments.
 
 ## Compatibility notes
 
-- Frameless mode runs in 32-bit color at your desktop size; framed mode is
-  a fixed 640×480 screen.
+- Frameless mode sizes the Mac screen to your desktop; color windows still
+  get private 32bpp buffers, while B&W ports stay on the 1-bit screen so
+  classic screen-smashers keep working. Framed mode is a fixed 640×480
+  screen.
 - A first launch extracts Executor's own minimal System file — no Apple
   software is downloaded or bundled.

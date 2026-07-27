@@ -792,6 +792,7 @@
             "WIN_HOST_CLASS",
             "frameOf",
             "isHosted",
+            "formatZIndex",
             "readFrame",
             "readFramePx",
             "readFrameComputedPx",

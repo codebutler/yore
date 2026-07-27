@@ -32,7 +32,7 @@
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
-import { executorDecorations, MAC_DIR, MAC_DISKS_DIR } from "./settings.ts";
+import { executorBootArgs, executorDecorations, MAC_DIR, MAC_DISKS_DIR } from "./settings.ts";
 import {
   createMacVolumeServicer,
   type MacVolumeServicer,
@@ -514,6 +514,10 @@ export function createExecutorDriver(
       const args = rootless
         ? ["--size", `${deskW}x${deskH}`, "--bpp", "32"]
         : ["--size", `${SCREEN_W}x${SCREEN_H}`];
+      // Hub Settings shortlist (appearance / system / applzone / refresh /
+      // sticky / sound) — see settings.ts. Applied every boot so a prefs
+      // change takes effect on the next Mac launch without a rebuild.
+      args.push(...executorBootArgs());
 
       // Startup-app auto-launch (issue #638): when a double-click on a classic
       // Mac application is what boots the Mac, hand Executor the app's guest

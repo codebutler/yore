@@ -961,6 +961,78 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
   return adaptByteStream(timedOut.d);
 }
 
+/**
+ * Connected UDP for Wine SOCK_DGRAM (Phase 2). Opens stack.udp, sends every
+ * `send()` to host:port, and delivers inbound payloads whose source matches
+ * (best-effort — unmatched datagrams are dropped). Same HostSocket shape as
+ * TCP so createSockServicer can reuse attachStream.
+ */
+export async function hostUdpConnect(host: string, port: number): Promise<HostSocket> {
+  if (!enabled || !stack) throw new Error("vnet: network is down");
+  const cidr = parseCidr(config.gatewayCidr);
+  const dest = classifyDest(host, {
+    lanNetwork: cidr.network,
+    lanNetmask: cidr.netmask,
+    gatewayIp: cidr.ip,
+    localRecords: recordMap(config),
+  });
+  let ip: string;
+  if (dest.kind === "lan") {
+    ip = dest.ip;
+  } else {
+    await ensureUplink(dest.host);
+    if (!wanHandle) throw new Error("vnet: no internet uplink");
+    const resolved = ipLiteral(dest.host) ? dest.host : await hostResolve(dest.host);
+    if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
+    ip = resolved;
+  }
+  type UdpDatagram = { host: string; port: number; data: Uint8Array };
+  type UdpSock = {
+    readable: ReadableStream<UdpDatagram>;
+    writable: WritableStream<UdpDatagram>;
+    close?: () => Promise<void>;
+  };
+  const udpApi = stack.udp as { open: (opts?: { port?: number }) => Promise<UdpSock> };
+  const raw = await udpApi.open();
+  const writer = raw.writable.getWriter();
+  const reader = raw.readable.getReader();
+  let closed = false;
+  const sock: HostSocket = {
+    onData: null,
+    onClose: null,
+    send(bytes) {
+      writer.write({ host: ip, port, data: bytes }).catch(() => {});
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      writer.close().catch(() => {});
+      reader.cancel().catch(() => {});
+      void raw.close?.();
+    },
+  };
+  queueMicrotask(async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        // Connected filter — accept replies from the peer (or any, if WAN NAT
+        // rewrites the source). Prefer exact host+port match.
+        if (value.host === ip && value.port === port) {
+          sock.onData?.(value.data);
+        } else if (value.port === port) {
+          sock.onData?.(value.data);
+        }
+      }
+      if (!closed) sock.onClose?.(false);
+    } catch {
+      if (!closed) sock.onClose?.(true);
+    }
+  });
+  return sock;
+}
+
 /** True for a strict dotted-quad IPv4 literal (each octet ≤ 255). */
 function ipLiteral(host: string): boolean {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host.trim());

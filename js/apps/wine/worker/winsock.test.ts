@@ -335,6 +335,42 @@ describe("client ⇄ servicer turn protocol (synchronous ops)", () => {
     expect(client.poll(fd)).toBe(2); // gone → closed
   });
 
+  test("SOCK_DGRAM without udpConnect returns WSAEPROTOTYPE", async () => {
+    const sab = createSockSab();
+    const net = fakeNet();
+    const srv = createSockServicer(sab, net.backend);
+    const st = (await round(sab, srv, { op: SOCK_OP.SOCKET, a: 2, b: 2, c: 0 })).status;
+    expect(st).toBe(-WSA.EPROTOTYPE);
+  });
+
+  test("SOCK_DGRAM connect uses udpConnect backend", async () => {
+    const sab = createSockSab();
+    const streams: FakeStream[] = [];
+    const backend: NetBackend = {
+      connect: async () => {
+        throw new Error("tcp should not be used");
+      },
+      udpConnect: async (host, port) => {
+        const s = new FakeStream(host, port);
+        streams.push(s);
+        return s;
+      },
+    };
+    const srv = createSockServicer(sab, backend);
+    const fd = (await round(sab, srv, { op: SOCK_OP.SOCKET, a: 2, b: 2, c: 0 })).status;
+    expect(fd).toBeGreaterThan(0);
+    const host = enc.encode("10.0.2.1");
+    const conn = await round(sab, srv, {
+      op: SOCK_OP.CONNECT,
+      fd,
+      a: 53,
+      payload: host,
+    });
+    expect(conn.status).toBe(0);
+    expect(streams[0]?.host).toBe("10.0.2.1");
+    expect(streams[0]?.port).toBe(53);
+  });
+
   test("ioctlsocket(FIONBIO) toggles the per-fd non-blocking flag", () => {
     const client = new SyncSockClient(createSockSab(), { onGo: () => {}, heartbeat: () => {} });
     expect(client.isNonblocking(5)).toBe(false);

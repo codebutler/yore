@@ -2,8 +2,8 @@
 // assembly adapter). Pure leaf: no DOM, bun-testable. Binary frames are
 // little-endian; see docs/boxedwine-integration-report.md §4.5.
 //
-// Guest → host: CREATE / DESTROY / POS / TITLE / SURFACE_FLUSH / CURSOR / QUIT
-// Host → guest: INPUT / CHROME
+// Guest → host: CREATE…QUIT, ICON, CLIPBOARD_SET, FULLSCREEN
+// Host → guest: INPUT / CHROME / CLIPBOARD
 
 const MAGIC = 0x4d574350; // 'PCWM' LE
 const VERSION = 1;
@@ -17,12 +17,16 @@ export const PCWM_G2H = {
   SURFACE_FLUSH: 5,
   CURSOR: 6,
   QUIT: 7,
+  ICON: 8,
+  CLIPBOARD_SET: 9,
+  FULLSCREEN: 13, // keep clear of H2G 10–12
 } as const;
 
 /** Host → guest opcodes. */
 export const PCWM_H2G = {
   INPUT: 10,
   CHROME: 11,
+  CLIPBOARD: 12,
 } as const;
 
 /** Pixel format for SURFACE_FLUSH (Wine DIB / window_surface). */
@@ -105,7 +109,10 @@ export type DecodedPcwmMessage =
       pixels: Uint8Array;
     }
   | { type: "CURSOR"; name: string }
-  | { type: "QUIT"; reason: string };
+  | { type: "QUIT"; reason: string }
+  | { type: "ICON"; hwnd: number; png: Uint8Array }
+  | { type: "CLIPBOARD_SET"; text: string }
+  | { type: "FULLSCREEN"; hwnd: number; enter: boolean };
 
 export interface PcwmInput {
   hwnd: number;
@@ -272,6 +279,26 @@ export function encodeGuestMessage(msg: DecodedPcwmMessage): Uint8Array {
       writeStr(buf, HDR, msg.reason);
       return buf;
     }
+    case "ICON": {
+      const png = msg.png;
+      const { buf, dv } = alloc(PCWM_G2H.ICON, 4 + 4 + png.byteLength);
+      dv.setInt32(HDR, msg.hwnd | 0, true);
+      dv.setUint32(HDR + 4, png.byteLength, true);
+      buf.set(png, HDR + 8);
+      return buf;
+    }
+    case "CLIPBOARD_SET": {
+      const textBytes = enc.encode(msg.text);
+      const { buf } = alloc(PCWM_G2H.CLIPBOARD_SET, 4 + textBytes.length);
+      writeStr(buf, HDR, msg.text);
+      return buf;
+    }
+    case "FULLSCREEN": {
+      const { buf, dv } = alloc(PCWM_G2H.FULLSCREEN, 8);
+      dv.setInt32(HDR, msg.hwnd | 0, true);
+      dv.setInt32(HDR + 4, msg.enter ? 1 : 0, true);
+      return buf;
+    }
   }
 }
 
@@ -349,9 +376,45 @@ export function decodePcwmMessage(bytes: Uint8Array): DecodedPcwmMessage | null 
       const { s: reason } = readStr(bytes, p);
       return { type: "QUIT", reason };
     }
+    case PCWM_G2H.ICON: {
+      if (payloadLen < 8) return null;
+      const hwnd = dv.getInt32(p, true);
+      const n = dv.getUint32(p + 4, true);
+      const start = p + 8;
+      if (start + n > bytes.byteLength) return null;
+      return { type: "ICON", hwnd, png: bytes.subarray(start, start + n) };
+    }
+    case PCWM_G2H.CLIPBOARD_SET: {
+      const { s: text } = readStr(bytes, p);
+      return { type: "CLIPBOARD_SET", text };
+    }
+    case PCWM_G2H.FULLSCREEN:
+      return {
+        type: "FULLSCREEN",
+        hwnd: dv.getInt32(p, true),
+        enter: dv.getInt32(p + 4, true) !== 0,
+      };
     default:
       return null;
   }
+}
+
+/** Encode host→guest CLIPBOARD (paste into guest). */
+export function encodeClipboard(text: string): Uint8Array {
+  const textBytes = enc.encode(text);
+  const { buf } = alloc(PCWM_H2G.CLIPBOARD, 4 + textBytes.length);
+  writeStr(buf, HDR, text);
+  return buf;
+}
+
+/** Decode host→guest CLIPBOARD. */
+export function decodeClipboard(bytes: Uint8Array): string | null {
+  if (bytes.byteLength < HDR + 4) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0, true) !== MAGIC || dv.getUint16(6, true) !== PCWM_H2G.CLIPBOARD) {
+    return null;
+  }
+  return readStr(bytes, HDR).s;
 }
 
 /** Decode host→guest INPUT (tests / guest side). */

@@ -2287,7 +2287,8 @@
             "ping",
             "hostResolve",
             "hostAddress",
-            "hostConnect"
+            "hostConnect",
+            "hostUdpConnect"
           ]
         },
         {

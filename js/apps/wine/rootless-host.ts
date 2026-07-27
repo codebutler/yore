@@ -13,9 +13,15 @@
 // DOM-typed, zero `any`, registered in tsconfig.drivers.json (exempt from the
 // no-DOM gate). Assembly protocol adapter comes later; BoxedWine pcwm is first.
 
-import { closeWindow, showWindowGroup } from "../../window-actions.ts";
+import {
+  closeWindow,
+  maximizeWindow,
+  showWindowGroup,
+  unmaximizeWindow,
+} from "../../window-actions.ts";
 import {
   encodeChrome,
+  encodeClipboard,
   encodeInput,
   type DecodedPcwmMessage,
   type PcwmInputKind,
@@ -33,17 +39,46 @@ export interface WineRootlessHostOpts {
   onHostToGuest: (bytes: Uint8Array) => void;
   /** Boot panel host element for the primary hwnd. */
   getPrimaryHostEl: () => HTMLElement | null;
+  /**
+   * Primary `.tk-window` (light DOM). Required for native/CSD sizing — the
+   * host element lives in a shadow root so parentElement walks can't reach
+   * the window (Assembly uses the same callback).
+   */
+  getPrimaryWin?: () => HTMLElement | null;
   /** Registry / mount app id (default "wine"). */
   appId?: string;
 }
 
 export interface WineRootlessHost {
   handleGuestMessage(msg: DecodedPcwmMessage): void;
+  /** Push host clipboard text into the guest (H2G CLIPBOARD). */
+  pushClipboard(text: string): void;
   dispose(): void;
 }
 
+/** Win32 cursor name → css/cursors.css var suffix (unknown → default). */
+const CURSOR_ALIASES: Record<string, string> = {
+  default: "default",
+  arrow: "default",
+  text: "text",
+  ibeam: "text",
+  wait: "wait",
+  progress: "progress",
+  crosshair: "crosshair",
+  pointer: "pointer",
+  hand: "pointer",
+  move: "move",
+  "col-resize": "col-resize",
+  "row-resize": "row-resize",
+  "not-allowed": "not-allowed",
+  help: "help",
+  grab: "grab",
+  grabbing: "grabbing",
+};
+
 interface HostView {
   hwnd: number;
+  parent: number;
   primary: boolean;
   canvas: HTMLCanvasElement | null;
   ctx: CanvasRenderingContext2D | null;
@@ -59,6 +94,8 @@ interface HostView {
   unwire: (() => void) | null;
   /** Secondary still mounting — drop on settle if destroyed meantime. */
   dead: boolean;
+  /** Owned popup / menu (non-zero parent hwnd). */
+  owned: boolean;
 }
 
 function keepForBrowser(e: KeyboardEvent): boolean {
@@ -73,10 +110,17 @@ function keepForBrowser(e: KeyboardEvent): boolean {
 }
 
 function closestTkWindow(el: HTMLElement | null): HTMLElement | null {
-  let cur: HTMLElement | null = el;
+  // Walk light DOM + shadow hosts (composed tree). A bare parentElement walk
+  // stops at the shadow root and never sees `.tk-window`.
+  let cur: Element | null = el;
   while (cur) {
-    if (cur.classList.contains("tk-window")) return cur;
-    cur = cur.parentElement;
+    if (cur instanceof HTMLElement && cur.classList.contains("tk-window")) return cur;
+    if (cur.parentElement) {
+      cur = cur.parentElement;
+      continue;
+    }
+    const root = cur.getRootNode();
+    cur = root instanceof ShadowRoot ? root.host : null;
   }
   return null;
 }
@@ -134,23 +178,51 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   function bindCanvas(view: HostView, canvas: HTMLCanvasElement): void {
     view.canvas = canvas;
     view.ctx = canvas.getContext("2d", { alpha: false });
-    view.image = new ImageData(view.lastW, view.lastH);
+    // Opaque white clear — unflushed regions must not show desktop through
+    // (XRGB guests leave alpha 0; alpha:false alone isn't enough after resize).
+    if (view.ctx) {
+      view.ctx.fillStyle = "#ffffff";
+      view.ctx.fillRect(0, 0, view.lastW, view.lastH);
+    }
+    view.image = view.ctx
+      ? view.ctx.getImageData(0, 0, view.lastW, view.lastH)
+      : new ImageData(view.lastW, view.lastH);
     view.unwire = wireViewInput(view);
   }
 
   function ensureBuffer(view: HostView, w: number, h: number): void {
     if (w <= 0 || h <= 0) return;
     if (view.lastW === w && view.lastH === h && view.canvas && view.image) return;
+    const old = view.image;
+    const oldW = view.lastW;
+    const oldH = view.lastH;
     view.lastW = w;
     view.lastH = h;
     const cv = view.canvas;
     if (!cv) return;
     // Main-thread 2d canvas: width/height attrs are writable (unlike post-transfer).
+    // Resetting width/height drops the 2d context state — reacquire opaque.
     cv.width = w;
     cv.height = h;
     cv.style.width = w + "px";
     cv.style.height = h + "px";
-    view.image = new ImageData(w, h);
+    view.ctx = cv.getContext("2d", { alpha: false });
+    const next = new ImageData(w, h);
+    // Opaque white fill, then restore prior pixels on grow/shrink.
+    next.data.fill(255);
+    if (old && oldW > 0 && oldH > 0) {
+      const copyW = Math.min(oldW, w);
+      const copyH = Math.min(oldH, h);
+      const src = old.data;
+      const dst = next.data;
+      for (let row = 0; row < copyH; row++) {
+        const s = row * oldW * 4;
+        const d = row * w * 4;
+        dst.set(src.subarray(s, s + copyW * 4), d);
+      }
+    }
+    view.image = next;
+    view.ctx?.putImageData(next, 0, 0);
   }
 
   function fitView(view: HostView): void {
@@ -159,6 +231,16 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     canvas.style.width = view.lastW + "px";
     canvas.style.height = view.lastH + "px";
     if (!winEl || !hostBox) return;
+    // Native/CSD: the guest bitmap IS the frame — size the chromeless pc
+    // window to the HWND exactly. Measuring titlebar/border deltas here left
+    // grey gutters (boot size 820×660 vs SkiFree 800×800).
+    if (native || view.owned) {
+      winEl.style.width = view.lastW + "px";
+      winEl.style.height = view.lastH + "px";
+      hostBox.style.width = view.lastW + "px";
+      hostBox.style.height = view.lastH + "px";
+      return;
+    }
     const dw = winEl.offsetWidth - hostBox.clientWidth;
     const dh = winEl.offsetHeight - hostBox.clientHeight;
     if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
@@ -292,7 +374,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     host.replaceChildren();
     host.appendChild(canvas);
     view.host = host;
-    view.winEl = closestTkWindow(host);
+    view.winEl = (opts.getPrimaryWin?.() as HTMLElement | null) || closestTkWindow(host);
     if (!native) {
       view.setTitle = (t) => winSetTitle(view.winEl, t);
       if (view.title) view.setTitle(view.title);
@@ -302,6 +384,14 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     fitView(view);
     positionNative(view);
     opts.onAdopted?.();
+    // Re-fit after the window is shown — minimized offsetWidth was 0 and some
+    // toolkit layout only settles post-reveal.
+    requestAnimationFrame(() => {
+      if (!disposed && views.get(view.hwnd) === view) {
+        fitView(view);
+        positionNative(view);
+      }
+    });
   }
 
   function spawnSecondary(view: HostView): void {
@@ -313,25 +403,27 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       ]);
       if (disposed || view.dead || !views.has(hwnd)) return;
 
+      // Owned popups/menus: chromeless always (parent HWND owns the chrome).
+      const chromeless = native || view.owned;
       const { win: el } = await mountToolkitWindow(
         {
           app: appId,
           group: appId,
           title: `${appId} · ${hwnd.toString(16)}`,
           label: view.title || appId,
-          width: view.lastW + (native ? 0 : 8),
-          height: view.lastH + (native ? 0 : 30),
+          width: view.lastW + (chromeless ? 0 : 8),
+          height: view.lastH + (chromeless ? 0 : 30),
           noResize: true,
           noMaximize: true,
           minimized: true,
-          ...(native ? { noTitlebar: true } : { onClose: () => sendChromeClose(hwnd) }),
+          ...(chromeless ? { noTitlebar: true } : { onClose: () => sendChromeClose(hwnd) }),
         },
         (chrome) => {
-          if (!native) {
+          if (!chromeless) {
             chrome.setTitle(view.title || appId);
             view.setTitle = (t) => chrome.setTitle(t);
           }
-          const frame = buildGuestFrame(chrome, native);
+          const frame = buildGuestFrame(chrome, chromeless);
           frame.withHost((hostEl) => {
             const hostBox = hostEl as HTMLElement;
             const canvas = makeCanvas(view);
@@ -349,7 +441,15 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       }
       const winEl = el as HTMLElement;
       view.winEl = winEl;
-      if (native) winEl.classList.add("wl-csd");
+      if (chromeless) winEl.classList.add("wl-csd");
+      // Owned popups stack above their parent when we know it.
+      if (view.owned) {
+        const parent = views.get(view.parent);
+        if (parent?.winEl) {
+          const z = Number.parseInt(getComputedStyle(parent.winEl).zIndex || "0", 10);
+          if (Number.isFinite(z)) winEl.style.zIndex = String(z + 1);
+        }
+      }
       fitView(view);
       positionNative(view);
       showWindowGroup(el);
@@ -408,7 +508,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         out[dst] = pixels[src + 2]!; // R
         out[dst + 1] = pixels[src + 1]!; // G
         out[dst + 2] = pixels[src]!; // B
-        out[dst + 3] = pixels[src + 3]!; // A
+        // Wine BI_RGB is XRGB — alpha is often 0. Force opaque like wineandroid /
+        // winewayland non-layered paths so pixels don't composite away.
+        out[dst + 3] = 255;
         src += 4;
         dst += 4;
       }
@@ -418,11 +520,21 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
   function onCreate(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): void {
     if (views.has(msg.hwnd)) return;
+    // Guest emits CREATE for every HWND (IME, app bars, message-only). Keep
+    // product windows: skip WS_CHILD and degenerate 1×1 chrome.
+    const WS_CHILD = 0x40000000;
+    if ((msg.style & WS_CHILD) !== 0) return;
+    if (msg.w <= 1 && msg.h <= 1) return;
     const w = msg.w > 0 ? msg.w : DEFAULT_W;
     const h = msg.h > 0 ? msg.h : DEFAULT_H;
+    const owned = msg.parent !== 0 && views.has(msg.parent);
+    // Don't adopt the boot panel for shell chrome (app bars, placeholders) —
+    // wait for a real client window (SkiFree 800×800, etc.).
+    const canBePrimary = !primaryAssigned && !owned && w >= 200 && h >= 200;
     const view: HostView = {
       hwnd: msg.hwnd,
-      primary: !primaryAssigned,
+      parent: msg.parent | 0,
+      primary: canBePrimary,
       canvas: null,
       ctx: null,
       image: null,
@@ -436,14 +548,46 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       title: msg.title || "",
       unwire: null,
       dead: false,
+      owned,
     };
     views.set(msg.hwnd, view);
     if (view.primary) adoptPrimary(view);
     else spawnSecondary(view);
   }
 
+  function applyFullscreen(hwnd: number, enter: boolean): void {
+    const v = views.get(hwnd);
+    if (!v?.winEl) return;
+    // Phase 3 DirectDraw policy: one maximized pc window (still a real
+    // .tk-window), not a nested multi-app desktop.
+    if (enter) maximizeWindow(v.winEl);
+    else unmaximizeWindow(v.winEl);
+  }
+
+  function applyCursor(name: string): void {
+    const key = CURSOR_ALIASES[name] || CURSOR_ALIASES[name.toLowerCase()] || "default";
+    const css = `var(--cursor-${key})`;
+    for (const v of views.values()) {
+      if (v.canvas) v.canvas.style.cursor = css;
+    }
+  }
+
   function handleGuestMessage(msg: DecodedPcwmMessage): void {
     if (disposed) return;
+    try {
+      const ls = (globalThis as { localStorage?: Storage }).localStorage;
+      if (ls?.getItem("cb.wine.bwWmDebug") === "1") {
+        if (msg.type === "CREATE") {
+          console.log(`pcwm: CREATE id=${msg.hwnd} ${msg.w}x${msg.h} "${msg.title || ""}"`);
+        } else if (msg.type === "SURFACE_FLUSH") {
+          console.log(
+            `pcwm: FLUSH id=${msg.hwnd} ${msg.w}x${msg.h} @${msg.x},${msg.y} bytes=${msg.pixels?.byteLength ?? 0}`,
+          );
+        }
+      }
+    } catch {
+      /* ignore */
+    }
     switch (msg.type) {
       case "CREATE":
         onCreate(msg);
@@ -478,15 +622,27 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         break;
       }
       case "CURSOR":
-        // Win32 has one screen cursor — apply to every view canvas.
-        for (const v of views.values()) {
-          if (v.canvas) v.canvas.style.cursor = `var(--cursor-${msg.name})`;
-        }
+        applyCursor(msg.name);
+        break;
+      case "ICON":
+        // Titlebar icons: store for a future paintGlyph path; no emoji fallback.
+        void msg.png;
+        break;
+      case "CLIPBOARD_SET":
+        void import("../../clipboard.ts").then(({ copyText }) => copyText(msg.text));
+        break;
+      case "FULLSCREEN":
+        applyFullscreen(msg.hwnd, msg.enter);
         break;
       case "QUIT":
         opts.onStatus?.(msg.reason || "guest quit");
         break;
     }
+  }
+
+  function pushClipboard(text: string): void {
+    if (disposed) return;
+    opts.onHostToGuest(encodeClipboard(text));
   }
 
   function dispose(): void {
@@ -505,5 +661,5 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     }
   }
 
-  return { handleGuestMessage, dispose };
+  return { handleGuestMessage, pushClipboard, dispose };
 }

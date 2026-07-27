@@ -1233,7 +1233,19 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
               "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
           );
           // After current send_message returns + re-parks (see non-speech path).
-          setTimeout(() => {
+          const injectCookedSay = (attempts: number) => {
+            const g = globalThis as typeof globalThis & { __comicPanesFilled?: boolean };
+            if (!g.__comicPanesFilled && attempts < 80) {
+              if (attempts === 0 || attempts % 10 === 0) {
+                console.log(
+                  "[wine-sock] waiting for pane fill before cooked SAY",
+                  "try",
+                  attempts,
+                );
+              }
+              setTimeout(() => injectCookedSay(attempts + 1), 250);
+              return;
+            }
             const ex = exports() as (WineExports & {
               get_exit_park_thunk?: () => number;
               get_eip?: () => number;
@@ -1246,8 +1258,15 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
               ex.set_eip(park);
             }
             post({ type: "sock-inject-rx", fd: sayFd, bytes: say });
-            console.log("[wine-sock] scheduled cooked self SAY injectRecv", sayFd, "after-366");
-          }, 150);
+            console.log(
+              "[wine-sock] scheduled cooked self SAY injectRecv",
+              sayFd,
+              "after-366",
+              "filled",
+              !!g.__comicPanesFilled,
+            );
+          };
+          setTimeout(() => injectCookedSay(0), 150);
         }
       } catch {
         if (sockDbg()) console.log("[wine-sock] recv", fd, status);
@@ -1788,7 +1807,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-145`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-146`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1803,7 +1822,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-145";
+        const sourceVersion = "pc-comic-chat-146";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

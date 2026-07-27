@@ -46,8 +46,10 @@ fails CreateProcess (`c0000135`) and returns immediately — there is no 30s boo
 event wait on that path. Cold ST Wine still needs ~15–25s of x86 emulation before
 SkiFree paints; the Worker defers `{type:"ready"}` until BoxedWine logs
 `Showing Window` (+3s settle) so the host progress dialog covers the blank
-canvas. `pc-boot.js` also passes `-env WINEDEBUG=-all` and
-`WINEDLLOVERRIDES=mscoree,mshtml=`.
+canvas. Progress text is only real BoxedWine milestones (`Fetching…`,
+`Loaded/Mounted … in N ms`, `Launching …`, `Showing window…` / `Painting…`) —
+nothing invented for the quiet emulator stretch. `pc-boot.js` also passes
+`-env WINEDEBUG=-all` and `WINEDLLOVERRIDES=mscoree,mshtml=`.
 
 Wine **11** FS is not vendored here yet — will ship as an `ensurePackage` /
 disc package when the driver stack needs it. ST Wine6 is enough for the

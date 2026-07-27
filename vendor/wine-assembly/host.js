@@ -436,8 +436,28 @@ class WineAssembly {
                 | (mem[itemWa0 + 34] << 16) | (mem[itemWa0 + 35] << 24)) >>> 0;
               console.log('[wine] ChatRoomList: item0', JSON.stringify(txt),
                 'getItem', gi, 'lParam', lParam.toString(16));
-              // Comic Chat often InsertItem(PARAM) with empty/callback text —
-              // fill display text so Join's GetItemText checks pass.
+              // Owner-data / callback rows: ask parent via GETITEM again after
+              // ListView's LVN_GETDISPINFO path (triggered by GETITEM with
+              // empty cache). Also fill display text as a last resort.
+              if (!lParam || !txt.s) {
+                for (let i = 0; i < 40; i++) mem[itemWa0 + i] = 0;
+                mem[itemWa0] = 0x05; // TEXT|PARAM
+                mem[itemWa0 + 4] = 0;
+                for (let i = 0; i < 64; i++) mem[tWa + i] = 0;
+                mem[itemWa0 + 20] = tp0 & 0xff;
+                mem[itemWa0 + 21] = (tp0 >>> 8) & 0xff;
+                mem[itemWa0 + 22] = (tp0 >>> 16) & 0xff;
+                mem[itemWa0 + 23] = (tp0 >>> 24) & 0xff;
+                mem[itemWa0 + 24] = 63;
+                // Force dispinfo by clearing cached text then GETITEM
+                ex.send_message(lv, 0x1005, 0, guestOf(itemWa0));
+                const lParam2 = (mem[itemWa0 + 32] | (mem[itemWa0 + 33] << 8)
+                  | (mem[itemWa0 + 34] << 16) | (mem[itemWa0 + 35] << 24)) >>> 0;
+                txt = readItemText(0);
+                console.log('[wine] ChatRoomList: after dispinfo',
+                  JSON.stringify(txt), 'lParam', lParam2.toString(16));
+                if (lParam2) lParam = lParam2;
+              }
               if (!txt.s) {
                 const setWa = 0xC00;
                 const setTxt = 0xC40;

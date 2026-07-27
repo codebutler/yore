@@ -357,7 +357,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           console.warn("[wine-sock] queue-full sync notify failed", e);
         }
       }
-    } else if (sockDbg() || event === 1 /* FD_READ */) {
+    } else if (event === 1 /* FD_READ */) {
+      // Always log FD_READ posts (Comic Chat soft-hold diagnosis). Avoid
+      // sockDbg() here — that helper is closed over installWinsockHosts below.
       console.log(
         "[wine-sock] post FD notify",
         fd,

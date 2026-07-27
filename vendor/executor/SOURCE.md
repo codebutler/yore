@@ -82,7 +82,12 @@ so the desktop boots from nothing.
     polls per rAF to mount one pc window per Mac window; mouse/keyboard
     come back through an SPSC **input ring** (`pc_rootless_ring()`),
     drained on the SDL thread into the stock IEventListener callbacks
-    (`SDL_WaitEventTimeout(4)` bounds injection latency). Exports ride
+    (`SDL_WaitEventTimeout(4)` bounds injection latency). Input types
+    include mouse/key, screen-resize, host-raise (`SelectWindow`), and
+    host app focus → `suspendEvent` / `resumeEvent` (types 7/8) — rootless
+    has no SDL window that receives `FOCUS_LOST`/`FOCUS_GAINED`, so the
+    page pushes these when the Executor group's `.active` state flips,
+    matching the stock SDL/Wayland front-ends. Exports ride
     `-sEXPORTED_FUNCTIONS` + `HEAPU8,HEAPU32` in EXPORTED_RUNTIME_METHODS.
   - `src/file/fileMisc.cpp` + `src/toolevent.cpp`: `ROMlib_rescanMacVolumes()`
     — re-scan the `MacVolumes` paths for disk images that appeared since

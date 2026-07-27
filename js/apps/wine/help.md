@@ -48,14 +48,14 @@ Space Cadet Pinball. Screensavers launch straight into their preview.
 ## Engines
 
 The catalog toolbar **Engine** menu chooses the backend (persisted as
-`cb.wine.engine`). The table’s **Engine** column marks titles that also ship a
-BoxedWine package:
+`cb.wine.engine`). Both engines can run catalog programs and Open…:
 
 - **Assembly** (default) — wine-assembly, light Win32 interpreter, rootless
-  windows. Use this for most catalog programs and Open….
-- **BoxedWine** — real 32-bit Wine under a usermode x86 shim. Packaged demos
-  (**SkiFree**, **PuTTY**). Display is still the framed SDL desktop until
-  `winepc.drv` lands in the Wine FS; TCP uses the desktop vnet stack; PCM
+  windows.
+- **BoxedWine** — real 32-bit Wine under a usermode x86 shim. The exe folder is
+  packed into a zip and mounted as `C:\files`. SkiFree / PuTTY use vendored
+  zips (★ in the Engine column) and skip download. Display is still the framed
+  SDL desktop until `winepc.drv` lands; TCP uses the desktop vnet stack; PCM
   audio goes through the system master gain.
 
 See `docs/boxedwine-integration-report.md` for the full plan (`winepc.drv`,
@@ -65,9 +65,10 @@ See `docs/boxedwine-integration-report.md` for the full plan (`winepc.drv`,
 
 - The guest desktop is 640×480 (assembly / managed mode).
 - Programs run in a sandboxed C: drive — files they save stay in that session
-  unless the exe folder is writable (then saves write through).
+  unless the exe folder is writable (then saves write through — assembly).
+  BoxedWine mounts are a snapshot for now.
 - wine-assembly is an interpreter, not a full Windows: most era-typical
   programs work, some of the ambitious ones (big game demos, installers) are
   experiments.
-- BoxedWine packaged demos only for arbitrary PE; rootless needs the guest
-  driver binary (not in the shipped Wine6 zip yet).
+- BoxedWine rootless windows need the guest driver binary (not in the shipped
+  Wine6 zip yet).

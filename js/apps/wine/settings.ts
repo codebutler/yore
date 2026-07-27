@@ -53,8 +53,9 @@ export function wineCursorDebug(): boolean {
 }
 
 // ── Engine selection (assembly vs BoxedWine) ────────────────────────────────
-// Phase 0: `boxed` only runs packaged demos that ship a BoxedWine app zip
-// (see engines/boxed/packages.ts). Default remains wine-assembly.
+// `boxed` runs catalog / Open… PEs via zip-on-the-fly into MEMFS (vendored
+// ski32/putty zips remain a fast path — see engines/boxed/packages.ts).
+// Default remains wine-assembly.
 
 export type WineEngine = "assembly" | "boxed";
 
@@ -95,6 +96,6 @@ export function setWineEngine(engine: WineEngine): void {
 /** One-line hint for the catalog status bar. */
 export function wineEngineStatus(engine: WineEngine = wineEngine()): string {
   return engine === "boxed"
-    ? "Engine: BoxedWine — packaged demos (SkiFree, PuTTY); framed until winepc.drv"
+    ? "Engine: BoxedWine — any catalog/Open… PE (framed until winepc.drv)"
     : "Engine: Assembly — wine-assembly (default)";
 }

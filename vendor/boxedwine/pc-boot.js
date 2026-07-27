@@ -6,7 +6,8 @@
 //     canvas: OffscreenCanvas | HTMLCanvasElement,
 //     vendorBase: string,          // absolute URL ending in /
 //     rootZip: string,             // e.g. "boxedwine.zip"
-//     appZip?: string,             // e.g. "ski32.zip"
+//     appZip?: string,             // e.g. "ski32.zip" (MEMFS basename / fetch name)
+//     appZipBytes?: Uint8Array,    // optional — skip fetch; write straight to MEMFS
 //     program?: string,            // e.g. "ski32.exe"
 //     programArgs?: string,        // e.g. "-telnet 10.0.2.1" (appended after program)
 //     resolution?: string,         // e.g. "800x600"
@@ -16,14 +17,21 @@
 //   };
 //
 // Flow mirrors upstream boxedwine-shell.js initialSetup / getEmulatorParams,
-// stripped of DOM UI, IDBFS, and drag-drop. Zips are fetched into MEMFS; the
-// emulator reads them via -zip / -mount.
+// stripped of DOM UI, IDBFS, and drag-drop. Root zip is fetched into MEMFS;
+// app zip is either fetched (vendored demos) or provided as bytes (any PE).
+// The emulator reads them via -zip / -mount.
 
 (function () {
   const boot = self.BoxedWineBoot || {};
   const base = boot.vendorBase || "";
   const rootZip = boot.rootZip || "boxedwine.zip";
   const appZip = boot.appZip || "";
+  const appZipBytes =
+    boot.appZipBytes instanceof Uint8Array
+      ? boot.appZipBytes
+      : boot.appZipBytes
+        ? new Uint8Array(boot.appZipBytes)
+        : null;
   const program = boot.program || "";
   const programArgs = boot.programArgs || "";
   const resolution = boot.resolution || "800x600";
@@ -106,8 +114,13 @@
     createFile(rootZip, rootBytes);
 
     if (appZip) {
-      const appBytes = await fetchBytes(appZip);
-      createFile(appZip, appBytes);
+      if (appZipBytes) {
+        status("Mounting " + appZip + "…");
+        createFile(appZip, appZipBytes);
+      } else {
+        const appBytes = await fetchBytes(appZip);
+        createFile(appZip, appBytes);
+      }
     }
   }
 

@@ -23,8 +23,13 @@ const VENDOR = new URL("../../../../../vendor/boxedwine/", import.meta.url).href
 export interface BoxedBootOpts {
   /** Override root FS zip (default boxedwine.zip / Wine6). */
   rootZip?: string;
-  /** App content zip mounted as C:\files (e.g. ski32.zip). */
+  /** App content zip mounted as C:\files (basename in MEMFS / fetch name). */
   appZip?: string;
+  /**
+   * Optional in-memory zip bytes (any PE launch). When set, pc-boot writes
+   * them to MEMFS as `appZip` and skips the vendor fetch.
+   */
+  appZipBytes?: Uint8Array;
   /** Guest exe name inside the app zip / working dir. */
   program?: string;
   resolution?: string;
@@ -229,12 +234,11 @@ export function createBoxedWineDriver(
     callbacks.onStatus("Starting BoxedWine…");
 
     const program = bootOpts.program || input.name;
-    const appZip = bootOpts.appZip || "";
-    if (!appZip && !bootOpts.program) {
-      callbacks.onStatus("BoxedWine: packaged demos only (try SkiFree).");
-      throw new Error(
-        "BoxedWine cannot mount arbitrary .exe yet — launch a packaged demo (SkiFree).",
-      );
+    const appZipBytes = bootOpts.appZipBytes;
+    const appZip = bootOpts.appZip || (appZipBytes ? "app.zip" : "");
+    if (!appZip || !program) {
+      callbacks.onStatus("BoxedWine: missing app zip / program.");
+      throw new Error("BoxedWine boot requires an app zip and program name.");
     }
 
     const netSab = createSockSab();
@@ -316,6 +320,14 @@ export function createBoxedWineDriver(
     // PCM bridge is the shipping audio path — enable guest sound by default.
     const sound = bootOpts.sound !== false;
 
+    const transfer: Transferable[] = [offscreen];
+    let zipPayload: Uint8Array | null = null;
+    if (appZipBytes) {
+      // Copy into a fresh buffer so we can transfer without retaining SAB views.
+      zipPayload = appZipBytes.slice();
+      transfer.push(zipPayload.buffer);
+    }
+
     worker.postMessage(
       {
         type: "boot",
@@ -323,6 +335,7 @@ export function createBoxedWineDriver(
         vendorBase: VENDOR,
         rootZip: bootOpts.rootZip || "boxedwine.zip",
         appZip,
+        appZipBytes: zipPayload,
         program,
         programArgs: input.args || "",
         resolution: bootOpts.resolution || "800x600",
@@ -335,7 +348,7 @@ export function createBoxedWineDriver(
         bwWmDebug: localStorage.getItem("cb.wine.bwWmDebug") === "1",
         bwAudioDebug: localStorage.getItem("cb.wine.bwAudioDebug") === "1",
       },
-      [offscreen],
+      transfer,
     );
   }
 

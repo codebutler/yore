@@ -119,6 +119,7 @@
     "js/apps/wine/winepc-abi.ts",
     "js/apps/wine/engines/boxed/wm-servicer.ts",
     "js/apps/wine/engines/boxed/audio-servicer.ts",
+    "js/apps/wine/engines/boxed/app-zip.ts",
     "js/apps/wine/engines/boxed/mounts.ts",
     "js/apps/wine/engines/boxed/packages.ts",
     "js/apps/wine/worker/shim.ts",

@@ -31,6 +31,7 @@ import { buildWineView } from "./view.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";
 import { createBoxedWineDriver } from "./engines/boxed/boxed-driver.ts";
 import { boxedPackageForDemo } from "./engines/boxed/packages.ts";
+import { buildAppZipFromSiblings } from "./engines/boxed/app-zip.ts";
 import type { WineDriver, WineBootInput } from "./wine-common.ts";
 import { sniffExeKind } from "./pe.ts";
 import {
@@ -51,7 +52,7 @@ export interface WineLaunchOptions {
   winver?: number;
   /** DLL basenames to force-load beyond import-table detection. */
   dlls?: string[];
-  /** Catalog demo id — enables BoxedWine packaged launch when engine=boxed. */
+  /** Catalog demo id — selects vendored BoxedWine zip when present. */
   demoId?: string;
 }
 
@@ -128,20 +129,17 @@ export function create() {
   async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<void> {
     const name = entryName(entry);
     const engine = wineEngine();
+    const useBoxed = engine === "boxed";
     const boxedPkg = opts.demoId ? boxedPackageForDemo(opts.demoId) : null;
-    const useBoxed = engine === "boxed" && !!boxedPkg;
-    if (engine === "boxed" && !boxedPkg) {
-      await alertDialog(
-        "BoxedWine Phase 0 only runs packaged demos (SkiFree). Switch Engine back to Assembly in the Wine catalog, or run SkiFree.",
-        { title: "BoxedWine" },
-      );
-      return;
-    }
+    // Vendored zip fast-path (SkiFree / PuTTY) — no VFS PE read.
+    const packagedBoxed = useBoxed && !!boxedPkg;
 
     let bytes = new Uint8Array(0);
     let siblings: WineBootInput["siblings"] = [];
     let mirrorDir: string | undefined;
-    if (!useBoxed) {
+    let appZipBytes: Uint8Array | undefined;
+
+    if (!packagedBoxed) {
       const blob = await readBlob(entry.path).catch(() => null);
       if (!blob) {
         await alertDialog(`Can’t read “${name}”.`, { title: "Wine" });
@@ -163,12 +161,18 @@ export function create() {
       siblings = await gatherSiblings(entry);
       const exeDir = String(entry.path).slice(0, String(entry.path).lastIndexOf("/"));
       mirrorDir = exeDir && isWritablePath(exeDir) ? exeDir : undefined;
+      if (useBoxed) {
+        // Snapshot exe folder → MEMFS zip mounted as C:\files (same contract as ski32.zip).
+        appZipBytes = buildAppZipFromSiblings(name, bytes, siblings);
+      }
     }
 
-    // BoxedWine Phase 0 is framed (one SDL canvas) — always managed chrome.
+    // BoxedWine is framed (one SDL canvas) until winepc.drv — always managed chrome.
     const mode = useBoxed ? "managed" : wineDecorations();
     const native = mode === "native";
-    const title = useBoxed ? `${boxedPkg!.label} — BoxedWine` : name;
+    const label = packagedBoxed ? boxedPkg!.label : name;
+    const title = useBoxed ? `${label} — BoxedWine` : name;
+    const program = packagedBoxed ? boxedPkg!.program : name;
     let winRef: unknown = null;
     let instRef: WineWindowInstance | null = null;
     let loading: { setMessage: (m: string) => void; close: () => void } | null = null;
@@ -178,7 +182,7 @@ export function create() {
         app: "wine",
         instanceKey: String(entry.id ?? entry.path) + (useBoxed ? ":boxed" : ""),
         title,
-        label: useBoxed ? boxedPkg!.label : name,
+        label,
         minimized: true,
         noResize: !useBoxed,
         noMaximize: !useBoxed,
@@ -209,9 +213,11 @@ export function create() {
           };
           driver = useBoxed
             ? createBoxedWineDriver(el, cbs, {
-                appZip: boxedPkg!.appZip,
-                program: boxedPkg!.program,
-                resolution: boxedPkg!.resolution,
+                appZip: packagedBoxed ? boxedPkg!.appZip : "app.zip",
+                appZipBytes: packagedBoxed ? undefined : appZipBytes,
+                program,
+                resolution: boxedPkg?.resolution || "800x600",
+                instanceKey: String(entry.id ?? entry.path),
               })
             : createWineWorkerDriver(el, cbs, mode);
         });
@@ -232,13 +238,13 @@ export function create() {
       inst.booted = true;
       drivers.add(inst.driver);
       loading = progressDialog({
-        title: useBoxed ? boxedPkg!.label : name,
+        title: label,
         message: useBoxed ? "Starting BoxedWine…" : "Starting…",
         onCancel: () => void closeWindow(win),
       });
       void inst.driver
         .boot({
-          name: useBoxed ? boxedPkg!.program : name,
+          name: program,
           bytes,
           siblings,
           mirrorDir,
@@ -299,7 +305,7 @@ export function create() {
     if (busy) return;
     busy = true;
     try {
-      // BoxedWine Phase 0: packaged demos boot from vendor/ zips — no VFS install.
+      // Vendored BoxedWine zips (SkiFree / PuTTY) — skip VFS install.
       if (wineEngine() === "boxed" && boxedPackageForDemo(demo.id)) {
         view.setStatus(`Launching ${demo.label} (BoxedWine)…`);
         await openExeEntry(
@@ -318,7 +324,8 @@ export function create() {
         });
         await refreshCatalog(view);
       }
-      view.setStatus(`Launching ${demo.label}…`);
+      const eng = wineEngine() === "boxed" ? "BoxedWine" : "Wine";
+      view.setStatus(`Launching ${demo.label} (${eng})…`);
       const entry = (await vfsStat(exePath(demo))) as WineEntry | null;
       if (!entry) throw new Error("installed file vanished");
       await openExeEntry(entry, {

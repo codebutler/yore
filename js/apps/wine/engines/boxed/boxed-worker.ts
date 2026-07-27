@@ -443,6 +443,7 @@ async function boot(msg) {
     vendorBase: msg.vendorBase,
     rootZip: msg.rootZip || "boxedwine.zip",
     appZip: msg.appZip || "",
+    appZipBytes: msg.appZipBytes || null,
     program: msg.program || "",
     programArgs: msg.programArgs || "",
     resolution: msg.resolution || "800x600",

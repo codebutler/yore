@@ -2,9 +2,10 @@
 
 **Status:** Phase 0 green; Phase 1 host seams landed (TCP ✅, PCM bridge ✅,
 `/dev/pcwm` + `WineRootlessHost` + ABI ✅). **Guest `winepc.drv` PE not in FS
-yet** — display remains framed SDL until the Wine FS rebuild (§4.7). Phase 2
-partial (catalog badges, mount helpers, E2E hooks). Phase 3 policies documented.
-**Date:** 2026-07-27 (rev 7 — Phase 1 host stack)
+yet** — display remains framed SDL until the Wine FS rebuild (§4.7). Phase 2:
+**any catalog/Open… PE** via zip-on-the-fly (`app-zip.ts`); packaged ski/putty
+fast path kept. Mount helpers + badges. Phase 3 policies documented.
+**Date:** 2026-07-27 (rev 8 — arbitrary PE under BoxedWine)
 **Context:** pc’s Wine app today is [wine-assembly](https://github.com/vgrichina/wine-assembly)
 (MIT i486 PE interpreter + Win32 HLE). Compatibility is thin even for Win95-era
 apps. This report answers: what would it take to integrate **BoxedWine**

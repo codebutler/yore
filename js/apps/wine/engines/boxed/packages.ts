@@ -1,5 +1,6 @@
 // Packaged BoxedWine demos — app zips vendored next to the emulator
-// (vendor/boxedwine/). Phase 0 only; arbitrary PE mounting comes later.
+// (vendor/boxedwine/). Fast path that skips VFS install; any other PE is
+// zip-on-the-fly via app-zip.ts.
 
 export interface BoxedPackage {
   /** Zip basename under vendor/boxedwine/. */

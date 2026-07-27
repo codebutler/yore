@@ -33,9 +33,10 @@ export interface DemoRow {
   installed: boolean;
 }
 
-/** Catalog "Engine" badge — BoxedWine when a packaged zip exists. */
+/** Catalog "Engine" badge — both engines can launch any catalog PE. */
 function engineBadge(demo: WineDemo): string {
-  return boxedPackageForDemo(demo.id) ? "Assembly · BoxedWine" : "Assembly";
+  // Packaged BoxedWine zips skip the download/install step.
+  return boxedPackageForDemo(demo.id) ? "Assembly · BoxedWine ★" : "Assembly · BoxedWine";
 }
 
 export interface DemosViewOpts {

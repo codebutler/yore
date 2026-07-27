@@ -82,11 +82,9 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
 let showingWindow = false;
-let pastShow = false;
 page.on("console", (m) => {
   const t = m.text();
   if (/Showing Window/i.test(t)) showingWindow = true;
-  if (/ole:start_rpcss|Untranslated charset/i.test(t)) pastShow = true;
   if (/boxedwine|BoxedWine|fatal|Failed/i.test(t)) console.log("CONSOLE", t.slice(0, 220));
 });
 page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
@@ -124,20 +122,23 @@ const ski = wineWin.getByText("SkiFree", { exact: true }).first();
 await ski.scrollIntoViewIfNeeded();
 await ski.dblclick();
 
+// Worker defers host reveal until Showing Window + 3s settle; wait for that
+// then one more beat for SkiFree's first frames (WINEDEBUG=-all so ole/fixme
+// markers are gone).
 const deadline = Date.now() + 120000;
-while (Date.now() < deadline && !(showingWindow && pastShow)) {
+while (Date.now() < deadline && !showingWindow) {
   await page.waitForTimeout(500);
 }
-await page.waitForTimeout(3500);
+await page.waitForTimeout(4500);
 
 const shotPath = `${OUT}/after.png`;
 await page.screenshot({ path: shotPath, fullPage: false });
 const png = await page.screenshot({ fullPage: false });
 const colors = countColors(Buffer.from(png), { x0: 280, y0: 160, x1: 920, y1: 640 });
-console.log("status", { showingWindow, pastShow, colors });
+console.log("status", { showingWindow, colors });
 
 const ok = showingWindow && colors.white > 500 && (colors.sky > 50 || colors.yellow > 20);
-await writeFile(`${OUT}/result.json`, JSON.stringify({ ok, showingWindow, pastShow, colors }, null, 2));
+await writeFile(`${OUT}/result.json`, JSON.stringify({ ok, showingWindow, colors }, null, 2));
 await browser.close();
 if (!ok) {
   console.error("FAIL: SkiFree did not paint (need snow + sky/yellow after Showing Window)");

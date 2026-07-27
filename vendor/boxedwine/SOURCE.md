@@ -39,6 +39,16 @@ lookups, `sendmsg`/`recvmsg`, and common ioctls (`FIONBIO`/`FIONREAD`/
 `SIOCATMARK`) are stubbed so synthetic SAB fds never hit host POSIX. Debug:
 `localStorage["cb.wine.bwNetDebug"]="1"`.
 
+### Boot UX
+
+`wineboot.exe.so` is shipped as `.hide` (upstream TinyCore web FS choice). ntdll
+fails CreateProcess (`c0000135`) and returns immediately — there is no 30s boot-
+event wait on that path. Cold ST Wine still needs ~15–25s of x86 emulation before
+SkiFree paints; the Worker defers `{type:"ready"}` until BoxedWine logs
+`Showing Window` (+3s settle) so the host progress dialog covers the blank
+canvas. `pc-boot.js` also passes `-env WINEDEBUG=-all` and
+`WINEDLLOVERRIDES=mscoree,mshtml=`.
+
 Wine **11** FS is not vendored here yet — will ship as an `ensurePackage` /
 disc package when the driver stack needs it. ST Wine6 is enough for the
 GDI/DirectDraw + TCP spike (SkiFree, PuTTY).

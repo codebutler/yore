@@ -425,6 +425,19 @@ async function boot(msg) {
   // real OffscreenCanvas — Emscripten's JSEvents looks up "#canvas" by selector.
   elements.canvas = canvas;
 
+  // Don't reveal the host window until the guest SDL surface appears.
+  // importScripts(boxedwine.js) returns in ~1s; SkiFree needs ~15–25s more of
+  // ST wine init — posting ready immediately left users staring at a blank
+  // canvas while the progress dialog had already closed.
+  let readySent = false;
+  const sendReady = (why) => {
+    if (readySent) return;
+    readySent = true;
+    self.postMessage({ type: "status", message: "Ready" });
+    self.postMessage({ type: "ready", why: why || "show" });
+  };
+  const readyFallback = self.setTimeout(() => sendReady("timeout"), 60000);
+
   self.BoxedWineBoot = {
     canvas,
     vendorBase: msg.vendorBase,
@@ -435,7 +448,19 @@ async function boot(msg) {
     resolution: msg.resolution || "800x600",
     sound: !!msg.sound,
     onStatus: (m) => self.postMessage({ type: "status", message: m }),
-    onLog: (m) => self.postMessage({ type: "log", message: m }),
+    onLog: (m) => {
+      self.postMessage({ type: "log", message: m });
+      // knativescreenSDL klog — first time the emulated display is shown
+      // (often Wine desktop blue a beat before the app paints).
+      if (/Showing Window/i.test(String(m || ""))) {
+        self.postMessage({ type: "status", message: "Painting…" });
+        // Short settle so the first SkiFree frames land before we un-minimize.
+        self.setTimeout(() => {
+          self.clearTimeout(readyFallback);
+          sendReady("showing-window");
+        }, 3000);
+      }
+    },
   };
 
   // pc-net.js (linked into boxedwine.js) reads these off Module before any
@@ -457,5 +482,5 @@ async function boot(msg) {
   // after that overwrite so the js-library still sees them.
   applyNetHooks(self.Module);
   importScripts(msg.vendorBase + "boxedwine.js");
-  self.postMessage({ type: "ready" });
+  // ready is deferred until Showing Window (or readyFallback).
 }

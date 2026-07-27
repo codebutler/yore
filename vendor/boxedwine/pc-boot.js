@@ -71,6 +71,10 @@
     }
     params.push("-resolution", resolution);
     if (!sound) params.push("-nosound");
+    // Quiet Wine + skip Gecko/Mono prompts — ST wasm is CPU-bound; debug
+    // channel formatting and optional downloads just stretch the blank window.
+    params.push("-env", "WINEDEBUG=-all");
+    params.push("-env", "WINEDLLOVERRIDES=mscoree,mshtml=");
     params.push("/bin/wine");
     if (program) {
       params.push(program);
@@ -137,9 +141,20 @@
     },
     print: function (text) {
       log(text);
+      // Surface guest/SDL milestones on the host progress dialog.
+      const t = String(text || "");
+      if (/Showing Window/i.test(t)) status("Window ready…");
+      else if (/Launching/i.test(t)) status("Launching " + (program || "Wine") + "…");
+      else if (/Loaded .*zip/i.test(t)) status(t);
     },
     printErr: function (text) {
       console.error("[boxedwine]", text);
+      const t = String(text || "");
+      // wineboot is intentionally absent in the TinyCore web FS (.so.hide);
+      // ntdll fails fast (c0000135) — keep the progress line honest.
+      if (/failed to start wineboot|wineboot\.exe.*not found/i.test(t)) {
+        status("Skipping wineboot (prebuilt prefix)…");
+      }
     },
     setStatus: function (text) {
       if (text) status(text);

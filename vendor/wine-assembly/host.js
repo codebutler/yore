@@ -590,7 +590,10 @@ class WineAssembly {
                         w.h = nh | 0;
                         w.parentHwnd = pHwnd >>> 0;
                         w.isChild = true;
-                        if (ex.host_reparent_hwnd) {
+                        // Only reparent when WAT parent differs — avoid churning
+                        // MFC FromHandle maps on every fill.
+                        const curParent = watParent(w.hwnd >>> 0);
+                        if (ex.host_reparent_hwnd && curParent !== (pHwnd >>> 0)) {
                           ex.host_reparent_hwnd(w.hwnd >>> 0, pHwnd >>> 0);
                         }
                         if (ex.ctrl_set_geom) {

@@ -753,7 +753,10 @@ class WineAssembly {
                       }
                       // After HostBot PRIVMSG creates panels, UpdateScroll sets
                       // real page extents — then PageView OnDraw is safe.
-                      setTimeout(() => {
+                      // Re-paint several times: IRC JOIN + PRIVMSG often land
+                      // after the first timer (HostBot traffic before JOIN is
+                      // dropped by the channel).
+                      const paintPageViews = (tag) => {
                         try {
                           for (const pv of pageViews) {
                             if (ex.post_message_q) {
@@ -770,12 +773,16 @@ class WineAssembly {
                           }
                           console.log(
                             '[wine] ChatRoomList: PageView paint after join',
+                            tag,
                             pageViews.map((p) => p.hwnd >>> 0),
                           );
                         } catch (eR) {
                           console.log('[wine] ChatRoomList: re-paint err', eR && eR.message);
                         }
-                      }, 4500);
+                      };
+                      setTimeout(() => paintPageViews('t1'), 4500);
+                      setTimeout(() => paintPageViews('t2'), 8000);
+                      setTimeout(() => paintPageViews('t3'), 12000);
                       if (self.renderer && self.renderer.flushRepaint) {
                         self.renderer.flushRepaint(true);
                       }

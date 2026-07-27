@@ -780,8 +780,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         );
         // Cooked SAY only InvalidateRects — OnDraw never nests under park.
         // Heartbeat-sync WM_PAINT PageViews so BitBlt mode 6 can run.
+        // Skip if afterGoTo already painted panels (mode 6) — a second nested
+        // OnDraw under soft-hold spins $wnd_send_message for tens of seconds
+        // (eip near park, 100k+ paint-chunks) and freezes the shell.
         const gFill = globalThis as typeof globalThis & { __comicPanesFilled?: boolean };
-        if (
+        const gBlt = globalThis as typeof globalThis & { _ccGotBlt6?: boolean };
+        if (gBlt._ccGotBlt6) {
+          console.log("[wine-sock] skip sync PageView paint — already have mode 6 blit");
+        } else if (
           gFill.__comicPanesFilled &&
           Date.now() - t0 < 500 &&
           (ret | 0) === 1 &&
@@ -1898,7 +1904,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-160`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-161`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1913,7 +1919,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-160";
+        const sourceVersion = "pc-comic-chat-161";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

@@ -34,7 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
 var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
 
 function createHostImports(ctx) {
-  console.log("[wine-host-imports-build] mm-twips-font-logical-160");
+  console.log("[wine-host-imports-build] mm-twips-font-logical-161");
   var _readStrA = _mu1.readStrA;
   // ctx.getMemory()    -> ArrayBuffer (late-bound)
   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)
@@ -3918,6 +3918,11 @@ function createHostImports(ctx) {
           dstDcState.vpExtX,
           dstDcState.vpExtY,
         );
+      }
+      // Comic Chat panel blit — signal guest-main to skip the post-SAY sync
+      // WM_PAINT (that path re-enters OnDraw and can burn 64k+ chunks at park).
+      if (_mm === 6 && Math.abs(_inW) > 0 && Math.abs(_inH) > 0) {
+        globalThis._ccGotBlt6 = true;
       }
       // Guard against 0-size blits (e.g. 0x0 windows) — canvas throws IndexSizeError
       if (w <= 0 || bh <= 0) return 1;

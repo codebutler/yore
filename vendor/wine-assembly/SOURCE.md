@@ -378,6 +378,12 @@ next launch with no rebuild.
   `lib/host-imports.js`, `src/08b-dll-loader.wat`, `src/09b-dispatch.wat`,
   `src/09a6-handlers-crt.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-wsock-ordinal-softarm.patch`** (Comic Chat) —
+  Soft-stub IAT ordinals whenever the thunk is ordinal-tagged (high bit),
+  not only when `api_id == 0xFFFF`. A stale/bad api_id otherwise fell through
+  to `handle_fallback("<ord>")` and crashed post-Connect. Touches
+  `src/09b-dispatch.wat`.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzz-force-end-dialog.patch`** (Comic Chat) —
   export `force_end_dialog` so host can finish Connect when synthetic
   `WM_COMMAND(IDOK)` returns 0 from the MFC dlgproc under soft-hold.

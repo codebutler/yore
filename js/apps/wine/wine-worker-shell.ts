@@ -1224,9 +1224,16 @@ export function createWineWorkerDriver(
         // WSAAsyncSelect connect: worker already returned WSAEWOULDBLOCK.
         // Open the stream without parking the guest; FD_* arrives via sock-notify.
         lastBeat = performance.now();
-        void netServicer?.connectAsync(m.fd, m.host, m.port).finally(() => {
-          lastBeat = performance.now();
-        });
+        console.log("[wine-sock] connectAsync", m.fd, m.host, m.port);
+        void netServicer
+          ?.connectAsync(m.fd, m.host, m.port)
+          .then(() => console.log("[wine-sock] connectAsync ok", m.fd, m.host, m.port))
+          .catch((err: unknown) =>
+            console.warn("[wine-sock] connectAsync fail", m.fd, m.host, m.port, err),
+          )
+          .finally(() => {
+            lastBeat = performance.now();
+          });
         break;
       case "storage-set":
         // Registry/INI write-through — validate the prefix main-side so a

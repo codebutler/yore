@@ -52,6 +52,7 @@ import {
   SOCKET_ERROR,
   WSA,
   FD,
+  INADDR_NONE,
   dottedToAddr,
 } from "./winsock.ts";
 import { installWorkerShim } from "./shim.ts";
@@ -283,6 +284,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let sockClient: SyncSockClient | null = null;
   /** WSAAsyncSelect interest: fd → {hwnd, msg, events}. */
   const asyncSelect = new Map<number, { hwnd: number; msg: number; events: number }>();
+
+  /** Gateway/LAN dials that finish via connectLocalService (no ash/Wisp spawn). */
+  function isFastLocalDial(host: string): boolean {
+    const h = host.trim().toLowerCase();
+    if (!h) return false;
+    if (h === "localhost" || h.endsWith(".internal") || h.endsWith(".local")) return true;
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+    if (!m) return false;
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    return (a === 10 && b === 2) || a === 127;
+  }
 
   function postSockEvent(fd: number, event: number, err = 0): void {
     const reg = asyncSelect.get(fd);
@@ -547,14 +560,22 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           (mem[sockaddrWa + 7] << 24)) >>>
         0;
       const host = sockClient.hostForAddr(sAddr);
+      console.log("[wine-sock] connect", fd, host, port, "addr", sAddr >>> 0);
       // Win32: WSAAsyncSelect puts the socket in non-blocking mode; connect()
       // returns WSAEWOULDBLOCK and completion arrives as FD_CONNECT. Parking
       // the interpreter on hostConnect (ash spawn) otherwise freezes the guest.
+      // Comic Chat (and some Win16-era clients) treat ANY connect() SOCKET_ERROR
+      // as "Cannot find a server named …" without checking WSAEWOULDBLOCK — so
+      // gateway/LAN dials (connectLocalService, fast) stay synchronous; WAN
+      // keeps the async path so ash/Wisp spawn doesn't freeze the UI pump.
       const reg = asyncSelect.get(fd);
       if (reg && reg.events & FD.CONNECT) {
-        post({ type: "sock-connect-async", fd, host, port });
-        sockClient.setLastError(WSA.EWOULDBLOCK);
-        return SOCKET_ERROR;
+        if (!isFastLocalDial(host)) {
+          post({ type: "sock-connect-async", fd, host, port });
+          sockClient.setLastError(WSA.EWOULDBLOCK);
+          return SOCKET_ERROR;
+        }
+        console.log("[wine-sock] connect sync local", host, port);
       }
       return sockClient.connect(fd, host, port);
     };
@@ -582,9 +603,15 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     // WAT pre-allocated (bufGuest = its guest address, bufWa = the same as a
     // wasm offset). Internal pointers are guest addresses (bufGuest + offset).
     im.host.sock_gethostbyname = (nameWa: number, bufWa: number, bufGuest: number): number => {
-      if (!sockClient) return 0;
       const name = cstr(nameWa);
-      const sAddr = sockClient.assignAddr(name);
+      console.log("[wine-sock] gethostbyname", JSON.stringify(name), "wa", nameWa, "client", !!sockClient);
+      if (!sockClient) return 0;
+      // Dotted IPv4: return a real in_addr (not a synthetic 10.255.x.y) so
+      // apps that compare inet_addr / gethostbyname results agree. Comic Chat
+      // looks up the Connect server string and errors as "Cannot find a
+      // server named …" on NULL.
+      const dotted = dottedToAddr(name);
+      const sAddr = dotted !== INADDR_NONE ? dotted : sockClient.assignAddr(name);
       if (!sAddr) return 0;
       const view = dv();
       const nameBytes = new TextEncoder().encode(name).subarray(0, 190);
@@ -604,7 +631,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       return 1;
     };
 
-    im.host.sock_inet_addr = (cpWa: number): number => dottedToAddr(cstr(cpWa));
+    im.host.sock_inet_addr = (cpWa: number): number => {
+      const s = cstr(cpWa);
+      const a = dottedToAddr(s);
+      console.log("[wine-sock] inet_addr", JSON.stringify(s), "->", a >>> 0);
+      return a;
+    };
 
     im.host.sock_ioctl = (fd: number, cmd: number, argpWa: number): number => {
       if (!sockClient) return SOCKET_ERROR;
@@ -620,6 +652,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     // Real Winsock also forces non-blocking mode (PuTTY's FD_READ recv path
     // expects WSAEWOULDBLOCK when the buffer is empty).
     im.host.sock_async_select = (fd: number, hwnd: number, msg: number, events: number): number => {
+      console.log("[wine-sock] WSAAsyncSelect", fd, hwnd >>> 0, msg >>> 0, events >>> 0, "client", !!sockClient);
       if (!sockClient) return SOCKET_ERROR;
       if (!events) {
         asyncSelect.delete(fd);
@@ -1090,15 +1123,20 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // shell caches it for the session.
         post({ type: "status", text: "Compiling x86 interpreter…" });
         ws.importScripts(msg.vendorBase + "lib/compile-wat.js");
+        // Bump when WAT patches must invalidate the session-cached module.
+        // Also cache-bust each src/*.wat fetch — the page SW can otherwise
+        // serve a stale copy while compileWat keys only on sourceVersion.
+        const sourceVersion = "pc-comic-chat-40";
         const loadSource = (f: string): Promise<string> =>
-          fetch(msg.vendorBase + "src/" + f).then((r) => {
-            if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
-            return r.text();
-          });
+          fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then(
+            (r) => {
+              if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
+              return r.text();
+            },
+          );
         const bytes = await compileWat(loadSource, {
           tailCalls: W.supportsWasmTailCalls(),
-          // Bump when WAT patches must invalidate the session-cached module.
-          sourceVersion: "pc-comic-chat-35",
+          sourceVersion,
         });
         const module = await WebAssembly.compile(bytes);
         post({ type: "compiled", module });

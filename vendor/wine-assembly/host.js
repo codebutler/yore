@@ -123,6 +123,8 @@ class WineAssembly {
       // Also C0DE/57C0 api-id markers and small ordinals from ORD path.
       if (v === 0xE2170029 || v === 0xE2170114 || v === 0xE2170115 || v === 0xE2170111
           || v === 0xE2170116 || v === 0xE2170117
+          || v === 0xE2170118 || v === 0xE2170119 || v === 0xE217011A
+          || v === 0xE217011C || v === 0xE217011D
           || (v >>> 16) === 0xC0DE || (v >>> 16) === 0x57C0
           || v < 200 || self.verbose) {
         console.log('[wine-asm] i32:', '0x' + v.toString(16), v);

@@ -2251,6 +2251,13 @@ function createHostImports(ctx) {
         'WSOCK32.DLL#21': 'setsockopt',
         'WSOCK32.DLL#22': 'shutdown',
         'WSOCK32.DLL#23': 'socket',
+        // Comic Chat links WSOCK32 entirely by ordinal (no names in IAT).
+        'WSOCK32.DLL#51': 'gethostbyaddr',
+        'WSOCK32.DLL#52': 'gethostbyname',
+        'WSOCK32.DLL#57': 'gethostname',
+        'WSOCK32.DLL#101': 'WSAAsyncSelect',
+        'WSOCK32.DLL#111': 'WSAGetLastError',
+        'WSOCK32.DLL#112': 'WSASetLastError',
         'WSOCK32.DLL#115': 'WSAStartup',
         'WSOCK32.DLL#116': 'WSACleanup',
         // OLEAUT32 — BSTR and variant management (official MSDN ordinals)
@@ -2271,7 +2278,7 @@ function createHostImports(ctx) {
       };
       const name = ORDINAL_MAP[key];
       if (!name) {
-        if (ctx.verbose) console.log(`  [ordinal] ${dllName}#${ordinal} -> unknown`);
+        console.log(`  [ordinal] ${dllName}#${ordinal} -> unknown`);
         return -1;
       }
       // Look up API ID by name hash (FNV-1a)
@@ -2283,7 +2290,23 @@ function createHostImports(ctx) {
           return entry.id;
         }
       }
-      if (ctx.verbose) console.log(`  [ordinal] ${dllName}#${ordinal} -> ${name} (no handler)`);
+      // Winsock soft-stubs live only in $winsock_soft_stub (GetProcAddress /
+      // handle_fallback path) — not in api_table. Return 0xFFFF so IAT ordinal
+      // thunks (Comic Chat) dispatch like PuTTY's GPA soft-stubs.
+      // Comic Chat also hits getsockopt/sendto/recvfrom/gethostname/
+      // WSASetLastError/gethostbyaddr by ordinal after Connect OK.
+      const WSOCK_SOFT = new Set([
+        'WSAAsyncSelect', 'WSAEventSelect', 'WSAEnumNetworkEvents', 'WSAIoctl',
+        'bind', 'listen', 'accept', 'shutdown', 'getservbyname',
+        'getpeername', 'getsockname', 'htonl', 'ntohl', 'ntohs', 'inet_ntoa',
+        'getsockopt', 'sendto', 'recvfrom', 'gethostname', 'WSASetLastError',
+        'gethostbyaddr',
+      ]);
+      if (WSOCK_SOFT.has(name)) {
+        console.log(`  [ordinal] ${dllName}#${ordinal} -> ${name} (soft-stub)`);
+        return 0xFFFF;
+      }
+      console.log(`  [ordinal] ${dllName}#${ordinal} -> ${name} (no handler)`);
       return -1;
     },
 

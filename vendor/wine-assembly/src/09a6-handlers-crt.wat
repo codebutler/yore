@@ -765,10 +765,59 @@
         (i32.or
           (i32.eq (local.get $h) (i32.const 0x9b8e7ddc))  ;; getsockname
           (i32.eq (local.get $h) (i32.const 0x1a8be126)))) ;; WSAAsyncSelect
-        (i32.or (i32.or
+        (i32.or (i32.or (i32.or
           (i32.eq (local.get $h) (i32.const 0xf0ec5e8e))  ;; WSAEventSelect
           (i32.eq (local.get $h) (i32.const 0x889758b6))) ;; WSAEnumNetworkEvents
-          (i32.eq (local.get $h) (i32.const 0x6ed76a1b))))) ;; WSAIoctl
+          (i32.or
+            (i32.eq (local.get $h) (i32.const 0x6ed76a1b))  ;; WSAIoctl
+            (i32.eq (local.get $h) (i32.const 0xdd58403c)))) ;; getsockopt
+          (i32.or (i32.or
+            (i32.eq (local.get $h) (i32.const 0x8489a1ea))  ;; sendto
+            (i32.eq (local.get $h) (i32.const 0x885f273d))) ;; recvfrom
+            (i32.or (i32.or
+              (i32.eq (local.get $h) (i32.const 0xb844e89a))  ;; gethostname
+              (i32.eq (local.get $h) (i32.const 0x218e6768))) ;; WSASetLastError
+              (i32.eq (local.get $h) (i32.const 0xe8e269a3))))))) ;; gethostbyaddr
+  )
+
+  ;; Map a WSOCK32 export ordinal → FNV hash used by $winsock_soft_stub.
+  ;; Returns 0 when the ordinal is not a soft-stub (caller should fall through).
+  (func $winsock_soft_hash_for_ordinal (param $ord i32) (result i32)
+    (if (i32.eq (local.get $ord) (i32.const 101))
+      (then (return (i32.const 0x1a8be126)))) ;; WSAAsyncSelect
+    (if (i32.eq (local.get $ord) (i32.const 2))
+      (then (return (i32.const 0xc7535f2e)))) ;; bind
+    (if (i32.eq (local.get $ord) (i32.const 13))
+      (then (return (i32.const 0x3b3b76a6)))) ;; listen
+    (if (i32.eq (local.get $ord) (i32.const 1))
+      (then (return (i32.const 0x08247e29)))) ;; accept
+    (if (i32.eq (local.get $ord) (i32.const 22))
+      (then (return (i32.const 0xf8206a4b)))) ;; shutdown
+    (if (i32.eq (local.get $ord) (i32.const 5))
+      (then (return (i32.const 0xeec8fdb4)))) ;; getpeername
+    (if (i32.eq (local.get $ord) (i32.const 6))
+      (then (return (i32.const 0x9b8e7ddc)))) ;; getsockname
+    (if (i32.eq (local.get $ord) (i32.const 7))
+      (then (return (i32.const 0xdd58403c)))) ;; getsockopt
+    (if (i32.eq (local.get $ord) (i32.const 8))
+      (then (return (i32.const 0xa2fdb778)))) ;; htonl
+    (if (i32.eq (local.get $ord) (i32.const 14))
+      (then (return (i32.const 0x9b4be08c)))) ;; ntohl
+    (if (i32.eq (local.get $ord) (i32.const 15))
+      (then (return (i32.const 0xb24c04c1)))) ;; ntohs
+    (if (i32.eq (local.get $ord) (i32.const 11))
+      (then (return (i32.const 0xeeb619ba)))) ;; inet_ntoa
+    (if (i32.eq (local.get $ord) (i32.const 17))
+      (then (return (i32.const 0x885f273d)))) ;; recvfrom
+    (if (i32.eq (local.get $ord) (i32.const 20))
+      (then (return (i32.const 0x8489a1ea)))) ;; sendto
+    (if (i32.eq (local.get $ord) (i32.const 51))
+      (then (return (i32.const 0xe8e269a3)))) ;; gethostbyaddr
+    (if (i32.eq (local.get $ord) (i32.const 57))
+      (then (return (i32.const 0xb844e89a)))) ;; gethostname
+    (if (i32.eq (local.get $ord) (i32.const 112))
+      (then (return (i32.const 0x218e6768)))) ;; WSASetLastError
+    (i32.const 0)
   )
 
   ;; Implement soft-stubbed winsock APIs. Returns 1 if handled.
@@ -902,6 +951,66 @@
       (then
         (global.set $eax (i32.const 0))
         (global.set $esp (i32.add (global.get $esp) (i32.const 40)))
+        (return (i32.const 1))))
+    ;; getsockopt(s, level, optname, optval, optlen) — 5 args. Zero-fill
+    ;; optval when present (Comic Chat probes SO_* after connect); success.
+    (if (i32.eq (local.get $h) (i32.const 0xdd58403c))
+      (then
+        (local.set $a0 (call $gl32 (i32.add (global.get $esp) (i32.const 16)))) ;; optval
+        (local.set $a1 (call $gl32 (i32.add (global.get $esp) (i32.const 20)))) ;; optlen*
+        (if (i32.and (local.get $a0) (local.get $a1))
+          (then
+            (local.set $n (call $gl32 (local.get $a1)))
+            (if (i32.gt_u (local.get $n) (i32.const 64))
+              (then (local.set $n (i32.const 64))))
+            (local.set $wa (call $g2w (local.get $a0)))
+            (local.set $i (i32.const 0))
+            (block $zdone (loop $z
+              (br_if $zdone (i32.ge_u (local.get $i) (local.get $n)))
+              (i32.store8 (i32.add (local.get $wa) (local.get $i)) (i32.const 0))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (br $z)))))
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
+        (return (i32.const 1))))
+    ;; sendto(s, buf, len, flags, to, tolen) — 6 args; ignore destination,
+    ;; forward to the connected TCP stream (IRC path).
+    (if (i32.eq (local.get $h) (i32.const 0x8489a1ea))
+      (then
+        (global.set $eax (call $host_sock_send
+          (local.get $a0) (call $g2w (local.get $a1)) (local.get $a2)))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
+        (return (i32.const 1))))
+    ;; recvfrom(s, buf, len, flags, from, fromlen) — 6 args; ignore source.
+    (if (i32.eq (local.get $h) (i32.const 0x885f273d))
+      (then
+        (global.set $eax (call $host_sock_recv
+          (local.get $a0) (call $g2w (local.get $a1)) (local.get $a2)))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
+        (return (i32.const 1))))
+    ;; gethostname(name, namelen) — 2 args; report "pc".
+    (if (i32.eq (local.get $h) (i32.const 0xb844e89a))
+      (then
+        (if (i32.and (local.get $a0) (i32.gt_s (local.get $a1) (i32.const 2)))
+          (then
+            (local.set $wa (call $g2w (local.get $a0)))
+            (i32.store8 (local.get $wa) (i32.const 0x70))             ;; 'p'
+            (i32.store8 (i32.add (local.get $wa) (i32.const 1)) (i32.const 0x63)) ;; 'c'
+            (i32.store8 (i32.add (local.get $wa) (i32.const 2)) (i32.const 0))))
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return (i32.const 1))))
+    ;; WSASetLastError(iError) — 1 arg; no-op (host tracks last error).
+    (if (i32.eq (local.get $h) (i32.const 0x218e6768))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return (i32.const 1))))
+    ;; gethostbyaddr — 3 args → NULL (Comic Chat uses dotted IPs / gethostbyname).
+    (if (i32.eq (local.get $h) (i32.const 0xe8e269a3))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
         (return (i32.const 1))))
     (i32.const 0)
   )

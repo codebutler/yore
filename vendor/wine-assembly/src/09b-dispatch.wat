@@ -762,6 +762,17 @@
     ;; sees exactly which ordinal needs implementing.
     (if (i32.eq (local.get $name_rva) (i32.const 0x4F524400))
       (then
+        ;; Last-chance WSOCK32 soft-stubs when dll-loader left an ORD marker
+        ;; (pre-resolve / unknown). api_id holds the ordinal.
+        (call $host_log_i32 (i32.const 0xE2170118)) ;; ORD-unresolved ordinal follows
+        (call $host_log_i32 (local.get $api_id))
+        (local.set $arg1 (call $winsock_soft_hash_for_ordinal (local.get $api_id)))
+        (if (local.get $arg1)
+          (then
+            (if (call $winsock_soft_stub (local.get $arg1))
+              (then
+                (call $host_log_api_exit)
+                (return)))))
         ;; Write 5 decimal digits of $api_id into buffer at WASM 0x2DA..0x2DE
         (local.set $arg0 (local.get $api_id))
         (i32.store8 (i32.const 0x2DE) (i32.add (i32.const 0x30) (i32.rem_u (local.get $arg0) (i32.const 10))))
@@ -795,6 +806,24 @@
       (else
         (local.set $name_ptr (i32.add (global.get $GUEST_BASE) (i32.add (local.get $name_rva) (i32.const 2))))
         (call $host_log (local.get $name_ptr) (call $strlen (local.get $name_ptr)))))
+
+    ;; Soft-stub IAT ordinals (api_id=0xFFFF): Comic Chat imports WSOCK32 by
+    ;; ordinal, so thunk+0 is 0x80000000|ord and name_ptr is the "<ord>"
+    ;; placeholder — $handle_fallback can't hash a real API name. Map the
+    ;; ordinal to the same FNV hash $winsock_soft_stub expects.
+    (if (i32.and
+          (i32.eq (local.get $api_id) (i32.const 0xFFFF))
+          (i32.and (local.get $name_rva) (i32.const 0x80000000)))
+      (then
+        (local.set $arg1
+          (call $winsock_soft_hash_for_ordinal
+            (i32.and (local.get $name_rva) (i32.const 0xFFFF))))
+        (if (local.get $arg1)
+          (then
+            (if (call $winsock_soft_stub (local.get $arg1))
+              (then
+                (call $host_log_api_exit)
+                (return)))))))
 
     ;; Load args from guest stack
     (local.set $arg0 (call $gl32 (i32.add (global.get $esp) (i32.const 4))))

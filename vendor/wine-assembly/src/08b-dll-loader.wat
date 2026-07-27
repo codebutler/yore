@@ -288,13 +288,23 @@
                 (i32.store (i32.add (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8))) (i32.const 4))
                   (call $lookup_api_id (call $g2w (i32.add (local.get $load_addr) (i32.add (local.get $entry) (i32.const 2)))))))
               (else
-                ;; Ordinal import from system DLL — store marker + real ordinal.
-                ;; $win32_dispatch catches the marker and reports a clear
-                ;; "unimplemented KERNEL32 ordinal N" error instead of OOB.
-                (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
-                  (i32.const 0x4F524400)) ;; "ORD\0" marker
-                (i32.store (i32.add (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8))) (i32.const 4))
-                  (i32.and (local.get $entry) (i32.const 0xFFFF)))))
+                ;; Ordinal import from system DLL — resolve via host map
+                ;; (WSOCK32.#101 WSAAsyncSelect etc.). Fall back to ORD marker
+                ;; only when unknown so dispatch can still report a clear error.
+                (local.set $resolved_addr (call $host_resolve_ordinal
+                  (local.get $dll_name_ptr)
+                  (i32.and (local.get $entry) (i32.const 0xFFFF))))
+                (if (i32.eq (local.get $resolved_addr) (i32.const -1))
+                  (then
+                    (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
+                      (i32.const 0x4F524400)) ;; "ORD\0" marker
+                    (i32.store (i32.add (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8))) (i32.const 4))
+                      (i32.and (local.get $entry) (i32.const 0xFFFF))))
+                  (else
+                    (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
+                      (local.get $entry)) ;; keep 0x80000000|ordinal
+                    (i32.store (i32.add (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8))) (i32.const 4))
+                      (local.get $resolved_addr))))))
             (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
             (call $update_thunk_end)))
         (local.set $ilt_ptr (i32.add (local.get $ilt_ptr) (i32.const 4)))

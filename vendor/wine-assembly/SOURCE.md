@@ -361,8 +361,22 @@ next launch with no rebuild.
   `$wnd_send_message`, then restored ExitProcess-park EIP after GetMessage
   yielded — abandoning DoModal so Connect never reached OnOK/IRC. Keep
   non-zero guest EIP after nested send; park must not re-pin CACA0029;
-  `CreateDialogParamA` purges duplicate `WM_LOGINDLG` (0x401). Touches
+  `CreateDialogParamA` purges duplicate `WM_LOGINDLG` (0x401). Also route
+  class-5 ComboBox messages through the WAT combo proc so MFC subclassing
+  cannot swallow `WM_SETTEXT`/`CB_*` (empty nickname blocked OnOK). Touches
   `src/09c3-controls.wat`, `src/09b-dispatch.wat`, `src/09a5-handlers-window.wat`.
+
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-wsock-ordinal-iat.patch`** (Comic Chat) —
+  Comic Chat imports `WSOCK32` entirely by ordinal. Missing `#101`
+  (`WSAAsyncSelect`) / `#52` (`gethostbyname`) / `#7` (`getsockopt`) /
+  `#57` (`gethostname`) / `#20`/`#17` (`sendto`/`recvfrom`) / `#112`
+  (`WSASetLastError`) made Connect's post-OK dial crash as
+  `UNIMPLEMENTED API: <ord>`. Map those ordinals; return `0xFFFF` for
+  soft-stub-only names; `$process_dll_imports` resolves ordinals via host;
+  `$win32_dispatch` routes `0xFFFF`+ordinal (and ORD-marker last-chance)
+  through `$winsock_soft_hash_for_ordinal` → `$winsock_soft_stub`. Touches
+  `lib/host-imports.js`, `src/08b-dll-loader.wat`, `src/09b-dispatch.wat`,
+  `src/09a6-handlers-crt.wat`.
 
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzz-force-end-dialog.patch`** (Comic Chat) —
   export `force_end_dialog` so host can finish Connect when synthetic

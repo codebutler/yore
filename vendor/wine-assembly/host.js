@@ -222,6 +222,38 @@ class WineAssembly {
     h.dialog_loaded = (hwnd, parentHwnd) => {
       if (self.verbose) console.log(`[CreateDialog] hwnd=0x${hwnd.toString(16)} parent=0x${parentHwnd.toString(16)}`);
       if (self.renderer) self.renderer.createDialog(hwnd, parentHwnd, self.instance, self.memory);
+      // Comic Chat Connect: DDX sometimes leaves IDC_PORTNUM empty/0 (DDV then
+      // rejects OK). After WM_INITDIALOG, force "6667" on the port edit.
+      setTimeout(() => {
+        try {
+          const win = self.renderer && self.renderer.windows
+            ? self.renderer.windows[hwnd >>> 0] : null;
+          if (!win || !/^Connect$/i.test(win.title || '')) return;
+          const ex = self.instance && self.instance.exports;
+          if (!ex || !ex.send_message || !ex.ctrl_get_id || !ex.get_image_base) return;
+          let portHwnd = 0;
+          for (const w of Object.values(self.renderer.windows)) {
+            if (!w || (w.parentHwnd >>> 0) !== (hwnd >>> 0)) continue;
+            if ((ex.ctrl_get_id(w.hwnd >>> 0) >>> 0) === 1026) { // IDC_PORTNUM
+              portHwnd = w.hwnd >>> 0;
+              break;
+            }
+          }
+          if (!portHwnd) return;
+          // Scratch below GUEST_BASE (0x12000); guest VA via inverse g2w.
+          const scratchWa = 0x900;
+          const imageBase = ex.get_image_base() >>> 0;
+          const guestPtr = (imageBase - 0x12000 + scratchWa) >>> 0;
+          const mem = new Uint8Array(self.memory.buffer);
+          const s = '6667';
+          for (let i = 0; i < s.length; i++) mem[scratchWa + i] = s.charCodeAt(i);
+          mem[scratchWa + s.length] = 0;
+          ex.send_message(portHwnd, 0x000C, 0, guestPtr); // WM_SETTEXT
+          console.log('[wine] Connect: forced IDC_PORTNUM=6667');
+        } catch (e) {
+          console.log('[wine] Connect port patch err', e && e.message);
+        }
+      }, 400);
     };
 
     h.set_window_text = (hwnd, textPtr) => {

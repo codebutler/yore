@@ -323,6 +323,12 @@ next launch with no rebuild.
   first modal returns. Adds `$post_queue_purge_msg`. Touches
   `src/09a-handlers.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzz-getnextdlggroupitem.patch`** (Comic Chat) —
+  implement `GetNextDlgGroupItem` (WS_GROUP sibling walk). MFC `DDX_Radio` /
+  Connect `OnOK` hit the old `crash_unimplemented` stub. Companion: host
+  forces Connect `IDC_PORTNUM` to `6667` after dialog load when DDX left it
+  at 0 (`host.js`). Touches `src/09a-handlers.wat`, `host.js`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

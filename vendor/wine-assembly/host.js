@@ -672,13 +672,32 @@ class WineAssembly {
                         if (!/SysListView/i.test(w.className || '')) continue;
                         const hw = w.hwnd >>> 0;
                         // Last-chance size into the narrow member pane.
-                        if (!(w.w >= 40 && w.h >= 80)) {
+                        // Leave room for the 40px header sibling above the list
+                        // so ComicGuest (row 0) isn't covered.
+                        if (!(w.w >= 40 && w.h >= 80) || w.y < 20) {
                           const pane = wins.find((p) => p && p.isChild
                             && p.w > 0 && p.w <= 120 && p.h >= 80
                             && /AfxFrameOrView|AfxMDIFrame/i.test(p.className || ''));
                           if (pane) {
-                            sizeChildInto(w, pane.hwnd >>> 0, pane.w, pane.h);
+                            const header = 40;
+                            const nh = Math.max(pane.h - header, 80);
+                            w.x = 0;
+                            w.y = header;
+                            w.w = pane.w | 0;
+                            w.h = nh | 0;
+                            w.parentHwnd = pane.hwnd >>> 0;
+                            w.isChild = true;
+                            if (ex.ctrl_set_geom) {
+                              ex.ctrl_set_geom(hw, 0, header, pane.w | 0, nh | 0);
+                            }
+                            if (self.renderer && self.renderer._computeClientRect) {
+                              self.renderer._computeClientRect(w);
+                            }
                             filled++;
+                            console.log(
+                              '[wine] ChatRoomList: MemberList geom',
+                              hw, `0,${header} ${pane.w}x${nh}`,
+                            );
                           }
                         }
                         if (!(w.w > 0) || !(w.h > 0)) continue;

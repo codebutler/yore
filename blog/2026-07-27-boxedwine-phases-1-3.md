@@ -1,15 +1,14 @@
 ---
-title: "BoxedWine Phases 1–3 — winepc sources, SyncVfs host, and the PE we still can't mint"
+title: "BoxedWine Phases 1–3 — winepc sources, then an X11 bridge that actually paints"
 date: 2026-07-27
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-2e5db0f7-877b-425a-818c-9769ec90db66
-pr: https://github.com/codebutler/pc/pull/778
-tags: [wine, boxedwine, wasm, rootless, syncvfs, vnet]
+pr: https://github.com/codebutler/pc/pull/790
+tags: [wine, boxedwine, wasm, rootless, syncvfs, vnet, pcwm]
 summary: >
-  We finished every Phase 1–3 host seam that does not need an i386 Wine farm:
-  a drop-in winepc.drv source tree, clipboard/fullscreen/owned-popup ABI,
-  SyncVfs SABs for Z: and overlay, connected UDP, and a one-session memory cap.
-  The framed SDL canvas stays until someone builds the PE into the FS zip.
+  Host seams for Phases 1–3 landed without an i386 Wine farm, then we wired
+  Wine6 rootless for real: BoxedWine showWindow/putBitsOnWnd emit CREATE/FLUSH
+  into /dev/pcwm so SkiFree snow paints on a pc .tk-window without winepc.drv.
 ---
 
 "Complete Phases 1–3" sounds like a finish line. For BoxedWine it is mostly a
@@ -62,11 +61,34 @@ stacked above their parent. One BoxedWine session at a time unless you set
 `cb.wine.boxedAllowMulti=1`. The freeze watchdog rates-limits "guest quiet"
 warnings off heartbeats from blocking recv.
 
-## What's still the cliff
+## Then: wire the graphics driver (without the PE)
 
-Build `winepc.drv` into a Wine 11 FS zip. Registry `Graphics=pc`. Watch the
-first CREATE retire the framed canvas. Everything else on the Phase 1–3 list
-that we could land without that farm is in the tree.
+"Wire up the graphics driver" did not mean inventing an i386 Wine farm in this
+VM. Wine 6's zip still loads `winex11.drv`. So the emulator grew an
+**X11→PCWM bridge**: `pcwm-emit/` plus a tiny patch on `showWindow` /
+`moveWindow` / `putBitsOnWnd`. Top-level X windows emit the same CREATE /
+DESTROY / POS / TITLE / SURFACE_FLUSH frames `winepc.drv` will emit later.
+
+The first CREATE that landed looked perfect in the logs and still showed a
+black client. Two self-inflicted bugs:
+
+1. **Service worker cache** kept serving an older `boxedwine.wasm` after
+   rebuilds — clear Cache API + unregister before trusting a new emulator.
+2. **`putBitsOnWnd`'s dstX/dstY are SDL screen coords** (`XWindow::left/top`),
+   not client-local. Feeding them into SURFACE_FLUSH shifted SkiFree 100px
+   right into a 700×600 buffer and left a black gutter. Rootless flushes are
+   `(0, row)` in the window's own space.
+
+After a click (SkiFree does not paint the slope until you start), the rootless
+canvas had hundreds of thousands of white snow pixels plus yellow/sky — same
+acceptance bar as the framed Phase 0 e2e, but on the host 2D canvas adopted by
+`WineRootlessHost`.
+
+![SkiFree snow on a rootless BoxedWine pc window](assets/2026-07-27-boxedwine-phases-1-3/skifree-rootless.png)
+
+Wine 11 + `winepc.drv` PE remains the preferred long-term guest path (proper
+HWND semantics, DirectDraw surfaces, owned popups without X heuristics). The
+bridge is how Wine 6 ships rootless *now*.
 
 ## Lessons
 
@@ -76,3 +98,7 @@ that we could land without that farm is in the tree.
    Ship the SABs; don't fake drive letters.
 3. **Memory caps belong next to the Worker, not in a doc.** One ST Wine is
    already a lot of wasm heap.
+4. **Screen coords ≠ client coords.** An X11 composite bridge must translate
+   before speaking a per-window protocol.
+5. **`CREATE` in the log is not pixels on screen.** Bust the SW cache, then
+   sample the canvas.

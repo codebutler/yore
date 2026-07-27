@@ -1,8 +1,7 @@
 // boxed-driver.ts — main-thread shell for the BoxedWine worker.
-// Phase 0: framed OffscreenCanvas. Phase 1: netSab + wmSab + audioSab →
-// createSockServicer / createWmServicer / createAudioServicer → vnet /
-// WineRootlessHost / js/audio.ts. Rootless paints only when winepc.drv emits
-// CREATE frames; until then SDL framed canvas remains the display.
+// netSab + wmSab + audioSab → createSockServicer / createWmServicer /
+// createAudioServicer → vnet / WineRootlessHost / js/audio.ts.
+// Wine6 X11→PCWM bridge emits CREATE/FLUSH; host adopts the primary canvas.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
 import {

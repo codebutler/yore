@@ -192,7 +192,16 @@ bool pcwmIsTracked(U32 id) {
 void pcwmEmitFlush(U32 id, U8* bits, U32 bitsPerPixel, U32 srcPitch, S32 dstX, S32 dstY,
                    U32 width, U32 height, U32* palette, bool isDirty) {
     if (!isDirty || !bits || !width || !height) return;
-    if (!pcwmIsTracked(id)) return;
+    if (!pcwmIsTracked(id)) {
+        // Untracked blits (child windows / DD overlays) — log once per id so we
+        // can see whether SkiFree paint bypasses the top-level X window.
+        static std::unordered_set<U32> g_untrackedLogged;
+        if (g_untrackedLogged.insert(id).second) {
+            klog_fmt("pcwm: FLUSH skip untracked id=%x %ux%u bpp=%u dst=%d,%d", id, width, height,
+                     bitsPerPixel, dstX, dstY);
+        }
+        return;
+    }
 
     // Convert to 32bpp BGRA in a temp buffer when needed.
     U32 dstPitch = (width * 4 + 3) & ~3;
@@ -248,9 +257,11 @@ void pcwmEmitFlush(U32 id, U8* bits, U32 bitsPerPixel, U32 srcPitch, S32 dstX, S
         U8* o = buf.data() + PCWM_HDR;
         put_i32(o, (S32)id);
         o += 4;
-        put_i32(o, dstX); // x in window
+        // putBitsOnWnd's dstX/dstY are SDL *screen* coords (XWindow::left/top).
+        // Rootless host windows are per-id — flush in client space (0,row).
+        put_i32(o, 0);
         o += 4;
-        put_i32(o, dstY + (S32)row0); // y
+        put_i32(o, (S32)row0);
         o += 4;
         put_i32(o, (S32)width);
         o += 4;

@@ -633,10 +633,9 @@ class WineAssembly {
                         const w = byHwnd[hw];
                         if (!w || !(w.w > 0) || !(w.h > 0)) continue;
                         const cls = w.className || '';
-                        // Do NOT paint AfxFrameOrView/PageView yet — its OnDraw
-                        // after GetClipBox DPtoLP asserts/hangs under park.
-                        // Member list + Say still prove the IRC room is live.
-                        if (!/SysListView|^EDIT$/i.test(cls)) continue;
+                        // PageView + MemberList + Say. GetClipBox logical span
+                        // is clamped so PageView OnDraw cannot spin forever.
+                        if (!/AfxFrameOrView|SysListView|^EDIT$/i.test(cls)) continue;
                         if (ex.post_message_q) {
                           ex.post_message_q(hw, 0x000F, 0, 0);
                         }

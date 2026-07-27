@@ -6,6 +6,7 @@ import type { Backend } from "./backend-types.ts";
 const LOADERS: Record<string, () => Promise<Backend>> = {
   v86: () => import("./v86.ts").then((m) => m.v86Backend),
   minivmac: () => import("./minivmac.ts").then((m) => m.minivmacBackend),
+  basiliskii: () => import("./basiliskii.ts").then((m) => m.basiliskiiBackend),
   qemu: () => import("./qemu.ts").then((m) => m.qemuBackend),
   tinyemu: () => import("./tinyemu.ts").then((m) => m.tinyemuBackend),
   mock: () => Promise.resolve(mockBackend),
@@ -24,7 +25,7 @@ export async function getBackend(id: string) {
 }
 
 /** Backend ids offered in the production gallery (mock excluded). */
-export const GALLERY_BACKEND_IDS = ["v86", "minivmac", "qemu", "tinyemu"];
+export const GALLERY_BACKEND_IDS = ["v86", "minivmac", "basiliskii", "qemu", "tinyemu"];
 
 /**
  * Friendly backend names for UI that can't instantiate the backend (the details
@@ -35,6 +36,7 @@ export const GALLERY_BACKEND_IDS = ["v86", "minivmac", "qemu", "tinyemu"];
 export const BACKEND_LABELS: Record<string, string> = {
   v86: "v86 (x86 PC)",
   minivmac: "Mini vMac (68k Mac)",
+  basiliskii: "Basilisk II (68k Mac)",
   qemu: "QEMU",
   tinyemu: "TinyEMU (RISC-V)",
 };

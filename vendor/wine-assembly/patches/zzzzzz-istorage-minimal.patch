@@ -1,0 +1,191 @@
+diff --git a/vendor/wine-assembly/src/09a6-handlers-crt.wat b/vendor/wine-assembly/src/09a6-handlers-crt.wat
+index 5deec194..038e8eb8 100644
+--- a/vendor/wine-assembly/src/09a6-handlers-crt.wat
++++ b/vendor/wine-assembly/src/09a6-handlers-crt.wat
+@@ -2,6 +2,10 @@
+   ;; C RUNTIME / STRING FUNCTION HANDLERS
+   ;; ============================================================
+ 
++  ;; Guest addr of shared IStorage vtable (18 methods, CACA0030 thunks).
++  ;; Built lazily by $ole_ensure_istorage_vtbl on first StgCreateDocfile.
++  (global $OLE_VTBL_ISTORAGE (mut i32) (i32.const 0))
++
+   ;; _mbschr(str, ch) — cdecl, find first occurrence of byte in string
+   (func $handle__mbschr (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+     (local $wa i32) (local $ch i32)
+@@ -377,6 +381,151 @@
+     (call $bsearch_probe)
+   )
+ 
++  ;; ── Minimal OLE IStorage (Comic Chat compound-file FileNew) ────
++  ;; Object layout (guest heap): +0 lpVtbl, +4 refcount.
++  ;; Vtable methods dispatch via CACA0030 + method index (see 09b-dispatch).
++
++  ;; IID_IUnknown / IID_IStorage share Data2..Data4; only Data1 differs
++  ;; (0 vs 0xB). Returns 1 on match.
++  (func $ole_riid_is_iunknown_or_istorage (param $riid i32) (result i32)
++    (local $wa i32) (local $d1 i32)
++    (if (i32.eqz (local.get $riid)) (then (return (i32.const 0))))
++    (local.set $wa (call $g2w (local.get $riid)))
++    (local.set $d1 (i32.load (local.get $wa)))
++    (if (i32.and
++          (i32.or (i32.eqz (local.get $d1)) (i32.eq (local.get $d1) (i32.const 0xB)))
++          (i32.and
++            (i32.eqz (i32.load (i32.add (local.get $wa) (i32.const 4))))
++            (i32.and
++              (i32.eq (i32.load (i32.add (local.get $wa) (i32.const 8))) (i32.const 0x000000C0))
++              (i32.eq (i32.load (i32.add (local.get $wa) (i32.const 12))) (i32.const 0x46000000)))))
++      (then (return (i32.const 1))))
++    (i32.const 0))
++
++  (func $ole_ensure_istorage_vtbl (result i32)
++    (local $i i32) (local $thunk_wa i32) (local $thunk_guest i32)
++    (local $vtbl_guest i32) (local $vtbl_wa i32)
++    (if (global.get $OLE_VTBL_ISTORAGE)
++      (then (return (global.get $OLE_VTBL_ISTORAGE))))
++    ;; 18 IStorage methods
++    (local.set $vtbl_guest (call $heap_alloc (i32.const 72)))
++    (local.set $vtbl_wa (call $g2w (local.get $vtbl_guest)))
++    (local.set $i (i32.const 0))
++    (block $done (loop $lp
++      (br_if $done (i32.ge_u (local.get $i) (i32.const 18)))
++      (local.set $thunk_wa (i32.add (global.get $THUNK_BASE)
++        (i32.mul (global.get $num_thunks) (i32.const 8))))
++      (i32.store (local.get $thunk_wa) (i32.const 0xCACA0030))
++      (i32.store (i32.add (local.get $thunk_wa) (i32.const 4)) (local.get $i))
++      (local.set $thunk_guest (i32.add
++        (i32.sub (local.get $thunk_wa) (global.get $GUEST_BASE))
++        (global.get $image_base)))
++      (i32.store (i32.add (local.get $vtbl_wa) (i32.mul (local.get $i) (i32.const 4)))
++        (local.get $thunk_guest))
++      (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
++      (local.set $i (i32.add (local.get $i) (i32.const 1)))
++      (br $lp)))
++    (call $update_thunk_end)
++    (global.set $OLE_VTBL_ISTORAGE (local.get $vtbl_guest))
++    (local.get $vtbl_guest))
++
++  ;; Stack still holds StgCreateDocfile args; stdcall-clean 4 args.
++  (func $handle_StgCreateDocfile_soft
++    (local $pp i32) (local $obj i32) (local $vtbl i32)
++    (local.set $pp (call $gl32 (i32.add (global.get $esp) (i32.const 16))))
++    (local.set $vtbl (call $ole_ensure_istorage_vtbl))
++    (local.set $obj (call $heap_alloc (i32.const 8)))
++    (if (i32.eqz (local.get $obj))
++      (then
++        (if (local.get $pp)
++          (then (i32.store (call $g2w (local.get $pp)) (i32.const 0))))
++        (global.set $eax (i32.const 0x8007000E)) ;; E_OUTOFMEMORY
++        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
++        (return)))
++    (i32.store (call $g2w (local.get $obj)) (local.get $vtbl))
++    (i32.store (i32.add (call $g2w (local.get $obj)) (i32.const 4)) (i32.const 1))
++    (if (local.get $pp)
++      (then (i32.store (call $g2w (local.get $pp)) (local.get $obj))))
++    (global.set $eax (i32.const 0)) ;; S_OK
++    (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
++
++  ;; method: 0=QI … 17=Stat. Args still on guest stack (stdcall, this first).
++  (func $handle_istorage_method (param $method i32)
++    (local $this i32) (local $wa i32) (local $rc i32)
++    (local $riid i32) (local $ppv i32) (local $nbytes i32)
++    (local.set $this (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
++    ;; QueryInterface(this, riid, ppv) — 3 args
++    (if (i32.eqz (local.get $method))
++      (then
++        (local.set $riid (call $gl32 (i32.add (global.get $esp) (i32.const 8))))
++        (local.set $ppv (call $gl32 (i32.add (global.get $esp) (i32.const 12))))
++        (if (i32.and (local.get $ppv)
++              (call $ole_riid_is_iunknown_or_istorage (local.get $riid)))
++          (then
++            (i32.store (call $g2w (local.get $ppv)) (local.get $this))
++            ;; AddRef
++            (local.set $wa (call $g2w (local.get $this)))
++            (local.set $rc (i32.add (i32.load (i32.add (local.get $wa) (i32.const 4))) (i32.const 1)))
++            (i32.store (i32.add (local.get $wa) (i32.const 4)) (local.get $rc))
++            (global.set $eax (i32.const 0))
++            (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
++            (return)))
++        (if (local.get $ppv)
++          (then (i32.store (call $g2w (local.get $ppv)) (i32.const 0))))
++        (global.set $eax (i32.const 0x80004002)) ;; E_NOINTERFACE
++        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
++        (return)))
++    ;; AddRef(this) — 1 arg
++    (if (i32.eq (local.get $method) (i32.const 1))
++      (then
++        (local.set $wa (call $g2w (local.get $this)))
++        (local.set $rc (i32.add (i32.load (i32.add (local.get $wa) (i32.const 4))) (i32.const 1)))
++        (i32.store (i32.add (local.get $wa) (i32.const 4)) (local.get $rc))
++        (global.set $eax (local.get $rc))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
++    ;; Release(this) — 1 arg
++    (if (i32.eq (local.get $method) (i32.const 2))
++      (then
++        (local.set $wa (call $g2w (local.get $this)))
++        (local.set $rc (i32.sub (i32.load (i32.add (local.get $wa) (i32.const 4))) (i32.const 1)))
++        (i32.store (i32.add (local.get $wa) (i32.const 4)) (local.get $rc))
++        (if (i32.eqz (local.get $rc))
++          (then (call $heap_free (local.get $this))))
++        (global.set $eax (local.get $rc))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
++    ;; Remaining IStorage methods: E_NOTIMPL + correct stdcall cleanup.
++    ;; nargs (incl. this): 5,5,5,6,5,5,2,1,5,2,3,5,2,3,3
++    (local.set $nbytes
++      (if (result i32) (i32.eq (local.get $method) (i32.const 6)) ;; OpenStorage
++        (then (i32.const 28))
++        (else (if (result i32) (i32.or
++              (i32.eq (local.get $method) (i32.const 9))   ;; Commit
++              (i32.or (i32.eq (local.get $method) (i32.const 12))  ;; DestroyElement
++                      (i32.eq (local.get $method) (i32.const 15)))) ;; SetClass
++          (then (i32.const 12))
++          (else (if (result i32) (i32.eq (local.get $method) (i32.const 10)) ;; Revert
++            (then (i32.const 8))
++            (else (if (result i32) (i32.or
++                  (i32.eq (local.get $method) (i32.const 13)) ;; RenameElement
++                  (i32.or (i32.eq (local.get $method) (i32.const 16)) ;; SetStateBits
++                          (i32.eq (local.get $method) (i32.const 17)))) ;; Stat
++              (then (i32.const 16))
++              (else (i32.const 24)))))))))) ;; Create/Open Stream/Storage, CopyTo, Move, Enum, SetElementTimes
++    ;; Null **out iface for CreateStream/OpenStream/CreateStorage/OpenStorage.
++    (if (i32.and (i32.ge_u (local.get $method) (i32.const 3))
++                  (i32.le_u (local.get $method) (i32.const 6)))
++      (then
++        (local.set $ppv (call $gl32 (i32.add (global.get $esp)
++          (if (result i32) (i32.eq (local.get $method) (i32.const 6))
++            (then (i32.const 24)) (else (i32.const 20))))))
++        (if (local.get $ppv)
++          (then (i32.store (call $g2w (local.get $ppv)) (i32.const 0))))))
++    (global.set $eax (i32.const 0x80004001)) ;; E_NOTIMPL
++    (global.set $esp (i32.add (global.get $esp) (local.get $nbytes)))
++  )
++
+   ;; fallback: unknown API — crash with full details.
+   ;; Soft-stub a few USER32 caret APIs PuTTY (and other terminals) need that
+   ;; aren't in api_table.json yet. Match by FNV-1a of the import name
+@@ -496,18 +645,13 @@
+         (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+         (return)))
+     ;; StgCreateDocfile(pwcsName, grfMode, reserved, ppstgOpen) → HRESULT — 4 args.
+-    ;; Comic Chat's RichEdit OLE callback (GetNewStorage / HrStorageGet) creates
+-    ;; a temp compound file for embedded objects. We have no structured-storage
+-    ;; yet — fail with STG_E_UNIMPLEMENTEDFUNCTION + NULL so plain-text chat
+-    ;; can still come up (debug Assert on failure is auto-Ignored).
++    ;; MFC COleDocument::OnNewDocument (Comic Chat EnableCompoundFile) requires
++    ;; a real IStorage* — soft-failing returns FALSE from ProcessShellCommand.
++    ;; Hand out a minimal in-memory IStorage (QI/AddRef/Release; other methods
++    ;; E_NOTIMPL) so FileNew can create the SDI frame.
+     (if (i32.eq (local.get $h) (i32.const 0xbd3199ed))
+       (then
+-        ;; [esp]=ret, +4=name, +8=mode, +12=reserved, +16=ppstgOpen
+-        (local.set $pp (call $gl32 (i32.add (global.get $esp) (i32.const 16))))
+-        (if (local.get $pp)
+-          (then (i32.store (call $g2w (local.get $pp)) (i32.const 0))))
+-        (global.set $eax (i32.const 0x80030001)) ;; STG_E_UNIMPLEMENTEDFUNCTION
+-        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
++        (call $handle_StgCreateDocfile_soft)
+         (return)))
+     ;; ── Winsock soft stubs (PuTTY GetProcAddress path) ─────────────
+     ;; Args still sit on the guest stack; read them, then stdcall-clean.

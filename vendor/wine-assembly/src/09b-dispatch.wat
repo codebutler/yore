@@ -626,6 +626,15 @@
         (call $restore_caller_regs)
         (return)))
 
+    ;; OLE IStorage COM method (marker 0xCACA0030). thunk+4 = method index
+    ;; (0=QI … 17=Stat). Used by Comic Chat's compound-file OnNewDocument.
+    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0030))
+      (then
+        (call $host_log_i32 (i32.or (i32.const 0x57C00000) (local.get $api_id)))
+        (call $handle_istorage_method (local.get $api_id))
+        (call $host_log_api_exit)
+        (return)))
+
     ;; Unresolved ordinal import from a system DLL (marker "ORD\0")
     ;; — $api_id holds the actual ordinal. Format "KERNEL32.#NNNNN" into
     ;; the scratch buffer at 0x2DA and crash with that name so the user

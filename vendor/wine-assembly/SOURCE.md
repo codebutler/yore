@@ -203,11 +203,18 @@ next launch with no rebuild.
   and OLE probes `CoGetMalloc` (E_NOTIMPL + NULL until a real IMalloc
   lands). Touches `src/09a6-handlers-crt.wat`.
 
-- **`zzzzz-stg-create-docfile-stub.patch`** (Comic Chat) — soft-stub
-  `StgCreateDocfile` in `handle_fallback`. RichEdit's OLE `GetNewStorage`
-  path (Comic Chat `HrStorageGet`) asks for a temp compound file; return
-  `STG_E_UNIMPLEMENTEDFUNCTION` + NULL so plain-text UI can still boot.
+- **`zzzzz-stg-create-docfile-stub.patch`** (Comic Chat) — initial soft-stub
+  of `StgCreateDocfile` (superseded by `zzzzzz-istorage-*` which returns a
+  real minimal `IStorage`). Kept so `fetch.sh` reapplies cleanly in order.
   Touches `src/09a6-handlers-crt.wat`.
+
+- **`zzzzzz-istorage-minimal.patch`** / **`zzzzzz-istorage-dispatch.patch`**
+  (Comic Chat) — `StgCreateDocfile` returns an in-memory `IStorage` with
+  working `QueryInterface`/`AddRef`/`Release` (other methods `E_NOTIMPL`).
+  MFC `COleDocument::OnNewDocument` (`EnableCompoundFile`) requires `S_OK` +
+  non-NULL storage or `ProcessShellCommand(FileNew)` aborts. COM methods
+  dispatch via marker `0xCACA0030` + method index. Touches
+  `src/09a6-handlers-crt.wat`, `src/09b-dispatch.wat`.
 
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`

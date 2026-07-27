@@ -283,8 +283,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let sockClient: SyncSockClient | null = null;
   /** WSAAsyncSelect interest: fd → {hwnd, msg, events}. */
   const asyncSelect = new Map<number, { hwnd: number; msg: number; events: number }>();
-  /** Comic Chat: one-shot cooked self-say after first #lobby 353 (sets puiSelf). */
-  let comicChatSelfSayArmed = false;
 
   /** Gateway/LAN dials that finish via connectLocalService (no ash/Wisp spawn). */
   function isFastLocalDial(host: string): boolean {
@@ -727,16 +725,39 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           const joinBytes = new TextEncoder().encode("JOIN #lobby\r\n");
           const enc = new TextEncoder();
           setTimeout(() => {
-            try {
-              console.log("[wine-sock] inject JOIN #lobby after LIST");
-              client.send(joinFd, joinBytes);
-            } catch (e) {
-              console.warn("[wine-sock] inject JOIN failed", e);
+            // Do NOT client-JOIN Buzz here: its JOIN/353 fan-out races a second
+            // 353 inject and re-enters CIUserJoin (ASSERT puiSelf==NULL → OOB).
+            // One controlled handshake sets puiSelf; cooked say creates panels.
+            void client;
+            void joinBytes;
+            const nick = "ComicGuest";
+            const chan = "#lobby";
+            const steps: { label: string; delay: number; bytes: Uint8Array }[] = [
+              {
+                label: "join-echo+353",
+                delay: 0,
+                bytes: enc.encode(
+                  `:${nick}!${nick}@buzz.internal JOIN :${chan}\r\n` +
+                    `:buzz.internal 332 ${nick} ${chan} :Buzz room lobby\r\n` +
+                    `:buzz.internal 353 ${nick} = ${chan} :${nick}\r\n` +
+                    `:buzz.internal 366 ${nick} ${chan} :End of /NAMES list.\r\n`,
+                ),
+              },
+              {
+                label: "cooked-say",
+                delay: 1200,
+                bytes: enc.encode(
+                  `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
+                    "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
+                ),
+              },
+            ];
+            for (const step of steps) {
+              setTimeout(() => {
+                post({ type: "sock-inject-rx", fd: joinFd, bytes: step.bytes });
+                console.log("[wine-sock] scheduled", step.label, "injectRecv", joinFd);
+              }, step.delay);
             }
-            // Cooked self-say is armed from sock_recv when Buzz's 353 lands
-            // (see below) — a delayed timer here loses to PageView paint hang.
-            comicChatSelfSayArmed = true;
-            console.log("[wine-sock] armed cooked self-say after JOIN", joinFd);
           }, 4500);
         }
       } catch {
@@ -763,29 +784,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           .replace(/\n/g, "\\n");
         if (sockDbg() || /PRIVMSG|JOIN|353|366/i.test(preview)) {
           console.log("[wine-sock] recv", fd, status, JSON.stringify(preview));
-        }
-        // After 353 JoinEntry sets puiSelf, queue one cooked self-PRIVMSG so
-        // ProcessLine creates a panel. Must run AFTER this OnReceive returns
-        // (setTimeout 0) — not from the LIST timer, which PageView t1 can starve.
-        if (
-          comicChatSelfSayArmed &&
-          /353\b/i.test(preview) &&
-          /#lobby/i.test(preview)
-        ) {
-          comicChatSelfSayArmed = false;
-          const sayFd = fd;
-          const cooked = new TextEncoder().encode(
-            ":ComicGuest!ComicGuest@buzz.internal PRIVMSG #lobby :" +
-              "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
-          );
-          setTimeout(() => {
-            try {
-              post({ type: "sock-inject-rx", fd: sayFd, bytes: cooked });
-              console.log("[wine-sock] scheduled cooked self SAY after 353", sayFd);
-            } catch (e) {
-              console.warn("[wine-sock] cooked self SAY failed", e);
-            }
-          }, 0);
         }
       } catch {
         if (sockDbg()) console.log("[wine-sock] recv", fd, status);
@@ -1326,7 +1324,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-97`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-99`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1341,7 +1339,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-97";
+        const sourceVersion = "pc-comic-chat-99";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

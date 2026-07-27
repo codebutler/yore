@@ -734,6 +734,21 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           } // eipLooksGuest drain
         }
         reparksAfterSpeechPrivmsg = false;
+        // NOTICE / non-speech FDs often leave EIP in MFC idle (not ExitProcess
+        // park). Soft-hold has no pump there, so the next sock-inject falls
+        // through to post_message_q and JOIN/353 never sync-dispatches —
+        // puiSelf stays null and cooked PRIVMSG returns in ~2ms. Re-park once
+        // send_message has returned (safe: CIUserJoin is not in flight).
+        if (parkNow && eip1 !== parkNow && typeof exRun.set_eip === "function") {
+          console.log(
+            "[wine-sock] re-park after non-speech FD",
+            eip1.toString(16),
+            "→",
+            parkNow.toString(16),
+          );
+          exRun.set_eip(parkNow);
+          eip1 = parkNow;
+        }
         console.log(
           "[wine-sock] sync FD notify done",
           fd,
@@ -1100,22 +1115,59 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             // One controlled handshake sets puiSelf; cooked say creates panels.
             const nick = "ComicGuest";
             const chan = "#lobby";
-            // Handshake sets puiSelf. Host drives Say via WM_COMMAND after Go To
-            // (WAT EDIT swallows WM_CHAR CR before CSayCtrl::OnChar).
+            // OnReceive drains the whole recv buffer in one FD_READ, so append
+            // cooked self-SAY after 366: SingleJoin sets puiSelf, then
+            // ProcessSay runs in the same OnReceive — before soft-hold can
+            // leave EIP off-park and make a later inject a 2ms no-op.
+            // (Server never echoes self PRIVMSG; HostBot avatar load hangs.)
             const handshake = enc.encode(
               `:${nick}!${nick}@buzz.internal JOIN :${chan}\r\n` +
                 `:buzz.internal 332 ${nick} ${chan} :Buzz room lobby\r\n` +
                 `:buzz.internal 353 ${nick} = ${chan} :${nick}\r\n` +
-                `:buzz.internal 366 ${nick} ${chan} :End of /NAMES list.\r\n`,
+                `:buzz.internal 366 ${nick} ${chan} :End of /NAMES list.\r\n` +
+                `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
+                "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
             );
-            post({ type: "sock-inject-rx", fd: joinFd, bytes: handshake });
-            console.log("[wine-sock] scheduled join-echo+353 injectRecv", joinFd);
-            // Self IRC PRIVMSG still runs ProcessSay (server normally doesn't
-            // echo). Host WM_COMMAND can't reach MFC OnActionsSay under
-            // soft-hold. HostBot JOIN → AssignArbitraryAvatar/LoadAvatar hangs
-            // the sync FD park even for small waf.avb — use cooked self-say.
-            // SayEntry::Execute no-ops when GetAvatar(pui) is still null —
-            // wait for tux.avb CreateFile/parse after JOIN before injecting.
+            const injectWhenParked = (attempts: number) => {
+              const ex = exports() as (WineExports & {
+                get_exit_park_thunk?: () => number;
+                get_eip?: () => number;
+                set_eip?: (eip: number) => void;
+              }) | null;
+              const park = ex?.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
+              const eip = ex?.get_eip ? ex.get_eip() >>> 0 : 0;
+              if (park && eip && eip !== park && typeof ex?.set_eip === "function") {
+                // NOTICE/etc. may still hold EIP off-park; force park so this
+                // inject takes the sync FD path (post_message_q never drains).
+                if (attempts === 0 || attempts % 8 === 0) {
+                  console.log(
+                    "[wine-sock] park before join+say inject",
+                    eip.toString(16),
+                    "attempt",
+                    attempts,
+                  );
+                  ex.set_eip(park);
+                }
+              }
+              const eip2 = ex?.get_eip ? ex.get_eip() >>> 0 : 0;
+              if (!park || eip2 === park || attempts >= 30) {
+                post({ type: "sock-inject-rx", fd: joinFd, bytes: handshake });
+                console.log(
+                  "[wine-sock] scheduled join-echo+353+cookedSAY injectRecv",
+                  joinFd,
+                  "eip",
+                  (eip2 || 0).toString(16),
+                  "park",
+                  eip2 === park,
+                  "attempts",
+                  attempts,
+                );
+                return;
+              }
+              setTimeout(() => injectWhenParked(attempts + 1), 100);
+            };
+            injectWhenParked(0);
+            // Fallback SAY if the combined buffer was truncated / partial-read.
             const injectCookedSay = (tag: string) => {
               const say = enc.encode(
                 `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
@@ -1124,8 +1176,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
               post({ type: "sock-inject-rx", fd: joinFd, bytes: say });
               console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd, tag);
             };
-            setTimeout(() => injectCookedSay("t+6s"), 6000);
-            setTimeout(() => injectCookedSay("t+12s"), 12000);
+            setTimeout(() => injectCookedSay("fallback+8s"), 8000);
           }, 4500);
         }
       } catch {
@@ -1696,7 +1747,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-134`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-135`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1711,7 +1762,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-134";
+        const sourceVersion = "pc-comic-chat-135";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

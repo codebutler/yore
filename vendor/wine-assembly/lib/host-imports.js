@@ -34,7 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
 var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
 
 function createHostImports(ctx) {
-  console.log("[wine-host-imports-build] mm-twips-font-logical-133");
+  console.log("[wine-host-imports-build] mm-twips-font-logical-135");
   var _readStrA = _mu1.readStrA;
   // ctx.getMemory()    -> ArrayBuffer (late-bound)
   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)
@@ -939,10 +939,21 @@ function createHostImports(ctx) {
   // Device-pixel text width → DC logical units (Win32 GetTextExtent contract).
   const _pxWidthToLogical = (hdc, pxWidth) => {
     const dc = _getDcState(hdc);
-    if (((dc.mapMode | 0) <= 1) || pxWidth <= 0) return pxWidth | 0;
-    const a = _dpToLp(dc, 0, 0);
-    const b = _dpToLp(dc, pxWidth, 0);
-    return Math.max(0, Math.abs(b.x - a.x) | 0);
+    if (pxWidth <= 0) return 0;
+    const fontObj = dc.selectedFont ? _gdiObjects[dc.selectedFont] : null;
+    const lfH = fontObj ? Math.abs(fontObj.height | 0) : 0;
+    const mode = (dc.mapMode | 0);
+    // MM_TWIPS (or twip-sized LOGFONT on MM_TEXT during Comic Chat font init).
+    if (mode > 1) {
+      const a = _dpToLp(dc, 0, 0);
+      const b = _dpToLp(dc, pxWidth, 0);
+      return Math.max(0, Math.abs(b.x - a.x) | 0);
+    }
+    if (lfH > 96) {
+      // No map-mode extents yet — scale 96dpi device px → twips.
+      return Math.max(0, Math.round(pxWidth * (1440 / 96)) | 0);
+    }
+    return pxWidth | 0;
   };
 
   // Create an offscreen canvas (works in browser and Node with skia-canvas)

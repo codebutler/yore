@@ -735,15 +735,25 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             // channel lines straight into the recv buffer so Comic Chat can
             // CreateRetainedPanel / BitBlt real comic strips.
             setTimeout(() => {
-              // Self-echo PRIVMSG with Comic Chat "cooked" pose annotations.
-              // Plain text hits ProcessLine(!cooked) → ChatPreSendText / empty-list
-              // asserts and WASM OOB. Real peers send "(#G…E…M…) text"; ShowSay
-              // locally uses cooked=TRUE. HostBot JOIN still wedges ImageList.
+              // Soft-hold often misses Buzz's JOIN/353/366 fan-out, so puiSelf
+              // stays null and PRIVMSG returns immediately (irc.cpp:802). Inject
+              // the NAMES handshake ourselves — 353 → JoinEntry(self) sets
+              // puiSelf + avatar. Then cooked self-say (plain text wedges
+              // ProcessLine; HostBot JOIN still wedges ImageList).
+              const nick = "ComicGuest";
+              const chan = "#lobby";
+              const names =
+                `:buzz.internal 353 ${nick} = ${chan} :${nick}\r\n` +
+                `:buzz.internal 366 ${nick} ${chan} :End of /NAMES list.\r\n`;
               const cooked =
-                ":ComicGuest!ComicGuest@buzz.internal PRIVMSG #lobby :" +
+                `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
                 "(#G000E000M1) hello from ComicGuest - chat lives!\r\n";
-              post({ type: "sock-inject-rx", fd: joinFd, bytes: enc.encode(cooked) });
-              console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd);
+              post({ type: "sock-inject-rx", fd: joinFd, bytes: enc.encode(names) });
+              console.log("[wine-sock] scheduled 353/366 injectRecv", joinFd);
+              setTimeout(() => {
+                post({ type: "sock-inject-rx", fd: joinFd, bytes: enc.encode(cooked) });
+                console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd);
+              }, 800);
             }, 1200);
           }, 4500);
         }
@@ -1311,7 +1321,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-94`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-95`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1326,7 +1336,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-94";
+        const sourceVersion = "pc-comic-chat-95";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

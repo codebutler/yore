@@ -120,7 +120,7 @@ class WineAssembly {
     h.log_i32 = (val) => {
       const v = val >>> 0;
       // Always surface ExitProcess-park + EndDialog markers (Comic Chat).
-      if (v === 0xE2170029 || v === 0xE2170114 || self.verbose) {
+      if (v === 0xE2170029 || v === 0xE2170114 || v === 0xE2170115 || self.verbose) {
         console.log('[wine-asm] i32:', '0x' + v.toString(16));
         self.logToUI('[wine-asm] i32: 0x' + v.toString(16));
       }

@@ -735,11 +735,13 @@
   ;; Marks the modal done and steers EIP to CACA0004 for teardown — same as
   ;; EndDialog + park/send_message handoff. Result is DoModal's return value.
   (func (export "force_end_dialog") (param $hwnd i32) (param $result i32) (result i32)
-    (if (i32.eqz (local.get $hwnd)) (then (return (i32.const 0))))
+    ;; 0xE2170115 + hwnd + dlg_pump — diagnose soft-hold Connect OK fallback.
+    (call $host_log_i32 (i32.const 0xE2170115))
+    (call $host_log_i32 (local.get $hwnd))
+    (call $host_log_i32 (global.get $dlg_pump_hwnd))
     (if (i32.eqz (global.get $dlg_pump_hwnd)) (then (return (i32.const 0))))
-    (if (i32.ne (local.get $hwnd) (global.get $dlg_pump_hwnd))
-      (then (return (i32.const 0))))
-    (call $host_log_i32 (i32.const 0xE2170115)) ;; force_end_dialog marker
+    ;; Prefer exact hwnd match; if host passes a stale Connect hwnd (nested
+    ;; CreateDialog clobbered mapping), still end the active modal pump.
     (global.set $dlg_ended (i32.const 1))
     (global.set $dlg_result (local.get $result))
     (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 1))

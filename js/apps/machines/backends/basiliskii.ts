@@ -14,8 +14,7 @@ import { createActivityEmitter } from "./device-activity.ts";
 import { applyDiskOverlay, packDiskOverlay } from "../disk-overlay.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
-const ENGINE_URL = new URL("../../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url)
-  .href;
+const ENGINE_URL = new URL("../../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
 
 interface BasiliskConfig {
   rom: string;

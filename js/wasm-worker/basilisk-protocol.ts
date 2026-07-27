@@ -92,12 +92,8 @@ export function releaseEmulLock(i32: Int32Array): void {
 
 export function tryAcquireUiLock(i32: Int32Array): boolean {
   return (
-    Atomics.compareExchange(
-      i32,
-      INPUT.lock,
-      LOCK.READY_FOR_UI_THREAD,
-      LOCK.UI_THREAD_LOCK,
-    ) === LOCK.READY_FOR_UI_THREAD
+    Atomics.compareExchange(i32, INPUT.lock, LOCK.READY_FOR_UI_THREAD, LOCK.UI_THREAD_LOCK) ===
+    LOCK.READY_FOR_UI_THREAD
   );
 }
 

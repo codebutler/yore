@@ -100,13 +100,7 @@ async function boot({
           /* exists */
         }
         module.FS.createDataFile("/", "rom", rom, true, false);
-        module.FS.createDataFile(
-          "/",
-          "prefs",
-          new TextEncoder().encode(prefs),
-          true,
-          false,
-        );
+        module.FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, false);
       },
     ],
     onExit: () => self.postMessage({ type: "exit" }),

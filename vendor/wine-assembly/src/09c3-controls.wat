@@ -7155,6 +7155,7 @@
         ;; EIP at a smashed 0x100c1 after the chunk abort.
         (br_if $msg_done (i32.ge_u (local.get $chunks) (i32.const 64000)))
         ;; Yield each chunk so guest-main's CRT strncpy / SplitHeight clamps run.
+        ;; Host may lower the cap via globalThis._ccPaintChunkCap (post-SAY).
         (call $run (i32.const 1024))
         (call $host_yield (i32.const 0xF41E)) ;; PageView/paint chunk beat
         (local.set $chunks (i32.add (local.get $chunks) (i32.const 1)))

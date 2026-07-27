@@ -34,7 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
 var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
 
 function createHostImports(ctx) {
-  console.log("[wine-host-imports-build] mm-twips-font-logical-161");
+  console.log("[wine-host-imports-build] mm-twips-font-logical-162");
   var _readStrA = _mu1.readStrA;
   // ctx.getMemory()    -> ArrayBuffer (late-bound)
   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)
@@ -2281,10 +2281,26 @@ function createHostImports(ctx) {
         if (!globalThis._ccPaintChunks) globalThis._ccPaintChunks = 0;
         globalThis._ccPaintChunks++;
         const afterDib = globalThis._ccAfterDib && (Date.now() - globalThis._ccAfterDib < 60000);
+        const cap = (globalThis._ccPaintChunkCap | 0);
+        const base = (globalThis._ccPaintChunkBase | 0);
+        // Guest-main arms a low cap around post-SAY sync WM_PAINT so a
+        // soft-hold spin near the park thunk cannot freeze the shell.
+        if (cap > 0 && (globalThis._ccPaintChunks - base) >= cap) {
+          try {
+            const park = ctx.exports?.get_exit_park_thunk?.() >>> 0;
+            if (park && ctx.exports?.set_eip) {
+              ctx.exports.set_eip(park);
+              if (!globalThis._ccPaintCapLogged) {
+                globalThis._ccPaintCapLogged = 1;
+                console.log('[wine-paint-chunk] CAP', cap, '→ park', park.toString(16));
+              }
+            }
+          } catch { /* */ }
+        }
         if (
           globalThis._ccPaintChunks === 1 ||
           globalThis._ccPaintChunks % 500 === 0 ||
-          (afterDib && globalThis._ccPostDibYields < 40)
+          (afterDib && (globalThis._ccPostDibYields || 0) < 40)
         ) {
           if (afterDib) globalThis._ccPostDibYields = (globalThis._ccPostDibYields || 0) + 1;
           let eip = 0;

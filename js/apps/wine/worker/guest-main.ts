@@ -779,21 +779,23 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           Date.now() - t0,
         );
         // Cooked SAY only InvalidateRects — OnDraw never nests under park.
-        // Heartbeat-sync WM_PAINT PageViews so BitBlt mode 6 can run.
-        // Skip if afterGoTo already painted panels (mode 6) — a second nested
-        // OnDraw under soft-hold spins $wnd_send_message for tens of seconds
-        // (eip near park, 100k+ paint-chunks) and freezes the shell.
+        // Heartbeat-sync WM_PAINT PageViews so BitBlt mode 6 can run with
+        // speech content (an earlier empty mode-6 blit must not skip this).
+        // Cap nested send_message via _ccPaintChunkCap so soft-hold cannot
+        // burn 64k+ chunks near the park thunk.
         const gFill = globalThis as typeof globalThis & { __comicPanesFilled?: boolean };
-        const gBlt = globalThis as typeof globalThis & { _ccGotBlt6?: boolean };
-        if (gBlt._ccGotBlt6) {
-          console.log("[wine-sock] skip sync PageView paint — already have mode 6 blit");
-        } else if (
+        const gCap = globalThis as typeof globalThis & { _ccPaintChunkCap?: number };
+        if (
           gFill.__comicPanesFilled &&
           Date.now() - t0 < 500 &&
           (ret | 0) === 1 &&
           renderer &&
           typeof (ex as WineExports & { send_message?: Function }).send_message === "function"
         ) {
+          gCap._ccPaintChunkCap = 800;
+          (gCap as { _ccPaintChunkBase?: number })._ccPaintChunkBase =
+            ((globalThis as { _ccPaintChunks?: number })._ccPaintChunks || 0);
+          (gCap as { _ccPaintCapLogged?: number })._ccPaintCapLogged = 0;
           try {
             const sendMsg = (ex as WineExports & {
               send_message: (h: number, m: number, w: number, l: number) => number;
@@ -831,17 +833,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
               try {
                 console.log("[wine-sock] sync PageView WM_PAINT after SAY", hw, `${pv.w}x${pv.h}`);
                 sendMsg(hw, 0x000f, 0, 0);
-                // Finish nested OnDraw if it left park.
+                // Finish nested OnDraw if it left park — short budget.
                 let eipP = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
                 while (
                   parkNow &&
                   eipP &&
                   eipP !== parkNow &&
                   typeof exRun.run === "function" &&
-                  slices < 80 &&
-                  Date.now() - paintT0 < 8000
+                  slices < 20 &&
+                  Date.now() - paintT0 < 2500
                 ) {
-                  exRun.run(250000);
+                  exRun.run(50000);
                   slices++;
                   eipP = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
                 }
@@ -855,6 +857,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
                   slices,
                   "ms",
                   Date.now() - paintT0,
+                  "blt6",
+                  !!(globalThis as { _ccGotBlt6?: boolean })._ccGotBlt6,
                 );
               } finally {
                 clearInterval(beat);
@@ -862,6 +866,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             }
           } catch (ePaint) {
             console.warn("[wine-sock] PageView paint after SAY failed", ePaint);
+          } finally {
+            gCap._ccPaintChunkCap = 0;
           }
         }
       } catch (e) {
@@ -1904,7 +1910,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-161`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-162`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1919,7 +1925,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-161";
+        const sourceVersion = "pc-comic-chat-162";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

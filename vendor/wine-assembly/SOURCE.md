@@ -451,6 +451,13 @@ next launch with no rebuild.
   `src/09a-handlers.wat`.
 
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-chatroomlist-goto-retry.patch`** (Comic Chat) —
+  Chat Room List Go To automation retried on empty dialog title (SetWindowText
+  races) and polls/`destroy_window` until the dialog closes so pane-fill +
+  PageView paint actually run. Also widen mode-0 twips BitBlt scale for narrow
+  unitWidth. Touches `host.js`, `lib/host-imports.js`.
+
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-pageview-ondraw.patch`** (Comic Chat) —
   Soft-stub GDI path APIs (`BeginPath`/`EndPath`/`StrokePath`/`CloseFigure`/…)
   so `CUnitPanel::DrawBorder` does not `crash_unimplemented`; restore

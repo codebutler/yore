@@ -2,7 +2,7 @@
 // Win98Renderer is loaded from lib/renderer.js (included via <script> in index.html)
 
 class WineAssembly {
-  static SOURCE_VERSION = '141';
+  static SOURCE_VERSION = '142';
 
   constructor() {
     this.instance = null;
@@ -14,6 +14,8 @@ class WineAssembly {
     this._wasmModule = null;
     this.stepsPerSlice = 100000;
     this.verbose = false;
+    /** Comic Chat Chat Room List automation armed once per session. */
+    this._comicRoomListArmed = false;
   }
 
   readString(ptr) {
@@ -371,13 +373,39 @@ class WineAssembly {
 
       // Comic Chat Chat Room List — wait for ListView items (IRC 322), select
       // #lobby, click Join so the comic room panes open on HostBot traffic.
-      setTimeout(() => {
+      // Title often lands via SetWindowText AFTER dialog_loaded; retry / scan.
+      const armChatRoomList = (attempt) => {
         try {
-          const win = self.renderer && self.renderer.windows
-            ? self.renderer.windows[hwnd >>> 0] : null;
-          const title = (win && win.title) || dlgTitle || '';
+          if (self._comicRoomListArmed) return;
+          let listHwnd = hwnd >>> 0;
+          const win0 = self.renderer && self.renderer.windows
+            ? self.renderer.windows[listHwnd] : null;
+          let title = (win0 && win0.title) || dlgTitle || '';
+          if (/^Connect$/i.test(title)) return;
+          if (!/Chat Room List/i.test(title)) {
+            const found = self.renderer && self.renderer.windows
+              ? Object.values(self.renderer.windows).find(
+                (w) => w && /Chat Room List/i.test(w.title || ''),
+              )
+              : null;
+            if (found) {
+              listHwnd = found.hwnd >>> 0;
+              title = found.title || title;
+            } else if (attempt < 60) {
+              if (attempt === 0 || attempt % 10 === 0) {
+                console.log('[wine] ChatRoomList: waiting for title', 'try', attempt,
+                  'dlg', JSON.stringify(title), 'hwnd', listHwnd);
+              }
+              setTimeout(() => armChatRoomList(attempt + 1), 500);
+              return;
+            } else {
+              return;
+            }
+          }
+          self._comicRoomListArmed = true;
+          // Rebind hwnd for the rest of this closure's helpers.
+          hwnd = listHwnd;
           console.log('[wine] ChatRoomList: tick hwnd', hwnd >>> 0, 'title', JSON.stringify(title));
-          if (!/Chat Room List/i.test(title)) return;
           const ex = self.instance && self.instance.exports;
           if (!ex || !ex.ctrl_find_by_id || !ex.send_message) return;
           const dump = [];
@@ -524,13 +552,13 @@ class WineAssembly {
               } else {
                 console.log('[wine] ChatRoomList: no Go To button in', JSON.stringify(btnLabels));
               }
-              setTimeout(() => {
+              const afterGoTo = (waitN) => {
                 try {
                   const still = self.renderer && self.renderer.windows
                     && self.renderer.windows[hwnd >>> 0]
                     && /Chat Room List/i.test(self.renderer.windows[hwnd >>> 0].title || '');
                   if (!still) {
-                    console.log('[wine] ChatRoomList: dialog closed after Join');
+                    console.log('[wine] ChatRoomList: dialog closed after Join', 'wait', waitN);
                     // Do NOT re-post ID_FILE_NEW — a second FileNew under
                     // ExitProcess-park tears the frame down (CreateView assert).
                     // Comic Chat CreateView leaves PageView/MemberList at 0×0
@@ -887,17 +915,30 @@ class WineAssembly {
                     }
                     return;
                   }
-                  for (const id of [1011, 1038, 1, 1001, 1014]) {
-                    const btn = ex.ctrl_find_by_id(hwnd >>> 0, id) >>> 0;
-                    if (!btn || !ex.post_message_q) continue;
-                    ex.post_message_q(hwnd >>> 0, 0x0111, id, btn);
-                    console.log('[wine] ChatRoomList: retry click id', id);
+                  if (waitN < 20) {
+                    for (const id of [1011, 1038, 1, 1001, 1014]) {
+                      const btn = ex.ctrl_find_by_id(hwnd >>> 0, id) >>> 0;
+                      if (!btn || !ex.post_message_q) continue;
+                      ex.post_message_q(hwnd >>> 0, 0x0111, id, btn);
+                      console.log('[wine] ChatRoomList: retry click id', id, 'wait', waitN);
+                    }
+                    if (lv) ex.send_message(lv, 0x0203, 1, 0);
+                    if (waitN === 12 && ex.destroy_window) {
+                      console.log('[wine] ChatRoomList: force destroy_window', hwnd >>> 0);
+                      try { ex.destroy_window(hwnd >>> 0); } catch (_) { /* */ }
+                      if (self.renderer && self.renderer.windows) {
+                        delete self.renderer.windows[hwnd >>> 0];
+                      }
+                    }
+                    setTimeout(() => afterGoTo(waitN + 1), 800);
+                  } else {
+                    console.log('[wine] ChatRoomList: still open after waits', waitN);
                   }
-                  if (lv) ex.send_message(lv, 0x0203, 1, 0);
                 } catch (e3) {
                   console.log('[wine] ChatRoomList join retry err', e3 && e3.message);
                 }
-              }, 1000);
+              };
+              setTimeout(() => afterGoTo(0), 1000);
             } catch (e2) {
               console.log('[wine] ChatRoomList join err', e2 && e2.message);
               if (attempts < 20) setTimeout(tryJoin, 500);
@@ -907,8 +948,10 @@ class WineAssembly {
           setTimeout(tryJoin, 1800);
         } catch (e) {
           console.log('[wine] ChatRoomList dump err', e && e.message);
+          self._comicRoomListArmed = false;
         }
-      }, 500);
+      };
+      setTimeout(() => armChatRoomList(0), 500);
     };
 
     h.set_window_text = (hwnd, textPtr) => {

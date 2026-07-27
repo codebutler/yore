@@ -34,7 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
 var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
 
 function createHostImports(ctx) {
-  console.log("[wine-host-imports-build] mm-twips-font-logical-141");
+  console.log("[wine-host-imports-build] mm-twips-font-logical-142");
   var _readStrA = _mu1.readStrA;
   // ctx.getMemory()    -> ArrayBuffer (late-bound)
   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)
@@ -3864,8 +3864,10 @@ function createHostImports(ctx) {
       // Comic Chat sometimes BitBlts twip extents on an MM_TEXT DC (mapMode 0
       // / undefined extents). Prefer scaling as MM_TWIPS@96dpi (÷15) over
       // skipping — skip left PageView blank after Go To / cooked say.
+      // Panel unitWidth can be <<200 twips when layout is still settling;
+      // height alone is enough to recognize a twip blit (e.g. 72×12891).
       if (w > 4096 || bh > 4096) {
-        if (_mm === 0 && w < 50000 && bh < 50000 && (w > 200 || bh > 2000)) {
+        if ((_mm === 0 || _mm === 6) && w < 50000 && bh < 50000 && (w > 40 || bh > 1000)) {
           const tw = Math.max(1, Math.round(w / 15));
           const th = Math.max(1, Math.round(Math.abs(bh) / 15));
           if (!globalThis._ccBltScale) globalThis._ccBltScale = 0;

@@ -1488,6 +1488,7 @@
             "noteActivity",
             "setRoomList",
             "broadcastPresence",
+            "isPresenceRunning",
             "start",
             "stop",
             "announceGoodbye"
@@ -1506,6 +1507,20 @@
             "encryptWithKey",
             "decryptWithKey",
             "newMsgId"
+          ]
+        },
+        {
+          "path": "js/buzz/service.ts",
+          "title": "service",
+          "blurb": "headless Buzz lobby lifecycle shared by the windowed app and the IRC/OSCAR guest proxy.",
+          "exports": [
+            "isBuzzServiceUp",
+            "buzzServiceRefCount",
+            "resolvePeer",
+            "listOnlineRoster",
+            "ensureBuzzService",
+            "releaseBuzzService",
+            "resetBuzzServiceForTests"
           ]
         },
         {
@@ -2218,13 +2233,19 @@
             "CB6_PREFIX_BYTES",
             "IDENTITY_NET_FS",
             "IDENTITY_NET_FS_CODE",
+            "IDENTITY_BUZZ",
+            "IDENTITY_BUZZ_CODE",
+            "pubkeyHexLen",
             "pubkeyToBytes",
             "normalizePubkeyHex",
+            "normalizeIdentityPubkey",
             "isCb6Address",
             "toIpv6",
             "fromIpv6",
             "matches",
-            "pubkeyFromDnsLabel"
+            "pubkeyFromDnsLabel",
+            "pubkeyFromSplitDnsRest",
+            "splitPubkeyDnsLabels"
           ]
         },
         {
@@ -2562,6 +2583,146 @@
             "isSubscribed",
             "subscribe",
             "unsubscribe"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/buzz/proxy",
+      "label": "js/buzz/proxy",
+      "modules": [
+        {
+          "path": "js/buzz/proxy/chat-bridge.ts",
+          "title": "chat-bridge",
+          "blurb": "minimal Buzz room join/send/recv for the guest proxy.",
+          "exports": [
+            "acquireBridge",
+            "sendImToPubkey",
+            "joinBridgeRoom",
+            "leaveBridgeRoom",
+            "sendBridgeChat",
+            "listBridgeRooms"
+          ]
+        },
+        {
+          "path": "js/buzz/proxy/index.ts",
+          "title": "index",
+          "blurb": "Buzz cb6/gateway proxy plugin (IRC + OSCAR).",
+          "exports": [
+            "IRC_PORT",
+            "OSCAR_PORT",
+            "OSCAR_COMPANION_PORTS",
+            "handleConnection",
+            "ensureGatewayBuzzListen",
+            "listDnsNames"
+          ]
+        },
+        {
+          "path": "js/buzz/proxy/nicks.ts",
+          "title": "nicks",
+          "blurb": "map Buzz roster screen names ↔ IRC/OSCAR nicks.",
+          "exports": [
+            "sanitizeNick",
+            "pubkeySuffix",
+            "buildNickMap",
+            "resolveNick",
+            "channelForSlug",
+            "slugFromChannel"
+          ]
+        },
+        {
+          "path": "js/buzz/proxy/oscar-hosts.ts",
+          "title": "oscar-hosts",
+          "blurb": "classic AIM hostnames that must resolve to the vnet gateway (never wan0).",
+          "exports": ["OSCAR_HIJACK_HOSTS", "isOscarHijackName"]
+        }
+      ]
+    },
+    {
+      "id": "js/buzz/proxy/irc",
+      "label": "js/buzz/proxy/irc",
+      "modules": [
+        {
+          "path": "js/buzz/proxy/irc/framing.ts",
+          "title": "framing",
+          "blurb": "IRC line codec over byte streams.",
+          "exports": ["parseIrcLine", "formatIrcLine", "encodeIrcLine", "createLineBuffer"]
+        },
+        {
+          "path": "js/buzz/proxy/irc/session.ts",
+          "title": "session",
+          "blurb": "IRC server facade over the Buzz chat bridge.",
+          "exports": ["handleIrcConnection"]
+        }
+      ]
+    },
+    {
+      "id": "js/buzz/proxy/oscar",
+      "label": "js/buzz/proxy/oscar",
+      "modules": [
+        {
+          "path": "js/buzz/proxy/oscar/auth-store.ts",
+          "title": "auth-store",
+          "blurb": "in-memory OSCAR auth cookies (auth → BOS handoff).",
+          "exports": ["mintCookie", "takeCookie", "resetCookiesForTests"]
+        },
+        {
+          "path": "js/buzz/proxy/oscar/flap.ts",
+          "title": "flap",
+          "blurb": "OSCAR FLAP framing.",
+          "exports": [
+            "FLAP_MARKER",
+            "FLAP_CH_NEW",
+            "FLAP_CH_SNAC",
+            "FLAP_CH_ERROR",
+            "FLAP_CH_CLOSE",
+            "FLAP_CH_KEEPALIVE",
+            "encodeFlap",
+            "createFlapParser"
+          ]
+        },
+        {
+          "path": "js/buzz/proxy/oscar/session.ts",
+          "title": "session",
+          "blurb": "OSCAR auth + BOS facade for classic AIM 4.x/5.x.",
+          "exports": ["handleOscarConnection"]
+        },
+        {
+          "path": "js/buzz/proxy/oscar/snac.ts",
+          "title": "snac",
+          "blurb": "OSCAR SNAC header helpers.",
+          "exports": [
+            "encodeSnac",
+            "decodeSnac",
+            "FG_OSERVICE",
+            "FG_LOCATE",
+            "FG_BUDDY",
+            "FG_ICBM",
+            "FG_INVITE",
+            "FG_ADMIN",
+            "FG_POPUP",
+            "FG_PRIVACY",
+            "FG_USER_LOOKUP",
+            "FG_STATS",
+            "FG_TRANSLATE",
+            "FG_CHAT_NAV",
+            "FG_CHAT",
+            "FG_BUCP"
+          ]
+        },
+        {
+          "path": "js/buzz/proxy/oscar/tlv.ts",
+          "title": "tlv",
+          "blurb": "OSCAR TLV encode/decode.",
+          "exports": [
+            "encodeTlv",
+            "encodeTlvs",
+            "decodeTlvs",
+            "tlvString",
+            "findTlv",
+            "u16be",
+            "u32be",
+            "concatBytes"
           ]
         }
       ]

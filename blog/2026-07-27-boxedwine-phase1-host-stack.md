@@ -79,10 +79,12 @@ The progress dialog hang was a symptom. Two real gaps:
    launch now pull that companion (`companions.ts`). Assembly’s `ShellExecuteA`
    is a no-op success, so the host boots `wordpad.exe` directly; BoxedWine’s
    real Wine chains as on Win98.
-3. **WordPad needs RICHED20.** Not in the PE import table — `LoadLibrary` at
-   runtime. Companions fetch `riched20.dll` into the guest VFS for Assembly;
-   BoxedWine already has it in the Wine prefix. Plus a real `GetCharWidthA`
-   (hash alias → average-width fill) so MFC layout doesn’t fatal.
+3. **WordPad / RichEdit on Assembly.** Loading the real `riched20.dll` was a
+   trap — it demands a pile of unimplemented GDI. `LoadLibrary(riched20)` now
+   returns a fake HMODULE and CreateWindowEx’s existing `"RichEdit*"` → edit
+   shim paints the document. BoxedWine keeps using Wine’s own riched20.
+   Also: `GetCharWidthA`, `GetSystemDefaultLangID`, and a few face/metrics
+   soft-stubs so MFC layout doesn’t fatal before ShowWindow.
 
 ## Phase 2 / 3 without theater
 

@@ -7144,9 +7144,32 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 606: GetTextFaceW — STUB: unimplemented
+  ;; 606: GetTextFaceW(hdc, nCount, lpFaceName) → int — UTF-16 "Arial".
+  ;; GetTextFaceA (missing from the generated table) is soft-stubbed in
+  ;; $handle_fallback with the ANSI form of the same face name.
   (func $handle_GetTextFaceW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $dst i32) (local $n i32)
+    (local.set $n (local.get $arg1))
+    (if (i32.eqz (local.get $arg2))
+      (then
+        (global.set $eax (i32.const 6))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
+    (local.set $dst (call $g2w (local.get $arg2)))
+    (if (i32.gt_s (local.get $n) (i32.const 0))
+      (then (i32.store16 (local.get $dst) (i32.const 0x41)))) ;; A
+    (if (i32.gt_s (local.get $n) (i32.const 1))
+      (then (i32.store16 (i32.add (local.get $dst) (i32.const 2)) (i32.const 0x72)))) ;; r
+    (if (i32.gt_s (local.get $n) (i32.const 2))
+      (then (i32.store16 (i32.add (local.get $dst) (i32.const 4)) (i32.const 0x69)))) ;; i
+    (if (i32.gt_s (local.get $n) (i32.const 3))
+      (then (i32.store16 (i32.add (local.get $dst) (i32.const 6)) (i32.const 0x61)))) ;; a
+    (if (i32.gt_s (local.get $n) (i32.const 4))
+      (then (i32.store16 (i32.add (local.get $dst) (i32.const 8)) (i32.const 0x6c)))) ;; l
+    (if (i32.gt_s (local.get $n) (i32.const 5))
+      (then (i32.store16 (i32.add (local.get $dst) (i32.const 10)) (i32.const 0))))
+    (global.set $eax (i32.const 5))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
   ;; 607: MsgWaitForMultipleObjects(nCount, pHandles, fWaitAll, dwMilliseconds, dwWakeMask) → DWORD

@@ -8,12 +8,10 @@
 
 /** Catalog demo id → remote paths under the wine-assembly demo root. */
 export const DEMO_COMPANION_REMOTES: Record<string, string[]> = {
-  write: ["binaries/win98-apps/wordpad.exe", "binaries/dlls/riched20.dll"],
-  wordpad: ["binaries/dlls/riched20.dll"],
+  write: ["binaries/win98-apps/wordpad.exe"],
 };
 
 /** Guest exe basename (lowercase) → same remotes, for Open… / older installs. */
 export const EXE_COMPANION_REMOTES: Record<string, string[]> = {
-  "write.exe": ["binaries/win98-apps/wordpad.exe", "binaries/dlls/riched20.dll"],
-  "wordpad.exe": ["binaries/dlls/riched20.dll"],
+  "write.exe": ["binaries/win98-apps/wordpad.exe"],
 };

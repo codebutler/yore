@@ -377,8 +377,46 @@
     (call $bsearch_probe)
   )
 
-  ;; fallback: unknown API — crash with full details
+  ;; fallback: unknown API — soft-stubs for a few names missing from the
+  ;; generated hash/dispatch tables (riched20 / WordPad), then crash.
   (func $handle_fallback (param $name_ptr i32) (param $api_id i32)
+    (local $h i32) (local $dst i32) (local $n i32)
+    (local.set $h (call $hash_api_name (local.get $name_ptr)))
+    ;; GetDoubleClickTime() → UINT ms (Win98 default 500). 0-arg stdcall.
+    (if (i32.eq (local.get $h) (i32.const 0x7e49f02b))
+      (then
+        (global.set $eax (i32.const 500))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
+    ;; GetTextFaceA(hdc, nCount, lpFaceName) → int. 3-arg stdcall.
+    ;; arg0/1/2 were preloaded into the dispatch params for known APIs; for
+    ;; fallback we re-read from the guest stack: [esp+4]=hdc, +8=nCount, +12=lp.
+    (if (i32.eq (local.get $h) (i32.const 0x926968d0))
+      (then
+        (local.set $n (call $gl32 (i32.add (global.get $esp) (i32.const 8))))
+        (local.set $dst (call $gl32 (i32.add (global.get $esp) (i32.const 12))))
+        (if (i32.eqz (local.get $dst))
+          (then
+            (global.set $eax (i32.const 6)) ;; chars needed for "Arial"
+            (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+            (return)))
+        (local.set $dst (call $g2w (local.get $dst)))
+        (if (i32.gt_s (local.get $n) (i32.const 0))
+          (then
+            (i32.store8 (local.get $dst) (i32.const 0x41)) ;; A
+            (if (i32.gt_s (local.get $n) (i32.const 1))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 1)) (i32.const 0x72)))) ;; r
+            (if (i32.gt_s (local.get $n) (i32.const 2))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 2)) (i32.const 0x69)))) ;; i
+            (if (i32.gt_s (local.get $n) (i32.const 3))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 3)) (i32.const 0x61)))) ;; a
+            (if (i32.gt_s (local.get $n) (i32.const 4))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 4)) (i32.const 0x6c)))) ;; l
+            (if (i32.gt_s (local.get $n) (i32.const 5))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 5)) (i32.const 0))))))
+        (global.set $eax (i32.const 5))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
     (call $host_log_i32 (local.get $api_id))
     (call $host_crash_unimplemented
       (local.get $name_ptr)

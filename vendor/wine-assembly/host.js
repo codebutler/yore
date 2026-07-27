@@ -729,6 +729,16 @@ class WineAssembly {
       dllName += String.fromCharCode(mem[nameWA + i]);
     }
     const fileName = dllName.split('\\').pop().toLowerCase();
+    // RichEdit: the real riched20.dll pulls dozens of unimplemented GDI APIs
+    // (GetOutlineTextMetricsA, …). CreateWindowEx already treats "RichEdit*"
+    // as the WAT edit-class shim — return a fake HMODULE so MFC's
+    // AfxInitRichEdit succeeds without loading the PE.
+    if (fileName === 'riched20.dll' || fileName === 'riched32.dll') {
+      console.log(`[LoadLibrary] ${fileName} → RichEdit class shim (no PE)`);
+      exports.set_eax && exports.set_eax(0x7a000000);
+      exports.clear_yield && exports.clear_yield();
+      return;
+    }
     const ctx = this._helpCtx;
     let dllBytes = ctx && ctx.readFile ? ctx.readFile(dllName) : null;
 

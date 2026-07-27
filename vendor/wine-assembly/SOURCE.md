@@ -258,6 +258,11 @@ next launch with no rebuild.
   nested comic/member/say panes never mounted. Touches
   `src/09a-handlers.wat`.
 
+- **`zzzzzzzzzzzzz-gdi-mapmode-soft.patch`** (Comic Chat) — soft
+  `SetMapMode` / `GetMapMode` / `Set*ExtEx` / `Get*ExtEx` / `LP↔DP` /
+  `Scale*ExtEx` as MM_TEXT identity so Comic Chat's view paint doesn't
+  `crash_unimplemented`. Touches `src/{01-header,09a-handlers,09a4-handlers-gdi}.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

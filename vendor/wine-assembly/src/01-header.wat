@@ -959,6 +959,13 @@
   (global $capture_hwnd (mut i32) (i32.const 0))      ;; hwnd that has mouse capture (SetCapture/ReleaseCapture)
   (global $cursor_count (mut i32) (i32.const 0))      ;; ShowCursor display count (>=0 = visible)
   (global $current_cursor (mut i32) (i32.const 0x67F00)) ;; HCURSOR last set by SetCursor (default IDC_ARROW)
+  ;; Soft GDI mapping state (MM_TEXT identity). Real anisotropic transform TBD;
+  ;; Comic Chat needs SetMapMode/ExtEx to not crash_unimplemented during paint.
+  (global $gdi_map_mode (mut i32) (i32.const 1))       ;; MM_TEXT
+  (global $gdi_window_ext_x (mut i32) (i32.const 1))
+  (global $gdi_window_ext_y (mut i32) (i32.const 1))
+  (global $gdi_viewport_ext_x (mut i32) (i32.const 1))
+  (global $gdi_viewport_ext_y (mut i32) (i32.const 1))
   (global $win_ini_name_ptr i32 (i32.const 0x100))   ;; WASM ptr to "win.ini\0" string constant
   (global $main_hwnd    (mut i32) (i32.const 0))    ;; Main window handle
   (global $next_hwnd    (mut i32) (i32.const 0x10001)) ;; HWND allocator

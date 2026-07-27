@@ -310,19 +310,34 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
-  ;; 175: SetMapMode — STUB: unimplemented
+  ;; 175: SetMapMode(hdc, iMode) → previous mode.
+  ;; Soft MM_TEXT identity: we don't transform GDI coords yet, but Comic Chat
+  ;; (and MFC CDC) call this during view paint — crashing here tore down the
+  ;; session after CreateView finally succeeded.
   (func $handle_SetMapMode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $prev i32)
+    (local.set $prev (global.get $gdi_map_mode))
+    (global.set $gdi_map_mode (local.get $arg1))
+    (global.set $eax (local.get $prev))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 176: SetWindowExtEx — STUB: unimplemented
+  ;; 176: SetWindowExtEx(hdc, x, y, lpSize) → BOOL
   (func $handle_SetWindowExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (if (local.get $arg3)
+      (then
+        (call $gs32 (local.get $arg3) (global.get $gdi_window_ext_x))
+        (call $gs32 (i32.add (local.get $arg3) (i32.const 4)) (global.get $gdi_window_ext_y))))
+    (global.set $gdi_window_ext_x (local.get $arg1))
+    (global.set $gdi_window_ext_y (local.get $arg2))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
-  ;; 177: LPtoDP — STUB: unimplemented
+  ;; 177: LPtoDP(hdc, lpPoints, nCount) → BOOL. Identity under MM_TEXT.
   (func $handle_LPtoDP (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
   ;; 178: StartDocA — STUB: unimplemented

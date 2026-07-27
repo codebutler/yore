@@ -3145,9 +3145,16 @@
     (call $modal_begin (local.get $dlg) (i32.const 8))
   )
 
-  ;; 249: SetViewportExtEx — STUB: unimplemented
+  ;; 249: SetViewportExtEx(hdc, x, y, lpSize) → BOOL
   (func $handle_SetViewportExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (if (local.get $arg3)
+      (then
+        (call $gs32 (local.get $arg3) (global.get $gdi_viewport_ext_x))
+        (call $gs32 (i32.add (local.get $arg3) (i32.const 4)) (global.get $gdi_viewport_ext_y))))
+    (global.set $gdi_viewport_ext_x (local.get $arg1))
+    (global.set $gdi_viewport_ext_y (local.get $arg2))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
   ;; 250: lstrcmpiA
@@ -6923,9 +6930,10 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 554: DPtoLP — STUB: unimplemented
+  ;; 554: DPtoLP(hdc, lpPoints, nCount) → BOOL. Identity under MM_TEXT.
   (func $handle_DPtoLP (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
   ;; 555: CombineRgn — call host to merge region objects
@@ -6944,9 +6952,10 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
   )
 
-  ;; 557: GetMapMode — STUB: unimplemented
+  ;; 557: GetMapMode(hdc) → int
   (func $handle_GetMapMode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (global.get $gdi_map_mode))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 558: CreateDIBPatternBrushPt — STUB: unimplemented
@@ -7141,14 +7150,16 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 589: ScaleWindowExtEx — STUB: unimplemented
+  ;; 589: ScaleWindowExtEx — soft-accept (extents unchanged); 6 args stdcall
   (func $handle_ScaleWindowExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
   )
 
-  ;; 590: ScaleViewportExtEx — STUB: unimplemented
+  ;; 590: ScaleViewportExtEx — soft-accept; 6 args stdcall
   (func $handle_ScaleViewportExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
   )
 
   ;; 591: OffsetViewportOrgEx(hdc, dx, dy, lpPoint) → BOOL
@@ -7180,9 +7191,14 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)
   )
 
-  ;; 593: GetViewportExtEx — STUB: unimplemented
+  ;; 593: GetViewportExtEx(hdc, lpSize) → BOOL
   (func $handle_GetViewportExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (if (local.get $arg1)
+      (then
+        (call $gs32 (local.get $arg1) (global.get $gdi_viewport_ext_x))
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (global.get $gdi_viewport_ext_y))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; 594: GetROP2 — STUB: unimplemented
@@ -7190,9 +7206,14 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 595: GetWindowExtEx — STUB: unimplemented
+  ;; 595: GetWindowExtEx(hdc, lpSize) → BOOL
   (func $handle_GetWindowExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (if (local.get $arg1)
+      (then
+        (call $gs32 (local.get $arg1) (global.get $gdi_window_ext_x))
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (global.get $gdi_window_ext_y))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; GetTextAlign(hdc) — return current alignment flags.

@@ -21,6 +21,14 @@ import {
   type NickEntry,
 } from "../nicks.ts";
 import { parseIrcLine, encodeIrcLine, createLineBuffer } from "./framing.ts";
+import {
+  ircChannelJoin,
+  ircChannelPart,
+  ircChannelNicks,
+  ircChannelPrivmsg,
+  ircChannelAnnounceJoin,
+  type IrcChannelMember,
+} from "./channels.ts";
 
 const SERVER = "buzz.internal";
 
@@ -88,6 +96,13 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     },
   };
 
+  const member: IrcChannelMember = {
+    get nick() {
+      return nick || "guest";
+    },
+    write,
+  };
+
   const joinChannel = async (slug: string): Promise<boolean> => {
     if (!slug || joined.has(slug)) return joined.has(slug);
     const ok = await joinBridgeRoom(slug, handlers);
@@ -96,15 +111,17 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       return false;
     }
     joined.add(slug);
+    ircChannelJoin(slug, member);
     const chan = channelForSlug(slug);
     write("JOIN", [chan], `${nick}!${user || nick}@${SERVER}`);
     numeric("332", [chan, "Buzz room #" + slug]);
     refreshNicks();
-    const names = [nick, ...nickMap.values()].map((n) =>
-      typeof n === "string" ? n : n.nick,
-    );
+    const ircNicks = ircChannelNicks(slug);
+    const rosterNicks = [...nickMap.values()].map((n) => n.nick);
+    const names = [...new Set([nick, ...ircNicks, ...rosterNicks])];
     numeric("353", ["=", chan, names.join(" ")]);
     numeric("366", [chan, "End of /NAMES list."]);
+    ircChannelAnnounceJoin(slug, member);
     return true;
   };
 
@@ -181,6 +198,9 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
             break;
           }
           if (!joined.has(slug)) await joinChannel(slug);
+          // Fan-out to other IRC clients on this host (shared identity would
+          // otherwise hide the message via the bridge self-echo filter).
+          ircChannelPrivmsg(slug, member, text, action);
           await sendBridgeChat(slug, text, { action });
         } else {
           if (!registered) break;
@@ -205,6 +225,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       }
       case "PART": {
         const slug = slugFromChannel(msg.params[0] || "");
+        ircChannelPart(slug, member);
         await leaveBridgeRoom(slug, handlers);
         joined.delete(slug);
         write("PART", [channelForSlug(slug)], `${nick}!${user || nick}@${SERVER}`);
@@ -223,7 +244,15 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       case "NAMES": {
         const chan = msg.params[0] || "";
         refreshNicks();
-        numeric("353", ["=", chan, [nick, ...[...nickMap.values()].map((e) => e.nick)].join(" ")]);
+        const slug = slugFromChannel(chan);
+        const names = [
+          ...new Set([
+            nick,
+            ...ircChannelNicks(slug),
+            ...[...nickMap.values()].map((e) => e.nick),
+          ]),
+        ];
+        numeric("353", ["=", chan, names.join(" ")]);
         numeric("366", [chan || "*", "End of /NAMES list."]);
         break;
       }
@@ -261,7 +290,10 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   surface.onData((chunk) => lineBuf.push(chunk));
   surface.onClose(() => {
     dbg("closed", nick);
-    for (const slug of joined) void leaveBridgeRoom(slug, handlers);
+    for (const slug of joined) {
+      ircChannelPart(slug, member);
+      void leaveBridgeRoom(slug, handlers);
+    }
     joined.clear();
     release?.();
     release = null;

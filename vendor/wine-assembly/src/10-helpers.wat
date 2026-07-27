@@ -39,9 +39,14 @@
       (then (i32.add (local.get $addr) (global.get $fs_base)))
       (else (local.get $addr))))
 
+  ;; Cap at 4096 — a missing NUL in an IAT name (or guest string) used to
+  ;; spin forever inside API dispatch, which runs outside the x86 step
+  ;; counter so $wnd_send_message never yielded (Comic Chat OnDraw wedge
+  ;; after RealizePalette with zero paint-chunks).
   (func $strlen (param $ptr i32) (result i32)
     (local $i i32)
     (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $i) (i32.const 4096)))
       (br_if $d (i32.eqz (i32.load8_u (i32.add (local.get $ptr) (local.get $i)))))
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $l)))
     (local.get $i))
@@ -52,6 +57,7 @@
   (func $strlen_w (param $ptr i32) (result i32)
     (local $i i32)
     (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $i) (i32.const 4096)))
       (br_if $d (i32.eqz (i32.load16_u (i32.add (local.get $ptr) (i32.mul (local.get $i) (i32.const 2))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $l)))
     (local.get $i))

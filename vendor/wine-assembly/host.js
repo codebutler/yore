@@ -115,11 +115,19 @@ class WineAssembly {
 
     // --- Browser-specific overrides ---
     h.log = (ptr, len) => {
+      // Guest memory is a SharedArrayBuffer (threads); TextDecoder rejects a
+      // shared-backed view — copy first (same fix as winsock cstr / draw_text).
+      const bytes = new Uint8Array(self.memory.buffer).slice(ptr, ptr + (len || 0));
+      const text = new TextDecoder().decode(bytes);
+      // Comic Chat: after CreateRetainedPanel DIB, pin the next IAT entries —
+      // OnDraw can wedge inside a host import with no further yields.
+      if (globalThis._ccDibDoneAt) {
+        if (!globalThis._ccPostDibApi) globalThis._ccPostDibApi = 0;
+        if (globalThis._ccPostDibApi < 200 && text && text.length > 1) {
+          console.log('[wine-post-dib-api]', globalThis._ccPostDibApi++, text);
+        }
+      }
       if (self.verbose) {
-        // Guest memory is a SharedArrayBuffer (threads); TextDecoder rejects a
-        // shared-backed view — copy first (same fix as winsock cstr / draw_text).
-        const bytes = new Uint8Array(self.memory.buffer).slice(ptr, ptr + len);
-        const text = new TextDecoder().decode(bytes);
         console.log('[wine-asm]', text);
         self.logToUI('[wine-asm] ' + text);
       }
@@ -128,10 +136,14 @@ class WineAssembly {
       const v = val >>> 0;
       // Always surface ExitProcess-park + EndDialog + DoModal-handoff markers.
       // Also C0DE/57C0 api-id markers and small ordinals from ORD path.
+      // 0xE217**** = Comic Chat / soft-hold diagnostics (DIV0, decode-cap,
+      // prefix-cap, FD notify, …). Always surface — OnDraw wedges otherwise
+      // look like silence after RealizePalette.
       if (v === 0xE2170029 || v === 0xE2170114 || v === 0xE2170115 || v === 0xE2170111
           || v === 0xE2170116 || v === 0xE2170117
           || v === 0xE2170118 || v === 0xE2170119 || v === 0xE217011A
           || v === 0xE217011C || v === 0xE217011D
+          || (v >>> 16) === 0xE217
           || (v >>> 16) === 0xC0DE || (v >>> 16) === 0x57C0
           || v < 200 || self.verbose) {
         console.log('[wine-asm] i32:', '0x' + v.toString(16), v);

@@ -34,7 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
 var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
 
 function createHostImports(ctx) {
-  console.log("[wine-host-imports-build] mm-twips-font-logical-148");
+  console.log("[wine-host-imports-build] mm-twips-font-logical-158");
   var _readStrA = _mu1.readStrA;
   // ctx.getMemory()    -> ArrayBuffer (late-bound)
   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)
@@ -2277,6 +2277,27 @@ function createHostImports(ctx) {
     yield: (reason) => {
       // Chunked $wnd_send_message calls this between nested $run slices so a
       // heavy PageView OnDraw doesn't starve the shell freeze watchdog.
+      if ((reason | 0) === 0xF41E) {
+        if (!globalThis._ccPaintChunks) globalThis._ccPaintChunks = 0;
+        globalThis._ccPaintChunks++;
+        const afterDib = globalThis._ccAfterDib && (Date.now() - globalThis._ccAfterDib < 60000);
+        if (
+          globalThis._ccPaintChunks === 1 ||
+          globalThis._ccPaintChunks % 500 === 0 ||
+          (afterDib && globalThis._ccPostDibYields < 40)
+        ) {
+          if (afterDib) globalThis._ccPostDibYields = (globalThis._ccPostDibYields || 0) + 1;
+          let eip = 0;
+          try { eip = ctx.exports?.get_eip?.() >>> 0; } catch { /* */ }
+          console.log(
+            '[wine-paint-chunk]',
+            globalThis._ccPaintChunks,
+            'eip',
+            eip.toString(16),
+            afterDib ? 'post-dib' : '',
+          );
+        }
+      }
       if (typeof ctx.onYield === "function") {
         try {
           ctx.onYield(reason | 0);
@@ -2984,6 +3005,11 @@ function createHostImports(ctx) {
     gdi_create_compat_dc: (hdcSrc) => {
       const h = _gdiAlloc({ type: 'dc' });
       const src = _getDcState(hdcSrc);
+      if (!globalThis._ccCompatLog) globalThis._ccCompatLog = 0;
+      if (globalThis._ccCompatLog++ < 24) {
+        console.log('[wine-compat-dc]', 'from', (hdcSrc >>> 0).toString(16), '→', (h >>> 0).toString(16),
+          'mode', src && (src.mapMode | 0));
+      }
       // Copy map mode + extents so Comic Chat CreateCompatibleDC memDCs
       // under MM_TWIPS keep LP↔DP (panels blit with negative height).
       _dcState[h] = {
@@ -3109,48 +3135,75 @@ function createHostImports(ctx) {
       // Comic Chat CreateRetainedPanel — always log size (trace.gdi is off).
       // Cap runaway extents before OffscreenCanvas / pixel alloc can wedge.
       if (!globalThis._ccDibLog) globalThis._ccDibLog = 0;
-      if (globalThis._ccDibLog++ < 16) {
+      const dibN = globalThis._ccDibLog++;
+      if (dibN < 16) {
         console.log('[wine-dib]', w, 'x', h, bpp + 'bpp');
       }
-      if (w > 4096 || h > 4096) {
-        console.warn('[wine-dib] clamp huge', w, 'x', h, '→', Math.min(w, 4096), 'x', Math.min(h, 4096));
-        w = Math.min(w, 4096);
-        h = Math.min(h, 4096);
+      // Mark that CreateRetainedPanel reached host; next host call pins hang site.
+      globalThis._ccAfterDib = Date.now();
+      try {
+        if (w > 4096 || h > 4096) {
+          console.warn('[wine-dib] clamp huge', w, 'x', h, '→', Math.min(w, 4096), 'x', Math.min(h, 4096));
+          w = Math.min(w, 4096);
+          h = Math.min(h, 4096);
+        }
+        // Read palette from BITMAPINFO (header + color table) for paletted formats
+        const dv = new DataView(ctx.getMemory());
+        const mem = new Uint8Array(ctx.getMemory());
+        const biSize = dv.getInt32(lpbmiWa, true);
+        const biHeight = dv.getInt32(lpbmiWa + 8, true);
+        const bottomUp = biHeight >= 0;
+        const clrUsed = dv.getUint32(lpbmiWa + 32, true);
+        // 32bpp CreateRetainedPanel still sets biClrUsed=256 — fine. Cap runaway.
+        let numColors = clrUsed || (bpp <= 8 ? (1 << bpp) : 0);
+        if (numColors > 256) numColors = 256;
+        if (bpp > 8 && clrUsed > 256) numColors = 0;
+        const palette = [];
+        for (let i = 0; i < numColors; i++) {
+          const off = lpbmiWa + biSize + i * 4;
+          palette.push([mem[off + 2], mem[off + 1], mem[off]]); // BGR → RGB
+        }
+        if (dibN < 16) console.log('[wine-dib] palette', numColors, 'biSize', biSize, 'clr', clrUsed);
+        // Defer OffscreenCanvas — some worker/SwiftShader paths wedge on
+        // synchronous canvas alloc under nested send_message. BitBlt path
+        // creates the canvas lazily via _getDrawTarget.
+        const canvas = null;
+        // Record initial (zero) hash so the first blit-time sync becomes a no-op when the
+        // guest never wrote directly — GDI draws into the DC can't be wiped by a resync.
+        const rowBytes = ((w * bpp + 31) >> 5) << 2;
+        const totalBytes = rowBytes * h;
+        const step = Math.max(1, (totalBytes / 256) | 0);
+        let initHash = 0 | 0;
+        for (let off = 0; off < totalBytes; off += step) {
+          initHash = (Math.imul(initHash, 31) + mem[(lpBitsWa + off) >>> 0]) | 0;
+        }
+        const hBmp = _gdiAlloc({
+          type: 'bitmap', w, h, bpp,
+          pixels: new Uint8Array(w * h * 4),
+          canvas,
+          dibSection: true,
+          lpBitsWa: lpBitsWa >>> 0,
+          palette,
+          bottomUp,
+          _syncedOnce: true,
+          _lastSyncHash: initHash,
+        });
+        if (dibN < 16) console.log('[wine-dib] done', (hBmp >>> 0).toString(16), w, 'x', h);
+        return hBmp;
+      } catch (e) {
+        console.error('[wine-dib] FAILED', e && e.message ? e.message : e);
+        return _gdiAlloc({
+          type: 'bitmap', w: Math.max(w, 1), h: Math.max(h, 1), bpp: bpp || 32,
+          pixels: new Uint8Array(4),
+          canvas: null,
+          dibSection: true,
+          lpBitsWa: lpBitsWa >>> 0,
+          palette: [],
+          bottomUp: true,
+          _syncedOnce: true,
+          _lastSyncHash: 0,
+        });
       }
-      // Read palette from BITMAPINFO (header + color table) for paletted formats
-      const dv = new DataView(ctx.getMemory());
-      const mem = new Uint8Array(ctx.getMemory());
-      const biSize = dv.getInt32(lpbmiWa, true);
-      const biHeight = dv.getInt32(lpbmiWa + 8, true);
-      const bottomUp = biHeight >= 0;
-      const clrUsed = dv.getUint32(lpbmiWa + 32, true);
-      const numColors = clrUsed || (bpp <= 8 ? (1 << bpp) : 0);
-      const palette = [];
-      for (let i = 0; i < numColors; i++) {
-        const off = lpbmiWa + biSize + i * 4;
-        palette.push([mem[off + 2], mem[off + 1], mem[off]]); // BGR → RGB
-      }
-      const canvas = _createOffscreen(w, h);
-      // Record initial (zero) hash so the first blit-time sync becomes a no-op when the
-      // guest never wrote directly — GDI draws into the DC can't be wiped by a resync.
-      const rowBytes = ((w * bpp + 31) >> 5) << 2;
-      const totalBytes = rowBytes * h;
-      const step = Math.max(1, (totalBytes / 256) | 0);
-      let initHash = 0 | 0;
-      for (let off = 0; off < totalBytes; off += step) {
-        initHash = (Math.imul(initHash, 31) + mem[(lpBitsWa + off) >>> 0]) | 0;
-      }
-      return _gdiAlloc({
-        type: 'bitmap', w, h, bpp,
-        pixels: new Uint8Array(w * h * 4),
-        canvas,
-        dibSection: true,
-        lpBitsWa: lpBitsWa >>> 0,
-        palette,
-        bottomUp,
-        _syncedOnce: true,
-        _lastSyncHash: initHash,
-      });
     },
     gdi_create_dib_bitmap: (lpbmiWa, lpbInitWa, fdwInit) => {
       const mem = new Uint8Array(ctx.getMemory());
@@ -3293,7 +3346,14 @@ function createHostImports(ctx) {
       if (obj) {
         if (obj.type === 'pen') { prev = dc.selectedPen || 0x30023; dc.selectedPen = hObj; dc.penColor = obj.color; dc.penWidth = obj.width || 1; }
         else if (obj.type === 'brush') { prev = dc.selectedBrush || 0x30010; dc.selectedBrush = hObj; dc.brushColor = obj.color; }
-        else if (obj.type === 'bitmap') { prev = dc.selectedBitmap || 0x30007; dc.selectedBitmap = hObj; }
+        else if (obj.type === 'bitmap') {
+          prev = dc.selectedBitmap || 0x30007; dc.selectedBitmap = hObj;
+          if (!globalThis._ccSelBmpLog) globalThis._ccSelBmpLog = 0;
+          if (globalThis._ccSelBmpLog++ < 24) {
+            console.log('[wine-sel-bmp]', 'hdc', (hdc >>> 0).toString(16), 'bmp', (hObj >>> 0).toString(16),
+              obj.w, 'x', obj.h, obj.dibSection ? 'dib' : 'bmp');
+          }
+        }
         else if (obj.type === 'font') { prev = dc.selectedFont || 0x3001d; dc.selectedFont = hObj; }
       }
       return prev;
@@ -5929,6 +5989,35 @@ function createHostImports(ctx) {
     }
     return 0;
   };
+
+  // Comic Chat: after CreateRetainedPanel's CreateDIBSection, log API names
+  // (via host.log from the IAT dispatcher) so a wedged OnDraw pins the call.
+  {
+    let _postDibLeft = 0;
+    const _logOrig = host.log;
+    host.log = function (ptr, len) {
+      if (globalThis._ccDibDoneAt && _postDibLeft < 60) {
+        try {
+          const name = readStr(ptr, len || 64);
+          if (name && name.length > 1) {
+            console.log('[wine-post-dib-api]', _postDibLeft, name);
+            _postDibLeft++;
+          }
+        } catch { /* */ }
+      }
+      return _logOrig && _logOrig.apply(this, arguments);
+    };
+    const _dibOrig = host.gdi_create_dib_section;
+    if (typeof _dibOrig === 'function') {
+      host.gdi_create_dib_section = function (...args) {
+        const r = _dibOrig.apply(this, args);
+        globalThis._ccDibDoneAt = Date.now();
+        _postDibLeft = 0;
+        console.log('[wine-post-dib] armed');
+        return r;
+      };
+    }
+  }
 
   return { host, readStr, gdi: { _gdiObjects, _dcState, _gdiAlloc, _getDC, _getClientOrigin, handleBox: _handleBox, _dcTable, dcHandleBox: _dcHandleBox, presentBestDxOffscreen: _presentBestDxOffscreen } };
 }

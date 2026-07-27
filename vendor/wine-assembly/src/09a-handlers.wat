@@ -1309,6 +1309,9 @@
   ;; 86: GetDeviceCaps
   (func $handle_GetDeviceCaps (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $screen i32)
+    ;; Default 96 DPI — Comic Chat CreateRetainedPanel does
+    ;; ceil(unitWidth/1440*LOGPIXELSX); an unset EAX (0) made 1×1 DIBs.
+    (global.set $eax (i32.const 96))
     ;; Return reasonable defaults for common caps
     ;; HORZRES=8, VERTRES=10, LOGPIXELSX=88, LOGPIXELSY=90
     (if (i32.or (i32.eq (local.get $arg1) (i32.const 8)) (i32.eq (local.get $arg1) (i32.const 10)))
@@ -4529,6 +4532,11 @@
   (func $handle_SelectPalette (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $prev i32) (local $idx i32)
     (local.set $prev (global.get $selected_palette))
+    ;; Comic Chat OnDraw: `if (oldPal = SelectPalette(...)) RealizePalette()`.
+    ;; A 0 prev skipped Realize and left palette mapping inert. Return a stock
+    ;; palette handle when nothing was selected yet.
+    (if (i32.eqz (local.get $prev))
+      (then (local.set $prev (i32.const 0x000A0001))))
     (global.set $selected_palette (local.get $arg1))
     (local.set $idx (i32.sub (local.get $arg1) (i32.const 0x000A0001)))
     (if (i32.and (i32.ge_s (local.get $idx) (i32.const 0)) (i32.lt_u (local.get $idx) (i32.const 4)))
@@ -5679,6 +5687,16 @@
     (local.set $h (call $gl32 (i32.add (local.get $arg1) (i32.const 8))))
     (if (i32.lt_s (local.get $h) (i32.const 0))
       (then (local.set $h (i32.sub (i32.const 0) (local.get $h)))))
+    ;; Comic Chat CreateRetainedPanel: min panel is ~154² at 96dpi (2300 twips).
+    ;; A 0/1 extent (bad LOGPIXELS or unset unitWidth) left blank PageViews.
+    (if (i32.lt_s (local.get $w) (i32.const 32))
+      (then
+        (local.set $w (i32.const 160))
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (local.get $w))))
+    (if (i32.lt_s (local.get $h) (i32.const 32))
+      (then
+        (local.set $h (i32.const 160))
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 8)) (local.get $h))))
     (local.set $bpp (i32.and (i32.shr_u (call $gl32 (i32.add (local.get $arg1) (i32.const 12))) (i32.const 16)) (i32.const 0xFFFF)))
     ;; size = width * height * bytes_per_pixel
     (local.set $size (i32.mul (i32.mul (local.get $w) (local.get $h))

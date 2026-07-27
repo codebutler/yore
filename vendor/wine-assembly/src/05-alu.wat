@@ -764,12 +764,22 @@
     ;; CF=OF=1 if result doesn't fit in 32-bit signed (edx != sign-extend of eax)
     (call $set_flags_mul (i32.ne (global.get $edx) (i32.shr_s (global.get $eax) (i32.const 31))))
     (return_call $next))
+  ;; Comic Chat PageView OnDraw: SetScrollSizes(1,1) → LPtoDP 0×0 → UpdateBars
+  ;; IDIV0. Soft-hold SEH park aborts mid-paint before BitBlt; return 0/0 instead
+  ;; so OnDraw can finish (panel BitBlt mode 6). Never raise from here — the
+  ;; caller always `return_call $next`, which would clobber a parked EIP.
+  (func $soft_div0
+    (call $host_log_i32 (i32.const 0xE21700D0)) ;; soft DIV0
+    (call $host_log_i32 (global.get $eip))
+    (global.set $eax (i32.const 0))
+    (global.set $edx (i32.const 0)))
   (func $th_div32 (param $op i32)
     (local $divisor i64) (local $dividend i64) (local $quotient i64)
     (local.set $divisor (i64.extend_i32_u (call $get_reg (local.get $op))))
     (local.set $dividend (i64.or (i64.extend_i32_u (global.get $eax))
       (i64.shl (i64.extend_i32_u (global.get $edx)) (i64.const 32))))
-    (if (i64.eqz (local.get $divisor)) (then (call $raise_exception (i32.const 0xC0000094)) (return)))
+    (if (i64.eqz (local.get $divisor))
+      (then (call $soft_div0) (return_call $next)))
     (local.set $quotient (i64.div_u (local.get $dividend) (local.get $divisor)))
     ;; #DE if quotient doesn't fit in unsigned 32-bit
     (if (i64.gt_u (local.get $quotient) (i64.const 0xFFFFFFFF))
@@ -782,7 +792,8 @@
     (local.set $divisor (i64.extend_i32_s (call $get_reg (local.get $op))))
     (local.set $dividend (i64.or (i64.extend_i32_u (global.get $eax))
       (i64.shl (i64.extend_i32_u (global.get $edx)) (i64.const 32))))
-    (if (i64.eqz (local.get $divisor)) (then (call $raise_exception (i32.const 0xC0000094)) (return)))
+    (if (i64.eqz (local.get $divisor))
+      (then (call $soft_div0) (return_call $next)))
     (local.set $quotient (i64.div_s (local.get $dividend) (local.get $divisor)))
     ;; #DE if quotient doesn't fit in signed 32-bit range
     (if (i32.or (i64.gt_s (local.get $quotient) (i64.const 0x7FFFFFFF))
@@ -816,7 +827,8 @@
     (local.set $dividend (i64.extend_i32_u (i32.or
       (i32.shl (i32.and (global.get $edx) (i32.const 0xFFFF)) (i32.const 16))
       (i32.and (global.get $eax) (i32.const 0xFFFF)))))
-    (if (i64.eqz (local.get $divisor)) (then (call $raise_exception (i32.const 0xC0000094)) (return)))
+    (if (i64.eqz (local.get $divisor))
+      (then (call $soft_div0) (return_call $next)))
     (local.set $quotient (i64.div_u (local.get $dividend) (local.get $divisor)))
     (if (i64.gt_u (local.get $quotient) (i64.const 0xFFFF))
       (then (call $raise_exception (i32.const 0xC0000094)) (return)))
@@ -830,7 +842,8 @@
     (local.set $dividend (i64.extend_i32_s (i32.or
       (i32.shl (i32.and (global.get $edx) (i32.const 0xFFFF)) (i32.const 16))
       (i32.and (global.get $eax) (i32.const 0xFFFF)))))
-    (if (i64.eqz (local.get $divisor)) (then (call $raise_exception (i32.const 0xC0000094)) (return)))
+    (if (i64.eqz (local.get $divisor))
+      (then (call $soft_div0) (return_call $next)))
     (local.set $quotient (i64.div_s (local.get $dividend) (local.get $divisor)))
     (if (i32.or (i64.gt_s (local.get $quotient) (i64.const 32767))
                (i64.lt_s (local.get $quotient) (i64.const -32768)))

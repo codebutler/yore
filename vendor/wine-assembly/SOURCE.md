@@ -458,6 +458,19 @@ next launch with no rebuild.
   unitWidth. Touches `host.js`, `lib/host-imports.js`.
 
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-dib-defer-canvas.patch`** (Comic Chat) —
+  Defer OffscreenCanvas in `CreateDIBSection` (lazy via `_getDrawTarget`) so
+  nested `send_message` OnDraw cannot wedge on SwiftShader canvas alloc; log
+  post-DIB IAT names + paint-chunk EIPs; always surface `0xE217****` markers.
+  Touches `lib/host-imports.js`, `host.js`.
+
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-ondraw-unwedge.patch`** (Comic Chat) —
+  Unwedge PageView OnDraw after CreateRetainedPanel: soft-DIV0 (UpdateBars
+  IDIV0 under soft-hold), strlen/wcslen 4096 cap, decode_block insn+prefix
+  caps (`$th_block_end`), SelectPalette non-zero prev so RealizePalette runs,
+  GetDeviceCaps default 96 DPI + CreateDIBSection min 160². Touches
+  `src/05-alu.wat`, `07-decoder.wat`, `09a-handlers.wat`, `10-helpers.wat`.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-dib-min-retained.patch`** (Comic Chat) —
   Default `GetDeviceCaps` to 96 DPI (unset EAX made LOGPIXELS read as 0) and
   bump tiny `CreateDIBSection` extents to 160² so CreateRetainedPanel cannot

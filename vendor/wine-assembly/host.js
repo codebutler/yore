@@ -919,14 +919,18 @@ class WineAssembly {
                 try {
                   const later = self.renderer
                     ? Object.values(self.renderer.windows) : [];
-                  const view = later.find(
-                    (w) => w && w.isChild && /AfxFrameOrView/i.test(w.className || ''));
-                  if (view) {
-                    ex.post_message_q(view.hwnd >>> 0, 0x401, 0, 0);
-                    console.log('[wine] soft-hold posted WM_LOGINDLG to hwnd', view.hwnd >>> 0);
-                  } else {
-                    console.log('[wine] soft-hold: no AfxFrameOrView for WM_LOGINDLG');
+                  // PageView/TextView handle WM_LOGINDLG; the outer ChatView
+                  // splitter is also AfxFrameOrView and ignores it. Post to
+                  // every child — ChatView no-ops; DialogBoxParamA purges
+                  // duplicate 0x401s when DoModal starts.
+                  let n = 0;
+                  for (const w of later) {
+                    if (!w || !w.isChild) continue;
+                    if (!/AfxFrameOrView/i.test(w.className || '')) continue;
+                    ex.post_message_q(w.hwnd >>> 0, 0x401, 0, 0);
+                    n++;
                   }
+                  console.log('[wine] soft-hold posted WM_LOGINDLG to', n, 'views');
                 } catch (e) {
                   console.log('[wine] soft-hold login post err', e && e.message);
                 }

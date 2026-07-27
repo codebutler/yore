@@ -315,7 +315,13 @@ next launch with no rebuild.
   when a modal pump is live, hand CACA0029 off to `$dlg_loop_thunk`, and
   set `$handler_set_eip` on park re-entry. Touches
   `src/{09b-dispatch,09c3-controls}.wat`. Companion: post `WM_LOGINDLG`
-  to one AfxFrameOrView only (`host.js`).
+  to every AfxFrameOrView child; DialogBoxParamA purges duplicates (`host.js`).
+
+- **`zzzzzzzzzzzzzzzzzzzzzz-purge-logindlg.patch`** (Comic Chat) — when
+  `DialogBoxParamA` starts, purge queued `WM_LOGINDLG` (`0x401`) so soft-hold
+  posting to every AfxFrameOrView doesn't open a second Connect after the
+  first modal returns. Adds `$post_queue_purge_msg`. Touches
+  `src/09a-handlers.wat`.
 
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`

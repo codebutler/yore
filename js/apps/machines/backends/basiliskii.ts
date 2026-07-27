@@ -19,6 +19,7 @@ const ENGINE_URL = new URL("../../../../vendor/basiliskii/BasiliskII.mjs", impor
 interface BasiliskConfig {
   rom: string;
   disk: string;
+  infiniteHd?: string;
   ramsize: number;
   screen: [number, number];
 }
@@ -66,12 +67,21 @@ export const basiliskiiBackend: Backend = {
         diskBytes = await bytesOf(config.disk);
       }
 
+      const extraDisks: Array<{ name: string; bytes: Uint8Array }> = [];
+      if (config.infiniteHd) {
+        extraDisks.push({
+          name: "/Infinite HD",
+          bytes: await bytesOf(config.infiniteHd),
+        });
+      }
+
       const activity = createActivityEmitter();
       const engine = await startBasiliskEngine({
         engineUrl: ENGINE_URL,
         canvas: cv.raw as HTMLCanvasElement,
         romBytes,
         diskBytes,
+        extraDisks,
         ramsize: config.ramsize,
         screenW: sw,
         screenH: sh,

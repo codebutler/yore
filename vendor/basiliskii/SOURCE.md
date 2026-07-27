@@ -12,6 +12,7 @@ backend. The engine runs **off the main thread** in a Web Worker via
 | `BasiliskII.wasm` | Built engine (sha256 `0be9b5ba1179b65d9d1bd30b3cc35ee56daf6713ba1353048c03229f641680bb`, ~1.7 MB) | Same Infinite Mac pin |
 | `Quadra-650.rom` | Quadra 650 ROM, 1048576 B (sha256 `05ad753fb594e656cf078023ec189e09e2a7655a780de993b75b8c51ed6b09ca`) | Infinite Mac `src/Data/Quadra-650.rom` |
 | `System-7.5.HD.dsk` | Bootable System 7.5 HD, 41943040 B (sha256 `b0bf55891e10c0c31c7457bcb7127582572a12f9800a7d31b4c9037e93828c0e`) | Infinite Mac `Images/System 7.5 HD.dsk` |
+| `Infinite-HD.dsk` | Stub library volume, 5242880 B (sha256 `8dfbe3d74985296d1a9cc24836b7681d3e999ff5d57f48a21c964d3b27e99b45`) | Infinite Mac `Images/Infinite HD.dsk` — satisfies the desktop alias on System 7.5 |
 | `build.sh` | Rebuild recipe from `mihaip/macemu` (`infinite-mac-kanjitalk755`) | See below |
 
 Engine C++ source pin: `mihaip/macemu` @ `b8f4eb889d507551b57090c48f41c8de1db73ed8`

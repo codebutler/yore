@@ -32,6 +32,7 @@ export async function startBasiliskEngine({
   canvas,
   romBytes,
   diskBytes,
+  extraDisks,
   ramsize,
   screenW: prefW = 640,
   screenH: prefH = 480,
@@ -43,6 +44,8 @@ export async function startBasiliskEngine({
   canvas: HTMLCanvasElement;
   romBytes: Uint8Array;
   diskBytes: Uint8Array;
+  /** Read-only side volumes (e.g. Infinite HD stub). */
+  extraDisks?: Array<{ name: string; bytes: Uint8Array }>;
   ramsize?: number;
   screenW?: number;
   screenH?: number;
@@ -94,6 +97,14 @@ export async function startBasiliskEngine({
     romBytes.byteOffset + romBytes.byteLength,
   ) as ArrayBuffer;
 
+  const extraPayload = (extraDisks ?? []).map((d) => {
+    const buf = d.bytes.buffer.slice(
+      d.bytes.byteOffset,
+      d.bytes.byteOffset + d.bytes.byteLength,
+    ) as ArrayBuffer;
+    return { name: d.name, bytes: buf };
+  });
+
   worker.postMessage({
     type: "init",
     engineUrl,
@@ -105,6 +116,7 @@ export async function startBasiliskEngine({
     ramsize,
     screenW: prefW,
     screenH: prefH,
+    extraDisks: extraPayload,
   });
 
   const tick = () => {

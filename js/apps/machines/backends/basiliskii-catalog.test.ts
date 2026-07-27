@@ -10,6 +10,7 @@ test("profiles have unique ids and required fields", () => {
     expect(p.icon).toMatch(/^px-/);
     expect(p.config.rom).toContain("vendor/basiliskii/");
     expect(p.config.disk).toContain("vendor/basiliskii/");
+    expect(p.config.infiniteHd).toContain("vendor/basiliskii/");
     expect(p.config.ramsize).toBeGreaterThan(0);
     expect(p.config.screen).toEqual([640, 480]);
   }

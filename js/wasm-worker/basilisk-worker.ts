@@ -46,6 +46,7 @@ async function boot({
   ramsize,
   screenW,
   screenH,
+  extraDisks,
 }: {
   engineUrl: string;
   romBytes: ArrayBuffer;
@@ -56,11 +57,18 @@ async function boot({
   ramsize?: number;
   screenW?: number;
   screenH?: number;
+  /** Read-only side disks: [{ name, bytes: ArrayBuffer }] */
+  extraDisks?: Array<{ name: string; bytes: ArrayBuffer }>;
 }) {
   control = new Int32Array(controlSAB);
   frame = new Uint8Array(framebufferSAB);
   dirtyBits = new Uint8Array(dirtyBitmapSAB);
   disks = [{ name: "/disk0", bytes: new Uint8Array(diskSAB) }];
+  const extraPaths: string[] = [];
+  for (const d of extraDisks ?? []) {
+    disks.push({ name: d.name, bytes: new Uint8Array(d.bytes) });
+    extraPaths.push(d.name);
+  }
   Atomics.store(control, INPUT.running, 1);
   Atomics.store(control, INPUT.mouseButtonState, -1);
 
@@ -70,6 +78,7 @@ async function boot({
     screenW,
     screenH,
     nosound: true,
+    extraDisks: extraPaths,
   });
 
   interface EmuModule {
@@ -189,6 +198,8 @@ async function boot({
       },
       write: (id: number, ptr: number, start: number, count: number) => {
         if (!disks[id]) return 0;
+        // Only the boot disk (id 0) is writable / dirty-tracked.
+        if (id !== 0) return 0;
         const n = Math.min(count, disks[id].bytes.length - start);
         if (n <= 0) return 0;
         disks[id].bytes.set(module.HEAPU8.subarray(ptr, ptr + n), start);

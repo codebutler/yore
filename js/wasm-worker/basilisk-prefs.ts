@@ -3,7 +3,10 @@
 
 export interface BasiliskPrefsOpts {
   romPath?: string;
+  /** Boot / writable HD path (default `/disk0`). */
   diskPath?: string;
+  /** Extra read-only disks (e.g. Infinite HD library stub). */
+  extraDisks?: string[];
   screenW?: number;
   screenH?: number;
   /** Guest RAM in bytes (Basilisk `ramsize`). */
@@ -16,6 +19,7 @@ export interface BasiliskPrefsOpts {
 export function buildBasiliskPrefs(opts: BasiliskPrefsOpts = {}): string {
   const rom = opts.romPath ?? "/rom";
   const disk = opts.diskPath ?? "/disk0";
+  const extras = opts.extraDisks ?? [];
   const w = opts.screenW ?? 640;
   const h = opts.screenH ?? 480;
   const ram = opts.ramsize ?? 16 * 1024 * 1024;
@@ -23,6 +27,7 @@ export function buildBasiliskPrefs(opts: BasiliskPrefsOpts = {}): string {
   return [
     `rom ${rom}`,
     `disk ${disk}`,
+    ...extras.map((p) => `disk ${p}`),
     `screen win/${w}/${h}`,
     `ramsize ${ram}`,
     "extfs /Shared/",

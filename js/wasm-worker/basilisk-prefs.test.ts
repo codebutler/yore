@@ -20,3 +20,9 @@ test("custom screen and ramsize", () => {
   expect(p).toContain("ramsize 33554432\n");
   expect(p).toContain("nosound false\n");
 });
+
+test("extra disks become additional disk prefs lines", () => {
+  const p = buildBasiliskPrefs({ extraDisks: ["/Infinite HD"] });
+  expect(p).toContain("disk /disk0\n");
+  expect(p).toContain("disk /Infinite HD\n");
+});

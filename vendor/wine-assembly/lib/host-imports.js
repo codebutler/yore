@@ -5110,6 +5110,14 @@ function createHostImports(ctx) {
       // StretchDIBits: render DIB rectangle to DC, with optional scaling
       if (!globalThis._sdbCount) globalThis._sdbCount = 0;
       if (globalThis._sdbCount++ < 3) console.log(`StretchDIBits hdc=0x${hdc.toString(16)} dst=${wDst}x${hDst} src=${wSrc}x${hSrc}`);
+      // Comic Chat backdrop blit sometimes passes twip extents on a mem DC
+      // with no selected bitmap ("no draw target") or absurd device size —
+      // refuse both so Join/Say don't freeze the worker allocating 2k×4k.
+      const _adw = Math.abs(wDst | 0), _adh = Math.abs(hDst | 0);
+      if (_adw > 4096 || _adh > 4096) {
+        if (globalThis._sdbCount < 8) console.warn('StretchDIBits: skip huge', _adw, 'x', _adh);
+        return 0;
+      }
       const t = _getDrawTarget(hdc, 0);
       if (!t) { if (globalThis._sdbCount < 5) console.warn('StretchDIBits: no draw target!'); return 0; }
       const mem = new Uint8Array(ctx.getMemory());

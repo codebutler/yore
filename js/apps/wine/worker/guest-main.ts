@@ -333,7 +333,33 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       );
       try {
         const eip0 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
-        const ret = ex.send_message(reg.hwnd, reg.msg, fd, lParam);
+        const t0 = Date.now();
+        // Heartbeat while sync-dispatching: HostBot Join/Say can run for
+        // seconds inside one SendMessage; without this the shell watchdog
+        // shows "not responding" and the worker looks wedged.
+        const beat = setInterval(() => {
+          try {
+            post({ type: "heartbeat" });
+            const eip = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+            console.log(
+              "[wine-sock] sync FD still running",
+              fd,
+              event,
+              "ms",
+              Date.now() - t0,
+              "eip",
+              eip.toString(16),
+            );
+          } catch {
+            /* */
+          }
+        }, 500);
+        let ret = 0;
+        try {
+          ret = ex.send_message(reg.hwnd, reg.msg, fd, lParam);
+        } finally {
+          clearInterval(beat);
+        }
         const eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
         const parkNow = ex.get_exit_park_thunk ? (ex.get_exit_park_thunk() >>> 0) : 0;
         console.log(
@@ -348,6 +374,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           eip1.toString(16),
           "park",
           eip1 === parkNow,
+          "ms",
+          Date.now() - t0,
         );
       } catch (e) {
         console.warn("[wine-sock] sync FD notify failed", e);
@@ -1283,7 +1311,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-85`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-86`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1298,7 +1326,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-85";
+        const sourceVersion = "pc-comic-chat-86";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

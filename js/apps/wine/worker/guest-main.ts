@@ -50,7 +50,6 @@ import {
   FIONBIO,
   INVALID_SOCKET,
   SOCKET_ERROR,
-  WSA,
   FD,
   INADDR_NONE,
   dottedToAddr,
@@ -571,7 +570,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // on success (PuTTY still needs that). The SAB CONNECT round is deferred
       // + heartbeated, so ash/Wisp spawn won't trip the freeze watchdog.
       const reg = asyncSelect.get(fd);
-      if (reg && (reg.events & FD.CONNECT)) {
+      if (reg && reg.events & FD.CONNECT) {
         console.log(
           "[wine-sock] connect sync (async-select)",
           host,
@@ -585,7 +584,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
     const sockDbg = (): boolean => {
       try {
-        return (globalThis as { localStorage?: Storage }).localStorage?.getItem("cb.wine.sockDebug") === "1";
+        const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } })
+          .localStorage;
+        return ls?.getItem("cb.wine.sockDebug") === "1";
       } catch {
         return false;
       }
@@ -658,7 +659,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     // wasm offset). Internal pointers are guest addresses (bufGuest + offset).
     im.host.sock_gethostbyname = (nameWa: number, bufWa: number, bufGuest: number): number => {
       const name = cstr(nameWa);
-      console.log("[wine-sock] gethostbyname", JSON.stringify(name), "wa", nameWa, "client", !!sockClient);
+      console.log(
+        "[wine-sock] gethostbyname",
+        JSON.stringify(name),
+        "wa",
+        nameWa,
+        "client",
+        !!sockClient,
+      );
       if (!sockClient) return 0;
       // Dotted IPv4: return a real in_addr (not a synthetic 10.255.x.y) so
       // apps that compare inet_addr / gethostbyname results agree. Comic Chat
@@ -706,7 +714,15 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     // Real Winsock also forces non-blocking mode (PuTTY's FD_READ recv path
     // expects WSAEWOULDBLOCK when the buffer is empty).
     im.host.sock_async_select = (fd: number, hwnd: number, msg: number, events: number): number => {
-      console.log("[wine-sock] WSAAsyncSelect", fd, hwnd >>> 0, msg >>> 0, events >>> 0, "client", !!sockClient);
+      console.log(
+        "[wine-sock] WSAAsyncSelect",
+        fd,
+        hwnd >>> 0,
+        msg >>> 0,
+        events >>> 0,
+        "client",
+        !!sockClient,
+      );
       if (!sockClient) return SOCKET_ERROR;
       if (!events) {
         asyncSelect.delete(fd);
@@ -1182,12 +1198,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // serve a stale copy while compileWat keys only on sourceVersion.
         const sourceVersion = "pc-comic-chat-76";
         const loadSource = (f: string): Promise<string> =>
-          fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then(
-            (r) => {
-              if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
-              return r.text();
-            },
-          );
+          fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
+            if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
+            return r.text();
+          });
         const bytes = await compileWat(loadSource, {
           tailCalls: W.supportsWasmTailCalls(),
           sourceVersion,

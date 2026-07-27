@@ -50,4 +50,19 @@ with Notepad in one taskbar button. Now each launch gets
 `group-lead` — click-to-raise within the instance, separate clusters across
 instances. (Depends on the WM `[independent-stack]` path from #781.)
 
+## About-dialog follow-up
+
+Help → About correctly greys Calculator (About is frontmost). Closing About
+left Calculator grey forever: the owner never got a fresh `WM_NCPAINT`, and
+the secondary host went through `closeWindow` → `hideSingleWindow` (no
+`group-lead`) so it never called `focusPrevious`.
+
+Two seams:
+
+1. **Worker** — `compose()` diffs `frontTopLevelHwnd()` and `invalidate()`s
+   the previous/next front so the survivor re-paints an active caption.
+2. **Shell** — `destroyView` hard-removes the secondary host (not
+   `hideSingleWindow` / not `destroyWindowGroup`, which would kill the whole
+   `wine-*` cluster) and `bringToFront`s a survivor.
+
 Debug: `localStorage["cb.wine.focusDebug"]="1"` → `[wine-focus]` lines.

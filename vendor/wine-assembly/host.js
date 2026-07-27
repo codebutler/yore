@@ -250,20 +250,29 @@ class WineAssembly {
           ex.send_message(portHwnd, 0x000C, 0, guestPtr); // WM_SETTEXT
           console.log('[wine] Connect: forced IDC_PORTNUM=6667 on', portHwnd);
           // Auto-OK: managed-chrome clicks often miss the guest button.
-          // Prefer posting WM_COMMAND(IDOK) so CACA0004's modal pump
-          // dispatches it (same path as a real default-button click).
-          // Fall back to dialog_handle_key(Enter) → nested SendMessage.
+          // Nested SendMessage(WM_COMMAND/IDOK) into the dialog proc — with
+          // EIP restore for ordinary mid-modal sends, this reaches OnOK /
+          // EndDialog. Prefer lParam = OK button HWND (MFC BN_CLICKED).
+          // Also post to the modal queue in case the nested path returns
+          // without EndDialog (paint-starved pump can still drain it).
           setTimeout(() => {
             try {
-              if (ex.post_message_q) {
-                ex.post_message_q(hwnd >>> 0, 0x0111, 1, 0); // WM_COMMAND IDOK
-                console.log('[wine] Connect: posted WM_COMMAND IDOK');
-              } else if (ex.dialog_handle_key) {
+              const okBtn = ex.ctrl_find_by_id
+                ? (ex.ctrl_find_by_id(hwnd >>> 0, 1) >>> 0) : 0;
+              let sent = false;
+              if (ex.dialog_handle_key) {
                 const r = ex.dialog_handle_key(hwnd >>> 0, 13, 0) | 0;
                 console.log('[wine] Connect: auto-Enter via dialog_handle_key →', r);
-              } else if (ex.send_message) {
-                ex.send_message(hwnd >>> 0, 0x0111, 1, 0);
-                console.log('[wine] Connect: auto WM_COMMAND IDOK');
+                sent = r !== 0;
+              }
+              if (!sent && ex.send_message) {
+                const r = ex.send_message(hwnd >>> 0, 0x0111, 1, okBtn) | 0;
+                console.log('[wine] Connect: send_message IDOK →', r, 'btn', okBtn);
+                sent = true;
+              }
+              if (ex.post_message_q) {
+                ex.post_message_q(hwnd >>> 0, 0x0111, 1, okBtn);
+                console.log('[wine] Connect: posted WM_COMMAND IDOK btn', okBtn);
               }
             } catch (e2) {
               console.log('[wine] Connect auto-OK err', e2 && e2.message);

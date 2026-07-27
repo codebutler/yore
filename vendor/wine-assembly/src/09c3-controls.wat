@@ -6487,7 +6487,7 @@
             (return (local.get $result)))
           (else
             (global.set $steps (i32.const 0))
-            (return (local.get $result)))))
+            (return (local.get $result))))))
     (global.set $eip (local.get $old_eip))
     (global.set $esp (local.get $old_esp))
     (global.set $eax (local.get $old_eax))

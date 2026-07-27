@@ -3715,11 +3715,13 @@ function createHostImports(ctx) {
       sx = sUn.x;
       sy = sUn.y;
       if (!globalThis._ccBltLog) globalThis._ccBltLog = 0;
-      if (globalThis._ccBltLog++ < 20) {
+      const _mm = dstDcState.mapMode | 0;
+      // Always log MM_TWIPS panel blits; cap other modes.
+      if (_mm === 6 || globalThis._ccBltLog++ < 12) {
         console.log(
           "[wine-blt]",
           "mode",
-          dstDcState.mapMode | 0,
+          _mm,
           "in",
           _inDx,
           _inDy,

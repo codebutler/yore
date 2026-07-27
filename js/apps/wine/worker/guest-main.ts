@@ -302,6 +302,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     if (!reg || !(reg.events & event)) return;
     const ex = exports();
     if (!ex?.post_message_q) return;
+    console.log(
+      "[wine-sock] postSockEvent",
+      fd,
+      "ev",
+      event,
+      "err",
+      err,
+      "hwnd",
+      reg.hwnd,
+      "msg",
+      reg.msg,
+    );
     // lParam = (error << 16) | FD_*  (WSAGETSELECTEVENT / WSAGETSELECTERROR)
     ex.post_message_q(reg.hwnd, reg.msg, fd, ((err & 0xffff) << 16) | (event & 0xffff));
   }
@@ -583,14 +595,37 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
     im.host.sock_send = (fd: number, bufWa: number, len: number): number => {
       if (!sockClient) return SOCKET_ERROR;
-      return sockClient.send(fd, u8().slice(bufWa, bufWa + len));
+      const bytes = u8().slice(bufWa, bufWa + len);
+      const n = sockClient.send(fd, bytes);
+      try {
+        const preview = new TextDecoder()
+          .decode(bytes.subarray(0, Math.min(bytes.length, 120)))
+          .replace(/\r/g, "\\r")
+          .replace(/\n/g, "\\n");
+        console.log("[wine-sock] send", fd, n, JSON.stringify(preview));
+      } catch {
+        console.log("[wine-sock] send", fd, n, len);
+      }
+      return n;
     };
 
     im.host.sock_recv = (fd: number, bufWa: number, len: number): number => {
       if (!sockClient) return SOCKET_ERROR;
       const { status, bytes } = sockClient.recv(fd, len);
-      if (status < 0) return SOCKET_ERROR;
+      if (status < 0) {
+        console.log("[wine-sock] recv", fd, "err", status, "nb", sockClient.isNonblocking(fd));
+        return SOCKET_ERROR;
+      }
       if (bytes.length) u8().set(bytes, bufWa);
+      try {
+        const preview = new TextDecoder()
+          .decode(bytes.subarray(0, Math.min(bytes.length, 160)))
+          .replace(/\r/g, "\\r")
+          .replace(/\n/g, "\\n");
+        console.log("[wine-sock] recv", fd, status, JSON.stringify(preview));
+      } catch {
+        console.log("[wine-sock] recv", fd, status);
+      }
       return status; // byte count, 0 = graceful EOF
     };
 
@@ -1127,7 +1162,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-41";
+        const sourceVersion = "pc-comic-chat-42";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then(
             (r) => {

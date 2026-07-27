@@ -249,19 +249,39 @@ function createManager() {
   }
 
   // Launch the app for `key`, or raise it if already running. Frameless:
-  // a rootless per-instance engine. Framed: the single Mac screen — one
-  // instance, so any launch focuses the running Mac (it can't inject a second
-  // app, the same #638 in-guest limit) or cold-boots it with `startupApp`.
-  function launch(key: string, startupApp: string | null, appLabel: string, appIcon: string): void {
+  // a rootless per-instance engine — except screen-smashers (MacPaint), which
+  // get a per-app framed 640×480 window so their 1-bit BufToScrn path survives.
+  // Framed (global): the single Mac screen — one instance, so any launch
+  // focuses the running Mac (it can't inject a second app, the same #638
+  // in-guest limit) or cold-boots it with `startupApp`.
+  function launch(
+    key: string,
+    startupApp: string | null,
+    appLabel: string,
+    appIcon: string,
+    macCreator?: string | null,
+  ): void {
     if (!frameless) {
       const running = instances.get(FRAMED_KEY);
       if (running) running.driver.raise();
-      else void mountFramedInstance(startupApp);
+      else void mountFramedInstance(FRAMED_KEY, startupApp, "Executor", "px-apple", "executor-framed");
       return;
     }
     const existing = instances.get(key);
     if (existing) {
       existing.driver.raise();
+      return;
+    }
+    // Screen-smashers can't live in rootless's mandatory 32bpp PixMap —
+    // mount a framed canvas for THIS app only; Geomys/Flynn stay rootless.
+    if (needsFramedScreen(startupApp, appLabel, macCreator)) {
+      void mountFramedInstance(
+        key,
+        startupApp,
+        appLabel,
+        appIcon,
+        "executor-" + instanceToken(key),
+      );
       return;
     }
     const driver = createExecutorDriver(null, {
@@ -280,40 +300,69 @@ function createManager() {
     });
   }
 
-  // Framed: mount the single 640×480 Mac-screen window and boot the engine
-  // into its canvas body (host != null → the driver renders framed, not
-  // rootless). One instance; closing the window or a guest quit tears it down.
-  async function mountFramedInstance(startupApp: string | null): Promise<void> {
+  // MacPaint 1.x (creator MPNT) smashes the document into screenBits with
+  // assembly that treats rowBytes as a 1-bit BitMap stride (and FatBits
+  // hard-codes 64). Rootless forces --bpp 32, so screenBits.rowBytes has
+  // the PixMap 0x8000 flag set → MULU/ADD walks off the wasm heap on
+  // Continue. Detect by path/label (bundled seed) or creator (user drop).
+  function needsFramedScreen(
+    startupApp: string | null,
+    appLabel: string,
+    macCreator?: string | null,
+  ): boolean {
+    if (!startupApp) return false;
+    if (macCreator === "MPNT") return true;
+    const base = startupApp.slice(startupApp.lastIndexOf("/") + 1);
+    return base === "MacPaint" || appLabel === "MacPaint";
+  }
+
+  // Framed: mount a 640×480 Mac-screen window and boot the engine into its
+  // canvas body (host != null → the driver renders framed, not rootless).
+  // Used for (a) the global framed decoration mode (key=FRAMED_KEY) and
+  // (b) per-app framed overrides under frameless (MacPaint).
+  async function mountFramedInstance(
+    key: string,
+    startupApp: string | null,
+    appLabel: string,
+    appIcon: string,
+    group: string,
+  ): Promise<void> {
     let driver: ExecutorInstance | null = null;
     const { win } = await mountToolkitWindow(
       {
         app: "executor",
-        title: "Executor",
+        title: key === FRAMED_KEY ? "Executor" : appLabel,
+        label: appLabel,
         // 640×480 Mac screen + 2px borders / 20px titlebar.
         width: 642,
         height: 502,
         noResize: true,
         noMaximize: true,
+        group,
+        groupLead: true,
       },
       (chrome) => {
         const view = buildExecutorView(chrome);
         view.withHost((el) => {
           driver = createExecutorDriver(el, {
-            onGuestExit: () => onInstanceExit(FRAMED_KEY),
+            onGuestExit: () => onInstanceExit(key),
             startupApp: () => startupApp,
-            instanceKey: FRAMED_KEY,
-            group: "executor-framed",
+            instanceKey: key,
+            group,
+            appLabel,
+            appIcon,
+            idbfsDir: idbfsDirFor(key),
           });
         });
         return null;
       },
     );
     if (!driver) return;
-    instances.set(FRAMED_KEY, { driver });
-    onWindowClose(win, () => onInstanceExit(FRAMED_KEY));
+    instances.set(key, { driver });
+    onWindowClose(win, () => onInstanceExit(key));
     void (driver as ExecutorInstance).boot().catch((err: unknown) => {
       console.error("[executor] boot failed:", err);
-      onInstanceExit(FRAMED_KEY);
+      onInstanceExit(key);
     });
   }
 
@@ -475,9 +524,12 @@ function createManager() {
       const rec = await vfs.stat(path).catch(() => null);
       if (rec && (rec as { macType?: string }).macType === "APPL") {
         const appIcon = await iconForApp(path);
+        const name = appNameFromPath(path);
+        const creator = (rec as { macCreator?: string }).macCreator;
         // The instance key is the source path (dedup); startupApp is the VFS
-        // path (the driver translates it onto the /pc root mount).
-        launch(path, path, appNameFromPath(path), appIcon);
+        // path (the driver translates it onto the /pc root mount). Creator
+        // catches renamed MacPaint drops (MPNT) that the basename check misses.
+        launch(path, path, name, appIcon, creator);
         return;
       }
     }

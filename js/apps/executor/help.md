@@ -76,9 +76,10 @@ system software, use **Machines** (Mini vMac) instead.
 **Bundled apps** (seeded into `/Home/Library/Mac` on first hub open):
 **TeachText** (System 6 editor), **Flynn** (Telnet/Finger), **MacPaint**
 (bitmap editor — Bill Atkinson's classic; click **Continue** past the
-32-bit-clean warning, and prefer **Switch to Single Window** so its
-screen-drawn tool palette lands correctly), and **Geomys** (Gopher browser).
-Delete any of them and it stays gone — each seed is one-shot.
+32-bit-clean warning — MacPaint always opens in a 640×480 framed window
+even when Executor is otherwise frameless, because it smashes 1-bit rows
+straight into screen memory), and **Geomys** (Gopher browser). Delete any
+of them and it stays gone — each seed is one-shot.
 
 ## Compatibility Database
 

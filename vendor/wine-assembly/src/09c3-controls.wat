@@ -7150,8 +7150,11 @@
         (br_if $msg_done (i32.eqz (global.get $eip)))
         (br_if $msg_done (i32.eq (global.get $eip) (global.get $exit_park_thunk)))
         (br_if $msg_done (i32.eq (global.get $eip) (global.get $sync_msg_ret_thunk)))
-        (br_if $msg_done (i32.ge_u (local.get $chunks) (i32.const 400)))
-        (call $run (i32.const 50000))
+        ;; 512-step chunks × 8000 ≈ 4M steps; yield each chunk for CRT clamp.
+        (br_if $msg_done (i32.ge_u (local.get $chunks) (i32.const 8000)))
+        ;; Small chunks so guest-main's CRT strncpy clamp (on host_yield) can
+        ;; catch a corrupt size before the pad loop trashes the stack.
+        (call $run (i32.const 512))
         (call $host_yield (i32.const 0xF41E)) ;; PageView/paint chunk beat
         (local.set $chunks (i32.add (local.get $chunks) (i32.const 1)))
         (br $msg_chunks)))

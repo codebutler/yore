@@ -307,38 +307,52 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     const base = ex.get_image_base ? (ex.get_image_base() >>> 0) : 0;
     if (!base) return;
     const eip = ex.get_eip() >>> 0;
-    const entry = (base + 0x5afd0) >>> 0;
-    const padLoop = (base + 0x5b0b9) >>> 0;
+    const fnLo = (base + 0x5afd0) >>> 0;
+    const fnHi = (base + 0x5b0ce) >>> 0; // int3 after strncpy ret
     const MAX = 0x100000;
+    if (eip < fnLo || eip >= fnHi) return;
+    if (typeof ex.get_ecx !== "function" || typeof ex.set_ecx !== "function") return;
     try {
-      if (eip === entry || eip === ((entry + 4) >>> 0)) {
-        const esp = ex.get_esp ? (ex.get_esp() >>> 0) : 0;
-        if (!esp) return;
-        // At entry: size at [esp+0xc]. After `push edi` (entry+4): [esp+0x10].
-        const sizeOff = eip === entry ? esp + 0xc : esp + 0x10;
+      const ecx = ex.get_ecx() >>> 0;
+      if (ecx > MAX) {
+        // In the dword pad loop, ecx=0 wraps on dec/jnz. Elsewhere (copy
+        // setup) leave a small positive count so the call can finish.
+        const inPad = eip >= ((base + 0x5b0b7) >>> 0);
+        ex.set_ecx(inPad ? 1 : Math.min(ecx, MAX));
+        let ret = 0;
+        let dst = 0;
+        if (ex.get_esp && wine.memory) {
+          const esp = ex.get_esp() >>> 0;
+          const dv = new DataView(wine.memory.buffer);
+          // After push edi/esi/ebx: [esp+0xc]=ret [esp+0x10]=dst
+          ret = dv.getUint32(esp + 0xc, true);
+          dst = dv.getUint32(esp + 0x10, true);
+        }
+        if (strncpyClampLogs++ < 16) {
+          console.warn(
+            "[wine-sock] clamp CRT strncpy ecx",
+            ecx,
+            "→",
+            inPad ? 1 : MAX,
+            "eip",
+            eip.toString(16),
+            "ret",
+            ret.toString(16),
+            "dst",
+            dst.toString(16),
+          );
+        }
+      }
+      // Also clamp the stack size arg while still near entry (before pushes).
+      if (eip <= ((fnLo + 8) >>> 0) && ex.get_esp) {
+        const esp = ex.get_esp() >>> 0;
         const dv = new DataView(wine.memory.buffer);
+        const sizeOff = esp + 0xc;
         const size = dv.getUint32(sizeOff, true);
         if (size > MAX) {
           dv.setUint32(sizeOff, MAX, true);
-          if (typeof ex.set_ecx === "function" && eip !== entry) ex.set_ecx(MAX);
-          if (strncpyClampLogs++ < 12) {
-            console.warn(
-              "[wine-sock] clamp CRT strncpy entry size",
-              size,
-              "→",
-              MAX,
-              "eip",
-              eip.toString(16),
-            );
-          }
-        }
-      } else if (eip === padLoop && typeof ex.get_ecx === "function" && typeof ex.set_ecx === "function") {
-        const ecx = ex.get_ecx() >>> 0;
-        if (ecx > MAX) {
-          // ecx=0 wraps on dec/jnz; leave one iter to reach the epilogue.
-          ex.set_ecx(1);
-          if (strncpyClampLogs++ < 12) {
-            console.warn("[wine-sock] clamp CRT strncpy pad ecx", ecx);
+          if (strncpyClampLogs++ < 16) {
+            console.warn("[wine-sock] clamp CRT strncpy stack size", size, "→", MAX);
           }
         }
       }
@@ -456,6 +470,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           // chat.exe CRT strncpy zero-pad loop (image+0x5b0b9). A corrupt
           // count spins here for billions of iters — clamp ECX to finish.
           const strncpyPadEip = (imgBase + 0x5b0b9) >>> 0;
+          // Bogus EIP after a smashed strncpy ret — don't spin drain for seconds.
+          const eipLooksGuest =
+            (eip1 >= imgBase && eip1 < imgBase + 0x200000) || eip1 === strncpyPadEip;
+          if (!eipLooksGuest) {
+            console.warn(
+              "[wine-sock] speech left bogus eip",
+              eip1.toString(16),
+              "— re-park immediately",
+            );
+            if (typeof exRun.set_eip === "function") exRun.set_eip(parkNow);
+            eip1 = parkNow;
+          } else {
           console.log(
             "[wine-sock] speech left non-park eip",
             eip1.toString(16),
@@ -1490,7 +1516,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-124`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-125`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1505,7 +1531,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-124";
+        const sourceVersion = "pc-comic-chat-125";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

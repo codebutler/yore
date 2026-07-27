@@ -118,10 +118,12 @@ yellow skier dots, no X11 bridge involved.
 
 ![SkiFree via Wine 11 winepc.drv (Graphics=pc)](assets/2026-07-27-boxedwine-phases-1-3/wine11-winepc-skifree.png)
 
-Follow-up in the same PR: the X11 bridge was deleted. The Wine11 + winepc FS
-ships as the `boxedwine-fs` disc package on R2 (`ensurePackageBlob` — same
-installer path as Linux / Machines tools), not as a git blob. Product rootless
-is winepc only.
+Follow-up in the same PR: the X11 bridge was deleted. We briefly put the
+504 MB FS on Git LFS; Eric pointed at the existing R2 + iso installer
+machinery instead. Cutover: channel package `boxedwine-fs`,
+`ensurePackageBlob` → `rootZipBytes` into `pc-boot.js`, publish via
+`Rebuild BoxedWine FS disc` (rclone multipart — wrangler caps at 300 MB).
+LFS pointer gone. Product rootless is winepc only.
 
 ## Lessons
 

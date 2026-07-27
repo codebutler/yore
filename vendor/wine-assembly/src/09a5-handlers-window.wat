@@ -750,20 +750,50 @@
   ;; via $create_msgbox_dialog + $modal_begin. Result code (IDOK/IDCANCEL/...)
   ;; is delivered into EAX through the CACA0006 modal pump when the user
   ;; (or a test driver) clicks a button.
+  ;;
+  ;; Debug-linked PE binaries (Comic Chat 1.0-pre's chat.exe) fire VC++ CRT
+  ;; "Debug Assertion Failed!" MessageBoxes via _CrtDbgReport during MFC
+  ;; init. Auto-return IDIGNORE (5) for MB_ABORTRETRYIGNORE so those builds
+  ;; can continue — ASSERTs are no-ops in Release, and Ignore is the
+  ;; intended "keep going" choice. Still logs via host_message_box.
   (func $handle_MessageBoxA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dlg i32) (local $cap_wa i32)
-    ;; Log via existing host hook so traces still show the text.
-    (drop (call $host_message_box (local.get $arg0)
-      (call $g2w (local.get $arg1)) (call $g2w (local.get $arg2)) (local.get $arg3)))
-    (local.set $dlg (global.get $next_hwnd))
-    (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
+    (local $dlg i32) (local $cap_wa i32) (local $text_wa i32)
+    (local.set $text_wa (select (call $g2w (local.get $arg1)) (i32.const 0) (local.get $arg1)))
     (local.set $cap_wa
       (select (call $g2w (local.get $arg2)) (i32.const 0) (local.get $arg2)))
+    ;; Log via existing host hook so traces still show the text.
+    (drop (call $host_message_box (local.get $arg0)
+      (local.get $text_wa) (local.get $cap_wa) (local.get $arg3)))
+    ;; Auto-Ignore VC++ debug asserts (MB_ABORTRETRYIGNORE=2).
+    (if (i32.and
+          (i32.eq (i32.and (local.get $arg3) (i32.const 0xF)) (i32.const 2))
+          (call $msgbox_is_vc_debug_assert (local.get $text_wa) (local.get $cap_wa)))
+      (then
+        (global.set $eax (i32.const 5)) ;; IDIGNORE
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    (local.set $dlg (global.get $next_hwnd))
+    (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
     (call $create_msgbox_dialog
       (local.get $dlg) (local.get $arg0)
-      (local.get $cap_wa) (call $g2w (local.get $arg1))
+      (local.get $cap_wa) (local.get $text_wa)
       (local.get $arg3))
     (call $modal_begin (local.get $dlg) (i32.const 20)))
+
+  ;; TRUE when MessageBox text is a VC++ debug CRT assert dialog.
+  ;; Match the aligned "Debug Assertion Failed" body prefix only (caption
+  ;; has "Debug" at an unaligned offset).
+  (func $msgbox_is_vc_debug_assert (param $text_wa i32) (param $cap_wa i32) (result i32)
+    (drop (local.get $cap_wa))
+    (if (i32.eqz (local.get $text_wa)) (then (return (i32.const 0))))
+    (i32.and
+      (i32.and
+        (i32.eq (i32.load (local.get $text_wa)) (i32.const 0x75626544))         ;; "Debu"
+        (i32.eq (i32.load offset=4 (local.get $text_wa)) (i32.const 0x73412067))) ;; "g As"
+      (i32.and
+        (i32.eq (i32.load offset=8 (local.get $text_wa)) (i32.const 0x74726573))  ;; "sert"
+        (i32.eq (i32.load offset=12 (local.get $text_wa)) (i32.const 0x206e6f69)))) ;; "ion "
+  )
 
   ;; 70: MessageBeep(uType) — play system sound via host
   (func $handle_MessageBeep (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)

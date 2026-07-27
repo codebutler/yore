@@ -178,6 +178,37 @@ next launch with no rebuild.
   PuTTY's telnet/SSH session window calls these on open. Touches
   `src/09a-handlers.wat`, `src/09a6-handlers-crt.wat`.
 
+- **`is-bad-string-ptr.patch`** (Comic Chat) — implements `IsBadStringPtrA` /
+  `IsBadStringPtrW` (were `crash_unimplemented`). Classic `chat.exe` probes
+  string args during MFC/OLE init; NULL → bad, otherwise walk until NUL /
+  `ucchMax` against the same 32 MiB guest ceiling as `IsBadReadPtr`. Touches
+  `src/09a-handlers.wat`.
+
+- **`msgbox-auto-ignore-debug-assert.patch`** (Comic Chat) — `MessageBoxA`
+  auto-returns `IDIGNORE` for VC++ CRT `Debug Assertion Failed!` dialogs
+  (`MB_ABORTRETRYIGNORE`). The vendored 1.0-pre `chat.exe` is a debug build;
+  those ASSERTs are no-ops in Release and Ignore is the keep-going choice.
+  Still logs via `host_message_box`. Touches `src/09a5-handlers-window.wat`.
+
+- **`wsastartup-negotiate-11.patch`** (Comic Chat) — `WSAStartup` negotiates
+  the requested version instead of always writing 2.2. MFC `AfxSocketInit`
+  asks for MAKEWORD(1,1) and rejects any other `wVersion`; Comic Chat's
+  `CommunicationInits` failed with "Windows sockets initialization failed."
+  Also fills `iMaxSockets`/`iMaxUdpDg`. Touches `src/09a-handlers.wat`.
+
+- **`zzzz-add-font-resource-stub.patch`** (Comic Chat) — soft-stub
+  `AddFontResourceA` / `RemoveFontResourceA` / `CoGetMalloc` in
+  `handle_fallback` (not in `api_table.json`). InitInstance loads
+  `COMIC.TTF` (report success; `CreateFont("Comic Sans MS")` falls back)
+  and OLE probes `CoGetMalloc` (E_NOTIMPL + NULL until a real IMalloc
+  lands). Touches `src/09a6-handlers-crt.wat`.
+
+- **`zzzzz-stg-create-docfile-stub.patch`** (Comic Chat) — soft-stub
+  `StgCreateDocfile` in `handle_fallback`. RichEdit's OLE `GetNewStorage`
+  path (Comic Chat `HrStorageGet`) asks for a temp compound file; return
+  `STG_E_UNIMPLEMENTEDFUNCTION` + NULL so plain-text UI can still boot.
+  Touches `src/09a6-handlers-crt.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

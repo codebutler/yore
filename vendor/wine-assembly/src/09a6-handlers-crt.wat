@@ -382,7 +382,7 @@
   ;; Match by FNV-1a of the import name ($hash_api_name); stdcall ret+args
   ;; cleanup matches each signature.
   (func $handle_fallback (param $name_ptr i32) (param $api_id i32)
-    (local $h i32) (local $dst i32) (local $n i32)
+    (local $h i32) (local $dst i32) (local $n i32) (local $pp i32)
     (local.set $h (call $hash_api_name (local.get $name_ptr)))
     ;; SetCaretPos(x, y) → BOOL — 2 args
     (if (i32.eq (local.get $h) (i32.const 0x843e7db8))
@@ -494,6 +494,48 @@
       (then
         (global.set $eax (i32.const 1))
         (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; AddFontResourceA(lpFileName) → int — 1 arg.
+    ;; Comic Chat loads COMIC.TTF at InitInstance; we don't private-load
+    ;; fonts yet, so report success and let CreateFont fall back to a
+    ;; system face with the same name ("Comic Sans MS").
+    (if (i32.eq (local.get $h) (i32.const 0x70b2a700))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; RemoveFontResourceA(lpFileName) → BOOL — 1 arg.
+    (if (i32.eq (local.get $h) (i32.const 0xc73bb077))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; CoGetMalloc(dwMemContext, ppMalloc) → HRESULT — 2 args.
+    ;; Comic Chat's MFC/OLE path probes this; until we ship a real IMalloc
+    ;; vtable, return E_NOTIMPL and NULL so callers that tolerate failure
+    ;; can continue (AfxOleInit itself only needs OleInitialize).
+    (if (i32.eq (local.get $h) (i32.const 0xd33476d9))
+      (then
+        ;; [esp]=ret, [esp+4]=dwMemContext, [esp+8]=ppMalloc
+        (local.set $pp (call $gl32 (i32.add (global.get $esp) (i32.const 8))))
+        (if (local.get $pp)
+          (then (i32.store (call $g2w (local.get $pp)) (i32.const 0))))
+        (global.set $eax (i32.const 0x80004001)) ;; E_NOTIMPL
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; StgCreateDocfile(pwcsName, grfMode, reserved, ppstgOpen) → HRESULT — 4 args.
+    ;; Comic Chat's RichEdit OLE callback (GetNewStorage / HrStorageGet) creates
+    ;; a temp compound file for embedded objects. We have no structured-storage
+    ;; yet — fail with STG_E_UNIMPLEMENTEDFUNCTION + NULL so plain-text chat
+    ;; can still come up (debug Assert on failure is auto-Ignored).
+    (if (i32.eq (local.get $h) (i32.const 0xbd3199ed))
+      (then
+        ;; [esp]=ret, +4=name, +8=mode, +12=reserved, +16=ppstgOpen
+        (local.set $pp (call $gl32 (i32.add (global.get $esp) (i32.const 16))))
+        (if (local.get $pp)
+          (then (i32.store (call $g2w (local.get $pp)) (i32.const 0))))
+        (global.set $eax (i32.const 0x80030001)) ;; STG_E_UNIMPLEMENTEDFUNCTION
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
         (return)))
     ;; ── Winsock soft stubs (PuTTY GetProcAddress path) ─────────────
     ;; Args still sit on the guest stack; read them, then stdcall-clean.

@@ -6813,14 +6813,62 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 548: IsBadStringPtrA — STUB: unimplemented
+  ;; 548: IsBadStringPtrA(lpsz, ucchMax) → BOOL — 2 args stdcall.
+  ;; TRUE if the ANSI string can't be read up to a NUL or ucchMax chars.
+  ;; Flat guest heap: NULL is bad; otherwise walk bytes until NUL / limit /
+  ;; past the 32 MiB guest ceiling (same bound as IsBadReadPtr).
   (func $handle_IsBadStringPtrA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $p i32) (local $left i32) (local $wa i32)
+    (if (i32.eqz (local.get $arg0))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (local.set $p (local.get $arg0))
+    (local.set $left (local.get $arg1))
+    (block $done
+      (loop $scan
+        (if (i32.eqz (local.get $left)) (then (br $done)))
+        (if (i32.ge_u (local.get $p) (i32.const 0x02000000))
+          (then
+            (global.set $eax (i32.const 1))
+            (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+            (return)))
+        (local.set $wa (call $g2w (local.get $p)))
+        (if (i32.eqz (i32.load8_u (local.get $wa))) (then (br $done)))
+        (local.set $p (i32.add (local.get $p) (i32.const 1)))
+        (local.set $left (i32.sub (local.get $left) (i32.const 1)))
+        (br $scan)))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 549: IsBadStringPtrW — STUB: unimplemented
+  ;; 549: IsBadStringPtrW(lpsz, ucchMax) → BOOL — 2 args stdcall.
+  ;; Same as A but walks UTF-16 code units (2 bytes each).
   (func $handle_IsBadStringPtrW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $p i32) (local $left i32) (local $wa i32)
+    (if (i32.eqz (local.get $arg0))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (local.set $p (local.get $arg0))
+    (local.set $left (local.get $arg1))
+    (block $done
+      (loop $scan
+        (if (i32.eqz (local.get $left)) (then (br $done)))
+        (if (i32.ge_u (i32.add (local.get $p) (i32.const 1)) (i32.const 0x02000000))
+          (then
+            (global.set $eax (i32.const 1))
+            (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+            (return)))
+        (local.set $wa (call $g2w (local.get $p)))
+        (if (i32.eqz (i32.load16_u (local.get $wa))) (then (br $done)))
+        (local.set $p (i32.add (local.get $p) (i32.const 2)))
+        (local.set $left (i32.sub (local.get $left) (i32.const 1)))
+        (br $scan)))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; 550: GlobalDeleteAtom(nAtom) — no-op, return 0 (success)
@@ -9399,14 +9447,31 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 923: WSAStartup(wVersionRequested, lpWSAData) — 2 args stdcall
-  ;; Fill WSADATA struct with version 2.2, return 0 (success)
+  ;; 923: WSAStartup(wVersionRequested, lpWSAData) — 2 args stdcall.
+  ;; Negotiate the requested version: MFC's AfxSocketInit (Comic Chat, etc.)
+  ;; asks for MAKEWORD(1,1) and REJECTS anything whose LOBYTE/HIBYTE aren't
+  ;; exactly 1.1 — returning 2.2 unconditionally made "Windows sockets
+  ;; initialization failed." Always advertise wHighVersion=2.2; fill
+  ;; iMaxSockets/iMaxUdpDg so picky 1.1 clients don't see zeros.
   (func $handle_WSAStartup (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32)
+    (local $wa i32) (local $ver i32) (local $maj i32)
+    (if (i32.eqz (local.get $arg1))
+      (then
+        (global.set $eax (i32.const 10014)) ;; WSAEFAULT
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
     (local.set $wa (call $g2w (local.get $arg1)))
-    ;; WSADATA: wVersion(2), wHighVersion(2), rest is description strings + status
-    (i32.store16 (local.get $wa) (i32.const 0x0202))         ;; wVersion = 2.2
-    (i32.store16 (i32.add (local.get $wa) (i32.const 2)) (i32.const 0x0202)) ;; wHighVersion = 2.2
+    (local.set $maj (i32.and (local.get $arg0) (i32.const 0xff)))
+    ;; major<=1 → 1.1; otherwise 2.2 (we support both)
+    (local.set $ver
+      (select (i32.const 0x0101) (i32.const 0x0202)
+        (i32.le_u (local.get $maj) (i32.const 1))))
+    (i32.store16 (local.get $wa) (local.get $ver))                          ;; wVersion
+    (i32.store16 (i32.add (local.get $wa) (i32.const 2)) (i32.const 0x0202)) ;; wHighVersion
+    ;; szDescription[257] @4, szSystemStatus[129] @261 — leave zeroed
+    ;; iMaxSockets @390, iMaxUdpDg @392 (WinSock 1.1 layout)
+    (i32.store16 (i32.add (local.get $wa) (i32.const 390)) (i32.const 0xffff))
+    (i32.store16 (i32.add (local.get $wa) (i32.const 392)) (i32.const 0xffff))
     (global.set $eax (i32.const 0))  ;; success
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )

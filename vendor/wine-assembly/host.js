@@ -541,13 +541,16 @@ class WineAssembly {
               const go = btnLabels.find((b) => b.id === 1038)
                 || btnLabels.find((b) => /go\s*to|join|enter|open/i.test(b.s));
               if (go) {
+                // Post only — sync BM_CLICK/send_message blocks the worker
+                // event loop under ExitProcess-park (afterGoTo timers never
+                // fire; Chat Room List stays open and panes stay 0×0).
                 if (ex.post_message_q) {
                   const pr = ex.post_message_q(hwnd >>> 0, 0x0111, go.id, go.hwnd) | 0;
                   console.log('[wine] ChatRoomList: posted click', go.id, JSON.stringify(go.s), pr);
-                }
-                if (ex.send_message) {
-                  const bm = ex.send_message(go.hwnd, 0x00F5, 0, 0) | 0;
-                  console.log('[wine] ChatRoomList: BM_CLICK', go.id, bm);
+                  // Second post as BN_CLICKED from the button hwnd.
+                  const pr2 = ex.post_message_q(hwnd >>> 0, 0x0111,
+                    (0 << 16) | (go.id & 0xffff), go.hwnd) | 0;
+                  console.log('[wine] ChatRoomList: posted BN_CLICKED', go.id, pr2);
                 }
               } else {
                 console.log('[wine] ChatRoomList: no Go To button in', JSON.stringify(btnLabels));

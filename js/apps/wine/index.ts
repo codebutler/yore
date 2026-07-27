@@ -32,8 +32,12 @@ import { createWineWorkerDriver } from "./wine-worker-shell.ts";
 import { createBoxedWineDriver } from "./engines/boxed/boxed-driver.ts";
 import { boxedPackageForDemo } from "./engines/boxed/packages.ts";
 import { buildAppZipFromSiblings } from "./engines/boxed/app-zip.ts";
-import type { WineDriver, WineBootInput } from "./wine-common.ts";
-import { sniffExeKind } from "./pe.ts";
+import {
+  augmentSiblingsWithRuntimeDlls,
+  type WineDriver,
+  type WineBootInput,
+} from "./wine-common.ts";
+import { detectRequiredDlls, sniffExeKind } from "./pe.ts";
 import {
   wineDecorations,
   wineEngine,
@@ -42,8 +46,18 @@ import {
   type WineEngine,
 } from "./settings.ts";
 import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
-import { installDemo, isInstalled, removeDemo, exePath, demoDlls } from "./demos-store.ts";
+import {
+  installDemo,
+  isInstalled,
+  removeDemo,
+  exePath,
+  demoDlls,
+  demoBaseUrl,
+} from "./demos-store.ts";
+import { EXE_COMPANION_REMOTES } from "./companions.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
+
+const RUNTIME_DLL_BASE = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
 
 export interface WineLaunchOptions {
   /** Extra command line (e.g. "/s" for screensavers — defaulted for .scr). */
@@ -121,6 +135,39 @@ async function gatherSiblings(entry: WineEntry): Promise<WineBootInput["siblings
   return out;
 }
 
+/** Fetch companion PEs (e.g. wordpad.exe for write.exe) when missing from the
+ *  sibling snapshot — covers Open… of a lone write.exe and older installs
+ *  that predate DEMO_COMPANION_REMOTES. */
+async function ensureCompanionExes(
+  exeName: string,
+  siblings: NonNullable<WineBootInput["siblings"]>,
+): Promise<NonNullable<WineBootInput["siblings"]>> {
+  const remotes = EXE_COMPANION_REMOTES[exeName.toLowerCase()];
+  if (!remotes?.length) return siblings;
+  const seen = new Set(
+    siblings.map((s) => {
+      const p = s.relPath.replace(/\\/g, "/");
+      return p.slice(p.lastIndexOf("/") + 1).toLowerCase();
+    }),
+  );
+  const out = siblings.slice();
+  const base = demoBaseUrl();
+  for (const remote of remotes) {
+    const name = remote.slice(remote.lastIndexOf("/") + 1);
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    try {
+      const resp = await fetch(base + remote);
+      if (!resp.ok) continue;
+      out.push({ relPath: name, bytes: new Uint8Array(await resp.arrayBuffer()) });
+      seen.add(key);
+    } catch {
+      /* companion fetch is best-effort; launch may still fail clearly */
+    }
+  }
+  return out;
+}
+
 export function create() {
   // Live drivers for onQuit teardown (the registry drops windows before
   // toolkit hooks could reach them — same reasoning as DOSBox/ClassiCube).
@@ -159,9 +206,19 @@ export function create() {
         return;
       }
       siblings = await gatherSiblings(entry);
+      siblings = await ensureCompanionExes(name, siblings);
       const exeDir = String(entry.path).slice(0, String(entry.path).lastIndexOf("/"));
       mirrorDir = exeDir && isWritablePath(exeDir) ? exeDir : undefined;
       if (useBoxed) {
+        // Assembly resolves VC6/MFC via the worker; BoxedWine needs those DLLs
+        // inside the app zip (C:\files) — Wine's LoadLibrary looks next to the PE.
+        siblings = await augmentSiblingsWithRuntimeDlls({
+          exeBytes: bytes,
+          siblings,
+          extraDlls: opts.dlls,
+          detect: detectRequiredDlls,
+          runtimeDllBase: RUNTIME_DLL_BASE,
+        });
         // Snapshot exe folder → MEMFS zip mounted as C:\files (same contract as ski32.zip).
         appZipBytes = buildAppZipFromSiblings(name, bytes, siblings);
       }

@@ -58,10 +58,33 @@ three js-libraries. After rebuild, `boxedwine.js` exports `bw_vnet_*`,
 `bw_pcwm_*`, and `bw_pcm_*`. SkiFree e2e still greens on the new wasm — the
 display path did not regress while we bolted on idle devices.
 
+## Any PE from the launcher
+
+The early BoxedWine gate (`boxedPackageForDemo` only) was wrong for a dual-engine
+catalog. We kept vendored `ski32.zip` / `putty.zip` as a fast path, and for
+everything else we **zip-on-the-fly**: `gatherSiblings` → store-method ZIP
+(`app-zip.ts`) → MEMFS `app.zip` → the same `-mount … c:/files` argv SkiFree
+uses. Notepad from the catalog downloads once, packs, and reaches `Showing
+Window` under BoxedWine without a special package entry.
+
+## Write / WordPad were not “Launching…” UX bugs
+
+The progress dialog hang was a symptom. Two real gaps:
+
+1. **BoxedWine zip omitted MFC.** Assembly auto-loads `vendor/wine-runtime/`
+   (`mfc42.dll`, …) inside the worker. Zip-on-the-fly only packed the PE +
+   folder siblings, so WordPad died before any HWND. Fix: `detectRequiredDlls`
+   in `pe.ts` + `augmentSiblingsWithRuntimeDlls` before `buildAppZipFromSiblings`.
+2. **Write is a stub.** `write.exe` ShellExecute’s `wordpad.exe`. Install and
+   launch now pull that companion (`companions.ts`). Assembly also needed a real
+   `GetCharWidthA` (hash alias → `GetCharWidthW` fill from text metrics) instead
+   of the unimplemented stub that crashed WordPad’s MFC layout.
+
 ## Phase 2 / 3 without theater
 
-Catalog **Engine** column badges packaged titles. `mounts.ts` names the overlay
-paths (`/Home/Library/Wine/Boxed/<instance>/`) before SyncVfs exists. Phase 3
+Catalog **Engine** column marks every title as Assembly · BoxedWine (★ for
+vendored zips). `mounts.ts` names the overlay paths
+(`/Home/Library/Wine/Boxed/<instance>/`) before SyncVfs exists. Phase 3
 fullscreen DirectDraw policy is written down: one maximized pc window, not a
 nested multi-app desktop. Stripping X11 from the emulator waits until winepc is
 actually the default driver.

@@ -101,9 +101,10 @@ details and comments.
 
 ## Compatibility notes
 
-- Frameless mode sizes the Mac screen to your desktop; color windows still
-  get private 32bpp buffers, while B&W ports stay on the 1-bit screen so
-  classic screen-smashers keep working. Framed mode is a fixed 640×480
-  screen.
+- Frameless mode runs a classic 640×480 1-bit Mac screen (color windows
+  still get private 32bpp buffers; B&W ports stay screen-backed so classic
+  screen-smashers keep working). Host windows are identity-mapped and
+  clipped to the desktop below the Platinum menubar (offscreen titlebars
+  stay hidden). Framed mode is the same 640×480 screen inside one pc window.
 - A first launch extracts Executor's own minimal System file — no Apple
   software is downloaded or bundled.

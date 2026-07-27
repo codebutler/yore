@@ -246,6 +246,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let clipWatch: ReturnType<typeof setInterval> | null = null;
   let clipLastSynced = "";
   let clipHostText = "";
+  // Host-app focus (pc window group active). NC paint's active caption bit
+  // gates on this — false when another pc app is frontmost.
+  let hostAppActive = true;
+  // Last guest frontmost top-level — compose diffs this so opening/closing a
+  // dialog (Help → About) re-paints both captions (survivor goes active again).
+  let lastFrontHwnd = 0;
   const views = new Map<number, View>();
 
   // The dropdown float surface (transferred at boot) + its last narrated
@@ -431,6 +437,41 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       if (top && renderer?.windows[top]) return top;
     }
     return hwnd;
+  }
+
+  /** Frontmost visible top-level hwnd by guest zOrder (0 if none). */
+  function frontTopLevelHwnd(): number {
+    const r = renderer;
+    if (!r) return 0;
+    let best = 0;
+    let bestZ = -1;
+    for (const k of Object.keys(r.windows)) {
+      const w = r.windows[k];
+      if (!w || w.isChild || w.visible === false || w._minimized) continue;
+      const z = w.zOrder || 0;
+      if (z > bestZ) {
+        bestZ = z;
+        best = w.hwnd >>> 0;
+      }
+    }
+    return best;
+  }
+
+  /** Repaint every top-level caption so active/inactive colors catch up. */
+  function invalidateCaptions(): void {
+    const r = renderer;
+    if (!r) return;
+    for (const k of Object.keys(r.windows)) {
+      const w = r.windows[k];
+      if (!w || w.isChild || w.visible === false) continue;
+      r.invalidate(w.hwnd);
+    }
+  }
+
+  function setHostAppActive(focused: boolean): void {
+    if (hostAppActive === focused) return;
+    hostAppActive = focused;
+    invalidateCaptions();
   }
 
   function stopIntervals(): void {
@@ -832,6 +873,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       post({ type: "view-close", hwnd: view.hwnd });
     }
 
+    // Caption active bit follows the guest frontmost top-level. When a dialog
+    // opens (Help → About) or closes, the survivor must NC-repaint or it keeps
+    // the grey inactive caption from while the dialog was up.
+    const front = frontTopLevelHwnd();
+    if (front !== lastFrontHwnd) {
+      const prev = lastFrontHwnd;
+      lastFrontHwnd = front;
+      if (prev && r.windows[prev]) r.invalidate(prev);
+      if (front && r.windows[front]) r.invalidate(front);
+    }
+
     composeDropdown(r);
   }
 
@@ -949,9 +1001,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           if (m && topLevelOf(m) !== msg.hwnd && m !== msg.hwnd) return;
         }
         // Host activation → guest activation: raise the clicked window in
-        // guest z-order so coordinate hit-testing resolves to it.
+        // guest z-order so coordinate hit-testing resolves to it. Caption
+        // colors follow z-order via is_window_active — invalidate so the
+        // previous front window's titlebar goes grey.
         const owner = r.windows[msg.hwnd];
+        const prevFront = frontTopLevelHwnd();
         if (owner) owner.zOrder = ++r._nextZ;
+        const nextFront = frontTopLevelHwnd();
+        if (prevFront && prevFront !== nextFront) {
+          if (r.windows[prevFront]) r.invalidate(prevFront);
+          if (nextFront && r.windows[nextFront]) r.invalidate(nextFront);
+        }
         r.handleMouseDown(gx, gy, msg.button ?? 0, { doubleClick: msg.dbl });
         break;
       }
@@ -1084,6 +1144,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // theme token and let the shell style the view canvases (deduped —
         // the guest re-posts WM_SETCURSOR on every mouse move).
         im.host.set_cursor = (hcur: number) => onGuestSetCursor(hcur);
+        // Caption active bit: host-app focused AND this hwnd is the guest's
+        // frontmost top-level. Vendored default only checks zOrder; we also
+        // gate on hostAppActive so another pc app unhilites every Wine window.
+        im.host.is_window_active = (hwnd: number): number => {
+          if (!hostAppActive) return 0;
+          const top = topLevelOf(hwnd >>> 0);
+          const front = frontTopLevelHwnd();
+          if (!front) return 1;
+          return front === top ? 1 : 0;
+        };
         // Download: read the guest file and hand the bytes to the shell,
         // which asks for a pc folder and writes it there.
         im.host.file_download = (pathWa: number) => {
@@ -1267,6 +1337,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         break;
       case "input":
         applyInput(msg);
+        break;
+      case "host-focus":
+        setHostAppActive(msg.focused);
         break;
       case "close-request": {
         const ex = exports();

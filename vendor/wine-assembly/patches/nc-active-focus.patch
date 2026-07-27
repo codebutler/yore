@@ -1,0 +1,71 @@
+diff --git a/vendor/wine-assembly/lib/host-imports.js b/vendor/wine-assembly/lib/host-imports.js
+index 704c0cbc..3476f1b0 100644
+--- a/vendor/wine-assembly/lib/host-imports.js
++++ b/vendor/wine-assembly/lib/host-imports.js
+@@ -2549,6 +2549,33 @@ function createHostImports(ctx) {
+       }
+       return (win.w & 0xFFFF) | (win.h << 16);
+     },
++    // Caption active bit for DefWindowProc WM_NCPAINT. Default: frontmost
++    // visible top-level by zOrder. pc's worker overrides this to also gate
++    // on host-app focus (another pc window active → all captions inactive).
++    is_window_active: (hwnd) => {
++      const r = ctx.renderer;
++      if (!r || !r.windows) return 1;
++      let top = hwnd >>> 0;
++      const self = r.windows[top];
++      if (self && self.isChild && self.parentHwnd) {
++        // Walk to top-level via parent chain (cheap; depth is tiny).
++        let cur = self;
++        let guard = 0;
++        while (cur && cur.isChild && cur.parentHwnd && guard++ < 32) {
++          top = cur.parentHwnd >>> 0;
++          cur = r.windows[top];
++        }
++      }
++      let best = 0, bestZ = -1;
++      for (const k of Object.keys(r.windows)) {
++        const w = r.windows[k];
++        if (!w || w.isChild || w.visible === false || w._minimized) continue;
++        const z = w.zOrder || 0;
++        if (z > bestZ) { bestZ = z; best = w.hwnd >>> 0; }
++      }
++      if (!best) return 1;
++      return best === top ? 1 : 0;
++    },
+     get_window_rect: (hwnd, rectPtr) => {
+       const mem = new DataView(ctx.getMemory());
+       if (!ctx.renderer) {
+diff --git a/vendor/wine-assembly/src/01-header.wat b/vendor/wine-assembly/src/01-header.wat
+index 739193e9..988ea2f9 100644
+--- a/vendor/wine-assembly/src/01-header.wat
++++ b/vendor/wine-assembly/src/01-header.wat
+@@ -57,6 +57,10 @@
+   ;; move_window(hwnd, x, y, w, h, flags)  flags: SWP_NOSIZE=1, SWP_NOMOVE=2
+   (import "host" "get_window_rect" (func $host_get_window_rect (param i32 i32)))
+   ;; get_window_rect(hwnd, wasmRectPtr) — writes left,top,right,bottom as i32s
++  (import "host" "is_window_active" (func $host_is_window_active (param i32) (result i32)))
++  ;; is_window_active(hwnd) → 1 when this top-level should paint an active
++  ;; caption (host app focused AND hwnd is the guest's frontmost top-level).
++  ;; Used by $defwndproc_do_ncpaint — replaces the hard-coded active flag.
+   (import "host" "destroy_window" (func $host_destroy_window (param i32)))
+   ;; destroy_window(hwnd) — remove from renderer's window table
+   (import "host" "draw_text" (func $host_draw_text (param i32 i32 i32 i32 i32)))
+diff --git a/vendor/wine-assembly/src/09c4-defwndproc.wat b/vendor/wine-assembly/src/09c4-defwndproc.wat
+index 0a572290..073ba2a2 100644
+--- a/vendor/wine-assembly/src/09c4-defwndproc.wat
++++ b/vendor/wine-assembly/src/09c4-defwndproc.wat
+@@ -394,9 +394,11 @@
+     (if (i32.or (i32.le_s (local.get $w) (i32.const 0))
+                 (i32.le_s (local.get $h) (i32.const 0)))
+       (then (return)))
+-    ;; Flags
++    ;; Flags — bit0 = active caption. Ask the host: host-app focused AND
++    ;; this hwnd is the guest's frontmost top-level (sibling Wine windows
++    ;; and other pc apps both unhilite correctly).
+     (local.set $style (call $wnd_get_style (local.get $hwnd)))
+-    (local.set $flags (i32.const 1))                                ;; active (TODO: focus-aware)
++    (local.set $flags (call $host_is_window_active (local.get $hwnd)))
+     (if (call $get_flash_state_slot (local.get $hwnd))
+       (then (local.set $flags (i32.xor (local.get $flags) (i32.const 1)))))
+     ;; WS_CAPTION is WS_BORDER|WS_DLGFRAME. A plain WS_BORDER child

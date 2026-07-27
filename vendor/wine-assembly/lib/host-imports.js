@@ -2549,6 +2549,33 @@ function createHostImports(ctx) {
       }
       return (win.w & 0xFFFF) | (win.h << 16);
     },
+    // Caption active bit for DefWindowProc WM_NCPAINT. Default: frontmost
+    // visible top-level by zOrder. pc's worker overrides this to also gate
+    // on host-app focus (another pc window active → all captions inactive).
+    is_window_active: (hwnd) => {
+      const r = ctx.renderer;
+      if (!r || !r.windows) return 1;
+      let top = hwnd >>> 0;
+      const self = r.windows[top];
+      if (self && self.isChild && self.parentHwnd) {
+        // Walk to top-level via parent chain (cheap; depth is tiny).
+        let cur = self;
+        let guard = 0;
+        while (cur && cur.isChild && cur.parentHwnd && guard++ < 32) {
+          top = cur.parentHwnd >>> 0;
+          cur = r.windows[top];
+        }
+      }
+      let best = 0, bestZ = -1;
+      for (const k of Object.keys(r.windows)) {
+        const w = r.windows[k];
+        if (!w || w.isChild || w.visible === false || w._minimized) continue;
+        const z = w.zOrder || 0;
+        if (z > bestZ) { bestZ = z; best = w.hwnd >>> 0; }
+      }
+      if (!best) return 1;
+      return best === top ? 1 : 0;
+    },
     get_window_rect: (hwnd, rectPtr) => {
       const mem = new DataView(ctx.getMemory());
       if (!ctx.renderer) {

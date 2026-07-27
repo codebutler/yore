@@ -222,6 +222,14 @@ export interface SockNotifyMessage {
   err?: number;
 }
 
+/** Main→worker: the Wine instance's pc window group gained/lost host focus
+ *  (another pc app is active). Guest NC paint uses this so Win98 titlebars
+ *  unhilite — matching Executor's IN_SUSPEND/IN_RESUME. */
+export interface HostFocusMessage {
+  type: "host-focus";
+  focused: boolean;
+}
+
 export type MainToWorker =
   | BootMessage
   | CanvasMessage
@@ -236,7 +244,8 @@ export type MainToWorker =
   | AudioDecodedMessage
   | ClipboardHostMessage
   | PickedFileMessage
-  | SockNotifyMessage;
+  | SockNotifyMessage
+  | HostFocusMessage;
 
 // ── worker → main ──────────────────────────────────────────────────────────
 

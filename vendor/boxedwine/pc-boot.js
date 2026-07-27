@@ -83,7 +83,8 @@
     if (!sound) params.push("-nosound");
     // Quiet Wine + skip Gecko/Mono prompts — ST wasm is CPU-bound; debug
     // channel formatting and optional downloads just stretch the blank window.
-    params.push("-env", "WINEDEBUG=-all");
+    // Default silences Wine; override via BoxedWineBoot.wineDebug (e.g. "+winepc").
+    params.push("-env", "WINEDEBUG=" + (boot.wineDebug != null ? String(boot.wineDebug) : "-all"));
     params.push("-env", "WINEDLLOVERRIDES=mscoree,mshtml=");
     params.push("/bin/wine");
     if (program) {

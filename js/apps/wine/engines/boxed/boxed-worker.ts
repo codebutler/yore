@@ -501,6 +501,7 @@ async function boot(msg) {
     programArgs: msg.programArgs || "",
     resolution: msg.resolution || "800x600",
     sound: !!msg.sound,
+    wineDebug: msg.wineDebug,
     onStatus: (m) => self.postMessage({ type: "status", message: m }),
     onLog: (m) => {
       const t = String(m || "");
@@ -542,7 +543,16 @@ async function boot(msg) {
     }
     if (msg.wmSab) {
       mod.bwWmSab = msg.wmSab;
-      mod.bwWmOnGo = () => self.postMessage({ type: "go", drive: "wm" });
+      mod.bwWmOnGo = () => {
+        // Wine11 + winepc never logs SDL "Showing Window" — first /dev/pcwm
+        // write means the guest graphics driver is up (CREATE/POS/…).
+        if (!showingWindow) {
+          showingWindow = true;
+          clearLaunchTick();
+          self.setTimeout(() => sendReady("pcwm-write"), 1500);
+        }
+        self.postMessage({ type: "go", drive: "wm" });
+      };
       mod.bwWmHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwWmDebug) mod.bwWmDebug = true;
     }

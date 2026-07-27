@@ -65,3 +65,16 @@ export function boxedMultiAllowed(): boolean {
     return false;
   }
 }
+
+/** Alternate BoxedWine root FS zip under vendor/boxedwine/ (e.g. Wine11 +
+ *  winepc.drv). Override: localStorage["cb.wine.boxedRootZip"]="Wine-11.0-winepc.zip". */
+export function boxedRootZip(): string {
+  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
+  try {
+    const v = ls?.getItem("cb.wine.boxedRootZip");
+    if (v && /^[\w.-]+\.zip$/i.test(v)) return v;
+  } catch {
+    /* ignore */
+  }
+  return "boxedwine.zip";
+}

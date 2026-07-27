@@ -8,11 +8,13 @@
 #ifndef __WINE_WINEPC_UNIXLIB_H
 #define __WINE_WINEPC_UNIXLIB_H
 
-#include "ntuser.h"
+#include <stdarg.h>
+#include "winternl.h"
 #include "wine/unixlib.h"
 
 enum winepc_funcs
 {
+    unix_init,
     unix_pcwm_open,
     unix_pcwm_close,
     unix_pcwm_write,

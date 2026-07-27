@@ -1,8 +1,10 @@
 MODULE    = winepc.drv
 UNIXLIB   = winepc.so
-IMPORTS   = user32 gdi32
+IMPORTS   = win32u
+UNIX_LIBS = -lwin32u $(PTHREAD_LIBS)
 
 SOURCES = \
+	dllmain.c \
 	init.c \
 	window.c \
 	surface.c \

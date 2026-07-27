@@ -18,6 +18,7 @@ import { wineDecorations } from "../../settings.ts";
 import {
   boxedDriveMap,
   boxedMultiAllowed,
+  boxedRootZip,
   BOXED_MAX_CONCURRENT,
   ensureBoxedOverlay,
 } from "./mounts.ts";
@@ -425,7 +426,7 @@ export function createBoxedWineDriver(
         type: "boot",
         canvas: offscreen,
         vendorBase: VENDOR,
-        rootZip: bootOpts.rootZip || "boxedwine.zip",
+        rootZip: bootOpts.rootZip || boxedRootZip(),
         appZip,
         appZipBytes: zipPayload,
         program,
@@ -442,6 +443,8 @@ export function createBoxedWineDriver(
         bwNetDebug: localStorage.getItem("cb.wine.bwNetDebug") === "1",
         bwWmDebug: localStorage.getItem("cb.wine.bwWmDebug") === "1",
         bwAudioDebug: localStorage.getItem("cb.wine.bwAudioDebug") === "1",
+        // Optional Wine channel filter, e.g. localStorage cb.wine.wineDebug="+winepc".
+        wineDebug: localStorage.getItem("cb.wine.wineDebug") || undefined,
       },
       transfer,
     );

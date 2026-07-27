@@ -28,9 +28,10 @@ git apply "$ROOT/patches/sockets-vnet-26R1.patch"
 git apply "$ROOT/patches/pcwm-26R1.patch"
 git apply "$ROOT/patches/pcaudio-26R1.patch"
 git apply "$ROOT/patches/pcwm-rootless-x11-26R1.patch"
-# Emit helpers (new files — not in the tiny hook patch)
+# Emit helpers + /dev/pcwm reassembly (guest write() is page-split ~4KB).
 cp "$ROOT/pcwm-emit/pcwm_emit.h" include/pcwm_emit.h
 cp "$ROOT/pcwm-emit/pcwm_emit.cpp" source/kernel/pcwm_emit.cpp
+cp "$ROOT/pcwm-emit/devpcwm.cpp" source/kernel/devs/devpcwm.cpp
 cp "$ROOT/pc-net.js" project/emscripten/pc-net.js
 cp "$ROOT/pc-wm.js" project/emscripten/pc-wm.js
 cp "$ROOT/pc-audio.js" project/emscripten/pc-audio.js

@@ -5,126 +5,107 @@
  * License: LGPL-2.1+ (Wine)
  */
 
-#include <stdarg.h>
-#include "windef.h"
-#include "winbase.h"
-#include "wingdi.h"
-#include "winuser.h"
-#include "wine/gdi_driver.h"
-#include "wine/debug.h"
+#if 0
+#pragma makedep unix
+#endif
+
+#include "config.h"
+
+#include <stdlib.h>
+
+#include "winepc.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(winepc);
-
-BOOL winepc_send_surface_flush(HWND hwnd, INT x, INT y, INT w, INT h, INT pitch,
-                               const BYTE *pixels, UINT nbytes);
 
 struct winepc_surface
 {
     struct window_surface header;
-    HWND hwnd;
-    RECT bounds;
-    BYTE *bits;
-    INT pitch;
 };
 
-static struct winepc_surface *impl_from_window_surface(struct window_surface *s)
-{
-    return CONTAINING_RECORD(s, struct winepc_surface, header);
-}
-
-static void CDECL winepc_surface_lock(struct window_surface *window_surface)
+static void winepc_surface_set_clip(struct window_surface *window_surface, const RECT *rects, UINT count)
 {
     (void)window_surface;
+    (void)rects;
+    (void)count;
 }
 
-static void CDECL winepc_surface_unlock(struct window_surface *window_surface)
+static BOOL winepc_surface_flush(struct window_surface *window_surface, const RECT *rect, const RECT *dirty,
+                                 const BITMAPINFO *color_info, const void *color_bits, BOOL shape_changed,
+                                 const BITMAPINFO *shape_info, const void *shape_bits)
 {
-    (void)window_surface;
-}
-
-static void *CDECL winepc_surface_get_bitmap_info(struct window_surface *window_surface, BITMAPINFO *info)
-{
-    struct winepc_surface *s = impl_from_window_surface(window_surface);
-    INT w = s->bounds.right - s->bounds.left;
-    INT h = s->bounds.bottom - s->bounds.top;
-    memset(info, 0, sizeof(*info));
-    info->bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info->bmiHeader.biWidth = w;
-    info->bmiHeader.biHeight = -h; /* top-down */
-    info->bmiHeader.biPlanes = 1;
-    info->bmiHeader.biBitCount = 32;
-    info->bmiHeader.biCompression = BI_RGB;
-    return s->bits;
-}
-
-static RECT *CDECL winepc_surface_get_bounds(struct window_surface *window_surface)
-{
-    struct winepc_surface *s = impl_from_window_surface(window_surface);
-    return &s->bounds;
-}
-
-static void CDECL winepc_surface_set_region(struct window_surface *window_surface, HRGN region)
-{
-    (void)window_surface;
-    (void)region;
-}
-
-static void CDECL winepc_surface_flush(struct window_surface *window_surface)
-{
-    struct winepc_surface *s = impl_from_window_surface(window_surface);
-    INT w = s->bounds.right - s->bounds.left;
-    INT h = s->bounds.bottom - s->bounds.top;
+    INT width, height, pitch;
+    const BYTE *src;
     UINT nbytes;
-    if (w <= 0 || h <= 0 || !s->bits)
-        return;
-    nbytes = (UINT)(s->pitch * h);
-    winepc_send_surface_flush(s->hwnd, 0, 0, w, h, s->pitch, s->bits, nbytes);
+    (void)shape_changed;
+    (void)shape_info;
+    (void)shape_bits;
+
+    if (!color_info || !color_bits) return FALSE;
+
+    width = dirty->right - dirty->left;
+    height = dirty->bottom - dirty->top;
+    if (width <= 0 || height <= 0) return TRUE;
+
+    pitch = color_info->bmiHeader.biWidth * 4;
+    src = (const BYTE *)color_bits + (dirty->top - rect->top) * pitch + (dirty->left - rect->left) * 4;
+    nbytes = (UINT)pitch * height;
+
+    /* For non-full-width dirty regions, send the full stride slice so the host
+     * can address rows with pitch; x/y locate the dirty origin in the surface. */
+    winepc_send_surface_flush(window_surface->hwnd, dirty->left, dirty->top, width, height, pitch, src,
+                              nbytes);
+    return TRUE;
 }
 
-static void CDECL winepc_surface_destroy(struct window_surface *window_surface)
+static void winepc_surface_destroy(struct window_surface *window_surface)
 {
-    struct winepc_surface *s = impl_from_window_surface(window_surface);
-    HeapFree(GetProcessHeap(), 0, s->bits);
-    HeapFree(GetProcessHeap(), 0, s);
+    TRACE("surface=%p hwnd=%p\n", window_surface, window_surface->hwnd);
 }
 
-static const struct window_surface_funcs winepc_surface_funcs = {
-    winepc_surface_lock,
-    winepc_surface_unlock,
-    winepc_surface_get_bitmap_info,
-    winepc_surface_get_bounds,
-    winepc_surface_set_region,
+static const struct window_surface_funcs winepc_surface_funcs =
+{
+    winepc_surface_set_clip,
     winepc_surface_flush,
     winepc_surface_destroy,
 };
 
-struct window_surface *CDECL WINEPC_CreateWindowSurface(HWND hwnd, BOOL layered, const RECT *surface_rect,
-                                                        struct window_surface *old)
+static struct window_surface *create_surface(HWND hwnd, const RECT *rect)
 {
-    struct winepc_surface *s;
-    INT w, h;
+    char buffer[FIELD_OFFSET(BITMAPINFO, bmiColors[256])];
+    BITMAPINFO *info = (BITMAPINFO *)buffer;
+    struct window_surface *window_surface;
+    INT width = rect->right - rect->left;
+    INT height = rect->bottom - rect->top;
+
+    if (width <= 0) width = 1;
+    if (height <= 0) height = 1;
+
+    memset(info, 0, sizeof(*info));
+    info->bmiHeader.biSize = sizeof(info->bmiHeader);
+    info->bmiHeader.biWidth = width;
+    info->bmiHeader.biHeight = -height; /* top-down */
+    info->bmiHeader.biPlanes = 1;
+    info->bmiHeader.biBitCount = 32;
+    info->bmiHeader.biSizeImage = (DWORD)width * height * 4;
+    info->bmiHeader.biCompression = BI_RGB;
+
+    window_surface = window_surface_create(sizeof(struct winepc_surface), &winepc_surface_funcs, hwnd, rect,
+                                           info, 0);
+    TRACE("hwnd %p rect %s -> %p\n", hwnd, wine_dbgstr_rect(rect), window_surface);
+    return window_surface;
+}
+
+BOOL WINEPC_CreateWindowSurface(HWND hwnd, BOOL layered, const RECT *surface_rect,
+                                struct window_surface **surface)
+{
+    struct window_surface *previous;
     (void)layered;
-    if (old)
-        window_surface_release(old);
-    w = surface_rect->right - surface_rect->left;
-    h = surface_rect->bottom - surface_rect->top;
-    if (w <= 0)
-        w = 1;
-    if (h <= 0)
-        h = 1;
-    s = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*s));
-    if (!s)
-        return NULL;
-    s->header.funcs = &winepc_surface_funcs;
-    s->header.ref = 1;
-    s->hwnd = hwnd;
-    s->bounds = *surface_rect;
-    s->pitch = w * 4;
-    s->bits = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (SIZE_T)s->pitch * h);
-    if (!s->bits)
-    {
-        HeapFree(GetProcessHeap(), 0, s);
-        return NULL;
-    }
-    return &s->header;
+
+    TRACE("hwnd %p layered %u rect %s surface %p\n", hwnd, layered, wine_dbgstr_rect(surface_rect), surface);
+
+    if ((previous = *surface) && previous->funcs == &winepc_surface_funcs) return TRUE;
+    if (previous) window_surface_release(previous);
+
+    *surface = create_surface(hwnd, surface_rect);
+    return TRUE;
 }

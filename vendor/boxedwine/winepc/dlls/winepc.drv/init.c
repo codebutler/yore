@@ -5,65 +5,48 @@
  * License: LGPL-2.1+ (Wine)
  */
 
-#include <stdarg.h>
-#include "windef.h"
-#include "winbase.h"
-#include "wingdi.h"
-#include "winuser.h"
-#include "wine/gdi_driver.h"
-#include "wine/debug.h"
-#include "unixlib.h"
+#if 0
+#pragma makedep unix
+#endif
+
+#include "config.h"
+#include "winepc.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(winepc);
 
-BOOL winepc_pcwm_ensure(void);
-void winepc_pcwm_shutdown(void);
-
-BOOL CDECL WINEPC_CreateWindow(HWND hwnd);
-void CDECL WINEPC_DestroyWindow(HWND hwnd);
-void CDECL WINEPC_WindowPosChanged(HWND hwnd, HWND insert_after, UINT swp_flags, const RECT *window_rect,
-                                   const RECT *client_rect, const RECT *visible_rect,
-                                   const RECT *valid_rects, struct window_surface *surface);
-BOOL CDECL WINEPC_ShowWindow(HWND hwnd, INT cmd, RECT *rect, UINT swp);
-void CDECL WINEPC_SetWindowText(HWND hwnd, LPCWSTR text);
-void CDECL WINEPC_SetCursor(HCURSOR handle);
-LRESULT CDECL WINEPC_SysCommand(HWND hwnd, WPARAM wparam, LPARAM lparam);
-struct window_surface *CDECL WINEPC_CreateWindowSurface(HWND hwnd, BOOL layered, const RECT *surface_rect,
-                                                        struct window_surface *old);
-
-static void CDECL WINEPC_UpdateDisplayDevices(const struct gdi_device_manager *manager, BOOL force,
-                                              void *param)
+static UINT WINEPC_UpdateDisplayDevices(const struct gdi_device_manager *manager, void *param)
 {
     /* Single virtual monitor sized by the host desktop — host sends CHROME
      * resize when the pc desktop changes. Report a 1280×800 placeholder. */
-    static const struct gdi_gpu gpu = {.id = 0, .name = {'p', 'c', 0}};
-    static struct gdi_adapter adapter = {.id = 0};
-    static struct gdi_monitor monitor;
-    (void)force;
-    (void)param;
-    memset(&monitor, 0, sizeof(monitor));
-    SetRect(&monitor.rc_monitor, 0, 0, 1280, 800);
-    SetRect(&monitor.rc_work, 0, 0, 1280, 800);
-    manager->add_gpu(&gpu, param);
-    manager->add_adapter(&adapter, param);
+    static const DWORD source_flags =
+        DISPLAY_DEVICE_ATTACHED_TO_DESKTOP | DISPLAY_DEVICE_PRIMARY_DEVICE | DISPLAY_DEVICE_VGA_COMPATIBLE;
+    static const DEVMODEW mode =
+    {
+        .dmSize = sizeof(DEVMODEW),
+        .dmFields = DM_DISPLAYORIENTATION | DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL |
+                    DM_DISPLAYFLAGS | DM_DISPLAYFREQUENCY | DM_POSITION,
+        .dmBitsPerPel = 32,
+        .dmPelsWidth = 1280,
+        .dmPelsHeight = 800,
+        .dmDisplayFrequency = 60,
+    };
+    struct pci_id pci_id = {0};
+    struct gdi_monitor monitor =
+    {
+        .rc_monitor = {0, 0, 1280, 800},
+        .rc_work = {0, 0, 1280, 800},
+    };
+    UINT dpi = NtUserGetSystemDpiForProcess(NULL);
+    DEVMODEW current = mode;
+
+    manager->add_gpu(NULL, &pci_id, NULL, param);
+    manager->add_source("Default", source_flags, dpi, param);
     manager->add_monitor(&monitor, param);
+    manager->add_modes(&current, 1, &mode, param);
+    return STATUS_SUCCESS;
 }
 
-static BOOL CDECL WINEPC_WindowPosChanging(HWND hwnd, HWND insert_after, UINT swp_flags,
-                                           const RECT *window_rect, const RECT *client_rect,
-                                           RECT *visible_rect, struct window_surface **surface)
-{
-    (void)hwnd;
-    (void)insert_after;
-    (void)swp_flags;
-    (void)window_rect;
-    (void)client_rect;
-    *visible_rect = *window_rect;
-    (void)surface;
-    return TRUE;
-}
-
-static BOOL CDECL WINEPC_ProcessEvents(DWORD mask)
+static BOOL WINEPC_ProcessEvents(DWORD mask)
 {
     /* Drain host→guest INPUT/CHROME from /dev/pcwm in a follow-up; for v1 the
      * host posts nothing until the PE is in the FS. Returning FALSE means
@@ -72,7 +55,8 @@ static BOOL CDECL WINEPC_ProcessEvents(DWORD mask)
     return FALSE;
 }
 
-static const struct user_driver_funcs winepc_drv_funcs = {
+static const struct user_driver_funcs winepc_drv_funcs =
+{
     .pUpdateDisplayDevices = WINEPC_UpdateDisplayDevices,
     .pCreateWindow = WINEPC_CreateWindow,
     .pDestroyWindow = WINEPC_DestroyWindow,
@@ -86,22 +70,11 @@ static const struct user_driver_funcs winepc_drv_funcs = {
     .pProcessEvents = WINEPC_ProcessEvents,
 };
 
-static BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
+NTSTATUS winepc_driver_init(void *arg)
 {
-    (void)reserved;
-    switch (reason)
-    {
-    case DLL_PROCESS_ATTACH:
-        DisableThreadLibraryCalls(instance);
-        if (__wine_init_unix_call())
-            return FALSE;
-        winepc_pcwm_ensure();
-        __wine_set_user_driver(&winepc_drv_funcs, WINE_GDI_DRIVER_VERSION);
-        TRACE("winepc.drv registered\n");
-        break;
-    case DLL_PROCESS_DETACH:
-        winepc_pcwm_shutdown();
-        break;
-    }
-    return TRUE;
+    (void)arg;
+    winepc_pcwm_ensure(); /* best-effort; framed fallback if /dev/pcwm missing */
+    __wine_set_user_driver(&winepc_drv_funcs, WINE_GDI_DRIVER_VERSION);
+    TRACE("winepc user driver registered\n");
+    return STATUS_SUCCESS;
 }

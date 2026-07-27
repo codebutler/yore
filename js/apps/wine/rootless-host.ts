@@ -459,13 +459,21 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
   function onCreate(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): void {
     if (views.has(msg.hwnd)) return;
+    // Guest emits CREATE for every HWND (IME, app bars, message-only). Keep
+    // product windows: skip WS_CHILD and degenerate 1×1 chrome.
+    const WS_CHILD = 0x40000000;
+    if ((msg.style & WS_CHILD) !== 0) return;
+    if (msg.w <= 1 && msg.h <= 1) return;
     const w = msg.w > 0 ? msg.w : DEFAULT_W;
     const h = msg.h > 0 ? msg.h : DEFAULT_H;
     const owned = msg.parent !== 0 && views.has(msg.parent);
+    // Don't adopt the boot panel for shell chrome (app bars, placeholders) —
+    // wait for a real client window (SkiFree 800×800, etc.).
+    const canBePrimary = !primaryAssigned && !owned && w >= 200 && h >= 200;
     const view: HostView = {
       hwnd: msg.hwnd,
       parent: msg.parent | 0,
-      primary: !primaryAssigned && !owned,
+      primary: canBePrimary,
       canvas: null,
       ctx: null,
       image: null,
@@ -505,6 +513,20 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
   function handleGuestMessage(msg: DecodedPcwmMessage): void {
     if (disposed) return;
+    try {
+      const ls = (globalThis as { localStorage?: Storage }).localStorage;
+      if (ls?.getItem("cb.wine.bwWmDebug") === "1") {
+        if (msg.type === "CREATE") {
+          console.log(`pcwm: CREATE id=${msg.hwnd} ${msg.w}x${msg.h} "${msg.title || ""}"`);
+        } else if (msg.type === "SURFACE_FLUSH") {
+          console.log(
+            `pcwm: FLUSH id=${msg.hwnd} ${msg.w}x${msg.h} @${msg.x},${msg.y} bytes=${msg.pixels?.byteLength ?? 0}`,
+          );
+        }
+      }
+    } catch {
+      /* ignore */
+    }
     switch (msg.type) {
       case "CREATE":
         onCreate(msg);

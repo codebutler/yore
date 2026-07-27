@@ -1,14 +1,14 @@
 ---
-title: "BoxedWine Phases 1–3 — winepc sources, then an X11 bridge that actually paints"
+title: "BoxedWine Phases 1–3 — X11 bridge, then a real winepc.drv that paints"
 date: 2026-07-27
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-2e5db0f7-877b-425a-818c-9769ec90db66
 pr: https://github.com/codebutler/pc/pull/790
-tags: [wine, boxedwine, wasm, rootless, syncvfs, vnet, pcwm]
+tags: [wine, boxedwine, wasm, rootless, syncvfs, vnet, pcwm, winepc]
 summary: >
-  Host seams for Phases 1–3 landed without an i386 Wine farm, then we wired
-  Wine6 rootless for real: BoxedWine showWindow/putBitsOnWnd emit CREATE/FLUSH
-  into /dev/pcwm so SkiFree snow paints on a pc .tk-window without winepc.drv.
+  Host seams for Phases 1–3, a Wine6 X11→PCWM bridge for interim rootless, then
+  a real Wine 11 winepc.drv PE/unixlib built on this host — SkiFree snow via
+  Graphics=pc and /dev/pcwm, once we stopped shredding FLUSH frames on 4KB pages.
 ---
 
 "Complete Phases 1–3" sounds like a finish line. For BoxedWine it is mostly a
@@ -86,9 +86,40 @@ acceptance bar as the framed Phase 0 e2e, but on the host 2D canvas adopted by
 
 ![SkiFree snow on a rootless BoxedWine pc window](assets/2026-07-27-boxedwine-phases-1-3/skifree-rootless.png)
 
-Wine 11 + `winepc.drv` PE remains the preferred long-term guest path (proper
-HWND semantics, DirectDraw surfaces, owned popups without X heuristics). The
-bridge is how Wine 6 ships rootless *now*.
+## Then Eric said: install whatever you want
+
+The "i386 build farm" was never a cluster. It was `apt-get install gcc-multilib
+mingw-w64-i686-dev` plus Wine's i386 `.pc` files on this Ubuntu box. We cloned
+Wine **11.0**, dropped in `dlls/winepc.drv`, built the PE + `winepc.so`, ran
+host `wineboot`, set `Graphics=pc`, and packed a TinyCore-based
+`Wine-11.0-winepc.zip` (gitignored — ~504MB; local override via
+`localStorage["cb.wine.boxedRootZip"]`).
+
+The first boots failed for reasons that had nothing to do with pixels:
+
+1. **BoxedWine dosdevices are not zip symlinks named `c:`.** The Wine6 zip
+   stores plain files `c(_colon_).link` / `z(_colon_).link`. Native `c:` →
+   `../drive_c` symlinks inside the zip broke `C:\windows\system32`.
+2. **Zip following `z: → /` without `-y`** tried to pack the host filesystem.
+3. **Guest wineboot kept re-running** because BoxedWine's zip FS mtimes disagree
+   with the host stamp — set `.update-timestamp` to `disable`.
+4. **Boot ready waited on SDL "Showing Window"** which winepc never logs — first
+   `/dev/pcwm` write is the ready signal.
+
+Then `winepc_driver_init` registered, `CREATE id=… "SkiFree"` hit the host… and
+still no snow. Logs showed hundreds of `[bw-pcwm] write len=4096` and zero
+decoded `FLUSH`. Guest `write()` goes through `performOnMemory`, which splits
+on **page boundaries**. Our SURFACE_FLUSH frames were shredded into 4KB chunks;
+only the first chunk had a PCWM header, so the host dropped them.
+
+Fix: reassemble frames in `/dev/pcwm` (`pcwm-emit/devpcwm.cpp`) before the SAB
+bridge. After that — 57 FLUSHes, ~600k white snow pixels on an 800×800 canvas,
+yellow skier dots, no X11 bridge involved.
+
+![SkiFree via Wine 11 winepc.drv (Graphics=pc)](assets/2026-07-27-boxedwine-phases-1-3/wine11-winepc-skifree.png)
+
+Default engine path stays Wine6 + X11 bridge until the Wine11 zip is published
+(`ensurePackage` / R2). The PE path is proven locally.
 
 ## Lessons
 
@@ -102,3 +133,7 @@ bridge is how Wine 6 ships rootless *now*.
    before speaking a per-window protocol.
 5. **`CREATE` in the log is not pixels on screen.** Bust the SW cache, then
    sample the canvas.
+6. **"Build farm" was an apt line.** Don't treat a toolchain as a blocker when
+   the VM will let you install it.
+7. **Char-device writes are page-split.** Large protocol frames need reassembly
+   (or tiles that fit in one page *and* never cross a boundary).

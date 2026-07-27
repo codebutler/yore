@@ -651,18 +651,13 @@ class WineAssembly {
                         const nh = short ? Math.max(w.h || 40, 40) : pane.h;
                         if (sizeChildInto(w, pane.hwnd >>> 0, pane.w, nh)) filled++;
                       }
-                      // Seed WM_SIZE + paint for every visible sized hwnd.
+                      // Post WM_SIZE/paint (never send_message sync — nested
+                      // OnSize/RecalcLayout under park hung chat.exe).
                       for (const w of wins) {
                         if (!w || !w.visible || !(w.w > 0) || !(w.h > 0)) continue;
                         const hw = w.hwnd >>> 0;
-                        const packed = (w.w & 0xFFFF) | ((w.h & 0xFFFF) << 16);
                         if (ex.host_resize_commit) {
                           ex.host_resize_commit(hw, w.x | 0, w.y | 0, w.w | 0, w.h | 0);
-                        }
-                        // Synchronous WM_SIZE so RecalcLayout / OnSize runs
-                        // under the park drain before the next paint slice.
-                        if (ex.send_message) {
-                          try { ex.send_message(hw, 0x0005, 0, packed); } catch (_) { /* ignore */ }
                         }
                         if (ex.nc_post_paint) ex.nc_post_paint(hw);
                         if (ex.host_invalidate_hwnd) ex.host_invalidate_hwnd(hw);

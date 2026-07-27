@@ -959,9 +959,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             // the sync FD park even for small waf.avb — use cooked self-say.
             setTimeout(() => {
               // Compact UDI (#GgeeEeeeMmode) — one digit per field (index+'0').
+              // Uncooked first — UDI `(#G…)` parse has been seen to enter CRT
+              // strncpy with a smashed frame (ret=0x21 dst=0x6). Plain text
+              // still hits ProcessSay → SayEntry → AddLine for panels.
               const say = enc.encode(
                 `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
-                  "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
+                  "hello from ComicGuest - chat lives!\r\n",
               );
               post({ type: "sock-inject-rx", fd: joinFd, bytes: say });
               console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd);
@@ -1536,7 +1539,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-125`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-126`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1551,7 +1554,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-125";
+        const sourceVersion = "pc-comic-chat-126";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

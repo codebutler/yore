@@ -504,14 +504,19 @@ export function createExecutorDriver(
       // Host provided → framed (the canvas IS the Mac screen), even when the
       // global decoration preference is frameless.
       const rootless = host == null && rootlessEnabled();
-      // Rootless at 1-bit: a classic 640×480 Mac screen (identity-mapped
-      // onto the top-left of the pc desktop), not the whole viewport.
-      // Desktop-sized 1-bit made every full-screen "desk" window (MacPaint's
-      // gray backdrop, etc.) swallow the host desktop. --bpp 1 is required
-      // (SDL2 otherwise defaults to 8bpp); B&W ports stay screen-backed for
-      // BufToScrn / ScreenRow, color windows still get private 32bpp winbufs.
+      // Rootless: the guest screen IS the pc desktop (identity coordinate
+      // map) — size it to the viewport minus the taskbar. Whole-screen apps
+      // (MacPaint's gray "desk" window with its palettes) then fill the
+      // screen like on a real Mac; windowed apps (Geomys) still float. --bpp 1
+      // is required (SDL2 otherwise defaults to 8bpp); B&W ports stay
+      // screen-backed for BufToScrn / ScreenRow, color windows get private
+      // 32bpp winbufs.
+      const taskbar = document.querySelector("cb-taskbar");
+      const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
+      const deskW = Math.max(SCREEN_W, window.innerWidth);
+      const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
       const args = rootless
-        ? ["--size", `${SCREEN_W}x${SCREEN_H}`, "--bpp", "1"]
+        ? ["--size", `${deskW}x${deskH}`, "--bpp", "1"]
         : ["--size", `${SCREEN_W}x${SCREEN_H}`];
       // Hub Settings shortlist (appearance / system / applzone / refresh /
       // sticky / sound) — see settings.ts. Applied every boot so a prefs

@@ -865,9 +865,8 @@ export function createRootlessCompositor(
   }
 
   // ── desktop-resize → guest screen follows (debounced) ─────────────────
-  // Only when the guest is already desktop-sized (color/32bpp rootless).
-  // 1-bit rootless boots at a fixed 640×480 classic screen — do NOT grow
-  // it with the host viewport or full-screen "desk" windows swallow pc again.
+  // The guest screen tracks the pc viewport so whole-screen apps keep
+  // filling it as the window resizes.
 
   let resizeTimer = 0;
   const onDesktopResize = (): void => {
@@ -875,10 +874,8 @@ export function createRootlessCompositor(
     resizeTimer = window.setTimeout(() => {
       if (disposed) return;
       const U = u32();
-      const bpp = U[tableW + H_BPP] | 0;
       const curW = U[tableW + H_SCREENW] | 0;
       const curH = U[tableW + H_SCREENH] | 0;
-      if (bpp === 1 && curW <= 640 && curH <= 480) return;
       const taskbar = document.querySelector("cb-taskbar");
       const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
       const w = Math.max(640, window.innerWidth);

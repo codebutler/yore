@@ -389,8 +389,15 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // fresh stack. Best-effort — a service failure must not take the LAN down.
   // guest-services is dynamic-imported so this module stays importable without
   // dragging the desktop seams (clipboard/notify/vfs) in at load time.
+  // Register and attach are separate so a headless/DOM-less ensureGuestServices
+  // failure still leaves liveStack set for later registerService callers
+  // (shell-server, tests).
   try {
     await (await import("../guest-services.ts")).ensureGuestServices();
+  } catch (err) {
+    console.warn("vnet: guest services registration failed:", err);
+  }
+  try {
     await services.attachAll(netStack);
   } catch (err) {
     console.warn("vnet: host services failed to attach:", err);
@@ -854,7 +861,8 @@ export function hostAddress(): string | null {
  *
  * `host` may be a hostname or a dotted IP. Rejects when the network is down,
  * when an off-LAN destination has no internet uplink, or when a name can't be
- * resolved.
+ * resolved. Loopback (`127.0.0.1` / `localhost` / `::1`) is rewritten to the
+ * gateway by classifyDest — same "this pc" meaning Executor/Flynn use.
  */
 /** Bound on stack.tcp.connect. lwIP hairpin/WAN connects that never complete
  *  (nothing listening, black-hole route) would otherwise park a sync guest
@@ -888,6 +896,16 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
     const resolved = ipLiteral(dest.host) ? dest.host : await hostResolve(dest.host);
     if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
     ip = resolved;
+  }
+  // Host services (shell-server :23/:22, 9P, /Ctl, …) listen via registerService.
+  // A connect TO the gateway's own address from a socket that also originates
+  // there never completes — lwIP won't handshake with itself (same class of
+  // bug as DNS-to-own-IP). Guests on a real lease reach those listeners fine;
+  // hostConnect (Wine / ash / curl) short-circuits to the service handler with
+  // a paired stream. classifyDest already rewrote 127.0.0.1/localhost → gateway,
+  // so this path covers both the literal gateway and "localhost" dials.
+  if (ip === cidr.ip) {
+    return adaptByteStream(services.connectLocalService(port));
   }
   const duplexP = stack.tcp.connect({ host: ip, port });
   let timer: ReturnType<typeof setTimeout> | undefined;

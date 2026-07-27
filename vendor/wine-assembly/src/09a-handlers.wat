@@ -217,10 +217,15 @@
     ;; Copy name string
     (call $memcpy (i32.add (call $g2w (local.get $v)) (i32.const 2))
     (call $g2w (local.get $arg1)) (i32.add (local.get $tmp) (i32.const 1)))
-    ;; Look up api_id — if unknown (0xFFFF), return NULL instead of creating broken thunk
+    ;; Look up api_id — if unknown (0xFFFF), return NULL UNLESS the name is on
+    ;; the winsock soft-stub allowlist (PuTTY LoadLibrary/GetProcAddress's
+    ;; ws2_32; a NULL here means it never dials). Those get a thunk with
+    ;; api_id=0xFFFF so $handle_fallback can soft-implement them.
     (local.set $i (call $lookup_api_id (i32.add (call $g2w (local.get $v)) (i32.const 2))))
     (if (i32.eq (local.get $i) (i32.const 0xFFFF))
-      (then (br $gpa))) ;; return 0 — function not found
+      (then
+        (if (i32.eqz (call $winsock_gpa_allow (i32.add (call $g2w (local.get $v)) (i32.const 2))))
+          (then (br $gpa))))) ;; return 0 — function not found
     ;; Create thunk: store RVA and api_id at THUNK_BASE + num_thunks*8
     (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
     (i32.sub (local.get $v) (global.get $image_base)))
@@ -1170,7 +1175,10 @@
     (then (global.set $focus_hwnd (i32.const 0))
       (local.set $focus_lost (i32.const 1))))
     ;; When destroying main_hwnd, promote to next window only if it's a sibling
-    ;; top-level window — NOT a child of the destroyed window.
+    ;; top-level window — NOT a child of the destroyed window. If there's no
+    ;; sibling: a throwaway dialog (PuTTY's defuse About box) just clears
+    ;; main_hwnd so the next CreateDialog can reclaim it; a real main window
+    ;; sets quit_flag (app is exiting).
     (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
     (then
       (if (i32.and
@@ -1178,7 +1186,10 @@
             (i32.ne (call $wnd_get_parent (i32.add (global.get $main_hwnd) (i32.const 1)))
                     (global.get $main_hwnd)))
         (then (global.set $main_hwnd (i32.add (global.get $main_hwnd) (i32.const 1))))
-        (else (global.set $quit_flag (i32.const 1))))))
+        (else
+          (if (call $dlg_record_for_hwnd (local.get $arg0))
+            (then (global.set $main_hwnd (i32.const 0)))
+            (else (global.set $quit_flag (i32.const 1))))))))
     ;; Recursively destroy window and all its children (frees table slots)
     (call $wnd_destroy_recursive (local.get $arg0))
     ;; Transfer focus to main_hwnd: deliver WM_SETFOCUS synchronously via EIP redirect.
@@ -1554,10 +1565,13 @@
       (then
         (global.set $eax (call $wnd_set_style (local.get $arg0) (local.get $arg2)))
         (global.set $esp (i32.add (global.get $esp) (i32.const 16))) (return)))
-    ;; For other indices (exstyle, positive offsets), store in userdata for now
-    (if (i32.ge_s (local.get $arg1) (i32.const 0))  ;; positive offset = dialog extra bytes
+    ;; Positive indices = cbWndExtra byte offsets (DWLP_*, PuTTY BOXFLAGS@30).
+    ;; Must NOT alias GWL_USERDATA — SaneDialogBox zeroes BOXFLAGS/BOXRESULT
+    ;; after CreateDialog and would clear the dialog-ready userdata flag.
+    (if (i32.ge_s (local.get $arg1) (i32.const 0))
       (then
-        (global.set $eax (call $wnd_set_userdata (local.get $arg0) (local.get $arg2)))
+        (global.set $eax (call $wnd_set_long_extra
+          (local.get $arg0) (local.get $arg1) (local.get $arg2)))
         (global.set $esp (i32.add (global.get $esp) (i32.const 16))) (return)))
     ;; Default: return 0 for unhandled indices
     (global.set $eax (i32.const 0))
@@ -1810,6 +1824,9 @@
   )
 
   ;; 115: InvalidateRect(hwnd, lprc, bErase). lprc=NULL → full client rect.
+  ;; bErase≠0 queues WM_ERASEBKGND (nc_flags bit 1) so panel swaps that
+  ;; DestroyWindow children then InvalidateRect(NULL, TRUE) — PuTTY config —
+  ;; actually clear the ghosted old controls before the new panel paints.
   (func $handle_InvalidateRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $l i32) (local $t i32) (local $r i32) (local $b i32) (local $wa i32) (local $cs i32)
     (if (i32.eqz (local.get $arg0))
@@ -1829,6 +1846,21 @@
         (local.set $r (i32.and (local.get $cs) (i32.const 0xFFFF)))
         (local.set $b (i32.shr_u (local.get $cs) (i32.const 16)))))
     (call $update_invalidate_rect (local.get $arg0) (local.get $l) (local.get $t) (local.get $r) (local.get $b))
+    (if (local.get $arg2)
+      (then
+        (call $nc_flags_set (local.get $arg0) (i32.const 2)) ;; WM_ERASEBKGND pending
+        ;; CreateDialog wires the DLGPROC as the window proc (no DefDlgProc
+        ;; wrapper). PuTTY's GenericMainDlgProc returns FALSE for WM_ERASEBKGND
+        ;; / WM_PAINT without fallthrough, so a queued erase never paints.
+        ;; Erase synchronously with FULL client fill (brush | 0x80000000) —
+        ;; child-excluding erase leaves ghosts under transparent groupboxes
+        ;; after DestroyWindow panel swaps (PuTTY config). Then re-seed
+        ;; children so they redraw on the cleared face.
+        (drop (call $host_erase_background (local.get $arg0) (i32.const 0x80000010)))
+        (call $paint_flag_set_inv (local.get $arg0))
+        (drop (call $paint_seed_child_paints (local.get $arg0)))
+        (drop (call $paint_drain_native_control_paints))
+        (drop (call $paint_flush_shown_native_children (local.get $arg0)))))
     (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
       (then (global.set $paint_pending (i32.const 1)))
       (else (call $paint_flag_set (local.get $arg0))))
@@ -1991,7 +2023,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
-  ;; 127: IsDialogMessageA(hDlg, lpMsg) — return 0 (not a dialog message, let app process)
+  ;; 127: IsDialogMessageA(hDlg, lpMsg) — return 0 (not handled; app DispatchMessages).
+  ;; Dialog EDIT typing is covered by shell keypress → handleKeyPress →
+  ;; send_message(WM_CHAR) to the focused WAT EDIT (see renderer-input.js).
   (func $handle_IsDialogMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
@@ -3685,10 +3719,17 @@
   ;; *lpChar. Returns 1 on success, 0 if no translation, -1 for dead keys.
   ;; Minimal: handle letters/digits with Shift, and a handful of punctuation
   ;; that SDL apps rely on (Space, Enter, Esc, Tab).
+  ;; uScanCode high bit (0x8000) = key-up — return 0 (PuTTY feeds KEYUP through
+  ;; the same TranslateKey/ToAsciiEx path; a char here triples every keystroke).
   (func $handle_ToAsciiEx
     (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $vk i32) (local $ks i32) (local $out i32) (local $shift i32) (local $ch i32)
     (local.set $vk (local.get $arg0))
+    (if (i32.and (local.get $arg1) (i32.const 0x8000))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
+        (return)))
     (local.set $ks (call $g2w (local.get $arg2)))
     (local.set $out (call $g2w (local.get $arg3)))
     (local.set $shift (i32.and (i32.load8_u (i32.add (local.get $ks) (i32.const 0x10))) (i32.const 0x80)))
@@ -4390,15 +4431,18 @@
   )
 
   ;; 364: ExtTextOutW(hdc, x, y, options, lprect, lpString, c, lpDx) — 8 args stdcall
-  ;; Delegates to gdi_text_out in wide mode; clipping rect and lpDx are ignored
-  ;; (matches ExtTextOutA behaviour — host reads UTF-16 LE directly).
+  ;; Honor ETO_OPAQUE / ETO_CLIPPED / lpDx (PuTTY terminal cell grid).
   (func $handle_ExtTextOutW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $lpString i32) (local $count i32)
+    (local $lpString i32) (local $count i32) (local $lpDx i32)
     (local.set $lpString (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; arg5
     (local.set $count    (call $gl32 (i32.add (global.get $esp) (i32.const 28)))) ;; arg6 (wchar count)
-    (global.set $eax (call $host_gdi_text_out
+    (local.set $lpDx     (call $gl32 (i32.add (global.get $esp) (i32.const 32)))) ;; arg7
+    (global.set $eax (call $host_gdi_ext_text_out
       (local.get $arg0) (local.get $arg1) (local.get $arg2)
-      (call $g2w (local.get $lpString)) (local.get $count) (i32.const 1)))
+      (local.get $arg3) ;; options
+      (if (result i32) (local.get $arg4) (then (call $g2w (local.get $arg4))) (else (i32.const 0)))
+      (call $g2w (local.get $lpString)) (local.get $count) (i32.const 1)
+      (if (result i32) (local.get $lpDx) (then (call $g2w (local.get $lpDx))) (else (i32.const 0)))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 36)))
   )
 
@@ -5620,9 +5664,17 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))) ;; 3 args stdcall
   )
 
-  ;; 459: GetCaretPos — STUB: unimplemented
+  ;; 459: GetCaretPos(lpPoint) → BOOL — 1 arg stdcall.
+  ;; Soft caret: no real blink position; report (0,0).
   (func $handle_GetCaretPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $wa i32)
+    (if (local.get $arg0)
+      (then
+        (local.set $wa (call $g2w (local.get $arg0)))
+        (i32.store (local.get $wa) (i32.const 0))
+        (i32.store offset=4 (local.get $wa) (i32.const 0))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 460: GetUpdateRect(hwnd, lpRect, bErase) — writes updateRgn bbox if present;
@@ -8105,10 +8157,12 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 656: DeleteMenu — STUB: unimplemented
+  ;; 656: DeleteMenu(hMenu, uPosition, uFlags) — 3 args stdcall.
+  ;; Return FALSE: we don't track per-item menu contents for deletion, and
+  ;; TRUE forever turns PuTTY's `while (DeleteMenu(m, 0, MF_BYPOSITION));`
+  ;; (clear saved-session submenu) into an infinite loop.
   (func $handle_DeleteMenu (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; DeleteMenu(hMenu, uPosition, uFlags) — return TRUE
-    (global.set $eax (i32.const 1))
+    (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
@@ -8154,9 +8208,48 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
 
-  ;; 663: MapDialogRect — STUB: unimplemented
+  ;; 663: MapDialogRect(hDlg, lpRect) — 2 args stdcall.
+  ;; Convert a dialog-unit RECT in-place to pixels. Uses the same base units
+  ;; as GetDialogBaseUnits below (6×13 for 8pt MS Sans Serif). Win32 formula:
+  ;;   x' = x * baseX / 4 ;  y' = y * baseY / 8
+  ;; hDlg is ignored — a per-dialog font would refine the base units, but the
+  ;; system-font approximation matches how the JS renderer scales templates
+  ;; (dluX=1.5 = 6/4) and is enough for apps like PuTTY that size controls
+  ;; via MapDialogRect at WM_INITDIALOG.
   (func $handle_MapDialogRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $wa i32) (local $v i32)
+    (if (i32.eqz (local.get $arg1))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (local.set $wa (call $g2w (local.get $arg1)))
+    ;; left
+    (local.set $v (i32.load (local.get $wa)))
+    (i32.store (local.get $wa)
+      (i32.wrap_i64 (i64.div_s
+        (i64.mul (i64.extend_i32_s (local.get $v)) (i64.const 6))
+        (i64.const 4))))
+    ;; top
+    (local.set $v (i32.load offset=4 (local.get $wa)))
+    (i32.store offset=4 (local.get $wa)
+      (i32.wrap_i64 (i64.div_s
+        (i64.mul (i64.extend_i32_s (local.get $v)) (i64.const 13))
+        (i64.const 8))))
+    ;; right
+    (local.set $v (i32.load offset=8 (local.get $wa)))
+    (i32.store offset=8 (local.get $wa)
+      (i32.wrap_i64 (i64.div_s
+        (i64.mul (i64.extend_i32_s (local.get $v)) (i64.const 6))
+        (i64.const 4))))
+    ;; bottom
+    (local.set $v (i32.load offset=12 (local.get $wa)))
+    (i32.store offset=12 (local.get $wa)
+      (i32.wrap_i64 (i64.div_s
+        (i64.mul (i64.extend_i32_s (local.get $v)) (i64.const 13))
+        (i64.const 8))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; 664: GetDialogBaseUnits() → DWORD (loword=X, hiword=Y base units)
@@ -8631,9 +8724,13 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 700: IsProcessorFeaturePresent — return TRUE (1 arg stdcall) — STUB: unimplemented
+  ;; 700: IsProcessorFeaturePresent(ProcessorFeature) — 1 arg stdcall.
+  ;; VC6+/modern CRT startups probe this; returning FALSE for every feature is
+  ;; safe (no SSE paths taken). Was crash_unimplemented — PuTTY 0.70+ died in
+  ;; CRT init before WinMain.
   (func $handle_IsProcessorFeaturePresent (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 701: CoRegisterMessageFilter(lpMsgFilter, lplpMsgFilter) — 2 args stdcall
@@ -9180,9 +9277,16 @@
 
   ;; 928: connect(s, name, namelen) — 3 args stdcall. Host reads the sockaddr_in
   ;; (port + address) and opens the Wisp stream; returns 0 or SOCKET_ERROR.
+  ;; On success, post FD_CONNECT|FD_WRITE for WSAAsyncSelect (PuTTY sets
+  ;; `connected` only from WM_NETEVENT / FD_CONNECT — a sync connect alone
+  ;; leaves the session half-open).
   (func $handle_connect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (call $host_sock_connect
       (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
+    (if (i32.eqz (global.get $eax))
+      (then
+        (call $host_sock_post_event (local.get $arg0) (i32.const 0x10) (i32.const 0)) ;; FD_CONNECT
+        (call $host_sock_post_event (local.get $arg0) (i32.const 0x02) (i32.const 0)))) ;; FD_WRITE
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
@@ -9278,7 +9382,7 @@
 
   ;; 925: WSAGetLastError() — 0 args stdcall
   (func $handle_WSAGetLastError (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (global.set $eax (call $host_sock_last_error))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
@@ -9428,14 +9532,18 @@
   )
 
   ;; 949: ExtTextOutA(hdc, x, y, options, lprect, lpString, c, lpDx) — 8 args stdcall
-  ;; Delegates to TextOut, ignoring clipping/spacing.
+  ;; Honor ETO_OPAQUE / ETO_CLIPPED / lpDx (same as ExtTextOutW).
   (func $handle_ExtTextOutA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $lpString i32) (local $count i32)
+    (local $lpString i32) (local $count i32) (local $lpDx i32)
     (local.set $lpString (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; arg5
     (local.set $count (call $gl32 (i32.add (global.get $esp) (i32.const 28))))    ;; arg6
-    (global.set $eax (call $host_gdi_text_out
+    (local.set $lpDx  (call $gl32 (i32.add (global.get $esp) (i32.const 32))))    ;; arg7
+    (global.set $eax (call $host_gdi_ext_text_out
       (local.get $arg0) (local.get $arg1) (local.get $arg2)
-      (call $g2w (local.get $lpString)) (local.get $count) (i32.const 0)))
+      (local.get $arg3) ;; options
+      (if (result i32) (local.get $arg4) (then (call $g2w (local.get $arg4))) (else (i32.const 0)))
+      (call $g2w (local.get $lpString)) (local.get $count) (i32.const 0)
+      (if (result i32) (local.get $lpDx) (then (call $g2w (local.get $lpDx))) (else (i32.const 0)))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 36))) ;; 8 args + ret
   )
 

@@ -422,7 +422,12 @@ class Win98Renderer {
       h,
       _templateW: templateW,
       _templateH: templateH,
-      visible: false,
+      // Match createWindow / real Win32 CreateDialog: a template with
+      // WS_VISIBLE is shown as soon as the dialog is created. Apps like
+      // PuTTY's SaneDialogBox never call ShowWindow themselves — they rely
+      // on this. (createDialog used to force visible:false, so those dialogs
+      // never reached the managed compositor's adoption filter.)
+      visible: !!(style & 0x10000000),
       isChild,
       parentHwnd: isChild ? parentHwnd : 0,
       ownerHwnd: !isChild ? (parentHwnd || 0) : 0,

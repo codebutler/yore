@@ -377,8 +377,100 @@
     (call $bsearch_probe)
   )
 
-  ;; fallback: unknown API — crash with full details
+  ;; fallback: unknown API — crash with full details.
+  ;; Soft-stub a few USER32 caret APIs PuTTY (and other terminals) need that
+  ;; aren't in api_table.json yet. Match by FNV-1a of the import name
+  ;; ($hash_api_name); stdcall ret+args cleanup matches each signature.
   (func $handle_fallback (param $name_ptr i32) (param $api_id i32)
+    (local $h i32)
+    (local.set $h (call $hash_api_name (local.get $name_ptr)))
+    ;; SetCaretPos(x, y) → BOOL — 2 args
+    (if (i32.eq (local.get $h) (i32.const 0x843e7db8))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; CreateCaret(hwnd, bitmap, w, h) → BOOL — 4 args
+    (if (i32.eq (local.get $h) (i32.const 0x507df8f0))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    ;; DestroyCaret() → BOOL — 0 args
+    (if (i32.eq (local.get $h) (i32.const 0xac736ba8))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
+    ;; HideCaret(hwnd) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0xa861c4e0))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; ShowCaret(hwnd) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0xc12b5c03))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; GetCaretBlinkTime() → UINT — 0 args (default ~530ms)
+    (if (i32.eq (local.get $h) (i32.const 0x2ff1d0c5))
+      (then
+        (global.set $eax (i32.const 530))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
+    ;; ImmSetCompositionWindow(hIMC, lpCompForm) → BOOL — 2 args (no IME)
+    (if (i32.eq (local.get $h) (i32.const 0x36926b84))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; ImmSetCompositionFontA(hIMC, lf) → BOOL — 2 args
+    (if (i32.eq (local.get $h) (i32.const 0x30fe0dac))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; ImmGetCompositionStringW/A(hIMC, index, buf, len) → LONG — 4 args (no data)
+    (if (i32.or
+          (i32.eq (local.get $h) (i32.const 0x2a3e782e))
+          (i32.eq (local.get $h) (i32.const 0x1c3e6224)))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    ;; ImmNotifyIME(hIMC, action, index, value) → BOOL — 4 args
+    (if (i32.eq (local.get $h) (i32.const 0x86f52f68))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    ;; TranslateCharsetInfo(lpSrc, lpCs, flags) → BOOL — 3 args
+    (if (i32.eq (local.get $h) (i32.const 0x90a27f7f))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
+    ;; GetDoubleClickTime() → UINT — 0 args (default 500ms)
+    (if (i32.eq (local.get $h) (i32.const 0x7e49f02b))
+      (then
+        (global.set $eax (i32.const 500))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
+    ;; SetKeyboardState(lpKeyState[256]) → BOOL — 1 arg.
+    ;; PuTTY writes its key-state snapshot here before ToAscii; we don't keep
+    ;; a host-side table (GetKeyboardState still reads live async keys), but
+    ;; must accept the call — crashing kills the telnet session on first key.
+    (if (i32.eq (local.get $h) (i32.const 0xc5a870af))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; ── Winsock soft stubs (PuTTY GetProcAddress path) ─────────────
+    ;; Args still sit on the guest stack; read them, then stdcall-clean.
+    (if (call $winsock_soft_stub (local.get $h))
+      (then (return)))
     (call $host_log_i32 (local.get $api_id))
     (call $host_crash_unimplemented
       (local.get $name_ptr)
@@ -386,4 +478,171 @@
       (global.get $eip)
       (global.get $ebp))
     (unreachable)
+  )
+
+  ;; True when GetProcAddress may return a soft-stub thunk (api_id=0xFFFF)
+  ;; for this name. `name_wa` is a WASM pointer to a NUL-terminated ASCII name
+  ;; (same form $lookup_api_id / $hash_api_name expect).
+  (func $winsock_gpa_allow (param $name_wa i32) (result i32)
+    (call $winsock_hash_is_soft (call $hash_api_name (local.get $name_wa)))
+  )
+
+  (func $winsock_hash_is_soft (param $h i32) (result i32)
+    (i32.or (i32.or (i32.or (i32.or
+      (i32.eq (local.get $h) (i32.const 0xa2fdb778))  ;; htonl
+      (i32.eq (local.get $h) (i32.const 0x9b4be08c))) ;; ntohl
+      (i32.or
+        (i32.eq (local.get $h) (i32.const 0xb24c04c1))  ;; ntohs
+        (i32.eq (local.get $h) (i32.const 0xeeb619ba)))) ;; inet_ntoa
+      (i32.or (i32.or
+        (i32.eq (local.get $h) (i32.const 0xc7535f2e))  ;; bind
+        (i32.eq (local.get $h) (i32.const 0x3b3b76a6))) ;; listen
+        (i32.or
+          (i32.eq (local.get $h) (i32.const 0x08247e29))  ;; accept
+          (i32.eq (local.get $h) (i32.const 0xf8206a4b))))) ;; shutdown
+      (i32.or (i32.or (i32.or
+        (i32.eq (local.get $h) (i32.const 0x76be7fe9))  ;; getservbyname
+        (i32.eq (local.get $h) (i32.const 0xeec8fdb4))) ;; getpeername
+        (i32.or
+          (i32.eq (local.get $h) (i32.const 0x9b8e7ddc))  ;; getsockname
+          (i32.eq (local.get $h) (i32.const 0x1a8be126)))) ;; WSAAsyncSelect
+        (i32.or (i32.or
+          (i32.eq (local.get $h) (i32.const 0xf0ec5e8e))  ;; WSAEventSelect
+          (i32.eq (local.get $h) (i32.const 0x889758b6))) ;; WSAEnumNetworkEvents
+          (i32.eq (local.get $h) (i32.const 0x6ed76a1b))))) ;; WSAIoctl
+  )
+
+  ;; Implement soft-stubbed winsock APIs. Returns 1 if handled.
+  ;; Args still sit on the guest stack at entry; stdcall-clean before return.
+  (func $winsock_soft_stub (param $h i32) (result i32)
+    (local $a0 i32) (local $a1 i32) (local $a2 i32) (local $a3 i32)
+    (local $wa i32) (local $addr i32) (local $i i32) (local $n i32) (local $oct i32)
+    (local.set $a0 (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
+    (local.set $a1 (call $gl32 (i32.add (global.get $esp) (i32.const 8))))
+    (local.set $a2 (call $gl32 (i32.add (global.get $esp) (i32.const 12))))
+    (local.set $a3 (call $gl32 (i32.add (global.get $esp) (i32.const 16))))
+    ;; htonl / ntohl — 32-bit byte swap, 1 arg
+    (if (i32.or (i32.eq (local.get $h) (i32.const 0xa2fdb778))
+                 (i32.eq (local.get $h) (i32.const 0x9b4be08c)))
+      (then
+        (global.set $eax (i32.or (i32.or
+          (i32.shl (i32.and (local.get $a0) (i32.const 0xFF)) (i32.const 24))
+          (i32.shl (i32.and (local.get $a0) (i32.const 0xFF00)) (i32.const 8)))
+          (i32.or
+            (i32.shr_u (i32.and (local.get $a0) (i32.const 0xFF0000)) (i32.const 8))
+            (i32.shr_u (i32.and (local.get $a0) (i32.const 0xFF000000)) (i32.const 24)))))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return (i32.const 1))))
+    ;; ntohs — 16-bit byte swap, 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0xb24c04c1))
+      (then
+        (global.set $eax (i32.or
+          (i32.shl (i32.and (local.get $a0) (i32.const 0xFF)) (i32.const 8))
+          (i32.and (i32.shr_u (local.get $a0) (i32.const 8)) (i32.const 0xFF))))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return (i32.const 1))))
+    ;; inet_ntoa(in_addr by value as u32) — 1 arg; guest ptr to static "a.b.c.d"
+    (if (i32.eq (local.get $h) (i32.const 0xeeb619ba))
+      (then
+        (if (i32.eqz (global.get $winsock_ntoa))
+          (then (global.set $winsock_ntoa (call $heap_alloc (i32.const 16)))))
+        (local.set $wa (call $g2w (global.get $winsock_ntoa)))
+        (local.set $addr (local.get $a0))
+        (local.set $i (i32.const 0))
+        (local.set $oct (i32.const 0))
+        (loop $octs
+          (local.set $n (i32.and (local.get $addr) (i32.const 0xFF)))
+          (if (i32.ge_u (local.get $n) (i32.const 100))
+            (then
+              (i32.store8 (i32.add (local.get $wa) (local.get $i))
+                (i32.add (i32.const 0x30) (i32.div_u (local.get $n) (i32.const 100))))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (local.set $n (i32.rem_u (local.get $n) (i32.const 100)))
+              (i32.store8 (i32.add (local.get $wa) (local.get $i))
+                (i32.add (i32.const 0x30) (i32.div_u (local.get $n) (i32.const 10))))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (local.set $n (i32.rem_u (local.get $n) (i32.const 10))))
+            (else (if (i32.ge_u (local.get $n) (i32.const 10))
+              (then
+                (i32.store8 (i32.add (local.get $wa) (local.get $i))
+                  (i32.add (i32.const 0x30) (i32.div_u (local.get $n) (i32.const 10))))
+                (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                (local.set $n (i32.rem_u (local.get $n) (i32.const 10)))))))
+          (i32.store8 (i32.add (local.get $wa) (local.get $i))
+            (i32.add (i32.const 0x30) (local.get $n)))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (local.set $oct (i32.add (local.get $oct) (i32.const 1)))
+          (local.set $addr (i32.shr_u (local.get $addr) (i32.const 8)))
+          (if (i32.lt_u (local.get $oct) (i32.const 4))
+            (then
+              (i32.store8 (i32.add (local.get $wa) (local.get $i)) (i32.const 0x2E))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (br $octs))))
+        (i32.store8 (i32.add (local.get $wa) (local.get $i)) (i32.const 0))
+        (global.set $eax (global.get $winsock_ntoa))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return (i32.const 1))))
+    ;; bind — success no-op, 3 args
+    (if (i32.eq (local.get $h) (i32.const 0xc7535f2e))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return (i32.const 1))))
+    ;; listen — 2 args
+    (if (i32.eq (local.get $h) (i32.const 0x3b3b76a6))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return (i32.const 1))))
+    ;; accept — 3 args → INVALID_SOCKET
+    (if (i32.eq (local.get $h) (i32.const 0x08247e29))
+      (then
+        (global.set $eax (i32.const -1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return (i32.const 1))))
+    ;; shutdown — 2 args
+    (if (i32.eq (local.get $h) (i32.const 0xf8206a4b))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return (i32.const 1))))
+    ;; getservbyname — NULL (caller uses literal port)
+    (if (i32.eq (local.get $h) (i32.const 0x76be7fe9))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return (i32.const 1))))
+    ;; getpeername / getsockname — SOCKET_ERROR, 3 args
+    (if (i32.or (i32.eq (local.get $h) (i32.const 0xeec8fdb4))
+                 (i32.eq (local.get $h) (i32.const 0x9b8e7ddc)))
+      (then
+        (global.set $eax (i32.const -1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return (i32.const 1))))
+    ;; WSAAsyncSelect(s, hwnd, wMsg, lEvent) — 4 args
+    (if (i32.eq (local.get $h) (i32.const 0x1a8be126))
+      (then
+        (global.set $eax (call $host_sock_async_select
+          (local.get $a0) (local.get $a1) (local.get $a2) (local.get $a3)))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return (i32.const 1))))
+    ;; WSAEventSelect — 3 args
+    (if (i32.eq (local.get $h) (i32.const 0xf0ec5e8e))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return (i32.const 1))))
+    ;; WSAEnumNetworkEvents — 3 args
+    (if (i32.eq (local.get $h) (i32.const 0x889758b6))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return (i32.const 1))))
+    ;; WSAIoctl — 9 args
+    (if (i32.eq (local.get $h) (i32.const 0x6ed76a1b))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 40)))
+        (return (i32.const 1))))
+    (i32.const 0)
   )

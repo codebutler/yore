@@ -5069,6 +5069,21 @@
   (func $edit_ctrl_down (result i32)
     (i32.and (call $host_get_async_key_state (i32.const 0x11)) (i32.const 0x8000)))
 
+  ;; Notify parent of text change: WM_COMMAND(MAKEWPARAM(id, EN_CHANGE=0x0300)).
+  ;; PuTTY (and most dialog apps) sync dlg_editbox_get → cfg on EVENT_VALCHANGE
+  ;; from EN_CHANGE; without this, typed Host Name never reaches cfg and Open
+  ;; only beeps (cfg_launchable requires cfg->host[0] != 0).
+  (func $edit_notify_en_change (param $hwnd i32)
+    (local $parent i32) (local $id i32)
+    (local.set $parent (call $wnd_get_parent (local.get $hwnd)))
+    (if (i32.eqz (local.get $parent)) (then (return)))
+    (local.set $id (i32.and (call $ctrl_table_get_id (local.get $hwnd)) (i32.const 0xFFFF)))
+    (drop (call $wnd_send_message
+      (local.get $parent)
+      (i32.const 0x0111) ;; WM_COMMAND
+      (i32.or (local.get $id) (i32.const 0x03000000)) ;; HIWORD EN_CHANGE
+      (local.get $hwnd))))
+
   (func $edit_wndproc (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32) (result i32)
     (local $state i32) (local $state_w i32) (local $cs_w i32)
     (local $name_ptr i32) (local $text_len i32) (local $hdc i32)
@@ -5182,6 +5197,8 @@
           (then
             (call $edit_reset_caret_timer (local.get $hwnd) (local.get $state_w))))
         (call $invalidate_hwnd (local.get $hwnd))
+        ;; No EN_CHANGE on WM_SETTEXT — Win32 omits it, and firing here reenters
+        ;; PuTTY's dlg_refresh → winctrl_handle_command mid-layout (blank panel).
         (return (i32.const 1))))
 
     ;; ---------- WM_GETTEXT (0x000D) ----------
@@ -5314,6 +5331,7 @@
                           (local.get $lo))))))
             (call $edit_reset_caret_timer (local.get $hwnd) (local.get $state_w))
             (call $invalidate_hwnd (local.get $hwnd))
+            (call $edit_notify_en_change (local.get $hwnd))
             (return (i32.const 0))))
         ;; CR (0x0D) — Enter key: insert newline only for multiline edits (bit 0 of flags)
         (if (i32.eq (local.get $wParam) (i32.const 0x0D))
@@ -5324,7 +5342,8 @@
                 (i32.store offset=24 (local.get $state_w)
                   (i32.or (i32.load offset=24 (local.get $state_w)) (i32.const 0x08)))
                 (call $edit_reset_caret_timer (local.get $hwnd) (local.get $state_w))
-                (call $invalidate_hwnd (local.get $hwnd))))
+                (call $invalidate_hwnd (local.get $hwnd))
+                (call $edit_notify_en_change (local.get $hwnd))))
             (return (i32.const 0))))
         (if (i32.lt_u (local.get $wParam) (i32.const 0x20))
           (then (return (i32.const 0))))
@@ -5333,6 +5352,7 @@
           (i32.or (i32.load offset=24 (local.get $state_w)) (i32.const 0x08)))
         (call $edit_reset_caret_timer (local.get $hwnd) (local.get $state_w))
         (call $invalidate_hwnd (local.get $hwnd))
+        (call $edit_notify_en_change (local.get $hwnd))
         (return (i32.const 0))))
 
     ;; ---------- WM_KEYDOWN (0x0100) ----------
@@ -5376,7 +5396,8 @@
                 (if (i32.eqz (i32.and (i32.load offset=24 (local.get $state_w)) (i32.const 0x04)))
                   (then
                     (call $edit_delete_range (local.get $state_w) (local.get $lo) (local.get $hi))
-                    (call $invalidate_hwnd (local.get $hwnd))))
+                    (call $invalidate_hwnd (local.get $hwnd))
+                    (call $edit_notify_en_change (local.get $hwnd))))
                 (return (i32.const 0))))
             ;; Ctrl+V (0x56) — paste
             (if (i32.eq (local.get $vk) (i32.const 0x56))
@@ -5386,7 +5407,8 @@
                     (if (global.get $clipboard_len)
                       (then (call $edit_insert_bytes (local.get $state_w)
                               (global.get $clipboard_ptr) (global.get $clipboard_len))))
-                    (call $invalidate_hwnd (local.get $hwnd))))
+                    (call $invalidate_hwnd (local.get $hwnd))
+                    (call $edit_notify_en_change (local.get $hwnd))))
                 (return (i32.const 0))))))
         ;; VK_LEFT 0x25
         (if (i32.eq (local.get $vk) (i32.const 0x25))
@@ -5457,6 +5479,7 @@
                           (i32.sub (local.get $cur) (i32.const 1))
                           (local.get $cur))))))
             (call $invalidate_hwnd (local.get $hwnd))
+            (call $edit_notify_en_change (local.get $hwnd))
             (return (i32.const 0))))
         ;; VK_DELETE 0x2E
         (if (i32.eq (local.get $vk) (i32.const 0x2E))
@@ -5473,6 +5496,7 @@
                           (local.get $cur)
                           (i32.add (local.get $cur) (i32.const 1)))))))
             (call $invalidate_hwnd (local.get $hwnd))
+            (call $edit_notify_en_change (local.get $hwnd))
             (return (i32.const 0))))
         ;; VK_UP 0x26
         (if (i32.eq (local.get $vk) (i32.const 0x26))
@@ -6134,7 +6158,8 @@
         (if (i32.eqz (i32.and (i32.load offset=24 (local.get $state_w)) (i32.const 0x04)))
           (then
             (call $edit_delete_range (local.get $state_w) (local.get $lo) (local.get $hi))
-            (call $invalidate_hwnd (local.get $hwnd))))
+            (call $invalidate_hwnd (local.get $hwnd))
+            (call $edit_notify_en_change (local.get $hwnd))))
         (return (i32.const 0))))
 
     ;; ---------- WM_PASTE (0x0302) ----------
@@ -6148,6 +6173,7 @@
           (then (call $edit_insert_bytes (local.get $state_w)
                   (global.get $clipboard_ptr) (global.get $clipboard_len))))
         (call $invalidate_hwnd (local.get $hwnd))
+        (call $edit_notify_en_change (local.get $hwnd))
         (return (i32.const 0))))
 
     ;; ---------- WM_CLEAR (0x0303) — delete selection without copying ----------
@@ -6162,7 +6188,8 @@
         (if (i32.ne (local.get $lo) (local.get $hi))
           (then
             (call $edit_delete_range (local.get $state_w) (local.get $lo) (local.get $hi))
-            (call $invalidate_hwnd (local.get $hwnd))))
+            (call $invalidate_hwnd (local.get $hwnd))
+            (call $edit_notify_en_change (local.get $hwnd))))
         (return (i32.const 0))))
 
     ;; ---------- EM_SETSEL (0x00B1) ----------

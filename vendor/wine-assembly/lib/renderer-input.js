@@ -787,6 +787,12 @@ function installInputHandlers(R) {
 
   P._findWatEditTarget = function() {
     const we = this.wasm && this.wasm.exports;
+    // Prefer the hwnd that currently holds WAT focus when it is an EDIT —
+    // PuTTY's config dialog has several edits (host/port/session name).
+    if (we && we.get_focus_hwnd && we.ctrl_get_class) {
+      const focus = we.get_focus_hwnd() | 0;
+      if (focus && (we.ctrl_get_class(focus) | 0) === 2) return focus;
+    }
     if (we && we.send_message && we.edit_command_target) {
       const target = we.edit_command_target() | 0;
       if (target) return target;
@@ -951,8 +957,9 @@ function installInputHandlers(R) {
         this.invalidate(editTarget);
         const parentWin = this._findParentWindow(editTarget);
         if (parentWin) this.invalidate(parentWin.hwnd);
+        // lParam: repeat=1. Apps (PuTTY) read HIWORD for KF_UP / scan.
         this.inputQueue.push({
-          type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 0,
+          type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 1,
         });
         return;
       }
@@ -961,12 +968,15 @@ function installInputHandlers(R) {
     if (vkCode === 16) this._shiftDown = true;
     else if (vkCode === 17) this._ctrlDown = true;
     this.inputQueue.push({
-      type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 0,
+      type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 1,
     });
   }
 
   P.handleKeyUp = function(vkCode) {
-    if (this._asyncKeys) this._asyncKeys[vkCode & 0xFF] = false;
+    // Do NOT clear _asyncKeys here — DOM keyup often arrives before the guest
+    // has dispatched the matching WM_KEYDOWN (Playwright / fast typists).
+    // checkInput clears the bit when WM_KEYUP is delivered, so GetKeyboardState
+    // / ToAsciiEx still see Shift during the KEYDOWN they pair with.
     if (vkCode === 16) this._shiftDown = false;
     if (vkCode === 17) this._ctrlDown = false;
     if (vkCode === 18) {
@@ -977,8 +987,9 @@ function installInputHandlers(R) {
         this._altTapped = false;
       }
     }
+    // bit 30 = previous down, bit 31 = transition up (KF_UP in HIWORD).
     this.inputQueue.push({
-      type: 'key', hwnd: 0, msg: 0x0101, wParam: vkCode, lParam: 0,
+      type: 'key', hwnd: 0, msg: 0x0101, wParam: vkCode, lParam: 0xC0000001,
     });
   }
 
@@ -992,6 +1003,11 @@ function installInputHandlers(R) {
     }
     // Route WM_CHAR to WAT EditState — WAT is sole source of truth for edit text.
     const we = this.wasm && this.wasm.exports;
+    // Only WAT EDIT controls get synthetic WM_CHAR here. Queuing WM_CHAR for
+    // every keydown triples input in apps like PuTTY's terminal that already
+    // translate WM_KEYDOWN via ToAsciiEx (and skip TranslateMessage /
+    // IsDialogMessage). Dialog edits (PuTTY config Host Name) still work
+    // because the shell posts keypress and we send_message to the focused EDIT.
     const editTarget = this._findWatEditTarget();
     if (editTarget && we.send_message) {
       this._profileMark && this._profileMark('wm-char-send-start', { hwnd: editTarget });
@@ -1002,10 +1018,7 @@ function installInputHandlers(R) {
       if (parentWin) this.invalidate(parentWin.hwnd);
       return;
     }
-    this._profileMark && this._profileMark('queue-wm-char');
-    this.inputQueue.push({
-      type: 'key', hwnd: 0, msg: 0x0102, wParam: charCode, lParam: 0,
-    });
+    this._profileMark && this._profileMark('skip-wm-char-non-edit');
   }
 
   P.checkInput = function() {

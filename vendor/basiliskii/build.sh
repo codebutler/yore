@@ -17,8 +17,19 @@ trap 'rm -rf "$WORK"' EXIT
 git clone https://github.com/mihaip/macemu.git "$WORK/macemu"
 git -C "$WORK/macemu" checkout "$PIN"
 
+# Machines patches (ethernet: forward all unicast destinations to JS/vnet).
+PATCH_DIR="$HERE/patches"
+if [[ -d "$PATCH_DIR" ]]; then
+  for p in "$PATCH_DIR"/*.patch; do
+    [[ -f "$p" ]] || continue
+    echo "Applying $(basename "$p")" >&2
+    git -C "$WORK/macemu" apply "$p"
+  done
+fi
+
 # Infinite Mac builds inside a Docker image that has emsdk + deps. Prefer that
-# when available; fall back to a host emscripten toolchain.
+# when available; fall back to a host emscripten toolchain (emsdk 4.0.22 matches
+# Infinite Mac's Dockerfile; also needs `_em_build_mpfr.sh` → /emlibs).
 if command -v docker >/dev/null 2>&1; then
   # Clone Infinite Mac just for the Dockerfile (pinned loosely — only the
   # container toolchain matters; the engine source is macemu above).

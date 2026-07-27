@@ -1,6 +1,6 @@
 // basilisk-host.ts — main-thread side of the Basilisk II harness.
 // Spawns basilisk-worker.ts, owns SABs, blits RGBA to canvas, forwards input
-// via Infinite Mac's cyclical lock protocol.
+// via Infinite Mac's cyclical lock protocol, bridges ether/clipboard/audio/CD.
 import {
   INPUT,
   CONTROL_I32_LEN,
@@ -11,10 +11,20 @@ import {
   releaseUiLock,
 } from "./basilisk-protocol.ts";
 import { toMacKeyCode } from "./keymap.ts";
+import { createAudioBridge } from "./audio-bridge.ts";
+import { ETHER_RING_BYTES, createEtherRingWriter } from "./basilisk-ether-ring.ts";
+import { CLIPBOARD_BUFFER_SIZE, writeClipboardBuffer } from "./basilisk-clipboard.ts";
+import { CD_CTRL, CD_CTRL_BYTES, CD_MAX_BYTES, CD_OP } from "./basilisk-cd-mailbox.ts";
+import { copyText, getClipboardText as getPcClipboardText } from "../clipboard.ts";
 
 export interface BasiliskDirtyBlock {
   index: number;
   data: Uint8Array;
+}
+
+export interface BasiliskExtfsFile {
+  relPath: string;
+  bytes: Uint8Array;
 }
 
 export interface BasiliskEngineHandle {
@@ -24,7 +34,17 @@ export interface BasiliskEngineHandle {
   readDisk(index?: number): Promise<Uint8Array | null>;
   /** Dirty 4 KiB blocks since boot (host packs into CBHD). */
   readDirtyBlocks(): BasiliskDirtyBlock[];
-  destroy(): void;
+  insertCd(image: ArrayBuffer): Promise<void>;
+  ejectCd(): Promise<void>;
+  /** Push browser/pc clipboard text into the guest SAB (call on user gesture). */
+  pushClipboard(text: string): void;
+  /** Deliver a vnet frame into the guest RX ring + raise ether IRQ. */
+  receiveEthernet(frame: Uint8Array): void;
+  /** Guest MAC announced via etherInit (may be null until boot). */
+  getEthernetMac(): string | null;
+  markAudioRunning(): void;
+  /** Signals stop, waits for ExtFS flush, terminates the worker. */
+  destroy(): Promise<BasiliskExtfsFile[]>;
 }
 
 export async function startBasiliskEngine({
@@ -33,12 +53,15 @@ export async function startBasiliskEngine({
   romBytes,
   diskBytes,
   extraDisks,
+  extfsSeed,
   ramsize,
   screenW: prefW = 640,
   screenH: prefH = 480,
   maxW = 1024,
   maxH = 768,
   onDiskActivity,
+  onNetSend,
+  onAudioActivity,
 }: {
   engineUrl: string;
   canvas: HTMLCanvasElement;
@@ -46,12 +69,16 @@ export async function startBasiliskEngine({
   diskBytes: Uint8Array;
   /** Read-only side volumes (e.g. Infinite HD stub). */
   extraDisks?: Array<{ name: string; bytes: Uint8Array }>;
+  /** Seed files for ExtFS /Shared (relative paths). */
+  extfsSeed?: Array<{ relPath: string; bytes: Uint8Array }>;
   ramsize?: number;
   screenW?: number;
   screenH?: number;
   maxW?: number;
   maxH?: number;
-  onDiskActivity?: () => void;
+  onDiskActivity?: (kind?: string, id?: string) => void;
+  onNetSend?: (frame: Uint8Array) => void;
+  onAudioActivity?: () => void;
 }): Promise<BasiliskEngineHandle> {
   const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
   const framebufferSAB = new SharedArrayBuffer(framebufferByteLength(maxW, maxH));
@@ -62,6 +89,20 @@ export async function startBasiliskEngine({
   new Uint8Array(diskSAB).set(diskBytes);
   const dirtyBitmapSAB = new SharedArrayBuffer(dirtyBitmapByteLength(diskBytes.length));
   const dirtyBits = new Uint8Array(dirtyBitmapSAB);
+
+  const etherSAB = new SharedArrayBuffer(ETHER_RING_BYTES);
+  const etherWriter = createEtherRingWriter(etherSAB);
+  let etherIrqPending = false;
+
+  const clipboardSAB = new SharedArrayBuffer(CLIPBOARD_BUFFER_SIZE);
+  writeClipboardBuffer(clipboardSAB, getPcClipboardText() || "");
+
+  const cdCtrlSAB = new SharedArrayBuffer(CD_CTRL_BYTES);
+  const cdImageSAB = new SharedArrayBuffer(CD_MAX_BYTES);
+  const cdCtrl = new Int32Array(cdCtrlSAB);
+  const cdImage = new Uint8Array(cdImageSAB);
+
+  const audio = createAudioBridge();
 
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2d context unavailable");
@@ -76,6 +117,9 @@ export async function startBasiliskEngine({
   let raf = 0;
   let alive = true;
   let paused = false;
+  let etherMac: string | null = null;
+  let extfsFlushResolve: ((files: BasiliskExtfsFile[]) => void) | null = null;
+  let mediaResolve: ((ok: boolean) => void) | null = null;
 
   worker.onmessage = (e) => {
     const m = e.data;
@@ -87,7 +131,25 @@ export async function startBasiliskEngine({
     } else if (m.type === "exit") {
       alive = false;
     } else if (m.type === "disk-activity") {
-      onDiskActivity?.();
+      onDiskActivity?.(m.kind, m.id);
+    } else if (m.type === "net-send") {
+      onNetSend?.(m.frame);
+    } else if (m.type === "ether-init") {
+      etherMac = m.mac;
+    } else if (m.type === "clip-out") {
+      if (m.text) void copyText(m.text);
+    } else if (m.type === "cd-ack" || m.type === "cd-ejected") {
+      mediaResolve?.(true);
+      mediaResolve = null;
+    } else if (m.type === "extfs-flush") {
+      const files: BasiliskExtfsFile[] = (m.files ?? []).map(
+        (f: { relPath: string; bytes: ArrayBuffer }) => ({
+          relPath: f.relPath,
+          bytes: new Uint8Array(f.bytes),
+        }),
+      );
+      extfsFlushResolve?.(files);
+      extfsFlushResolve = null;
     }
   };
 
@@ -105,22 +167,53 @@ export async function startBasiliskEngine({
     return { name: d.name, bytes: buf };
   });
 
-  worker.postMessage({
-    type: "init",
-    engineUrl,
-    romBytes: romCopy,
-    diskSAB,
-    dirtyBitmapSAB,
-    framebufferSAB,
-    controlSAB,
-    ramsize,
-    screenW: prefW,
-    screenH: prefH,
-    extraDisks: extraPayload,
+  const seedPayload = (extfsSeed ?? []).map((f) => {
+    const buf = f.bytes.buffer.slice(
+      f.bytes.byteOffset,
+      f.bytes.byteOffset + f.bytes.byteLength,
+    ) as ArrayBuffer;
+    return { relPath: f.relPath, bytes: buf };
   });
+
+  worker.postMessage(
+    {
+      type: "init",
+      engineUrl,
+      romBytes: romCopy,
+      diskSAB,
+      dirtyBitmapSAB,
+      framebufferSAB,
+      controlSAB,
+      etherSAB,
+      clipboardSAB,
+      cdCtrlSAB,
+      cdImageSAB,
+      audioPort: audio.port,
+      ramsize,
+      screenW: prefW,
+      screenH: prefH,
+      extraDisks: extraPayload,
+      extfsSeed: seedPayload,
+    },
+    [audio.port],
+  );
+
+  const raiseEtherIrq = () => {
+    if (!tryAcquireUiLock(control)) {
+      etherIrqPending = true;
+      return;
+    }
+    try {
+      Atomics.store(control, INPUT.ethernetInterruptFlag, 1);
+      etherIrqPending = false;
+    } finally {
+      releaseUiLock(control);
+    }
+  };
 
   const tick = () => {
     if (!alive) return;
+    if (etherIrqPending) raiseEtherIrq();
     if (!paused && screenW > 0 && screenH > 0) {
       if (Atomics.exchange(control, INPUT.frameReady, 0)) {
         const pixelCount = screenW * screenH * 4;
@@ -195,6 +288,10 @@ export async function startBasiliskEngine({
   canvas.addEventListener("keydown", kd);
   canvas.addEventListener("keyup", ku);
 
+  // Audio PCM arrives on the MessagePort (audio bridge); pulse LED when the
+  // AudioContext is marked running after a gesture.
+  void onAudioActivity;
+
   function collectDirtyBlocks(): BasiliskDirtyBlock[] {
     const disk = new Uint8Array(diskSAB);
     const blocks: BasiliskDirtyBlock[] = [];
@@ -209,6 +306,19 @@ export async function startBasiliskEngine({
       }
     }
     return blocks;
+  }
+
+  async function waitMediaAck(timeoutMs = 5000): Promise<void> {
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => {
+        mediaResolve = null;
+        reject(new Error("CD media op timed out"));
+      }, timeoutMs);
+      mediaResolve = () => {
+        clearTimeout(t);
+        resolve();
+      };
+    });
   }
 
   return {
@@ -231,20 +341,69 @@ export async function startBasiliskEngine({
     readDirtyBlocks(): BasiliskDirtyBlock[] {
       return collectDirtyBlocks();
     },
-    destroy() {
+    async insertCd(image: ArrayBuffer) {
+      if (image.byteLength > CD_MAX_BYTES) {
+        throw new Error(`CD image too large (max ${CD_MAX_BYTES} bytes)`);
+      }
+      // Wait for idle mailbox.
+      const start = Date.now();
+      while (Atomics.load(cdCtrl, CD_CTRL.op) === CD_OP.INSERT) {
+        if (Date.now() - start > 5000) throw new Error("CD mailbox busy");
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      cdImage.fill(0);
+      cdImage.set(new Uint8Array(image));
+      Atomics.store(cdCtrl, CD_CTRL.size, image.byteLength);
+      Atomics.store(cdCtrl, CD_CTRL.op, CD_OP.INSERT);
+      Atomics.notify(control, INPUT.lock);
+      await waitMediaAck();
+    },
+    async ejectCd() {
+      Atomics.store(cdCtrl, CD_CTRL.op, CD_OP.EJECT);
+      Atomics.notify(control, INPUT.lock);
+      await waitMediaAck();
+    },
+    pushClipboard(text: string) {
+      writeClipboardBuffer(clipboardSAB, text);
+    },
+    receiveEthernet(frameBytes: Uint8Array) {
+      if (!etherWriter.push(frameBytes)) return;
+      raiseEtherIrq();
+    },
+    getEthernetMac() {
+      return etherMac;
+    },
+    markAudioRunning() {
+      Atomics.store(control, INPUT.audioContextRunningFlag, 1);
+    },
+    async destroy() {
       alive = false;
       cancelAnimationFrame(raf);
-      Atomics.store(control, INPUT.running, 0);
+      const flushP = new Promise<BasiliskExtfsFile[]>((resolve) => {
+        const t = setTimeout(() => {
+          extfsFlushResolve = null;
+          resolve([]);
+        }, 3000);
+        extfsFlushResolve = (files) => {
+          clearTimeout(t);
+          resolve(files);
+        };
+      });
+      Atomics.store(control, INPUT.stopFlag, 1);
       Atomics.store(control, INPUT.paused, 0);
       Atomics.notify(control, INPUT.paused);
-      Atomics.notify(control, INPUT.running);
       Atomics.notify(control, INPUT.lock);
+      const files = await flushP;
+      Atomics.store(control, INPUT.running, 0);
+      Atomics.notify(control, INPUT.running);
       canvas.removeEventListener("mousemove", onMove);
       canvas.removeEventListener("mousedown", md);
       window.removeEventListener("mouseup", mu);
       canvas.removeEventListener("keydown", kd);
       canvas.removeEventListener("keyup", ku);
+      audio.stop();
       worker.terminate();
+      return files;
     },
   };
 }

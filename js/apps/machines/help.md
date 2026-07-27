@@ -160,9 +160,16 @@ Two 68k Macintosh engines sit next to the x86/RISC-V machines:
 - **Mac OS — System 7.5** runs on **Basilisk II** (Quadra 650-class, color
   640×480). The engine is Infinite Mac's Wasm port of kanjitalk755/macemu.
   Guest disk writes persist as a sparse overlay (same autosave / Power Off
-  path as other machines). No networking, CD-ROM, or RAM snapshot in this
-  build — Power Off keeps the hard disk; the next start cold-boots into
-  your saved desktop.
+  path as other machines). No RAM snapshot yet — Power Off keeps the hard
+  disk; the next start cold-boots into your saved desktop.
+  - **Ethernet** bridges onto the desktop vnet LAN (DHCP on `10.0.2.0/24`).
+  - **CD-ROM** — use the status-bar CD indicator to Insert / Eject an `.iso`
+    (up to 128 MB).
+  - **Audio** — Mac system beeps and sound play through the desktop mixer.
+  - **Clipboard** — guest copy mirrors to the desktop; click the guest screen
+    to pull the browser clipboard into Mac scrap.
+  - **The Outside World** (ExtFS) seeds from `/Home/Documents` at boot and
+    flushes guest writes back there on Power Off.
 
 Only one classic-Mac Wasm engine runs at a time (quit Mini vMac before
 starting Basilisk II, or the reverse).

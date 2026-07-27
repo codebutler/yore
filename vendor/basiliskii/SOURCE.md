@@ -9,7 +9,7 @@ backend. The engine runs **off the main thread** in a Web Worker via
 | File | What | Provenance |
 |---|---|---|
 | `BasiliskII.mjs` | Emscripten glue — ES6 module, `export default emulator()`, `ENVIRONMENT=worker` | Imported from `mihaip/infinite-mac` @ `e5e749e7a5c20a02d2abf3746a13391ea855ab27` → `src/emulator/worker/emscripten/BasiliskII.js` |
-| `BasiliskII.wasm` | Built engine (sha256 `0be9b5ba1179b65d9d1bd30b3cc35ee56daf6713ba1353048c03229f641680bb`, ~1.7 MB) | Same Infinite Mac pin |
+| `BasiliskII.wasm` | Built engine (sha256 `569e9e2a445398ecac70b4c849ede6224b14b4c2dee65fc5a0ed90561ebed07c`, ~1.7 MB) | Rebuilt from macemu pin + `patches/0001-ether-forward-all-destinations.patch` |
 | `Quadra-650.rom` | Quadra 650 ROM, 1048576 B (sha256 `05ad753fb594e656cf078023ec189e09e2a7655a780de993b75b8c51ed6b09ca`) | Infinite Mac `src/Data/Quadra-650.rom` |
 | `System-7.5.HD.dsk` | Bootable System 7.5 HD, 41943040 B (sha256 `b0bf55891e10c0c31c7457bcb7127582572a12f9800a7d31b4c9037e93828c0e`) | Infinite Mac `Images/System 7.5 HD.dsk` |
 | `Infinite-HD.dsk` | Stub library volume, 5242880 B (sha256 `8dfbe3d74985296d1a9cc24836b7681d3e999ff5d57f48a21c964d3b27e99b45`) | Infinite Mac `Images/Infinite HD.dsk` — satisfies the desktop alias on System 7.5 |
@@ -53,12 +53,17 @@ From `BasiliskII/src/Unix/JS/*.cpp` + `timer_unix.cpp`:
   `getInputValue(addr)`, Infinite Mac `InputBufferAddresses` layout
 - **idle:** `idleWait()→bool`, `sleep(timeSeconds)`
 - **disks:** `open/size/read/write/close`, `isMediaPresent`, `isFixedDisk`, `eject`
-- **audio:** `didOpenAudio`, `enqueueAudio`, `audioBufferSize` (v1: muted via prefs)
-- **ether stubs:** `etherSeed`, `etherInit`, `etherWrite`, `etherRead`
-- **clipboard stubs:** `getClipboardText`, `setClipboardText`
+- **audio:** `didOpenAudio`, `enqueueAudio`, `audioBufferSize` (s16le mono @ 22050)
+- **ether:** `etherSeed`, `etherInit`, `etherWrite`, `etherRead` (RX via SAB ring;
+  TX via `postMessage` → vnet). Engine patch
+  `patches/0001-ether-forward-all-destinations.patch` removes Infinite Mac's
+  `0xb2`-only unicast filter so IP traffic to the gateway MAC works.
+- **clipboard:** `getClipboardText` (SAB JSON), `setClipboardText` → host
+- **CD-ROM:** prefs `cdrom /cdrom0` + removable `disks.*` slot; insert/eject
+  via CD control SAB drained in `idleWait`
 
-Boot: MEMFS `prefs` + `/rom`; disk bytes in a SharedArrayBuffer served via
-`disks.*`; `Module.arguments = ["--config", "prefs"]`.
+Boot: MEMFS `prefs` + `/rom` + ExtFS seed under `/Shared`; disk bytes in a
+SharedArrayBuffer served via `disks.*`; `Module.arguments = ["--config", "prefs"]`.
 
 ## Disk persistence
 

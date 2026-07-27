@@ -7,8 +7,9 @@ pr: https://github.com/codebutler/pc/pull/784
 tags: [machines, basiliskii, wasm, classic-mac, infinite-mac]
 summary: >
   Machines gets a Basilisk II backend — Quadra-class System 7.5 beside Mini
-  vMac — by borrowing Infinite Mac's Wasm port and teaching js/wasm-worker a
-  second SAB dialect.
+  vMac — by borrowing Infinite Mac's Wasm port, teaching js/wasm-worker a
+  second SAB dialect, then wiring ethernet→vnet, ExtFS, audio, CD-ROM, and
+  clipboard (plus an ether_js MAC-filter rebuild so IP actually works).
 ---
 
 Mini vMac already gave Machines a Mac Plus running System 6. The obvious next
@@ -59,13 +60,35 @@ Infinite HD, and The Outside World (ExtFS) all present.
 
 ![System 7.5 Finder running under Basilisk II in Machines](./assets/machines-basiliskii-system-75/finder.png)
 
-## What we deliberately didn't ship
+## Wiring the stubs (same session)
 
-No SheepShaver, no Ethernet→vnet, no ExtFS↔`/Home` bridge, no CD-ROM, no RAM
-snapshot, no disc-package for the 40 MB HD (vendored next to the engine —
-same offline/COEP posture as Mini vMac; QEMU's vendor tree is already larger).
-Those are follow-ups. v1 is: gallery tile, worker boot, dirty-block disk
-persistence, Finder.
+v1 left ethernet/audio/CD/clipboard/ExtFS as intentional stubs. The follow-up
+was "all of the above, clipboard too." The constraint that shapes every one of
+them: Basilisk's emul loop **never returns to the worker event loop**. Guest→host
+can `postMessage`; host→guest must be a SharedArrayBuffer the engine drains
+when it polls (`etherRead`, `getClipboardText`, CD mailbox in `idleWait`).
+
+| Seam | Host→guest | Guest→host |
+|---|---|---|
+| Ethernet | SAB ring (1522×16) + `ethernetInterruptFlag` | `postMessage` → `createNetBridge` → vnet |
+| Clipboard | 10 KiB SAB, null-terminated JSON `{text}` | `setClipboardText` → `copyText` |
+| CD-ROM | Control SAB + 128 MB image SAB, drained in `idleWait` | status ack |
+| Audio | `audioContextRunningFlag` after canvas gesture | MessagePort PCM (s16le @ 22050) |
+| ExtFS | Seed `/Home/Documents` into MEMFS `/Shared` at `preRun` | Walk `/Shared` on `stopFlag`, write back |
+
+Ethernet had one more boss fight. Infinite Mac's `ether_js.cpp` only forwards
+TX unicasts whose destination MAC starts with `0xb2` (their generated peer
+prefix). Our vnet gateway is `52:54:00:…`, so every IP packet after ARP died
+with `eMultiErr` before JS ever saw it. Broadcast/AppleTalk worked; DHCP
+discover worked; the first unicast to the gateway didn't. No Docker in the
+cloud agent, so we installed emsdk 4.0.22 (Infinite Mac's pin), built mpfr into
+`/emlibs`, patched `ether_write` to stringify every destination, and rebuilt
+the wasm. The patch lives at
+`vendor/basiliskii/patches/0001-ether-forward-all-destinations.patch` and
+`build.sh` applies it on regenerate.
+
+Still no SheepShaver, no RAM snapshot, no live SyncVfs ExtFS (seed/flush is the
+honest MVP — The Outside World is a copy, not a mount).
 
 ## Lessons
 
@@ -77,3 +100,9 @@ persistence, Finder.
    Infinite HD. Mount the stub; don't fight the alias.
 4. **Frozen pixel histograms are a boot oracle.** When uniqueColors stops
    climbing, look for a modal — not a hung wasm loop.
+5. **A blocked emul thread makes `postMessage` a one-way street.** Anything the
+   guest reads mid-loop (ether RX, clipboard get, CD insert) needs a SAB — the
+   same lesson as Mini vMac's disk.
+6. **Filter bugs hide behind "network is stubbed".** The C++ MAC allow-list
+   looked like our JS stubs were the whole story until ARP succeeded and IP
+   didn't.

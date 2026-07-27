@@ -2,6 +2,9 @@
 // the main thread via js/wasm-worker/basilisk-*.ts. Persistence is disk-only
 // (CBHD dirty blocks); saveState() returns an empty Blob.
 //
+// Wired: ethernet→vnet (SAB RX ring), ExtFS↔/Home/Documents (seed+flush),
+// audio (s16le via audio-bridge), CD-ROM insertCd/ejectCd, clipboard.
+//
 // DOM-typed driver: checked by tsconfig.drivers.json.
 
 import { createEl, wrapUnknown } from "../../../../sdk/platform/dom.ts";
@@ -9,12 +12,32 @@ import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startBasiliskEngine } from "../../../wasm-worker/basilisk-host.ts";
 import { DISK_BLOCK_SIZE } from "../../../wasm-worker/basilisk-protocol.ts";
+import { collectExtfsSeed } from "../../../wasm-worker/basilisk-extfs-seed.ts";
 import { acquireSlot, releaseSlot } from "../../../emscripten-slot.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { applyDiskOverlay, packDiskOverlay } from "../disk-overlay.ts";
-import type { Backend, Profile, VmHandle } from "./backend-types.ts";
+import { createNetBridge } from "./v86-net-bridge.ts";
+import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
+import * as vnet from "../../../vnet/index.ts";
+import {
+  list as vfsList,
+  readBlob,
+  write as vfsWrite,
+  mkdir as vfsMkdir,
+} from "../../../vfs/index.ts";
+import { ensureAudio } from "../../../audio.ts";
+import { getClipboardText as getPcClipboardText } from "../../../clipboard.ts";
+import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 
 const ENGINE_URL = new URL("../../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
+const EXTFS_ROOT = "/Home/Documents";
+
+// Distinct tap-port MAC per booted Basilisk guest (52:54:00:cb:b2:NN).
+let nextMacByte = 0xb0;
+function nextPortMac(): string {
+  const n = nextMacByte++ & 0xff;
+  return `52:54:00:cb:b2:${n.toString(16).padStart(2, "0")}`;
+}
 
 interface BasiliskConfig {
   rom: string;
@@ -28,6 +51,74 @@ async function bytesOf(url: string): Promise<Uint8Array> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`Failed to load ${url}: ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
+}
+
+async function seedExtfsFromHome(): Promise<Array<{ relPath: string; bytes: Uint8Array }>> {
+  try {
+    return await collectExtfsSeed(
+      EXTFS_ROOT,
+      async (path) => {
+        const entries = await vfsList(path);
+        return entries.flatMap((e) => {
+          if (!e.path) return [];
+          return [
+            {
+              path: e.path,
+              type: e.type === "folder" ? ("folder" as const) : ("file" as const),
+              name: e.name ?? e.path.split("/").pop(),
+            },
+          ];
+        });
+      },
+      async (path) => {
+        try {
+          const blob = await readBlob(path);
+          return new Uint8Array(await blob.arrayBuffer());
+        } catch {
+          return null;
+        }
+      },
+    );
+  } catch (e) {
+    console.warn("[machines] basiliskii ExtFS seed skipped:", e);
+    return [];
+  }
+}
+
+async function flushExtfsToHome(
+  files: Array<{ relPath: string; bytes: Uint8Array }>,
+): Promise<void> {
+  for (const f of files) {
+    const parts = f.relPath.split("/").filter(Boolean);
+    if (!parts.length) continue;
+    let dir = EXTFS_ROOT;
+    for (let i = 0; i < parts.length - 1; i++) {
+      dir = `${dir}/${parts[i]}`;
+      try {
+        await vfsMkdir(dir);
+      } catch {
+        /* exists */
+      }
+    }
+    const path = `${EXTFS_ROOT}/${f.relPath}`;
+    const copy = f.bytes.buffer.slice(
+      f.bytes.byteOffset,
+      f.bytes.byteOffset + f.bytes.byteLength,
+    ) as ArrayBuffer;
+    const blob = new Blob([copy]);
+    try {
+      await vfsWrite(path, {
+        type: "file",
+        blob,
+        mime: "application/octet-stream",
+        size: blob.size,
+        origName: parts[parts.length - 1],
+        versioning: false,
+      });
+    } catch (e) {
+      console.warn("[machines] basiliskii ExtFS flush failed:", path, e);
+    }
+  }
 }
 
 export const basiliskiiBackend: Backend = {
@@ -48,6 +139,7 @@ export const basiliskiiBackend: Backend = {
       cv.attr("width", String(sw));
       cv.attr("height", String(sh));
       const screen = mountGuestScreen(host.raw as HTMLElement, cv.raw as HTMLCanvasElement);
+      const canvas = cv.raw as HTMLCanvasElement;
 
       const romBytes = await bytesOf(config.rom);
       let diskBytes: Uint8Array;
@@ -75,42 +167,121 @@ export const basiliskiiBackend: Backend = {
         });
       }
 
+      const extfsSeed = await seedExtfsFromHome();
       const activity = createActivityEmitter();
-      const engine = await startBasiliskEngine({
+
+      // vnet: guest→host frames arrive as onNetSend; host→guest goes into the
+      // ether SAB ring via receiveEthernet (createNetBridge's postMessage RX
+      // path can't wake the blocked emul thread — we intercept bus.send).
+      const netBridge = createNetBridge(
+        {
+          postMessage: (m: unknown) => {
+            const msg = m as { type?: string; frame?: Uint8Array };
+            if (msg.type === "net-recv" && msg.frame) {
+              engine?.receiveEthernet(msg.frame);
+            }
+          },
+        },
+        () => activity.pulse("network"),
+      );
+
+      let engine: Awaited<ReturnType<typeof startBasiliskEngine>> | null = null;
+      engine = await startBasiliskEngine({
         engineUrl: ENGINE_URL,
-        canvas: cv.raw as HTMLCanvasElement,
+        canvas,
         romBytes,
         diskBytes,
         extraDisks,
+        extfsSeed,
         ramsize: config.ramsize,
         screenW: sw,
         screenH: sh,
-        onDiskActivity: () => activity.pulse("hdd", "root"),
+        onDiskActivity: (kind, id) => {
+          if (kind === "cdrom") activity.pulse("cdrom", id ?? "cdrom0");
+          else activity.pulse("hdd", id ?? "root");
+        },
+        onNetSend: (frame) => netBridge.deliver(frame),
+        onAudioActivity: () => activity.pulse("audio"),
       });
 
+      let netPort: { id: string; detach(): void } | null = null;
+      try {
+        const stream = createV86NetworkStream(netBridge.netShim);
+        if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+        netPort = vnet.addPort(stream, { mac: nextPortMac() });
+      } catch (e) {
+        console.warn("[machines] basiliskii vnet attach failed — guest will have no network:", e);
+      }
+
+      // Clipboard + audio unlock on canvas gesture (QEMU pattern).
+      let lastClip = getPcClipboardText() || "";
+      const syncClipboardToGuest = () => {
+        navigator.clipboard
+          ?.readText()
+          .then((text) => {
+            if (text && text !== lastClip) {
+              lastClip = text;
+              engine?.pushClipboard(text);
+            }
+          })
+          .catch(() => {
+            const mirror = getPcClipboardText();
+            if (mirror && mirror !== lastClip) {
+              lastClip = mirror;
+              engine?.pushClipboard(mirror);
+            }
+          });
+      };
+      const onCanvasGesture = () => {
+        syncClipboardToGuest();
+        void (async () => {
+          await ensureAudio();
+          engine?.markAudioRunning();
+        })();
+      };
+      canvas.addEventListener("mousedown", onCanvasGesture);
+
+      const devices: MachineDevice[] = [
+        { kind: "hdd", id: "root", label: "System 7.5 HD" },
+        { kind: "cdrom", id: "cdrom0", label: "CD-ROM" },
+        { kind: "audio", label: "Mac sound (22 kHz s16)" },
+      ];
+      if (netPort) devices.push({ kind: "network", label: "Ethernet (vnet)" });
+
       return {
-        devices: [{ kind: "hdd", id: "root" }],
+        devices,
         onActivity: (cb) => activity.onActivity(cb),
         pause() {
-          engine.pause();
+          engine?.pause();
         },
         resume() {
-          engine.resume();
+          engine?.resume();
         },
         reset() {
-          engine.reset();
+          engine?.reset();
+        },
+        async insertCd(image) {
+          await engine!.insertCd(image);
+        },
+        async ejectCd() {
+          await engine!.ejectCd();
         },
         async saveState() {
           return new Blob([]);
         },
         async saveDisk() {
-          const blocks = engine.readDirtyBlocks();
+          const blocks = engine!.readDirtyBlocks();
           if (!blocks.length) return new Blob([]);
           const packed = packDiskOverlay(blocks, DISK_BLOCK_SIZE);
           return new Blob([new Uint8Array(packed)]);
         },
         async destroy() {
-          engine.destroy();
+          canvas.removeEventListener("mousedown", onCanvasGesture);
+          netPort?.detach();
+          netPort = null;
+          const files = (await engine?.destroy()) ?? [];
+          engine = null;
+          if (files.length) await flushExtfsToHome(files);
           screen.remove();
           releaseSlot("basiliskii");
         },

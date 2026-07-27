@@ -58,6 +58,7 @@ import {
   type InstalledImageRow,
 } from "./image-store.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
+import { bindPageHide } from "./machines-window.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
 // VmHandle's own fields are plain scalars/Uint8Array/Promise (no DOM) — only
@@ -76,6 +77,16 @@ const QGA_SHUTDOWN_GRACE_MS = 8000;
 // How long the qemu-ga probe (guest-sync-delimited) waits before concluding
 // no agent is running and falling back to the hard stop.
 const QGA_PROBE_TIMEOUT_MS = 1500;
+// Periodic CBHD overlay flush while a VM is running. Dirties live in the
+// emulator worker until saveDisk() — without a cadence (and a pagehide flush),
+// a browser reload of pc drops every guest write and the next Start boots the
+// pristine shared base. RAM snapshots stay Power-Off/pagehide-only (too large
+// / pause-y for a timer — see backend-types.ts).
+const DISK_AUTOSAVE_MS = 30_000;
+// Debounce after guest HDD activity so a reload soon after a write still has a
+// main-thread-cached overlay to shove into IDB during pagehide (worker
+// round-trips are raced by tab teardown).
+const DISK_AUTOSAVE_DEBOUNCE_MS = 5_000;
 
 export function createMachines() {
   let view: MachinesViewHandle | null = null;
@@ -90,9 +101,161 @@ export function createMachines() {
       lock: ResourceLock;
     }
   >();
+  /** In-flight persist chains per VM — serialize autosave vs final flush. */
+  const flushing = new Map<string, Promise<void>>();
+  const autosaveTimers = new Map<string, ReturnType<typeof setInterval>>();
+  const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Last non-empty overlay packed from the worker — written immediately on
+   *  pagehide so IDB starts in the unload turn without waiting on a worker
+   *  that the browser is about to kill. */
+  const lastDiskOverlay = new Map<string, Blob>();
+  let unbindPageHide: (() => void) | null = null;
 
   /** Web Locks name for a VM — stable across tabs of this origin. */
   const vmLockName = (id: string) => `cb.machines.vm:${id}`;
+
+  function stopAutosave(id: string): void {
+    const t = autosaveTimers.get(id);
+    if (t != null) {
+      clearInterval(t);
+      autosaveTimers.delete(id);
+    }
+    const d = debounceTimers.get(id);
+    if (d != null) {
+      clearTimeout(d);
+      debounceTimers.delete(id);
+    }
+  }
+
+  /**
+   * Flush disk (and on final: RAM snapshot) for a running VM. Chains behind any
+   * in-flight persist for the same id so autosave and Power Off / pagehide
+   * can't interleave writes. `destroy` tears down the emulator and releases
+   * the cross-tab lock — used by Power Off, ×, pagehide, and onQuit.
+   */
+  function persistVm(
+    id: string,
+    handle: VmHandle | null | undefined,
+    opts: {
+      mode: "autosave" | "final";
+      lock?: ResourceLock;
+      destroy?: boolean;
+    },
+  ): Promise<void> {
+    const prev = flushing.get(id) ?? Promise.resolve();
+    const work = prev.then(
+      () => persistVmBody(id, handle, opts),
+      () => persistVmBody(id, handle, opts),
+    );
+    flushing.set(id, work);
+    void work.finally(() => {
+      if (flushing.get(id) === work) flushing.delete(id);
+    });
+    return work;
+  }
+
+  async function persistVmBody(
+    id: string,
+    handle: VmHandle | null | undefined,
+    opts: {
+      mode: "autosave" | "final";
+      lock?: ResourceLock;
+      destroy?: boolean;
+    },
+  ): Promise<void> {
+    if (!handle) {
+      if (opts.destroy) {
+        try {
+          await opts.lock?.release();
+        } catch {
+          /* ignore */
+        }
+      }
+      return;
+    }
+    if (handle.saveDisk) {
+      try {
+        const disk = await handle.saveDisk();
+        // Autosave: skip empty so a no-op flush never deletes a prior overlay.
+        // Final: empty clears (same posture as saveSnapshot for diskless backends).
+        if (disk.size > 0) {
+          lastDiskOverlay.set(id, disk);
+          await saveDiskOverlay(id, disk);
+        } else if (opts.mode === "final") {
+          lastDiskOverlay.delete(id);
+          await saveDiskOverlay(id, disk);
+        }
+      } catch (err) {
+        console.error("[machines] disk flush failed", err);
+      }
+    }
+    if (opts.mode === "final") {
+      try {
+        const blob = await handle.saveState();
+        await saveSnapshot(id, blob);
+      } catch (err) {
+        console.error("[machines] snapshot failed", err);
+      }
+    }
+    if (opts.destroy) {
+      try {
+        await handle.destroy();
+      } catch (err) {
+        console.error("[machines] destroy failed", err);
+      }
+      try {
+        await opts.lock?.release();
+      } catch {
+        /* ignore */
+      }
+      lastDiskOverlay.delete(id);
+    }
+  }
+
+  function startDiskAutosave(id: string, getHandle: () => VmHandle | null): void {
+    stopAutosave(id);
+    if (!getHandle()?.saveDisk) return;
+    autosaveTimers.set(
+      id,
+      setInterval(() => {
+        const h = getHandle();
+        if (h?.saveDisk) void persistVm(id, h, { mode: "autosave" });
+      }, DISK_AUTOSAVE_MS),
+    );
+  }
+
+  /** After guest HDD IO, pack soon so pagehide has a cached overlay ready.
+   *  Don't reset an already-scheduled timer — continuous sector storms would
+   *  otherwise push the flush forever. */
+  function scheduleDiskAutosave(id: string, getHandle: () => VmHandle | null): void {
+    if (!getHandle()?.saveDisk) return;
+    if (debounceTimers.has(id)) return;
+    debounceTimers.set(
+      id,
+      setTimeout(() => {
+        debounceTimers.delete(id);
+        const h = getHandle();
+        if (h?.saveDisk) void persistVm(id, h, { mode: "autosave" });
+      }, DISK_AUTOSAVE_DEBOUNCE_MS),
+    );
+  }
+
+  // Browser reload / tab close: dirties are still in the worker — flush every
+  // running VM (disk first, then snapshot) before the page dies. Write any
+  // cached overlay FIRST so the IDB transaction starts in this turn; the
+  // worker round-trip for a fresher pack is best-effort (tab teardown races it).
+  unbindPageHide = bindPageHide(() => {
+    for (const [id, rec] of running) {
+      stopAutosave(id);
+      const cached = lastDiskOverlay.get(id);
+      if (cached && cached.size > 0) void saveDiskOverlay(id, cached);
+      void persistVm(id, rec.handle(), {
+        mode: "final",
+        lock: rec.lock,
+        destroy: true,
+      });
+    }
+  });
 
   // Resolve every gallery backend's catalog once so the list/details can show
   // each VM's OS icon + specs. Keyed by `${backendId}:${profileId}` so profile
@@ -698,35 +861,12 @@ export function createMachines() {
     const unsubLock = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
       if (closingWin !== win) return;
       unsubLock();
-      (async () => {
-        try {
-          if (handle) {
-            if (handle.saveDisk) {
-              try {
-                const disk = await handle.saveDisk();
-                await saveDiskOverlay(id, disk);
-              } catch (err) {
-                console.error("[machines] disk flush failed", err);
-              }
-            }
-            try {
-              const blob = await handle.saveState();
-              await saveSnapshot(id, blob);
-            } catch (err) {
-              console.error("[machines] snapshot failed", err);
-            }
-            try {
-              await handle.destroy();
-            } catch (err) {
-              console.error("[machines] destroy failed", err);
-            }
-          }
-        } catch (err) {
-          console.error("[machines] power-off failed", err);
-        } finally {
-          releaseLock();
-        }
-      })();
+      stopAutosave(id);
+      void persistVm(id, handle, {
+        mode: "final",
+        lock,
+        destroy: true,
+      }).catch((err) => console.error("[machines] power-off failed", err));
     });
 
     try {
@@ -761,7 +901,12 @@ export function createMachines() {
     // VirtualBox-style status-bar LEDs: backends that observe per-device IO
     // (NIC frames, audio PCM, …) pulse through onActivity; the view flashes
     // the matching glyph. No-op when the backend omits the channel.
-    handle?.onActivity?.((key) => vmView.noteActivity(key));
+    // HDD pulses also debounce a disk autosave so a reload soon after a guest
+    // write has a main-thread-cached overlay for pagehide.
+    handle?.onActivity?.((key) => {
+      vmView.noteActivity(key);
+      if (key.kind === "hdd") scheduleDiskAutosave(id, () => handle);
+    });
     // Debug Console: when the backend exposes a monitor channel (QEMU always
     // does), reveal the toolbar button and stream the monitor bytes through
     // the pure parser into the console's signals. The channel keeps a single
@@ -783,6 +928,7 @@ export function createMachines() {
     }
 
     running.set(id, { win, handle: () => handle, powerOff, lock });
+    startDiskAutosave(id, () => handle);
     await markBooted(id, Date.now());
 
     // Drop from `running` + refresh the manager on close. Disk/snapshot flush
@@ -793,6 +939,7 @@ export function createMachines() {
     const unsubRunning = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
       if (closingWin !== win) return;
       unsubRunning();
+      stopAutosave(id);
       running.delete(id);
       refresh();
     });
@@ -846,24 +993,20 @@ export function createMachines() {
     {
       onShow: () => refresh(),
       onQuit: () => {
-        // Force-quit / kill path. The registry does NOT await onQuit, so a
-        // reliable (async) snapshot can't be taken here. Normal closes (× /
-        // Power Off) snapshot via the shared TOPIC_BEFORE_CLOSE handler above
-        // and usually drain `running`; here we just stop each emulator
-        // synchronously so its audio/timers/wasm don't leak, and drop each
-        // cross-tab lock so another tab can start the VM (disk may be stale
-        // — same as any hard kill).
-        for (const { handle, lock: held } of running.values()) {
-          try {
-            handle?.()?.destroy();
-          } catch {
-            /* ignore */
-          }
-          try {
-            held.release();
-          } catch {
-            /* ignore */
-          }
+        // Force-quit / kill path. The registry does NOT await onQuit, so this
+        // is best-effort — kick off the same disk→snapshot→destroy chain used
+        // by Power Off / pagehide (serialize with any in-flight autosave) and
+        // hope the IDB writes land. Bare destroy-without-flush used to drop
+        // every guest write on Log Off / killApp.
+        unbindPageHide?.();
+        unbindPageHide = null;
+        for (const [id, { handle, lock: held }] of running) {
+          stopAutosave(id);
+          void persistVm(id, handle?.(), {
+            mode: "final",
+            lock: held,
+            destroy: true,
+          });
         }
         running.clear();
       },

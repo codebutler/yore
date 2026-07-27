@@ -45,6 +45,18 @@ and seed them into each instance's IDBFS System Folder from the worker after
 `syncfs` restore, before `main()` runs. Same shape as the TeachText/Flynn seed,
 one directory over.
 
+## Empty white caption buttons
+
+With `--appearance windows` the title bar went blue and "Untitled" drew fine —
+but the three caption buttons were blank white squares. Wrong first theory:
+32bpp rootless text blit, or FONT 12 symbol glyphs. Disassembly said otherwise.
+Infinity Windoid's WDEF `GetPicture`s PICT ids −14336… for min/max/close; those
+PICTs live in upstream's **skel** `%System`, while the wasm build embeds the
+leaner `res/System.ad` (cmrc) that never had them. `GetPicture` returned nil,
+`DrawPicture` painted nothing, chrome frames still drew. Merged the fourteen
+caption PICTs into `windows.rsrc.ad` so the same appearance overlay that swaps
+in the WDEF also drops the art it needs.
+
 ## The stale-mode trap
 
 Moving window mode into Settings exposed a latent bug. `createManager()`

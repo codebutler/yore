@@ -769,17 +769,32 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             );
             post({ type: "sock-inject-rx", fd: joinFd, bytes: handshake });
             console.log("[wine-sock] scheduled join-echo+353 injectRecv", joinFd);
-            // Cooked self-say shortly after 353 (puiSelf set). Keep this before
-            // host Say WM_COMMAND so the post queue isn't full.
+            // Comic Chat does NOT echo self PRIVMSG from the server —
+            // ChatSendText does local ShowSay. Host WM_COMMAND can't reach
+            // MFC OnActionsSay under soft-hold (AfxWndProc not hooked), so
+            // drive panels via a peer: HostBot JOIN → Appear as tux → say.
+            // Stagger so each sync FD finishes (Appear+say in one buffer hung).
+            setTimeout(() => {
+              const join = enc.encode(`:HostBot!HostBot@buzz.internal JOIN :${chan}\r\n`);
+              post({ type: "sock-inject-rx", fd: joinFd, bytes: join });
+              console.log("[wine-sock] scheduled HostBot JOIN injectRecv", joinFd);
+            }, 1500);
+            setTimeout(() => {
+              const appear = enc.encode(
+                `:HostBot!HostBot@buzz.internal PRIVMSG ${chan} :# Appears as tux.\r\n`,
+              );
+              post({ type: "sock-inject-rx", fd: joinFd, bytes: appear });
+              console.log("[wine-sock] scheduled HostBot APPEAR injectRecv", joinFd);
+            }, 3000);
             setTimeout(() => {
               // Compact UDI (#GgeeEeeeMmode) — one digit per field (index+'0').
               const say = enc.encode(
-                `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
-                  "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
+                `:HostBot!HostBot@buzz.internal PRIVMSG ${chan} :` +
+                  "(#G000E000M1) hello ComicGuest - chat lives!\r\n",
               );
               post({ type: "sock-inject-rx", fd: joinFd, bytes: say });
               console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd);
-            }, 1500);
+            }, 4500);
           }, 4500);
         }
       } catch {
@@ -1350,7 +1365,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-115`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-117`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1365,7 +1380,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-115";
+        const sourceVersion = "pc-comic-chat-117";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

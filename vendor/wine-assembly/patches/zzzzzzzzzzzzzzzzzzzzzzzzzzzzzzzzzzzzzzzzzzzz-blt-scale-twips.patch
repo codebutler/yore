@@ -1,0 +1,35 @@
+diff --git a/vendor/wine-assembly/lib/host-imports.js b/vendor/wine-assembly/lib/host-imports.js
+index de481295..850d2551 100644
+--- a/vendor/wine-assembly/lib/host-imports.js
++++ b/vendor/wine-assembly/lib/host-imports.js
+@@ -3781,13 +3781,25 @@ function createHostImports(ctx) {
+       // Guard against 0-size blits (e.g. 0x0 windows) — canvas throws IndexSizeError
+       if (w <= 0 || bh <= 0) return 1;
+       // Comic Chat sometimes BitBlts twip extents on an MM_TEXT DC (mapMode 0
+-      // / undefined extents) → 12k-px tall canvases that freeze the worker.
++      // / undefined extents). Prefer scaling as MM_TWIPS@96dpi (÷15) over
++      // skipping — skip left PageView blank after Go To / cooked say.
+       if (w > 4096 || bh > 4096) {
+-        if (!globalThis._ccBltHuge) globalThis._ccBltHuge = 0;
+-        if (globalThis._ccBltHuge++ < 8) {
+-          console.warn("[wine-blt] skip huge", w, "x", bh, "mode", _mm);
++        if (_mm === 0 && w < 50000 && bh < 50000 && (w > 200 || bh > 2000)) {
++          const tw = Math.max(1, Math.round(w / 15));
++          const th = Math.max(1, Math.round(Math.abs(bh) / 15));
++          if (!globalThis._ccBltScale) globalThis._ccBltScale = 0;
++          if (globalThis._ccBltScale++ < 12) {
++            console.warn("[wine-blt] scale twips", w, "x", bh, "→", tw, "x", th, "mode", _mm);
++          }
++          w = tw;
++          bh = th;
++        } else {
++          if (!globalThis._ccBltHuge) globalThis._ccBltHuge = 0;
++          if (globalThis._ccBltHuge++ < 8) {
++            console.warn("[wine-blt] skip huge", w, "x", bh, "mode", _mm);
++          }
++          return 1;
+         }
+-        return 1;
+       }
+       const isSrcWindow = _isWindowDC(srcDC);
+       const isDstWindow = _isWindowDC(dstDC);

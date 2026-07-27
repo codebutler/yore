@@ -437,6 +437,11 @@ next launch with no rebuild.
   WM_CHAR CR so `CSayCtrl::OnChar` never runs). Rebinds guest memory after
   each `send_message` (growth detaches views). Touches `host.js`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-blt-scale-twips.patch`** (Comic Chat) —
+  When `BitBlt` sees twip-sized extents on an MM_TEXT DC (mapMode 0), scale
+  ÷15 (96 DPI MM_TWIPS) instead of skipping — skip left PageView blank.
+  Touches `lib/host-imports.js`.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-pageview-ondraw.patch`** (Comic Chat) —
   Soft-stub GDI path APIs (`BeginPath`/`EndPath`/`StrokePath`/`CloseFigure`/…)
   so `CUnitPanel::DrawBorder` does not `crash_unimplemented`; restore

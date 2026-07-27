@@ -121,7 +121,9 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     const names = [...new Set([nick, ...ircNicks, ...rosterNicks])];
     numeric("353", ["=", chan, names.join(" ")]);
     numeric("366", [chan, "End of /NAMES list."]);
-    ircChannelAnnounceJoin(slug, member);
+    // Don't ircChannelAnnounceJoin — Comic Chat's debug build aborts on peer
+    // JOIN while the Chat Room List is up. NAMES already lists co-members.
+    void ircChannelAnnounceJoin;
     return true;
   };
 

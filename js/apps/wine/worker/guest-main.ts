@@ -309,7 +309,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     const eip = ex.get_eip() >>> 0;
     const fnLo = (base + 0x5afd0) >>> 0;
     const fnHi = (base + 0x5b0ce) >>> 0; // int3 after strncpy ret
-    const MAX = 0x100000;
+    // chat.exe @0x43c7f9 calls strncpy with size = (end-start) that underflows
+    // under our string buffers (~0x3Fxxxxxx). Cap to a chat-line-sized max.
+    const MAX = 4096;
     if (eip < fnLo || eip >= fnHi) return;
     if (typeof ex.get_ecx !== "function" || typeof ex.set_ecx !== "function") return;
     try {
@@ -318,7 +320,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // In the dword pad loop, ecx=0 wraps on dec/jnz. Elsewhere (copy
         // setup) leave a small positive count so the call can finish.
         const inPad = eip >= ((base + 0x5b0b7) >>> 0);
-        ex.set_ecx(inPad ? 1 : Math.min(ecx, MAX));
+        ex.set_ecx(inPad ? 1 : MAX);
         const esp = ex.get_esp ? (ex.get_esp() >>> 0) : 0;
         const edi =
           typeof (ex as { get_edi?: () => number }).get_edi === "function"
@@ -976,12 +978,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             // the sync FD park even for small waf.avb — use cooked self-say.
             setTimeout(() => {
               // Compact UDI (#GgeeEeeeMmode) — one digit per field (index+'0').
-              // Uncooked first — UDI `(#G…)` parse has been seen to enter CRT
-              // strncpy with a smashed frame (ret=0x21 dst=0x6). Plain text
-              // still hits ProcessSay → SayEntry → AddLine for panels.
+              // Compact UDI; strncpy size underflow is clamped in guest-main.
               const say = enc.encode(
                 `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
-                  "hello from ComicGuest - chat lives!\r\n",
+                  "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
               );
               post({ type: "sock-inject-rx", fd: joinFd, bytes: say });
               console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd);
@@ -1556,7 +1556,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-127`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-128`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1571,7 +1571,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-127";
+        const sourceVersion = "pc-comic-chat-128";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

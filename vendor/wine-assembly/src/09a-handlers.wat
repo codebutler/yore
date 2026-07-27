@@ -157,6 +157,18 @@
 
   ;; 0: ExitProcess
   (func $handle_ExitProcess (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; After ShowWindow, ignore ExitProcess unless the user closed the window.
+    ;; Comic Chat's debug MFC InitInstance returns FALSE when splitter panes
+    ;; fail to create — CRT exits immediately after the first paint. Park in
+    ;; CACA0029 (Sleep yield loop) so the host window stays alive.
+    (if (i32.and (global.get $show_window_activated)
+                 (i32.eqz (global.get $user_close_requested)))
+      (then
+        (global.set $quit_flag (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (global.set $eip (global.get $exit_park_thunk))
+        (global.set $steps (i32.const 0))
+        (return)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
     (call $host_exit (local.get $arg0)) (global.set $eip (i32.const 0)) (global.set $steps (i32.const 0)) (return)
   )

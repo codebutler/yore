@@ -888,6 +888,8 @@
   ;; Chat's MFC frame tears itself down when splitter CreateView fails, which
   ;; raced the first paint (PostQuitMessage is already a soft no-op).
   (global $user_close_requested (mut i32) (i32.const 0))
+  ;; CACA0029: idle park after a soft-ignored ExitProcess (see handle_ExitProcess).
+  (global $exit_park_thunk (mut i32) (i32.const 0))
   (global $focus_hwnd (mut i32) (i32.const 0))
   ;; Most-recent EDIT control (class 2) to hold the keyboard focus. Menu
   ;; commands (Edit▸Cut/Copy/Paste/Delete/Select All) and the popup enable-state

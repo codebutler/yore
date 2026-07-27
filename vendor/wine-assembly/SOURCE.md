@@ -229,6 +229,13 @@ next launch with no rebuild.
   Titlebar × / File→Exit go through `WM_CLOSE` and still quit. Touches
   `src/01-header.wat`, `src/09a-handlers.wat`, `src/09a5-handlers-window.wat`.
 
+- **`zzzzzzzzz-exit-park-after-show.patch`** (Comic Chat) — clear/swallow
+  premature `quit_flag` once shown; soft-ignore `ExitProcess` after show
+  (MFC `InitInstance` returns FALSE → CRT exits) by parking on `CACA0029`
+  (yield loop that still honors titlebar `WM_CLOSE`). Touches
+  `src/01-header.wat`, `src/08-pe-loader.wat`, `src/09a-handlers.wat`,
+  `src/09a5-handlers-window.wat`, `src/09b-dispatch.wat`.
+
 
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`

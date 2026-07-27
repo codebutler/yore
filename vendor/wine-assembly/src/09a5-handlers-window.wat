@@ -870,6 +870,10 @@
                      (i32.lt_u (local.get $wndproc) (i32.const 0xFFFF0000)))
           (then
             (global.set $show_window_activated (i32.const 1))
+            ;; Cancel any pre-show quit (MFC DestroyWindow/PostQuit during
+            ;; failed splitter CreateView). Real close arms user_close_requested.
+            (if (i32.eqz (global.get $user_close_requested))
+              (then (global.set $quit_flag (i32.const 0))))
             ;; Save ShowWindow's return address; pop ShowWindow frame (ret + 2 args = 12).
             (local.set $packed (call $gl32 (global.get $esp)))
             (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
@@ -942,16 +946,23 @@
   (func $handle_GetMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $tmp i32) (local $msg_ptr i32) (local $packed i32)
     (local.set $msg_ptr (local.get $arg0))
-    ;; If quit flag set, return 0 (WM_QUIT)
+    ;; If quit flag set, return 0 (WM_QUIT) — unless the primary window has
+    ;; already been shown and the guest didn't ask to close via WM_CLOSE.
+    ;; Comic Chat arms quit during failed CreateView before/around ShowWindow;
+    ;; swallowing keeps the message loop alive for the first paint.
     (if (global.get $quit_flag)
     (then
-    ;; Fill MSG with WM_QUIT (0x0012)
-    (call $gs32 (local.get $msg_ptr) (global.get $main_hwnd))          ;; hwnd
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0012)) ;; message=WM_QUIT
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))      ;; wParam
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.const 0))     ;; lParam
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
+      (if (i32.and (global.get $show_window_activated)
+                   (i32.eqz (global.get $user_close_requested)))
+        (then (global.set $quit_flag (i32.const 0)))
+        (else
+          ;; Fill MSG with WM_QUIT (0x0012)
+          (call $gs32 (local.get $msg_ptr) (global.get $main_hwnd))          ;; hwnd
+          (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0012)) ;; message=WM_QUIT
+          (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))      ;; wParam
+          (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.const 0))     ;; lParam
+          (global.set $eax (i32.const 0))
+          (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))))
     ;; Main WM_CREATE is now sent synchronously during CreateWindowExA (not deferred)
     ;; Deliver child WM_CREATE between main WM_CREATE and main WM_SIZE
     (if (global.get $pending_child_create)

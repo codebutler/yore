@@ -305,5 +305,17 @@
       (i32.const 0xCACA000A))
     (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
 
+    ;; Soft-ignored ExitProcess park (marker 0xCACA0029). Comic Chat's MFC
+    ;; InitInstance can return FALSE after ShowWindow when splitter CreateView
+    ;; fails; CRT then ExitProcess. Park here so the painted window stays up
+    ;; until the user closes it (WM_CLOSE → real ExitProcess).
+    (global.set $exit_park_thunk (i32.add
+      (i32.sub (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
+               (global.get $GUEST_BASE))
+      (global.get $image_base)))
+    (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
+      (i32.const 0xCACA0029))
+    (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
+
         (call $update_thunk_end)
   )

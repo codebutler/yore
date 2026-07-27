@@ -29,6 +29,8 @@
           (then
             (global.set $createwnd_implicit_show (i32.const 0))
             (global.set $show_window_activated (i32.const 1))
+            (if (i32.eqz (global.get $user_close_requested))
+              (then (global.set $quit_flag (i32.const 0))))
             ;; Push WndProc args: hwnd, WM_ACTIVATEAPP(0x001C), TRUE, 0
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
             (call $gs32 (global.get $esp) (i32.const 0))                ;; lParam
@@ -219,6 +221,48 @@
         (global.set $eip (call $gl32 (global.get $esp)))
         (global.set $eax (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
         (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+
+    ;; CACA0029: soft-ignored ExitProcess park — yield so the run loop can
+    ;; paint/input, then re-enter. Scan the post queue for WM_CLOSE on the
+    ;; main window (titlebar × → close-request) since we never reached
+    ;; AfxWinMain's message loop.
+    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0029))
+      (then
+        (if (global.get $user_close_requested)
+          (then
+            (call $host_exit (i32.const 0))
+            (global.set $eip (i32.const 0))
+            (global.set $steps (i32.const 0))
+            (return)))
+        ;; arg0=i, arg1=qptr, arg2=hwnd, arg3=msg — scan post_queue for WM_CLOSE
+        (local.set $arg0 (i32.const 0))
+        (block $park_scan_done
+          (loop $park_scan
+            (br_if $park_scan_done
+              (i32.ge_u (local.get $arg0) (global.get $post_queue_count)))
+            (local.set $arg1
+              (i32.add (i32.const 0x400)
+                       (i32.mul (local.get $arg0) (i32.const 16))))
+            (local.set $arg2 (i32.load (local.get $arg1)))
+            (local.set $arg3 (i32.load (i32.add (local.get $arg1) (i32.const 4))))
+            (if (i32.and
+                  (i32.eq (local.get $arg2) (global.get $main_hwnd))
+                  (i32.eq (local.get $arg3) (i32.const 0x0010)))
+              (then
+                (global.set $user_close_requested (i32.const 1))
+                (global.set $quit_flag (i32.const 1))
+                (call $wnd_destroy_recursive (global.get $main_hwnd))
+                (call $host_exit (i32.const 0))
+                (global.set $eip (i32.const 0))
+                (global.set $steps (i32.const 0))
+                (return)))
+            (local.set $arg0 (i32.add (local.get $arg0) (i32.const 1)))
+            (br $park_scan)))
+        (global.set $yield_flag (i32.const 1))
+        (global.set $sleep_yielded (i32.const 1))
+        (global.set $eip (global.get $exit_park_thunk))
+        (global.set $steps (i32.const 0))
         (return)))
 
     ;; CACA0028: dialog CBT hook returned → dispatch WM_INITDIALOG or

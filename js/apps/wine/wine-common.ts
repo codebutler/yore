@@ -53,6 +53,12 @@ export interface WineCallbacks {
   getPrimaryWin: () => unknown;
 }
 
+/** Sanitize a launch key into an ASCII token safe for the window `group`
+ *  attribute (taskbar/CSS selectors). Same shape as Executor's instanceToken. */
+export function wineInstanceToken(key: string): string {
+  return key.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "x";
+}
+
 export const VENDOR_BASE = "vendor/wine-assembly/";
 
 // Load order mirrors upstream index.html (compile-wat.js is worker-only and

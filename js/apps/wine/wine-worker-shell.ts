@@ -46,7 +46,7 @@ import {
 } from "./worker/winsock.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { buildGuestFrame } from "./view.ts";
-import { wineCursorDebug, type WineDecorations } from "./settings.ts";
+import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
 import {
   CURSOR_TOKENS,
   VENDOR_BASE,
@@ -57,6 +57,8 @@ import {
   type WineCallbacks,
   type WineDriver,
 } from "./wine-common.ts";
+import { on as busOn } from "../../bus.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,
@@ -165,9 +167,12 @@ export function createWineWorkerDriver(
   hostEl: unknown,
   cb: WineCallbacks,
   mode: WineDecorations = "managed",
+  /** Per-instance WM group (taskbar cluster + independent-stack siblings). */
+  group = "wine",
 ): WineDriver {
   const host = hostEl as HTMLElement;
   const native = mode === "native";
+  const focusDebug = wineFocusDebug();
 
   let worker: Worker | null = null;
   let booted = false;
@@ -303,6 +308,36 @@ export function createWineWorkerDriver(
     post({ type: "canvas", hwnd: view.hwnd, canvas: off }, [off]);
   }
 
+  // Click-to-raise among sibling Wine windows (WM group stacking otherwise
+  // freezes z by shadow/position — Amp wants that; Wine windows don't).
+  function stampStackAttrs(winEl: HTMLElement, primary: boolean): void {
+    winEl.setAttribute("group", group);
+    winEl.setAttribute("independent-stack", "");
+    if (primary) winEl.setAttribute("group-lead", "");
+  }
+
+  // Guest caption hilite rides pc activation of this instance's group.
+  // Edges post host-focus so DefWindowProc NC paint unhilites when another
+  // pc app (or another Wine instance) is frontmost.
+  let hostFocused: boolean | null = null;
+  function syncHostFocus(): void {
+    const active = document.querySelector(".tk-window.active");
+    const focused = active?.getAttribute("group") === group;
+    if (hostFocused === focused) return;
+    const prev = hostFocused;
+    hostFocused = focused;
+    if (focusDebug) {
+      console.log(
+        `[wine-focus] hostFocus ${prev}→${focused}` +
+          (prev === null ? " (initial)" : ` → ${focused ? "RESUME" : "SUSPEND"}`) +
+          ` active=${active?.getAttribute("app")}/${active?.getAttribute("group")}`,
+      );
+    }
+    if (prev === null) return; // initial sample — don't suspend a fresh boot
+    post({ type: "host-focus", focused });
+  }
+  const unsubFocus = busOn(TOPIC_WINDOWS_CHANGED, () => syncHostFocus());
+
   function adoptPrimary(view: ShellView): void {
     primaryAssigned = true;
     const canvas = makeViewCanvas(view);
@@ -317,9 +352,13 @@ export function createWineWorkerDriver(
     if (!native) view.setTitle(view.title || exeName);
     // Native: strip pc's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows.
-    if (native && view.winEl) view.winEl.classList.add("wl-csd");
+    if (view.winEl) {
+      if (native) view.winEl.classList.add("wl-csd");
+      stampStackAttrs(view.winEl, true);
+    }
     fitView(view);
     positionNative(view);
+    syncHostFocus();
   }
 
   function spawnSecondary(view: ShellView): void {
@@ -327,7 +366,7 @@ export function createWineWorkerDriver(
     void mountToolkitWindow(
       {
         app: "wine",
-        group: "wine",
+        group,
         // `title` is the cb-window's unique `name` attribute — keep it
         // internal-unique; the visible label is set via chrome.setTitle.
         title: `${exeName} · ${hwnd.toString(16)}`,
@@ -377,10 +416,12 @@ export function createWineWorkerDriver(
       // Native: strip pc's own frame so only the guest's Win98 decoration
       // shows — the compositor's CSD class.
       if (native) winEl.classList.add("wl-csd");
+      stampStackAttrs(winEl, false);
       view.unwire = wireViewInput(view);
       fitView(view);
       positionNative(view);
       showWindowGroup(el);
+      syncHostFocus();
     });
   }
 
@@ -1407,6 +1448,7 @@ export function createWineWorkerDriver(
     if (tornDown) return;
     tornDown = true;
     disarmWatchdog();
+    unsubFocus();
     // closeAll() closes this guest's own HostSockets (each closes just its Wisp
     // stream); the shared vnet uplink itself is owned by js/vnet and must NOT
     // be torn down here — other guests multiplex over it.

@@ -51,3 +51,14 @@ export function wineCursorDebug(): boolean {
     return false;
   }
 }
+
+// localStorage["cb.wine.focusDebug"] = "1" → narrate host-focus edges
+// ([wine-focus] lines) when the Wine group loses/gains pc activation.
+export function wineFocusDebug(): boolean {
+  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
+  try {
+    return ls?.getItem("cb.wine.focusDebug") === "1";
+  } catch {
+    return false;
+  }
+}

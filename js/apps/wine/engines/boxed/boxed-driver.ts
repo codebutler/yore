@@ -63,6 +63,8 @@ export interface BoxedBootOpts {
   sound?: boolean;
   /** Instance key for overlay path (Phase 2 mounts). */
   instanceKey?: string;
+  /** Must match the primary window mount (native vs managed). */
+  decorations?: "native" | "managed";
 }
 
 function makeHostBackend(): NetBackend {
@@ -94,14 +96,16 @@ export function createBoxedWineDriver(
 ): WineDriver {
   const host = hostEl as HTMLElement;
   host.replaceChildren();
+  // Transparent host — a black fill showed as L-gutters around the rootless
+  // canvas whenever the boot window size didn't match the guest HWND.
   host.style.cssText =
-    "position:relative;width:100%;height:100%;min-height:400px;background:#000;overflow:hidden;";
+    "position:relative;width:100%;height:100%;min-height:0;background:transparent;overflow:hidden;";
 
   const canvas = document.createElement("canvas");
   canvas.width = 800;
   canvas.height = 600;
   canvas.style.cssText =
-    "display:block;width:100%;height:100%;image-rendering:pixelated;background:#000;outline:0;";
+    "display:block;width:100%;height:100%;image-rendering:pixelated;background:transparent;outline:0;";
   canvas.tabIndex = -1;
   canvas.oncontextmenu = (e) => e.preventDefault();
   host.appendChild(canvas);
@@ -316,7 +320,7 @@ export function createBoxedWineDriver(
 
     const wmSab = createWmSab();
     rootless = createWineRootlessHost({
-      mode: wineDecorations(),
+      mode: bootOpts.decorations || wineDecorations(),
       onStatus: callbacks.onStatus,
       onAdopted: () => {
         running = true;
@@ -326,6 +330,7 @@ export function createBoxedWineDriver(
       },
       onHostToGuest: (bytes) => wmServicer?.pushHostToGuest(bytes),
       getPrimaryHostEl: () => host,
+      getPrimaryWin: () => (callbacks.getPrimaryWin?.() as HTMLElement | null) ?? null,
     });
     wmServicer = createWmServicer(wmSab, (msg) => rootless?.handleGuestMessage(msg));
 

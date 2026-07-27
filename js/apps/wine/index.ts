@@ -250,8 +250,11 @@ export function create() {
       }
     }
 
-    // BoxedWine is framed (one SDL canvas) until winepc.drv — always managed chrome.
-    const mode = useBoxed ? "managed" : wineDecorations();
+    // winepc.drv paints the full HWND (incl. Win98 NC). Match Assembly: default
+    // native/CSD so guest chrome IS the frame. Forcing managed here while the
+    // rootless host used wineDecorations() (native) produced double titlebars
+    // + black gutters. User can still pick managed via cb.wine.decorations.
+    const mode = wineDecorations();
     const native = mode === "native";
     const label = packagedBoxed ? boxedPkg!.label : name;
     const title = useBoxed ? `${label} — BoxedWine` : name;
@@ -272,8 +275,11 @@ export function create() {
         minimized: true,
         noResize: !useBoxed,
         noMaximize: !useBoxed,
-        width: useBoxed ? 820 : 380,
-        height: useBoxed ? 660 : 150,
+        // BoxedWine rootless resizes to the guest HWND on CREATE; these are
+        // only the pre-adopt boot panel size (keep modest so native/CSD
+        // doesn't flash a huge empty chrome box).
+        width: useBoxed ? 480 : 380,
+        height: useBoxed ? 320 : 150,
         ...(native
           ? { noTitlebar: true }
           : {
@@ -315,6 +321,7 @@ export function create() {
                 program,
                 resolution: boxedPkg?.resolution || "800x600",
                 instanceKey: String(entry.id ?? entry.path),
+                decorations: mode,
               })
             : createWineWorkerDriver(el, cbs, mode, group);
         });

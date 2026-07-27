@@ -39,6 +39,12 @@ export interface WineRootlessHostOpts {
   onHostToGuest: (bytes: Uint8Array) => void;
   /** Boot panel host element for the primary hwnd. */
   getPrimaryHostEl: () => HTMLElement | null;
+  /**
+   * Primary `.tk-window` (light DOM). Required for native/CSD sizing — the
+   * host element lives in a shadow root so parentElement walks can't reach
+   * the window (Assembly uses the same callback).
+   */
+  getPrimaryWin?: () => HTMLElement | null;
   /** Registry / mount app id (default "wine"). */
   appId?: string;
 }
@@ -104,10 +110,17 @@ function keepForBrowser(e: KeyboardEvent): boolean {
 }
 
 function closestTkWindow(el: HTMLElement | null): HTMLElement | null {
-  let cur: HTMLElement | null = el;
+  // Walk light DOM + shadow hosts (composed tree). A bare parentElement walk
+  // stops at the shadow root and never sees `.tk-window`.
+  let cur: Element | null = el;
   while (cur) {
-    if (cur.classList.contains("tk-window")) return cur;
-    cur = cur.parentElement;
+    if (cur instanceof HTMLElement && cur.classList.contains("tk-window")) return cur;
+    if (cur.parentElement) {
+      cur = cur.parentElement;
+      continue;
+    }
+    const root = cur.getRootNode();
+    cur = root instanceof ShadowRoot ? root.host : null;
   }
   return null;
 }
@@ -165,23 +178,51 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   function bindCanvas(view: HostView, canvas: HTMLCanvasElement): void {
     view.canvas = canvas;
     view.ctx = canvas.getContext("2d", { alpha: false });
-    view.image = new ImageData(view.lastW, view.lastH);
+    // Opaque white clear — unflushed regions must not show desktop through
+    // (XRGB guests leave alpha 0; alpha:false alone isn't enough after resize).
+    if (view.ctx) {
+      view.ctx.fillStyle = "#ffffff";
+      view.ctx.fillRect(0, 0, view.lastW, view.lastH);
+    }
+    view.image = view.ctx
+      ? view.ctx.getImageData(0, 0, view.lastW, view.lastH)
+      : new ImageData(view.lastW, view.lastH);
     view.unwire = wireViewInput(view);
   }
 
   function ensureBuffer(view: HostView, w: number, h: number): void {
     if (w <= 0 || h <= 0) return;
     if (view.lastW === w && view.lastH === h && view.canvas && view.image) return;
+    const old = view.image;
+    const oldW = view.lastW;
+    const oldH = view.lastH;
     view.lastW = w;
     view.lastH = h;
     const cv = view.canvas;
     if (!cv) return;
     // Main-thread 2d canvas: width/height attrs are writable (unlike post-transfer).
+    // Resetting width/height drops the 2d context state — reacquire opaque.
     cv.width = w;
     cv.height = h;
     cv.style.width = w + "px";
     cv.style.height = h + "px";
-    view.image = new ImageData(w, h);
+    view.ctx = cv.getContext("2d", { alpha: false });
+    const next = new ImageData(w, h);
+    // Opaque white fill, then restore prior pixels on grow/shrink.
+    next.data.fill(255);
+    if (old && oldW > 0 && oldH > 0) {
+      const copyW = Math.min(oldW, w);
+      const copyH = Math.min(oldH, h);
+      const src = old.data;
+      const dst = next.data;
+      for (let row = 0; row < copyH; row++) {
+        const s = row * oldW * 4;
+        const d = row * w * 4;
+        dst.set(src.subarray(s, s + copyW * 4), d);
+      }
+    }
+    view.image = next;
+    view.ctx?.putImageData(next, 0, 0);
   }
 
   function fitView(view: HostView): void {
@@ -190,6 +231,16 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     canvas.style.width = view.lastW + "px";
     canvas.style.height = view.lastH + "px";
     if (!winEl || !hostBox) return;
+    // Native/CSD: the guest bitmap IS the frame — size the chromeless pc
+    // window to the HWND exactly. Measuring titlebar/border deltas here left
+    // grey gutters (boot size 820×660 vs SkiFree 800×800).
+    if (native || view.owned) {
+      winEl.style.width = view.lastW + "px";
+      winEl.style.height = view.lastH + "px";
+      hostBox.style.width = view.lastW + "px";
+      hostBox.style.height = view.lastH + "px";
+      return;
+    }
     const dw = winEl.offsetWidth - hostBox.clientWidth;
     const dh = winEl.offsetHeight - hostBox.clientHeight;
     if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
@@ -323,7 +374,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     host.replaceChildren();
     host.appendChild(canvas);
     view.host = host;
-    view.winEl = closestTkWindow(host);
+    view.winEl = (opts.getPrimaryWin?.() as HTMLElement | null) || closestTkWindow(host);
     if (!native) {
       view.setTitle = (t) => winSetTitle(view.winEl, t);
       if (view.title) view.setTitle(view.title);
@@ -333,6 +384,14 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     fitView(view);
     positionNative(view);
     opts.onAdopted?.();
+    // Re-fit after the window is shown — minimized offsetWidth was 0 and some
+    // toolkit layout only settles post-reveal.
+    requestAnimationFrame(() => {
+      if (!disposed && views.get(view.hwnd) === view) {
+        fitView(view);
+        positionNative(view);
+      }
+    });
   }
 
   function spawnSecondary(view: HostView): void {
@@ -449,7 +508,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         out[dst] = pixels[src + 2]!; // R
         out[dst + 1] = pixels[src + 1]!; // G
         out[dst + 2] = pixels[src]!; // B
-        out[dst + 3] = pixels[src + 3]!; // A
+        // Wine BI_RGB is XRGB — alpha is often 0. Force opaque like wineandroid /
+        // winewayland non-layered paths so pixels don't composite away.
+        out[dst + 3] = 255;
         src += 4;
         dst += 4;
       }

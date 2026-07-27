@@ -46,12 +46,16 @@ static BOOL winepc_surface_flush(struct window_surface *window_surface, const RE
     height = dirty->bottom - dirty->top;
     if (width <= 0 || height <= 0) return TRUE;
 
+    /* Wine 11 passes `dirty` in surface-local coords and `rect` in screen
+     * coords (see win32u dce.c OffsetRect). Index color_bits with dirty only —
+     * subtracting rect underruns the DIB whenever the HWND isn't at (0,0).
+     * Match winewayland's (0,0)–(biWidth,biHeight) bitmap space. */
+    (void)rect;
     pitch = color_info->bmiHeader.biWidth * 4;
-    src = (const BYTE *)color_bits + (dirty->top - rect->top) * pitch + (dirty->left - rect->left) * 4;
+    src = (const BYTE *)color_bits + dirty->top * pitch + dirty->left * 4;
     nbytes = (UINT)pitch * height;
 
-    /* For non-full-width dirty regions, send the full stride slice so the host
-     * can address rows with pitch; x/y locate the dirty origin in the surface. */
+    /* Full-stride slice: host addresses rows with pitch; x/y are surface-local. */
     winepc_send_surface_flush(window_surface->hwnd, dirty->left, dirty->top, width, height, pitch, src,
                               nbytes);
     return TRUE;

@@ -858,14 +858,12 @@
       (then
         (call $wnd_max_set (local.get $arg0) (i32.const 1))
         (global.set $pending_wm_size (local.get $client_size))))
-    ;; First ShowWindow on a top-level (non-hide): mark activated. Do not
-    ;; require arg0==main_hwnd — dialog traffic can retarget main_hwnd before
-    ;; the frame's ShowWindow runs (Comic Chat), which left the flag at 0 and
-    ;; let WinMain's return tear down the session. Activation chain below
-    ;; still keys off main_hwnd.
-    (if (i32.and (i32.ne (local.get $arg1) (i32.const 0))
-                 (i32.eqz (i32.and (call $wnd_get_style (local.get $arg0))
-                                  (i32.const 0x40000000))))
+    ;; First non-hide ShowWindow: mark activated. Any shown HWND counts —
+    ;; Comic Chat's nested splitter ShowWindows can all carry WS_CHILD while
+    ;; the frame is already WS_VISIBLE from CreateWindow, so a top-level-only
+    ;; gate left the flag at 0 and ExitProcess tore the session down after
+    ;; paint. Activation chain below still keys off main_hwnd.
+    (if (i32.ne (local.get $arg1) (i32.const 0))
       (then
         (if (i32.eqz (global.get $show_window_activated))
           (then
@@ -874,7 +872,10 @@
             ;; failed splitter CreateView). Real close arms user_close_requested.
             (if (i32.eqz (global.get $user_close_requested))
               (then (global.set $quit_flag (i32.const 0))))))
-        (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
+        (if (i32.and
+              (i32.eq (local.get $arg0) (global.get $main_hwnd))
+              (i32.eqz (i32.and (call $wnd_get_style (local.get $arg0))
+                               (i32.const 0x40000000))))
           (then (local.set $first_show (i32.const 1))))))
     ;; Drive the synchronous activation chain: WM_ACTIVATEAPP → WM_ACTIVATE →
     ;; WM_SETFOCUS. WM_SIZE (from pending_wm_size) is delivered later by

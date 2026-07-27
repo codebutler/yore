@@ -157,15 +157,26 @@
 
   ;; 0: ExitProcess
   (func $handle_ExitProcess (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; After ShowWindow, ignore ExitProcess unless the user closed the window.
-    ;; Comic Chat's debug MFC InitInstance returns FALSE when splitter panes
-    ;; fail to create — CRT exits immediately after the first paint. Park in
-    ;; CACA0029 (Sleep yield loop) so the host window stays alive.
-    (if (i32.and (global.get $show_window_activated)
+    ;; After a frame exists, ignore ExitProcess unless the user closed it.
+    ;; Comic Chat's debug MFC InitInstance returns FALSE / CRT ExitProcess(0)
+    ;; right after ShowWindow when panes/tooltips/asserts misbehave. Gate on
+    ;; main_hwnd (not only show_window_activated): nested ShowWindow traffic
+    ;; can leave the activation flag at 0 even after host_show_window ran
+    ;; (observed: three ShowWindows then a real host_exit).
+    (local $alive i32)
+    (local.set $alive (i32.or
+      (global.get $show_window_activated)
+      (i32.and
+        (i32.ne (global.get $main_hwnd) (i32.const 0))
+        (i32.ne (i32.and (call $wnd_get_style (global.get $main_hwnd))
+                         (i32.const 0x10000000)) ;; WS_VISIBLE
+                (i32.const 0)))))
+    (if (i32.and (local.get $alive)
                  (i32.eqz (global.get $user_close_requested)))
       (then
         ;; 0xE2170029 — visible in verbose traces as "parked ExitProcess"
         (call $host_log_i32 (i32.const 0xE2170029))
+        (global.set $show_window_activated (i32.const 1))
         (global.set $quit_flag (i32.const 0))
         (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
         (global.set $eip (global.get $exit_park_thunk))

@@ -1934,7 +1934,15 @@ function createHostImports(ctx) {
   const host = {
     // --- Logging (override for tracing/UI) ---
     log: () => {},
-    log_i32: (v) => { if (_env.DBG_INV) console.log('[LOG_I32]', '0x' + (v >>> 0).toString(16), v); },
+    log_i32: (v) => {
+      const u = v >>> 0;
+      // Always surface SEH / exception breadcrumbs (Comic Chat OnDraw IDIV0).
+      if (_env.DBG_INV
+          || (u >= 0xE2170000 && u <= 0xE217FFFF)
+          || (u & 0xFFFF0000) === 0xC0000000) {
+        console.log('[LOG_I32]', '0x' + u.toString(16), v);
+      }
+    },
     log_api_exit: () => {},
     log_block: () => {},
     log_eip: () => {},
@@ -2894,7 +2902,28 @@ function createHostImports(ctx) {
     },
     gdi_create_compat_dc: (hdcSrc) => {
       const h = _gdiAlloc({ type: 'dc' });
-      _dcState[h] = { penColor: 0, penWidth: 1, brushColor: 0xFFFFFF, posX: 0, posY: 0 };
+      const src = _getDcState(hdcSrc);
+      // Copy map mode + extents so Comic Chat CreateCompatibleDC memDCs
+      // under MM_TWIPS keep LP↔DP (panels blit with negative height).
+      _dcState[h] = {
+        penColor: src.penColor | 0,
+        penWidth: src.penWidth || 1,
+        brushColor: src.brushColor != null ? src.brushColor : 0xFFFFFF,
+        posX: 0,
+        posY: 0,
+        mapMode: src.mapMode || 1,
+        winExtX: src.winExtX,
+        winExtY: src.winExtY,
+        vpExtX: src.vpExtX,
+        vpExtY: src.vpExtY,
+        winOrgX: 0,
+        winOrgY: 0,
+        vpOrgX: 0,
+        vpOrgY: 0,
+        textColor: src.textColor | 0,
+        bkColor: src.bkColor != null ? src.bkColor : 0xFFFFFF,
+        bkMode: src.bkMode || 2,
+      };
       return h;
     },
     // --- Phase B DC allocators (no WAT caller yet; wired in step 2) ---

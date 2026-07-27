@@ -727,42 +727,55 @@ class WineAssembly {
                         }
                         touched.add(hw);
                       }
-                      // Real PageView OnDraw: GetClipBox DPtoLP + soft-stubbed
-                      // BeginPath/StrokePath let guest paint ComicArt panels.
                       // Prefer the sized left content view (not the outer MDI
-                      // frame). Also paint MemberList / Say / Toolbar.
+                      // frame). Paint MemberList / Say / Toolbar now.
+                      // Do NOT paint PageView yet — OnCreate left scroll totals
+                      // at LPtoDP(1,1)=0×0; OnDraw → AddScrollOffset / bars
+                      // IDIV0 until UpdateScroll runs after the first panel.
+                      // Clear any pending PageView WM_PAINT from OnCreate.
                       const pageViews = wins.filter((w) => w && w.isChild
                         && /AfxFrameOrView/i.test(w.className || '')
                         && w.w >= 160 && w.w < 380 && w.h >= 80)
                         .sort((a, b) => (b.w * b.h) - (a.w * a.h));
-                      for (const pv of pageViews) touched.add(pv.hwnd >>> 0);
+                      for (const pv of pageViews) {
+                        if (ex.host_validate_hwnd) {
+                          ex.host_validate_hwnd(pv.hwnd >>> 0);
+                        }
+                      }
                       for (const hw of touched) {
                         const w = byHwnd[hw];
                         if (!w || !(w.w > 0) || !(w.h > 0)) continue;
                         const cls = w.className || '';
-                        if (!/SysListView|^EDIT$|ToolbarWindow|AfxFrameOrView/i.test(cls)) {
-                          continue;
-                        }
+                        if (!/SysListView|^EDIT$|ToolbarWindow/i.test(cls)) continue;
                         if (ex.post_message_q) {
                           ex.post_message_q(hw, 0x000F, 0, 0);
                         }
                       }
-                      // Delayed re-paint after HostBot PRIVMSG creates panels.
+                      // After HostBot PRIVMSG creates panels, UpdateScroll sets
+                      // real page extents — then PageView OnDraw is safe.
                       setTimeout(() => {
                         try {
                           for (const pv of pageViews) {
                             if (ex.post_message_q) {
                               ex.post_message_q(pv.hwnd >>> 0, 0x000F, 0, 0);
                             }
+                            if (ex.host_invalidate_hwnd) {
+                              ex.host_invalidate_hwnd(pv.hwnd >>> 0);
+                            } else if (ex.invalidate_hwnd) {
+                              ex.invalidate_hwnd(pv.hwnd >>> 0);
+                            }
                           }
                           if (self.renderer && self.renderer.flushRepaint) {
                             self.renderer.flushRepaint(true);
                           }
-                          console.log('[wine] ChatRoomList: PageView re-paint after join');
+                          console.log(
+                            '[wine] ChatRoomList: PageView paint after join',
+                            pageViews.map((p) => p.hwnd >>> 0),
+                          );
                         } catch (eR) {
                           console.log('[wine] ChatRoomList: re-paint err', eR && eR.message);
                         }
-                      }, 2800);
+                      }, 4500);
                       if (self.renderer && self.renderer.flushRepaint) {
                         self.renderer.flushRepaint(true);
                       }

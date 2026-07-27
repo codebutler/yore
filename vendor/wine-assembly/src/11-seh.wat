@@ -32,6 +32,11 @@
     (local $trylevel i32) (local $scopetable i32) (local $entry i32)
     (local $filter i32) (local $except_body i32)
     (local $filter_result i32) (local $first_byte i32)
+    ;; Always-on crash breadcrumb (host log_i32 prints E217*/C000* even
+    ;; without DBG_INV). EIP is the faulting guest instruction.
+    (call $host_log_i32 (i32.const 0xE21700E1))
+    (call $host_log_i32 (global.get $eip))
+    (call $host_log_i32 (local.get $code))
     ;; Read SEH chain head from FS:[0]
     (local.set $seh_rec (call $gl32 (global.get $fs_base)))
     (block $unhandled (loop $walk
@@ -160,6 +165,22 @@
       ;; No matching scope in this frame → try next SEH record
       (local.set $seh_rec (call $gl32 (local.get $seh_rec)))
       (br $walk)))
-    ;; Unhandled exception — fall back to host_exit
+    ;; Unhandled exception. Under Comic Chat soft-hold (visible main frame),
+    ;; park instead of host_exit — OnDraw can hit IDIV0 when scroll totals
+    ;; are still 0×0 (SetScrollSizes(1,1) → LPtoDP → 0 before UpdateScroll).
+    (call $host_log_i32 (i32.const 0xE2170094)) ;; unhandled SEH marker
+    (call $host_log_i32 (local.get $code))
+    (if (i32.and
+          (i32.ne (global.get $main_hwnd) (i32.const 0))
+          (i32.and
+            (i32.ne (i32.and (call $wnd_get_style (global.get $main_hwnd))
+                             (i32.const 0x10000000))
+                    (i32.const 0))
+            (i32.eqz (global.get $user_close_requested))))
+      (then
+        (global.set $quit_flag (i32.const 0))
+        (global.set $eip (global.get $exit_park_thunk))
+        (global.set $steps (i32.const 0))
+        (return)))
     (call $host_exit (i32.or (i32.const 0xDE00) (local.get $code))))
 

@@ -7422,14 +7422,11 @@
   ;; 605: GetClipBox(hdc, lpRect) → regionType — 2 args stdcall
   ;; Host returns device client size; convert via DPtoLP for MM_TWIPS
   ;; (Comic Chat PageView: `if (page.top < clip.bottom) break`). Path GDI
-  ;; APIs are soft-stubbed so OnDraw can finish; clamp Y span to 1440 twips
-  ;; as a belt-and-suspenders against empty-room page walks.
+  ;; APIs are soft-stubbed so OnDraw can finish. Do NOT clamp the Y span —
+  ;; panels are ~2299 twips tall and a 1440 clamp cropped ComicArt.
   (func $handle_GetClipBox (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $sz i32)
     (local $wa i32)
-    (local $top i32)
-    (local $bot i32)
-    (local $minBot i32)
     (local.set $sz (call $host_gdi_get_clip_box (local.get $arg0)))
     (local.set $wa (call $g2w (local.get $arg1)))
     (i32.store (local.get $wa) (i32.const 0))           ;; left
@@ -7440,12 +7437,6 @@
       (i32.shr_u (local.get $sz) (i32.const 16)))        ;; bottom = height
     ;; RECT is two POINTs — DPtoLP both corners into logical space.
     (drop (call $host_gdi_dp_to_lp (local.get $arg0) (local.get $wa) (i32.const 2)))
-    (local.set $top (i32.load offset=4 (local.get $wa)))
-    (local.set $bot (i32.load offset=12 (local.get $wa)))
-    ;; Y-up twips: bottom < top. Cap span at 1440 (one inch).
-    (local.set $minBot (i32.sub (local.get $top) (i32.const 1440)))
-    (if (i32.lt_s (local.get $bot) (local.get $minBot))
-      (then (i32.store offset=12 (local.get $wa) (local.get $minBot))))
     (global.set $eax (i32.const 2))  ;; SIMPLEREGION
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )

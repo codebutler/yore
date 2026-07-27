@@ -253,6 +253,13 @@
       (else (call $paint_flag_set (local.get $hwnd))))
     (drop (call $paint_seed_child_paints (local.get $hwnd)))
     (call $host_invalidate (local.get $hwnd)))
+  ;; Clear update region + paint flag so Comic Chat PageView can be held
+  ;; off until UpdateScroll runs (OnDraw IDIV0 on 0×0 scroll totals).
+  (func (export "host_validate_hwnd") (param $hwnd i32)
+    (call $paint_flag_clear_hwnd (local.get $hwnd))
+    (call $update_clear_hwnd (local.get $hwnd))
+    (if (i32.eq (local.get $hwnd) (global.get $main_hwnd))
+      (then (global.set $paint_pending (i32.const 0)))))
   (func (export "wnd_is_maximized") (param $hwnd i32) (result i32)
     (call $wnd_max_get (local.get $hwnd)))
   ;; User-initiated move commit (host title-bar drag). Moving a Win98 window

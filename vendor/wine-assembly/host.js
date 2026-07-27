@@ -484,14 +484,55 @@ class WineAssembly {
               const sel = ex.send_message(lv, 0x102B, 0, guestOf(itemWa)) | 0; // LVM_SETITEMSTATE
               const next = ex.send_message(lv, 0x100C, 0xFFFFFFFF, 0x0002) | 0; // GETNEXTITEM SELECTED
               console.log('[wine] ChatRoomList: select0', sel, 'nextSel', next);
-              // Prefer double-click (opens room); then Join button.
+              // Dump button labels so we know which id is Join.
+              const btnLabels = [];
+              for (const id of [1, 2, 1000, 1001, 1011, 1014, 1038, 1046]) {
+                const bh = ex.ctrl_find_by_id(hwnd >>> 0, id) >>> 0;
+                if (!bh) continue;
+                const dWa = 0xD00;
+                for (let i = 0; i < 64; i++) mem[dWa + i] = 0;
+                const n = ex.send_message(bh, 0x000D, 63, guestOf(dWa)) | 0;
+                let s = '';
+                for (let i = 0; i < n; i++) s += String.fromCharCode(mem[dWa + i]);
+                btnLabels.push({ id, hwnd: bh, s });
+              }
+              console.log('[wine] ChatRoomList: buttons', JSON.stringify(btnLabels));
+              // Post NM_DBLCLK / LVN_ITEMACTIVATE to the dialog with NMLISTVIEW.
+              const nmWa = 0xE00;
+              for (let i = 0; i < 64; i++) mem[nmWa + i] = 0;
+              const nmG = guestOf(nmWa);
+              // hdr.hwndFrom
+              mem[nmWa] = lv & 0xff; mem[nmWa + 1] = (lv >>> 8) & 0xff;
+              mem[nmWa + 2] = (lv >>> 16) & 0xff; mem[nmWa + 3] = (lv >>> 24) & 0xff;
+              mem[nmWa + 4] = 1045 & 0xff; mem[nmWa + 5] = (1045 >>> 8) & 0xff; // idFrom
+              // code = NM_DBLCLK (-3) / LVN_ITEMACTIVATE (-114 = 0xFFFFFF8E)
+              const codes = [0xFFFFFFFD, 0xFFFFFF8E];
+              for (const code of codes) {
+                mem[nmWa + 8] = code & 0xff;
+                mem[nmWa + 9] = (code >>> 8) & 0xff;
+                mem[nmWa + 10] = (code >>> 16) & 0xff;
+                mem[nmWa + 11] = (code >>> 24) & 0xff;
+                mem[nmWa + 12] = 0; // iItem = 0
+                if (ex.post_message_q) {
+                  const r = ex.post_message_q(hwnd >>> 0, 0x004E, 1045, nmG) | 0;
+                  console.log('[wine] ChatRoomList: posted WM_NOTIFY', code.toString(16), r);
+                }
+                if (ex.send_message) {
+                  const r2 = ex.send_message(hwnd >>> 0, 0x004E, 1045, nmG) | 0;
+                  console.log('[wine] ChatRoomList: sync WM_NOTIFY', code.toString(16), r2);
+                }
+              }
+              // Prefer double-click on list; then click every labeled Join/OK.
               if (lv && ex.send_message) {
-                const dbl = ex.send_message(lv, 0x0203, 1, 0) | 0; // WM_LBUTTONDBLCLK
+                const dbl = ex.send_message(lv, 0x0203, 1, 0) | 0;
                 console.log('[wine] ChatRoomList: sync LBUTTONDBLCLK', dbl);
               }
-              if (joinBtn && ex.post_message_q) {
-                const pr = ex.post_message_q(hwnd >>> 0, 0x0111, 1011, joinBtn) | 0;
-                console.log('[wine] ChatRoomList: posted Join id 1011 ret', pr);
+              for (const b of btnLabels) {
+                if (!/join|ok|enter|open/i.test(b.s) && b.id !== 1011 && b.id !== 1) continue;
+                if (ex.post_message_q) {
+                  const pr = ex.post_message_q(hwnd >>> 0, 0x0111, b.id, b.hwnd) | 0;
+                  console.log('[wine] ChatRoomList: posted click', b.id, JSON.stringify(b.s), pr);
+                }
               }
               setTimeout(() => {
                 try {

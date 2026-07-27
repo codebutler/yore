@@ -501,7 +501,11 @@ export function createExecutorDriver(
       await ensureVfsDir(USER_DIR).catch(() => {});
       await ensureVfsDir(DISKS_DIR).catch(() => {});
 
-      const rootless = rootlessEnabled();
+      // Host provided → framed (the canvas IS the Mac screen), even when the
+      // global decoration preference is frameless. Screen-smashing 1-bit apps
+      // (MacPaint) mount a host from the hub while the rest of the desktop
+      // stays rootless — see launch() in index.ts.
+      const rootless = host == null && rootlessEnabled();
       // Rootless: the guest screen IS the pc desktop (identity coordinate
       // map) — size it to the viewport minus the taskbar so maximize/drag
       // pins (apps pass screen bounds) span the real desktop.
@@ -510,7 +514,10 @@ export function createExecutorDriver(
       const deskW = Math.max(SCREEN_W, window.innerWidth);
       const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
       // Rootless: 32bpp is required — window backing buffers inherit the
-      // screen depth and the JS blitter reads big-endian XRGB.
+      // screen depth and the JS blitter reads big-endian XRGB. Framed keeps
+      // the engine default depth (1-bit BitMap) so apps that smash via
+      // screenBits.rowBytes (MacPaint's BufToScrn) don't see the PixMap
+      // 0x8000 flag and OOB.
       const args = rootless
         ? ["--size", `${deskW}x${deskH}`, "--bpp", "32"]
         : ["--size", `${SCREEN_W}x${SCREEN_H}`];

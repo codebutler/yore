@@ -2,7 +2,7 @@
 // Win98Renderer is loaded from lib/renderer.js (included via <script> in index.html)
 
 class WineAssembly {
-  static SOURCE_VERSION = '144';
+  static SOURCE_VERSION = '145';
 
   constructor() {
     this.instance = null;
@@ -540,20 +540,21 @@ class WineAssembly {
               // under ExitProcess-park before panes could paint.
               const go = btnLabels.find((b) => b.id === 1038)
                 || btnLabels.find((b) => /go\s*to|join|enter|open/i.test(b.s));
-              if (go) {
-                // Post only — sync BM_CLICK/send_message blocks the worker
-                // event loop under ExitProcess-park (afterGoTo timers never
-                // fire; Chat Room List stays open and panes stay 0×0).
-                if (ex.post_message_q) {
-                  const pr = ex.post_message_q(hwnd >>> 0, 0x0111, go.id, go.hwnd) | 0;
-                  console.log('[wine] ChatRoomList: posted click', go.id, JSON.stringify(go.s), pr);
-                  // Second post as BN_CLICKED from the button hwnd.
-                  const pr2 = ex.post_message_q(hwnd >>> 0, 0x0111,
-                    (0 << 16) | (go.id & 0xffff), go.hwnd) | 0;
-                  console.log('[wine] ChatRoomList: posted BN_CLICKED', go.id, pr2);
+              // Soft-hold already FileNews the comic frame; guest-main injects
+              // JOIN/353/SAY. Posting Go To → EndDialog → ID_FILE_NEW re-enters
+              // CreateView under ExitProcess-park and starves worker timers for
+              // minutes (afterGoTo never runs). Destroy the room-list dialog
+              // and fill panes directly instead.
+              try {
+                console.log('[wine] ChatRoomList: skip Go To — destroy+fill');
+                if (ex.destroy_window) {
+                  ex.destroy_window(hwnd >>> 0);
                 }
-              } else {
-                console.log('[wine] ChatRoomList: no Go To button in', JSON.stringify(btnLabels));
+                if (self.renderer && self.renderer.windows) {
+                  delete self.renderer.windows[hwnd >>> 0];
+                }
+              } catch (eDes) {
+                console.log('[wine] ChatRoomList: destroy err', eDes && eDes.message);
               }
               const afterGoTo = (waitN) => {
                 try {
@@ -562,6 +563,7 @@ class WineAssembly {
                     && /Chat Room List/i.test(self.renderer.windows[hwnd >>> 0].title || '');
                   if (!still) {
                     console.log('[wine] ChatRoomList: dialog closed after Join', 'wait', waitN);
+                    self._comicPanesFilled = false;
                     // Do NOT re-post ID_FILE_NEW — a second FileNew under
                     // ExitProcess-park tears the frame down (CreateView assert).
                     // Comic Chat CreateView leaves PageView/MemberList at 0×0
@@ -913,6 +915,7 @@ class WineAssembly {
                         'touched',
                         touched.size,
                       );
+                      self._comicPanesFilled = true;
                     } catch (ePaint) {
                       console.log('[wine] ChatRoomList: post-paint err', ePaint && ePaint.message);
                     }
@@ -941,25 +944,25 @@ class WineAssembly {
                   console.log('[wine] ChatRoomList join retry err', e3 && e3.message);
                 }
               };
-              console.log('[wine] ChatRoomList: scheduling afterGoTo');
-              // Prefer interval — under soft-hold a single setTimeout can be
-              // starved by the guest run slice; interval keeps polling.
-              let afterGoToStarted = false;
-              const afterGoToKick = setInterval(() => {
-                if (afterGoToStarted) return;
-                afterGoToStarted = true;
-                clearInterval(afterGoToKick);
-                console.log('[wine] ChatRoomList: afterGoTo kick');
+              console.log('[wine] ChatRoomList: invoke afterGoTo immediately');
+              try {
                 afterGoTo(0);
-              }, 1000);
-              setTimeout(() => {
-                if (!afterGoToStarted) {
-                  console.log('[wine] ChatRoomList: afterGoTo setTimeout fallback');
-                  afterGoToStarted = true;
+              } catch (eImm) {
+                console.log('[wine] ChatRoomList: afterGoTo immediate err', eImm && eImm.message);
+              }
+              // Backup if immediate path returned while dialog somehow remains.
+              let afterGoToStarted = true;
+              const afterGoToKick = setInterval(() => {
+                const open = self.renderer && self.renderer.windows
+                  && self.renderer.windows[hwnd >>> 0]
+                  && /Chat Room List/i.test(self.renderer.windows[hwnd >>> 0].title || '');
+                if (!open && self._comicPanesFilled) {
                   clearInterval(afterGoToKick);
-                  afterGoTo(0);
+                  return;
                 }
-              }, 1200);
+                console.log('[wine] ChatRoomList: afterGoTo kick backup');
+                afterGoTo(1);
+              }, 2000);
             } catch (e2) {
               console.log('[wine] ChatRoomList join err', e2 && e2.message);
               if (attempts < 20) setTimeout(tryJoin, 500);

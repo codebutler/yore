@@ -384,9 +384,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // speech PRIVMSG — forcing park after NOTICE/JOIN aborts CIUserJoin.
         const exRun = ex as WineExports & {
           set_eip?: (eip: number) => void;
+          set_ecx?: (v: number) => void;
           run?: (steps: number) => void;
+          get_ecx?: () => number;
+          get_edi?: () => number;
+          get_image_base?: () => number;
         };
         if (reparksAfterSpeechPrivmsg && parkNow && eip1 !== parkNow) {
+          const imgBase = exRun.get_image_base ? (exRun.get_image_base() >>> 0) : 0x400000;
+          // chat.exe CRT strncpy zero-pad loop (image+0x5b0b9). A corrupt
+          // count spins here for billions of iters — clamp ECX to finish.
+          const strncpyPadEip = (imgBase + 0x5b0b9) >>> 0;
           console.log(
             "[wine-sock] speech left non-park eip",
             eip1.toString(16),
@@ -394,22 +402,37 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           );
           const finishT0 = Date.now();
           let slices = 0;
+          let clamped = false;
           while (
             eip1 &&
             eip1 !== parkNow &&
             typeof exRun.run === "function" &&
-            slices < 80 &&
-            Date.now() - finishT0 < 8000
+            slices < 120 &&
+            Date.now() - finishT0 < 12000
           ) {
             try {
               post({ type: "heartbeat" });
             } catch {
               /* */
             }
+            if (eip1 === strncpyPadEip && typeof exRun.get_ecx === "function") {
+              const ecx = exRun.get_ecx() >>> 0;
+              const edi = exRun.get_edi ? (exRun.get_edi() >>> 0) : 0;
+              if (ecx > 0x100000 && typeof exRun.set_ecx === "function") {
+                console.warn(
+                  "[wine-sock] clamp CRT strncpy pad ecx",
+                  ecx,
+                  "edi",
+                  edi.toString(16),
+                );
+                exRun.set_ecx(0);
+                clamped = true;
+              }
+            }
             exRun.run(250000);
             slices++;
             eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
-            if (slices <= 3 || slices % 20 === 0) {
+            if (slices <= 3 || slices % 20 === 0 || clamped) {
               console.log(
                 "[wine-sock] drain slice",
                 slices,
@@ -417,7 +440,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
                 eip1.toString(16),
                 "ms",
                 Date.now() - finishT0,
+                clamped ? "clamped" : "",
               );
+              clamped = false;
             }
           }
           if (eip1 !== parkNow && typeof exRun.set_eip === "function") {
@@ -1402,7 +1427,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-121`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-122`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1417,7 +1442,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-121";
+        const sourceVersion = "pc-comic-chat-122";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

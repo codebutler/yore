@@ -602,6 +602,7 @@ class WineAssembly {
                         return true;
                       };
                       let filled = 0;
+                      const touched = new Set();
                       // Pass 1: children whose WAT/renderer parent is already sized.
                       for (const w of wins) {
                         if (!w || !w.isChild) continue;
@@ -617,7 +618,11 @@ class WineAssembly {
                           || (cls === 'AfxWnd40sd' && (w.h > 0 && w.h <= 40));
                         const nh = short ? Math.max(w.h || 40, 40) : p.h;
                         const nw = Math.max(p.w, short ? p.w : 1);
-                        if (sizeChildInto(w, pHwnd, nw, nh)) filled++;
+                        if (sizeChildInto(w, pHwnd, nw, nh)) {
+                          filled++;
+                          touched.add(w.hwnd >>> 0);
+                          touched.add(pHwnd >>> 0);
+                        }
                       }
                       // Pass 2: orphan PageView / MemberList / Say → vacant panes.
                       const panes = wins.filter((w) => w && w.isChild
@@ -641,26 +646,33 @@ class WineAssembly {
                           pane = takePane((p) => p.w >= 160 && p.h >= 80)
                             || takePane((p) => p.w > 0 && p.h > 0);
                         } else if (/^EDIT$/i.test(cls) || (cls === 'AfxWnd40sd' && (w.h > 0 && w.h <= 40))) {
-                          // Say box: full width of largest remaining / chat view.
                           pane = takePane((p) => /AfxFrameOrView/i.test(p.className || '') && p.w >= 200)
-                            || panes[0];
-                          if (pane && panes[0] === pane) panes.shift();
+                            || (panes.length ? panes.shift() : null);
                         }
                         if (!pane) continue;
                         const short = /EDIT|AfxWnd40sd|ToolbarWindow/i.test(cls);
                         const nh = short ? Math.max(w.h || 40, 40) : pane.h;
-                        if (sizeChildInto(w, pane.hwnd >>> 0, pane.w, nh)) filled++;
+                        if (sizeChildInto(w, pane.hwnd >>> 0, pane.w, nh)) {
+                          filled++;
+                          touched.add(w.hwnd >>> 0);
+                          touched.add(pane.hwnd >>> 0);
+                        }
                       }
-                      // Post WM_SIZE/paint (never send_message sync — nested
-                      // OnSize/RecalcLayout under park hung chat.exe).
+                      // Only resize/paint windows we touched (+ main). Broadcasting
+                      // WM_SIZE to every hwnd re-entered RecalcLayout and hung.
                       for (const w of wins) {
-                        if (!w || !w.visible || !(w.w > 0) || !(w.h > 0)) continue;
+                        if (!w || !w.visible) continue;
                         const hw = w.hwnd >>> 0;
+                        const isMain = !w.isChild && /Comic Chat/i.test(w.title || '');
+                        if (!touched.has(hw) && !isMain) continue;
+                        if (!(w.w > 0) || !(w.h > 0)) continue;
                         if (ex.host_resize_commit) {
                           ex.host_resize_commit(hw, w.x | 0, w.y | 0, w.w | 0, w.h | 0);
                         }
+                        if (ex.post_message_q) {
+                          ex.post_message_q(hw, 0x000F, 0, 0); // WM_PAINT
+                        }
                         if (ex.nc_post_paint) ex.nc_post_paint(hw);
-                        if (ex.host_invalidate_hwnd) ex.host_invalidate_hwnd(hw);
                       }
                       if (self.renderer && self.renderer.flushRepaint) {
                         self.renderer.flushRepaint(true);

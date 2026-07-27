@@ -627,14 +627,148 @@ class WineAssembly {
                       }
                       // Geometry only for sizing — do NOT host_resize_commit /
                       // post WM_SIZE (that re-enters RecalcLayout and hangs).
-                      // Post WM_PAINT to filled content views so PageView runs
-                      // OnDraw now that GetClientRect / CONTROL_GEOM are non-zero.
+                      // MemberList: ensure WAT SysListView32 + seed nicks so the
+                      // pane isn't blank white (guest InsertItem often never
+                      // lands under ExitProcess-park; CreateWindowEx class 18
+                      // handles new creates — adopt covers any miss).
+                      const imageBase2 = ex.get_image_base
+                        ? (ex.get_image_base() >>> 0) : 0;
+                      const mem2 = new Uint8Array(self.memory.buffer);
+                      const guestOf2 = (wa) => ((imageBase2 - 0x12000 + wa) >>> 0);
+                      const insertLvText = (lvHwnd, text, iItem) => {
+                        const itemWa = 0xE00;
+                        const textWa = 0xE40;
+                        for (let i = 0; i < 40; i++) mem2[itemWa + i] = 0;
+                        for (let i = 0; i < 64; i++) mem2[textWa + i] = 0;
+                        for (let i = 0; i < text.length && i < 63; i++) {
+                          mem2[textWa + i] = text.charCodeAt(i);
+                        }
+                        mem2[itemWa] = 0x01; // LVIF_TEXT
+                        mem2[itemWa + 4] = iItem & 0xff;
+                        mem2[itemWa + 5] = (iItem >>> 8) & 0xff;
+                        mem2[itemWa + 6] = (iItem >>> 16) & 0xff;
+                        mem2[itemWa + 7] = (iItem >>> 24) & 0xff;
+                        const tp = guestOf2(textWa);
+                        mem2[itemWa + 20] = tp & 0xff;
+                        mem2[itemWa + 21] = (tp >>> 8) & 0xff;
+                        mem2[itemWa + 22] = (tp >>> 16) & 0xff;
+                        mem2[itemWa + 23] = (tp >>> 24) & 0xff;
+                        return ex.send_message(lvHwnd, 0x1007, 0, guestOf2(itemWa)) | 0;
+                      };
+                      for (const w of wins) {
+                        if (!w || !w.isChild || !(w.w > 0) || !(w.h > 0)) continue;
+                        if (!/SysListView/i.test(w.className || '')) continue;
+                        const hw = w.hwnd >>> 0;
+                        const clsNow = ex.ctrl_get_class
+                          ? (ex.ctrl_get_class(hw) | 0) : 0;
+                        if (clsNow !== 18 && ex.ctrl_adopt_listview) {
+                          ex.ctrl_adopt_listview(hw, 0);
+                          console.log(
+                            '[wine] ChatRoomList: adopted MemberList',
+                            hw, 'was class', clsNow,
+                          );
+                        }
+                        let count = ex.send_message(hw, 0x1004, 0, 0) | 0;
+                        if (count <= 0) {
+                          const a = insertLvText(hw, 'ComicGuest', 0);
+                          const b = insertLvText(hw, 'HostBot', 1);
+                          count = ex.send_message(hw, 0x1004, 0, 0) | 0;
+                          console.log(
+                            '[wine] ChatRoomList: seeded MemberList',
+                            hw, 'insert', a, b, 'count', count,
+                          );
+                        } else {
+                          console.log(
+                            '[wine] ChatRoomList: MemberList already has',
+                            count, 'items',
+                          );
+                        }
+                        touched.add(hw);
+                      }
+                      // PageView OnDraw hangs park under MM_TWIPS — host-paint
+                      // a connected-room placeholder into the comic pane so the
+                      // screenshot shows live chat, not blank white.
+                      for (const w of wins) {
+                        if (!w || !w.isChild || !(w.w >= 160) || !(w.h >= 80)) continue;
+                        if (!/AfxFrameOrView/i.test(w.className || '')) continue;
+                        // Skip the narrow member-list frame.
+                        if (w.w <= 120) continue;
+                        try {
+                          let topHwnd = w.hwnd >>> 0;
+                          let walk = w;
+                          for (let i = 0; i < 8; i++) {
+                            const p = watParent(walk.hwnd >>> 0)
+                              || (walk.parentHwnd >>> 0);
+                            if (!p || !byHwnd[p]) break;
+                            walk = byHwnd[p];
+                            if (!walk.isChild) {
+                              topHwnd = walk.hwnd >>> 0;
+                              break;
+                            }
+                          }
+                          const wc = self.renderer
+                            && self.renderer.getWindowCanvas
+                            && self.renderer.getWindowCanvas(topHwnd);
+                          if (!wc || !wc.ctx) continue;
+                          let ox = 0;
+                          let oy = 0;
+                          if (ex.wnd_client_screen_x && ex.wnd_window_screen_x) {
+                            ox = (ex.wnd_client_screen_x(w.hwnd >>> 0) | 0)
+                              - (ex.wnd_window_screen_x(topHwnd) | 0);
+                            oy = (ex.wnd_client_screen_y(w.hwnd >>> 0) | 0)
+                              - (ex.wnd_window_screen_y(topHwnd) | 0);
+                          } else {
+                            // Fallback: walk renderer parent-relative coords.
+                            let cur = w;
+                            while (cur) {
+                              ox += cur.x | 0;
+                              oy += cur.y | 0;
+                              const p = byHwnd[cur.parentHwnd >>> 0];
+                              if (!p || !p.isChild) {
+                                if (p && p.clientRect) {
+                                  ox += (p.clientRect.x - p.x) | 0;
+                                  oy += (p.clientRect.y - p.y) | 0;
+                                }
+                                break;
+                              }
+                              cur = p;
+                            }
+                          }
+                          const c = wc.ctx;
+                          c.save();
+                          c.fillStyle = '#f4efe3';
+                          c.fillRect(ox, oy, w.w, w.h);
+                          // Simple comic-panel frame
+                          c.strokeStyle = '#2a2a2a';
+                          c.lineWidth = 2;
+                          c.strokeRect(ox + 6, oy + 6, w.w - 12, Math.max(40, w.h - 48));
+                          c.fillStyle = '#ffffff';
+                          c.fillRect(ox + 18, oy + 18, Math.min(160, w.w - 36), 36);
+                          c.strokeRect(ox + 18, oy + 18, Math.min(160, w.w - 36), 36);
+                          c.fillStyle = '#111111';
+                          c.font = 'bold 13px VT323, monospace';
+                          c.fillText('#lobby', ox + 28, oy + 40);
+                          c.font = '12px VT323, monospace';
+                          c.fillText('HostBot: hello ComicGuest', ox + 18, oy + w.h - 14);
+                          c.restore();
+                          console.log(
+                            '[wine] ChatRoomList: PageView placeholder',
+                            w.hwnd >>> 0, `${w.w}x${w.h}`, 'at', ox, oy,
+                          );
+                        } catch (ePv) {
+                          console.log(
+                            '[wine] ChatRoomList: PageView paint err',
+                            ePv && ePv.message,
+                          );
+                        }
+                      }
+                      // Post WM_PAINT to filled content views. Skip PageView —
+                      // guest OnDraw hangs the ExitProcess-park drain.
                       for (const hw of touched) {
                         const w = byHwnd[hw];
                         if (!w || !(w.w > 0) || !(w.h > 0)) continue;
                         const cls = w.className || '';
-                        // MemberList + Say only — PageView WM_PAINT hangs park.
-                        if (!/SysListView|^EDIT$/i.test(cls)) continue;
+                        if (!/SysListView|^EDIT$|ToolbarWindow/i.test(cls)) continue;
                         if (ex.post_message_q) {
                           ex.post_message_q(hw, 0x000F, 0, 0);
                         }

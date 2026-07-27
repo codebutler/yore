@@ -232,6 +232,17 @@
                   (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
                           (i32.const 0x76656572)))
               (then (local.set $detected_class (i32.const 8))))
+            ;; "SysListView32" → class 18 (ListView). Comic Chat's MemberList
+            ;; is CListCtrl::Create (not a dialog template); without this the
+            ;; hwnd stays Afx/builtin, LVM_INSERTITEM never fills WAT state,
+            ;; and the member pane paints blank white after Go To.
+            ;; LE dwords: "sysl"=0x6c737973, "istv"=0x76747369
+            (if (i32.and
+                  (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
+                          (i32.const 0x6c737973))
+                  (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
+                          (i32.const 0x76747369)))
+              (then (local.set $detected_class (i32.const 18))))
             ;; "listbox\0" — LE dwords: "list"=0x7473696c, "box\0" = u32 0x00786f62.
             (if (i32.and
                   (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))

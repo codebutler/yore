@@ -408,6 +408,14 @@ next launch with no rebuild.
   Comic Chat stores `roomIndex` there, not a text pointer. Touches
   `src/09c3-controls.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-syslistview-createwindow.patch`** (Comic Chat) —
+  `CreateWindowEx("SysListView32")` maps to WAT class 18 (MemberList is
+  `CListCtrl::Create`, not a dialog template — previously stayed Afx so
+  `LVM_INSERTITEM` never filled WAT state and the member pane stayed blank).
+  Export `ctrl_adopt_listview`; after Go To host adopts/seeds ComicGuest +
+  HostBot and host-paints a `#lobby` PageView placeholder (guest OnDraw still
+  hangs park under MM_TWIPS). Touches `src/09a5-handlers-window.wat`,
+  `src/13-exports.wat`, `host.js`.
 
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzz-force-end-dialog.patch`** (Comic Chat) —
   export `force_end_dialog` so host can finish Connect when synthetic

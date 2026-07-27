@@ -805,6 +805,16 @@
   (func (export "ctrl_get_class") (param $hwnd i32) (result i32)
     (call $ctrl_table_get_class (local.get $hwnd)))
 
+  ;; Adopt an existing hwnd as a WAT-native SysListView32 (class 18).
+  ;; Used when Comic Chat's MemberList was created before CreateWindowEx
+  ;; class detection, or when host fill needs to guarantee LVM_* routing.
+  (func (export "ctrl_adopt_listview") (param $hwnd i32) (param $ctrl_id i32)
+    (local $slot i32)
+    (local.set $slot (call $wnd_table_find (local.get $hwnd)))
+    (if (i32.eq (local.get $slot) (i32.const -1)) (then (return)))
+    (call $wnd_table_set (local.get $hwnd) (global.get $WNDPROC_CTRL_NATIVE))
+    (call $ctrl_table_set (local.get $slot) (i32.const 18) (local.get $ctrl_id)))
+
   ;; --- Dialog record readers ---
   ;; The JS renderer reads dialog header fields from WND_DLG_RECORDS
   ;; after WAT populates them in $dlg_load. Everything is keyed by the

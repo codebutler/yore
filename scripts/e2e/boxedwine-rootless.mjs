@@ -1,4 +1,5 @@
-// boxedwine-rootless.mjs — X11→PCWM bridge: SkiFree CREATE + rootless snow.
+// boxedwine-rootless.mjs — winepc.drv rootless: SkiFree CREATE + snow.
+// Default boxedwine.zip is Wine 11 + Graphics=pc (no X11 bridge).
 // Usage: node scripts/e2e/boxedwine-rootless.mjs [baseUrl]
 import { chromium } from "playwright";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -13,15 +14,29 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 
 const logs = [];
-let showingWindow = false;
-let pcwmCreate = false;
+const marks = {
+  loadedZip: false,
+  skiFreeCreate: false,
+  pcwmFlush: 0,
+  workingDirFail: false,
+  fatal: null,
+};
 page.on("console", (m) => {
   const t = m.text();
   logs.push(t);
-  if (/Showing Window/i.test(t)) showingWindow = true;
-  if (/pcwm:\s*CREATE/i.test(t)) pcwmCreate = true;
-  if (/pcwm:|bw-pcwm host|Showing Window|BoxedWine|fatal|Failed/i.test(t)) {
-    console.log("CONSOLE", t.slice(0, 240));
+  if (/Loaded boxedwine\.zip/i.test(t)) marks.loadedZip = true;
+  if (/pcwm:\s*CREATE.*SkiFree/i.test(t)) marks.skiFreeCreate = true;
+  if (/pcwm:\s*FLUSH/i.test(t)) marks.pcwmFlush++;
+  if (/could not open working directory/i.test(t)) marks.workingDirFail = true;
+  if (
+    (/didn.t open a window|Failed to start/i.test(t) || /\bfatal\b/i.test(t)) &&
+    !/winebth|fixme:|err:ntoskrnl/i.test(t) &&
+    !marks.fatal
+  ) {
+    marks.fatal = t.slice(0, 200);
+  }
+  if (/pcwm:|bw-pcwm|winepc|Loaded boxedwine|Launching|working directory|fatal|Failed/i.test(t)) {
+    console.log("CONSOLE", t.slice(0, 280));
   }
 });
 page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
@@ -35,7 +50,7 @@ await page.evaluate(async () => {
   localStorage.setItem("cb.tips.disabled", "1");
   localStorage.setItem("cb.wine.engine", "boxed");
   localStorage.setItem("cb.wine.bwWmDebug", "1");
-  // Fresh wasm/JS after emulator rebuilds.
+  localStorage.removeItem("cb.wine.boxedRootZip"); // default FS = Wine11 winepc
   await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
   for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
 });
@@ -74,15 +89,15 @@ await page.evaluate(async () => {
   await wine.openExe("/Home/Library/Wine/Programs/ski32/.boxed", { demoId: "ski32" });
 });
 
-const deadline = Date.now() + 120000;
-while (Date.now() < deadline && !(showingWindow && pcwmCreate)) {
-  await page.waitForTimeout(250);
+const deadline = Date.now() + 180000;
+while (Date.now() < deadline && !(marks.skiFreeCreate && marks.pcwmFlush > 0)) {
+  await page.waitForTimeout(500);
 }
 await page.waitForTimeout(3000);
 
-// SkiFree needs a click before the slope paints into the X window buffer.
 const box = await page.evaluate(() => {
-  const w = document.querySelector('.tk-window[app="wine"]');
+  const wins = [...document.querySelectorAll('.tk-window[app="wine"]')];
+  const w = wins.find((el) => !el.classList.contains("minimized")) || wins[0];
   const c = w?.$root?.querySelector("canvas");
   if (!c) return null;
   const r = c.getBoundingClientRect();
@@ -104,52 +119,48 @@ const stats = await page.evaluate(() => {
   let pixels = null;
   if (c) {
     const ctx = c.getContext("2d");
-    if (ctx) {
+    if (ctx && c.width && c.height) {
       const img = ctx.getImageData(0, 0, c.width, c.height);
       let white = 0,
         yellow = 0,
-        sky = 0;
+        nonblack = 0;
       for (let i = 0; i < img.data.length; i += 4) {
         const r = img.data[i],
           g = img.data[i + 1],
           b = img.data[i + 2];
         if (r > 250 && g > 250 && b > 250) white++;
         if (r > 240 && g > 240 && b < 40) yellow++;
-        if (r > 40 && r < 80 && g > 90 && g < 130 && b > 140 && b < 190) sky++;
+        if (r + g + b > 30) nonblack++;
       }
-      pixels = { w: c.width, h: c.height, white, yellow, sky };
+      pixels = { w: c.width, h: c.height, white, yellow, nonblack };
     }
   }
   return {
-    wineWindowCount: wineWins.length,
-    titles: wineWins.map((el) => el.getAttribute("name") || ""),
-    minimized: wineWins.map((el) => el.classList.contains("minimized")),
+    name: w?.getAttribute("name"),
     pixels,
+    wineWindows: wineWins.length,
   };
 });
 
-const shotPath = `${OUT}/after.png`;
-await page.screenshot({ path: shotPath, fullPage: false });
-
-const snowOk =
-  stats.pixels &&
-  stats.pixels.white > 10000 &&
-  (stats.pixels.sky > 50 || stats.pixels.yellow > 20);
-const ok = showingWindow && pcwmCreate && !!stats.pixels && snowOk;
-const result = {
-  ok,
-  showingWindow,
-  pcwmCreate,
-  stats,
-  createLogs: logs.filter((l) => /pcwm:\s*CREATE|bw-pcwm host CREATE/i.test(l)).slice(0, 10),
-};
-await writeFile(`${OUT}/result.json`, JSON.stringify(result, null, 2));
-console.log("status", result);
-
-await browser.close();
-if (!ok) {
-  console.error("FAIL: expected CREATE + SkiFree snow on rootless canvas");
-  process.exit(1);
+try {
+  await page.screenshot({
+    path: `${OUT}/rootless.png`,
+    fullPage: false,
+    timeout: 10000,
+    animations: "disabled",
+  });
+} catch (e) {
+  console.log("screenshot skipped:", e.message);
 }
-console.log("OK", shotPath);
-process.exit(0);
+await writeFile(`${OUT}/logs.txt`, logs.join("\n"));
+await writeFile(`${OUT}/result.json`, JSON.stringify({ marks, stats }, null, 2));
+console.log("RESULT", JSON.stringify({ marks, stats }, null, 2));
+await browser.close();
+
+const ok =
+  marks.loadedZip &&
+  !marks.workingDirFail &&
+  marks.skiFreeCreate &&
+  marks.pcwmFlush > 0 &&
+  (stats.pixels?.white || 0) > 10000;
+process.exit(ok ? 0 : 1);

@@ -112,14 +112,15 @@ decoded `FLUSH`. Guest `write()` goes through `performOnMemory`, which splits
 on **page boundaries**. Our SURFACE_FLUSH frames were shredded into 4KB chunks;
 only the first chunk had a PCWM header, so the host dropped them.
 
-Fix: reassemble frames in `/dev/pcwm` (`pcwm-emit/devpcwm.cpp`) before the SAB
+Fix: reassemble frames in `/dev/pcwm` (`devs/devpcwm.cpp`) before the SAB
 bridge. After that — 57 FLUSHes, ~600k white snow pixels on an 800×800 canvas,
 yellow skier dots, no X11 bridge involved.
 
 ![SkiFree via Wine 11 winepc.drv (Graphics=pc)](assets/2026-07-27-boxedwine-phases-1-3/wine11-winepc-skifree.png)
 
-Default engine path stays Wine6 + X11 bridge until the Wine11 zip is published
-(`ensurePackage` / R2). The PE path is proven locally.
+Follow-up in the same PR: the X11 bridge was deleted. Default `boxedwine.zip`
+is now the Wine11 + winepc FS (Git LFS — GitHub won’t take a 504 MB normal
+blob). Product rootless is winepc only.
 
 ## Lessons
 

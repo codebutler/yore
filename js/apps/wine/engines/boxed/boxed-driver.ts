@@ -1,7 +1,7 @@
 // boxed-driver.ts — main-thread shell for the BoxedWine worker.
 // netSab + wmSab + audioSab → createSockServicer / createWmServicer /
 // createAudioServicer → vnet / WineRootlessHost / js/audio.ts.
-// Wine6 X11→PCWM bridge emits CREATE/FLUSH; host adopts the primary canvas.
+// Guest winepc.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/pcwm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
 import {
@@ -36,7 +36,7 @@ let boxedLiveCount = 0;
 const WATCHDOG_MS = 12_000;
 
 export interface BoxedBootOpts {
-  /** Override root FS zip (default boxedwine.zip / Wine6). */
+  /** Override root FS zip (default boxedwine.zip = Wine 11 + winepc.drv). */
   rootZip?: string;
   /** App content zip mounted as C:\files (basename in MEMFS / fetch name). */
   appZip?: string;

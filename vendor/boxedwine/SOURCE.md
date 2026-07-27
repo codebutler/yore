@@ -6,16 +6,16 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 
 - Upstream: https://github.com/danoon2/Boxedwine (GPLv2)
 - Site: https://www.boxedwine.org/
-- Vendored build: **26R1.0 SingleThreaded** web release (pre–WASM-JIT).
-  Prefer rebuilding from master with `make jit` once the embed path is stable.
-- Fetched: 2026-07-26 via `fetch.sh` from the GitHub release zip.
+- Emulator pin: **26R1.0 SingleThreaded** (+ pc patches via `build.sh`)
+- Root FS: **Wine 11.0 + winepc.drv** (built by `winepc/build-fs.sh`; tracked
+  as Git LFS — GitHub’s 100 MB blob limit)
 
 ## Artifacts
 
 | File | Notes |
 |------|--------|
-| `boxedwine.js` / `boxedwine.wasm` | Emscripten ST glue + wasm (**pc rebuild** with `BOXEDWINE_PC_VNET` + `BOXEDWINE_PC_WM`) |
-| `boxedwine.zip` | Stripped Wine **6.0** TinyCore FS (~35 MB) from the ST web bundle |
+| `boxedwine.js` / `boxedwine.wasm` | Emscripten ST glue + wasm (**pc rebuild** with `BOXEDWINE_PC_VNET` + `BOXEDWINE_PC_WM` + `BOXEDWINE_PC_AUDIO`) |
+| `boxedwine.zip` | Wine **11.0** TinyCore FS + `winepc.drv` / `winepc.so`, `Graphics=pc` (~504 MB, **Git LFS**) |
 | `ski32.zip` | SkiFree demo app zip (upstream web demo) |
 | `putty.zip` | PuTTY 0.60 — TCP acceptance (`-telnet 10.0.2.1`) |
 | `boxedwine-shell.js` | Upstream HTML shell (reference only — pc uses `pc-boot.js`) |
@@ -23,10 +23,11 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 | `pc-net.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_vnet_*` |
 | `pc-wm.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_pcwm_*` (`/dev/pcwm`) |
 | `pc-audio.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_pcm_*` (OSS → `js/audio.ts`) |
+| `devs/devpcwm.cpp` | `/dev/pcwm` with PCWM frame reassembly (guest `write()` is page-split) |
 | `patches/sockets-vnet-26R1.patch` | GPL patch to `knativesocket.cpp` |
 | `patches/pcwm-26R1.patch` | GPL patch: `/dev/pcwm` char device + VFS registration |
 | `patches/pcaudio-26R1.patch` | GPL patch: `kdspaudio` → `bw_pcm_*` (bypass SDL WebAudio) |
-| `winepc/` | Full `winepc.drv` sources (init/window/surface/unixlib) + BUILD.md — guest PE not in zip yet |
+| `winepc/` | Guest `winepc.drv` sources + `build-fs.sh` (rebuild the FS zip) |
 | `build.sh` | Rebuild ST web with vnet + pcwm + pcm bridges (needs emsdk) |
 | `readme.txt` | Upstream web-build notes (no GL/D3D on web) |
 | `LICENSE` | GPLv2 |
@@ -40,55 +41,50 @@ telnet). We rebuild with `-DBOXEDWINE_PC_VNET` so `KNativeSocketObject` talks
 
 Outbound TCP + connected UDP (`SOCK_DGRAM` → `vnet.hostUdpConnect`):
 `bind(0.0.0.0:0)` is a no-op success (Wine/PuTTY always binds before connect);
-`listen`/`accept` return `EOPNOTSUPP`. Sockopts, name lookups, `sendmsg`/
-`recvmsg`, and common ioctls (`FIONBIO`/`FIONREAD`/`SIOCATMARK`) are stubbed
-so synthetic SAB fds never hit host POSIX. Debug:
+`listen`/`accept` return `EOPNOTSUPP`. Debug:
 `localStorage["cb.wine.bwNetDebug"]="1"`.
 
 ### Boot UX
 
-`wineboot.exe.so` is shipped as `.hide` (upstream TinyCore web FS choice). ntdll
-fails CreateProcess (`c0000135`) and returns immediately — there is no 30s boot-
-event wait on that path. Cold ST Wine still needs ~15–25s of x86 emulation before
-SkiFree paints; the Worker defers `{type:"ready"}` until BoxedWine logs
-`Showing Window` (+3s settle) so the host progress dialog covers the blank
-canvas. Progress text is only real milestones: `Loading <zip>…` (same-origin GET of
-`vendor/boxedwine/*.zip` into MEMFS), `Loaded/Mounted … in N ms`, `Starting…`,
-`Launching <program>…` (held through the quiet ST Wine stretch until ready).
-`pc-boot.js` also passes `-env WINEDEBUG=-all` and
+Cold ST Wine still needs tens of seconds of x86 emulation before SkiFree paints.
+The Worker defers `{type:"ready"}` until the first `/dev/pcwm` write (winepc is
+up) or the legacy SDL `Showing Window` log, then settles briefly so the host
+progress dialog covers the blank canvas. `pc-boot.js` passes
+`-env WINEDEBUG=-all` (override via `cb.wine.wineDebug`) and
 `WINEDLLOVERRIDES=mscoree,mshtml=`.
 
-Wine **11** FS is not vendored here yet — will ship as an `ensurePackage` /
-disc package when the driver stack needs it. ST Wine6 is enough for the
-GDI/DirectDraw + TCP spike (SkiFree, PuTTY).
+### Rootless (`/dev/pcwm` + `winepc.drv`)
 
-## Reproduce
+`BOXEDWINE_PC_WM` registers `/dev/pcwm`. Guest **winepc.drv** (in the FS zip,
+`Graphics=pc`) opens that device and emits CREATE/DESTROY/POS/TITLE/
+SURFACE_FLUSH. Main-thread `createWmServicer` + `WineRootlessHost` decode
+frames (`js/apps/wine/winepc-abi.ts`).
 
-```sh
-bash vendor/boxedwine/fetch.sh   # upstream ST artifacts (overwrites js/wasm)
-bash vendor/boxedwine/build.sh   # apply vnet + pcwm + pcm patches + rebuild (needs emsdk)
-```
+There is **no X11→PCWM bridge**. Upstream’s X11 server may still exist inside
+the emulator for other paths; product rootless is winepc only.
 
-### Rootless (`/dev/pcwm`)
+Guest `write()` to `/dev/pcwm` is split on ~4 KB RAM pages — `devs/devpcwm.cpp`
+reassembles full PCWM frames before the SAB bridge (FLUSH is hundreds of KB).
 
-`BOXEDWINE_PC_WM` registers `/dev/pcwm`. The Worker passes `Module.bwWmSab`;
-main-thread `createWmServicer` + `WineRootlessHost` decode `PCWM` frames
-(`js/apps/wine/winepc-abi.ts`).
-
-**Wine 6 (current zip):** X11→PCWM bridge (`pcwm-emit/` +
-`patches/pcwm-rootless-x11-26R1.patch`) hooks `showWindow` / `moveWindow` /
-`putBitsOnWnd` so top-level X windows emit CREATE/DESTROY/POS/TITLE/
-SURFACE_FLUSH. Framed SDL still paints as fallback until the host adopts.
-
-**Wine 11 (preferred long-term):** guest `winepc.drv` PE — sources under
-`winepc/`, not in the FS zip yet (`winepc/BUILD.md`).
+Rebuild the FS zip: `bash vendor/boxedwine/winepc/build-fs.sh` (see
+`winepc/BUILD.md`). Copy the result over `boxedwine.zip` and `git lfs track`
+it. Build artifact name `Wine-*-winepc.zip` stays gitignored.
 
 ### Audio (PCM)
 
 `BOXEDWINE_PC_AUDIO` makes `KDspAudioSdl` call `bw_pcm_{open,write,close}`
 instead of SDL WebAudio. Main-thread `createAudioServicer` resamples to 48 kHz
-s16le and feeds `js/linux/guest-audio.ts` → master gain. Driver boots with
-sound enabled (no `-nosound`). Debug: `localStorage["cb.wine.bwAudioDebug"]="1"`.
+s16le and feeds `js/linux/guest-audio.ts` → master gain. Debug:
+`localStorage["cb.wine.bwAudioDebug"]="1"`.
+
+## Reproduce
+
+```sh
+bash vendor/boxedwine/build.sh          # emulator (needs emsdk)
+bash vendor/boxedwine/winepc/build-fs.sh  # Wine 11 + winepc FS zip (needs multilib)
+cp /tmp/winepc-fs-build/Wine-11.0-winepc.zip vendor/boxedwine/boxedwine.zip
+git add vendor/boxedwine/boxedwine.zip  # LFS
+```
 
 ## License
 

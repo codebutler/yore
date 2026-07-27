@@ -21,6 +21,9 @@ jobs:
     runs-on: namespace-profile-sm
     steps:
       - uses: actions/checkout@v4.2.2
+        with:
+          # boxedwine.zip is Git LFS — deploy the real bytes, not the pointer.
+          lfs: true
       - uses: JamesIves/github-pages-deploy-action@v4
         with:
           folder: .

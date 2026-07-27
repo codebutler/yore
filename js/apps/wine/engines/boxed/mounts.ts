@@ -66,8 +66,8 @@ export function boxedMultiAllowed(): boolean {
   }
 }
 
-/** Alternate BoxedWine root FS zip under vendor/boxedwine/ (e.g. Wine11 +
- *  winepc.drv). Override: localStorage["cb.wine.boxedRootZip"]="Wine-11.0-winepc.zip". */
+/** BoxedWine root FS zip under vendor/boxedwine/. Default is Wine 11 +
+ *  winepc.drv (`boxedwine.zip`, LFS). Override for experiments only. */
 export function boxedRootZip(): string {
   const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
   try {

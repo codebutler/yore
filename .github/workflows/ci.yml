@@ -67,6 +67,8 @@ jobs:
           # ref, so pull the PR head explicitly. Falls back to the pushed
           # commit for push:main (no pull_request payload there).
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Do not lfs:true here — boxedwine.zip is ~504MB and unit CI never
+          # reads it. Deploy / pr-preview pull LFS for the served site.
       # Pin Node 22 LTS: the runner's ambient node is v20, but the
       # check:help-index gate shells out to `node`. See .claude/rules/ci-workflows.md.
       - uses: actions/setup-node@v4

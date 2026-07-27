@@ -176,10 +176,12 @@ cp "$WORK/TinyCore15WineBase.zip" "$OUT"
 # -q: quiet. Update in place over the TinyCore base.
 zip -uryq "$OUT" *
 
+# Build artifact name stays gitignored; shipping name is boxedwine.zip (Git LFS).
 cp "$OUT" "$PC_VENDOR/Wine-$VERSION-winepc.zip"
+cp "$OUT" "$PC_VENDOR/boxedwine.zip"
 echo "OK: $OUT"
-echo "    $PC_VENDOR/Wine-$VERSION-winepc.zip"
-echo "Note: zip is gitignored — publish via ensurePackage / R2, do not commit."
-ls -la "$OUT"
+echo "    $PC_VENDOR/Wine-$VERSION-winepc.zip  (gitignored build name)"
+echo "    $PC_VENDOR/boxedwine.zip             (shipping FS — git add via LFS)"
+ls -la "$OUT" "$PC_VENDOR/boxedwine.zip"
 find opt/wine -name 'winepc*' -ls
 ls -la "$WINEPREFIX/dosdevices/"

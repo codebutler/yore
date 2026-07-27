@@ -1,15 +1,13 @@
 # BoxedWine integration report — real Wine, usermode, on pc
 
 **Status:** Phase 0 green; Phase 1 host seams landed (TCP ✅, PCM bridge ✅,
-`/dev/pcwm` + `WineRootlessHost` + ABI ✅). **Wine6 X11→PCWM bridge ships**
-(`pcwm-emit/` + `pcwm-rootless-x11` patch). **Wine11 `winepc.drv` PE proven
-locally** via `winepc/build-fs.sh` → `Wine-11.0-winepc.zip` (gitignored; override
-`cb.wine.boxedRootZip`) — SkiFree CREATE/FLUSH through real `Graphics=pc` after
-`/dev/pcwm` page-split reassembly. Default engine still Wine6 until the zip is
-published. Phase 2: any PE zip-on-the-fly; SyncVfs host SABs; UDP via
-`hostUdpConnect`; watchdog; owned-popup / clipboard / cursor / fullscreen.
-Phase 3: DirectDraw = one maximized pc window; single-instance memory cap.
-**Date:** 2026-07-27 (rev 11 — winepc PE + DevPcwm reassembly)
+`/dev/pcwm` + `WineRootlessHost` + ABI ✅). **Default root FS is Wine 11 +
+`winepc.drv`** (`vendor/boxedwine/boxedwine.zip`, Git LFS) with `Graphics=pc`.
+X11→PCWM bridge **removed**. `/dev/pcwm` reassembles page-split guest writes.
+Phase 2: any PE zip-on-the-fly; SyncVfs host SABs; UDP via `hostUdpConnect`;
+watchdog; owned-popup / clipboard / cursor / fullscreen. Phase 3: DirectDraw =
+one maximized pc window; single-instance memory cap.
+**Date:** 2026-07-27 (rev 12 — winepc default; X11 bridge deleted)
 **Context:** pc’s Wine app today is [wine-assembly](https://github.com/vgrichina/wine-assembly)
 (MIT i486 PE interpreter + Win32 HLE). Compatibility is thin even for Win95-era
 apps. This report answers: what would it take to integrate **BoxedWine**
@@ -474,10 +472,8 @@ Ship blockers in one milestone (can sequence internally, but none are
    `BOXEDWINE_PC_WM` + `pc-wm.js`.
    **Guest sources done:** `dlls/winepc.drv/{init,window,surface,pcwm_io,unix_pcwm}.c`
    + Makefile.in / .spec (`winepc/BUILD.md`).
-   **Guest PE proven locally:** `build-fs.sh` builds Wine 11.0 + winepc into
-   `Wine-11.0-winepc.zip` (not committed; publish via ensurePackage). E2E:
-   `scripts/e2e/boxedwine-wine11-winepc.mjs`. **Wine6 default (shipping):**
-   X11→PCWM bridge (`pcwm-emit/` + `pcwm-rootless-x11-26R1.patch`).
+   **Guest PE shipping:** `build-fs.sh` → `boxedwine.zip` (Wine 11.0 + winepc,
+   Git LFS). E2E: `scripts/e2e/boxedwine-rootless.mjs`. X11→PCWM bridge deleted.
 2. **Sockets → `vnet.hostConnect`** — **done** (TCP). **UDP:** `hostUdpConnect` +
    `NetBackend.udpConnect` + `pc-net.js` SOCK_DGRAM. Select ≈ per-fd
    `bw_vnet_poll` (guest).
@@ -485,8 +481,8 @@ Ship blockers in one milestone (can sequence internally, but none are
    `pc-audio.js` + `audio-servicer.ts` → `guest-audio` / `js/audio.ts`.
    Acceptance demos still need a sounding title under the new path.
 
-**Exit (partial):** TCP + UDP host + PCM + rootless host + winepc **sources** +
-Wine6 X11→PCWM bridge + Wine11 winepc PE (local zip, pending publish).
+**Exit (partial):** TCP + UDP host + PCM + rootless host + winepc **in the
+default FS zip** (X11 bridge gone).
 
 ### Phase 2 — Product completeness
 

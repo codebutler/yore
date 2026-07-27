@@ -242,10 +242,22 @@
     ;; then guest WM_PAINT (no AfxWinMain pump), honor WM_CLOSE on main, yield.
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0029))
       (then
+        ;; Re-entering the same thunk: opt out of $run's auto-pop so we don't
+        ;; splice [esp] over the park EIP each idle tick.
+        (global.set $handler_set_eip (i32.const 1))
         (if (global.get $user_close_requested)
           (then
             (call $host_exit (i32.const 0))
             (global.set $eip (i32.const 0))
+            (global.set $steps (i32.const 0))
+            (return)))
+        ;; A modal DialogBoxParamA already owns the guest — hand control to
+        ;; its pump (set when soft-hold's WM_LOGINDLG → DoModal nested here).
+        (if (i32.and
+              (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
+              (i32.eqz (global.get $dlg_ended)))
+          (then
+            (global.set $eip (global.get $dlg_loop_thunk))
             (global.set $steps (i32.const 0))
             (return)))
         ;; Drain one posted message per park tick (hwnd/msg/wParam/lParam).
@@ -270,6 +282,13 @@
             (drop (call $wnd_send_message
                     (local.get $arg2) (local.get $arg3)
                     (local.get $arg0) (local.get $arg1)))
+            ;; WM_LOGINDLG may have started DialogBoxParamA — leave its EIP.
+            (if (i32.and
+                  (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
+                  (i32.eqz (global.get $dlg_ended)))
+              (then
+                (global.set $steps (i32.const 0))
+                (return)))
             ;; Re-enter park immediately to keep draining without a full yield
             ;; when the queue is still busy (splitter size cascades).
             (global.set $eip (global.get $exit_park_thunk))
@@ -292,6 +311,12 @@
             (drop (call $wnd_send_message
                     (local.get $arg2) (i32.const 0x000F)
                     (i32.const 0) (i32.const 0)))
+            (if (i32.and
+                  (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
+                  (i32.eqz (global.get $dlg_ended)))
+              (then
+                (global.set $steps (i32.const 0))
+                (return)))
             (global.set $eip (global.get $exit_park_thunk))
             (global.set $steps (i32.const 0))
             (return)))

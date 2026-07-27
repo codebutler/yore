@@ -922,16 +922,16 @@ class WineAssembly {
                     try {
                       const later = self.renderer
                         ? Object.values(self.renderer.windows) : [];
-                      let n = 0;
-                      for (const w of later) {
-                        if (!w || !w.isChild) continue;
-                        // PageView is an AfxFrameOrView child; skip listview/edit
-                        const cls = w.className || '';
-                        if (!/AfxFrameOrView/i.test(cls)) continue;
-                        ex.post_message_q(w.hwnd >>> 0, 0x401, 0, 0);
-                        n++;
+                      // One view only — each WM_LOGINDLG → DoModal; posting to
+                      // every AfxFrameOrView queued nested Connect dialogs.
+                      const view = later.find(
+                        (w) => w && w.isChild && /AfxFrameOrView/i.test(w.className || ''));
+                      if (view) {
+                        ex.post_message_q(view.hwnd >>> 0, 0x401, 0, 0);
+                        console.log('[wine] soft-hold posted WM_LOGINDLG to hwnd', view.hwnd >>> 0);
+                      } else {
+                        console.log('[wine] soft-hold: no AfxFrameOrView for WM_LOGINDLG');
                       }
-                      console.log('[wine] soft-hold posted WM_LOGINDLG to', n, 'views');
                     } catch (e) {
                       console.log('[wine] soft-hold login post err', e && e.message);
                     }

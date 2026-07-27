@@ -5,9 +5,9 @@
 //
 // Protocol:
 //   → { type:"boot", canvas, vendorBase, rootZip, appZip?, program?, resolution?, sound? }
-//   → { type:"input", … }   (reserved)
+//   → { type:"input", ev:"mouse"|"key", … }  (SDL inject — see ScummVM/Executor)
 //   → { type:"quit" }
-//   ← { type:"status"|"ready"|"log"|"fatal"|"exited" }
+//   ← { type:"status"|"ready"|"log"|"fatal"|"exited"|"go"|"heartbeat" }
 
 const __noop = () => {};
 
@@ -316,6 +316,84 @@ self.AudioContext = self.webkitAudioContext = function FakeAudioContext() {
   };
 };
 
+// ─── input injection (main thread forwards DOM → here → SDL) ────────────────
+// MouseEvent/KeyboardEvent aren't constructable in a Worker. Dispatch generic
+// Events carrying the fields Emscripten's JSEvents/SDL handlers read.
+let liveCanvas = null;
+
+function injectMouse(d) {
+  if (!liveCanvas) return;
+  const x = d.fx != null ? Math.round(d.fx * (liveCanvas.width || 800)) : d.x || 0;
+  const y = d.fy != null ? Math.round(d.fy * (liveCanvas.height || 600)) : d.y || 0;
+  const ev = new Event(d.kind, { bubbles: true, cancelable: true });
+  Object.assign(ev, {
+    clientX: x,
+    clientY: y,
+    screenX: x,
+    screenY: y,
+    pageX: x,
+    pageY: y,
+    offsetX: x,
+    offsetY: y,
+    movementX: d.dx || 0,
+    movementY: d.dy || 0,
+    button: d.button || 0,
+    buttons: d.buttons || 0,
+    ctrlKey: !!d.ctrl,
+    shiftKey: !!d.shift,
+    altKey: !!d.alt,
+    metaKey: !!d.meta,
+    deltaY: d.deltaY || 0,
+    detail: 1,
+    // NO `target:` — getter-only; assign throws and drops the rest of the fields.
+    view: self.window,
+    relatedTarget: null,
+    preventDefault: __noop,
+    stopPropagation: __noop,
+  });
+  // SDL2: move/down/wheel on canvas; mouseup on document (stub events don't bubble).
+  const target = d.kind === "mouseup" ? self.document : liveCanvas;
+  target.dispatchEvent(ev);
+}
+
+function makeKeyEvent(kind, d, charCode) {
+  const ev = new Event(kind, { bubbles: true, cancelable: true });
+  const mods = { Shift: !!d.shift, Control: !!d.ctrl, Alt: !!d.alt, Meta: !!d.meta };
+  Object.assign(ev, {
+    key: d.key,
+    code: d.code,
+    keyCode: charCode != null ? charCode : d.keyCode || 0,
+    which: charCode != null ? charCode : d.keyCode || 0,
+    charCode: charCode != null ? charCode : d.charCode || 0,
+    location: d.location || 0,
+    repeat: !!d.repeat,
+    ctrlKey: !!d.ctrl,
+    shiftKey: !!d.shift,
+    altKey: !!d.alt,
+    metaKey: !!d.meta,
+    view: self.window,
+    getModifierState: (k) => !!mods[k],
+    preventDefault: __noop,
+    stopPropagation: __noop,
+  });
+  return ev;
+}
+
+function injectKey(d) {
+  // SDL2 registers keyboard on EMSCRIPTEN_EVENT_TARGET_WINDOW (= self.window
+  // in our stub; captured into specialHTMLTargets at glue load).
+  self.window.dispatchEvent(makeKeyEvent(d.kind, d));
+  if (
+    d.kind === "keydown" &&
+    typeof d.key === "string" &&
+    d.key.length === 1 &&
+    !d.ctrl &&
+    !d.meta
+  ) {
+    self.window.dispatchEvent(makeKeyEvent("keypress", d, d.key.charCodeAt(0)));
+  }
+}
+
 self.onmessage = (ev) => {
   const msg = ev.data || {};
   if (msg.type === "boot") {
@@ -325,6 +403,9 @@ self.onmessage = (ev) => {
         message: (err && err.message) || String(err),
       });
     });
+  } else if (msg.type === "input") {
+    if (msg.ev === "mouse") injectMouse(msg);
+    else if (msg.ev === "key") injectKey(msg);
   } else if (msg.type === "quit") {
     try {
       if (typeof Module !== "undefined" && Module._exit) Module._exit(0);
@@ -339,6 +420,7 @@ async function boot(msg) {
   if (!canvas) throw new Error("boot: missing OffscreenCanvas");
 
   wrapCanvas(canvas, "canvas");
+  liveCanvas = canvas;
   // Point fake getElementById("canvas") / querySelector("#canvas") at the
   // real OffscreenCanvas — Emscripten's JSEvents looks up "#canvas" by selector.
   elements.canvas = canvas;

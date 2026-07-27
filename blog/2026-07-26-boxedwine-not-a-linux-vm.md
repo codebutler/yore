@@ -143,6 +143,10 @@ Two self-inflicted stalls:
 ![SkiFree running under BoxedWine inside pc’s Wine app (Phase 0 framed
 canvas)](assets/2026-07-26-boxedwine-not-a-linux-vm/skifree-phase0.png)
 
+Worker **input** (keyboard/mouse) is forwarded from the placeholder canvas
+into SDL the same way ScummVM/Executor do — click the SkiFree window so the
+canvas has focus (a host modal like “Delete Sticky” will steal keys).
+
 Phase 0 is still a framed SDL desktop (not rootless), `-nosound`, Wine6 FS with
 the expected `wineboot.exe not found` noise, packaged demos only. Phase 1 still
 owes `winepc.drv` + `/dev/pcwm` and real PCM — but **TCP landed** in the same

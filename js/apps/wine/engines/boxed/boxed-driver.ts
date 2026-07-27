@@ -9,6 +9,7 @@ import {
   type NetBackend,
   type SockServicer,
 } from "../../worker/winsock.ts";
+import { installCanvasRefocus } from "../../../../wasm-canvas.ts";
 
 const VENDOR = new URL("../../../../../vendor/boxedwine/", import.meta.url).href;
 
@@ -62,9 +63,17 @@ export function createBoxedWineDriver(
   let running = false;
   let booted = false;
   let netServicer: SockServicer | null = null;
+  const inputCleanups: (() => void)[] = [];
 
   function teardown(): void {
     running = false;
+    while (inputCleanups.length) {
+      try {
+        inputCleanups.pop()?.();
+      } catch {
+        /* ignore */
+      }
+    }
     try {
       netServicer?.closeAll();
     } catch {
@@ -86,6 +95,94 @@ export function createBoxedWineDriver(
     }
   }
 
+  /** Forward DOM events on the placeholder canvas → Worker SDL inject. */
+  function attachInput(w: Worker): void {
+    installCanvasRefocus(canvas, { isLive: () => running });
+    const buttons = [false, false, false];
+    const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
+    const frac = (ev: MouseEvent) => {
+      const r = canvas.getBoundingClientRect();
+      const wdt = r.width || 1;
+      const hgt = r.height || 1;
+      return {
+        fx: Math.min(1, Math.max(0, (ev.clientX - r.left) / wdt)),
+        fy: Math.min(1, Math.max(0, (ev.clientY - r.top) / hgt)),
+      };
+    };
+    const sendMouse = (kind: string, ev: MouseEvent, button?: number) => {
+      if (!running) return;
+      const { fx, fy } = frac(ev);
+      w.postMessage({
+        type: "input",
+        ev: "mouse",
+        kind,
+        fx,
+        fy,
+        button: button ?? 0,
+        buttons: buttonsMask(),
+        ctrl: ev.ctrlKey,
+        shift: ev.shiftKey,
+        alt: ev.altKey,
+        meta: ev.metaKey,
+        deltaY: kind === "wheel" ? (ev as WheelEvent).deltaY : 0,
+      });
+    };
+    const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
+    const onDown = (ev: MouseEvent) => {
+      canvas.focus({ preventScroll: true });
+      if (ev.button < 3) buttons[ev.button] = true;
+      sendMouse("mousedown", ev, ev.button);
+    };
+    const onUp = (ev: MouseEvent) => {
+      if (ev.button < 3) buttons[ev.button] = false;
+      sendMouse("mouseup", ev, ev.button);
+    };
+    const onWheel = (ev: WheelEvent) => {
+      ev.preventDefault();
+      sendMouse("wheel", ev);
+    };
+    canvas.addEventListener("mousemove", onMove);
+    canvas.addEventListener("mousedown", onDown);
+    window.addEventListener("mouseup", onUp);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    inputCleanups.push(() => {
+      canvas.removeEventListener("mousemove", onMove);
+      canvas.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mouseup", onUp);
+      canvas.removeEventListener("wheel", onWheel);
+    });
+
+    const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
+    const hasFocus = () => canvas.isConnected && canvasRoot.activeElement === canvas;
+    const sendKey = (kind: string, ev: KeyboardEvent) => {
+      if (!running || !hasFocus()) return;
+      ev.preventDefault();
+      w.postMessage({
+        type: "input",
+        ev: "key",
+        kind,
+        key: ev.key,
+        code: ev.code,
+        keyCode: ev.keyCode,
+        charCode: 0,
+        location: ev.location,
+        repeat: ev.repeat,
+        ctrl: ev.ctrlKey,
+        shift: ev.shiftKey,
+        alt: ev.altKey,
+        meta: ev.metaKey,
+      });
+    };
+    const onKeyDown = (ev: KeyboardEvent) => sendKey("keydown", ev);
+    const onKeyUp = (ev: KeyboardEvent) => sendKey("keyup", ev);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    inputCleanups.push(() => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    });
+  }
+
   async function boot(input: WineBootInput): Promise<void> {
     if (booted) return;
     booted = true;
@@ -105,6 +202,7 @@ export function createBoxedWineDriver(
 
     const offscreen = canvas.transferControlToOffscreen();
     worker = new Worker(new URL("./boxed-worker.ts", import.meta.url));
+    attachInput(worker);
     worker.onmessage = (ev: MessageEvent) => {
       const msg = ev.data || {};
       if (msg.type === "status") callbacks.onStatus(String(msg.message || ""));
@@ -112,6 +210,11 @@ export function createBoxedWineDriver(
         running = true;
         callbacks.onAdopted();
         callbacks.setTitle(program);
+        try {
+          canvas.focus({ preventScroll: true });
+        } catch {
+          /* ignore */
+        }
       } else if (msg.type === "go" && msg.drive === "net") {
         void netServicer?.service().catch((err) => {
           console.error("[boxedwine] net servicer error", err);

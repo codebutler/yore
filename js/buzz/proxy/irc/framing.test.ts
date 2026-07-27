@@ -13,6 +13,16 @@ describe("irc framing", () => {
     expect(formatIrcLine("PRIVMSG", ["#x", "hi there"])).toBe("PRIVMSG #x :hi there");
   });
 
+  test("always colon-prefixes the final param (Comic Chat GetLastString)", () => {
+    // Single-nick 353 used to omit ":" because the names token had no spaces.
+    expect(formatIrcLine("353", ["=", "#lobby", "ComicGuest"], "buzz.internal")).toBe(
+      ":buzz.internal 353 = #lobby :ComicGuest",
+    );
+    expect(formatIrcLine("PRIVMSG", ["#lobby", "hi"], "HostBot!h@b")).toBe(
+      ":HostBot!h@b PRIVMSG #lobby :hi",
+    );
+  });
+
   test("line buffer splits CRLF", () => {
     const lines: string[] = [];
     const b = createLineBuffer((l) => lines.push(l));

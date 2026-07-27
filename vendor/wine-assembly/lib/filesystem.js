@@ -462,6 +462,11 @@ function createFilesystemImports(ctx) {
       const path = readStr(pathWA, isWide);
       if (ctx.log) ctx.log(`[FS] CreateFile("${path}", access=0x${access.toString(16)}, creation=${creation})`);
       const h = vfs.createFile(path, access, creation);
+      if (/\.avb$/i.test(path)) {
+        console.log(
+          `[fs] CreateFile avb "${path}" creation=${creation} → ${h ? "0x" + (h >>> 0).toString(16) : "FAIL"}`,
+        );
+      }
       if (_traceFs()) {
         let caller = '';
         if (!path || path.length < 3) {

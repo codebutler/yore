@@ -29,7 +29,7 @@ export interface WineRootlessHostOpts {
   onStatus?: (s: string) => void;
   /** First CREATE adopted the primary boot panel. */
   onAdopted?: () => void;
-  /** Encode+deliver already done by caller — host passes raw host→guest frames. */
+  /** Deliver a host→guest frame (INPUT / CHROME) the host already encoded. */
   onHostToGuest: (bytes: Uint8Array) => void;
   /** Boot panel host element for the primary hwnd. */
   getPrimaryHostEl: () => HTMLElement | null;

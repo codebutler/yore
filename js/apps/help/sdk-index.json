@@ -2345,6 +2345,68 @@
           "exports": ["createAudioBridge"]
         },
         {
+          "path": "js/wasm-worker/basilisk-cd-mailbox.ts",
+          "title": "basilisk-cd-mailbox",
+          "blurb": "SAB command channel for insertCd/ejectCd.",
+          "exports": ["CD_MAX_BYTES", "CD_CTRL", "CD_CTRL_I32_LEN", "CD_CTRL_BYTES", "CD_OP"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-clipboard.ts",
+          "title": "basilisk-clipboard",
+          "blurb": "SAB mirror for host→guest GetScrap.",
+          "exports": ["CLIPBOARD_BUFFER_SIZE", "writeClipboardBuffer", "readClipboardText"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-ether-ring.ts",
+          "title": "basilisk-ether-ring",
+          "blurb": "SAB frame ring for Basilisk II host→guest RX.",
+          "exports": [
+            "ETHER_MAX_FRAME",
+            "ETHER_SLOT_BYTES",
+            "ETHER_SLOTS",
+            "ETHER_HEADER_I32",
+            "ETHER_RING_BYTES",
+            "createEtherRingWriter",
+            "createEtherRingReader"
+          ]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-extfs-seed.ts",
+          "title": "basilisk-extfs-seed",
+          "blurb": "flatten a host folder into ExtFS seed entries.",
+          "exports": ["collectExtfsSeed"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-host.ts",
+          "title": "basilisk-host",
+          "blurb": "main-thread side of the Basilisk II harness.",
+          "exports": ["startBasiliskEngine"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-prefs.ts",
+          "title": "basilisk-prefs",
+          "blurb": "generate a Basilisk II prefs file for worker boot.",
+          "exports": ["buildBasiliskPrefs"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-protocol.ts",
+          "title": "basilisk-protocol",
+          "blurb": "SharedArrayBuffer layout for the Basilisk II (Infinite Mac) workerApi.",
+          "exports": [
+            "INPUT",
+            "CONTROL_I32_LEN",
+            "LOCK",
+            "DISK_BLOCK_SIZE",
+            "framebufferByteLength",
+            "dirtyBitmapByteLength",
+            "resetInputBuffer",
+            "tryAcquireEmulLock",
+            "releaseEmulLock",
+            "tryAcquireUiLock",
+            "releaseUiLock"
+          ]
+        },
+        {
           "path": "js/wasm-worker/keymap.ts",
           "title": "keymap",
           "blurb": "browser KeyboardEvent.code → Mac (MKC) key code for the esc engine.",

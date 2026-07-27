@@ -250,6 +250,14 @@ next launch with no rebuild.
   was popping that dialog over the just-adopted frame. Touches
   `src/09a-handlers.wat`.
 
+- **`zzzzzzzzzzzz-getdlgitem-null.patch`** (Comic Chat) — `GetDlgItem`
+  returns NULL when the child is missing (no more `0x20000|id` fakes), and
+  `IsWindow` consults the real WND table. MFC `CSplitterWnd::CreateView`
+  asserts `GetDlgItem(paneId) == NULL` before creating the pane; the old
+  synthetic HWND made every empty splitter look occupied, so Comic Chat's
+  nested comic/member/say panes never mounted. Touches
+  `src/09a-handlers.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

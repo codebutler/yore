@@ -347,6 +347,59 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             console.warn("[wine-sock] clamp CRT strncpy stack size", size, "→", MAX);
           }
         }
+        // SplitHeight keeps nToCopy in [ebp-8]. strncpy does not save ebp, so
+        // ebp still names that frame — clamp the local too or strcpy/rest after
+        // return still use the underflowed length (malloc of megabytes, hang).
+        const retOff = use + (afterPushes ? 0xc : 0);
+        const ret = dv.getUint32(retOff, true);
+        if (
+          ret === ((base + 0x3c7fe) >>> 0) &&
+          typeof (ex as { get_ebp?: () => number }).get_ebp === "function"
+        ) {
+          const ebp = (ex as { get_ebp: () => number }).get_ebp() >>> 0;
+          const gBase =
+            typeof (ex as { get_guest_base?: () => number }).get_guest_base === "function"
+              ? ((ex as { get_guest_base: () => number }).get_guest_base() >>> 0)
+              : 0x12000;
+          const ebpWa = (ebp - base + gBase) >>> 0;
+          const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
+          if (ebpUse >= 0x20 && ebpUse + 4 < wine.memory.buffer.byteLength) {
+            const localOff = ebpUse - 8;
+            const nToCopy = dv.getUint32(localOff, true);
+            if (nToCopy > MAX) {
+              // Prefer strlen(m_str) when readable; else a chat-line cap.
+              let safe = 256;
+              try {
+                const thisPtr = dv.getUint32(ebpUse - 0x20, true);
+                const thisWa = (thisPtr - base + gBase) >>> 0;
+                const thisUse = thisWa < wine.memory.buffer.byteLength ? thisWa : thisPtr;
+                const mStr = dv.getUint32(thisUse + 0x10, true);
+                const strWa = (mStr - base + gBase) >>> 0;
+                const strUse = strWa < wine.memory.buffer.byteLength ? strWa : mStr;
+                const mem = new Uint8Array(wine.memory.buffer);
+                let len = 0;
+                while (len < MAX && strUse + len < mem.length && mem[strUse + len]) len++;
+                safe = len;
+              } catch {
+                /* */
+              }
+              dv.setUint32(localOff, safe, true);
+              if (size > MAX) dv.setUint32(sizeOff, safe, true);
+              if (typeof ex.set_ecx === "function") {
+                const ecxNow = ex.get_ecx() >>> 0;
+                if (ecxNow > MAX) ex.set_ecx(safe);
+              }
+              if (strncpyClampLogs++ < 16) {
+                console.warn(
+                  "[wine-sock] clamp SplitHeight nToCopy",
+                  nToCopy,
+                  "→",
+                  safe,
+                );
+              }
+            }
+          }
+        }
       }
       const ecx = ex.get_ecx() >>> 0;
       if (ecx > MAX) {
@@ -1556,7 +1609,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-129`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-130`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1571,7 +1624,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-129";
+        const sourceVersion = "pc-comic-chat-130";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

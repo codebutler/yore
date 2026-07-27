@@ -34,7 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
 var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
 
 function createHostImports(ctx) {
-  console.log("[wine-host-imports-build] mm-twips-font-logical-129");
+  console.log("[wine-host-imports-build] mm-twips-font-logical-133");
   var _readStrA = _mu1.readStrA;
   // ctx.getMemory()    -> ArrayBuffer (late-bound)
   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)
@@ -904,6 +904,8 @@ function createHostImports(ctx) {
   // Comic Chat balloons use CreateFont(400, …) under MM_TWIPS (400 twips ≈ 27px
   // at 96dpi). Treating 400 as CSS px made measure/draw ~15× too big and broke
   // SplitHeight (nToCopy = end - m_str underflow → CRT strncpy pad forever).
+  // lfHeight>96 is treated as twips even on MM_TEXT — InitializeFonts briefly
+  // measures balloon fonts before the PageView DC is switched to MM_TWIPS.
   const _deviceFontPx = (hdc, lfHeight) => {
     const h = Math.abs(lfHeight | 0) || 13;
     const dc = _getDcState(hdc);
@@ -913,6 +915,7 @@ function createHostImports(ctx) {
       const p1 = _lpToDp(dc, 0, h);
       return Math.max(8, Math.abs(p1.y - p0.y) || Math.round(h * 96 / 1440));
     }
+    if (h > 96) return Math.max(8, Math.round((h * 96) / 1440));
     return Math.max(8, h);
   };
 
@@ -5487,8 +5490,11 @@ function createHostImports(ctx) {
       const fontObj = dc.selectedFont ? _gdiObjects[dc.selectedFont] : null;
       const css = _resolveFont(hdc);
       let height;
-      if ((dc.mapMode | 0) > 1 && fontObj) {
-        height = Math.abs(fontObj.height | 0) || 13;
+      const lfH = fontObj ? Math.abs(fontObj.height | 0) : 0;
+      if (fontObj && ((dc.mapMode | 0) > 1 || lfH > 96)) {
+        // Balloon fonts: return twip lfHeight so CFontInfo::m_lineHeight matches
+        // panel geometry (BORDERFUDGE=400, unit sizes in twips).
+        height = lfH || 13;
       } else {
         height = parseInt(css.match(/(\d+)px/)?.[1]) || 13;
       }

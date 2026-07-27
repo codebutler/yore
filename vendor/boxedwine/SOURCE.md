@@ -73,9 +73,15 @@ bash vendor/boxedwine/build.sh   # apply vnet + pcwm + pcm patches + rebuild (ne
 
 `BOXEDWINE_PC_WM` registers `/dev/pcwm`. The Worker passes `Module.bwWmSab`;
 main-thread `createWmServicer` + `WineRootlessHost` decode `PCWM` frames
-(`js/apps/wine/winepc-abi.ts`). **Guest `winepc.drv` is not in the Wine6 zip
-yet** — see `winepc/BUILD.md`. Until then the framed SDL canvas is the display;
-the SAB path stays wired and idle.
+(`js/apps/wine/winepc-abi.ts`).
+
+**Wine 6 (current zip):** X11→PCWM bridge (`pcwm-emit/` +
+`patches/pcwm-rootless-x11-26R1.patch`) hooks `showWindow` / `moveWindow` /
+`putBitsOnWnd` so top-level X windows emit CREATE/DESTROY/POS/TITLE/
+SURFACE_FLUSH. Framed SDL still paints as fallback until the host adopts.
+
+**Wine 11 (preferred long-term):** guest `winepc.drv` PE — sources under
+`winepc/`, not in the FS zip yet (`winepc/BUILD.md`).
 
 ### Audio (PCM)
 

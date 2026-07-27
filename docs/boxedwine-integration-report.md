@@ -1,14 +1,15 @@
 # BoxedWine integration report — real Wine, usermode, on pc
 
 **Status:** Phase 0 green; Phase 1 host seams landed (TCP ✅, PCM bridge ✅,
-`/dev/pcwm` + `WineRootlessHost` + ABI ✅). **Guest `winepc.drv` sources complete**
-under `vendor/boxedwine/winepc/dlls/winepc.drv/` — **PE still not in FS zip**
-(needs i386 Wine farm; display remains framed SDL until §4.7). Phase 2: any PE
-zip-on-the-fly; SyncVfs host SABs (Z: + overlay); UDP via `hostUdpConnect`;
-watchdog; owned-popup / clipboard / cursor / fullscreen opcodes. Phase 3:
-DirectDraw = one maximized pc window; single-instance memory cap (override
-`cb.wine.boxedAllowMulti`).
-**Date:** 2026-07-27 (rev 9 — Phase 1–3 host + winepc sources)
+`/dev/pcwm` + `WineRootlessHost` + ABI ✅). **Wine6 X11→PCWM bridge ships**
+(`pcwm-emit/` + `pcwm-rootless-x11` patch) so CREATE/FLUSH hit the host without
+a guest PE. **Guest `winepc.drv` sources complete** under
+`vendor/boxedwine/winepc/dlls/winepc.drv/` — **PE still not in FS zip** (Wine11
+preferred path; needs i386 farm, §4.7). Phase 2: any PE zip-on-the-fly; SyncVfs
+host SABs (Z: + overlay); UDP via `hostUdpConnect`; watchdog; owned-popup /
+clipboard / cursor / fullscreen opcodes. Phase 3: DirectDraw = one maximized
+pc window; single-instance memory cap (override `cb.wine.boxedAllowMulti`).
+**Date:** 2026-07-27 (rev 10 — X11→PCWM graphics wiring)
 **Context:** pc’s Wine app today is [wine-assembly](https://github.com/vgrichina/wine-assembly)
 (MIT i486 PE interpreter + Win32 HLE). Compatibility is thin even for Win95-era
 apps. This report answers: what would it take to integrate **BoxedWine**
@@ -474,6 +475,9 @@ Ship blockers in one milestone (can sequence internally, but none are
    **Guest sources done:** `dlls/winepc.drv/{init,window,surface,pcwm_io,unix_pcwm}.c`
    + Makefile.in / .spec (`winepc/BUILD.md`).
    **Guest PE blocked** on i386 Wine FS rebuild + `Graphics=pc` registry.
+   **Wine6 interim (shipping now):** X11→PCWM bridge in the emulator
+   (`pcwm-emit/` + `pcwm-rootless-x11-26R1.patch`) emits the same CREATE/FLUSH
+   frames from `showWindow` / `putBitsOnWnd`, so rootless works without the PE.
 2. **Sockets → `vnet.hostConnect`** — **done** (TCP). **UDP:** `hostUdpConnect` +
    `NetBackend.udpConnect` + `pc-net.js` SOCK_DGRAM. Select ≈ per-fd
    `bw_vnet_poll` (guest).
@@ -481,8 +485,9 @@ Ship blockers in one milestone (can sequence internally, but none are
    `pc-audio.js` + `audio-servicer.ts` → `guest-audio` / `js/audio.ts`.
    Acceptance demos still need a sounding title under the new path.
 
-**Exit (partial):** TCP + UDP host + PCM + rootless host + winepc **sources**;
-product rootless windows wait on `winepc.drv` in the FS zip.
+**Exit (partial):** TCP + UDP host + PCM + rootless host + winepc **sources** +
+Wine6 X11→PCWM bridge (CREATE/FLUSH live). Wine11 `winepc.drv` PE still the
+preferred long-term guest path.
 
 ### Phase 2 — Product completeness
 

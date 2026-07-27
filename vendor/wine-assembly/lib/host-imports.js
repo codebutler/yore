@@ -34,7 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
 var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
 
 function createHostImports(ctx) {
-  console.log("[wine-host-imports-build] mm-twips-font-logical-163");
+  console.log("[wine-host-imports-build] mm-twips-font-logical-162");
   var _readStrA = _mu1.readStrA;
   // ctx.getMemory()    -> ArrayBuffer (late-bound)
   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)
@@ -4182,6 +4182,12 @@ function createHostImports(ctx) {
       _drawWithClip(dstDC, (t) => {
         _clippedPut(t.ctx, dstData, t.ox + dx, t.oy + dy);
       });
+      // Comic Chat PageView panels (MM_TWIPS mode 6) BitBlt into a window DC
+      // then return — without scheduleRepaint the OffscreenCanvas never
+      // composites to the visible wine view (blank white chrome).
+      if (isDstWindow && ctx.renderer && ctx.renderer.scheduleRepaint) {
+        ctx.renderer.scheduleRepaint();
+      }
       return 1;
     },
     gdi_stretch_blt: (dstDC, dx, dy, dw, dh, srcDC, sx, sy, sw, sh, rop) => {

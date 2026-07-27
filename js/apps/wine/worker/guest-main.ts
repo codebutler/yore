@@ -294,7 +294,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     if (!m) return false;
     const a = Number(m[1]);
     const b = Number(m[2]);
-    return (a === 10 && b === 2) || a === 127;
+    const c = Number(m[3]);
+    // pc LAN is 10.0.2.0/24 (gateway 10.0.2.1); also loopback.
+    return (a === 10 && b === 0 && c === 2) || a === 127;
   }
 
   function postSockEvent(fd: number, event: number, err = 0): void {
@@ -603,6 +605,22 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           .replace(/\r/g, "\\r")
           .replace(/\n/g, "\\n");
         console.log("[wine-sock] send", fd, n, JSON.stringify(preview));
+        // Comic Chat: after LIST (Chat Room List), inject a client-side JOIN
+        // for the Connect dialog's channel. A server-pushed JOIN aborts the
+        // debug build; sending JOIN as the guest keeps the state machine happy.
+        if (/^LIST\b/i.test(preview) && sockClient) {
+          const client = sockClient;
+          const joinFd = fd;
+          const joinBytes = new TextEncoder().encode("JOIN #lobby\r\n");
+          setTimeout(() => {
+            try {
+              console.log("[wine-sock] inject JOIN #lobby after LIST");
+              client.send(joinFd, joinBytes);
+            } catch (e) {
+              console.warn("[wine-sock] inject JOIN failed", e);
+            }
+          }, 1200);
+        }
       } catch {
         console.log("[wine-sock] send", fd, n, len);
       }
@@ -1162,7 +1180,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-42";
+        const sourceVersion = "pc-comic-chat-43";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then(
             (r) => {

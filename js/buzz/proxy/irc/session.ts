@@ -26,7 +26,6 @@ import {
   ircChannelPart,
   ircChannelNicks,
   ircChannelPrivmsg,
-  ircChannelAnnounceJoin,
   type IrcChannelMember,
 } from "./channels.ts";
 
@@ -49,8 +48,6 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   let registered = false;
   let nickMap = new Map<string, NickEntry>();
   const joined = new Set<string>();
-  /** Channels touched before NICK/USER (Comic Chat PRIVMSGs #room first). */
-  const pendingJoin = new Set<string>();
   let release: (() => void) | null = null;
 
   const write = (cmd: string, params: string[] = [], prefix = SERVER) => {
@@ -121,9 +118,8 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     const names = [...new Set([nick, ...ircNicks, ...rosterNicks])];
     numeric("353", ["=", chan, names.join(" ")]);
     numeric("366", [chan, "End of /NAMES list."]);
-    // Don't ircChannelAnnounceJoin — Comic Chat's debug build aborts on peer
-    // JOIN while the Chat Room List is up. NAMES already lists co-members.
-    void ircChannelAnnounceJoin;
+    // Skip peer JOIN announces — Comic Chat's debug build aborts on them
+    // while Chat Room List is up. NAMES already lists co-members.
     return true;
   };
 
@@ -151,12 +147,9 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       `Signed on as host ${me?.screenName || "?"} — PRIVMSG nicks = Buzz IMs, JOIN #slug = rooms`,
     ]);
     dbg("registered", nick);
-    // Comic Chat (and some classic clients) PRIVMSG #channel before NICK/USER.
-    // Join those rooms now so the client gets JOIN/332/353 and opens the room.
-    for (const slug of pendingJoin) {
-      await joinChannel(slug);
-    }
-    pendingJoin.clear();
+    // Do NOT auto-JOIN pending channels — Comic Chat opens Chat Room List
+    // right after register; a server-pushed JOIN/332/353 aborts its debug
+    // build. The Wine host injects a client-side JOIN after LIST instead.
   };
 
   const lineBuf = createLineBuffer((line) => {
@@ -199,7 +192,9 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
             pendingJoin.add(slug);
             break;
           }
-          if (!joined.has(slug)) await joinChannel(slug);
+          // Never server-PUSH a JOIN for PRIVMSG — Comic Chat aborts on that.
+          // Drop channel traffic until the client has JOINed itself.
+          if (!joined.has(slug)) break;
           // Fan-out to other IRC clients on this host (shared identity would
           // otherwise hide the message via the bridge self-echo filter).
           ircChannelPrivmsg(slug, member, text, action);

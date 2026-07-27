@@ -359,6 +359,8 @@ export interface SockServicer {
    *  worker must NOT park on the SAB for this — ash spawn can outlast a run
    *  slice and trip the freeze watchdog. */
   connectAsync(fd: number, host: string, port: number): Promise<void>;
+  /** Host-side bytes onto a live stream (no guest send() round). */
+  injectSend(fd: number, bytes: Uint8Array): boolean;
   /** Close every live stream (guest teardown). */
   closeAll(): void;
 }
@@ -561,6 +563,14 @@ export function createSockServicer(
     }
   }
 
+  /** Host-side inject (Comic Chat Chat Room List → JOIN #lobby). */
+  function injectSend(fd: number, bytes: Uint8Array): boolean {
+    const s = fds.get(fd);
+    if (!s?.stream || s.closed) return false;
+    s.stream.send(bytes);
+    return true;
+  }
+
   function closeAll(): void {
     for (const s of fds.values()) {
       s.stream?.close();
@@ -570,7 +580,7 @@ export function createSockServicer(
     fds.clear();
   }
 
-  return { service, connectAsync, closeAll };
+  return { service, connectAsync, injectSend, closeAll };
 }
 
 // ── Test helpers ────────────────────────────────────────────────────────────

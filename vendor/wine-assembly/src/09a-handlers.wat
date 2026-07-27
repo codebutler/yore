@@ -1987,7 +1987,10 @@
             (local.set $cy (local.get $arg4))))
         (if (i32.lt_s (local.get $cx) (i32.const 0)) (then (local.set $cx (i32.const 0))))
         (if (i32.lt_s (local.get $cy) (i32.const 0)) (then (local.set $cy (i32.const 0))))))
-    ;; Post WM_SIZE now (SIZE_RESTORED) so already-visible splitters lay out.
+    ;; Queue WM_SIZE (SIZE_RESTORED). Do NOT sync-dispatch here — MFC OnSize →
+    ;; SetWindowPos → WM_SIZE re-entrancy hangs the interpreter. The ExitProcess
+    ;; park thunk (CACA0029) drains this queue so Comic Chat still lays out
+    ;; after InitInstance returns without AfxWinMain's pump.
     (drop (call $post_queue_push
             (local.get $arg0) (i32.const 0x0005) (i32.const 0)
             (i32.or (i32.and (local.get $cx) (i32.const 0xFFFF))
@@ -2375,6 +2378,7 @@
             (local.set $sz_cy (i32.sub (local.get $cy) (global.get $main_nc_height)))
             (if (i32.lt_s (local.get $cx) (i32.const 0)) (then (local.set $cx (i32.const 0))))
             (if (i32.lt_s (local.get $sz_cy) (i32.const 0)) (then (local.set $sz_cy (i32.const 0))))))
+        ;; Queue WM_SIZE — park thunk drains it (see MoveWindow).
         (drop (call $post_queue_push
                 (local.get $arg0) (i32.const 0x0005) (i32.const 0)
                 (i32.or (i32.and (local.get $cx) (i32.const 0xFFFF))

@@ -271,10 +271,10 @@ next launch with no rebuild.
   `src/{09a-handlers,09a5-handlers-window}.wat`.
 
 - **`zzzzzzzzzzzzzzz-child-wm-size.patch`** (Comic Chat) — `MoveWindow` /
-  `SetWindowPos` deliver synchronous `WM_SIZE` with raw child cx/cy (no
-  top-level chrome subtraction). Splitter `RecalcLayout` was never running
-  because size messages were wrong/missing and ExitProcess park has no
-  pump. Touches `src/09a-handlers.wat`.
+  `SetWindowPos` queue `WM_SIZE` with raw child cx/cy (no top-level chrome
+  subtraction), and the ExitProcess park thunk (`CACA0029`) drains the
+  post queue so splitter `RecalcLayout` runs without AfxWinMain's pump.
+  Touches `src/{09a-handlers,09b-dispatch}.wat`.
 
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`

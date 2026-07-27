@@ -2,7 +2,7 @@
 // Win98Renderer is loaded from lib/renderer.js (included via <script> in index.html)
 
 class WineAssembly {
-  static SOURCE_VERSION = '146';
+  static SOURCE_VERSION = '147';
 
   constructor() {
     this.instance = null;
@@ -917,20 +917,7 @@ class WineAssembly {
                       );
                       self._comicPanesFilled = true;
                       try { globalThis.__comicPanesFilled = true; } catch (_) { /* */ }
-                      // Sync WM_PAINT now that panes are sized — post-only often
-                      // never reaches OnDraw under ExitProcess-park.
-                      try {
-                        for (const pv of pageViews) {
-                          const hw = pv.hwnd >>> 0;
-                          if (ex.host_invalidate_hwnd) ex.host_invalidate_hwnd(hw);
-                          if (ex.send_message) {
-                            const pr = ex.send_message(hw, 0x000F, 0, 0) | 0;
-                            console.log('[wine] ChatRoomList: sync PageView WM_PAINT', hw, pr);
-                          }
-                        }
-                      } catch (eSync) {
-                        console.log('[wine] ChatRoomList: sync paint err', eSync && eSync.message);
-                      }
+                      console.log('[wine] ChatRoomList: panesFilled signal set');
                     } catch (ePaint) {
                       console.log('[wine] ChatRoomList: post-paint err', ePaint && ePaint.message);
                     }

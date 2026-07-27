@@ -778,6 +778,81 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           "ms",
           Date.now() - t0,
         );
+        // Cooked SAY only InvalidateRects — OnDraw never nests under park.
+        // Heartbeat-sync WM_PAINT PageViews so BitBlt mode 6 can run.
+        const gFill = globalThis as typeof globalThis & { __comicPanesFilled?: boolean };
+        if (
+          gFill.__comicPanesFilled &&
+          Date.now() - t0 < 500 &&
+          (ret | 0) === 1 &&
+          renderer &&
+          typeof exRun.send_message === "function"
+        ) {
+          try {
+            const wins = Object.values(
+              (renderer as { windows?: Record<string, { hwnd?: number; className?: string; w?: number; h?: number; isChild?: boolean }> })
+                .windows || {},
+            );
+            const pageViews = wins
+              .filter(
+                (w) =>
+                  w &&
+                  w.isChild &&
+                  /AfxFrameOrView/i.test(w.className || "") &&
+                  (w.w || 0) >= 160 &&
+                  (w.h || 0) >= 80,
+              )
+              .sort((a, b) => (b.w! * b.h!) - (a.w! * a.h!));
+            for (const pv of pageViews.slice(0, 2)) {
+              const hw = (pv.hwnd || 0) >>> 0;
+              if (!hw) continue;
+              const inv = ex as WineExports & { host_invalidate_hwnd?: (h: number) => void };
+              if (typeof inv.host_invalidate_hwnd === "function") inv.host_invalidate_hwnd(hw);
+              const paintT0 = Date.now();
+              let slices = 0;
+              const beat = setInterval(() => {
+                try {
+                  post({ type: "heartbeat" });
+                } catch {
+                  /* */
+                }
+              }, 50);
+              try {
+                console.log("[wine-sock] sync PageView WM_PAINT after SAY", hw, `${pv.w}x${pv.h}`);
+                exRun.send_message!(hw, 0x000f, 0, 0);
+                // Finish nested OnDraw if it left park.
+                let eipP = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+                while (
+                  parkNow &&
+                  eipP &&
+                  eipP !== parkNow &&
+                  typeof exRun.run === "function" &&
+                  slices < 80 &&
+                  Date.now() - paintT0 < 8000
+                ) {
+                  exRun.run(250000);
+                  slices++;
+                  eipP = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+                }
+                if (parkNow && eipP !== parkNow && typeof exRun.set_eip === "function") {
+                  exRun.set_eip(parkNow);
+                }
+                console.log(
+                  "[wine-sock] PageView paint done",
+                  hw,
+                  "slices",
+                  slices,
+                  "ms",
+                  Date.now() - paintT0,
+                );
+              } finally {
+                clearInterval(beat);
+              }
+            }
+          } catch (ePaint) {
+            console.warn("[wine-sock] PageView paint after SAY failed", ePaint);
+          }
+        }
       } catch (e) {
         console.warn("[wine-sock] sync FD notify failed", e);
       }
@@ -1807,7 +1882,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-146`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-147`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1822,7 +1897,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-146";
+        const sourceVersion = "pc-comic-chat-147";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

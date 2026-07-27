@@ -42,6 +42,16 @@ function cssLen(v: string | number | null | undefined): string | null {
   return typeof v === "number" ? `${v}px` : String(v);
 }
 
+/**
+ * z-index is unitless — `cssLen` would write `101px`, which browsers reject
+ * (computed stays `auto`, so stacking falls back to DOM order). Exported for
+ * the bun gate; `writeFrame` is the only runtime caller.
+ */
+export function formatZIndex(v: string | number | null | undefined): string | null {
+  if (v == null || v === "") return null;
+  return String(v);
+}
+
 function setProp(el: HTMLElement, prop: string, v: string | number | null | undefined) {
   const css = cssLen(v);
   if (css == null) el.style.removeProperty(prop);
@@ -186,7 +196,11 @@ export function writeFrame(win: HTMLElement, geom: FrameGeom): void {
 
   if ("left" in geom) setProp(box, "left", geom.left);
   if ("top" in geom) setProp(box, "top", geom.top);
-  if ("zIndex" in geom) setProp(box, "z-index", geom.zIndex);
+  if ("zIndex" in geom) {
+    const z = formatZIndex(geom.zIndex);
+    if (z == null) box.style.removeProperty("z-index");
+    else box.style.setProperty("z-index", z);
+  }
 
   if ("width" in geom) {
     setProp(box, "width", geom.width);

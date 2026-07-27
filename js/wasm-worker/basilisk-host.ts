@@ -281,6 +281,12 @@ export async function startBasiliskEngine({
   const kd = onKey(true);
   const ku = onKey(false);
 
+  // Guest draws its own Mac cursor (absolute mouse). Hide the host cursor over
+  // the canvas so only one arrow shows — same as QEMU usb-tablet absPointer.
+  // Bare `none` is intentional: the guest owns the cursor, so the pixelart
+  // cursor-var rule doesn't apply (see qemu.ts).
+  canvas.style.cursor = "none";
+
   canvas.addEventListener("mousemove", onMove);
   canvas.addEventListener("mousedown", md);
   window.addEventListener("mouseup", mu);

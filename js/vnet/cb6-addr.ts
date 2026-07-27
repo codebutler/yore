@@ -7,8 +7,9 @@
 //   [6..8)  identity u16 BE       — e.g. IDENTITY_NET_FS = 0x0001
 //   [8..16) first 8 bytes of key  — truncated embed (H2); full key lives in DNS
 //
-// DNS carries the full 32-hex key (`name-<fullkey>.surf.internal`); the v6
-// embed is a compact handle verified with matches() on accept.
+// DNS carries the full key (`name-<fullkey>.surf.internal` for 32-hex net-fs;
+// split labels for 64-hex buzz). The v6 embed is a compact handle verified
+// with matches() on accept.
 
 import { formatIp, parseIpv6Text } from "./wan/codecs.ts";
 
@@ -24,33 +25,67 @@ export const IDENTITY_NET_FS = "net-fs";
 /** Numeric identity+version field for net-fs (big-endian in the address). */
 export const IDENTITY_NET_FS_CODE = 0x0001;
 
+/** Buzz / Nostr secp256k1 x-only pubkey family (64-hex). */
+export const IDENTITY_BUZZ = "buzz";
+
+/** Numeric identity+version field for buzz (big-endian in the address). */
+export const IDENTITY_BUZZ_CODE = 0x0002;
+
 const IDENTITY_CODES: Record<string, number> = {
   [IDENTITY_NET_FS]: IDENTITY_NET_FS_CODE,
+  [IDENTITY_BUZZ]: IDENTITY_BUZZ_CODE,
 };
 
 const CODE_TO_IDENTITY: Record<number, string> = {
   [IDENTITY_NET_FS_CODE]: IDENTITY_NET_FS,
+  [IDENTITY_BUZZ_CODE]: IDENTITY_BUZZ,
 };
 
-/** 32 hex chars → 16 raw bytes. */
+/** Expected hex length for an identity family (net-fs=32, buzz=64). */
+export function pubkeyHexLen(identity: string): 32 | 64 {
+  if (identity === IDENTITY_BUZZ) return 64;
+  if (identity === IDENTITY_NET_FS) return 32;
+  if (IDENTITY_CODES[identity] != null) return 32;
+  throw new Error(`cb6-addr: unknown identity ${JSON.stringify(identity)}`);
+}
+
+/** Hex pubkey → raw bytes (16 for 32-hex, 32 for 64-hex). */
 export function pubkeyToBytes(pubkeyHex: string): Uint8Array {
   const hex = normalizePubkeyHex(pubkeyHex);
-  const out = new Uint8Array(16);
-  for (let i = 0; i < 16; i++) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   }
   return out;
 }
 
-/** Lowercase 32-hex; throws on bad input. */
-export function normalizePubkeyHex(pubkeyHex: string): string {
+/**
+ * Lowercase hex pubkey. Accepts 32-hex (net-fs) or 64-hex (buzz/Nostr).
+ * Pass `len` to require an exact length.
+ */
+export function normalizePubkeyHex(pubkeyHex: string, len?: 32 | 64): string {
   const hex = String(pubkeyHex || "")
     .trim()
     .toLowerCase();
-  if (!/^[0-9a-f]{32}$/.test(hex)) {
-    throw new Error(`cb6-addr: pubkey must be 32 hex chars, got ${JSON.stringify(pubkeyHex)}`);
+  if (len === 32 || len === 64) {
+    if (!new RegExp(`^[0-9a-f]{${len}}$`).test(hex)) {
+      throw new Error(
+        `cb6-addr: pubkey must be ${len} hex chars, got ${JSON.stringify(pubkeyHex)}`,
+      );
+    }
+    return hex;
+  }
+  if (!/^[0-9a-f]{32}$/.test(hex) && !/^[0-9a-f]{64}$/.test(hex)) {
+    throw new Error(
+      `cb6-addr: pubkey must be 32 or 64 hex chars, got ${JSON.stringify(pubkeyHex)}`,
+    );
   }
   return hex;
+}
+
+/** Normalize a pubkey for a specific identity family. */
+export function normalizeIdentityPubkey(identity: string, pubkeyHex: string): string {
+  return normalizePubkeyHex(pubkeyHex, pubkeyHexLen(identity));
 }
 
 function identityCode(identity: string): number {
@@ -82,7 +117,7 @@ function tryParseIp6(text: string): Uint8Array | null {
  */
 export function toIpv6(identity: string, pubkeyHex: string): string {
   const code = identityCode(identity);
-  const key = pubkeyToBytes(pubkeyHex);
+  const key = pubkeyToBytes(normalizeIdentityPubkey(identity, pubkeyHex));
   const out = new Uint8Array(16);
   out.set(CB6_PREFIX_BYTES, 0);
   out[6] = (code >> 8) & 0xff;
@@ -139,15 +174,44 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-/** Parse DNS label forms into a full pubkey, or null. */
+/**
+ * Parse a single DNS label into a full pubkey, or null.
+ * Forms: `{display}-{32hex}` / `{32hex}` (net-fs). 64-hex keys do not fit in
+ * one DNS label (max 63) — use pubkeyFromSplitDnsRest for buzz.
+ */
 export function pubkeyFromDnsLabel(label: string): string | null {
   const s = String(label || "")
     .trim()
     .toLowerCase();
-  // `<32hex>.pk` handled by caller stripping zone; here just the left-most label(s).
-  // Forms: `{display}-{32hex}` or `{32hex}` (when under `.pk.` zone parent).
-  const m = /(?:^|-)([0-9a-f]{32})$/.exec(s);
-  if (m) return m[1]!;
-  if (/^[0-9a-f]{32}$/.test(s)) return s;
+  const m64 = /(?:^|-)([0-9a-f]{64})$/.exec(s);
+  if (m64) return m64[1]!;
+  const m32 = /(?:^|-)([0-9a-f]{32})$/.exec(s);
+  if (m32) return m32[1]!;
+  if (/^[0-9a-f]{64}$/.test(s) || /^[0-9a-f]{32}$/.test(s)) return s;
   return null;
+}
+
+/**
+ * Parse split 64-hex DNS rest (no zone): `name-<32>.<32>`, `<32>.<32>`, or
+ * `<32>.<32>.pk`. Returns full 64-hex pubkey or null.
+ */
+export function pubkeyFromSplitDnsRest(rest: string): string | null {
+  let r = String(rest || "")
+    .trim()
+    .toLowerCase();
+  if (r.endsWith(".pk")) r = r.slice(0, -3);
+  const parts = r.split(".");
+  if (parts.length !== 2) return null;
+  const [left, right] = parts;
+  if (!right || !/^[0-9a-f]{32}$/.test(right)) return null;
+  if (/^[0-9a-f]{32}$/.test(left!)) return left + right;
+  const m = /-([0-9a-f]{32})$/.exec(left!);
+  if (m) return m[1]! + right;
+  return null;
+}
+
+/** Split a 64-hex key into two 32-hex DNS labels. */
+export function splitPubkeyDnsLabels(pubkeyHex: string): { a: string; b: string } {
+  const hex = normalizePubkeyHex(pubkeyHex, 64);
+  return { a: hex.slice(0, 32), b: hex.slice(32) };
 }

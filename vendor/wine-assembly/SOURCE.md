@@ -408,6 +408,12 @@ next launch with no rebuild.
   Comic Chat stores `roomIndex` there, not a text pointer. Touches
   `src/09c3-controls.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-msgbox-idignore.patch`** (Comic Chat) —
+  host `message_box` returns IDIGNORE (5) for VC++ debug assert dialogs /
+  MB_ABORTRETRYIGNORE. Returning IDOK aborted Join/Say into ExitProcess
+  park so HostBot never loaded `anna.avb`. Touches `lib/host-imports.js`
+  (+ matching override in `host.js`).
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-imagelist-add.patch`** (Comic Chat) —
   soft-stub `ImageList_Add` in `$handle_fallback` (count bump like
   `ImageList_AddMasked`). Channel JOIN's `AddToImageList` was

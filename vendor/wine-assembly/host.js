@@ -199,6 +199,11 @@ class WineAssembly {
       const caption = self.readString(captionPtr);
       console.log(`[MessageBox] "${caption}": "${text}"`);
       self.logToUI(`[MessageBox] ${caption}: ${text}`);
+      const assertish = /Debug Assertion Failed|Assertion failed|Microsoft Visual C\+\+ Debug/i.test(
+        `${caption}\n${text}`,
+      );
+      const buttons = (uType >>> 0) & 0xf;
+      if (assertish || buttons === 2) return 5; // IDIGNORE
       return 1;
     };
     h.exit = (code) => {

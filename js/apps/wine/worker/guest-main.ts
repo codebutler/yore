@@ -301,10 +301,77 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   function postSockEvent(fd: number, event: number, err = 0): void {
     const reg = asyncSelect.get(fd);
     if (!reg || !(reg.events & event)) return;
-    const ex = exports();
+    const ex = exports() as (WineExports & {
+      send_message?: (hwnd: number, msg: number, wParam: number, lParam: number) => number;
+      get_exit_park_thunk?: () => number;
+      get_eip?: () => number;
+    }) | null;
     if (!ex?.post_message_q) return;
     // lParam = (error << 16) | FD_*  (WSAGETSELECTEVENT / WSAGETSELECTERROR)
-    ex.post_message_q(reg.hwnd, reg.msg, fd, ((err & 0xffff) << 16) | (event & 0xffff));
+    const lParam = ((err & 0xffff) << 16) | (event & 0xffff);
+    const park = ex.get_exit_park_thunk ? (ex.get_exit_park_thunk() >>> 0) : 0;
+    const eip = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+    const atPark = !!(park && eip === park);
+    const qBefore = ex.get_post_queue_count ? (ex.get_post_queue_count() >>> 0) : -1;
+    // Comic Chat soft-hold: after Chat Room List closes there is no MFC
+    // DoModal pump — only ExitProcess-park. Posted FD_READ can sit behind a
+    // full 64-slot queue (or never drain before the next edge). Sync-dispatch
+    // while parked so OnReceive → recv actually runs. Never double-deliver:
+    // Comic Chat's OnReceive writes startPtr[nRead] without checking
+    // SOCKET_ERROR, so an empty-buffer FD_READ corrupts memory.
+    if (atPark && typeof ex.send_message === "function") {
+      console.log(
+        "[wine-sock] sync FD notify (park)",
+        fd,
+        event,
+        "hwnd",
+        reg.hwnd,
+        "msg",
+        reg.msg,
+        "q",
+        qBefore,
+      );
+      try {
+        ex.send_message(reg.hwnd, reg.msg, fd, lParam);
+      } catch (e) {
+        console.warn("[wine-sock] sync FD notify failed", e);
+      }
+      return;
+    }
+    const pushed = ex.post_message_q(reg.hwnd, reg.msg, fd, lParam) | 0;
+    if (!pushed) {
+      console.warn(
+        "[wine-sock] FD notify DROPPED (post queue full)",
+        fd,
+        event,
+        "hwnd",
+        reg.hwnd,
+        "q",
+        qBefore,
+      );
+      if (typeof ex.send_message === "function") {
+        try {
+          ex.send_message(reg.hwnd, reg.msg, fd, lParam);
+          console.log("[wine-sock] sync FD notify (queue-full fallback)", fd, event);
+        } catch (e) {
+          console.warn("[wine-sock] queue-full sync notify failed", e);
+        }
+      }
+    } else if (sockDbg() || event === 1 /* FD_READ */) {
+      console.log(
+        "[wine-sock] post FD notify",
+        fd,
+        event,
+        "hwnd",
+        reg.hwnd,
+        "msg",
+        reg.msg,
+        "q",
+        qBefore,
+        "→",
+        qBefore >= 0 ? qBefore + 1 : "?",
+      );
+    }
   }
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
@@ -645,16 +712,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         return SOCKET_ERROR;
       }
       if (bytes.length) u8().set(bytes, bufWa);
-      if (sockDbg()) {
-        try {
-          const preview = new TextDecoder()
-            .decode(bytes.subarray(0, Math.min(bytes.length, 160)))
-            .replace(/\r/g, "\\r")
-            .replace(/\n/g, "\\n");
+      // Always log IRC traffic (Comic Chat soft-hold FD_READ diagnosis).
+      // Worker has no localStorage — sockDbg() alone stays dark.
+      try {
+        const preview = new TextDecoder()
+          .decode(bytes.subarray(0, Math.min(bytes.length, 160)))
+          .replace(/\r/g, "\\r")
+          .replace(/\n/g, "\\n");
+        if (sockDbg() || /PRIVMSG|JOIN|353|366/i.test(preview)) {
           console.log("[wine-sock] recv", fd, status, JSON.stringify(preview));
-        } catch {
-          console.log("[wine-sock] recv", fd, status);
         }
+      } catch {
+        if (sockDbg()) console.log("[wine-sock] recv", fd, status);
       }
       return status; // byte count, 0 = graceful EOF
     };
@@ -1207,7 +1276,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-78";
+        const sourceVersion = "pc-comic-chat-79";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

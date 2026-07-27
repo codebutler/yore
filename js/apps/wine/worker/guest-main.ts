@@ -286,6 +286,66 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   /** Set when sock_recv sees a speech PRIVMSG during sync FD dispatch — AddLine
    *  leaves a non-park "modal" EIP; re-park only then (never after NOTICE/JOIN). */
   let reparksAfterSpeechPrivmsg = false;
+  /** Rate-limit CRT strncpy clamp logs. */
+  let strncpyClampLogs = 0;
+
+  /**
+   * chat.exe statically links CRT strncpy. A corrupt size (seen as ~0x3E8xxxxx
+   * / 0xFFFExxxx during ProcessSay→AddLine) zero-pads for billions of iters and
+   * trashes the stack. Clamp at entry (stack size arg) and at the dword pad
+   * loop. Called from heartbeats / host_yield so nested send_message sees it.
+   */
+  function clampComicChatStrncpy(): void {
+    const ex = exports() as (WineExports & {
+      get_eip?: () => number;
+      get_esp?: () => number;
+      get_ecx?: () => number;
+      get_image_base?: () => number;
+      set_ecx?: (v: number) => void;
+    }) | null;
+    if (!ex?.get_eip || !wine?.memory) return;
+    const base = ex.get_image_base ? (ex.get_image_base() >>> 0) : 0;
+    if (!base) return;
+    const eip = ex.get_eip() >>> 0;
+    const entry = (base + 0x5afd0) >>> 0;
+    const padLoop = (base + 0x5b0b9) >>> 0;
+    const MAX = 0x100000;
+    try {
+      if (eip === entry || eip === ((entry + 4) >>> 0)) {
+        const esp = ex.get_esp ? (ex.get_esp() >>> 0) : 0;
+        if (!esp) return;
+        // At entry: size at [esp+0xc]. After `push edi` (entry+4): [esp+0x10].
+        const sizeOff = eip === entry ? esp + 0xc : esp + 0x10;
+        const dv = new DataView(wine.memory.buffer);
+        const size = dv.getUint32(sizeOff, true);
+        if (size > MAX) {
+          dv.setUint32(sizeOff, MAX, true);
+          if (typeof ex.set_ecx === "function" && eip !== entry) ex.set_ecx(MAX);
+          if (strncpyClampLogs++ < 12) {
+            console.warn(
+              "[wine-sock] clamp CRT strncpy entry size",
+              size,
+              "→",
+              MAX,
+              "eip",
+              eip.toString(16),
+            );
+          }
+        }
+      } else if (eip === padLoop && typeof ex.get_ecx === "function" && typeof ex.set_ecx === "function") {
+        const ecx = ex.get_ecx() >>> 0;
+        if (ecx > MAX) {
+          // ecx=0 wraps on dec/jnz; leave one iter to reach the epilogue.
+          ex.set_ecx(1);
+          if (strncpyClampLogs++ < 12) {
+            console.warn("[wine-sock] clamp CRT strncpy pad ecx", ecx);
+          }
+        }
+      }
+    } catch {
+      /* guest memory may detach on growth */
+    }
+  }
 
   /** Gateway/LAN dials that finish via connectLocalService (no ash/Wisp spawn). */
   function isFastLocalDial(host: string): boolean {
@@ -1429,7 +1489,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-123`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-124`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1444,7 +1504,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-123";
+        const sourceVersion = "pc-comic-chat-124";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
@@ -1616,8 +1676,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
       // host.js budgets each step to ~100ms (z-run-slice-budget); also pulse a
       // heartbeat between inner chunks so a single TextOut-heavy WM_PAINT can't
-      // starve the shell's freeze watchdog under software GL.
-      w.onSliceHeartbeat = () => post({ type: "heartbeat" });
+      // starve the shell's freeze watchdog under software GL. host_yield from
+      // chunked wnd_send_message also lands here — clamp CRT strncpy then.
+      w.onSliceHeartbeat = () => {
+        clampComicChatStrncpy();
+        post({ type: "heartbeat" });
+      };
       w.run();
       post({ type: "running" });
       post({ type: "status", text: `Starting ${msg.name}…` });

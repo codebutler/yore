@@ -8,6 +8,13 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-07-27 (**persistence direction locked — installed
+> NixOS, not live-USB overlay**). Durable `/nix` on a RW state disk; ISO seed
+> copied out once; day-to-day updates via Nix/Cachix only. Canonical design:
+> [nix-wasm#177](https://github.com/codebutler/nix-wasm/issues/177); pc
+> companion:
+> `docs/superpowers/specs/2026-07-27-linux-nixos-persistence-design.md`.
+>
 > **Last updated:** 2026-07-12 (**/Linux — the running guest's filesystem
 > mounted into pc, reverse 9P over vsock; issue #472**). The mirror image of
 > the host→guest `/mnt/pc` mount: pc is now also a 9P2000.L **client**

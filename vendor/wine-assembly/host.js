@@ -634,10 +634,9 @@ class WineAssembly {
                         if (!w || !(w.w > 0) || !(w.h > 0)) continue;
                         const cls = w.className || '';
                         if (!/AfxFrameOrView|SysListView|^EDIT$/i.test(cls)) continue;
-                        // Flag update region + queue WM_PAINT (no WM_SIZE).
-                        if (ex.host_invalidate_hwnd) {
-                          try { ex.host_invalidate_hwnd(hw); } catch (_) { /* ignore */ }
-                        } else if (ex.post_message_q) {
+                        // Queue WM_PAINT only — host_invalidate_hwnd's child
+                        // paint seed hung the park drain after GetClipBox.
+                        if (ex.post_message_q) {
                           ex.post_message_q(hw, 0x000F, 0, 0);
                         }
                       }

@@ -239,7 +239,7 @@
 
     ;; CACA0029: soft-ignored ExitProcess park — drain the post queue (WM_SIZE
     ;; from MoveWindow/SetWindowPos so Comic Chat splitters RecalcLayout),
-    ;; honor WM_CLOSE on main, then yield. We never reached AfxWinMain's pump.
+    ;; then guest WM_PAINT (no AfxWinMain pump), honor WM_CLOSE on main, yield.
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0029))
       (then
         (if (global.get $user_close_requested)
@@ -272,6 +272,26 @@
                     (local.get $arg0) (local.get $arg1)))
             ;; Re-enter park immediately to keep draining without a full yield
             ;; when the queue is still busy (splitter size cascades).
+            (global.set $eip (global.get $exit_park_thunk))
+            (global.set $steps (i32.const 0))
+            (return)))
+        ;; Queue empty — drain native control paints, then one guest WM_PAINT.
+        (drop (call $paint_drain_native_control_paints))
+        (local.set $arg2 (call $paint_select_next_dirty))
+        (if (local.get $arg2)
+          (then
+            (call $paint_flag_clear_hwnd (local.get $arg2))
+            (if (i32.eq (local.get $arg2) (global.get $main_hwnd))
+              (then (global.set $paint_pending (i32.const 0))))
+            (drop (call $paint_seed_child_paints (local.get $arg2)))
+            (if (i32.ne (local.get $arg2) (global.get $main_hwnd))
+              (then
+                (drop (call $update_validate_rect (local.get $arg2)
+                        (i32.const 0) (i32.const 0)
+                        (i32.const 32767) (i32.const 32767)))))
+            (drop (call $wnd_send_message
+                    (local.get $arg2) (i32.const 0x000F)
+                    (i32.const 0) (i32.const 0)))
             (global.set $eip (global.get $exit_park_thunk))
             (global.set $steps (i32.const 0))
             (return)))

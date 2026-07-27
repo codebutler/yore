@@ -293,6 +293,12 @@ next launch with no rebuild.
   post-CreateView layout called ScrollWindow and `crash_unimplemented`
   tore the session down. Touches `src/09a-handlers.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzz-park-paint-drain.patch`** (Comic Chat) — ExitProcess
+  park drains guest `WM_PAINT` after the post queue (native control paints +
+  one dirty hwnd via `$wnd_send_message`). Soft-hold without AfxWinMain's
+  pump left panes unpainted. Touches `src/09b-dispatch.wat`. Companion
+  soft-hold resize seed lives in `host.js` (not patched — vendored runtime).
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

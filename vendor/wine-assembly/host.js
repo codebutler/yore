@@ -896,6 +896,23 @@ class WineAssembly {
             if (!self._softHoldLogged) {
               self._softHoldLogged = true;
               console.log('[wine] soft-hold after guest return — parking');
+              // Comic Chat: InitInstance returns before AfxWinMain's pump, so
+              // CChatView::OnSize never ran and nested splitters stay 0×0.
+              // Queue WM_SIZE for every already-sized hwnd so the park drain
+              // can RecalcLayout panes (host_resize_commit → post_resize_messages).
+              try {
+                const ex = self.instance.exports;
+                if (ex.host_resize_commit) {
+                  for (const w of wins) {
+                    if (!w || !w.visible || !(w.w > 0) || !(w.h > 0)) continue;
+                    ex.host_resize_commit(
+                      w.hwnd >>> 0, w.x | 0, w.y | 0, w.w | 0, w.h | 0);
+                  }
+                  console.log('[wine] soft-hold seeded resize for sized hwnds');
+                }
+              } catch (e) {
+                console.log('[wine] soft-hold resize seed err', e && e.message);
+              }
             }
             self.instance.exports.set_eip(park);
             if (self.running) { setTimeout(step, 0); }

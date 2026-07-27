@@ -408,6 +408,13 @@ next launch with no rebuild.
   Comic Chat stores `roomIndex` there, not a text pointer. Touches
   `src/09c3-controls.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-pageview-ondraw.patch`** (Comic Chat) —
+  Soft-stub GDI path APIs (`BeginPath`/`EndPath`/`StrokePath`/`CloseFigure`/…)
+  so `CUnitPanel::DrawBorder` does not `crash_unimplemented`; restore
+  `GetClipBox`→DPtoLP so PageView OnDraw enters; drop host `#lobby`
+  placeholder and post real PageView `WM_PAINT`. Touches
+  `src/09a6-handlers-crt.wat`, `src/09a-handlers.wat`, `host.js`.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-syslistview-createwindow.patch`** (Comic Chat) —
   `CreateWindowEx("SysListView32")` maps to WAT class 18 (MemberList is
   `CListCtrl::Create`, not a dialog template — previously stayed Afx so

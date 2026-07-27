@@ -681,6 +681,51 @@
       (then
         (call $handle_StgCreateDocfile_soft)
         (return)))
+    ;; GDI path APIs — Comic Chat CUnitPanel::DrawBorder uses BeginPath /
+    ;; MoveTo/LineTo/CloseFigure/EndPath/StrokePath. Not in api_table yet;
+    ;; soft-success so PageView OnDraw can finish (borders optional).
+    ;; BeginPath(hdc) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0xcd1078d5))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; EndPath(hdc) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0x4872cd19))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; StrokePath(hdc) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0x75c477e6))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; CloseFigure(hdc) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0x2e9ff3d3))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; AbortPath(hdc) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0xae8faa22))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; FillPath(hdc) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0xac49a33f))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; StrokeAndFillPath(hdc) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0x156fea4c))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
     ;; CharUpperBuffA(lpsz, cchLength) → DWORD — 2 args. Comic Chat's
     ;; ChatInitialize / Connect path uppercases nick/server buffers.
     (if (i32.eq (local.get $h) (i32.const 0x005424e9))

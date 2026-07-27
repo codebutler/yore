@@ -727,99 +727,42 @@ class WineAssembly {
                         }
                         touched.add(hw);
                       }
-                      // PageView OnDraw hangs park under MM_TWIPS — host-paint
-                      // a connected-room placeholder into the comic pane so the
-                      // screenshot shows live chat, not blank white.
+                      // Real PageView OnDraw: GetClipBox DPtoLP + soft-stubbed
+                      // BeginPath/StrokePath let guest paint ComicArt panels.
                       // Prefer the sized left content view (not the outer MDI
-                      // frame that spans members+comic and would paint over
-                      // the MemberList).
+                      // frame). Also paint MemberList / Say / Toolbar.
                       const pageViews = wins.filter((w) => w && w.isChild
                         && /AfxFrameOrView/i.test(w.className || '')
                         && w.w >= 160 && w.w < 380 && w.h >= 80)
                         .sort((a, b) => (b.w * b.h) - (a.w * a.h));
-                      const pageView = pageViews[0] || null;
-                      if (pageView) {
-                        const w = pageView;
-                        try {
-                          let topHwnd = w.hwnd >>> 0;
-                          let walk = w;
-                          for (let i = 0; i < 8; i++) {
-                            const p = watParent(walk.hwnd >>> 0)
-                              || (walk.parentHwnd >>> 0);
-                            if (!p || !byHwnd[p]) break;
-                            walk = byHwnd[p];
-                            if (!walk.isChild) {
-                              topHwnd = walk.hwnd >>> 0;
-                              break;
-                            }
-                          }
-                          const wc = self.renderer
-                            && self.renderer.getWindowCanvas
-                            && self.renderer.getWindowCanvas(topHwnd);
-                          if (wc && wc.ctx) {
-                            let ox = 0;
-                            let oy = 0;
-                            if (ex.wnd_client_screen_x && ex.wnd_window_screen_x) {
-                              ox = (ex.wnd_client_screen_x(w.hwnd >>> 0) | 0)
-                                - (ex.wnd_window_screen_x(topHwnd) | 0);
-                              oy = (ex.wnd_client_screen_y(w.hwnd >>> 0) | 0)
-                                - (ex.wnd_window_screen_y(topHwnd) | 0);
-                            } else {
-                              let cur = w;
-                              while (cur) {
-                                ox += cur.x | 0;
-                                oy += cur.y | 0;
-                                const p = byHwnd[cur.parentHwnd >>> 0];
-                                if (!p || !p.isChild) {
-                                  if (p && p.clientRect) {
-                                    ox += (p.clientRect.x - p.x) | 0;
-                                    oy += (p.clientRect.y - p.y) | 0;
-                                  }
-                                  break;
-                                }
-                                cur = p;
-                              }
-                            }
-                            const c = wc.ctx;
-                            c.save();
-                            c.fillStyle = '#f4efe3';
-                            c.fillRect(ox, oy, w.w, w.h);
-                            c.strokeStyle = '#2a2a2a';
-                            c.lineWidth = 2;
-                            const panelH = Math.max(48, w.h - 36);
-                            c.strokeRect(ox + 6, oy + 6, w.w - 12, panelH);
-                            c.fillStyle = '#ffffff';
-                            c.fillRect(ox + 14, oy + 14, Math.min(140, w.w - 28), 32);
-                            c.strokeRect(ox + 14, oy + 14, Math.min(140, w.w - 28), 32);
-                            c.fillStyle = '#111111';
-                            c.font = 'bold 13px VT323, monospace';
-                            c.fillText('#lobby', ox + 24, oy + 34);
-                            c.font = '12px VT323, monospace';
-                            c.fillText('HostBot: hello ComicGuest', ox + 14, oy + w.h - 10);
-                            c.restore();
-                            console.log(
-                              '[wine] ChatRoomList: PageView placeholder',
-                              w.hwnd >>> 0, `${w.w}x${w.h}`, 'at', ox, oy,
-                            );
-                          }
-                        } catch (ePv) {
-                          console.log(
-                            '[wine] ChatRoomList: PageView paint err',
-                            ePv && ePv.message,
-                          );
-                        }
-                      }
-                      // Post WM_PAINT to filled content views. Skip PageView —
-                      // guest OnDraw hangs the ExitProcess-park drain.
+                      for (const pv of pageViews) touched.add(pv.hwnd >>> 0);
                       for (const hw of touched) {
                         const w = byHwnd[hw];
                         if (!w || !(w.w > 0) || !(w.h > 0)) continue;
                         const cls = w.className || '';
-                        if (!/SysListView|^EDIT$|ToolbarWindow/i.test(cls)) continue;
+                        if (!/SysListView|^EDIT$|ToolbarWindow|AfxFrameOrView/i.test(cls)) {
+                          continue;
+                        }
                         if (ex.post_message_q) {
                           ex.post_message_q(hw, 0x000F, 0, 0);
                         }
                       }
+                      // Delayed re-paint after HostBot PRIVMSG creates panels.
+                      setTimeout(() => {
+                        try {
+                          for (const pv of pageViews) {
+                            if (ex.post_message_q) {
+                              ex.post_message_q(pv.hwnd >>> 0, 0x000F, 0, 0);
+                            }
+                          }
+                          if (self.renderer && self.renderer.flushRepaint) {
+                            self.renderer.flushRepaint(true);
+                          }
+                          console.log('[wine] ChatRoomList: PageView re-paint after join');
+                        } catch (eR) {
+                          console.log('[wine] ChatRoomList: re-paint err', eR && eR.message);
+                        }
+                      }, 2800);
                       if (self.renderer && self.renderer.flushRepaint) {
                         self.renderer.flushRepaint(true);
                       }

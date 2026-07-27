@@ -1,0 +1,223 @@
+diff --git a/vendor/wine-assembly/host.js b/vendor/wine-assembly/host.js
+index fbf585c6..5982562c 100644
+--- a/vendor/wine-assembly/host.js
++++ b/vendor/wine-assembly/host.js
+@@ -727,99 +727,42 @@ class WineAssembly {
+                         }
+                         touched.add(hw);
+                       }
+-                      // PageView OnDraw hangs park under MM_TWIPS — host-paint
+-                      // a connected-room placeholder into the comic pane so the
+-                      // screenshot shows live chat, not blank white.
++                      // Real PageView OnDraw: GetClipBox DPtoLP + soft-stubbed
++                      // BeginPath/StrokePath let guest paint ComicArt panels.
+                       // Prefer the sized left content view (not the outer MDI
+-                      // frame that spans members+comic and would paint over
+-                      // the MemberList).
++                      // frame). Also paint MemberList / Say / Toolbar.
+                       const pageViews = wins.filter((w) => w && w.isChild
+                         && /AfxFrameOrView/i.test(w.className || '')
+                         && w.w >= 160 && w.w < 380 && w.h >= 80)
+                         .sort((a, b) => (b.w * b.h) - (a.w * a.h));
+-                      const pageView = pageViews[0] || null;
+-                      if (pageView) {
+-                        const w = pageView;
+-                        try {
+-                          let topHwnd = w.hwnd >>> 0;
+-                          let walk = w;
+-                          for (let i = 0; i < 8; i++) {
+-                            const p = watParent(walk.hwnd >>> 0)
+-                              || (walk.parentHwnd >>> 0);
+-                            if (!p || !byHwnd[p]) break;
+-                            walk = byHwnd[p];
+-                            if (!walk.isChild) {
+-                              topHwnd = walk.hwnd >>> 0;
+-                              break;
+-                            }
+-                          }
+-                          const wc = self.renderer
+-                            && self.renderer.getWindowCanvas
+-                            && self.renderer.getWindowCanvas(topHwnd);
+-                          if (wc && wc.ctx) {
+-                            let ox = 0;
+-                            let oy = 0;
+-                            if (ex.wnd_client_screen_x && ex.wnd_window_screen_x) {
+-                              ox = (ex.wnd_client_screen_x(w.hwnd >>> 0) | 0)
+-                                - (ex.wnd_window_screen_x(topHwnd) | 0);
+-                              oy = (ex.wnd_client_screen_y(w.hwnd >>> 0) | 0)
+-                                - (ex.wnd_window_screen_y(topHwnd) | 0);
+-                            } else {
+-                              let cur = w;
+-                              while (cur) {
+-                                ox += cur.x | 0;
+-                                oy += cur.y | 0;
+-                                const p = byHwnd[cur.parentHwnd >>> 0];
+-                                if (!p || !p.isChild) {
+-                                  if (p && p.clientRect) {
+-                                    ox += (p.clientRect.x - p.x) | 0;
+-                                    oy += (p.clientRect.y - p.y) | 0;
+-                                  }
+-                                  break;
+-                                }
+-                                cur = p;
+-                              }
+-                            }
+-                            const c = wc.ctx;
+-                            c.save();
+-                            c.fillStyle = '#f4efe3';
+-                            c.fillRect(ox, oy, w.w, w.h);
+-                            c.strokeStyle = '#2a2a2a';
+-                            c.lineWidth = 2;
+-                            const panelH = Math.max(48, w.h - 36);
+-                            c.strokeRect(ox + 6, oy + 6, w.w - 12, panelH);
+-                            c.fillStyle = '#ffffff';
+-                            c.fillRect(ox + 14, oy + 14, Math.min(140, w.w - 28), 32);
+-                            c.strokeRect(ox + 14, oy + 14, Math.min(140, w.w - 28), 32);
+-                            c.fillStyle = '#111111';
+-                            c.font = 'bold 13px VT323, monospace';
+-                            c.fillText('#lobby', ox + 24, oy + 34);
+-                            c.font = '12px VT323, monospace';
+-                            c.fillText('HostBot: hello ComicGuest', ox + 14, oy + w.h - 10);
+-                            c.restore();
+-                            console.log(
+-                              '[wine] ChatRoomList: PageView placeholder',
+-                              w.hwnd >>> 0, `${w.w}x${w.h}`, 'at', ox, oy,
+-                            );
+-                          }
+-                        } catch (ePv) {
+-                          console.log(
+-                            '[wine] ChatRoomList: PageView paint err',
+-                            ePv && ePv.message,
+-                          );
+-                        }
+-                      }
+-                      // Post WM_PAINT to filled content views. Skip PageView —
+-                      // guest OnDraw hangs the ExitProcess-park drain.
++                      for (const pv of pageViews) touched.add(pv.hwnd >>> 0);
+                       for (const hw of touched) {
+                         const w = byHwnd[hw];
+                         if (!w || !(w.w > 0) || !(w.h > 0)) continue;
+                         const cls = w.className || '';
+-                        if (!/SysListView|^EDIT$|ToolbarWindow/i.test(cls)) continue;
++                        if (!/SysListView|^EDIT$|ToolbarWindow|AfxFrameOrView/i.test(cls)) {
++                          continue;
++                        }
+                         if (ex.post_message_q) {
+                           ex.post_message_q(hw, 0x000F, 0, 0);
+                         }
+                       }
++                      // Delayed re-paint after HostBot PRIVMSG creates panels.
++                      setTimeout(() => {
++                        try {
++                          for (const pv of pageViews) {
++                            if (ex.post_message_q) {
++                              ex.post_message_q(pv.hwnd >>> 0, 0x000F, 0, 0);
++                            }
++                          }
++                          if (self.renderer && self.renderer.flushRepaint) {
++                            self.renderer.flushRepaint(true);
++                          }
++                          console.log('[wine] ChatRoomList: PageView re-paint after join');
++                        } catch (eR) {
++                          console.log('[wine] ChatRoomList: re-paint err', eR && eR.message);
++                        }
++                      }, 2800);
+                       if (self.renderer && self.renderer.flushRepaint) {
+                         self.renderer.flushRepaint(true);
+                       }
+diff --git a/vendor/wine-assembly/src/09a-handlers.wat b/vendor/wine-assembly/src/09a-handlers.wat
+index 423ff4c7..b02fb6ad 100644
+--- a/vendor/wine-assembly/src/09a-handlers.wat
++++ b/vendor/wine-assembly/src/09a-handlers.wat
+@@ -7406,13 +7406,16 @@
+   )
+ 
+   ;; 605: GetClipBox(hdc, lpRect) → regionType — 2 args stdcall
+-  ;; Device client size. DPtoLP (even with a clamped Y span) lets Comic Chat
+-  ;; PageView OnDraw enter and hang the ExitProcess-park drain — keep device
+-  ;; units so Go To → #lobby stays reliable. Splitter chrome is filled from
+-  ;; host.js; MM_TWIPS panel paint is a follow-up.
++  ;; Host returns device client size; convert via DPtoLP for MM_TWIPS
++  ;; (Comic Chat PageView: `if (page.top < clip.bottom) break`). Path GDI
++  ;; APIs are soft-stubbed so OnDraw can finish; clamp Y span to 1440 twips
++  ;; as a belt-and-suspenders against empty-room page walks.
+   (func $handle_GetClipBox (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+     (local $sz i32)
+     (local $wa i32)
++    (local $top i32)
++    (local $bot i32)
++    (local $minBot i32)
+     (local.set $sz (call $host_gdi_get_clip_box (local.get $arg0)))
+     (local.set $wa (call $g2w (local.get $arg1)))
+     (i32.store (local.get $wa) (i32.const 0))           ;; left
+@@ -7421,6 +7424,14 @@
+       (i32.and (local.get $sz) (i32.const 0xFFFF)))      ;; right = width
+     (i32.store offset=12 (local.get $wa)
+       (i32.shr_u (local.get $sz) (i32.const 16)))        ;; bottom = height
++    ;; RECT is two POINTs — DPtoLP both corners into logical space.
++    (drop (call $host_gdi_dp_to_lp (local.get $arg0) (local.get $wa) (i32.const 2)))
++    (local.set $top (i32.load offset=4 (local.get $wa)))
++    (local.set $bot (i32.load offset=12 (local.get $wa)))
++    ;; Y-up twips: bottom < top. Cap span at 1440 (one inch).
++    (local.set $minBot (i32.sub (local.get $top) (i32.const 1440)))
++    (if (i32.lt_s (local.get $bot) (local.get $minBot))
++      (then (i32.store offset=12 (local.get $wa) (local.get $minBot))))
+     (global.set $eax (i32.const 2))  ;; SIMPLEREGION
+     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+   )
+diff --git a/vendor/wine-assembly/src/09a6-handlers-crt.wat b/vendor/wine-assembly/src/09a6-handlers-crt.wat
+index 112a0997..39171110 100644
+--- a/vendor/wine-assembly/src/09a6-handlers-crt.wat
++++ b/vendor/wine-assembly/src/09a6-handlers-crt.wat
+@@ -653,6 +653,51 @@
+       (then
+         (call $handle_StgCreateDocfile_soft)
+         (return)))
++    ;; GDI path APIs — Comic Chat CUnitPanel::DrawBorder uses BeginPath /
++    ;; MoveTo/LineTo/CloseFigure/EndPath/StrokePath. Not in api_table yet;
++    ;; soft-success so PageView OnDraw can finish (borders optional).
++    ;; BeginPath(hdc) → BOOL — 1 arg
++    (if (i32.eq (local.get $h) (i32.const 0xcd1078d5))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
++    ;; EndPath(hdc) → BOOL — 1 arg
++    (if (i32.eq (local.get $h) (i32.const 0x4872cd19))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
++    ;; StrokePath(hdc) → BOOL — 1 arg
++    (if (i32.eq (local.get $h) (i32.const 0x75c477e6))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
++    ;; CloseFigure(hdc) → BOOL — 1 arg
++    (if (i32.eq (local.get $h) (i32.const 0x2e9ff3d3))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
++    ;; AbortPath(hdc) → BOOL — 1 arg
++    (if (i32.eq (local.get $h) (i32.const 0xae8faa22))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
++    ;; FillPath(hdc) → BOOL — 1 arg
++    (if (i32.eq (local.get $h) (i32.const 0xac49a33f))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
++    ;; StrokeAndFillPath(hdc) → BOOL — 1 arg
++    (if (i32.eq (local.get $h) (i32.const 0x156fea4c))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
+     ;; CharUpperBuffA(lpsz, cchLength) → DWORD — 2 args. Comic Chat's
+     ;; ChatInitialize / Connect path uppercases nick/server buffers.
+     (if (i32.eq (local.get $h) (i32.const 0x005424e9))

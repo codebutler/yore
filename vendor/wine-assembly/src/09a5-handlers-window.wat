@@ -581,6 +581,11 @@
   (func $handle_CreateDialogParamA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ret_addr i32) (local $hwnd i32) (local $dlg_wndproc i32)
     (local $ctrl_count i32) (local $i i32) (local $ctrl_hwnd i32) (local $dlg_rec i32)
+    ;; Comic Chat soft-hold posts WM_LOGINDLG (WM_USER+1) to every
+    ;; AfxFrameOrView; only PageView/TextView call ChatInitialize→DoModal
+    ;; (CreateDialogIndirect, not DialogBoxParamA). Drop further 0x401s so a
+    ;; second view doesn't open another Connect once RunModalLoop is pumping.
+    (call $post_queue_purge_msg (i32.const 0x401))
     ;; Allocate HWND from next_hwnd
     (local.set $hwnd (global.get $next_hwnd))
     (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))

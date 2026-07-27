@@ -6495,6 +6495,21 @@
               (then
                 (global.set $steps (i32.const 0))
                 (return (local.get $result))))))))
+    ;; MFC CDialog::DoModal uses CreateDialogIndirect + RunModalLoop (not
+    ;; DialogBoxParamA), so $dlg_pump_hwnd stays 0. Park-drained WM_LOGINDLG
+    ;; enters that loop; GetMessageA yields with EIP still inside RunModalLoop.
+    ;; Restoring $old_eip (ExitProcess park) abandons DoModal — Connect stays
+    ;; up but OnOK never resumes ChatInitialize / IRC. Keep any non-zero EIP
+    ;; the nested $run left behind (guest continues the modal pump).
+    (if (i32.and
+          (i32.ne (global.get $eip) (i32.const 0))
+          (i32.ne (global.get $eip) (local.get $old_eip)))
+      (then
+        (call $host_log_i32 (i32.const 0xE2170116))
+        (call $host_log_i32 (global.get $eip))
+        (call $host_log_i32 (local.get $old_eip))
+        (global.set $steps (i32.const 0))
+        (return (local.get $result))))
     (global.set $eip (local.get $old_eip))
     (global.set $esp (local.get $old_esp))
     (global.set $eax (local.get $old_eax))

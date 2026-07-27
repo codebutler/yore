@@ -262,6 +262,30 @@ class WineAssembly {
           mem[scratchWa + s.length] = 0;
           ex.send_message(portHwnd, 0x000C, 0, guestPtr); // WM_SETTEXT
           console.log('[wine] Connect: forced IDC_PORTNUM=6667 on', portHwnd);
+          // Nickname combo (id 1037) is often empty under soft-hold — DDX/OnOK
+          // then refuses Connect. Seed ComicGuest into EDIT + COMBOBOX fields.
+          const setText = (ctrlHwnd, text) => {
+            const wa = 0x980;
+            const gp = (imageBase - 0x12000 + wa) >>> 0;
+            for (let i = 0; i < text.length; i++) mem[wa + i] = text.charCodeAt(i);
+            mem[wa + text.length] = 0;
+            ex.send_message(ctrlHwnd, 0x000C, 0, gp); // WM_SETTEXT
+          };
+          for (const nameId of [1037, 1016, 1001, 1040]) {
+            const ne = ex.ctrl_find_by_id
+              ? (ex.ctrl_find_by_id(hwnd >>> 0, nameId) >>> 0) : 0;
+            if (!ne) continue;
+            const dWa = 0xA80;
+            const dGuest = (imageBase - 0x12000 + dWa) >>> 0;
+            for (let i = 0; i < 64; i++) mem[dWa + i] = 0;
+            const n = ex.send_message(ne, 0x000D, 63, dGuest) | 0;
+            if (n > 0) continue;
+            setText(ne, 'ComicGuest');
+            // CB_ADDSTRING + CB_SETCURSEL for dropdown combos that ignore SETTEXT
+            ex.send_message(ne, 0x0143, 0, (imageBase - 0x12000 + 0x980) >>> 0);
+            ex.send_message(ne, 0x014E, 0, 0);
+            console.log('[wine] Connect: seeded nickname id', nameId, 'hwnd', ne);
+          }
           // Dump child edit/combo texts (prove DDX can read what we set).
           try {
             const dump = [];
@@ -1009,7 +1033,7 @@ class WineAssembly {
             // CPageView::OnActivateView. Soft-hold never activates the
             // view, so ChatInitialize never runs. After layout, post
             // WM_USER+1 (WM_LOGINDLG) to one AfxFrameOrView so Connect
-            // can appear under the park drain / modal handoff.
+            // can appear under the park drain / MFC DoModal handoff.
             const isComic = wins.some(
               (w) => w && /Comic Chat/i.test(w.title || ''));
             if (isComic && ex.post_message_q) {
@@ -1017,10 +1041,11 @@ class WineAssembly {
                 try {
                   const later = self.renderer
                     ? Object.values(self.renderer.windows) : [];
-                  // PageView/TextView handle WM_LOGINDLG; the outer ChatView
-                  // splitter is also AfxFrameOrView and ignores it. Post to
-                  // every child — ChatView no-ops; DialogBoxParamA purges
-                  // duplicate 0x401s when DoModal starts.
+                  // PageView/TextView handle WM_LOGINDLG; ChatView splitter
+                  // is also AfxFrameOrView and ignores it. Post to ALL
+                  // candidates — CreateDialogParamA purges leftover 0x401s
+                  // when the first DoModal starts (MFC uses CreateDialog,
+                  // not DialogBoxParamA).
                   let n = 0;
                   for (const w of later) {
                     if (!w || !w.isChild) continue;

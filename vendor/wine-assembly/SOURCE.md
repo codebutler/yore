@@ -355,6 +355,15 @@ next launch with no rebuild.
   `DDX_Text` saw empty/0 for Connect's port after `WM_SETTEXT` and DDV blocked
   OK/`EndDialog`. Touches `src/09a-handlers.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzz-mfc-domodal-handoff.patch`** (Comic Chat) —
+  MFC `CDialog::DoModal` uses `CreateDialogIndirect` + `RunModalLoop`, not
+  `DialogBoxParamA`. Soft-hold park drained `WM_LOGINDLG` via nested
+  `$wnd_send_message`, then restored ExitProcess-park EIP after GetMessage
+  yielded — abandoning DoModal so Connect never reached OnOK/IRC. Keep
+  non-zero guest EIP after nested send; park must not re-pin CACA0029;
+  `CreateDialogParamA` purges duplicate `WM_LOGINDLG` (0x401). Touches
+  `src/09c3-controls.wat`, `src/09b-dispatch.wat`, `src/09a5-handlers-window.wat`.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzz-force-end-dialog.patch`** (Comic Chat) —
   export `force_end_dialog` so host can finish Connect when synthetic
   `WM_COMMAND(IDOK)` returns 0 from the MFC dlgproc under soft-hold.

@@ -295,6 +295,16 @@
               (then
                 (global.set $steps (i32.const 0))
                 (return)))
+            ;; MFC DoModal (CreateDialog + RunModalLoop): nested send left EIP
+            ;; in the guest modal pump — do NOT re-park on CACA0029.
+            (if (i32.and
+                  (i32.ne (global.get $eip) (i32.const 0))
+                  (i32.ne (global.get $eip) (global.get $exit_park_thunk)))
+              (then
+                (call $host_log_i32 (i32.const 0xE2170117))
+                (call $host_log_i32 (global.get $eip))
+                (global.set $steps (i32.const 0))
+                (return)))
             ;; Re-enter park immediately to keep draining without a full yield
             ;; when the queue is still busy (splitter size cascades).
             (global.set $eip (global.get $exit_park_thunk))

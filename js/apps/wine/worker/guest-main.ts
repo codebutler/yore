@@ -1097,7 +1097,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           });
         const bytes = await compileWat(loadSource, {
           tailCalls: W.supportsWasmTailCalls(),
-          sourceVersion: "pc",
+          // Bump when WAT patches must invalidate the session-cached module.
+          sourceVersion: "pc-comic-chat-5",
         });
         const module = await WebAssembly.compile(bytes);
         post({ type: "compiled", module });

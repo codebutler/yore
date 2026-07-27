@@ -126,6 +126,8 @@
   ;; DEBUG EXPORTS
   ;; ============================================================
   (func (export "get_eip") (result i32) (global.get $eip))
+  (func (export "get_exit_park_thunk") (result i32) (global.get $exit_park_thunk))
+  (func (export "get_show_window_activated") (result i32) (global.get $show_window_activated))
   (func (export "get_dbg_prev_eip") (result i32) (global.get $dbg_prev_eip))
   (func (export "get_esp") (result i32) (global.get $esp))
   (func (export "get_eax") (result i32) (global.get $eax))

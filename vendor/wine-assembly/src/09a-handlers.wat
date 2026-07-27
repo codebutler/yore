@@ -164,6 +164,8 @@
     (if (i32.and (global.get $show_window_activated)
                  (i32.eqz (global.get $user_close_requested)))
       (then
+        ;; 0xE2170029 — visible in verbose traces as "parked ExitProcess"
+        (call $host_log_i32 (i32.const 0xE2170029))
         (global.set $quit_flag (i32.const 0))
         (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
         (global.set $eip (global.get $exit_park_thunk))

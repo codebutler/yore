@@ -1,5 +1,5 @@
 ---
-title: "Comic Chat under Wine Assembly (almost)"
+title: "Comic Chat under Wine Assembly"
 date: 2026-07-27
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-2782efa6-903b-45d9-b850-ee9e296c19ed
@@ -7,20 +7,20 @@ pr: https://github.com/codebutler/pc/pull/785
 tags: [wine, comic-chat, win32, ole, mfc, wasm]
 summary: >
   Vendoring Microsoft Comic Chat 1.0-pre into Wine Assembly: past sockets,
-  fonts, and compound-file OnNewDocument — stuck on MFC splitter CreateView
-  before the first paint.
+  fonts, compound-file OnNewDocument, and a WinMain-return that looked like
+  a clean exit — far enough for a painted frame with menus.
 ---
 
-# Comic Chat under Wine Assembly (almost)
+# Comic Chat under Wine Assembly
 
 The ask was whether [microsoft/comic-chat](https://github.com/microsoft/comic-chat)
 could run in pc's Wine app the way PuTTY does. Short answer: the classic
-**1.0-pre** `chat.exe` now gets through MFC/OLE FileNew far enough to create a
-top-level **"Microsoft Comic Chat"** window and call `ShowWindow` — then MFC
-tears the incomplete frame down during nested splitter creation, and the host
-session exits before the first paint.
+**1.0-pre** `chat.exe` now opens a managed **"Microsoft Comic Chat"** window
+with a real menu bar. The comic panes are still empty (MFC splitter
+`CreateView` still fails), but the session no longer dies a beat after
+`ShowWindow`.
 
-![Wine primary still hidden/minimized while the guest creates Comic Chat](assets/comic-chat-wine/boot-hidden-primary.png)
+![Comic Chat frame with menus under Wine Assembly](assets/comic-chat-wine/window.png)
 
 ## Why 1.0-pre, not the VS2022 rebuilds
 
@@ -70,18 +70,14 @@ StgCreateDocfile(NULL, STGM_DELETEONRELEASE|…, 0, &lpStg);
 if (FAILED) return FALSE;   // → ProcessShellCommand aborts
 ```
 
-Disassembly of the linked MFC confirmed it: any non-`S_OK` →
-`OnNewDocument` returns FALSE → clean `OleUninitialize` + `ExitProcess(0)`.
-
 So we built a minimal in-memory `IStorage`: refcounted guest object, shared
-vtable, COM methods dispatched via a new `CACA0030` marker + method index
-(no `api_table.json` regeneration). Only `QueryInterface` / `AddRef` /
-`Release` are real; everything else is `E_NOTIMPL`. That is enough for plain
-FileNew — `CreateStream` / `SetClass` wait until Save.
+vtable, COM methods dispatched via a new `CACA0030` marker + method index.
+Only `QueryInterface` / `AddRef` / `Release` are real; everything else is
+`E_NOTIMPL`. That is enough for plain FileNew.
 
-After that landed, InitInstance returned **TRUE**. Progress.
+After that landed, InitInstance got past compound-file create. Progress.
 
-## The window that almost was
+## The window that almost wasn't
 
 Verbose wine traces then showed:
 
@@ -94,30 +90,37 @@ StgCreateDocfile
 
 …and a storm of `winsplit.cpp:254` / `winstr.cpp:57` asserts. Each failed
 splitter `CreateView` path ends in MFC **`PostQuitMessage`**. Honoring those
-WM_QUITs killed the message loop before the managed host ever got
-`view-open`, so the pc Wine window stayed a 0×0 minimized boot chrome and
-then vanished when `DestroyWindow(main)` set `quit_flag`.
+WM_QUITs killed the message loop; even after making `PostQuitMessage` a
+soft no-op, **`DestroyWindow(main)`** and then **WinMain returning FALSE**
+still tore the session down.
 
-![After teardown — no Comic Chat frame, just the desktop](assets/comic-chat-wine/after-teardown.png)
-
-Comic Chat’s own `CSplitChatV::CreateStatic` makes this worse: it is not
-virtual on the MFC base, they override it anyway, and they set
+Comic Chat’s own `CSplitChatV::CreateStatic` makes the splitter race worse:
+it is not virtual on the MFC base, they override it anyway, and they set
 `m_bViewsCreated = TRUE` **immediately** after `CreateStatic` — before any
 `CreateView`. Any `WM_SIZE` / `RecalcLayout` in that window races empty
 panes. On real Windows the message timing happens to win; under Wine
-Assembly’s synchronous create path, it loses.
+Assembly’s synchronous create path, it loses — and `InitInstance` returns
+FALSE.
 
-## What we shipped in the PR
+The last tell: EIP hit 0 **without** `ExitProcess`. Debug CRT returned from
+`WinMain` and the PE entry stub fell off. The host run loop treated that as
+a clean exit and closed the just-adopted pc window. Soft-hold: if any
+top-level guest window is still visible when EIP hits 0, park on a
+`CACA0029` yield thunk instead of tearing down. Titlebar × still posts
+`WM_CLOSE`, which the park loop honors.
+
+![Desktop with Comic Chat still open](assets/comic-chat-wine/desktop.png)
+
+## What we shipped
 
 - `vendor/wine-demos/comic-chat/` + catalog entry (Wine → Internet → Comic Chat)
-- Wine Assembly patches for the ladder above, including the minimal `IStorage`
-  and a `PostQuitMessage` soft no-op (real exit still goes through
-  `WM_CLOSE` / `DestroyWindow` on `main_hwnd`)
+- Wine Assembly patches: `IsBadStringPtr`, assert auto-Ignore, WSA 1.1,
+  font/OLE soft stubs, minimal `IStorage`, `PostQuitMessage` no-op,
+  post-show `DestroyWindow(main)` ignore, and EIP=0 soft-hold / exit park
 
-What we have **not** shipped: a painted Comic Chat UI. The next cut is making
-the nested `CSplitterWnd::CreateView` path succeed (or stop treating
-failed-frame `DestroyWindow` as app exit before a successful client create),
-then capturing a real frame.
+What we have **not** shipped: working comic panes / IRC. The next cut is
+making nested `CSplitterWnd::CreateView` succeed so `CPageView` /
+`CMemberList` / `CSayWnd` actually mount.
 
 ## Lessons
 
@@ -129,9 +132,11 @@ then capturing a real frame.
 3. **Host visibility ≠ guest `ShowWindow`.** Managed Wine keeps the primary
    hidden until `view-open`. If the guest quits first, you get a 0×0 ghost
    and a “couldn’t start” dialog, not a useful screenshot.
-4. **App bugs that “never fire” on Windows will fire here.** Synchronous
+4. **`ExitProcess` is not the only exit.** WinMain returning FALSE leaves
+   EIP at 0 with no API call — soft-hold on a visible top-level window, or
+   you will keep “fixing” the wrong seam.
+5. **App bugs that “never fire” on Windows will fire here.** Synchronous
    `WM_SIZE` during `CreateWindow` is a classic emulator tell.
 
 PuTTY taught us dialogs and winsock. Comic Chat is teaching us MFC documents,
-OLE storage, and splitters — and we are one honest pane create away from a
-cartoon IRC client on the desktop.
+OLE storage, and splitters — and we finally have a frame to paint into.

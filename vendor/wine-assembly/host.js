@@ -118,9 +118,11 @@ class WineAssembly {
       }
     };
     h.log_i32 = (val) => {
-      if (self.verbose) {
-        console.log('[wine-asm] i32:', '0x' + (val >>> 0).toString(16));
-        self.logToUI('[wine-asm] i32: 0x' + (val >>> 0).toString(16));
+      const v = val >>> 0;
+      // Always surface ExitProcess-park marker (Comic Chat bring-up).
+      if (v === 0xE2170029 || self.verbose) {
+        console.log('[wine-asm] i32:', '0x' + v.toString(16));
+        self.logToUI('[wine-asm] i32: 0x' + v.toString(16));
       }
     };
     // Browser-only Open/Save common-dialog hooks. has_dom returns 1 so
@@ -878,6 +880,27 @@ class WineAssembly {
           }
         }
         if (!self.instance.exports.get_eip() && !self.instance.exports.get_yield_reason()) {
+          // Comic Chat (debug MFC): InitInstance returns FALSE after ShowWindow
+          // when splitter CreateView fails — WinMain returns without ExitProcess,
+          // so EIP hits 0. Park on the soft-exit thunk so the painted window stays.
+          const parkFn = self.instance.exports.get_exit_park_thunk;
+          const park = parkFn ? (parkFn() >>> 0) : 0;
+          // Prefer a live top-level guest window over the WAT flag: MessageBox /
+          // dialog traffic can leave show_window_activated unset even after
+          // ShowWindow(main) painted (Comic Chat).
+          const wins = self.renderer && self.renderer.windows
+            ? Object.values(self.renderer.windows) : [];
+          const hasVisibleTop = wins.some(
+            (w) => w && w.visible && !w.isChild && w.w > 0 && w.h > 0);
+          if (hasVisibleTop && park && self.instance.exports.set_eip) {
+            if (!self._softHoldLogged) {
+              self._softHoldLogged = true;
+              console.log('[wine] soft-hold after guest return — parking');
+            }
+            self.instance.exports.set_eip(park);
+            if (self.running) { setTimeout(step, 0); }
+            return;
+          }
           self.logToUI('--- Program exited ---');
           self.running = false;
           if (self.renderer && self._multiApp) {

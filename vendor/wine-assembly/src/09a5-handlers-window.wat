@@ -804,7 +804,7 @@
 
   ;; 71: ShowWindow
   (func $handle_ShowWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $packed i32) (local $wndproc i32) (local $client_size i32)
+    (local $packed i32) (local $wndproc i32) (local $client_size i32) (local $first_show i32)
     ;; WM_SHOWWINDOW(fShow=wParam, status=lParam=0 for ShowWindow API) before
     ;; the host toggles visibility, so wndprocs can observe the transition.
     (drop (call $post_queue_push
@@ -858,22 +858,33 @@
       (then
         (call $wnd_max_set (local.get $arg0) (i32.const 1))
         (global.set $pending_wm_size (local.get $client_size))))
-    ;; First ShowWindow on main_hwnd (non-hide) drives the synchronous activation
-    ;; chain: WM_ACTIVATEAPP → WM_ACTIVATE → WM_SETFOCUS. WM_SIZE (from
-    ;; pending_wm_size) is delivered later by GetMessageA's drain.
-    (if (i32.and (i32.and (i32.ne (local.get $arg1) (i32.const 0))
-                          (i32.eq (local.get $arg0) (global.get $main_hwnd)))
-                 (i32.eqz (global.get $show_window_activated)))
+    ;; First ShowWindow on a top-level (non-hide): mark activated. Do not
+    ;; require arg0==main_hwnd — dialog traffic can retarget main_hwnd before
+    ;; the frame's ShowWindow runs (Comic Chat), which left the flag at 0 and
+    ;; let WinMain's return tear down the session. Activation chain below
+    ;; still keys off main_hwnd.
+    (if (i32.and (i32.ne (local.get $arg1) (i32.const 0))
+                 (i32.eqz (i32.and (call $wnd_get_style (local.get $arg0))
+                                  (i32.const 0x40000000))))
       (then
-        (local.set $wndproc (call $wnd_table_get (global.get $main_hwnd)))
-        (if (i32.and (i32.ne (local.get $wndproc) (i32.const 0))
-                     (i32.lt_u (local.get $wndproc) (i32.const 0xFFFF0000)))
+        (if (i32.eqz (global.get $show_window_activated))
           (then
             (global.set $show_window_activated (i32.const 1))
             ;; Cancel any pre-show quit (MFC DestroyWindow/PostQuit during
             ;; failed splitter CreateView). Real close arms user_close_requested.
             (if (i32.eqz (global.get $user_close_requested))
-              (then (global.set $quit_flag (i32.const 0))))
+              (then (global.set $quit_flag (i32.const 0))))))
+        (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
+          (then (local.set $first_show (i32.const 1))))))
+    ;; Drive the synchronous activation chain: WM_ACTIVATEAPP → WM_ACTIVATE →
+    ;; WM_SETFOCUS. WM_SIZE (from pending_wm_size) is delivered later by
+    ;; GetMessageA's drain. Only on the first show of main_hwnd, with a guest wndproc.
+    (if (local.get $first_show)
+      (then
+        (local.set $wndproc (call $wnd_table_get (global.get $main_hwnd)))
+        (if (i32.and (i32.ne (local.get $wndproc) (i32.const 0))
+                     (i32.lt_u (local.get $wndproc) (i32.const 0xFFFF0000)))
+          (then
             ;; Save ShowWindow's return address; pop ShowWindow frame (ret + 2 args = 12).
             (local.set $packed (call $gl32 (global.get $esp)))
             (global.set $esp (i32.add (global.get $esp) (i32.const 12)))

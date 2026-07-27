@@ -236,6 +236,13 @@ next launch with no rebuild.
   `src/01-header.wat`, `src/08-pe-loader.wat`, `src/09a-handlers.wat`,
   `src/09a5-handlers-window.wat`, `src/09b-dispatch.wat`.
 
+- **`zzzzzzzzzz-soft-hold-eip0.patch`** (Comic Chat) — when the guest run
+  loop sees `eip==0` but a top-level window is still visible, park on
+  `CACA0029` instead of treating WinMain's return as process exit. Also
+  sets `show_window_activated` on any top-level `ShowWindow` (not only
+  `main_hwnd`). Touches `host.js`, `src/13-exports.wat`,
+  `src/09a5-handlers-window.wat`, `src/09a-handlers.wat`.
+
 
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`

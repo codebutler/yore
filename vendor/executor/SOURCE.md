@@ -32,6 +32,7 @@ so the desktop boots from nothing.
 | `pc_vfs/mactcp_bridge.cpp` | the MacTCP `.IPP` networking veneer (#711); copied into `src/wind/` + registered by `pc_vfs/integrate.py` (see below). (The `/mac` FILE bridge that used to live beside it is retired — `/mac`/`/ext` are VFSFS mounts made by the worker host now; see "The `/mac` live sync-VFS volumes" below) |
 | `apps/TeachText.bin` | Apple's System 6 TeachText 1.2 (APPL/ttxt) in MacBinary form — a default Mac app the Executor hub seeds into `/Home/Library/Mac` next to the Browser. Extracted from `vendor/minivmac/System-6.0.8.dsk` (already vendored): strip the 84-byte DiskCopy 4.2 header (`dd bs=1 skip=84`), `hmount` the HFS image, `hcopy -m ":TeachText"` (hfsutils). Same Apple system-software provenance as the disk image itself |
 | `apps/Flynn.bin` | [Flynn](https://github.com/ecliptik/flynn) v1.10.2 (APPL/FLYN) — a Telnet/Finger client for classic 68k Macs, the showcase app for the MacTCP `.IPP` veneer (#711). ISC — see `apps/Flynn.LICENSE`. Extracted from the upstream release disk (`Flynn-1.10.2.dsk`): `hmount` + `hcopy -m ":Flynn"` (hfsutils). Re-extract from a newer release the same way; bump the seed only when the binary changes |
+| `appearance/` | Upstream `--appearance mac\|windows` resource packs (`mac.rsrc` / `windows.rsrc` + AppleDouble `.ad` sidecars). Not in the cmrc extract set — seeded into each instance System Folder by `executor-worker.ts` so the hub Settings appearance toggle works. See `appearance/README.md`. |
 
 ## What the patches do (the actual wasm port)
 

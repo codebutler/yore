@@ -391,6 +391,12 @@ next launch with no rebuild.
   stub, so IRC `322` rooms never appeared and Join had nothing to select.
   Touches `src/09c3-controls.wat`. Host.js selects `#lobby` and posts Join.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-listview-sendmessage.patch`** (Comic Chat) —
+  Guest `SendMessageA(LVM_*)` for class-18 controls bypasses MFC AfxWndProc
+  (same pattern as TreeView’s `0x1100` intercept). Without this, only host.js
+  `ex.send_message` reached WAT ListView — Comic Chat’s own IRC 322 inserts
+  never did. Touches `src/09a5-handlers-window.wat`.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzz-force-end-dialog.patch`** (Comic Chat) —
   export `force_end_dialog` so host can finish Connect when synthetic
   `WM_COMMAND(IDOK)` returns 0 from the MFC dlgproc under soft-hold.

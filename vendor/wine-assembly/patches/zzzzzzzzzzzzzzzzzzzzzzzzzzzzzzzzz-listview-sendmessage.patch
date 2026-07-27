@@ -1,0 +1,22 @@
+--- a/vendor/wine-assembly/src/09a5-handlers-window.wat
++++ b/vendor/wine-assembly/src/09a5-handlers-window.wat
+@@ -1767,6 +1767,19 @@
+           (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
+         (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+         (return)))
++    ;; Intercept ListView LVM_* (0x1000-0x10FF) for SysListView32 (class 18).
++    ;; Comic Chat MFC-subclasses the Chat Room List; without this, guest
++    ;; SendMessageA hits AfxWndProc and IRC 322 never becomes a list row.
++    ;; (host.js ex.send_message already routes via $wnd_send_message.)
++    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x1000))
++                 (i32.le_u (local.get $arg1) (i32.const 0x10FF)))
++      (then
++        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 18))
++          (then
++            (global.set $eax (call $listview_wndproc
++              (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
++            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
++            (return)))))
+     ;; Paint for WAT-owned controls is rendered by our native control path.
+     ;; Do not enter an app-installed subclass proc just to chain back to the
+     ;; default marker; some NSIS treeview paints unwind with a corrupted frame.

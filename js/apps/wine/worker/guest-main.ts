@@ -555,6 +555,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
               Date.now() - finishT0,
             );
           }
+          } // eipLooksGuest drain
         }
         reparksAfterSpeechPrivmsg = false;
         console.log(

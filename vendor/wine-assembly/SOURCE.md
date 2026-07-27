@@ -384,6 +384,13 @@ next launch with no rebuild.
   to `handle_fallback("<ord>")` and crashed post-Connect. Touches
   `src/09b-dispatch.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-listview-items.patch`** (Comic Chat) —
+  Real minimal `SysListView32`: `LVM_INSERTITEMA` / `GETITEMCOUNT` /
+  `DELETEALLITEMS` / `SETITEMSTATE` / `GETNEXTITEM` / `GETITEMTEXTA` plus
+  paint + click/dblclick `WM_NOTIFY`. Comic Chat's Chat Room List was a paint
+  stub, so IRC `322` rooms never appeared and Join had nothing to select.
+  Touches `src/09c3-controls.wat`. Host.js selects `#lobby` and posts Join.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzz-force-end-dialog.patch`** (Comic Chat) —
   export `force_end_dialog` so host can finish Connect when synthetic
   `WM_COMMAND(IDOK)` returns 0 from the MFC dlgproc under soft-hold.

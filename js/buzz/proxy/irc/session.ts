@@ -51,7 +51,6 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   let release: (() => void) | null = null;
 
   const write = (cmd: string, params: string[] = [], prefix = SERVER) => {
-    dbg("→", cmd, params.join(" "));
     surface.write(encodeIrcLine(cmd, params, prefix));
   };
   const numeric = (code: string, params: string[]) => {

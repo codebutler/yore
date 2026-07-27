@@ -1,0 +1,468 @@
+diff --git a/vendor/wine-assembly/src/09c3-controls.wat b/vendor/wine-assembly/src/09c3-controls.wat
+index 7b1c93d3..98a06d40 100644
+--- a/vendor/wine-assembly/src/09c3-controls.wat
++++ b/vendor/wine-assembly/src/09c3-controls.wat
+@@ -2983,40 +2983,444 @@
+ 
+   ;; ---- ListView WndProc ----
+   ;;
+-  ;; Minimal SysListView32 shell. Win98 common controls create a real child
+-  ;; HWND even when a wizard page uses it as an optional details pane. Keeping
+-  ;; this as a WAT control gives it correct clipping, erase, and paint order
+-  ;; without JS special-casing.
++  ;; Minimal SysListView32 for Comic Chat's Chat Room List (and other
++  ;; report/list panes). Stores item text like ListBox; honors the LVM_*
++  ;; messages Comic Chat uses after IRC 322 LIST replies.
++  ;;
++  ;; ListViewState (44 bytes):
++  ;;   +0   items_buf_ptr   NUL-separated item texts
++  ;;   +4   items_used
++  ;;   +8   items_cap
++  ;;   +12  count
++  ;;   +16  cur_sel         (-1 = none)
++  ;;   +20  top_index
++  ;;   +24  ctrl_id
++  ;;   +28  lparam_buf      u32[] parallel item lParam
++  ;;   +32  lparam_cap
++  ;;   +36  state_buf       u32[] parallel LVIS_* bits
++  ;;   +40  state_cap
+   (func $listview_wndproc (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32) (result i32)
+     (local $hdc i32) (local $sz i32) (local $w i32) (local $h i32)
+-    ;; WM_CREATE / WM_DESTROY
+-    (if (i32.or (i32.eq (local.get $msg) (i32.const 0x0001))
+-                (i32.eq (local.get $msg) (i32.const 0x0002)))
+-      (then (return (i32.const 0))))
++    (local $state i32) (local $sw i32) (local $cs_w i32)
++    (local $items_w i32) (local $used i32) (local $cap i32)
++    (local $count i32) (local $idx i32) (local $i i32) (local $p i32)
++    (local $src_g i32) (local $src_w i32) (local $slen i32)
++    (local $need i32) (local $new_buf i32) (local $new_w i32)
++    (local $lv_w i32) (local $mask i32) (local $sel i32)
++    (local $top i32) (local $visible i32) (local $row i32)
++    (local $row_y i32) (local $row_h i32) (local $brush i32)
++    (local $parent i32) (local $notif i32) (local $flags i32)
++    (local $st_mask i32) (local $st_val i32) (local $old_st i32)
++
++    (local.set $state (call $wnd_get_state_ptr (local.get $hwnd)))
++
++    ;; ---------- WM_CREATE (0x0001) ----------
++    (if (i32.eq (local.get $msg) (i32.const 0x0001))
++      (then
++        (local.set $cs_w (call $g2w (local.get $lParam)))
++        (local.set $state (call $heap_alloc (i32.const 44)))
++        (local.set $sw (call $g2w (local.get $state)))
++        (i32.store        (local.get $sw) (i32.const 0))
++        (i32.store offset=4  (local.get $sw) (i32.const 0))
++        (i32.store offset=8  (local.get $sw) (i32.const 0))
++        (i32.store offset=12 (local.get $sw) (i32.const 0))
++        (i32.store offset=16 (local.get $sw) (i32.const -1))
++        (i32.store offset=20 (local.get $sw) (i32.const 0))
++        (i32.store offset=24 (local.get $sw) (i32.load offset=8 (local.get $cs_w)))
++        (i32.store offset=28 (local.get $sw) (i32.const 0))
++        (i32.store offset=32 (local.get $sw) (i32.const 0))
++        (i32.store offset=36 (local.get $sw) (i32.const 0))
++        (i32.store offset=40 (local.get $sw) (i32.const 0))
++        (call $wnd_set_state_ptr (local.get $hwnd) (local.get $state))
++        (return (i32.const 0))))
++
++    ;; ---------- WM_DESTROY (0x0002) ----------
++    (if (i32.eq (local.get $msg) (i32.const 0x0002))
++      (then
++        (if (local.get $state)
++          (then
++            (local.set $sw (call $g2w (local.get $state)))
++            (call $heap_free (i32.load (local.get $sw)))
++            (call $heap_free (i32.load offset=28 (local.get $sw)))
++            (call $heap_free (i32.load offset=36 (local.get $sw)))
++            (call $heap_free (local.get $state))
++            (call $wnd_set_state_ptr (local.get $hwnd) (i32.const 0))))
++        (return (i32.const 0))))
++
+     ;; WM_ERASEBKGND
+     (if (i32.eq (local.get $msg) (i32.const 0x0014))
+       (then (return (call $host_erase_background (local.get $hwnd) (i32.const 0)))))
+-    ;; WM_PAINT
++
++    (if (i32.eqz (local.get $state)) (then (return (i32.const 0))))
++    (local.set $sw (call $g2w (local.get $state)))
++
++    ;; ---------- LVM_GETITEMCOUNT (0x1004) ----------
++    (if (i32.eq (local.get $msg) (i32.const 0x1004))
++      (then (return (i32.load offset=12 (local.get $sw)))))
++
++    ;; ---------- LVM_DELETEALLITEMS (0x1009) ----------
++    (if (i32.eq (local.get $msg) (i32.const 0x1009))
++      (then
++        (i32.store offset=4  (local.get $sw) (i32.const 0))
++        (i32.store offset=12 (local.get $sw) (i32.const 0))
++        (i32.store offset=16 (local.get $sw) (i32.const -1))
++        (i32.store offset=20 (local.get $sw) (i32.const 0))
++        (call $invalidate_hwnd (local.get $hwnd))
++        (return (i32.const 1))))
++
++    ;; ---------- LVM_INSERTCOLUMNA (0x1019) / W (0x101A) — accept ----------
++    (if (i32.or (i32.eq (local.get $msg) (i32.const 0x1019))
++                (i32.eq (local.get $msg) (i32.const 0x101A)))
++      (then (return (local.get $wParam))))
++
++    ;; ---------- LVM_SETCOLUMNWIDTH (0x101E) ----------
++    (if (i32.eq (local.get $msg) (i32.const 0x101E))
++      (then (return (i32.const 1))))
++
++    ;; ---------- LVM_SETIMAGELIST (0x1003) ----------
++    (if (i32.eq (local.get $msg) (i32.const 0x1003))
++      (then (return (i32.const 0))))
++
++    ;; ---------- LVM_INSERTITEMA (0x1007) ----------
++    ;; lParam → LVITEMA*. Append text when LVIF_TEXT; ignore iItem order
++    ;; (Comic Chat / report lists insert at count). Returns new index.
++    (if (i32.eq (local.get $msg) (i32.const 0x1007))
++      (then
++        (if (i32.eqz (local.get $lParam)) (then (return (i32.const -1))))
++        (local.set $lv_w (call $g2w (local.get $lParam)))
++        (local.set $mask (i32.load (local.get $lv_w)))
++        (local.set $src_g (i32.const 0))
++        (if (i32.and (local.get $mask) (i32.const 0x0001)) ;; LVIF_TEXT
++          (then
++            (local.set $src_g (i32.load offset=20 (local.get $lv_w)))
++            ;; LPSTR_TEXTCALLBACKA == -1
++            (if (i32.eq (local.get $src_g) (i32.const -1))
++              (then (local.set $src_g (i32.const 0))))))
++        (local.set $slen (i32.const 0))
++        (local.set $src_w (i32.const 0))
++        (if (local.get $src_g)
++          (then
++            (local.set $src_w (call $g2w (local.get $src_g)))
++            (local.set $slen (call $strlen (local.get $src_w)))))
++        (local.set $used (i32.load offset=4 (local.get $sw)))
++        (local.set $cap  (i32.load offset=8 (local.get $sw)))
++        (local.set $need (i32.add (local.get $used) (i32.add (local.get $slen) (i32.const 1))))
++        (if (i32.gt_u (local.get $need) (local.get $cap))
++          (then
++            (local.set $cap (i32.mul (local.get $need) (i32.const 2)))
++            (if (i32.lt_u (local.get $cap) (i32.const 256))
++              (then (local.set $cap (i32.const 256))))
++            (local.set $new_buf (call $heap_alloc (local.get $cap)))
++            (local.set $new_w (call $g2w (local.get $new_buf)))
++            (if (local.get $used)
++              (then (call $memcpy (local.get $new_w)
++                                  (call $g2w (i32.load (local.get $sw)))
++                                  (local.get $used))))
++            (call $heap_free (i32.load (local.get $sw)))
++            (i32.store       (local.get $sw) (local.get $new_buf))
++            (i32.store offset=8 (local.get $sw) (local.get $cap))))
++        (local.set $items_w (call $g2w (i32.load (local.get $sw))))
++        (if (local.get $src_w)
++          (then (call $memcpy (i32.add (local.get $items_w) (local.get $used))
++                              (local.get $src_w) (local.get $slen))))
++        (i32.store8 (i32.add (i32.add (local.get $items_w) (local.get $used)) (local.get $slen))
++                    (i32.const 0))
++        (local.set $count (i32.load offset=12 (local.get $sw)))
++        (i32.store offset=4  (local.get $sw)
++          (i32.add (local.get $used) (i32.add (local.get $slen) (i32.const 1))))
++        (i32.store offset=12 (local.get $sw) (i32.add (local.get $count) (i32.const 1)))
++        ;; Grow lParam + state arrays
++        (local.set $cap (i32.load offset=32 (local.get $sw)))
++        (if (i32.ge_u (local.get $count) (local.get $cap))
++          (then
++            (local.set $cap (i32.mul (i32.add (local.get $count) (i32.const 1)) (i32.const 2)))
++            (if (i32.lt_u (local.get $cap) (i32.const 16))
++              (then (local.set $cap (i32.const 16))))
++            (local.set $new_buf (call $heap_alloc (i32.mul (local.get $cap) (i32.const 4))))
++            (local.set $new_w (call $g2w (local.get $new_buf)))
++            (if (local.get $count)
++              (then (call $memcpy (local.get $new_w)
++                                  (call $g2w (i32.load offset=28 (local.get $sw)))
++                                  (i32.mul (local.get $count) (i32.const 4)))))
++            (call $heap_free (i32.load offset=28 (local.get $sw)))
++            (i32.store offset=28 (local.get $sw) (local.get $new_buf))
++            (i32.store offset=32 (local.get $sw) (local.get $cap))
++            (local.set $new_buf (call $heap_alloc (i32.mul (local.get $cap) (i32.const 4))))
++            (local.set $new_w (call $g2w (local.get $new_buf)))
++            (if (local.get $count)
++              (then (call $memcpy (local.get $new_w)
++                                  (call $g2w (i32.load offset=36 (local.get $sw)))
++                                  (i32.mul (local.get $count) (i32.const 4)))))
++            (call $heap_free (i32.load offset=36 (local.get $sw)))
++            (i32.store offset=36 (local.get $sw) (local.get $new_buf))
++            (i32.store offset=40 (local.get $sw) (local.get $cap))))
++        (i32.store
++          (i32.add (call $g2w (i32.load offset=28 (local.get $sw)))
++                   (i32.mul (local.get $count) (i32.const 4)))
++          (select (i32.load offset=32 (local.get $lv_w)) (i32.const 0)
++                  (i32.and (local.get $mask) (i32.const 0x0004)))) ;; LVIF_PARAM
++        (local.set $st_val (i32.const 0))
++        (if (i32.and (local.get $mask) (i32.const 0x0008)) ;; LVIF_STATE
++          (then
++            (local.set $st_mask (i32.load offset=16 (local.get $lv_w)))
++            (local.set $st_val (i32.and (i32.load offset=12 (local.get $lv_w))
++                                       (local.get $st_mask)))))
++        (i32.store
++          (i32.add (call $g2w (i32.load offset=36 (local.get $sw)))
++                   (i32.mul (local.get $count) (i32.const 4)))
++          (local.get $st_val))
++        ;; Auto-select first inserted item so Join has a selection.
++        (if (i32.eqz (local.get $count))
++          (then
++            (i32.store offset=16 (local.get $sw) (i32.const 0))
++            (i32.store (call $g2w (i32.load offset=36 (local.get $sw)))
++              (i32.or (local.get $st_val) (i32.const 0x0003))))) ;; FOCUSED|SELECTED
++        (call $invalidate_hwnd (local.get $hwnd))
++        (return (local.get $count))))
++
++    ;; ---------- LVM_SETITEMSTATE (0x102B) ----------
++    ;; wParam=iItem (-1 = all), lParam→LVITEM with state/stateMask
++    (if (i32.eq (local.get $msg) (i32.const 0x102B))
++      (then
++        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
++        (local.set $lv_w (call $g2w (local.get $lParam)))
++        (local.set $st_val (i32.load offset=12 (local.get $lv_w)))
++        (local.set $st_mask (i32.load offset=16 (local.get $lv_w)))
++        (local.set $count (i32.load offset=12 (local.get $sw)))
++        (if (i32.eqz (i32.load offset=36 (local.get $sw))) (then (return (i32.const 0))))
++        (local.set $idx (local.get $wParam))
++        (if (i32.eq (local.get $idx) (i32.const -1))
++          (then
++            (local.set $i (i32.const 0))
++            (block $all_done (loop $all
++              (br_if $all_done (i32.ge_u (local.get $i) (local.get $count)))
++              (local.set $p (i32.add (call $g2w (i32.load offset=36 (local.get $sw)))
++                                     (i32.mul (local.get $i) (i32.const 4))))
++              (local.set $old_st (i32.load (local.get $p)))
++              (i32.store (local.get $p)
++                (i32.or (i32.and (local.get $old_st) (i32.xor (local.get $st_mask) (i32.const -1)))
++                        (i32.and (local.get $st_val) (local.get $st_mask))))
++              (local.set $i (i32.add (local.get $i) (i32.const 1)))
++              (br $all)))
++            (call $invalidate_hwnd (local.get $hwnd))
++            (return (i32.const 1))))
++        (if (i32.or (i32.lt_s (local.get $idx) (i32.const 0))
++                    (i32.ge_s (local.get $idx) (local.get $count)))
++          (then (return (i32.const 0))))
++        (local.set $p (i32.add (call $g2w (i32.load offset=36 (local.get $sw)))
++                               (i32.mul (local.get $idx) (i32.const 4))))
++        (local.set $old_st (i32.load (local.get $p)))
++        (i32.store (local.get $p)
++          (i32.or (i32.and (local.get $old_st) (i32.xor (local.get $st_mask) (i32.const -1)))
++                  (i32.and (local.get $st_val) (local.get $st_mask))))
++        ;; Keep cur_sel in sync when SELECTED bit changes.
++        (if (i32.and (local.get $st_mask) (i32.const 0x0002))
++          (then
++            (if (i32.and (local.get $st_val) (i32.const 0x0002))
++              (then (i32.store offset=16 (local.get $sw) (local.get $idx)))
++              (else (if (i32.eq (i32.load offset=16 (local.get $sw)) (local.get $idx))
++                      (then (i32.store offset=16 (local.get $sw) (i32.const -1))))))))
++        (call $invalidate_hwnd (local.get $hwnd))
++        (return (i32.const 1))))
++
++    ;; ---------- LVM_GETITEMSTATE (0x102C) ----------
++    (if (i32.eq (local.get $msg) (i32.const 0x102C))
++      (then
++        (local.set $idx (local.get $wParam))
++        (local.set $count (i32.load offset=12 (local.get $sw)))
++        (if (i32.or (i32.lt_s (local.get $idx) (i32.const 0))
++                    (i32.ge_s (local.get $idx) (local.get $count)))
++          (then (return (i32.const 0))))
++        (if (i32.eqz (i32.load offset=36 (local.get $sw))) (then (return (i32.const 0))))
++        (return (i32.and
++          (i32.load (i32.add (call $g2w (i32.load offset=36 (local.get $sw)))
++                             (i32.mul (local.get $idx) (i32.const 4))))
++          (local.get $lParam)))))
++
++    ;; ---------- LVM_GETNEXTITEM (0x100C) ----------
++    ;; wParam = start (-1), lParam = LVNI_* flags. Returns index or -1.
++    (if (i32.eq (local.get $msg) (i32.const 0x100C))
++      (then
++        (local.set $flags (local.get $lParam))
++        (local.set $count (i32.load offset=12 (local.get $sw)))
++        (local.set $idx (i32.add (local.get $wParam) (i32.const 1)))
++        (if (i32.lt_s (local.get $idx) (i32.const 0))
++          (then (local.set $idx (i32.const 0))))
++        (block $found (loop $scan
++          (br_if $found (i32.ge_s (local.get $idx) (local.get $count)))
++          (local.set $st_val (i32.const 0))
++          (if (i32.load offset=36 (local.get $sw))
++            (then (local.set $st_val
++              (i32.load (i32.add (call $g2w (i32.load offset=36 (local.get $sw)))
++                                 (i32.mul (local.get $idx) (i32.const 4)))))))
++          ;; LVNI_SELECTED=2, LVNI_FOCUSED=1; 0 = any
++          (if (i32.eqz (i32.and (local.get $flags) (i32.const 0x0003)))
++            (then (return (local.get $idx))))
++          (if (i32.and (local.get $flags) (i32.const 0x0002))
++            (then (if (i32.and (local.get $st_val) (i32.const 0x0002))
++                    (then (return (local.get $idx))))))
++          (if (i32.and (local.get $flags) (i32.const 0x0001))
++            (then (if (i32.and (local.get $st_val) (i32.const 0x0001))
++                    (then (return (local.get $idx))))))
++          ;; Also honor cur_sel when state bits weren't set
++          (if (i32.and
++                (i32.and (local.get $flags) (i32.const 0x0002))
++                (i32.eq (i32.load offset=16 (local.get $sw)) (local.get $idx)))
++            (then (return (local.get $idx))))
++          (local.set $idx (i32.add (local.get $idx) (i32.const 1)))
++          (br $scan)))
++        (return (i32.const -1))))
++
++    ;; ---------- LVM_GETITEMTEXTA (0x102D) ----------
++    ;; wParam=iItem, lParam→LVITEM with pszText/cchTextMax
++    (if (i32.eq (local.get $msg) (i32.const 0x102D))
++      (then
++        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
++        (local.set $idx (local.get $wParam))
++        (local.set $count (i32.load offset=12 (local.get $sw)))
++        (if (i32.or (i32.lt_s (local.get $idx) (i32.const 0))
++                    (i32.ge_s (local.get $idx) (local.get $count)))
++          (then (return (i32.const 0))))
++        (local.set $lv_w (call $g2w (local.get $lParam)))
++        (local.set $src_g (i32.load offset=20 (local.get $lv_w)))
++        (local.set $need (i32.load offset=24 (local.get $lv_w))) ;; cchTextMax
++        (if (i32.or (i32.eqz (local.get $src_g)) (i32.le_s (local.get $need) (i32.const 0)))
++          (then (return (i32.const 0))))
++        (local.set $items_w (call $g2w (i32.load (local.get $sw))))
++        (local.set $p (local.get $items_w))
++        (local.set $i (i32.const 0))
++        (block $at (loop $skip
++          (br_if $at (i32.eq (local.get $i) (local.get $idx)))
++          (local.set $p (i32.add (local.get $p)
++                          (i32.add (call $strlen (local.get $p)) (i32.const 1))))
++          (local.set $i (i32.add (local.get $i) (i32.const 1)))
++          (br $skip)))
++        (local.set $slen (call $strlen (local.get $p)))
++        (if (i32.ge_s (local.get $slen) (local.get $need))
++          (then (local.set $slen (i32.sub (local.get $need) (i32.const 1)))))
++        (if (i32.lt_s (local.get $slen) (i32.const 0))
++          (then (local.set $slen (i32.const 0))))
++        (call $memcpy (call $g2w (local.get $src_g)) (local.get $p) (local.get $slen))
++        (i32.store8 (i32.add (call $g2w (local.get $src_g)) (local.get $slen)) (i32.const 0))
++        (return (local.get $slen))))
++
++    ;; ---------- WM_LBUTTONDOWN / DBLCLK ----------
++    (if (i32.or (i32.eq (local.get $msg) (i32.const 0x0201))
++                (i32.eq (local.get $msg) (i32.const 0x0203)))
++      (then
++        (local.set $count (i32.load offset=12 (local.get $sw)))
++        (if (i32.eqz (local.get $count)) (then (return (i32.const 0))))
++        (local.set $row (i32.shr_u (i32.and (local.get $lParam) (i32.const 0xFFFF0000)) (i32.const 16)))
++        (local.set $row (i32.div_s (local.get $row) (i32.const 16)))
++        (local.set $row (i32.add (local.get $row) (i32.load offset=20 (local.get $sw))))
++        (if (i32.lt_s (local.get $row) (i32.const 0))
++          (then (local.set $row (i32.const 0))))
++        (if (i32.ge_s (local.get $row) (local.get $count))
++          (then (local.set $row (i32.sub (local.get $count) (i32.const 1)))))
++        (i32.store offset=16 (local.get $sw) (local.get $row))
++        ;; Clear SELECTED on all, set on row
++        (if (i32.load offset=36 (local.get $sw))
++          (then
++            (local.set $i (i32.const 0))
++            (block $clr (loop $cl
++              (br_if $clr (i32.ge_u (local.get $i) (local.get $count)))
++              (local.set $p (i32.add (call $g2w (i32.load offset=36 (local.get $sw)))
++                                     (i32.mul (local.get $i) (i32.const 4))))
++              (i32.store (local.get $p)
++                (i32.and (i32.load (local.get $p)) (i32.const 0xFFFFFFFC)))
++              (local.set $i (i32.add (local.get $i) (i32.const 1)))
++              (br $cl)))
++            (i32.store
++              (i32.add (call $g2w (i32.load offset=36 (local.get $sw)))
++                       (i32.mul (local.get $row) (i32.const 4)))
++              (i32.const 0x0003))))
++        (local.set $parent (call $wnd_get_parent (local.get $hwnd)))
++        (if (local.get $parent)
++          (then
++            ;; NM_CLICK=-2 / NM_DBLCLK=-3 via WM_NOTIFY
++            (local.set $notif (select (i32.const -3) (i32.const -2)
++                                      (i32.eq (local.get $msg) (i32.const 0x0203))))
++            (local.set $new_buf (call $heap_alloc (i32.const 12)))
++            (i32.store (call $g2w (local.get $new_buf)) (local.get $hwnd))
++            (i32.store offset=4 (call $g2w (local.get $new_buf))
++              (i32.load offset=24 (local.get $sw)))
++            (i32.store offset=8 (call $g2w (local.get $new_buf)) (local.get $notif))
++            (drop (call $post_queue_push
++              (local.get $parent) (i32.const 0x004E)
++              (i32.load offset=24 (local.get $sw)) (local.get $new_buf)))))
++        (call $invalidate_hwnd (local.get $hwnd))
++        (return (i32.const 0))))
++
++    ;; ---------- WM_PAINT ----------
+     (if (i32.eq (local.get $msg) (i32.const 0x000F))
+       (then
+         (local.set $hdc (i32.add (local.get $hwnd) (i32.const 0x40000)))
+         (local.set $sz (call $ctrl_get_wh_packed (local.get $hwnd)))
+         (local.set $w (i32.and (local.get $sz) (i32.const 0xFFFF)))
+         (local.set $h (i32.shr_u (local.get $sz) (i32.const 16)))
+-        (if (i32.and (i32.gt_s (local.get $w) (i32.const 0))
+-                     (i32.gt_s (local.get $h) (i32.const 0)))
++        (if (i32.or (i32.le_s (local.get $w) (i32.const 0))
++                    (i32.le_s (local.get $h) (i32.const 0)))
++          (then (return (i32.const 0))))
++        (drop (call $host_gdi_fill_rect (local.get $hdc)
++                (i32.const 0) (i32.const 0)
++                (local.get $w) (local.get $h)
++                (i32.const 0x30010)))
++        (if (i32.and (call $ctrl_get_ex_style (local.get $hwnd)) (i32.const 0x200))
+           (then
+-            (drop (call $host_gdi_fill_rect (local.get $hdc)
++            (drop (call $host_gdi_draw_edge (local.get $hdc)
+                     (i32.const 0) (i32.const 0)
+                     (local.get $w) (local.get $h)
+-                    (i32.const 0x30010)))
+-            (if (i32.and (call $ctrl_get_ex_style (local.get $hwnd)) (i32.const 0x200))
+-              (then
+-                (drop (call $host_gdi_draw_edge (local.get $hdc)
+-                        (i32.const 0) (i32.const 0)
+-                        (local.get $w) (local.get $h)
+-                        (i32.const 0x0A) (i32.const 0x0F)))))))
++                    (i32.const 0x0A) (i32.const 0x0F)))))
++        (local.set $count (i32.load offset=12 (local.get $sw)))
++        (if (i32.eqz (local.get $count)) (then (return (i32.const 0))))
++        (if (i32.eqz (i32.load (local.get $sw))) (then (return (i32.const 0))))
++        (local.set $row_h (i32.const 16))
++        (local.set $top (i32.load offset=20 (local.get $sw)))
++        (local.set $sel (i32.load offset=16 (local.get $sw)))
++        (local.set $visible (i32.div_u (i32.sub (local.get $h) (i32.const 4)) (local.get $row_h)))
++        (if (i32.eqz (local.get $visible)) (then (local.set $visible (i32.const 1))))
++        (local.set $items_w (call $g2w (i32.load (local.get $sw))))
++        (local.set $p (local.get $items_w))
++        (local.set $i (i32.const 0))
++        (block $skip_done (loop $skip
++          (br_if $skip_done (i32.ge_u (local.get $i) (local.get $top)))
++          (br_if $skip_done (i32.ge_u (local.get $i) (local.get $count)))
++          (local.set $p (i32.add (local.get $p)
++                          (i32.add (call $strlen (local.get $p)) (i32.const 1))))
++          (local.set $i (i32.add (local.get $i) (i32.const 1)))
++          (br $skip)))
++        (local.set $row (i32.const 0))
++        (block $rows_done (loop $rows
++          (br_if $rows_done (i32.ge_u (local.get $row) (local.get $visible)))
++          (local.set $idx (i32.add (local.get $top) (local.get $row)))
++          (br_if $rows_done (i32.ge_u (local.get $idx) (local.get $count)))
++          (local.set $row_y (i32.add (i32.const 2) (i32.mul (local.get $row) (local.get $row_h))))
++          (local.set $slen (call $strlen (local.get $p)))
++          (if (i32.eq (local.get $idx) (local.get $sel))
++            (then
++              (local.set $brush (call $host_gdi_create_solid_brush (i32.const 0x00800000)))
++              (drop (call $host_gdi_fill_rect (local.get $hdc)
++                      (i32.const 2) (local.get $row_y)
++                      (i32.sub (local.get $w) (i32.const 2))
++                      (i32.add (local.get $row_y) (local.get $row_h))
++                      (local.get $brush)))
++              (drop (call $host_gdi_delete_object (local.get $brush)))
++              (drop (call $host_gdi_set_text_color (local.get $hdc) (i32.const 0x00FFFFFF)))
++              (if (local.get $slen)
++                (then (drop (call $host_gdi_text_out (local.get $hdc)
++                              (i32.const 4) (i32.add (local.get $row_y) (i32.const 2))
++                              (local.get $p) (local.get $slen) (i32.const 0)))))
++              (drop (call $host_gdi_set_text_color (local.get $hdc) (i32.const 0x00000000))))
++            (else
++              (if (local.get $slen)
++                (then (drop (call $host_gdi_text_out (local.get $hdc)
++                              (i32.const 4) (i32.add (local.get $row_y) (i32.const 2))
++                              (local.get $p) (local.get $slen) (i32.const 0)))))))
++          (local.set $p (i32.add (local.get $p) (i32.add (local.get $slen) (i32.const 1))))
++          (local.set $row (i32.add (local.get $row) (i32.const 1)))
++          (br $rows)))
+         (return (i32.const 0))))
++
+     (i32.const 0))
+ 
+   ;; Case-insensitive memcmp of $n bytes at WASM-linear $a / $b. Returns 1

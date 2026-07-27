@@ -528,10 +528,17 @@ class WineAssembly {
                 console.log('[wine] ChatRoomList: sync LBUTTONDBLCLK', dbl);
               }
               for (const b of btnLabels) {
-                if (!/join|ok|enter|open/i.test(b.s) && b.id !== 1011 && b.id !== 1) continue;
+                // Comic Chat labels the enter-room control "&Go To" (id 1038).
+                if (!/join|ok|enter|open|go\s*to/i.test(b.s) && b.id !== 1011 && b.id !== 1 && b.id !== 1038) {
+                  continue;
+                }
                 if (ex.post_message_q) {
                   const pr = ex.post_message_q(hwnd >>> 0, 0x0111, b.id, b.hwnd) | 0;
                   console.log('[wine] ChatRoomList: posted click', b.id, JSON.stringify(b.s), pr);
+                }
+                if (ex.send_message) {
+                  const sr = ex.send_message(hwnd >>> 0, 0x0111, b.id, b.hwnd) | 0;
+                  console.log('[wine] ChatRoomList: sync click', b.id, JSON.stringify(b.s), sr);
                 }
               }
               setTimeout(() => {

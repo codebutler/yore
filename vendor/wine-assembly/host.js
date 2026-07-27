@@ -634,14 +634,11 @@ class WineAssembly {
                         if (!w || !(w.w > 0) || !(w.h > 0)) continue;
                         const cls = w.className || '';
                         if (!/AfxFrameOrView|SysListView|^EDIT$/i.test(cls)) continue;
-                        if (ex.post_message_q) {
-                          ex.post_message_q(hw, 0x000F, 0, 0); // WM_PAINT
-                        }
-                        if (ex.paint_flag_set_inv) {
-                          /* optional */
-                        } else if (ex.host_invalidate_hwnd) {
-                          // InvalidateRect-equivalent without WM_SIZE.
+                        // Flag update region + queue WM_PAINT (no WM_SIZE).
+                        if (ex.host_invalidate_hwnd) {
                           try { ex.host_invalidate_hwnd(hw); } catch (_) { /* ignore */ }
+                        } else if (ex.post_message_q) {
+                          ex.post_message_q(hw, 0x000F, 0, 0);
                         }
                       }
                       if (self.renderer && self.renderer.flushRepaint) {

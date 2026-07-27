@@ -3051,13 +3051,33 @@
     (if (i32.eq (local.get $msg) (i32.const 0x0014))
       (then (return (call $host_erase_background (local.get $hwnd) (i32.const 0)))))
 
-    (if (i32.eqz (local.get $state)) (then (return (i32.const 0))))
+    ;; Probe: host.js confirms the patched ListView is live (returns 'LV46').
+    (if (i32.eq (local.get $msg) (i32.const 0x10FE))
+      (then (return (i32.const 0x4C563436))))
+
+    ;; Lazy state — some dialog paths register SysListView32 in CONTROL_TABLE
+    ;; without a durable WM_CREATE state_ptr (same issue ProgressBar hit).
+    (if (i32.eqz (local.get $state))
+      (then
+        (local.set $state (call $heap_alloc (i32.const 44)))
+        (local.set $sw (call $g2w (local.get $state)))
+        (i32.store        (local.get $sw) (i32.const 0))
+        (i32.store offset=4  (local.get $sw) (i32.const 0))
+        (i32.store offset=8  (local.get $sw) (i32.const 0))
+        (i32.store offset=12 (local.get $sw) (i32.const 0))
+        (i32.store offset=16 (local.get $sw) (i32.const -1))
+        (i32.store offset=20 (local.get $sw) (i32.const 0))
+        (i32.store offset=24 (local.get $sw) (call $ctrl_table_get_id (local.get $hwnd)))
+        (i32.store offset=28 (local.get $sw) (i32.const 0))
+        (i32.store offset=32 (local.get $sw) (i32.const 0))
+        (i32.store offset=36 (local.get $sw) (i32.const 0))
+        (i32.store offset=40 (local.get $sw) (i32.const 0))
+        (call $wnd_set_state_ptr (local.get $hwnd) (local.get $state))))
     (local.set $sw (call $g2w (local.get $state)))
 
     ;; ---------- LVM_GETITEMCOUNT (0x1004) ----------
     (if (i32.eq (local.get $msg) (i32.const 0x1004))
       (then (return (i32.load offset=12 (local.get $sw)))))
-
     ;; ---------- LVM_DELETEALLITEMS (0x1009) ----------
     (if (i32.eq (local.get $msg) (i32.const 0x1009))
       (then

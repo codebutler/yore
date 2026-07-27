@@ -785,9 +785,11 @@ class WineAssembly {
                           console.log('[wine] ChatRoomList: re-paint err', eR && eR.message);
                         }
                       };
-                      setTimeout(() => paintPageViews('t1'), 4500);
-                      setTimeout(() => paintPageViews('t2'), 8000);
-                      setTimeout(() => paintPageViews('t3'), 12000);
+                      // After JOIN/353 + cooked self-say create panels (~6–8s).
+                      // Earlier paints hang the worker in OnDraw before say runs.
+                      setTimeout(() => paintPageViews('t1'), 10000);
+                      setTimeout(() => paintPageViews('t2'), 14000);
+                      setTimeout(() => paintPageViews('t3'), 18000);
                       if (self.renderer && self.renderer.flushRepaint) {
                         self.renderer.flushRepaint(true);
                       }

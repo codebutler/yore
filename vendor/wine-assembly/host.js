@@ -625,12 +625,25 @@ class WineAssembly {
                           touched.add(pane.hwnd >>> 0);
                         }
                       }
-                      // Geometry only — do NOT host_resize_commit / post WM_SIZE
-                      // here. Touched-pane WM_SIZE still re-enters RecalcLayout
-                      // under park and trips the not-responding watchdog.
-                      // PageView already paints once GetClientRect is non-zero
-                      // (see wine-clipbox after fill); HostBot PRIVMSG drives
-                      // further panel blits.
+                      // Geometry only for sizing — do NOT host_resize_commit /
+                      // post WM_SIZE (that re-enters RecalcLayout and hangs).
+                      // Post WM_PAINT to filled content views so PageView runs
+                      // OnDraw now that GetClientRect / CONTROL_GEOM are non-zero.
+                      for (const hw of touched) {
+                        const w = byHwnd[hw];
+                        if (!w || !(w.w > 0) || !(w.h > 0)) continue;
+                        const cls = w.className || '';
+                        if (!/AfxFrameOrView|SysListView|^EDIT$/i.test(cls)) continue;
+                        if (ex.post_message_q) {
+                          ex.post_message_q(hw, 0x000F, 0, 0); // WM_PAINT
+                        }
+                        if (ex.paint_flag_set_inv) {
+                          /* optional */
+                        } else if (ex.host_invalidate_hwnd) {
+                          // InvalidateRect-equivalent without WM_SIZE.
+                          try { ex.host_invalidate_hwnd(hw); } catch (_) { /* ignore */ }
+                        }
+                      }
                       if (self.renderer && self.renderer.flushRepaint) {
                         self.renderer.flushRepaint(true);
                       }

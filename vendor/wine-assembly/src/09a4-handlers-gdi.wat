@@ -311,13 +311,16 @@
   )
 
   ;; 175: SetMapMode(hdc, iMode) → previous mode.
-  ;; Soft MM_TEXT identity: we don't transform GDI coords yet, but Comic Chat
-  ;; (and MFC CDC) call this during view paint — crashing here tore down the
-  ;; session after CreateView finally succeeded.
+  ;; Host stores per-DC mode + default extents (MM_TWIPS → 1440 / ±96).
+  ;; Globals stay mirrored for Get*ExtEx callers that don't pass an hdc look-up.
   (func $handle_SetMapMode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $prev i32)
-    (local.set $prev (global.get $gdi_map_mode))
+    (local.set $prev (call $host_gdi_set_map_mode (local.get $arg0) (local.get $arg1)))
     (global.set $gdi_map_mode (local.get $arg1))
+    (global.set $gdi_window_ext_x (call $host_gdi_get_window_ext_x (local.get $arg0)))
+    (global.set $gdi_window_ext_y (call $host_gdi_get_window_ext_y (local.get $arg0)))
+    (global.set $gdi_viewport_ext_x (call $host_gdi_get_viewport_ext_x (local.get $arg0)))
+    (global.set $gdi_viewport_ext_y (call $host_gdi_get_viewport_ext_y (local.get $arg0)))
     (global.set $eax (local.get $prev))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
@@ -326,17 +329,20 @@
   (func $handle_SetWindowExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (local.get $arg3)
       (then
-        (call $gs32 (local.get $arg3) (global.get $gdi_window_ext_x))
-        (call $gs32 (i32.add (local.get $arg3) (i32.const 4)) (global.get $gdi_window_ext_y))))
+        (call $gs32 (local.get $arg3) (call $host_gdi_get_window_ext_x (local.get $arg0)))
+        (call $gs32 (i32.add (local.get $arg3) (i32.const 4))
+          (call $host_gdi_get_window_ext_y (local.get $arg0)))))
+    (drop (call $host_gdi_set_window_ext (local.get $arg0) (local.get $arg1) (local.get $arg2)))
     (global.set $gdi_window_ext_x (local.get $arg1))
     (global.set $gdi_window_ext_y (local.get $arg2))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
-  ;; 177: LPtoDP(hdc, lpPoints, nCount) → BOOL. Identity under MM_TEXT.
+  ;; 177: LPtoDP(hdc, lpPoints, nCount) → BOOL
   (func $handle_LPtoDP (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
+    (global.set $eax (call $host_gdi_lp_to_dp
+      (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 

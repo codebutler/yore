@@ -220,6 +220,17 @@
   (import "host" "gdi_set_window_org" (func $host_gdi_set_window_org (param i32 i32 i32) (result i32)))
   (import "host" "gdi_get_window_org_x" (func $host_gdi_get_window_org_x (param i32) (result i32)))
   (import "host" "gdi_get_window_org_y" (func $host_gdi_get_window_org_y (param i32) (result i32)))
+  ;; Map mode / extents / LP↔DP — Comic Chat PageView paints in MM_TWIPS.
+  (import "host" "gdi_set_map_mode" (func $host_gdi_set_map_mode (param i32 i32) (result i32)))
+  (import "host" "gdi_get_map_mode" (func $host_gdi_get_map_mode (param i32) (result i32)))
+  (import "host" "gdi_set_window_ext" (func $host_gdi_set_window_ext (param i32 i32 i32) (result i32)))
+  (import "host" "gdi_set_viewport_ext" (func $host_gdi_set_viewport_ext (param i32 i32 i32) (result i32)))
+  (import "host" "gdi_get_window_ext_x" (func $host_gdi_get_window_ext_x (param i32) (result i32)))
+  (import "host" "gdi_get_window_ext_y" (func $host_gdi_get_window_ext_y (param i32) (result i32)))
+  (import "host" "gdi_get_viewport_ext_x" (func $host_gdi_get_viewport_ext_x (param i32) (result i32)))
+  (import "host" "gdi_get_viewport_ext_y" (func $host_gdi_get_viewport_ext_y (param i32) (result i32)))
+  (import "host" "gdi_lp_to_dp" (func $host_gdi_lp_to_dp (param i32 i32 i32) (result i32)))
+  (import "host" "gdi_dp_to_lp" (func $host_gdi_dp_to_lp (param i32 i32 i32) (result i32)))
   (import "host" "gdi_text_out" (func $host_gdi_text_out (param i32 i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_text_out(hdc, x, y, textWasmAddr, nCount, isWide) → 1
   ;; When isWide=1 the buffer is UTF-16 LE (nCount = wchar count); otherwise ANSI bytes.
@@ -963,8 +974,8 @@
   (global $capture_hwnd (mut i32) (i32.const 0))      ;; hwnd that has mouse capture (SetCapture/ReleaseCapture)
   (global $cursor_count (mut i32) (i32.const 0))      ;; ShowCursor display count (>=0 = visible)
   (global $current_cursor (mut i32) (i32.const 0x67F00)) ;; HCURSOR last set by SetCursor (default IDC_ARROW)
-  ;; Soft GDI mapping state (MM_TEXT identity). Real anisotropic transform TBD;
-  ;; Comic Chat needs SetMapMode/ExtEx to not crash_unimplemented during paint.
+  ;; GDI mapping mirrors (synced from host per-DC state for Get*ExtEx).
+  ;; Real LP→DP lives in host-imports.js; Comic Chat PageView uses MM_TWIPS.
   (global $gdi_map_mode (mut i32) (i32.const 1))       ;; MM_TEXT
   (global $gdi_window_ext_x (mut i32) (i32.const 1))
   (global $gdi_window_ext_y (mut i32) (i32.const 1))

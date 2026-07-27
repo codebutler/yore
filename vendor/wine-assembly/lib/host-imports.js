@@ -1629,6 +1629,94 @@ function createHostImports(ctx) {
     return _cloneRgn(A);
   }
 
+  // GDI logical → device (per-DC map mode / extents / origins).
+  // MM_TWIPS (Comic Chat PageView): winExt=1440, vpExt=(96,-96) at 96 DPI.
+  function _lpToDp(dc, x, y) {
+    const wex = dc.winExtX || 1;
+    const wey = dc.winExtY || 1;
+    const vex = dc.vpExtX != null ? dc.vpExtX : 1;
+    const vey = dc.vpExtY != null ? dc.vpExtY : 1;
+    return {
+      x: Math.round(((x - (dc.winOrgX | 0)) * vex) / wex) + (dc.vpOrgX | 0),
+      y: Math.round(((y - (dc.winOrgY | 0)) * vey) / wey) + (dc.vpOrgY | 0),
+    };
+  }
+  function _dpToLp(dc, x, y) {
+    const wex = dc.winExtX || 1;
+    const wey = dc.winExtY || 1;
+    const vex = dc.vpExtX != null ? dc.vpExtX : 1;
+    const vey = dc.vpExtY != null ? dc.vpExtY : 1;
+    if (!vex || !vey) return { x, y };
+    return {
+      x: Math.round(((x - (dc.vpOrgX | 0)) * wex) / vex) + (dc.winOrgX | 0),
+      y: Math.round(((y - (dc.vpOrgY | 0)) * wey) / vey) + (dc.winOrgY | 0),
+    };
+  }
+  // Map a logical BitBlt/StretchBlt rect to positive device w/h.
+  // Comic Chat panels use height=-unitHeight under MM_TWIPS (Y-up).
+  function _logicalRectToDevice(hdc, x, y, w, h) {
+    const dc = _getDcState(hdc);
+    const p1 = _lpToDp(dc, x, y);
+    const p2 = _lpToDp(dc, x + w, y + h);
+    return {
+      x: Math.min(p1.x, p2.x),
+      y: Math.min(p1.y, p2.y),
+      w: Math.abs(p2.x - p1.x),
+      h: Math.abs(p2.y - p1.y),
+      flipX: p2.x < p1.x,
+      flipY: p2.y < p1.y,
+    };
+  }
+  // Draw targets bake (vpOrg - winOrg) into ox/oy for MM_TEXT. After a full
+  // LP→DP conversion, subtract that bake-in so `t.ox + x` stays correct.
+  function _unbakeOrg(hdc, x, y) {
+    const dc = _getDcState(hdc);
+    return {
+      x: x - ((dc.vpOrgX | 0) - (dc.winOrgX | 0)),
+      y: y - ((dc.vpOrgY | 0) - (dc.winOrgY | 0)),
+    };
+  }
+  function _applyMapModeDefaults(dc, mode) {
+    dc.mapMode = mode | 0;
+    // MM_TEXT=1 — identity. MM_TWIPS=6 — twips, Y-up (LOGPIXELS=96).
+    if (mode === 6) {
+      dc.winExtX = 1440;
+      dc.winExtY = 1440;
+      dc.vpExtX = 96;
+      dc.vpExtY = -96;
+    } else if (mode === 1 || mode === 0) {
+      dc.winExtX = 1;
+      dc.winExtY = 1;
+      dc.vpExtX = 1;
+      dc.vpExtY = 1;
+    } else if (mode === 4) {
+      // MM_LOENGLISH — 0.01 inch, Y-up
+      dc.winExtX = 100;
+      dc.winExtY = 100;
+      dc.vpExtX = 96;
+      dc.vpExtY = -96;
+    } else if (mode === 5) {
+      // MM_HIENGLISH — 0.001 inch, Y-up
+      dc.winExtX = 1000;
+      dc.winExtY = 1000;
+      dc.vpExtX = 96;
+      dc.vpExtY = -96;
+    } else if (mode === 2) {
+      // MM_LOMETRIC — 0.1 mm, Y-up
+      dc.winExtX = 254;
+      dc.winExtY = 254;
+      dc.vpExtX = 96;
+      dc.vpExtY = -96;
+    } else if (mode === 3) {
+      // MM_HIMETRIC — 0.01 mm, Y-up
+      dc.winExtX = 2540;
+      dc.winExtY = 2540;
+      dc.vpExtX = 96;
+      dc.vpExtY = -96;
+    }
+    // MM_ISOTROPIC/ANISOTROPIC keep prior extents (Set*ExtEx fills them).
+  }
+
   function _drawWithClip(hdc, drawFn) {
     const t = _getDrawTarget(hdc);
     if (!t) return false;
@@ -3605,6 +3693,19 @@ function createHostImports(ctx) {
       return 1;
     },
     gdi_bitblt: (dstDC, dx, dy, w, bh, srcDC, sx, sy, rop) => {
+      // Logical → device (MM_TWIPS + negative height for Comic Chat panels).
+      // Win32 BitBlt takes logical units; height=-unitHeight under Y-up modes
+      // used to hit our `bh <= 0` guard and never paint the comic page.
+      const dstR = _logicalRectToDevice(dstDC, dx, dy, w, bh);
+      const srcOrigin = _lpToDp(_getDcState(srcDC), sx, sy);
+      const dUn = _unbakeOrg(dstDC, dstR.x, dstR.y);
+      const sUn = _unbakeOrg(srcDC, srcOrigin.x, srcOrigin.y);
+      dx = dUn.x;
+      dy = dUn.y;
+      w = dstR.w;
+      bh = dstR.h;
+      sx = sUn.x;
+      sy = sUn.y;
       // Guard against 0-size blits (e.g. 0x0 windows) — canvas throws IndexSizeError
       if (w <= 0 || bh <= 0) return 1;
       const isSrcWindow = _isWindowDC(srcDC);
@@ -3827,6 +3928,19 @@ function createHostImports(ctx) {
       return 1;
     },
     gdi_stretch_blt: (dstDC, dx, dy, dw, dh, srcDC, sx, sy, sw, sh, rop) => {
+      // Logical → device (same MM_TWIPS / negative-extent path as BitBlt).
+      const dstR = _logicalRectToDevice(dstDC, dx, dy, dw, dh);
+      const srcR = _logicalRectToDevice(srcDC, sx, sy, sw, sh);
+      const dUn = _unbakeOrg(dstDC, dstR.x, dstR.y);
+      const sUn = _unbakeOrg(srcDC, srcR.x, srcR.y);
+      dx = dUn.x;
+      dy = dUn.y;
+      dw = dstR.w;
+      dh = dstR.h;
+      sx = sUn.x;
+      sy = sUn.y;
+      sw = srcR.w;
+      sh = srcR.h;
       // Win32 treats empty blits as a successful no-op. Canvas backends throw
       // on zero-sized ImageData, and CARDS.dll emits 0x0 setup blits before
       // its first real draw.
@@ -4115,6 +4229,67 @@ function createHostImports(ctx) {
     gdi_get_window_org_x: (hdc) => _getDcState(hdc).winOrgX | 0,
     gdi_get_window_org_y: (hdc) => _getDcState(hdc).winOrgY | 0,
 
+    // Map mode + extents (Comic Chat PageView uses MM_TWIPS).
+    gdi_set_map_mode: (hdc, mode) => {
+      const dc = _getDcState(hdc);
+      const prev = dc.mapMode != null ? dc.mapMode : 1;
+      _applyMapModeDefaults(dc, mode | 0);
+      return prev;
+    },
+    gdi_get_map_mode: (hdc) => {
+      const dc = _getDcState(hdc);
+      return dc.mapMode != null ? dc.mapMode : 1;
+    },
+    gdi_set_window_ext: (hdc, x, y) => {
+      const dc = _getDcState(hdc);
+      dc.winExtX = x | 0;
+      dc.winExtY = y | 0;
+      return 1;
+    },
+    gdi_set_viewport_ext: (hdc, x, y) => {
+      const dc = _getDcState(hdc);
+      dc.vpExtX = x | 0;
+      dc.vpExtY = y | 0;
+      return 1;
+    },
+    gdi_get_window_ext_x: (hdc) => _getDcState(hdc).winExtX || 1,
+    gdi_get_window_ext_y: (hdc) => _getDcState(hdc).winExtY || 1,
+    gdi_get_viewport_ext_x: (hdc) => {
+      const dc = _getDcState(hdc);
+      return dc.vpExtX != null ? dc.vpExtX : 1;
+    },
+    gdi_get_viewport_ext_y: (hdc) => {
+      const dc = _getDcState(hdc);
+      return dc.vpExtY != null ? dc.vpExtY : 1;
+    },
+    // Transform POINT array in place (guest wasm address).
+    gdi_lp_to_dp: (hdc, ptsWA, count) => {
+      const dc = _getDcState(hdc);
+      const dv = new DataView(ctx.getMemory());
+      for (let i = 0; i < count; i++) {
+        const off = ptsWA + i * 8;
+        const x = dv.getInt32(off, true);
+        const y = dv.getInt32(off + 4, true);
+        const p = _lpToDp(dc, x, y);
+        dv.setInt32(off, p.x, true);
+        dv.setInt32(off + 4, p.y, true);
+      }
+      return 1;
+    },
+    gdi_dp_to_lp: (hdc, ptsWA, count) => {
+      const dc = _getDcState(hdc);
+      const dv = new DataView(ctx.getMemory());
+      for (let i = 0; i < count; i++) {
+        const off = ptsWA + i * 8;
+        const x = dv.getInt32(off, true);
+        const y = dv.getInt32(off + 4, true);
+        const p = _dpToLp(dc, x, y);
+        dv.setInt32(off, p.x, true);
+        dv.setInt32(off + 4, p.y, true);
+      }
+      return 1;
+    },
+
     gdi_text_out: (hdc, x, y, textPtr, nCount, isWide) => {
       return host.gdi_ext_text_out(hdc, x, y, 0, 0, textPtr, nCount, isWide, 0);
     },
@@ -4141,6 +4316,24 @@ function createHostImports(ctx) {
       const text = chars.join('');
 
       const dc = _getDcState(hdc);
+      // MM_TWIPS (etc.): convert logical text origin (+ optional RECT) to the
+      // MM_TEXT-relative coords that t.ox/t.oy expect.
+      if ((dc.mapMode | 0) > 1) {
+        const mapped = _lpToDp(dc, x, y);
+        const pt = _unbakeOrg(hdc, mapped.x, mapped.y);
+        x = pt.x;
+        y = pt.y;
+        if (rectPtr) {
+          const r1 = _lpToDp(dc, dv.getInt32(rectPtr, true), dv.getInt32(rectPtr + 4, true));
+          const r2 = _lpToDp(dc, dv.getInt32(rectPtr + 8, true), dv.getInt32(rectPtr + 12, true));
+          const u1 = _unbakeOrg(hdc, Math.min(r1.x, r2.x), Math.min(r1.y, r2.y));
+          const u2 = _unbakeOrg(hdc, Math.max(r1.x, r2.x), Math.max(r1.y, r2.y));
+          dv.setInt32(rectPtr, u1.x, true);
+          dv.setInt32(rectPtr + 4, u1.y, true);
+          dv.setInt32(rectPtr + 8, u2.x, true);
+          dv.setInt32(rectPtr + 12, u2.y, true);
+        }
+      }
       const textColor = dc.textColor || 0;
       const r = textColor & 0xFF, g = (textColor >> 8) & 0xFF, b = (textColor >> 16) & 0xFF;
       const bkMode = dc.bkMode || 2; // OPAQUE=2, TRANSPARENT=1

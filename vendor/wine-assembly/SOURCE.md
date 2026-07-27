@@ -396,6 +396,18 @@ next launch with no rebuild.
   (same pattern as TreeView’s `0x1100` intercept). Without this, only host.js
   `ex.send_message` reached WAT ListView — Comic Chat’s own IRC 322 inserts
   never did. Touches `src/09a5-handlers-window.wat`.
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-mm-twips-bitblt.patch`** (Comic Chat) —
+  real `MM_TWIPS` mapping (`SetMapMode` / `LP↔DP` / extents on the host DC) and
+  `BitBlt`/`StretchBlt` acceptance of negative logical height. Comic Chat's
+  page panels blit with `height=-unitHeight` under Y-up twips; the old
+  `bh <= 0` guard dropped every panel, leaving blank white panes after Go To.
+  Touches `lib/host-imports.js`, `src/{01-header,09a-handlers,09a4-handlers-gdi}.wat`.
+
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-listview-keep-lparam.patch`** (Comic Chat) —
+  Do not rewrite InsertItem `lParam` from a missed `LVN_GETDISPINFO` reflect —
+  Comic Chat stores `roomIndex` there, not a text pointer. Touches
+  `src/09c3-controls.wat`.
+
 
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzz-force-end-dialog.patch`** (Comic Chat) —
   export `force_end_dialog` so host can finish Connect when synthetic

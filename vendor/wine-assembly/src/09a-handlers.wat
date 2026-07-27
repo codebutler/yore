@@ -3251,8 +3251,10 @@
   (func $handle_SetViewportExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (local.get $arg3)
       (then
-        (call $gs32 (local.get $arg3) (global.get $gdi_viewport_ext_x))
-        (call $gs32 (i32.add (local.get $arg3) (i32.const 4)) (global.get $gdi_viewport_ext_y))))
+        (call $gs32 (local.get $arg3) (call $host_gdi_get_viewport_ext_x (local.get $arg0)))
+        (call $gs32 (i32.add (local.get $arg3) (i32.const 4))
+          (call $host_gdi_get_viewport_ext_y (local.get $arg0)))))
+    (drop (call $host_gdi_set_viewport_ext (local.get $arg0) (local.get $arg1) (local.get $arg2)))
     (global.set $gdi_viewport_ext_x (local.get $arg1))
     (global.set $gdi_viewport_ext_y (local.get $arg2))
     (global.set $eax (i32.const 1))
@@ -7063,9 +7065,10 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 554: DPtoLP(hdc, lpPoints, nCount) → BOOL. Identity under MM_TEXT.
+  ;; 554: DPtoLP(hdc, lpPoints, nCount) → BOOL
   (func $handle_DPtoLP (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
+    (global.set $eax (call $host_gdi_dp_to_lp
+      (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
@@ -7087,7 +7090,8 @@
 
   ;; 557: GetMapMode(hdc) → int
   (func $handle_GetMapMode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (global.get $gdi_map_mode))
+    (global.set $eax (call $host_gdi_get_map_mode (local.get $arg0)))
+    (global.set $gdi_map_mode (global.get $eax))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
@@ -7328,8 +7332,9 @@
   (func $handle_GetViewportExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (local.get $arg1)
       (then
-        (call $gs32 (local.get $arg1) (global.get $gdi_viewport_ext_x))
-        (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (global.get $gdi_viewport_ext_y))))
+        (call $gs32 (local.get $arg1) (call $host_gdi_get_viewport_ext_x (local.get $arg0)))
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
+          (call $host_gdi_get_viewport_ext_y (local.get $arg0)))))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
@@ -7343,8 +7348,9 @@
   (func $handle_GetWindowExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (local.get $arg1)
       (then
-        (call $gs32 (local.get $arg1) (global.get $gdi_window_ext_x))
-        (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (global.get $gdi_window_ext_y))))
+        (call $gs32 (local.get $arg1) (call $host_gdi_get_window_ext_x (local.get $arg0)))
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
+          (call $host_gdi_get_window_ext_y (local.get $arg0)))))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )

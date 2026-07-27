@@ -786,9 +786,15 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           Date.now() - t0 < 500 &&
           (ret | 0) === 1 &&
           renderer &&
-          typeof exRun.send_message === "function"
+          typeof (ex as WineExports & { send_message?: Function }).send_message === "function"
         ) {
           try {
+            const sendMsg = (ex as WineExports & {
+              send_message: (h: number, m: number, w: number, l: number) => number;
+              host_invalidate_hwnd?: (h: number) => void;
+            }).send_message;
+            const invHwnd = (ex as WineExports & { host_invalidate_hwnd?: (h: number) => void })
+              .host_invalidate_hwnd;
             const wins = Object.values(
               (renderer as { windows?: Record<string, { hwnd?: number; className?: string; w?: number; h?: number; isChild?: boolean }> })
                 .windows || {},
@@ -806,8 +812,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             for (const pv of pageViews.slice(0, 2)) {
               const hw = (pv.hwnd || 0) >>> 0;
               if (!hw) continue;
-              const inv = ex as WineExports & { host_invalidate_hwnd?: (h: number) => void };
-              if (typeof inv.host_invalidate_hwnd === "function") inv.host_invalidate_hwnd(hw);
+              if (typeof invHwnd === "function") invHwnd(hw);
               const paintT0 = Date.now();
               let slices = 0;
               const beat = setInterval(() => {
@@ -819,7 +824,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
               }, 50);
               try {
                 console.log("[wine-sock] sync PageView WM_PAINT after SAY", hw, `${pv.w}x${pv.h}`);
-                exRun.send_message!(hw, 0x000f, 0, 0);
+                sendMsg(hw, 0x000f, 0, 0);
                 // Finish nested OnDraw if it left park.
                 let eipP = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
                 while (

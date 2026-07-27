@@ -251,11 +251,11 @@
             (global.set $eip (i32.const 0))
             (global.set $steps (i32.const 0))
             (return)))
-        ;; A modal DialogBoxParamA already owns the guest — hand control to
-        ;; its pump (set when soft-hold's WM_LOGINDLG → DoModal nested here).
-        (if (i32.and
-              (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
-              (i32.eqz (global.get $dlg_ended)))
+        ;; A modal DialogBoxParamA owns the guest — hand control to its pump
+        ;; (soft-hold WM_LOGINDLG → DoModal). Also when dlg_ended is set:
+        ;; EndDialog from a nested send_message only flags completion;
+        ;; CACA0004 must run to tear down and return to dlg_ret_addr.
+        (if (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
           (then
             (global.set $eip (global.get $dlg_loop_thunk))
             (global.set $steps (i32.const 0))

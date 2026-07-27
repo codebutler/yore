@@ -334,6 +334,12 @@ next launch with no rebuild.
   (controls aren't mirrored into `renderer.windows`). Touches
   `src/13-exports.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzz-park-enddialog-handoff.patch`** (Comic Chat) —
+  ExitProcess park must enter `$dlg_loop_thunk` whenever `$dlg_pump_hwnd` is
+  set — including after `EndDialog` from a nested `send_message`. Otherwise
+  Connect OK sets `dlg_ended` but never tears down. Touches `src/09b-dispatch.wat`.
+  Companion: host auto-Enter on Connect after forcing port (`host.js`).
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

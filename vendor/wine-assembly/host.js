@@ -249,6 +249,22 @@ class WineAssembly {
           mem[scratchWa + s.length] = 0;
           ex.send_message(portHwnd, 0x000C, 0, guestPtr); // WM_SETTEXT
           console.log('[wine] Connect: forced IDC_PORTNUM=6667 on', portHwnd);
+          // Auto-OK: managed-chrome clicks often miss the guest button, and
+          // soft-hold's nested DoModal needs WM_COMMAND(IDOK) delivered into
+          // the dialog proc. dialog_handle_key(Enter) posts BN_CLICKED on OK.
+          setTimeout(() => {
+            try {
+              if (ex.dialog_handle_key) {
+                const r = ex.dialog_handle_key(hwnd >>> 0, 13, 0) | 0;
+                console.log('[wine] Connect: auto-Enter via dialog_handle_key →', r);
+              } else if (ex.send_message) {
+                ex.send_message(hwnd >>> 0, 0x0111, 1, 0); // WM_COMMAND IDOK
+                console.log('[wine] Connect: auto WM_COMMAND IDOK');
+              }
+            } catch (e2) {
+              console.log('[wine] Connect auto-OK err', e2 && e2.message);
+            }
+          }, 300);
         } catch (e) {
           console.log('[wine] Connect port patch err', e && e.message);
         }

@@ -414,6 +414,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // shows "not responding" and the worker looks wedged.
         const beat = setInterval(() => {
           try {
+            clampComicChatStrncpy();
             post({ type: "heartbeat" });
             const eip = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
             console.log(

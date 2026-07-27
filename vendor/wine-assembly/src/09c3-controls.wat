@@ -6438,6 +6438,15 @@
     (if (i32.eq (call $ctrl_table_get_class (local.get $hwnd)) (i32.const 2))
       (then (return (call $edit_wndproc
         (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam)))))
+    ;; ComboBox (class 5): MFC subclasses these during dialog CBT/OnInitDialog.
+    ;; Guest SendMessage then hits AfxWndProc, which returns 0 for WM_SETTEXT /
+    ;; CB_* without chaining to the WAT combo proc — Comic Chat's nickname
+    ;; field stays empty and OnOK refuses Connect. Prefer the WAT combo path
+    ;; (same rationale as the edit special-case above).
+    (if (i32.eq (call $ctrl_table_get_class (local.get $hwnd)) (i32.const 5))
+      (then (return (call $wat_wndproc_dispatch
+                      (local.get $hwnd) (local.get $msg)
+                      (local.get $wParam) (local.get $lParam)))))
     ;; WAT-native (>= 0xFFFF0000)
     (if (i32.ge_u (local.get $wp) (i32.const 0xFFFF0000))
       (then (return (call $wat_wndproc_dispatch

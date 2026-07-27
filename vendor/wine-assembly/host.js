@@ -119,9 +119,13 @@ class WineAssembly {
     };
     h.log_i32 = (val) => {
       const v = val >>> 0;
-      // Always surface ExitProcess-park + EndDialog markers (Comic Chat).
-      if (v === 0xE2170029 || v === 0xE2170114 || v === 0xE2170115 || v === 0xE2170111 || self.verbose) {
-        console.log('[wine-asm] i32:', '0x' + v.toString(16));
+      // Always surface ExitProcess-park + EndDialog + DoModal-handoff markers.
+      // Also C0DE/57C0 api-id markers and small ordinals from ORD path.
+      if (v === 0xE2170029 || v === 0xE2170114 || v === 0xE2170115 || v === 0xE2170111
+          || v === 0xE2170116 || v === 0xE2170117
+          || (v >>> 16) === 0xC0DE || (v >>> 16) === 0x57C0
+          || v < 200 || self.verbose) {
+        console.log('[wine-asm] i32:', '0x' + v.toString(16), v);
         self.logToUI('[wine-asm] i32: 0x' + v.toString(16));
       }
     };
@@ -278,13 +282,20 @@ class WineAssembly {
             const dWa = 0xA80;
             const dGuest = (imageBase - 0x12000 + dWa) >>> 0;
             for (let i = 0; i < 64; i++) mem[dWa + i] = 0;
-            const n = ex.send_message(ne, 0x000D, 63, dGuest) | 0;
-            if (n > 0) continue;
+            const n0 = ex.send_message(ne, 0x000D, 63, dGuest) | 0;
+            if (n0 > 0) continue;
+            const nickPtr = (imageBase - 0x12000 + 0x980) >>> 0;
             setText(ne, 'ComicGuest');
-            // CB_ADDSTRING + CB_SETCURSEL for dropdown combos that ignore SETTEXT
-            ex.send_message(ne, 0x0143, 0, (imageBase - 0x12000 + 0x980) >>> 0);
-            ex.send_message(ne, 0x014E, 0, 0);
-            console.log('[wine] Connect: seeded nickname id', nameId, 'hwnd', ne);
+            const rSet = ex.send_message(ne, 0x000C, 0, nickPtr) | 0;
+            const rAdd = ex.send_message(ne, 0x0143, 0, nickPtr) | 0; // CB_ADDSTRING
+            const rIns = ex.send_message(ne, 0x014A, 0, nickPtr) | 0; // CB_INSERTSTRING
+            const rSel = ex.send_message(ne, 0x014E, 0, 0) | 0; // CB_SETCURSEL 0
+            for (let i = 0; i < 64; i++) mem[dWa + i] = 0;
+            const n1 = ex.send_message(ne, 0x000D, 63, dGuest) | 0;
+            let s1 = '';
+            for (let i = 0; i < n1; i++) s1 += String.fromCharCode(mem[dWa + i]);
+            console.log('[wine] Connect: seeded nickname id', nameId, 'hwnd', ne,
+              'set', rSet, 'add', rAdd, 'ins', rIns, 'sel', rSel, 'get', n1, JSON.stringify(s1));
           }
           // Dump child edit/combo texts (prove DDX can read what we set).
           try {

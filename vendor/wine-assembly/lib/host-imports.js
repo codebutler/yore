@@ -34,7 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
 var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
 
 function createHostImports(ctx) {
-  console.log("[wine-host-imports-build] mm-twips-font-logical-158");
+  console.log("[wine-host-imports-build] mm-twips-font-logical-159");
   var _readStrA = _mu1.readStrA;
   // ctx.getMemory()    -> ArrayBuffer (late-bound)
   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)

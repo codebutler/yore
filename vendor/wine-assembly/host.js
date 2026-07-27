@@ -463,9 +463,32 @@ class WineAssembly {
             try {
               let count = lv ? (ex.send_message(lv, 0x1004, 0, 0) | 0) : 0; // LVM_GETITEMCOUNT
               console.log('[wine] ChatRoomList: LVM_GETITEMCOUNT', count, 'try', attempts);
+              // Buzz 322→InsertItem is racy under soft-hold; seed #lobby so
+              // destroy+fill always runs (otherwise tryJoin gives up and SAY
+              // fires with panesFilled false — blank PageView, no BitBlt).
+              if (count <= 0 && lv && attempts >= 3) {
+                const itemWa = 0xE00;
+                const textWa = 0xE40;
+                const label = '#lobby';
+                for (let i = 0; i < 40; i++) mem[itemWa + i] = 0;
+                for (let i = 0; i < 64; i++) mem[textWa + i] = 0;
+                for (let i = 0; i < label.length; i++) mem[textWa + i] = label.charCodeAt(i);
+                mem[itemWa] = 0x01; // LVIF_TEXT
+                const tp = guestOf(textWa);
+                mem[itemWa + 20] = tp & 0xff;
+                mem[itemWa + 21] = (tp >>> 8) & 0xff;
+                mem[itemWa + 22] = (tp >>> 16) & 0xff;
+                mem[itemWa + 23] = (tp >>> 24) & 0xff;
+                const ir = ex.send_message(lv, 0x1007, 0, guestOf(itemWa)) | 0; // INSERTITEMA
+                count = ex.send_message(lv, 0x1004, 0, 0) | 0;
+                console.log('[wine] ChatRoomList: seeded #lobby insert', ir, 'count', count);
+              }
               if (count <= 0) {
-                if (attempts < 20) setTimeout(tryJoin, 500);
-                return;
+                if (attempts < 12) {
+                  setTimeout(tryJoin, 500);
+                  return;
+                }
+                console.log('[wine] ChatRoomList: empty list — destroy+fill anyway');
               }
               let txt = readItemText(0);
               // Dump LVIF_PARAM from Comic Chat's insert (Join needs this object).

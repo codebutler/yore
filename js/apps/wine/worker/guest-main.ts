@@ -1210,6 +1210,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           const enc = new TextEncoder();
           comicCookedSayArmed = true;
           comicCookedSayFd = joinFd;
+          // Soft-hold often drops Buzz's real 322 before Chat Room List inserts
+          // it — seed #lobby so host tryJoin sees GETITEMCOUNT>0 and can fill.
+          setTimeout(() => {
+            const nick = comicIrcNick || "ComicGuest";
+            const list322 = enc.encode(
+              `:buzz.internal 322 ${nick} #lobby 1 :Buzz lobby\r\n` +
+                `:buzz.internal 323 ${nick} :End of /LIST\r\n`,
+            );
+            post({ type: "sock-inject-rx", fd: joinFd, bytes: list322 });
+            console.log("[wine-sock] scheduled LIST-322 injectRecv", joinFd);
+          }, 400);
           setTimeout(() => {
             // Do NOT client-JOIN Buzz here: its JOIN/353 fan-out races a second
             // 353 inject and re-enters CIUserJoin (ASSERT puiSelf==NULL → OOB).
@@ -1887,7 +1898,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-158`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-159`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1902,7 +1913,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-158";
+        const sourceVersion = "pc-comic-chat-159";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

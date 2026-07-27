@@ -413,15 +413,48 @@ class WineAssembly {
             try {
               let count = lv ? (ex.send_message(lv, 0x1004, 0, 0) | 0) : 0; // LVM_GETITEMCOUNT
               console.log('[wine] ChatRoomList: LVM_GETITEMCOUNT', count, 'try', attempts);
-              if (count > 0) {
-                const txt = readItemText(0);
-                console.log('[wine] ChatRoomList: item0 text', JSON.stringify(txt));
-              }
-              // Wait for Comic Chat's own LVM_INSERTITEM from IRC 322 — Join
-              // needs the app's LVIF_PARAM room object, not a host-planted row.
               if (count <= 0) {
                 if (attempts < 20) setTimeout(tryJoin, 500);
                 return;
+              }
+              let txt = readItemText(0);
+              // Dump LVIF_PARAM from Comic Chat's insert (Join needs this object).
+              const itemWa0 = 0xB00;
+              for (let i = 0; i < 40; i++) mem[itemWa0 + i] = 0;
+              mem[itemWa0] = 0x05; // LVIF_TEXT|LVIF_PARAM
+              mem[itemWa0 + 4] = 0; // iItem
+              const tWa = 0xB80;
+              for (let i = 0; i < 64; i++) mem[tWa + i] = 0;
+              const tp0 = guestOf(tWa);
+              mem[itemWa0 + 20] = tp0 & 0xff;
+              mem[itemWa0 + 21] = (tp0 >>> 8) & 0xff;
+              mem[itemWa0 + 22] = (tp0 >>> 16) & 0xff;
+              mem[itemWa0 + 23] = (tp0 >>> 24) & 0xff;
+              mem[itemWa0 + 24] = 63;
+              const gi = ex.send_message(lv, 0x1005, 0, guestOf(itemWa0)) | 0; // LVM_GETITEMA
+              const lParam = (mem[itemWa0 + 32] | (mem[itemWa0 + 33] << 8)
+                | (mem[itemWa0 + 34] << 16) | (mem[itemWa0 + 35] << 24)) >>> 0;
+              console.log('[wine] ChatRoomList: item0', JSON.stringify(txt),
+                'getItem', gi, 'lParam', lParam.toString(16));
+              // Comic Chat often InsertItem(PARAM) with empty/callback text —
+              // fill display text so Join's GetItemText checks pass.
+              if (!txt.s) {
+                const setWa = 0xC00;
+                const setTxt = 0xC40;
+                const label = '#lobby';
+                for (let i = 0; i < 40; i++) mem[setWa + i] = 0;
+                for (let i = 0; i < label.length; i++) mem[setTxt + i] = label.charCodeAt(i);
+                mem[setTxt + label.length] = 0;
+                mem[setWa] = 0x01; // LVIF_TEXT
+                mem[setWa + 4] = 0; // iItem
+                const stp = guestOf(setTxt);
+                mem[setWa + 20] = stp & 0xff;
+                mem[setWa + 21] = (stp >>> 8) & 0xff;
+                mem[setWa + 22] = (stp >>> 16) & 0xff;
+                mem[setWa + 23] = (stp >>> 24) & 0xff;
+                const sr = ex.send_message(lv, 0x1006, 0, guestOf(setWa)) | 0; // SETITEMA
+                txt = readItemText(0);
+                console.log('[wine] ChatRoomList: filled text', sr, JSON.stringify(txt));
               }
               // Select item 0
               const itemWa = 0xB00;

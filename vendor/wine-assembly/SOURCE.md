@@ -408,6 +408,12 @@ next launch with no rebuild.
   Comic Chat stores `roomIndex` there, not a text pointer. Touches
   `src/09c3-controls.wat`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-imagelist-add.patch`** (Comic Chat) —
+  soft-stub `ImageList_Add` in `$handle_fallback` (count bump like
+  `ImageList_AddMasked`). Channel JOIN's `AddToImageList` was
+  `crash_unimplemented` → WASM `unreachable`, dropping the IRC session
+  before any HostBot panels. Touches `src/09a6-handlers-crt.wat`.
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-pageview-ondraw.patch`** (Comic Chat) —
   Soft-stub GDI path APIs (`BeginPath`/`EndPath`/`StrokePath`/`CloseFigure`/…)
   so `CUnitPanel::DrawBorder` does not `crash_unimplemented`; restore

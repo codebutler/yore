@@ -384,6 +384,11 @@ class WineAssembly {
           const imageBase = ex.get_image_base ? (ex.get_image_base() >>> 0) : 0;
           const mem = new Uint8Array(self.memory.buffer);
           const guestOf = (wa) => ((imageBase - 0x12000 + wa) >>> 0);
+          if (lv) {
+            const probe = ex.send_message(lv, 0x10FE, 0, 0) >>> 0;
+            console.log('[wine] ChatRoomList: listview probe', probe.toString(16),
+              'hwnd', lv, 'cls', ex.ctrl_get_class ? (ex.ctrl_get_class(lv) | 0) : -1);
+          }
           // Seed channel edits if empty (Connect channel → list dialog).
           for (const editId of [1042, 1044]) {
             const eh = ex.ctrl_find_by_id(hwnd >>> 0, editId) >>> 0;

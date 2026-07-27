@@ -27,3 +27,11 @@ can compute a negative `nToCopy = end - m_str` when balloon height/font twips
 disagree under Wine Assembly. That underflows into CRT `strncpy` and hangs the
 sync FD_READ path. Both sites jump to a small cave that returns NULL when
 `nToCopy` is negative or `> 0x1000` instead of calling `strncpy`.
+`maxLines <= 0` is likewise aborted (would index `starts[-1]`).
+
+`AddToMembersList` (`0x421BFE`, file `0x20FFE`) is patched to a single
+`ret`. Under soft-hold the members pane's `CImageList` is often unset /
+unusable, so JOIN's `AddToImageList` → `CreateDIBitmap` / `CImageList::Add`
+path asserts (`afxcmn.inl` / `wingdix` / `array_p`) and corrupts the heap
+before any cooked SAY can paint panels. Skipping the member-list UI leaves
+`CIUserJoin`'s `puiSelf` / avatar / nick map intact — enough for `ProcessSay`.

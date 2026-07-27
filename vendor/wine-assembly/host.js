@@ -280,21 +280,21 @@ class WineAssembly {
             try {
               const okBtn = ex.ctrl_find_by_id
                 ? (ex.ctrl_find_by_id(hwnd >>> 0, 1) >>> 0) : 0;
+              const okId = (okBtn && ex.ctrl_get_id) ? (ex.ctrl_get_id(okBtn) | 0) : -1;
+              console.log('[wine] Connect: OK btn', okBtn, 'id', okId);
               const titlesBefore = self.renderer
                 ? Object.values(self.renderer.windows).map((w) => w && w.title).filter(Boolean)
                 : [];
-              let sent = false;
-              if (ex.dialog_handle_key) {
+              // Send WM_COMMAND(IDOK) directly — dialog_handle_key may pick a
+              // non-OK "default" button (BS_DEFPUSHBUTTON scan).
+              if (ex.send_message && okBtn) {
+                const r = ex.send_message(hwnd >>> 0, 0x0111, 1, okBtn) | 0;
+                console.log('[wine] Connect: send_message IDOK →', r);
+              } else if (ex.dialog_handle_key) {
                 const r = ex.dialog_handle_key(hwnd >>> 0, 13, 0) | 0;
                 console.log('[wine] Connect: auto-Enter via dialog_handle_key →', r);
-                sent = r !== 0;
               }
-              if (!sent && ex.send_message) {
-                const r = ex.send_message(hwnd >>> 0, 0x0111, 1, okBtn) | 0;
-                console.log('[wine] Connect: send_message IDOK →', r, 'btn', okBtn);
-                sent = true;
-              }
-              if (ex.post_message_q) {
+              if (ex.post_message_q && okBtn) {
                 ex.post_message_q(hwnd >>> 0, 0x0111, 1, okBtn);
                 console.log('[wine] Connect: posted WM_COMMAND IDOK btn', okBtn);
               }

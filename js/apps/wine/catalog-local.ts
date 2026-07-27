@@ -61,6 +61,7 @@ const COMIC_CHAT_FILES: Array<{ url: string; vfsPath: string }> = [
   "ComicArt/Backdrop/room8bs.bmp",
   "profile.txt",
   "titles.txt",
+  "lobby.ccr",
 ].map((rel) => ({ url: rel, vfsPath: `c:\\${rel.replace(/\//g, "\\")}` }));
 
 export const WINE_LOCAL_DEMOS: LocalWineDemo[] = [

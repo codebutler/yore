@@ -7814,9 +7814,14 @@
       (else (global.set $eax (i32.const 0))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
-  ;; 630: ScrollWindow(hWnd, XAmount, YAmount, lpRect, lpClipRect) — STUB: unimplemented
+  ;; 630: ScrollWindow(hWnd, XAmount, YAmount, lpRect, lpClipRect) → BOOL
+  ;; Soft: invalidate the window (no bitblt scroll). Comic Chat hit this
+  ;; during post-CreateView layout and crash_unimplemented tore the session down.
   (func $handle_ScrollWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (if (local.get $arg0)
+      (then (call $paint_flag_set_inv (local.get $arg0))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
   )
 
   ;; 634: AdjustWindowRectEx(lpRect, dwStyle, bMenu, dwExStyle) — 4 args stdcall
@@ -8573,9 +8578,12 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 670: ScrollWindowEx — STUB: unimplemented
+  ;; 670: ScrollWindowEx — soft invalidate; 8 args stdcall → NULLREGION(1)
   (func $handle_ScrollWindowEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (if (local.get $arg0)
+      (then (call $paint_flag_set_inv (local.get $arg0))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 36)))
   )
 
   ;; 671: IsDialogMessageW — STUB: unimplemented

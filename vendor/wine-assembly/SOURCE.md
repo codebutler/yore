@@ -288,6 +288,11 @@ next launch with no rebuild.
   `CCreateContext*` in the single scratch CREATESTRUCT. Touches
   `src/{01-header,10-helpers,09a5-handlers-window,09b-dispatch}.wat`.
 
+- **`zzzzzzzzzzzzzzzzzz-scrollwindow-soft.patch`** (Comic Chat) — soft
+  `ScrollWindow` / `ScrollWindowEx` (invalidate + success). Comic Chat's
+  post-CreateView layout called ScrollWindow and `crash_unimplemented`
+  tore the session down. Touches `src/09a-handlers.wat`.
+
 - **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
   `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
   and tear down the telnet session. Sorted after `z-winsock-async-select`

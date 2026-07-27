@@ -321,8 +321,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         ex.set_ecx(inPad ? 1 : Math.min(ecx, MAX));
         let ret = 0;
         let dst = 0;
-        if (ex.get_esp && wine.memory) {
-          const esp = ex.get_esp() >>> 0;
+        const esp = ex.get_esp ? (ex.get_esp() >>> 0) : 0;
+        if (esp && wine.memory) {
           const dv = new DataView(wine.memory.buffer);
           // After push edi/esi/ebx: [esp+0xc]=ret [esp+0x10]=dst
           ret = dv.getUint32(esp + 0xc, true);
@@ -336,11 +336,30 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             inPad ? 1 : MAX,
             "eip",
             eip.toString(16),
+            "esp",
+            esp.toString(16),
             "ret",
             ret.toString(16),
             "dst",
             dst.toString(16),
           );
+        }
+        // Frame already smashed (seen: ret=0x21 dst=0x6) — abandon to park
+        // rather than ret into null-page and spin.
+        const exPark = ex as {
+          set_eip?: (n: number) => void;
+          get_exit_park_thunk?: () => number;
+        };
+        if (
+          (dst < 0x10000 || ret < base || ret >= base + 0x200000) &&
+          typeof exPark.set_eip === "function" &&
+          typeof exPark.get_exit_park_thunk === "function"
+        ) {
+          const park = exPark.get_exit_park_thunk() >>> 0;
+          if (park) {
+            console.warn("[wine-sock] CRT strncpy smashed frame — park", park.toString(16));
+            exPark.set_eip(park);
+          }
         }
       }
       // Also clamp the stack size arg while still near entry (before pushes).

@@ -120,6 +120,40 @@ the probe flipped to white + content (`nearWhite: 18975`, sample
 `[255,255,255,255]`). The panel text is guest ComicArt path drawing, not
 a host placeholder.
 
+## The page was one giant panel
+
+Eric's review of the next screenshot was blunt: "this is completely
+wrong." The lobby wasn't a comic page — it was one white pane filling the
+window with `YOU / SHOULDA / BEEN / THERE / STARRING` stacked huge down
+the left edge, no member column, no say bar.
+
+Text instrumentation (`gdi_ext_text_out` + `DrawText` on every mode-6 DC)
+cleared the font theory in one run: the title was drawn at **27–32 px**
+(`lfHeight` 400–480 twips ÷ 15, exactly right) into the retained **154²
+panel DIB**, and BitBlt presented it 153×153. The text wasn't 15× too
+big — the *panel* was the whole page because the layout never ran. The
+pane blanket-fill that unsticks 0×0 views after Go To leaves every pane
+stacked full-size at (0,0): `CPageView` == the whole client area, and a
+"correct" title panel inside it still reads as window-filling lettering.
+
+The old reason for never running layout — "WM_SIZE re-enters RecalcLayout
+and hangs" — predates the soft-DE/SEH and IDIV0 fixes. Posting one real
+`WM_SIZE` to the main frame after panes fill now lets MFC's own
+RecalcLayout produce the true lobby: page view left, member list + avatar
+preview right, say bar bottom. Two follow-ups made it stick: refit the
+`SysListView32`/`EDIT`/toolbar content windows into their now-resized
+panes, and re-select page views at paint time (the fill-time snapshot
+goes stale the moment RecalcLayout moves them). Raising the
+`CW_USEDEFAULT` fallback from 400×300 to 560×420 gave `SetPanelsWide`
+a client rect worth computing panels against.
+
+Two failed detours are worth recording: faking `GetClientRect` for 0×0
+views (so `SetPanelsWide` wouldn't floor to `MINUNITPANELWIDTH`) broke
+the MDI panes that legitimately report 0×0 early and wedged the guest in
+a JIT-cache spin; and re-parking after Say submit to drain the cooked
+PRIVMSG hit a modal-dialog yield and wedged harder. Both reverted — the
+layout fix stands alone.
+
 ## Lessons
 
 1. **Dialog class maps ≠ CreateWindow class maps.** Chat Room List worked;
@@ -128,9 +162,11 @@ a host placeholder.
    `OnNewDocument` cannot lose `StgCreateDocfile`.
 3. **`ExitProcess` is not the only exit.** WinMain returning FALSE leaves
    EIP at 0 — soft-hold on a visible top-level window.
-4. **Don’t “fix” a hang with more messages.** Posting `WM_SIZE` /
-   PageView `WM_PAINT` after Go To looked right and wedged park. Geometry
-   + selective paint (and host placeholder) was the stable cut.
+4. **Re-test old hangs after interpreter fixes.** Posting `WM_SIZE`
+   after Go To used to wedge park — that note outlived the soft-DE/SEH +
+   IDIV0 fixes that caused it. One real `WM_SIZE` is now the whole lobby
+   layout; the workaround (blanket pane fill) had become the bug (one
+   giant panel).
 5. **Instrument before stacking workarounds.** The blank member pane was
    “never class 18,” not “IRC didn’t join.” The black panel was “FillRect
    never mapped,” not “present still broken.”

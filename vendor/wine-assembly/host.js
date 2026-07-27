@@ -845,7 +845,15 @@ class WineAssembly {
                           // run() slice. Direct send_message from setTimeout
                           // has no heartbeat and a 1M-step cap that aborts
                           // mid-OnDraw ("not responding").
-                          for (const pv of pageViews) {
+                          // Re-select at call time — relayoutFrame's WM_SIZE
+                          // resizes the panes after the fill-time snapshot.
+                          const liveWins = self.renderer
+                            ? Object.values(self.renderer.windows) : wins;
+                          const livePageViews = liveWins.filter((w) => w && w.isChild
+                            && /AfxFrameOrView/i.test(w.className || '')
+                            && w.w >= 100 && w.h >= 80)
+                            .sort((a, b) => (b.w * b.h) - (a.w * a.h));
+                          for (const pv of livePageViews) {
                             const hw = pv.hwnd >>> 0;
                             if (ex.host_invalidate_hwnd) {
                               ex.host_invalidate_hwnd(hw);
@@ -862,7 +870,7 @@ class WineAssembly {
                           console.log(
                             '[wine] ChatRoomList: PageView paint after join',
                             tag,
-                            pageViews.map((p) => p.hwnd >>> 0),
+                            livePageViews.map((p) => p.hwnd >>> 0),
                           );
                         } catch (eR) {
                           console.log('[wine] ChatRoomList: re-paint err', eR && eR.message);
@@ -957,6 +965,71 @@ class WineAssembly {
                       self._comicPanesFilled = true;
                       try { globalThis.__comicPanesFilled = true; } catch (_) { /* */ }
                       console.log('[wine] ChatRoomList: panesFilled signal set');
+                      // The blanket fill above unsticks 0×0 views so the first
+                      // panel paint can run, but leaves every pane stacked
+                      // full-size at (0,0). The guest's own RecalcLayout DOES
+                      // run correctly now (the old "WM_SIZE re-enters
+                      // RecalcLayout and hangs" note predates the soft-DE/SEH
+                      // + IDIV0 fixes) — post a real WM_SIZE so MFC computes
+                      // the true lobby layout (page view left, member column
+                      // right, say bar bottom), then refit the content
+                      // controls into their now-sized panes and repaint.
+                      const relayoutFrame = () => {
+                        try {
+                          const all = self.renderer
+                            ? Object.values(self.renderer.windows) : [];
+                          const main = all.find((w) => w && !w.isChild
+                            && /Comic Chat/i.test(w.title || ''));
+                          if (!main || !ex.post_message_q) return;
+                          const cw = Math.max(1, (main.w | 0) - 6);
+                          const chh = Math.max(1, (main.h | 0) - 26);
+                          ex.post_message_q(main.hwnd >>> 0, 0x0005, 0,
+                            ((chh & 0xFFFF) << 16) | (cw & 0xFFFF));
+                          console.log('[wine] ChatRoomList: posted WM_SIZE',
+                            main.hwnd >>> 0, `${cw}x${chh}`);
+                        } catch (eS) {
+                          console.log('[wine] ChatRoomList: WM_SIZE err', eS && eS.message);
+                        }
+                      };
+                      const refitContent = () => {
+                        try {
+                          const all = self.renderer
+                            ? Object.values(self.renderer.windows) : [];
+                          const byH = {};
+                          for (const w of all) {
+                            if (w && w.hwnd) byH[w.hwnd >>> 0] = w;
+                          }
+                          for (const w of all) {
+                            if (!w || !w.isChild) continue;
+                            const cls = w.className || '';
+                            if (!/SysListView|^EDIT$|ToolbarWindow/i.test(cls)) continue;
+                            const p = byH[(w.parentHwnd >>> 0)
+                              || (ex.wnd_get_parent ? ex.wnd_get_parent(w.hwnd >>> 0) >>> 0 : 0)];
+                            if (!p || !(p.w > 0) || !(p.h > 0)) continue;
+                            if ((w.w | 0) === (p.w | 0) && (w.h | 0) === (p.h | 0)
+                              && (w.x | 0) === 0 && (w.y | 0) === 0) continue;
+                            w.x = 0;
+                            w.y = 0;
+                            w.w = p.w | 0;
+                            w.h = p.h | 0;
+                            if (ex.ctrl_set_geom) {
+                              ex.ctrl_set_geom(w.hwnd >>> 0, 0, 0, p.w | 0, p.h | 0);
+                            }
+                            if (self.renderer && self.renderer._computeClientRect) {
+                              self.renderer._computeClientRect(w);
+                            }
+                            console.log('[wine] ChatRoomList: refit', w.hwnd >>> 0,
+                              cls, '→', `${p.w}x${p.h}`, 'in', p.hwnd >>> 0);
+                            if (ex.post_message_q) {
+                              ex.post_message_q(w.hwnd >>> 0, 0x000F, 0, 0);
+                            }
+                          }
+                        } catch (eF) {
+                          console.log('[wine] ChatRoomList: refit err', eF && eF.message);
+                        }
+                      };
+                      setTimeout(relayoutFrame, 5000);
+                      setTimeout(refitContent, 7500);
                     } catch (ePaint) {
                       console.log('[wine] ChatRoomList: post-paint err', ePaint && ePaint.message);
                     }

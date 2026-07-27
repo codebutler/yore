@@ -1,0 +1,146 @@
+diff --git a/vendor/wine-assembly/host.js b/vendor/wine-assembly/host.js
+index f4110d2b..3638051b 100644
+--- a/vendor/wine-assembly/host.js
++++ b/vendor/wine-assembly/host.js
+@@ -845,7 +845,15 @@ class WineAssembly {
+                           // run() slice. Direct send_message from setTimeout
+                           // has no heartbeat and a 1M-step cap that aborts
+                           // mid-OnDraw ("not responding").
+-                          for (const pv of pageViews) {
++                          // Re-select at call time — relayoutFrame's WM_SIZE
++                          // resizes the panes after the fill-time snapshot.
++                          const liveWins = self.renderer
++                            ? Object.values(self.renderer.windows) : wins;
++                          const livePageViews = liveWins.filter((w) => w && w.isChild
++                            && /AfxFrameOrView/i.test(w.className || '')
++                            && w.w >= 100 && w.h >= 80)
++                            .sort((a, b) => (b.w * b.h) - (a.w * a.h));
++                          for (const pv of livePageViews) {
+                             const hw = pv.hwnd >>> 0;
+                             if (ex.host_invalidate_hwnd) {
+                               ex.host_invalidate_hwnd(hw);
+@@ -862,7 +870,7 @@ class WineAssembly {
+                           console.log(
+                             '[wine] ChatRoomList: PageView paint after join',
+                             tag,
+-                            pageViews.map((p) => p.hwnd >>> 0),
++                            livePageViews.map((p) => p.hwnd >>> 0),
+                           );
+                         } catch (eR) {
+                           console.log('[wine] ChatRoomList: re-paint err', eR && eR.message);
+@@ -957,6 +965,71 @@ class WineAssembly {
+                       self._comicPanesFilled = true;
+                       try { globalThis.__comicPanesFilled = true; } catch (_) { /* */ }
+                       console.log('[wine] ChatRoomList: panesFilled signal set');
++                      // The blanket fill above unsticks 0×0 views so the first
++                      // panel paint can run, but leaves every pane stacked
++                      // full-size at (0,0). The guest's own RecalcLayout DOES
++                      // run correctly now (the old "WM_SIZE re-enters
++                      // RecalcLayout and hangs" note predates the soft-DE/SEH
++                      // + IDIV0 fixes) — post a real WM_SIZE so MFC computes
++                      // the true lobby layout (page view left, member column
++                      // right, say bar bottom), then refit the content
++                      // controls into their now-sized panes and repaint.
++                      const relayoutFrame = () => {
++                        try {
++                          const all = self.renderer
++                            ? Object.values(self.renderer.windows) : [];
++                          const main = all.find((w) => w && !w.isChild
++                            && /Comic Chat/i.test(w.title || ''));
++                          if (!main || !ex.post_message_q) return;
++                          const cw = Math.max(1, (main.w | 0) - 6);
++                          const chh = Math.max(1, (main.h | 0) - 26);
++                          ex.post_message_q(main.hwnd >>> 0, 0x0005, 0,
++                            ((chh & 0xFFFF) << 16) | (cw & 0xFFFF));
++                          console.log('[wine] ChatRoomList: posted WM_SIZE',
++                            main.hwnd >>> 0, `${cw}x${chh}`);
++                        } catch (eS) {
++                          console.log('[wine] ChatRoomList: WM_SIZE err', eS && eS.message);
++                        }
++                      };
++                      const refitContent = () => {
++                        try {
++                          const all = self.renderer
++                            ? Object.values(self.renderer.windows) : [];
++                          const byH = {};
++                          for (const w of all) {
++                            if (w && w.hwnd) byH[w.hwnd >>> 0] = w;
++                          }
++                          for (const w of all) {
++                            if (!w || !w.isChild) continue;
++                            const cls = w.className || '';
++                            if (!/SysListView|^EDIT$|ToolbarWindow/i.test(cls)) continue;
++                            const p = byH[(w.parentHwnd >>> 0)
++                              || (ex.wnd_get_parent ? ex.wnd_get_parent(w.hwnd >>> 0) >>> 0 : 0)];
++                            if (!p || !(p.w > 0) || !(p.h > 0)) continue;
++                            if ((w.w | 0) === (p.w | 0) && (w.h | 0) === (p.h | 0)
++                              && (w.x | 0) === 0 && (w.y | 0) === 0) continue;
++                            w.x = 0;
++                            w.y = 0;
++                            w.w = p.w | 0;
++                            w.h = p.h | 0;
++                            if (ex.ctrl_set_geom) {
++                              ex.ctrl_set_geom(w.hwnd >>> 0, 0, 0, p.w | 0, p.h | 0);
++                            }
++                            if (self.renderer && self.renderer._computeClientRect) {
++                              self.renderer._computeClientRect(w);
++                            }
++                            console.log('[wine] ChatRoomList: refit', w.hwnd >>> 0,
++                              cls, '→', `${p.w}x${p.h}`, 'in', p.hwnd >>> 0);
++                            if (ex.post_message_q) {
++                              ex.post_message_q(w.hwnd >>> 0, 0x000F, 0, 0);
++                            }
++                          }
++                        } catch (eF) {
++                          console.log('[wine] ChatRoomList: refit err', eF && eF.message);
++                        }
++                      };
++                      setTimeout(relayoutFrame, 5000);
++                      setTimeout(refitContent, 7500);
+                     } catch (ePaint) {
+                       console.log('[wine] ChatRoomList: post-paint err', ePaint && ePaint.message);
+                     }
+diff --git a/vendor/wine-assembly/lib/host-imports.js b/vendor/wine-assembly/lib/host-imports.js
+index cd2b0f91..fb3d0ca8 100644
+--- a/vendor/wine-assembly/lib/host-imports.js
++++ b/vendor/wine-assembly/lib/host-imports.js
+@@ -34,7 +34,7 @@ var _dib = typeof require !== 'undefined' ? require('./dib') : new Proxy({}, { g
+ var _traceFmt = typeof require !== 'undefined' ? require('./api-format') : (typeof window !== 'undefined' && window.apiFormat || null);
+ 
+ function createHostImports(ctx) {
+-  console.log("[wine-host-imports-build] mm-twips-font-logical-170");
++  console.log("[wine-host-imports-build] mm-twips-font-logical-179");
+   var _readStrA = _mu1.readStrA;
+   // ctx.getMemory()    -> ArrayBuffer (late-bound)
+   // ctx.renderer       -> Win98Renderer instance (optional; can be getter for late binding)
+diff --git a/vendor/wine-assembly/lib/renderer.js b/vendor/wine-assembly/lib/renderer.js
+index 11558ab3..08b7d28f 100644
+--- a/vendor/wine-assembly/lib/renderer.js
++++ b/vendor/wine-assembly/lib/renderer.js
+@@ -149,7 +149,7 @@ class Win98Renderer {
+     if (isOverlapped && hasChrome) {
+       const cascade = this._cascadePos || 20;
+       defX = cascade; defY = cascade;
+-      defW = 400; defH = 300;
++      defW = 560; defH = 420;
+       this._cascadePos = cascade + 24;
+     }
+     const win = {
+diff --git a/vendor/wine-assembly/src/09a5-handlers-window.wat b/vendor/wine-assembly/src/09a5-handlers-window.wat
+index 3eb7e7e8..95ee8930 100644
+--- a/vendor/wine-assembly/src/09a5-handlers-window.wat
++++ b/vendor/wine-assembly/src/09a5-handlers-window.wat
+@@ -425,10 +425,10 @@
+     (global.set $main_win_cx (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
+     (global.set $main_win_cy (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
+     (if (i32.eq (global.get $main_win_cx) (i32.const 0x80000000))
+-      (then (global.set $main_win_cx (i32.const 400))
+-            (global.set $main_win_cy (i32.const 300))))
++      (then (global.set $main_win_cx (i32.const 560))
++            (global.set $main_win_cy (i32.const 420))))
+     (if (i32.eq (global.get $main_win_cy) (i32.const 0x80000000))
+-      (then (global.set $main_win_cy (i32.const 300))))
++      (then (global.set $main_win_cy (i32.const 420))))
+     ;; $menu_id holds the resolved top-level menu ID (from hMenu param or class lpszMenuName fallback)
+     (global.set $main_nc_height (select (i32.const 45) (i32.const 25)
+       (i32.ne (local.get $menu_id) (i32.const 0))))

@@ -149,7 +149,7 @@ class Win98Renderer {
     if (isOverlapped && hasChrome) {
       const cascade = this._cascadePos || 20;
       defX = cascade; defY = cascade;
-      defW = 400; defH = 300;
+      defW = 560; defH = 420;
       this._cascadePos = cascade + 24;
     }
     const win = {

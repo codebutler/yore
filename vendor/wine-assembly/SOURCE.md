@@ -473,6 +473,19 @@ next launch with no rebuild.
   154² DIB (solid black SRCCOPY) while BitBlt still presented the empty
   panel. Touches `lib/host-imports.js` (cache bump `pc-comic-chat-170`).
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-comic-chat-lobby-relayout.patch`** (Comic Chat) —
+  The pane blanket-fill left every lobby pane stacked full-size at (0,0), so
+  the title panel painted into a window-sized page view (giant stacked title
+  text). Post a real `WM_SIZE` to the main frame once panes fill — MFC's
+  RecalcLayout runs fine now (the old "re-enters and hangs" note predates the
+  soft-DE/SEH + IDIV0 fixes) — then refit `SysListView32`/`EDIT`/toolbar
+  content into their now-sized panes and re-select page views at paint time.
+  Also raise the `CW_USEDEFAULT` fallback 400×300 → 560×420 (renderer +
+  CreateWindowExA) so `SetPanelsWide` computes real Comic Chat panel
+  proportions. Touches `host.js`, `lib/renderer.js`,
+  `src/09a5-handlers-window.wat`, `lib/host-imports.js` (cache bump
+  `pc-comic-chat-179`).
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-soft-de-seh-cap.patch`** (Comic Chat) —
   All `#DE` paths soft-DIV0 (mem/8/16/overflow too) so UpdateBars cannot
   `raise_exception` mid-OnDraw; SEH frame/scope walk caps (`0xE21700E2`/

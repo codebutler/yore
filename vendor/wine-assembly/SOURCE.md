@@ -442,6 +442,15 @@ next launch with no rebuild.
   ÷15 (96 DPI MM_TWIPS) instead of skipping — skip left PageView blank.
   Touches `lib/host-imports.js`.
 
+- **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-isbadreadptr-stack.patch`** (Comic Chat) —
+  `IsBadReadPtr` used a 32 MiB guest VA ceiling, but the soft-hold stack lives
+  at ~`0x04000000` and the heap above it. Every MFC `ASSERT_VALID` on a stack
+  `CDC`/`CObject` (FillSolidRect wingdix:215, list_p:47, array_p, …) failed and
+  poisoned ProcessSay/OnDraw before mode-6 BitBlt. Align with `IsBadWritePtr`
+  (NULL-only bad) and raise `IsBadStringPtrA/W` ceiling to 256 MiB. Touches
+  `src/09a-handlers.wat`.
+
+
 - **`zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-pageview-ondraw.patch`** (Comic Chat) —
   Soft-stub GDI path APIs (`BeginPath`/`EndPath`/`StrokePath`/`CloseFigure`/…)
   so `CUnitPanel::DrawBorder` does not `crash_unimplemented`; restore

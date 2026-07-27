@@ -4341,11 +4341,12 @@
 
   ;; 343: IsBadReadPtr(lp, ucb) → BOOL
   ;; Validates read access to memory range. Returns 0 if valid, 1 if bad.
-  ;; Check if address falls within our WASM memory range.
+  ;; Flat guest space: PE image ~0x400000, stack ~0x04000000, heap above.
+  ;; A 32 MiB ceiling made every stack/heap CDC* fail ASSERT_VALID
+  ;; (wingdix:215 FillSolidRect, list_p:47, array_p, …) under Comic Chat.
+  ;; Match IsBadWritePtr: only NULL is bad in this flat mapping (128 MiB WASM).
   (func $handle_IsBadReadPtr (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (select (i32.const 1) (i32.const 0)
-      (i32.or (i32.eqz (local.get $arg0))
-              (i32.gt_u (i32.add (local.get $arg0) (local.get $arg1)) (i32.const 0x02000000)))))
+    (global.set $eax (select (i32.const 1) (i32.const 0) (i32.eqz (local.get $arg0))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   ;; 344: IsBadWritePtr — return 0 (valid) — STUB: unimplemented
@@ -6988,8 +6989,8 @@
 
   ;; 548: IsBadStringPtrA(lpsz, ucchMax) → BOOL — 2 args stdcall.
   ;; TRUE if the ANSI string can't be read up to a NUL or ucchMax chars.
-  ;; Flat guest heap: NULL is bad; otherwise walk bytes until NUL / limit /
-  ;; past the 32 MiB guest ceiling (same bound as IsBadReadPtr).
+  ;; Flat guest space: NULL is bad; otherwise walk bytes until NUL / limit /
+  ;; past the 256 MiB guest VA soft ceiling (covers stack ~0x04000000).
   (func $handle_IsBadStringPtrA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $p i32) (local $left i32) (local $wa i32)
     (if (i32.eqz (local.get $arg0))
@@ -7002,7 +7003,7 @@
     (block $done
       (loop $scan
         (if (i32.eqz (local.get $left)) (then (br $done)))
-        (if (i32.ge_u (local.get $p) (i32.const 0x02000000))
+        (if (i32.ge_u (local.get $p) (i32.const 0x10000000))
           (then
             (global.set $eax (i32.const 1))
             (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
@@ -7030,7 +7031,7 @@
     (block $done
       (loop $scan
         (if (i32.eqz (local.get $left)) (then (br $done)))
-        (if (i32.ge_u (i32.add (local.get $p) (i32.const 1)) (i32.const 0x02000000))
+        (if (i32.ge_u (i32.add (local.get $p) (i32.const 1)) (i32.const 0x10000000))
           (then
             (global.set $eax (i32.const 1))
             (global.set $esp (i32.add (global.get $esp) (i32.const 12)))

@@ -319,14 +319,29 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // setup) leave a small positive count so the call can finish.
         const inPad = eip >= ((base + 0x5b0b7) >>> 0);
         ex.set_ecx(inPad ? 1 : Math.min(ecx, MAX));
-        let ret = 0;
-        let dst = 0;
         const esp = ex.get_esp ? (ex.get_esp() >>> 0) : 0;
+        const edi =
+          typeof (ex as { get_edi?: () => number }).get_edi === "function"
+            ? ((ex as { get_edi: () => number }).get_edi() >>> 0)
+            : 0;
+        let ret = 0;
+        let stackWords = "";
         if (esp && wine.memory) {
-          const dv = new DataView(wine.memory.buffer);
-          // After push edi/esi/ebx: [esp+0xc]=ret [esp+0x10]=dst
-          ret = dv.getUint32(esp + 0xc, true);
-          dst = dv.getUint32(esp + 0x10, true);
+          const imgB = base;
+          const gBase =
+            typeof (ex as { get_guest_base?: () => number }).get_guest_base === "function"
+              ? ((ex as { get_guest_base: () => number }).get_guest_base() >>> 0)
+              : 0x12000;
+          const wa = (esp - imgB + gBase) >>> 0;
+          // Flat stack (high ESP): use ESP as wasm offset when g2w is nonsense.
+          const use = wa < wine.memory.buffer.byteLength ? wa : esp;
+          if (use + 0x20 < wine.memory.buffer.byteLength) {
+            const dv = new DataView(wine.memory.buffer);
+            ret = dv.getUint32(use + 0xc, true);
+            const words: string[] = [];
+            for (let i = 0; i < 8; i++) words.push(dv.getUint32(use + i * 4, true).toString(16));
+            stackWords = words.join(",");
+          }
         }
         if (strncpyClampLogs++ < 16) {
           console.warn(
@@ -338,26 +353,28 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             eip.toString(16),
             "esp",
             esp.toString(16),
-            "ret",
+            "edi",
+            edi.toString(16),
+            "ret?",
             ret.toString(16),
-            "dst",
-            dst.toString(16),
+            "stack",
+            stackWords,
           );
         }
-        // Frame already smashed (seen: ret=0x21 dst=0x6) — abandon to park
-        // rather than ret into null-page and spin.
+        // Only abandon when EDI (live dest) is clearly non-writable null-page.
+        // Stack-slot "dst" reads were wrong and aborted valid AddLine paths.
         const exPark = ex as {
           set_eip?: (n: number) => void;
           get_exit_park_thunk?: () => number;
         };
         if (
-          (dst < 0x10000 || ret < base || ret >= base + 0x200000) &&
+          edi < 0x10000 &&
           typeof exPark.set_eip === "function" &&
           typeof exPark.get_exit_park_thunk === "function"
         ) {
           const park = exPark.get_exit_park_thunk() >>> 0;
           if (park) {
-            console.warn("[wine-sock] CRT strncpy smashed frame — park", park.toString(16));
+            console.warn("[wine-sock] CRT strncpy bad EDI — park", park.toString(16));
             exPark.set_eip(park);
           }
         }
@@ -1539,7 +1556,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-126`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-127`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1554,7 +1571,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-126";
+        const sourceVersion = "pc-comic-chat-127";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

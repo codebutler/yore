@@ -1,0 +1,51 @@
+diff --git a/vendor/wine-assembly/src/09a6-handlers-crt.wat b/vendor/wine-assembly/src/09a6-handlers-crt.wat
+index ead2ca2f..526fe988 100644
+--- a/vendor/wine-assembly/src/09a6-handlers-crt.wat
++++ b/vendor/wine-assembly/src/09a6-handlers-crt.wat
+@@ -635,6 +635,46 @@
+         (global.set $eax (local.get $h))
+         (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+         (return)))
++    ;; ImageList_GetImageCount(himl) → int — 1 arg. ListView queries after Add.
++    (if (i32.eq (local.get $h) (i32.const 0xc170be31))
++      (then
++        (local.set $pp (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
++        (global.set $eax
++          (if (result i32) (i32.eqz (local.get $pp))
++            (then (i32.const 0))
++            (else (i32.load (call $g2w (i32.add (local.get $pp) (i32.const 12)))))))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
++        (return)))
++    ;; ImageList_Draw(himl, i, hdcDst, x, y, fStyle) → BOOL — 6 args.
++    (if (i32.eq (local.get $h) (i32.const 0x91a114d9))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
++        (return)))
++    ;; ImageList_DrawEx(…) → BOOL — 10 args.
++    (if (i32.eq (local.get $h) (i32.const 0x281c5684))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 44)))
++        (return)))
++    ;; ImageList_GetIconSize(himl, cx, cy) → BOOL — 3 args.
++    (if (i32.eq (local.get $h) (i32.const 0x83c48da1))
++      (then
++        (local.set $pp (call $gl32 (i32.add (global.get $esp) (i32.const 8)))) ;; cx*
++        (if (local.get $pp)
++          (then (i32.store (call $g2w (local.get $pp)) (i32.const 40))))
++        (local.set $pp (call $gl32 (i32.add (global.get $esp) (i32.const 12)))) ;; cy*
++        (if (local.get $pp)
++          (then (i32.store (call $g2w (local.get $pp)) (i32.const 40))))
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
++        (return)))
++    ;; ImageList_Replace(himl, i, hbmImage, hbmMask) → BOOL — 4 args.
++    (if (i32.eq (local.get $h) (i32.const 0xd7589385))
++      (then
++        (global.set $eax (i32.const 1))
++        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
++        (return)))
+     ;; AddFontResourceA(lpFileName) → int — 1 arg.
+     ;; Comic Chat loads COMIC.TTF at InitInstance; we don't private-load
+     ;; fonts yet, so report success and let CreateFont fall back to a

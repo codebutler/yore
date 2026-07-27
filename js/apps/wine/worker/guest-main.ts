@@ -720,16 +720,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // debug build; sending JOIN as the guest keeps the state machine happy.
         // Delay past Go To (~2–3s) so JOIN does not race the room-list dialog.
         if (/^LIST\b/i.test(preview) && sockClient) {
-          const client = sockClient;
           const joinFd = fd;
-          const joinBytes = new TextEncoder().encode("JOIN #lobby\r\n");
           const enc = new TextEncoder();
           setTimeout(() => {
             // Do NOT client-JOIN Buzz here: its JOIN/353 fan-out races a second
             // 353 inject and re-enters CIUserJoin (ASSERT puiSelf==NULL → OOB).
             // One controlled handshake sets puiSelf; cooked say creates panels.
-            void client;
-            void joinBytes;
             const nick = "ComicGuest";
             const chan = "#lobby";
             const steps: { label: string; delay: number; bytes: Uint8Array }[] = [
@@ -1324,7 +1320,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-99`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-100`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1339,7 +1335,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-99";
+        const sourceVersion = "pc-comic-chat-100";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

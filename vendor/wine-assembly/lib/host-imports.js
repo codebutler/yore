@@ -3036,6 +3036,17 @@ function createHostImports(ctx) {
       w = w | 0; h = h | 0; bpp = bpp | 0;
       if (w <= 0) w = 1;
       if (h <= 0) h = 1;
+      // Comic Chat CreateRetainedPanel — always log size (trace.gdi is off).
+      // Cap runaway extents before OffscreenCanvas / pixel alloc can wedge.
+      if (!globalThis._ccDibLog) globalThis._ccDibLog = 0;
+      if (globalThis._ccDibLog++ < 16) {
+        console.log('[wine-dib]', w, 'x', h, bpp + 'bpp');
+      }
+      if (w > 4096 || h > 4096) {
+        console.warn('[wine-dib] clamp huge', w, 'x', h, '→', Math.min(w, 4096), 'x', Math.min(h, 4096));
+        w = Math.min(w, 4096);
+        h = Math.min(h, 4096);
+      }
       // Read palette from BITMAPINFO (header + color table) for paletted formats
       const dv = new DataView(ctx.getMemory());
       const mem = new Uint8Array(ctx.getMemory());

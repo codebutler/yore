@@ -377,20 +377,55 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         }
         let eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
         const parkNow = ex.get_exit_park_thunk ? (ex.get_exit_park_thunk() >>> 0) : 0;
-        // AddLine/ShowSay leave a non-park "modal" EIP so later FD_READ/paint
-        // never drain under ExitProcess-park. Re-park ONLY after a speech
-        // PRIVMSG — forcing park after NOTICE/JOIN aborts mid-handler and
-        // hangs the next CIUserJoin (seen as sync FD with no "done").
-        const exSet = ex as WineExports & { set_eip?: (eip: number) => void };
-        if (
-          reparksAfterSpeechPrivmsg &&
-          parkNow &&
-          eip1 !== parkNow &&
-          typeof exSet.set_eip === "function"
-        ) {
-          exSet.set_eip(parkNow);
-          eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : parkNow;
-          console.log("[wine-sock] re-parked after speech PRIVMSG", eip1.toString(16));
+        // AddLine → OnUpdate → UpdateWindow nests OnDraw inside this sync FD.
+        // Blind set_eip(park) aborts mid-OnDraw (no mode-6 BitBlt; next paint
+        // wedges). Finish the nested guest work with run() first, then park
+        // so later FD_READ stays on the sync-at-park path. Re-park ONLY after
+        // speech PRIVMSG — forcing park after NOTICE/JOIN aborts CIUserJoin.
+        const exRun = ex as WineExports & {
+          set_eip?: (eip: number) => void;
+          run?: (steps: number) => void;
+        };
+        if (reparksAfterSpeechPrivmsg && parkNow && eip1 !== parkNow) {
+          const finishT0 = Date.now();
+          let slices = 0;
+          while (
+            eip1 &&
+            eip1 !== parkNow &&
+            typeof exRun.run === "function" &&
+            slices < 80 &&
+            Date.now() - finishT0 < 8000
+          ) {
+            try {
+              post({ type: "heartbeat" });
+            } catch {
+              /* */
+            }
+            exRun.run(250000);
+            slices++;
+            eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : 0;
+          }
+          if (eip1 !== parkNow && typeof exRun.set_eip === "function") {
+            exRun.set_eip(parkNow);
+            eip1 = ex.get_eip ? (ex.get_eip() >>> 0) : parkNow;
+            console.log(
+              "[wine-sock] re-parked after speech PRIVMSG (forced)",
+              eip1.toString(16),
+              "slices",
+              slices,
+              "ms",
+              Date.now() - finishT0,
+            );
+          } else {
+            console.log(
+              "[wine-sock] re-parked after speech PRIVMSG",
+              eip1.toString(16),
+              "slices",
+              slices,
+              "ms",
+              Date.now() - finishT0,
+            );
+          }
         }
         reparksAfterSpeechPrivmsg = false;
         console.log(
@@ -769,27 +804,19 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             );
             post({ type: "sock-inject-rx", fd: joinFd, bytes: handshake });
             console.log("[wine-sock] scheduled join-echo+353 injectRecv", joinFd);
-            // Comic Chat does NOT echo self PRIVMSG from the server —
-            // ChatSendText does local ShowSay. Host WM_COMMAND can't reach
-            // MFC OnActionsSay under soft-hold (AfxWndProc not hooked), so
-            // drive panels via a peer: HostBot JOIN → Appear as tux → say.
-            // Stagger so each sync FD finishes (Appear+say in one buffer hung).
-            // Appear-as wedges ChangeAvatar/ImageList under park. JOIN uses
-            // GetNextAvatarName (PE-patched to "waf") → LoadAvatar, not DupAvatar(tux).
-            setTimeout(() => {
-              const join = enc.encode(`:HostBot!HostBot@buzz.internal JOIN :${chan}\r\n`);
-              post({ type: "sock-inject-rx", fd: joinFd, bytes: join });
-              console.log("[wine-sock] scheduled HostBot JOIN injectRecv", joinFd);
-            }, 1500);
+            // Self IRC PRIVMSG still runs ProcessSay (server normally doesn't
+            // echo). Host WM_COMMAND can't reach MFC OnActionsSay under
+            // soft-hold. HostBot JOIN → AssignArbitraryAvatar/LoadAvatar hangs
+            // the sync FD park even for small waf.avb — use cooked self-say.
             setTimeout(() => {
               // Compact UDI (#GgeeEeeeMmode) — one digit per field (index+'0').
               const say = enc.encode(
-                `:HostBot!HostBot@buzz.internal PRIVMSG ${chan} :` +
-                  "(#G000E000M1) hello ComicGuest - chat lives!\r\n",
+                `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
+                  "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
               );
               post({ type: "sock-inject-rx", fd: joinFd, bytes: say });
               console.log("[wine-sock] scheduled cooked self SAY injectRecv", joinFd);
-            }, 3500);
+            }, 1500);
           }, 4500);
         }
       } catch {
@@ -1360,7 +1387,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-119`));
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-120`));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1375,7 +1402,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-119";
+        const sourceVersion = "pc-comic-chat-120";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

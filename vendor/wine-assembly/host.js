@@ -2,7 +2,7 @@
 // Win98Renderer is loaded from lib/renderer.js (included via <script> in index.html)
 
 class WineAssembly {
-  static SOURCE_VERSION = '119';
+  static SOURCE_VERSION = '120';
 
   constructor() {
     this.instance = null;
@@ -763,14 +763,20 @@ class WineAssembly {
                       // dropped by the channel).
                       const paintPageViews = (tag) => {
                         try {
+                          // Prefer invalidate + post — CACA0029 park drain
+                          // sync-dispatches WM_PAINT under the heartbeated
+                          // run() slice. Direct send_message from setTimeout
+                          // has no heartbeat and a 1M-step cap that aborts
+                          // mid-OnDraw ("not responding").
                           for (const pv of pageViews) {
-                            if (ex.post_message_q) {
-                              ex.post_message_q(pv.hwnd >>> 0, 0x000F, 0, 0);
-                            }
+                            const hw = pv.hwnd >>> 0;
                             if (ex.host_invalidate_hwnd) {
-                              ex.host_invalidate_hwnd(pv.hwnd >>> 0);
+                              ex.host_invalidate_hwnd(hw);
                             } else if (ex.invalidate_hwnd) {
-                              ex.invalidate_hwnd(pv.hwnd >>> 0);
+                              ex.invalidate_hwnd(hw);
+                            }
+                            if (ex.post_message_q) {
+                              ex.post_message_q(hw, 0x000F, 0, 0);
                             }
                           }
                           if (self.renderer && self.renderer.flushRepaint) {
@@ -856,8 +862,9 @@ class WineAssembly {
                         }
                       };
                       // After LIST+4.5s handshake +1.5s cooked inject (~6s).
-                      setTimeout(() => submitSay('t0'), 8000);
-                      setTimeout(() => submitSay('t0b'), 11000);
+                      // Guest may spend seconds finishing nested OnDraw via
+                      // run()-before-repark — invalidate after that settles.
+                      setTimeout(() => submitSay('t0'), 9000);
                       setTimeout(() => paintPageViews('t1'), 12000);
                       setTimeout(() => paintPageViews('t2'), 16000);
                       setTimeout(() => paintPageViews('t3'), 20000);

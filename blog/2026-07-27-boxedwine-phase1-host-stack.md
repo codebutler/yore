@@ -76,9 +76,13 @@ The progress dialog hang was a symptom. Two real gaps:
    folder siblings, so WordPad died before any HWND. Fix: `detectRequiredDlls`
    in `pe.ts` + `augmentSiblingsWithRuntimeDlls` before `buildAppZipFromSiblings`.
 2. **Write is a stub.** `write.exe` ShellExecute’s `wordpad.exe`. Install and
-   launch now pull that companion (`companions.ts`). Assembly also needed a real
-   `GetCharWidthA` (hash alias → `GetCharWidthW` fill from text metrics) instead
-   of the unimplemented stub that crashed WordPad’s MFC layout.
+   launch now pull that companion (`companions.ts`). Assembly’s `ShellExecuteA`
+   is a no-op success, so the host boots `wordpad.exe` directly; BoxedWine’s
+   real Wine chains as on Win98.
+3. **WordPad needs RICHED20.** Not in the PE import table — `LoadLibrary` at
+   runtime. Companions fetch `riched20.dll` into the guest VFS for Assembly;
+   BoxedWine already has it in the Wine prefix. Plus a real `GetCharWidthA`
+   (hash alias → average-width fill) so MFC layout doesn’t fatal.
 
 ## Phase 2 / 3 without theater
 

@@ -101,9 +101,23 @@ for (const engine of engines) {
     let showing = false;
     let fatal = null;
     while (Date.now() - t0 < 120000) {
-      showing = logs.some((l) => /Showing Window/i.test(l));
-      const fatalLine = logs.find((l) => /Fatal:|Boot failed|never showed a window/i.test(l));
-      if (fatalLine) {
+      // BoxedWine logs "Showing Window"; Assembly adopts a .tk-window titled WordPad.
+      const boxedShow = logs.some((l) => /Showing Window/i.test(l));
+      const asmWin = await page.evaluate(() =>
+        [...document.querySelectorAll('.tk-window[app="wine"]')].some((w) => {
+          if (w.classList.contains("minimized")) return false;
+          const t =
+            w.getAttribute("name") ||
+            w.querySelector(".tk-title-label, .cb-title-label")?.textContent ||
+            "";
+          return /wordpad/i.test(t);
+        }),
+      );
+      showing = boxedShow || asmWin;
+      const fatalLine = logs.find((l) =>
+        /Fatal:|Boot failed|never showed a window|exited before opening|Couldn.t start/i.test(l),
+      );
+      if (fatalLine && !showing) {
         fatal = fatalLine;
         break;
       }

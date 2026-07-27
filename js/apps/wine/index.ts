@@ -174,7 +174,7 @@ export function create() {
   const drivers = new Set<WineDriver>();
 
   async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<void> {
-    const name = entryName(entry);
+    let name = entryName(entry);
     const engine = wineEngine();
     const useBoxed = engine === "boxed";
     const boxedPkg = opts.demoId ? boxedPackageForDemo(opts.demoId) : null;
@@ -207,6 +207,20 @@ export function create() {
       }
       siblings = await gatherSiblings(entry);
       siblings = await ensureCompanionExes(name, siblings);
+      // Assembly's ShellExecuteA is a no-op success — Write would ExitProcess
+      // immediately. BoxedWine's real Wine chains to wordpad.exe; here we
+      // boot WordPad directly when the companion is present.
+      if (!useBoxed && /^write\.exe$/i.test(name)) {
+        const wp = siblings.find((s) => {
+          const base = s.relPath.replace(/\\/g, "/");
+          return /^wordpad\.exe$/i.test(base.slice(base.lastIndexOf("/") + 1));
+        });
+        if (wp) {
+          name = "wordpad.exe";
+          bytes = wp.bytes;
+          siblings = await ensureCompanionExes(name, siblings);
+        }
+      }
       const exeDir = String(entry.path).slice(0, String(entry.path).lastIndexOf("/"));
       mirrorDir = exeDir && isWritablePath(exeDir) ? exeDir : undefined;
       if (useBoxed) {

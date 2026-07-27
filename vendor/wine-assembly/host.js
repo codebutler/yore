@@ -668,9 +668,20 @@ class WineAssembly {
                         return ex.send_message(lvHwnd, 0x1007, 0, guestOf2(itemWa)) | 0;
                       };
                       for (const w of wins) {
-                        if (!w || !w.isChild || !(w.w > 0) || !(w.h > 0)) continue;
+                        if (!w || !w.isChild) continue;
                         if (!/SysListView/i.test(w.className || '')) continue;
                         const hw = w.hwnd >>> 0;
+                        // Last-chance size into the narrow member pane.
+                        if (!(w.w >= 40 && w.h >= 80)) {
+                          const pane = wins.find((p) => p && p.isChild
+                            && p.w > 0 && p.w <= 120 && p.h >= 80
+                            && /AfxFrameOrView|AfxMDIFrame/i.test(p.className || ''));
+                          if (pane) {
+                            sizeChildInto(w, pane.hwnd >>> 0, pane.w, pane.h);
+                            filled++;
+                          }
+                        }
+                        if (!(w.w > 0) || !(w.h > 0)) continue;
                         const clsNow = ex.ctrl_get_class
                           ? (ex.ctrl_get_class(hw) | 0) : 0;
                         if (clsNow !== 18 && ex.ctrl_adopt_listview) {
@@ -687,12 +698,12 @@ class WineAssembly {
                           count = ex.send_message(hw, 0x1004, 0, 0) | 0;
                           console.log(
                             '[wine] ChatRoomList: seeded MemberList',
-                            hw, 'insert', a, b, 'count', count,
+                            hw, `${w.w}x${w.h}`, 'insert', a, b, 'count', count,
                           );
                         } else {
                           console.log(
                             '[wine] ChatRoomList: MemberList already has',
-                            count, 'items',
+                            count, 'items', `${w.w}x${w.h}`,
                           );
                         }
                         touched.add(hw);

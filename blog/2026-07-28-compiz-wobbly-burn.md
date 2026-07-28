@@ -322,6 +322,99 @@ versus held frames, could see it. And one "the window interior got darker"
 lead I chased for a while turned out to be the Tips window showing a
 *different random tip* between runs.
 
+## "This is not fixed."
+
+The fade wasn't fixed. Eric came back with a longer list:
+
+> the windows do not fade in smoothly. sometimes they draw partially or not
+> at all then pop in after a delay. sometimes they stay semitransparent until
+> you focus away and refocus them. also the desktop is messed up, cant do the
+> marquee drag to select icons. and the "pr preview" desktop stamp is at the
+> top instead of the bottom.
+
+Three separate bugs, and the project's own rule for exactly this moment: when
+a fix doesn't hold, instrument the whole pipeline before theorising again.
+So the first commit of the session was a trace — `cb.canvas.hostDebug`, three
+levels, logging every reveal, every host paint, and every draw the desktop
+composite makes — and then measurements instead of ideas.
+
+**The stamp** went first because it was the least interesting and the most
+instructive. Its CSS is `position: fixed; bottom: 46px`. Inside a
+`layoutsubtree` canvas, `getComputedStyle` reports `position: static` — the
+canvas subtree has no viewport to be fixed to, and Chromium drops positioning
+entirely. Setting `absolute` inline doesn't help; the computed value stays
+`static`. That's not a quirk to work around, it's how the whole thing works:
+the composite reads each child's computed `left`/`top` and *draws* it there
+(`childDrawOrigin`), which is why `pinDesktopLayers` resolves the wallpaper
+layers to explicit pixel boxes at boot. The stamp is added after that runs and
+anchors from `bottom`, so it had no origin to read and landed at 0,0. Fifteen
+lines resolve its `bottom` into a `top` against the viewport, on load and on
+resize.
+
+**The marquee** was a one-liner with a real trade-off behind it. Under hosts,
+`cb-desktop` is `pointer-events: none` — its full-viewport hit box would
+otherwise swallow every click meant for a window drawn into the same canvas.
+The desktop's rubber-band select listens on `cb-desktop`, so it stopped
+receiving pointerdowns entirely. The element that *does* receive clicks on
+bare desktop is the screen host canvas itself: anything drawn into it
+retargets to its own subtree, so `e.target === screenHost` means "the user
+clicked empty desktop" precisely. The marquee now triggers there (the check is
+evaluated per event, because `initDesktop` runs before the host canvas
+exists). The marquee div still lives inside `cb-desktop`, and it composites
+fine — it's a DOM mutation, and those *do* invalidate a layoutsubtree canvas.
+
+**And the fade.** This one deserved the instrumentation, because my previous
+fix was aimed at the wrong layer and the measurement said so within one run.
+
+First finding: the reveal path had a second race I'd missed. `restartFadeIn`
+only fired when the host became displayed while `.visible` was already set —
+so Help and Filer, whose mounts are slow enough that `.visible` arrives
+*after*, never restarted their fade at all. Easy to fix, and it made the
+window fade "work"… while the composite still showed something wrong.
+
+Second finding, from a probe that compared each window's DOM opacity against
+its host bitmap frame by frame: **the bitmap never tracked the fade at all.**
+Through an entire 500 ms opacity transition, the rasterized alpha sat frozen
+at one value. And it stayed frozen afterwards. A forced repaint didn't clear
+it. A DOM mutation didn't. Removing the transition and setting `opacity: 1`
+didn't. The only two things that did were re-adopting the element into its
+host, and toggling `contain: paint` for a frame.
+
+That's a rasterization cache: `drawElementImage` snapshots the element, and an
+opacity that *animates* never invalidates the snapshot — the alpha at capture
+time gets baked in and composited forever. Which, read backwards, is Eric's
+whole list. A window whose fade ran before anything painted it composites at
+whatever alpha it was caught at — "draws partially, or not at all". Focusing
+it swaps `.active`, re-runs the 1 → 0.92 transition, and freezes it somewhere
+else — "stays semitransparent until you focus away and refocus". The window
+in the before screenshot below isn't dimmed; Calc is *missing*, and its
+taskbar button is right there.
+
+Worse: my previous "fix" caused it. On `main` the fade never ran under hosts
+(the reflow trick fired while the host was still `display: none`), so windows
+jumped straight to their final opacity and rasterized opaque. By making the
+transition actually run, I handed every window to the cache. A bisect across
+my own five commits landed on it in four runs — 255 alpha before, 161 after.
+
+The fix is to stop putting animated opacity on the element at all. Under
+hosts the window is pinned to `opacity: 1` and the intended alpha rides a
+custom property, `--cb-win-alpha`, that mirrors the same states the CSS
+already defines (0 hidden, 1 visible, 0.92 inactive, 1 for dialogs that never
+get `.active`). The desktop composite reads it, eases toward it at 500 ms, and
+applies it with `globalAlpha` when it draws that window — one line in the
+paint loop, and it self-drives a repaint while any window is mid-fade instead
+of relying on the animated wallpaper to keep the canvas dirty.
+
+We own every frame of that composite, so nothing can freeze. And it deleted
+the entire pump-and-restart apparatus I'd added the day before: the transition
+counters, the paint pump, the fade restart, the appearance-signature staleness
+check. All of it was scaffolding around a mechanism I hadn't measured yet.
+
+One CSS detail cost a run: `html[data-html-canvas-hosts] .tk-window.fade-in`
+loses on specificity to `.tk-window.fade-in.visible:not(.active)` — three
+class-column points against four — so inactive windows kept baking 0.92 in
+anyway. The override now repeats every selector it has to outrank.
+
 ## Lessons
 
 - **When an effect's output looks wrong, render it against a known input.**
@@ -366,6 +459,23 @@ lead I chased for a while turned out to be the Tips window showing a
   samples the moment *before* the repaint. The thing that worked was a
   counter inside the code doing the work. Build the instrument where the
   decision is made, not where the pixels land.
+- **A fix that makes the symptom worse is a gift.** Making the fade actually
+  run is what exposed the rasterization cache; on `main` the fade silently
+  never ran, so nothing ever animated and nothing ever froze. The bug was
+  always there, waiting for the first feature that animated a window.
+- **Bisect your own branch.** Five commits, four runs, one number per run
+  (bitmap alpha at the window's centre). It took less time than the first
+  theory I was about to test, and it named the commit — mine, from the day
+  before — instead of a layer.
+- **Measure the output, not the input.** Every probe that read the DOM said
+  the fade was fine: opacity ramped 0 → 1, the classes were right, paints were
+  firing. The bitmap the user actually sees said it never moved. When those
+  two disagree, only one of them is the product.
+- **When a platform primitive won't animate, own the animation.** Fighting
+  the raster cache — poke `contain`, re-adopt the element, repaint harder —
+  would have been three more workarounds around one symptom. Moving the alpha
+  into the composite we already write every frame deleted four mechanisms and
+  can't go stale by construction.
 - **Low frame rate in the sandbox is data, not noise.** `dt: 200 ms` in a debug
   line explained a "broken" effect that was working perfectly, and the fix
   (scale the physics clock by the anim-speed factor) turned into the feature

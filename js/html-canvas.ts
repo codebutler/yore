@@ -24,11 +24,11 @@ import { WIN_HOST_CLASS, writeFrame } from "./window-frame.ts";
 const SCREEN_HOST_CLASS = "yore-screen-host";
 
 /**
- * How long to keep pumping paints after a reveal. Covers base.css's 500ms
- * `.fade-in` transition with a little slack; a fixed window is fine because
- * the pump stops itself when the host goes away.
+ * Window fade duration. Mirrors the `.fade-in` transition it replaces under
+ * hosts (`transition: opacity 0.5s` in sdk/gui/window-surface.ts) — see
+ * `stepHostAlpha` for why the composite runs the fade instead of CSS.
  */
-const FADE_PUMP_MS = 600;
+const WINDOW_FADE_MS = 500;
 
 type DrawElementCtx = CanvasRenderingContext2D & {
   drawElementImage(el: Element, x: number, y: number): DOMMatrix | void;
@@ -61,6 +61,10 @@ type HostCanvas = HTMLCanvasElement & {
   _cbFreezeBitmap?: boolean;
   _cbRo?: ResizeObserver;
   _cbMo?: MutationObserver;
+  /** Composite-side fade state — see `stepHostAlpha`. */
+  _cbAlpha?: number;
+  _cbAlphaAt?: number;
+  _cbAlphaTarget?: number;
   _cbGeomUnbind?: () => void;
   onpaint: ((ev?: Event) => void) | null;
   requestPaint?: () => void;
@@ -69,6 +73,37 @@ type HostCanvas = HTMLCanvasElement & {
 let _supported: boolean | null = null;
 let _nestedSupported: boolean | null = null;
 let _screenHost: HostCanvas | null = null;
+
+/**
+ * Pipeline tracing — `localStorage["cb.canvas.hostDebug"] = "1"` for
+ * lifecycle events (wrap / visibility transitions / fade restarts / pump
+ * start+stop), `"2"` to also log every host paint. Left in-tree: the reveal
+ * path spans a MutationObserver, a CSS transition and a canvas paint queue,
+ * and reasoning about it without a trace has already cost two wrong fixes.
+ */
+let _dbgLevel: number | null = null;
+function dbgLevel() {
+  if (_dbgLevel === null) {
+    try {
+      _dbgLevel = Number(localStorage.getItem("cb.canvas.hostDebug")) || 0;
+    } catch {
+      _dbgLevel = 0;
+    }
+  }
+  return _dbgLevel;
+}
+function dbg(...args: unknown[]) {
+  if (dbgLevel() >= 1) console.log("[html-canvas]", ...args);
+}
+function dbg2(...args: unknown[]) {
+  if (dbgLevel() >= 2) console.log("[html-canvas]", ...args);
+}
+function dbg3(...args: unknown[]) {
+  if (dbgLevel() >= 3) console.log("[html-canvas]", ...args);
+}
+function winId(win: HTMLElement | undefined) {
+  return win ? win.getAttribute("app") || win.getAttribute("name") || win.tagName : "(none)";
+}
 
 /** Flat drawElementImage present (flag on). */
 export function isSupported() {
@@ -165,6 +200,7 @@ function dprNow() {
 function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
   const dpr = dprNow();
   const t = ctx.drawElementImage(el, x * dpr, y * dpr);
+  dbg3("drawChild", el.tagName, winId(el as HTMLElement), String(t));
   if (t && el instanceof HTMLElement) {
     // drawElementImage's matrix is authored for transform-origin (0,0).
     // The CSS default (50% 50%) reinterprets the same matrix around the
@@ -201,6 +237,7 @@ function paintWindowHost(host: HostCanvas) {
   // whose onpaint still fires — bail before the API throws.
   if (!win) return;
   if (win.parentElement !== host || !win.isConnected) return;
+  dbg2("paintWindowHost", winId(win), "opacity:", getComputedStyle(win).opacity);
   // `_cbSkipPaint` only means "omit from the screen composite" — the host
   // must still be able to warm its own bitmap (sheet open captures while
   // screen-skipped so the full-size sheet never flashes before the genie).
@@ -220,6 +257,60 @@ function paintWindowHost(host: HostCanvas) {
   } catch (err) {
     console.warn("[html-canvas] window host paint failed:", (err as Error).message);
   }
+}
+
+/**
+ * How opaque this window WANTS to be, 0…1.
+ *
+ * Under hosts the window element itself is pinned to `opacity: 1` (see the
+ * `--cb-win-alpha` block in js/base-sheet.ts) and the intended value rides a
+ * custom property instead, so the CSS stays the single source of truth for
+ * which state means which alpha. Non-`.fade-in` windows don't set the
+ * property; their static computed opacity is already correct in the bitmap.
+ */
+function targetAlpha(win: HTMLElement) {
+  const cs = getComputedStyle(win);
+  const v = cs.getPropertyValue("--cb-win-alpha").trim();
+  const n = v === "" ? Number.NaN : parseFloat(v);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 1;
+}
+
+/**
+ * Advance a window host's composite alpha toward its target and return it.
+ *
+ * **The desktop composite runs window fades, not CSS.** `drawElementImage`
+ * caches an element's rasterization, and an opacity that ANIMATES never
+ * invalidates that cache: measured on Chrome 152, a window mid-transition
+ * rasterizes at a frozen alpha for every frame of the fade, and keeps that
+ * alpha afterwards — a forced repaint, a DOM mutation, even removing the
+ * transition and setting `opacity: 1` don't refresh it (only re-adopting the
+ * element or toggling `contain` do). That is the whole family of reports:
+ * "windows draw partially or not at all then pop in", and "stay
+ * semitransparent until you focus away and refocus" — refocusing swaps
+ * `.active`, which re-runs the transition and freezes at a different value.
+ *
+ * So the element is always rasterized fully opaque and the alpha is applied
+ * here, with `globalAlpha`, where we own every frame.
+ */
+function stepHostAlpha(host: HostCanvas, win: HTMLElement, now: number) {
+  const target = targetAlpha(win);
+  if (target !== host._cbAlphaTarget) {
+    dbg("alpha target", winId(win), host._cbAlphaTarget ?? "(new)", "→", target);
+    host._cbAlphaTarget = target;
+  }
+  // Start every window from transparent so its first appearance fades in,
+  // whoever revealed it and whenever the host was wrapped.
+  const from = host._cbAlpha ?? 0;
+  const last = host._cbAlphaAt ?? now;
+  host._cbAlphaAt = now;
+  if (from === target) {
+    host._cbAlpha = target;
+    return target;
+  }
+  const step = Math.max(0, now - last) / WINDOW_FADE_MS;
+  const next = from < target ? Math.min(target, from + step) : Math.max(target, from - step);
+  host._cbAlpha = next;
+  return next;
 }
 
 function childDrawOrigin(child: HTMLElement): { x: number; y: number } {
@@ -277,50 +368,6 @@ function watchFrameTransitions(el: HTMLElement) {
   el.addEventListener("transitionstart", onRun);
   el.addEventListener("transitionend", onDone);
   el.addEventListener("transitioncancel", onDone);
-}
-
-/**
- * Re-run a window's fade-in now that its host is actually rendered.
- *
- * The reveal path (`showWindowGroup`) uses the classic trick: drop
- * `.minimized`, force a reflow, add `.visible` so the opacity/scale
- * transition has a rendered starting state. That reflow is forced on the
- * WINDOW — but when hosted, the window sits inside a host canvas that is
- * still `display:none`, because the host's display is flipped by the
- * MutationObserver below, a microtask LATER. So the element goes from
- * unrendered straight to `.visible` and lands on opacity 1 with no
- * transition: windows popped in instead of fading.
- *
- * Replaying the trick here — after the host is displayed — is the fix, and it
- * keeps the knowledge local instead of teaching window-actions about hosts.
- */
-function restartFadeIn(host: HostCanvas, win: HTMLElement) {
-  if (!win.classList.contains("fade-in") || !win.classList.contains("visible")) return;
-  win.classList.remove("visible");
-  // Reflow the HOST (now display:block) so the child has a rendered
-  // opacity-0 state to transition from.
-  void host.offsetWidth;
-  win.classList.add("visible");
-  pumpFadePaints(host);
-}
-
-/**
- * Paint the host + screen for the length of a fade.
- *
- * A CSS transition inside a layoutsubtree canvas does not dirty it — same
- * reason `watchFrameTransitions` exists for left/top. Without this the window
- * stays absent from the composite until something ELSE requests a paint,
- * which is the "long delay, then it just pops in" half of the bug.
- */
-function pumpFadePaints(host: HostCanvas) {
-  const stop = performance.now() + FADE_PUMP_MS;
-  const tick = () => {
-    if (!host.isConnected || host.style.display === "none") return;
-    requestHostPaint(host);
-    if (_screenHost) requestHostPaint(_screenHost);
-    if (performance.now() < stop) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
 }
 
 type ParsedShadow = { color: string; dx: number; dy: number; blur: number; spread: number };
@@ -436,9 +483,12 @@ function paintScreenHost(host: HostCanvas) {
       const bt = b.tagName === "CB-TASKBAR" ? 1 : 0;
       return at - bt;
     });
+    const now = performance.now();
+    let fading = false;
     for (const child of children) {
       if (child.style.display === "none") continue;
       let winChild: HTMLElement | undefined;
+      let alpha = 1;
       if (child.classList.contains(WIN_HOST_CLASS)) {
         const host = child as HostCanvas;
         if (host._cbSkipPaint) continue;
@@ -446,16 +496,34 @@ function paintScreenHost(host: HostCanvas) {
         // has nothing to show but a stale bitmap.
         if (!host._cbHostChild?.isConnected) continue;
         winChild = host._cbHostChild;
+        alpha = stepHostAlpha(host, winChild, now);
+        if (alpha !== targetAlpha(winChild)) fading = true;
+        // A fully faded-out window (closing) has nothing to contribute.
+        if (alpha <= 0) continue;
       }
       if (child.style.visibility === "hidden") continue;
       const { x, y } = childDrawOrigin(child);
+      if (winChild) dbg2("screen draws", winId(winChild), { x, y, alpha: alpha.toFixed(2) });
+      ctx.globalAlpha = alpha;
       if (winChild) paintWindowShadow(ctx, winChild, child, x, y);
       drawChild(ctx, child, x, y);
+      ctx.globalAlpha = 1;
+    }
+    // Keep the composite coming while any window is mid-fade, instead of
+    // relying on something else (the animated wallpaper grid) to invalidate
+    // this canvas every frame.
+    if (fading && !_fadeRaf) {
+      _fadeRaf = requestAnimationFrame(() => {
+        _fadeRaf = 0;
+        if (_screenHost) requestHostPaint(_screenHost);
+      });
     }
   } catch (err) {
     console.warn("[html-canvas] screen host paint failed:", (err as Error).message);
   }
 }
+
+let _fadeRaf = 0;
 
 /**
  * Move frame geometry onto the host and put the window in fill mode.
@@ -527,32 +595,35 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   // Respect the skip: keep the host in layout, pointer-events off. Do NOT
   // force visibility:hidden here — sheet open needs a paintable host that
   // is only omitted from the screen composite (`hide: false`).
-  let wasHidden = true;
   const syncVisibility = () => {
     const minimized = win.classList.contains("minimized");
     const cs = getComputedStyle(win);
+    dbg2(
+      "syncVisibility",
+      winId(win),
+      JSON.stringify({
+        minimized,
+        display: cs.display,
+        alpha: cs.getPropertyValue("--cb-win-alpha").trim(),
+        skip: !!host._cbSkipPaint,
+      }),
+    );
     if (minimized || cs.display === "none" || win.hidden) {
       host.style.display = "none";
       host.style.visibility = "";
       host.style.pointerEvents = "none";
-      wasHidden = true;
       if (_screenHost) requestHostPaint(_screenHost);
       return;
     }
     if (host._cbSkipPaint) {
       host.style.display = "block";
       host.style.pointerEvents = host._cbSkipInteractive ? "auto" : "none";
-      // An effect owns the pixels (genie restore); it does its own reveal.
-      wasHidden = false;
       if (_screenHost) requestHostPaint(_screenHost);
       return;
     }
-    const revealing = wasHidden;
-    wasHidden = false;
     host.style.display = "block";
     host.style.visibility = "";
     host.style.pointerEvents = "auto";
-    if (revealing) restartFadeIn(host, win);
     requestHostPaint(host);
     if (_screenHost) requestHostPaint(_screenHost);
   };

@@ -180,7 +180,7 @@ async function genieMinimize(
   const snapshot = await import("./html-canvas.ts").then((m) => m.captureWindow(win, { rect }));
   if (!snapshot) return false;
   win._genieSnapshot = snapshot;
-  await runGenie(win, targetRect, "minimize", {
+  const warped = await runGenie(win, targetRect, "minimize", {
     snapshot,
     rect,
     onPrimed: () => {
@@ -190,6 +190,9 @@ async function genieMinimize(
       }
     },
   });
+  // No warp (no WebGL): nothing has been touched yet, so hand the whole
+  // minimize to the FLIP rather than dropping the window into place.
+  if (!warped) return false;
   for (const m of members) {
     m.classList.add("minimized");
     m.style.visibility = "";
@@ -228,7 +231,7 @@ async function genieRestore(
     if (live.width > 0 && live.height > 0) return live;
     return snapshot.rect;
   };
-  await runGenie(win, targetRect, "restore", {
+  const warped = await runGenie(win, targetRect, "restore", {
     snapshot,
     rect,
     // Reveal the live window while the overlay still shows the final (full)
@@ -240,6 +243,16 @@ async function genieRestore(
       }
     },
   });
+  // No warp: `onFinish` never ran, so the members are still hidden and
+  // skipped from the composite — undo that before the caller FLIPs, or the
+  // window comes back invisible.
+  if (!warped) {
+    for (const m of members) {
+      m.style.visibility = "";
+      setWindowHostSkipped(m, false);
+    }
+    return false;
+  }
   win._genieSnapshot = null;
   if (onComplete) onComplete();
   return true;
@@ -664,10 +677,18 @@ export function minimizeWindow(winOrChild: unknown) {
   // Genie when permanent hosts are up; FLIP otherwise.
   if (hostsEnabled()) {
     win.dataset.animating = "1";
-    genieMinimize(win, targetRect, animMembers, finishMinimize).then((ok) => {
-      delete win.dataset.animating;
-      if (!ok) flipMinimize(animMembers, targetRect, finishMinimize);
-    });
+    genieMinimize(win, targetRect, animMembers, finishMinimize)
+      // A GL failure mid-warp must still minimize the window: without the
+      // catch the rejection escaped, `animating` stuck, and the window just
+      // sat there (that is what a null WebGL context used to do).
+      .catch((err) => {
+        console.warn("[genie] minimize failed, falling back to FLIP:", err);
+        return false;
+      })
+      .then((ok) => {
+        delete win.dataset.animating;
+        if (!ok) flipMinimize(animMembers, targetRect, finishMinimize);
+      });
     return;
   }
   flipMinimize(animMembers, targetRect, finishMinimize);
@@ -746,13 +767,18 @@ export function restoreWindow(winOrId: unknown) {
   // or it flashes at full size for a frame before the warp.
   if (hostsEnabled() && win._genieSnapshot) {
     for (const m of animMembers) m.style.visibility = "hidden";
-    genieRestore(win, targetRect, animMembers, finishRestore).then((ok) => {
-      if (!ok) {
-        // Genie bailed — clear the skip so FLIP's live window is composited.
-        clearHostSkip(animMembers);
-        flipRestore(animMembers, targetRect, finishRestore);
-      }
-    });
+    genieRestore(win, targetRect, animMembers, finishRestore)
+      .catch((err) => {
+        console.warn("[genie] restore failed, falling back to FLIP:", err);
+        return false;
+      })
+      .then((ok) => {
+        if (!ok) {
+          // Genie bailed — clear the skip so FLIP's live window is composited.
+          clearHostSkip(animMembers);
+          flipRestore(animMembers, targetRect, finishRestore);
+        }
+      });
     return;
   }
   // FLIP path (no snapshot / hosts off): if we set skip above for a hosts-on

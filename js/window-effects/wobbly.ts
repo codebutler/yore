@@ -101,9 +101,12 @@ interface WobblyStage extends EffectStage {
 
 let _stage: WobblyStage | null = null;
 
-function stage(): WobblyStage {
+function stage(): WobblyStage | null {
   if (_stage) return _stage;
-  const base = createStage("cb-wobbly-stage", 90000);
+  const base = createStage("cb-wobbly-stage", 90000, undefined, () => {
+    _stage = null;
+  });
+  if (!base) return null;
   const { gl } = base;
   const prog = compileProgram(gl, VERT_SRC, FRAG_SRC, "wobbly");
   gl.useProgram(prog);
@@ -215,6 +218,7 @@ function maxLag(model: WobbleModel) {
 
 function draw(run: WobbleRun) {
   const st = stage();
+  if (!st) return;
   const { gl } = st;
   const { vw, vh } = sizeStage(st);
 
@@ -369,13 +373,8 @@ export function beginWobble(
 
   if (_run) finish(_run);
 
-  let st: WobblyStage;
-  try {
-    st = stage();
-  } catch (err) {
-    console.warn("[wobbly] stage unavailable:", (err as Error).message);
-    return null;
-  }
+  const st = stage();
+  if (!st) return null;
 
   // Skip the host from the desktop composite but leave it visible, paintable
   // and CLICKABLE — `hide: true` would freeze the bitmap (paintWindowHost

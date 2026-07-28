@@ -415,6 +415,58 @@ loses on specificity to `.tk-window.fade-in.visible:not(.active)` — three
 class-column points against four — so inactive windows kept baking 0.92 in
 anyway. The override now repeats every selector it has to outrank.
 
+## One stack trace, no repro
+
+Then Eric pasted a stack trace with no story attached:
+
+```
+genie.ts:85 Uncaught (in promise) TypeError: Cannot read properties of null
+    (reading 'createProgram')
+    at stage (genie.ts:85)
+    at runGenie (genie.ts:243)
+    at genieMinimize (window-actions.ts:183)
+```
+
+`gl` was null: `canvas.getContext("webgl")` had refused. I couldn't reproduce
+it, and a stack trace alone doesn't say why — but it does say what the code
+did about it, which was *nothing*. That line was `gl.createProgram() as
+WebGLProgram`, with a comment explaining that the null branches "only fire on
+a lost context". True, and irrelevant: the cast turned a recoverable
+condition into a TypeError inside an async function, so the promise rejected,
+`genieMinimize`'s `.then` never ran, `dataset.animating` stayed set, and the
+window neither minimized nor animated. The FLIP fallback the whole design
+rests on was sitting right there, unreachable.
+
+My first theory was context exhaustion — we'd just added two more WebGL
+stages (wobbly, burn) to the two that existed (genie, cube). So I measured it
+instead of assuming: a page that creates 24 contexts gets 24 contexts. Chrome
+caps *live* contexts at 16 and silently **evicts the oldest** ("Too many
+active WebGL contexts. Oldest context will be lost."), with `getContext`
+still returning a valid object every time. So exhaustion isn't what produced
+a null — but it *is* a certain hazard we weren't handling: the desktop hands
+contexts to Machines, DOOM, ClassiCube and chopper, and a long-lived effect
+stage will eventually be the oldest one alive. We'd have cached a dead
+context forever.
+
+So both get handled, at the one seam all four effects share. `createStage`
+returns `null` instead of throwing, and registers a `webglcontextlost`
+listener that tears the stage down and nulls the effect's cache so the next
+run rebuilds. Every effect then does the boring thing: genie and cube return
+"didn't run", wobbly returns null, burn resolves false, and each caller takes
+the path it already had for "hosts are off" — FLIP, or an instant desktop
+switch.
+
+Testing the failure was easy once it was a value instead of an exception:
+stub `getContext` to return null for canvases whose class matches
+`cb-*-stage`, and drive a real minimize/restore/close. Which immediately
+found a second bug, in code I'd written the day before: `genieRestore`
+ignored `runGenie`'s return value, so on the bail path its "hide the live
+window until the warp finishes" step was never undone — the window came back
+**invisible**. Both genie paths check the result now. A GL-less run
+minimizes, restores and closes cleanly, with three warnings and zero errors;
+killing the context mid-session with `WEBGL_lose_context` rebuilds on the
+next minimize.
+
 ## Lessons
 
 - **When an effect's output looks wrong, render it against a known input.**
@@ -480,6 +532,15 @@ anyway. The override now repeats every selector it has to outrank.
   line explained a "broken" effect that was working perfectly, and the fix
   (scale the physics clock by the anim-speed factor) turned into the feature
   that made every screenshot in this post possible.
+- **A cast is a decision to crash later.** `gl.createProgram() as
+  WebGLProgram` had a comment justifying itself, and it converted "no WebGL,
+  skip the effect" into a rejected promise that stranded a window. If the
+  null branch is genuinely unreachable, assert it; if it isn't, handle it.
+  The fallback path already existed — the cast is what made it unreachable.
+- **Test the failure by injecting it.** Stubbing `getContext` to return null
+  for the effect canvases took four lines and found a second bug in the
+  fallback itself, one no amount of staring at the happy path would have
+  surfaced.
 - **Decoration must never be load-bearing.** `beginWobble` returns null and
   `igniteClose` returns early whenever the hosts are off, WebGL is missing, or
   the user turned the effect off with `cbFx.set("wobbly", false)`. Verified on

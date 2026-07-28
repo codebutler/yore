@@ -108,7 +108,15 @@ export async function switchToDesktop(target: number) {
       busEmit(TOPIC_WINDOWS_CHANGED);
       return;
     }
-    primeCube(fromFace);
+    // No WebGL (context refused / lost): switch instantly rather than
+    // leaving the desktop mid-animation.
+    if (!primeCube(fromFace)) {
+      current = target;
+      applyVisibility();
+      updateBuzz();
+      busEmit(TOPIC_WINDOWS_CHANGED);
+      return;
+    }
     const faces = [{ canvas: fromFace, phi: 0 }];
     for (let j = sign; Math.abs(j) <= Math.abs(steps); j += sign) {
       current = (((current + sign) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;

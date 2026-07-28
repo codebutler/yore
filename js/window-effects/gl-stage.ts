@@ -21,18 +21,47 @@ export type EffectStage = {
  *
  * `zIndex` places the overlay in the same band scheme the effects already
  * used (genie 90000, cube 95000) — above every window, below nothing.
+ *
+ * **Returns null when WebGL is unavailable, and every caller must treat that
+ * as "skip the effect".** Decoration is never load-bearing: a genie that
+ * can't build its stage has to fall back to the FLIP, not throw a rejected
+ * promise into the minimize path (which is exactly what
+ * `Cannot read properties of null (reading 'createProgram')` was — a null
+ * context cast to non-null, crashing one frame later and leaving the window
+ * neither minimized nor animating).
+ *
+ * `onLost` fires if the context is lost, and the stage is torn down first, so
+ * the effect can null its cache and rebuild on next use. This is NOT
+ * hypothetical: Chrome caps a page at 16 live WebGL contexts and silently
+ * **evicts the oldest** when a 17th is created (measured — creation keeps
+ * succeeding, no null, just a "Too many active WebGL contexts" warning), and
+ * the desktop hands contexts out freely to Machines, DOOM, ClassiCube and
+ * chopper. A long-lived effect stage WILL eventually be the oldest.
  */
 export function createStage(
   className: string,
   zIndex: number,
   attrs: WebGLContextAttributes = { premultipliedAlpha: true, alpha: true },
-): EffectStage {
+  onLost?: () => void,
+): EffectStage | null {
   const canvas = document.createElement("canvas");
   canvas.className = className;
   canvas.style.cssText = `position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:${zIndex};display:none`;
   document.body.appendChild(canvas);
   const gl = canvas.getContext("webgl", attrs);
-  if (!gl) throw new Error(`${className}: no webgl context`);
+  if (!gl) {
+    console.warn(`[fx] ${className}: no WebGL context — effect skipped`);
+    canvas.remove();
+    return null;
+  }
+  canvas.addEventListener("webglcontextlost", (e) => {
+    // Programs, buffers and textures are all gone; rebuilding from scratch is
+    // cheaper than restoring them, so don't preventDefault — just drop it.
+    console.warn(`[fx] ${className}: WebGL context lost — rebuilding on next use`);
+    e.preventDefault();
+    canvas.remove();
+    onLost?.();
+  });
   return { canvas, gl };
 }
 

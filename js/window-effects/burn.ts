@@ -190,9 +190,12 @@ function noiseCanvas(): HTMLCanvasElement {
 
 let _stage: BurnStage | null = null;
 
-function stage(): BurnStage {
+function stage(): BurnStage | null {
   if (_stage) return _stage;
-  const base = createStage("cb-burn-stage", 92000);
+  const base = createStage("cb-burn-stage", 92000, undefined, () => {
+    _stage = null;
+  });
+  if (!base) return null;
   const { gl } = base;
 
   const quadProg = compileProgram(gl, QUAD_VERT, QUAD_FRAG, "burn-quad");
@@ -368,13 +371,8 @@ export function runBurn(
   rect: RectLike,
   opts: { duration?: number } = {},
 ): Promise<boolean> {
-  let st: BurnStage;
-  try {
-    st = stage();
-  } catch (err) {
-    console.warn("[burn] stage unavailable:", (err as Error).message);
-    return Promise.resolve(false);
-  }
+  const st = stage();
+  if (!st) return Promise.resolve(false);
   if (!(rect.width > 0) || !(rect.height > 0)) return Promise.resolve(false);
 
   return new Promise<boolean>((resolve) => {

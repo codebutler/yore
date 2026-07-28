@@ -16,6 +16,7 @@
 import { captureWindow } from "../html-canvas.ts";
 import { readFrameScreenRect } from "../window-frame.ts";
 import { animDuration } from "../anim-speed.ts";
+import { createStage } from "./gl-stage.ts";
 
 const COLS = 16;
 const ROWS = 48;
@@ -68,20 +69,22 @@ interface GenieStage {
   uvs: Float32Array;
 }
 let _stage: GenieStage | null = null;
-function stage() {
+/** Null when WebGL is unavailable — `runGenie` then bails to the FLIP. */
+function stage(): GenieStage | null {
   if (_stage) return _stage;
-  const canvas = document.createElement("canvas");
-  canvas.className = "yore-genie-stage";
-  canvas.style.cssText =
-    "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:90000;display:none";
-  document.body.appendChild(canvas);
-  // The null branches of getContext/createProgram/createBuffer/
-  // getUniformLocation only fire on a lost context; the original untyped
-  // code proceeded regardless, so keep that behavior with plain casts.
-  const gl = canvas.getContext("webgl", {
-    premultipliedAlpha: true,
-    alpha: true,
-  }) as WebGLRenderingContext;
+  const base = createStage(
+    "yore-genie-stage",
+    90000,
+    { premultipliedAlpha: true, alpha: true },
+    () => {
+      _stage = null;
+    },
+  );
+  if (!base) return null;
+  const { canvas, gl } = base;
+  // The null branches of createProgram/createBuffer/getUniformLocation only
+  // fire on a lost context; the original untyped code proceeded regardless,
+  // so keep that behavior with plain casts.
   const prog = gl.createProgram() as WebGLProgram;
   gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT_SRC));
   gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC));
@@ -241,7 +244,10 @@ export async function runGenie(
   if (!cap) return false;
 
   const st = stage();
-  const { gl, loc } = st;
+  if (!st) return false;
+  // Destructured up front: `drawAt` below is a hoisted function declaration,
+  // so TS can't carry the null-narrowing of `st` into it.
+  const { gl, loc, clipBuf, idxCount } = st;
   const dpr = window.devicePixelRatio || 1;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -280,14 +286,14 @@ export async function runGenie(
     const wr = winRectFn ? winRectFn() : winRect;
     const tr = tgtFn ? tgtFn() : (targetRect as RectLike);
     buildPositions(positions, wr, tr, p, vw, vh, topLead);
-    gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
+    gl.bindBuffer(gl.ARRAY_BUFFER, clipBuf);
     gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(loc.clip);
     gl.vertexAttribPointer(loc.clip, 2, gl.FLOAT, false, 0, 0);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform1f(loc.alpha, 1.0);
-    gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
+    gl.drawElements(gl.TRIANGLES, idxCount, gl.UNSIGNED_SHORT, 0);
   }
 
   // Scale the duration at start time (so Shift-held / cbAnim.set apply to this

@@ -22,13 +22,7 @@
 // and its hit-test transform — hence `getBoundingClientRect` — goes stale.
 
 import { animDuration } from "../anim-speed.ts";
-import {
-  hostsEnabled,
-  hostTextureScale,
-  screenHost,
-  setWindowHostSkipped,
-  windowHostOf,
-} from "../html-canvas.ts";
+import { hostsEnabled, screenHost, setWindowHostSkipped, windowHostOf } from "../html-canvas.ts";
 import { frameScreenRectFromStyle } from "../window-frame.ts";
 import {
   compileProgram,
@@ -154,25 +148,6 @@ function stage(): WobblyStage {
   return _stage;
 }
 
-/**
- * The host bitmap at device resolution. At dpr 1 that IS the host canvas (no
- * copy); above it, a per-run scratch canvas the host is blitted into.
- */
-function sharpen(run: WobbleRun): HTMLCanvasElement {
-  const scale = hostTextureScale(run.host);
-  if (scale === 1) return run.host;
-  const w = Math.max(1, Math.ceil(run.host.width * scale));
-  const h = Math.max(1, Math.ceil(run.host.height * scale));
-  const scratch = run.scratch ?? (run.scratch = document.createElement("canvas"));
-  if (scratch.width !== w) scratch.width = w;
-  if (scratch.height !== h) scratch.height = h;
-  const ctx = scratch.getContext("2d");
-  if (!ctx) return run.host;
-  ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(run.host, 0, 0, w, h);
-  return scratch;
-}
-
 /** A 1×1 transparent source for the frame before the host has any bitmap. */
 function blankSource(): HTMLCanvasElement {
   const c = document.createElement("canvas");
@@ -196,8 +171,6 @@ type WobbleRun = {
   model: WobbleModel;
   tex: WebGLTexture;
   positions: Float32Array;
-  /** Device-resolution blit target; only allocated when dpr > 1 (see sharpen). */
-  scratch?: HTMLCanvasElement;
   raf: number;
   last: number;
   carry: number;
@@ -240,14 +213,10 @@ function draw(run: WobbleRun) {
   const { vw, vh } = sizeStage(st);
 
   // Live pixels: the host is skipped from the desktop composite but still
-  // painting, so its bitmap is this frame's window content.
-  //
-  // On a HiDPI display the host's backing store is CSS-sized (see hostScale
-  // in js/html-canvas.js) while its snapshot holds device-resolution detail,
-  // so blit it up through a scratch canvas first — uploading the host
-  // directly would wobble a visibly soft window next to a crisp desktop.
+  // painting, so its bitmap is this frame's window content. The backing store
+  // is DPR-sized, so this is already device resolution.
   if (run.host.width > 0 && run.host.height > 0) {
-    updateTexture(gl, run.tex, sharpen(run));
+    updateTexture(gl, run.tex, run.host);
   }
 
   evaluateMesh(run.model, MESH, MESH, run.positions);

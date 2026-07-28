@@ -404,7 +404,6 @@
             "installDesktopHost",
             "setWindowHostSkipped",
             "setWindowHostBitmapFrozen",
-            "hostTextureScale",
             "captureDesktopHost",
             "captureElement",
             "captureWindow"

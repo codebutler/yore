@@ -59,15 +59,14 @@ function setProp(el: HTMLElement, prop: string, v: string | number | null | unde
 }
 
 function syncHostBacking(host: HTMLCanvasElement) {
-  // A window host's backing store is CSS-sized, NOT DPR-sized: it is
-  // rasterized by the screen host's layoutsubtree canvas, which already
-  // applies the device scale to the whole subtree. See `hostScale` in
-  // js/html-canvas.js — a DPR-sized buffer here is the Retina "everything is
-  // huge (and clipped)" bug.
+  // DPR-sized, matching js/html-canvas.js's syncBackingStore + drawChild's
+  // device coordinates. Those three have to agree: a CSS-sized backing store
+  // here renders the window at half size on a Retina display.
+  const dpr = window.devicePixelRatio || 1;
   const cssW = parseFloat(host.style.width) || host.getBoundingClientRect().width || 1;
   const cssH = parseFloat(host.style.height) || host.getBoundingClientRect().height || 1;
-  const w = Math.max(1, Math.ceil(cssW));
-  const h = Math.max(1, Math.ceil(cssH));
+  const w = Math.max(1, Math.ceil(cssW * dpr));
+  const h = Math.max(1, Math.ceil(cssH * dpr));
   if (host.width !== w) host.width = w;
   if (host.height !== h) host.height = h;
 }

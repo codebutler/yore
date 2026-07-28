@@ -2,33 +2,46 @@
 <meta charset="utf-8">
 <title>html-in-canvas: DPR + nested layoutsubtree</title>
 <!--
-  Repro for the "everything is HUGE on Retina" bug (PR #800).
+  Repro for the html-in-canvas DPR bugs (PR #800): first "everything is HUGE
+  on Retina", then "everything is half size".
 
   Serve it (python3 dev-server.py 8712) and open in Chrome 152+ with
-  "Experimental Web Platform features" / --enable-features=CanvasDrawElement,
-  on a HiDPI display or with --force-device-scale-factor=2.
+  "Experimental Web Platform features" / --enable-features=CanvasDrawElement.
+
+  ⚠️  RUN IT WITH A REAL DEVICE SCALE, i.e. an actual HiDPI display or
+      --force-device-scale-factor=2. Playwright's `deviceScaleFactor` context
+      option is DEVICE EMULATION and does NOT reproduce Retina behavior for
+      nested layoutsubtree canvases — under emulation the wrong combination
+      below measures as correct, which is exactly how the half-size bug
+      shipped. Headless vs. headed made no difference; emulated vs. real did.
 
   Shape: an outer fullscreen `<canvas layoutsubtree>` (the desktop) drawing an
   inner `<canvas layoutsubtree>` (a window host) that draws a 200x100 box with
   a 10px blue right border. Correct output at ANY dpr: the box paints at CSS
   (100,50), 200x100, blue stripe ending at CSS x=300.
 
-  Two independent findings, both measured off the outer backing store:
+  Two knobs — `window.__outerMode` (how the parent draws the nested canvas) and
+  `window.__innerMode` + `window.__setBacking()` (how big the nested canvas's
+  backing store is). Measured at --force-device-scale-factor=2:
 
-  1. drawElementImage coordinates are BACKING-STORE pixels and the element is
-     rasterized at the canvas's device resolution automatically. Scaling the
-     context (`setTransform(dpr, …)`) therefore scales the ELEMENT: at dpr 2 the
-     box drew 400x200. Put the dpr in the COORDINATES and leave the context at
-     identity.
+    outer            inner backing   painted
+    ---------------- --------------  ------------------------------------
+    scaled           dpr             400x200   2x too big  ← the first bug
+    scaled           css             200x100   correct, but the nested
+                                               content rasterizes at half
+                                               resolution (blurry)
+    devcoords        dpr             200x100   CORRECT, full resolution ✅
+    devcoords        css             100x50    half size   ← the second bug
 
-  2. A NESTED layoutsubtree canvas must have a CSS-SIZED backing store. Its
-     parent already rasterizes the whole subtree at device scale, so a
-     dpr-sized buffer renders the content twice as large and clips it to the
-     top-left quarter (`__innerMode = "2arg"` below: the blue border falls off
-     the edge entirely). `"cssbacking"` is the correct mode.
+  So: `drawElementImage` coordinates are BACKING-STORE pixels and the element
+  is rasterized at the canvas's device resolution automatically. A scaled
+  context (`setTransform(dpr, …)`) scales the ELEMENT, it does not buy
+  resolution. The rule is that the draw-coordinate scale and EVERY host's
+  backing-store scale must AGREE; pc uses dpr for both.
 
-  window.__measure() returns the painted box in CSS px; flip window.__innerMode
-  + window.__setBacking() and call window.__repaint() to compare.
+  window.__measure() returns the painted box read back out of the outer
+  backing store. Prefer measuring a real page screenshot when in doubt — the
+  backing store is not what the user sees.
 -->
 <style>
   body { margin: 0; background: #fff; }
@@ -76,9 +89,16 @@
     window.__innerMatrix = t ? t.toString() : null;
     if (t) { box.style.transformOrigin = "0 0"; box.style.transform = t.toString(); }
   };
+  window.__outerMode = "devcoords";  // "devcoords" | "scaled"
   outer.onpaint = () => {
     octx.reset();
-    const t = octx.drawElementImage(inner, X * dpr, Y * dpr);
+    let t;
+    if (window.__outerMode === "scaled") {
+      octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      t = octx.drawElementImage(inner, X, Y);
+    } else {
+      t = octx.drawElementImage(inner, X * dpr, Y * dpr);
+    }
     window.__outerMatrix = t ? t.toString() : null;
     if (t) { inner.style.transformOrigin = "0 0"; inner.style.transform = t.toString(); }
   };

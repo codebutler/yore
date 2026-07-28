@@ -212,23 +212,55 @@ a parent layoutsubtree canvas rasterizes its children *with* their CSS
 transforms, assigning the returned matrix compounded the scale a second
 time — that's the mysterious DPR².
 
-**Two: a nested layoutsubtree canvas needs a CSS-sized backing store.** This
-one I'd never have guessed. The parent already rasterizes the whole subtree
-at device scale, so giving a nested host a dpr-sized buffer draws its
-content twice as large and clips it to the top-left quarter. In the repro
-the blue right border simply vanished off the edge. Only the outermost
-canvas — the one that actually paints to the page — takes the DPR
-multiplier.
+**Two: a nested layoutsubtree canvas needs a CSS-sized backing store.** The
+parent already rasterizes the whole subtree at device scale, I reasoned, so a
+dpr-sized buffer draws the content twice as large and clips it. The repro
+agreed: in the dpr-sized mode the blue right border vanished off the edge; in
+the CSS-sized mode everything measured perfect.
 
-![The same desktop at dpr 2 after the fix: correct proportions
-throughout](./assets/compiz-wobbly-burn/dpr2-after.png)
+I shipped that. Eric turned the flag on again:
 
-There's a nice epilogue: a CSS-sized backing store sounds like it should
-cost sharpness, and I assumed the effect textures would go soft on Retina.
-Measured instead of assumed — `drawImage(host, 0, 0, w*2, h*2)` pulls
-genuine device-resolution detail out of the snapshot. So captures copy
-through a dpr× canvas and wobbly blits per frame through a scratch one, and
-the jelly stays as crisp as the desktop under it.
+> now windows are too smol
+
+![The desktop with every window at half size while the taskbar and desktop
+icons are correct](./assets/compiz-wobbly-burn/dpr2-half.png)
+
+Half. And the tell was right there in his screenshot: the taskbar and the
+desktop icons — direct children of the *outer* canvas — were the right size.
+Only the windows, which live in *nested* canvases, were wrong. Same subsystem,
+opposite direction, one bug later.
+
+The repro had told me the truth about finding one and lied about finding two,
+and the reason is the harness. Playwright's `deviceScaleFactor` context option
+is **device emulation**. It reports `devicePixelRatio: 2`, screenshots at 2×,
+and looks for all the world like a Retina display — but it does not drive the
+nested-canvas rasterization path the way a real display scale does. Under
+emulation, CSS-sized nested backing measured correct. Under
+`--force-device-scale-factor=2` — a real browser-level device scale — it
+measures half.
+
+I'd checked the obvious confounders first and they were all innocent: headless
+vs. headed under xvfb, identical. Chrome dev 152.0.7967 vs. canary
+152.0.7977, identical. Emulated vs. real was the only axis that mattered, and
+it's the one I'd never thought to question because everything *else* about the
+emulation is faithful.
+
+With the real device scale, the full matrix is unambiguous:
+
+| outer context | nested backing | painted at dpr 2 |
+|---|---|---|
+| `setTransform(dpr)` | dpr-sized | 400×200 — 2× too big (bug one) |
+| `setTransform(dpr)` | CSS-sized | correct, nested content at half resolution |
+| device coords, identity | dpr-sized | **correct, full resolution** |
+| device coords, identity | CSS-sized | 100×50 — half (bug two) |
+
+There aren't two findings, there's one: **the draw-coordinate scale and every
+host's backing-store scale have to agree.** Both dpr, or both CSS. I'd fixed
+one half of a mismatched pair and created the opposite mismatch. Both dpr is
+the one to want — it keeps the nested content at full device resolution, which
+also means effect captures are crisp for free with no upscaling tricks.
+
+![The desktop at a real device scale factor of 2, correct throughout](./assets/compiz-wobbly-burn/dpr2-after.png)
 
 ## Lessons
 
@@ -250,10 +282,21 @@ the jelly stays as crisp as the desktop under it.
   how a wrong model survives.
 - **Get out of the app to debug the API.** Four canvases, two observers and
   a compositor make a terrible place to test a hypothesis about
-  `drawElementImage`. A 60-line page measuring pixels out of the backing
-  store answered in minutes what I'd been failing to reason about for
-  half an hour, and it's committed so the next person doesn't have to
-  rebuild it.
+  `drawElementImage`. A 60-line page answered in minutes what I'd been
+  failing to reason about for half an hour, and it's committed so the next
+  person doesn't have to rebuild it.
+- **A repro is only as true as its harness.** That same page confidently
+  told me the wrong thing about nested backing stores, because
+  `deviceScaleFactor` emulation isn't a device scale. Isolation removes
+  confounders from the *system under test*; it does nothing about
+  confounders in the *instrument*. When a measured conclusion contradicts a
+  real user's screen, suspect the instrument before the reasoning — and
+  check what your test environment is emulating rather than being.
+- **Ask what the correct-looking parts are telling you.** Eric's second
+  screenshot had the taskbar and desktop icons at the right size and only
+  the windows wrong. That asymmetry — outer canvas fine, nested canvas
+  broken — narrowed it to one line before I'd run anything. I nearly
+  scrolled past it.
 - **Low frame rate in the sandbox is data, not noise.** `dt: 200 ms` in a debug
   line explained a "broken" effect that was working perfectly, and the fix
   (scale the physics clock by the anim-speed factor) turned into the feature

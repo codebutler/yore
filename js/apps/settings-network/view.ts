@@ -309,9 +309,13 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     wanEnabled.set(wp.enabled);
     wanProvider.set(wp.provider);
     wanToken.set(wp.credentials?.password ?? "");
+    wanCustomUrl.set(wp.custom?.url ?? "");
+    wanCustomVersion.set(String(wp.custom?.wispVersion ?? 1));
     wanCheck.checked(wp.enabled);
     providerSelect.value(wp.provider);
     tokenInput.value(wp.credentials?.password ?? "");
+    customUrlInput.value(wp.custom?.url ?? "");
+    customVersionSelect.value(String(wp.custom?.wispVersion ?? 1));
     wanError.set("");
     validation.set("");
     saveStatus.set("");
@@ -760,11 +764,14 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const wanEnabled = signal(wanInit.enabled);
   const wanProvider = signal(wanInit.provider);
   const wanToken = signal(wanInit.credentials?.password ?? "");
+  const wanCustomUrl = signal(wanInit.custom?.url ?? "");
+  const wanCustomVersion = signal(String(wanInit.custom?.wispVersion ?? 1));
   const wanError = signal("");
 
   const selectedProvider = computed(() => getProvider(wanProvider.get()));
   const providerNote = computed(() => selectedProvider.get()?.note ?? "");
   const needsToken = computed(() => !!selectedProvider.get()?.requiresAuth);
+  const needsEndpoint = computed(() => !!selectedProvider.get()?.needsEndpoint);
   const udpCap = computed(() => {
     const p = selectedProvider.get();
     return p ? udpCapability(p) : { ok: true, text: "" };
@@ -782,6 +789,22 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .value(wanInit.credentials?.password ?? "")
     .onInput((v) => wanToken.set(v))
     .onBlur(() => void onEditToken());
+  // Your own Wisp gateway (#799). Persisted on blur like the token field, so
+  // the uplink isn't cycled on every keystroke of a half-typed URL.
+  const customUrlInput = new Input()
+    .placeholder("wss://relay.example.com/")
+    .value(wanInit.custom?.url ?? "")
+    .onInput((v) => wanCustomUrl.set(v))
+    .onBlur(() => void onEditCustom());
+  const customVersionSelect = new Select([
+    { value: "1", label: "Wisp v1" },
+    { value: "2", label: "Wisp v2" },
+  ])
+    .value(String(wanInit.custom?.wispVersion ?? 1))
+    .onChange((v) => {
+      wanCustomVersion.set(v);
+      void onEditCustom();
+    });
 
   const wanStatusText = computed(() => {
     const s = vstatus.get();
@@ -805,10 +828,16 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   async function persistWan(): Promise<void> {
     wanError.set("");
     const token = wanToken.get().trim();
+    const customUrl = wanCustomUrl.get().trim();
     const err = await saveWan({
       enabled: wanEnabled.get(),
       provider: wanProvider.get(),
       credentials: needsToken.get() && token ? { username: "", password: token } : undefined,
+      // Kept even while another provider is selected — switching away and back
+      // shouldn't make the user retype their relay.
+      custom: customUrl
+        ? { url: customUrl, wispVersion: wanCustomVersion.get() === "2" ? 2 : 1 }
+        : undefined,
     });
     if (err) wanError.set(err);
     renderStatus();
@@ -825,6 +854,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   }
   async function onEditToken(): Promise<void> {
     if (wanEnabled.get() && needsToken.get()) await persistWan();
+  }
+  async function onEditCustom(): Promise<void> {
+    // Persist unconditionally so the URL survives even while the uplink is off
+    // or another provider is selected; only a live custom uplink re-cycles.
+    await persistWan();
   }
 
   const internetPanel = new Box()
@@ -869,6 +903,19 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .flexCol()
             .bindVisible(needsToken)
             .child(alignedRows([["Token:", tokenInput]])),
+        )
+        .child(
+          // …and the endpoint rows only for a provider whose relay you name
+          // yourself (the `custom` one).
+          new Box()
+            .flexCol()
+            .bindVisible(needsEndpoint)
+            .child(
+              alignedRows([
+                ["Relay URL:", customUrlInput],
+                ["Protocol:", customVersionSelect],
+              ]),
+            ),
         )
         .child(
           new Span()

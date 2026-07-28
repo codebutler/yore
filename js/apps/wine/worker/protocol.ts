@@ -86,6 +86,9 @@ export interface BootMessage {
    *  (settings-network) is enabled at launch — absent ⇒ sockets fail as before. */
   netSab?: SharedArrayBuffer;
   mode: WineRunMode;
+  /** This machine's name as pc knows it (net-fs identity) — what the guest's
+   *  gethostname() reports. Absent ⇒ "pc". */
+  hostname?: string;
   /** Guest screen size (fixed 640×480 managed; the pc desktop in native). */
   screen: { w: number; h: number };
   /** Session-cached compiled interpreter module; null on the first boot —
@@ -401,6 +404,16 @@ export interface FatalMessage {
   message: string;
 }
 
+/** The guest called a Win32 entry point the interpreter doesn't implement. The
+ *  vendored runtime traps (`unreachable`) immediately after, so this is the last
+ *  thing the guest ever says — and the ONLY place the API's name is known. The
+ *  shell turns it into a dialog (issue #797); the console dump is untouched.
+ *  `api` is empty for an ordinal import the PE never named. */
+export interface UnimplementedMessage {
+  type: "unimplemented";
+  api: string;
+}
+
 export interface ShutdownDoneMessage {
   type: "shutdown-done";
 }
@@ -470,6 +483,7 @@ export type WorkerToMain =
   | OpenUrlMessage
   | ExitedMessage
   | FatalMessage
+  | UnimplementedMessage
   | ShutdownDoneMessage
   | ClipboardCopyMessage
   | AudioOpsMessage

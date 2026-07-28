@@ -281,7 +281,7 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       wanError = `Unknown uplink provider "${wanPrefs.provider}".`;
     } else {
       try {
-        wanResolved = await provider.resolve(wanPrefs.credentials);
+        wanResolved = await provider.resolve(wanPrefs.credentials, { custom: wanPrefs.custom });
       } catch (err) {
         wanError = err instanceof Error ? err.message : String(err);
         dbg("wan resolve failed", wanError);

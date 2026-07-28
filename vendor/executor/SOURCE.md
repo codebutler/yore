@@ -71,15 +71,26 @@ so the desktop boots from nothing.
   - `src/osutil.cpp`: `SetDateTime` → `clkWrErr` (can't set the host clock).
   - **pc rootless-windows bridge** (`src/wind/pcbridge.{h,cpp}`, new; hooks
     in `windInit/windSize/windMisc/windDisplay/windRootless`, `cquick.h`,
-    `qStdRgn.cpp`, `sdl2.cpp`): env-gated (`PC_ROOTLESS_WINDOWS=1`, requires
-    `--bpp 32`). Every Mac window gets a PRIVATE 32bpp backing buffer — the
-    port's bits get a **biased baseAddr** (`real − (gy·rowBytes + gx·4)`) so
-    the classic dual-duty `portBits.bounds` (pixel addressing AND
-    LocalToGlobal) is untouched; `CalcVis` skips occlusion (each window owns
-    its full content); `active_screen_addr_p` treats window buffers as
-    screen-like bits (depth inference + blit specialization); the QuickDraw
-    dirty-accrue sites route window-buffer damage into per-window dirty
-    rects. Window Manager mutations publish a **seqlock'd snapshot table**
+    `qStdRgn.cpp`, `sdl2.cpp`): env-gated (`PC_ROOTLESS_WINDOWS=1`). Screen
+    depth is 1-bit under rootless (`--bpp 1` / SDL default when
+    `PC_ROOTLESS_WINDOWS=1`) so classic smashers see a real `screenBits`
+    BitMap + synced `LM(ScreenRow)`. Color (`CGrafPort`) windows still get
+    PRIVATE 32bpp winbufs; B&W (`GrafPort`) windows stay screen-backed and
+    the bridge expands `screenBits` into a host-only 32bpp display buffer
+    on publish (`executor-rootless-1bit.patch`). Frame chrome for those
+    screen-backed windows still redirects through `PcFrameRedirect` into
+    the display buffer (struct regions often sit above the screen). The
+    same patch strips classic 24-bit `HLock` tags (high byte `0x80`) in
+    `SYN68K_TO_US_CHECK0_CHECKNEG1` so non-32-bit-clean apps (MacPaint's
+    `SetTitle` → locked `StringHandle^^`) don't OOB on toolbox StringPtrs.
+    For private-buffer windows the port's bits get a **biased baseAddr**
+    (`real − (gy·rowBytes + gx·4)`) so the classic dual-duty
+    `portBits.bounds` (pixel addressing AND LocalToGlobal) is untouched;
+    `CalcVis` skips occlusion (each window owns its full content);
+    `active_screen_addr_p` treats window buffers as screen-like bits
+    (depth inference + blit specialization); the QuickDraw dirty-accrue
+    sites route window-buffer damage into per-window dirty rects. Window
+    Manager mutations publish a **seqlock'd snapshot table**
     (`pc_rootless_table()` export; 16-word header + 64×32-word slots,
     layout mirrored in `js/apps/executor/rootless-window.ts`) that the page
     polls per rAF to mount one pc window per Mac window; mouse/keyboard

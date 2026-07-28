@@ -3709,6 +3709,8 @@
           "exports": [
             "PUTER_API_ORIGIN",
             "resolvePuter",
+            "CUSTOM_PROVIDER_ID",
+            "validateWispUrl",
             "WAN_PROVIDERS",
             "DEFAULT_PROVIDER_ID",
             "getProvider",

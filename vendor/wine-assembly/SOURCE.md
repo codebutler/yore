@@ -625,6 +625,37 @@ next launch with no rebuild.
   `WSAEWOULDBLOCK` instead of parking the interpreter on ash spawn,
   non-blocking mode forced by `WSAAsyncSelect`).
 
+- **`zz-winsock-surface.patch`** (pc issue #798 — the rest of ws2_32) — an
+  entry point that is in neither `src/api_table.json` nor
+  `$winsock_soft_stub` doesn't fail, it TRAPS: the runtime prints
+  `UNIMPLEMENTED API: <name>` and hits `unreachable`, killing the guest. A real
+  winsock EXE found that with `inet_ntoa` — the line right after
+  `gethostbyname` in every period example — so this patch fills in the rest of
+  the classic Winsock 1.1 surface: `gethostname`, `getsockopt`,
+  `__WSAFDIsSet` (what `FD_ISSET` expands to — every `select()` caller needs
+  it), `getservbyname`/`getservbyport`, `getprotobyname`/`getprotobynumber`,
+  `gethostbyaddr`, `getaddrinfo`/`freeaddrinfo`, `inet_ntop`/`inet_pton`,
+  `sendto`/`recvfrom`, `WSASetLastError`, the `WSAHtons`-family byte-order
+  helpers, `WSASocketA/W`, and the blocking-hook family.
+  Structure: a second chain, `$winsock_soft_stub2` (tried BEFORE
+  `$winsock_soft_stub`, so its real `getservbyname` wins over that one's
+  "return NULL"), plus `$winsock_hash_is_soft2` folded into
+  `$winsock_gpa_allow` for the GetProcAddress path. Each entry only reads the
+  stdcall args, `$g2w`-converts pointers and cleans the guest stack — the work
+  goes to ONE new host import, `host.sock_api(op, …)`. Three more lazily
+  allocated static buffers (`$winsock_servent`/`$winsock_protoent`/
+  `$winsock_addrinfo`) back the pointer-returning calls, matching winsock's
+  per-thread-static contract (so `freeaddrinfo` is legitimately a no-op).
+  Touches `src/{01-header,09a6-handlers-crt}.wat`. Named `zz-*` so it applies
+  after `z-winsock-async-select.patch` (same `handle_fallback` site).
+  JS side: `js/apps/wine/worker/ws2-api.ts` (op codes + every struct layout,
+  unit-tested in `ws2-api.test.ts`) wired in `guest-main.ts`; the guest's
+  `gethostname` answers with pc's net-fs machine name, passed in `BootMessage`.
+  Guarded end-to-end by `scripts/e2e/wine-ws2-surface.mjs` +
+  `scripts/e2e/fixtures/ws2probe.c`. Still unimplemented ON PURPOSE (they trap,
+  and #797 now turns that into a dialog): overlapped I/O (`WSASend`/`WSARecv`),
+  the Winsock 2 event objects, the `WSAAsyncGetXByY` resolvers, and service
+  registration.
 - **`zzzz…zz-comic-chat-lobby-render.patch`** (Comic Chat) — the fixes that
   make an MFC frame lay out and paint at all:
   - **`msctls_statusbar32` is a real control class (19)** with

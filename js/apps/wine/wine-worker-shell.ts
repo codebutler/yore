@@ -47,6 +47,7 @@ import {
   type NetBackend,
 } from "./worker/winsock.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
+import { getIdentitySync } from "../../net-fs/identity.ts";
 import { buildGuestFrame } from "./view.ts";
 import {
   wineCursorDebug,
@@ -60,6 +61,7 @@ import {
   GUEST_W,
   GUEST_H,
   normalizeNewlines,
+  unimplementedApiMessage,
   type WineBootInput,
   type WineCallbacks,
   type WineDriver,
@@ -889,7 +891,9 @@ export function createWineWorkerDriver(
 
   // The primary window never adopted a guest window (load failure / instant
   // exit / crash): close the orphaned boot window (native mode has no titlebar
-  // to dismiss it), and explain why in a standard OK alert. Once-guarded.
+  // to dismiss it), and explain why in a standard OK alert. Once-guarded —
+  // `failed` covers every path that reports the death to the user, so the
+  // missing-API dialog below and this one can never stack.
   let failed = false;
   function failWithoutWindow(reason: string): void {
     if (failed) return;
@@ -897,6 +901,18 @@ export function createWineWorkerDriver(
     const w = cb.getPrimaryWin();
     if (w) closeWindow(w as Element);
     void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
+  }
+
+  // The guest hit an unimplemented Win32 entry point (issue #797). This message
+  // always arrives just BEFORE the trap that kills the guest, and it is the only
+  // place the API's name is known — so report it here rather than waiting for
+  // `exited`, whose generic reason is dropped entirely once a window has shown
+  // (the failure then looks exactly like a hang). Claims the `failed` guard so
+  // the follow-on exit doesn't also alert.
+  function onUnimplemented(api: string): void {
+    if (failed) return;
+    failed = true;
+    void alertDialog(unimplementedApiMessage(exeName, api), { title: "Wine" });
   }
 
   // ── Audio bridge (worker proxy ops → the real shared AudioContext) ───────
@@ -1327,6 +1343,9 @@ export function createWineWorkerDriver(
       case "fatal":
         onFatal(m.message);
         break;
+      case "unimplemented":
+        onUnimplemented(m.api);
+        break;
       case "shutdown-done":
         // Graceful shutdown completed (mirror flushed) — skip the grace timer.
         if (shutdownTimer) {
@@ -1440,6 +1459,10 @@ export function createWineWorkerDriver(
         hostSab,
         netSab,
         mode,
+        // The guest's gethostname() answers with pc's own machine name (the one
+        // net-fs publishes under /Network), not a synthetic one. Sync read: the
+        // identity record is loaded during boot, long before a Wine launch.
+        hostname: getIdentitySync()?.hostname,
         screen,
         wasmModule: cachedWasmModule,
         apiTable,

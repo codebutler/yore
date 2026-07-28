@@ -442,6 +442,13 @@
   (import "host" "sock_async_select" (func $host_sock_async_select (param i32 i32 i32 i32) (result i32)))
   ;; Post a deferred FD_* event after sync connect (FD_CONNECT/FD_WRITE).
   (import "host" "sock_post_event" (func $host_sock_post_event (param i32 i32 i32)))
+  ;; pc-local (zz-winsock-surface.patch, issue #798): the REST of ws2_32 —
+  ;; gethostname, getsockopt, __WSAFDIsSet, getservby*/getprotoby*,
+  ;; gethostbyaddr, getaddrinfo, inet_ntop/pton, sendto/recvfrom, and the
+  ;; byte-order / last-error helpers — behind one op-coded import so the WAT
+  ;; stays mechanical. Op codes + all the struct marshalling live in
+  ;; js/apps/wine/worker/ws2-api.ts (WS2_OP).
+  (import "host" "sock_api" (func $host_sock_api (param i32 i32 i32 i32 i32 i32) (result i32)))
 
   (import "host" "memory" (memory 2048 2048 shared))
   (export "memory" (memory 0))
@@ -855,6 +862,13 @@
   (global $winsock_hostent (mut i32) (i32.const 0))
   ;; Static inet_ntoa output buffer (guest addr); "ddd.ddd.ddd.ddd\0" fits in 16.
   (global $winsock_ntoa (mut i32) (i32.const 0))
+  ;; pc-local (zz-winsock-surface.patch): the other per-thread static buffers
+  ;; winsock hands pointers into — servent (getservby*), protoent (getprotoby*)
+  ;; and a single addrinfo result (getaddrinfo; freeaddrinfo is a no-op because
+  ;; the storage is static). Guest addrs, lazily heap_alloc'd; 0 = not yet.
+  (global $winsock_servent (mut i32) (i32.const 0))
+  (global $winsock_protoent (mut i32) (i32.const 0))
+  (global $winsock_addrinfo (mut i32) (i32.const 0))
 
   (global $free_list (mut i32) (i32.const 0))  ;; WASM-space head of free list (0 = empty)
   (global $fake_cmdline_addr (mut i32) (i32.const 0))

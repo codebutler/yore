@@ -16,9 +16,11 @@ import {
 import type { VnetConfig } from "../../vnet/config.ts";
 import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../vnet/wan/config.ts";
 import {
+  CUSTOM_PROVIDER_ID,
   WAN_PROVIDERS,
   getProvider,
   udpCapability,
+  validateWispUrl,
   type WanProvider,
 } from "../../vnet/wan/providers.ts";
 
@@ -133,7 +135,7 @@ export async function setEnabled(next: boolean): Promise<string | null> {
 // The provider registry (demos + Puter) + resolve() live in js/vnet/wan/
 // providers.ts; the panel selects a provider by id and the endpoint is resolved
 // at enable() time. Re-exported so the view has one import surface.
-export { WAN_PROVIDERS, getProvider, udpCapability, type WanProvider };
+export { CUSTOM_PROVIDER_ID, WAN_PROVIDERS, getProvider, udpCapability, type WanProvider };
 export type { WanPrefs };
 
 export function loadWan(): WanPrefs {
@@ -142,8 +144,16 @@ export function loadWan(): WanPrefs {
 
 /** Persist the uplink prefs; re-cycle the stack (if up) so enable() re-resolves
  *  the provider and rebuilds the wan tap with the new config. Returns an error
- *  string or null. */
+ *  string or null. A custom relay's URL is vetted here rather than at cycle
+ *  time so a typo reads as "that isn't a URL", not "the uplink failed". */
 export async function saveWan(prefs: WanPrefs): Promise<string | null> {
+  if (prefs.enabled && prefs.provider === CUSTOM_PROVIDER_ID) {
+    const checked = validateWispUrl(prefs.custom?.url ?? "");
+    if (!checked.ok) {
+      saveWanPrefs(prefs); // keep what they typed; just don't cycle on it
+      return checked.error;
+    }
+  }
   saveWanPrefs(prefs);
   if (isEnabled()) {
     try {

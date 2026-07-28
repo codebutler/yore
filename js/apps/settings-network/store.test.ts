@@ -4,6 +4,7 @@ import {
   configToFields,
   WAN_PROVIDERS,
   loadWan,
+  saveWan,
   type NetFormFields,
 } from "./store.ts";
 
@@ -102,10 +103,29 @@ describe("configToFields", () => {
 });
 
 describe("wan uplink", () => {
-  test("WAN_PROVIDERS lists the demo gateways plus Puter", () => {
-    expect(WAN_PROVIDERS.map((p) => p.id)).toEqual(["demo-mercury", "demo-anura", "puter"]);
+  test("WAN_PROVIDERS lists the demo gateways, Puter, and your own relay", () => {
+    expect(WAN_PROVIDERS.map((p) => p.id)).toEqual([
+      "demo-mercury",
+      "demo-anura",
+      "puter",
+      "custom",
+    ]);
     // Only Puter needs a credential; the demos are anonymous.
     expect(WAN_PROVIDERS.filter((p) => p.requiresAuth).map((p) => p.id)).toEqual(["puter"]);
+    // Only the custom relay asks the panel for a URL (pc#799).
+    expect(WAN_PROVIDERS.filter((p) => p.needsEndpoint).map((p) => p.id)).toEqual(["custom"]);
+  });
+
+  test("saveWan refuses to cycle the uplink on an unusable custom relay URL", async () => {
+    memStore.clear();
+    const err = await saveWan({
+      enabled: true,
+      provider: "custom",
+      custom: { url: "nope", wispVersion: 1 },
+    });
+    expect(err).toMatch(/valid URL/);
+    // What the user typed is still persisted — they're mid-edit, not wrong forever.
+    expect(loadWan().custom?.url).toBe("nope");
   });
 
   test("loadWan defaults to disabled + the first (default) provider", () => {

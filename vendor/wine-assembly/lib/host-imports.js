@@ -135,28 +135,6 @@ function createHostImports(ctx) {
     if (rec) return (rec.hwnd >>> 0) || 0;
     return _hwndFromDC(hdc);
   };
-  // #region agent log
-  // Pixel probe for Comic Chat blank-present debug (H1 empty src / H2 wrong canvas).
-  // Cap: first 8 mode-6 SRCCOPY presents. Flip globalThis._ccPresentDbg=false to silence.
-  const _ccPxStats = (rgba) => {
-    let nw = 0, nearWhite = 0, a0 = 0, n = (rgba.length / 4) | 0;
-    let sr = 0, sg = 0, sb = 0;
-    for (let i = 0; i < rgba.length; i += 4) {
-      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2], a = rgba[i + 3];
-      if (a < 16) { a0++; continue; }
-      sr += r; sg += g; sb += b;
-      if (r >= 250 && g >= 250 && b >= 250) nearWhite++;
-      else nw++;
-    }
-    const den = Math.max(1, n - a0);
-    return {
-      n, nw, nearWhite, a0,
-      avg: [(sr / den) | 0, (sg / den) | 0, (sb / den) | 0],
-      sample: n ? [rgba[0], rgba[1], rgba[2], rgba[3]] : null,
-    };
-  };
-  const _ccPresentDbgOn = () => globalThis._ccPresentDbg !== false;
-  // #endregion
   const _defaultDcState = () => ({
     // Win32 DC defaults are BLACK_PEN + WHITE_BRUSH. Several Win98 apps rely on
     // PATCOPY before selecting a brush; using BTNFACE here paints stray gray bars.
@@ -1039,7 +1017,7 @@ function createHostImports(ctx) {
     if (!cached || cached.w !== info.w || cached.h !== info.h) {
       const canvas = _createOffscreen(info.w, info.h);
       if (!canvas) return null;
-      cached = { canvas, w: info.w, h: info.h, ctx2d: canvas.getContext('2d') };
+      cached = { canvas, w: info.w, h: info.h, ctx2d: canvas.getContext('2d', { willReadFrequently: true }) };
       _surfaceCanvases.set(slot, cached);
     }
     return { ...cached, info };
@@ -1158,7 +1136,7 @@ function createHostImports(ctx) {
           const canvas = _createOffscreen(surface.w, surface.h);
           dxLayer = canvas ? {
             canvas,
-            ctx: canvas.getContext('2d'),
+            ctx: canvas.getContext('2d', { willReadFrequently: true }),
             w: surface.w,
             h: surface.h,
           } : null;
@@ -1408,7 +1386,7 @@ function createHostImports(ctx) {
         if (!bmp.canvas) bmp.canvas = _createOffscreen(bmp.w || 1, bmp.h || 1);
         if (bmp.dibSection) _syncDibSection(bmp);
         if (bmp.canvas) {
-          return { ctx: bmp.canvas.getContext('2d'),
+          return { ctx: bmp.canvas.getContext('2d', { willReadFrequently: true }),
                    ox: (rec.vpOrgX | 0) - (rec.winOrgX | 0),
                    oy: (rec.vpOrgY | 0) - (rec.winOrgY | 0),
                    canvas: bmp.canvas };
@@ -1521,7 +1499,7 @@ function createHostImports(ctx) {
       // DIB section: guest wrote pixels directly to mapped memory — resync before any read.
       if (bmp.dibSection) _syncDibSection(bmp);
       if (bmp.canvas) {
-        return { ctx: bmp.canvas.getContext('2d'), ox: (dc.vpOrgX | 0) - (dc.winOrgX | 0), oy: (dc.vpOrgY | 0) - (dc.winOrgY | 0), canvas: bmp.canvas };
+        return { ctx: bmp.canvas.getContext('2d', { willReadFrequently: true }), ox: (dc.vpOrgX | 0) - (dc.winOrgX | 0), oy: (dc.vpOrgY | 0) - (dc.winOrgY | 0), canvas: bmp.canvas };
       }
     }
     return null;
@@ -1853,6 +1831,16 @@ function createHostImports(ctx) {
       try { drawFn(t); } finally { c.restore(); }
       return true;
     }
+    // A clip region that keeps growing branches turns every blit into N full
+    // draws (each with its own save/clip/putImageData) — that is how one
+    // 100x93 SRCCOPY took 11 s in Comic Chat.
+    if (rgn.branches.length > 4) {
+      if (!globalThis._ccClipWarn) globalThis._ccClipWarn = 0;
+      if (globalThis._ccClipWarn++ < 12) {
+        console.log('[wine-clipbranches]', rgn.branches.length,
+          'chains', rgn.branches.map((b) => b.length).join('/'));
+      }
+    }
     for (const chain of rgn.branches) {
       c.save();
       try {
@@ -1957,7 +1945,7 @@ function createHostImports(ctx) {
       }
     }
     if (bmp.canvas) {
-      const bc = bmp.canvas.getContext('2d');
+      const bc = bmp.canvas.getContext('2d', { willReadFrequently: true });
       const imgData = bc.createImageData(w, h);
       imgData.data.set(pixels);
       bc.putImageData(imgData, 0, 0);
@@ -1968,7 +1956,7 @@ function createHostImports(ctx) {
   const _clippedPut = (targetCtx, imgData, x, y) => {
     const tmp = _createOffscreen(imgData.width, imgData.height);
     if (tmp) {
-      tmp.getContext('2d').putImageData(imgData, 0, 0);
+      tmp.getContext('2d', { willReadFrequently: true }).putImageData(imgData, 0, 0);
       targetCtx.drawImage(tmp, x, y);
     } else {
       targetCtx.putImageData(imgData, x, y); // fallback
@@ -2346,6 +2334,19 @@ function createHostImports(ctx) {
               }
             }
           } catch { /* */ }
+        }
+        // EIP histogram over chunk beats (cb.wine.treeDebug): a nested
+        // wndproc that never returns shows up as one address dominating.
+        if (globalThis._ccEipHist) {
+          let e2 = 0;
+          try { e2 = ctx.exports?.get_eip?.() >>> 0; } catch { /* */ }
+          const k = e2.toString(16);
+          globalThis._ccEipHist.set(k, (globalThis._ccEipHist.get(k) || 0) + 1);
+          if (globalThis._ccPaintChunks % 5000 === 0) {
+            console.log('[wine-eiphist]', globalThis._ccPaintChunks, JSON.stringify(
+              [...globalThis._ccEipHist.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)));
+            globalThis._ccEipHist = new Map();
+          }
         }
         if (
           globalThis._ccPaintChunks === 1 ||
@@ -3187,7 +3188,7 @@ function createHostImports(ctx) {
       }
       const canvas = _createOffscreen(w, h);
       if (canvas) {
-        const bc = canvas.getContext('2d');
+        const bc = canvas.getContext('2d', { willReadFrequently: true });
         const imgData = bc.createImageData(w, h);
         imgData.data.set(pixels);
         bc.putImageData(imgData, 0, 0);
@@ -3393,7 +3394,7 @@ function createHostImports(ctx) {
       }
       const canvas = _createOffscreen(w, h);
       if (canvas) {
-        const bc = canvas.getContext('2d');
+        const bc = canvas.getContext('2d', { willReadFrequently: true });
         const imgData = bc.createImageData(w, h);
         imgData.data.set(pixels);
         bc.putImageData(imgData, 0, 0);
@@ -3530,31 +3531,6 @@ function createHostImports(ctx) {
     },
     gdi_fill_rect: (hdc, left, top, right, bottom, hbrush) => {
      const m = _mapRectLogical(hdc, left, top, right, bottom);
-     // #region agent log
-     if (_ccPresentDbgOn()) {
-       const dc0 = _getDcState(hdc);
-       if ((dc0.mapMode | 0) === 6) {
-         if (!globalThis._ccFill6Log) globalThis._ccFill6Log = 0;
-         if (globalThis._ccFill6Log++ < 8) {
-           console.log(
-             "[wine-fill6]",
-             "in",
-             left,
-             top,
-             right,
-             bottom,
-             "→",
-             m.x,
-             m.y,
-             m.w,
-             m.h,
-             "brush",
-             (hbrush >>> 0).toString(16),
-           );
-         }
-       }
-     }
-     // #endregion
      if (m.w <= 0 || m.h <= 0) return 1;
      _drawWithClip(hdc, (t) => {
       const c = t.ctx;
@@ -4083,19 +4059,21 @@ function createHostImports(ctx) {
       // sync repaint() — scheduleRepaint/rAF is starved under soft-hold.
       // Must run for Phase-B window DCs (_isWindowDcAny) AND on the SRCCOPY
       // early-return path (Comic Chat panel BitBlt is always SRCCOPY).
-      const presentDstWindow = (pxProbe) => {
+      const presentDstWindow = () => {
         if (!isDstWindow || !ctx.renderer) return;
         if (_mm === 6 && typeof ctx.renderer.repaint === "function") {
           try {
-            // #region agent log
-            if (_ccPresentDbgOn()) {
-              if (!globalThis._ccBltPresent) globalThis._ccBltPresent = 0;
-              if (globalThis._ccBltPresent < 8 && pxProbe) {
-                console.log("[wine-blt] present-probe", JSON.stringify(pxProbe));
+            const _t0 = Date.now();
+            globalThis._ccRepaintDepth = (globalThis._ccRepaintDepth || 0) + 1;
+            try {
+              ctx.renderer.repaint();
+            } finally {
+              globalThis._ccRepaintDepth--;
+              const _dt = Date.now() - _t0;
+              if (_dt > 300) {
+                console.log('[wine-slowrepaint]', _dt + 'ms', 'depth', globalThis._ccRepaintDepth);
               }
             }
-            // #endregion
-            ctx.renderer.repaint();
             if (!globalThis._ccBltPresent) globalThis._ccBltPresent = 0;
             if (globalThis._ccBltPresent++ < 8) {
               console.log("[wine-blt] present mode 6", w, "x", bh, "hwnd", (dstHwnd >>> 0).toString(16));
@@ -4250,49 +4228,7 @@ function createHostImports(ctx) {
         _drawWithClip(dstDC, (t) => {
           _clippedPut(t.ctx, imgData, t.ox + dx, t.oy + dy);
         });
-        // #region agent log
-        let _pxProbe = null;
-        if (_mm === 6 && _ccPresentDbgOn() && (globalThis._ccBltPresent | 0) < 8) {
-          try {
-            const topH = _resolveTopHwnd(dstHwnd);
-            const dWin = ctx.renderer && ctx.renderer.windows[dstHwnd];
-            const tWin = ctx.renderer && ctx.renderer.windows[topH];
-            const srcSt = _ccPxStats(imgData.data);
-            let dstSt = null;
-            if (dstTarget && dstTarget.ctx) {
-              const putX = (dstTarget.ox | 0) + dx, putY = (dstTarget.oy | 0) + dy;
-              const after = dstTarget.ctx.getImageData(putX, putY, w, bh);
-              dstSt = _ccPxStats(after.data);
-              dstSt.putX = putX; dstSt.putY = putY;
-            }
-            _pxProbe = {
-              hypothesisId: srcSt.nw === 0 ? "H1" : "H2",
-              mode: _mm, w, bh,
-              dstHwnd: (dstHwnd >>> 0).toString(16),
-              topHwnd: (topH >>> 0).toString(16),
-              dstIsChild: !!(dWin && dWin.isChild),
-              topIsChild: !!(tWin && tWin.isChild),
-              dstCanvas: dstTarget && dstTarget.canvas
-                ? `${dstTarget.canvas.width}x${dstTarget.canvas.height}` : null,
-              srcCanvas: srcTarget && srcTarget.canvas
-                ? `${srcTarget.canvas.width}x${srcTarget.canvas.height}` : null,
-              ox: dstTarget ? (dstTarget.ox | 0) : null,
-              oy: dstTarget ? (dstTarget.oy | 0) : null,
-              dx, dy,
-              topBack: tWin && tWin._backCanvas
-                ? `${tWin._backCanvas.width}x${tWin._backCanvas.height}` : null,
-              dstBack: dWin && dWin._backCanvas
-                ? `${dWin._backCanvas.width}x${dWin._backCanvas.height}` : null,
-              sameCanvas: !!(dstTarget && tWin && tWin._backCanvas && dstTarget.canvas === tWin._backCanvas),
-              src: srcSt,
-              dstAfter: dstSt,
-            };
-          } catch (e) {
-            _pxProbe = { err: String(e && e.message || e) };
-          }
-        }
-        // #endregion
-        presentDstWindow(_pxProbe);
+        presentDstWindow();
         return 1;
       }
 
@@ -4474,7 +4410,7 @@ function createHostImports(ctx) {
       // Scaled blit: scale source to temp canvas, then apply ROP
       const tmp = _createOffscreen(dw, dh);
       if (!tmp) return 1;
-      const tc = tmp.getContext('2d');
+      const tc = tmp.getContext('2d', { willReadFrequently: true });
       tc.drawImage(srcTarget.canvas, srcTarget.ox + sx, srcTarget.oy + sy, sw, sh, 0, 0, dw, dh);
 
       if (rop === SRCCOPY) {
@@ -4565,7 +4501,7 @@ function createHostImports(ctx) {
       const pixels = new Uint8Array(bmp.pixels);
       const canvas = _createOffscreen(bmp.w, bmp.h);
       if (canvas) {
-        const bc = canvas.getContext('2d');
+        const bc = canvas.getContext('2d', { willReadFrequently: true });
         const imgData = bc.createImageData(bmp.w, bmp.h);
         imgData.data.set(pixels);
         bc.putImageData(imgData, 0, 0);
@@ -4774,6 +4710,18 @@ function createHostImports(ctx) {
         }
       }
       const text = chars.join('');
+      // Text-draw tally (cb.wine.treeDebug): a wedged app that keeps drawing
+      // the same string is in a fit/measure loop, not laying out content.
+      if (globalThis._ccTextTally) {
+        const k = `${(hdc >>> 0).toString(16)} ${x},${y} ${JSON.stringify(text.slice(0, 24))}`;
+        globalThis._ccTextTally.set(k, (globalThis._ccTextTally.get(k) || 0) + 1);
+        globalThis._ccTextTotal = (globalThis._ccTextTotal || 0) + 1;
+        if (globalThis._ccTextTotal % 2000 === 0) {
+          console.log('[wine-textloop]', globalThis._ccTextTotal, JSON.stringify(
+            [...globalThis._ccTextTally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6)));
+          globalThis._ccTextTally = new Map();
+        }
+      }
 
       const dc = _getDcState(hdc);
       // MM_TWIPS (etc.): convert logical text origin (+ optional RECT) to the
@@ -5143,7 +5091,7 @@ function createHostImports(ctx) {
         return numScans;
       }
       // Generic path: read RGBA from canvas
-      const bc = bmp.canvas.getContext('2d');
+      const bc = bmp.canvas.getContext('2d', { willReadFrequently: true });
       const imgData = bc.getImageData(0, 0, w, h);
       const src = imgData.data;
       for (let row = 0; row < numScans; row++) {
@@ -5244,7 +5192,7 @@ function createHostImports(ctx) {
         }
       }
       // Write to bitmap canvas
-      const bc = bmp.canvas.getContext('2d');
+      const bc = bmp.canvas.getContext('2d', { willReadFrequently: true });
       const imgData = bc.createImageData(w, numScans);
       imgData.data.set(pixels);
       // Place at correct Y position — for bottom-up DIB, row 0 of bits maps to bottom
@@ -5421,7 +5369,7 @@ function createHostImports(ctx) {
       } else {
         const tmpCanvas = _createOffscreen(w, h);
         if (tmpCanvas) {
-          const tmpCtx = tmpCanvas.getContext('2d');
+          const tmpCtx = tmpCanvas.getContext('2d', { willReadFrequently: true });
           const imgData = tmpCtx.createImageData(w, h);
           imgData.data.set(pixels.subarray(0, w * h * 4));
           tmpCtx.putImageData(imgData, 0, 0);
@@ -5585,7 +5533,7 @@ function createHostImports(ctx) {
             cache = {
               w: sw, h: sh,
               canvas: tmpCanvas,
-              ctx: tmpCanvas.getContext('2d'),
+              ctx: tmpCanvas.getContext('2d', { willReadFrequently: true }),
               imgData: null,
             };
             cache.imgData = cache.ctx.createImageData(sw, sh);

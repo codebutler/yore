@@ -243,6 +243,21 @@
                   (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
                           (i32.const 0x76747369)))
               (then (local.set $detected_class (i32.const 18))))
+            ;; "msctls_statusbar32" → class 19 (StatusBar). MFC frames create
+            ;; theirs with CStatusBar::Create, and CalcFixedLayout derives the
+            ;; frame's whole layout from DefWindowProc(SB_GETBORDERS) — see
+            ;; $statusbar_wndproc. LE dwords: "msct"=0x7463736d,
+            ;; "ls_s" lowercased-with-0x20 = 0x737f736c ('_'|0x20 = 0x7f);
+            ;; byte 8 't' separates it from "msctls_progress32"/"…trackbar32".
+            (if (i32.and
+                  (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
+                          (i32.const 0x7463736d))
+                  (i32.and
+                    (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
+                            (i32.const 0x737f736c))
+                    (i32.eq (i32.or (i32.load8_u offset=8 (local.get $name_w)) (i32.const 0x20))
+                            (i32.const 0x74))))
+              (then (local.set $detected_class (i32.const 19))))
             ;; "listbox\0" — LE dwords: "list"=0x7473696c, "box\0" = u32 0x00786f62.
             (if (i32.and
                   (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
@@ -1632,6 +1647,20 @@
 
   ;; 78: DefWindowProcA
   (func $handle_DefWindowProcA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; StatusBar SB_* (0x0401-0x040F) reach the control this way: MFC's
+    ;; CStatusBar::CalcFixedLayout calls DefWindowProc(SB_GETBORDERS) directly
+    ;; (the subclassed control's "original" wndproc). Answering it is what
+    ;; keeps an MFC frame's client area from collapsing — see
+    ;; $statusbar_wndproc.
+    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x0401))
+                 (i32.le_u (local.get $arg1) (i32.const 0x040F)))
+      (then
+        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 19))
+          (then
+            (global.set $eax (call $statusbar_wndproc
+              (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
+            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+            (return)))))
     ;; WM_CLOSE (0x10): default close destroys the target. Only closing the
     ;; main window should end the message loop; modeless dialogs are ordinary
     ;; owned windows and closing them must not terminate the app.
@@ -1774,6 +1803,13 @@
   ;; Synchronous: call WndProc(hwnd, msg, wParam, lParam) directly
   (func $handle_SendMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ret_addr i32) (local $wndproc i32) (local $ctrl_class i32)
+    ;; Debug: guest-originated SendMessageA (see $send_trace) — distinguishes
+    ;; "the app is looping" from "our host/park drain is looping".
+    (if (global.get $send_trace)
+      (then
+        (call $host_log_i32 (i32.const 0xE2170F03))
+        (call $host_log_i32 (local.get $arg0))
+        (call $host_log_i32 (local.get $arg1))))
     ;; Intercept TreeView messages (0x1100-0x1150) — handle directly, bypass comctl32
     (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x1100))
                  (i32.le_u (local.get $arg1) (i32.const 0x1150)))
@@ -1792,6 +1828,18 @@
         (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 18))
           (then
             (global.set $eax (call $listview_wndproc
+              (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
+            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+            (return)))))
+    ;; Intercept StatusBar SB_* (0x0401-0x040F) for msctls_statusbar32
+    ;; (class 19) — MFC subclasses its CStatusBar, so a plain SendMessage
+    ;; would land in AfxWndProc and never reach the WAT pane state.
+    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x0401))
+                 (i32.le_u (local.get $arg1) (i32.const 0x040F)))
+      (then
+        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 19))
+          (then
+            (global.set $eax (call $statusbar_wndproc
               (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
             (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
             (return)))))

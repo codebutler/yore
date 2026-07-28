@@ -1775,6 +1775,22 @@
     (local $wndproc i32) (local $prev i32) (local $ret_addr i32)
     (local.set $prev (global.get $focus_hwnd))
     (global.set $eax (local.get $prev))
+    ;; Debug: guest SetFocus(hwnd) with the outgoing focus (see $send_trace).
+    (if (global.get $send_trace)
+      (then
+        (call $host_log_i32 (i32.const 0xE2170F04))
+        (call $host_log_i32 (local.get $arg0))
+        (call $host_log_i32 (local.get $prev))))
+    ;; Win32: "If the window identified by hWnd already has the focus, no
+    ;; messages are sent." Re-dispatching WM_SETFOCUS here is an infinite
+    ;; loop for any control that notifies its parent on focus: Comic Chat's
+    ;; Connect dialog answers the combo's CBN_SETFOCUS with SetFocus() on
+    ;; that same combo, which spun ~18k WM_COMMANDs/second and hung the app
+    ;; (watchdog "chat.exe is not responding") before the lobby could paint.
+    (if (i32.and (local.get $arg0) (i32.eq (local.get $arg0) (local.get $prev)))
+      (then
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
     ;; Focus change: post WM_KILLFOCUS to outgoing window. The incoming
     ;; WM_SETFOCUS is delivered synchronously below (EIP redirect).
     (if (i32.and (i32.ne (local.get $prev) (local.get $arg0))

@@ -1539,52 +1539,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       .filter((w) => w.visible && !w.isChild && w.w > 0 && w.h > 0)
       .sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
 
-    // #region agent log
-    // Comic Chat blank-present: count non-white on each top-level back-canvas
-    // and the cropped view blit (H2 wrong region / H3 Offscreen surface).
-    const composePxDbg = (): boolean => {
-      try {
-        const g = globalThis as unknown as {
-          _ccGotBlt6?: boolean;
-          _ccComposeDbg?: number;
-          _ccPresentDbg?: boolean;
-        };
-        if (g._ccPresentDbg === false) return false;
-        if (!g._ccGotBlt6) return false;
-        const n = (g._ccComposeDbg ?? 0) + 1;
-        g._ccComposeDbg = n;
-        return n <= 8;
-      } catch {
-        return false;
-      }
-    };
-    const countNw = (
-      ctx2d: OffscreenCanvasRenderingContext2D,
-      x: number,
-      y: number,
-      cw: number,
-      ch: number,
-    ) => {
-      try {
-        const d = ctx2d.getImageData(x, y, Math.max(1, cw), Math.max(1, ch)).data;
-        let nw = 0,
-          nearWhite = 0,
-          a0 = 0;
-        for (let i = 0; i < d.length; i += 4) {
-          if (d[i + 3]! < 16) {
-            a0++;
-            continue;
-          }
-          if (d[i]! >= 250 && d[i + 1]! >= 250 && d[i + 2]! >= 250) nearWhite++;
-          else nw++;
-        }
-        return { nw, nearWhite, a0, n: (d.length / 4) | 0, sample: [d[0], d[1], d[2], d[3]] };
-      } catch (e) {
-        return { err: String((e as Error)?.message || e) };
-      }
-    };
-    const doComposePx = composePxDbg();
-    // #endregion
 
     const live = new Set<number>(wins.map((w) => w.hwnd));
     for (const win of wins) {
@@ -1695,16 +1649,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       r.wasmMemory = win.wasmMemory || wine?.memory;
       r.drawWindow(win);
       if (win._backCanvas) {
-        // #region agent log
-        let backStats: unknown = null;
-        let viewStats: unknown = null;
-        if (doComposePx && win._backCtx) {
-          backStats = {
-            full: countNw(win._backCtx, 0, 0, win._backCanvas.width, win._backCanvas.height),
-            crop: countNw(win._backCtx, crop.x, crop.y, crop.w, crop.h),
-          };
-        }
-        // #endregion
         view.ctx.imageSmoothingEnabled = false;
         view.ctx.drawImage(win._backCanvas, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
         if (win._dxFrameLayer?.canvas) {
@@ -1720,47 +1664,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             crop.h,
           );
         }
-        // #region agent log
-        if (doComposePx) {
-          viewStats = countNw(view.ctx, 0, 0, crop.w, crop.h);
-          console.log(
-            "[wine-compose] present-blit",
-            JSON.stringify({
-              hypothesisId: "H2-H3",
-              hwnd: (win.hwnd >>> 0).toString(16),
-              title: win.title || "",
-              winWH: `${win.w}x${win.h}`,
-              backWH: `${win._backCanvas.width}x${win._backCanvas.height}`,
-              crop: { x: crop.x, y: crop.y, w: crop.w, h: crop.h },
-              viewWH: view.canvas ? `${view.canvas.width}x${view.canvas.height}` : null,
-              destRect: { x: 0, y: 0, w: crop.w, h: crop.h },
-              back: backStats,
-              viewAfter: viewStats,
-              hasViewCanvas: !!view.canvas,
-            }),
-          );
-          // One PNG dump of the lobby view after mode-6 present (H3).
-          const g = globalThis as unknown as { _ccDumpPng?: boolean; _ccGotBlt6?: boolean };
-          if (!g._ccDumpPng && g._ccGotBlt6 && view.canvas && /lobby/i.test(win.title || "")) {
-            g._ccDumpPng = true;
-            const hwndDump = win.hwnd;
-            const cnv = view.canvas;
-            void cnv
-              .convertToBlob({ type: "image/png" })
-              .then(async (blob) => {
-                const buf = new Uint8Array(await blob.arrayBuffer());
-                console.log(
-                  "[wine-compose] debug-frame png",
-                  buf.length,
-                  "hwnd",
-                  (hwndDump >>> 0).toString(16),
-                );
-                post({ type: "debug-frame", hwnd: hwndDump, png: buf }, [buf.buffer]);
-              })
-              .catch((e) => console.warn("[wine-compose] debug-frame fail", e));
-          }
-        }
-        // #endregion
       }
     }
 
@@ -2013,7 +1916,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
       post({ type: "status", text: "Loading runtime…" });
       ws.importScripts(
-        ...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-179`),
+        ...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-206`),
       );
 
       const W = WineAssembly;
@@ -2029,7 +1932,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-179";
+        const sourceVersion = "pc-comic-chat-206";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
@@ -2117,6 +2020,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const w = new W();
       wine = w;
       w.verbose = !!msg.verbose;
+      if (msg.treeDebug) w.armWindowTreeDump?.();
       cursorDebug = !!msg.cursorDebug;
       cdbg("cursor debug ON (worker runner)");
       // Upstream narrates every run slice to a #log element (shimmed to null
@@ -2203,8 +2107,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // heartbeat between inner chunks so a single TextOut-heavy WM_PAINT can't
       // starve the shell's freeze watchdog under software GL. host_yield from
       // chunked wnd_send_message also lands here — clamp CRT strncpy then.
+      // Throttled: the chunked $wnd_send_message beats once per 1024 guest
+      // steps, so an app that paints for seconds (Comic Chat's OnDraw) posted
+      // half a million heartbeats. That backlog is itself what tripped the
+      // watchdog — main drains the queue in order, so its 1s timer fires with
+      // a `lastBeat` that is minutes of messages behind. One beat per 50ms is
+      // plenty for a 5s deadline.
+      let lastBeatPost = 0;
       w.onSliceHeartbeat = () => {
         clampComicChatStrncpy();
+        const now = Date.now();
+        if (now - lastBeatPost < 50) return;
+        lastBeatPost = now;
         post({ type: "heartbeat" });
       };
       w.run();
@@ -2239,6 +2153,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   function attachCanvas(msg: CanvasMessage): void {
     const view = views.get(msg.hwnd);
+    console.log(
+      "[wine-canvas:worker] attach hwnd",
+      (msg.hwnd >>> 0).toString(16),
+      view ? "bound" : "DROPPED (no view)",
+      `${msg.canvas.width}x${msg.canvas.height}`,
+    );
     if (!view) return; // guest window died while the canvas was in flight
     view.canvas = msg.canvas;
     view.ctx = msg.canvas.getContext("2d");

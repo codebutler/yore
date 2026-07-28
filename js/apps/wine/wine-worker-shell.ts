@@ -48,7 +48,12 @@ import {
 } from "./worker/winsock.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { buildGuestFrame } from "./view.ts";
-import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
+import {
+  wineCursorDebug,
+  wineFocusDebug,
+  wineTreeDebug,
+  type WineDecorations,
+} from "./settings.ts";
 import {
   CURSOR_TOKENS,
   VENDOR_BASE,
@@ -307,6 +312,13 @@ export function createWineWorkerDriver(
 
   function transferCanvas(view: ShellView, canvas: HTMLCanvasElement): void {
     const off = canvas.transferControlToOffscreen();
+    if (wineTreeDebug()) {
+      console.log(
+        "[wine-canvas:shell] transfer hwnd",
+        (view.hwnd >>> 0).toString(16),
+        `${canvas.width}x${canvas.height}`,
+      );
+    }
     post({ type: "canvas", hwnd: view.hwnd, canvas: off }, [off]);
   }
 
@@ -796,7 +808,11 @@ export function createWineWorkerDriver(
         disarmWatchdog();
         return;
       }
-      if (performance.now() - lastBeat > WATCHDOG_TIMEOUT_MS) void promptFrozen();
+      const gap = performance.now() - lastBeat;
+      if (gap > WATCHDOG_TIMEOUT_MS) {
+        if (wineTreeDebug()) console.warn("[wine-watchdog] trip, gap ms", Math.round(gap));
+        void promptFrozen();
+      }
     }, 1000);
   }
 
@@ -1440,6 +1456,7 @@ export function createWineWorkerDriver(
           }
         })(),
         cursorDebug,
+        treeDebug: wineTreeDebug(),
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder
       // can be 100+ MB). Dedupe buffers — siblings may share one — and skip

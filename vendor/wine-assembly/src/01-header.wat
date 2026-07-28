@@ -905,6 +905,10 @@
   (global $user_close_requested (mut i32) (i32.const 0))
   ;; CACA0029: idle park after a soft-ignored ExitProcess (see handle_ExitProcess).
   (global $exit_park_thunk (mut i32) (i32.const 0))
+  ;; Debug: when set (export "set_send_trace", armed by cb.wine.treeDebug),
+  ;; $wnd_send_message logs 0xE2170F01 + hwnd + msg so the host can tally who
+  ;; keeps re-entering the guest. Off by default — three host calls per send.
+  (global $send_trace (mut i32) (i32.const 0))
   (global $focus_hwnd (mut i32) (i32.const 0))
   ;; Most-recent EDIT control (class 2) to hold the keyboard focus. Menu
   ;; commands (Edit▸Cut/Copy/Paste/Delete/Select All) and the popup enable-state

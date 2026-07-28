@@ -63,6 +63,20 @@ export function wineFocusDebug(): boolean {
   }
 }
 
+// localStorage["cb.wine.treeDebug"] = "1" → the guest window tree is dumped
+// every 3s for the first minute ([wine-tree] lines): hwnd, class, title,
+// geometry, visible/child, parent. Layout bugs in MFC apps (Comic Chat's
+// nested splitters) are all "which window ended up where" — read the tree
+// instead of guessing which pane is blank.
+export function wineTreeDebug(): boolean {
+  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
+  try {
+    return ls?.getItem("cb.wine.treeDebug") === "1";
+  } catch {
+    return false;
+  }
+}
+
 // ── Engine selection (assembly vs BoxedWine) ────────────────────────────────
 // `boxed` runs catalog / Open… PEs via zip-on-the-fly into MEMFS (vendored
 // ski32/putty zips remain a fast path — see engines/boxed/packages.ts).

@@ -327,6 +327,9 @@
     ;; Class 18 = ListView (SysListView32)
     (if (i32.eq (local.get $class) (i32.const 18))
       (then (return (call $listview_wndproc (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam)))))
+    ;; Class 19 = StatusBar (msctls_statusbar32)
+    (if (i32.eq (local.get $class) (i32.const 19))
+      (then (return (call $statusbar_wndproc (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam)))))
     ;; Other classes: return 0 (DefWindowProc)
     (i32.const 0)
   )
@@ -2979,6 +2982,252 @@
                     (local.get $w) (local.get $h)
                     (i32.const 0x0A) (i32.const 0x0F))))) ;; EDGE_SUNKEN | BF_RECT
         (return (i32.const 0))))
+    (i32.const 0))
+
+  ;; ---- StatusBar WndProc (msctls_statusbar32, class 19) ----
+  ;;
+  ;; The load-bearing message here is SB_GETBORDERS. MFC computes a frame's
+  ;; status-bar height in CStatusBar::CalcFixedLayout as
+  ;;   tm.tmHeight - tm.tmInternalLeading - 1 + rgBorders[1] * 2
+  ;;     + GetSystemMetrics(SM_CYBORDER) * 2 - CalcInsideRect().Height()
+  ;; where `rgBorders` is an UNINITIALISED stack array that
+  ;; DefWindowProc(SB_GETBORDERS) is expected to fill. With no status-bar
+  ;; class the call was a silent no-op, so rgBorders[1] kept whatever the
+  ;; last GetClientRect had left on the stack — Comic Chat handed its entire
+  ;; 375px client area to the status bar, RepositionBars had nothing left for
+  ;; the view, and every splitter pane collapsed to 0×0 (an empty white
+  ;; window). Any MFC app with a status bar hit this.
+  ;;
+  ;; StatusBarState (24 bytes):
+  ;;   +0   ctrl_id
+  ;;   +4   min_height     SB_SETMINHEIGHT
+  ;;   +8   n_parts        1..8
+  ;;   +12  parts_ptr      u32[8] right edges (-1 = extend to the right edge)
+  ;;   +16  text_ptr       8 × 64-byte NUL-terminated pane strings
+  ;;   +20  simple         SB_SIMPLE flag (pane 0 spans the bar)
+  (func $statusbar_state_init (param $hwnd i32) (result i32)
+    (local $state i32) (local $sw i32) (local $parts i32) (local $text i32)
+    (local.set $state (call $heap_alloc (i32.const 24)))
+    (local.set $parts (call $heap_alloc (i32.const 32)))
+    (local.set $text (call $heap_alloc (i32.const 512)))
+    (local.set $sw (call $g2w (local.get $state)))
+    (i32.store        (local.get $sw) (i32.const 0))
+    (i32.store offset=4  (local.get $sw) (i32.const 0))
+    (i32.store offset=8  (local.get $sw) (i32.const 1))
+    (i32.store offset=12 (local.get $sw) (local.get $parts))
+    (i32.store offset=16 (local.get $sw) (local.get $text))
+    (i32.store offset=20 (local.get $sw) (i32.const 0))
+    (memory.fill (call $g2w (local.get $parts)) (i32.const 0) (i32.const 32))
+    (memory.fill (call $g2w (local.get $text)) (i32.const 0) (i32.const 512))
+    ;; Single part spanning the whole bar until SB_SETPARTS says otherwise.
+    (i32.store (call $g2w (local.get $parts)) (i32.const -1))
+    (call $wnd_set_state_ptr (local.get $hwnd) (local.get $state))
+    (local.get $state))
+
+  (func $statusbar_wndproc (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32) (result i32)
+    (local $state i32) (local $sw i32) (local $cs_w i32)
+    (local $hdc i32) (local $sz i32) (local $w i32) (local $h i32)
+    (local $idx i32) (local $i i32) (local $n i32)
+    (local $parts_w i32) (local $text_w i32) (local $dst i32)
+    (local $src_w i32) (local $slen i32) (local $left i32) (local $right i32)
+
+    (local.set $state (call $wnd_get_state_ptr (local.get $hwnd)))
+
+    ;; ---------- WM_CREATE (0x0001) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0001))
+      (then
+        (local.set $state (call $statusbar_state_init (local.get $hwnd)))
+        (if (local.get $lParam)
+          (then
+            (local.set $cs_w (call $g2w (local.get $lParam)))
+            (i32.store (call $g2w (local.get $state))
+              (i32.load offset=8 (local.get $cs_w)))))  ;; hMenu = ctrl id
+        (return (i32.const 0))))
+
+    ;; ---------- WM_DESTROY (0x0002) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0002))
+      (then
+        (if (local.get $state)
+          (then
+            (local.set $sw (call $g2w (local.get $state)))
+            (call $heap_free (i32.load offset=12 (local.get $sw)))
+            (call $heap_free (i32.load offset=16 (local.get $sw)))
+            (call $heap_free (local.get $state))
+            (call $wnd_set_state_ptr (local.get $hwnd) (i32.const 0))))
+        (return (i32.const 0))))
+
+    ;; WM_ERASEBKGND — the bar paints its own face in WM_PAINT.
+    (if (i32.eq (local.get $msg) (i32.const 0x0014))
+      (then (return (i32.const 1))))
+
+    ;; Controls created from a dialog template can see SB_* before WM_CREATE.
+    (if (i32.eqz (local.get $state))
+      (then (local.set $state (call $statusbar_state_init (local.get $hwnd)))))
+    (local.set $sw (call $g2w (local.get $state)))
+    (local.set $parts_w (call $g2w (i32.load offset=12 (local.get $sw))))
+    (local.set $text_w (call $g2w (i32.load offset=16 (local.get $sw))))
+
+    ;; ---------- SB_SETTEXTA (0x0401) ----------
+    ;; wParam = pane index | drawing-style flags; 255 = the simple pane.
+    (if (i32.eq (local.get $msg) (i32.const 0x0401))
+      (then
+        (local.set $idx (i32.and (local.get $wParam) (i32.const 0xFF)))
+        (if (i32.eq (local.get $idx) (i32.const 255)) (then (local.set $idx (i32.const 0))))
+        (if (i32.ge_u (local.get $idx) (i32.const 8)) (then (return (i32.const 0))))
+        (local.set $dst (i32.add (local.get $text_w) (i32.mul (local.get $idx) (i32.const 64))))
+        (memory.fill (local.get $dst) (i32.const 0) (i32.const 64))
+        (if (local.get $lParam)
+          (then
+            (local.set $src_w (call $g2w (local.get $lParam)))
+            (local.set $slen (call $strlen (local.get $src_w)))
+            (if (i32.gt_u (local.get $slen) (i32.const 63))
+              (then (local.set $slen (i32.const 63))))
+            (call $memcpy (local.get $dst) (local.get $src_w) (local.get $slen))))
+        (call $invalidate_hwnd (local.get $hwnd))
+        (return (i32.const 1))))
+
+    ;; ---------- SB_GETTEXTA (0x0402) / SB_GETTEXTLENGTHA (0x0403) ----------
+    (if (i32.or (i32.eq (local.get $msg) (i32.const 0x0402))
+                (i32.eq (local.get $msg) (i32.const 0x0403)))
+      (then
+        (local.set $idx (i32.and (local.get $wParam) (i32.const 0xFF)))
+        (if (i32.eq (local.get $idx) (i32.const 255)) (then (local.set $idx (i32.const 0))))
+        (if (i32.ge_u (local.get $idx) (i32.const 8)) (then (return (i32.const 0))))
+        (local.set $dst (i32.add (local.get $text_w) (i32.mul (local.get $idx) (i32.const 64))))
+        (local.set $slen (call $strlen (local.get $dst)))
+        (if (i32.and (i32.eq (local.get $msg) (i32.const 0x0402)) (local.get $lParam))
+          (then
+            (call $memcpy (call $g2w (local.get $lParam)) (local.get $dst) (local.get $slen))
+            (i32.store8 (i32.add (call $g2w (local.get $lParam)) (local.get $slen)) (i32.const 0))))
+        (return (local.get $slen))))
+
+    ;; ---------- SB_SETPARTS (0x0404) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0404))
+      (then
+        (local.set $n (local.get $wParam))
+        (if (i32.eqz (local.get $n)) (then (return (i32.const 0))))
+        (if (i32.gt_u (local.get $n) (i32.const 8)) (then (local.set $n (i32.const 8))))
+        (if (local.get $lParam)
+          (then
+            (call $memcpy (local.get $parts_w) (call $g2w (local.get $lParam))
+              (i32.mul (local.get $n) (i32.const 4)))))
+        (i32.store offset=8 (local.get $sw) (local.get $n))
+        (call $invalidate_hwnd (local.get $hwnd))
+        (return (i32.const 1))))
+
+    ;; ---------- SB_GETPARTS (0x0406) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0406))
+      (then
+        (local.set $n (i32.load offset=8 (local.get $sw)))
+        (if (i32.and (local.get $lParam) (local.get $wParam))
+          (then
+            (if (i32.gt_u (local.get $wParam) (local.get $n))
+              (then (local.set $i (local.get $n)))
+              (else (local.set $i (local.get $wParam))))
+            (call $memcpy (call $g2w (local.get $lParam)) (local.get $parts_w)
+              (i32.mul (local.get $i) (i32.const 4)))))
+        (return (local.get $n))))
+
+    ;; ---------- SB_GETBORDERS (0x0407) ----------
+    ;; int[3]: horizontal border, vertical border, gap between panes.
+    (if (i32.eq (local.get $msg) (i32.const 0x0407))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
+        (local.set $dst (call $g2w (local.get $lParam)))
+        (i32.store        (local.get $dst) (i32.const 0))
+        (i32.store offset=4  (local.get $dst) (i32.const 2))
+        (i32.store offset=8  (local.get $dst) (i32.const 2))
+        (return (i32.const 1))))
+
+    ;; ---------- SB_SETMINHEIGHT (0x0408) / SB_SIMPLE (0x0409) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0408))
+      (then
+        (i32.store offset=4 (local.get $sw) (local.get $wParam))
+        (return (i32.const 0))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0409))
+      (then
+        (i32.store offset=20 (local.get $sw) (local.get $wParam))
+        (call $invalidate_hwnd (local.get $hwnd))
+        (return (i32.const 1))))
+
+    ;; ---------- SB_GETRECT (0x040A) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x040A))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
+        (local.set $idx (local.get $wParam))
+        (local.set $n (i32.load offset=8 (local.get $sw)))
+        (if (i32.ge_u (local.get $idx) (local.get $n)) (then (return (i32.const 0))))
+        (local.set $sz (call $ctrl_get_wh_packed (local.get $hwnd)))
+        (local.set $w (i32.and (local.get $sz) (i32.const 0xFFFF)))
+        (local.set $h (i32.shr_u (local.get $sz) (i32.const 16)))
+        (local.set $left (i32.const 0))
+        (if (local.get $idx)
+          (then (local.set $left
+            (i32.load (i32.add (local.get $parts_w)
+              (i32.mul (i32.sub (local.get $idx) (i32.const 1)) (i32.const 4)))))))
+        (local.set $right
+          (i32.load (i32.add (local.get $parts_w) (i32.mul (local.get $idx) (i32.const 4)))))
+        (if (i32.lt_s (local.get $right) (i32.const 0))
+          (then (local.set $right (local.get $w))))
+        (local.set $dst (call $g2w (local.get $lParam)))
+        (i32.store        (local.get $dst) (local.get $left))
+        (i32.store offset=4  (local.get $dst) (i32.const 0))
+        (i32.store offset=8  (local.get $dst) (local.get $right))
+        (i32.store offset=12 (local.get $dst) (local.get $h))
+        (return (i32.const 1))))
+
+    ;; ---------- WM_SIZE (0x0005) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0005))
+      (then
+        (call $invalidate_hwnd (local.get $hwnd))
+        (return (i32.const 0))))
+
+    ;; ---------- WM_PAINT (0x000F) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x000F))
+      (then
+        (local.set $hdc (i32.add (local.get $hwnd) (i32.const 0x40000)))
+        (local.set $sz (call $ctrl_get_wh_packed (local.get $hwnd)))
+        (local.set $w (i32.and (local.get $sz) (i32.const 0xFFFF)))
+        (local.set $h (i32.shr_u (local.get $sz) (i32.const 16)))
+        (if (i32.or (i32.le_s (local.get $w) (i32.const 0))
+                    (i32.le_s (local.get $h) (i32.const 0)))
+          (then (return (i32.const 0))))
+        (drop (call $host_gdi_fill_rect (local.get $hdc)
+                (i32.const 0) (i32.const 0) (local.get $w) (local.get $h)
+                (i32.const 16)))  ;; COLOR_BTNFACE
+        (drop (call $host_gdi_set_bk_mode (local.get $hdc) (i32.const 1)))
+        (local.set $n (i32.load offset=8 (local.get $sw)))
+        (if (i32.load offset=20 (local.get $sw)) (then (local.set $n (i32.const 1))))
+        (local.set $i (i32.const 0))
+        (block $panes_done (loop $panes
+          (br_if $panes_done (i32.ge_u (local.get $i) (local.get $n)))
+          (local.set $left (i32.const 0))
+          (if (local.get $i)
+            (then (local.set $left
+              (i32.load (i32.add (local.get $parts_w)
+                (i32.mul (i32.sub (local.get $i) (i32.const 1)) (i32.const 4)))))))
+          (local.set $right
+            (i32.load (i32.add (local.get $parts_w) (i32.mul (local.get $i) (i32.const 4)))))
+          (if (i32.or (i32.lt_s (local.get $right) (i32.const 0))
+                      (i32.gt_s (local.get $right) (local.get $w)))
+            (then (local.set $right (local.get $w))))
+          (if (i32.gt_s (i32.sub (local.get $right) (local.get $left)) (i32.const 4))
+            (then
+              (drop (call $host_gdi_draw_edge (local.get $hdc)
+                      (local.get $left) (i32.const 1)
+                      (local.get $right) (i32.sub (local.get $h) (i32.const 1))
+                      (i32.const 0x0A) (i32.const 0x0F)))  ;; EDGE_SUNKEN | BF_RECT
+              (local.set $dst (i32.add (local.get $text_w) (i32.mul (local.get $i) (i32.const 64))))
+              (local.set $slen (call $strlen (local.get $dst)))
+              (if (local.get $slen)
+                (then (drop (call $host_gdi_text_out (local.get $hdc)
+                              (i32.add (local.get $left) (i32.const 4))
+                              (i32.const 3)
+                              (local.get $dst) (local.get $slen) (i32.const 0)))))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $panes)))
+        (return (i32.const 0))))
+
     (i32.const 0))
 
   ;; ---- ListView WndProc ----
@@ -7086,6 +7335,14 @@
     (local $result i32) (local $chunks i32)
     (local.set $wp (call $wnd_table_get (local.get $hwnd)))
     (if (i32.eqz (local.get $wp)) (then (return (i32.const 0))))
+    ;; Debug send trace (see $send_trace) — host tallies hwnd/msg pairs.
+    (if (global.get $send_trace)
+      (then
+        (call $host_log_i32 (i32.const 0xE2170F01))
+        (call $host_log_i32 (local.get $hwnd))
+        (call $host_log_i32 (local.get $msg))
+        (call $host_log_i32 (local.get $wParam))
+        (call $host_log_i32 (global.get $eip))))
     ;; RichEdit-backed installer controls are painted by the WAT edit control
     ;; path once mapped to class=2, so route synchronous input/query messages
     ;; there too. Otherwise the DLL wndproc updates its own state while our

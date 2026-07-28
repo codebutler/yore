@@ -18,6 +18,49 @@ class WineAssembly {
     this._comicRoomListArmed = false;
   }
 
+  /**
+   * Log the guest window tree (`[wine-tree]`) — hwnd, class, title, geometry,
+   * visibility, parent. Armed by `armWindowTreeDump()` when the worker was
+   * started with `cb.wine.treeDebug="1"`; the layout bugs in this app are all
+   * "which window is where", so one dump beats a dozen guesses.
+   */
+  dumpWindowTree(tag) {
+    if (!this.renderer || !this.renderer.windows) return;
+    const wins = Object.values(this.renderer.windows).filter(Boolean);
+    const rows = wins.map((w) => ({
+      hwnd: (w.hwnd >>> 0).toString(16),
+      cls: w.className || '',
+      title: (w.title || '').slice(0, 28),
+      geom: `${w.x | 0},${w.y | 0} ${w.w | 0}x${w.h | 0}`,
+      vis: w.visible ? 1 : 0,
+      child: w.isChild ? 1 : 0,
+      parent: (w.parentHwnd >>> 0).toString(16),
+    }));
+    console.log('[wine-tree]', tag, rows.length, JSON.stringify(rows));
+  }
+
+  /** Periodic `dumpWindowTree` while the app boots (debug builds only). */
+  armWindowTreeDump() {
+    if (this._treeDumpArmed) return;
+    this._treeDumpArmed = true;
+    globalThis._ccEipHist = new Map();
+    globalThis._ccTextTally = new Map();
+    // Guest-side send trace (see $send_trace in src/01-header.wat) — armed as
+    // soon as the module is up, tallied in the log_i32 wrapper below.
+    const armSendTrace = () => {
+      const ex = this.instance && this.instance.exports;
+      if (ex && ex.set_send_trace) ex.set_send_trace(1);
+      else setTimeout(armSendTrace, 500);
+    };
+    setTimeout(armSendTrace, 500);
+    let n = 0;
+    const t = setInterval(() => {
+      n++;
+      this.dumpWindowTree('t' + n);
+      if (n >= 20) clearInterval(t);
+    }, 3000);
+  }
+
   readString(ptr) {
     const bytes = new Uint8Array(this.memory.buffer);
     let str = '';
@@ -263,6 +306,7 @@ class WineAssembly {
         dlgTitle = (self.renderer && self.renderer.windows
           && self.renderer.windows[hwnd >>> 0]
           && self.renderer.windows[hwnd >>> 0].title) || '';
+        if (/^Connect$/i.test(dlgTitle)) self._comicLoginSeen = true;
         console.log('[wine] dialog_loaded SYNC hwnd', hwnd >>> 0,
           'title', JSON.stringify(dlgTitle),
           'pump', ex0 && ex0.get_dlg_pump_hwnd ? (ex0.get_dlg_pump_hwnd() >>> 0) : -1);
@@ -949,7 +993,13 @@ class WineAssembly {
                       // After LIST+4.5s handshake +1.5s cooked inject (~6s).
                       // Guest may spend seconds finishing nested OnDraw via
                       // run()-before-repark — invalidate after that settles.
-                      setTimeout(() => submitSay('t0'), 9000);
+                      // Say-submit automation is off: with real RecalcLayout
+                      // the Say EDIT is a live MFC control, and a host SETTEXT
+                      // + ID_ACTIONS_SAY races CSayCtrl's own text state —
+                      // Comic Chat answers "Please type some text before you
+                      // press this button" and the modal box wedges the park
+                      // drain. Chat text comes from IRC traffic instead.
+                      void submitSay;
                       setTimeout(() => paintPageViews('t1'), 12000);
                       setTimeout(() => paintPageViews('t2'), 16000);
                       setTimeout(() => paintPageViews('t3'), 20000);
@@ -1142,8 +1192,176 @@ class WineAssembly {
     h.create_semaphore = (initial, max) => self.threadManager ? self.threadManager.createSemaphore(initial, max) : 0;
     h.release_semaphore = (handle, count, prev) => self.threadManager ? self.threadManager.releaseSemaphore(handle, count, prev) : 0;
 
+    // Slow-host-call trace (cb.wine.treeDebug): any single import that blocks
+    // the worker long enough to starve the shell's freeze watchdog.
+    if (self._treeDumpArmed) {
+      for (const k of Object.keys(h)) {
+        const fn = h[k];
+        if (typeof fn !== 'function') continue;
+        h[k] = function (...args) {
+          const t0 = Date.now();
+          try {
+            return fn.apply(this, args);
+          } finally {
+            const dt = Date.now() - t0;
+            if (dt > 300) {
+              const ph = globalThis._ccBltT;
+              console.log('[wine-slowcall]', k, dt + 'ms',
+                args.map((a) => (typeof a === 'number' ? a : typeof a)).join(','),
+                k === 'gdi_bitblt' && Array.isArray(ph)
+                  ? ph.map(([n, t], i) => `${n}+${t - ph[0][1]}`).join(' ')
+                  : '');
+            }
+          }
+        };
+      }
+    }
+
     // Memory is set later in init()
     h.memory = null;
+
+    // Window-geometry trace (`cb.wine.treeDebug`): every guest MoveWindow /
+    // SetWindowPos that lands on a renderer window, with before → after. The
+    // MFC layout bugs here are "who took the client area", which the tree
+    // dumps alone can't attribute.
+    if (self._treeDumpArmed) {
+      // Park-drain repaint trace: WAT emits 0xE2170F00 then the hwnd. Raw
+      // logging would be half a million lines, so tally per hwnd and print a
+      // rolling summary — the shape that matters is "which window keeps
+      // re-dirtying itself".
+      const origLogI32 = h.log_i32;
+      let paintTally = null;
+      let paintPending = false;
+      let paintTotal = 0;
+      // 0xE2170F01 + hwnd + msg — every $wnd_send_message (see $send_trace).
+      let sendPending = 0;
+      let sendHwnd = 0;
+      let sendKind = 'send';
+      let sendMsg = 0;
+      let sendLastKey = '';
+      let sendWParam = 0;
+      let sendTally = new Map();
+      let sendTotal = 0;
+      h.log_i32 = (val) => {
+        const v = val >>> 0;
+        if (sendPending === -1) {
+          sendPending = -2;
+          sendWParam = v;
+          return;
+        }
+        if (sendPending === -2) {
+          sendPending = 0;
+          const key = `${sendLastKey}/w${sendWParam.toString(16)}@eip${v.toString(16)}`;
+          sendTally.set(key, (sendTally.get(key) || 0) + 1);
+          sendTally.delete(sendLastKey);
+          return;
+        }
+        if (sendPending === 2) {
+          sendPending = 1;
+          sendHwnd = v;
+          return;
+        }
+        if (sendPending === 1) {
+          sendPending = sendKind === 'send' ? -1 : 0;
+          sendTotal++;
+          sendMsg = v;
+          const key = `${sendKind} ${sendHwnd.toString(16)}:${v.toString(16)}`;
+          sendLastKey = key;
+          sendTally.set(key, (sendTally.get(key) || 0) + 1);
+          if (sendTotal % 2000 === 0) {
+            console.log('[wine-sendloop]', sendTotal,
+              JSON.stringify(Object.fromEntries(
+                [...sendTally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10))));
+            sendTally = new Map();
+          }
+          return;
+        }
+        if (v === 0xE2170F01 || v === 0xE2170F02 || v === 0xE2170F03 || v === 0xE2170F04) {
+          sendPending = 2;
+          sendKind = v === 0xE2170F01 ? 'send'
+            : v === 0xE2170F02 ? 'post'
+            : v === 0xE2170F03 ? 'guestsend' : 'setfocus';
+          return;
+        }
+        if (paintPending) {
+          paintPending = false;
+          paintTotal++;
+          const key = (v >>> 0).toString(16);
+          paintTally.set(key, (paintTally.get(key) || 0) + 1);
+          if (paintTotal % 200 === 0) {
+            console.log('[wine-paintloop]', paintTotal,
+              JSON.stringify(Object.fromEntries(paintTally)));
+            paintTally = new Map();
+          }
+          return;
+        }
+        if (v === 0xE2170F00) {
+          paintPending = true;
+          if (!paintTally) paintTally = new Map();
+          return;
+        }
+        return origLogI32(val);
+      };
+      // API-name tally (the IAT dispatcher calls host.log with the name):
+      // during a wedge this says which Win32 call the guest is spinning on.
+      const origApiLog = h.log;
+      let apiTally = new Map();
+      let apiTotal = 0;
+      h.log = function (ptr, len) {
+        try {
+          const name = self.readString(ptr);
+          if (name && name.length > 1) {
+            apiTotal++;
+            apiTally.set(name, (apiTally.get(name) || 0) + 1);
+            // One raw window of consecutive API calls deep into the wedge —
+            // the repeating cycle IS the loop body.
+            if (apiTotal > 200000 && apiTotal <= 200060) {
+              console.log('[wine-apiwin]', apiTotal, name);
+            }
+            if (apiTotal % 2000 === 0) {
+              console.log('[wine-apiloop]', apiTotal, JSON.stringify(
+                [...apiTally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)));
+              apiTally = new Map();
+            }
+          }
+        } catch { /* */ }
+        return origApiLog ? origApiLog.apply(this, arguments) : undefined;
+      };
+      const origErase = h.erase_background;
+      h.erase_background = (hwnd, brush) => {
+        const r = origErase(hwnd, brush);
+        const win = self.renderer && self.renderer.windows[hwnd >>> 0];
+        console.log('[wine-erase]', (hwnd >>> 0).toString(16),
+          win ? (win.className || '') : '?',
+          win ? `${win.w}x${win.h}` : '', 'brush', brush);
+        return r;
+      };
+      const origMetrics = h.get_text_metrics;
+      h.get_text_metrics = (hdc) => {
+        const r = origMetrics(hdc) | 0;
+        console.log('[wine-metrics] hdc', (hdc >>> 0).toString(16),
+          'h', r & 0xFFFF, 'aveW', (r >>> 16) & 0xFFFF);
+        return r;
+      };
+      const origClient = h.get_window_client_size;
+      h.get_window_client_size = (hwnd) => {
+        const r = origClient(hwnd) | 0;
+        console.log('[wine-clientsize]', (hwnd >>> 0).toString(16),
+          `${r & 0xFFFF}x${(r >>> 16) & 0xFFFF}`);
+        return r;
+      };
+      const origMove = h.move_window;
+      h.move_window = (hwnd, x, y, w, hh, flags) => {
+        const win = self.renderer && self.renderer.windows[hwnd >>> 0];
+        const before = win ? `${win.x | 0},${win.y | 0} ${win.w | 0}x${win.h | 0}` : '(none)';
+        const r = origMove(hwnd, x, y, w, hh, flags);
+        const after = win ? `${win.x | 0},${win.y | 0} ${win.w | 0}x${win.h | 0}` : '(none)';
+        console.log('[wine-move]', (hwnd >>> 0).toString(16),
+          win ? (win.className || '') : '?', before, '→', after,
+          'req', `${x},${y} ${w}x${hh}`, 'flags', (flags >>> 0).toString(16));
+        return r;
+      };
+    }
 
     return { host: h, gdi: base.gdi };
   }
@@ -1785,6 +2003,17 @@ class WineAssembly {
             if (isComic && ex.post_message_q) {
               setTimeout(() => {
                 try {
+                  // The app logs itself in (CPageView::OnActivateView posts
+                  // WM_LOGINDLG) as soon as the frame lays out for real. A
+                  // second forced login re-runs ChatInitialize on an already
+                  // connected session: Comic Chat then spins its own Connect
+                  // dialog notifications forever (~18k WM_COMMAND/s) and the
+                  // lobby never paints. Only force it if no Connect dialog
+                  // has appeared.
+                  if (self._comicLoginSeen) {
+                    console.log('[wine] soft-hold: Connect already seen — skip WM_LOGINDLG');
+                    return;
+                  }
                   const later = self.renderer
                     ? Object.values(self.renderer.windows) : [];
                   // PageView/TextView handle WM_LOGINDLG; ChatView splitter

@@ -105,6 +105,8 @@ export interface BootMessage {
   /** The dropdown-menu float surface (transferred). */
   dropdownCanvas: OffscreenCanvas;
   verbose?: boolean;
+  /** Periodic guest window-tree dump (settings.ts wineTreeDebug). */
+  treeDebug?: boolean;
 }
 
 /** Reply to view-open: the pc window's canvas, control transferred. */

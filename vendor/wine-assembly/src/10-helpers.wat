@@ -1872,6 +1872,12 @@
     (local $slot i32)
     (if (i32.ge_u (global.get $post_queue_count) (i32.const 64))
       (then (return (i32.const 0))))
+    ;; Debug post trace (see $send_trace) — 0xE2170F02 + hwnd + msg.
+    (if (global.get $send_trace)
+      (then
+        (call $host_log_i32 (i32.const 0xE2170F02))
+        (call $host_log_i32 (local.get $hwnd))
+        (call $host_log_i32 (local.get $msg))))
     (local.set $slot (i32.add (i32.const 0x400)
       (i32.mul (global.get $post_queue_count) (i32.const 16))))
     (i32.store          (local.get $slot) (local.get $hwnd))

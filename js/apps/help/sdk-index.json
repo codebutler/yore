@@ -3927,6 +3927,12 @@
       "label": "js/window-effects",
       "modules": [
         {
+          "path": "js/window-effects/burn.ts",
+          "title": "burn",
+          "blurb": "Burn — Compiz's \"close window with fire\".",
+          "exports": ["BASE_DURATION", "runBurn"]
+        },
+        {
           "path": "js/window-effects/cube.ts",
           "title": "cube",
           "blurb": "Compiz desktop cube — the 3D rotating-cube workspace switch.",
@@ -3937,6 +3943,52 @@
           "title": "genie",
           "blurb": "Genie minimize/restore — the macOS \"suck into the dock\" warp.",
           "exports": ["BASE_DURATION", "runGenie"]
+        },
+        {
+          "path": "js/window-effects/gl-stage.ts",
+          "title": "gl-stage",
+          "blurb": "Shared WebGL plumbing for the window effects (genie, cube, wobbly, burn).",
+          "exports": [
+            "createStage",
+            "compileProgram",
+            "uniform",
+            "sizeStage",
+            "textureFromCanvas",
+            "updateTexture"
+          ]
+        },
+        {
+          "path": "js/window-effects/prefs.ts",
+          "title": "prefs",
+          "blurb": "Desktop-effect toggles.",
+          "exports": ["fxEnabled", "setFxEnabled", "fxList"]
+        },
+        {
+          "path": "js/window-effects/wobbly.ts",
+          "title": "wobbly",
+          "blurb": "Wobbly windows — drag/resize a window and it wobbles like jelly.",
+          "exports": ["beginWobble", "cancelWobble", "isWobbling"]
+        },
+        {
+          "path": "js/window-effects/wobbly-model.ts",
+          "title": "wobbly-model",
+          "blurb": "Wobbly windows — the spring lattice, with no DOM or GL in sight.",
+          "exports": [
+            "GRID",
+            "SPRING_K",
+            "FRICTION",
+            "restPoint",
+            "anchorIndexFor",
+            "MIDDLE_ANCHOR",
+            "createModel",
+            "setAnchor",
+            "setRect",
+            "snapToRest",
+            "stepModel",
+            "isSettled",
+            "patchPoint",
+            "evaluateMesh"
+          ]
         }
       ]
     }

@@ -262,6 +262,66 @@ also means effect captures are crisp for free with no upscaling tricks.
 
 ![The desktop at a real device scale factor of 2, correct throughout](./assets/compiz-wobbly-burn/dpr2-after.png)
 
+## Three more, in one message
+
+With the scale finally right, Eric could actually *use* the flag — and using
+it turned up three more, in about five minutes:
+
+> opening new windows is slow. there's a long delay, then it just pops in. no
+> fade in working.
+
+> another bug windows flicker while being resized
+
+> another bug - window shadows are being clipped
+
+Three symptoms, three unrelated causes, all in the hosted-window path.
+
+**The fade.** Two symptoms, one bug. `showWindowGroup` reveals a window with
+the classic trick: drop `.minimized`, read `offsetWidth` to force a reflow,
+add `.visible` — so the opacity transition has a rendered starting state to
+interpolate from. But it forces that reflow on the *window*, and a hosted
+window lives inside a host canvas that is still `display: none` at that
+moment, because the host's display is flipped by a MutationObserver — a
+microtask later. The element went from unrendered straight to `.visible` and
+landed on opacity 1. No transition ever ran. A trace of the first frames said
+it plainly: hosts off, opacity 0 climbing 0.02 → 0.05 → 0.09; hosts on,
+opacity already 1 before I could sample it.
+
+The "long delay" was the same bug from the other side. A CSS transition
+doesn't dirty a layoutsubtree canvas — the very reason `watchFrameTransitions`
+exists for left/top — so even once the fade ran, nothing put those frames on
+screen until something *else* happened to request a paint. Replaying the
+reflow trick after the host is displayed fixes the first half; pumping paints
+for the fade's duration fixes the second.
+
+**The flicker was mine.** Assigning `canvas.width` clears a canvas. The host
+resizes its backing store in a ResizeObserver and repaints later in the same
+frame — but wobbly uploads the host bitmap at rAF, *before* that repaint. So
+on exactly the frames where the backing store changed size, the wobble
+uploaded a blank texture. Instrumented: 13 of 103 frames in a single resize
+drag. It now holds the previous texture on those frames — one frame of
+slightly stretched pixels instead of a hole. Tellingly, with the wobble
+disabled the screen composite never blanked once, which is why nobody saw
+this before the effect existed.
+
+**The shadows.** A host canvas is exactly its window's border box, and a
+`box-shadow` paints outside that box — so it had nowhere to go and was
+clipped away entirely. The tempting fix is to inflate every host by the
+shadow extent, but frame geometry *lives* on the host: every rect the window
+manager and all three effects read would shift. Instead the screen composite
+draws the shadow itself, behind each window, even-odd clipped to outside the
+border box exactly like CSS. pc's shadow is `2px 2px 0 0` — zero blur, zero
+spread — so a clipped, offset filled rect is not an approximation, it's the
+same thing. The edge pixels now come out byte-identical to the unhosted path.
+
+The instrumentation lesson from earlier paid off here, twice. A WebGL canvas
+without `preserveDrawingBuffer` reads back *empty* after compositing, and
+`page.screenshot` forces a fresh composite — so neither can observe a
+one-frame flicker. Only the in-tree debug trace, extended to count uploads
+versus held frames, could see it. And one "the window interior got darker"
+lead I chased for a while turned out to be the Tips window showing a
+*different random tip* between runs.
+
 ## Lessons
 
 - **When an effect's output looks wrong, render it against a known input.**
@@ -297,6 +357,15 @@ also means effect captures are crisp for free with no upscaling tricks.
   the windows wrong. That asymmetry — outer canvas fine, nested canvas
   broken — narrowed it to one line before I'd run anything. I nearly
   scrolled past it.
+- **Check whether the bug is yours before it's anyone else's.** The resize
+  flicker looked like a host-layer problem and was entirely the wobble's
+  doing. One run with the effect disabled — zero blank composite frames —
+  said so in seconds, and pointed at the right file.
+- **A one-frame artifact defeats most instruments.** Screenshots force a
+  fresh composite; a WebGL canvas reads back empty after presenting; rAF
+  samples the moment *before* the repaint. The thing that worked was a
+  counter inside the code doing the work. Build the instrument where the
+  decision is made, not where the pixels land.
 - **Low frame rate in the sandbox is data, not noise.** `dt: 200 ms` in a debug
   line explained a "broken" effect that was working perfectly, and the fix
   (scale the physics clock by the anim-speed factor) turned into the feature

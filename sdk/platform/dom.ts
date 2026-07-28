@@ -30,6 +30,13 @@
 
 export type Dispose = () => void;
 
+// The window-manager's `.tk-window` selector (js/window-manager/window-el.ts's
+// `WINDOW_SEL`) — inlined as a literal (not imported) so `sdk/platform/`
+// doesn't take a dependency on `js/`. Same rationale + duplicate literal as
+// `engine-host.ts`'s private copy; keep both in sync if the window frame's
+// class ever changes.
+const TK_WINDOW_SEL = ".tk-window";
+
 /** A layout rectangle, in CSS pixels relative to the viewport — the DOM-free
  *  shape of `getBoundingClientRect()`. The toolkit anchors menus/click-info to
  *  these bounds without ever naming `DOMRect`. */
@@ -617,6 +624,18 @@ export class El {
   is(node: Node): boolean {
     return this.raw === node;
   }
+  /** The closest ancestor window frame (`.tk-window`), resolved by walking up
+   *  through one shadow boundary (`getRootNode().host`) when this element
+   *  sits inside an app's shadow-DOM body — the same lookup `EngineHost` does
+   *  internally for its own titlebar routing (`sdk/platform/engine-host.ts`'s
+   *  private `TK_WINDOW_SEL` constant). Returns an OPAQUE handle (never
+   *  `Element`) suitable for `pickPath({ parent })` / `customDialog({ parent
+   *  })`, which resolve it back to a real window element internally — `null`
+   *  if this element isn't (yet) inside a mounted window. */
+  closestWindow(): unknown {
+    const root = this.raw.getRootNode();
+    return root instanceof ShadowRoot ? (root.host.closest(TK_WINDOW_SEL) ?? null) : null;
+  }
   /** Attach (and return) an open shadow root — the app-isolation host. The
    *  ShadowRoot is a boundary object: app-mount and the mounted app render
    *  their own DOM into it, so it's handed back raw (the frame stores it as its
@@ -681,6 +700,12 @@ export class El {
   /** Set this element's own vertical scroll offset directly. */
   setScrollTop(top: number): void {
     this.raw.scrollTop = top;
+  }
+  /** Read this element's own vertical scroll offset (an infinite-scroll
+   *  "near the bottom yet?" check pairs this with `clientHeight()` and
+   *  `scrollHeight()`). */
+  scrollTop(): number {
+    return this.raw.scrollTop;
   }
   scrollWidth(): number {
     return this.raw.scrollWidth;

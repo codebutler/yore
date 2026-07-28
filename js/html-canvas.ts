@@ -39,6 +39,14 @@ type HostCanvas = HTMLCanvasElement & {
    */
   _cbSkipPaint?: boolean;
   /**
+   * `_cbSkipPaint` was set with `interactive: true` — the window is still
+   * live under its effect overlay (wobbly), so keep it hit-testable. Stored
+   * on the host because `syncVisibility` re-asserts pointer-events on every
+   * class/style mutation of the window (a drag toggles `.dragging`/
+   * `.settling`), which would otherwise undo the caller's choice.
+   */
+  _cbSkipInteractive?: boolean;
+  /**
    * Keep the last host bitmap; skip paintWindowHost redraws. Used at genie
    * handoff so the screen composites the same pixels the overlay is showing
    * (a live redraw can shift layout a few px and read as a jump).
@@ -259,7 +267,13 @@ function paintScreenHost(host: HostCanvas) {
     });
     for (const child of children) {
       if (child.style.display === "none") continue;
-      if (child.classList.contains(WIN_HOST_CLASS) && (child as HostCanvas)._cbSkipPaint) continue;
+      if (child.classList.contains(WIN_HOST_CLASS)) {
+        const host = child as HostCanvas;
+        if (host._cbSkipPaint) continue;
+        // Defence in depth for the ghost above: a host whose window is gone
+        // has nothing to show but a stale bitmap.
+        if (!host._cbHostChild?.isConnected) continue;
+      }
       if (child.style.visibility === "hidden") continue;
       const { x, y } = childDrawOrigin(child);
       drawChild(ctx, child, x, y);
@@ -351,7 +365,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
     }
     if (host._cbSkipPaint) {
       host.style.display = "block";
-      host.style.pointerEvents = "none";
+      host.style.pointerEvents = host._cbSkipInteractive ? "auto" : "none";
       if (_screenHost) requestHostPaint(_screenHost);
       return;
     }
@@ -427,9 +441,16 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   // If the window is removed from the host (sheet teardown, destroyWindowGroup,
   // etc.) drop the host too — an empty yore-win-host still gets screen paints
   // and its onpaint throws "Only immediate children…".
+  //
+  // Tear down the CAPTURED host, not `windowHostOf(win)`: by the time this
+  // observer runs the window is already detached, so the lookup returns null.
+  // Routing through `disposeWindowHost` here left the empty canvas on the
+  // screen host — still composited, still holding the closed window's last
+  // bitmap, i.e. a ghost window that never went away (every `× close` did
+  // this, since destroyWindowGroup removes the window directly).
   const childMo = new MutationObserver(() => {
     if (win.parentElement === host && win.isConnected) return;
-    disposeWindowHost(win);
+    tearDownHost(host);
   });
   childMo.observe(host, { childList: true });
   const prevUnbind = host._cbGeomUnbind;
@@ -443,6 +464,17 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   return host;
 }
 
+/** Unwire + drop a host canvas, and repaint the desktop without it. */
+function tearDownHost(host: HostCanvas) {
+  host.onpaint = null;
+  host._cbSkipPaint = true;
+  host._cbGeomUnbind?.();
+  host._cbGeomUnbind = undefined;
+  host._cbHostChild = undefined;
+  host.remove();
+  if (_screenHost) requestHostPaint(_screenHost);
+}
+
 /**
  * Remove a window's permanent host (and the window, if still inside it).
  * Safe to call when hosts are off or the window isn't wrapped — then it's
@@ -452,18 +484,8 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
 export function disposeWindowHost(win: HTMLElement | null | undefined) {
   if (!win) return;
   const host = windowHostOf(win);
-  if (!host) {
-    win.remove();
-    return;
-  }
-  host.onpaint = null;
-  host._cbSkipPaint = true;
-  host._cbGeomUnbind?.();
-  host._cbGeomUnbind = undefined;
-  host._cbHostChild = undefined;
   win.remove();
-  host.remove();
-  if (_screenHost) requestHostPaint(_screenHost);
+  if (host) tearDownHost(host);
 }
 
 /**
@@ -573,18 +595,26 @@ export function installDesktopHost(): HostCanvas | null {
  * (drawing it would blank the canvas). Pass `hide: false` when the host
  * must stay paintable while screen-skipped (sheet open: warm capture
  * without flashing the full-size sheet before the genie first frame).
+ *
+ * `interactive` keeps the host clickable while skipped. Default false: a
+ * genie is a transition to somewhere else, so swallowing clicks is right.
+ * Wobbly is the opposite — the window is still THERE, just jiggling, and a
+ * dead window for the length of the settle is a bug (it ate the resize drag
+ * that followed a drag). Hit-testing then uses the rigid box under the
+ * deformed picture, which is exactly what Compiz's input region did.
  */
 export function setWindowHostSkipped(
   win: HTMLElement,
   skipped: boolean,
-  opts: { hide?: boolean } = {},
+  opts: { hide?: boolean; interactive?: boolean } = {},
 ) {
   const host = windowHostOf(win);
   if (!host) return;
   host._cbSkipPaint = skipped;
+  host._cbSkipInteractive = skipped ? !!opts.interactive : false;
   const hide = opts.hide !== false;
   if (skipped) {
-    host.style.pointerEvents = "none";
+    host.style.pointerEvents = opts.interactive ? "auto" : "none";
     if (hide) host.style.visibility = "hidden";
     else host.style.visibility = "";
   } else if (host.style.display !== "none") {

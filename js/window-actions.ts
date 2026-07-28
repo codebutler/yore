@@ -36,7 +36,7 @@ import { saveClusterOpenState } from "./window-manager/cluster.ts";
 import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
-import { hostsEnabled, setWindowHostSkipped } from "./html-canvas.ts";
+import { captureWindow, hostsEnabled, setWindowHostSkipped } from "./html-canvas.ts";
 import {
   frameOf,
   readFrame,
@@ -45,6 +45,7 @@ import {
   writeFrame,
 } from "./window-frame.ts";
 import { animDuration } from "./anim-speed.ts";
+import { fxEnabled } from "./window-effects/prefs.ts";
 import {
   WINDOW_SEL,
   closestWindow,
@@ -244,6 +245,59 @@ async function genieRestore(
   return true;
 }
 
+// ── Burn on close (html-in-canvas) ───────────────────────────────────
+// Every window of the cluster goes up in flames on its own overlay while the
+// ordinary close proceeds underneath, untouched: the fade still runs, the
+// removal still happens at SHOW_HIDE_MS, TOPIC_WINDOW_CLOSED still fires on
+// the same schedule. The overlay owns a SNAPSHOT, so it happily outlives the
+// window it came from — nothing in the close path waits on the fire.
+//
+// The capture is synchronous on purpose. `captureWindow(…, { fresh: false })`
+// copies the already-warm host bitmap without awaiting a frame, so it lands
+// before destroyWindowGroup's `.visible` removal can reach a paint. Deferring
+// it behind the effect module's dynamic import would snapshot a faded window.
+function igniteClose(members: WindowEl[]) {
+  if (!hostsEnabled() || !fxEnabled("burn") || isMobile()) return;
+  const pending: Array<
+    Promise<{ win: WindowEl; canvas: HTMLCanvasElement; rect: RectLike } | null>
+  > = [];
+  for (const m of members) {
+    if (m.classList.contains("minimized") || m.style.visibility === "hidden") continue;
+    const rect = readFrameScreenRect(m);
+    if (!(rect.width > 0) || !(rect.height > 0)) continue;
+    pending.push(
+      captureWindow(m, { rect, fresh: false }).then((snap) =>
+        snap ? { win: m, canvas: snap.canvas, rect } : null,
+      ),
+    );
+  }
+  if (!pending.length) return;
+  void (async () => {
+    const [{ runBurn }, { cancelWobble }, shots] = await Promise.all([
+      import("./window-effects/burn.ts"),
+      import("./window-effects/wobbly.ts"),
+      Promise.all(pending),
+    ]);
+    for (const shot of shots) {
+      if (!shot) continue;
+      // A window closed mid-wobble is drawing on the wobbly overlay; stop it
+      // here (not earlier — this is the one place the ordering against the
+      // skip below is guaranteed) and leave the composite to us.
+      cancelWobble(shot.win, false);
+      // Hand the pixels over in ONE task: drop the live window from the
+      // composite and draw the fire's first frame (runBurn primes
+      // synchronously). Hiding earlier — before the module import resolves —
+      // would blink the window out on the session's first close; hiding later
+      // would show the half-faded live window through the holes the fire has
+      // already eaten.
+      setWindowHostSkipped(shot.win, true);
+      void runBurn(shot.canvas, shot.rect);
+    }
+  })().catch(() => {
+    /* decoration — a failed import must not affect the close */
+  });
+}
+
 // ── Show / hide (no animation, just fade via .visible class) ─────────
 
 // Show a window cluster. `bringToFront` defaults to true (matches every
@@ -400,6 +454,10 @@ export function destroyWindowGroup(winEl: unknown) {
   win._modalTeardown?.();
   win._sheetTeardown?.();
   const members = clusterMembers(win);
+  // Compiz burn, on top of (never instead of) the normal fade-and-remove —
+  // see igniteClose. Must run BEFORE .visible comes off: the snapshot is the
+  // host's warm bitmap and a faded window paints faded into it.
+  igniteClose(members);
   for (const m of members) {
     m.dataset.closed = "1";
     if (m._hideTimer) {

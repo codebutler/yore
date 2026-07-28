@@ -1,0 +1,421 @@
+// Wobbly windows — drag/resize a window and it wobbles like jelly.
+//
+// The physics is `wobbly-model.ts` (a 4×4 spring lattice pinned at the grab
+// point, straight out of Compiz). This module is the renderer + the lifecycle:
+//
+//   • the window's permanent html-in-canvas host is dropped from the desktop
+//     composite (`setWindowHostSkipped(win, true, { hide: false })`) — it keeps
+//     painting, it just stops being drawn, so we own the pixels;
+//   • the host's warm bitmap is re-uploaded as a texture EVERY frame, so a
+//     wobbling window is live, not a frozen screenshot — a clock keeps ticking
+//     and a video keeps playing while it jiggles, exactly like Compiz;
+//   • the lattice is evaluated as a bicubic Bézier patch onto a 16×16 mesh and
+//     drawn on the shared fullscreen GL overlay;
+//   • when the drag ends we keep stepping until the springs settle, then hand
+//     the pixels back to the compositor.
+//
+// The window's real frame geometry is never touched — `WindowSurface`'s drag
+// keeps writing left/top on the host as usual, so hit-testing, snapping,
+// clamping and cluster docking are all unaffected. The wobble is purely the
+// picture. That also means the rect has to be re-read from the authored styles
+// each frame (`frameScreenRectFromStyle`): a skipped host stops getting paint,
+// and its hit-test transform — hence `getBoundingClientRect` — goes stale.
+
+import { animDuration } from "../anim-speed.ts";
+import { hostsEnabled, screenHost, setWindowHostSkipped, windowHostOf } from "../html-canvas.ts";
+import { frameScreenRectFromStyle } from "../window-frame.ts";
+import {
+  compileProgram,
+  createStage,
+  type EffectStage,
+  sizeStage,
+  textureFromCanvas,
+  uniform,
+  updateTexture,
+} from "./gl-stage.ts";
+import { fxEnabled } from "./prefs.ts";
+import {
+  anchorIndexFor,
+  createModel,
+  evaluateMesh,
+  GRID,
+  isSettled,
+  MIDDLE_ANCHOR,
+  type Rect,
+  restPoint,
+  setAnchor,
+  setRect,
+  stepModel,
+  type WobbleModel,
+} from "./wobbly-model.ts";
+
+/** Render mesh resolution (quads per side) over the 4×4 control net. */
+const MESH = 16;
+/** Give up on a wobble that somehow never settles. */
+const MAX_SETTLE_MS = 4000;
+
+// `localStorage["cb.fx.wobblyDebug"] = "1"` → per-frame lattice trace. The
+// interesting failure is "it runs but nothing deforms", which only the
+// rect-vs-lattice numbers can tell apart from "it never started".
+let _dbgOn: boolean | null = null;
+function dbgOn() {
+  if (_dbgOn === null) {
+    try {
+      _dbgOn = localStorage.getItem("cb.fx.wobblyDebug") === "1";
+    } catch {
+      _dbgOn = false;
+    }
+  }
+  return _dbgOn;
+}
+function dbg(msg: string, data: unknown) {
+  console.log(`[fx-wobbly] ${msg}`, data);
+}
+
+const VERT_SRC = `
+  attribute vec2 a_clip;
+  attribute vec2 a_uv;
+  varying vec2 v_uv;
+  void main() {
+    v_uv = a_uv;
+    gl_Position = vec4(a_clip, 0.0, 1.0);
+  }
+`;
+
+const FRAG_SRC = `
+  precision mediump float;
+  varying vec2 v_uv;
+  uniform sampler2D u_tex;
+  void main() {
+    gl_FragColor = texture2D(u_tex, v_uv);
+  }
+`;
+
+interface WobblyStage extends EffectStage {
+  loc: { clip: number; uv: number };
+  clipBuf: WebGLBuffer;
+  uvBuf: WebGLBuffer;
+  idxBuf: WebGLBuffer;
+  idxCount: number;
+}
+
+let _stage: WobblyStage | null = null;
+
+function stage(): WobblyStage {
+  if (_stage) return _stage;
+  const base = createStage("cb-wobbly-stage", 90000);
+  const { gl } = base;
+  const prog = compileProgram(gl, VERT_SRC, FRAG_SRC, "wobbly");
+  gl.useProgram(prog);
+  // The sampler defaults to unit 0, which is where we bind — no uniform1i
+  // needed; `uniform()` is called only to fail loudly if the shader drifts.
+  uniform(gl, prog, "u_tex");
+
+  const loc = {
+    clip: gl.getAttribLocation(prog, "a_clip"),
+    uv: gl.getAttribLocation(prog, "a_uv"),
+  };
+  const clipBuf = gl.createBuffer() as WebGLBuffer;
+  const uvBuf = gl.createBuffer() as WebGLBuffer;
+  const idxBuf = gl.createBuffer() as WebGLBuffer;
+
+  // UVs and the index buffer are static — only the vertex positions move.
+  const uvs = new Float32Array((MESH + 1) * (MESH + 1) * 2);
+  let k = 0;
+  for (let r = 0; r <= MESH; r++) {
+    for (let c = 0; c <= MESH; c++) {
+      uvs[k++] = c / MESH;
+      uvs[k++] = r / MESH;
+    }
+  }
+  const idx: number[] = [];
+  const stride = MESH + 1;
+  for (let r = 0; r < MESH; r++) {
+    for (let c = 0; c < MESH; c++) {
+      const a = r * stride + c;
+      idx.push(a, a + 1, a + stride, a + 1, a + stride + 1, a + stride);
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+  _stage = { ...base, loc, clipBuf, uvBuf, idxBuf, idxCount: idx.length };
+  return _stage;
+}
+
+/** A 1×1 transparent source for the frame before the host has any bitmap. */
+function blankSource(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = 1;
+  c.height = 1;
+  return c;
+}
+
+export type WobbleHandle = {
+  /** Re-anchor to a new grab point (a resize handle after a titlebar drag). */
+  anchorAt(x: number, y: number): void;
+  /** Gesture over — settle the springs, then hand the pixels back. */
+  release(): void;
+  /** Stop now, no settle (the window is being closed / minimized). */
+  cancel(): void;
+};
+
+type WobbleRun = {
+  win: HTMLElement;
+  host: HTMLCanvasElement;
+  model: WobbleModel;
+  tex: WebGLTexture;
+  positions: Float32Array;
+  raf: number;
+  last: number;
+  carry: number;
+  releasing: boolean;
+  /** Wall-clock cutoff for the post-release settle (anim-speed scaled). */
+  settleDeadline: number;
+  done: boolean;
+};
+
+// One pointer, one wobble. A second `beginWobble` (or a close mid-wobble)
+// finishes the previous run rather than leaving two overlays fighting.
+let _run: WobbleRun | null = null;
+
+function sameRect(a: Rect, b: Rect) {
+  return (
+    Math.abs(a.left - b.left) < 0.01 &&
+    Math.abs(a.top - b.top) < 0.01 &&
+    Math.abs(a.width - b.width) < 0.01 &&
+    Math.abs(a.height - b.height) < 0.01
+  );
+}
+
+/** Largest control-point displacement from rigid, in px — the debug signal. */
+function maxLag(model: WobbleModel) {
+  let worst = 0;
+  for (let r = 0; r < GRID; r++) {
+    for (let c = 0; c < GRID; c++) {
+      const p = model.points[r * GRID + c];
+      if (!p) continue;
+      const rest = restPoint(model.rect, r, c);
+      worst = Math.max(worst, Math.abs(p.x - rest.x), Math.abs(p.y - rest.y));
+    }
+  }
+  return worst;
+}
+
+function draw(run: WobbleRun) {
+  const st = stage();
+  const { gl } = st;
+  const { vw, vh } = sizeStage(st);
+
+  // Live pixels: the host is skipped from the desktop composite but still
+  // painting, so its bitmap is this frame's window content.
+  if (run.host.width > 0 && run.host.height > 0) {
+    updateTexture(gl, run.tex, run.host);
+  }
+
+  evaluateMesh(run.model, MESH, MESH, run.positions);
+  for (let i = 0; i < run.positions.length; i += 2) {
+    run.positions[i] = ((run.positions[i] as number) / vw) * 2 - 1;
+    run.positions[i + 1] = 1 - ((run.positions[i + 1] as number) / vh) * 2;
+  }
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, st.uvBuf);
+  gl.enableVertexAttribArray(st.loc.uv);
+  gl.vertexAttribPointer(st.loc.uv, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, run.positions, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(st.loc.clip);
+  gl.vertexAttribPointer(st.loc.clip, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, st.idxBuf);
+
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
+}
+
+/**
+ * Stop a run. `restore` hands the pixels back — the live host rejoins the
+ * desktop composite exactly where the (untouched) frame geometry always said
+ * it was. Pass false when ANOTHER effect has taken the window over (genie,
+ * burn): un-skipping there would flash the live window under their overlay.
+ */
+function finish(run: WobbleRun, restore = true) {
+  if (run.done) return;
+  run.done = true;
+  if (run.raf) cancelAnimationFrame(run.raf);
+  run.raf = 0;
+  const st = _stage;
+  if (st) {
+    st.canvas.style.display = "none";
+    st.gl.deleteTexture(run.tex);
+  }
+  if (restore) setWindowHostSkipped(run.win, false);
+  if (_run === run) _run = null;
+}
+
+function frame(run: WobbleRun, now: number) {
+  run.raf = 0;
+  if (run.done) return;
+  // The window went away mid-gesture (closed, workspace switch).
+  if (!run.win.isConnected || windowHostOf(run.win) !== run.host) {
+    finish(run, false);
+    return;
+  }
+  // Minimize (or any other effect) took the window: drop the overlay and
+  // leave the composite state exactly as they set it.
+  if (run.win.classList.contains("minimized") || run.win.style.visibility === "hidden") {
+    finish(run, false);
+    return;
+  }
+
+  // rAF's timestamp is the frame START, which can predate the `performance.now()`
+  // stamped in beginWobble — clamp, or the first step integrates backwards.
+  // Dividing by the anim-speed factor makes the springs honour the same
+  // slow-motion knobs as genie/cube: hold Shift while dragging, or
+  // `cbAnim.set(8)`, and the jelly crawls.
+  const dt = Math.min(200, Math.max(0, now - run.last)) / animDuration(1);
+  run.last = now;
+
+  const rect = frameScreenRectFromStyle(run.win);
+  const moved = rect.width > 0 && rect.height > 0 && !sameRect(rect, run.model.rect);
+  if (moved) setRect(run.model, rect);
+
+  run.carry = stepModel(run.model, run.carry + dt);
+  // Guarded at the call site: `maxLag` walks the lattice, and the trace is
+  // off in every normal session.
+  if (dbgOn()) {
+    dbg(moved ? "move" : "step", {
+      dt: Math.round(dt),
+      rect: `${Math.round(rect.left)},${Math.round(rect.top)} ${Math.round(rect.width)}×${Math.round(rect.height)}`,
+      lag: Math.round(maxLag(run.model)),
+      releasing: run.releasing,
+    });
+  }
+
+  try {
+    draw(run);
+  } catch (err) {
+    console.warn("[wobbly] draw failed:", (err as Error).message);
+    finish(run);
+    return;
+  }
+
+  if (run.releasing) {
+    if (isSettled(run.model) || now > run.settleDeadline) {
+      finish(run);
+      return;
+    }
+  }
+  run.raf = requestAnimationFrame((t) => frame(run, t));
+}
+
+/**
+ * Start wobbling `win`, pinned at `grab` (viewport coordinates — the nearest
+ * control point becomes immobile). Pass `null` to pin the TOP-LEFT corner
+ * instead: that's a resize, where the far corner is what the user is pulling
+ * and the origin corner must stay put.
+ *
+ * Returns null — meaning "no wobble, carry on" — when the hosts are off, the
+ * effect is disabled, or the window isn't wrapped. Callers must treat that as
+ * the normal case: this is decoration, never a prerequisite.
+ */
+export function beginWobble(
+  win: HTMLElement,
+  grab: { x: number; y: number } | null,
+): WobbleHandle | null {
+  if (!hostsEnabled() || !fxEnabled("wobbly")) return null;
+  if (!win || !win.isConnected) return null;
+  const host = windowHostOf(win);
+  if (!host) return null;
+  // Desktop windows only. A modal's host hangs off `.cb-modal-host` in
+  // <body>, so it paints ITSELF rather than through the desktop composite —
+  // skipping it there wouldn't hide anything and the overlay would just draw
+  // a second copy on top. Dialogs open centred and are rarely dragged; no
+  // wobble is the right answer for them.
+  if (host.parentElement !== screenHost()) return null;
+  const rect = frameScreenRectFromStyle(win);
+  if (!(rect.width > 0) || !(rect.height > 0)) return null;
+
+  if (_run) finish(_run);
+
+  let st: WobblyStage;
+  try {
+    st = stage();
+  } catch (err) {
+    console.warn("[wobbly] stage unavailable:", (err as Error).message);
+    return null;
+  }
+
+  // Skip the host from the desktop composite but leave it visible, paintable
+  // and CLICKABLE — `hide: true` would freeze the bitmap (paintWindowHost
+  // refuses to draw a hidden tree) so the wobble would show a stale window,
+  // and a non-interactive host swallows every click for the length of the
+  // settle (it ate the resize drag that followed a drag).
+  setWindowHostSkipped(win, true, { hide: false, interactive: true });
+
+  const model = createModel(rect, grab ? anchorIndexFor(rect, grab.x, grab.y) : 0);
+  const run: WobbleRun = {
+    win,
+    host,
+    model,
+    // Seeded from the host's warm bitmap; `draw` re-uploads it every frame.
+    tex: textureFromCanvas(st.gl, host.width > 0 && host.height > 0 ? host : blankSource()),
+    positions: new Float32Array((MESH + 1) * (MESH + 1) * 2),
+    raf: 0,
+    last: performance.now(),
+    carry: 0,
+    releasing: false,
+    settleDeadline: 0,
+    done: false,
+  };
+  _run = run;
+
+  // Draw the first frame synchronously so the overlay is up in the same task
+  // the host left the composite — otherwise the window blinks out for a frame.
+  st.canvas.style.display = "block";
+  try {
+    draw(run);
+  } catch (err) {
+    console.warn("[wobbly] first frame failed:", (err as Error).message);
+    finish(run);
+    return null;
+  }
+  run.raf = requestAnimationFrame((t) => frame(run, t));
+
+  return {
+    anchorAt(x: number, y: number) {
+      if (run.done) return;
+      setAnchor(run.model, anchorIndexFor(run.model.rect, x, y));
+    },
+    release() {
+      if (run.done || run.releasing) return;
+      run.releasing = true;
+      run.settleDeadline = performance.now() + MAX_SETTLE_MS * animDuration(1);
+      // Compiz's `modelSetMiddleAnchor`: once the pointer lets go, the middle
+      // of the window is what holds still while the edges keep sloshing.
+      setAnchor(run.model, MIDDLE_ANCHOR);
+    },
+    cancel() {
+      finish(run);
+    },
+  };
+}
+
+/**
+ * Abort any wobble on `win` — close/minimize taking over the pixels. Pass
+ * `restore: false` when the caller is about to own the composite itself
+ * (burn does: it skips the host and draws the fire from a snapshot).
+ */
+export function cancelWobble(win: HTMLElement, restore = true) {
+  if (_run && _run.win === win) finish(_run, restore);
+}
+
+/** True while `win` is being wobbled — other effects must not fight for it. */
+export function isWobbling(win: HTMLElement) {
+  return !!_run && _run.win === win && !_run.done;
+}

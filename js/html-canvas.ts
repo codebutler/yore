@@ -137,8 +137,23 @@ function dprNow() {
   return window.devicePixelRatio || 1;
 }
 
-function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
-  const t = ctx.drawElementImage(el, x, y);
+/**
+ * Draw a child at a CSS-pixel offset within its host canvas. `scale` is the
+ * host's backing-store-to-CSS ratio (see `hostScale`).
+ *
+ * **`drawElementImage` coordinates are BACKING-STORE pixels, and the element
+ * is rasterized at the canvas's own device resolution automatically.** So the
+ * DPR belongs in the COORDINATES, never in a `ctx.setTransform(dpr, …)`: a
+ * scaled context scales the ELEMENT ITSELF (a 200×100 div drew 400×200 at
+ * dpr 2), and because a parent layoutsubtree canvas rasterizes its children
+ * with their CSS transforms, every window on a Retina display came out 2×.
+ * Verified at dpr 1 and 2 in `docs/repros/html-canvas-dpr.html`.
+ *
+ * The returned matrix is already in CSS space (`matrix(1,0,0,1,x,y)` at any
+ * DPR), so it's assigned verbatim.
+ */
+function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number, scale: number) {
+  const t = ctx.drawElementImage(el, x * scale, y * scale);
   if (t && el instanceof HTMLElement) {
     // drawElementImage's matrix is authored for transform-origin (0,0).
     // The CSS default (50% 50%) reinterprets the same matrix around the
@@ -150,10 +165,24 @@ function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
   }
 }
 
-function syncBackingStore(canvas: HTMLCanvasElement, cssW: number, cssH: number) {
-  const dpr = dprNow();
-  const w = Math.max(1, Math.ceil(cssW * dpr));
-  const h = Math.max(1, Math.ceil(cssH * dpr));
+/**
+ * Backing-store-to-CSS ratio for a host canvas.
+ *
+ * The SCREEN host paints to the page, so it needs the usual DPR-multiplied
+ * backing store. A WINDOW host does not: it's rasterized by its parent
+ * layoutsubtree canvas, which already applies the device scale to the whole
+ * subtree. Give a nested host a DPR-sized buffer and its content is drawn at
+ * dpr× into a box only dpr× bigger than CSS — i.e. rendered twice as large
+ * and clipped to the left half (the "everything is HUGE" Retina bug).
+ * `docs/repros/html-canvas-dpr.html` demonstrates both.
+ */
+function hostScale(canvas: HTMLCanvasElement): number {
+  return (canvas as HostCanvas)._cbHostKind === "window" ? 1 : dprNow();
+}
+
+function syncBackingStore(canvas: HTMLCanvasElement, cssW: number, cssH: number, scale = dprNow()) {
+  const w = Math.max(1, Math.ceil(cssW * scale));
+  const h = Math.max(1, Math.ceil(cssH * scale));
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
 }
@@ -181,11 +210,10 @@ function paintWindowHost(host: HostCanvas) {
   }
   const ctx = host.getContext("2d") as DrawElementCtx | null;
   if (!ctx) return;
-  const dpr = dprNow();
+  // Identity context — any scaling lives in drawChild's coordinates.
   ctx.reset();
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   try {
-    drawChild(ctx, win, 0, 0);
+    drawChild(ctx, win, 0, 0, hostScale(host));
   } catch (err) {
     console.warn("[html-canvas] window host paint failed:", (err as Error).message);
   }
@@ -252,9 +280,9 @@ function paintScreenHost(host: HostCanvas) {
   if (host._cbSkipPaint) return;
   const ctx = host.getContext("2d") as DrawElementCtx | null;
   if (!ctx) return;
-  const dpr = dprNow();
+  // Identity context — the DPR lives in drawChild's coordinates (see there).
   ctx.reset();
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const scale = hostScale(host);
   try {
     // Direct children only (API contract). Window hosts are lifted to
     // direct children of the screen (see wrapWindow) so hit-testing works;
@@ -276,7 +304,7 @@ function paintScreenHost(host: HostCanvas) {
       }
       if (child.style.visibility === "hidden") continue;
       const { x, y } = childDrawOrigin(child);
-      drawChild(ctx, child, x, y);
+      drawChild(ctx, child, x, y, scale);
     }
   } catch (err) {
     console.warn("[html-canvas] screen host paint failed:", (err as Error).message);
@@ -327,7 +355,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
       if (patch.width || patch.height) writeFrame(win, patch);
     }
     const r = host.getBoundingClientRect();
-    syncBackingStore(host, Math.max(1, r.width), Math.max(1, r.height));
+    syncBackingStore(host, Math.max(1, r.width), Math.max(1, r.height), 1);
     requestHostPaint(host);
     if (_screenHost) requestHostPaint(_screenHost);
   });
@@ -337,7 +365,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
     // display:none (e.g. other-workspace .yore-ws-hidden) reports 0×0 —
     // resizing the backing store to 1×1 would wipe pixels needlessly.
     if (!cr || cr.width < 1 || cr.height < 1) return;
-    syncBackingStore(host, Math.max(1, cr.width), Math.max(1, cr.height));
+    syncBackingStore(host, Math.max(1, cr.width), Math.max(1, cr.height), 1);
     requestHostPaint(host);
     if (_screenHost) requestHostPaint(_screenHost);
   });
@@ -421,7 +449,7 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   const cssH = parseFloat(win.style.height) || rect.height || 1;
   if (!win.style.width && cssW > 1) win.style.width = `${Math.ceil(cssW)}px`;
   if (!win.style.height && cssH > 1) win.style.height = `${Math.ceil(cssH)}px`;
-  syncBackingStore(host, cssW, cssH);
+  syncBackingStore(host, cssW, cssH, 1);
 
   // Lift onto the screen host (before the taskbar) so paintScreenHost
   // drawElementImage's them as first-class children — required for clicks.
@@ -635,13 +663,31 @@ export function setWindowHostBitmapFrozen(win: HTMLElement, frozen: boolean) {
   }
 }
 
-function copyCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
+/**
+ * Copy a host bitmap, optionally upscaling by `scale`.
+ *
+ * A WINDOW host's backing store is CSS-sized (see `hostScale`), but its
+ * snapshot holds real device-resolution detail — drawing it into a dpr×
+ * bigger canvas recovers that instead of upscaling CSS pixels, so genie /
+ * burn textures stay crisp on a Retina display. The screen host is already
+ * device-sized and copies 1:1.
+ */
+function copyCanvas(src: HTMLCanvasElement, scale = 1): HTMLCanvasElement {
   const out = document.createElement("canvas");
-  out.width = Math.max(1, src.width);
-  out.height = Math.max(1, src.height);
+  out.width = Math.max(1, Math.ceil(src.width * scale));
+  out.height = Math.max(1, Math.ceil(src.height * scale));
   const ctx = out.getContext("2d");
-  if (ctx && src.width && src.height) ctx.drawImage(src, 0, 0);
+  if (ctx && src.width && src.height) ctx.drawImage(src, 0, 0, out.width, out.height);
   return out;
+}
+
+/**
+ * How much bigger than its backing store a host's real pixels are — i.e. the
+ * factor an effect texture should be captured at. 1 for the screen host
+ * (already device-sized), devicePixelRatio for a CSS-sized window host.
+ */
+export function hostTextureScale(host: HTMLCanvasElement): number {
+  return dprNow() / hostScale(host);
 }
 
 /** Snapshot the live desktop host bitmap (cube face). Null if not hosted. */
@@ -660,10 +706,9 @@ type CaptureOpts = {
 };
 
 function hostLayoutRect(host: HostCanvas): CaptureRect {
-  // Prefer the post-drawElementImage screen box (DPR transform applied).
-  // Style width/height are the pre-transform CSS sizes and are larger than
-  // the painted footprint when devicePixelRatio ≠ 1 — using them for genie
-  // placement jumps the overlay relative to the live host.
+  // The live box (drawElementImage's hit-test translate applied); the
+  // authored styles are the fallback for a host that hasn't painted yet.
+  // Both are plain CSS pixels at any DPR — see drawChild.
   const r = host.getBoundingClientRect();
   if (r.width > 0 && r.height > 0) {
     return { left: r.left, top: r.top, width: r.width, height: r.height };
@@ -696,7 +741,7 @@ export async function captureElement(el: HTMLElement, opts: CaptureOpts = {}) {
     // One frame so onpaint can land if a resize just happened.
     await nextFrame();
   }
-  const snap = copyCanvas(host);
+  const snap = copyCanvas(host, hostTextureScale(host));
   return snap.width ? snap : null;
 }
 

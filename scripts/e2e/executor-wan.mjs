@@ -131,6 +131,14 @@ console.log("\n===== MacTCP SELF-TEST TRACE =====");
 for (const l of trace) console.log(l);
 console.log("==================================\n");
 
+// NOTE on the trace: the in-engine self-test ends with its OWN verdict line,
+// and for this run it reads "SELFTEST FAIL rcv-mismatch". That is EXPECTED and
+// is not a connectivity failure — the self-test's built-in assertion compares
+// the received bytes to the bytes it sent, because it was written for the LAN
+// echo service (#724). Here we deliberately point it at a web server, so the
+// reply is an HTTP response rather than an echo. The real assertion for this
+// e2e is below: the driver connected, and TCPRcv returned a genuine
+// "HTTP/1.1 200 OK" from the internet.
 const joined = trace.join("\n");
 const gotResponse = /TCPRcv[^\n]*data='HTTP\/1\.[01] 200/i.test(joined) || /data='HTTP\/1\.[01] 200/i.test(joined);
 const connected = /TCPActiveOpen err=0/.test(joined);

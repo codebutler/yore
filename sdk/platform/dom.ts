@@ -105,6 +105,13 @@ export interface KeySample {
    *  computes it so the handler never reads `activeElement`/the event target,
    *  the same posture as the toolkit's `KeyInfo.inText`. */
   readonly inText: boolean;
+  /** `preventDefault()` alone (no `stopPropagation()`) — for a caller that
+   *  must suppress the browser's default action for a shortcut (e.g. a
+   *  terminal's ⌘T/⌘W tab commands, which would otherwise open/close a real
+   *  browser tab) without also stopping the key from bubbling to any other
+   *  listener, unlike `consume()`. Mirrors `PointerSample`'s separate
+   *  `preventDefault()`/`consume()` pair. */
+  preventDefault(): void;
   consume(): void;
 }
 
@@ -179,6 +186,7 @@ export function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample 
     ctrl: e.ctrlKey,
     meta: e.metaKey,
     inText: eventInText(e),
+    preventDefault: () => e.preventDefault(),
     consume: () => {
       e.preventDefault();
       e.stopPropagation();
@@ -246,6 +254,18 @@ export interface DragMechanics {
   onStart?(p: PointerSample): void;
   onMove(p: PointerSample): void;
   onEnd?(p: PointerSample): void;
+}
+
+/** A single Web-Animations keyframe, expressed as plain property → value data
+ *  — no DOM `Keyframe` type crosses the boundary (see `El.animate`). Mirrors
+ *  `sdk/gui/toolkit.ts`'s `AnimFrame`, duplicated here since platform can't
+ *  depend on the toolkit (the dependency runs the other way). */
+export type AnimFrame = Record<string, string | number>;
+export interface AnimateOpts {
+  duration: number;
+  easing?: string;
+  iterations?: number;
+  fill?: "none" | "forwards" | "backwards" | "both" | "auto";
 }
 
 // ── adopted micro-sheets ─────────────────────────────────────────────────
@@ -841,6 +861,27 @@ export class El {
     };
   }
 
+  // ── animation ──
+  /** Awaitable WAAPI animation on this element — plain keyframe DATA, never a
+   *  DOM `Keyframe` type (mirrors `sdk/gui/toolkit.ts`'s free-function
+   *  `animate(widget, …)`, duplicated here since a DOM-free program driving
+   *  an `El` directly — not a toolkit `Widget` — needs the same escape hatch;
+   *  terminal-window.ts's visual-bell flash is the first caller). Always
+   *  resolves (a cancelled animation's rejected `.finished` is swallowed),
+   *  same contract as the toolkit's version. */
+  animate(frames: AnimFrame[], o: AnimateOpts): Promise<void> {
+    const anim = this.raw.animate(frames as Keyframe[], {
+      duration: o.duration,
+      easing: o.easing,
+      iterations: o.iterations,
+      fill: o.fill,
+    });
+    return anim.finished.then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+
   // ── adopted sheets ──
   /** Adopt a micro-sheet into this element's containing root right now; returns
    *  false if it hasn't landed in a shadow root / the document yet. */
@@ -1007,6 +1048,22 @@ export function mountToDocumentBody(el: El): Dispose {
  *  site never names `wrapUnknown`). */
 export function mountHostChild(hostEl: unknown, child: El): void {
   wrapUnknown(hostEl).append(child);
+}
+
+/** Observe an opaque `.hostEl()` handout's content-box size — the module-level
+ *  counterpart to `El.observeSize` for a driver that never unwraps its host
+ *  itself (the terminal driver's "refit the active tab as the window resizes"
+ *  watch). Owns the observer; the returned disposer stops it. */
+export function observeHostSize(hostEl: unknown, fn: (w: number, h: number) => void): Dispose {
+  return wrapUnknown(hostEl).observeSize(fn);
+}
+
+/** Fire `fn` on any `pointerdown` anywhere inside an opaque `.hostEl()`
+ *  handout — the terminal driver's "any click in the panes refocuses the
+ *  active tab" (doom-style) watch, for a driver that never unwraps its host
+ *  itself. */
+export function onHostPointerDown(hostEl: unknown, fn: () => void): Dispose {
+  return wrapUnknown(hostEl).on("pointerdown", fn);
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

@@ -273,9 +273,16 @@ js/shell/
 js/apps/terminal/
   manifest.js                       registry literal (the one .js)
   index.ts  view.ts  store.ts  terminal-model.ts  terminal-window.ts
-                                    sdk/gui toolkit port (no template.html/style.css)
-  renderer-ghostty.ts   GhosttyTerminal impl over vendor/ghostty (Phase 2)
-  renderer-xterm.ts     xterm.js dev-harness renderer (Phase 1, §6)
+                                    sdk/gui toolkit port (no template.html/style.css),
+                                    DOM-FREE (#627 Phase 3 §5)
+  renderer-types.ts     the DOM-free TerminalRenderer contract (El/KeySample)
+  renderer-ghostty.ts   thin re-export of sdk/platform/vendors/ghostty-terminal.ts
+  renderer-xterm.ts     thin re-export of sdk/platform/vendors/xterm-terminal.ts
+
+sdk/platform/vendors/   #627 Phase 3 §5 — vendored DOM libs only import here
+  ghostty-terminal.ts   the real GhosttyTerminal impl over vendor/ghostty (Phase 2)
+  xterm-terminal.ts     the real xterm.js impl (Phase 1, §6) + xterm.css adoption
+  terminal-theme.ts     desktop-token → terminal theme (matchMedia/getComputedStyle)
 
 vendor/wasi/            decoupled @bjorn3/browser_wasi_shim (Phase 1)
 vendor/coreutils/       uutils wasm32-wasi multicall binary (Phase 1)
@@ -287,6 +294,21 @@ vendor/file/            file/libmagic wasm32-wasi + embedded magic db (§23.9)
 `js/collab/`) — shared, importable, outliving any single window. The terminal
 app is just one client; a second terminal window is a second pty + shell on
 the same kernel.
+
+**#627 Phase 3 §5 (element halves moved to platform):** xterm.js and
+ghostty-web are vendored, third-party DOM surfaces — element construction, CSS
+adoption, and mouse/keyboard DOM wiring now live in `sdk/platform/vendors/`
+(the only layer the epic allows to import a vendored DOM lib), behind the
+DOM-free `TerminalRenderer` contract (`renderer-types.ts`): `open()` takes
+platform's opaque `El` node handle and `onKey()` delivers `KeySample`s, never
+`HTMLElement`/`KeyboardEvent`. `terminal-window.ts` is DOM-free too — it never
+unwraps its opaque panes-host handle, going through `mountHostChild`/
+`observeHostSize`/`onHostPointerDown` (sdk/platform/dom.ts) instead.
+`term-theme.js`'s theme-derivation logic relocated to
+`sdk/platform/vendors/terminal-theme.ts` for the same reason (it reads
+`matchMedia`/`getComputedStyle`). `term-protocol.ts`/`term-colors.ts`/
+`term-marks.ts` stay put under `js/apps/terminal/` — pure OSC/color/mark
+parsing, zero DOM — and are imported from there by the two vendor wrappers.
 
 ---
 
@@ -357,7 +379,7 @@ or app to act, not just parse — are wired as follows:
 | **Focus** 1004 (CSI I/O) | synthesized from focus/blur | native |
 | **Hyperlink** OSC 8 | vendor patch (`vendor/patches/ghostty-web@<ver>.patch`) routes link activation to a per-terminal `onLinkActivate` hook → `onLink` (instead of ghostty's hardcoded `window.open`); a Ctrl/⌘-click reaches the desktop URL dispatcher. Ghostty's bare-URL auto-detection routes the same way. **Resolving the OSC 8 URI needs the ghostty-web prerelease** (see §22.3): stable 0.4.0 stubs `getHyperlinkUri` to `null`, so only bare-URL detection worked there. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
 | **Dynamic colors** OSC 10/11/12, 4/104, 110-112 | **wrapper-owned** (`term-colors.js`): the WASM drops these (built without the allocator they need — `OSC 10 requires an allocator, but none was provided`), so the byte scanner feeds a set/query/reset state machine. Sets re-theme the Canvas renderer (`setTheme` + a draw-time `rgbToCSS` remap of construction-theme colors, since the wasm RGB-resolves cells against its construction config) + full redraw; queries answer `rgb:rrrr/gggg/bbbb` with the requester's BEL/ST terminator. | same `term-colors.js` state machine via the scanner; the parser-level handlers just *consume* these OSCs so xterm's native machinery doesn't double-apply/answer. Sets land via `options.theme`. |
-| **Theme** (base colors) | both renderers build their startup theme from the desktop tokens (`term-theme.js` reads `--bg-input` / `--c-fg` / `--c-accent`; ANSI-16 hand-tuned per scheme) and re-apply on a light/dark flip — program overrides (the row above) survive the flip, and OSC 104/110-112 reset back to the OS base. | same |
+| **Theme** (base colors) | both renderers build their startup theme from the desktop tokens (`sdk/platform/vendors/terminal-theme.ts` reads `--bg-input` / `--c-fg` / `--c-accent`; ANSI-16 hand-tuned per scheme) and re-apply on a light/dark flip — program overrides (the row above) survive the flip, and OSC 104/110-112 reset back to the OS base. | same |
 | **Shell integration** OSC 133 (A/C/D prompt marks) | byte scanner queues marks; resolved to absolute buffer lines after the (synchronous) `term.write` — accurate because the shell flushes `133;A` in the same chunk as the prompt. Surfaced as the app's gutter overlay (exit-status dots; amber = nonzero) + jump-to-prompt (⌘/Ctrl+Shift+↑/↓, click a dot). Marks can drift once the 2000-line scrollback cap trims (absolute coordinates freeze). | parser-level OSC handler + `registerMarker(0)` — exact lines, trim-tracked (markers self-dispose). Same gutter/navigation UI. The JS shell emits A/C/D;status (`js/shell/index.js`); ash/sh.wasm emits none → no gutter. |
 | **Synchronized output** 2026 | engine-internal | native batch |
 | **Cursor shape** DECSCUSR | engine-internal | native |

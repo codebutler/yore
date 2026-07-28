@@ -1,31 +1,21 @@
 diff --git a/src/base/mactype.h b/src/base/mactype.h
-index 677b578a..bb3d2e4f 100644
 --- a/src/base/mactype.h
 +++ b/src/base/mactype.h
-@@ -55,8 +55,16 @@ inline uint16_t *SYN68K_TO_US_CHECK0_CHECKNEG1(syn68k_addr_t addr)
+@@ -53,6 +53,10 @@
+ 
+ inline uint16_t *SYN68K_TO_US_CHECK0_CHECKNEG1(syn68k_addr_t addr)
  {
++    /* 24-bit master-pointer tag bits (MacPaint et al.) are handled
++     * generically inside SYN68K_TO_US (syn68k_public.h) now — it clears
++     * the classic tag bits whenever the direct mapping would fall outside
++     * the wasm heap. No special-casing needed here beyond the -1 sentinel. */
      if(addr == (syn68k_addr_t)-1)
          return (uint16_t*) -1;
--    else
--        return SYN68K_TO_US_CHECK0(addr);
-+    /* Non-32-bit-clean apps (MacPaint et al.) implement HLock as
-+     * BSET #7,(masterPtr) — the classic 24-bit lock flag in the high
-+     * byte of the pointer itself. Toolbox traps then receive that tagged
-+     * value as a StringPtr/Ptr. Under 32-bit syn68k the high bit makes
-+     * SYN68K_TO_US land outside the wasm heap (OOB). Strip only the
-+     * classic lock-only tag (high byte 0x80); leave other high-byte
-+     * values alone so host↔guest round-trips stay intact. */
-+    if((addr & 0xFF000000) == 0x80000000)
-+        addr &= 0x00FFFFFF;
-+    return SYN68K_TO_US_CHECK0(addr);
- }
- 
- inline syn68k_addr_t US_TO_SYN68K_CHECK0_CHECKNEG1(const void* addr)
+     else
 diff --git a/src/config/front-ends/sdl2/sdl2.cpp b/src/config/front-ends/sdl2/sdl2.cpp
-index 6dd3d042..94b9bf0a 100644
 --- a/src/config/front-ends/sdl2/sdl2.cpp
 +++ b/src/config/front-ends/sdl2/sdl2.cpp
-@@ -90,7 +90,14 @@ bool SDL2VideoDriver::setMode(int width, int height, int bpp, bool grayscale_p)
+@@ -90,7 +90,14 @@
          if(!bpp)
              bpp = framebuffer_.bpp;
          if(!bpp)
@@ -42,10 +32,9 @@ index 6dd3d042..94b9bf0a 100644
          framebuffer_ = Framebuffer(width, height, bpp);
  
 diff --git a/src/quickdraw/qGDevice.cpp b/src/quickdraw/qGDevice.cpp
-index 202bd52c..ba1aec0e 100644
 --- a/src/quickdraw/qGDevice.cpp
 +++ b/src/quickdraw/qGDevice.cpp
-@@ -413,6 +413,9 @@ static void gd_update_all_ports(GDHandle gdh, GUEST<Ptr> oldBaseAddr, Rect oldGD
+@@ -413,6 +413,9 @@
          qdGlobals().screenBits.baseAddr = PIXMAP_BASEADDR(gd_pixmap);
          qdGlobals().screenBits.rowBytes = PIXMAP_ROWBYTES(gd_pixmap) / PIXMAP_PIXEL_SIZE(gd_pixmap);
          qdGlobals().screenBits.bounds = PIXMAP_BOUNDS(gd_pixmap);
@@ -55,7 +44,7 @@ index 202bd52c..ba1aec0e 100644
  
          // FIXME: this is not what the Mac does.
          // on MacOS, a lowmem global at 0xD66 contains a Handle to a system heap block
-@@ -458,8 +461,11 @@ static void gd_update_all_ports(GDHandle gdh, GUEST<Ptr> oldBaseAddr, Rect oldGD
+@@ -458,8 +461,11 @@
              {
                  if(PORT_BITS(gp).baseAddr != oldBaseAddr)
                      continue;
@@ -69,7 +58,6 @@ index 202bd52c..ba1aec0e 100644
  
              if(EqualRect(&PORT_RECT(gp), &oldGDRect))
 diff --git a/src/quickdraw/qPixMapConv.cpp b/src/quickdraw/qPixMapConv.cpp
-index 8345272c..d73b2844 100644
 --- a/src/quickdraw/qPixMapConv.cpp
 +++ b/src/quickdraw/qPixMapConv.cpp
 @@ -16,6 +16,7 @@
@@ -80,7 +68,7 @@ index 8345272c..d73b2844 100644
  #include <algorithm>
  
  using namespace Executor;
-@@ -196,6 +197,23 @@ void Executor::ROMlib_fg_bk(uint32_t *fg_pixel_out, uint32_t *bk_pixel_out,
+@@ -196,6 +197,23 @@
              bk_rgb = CPORT_RGB_BK_COLOR(current_port);
              bk_pixel = pixel_from_rgb(&bk_rgb, rgb_spec);
          }
@@ -105,10 +93,9 @@ index 8345272c..d73b2844 100644
          {
              canonical_from_bogo_color(PORT_FG_COLOR(current_port), rgb_spec,
 diff --git a/src/quickdraw/qStdRgn.cpp b/src/quickdraw/qStdRgn.cpp
-index 468bba15..8533ba51 100644
 --- a/src/quickdraw/qStdRgn.cpp
 +++ b/src/quickdraw/qStdRgn.cpp
-@@ -270,7 +270,23 @@ const uint32_t Executor::ROMlib_pixel_size_mask[6] = {
+@@ -270,7 +270,23 @@
          else if(active_screen_addr_p(&the_port->portBits))                    \
          {                                                                     \
              PixMap copy_of_screen;                                            \
@@ -133,7 +120,7 @@ index 468bba15..8533ba51 100644
              copy_of_screen.bounds = the_port->portBits.bounds;                \
              blt_fancy_pat_mode_to_pixmap(rh, mode, nullptr,                   \
                                           &pattern_accessor(the_port),         \
-@@ -313,9 +329,22 @@ blt_pattern_to_bitmap_simple_mode(RgnHandle rh, INTEGER mode,
+@@ -313,9 +329,22 @@
           * for the real screen), only the format comes from the device. */
          dst_pixmap.baseAddr = dst->baseAddr;
          dst_pixmap.rowBytes = dst->rowBytes | PIXMAP_DEFAULT_ROW_BYTES;
@@ -159,7 +146,7 @@ index 468bba15..8533ba51 100644
      }
      else
      {
-@@ -375,10 +404,12 @@ blt_pixpat_to_pixmap_simple_mode(RgnHandle rh, INTEGER mode,
+@@ -375,10 +404,12 @@
              uint32_t bk_color;
  
              dst_rgb_spec = pixmap_rgb_spec(dst);
@@ -176,8 +163,75 @@ index 468bba15..8533ba51 100644
  
              xdblt_pattern(rh, mode, -dst_left, -dst_top,
                            src->pat1Data, dst, fg_color,
+diff --git a/src/toolutil.cpp b/src/toolutil.cpp
+--- a/src/toolutil.cpp
++++ b/src/toolutil.cpp
+@@ -242,10 +242,19 @@
+ 
+ void Executor::C_PackBits(GUEST<Ptr> *sp, GUEST<Ptr> *dp, INTEGER len)
+ {
+-    char *ip, *op, *ep, *erp, *markp, c;
++    char *ip, *op, *ip0, *op0, *ep, *erp, *markp, c;
+ 
+-    ip = (char *)*sp;
+-    op = (char *)*dp;
++    /* The classic ROM advances the caller's pointer variables in place, so
++     * any 24-bit master-pointer tag bits (MacPaint-style HLock) ride along
++     * unchanged through the high byte. Advance the ORIGINAL guest values by
++     * the host-side delta instead of round-tripping the host pointer through
++     * US_TO_SYN68K, which would strip the tags and leave the caller
++     * comparing tagged against untagged pointers. */
++    uint32_t ipGuest = sp->raw_host_order();
++    uint32_t opGuest = dp->raw_host_order();
++
++    ip = ip0 = (char *)*sp;
++    op = op0 = (char *)*dp;
+     ep = ip + len;
+     erp = ip + len - 2;
+     markp = op++;
+@@ -272,19 +281,22 @@
+         }
+         markp = op++;
+     }
+-    *sp = (Ptr)ip;
+-    *dp = (Ptr)op - 1;
++    sp->raw_host_order(ipGuest + (uint32_t)(ip - ip0));
++    dp->raw_host_order(opGuest + (uint32_t)((op - 1) - op0));
+ }
+ 
+ #define UNPACK_BITS_BODY(out_type)                                           \
+     do                                                                       \
+     {                                                                        \
+-        const int8_t *ip;                                                      \
+-        out_type *op, *ep;                                                   \
++        const int8_t *ip, *ip0;                                              \
++        out_type *op, *op0, *ep;                                             \
++        /* Tag-preserving write-back — see C_PackBits. */                    \
++        uint32_t ipGuest = sp->raw_host_order();                             \
++        uint32_t opGuest = dp->raw_host_order();                             \
+                                                                              \
+-        ip = (const int8_t *)*sp;                                          \
+-        op = (out_type *)*dp;                                            \
+-        ep = (out_type *)((int8_t *)op + len);                                 \
++        ip = ip0 = (const int8_t *)*sp;                                      \
++        op = op0 = (out_type *)*dp;                                          \
++        ep = (out_type *)((int8_t *)op + len);                               \
+                                                                              \
+         while(op < ep)                                                       \
+         {                                                                    \
+@@ -305,8 +317,9 @@
+             }                                                                \
+         }                                                                    \
+                                                                              \
+-        *sp = (Ptr)ip;                                                   \
+-        *dp = (Ptr)op;                                                   \
++        sp->raw_host_order(ipGuest + (uint32_t)(ip - ip0));                  \
++        dp->raw_host_order(opGuest                                           \
++                           + (uint32_t)((int8_t *)op - (int8_t *)op0));      \
+     } while(false)
+ 
+ void Executor::unpack_int16_t_bits(GUEST<Ptr> *sp, GUEST<Ptr> *dp, INTEGER len)
 diff --git a/src/vdriver/vdriver.cpp b/src/vdriver/vdriver.cpp
-index 91cd12c3..105ef6e7 100644
 --- a/src/vdriver/vdriver.cpp
 +++ b/src/vdriver/vdriver.cpp
 @@ -1,6 +1,7 @@
@@ -188,7 +242,7 @@ index 91cd12c3..105ef6e7 100644
  
  #include <thread>
  #include <condition_variable>
-@@ -173,6 +174,12 @@ void VideoDriver::setRootlessRegion(RgnHandle rgn)
+@@ -173,6 +174,12 @@
  
  void VideoDriver::updateScreen(int top, int left, int bottom, int right)
  {
@@ -202,7 +256,6 @@ index 91cd12c3..105ef6e7 100644
      dirtyRects_.add(top, left, bottom, right);
      requestUpdate();
 diff --git a/src/wind/pcbridge.cpp b/src/wind/pcbridge.cpp
-index f02c742a..bb45ca4c 100644
 --- a/src/wind/pcbridge.cpp
 +++ b/src/wind/pcbridge.cpp
 @@ -10,11 +10,13 @@
@@ -236,7 +289,7 @@ index f02c742a..bb45ca4c 100644
  
  #ifdef EMSCRIPTEN
  #include <emscripten.h>
-@@ -121,15 +125,19 @@ InputRing ring = { 0, 0, RING_CAP, 0, {} };
+@@ -121,15 +125,19 @@
  struct BufRec
  {
      WindowPeek w;
@@ -258,7 +311,7 @@ index f02c742a..bb45ca4c 100644
  };
  
  std::unordered_map<uint32_t, BufRec> byWin; /* WindowPeek → rec */
-@@ -208,6 +216,16 @@ void setPortBaseAddr(WindowPeek w, uint32_t biased, int rowBytes)
+@@ -208,6 +216,16 @@
      }
  }
  
@@ -275,7 +328,7 @@ index f02c742a..bb45ca4c 100644
  bool screen32()
  {
      return PIXMAP_PIXEL_SIZE(GD_PMAP(LM(MainDevice))) == 32;
-@@ -247,6 +265,93 @@ void markFullDirty(BufRec &r)
+@@ -247,6 +265,93 @@
      atomicStore(&s.dirtySeq, seq + 1);
  }
  
@@ -369,7 +422,7 @@ index f02c742a..bb45ca4c 100644
  /* Drop a registry record without touching the WindowRecord: used when the
   * guest ABANDONED the window (InitWindows at app launch resets
   * LM(WindowList) without CloseWindow) — the record's memory may already be
-@@ -258,17 +363,22 @@ void dropRecordNoPort(uint32_t key)
+@@ -258,17 +363,22 @@
          return;
      BufRec &r = it->second;
      table.wins[r.slot].hwnd = 0;
@@ -393,7 +446,7 @@ index f02c742a..bb45ca4c 100644
  }
  } /* namespace */
  
-@@ -290,7 +400,7 @@ bool Executor::pcRootlessEnabled()
+@@ -290,7 +400,7 @@
  
  void Executor::pcRootlessWindowCreated(WindowPeek w)
  {
@@ -402,7 +455,7 @@ index f02c742a..bb45ca4c 100644
          return;
      /* A live window can't share an address with another live window: an
       * existing entry here means the old WindowRecord was abandoned (app
-@@ -319,6 +429,12 @@ void Executor::pcRootlessWindowCreated(WindowPeek w)
+@@ -319,6 +429,12 @@
      r.rowBytes = r.sw * 4;
      r.slot = slot;
      r.shellApp = shellIsCurApp();
@@ -415,7 +468,7 @@ index f02c742a..bb45ca4c 100644
      r.bytes = (uint8_t *)malloc((size_t)r.rowBytes * r.sh);
      if(!r.bytes)
          return;
-@@ -326,15 +442,22 @@ void Executor::pcRootlessWindowCreated(WindowPeek w)
+@@ -326,15 +442,22 @@
  
      auto [it, ok] = byWin.emplace(winKey(w), r);
      BufRec &rec = it->second;
@@ -440,7 +493,7 @@ index f02c742a..bb45ca4c 100644
      pcRootlessPublish();
  }
  
-@@ -345,14 +468,25 @@ void Executor::pcRootlessWindowDisposed(WindowPeek w)
+@@ -345,14 +468,25 @@
          return;
      BufRec &r = it->second;
  
@@ -472,7 +525,7 @@ index f02c742a..bb45ca4c 100644
      free(r.bytes);
      byWin.erase(it);
      pcRootlessPublish();
-@@ -463,7 +597,8 @@ void Executor::pcRootlessSyncFrame(WindowPeek w)
+@@ -463,7 +597,8 @@
      r.ft = r.gy - r.sy;
      r.biased = biasedAddr(r);
      byBiased[r.biased] = &r;
@@ -482,7 +535,7 @@ index f02c742a..bb45ca4c 100644
  
      publishGeometry(r);
      markFullDirty(r);
-@@ -512,11 +647,16 @@ void Executor::pcRootlessPublish()
+@@ -512,11 +647,16 @@
          if(it == byWin.end())
              continue;
          seen.push_back(winKey(wp));
@@ -502,7 +555,7 @@ index f02c742a..bb45ca4c 100644
          count++;
  
          StringHandle th = WINDOW_TITLE(wp);
-@@ -601,6 +741,26 @@ bool Executor::pcRootlessNoteDirty(uint32_t baseAddr, int top, int left,
+@@ -601,6 +741,26 @@
      return true;
  }
  
@@ -529,7 +582,7 @@ index f02c742a..bb45ca4c 100644
  /* ── PcFrameRedirect ─────────────────────────────────────────────────── */
  
  PcFrameRedirect::PcFrameRedirect(WindowPeek w)
-@@ -613,12 +773,23 @@ PcFrameRedirect::PcFrameRedirect(WindowPeek w)
+@@ -613,12 +773,23 @@
      if(it == byWin.end())
          return;
      BufRec &r = it->second;
@@ -553,7 +606,7 @@ index f02c742a..bb45ca4c 100644
  
      /* Safety: never let a frame draw escape the buffer — intersect the
       * wmgr clip with the struct region (both in global coords). */
-@@ -639,6 +810,8 @@ PcFrameRedirect::~PcFrameRedirect()
+@@ -639,6 +810,8 @@
      PixMapHandle pm = CPORT_PIXMAP_X_NO_ASSERT((CGrafPtr)LM(WMgrCPort));
      PIXMAP_BASEADDR(pm) = (Ptr)(uintptr_t)savedBase_;
      (*pm)->rowBytes = savedRowBytes_;
@@ -563,7 +616,6 @@ index f02c742a..bb45ca4c 100644
      {
          CopyRgn(savedClip_, PORT_CLIP_REGION(wmgr_port));
 diff --git a/src/wind/pcbridge.h b/src/wind/pcbridge.h
-index be7e6d19..a1dad7db 100644
 --- a/src/wind/pcbridge.h
 +++ b/src/wind/pcbridge.h
 @@ -3,14 +3,27 @@
@@ -609,7 +661,7 @@ index be7e6d19..a1dad7db 100644
   */
  
  #include <WindowMgr.h>
-@@ -51,8 +60,10 @@ void pcRootlessPublish();
+@@ -51,8 +60,10 @@
  /* RAII: while alive, WMgrCPort's pixmap points at `w`'s backing buffer and
   * its clip is intersected with w's struct region — so frame drawing (WDEF
   * wDraw/wDrawGIcon, content erases) lands in the window's buffer instead
@@ -622,7 +674,7 @@ index be7e6d19..a1dad7db 100644
  class PcFrameRedirect
  {
  public:
-@@ -65,13 +76,16 @@ private:
+@@ -65,13 +76,16 @@
      bool active_ = false;
      void *savedBase_ = nullptr;
      int16_t savedRowBytes_ = 0;
@@ -640,7 +692,7 @@ index be7e6d19..a1dad7db 100644
  bool pcRootlessIsWinBuf(uint32_t baseAddr);
  
  /* Dirty-note hook for the QuickDraw accrue sites. Coordinates are
-@@ -80,6 +94,14 @@ bool pcRootlessIsWinBuf(uint32_t baseAddr);
+@@ -80,6 +94,14 @@
   * skips the global screen accrue). */
  bool pcRootlessNoteDirty(uint32_t baseAddr, int top, int left, int bottom, int right);
  

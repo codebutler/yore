@@ -1,21 +1,27 @@
-// js/apps/cam/segmenter.ts — MediaPipe Selfie Segmentation, lazily loaded and
-// pumped from a single background loop. The script + WASM (~5 MB) only
-// download when a filter that needs the mask is first selected; once loaded
-// the model is kept in memory until the page unloads.
+// sdk/platform/vendors/mediapipe.ts — MediaPipe Selfie Segmentation vendor
+// wrapper (#627 Phase 3 §4/§5). Moved verbatim (same module-level state,
+// lazy-load-on-first-use + background-pump shape) from the retired
+// js/apps/cam/segmenter.ts driver — cam-window.ts is now DOM-free, so the
+// third-party glue (a plain <script> global shipping no types) and its
+// HTMLVideoElement/CanvasImageSource surface live here instead, behind a
+// typed, DOM-free `MaskFrame` handout (an opaque `unknown` — same posture as
+// amp-window.ts's `MidiData` seam) and a `MediaSurface` input (media-host.ts's
+// typing trick: the value handed to `start()` IS the real <video> element,
+// narrowed — see media-host.ts's module header).
 //
-// Per CLAUDE.md, third-party JS comes in as a global <script> rather
-// than esm.run. We append the tag at first use so boot stays cheap for
+// Per CLAUDE.md, third-party JS comes in as a global <script> rather than
+// esm.run. The script tag is appended at first use so boot stays cheap for
 // anyone who never picks NO BG.
-//
-// DOM-typed driver (real `dom` lib via tsconfig.drivers.json, zero `any`):
-// reached from cam-window.ts. The vendored MediaPipe bundle ships no types
-// (a plain <script> global), so `window.SelfieSegmentation` is typed once at
-// the seam below (SelfieWindow/Segmenter) rather than cast per access.
 
-// Vendored locally (issue #72) so pc is self-contained + offline and
-// COEP-safe — MediaPipe pulls its wasm/model assets from this base via
-// locateFile.
+import type { MediaSurface } from "../media-host.ts";
+
 const ASSET_BASE = new URL("../../../vendor/mediapipe-selfie", import.meta.url).href;
+
+/** Opaque handle over a MediaPipe segmentation mask frame — a
+ *  `CanvasImageSource` internally, never named outside this file. Consumers
+ *  pass it straight into a 2D context's `drawImage` (filters.ts's
+ *  `applyNoBg`, whose `mask` parameter is likewise `unknown`). */
+export type MaskFrame = unknown;
 
 interface SegmenterResults {
   segmentationMask?: CanvasImageSource;
@@ -69,8 +75,18 @@ async function ensureSegmenter(): Promise<Segmenter> {
   return segmenter;
 }
 
-export async function start(video: HTMLVideoElement): Promise<void> {
-  videoEl = video;
+// The value handed in is really the platform's <video> element (media-host.ts's
+// typing trick — see its module header); narrow it back with a runtime check,
+// same posture as canvas.ts's `instanceof HTMLCanvasElement` guard.
+function rawVideo(v: MediaSurface): HTMLVideoElement {
+  if (!(v instanceof HTMLVideoElement)) {
+    throw new Error("mediapipe: expected the platform video element");
+  }
+  return v;
+}
+
+export async function start(video: MediaSurface): Promise<void> {
+  videoEl = rawVideo(video);
   active = true;
   try {
     await ensureSegmenter();
@@ -118,7 +134,7 @@ export function stop(): void {
   latestMask = null;
 }
 
-export function getMask(): CanvasImageSource | null {
+export function getMask(): MaskFrame | null {
   return latestMask;
 }
 export function isActive(): boolean {

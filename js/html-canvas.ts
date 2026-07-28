@@ -23,6 +23,13 @@ import { WIN_HOST_CLASS, writeFrame } from "./window-frame.ts";
 
 const SCREEN_HOST_CLASS = "yore-screen-host";
 
+/**
+ * How long to keep pumping paints after a reveal. Covers base.css's 500ms
+ * `.fade-in` transition with a little slack; a fixed window is fine because
+ * the pump stops itself when the host goes away.
+ */
+const FADE_PUMP_MS = 600;
+
 type DrawElementCtx = CanvasRenderingContext2D & {
   drawElementImage(el: Element, x: number, y: number): DOMMatrix | void;
   drawElementImage(el: Element, x: number, y: number, w: number, h: number): DOMMatrix | void;
@@ -272,6 +279,147 @@ function watchFrameTransitions(el: HTMLElement) {
   el.addEventListener("transitioncancel", onDone);
 }
 
+/**
+ * Re-run a window's fade-in now that its host is actually rendered.
+ *
+ * The reveal path (`showWindowGroup`) uses the classic trick: drop
+ * `.minimized`, force a reflow, add `.visible` so the opacity/scale
+ * transition has a rendered starting state. That reflow is forced on the
+ * WINDOW — but when hosted, the window sits inside a host canvas that is
+ * still `display:none`, because the host's display is flipped by the
+ * MutationObserver below, a microtask LATER. So the element goes from
+ * unrendered straight to `.visible` and lands on opacity 1 with no
+ * transition: windows popped in instead of fading.
+ *
+ * Replaying the trick here — after the host is displayed — is the fix, and it
+ * keeps the knowledge local instead of teaching window-actions about hosts.
+ */
+function restartFadeIn(host: HostCanvas, win: HTMLElement) {
+  if (!win.classList.contains("fade-in") || !win.classList.contains("visible")) return;
+  win.classList.remove("visible");
+  // Reflow the HOST (now display:block) so the child has a rendered
+  // opacity-0 state to transition from.
+  void host.offsetWidth;
+  win.classList.add("visible");
+  pumpFadePaints(host);
+}
+
+/**
+ * Paint the host + screen for the length of a fade.
+ *
+ * A CSS transition inside a layoutsubtree canvas does not dirty it — same
+ * reason `watchFrameTransitions` exists for left/top. Without this the window
+ * stays absent from the composite until something ELSE requests a paint,
+ * which is the "long delay, then it just pops in" half of the bug.
+ */
+function pumpFadePaints(host: HostCanvas) {
+  const stop = performance.now() + FADE_PUMP_MS;
+  const tick = () => {
+    if (!host.isConnected || host.style.display === "none") return;
+    requestHostPaint(host);
+    if (_screenHost) requestHostPaint(_screenHost);
+    if (performance.now() < stop) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+type ParsedShadow = { color: string; dx: number; dy: number; blur: number; spread: number };
+
+/**
+ * Parse a computed `box-shadow` (Chrome's form: `rgba(…) Xpx Ypx Bpx Spx`,
+ * comma-separated, `inset` prefixed). Returns only outer shadows — inset ones
+ * paint inside the border box and are already in the host bitmap.
+ */
+function parseBoxShadows(css: string): ParsedShadow[] {
+  if (!css || css === "none") return [];
+  const parts: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of css) {
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    if (ch === "," && depth === 0) {
+      parts.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
+  if (cur.trim()) parts.push(cur);
+
+  const out: ParsedShadow[] = [];
+  for (const part of parts) {
+    const spec = part.trim();
+    if (!spec || spec.includes("inset")) continue;
+    const color = spec.match(/^(rgba?\([^)]*\)|#[0-9a-f]+|[a-z]+)/i)?.[0];
+    if (!color) continue;
+    const lengths = spec
+      .slice(color.length)
+      .match(/-?[\d.]+px/g)
+      ?.map(parseFloat);
+    if (!lengths || lengths.length < 2) continue;
+    out.push({
+      color,
+      dx: lengths[0] as number,
+      dy: lengths[1] as number,
+      blur: lengths[2] ?? 0,
+      spread: lengths[3] ?? 0,
+    });
+  }
+  return out;
+}
+
+/**
+ * Draw a hosted window's CSS drop shadow into the desktop composite.
+ *
+ * A window host canvas is exactly its window's border box, so a `box-shadow`
+ * — which paints OUTSIDE that box — is clipped away entirely: hosted windows
+ * lost their shadow. Rather than inflate every host (frame geometry lives on
+ * the host, so padding it would shift every rect the WM and the effects read),
+ * the screen composite reproduces the shadow behind each window. For pc's
+ * `2px 2px 0 0` offset shadow this is exact — a filled, offset rect; blur and
+ * spread map onto the canvas shadow parameters if the CSS ever grows them.
+ */
+function paintWindowShadow(
+  ctx: DrawElementCtx,
+  win: HTMLElement,
+  host: HTMLElement,
+  x: number,
+  y: number,
+) {
+  const shadows = parseBoxShadows(getComputedStyle(win).boxShadow);
+  if (!shadows.length) return;
+  const dpr = dprNow();
+  const w = host.offsetWidth || parseFloat(host.style.width) || 0;
+  const h = host.offsetHeight || parseFloat(host.style.height) || 0;
+  if (!(w > 0) || !(h > 0)) return;
+  for (const s of shadows) {
+    const sx = (x + s.dx - s.spread) * dpr;
+    const sy = (y + s.dy - s.spread) * dpr;
+    const sw = (w + s.spread * 2) * dpr;
+    const sh = (h + s.spread * 2) * dpr;
+    if (!(sw > 0) || !(sh > 0)) continue;
+    ctx.save();
+    // CSS clips a drop shadow to OUTSIDE the border box. Without this the
+    // fill sits under the window, and since a window isn't fully opaque
+    // (inactive windows render at .92) it darkened the whole surface.
+    // Even-odd across shadow-rect + window-rect = the visible sliver only.
+    const cut = new Path2D();
+    cut.rect(sx, sy, sw, sh);
+    cut.rect(x * dpr, y * dpr, w * dpr, h * dpr);
+    ctx.clip(cut, "evenodd");
+    ctx.fillStyle = s.color;
+    if (s.blur > 0) {
+      // Canvas blur is a Gaussian around the shape; CSS's blur radius is
+      // conventionally ~the same number, so pass it through.
+      ctx.shadowColor = s.color;
+      ctx.shadowBlur = s.blur * dpr;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+    }
+    ctx.fillRect(sx, sy, sw, sh);
+    ctx.restore();
+  }
+}
+
 function paintScreenHost(host: HostCanvas) {
   if (host._cbSkipPaint) return;
   const ctx = host.getContext("2d") as DrawElementCtx | null;
@@ -290,15 +438,18 @@ function paintScreenHost(host: HostCanvas) {
     });
     for (const child of children) {
       if (child.style.display === "none") continue;
+      let winChild: HTMLElement | undefined;
       if (child.classList.contains(WIN_HOST_CLASS)) {
         const host = child as HostCanvas;
         if (host._cbSkipPaint) continue;
         // Defence in depth for the ghost above: a host whose window is gone
         // has nothing to show but a stale bitmap.
         if (!host._cbHostChild?.isConnected) continue;
+        winChild = host._cbHostChild;
       }
       if (child.style.visibility === "hidden") continue;
       const { x, y } = childDrawOrigin(child);
+      if (winChild) paintWindowShadow(ctx, winChild, child, x, y);
       drawChild(ctx, child, x, y);
     }
   } catch (err) {
@@ -376,6 +527,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   // Respect the skip: keep the host in layout, pointer-events off. Do NOT
   // force visibility:hidden here — sheet open needs a paintable host that
   // is only omitted from the screen composite (`hide: false`).
+  let wasHidden = true;
   const syncVisibility = () => {
     const minimized = win.classList.contains("minimized");
     const cs = getComputedStyle(win);
@@ -383,18 +535,24 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
       host.style.display = "none";
       host.style.visibility = "";
       host.style.pointerEvents = "none";
+      wasHidden = true;
       if (_screenHost) requestHostPaint(_screenHost);
       return;
     }
     if (host._cbSkipPaint) {
       host.style.display = "block";
       host.style.pointerEvents = host._cbSkipInteractive ? "auto" : "none";
+      // An effect owns the pixels (genie restore); it does its own reveal.
+      wasHidden = false;
       if (_screenHost) requestHostPaint(_screenHost);
       return;
     }
+    const revealing = wasHidden;
+    wasHidden = false;
     host.style.display = "block";
     host.style.visibility = "";
     host.style.pointerEvents = "auto";
+    if (revealing) restartFadeIn(host, win);
     requestHostPaint(host);
     if (_screenHost) requestHostPaint(_screenHost);
   };

@@ -170,6 +170,12 @@ type WobbleRun = {
   host: HTMLCanvasElement;
   model: WobbleModel;
   tex: WebGLTexture;
+  /** Backing-store size of the last upload — see the resize note in `draw`. */
+  texW: number;
+  texH: number;
+  /** Debug counters: frames uploaded vs. frames the texture was held. */
+  uploads: number;
+  heldFrames: number;
   positions: Float32Array;
   raf: number;
   last: number;
@@ -215,8 +221,24 @@ function draw(run: WobbleRun) {
   // Live pixels: the host is skipped from the desktop composite but still
   // painting, so its bitmap is this frame's window content. The backing store
   // is DPR-sized, so this is already device resolution.
-  if (run.host.width > 0 && run.host.height > 0) {
-    updateTexture(gl, run.tex, run.host);
+  //
+  // EXCEPT on the frame its backing store was just resized: assigning
+  // `canvas.width` CLEARS the canvas, and the host repaints later in the same
+  // frame — after rAF. Uploading then means a blank texture for one frame,
+  // which is the flicker while resizing a window. The size change is an exact
+  // tell, so hold the previous texture and pick the new pixels up next frame
+  // (one frame of a slightly stretched texture, instead of a hole).
+  const hw = run.host.width;
+  const hh = run.host.height;
+  if (hw > 0 && hh > 0) {
+    if (hw === run.texW && hh === run.texH) {
+      updateTexture(gl, run.tex, run.host);
+      run.uploads++;
+    } else {
+      run.texW = hw;
+      run.texH = hh;
+      run.heldFrames++;
+    }
   }
 
   evaluateMesh(run.model, MESH, MESH, run.positions);
@@ -295,6 +317,9 @@ function frame(run: WobbleRun, now: number) {
       rect: `${Math.round(rect.left)},${Math.round(rect.top)} ${Math.round(rect.width)}×${Math.round(rect.height)}`,
       lag: Math.round(maxLag(run.model)),
       releasing: run.releasing,
+      // uploads vs held: a "held" frame is one where the host's backing store
+      // had just been resized (and therefore cleared) — see draw().
+      tex: `${run.uploads}up/${run.heldFrames}held`,
     });
   }
 
@@ -366,6 +391,10 @@ export function beginWobble(
     model,
     // Seeded from the host's warm bitmap; `draw` re-uploads it every frame.
     tex: textureFromCanvas(st.gl, host.width > 0 && host.height > 0 ? host : blankSource()),
+    texW: host.width,
+    texH: host.height,
+    uploads: 0,
+    heldFrames: 0,
     positions: new Float32Array((MESH + 1) * (MESH + 1) * 2),
     raf: 0,
     last: performance.now(),

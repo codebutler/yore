@@ -19,7 +19,6 @@
     "js/types/globals.d.ts",
     "js/apps/amp/amp-window.ts",
     "js/apps/amp/sequencer.ts",
-    "js/apps/atlas/map-canvas.ts",
     "js/apps/burst/burst-window.ts",
     "js/apps/burst/export.ts",
     "js/apps/burst/render.ts",

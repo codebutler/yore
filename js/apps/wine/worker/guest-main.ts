@@ -156,6 +156,8 @@ interface WineInstance {
   run(stepsPerSlice?: number): void;
   /** pc-local: host.js calls this between inner run chunks (freeze watchdog). */
   onSliceHeartbeat?: () => void;
+  /** pc-local debug (settings.ts wineTreeDebug): periodic window-tree dump. */
+  armWindowTreeDump?: () => void;
 }
 
 interface HostImports {
@@ -1227,7 +1229,26 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         if (/^LIST\b/i.test(previewRaw) && sockClient) {
           const joinFd = fd;
           const enc = new TextEncoder();
-          comicCookedSayArmed = true;
+          // Synthetic JOIN/353/366 + a cooked self-SAY used to stand in for a
+          // real channel join, back when the Chat Room List's Go To button
+          // could not be pressed. The client then believed it was in #lobby
+          // while the Buzz proxy had never seen a JOIN from it — every real
+          // PRIVMSG fanned out to "delivered 0" and the comic page could only
+          // show the title panel. Go To is pressed for real now (see host.js)
+          // and the app opens the room, but its own join path still asserts
+          // out (winocc.cpp:290) before it sends JOIN — so the synthetic
+          // handshake stays on by default and populates the room. Set
+          // localStorage["cb.wine.comicFakeJoin"]="0" to watch the real path.
+          const fakeJoin = (() => {
+            try {
+              const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } })
+                .localStorage;
+              return ls?.getItem("cb.wine.comicFakeJoin") !== "0";
+            } catch {
+              return true;
+            }
+          })();
+          comicCookedSayArmed = fakeJoin;
           comicCookedSayFd = joinFd;
           // Soft-hold often drops Buzz's real 322 before Chat Room List inserts
           // it — seed #lobby so host tryJoin sees GETITEMCOUNT>0 and can fill.
@@ -1297,7 +1318,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
               }
               setTimeout(() => injectWhenParked(attempts + 1, bytes, tag), 100);
             };
-            injectWhenParked(0, handshake, "join-echo+353");
+            if (fakeJoin) injectWhenParked(0, handshake, "join-echo+353");
           }, 4500);
         }
       } catch {
@@ -1538,7 +1559,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     const wins = Object.values(r.windows)
       .filter((w) => w.visible && !w.isChild && w.w > 0 && w.h > 0)
       .sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
-
 
     const live = new Set<number>(wins.map((w) => w.hwnd));
     for (const win of wins) {
@@ -1916,7 +1936,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
       post({ type: "status", text: "Loading runtime…" });
       ws.importScripts(
-        ...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-206`),
+        ...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-209`),
       );
 
       const W = WineAssembly;
@@ -1932,7 +1952,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-206";
+        const sourceVersion = "pc-comic-chat-209";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);

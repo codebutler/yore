@@ -318,8 +318,10 @@
             ;; Trace which window the park drain repaints (cb.wine.treeDebug
             ;; reads these as [wine-asm] 0xE2170F00 + hwnd pairs) — a park that
             ;; never goes idle is always "this hwnd re-dirties itself".
-            (call $host_log_i32 (i32.const 0xE2170F00))
-            (call $host_log_i32 (local.get $arg2))
+            (if (global.get $send_trace)
+              (then
+                (call $host_log_i32 (i32.const 0xE2170F00))
+                (call $host_log_i32 (local.get $arg2))))
             (call $paint_flag_clear_hwnd (local.get $arg2))
             (if (i32.eq (local.get $arg2) (global.get $main_hwnd))
               (then (global.set $paint_pending (i32.const 0))))

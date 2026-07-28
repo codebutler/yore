@@ -1834,7 +1834,7 @@ function createHostImports(ctx) {
     // A clip region that keeps growing branches turns every blit into N full
     // draws (each with its own save/clip/putImageData) — that is how one
     // 100x93 SRCCOPY took 11 s in Comic Chat.
-    if (rgn.branches.length > 4) {
+    if (globalThis._ccWineDbg && rgn.branches.length > 4) {
       if (!globalThis._ccClipWarn) globalThis._ccClipWarn = 0;
       if (globalThis._ccClipWarn++ < 12) {
         console.log('[wine-clipbranches]', rgn.branches.length,
@@ -4070,7 +4070,7 @@ function createHostImports(ctx) {
             } finally {
               globalThis._ccRepaintDepth--;
               const _dt = Date.now() - _t0;
-              if (_dt > 300) {
+              if (globalThis._ccWineDbg && _dt > 300) {
                 console.log('[wine-slowrepaint]', _dt + 'ms', 'depth', globalThis._ccRepaintDepth);
               }
             }

@@ -43,6 +43,7 @@ class WineAssembly {
   armWindowTreeDump() {
     if (this._treeDumpArmed) return;
     this._treeDumpArmed = true;
+    globalThis._ccWineDbg = true;
     globalThis._ccEipHist = new Map();
     globalThis._ccTextTally = new Map();
     // Guest-side send trace (see $send_trace in src/01-header.wat) — armed as
@@ -628,16 +629,28 @@ class WineAssembly {
               // CreateView under ExitProcess-park and starves worker timers for
               // minutes (afterGoTo never runs). Destroy the room-list dialog
               // and fill panes directly instead.
+              // Press the real Go To. The old path destroyed the dialog and
+              // hand-filled the panes instead, because EndDialog → ID_FILE_NEW
+              // used to starve the worker for minutes — but that also meant
+              // chat.exe never sent a real IRC JOIN, so the Buzz proxy fanned
+              // channel traffic out to nobody ("delivered 0") and the comic
+              // page could only ever show the title panel. With MFC's own
+              // RecalcLayout working (status-bar SB_GETBORDERS fix) Go To
+              // completes; afterGoTo below still force-destroys the dialog if
+              // it hasn't closed after ~10 s.
               try {
-                console.log('[wine] ChatRoomList: skip Go To — destroy+fill');
-                if (ex.destroy_window) {
-                  ex.destroy_window(hwnd >>> 0);
-                }
-                if (self.renderer && self.renderer.windows) {
-                  delete self.renderer.windows[hwnd >>> 0];
+                if (go && ex.post_message_q) {
+                  const pr = ex.post_message_q(hwnd >>> 0, 0x0111, go.id, go.hwnd) | 0;
+                  console.log('[wine] ChatRoomList: posted Go To id', go.id, 'ret', pr);
+                } else {
+                  console.log('[wine] ChatRoomList: no Go To button — destroy+fill');
+                  if (ex.destroy_window) ex.destroy_window(hwnd >>> 0);
+                  if (self.renderer && self.renderer.windows) {
+                    delete self.renderer.windows[hwnd >>> 0];
+                  }
                 }
               } catch (eDes) {
-                console.log('[wine] ChatRoomList: destroy err', eDes && eDes.message);
+                console.log('[wine] ChatRoomList: Go To err', eDes && eDes.message);
               }
               const afterGoTo = (waitN) => {
                 try {
@@ -1108,12 +1121,15 @@ class WineAssembly {
                   console.log('[wine] ChatRoomList join retry err', e3 && e3.message);
                 }
               };
-              console.log('[wine] ChatRoomList: invoke afterGoTo immediately');
-              try {
-                afterGoTo(0);
-              } catch (eImm) {
-                console.log('[wine] ChatRoomList: afterGoTo immediate err', eImm && eImm.message);
-              }
+              // Give the guest a beat to run EndDialog → ID_FILE_NEW before
+              // polling (afterGoTo force-destroys the dialog if it sticks).
+              setTimeout(() => {
+                try {
+                  afterGoTo(0);
+                } catch (eImm) {
+                  console.log('[wine] ChatRoomList: afterGoTo err', eImm && eImm.message);
+                }
+              }, 800);
               // Backup if immediate path returned while dialog somehow remains.
               let afterGoToStarted = true;
               const afterGoToKick = setInterval(() => {
@@ -1313,11 +1329,6 @@ class WineAssembly {
           if (name && name.length > 1) {
             apiTotal++;
             apiTally.set(name, (apiTally.get(name) || 0) + 1);
-            // One raw window of consecutive API calls deep into the wedge —
-            // the repeating cycle IS the loop body.
-            if (apiTotal > 200000 && apiTotal <= 200060) {
-              console.log('[wine-apiwin]', apiTotal, name);
-            }
             if (apiTotal % 2000 === 0) {
               console.log('[wine-apiloop]', apiTotal, JSON.stringify(
                 [...apiTally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)));

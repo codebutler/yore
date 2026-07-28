@@ -625,6 +625,33 @@ next launch with no rebuild.
   `WSAEWOULDBLOCK` instead of parking the interpreter on ash spawn,
   non-blocking mode forced by `WSAAsyncSelect`).
 
+- **`zzzz…zz-comic-chat-lobby-render.patch`** (Comic Chat) — the fixes that
+  make an MFC frame lay out and paint at all:
+  - **`msctls_statusbar32` is a real control class (19)** with
+    `SB_GETBORDERS` / `SETTEXT` / `GETTEXT` / `SETPARTS` / `GETPARTS` /
+    `GETRECT` / `SETMINHEIGHT` / `SIMPLE` + paint, plus SB_* intercepts in
+    `SendMessageA` and `DefWindowProcA` so MFC's subclass can't swallow them.
+    `CStatusBar::CalcFixedLayout` derives the frame's whole layout from an
+    UNINITIALISED stack array filled by `DefWindowProc(SB_GETBORDERS)`; with
+    no status-bar class that call was a no-op, the bar claimed the entire
+    client area, and every splitter pane collapsed to 0×0 (blank window).
+  - **`SetFocus` on the already-focused window sends nothing** (Win32
+    contract). Re-dispatching `WM_SETFOCUS` looped forever with any control
+    that notifies its parent on focus — Comic Chat's Connect combo span
+    ~18k `WM_COMMAND`/s.
+  - **Read-back canvases are `willReadFrequently`** (memory DCs, back
+    canvases). Every `SRCCOPY`/ROP blit reads pixels with `getImageData`; on a
+    GPU-backed context one 100×93 blit took 11 s. The leftover pixel-probe
+    instrumentation that forced further read-backs is removed.
+  - **Chat Room List presses the real Go To** instead of destroying the dialog
+    and hand-filling panes, and the soft-hold `WM_LOGINDLG` is skipped once a
+    Connect dialog has been seen (a second forced login re-ran
+    `ChatInitialize` on a live session).
+  - Debug (`cb.wine.treeDebug=1`): window-tree + geometry dumps, send/post/
+    SetFocus/paint tallies, and a slow-host-call log. Touches `host.js`,
+    `lib/{host-imports,renderer}.js`,
+    `src/{01-header,09a-handlers,09a5-handlers-window,09b-dispatch,09c3-controls,10-helpers,13-exports}.wat`.
+
 ## Refresh
 
 Run `bash fetch.sh` (re-downloads every file above from the live demo site).

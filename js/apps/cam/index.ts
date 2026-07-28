@@ -1,9 +1,11 @@
 // Cam — webcam piped through a selectable retro filter. Single-instance
-// window. DOM-free lifecycle (the no-DOM gate): the view (view.ts) builds the
-// toolkit chrome, the driver (cam-window.ts) owns all the webcam DOM (canvas /
-// video / getUserMedia / render loop / segmenter). The camera stream is
-// acquired on show() (a user gesture, so the browser prompt fires) and released
-// whenever the window hides/quits — keeps the hardware indicator honest.
+// window. DOM-free (#627 Phase 3 §4): the view (view.ts) builds the toolkit
+// chrome, the driver (cam-window.ts) drives the webcam pipeline (canvas /
+// video / getUserMedia / render loop / segmenter) entirely through
+// sdk/platform capability hosts — no DOM type crosses either file. The
+// camera stream is acquired on show() (a user gesture, so the browser prompt
+// fires) and released whenever the window hides/quits — keeps the hardware
+// indicator honest.
 
 import { toolkitApp } from "../../gui-app.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
@@ -54,6 +56,7 @@ export function create() {
         driver = createCamDriver(el, {
           onStatus: (m) => view.setStatus(m),
           onFilterLabel: (l) => view.setFilterLabel(l),
+          onOverlay: (m) => view.setOverlay(m),
         });
       });
 

@@ -79,27 +79,33 @@ console.log("[e2e] boot pc…");
 await page.goto(BASE + "/?user=E2E");
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 30000 });
 
-await page.evaluate((selftest) => {
-  localStorage.setItem("cb.vnet.wan", JSON.stringify({ enabled: true, provider: "demo-mercury" }));
-  localStorage.setItem("cb.vnet.uplinkOffered", "1");
-  localStorage.setItem("cb.vnet.enabled", "1");
-  localStorage.setItem("cb.executor.netSelfTest", selftest);
-  localStorage.setItem("cb.executor.netDebug", "1");
-}, SELFTEST);
+// Point the uplink at the local relay through the PRODUCT's own seam — the
+// `custom` provider (pc#799) — rather than monkey-patching the registry.
+await page.evaluate(
+  ({ selftest, relayUrl }) => {
+    localStorage.setItem(
+      "cb.vnet.wan",
+      JSON.stringify({ enabled: true, provider: "custom", custom: { url: relayUrl, wispVersion: 1 } }),
+    );
+    localStorage.setItem("cb.vnet.uplinkOffered", "1");
+    localStorage.setItem("cb.vnet.enabled", "1");
+    localStorage.setItem("cb.executor.netSelfTest", selftest);
+    localStorage.setItem("cb.executor.netDebug", "1");
+  },
+  { selftest: SELFTEST, relayUrl: `ws://127.0.0.1:${relayPort}/` },
+);
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 30000 });
 
 console.log("[e2e] enable vnet (relay uplink) + wait for connection…");
-await page.evaluate(async (url) => {
-  const providers = await import("/js/vnet/wan/providers.ts");
-  providers.WAN_PROVIDERS.find((x) => x.id === "demo-mercury").resolve = async () => ({ url, wispVersion: 1 });
+await page.evaluate(async () => {
   const vnet = await import("/js/vnet/index.ts");
   await vnet.enable();
   for (let i = 0; i < 60; i++) {
     if (vnet.getStatus()?.wan?.connected) return;
     await new Promise((r) => setTimeout(r, 300));
   }
-}, `ws://127.0.0.1:${relayPort}/`);
+});
 
 // Boot the EMULATOR (not just the hub): show() opens the hub + seeds the
 // bundled TeachText, then openFile(TeachText) cold-boots the engine — and

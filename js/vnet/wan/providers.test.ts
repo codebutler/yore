@@ -5,6 +5,8 @@ import {
   providerIdForUrl,
   resolvePuter,
   udpCapability,
+  validateWispUrl,
+  CUSTOM_PROVIDER_ID,
   DEFAULT_PROVIDER_ID,
   PUTER_API_ORIGIN,
 } from "./providers.ts";
@@ -37,6 +39,68 @@ test("providerIdForUrl migrates known legacy endpoints", () => {
   expect(providerIdForUrl("wss://anura.pro/")).toBe("demo-anura");
   expect(providerIdForUrl("wss://wisp.mercurywork.shop/")).toBe(DEFAULT_PROVIDER_ID);
   expect(providerIdForUrl("garbage")).toBe(DEFAULT_PROVIDER_ID);
+  // A self-hosted endpoint is a CUSTOM relay, not "close enough to the default".
+  expect(providerIdForUrl("wss://relay.example.com/")).toBe(CUSTOM_PROVIDER_ID);
+});
+
+test("the custom provider resolves the user's own endpoint", async () => {
+  const custom = getProvider(CUSTOM_PROVIDER_ID)!;
+  expect(custom.needsEndpoint).toBe(true);
+  expect(custom.requiresAuth).toBe(false);
+  expect(
+    await custom.resolve(undefined, { custom: { url: "ws://127.0.0.1:9/", wispVersion: 1 } }),
+  ).toEqual({
+    url: "ws://127.0.0.1:9/",
+    wispVersion: 1,
+  });
+  // v2 is honoured; anything else is v1.
+  expect(
+    await custom.resolve(undefined, {
+      custom: { url: "wss://relay.example.com/", wispVersion: 2 },
+    }),
+  ).toEqual({ url: "wss://relay.example.com/", wispVersion: 2 });
+});
+
+test("the custom provider rejects a missing / non-WebSocket endpoint with a human message", async () => {
+  const custom = getProvider(CUSTOM_PROVIDER_ID)!;
+  await expect(custom.resolve()).rejects.toThrow(/ws:\/\/ or wss:\/\//);
+  await expect(
+    custom.resolve(undefined, { custom: { url: "ftp://relay.example.com/", wispVersion: 1 } }),
+  ).rejects.toThrow(/ws:\/\/ or wss:\/\//);
+});
+
+test("validateWispUrl normalizes what people actually paste", () => {
+  // A bare host gains the trailing slash `new URL` implies.
+  expect(validateWispUrl("wss://relay.example.com")).toEqual({
+    ok: true,
+    url: "wss://relay.example.com/",
+  });
+  // Surrounding whitespace from a copy/paste.
+  expect(validateWispUrl("  ws://127.0.0.1:6001/wisp/  ")).toEqual({
+    ok: true,
+    url: "ws://127.0.0.1:6001/wisp/",
+  });
+  // An http(s) URL read out of a browser upgrades to the WebSocket scheme.
+  expect(validateWispUrl("https://relay.example.com/wisp/")).toEqual({
+    ok: true,
+    url: "wss://relay.example.com/wisp/",
+  });
+  expect(validateWispUrl("http://127.0.0.1:6001/")).toEqual({
+    ok: true,
+    url: "ws://127.0.0.1:6001/",
+  });
+  // Failures explain themselves.
+  const empty = validateWispUrl("   ");
+  expect(empty.ok).toBe(false);
+  expect(empty.ok === false && empty.error).toMatch(/ws:\/\//);
+  expect(validateWispUrl("relay.example.com").ok).toBe(false); // no scheme → not a URL
+  expect(validateWispUrl("ftp://relay.example.com/").ok).toBe(false);
+});
+
+test("udpCapability reports an unknown-capability relay honestly", () => {
+  const cap = udpCapability(getProvider(CUSTOM_PROVIDER_ID)!);
+  expect(cap.ok).toBe(true); // not a warning — we simply don't know
+  expect(cap.text).toMatch(/depends on your relay/);
 });
 
 // A minimal Response-like stub — enough for resolvePuter (ok/status/json).

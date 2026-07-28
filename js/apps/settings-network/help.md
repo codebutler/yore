@@ -35,6 +35,12 @@ Guest addressing and what this router offers on the LAN:
 
 - Opt in to a Wisp uplink for off-LAN IPv4 and IPv6. Demo relays may only
   dial IPv4; a dual-stack self-hosted Wisp works with both.
+- **Provider** — two public demo relays, Puter (paste an API token), or
+  **Custom relay**: your own gateway. Pick that and enter its WebSocket URL
+  (`wss://relay.example.com/`; an `https://` address is upgraded for you) plus
+  the Wisp protocol version — v1 unless your relay negotiates the v2
+  INFO/PROTOEXT handshake. The URL is kept even while another provider is
+  selected, so switching back doesn't lose it.
 
 ## Saving
 

@@ -12,7 +12,25 @@ import {
   latin1Decode,
   latin1Encode,
   normalizeNewlines,
+  unimplementedApiMessage,
 } from "./wine-common.ts";
+
+describe("unimplementedApiMessage", () => {
+  test("names the missing API and the program", () => {
+    const m = unimplementedApiMessage("httpget.exe", "inet_ntoa");
+    expect(m).toContain("httpget.exe");
+    expect(m).toContain("inet_ntoa");
+    expect(m).toContain("issues");
+  });
+
+  test("says 'imported by ordinal' when the PE never named the import", () => {
+    for (const api of ["", "(null/ordinal)", "(ordinal@0x0040184b)"]) {
+      const m = unimplementedApiMessage("setup.exe", api);
+      expect(m).toContain("ordinal");
+      expect(m).toContain("setup.exe");
+    }
+  });
+});
 
 describe("cursorTokenForHandle", () => {
   test("maps stock IDC ids to pc cursor tokens", () => {

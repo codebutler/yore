@@ -52,8 +52,14 @@ static void do_fetch(void) {
     putf("gethostbyname(%s) FAILED err=%d\r\n", HOST, WSAGetLastError());
     return;
   }
-  unsigned char *ha = (unsigned char *)he->h_addr_list[0];
-  putf("gethostbyname(%s) -> %u.%u.%u.%u\r\n", HOST, ha[0], ha[1], ha[2], ha[3]);
+  /* The idiomatic spelling — inet_ntoa on the resolved address — is back
+   * (issue #798). This line used to format the octets by hand because
+   * inet_ntoa trapped the guest; keeping it natural means this fixture also
+   * guards the ws2_32 surface fill (scripts/e2e/wine-ws2-surface.mjs covers
+   * the rest offline). */
+  struct in_addr resolved;
+  memcpy(&resolved, he->h_addr_list[0], 4);
+  putf("gethostbyname(%s) -> %s\r\n", HOST, inet_ntoa(resolved));
 
   SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (s == INVALID_SOCKET) { put("socket FAILED\r\n"); return; }

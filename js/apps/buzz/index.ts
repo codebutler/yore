@@ -138,7 +138,7 @@ export function create() {
     addTray({
       id: "buzz",
       label: trayLabel(),
-      icon: "px-users",
+      icon: "px-buzz",
       onClick: () => toggleAppVisibility("buzz"),
       onContextMenu: (e: { clientX: number; clientY: number }) =>
         openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("buzz") }]),

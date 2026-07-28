@@ -1,7 +1,11 @@
 {
-  "//": "DOM-typed unit for the app-tree DOM DRIVERS (the '<name>-window.ts' / 'screen-host.ts' / engine-driver files described in .claude/rules/gui-apps.md's '.hostEl() host + driver' seam). These files own the one irreducibly-imperative region a toolkit app can't express as widgets, so — unlike the rest of js/apps/**, which is checked DOM-free by tsconfig.nodom.json — they get the real 'dom' lib and must be genuinely DOM-typed: no `any`, explicit or implicit. Standalone (NOT `extends` tsconfig.json) so `files` is the exact compilation root. scripts/check-app-nodom.mjs reads this file's `files` list as the single source of truth for which app files are EXEMPT from the no-DOM gate (a driver both belongs here AND is correctly excluded there because it's listed here — never duplicate the list).",
+  "//": "DOM-typed unit for the app-tree DOM DRIVERS (the '<name>-window.ts' / 'screen-host.ts' / engine-driver files described in .claude/rules/gui-apps.md's '.hostEl() host + driver' seam). These files own the one irreducibly-imperative region a toolkit app can't express as widgets, so \u2014 unlike the rest of js/apps/**, which is checked DOM-free by tsconfig.nodom.json \u2014 they get the real 'dom' lib and must be genuinely DOM-typed: no `any`, explicit or implicit. Standalone (NOT `extends` tsconfig.json) so `files` is the exact compilation root. scripts/check-app-nodom.mjs reads this file's `files` list as the single source of truth for which app files are EXEMPT from the no-DOM gate (a driver both belongs here AND is correctly excluded there because it's listed here \u2014 never duplicate the list).",
   "compilerOptions": {
-    "lib": ["es2022", "dom", "dom.iterable"],
+    "lib": [
+      "es2022",
+      "dom",
+      "dom.iterable"
+    ],
     "types": [],
     "module": "es2022",
     "moduleResolution": "bundler",
@@ -41,6 +45,7 @@
     "js/apps/page/index.ts",
     "js/apps/paint/index.ts",
     "js/apps/paint/share.ts",
-    "js/apps/slide/transition.ts"
+    "js/apps/slide/transition.ts",
+    "js/apps/webview/webview-window.ts"
   ]
 }

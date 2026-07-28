@@ -61,8 +61,6 @@
     "js/apps/paint/paint-window.ts",
     "js/apps/paint/strokes.ts",
     "js/apps/retro/player.ts",
-    "js/apps/retro/retro-window.ts",
-    "js/apps/flash/flash-window.ts",
     "js/apps/reversi/reversi-window.ts",
     "js/apps/scummvm/engine.ts",
     "js/apps/scummvm/scummvm-window.ts",

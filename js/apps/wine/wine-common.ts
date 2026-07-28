@@ -324,6 +324,28 @@ export function cleanErrorLine(line: string): string {
   return base || "The program crashed at startup.";
 }
 
+/** The guest called a Win32 entry point the interpreter doesn't implement: the
+ *  vendored runtime dumps registers + a stack trace to the console and then
+ *  traps (`unreachable`), which kills the guest outright. With devtools closed —
+ *  i.e. for every real user — that is indistinguishable from a hang, and gives no
+ *  hint that the cause is a MISSING FEATURE rather than a broken program. So the
+ *  shell shows this sentence in a real dialog (issue #797), which also makes the
+ *  whole bug class self-reporting: every user who hits one can name the API.
+ *
+ *  `api` is the import name the runtime read, or empty/"(null/ordinal)" for an
+ *  import that came in by ordinal (no name in the PE at all). */
+export function unimplementedApiMessage(exeName: string, api: string): string {
+  const name = (api || "").trim();
+  const named = name && name !== "(null/ordinal)" && !name.startsWith("(ordinal");
+  const what = named
+    ? `a Windows function pc’s Wine doesn’t implement yet:\n\n${name}`
+    : `a Windows function pc’s Wine doesn’t implement yet — imported by ordinal, so the program doesn’t name it${name ? ` (${name})` : ""}.`;
+  return (
+    `${exeName} stopped: it called ${what}\n\n` +
+    `Please report it at github.com/codebutler/pc/issues — the browser console has the full register dump.`
+  );
+}
+
 // ── Exe / guest-VFS loading (port of host.js loadExe minus its fetch) ──────
 
 /** Load the exe bytes into the interpreter (bytes come from pc's VFS). */

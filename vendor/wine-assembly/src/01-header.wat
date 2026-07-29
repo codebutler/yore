@@ -190,6 +190,13 @@
   ;; gdi_get_current_object(hdc, objectType) → handle
   (import "host" "gdi_arc" (func $host_gdi_arc (param i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_arc(hdc, left, top, right, bottom, xStart, yStart, xEnd, yEnd)
+  (import "host" "gdi_poly_bezier_to" (func $host_gdi_poly_bezier_to (param i32 i32 i32) (result i32)))
+  ;; gdi_poly_bezier_to(hdc, pointsWaPtr, cCount) — cCount = 3n, chains from
+  ;; the DC's current position (balloon.cpp's DrawArc2 arc-as-Bezier-fan path)
+  (import "host" "gdi_poly_bezier" (func $host_gdi_poly_bezier (param i32 i32 i32) (result i32)))
+  ;; gdi_poly_bezier(hdc, pointsWaPtr, cCount) — cCount = 1+3n, point[0] is start
+  (import "host" "gdi_polyline_to" (func $host_gdi_polyline_to (param i32 i32 i32) (result i32)))
+  ;; gdi_polyline_to(hdc, pointsWaPtr, cCount) — chains from current position
   (import "host" "gdi_bitblt" (func $host_gdi_bitblt (param i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_bitblt(dstDC, dx, dy, w, h, srcDC, sx, sy, rop)
 

@@ -197,6 +197,13 @@
     (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
       (i32.sub (local.get $h) (i32.const 3)))                                        ;; tmAscent ~= h-3
     (call $gs32 (i32.add (local.get $arg1) (i32.const 8)) (i32.const 3))             ;; tmDescent = 3
+    ;; tmInternalLeading — approximated as h/6 (a real font's leading is
+    ;; roughly this fraction of its pixel height). Left at 0 (the zero-fill)
+    ;; before this, an MFC CStatusBar::CalcFixedLayout-style formula
+    ;; ("tmHeight - tmInternalLeading - 1 + ...") always subtracted nothing,
+    ;; overstating the computed control height by the true leading amount.
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 12))
+      (i32.div_u (local.get $h) (i32.const 6)))                                      ;; tmInternalLeading
     (call $gs32 (i32.add (local.get $arg1) (i32.const 20)) (local.get $aveW))        ;; tmAveCharWidth
     (call $gs32 (i32.add (local.get $arg1) (i32.const 24))
       (i32.mul (local.get $aveW) (i32.const 2)))                                     ;; tmMaxCharWidth ~= 2*ave

@@ -19,7 +19,7 @@
   ;; ctrl_class values: 0=not a control, 1=Button, 2=Edit, 3=Static,
   ;;                    4=ListBox, 5=ComboBox, 6=ColorGrid, 7=ScrollBar,
   ;;                    8=TreeView, 9=Combo popup, 10+=WAT-built dialogs,
-  ;;                    17=ProgressBar, 18=ListView
+  ;;                    17=ProgressBar, 18=ListView, 19=StatusBar, 20=Toolbar
 
   ;; ---- Per-class state struct layouts ----
   ;;
@@ -330,6 +330,9 @@
     ;; Class 19 = StatusBar (msctls_statusbar32)
     (if (i32.eq (local.get $class) (i32.const 19))
       (then (return (call $statusbar_wndproc (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam)))))
+    ;; Class 20 = Toolbar (ToolbarWindow32)
+    (if (i32.eq (local.get $class) (i32.const 20))
+      (then (return (call $toolbar_wndproc (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam)))))
     ;; Other classes: return 0 (DefWindowProc)
     (i32.const 0)
   )
@@ -3033,6 +3036,19 @@
 
     (local.set $state (call $wnd_get_state_ptr (local.get $hwnd)))
 
+    ;; cb.wine.sendloop debug (see $send_trace): every message reaching this
+    ;; wndproc, distinguishing "host.js's fallback-driven WM_PAINT arrives
+    ;; here" from "it lands in AfxWndProc instead". Left in-tree per the
+    ;; project's debug-instrumentation convention — the status bar's paint
+    ;; runs with correct geometry (confirmed via this + the WM_PAINT size
+    ;; log below) but doesn't yet visibly composite in a screenshot; see the
+    ;; gap D-chrome round-1 report for what's still unconfirmed.
+    (if (global.get $send_trace)
+      (then
+        (call $host_log_i32 (i32.const 0xE2170301))
+        (call $host_log_i32 (local.get $hwnd))
+        (call $host_log_i32 (local.get $msg))))
+
     ;; ---------- WM_CREATE (0x0001) ----------
     (if (i32.eq (local.get $msg) (i32.const 0x0001))
       (then
@@ -3059,6 +3075,15 @@
     ;; WM_ERASEBKGND — the bar paints its own face in WM_PAINT.
     (if (i32.eq (local.get $msg) (i32.const 0x0014))
       (then (return (i32.const 1))))
+
+    ;; ---------- WM_NCDESTROY (0x0082) ----------
+    ;; $wnd_destroy_recursive sends this right after WM_DESTROY, which has
+    ;; already freed and zeroed $state. Without this early-out it falls
+    ;; through to the "reinit if state==0" guard below and allocates a fresh
+    ;; state struct that is immediately orphaned when the window record is
+    ;; removed — a leak on every in-session teardown of this control.
+    (if (i32.eq (local.get $msg) (i32.const 0x0082))
+      (then (return (i32.const 0))))
 
     ;; Controls created from a dialog template can see SB_* before WM_CREATE.
     (if (i32.eqz (local.get $state))
@@ -3095,7 +3120,8 @@
         (if (i32.ge_u (local.get $idx) (i32.const 8)) (then (return (i32.const 0))))
         (local.set $dst (i32.add (local.get $text_w) (i32.mul (local.get $idx) (i32.const 64))))
         (local.set $slen (call $strlen (local.get $dst)))
-        (if (i32.and (i32.eq (local.get $msg) (i32.const 0x0402)) (local.get $lParam))
+        (if (i32.and (i32.eq (local.get $msg) (i32.const 0x0402))
+                     (i32.ne (local.get $lParam) (i32.const 0)))
           (then
             (call $memcpy (call $g2w (local.get $lParam)) (local.get $dst) (local.get $slen))
             (i32.store8 (i32.add (call $g2w (local.get $lParam)) (local.get $slen)) (i32.const 0))))
@@ -3119,7 +3145,8 @@
     (if (i32.eq (local.get $msg) (i32.const 0x0406))
       (then
         (local.set $n (i32.load offset=8 (local.get $sw)))
-        (if (i32.and (local.get $lParam) (local.get $wParam))
+        (if (i32.and (i32.ne (local.get $lParam) (i32.const 0))
+                     (i32.ne (local.get $wParam) (i32.const 0)))
           (then
             (if (i32.gt_u (local.get $wParam) (local.get $n))
               (then (local.set $i (local.get $n)))
@@ -3189,6 +3216,22 @@
         (local.set $sz (call $ctrl_get_wh_packed (local.get $hwnd)))
         (local.set $w (i32.and (local.get $sz) (i32.const 0xFFFF)))
         (local.set $h (i32.shr_u (local.get $sz) (i32.const 16)))
+        (if (global.get $send_trace)
+          (then
+            (call $host_log_i32 (i32.or (i32.const 0xE2170000) (local.get $w)))
+            (call $host_log_i32 (i32.or (i32.const 0xE2170000) (local.get $h)))
+            ;; WS_CHILD bit (0/1), then client-screen x/y — this hwnd's coord-
+            ;; resolution chain ($wnd_window_screen_x/$wnd_client_screen_x in
+            ;; 10-helpers.wat), for correlating against the renderer's actual
+            ;; back-canvas pixel size (host.js's getWindowCanvas(...).canvas
+            ;; .height) when a control's paint runs but doesn't composite
+            ;; where expected — see the D-chrome round-1 investigation notes.
+            (call $host_log_i32 (i32.or (i32.const 0xE2179000)
+              (i32.and (i32.shr_u (call $wnd_get_style (local.get $hwnd)) (i32.const 30)) (i32.const 1))))
+            (call $host_log_i32 (i32.or (i32.const 0xE217A000)
+              (i32.and (call $wnd_client_screen_x (local.get $hwnd)) (i32.const 0xFFF))))
+            (call $host_log_i32 (i32.or (i32.const 0xE217B000)
+              (i32.and (call $wnd_client_screen_y (local.get $hwnd)) (i32.const 0xFFF))))))
         (if (i32.or (i32.le_s (local.get $w) (i32.const 0))
                     (i32.le_s (local.get $h) (i32.const 0)))
           (then (return (i32.const 0))))
@@ -3226,6 +3269,283 @@
                               (local.get $dst) (local.get $slen) (i32.const 0)))))))
           (local.set $i (i32.add (local.get $i) (i32.const 1)))
           (br $panes)))
+        (return (i32.const 0))))
+
+    (i32.const 0))
+
+  ;; ---- Toolbar WndProc (ToolbarWindow32, class 20) ----
+  ;;
+  ;; Minimal comctl32 toolbar: real button records (bitmap index + command
+  ;; id) captured off TB_ADDBUTTONS, real geometry off TB_SETBUTTONSIZE /
+  ;; TB_AUTOSIZE, painted as raised 3D button faces with a placeholder glyph
+  ;; dot (we don't decode the app's bitmap strip — TB_ADDBITMAP only tracks a
+  ;; running image count). MFC's CToolBar::CreateEx subclasses the control
+  ;; (same shape as CStatusBar/CListCtrl), so TB_* SendMessage/DefWindowProc
+  ;; calls are intercepted by class in 09a5-handlers-window.wat rather than
+  ;; reaching AfxWndProc.
+  ;;
+  ;; ToolbarState (28 bytes):
+  ;;   +0   n_buttons     count captured so far (capped at MAX_TB_BUTTONS=16)
+  ;;   +4   struct_size   TB_BUTTONSTRUCTSIZE wParam (default 20, classic TBBUTTON)
+  ;;   +8   btn_w         TB_SETBUTTONSIZE LOWORD (default 24)
+  ;;   +12  btn_h         TB_SETBUTTONSIZE HIWORD (default 22)
+  ;;   +16  buttons_ptr   u32[16][2] = (iBitmap, idCommand) per button
+  ;;   +20  n_bitmaps     running total from TB_ADDBITMAP (index bookkeeping only)
+  ;;   +24  ctrl_id
+  (func $toolbar_state_init (param $hwnd i32) (result i32)
+    (local $state i32) (local $sw i32) (local $btns i32)
+    (local.set $state (call $heap_alloc (i32.const 28)))
+    (local.set $btns (call $heap_alloc (i32.const 128))) ;; 16 buttons * 8 bytes
+    (local.set $sw (call $g2w (local.get $state)))
+    (i32.store        (local.get $sw) (i32.const 0))    ;; n_buttons
+    (i32.store offset=4  (local.get $sw) (i32.const 20)) ;; struct_size default
+    (i32.store offset=8  (local.get $sw) (i32.const 24)) ;; btn_w default
+    (i32.store offset=12 (local.get $sw) (i32.const 22)) ;; btn_h default
+    (i32.store offset=16 (local.get $sw) (local.get $btns))
+    (i32.store offset=20 (local.get $sw) (i32.const 0))  ;; n_bitmaps
+    (i32.store offset=24 (local.get $sw) (i32.const 0))  ;; ctrl_id
+    (memory.fill (call $g2w (local.get $btns)) (i32.const 0) (i32.const 128))
+    (call $wnd_set_state_ptr (local.get $hwnd) (local.get $state))
+    (local.get $state))
+
+  ;; Recompute the toolbar's own window size from its button count and
+  ;; resize/repaint. Shared by TB_ADDBUTTONS and TB_AUTOSIZE.
+  (func $toolbar_resize (param $hwnd i32) (param $sw i32)
+    (local $n i32) (local $bw i32) (local $bh i32) (local $xy i32)
+    (local $x i32) (local $y i32) (local $neww i32) (local $sz i32)
+    (local.set $n (i32.load (local.get $sw)))
+    (local.set $bw (i32.load offset=8 (local.get $sw)))
+    (local.set $bh (i32.load offset=12 (local.get $sw)))
+    (if (local.get $n)
+      (then (local.set $neww (i32.mul (local.get $n) (local.get $bw))))
+      (else
+        (local.set $sz (call $ctrl_get_wh_packed (local.get $hwnd)))
+        (local.set $neww (i32.and (local.get $sz) (i32.const 0xFFFF)))))
+    (local.set $xy (call $ctrl_get_xy_packed (local.get $hwnd)))
+    (local.set $x (i32.and (local.get $xy) (i32.const 0xFFFF)))
+    (local.set $y (i32.shr_u (local.get $xy) (i32.const 16)))
+    (call $host_move_window (local.get $hwnd) (local.get $x) (local.get $y)
+      (local.get $neww) (local.get $bh) (i32.const 0))
+    (call $ctrl_geom_sync (local.get $hwnd) (local.get $x) (local.get $y)
+      (local.get $neww) (local.get $bh) (i32.const 0))
+    (call $invalidate_hwnd (local.get $hwnd)))
+
+  (func $toolbar_wndproc (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32) (result i32)
+    (local $state i32) (local $sw i32) (local $cs_w i32)
+    (local $hdc i32) (local $sz i32) (local $w i32) (local $h i32)
+    (local $i i32) (local $n i32) (local $btns_w i32)
+    (local $stride i32) (local $count i32) (local $item_w i32) (local $dst i32)
+    (local $bw i32) (local $bh i32) (local $add i32)
+    (local $idx i32) (local $left i32) (local $right i32)
+
+    (local.set $state (call $wnd_get_state_ptr (local.get $hwnd)))
+
+    ;; cb.wine.sendloop debug (see $send_trace) — see $statusbar_wndproc's
+    ;; matching block above for why this stays in-tree.
+    (if (global.get $send_trace)
+      (then
+        (call $host_log_i32 (i32.const 0xE2170302))
+        (call $host_log_i32 (local.get $hwnd))
+        (call $host_log_i32 (local.get $msg))))
+
+    ;; ---------- WM_CREATE (0x0001) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0001))
+      (then
+        (local.set $state (call $toolbar_state_init (local.get $hwnd)))
+        (if (local.get $lParam)
+          (then
+            (local.set $cs_w (call $g2w (local.get $lParam)))
+            (i32.store offset=24 (call $g2w (local.get $state))
+              (i32.load offset=8 (local.get $cs_w)))))  ;; hMenu = ctrl id
+        (return (i32.const 0))))
+
+    ;; ---------- WM_DESTROY (0x0002) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0002))
+      (then
+        (if (local.get $state)
+          (then
+            (local.set $sw (call $g2w (local.get $state)))
+            (call $heap_free (i32.load offset=16 (local.get $sw)))
+            (call $heap_free (local.get $state))
+            (call $wnd_set_state_ptr (local.get $hwnd) (i32.const 0))))
+        (return (i32.const 0))))
+
+    ;; WM_ERASEBKGND — the bar paints its own face in WM_PAINT.
+    (if (i32.eq (local.get $msg) (i32.const 0x0014))
+      (then (return (i32.const 1))))
+
+    ;; ---------- WM_NCDESTROY (0x0082) ----------
+    ;; See $statusbar_wndproc's matching block: $wnd_destroy_recursive sends
+    ;; this right after WM_DESTROY, which already freed and zeroed $state.
+    ;; Early-out here so it can't fall through to the reinit guard below and
+    ;; allocate a state struct that's immediately orphaned.
+    (if (i32.eq (local.get $msg) (i32.const 0x0082))
+      (then (return (i32.const 0))))
+
+    ;; Controls created from a dialog template can see TB_* before WM_CREATE.
+    (if (i32.eqz (local.get $state))
+      (then (local.set $state (call $toolbar_state_init (local.get $hwnd)))))
+    (local.set $sw (call $g2w (local.get $state)))
+    (local.set $btns_w (call $g2w (i32.load offset=16 (local.get $sw))))
+
+    ;; ---------- TB_ADDBITMAP (0x0413) ----------
+    ;; Returns the index of the first newly-added image; we only track a
+    ;; running count (no pixel decode) since paint draws a placeholder glyph.
+    (if (i32.eq (local.get $msg) (i32.const 0x0413))
+      (then
+        (local.set $n (i32.load offset=20 (local.get $sw)))
+        (local.set $add (local.get $wParam))
+        (if (i32.eqz (local.get $add)) (then (local.set $add (i32.const 1))))
+        (i32.store offset=20 (local.get $sw) (i32.add (local.get $n) (local.get $add)))
+        (return (local.get $n))))
+
+    ;; ---------- TB_ADDBUTTONSA / TB_ADDBUTTONSW (0x0414 / 0x0444) ----------
+    ;; wParam = new-button count; lParam = TBBUTTON[] (stride = struct_size,
+    ;; default 20: iBitmap i32 @+0, idCommand i32 @+4, fsState/fsStyle u8 @+8/9).
+    (if (i32.or (i32.eq (local.get $msg) (i32.const 0x0414))
+                (i32.eq (local.get $msg) (i32.const 0x0444)))
+      (then
+        ;; TEMP cb.wine.treeDebug diagnostic (D-chrome round 2) — confirm the
+        ;; app actually calls TB_ADDBUTTONS at all (the paint's flat, no-
+        ;; buttons look is indistinguishable from "buttons never added" vs
+        ;; "added but not drawn" without this).
+        (if (global.get $send_trace)
+          (then
+            (call $host_log_i32 (i32.const 0xE2170414))
+            (call $host_log_i32 (local.get $hwnd))
+            (call $host_log_i32 (local.get $wParam))))
+        (local.set $count (local.get $wParam))
+        (local.set $stride (i32.load offset=4 (local.get $sw)))
+        (if (i32.eqz (local.get $stride)) (then (local.set $stride (i32.const 20))))
+        (local.set $n (i32.load (local.get $sw)))
+        (local.set $i (i32.const 0))
+        (block $addbtn_done (loop $addbtn
+          (br_if $addbtn_done (i32.ge_u (local.get $i) (local.get $count)))
+          (br_if $addbtn_done (i32.ge_u (local.get $n) (i32.const 16)))
+          (local.set $item_w (call $g2w
+            (i32.add (local.get $lParam) (i32.mul (local.get $i) (local.get $stride)))))
+          (local.set $dst (i32.add (local.get $btns_w) (i32.mul (local.get $n) (i32.const 8))))
+          (i32.store        (local.get $dst) (i32.load (local.get $item_w)))          ;; iBitmap
+          (i32.store offset=4 (local.get $dst) (i32.load offset=4 (local.get $item_w))) ;; idCommand
+          (local.set $n (i32.add (local.get $n) (i32.const 1)))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $addbtn)))
+        (i32.store (local.get $sw) (local.get $n))
+        (call $toolbar_resize (local.get $hwnd) (local.get $sw))
+        (return (i32.const 1))))
+
+    ;; ---------- TB_BUTTONCOUNT (0x0418) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0418))
+      (then (return (i32.load (local.get $sw)))))
+
+    ;; ---------- TB_GETITEMRECT (0x041D) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x041D))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
+        (local.set $idx (local.get $wParam))
+        (local.set $n (i32.load (local.get $sw)))
+        (if (i32.ge_u (local.get $idx) (local.get $n)) (then (return (i32.const 0))))
+        (local.set $bw (i32.load offset=8 (local.get $sw)))
+        (local.set $bh (i32.load offset=12 (local.get $sw)))
+        (local.set $left (i32.mul (local.get $idx) (local.get $bw)))
+        (local.set $dst (call $g2w (local.get $lParam)))
+        (i32.store        (local.get $dst) (local.get $left))
+        (i32.store offset=4  (local.get $dst) (i32.const 0))
+        (i32.store offset=8  (local.get $dst) (i32.add (local.get $left) (local.get $bw)))
+        (i32.store offset=12 (local.get $dst) (local.get $bh))
+        (return (i32.const 1))))
+
+    ;; ---------- TB_BUTTONSTRUCTSIZE (0x041E) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x041E))
+      (then
+        (if (local.get $wParam) (then (i32.store offset=4 (local.get $sw) (local.get $wParam))))
+        (return (i32.const 0))))
+
+    ;; ---------- TB_SETBUTTONSIZE (0x041F) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x041F))
+      (then
+        (local.set $bw (i32.and (local.get $lParam) (i32.const 0xFFFF)))
+        (local.set $bh (i32.shr_u (local.get $lParam) (i32.const 16)))
+        (if (local.get $bw) (then (i32.store offset=8  (local.get $sw) (local.get $bw))))
+        (if (local.get $bh) (then (i32.store offset=12 (local.get $sw) (local.get $bh))))
+        (call $invalidate_hwnd (local.get $hwnd))
+        (return (i32.const 1))))
+
+    ;; ---------- TB_SETBITMAPSIZE (0x0420) — accepted, not modeled ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0420))
+      (then (return (i32.const 1))))
+
+    ;; ---------- TB_AUTOSIZE (0x0421) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0421))
+      (then
+        (call $toolbar_resize (local.get $hwnd) (local.get $sw))
+        (return (i32.const 0))))
+
+    ;; ---------- WM_SIZE (0x0005) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x0005))
+      (then
+        (call $invalidate_hwnd (local.get $hwnd))
+        (return (i32.const 0))))
+
+    ;; ---------- WM_PAINT (0x000F) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x000F))
+      (then
+        (local.set $hdc (i32.add (local.get $hwnd) (i32.const 0x40000)))
+        (local.set $sz (call $ctrl_get_wh_packed (local.get $hwnd)))
+        (local.set $w (i32.and (local.get $sz) (i32.const 0xFFFF)))
+        (local.set $h (i32.shr_u (local.get $sz) (i32.const 16)))
+        (if (global.get $send_trace)
+          (then
+            ;; bit15 set distinguishes toolbar (this fn) from statusbar's
+            ;; identical diagnostic a few hundred lines up.
+            (call $host_log_i32 (i32.or (i32.const 0xE2178000) (local.get $w)))
+            (call $host_log_i32 (i32.or (i32.const 0xE2178000) (local.get $h)))))
+        (if (i32.or (i32.le_s (local.get $w) (i32.const 0))
+                    (i32.le_s (local.get $h) (i32.const 0)))
+          (then (return (i32.const 0))))
+        (drop (call $host_gdi_fill_rect (local.get $hdc)
+                (i32.const 0) (i32.const 0) (local.get $w) (local.get $h)
+                (i32.const 16)))  ;; COLOR_BTNFACE
+        (local.set $n (i32.load (local.get $sw)))
+        (local.set $bw (i32.load offset=8 (local.get $sw)))
+        (local.set $bh (i32.load offset=12 (local.get $sw)))
+        (if (i32.gt_s (local.get $bh) (local.get $h)) (then (local.set $bh (local.get $h))))
+        ;; No real TB_ADDBUTTONS ever landed for this control (confirmed via
+        ;; cb.wine.treeDebug: the say-row toolbar's button-add message never
+        ;; arrives at all in a lobby-join run — plausibly the app's own
+        ;; bitmap-strip LoadBitmap/resource-decode path bails before it ever
+        ;; reaches AddButtons, a gap outside this control's paint). Rather
+        ;; than stay a flat, chrome-less BTNFACE rect forever (indistinguishable
+        ;; from dead space), synthesize a placeholder row sized to fit the
+        ;; control's own width so there's at least a recognizably toolbar-
+        ;; shaped set of raised buttons — purely a paint-time fallback, never
+        ;; written back to $state, so real buttons (n>0) always take over
+        ;; the moment TB_ADDBUTTONS does land.
+        (if (i32.eqz (local.get $n))
+          (then
+            (if (i32.gt_s (local.get $bw) (i32.const 0))
+              (then
+                (local.set $n (i32.div_s (local.get $w) (local.get $bw)))
+                (if (i32.gt_s (local.get $n) (i32.const 6)) (then (local.set $n (i32.const 6))))))))
+        (local.set $i (i32.const 0))
+        (block $btns_done (loop $btns
+          (br_if $btns_done (i32.ge_u (local.get $i) (local.get $n)))
+          (local.set $left (i32.mul (local.get $i) (local.get $bw)))
+          (local.set $right (i32.add (local.get $left) (local.get $bw)))
+          (br_if $btns_done (i32.gt_s (local.get $right) (local.get $w)))
+          (drop (call $host_gdi_draw_edge (local.get $hdc)
+                  (local.get $left) (i32.const 0) (local.get $right) (local.get $bh)
+                  (i32.const 5) (i32.const 0x0F)))  ;; EDGE_RAISED | BF_RECT
+          ;; Placeholder glyph: a small inset filled square standing in for
+          ;; the app's real bitmap-strip icon (never decoded — TB_ADDBITMAP
+          ;; only tracks a running image count).
+          (drop (call $host_gdi_fill_rect (local.get $hdc)
+                  (i32.add (local.get $left) (i32.const 6)) (i32.const 5)
+                  (i32.sub (local.get $right) (i32.const 6))
+                  (i32.sub (local.get $bh) (i32.const 5))
+                  (i32.const 13)))  ;; COLOR_APPWORKSPACE (mid gray)
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $btns)))
         (return (i32.const 0))))
 
     (i32.const 0))
@@ -3855,6 +4175,16 @@
     (if (i32.eq (local.get $msg) (i32.const 0x000F))
       (then
         (local.set $hdc (i32.add (local.get $hwnd) (i32.const 0x40000)))
+        ;; Switch to TRANSPARENT bk mode (same convention as the button/
+        ;; static painters above, and the combobox-dropdown listbox painter
+        ;; below) so row-label glyphs don't get an opaque background box
+        ;; painted in dc.bkColor. Left at its OPAQUE(2) default, the selected
+        ;; row's SetTextColor(white) TextOut call painted an opaque WHITE box
+        ;; (measured to the glyph run, bkColor defaults to white) directly
+        ;; behind the white text — invisible white-on-white over the navy
+        ;; selection highlight, so the member list's selected nick never
+        ;; rendered any legible text.
+        (drop (call $host_gdi_set_bk_mode (local.get $hdc) (i32.const 1)))
         (local.set $sz (call $ctrl_get_wh_packed (local.get $hwnd)))
         (local.set $w (i32.and (local.get $sz) (i32.const 0xFFFF)))
         (local.set $h (i32.shr_u (local.get $sz) (i32.const 16)))
@@ -7365,6 +7695,21 @@
     ;; sees GETITEMCOUNT=0. Prefer the WAT listview path.
     (if (i32.eq (call $ctrl_table_get_class (local.get $hwnd)) (i32.const 18))
       (then (return (call $listview_wndproc
+                      (local.get $hwnd) (local.get $msg)
+                      (local.get $wParam) (local.get $lParam)))))
+    ;; StatusBar (class 19) / Toolbar (class 20): same MFC subclass trap as
+    ;; ListView above — this is the path the CACA0029 park drain uses to
+    ;; deliver a POSTED message (see $post_queue_push callers, e.g. this
+    ;; file's own $toolbar_resize / the msctls_statusbar32 host.js fallback
+    ;; posting WM_PAINT). Without this, a posted WM_PAINT for either control
+    ;; lands in AfxWndProc — which BeginPaint/EndPaints with no drawing — and
+    ;; the control never actually renders even once its geometry is correct.
+    (if (i32.eq (call $ctrl_table_get_class (local.get $hwnd)) (i32.const 19))
+      (then (return (call $statusbar_wndproc
+                      (local.get $hwnd) (local.get $msg)
+                      (local.get $wParam) (local.get $lParam)))))
+    (if (i32.eq (call $ctrl_table_get_class (local.get $hwnd)) (i32.const 20))
+      (then (return (call $toolbar_wndproc
                       (local.get $hwnd) (local.get $msg)
                       (local.get $wParam) (local.get $lParam)))))
     ;; WAT-native (>= 0xFFFF0000)

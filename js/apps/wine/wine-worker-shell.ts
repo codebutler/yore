@@ -53,6 +53,8 @@ import {
   wineCursorDebug,
   wineFocusDebug,
   wineTreeDebug,
+  wineSockDebug,
+  wineComicFakeJoin,
   type WineDecorations,
 } from "./settings.ts";
 import {
@@ -1480,6 +1482,8 @@ export function createWineWorkerDriver(
         })(),
         cursorDebug,
         treeDebug: wineTreeDebug(),
+        sockDebug: wineSockDebug(),
+        comicFakeJoin: wineComicFakeJoin(),
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder
       // can be 100+ MB). Dedupe buffers — siblings may share one — and skip

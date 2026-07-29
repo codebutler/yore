@@ -682,6 +682,286 @@ next launch with no rebuild.
     SetFocus/paint tallies, and a slow-host-call log. Touches `host.js`,
     `lib/{host-imports,renderer}.js`,
     `src/{01-header,09a-handlers,09a5-handlers-window,09b-dispatch,09c3-controls,10-helpers,13-exports}.wat`.
+  - **Round 1 additions** (four merged lanes, gaps A/B/C/D):
+    - **Real-JOIN plumbing (still blocked)**: the `AddToMembersList` PE patch
+      (VA 0x421BFE) is reverted to pristine bytes; `comicFakeJoin`/
+      `sockDebug` now correctly read from `BootMessage` instead of a
+      dedicated Worker's nonexistent `localStorage` (were always falling back
+      to their default regardless of the setting); a rolling host-import-name
+      ring buffer (`self._apiRing` → `[wine-assert-ring]`) logs the last ~60
+      real API calls before a VC++ debug assert fires, throttled per assert
+      site. The guest still never issues a real IRC `JOIN` — a reentrant
+      `CreateWindowExA`/CBT-hook assert loop (`winocc.cpp:290` →
+      `wincore.cpp:967` ×2) fires during the SDI room-switch churn right
+      after the real "Go To" click, before `ChatJoinChannel()` runs.
+      `comicFakeJoin` stays on by default; `host.js`'s member-list seeding is
+      unchanged. `scripts/e2e/comic-chat-lobby.mjs` gained a `REAL_JOIN=1` env
+      toggle to exercise this path directly.
+    - **StretchDIBits ROP dispatch** (`gdi_stretch_dib_bits`, avatar preview):
+      previously always behaved as `SRCCOPY` regardless of the `rop`
+      argument, which broke Comic Chat's AND/PAINT masked-sprite avatar
+      compositing (`StretchDIBits(SRCAND)` then `StretchDIBits(SRCPAINT)`).
+      Added full ROP dispatch mirroring `gdi_bitblt`'s (source-less ROPs
+      short-circuit, `SRCCOPY` keeps the fast path, a new complex-ROP path
+      handles `SRCAND`/`SRCPAINT`/`SRCINVERT`/`NOTSRCCOPY`/`DSna`/`SDna`/
+      `NOTSRCERASE`/`MERGEPAINT` via `_drawWithClip`/`_clippedPut`), reusing
+      `gdi_bitblt`'s size-keyed canvas cache (a naive per-call allocation hit
+      the frozen-app watchdog at 23s/blit). `CreateDIBSection` now also flags
+      1bpp bitmaps as mono, matching `CreateBitmap`/`CreateDIBitmap`. Fixed
+      the emotion wheel end-to-end (was hidden behind a watchdog dialog); the
+      avatar figure itself is still black because the guest issues only the
+      `SRCAND` mask blit and never a follow-up `SRCPAINT` for the color art —
+      an upstream guest-execution-path gap, not a masking bug.
+    - **Avatar-preview mask no longer renders solid black**: a memory-DC
+      bitmap's backing `OffscreenCanvas` started fully transparent; GDI has no
+      alpha channel, so `getImageData` read that back as opaque black, and
+      `dr0 & sr` (the `SRCAND` mask combine) is always `0` when `dr0` starts
+      `0` — producing a solid black rectangle wherever the character
+      silhouette should be, regardless of the mask content. `_ensureBitmapCanvas`
+      (shared by both `_getDrawTarget` paths) now white-fills a freshly-created
+      memory-DC bitmap instead — matching this app's black-on-white comic-page
+      convention; any bitmap that gets real content overwrites every pixel
+      right after (`_syncDibSection`/`LoadBitmap`/`CreateDIBitmap`), so this
+      only changes behavior for scratch/compositing bitmaps never explicitly
+      filled. The character silhouette itself still doesn't render — traced
+      (via `[wine-sdb-hist]`/`[wine-sdb-rawhist]`, gated on `_ccWineDbg`) to
+      the guest's own 1bpp mask-bitmap buffer reading back all-zero at
+      `StretchDIBits` time and the guest never issuing the expected
+      follow-up `SRCPAINT` call at all — a separate avatar-art-loading bug
+      upstream of GDI ROP/mask handling. Also fixed the complex-ROP `catch`
+      block's dead logging (was gated on Node's `process.env`, always
+      undefined in-browser; now also logs under `_ccWineDbg` as
+      `[wine-sdb-err]`).
+    - **Multi-panel comic-strip layout unstuck**: three of the four
+      `SplitHeight` guard-cave exit jumps (added across `f03f68e`..`9bb0164`,
+      see "Local PE patches" in `vendor/wine-demos/comic-chat/README.md`)
+      landed inside the *tail* of the instruction their `jmp` had partially
+      clobbered, so guest execution parked at the same EIP forever and the
+      panel-layout retry never terminated — every run showed exactly one
+      oversized title panel no matter how many chat lines arrived. Three tiny
+      fixup stubs at `0x535320`/`0x535330`/`0x535340` re-execute the clobbered
+      instruction before jumping to the real resume point; verified the guest
+      now BitBlts into distinct grid slots (`0,0` / `163,0` / `0,163`) instead
+      of repainting one slot forever. Also implemented `PolyBezier`/
+      `PolyBezierTo`/`PolylineTo` (`09a-handlers.wat`) — Comic Chat's balloon-
+      outline code calls `PolyBezierTo` via `DrawArc2`, and these were hard
+      `crash_unimplemented` stubs that trapped the guest on any panel with a
+      balloon outline; balloon splines and text now render. Fixed a
+      `StretchDIBits` bug where twips-scale dest rects (e.g. a 167×393 source
+      stretched to 2554×6010, ≈15.3× — twips-per-pixel-at-96dpi) were read as
+      raw device pixels and silently dropped; now mapped through the same
+      LP→DP helper other GDI prims use, falling back to `gdi_bitblt`'s
+      existing "huge → probably twips, /15" heuristic. Debug (always-on,
+      capped): `[wine-fsopen]` for every `.bmp` `CreateFile`, `[wine-draw]`
+      for `FillRect`/`Rectangle`/`Ellipse`/`PolyBezier*`/`ExtTextOut` against
+      the retained-panel DIB — added because this codebase's verbose-logging
+      gate was never wired up anywhere and was silently dark. Backdrop art
+      (`ComicArt/Backdrop/field.bmp`) still doesn't composite: the file opens
+      via `CreateFile` but no matching `ReadFile`/decode/draw call for it
+      appears anywhere afterward — panels still fill solid black rather than
+      backdrop art, open for a follow-up round.
+    - **ToolbarWindow32 control (class 20) + status-bar geometry**: a real
+      `CreateWindowEx` class + `TB_BUTTONSTRUCTSIZE`/`TB_ADDBITMAP`/
+      `TB_ADDBUTTONS`/`TB_SETBUTTONSIZE`/`TB_AUTOSIZE`/`TB_GETITEMRECT`/
+      `TB_BUTTONCOUNT` via `SendMessageA`/`DefWindowProcA` intercepts (same
+      MFC-subclass carve-out shape as StatusBar/ListView), a `WM_PAINT`
+      raised-3D-face renderer, and a `CreateToolbarEx` that registers real
+      class/state/geometry instead of an orphaned host window. `$wnd_send_message`
+      (the `0xCACA0029` park-drain posted-message path) now carves out
+      StatusBar(19)/Toolbar(20) the same way it already special-cased
+      ListView(18) — a posted `WM_PAINT` for either was silently landing in
+      `AfxWndProc`'s no-op default paint. Fixed `GetTextMetricsA`'s
+      `tmInternalLeading` (was always 0) and `GetTextMetricsW` (was
+      hardcoded 16/8 regardless of the selected font). Added a `host.js`
+      geometry fallback for the real `msctls_statusbar32` child, since this
+      MFC build's `CFrameWnd::RepositionBars` never calls
+      `MoveWindow`/`DeferWindowPos` on it. The status bar's geometry is now
+      correct (554×20, was 0×0) and both new wndprocs run `WM_PAINT` with
+      correct size. A follow-up in the same lane (`host.js`'s
+      `fixSayRowOverlap()`, re-run at fill-time AND every `paintPageViews`
+      cycle) found the status bar and the say-row EDIT/toolbar were both
+      claiming overlapping rows of the ONE shared per-window back-canvas —
+      MFC never actually `RepositionBars`-shrinks the client area in this
+      build, so whichever `WM_PAINT` drains last on a tick won that strip —
+      and pushes the say row up so it no longer overlaps the status bar's
+      sunken top edge. Also found the say-row toolbar never receives a
+      single `TB_ADDBUTTONS` call in any run (likely a `LoadBitmap`/resource-
+      decode gap upstream, same family as backdrop art not compositing);
+      `09c3-controls.wat`'s `toolbar_wndproc` now synthesizes a paint-time-
+      only placeholder button row (never written to `$state`) when its
+      button count is 0, so the say row renders as a recognizable toolbar
+      instead of a blank grey strip — real buttons (`n>0`) always take over
+      the moment `TB_ADDBUTTONS` does land. Along the way, fixed a real,
+      general bug: `gdi_fill_rect`'s system-color table was missing
+      `COLOR_APPWORKSPACE` (13) entirely, so every toolbar's placeholder
+      glyph silently resolved to the same color as its own button face
+      (invisible). Status-bar pane TEXT and real (non-placeholder) toolbar
+      buttons remain unfixed — both are gated on the guest never issuing
+      `SB_SETTEXTA`/`TB_ADDBUTTONS` at all, a deeper app-level/resource-
+      loading root cause outside this lane's paint-only scope.
+    - **Merge-time integration note (gaps B+C on `gdi_stretch_dib_bits`)**:
+      B's twips/device-mapping fix (`_adw`/`_adh`/`_adx`/`_ady`, computed via
+      `_mapRectLogical` + the "huge → probably twips, /15" fallback) and
+      C's/A's ROP-dispatch branch (SRCCOPY fast path vs. the complex-ROP
+      pixel-combine path) were developed independently against the same
+      function on diverging lanes and had to be reconciled by hand at merge
+      time — the ROP-dispatch branch previously used the RAW `xDst`/`yDst`/
+      `Math.abs(wDst)`/`Math.abs(hDst)` args; it now consumes the SAME
+      device-mapped `_adx`/`_ady`/`_adw`/`_adh` the SRCCOPY path already used,
+      so a twips-scale complex-ROP blit (the avatar mask/paint pair) gets the
+      LP→DP correction too, not just SRCCOPY.
+  - **Round 2 additions** (four merged lanes, gaps G1–G4):
+    - **G1 — `DestroyWindow` now dispatches `WM_DESTROY`/`WM_NCDESTROY` to the
+      TARGET window, not just its children** (still gated by the fix, not the
+      acceptance criterion): real Win32's `::DestroyWindow()` sends
+      `WM_DESTROY` (children still alive) then `WM_NCDESTROY` (after) to the
+      window's OWN wndproc before dropping bookkeeping — MFC's
+      `AfxWndProc` `WM_NCDESTROY` handling is what detaches a `CWnd` from the
+      guest's permanent-HWND map. Both destroy paths (`handle_EndDialog`'s
+      modeless-dialog branch in `09a-handlers.wat`, and the general
+      `$wnd_destroy_recursive` in `09c-help.wat` used by every guest
+      `::DestroyWindow()`) only ever tore down *children*. Skipping the
+      target's own `WM_NCDESTROY` left `ChatRoomList`'s map entry attached
+      forever, so `DoModal()`'s later `CWnd::DestroyWindow()` call tripped
+      `wincore.cpp:967`'s `ASSERT(pMap->LookupPermanent(hWndOrig)==NULL)` in a
+      self-repeating cascade. Fixed by dispatching both messages via
+      `$wnd_send_message` before dropping bookkeeping, in both places —
+      `wincore.cpp:967` dropped from a repeating cascade to a handful of hits
+      per run. A `[wine-assert-tally]` diagnostic (`host.js`, gated on
+      `cb.wine.treeDebug`) was added because the existing per-site
+      "show 3 then suppress" throttle hid true assert volume; it revealed the
+      REAL dominant blocker is `barstat.cpp:410` (`CStatusBar::_GetPanePtr`,
+      ~24k/24k assertish hits in a `REAL_JOIN=1` run), firing from BOOT-TIME
+      `CMainFrame` window construction — concurrent with a
+      `wincore.cpp:507` CBT-hook reentrancy assert — not from the
+      `SwitchToRoom` room-switch churn a prior round's diagnosis pointed at.
+      The guest still never issues a real IRC `JOIN`; `comicFakeJoin` stays
+      on by default. Next lead: the top-level (non-child) `CreateWindowExA`
+      CBT-hook continuation in `09a5-handlers-window.wat` uses single
+      globals (`$createwnd_saved_hwnd`/`_ret`, `$cbt_hook_ret_thunk`) with no
+      depth-stacking, unlike the child path's already-solved
+      `$child_cbt_depth`/`$child_cs_slot` — a nested top-level
+      `CreateWindowExA` during `CMainFrame`'s `OnCreateClient` (member-list
+      frame / toolbar / bodycam) would clobber that single slot and corrupt
+      MFC's window bookkeeping from the very first window built.
+    - **G4 — `DeferWindowPos` now queues `WM_SIZE`** (`09a-handlers.wat`,
+      `host.js`): MFC's splitter lays out every lobby pane via
+      `DeferWindowPos`/`EndDeferWindowPos`, and `$handle_DeferWindowPos`
+      updated the window's geometry record (so `GetClientRect` was already
+      correct) but — unlike `MoveWindow`/`SetWindowPos`, which already do —
+      never queued `WM_SIZE`. Comic Chat's `CBodyCam` (avatar preview +
+      emotion wheel) caches its circle radius and all 8 emotion-icon offsets
+      in `CacheBullSide`, which only runs from `WM_SIZE`; with the message
+      never delivered, it ran once against a stale ~158px placeholder width
+      (~1.6× the real 100px pane), inflating the icon-placement radius so
+      only near-vertical icons showed at all (and even those clipped) while
+      east/west icons landed off-pane entirely. Fix mirrors
+      `MoveWindow`/`SetWindowPos`'s existing WM_SIZE-queue logic (same
+      `SWP_NOSIZE`/top-level-chrome handling) — a shared runtime path, so
+      PuTTY/WordPad/Solitaire/NSIS installers get real `WM_SIZE` delivery
+      through `DeferWindowPos` too. Making delivery reliable exposed a
+      second, previously-masked bug: `host.js`'s MemberList-pane-matching
+      fallback took a one-shot snapshot before the member-list sub-frame and
+      its MDI-frame ancestor had diverged in size, sometimes picking the
+      wrong (larger) pane — fixed by preferring the smallest-area qualifying
+      candidate and re-checking against live geometry from
+      `paintPageViews`. Debug additions (gated on `cb.wine.treeDebug`):
+      `[wine-clip]` for narrow `BeginPaint` clip regions, `[wine-draw-small]`
+      for sub-80px ellipses, `hwnd` added to `[wine-sdb]`.
+    - **G3 — avatar-preview figure was invisible: 1bpp `palette[bit] ||`
+      falsy-zero bug** (`lib/host-imports.js`, three call sites in
+      `gdi_set_dib_bits`/`gdi_stretch_dib_bits`): `tux.avb`'s drawing bitmap
+      uses the standard `palette[0]=white(0xFFFFFF)`/`palette[1]=black(0)`
+      convention, but `palette[1]` is the JS number `0` — falsy — so
+      `palette[bit] || (bit ? 0xFFFFFF : 0)` silently substituted white for
+      every black (`bit=1`) pixel, flipping the whole 167×393 character
+      silhouette to blank white. Traced end-to-end first (capped
+      `[wine-avbread]`/`[wine-avbseek]` tracing added to `lib/filesystem.js`)
+      to rule out a VFS/file-I/O misread — the on-disk bytes are a real
+      ~39%-black silhouette — before finding the bug was purely in the GDI
+      decode. Fixed by distinguishing "no palette entry" from "entry is
+      legitimately black" via an explicit `!== undefined` check at all three
+      sites. `hwnd` 10008 (`AfxWnd40sd`, the `CBodyCam` self-preview pane)
+      now shows a full black-and-white standing figure.
+    - **G2 — comic-strip panels still render solid black (blocked,
+      diagnostic-only)**: added `[wine-sdb-comp]` (dumps `biCompression` +
+      raw source bytes for every 4bpp `StretchDIBits`) and extended
+      `[wine-sdb]` to also log the LP→DP-mapped device rect and resolved
+      draw-target canvas size, both gated on `cb.wine.treeDebug`. Findings
+      that RULE OUT two prior theories: (a) `CDIB::Load`'s
+      `ConvertToNonRLE()` genuinely runs in the guest — `biCompression`
+      reads back `BI_RGB`(0) by draw time, not `BI_RLE4`(2), and the raw
+      source bytes look like real varied pixel data; (b) the
+      `StretchDIBits` call's own geometry is fully correct — the mapped
+      device rect exactly matches the panel size with no offset or
+      narrowing, and the SRCCOPY decode/composite path never calls
+      `_drawWithClip`, so `IntersectClipRect` isn't gating it either. The
+      bug must be in the pixel-decode loop itself or the size-keyed
+      `_sdbCanvasCache` reuse in the scaled-`drawImage` path — all three
+      backdrop bitmaps (`field.bmp`/`pastoral.bmp`/`room8bs.bmp`) are
+      315×315 and share one cache key, so a stale-canvas-content bug there
+      would explain content bleeding between draws. Open for round 3.
+  - **Round 3 additions** (two merged lanes, gaps G2/G3 — round 3's G1/G4 work
+    is scoped to other lanes/repos and not part of this cumulative patch):
+    - **G2 — ListView selected-row text was white-on-white**
+      (`09c3-controls.wat`, `$listview_wndproc`'s `WM_PAINT`): every other
+      native-control painter in this file (button/static/combobox-dropdown-
+      listbox) sets `host_gdi_set_bk_mode(hdc, TRANSPARENT)` before drawing
+      label text; the ListView painter never did, so it stayed at the DC's
+      OPAQUE(2) default with a white `bkColor`. The selected row's
+      `SetTextColor(white)` + `TextOut` then painted an opaque white box
+      (sized to the glyph run) directly behind the white text, on top of the
+      navy selection-highlight fill — invisible white-on-white. Unselected
+      rows (black text) happened to look fine because the white opaque box
+      matched the already-white list background, which is why this survived
+      round 2's ListView work undetected. One-line fix:
+      `host_gdi_set_bk_mode(hdc, TRANSPARENT)` at the top of the `WM_PAINT`
+      branch, matching the documented convention already used elsewhere in
+      this file. Confirmed both `ComicGuest` (selected, white-on-navy) and
+      `HostBot` (unselected, black) are now legible in the member list. The
+      *other* half of G2 — the member list being populated by the guest's
+      own `LVM_INSERTITEM` instead of `host.js`'s seeding — remains blocked
+      on G1 (see the still-unresolved CBT/nested-`CreateWindowExA` lead
+      above); untouched this round.
+    - **G3 — comic-strip panels rendered almost solid black: pen width never
+      scaled through the MM_TWIPS map mode** (`lib/host-imports.js`): every
+      vector-stroke primitive (`LineTo`, `Arc`, `Rectangle`/`Ellipse`/
+      `Polygon` outline, `PolyBezier(To)`, `PolylineTo`) used `dc.penWidth`
+      verbatim as canvas `lineWidth` (device/CSS px) — correct under the
+      default MM_TEXT (ratio 1) but never mapped through the DC's map-mode
+      scale the way every other GDI length already is. Comic Chat's panel-
+      content DCs run MM_TWIPS (winExt=1440, vpExt=96 @96dpi); the balloon-
+      outline pen has a logical width of 28 twips (~2 device px intended),
+      rendered unscaled as a literal 28-CSS-pixel stroke. The balloon's
+      27-segment closed `PolyBezierTo` cloud outline at that width blanketed
+      almost the entire 153×153 retained-panel bitmap in solid black,
+      leaving only the separately-composited masked avatar figure
+      (`StretchDIBits` SRCAND/MERGEPAINT, unaffected by pen width) visible
+      through the gaps — the "narrow correct strip in solid black" symptom
+      round 2 left open. Diagnosed via `[wine-sdb-pal]`/`[wine-sdb-rgbhist]`/
+      `[wine-sdb-targetread]` (confirmed the backdrop's own `StretchDIBits`
+      draw painted correct grayscale content across the full panel) paired
+      with `[wine-blt-copy]`/`[wine-blt-after]` (showed the SAME memDC region
+      reading back solid black moments later) and the existing
+      `[wine-draw]` `PolyBezierTo` log (showed `penWidth 28` used raw,
+      unscaled) — isolating the corruption to the balloon stroke rather than
+      the backdrop decode round 2 had suspected. Fix: a new
+      `_lpLenToDp(dc, len)` helper (`|vpExt/winExt|`, length-only — no
+      origin) applied at all 8 pen-width call sites; a no-op under MM_TEXT
+      (ratio 1), so PuTTY/Solitaire/NSIS and other MM_TEXT-only apps are
+      unaffected. Both comic panels now show their full illustrated
+      backdrops (hillside/sky, striped rock formation) with the figure
+      correctly composited on top and zero solid-black regions. Speech
+      balloons themselves (the now-correctly-thin cloud outline + text) are
+      not clearly visible at normal screenshot scale in this round's runs —
+      flagged open for a follow-up balloon-rendering look, out of G3's
+      "solid black backdrop" scope.
+  - Round 1 + round 2 + round 3's cumulative diff is also captured as
+    `patches/zzzzz…zzz-comic-chat-lobby-render.patch` (regenerated each round
+    against the `753ffd5` base) — see "Do not hand-edit" below; the earlier
+    per-lane `zzzzz…zzz-comic-chat-avatar-mask-white-fill.patch` and each
+    prior round's shorter-`z`-run `zzzzz…zz-comic-chat-lobby-render.patch`
+    snapshots are all superseded by it and were removed.
 
 ## Refresh
 

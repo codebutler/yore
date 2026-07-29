@@ -77,6 +77,36 @@ export function wineTreeDebug(): boolean {
   }
 }
 
+// localStorage["cb.wine.sockDebug"] = "1" → narrate winsock traffic
+// ([wine-sock] lines: connect/send/recv). Read on the MAIN thread only —
+// worker/guest-main.ts has no `localStorage` (dedicated Workers don't get
+// one), so this value must ride BootMessage.sockDebug, same as
+// cursorDebug/treeDebug/verbose above.
+export function wineSockDebug(): boolean {
+  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
+  try {
+    return ls?.getItem("cb.wine.sockDebug") === "1";
+  } catch {
+    return false;
+  }
+}
+
+// localStorage["cb.wine.comicFakeJoin"] — Comic Chat: whether to inject a
+// synthetic JOIN/353/366 handshake + cooked SAY instead of waiting for the
+// guest's own real IRC JOIN. Defaults ON ("1"-equivalent) unless explicitly
+// set to "0". Read on the MAIN thread and passed via BootMessage.comicFakeJoin
+// — like wineSockDebug above, worker/guest-main.ts cannot read localStorage
+// directly (no such global inside a dedicated Worker); a prior version tried
+// to and the flag silently never took effect regardless of what was stored.
+export function wineComicFakeJoin(): boolean {
+  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
+  try {
+    return ls?.getItem("cb.wine.comicFakeJoin") !== "0";
+  } catch {
+    return true;
+  }
+}
+
 // ── Engine selection (assembly vs BoxedWine) ────────────────────────────────
 // `boxed` runs catalog / Open… PEs via zip-on-the-fly into MEMFS (vendored
 // ski32/putty zips remain a fast path — see engines/boxed/packages.ts).

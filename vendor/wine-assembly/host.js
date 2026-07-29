@@ -171,6 +171,17 @@ class WineAssembly {
           console.log('[wine-post-dib-api]', globalThis._ccPostDibApi++, text);
         }
       }
+      // Rolling ring of the last N real (host-dispatched) API names, so a
+      // VC++ debug assert (h.message_box below) can print exactly what ran
+      // right before it fired — every API dispatch calls $host_log with its
+      // resolved name (09b-dispatch.wat), so this sees the true call order.
+      // Gated behind cb.wine.treeDebug (globalThis._ccWineDbg) so normal
+      // runs don't pay for an array push on every API call.
+      if (globalThis._ccWineDbg && text && text.length > 1) {
+        if (!self._apiRing) self._apiRing = [];
+        self._apiRing.push(text);
+        if (self._apiRing.length > 60) self._apiRing.shift();
+      }
       if (self.verbose) {
         console.log('[wine-asm]', text);
         self.logToUI('[wine-asm] ' + text);
@@ -264,11 +275,46 @@ class WineAssembly {
     h.message_box = (hWnd, textPtr, captionPtr, uType) => {
       const text = self.readString(textPtr);
       const caption = self.readString(captionPtr);
-      console.log(`[MessageBox] "${caption}": "${text}"`);
-      self.logToUI(`[MessageBox] ${caption}: ${text}`);
       const assertish = /Debug Assertion Failed|Assertion failed|Microsoft Visual C\+\+ Debug/i.test(
         `${caption}\n${text}`,
       );
+      // Comic Chat's debug build can re-hit the SAME assert (same file:line)
+      // thousands of times per run (a stuck idle-update loop) — throttle
+      // PER LOCATION so a runaway loop doesn't drown the log, but still show
+      // the first few hits of every distinct assert site (not just whichever
+      // fired first overall — a global counter missed later-onset loops).
+      const fileLineM = /File:\s*(\S+)[\s\S]*?Line:\s*(\d+)/.exec(text);
+      const assertKey = fileLineM ? `${fileLineM[1]}:${fileLineM[2]}` : text.slice(0, 40);
+      if (!self._assertDumpCounts) self._assertDumpCounts = new Map();
+      const seen = self._assertDumpCounts.get(assertKey) || 0;
+      self._assertDumpCounts.set(assertKey, seen + 1);
+      const showFull = !assertish || seen < 3;
+      if (showFull) {
+        console.log(`[MessageBox] "${caption}": "${text}"`);
+        self.logToUI(`[MessageBox] ${caption}: ${text}`);
+      } else if (seen === 3) {
+        console.log(`[MessageBox] "${caption}" at ${assertKey} — further hits suppressed`);
+      }
+      // Per-site dump throttling above hides the true VOLUME of a runaway
+      // assert loop (a site firing 20000x logs the identical 4 lines as one
+      // firing 20x) — surface the real totals periodically so a fix's actual
+      // impact on loop size is measurable, not just "which sites got hit at
+      // least once". Gated behind cb.wine.treeDebug like the rest of this
+      // forensics block.
+      if (assertish && globalThis._ccWineDbg) {
+        self._assertishTotal = (self._assertishTotal || 0) + 1;
+        if (self._assertishTotal % 500 === 0) {
+          const tally = Object.fromEntries(self._assertDumpCounts);
+          console.log('[wine-assert-tally]', self._assertishTotal, JSON.stringify(tally));
+        }
+      }
+      // Comic Chat forensics: dump the ring of the last ~60 real API calls
+      // that led up to this assert (see the h.log ring buffer above). The
+      // assert text names a file:line (e.g. "winocc.cpp line 290") but not
+      // which host import ran right before it — the ring answers that.
+      if (assertish && showFull && self._apiRing && self._apiRing.length) {
+        console.log('[wine-assert-ring]', assertKey, JSON.stringify(self._apiRing));
+      }
       const buttons = (uType >>> 0) & 0xf;
       if (assertish || buttons === 2) return 5; // IDIGNORE
       return 1;
@@ -708,7 +754,86 @@ class WineAssembly {
                         return true;
                       };
                       let filled = 0;
+                      // Set once the status-bar geometry fallback below finds
+                      // it; paintPageViews (below) re-invalidates it on every
+                      // periodic PageView repaint cycle, since the status bar
+                      // and the main frame's own content share one back-
+                      // canvas — a later full-client erase of the frame (no
+                      // per-child clip exclusion in this renderer) silently
+                      // paints white right back over the status bar's rect
+                      // unless something redraws it again after.
+                      let statusBarHwnd = 0;
                       const touched = new Set();
+                      // The status bar's 20px never got carved OUT of the
+                      // client area (see the StatusBar-geom comment below —
+                      // MFC never RepositionBars-shrinks it), so the say row
+                      // (the AfxWnd40sd host holding the EDIT + say-row
+                      // ToolbarWindow32, both children at (0,0) inside it)
+                      // keeps whatever height/width the app's OWN later
+                      // WM_SIZE cascade gives it, sized to the ORIGINAL
+                      // (un-shrunk) client rect — its absolute canvas bottom
+                      // can land PAST the status bar's now-carved top edge.
+                      // They then race on every repaint (whichever WM_PAINT
+                      // drains last on a tick wins that shared strip of the
+                      // one back-canvas — see the "no per-child clip
+                      // exclusion" comment on statusBarHwnd above), which is
+                      // why the status bar's sunken border/text render fine
+                      // in isolation (confirmed via cb.wine.treeDebug's
+                      // [wine-drawedge]/[wine-paintdc] logs) but come out
+                      // flattened in a screenshot taken after the say row's
+                      // own later repaint. Fix the geometry, not the race —
+                      // push the say row UP so its bottom sits flush with
+                      // (never past) the status bar's top, same fallback
+                      // posture as the status-bar placement itself. Re-run
+                      // from paintPageViews too (below): the app's real
+                      // WM_SIZE cascade for the say row can land AFTER the
+                      // one-shot call here, so a single check at fill-time
+                      // can miss geometry that only settles later.
+                      const fixSayRowOverlap = () => {
+                        if (!ex.wnd_window_screen_y || !ex.wnd_client_screen_y) return;
+                        const liveWins = self.renderer
+                          ? Object.values(self.renderer.windows) : wins;
+                        const mainWin = liveWins.find((mw) => mw && !mw.isChild
+                          && /Comic Chat/i.test(mw.title || ''));
+                        if (!mainWin) return;
+                        const mainHwnd = mainWin.hwnd >>> 0;
+                        const bar = liveWins.find((bw) => bw
+                          && /msctls_statusbar32/i.test(bw.className || '')
+                          && bw.w > 0 && bw.h > 0);
+                        if (!bar) return;
+                        const canvasInfo = self.renderer && self.renderer.getWindowCanvas
+                          ? self.renderer.getWindowCanvas(mainHwnd) : null;
+                        if (!canvasInfo || !canvasInfo.canvas) return;
+                        const statusAbsY = (canvasInfo.canvas.height | 0) - (bar.h | 0);
+                        const sayRowHost = liveWins.find((sw) => sw && sw.isChild
+                          && sw.className === 'AfxWnd40sd'
+                          && sw.w > 0 && sw.h > 0 && sw.h <= 40
+                          && liveWins.some((cw) => cw && cw.isChild
+                            && (cw.parentHwnd >>> 0) === (sw.hwnd >>> 0)
+                            && /^EDIT$/i.test(cw.className || '')));
+                        if (!sayRowHost) return;
+                        const sayHwnd = sayRowHost.hwnd >>> 0;
+                        const sayAbsY = (ex.wnd_window_screen_y(sayHwnd) | 0)
+                          - (ex.wnd_window_screen_y(mainHwnd) | 0);
+                        const sayAbsBottom = sayAbsY + (sayRowHost.h | 0);
+                        const overlap = sayAbsBottom - statusAbsY;
+                        if (overlap <= 0) return;
+                        const gap = 1;
+                        const newRelY = Math.max((sayRowHost.y | 0) - overlap - gap, 0);
+                        if (newRelY === (sayRowHost.y | 0)) return;
+                        sayRowHost.y = newRelY;
+                        if (ex.ctrl_set_geom) {
+                          ex.ctrl_set_geom(sayHwnd, sayRowHost.x | 0, newRelY,
+                            sayRowHost.w | 0, sayRowHost.h | 0);
+                        }
+                        if (self.renderer && self.renderer._computeClientRect) {
+                          self.renderer._computeClientRect(sayRowHost);
+                        }
+                        console.log(
+                          '[wine] ChatRoomList: say-row shifted to avoid StatusBar overlap',
+                          sayHwnd, `overlap=${overlap} newY=${newRelY}`,
+                        );
+                      };
                       // Content views that are tiny relative to their pane still
                       // need a fill (CreateWindow class-18 MemberList can land
                       // with a non-zero but useless size and skip needsSize).
@@ -806,39 +931,77 @@ class WineAssembly {
                         mem2[itemWa + 23] = (tp >>> 24) & 0xff;
                         return ex.send_message(lvHwnd, 0x1007, 0, guestOf2(itemWa)) | 0;
                       };
+                      // Size an out-of-place MemberList SysListView32 into its
+                      // real ~100x112 sub-frame, not the whole right-side
+                      // column. Takes a wins-like array so it can be re-run
+                      // against LIVE geometry later (see fixMemberListGeom
+                      // below) — the fill-time snapshot below can catch this
+                      // window BEFORE its own real sub-frame (10005-shaped)
+                      // has been distinguished from its MDI-frame ANCESTOR
+                      // (the whole column): both briefly report the SAME
+                      // outer geometry until the sub-frame's own WM_SIZE
+                      // lands (see $handle_DeferWindowPos's comment — needed
+                      // so Comic Chat's CBodyCam wheel/avatar pane gets a
+                      // correctly-sized OnSize instead of caching a stale
+                      // pre-layout width — but it means MORE windows now
+                      // share the one WM_SIZE queue, so a snapshot taken too
+                      // early can catch the ancestor and sub-frame tied at
+                      // the same size). Smallest-AREA match prefers the tight
+                      // sub-frame once it has distinguished itself; re-running
+                      // this later against live data (paintPageViews) catches
+                      // the case where, at fill-time, they're STILL tied.
+                      const fixMemberListPane = (liveWins) => {
+                        let didFix = false;
+                        for (const w of liveWins) {
+                          if (!w || !w.isChild) continue;
+                          if (!/SysListView/i.test(w.className || '')) continue;
+                          const hw = w.hwnd >>> 0;
+                          // Last-chance size into the narrow member pane.
+                          // Leave room for the 40px header sibling above the
+                          // list so ComicGuest (row 0) isn't covered.
+                          if ((w.w >= 40 && w.h >= 80 && w.h < 200) && w.y >= 20) continue;
+                          let pane = null;
+                          for (const p of liveWins) {
+                            if (!p || !p.isChild || !(p.w > 0) || !(p.w <= 120) || !(p.h >= 80)) continue;
+                            if (!/AfxFrameOrView|AfxMDIFrame/i.test(p.className || '')) continue;
+                            if (!pane || (p.w * p.h) < (pane.w * pane.h)) pane = p;
+                          }
+                          if (!pane) continue;
+                          const header = 40;
+                          const nh = Math.max(pane.h - header, 80);
+                          if ((w.parentHwnd >>> 0) === (pane.hwnd >>> 0) && w.w === (pane.w | 0)
+                              && w.h === (nh | 0) && w.y === header) continue; // already correct
+                          w.x = 0;
+                          w.y = header;
+                          w.w = pane.w | 0;
+                          w.h = nh | 0;
+                          w.parentHwnd = pane.hwnd >>> 0;
+                          w.isChild = true;
+                          const curParent = watParent(hw);
+                          if (ex.host_reparent_hwnd && curParent !== (pane.hwnd >>> 0)) {
+                            ex.host_reparent_hwnd(hw, pane.hwnd >>> 0);
+                          }
+                          if (ex.ctrl_set_geom) {
+                            ex.ctrl_set_geom(hw, 0, header, pane.w | 0, nh | 0);
+                          }
+                          if (self.renderer && self.renderer._computeClientRect) {
+                            self.renderer._computeClientRect(w);
+                          }
+                          if (ex.host_invalidate_hwnd) ex.host_invalidate_hwnd(hw);
+                          if (ex.post_message_q) ex.post_message_q(hw, 0x000F, 0, 0);
+                          didFix = true;
+                          console.log(
+                            '[wine] ChatRoomList: MemberList geom',
+                            hw, `0,${header} ${pane.w}x${nh}`,
+                          );
+                        }
+                        return didFix;
+                      };
+                      if (fixMemberListPane(wins)) filled++;
                       for (const w of wins) {
                         if (!w || !w.isChild) continue;
                         if (!/SysListView/i.test(w.className || '')) continue;
                         const hw = w.hwnd >>> 0;
-                        // Last-chance size into the narrow member pane.
-                        // Leave room for the 40px header sibling above the list
-                        // so ComicGuest (row 0) isn't covered.
-                        if (!(w.w >= 40 && w.h >= 80) || w.y < 20) {
-                          const pane = wins.find((p) => p && p.isChild
-                            && p.w > 0 && p.w <= 120 && p.h >= 80
-                            && /AfxFrameOrView|AfxMDIFrame/i.test(p.className || ''));
-                          if (pane) {
-                            const header = 40;
-                            const nh = Math.max(pane.h - header, 80);
-                            w.x = 0;
-                            w.y = header;
-                            w.w = pane.w | 0;
-                            w.h = nh | 0;
-                            w.parentHwnd = pane.hwnd >>> 0;
-                            w.isChild = true;
-                            if (ex.ctrl_set_geom) {
-                              ex.ctrl_set_geom(hw, 0, header, pane.w | 0, nh | 0);
-                            }
-                            if (self.renderer && self.renderer._computeClientRect) {
-                              self.renderer._computeClientRect(w);
-                            }
-                            filled++;
-                            console.log(
-                              '[wine] ChatRoomList: MemberList geom',
-                              hw, `0,${header} ${pane.w}x${nh}`,
-                            );
-                          }
-                        }
                         if (!(w.w > 0) || !(w.h > 0)) continue;
                         const clsNow = ex.ctrl_get_class
                           ? (ex.ctrl_get_class(hw) | 0) : 0;
@@ -865,6 +1028,114 @@ class WineAssembly {
                           );
                         }
                         touched.add(hw);
+                      }
+                      // Status bar: unlike the say-row EDIT/toolbar (sized
+                      // correctly via real DeferWindowPos calls — see
+                      // $wine-move logs), MFC's own CFrameWnd::RepositionBars
+                      // never calls MoveWindow/DeferWindowPos on the real
+                      // msctls_statusbar32 child of the main frame in this
+                      // build, so it stays 0×0 forever and $statusbar_wndproc
+                      // (09c3-controls.wat) has nothing to paint. Same
+                      // geometry-only fallback as sizeChildInto above (no
+                      // host_resize_commit / WM_SIZE — that re-enters
+                      // RecalcLayout and hangs).
+                      //
+                      // Reparent onto the first-level client-filling child
+                      // (e.g. 10002 below the titled top-level, geom
+                      // "0,0 WxH" matching the frame's client rect) instead
+                      // of the top-level itself: every OTHER control that
+                      // paints correctly (MemberList/EDIT/Toolbar) descends
+                      // from that same node.
+                      //
+                      // Placement is calibrated against the REAL back-canvas
+                      // pixel height, not WAT's own CLIENT_RECT belief —
+                      // WAT's non-client-height assumption for a menu'd
+                      // top-level (baked in at CreateWindowEx time) doesn't
+                      // match this renderer's actual canvas size, so a
+                      // bottom-anchor computed from CLIENT_RECT alone lands a
+                      // couple dozen px below the canvas's real bottom edge
+                      // and silently clips away entirely (confirmed via the
+                      // TEMP $send_trace diagnostics in $statusbar_wndproc's
+                      // WM_PAINT: wnd_client_screen_y kept landing >2px past
+                      // getWindowCanvas(...).canvas.height every run). Derive
+                      // the target from wnd_window_screen_y/wnd_client_screen_y
+                      // — the SAME functions host-imports.js's _isWindowDC
+                      // path uses to place the paint — so this can't drift
+                      // out of sync with however that path actually resolves
+                      // coordinates.
+                      for (const w of wins) {
+                        if (!w || !w.isChild) continue;
+                        if (!/msctls_statusbar32/i.test(w.className || '')) continue;
+                        if (w.w > 0 && w.h > 0) continue; // already sized by something real
+                        const mainWin = wins.find((mw) => mw && !mw.isChild
+                          && /Comic Chat/i.test(mw.title || ''));
+                        if (!mainWin) continue;
+                        const mainHwnd = mainWin.hwnd >>> 0;
+                        const clientChild = wins.find((cw) => cw && cw.isChild
+                          && (watParent(cw.hwnd >>> 0) || (cw.parentHwnd >>> 0)) === mainHwnd
+                          && cw.w > 0 && cw.h > 0);
+                        if (!clientChild) continue;
+                        if (!ex.wnd_window_screen_y || !ex.wnd_client_screen_y) continue;
+                        const canvasInfo = self.renderer && self.renderer.getWindowCanvas
+                          ? self.renderer.getWindowCanvas(mainHwnd) : null;
+                        if (!canvasInfo || !canvasInfo.canvas) continue;
+                        const pHwnd = clientChild.hwnd >>> 0;
+                        const clientW = clientChild.w | 0;
+                        const sbH = 20;
+                        const topScreenY = ex.wnd_window_screen_y(mainHwnd) | 0;
+                        const clientChildScreenY = ex.wnd_client_screen_y(pHwnd) | 0;
+                        const canvasBottomAbs = topScreenY + (canvasInfo.canvas.height | 0);
+                        const sbY = Math.max(
+                          (canvasBottomAbs - sbH) - clientChildScreenY,
+                          0,
+                        );
+                        const hw = w.hwnd >>> 0;
+                        w.x = 0;
+                        w.y = sbY;
+                        w.w = clientW;
+                        w.h = sbH;
+                        w.parentHwnd = pHwnd;
+                        w.isChild = true;
+                        const curParent = watParent(hw);
+                        if (ex.host_reparent_hwnd && curParent !== pHwnd) {
+                          ex.host_reparent_hwnd(hw, pHwnd);
+                        }
+                        if (ex.ctrl_set_geom) {
+                          ex.ctrl_set_geom(hw, 0, sbY, clientW, sbH);
+                        }
+                        if (self.renderer && self.renderer._computeClientRect) {
+                          self.renderer._computeClientRect(w);
+                        }
+                        filled++;
+                        statusBarHwnd = hw;
+                        console.log(
+                          '[wine] ChatRoomList: StatusBar geom',
+                          hw, `0,${sbY} ${clientW}x${sbH}`,
+                        );
+                        // host_invalidate_hwnd (not post_message_q) is the
+                        // mechanism that actually reaches native-control
+                        // paint: it sets both PAINT_FLAGS and the dirty rect,
+                        // which $paint_drain_native_control_paints picks up
+                        // every CACA0029 park tick and dispatches straight to
+                        // $statusbar_wndproc via control_wndproc_dispatch — a
+                        // posted WM_PAINT instead goes through
+                        // $wnd_send_message, which (before the class-19/20
+                        // carve-out added alongside this fallback) landed in
+                        // AfxWndProc's default paint (nothing drawn). Belt and
+                        // suspenders: also post a real WM_PAINT — it now
+                        // routes correctly too, since $wnd_send_message (the
+                        // CACA0029 park drain's delivery path) gained the
+                        // same class-19/20 carve-out as its class-18 sibling.
+                        if (ex.host_invalidate_hwnd) {
+                          ex.host_invalidate_hwnd(hw);
+                        }
+                        if (ex.post_message_q) {
+                          ex.post_message_q(hw, 0x000F, 0, 0);
+                        }
+                        // Best-effort immediate pass — see fixSayRowOverlap's
+                        // own comment (declared above this loop) for why
+                        // this ALSO needs to re-run from paintPageViews.
+                        fixSayRowOverlap();
                       }
                       // Prefer the sized left content view (not the outer MDI
                       // frame). Paint MemberList / Say / Toolbar now.
@@ -919,6 +1190,34 @@ class WineAssembly {
                             }
                             if (ex.post_message_q) {
                               ex.post_message_q(hw, 0x000F, 0, 0);
+                            }
+                          }
+                          // Re-check the say-row/status-bar overlap with LIVE
+                          // geometry — the app's own WM_SIZE cascade for the
+                          // say row can land well after the one-shot check
+                          // at fill-time (confirmed: the fill-time snapshot
+                          // saw it at 554x40, the app later shrinks it to its
+                          // real 443x23 placement), so this is the check that
+                          // actually catches the final overlap.
+                          fixSayRowOverlap();
+                          // Same re-check for the MemberList pane: the
+                          // fill-time snapshot can catch the SysListView32's
+                          // real sub-frame and its MDI-frame ancestor still
+                          // tied at the same size (see fixMemberListPane's own
+                          // comment) — by now they've settled, so this catches
+                          // whatever the one-shot check missed.
+                          fixMemberListPane(liveWins);
+                          // Re-assert the status bar LAST: it shares the main
+                          // frame's back-canvas with the PageView content just
+                          // repainted above, and this renderer has no per-
+                          // child clip exclusion, so redraw it again after so
+                          // it's the last thing composited into that rect.
+                          if (statusBarHwnd) {
+                            if (ex.host_invalidate_hwnd) {
+                              ex.host_invalidate_hwnd(statusBarHwnd);
+                            }
+                            if (ex.post_message_q) {
+                              ex.post_message_q(statusBarHwnd, 0x000F, 0, 0);
                             }
                           }
                           if (self.renderer && self.renderer.flushRepaint) {

@@ -440,12 +440,29 @@
         ;; If EndDialog was called, destroy dialog and return result
         (if (global.get $dlg_ended)
           (then
-            ;; Destroy WAT-managed child controls (sends WM_DESTROY to each)
-            ;; but not the dialog itself — its x86 dlg_proc would interpret
-            ;; WM_DESTROY as app shutdown and call PostQuitMessage.
+            ;; Real Win32's ::DialogBoxParamA fully tears the dialog down
+            ;; before returning: WM_DESTROY to the dialog itself (children
+            ;; still alive), then each child gets destroyed, then WM_NCDESTROY
+            ;; to the dialog. MFC's AfxWndProc hook for WM_NCDESTROY is what
+            ;; detaches the CWnd from the guest's OWN permanent HWND map
+            ;; (afxMapHWND) — skipping it left every later
+            ;; CWnd::DestroyWindow() call on ANY window find this dialog's
+            ;; hwnd still "attached", tripping wincore.cpp's
+            ;; "ASSERT(pMap->LookupPermanent(hWndOrig)==NULL) // Should have
+            ;; been detached by OnNcDestroy" — the dominant assert loop
+            ;; blocking Comic Chat's real IRC JOIN (gap G1: SwitchToRoom's
+            ;; EndDialog(id 1038 Go To) → DoModal-return VERIFY(DestroyWindow())
+            ;; hit this every time). PostQuitMessage is a soft no-op
+            ;; ($handle_PostQuitMessage never sets quit_flag), so the old
+            ;; "app shutdown" worry that justified skipping WM_DESTROY here no
+            ;; longer applies — see cb.wine.treeDebug's [wine-assert-ring].
             ;; Use $dlg_pump_hwnd: $dlg_hwnd may have been clobbered by a
             ;; nested modeless CreateDialogParamA inside the modal's dlgproc.
+            (drop (call $wnd_send_message (global.get $dlg_pump_hwnd)
+                    (i32.const 0x0002) (i32.const 0) (i32.const 0))) ;; WM_DESTROY
             (call $wnd_destroy_children (global.get $dlg_pump_hwnd))
+            (drop (call $wnd_send_message (global.get $dlg_pump_hwnd)
+                    (i32.const 0x0082) (i32.const 0) (i32.const 0))) ;; WM_NCDESTROY
             (call $wnd_table_remove (global.get $dlg_pump_hwnd))
             (call $host_destroy_window (global.get $dlg_pump_hwnd))
             (global.set $eax (global.get $dlg_result))

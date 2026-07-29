@@ -105,9 +105,27 @@
   )
 
   ;; Recursively remove window and all its children from the table.
+  ;;
+  ;; Dispatches real WM_DESTROY (self, children still alive) then WM_NCDESTROY
+  ;; (self, after children are gone) to the guest's own wndproc at each level —
+  ;; matching real Win32's ::DestroyWindow() contract. MFC's AfxWndProc
+  ;; WM_NCDESTROY handling is what detaches the CWnd from the guest's OWN
+  ;; permanent HWND map (afxMapHWND); skipping it left every later
+  ;; CWnd::DestroyWindow() call on that hwnd find it still "attached", tripping
+  ;; wincore.cpp's "ASSERT(pMap->LookupPermanent(hWndOrig)==NULL) // Should
+  ;; have been detached by OnNcDestroy" — this was the dominant assert loop
+  ;; blocking Comic Chat's real IRC JOIN (gap G1: EndDialog on the modal
+  ;; ChatRoomList cascades into real per-child DestroyWindow calls that all
+  ;; hit this). $wnd_send_message no-ops for an hwnd with no registered
+  ;; wndproc, so this is safe for WAT-native/already-gone windows too.
+  ;; PostQuitMessage is a soft no-op ($handle_PostQuitMessage never sets
+  ;; quit_flag), so a WM_DESTROY reaching the main frame's own handler here
+  ;; (real app close, via CACA0029's WM_CLOSE path) can't re-trigger exit.
   (func $wnd_destroy_recursive (param $hwnd i32)
     (local $i i32) (local $ptr i32) (local $other i32)
     (if (i32.eqz (local.get $hwnd)) (then (return)))
+    (drop (call $wnd_send_message (local.get $hwnd)
+            (i32.const 0x0002) (i32.const 0) (i32.const 0))) ;; WM_DESTROY
     ;; First, find all children and destroy them
     (local.set $i (i32.const 0))
     (block $done (loop $scan
@@ -119,6 +137,8 @@
         (then (call $wnd_destroy_recursive (local.get $other))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $scan)))
+    (drop (call $wnd_send_message (local.get $hwnd)
+            (i32.const 0x0082) (i32.const 0) (i32.const 0))) ;; WM_NCDESTROY
     ;; Notify host to remove from its table (for each child too)
     (call $host_destroy_window (local.get $hwnd))
     ;; Finally, remove the window itself from guest table

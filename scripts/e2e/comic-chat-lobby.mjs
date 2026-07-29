@@ -20,6 +20,11 @@ const BASE = process.env.BASE || "http://localhost:8000";
 const args = process.argv.slice(2);
 const SHOTS = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : `${REPO}/.screenshots`;
 const DEBUG = args.includes("--debug");
+// TEMP (gap A-real-join): force the real IRC JOIN path instead of the
+// synthetic comicFakeJoin handshake, so this harness can prove the guest's
+// own AddToMembersList → JOIN path. Remove once comicFakeJoin's default
+// flips to opt-in (see guest-main.ts).
+const REAL_JOIN = process.env.REAL_JOIN === "1";
 await mkdir(SHOTS, { recursive: true });
 
 async function walkFiles(dir, prefix = "") {
@@ -41,14 +46,22 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const log = [];
 page.on("console", (m) => {
   const t = m.text();
-  log.push(t.startsWith("[wine-tree]") ? t : t.slice(0, 400));
+  // wine-tree (window layout) and wine-assert-ring (the API-call ring dump
+  // preceding a VC++ assert — see host.js's h.message_box) carry a JSON
+  // payload that forensics need whole; everything else stays capped so the
+  // log file doesn't explode.
+  const keepWhole =
+    t.startsWith("[wine-tree]") ||
+    t.startsWith("[wine-assert-ring]") ||
+    t.startsWith("[wine-assert-tally]");
+  log.push(keepWhole ? t : t.slice(0, 400));
   if (DEBUG) console.log("[c]", t.slice(0, 200));
 });
 const saw = (re) => log.some((t) => re.test(t));
 
 await page.goto(`${BASE}/?user=ComicChatE2E&mocknet=1`);
 await page.waitForFunction(() => navigator.serviceWorker?.controller);
-await page.evaluate((debug) => {
+await page.evaluate(({ debug, realJoin }) => {
   localStorage.setItem("cb.wine.decorations", "managed");
   localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
   localStorage.setItem("cb.tips.disabled", "1");
@@ -59,6 +72,7 @@ await page.evaluate((debug) => {
     localStorage.setItem("cb.buzz.ircDebug", "1");
     localStorage.setItem("cb.wine.sockDebug", "1");
   }
+  if (realJoin) localStorage.setItem("cb.wine.comicFakeJoin", "0");
   localStorage.setItem(
     "reg:HKCU\\Software\\Microsoft\\Microsoft Comic Chat",
     JSON.stringify({
@@ -74,7 +88,7 @@ await page.evaluate((debug) => {
       },
     }),
   );
-}, DEBUG);
+}, { debug: DEBUG, realJoin: REAL_JOIN });
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker?.controller);
 

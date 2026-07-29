@@ -979,6 +979,42 @@ function createHostImports(ctx) {
     catch (e) { return null; }
   };
 
+  // Lazily create + white-fill a memory-DC bitmap's backing canvas.
+  //
+  // A freshly created OffscreenCanvas starts fully TRANSPARENT (0,0,0,0) —
+  // GDI has no alpha channel, so our transparent-black default silently acts
+  // as opaque black the moment any ROP reads it back via getImageData (AND
+  // with 0 stays 0; the SRCCOPY/putImageData paths force alpha=255 anyway).
+  // Real Win32 apps that build a scratch bitmap for the classic AND-then-
+  // PAINT masked-sprite technique (Comic Chat's avatar preview: StretchDIBits
+  // SRCAND punches a hole, a follow-up SRCPAINT fills it with color) rely on
+  // the destination already holding a defined "paper" color before the AND —
+  // on real Windows that's whatever CreateCompatibleBitmap happened to return,
+  // which in practice is very rarely black. Comic Chat's DEBUG build never
+  // issues an explicit PatBlt/FillRect on this scratch bitmap before masking
+  // it (confirmed via cb.wine.treeDebug tracing — zero fill calls, and the
+  // SRCPAINT follow-up call itself never reaches the host either, likely lost
+  // to a VC++ debug ASSERT mid-function that our environment's auto-IDIGNORE
+  // doesn't fully unwind from), so with a transparent-black default the mask
+  // rect renders as a solid black box instead of the intended character
+  // silhouette. Defaulting a bitmap's SCRATCH canvas to white — the standard
+  // "blank paper" GDI convention this app's whole comic-page aesthetic uses —
+  // fixes the AND stage's math without touching window/surface back-canvases
+  // (a completely different `_getDrawTarget` branch) and without affecting
+  // any bitmap that DOES get real content: `_syncDibSection`/LoadBitmap/
+  // CreateDIBitmap callers overwrite every pixel right after this runs.
+  const _ensureBitmapCanvas = (bmp) => {
+    if (bmp.canvas) return bmp.canvas;
+    const canvas = _createOffscreen(bmp.w || 1, bmp.h || 1);
+    if (canvas) {
+      const bc = canvas.getContext('2d', { willReadFrequently: true });
+      bc.fillStyle = '#fff';
+      bc.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    bmp.canvas = canvas;
+    return canvas;
+  };
+
   // --- DDraw surface DC ↔ canvas routing ---
   // Surface DCs live in [0x200000, 0x300000) with hdc = 0x200000 + slot.
   // GDI drawn via these hdcs must end up in the surface's native-bpp DIB so
@@ -1383,7 +1419,7 @@ function createHostImports(ctx) {
       const bmpH = rec.selectedBitmap;
       const bmp = bmpH ? _gdiObjects[bmpH] : null;
       if (bmp && bmp.type === 'bitmap') {
-        if (!bmp.canvas) bmp.canvas = _createOffscreen(bmp.w || 1, bmp.h || 1);
+        _ensureBitmapCanvas(bmp);
         if (bmp.dibSection) _syncDibSection(bmp);
         if (bmp.canvas) {
           return { ctx: bmp.canvas.getContext('2d', { willReadFrequently: true }),
@@ -1486,6 +1522,16 @@ function createHostImports(ctx) {
       ox += (wdc.vpOrgX | 0) - (wdc.winOrgX | 0);
       oy += (wdc.vpOrgY | 0) - (wdc.winOrgY | 0);
       if (_trace.has('dc')) console.log(`[dc] hdc=${_hex(hdc)} hwnd_in=${_hex(hwnd||0)} → hwnd=${_hex(h)} top=${_hex(topHwnd)} ox=${ox} oy=${oy} canvas=${wc.canvas&&wc.canvas.width}x${wc.canvas&&wc.canvas.height}`);
+      // TEMP cb.wine.treeDebug diagnostic (D-chrome round 2) — the D-chrome
+      // round-1 report left the statusbar/toolbar's paint-time origin
+      // unconfirmed: geometry lands correctly (ctrl_set_geom/host.js
+      // fallback) but nothing visibly composited. Log the RESOLVED paint
+      // target for just these two control classes so a run's console proves
+      // (or disproves) that the draw lands inside the real canvas — narrow
+      // filter keeps this from flooding every other window's paint traffic.
+      if (globalThis._ccWineDbg && win && /msctls_statusbar32|ToolbarWindow32/i.test(win.className || '')) {
+        console.log(`[wine-paintdc] cls=${win.className} hwnd=${_hex(h)} top=${_hex(topHwnd)} ox=${ox} oy=${oy} canvas=${wc.canvas && wc.canvas.width}x${wc.canvas && wc.canvas.height}`);
+      }
       return { ctx: wc.ctx, ox, oy, hwnd: h, canvas: wc.canvas };
     }
     // Memory DC — find the selected bitmap's canvas
@@ -1493,9 +1539,7 @@ function createHostImports(ctx) {
     const bmpH = dc.selectedBitmap;
     const bmp = bmpH ? _gdiObjects[bmpH] : null;
     if (bmp && bmp.type === 'bitmap') {
-      if (!bmp.canvas) {
-        bmp.canvas = _createOffscreen(bmp.w || 1, bmp.h || 1);
-      }
+      _ensureBitmapCanvas(bmp);
       // DIB section: guest wrote pixels directly to mapped memory — resync before any read.
       if (bmp.dibSection) _syncDibSection(bmp);
       if (bmp.canvas) {
@@ -1718,6 +1762,25 @@ function createHostImports(ctx) {
     }
     return { x: ox, y: oy };
   }
+  // Map a logical LENGTH (pen width, not a point) to device units via the
+  // DC's map-mode scale — no origin involved, just |vpExt/winExt|. Every
+  // vector-stroke primitive (LineTo, Arc, Rectangle/Ellipse/Polygon outline,
+  // PolyBezier(To), PolylineTo) used `dc.penWidth` directly as canvas
+  // `lineWidth` (CSS px) with no scaling at all — correct under the default
+  // MM_TEXT (winExt/vpExt both 1, ratio 1) but wrong under any other map
+  // mode. Comic Chat's MM_TWIPS panels (winExt=1440, vpExt=96 @96dpi) create
+  // pens with modest logical widths (e.g. 28 twips ≈ a ~2px outline) that
+  // rendered as a literal 28 CSS-pixel-thick stroke — one 27-segment closed
+  // balloon-outline PolyBezierTo painted almost the entire 153x153 panel
+  // solid black, leaving only the masked avatar figure visible through the
+  // gaps (gap G3: "backdrop renders as solid black except a narrow strip").
+  function _lpLenToDp(dc, len) {
+    const wex = dc.winExtX || 1;
+    const vex = dc.vpExtX != null ? dc.vpExtX : 1;
+    if (!wex || !vex) return Math.max(1, Math.abs(len));
+    const scaled = Math.abs((len * vex) / wex);
+    return Math.max(1, Math.round(scaled) || scaled || 1);
+  }
   function _dpToLp(dc, x, y) {
     const wex = dc.winExtX || 1;
     const wey = dc.winExtY || 1;
@@ -1823,9 +1886,22 @@ function createHostImports(ctx) {
     }
     const c = t.ctx;
     if (rgn.simpleRect) {
+      const r = rgn.simpleRect;
+      // TEMP cb.wine.treeDebug diagnostic (gap G4, emotion wheel clipping) —
+      // a narrow simpleRect clip on a small (<=300px) draw target usually
+      // means BeginPaint clipped to a STALE update rect (captured before the
+      // window's final size landed) rather than the live client rect.
+      if (globalThis._ccWineDbg && t.canvas && t.canvas.width <= 700
+          && (r.r - r.l) < (t.canvas.width - t.ox) && hwndForClip) {
+        if (!globalThis._ccClipRectN) globalThis._ccClipRectN = 0;
+        if (globalThis._ccClipRectN++ < 100) {
+          console.log('[wine-clip]', 'hwnd', (hwndForClip >>> 0).toString(16),
+            'clip', r.l, r.t, r.r, r.b, 'ox/oy', t.ox, t.oy,
+            'canvas', t.canvas.width, 'x', t.canvas.height);
+        }
+      }
       c.save();
       c.beginPath();
-      const r = rgn.simpleRect;
       c.rect(r.l + t.ox, r.t + t.oy, r.r - r.l, r.b - r.t);
       c.clip();
       try { drawFn(t); } finally { c.restore(); }
@@ -3254,6 +3330,11 @@ function createHostImports(ctx) {
           bottomUp,
           _syncedOnce: true,
           _lastSyncHash: initHash,
+          // A 1bpp DIB section must be flagged mono like CreateBitmap/
+          // CreateDIBitmap already do — otherwise gdi_bitblt's srcIsMono/
+          // dstIsMono checks (mono↔color expansion via the dest DC's
+          // text/bk color, mono-dest thresholding) silently never fire.
+          mono: bpp === 1,
         });
         if (dibN < 16) console.log('[wine-dib] done', (hBmp >>> 0).toString(16), w, 'x', h);
         return hBmp;
@@ -3415,10 +3496,12 @@ function createHostImports(ctx) {
         else if (obj.type === 'brush') { prev = dc.selectedBrush || 0x30010; dc.selectedBrush = hObj; dc.brushColor = obj.color; }
         else if (obj.type === 'bitmap') {
           prev = dc.selectedBitmap || 0x30007; dc.selectedBitmap = hObj;
-          if (!globalThis._ccSelBmpLog) globalThis._ccSelBmpLog = 0;
-          if (globalThis._ccSelBmpLog++ < 24) {
-            console.log('[wine-sel-bmp]', 'hdc', (hdc >>> 0).toString(16), 'bmp', (hObj >>> 0).toString(16),
-              obj.w, 'x', obj.h, obj.dibSection ? 'dib' : 'bmp');
+          if (globalThis._ccWineDbg) {
+            if (!globalThis._ccSelBmpLog) globalThis._ccSelBmpLog = 0;
+            if (globalThis._ccSelBmpLog++ < 400) {
+              console.log('[wine-sel-bmp]', 'hdc', (hdc >>> 0).toString(16), 'bmp', (hObj >>> 0).toString(16),
+                obj.w, 'x', obj.h, obj.dibSection ? 'dib' : 'bmp');
+            }
           }
         }
         else if (obj.type === 'font') { prev = dc.selectedFont || 0x3001d; dc.selectedFont = hObj; }
@@ -3482,6 +3565,16 @@ function createHostImports(ctx) {
       return 1 | (1 << 16);
     },
     gdi_draw_edge: (hdc, left, top, right, bottom, edge, grfFlags) => {
+     // TEMP cb.wine.treeDebug diagnostic (D-chrome round 2) — see the
+     // matching [wine-paintdc] log in _legacyGetDrawTarget: confirm whether
+     // draw_edge is even reached for the statusbar/toolbar's sunken border.
+     if (globalThis._ccWineDbg) {
+       const dbgHwnd = _hwndFromDC(hdc);
+       const dbgWin = dbgHwnd && ctx.renderer && ctx.renderer.windows[dbgHwnd];
+       if (dbgWin && /msctls_statusbar32|ToolbarWindow32/i.test(dbgWin.className || '')) {
+         console.log(`[wine-drawedge] cls=${dbgWin.className} hwnd=${_hex(dbgHwnd)} rect=${left},${top},${right},${bottom} edge=0x${(edge>>>0).toString(16)} flags=0x${(grfFlags>>>0).toString(16)}`);
+       }
+     }
      _drawWithClip(hdc, (t) => {
       const c = t.ctx;
       const ox = t.ox, oy = t.oy;
@@ -3531,6 +3624,12 @@ function createHostImports(ctx) {
     },
     gdi_fill_rect: (hdc, left, top, right, bottom, hbrush) => {
      const m = _mapRectLogical(hdc, left, top, right, bottom);
+     if (!globalThis._ccDrawLog) globalThis._ccDrawLog = 0;
+      const _ccPanelDc = _getDcState(hdc).selectedBitmap === 0x400017;
+     if ((globalThis._ccWineDbg && _ccPanelDc && globalThis._ccDrawLog++ < 400)) {
+       console.log('[wine-draw] FillRect', (hdc>>>0).toString(16), 'log', left, top, right, bottom,
+         'dev', Math.round(m.x), Math.round(m.y), Math.round(m.w), Math.round(m.h), 'brush', (hbrush>>>0).toString(16));
+     }
      if (m.w <= 0 || m.h <= 0) return 1;
      _drawWithClip(hdc, (t) => {
       const c = t.ctx;
@@ -3554,6 +3653,12 @@ function createHostImports(ctx) {
           5: 0xC0C0C0,   // COLOR_MENU
           6: 0xFFFFFF,   // COLOR_WINDOW
           7: 0x000000,   // COLOR_WINDOWFRAME
+          13: 0x808080,  // COLOR_APPWORKSPACE — matches erase_background's
+                          // sysColors table (#808080); missing here made the
+                          // toolbar's placeholder glyph fill resolve to the
+                          // `|| 0xC0C0C0` BTNFACE fallback, i.e. the exact
+                          // same color as the button face it's drawn on —
+                          // an invisible "glyph" (D-chrome round 2).
           14: 0x800000,  // COLOR_HIGHLIGHT (navy)
           15: 0xFFFFFF,  // COLOR_HIGHLIGHTTEXT
           16: 0xC0C0C0,  // COLOR_BTNFACE
@@ -3670,6 +3775,13 @@ function createHostImports(ctx) {
     gdi_rectangle: (hdc, left, top, right, bottom) => {
       const dc = _getDcState(hdc);
       const m = _mapRectLogical(hdc, left, top, right, bottom);
+      if (!globalThis._ccDrawLog) globalThis._ccDrawLog = 0;
+      const _ccPanelDc = _getDcState(hdc).selectedBitmap === 0x400017;
+      if ((globalThis._ccWineDbg && _ccPanelDc && globalThis._ccDrawLog++ < 400)) {
+        console.log('[wine-draw] Rectangle', (hdc>>>0).toString(16), 'log', left, top, right, bottom,
+          'dev', Math.round(m.x), Math.round(m.y), Math.round(m.w), Math.round(m.h),
+          'brush', (dc.brushColor>>>0).toString(16), 'pen', (dc.penColor>>>0).toString(16));
+      }
       if (m.w <= 0 || m.h <= 0) return 1;
       _drawWithClip(hdc, (t) => {
         const c = t.ctx;
@@ -3679,7 +3791,7 @@ function createHostImports(ctx) {
         c.fillRect(x, y, w, h);
         const pc = dc.penColor || 0;
         c.strokeStyle = `rgb(${pc & 0xFF},${(pc >> 8) & 0xFF},${(pc >> 16) & 0xFF})`;
-        c.lineWidth = dc.penWidth || 1;
+        c.lineWidth = _lpLenToDp(dc, dc.penWidth || 1);
         c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
       });
       return 1;
@@ -3687,6 +3799,24 @@ function createHostImports(ctx) {
     gdi_ellipse: (hdc, left, top, right, bottom) => {
       const dc = _getDcState(hdc);
       const m = _mapRectLogical(hdc, left, top, right, bottom);
+      if (!globalThis._ccDrawLog) globalThis._ccDrawLog = 0;
+      const _ccPanelDc = _getDcState(hdc).selectedBitmap === 0x400017;
+      if ((globalThis._ccWineDbg && _ccPanelDc && globalThis._ccDrawLog++ < 400)) {
+        console.log('[wine-draw] Ellipse', (hdc>>>0).toString(16), 'log', left, top, right, bottom,
+          'dev', Math.round(m.x), Math.round(m.y), Math.round(m.w), Math.round(m.h),
+          'brush', (dc.brushColor>>>0).toString(16), 'pen', (dc.penColor>>>0).toString(16));
+      }
+      // TEMP cb.wine.treeDebug diagnostic (gap G4, emotion wheel) — small
+      // ellipses (the bodycam bull's-eye circle, ~38x38) don't live on the
+      // 0x400017 comic-panel DC, so the block above never fires for them.
+      if (globalThis._ccWineDbg && Math.abs(m.w) <= 80 && Math.abs(m.h) <= 80) {
+        if (!globalThis._ccEllipseSmallN) globalThis._ccEllipseSmallN = 0;
+        if (globalThis._ccEllipseSmallN++ < 40) {
+          console.log('[wine-draw-small] Ellipse', 'hdc', (hdc >>> 0).toString(16),
+            'hwnd', (_hwndFromDC(hdc) >>> 0).toString(16), 'log', left, top, right, bottom,
+            'dev', Math.round(m.x), Math.round(m.y), Math.round(m.w), Math.round(m.h));
+        }
+      }
       if (m.w <= 0 || m.h <= 0) return 1;
       _drawWithClip(hdc, (t) => {
         const c = t.ctx;
@@ -3699,7 +3829,7 @@ function createHostImports(ctx) {
         c.fill();
         const pc = dc.penColor;
         c.strokeStyle = `rgb(${pc & 0xFF},${(pc >> 8) & 0xFF},${(pc >> 16) & 0xFF})`;
-        c.lineWidth = dc.penWidth;
+        c.lineWidth = _lpLenToDp(dc, dc.penWidth);
         c.stroke();
       });
       return 1;
@@ -3727,7 +3857,7 @@ function createHostImports(ctx) {
         c.fill();
         const pc = dc.penColor;
         c.strokeStyle = `rgb(${pc & 0xFF},${(pc >> 8) & 0xFF},${(pc >> 16) & 0xFF})`;
-        c.lineWidth = dc.penWidth;
+        c.lineWidth = _lpLenToDp(dc, dc.penWidth);
         c.stroke();
       });
       return 1;
@@ -3938,7 +4068,7 @@ function createHostImports(ctx) {
         const c = t.ctx;
         const pc = dc.penColor;
         c.strokeStyle = `rgb(${pc & 0xFF},${(pc >> 8) & 0xFF},${(pc >> 16) & 0xFF})`;
-        c.lineWidth = dc.penWidth;
+        c.lineWidth = _lpLenToDp(dc, dc.penWidth);
         c.beginPath();
         c.moveTo(t.ox + a.x + 0.5, t.oy + a.y + 0.5);
         c.lineTo(t.ox + b.x + 0.5, t.oy + b.y + 0.5);
@@ -3963,9 +4093,136 @@ function createHostImports(ctx) {
         c.ellipse(cx, cy, Math.abs(rx), Math.abs(ry), 0, startAngle, endAngle, true);
         const pc = dc.penColor;
         c.strokeStyle = `rgb(${pc & 0xFF},${(pc >> 8) & 0xFF},${(pc >> 16) & 0xFF})`;
-        c.lineWidth = dc.penWidth;
+        c.lineWidth = _lpLenToDp(dc, dc.penWidth);
         c.stroke();
       });
+      return 1;
+    },
+    // PolyBezierTo(hdc, lppt, cCount) — cCount must be a multiple of 3 (one
+    // cubic Bezier segment per 3 points), chained from the DC's CURRENT
+    // POSITION (no explicit start point in the array). Used by Comic Chat's
+    // CreateBalloonSpline (balloon.cpp DrawArc2 → PolyBezierTo) to approximate
+    // the cloud outline's rounded corners — unimplemented, this hard-crashed
+    // ("UNIMPLEMENTED API: PolyBezierTo" → WASM unreachable trap) the instant
+    // a second panel's balloon tried to paint.
+    gdi_poly_bezier_to: (hdc, pointsWA, nCount) => {
+      const dc = _getDcState(hdc);
+      const segs = Math.floor(nCount / 3);
+      if (!globalThis._ccDrawLog) globalThis._ccDrawLog = 0;
+      const _ccPanelDc = _getDcState(hdc).selectedBitmap === 0x400017;
+      if ((globalThis._ccWineDbg && _ccPanelDc && globalThis._ccDrawLog++ < 400)) {
+        console.log('[wine-draw] PolyBezierTo', (hdc>>>0).toString(16), 'n', nCount, 'segs', segs,
+          'from', dc.posX, dc.posY, 'pen', (dc.penColor>>>0).toString(16),
+          // DEBUG (temp, gap G3 diagnosis): the balloon outline's pen WIDTH is
+          // used verbatim as canvas lineWidth (device CSS px) below — CreatePen's
+          // nWidth is LOGICAL units (twips under Comic Chat's MM_TWIPS panel
+          // DCs), never run through the LP→DP scale the way every fill/stroke
+          // rect/point already is. A moderate logical width (tens of twips,
+          // intended as a ~1-4 device-px outline) would render as tens of CSS
+          // PIXELS thick — enough for a big looping balloon-outline stroke to
+          // blanket most of a 153x153 panel in solid black.
+          'penWidth', dc.penWidth);
+      }
+      if (segs < 1) return 1;
+      const dv = new DataView(ctx.getMemory());
+      const startX = dc.posX, startY = dc.posY;
+      _drawWithClip(hdc, (t) => {
+        const c = t.ctx;
+        const p0 = _mapPtLogical(hdc, startX, startY);
+        c.beginPath();
+        c.moveTo(t.ox + p0.x + 0.5, t.oy + p0.y + 0.5);
+        for (let s = 0; s < segs; s++) {
+          const base = pointsWA + s * 3 * 8;
+          const p1 = _mapPtLogical(hdc, dv.getInt32(base, true), dv.getInt32(base + 4, true));
+          const p2 = _mapPtLogical(hdc, dv.getInt32(base + 8, true), dv.getInt32(base + 12, true));
+          const p3 = _mapPtLogical(hdc, dv.getInt32(base + 16, true), dv.getInt32(base + 20, true));
+          c.bezierCurveTo(
+            t.ox + p1.x + 0.5, t.oy + p1.y + 0.5,
+            t.ox + p2.x + 0.5, t.oy + p2.y + 0.5,
+            t.ox + p3.x + 0.5, t.oy + p3.y + 0.5,
+          );
+        }
+        const pc = dc.penColor;
+        c.strokeStyle = `rgb(${pc & 0xFF},${(pc >> 8) & 0xFF},${(pc >> 16) & 0xFF})`;
+        c.lineWidth = _lpLenToDp(dc, dc.penWidth);
+        c.stroke();
+      });
+      // Win32: current position advances to the final endpoint.
+      const lastBase = pointsWA + (segs - 1) * 3 * 8 + 16;
+      dc.posX = dv.getInt32(lastBase, true);
+      dc.posY = dv.getInt32(lastBase + 4, true);
+      return 1;
+    },
+    // PolyBezier(hdc, lppt, cCount) — cCount = 1 + 3n; point[0] is the start
+    // (does NOT consult/modify the DC's current position), then n chained
+    // cubic segments.
+    gdi_poly_bezier: (hdc, pointsWA, nCount) => {
+      const dc = _getDcState(hdc);
+      const segs = Math.floor((nCount - 1) / 3);
+      if (!globalThis._ccDrawLog) globalThis._ccDrawLog = 0;
+      const _ccPanelDc = _getDcState(hdc).selectedBitmap === 0x400017;
+      if ((globalThis._ccWineDbg && _ccPanelDc && globalThis._ccDrawLog++ < 400)) {
+        console.log('[wine-draw] PolyBezier', (hdc>>>0).toString(16), 'n', nCount, 'segs', segs);
+      }
+      if (nCount < 4 || segs < 1) return 1;
+      const dv = new DataView(ctx.getMemory());
+      _drawWithClip(hdc, (t) => {
+        const c = t.ctx;
+        const p0 = _mapPtLogical(hdc, dv.getInt32(pointsWA, true), dv.getInt32(pointsWA + 4, true));
+        c.beginPath();
+        c.moveTo(t.ox + p0.x + 0.5, t.oy + p0.y + 0.5);
+        for (let s = 0; s < segs; s++) {
+          const base = pointsWA + (1 + s * 3) * 8;
+          const p1 = _mapPtLogical(hdc, dv.getInt32(base, true), dv.getInt32(base + 4, true));
+          const p2 = _mapPtLogical(hdc, dv.getInt32(base + 8, true), dv.getInt32(base + 12, true));
+          const p3 = _mapPtLogical(hdc, dv.getInt32(base + 16, true), dv.getInt32(base + 20, true));
+          c.bezierCurveTo(
+            t.ox + p1.x + 0.5, t.oy + p1.y + 0.5,
+            t.ox + p2.x + 0.5, t.oy + p2.y + 0.5,
+            t.ox + p3.x + 0.5, t.oy + p3.y + 0.5,
+          );
+        }
+        const pc = dc.penColor;
+        c.strokeStyle = `rgb(${pc & 0xFF},${(pc >> 8) & 0xFF},${(pc >> 16) & 0xFF})`;
+        c.lineWidth = _lpLenToDp(dc, dc.penWidth);
+        c.stroke();
+      });
+      return 1;
+    },
+    // PolylineTo(hdc, lppt, cCount) — like Polyline, but chains from the DC's
+    // current position instead of treating point[0] as the MoveTo target, and
+    // advances current position to the final point.
+    gdi_polyline_to: (hdc, pointsWA, nCount) => {
+      const dc = _getDcState(hdc);
+      if (!globalThis._ccDrawLog) globalThis._ccDrawLog = 0;
+      const _ccPanelDc = _getDcState(hdc).selectedBitmap === 0x400017;
+      if ((globalThis._ccWineDbg && _ccPanelDc && globalThis._ccDrawLog++ < 400)) {
+        console.log('[wine-draw] PolylineTo', (hdc>>>0).toString(16), 'n', nCount, 'from', dc.posX, dc.posY);
+      }
+      if (nCount < 1) return 1;
+      const dv = new DataView(ctx.getMemory());
+      const startX = dc.posX, startY = dc.posY;
+      _drawWithClip(hdc, (t) => {
+        const c = t.ctx;
+        const p0 = _mapPtLogical(hdc, startX, startY);
+        c.beginPath();
+        c.moveTo(t.ox + p0.x + 0.5, t.oy + p0.y + 0.5);
+        for (let i = 0; i < nCount; i++) {
+          const p = _mapPtLogical(
+            hdc,
+            dv.getInt32(pointsWA + i * 8, true),
+            dv.getInt32(pointsWA + i * 8 + 4, true),
+          );
+          c.lineTo(t.ox + p.x + 0.5, t.oy + p.y + 0.5);
+        }
+        const pc = dc.penColor;
+        c.strokeStyle = `rgb(${pc & 0xFF},${(pc >> 8) & 0xFF},${(pc >> 16) & 0xFF})`;
+        c.lineWidth = _lpLenToDp(dc, dc.penWidth);
+        c.stroke();
+      });
+      const lastBase = pointsWA + (nCount - 1) * 8;
+      dc.posX = dv.getInt32(lastBase, true);
+      dc.posY = dv.getInt32(lastBase + 4, true);
       return 1;
     },
     gdi_bitblt: (dstDC, dx, dy, w, bh, srcDC, sx, sy, rop) => {
@@ -4006,7 +4263,20 @@ function createHostImports(ctx) {
           dstDcState.winExtX,
           dstDcState.vpExtX,
           dstDcState.vpExtY,
+          "dst",
+          (dstDC >>> 0).toString(16),
+          "src",
+          (srcDC >>> 0).toString(16),
+          "rop",
+          "0x" + (rop >>> 0).toString(16),
         );
+      }
+      if (globalThis._ccWineDbg) {
+        if (!globalThis._bltDbgN) globalThis._bltDbgN = 0;
+        if (globalThis._bltDbgN++ < 200) {
+          console.log("[wine-blt2]", "dst", (dstDC >>> 0).toString(16), (_inDx | 0), (_inDy | 0), (_inW | 0), (_inH | 0),
+            "src", (srcDC >>> 0).toString(16), (sx | 0), (sy | 0), "rop", "0x" + (rop >>> 0).toString(16));
+        }
       }
       // Comic Chat panel blit — signal guest-main to skip the post-SAY sync
       // WM_PAINT (that path re-enters OnDraw and can burn 64k+ chunks at park).
@@ -4203,6 +4473,28 @@ function createHostImports(ctx) {
       // SRCCOPY: use getImageData/putImageData to ensure opaque copy (no alpha compositing)
       if (rop === SRCCOPY) {
         const imgData = srcTarget.ctx.getImageData(srcTarget.ox + sx, srcTarget.oy + sy, w, bh);
+        // DEBUG (temp, gap G3 diagnosis): Comic Chat's panel composite BitBlt
+        // (mode 6, memDC → window) is the last hop between the correctly-
+        // painted retained-panel memDC (verified via [wine-sdb-targetread])
+        // and the visible black panel. Sample the SOURCE readback right here
+        // (before any mono conversion) plus srcIsMono/dstIsMono, so a mono
+        // misdetection or a stale/empty srcTarget read is visible directly.
+        if (globalThis._ccWineDbg && _mm === 6) {
+          if (!globalThis._cbBltCopyLogN) globalThis._cbBltCopyLogN = 0;
+          if (globalThis._cbBltCopyLogN++ < 20) {
+            const pick = (px, py) => {
+              const di = (py * imgData.width + px) * 4;
+              return [imgData.data[di], imgData.data[di + 1], imgData.data[di + 2], imgData.data[di + 3]];
+            };
+            console.log('[wine-blt-copy]', 'src', (srcDC >>> 0).toString(16), 'wh', w, bh,
+              'srcIsMono', !!srcIsMono, 'dstIsMono', !!dstIsMono,
+              'corners(tl,mid,br)', JSON.stringify([
+                pick(0, 0),
+                pick(imgData.width >> 1, imgData.height >> 1),
+                pick(imgData.width - 1, imgData.height - 1),
+              ]));
+          }
+        }
         if (srcIsMono && !dstIsMono) {
           for (let i = 0; i < imgData.data.length; i += 4) {
             const isBit0 = (imgData.data[i] === monoFgR && imgData.data[i+1] === monoFgG && imgData.data[i+2] === monoFgB);
@@ -4227,6 +4519,31 @@ function createHostImports(ctx) {
         }
         _drawWithClip(dstDC, (t) => {
           _clippedPut(t.ctx, imgData, t.ox + dx, t.oy + dy);
+          // DEBUG (temp, gap G3 diagnosis): read back what actually landed on
+          // the WINDOW canvas right after _clippedPut, at the same corners
+          // [wine-blt-copy] sampled on the source side — pinpoints whether
+          // _clippedPut/the clip region is what turns the copy black.
+          if (globalThis._ccWineDbg && _mm === 6) {
+            if (!globalThis._cbBltAfterLogN) globalThis._cbBltAfterLogN = 0;
+            if (globalThis._cbBltAfterLogN++ < 20) {
+              try {
+                const rb = t.ctx.getImageData(t.ox + dx, t.oy + dy, Math.max(1, w), Math.max(1, bh));
+                const pick = (px, py) => {
+                  const di = (py * rb.width + px) * 4;
+                  return [rb.data[di], rb.data[di + 1], rb.data[di + 2], rb.data[di + 3]];
+                };
+                console.log('[wine-blt-after]', 'dst', (dstDC >>> 0).toString(16), 'wh', w, bh,
+                  'canvas', t.canvas ? `${t.canvas.width}x${t.canvas.height}` : 'none',
+                  'corners(tl,mid,br)', JSON.stringify([
+                    pick(0, 0),
+                    pick(rb.width >> 1, rb.height >> 1),
+                    pick(rb.width - 1, rb.height - 1),
+                  ]));
+              } catch (e) {
+                console.log('[wine-blt-after] FAILED', String(e));
+              }
+            }
+          }
         });
         presentDstWindow();
         return 1;
@@ -4695,6 +5012,17 @@ function createHostImports(ctx) {
     // lpDx of font_width per glyph; ignoring those left blank cells at ~half
     // proportional-space width and a gray unpainted right half.
     gdi_ext_text_out: (hdc, x, y, options, rectPtr, textPtr, nCount, isWide, lpDxPtr) => {
+      // TEMP cb.wine.treeDebug diagnostic (D-chrome round 2) — see
+      // [wine-drawedge]/[wine-paintdc]: confirm whether the statusbar's pane
+      // text ever reaches ExtTextOut at all (vs. the pane string staying
+      // empty because SB_SETTEXTA never landed).
+      if (globalThis._ccWineDbg) {
+        const dbgHwnd = _hwndFromDC(hdc);
+        const dbgWin = dbgHwnd && ctx.renderer && ctx.renderer.windows[dbgHwnd];
+        if (dbgWin && /msctls_statusbar32|ToolbarWindow32/i.test(dbgWin.className || '')) {
+          console.log(`[wine-texout] cls=${dbgWin.className} hwnd=${_hex(dbgHwnd)} xy=${x},${y} n=${nCount}`);
+        }
+      }
       const mem = new Uint8Array(ctx.getMemory());
       const dv = new DataView(ctx.getMemory());
       const chars = [];
@@ -4710,6 +5038,13 @@ function createHostImports(ctx) {
         }
       }
       const text = chars.join('');
+      if (!globalThis._ccDrawLog) globalThis._ccDrawLog = 0;
+      const _ccPanelDc = _getDcState(hdc).selectedBitmap === 0x400017;
+      if ((globalThis._ccWineDbg && _ccPanelDc && globalThis._ccDrawLog++ < 400)) {
+        const dcT = _getDcState(hdc);
+        console.log('[wine-draw] ExtTextOut', (hdc>>>0).toString(16), x, y, 'opts', options,
+          'text', JSON.stringify(text.slice(0, 40)), 'textColor', ((dcT.textColor|0)>>>0).toString(16));
+      }
       // Text-draw tally (cb.wine.treeDebug): a wedged app that keeps drawing
       // the same string is in a fit/measure loop, not laying out content.
       if (globalThis._ccTextTally) {
@@ -5172,7 +5507,17 @@ function createHostImports(ctx) {
           let r = 0, g = 0, b = 0;
           if (biBitCount === 1) {
             const bit = (mem[srcRow + (x >> 3)] >> (7 - (x & 7))) & 1;
-            const c = palette[bit] || (bit ? 0xFFFFFF : 0);
+            // `palette[bit] || fallback` is WRONG here: a legitimate black
+            // (0x000000) palette entry is numerically 0, which JS treats as
+            // falsy — so every bit=1 (black) pixel silently fell through to
+            // the "no entry" fallback of 0xFFFFFF (WHITE), flipping every
+            // black pixel of a 1bpp bitmap to white. Distinguish "no entry"
+            // from "entry is black" with an explicit undefined check (see
+            // Comic Chat's invisible avatar-preview figure, gap G3: tux.avb's
+            // drawing bitmap is exactly this — palette[0]=white,
+            // palette[1]=black, and every set bit rendered as white).
+            const pc1 = palette[bit];
+            const c = pc1 !== undefined ? pc1 : (bit ? 0xFFFFFF : 0);
             r = (c >> 16) & 0xFF; g = (c >> 8) & 0xFF; b = c & 0xFF;
           } else if (biBitCount === 4) {
             const nibble = (x & 1) ? (mem[srcRow + (x >> 1)] & 0xF) : ((mem[srcRow + (x >> 1)] >> 4) & 0xF);
@@ -5412,24 +5757,140 @@ function createHostImports(ctx) {
       // StretchDIBits: render DIB rectangle to DC, with optional scaling
       if (!globalThis._sdbCount) globalThis._sdbCount = 0;
       if (globalThis._sdbCount++ < 3) console.log(`StretchDIBits hdc=0x${hdc.toString(16)} dst=${wDst}x${hDst} src=${wSrc}x${hSrc}`);
-      // Comic Chat backdrop blit sometimes passes twip extents on a mem DC
-      // with no selected bitmap ("no draw target") or absurd device size —
-      // refuse both so Join/Say don't freeze the worker allocating 2k×4k.
-      const _adw = Math.abs(wDst | 0), _adh = Math.abs(hDst | 0);
+      // xDst/yDst/wDst/hDst are LOGICAL units (like every other GDI drawing
+      // call) — under Comic Chat's MM_TWIPS panel DCs that's twips, not
+      // pixels. This function used to treat them as device pixels directly,
+      // so a ~150px panel-sized backdrop blit arrived as e.g. 2554×6010 and
+      // tripped the "huge" bail below on every call — backdrop art never
+      // painted (CBWoodringNormal panels stayed the black canvas fill).
+      // Map through the same LP→DP the other GDI prims use (gdi_rectangle,
+      // gdi_line_to, gdi_bitblt's dst rect) before sizing/painting anything.
+      const dstMap = _mapRectLogical(hdc, xDst, yDst, xDst + wDst, yDst + hDst);
+      // Comic Chat backdrop/figure blit sometimes passes twip-scale extents
+      // (e.g. dst=2554x6010 for a src=167x393 bitmap — 2554/167≈15.3, the
+      // twips-per-pixel-at-96dpi ratio) on a DC whose tracked mapMode is
+      // still MM_TEXT/undefined — CreateCompatibleDC only snapshots the
+      // parent's mode at creation time (see gdi_create_compat_dc), so a
+      // SetMapMode(MM_TWIPS) the app issues afterward on a DIFFERENT handle
+      // referring to the same DC slot, or a mode we simply never observed,
+      // leaves _mapRectLogical treating these as identity device pixels.
+      // Same "huge → probably twips, ÷15" fallback gdi_bitblt already uses
+      // (see its "scale twips" branch) — without it the backdrop/figure
+      // draw is silently dropped and every panel stays the black canvas
+      // fill (no backdrop art, no character).
+      let _adw = Math.round(dstMap.w), _adh = Math.round(dstMap.h);
+      let _adx = dstMap.x, _ady = dstMap.y;
       if (_adw > 4096 || _adh > 4096) {
-        if (globalThis._sdbCount < 8) console.warn('StretchDIBits: skip huge', _adw, 'x', _adh);
-        return 0;
+        if (_adw < 65536 && _adh < 65536) {
+          const tw = Math.max(1, Math.round(_adw / 15));
+          const th = Math.max(1, Math.round(_adh / 15));
+          if (globalThis._sdbCount < 8) {
+            console.warn('StretchDIBits: scale twips', _adw, 'x', _adh, '->', tw, 'x', th);
+          }
+          _adx = Math.round(_adx / 15);
+          _ady = Math.round(_ady / 15);
+          _adw = tw;
+          _adh = th;
+        } else {
+          if (globalThis._sdbCount < 8) console.warn('StretchDIBits: skip huge', _adw, 'x', _adh, '(logical', wDst, 'x', hDst, ')');
+          return 0;
+        }
       }
       const t = _getDrawTarget(hdc, 0);
       if (!t) { if (globalThis._sdbCount < 5) console.warn('StretchDIBits: no draw target!'); return 0; }
+      // ROP constants (mirrors gdi_bitblt's set). Comic Chat's CDIB::Draw()
+      // composites avatar art with StretchDIBits(..., SRCAND) for the mask
+      // then StretchDIBits(..., SRCPAINT) for the artwork — the classic
+      // AND/PAINT masked-sprite technique. Ignoring rop here (as this used
+      // to) makes BOTH blits behave as SRCCOPY: the mask overwrites the
+      // background outright, then the artwork's own "transparent" area
+      // (solid black by AND/PAINT convention, since OR-ing with black is a
+      // no-op under the correct ROP) gets copied verbatim — producing solid
+      // black rectangles where the sprite should be.
+      const _ropVal = rop >>> 0;
+      const SDB_SRCCOPY    = 0x00CC0020;
+      const SDB_NOTSRCCOPY = 0x00330008;
+      const SDB_SRCAND     = 0x008800C6;
+      const SDB_SRCPAINT   = 0x00EE0086;
+      const SDB_SRCINVERT  = 0x00660046;
+      const SDB_BLACKNESS  = 0x00000042;
+      const SDB_WHITENESS  = 0x00FF0062;
+      const SDB_PATCOPY    = 0x00F00021;
+      const SDB_DSTINVERT  = 0x00550009;
+      if (globalThis._ccWineDbg) {
+        if (!globalThis._sdbDbgN) globalThis._sdbDbgN = 0;
+        if (globalThis._sdbDbgN++ < 400) {
+          console.log('[wine-sdb]', 'hdc', hdc.toString(16), 'hwnd', (_hwndFromDC(hdc) >>> 0).toString(16),
+            'dst', xDst, yDst, wDst, hDst,
+            'src', xSrc, ySrc, wSrc, hSrc, 'bpp', new DataView(ctx.getMemory()).getUint16(bmiWA + 14, true),
+            'rop', '0x' + _ropVal.toString(16),
+            // gap G2 diagnosis: the RAW logical dst above says nothing about
+            // where the pixels actually land — dump the LP→DP-mapped device
+            // rect (_adx/_ady/_adw/_adh, computed above from dstMap) plus the
+            // resolved draw-target canvas size/origin, so a call whose device
+            // rect ends up narrower/offset from what the logical args imply
+            // is visible directly in the log instead of inferred from pixels.
+            'device', _adx, _ady, _adw, _adh,
+            'target', t.canvas ? `${t.canvas.width}x${t.canvas.height}` : 'none', 'ox', t.ox, 'oy', t.oy);
+        }
+      }
+      // Source-less ROPs never read the DIB — short-circuit before decoding it.
+      if (_ropVal === SDB_WHITENESS || _ropVal === SDB_BLACKNESS || _ropVal === SDB_PATCOPY || _ropVal === SDB_DSTINVERT) {
+        const dstW0 = Math.abs(wDst), dstH0 = Math.abs(hDst);
+        if (dstW0 <= 0 || dstH0 <= 0) return 1;
+        try {
+          if (_ropVal === SDB_DSTINVERT) {
+            const imgData = t.ctx.getImageData(t.ox + xDst, t.oy + yDst, dstW0, dstH0);
+            for (let i = 0; i < imgData.data.length; i += 4) {
+              imgData.data[i] = ~imgData.data[i] & 0xFF;
+              imgData.data[i + 1] = ~imgData.data[i + 1] & 0xFF;
+              imgData.data[i + 2] = ~imgData.data[i + 2] & 0xFF;
+              imgData.data[i + 3] = 255;
+            }
+            _drawWithClip(hdc, (tt) => _clippedPut(tt.ctx, imgData, tt.ox + xDst, tt.oy + yDst));
+          } else {
+            let fr = 0, fg = 0, fb = 0;
+            if (_ropVal === SDB_WHITENESS) { fr = fg = fb = 255; }
+            else if (_ropVal === SDB_PATCOPY) {
+              const dcs = _getDcState(hdc);
+              const bc = dcs.brushColor || 0;
+              fr = bc & 0xFF; fg = (bc >> 8) & 0xFF; fb = (bc >> 16) & 0xFF;
+            }
+            _drawWithClip(hdc, (tt) => {
+              tt.ctx.fillStyle = `rgb(${fr},${fg},${fb})`;
+              tt.ctx.fillRect(tt.ox + xDst, tt.oy + yDst, dstW0, dstH0);
+            });
+          }
+        } catch (_) {}
+        return dstH0;
+      }
       const mem = new Uint8Array(ctx.getMemory());
       const dv = new DataView(ctx.getMemory());
       const biWidth = dv.getInt32(bmiWA + 4, true);
       const biHeight = dv.getInt32(bmiWA + 8, true);
       const biBitCount = dv.getUint16(bmiWA + 14, true);
       const biSize = dv.getUint32(bmiWA, true);
+      const biCompression = dv.getUint32(bmiWA + 16, true);
       const imgW = Math.abs(biWidth), imgH = Math.abs(biHeight);
       const topDown = biHeight < 0;
+      // DEBUG (temp, gap G2 diagnosis): Comic Chat's backdrop bitmaps are
+      // BI_RLE4 on disk; CDIB::Load calls ConvertToNonRLE() which should
+      // flip biCompression back to BI_RGB(0) and expand the bits in guest
+      // memory before this ever draws. If it's still nonzero here, the
+      // guest's RLE expansion never ran (or wrote back to a header we're
+      // not reading), and the raw compressed stream is being misread as
+      // packed pixel rows below.
+      if (globalThis._ccWineDbg && biBitCount === 4) {
+        if (!globalThis._sdbCompLogN) globalThis._sdbCompLogN = 0;
+        if (globalThis._sdbCompLogN++ < 20) {
+          const rowBytes4 = Math.ceil((imgW * 4) / 32) * 4;
+          const memEarly = new Uint8Array(ctx.getMemory());
+          const firstBytes = Array.from(memEarly.subarray(bitsWA, bitsWA + 32))
+            .map((b) => b.toString(16).padStart(2, '0')).join(' ');
+          console.log('[wine-sdb-comp]', 'imgW', imgW, 'imgH', imgH, 'biCompression', biCompression,
+            'rowBytes', rowBytes4, 'bitsWA', '0x' + bitsWA.toString(16), 'first32', firstBytes);
+        }
+      }
       // Read palette for indexed color
       const palette = [];
       if (biBitCount <= 8) {
@@ -5453,6 +5914,19 @@ function createHostImports(ctx) {
             const b = mem[palOff + i * 4], g = mem[palOff + i * 4 + 1], r = mem[palOff + i * 4 + 2];
             palette.push((r << 16) | (g << 8) | b);
           }
+        }
+      }
+      // DEBUG (temp, gap G3 diagnosis): backdrop art (4bpp BI_RLE4-turned-
+      // BI_RGB) renders as solid black except a narrow masked-figure strip.
+      // The G2 round confirmed biCompression/decode bytes look sane and the
+      // device rect fills the whole panel — dump the actual resolved
+      // palette + colorUse so a wrong palOff/table read (not the index
+      // bytes) is visible directly instead of inferred from screenshots.
+      if (globalThis._ccWineDbg && biBitCount === 4) {
+        if (!globalThis._sdbPalLogN) globalThis._sdbPalLogN = 0;
+        if (globalThis._sdbPalLogN++ < 20) {
+          console.log('[wine-sdb-pal]', 'colorUse', colorUse, 'biSize', biSize,
+            'palette', palette.slice(0, 16).map((c) => c.toString(16).padStart(6, '0')));
         }
       }
       // Decode source region from DIB into pixel buffer (wSrc × hSrc)
@@ -5483,7 +5957,15 @@ function createHostImports(ctx) {
           let r = 0, g = 0, b = 0;
           if (biBitCount === 1) {
             const bit = (mem[srcRow + (sx >> 3)] >> (7 - (sx & 7))) & 1;
-            const c = palette[bit] || (bit ? 0xFFFFFF : 0);
+            // See the matching comment in gdi_set_dib_bits above — `||` treats
+            // a legitimate black (0) palette entry as missing and substitutes
+            // white, flipping every black pixel of a 1bpp StretchDIBits source
+            // to white (Comic Chat gap G3: this is the path CDIB::Draw's
+            // masked-sprite blit rides — SRCAND on tux.avb's 167x393 1bpp
+            // drawing bitmap decoded 0 black pixels out of 65631 before this
+            // fix, even though the on-disk bits are ~39% set).
+            const pc1 = palette[bit];
+            const c = pc1 !== undefined ? pc1 : (bit ? 0xFFFFFF : 0);
             r = (c >> 16) & 0xFF; g = (c >> 8) & 0xFF; b = c & 0xFF;
           } else if (biBitCount === 4) {
             const nibble = (sx & 1) ? (mem[srcRow + (sx >> 1)] & 0xF) : ((mem[srcRow + (sx >> 1)] >> 4) & 0xF);
@@ -5506,45 +5988,219 @@ function createHostImports(ctx) {
           pixels[di] = r; pixels[di + 1] = g; pixels[di + 2] = b; pixels[di + 3] = 255;
         }
       }
+      if (globalThis._ccWineDbg && biBitCount === 1) {
+        if (!globalThis._sdbRawHistN) globalThis._sdbRawHistN = 0;
+        if (globalThis._sdbRawHistN++ < 20) {
+          let blackN = 0, whiteN = 0;
+          for (let i = 0; i < sw * sh; i++) { if (pixels[i * 4] < 32) blackN++; else whiteN++; }
+          const rawBytes = Array.from(mem.subarray(bitsWA, bitsWA + 32)).map((b) => b.toString(16).padStart(2, '0')).join(' ');
+          console.log('[wine-sdb-rawhist]', 'bits', '0x' + bitsWA.toString(16), 'imgW', imgW, 'imgH', imgH,
+            'src', sw + 'x' + sh, 'black/white', blackN, whiteN, 'first32', rawBytes);
+        }
+      }
+      // DEBUG (temp, gap G3 diagnosis): after decode, histogram the actual
+      // resolved RGB values for the backdrop's 4bpp draw — distinguishes
+      // "decode produced near-black RGB" (palette/index bug) from "decode
+      // produced real colors but they never reach the canvas" (compositing
+      // bug downstream of this point).
+      if (globalThis._ccWineDbg && biBitCount === 4) {
+        if (!globalThis._sdbRgbHistN) globalThis._sdbRgbHistN = 0;
+        if (globalThis._sdbRgbHistN++ < 20) {
+          let darkN = 0, n = sw * sh;
+          let sumR = 0, sumG = 0, sumB = 0;
+          const corners = [];
+          for (let i = 0; i < n; i++) {
+            const r = pixels[i * 4], g = pixels[i * 4 + 1], b = pixels[i * 4 + 2];
+            sumR += r; sumG += g; sumB += b;
+            if (r < 16 && g < 16 && b < 16) darkN++;
+          }
+          for (const [cx, cy] of [[0, 0], [sw >> 1, sh >> 1], [sw - 1, sh - 1]]) {
+            const di = (cy * sw + cx) * 4;
+            corners.push([pixels[di], pixels[di + 1], pixels[di + 2]]);
+          }
+          console.log('[wine-sdb-rgbhist]', 'src', sw + 'x' + sh, 'n', n, 'dark(<16,<16,<16)', darkN,
+            'avgRGB', (sumR / n).toFixed(1), (sumG / n).toFixed(1), (sumB / n).toFixed(1),
+            'corners(tl,mid,br)', JSON.stringify(corners));
+        }
+      }
       const _tDecode = _profOn ? performance.now() : 0;
       try {
-        if (typeof process !== 'undefined' && process.env && process.env.SDB_DEBUG && globalThis._sdbCount <= 12) console.log(`[sdb #${globalThis._sdbCount}] bmi=0x${bmiWA.toString(16)} bits=0x${bitsWA.toString(16)} biW=${biWidth} biH=${biHeight} bpp=${biBitCount} rowBytes=${rowBytes} src=(${xSrc},${ySrc} ${sw}x${sh}) dst=(${xDst},${yDst} ${wDst}x${hDst})`);
-        const dstW = Math.abs(wDst), dstH = Math.abs(hDst);
-        let drew = false;
-        const dcForClip = _getDcState(hdc);
-        if (!dcForClip.clipRgn && sw === dstW && sh === dstH && typeof t.ctx.putImageData === 'function') {
-          const cacheKey = `${sw}x${sh}`;
-          const imgMap = globalThis._sdbImageDataCache || (globalThis._sdbImageDataCache = new Map());
-          let imgData = imgMap.get(cacheKey);
-          if (!imgData) {
-            imgData = t.ctx.createImageData(sw, sh);
-            imgMap.set(cacheKey, imgData);
+        if (typeof process !== 'undefined' && process.env && process.env.SDB_DEBUG && globalThis._sdbCount <= 12) console.log(`[sdb #${globalThis._sdbCount}] bmi=0x${bmiWA.toString(16)} bits=0x${bitsWA.toString(16)} biW=${biWidth} biH=${biHeight} bpp=${biBitCount} rowBytes=${rowBytes} src=(${xSrc},${ySrc} ${sw}x${sh}) dst=(${xDst},${yDst} ${wDst}x${hDst}) → device(${dstMap.x},${dstMap.y} ${_adw}x${_adh}) rop=0x${_ropVal.toString(16)}`);
+        // dstW/dstH/xDst/yDst below use the LP→DP-mapped (twips-corrected)
+        // _adw/_adh/_adx/_ady, not the raw logical args — see the mapping
+        // above (a huge twips-scale dest rect must be corrected the SAME way
+        // for every ROP, not just the SRCCOPY fast path).
+        const dstW = _adw, dstH = _adh;
+        if (_ropVal === SDB_SRCCOPY) {
+          let drew = false;
+          const dcForClip = _getDcState(hdc);
+          if (!dcForClip.clipRgn && sw === dstW && sh === dstH && typeof t.ctx.putImageData === 'function') {
+            const cacheKey = `${sw}x${sh}`;
+            const imgMap = globalThis._sdbImageDataCache || (globalThis._sdbImageDataCache = new Map());
+            let imgData = imgMap.get(cacheKey);
+            if (!imgData) {
+              imgData = t.ctx.createImageData(sw, sh);
+              imgMap.set(cacheKey, imgData);
+            }
+            imgData.data.set(pixels.subarray(0, pixelBytes));
+            t.ctx.putImageData(imgData, t.ox + _adx, t.oy + _ady);
+            drew = true;
           }
-          imgData.data.set(pixels.subarray(0, pixelBytes));
-          t.ctx.putImageData(imgData, t.ox + xDst, t.oy + yDst);
-          drew = true;
-        }
-        if (!drew) {
-          const cacheKey = `${sw}x${sh}`;
-          const cacheMap = globalThis._sdbCanvasCache || (globalThis._sdbCanvasCache = new Map());
-          let cache = cacheMap.get(cacheKey);
-          if (!cache) {
-            const tmpCanvas = _createOffscreen(sw, sh);
-            cache = {
-              w: sw, h: sh,
-              canvas: tmpCanvas,
-              ctx: tmpCanvas.getContext('2d', { willReadFrequently: true }),
-              imgData: null,
-            };
-            cache.imgData = cache.ctx.createImageData(sw, sh);
-            cacheMap.set(cacheKey, cache);
+          if (!drew) {
+            const cacheKey = `${sw}x${sh}`;
+            const cacheMap = globalThis._sdbCanvasCache || (globalThis._sdbCanvasCache = new Map());
+            let cache = cacheMap.get(cacheKey);
+            if (!cache) {
+              const tmpCanvas = _createOffscreen(sw, sh);
+              cache = {
+                w: sw, h: sh,
+                canvas: tmpCanvas,
+                ctx: tmpCanvas.getContext('2d', { willReadFrequently: true }),
+                imgData: null,
+              };
+              cache.imgData = cache.ctx.createImageData(sw, sh);
+              cacheMap.set(cacheKey, cache);
+            }
+            const { canvas: tmpCanvas, ctx: tmpCtx, imgData } = cache;
+            imgData.data.set(pixels.subarray(0, pixelBytes));
+            tmpCtx.putImageData(imgData, 0, 0);
+            t.ctx.drawImage(tmpCanvas, 0, 0, sw, sh, t.ox + _adx, t.oy + _ady, dstW, dstH);
+            // DEBUG (temp, gap G3 diagnosis): read back what actually landed
+            // on the TARGET canvas after the scaled drawImage, at the same
+            // logical points the rgbhist log samples on the SOURCE side —
+            // isolates "drawImage drew nothing/black" from "source decode
+            // itself was already black".
+            if (globalThis._ccWineDbg && biBitCount === 4) {
+              if (!globalThis._sdbTargetReadN) globalThis._sdbTargetReadN = 0;
+              if (globalThis._sdbTargetReadN++ < 20) {
+                try {
+                  const rb = t.ctx.getImageData(t.ox + _adx, t.oy + _ady, Math.max(1, dstW), Math.max(1, dstH));
+                  const pick = (px, py) => {
+                    const di = (py * rb.width + px) * 4;
+                    return [rb.data[di], rb.data[di + 1], rb.data[di + 2], rb.data[di + 3]];
+                  };
+                  console.log('[wine-sdb-targetread]', 'dstWH', dstW, dstH, 'canvas', t.canvas ? `${t.canvas.width}x${t.canvas.height}` : 'none',
+                    'corners(tl,mid,br)', JSON.stringify([
+                      pick(0, 0),
+                      pick(rb.width >> 1, rb.height >> 1),
+                      pick(rb.width - 1, rb.height - 1),
+                    ]));
+                } catch (e) {
+                  console.log('[wine-sdb-targetread] FAILED', String(e));
+                }
+              }
+            }
           }
-          const { canvas: tmpCanvas, ctx: tmpCtx, imgData } = cache;
-          imgData.data.set(pixels.subarray(0, pixelBytes));
-          tmpCtx.putImageData(imgData, 0, 0);
-          t.ctx.drawImage(tmpCanvas, 0, 0, sw, sh, t.ox + xDst, t.oy + yDst, dstW, dstH);
+        } else {
+          // Complex ROP (SRCAND/SRCPAINT/SRCINVERT/NOTSRCCOPY/…): scale the
+          // decoded source pixels to dest size (if StretchDIBits is asked to
+          // resample), then combine with the current destination pixels per
+          // the ROP formula — same pixel math as gdi_bitblt's complex-ROP path.
+          let srcPixels;
+          if (sw === dstW && sh === dstH) {
+            srcPixels = pixels;
+          } else if (dstW > 0 && dstH > 0) {
+            // Reuse the SAME size-keyed canvas cache the SRCCOPY path uses for
+            // the source-sized scratch canvas — creating a fresh OffscreenCanvas
+            // (and especially a fresh 2D context) per call was measured at
+            // 20s+ for a single masked avatar-preview blit (167x393→39x93,
+            // SRCAND) once this path started actually running instead of being
+            // ignored. A second size-keyed cache holds the dest-sized (scaled)
+            // readback canvas.
+            const srcCacheKey = `${sw}x${sh}`;
+            const srcCacheMap = globalThis._sdbCanvasCache || (globalThis._sdbCanvasCache = new Map());
+            let srcCache = srcCacheMap.get(srcCacheKey);
+            if (!srcCache) {
+              const tmpCanvas = _createOffscreen(sw, sh);
+              srcCache = {
+                w: sw, h: sh,
+                canvas: tmpCanvas,
+                ctx: tmpCanvas.getContext('2d', { willReadFrequently: true }),
+                imgData: null,
+              };
+              srcCache.imgData = srcCache.ctx.createImageData(sw, sh);
+              srcCacheMap.set(srcCacheKey, srcCache);
+            }
+            srcCache.imgData.data.set(pixels.subarray(0, pixelBytes));
+            srcCache.ctx.putImageData(srcCache.imgData, 0, 0);
+
+            const dstCacheKey = `${dstW}x${dstH}`;
+            const dstCacheMap = globalThis._sdbScaledCanvasCache || (globalThis._sdbScaledCanvasCache = new Map());
+            let dstCache = dstCacheMap.get(dstCacheKey);
+            if (!dstCache) {
+              const tmpDst = _createOffscreen(dstW, dstH);
+              dstCache = { canvas: tmpDst, ctx: tmpDst.getContext('2d', { willReadFrequently: true }) };
+              dstCacheMap.set(dstCacheKey, dstCache);
+            }
+            dstCache.ctx.clearRect(0, 0, dstW, dstH);
+            dstCache.ctx.drawImage(srcCache.canvas, 0, 0, sw, sh, 0, 0, dstW, dstH);
+            srcPixels = dstCache.ctx.getImageData(0, 0, dstW, dstH).data;
+          }
+          if (srcPixels && dstW > 0 && dstH > 0) {
+            // Clamp against the dest canvas bounds so getImageData can't throw.
+            let cx = _adx, cy = _ady, cw = dstW, ch = dstH, sxOff = 0, syOff = 0;
+            const cw0 = t.canvas.width, ch0 = t.canvas.height;
+            let eX = t.ox + cx, eY = t.oy + cy;
+            if (eX < 0) { sxOff -= eX; cw += eX; cx -= eX; eX = 0; }
+            if (eY < 0) { syOff -= eY; ch += eY; cy -= eY; eY = 0; }
+            if (eX + cw > cw0) cw = cw0 - eX;
+            if (eY + ch > ch0) ch = ch0 - eY;
+            if (cw > 0 && ch > 0) {
+              const dstData = t.ctx.getImageData(t.ox + cx, t.oy + cy, cw, ch);
+              for (let row = 0; row < ch; row++) {
+                for (let col = 0; col < cw; col++) {
+                  const srcIdx = ((row + syOff) * dstW + (col + sxOff)) * 4;
+                  const di = (row * cw + col) * 4;
+                  const sr = srcPixels[srcIdx], sg = srcPixels[srcIdx + 1], sb = srcPixels[srcIdx + 2];
+                  const dr0 = dstData.data[di], dg0 = dstData.data[di + 1], db0 = dstData.data[di + 2];
+                  let dr, dg, db;
+                  switch (_ropVal) {
+                    case SDB_NOTSRCCOPY: dr = ~sr & 0xFF; dg = ~sg & 0xFF; db = ~sb & 0xFF; break;
+                    case SDB_SRCAND:     dr = dr0 & sr; dg = dg0 & sg; db = db0 & sb; break;
+                    case SDB_SRCPAINT:   dr = dr0 | sr; dg = dg0 | sg; db = db0 | sb; break;
+                    case SDB_SRCINVERT:  dr = dr0 ^ sr; dg = dg0 ^ sg; db = db0 ^ sb; break;
+                    case 0x00220326: dr = dr0 & (~sr & 0xFF); dg = dg0 & (~sg & 0xFF); db = db0 & (~sb & 0xFF); break; // DSna: dst & ~src
+                    case 0x00440328: dr = (~dr0 & 0xFF) & sr; dg = (~dg0 & 0xFF) & sg; db = (~db0 & 0xFF) & sb; break; // SRCERASE/SDna: ~dst & src
+                    case 0x001100A6: dr = ~(dr0 | sr) & 0xFF; dg = ~(dg0 | sg) & 0xFF; db = ~(db0 | sb) & 0xFF; break; // NOTSRCERASE
+                    case 0x00BB0226: dr = dr0 | (~sr & 0xFF); dg = dg0 | (~sg & 0xFF); db = db0 | (~sb & 0xFF); break; // MERGEPAINT
+                    default: dr = sr; dg = sg; db = sb; break;
+                  }
+                  dstData.data[di] = dr; dstData.data[di + 1] = dg; dstData.data[di + 2] = db;
+                  dstData.data[di + 3] = 255;
+                }
+              }
+              if (globalThis._ccWineDbg) {
+                if (!globalThis._sdbHistN) globalThis._sdbHistN = 0;
+                if (globalThis._sdbHistN++ < 20) {
+                  let blackSrc = 0, whiteSrc = 0, otherSrc = 0, blackDst = 0, whiteDst = 0, otherDst = 0;
+                  for (let row = 0; row < ch; row++) {
+                    for (let col = 0; col < cw; col++) {
+                      const srcIdx = ((row + syOff) * dstW + (col + sxOff)) * 4;
+                      const di = (row * cw + col) * 4;
+                      const sv = srcPixels[srcIdx];
+                      if (sv < 32) blackSrc++; else if (sv > 223) whiteSrc++; else otherSrc++;
+                      const dv = dstData.data[di];
+                      if (dv < 32) blackDst++; else if (dv > 223) whiteDst++; else otherDst++;
+                    }
+                  }
+                  console.log('[wine-sdb-hist]', 'rop', '0x' + _ropVal.toString(16), cw + 'x' + ch,
+                    'src(black/white/other)', blackSrc, whiteSrc, otherSrc,
+                    'dst-after(black/white/other)', blackDst, whiteDst, otherDst);
+                }
+              }
+              _drawWithClip(hdc, (tt) => _clippedPut(tt.ctx, dstData, tt.ox + cx, tt.oy + cy));
+            }
+          }
         }
-      } catch (e) { if (typeof process !== 'undefined' && process.env && process.env.SDB_DEBUG) console.log('[sdb] err', e.message); }
+      } catch (e) {
+        if (typeof process !== 'undefined' && process.env && process.env.SDB_DEBUG) console.log('[sdb] err', e.message);
+        // The complex-ROP branch above can throw (e.g. getImageData on an
+        // unexpected canvas state) and this used to be silently swallowed
+        // in-browser (process.env never exists there) — the exact kind of
+        // "second call vanished" mystery this app's masked-sprite compositing
+        // hit. Always surface it under the same debug flag as [wine-sdb].
+        if (globalThis._ccWineDbg) console.error('[wine-sdb-err]', 'rop', '0x' + _ropVal.toString(16), e && e.message ? e.message : e);
+      }
       if (_profOn) {
         const tEnd = performance.now();
         const dtDecode = _tDecode - _t0;
@@ -5621,7 +6277,9 @@ function createHostImports(ctx) {
               let r = 0, g = 0, b = 0;
               if (biBitCount === 1) {
                 const bit = (mem[rowOff + (x >> 3)] >> (7 - (x & 7))) & 1;
-                const c = palette[bit] || (bit ? 0xFFFFFF : 0);
+                // Same black-palette-entry-treated-as-missing bug as above.
+                const pc1 = palette[bit];
+                const c = pc1 !== undefined ? pc1 : (bit ? 0xFFFFFF : 0);
                 r = (c >> 16) & 0xFF; g = (c >> 8) & 0xFF; b = c & 0xFF;
               } else if (biBitCount === 4) {
                 const nib = (x & 1) ? (mem[rowOff + (x >> 1)] & 0xF) : ((mem[rowOff + (x >> 1)] >> 4) & 0xF);
@@ -5850,6 +6508,12 @@ function createHostImports(ctx) {
       ([dc,x,y], r) => `LineTo(${hex(dc)} ${x},${y}) → ${r}`);
     if (host.gdi_arc) wrap('gdi_arc', host.gdi_arc,
       ([dc,l,t,r2,b], r) => `Arc(${hex(dc)} (${l},${t})-(${r2},${b})) → ${r}`);
+    if (host.gdi_poly_bezier_to) wrap('gdi_poly_bezier_to', host.gdi_poly_bezier_to,
+      ([dc,pts,n], r) => `PolyBezierTo(${hex(dc)} pts=${hex(pts)} n=${n}) → ${r}`);
+    if (host.gdi_poly_bezier) wrap('gdi_poly_bezier', host.gdi_poly_bezier,
+      ([dc,pts,n], r) => `PolyBezier(${hex(dc)} pts=${hex(pts)} n=${n}) → ${r}`);
+    if (host.gdi_polyline_to) wrap('gdi_polyline_to', host.gdi_polyline_to,
+      ([dc,pts,n], r) => `PolylineTo(${hex(dc)} pts=${hex(pts)} n=${n}) → ${r}`);
     if (host.gdi_set_pixel) wrap('gdi_set_pixel', host.gdi_set_pixel,
       ([dc,x,y,c], r) => `SetPixel(${hex(dc)} ${x},${y} color=${hex(c)}) → ${hex(r)}`);
     if (host.gdi_set_text_color) wrap('gdi_set_text_color', host.gdi_set_text_color,

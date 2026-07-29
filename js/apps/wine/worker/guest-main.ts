@@ -353,6 +353,27 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           // After idiv → [ebp-0x1c] = maxLines. <=0 → starts[maxLines-1] OOB.
           if (eip >= splitMaxLinesStore && eip < splitStore) {
             const maxLines = dvEarly.getInt32(ebpUse - 0x1c, true);
+            // cb.wine.treeDebug: tally SplitHeight visits by (eip,maxLines) —
+            // a "never fixed" hot pair here means the panel retry loop is
+            // stuck recomputing the SAME failing split forever (see
+            // panel.cpp AddLine's "discard panel, StartNewPanel, recurse").
+            if ((globalThis as { _ccWineDbg?: boolean })._ccWineDbg) {
+              const g = globalThis as unknown as { _ccSplitTally?: Map<string, number> };
+              g._ccSplitTally ??= new Map();
+              const k = `${eip.toString(16)} maxLines=${maxLines} ebp=${ebpUse.toString(16)}`;
+              const n = (g._ccSplitTally.get(k) || 0) + 1;
+              g._ccSplitTally.set(k, n);
+              const total = [...g._ccSplitTally.values()].reduce((a, b) => a + b, 0);
+              if (total === 1 || total % 200 === 0) {
+                console.log(
+                  "[wine-splithit]",
+                  total,
+                  JSON.stringify(
+                    [...g._ccSplitTally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6),
+                  ),
+                );
+              }
+            }
             if (maxLines <= 0) {
               ex.set_eip(splitRetNull);
               if (strncpyClampLogs++ < 16) {
@@ -985,6 +1006,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   const cdbg = (...args: unknown[]): void => {
     if (cursorDebug) console.log("[wine-cursor:worker]", ...args);
   };
+
+  // Comic Chat winsock flags — ALSO ride BootMessage (settings.ts
+  // wineSockDebug/wineComicFakeJoin), same as cursorDebug above. A dedicated
+  // Worker has no `globalThis.localStorage` (only Window does), so a direct
+  // read inside this module always misses and silently falls back — that bug
+  // meant comicFakeJoin was permanently stuck at its "true" default no matter
+  // what localStorage["cb.wine.comicFakeJoin"] said, so the real-JOIN path
+  // was never actually exercised by a flag flip. Set from msg in bootGuest.
+  let sockDebugFlag = false;
+  let comicFakeJoinFlag = true;
   const qDepth = (): number => exports()?.get_post_queue_count?.() ?? -1;
 
   function postCursor(name: string): void {
@@ -1200,15 +1231,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       return sockClient.connect(fd, host, port);
     };
 
-    const sockDbg = (): boolean => {
-      try {
-        const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } })
-          .localStorage;
-        return ls?.getItem("cb.wine.sockDebug") === "1";
-      } catch {
-        return false;
-      }
-    };
+    // Worker has no `localStorage` — sockDebugFlag rides BootMessage (set in
+    // bootGuest from settings.ts wineSockDebug on the main thread).
+    const sockDbg = (): boolean => sockDebugFlag;
 
     im.host.sock_send = (fd: number, bufWa: number, len: number): number => {
       if (!sockClient) return SOCKET_ERROR;
@@ -1238,19 +1263,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           // while the Buzz proxy had never seen a JOIN from it — every real
           // PRIVMSG fanned out to "delivered 0" and the comic page could only
           // show the title panel. Go To is pressed for real now (see host.js)
-          // and the app opens the room, but its own join path still asserts
-          // out (winocc.cpp:290) before it sends JOIN — so the synthetic
-          // handshake stays on by default and populates the room. Set
-          // localStorage["cb.wine.comicFakeJoin"]="0" to watch the real path.
-          const fakeJoin = (() => {
-            try {
-              const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } })
-                .localStorage;
-              return ls?.getItem("cb.wine.comicFakeJoin") !== "0";
-            } catch {
-              return true;
-            }
-          })();
+          // and AddToMembersList's PE ret-patch is reverted (see
+          // vendor/wine-demos/comic-chat/README.md), so the guest's own JOIN
+          // path can run. comicFakeJoinFlag rides BootMessage (worker has no
+          // localStorage — see the comment by its declaration above); default
+          // true unless settings.ts wineComicFakeJoin() reads "0".
+          const fakeJoin = comicFakeJoinFlag;
           comicCookedSayArmed = fakeJoin;
           comicCookedSayFd = joinFd;
           // Soft-hold often drops Buzz's real 322 before Chat Room List inserts
@@ -1941,7 +1959,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
       post({ type: "status", text: "Loading runtime…" });
       ws.importScripts(
-        ...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-209`),
+        ...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-241`),
       );
 
       const W = WineAssembly;
@@ -1957,7 +1975,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Bump when WAT patches must invalidate the session-cached module.
         // Also cache-bust each src/*.wat fetch — the page SW can otherwise
         // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-209";
+        const sourceVersion = "pc-comic-chat-241";
         const loadSource = (f: string): Promise<string> =>
           fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
@@ -2068,6 +2086,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       if (msg.treeDebug) w.armWindowTreeDump?.();
       cursorDebug = !!msg.cursorDebug;
       cdbg("cursor debug ON (worker runner)");
+      sockDebugFlag = !!msg.sockDebug;
+      comicFakeJoinFlag = msg.comicFakeJoin !== false;
       // Upstream narrates every run slice to a #log element (shimmed to null
       // here, but skip the work) — keep only the crash/error line, the
       // failure reason we surface if the program dies before showing a window.

@@ -258,6 +258,19 @@
                     (i32.eq (i32.or (i32.load8_u offset=8 (local.get $name_w)) (i32.const 0x20))
                             (i32.const 0x74))))
               (then (local.set $detected_class (i32.const 19))))
+            ;; "ToolbarWindow32" → class 20 (Toolbar). MFC's CToolBar::CreateEx
+            ;; creates one with CreateWindowEx then subclasses it (like
+            ;; CStatusBar/CListCtrl above), so a plain SendMessage would land
+            ;; in AfxWndProc and never reach the WAT button state — see
+            ;; $toolbar_wndproc. Loose 8-byte prefix match ("toolbarw"), same
+            ;; convention as the SysListView32 check above. LE dwords:
+            ;; "tool"=0x6c6f6f74, "barw"=0x77726162.
+            (if (i32.and
+                  (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
+                          (i32.const 0x6c6f6f74))
+                  (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
+                          (i32.const 0x77726162)))
+              (then (local.set $detected_class (i32.const 20))))
             ;; "listbox\0" — LE dwords: "list"=0x7473696c, "box\0" = u32 0x00786f62.
             (if (i32.and
                   (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
@@ -1661,6 +1674,20 @@
               (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
             (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
             (return)))))
+    ;; Toolbar TB_* (0x0400-0x04FF — overlaps SB_*'s numeric range, but the
+    ;; class check disambiguates exactly like the block above) reach the
+    ;; control the same way: an MFC CToolBar subclasses ToolbarWindow32, so
+    ;; any TB_ query an app routes through DefWindowProc lands here — see
+    ;; $toolbar_wndproc.
+    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x0400))
+                 (i32.le_u (local.get $arg1) (i32.const 0x04FF)))
+      (then
+        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 20))
+          (then
+            (global.set $eax (call $toolbar_wndproc
+              (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
+            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+            (return)))))
     ;; WM_CLOSE (0x10): default close destroys the target. Only closing the
     ;; main window should end the message loop; modeless dialogs are ordinary
     ;; owned windows and closing them must not terminate the app.
@@ -1840,6 +1867,21 @@
         (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 19))
           (then
             (global.set $eax (call $statusbar_wndproc
+              (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
+            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+            (return)))))
+    ;; Intercept Toolbar TB_* (0x0400-0x04FF — the numeric range overlaps
+    ;; SB_*, LVM_* etc.; the class check below is what disambiguates, exactly
+    ;; like the StatusBar block above) for ToolbarWindow32 (class 20) — MFC's
+    ;; CToolBar subclasses its control the same way CStatusBar/CListCtrl do,
+    ;; so a plain SendMessage would land in AfxWndProc and never reach the
+    ;; WAT button state.
+    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x0400))
+                 (i32.le_u (local.get $arg1) (i32.const 0x04FF)))
+      (then
+        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 20))
+          (then
+            (global.set $eax (call $toolbar_wndproc
               (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
             (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
             (return)))))

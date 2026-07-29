@@ -402,7 +402,15 @@ export function createWs2Api(deps: Ws2Deps): Ws2Api {
         view.setUint32(bufWa + 24, bufGuest + 32, true); // ai_addr
         view.setUint32(bufWa + 28, 0, true); // ai_next
         writeSockaddr(bufWa + 32, sAddr, port);
-        writeCstr(bufWa + 48, node || "localhost");
+        // ai_canonname lands at +48 in the static 256-byte addrinfo buffer
+        // (winsock_addrinfo, 09a6-handlers-crt.wat) — cap like writeHostent's
+        // name field so a long guest-supplied node string can't overrun it.
+        {
+          const canonBytes = new TextEncoder().encode(node || "localhost").subarray(0, 200);
+          const mem = u8();
+          mem.set(canonBytes, bufWa + 48);
+          mem[bufWa + 48 + canonBytes.length] = 0;
+        }
         view.setUint32(a2, bufGuest, true); // *res
         return 0;
       }

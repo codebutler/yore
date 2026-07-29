@@ -127,6 +127,27 @@ interface Renderer {
     hwnd: number;
   } | null;
   repaint(): void;
+  /** The renderer's own composite target. compose() retargets this per view. */
+  ctx?: OffscreenCanvasRenderingContext2D;
+  /** Blits child windows that own their surface (Button / TreeView / ListView)
+   *  onto `ctx`, mapping guest-screen coords through `transform`. The vendored
+   *  _repaintOnce calls this after each window's back-canvas; compose() replaces
+   *  _repaintOnce, so it must call it too or those controls never reach screen. */
+  _compositeChildSurfaces?(
+    parent: GuestWin,
+    transform?: {
+      srcX: number;
+      srcY: number;
+      srcW: number;
+      srcH: number;
+      dstX: number;
+      dstY: number;
+      dstW: number;
+      dstH: number;
+    },
+  ): void;
+  /** Guest-screen origin of a window (walks the parent chain for children). */
+  _windowOriginForComposite?(win: GuestWin): { x: number; y: number };
   invalidate(hwnd: number): void;
   handleMouseDown(x: number, y: number, button: number, opts?: { doubleClick?: boolean }): void;
   handleMouseMove(x: number, y: number): void;
@@ -835,6 +856,36 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             crop.w,
             crop.h,
           );
+        }
+      }
+
+      // Child controls that own their surface (Button — incl. radios and
+      // group-box frames — plus TreeView and ListView) do NOT paint into the
+      // parent's back-canvas: the renderer keeps a separate canvas per control
+      // so a parent repaint can't erase them, and its own _repaintOnce blits
+      // them afterwards via _compositeChildSurfaces. compose() replaces
+      // _repaintOnce wholesale, so without this call every such control is
+      // silently missing on screen (a PuTTY config dialog renders its labels,
+      // edits and listbox but loses the category tree, both radio groups and
+      // every push button). The renderer draws into its own `ctx`, so point it
+      // at this view and describe the crop as a 1:1 guest-screen → view map.
+      if (r._compositeChildSurfaces) {
+        const origin = r._windowOriginForComposite?.(win) ?? { x: win.x, y: win.y };
+        const prevCtx = r.ctx;
+        r.ctx = view.ctx;
+        try {
+          r._compositeChildSurfaces(win, {
+            srcX: (origin.x | 0) + crop.x,
+            srcY: (origin.y | 0) + crop.y,
+            srcW: crop.w,
+            srcH: crop.h,
+            dstX: 0,
+            dstY: 0,
+            dstW: crop.w,
+            dstH: crop.h,
+          });
+        } finally {
+          r.ctx = prevCtx;
         }
       }
     }

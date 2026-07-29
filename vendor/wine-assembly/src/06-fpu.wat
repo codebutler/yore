@@ -55,6 +55,10 @@
       (i32.shl (i32.const 1) (call $fpu_tag_phys
         (i32.add (global.get $fpu_top) (local.get $i)))))))
   (func $fpu_mark_empty (param $i i32)
+    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
+      (i32.xor (i32.const 0xFF)
+        (i32.shl (i32.const 1) (call $fpu_tag_phys
+          (i32.add (global.get $fpu_top) (local.get $i)))))))
     (global.set $fpu_tag (i32.and (global.get $fpu_tag)
       (i32.xor (i32.const 0xFF)
         (i32.shl (i32.const 1) (call $fpu_tag_phys
@@ -63,6 +67,47 @@
     (i32.and (i32.shr_u (global.get $fpu_tag)
       (call $fpu_tag_phys (i32.add (global.get $fpu_top) (local.get $i))))
       (i32.const 1)))
+
+  (func $fpu_raw_clear (param $i i32)
+    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
+      (i32.xor (i32.const 0xFF)
+        (i32.shl (i32.const 1) (call $fpu_tag_phys
+          (i32.add (global.get $fpu_top) (local.get $i))))))))
+
+  (func $fpu_raw_valid (param $i i32) (result i32)
+    (i32.and (i32.shr_u (global.get $fpu_raw_tag)
+      (call $fpu_tag_phys (i32.add (global.get $fpu_top) (local.get $i))))
+      (i32.const 1)))
+
+  (func $fpu_raw_get_phys (param $p i32) (result i64)
+    (local $v i64)
+    (local.set $v (global.get $fpu_raw7))
+    (if (i32.eq (local.get $p) (i32.const 0)) (then (local.set $v (global.get $fpu_raw0))))
+    (if (i32.eq (local.get $p) (i32.const 1)) (then (local.set $v (global.get $fpu_raw1))))
+    (if (i32.eq (local.get $p) (i32.const 2)) (then (local.set $v (global.get $fpu_raw2))))
+    (if (i32.eq (local.get $p) (i32.const 3)) (then (local.set $v (global.get $fpu_raw3))))
+    (if (i32.eq (local.get $p) (i32.const 4)) (then (local.set $v (global.get $fpu_raw4))))
+    (if (i32.eq (local.get $p) (i32.const 5)) (then (local.set $v (global.get $fpu_raw5))))
+    (if (i32.eq (local.get $p) (i32.const 6)) (then (local.set $v (global.get $fpu_raw6))))
+    (local.get $v))
+
+  (func $fpu_raw_get (param $i i32) (result i64)
+    (call $fpu_raw_get_phys
+      (call $fpu_tag_phys (i32.add (global.get $fpu_top) (local.get $i)))))
+
+  (func $fpu_raw_set (param $i i32) (param $v i64)
+    (local $p i32)
+    (local.set $p (call $fpu_tag_phys (i32.add (global.get $fpu_top) (local.get $i))))
+    (if (i32.eq (local.get $p) (i32.const 0)) (then (global.set $fpu_raw0 (local.get $v))))
+    (if (i32.eq (local.get $p) (i32.const 1)) (then (global.set $fpu_raw1 (local.get $v))))
+    (if (i32.eq (local.get $p) (i32.const 2)) (then (global.set $fpu_raw2 (local.get $v))))
+    (if (i32.eq (local.get $p) (i32.const 3)) (then (global.set $fpu_raw3 (local.get $v))))
+    (if (i32.eq (local.get $p) (i32.const 4)) (then (global.set $fpu_raw4 (local.get $v))))
+    (if (i32.eq (local.get $p) (i32.const 5)) (then (global.set $fpu_raw5 (local.get $v))))
+    (if (i32.eq (local.get $p) (i32.const 6)) (then (global.set $fpu_raw6 (local.get $v))))
+    (if (i32.eq (local.get $p) (i32.const 7)) (then (global.set $fpu_raw7 (local.get $v))))
+    (global.set $fpu_raw_tag
+      (i32.or (global.get $fpu_raw_tag) (i32.shl (i32.const 1) (local.get $p)))))
 
   ;; Set status-word exception flags. Bits: IE=1, DE=2, ZE=4, OE=8, UE=16, PE=32,
   ;; SF=64 (stack fault, paired with IE), ES=128 (error summary).
@@ -75,6 +120,7 @@
       (i32.shl (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)) (i32.const 3)))))
 
   (func $fpu_set (param $i i32) (param $v f64)
+    (call $fpu_raw_clear (local.get $i))
     (f64.store (i32.add (i32.const 0x200)
       (i32.shl (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)) (i32.const 3)))
       (local.get $v))
@@ -279,6 +325,7 @@
     (local.set $sw (i32.and (i32.load (i32.add (local.get $w) (i32.const 4))) (i32.const 0xFFFF)))
     (global.set $fpu_top (i32.and (i32.shr_u (local.get $sw) (i32.const 11)) (i32.const 7)))
     (global.set $fpu_sw (i32.and (local.get $sw) (i32.const 0xC7FF)))
+    (global.set $fpu_raw_tag (i32.const 0))
     (call $fpu_unpack_tag_word
       (i32.and (i32.load (i32.add (local.get $w) (i32.const 8))) (i32.const 0xFFFF))))
 
@@ -299,6 +346,7 @@
 
   (func $fpu_load_regs (param $addr i32)
     (local $i i32) (local $base i32) (local $slot i32)
+    (global.set $fpu_raw_tag (i32.const 0))
     (local.set $base (call $g2w (local.get $addr)))
     (block $done (loop $lp
       (br_if $done (i32.ge_u (local.get $i) (i32.const 8)))
@@ -359,7 +407,7 @@
     (i32.store8 (i32.add (local.get $w) (i32.const 9)) (local.get $sign)))
 
   (func $fpu_exec_mem (param $group i32) (param $reg i32) (param $addr i32)
-    (local $val f64)
+    (local $val f64) (local $raw i64)
     ;; Group 0 (D8) / Group 4 (DC): arithmetic with float32/float64
     (if (i32.or (i32.eq (local.get $group) (i32.const 0)) (i32.eq (local.get $group) (i32.const 4)))
       (then
@@ -427,6 +475,7 @@
                 ;; Post-FNSAVE: reinit to power-on state (matches real x87).
                 (global.set $fpu_top (i32.const 0)) (global.set $fpu_cw (i32.const 0x037F))
                 (global.set $fpu_sw (i32.const 0)) (global.set $fpu_tag (i32.const 0))
+                (global.set $fpu_raw_tag (i32.const 0))
                 (return)))
         (call $fpu_crash_op (local.get $group) (local.get $reg) (i32.const 0)) (return)))
     ;; Group 3 (DB): FILD/FIST/FISTP int32, FLD/FSTP m80
@@ -459,11 +508,22 @@
         (if (i32.eq (local.get $reg) (i32.const 4))
           (then (call $fpu_bld (local.get $addr)) (return)))
         (if (i32.eq (local.get $reg) (i32.const 5))
-          (then (call $fpu_push (f64.convert_i64_s (i64.load (call $g2w (local.get $addr))))) (return)))
+          (then
+            (local.set $raw (i64.load (call $g2w (local.get $addr))))
+            (call $fpu_push (f64.convert_i64_s (local.get $raw)))
+            (call $fpu_raw_set (i32.const 0) (local.get $raw))
+            (return)))
         (if (i32.eq (local.get $reg) (i32.const 6))
           (then (call $fpu_bstp (local.get $addr)) (return)))
         (if (i32.eq (local.get $reg) (i32.const 7))
-          (then (i64.store (call $g2w (local.get $addr)) (call $fpu_to_i64 (call $fpu_pop))) (return)))
+          (then
+            (if (call $fpu_raw_valid (i32.const 0))
+              (then
+                (i64.store (call $g2w (local.get $addr)) (call $fpu_raw_get (i32.const 0)))
+                (drop (call $fpu_pop))
+                (return)))
+            (i64.store (call $g2w (local.get $addr)) (call $fpu_to_i64 (call $fpu_pop)))
+            (return)))
         (call $fpu_crash_op (local.get $group) (local.get $reg) (i32.const 0)) (return)))
     (call $fpu_crash_op (local.get $group) (local.get $reg) (i32.const 0))
   )
@@ -1012,6 +1072,12 @@
     (local $info i32) (local $base_val i32) (local $index_val i32) (local $scale i32) (local $disp i32)
     (local.set $info (call $read_thread_word))
     (local.set $disp (call $read_thread_word))
+    (if (global.get $handler_hist_enabled)
+      (then
+        (call $sib_consumer_hist_record
+          (i32.load (global.get $ip))
+          (i32.load offset=4 (global.get $ip))
+          (local.get $info))))
     (if (i32.ne (i32.and (local.get $info) (i32.const 0xF)) (i32.const 0xF))
       (then (local.set $base_val (call $get_reg (i32.and (local.get $info) (i32.const 0xF))))))
     (if (i32.ne (i32.and (i32.shr_u (local.get $info) (i32.const 4)) (i32.const 0xF)) (i32.const 0xF))
@@ -1040,6 +1106,14 @@
   ;; 128: reg32 OP= [base+disp]. operand = alu_op<<8 | reg<<4 | base.
   (func $th_alu_r_m32_ro (param $op i32)
     (local $addr i32) (local $alu i32) (local $reg i32) (local $val i32)
+    (if (global.get $handler_hist_enabled)
+      (then
+        (call $branch_hist_set (i32.const 3)
+          (i32.or
+            (i32.shl (i32.and (i32.shr_u (local.get $op) (i32.const 8)) (i32.const 7)) (i32.const 6))
+            (i32.or
+              (i32.shl (i32.and (i32.shr_u (local.get $op) (i32.const 4)) (i32.const 7)) (i32.const 3))
+              (i32.and (local.get $op) (i32.const 7)))))))
     (local.set $addr (call $ea_from_op (local.get $op)))
     (local.set $alu (i32.and (i32.shr_u (local.get $op) (i32.const 8)) (i32.const 0xF)))
     (local.set $reg (i32.and (i32.shr_u (local.get $op) (i32.const 4)) (i32.const 0xF)))
@@ -1203,6 +1277,22 @@
         (if (global.get $steps) (then (global.set $eip (local.get $ret_addr))))
         (return)))
     (global.set $eip (local.get $target)))
+  ;; 355: jmp [disp+eax*4]. Hot AoE blitter command-table dispatch.
+  (func $th_jmp_ind_sib_eax4_abs (param $op i32)
+    (local $disp i32) (local $target i32) (local $ret_addr i32)
+    (local.set $disp (call $read_thread_word))
+    (local.set $target
+      (call $gl32
+        (i32.add (local.get $disp)
+          (i32.shl (global.get $eax) (i32.const 2)))))
+    (if (i32.and (i32.ge_u (local.get $target) (global.get $thunk_guest_base))
+                 (i32.lt_u (local.get $target) (global.get $thunk_guest_end)))
+      (then
+        (local.set $ret_addr (call $gl32 (global.get $esp)))
+        (call $win32_dispatch (i32.div_u (i32.sub (local.get $target) (global.get $thunk_guest_base)) (i32.const 8)))
+        (if (global.get $steps) (then (global.set $eip (local.get $ret_addr))))
+        (return)))
+    (global.set $eip (local.get $target)))
   ;; 142: push [base+disp]. op=base, disp in word.
   (func $th_push_m32_ro (param $op i32)
     (local $addr i32)
@@ -1266,4 +1356,3 @@
 
             (func $th_emms (param $op i32)
             (global.set $fpu_tag (i32.const 0)) (return_call $next))
-

@@ -9,21 +9,37 @@ audio / threading imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` clones the fork; pc
   does not contact the original author's demo host. Generic emulator fixes pc
   develops are pushed **up to the fork**, not kept as pc-local hacks.
-- Vendored snapshot: `SOURCE_VERSION = '101'` (see `host.js`) + the
+- Vendored snapshot: fork `SOURCE_VERSION = '167'` (see `host.js`) + the
   `patches/` below.
-- **Fork parity is not there yet — do not re-vendor blind.** The fork's `main`
-  is a much newer lineage (`v167`) that does *not* carry pc's generic Win32
-  fixes. Swapping to it today regresses the shipped PuTTY demo to a mostly
-  empty dialog — the Category TreeView, both radio groups and every push
-  button vanish (measured against a full v101 render). The blocking fixes are
-  all generic and belong upstream: TreeView item storage/selection, dialog
-  `cbWndExtra` (`SetWindowLong` positive offsets must not alias
-  `GWL_USERDATA`), config-panel repaint on `DeferWindowPos` swaps,
-  `ExtTextOut` `ETO_OPAQUE`/`ETO_CLIPPED`/`lpDx`, the caret APIs,
-  `MapDialogRect`, menubar hover tracking, and keyboard state. Push those to
-  the fork first; then re-vendoring is a clean, patch-free swap. (The winsock →
-  Wisp bridge is the one genuinely pc-specific patch — it routes to pc's own
-  JS — and it has already been proven to re-establish cleanly on `v167`.)
+
+### The v167 re-vendor, and the one thing that actually broke (2026-07-29)
+
+pc moved off the original upstream `v101` + a ~21-patch stack onto the fork's
+`v167`. Most of pc's former patches were already solved in the fork's lineage;
+four generic fixes were pushed **up to the fork** in this pass — the host
+clipboard bridge (`get_clipboard_ptr` / `set_clipboard`), focus-aware captions
+(`is_window_active`), the SAB-safe `draw_text` copy, and separating
+`cbWndExtra` from `GWL_USERDATA` (`SetWindowLong` positive indices).
+
+**The regression that cost the most time was pc-side, not the fork's.** On the
+first swap PuTTY's config dialog lost its Category TreeView, both radio groups,
+every push button and all three group-box frames, while labels, edits and the
+listbox rendered fine. The fork's own headless runner rendered the same EXE
+perfectly, which localized it: `v167` gives Button / TreeView / ListView their
+**own per-control surfaces** (see `_usesOwnWindowSurface` in `lib/renderer.js`)
+and blits them from `_repaintOnce` via `_compositeChildSurfaces()`. pc replaces
+`_repaintOnce` wholesale with its own managed compositor (`compose()` in
+`js/apps/wine/worker/guest-main.ts` — it fans each guest top-level out to its
+own pc window canvas), and that compositor did not blit those child surfaces.
+One `_compositeChildSurfaces` call with a guest-screen → view transform fixes
+it. **If a future re-vendor loses a whole class of control, check that seam
+first** — a control missing from screen while its `CreateWindowEx` shows up in
+`--trace-api` means it painted somewhere pc never composited.
+
+Diagnosis note for next time: the patch triage that started this was done by
+grepping the fork for marker strings, which twice reported a fix as "already
+upstream" when it was not (it missed ~18 `ws2_32` APIs, then a batch of Win32
+fixes). Grep the *behaviour*, or better, run the app.
 
 ## Layout
 
@@ -44,10 +60,26 @@ input wiring) and `lib/recorder.js` (debug session recorder) are NOT vendored
 
 ## pc-local patches (`patches/`)
 
-`fetch.sh` curls pristine upstream, then reapplies every `patches/*.patch` on
+`fetch.sh` copies the fork's tree, then reapplies every `patches/*.patch` on
 top (`git apply`). There is NO separate wasm build — `lib/compile-wat.js`
 compiles the patched `src/*.wat` at runtime — so a patch takes effect on the
 next launch with no rebuild.
+
+**After the v167 move, `patches/` holds exactly one patch: `winsock.patch`.**
+It is pc's winsock integration — the `sock_*` / `sock_api` host imports, the
+socket handler bridge, the `ws2_32` resolver/format soft-stub surface hung off
+`$handle_fallback`, and `WSAGetLastError` reading the host's last-error. This
+one is genuinely pc-specific (the WAT routes into pc's SharedArrayBuffer → Wisp
+JS under `js/apps/wine/worker/`), so it stays here rather than going upstream.
+It is gated green by the `wine-ws2` e2e (the whole `ws2_32` surface, issue
+\#798). No app detection, no window-title matching.
+
+**`patches/pending-v167/`** holds the two pc fixes not yet re-established
+against v167 — the Notepad Edit-menu enable and a paint-yield band-aid. They are
+parked out of the `patches/*.patch` glob so the vendored tree stays coherent;
+neither is gated by CI. Everything else from the old ~21-patch stack either
+already existed in the fork's lineage or was pushed up to it; the per-patch
+notes below are kept as history and as the spec for those two.
 
 - **`nc-active-focus.patch`** (pc Wine host-focus captions) — replaces the
   hard-coded active caption flag in `$defwndproc_do_ncpaint`

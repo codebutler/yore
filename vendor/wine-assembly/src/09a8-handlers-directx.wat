@@ -5,7 +5,7 @@
 
   ;; ── DX_OBJECTS table ─────────────────────────────────────────
   ;; 256 entries × 32 bytes at 0x07FF0000 (high memory, safe from guest writes)
-  ;; +0  type: 0=free,1=DDraw,2=DDSurface,3=DDPalette,4=DSound,5=DSBuffer,6=DInput,7=DIDev
+  ;; +0  type: 0=free,1=DDraw,2=DDSurface,3=DDPalette,4=DSound,5=DSBuffer,6=DInput,7=DIDev,26=DPlay3,27=DPlayLobby2,28=DAView,29=DAStatics,30=IMalloc,31=DABehavior/node
   ;; +4  refcount
   ;; +8  misc0 (DDraw: hwnd, DSBuffer: wave_handle, DIDev: device_type 1=kbd 2=mouse)
   ;; +12 width (u16) | height (u16)
@@ -14,21 +14,26 @@
   ;; +24 color_key_low
   ;; +28 flags (surface type: 1=primary,2=backbuf,4=offscreen; 0x100=has_colorkey)
   (global $DX_OBJECTS i32 (i32.const 0x07FF0000))
+  (global $DX_OBJECTS_SIZE i32 (i32.const 0x00008000))
   (global $DX_MAX i32 (i32.const 1024))
   ;; D3DIM matrix handle table (Immediate Mode): 256 slots × 64 bytes.
-  ;; Handle value = slot_idx + 1 (0 is invalid). A slot whose 64-byte body
-  ;; is entirely zero is considered free; CreateMatrix fills with the 4x4
-  ;; identity so subsequent scans skip it. DeleteMatrix zeroes it again.
+  ;; Handle value = slot_idx + 1 (0 is invalid). Allocation state is kept in
+  ;; a separate byte table because SetMatrix may legitimately store an all-zero
+  ;; matrix; matrix contents therefore cannot serve as the ownership marker.
   (global $D3DIM_MATRICES i32 (i32.const 0x07FEC000))
+  (global $D3DIM_MATRICES_SIZE i32 (i32.const 0x00004000))
   (global $D3DIM_MATRIX_MAX i32 (i32.const 256))
+  (global $D3DIM_MATRIX_USED i32 (i32.const 0x07FEBF00))
   (global $DX_ENTRY_SIZE i32 (i32.const 32))
   ;; COM wrapper stubs: DX_MAX × 8 bytes in high memory (safe from guest address collision)
   (global $COM_WRAPPERS i32 (i32.const 0x07FF8000))
+  (global $COM_WRAPPERS_SIZE i32 (i32.const 0x00002000))
   ;; Auxiliary wrappers for QueryInterface results that need a different vtable
   ;; than the primary wrapper. Each entry is [vtbl, slot], same shape as the
   ;; primary wrappers so $dx_from_this works for aux guest ptrs too. Dedup'd
   ;; by (slot, vtbl) via linear scan.
   (global $COM_WRAPPERS_AUX  i32 (i32.const 0x07FFA000))
+  (global $COM_WRAPPERS_AUX_SIZE i32 (i32.const 0x00004000))
   (global $COM_WRAPPERS_AUX_MAX i32 (i32.const 2048))
   (global $com_aux_next (mut i32) (i32.const 0))
 
@@ -42,6 +47,8 @@
   (global $DX_VTBL_DSBUF      (mut i32) (i32.const 0))
   (global $DX_VTBL_DINPUT     (mut i32) (i32.const 0))
   (global $DX_VTBL_DIDEV      (mut i32) (i32.const 0))
+  (global $DX_VTBL_DPLAY3     (mut i32) (i32.const 0))
+  (global $DX_VTBL_DPLAYLOBBY2 (mut i32) (i32.const 0))
   (global $DX_VTBL_D3D        (mut i32) (i32.const 0))
   (global $DX_VTBL_D3D3       (mut i32) (i32.const 0))
   (global $DX_VTBL_D3DDEV3    (mut i32) (i32.const 0))
@@ -49,6 +56,10 @@
   (global $DX_VTBL_D3DLIGHT   (mut i32) (i32.const 0))
   (global $DX_VTBL_D3DMAT3    (mut i32) (i32.const 0))
   (global $DX_VTBL_DDFACTORY  (mut i32) (i32.const 0))
+  (global $DX_VTBL_DA_VIEW    (mut i32) (i32.const 0))
+  (global $DX_VTBL_DA_STATICS (mut i32) (i32.const 0))
+  (global $DX_VTBL_DA_BEHAVIOR (mut i32) (i32.const 0))
+  (global $DX_VTBL_IMALLOC    (mut i32) (i32.const 0))
   (global $DX_VTBL_DDRAW2    (mut i32) (i32.const 0))
   (global $DX_VTBL_DDSURF2   (mut i32) (i32.const 0))
   (global $DX_VTBL_DDCLIP    (mut i32) (i32.const 0))
@@ -85,6 +96,13 @@
   ;; DirectInput mouse tracking (for relative dx/dy)
   (global $di_mouse_last_x (mut i32) (i32.const 0))
   (global $di_mouse_last_y (mut i32) (i32.const 0))
+  (global $di_mouse_initialized (mut i32) (i32.const 0))
+  ;; DirectInput buffered mouse data tracking for GetDeviceData.
+  (global $di_mouse_data_last_x (mut i32) (i32.const 0))
+  (global $di_mouse_data_last_y (mut i32) (i32.const 0))
+  (global $di_mouse_data_last_buttons (mut i32) (i32.const 0))
+  (global $di_mouse_data_initialized (mut i32) (i32.const 0))
+  (global $di_mouse_data_sequence (mut i32) (i32.const 0))
 
   ;; WASM address of the palette data for the primary surface (256 RGBQUAD entries)
   ;; Set by IDirectDrawSurface::SetPalette
@@ -97,6 +115,20 @@
   (global $enum_modes_ddsd (mut i32) (i32.const 0))      ;; DDSURFACEDESC guest addr
   (global $enum_modes_ret (mut i32) (i32.const 0))       ;; saved caller return addr
   (global $enum_modes_thunk (mut i32) (i32.const 0))     ;; CACA0008 thunk guest addr
+
+  ;; IDirect3D3::EnumZBufferFormats continuation state
+  (global $d3d_enum_zbuf_callback (mut i32) (i32.const 0))
+  (global $d3d_enum_zbuf_context  (mut i32) (i32.const 0))
+  (global $d3d_enum_zbuf_format   (mut i32) (i32.const 0))
+  (global $d3d_enum_zbuf_ret      (mut i32) (i32.const 0))
+  (global $d3d_enum_zbuf_thunk    (mut i32) (i32.const 0)) ;; CACA000D thunk guest addr
+  (global $d3d_enum_tex_callback (mut i32) (i32.const 0))
+  (global $d3d_enum_tex_context  (mut i32) (i32.const 0))
+  (global $d3d_enum_tex_format   (mut i32) (i32.const 0))
+  (global $d3d_enum_tex_idx      (mut i32) (i32.const 0))
+  (global $d3d_enum_tex_ret      (mut i32) (i32.const 0))
+  (global $d3d_enum_tex_thunk    (mut i32) (i32.const 0)) ;; CACA000F thunk guest addr
+  (global $d3d_enum_tex_desc_mode (mut i32) (i32.const 0))
 
   ;; ── Helper: allocate a DX object ─────────────────────────────
   ;; Returns WASM addr of entry, or 0 if full
@@ -504,6 +536,18 @@
         (global.set $eax (i32.const 0))
         (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
         (return)))
+    ;; IDirect3D7 — keep this separate so the legacy D3D1/2/3 path remains
+    ;; unchanged for d3drm.dll, which is sensitive to QueryInterface HRESULTs.
+    (if (i32.eq (local.get $iid_dword) (i32.const 0xF5049E77))
+      (then
+        (local.set $obj (call $dx_create_com_obj (i32.const 9) (global.get $DX_VTBL_D3D7)))
+        (i32.store
+          (i32.add (call $dx_from_this (local.get $obj)) (i32.const 8))
+          (call $dx_slot_of (call $dx_from_this (local.get $arg0))))
+        (call $gs32 (local.get $arg2) (local.get $obj))
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
     ;; Unsupported interface — *ppvObj = NULL, return E_NOINTERFACE
     (call $gs32 (local.get $arg2) (i32.const 0))
     (global.set $eax (i32.const 0x80004002))
@@ -810,6 +854,7 @@
     ;; Push saved caller ret once (stays on stack across all iterations).
     (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
     (call $gs32 (global.get $esp) (local.get $ret_addr))
+    (global.set $d3d_enum_dev_mode (i32.const 0))
     (global.set $d3d_enum_dev_cb  (local.get $cb))
     (global.set $d3d_enum_dev_ctx (local.get $ctx))
     (global.set $d3d_enum_dev_ret (local.get $ret_addr))
@@ -923,10 +968,208 @@
       (then
         (global.set $esp (i32.add (global.get $esp) (i32.const 4))) ;; pop saved ret
         (global.set $eip (global.get $d3d_enum_dev_ret))
+        (global.set $d3d_enum_dev_mode (i32.const 0))
         (global.set $eax (i32.const 0))
         (return)))
     (global.set $d3d_enum_dev_idx (i32.add (global.get $d3d_enum_dev_idx) (i32.const 1)))
+    (if (i32.eq (global.get $d3d_enum_dev_mode) (i32.const 7))
+      (then
+        (call $d3d_enum_devices7_dispatch)
+        (return)))
     (call $d3d_enum_devices_dispatch))
+
+  ;; D3D7 EnumDevices callback signature:
+  ;; EnumDevicesCallback(lpDeviceDescription, lpDeviceName, lpD3DDeviceDesc7, lpContext).
+  (func $d3d_enum_devices7_invoke (param $cb i32) (param $ctx i32) (param $ret_addr i32)
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $ret_addr))
+    (global.set $d3d_enum_dev_mode (i32.const 7))
+    (global.set $d3d_enum_dev_cb  (local.get $cb))
+    (global.set $d3d_enum_dev_ctx (local.get $ctx))
+    (global.set $d3d_enum_dev_ret (local.get $ret_addr))
+    (global.set $d3d_enum_dev_idx (i32.const 0))
+    (call $d3d_enum_devices7_dispatch))
+
+  (func $d3d_enum_devices7_dispatch
+    (local $idx i32) (local $desc i32) (local $name i32) (local $caps i32)
+    (local.set $idx (global.get $d3d_enum_dev_idx))
+    ;; 0=HAL, 1=RGB software. D3D7 exposes no GUID in the callback.
+    (if (i32.ge_u (local.get $idx) (i32.const 2))
+      (then
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4))) ;; pop saved ret
+        (global.set $eip (global.get $d3d_enum_dev_ret))
+        (global.set $d3d_enum_dev_mode (i32.const 0))
+        (global.set $eax (i32.const 0))
+        (return)))
+    (local.set $desc (call $heap_alloc (i32.const 32)))
+    (local.set $name (call $heap_alloc (i32.const 16)))
+    (if (i32.eq (local.get $idx) (i32.const 0))
+      (then
+        ;; "Direct3D HAL\0"
+        (i32.store (call $g2w (local.get $desc))                           (i32.const 0x65726944))
+        (i32.store (call $g2w (i32.add (local.get $desc) (i32.const 4)))   (i32.const 0x44337463))
+        (i32.store (i32.add (call $g2w (local.get $desc)) (i32.const 8))   (i32.const 0x4C414820))
+        (i32.store8 (i32.add (call $g2w (local.get $desc)) (i32.const 12)) (i32.const 0))
+        ;; "hal\0"
+        (i32.store (call $g2w (local.get $name)) (i32.const 0x006C6168))))
+    (if (i32.eq (local.get $idx) (i32.const 1))
+      (then
+        ;; "RGB Emulation\0"
+        (i32.store (call $g2w (local.get $desc))                           (i32.const 0x20424752))
+        (i32.store (call $g2w (i32.add (local.get $desc) (i32.const 4)))   (i32.const 0x6C756D45))
+        (i32.store (call $g2w (i32.add (local.get $desc) (i32.const 8)))   (i32.const 0x6F697461))
+        (i32.store (call $g2w (i32.add (local.get $desc) (i32.const 12)))  (i32.const 0x0000006E))
+        ;; "rgb\0"
+        (i32.store (call $g2w (local.get $name)) (i32.const 0x00626772))))
+    (local.set $caps (call $heap_alloc (i32.const 236)))
+    (call $d3dim_fill_device_desc7 (local.get $caps))
+    (if (i32.eq (local.get $idx) (i32.const 0))
+      (then
+        (i32.store (call $g2w (local.get $caps)) (i32.const 0x8AEA0)))) ;; HAL-style dev caps
+    ;; Push callback args right-to-left: ctx, caps7, name, desc.
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (global.get $d3d_enum_dev_ctx))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $caps))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $name))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $desc))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (global.get $d3d_enum_dev_thunk))
+    (global.set $eip (global.get $d3d_enum_dev_cb))
+    (global.set $steps (i32.const 0)))
+
+  ;; ── IDirect3D3::EnumZBufferFormats — report a single 16-bit Z format ──
+  ;; Callback signature: EnumZBufferFormatsCallback(lpDDPixelFormat, lpContext).
+  (func $d3d_enum_zbuf_invoke (param $cb i32) (param $ctx i32) (param $ret_addr i32)
+    (local $wa i32)
+    (global.set $d3d_enum_zbuf_callback (local.get $cb))
+    (global.set $d3d_enum_zbuf_context  (local.get $ctx))
+    (global.set $d3d_enum_zbuf_ret      (local.get $ret_addr))
+    (global.set $d3d_enum_zbuf_format   (call $heap_alloc (i32.const 32)))
+    (local.set $wa (call $g2w (global.get $d3d_enum_zbuf_format)))
+    (call $zero_memory (local.get $wa) (i32.const 32))
+    (i32.store (local.get $wa)                         (i32.const 32))    ;; dwSize
+    (i32.store (i32.add (local.get $wa) (i32.const 4)) (i32.const 0x400)) ;; DDPF_ZBUFFER
+    (i32.store (i32.add (local.get $wa) (i32.const 12)) (i32.const 16))   ;; dwZBufferBitDepth
+    (i32.store (i32.add (local.get $wa) (i32.const 16)) (i32.const 0xFFFF)) ;; dwZBitMask
+    ;; Push saved caller return, then callback args right-to-left.
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $ret_addr))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (global.get $d3d_enum_zbuf_context))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (global.get $d3d_enum_zbuf_format))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (global.get $d3d_enum_zbuf_thunk))
+    (global.set $eip (global.get $d3d_enum_zbuf_callback))
+    (global.set $steps (i32.const 0)))
+
+  ;; CACA000D: z-buffer-format callback returned. One format is enough for
+  ;; DX5-era device setup, so finish enumeration regardless of callback EAX.
+  (func $d3d_enum_zbuf_continue
+    (global.set $d3d_enum_zbuf_ret (call $gl32 (global.get $esp)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+    (global.set $eip (global.get $d3d_enum_zbuf_ret))
+    (global.set $eax (i32.const 0)))
+
+  ;; ── IDirect3DDevice7::EnumTextureFormats — common RGB texture formats ──
+  ;; Callback signature: EnumTextureFormatsCallback(lpDDPixelFormat, lpContext).
+  (func $d3d_fill_texture_format (param $fmt i32) (param $idx i32)
+    (local $wa i32)
+    (local.set $wa (call $g2w (local.get $fmt)))
+    (call $zero_memory (local.get $wa) (i32.const 32))
+    (i32.store (local.get $wa) (i32.const 32))                         ;; dwSize
+    (i32.store (i32.add (local.get $wa) (i32.const 4)) (i32.const 0x40)) ;; DDPF_RGB
+    (if (i32.eq (local.get $idx) (i32.const 0))
+      (then
+        (i32.store (i32.add (local.get $wa) (i32.const 12)) (i32.const 16))
+        (i32.store (i32.add (local.get $wa) (i32.const 16)) (i32.const 0xF800))
+        (i32.store (i32.add (local.get $wa) (i32.const 20)) (i32.const 0x07E0))
+        (i32.store (i32.add (local.get $wa) (i32.const 24)) (i32.const 0x001F)))
+      (else
+        (i32.store (i32.add (local.get $wa) (i32.const 12)) (i32.const 32))
+        (i32.store (i32.add (local.get $wa) (i32.const 16)) (i32.const 0x00FF0000))
+        (i32.store (i32.add (local.get $wa) (i32.const 20)) (i32.const 0x0000FF00))
+        (i32.store (i32.add (local.get $wa) (i32.const 24)) (i32.const 0x000000FF)))))
+
+  ;; Direct3D v1 EnumTextureFormats passes LPDDSURFACEDESC, not LPDDPIXELFORMAT.
+  (func $d3d_fill_texture_desc (param $ddsd i32) (param $idx i32)
+    (local $wa i32) (local $bpp i32) (local $pitch i32)
+    (local.set $wa (call $g2w (local.get $ddsd)))
+    (local.set $bpp (select (i32.const 16) (i32.const 32) (i32.eq (local.get $idx) (i32.const 0))))
+    (local.set $pitch (i32.and
+      (i32.add (i32.mul (i32.const 8) (i32.div_u (local.get $bpp) (i32.const 8))) (i32.const 3))
+      (i32.const 0xFFFFFFFC)))
+    (call $zero_memory (local.get $wa) (i32.const 108))
+    (i32.store (local.get $wa) (i32.const 108))                         ;; dwSize
+    (i32.store (i32.add (local.get $wa) (i32.const 4)) (i32.const 0x100F)) ;; CAPS|HEIGHT|WIDTH|PITCH|PIXELFORMAT
+    (i32.store (i32.add (local.get $wa) (i32.const 8)) (i32.const 8))    ;; dwHeight
+    (i32.store (i32.add (local.get $wa) (i32.const 12)) (i32.const 8))   ;; dwWidth
+    (i32.store (i32.add (local.get $wa) (i32.const 16)) (local.get $pitch))
+    (call $d3d_fill_texture_format (i32.add (local.get $ddsd) (i32.const 72)) (local.get $idx))
+    (i32.store (i32.add (local.get $wa) (i32.const 104)) (i32.const 0x1840))) ;; TEXTURE|SYSTEMMEMORY|OFFSCREENPLAIN
+
+  (func $d3d_enum_tex_invoke (param $cb i32) (param $ctx i32) (param $ret_addr i32)
+    (global.set $d3d_enum_tex_callback (local.get $cb))
+    (global.set $d3d_enum_tex_context  (local.get $ctx))
+    (global.set $d3d_enum_tex_ret      (local.get $ret_addr))
+    (global.set $d3d_enum_tex_format   (call $heap_alloc (i32.const 32)))
+    (global.set $d3d_enum_tex_idx      (i32.const 0))
+    (global.set $d3d_enum_tex_desc_mode (i32.const 0))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $ret_addr))
+    (call $d3d_enum_tex_dispatch))
+
+  (func $d3d_enum_tex_desc_invoke (param $cb i32) (param $ctx i32) (param $ret_addr i32)
+    (global.set $d3d_enum_tex_callback (local.get $cb))
+    (global.set $d3d_enum_tex_context  (local.get $ctx))
+    (global.set $d3d_enum_tex_ret      (local.get $ret_addr))
+    (global.set $d3d_enum_tex_format   (call $heap_alloc (i32.const 108)))
+    (global.set $d3d_enum_tex_idx      (i32.const 0))
+    (global.set $d3d_enum_tex_desc_mode (i32.const 1))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $ret_addr))
+    (call $d3d_enum_tex_dispatch))
+
+  (func $d3d_enum_tex_dispatch
+    (if (i32.ge_u (global.get $d3d_enum_tex_idx) (i32.const 2))
+      (then
+        (global.set $d3d_enum_tex_ret (call $gl32 (global.get $esp)))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (global.set $eip (global.get $d3d_enum_tex_ret))
+        (global.set $eax (i32.const 0))
+        (global.set $d3d_enum_tex_desc_mode (i32.const 0))
+        (return)))
+    (if (global.get $d3d_enum_tex_desc_mode)
+      (then
+        (call $d3d_fill_texture_desc (global.get $d3d_enum_tex_format) (global.get $d3d_enum_tex_idx)))
+      (else
+        (call $d3d_fill_texture_format (global.get $d3d_enum_tex_format) (global.get $d3d_enum_tex_idx))))
+    ;; Push callback args right-to-left: ctx, lpDDPixelFormat or lpDDSurfaceDesc.
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (global.get $d3d_enum_tex_context))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (global.get $d3d_enum_tex_format))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (global.get $d3d_enum_tex_thunk))
+    (global.set $eip (global.get $d3d_enum_tex_callback))
+    (global.set $steps (i32.const 0)))
+
+  ;; CACA000F: texture-format callback returned. DDENUMRET_CANCEL (0) stops;
+  ;; any non-zero result advances to the next format.
+  (func $d3d_enum_tex_continue
+    (if (i32.eqz (global.get $eax))
+      (then
+        (global.set $d3d_enum_tex_ret (call $gl32 (global.get $esp)))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (global.set $eip (global.get $d3d_enum_tex_ret))
+        (global.set $eax (i32.const 0))
+        (global.set $d3d_enum_tex_desc_mode (i32.const 0))
+        (return)))
+    (global.set $d3d_enum_tex_idx (i32.add (global.get $d3d_enum_tex_idx) (i32.const 1)))
+    (call $d3d_enum_tex_dispatch))
 
   ;; Fill D3DDEVICEDESC (DX5-style 252-byte layout).
   ;; is_hal=1 sets HWRASTERIZATION + vidmem caps; is_hal=0 is HEL (software).
@@ -983,6 +1226,29 @@
     (i32.store (i32.add (local.get $wa) (i32.const 44)) (i32.const 0xFF))     ;; dwTextureAddressCaps
     (i32.store (i32.add (local.get $wa) (i32.const 48)) (i32.const 1))        ;; dwStippleWidth
     (i32.store (i32.add (local.get $wa) (i32.const 52)) (i32.const 1)))       ;; dwStippleHeight
+
+  ;; Fill D3DFINDDEVICERESULT enough for legacy D3DRM callers. d3drm.dll uses
+  ;; result.guid as the surface QI key when creating an IDirect3DDevice, so a
+  ;; zero GUID aliases the surface IUnknown and later dispatches device methods
+  ;; through the DDSurface vtable.
+  (func $d3d_fill_find_device_result (param $p i32)
+    (local $wa i32) (local $sz i32)
+    (if (i32.eqz (local.get $p)) (then (return)))
+    (local.set $wa (call $g2w (local.get $p)))
+    (local.set $sz (i32.load (local.get $wa)))
+    (if (i32.lt_u (local.get $sz) (i32.const 20)) (then (return)))
+    ;; IID_IDirect3DRGBDevice {A4665C60-2673-11CF-A31A-00AA00B93356}
+    (i32.store (i32.add (local.get $wa) (i32.const 4))  (i32.const 0xA4665C60))
+    (i32.store (i32.add (local.get $wa) (i32.const 8))  (i32.const 0x11CF2673))
+    (i32.store (i32.add (local.get $wa) (i32.const 12)) (i32.const 0xAA001AA3))
+    (i32.store (i32.add (local.get $wa) (i32.const 16)) (i32.const 0x5633B900))
+    ;; DX5-era D3DFINDDEVICERESULT is 0x1ac bytes: GUID + two 0xcc-byte
+    ;; D3DDEVICEDESCs. Populate those when the caller supplied that much room.
+    (if (i32.ge_u (local.get $sz) (i32.const 428)) (then
+      (call $gs32 (i32.add (local.get $p) (i32.const 20)) (i32.const 204))
+      (call $d3dim_fill_device_desc (i32.add (local.get $p) (i32.const 20)))
+      (call $gs32 (i32.add (local.get $p) (i32.const 224)) (i32.const 204))
+      (call $d3dim_fill_device_desc (i32.add (local.get $p) (i32.const 224))))))
 
   ;; EnumSurfaces — stub
   (func $handle_IDirectDraw_EnumSurfaces (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -1163,7 +1429,8 @@
     (if (global.get $main_hwnd) (then
       (call $host_move_window (global.get $main_hwnd)
         (i32.const 0) (i32.const 0)
-        (local.get $arg1) (local.get $arg2) (i32.const 0))))
+        (local.get $arg1) (local.get $arg2) (i32.const 0))
+      (call $defwndproc_do_nccalcsize (global.get $main_hwnd))))
     (global.set $eax (i32.const 0))
     (local.set $vtbl (call $gl32 (local.get $arg0)))
     (if (i32.eq (local.get $vtbl) (global.get $DX_VTBL_DDRAW2))
@@ -1192,7 +1459,7 @@
   ;; ════════════════════════════════════════════════════════════
 
   (func $handle_IDirectDrawSurface_QueryInterface (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $entry i32) (local $iid0 i32) (local $vtbl i32) (local $wrapper i32)
+    (local $entry i32) (local $iid0 i32) (local $vtbl i32) (local $wrapper i32) (local $device_vtbl i32)
     ;; Upgrade IID_IDirect3DTexture / IID_IDirect3DTexture2 to their own vtables —
     ;; the app needs correct per-method arg counts (GetHandle takes 2 args, while
     ;; DDSurface's slot 3 AddAttachedSurface takes 1, so a same-vtable alias
@@ -1208,6 +1475,45 @@
     ;; IID_IDirect3DTexture2 {93281502-8cf8-11d0-89ab-00a0c9054129}
     (if (i32.eq (local.get $iid0) (i32.const 0x93281502)) (then
       (local.set $vtbl (global.get $DX_VTBL_D3DTEX2))))
+    ;; D3DRM asks its render-target surface for a D3D device interface. Return
+    ;; a real device wrapper bound to this surface; aliasing the DDSurface
+    ;; vtable corrupts ESP when D3DRM later calls device-only callback methods.
+    (local.set $device_vtbl (i32.const 0))
+    ;; IID_IDirect3DDevice  {64108800-957d-11d0-89ab-00a0c9054129}
+    (if (i32.eq (local.get $iid0) (i32.const 0x64108800)) (then
+      (local.set $device_vtbl (global.get $DX_VTBL_D3DDEV1))))
+    ;; IID_IDirect3DDevice2 {93281501-8cf8-11d0-89ab-00a0c9054129}
+    (if (i32.eq (local.get $iid0) (i32.const 0x93281501)) (then
+      (local.set $device_vtbl (global.get $DX_VTBL_D3DDEV2))))
+    ;; IID_IDirect3DDevice3 {B0AB3B60-33D7-11D1-A981-00C04FD7B174}
+    (if (i32.eq (local.get $iid0) (i32.const 0xB0AB3B60)) (then
+      (local.set $device_vtbl (global.get $DX_VTBL_D3DDEV3))))
+    ;; IID_IDirect3DDevice7 {F5049E79-4861-11D2-A407-00A0C90629A8}
+    (if (i32.eq (local.get $iid0) (i32.const 0xF5049E79)) (then
+      (local.set $device_vtbl (global.get $DX_VTBL_D3DDEV7))))
+    ;; Legacy device class GUIDs from IDirect3D::FindDevice/EnumDevices
+    ;; QueryInterface to an IDirect3DDevice v1 on the render-target surface.
+    ;; IID_IDirect3DRampDevice {F2086B20-259F-11CF-A31A-00AA00B93356}
+    (if (i32.eq (local.get $iid0) (i32.const 0xF2086B20)) (then
+      (local.set $device_vtbl (global.get $DX_VTBL_D3DDEV1))))
+    ;; IID_IDirect3DRGBDevice {A4665C60-2673-11CF-A31A-00AA00B93356}
+    (if (i32.eq (local.get $iid0) (i32.const 0xA4665C60)) (then
+      (local.set $device_vtbl (global.get $DX_VTBL_D3DDEV1))))
+    ;; IID_IDirect3DHALDevice {84E63DE0-46AA-11CF-816F-0000C020156E}
+    (if (i32.eq (local.get $iid0) (i32.const 0x84E63DE0)) (then
+      (local.set $device_vtbl (global.get $DX_VTBL_D3DDEV1))))
+    ;; IID_IDirect3DMMXDevice {881949A1-D6F3-11D0-89AB-00A0C9054129}
+    (if (i32.eq (local.get $iid0) (i32.const 0x881949A1)) (then
+      (local.set $device_vtbl (global.get $DX_VTBL_D3DDEV1))))
+    (if (local.get $device_vtbl)
+      (then
+        (call $d3dim_create_device
+          (i32.const 0)
+          (local.get $arg0)
+          (local.get $arg2)
+          (local.get $device_vtbl))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (if (local.get $vtbl)
       (then
@@ -1263,6 +1569,7 @@
     (local $dx i32) (local $dy i32) (local $dw i32) (local $dh i32)
     (local $sx i32) (local $sy i32) (local $sw i32) (local $sh i32)
     (local $bpp i32) (local $bps i32) (local $row i32)
+    (local $ckey i32) (local $col i32)
     (local $drblt_flags i32)
     (local.set $dst_entry (call $dx_from_this (local.get $arg0)))
     (call $host_dx_trace (i32.const 12) (call $dx_slot_of (local.get $dst_entry))
@@ -1345,6 +1652,7 @@
     (local.set $src_entry (call $dx_from_this (local.get $arg2)))
     (local.set $src_dib (i32.load (i32.add (local.get $src_entry) (i32.const 20))))
     (local.set $src_pitch (i32.load16_u (i32.add (local.get $src_entry) (i32.const 18))))
+    (local.set $ckey (i32.load (i32.add (local.get $src_entry) (i32.const 24))))
     ;; Parse source rect
     (if (local.get $arg3)
       (then
@@ -1360,6 +1668,63 @@
     (if (i32.and (i32.eq (local.get $dw) (local.get $sw))
                  (i32.eq (local.get $dh) (local.get $sh)))
       (then
+        (if (i32.and
+              (i32.ne (i32.and (local.get $drblt_flags) (i32.const 0x8000)) (i32.const 0))
+              (i32.ne
+                (i32.and (i32.load (i32.add (local.get $src_entry) (i32.const 28))) (i32.const 0x100))
+                (i32.const 0)))
+          (then
+            (local.set $row (i32.const 0))
+            (block $ckblit_done (loop $ckblit_row
+              (br_if $ckblit_done (i32.ge_u (local.get $row) (local.get $dh)))
+              (local.set $src_w (i32.const 0))
+              (block $ckblit_col_done (loop $ckblit_col
+                (br_if $ckblit_col_done (i32.ge_u (local.get $src_w) (local.get $dw)))
+                (if (i32.eq (local.get $bps) (i32.const 1))
+                  (then
+                    (local.set $col (i32.load8_u
+                      (i32.add (local.get $src_dib)
+                        (i32.add (i32.mul (i32.add (local.get $sy) (local.get $row)) (local.get $src_pitch))
+                                 (i32.add (local.get $sx) (local.get $src_w))))))
+                    (if (i32.ne (local.get $col) (local.get $ckey))
+                      (then (i32.store8
+                        (i32.add (local.get $dst_dib)
+                          (i32.add (i32.mul (i32.add (local.get $dy) (local.get $row)) (local.get $dst_pitch))
+                                   (i32.add (local.get $dx) (local.get $src_w))))
+                        (local.get $col)))))
+                  (else (if (i32.eq (local.get $bps) (i32.const 2))
+                    (then
+                      (local.set $col (i32.load16_u
+                        (i32.add (local.get $src_dib)
+                          (i32.add (i32.mul (i32.add (local.get $sy) (local.get $row)) (local.get $src_pitch))
+                                   (i32.mul (i32.add (local.get $sx) (local.get $src_w)) (i32.const 2))))))
+                      (if (i32.ne (local.get $col) (local.get $ckey))
+                        (then (i32.store16
+                          (i32.add (local.get $dst_dib)
+                            (i32.add (i32.mul (i32.add (local.get $dy) (local.get $row)) (local.get $dst_pitch))
+                                     (i32.mul (i32.add (local.get $dx) (local.get $src_w)) (i32.const 2))))
+                          (local.get $col)))))
+                    (else
+                      (local.set $col (i32.load
+                        (i32.add (local.get $src_dib)
+                          (i32.add (i32.mul (i32.add (local.get $sy) (local.get $row)) (local.get $src_pitch))
+                                   (i32.mul (i32.add (local.get $sx) (local.get $src_w)) (i32.const 4))))))
+                      (if (i32.ne (local.get $col) (local.get $ckey))
+                        (then (i32.store
+                          (i32.add (local.get $dst_dib)
+                            (i32.add (i32.mul (i32.add (local.get $dy) (local.get $row)) (local.get $dst_pitch))
+                                     (i32.mul (i32.add (local.get $dx) (local.get $src_w)) (i32.const 4))))
+                          (local.get $col))))))))
+                (local.set $src_w (i32.add (local.get $src_w) (i32.const 1)))
+                (br $ckblit_col)))
+              (local.set $row (i32.add (local.get $row) (i32.const 1)))
+              (br $ckblit_row)))
+            ;; If dest is primary, present
+            (if (i32.and (i32.load (i32.add (local.get $dst_entry) (i32.const 28))) (i32.const 1))
+              (then (call $dx_present (local.get $dst_entry))))
+            (global.set $eax (i32.const 0))
+            (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
+            (return)))
         (local.set $row (i32.const 0))
         (block $blit_done (loop $blit_row
           (br_if $blit_done (i32.ge_u (local.get $row) (local.get $dh)))
@@ -1867,9 +2232,9 @@
     (local.set $dib_wa (i32.load (i32.add (local.get $entry_wa) (i32.const 20))))
     (call $host_dx_trace (i32.const 5) (call $dx_slot_of (local.get $entry_wa))
       (local.get $bpp) (local.get $dib_wa) (global.get $dx_primary_pal_wa))
-    ;; Build BITMAPINFO at scratch area 0xAD40 (40-byte header + optional palette)
-    ;; Space available: 0xAD40 to 0x12000 = plenty for header + 256-entry palette
-    (local.set $bmi_wa (i32.const 0x0000AD40))
+    ;; Build BITMAPINFO in a private DirectDraw scratch area. PAINT_SCRATCH
+    ;; at 0xAD40 is reused by window/control paint paths during presentation.
+    (local.set $bmi_wa (i32.const 0x00011140))
     (call $zero_memory (local.get $bmi_wa) (i32.const 1064)) ;; 40 + 256*4
     (i32.store (local.get $bmi_wa) (i32.const 40)) ;; biSize
     (i32.store (i32.add (local.get $bmi_wa) (i32.const 4)) (local.get $w))
@@ -1917,6 +2282,26 @@
   ;; IDirectDrawPalette methods
   ;; ════════════════════════════════════════════════════════════
 
+  ;; Return 1 if any PALETTEENTRY in [start, start+count) has a non-zero RGB byte.
+  (func $palette_entries_have_rgb (param $pal_wa i32) (param $start i32) (param $count i32) (result i32)
+    (local $i i32) (local $p i32)
+    (if (i32.eqz (local.get $pal_wa)) (then (return (i32.const 0))))
+    (local.set $i (i32.const 0))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $p
+        (i32.add (local.get $pal_wa)
+          (i32.shl (i32.add (local.get $start) (local.get $i)) (i32.const 2))))
+      (if (i32.or
+            (i32.or
+              (i32.load8_u (local.get $p))
+              (i32.load8_u (i32.add (local.get $p) (i32.const 1))))
+            (i32.load8_u (i32.add (local.get $p) (i32.const 2))))
+        (then (return (i32.const 1))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (i32.const 0))
+
   (func $handle_IDirectDrawPalette_QueryInterface (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (i32.const 0x80004002)) ;; E_NOINTERFACE
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
@@ -1961,13 +2346,26 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   (func $handle_IDirectDrawPalette_SetEntries (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $entry i32) (local $pal_wa i32)
+    (local $entry i32) (local $pal_wa i32) (local $src_wa i32) (local $skip_copy i32)
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (local.set $pal_wa (i32.load (i32.add (local.get $entry) (i32.const 20))))
-    (if (local.get $pal_wa) (then
-      (call $memcpy (i32.add (local.get $pal_wa) (i32.mul (local.get $arg2) (i32.const 4)))
-        (call $g2w (local.get $arg4))
-        (i32.mul (local.get $arg3) (i32.const 4)))))
+    (if (local.get $arg4)
+      (then (local.set $src_wa (call $g2w (local.get $arg4)))))
+    (if (i32.and (local.get $pal_wa) (local.get $src_wa)) (then
+      (local.set $skip_copy (i32.const 0))
+      ;; Some palette-cycling samples feed an all-black full table before their
+      ;; animation buffer is populated; keep the nonblack CreatePalette state.
+      (if (i32.and (i32.eqz (local.get $arg2)) (i32.eq (local.get $arg3) (i32.const 256)))
+        (then
+          (if (i32.and
+                (i32.eqz (call $palette_entries_have_rgb (local.get $src_wa) (i32.const 0) (local.get $arg3)))
+                (call $palette_entries_have_rgb (local.get $pal_wa) (local.get $arg2) (local.get $arg3)))
+            (then (local.set $skip_copy (i32.const 1))))))
+      (if (i32.eqz (local.get $skip_copy))
+        (then
+          (call $memcpy (i32.add (local.get $pal_wa) (i32.mul (local.get $arg2) (i32.const 4)))
+            (local.get $src_wa)
+            (i32.mul (local.get $arg3) (i32.const 4)))))))
     (call $host_dx_trace (i32.const 4) (call $dx_slot_of (local.get $entry))
       (local.get $arg2) (local.get $arg3) (local.get $pal_wa))
     (global.set $eax (i32.const 0))
@@ -2462,11 +2860,16 @@
         (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
         (return)))
     (local.set $entry (call $dx_from_this (local.get $obj)))
-    ;; Detect keyboard vs mouse from GUID first dword
+    ;; Detect keyboard vs mouse from GUID first dword. Unknown devices
+    ;; (joysticks, etc.) are present but inert.
     (local.set $guid_first (call $gl32 (local.get $arg1)))
+    (i32.store (i32.add (local.get $entry) (i32.const 8)) (i32.const 0))
     (if (i32.eq (local.get $guid_first) (i32.const 0x6F1D2B61))
-      (then (i32.store (i32.add (local.get $entry) (i32.const 8)) (i32.const 1))) ;; keyboard
-      (else (i32.store (i32.add (local.get $entry) (i32.const 8)) (i32.const 2)))) ;; mouse
+      (then
+        (i32.store (i32.add (local.get $entry) (i32.const 8)) (i32.const 1)))) ;; keyboard
+    (if (i32.eq (local.get $guid_first) (i32.const 0x6F1D2B60))
+      (then
+        (i32.store (i32.add (local.get $entry) (i32.const 8)) (i32.const 2)))) ;; mouse
     (call $gs32 (local.get $arg2) (local.get $obj))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
@@ -2539,8 +2942,9 @@
       (then
         ;; Keyboard
         (i32.store (i32.add (local.get $wa) (i32.const 8)) (i32.const 0x11)) ;; DI8DEVTYPE_KEYBOARD
-        (i32.store (i32.add (local.get $wa) (i32.const 20)) (i32.const 256))) ;; 256 keys
-      (else
+        (i32.store (i32.add (local.get $wa) (i32.const 20)) (i32.const 256)))) ;; 256 keys
+    (if (i32.eq (i32.load (i32.add (local.get $entry) (i32.const 8))) (i32.const 2))
+      (then
         ;; Mouse
         (i32.store (i32.add (local.get $wa) (i32.const 8)) (i32.const 0x12)) ;; DI8DEVTYPE_MOUSE
         (i32.store (i32.add (local.get $wa) (i32.const 12)) (i32.const 3)) ;; 3 axes
@@ -2576,7 +2980,7 @@
   ;; For mouse: fill DIMOUSESTATE (dx, dy, dz, rgbButtons[4]) = 16 bytes
   (func $handle_IDirectInputDevice_GetDeviceState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $dev_type i32) (local $wa i32) (local $i i32)
-    (local $screen i32) (local $mx i32) (local $my i32)
+    (local $pos i32) (local $mx i32) (local $my i32) (local $dx i32) (local $dy i32) (local $buttons i32)
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (local.set $dev_type (i32.load (i32.add (local.get $entry) (i32.const 8))))
     (local.set $wa (call $g2w (local.get $arg2)))
@@ -2587,26 +2991,97 @@
         (local.set $i (i32.const 0))
         (block $kbd_done (loop $kbd_lp
           (br_if $kbd_done (i32.ge_u (local.get $i) (i32.const 256)))
-          (if (i32.and (call $host_get_async_key_state (local.get $i)) (i32.const 0x8000))
+          (if (i32.and (call $host_get_key_down_state (local.get $i)) (i32.const 0x8000))
             (then (i32.store8 (i32.add (local.get $wa) (local.get $i)) (i32.const 0x80))))
           (local.set $i (i32.add (local.get $i) (i32.const 1)))
           (br $kbd_lp))))
-      (else
+    (if (i32.eq (local.get $dev_type) (i32.const 2))
+      (then
         ;; Mouse — DIMOUSESTATE: lX(4), lY(4), lZ(4), rgbButtons[4](4)
-        ;; Get current mouse position from host (packed w|h << 16)
-        (local.set $screen (call $host_get_screen_size))
-        ;; We don't have direct mouse coords from host_get_screen_size.
-        ;; Use host_check_input to poll — but that consumes messages.
-        ;; For now, return 0 relative movement. Real tracking needs
-        ;; the message pump to accumulate dx/dy.
-        ;; TODO: track mouse deltas from WM_MOUSEMOVE in the message loop
+        (local.set $pos (call $host_get_mouse_position))
+        (local.set $mx (i32.and (local.get $pos) (i32.const 0xFFFF)))
+        (local.set $my (i32.and (i32.shr_u (local.get $pos) (i32.const 16)) (i32.const 0xFFFF)))
+        (if (i32.eqz (global.get $di_mouse_initialized))
+          (then
+            (global.set $di_mouse_initialized (i32.const 1))
+            (global.set $di_mouse_last_x (local.get $mx))
+            (global.set $di_mouse_last_y (local.get $my))))
+        (local.set $dx (i32.sub (local.get $mx) (global.get $di_mouse_last_x)))
+        (local.set $dy (i32.sub (local.get $my) (global.get $di_mouse_last_y)))
+        (global.set $di_mouse_last_x (local.get $mx))
+        (global.set $di_mouse_last_y (local.get $my))
+        (local.set $buttons (call $host_get_mouse_buttons))
+        (if (i32.ge_u (local.get $arg1) (i32.const 4))
+          (then (i32.store (local.get $wa) (local.get $dx))))
+        (if (i32.ge_u (local.get $arg1) (i32.const 8))
+          (then (i32.store offset=4 (local.get $wa) (local.get $dy))))
+        (if (i32.ge_u (local.get $arg1) (i32.const 13))
+          (then
+            (if (i32.and (local.get $buttons) (i32.const 0x0001))
+              (then (i32.store8 offset=12 (local.get $wa) (i32.const 0x80))))))
+        (if (i32.ge_u (local.get $arg1) (i32.const 14))
+          (then
+            (if (i32.and (local.get $buttons) (i32.const 0x0002))
+              (then (i32.store8 offset=13 (local.get $wa) (i32.const 0x80))))))
         ))
     (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))))
 
-  ;; GetDeviceData — return 0 items
+  ;; GetDeviceData(this, cbObjectData, rgdod, pdwInOut, dwFlags)
+  ;; Minimal buffered mouse support. MCM peeks with rgdod=NULL/DIGDD_PEEK,
+  ;; then reads one DIDEVICEOBJECTDATA record. Report button transitions for
+  ;; mouse devices; keep keyboard buffered data empty. Do not synthesize
+  ;; movement records from SetCursorPos/ClipCursor side effects.
   (func $handle_IDirectInputDevice_GetDeviceData (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; *pdwInOut = 0
+    (local $entry i32) (local $dev_type i32) (local $pos i32)
+    (local $mx i32) (local $my i32) (local $buttons i32) (local $diff i32)
+    (local $ofs i32) (local $data i32) (local $requested i32) (local $has_event i32)
+    (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (local.set $dev_type (i32.load (i32.add (local.get $entry) (i32.const 8))))
+    (if (i32.eq (local.get $dev_type) (i32.const 2))
+      (then
+        (local.set $pos (call $host_get_mouse_position))
+        (local.set $mx (i32.and (local.get $pos) (i32.const 0xFFFF)))
+        (local.set $my (i32.and (i32.shr_u (local.get $pos) (i32.const 16)) (i32.const 0xFFFF)))
+        (local.set $buttons (call $host_get_mouse_buttons))
+        (if (i32.eqz (global.get $di_mouse_data_initialized))
+          (then
+            (global.set $di_mouse_data_initialized (i32.const 1))
+            (global.set $di_mouse_data_last_x (local.get $mx))
+            (global.set $di_mouse_data_last_y (local.get $my))
+            (global.set $di_mouse_data_last_buttons (local.get $buttons))))
+        (local.set $diff (i32.xor (local.get $buttons) (global.get $di_mouse_data_last_buttons)))
+        (if (i32.and (local.get $diff) (i32.const 1))
+          (then
+            (local.set $has_event (i32.const 1))
+            (local.set $ofs (i32.const 12)) ;; DIMOFS_BUTTON0
+            (local.set $data (select (i32.const 0x80) (i32.const 0)
+              (i32.ne (i32.and (local.get $buttons) (i32.const 1)) (i32.const 0))))))
+        (if (local.get $has_event)
+          (then
+            (if (local.get $arg3)
+              (then
+                (local.set $requested (call $gl32 (local.get $arg3)))
+                (call $gs32 (local.get $arg3) (select (i32.const 1) (i32.const 0)
+                  (i32.gt_u (local.get $requested) (i32.const 0))))))
+            (if (i32.and (local.get $arg2) (i32.gt_u (local.get $requested) (i32.const 0)))
+              (then
+                ;; DIDEVICEOBJECTDATA (DX5): dwOfs, dwData, dwTimeStamp, dwSequence.
+                (call $gs32 (local.get $arg2) (local.get $ofs))
+                (call $gs32 (i32.add (local.get $arg2) (i32.const 4)) (local.get $data))
+                (call $gs32 (i32.add (local.get $arg2) (i32.const 8)) (i32.const 0))
+                (call $gs32 (i32.add (local.get $arg2) (i32.const 12))
+                  (global.get $di_mouse_data_sequence))
+                (if (i32.eqz (i32.and (local.get $arg4) (i32.const 1)))
+                  (then
+                    (global.set $di_mouse_data_sequence
+                      (i32.add (global.get $di_mouse_data_sequence) (i32.const 1)))
+                    (global.set $di_mouse_data_last_x (local.get $mx))
+                    (global.set $di_mouse_data_last_y (local.get $my))
+                    (global.set $di_mouse_data_last_buttons (local.get $buttons)))))))
+            (global.set $eax (i32.const 0))
+            (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
+            (return))))
     (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
@@ -2643,6 +3118,309 @@
 
   ;; Initialize — no-op
   (func $handle_IDirectInputDevice_Initialize (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+
+  ;; IDirectPlay3A — minimal local/no-network COM object. This is enough for
+  ;; DX SDK samples that activate DirectPlay as part of startup but do not
+  ;; require real multiplayer transport in the emulator.
+  (func $handle_IDirectPlay3_QueryInterface (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $entry i32)
+    (if (local.get $arg2) (then (call $gs32 (local.get $arg2) (local.get $arg0))))
+    (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (if (local.get $entry)
+      (then (i32.store (i32.add (local.get $entry) (i32.const 4))
+              (i32.add (i32.load (i32.add (local.get $entry) (i32.const 4))) (i32.const 1)))))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+
+  (func $handle_IDirectPlay3_AddRef (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $entry i32) (local $rc i32)
+    (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (local.set $rc (i32.add (i32.load (i32.add (local.get $entry) (i32.const 4))) (i32.const 1)))
+    (i32.store (i32.add (local.get $entry) (i32.const 4)) (local.get $rc))
+    (global.set $eax (local.get $rc))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+
+  (func $handle_IDirectPlay3_Release (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $entry i32) (local $rc i32)
+    (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (local.set $rc (i32.sub (i32.load (i32.add (local.get $entry) (i32.const 4))) (i32.const 1)))
+    (if (i32.le_s (local.get $rc) (i32.const 0))
+      (then (call $dx_free (local.get $entry)) (global.set $eax (i32.const 0)))
+      (else (i32.store (i32.add (local.get $entry) (i32.const 4)) (local.get $rc)) (global.set $eax (local.get $rc))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+
+  (func $handle_IDirectPlay3_AddPlayerToGroup (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_Close (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+  (func $handle_IDirectPlay3_CreateGroup (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg1) (then (call $gs32 (local.get $arg1) (i32.const 2))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
+  (func $handle_IDirectPlay3_CreatePlayer (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg1) (then (call $gs32 (local.get $arg1) (i32.const 1))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 32))))
+  (func $handle_IDirectPlay3_DeletePlayerFromGroup (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_DestroyGroup (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
+  (func $handle_IDirectPlay3_DestroyPlayer (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
+  (func $handle_IDirectPlay3_EnumGroupPlayers (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
+  (func $handle_IDirectPlay3_EnumGroups (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlay3_EnumPlayers (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlay3_EnumSessions (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $ret_addr i32) (local $flags i32) (local $desc i32) (local $name i32) (local $timeout i32)
+    (local.set $ret_addr (call $gl32 (global.get $esp)))
+    (local.set $flags (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
+    (if (i32.eqz (local.get $arg3))
+      (then
+        (global.set $eax (i32.const 0))
+        (return)))
+    (local.set $name (call $heap_alloc (i32.const 16)))
+    (i32.store (call $g2w (local.get $name)) (i32.const 0x61636F4C))
+    (i32.store (call $g2w (i32.add (local.get $name) (i32.const 4))) (i32.const 0x6553206C))
+    (i32.store (call $g2w (i32.add (local.get $name) (i32.const 8))) (i32.const 0x6F697373))
+    (i32.store16 (call $g2w (i32.add (local.get $name) (i32.const 12))) (i32.const 0x006E))
+    (local.set $desc (call $heap_alloc (i32.const 80)))
+    (call $zero_memory (call $g2w (local.get $desc)) (i32.const 80))
+    (call $gs32 (local.get $desc) (i32.const 80))
+    ;; guidInstance = {00000001-0000-0000-0000-000000000000}
+    (call $gs32 (i32.add (local.get $desc) (i32.const 8)) (i32.const 1))
+    ;; Preserve requested application GUID when the caller supplied one.
+    (if (local.get $arg1)
+      (then
+        (call $gs32 (i32.add (local.get $desc) (i32.const 24)) (call $gl32 (i32.add (local.get $arg1) (i32.const 24))))
+        (call $gs32 (i32.add (local.get $desc) (i32.const 28)) (call $gl32 (i32.add (local.get $arg1) (i32.const 28))))
+        (call $gs32 (i32.add (local.get $desc) (i32.const 32)) (call $gl32 (i32.add (local.get $arg1) (i32.const 32))))
+        (call $gs32 (i32.add (local.get $desc) (i32.const 36)) (call $gl32 (i32.add (local.get $arg1) (i32.const 36))))))
+    (call $gs32 (i32.add (local.get $desc) (i32.const 40)) (i32.const 8))
+    (call $gs32 (i32.add (local.get $desc) (i32.const 44)) (i32.const 1))
+    (call $gs32 (i32.add (local.get $desc) (i32.const 48)) (local.get $name))
+    (local.set $timeout (call $heap_alloc (i32.const 4)))
+    (call $gs32 (local.get $timeout) (i32.const 0))
+    ;; Push saved caller return, then callback args right-to-left:
+    ;; context, flags, timeout, session-desc.
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $ret_addr))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $arg4))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (i32.const 0))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $timeout))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $desc))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (global.get $ddenum_ret_thunk))
+    (global.set $eip (local.get $arg3))
+    (global.set $steps (i32.const 0)))
+  (func $handle_IDirectPlay3_GetCaps (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg1) (then (call $zero_memory (call $g2w (local.get $arg1)) (i32.const 64))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_GetGroupData (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlay3_GetGroupName (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectPlay3_GetMessageCount (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg2) (then (call $gs32 (local.get $arg2) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_GetPlayerAddress (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectPlay3_GetPlayerCaps (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg2) (then (call $zero_memory (call $g2w (local.get $arg2)) (i32.const 64))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectPlay3_GetPlayerData (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlay3_GetPlayerName (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectPlay3_GetSessionDesc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg2) (then (call $gs32 (local.get $arg2) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_Initialize (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
+  (func $handle_IDirectPlay3_Open (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_Receive (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0x887700BE)) (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
+  (func $handle_IDirectPlay3_Send (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
+  (func $handle_IDirectPlay3_SetGroupData (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlay3_SetGroupName (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectPlay3_SetPlayerData (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlay3_SetPlayerName (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectPlay3_SetSessionDesc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_AddGroupToGroup (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_CreateGroupInGroup (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg2) (then (call $gs32 (local.get $arg2) (i32.const 2))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 32))))
+  (func $handle_IDirectPlay3_DeleteGroupFromGroup (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_EnumConnections (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $ret_addr i32) (local $guid i32) (local $conn i32) (local $dpname i32) (local $label i32)
+    (local.set $ret_addr (call $gl32 (global.get $esp)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
+    (if (i32.eqz (local.get $arg2))
+      (then
+        (global.set $eax (i32.const 0))
+        (return)))
+    ;; DPSPGUID_TCPIP {36E95EE0-8577-11cf-960C-0080C7534E82}.
+    (local.set $guid (call $heap_alloc (i32.const 16)))
+    (i32.store (call $g2w (local.get $guid)) (i32.const 0x36E95EE0))
+    (i32.store16 (call $g2w (i32.add (local.get $guid) (i32.const 4))) (i32.const 0x8577))
+    (i32.store16 (call $g2w (i32.add (local.get $guid) (i32.const 6))) (i32.const 0x11CF))
+    (i32.store (call $g2w (i32.add (local.get $guid) (i32.const 8))) (i32.const 0x80000C96))
+    (i32.store (call $g2w (i32.add (local.get $guid) (i32.const 12))) (i32.const 0x824E53C7))
+    ;; Dummy connection data; InitializeConnection is local/no-op.
+    (local.set $conn (call $heap_alloc (i32.const 4)))
+    (i32.store (call $g2w (local.get $conn)) (i32.const 0))
+    ;; DPNAME with short/long ANSI strings both set to "TCP/IP".
+    (local.set $label (call $heap_alloc (i32.const 8)))
+    (i32.store (call $g2w (local.get $label)) (i32.const 0x2F504354))
+    (i32.store16 (call $g2w (i32.add (local.get $label) (i32.const 4))) (i32.const 0x5049))
+    (i32.store8 (call $g2w (i32.add (local.get $label) (i32.const 6))) (i32.const 0))
+    (local.set $dpname (call $heap_alloc (i32.const 16)))
+    (i32.store (call $g2w (local.get $dpname)) (i32.const 16))
+    (i32.store (call $g2w (i32.add (local.get $dpname) (i32.const 4))) (i32.const 0))
+    (i32.store (call $g2w (i32.add (local.get $dpname) (i32.const 8))) (local.get $label))
+    (i32.store (call $g2w (i32.add (local.get $dpname) (i32.const 12))) (local.get $label))
+    ;; Push saved caller return, then callback args right-to-left:
+    ;; context, flags, name, connection size, connection, provider GUID.
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $ret_addr))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $arg3))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $arg4))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $dpname))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (i32.const 4))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $conn))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (local.get $guid))
+    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+    (call $gs32 (global.get $esp) (global.get $ddenum_ret_thunk))
+    (global.set $eip (local.get $arg2))
+    (global.set $steps (i32.const 0)))
+  (func $handle_IDirectPlay3_EnumGroupsInGroup (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
+  (func $handle_IDirectPlay3_GetGroupConnectionSettings (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg4) (then (call $gs32 (local.get $arg4) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlay3_InitializeConnection (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_SecureOpen (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlay3_SendChatMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlay3_SetGroupConnectionSettings (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectPlay3_StartSession (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_GetGroupFlags (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg2) (then (call $gs32 (local.get $arg2) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_GetGroupParent (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg2) (then (call $gs32 (local.get $arg2) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectPlay3_GetPlayerAccount (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg4) (then (call $gs32 (local.get $arg4) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlay3_GetPlayerFlags (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg2) (then (call $gs32 (local.get $arg2) (i32.const 0))))
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+
+  ;; IDirectPlayLobby2A — local/no-network lobby shim. Used by DX SDK samples
+  ;; that create a lobby object during startup; no actual launched-from-lobby
+  ;; state or transport providers are exposed.
+  (func $handle_IDirectPlayLobby2_QueryInterface (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $entry i32)
+    (if (local.get $arg2) (then (call $gs32 (local.get $arg2) (local.get $arg0))))
+    (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (if (local.get $entry)
+      (then (i32.store (i32.add (local.get $entry) (i32.const 4))
+              (i32.add (i32.load (i32.add (local.get $entry) (i32.const 4))) (i32.const 1)))))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+
+  (func $handle_IDirectPlayLobby2_AddRef (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $entry i32) (local $rc i32)
+    (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (local.set $rc (i32.add (i32.load (i32.add (local.get $entry) (i32.const 4))) (i32.const 1)))
+    (i32.store (i32.add (local.get $entry) (i32.const 4)) (local.get $rc))
+    (global.set $eax (local.get $rc))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+
+  (func $handle_IDirectPlayLobby2_Release (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $entry i32) (local $rc i32)
+    (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (local.set $rc (i32.sub (i32.load (i32.add (local.get $entry) (i32.const 4))) (i32.const 1)))
+    (if (i32.le_s (local.get $rc) (i32.const 0))
+      (then (call $dx_free (local.get $entry)) (global.set $eax (i32.const 0)))
+      (else (i32.store (i32.add (local.get $entry) (i32.const 4)) (local.get $rc)) (global.set $eax (local.get $rc))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+
+  (func $handle_IDirectPlayLobby2_Connect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $obj_guest i32)
+    (if (local.get $arg2)
+      (then
+        (local.set $obj_guest (call $dx_create_com_obj (i32.const 26) (global.get $DX_VTBL_DPLAY3)))
+        (call $gs32 (local.get $arg2) (local.get $obj_guest))))
+    (if (i32.and (local.get $arg2) (i32.eqz (local.get $obj_guest)))
+      (then (global.set $eax (i32.const 0x80004005)))
+      (else (global.set $eax (i32.const 0))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+
+  (func $handle_IDirectPlayLobby2_CreateAddress (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $size_ptr i32)
+    (local.set $size_ptr (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
+    (if (local.get $size_ptr) (then (call $gs32 (local.get $size_ptr) (i32.const 0))))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 32))))
+
+  (func $handle_IDirectPlayLobby2_EnumAddress (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlayLobby2_EnumAddressTypes (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlayLobby2_EnumLocalApplications (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+
+  (func $handle_IDirectPlayLobby2_GetConnectionSettings (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
+    (global.set $eax (i32.const 0x8877042E))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+
+  (func $handle_IDirectPlayLobby2_ReceiveLobbyMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0x887700BE)) (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
+  (func $handle_IDirectPlayLobby2_RunApplication (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0x887703FC)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlayLobby2_SendLobbyMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+  (func $handle_IDirectPlayLobby2_SetConnectionSettings (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectPlayLobby2_SetLobbyMessageEvent (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0)) (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+
+  (func $handle_IDirectPlayLobby2_CreateCompoundAddress (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg4) (then (call $gs32 (local.get $arg4) (i32.const 0))))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
 
@@ -2704,10 +3482,11 @@
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
-  ;; IDirect3D::CreateMaterial — DX type 25, vtbl D3DMAT3 (v1 caller upgrades on QI)
+  ;; IDirect3D::CreateMaterial returns the legacy v1 material layout.
+  ;; D3DRM calls GetHandle at vtable +0x18, which is not the v3 slot.
   (func $handle_IDirect3D_CreateMaterial (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $obj i32)
-    (local.set $obj (call $dx_create_com_obj (i32.const 25) (global.get $DX_VTBL_D3DMAT3)))
+    (local.set $obj (call $dx_create_com_obj (i32.const 25) (global.get $DX_VTBL_D3DMAT1)))
     (if (i32.eqz (local.get $obj)) (then
       (global.set $eax (i32.const 0x80004005))
       (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
@@ -2728,10 +3507,10 @@
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
-  ;; IDirect3D::FindDevice — succeed without populating result; the v1 caller
-  ;; reads dwSize / GUIDs from the result struct, but our Phase-0 emulation
-  ;; treats it as advisory and lets CreateDevice return a working object.
+  ;; IDirect3D::FindDevice — return a concrete legacy RGB device GUID. D3DRM
+  ;; feeds result.guid back into surface QI to obtain IDirect3DDevice v1.
   (func $handle_IDirect3D_FindDevice (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $d3d_fill_find_device_result (local.get $arg2))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
@@ -2803,6 +3582,7 @@
 
   ;; IDirect3D3::FindDevice(this, lpD3DFDS, lpD3DFDR) — 3 args
   (func $handle_IDirect3D3_FindDevice (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $d3d_fill_find_device_result (local.get $arg2))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
@@ -2851,16 +3631,23 @@
 
   ;; IDirect3D3::CreateDevice(this, refclsid, lpDDSurface, lplpD3DDevice, pUnkOuter) — 5 args
   ;; refclsid is the device-type GUID (HAL / RGB / etc). We ignore it and always
-  ;; return a software RGB device. lpDDSurface is the render-target DD surface;
-  ;; we store its DX slot on the device for future Phase 1+ rendering.
+  ;; return a software RGB device. lpDDSurface is the render-target DD surface.
+  ;; Device entry fields: +8 = current render-target slot, +12 = creator
+  ;; D3D slot + 1 for GetDirect3D.
   (func $handle_IDirect3D3_CreateDevice (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $obj i32) (local $entry i32) (local $rt_entry i32) (local $rt_slot i32) (local $state i32)
+    (local $parent_entry i32) (local $parent_slot i32)
     (local.set $obj (call $dx_create_com_obj (i32.const 20) (global.get $DX_VTBL_D3DDEV3)))
     (if (i32.eqz (local.get $obj)) (then
       (global.set $eax (i32.const 0x80004005))
       (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
       (return)))
     (local.set $entry (call $dx_from_this (local.get $obj)))
+    (local.set $parent_entry (call $dx_from_this (local.get $arg0)))
+    (if (i32.ne (i32.load (local.get $parent_entry)) (i32.const 0)) (then
+      (local.set $parent_slot (call $dx_slot_of (local.get $parent_entry)))
+      (i32.store (i32.add (local.get $entry) (i32.const 12))
+        (i32.add (local.get $parent_slot) (i32.const 1)))))
     ;; Record render-target DDSurface slot on the device entry at +8.
     (if (local.get $arg2) (then
       (local.set $rt_entry (call $dx_from_this (local.get $arg2)))
@@ -2891,8 +3678,24 @@
 
   ;; IDirect3D3::CreateVertexBuffer(this, lpVBDesc, lplpD3DVertexBuffer, dwFlags, pUnkOuter) — 5 args
   (func $handle_IDirect3D3_CreateVertexBuffer (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0x80004005))
+    (call $d3dim_create_vb (local.get $arg1) (local.get $arg2) (global.get $DX_VTBL_D3DVB))
     (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+
+  ;; IDirect3D3::EnumZBufferFormats(this, refclsid, lpCallback, lpContext)
+  (func $handle_IDirect3D3_EnumZBufferFormats (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $ret_addr i32)
+    (if (i32.eqz (local.get $arg2)) (then
+      (global.set $eax (i32.const 0))
+      (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+      (return)))
+    (local.set $ret_addr (call $gl32 (global.get $esp)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+    (call $d3d_enum_zbuf_invoke (local.get $arg2) (local.get $arg3) (local.get $ret_addr)))
+
+  ;; IDirect3D3::EvictManagedTextures(this)
+  (func $handle_IDirect3D3_EvictManagedTextures (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
 
   ;; ════════════════════════════════════════════════════════════
   ;; IDirectDrawFactory methods (from ddrawex.dll)
@@ -3004,6 +3807,405 @@
     (call $gs32 (global.get $esp) (global.get $ddenum_ret_thunk))
     (global.set $eip (local.get $arg1))
     (global.set $steps (i32.const 0)))
+
+  ;; ════════════════════════════════════════════════════════════
+  ;; DirectAnimation IDispatch placeholders (danim.dll)
+  ;; ════════════════════════════════════════════════════════════
+  ;; The Plus!98 CORBIS/FASHION/HORROR/WOTRAVEL screensavers drive
+  ;; DirectAnimation via OLE Automation. This is not a DA evaluator; it is a
+  ;; small IDispatch-compatible object graph that lets those apps get past COM
+  ;; activation and exposes member names in traces for the next compatibility
+  ;; slices.
+
+  (func $da_addref (param $this i32) (result i32)
+    (local $entry i32)
+    (local.set $entry (call $dx_from_this (local.get $this)))
+    (i32.store (i32.add (local.get $entry) (i32.const 4))
+      (i32.add (i32.load (i32.add (local.get $entry) (i32.const 4))) (i32.const 1)))
+    (i32.load (i32.add (local.get $entry) (i32.const 4))))
+
+  (func $da_release (param $this i32) (result i32)
+    (local $entry i32) (local $rc i32)
+    (local.set $entry (call $dx_from_this (local.get $this)))
+    (local.set $rc (i32.sub (i32.load (i32.add (local.get $entry) (i32.const 4))) (i32.const 1)))
+    (i32.store (i32.add (local.get $entry) (i32.const 4)) (local.get $rc))
+    (if (i32.le_s (local.get $rc) (i32.const 0))
+      (then (call $dx_free (local.get $entry))))
+    (select (local.get $rc) (i32.const 0) (i32.gt_s (local.get $rc) (i32.const 0))))
+
+  (func $da_iid_target_vtbl (param $iid_dword i32) (result i32)
+    ;; DAView/DAStatics IIDs from the Plus!98 screensavers, plus common
+    ;; DirectAnimation graph-node IIDs observed near the same typelib data.
+    (if (i32.eq (local.get $iid_dword) (i32.const 0x283807B4))
+      (then (return (global.get $DX_VTBL_DA_VIEW))))
+    (if (i32.eq (local.get $iid_dword) (i32.const 0x542FB452))
+      (then (return (global.get $DX_VTBL_DA_STATICS))))
+    (if (i32.or
+          (i32.or
+            (i32.eq (local.get $iid_dword) (i32.const 0x283807B7))
+            (i32.eq (local.get $iid_dword) (i32.const 0xC46C1BD3)))
+          (i32.or
+            (i32.eq (local.get $iid_dword) (i32.const 0xC46C1BC7))
+            (i32.eq (local.get $iid_dword) (i32.const 0xC46C1BCD))))
+      (then (return (global.get $DX_VTBL_DA_BEHAVIOR))))
+    (if (i32.eq (local.get $iid_dword) (i32.const 0x4A933702))
+      (then (return (global.get $DX_VTBL_DA_BEHAVIOR))))
+    (i32.const 0))
+
+  (func $da_qi (param $this i32) (param $riid i32) (param $ppv i32) (result i32)
+    (local $iid_dword i32) (local $target_vtbl i32) (local $entry i32)
+    (if (i32.eqz (local.get $ppv)) (then (return (i32.const 0x80004003)))) ;; E_POINTER
+    (local.set $iid_dword
+      (if (result i32) (local.get $riid)
+        (then (call $gl32 (local.get $riid)))
+        (else (i32.const 0))))
+    (local.set $target_vtbl (call $da_iid_target_vtbl (local.get $iid_dword)))
+    ;; IUnknown, IDispatch, our two sentinel CLSIDs, and known DirectAnimation
+    ;; direct interfaces used by the Plus!98 screensavers.
+    (if (i32.or
+          (i32.or
+            (i32.eqz (local.get $iid_dword))
+            (i32.eq (local.get $iid_dword) (i32.const 0x00020400)))
+          (i32.or
+            (i32.or (i32.eq (local.get $iid_dword) (i32.const 0xDA51DA01))
+                    (i32.eq (local.get $iid_dword) (i32.const 0xDA57A71C)))
+            (i32.ne (local.get $target_vtbl) (i32.const 0))))
+      (then
+        (if (local.get $target_vtbl)
+          (then
+            (local.set $entry (call $dx_from_this (local.get $this)))
+            (call $gs32 (local.get $ppv)
+              (call $dx_get_wrapper_for_vtbl
+                (call $dx_slot_of (local.get $entry))
+                (local.get $target_vtbl))))
+          (else
+            (call $gs32 (local.get $ppv) (local.get $this))))
+        (drop (call $da_addref (local.get $this)))
+        (return (i32.const 0))))
+    (call $gs32 (local.get $ppv) (i32.const 0))
+    (i32.const 0x80004002)) ;; E_NOINTERFACE
+
+  (func $da_dispid_for_name (param $name_guest i32) (result i32)
+    (local $name_wa i32)
+    (if (i32.eqz (local.get $name_guest)) (then (return (i32.const 0x5000))))
+    (local.set $name_wa (call $g2w (local.get $name_guest)))
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x31C0)) (then (return (i32.const 0x1001)))) ;; ImportImage
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x31D0)) (then (return (i32.const 0x1002)))) ;; ImportSound
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x31E0)) (then (return (i32.const 0x1003)))) ;; ModifiableBehavior
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x31F8)) (then (return (i32.const 0x1004)))) ;; NumberB
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x3200)) (then (return (i32.const 0x1005)))) ;; StringB
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x3208)) (then (return (i32.const 0x1006)))) ;; Compose2
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x3214)) (then (return (i32.const 0x1007)))) ;; DetectCollision
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x3228)) (then (return (i32.const 0x2001)))) ;; StartModel
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x3234)) (then (return (i32.const 0x2002)))) ;; Tick
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x323C)) (then (return (i32.const 0x2003)))) ;; Pause
+    (if (call $wide_ascii_eq (local.get $name_wa) (i32.const 0x3244)) (then (return (i32.const 0x2004)))) ;; SetRenderTimeout
+    ;; Stable enough for tracing and generic Invoke fallback: fold the first
+    ;; two UTF-16 chars into a private DISPID range.
+    (i32.or (i32.const 0x5000)
+      (i32.and
+        (i32.xor
+          (i32.load16_u (local.get $name_wa))
+          (i32.shl (i32.load16_u (i32.add (local.get $name_wa) (i32.const 2))) (i32.const 5)))
+        (i32.const 0x0FFF))))
+
+  (func $da_get_ids_of_names (param $rgszNames i32) (param $cNames i32) (param $rgDispId i32) (result i32)
+    (local $i i32) (local $name_guest i32)
+    (if (i32.eqz (local.get $rgDispId)) (then (return (i32.const 0x80004003)))) ;; E_POINTER
+    (local.set $i (i32.const 0))
+    (block $done (loop $lp
+      (br_if $done (i32.ge_u (local.get $i) (local.get $cNames)))
+      (local.set $name_guest
+        (if (result i32) (local.get $rgszNames)
+          (then (call $gl32 (i32.add (local.get $rgszNames) (i32.shl (local.get $i) (i32.const 2)))))
+          (else (i32.const 0))))
+      (call $gs32
+        (i32.add (local.get $rgDispId) (i32.shl (local.get $i) (i32.const 2)))
+        (call $da_dispid_for_name (local.get $name_guest)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $lp)))
+    (i32.const 0)) ;; S_OK
+
+  (func $da_create_node (result i32)
+    (call $dx_create_com_obj (i32.const 31) (global.get $DX_VTBL_DA_BEHAVIOR)))
+
+  (func $da_write_out_node (param $out_ptr i32) (result i32)
+    (local $obj_guest i32)
+    (if (i32.eqz (local.get $out_ptr)) (then (return (i32.const 0x80004003)))) ;; E_POINTER
+    (local.set $obj_guest (call $da_create_node))
+    (if (i32.eqz (local.get $obj_guest)) (then (return (i32.const 0x8007000E)))) ;; E_OUTOFMEMORY
+    (call $gs32 (local.get $out_ptr) (local.get $obj_guest))
+    (i32.const 0))
+
+  (func $da_write_dispatch_variant (param $pVarResult i32) (result i32)
+    (local $obj_guest i32)
+    (if (i32.eqz (local.get $pVarResult)) (then (return (i32.const 0))))
+    (call $zero_memory (call $g2w (local.get $pVarResult)) (i32.const 16))
+    (local.set $obj_guest (call $da_create_node))
+    (if (i32.eqz (local.get $obj_guest)) (then (return (i32.const 0x8007000E)))) ;; E_OUTOFMEMORY
+    (i32.store16 (call $g2w (local.get $pVarResult)) (i32.const 9)) ;; VT_DISPATCH
+    (call $gs32 (i32.add (local.get $pVarResult) (i32.const 8)) (local.get $obj_guest))
+    (i32.const 0))
+
+  (func $da_invoke (param $this i32) (param $dispId i32) (param $wFlags i32) (param $pVarResult i32) (result i32)
+    ;; Property puts and void-style DAView methods do not need a result.
+    (if (i32.or
+          (i32.and (local.get $wFlags) (i32.const 0x0C))
+          (i32.and
+            (i32.ge_u (local.get $dispId) (i32.const 0x2001))
+            (i32.le_u (local.get $dispId) (i32.const 0x2004))))
+      (then
+        (if (local.get $pVarResult)
+          (then (call $zero_memory (call $g2w (local.get $pVarResult)) (i32.const 16))))
+        (return (i32.const 0))))
+    (call $da_write_dispatch_variant (local.get $pVarResult)))
+
+  (func $handle_IDirectAnimationDAView_QueryInterface (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_qi (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectAnimationDAView_AddRef (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_addref (local.get $arg0)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+  (func $handle_IDirectAnimationDAView_Release (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_release (local.get $arg0)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+  (func $handle_IDirectAnimationDAView_GetTypeInfoCount (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg1) (then (call $gs32 (local.get $arg1) (i32.const 0))))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
+  (func $handle_IDirectAnimationDAView_GetTypeInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
+    (global.set $eax (i32.const 0x80004001)) ;; E_NOTIMPL
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectAnimationDAView_GetIDsOfNames (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_get_ids_of_names (local.get $arg2) (local.get $arg3) (call $gl32 (i32.add (global.get $esp) (i32.const 24)))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
+  (func $handle_IDirectAnimationDAView_Invoke (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_invoke
+      (local.get $arg0)
+      (local.get $arg1)
+      (local.get $arg4)
+      (call $gl32 (i32.add (global.get $esp) (i32.const 28)))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 40))))
+
+  (func $handle_IDirectAnimationDAStatics_QueryInterface (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_qi (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectAnimationDAStatics_AddRef (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_addref (local.get $arg0)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+  (func $handle_IDirectAnimationDAStatics_Release (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_release (local.get $arg0)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+  (func $handle_IDirectAnimationDAStatics_GetTypeInfoCount (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg1) (then (call $gs32 (local.get $arg1) (i32.const 0))))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
+  (func $handle_IDirectAnimationDAStatics_GetTypeInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
+    (global.set $eax (i32.const 0x80004001)) ;; E_NOTIMPL
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectAnimationDAStatics_GetIDsOfNames (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_get_ids_of_names (local.get $arg2) (local.get $arg3) (call $gl32 (i32.add (global.get $esp) (i32.const 24)))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
+  (func $handle_IDirectAnimationDAStatics_Invoke (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_invoke
+      (local.get $arg0)
+      (local.get $arg1)
+      (local.get $arg4)
+      (call $gl32 (i32.add (global.get $esp) (i32.const 28)))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 40))))
+
+  (func $handle_IDirectAnimationDABehavior_QueryInterface (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_qi (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+  (func $handle_IDirectAnimationDABehavior_AddRef (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_addref (local.get $arg0)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+  (func $handle_IDirectAnimationDABehavior_Release (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_release (local.get $arg0)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+  (func $handle_IDirectAnimationDABehavior_GetTypeInfoCount (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg1) (then (call $gs32 (local.get $arg1) (i32.const 0))))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
+  (func $handle_IDirectAnimationDABehavior_GetTypeInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
+    (global.set $eax (i32.const 0x80004001)) ;; E_NOTIMPL
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
+  (func $handle_IDirectAnimationDABehavior_GetIDsOfNames (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_get_ids_of_names (local.get $arg2) (local.get $arg3) (call $gl32 (i32.add (global.get $esp) (i32.const 24)))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
+  (func $handle_IDirectAnimationDABehavior_Invoke (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_invoke
+      (local.get $arg0)
+      (local.get $arg1)
+      (local.get $arg4)
+      (call $gl32 (i32.add (global.get $esp) (i32.const 28)))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 40))))
+
+  (func $da_view_direct_nargs (param $slot i32) (result i32)
+    (if (i32.eq (local.get $slot) (i32.const 8)) (then (return (i32.const 4))))
+    (if (i32.eq (local.get $slot) (i32.const 12)) (then (return (i32.const 5))))
+    (if (i32.or
+          (i32.or (i32.eq (local.get $slot) (i32.const 15))
+                  (i32.eq (local.get $slot) (i32.const 17)))
+          (i32.eq (local.get $slot) (i32.const 21)))
+      (then (return (i32.const 2))))
+    (i32.const 1))
+
+  (func $da_statics_direct_nargs (param $slot i32) (result i32)
+    (if (i32.or (i32.eq (local.get $slot) (i32.const 18))
+                (i32.eq (local.get $slot) (i32.const 32)))
+      (then (return (i32.const 3))))
+    (if (i32.or
+          (i32.or
+            (i32.or (i32.eq (local.get $slot) (i32.const 19))
+                    (i32.eq (local.get $slot) (i32.const 65)))
+            (i32.or (i32.eq (local.get $slot) (i32.const 67))
+                    (i32.eq (local.get $slot) (i32.const 95))))
+          (i32.or (i32.eq (local.get $slot) (i32.const 111))
+                  (i32.eq (local.get $slot) (i32.const 347))))
+      (then (return (i32.const 4))))
+    (if (i32.or (i32.eq (local.get $slot) (i32.const 106))
+                (i32.eq (local.get $slot) (i32.const 252)))
+      (then (return (i32.const 2))))
+    (i32.const 1))
+
+  (func $da_behavior_direct_nargs (param $slot i32) (result i32)
+    (if (i32.or
+          (i32.or (i32.eq (local.get $slot) (i32.const 7))
+                  (i32.eq (local.get $slot) (i32.const 12)))
+          (i32.eq (local.get $slot) (i32.const 19)))
+      (then (return (i32.const 2))))
+    (if (i32.eq (local.get $slot) (i32.const 16))
+      (then (return (i32.const 4))))
+    (i32.const 1))
+
+  (func $handle_IDirectAnimationDAView_DirectSlot (param $slot i32) (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; DAView runtime methods such as Tick/Pause/StartModel/SetRenderTimeout.
+    ;; The placeholder renderer does not evaluate the graph yet, but these are
+    ;; success-returning lifecycle calls.
+    (if (i32.eq (local.get $slot) (i32.const 8))
+      (then
+        (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))))
+    (global.set $eax (i32.const 0))
+    (global.set $esp
+      (i32.add (global.get $esp)
+        (i32.shl (i32.add (call $da_view_direct_nargs (local.get $slot)) (i32.const 1)) (i32.const 2)))))
+
+  (func $handle_IDirectAnimationDAStatics_DirectSlot (param $slot i32) (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $hr i32)
+    (local.set $hr (i32.const 0))
+    ;; Import/constructor methods return graph nodes through their final
+    ;; out-parameter. Slots are from the shared Plus!98 MFC DirectAnimation
+    ;; wrapper call sites.
+    (if (i32.or (i32.eq (local.get $slot) (i32.const 18))
+                (i32.eq (local.get $slot) (i32.const 32)))
+      (then (local.set $hr (call $da_write_out_node (local.get $arg2)))))
+    (if (i32.or
+          (i32.or
+            (i32.or (i32.eq (local.get $slot) (i32.const 19))
+                    (i32.eq (local.get $slot) (i32.const 65)))
+            (i32.or (i32.eq (local.get $slot) (i32.const 67))
+                    (i32.eq (local.get $slot) (i32.const 95))))
+          (i32.or (i32.eq (local.get $slot) (i32.const 111))
+                  (i32.eq (local.get $slot) (i32.const 347))))
+      (then (local.set $hr (call $da_write_out_node (local.get $arg3)))))
+    (if (i32.or (i32.eq (local.get $slot) (i32.const 106))
+                (i32.eq (local.get $slot) (i32.const 252)))
+      (then (local.set $hr (call $da_write_out_node (local.get $arg1)))))
+    (global.set $eax (local.get $hr))
+    (global.set $esp
+      (i32.add (global.get $esp)
+        (i32.shl (i32.add (call $da_statics_direct_nargs (local.get $slot)) (i32.const 1)) (i32.const 2)))))
+
+  (func $handle_IDirectAnimationDABehavior_DirectSlot (param $slot i32) (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $hr i32)
+    (local.set $hr (i32.const 0))
+    (if (i32.eq (local.get $slot) (i32.const 7))
+      (then (local.set $hr (call $da_write_out_node (local.get $arg1)))))
+    (if (i32.eq (local.get $slot) (i32.const 16))
+      (then (local.set $hr (call $da_write_out_node (local.get $arg3)))))
+    (if (i32.eq (local.get $slot) (i32.const 19))
+      (then (local.set $hr (call $da_write_out_node (local.get $arg1)))))
+    (global.set $eax (local.get $hr))
+    (global.set $esp
+      (i32.add (global.get $esp)
+        (i32.shl (i32.add (call $da_behavior_direct_nargs (local.get $slot)) (i32.const 1)) (i32.const 2)))))
+
+  ;; ── IMalloc returned by CoGetMalloc ─────────────────────────
+  (func $handle_IMalloc_QueryInterface (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $iid_dword i32)
+    (if (i32.eqz (local.get $arg2))
+      (then
+        (global.set $eax (i32.const 0x80004003)) ;; E_POINTER
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
+    (local.set $iid_dword
+      (if (result i32) (local.get $arg1)
+        (then (call $gl32 (local.get $arg1)))
+        (else (i32.const 0))))
+    ;; IID_IUnknown or IID_IMalloc {00000002-0000-0000-C000-000000000046}
+    (if (i32.or (i32.eqz (local.get $iid_dword))
+                (i32.eq (local.get $iid_dword) (i32.const 0x00000002)))
+      (then
+        (call $gs32 (local.get $arg2) (local.get $arg0))
+        (drop (call $da_addref (local.get $arg0)))
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
+    (call $gs32 (local.get $arg2) (i32.const 0))
+    (global.set $eax (i32.const 0x80004002)) ;; E_NOINTERFACE
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+
+  (func $handle_IMalloc_AddRef (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_addref (local.get $arg0)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+
+  (func $handle_IMalloc_Release (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $da_release (local.get $arg0)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+
+  (func $handle_IMalloc_Alloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $heap_alloc (local.get $arg1)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
+
+  (func $handle_IMalloc_Realloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $heap_realloc (local.get $arg1) (local.get $arg2) (i32.const 0)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+
+  (func $handle_IMalloc_Free (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg1) (then (call $heap_free (local.get $arg1))))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
+
+  (func $handle_IMalloc_GetSize (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (i32.and
+          (i32.ge_u (local.get $arg1) (i32.add (global.get $image_base) (global.get $exe_size_of_image)))
+          (i32.lt_u (local.get $arg1) (global.get $heap_ptr)))
+      (then
+        (global.set $eax (i32.sub
+          (call $gl32 (i32.sub (local.get $arg1) (i32.const 4)))
+          (i32.const 4))))
+      (else
+        (global.set $eax (i32.const 0xFFFFFFFF))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
+
+  (func $handle_IMalloc_DidAlloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax
+      (select
+        (i32.const 1)
+        (i32.const 0)
+        (i32.and
+          (i32.ge_u (local.get $arg1) (i32.add (global.get $image_base) (global.get $exe_size_of_image)))
+          (i32.lt_u (local.get $arg1) (global.get $heap_ptr)))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
+
+  (func $handle_IMalloc_HeapMinimize (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+
   ;; ════════════════════════════════════════════════════════════
   ;; D3DIM Phase 0 — S_OK stubs (generated by scratch/gen-d3dim-phase0.js)
   ;; ════════════════════════════════════════════════════════════
@@ -3061,19 +4263,25 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
 
   (func $handle_IDirect3DDevice3_EnumTextureFormats (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
+    (local $ret_addr i32)
+    (if (i32.eqz (local.get $arg1)) (then
+      (global.set $eax (i32.const 0))
+      (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+      (return)))
+    (local.set $ret_addr (call $gl32 (global.get $esp)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+    (call $d3d_enum_tex_invoke (local.get $arg1) (local.get $arg2) (local.get $ret_addr)))
 
   (func $handle_IDirect3DDevice3_BeginScene (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_begin_scene (local.get $arg0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
 
   (func $handle_IDirect3DDevice3_EndScene (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_end_scene (local.get $arg0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
 
   (func $handle_IDirect3DDevice3_GetDirect3D (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_get_direct3d (local.get $arg0) (local.get $arg1) (global.get $DX_VTBL_D3D3))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   (func $handle_IDirect3DDevice3_SetCurrentViewport (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -3086,15 +4294,15 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   (func $handle_IDirect3DDevice3_GetCurrentViewport (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_get_current_viewport (local.get $arg0) (local.get $arg1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   (func $handle_IDirect3DDevice3_SetRenderTarget (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_set_render_target (local.get $arg0) (local.get $arg1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   (func $handle_IDirect3DDevice3_GetRenderTarget (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_get_render_target (local.get $arg0) (local.get $arg1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   (func $handle_IDirect3DDevice3_Begin (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -3194,36 +4402,57 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   (func $handle_IDirect3DDevice3_MultiplyTransform (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_multiply_transform (local.get $arg0) (local.get $arg1) (local.get $arg2))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
-  ;; IDirect3DDevice3::DrawPrimitive(primType, vtxType, lpvVerts, dwVtxCount, dwFlags)
+  ;; IDirect3DDevice3::DrawPrimitive(primType, vertexTypeDesc, lpvVerts, dwVtxCount, dwFlags)
+  ;; Device3 uses an FVF-style vertex descriptor. XYZRHW-bearing FVF data has the
+  ;; same 32-byte layout as our TLVERTEX path when color/specular/tex1 are present.
   (func $handle_IDirect3DDevice3_DrawPrimitive (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dwVertexCount i32)
+    (local $dwVertexCount i32) (local $vtxType i32)
     (local.set $dwVertexCount (call $gl32 (i32.add (global.get $esp) (i32.const 20))))
-    (call $d3dim_draw_primitive (local.get $arg0) (local.get $arg1) (local.get $arg2)
+    (local.set $vtxType (local.get $arg2))
+    (if (i32.and (local.get $arg2) (i32.const 0x0004)) (then (local.set $vtxType (i32.const 3))))
+    (call $host_dx_trace (i32.const 15) (local.get $arg1) (local.get $arg2)
+      (local.get $dwVertexCount) (local.get $arg3))
+    (call $d3dim_draw_primitive (local.get $arg0) (local.get $arg1) (local.get $vtxType)
       (local.get $arg3) (local.get $dwVertexCount))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
 
   (func $handle_IDirect3DDevice3_DrawIndexedPrimitive (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $dwVertexCount i32) (local $lpwIndices i32) (local $dwIndexCount i32) (local $vtxType i32)
+    (local.set $dwVertexCount (call $gl32 (i32.add (global.get $esp) (i32.const 20))))
+    (local.set $lpwIndices    (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
+    (local.set $dwIndexCount  (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
+    (local.set $vtxType (local.get $arg2))
+    (if (i32.and (local.get $arg2) (i32.const 0x0002)) (then (local.set $vtxType (i32.const 1))))
+    (if (i32.and (local.get $arg2) (i32.const 0x0004)) (then (local.set $vtxType (i32.const 3))))
+    (call $d3dim_draw_indexed_primitive
+      (local.get $arg0) (local.get $arg1) (local.get $vtxType)
+      (local.get $arg3) (local.get $dwVertexCount)
+      (local.get $lpwIndices) (local.get $dwIndexCount))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 36))))
 
   (func $handle_IDirect3DDevice3_SetClipStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_set_clip_status (local.get $arg0) (local.get $arg1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   (func $handle_IDirect3DDevice3_GetClipStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_get_clip_status (local.get $arg0) (local.get $arg1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   (func $handle_IDirect3DDevice3_DrawPrimitiveStrided (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_draw_primitive_strided
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4))
     (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
 
   (func $handle_IDirect3DDevice3_DrawIndexedPrimitiveStrided (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_draw_indexed_primitive_strided
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4)
+      (call $gl32 (i32.add (global.get $esp) (i32.const 20)))
+      (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 36))))
 
   (func $handle_IDirect3DDevice3_DrawPrimitiveVB (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -3235,11 +4464,19 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 32))))
 
   (func $handle_IDirect3DDevice3_ComputeSphereVisibility (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $out i32) (local $i i32)
+    (local.set $out (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
+    (if (local.get $out) (then
+      (block $done (loop $lp
+        (br_if $done (i32.ge_u (local.get $i) (local.get $arg3)))
+        (call $gs32 (i32.add (local.get $out) (i32.mul (local.get $i) (i32.const 4))) (i32.const 0))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $lp)))))
     (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 32))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
 
   (func $handle_IDirect3DDevice3_GetTexture (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_get_texture (local.get $arg0) (local.get $arg1) (local.get $arg2))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   (func $handle_IDirect3DDevice3_SetTexture (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -3247,7 +4484,7 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   (func $handle_IDirect3DDevice3_GetTextureStageState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_get_tss (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
 
   (func $handle_IDirect3DDevice3_SetTextureStageState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -3255,6 +4492,7 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
 
   (func $handle_IDirect3DDevice3_ValidateDevice (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg1) (then (call $gs32 (local.get $arg1) (i32.const 1))))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
@@ -3299,19 +4537,21 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   (func $handle_IDirect3DViewport3_TransformVertices (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg4)
+      (then (call $gs32 (local.get $arg4) (i32.const 0))))
     (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
 
   (func $handle_IDirect3DViewport3_LightElements (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   (func $handle_IDirect3DViewport3_SetBackground (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_viewport_set_background (local.get $arg0) (local.get $arg1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   (func $handle_IDirect3DViewport3_GetBackground (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_viewport_get_background (local.get $arg0) (local.get $arg1) (local.get $arg2))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   (func $handle_IDirect3DViewport3_SetBackgroundDepth (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -3324,7 +4564,8 @@
 
   ;; Clear(this, dwCount, lpRects, dwFlags) — 4 args. No color/z (uses background).
   (func $handle_IDirect3DViewport3_Clear (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $d3dim_viewport_clear_full (local.get $arg0) (local.get $arg3) (i32.const 0) (f32.const 1.0))
+    (call $d3dim_viewport_clear_full (local.get $arg0) (local.get $arg3)
+      (call $d3dim_viewport_background_color (local.get $arg0)) (f32.const 1.0))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
 
@@ -3493,15 +4734,15 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
 
   (func $handle_IDirect3DMaterial3_SetMaterial (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_material_set (local.get $arg0) (local.get $arg1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   (func $handle_IDirect3DMaterial3_GetMaterial (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_material_get (local.get $arg0) (local.get $arg1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   (func $handle_IDirect3DMaterial3_GetHandle (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (call $d3dim_material_get_handle (local.get $arg0) (local.get $arg1) (local.get $arg2))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   (func $handle_IDirect3DMaterial3_Reserved1 (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -3532,4 +4773,3 @@
   (func $handle_ICClose (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
-

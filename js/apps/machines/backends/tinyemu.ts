@@ -132,11 +132,12 @@ export const tinyemuBackend: Backend = {
   catalog(): Profile[] {
     return TINYEMU_PROFILES;
   },
-  async boot(container, profile, _savedState, onProgress): Promise<VmHandle> {
+  async boot(container: unknown, profile, _savedState, onProgress): Promise<VmHandle> {
     const config = profile.config as unknown as TinyEmuConfig;
+    const host = container as HTMLElement;
 
     // Mount surface: fill the screen host with a dark terminal panel.
-    ensureXtermCss(container);
+    ensureXtermCss(host);
     const mount = document.createElement("div");
     Object.assign(mount.style, {
       position: "absolute",
@@ -145,7 +146,7 @@ export const tinyemuBackend: Backend = {
       padding: "4px",
       boxSizing: "border-box",
     });
-    container.appendChild(mount);
+    host.appendChild(mount);
 
     const term = new Terminal({
       fontFamily: "'VT323', monospace",

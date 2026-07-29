@@ -190,7 +190,7 @@ export const v86Backend: Backend = {
       },
     ];
   },
-  async boot(container, profile, savedState, onProgress): Promise<VmHandle> {
+  async boot(container: unknown, profile, savedState, onProgress): Promise<VmHandle> {
     const canvas = document.createElement("canvas");
     // Seed an initial size so fitWindowToGuest has dimensions before the first
     // frame; the worker reports the real resolution on the first ImageBitmap.

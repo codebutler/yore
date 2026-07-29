@@ -57,7 +57,7 @@ export const minivmacBackend: Backend = {
       const cv = createEl("canvas");
       cv.attr("width", "512");
       cv.attr("height", "342"); // native Mac Plus resolution
-      const screen = mountGuestScreen(host.raw as HTMLElement, cv.raw as HTMLCanvasElement);
+      const screen = mountGuestScreen(host.raw, cv.raw);
 
       const config = profile.config as unknown as MinivmacConfig;
       const romBytes = await bytesOf(config.rom);

@@ -37,7 +37,7 @@ export const mockBackend: Backend = {
     ctx.font = "16px monospace";
     ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
 
-    const screen = mountGuestScreen(host.raw as HTMLElement, cv.el.raw as HTMLCanvasElement);
+    const screen = mountGuestScreen(host.raw, cv.el.raw);
     let paused = false;
     return {
       devices: [{ kind: "hdd" }, { kind: "cdrom" }],

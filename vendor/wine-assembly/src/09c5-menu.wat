@@ -19,13 +19,15 @@
   ;;              +12 i32 id (0 for popup bar items; command id otherwise)
   ;;   <child header> per submenu:
   ;;     +0  i32 child_count
-  ;;     +4  child_items[child_count] × 24:
+  ;;     +4  child_items[child_count] × 28:
   ;;              +0  i32 label_offset
   ;;              +4  i32 label_len
   ;;              +8  i32 shortcut_offset
   ;;              +12 i32 shortcut_len
-  ;;              +16 i32 flags  (bit0 = separator, bit1 = grayed)
+  ;;              +16 i32 flags  (bit0 = separator, bit1 = grayed,
+  ;;                               bit2 = checked, bit3 = popup)
   ;;              +20 i32 id
+  ;;              +24 i32 child_offset (nested popup header, 0 if none)
   ;;   string bytes appended at the tail (referenced by *_offset above)
   ;;
   ;; Geometry constants — must match the old JS code so the layout is
@@ -145,15 +147,25 @@
     (i32.add (call $wnd_window_screen_x (local.get $hwnd)) (i32.const 3)))
 
   (func $menu_bar_screen_y (export "menu_bar_screen_y") (param $hwnd i32) (result i32)
-    (local $style i32)
+    (local $style i32) (local $is_child i32) (local $has_caption i32)
     (local.set $style (call $wnd_get_style (local.get $hwnd)))
+    (local.set $is_child
+      (i32.ne (i32.and (local.get $style) (i32.const 0x40000000)) (i32.const 0)))
+    (local.set $has_caption
+      (i32.eq (i32.and (local.get $style) (i32.const 0x00C00000))
+              (i32.const 0x00C00000)))
+    (if
+      (i32.and
+        (i32.eqz (local.get $is_child))
+        (i32.and
+          (i32.ne (i32.and (local.get $style) (i32.const 0x00800000)) (i32.const 0))
+          (i32.ne (i32.and (local.get $style) (i32.const 0x00080000)) (i32.const 0))))
+      (then (local.set $has_caption (i32.const 1))))
     (i32.add
       (call $wnd_window_screen_y (local.get $hwnd))
       (i32.add
         (i32.const 3)
-        (select (i32.const 19) (i32.const 0)
-          (i32.eq (i32.and (local.get $style) (i32.const 0x00C00000))
-                  (i32.const 0x00C00000))))))
+        (select (i32.const 19) (i32.const 0) (local.get $has_caption)))))
 
   (func $menu_bar_screen_h (export "menu_bar_screen_h") (result i32)
     (i32.const 18))
@@ -322,7 +334,7 @@
     (local.set $hdr (call $child_hdr_w (local.get $blob_w) (local.get $tidx)))
     (if (i32.eqz (local.get $hdr)) (then (return (i32.const 0))))
     (i32.add (local.get $hdr)
-             (i32.add (i32.const 4) (i32.mul (local.get $cidx) (i32.const 24)))))
+             (i32.add (i32.const 4) (i32.mul (local.get $cidx) (i32.const 28)))))
 
   ;; Command id of child (top, child).
   (func $menu_child_id (export "menu_child_id")
@@ -344,6 +356,179 @@
     (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
     (i32.load offset=16 (local.get $it)))
 
+  (func (export "menu_child_label_ptr")
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (result i32)
+    (local $blob i32) (local $it i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $it (call $child_item_w (local.get $blob) (local.get $tidx) (local.get $cidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (i32.add (local.get $blob) (i32.load (local.get $it))))
+
+  (func (export "menu_child_label_len")
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (result i32)
+    (local $blob i32) (local $it i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $it (call $child_item_w (local.get $blob) (local.get $tidx) (local.get $cidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (i32.load offset=4 (local.get $it)))
+
+  (func (export "menu_child_shortcut_ptr")
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (result i32)
+    (local $blob i32) (local $it i32) (local $off i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $it (call $child_item_w (local.get $blob) (local.get $tidx) (local.get $cidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (local.set $off (i32.load offset=8 (local.get $it)))
+    (if (i32.eqz (local.get $off)) (then (return (i32.const 0))))
+    (i32.add (local.get $blob) (local.get $off)))
+
+  (func (export "menu_child_shortcut_len")
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (result i32)
+    (local $blob i32) (local $it i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $it (call $child_item_w (local.get $blob) (local.get $tidx) (local.get $cidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (i32.load offset=12 (local.get $it)))
+
+  ;; Nested popup helpers for one cascading submenu level under a dropdown item.
+  (func $child_sub_hdr_w (param $blob_w i32) (param $tidx i32) (param $cidx i32)
+                         (result i32)
+    (local $it i32) (local $off i32)
+    (local.set $it (call $child_item_w (local.get $blob_w) (local.get $tidx) (local.get $cidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (local.set $off (i32.load offset=24 (local.get $it)))
+    (if (i32.eqz (local.get $off)) (then (return (i32.const 0))))
+    (i32.add (local.get $blob_w) (local.get $off)))
+
+  (func $submenu_item_w (param $blob_w i32) (param $tidx i32)
+                        (param $cidx i32) (param $sidx i32) (result i32)
+    (local $hdr i32)
+    (local.set $hdr (call $child_sub_hdr_w
+                      (local.get $blob_w) (local.get $tidx) (local.get $cidx)))
+    (if (i32.eqz (local.get $hdr)) (then (return (i32.const 0))))
+    (i32.add (local.get $hdr)
+             (i32.add (i32.const 4) (i32.mul (local.get $sidx) (i32.const 28)))))
+
+  (func $menu_child_sub_count (export "menu_child_sub_count")
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (result i32)
+    (local $blob i32) (local $hdr i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $hdr (call $child_sub_hdr_w
+                      (local.get $blob) (local.get $tidx) (local.get $cidx)))
+    (if (i32.eqz (local.get $hdr)) (then (return (i32.const 0))))
+    (i32.load (local.get $hdr)))
+
+  (func $menu_subchild_id (export "menu_subchild_id")
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (param $sidx i32) (result i32)
+    (local $blob i32) (local $it i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $it (call $submenu_item_w
+                     (local.get $blob) (local.get $tidx) (local.get $cidx) (local.get $sidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (i32.load offset=20 (local.get $it)))
+
+  (func $menu_subchild_flags (export "menu_subchild_flags")
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (param $sidx i32) (result i32)
+    (local $blob i32) (local $it i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $it (call $submenu_item_w
+                     (local.get $blob) (local.get $tidx) (local.get $cidx) (local.get $sidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (i32.load offset=16 (local.get $it)))
+
+  (func (export "menu_subchild_label_ptr")
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (param $sidx i32) (result i32)
+    (local $blob i32) (local $it i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $it (call $submenu_item_w
+                     (local.get $blob) (local.get $tidx) (local.get $cidx) (local.get $sidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (i32.add (local.get $blob) (i32.load (local.get $it))))
+
+  (func (export "menu_subchild_label_len")
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (param $sidx i32) (result i32)
+    (local $blob i32) (local $it i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $it (call $submenu_item_w
+                     (local.get $blob) (local.get $tidx) (local.get $cidx) (local.get $sidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (i32.load offset=4 (local.get $it)))
+
+  (func $menu_subchild_shortcut_ptr
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (param $sidx i32) (result i32)
+    (local $blob i32) (local $it i32) (local $off i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $it (call $submenu_item_w
+                     (local.get $blob) (local.get $tidx) (local.get $cidx) (local.get $sidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (local.set $off (i32.load offset=8 (local.get $it)))
+    (if (i32.eqz (local.get $off)) (then (return (i32.const 0))))
+    (i32.add (local.get $blob) (local.get $off)))
+
+  (func $menu_subchild_shortcut_len
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32) (param $sidx i32) (result i32)
+    (local $blob i32) (local $it i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const 0))))
+    (local.set $it (call $submenu_item_w
+                     (local.get $blob) (local.get $tidx) (local.get $cidx) (local.get $sidx)))
+    (if (i32.eqz (local.get $it)) (then (return (i32.const 0))))
+    (i32.load offset=12 (local.get $it)))
+
+  ;; Set/clear the "checked" flag bit (bit2, value 0x04) on every item in
+  ;; one child header, recursing into cascading submenus. Returns the first
+  ;; matched item's previous state (MF_CHECKED=8 or MF_UNCHECKED=0), or -1
+  ;; if nothing matched.
+  (func $menu_group_set_check
+        (param $blob_w i32) (param $hdr i32) (param $id i32) (param $check i32)
+        (result i32)
+    (local $cc i32) (local $i i32) (local $it i32) (local $flags i32)
+    (local $child_off i32) (local $r i32) (local $prev i32)
+    (local.set $prev (i32.const -1))
+    (local.set $cc (i32.load (local.get $hdr)))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $cc)))
+      (local.set $it (i32.add (local.get $hdr)
+                       (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const 28)))))
+      (if (i32.eq (i32.load offset=20 (local.get $it)) (local.get $id))
+        (then
+          (local.set $flags (i32.load offset=16 (local.get $it)))
+          (if (i32.eq (local.get $prev) (i32.const -1))
+            (then
+              (local.set $prev
+                (select (i32.const 8) (i32.const 0)
+                  (i32.ne (i32.and (local.get $flags) (i32.const 0x04)) (i32.const 0))))))
+          (if (local.get $check)
+            (then (local.set $flags (i32.or (local.get $flags) (i32.const 0x04))))
+            (else (local.set $flags (i32.and (local.get $flags) (i32.const -5)))))
+          (i32.store offset=16 (local.get $it) (local.get $flags))))
+      (local.set $child_off (i32.load offset=24 (local.get $it)))
+      (if (local.get $child_off)
+        (then
+          (local.set $r
+            (call $menu_group_set_check
+              (local.get $blob_w)
+              (i32.add (local.get $blob_w) (local.get $child_off))
+              (local.get $id)
+              (local.get $check)))
+          (if (i32.and
+                (i32.eq (local.get $prev) (i32.const -1))
+                (i32.ne (local.get $r) (i32.const -1)))
+            (then (local.set $prev (local.get $r))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (local.get $prev))
+
   ;; Set/clear the "checked" flag bit (bit2, value 0x04) on every child
   ;; item in this blob whose command id matches $id. Returns the item's
   ;; previous checked state (MF_CHECKED=8 or MF_UNCHECKED=0) for the
@@ -351,10 +536,8 @@
   (func $menu_blob_set_check
         (param $blob_w i32) (param $id i32) (param $check i32) (result i32)
     (local $bar_count i32) (local $i i32) (local $bar_item i32)
-    (local $hdr_off i32) (local $hdr i32) (local $cc i32) (local $j i32)
-    (local $it i32) (local $flags i32) (local $found i32) (local $prev i32)
-    (local.set $found (i32.const 0))
-    (local.set $prev  (i32.const 0))
+    (local $hdr_off i32) (local $r i32) (local $prev i32)
+    (local.set $prev (i32.const -1))
     (local.set $bar_count (i32.load (local.get $blob_w)))
     (local.set $i (i32.const 0))
     (block $done (loop $bar
@@ -364,102 +547,19 @@
       (local.set $hdr_off (i32.load offset=8 (local.get $bar_item)))
       (if (local.get $hdr_off)
         (then
-          (local.set $hdr (i32.add (local.get $blob_w) (local.get $hdr_off)))
-          (local.set $cc (i32.load (local.get $hdr)))
-          (local.set $j (i32.const 0))
-          (block $cdone (loop $c
-            (br_if $cdone (i32.ge_u (local.get $j) (local.get $cc)))
-            (local.set $it (i32.add (local.get $hdr)
-                             (i32.add (i32.const 4) (i32.mul (local.get $j) (i32.const 24)))))
-            (if (i32.eq (i32.load offset=20 (local.get $it)) (local.get $id))
-              (then
-                (local.set $flags (i32.load offset=16 (local.get $it)))
-                (if (i32.eqz (local.get $found))
-                  (then
-                    (if (i32.and (local.get $flags) (i32.const 0x04))
-                      (then (local.set $prev (i32.const 8))))
-                    (local.set $found (i32.const 1))))
-                (if (local.get $check)
-                  (then (local.set $flags (i32.or (local.get $flags) (i32.const 0x04))))
-                  (else (local.set $flags (i32.and (local.get $flags) (i32.const -5)))))
-                (i32.store offset=16 (local.get $it) (local.get $flags))))
-            (local.set $j (i32.add (local.get $j) (i32.const 1)))
-            (br $c)))))
+          (local.set $r
+            (call $menu_group_set_check
+              (local.get $blob_w)
+              (i32.add (local.get $blob_w) (local.get $hdr_off))
+              (local.get $id)
+              (local.get $check)))
+          (if (i32.and
+                (i32.eq (local.get $prev) (i32.const -1))
+                (i32.ne (local.get $r) (i32.const -1)))
+            (then (local.set $prev (local.get $r))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $bar)))
-    (if (local.get $found)
-      (then (return (local.get $prev))))
-    (i32.const -1))
-
-  ;; Set/clear the "grayed" flag bit (bit1, value 0x02) on every child item in
-  ;; this blob whose command id matches $id. The enable-state analog of
-  ;; $menu_blob_set_check — mutates the cached blob in place so a menu that was
-  ;; materialized once (see $menu_load) can still reflect live UI state.
-  (func $menu_blob_set_gray
-        (param $blob_w i32) (param $id i32) (param $gray i32)
-    (local $bar_count i32) (local $i i32) (local $bar_item i32)
-    (local $hdr_off i32) (local $hdr i32) (local $cc i32) (local $j i32)
-    (local $it i32) (local $flags i32)
-    (local.set $bar_count (i32.load (local.get $blob_w)))
-    (local.set $i (i32.const 0))
-    (block $done (loop $bar
-      (br_if $done (i32.ge_u (local.get $i) (local.get $bar_count)))
-      (local.set $bar_item (i32.add (local.get $blob_w)
-                             (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const 16)))))
-      (local.set $hdr_off (i32.load offset=8 (local.get $bar_item)))
-      (if (local.get $hdr_off)
-        (then
-          (local.set $hdr (i32.add (local.get $blob_w) (local.get $hdr_off)))
-          (local.set $cc (i32.load (local.get $hdr)))
-          (local.set $j (i32.const 0))
-          (block $cdone (loop $c
-            (br_if $cdone (i32.ge_u (local.get $j) (local.get $cc)))
-            (local.set $it (i32.add (local.get $hdr)
-                             (i32.add (i32.const 4) (i32.mul (local.get $j) (i32.const 24)))))
-            (if (i32.eq (i32.load offset=20 (local.get $it)) (local.get $id))
-              (then
-                (local.set $flags (i32.load offset=16 (local.get $it)))
-                (if (local.get $gray)
-                  (then (local.set $flags (i32.or (local.get $flags) (i32.const 0x02))))
-                  (else (local.set $flags (i32.and (local.get $flags) (i32.const -3)))))
-                (i32.store offset=16 (local.get $it) (local.get $flags))))
-            (local.set $j (i32.add (local.get $j) (i32.const 1)))
-            (br $c)))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $bar))))
-
-  ;; Refresh the enable-state of the standard Edit commands in $hwnd's menu from
-  ;; live UI state — the WM_INITMENUPOPUP analog. Called each time a menu opens
-  ;; so Cut/Copy/Delete track the current selection, Paste tracks the clipboard,
-  ;; and Select All tracks whether the edit holds any text. The target edit is
-  ;; resolved without side effects (see $resolve_edit_target); command ids that
-  ;; are absent from this menu simply match nothing.
-  (func $menu_refresh_edit_enable (param $hwnd i32)
-    (local $blob i32) (local $target i32) (local $state i32) (local $state_w i32)
-    (local $has_sel i32) (local $has_text i32) (local $can_paste i32)
-    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
-    (if (i32.eqz (local.get $blob)) (then (return)))
-    (local.set $target (call $resolve_edit_target))
-    (if (local.get $target)
-      (then
-        (local.set $state (call $wnd_get_state_ptr (local.get $target)))
-        (if (local.get $state)
-          (then
-            (local.set $state_w (call $g2w (local.get $state)))
-            (local.set $has_sel
-              (i32.ne (call $edit_sel_lo (local.get $state_w))
-                      (call $edit_sel_hi (local.get $state_w))))
-            (local.set $has_text
-              (i32.ne (i32.load offset=4 (local.get $state_w)) (i32.const 0)))))))
-    (local.set $can_paste (i32.ne (global.get $clipboard_len) (i32.const 0)))
-    ;; Cut(768) / Copy(769) / Delete-Clear(771): require a selection.
-    (call $menu_blob_set_gray (local.get $blob) (i32.const 768) (i32.eqz (local.get $has_sel)))
-    (call $menu_blob_set_gray (local.get $blob) (i32.const 769) (i32.eqz (local.get $has_sel)))
-    (call $menu_blob_set_gray (local.get $blob) (i32.const 771) (i32.eqz (local.get $has_sel)))
-    ;; Paste(770): requires clipboard content.
-    (call $menu_blob_set_gray (local.get $blob) (i32.const 770) (i32.eqz (local.get $can_paste)))
-    ;; Select All(7): requires some text.
-    (call $menu_blob_set_gray (local.get $blob) (i32.const 7) (i32.eqz (local.get $has_text))))
+    (local.get $prev))
 
   ;; CheckMenuRadioItem by submenu position. Fake submenu handles encode
   ;; GetSubMenu(hMenu,nPos) as low-word | ((nPos+1)<<16), so $tidx is
@@ -490,7 +590,7 @@
       (br_if $done (i32.gt_u (local.get $i) (local.get $hi)))
       (br_if $done (i32.ge_u (local.get $i) (local.get $cc)))
       (local.set $it (i32.add (local.get $hdr)
-                       (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const 24)))))
+                       (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const 28)))))
       (local.set $flags (i32.load offset=16 (local.get $it)))
       (if (i32.eq (local.get $i) (local.get $check))
         (then (local.set $flags (i32.or (local.get $flags) (i32.const 0x04))))
@@ -500,13 +600,44 @@
       (br $scan)))
     (i32.const 1))
 
+  (func $menu_group_check_radio_cmd
+        (param $blob_w i32) (param $hdr i32)
+        (param $lo i32) (param $hi i32) (param $check i32) (result i32)
+    (local $cc i32) (local $i i32) (local $it i32) (local $flags i32)
+    (local $id i32) (local $child_off i32) (local $changed i32)
+    (local.set $cc (i32.load (local.get $hdr)))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $cc)))
+      (local.set $it (i32.add (local.get $hdr)
+                       (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const 28)))))
+      (local.set $id (i32.load offset=20 (local.get $it)))
+      (if (i32.and (i32.ge_u (local.get $id) (local.get $lo))
+                   (i32.le_u (local.get $id) (local.get $hi)))
+        (then
+          (local.set $flags (i32.load offset=16 (local.get $it)))
+          (if (i32.eq (local.get $id) (local.get $check))
+            (then (local.set $flags (i32.or (local.get $flags) (i32.const 0x04))))
+            (else (local.set $flags (i32.and (local.get $flags) (i32.const -5)))))
+          (i32.store offset=16 (local.get $it) (local.get $flags))
+          (local.set $changed (i32.const 1))))
+      (local.set $child_off (i32.load offset=24 (local.get $it)))
+      (if (local.get $child_off)
+        (then
+          (if (call $menu_group_check_radio_cmd
+                (local.get $blob_w)
+                (i32.add (local.get $blob_w) (local.get $child_off))
+                (local.get $lo) (local.get $hi) (local.get $check))
+            (then (local.set $changed (i32.const 1))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (local.get $changed))
+
   ;; CheckMenuRadioItem by command id. Clears every command id in the
-  ;; requested range and checks idCheck.
+  ;; requested range and checks idCheck, including nested cascading submenus.
   (func $menu_blob_check_radio_cmd
         (param $blob_w i32) (param $first i32) (param $last i32) (param $check i32) (result i32)
     (local $bar_count i32) (local $i i32) (local $bar_item i32)
-    (local $hdr_off i32) (local $hdr i32) (local $cc i32) (local $j i32)
-    (local $it i32) (local $flags i32) (local $id i32) (local $lo i32) (local $hi i32)
+    (local $hdr_off i32) (local $lo i32) (local $hi i32)
     (local $changed i32)
     (local.set $lo
       (select (local.get $first) (local.get $last)
@@ -523,25 +654,11 @@
       (local.set $hdr_off (i32.load offset=8 (local.get $bar_item)))
       (if (local.get $hdr_off)
         (then
-          (local.set $hdr (i32.add (local.get $blob_w) (local.get $hdr_off)))
-          (local.set $cc (i32.load (local.get $hdr)))
-          (local.set $j (i32.const 0))
-          (block $cdone (loop $child
-            (br_if $cdone (i32.ge_u (local.get $j) (local.get $cc)))
-            (local.set $it (i32.add (local.get $hdr)
-                             (i32.add (i32.const 4) (i32.mul (local.get $j) (i32.const 24)))))
-            (local.set $id (i32.load offset=20 (local.get $it)))
-            (if (i32.and (i32.ge_u (local.get $id) (local.get $lo))
-                         (i32.le_u (local.get $id) (local.get $hi)))
-              (then
-                (local.set $flags (i32.load offset=16 (local.get $it)))
-                (if (i32.eq (local.get $id) (local.get $check))
-                  (then (local.set $flags (i32.or (local.get $flags) (i32.const 0x04))))
-                  (else (local.set $flags (i32.and (local.get $flags) (i32.const -5)))))
-                (i32.store offset=16 (local.get $it) (local.get $flags))
-                (local.set $changed (i32.const 1))))
-            (local.set $j (i32.add (local.get $j) (i32.const 1)))
-            (br $child)))))
+          (if (call $menu_group_check_radio_cmd
+                (local.get $blob_w)
+                (i32.add (local.get $blob_w) (local.get $hdr_off))
+                (local.get $lo) (local.get $hi) (local.get $check))
+            (then (local.set $changed (i32.const 1))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $bar)))
     (local.get $changed))
@@ -667,12 +784,160 @@
       (br $scan)))
     (i32.const 0))
 
+  (func $menu_draw_submenu_arrow (param $hdc i32) (param $dx i32)
+                                 (param $iy i32) (param $hover i32)
+    (i32.store8 (i32.add (global.get $PAINT_SCRATCH) (i32.const 16)) (i32.const 0x3E))
+    (drop (call $host_gdi_set_text_color (local.get $hdc)
+            (if (result i32) (local.get $hover)
+              (then (i32.const 0xFFFFFF))
+              (else (i32.const 0x000000)))))
+    (i32.store           (global.get $PAINT_SCRATCH)
+                         (i32.add (local.get $dx) (i32.const 164)))
+    (i32.store offset=4  (global.get $PAINT_SCRATCH) (local.get $iy))
+    (i32.store offset=8  (global.get $PAINT_SCRATCH)
+                         (i32.add (local.get $dx) (i32.const 176)))
+    (i32.store offset=12 (global.get $PAINT_SCRATCH)
+                         (i32.add (local.get $iy) (i32.const 20)))
+    ;; DT_CENTER|DT_VCENTER|DT_SINGLELINE = 0x25
+    (drop (call $host_gdi_draw_text (local.get $hdc)
+            (i32.add (global.get $PAINT_SCRATCH) (i32.const 16)) (i32.const 1)
+            (global.get $PAINT_SCRATCH)
+            (i32.const 0x25) (i32.const 0))))
+
+  (func $menu_draw_check_glyph (param $hdc i32) (param $dx i32)
+                               (param $iy i32) (param $hover i32)
+    (drop (call $host_gdi_select_object (local.get $hdc)
+            (if (result i32) (local.get $hover)
+              (then (i32.const 0x30016))   ;; WHITE_PEN on hover
+              (else (i32.const 0x30017))))) ;; BLACK_PEN otherwise
+    (drop (call $host_gdi_move_to (local.get $hdc)
+            (i32.add (local.get $dx) (i32.const 5))
+            (i32.add (local.get $iy) (i32.const 10))))
+    (drop (call $host_gdi_line_to (local.get $hdc)
+            (i32.add (local.get $dx) (i32.const 8))
+            (i32.add (local.get $iy) (i32.const 14))))
+    (drop (call $host_gdi_line_to (local.get $hdc)
+            (i32.add (local.get $dx) (i32.const 14))
+            (i32.add (local.get $iy) (i32.const 6))))
+    (drop (call $host_gdi_move_to (local.get $hdc)
+            (i32.add (local.get $dx) (i32.const 5))
+            (i32.add (local.get $iy) (i32.const 11))))
+    (drop (call $host_gdi_line_to (local.get $hdc)
+            (i32.add (local.get $dx) (i32.const 8))
+            (i32.add (local.get $iy) (i32.const 15))))
+    (drop (call $host_gdi_line_to (local.get $hdc)
+            (i32.add (local.get $dx) (i32.const 14))
+            (i32.add (local.get $iy) (i32.const 7))))
+    (drop (call $host_gdi_select_object (local.get $hdc) (i32.const 0x30021))))
+
   ;; ============================================================
   ;; $menu_paint_dropdown — draw the dropdown for top-level item
   ;; $tidx at (dx, dy). Width is fixed at 180, height = count*20+4.
   ;; Items use itemH=20, label inset=20, hover highlight when
   ;; $hover_cidx == this child index.
   ;; ============================================================
+  (func $menu_paint_submenu
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32)
+        (param $dx i32) (param $dy i32) (param $hover_sidx i32)
+    (local $blob i32) (local $hdr i32) (local $count i32) (local $i i32)
+    (local $hdc i32) (local $iy i32) (local $it i32) (local $flags i32)
+    (local $label_wa i32) (local $label_len i32)
+    (local $sc_wa i32) (local $sc_len i32) (local $dh i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return)))
+    (local.set $hdr (call $child_sub_hdr_w
+                      (local.get $blob) (local.get $tidx) (local.get $cidx)))
+    (if (i32.eqz (local.get $hdr)) (then (return)))
+    (local.set $count (i32.load (local.get $hdr)))
+    (if (i32.eqz (local.get $count)) (then (return)))
+
+    (local.set $hdc (i32.add (local.get $hwnd) (i32.const 0x40000)))
+    (local.set $dh (i32.add (i32.mul (local.get $count) (i32.const 20)) (i32.const 4)))
+    (drop (call $host_gdi_fill_rect (local.get $hdc)
+            (local.get $dx) (local.get $dy)
+            (i32.add (local.get $dx) (i32.const 180))
+            (i32.add (local.get $dy) (local.get $dh))
+            (i32.const 0x30011)))
+    (drop (call $host_gdi_draw_edge (local.get $hdc)
+            (local.get $dx) (local.get $dy)
+            (i32.add (local.get $dx) (i32.const 180))
+            (i32.add (local.get $dy) (local.get $dh))
+            (i32.const 0x05) (i32.const 0x0F)))
+
+    (drop (call $host_gdi_select_object (local.get $hdc) (i32.const 0x30021)))
+    (drop (call $host_gdi_set_bk_mode (local.get $hdc) (i32.const 1)))
+
+    (local.set $iy (i32.add (local.get $dy) (i32.const 2)))
+    (local.set $i (i32.const 0))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $it (i32.add (local.get $hdr)
+                       (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const 28)))))
+      (local.set $flags (i32.load offset=16 (local.get $it)))
+      (if (i32.and (local.get $flags) (i32.const 0x01))
+        (then
+          (drop (call $host_gdi_fill_rect (local.get $hdc)
+                  (i32.add (local.get $dx) (i32.const 4))
+                  (i32.add (local.get $iy) (i32.const 9))
+                  (i32.add (local.get $dx) (i32.const 176))
+                  (i32.add (local.get $iy) (i32.const 10))
+                  (i32.const 0x30012))))
+        (else
+          (if (i32.eq (local.get $i) (local.get $hover_sidx))
+            (then
+              (drop (call $host_gdi_fill_rect (local.get $hdc)
+                      (i32.add (local.get $dx) (i32.const 2)) (local.get $iy)
+                      (i32.add (local.get $dx) (i32.const 178))
+                      (i32.add (local.get $iy) (i32.const 20))
+                      (i32.const 14)))
+              (drop (call $host_gdi_set_text_color (local.get $hdc) (i32.const 0xFFFFFF))))
+            (else
+              (if (i32.and (local.get $flags) (i32.const 0x02))
+                (then (drop (call $host_gdi_set_text_color (local.get $hdc) (i32.const 0x808080))))
+                (else (drop (call $host_gdi_set_text_color (local.get $hdc) (i32.const 0x000000)))))))
+          (local.set $label_wa (i32.add (local.get $blob) (i32.load (local.get $it))))
+          (local.set $label_len (i32.load offset=4 (local.get $it)))
+          (if (i32.and (local.get $flags) (i32.const 0x04))
+            (then
+              (call $menu_draw_check_glyph
+                (local.get $hdc) (local.get $dx) (local.get $iy)
+                (i32.eq (local.get $i) (local.get $hover_sidx)))))
+          (i32.store           (global.get $PAINT_SCRATCH)
+                               (i32.add (local.get $dx) (i32.const 20)))
+          (i32.store offset=4  (global.get $PAINT_SCRATCH) (local.get $iy))
+          (i32.store offset=8  (global.get $PAINT_SCRATCH)
+                               (i32.add (local.get $dx) (i32.const 160)))
+          (i32.store offset=12 (global.get $PAINT_SCRATCH)
+                               (i32.add (local.get $iy) (i32.const 20)))
+          (drop (call $host_gdi_draw_text (local.get $hdc)
+                  (local.get $label_wa) (local.get $label_len)
+                  (global.get $PAINT_SCRATCH)
+                  (i32.const 0x24) (i32.const 0)))
+          (local.set $sc_len (i32.load offset=12 (local.get $it)))
+          (if (local.get $sc_len)
+            (then
+              (local.set $sc_wa (i32.add (local.get $blob)
+                                  (i32.load offset=8 (local.get $it))))
+              (i32.store           (global.get $PAINT_SCRATCH)
+                                   (i32.add (local.get $dx) (i32.const 20)))
+              (i32.store offset=4  (global.get $PAINT_SCRATCH) (local.get $iy))
+              (i32.store offset=8  (global.get $PAINT_SCRATCH)
+                                   (i32.add (local.get $dx) (i32.const 160)))
+              (i32.store offset=12 (global.get $PAINT_SCRATCH)
+                                   (i32.add (local.get $iy) (i32.const 20)))
+              (drop (call $host_gdi_draw_text (local.get $hdc)
+                      (local.get $sc_wa) (local.get $sc_len)
+                      (global.get $PAINT_SCRATCH)
+                      (i32.const 0x26) (i32.const 0)))))
+          (if (i32.load offset=24 (local.get $it))
+            (then
+              (call $menu_draw_submenu_arrow
+                (local.get $hdc) (local.get $dx) (local.get $iy)
+                (i32.eq (local.get $i) (local.get $hover_sidx)))))))
+      (local.set $iy (i32.add (local.get $iy) (i32.const 20)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan))))
+
   (func (export "menu_paint_dropdown")
         (param $hwnd i32) (param $tidx i32) (param $dx i32) (param $dy i32)
         (param $hover_cidx i32)
@@ -709,7 +974,7 @@
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
       (local.set $it (i32.add (local.get $hdr)
-                       (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const 24)))))
+                       (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const 28)))))
       (local.set $flags (i32.load offset=16 (local.get $it)))
       (if (i32.and (local.get $flags) (i32.const 0x01))
         (then
@@ -795,10 +1060,24 @@
               (drop (call $host_gdi_draw_text (local.get $hdc)
                       (local.get $sc_wa) (local.get $sc_len)
                       (global.get $PAINT_SCRATCH)
-                      (i32.const 0x26) (i32.const 0)))))))
+                      (i32.const 0x26) (i32.const 0)))))
+          (if (i32.load offset=24 (local.get $it))
+            (then
+              (call $menu_draw_submenu_arrow
+                (local.get $hdc) (local.get $dx) (local.get $iy)
+                (i32.eq (local.get $i) (local.get $hover_cidx)))))))
       (local.set $iy (i32.add (local.get $iy) (i32.const 20)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $scan))))
+      (br $scan)))
+    (if (i32.and (i32.ge_s (local.get $hover_cidx) (i32.const 0))
+                 (i32.lt_s (local.get $hover_cidx) (local.get $count)))
+      (then
+        (call $menu_paint_submenu
+          (local.get $hwnd) (local.get $tidx) (local.get $hover_cidx)
+          (i32.add (local.get $dx) (i32.const 180))
+          (i32.add (i32.add (local.get $dy) (i32.const 2))
+                   (i32.mul (local.get $hover_cidx) (i32.const 20)))
+          (global.get $menu_open_sub_hover)))))
 
   ;; Dropdown box height for top item $tidx (0 if no children).
   ;; Used by JS to size the dropdown rect for hit-testing.
@@ -840,11 +1119,44 @@
     (if (i32.lt_s (local.get $cidx) (i32.const 0)) (then (return (i32.const -1))))
     (if (i32.ge_s (local.get $cidx) (local.get $count)) (then (return (i32.const -1))))
     (local.set $it (i32.add (local.get $hdr)
-                     (i32.add (i32.const 4) (i32.mul (local.get $cidx) (i32.const 24)))))
+                     (i32.add (i32.const 4) (i32.mul (local.get $cidx) (i32.const 28)))))
     (local.set $flags (i32.load offset=16 (local.get $it)))
     (if (i32.and (local.get $flags) (i32.const 0x01))
       (then (return (i32.const -1))))
     (local.get $cidx))
+
+  (func $menu_hittest_submenu
+        (param $hwnd i32) (param $tidx i32) (param $cidx i32)
+        (param $dx i32) (param $dy i32)
+        (param $click_x i32) (param $click_y i32) (result i32)
+    (local $blob i32) (local $hdr i32) (local $count i32) (local $sidx i32)
+    (local $iy0 i32) (local $it i32) (local $flags i32) (local $dh i32)
+    (local.set $blob (call $menu_blob_w (local.get $hwnd)))
+    (if (i32.eqz (local.get $blob)) (then (return (i32.const -1))))
+    (local.set $hdr (call $child_sub_hdr_w
+                      (local.get $blob) (local.get $tidx) (local.get $cidx)))
+    (if (i32.eqz (local.get $hdr)) (then (return (i32.const -1))))
+    (local.set $count (i32.load (local.get $hdr)))
+    (local.set $dh (i32.add (i32.mul (local.get $count) (i32.const 20)) (i32.const 4)))
+    (if (i32.lt_s (local.get $click_x) (i32.add (local.get $dx) (i32.const 2)))
+      (then (return (i32.const -1))))
+    (if (i32.ge_s (local.get $click_x) (i32.add (local.get $dx) (i32.const 178)))
+      (then (return (i32.const -1))))
+    (if (i32.lt_s (local.get $click_y) (i32.add (local.get $dy) (i32.const 2)))
+      (then (return (i32.const -1))))
+    (if (i32.ge_s (local.get $click_y) (i32.add (local.get $dy) (local.get $dh)))
+      (then (return (i32.const -1))))
+    (local.set $iy0 (i32.add (local.get $dy) (i32.const 2)))
+    (local.set $sidx (i32.div_s (i32.sub (local.get $click_y) (local.get $iy0))
+                                 (i32.const 20)))
+    (if (i32.lt_s (local.get $sidx) (i32.const 0)) (then (return (i32.const -1))))
+    (if (i32.ge_s (local.get $sidx) (local.get $count)) (then (return (i32.const -1))))
+    (local.set $it (i32.add (local.get $hdr)
+                     (i32.add (i32.const 4) (i32.mul (local.get $sidx) (i32.const 28)))))
+    (local.set $flags (i32.load offset=16 (local.get $it)))
+    (if (i32.and (local.get $flags) (i32.const 0x01))
+      (then (return (i32.const -1))))
+    (local.get $sidx))
 
   ;; ============================================================
   ;; $menu_load — parse the PE MENU resource ($find_resource(4, id))
@@ -861,10 +1173,10 @@
   ;;   MF_END=0x80 marks the last sibling at any level.
   ;;   MF_GRAYED=0x01, MF_SEPARATOR=0x800 may be ORed in.
   ;;
-  ;; Two-level model: top-level items become bar items; if a bar item
-  ;; is a popup, its children become dropdown items. Cascading
-  ;; sub-popups are flattened into the parent dropdown so command items
-  ;; such as Pinball's Options -> Select Players remain reachable.
+  ;; Top-level items become bar items. Popup children are preserved as
+  ;; dropdown items; cascading sub-popups keep a nested child_offset so
+  ;; TrackPopupMenu cascades render as grouped
+  ;; submenus instead of one flattened command list.
   ;;
   ;; Two passes over the PE bytes:
   ;;   pass 1 — count $ml_bar_count, $ml_struct_size, $ml_string_size
@@ -903,33 +1215,9 @@
       (br_if $done (i32.and (local.get $flags) (i32.const 0x80)))
       (br $items))))
 
-  ;; Pass 1 helper — flatten one nested popup level into its parent
-  ;; child list. Popup headers are consumed but not counted; leaf
-  ;; commands/separators are counted and their label bytes reserved.
-  (func $ml_pass1_flatten_level (result i32)
-    (local $cc i32) (local $flags i32) (local $isPopup i32)
-    (block $done (loop $items
-      (br_if $done (i32.ge_u (global.get $ml_pos) (global.get $ml_end)))
-      (local.set $flags (i32.load16_u (global.get $ml_pos)))
-      (global.set $ml_pos (i32.add (global.get $ml_pos) (i32.const 2)))
-      (local.set $isPopup (i32.and (local.get $flags) (i32.const 0x10)))
-      (if (i32.eqz (local.get $isPopup))
-        (then (global.set $ml_pos (i32.add (global.get $ml_pos) (i32.const 2)))))
-      (drop (call $ml_load_label))
-      (if (local.get $isPopup)
-        (then
-          (local.set $cc (i32.add (local.get $cc) (call $ml_pass1_flatten_level))))
-        (else
-          (local.set $cc (i32.add (local.get $cc) (i32.const 1)))
-          (global.set $ml_string_size
-            (i32.add (global.get $ml_string_size) (global.get $ml_label_chars)))))
-      (br_if $done (i32.and (local.get $flags) (i32.const 0x80)))
-      (br $items)))
-    (local.get $cc))
-
   ;; Pass 1 — children of one popup. Updates $ml_struct_size /
-  ;; $ml_string_size. Counts children locally; if non-zero, adds the
-  ;; child header (4 + 24*N) to struct_size.
+  ;; $ml_string_size. Counts direct children locally; nested popups recurse
+  ;; and reserve their own child blocks.
   (func $ml_pass1_children
     (local $cc i32) (local $flags i32) (local $isPopup i32)
     (block $done (loop $items
@@ -940,19 +1228,17 @@
       (if (i32.eqz (local.get $isPopup))
         (then (global.set $ml_pos (i32.add (global.get $ml_pos) (i32.const 2)))))
       (drop (call $ml_load_label))
+      (local.set $cc (i32.add (local.get $cc) (i32.const 1)))
+      (global.set $ml_string_size
+        (i32.add (global.get $ml_string_size) (global.get $ml_label_chars)))
       (if (local.get $isPopup)
-        (then
-          (local.set $cc (i32.add (local.get $cc) (call $ml_pass1_flatten_level))))
-        (else
-          (local.set $cc (i32.add (local.get $cc) (i32.const 1)))
-          (global.set $ml_string_size
-            (i32.add (global.get $ml_string_size) (global.get $ml_label_chars)))))
+        (then (call $ml_pass1_children)))
       (br_if $done (i32.and (local.get $flags) (i32.const 0x80)))
       (br $items)))
     (if (local.get $cc)
       (then (global.set $ml_struct_size
               (i32.add (global.get $ml_struct_size)
-                       (i32.add (i32.const 4) (i32.mul (local.get $cc) (i32.const 24))))))))
+                       (i32.add (i32.const 4) (i32.mul (local.get $cc) (i32.const 28))))))))
 
   ;; Pass 1 — top level. Walks each top item, counting bar slots and
   ;; recursing into children once for popups.
@@ -997,14 +1283,13 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $cp))))
 
-  ;; Write one flattened dropdown item record at $ml_struct_cur.
-  (func $ml_write_child_record (param $flags i32) (param $id i32)
-                               (param $str_w i32) (param $chars i32)
+  ;; Write one dropdown item record at explicit struct offset $rec_off.
+  (func $ml_write_child_record (param $rec_off i32) (param $flags i32) (param $id i32)
+                               (param $str_w i32) (param $chars i32) (param $child_off i32)
     (local $hdr_off i32) (local $tab i32)
     (local $label_chars i32) (local $sc_chars i32)
     (local $label_off i32) (local $sc_off i32) (local $out_flags i32)
-    (local.set $hdr_off (global.get $ml_struct_cur))
-    (global.set $ml_struct_cur (i32.add (global.get $ml_struct_cur) (i32.const 24)))
+    (local.set $hdr_off (local.get $rec_off))
     ;; Split label on '\t' for shortcut
     (local.set $tab (call $ml_find_tab (local.get $str_w) (local.get $chars)))
     (if (i32.ge_s (local.get $tab) (i32.const 0))
@@ -1030,7 +1315,7 @@
           (i32.add (global.get $ml_blob_w) (global.get $ml_string_cur))
           (local.get $sc_chars))
         (global.set $ml_string_cur (i32.add (global.get $ml_string_cur) (local.get $sc_chars)))))
-    ;; Out flags: bit0 separator, bit1 grayed
+    ;; Out flags: bit0 separator, bit1 grayed, bit3 popup
     (local.set $out_flags (i32.const 0))
     (if (i32.or (i32.and (local.get $flags) (i32.const 0x800))
                 (i32.and (i32.eqz (local.get $chars))
@@ -1038,52 +1323,56 @@
       (then (local.set $out_flags (i32.or (local.get $out_flags) (i32.const 1)))))
     (if (i32.and (local.get $flags) (i32.const 0x01))
       (then (local.set $out_flags (i32.or (local.get $out_flags) (i32.const 2)))))
-    ;; Write the child item record (24 bytes) at hdr_off.
+    (if (local.get $child_off)
+      (then (local.set $out_flags (i32.or (local.get $out_flags) (i32.const 8)))))
+    ;; Write the child item record (28 bytes) at hdr_off.
     (i32.store           (i32.add (global.get $ml_blob_w) (local.get $hdr_off)) (local.get $label_off))
     (i32.store offset=4  (i32.add (global.get $ml_blob_w) (local.get $hdr_off)) (local.get $label_chars))
     (i32.store offset=8  (i32.add (global.get $ml_blob_w) (local.get $hdr_off)) (local.get $sc_off))
     (i32.store offset=12 (i32.add (global.get $ml_blob_w) (local.get $hdr_off)) (local.get $sc_chars))
     (i32.store offset=16 (i32.add (global.get $ml_blob_w) (local.get $hdr_off)) (local.get $out_flags))
-    (i32.store offset=20 (i32.add (global.get $ml_blob_w) (local.get $hdr_off)) (local.get $id)))
+    (i32.store offset=20 (i32.add (global.get $ml_blob_w) (local.get $hdr_off)) (local.get $id))
+    (i32.store offset=24 (i32.add (global.get $ml_blob_w) (local.get $hdr_off)) (local.get $child_off)))
 
-  ;; Pass 2 helper — write leaf items from one nested popup level into
-  ;; the current parent child block. Returns the number of records added.
-  (func $ml_pass2_flatten_level (result i32)
-    (local $cc i32) (local $flags i32) (local $id i32)
-    (local $str_w i32) (local $chars i32) (local $isPopup i32)
+  ;; Count direct children at the current level, consuming nested popup
+  ;; payloads only to skip them. Caller saves/restores $ml_pos around this.
+  (func $ml_count_direct_children (result i32)
+    (local $cc i32) (local $flags i32) (local $isPopup i32)
     (block $done (loop $items
       (br_if $done (i32.ge_u (global.get $ml_pos) (global.get $ml_end)))
       (local.set $flags (i32.load16_u (global.get $ml_pos)))
       (global.set $ml_pos (i32.add (global.get $ml_pos) (i32.const 2)))
       (local.set $isPopup (i32.and (local.get $flags) (i32.const 0x10)))
-      (local.set $id (i32.const 0))
       (if (i32.eqz (local.get $isPopup))
-        (then
-          (local.set $id (i32.load16_u (global.get $ml_pos)))
-          (global.set $ml_pos (i32.add (global.get $ml_pos) (i32.const 2)))))
-      (local.set $str_w (call $ml_load_label))
-      (local.set $chars (global.get $ml_label_chars))
+        (then (global.set $ml_pos (i32.add (global.get $ml_pos) (i32.const 2)))))
+      (drop (call $ml_load_label))
+      (local.set $cc (i32.add (local.get $cc) (i32.const 1)))
       (if (local.get $isPopup)
-        (then
-          (local.set $cc (i32.add (local.get $cc) (call $ml_pass2_flatten_level))))
-        (else
-          (call $ml_write_child_record (local.get $flags) (local.get $id)
-                                       (local.get $str_w) (local.get $chars))
-          (local.set $cc (i32.add (local.get $cc) (i32.const 1)))))
+        (then (call $ml_skip_level)))
       (br_if $done (i32.and (local.get $flags) (i32.const 0x80)))
       (br $items)))
     (local.get $cc))
 
   ;; Pass 2 — children of one popup. Walks PE bytes the same way, fills
-  ;; the child block at $ml_struct_cur (reserve count slot, write items,
-  ;; back-patch count). Returns child count.
+  ;; the child block at $ml_struct_cur. The direct item array must stay
+  ;; contiguous, so it is reserved first and nested child blocks are appended
+  ;; after it. Returns direct child count.
   (func $ml_pass2_children (result i32)
     (local $cc i32) (local $flags i32) (local $id i32)
     (local $str_w i32) (local $chars i32)
-    (local $count_off i32)
+    (local $start_pos i32) (local $count_off i32) (local $rec_off i32)
+    (local $child_off i32) (local $sub_count i32)
     (local $isPopup i32)
+    (local.set $start_pos (global.get $ml_pos))
+    (local.set $cc (call $ml_count_direct_children))
+    (global.set $ml_pos (local.get $start_pos))
+    (if (i32.eqz (local.get $cc)) (then (return (i32.const 0))))
     (local.set $count_off (global.get $ml_struct_cur))
-    (global.set $ml_struct_cur (i32.add (global.get $ml_struct_cur) (i32.const 4)))
+    (global.set $ml_struct_cur
+      (i32.add (global.get $ml_struct_cur)
+               (i32.add (i32.const 4) (i32.mul (local.get $cc) (i32.const 28)))))
+    (i32.store (i32.add (global.get $ml_blob_w) (local.get $count_off)) (local.get $cc))
+    (local.set $rec_off (i32.add (local.get $count_off) (i32.const 4)))
     (block $done (loop $items
       (br_if $done (i32.ge_u (global.get $ml_pos) (global.get $ml_end)))
       (local.set $flags (i32.load16_u (global.get $ml_pos)))
@@ -1096,22 +1385,19 @@
           (global.set $ml_pos (i32.add (global.get $ml_pos) (i32.const 2)))))
       (local.set $str_w (call $ml_load_label))
       (local.set $chars (global.get $ml_label_chars))
+      (local.set $child_off (i32.const 0))
       (if (local.get $isPopup)
         (then
-          (local.set $cc (i32.add (local.get $cc) (call $ml_pass2_flatten_level))))
-        (else
-          (call $ml_write_child_record (local.get $flags) (local.get $id)
-                                       (local.get $str_w) (local.get $chars))
-          (local.set $cc (i32.add (local.get $cc) (i32.const 1)))))
+          (local.set $child_off (global.get $ml_struct_cur))
+          (local.set $sub_count (call $ml_pass2_children))
+          (if (i32.eqz (local.get $sub_count))
+            (then (local.set $child_off (i32.const 0))))))
+      (call $ml_write_child_record
+        (local.get $rec_off) (local.get $flags) (local.get $id)
+        (local.get $str_w) (local.get $chars) (local.get $child_off))
+      (local.set $rec_off (i32.add (local.get $rec_off) (i32.const 28)))
       (br_if $done (i32.and (local.get $flags) (i32.const 0x80)))
       (br $items)))
-    ;; Patch the count slot.
-    (i32.store (i32.add (global.get $ml_blob_w) (local.get $count_off)) (local.get $cc))
-    (if (i32.eqz (local.get $cc))
-      (then
-        ;; No children — release the reserved count slot so the layout
-        ;; stays compact (no orphan child header).
-        (global.set $ml_struct_cur (local.get $count_off))))
     (local.get $cc))
 
   ;; Pass 2 — top level. Writes bar items at fixed offsets and recurses
@@ -1232,6 +1518,20 @@
   (func (export "menu_open_hwnd")  (result i32) (global.get $menu_open_hwnd))
   (func (export "menu_open_top")   (result i32) (global.get $menu_open_top))
   (func (export "menu_open_hover") (result i32) (global.get $menu_open_hover))
+  (func (export "menu_open_sub_hover") (result i32) (global.get $menu_open_sub_hover))
+  (func (export "menu_open_x")     (result i32) (global.get $menu_open_x))
+  (func (export "menu_open_y")     (result i32) (global.get $menu_open_y))
+
+  (func $menu_dropdown_x (param $hwnd i32) (param $top i32) (result i32)
+    (if (i32.ge_s (global.get $menu_open_x) (i32.const 0))
+      (then (return (global.get $menu_open_x))))
+    (i32.add (call $menu_bar_screen_x (local.get $hwnd))
+             (call $menu_bar_item_x (local.get $hwnd) (local.get $top))))
+
+  (func $menu_dropdown_y (param $hwnd i32) (result i32)
+    (if (i32.ge_s (global.get $menu_open_y) (i32.const 0))
+      (then (return (global.get $menu_open_y))))
+    (i32.add (call $menu_bar_screen_y (local.get $hwnd)) (call $menu_bar_screen_h)))
 
   ;; Number of items currently being tracked (0 if no menu open).
   (func $menu_track_child_count (result i32)
@@ -1255,25 +1555,98 @@
       (br $scan)))
     (i32.const -1))
 
+  (func $menu_sub_track_child_count (result i32)
+    (if (i32.eqz (global.get $menu_open_hwnd)) (then (return (i32.const 0))))
+    (if (i32.lt_s (global.get $menu_open_hover) (i32.const 0)) (then (return (i32.const 0))))
+    (call $menu_child_sub_count
+      (global.get $menu_open_hwnd) (global.get $menu_open_top) (global.get $menu_open_hover)))
+
+  (func $menu_sub_first_selectable (result i32)
+    (local $n i32) (local $i i32) (local $f i32)
+    (local.set $n (call $menu_sub_track_child_count))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+      (local.set $f (call $menu_subchild_flags
+        (global.get $menu_open_hwnd)
+        (global.get $menu_open_top)
+        (global.get $menu_open_hover)
+        (local.get $i)))
+      (if (i32.eqz (i32.and (local.get $f) (i32.const 0x03)))
+        (then (return (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (i32.const -1))
+
   (func $menu_open (export "menu_open") (param $hwnd i32) (param $top_idx i32)
-    ;; WM_INITMENUPOPUP analog: reflect live selection/clipboard state onto the
-    ;; standard Edit commands before the dropdown paints.
-    (call $menu_refresh_edit_enable (local.get $hwnd))
     (global.set $menu_open_hwnd  (local.get $hwnd))
     (global.set $menu_open_top   (local.get $top_idx))
-    (global.set $menu_open_hover (i32.const -1)))
+    (global.set $menu_open_hover (i32.const -1))
+    (global.set $menu_open_sub_hover (i32.const -1))
+    (global.set $menu_open_x     (i32.const -1))
+    (global.set $menu_open_y     (i32.const -1)))
+
+  (func $menu_track_popup_open (export "menu_track_popup_open")
+        (param $hmenu i32) (param $flags i32) (param $x i32) (param $y i32) (param $hwnd i32)
+        (result i32)
+    (local $menu_id i32) (local $top_idx i32)
+    ;; TPM_RETURNCMD asks USER32 to return the selected command synchronously.
+    ;; We do not run a nested modal menu loop yet, so report no selection.
+    (if (i32.and (local.get $flags) (i32.const 0x0100)) (then (return (i32.const 0))))
+    (local.set $menu_id (i32.and (local.get $hmenu) (i32.const 0xFFFF)))
+    (local.set $top_idx (i32.sub (i32.and (i32.shr_u (local.get $hmenu) (i32.const 16)) (i32.const 0xFFFF)) (i32.const 1)))
+    (if (i32.or (i32.eqz (local.get $menu_id)) (i32.lt_s (local.get $top_idx) (i32.const 0)))
+      (then (return (i32.const 0))))
+    (if (i32.eq (local.get $menu_id) (global.get $last_load_menu_id))
+      (then
+        (call $push_rsrc_ctx (global.get $last_load_menu_hinst))
+        (call $menu_load (local.get $hwnd) (local.get $menu_id))
+        (call $pop_rsrc_ctx))
+      (else
+        (call $menu_load (local.get $hwnd) (local.get $menu_id))))
+    (if (i32.eqz (call $menu_child_count (local.get $hwnd) (local.get $top_idx)))
+      (then (return (i32.const 0))))
+    (global.set $menu_open_hwnd  (local.get $hwnd))
+    (global.set $menu_open_top   (local.get $top_idx))
+    (global.set $menu_open_hover (i32.const -1))
+    (global.set $menu_open_sub_hover (i32.const -1))
+    (global.set $menu_open_x     (local.get $x))
+    (global.set $menu_open_y     (local.get $y))
+    (i32.const 1))
+
+  (func (export "menu_track_popup_open_module")
+        (param $hwnd i32) (param $hInstance i32) (param $menu_id i32) (param $top_idx i32) (param $x i32) (param $y i32)
+        (result i32)
+    (if (i32.or (i32.eqz (local.get $hwnd)) (i32.lt_s (local.get $top_idx) (i32.const 0)))
+      (then (return (i32.const 0))))
+    (call $push_rsrc_ctx (local.get $hInstance))
+    (call $menu_load (local.get $hwnd) (local.get $menu_id))
+    (call $pop_rsrc_ctx)
+    (if (i32.eqz (call $menu_child_count (local.get $hwnd) (local.get $top_idx)))
+      (then (return (i32.const 0))))
+    (global.set $menu_open_hwnd  (local.get $hwnd))
+    (global.set $menu_open_top   (local.get $top_idx))
+    (global.set $menu_open_hover (i32.const -1))
+    (global.set $menu_open_sub_hover (i32.const -1))
+    (global.set $menu_open_x     (local.get $x))
+    (global.set $menu_open_y     (local.get $y))
+    (i32.const 1))
 
   (func $menu_close (export "menu_close")
     (global.set $menu_open_hwnd  (i32.const 0))
     (global.set $menu_open_top   (i32.const -1))
-    (global.set $menu_open_hover (i32.const -1)))
+    (global.set $menu_open_hover (i32.const -1))
+    (global.set $menu_open_sub_hover (i32.const -1))
+    (global.set $menu_open_x     (i32.const -1))
+    (global.set $menu_open_y     (i32.const -1)))
 
   (func (export "menu_set_hover") (param $cidx i32)
-    (global.set $menu_open_hover (local.get $cidx)))
+    (global.set $menu_open_hover (local.get $cidx))
+    (global.set $menu_open_sub_hover (i32.const -1)))
 
   ;; Activate a top-level command item, if the bar slot is a command
   ;; instead of a popup. Returns 1 when a command was posted.
-  (func $menu_activate_bar_command (param $hwnd i32) (param $top_idx i32) (result i32)
+  (func $menu_activate_bar_command (export "menu_activate_bar_command")
+        (param $hwnd i32) (param $top_idx i32) (result i32)
     (local $id i32)
     (if (call $menu_child_count (local.get $hwnd) (local.get $top_idx))
       (then (return (i32.const 0))))
@@ -1293,16 +1666,15 @@
     (local $hwnd i32) (local $top i32)
     (local $bar_x i32) (local $bar_y i32) (local $bar_h i32)
     (local $dx i32) (local $dy i32) (local $idx i32)
+    (local $sdx i32) (local $sdy i32)
     (local.set $hwnd (global.get $menu_open_hwnd))
     (if (i32.eqz (local.get $hwnd)) (then (return (i32.const 0))))
     (local.set $top (global.get $menu_open_top))
     (local.set $bar_x (call $menu_bar_screen_x (local.get $hwnd)))
     (local.set $bar_y (call $menu_bar_screen_y (local.get $hwnd)))
     (local.set $bar_h (call $menu_bar_screen_h))
-    (local.set $dx (i32.add
-      (local.get $bar_x)
-      (call $menu_bar_item_x (local.get $hwnd) (local.get $top))))
-    (local.set $dy (i32.add (local.get $bar_y) (local.get $bar_h)))
+    (local.set $dx (call $menu_dropdown_x (local.get $hwnd) (local.get $top)))
+    (local.set $dy (call $menu_dropdown_y (local.get $hwnd)))
 
     (local.set $idx (call $menu_hittest_dropdown
       (local.get $hwnd) (local.get $top)
@@ -1311,45 +1683,94 @@
     (if (i32.ge_s (local.get $idx) (i32.const 0))
       (then
         (global.set $menu_open_hover (local.get $idx))
+        (global.set $menu_open_sub_hover (i32.const -1))
         (drop (call $menu_activate))
         (return (i32.const 1))))
 
-    (local.set $idx (call $menu_hittest_bar
-      (local.get $hwnd) (local.get $bar_x) (local.get $bar_y)
-      (local.get $sx) (local.get $sy)))
-    (if (i32.ge_s (local.get $idx) (i32.const 0))
+    (if (i32.ge_s (global.get $menu_open_hover) (i32.const 0))
       (then
-        (if (call $menu_activate_bar_command (local.get $hwnd) (local.get $idx))
-          (then (return (i32.const 1))))
-        (call $menu_open (local.get $hwnd) (local.get $idx))
-        (return (i32.const 1))))
+        (local.set $sdx (i32.add (local.get $dx) (i32.const 180)))
+        (local.set $sdy
+          (i32.add (i32.add (local.get $dy) (i32.const 2))
+                   (i32.mul (global.get $menu_open_hover) (i32.const 20))))
+        (local.set $idx (call $menu_hittest_submenu
+          (local.get $hwnd) (local.get $top) (global.get $menu_open_hover)
+          (local.get $sdx) (local.get $sdy)
+          (local.get $sx) (local.get $sy)))
+        (if (i32.ge_s (local.get $idx) (i32.const 0))
+          (then
+            (global.set $menu_open_sub_hover (local.get $idx))
+            (drop (call $menu_activate))
+            (return (i32.const 1))))))
+
+    ;; TrackPopupMenu popups have an explicit screen anchor. They are not a
+    ;; menubar tracking session, so an outside click must dismiss them instead
+    ;; of switching to another top-level menu item in the same resource.
+    (if (i32.lt_s (global.get $menu_open_x) (i32.const 0))
+      (then
+        (local.set $idx (call $menu_hittest_bar
+          (local.get $hwnd) (local.get $bar_x) (local.get $bar_y)
+          (local.get $sx) (local.get $sy)))
+        (if (i32.ge_s (local.get $idx) (i32.const 0))
+          (then
+            (if (call $menu_activate_bar_command (local.get $hwnd) (local.get $idx))
+              (then (return (i32.const 1))))
+            (call $menu_open (local.get $hwnd) (local.get $idx))
+            (return (i32.const 1))))))
 
     (call $menu_close)
     (i32.const 1))
 
-  ;; Hover update while a menu is open. Returns the resulting hover index
+  ;; Hover update for an open dropdown. Returns the resulting hover index
   ;; (or -1) after updating WAT tracking state.
-  ;;
-  ;; Win32 menubar tracking: while a popup is open, moving onto another
-  ;; top-level bar item switches the open menu (no click needed). The click
-  ;; path in $menu_handle_mouse_open already does this; hover previously
-  ;; only updated $menu_open_hover inside the current dropdown, so sliding
-  ;; File → Edit left the File popup stuck open.
   (func $menu_hover_from_point (export "menu_hover_from_point")
         (param $sx i32) (param $sy i32) (result i32)
     (local $hwnd i32) (local $top i32)
     (local $bar_x i32) (local $bar_y i32) (local $bar_h i32)
     (local $dx i32) (local $dy i32) (local $idx i32)
+    (local $sdx i32) (local $sdy i32) (local $subn i32)
     (local.set $hwnd (global.get $menu_open_hwnd))
     (if (i32.eqz (local.get $hwnd)) (then (return (i32.const -1))))
     (local.set $top (global.get $menu_open_top))
     (local.set $bar_x (call $menu_bar_screen_x (local.get $hwnd)))
     (local.set $bar_y (call $menu_bar_screen_y (local.get $hwnd)))
     (local.set $bar_h (call $menu_bar_screen_h))
-    (local.set $dx (i32.add
-      (local.get $bar_x)
-      (call $menu_bar_item_x (local.get $hwnd) (local.get $top))))
-    (local.set $dy (i32.add (local.get $bar_y) (local.get $bar_h)))
+    (local.set $dx (call $menu_dropdown_x (local.get $hwnd) (local.get $top)))
+    (local.set $dy (call $menu_dropdown_y (local.get $hwnd)))
+    ;; When a cascading submenu is open, prefer the submenu tracking region
+    ;; over lower parent rows on the right side of the dropdown. Otherwise a
+    ;; diagonal move toward "2 Players" can briefly hit "&Sounds" and close
+    ;; the cascade before the cursor reaches the child menu.
+    (if (i32.ge_s (global.get $menu_open_hover) (i32.const 0))
+      (then
+        (local.set $subn (call $menu_child_sub_count
+          (local.get $hwnd) (local.get $top) (global.get $menu_open_hover)))
+        (if (i32.gt_s (local.get $subn) (i32.const 0))
+          (then
+            (local.set $sdx (i32.add (local.get $dx) (i32.const 180)))
+            (local.set $sdy
+              (i32.add (i32.add (local.get $dy) (i32.const 2))
+                       (i32.mul (global.get $menu_open_hover) (i32.const 20))))
+            (local.set $idx
+              (i32.and
+                (i32.and
+                  (i32.ge_s (local.get $sx) (i32.add (local.get $dx) (i32.const 120)))
+                  (i32.lt_s (local.get $sx) (i32.add (local.get $sdx) (i32.const 178))))
+                (i32.and
+                  (i32.ge_s (local.get $sy) (local.get $sdy))
+                  (i32.lt_s (local.get $sy)
+                    (i32.add (local.get $sdy)
+                      (i32.add (i32.mul (local.get $subn) (i32.const 20))
+                               (i32.const 4)))))))
+            (if (local.get $idx)
+              (then
+                (local.set $idx (call $menu_hittest_submenu
+                  (local.get $hwnd) (local.get $top) (global.get $menu_open_hover)
+                  (local.get $sdx) (local.get $sdy)
+                  (local.get $sx) (local.get $sy)))
+                (if (i32.ge_s (local.get $idx) (i32.const 0))
+                  (then (global.set $menu_open_sub_hover (local.get $idx))))
+                (return (global.get $menu_open_hover))))))))
     (local.set $idx (call $menu_hittest_dropdown
       (local.get $hwnd) (local.get $top)
       (local.get $dx) (local.get $dy)
@@ -1357,25 +1778,43 @@
     (if (i32.ge_s (local.get $idx) (i32.const 0))
       (then
         (global.set $menu_open_hover (local.get $idx))
+        (global.set $menu_open_sub_hover (i32.const -1))
         (return (local.get $idx))))
-
-    ;; Not in the current dropdown — check the menubar for a switch.
-    (local.set $idx (call $menu_hittest_bar
-      (local.get $hwnd) (local.get $bar_x) (local.get $bar_y)
-      (local.get $sx) (local.get $sy)))
-    (if (i32.and
-          (i32.ge_s (local.get $idx) (i32.const 0))
-          (i32.ne (local.get $idx) (local.get $top)))
+    (if (i32.ge_s (global.get $menu_open_hover) (i32.const 0))
       (then
-        ;; Only switch onto items that own a popup. Command-only bar items
-        ;; (no children) stay click-to-activate; hovering them keeps the
-        ;; current popup open (Win32 does the same).
-        (if (call $menu_child_count (local.get $hwnd) (local.get $idx))
+        (local.set $sdx (i32.add (local.get $dx) (i32.const 180)))
+        (local.set $sdy
+          (i32.add (i32.add (local.get $dy) (i32.const 2))
+                   (i32.mul (global.get $menu_open_hover) (i32.const 20))))
+        (local.set $idx (call $menu_hittest_submenu
+          (local.get $hwnd) (local.get $top) (global.get $menu_open_hover)
+          (local.get $sdx) (local.get $sdy)
+          (local.get $sx) (local.get $sy)))
+        (if (i32.ge_s (local.get $idx) (i32.const 0))
           (then
-            (call $menu_open (local.get $hwnd) (local.get $idx))
-            (return (i32.const -1))))))
-
+            (global.set $menu_open_sub_hover (local.get $idx))
+            (return (global.get $menu_open_hover))))
+        ;; Keep the parent submenu open while the pointer crosses the small
+        ;; non-client gap between the parent item and its cascading submenu.
+        (local.set $subn (call $menu_child_sub_count
+          (local.get $hwnd) (local.get $top) (global.get $menu_open_hover)))
+        (local.set $idx
+          (i32.and
+            (i32.gt_s (local.get $subn) (i32.const 0))
+            (i32.and
+              (i32.and
+                (i32.ge_s (local.get $sx) (i32.add (local.get $dx) (i32.const 178)))
+                (i32.lt_s (local.get $sx) (i32.add (local.get $sdx) (i32.const 178))))
+              (i32.and
+                (i32.ge_s (local.get $sy) (local.get $sdy))
+                (i32.lt_s (local.get $sy)
+                  (i32.add (local.get $sdy)
+                    (i32.add (i32.mul (local.get $subn) (i32.const 20))
+                             (i32.const 4))))))))
+        (if (local.get $idx)
+          (then (return (global.get $menu_open_hover))))))
     (global.set $menu_open_hover (i32.const -1))
+    (global.set $menu_open_sub_hover (i32.const -1))
     (i32.const -1))
 
   ;; Open a top-level menu item for a particular hwnd and point. Used by the
@@ -1418,6 +1857,34 @@
       (if (i32.eqz (i32.and (local.get $f) (i32.const 0x03)))
         (then
           (global.set $menu_open_hover (local.get $i))
+          (global.set $menu_open_sub_hover (i32.const -1))
+          (return)))
+      (local.set $k (i32.add (local.get $k) (i32.const 1)))
+      (br $scan))))
+
+  (func $menu_sub_advance (param $dir i32)
+    (local $n i32) (local $i i32) (local $k i32) (local $f i32)
+    (local.set $n (call $menu_sub_track_child_count))
+    (if (i32.eqz (local.get $n)) (then (return)))
+    (local.set $i (global.get $menu_open_sub_hover))
+    (if (i32.lt_s (local.get $i) (i32.const 0))
+      (then (local.set $i (select (i32.const -1) (local.get $n)
+                                  (i32.gt_s (local.get $dir) (i32.const 0))))))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $k) (local.get $n)))
+      (local.set $i (i32.add (local.get $i) (local.get $dir)))
+      (if (i32.lt_s (local.get $i) (i32.const 0))
+        (then (local.set $i (i32.sub (local.get $n) (i32.const 1)))))
+      (if (i32.ge_s (local.get $i) (local.get $n))
+        (then (local.set $i (i32.const 0))))
+      (local.set $f (call $menu_subchild_flags
+        (global.get $menu_open_hwnd)
+        (global.get $menu_open_top)
+        (global.get $menu_open_hover)
+        (local.get $i)))
+      (if (i32.eqz (i32.and (local.get $f) (i32.const 0x03)))
+        (then
+          (global.set $menu_open_sub_hover (local.get $i))
           (return)))
       (local.set $k (i32.add (local.get $k) (i32.const 1)))
       (br $scan))))
@@ -1434,7 +1901,10 @@
     (if (i32.ge_s (local.get $i) (local.get $n))
       (then (local.set $i (i32.const 0))))
     (global.set $menu_open_top (local.get $i))
-    (global.set $menu_open_hover (i32.const -1)))
+    (global.set $menu_open_hover (i32.const -1))
+    (global.set $menu_open_sub_hover (i32.const -1))
+    (global.set $menu_open_x     (i32.const -1))
+    (global.set $menu_open_y     (i32.const -1)))
 
   ;; Keyboard routing for an already-open dropdown. Returns 1 when the key was
   ;; consumed by USER menu tracking.
@@ -1444,13 +1914,34 @@
     (if (i32.eq (local.get $vk) (i32.const 27))
       (then (call $menu_close) (return (i32.const 1))))     ;; Escape
     (if (i32.eq (local.get $vk) (i32.const 40))
-      (then (call $menu_advance (i32.const 1)) (return (i32.const 1))))  ;; Down
+      (then
+        (if (i32.ge_s (global.get $menu_open_sub_hover) (i32.const 0))
+          (then (call $menu_sub_advance (i32.const 1)))
+          (else (call $menu_advance (i32.const 1))))
+        (return (i32.const 1))))  ;; Down
     (if (i32.eq (local.get $vk) (i32.const 38))
-      (then (call $menu_advance (i32.const -1)) (return (i32.const 1)))) ;; Up
+      (then
+        (if (i32.ge_s (global.get $menu_open_sub_hover) (i32.const 0))
+          (then (call $menu_sub_advance (i32.const -1)))
+          (else (call $menu_advance (i32.const -1))))
+        (return (i32.const 1)))) ;; Up
     (if (i32.eq (local.get $vk) (i32.const 39))
-      (then (call $menu_switch_top (i32.const 1)) (return (i32.const 1))))  ;; Right
+      (then
+        (if (call $menu_sub_track_child_count)
+          (then
+            (global.set $menu_open_sub_hover (call $menu_sub_first_selectable)))
+          (else
+            (if (i32.lt_s (global.get $menu_open_x) (i32.const 0))
+              (then (call $menu_switch_top (i32.const 1))))))
+        (return (i32.const 1))))  ;; Right
     (if (i32.eq (local.get $vk) (i32.const 37))
-      (then (call $menu_switch_top (i32.const -1)) (return (i32.const 1)))) ;; Left
+      (then
+        (if (i32.ge_s (global.get $menu_open_sub_hover) (i32.const 0))
+          (then (global.set $menu_open_sub_hover (i32.const -1)))
+          (else
+            (if (i32.lt_s (global.get $menu_open_x) (i32.const 0))
+              (then (call $menu_switch_top (i32.const -1))))))
+        (return (i32.const 1)))) ;; Left
     (if (i32.eq (local.get $vk) (i32.const 13))
       (then (drop (call $menu_activate)) (return (i32.const 1)))) ;; Enter
     (if (i32.and
@@ -1481,7 +1972,7 @@
   ;; id that was posted (0 if nothing happened).
   (func $menu_activate (export "menu_activate") (result i32)
     (local $hwnd i32) (local $top i32) (local $hover i32)
-    (local $f i32) (local $id i32)
+    (local $sub i32) (local $f i32) (local $id i32)
     (local.set $hwnd (global.get $menu_open_hwnd))
     (if (i32.eqz (local.get $hwnd)) (then (return (i32.const 0))))
     (local.set $top  (global.get $menu_open_top))
@@ -1490,6 +1981,23 @@
     (local.set $f (call $menu_child_flags (local.get $hwnd) (local.get $top) (local.get $hover)))
     (if (i32.and (local.get $f) (i32.const 0x03))
       (then (return (i32.const 0))))   ;; separator or grayed
+    (if (call $menu_child_sub_count (local.get $hwnd) (local.get $top) (local.get $hover))
+      (then
+        (local.set $sub (global.get $menu_open_sub_hover))
+        (if (i32.lt_s (local.get $sub) (i32.const 0)) (then (return (i32.const 0))))
+        (local.set $f (call $menu_subchild_flags
+                        (local.get $hwnd) (local.get $top) (local.get $hover) (local.get $sub)))
+        (if (i32.and (local.get $f) (i32.const 0x03))
+          (then (return (i32.const 0))))
+        (local.set $id (call $menu_subchild_id
+                         (local.get $hwnd) (local.get $top) (local.get $hover) (local.get $sub)))
+        (if (call $menu_try_edit_command (local.get $id))
+          (then (nop))
+          (else (if (i32.eq (local.get $id) (i32.const 28))
+            (then (call $menu_post (local.get $hwnd) (i32.const 0x0010) (i32.const 0) (i32.const 0)))
+            (else (call $menu_post (local.get $hwnd) (i32.const 0x0111) (local.get $id) (i32.const 0))))))
+        (call $menu_close)
+        (return (local.get $id))))
     (local.set $id (call $menu_child_id (local.get $hwnd) (local.get $top) (local.get $hover)))
     (if (call $menu_try_edit_command (local.get $id))
       (then (nop))

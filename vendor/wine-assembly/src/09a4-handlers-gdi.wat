@@ -32,6 +32,26 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
+  ;; CreatePenIndirect(LOGPEN*) — LOGPEN = { style, POINT width, color }.
+  (func $handle_CreatePenIndirect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $wa i32)
+    (local $style i32)
+    (local $width i32)
+    (local $color i32)
+    (if (i32.eqz (local.get $arg0))
+      (then (global.set $eax (i32.const 0)))
+      (else
+        (local.set $wa (call $g2w (local.get $arg0)))
+        (local.set $style (i32.load (local.get $wa)))
+        (local.set $width (i32.load offset=4 (local.get $wa)))
+        (local.set $color (i32.load offset=12 (local.get $wa)))
+        (global.set $eax (call $host_gdi_create_pen
+          (local.get $style)
+          (local.get $width)
+          (local.get $color)))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+  )
+
   ;; 149: CreateSolidBrush(color) — delegate to host GDI
   (func $handle_CreateSolidBrush (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (call $host_gdi_create_solid_brush (local.get $arg0)))
@@ -77,15 +97,40 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 24))) (return)
   )
 
-  ;; 154: MoveToEx(hdc, x, y, lpPoint) — delegate to host GDI
+  ;; 154: MoveToEx(hdc, x, y, lpPoint) — delegate to host GDI and return previous current point.
   (func $handle_MoveToEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (call $host_gdi_move_to (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (local $old_x i32) (local $old_y i32) (local $ok i32)
+    (if (i32.eq (global.get $gdi_current_pos_hdc) (local.get $arg0))
+      (then
+        (local.set $old_x (global.get $gdi_current_pos_x))
+        (local.set $old_y (global.get $gdi_current_pos_y)))
+      (else
+        (local.set $old_x (i32.const 0))
+        (local.set $old_y (i32.const 0))))
+    (if (local.get $arg3) (then
+      (call $gs32 (local.get $arg3) (local.get $old_x))
+      (call $gs32 (i32.add (local.get $arg3) (i32.const 4)) (local.get $old_y))
+    ))
+    (local.set $ok (call $host_gdi_move_to (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (if (local.get $ok) (then
+      (global.set $gdi_current_pos_hdc (local.get $arg0))
+      (global.set $gdi_current_pos_x (local.get $arg1))
+      (global.set $gdi_current_pos_y (local.get $arg2))
+    ))
+    (global.set $eax (local.get $ok))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
-  ;; 155: LineTo(hdc, x, y) — delegate to host GDI
+  ;; 155: LineTo(hdc, x, y) — delegate to host GDI and advance current point.
   (func $handle_LineTo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (call $host_gdi_line_to (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (local $ok i32)
+    (local.set $ok (call $host_gdi_line_to (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (if (local.get $ok) (then
+      (global.set $gdi_current_pos_hdc (local.get $arg0))
+      (global.set $gdi_current_pos_x (local.get $arg1))
+      (global.set $gdi_current_pos_y (local.get $arg2))
+    ))
+    (global.set $eax (local.get $ok))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
@@ -164,7 +209,7 @@
 
   ;; 163: GetObjectA
   (func $handle_GetObjectA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $tmp i32)
+    (local $tmp i32) (local $bits_wa i32) (local $bpp i32)
     (if (i32.gt_u (local.get $arg1) (i32.const 0))
     (then (call $zero_memory (call $g2w (local.get $arg2)) (local.get $arg1))))
     ;; Try to fill BITMAP struct if it's a bitmap object
@@ -176,10 +221,23 @@
     (then
     (call $gs32 (i32.add (local.get $arg2) (i32.const 4)) (local.get $tmp))  ;; bmWidth
     (call $gs32 (i32.add (local.get $arg2) (i32.const 8)) (call $host_gdi_get_object_h (local.get $arg0))) ;; bmHeight
+    (local.set $bpp (call $host_gdi_get_object_bpp (local.get $arg0)))
+    (if (i32.eqz (local.get $bpp)) (then (local.set $bpp (i32.const 32))))
     (call $gs32 (i32.add (local.get $arg2) (i32.const 12))
-    (i32.mul (local.get $tmp) (i32.const 4))) ;; bmWidthBytes (assuming 32bpp)
+      (i32.shl
+        (i32.shr_u
+          (i32.add (i32.mul (local.get $tmp) (local.get $bpp)) (i32.const 31))
+          (i32.const 5))
+        (i32.const 2))) ;; bmWidthBytes, DWORD-aligned
     (call $gs16 (i32.add (local.get $arg2) (i32.const 16)) (i32.const 1))    ;; bmPlanes
-    (call $gs16 (i32.add (local.get $arg2) (i32.const 18)) (i32.const 32))   ;; bmBitsPixel
+    (call $gs16 (i32.add (local.get $arg2) (i32.const 18)) (local.get $bpp)) ;; bmBitsPixel
+    (local.set $bits_wa (call $host_gdi_get_object_bits (local.get $arg0)))
+    (if (local.get $bits_wa)
+      (then
+        (call $gs32 (i32.add (local.get $arg2) (i32.const 20))
+          (i32.add
+            (i32.sub (local.get $bits_wa) (global.get $GUEST_BASE))
+            (global.get $image_base)))))
     ))))
     (global.set $eax (local.get $arg1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))) (return)
@@ -201,6 +259,8 @@
     (call $gs32 (i32.add (local.get $arg1) (i32.const 24))
       (i32.mul (local.get $aveW) (i32.const 2)))                                     ;; tmMaxCharWidth ~= 2*ave
     (call $gs32 (i32.add (local.get $arg1) (i32.const 28)) (i32.const 400))          ;; tmWeight = FW_NORMAL
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 36)) (i32.const 96))           ;; tmDigitizedAspectX
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 40)) (i32.const 96))           ;; tmDigitizedAspectY
     ;; TEXTMETRICA byte fields start at +44 (after tmDigitizedAspectY at +40)
     (i32.store8 (i32.add (local.get $w) (i32.const 44)) (i32.const 32))              ;; tmFirstChar = 0x20
     (i32.store8 (i32.add (local.get $w) (i32.const 45)) (i32.const 255))             ;; tmLastChar = 0xFF
@@ -209,6 +269,42 @@
     (i32.store8 (i32.add (local.get $w) (i32.const 51)) (i32.const 0x26))            ;; tmPitchAndFamily
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
+  )
+
+  ;; GetCharWidthA(hdc, first, last, widths) — fill INT widths for a range.
+  (func $handle_GetCharWidthA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $packed i32) (local $width i32) (local $count i32) (local $i i32)
+    (if (i32.or (i32.eqz (local.get $arg3)) (i32.lt_u (local.get $arg2) (local.get $arg1)))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    (local.set $packed (call $host_get_text_metrics (local.get $arg0)))
+    (local.set $width (i32.shr_u (local.get $packed) (i32.const 16)))
+    (if (i32.eqz (local.get $width)) (then (local.set $width (i32.const 8))))
+    (local.set $count (i32.add (i32.sub (local.get $arg2) (local.get $arg1)) (i32.const 1)))
+    (local.set $i (i32.const 0))
+    (block $done (loop $loop
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (call $gs32
+        (i32.add (local.get $arg3) (i32.shl (local.get $i) (i32.const 2)))
+        (local.get $width))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $loop)))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+  )
+
+  ;; GetOutlineTextMetricsA/W(hdc, cbData, lpOTM) — outline metrics unavailable.
+  ;; Returning 0 makes callers use their bitmap-font fallback path.
+  (func $handle_GetOutlineTextMetricsA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+  )
+
+  (func $handle_GetOutlineTextMetricsW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
   ;; 165: GetTextExtentPointA — font-aware text measurement via host
@@ -229,6 +325,50 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))  ;; stdcall, 1 arg
   )
 
+  ;; GetTextCharsetInfo(hdc, lpSig, flags) — ANSI charset with no Unicode ranges.
+  (func $handle_GetTextCharsetInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg1)
+      (then (call $zero_memory (call $g2w (local.get $arg1)) (i32.const 24))))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+  )
+
+  ;; TranslateCharsetInfo(src, CHARSETINFO*, flags) — ANSI/Western defaults.
+  (func $handle_TranslateCharsetInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (local.get $arg1)
+      (then
+        (call $zero_memory (call $g2w (local.get $arg1)) (i32.const 32))
+        (call $gs32 (local.get $arg1) (i32.const 0))       ;; ciCharset = ANSI_CHARSET
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (i32.const 1252)))) ;; ciACP
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+  )
+
+  ;; GetTextFaceA(hdc, cch, face) — report the selected font face.
+  ;; We do not expose host font names here; use a stable Win32-compatible face.
+  (func $handle_GetTextFaceA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $buf i32) (local $limit i32)
+    (if (i32.and (local.get $arg1) (local.get $arg2))
+      (then
+        (local.set $buf (call $g2w (local.get $arg2)))
+        (local.set $limit (i32.sub (local.get $arg1) (i32.const 1)))
+        (if (i32.gt_u (local.get $limit) (i32.const 5))
+          (then (local.set $limit (i32.const 5))))
+        (if (i32.gt_u (local.get $limit) (i32.const 0))
+          (then (i32.store8 (local.get $buf) (i32.const 65))))        ;; A
+        (if (i32.gt_u (local.get $limit) (i32.const 1))
+          (then (i32.store8 (i32.add (local.get $buf) (i32.const 1)) (i32.const 114)))) ;; r
+        (if (i32.gt_u (local.get $limit) (i32.const 2))
+          (then (i32.store8 (i32.add (local.get $buf) (i32.const 2)) (i32.const 105)))) ;; i
+        (if (i32.gt_u (local.get $limit) (i32.const 3))
+          (then (i32.store8 (i32.add (local.get $buf) (i32.const 3)) (i32.const 97))))  ;; a
+        (if (i32.gt_u (local.get $limit) (i32.const 4))
+          (then (i32.store8 (i32.add (local.get $buf) (i32.const 4)) (i32.const 108)))) ;; l
+        (i32.store8 (i32.add (local.get $buf) (local.get $limit)) (i32.const 0))))
+    (global.set $eax (i32.const 5))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+  )
+
   ;; 167: CreateFontIndirectA — LOGFONT at arg0
   (func $handle_CreateFontIndirectA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $lf i32)
@@ -243,19 +383,14 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
 
-  ;; 168: CreateFontA — 14 params on stack (stdcall, esp → ret at entry):
-  ;;   +4 height, +8 width, +12 escapement, +16 orientation, +20 weight,
-  ;;   +24 italic, +28 underline, +32 strikeOut, +36 charset, +40 outPrec,
-  ;;   +44 clipPrec, +48 quality, +52 pitchAndFamily, +56 faceName.
-  ;; (Was reading weight@+16 / italic@+20 / face@+52 — pitchAndFamily=1
-  ;;  (FIXED_PITCH) became the face pointer, so Courier never loaded and
-  ;;  PuTTY's terminal fell back to proportional sans → half-width cells.)
+  ;; 168: CreateFontA — 14 params on stack
   (func $handle_CreateFontA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; arg0=nHeight, esp+16=fnWeight, esp+20=bItalic, esp+52=lpszFace
     (global.set $eax (call $host_create_font
       (local.get $arg0)                                              ;; height
-      (call $gl32 (i32.add (global.get $esp) (i32.const 20)))       ;; weight
-      (call $gl32 (i32.add (global.get $esp) (i32.const 24)))       ;; italic
-      (call $g2w (call $gl32 (i32.add (global.get $esp) (i32.const 56)))) ;; faceName
+      (call $gl32 (i32.add (global.get $esp) (i32.const 16)))       ;; weight
+      (call $gl32 (i32.add (global.get $esp) (i32.const 20)))       ;; italic
+      (call $g2w (call $gl32 (i32.add (global.get $esp) (i32.const 52)))) ;; faceName
     ))
     (global.set $esp (i32.add (global.get $esp) (i32.const 60))) (return)
   )
@@ -282,6 +417,12 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
   )
 
+  ;; UpdateColors(hdc) — palette refresh is a no-op for canvas-backed GDI.
+  (func $handle_UpdateColors (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+  )
+
   ;; 171: SetBkColor(hdc, color) → prev color
   (func $handle_SetBkColor (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (call $host_gdi_set_bk_color (local.get $arg0) (local.get $arg1)))
@@ -303,16 +444,28 @@
 
   ;; 174: SetMenu
   (func $handle_SetMenu (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; SetMenu changes the non-client layout. Install the menu in WAT before
+    ;; later GetDC/GetClientRect/ShowWindow paths ask for client geometry;
+    ;; several WEP games attach their menu after CreateWindowExA and paint
+    ;; immediately.
+    (call $menu_load (local.get $arg0) (local.get $arg1))
+    (call $defwndproc_do_nccalcsize (local.get $arg0))
     (call $host_set_menu
     (local.get $arg0)                                       ;; hWnd
     (i32.and (local.get $arg1) (i32.const 0xFFFF)))         ;; resource ID from HMENU
+    (if (call $wnd_is_effectively_visible (local.get $arg0))
+      (then
+        (call $defwndproc_do_ncpaint (local.get $arg0))
+        (call $paint_flag_set_inv (local.get $arg0))))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
-  ;; 175: SetMapMode — STUB: unimplemented
+  ;; 175: SetMapMode(hdc, fnMapMode) → previous map mode. We render in MM_TEXT
+  ;; coordinates; accept requests and report the previous/default mode.
   (func $handle_SetMapMode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 1)) ;; MM_TEXT
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; 176: SetWindowExtEx — STUB: unimplemented

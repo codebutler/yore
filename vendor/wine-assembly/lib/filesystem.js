@@ -247,25 +247,45 @@ class VirtualFS {
   }
 
   findFirstFile(pattern) {
+    const rawPattern = String(pattern || '');
+    const relativePattern =
+      !/^[a-zA-Z]:/.test(rawPattern) &&
+      !rawPattern.startsWith('\\\\') &&
+      !rawPattern.startsWith('\\');
     const norm = this._resolvePath(pattern);
     const dir = this._parentDir(norm);
     const pat = this._fileName(norm);
-    const results = [];
+    let results = [];
 
     // Convert glob pattern to regex
     const regex = new RegExp('^' + pat.replace(/\./g, '\\.').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
 
-    // Search files
-    for (const [path, entry] of this.files) {
-      if (this._parentDir(path) === dir && regex.test(this._fileName(path))) {
-        results.push({ name: this._fileName(path), size: entry.data.length, attrs: entry.attrs || 0x80 });
+    const collect = (searchDir) => {
+      const found = [];
+      // Search files
+      for (const [path, entry] of this.files) {
+        if (this._parentDir(path) === searchDir && regex.test(this._fileName(path))) {
+          found.push({ name: this._fileName(path), size: entry.data.length, attrs: entry.attrs || 0x80 });
+        }
       }
-    }
-    // Search subdirectories
-    for (const d of this.dirs) {
-      if (this._parentDir(d) === dir && d !== dir && regex.test(this._fileName(d))) {
-        results.push({ name: this._fileName(d), size: 0, attrs: 0x10 }); // DIRECTORY
+      // Search subdirectories
+      for (const d of this.dirs) {
+        if (this._parentDir(d) === searchDir && d !== searchDir && regex.test(this._fileName(d))) {
+          found.push({ name: this._fileName(d), size: 0, attrs: 0x10 }); // DIRECTORY
+        }
       }
+      return found;
+    };
+
+    results = collect(dir);
+
+    // Directory-stripped wildcard fallback: some old demo/shareware layouts are
+    // flat copies of media that the program searches via relative subfolders
+    // (e.g. "campaign\\*.cpn"). If the requested relative directory does not
+    // exist in the VFS, retry the same wildcard in the current directory.
+    if (results.length === 0 && relativePattern && (pat.includes('*') || pat.includes('?')) && !this.dirs.has(dir)) {
+      const cwdDir = /^[a-z]:\\$/i.test(this.cwd) ? this.cwd.toLowerCase() : this._normPath(this.cwd);
+      results = collect(cwdDir);
     }
 
     // Host filesystem iteration order is platform-dependent and can produce
@@ -377,7 +397,7 @@ function createFilesystemImports(ctx) {
 
   const g2w = (guestAddr) => {
     const exports = ctx.exports;
-    return exports ? _mu3.g2w(guestAddr, exports.get_image_base()) : guestAddr;
+    return exports ? _mu3.g2w(guestAddr, exports.get_image_base(), ctx.getMemory && ctx.getMemory()) : guestAddr;
   };
 
   const writeStrA = (guestAddr, str) => {
@@ -437,8 +457,8 @@ function createFilesystemImports(ctx) {
 
   // Bump allocator for file mappings — uses free WASM space above DLL table
   // These are WASM addresses; converted to guest addresses via w2g.
-  const MAP_ALLOC_BASE = 0x06092400; // after DLL table + DLL resource table
-  const MAP_ALLOC_END  = 0x08000000; // 128MB total WASM memory
+  const MAP_ALLOC_BASE = 0x07392400; // after DLL table + DLL resource table
+  const MAP_ALLOC_END  = 0x08000000; // end of direct guest window; sparse VirtualAlloc backing starts here
   let _mapAllocPtr = MAP_ALLOC_BASE;
   const mapAlloc = (size) => {
     const aligned = (size + 0xFFF) & ~0xFFF; // page-align

@@ -4195,12 +4195,15 @@
                 (i32.const 0) (i32.const 0)
                 (local.get $w) (local.get $h)
                 (i32.const 0x30010)))
-        (if (i32.and (call $ctrl_get_ex_style (local.get $hwnd)) (i32.const 0x200))
-          (then
-            (drop (call $host_gdi_draw_edge (local.get $hdc)
-                    (i32.const 0) (i32.const 0)
-                    (local.get $w) (local.get $h)
-                    (i32.const 0x0A) (i32.const 0x0F)))))
+        ;; Report-style list views (Comic Chat's member list, the Chat Room
+        ;; List) are always framed with a sunken 3D client edge in Win32 —
+        ;; draw it unconditionally rather than gating on a WS_EX_CLIENTEDGE we
+        ;; can't always observe (the member list is a CListCtrl::Create whose
+        ;; ex-style our CreateWindowEx path never sees). Rows inset by 2px below.
+        (drop (call $host_gdi_draw_edge (local.get $hdc)
+                (i32.const 0) (i32.const 0)
+                (local.get $w) (local.get $h)
+                (i32.const 0x0A) (i32.const 0x0F)))  ;; EDGE_SUNKEN | BF_RECT
         (local.set $count (i32.load offset=12 (local.get $sw)))
         (if (i32.eqz (local.get $count)) (then (return (i32.const 0))))
         (if (i32.eqz (i32.load (local.get $sw))) (then (return (i32.const 0))))
@@ -4224,27 +4227,29 @@
           (br_if $rows_done (i32.ge_u (local.get $row) (local.get $visible)))
           (local.set $idx (i32.add (local.get $top) (local.get $row)))
           (br_if $rows_done (i32.ge_u (local.get $idx) (local.get $count)))
-          (local.set $row_y (i32.add (i32.const 2) (i32.mul (local.get $row) (local.get $row_h))))
+          ;; Inset one extra px so the first row + the selection band sit
+          ;; INSIDE the sunken client edge instead of painting over it.
+          (local.set $row_y (i32.add (i32.const 3) (i32.mul (local.get $row) (local.get $row_h))))
           (local.set $slen (call $strlen (local.get $p)))
           (if (i32.eq (local.get $idx) (local.get $sel))
             (then
               (local.set $brush (call $host_gdi_create_solid_brush (i32.const 0x00800000)))
               (drop (call $host_gdi_fill_rect (local.get $hdc)
-                      (i32.const 2) (local.get $row_y)
-                      (i32.sub (local.get $w) (i32.const 2))
+                      (i32.const 3) (local.get $row_y)
+                      (i32.sub (local.get $w) (i32.const 3))
                       (i32.add (local.get $row_y) (local.get $row_h))
                       (local.get $brush)))
               (drop (call $host_gdi_delete_object (local.get $brush)))
               (drop (call $host_gdi_set_text_color (local.get $hdc) (i32.const 0x00FFFFFF)))
               (if (local.get $slen)
                 (then (drop (call $host_gdi_text_out (local.get $hdc)
-                              (i32.const 4) (i32.add (local.get $row_y) (i32.const 2))
+                              (i32.const 5) (i32.add (local.get $row_y) (i32.const 2))
                               (local.get $p) (local.get $slen) (i32.const 0)))))
               (drop (call $host_gdi_set_text_color (local.get $hdc) (i32.const 0x00000000))))
             (else
               (if (local.get $slen)
                 (then (drop (call $host_gdi_text_out (local.get $hdc)
-                              (i32.const 4) (i32.add (local.get $row_y) (i32.const 2))
+                              (i32.const 5) (i32.add (local.get $row_y) (i32.const 2))
                               (local.get $p) (local.get $slen) (i32.const 0)))))))
           (local.set $p (i32.add (local.get $p) (i32.add (local.get $slen) (i32.const 1))))
           (local.set $row (i32.add (local.get $row) (i32.const 1)))

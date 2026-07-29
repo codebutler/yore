@@ -657,7 +657,24 @@ next launch with no rebuild.
   the Winsock 2 event objects, the `WSAAsyncGetXByY` resolvers, and service
   registration.
 - **`zzzz…zz-comic-chat-lobby-render.patch`** (Comic Chat) — the fixes that
-  make an MFC frame lay out and paint at all:
+  make an MFC frame lay out and paint at all. Chrome polish (member list +
+  say row):
+  - **Member list is framed.** Report-style `SysListView32` (the member list,
+    the Chat Room List) now paints a sunken 3D client edge unconditionally and
+    insets its rows/selection off it — the frame the control painter already
+    knew how to draw never appeared because the member list is a
+    `CListCtrl::Create` whose `WS_EX_CLIENTEDGE` our `CreateWindowEx` path
+    never recorded. `CreateWindowEx` now also records `dwExStyle` for detected
+    controls (so client-edge edits/statics created that way frame too).
+  - **The say-row input box is visible.** host.js's pane-fill + `refitContent`
+    used to size the say-row `ToolbarWindow32` (gesture buttons) to the FULL
+    row width, covering the say EDIT that shares the row — the input box
+    vanished. The toolbar is now a narrow left strip (≤148px) so the EDIT
+    shows to its right.
+  Still flat (app-window, not control, client edges — a deeper
+  `DefWindowProc` NCCALCSIZE/NCPAINT change): the avatar self-preview and the
+  emotion-wheel panes; and the member rows have no per-member icon yet
+  (needs a real `LVSIL_SMALL` ImageList).
   - **`msctls_statusbar32` is a real control class (19)** with
     `SB_GETBORDERS` / `SETTEXT` / `GETTEXT` / `SETPARTS` / `GETPARTS` /
     `GETRECT` / `SETMINHEIGHT` / `SIMPLE` + paint, plus SB_* intercepts in

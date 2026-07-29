@@ -860,7 +860,12 @@ class WineAssembly {
                         const short = /EDIT|ToolbarWindow|msctls_statusbar/i.test(cls)
                           || (cls === 'AfxWnd40sd' && (w.h > 0 && w.h <= 40));
                         const nh = short ? Math.max(w.h || 40, 40) : p.h;
-                        const nw = Math.max(p.w, short ? p.w : 1);
+                        // The say-row toolbar (gesture buttons) is a NARROW strip
+                        // on the left, NOT the full row — otherwise it covers the
+                        // say EDIT that shares the row and the input box vanishes.
+                        const nw = /ToolbarWindow/i.test(cls)
+                          ? Math.min(p.w, 148)
+                          : Math.max(p.w, short ? p.w : 1);
                         if (sizeChildInto(w, pHwnd, nw, nh)) {
                           filled++;
                           touched.add(w.hwnd >>> 0);
@@ -895,7 +900,9 @@ class WineAssembly {
                         if (!pane) continue;
                         const short = /EDIT|AfxWnd40sd|ToolbarWindow/i.test(cls);
                         const nh = short ? Math.max(w.h || 40, 40) : pane.h;
-                        if (sizeChildInto(w, pane.hwnd >>> 0, pane.w, nh)) {
+                        // Same narrow say-row toolbar as pass 1 (keep the EDIT visible).
+                        const nw2 = /ToolbarWindow/i.test(cls) ? Math.min(pane.w, 148) : pane.w;
+                        if (sizeChildInto(w, pane.hwnd >>> 0, nw2, nh)) {
                           filled++;
                           touched.add(w.hwnd >>> 0);
                           touched.add(pane.hwnd >>> 0);
@@ -1368,14 +1375,21 @@ class WineAssembly {
                             const p = byH[(w.parentHwnd >>> 0)
                               || (ex.wnd_get_parent ? ex.wnd_get_parent(w.hwnd >>> 0) >>> 0 : 0)];
                             if (!p || !(p.w > 0) || !(p.h > 0)) continue;
-                            if ((w.w | 0) === (p.w | 0) && (w.h | 0) === (p.h | 0)
+                            // The say-row toolbar (gesture buttons) shares its
+                            // parent row with the say EDIT — keep it a narrow
+                            // left strip, NOT the full row, or it re-covers the
+                            // input box (this refit used to blow it up to
+                            // 443x40 on top of the EDIT).
+                            const tw = /ToolbarWindow/i.test(cls)
+                              ? Math.min(p.w | 0, 148) : (p.w | 0);
+                            if ((w.w | 0) === tw && (w.h | 0) === (p.h | 0)
                               && (w.x | 0) === 0 && (w.y | 0) === 0) continue;
                             w.x = 0;
                             w.y = 0;
-                            w.w = p.w | 0;
+                            w.w = tw;
                             w.h = p.h | 0;
                             if (ex.ctrl_set_geom) {
-                              ex.ctrl_set_geom(w.hwnd >>> 0, 0, 0, p.w | 0, p.h | 0);
+                              ex.ctrl_set_geom(w.hwnd >>> 0, 0, 0, tw, p.h | 0);
                             }
                             if (self.renderer && self.renderer._computeClientRect) {
                               self.renderer._computeClientRect(w);

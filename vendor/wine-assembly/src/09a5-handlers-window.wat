@@ -322,6 +322,13 @@
             (local.set $v (call $wnd_table_find (local.get $hwnd)))
             (call $ctrl_table_set (local.get $v) (local.get $detected_class)
               (call $gl32 (i32.add (global.get $esp) (i32.const 40))))  ;; hMenu = ctrl_id for children
+            ;; Record dwExStyle (arg0) so WS_EX_CLIENTEDGE controls created via
+            ;; CreateWindowEx — not just dialog-template ones — draw their sunken
+            ;; 3D frame. Comic Chat's member list (SysListView32) and its edit/
+            ;; preview panes carry WS_EX_CLIENTEDGE; without this the frame the
+            ;; control painters already know how to draw never appeared.
+            ;; (ctrl_table_set just zeroed +12, so this must follow it.)
+            (call $ctrl_set_ex_style (local.get $hwnd) (local.get $arg0))
             (call $ctrl_geom_set (local.get $v)
               (local.get $arg4)                                          ;; x
               (call $gl32 (i32.add (global.get $esp) (i32.const 24)))   ;; y

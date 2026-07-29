@@ -234,6 +234,7 @@
     "js/apps/machines/image-store.ts",
     "js/apps/machines/boot-progress.ts",
     "js/apps/machines/monitor-text.ts",
+    "js/apps/machines/backends/screen.ts",
     "js/apps/machines/backends/tinyemu-catalog.ts",
     "js/apps/internals/index.ts",
     "js/apps/internals/chrome.ts",

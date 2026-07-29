@@ -9,8 +9,9 @@
 // the emulator workers only paint pixels into the canvas — nothing else
 // styles them, so there is no cascade to fight and no app CSS to carry.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+// DOM-free: uses El primitives from sdk/platform/dom.ts.
+
+import { createEl, wrapUnknown, type El } from "../../../../sdk/platform/dom.ts";
 
 import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
 
@@ -18,27 +19,26 @@ import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
  * Wrap `canvas` in a centering letterbox and mount it into `container`
  * (vm-view's screen host). Returns the wrapper element.
  */
-export function mountGuestScreen(container: HTMLElement, canvas: HTMLCanvasElement): HTMLElement {
-  const screen = document.createElement("div");
-  Object.assign(screen.style, {
-    position: "absolute",
-    inset: "0",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  });
-  Object.assign(canvas.style, {
-    display: "block",
-    width: "auto",
-    height: "auto",
-    maxWidth: "100%",
-    maxHeight: "100%",
-    imageRendering: "pixelated",
-  });
+export function mountGuestScreen(container: unknown, canvas: unknown): El {
+  const screen = createEl("div");
+  screen.style("position", "absolute");
+  screen.style("inset", "0");
+  screen.style("display", "flex");
+  screen.style("alignItems", "center");
+  screen.style("justifyContent", "center");
+
+  const canvasEl = wrapUnknown(canvas);
+  canvasEl.style("display", "block");
+  canvasEl.style("width", "auto");
+  canvasEl.style("height", "auto");
+  canvasEl.style("maxWidth", "100%");
+  canvasEl.style("maxHeight", "100%");
+  canvasEl.style("imageRendering", "pixelated");
   // Host Start-menu shortcuts (Meta tap / Ctrl+Esc) must yield while this
   // canvas holds keyboard focus — see isInputCaptured() in input-capture.ts.
-  canvas.setAttribute(ATTR_CAPTURE_INPUT, "");
-  screen.appendChild(canvas);
-  container.appendChild(screen);
+  canvasEl.attr(ATTR_CAPTURE_INPUT, "");
+
+  screen.append(canvasEl);
+  wrapUnknown(container).append(screen);
   return screen;
 }

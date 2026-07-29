@@ -3,11 +3,21 @@
 # Usage: bash vendor/wine-assembly/fetch.sh
 #
 # Source of record is the codebutler/wine-assembly fork (NOT the upstream
-# author's berrry.app demo — pc never contacts that host). The fork is a git
-# repo, so we shallow-clone it and copy the runtime files pc actually vendors
-# (host.js + the lib/ subset + the src/*.wat listed by compile-wat.js). Any
-# pc-local generic fix belongs UPSTREAM in the fork, not as a patch here; the
-# patches/ reapply below stays only for fixes not yet merged into the fork.
+# author's demo host — pc never contacts that). The fork is a git repo, so we
+# shallow-clone it and copy the runtime files pc vendors (host.js + the lib
+# subset + the src/*.wat listed by compile-wat.js).
+#
+# !! PARITY CAVEAT — READ BEFORE RUNNING !!
+# The fork's `main` is ahead of the tree currently vendored here, and it does
+# NOT yet carry pc's generic Win32 fixes (TreeView items, dialog cbWndExtra /
+# SetWindowLong positive offsets, config-panel repaint, ExtTextOut ETO_* flags,
+# caret APIs, MapDialogRect, menubar tracking, keyboard state). Running this
+# today therefore REGRESSES the shipped PuTTY demo to a mostly-empty dialog
+# (verified: the Category tree, both radio groups and every push button
+# disappear). Those fixes are generic and are being pushed UP to the fork; once
+# the fork carries them, re-vendoring is a clean no-patch swap. Until then this
+# script will move you onto an unvalidated tree — check the PuTTY config dialog
+# renders in full before committing the result.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -35,20 +45,20 @@ done
 
 # The WAT file list is owned by compile-wat.js (WAT_FILES) — read the fork's
 # own list so a newly added source file is picked up automatically.
-node -e '
+( cd "$SRC" && node -e '
   const fs = require("fs");
   const { WAT_FILES } = require("./lib/compile-wat.js");
-  fs.writeFileSync(process.env.TMP + "/wat-files.txt", WAT_FILES.join("\n") + "\napi_table.json\n");
-' TMP="$TMP"
+  fs.writeFileSync(process.env.OUT, WAT_FILES.concat("api_table.json").join("\n"));
+' ) OUT="$TMP/wat-files.txt"
 while read -r f; do
   [ -n "$f" ] || continue
   cp "$SRC/src/$f" "src/$f"
 done < "$TMP/wat-files.txt"
 
-# Reapply any pc-local source patches NOT yet merged into the fork. The copy
-# above overwrites the WAT/JS with the fork's version, so tracked patches must
-# go back on top. See patches/ + SOURCE.md ("pc-local patches"). Patches are
-# compiled at runtime by lib/compile-wat.js — no separate wasm rebuild step.
+# Reapply pc-local source patches — the copy above overwrites the WAT/JS with
+# the fork's version, so tracked patches must go back on top. See patches/ +
+# SOURCE.md ("pc-local patches"). Patches are compiled at runtime by
+# lib/compile-wat.js, so there is no separate wasm rebuild step.
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 for p in patches/*.patch; do
   [ -e "$p" ] || continue

@@ -183,7 +183,7 @@
   (func $emit_load32 (param $dst i32) (local $a i32)
     (call $apply_seg_override)
     (if (call $mr_simple_base)
-      (then (call $te (i32.add (i32.const 339) (global.get $mr_base)) (local.get $dst))
+      (then (call $te (i32.const 26) (i32.or (i32.shl (local.get $dst) (i32.const 4)) (global.get $mr_base)))
             (call $te_raw (global.get $mr_disp)) (return)))
     (local.set $a (call $emit_sib_or_abs))
     (call $te (i32.const 20) (local.get $dst)) (call $te_raw (local.get $a)))
@@ -191,7 +191,7 @@
   (func $emit_store32 (param $src i32) (local $a i32)
     (call $apply_seg_override)
     (if (call $mr_simple_base)
-      (then (call $te (i32.add (i32.const 347) (global.get $mr_base)) (local.get $src))
+      (then (call $te (i32.const 27) (i32.or (i32.shl (local.get $src) (i32.const 4)) (global.get $mr_base)))
             (call $te_raw (global.get $mr_disp)) (return)))
     (local.set $a (call $emit_sib_or_abs))
     (call $te (i32.const 21) (local.get $src)) (call $te_raw (local.get $a)))
@@ -476,14 +476,6 @@
     (if (call $mr_simple_base)
       (then (call $te (i32.const 141) (i32.const 0))
             (call $te_raw (global.get $mr_base)) (call $te_raw (global.get $mr_disp)) (return)))
-    (if (i32.and
-          (i32.and (i32.eq (global.get $mr_base) (i32.const -1))
-                   (i32.eq (global.get $mr_index) (i32.const 0)))
-          (i32.eq (global.get $mr_scale) (i32.const 2)))
-      (then
-        (call $te (i32.const 355) (i32.const 0))
-        (call $te_raw (global.get $mr_disp))
-        (return)))
     (local.set $a (call $emit_sib_or_abs))
     (call $te (i32.const 125) (i32.const 0))
     (call $te_raw (local.get $a)))
@@ -610,21 +602,12 @@
     (local.set $tstart (global.get $thread_alloc))
     (global.set $d_pc (local.get $start_eip))
     (local.set $done (i32.const 0))
-
-    (if (i32.and
-          (global.get $stack_packet_enabled)
-          (i32.eq (local.get $start_eip) (global.get $stack_packet_addr)))
+    ;; DEBUG: log decode_block calls in the wall sub-loader range
+    (if (i32.and (i32.ge_u (local.get $start_eip) (i32.const 0x010095f0))
+                 (i32.le_u (local.get $start_eip) (i32.const 0x01009620)))
       (then
-        (if (i32.eq (local.get $start_eip) (i32.const 0x0049D9D1))
-          (then
-            (call $te (i32.const 356) (i32.const 1))
-            (call $cache_store (local.get $start_eip) (local.get $tstart))
-            (return (local.get $tstart))))
-        (if (i32.eq (local.get $start_eip) (i32.const 0x0049DD20))
-          (then
-            (call $te (i32.const 356) (i32.const 2))
-            (call $cache_store (local.get $start_eip) (local.get $tstart))
-            (return (local.get $tstart))))))
+        (call $host_log_i32 (i32.const 0xDEC0B10C))
+        (call $host_log_i32 (local.get $start_eip))))
 
     (block $exit (loop $decode
       (br_if $exit (local.get $done))
@@ -677,13 +660,13 @@
       (if (i32.and (i32.ge_u (local.get $op) (i32.const 0x50)) (i32.le_u (local.get $op) (i32.const 0x57)))
         (then (if (local.get $prefix_66)
           (then (call $te (i32.const 181) (i32.sub (local.get $op) (i32.const 0x50))))
-          (else (call $te (i32.add (i32.const 323) (i32.sub (local.get $op) (i32.const 0x50))) (i32.const 0))))
+          (else (call $te (i32.const 32) (i32.sub (local.get $op) (i32.const 0x50)))))
           (br $decode)))
       ;; ---- POP reg (0x58-0x5F) ----
       (if (i32.and (i32.ge_u (local.get $op) (i32.const 0x58)) (i32.le_u (local.get $op) (i32.const 0x5F)))
         (then (if (local.get $prefix_66)
           (then (call $te (i32.const 182) (i32.sub (local.get $op) (i32.const 0x58))))
-          (else (call $te (i32.add (i32.const 331) (i32.sub (local.get $op) (i32.const 0x58))) (i32.const 0))))
+          (else (call $te (i32.const 33) (i32.sub (local.get $op) (i32.const 0x58)))))
           (br $decode)))
       ;; ---- INC reg (0x40-0x47) / INC r16 with 66h ----
       (if (i32.and (i32.ge_u (local.get $op) (i32.const 0x40)) (i32.le_u (local.get $op) (i32.const 0x47)))
@@ -805,15 +788,12 @@
                   (i32.or (i32.eq (local.get $op) (i32.const 0x82)) (i32.eq (local.get $op) (i32.const 0x83))))
         (then
           (call $decode_modrm)
-          ;; imm: 0x81=imm32 (or imm16 with 0x66), 0x83=sign-extended imm8.
-          ;; 0x80/0x82 are byte operations; keep the immediate as 0..255.
+          ;; imm: 0x81=imm32 (or imm16 with 0x66), others=imm8 sign-extended
           (if (i32.eq (local.get $op) (i32.const 0x81))
             (then (if (local.get $prefix_66)
               (then (local.set $imm (call $d_fetch16)))
               (else (local.set $imm (call $d_fetch32)))))
-            (else (if (i32.eq (local.get $op) (i32.const 0x83))
-              (then (local.set $imm (call $sign_ext8 (call $d_fetch8))))
-              (else (local.set $imm (i32.and (call $d_fetch8) (i32.const 0xFF)))))))
+            (else (local.set $imm (call $sign_ext8 (call $d_fetch8)))))
           (if (i32.eq (global.get $mr_mod) (i32.const 3))
             (then ;; reg, imm
               (if (i32.or (i32.eq (local.get $op) (i32.const 0x80)) (i32.eq (local.get $op) (i32.const 0x82)))
@@ -895,40 +875,11 @@
                 (else (call $emit_load8 (global.get $mr_reg))))))
           (br $decode)))
 
-      ;; ---- 0x8C: MOV r/m16, Sreg ----
-      ;; Flat Win32 code occasionally snapshots SS/CS/FS selectors during CRT
-      ;; startup. Report conventional ring-3 selector values; the emulator
-      ;; still uses flat linear addressing for actual memory accesses.
-      (if (i32.eq (local.get $op) (i32.const 0x8C))
-        (then
-          (call $decode_modrm)
-          (local.set $imm (i32.const 0x23)) ;; ES/SS/DS
-          (if (i32.eq (global.get $mr_reg) (i32.const 1))
-            (then (local.set $imm (i32.const 0x1B)))) ;; CS
-          (if (i32.eq (global.get $mr_reg) (i32.const 4))
-            (then (local.set $imm (i32.const 0x3B)))) ;; FS
-          (if (i32.eq (global.get $mr_reg) (i32.const 5))
-            (then (local.set $imm (i32.const 0)))) ;; GS unused
-          (if (i32.eq (global.get $mr_mod) (i32.const 3))
-            (then
-              (call $te (i32.const 236) (global.get $mr_val))
-              (call $te_raw (local.get $imm)))
-            (else (call $emit_store16_imm (local.get $imm))))
-          (br $decode)))
-
       ;; ---- 0x8D: LEA ----
       (if (i32.eq (local.get $op) (i32.const 0x8D))
         (then
           (call $decode_modrm)
           (call $emit_lea (global.get $mr_reg))
-          (br $decode)))
-
-      ;; ---- 0x8E: MOV Sreg, r/m16 ----
-      ;; Segment loads are ignored in flat mode. Decode ModRM so displacements
-      ;; are consumed and execution continues at the correct next EIP.
-      (if (i32.eq (local.get $op) (i32.const 0x8E))
-        (then
-          (call $decode_modrm)
           (br $decode)))
 
       ;; ---- 0xA0-0xA3: MOV AL/EAX, [abs] / MOV [abs], AL/EAX ----
@@ -1319,9 +1270,7 @@
       (if (i32.and (i32.ge_u (local.get $op) (i32.const 0x70)) (i32.le_u (local.get $op) (i32.const 0x7F)))
         (then
           (local.set $disp (call $sign_ext8 (call $d_fetch8)))
-          (call $te
-            (i32.add (i32.const 307) (i32.and (local.get $op) (i32.const 0xF)))
-            (i32.const 0))
+          (call $te (i32.const 44) (i32.and (local.get $op) (i32.const 0xF)))
           (call $te_raw (global.get $d_pc)) ;; fall-through
           (call $te_raw (i32.add (global.get $d_pc) (local.get $disp))) ;; target
           (local.set $done (i32.const 1)) (br $decode)))
@@ -1478,9 +1427,7 @@
           (if (i32.and (i32.ge_u (local.get $op) (i32.const 0x80)) (i32.le_u (local.get $op) (i32.const 0x8F)))
             (then
               (local.set $disp (call $d_fetch32))
-              (call $te
-                (i32.add (i32.const 307) (i32.and (local.get $op) (i32.const 0xF)))
-                (i32.const 0))
+              (call $te (i32.const 44) (i32.and (local.get $op) (i32.const 0xF)))
               (call $te_raw (global.get $d_pc))
               (call $te_raw (i32.add (global.get $d_pc) (local.get $disp)))
               (local.set $done (i32.const 1)) (br $decode)))

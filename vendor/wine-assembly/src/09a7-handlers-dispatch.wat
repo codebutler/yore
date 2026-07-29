@@ -179,18 +179,10 @@
       (then
         (global.set $eax (i32.const 0x60001))
         (global.set $esp (i32.add (global.get $esp) (i32.const 28))) (return)))
-    ;; IMAGE_CURSOR (2): return cursor handle (same encoding as LoadCursorA)
+    ;; IMAGE_CURSOR (2): return fake cursor handle (same as LoadCursorA)
     (if (i32.eq (local.get $arg2) (i32.const 2))
       (then
-        (if (i32.and (i32.eqz (local.get $arg0))
-                     (i32.lt_u (local.get $arg1) (i32.const 0x10000)))
-          (then (global.set $eax (i32.or (i32.const 0x60000)
-                                         (i32.and (local.get $arg1) (i32.const 0xFFFF)))))
-          (else
-            (if (i32.lt_u (local.get $arg1) (i32.const 0x10000))
-              (then (global.set $eax (i32.or (i32.const 0x680000)
-                                             (i32.and (local.get $arg1) (i32.const 0xFFFF)))))
-              (else (global.set $eax (i32.const 0x67F00))))))
+        (global.set $eax (i32.const 0x60002))
         (global.set $esp (i32.add (global.get $esp) (i32.const 28))) (return)))
     ;; Unknown type: return NULL
     (global.set $eax (i32.const 0))
@@ -384,12 +376,6 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
   )
 
-  ;; SetWindowsHookA(idHook, lpfn) — old-style hook, return fake handle
-  (func $handle_SetWindowsHookA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0x00DEAD02))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
-  )
-
   ;; 753: RegisterPenApp(style, fRegister) — no-op, pen input not supported
   (func $handle_RegisterPenApp (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
@@ -397,31 +383,8 @@
 
   ;; 754: FormatMessageA(dwFlags, lpSource, dwMessageId, dwLanguageId, lpBuffer, nSize, Arguments)
   (func $handle_FormatMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $buf_ga i32) (local $len i32) (local $nSize i32)
+    (local $wa i32) (local $buf_ga i32)
     ;; dwFlags=arg0, lpSource=arg1, dwMessageId=arg2, dwLangId=arg3, lpBuffer=arg4
-    ;; FORMAT_MESSAGE_FROM_STRING: copy lpSource into the caller's output.
-    ;; RegEdit uses this for resource strings before CreateWindowEx.
-    (local.set $nSize (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
-    (if (i32.and (local.get $arg0) (i32.const 0x400))
-      (then
-        (if (i32.eqz (local.get $arg1))
-          (then
-            (global.set $eax (i32.const 0))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 32)))
-            (return)))
-        (local.set $len (call $guest_strlen (local.get $arg1)))
-        (if (i32.and (local.get $arg0) (i32.const 0x100))
-          (then
-            (local.set $buf_ga (call $heap_alloc (i32.add (local.get $len) (i32.const 1))))
-            (i32.store (call $g2w (local.get $arg4)) (local.get $buf_ga))
-            (call $guest_strcpy (local.get $buf_ga) (local.get $arg1)))
-          (else
-            (if (local.get $nSize)
-              (then (call $guest_strncpy (local.get $arg4) (local.get $arg1) (local.get $nSize)))
-              (else (call $guest_strcpy (local.get $arg4) (local.get $arg1))))))
-        (global.set $eax (local.get $len))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 32)))
-        (return)))
     ;; If FORMAT_MESSAGE_ALLOCATE_BUFFER (0x100), allocate and store ptr
     ;; Otherwise write to lpBuffer directly
     (if (i32.and (local.get $arg0) (i32.const 0x100))
@@ -479,46 +442,6 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))  ;; stdcall, 1 arg
   )
 
-  ;; CoGetMalloc(dwMemContext, ppMalloc) — return a process-local IMalloc
-  ;; backed by the emulator heap. oleaut32 uses this for Automation buffers.
-  (func $handle_CoGetMalloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $obj_guest i32)
-    (if (i32.eqz (local.get $arg1))
-      (then
-        (global.set $eax (i32.const 0x80004003)) ;; E_POINTER
-        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-        (return)))
-    (local.set $obj_guest (call $dx_create_com_obj (i32.const 30) (global.get $DX_VTBL_IMALLOC)))
-    (if (i32.eqz (local.get $obj_guest))
-      (then
-        (call $gs32 (local.get $arg1) (i32.const 0))
-        (global.set $eax (i32.const 0x8007000E)) ;; E_OUTOFMEMORY
-        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-        (return)))
-    (call $gs32 (local.get $arg1) (local.get $obj_guest))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-  )
-
-  ;; CoSetState/CoGetState — single-thread COM state placeholder used by
-  ;; oleaut32 during Automation startup.
-  (func $handle_CoSetState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $com_state_unknown (local.get $arg0))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-  )
-
-  (func $handle_CoGetState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (i32.eqz (local.get $arg0))
-      (then
-        (global.set $eax (i32.const 0x80004003)) ;; E_POINTER
-        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-        (return)))
-    (call $gs32 (local.get $arg0) (global.get $com_state_unknown))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-  )
-
   ;; 760: CoUninitialize() — no-op
   (func $handle_CoUninitialize (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))  ;; stdcall, 0 args
@@ -527,26 +450,6 @@
   ;; 761: OleUninitialize() — no-op
   (func $handle_OleUninitialize (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))  ;; stdcall, 0 args
-  )
-
-  ;; OleRun(pUnknown) — transition a linked/embedded OLE object to running.
-  ;; Our DirectAnimation placeholders are already in-memory dispatch objects,
-  ;; so there is no server process to start.
-  (func $handle_OleRun (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))  ;; S_OK
-    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-  )
-
-  ;; OleIsRunning(pObject) — report true for non-null placeholders.
-  (func $handle_OleIsRunning (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (select (i32.const 1) (i32.const 0) (local.get $arg0)))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-  )
-
-  ;; OleLockRunning(pUnknown, fLock, fLastUnlockCloses) — no-op lifetime hint.
-  (func $handle_OleLockRunning (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))  ;; S_OK
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
   ;; 762: GetWindowLongA(hWnd, nIndex)
@@ -574,9 +477,10 @@
       (then
         (global.set $eax (i32.const 0))
         (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)))
-    (if (i32.ge_s (local.get $arg1) (i32.const 0))  ;; positive = dialog extra bytes
+    ;; Positive indices = cbWndExtra (separate from GWL_USERDATA — see SetWindowLongA)
+    (if (i32.ge_s (local.get $arg1) (i32.const 0))
       (then
-        (global.set $eax (call $wnd_get_userdata (local.get $arg0)))
+        (global.set $eax (call $wnd_get_long_extra (local.get $arg0) (local.get $arg1)))
         (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
@@ -662,68 +566,6 @@
     (if (i32.eq (local.get $clsid_d1) (i32.const 0x4FD2A832))
       (then
         (local.set $obj_guest (call $dx_create_com_obj (i32.const 10) (global.get $DX_VTBL_DDFACTORY)))
-        (if (i32.eqz (local.get $obj_guest))
-          (then
-            (call $gs32 (local.get $arg4) (i32.const 0))
-            (global.set $eax (i32.const 0x80004005))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
-            (return)))
-        (call $gs32 (local.get $arg4) (local.get $obj_guest))
-        (global.set $eax (i32.const 0))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
-        (return)))
-    ;; CLSID_DirectPlay {D1EB6D20-8923-11D0-9D97-00A0C90A43CB}. Bellhop
-    ;; asks for IID_IDirectPlay3A and treats E_NOINTERFACE as fatal even
-    ;; though it only needs local/no-network DirectPlay setup.
-    (if (i32.eq (local.get $clsid_d1) (i32.const 0xD1EB6D20))
-      (then
-        (local.set $obj_guest (call $dx_create_com_obj (i32.const 26) (global.get $DX_VTBL_DPLAY3)))
-        (if (i32.eqz (local.get $obj_guest))
-          (then
-            (call $gs32 (local.get $arg4) (i32.const 0))
-            (global.set $eax (i32.const 0x80004005))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
-            (return)))
-        (call $gs32 (local.get $arg4) (local.get $obj_guest))
-        (global.set $eax (i32.const 0))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
-        (return)))
-    ;; CLSID_DirectPlayLobby {2FE8F810-B2A5-11D0-A787-0000F803ABFC}.
-    ;; Bellhop requests IID_IDirectPlayLobby2A and aborts startup if the
-    ;; lobby object cannot be created.
-    (if (i32.eq (local.get $clsid_d1) (i32.const 0x2FE8F810))
-      (then
-        (local.set $obj_guest (call $dx_create_com_obj (i32.const 27) (global.get $DX_VTBL_DPLAYLOBBY2)))
-        (if (i32.eqz (local.get $obj_guest))
-          (then
-            (call $gs32 (local.get $arg4) (i32.const 0))
-            (global.set $eax (i32.const 0x80004005))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
-            (return)))
-        (call $gs32 (local.get $arg4) (local.get $obj_guest))
-        (global.set $eax (i32.const 0))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
-        (return)))
-    ;; Minimal DirectAnimation Automation placeholders for the Plus!98 MFC
-    ;; screensavers. CLSIDFromProgID below writes private sentinel CLSIDs for
-    ;; DAView/DAStatics; these objects expose IDispatch enough for tracing and
-    ;; graceful fallback without loading danim.dll.
-    (if (i32.eq (local.get $clsid_d1) (i32.const 0xDA51DA01))
-      (then
-        (local.set $obj_guest (call $dx_create_com_obj (i32.const 28) (global.get $DX_VTBL_DA_VIEW)))
-        (if (i32.eqz (local.get $obj_guest))
-          (then
-            (call $gs32 (local.get $arg4) (i32.const 0))
-            (global.set $eax (i32.const 0x80004005))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
-            (return)))
-        (call $gs32 (local.get $arg4) (local.get $obj_guest))
-        (global.set $eax (i32.const 0))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
-        (return)))
-    (if (i32.eq (local.get $clsid_d1) (i32.const 0xDA57A71C))
-      (then
-        (local.set $obj_guest (call $dx_create_com_obj (i32.const 29) (global.get $DX_VTBL_DA_STATICS)))
         (if (i32.eqz (local.get $obj_guest))
           (then
             (call $gs32 (local.get $arg4) (i32.const 0))
@@ -992,35 +834,12 @@
   )
 
   ;; CLSIDFromProgID(lpszProgID, pclsid) — 2 args stdcall
-  ;; Wide ProgID string → CLSID. We only recognise the DirectAnimation ProgIDs
-  ;; used by the Plus!98 MFC screensavers and return private sentinel CLSIDs
-  ;; that $handle_CoCreateInstance consumes above. Everything else remains
-  ;; class-not-registered.
+  ;; Wide ProgID string → CLSID. We don't maintain a ProgID registry, so return
+  ;; REGDB_E_CLASSNOTREG (0x80040154). Callers typically propagate the error
+  ;; through their CoCreateInstance path and degrade gracefully (MFC image
+  ;; loaders used by CORBIS/FASHION/HORROR/WOTRAVEL fall into a "no image"
+  ;; state rather than crashing).
   (func $handle_CLSIDFromProgID (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $src i32) (local $dst i32)
-    (if (i32.or (i32.eqz (local.get $arg0)) (i32.eqz (local.get $arg1)))
-      (then
-        (global.set $eax (i32.const 0x80004003))  ;; E_POINTER
-        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-        (return)))
-    (local.set $src (call $g2w (local.get $arg0)))
-    (local.set $dst (call $g2w (local.get $arg1)))
-    (if (call $wide_ascii_eq (local.get $src) (i32.const 0x3180))
-      (then
-        (i32.store (local.get $dst) (i32.const 0xDA51DA01))
-        (i64.store (i32.add (local.get $dst) (i32.const 4)) (i64.const 0))
-        (i32.store (i32.add (local.get $dst) (i32.const 12)) (i32.const 0))
-        (global.set $eax (i32.const 0))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-        (return)))
-    (if (call $wide_ascii_eq (local.get $src) (i32.const 0x31A0))
-      (then
-        (i32.store (local.get $dst) (i32.const 0xDA57A71C))
-        (i64.store (i32.add (local.get $dst) (i32.const 4)) (i64.const 0))
-        (i32.store (i32.add (local.get $dst) (i32.const 12)) (i32.const 0))
-        (global.set $eax (i32.const 0))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-        (return)))
     (global.set $eax (i32.const 0x80040154))  ;; REGDB_E_CLASSNOTREG
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; ret + 2 args
   )
@@ -1709,16 +1528,7 @@
     (global.set $eax (i32.const 0x80004005))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
   (func $handle_DirectPlayLobbyCreateA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $obj_guest i32)
-    (local.set $obj_guest (call $dx_create_com_obj (i32.const 27) (global.get $DX_VTBL_DPLAYLOBBY2)))
-    (if (i32.eqz (local.get $obj_guest))
-      (then
-        (if (local.get $arg1) (then (call $gs32 (local.get $arg1) (i32.const 0))))
-        (global.set $eax (i32.const 0x80004005))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
-        (return)))
-    (if (local.get $arg1) (then (call $gs32 (local.get $arg1) (local.get $obj_guest))))
-    (global.set $eax (i32.const 0))
+    (global.set $eax (i32.const 0x80004005))
     (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
   ;; DirectSoundEnumerateA(cb, ctx) → DS_OK; no devices reported, caller
   ;; falls back to no-audio or default device creation.
@@ -1774,208 +1584,15 @@
     (global.set $eax (i32.const 437))  ;; CP 437 (OEM United States)
     (global.set $esp (i32.add (global.get $esp) (i32.const 4))))
 
-  ;; Minimal WINMM mixer model: one mixer, one speaker destination, one
-  ;; wave-out source, and one unsigned stereo volume control.
-  (func $fill_mixer_caps (param $p i32) (param $wide i32) (param $cb i32)
-    (if (i32.eqz (local.get $p)) (then (return)))
-    (if (local.get $cb)
-      (then (call $zero_memory (local.get $p) (local.get $cb)))
-      (else
-        (if (local.get $wide)
-          (then (call $zero_memory (local.get $p) (i32.const 80)))
-          (else (call $zero_memory (local.get $p) (i32.const 48)))))))
-    (i32.store16 (local.get $p) (i32.const 1))                         ;; wMid
-    (i32.store16 (i32.add (local.get $p) (i32.const 2)) (i32.const 1))  ;; wPid
-    (i32.store (i32.add (local.get $p) (i32.const 4)) (i32.const 0x0400))
-    (if (local.get $wide)
-      (then
-        (i32.store16 (i32.add (local.get $p) (i32.const 8)) (i32.const 0x57))  ;; W
-        (i32.store16 (i32.add (local.get $p) (i32.const 10)) (i32.const 0x69)) ;; i
-        (i32.store16 (i32.add (local.get $p) (i32.const 12)) (i32.const 0x6e)) ;; n
-        (i32.store16 (i32.add (local.get $p) (i32.const 14)) (i32.const 0x65)) ;; e
-        (i32.store (i32.add (local.get $p) (i32.const 76)) (i32.const 1)))     ;; cDestinations
-      (else
-        (i32.store (i32.add (local.get $p) (i32.const 8)) (i32.const 0x656e6957)) ;; Wine
-        (i32.store (i32.add (local.get $p) (i32.const 44)) (i32.const 1)))))      ;; cDestinations
-
-  (func $fill_mixer_line (param $p i32) (param $wide i32) (param $component i32)
-    (local $is_source i32) (local $size i32) (local $target i32)
-    (if (i32.eqz (local.get $p)) (then (return)))
-    (local.set $is_source (i32.eq (local.get $component) (i32.const 8))) ;; SRC_WAVEOUT
-    (local.set $size (i32.const 168))
-    (local.set $target (i32.add (local.get $p) (i32.const 120)))
-    (if (local.get $wide)
-      (then
-        (local.set $size (i32.const 280))
-        (local.set $target (i32.add (local.get $p) (i32.const 200)))))
-    (call $zero_memory (local.get $p) (local.get $size))
-    (i32.store offset=0 (local.get $p) (local.get $size))
-    (i32.store offset=12 (local.get $p) (local.get $is_source))          ;; dwLineID
-    (if (local.get $is_source)
-      (then
-        (i32.store offset=16 (local.get $p) (i32.const 0x80000001))      ;; SOURCE|ACTIVE
-        (i32.store offset=24 (local.get $p) (i32.const 8))               ;; SRC_WAVEOUT
-        (i32.store offset=28 (local.get $p) (i32.const 2))               ;; cChannels
-        (i32.store offset=36 (local.get $p) (i32.const 1)))              ;; cControls
-      (else
-        (i32.store offset=16 (local.get $p) (i32.const 1))               ;; ACTIVE
-        (i32.store offset=24 (local.get $p) (i32.const 4))               ;; DST_SPEAKERS
-        (i32.store offset=28 (local.get $p) (i32.const 2))               ;; cChannels
-        (i32.store offset=32 (local.get $p) (i32.const 1))               ;; cConnections
-        (i32.store offset=36 (local.get $p) (i32.const 1))))             ;; cControls
-    (i32.store offset=0 (local.get $target) (i32.const 1))               ;; MIXERLINE_TARGETTYPE_WAVEOUT
-    (i32.store offset=4 (local.get $target) (i32.const 0))               ;; dwDeviceID
-    (i32.store16 offset=8 (local.get $target) (i32.const 1))             ;; wMid
-    (i32.store16 offset=10 (local.get $target) (i32.const 1))            ;; wPid
-    (i32.store offset=12 (local.get $target) (i32.const 0x0400)))        ;; vDriverVersion
-
-  (func $fill_mixer_control (param $p i32) (param $wide i32)
-    (local $size i32) (local $bounds i32) (local $metrics i32)
-    (if (i32.eqz (local.get $p)) (then (return)))
-    (local.set $size (i32.const 148))
-    (local.set $bounds (i32.add (local.get $p) (i32.const 100)))
-    (local.set $metrics (i32.add (local.get $p) (i32.const 124)))
-    (if (local.get $wide)
-      (then
-        (local.set $size (i32.const 228))
-        (local.set $bounds (i32.add (local.get $p) (i32.const 180)))
-        (local.set $metrics (i32.add (local.get $p) (i32.const 204)))))
-    (call $zero_memory (local.get $p) (local.get $size))
-    (i32.store offset=0 (local.get $p) (local.get $size))
-    (i32.store offset=4 (local.get $p) (i32.const 0x1000))               ;; dwControlID
-    (i32.store offset=8 (local.get $p) (i32.const 0x50030001))           ;; VOLUME
-    (i32.store offset=0 (local.get $bounds) (i32.const 0))               ;; min
-    (i32.store offset=4 (local.get $bounds) (i32.const 0xffff))          ;; max
-    (i32.store offset=0 (local.get $metrics) (i32.const 0xffff)))        ;; cSteps
-
-  (func $handle_mixerGetDevCapsA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $fill_mixer_caps (call $g2w (local.get $arg1)) (i32.const 0) (local.get $arg2))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
-
-  (func $handle_mixerGetDevCapsW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $fill_mixer_caps (call $g2w (local.get $arg1)) (i32.const 1) (local.get $arg2))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
-
-  (func $handle_mixerGetLineInfoA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32) (local $component i32)
-    (local.set $p (call $g2w (local.get $arg1)))
-    (local.set $component (i32.load offset=24 (local.get $p)))
-    (if (i32.eq (local.get $arg2) (i32.const 1)) (then (local.set $component (i32.const 8))))
-    (if (i32.eqz (local.get $component)) (then (local.set $component (i32.const 4))))
-    (call $fill_mixer_line (local.get $p) (i32.const 0) (local.get $component))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
-
-  ;; 825: mixerGetLineInfoW(hmxobj, pmxl, fdwInfo) -> MMRESULT
+  ;; 825: mixerGetLineInfoW(hmxobj, pmxl, fdwInfo) → MMRESULT
+  ;; Returns MMSYSERR_NODRIVER (6) — no audio mixer available
   (func $handle_mixerGetLineInfoW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32) (local $component i32)
-    (local.set $p (call $g2w (local.get $arg1)))
-    (local.set $component (i32.load offset=24 (local.get $p)))
-    (if (i32.eq (local.get $arg2) (i32.const 1)) (then (local.set $component (i32.const 8))))
-    (if (i32.eqz (local.get $component)) (then (local.set $component (i32.const 4))))
-    (call $fill_mixer_line (local.get $p) (i32.const 1) (local.get $component))
-    (global.set $eax (i32.const 0))
+    (global.set $eax (i32.const 6))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
-  (func $handle_mixerGetLineControlsA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32) (local $ctrl i32)
-    (local.set $p (call $g2w (local.get $arg1)))
-    (local.set $ctrl (call $g2w (i32.load offset=20 (local.get $p))))
-    (i32.store offset=12 (local.get $p) (i32.const 1))
-    (if (i32.eqz (i32.load offset=16 (local.get $p))) (then (i32.store offset=16 (local.get $p) (i32.const 148))))
-    (call $fill_mixer_control (local.get $ctrl) (i32.const 0))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
-
-  (func $handle_mixerGetLineControlsW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32) (local $ctrl i32)
-    (local.set $p (call $g2w (local.get $arg1)))
-    (local.set $ctrl (call $g2w (i32.load offset=20 (local.get $p))))
-    (i32.store offset=12 (local.get $p) (i32.const 1))
-    (if (i32.eqz (i32.load offset=16 (local.get $p))) (then (i32.store offset=16 (local.get $p) (i32.const 228))))
-    (call $fill_mixer_control (local.get $ctrl) (i32.const 1))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
-
-  (func $handle_mixerGetControlDetailsA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32) (local $details i32) (local $channels i32)
-    (local.set $p (call $g2w (local.get $arg1)))
-    (local.set $channels (i32.load offset=8 (local.get $p)))
-    (local.set $details (call $g2w (i32.load offset=20 (local.get $p))))
-    (if (local.get $details)
-      (then
-        (i32.store offset=0 (local.get $details) (i32.const 0xffff))
-        (if (i32.gt_u (local.get $channels) (i32.const 1))
-          (then (i32.store offset=4 (local.get $details) (i32.const 0xffff))))))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
-
-  (func $handle_mixerGetControlDetailsW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32) (local $details i32) (local $channels i32)
-    (local.set $p (call $g2w (local.get $arg1)))
-    (local.set $channels (i32.load offset=8 (local.get $p)))
-    (local.set $details (call $g2w (i32.load offset=20 (local.get $p))))
-    (if (local.get $details)
-      (then
-        (i32.store offset=0 (local.get $details) (i32.const 0xffff))
-        (if (i32.gt_u (local.get $channels) (i32.const 1))
-          (then (i32.store offset=4 (local.get $details) (i32.const 0xffff))))))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
-
-  (func $handle_mixerSetControlDetails (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
-
-  (func $handle_mixerOpen (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (local.get $arg0)
-      (then (i32.store (call $g2w (local.get $arg0)) (i32.const 0x00090001))))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
-
-  (func $handle_mixerClose (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
-
-  (func $handle_mixerMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
-
-  ;; SetupAPI/device notifications are optional for sndvol32. Fail the device
-  ;; registration/enumeration path cleanly so the mixer UI can continue.
-  (func $handle_SetupDiCreateDeviceInfoList (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0xffffffff))  ;; INVALID_HANDLE_VALUE
-    (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
-
-  (func $handle_SetupDiDestroyDeviceInfoList (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
-
-  (func $handle_SetupDiOpenDeviceInterfaceW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
-
-  (func $handle_SetupDiGetDeviceInterfaceDetailW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
-
-  (func $handle_SetupDiOpenDevRegKey (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0xffffffff))  ;; INVALID_HANDLE_VALUE
-    (global.set $esp (i32.add (global.get $esp) (i32.const 28))))
-
-  (func $handle_RegisterDeviceNotificationW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
-
-  (func $handle_UnregisterDeviceNotification (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
-
-  ;; 826: mixerGetNumDevs() -> UINT
+  ;; 826: mixerGetNumDevs() → UINT — returns 0 (no mixer devices)
   (func $handle_mixerGetNumDevs (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
+    (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4))))
 
   ;; 827: CreateConsoleScreenBuffer(dwDesiredAccess, dwShareMode, lpSecurityAttributes, dwFlags, lpScreenBufferData) → HANDLE
@@ -1984,22 +1601,29 @@
     (global.set $eax (i32.const 0x00030001))  ;; fake console handle
     (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
 
-  ;; 821: mixerGetID(hmxobj, puMxId, fdwId) -> MMRESULT
+  ;; 821: mixerGetID(hmxobj, puMxId, fdwId) → MMRESULT
+  ;; Returns MMSYSERR_NODRIVER (6) — no audio mixer device available
   (func $handle_mixerGetID (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (local.get $arg1)
-      (then (i32.store (call $g2w (local.get $arg1)) (i32.const 0))))
-    (global.set $eax (i32.const 0))
+    (global.set $eax (i32.const 6))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   ;; 822: CreateDialogParamW(hInstance, lpTemplateName, hWndParent, lpDialogFunc, dwInitParam)
-  ;; RT_DIALOG templates have the same binary layout for A/W callers. Reuse
-  ;; the A path so W dialogs get the same WAT-side registration, auto-show, and
-  ;; seeded painting behavior. UTF-16 template-name strings remain limited by
-  ;; the shared $find_resource implementation, which primarily handles int IDs.
+  ;; Wide-char version — same template layout as A, different lpTemplateName
+  ;; encoding when it's a string (UTF-16 vs ASCII). Our $find_resource only
+  ;; understands integer IDs and ASCII guest string names, so UTF-16
+  ;; template names still go through as-is and fall to the int branch.
   (func $handle_CreateDialogParamW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $handle_CreateDialogParamA
-      (local.get $arg0) (local.get $arg1) (local.get $arg2)
-      (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
+    (local $hwnd i32)
+    (local.set $hwnd (global.get $next_hwnd))
+    (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
+    (global.set $dlg_hwnd (local.get $hwnd))
+    (call $wnd_table_set (local.get $hwnd) (local.get $arg3))
+    (call $push_rsrc_ctx (local.get $arg0))
+    (drop (call $dlg_load (local.get $hwnd) (local.get $arg1)))
+    (call $pop_rsrc_ctx)
+    (call $host_dialog_loaded (local.get $hwnd) (local.get $arg2))
+    (global.set $eax (local.get $hwnd))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
 
 
   ;; 820: PathGetArgsA(pszPath) → pointer to args after first unquoted space

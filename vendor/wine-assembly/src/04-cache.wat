@@ -82,7 +82,7 @@
     ;; whole cache and restart at $eip. The fresh decode will produce
     ;; valid threaded code. This recovers from rare corruption rather
     ;; than trapping with wasm "table index out of bounds".
-    (if (i32.ge_u (local.get $fn) (i32.const 357))
+    (if (i32.ge_u (local.get $fn) (i32.const 307))
       (then
         (call $host_log_i32 (i32.const 0xCAC4BAD0))
         (call $host_log_i32 (local.get $fn))
@@ -90,8 +90,6 @@
         (global.set $thread_alloc (global.get $THREAD_BASE))
         (call $clear_cache)
         (return)))
-    (if (global.get $handler_hist_enabled)
-      (then (call $handler_hist_record (local.get $fn))))
     (call_indirect (type $handler_t) (local.get $op) (local.get $fn)))
 
   ;; Read next thread i32 and advance $ip
@@ -100,153 +98,3 @@
     (local.set $v (i32.load (global.get $ip)))
     (global.set $ip (i32.add (global.get $ip) (i32.const 4)))
     (local.get $v))
-
-  (func $handler_hist_record (param $fn i32)
-    (local $addr i32) (local $prev i32)
-    (local.set $addr
-      (i32.add (global.get $HANDLER_HIST_COUNTS)
-        (i32.shl (local.get $fn) (i32.const 2))))
-    (i32.store (local.get $addr)
-      (i32.add (i32.load (local.get $addr)) (i32.const 1)))
-    (local.set $prev (global.get $handler_hist_last))
-    (if (i32.ge_s (local.get $prev) (i32.const 0))
-      (then
-        (local.set $addr
-          (i32.add (global.get $HANDLER_PAIR_HIST_COUNTS)
-            (i32.shl
-              (i32.add
-                (i32.mul (local.get $prev) (global.get $HANDLER_HIST_COUNT))
-                (local.get $fn))
-              (i32.const 2))))
-        (i32.store (local.get $addr)
-          (i32.add (i32.load (local.get $addr)) (i32.const 1)))))
-    (if (i32.and
-          (i32.ne (local.get $fn) (i32.const 44))
-          (i32.or
-            (i32.lt_u (local.get $fn) (i32.const 307))
-            (i32.gt_u (local.get $fn) (i32.const 322))))
-      (then (global.set $branch_hist_kind (i32.const 0))))
-    (global.set $handler_hist_last (local.get $fn)))
-
-  (func $hot_block_hist_record (param $addr i32)
-    (local $slot i32) (local $ptr i32) (local $i i32) (local $cur i32)
-    ;; Four-way direct bucket keyed by block-entry EIP.
-    (local.set $slot
-      (i32.and
-        (i32.shr_u (local.get $addr) (i32.const 2))
-        (i32.const 0x7FFC)))
-    (local.set $ptr
-      (i32.add (global.get $HOT_BLOCK_HIST)
-        (i32.shl (local.get $slot) (i32.const 3))))
-    (local.set $i (i32.const 0))
-    (block $done (loop $probe
-      (local.set $cur (i32.load (local.get $ptr)))
-      (if (i32.or
-            (i32.eq (local.get $cur) (local.get $addr))
-            (i32.eqz (local.get $cur)))
-        (then
-          (if (i32.eqz (local.get $cur))
-            (then (i32.store (local.get $ptr) (local.get $addr))))
-          (i32.store offset=4 (local.get $ptr)
-            (i32.add (i32.load offset=4 (local.get $ptr)) (i32.const 1)))
-          (br $done)))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $done (i32.ge_u (local.get $i) (i32.const 4)))
-      (local.set $ptr (i32.add (local.get $ptr) (i32.const 8)))
-      (br $probe)))
-    (if (i32.ge_u (local.get $i) (i32.const 4))
-      (then
-        (global.set $hot_block_hist_collisions
-          (i32.add (global.get $hot_block_hist_collisions) (i32.const 1))))))
-
-  (func $sib_consumer_hist_record (param $fn i32) (param $op i32) (param $info i32)
-    (local $key i32) (local $slot i32) (local $ptr i32) (local $i i32) (local $cur i32)
-    (global.set $sib_consumer_hist_total
-      (i32.add (global.get $sib_consumer_hist_total) (i32.const 1)))
-    ;; key: fn:9 | op:9 | base:4 | index:4 | scale:2 | low marker bit
-    (local.set $key (i32.const 1))
-    (local.set $key
-      (i32.or (local.get $key)
-        (i32.shl (i32.and (local.get $fn) (i32.const 0x1FF)) (i32.const 23))))
-    (local.set $key
-      (i32.or (local.get $key)
-        (i32.shl (i32.and (local.get $op) (i32.const 0x1FF)) (i32.const 14))))
-    (local.set $key
-      (i32.or (local.get $key)
-        (i32.shl (i32.and (local.get $info) (i32.const 0xF)) (i32.const 10))))
-    (local.set $key
-      (i32.or (local.get $key)
-        (i32.shl
-          (i32.and (i32.shr_u (local.get $info) (i32.const 4)) (i32.const 0xF))
-          (i32.const 6))))
-    (local.set $key
-      (i32.or (local.get $key)
-        (i32.shl
-          (i32.and (i32.shr_u (local.get $info) (i32.const 8)) (i32.const 3))
-          (i32.const 4))))
-    (local.set $slot
-      (i32.and
-        (i32.xor (local.get $key) (i32.shr_u (local.get $key) (i32.const 16)))
-        (i32.const 0x1FFC)))
-    (local.set $ptr
-      (i32.add (global.get $SIB_CONSUMER_HIST)
-        (i32.shl (local.get $slot) (i32.const 3))))
-    (local.set $i (i32.const 0))
-    (block $done (loop $probe
-      (local.set $cur (i32.load (local.get $ptr)))
-      (if (i32.or
-            (i32.eq (local.get $cur) (local.get $key))
-            (i32.eqz (local.get $cur)))
-        (then
-          (if (i32.eqz (local.get $cur))
-            (then (i32.store (local.get $ptr) (local.get $key))))
-          (i32.store offset=4 (local.get $ptr)
-            (i32.add (i32.load offset=4 (local.get $ptr)) (i32.const 1)))
-          (br $done)))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $done (i32.ge_u (local.get $i) (i32.const 4)))
-      (local.set $ptr (i32.add (local.get $ptr) (i32.const 8)))
-      (br $probe)))
-    (if (i32.ge_u (local.get $i) (i32.const 4))
-      (then
-        (global.set $sib_consumer_hist_collisions
-          (i32.add (global.get $sib_consumer_hist_collisions) (i32.const 1))))))
-
-  (func $branch_hist_set (param $kind i32) (param $operand i32)
-    (if (global.get $handler_hist_enabled)
-      (then
-        (global.set $branch_hist_kind (local.get $kind))
-        (global.set $branch_hist_operand (local.get $operand)))))
-
-  (func $branch_hist_record_jcc (param $cc i32)
-    (local $base i32) (local $idx i32) (local $kind i32)
-    (if (i32.eqz (global.get $handler_hist_enabled))
-      (then (return)))
-    (local.set $kind (global.get $branch_hist_kind))
-    (if (i32.eq (local.get $kind) (i32.const 1))
-      (then
-        (local.set $base (global.get $BRANCH_CMP_JCC_HIST))
-        (local.set $idx
-          (i32.add
-            (i32.shl (i32.and (local.get $cc) (i32.const 0xF)) (i32.const 6))
-            (i32.and (global.get $branch_hist_operand) (i32.const 0x3F))))))
-    (if (i32.eq (local.get $kind) (i32.const 2))
-      (then
-        (local.set $base (global.get $BRANCH_TEST_JCC_HIST))
-        (local.set $idx
-          (i32.add
-            (i32.shl (i32.and (local.get $cc) (i32.const 0xF)) (i32.const 6))
-            (i32.and (global.get $branch_hist_operand) (i32.const 0x3F))))))
-    (if (i32.eq (local.get $kind) (i32.const 3))
-      (then
-        (local.set $base (global.get $BRANCH_ALU_M32_RO_JCC_HIST))
-        (local.set $idx
-          (i32.add
-            (i32.shl (i32.and (local.get $cc) (i32.const 0xF)) (i32.const 9))
-            (i32.and (global.get $branch_hist_operand) (i32.const 0x1FF))))))
-    (if (local.get $base)
-      (then
-        (local.set $base (i32.add (local.get $base) (i32.shl (local.get $idx) (i32.const 2))))
-        (i32.store (local.get $base)
-          (i32.add (i32.load (local.get $base)) (i32.const 1)))))
-    (global.set $branch_hist_kind (i32.const 0)))

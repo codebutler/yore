@@ -1,10 +1,6 @@
   ;; ============================================================
   ;; MAIN RUN LOOP
   ;; ============================================================
-  (func $cdecl_return
-    (global.set $eip (call $gl32 (global.get $esp)))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 4))))
-
   (func $run (export "run") (param $max_blocks i32)
     (local $thread i32) (local $blocks i32)
     (local $hc_i i32) (local $hc_slot i32)
@@ -61,12 +57,8 @@
             (local.set $hc_i (i32.add (local.get $hc_i) (i32.const 1)))
             (br $hc_loop))))
         )
-      ;; Exit if a blocking API yielded. JS owns resuming these waits.
-      (br_if $halt (i32.or
-        (i32.eq (global.get $yield_reason) (i32.const 1))
-        (i32.or
-          (i32.eq (global.get $yield_reason) (i32.const 5))
-          (i32.eq (global.get $yield_reason) (i32.const 7)))))
+      ;; Exit if WaitForSingleObject yielded (yield_reason=1)
+      (br_if $halt (i32.eq (global.get $yield_reason) (i32.const 1)))
       ;; If EIP landed in thunk zone (e.g. ret-to-thunk for sync message continuation),
       ;; dispatch the thunk directly instead of trying to decode it as x86
       (if (i32.and (i32.ge_u (global.get $eip) (global.get $thunk_guest_base))
@@ -74,7 +66,6 @@
         (then
           (local.set $prev_eip (global.get $eip))
           (local.set $prev_esp (global.get $esp))
-          (global.set $current_thunk_eip (global.get $eip))
           (global.set $handler_set_eip (i32.const 0))
           (call $win32_dispatch (i32.div_u
             (i32.sub (global.get $eip) (global.get $thunk_guest_base)) (i32.const 8)))
@@ -89,6 +80,22 @@
                 (i32.eqz (global.get $handler_set_eip)))
             (then (global.set $eip (call $gl32 (local.get $prev_esp)))))
           (br $main)))
+      ;; DEBUG: count entries into the wall-error call site (was diagnosing FUCOMPP bug)
+      (if (i32.eq (global.get $eip) (i32.const 0x01009604))
+        (then
+          (call $host_log_i32 (i32.const 0xDEC0DE19))
+          (call $host_log_i32 (global.get $eax))
+          (call $host_log_i32 (call $gl32 (i32.add (global.get $edi) (i32.const 8))))))
+      ;; Pinball sound fallback: its WaveMix engine opens a waveOut device but
+      ;; currently never submits buffers. This is the game's own sound-request
+      ;; entry point, so emit a short host beep for nonzero sound IDs instead
+      ;; of staying silent in web builds.
+      (if (i32.and
+            (i32.eq (global.get $image_base) (i32.const 0x01000000))
+            (i32.and
+              (i32.eq (global.get $eip) (i32.const 0x01009895))
+              (i32.gt_s (call $gl32 (i32.add (global.get $esp) (i32.const 4))) (i32.const 0))))
+        (then (call $host_message_beep (call $gl32 (i32.add (global.get $esp) (i32.const 4))))))
       (global.set $dbg_prev_eip (global.get $eip))
       ;; --trace-esp: emit (eip, esp) at block entry for in-range EIPs.
       (if (global.get $trace_esp_flag)
@@ -106,16 +113,10 @@
                 (i32.or (i32.eqz (global.get $trace_eip_hi))
                         (i32.le_u (global.get $eip) (global.get $trace_eip_hi))))
             (then (call $host_log_eip (global.get $eip))))))
-      (if (global.get $handler_hist_enabled)
-        (then (call $hot_block_hist_record (global.get $eip))))
-      (if (call $fast_msvc_sbh_scan)
-        (then (br $main)))
       (local.set $thread (call $cache_lookup (global.get $eip)))
       (if (i32.eqz (local.get $thread))
         (then (local.set $thread (call $decode_block (global.get $eip)))))
       (global.set $ip (local.get $thread))
-      (if (global.get $handler_hist_enabled)
-        (then (global.set $handler_hist_last (i32.const -1))))
       ;; Set steps high enough to always complete a block
       (global.set $steps (i32.const 1000))
       (call $next)
@@ -136,10 +137,6 @@
   (func (export "get_edi") (result i32) (global.get $edi))
   (func (export "get_staging") (result i32) (global.get $PE_STAGING))
   (func (export "get_fs_base") (result i32) (global.get $fs_base))
-  (func (export "set_fs_base") (param i32) (global.set $fs_base (local.get 0)))
-  (func (export "get_current_thread_id") (result i32) (global.get $current_thread_id))
-  (func (export "get_sync_msg_depth") (result i32) (global.get $sync_msg_depth))
-  (func (export "set_current_thread_id") (param i32) (global.set $current_thread_id (local.get 0)))
   (func (export "get_image_base") (result i32) (global.get $image_base))
   (func (export "get_thread_alloc") (result i32) (global.get $thread_alloc))
   (func (export "get_wndproc") (result i32) (global.get $wndproc_addr))
@@ -161,17 +158,7 @@
 
   (func (export "get_heap_ptr") (result i32) (global.get $heap_ptr))
   (func (export "set_heap_ptr") (param i32) (global.set $heap_ptr (local.get 0)))
-  (func (export "get_heap_sparse_ptr") (result i32) (global.get $heap_sparse_ptr))
-  (func (export "set_heap_sparse_ptr") (param i32) (global.set $heap_sparse_ptr (local.get 0)))
-  (func (export "get_heap_sparse_end") (result i32) (global.get $heap_sparse_end))
-  (func (export "set_heap_sparse_end") (param i32) (global.set $heap_sparse_end (local.get 0)))
-  (func (export "get_virtual_alloc_top") (result i32) (global.get $virtual_alloc_top))
-  (func (export "set_virtual_alloc_top") (param i32) (global.set $virtual_alloc_top (local.get 0)))
   (func (export "get_heap_base") (result i32) (global.get $heap_base))
-  (func (export "get_tls_next_index") (result i32) (global.get $tls_next_index))
-  (func (export "set_tls_next_index") (param i32) (global.set $tls_next_index (local.get 0)))
-  (func (export "get_tls_slots") (result i32) (global.get $tls_slots))
-  (func (export "set_tls_slots") (param i32) (global.set $tls_slots (local.get 0)))
   ;; Post queue exports for IPC injection
   (func (export "get_main_hwnd") (result i32) (global.get $main_hwnd))
   (func (export "get_dx_primary_pal_wa") (result i32) (global.get $dx_primary_pal_wa))
@@ -184,12 +171,6 @@
   (func (export "get_post_queue_count") (result i32) (global.get $post_queue_count))
   (func (export "set_post_queue_count") (param i32) (global.set $post_queue_count (local.get 0)))
   (func (export "wnd_table_set") (param i32) (param i32) (call $wnd_table_set (local.get 0) (local.get 1)))
-  (func (export "wnd_set_style_export") (param $hwnd i32) (param $style i32) (result i32)
-    (call $wnd_set_style (local.get $hwnd) (local.get $style)))
-  (func (export "wnd_region_set_export") (param $hwnd i32) (param $val i32)
-    (call $wnd_region_set (local.get $hwnd) (local.get $val)))
-  (func (export "wnd_region_get_export") (param $hwnd i32) (result i32)
-    (call $wnd_region_get (local.get $hwnd)))
 
   ;; ---- NC/message plumbing exports (JS host posts messages into WAT's queues) ----
   (func (export "nc_post_paint") (param $hwnd i32)
@@ -290,117 +271,29 @@
   (func (export "get_window_title_len") (param $hwnd i32) (result i32)
     (call $title_table_get_len (local.get $hwnd)))
 
-  ;; Worker instances share the thunk table memory, but continuation thunk
-  ;; globals are per-instance. Rebuild them from the shared marker entries.
-  (func $sync_thread_thunk_globals
-    (local $i i32) (local $marker i32) (local $guest i32)
-    (local.set $i (i32.const 0))
-    (block $done (loop $scan
-      (br_if $done (i32.ge_u (local.get $i) (global.get $num_thunks)))
-      (local.set $marker
-        (i32.load (i32.add (global.get $THUNK_BASE) (i32.mul (local.get $i) (i32.const 8)))))
-      (local.set $guest
-        (i32.add (global.get $thunk_guest_base) (i32.mul (local.get $i) (i32.const 8))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0000))
-        (then (global.set $catch_ret_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA000E))
-        (then (global.set $delphi_seh_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0001))
-        (then (global.set $createwnd_ret_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0002))
-        (then (global.set $cbt_hook_ret_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0003))
-        (then (global.set $initterm_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0004))
-        (then (global.set $dlg_loop_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0005))
-        (then (global.set $sync_msg_ret_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0006))
-        (then (global.set $modal_loop_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0007))
-        (then (global.set $ddenum_ret_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0008))
-        (then (global.set $enum_modes_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA000A))
-        (then (global.set $mm_timer_ret_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA000B))
-        (then (global.set $d3d_enum_dev_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA000C))
-        (then (global.set $bsearch_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA000F))
-        (then (global.set $d3d_enum_tex_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0022))
-        (then (global.set $createwnd_activate_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0023))
-        (then (global.set $createwnd_setfocus_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0024))
-        (then (global.set $createwnd_size_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0026))
-        (then (global.set $child_cbt_ret_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0027))
-        (then (global.set $child_create_ret_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0028))
-        (then (global.set $dialog_cbt_ret_thunk (local.get $guest))))
-      (if (i32.eq (local.get $marker) (i32.const 0xCACA0029))
-        (then (global.set $createwnd_nccreate_ret_thunk (local.get $guest))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $scan))))
-
   ;; Thread init — called by host after creating worker instance
   (func (export "init_thread") (param $tid i32)
       (param $img_base i32) (param $code_s i32) (param $code_e i32)
       (param $thunk_gs i32) (param $thunk_ge i32) (param $num_th i32)
-    (local $pe_off i32)
-    (global.set $THREAD_BASE (i32.add (i32.const 0x05000000)
+    (global.set $THREAD_BASE (i32.add (i32.const 0x03E52000)
       (i32.mul (local.get $tid) (i32.const 0x400000))))
     (global.set $THREAD_END  (i32.add (global.get $THREAD_BASE) (i32.const 0x400000)))
-    (global.set $CACHE_INDEX (i32.add (i32.const 0x07152000)
+    (global.set $CACHE_INDEX (i32.add (i32.const 0x05E52000)
       (i32.mul (local.get $tid) (i32.const 0x8000))))
     (global.set $thread_alloc (global.get $THREAD_BASE))
     (global.set $image_base (local.get $img_base))
-    ;; Resource lookup state is instance-local. The main instance populates
-    ;; $rsrc_rva while loading the PE, but worker instances start with zero.
-    ;; The mapped DOS/PE headers live in shared memory, so recover the same
-    ;; resource-directory RVA when initializing each worker.
-    (local.set $pe_off (i32.add (local.get $img_base)
-      (i32.load (call $g2w (i32.add (local.get $img_base) (i32.const 0x3C))))))
-    (global.set $rsrc_rva
-      (i32.load (call $g2w (i32.add (local.get $pe_off) (i32.const 136)))))
-    (global.set $heap_sparse_ptr (i32.const 0))
-    (global.set $heap_sparse_end (i32.const 0))
-    (global.set $virtual_alloc_top (global.get $VIRTUAL_ALLOC_TOP_INIT))
-    (global.set $current_thread_id (i32.add (local.get $tid) (i32.const 1)))
     (global.set $code_start (local.get $code_s))
     (global.set $code_end (local.get $code_e))
     (global.set $thunk_guest_base (local.get $thunk_gs))
     (global.set $thunk_guest_end (local.get $thunk_ge))
     (global.set $num_thunks (local.get $num_th))
-    (call $sync_thread_thunk_globals)
   )
 
   ;; Yield state exports
   (func (export "get_yield_reason") (result i32) (global.get $yield_reason))
   (func (export "get_wait_handle") (result i32) (global.get $wait_handle))
   (func (export "get_wait_handles_ptr") (result i32) (global.get $wait_handles_ptr))
-  (func (export "get_wait_timeout") (result i32) (global.get $wait_timeout))
-  (func (export "get_wait_stack_bytes") (result i32) (global.get $wait_stack_bytes))
-  (func (export "clear_yield")
-    (global.set $yield_reason (i32.const 0))
-    (global.set $wait_handles_ptr (i32.const 0))
-    (global.set $wait_timeout (i32.const 0xFFFFFFFF))
-    (global.set $wait_stack_bytes (i32.const 12)))
-  (func (export "resume_message_wait") (result i32)
-    (if (i32.ne (global.get $yield_reason) (i32.const 7))
-      (then (return (i32.const 0))))
-    (global.set $yield_reason (i32.const 0))
-    (call $handle_GetMessageA
-      (global.get $message_wait_msg_ptr)
-      (i32.const 0)
-      (i32.const 0)
-      (i32.const 0)
-      (i32.const 0)
-      (i32.const 0))
-    (i32.eqz (global.get $yield_reason)))
+  (func (export "clear_yield") (global.set $yield_reason (i32.const 0)) (global.set $wait_handles_ptr (i32.const 0)))
   (func (export "get_sync_table") (result i32) (global.get $SYNC_TABLE))
   (func (export "get_yield_flag") (result i32) (global.get $yield_flag))
   (func (export "get_sleep_yielded") (result i32)
@@ -408,21 +301,6 @@
     (local.set $v (global.get $sleep_yielded))
     (global.set $sleep_yielded (i32.const 0))
     (local.get $v))
-  (func (export "get_sleep_timeout") (result i32) (global.get $sleep_timeout))
-  (func (export "has_pending_message") (result i32)
-    (if (global.get $quit_flag) (then (return (i32.const 1))))
-    (if (global.get $pending_child_create) (then (return (i32.const 1))))
-    (if (global.get $pending_child_size) (then (return (i32.const 1))))
-    (if (global.get $pending_input_packed) (then (return (i32.const 1))))
-    (if (global.get $post_queue_count) (then (return (i32.const 1))))
-    (if (call $shared_post_queue_read (global.get $PAINT_SCRATCH) (i32.const 0))
-      (then (return (i32.const 1))))
-    (if (global.get $pending_wm_size) (then (return (i32.const 1))))
-    (if (global.get $nc_flags_count) (then (return (i32.const 1))))
-    (if (call $paint_flag_any) (then (return (i32.const 1))))
-    (if (call $timer_check_due (global.get $PAINT_SCRATCH) (i32.const 0))
-      (then (return (i32.const 1))))
-    (i32.const 0))
   (func (export "get_com_dll_name") (result i32) (global.get $com_dll_name))
   (func (export "get_loadlib_name") (result i32) (global.get $loadlib_name_ptr))
 
@@ -485,122 +363,6 @@
     (i32.load offset=4 (i32.add (global.get $HIT_COUNT_BASE)
                                 (i32.shl (local.get $slot) (i32.const 3)))))
   (func (export "clear_counts") (global.set $hit_count_n (i32.const 0)))
-
-  ;; Disabled-by-default stack-packet compiler prototype. Toggling clears the
-  ;; decoded-block cache so already-decoded generic/packet blocks do not linger.
-  (func (export "set_stack_packet_enabled") (param $flag i32) (param $addr i32)
-    (global.set $stack_packet_enabled (local.get $flag))
-    (if (local.get $addr)
-      (then (global.set $stack_packet_addr (local.get $addr))))
-    (call $clear_cache))
-  (func (export "set_stack_packet_count_enabled") (param $flag i32)
-    (global.set $stack_packet_count_enabled (local.get $flag)))
-  (func (export "reset_stack_packet_counters")
-    (global.set $stack_packet_entries (i32.const 0))
-    (global.set $stack_packet_0049d9d1_entries (i32.const 0))
-    (global.set $stack_packet_0049dd20_entries (i32.const 0))
-    (global.set $stack_packet_0049dd20_empty_inline_entries (i32.const 0))
-    (global.set $stack_packet_0049dd20_to_dd8b_entries (i32.const 0))
-    (global.set $stack_packet_0049dd20_to_ddc7_entries (i32.const 0))
-    (global.set $stack_packet_0049dd20_to_e0ad_entries (i32.const 0)))
-  (func (export "get_stack_packet_enabled") (result i32)
-    (global.get $stack_packet_enabled))
-  (func (export "get_stack_packet_addr") (result i32)
-    (global.get $stack_packet_addr))
-  (func (export "get_stack_packet_count_enabled") (result i32)
-    (global.get $stack_packet_count_enabled))
-  (func (export "get_stack_packet_entries") (result i32)
-    (global.get $stack_packet_entries))
-  (func (export "get_stack_packet_0049d9d1_entries") (result i32)
-    (global.get $stack_packet_0049d9d1_entries))
-  (func (export "get_stack_packet_0049dd20_entries") (result i32)
-    (global.get $stack_packet_0049dd20_entries))
-  (func (export "get_stack_packet_0049dd20_empty_inline_entries") (result i32)
-    (global.get $stack_packet_0049dd20_empty_inline_entries))
-  (func (export "get_stack_packet_0049dd20_to_dd8b_entries") (result i32)
-    (global.get $stack_packet_0049dd20_to_dd8b_entries))
-  (func (export "get_stack_packet_0049dd20_to_ddc7_entries") (result i32)
-    (global.get $stack_packet_0049dd20_to_ddc7_entries))
-  (func (export "get_stack_packet_0049dd20_to_e0ad_entries") (result i32)
-    (global.get $stack_packet_0049dd20_to_e0ad_entries))
-
-  ;; Threaded-handler histogram. Profiling tools enable this only around a
-  ;; measured window. Counts are stored in WAT-private memory and read by JS.
-  (func (export "set_handler_hist_enabled") (param $flag i32)
-    (global.set $handler_hist_enabled (local.get $flag))
-    (global.set $branch_hist_kind (i32.const 0))
-    (if (local.get $flag)
-      (then (global.set $handler_hist_last (i32.const -1)))))
-  (func (export "reset_handler_hist")
-    (local $ptr i32) (local $end i32)
-    (local.set $ptr (global.get $HANDLER_HIST_COUNTS))
-    (local.set $end (i32.add (global.get $HANDLER_HIST_COUNTS) (global.get $HANDLER_HIST_COUNTS_SIZE)))
-    (block $counts_done (loop $counts
-      (br_if $counts_done (i32.ge_u (local.get $ptr) (local.get $end)))
-      (i32.store (local.get $ptr) (i32.const 0))
-      (local.set $ptr (i32.add (local.get $ptr) (i32.const 4)))
-      (br $counts)))
-    (local.set $ptr (global.get $HANDLER_PAIR_HIST_COUNTS))
-    (local.set $end (i32.add (global.get $HANDLER_PAIR_HIST_COUNTS) (global.get $HANDLER_PAIR_HIST_COUNTS_SIZE)))
-    (block $pairs_done (loop $pairs
-      (br_if $pairs_done (i32.ge_u (local.get $ptr) (local.get $end)))
-      (i32.store (local.get $ptr) (i32.const 0))
-      (local.set $ptr (i32.add (local.get $ptr) (i32.const 4)))
-      (br $pairs)))
-    (local.set $ptr (global.get $BRANCH_CMP_JCC_HIST))
-    (local.set $end (i32.add (global.get $BRANCH_CMP_JCC_HIST) (global.get $BRANCH_CMP_JCC_HIST_SIZE)))
-    (block $cmp_branch_done (loop $cmp_branch
-      (br_if $cmp_branch_done (i32.ge_u (local.get $ptr) (local.get $end)))
-      (i32.store (local.get $ptr) (i32.const 0))
-      (local.set $ptr (i32.add (local.get $ptr) (i32.const 4)))
-      (br $cmp_branch)))
-    (local.set $ptr (global.get $BRANCH_TEST_JCC_HIST))
-    (local.set $end (i32.add (global.get $BRANCH_TEST_JCC_HIST) (global.get $BRANCH_TEST_JCC_HIST_SIZE)))
-    (block $test_branch_done (loop $test_branch
-      (br_if $test_branch_done (i32.ge_u (local.get $ptr) (local.get $end)))
-      (i32.store (local.get $ptr) (i32.const 0))
-      (local.set $ptr (i32.add (local.get $ptr) (i32.const 4)))
-      (br $test_branch)))
-    (local.set $ptr (global.get $BRANCH_ALU_M32_RO_JCC_HIST))
-    (local.set $end (i32.add (global.get $BRANCH_ALU_M32_RO_JCC_HIST) (global.get $BRANCH_ALU_M32_RO_JCC_HIST_SIZE)))
-    (block $alu_branch_done (loop $alu_branch
-      (br_if $alu_branch_done (i32.ge_u (local.get $ptr) (local.get $end)))
-      (i32.store (local.get $ptr) (i32.const 0))
-      (local.set $ptr (i32.add (local.get $ptr) (i32.const 4)))
-      (br $alu_branch)))
-    (local.set $ptr (global.get $HOT_BLOCK_HIST))
-    (local.set $end (i32.add (global.get $HOT_BLOCK_HIST) (global.get $HOT_BLOCK_HIST_SIZE)))
-    (block $hot_block_done (loop $hot_block
-      (br_if $hot_block_done (i32.ge_u (local.get $ptr) (local.get $end)))
-      (i32.store (local.get $ptr) (i32.const 0))
-      (local.set $ptr (i32.add (local.get $ptr) (i32.const 4)))
-      (br $hot_block)))
-    (local.set $ptr (global.get $SIB_CONSUMER_HIST))
-    (local.set $end (i32.add (global.get $SIB_CONSUMER_HIST) (global.get $SIB_CONSUMER_HIST_SIZE)))
-    (block $sib_consumer_done (loop $sib_consumer
-      (br_if $sib_consumer_done (i32.ge_u (local.get $ptr) (local.get $end)))
-      (i32.store (local.get $ptr) (i32.const 0))
-      (local.set $ptr (i32.add (local.get $ptr) (i32.const 4)))
-      (br $sib_consumer)))
-    (global.set $branch_hist_kind (i32.const 0))
-    (global.set $hot_block_hist_collisions (i32.const 0))
-    (global.set $sib_consumer_hist_collisions (i32.const 0))
-    (global.set $sib_consumer_hist_total (i32.const 0))
-    (global.set $handler_hist_last (i32.const -1)))
-  (func (export "get_handler_hist_base") (result i32) (global.get $HANDLER_HIST_COUNTS))
-  (func (export "get_handler_pair_hist_base") (result i32) (global.get $HANDLER_PAIR_HIST_COUNTS))
-  (func (export "get_handler_hist_count") (result i32) (global.get $HANDLER_HIST_COUNT))
-  (func (export "get_branch_cmp_jcc_hist_base") (result i32) (global.get $BRANCH_CMP_JCC_HIST))
-  (func (export "get_branch_test_jcc_hist_base") (result i32) (global.get $BRANCH_TEST_JCC_HIST))
-  (func (export "get_branch_alu_m32_ro_jcc_hist_base") (result i32) (global.get $BRANCH_ALU_M32_RO_JCC_HIST))
-  (func (export "get_hot_block_hist_base") (result i32) (global.get $HOT_BLOCK_HIST))
-  (func (export "get_hot_block_hist_count") (result i32) (global.get $HOT_BLOCK_HIST_COUNT))
-  (func (export "get_hot_block_hist_collisions") (result i32) (global.get $hot_block_hist_collisions))
-  (func (export "get_sib_consumer_hist_base") (result i32) (global.get $SIB_CONSUMER_HIST))
-  (func (export "get_sib_consumer_hist_count") (result i32) (global.get $SIB_CONSUMER_HIST_COUNT))
-  (func (export "get_sib_consumer_hist_collisions") (result i32) (global.get $sib_consumer_hist_collisions))
-  (func (export "get_sib_consumer_hist_total") (result i32) (global.get $sib_consumer_hist_total))
-
   ;; Size-aware load for watchpoint. $watch_size: 1=byte, 2=word, anything else=dword.
   (func $watch_load (param $addr i32) (result i32)
     (if (result i32) (i32.eq (global.get $watch_size) (i32.const 1))
@@ -706,14 +468,14 @@
   (func (export "guest_free") (param $g i32)
     (call $heap_free (local.get $g)))
 
-  ;; ---- Clipboard bridge ----
+  ;; ---- Clipboard bridge (pc issue #659 follow-up) ----
   ;; The system EDIT control keeps ONE in-guest plaintext clipboard
   ;; ($clipboard_ptr / $clipboard_len — a heap_alloc'd guest buffer, newlines
   ;; stored as LF) shared by Ctrl+C/X/V AND the WM_COPY/WM_CUT/WM_PASTE the Edit
-  ;; menu sends. These accessors let a host mirror it to the host clipboard so
-  ;; copy/paste crosses to the outside. Bytes are Latin-1. There is no host-
-  ;; clipboard bridge otherwise (the Win32 clipboard API stays stubbed), so a
-  ;; host syncs this internal buffer instead.
+  ;; menu sends. These accessors let pc mirror it to the host clipboard
+  ;; (js/clipboard.ts) so copy/paste crosses to pc apps and the browser. Bytes
+  ;; are Latin-1. Wine has no host-clipboard bridge of its own; upstream leaves
+  ;; the Win32 clipboard API stubbed, so pc syncs this internal buffer instead.
   (func (export "get_clipboard_ptr") (result i32) (global.get $clipboard_ptr))
   (func (export "get_clipboard_len") (result i32) (global.get $clipboard_len))
   ;; Install a host-provided buffer (guest_alloc'd by the caller) as the
@@ -749,55 +511,6 @@
   ;; Get GUEST_BASE for direct WASM memory access
   (func (export "get_guest_base") (result i32) (global.get $GUEST_BASE))
   (func (export "get_dll_table") (result i32) (global.get $DLL_TABLE))
-  (func (export "set_dll_count") (param $count i32) (global.set $dll_count (local.get $count)))
-  (func (export "test_set_dll_count") (param $count i32) (global.set $dll_count (local.get $count)))
-  (func (export "get_ansi_code_page") (result i32) (global.get $ansi_code_page))
-  (func (export "set_ansi_code_page") (param $cp i32)
-    (if (call $is_supported_code_page (local.get $cp))
-      (then (global.set $ansi_code_page (call $resolve_code_page (local.get $cp))))))
-  (func (export "test_is_dbcs_lead_byte") (param $ch i32) (result i32)
-    (call $is_dbcs_lead_byte (local.get $ch)))
-  (func (export "test_mbsinc") (param $gp i32) (result i32)
-    (call $mbsinc_ptr (local.get $gp)))
-  (func (export "test_call_GetModuleHandleA") (param $name i32) (result i32)
-    (call $handle_GetModuleHandleA (local.get $name)
-      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
-    (global.get $eax))
-  (func (export "test_call_GetModuleHandleW") (param $name i32) (result i32)
-    (call $handle_GetModuleHandleW (local.get $name)
-      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
-    (global.get $eax))
-  (func (export "test_call_GetCommandLineW") (result i32)
-    (call $handle_GetCommandLineW
-      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
-    (global.get $eax))
-  (func (export "test_call_GetLastError") (result i32)
-    (call $handle_GetLastError
-      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
-    (global.get $eax))
-  (func (export "test_call_SetLastError") (param $err i32)
-    (call $handle_SetLastError (local.get $err)
-      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
-  (func (export "test_call_OpenMutexA") (param $name i32) (result i32)
-    (call $handle_OpenMutexA (i32.const 0x001f0001) (i32.const 0) (local.get $name)
-      (i32.const 0) (i32.const 0) (i32.const 0))
-    (global.get $eax))
-  (func (export "test_call_CreateMutexA") (param $name i32) (result i32)
-    (call $handle_CreateMutexA (i32.const 0) (i32.const 0) (local.get $name)
-      (i32.const 0) (i32.const 0) (i32.const 0))
-    (global.get $eax))
-  (func (export "test_call_RegisterClassW") (param $wc i32) (result i32)
-    (call $handle_RegisterClassW (local.get $wc)
-      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
-    (global.get $eax))
-  (func (export "test_call_RegisterClassExW") (param $wcx i32) (result i32)
-    (call $handle_RegisterClassExW (local.get $wcx)
-      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
-    (global.get $eax))
-  (func (export "test_call_GetClassInfoW") (param $name i32) (param $out i32) (result i32)
-    (call $handle_GetClassInfoW (i32.const 0) (local.get $name) (local.get $out)
-      (i32.const 0) (i32.const 0) (i32.const 0))
-    (global.get $eax))
 
   ;; ============================================================
   ;; STEP 6 — WAT-side find/replace + edit-state inspection exports
@@ -816,11 +529,6 @@
   (func (export "get_capture_hwnd")     (result i32) (global.get $capture_hwnd))
   (func (export "release_capture")
     (global.set $capture_hwnd (i32.const 0)))
-  (func (export "clip_cursor_active")   (result i32) (global.get $clip_cursor_active))
-  (func (export "clip_cursor_left")     (result i32) (global.get $clip_cursor_l))
-  (func (export "clip_cursor_top")      (result i32) (global.get $clip_cursor_t))
-  (func (export "clip_cursor_right")    (result i32) (global.get $clip_cursor_r))
-  (func (export "clip_cursor_bottom")   (result i32) (global.get $clip_cursor_b))
   (func (export "set_focus_hwnd")       (param i32)  (global.set $focus_hwnd (local.get 0)))
   ;; Set focus via the proper SETFOCUS/KILLFOCUS message round-trip so
   ;; per-class focus bits + default-button flip + invalidates fire.
@@ -1005,11 +713,6 @@
     (call $wnd_screen_h (local.get $hwnd)))
   (func (export "modal_dialog_hwnd") (result i32)
     (global.get $modal_dlg_hwnd))
-  (func (export "modal_cancel_if_hwnd") (param $hwnd i32)
-    (if (i32.eq (global.get $modal_dlg_hwnd) (local.get $hwnd))
-      (then
-        (global.set $modal_result (i32.const 0))
-        (global.set $modal_dlg_hwnd (i32.const 0)))))
   (func (export "wnd_mouse_msg_origin_x") (param $hwnd i32) (result i32)
     (call $wnd_mouse_msg_origin_x (local.get $hwnd)))
   (func (export "wnd_mouse_msg_origin_y") (param $hwnd i32) (result i32)
@@ -1061,11 +764,6 @@
   ;; after WAT populates them in $dlg_load. Everything is keyed by the
   ;; dialog HWND. x/y/cx/cy are raw dialog units (DLUs) from the template —
   ;; the renderer multiplies by dluX/dluY to convert to pixels.
-  (func (export "dlg_get_key") (param $hwnd i32) (result i32)
-    (local $rec i32)
-    (local.set $rec (call $dlg_record_for_hwnd (local.get $hwnd)))
-    (if (i32.eqz (local.get $rec)) (then (return (i32.const 0))))
-    (i32.load (local.get $rec)))
   (func (export "dlg_get_style") (param $hwnd i32) (result i32)
     (local $rec i32)
     (local.set $rec (call $dlg_record_for_hwnd (local.get $hwnd)))
@@ -1192,17 +890,11 @@
   ;; JS calls this from the <input type="file"> change handler once the
   ;; new file has been written into the VFS, so the listbox shows it.
   (func (export "opendlg_refresh_listbox") (param $dlg i32)
-    (local $dir_g i32) (local $dir_w i32) (local $len i32) (local $copy_g i32) (local $copy_w i32)
-    (local.set $dir_g (global.get $opendlg_current_dir))
-    (if (i32.eqz (local.get $dir_g)) (then (return)))
-    (local.set $dir_w (call $g2w (local.get $dir_g)))
-    (local.set $len (call $strlen (local.get $dir_w)))
-    (local.set $copy_g (call $heap_alloc (i32.add (local.get $len) (i32.const 1))))
-    (local.set $copy_w (call $g2w (local.get $copy_g)))
-    (call $memcpy (local.get $copy_w) (local.get $dir_w) (local.get $len))
-    (i32.store8 (i32.add (local.get $copy_w) (local.get $len)) (i32.const 0))
-    (call $opendlg_set_dir (local.get $dlg) (local.get $copy_g))
-    (call $heap_free (local.get $copy_g)))
+    (local $lb i32)
+    (local.set $lb (call $ctrl_find_by_id (local.get $dlg) (i32.const 0x441)))
+    (if (local.get $lb)
+      (then (call $opendlg_populate_listbox (local.get $lb)
+              (call $wat_str_to_heap (i32.const 0x20E) (i32.const 4))))))
 
   ;; Lookup the Nth basic color in the ChooseColor swatch grid. Used by
   ;; the renderer's class-6 draw branch so the grid can be painted
@@ -1351,20 +1043,6 @@
                      (local.get $x) (local.get $y) (local.get $w) (local.get $h)
                      (i32.or (i32.const 0x50000000) (local.get $cbs_style)) (i32.const 0)))
     (local.get $cb))
-
-  ;; Test helper: create a parent + tooltip window. Tooltips are usually
-  ;; popup-style owned windows, but routing through a WAT-native control class
-  ;; is enough for exercising TTM_* message behavior.
-  (func (export "test_create_tooltip") (result i32)
-    (local $parent i32) (local $tt i32)
-    (local.set $parent (global.get $next_hwnd))
-    (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
-    (call $wnd_table_set (local.get $parent) (global.get $WNDPROC_CTRL_NATIVE))
-    (drop (call $wnd_set_style (local.get $parent) (i32.const 0x80000000)))
-    (local.set $tt (call $ctrl_create_child (local.get $parent) (i32.const 20) (i32.const 0)
-                     (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                     (i32.const 0x80000000) (i32.const 0)))
-    (local.get $tt))
 
   ;; ComboBoxState readers for tests.
   (func (export "combobox_get_cur_sel") (param $hwnd i32) (result i32)

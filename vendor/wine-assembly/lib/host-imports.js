@@ -53,43 +53,14 @@ function createHostImports(ctx) {
     }
     return s;
   };
-  const readBytesString = (ptr, len) => {
-    if (!ptr || !len) return '';
-    const bytes = new Uint8Array(ctx.getMemory());
-    let s = '';
-    const end = Math.min(bytes.length, ptr + len);
-    for (let p = ptr; p < end; p++) s += String.fromCharCode(bytes[p]);
-    return s;
-  };
   const _trace = ctx.trace || new Set();
   const _hex = v => '0x' + (v >>> 0).toString(16);
-  const GDI_PALETTE_TABLE = 0x07F0B000;
-  const GDI_PALETTE_SELECTED = GDI_PALETTE_TABLE + 0x20;
-  const GDI_PALETTE_ENTRIES = GDI_PALETTE_TABLE + 0x40;
   const _traceFmtCtx = () => ({
     dv: new DataView(ctx.getMemory()),
     memory: ctx.getMemory(),
     ptrSpace: 'wasm',
     hex: _hex,
   });
-  const _profileNow = () => {
-    if (typeof performance !== 'undefined' && performance && performance.now) return performance.now();
-    return Date.now();
-  };
-  const _profileEvent = (name, startedAt, data) => {
-    const cb = (typeof globalThis !== 'undefined' && typeof globalThis.__waProfileHostEvent === 'function')
-      ? globalThis.__waProfileHostEvent
-      : null;
-    if (!cb || !startedAt) return;
-    try {
-      cb({
-        name,
-        elapsedMs: Math.max(0, _profileNow() - startedAt),
-        threadId: ((_audioDoneState && _audioDoneState.profileThreadId) || ctx.threadId || 0) | 0,
-        data: data || {},
-      });
-    } catch (_) {}
-  };
   const _formatHostTrace = (name, args, ret) => {
     if (!_traceFmt || !_traceFmt.formatHostCall) return null;
     try { return _traceFmt.formatHostCall(name, args, ret, _traceFmtCtx()); }
@@ -126,9 +97,6 @@ function createHostImports(ctx) {
     0x30002: { type: 'brush', color: 0xFFFFFF },    // legacy default
   };
   const _dcState = _sharedGdi ? _sharedGdi._dcState : {};
-  const _screenCanvasState = _sharedGdi
-    ? (_sharedGdi.screenCanvasState || (_sharedGdi.screenCanvasState = {}))
-    : {};
 
   // Window DC = hwnd + 0x40000 (from BeginPaint/GetDC in WAT)
   // Window DC (whole window) = hwnd + 0xC0000 (from GetWindowDC in WAT)
@@ -178,10 +146,6 @@ function createHostImports(ctx) {
   };
 
   const _gdiAlloc = (obj) => { const h = _handleBox.next++; _gdiObjects[h] = obj; return h; };
-  const _pixelCache = _sharedGdi && _sharedGdi.pixelCache ? _sharedGdi.pixelCache : new WeakMap();
-  const _invalidatePixelCache = (canvas) => {
-    if (canvas) _pixelCache.delete(canvas);
-  };
 
   // ---- Audio master node ------------------------------------------------
   // Single GainNode per AudioContext that all voices/synths/sfx connect to.
@@ -204,341 +168,141 @@ function createHostImports(ctx) {
   // DSOUND both go through this. Each voice has a sample format and a
   // GainNode→(StereoPannerNode)→destination chain; PCM is decoded from guest
   // memory on submit and queued as AudioBufferSourceNodes.
-  const _audioDoneState = ctx.sharedAudio || ctx;
-  if (!_audioDoneState.waveDoneQueue) _audioDoneState.waveDoneQueue = [];
-  const _audioClockMs = () => {
-    if (typeof ctx.audioClockMs === 'function') return ctx.audioClockMs();
-    if (ctx.sharedAudio && typeof ctx.sharedAudio.audioClockMs === 'function') return ctx.sharedAudio.audioClockMs();
-    return null;
-  };
-  const _audioWallMs = () => {
-    if (typeof performance !== 'undefined' && performance.now) return performance.now();
-    return Date.now();
-  };
-  const _markWaveOutHot = (ms) => {
-    const now = _audioWallMs();
-    const hotMs = Math.max(250, Number.isFinite(ms) ? ms : 250);
-    _audioDoneState.lastWaveActivityAt = now;
-    _audioDoneState.waveOutHotUntilMs = Math.max(_audioDoneState.waveOutHotUntilMs || 0, now + hotMs);
-  };
-  const _markWaveOutPending = (delta) => {
-    const next = ((_audioDoneState.pendingWaveDoneCount || 0) + delta) | 0;
-    _audioDoneState.pendingWaveDoneCount = Math.max(0, next);
-    _markWaveOutHot(250);
-  };
-  if (!_audioDoneState.waveOutOpenHandles) _audioDoneState.waveOutOpenHandles = new Set();
-  if (!_audioDoneState.waveScheduledHeaders) _audioDoneState.waveScheduledHeaders = new Map();
-
-  const _trackWaveOutHeader = (handle, waveHdrWA, waveHdrGA) => {
-    if (!waveHdrWA) return;
-    const key = handle >>> 0;
-    let headers = _audioDoneState.waveScheduledHeaders.get(key);
-    if (!headers) {
-      headers = new Map();
-      _audioDoneState.waveScheduledHeaders.set(key, headers);
-    }
-    headers.set(waveHdrWA >>> 0, waveHdrGA >>> 0);
-  };
-
-  const _untrackWaveOutHeader = (handle, waveHdrWA) => {
-    if (!waveHdrWA || !_audioDoneState.waveScheduledHeaders) return;
-    const key = handle >>> 0;
-    const headers = _audioDoneState.waveScheduledHeaders.get(key);
-    if (!headers) return;
-    headers.delete(waveHdrWA >>> 0);
-    if (!headers.size) _audioDoneState.waveScheduledHeaders.delete(key);
-  };
-
-  function _completeWaveOutDone(handle, waveHdrWA, waveHdrGA) {
-    try {
-      _untrackWaveOutHeader(handle, waveHdrWA);
-      const dv = new DataView(ctx.getMemory());
-      let wasInQueue = true;
-      if (waveHdrWA) {
-        const flags = dv.getUint32(waveHdrWA + 16, true);
-        wasInQueue = (flags & 0x10) !== 0;
-        dv.setUint32(waveHdrWA + 16, (flags | 1) & ~0x10, true); // WHDR_DONE, clear WHDR_INQUEUE
-      }
-      if (!wasInQueue) return 0;
-      _markWaveOutPending(-1);
-      const cbType = dv.getUint32(0xD16C, true);
-      const cbHandle = dv.getUint32(0xD164, true);
-      if (cbType === 5 && cbHandle && host.set_event) host.set_event(cbHandle);
-      if (cbType === 1 && cbHandle) {
-        const e = ctx.exports || (ctx.renderer && ctx.renderer.wasm && ctx.renderer.wasm.exports);
-        if (e && typeof e.post_message_q === 'function') {
-          e.post_message_q(cbHandle >>> 0, 0x03BD, handle >>> 0, waveHdrGA >>> 0);
-        }
-      }
-      return 1;
-    } catch (_) {
-      return 0;
-    }
-  }
-
-  const _pumpWaveOutCompletions = () => {
-    const nowMs = _audioClockMs();
-    if (nowMs === null) return 0;
-    const q = _audioDoneState.waveDoneQueue || [];
-    let write = 0;
-    let completed = 0;
-    for (let read = 0; read < q.length; read++) {
-      const item = q[read];
-      if (item && item.dueMs <= nowMs) {
-        completed += _completeWaveOutDone(item.handle, item.waveHdrWA, item.waveHdrGA);
-      } else {
-        q[write++] = item;
-      }
-    }
-    q.length = write;
-    return completed;
-  };
-
-  const _completeWaveOutHandle = (handle) => {
-    let completed = 0;
-    const key = handle >>> 0;
-    const headers = _audioDoneState.waveScheduledHeaders &&
-      _audioDoneState.waveScheduledHeaders.get(key);
-    if (headers && headers.size) {
-      for (const [waveHdrWA, waveHdrGA] of Array.from(headers.entries())) {
-        completed += _completeWaveOutDone(key, waveHdrWA, waveHdrGA);
-      }
-    }
-    return completed;
-  };
-
   function _decodePcm(audioCtx, mem, ptr, len, channels, bits, rate) {
-    const profileStartedAt = _profileNow();
     const bps = bits / 8;
     const numSamples = (len / (bps * channels)) | 0;
-    let ok = false;
-    try {
-      if (numSamples <= 0) return null;
-      const buf = audioCtx.createBuffer(channels, numSamples, rate);
-      for (let ch = 0; ch < channels; ch++) {
-        const dst = buf.getChannelData(ch);
-        for (let i = 0; i < numSamples; i++) {
-          const off = ptr + (i * channels + ch) * bps;
-          if (bits === 16) {
-            const s = mem[off] | (mem[off + 1] << 8);
-            dst[i] = (s > 32767 ? s - 65536 : s) / 32768;
-          } else if (bits === 8) {
-            dst[i] = (mem[off] - 128) / 128;
-          }
+    if (numSamples <= 0) return null;
+    const buf = audioCtx.createBuffer(channels, numSamples, rate);
+    for (let ch = 0; ch < channels; ch++) {
+      const dst = buf.getChannelData(ch);
+      for (let i = 0; i < numSamples; i++) {
+        const off = ptr + (i * channels + ch) * bps;
+        if (bits === 16) {
+          const s = mem[off] | (mem[off + 1] << 8);
+          dst[i] = (s > 32767 ? s - 65536 : s) / 32768;
+        } else if (bits === 8) {
+          dst[i] = (mem[off] - 128) / 128;
         }
       }
-      ok = true;
-      return buf;
-    } finally {
-      _profileEvent('audio.decodePcm', profileStartedAt, { bytes: len | 0, samples: numSamples | 0, channels: channels | 0, bits: bits | 0, rate: rate | 0, ok });
     }
+    return buf;
   }
-  let _voices;
-  if (ctx.sharedAudio && ctx.sharedAudio.voices) {
-    _voices = ctx._voices = ctx.sharedAudio.voices;
-  } else {
-    _voices = ctx._voices = {
-      _next: 0x0B0001,
-      _map: {},
-      _ac: null,
-      _unlockInstalled: false,
-      _installUnlock() {
-        if (this._unlockInstalled || typeof window === 'undefined') return;
-        this._unlockInstalled = true;
-        const unlock = () => {
-          let ac = this._ac;
-          if (ac && ac.state === 'closed') {
-            this._ac = null;
-            if (ctx._audioCtx === ac) ctx._audioCtx = null;
-            ac = null;
-          }
-          if (!ac) ac = ctx._audioCtx;
-          if (ac && ac.state === 'closed') {
-            if (ctx._audioCtx === ac) ctx._audioCtx = null;
-            ac = null;
-          }
-          if (!ac) ac = this._ensureCtx(44100);
-          if (ac && ac.state === 'suspended') {
-            try { ac.resume(); } catch (_) {}
-          }
-        };
-        window.addEventListener('pointerdown', unlock, { passive: true });
-        window.addEventListener('keydown', unlock, { passive: true });
-        window.addEventListener('click', unlock, { passive: true });
-      },
-      _ensureCtx(rate) {
-        if (this._ac && this._ac.state === 'closed') this._ac = null;
-        if (ctx._audioCtx && ctx._audioCtx.state === 'closed') ctx._audioCtx = null;
-        if (this._ac) return this._ac;
-        if (ctx._audioCtx) {
-          this._ac = ctx._audioCtx;
-          this._installUnlock();
-          return this._ac;
+  const _voices = ctx._voices = {
+    _next: 0x0B0001,
+    _map: {},
+    _ac: null,
+    _unlockInstalled: false,
+    _installUnlock() {
+      if (this._unlockInstalled || typeof window === 'undefined') return;
+      this._unlockInstalled = true;
+      const unlock = () => {
+        const ac = this._ac || ctx._audioCtx || this._ensureCtx(44100);
+        if (ac && ac.state === 'suspended') {
+          try { ac.resume(); } catch (_) {}
         }
-        const AC = (typeof AudioContext !== 'undefined') ? AudioContext :
-                   (typeof webkitAudioContext !== 'undefined') ? webkitAudioContext : null;
-        if (!AC) return null;
-        try { this._ac = new AC({ sampleRate: rate }); }
-        catch (_) {
-          try { this._ac = new AC(); } catch (_) { this._ac = null; }
-        }
-        if (this._ac) ctx._audioCtx = this._ac;
+      };
+      window.addEventListener('pointerdown', unlock, { passive: true });
+      window.addEventListener('keydown', unlock, { passive: true });
+      window.addEventListener('click', unlock, { passive: true });
+    },
+    _ensureCtx(rate) {
+      if (this._ac) return this._ac;
+      if (ctx._audioCtx) {
+        this._ac = ctx._audioCtx;
         this._installUnlock();
         return this._ac;
-      },
-      open(rate, channels, bits) {
-        const id = this._next++;
-        const v = {
-          id, rate, channels, bits,
-          mode: null,
-          bytesWritten: 0,
-          nextTime: 0,
-          streamStartTime: null,
-          streamStartTimeMs: null,
-          nextDoneTimeMs: null,
-          sources: new Set(),
-          timers: new Set(),
-          gain: null,
-          pan: null,
-          freq: rate,
-          currentSrc: null,
-          playStart: 0,
-          lastDuration: 0,
-        };
-        const ac = this._ensureCtx(rate);
-        if (ac) {
-          v.gain = ac.createGain();
-          const _master = _getAudioMaster(ac);
-          try { v.pan = ac.createStereoPanner(); v.gain.connect(v.pan); v.pan.connect(_master); }
-          catch (_) { v.gain.connect(_master); }
-          v.nextTime = ac.currentTime;
-        }
-        this._map[id] = v;
-        return id;
-      },
-      writeStream(id, ptr, len) {
-        const profileStartedAt = _profileNow();
-        const v = this._map[id]; if (!v) return;
-        let scheduled = false;
-        try {
-          v.mode = 'stream';
-          v.bytesWritten += len;
-          const ac = this._ac;
-          if (!ac) {
-            const nowMs = _audioClockMs();
-            if (nowMs !== null && v.streamStartTimeMs === null) v.streamStartTimeMs = nowMs;
-            return;
-          }
-          try {
-            const mem = new Uint8Array(ctx.getMemory());
-            const buf = _decodePcm(ac, mem, ptr, len, v.channels, v.bits, v.rate);
-            if (!buf) return;
-            const src = ac.createBufferSource();
-            src.buffer = buf;
-            src.connect(v.gain || _getAudioMaster(ac));
-            const t = Math.max(ac.currentTime, v.nextTime);
-            src.onended = () => v.sources.delete(src);
-            src.start(t);
-            scheduled = true;
-            v.sources.add(src);
-            if (v.streamStartTime === null) v.streamStartTime = t;
-            v.nextTime = t + buf.duration;
-          } catch (_) {}
-        } finally {
-          _profileEvent('audio.writeStream', profileStartedAt, { id: id >>> 0, bytes: len | 0, scheduled });
-        }
-      },
-      playRing(id, ptr, len, startOff, loop) {
-        const v = this._map[id]; if (!v) return;
-        v.mode = 'snapshot';
-        const ac = this._ac; if (!ac) return;
-        try {
-          const mem = new Uint8Array(ctx.getMemory());
-          const buf = _decodePcm(ac, mem, ptr + (startOff | 0), Math.max(0, len - (startOff | 0)),
-                                 v.channels, v.bits, v.rate);
-          if (!buf) return;
-          if (v.currentSrc) { try { v.currentSrc.stop(); } catch (_) {} v.currentSrc = null; }
-          const src = ac.createBufferSource();
-          src.buffer = buf;
-          src.loop = !!loop;
-          if (v.freq && v.freq !== v.rate) src.playbackRate.value = v.freq / v.rate;
-          src.connect(v.gain || _getAudioMaster(ac));
-          v.playStart = ac.currentTime;
-          v.lastDuration = buf.duration;
-          src.start(v.playStart);
-          v.currentSrc = src;
-        } catch (_) {}
-      },
-      stop(id) {
-        const v = this._map[id]; if (!v) return;
+      }
+      const AC = (typeof AudioContext !== 'undefined') ? AudioContext :
+                 (typeof webkitAudioContext !== 'undefined') ? webkitAudioContext : null;
+      if (!AC) return null;
+      try { this._ac = new AC({ sampleRate: rate }); }
+      catch (_) {
+        try { this._ac = new AC(); } catch (_) { this._ac = null; }
+      }
+      if (this._ac) ctx._audioCtx = this._ac;
+      this._installUnlock();
+      return this._ac;
+    },
+    open(rate, channels, bits) {
+      const id = this._next++;
+      const v = { id, rate, channels, bits, bytesWritten: 0, nextTime: 0,
+                  gain: null, pan: null, freq: rate, currentSrc: null, playStart: 0, lastDuration: 0 };
+      const ac = this._ensureCtx(rate);
+      if (ac) {
+        v.gain = ac.createGain();
+        const _master = _getAudioMaster(ac);
+        try { v.pan = ac.createStereoPanner(); v.gain.connect(v.pan); v.pan.connect(_master); }
+        catch (_) { v.gain.connect(_master); }
+        v.nextTime = ac.currentTime;
+      }
+      this._map[id] = v;
+      return id;
+    },
+    writeStream(id, ptr, len) {
+      const v = this._map[id]; if (!v) return;
+      v.bytesWritten += len;
+      const ac = this._ac; if (!ac) return;
+      try {
+        const mem = new Uint8Array(ctx.getMemory());
+        const buf = _decodePcm(ac, mem, ptr, len, v.channels, v.bits, v.rate);
+        if (!buf) return;
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        src.connect(v.gain || _getAudioMaster(ac));
+        const t = Math.max(ac.currentTime, v.nextTime);
+        src.start(t);
+        v.nextTime = t + buf.duration;
+      } catch (_) {}
+    },
+    playRing(id, ptr, len, startOff, loop) {
+      const v = this._map[id]; if (!v) return;
+      const ac = this._ac; if (!ac) return;
+      try {
+        const mem = new Uint8Array(ctx.getMemory());
+        const buf = _decodePcm(ac, mem, ptr + (startOff | 0), Math.max(0, len - (startOff | 0)),
+                               v.channels, v.bits, v.rate);
+        if (!buf) return;
         if (v.currentSrc) { try { v.currentSrc.stop(); } catch (_) {} v.currentSrc = null; }
-        if (v.sources && v.sources.size) {
-          for (const src of Array.from(v.sources)) {
-            try { src.stop(0); } catch (_) {}
-          }
-          v.sources.clear();
-        }
-        if (v.timers && v.timers.size) {
-          for (const timer of Array.from(v.timers)) {
-            try { clearTimeout(timer); } catch (_) {}
-          }
-          v.timers.clear();
-        }
-        if (v.mode === 'stream') {
-          v.bytesWritten = 0;
-          v.streamStartTime = null;
-          v.streamStartTimeMs = null;
-          v.nextTime = this._ac ? this._ac.currentTime : 0;
-          v.nextDoneTimeMs = null;
-          if (_audioDoneState.waveDoneQueue && _audioDoneState.waveDoneQueue.length) {
-            _audioDoneState.waveDoneQueue = _audioDoneState.waveDoneQueue.filter(item => (item.handle >>> 0) !== (id >>> 0));
-          }
-        }
-      },
-      close(id) {
-        this.stop(id);
-        delete this._map[id];
-      },
-      getPos(id) {
-        const v = this._map[id]; if (!v) return 0;
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        src.loop = !!loop;
+        if (v.freq && v.freq !== v.rate) src.playbackRate.value = v.freq / v.rate;
+        src.connect(v.gain || _getAudioMaster(ac));
+        v.playStart = ac.currentTime;
+        v.lastDuration = buf.duration;
+        src.start(v.playStart);
+        v.currentSrc = src;
+      } catch (_) {}
+    },
+    stop(id) {
+      const v = this._map[id]; if (!v) return;
+      if (v.currentSrc) { try { v.currentSrc.stop(); } catch (_) {} v.currentSrc = null; }
+    },
+    close(id) {
+      this.stop(id);
+      delete this._map[id];
+    },
+    getPos(id) {
+      const v = this._map[id]; if (!v) return 0;
+      // For STREAM voices, return total bytes written (matches old waveOut behavior).
+      // For SNAPSHOT voices, derive cursor from elapsed audio time.
+      if (v.currentSrc && v.lastDuration > 0 && this._ac) {
+        const elapsed = this._ac.currentTime - v.playStart;
         const bytesPerSec = v.rate * v.channels * (v.bits / 8);
-        // For STREAM/waveOut voices, report bytes that have actually reached
-        // the AudioContext clock. If there is no browser audio clock (CLI PCM
-        // capture), fall back to submitted bytes so headless decode keeps moving.
-        if (v.mode === 'stream') {
-          if (!this._ac) {
-            const nowMs = _audioClockMs();
-            if (nowMs === null || v.streamStartTimeMs === null) return v.bytesWritten;
-            const elapsed = Math.max(0, (nowMs - v.streamStartTimeMs) / 1000);
-            const rateScale = v.freq && v.freq !== v.rate ? (v.freq / v.rate) : 1;
-            const played = Math.floor(elapsed * bytesPerSec * rateScale);
-            return Math.max(0, Math.min(v.bytesWritten, played));
-          }
-          if (v.streamStartTime === null) return v.bytesWritten;
-          const elapsed = Math.max(0, this._ac.currentTime - v.streamStartTime);
-          const rateScale = v.freq && v.freq !== v.rate ? (v.freq / v.rate) : 1;
-          const played = Math.floor(elapsed * bytesPerSec * rateScale);
-          return Math.max(0, Math.min(v.bytesWritten, played));
-        }
-        // For SNAPSHOT voices, derive cursor from elapsed audio time.
-        if (v.currentSrc && v.lastDuration > 0 && this._ac) {
-          const elapsed = this._ac.currentTime - v.playStart;
-          const cursor = (elapsed * bytesPerSec) | 0;
-          const total = (v.lastDuration * bytesPerSec) | 0;
-          return total > 0 ? (cursor % total) : 0;
-        }
-        return v.bytesWritten;
-      },
-      setGain(id, g) { const v = this._map[id]; if (v && v.gain) v.gain.gain.value = g; },
-      setPan(id, p)  { const v = this._map[id]; if (v && v.pan) v.pan.pan.value = p; },
-      setFreq(id, hz) {
-        const v = this._map[id]; if (!v) return;
-        v.freq = hz || v.rate;
-        if (v.currentSrc) { try { v.currentSrc.playbackRate.value = v.freq / v.rate; } catch (_) {} }
-      },
-    };
-    if (ctx.sharedAudio) ctx.sharedAudio.voices = _voices;
-  }
+        const cursor = (elapsed * bytesPerSec) | 0;
+        const total = (v.lastDuration * bytesPerSec) | 0;
+        return total > 0 ? (cursor % total) : 0;
+      }
+      return v.bytesWritten;
+    },
+    setGain(id, g) { const v = this._map[id]; if (v && v.gain) v.gain.gain.value = g; },
+    setPan(id, p)  { const v = this._map[id]; if (v && v.pan) v.pan.pan.value = p; },
+    setFreq(id, hz) {
+      const v = this._map[id]; if (!v) return;
+      v.freq = hz || v.rate;
+      if (v.currentSrc) { try { v.currentSrc.playbackRate.value = v.freq / v.rate; } catch (_) {} }
+    },
+  };
   _voices._installUnlock();
 
   // ---- MCI sequencer / MIDI bridge -------------------------------------
@@ -758,83 +522,21 @@ function createHostImports(ctx) {
     return { events, notes, tempos: tempoEvents, division, duration };
   };
 
-  const _mciNowMs = () => {
-    if (typeof ctx.mciClockMs === 'function') {
-      try {
-        const v = ctx.mciClockMs();
-        if (Number.isFinite(v)) return v;
-      } catch (_) {}
-    }
-    const ac = (ctx._voices && ctx._voices._ac) || ctx._audioCtx;
-    if (ac && Number.isFinite(ac.currentTime)) return ac.currentTime * 1000;
-    const audioMs = _audioClockMs();
-    if (Number.isFinite(audioMs)) return audioMs;
-    return _audioWallMs();
-  };
-
-  const _mciLengthMs = (dev) => {
-    const duration = (dev && dev.smf && Number.isFinite(dev.smf.duration)) ? dev.smf.duration : 0;
-    return Math.max(0, Math.round(duration * 1000));
-  };
-
-  const _mciStartPlaybackClock = (dev, firstStart = 0) => {
-    const now = _mciNowMs();
-    const lengthMs = _mciLengthMs(dev);
-    const startPositionMs = Math.min(lengthMs, Math.max(0, Math.round(firstStart * 1000)));
-    const runMs = Math.max(0, lengthMs - startPositionMs);
-    dev.playStartMs = now;
-    dev.playStartPositionMs = startPositionMs;
-    dev.playLengthMs = lengthMs;
-    dev.playRunMs = runMs;
-    dev.playEndMs = now + runMs + 100;
-    dev.playPositionMs = startPositionMs;
-  };
-
-  const _mciMarkPlaybackDone = (dev) => {
-    if (!dev) return;
-    if (dev.scheduler) { clearInterval(dev.scheduler); dev.scheduler = null; }
-    if (dev.timer) { clearTimeout(dev.timer); dev.timer = null; }
-    dev.playPositionMs = Math.max(dev.playPositionMs || 0, dev.playLengthMs || _mciLengthMs(dev));
-    dev.state = 'stopped';
-  };
-
-  const _mciRefreshPlaybackState = (dev) => {
-    if (!dev) return 0;
-    if (dev.state === 'playing') {
-      const now = _mciNowMs();
-      const start = Number.isFinite(dev.playStartMs) ? dev.playStartMs : now;
-      const startPosition = Number.isFinite(dev.playStartPositionMs) ? dev.playStartPositionMs : 0;
-      const lengthMs = Number.isFinite(dev.playLengthMs) ? dev.playLengthMs : _mciLengthMs(dev);
-      const elapsed = Math.max(0, Math.round(now - start));
-      dev.playPositionMs = lengthMs > 0 ? Math.min(lengthMs, startPosition + elapsed) : startPosition + elapsed;
-      const end = Number.isFinite(dev.playEndMs) ? dev.playEndMs : start + lengthMs;
-      if (now >= end) _mciMarkPlaybackDone(dev);
-    }
-    return Math.max(0, Math.round(dev.playPositionMs || 0));
-  };
-
   const _midiSchedule = (dev) => {
-    if (!dev || !dev.smf || !dev.smf.notes.length) {
-      _midiStop(dev);
-      return 0;
-    }
+    if (!dev || !dev.smf || !dev.smf.notes.length) return 0;
     const ac = ctx._voices._ensureCtx(44100);
-    if (!ac) {
-      _midiStop(dev);
-      return 0;
-    }
+    if (!ac) return 0;
     if (ac.state === 'suspended') {
       try { ac.resume(); } catch (_) {}
     }
     const tiny = _ensureTinySynth(ac);
-    const firstStart = ctx.trimMidiLeadIn && dev.smf.notes.length ? dev.smf.notes[0].start : 0;
     if (tiny && dev.smf.events && dev.smf.events.length) {
       _midiStop(dev);
       dev.state = 'playing';
       dev.nodes = [];
       dev.tinySynth = tiny;
       dev.midiCursor = 0;
-      _mciStartPlaybackClock(dev, firstStart);
+      const firstStart = ctx.trimMidiLeadIn && dev.smf.notes.length ? dev.smf.notes[0].start : 0;
       dev.midiBaseTime = ac.currentTime + 0.08 - firstStart;
       const pumpTiny = () => {
         if (!dev || dev.state !== 'playing') return;
@@ -857,20 +559,21 @@ function createHostImports(ctx) {
       dev.scheduler = setInterval(pumpTiny, 100);
       if (dev.timer) clearTimeout(dev.timer);
       dev.timer = setTimeout(() => {
-        _mciMarkPlaybackDone(dev);
-      }, Math.max(1, (dev.playRunMs || 0) + 100));
+        if (dev.scheduler) { clearInterval(dev.scheduler); dev.scheduler = null; }
+        if (dev.state === 'playing') dev.state = 'stopped';
+        dev.timer = null;
+      }, Math.max(1, (dev.smf.duration - firstStart) * 1000 + 100));
       return 0;
     }
     _midiStop(dev);
     dev.state = 'playing';
     dev.nodes = [];
     dev.midiCursor = 0;
-    _mciStartPlaybackClock(dev, firstStart);
     const master = ac.createGain();
-    dev.master = master;
     master.gain.value = _midiMasterGain;
     master.connect(_getAudioMaster(ac));
     dev.nodes.push(master);
+    const firstStart = ctx.trimMidiLeadIn && dev.smf.notes.length ? dev.smf.notes[0].start : 0;
     dev.midiBaseTime = ac.currentTime + 0.08 - firstStart;
     const scheduleOne = (n) => {
       const osc = ac.createOscillator();
@@ -915,8 +618,10 @@ function createHostImports(ctx) {
     dev.scheduler = setInterval(pump, 100);
     if (dev.timer) clearTimeout(dev.timer);
     dev.timer = setTimeout(() => {
-      _mciMarkPlaybackDone(dev);
-    }, Math.max(1, (dev.playRunMs || 0) + 100));
+      if (dev.scheduler) { clearInterval(dev.scheduler); dev.scheduler = null; }
+      if (dev.state === 'playing') dev.state = 'stopped';
+      dev.timer = null;
+    }, Math.max(1, dev.smf.duration * 1000 + 100));
     return 0;
   };
 
@@ -942,11 +647,6 @@ function createHostImports(ctx) {
     }
     dev.nodes = [];
     dev.state = 'stopped';
-    dev.playStartMs = 0;
-    dev.playStartPositionMs = 0;
-    dev.playEndMs = 0;
-    dev.playRunMs = 0;
-    dev.playPositionMs = 0;
   }
 
   const _midiOutGainValue = (volume) => {
@@ -978,15 +678,6 @@ function createHostImports(ctx) {
 
   const _midiOutResetDevice = (dev) => {
     if (!dev) return 5; // MMSYSERR_INVALHANDLE
-    if (dev.tinySynth) {
-      for (let ch = 0; ch < 16; ch++) {
-        try {
-          if (dev.tinySynth.allSoundOff) dev.tinySynth.allSoundOff(ch);
-          else dev.tinySynth.send([0xB0 | ch, 120, 0], 0);
-        } catch (_) {}
-      }
-      dev.tinySynth = null;
-    }
     for (const key of Array.from(dev.active.keys())) _midiOutStopNote(dev, key);
     if (dev.master) {
       try { dev.master.disconnect(); } catch (_) {}
@@ -1071,10 +762,9 @@ function createHostImports(ctx) {
           const dv = new DataView(ctx.getMemory());
           const item = dv.getUint32(paramsWa + 8, true);
           let ret = 0;
-          _mciRefreshPlaybackState(dev);
           if (item === 4) ret = dev.state === 'playing' ? 526 : 525; // MCI_STATUS_MODE
           else if (item === 1) ret = Math.max(0, Math.round(((dev.smf && dev.smf.duration) || 0) * 1000));
-          else if (item === 2) ret = _mciRefreshPlaybackState(dev);
+          else if (item === 2) ret = 0;
           else if (item === 3) ret = 1;
           dv.setUint32(paramsWa + 4, ret >>> 0, true);
         }
@@ -1113,12 +803,6 @@ function createHostImports(ctx) {
         state: 'stopped',
         nodes: [],
         timer: null,
-        playStartMs: 0,
-        playStartPositionMs: 0,
-        playEndMs: 0,
-        playLengthMs: 0,
-        playRunMs: 0,
-        playPositionMs: 0,
       };
       _mci.devices.set(id, dev);
       _mci.aliases.set(alias || String(id), id);
@@ -1146,9 +830,8 @@ function createHostImports(ctx) {
                    lower.includes('mode') ? 'mode' :
                    lower.includes('tracks') ? 'tracks' : '';
       let value = '';
-      _mciRefreshPlaybackState(dev);
       if (item === 'length') value = String(Math.max(0, Math.round(((dev.smf && dev.smf.duration) || 0) * 1000)));
-      else if (item === 'position') value = String(_mciRefreshPlaybackState(dev));
+      else if (item === 'position') value = '0';
       else if (item === 'mode') value = dev.state === 'playing' ? 'playing' : 'stopped';
       else if (item === 'tracks') value = '1';
       _writeStrA(retWa, retLen, value);
@@ -1183,58 +866,12 @@ function createHostImports(ctx) {
       state: 'stopped',
       nodes: [],
       timer: null,
-      playStartMs: 0,
-      playStartPositionMs: 0,
-      playEndMs: 0,
-      playLengthMs: 0,
-      playRunMs: 0,
-      playPositionMs: 0,
     };
     _mci.devices.set(id, dev);
     if (isMidi) {
       console.log(`[MCI] open sequencer id=${id} element="${element || ''}" notes=${dev.smf ? dev.smf.notes.length : 0}`);
     }
     return id;
-  };
-
-  ctx.stopAudio = () => {
-    for (const dev of Array.from(_mci.devices.values())) _midiStop(dev);
-    _mci.devices.clear();
-    if (_mci.aliases) _mci.aliases.clear();
-
-    for (const dev of Array.from(_midiOut.devices.values())) _midiOutResetDevice(dev);
-    _midiOut.devices.clear();
-
-    if (_voices && _voices._map) {
-      for (const id of Object.keys(_voices._map)) {
-        try { _voices.close(Number(id)); } catch (_) {}
-      }
-    }
-
-    if (ctx._tinySynth && ctx._tinySynth.synth) {
-      const synth = ctx._tinySynth.synth;
-      for (let ch = 0; ch < 16; ch++) {
-        try {
-          if (synth.allSoundOff) synth.allSoundOff(ch);
-          else if (synth.send) synth.send([0xB0 | ch, 120, 0], 0);
-        } catch (_) {}
-      }
-      try { if (synth.stopMIDI) synth.stopMIDI(); } catch (_) {}
-      ctx._tinySynth = null;
-    }
-
-    const ac = (_voices && _voices._ac) || ctx._audioCtx;
-    if (ac) {
-      try {
-        if (ac.close) ac.close();
-        else if (ac.suspend) ac.suspend();
-      } catch (_) {}
-      if (ac._wineMaster && ac._wineMaster.gain) {
-        try { ac._wineMaster.gain.value = 0; } catch (_) {}
-      }
-    }
-    if (_voices) _voices._ac = null;
-    ctx._audioCtx = null;
   };
 
   const _getDC = (hdc) => {
@@ -1253,17 +890,8 @@ function createHostImports(ctx) {
   };
 
   // Build CSS font string from LOGFONT-like properties
-  const _normalizeFontHeight = (height) => {
-    const h = Math.abs(height | 0) || 13;
-    // RichEdit can hand us sentinel-derived LOGFONT heights when upstream
-    // CHARFORMAT data is incomplete (WordPad hit -2184px from 32767 twips).
-    // Letting that through makes text metrics/page scroll ranges enormous.
-    if (h > 256) return 16;
-    return Math.max(8, h);
-  };
-
   const _buildCssFont = (height, weight, italic, face) => {
-    const sz = _normalizeFontHeight(height);
+    const sz = Math.max(8, Math.abs(height) || 13);
     const parts = [];
     if (italic) parts.push('italic');
     if (weight >= 700) parts.push('bold');
@@ -1281,78 +909,11 @@ function createHostImports(ctx) {
     return parts.join(' ');
   };
 
-  const _setNearestCanvasContext = (ctx2d) => {
-    if (ctx2d && 'imageSmoothingEnabled' in ctx2d) ctx2d.imageSmoothingEnabled = false;
-    return ctx2d;
-  };
-  const _prepareNearestCanvas = (canvas) => {
-    if (!canvas || !canvas.getContext || canvas._nearestCanvasWrapped) return canvas;
-    const origGetContext = canvas.getContext.bind(canvas);
-    canvas.getContext = (type, ...rest) => {
-      const ctx2d = origGetContext(type, ...rest);
-      return type === '2d' ? _setNearestCanvasContext(ctx2d) : ctx2d;
-    };
-    canvas._nearestCanvasWrapped = true;
-    return canvas;
-  };
-
   // Create an offscreen canvas (works in browser and Node with skia-canvas)
   const _createOffscreen = (w, h) => {
-    if (typeof OffscreenCanvas !== 'undefined') return _prepareNearestCanvas(new OffscreenCanvas(w, h));
-    try { const { Canvas } = require('skia-canvas'); return _prepareNearestCanvas(new Canvas(w, h)); }
+    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+    try { const { Canvas } = require('skia-canvas'); return new Canvas(w, h); }
     catch (e) { return null; }
-  };
-  const _drawImageNearest = (ctx2d, ...args) => {
-    const prev = ctx2d.imageSmoothingEnabled;
-    try {
-      _setNearestCanvasContext(ctx2d);
-      return ctx2d.drawImage(...args);
-    } finally {
-      ctx2d.imageSmoothingEnabled = prev;
-    }
-  };
-  const _getScreenDcTarget = () => {
-    const r = ctx.renderer;
-    const w = Math.max(1, (r && r.canvas && r.canvas.width) || 640);
-    const h = Math.max(1, (r && r.canvas && r.canvas.height) || 480);
-    if (!_screenCanvasState.canvas || _screenCanvasState.w !== w || _screenCanvasState.h !== h) {
-      const canvas = _createOffscreen(w, h);
-      if (!canvas) return null;
-      const c = canvas.getContext('2d');
-      const base = (r && r.colors && r.colors.desktop) || '#008080';
-      const colors = [base, '#007878', '#008c8c', '#006c6c', '#149494'];
-      c.fillStyle = base;
-      c.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 32) {
-        for (let x = 0; x < w; x += 32) {
-          c.fillStyle = colors[(((x / 32) | 0) + ((y / 32) | 0)) % colors.length];
-          c.fillRect(x, y, 32, 32);
-        }
-      }
-      _screenCanvasState.canvas = canvas;
-      _screenCanvasState.ctx = c;
-      _screenCanvasState.w = w;
-      _screenCanvasState.h = h;
-    }
-    return {
-      ctx: _screenCanvasState.ctx,
-      ox: 0,
-      oy: 0,
-      hwnd: 0,
-      canvas: _screenCanvasState.canvas,
-      opaque: true,
-    };
-  };
-  const _initOpaqueBlack = (canvas, w, h) => {
-    if (!canvas) return;
-    const c = canvas.getContext('2d');
-    c.fillStyle = '#000000';
-    c.fillRect(0, 0, w, h);
-  };
-  const _opaqueBlackPixels = (w, h) => {
-    const pixels = new Uint8Array(w * h * 4);
-    for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
-    return pixels;
   };
 
   // --- DDraw surface DC ↔ canvas routing ---
@@ -1363,103 +924,8 @@ function createHostImports(ctx) {
   // freely, then commit back to the DIB at ReleaseDC (canvas→DIB).
   const DX_OBJECTS_WA = 0x07FF0000;
   const DX_ENTRY_SIZE = 32;
-  const _surfaceCanvases = new Map(); // slot -> { canvas, w, h, ctx2d, dirty... }
-  const SURFACE_DIRTY_RECT_LIMIT = 64;
+  const _surfaceCanvases = new Map(); // slot → { canvas, w, h, ctx2d }
   const _dxPresentedSignatures = new Map();
-  const _cursorCssCache = new Map();
-  const _readRsrcBytes = (typeId, nameId) => {
-    const we = ctx.exports || (ctx.renderer && ctx.renderer.wasm && ctx.renderer.wasm.exports);
-    if (!we || !we.rsrc_find_data_wa || !we.rsrc_last_size) return null;
-    const ptr = we.rsrc_find_data_wa(typeId >>> 0, nameId >>> 0);
-    if (!ptr) return null;
-    const size = we.rsrc_last_size() >>> 0;
-    if (!size) return null;
-    return new Uint8Array(ctx.getMemory(), ptr, size).slice();
-  };
-  const _bytesToBase64 = (bytes) => {
-    let s = '';
-    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-    if (typeof btoa === 'function') return btoa(s);
-    if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
-    return null;
-  };
-  const _decodeCursorResource = (resourceId) => {
-    const group = _readRsrcBytes(12, resourceId);
-    if (!group || group.length < 6) return null;
-    const r16 = (buf, o) => buf[o] | (buf[o + 1] << 8);
-    const r32 = (buf, o) => (buf[o] | (buf[o + 1] << 8) | (buf[o + 2] << 16) | (buf[o + 3] << 24)) >>> 0;
-    const count = r16(group, 4);
-    let best = -1;
-    let bestScore = -1;
-    for (let i = 0; i < count; i++) {
-      const o = 6 + i * 14;
-      if (o + 14 > group.length) break;
-      const w = group[o] || 256;
-      const h = group[o + 1] || 256;
-      const bytes = r32(group, o + 8);
-      const score = (w <= 32 ? 1000 + w : 512 - w) * 1000 + (h <= 32 ? h : 0) * 10 + Math.min(bytes, 999);
-      if (score > bestScore) { bestScore = score; best = o; }
-    }
-    if (best < 0) return null;
-    let hotX = r16(group, best + 4);
-    let hotY = r16(group, best + 6);
-    let width = group[best] || 256;
-    let height = group[best + 1] || 256;
-    const colorCount = group[best + 2];
-    const imageId = r16(group, best + 12);
-    const image = _readRsrcBytes(1, imageId);
-    if (!image || !image.length) return null;
-    const cursorImage = (() => {
-      if (image.length < 16) return image;
-      const idv = new DataView(image.buffer, image.byteOffset, image.byteLength);
-      const at0 = idv.getUint32(0, true);
-      const at4 = idv.getUint32(4, true);
-      const isDibHeader = v => v === 12 || v === 40 || v === 52 || v === 56 || v === 108 || v === 124;
-      if (isDibHeader(at4) && !isDibHeader(at0)) {
-        hotX = idv.getUint16(0, true);
-        hotY = idv.getUint16(2, true);
-        return image.slice(4);
-      }
-      return image;
-    })();
-    if (cursorImage.length >= 16) {
-      const cdv = new DataView(cursorImage.buffer, cursorImage.byteOffset, cursorImage.byteLength);
-      const biSize = cdv.getUint32(0, true);
-      if (biSize === 12) {
-        width = cdv.getUint16(4, true);
-        height = cdv.getUint16(6, true) >>> 1;
-      } else if (biSize >= 40) {
-        width = cdv.getInt32(4, true);
-        height = Math.abs(cdv.getInt32(8, true)) >>> 1;
-      }
-    }
-    const cur = new Uint8Array(22 + cursorImage.length);
-    const dv = new DataView(cur.buffer);
-    dv.setUint16(0, 0, true);              // ICONDIR.idReserved
-    dv.setUint16(2, 2, true);              // ICONDIR.idType = cursor
-    dv.setUint16(4, 1, true);              // ICONDIR.idCount
-    cur[6] = width === 256 ? 0 : width;    // ICONDIRENTRY.bWidth
-    cur[7] = height === 256 ? 0 : height;  // ICONDIRENTRY.bHeight
-    cur[8] = colorCount;
-    cur[9] = 0;
-    dv.setUint16(10, hotX, true);          // cursor hotspot x
-    dv.setUint16(12, hotY, true);          // cursor hotspot y
-    dv.setUint32(14, cursorImage.length, true);  // bytes in RT_CURSOR image
-    dv.setUint32(18, 22, true);            // image offset
-    cur.set(cursorImage, 22);
-    const b64 = _bytesToBase64(cur);
-    if (!b64) return null;
-    const dataUrl = `data:image/x-icon;base64,${b64}`;
-    return { dataUrl, hotX, hotY };
-  };
-  const _cursorCssForHandle = (hcur) => {
-    const id = hcur & 0xFFFF;
-    if (_cursorCssCache.has(id)) return _cursorCssCache.get(id);
-    const cur = _decodeCursorResource(id);
-    const css = cur ? `url(${cur.dataUrl}) ${cur.hotX} ${cur.hotY}, default` : null;
-    _cursorCssCache.set(id, css);
-    return css;
-  };
   const _isSurfaceDC = (hdc) => hdc >= 0x200000 && hdc < 0x300000;
   const _surfaceSlotFromHDC = (hdc) => hdc - 0x200000;
 
@@ -1488,88 +954,10 @@ function createHostImports(ctx) {
     if (!cached || cached.w !== info.w || cached.h !== info.h) {
       const canvas = _createOffscreen(info.w, info.h);
       if (!canvas) return null;
-      cached = {
-        canvas,
-        w: info.w,
-        h: info.h,
-        ctx2d: canvas.getContext('2d'),
-        dirty: false,
-        dirtyFull: false,
-        dirtyRects: [],
-      };
+      cached = { canvas, w: info.w, h: info.h, ctx2d: canvas.getContext('2d') };
       _surfaceCanvases.set(slot, cached);
     }
-    cached.info = info;
-    return cached;
-  };
-
-  const _clearSurfaceCanvasDirty = (sc) => {
-    if (!sc) return;
-    sc.dirty = false;
-    sc.dirtyFull = false;
-    sc.dirtyRects = [];
-  };
-
-  const _markSurfaceSlotDirty = (slot, rect) => {
-    const sc = _getSurfaceCanvas(slot);
-    if (!sc) return;
-    sc.dirty = true;
-    if (!rect) {
-      sc.dirtyFull = true;
-      sc.dirtyRects = [];
-      return;
-    }
-    let x = Math.floor(Number(rect.x) || 0);
-    let y = Math.floor(Number(rect.y) || 0);
-    let w = Math.ceil(Number(rect.w) || 0);
-    let h = Math.ceil(Number(rect.h) || 0);
-    if (x < 0) { w += x; x = 0; }
-    if (y < 0) { h += y; y = 0; }
-    if (x + w > sc.w) w = sc.w - x;
-    if (y + h > sc.h) h = sc.h - y;
-    if (w <= 0 || h <= 0) return;
-    if (x === 0 && y === 0 && w === sc.w && h === sc.h) {
-      sc.dirtyFull = true;
-      sc.dirtyRects = [];
-      return;
-    }
-    if (sc.dirtyFull) return;
-    sc.dirtyRects.push({ x, y, w, h });
-    if (sc.dirtyRects.length > SURFACE_DIRTY_RECT_LIMIT) {
-      sc.dirtyFull = true;
-      sc.dirtyRects = [];
-    }
-  };
-
-  const _resolveDirtyRect = (target, dirtyRect) => {
-    let rect = dirtyRect;
-    if (typeof rect === 'function') {
-      try { rect = rect(target); } catch (_) { rect = null; }
-    }
-    return rect || null;
-  };
-
-  const _markDrawTargetDirty = (target, dirtyRect) => {
-    if (!target) return;
-    const rect = _resolveDirtyRect(target, dirtyRect);
-    if (target.surfaceSlot !== undefined) {
-      if (rect) {
-        _markSurfaceSlotDirty(target.surfaceSlot, {
-          x: (target.ox | 0) + (rect.x | 0),
-          y: (target.oy | 0) + (rect.y | 0),
-          w: rect.w | 0,
-          h: rect.h | 0,
-        });
-      } else {
-        _markSurfaceSlotDirty(target.surfaceSlot, null);
-      }
-    }
-    if (target.selectedBitmap) {
-      const bmp = _gdiObjects[target.selectedBitmap];
-      if (bmp && bmp.dibSection) {
-        _syncCanvasToDibSection(bmp, target, rect);
-      }
-    }
+    return { ...cached, info };
   };
 
   // Copy DIB pixels → canvas (RGBA). Handles 16bpp (RGB565) and 32bpp (XRGB).
@@ -1626,7 +1014,6 @@ function createHostImports(ctx) {
       for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
     }
     sc.ctx2d.putImageData(img, 0, 0);
-    _clearSurfaceCanvasDirty(sc);
   };
 
   const _getPrimaryPalWa = () => {
@@ -1635,81 +1022,15 @@ function createHostImports(ctx) {
     return 0;
   };
 
-  const _dxSurfaceContentScore = (surface) => {
-    if (!surface || !surface.dibWa || !surface.w || !surface.h || !surface.pitch) {
-      return { colors: 0, nonZero: 0, total: 0 };
-    }
-    const colors = new Set();
-    let nonZero = 0;
-    let total = 0;
+  const _firstNonZeroByte = (wa, len) => {
+    if (!wa || len <= 0) return -1;
     try {
-      const mem = new Uint8Array(ctx.getMemory());
-      const palWa = surface.bpp === 8 ? _getPrimaryPalWa() : 0;
-      const step = Math.max(1, Math.ceil(Math.sqrt((surface.w * surface.h) / 2048)));
-      for (let y = 0; y < surface.h; y += step) {
-        const srcRow = surface.dibWa + y * surface.pitch;
-        for (let x = 0; x < surface.w; x += step) {
-          let key = 0;
-          if (surface.bpp === 8) {
-            const idx = mem[srcRow + x] || 0;
-            if (palWa) {
-              const pi = palWa + idx * 4;
-              key = ((mem[pi] || 0) << 16) | ((mem[pi + 1] || 0) << 8) | (mem[pi + 2] || 0);
-            } else {
-              key = idx;
-            }
-          } else if (surface.bpp === 16) {
-            key = (mem[srcRow + x * 2] || 0) | ((mem[srcRow + x * 2 + 1] || 0) << 8);
-          } else if (surface.bpp === 24) {
-            const pi = srcRow + x * 3;
-            key = ((mem[pi + 2] || 0) << 16) | ((mem[pi + 1] || 0) << 8) | (mem[pi] || 0);
-          } else if (surface.bpp === 32) {
-            const pi = srcRow + x * 4;
-            key = ((mem[pi + 2] || 0) << 16) | ((mem[pi + 1] || 0) << 8) | (mem[pi] || 0);
-          }
-          colors.add(key >>> 0);
-          if (key !== 0) nonZero++;
-          total++;
-        }
+      const mem = new Uint8Array(ctx.getMemory(), wa, len);
+      for (let i = 0; i < mem.length; i++) {
+        if (mem[i] !== 0) return i;
       }
     } catch (_) {}
-    return { colors: colors.size, nonZero, total };
-  };
-
-  const _chooseDxPresentationSurface = (primary, offscreen) => {
-    const scored = (surface) => ({ surface, score: _dxSurfaceContentScore(surface) });
-    const useful = (item) => item && item.score.nonZero > 0;
-    const bestByDiversity = (items) => items
-      .filter(useful)
-      .sort((a, b) =>
-        (b.score.colors - a.score.colors) ||
-        (b.score.nonZero - a.score.nonZero))[0] || null;
-
-    const primaryCandidates = primary.map(scored);
-    const offscreenCandidates = offscreen
-      .filter(s => s.w >= 320 && s.h >= 200)
-      .map(scored);
-    const bestPrimary = bestByDiversity(primaryCandidates);
-    const bestOffscreen = bestByDiversity(offscreenCandidates);
-
-    if (!bestPrimary) {
-      for (const p of primary) {
-        const matching = bestByDiversity(offscreenCandidates.filter(item =>
-          item.surface.w === p.w &&
-          item.surface.h === p.h &&
-          item.surface.bpp === p.bpp));
-        if (matching) return matching.surface;
-      }
-      return bestOffscreen ? bestOffscreen.surface : null;
-    }
-
-    if (bestOffscreen &&
-        bestOffscreen.score.colors >= 16 &&
-        bestOffscreen.score.colors >= Math.max(bestPrimary.score.colors + 8, bestPrimary.score.colors * 4)) {
-      return bestOffscreen.surface;
-    }
-
-    return bestPrimary.surface;
+    return -1;
   };
 
   const _surfacePresentSignature = (surface) => {
@@ -1809,9 +1130,7 @@ function createHostImports(ctx) {
 
     const mem = ctx.getMemory();
     const dv = new DataView(mem);
-    // Keep this separate from PAINT_SCRATCH (0xAD40), which WAT window
-    // paint/update helpers reuse while DirectDraw frames are being presented.
-    const bmiWa = 0x00011140;
+    const bmiWa = 0x0000AD40;
     const palWa = _getPrimaryPalWa();
     const bmiLen = 40 + (surface.bpp <= 8 ? 1024 : 12);
     new Uint8Array(mem, bmiWa, bmiLen).fill(0);
@@ -1861,7 +1180,6 @@ function createHostImports(ctx) {
     }
 
     const presentIfChanged = (surface) => {
-      if (!surface) return 0;
       const sig = _surfacePresentSignature(surface);
       if (!force && _dxPresentedSignatures.get(surface.slot) === sig) return 0;
       const r = _presentDxSurfaceToMainWindow(surface);
@@ -1869,110 +1187,96 @@ function createHostImports(ctx) {
       return r;
     };
 
-    return presentIfChanged(_chooseDxPresentationSurface(primary, offscreen));
+    const visiblePrimary = primary.find(p => _firstNonZeroByte(p.dibWa, p.bytes) >= 0);
+    if (visiblePrimary) return presentIfChanged(visiblePrimary);
+
+    for (const p of primary) {
+      const candidate = offscreen.find(s =>
+        s.w === p.w &&
+        s.h === p.h &&
+        s.bpp === p.bpp &&
+        _firstNonZeroByte(s.dibWa, s.bytes) >= 0);
+      if (candidate) return presentIfChanged(candidate);
+    }
+
+    const fallback = offscreen.find(s =>
+      s.w >= 320 &&
+      s.h >= 200 &&
+      _firstNonZeroByte(s.dibWa, s.bytes) >= 0);
+    if (fallback) return presentIfChanged(fallback);
+
+    return 0;
   };
 
   // Nearest-palette-match: keyed by palette WA. Maps 24-bit RGB → index.
   // Cached so a StretchBlt of a bitmap doesn't recompute the same colors.
   const _palMatchCache = new Map();
-  const _paletteSignature = (mem, palWa) => {
-    const pal = new Uint8Array(mem, palWa, 1024);
-    let h = 2166136261 >>> 0;
-    for (let i = 0; i < 1024; i += 4) {
-      h ^= pal[i];
-      h = Math.imul(h, 16777619) >>> 0;
-      h ^= pal[i + 1];
-      h = Math.imul(h, 16777619) >>> 0;
-      h ^= pal[i + 2];
-      h = Math.imul(h, 16777619) >>> 0;
-    }
-    return h >>> 0;
-  };
-  const _palMatcher = (palWa) => {
-    const mem = ctx.getMemory();
-    const sig = _paletteSignature(mem, palWa);
+  const _nearestPalIdx = (palWa, r, g, b) => {
     let c = _palMatchCache.get(palWa);
-    if (!c || c.sig !== sig) {
-      c = { sig, map: new Map(), pal: new Uint8Array(mem, palWa, 1024).slice() };
+    if (!c) {
+      const mem = ctx.getMemory();
+      c = { map: new Map(), pal: new Uint8Array(mem, palWa, 1024).slice() };
       _palMatchCache.set(palWa, c);
     }
-    return (r, g, b) => {
-      const key = (r << 16) | (g << 8) | b;
-      const hit = c.map.get(key);
-      if (hit !== undefined) return hit;
-      let best = 0, bestD = Infinity;
-      const pal = c.pal;
-      for (let i = 0; i < 256; i++) {
-        const pi = i * 4;
-        const dr = r - pal[pi], dg = g - pal[pi + 1], db = b - pal[pi + 2];
-        const d = dr * dr + dg * dg + db * db;
-        if (d < bestD) { bestD = d; best = i; if (d === 0) break; }
-      }
-      c.map.set(key, best);
-      return best;
-    };
+    const key = (r << 16) | (g << 8) | b;
+    const hit = c.map.get(key);
+    if (hit !== undefined) return hit;
+    let best = 0, bestD = Infinity;
+    const pal = c.pal;
+    for (let i = 0; i < 256; i++) {
+      const pi = i * 4;
+      const dr = r - pal[pi], dg = g - pal[pi + 1], db = b - pal[pi + 2];
+      const d = dr * dr + dg * dg + db * db;
+      if (d < bestD) { bestD = d; best = i; if (d === 0) break; }
+    }
+    c.map.set(key, best);
+    return best;
   };
 
   // Copy canvas (RGBA) → DIB in surface's native bpp. Mirrors _dibToSurfaceCanvas.
   const _surfaceCanvasToDib = (slot) => {
     const sc = _getSurfaceCanvas(slot);
     if (!sc || !sc.info.dibWa) return;
-    if (!sc.dirty) return;
     const { w, h, bpp, pitch, dibWa } = sc.info;
     const mem = ctx.getMemory();
     const dib = new Uint8Array(mem, dibWa, pitch * h);
-    const rects = sc.dirtyFull || !sc.dirtyRects.length
-      ? [{ x: 0, y: 0, w, h }]
-      : sc.dirtyRects;
-    const palWa = bpp === 8 ? _getPrimaryPalWa() : 0;
-    const matchPal = palWa ? _palMatcher(palWa) : null;
-    for (const r of rects) {
-      const rx = r.x | 0;
-      const ry = r.y | 0;
-      const rw = Math.min(r.w | 0, w - rx);
-      const rh = Math.min(r.h | 0, h - ry);
-      if (rw <= 0 || rh <= 0) continue;
-      const img = sc.ctx2d.getImageData(rx, ry, rw, rh);
-      const rgba = img.data;
-      if (bpp === 32) {
-        for (let yy = 0; yy < rh; yy++) {
-          const dibRow = (ry + yy) * pitch + rx * 4;
-          const rgbaRow = yy * rw * 4;
-          for (let xx = 0; xx < rw; xx++) {
-            const di = dibRow + xx * 4, si = rgbaRow + xx * 4;
-            dib[di]     = rgba[si + 2];
-            dib[di + 1] = rgba[si + 1];
-            dib[di + 2] = rgba[si];
-            dib[di + 3] = 0;
-          }
+    const img = sc.ctx2d.getImageData(0, 0, w, h);
+    const rgba = img.data;
+    if (bpp === 32) {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const di = y * pitch + x * 4, si = (y * w + x) * 4;
+          dib[di]     = rgba[si + 2];
+          dib[di + 1] = rgba[si + 1];
+          dib[di + 2] = rgba[si];
+          dib[di + 3] = 0;
         }
-      } else if (bpp === 16) {
-        for (let yy = 0; yy < rh; yy++) {
-          const dibRow = (ry + yy) * pitch + rx * 2;
-          const rgbaRow = yy * rw * 4;
-          for (let xx = 0; xx < rw; xx++) {
-            const di = dibRow + xx * 2, si = rgbaRow + xx * 4;
-            const r5 = (rgba[si] * 31 / 255 + 0.5) | 0;
-            const g6 = (rgba[si + 1] * 63 / 255 + 0.5) | 0;
-            const b5 = (rgba[si + 2] * 31 / 255 + 0.5) | 0;
-            const px = (r5 << 11) | (g6 << 5) | b5;
-            dib[di] = px & 0xFF;
-            dib[di + 1] = (px >> 8) & 0xFF;
-          }
+      }
+    } else if (bpp === 16) {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const di = y * pitch + x * 2, si = (y * w + x) * 4;
+          const r5 = (rgba[si] * 31 / 255 + 0.5) | 0;
+          const g6 = (rgba[si + 1] * 63 / 255 + 0.5) | 0;
+          const b5 = (rgba[si + 2] * 31 / 255 + 0.5) | 0;
+          const px = (r5 << 11) | (g6 << 5) | b5;
+          dib[di] = px & 0xFF;
+          dib[di + 1] = (px >> 8) & 0xFF;
         }
-      } else if (bpp === 8 && matchPal) {
-        for (let yy = 0; yy < rh; yy++) {
-          const dibRow = (ry + yy) * pitch + rx;
-          const rgbaRow = yy * rw * 4;
-          for (let xx = 0; xx < rw; xx++) {
-            const si = rgbaRow + xx * 4;
-            dib[dibRow + xx] = matchPal(rgba[si], rgba[si + 1], rgba[si + 2]);
+      }
+    }
+    else if (bpp === 8) {
+      const palWa = _getPrimaryPalWa();
+      if (palWa) {
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const si = (y * w + x) * 4;
+            dib[y * pitch + x] = _nearestPalIdx(palWa, rgba[si], rgba[si + 1], rgba[si + 2]);
           }
         }
       }
-      // No palette yet for 8bpp, or 4bpp/1bpp: drop write-back.
+      // No palette yet → can't encode, drop write-back.
     }
-    _clearSurfaceCanvasDirty(sc);
     // 4bpp/1bpp: silent drop.
   };
 
@@ -1992,35 +1296,6 @@ function createHostImports(ctx) {
     return hwnd;
   };
 
-  const _usesOwnWindowSurface = (hwnd) => {
-    const r = ctx.renderer;
-    const win = r && r.windows[hwnd];
-    if (!win) return false;
-    if (r && typeof r._usesOwnWindowSurface === 'function') return r._usesOwnWindowSurface(win);
-    return !!(win.isChild && win.isDialog);
-  };
-
-  const _resolveDrawSurfaceHwnd = (hwnd) => {
-    const r = ctx.renderer;
-    if (!r) return hwnd;
-    const we = ctx.exports || (r.wasm && r.wasm.exports);
-    let cur = hwnd >>> 0;
-    for (let guard = 0; cur && guard < 64; guard++) {
-      const win = r.windows[cur];
-      if (win) {
-        if (_usesOwnWindowSurface(cur) || !win.isChild) return cur;
-        cur = win.parentHwnd >>> 0;
-        continue;
-      }
-      if (!we || !we.wnd_get_parent) break;
-      let parent = 0;
-      try { parent = we.wnd_get_parent(cur) >>> 0; } catch (_) { parent = 0; }
-      if (!parent || parent === cur) break;
-      cur = parent;
-    }
-    return _resolveTopHwnd(hwnd);
-  };
-
   // Get the canvas context + origin for a given DC handle.
   // Dual-path: _dcTable records (Phase B) take precedence; otherwise fall
   // through to the legacy hwnd+0x40000 / hwnd+0xC0000 decoder. Step 1 wires
@@ -2029,22 +1304,6 @@ function createHostImports(ctx) {
   const _getDrawTarget = (hdc, hwnd) => {
     const rec = _dcTable.get(hdc);
     if (rec) return _resolveDcRecord(rec, hdc, hwnd);
-    // Some Win98-era MFC games keep a CDC wrapper around and later reach GDI
-    // with CDC::m_hDC already NULL. Native GDI would reject the call, but the
-    // intended coordinates are still client-relative; without this the host
-    // reports success and drops the frame. Route that legacy null DC to the
-    // current main window's client surface so direct-draw tick paths remain
-    // visible.
-    if (hdc === 0 && ctx.renderer) {
-      const we = ctx.exports || (ctx.renderer.wasm && ctx.renderer.wasm.exports);
-      let main = 0;
-      try { main = we && we.get_main_hwnd ? (we.get_main_hwnd() >>> 0) : 0; } catch (_) {}
-      if (main) {
-        return _resolveDcRecord(Object.assign(_defaultDcState(), {
-          kind: 'window', hwnd: main, ox: 0, oy: 0,
-        }), hdc, hwnd);
-      }
-    }
     return _legacyGetDrawTarget(hdc, hwnd);
   };
 
@@ -2055,7 +1314,7 @@ function createHostImports(ctx) {
     if (rec.kind === 'surface') {
       const sc = _getSurfaceCanvas(rec.surfaceSlot);
       if (!sc) return null;
-      return { ctx: sc.ctx2d, ox: 0, oy: 0, hwnd: 0, canvas: sc.canvas, surfaceSlot: rec.surfaceSlot };
+      return { ctx: sc.ctx2d, ox: 0, oy: 0, hwnd: 0, canvas: sc.canvas };
     }
     if (rec.kind === 'mem') {
       const bmpH = rec.selectedBitmap;
@@ -2067,27 +1326,19 @@ function createHostImports(ctx) {
           return { ctx: bmp.canvas.getContext('2d'),
                    ox: (rec.vpOrgX | 0) - (rec.winOrgX | 0),
                    oy: (rec.vpOrgY | 0) - (rec.winOrgY | 0),
-                   canvas: bmp.canvas,
-                   selectedBitmap: bmpH,
-                   opaque: !!bmp._opaque };
+                   canvas: bmp.canvas };
         }
       }
       return null;
     }
-    if (rec.kind === 'screen') {
-      return _getScreenDcTarget();
-    }
-    // window / whole / screen — top-level back-canvas by default. Child
-    // dialogs keep a separate surface so tab/page content does not erase
-    // pixels owned by the parent dialog.
+    // window / whole / screen — back-canvas of top-level hwnd.
     if (!ctx.renderer) return null;
     const acd = ctx.renderer._activeChildDraw;
     if (acd && rec.hwnd === acd.hwnd) {
       return { ctx: acd.ctx, ox: acd.ox, oy: acd.oy, hwnd: acd.hwnd, canvas: acd.canvas };
     }
-    const ownSurface = _usesOwnWindowSurface(rec.hwnd);
-    const targetHwnd = ownSurface ? rec.hwnd : _resolveDrawSurfaceHwnd(rec.hwnd);
-    const wc = ctx.renderer.getWindowCanvas(targetHwnd);
+    const topHwnd = _resolveTopHwnd(rec.hwnd);
+    const wc = ctx.renderer.getWindowCanvas(topHwnd);
     if (!wc) return null;
     const win = ctx.renderer.windows[rec.hwnd];
     if (win) win.clientPainted = true;
@@ -2096,29 +1347,13 @@ function createHostImports(ctx) {
     const we = ctx.exports || (ctx.renderer.wasm && ctx.renderer.wasm.exports);
     if (we && we.wnd_window_screen_x && we.wnd_window_screen_y) {
       try {
-        if (ownSurface) {
-          ox = 0;
-          oy = 0;
-          if (rec.kind === 'window' && we.wnd_client_screen_x && we.wnd_client_screen_y) {
-            ox = (we.wnd_client_screen_x(rec.hwnd) | 0) - (we.wnd_window_screen_x(rec.hwnd) | 0);
-            oy = (we.wnd_client_screen_y(rec.hwnd) | 0) - (we.wnd_window_screen_y(rec.hwnd) | 0);
-          }
-        } else {
-          ox = (we.wnd_window_screen_x(rec.hwnd) | 0) - (we.wnd_window_screen_x(targetHwnd) | 0);
-          oy = (we.wnd_window_screen_y(rec.hwnd) | 0) - (we.wnd_window_screen_y(targetHwnd) | 0);
-          if (rec.kind === 'window' && we.wnd_client_screen_x && we.wnd_client_screen_y) {
-            ox = (we.wnd_client_screen_x(rec.hwnd) | 0) - (we.wnd_window_screen_x(targetHwnd) | 0);
-            oy = (we.wnd_client_screen_y(rec.hwnd) | 0) - (we.wnd_window_screen_y(targetHwnd) | 0);
-          }
+        ox = (we.wnd_window_screen_x(rec.hwnd) | 0) - (we.wnd_window_screen_x(topHwnd) | 0);
+        oy = (we.wnd_window_screen_y(rec.hwnd) | 0) - (we.wnd_window_screen_y(topHwnd) | 0);
+        if (rec.kind === 'window' && we.wnd_client_screen_x && we.wnd_client_screen_y) {
+          ox = (we.wnd_client_screen_x(rec.hwnd) | 0) - (we.wnd_window_screen_x(topHwnd) | 0);
+          oy = (we.wnd_client_screen_y(rec.hwnd) | 0) - (we.wnd_window_screen_y(topHwnd) | 0);
         }
       } catch (_) {}
-    } else if (ownSurface) {
-      ox = 0;
-      oy = 0;
-      if (rec.kind === 'window' && win && win.clientRect) {
-        ox = win.clientRect.x - win.x;
-        oy = win.clientRect.y - win.y;
-      }
     }
     ox += (rec.vpOrgX | 0) - (rec.winOrgX | 0);
     oy += (rec.vpOrgY | 0) - (rec.winOrgY | 0);
@@ -2136,7 +1371,7 @@ function createHostImports(ctx) {
         return null;
       }
       if (_trace.has('dc')) console.log(`[dc] hdc=${_hex(hdc)} SURFACE_DC slot=${sc.info.slot} ${sc.w}x${sc.h} bpp=${sc.info.bpp}`);
-      return { ctx: sc.ctx2d, ox: 0, oy: 0, hwnd: 0, canvas: sc.canvas, surfaceSlot: sc.info.slot };
+      return { ctx: sc.ctx2d, ox: 0, oy: 0, hwnd: 0, canvas: sc.canvas };
     }
     if (_isWindowDC(hdc)) {
       if (!ctx.renderer) return null;
@@ -2163,43 +1398,25 @@ function createHostImports(ctx) {
       ctx.renderer.scheduleRepaint();
 
       // Single back canvas per window, sized to full window
-      const ownSurface = _usesOwnWindowSurface(h);
-      const targetHwnd = ownSurface ? h : _resolveDrawSurfaceHwnd(h);
-      const wc = ctx.renderer.getWindowCanvas(targetHwnd);
+      const wc = ctx.renderer.getWindowCanvas(topHwnd);
       if (!wc) { if (_trace.has('dc')) console.log(`[dc] hdc=${_hex(hdc)} hwnd_in=${_hex(hwnd||0)} → hwnd=${_hex(h)} top=${_hex(topHwnd)} NO_CANVAS`); return null; }
 
       let ox = 0, oy = 0;
-      if (we && we.wnd_window_screen_x && we.wnd_window_screen_y && targetHwnd) {
-        if (ownSurface) {
-          if (_isWholeWindowDC(hdc)) {
-            ox = 0;
-            oy = 0;
-          } else if (we.wnd_client_screen_x && we.wnd_client_screen_y) {
-            ox = (we.wnd_client_screen_x(h) | 0) - (we.wnd_window_screen_x(h) | 0);
-            oy = (we.wnd_client_screen_y(h) | 0) - (we.wnd_window_screen_y(h) | 0);
-          }
-        } else {
-          const topX = we.wnd_window_screen_x(targetHwnd) | 0;
-          const topY = we.wnd_window_screen_y(targetHwnd) | 0;
-          if (_isWholeWindowDC(hdc)) {
-            ox = (we.wnd_window_screen_x(h) | 0) - topX;
-            oy = (we.wnd_window_screen_y(h) | 0) - topY;
-          } else if (we.wnd_client_screen_x && we.wnd_client_screen_y) {
-            ox = (we.wnd_client_screen_x(h) | 0) - topX;
-            oy = (we.wnd_client_screen_y(h) | 0) - topY;
-          }
+      if (we && we.wnd_window_screen_x && we.wnd_window_screen_y && topHwnd) {
+        const topX = we.wnd_window_screen_x(topHwnd) | 0;
+        const topY = we.wnd_window_screen_y(topHwnd) | 0;
+        if (_isWholeWindowDC(hdc)) {
+          ox = (we.wnd_window_screen_x(h) | 0) - topX;
+          oy = (we.wnd_window_screen_y(h) | 0) - topY;
+        } else if (we.wnd_client_screen_x && we.wnd_client_screen_y) {
+          ox = (we.wnd_client_screen_x(h) | 0) - topX;
+          oy = (we.wnd_client_screen_y(h) | 0) - topY;
         }
-      } else if (!ownSurface && !(_isWholeWindowDC(hdc) && h === targetHwnd)) {
-        const topWin = ctx.renderer.windows[targetHwnd];
+      } else if (!(_isWholeWindowDC(hdc) && h === topHwnd)) {
+        const topWin = ctx.renderer.windows[topHwnd];
         if (topWin && topWin.clientRect) {
           ox = topWin.clientRect.x - topWin.x;
           oy = topWin.clientRect.y - topWin.y;
-        }
-      } else if (ownSurface && !_isWholeWindowDC(hdc)) {
-        const childWin = ctx.renderer.windows[h];
-        if (childWin && childWin.clientRect) {
-          ox = childWin.clientRect.x - childWin.x;
-          oy = childWin.clientRect.y - childWin.y;
         }
       }
       const wdc = _getDcState(hdc);
@@ -2219,7 +1436,7 @@ function createHostImports(ctx) {
       // DIB section: guest wrote pixels directly to mapped memory — resync before any read.
       if (bmp.dibSection) _syncDibSection(bmp);
       if (bmp.canvas) {
-        return { ctx: bmp.canvas.getContext('2d'), ox: (dc.vpOrgX | 0) - (dc.winOrgX | 0), oy: (dc.vpOrgY | 0) - (dc.winOrgY | 0), canvas: bmp.canvas, selectedBitmap: bmpH, opaque: !!bmp._opaque };
+        return { ctx: bmp.canvas.getContext('2d'), ox: (dc.vpOrgX | 0) - (dc.winOrgX | 0), oy: (dc.vpOrgY | 0) - (dc.winOrgY | 0), canvas: bmp.canvas };
       }
     }
     return null;
@@ -2412,10 +1629,9 @@ function createHostImports(ctx) {
     return _cloneRgn(A);
   }
 
-  function _drawWithClip(hdc, drawFn, dirtyRect) {
+  function _drawWithClip(hdc, drawFn) {
     const t = _getDrawTarget(hdc);
     if (!t) return false;
-    _invalidatePixelCache(t.canvas);
     const dc = _getDcState(hdc);
     const acd = ctx.renderer && ctx.renderer._activeChildDraw;
     // When drawing through _activeChildDraw (menu overlay, child control
@@ -2426,7 +1642,6 @@ function createHostImports(ctx) {
     const rgn = (acd && _hwndFromDC(hdc) === acd.hwnd) ? null : (dc && dc.clipRgn);
     if (!rgn) {
       drawFn(t);
-      _markDrawTargetDirty(t, dirtyRect);
       return true;
     }
     const c = t.ctx;
@@ -2437,10 +1652,8 @@ function createHostImports(ctx) {
       c.rect(r.l + t.ox, r.t + t.oy, r.r - r.l, r.b - r.t);
       c.clip();
       try { drawFn(t); } finally { c.restore(); }
-      _markDrawTargetDirty(t, dirtyRect);
       return true;
     }
-    let drew = false;
     for (const chain of rgn.branches) {
       c.save();
       try {
@@ -2458,10 +1671,8 @@ function createHostImports(ctx) {
         }
         c.translate(-t.ox, -t.oy);
         drawFn(t);
-        drew = true;
       } finally { c.restore(); }
     }
-    if (drew) _markDrawTargetDirty(t, dirtyRect);
     return true;
   }
   // Back-compat: some legacy callsites still use _applyClip(hdc, ctx). For
@@ -2496,11 +1707,10 @@ function createHostImports(ctx) {
     const mem = new Uint8Array(ctx.getMemory());
     const rowBytes = ((w * bpp + 31) >> 5) << 2; // DWORD-aligned
     const totalBytes = rowBytes * h;
-    // Small/medium DIBSections are often software-rendered directly through
-    // ppvBits, then presented with BitBlt. Hash every byte there; sparse
-    // sampling can miss animated indexed-color writes and keep the canvas stale.
+    // Sparse hash: ~256 sample bytes spread across the buffer. Cheap enough per blit,
+    // catches any meaningful pixel mutation from guest-side direct writes.
     let hash = 0 | 0;
-    const step = totalBytes <= 1024 * 1024 ? 1 : Math.max(1, (totalBytes / 4096) | 0);
+    const step = Math.max(1, (totalBytes / 256) | 0);
     for (let off = 0; off < totalBytes; off += step) {
       hash = (Math.imul(hash, 31) + mem[lpBitsWa + off]) | 0;
     }
@@ -2553,99 +1763,6 @@ function createHostImports(ctx) {
       imgData.data.set(pixels);
       bc.putImageData(imgData, 0, 0);
     }
-    bmp._opaque = true;
-  };
-
-  const _updateDibSectionSyncHash = (bmp) => {
-    if (!bmp || !bmp.dibSection || !bmp.lpBitsWa) return;
-    const { w, h, bpp, lpBitsWa } = bmp;
-    const mem = new Uint8Array(ctx.getMemory());
-    const rowBytes = ((w * bpp + 31) >> 5) << 2;
-    const totalBytes = rowBytes * h;
-    const step = totalBytes <= 1024 * 1024 ? 1 : Math.max(1, (totalBytes / 4096) | 0);
-    let hash = 0 | 0;
-    for (let off = 0; off < totalBytes; off += step) {
-      hash = (Math.imul(hash, 31) + mem[lpBitsWa + off]) | 0;
-    }
-    bmp._syncedOnce = true;
-    bmp._lastSyncHash = hash;
-  };
-
-  const _syncCanvasToDibSection = (bmp, target, dirtyRect) => {
-    if (!bmp || !bmp.dibSection || !bmp.canvas || !bmp.lpBitsWa) return;
-    const { w, h, bpp, lpBitsWa, palette } = bmp;
-    if (w <= 0 || h <= 0) return;
-    const mem = new Uint8Array(ctx.getMemory());
-    const rowBytes = ((w * bpp + 31) >> 5) << 2;
-    const totalBytes = rowBytes * h;
-    if (lpBitsWa + totalBytes > mem.length) return;
-    let rx = 0, ry = 0, rw = w, rh = h;
-    if (dirtyRect) {
-      rx = (target.ox | 0) + (dirtyRect.x | 0);
-      ry = (target.oy | 0) + (dirtyRect.y | 0);
-      rw = dirtyRect.w | 0;
-      rh = dirtyRect.h | 0;
-      if (rx < 0) { rw += rx; rx = 0; }
-      if (ry < 0) { rh += ry; ry = 0; }
-      if (rx + rw > w) rw = w - rx;
-      if (ry + rh > h) rh = h - ry;
-      if (rw <= 0 || rh <= 0) return;
-    }
-    const ctx2d = bmp.canvas.getContext('2d');
-    const img = ctx2d.getImageData(rx, ry, rw, rh);
-    const rgba = img.data;
-    const bottomUp = bmp.bottomUp !== false;
-    const matchPal = (() => {
-      if (bpp !== 8 || !palette || !palette.length) return null;
-      const cache = bmp._paletteMatchCache || (bmp._paletteMatchCache = new Map());
-      return (r, g, b) => {
-        const key = (r << 16) | (g << 8) | b;
-        const hit = cache.get(key);
-        if (hit !== undefined) return hit;
-        let best = 0, bestD = Infinity;
-        for (let i = 0; i < palette.length; i++) {
-          const p = palette[i] || [0, 0, 0];
-          const dr = r - p[0], dg = g - p[1], db = b - p[2];
-          const d = dr * dr + dg * dg + db * db;
-          if (d < bestD) { bestD = d; best = i; if (d === 0) break; }
-        }
-        cache.set(key, best);
-        return best;
-      };
-    })();
-    for (let yy = 0; yy < rh; yy++) {
-      const y = ry + yy;
-      const dstY = bottomUp ? (h - 1 - y) : y;
-      const rowBase = lpBitsWa + dstY * rowBytes;
-      const rgbaRow = yy * rw * 4;
-      for (let xx = 0; xx < rw; xx++) {
-        const x = rx + xx;
-        const si = rgbaRow + xx * 4;
-        if (bpp === 32) {
-          const di = rowBase + x * 4;
-          mem[di] = rgba[si + 2];
-          mem[di + 1] = rgba[si + 1];
-          mem[di + 2] = rgba[si];
-          mem[di + 3] = 0;
-        } else if (bpp === 24) {
-          const di = rowBase + x * 3;
-          mem[di] = rgba[si + 2];
-          mem[di + 1] = rgba[si + 1];
-          mem[di + 2] = rgba[si];
-        } else if (bpp === 16) {
-          const di = rowBase + x * 2;
-          const r5 = (rgba[si] * 31 / 255 + 0.5) | 0;
-          const g6 = (rgba[si + 1] * 63 / 255 + 0.5) | 0;
-          const b5 = (rgba[si + 2] * 31 / 255 + 0.5) | 0;
-          const px = (r5 << 11) | (g6 << 5) | b5;
-          mem[di] = px & 0xFF;
-          mem[di + 1] = (px >> 8) & 0xFF;
-        } else if (bpp === 8 && matchPal) {
-          mem[rowBase + x] = matchPal(rgba[si], rgba[si + 1], rgba[si + 2]);
-        }
-      }
-    }
-    _updateDibSectionSyncHash(bmp);
   };
 
   // putImageData that respects canvas clip (uses temp canvas + drawImage)
@@ -2724,16 +1841,6 @@ function createHostImports(ctx) {
     return { x: 0, y: 0 };
   };
 
-  const _queueParentExposePaint = (win) => {
-    const r = ctx.renderer;
-    if (!r || !win || !win.isChild || !win.parentHwnd) return;
-    if (!r.windows[win.parentHwnd]) return;
-    if (r.restoreParentUnderChild) r.restoreParentUnderChild(win);
-    if (r.queuePaint) r.queuePaint(win.parentHwnd);
-    if (r.invalidate) r.invalidate(win.parentHwnd);
-    else if (r.scheduleRepaint) r.scheduleRepaint();
-  };
-
   const _env = (typeof process !== 'undefined' && process.env) ? process.env : {};
   const host = {
     // --- Logging (override for tracing/UI) ---
@@ -2766,7 +1873,7 @@ function createHostImports(ctx) {
         console.error(`  EAX: ${hex(e.get_eax())}  ECX: ${hex(e.get_ecx())}  EDX: ${hex(e.get_edx())}  EBX: ${hex(e.get_ebx())}`);
         console.error(`  ESI: ${hex(e.get_esi())}  EDI: ${hex(e.get_edi())}`);
         const imageBase = e.get_image_base();
-        const g2w = ctx.g2w || (addr => addr - imageBase + 0x12000);
+        const g2w = addr => addr - imageBase + 0x12000;
         const dv = new DataView(e.memory.buffer);
         console.error('  Stack:');
         for (let i = 0; i < 16; i++) {
@@ -3014,14 +2121,8 @@ function createHostImports(ctx) {
       return ctx._voices.open(sampleRate, channels, bitsPerSample);
     },
     voice_write_stream: (id, pcmDataWA, byteLength) => {
-      const prevProfileThreadId = _audioDoneState.profileThreadId;
-      _audioDoneState.profileThreadId = (ctx.threadId || 0) | 0;
-      try {
-        ctx._voices.writeStream(id, pcmDataWA, byteLength);
-        return 0;
-      } finally {
-        _audioDoneState.profileThreadId = prevProfileThreadId;
-      }
+      ctx._voices.writeStream(id, pcmDataWA, byteLength);
+      return 0;
     },
     voice_play_ring: (id, pcmDataWA, byteLength, startOffset, loop) => {
       ctx._voices.playRing(id, pcmDataWA, byteLength, startOffset, loop);
@@ -3049,34 +2150,12 @@ function createHostImports(ctx) {
     wave_out_open: (sampleRate, channels, bitsPerSample, callbackType) => {
       const id = ctx._voices.open(sampleRate, channels, bitsPerSample);
       console.log(`[waveOut] open: ${sampleRate}Hz ${channels}ch ${bitsPerSample}bit -> voice#${id}`);
-      if (_audioDoneState.waveOutOpenHandles && _audioDoneState.waveOutOpenHandles.add) {
-        _audioDoneState.waveOutOpenHandles.add(id >>> 0);
-      }
-      _markWaveOutHot(500);
       // Capture format for an optional WAV-header finalize at exit.
       ctx._audioOutFormat = { rate: sampleRate, ch: channels, bits: bitsPerSample };
       return id;
     },
     wave_out_write: (handle, pcmDataWA, byteLength) => {
-      const prevProfileThreadId = _audioDoneState.profileThreadId;
-      _audioDoneState.profileThreadId = (ctx.threadId || 0) | 0;
-      try {
-        ctx._voices.writeStream(handle, pcmDataWA, byteLength);
-      } finally {
-        _audioDoneState.profileThreadId = prevProfileThreadId;
-      }
-      const v = ctx._voices && ctx._voices._map ? ctx._voices._map[handle] : null;
-      if (v && byteLength > 0) {
-        const bytesPerSec = Math.max(1, v.rate * v.channels * (v.bits / 8));
-        const durationMs = (byteLength / bytesPerSec) * 1000;
-        const ac = ctx._voices && ctx._voices._ac;
-        const queuedMs = ac && Number.isFinite(v.nextTime)
-          ? Math.max(0, (v.nextTime - ac.currentTime) * 1000)
-          : durationMs;
-        _markWaveOutHot(Math.max(durationMs, queuedMs) + 250);
-      } else {
-        _markWaveOutHot(250);
-      }
+      ctx._voices.writeStream(handle, pcmDataWA, byteLength);
       // Optional raw PCM dump for offline test inspection
       if (ctx._audioOutFd !== undefined) {
         try {
@@ -3087,75 +2166,9 @@ function createHostImports(ctx) {
       }
       return 0;
     },
-    wave_out_schedule_done: (handle, waveHdrWA, waveHdrGA, byteLength) => {
-      if (byteLength === undefined) {
-        byteLength = waveHdrGA;
-        waveHdrGA = 0;
-      }
-      _trackWaveOutHeader(handle, waveHdrWA, waveHdrGA);
-      const v = ctx._voices && ctx._voices._map ? ctx._voices._map[handle] : null;
-      const ac = ctx._voices && ctx._voices._ac;
-      const complete = () => { _completeWaveOutDone(handle, waveHdrWA, waveHdrGA); };
-      if (typeof window !== 'undefined' && ac && v && Number.isFinite(v.nextTime)) {
-        const dueTime = v.nextTime;
-        _markWaveOutPending(1);
-        _markWaveOutHot(Math.max(0, (dueTime - ac.currentTime) * 1000) + 250);
-        const arm = (ms) => {
-          const timer = setTimeout(() => {
-            v.timers.delete(timer);
-            poll();
-          }, ms);
-          v.timers.add(timer);
-        };
-        const poll = () => {
-          if (!ctx._voices || ctx._voices._map[handle] !== v) return;
-          if (ac.state === 'suspended' || ac.currentTime + 0.002 < dueTime) {
-            const ms = Math.max(8, Math.min(50, (dueTime - ac.currentTime) * 1000));
-            arm(ms);
-            return;
-          }
-          complete();
-        };
-        const ms = Math.max(0, Math.min(50, (dueTime - ac.currentTime) * 1000));
-        arm(ms);
-      } else if (v && typeof byteLength === 'number' && byteLength > 0 && _audioClockMs() !== null) {
-        const bytesPerSec = Math.max(1, v.rate * v.channels * (v.bits / 8));
-        const nowMs = _audioClockMs();
-        const durationMs = (byteLength / bytesPerSec) * 1000;
-        const dueMs = Math.max(nowMs, v.nextDoneTimeMs || nowMs) + durationMs;
-        v.nextDoneTimeMs = dueMs;
-        _markWaveOutPending(1);
-        _markWaveOutHot(durationMs + 250);
-        _audioDoneState.waveDoneQueue.push({
-          handle: handle >>> 0,
-          waveHdrWA: waveHdrWA >>> 0,
-          waveHdrGA: waveHdrGA >>> 0,
-          dueMs,
-        });
-      } else {
-        complete();
-      }
-      return 0;
-    },
-    wave_out_reset: (handle) => {
-      const completed = _completeWaveOutHandle(handle);
-      if (ctx._voices && ctx._voices.stop) ctx._voices.stop(handle);
-      if (!completed) _markWaveOutHot(250);
-      return 0;
-    },
     wave_out_close: (handle) => {
       console.log(`[waveOut] close voice#${handle}`);
       ctx._voices.close(handle);
-      if (_audioDoneState.waveScheduledHeaders) {
-        _audioDoneState.waveScheduledHeaders.delete(handle >>> 0);
-      }
-      if (_audioDoneState.waveOutOpenHandles && _audioDoneState.waveOutOpenHandles.delete) {
-        _audioDoneState.waveOutOpenHandles.delete(handle >>> 0);
-      }
-      if (_audioDoneState.waveOutOpenHandles && _audioDoneState.waveOutOpenHandles.size === 0) {
-        _audioDoneState.pendingWaveDoneCount = 0;
-      }
-      _markWaveOutHot(250);
       return 0;
     },
     wave_out_get_pos: (handle) => ctx._voices.getPos(handle),
@@ -3357,8 +2370,7 @@ function createHostImports(ctx) {
     },
     draw_text: (x, y, textPtr, textLen, color) => {
       if (!ctx.renderer) return;
-      // Guest memory may be a SharedArrayBuffer (threads) — TextDecoder rejects
-      // a shared-backed view, so copy first (same fix as winsock cstr / log).
+      // Guest memory is SharedArrayBuffer — TextDecoder needs a copy, not a view.
       const bytes = new Uint8Array(ctx.getMemory()).slice(textPtr, textPtr + textLen);
       const text = new TextDecoder().decode(bytes);
       const c = ctx.renderer.ctx;
@@ -3381,9 +2393,7 @@ function createHostImports(ctx) {
     create_window: (hwnd, style, x, y, cx, cy, titlePtr, menuId) => {
       const title = readStr(titlePtr);
       console.log(`[CreateWindow] hwnd=0x${hwnd.toString(16)} title="${title}" menu=${menuId}`);
-      if (!ctx._windowText) ctx._windowText = new Map();
-      ctx._windowText.set(hwnd, title);
-      if (ctx.renderer) ctx.renderer.createWindow(hwnd, style, x, y, cx, cy, title, menuId, ctx.instance || null, ctx.wasmMemory || null);
+      if (ctx.renderer) ctx.renderer.createWindow(hwnd, style, x, y, cx, cy, title, menuId);
       return hwnd;
     },
     sys_command: (hwnd, sc) => {
@@ -3453,17 +2463,11 @@ function createHostImports(ctx) {
       return 0x50000 | (resourceId & 0xFFFF);
     },
     load_cursor: (hInstance, resourceId) => {
-      if (!hInstance) return 0x60000 | (resourceId & 0xFFFF);
-      return 0x680000 | (resourceId & 0xFFFF);
+      return 0x60000 | (resourceId & 0xFFFF);
     },
     set_cursor: (hcur) => {
       const canvas = ctx.renderer && ctx.renderer.canvas;
       if (!canvas || !canvas.style) return;
-      if ((hcur & 0xFF0000) === 0x680000) {
-        const custom = _cursorCssForHandle(hcur);
-        if (custom && canvas.style.cursor !== custom) canvas.style.cursor = custom;
-        return;
-      }
       const idc = hcur & 0xFFFF;
       let css;
       switch (idc) {
@@ -3546,8 +2550,8 @@ function createHostImports(ctx) {
       return (win.w & 0xFFFF) | (win.h << 16);
     },
     // Caption active bit for DefWindowProc WM_NCPAINT. Default: frontmost
-    // visible top-level by zOrder. A host may override this to also gate on
-    // host-app focus (another host window active → all captions inactive).
+    // visible top-level by zOrder. pc's worker overrides this to also gate
+    // on host-app focus (another pc window active → all captions inactive).
     is_window_active: (hwnd) => {
       const r = ctx.renderer;
       if (!r || !r.windows) return 1;
@@ -3582,47 +2586,46 @@ function createHostImports(ctx) {
         mem.setInt32(rectPtr + 12, 480, true);
         return;
       }
-      const win = ctx.renderer.windows[hwnd];
-      if (win) {
-        mem.setInt32(rectPtr, win.x, true);
-        mem.setInt32(rectPtr + 4, win.y, true);
-        mem.setInt32(rectPtr + 8, win.x + win.w, true);
-        mem.setInt32(rectPtr + 12, win.y + win.h, true);
-        return;
+      const we = ctx.exports || (ctx.renderer.wasm && ctx.renderer.wasm.exports);
+      // Guard: wnd_window_screen_* call back into get_window_rect for
+      // top-levels. A WS_CHILD with parent=0 (or a re-entrant walk) would
+      // recurse forever — fall through to the JS window record instead.
+      if (!ctx._inGetWindowRect && we && we.wnd_get_style_export && we.wnd_window_screen_x && we.wnd_window_screen_y && we.wnd_screen_w && we.wnd_screen_h) {
+        try {
+          const style = we.wnd_get_style_export(hwnd) >>> 0;
+          if (style & 0x40000000) {
+            ctx._inGetWindowRect = true;
+            try {
+              const x = we.wnd_window_screen_x(hwnd) | 0;
+              const y = we.wnd_window_screen_y(hwnd) | 0;
+              const w = we.wnd_screen_w(hwnd) | 0;
+              const h = we.wnd_screen_h(hwnd) | 0;
+              mem.setInt32(rectPtr, x, true);
+              mem.setInt32(rectPtr + 4, y, true);
+              mem.setInt32(rectPtr + 8, x + w, true);
+              mem.setInt32(rectPtr + 12, y + h, true);
+              return;
+            } finally {
+              ctx._inGetWindowRect = false;
+            }
+          }
+        } catch (_) { ctx._inGetWindowRect = false; }
       }
-      if (ctx._getWindowRectFallbackDepth) {
+      const win = ctx.renderer.windows[hwnd];
+      if (!win) {
+        // Child control hwnds live in WAT's CONTROL_GEOM. Walk up to the
+        // owning dialog so screen coords are correct.
+        // hwnd=0 or unknown → desktop rect
         mem.setInt32(rectPtr, 0, true);
         mem.setInt32(rectPtr + 4, 0, true);
         mem.setInt32(rectPtr + 8, 640, true);
         mem.setInt32(rectPtr + 12, 480, true);
         return;
       }
-      const we = ctx.exports || (ctx.renderer.wasm && ctx.renderer.wasm.exports);
-      if (we && we.wnd_get_style_export && we.wnd_window_screen_x && we.wnd_window_screen_y && we.wnd_screen_w && we.wnd_screen_h) {
-        try {
-          ctx._getWindowRectFallbackDepth = (ctx._getWindowRectFallbackDepth || 0) + 1;
-          const style = we.wnd_get_style_export(hwnd) >>> 0;
-          if (style & 0x40000000) {
-            const x = we.wnd_window_screen_x(hwnd) | 0;
-            const y = we.wnd_window_screen_y(hwnd) | 0;
-            const w = we.wnd_screen_w(hwnd) | 0;
-            const h = we.wnd_screen_h(hwnd) | 0;
-            mem.setInt32(rectPtr, x, true);
-            mem.setInt32(rectPtr + 4, y, true);
-            mem.setInt32(rectPtr + 8, x + w, true);
-            mem.setInt32(rectPtr + 12, y + h, true);
-            return;
-          }
-        } catch (_) {
-        } finally {
-          ctx._getWindowRectFallbackDepth = Math.max(0, (ctx._getWindowRectFallbackDepth || 1) - 1);
-        }
-      }
-      // hwnd=0 or unknown → desktop rect
-      mem.setInt32(rectPtr, 0, true);
-      mem.setInt32(rectPtr + 4, 0, true);
-      mem.setInt32(rectPtr + 8, 640, true);
-      mem.setInt32(rectPtr + 12, 480, true);
+      mem.setInt32(rectPtr, win.x, true);      // left
+      mem.setInt32(rectPtr + 4, win.y, true);   // top
+      mem.setInt32(rectPtr + 8, win.x + win.w, true);  // right
+      mem.setInt32(rectPtr + 12, win.y + win.h, true);  // bottom
     },
     move_window: (hwnd, x, y, w, h, flags) => {
       if (!ctx.renderer) return;
@@ -3636,14 +2639,8 @@ function createHostImports(ctx) {
         if (!useDefault(y)) win.y = y;
       }
       if (!(flags & 1)) {
-        const preserveHiddenTopLevelSize =
-          !win.isChild && !win.visible &&
-          w === 0 && h === 0 &&
-          win.w > 0 && win.h > 0;
-        if (!preserveHiddenTopLevelSize) {
-          if (!useDefault(w)) win.w = Math.max(0, w);
-          if (!useDefault(h)) win.h = Math.max(0, h);
-        }
+        if (!useDefault(w)) win.w = Math.max(0, w);
+        if (!useDefault(h)) win.h = Math.max(0, h);
         // Fixed resource dialogs (Win98 Calculator standard view) can issue a
         // SetWindowPos with the template width and an oversized height while
         // probing/changing layout. Real USER keeps the fixed dialog frame at
@@ -3667,17 +2664,12 @@ function createHostImports(ctx) {
         // time it opens.
         win.zOrder = ctx.renderer._nextZ++ + (win.isPopup ? 1000000 : 0);
       }
-      const wasVisible = !!win.visible;
       if (flags & 0x80) win.visible = false;
       ctx.renderer._computeClientRect(win);
-      if (wasVisible && !win.visible) _queueParentExposePaint(win);
       if (!win.isChild) ctx.renderer.scheduleRepaint();
     },
     destroy_window: (hwnd) => {
       if (!ctx.renderer) return;
-      const destroyed = ctx.renderer.windows[hwnd];
-      const wasTopLevel = destroyed && !destroyed.isChild;
-      const exposedParent = destroyed && destroyed.isChild ? destroyed : (destroyed && destroyed.visible ? destroyed : null);
       // Drop any per-window menu data the WAT side is holding for this hwnd.
       const we = ctx.exports || (ctx.renderer.wasm && ctx.renderer.wasm.exports);
       if (we && we.menu_clear) we.menu_clear(hwnd);
@@ -3687,16 +2679,19 @@ function createHostImports(ctx) {
         }
       }
       delete ctx.renderer.windows[hwnd];
-      if (wasTopLevel && ctx.onTopLevelWindowDestroyed) {
-        try { ctx.onTopLevelWindowDestroyed(hwnd, destroyed); } catch (_) {}
-      }
-      _queueParentExposePaint(exposedParent);
       ctx.renderer.scheduleRepaint();
     },
     erase_background: (hwnd, hbrBackground) => {
       if (_env.DBG_INV) console.log('[ERASE] hwnd=0x' + hwnd.toString(16) + ' brush=0x' + hbrBackground.toString(16));
       // WM_ERASEBKGND default handler: fill client area with WNDCLASS.hbrBackground
       // hbrBackground=0 means NULL_BRUSH — don't erase (app handles it)
+      // Bit 31 (0x80000000) = full client erase: skip child exclusion. Used by
+      // InvalidateRect(..., bErase) after DestroyWindow panel swaps (PuTTY
+      // config) — groupboxes are transparent in the middle, so excluding their
+      // rects leaves ghosted labels from the previous panel.
+      hbrBackground = hbrBackground >>> 0;
+      const fullErase = (hbrBackground & 0x80000000) !== 0;
+      if (fullErase) hbrBackground &= 0x7FFFFFFF;
       if (hbrBackground === 0) return 1;
       if (!ctx.renderer) return 1;
       const win = ctx.renderer.windows[hwnd];
@@ -3755,8 +2750,10 @@ function createHostImports(ctx) {
       }
       const hdc = host.alloc_window_dc(hwnd, 0);
       const we = ctx.exports || (ctx.renderer.wasm && ctx.renderer.wasm.exports);
-      if (we && we.dc_apply_client_erase_clip) we.dc_apply_client_erase_clip(hdc, hwnd);
-      else if (we && we.dc_apply_client_clip) we.dc_apply_client_clip(hdc, hwnd);
+      if (!fullErase) {
+        if (we && we.dc_apply_client_erase_clip) we.dc_apply_client_erase_clip(hdc, hwnd);
+        else if (we && we.dc_apply_client_clip) we.dc_apply_client_clip(hdc, hwnd);
+      }
       _drawWithClip(hdc, (t) => {
         t.ctx.fillStyle = color;
         t.ctx.fillRect(t.ox, t.oy, w, h);
@@ -3769,44 +2766,12 @@ function createHostImports(ctx) {
     set_menu: (hwnd, menuResId) => {
       if (ctx.renderer) ctx.renderer.setMenu(hwnd, menuResId);
     },
-    menu_create: () => {
-      if (!ctx._hostMenus) ctx._hostMenus = new Map();
-      const h = ctx._nextHostMenu || 0x800001;
-      ctx._nextHostMenu = h + 1;
-      ctx._hostMenus.set(h, []);
-      return h;
-    },
-    menu_destroy: (hMenu) => {
-      if (ctx._hostMenus) ctx._hostMenus.delete(hMenu >>> 0);
-      return 1;
-    },
-    menu_append: (hMenu, flags, idOrSubmenu, textWA, isWide) => {
-      if (!ctx._hostMenus) ctx._hostMenus = new Map();
-      const h = hMenu >>> 0;
-      if (!ctx._hostMenus.has(h)) ctx._hostMenus.set(h, []);
-      const text = textWA ? (isWide ? readStrW(textWA) : readStr(textWA)) : '';
-      const f = flags >>> 0;
-      ctx._hostMenus.get(h).push({
-        flags: f,
-        id: idOrSubmenu >>> 0,
-        submenu: (f & 0x0010) ? (idOrSubmenu >>> 0) : 0, // MF_POPUP
-        popup: !!(f & 0x0010),
-        separator: !!(f & 0x0800), // MF_SEPARATOR
-        disabled: !!(f & 0x0003),  // MF_GRAYED | MF_DISABLED
-        text,
-        isWide: !!isWide,
-      });
-      return 1;
-    },
+
     // --- Input (override for interactive/test) ---
     check_input: () => 0,
     check_input_lparam: () => 0,
     check_input_hwnd: () => 0,
-    get_mouse_position: () => ctx.renderer && ctx.renderer.getMousePosition ? ctx.renderer.getMousePosition() : 0,
-    set_mouse_position: (x, y) => { if (ctx.renderer && ctx.renderer.setMousePosition) ctx.renderer.setMousePosition(x, y); },
-    get_mouse_buttons: () => ctx.renderer && ctx.renderer.getMouseButtons ? ctx.renderer.getMouseButtons() : 0,
     get_async_key_state: (vKey) => ctx.renderer ? ctx.renderer.getAsyncKeyState(vKey) : 0,
-    get_key_down_state: (vKey) => ctx.renderer && ctx.renderer.peekAsyncKeyState ? ctx.renderer.peekAsyncKeyState(vKey) : 0,
 
     // --- Real GDI implementations ---
     gdi_create_pen: (style, width, color) => {
@@ -3827,11 +2792,6 @@ function createHostImports(ctx) {
     // the record stores only persistent DC state and the target HWND.
     alloc_window_dc: (hwnd, whole) => {
       hwnd = hwnd >>> 0;
-      if (hwnd === 0x10000) {
-        return _dcAlloc(Object.assign(_defaultDcState(), {
-          kind: 'screen', hwnd: 0, ox: 0, oy: 0,
-        }));
-      }
       const rec = Object.assign(_defaultDcState(), {
         kind: whole ? (whole === 2 ? 'nc' : 'whole') : 'window',
         hwnd, ox: 0, oy: 0,
@@ -3851,8 +2811,9 @@ function createHostImports(ctx) {
       return _dcAlloc(rec);
     },
     alloc_screen_dc: () => {
-      // GetDC(NULL) / GetDC(GetDesktopWindow()) — expose a stable desktop
-      // backing surface for screen-capture style BitBlt callers.
+      // GetDC(NULL) — paints onto the topmost back-canvas. Resolved at
+      // draw time via the same renderer.windows lookup the legacy path
+      // does for hwnd=0.
       const rec = Object.assign(_defaultDcState(), {
         kind: 'screen', hwnd: 0, ox: 0, oy: 0,
       });
@@ -3864,8 +2825,7 @@ function createHostImports(ctx) {
       if (w <= 0) w = 1;
       if (h <= 0) h = 1;
       const canvas = _createOffscreen(w, h);
-      _initOpaqueBlack(canvas, w, h);
-      return _gdiAlloc({ type: 'bitmap', w, h, bpp: 32, pixels: _opaqueBlackPixels(w, h), canvas, _opaque: true });
+      return _gdiAlloc({ type: 'bitmap', w, h, pixels: new Uint8Array(w * h * 4), canvas });
     },
     gdi_create_bitmap: (w, h, bpp, lpBitsWasm) => {
       w = w | 0; h = h | 0; bpp = bpp | 0;
@@ -3875,8 +2835,7 @@ function createHostImports(ctx) {
       // NULL bits: create blank bitmap (all black for mono, all black for color)
       if (!lpBitsWasm) {
         const canvas = _createOffscreen(w, h);
-        _initOpaqueBlack(canvas, w, h);
-        return _gdiAlloc({ type: 'bitmap', w, h, bpp, pixels: _opaqueBlackPixels(w, h), canvas, mono: isMono, _opaque: true });
+        return _gdiAlloc({ type: 'bitmap', w, h, pixels: new Uint8Array(w * h * 4), canvas, mono: isMono });
       }
       const pixels = new Uint8Array(w * h * 4);
       const mem = new Uint8Array(ctx.getMemory());
@@ -3919,7 +2878,7 @@ function createHostImports(ctx) {
         imgData.data.set(pixels);
         bc.putImageData(imgData, 0, 0);
       }
-      return _gdiAlloc({ type: 'bitmap', w, h, bpp, pixels, canvas, mono: isMono, _opaque: true });
+      return _gdiAlloc({ type: 'bitmap', w, h, pixels, canvas, mono: isMono });
     },
     gdi_create_dib_section: (w, h, bpp, lpBitsWa, lpbmiWa) => {
       w = w | 0; h = h | 0; bpp = bpp | 0;
@@ -3932,8 +2891,7 @@ function createHostImports(ctx) {
       const biHeight = dv.getInt32(lpbmiWa + 8, true);
       const bottomUp = biHeight >= 0;
       const clrUsed = dv.getUint32(lpbmiWa + 32, true);
-      const maxColors = bpp <= 8 ? (1 << bpp) : 0;
-      const numColors = maxColors ? Math.min(clrUsed || maxColors, maxColors) : 0;
+      const numColors = clrUsed || (bpp <= 8 ? (1 << bpp) : 0);
       const palette = [];
       for (let i = 0; i < numColors; i++) {
         const off = lpbmiWa + biSize + i * 4;
@@ -3944,7 +2902,7 @@ function createHostImports(ctx) {
       // guest never wrote directly — GDI draws into the DC can't be wiped by a resync.
       const rowBytes = ((w * bpp + 31) >> 5) << 2;
       const totalBytes = rowBytes * h;
-      const step = totalBytes <= 1024 * 1024 ? 1 : Math.max(1, (totalBytes / 4096) | 0);
+      const step = Math.max(1, (totalBytes / 256) | 0);
       let initHash = 0 | 0;
       for (let off = 0; off < totalBytes; off += step) {
         initHash = (Math.imul(initHash, 31) + mem[(lpBitsWa + off) >>> 0]) | 0;
@@ -3974,8 +2932,7 @@ function createHostImports(ctx) {
       const clrUsed = dv.getUint32(lpbmiWa + 32, true);
       // Read color table for paletted formats
       const palOffset = lpbmiWa + biSize;
-      const maxColors = bpp <= 8 ? (1 << bpp) : 0;
-      const numColors = maxColors ? Math.min(clrUsed || maxColors, maxColors) : 0;
+      const numColors = clrUsed || (bpp <= 8 ? (1 << bpp) : 0);
       const palette = [];
       for (let i = 0; i < numColors; i++) {
         const off = palOffset + i * 4;
@@ -4089,7 +3046,7 @@ function createHostImports(ctx) {
         imgData.data.set(pixels);
         bc.putImageData(imgData, 0, 0);
       }
-      return _gdiAlloc({ type: 'bitmap', w, h, pixels, canvas, mono: (bpp === 1), _opaque: true });
+      return _gdiAlloc({ type: 'bitmap', w, h, pixels, canvas, mono: (bpp === 1) });
       },
 
     gdi_select_object: (hdc, hObj) => {
@@ -4240,9 +3197,6 @@ function createHostImports(ctx) {
         bc = (obj && obj.type === 'brush') ? obj.color : 0;
       }
       c.fillStyle = `rgb(${bc & 0xFF},${(bc >> 8) & 0xFF},${(bc >> 16) & 0xFF})`;
-      if (bc === 0 && ctx.renderer && ctx.renderer.rememberChildExposureSnapshot) {
-        ctx.renderer.rememberChildExposureSnapshot(t.hwnd, x, y, w, h);
-      }
       c.fillRect(x, y, w, h);
      });
      return 1;
@@ -4313,12 +3267,6 @@ function createHostImports(ctx) {
           c.fillRect(t.ox + bb.l, t.oy + bb.t, bb.r - bb.l, bb.b - bb.t);
         } finally { c.restore(); }
       }
-      _markDrawTargetDirty(t, {
-        x: rgn.bbox.l,
-        y: rgn.bbox.t,
-        w: rgn.bbox.r - rgn.bbox.l,
-        h: rgn.bbox.b - rgn.bbox.t,
-      });
       return 1;
     },
     gdi_gradient_fill_h: (hdc, left, top, right, bottom, colorL, colorR) => {
@@ -4483,13 +3431,6 @@ function createHostImports(ctx) {
       return dst.branches.length > 1 ? 3 : 2;
     },
     gdi_set_window_rgn: (hwnd, hrgn, redraw) => {
-      if (!hrgn) {
-        if (ctx.renderer) {
-          ctx.renderer.setWindowRgn(hwnd, null);
-          if (redraw) ctx.renderer.scheduleRepaint();
-        }
-        return 1;
-      }
       const rgn = _gdiObjects[hrgn];
       if (!rgn || rgn.type !== 'region') return 0;
       if (ctx.renderer) {
@@ -4663,37 +3604,10 @@ function createHostImports(ctx) {
       if (globalThis.process && globalThis.process.env && globalThis.process.env.BLT_DBG) {
         if (!globalThis._bltDbg) globalThis._bltDbg = 0;
         const limit = parseInt(globalThis.process.env.BLT_DBG_LIMIT || '40', 10);
-        const minW = parseInt(globalThis.process.env.BLT_DBG_MIN_W || '0', 10) || 0;
-        const minH = parseInt(globalThis.process.env.BLT_DBG_MIN_H || '0', 10) || 0;
-        if (w >= minW && bh >= minH && globalThis._bltDbg++ < limit) {
+        if (globalThis._bltDbg++ < limit) {
           const sd = srcTarget && srcTarget.canvas ? `${srcTarget.canvas.width}x${srcTarget.canvas.height}+${srcTarget.ox},${srcTarget.oy}` : 'none';
           const dd = dstTarget && dstTarget.canvas ? `${dstTarget.canvas.width}x${dstTarget.canvas.height}+${dstTarget.ox},${dstTarget.oy}` : 'none';
-          let pix = '';
-          if (globalThis.process.env.BLT_DBG_PIXELS && srcTarget && srcTarget.ctx) {
-            try {
-              const img = srcTarget.ctx.getImageData((srcTarget.ox | 0) + sx, (srcTarget.oy | 0) + sy, w, bh).data;
-              let nonBlack = 0, nonGray = 0;
-              for (let i = 0; i < img.length; i += 4) {
-                const r = img[i], g = img[i + 1], b = img[i + 2];
-                if (r || g || b) nonBlack++;
-                if (!(r === g && g === b)) nonGray++;
-              }
-              pix = ` srcNonBlack=${nonBlack}/${w * bh} srcNonGray=${nonGray}`;
-            } catch (_) {}
-            try {
-              const dc = _getDcState(srcDC);
-              const bmp = dc && dc.selectedBitmap ? _gdiObjects[dc.selectedBitmap] : null;
-              if (bmp && bmp.dibSection && bmp.lpBitsWa) {
-                const mem = new Uint8Array(ctx.getMemory());
-                const rowBytes = ((bmp.w * bmp.bpp + 31) >> 5) << 2;
-                const total = rowBytes * bmp.h;
-                let rawNonZero = 0;
-                for (let i = 0; i < total; i++) if (mem[bmp.lpBitsWa + i]) rawNonZero++;
-                pix += ` rawNonZero=${rawNonZero}/${total} bpp=${bmp.bpp} pal=${bmp.palette ? bmp.palette.length : 0}`;
-              }
-            } catch (_) {}
-          }
-          console.log(`[BLT] dst=${dstDC.toString(16)}(${isDstWindow?'win':'mem'}) src=${srcDC.toString(16)}(${isSrcWindow?'win':'mem'}) rop=${rop.toString(16)} dstT=${dstTarget?'Y':'N'} srcT=${srcTarget?'Y':'N'} dstC=${dd} srcC=${sd} src@${sx},${sy} dst@${dx},${dy} ${w}x${bh}${pix}`);
+          console.log(`[BLT] dst=${dstDC.toString(16)}(${isDstWindow?'win':'mem'}) src=${srcDC.toString(16)}(${isSrcWindow?'win':'mem'}) rop=${rop.toString(16)} dstT=${dstTarget?'Y':'N'} srcT=${srcTarget?'Y':'N'} dstC=${dd} srcC=${sd} src@${sx},${sy} dst@${dx},${dy} ${w}x${bh}`);
         }
       }
 
@@ -4804,19 +3718,8 @@ function createHostImports(ctx) {
         }
       }
 
-      // SRCCOPY: plain color copies can stay on the canvas fast path. Mono
-      // expansion and color→mono still need pixel access.
+      // SRCCOPY: use getImageData/putImageData to ensure opaque copy (no alpha compositing)
       if (rop === SRCCOPY) {
-        if (!_env.NO_GDI_FAST_COPY && !srcIsMono && !dstIsMono && srcTarget.opaque) {
-          _drawWithClip(dstDC, (t) => {
-            t.ctx.drawImage(
-              srcTarget.canvas,
-              srcTarget.ox + sx, srcTarget.oy + sy, w, bh,
-              t.ox + dx, t.oy + dy, w, bh
-            );
-          });
-          return 1;
-        }
         const imgData = srcTarget.ctx.getImageData(srcTarget.ox + sx, srcTarget.oy + sy, w, bh);
         if (srcIsMono && !dstIsMono) {
           for (let i = 0; i < imgData.data.length; i += 4) {
@@ -4963,20 +3866,9 @@ function createHostImports(ctx) {
         }
       }
 
-      // When src and dst sizes match, plain color copies can stay on the
-      // canvas fast path. Mono expansion still needs pixel access.
+      // When src and dst sizes match, use getImageData for pixel-perfect copy
       if (sw === dw && sh === dh) {
         if (rop === SRCCOPY) {
-          if (!_env.NO_GDI_FAST_COPY && !sbSrcMono && srcTarget.opaque) {
-            _drawWithClip(dstDC, (t) => {
-              t.ctx.drawImage(
-                srcTarget.canvas,
-                srcTarget.ox + sx, srcTarget.oy + sy, sw, sh,
-                t.ox + dx, t.oy + dy, dw, dh
-              );
-            });
-            return 1;
-          }
           const imgData = srcTarget.ctx.getImageData(srcTarget.ox + sx, srcTarget.oy + sy, sw, sh);
           if (sbSrcMono) {
             for (let i = 0; i < imgData.data.length; i += 4) {
@@ -5022,19 +3914,9 @@ function createHostImports(ctx) {
       const tmp = _createOffscreen(dw, dh);
       if (!tmp) return 1;
       const tc = tmp.getContext('2d');
-      _drawImageNearest(tc, srcTarget.canvas, srcTarget.ox + sx, srcTarget.oy + sy, sw, sh, 0, 0, dw, dh);
+      tc.drawImage(srcTarget.canvas, srcTarget.ox + sx, srcTarget.oy + sy, sw, sh, 0, 0, dw, dh);
 
       if (rop === SRCCOPY) {
-        if (!_env.NO_GDI_FAST_COPY && !sbSrcMono && srcTarget.opaque) {
-          _drawWithClip(dstDC, (t) => {
-            _drawImageNearest(t.ctx,
-              srcTarget.canvas,
-              srcTarget.ox + sx, srcTarget.oy + sy, sw, sh,
-              t.ox + dx, t.oy + dy, dw, dh
-            );
-          });
-          return 1;
-        }
         const imgData = tc.getImageData(0, 0, dw, dh);
         if (sbSrcMono) {
           for (let i = 0; i < imgData.data.length; i += 4) {
@@ -5140,9 +4022,8 @@ function createHostImports(ctx) {
       const isStdMono = (bmp.bpp === 1) && bmp.monoFg
         && bmp.monoFg.r === 0 && bmp.monoFg.g === 0 && bmp.monoFg.b === 0;
       return _gdiAlloc({ type: 'bitmap', w: bmp.w, h: bmp.h, pixels, canvas,
-        resourceId: resourceId >>> 0,
         bpp: bmp.bpp, indices: bmp.indices, paletteBGRA: bmp.paletteBGRA,
-        mono: isStdMono, monoFg: bmp.monoFg, _opaque: true });
+        mono: isStdMono, monoFg: bmp.monoFg });
     },
     gdi_get_object_w: (hObj) => {
       const obj = _gdiObjects[hObj];
@@ -5153,16 +4034,6 @@ function createHostImports(ctx) {
       const obj = _gdiObjects[hObj];
       if (!obj || obj.type !== 'bitmap') return 0;
       return obj.h;
-    },
-    gdi_get_object_bits: (hObj) => {
-      const obj = _gdiObjects[hObj];
-      if (!obj || obj.type !== 'bitmap' || !obj.dibSection) return 0;
-      return obj.lpBitsWa >>> 0;
-    },
-    gdi_get_object_bpp: (hObj) => {
-      const obj = _gdiObjects[hObj];
-      if (!obj || obj.type !== 'bitmap') return 0;
-      return (obj.bpp || (obj.mono ? 1 : 32)) >>> 0;
     },
 
     // --- DC state setters ---
@@ -5222,18 +4093,29 @@ function createHostImports(ctx) {
     gdi_get_window_org_y: (hdc) => _getDcState(hdc).winOrgY | 0,
 
     gdi_text_out: (hdc, x, y, textPtr, nCount, isWide) => {
+      return host.gdi_ext_text_out(hdc, x, y, 0, 0, textPtr, nCount, isWide, 0);
+    },
+
+    // ExtTextOutA/W — honors ETO_OPAQUE (0x2), ETO_CLIPPED (0x4), and lpDx[].
+    // PuTTY's terminal paints every cell run with ETO_OPAQUE|ETO_CLIPPED and an
+    // lpDx of font_width per glyph; ignoring those left blank cells at ~half
+    // proportional-space width and a gray unpainted right half.
+    gdi_ext_text_out: (hdc, x, y, options, rectPtr, textPtr, nCount, isWide, lpDxPtr) => {
       const mem = new Uint8Array(ctx.getMemory());
-      let text = '';
+      const dv = new DataView(ctx.getMemory());
+      const chars = [];
       if (isWide) {
-        const dv = new DataView(ctx.getMemory());
         for (let i = 0; i < nCount; i++) {
           const ch = dv.getUint16(textPtr + i * 2, true);
-          if (!ch) break;
-          text += String.fromCharCode(ch);
+          chars.push(ch ? String.fromCharCode(ch) : ' ');
         }
       } else {
-        for (let i = 0; i < nCount && mem[textPtr + i]; i++) text += String.fromCharCode(mem[textPtr + i]);
+        for (let i = 0; i < nCount; i++) {
+          const ch = mem[textPtr + i];
+          chars.push(ch ? String.fromCharCode(ch) : ' ');
+        }
       }
+      const text = chars.join('');
 
       const dc = _getDcState(hdc);
       const textColor = dc.textColor || 0;
@@ -5242,6 +4124,10 @@ function createHostImports(ctx) {
       const bkColor = dc.bkColor !== undefined ? dc.bkColor : 0xFFFFFF;
       const font = _resolveFont(hdc);
       const fontHeight = parseInt(font.match(/(\d+)px/)?.[1]) || 13;
+      const ETO_OPAQUE = 0x0002;
+      const ETO_CLIPPED = 0x0004;
+      const opaque = (options & ETO_OPAQUE) !== 0;
+      const clipped = (options & ETO_CLIPPED) !== 0 && rectPtr;
 
       // TA_* flags: horizontal (mask 6) → LEFT=0, RIGHT=2, CENTER=6;
       // vertical (mask 24) → TOP=0, BOTTOM=8, BASELINE=24.
@@ -5251,47 +4137,72 @@ function createHostImports(ctx) {
       const canvasAlign = hAlign === 2 ? 'right' : hAlign === 6 ? 'center' : 'left';
       const canvasBaseline = vAlign === 24 ? 'alphabetic' : vAlign === 8 ? 'bottom' : 'top';
 
-      const textBounds = (c, dx, dy) => {
-        c.font = font;
-        const tw = Math.max(1, Math.ceil(c.measureText(text).width));
-        // Background rect must match the aligned glyph box, not a fixed top-left anchor.
-        let bgX = dx;
-        if (hAlign === 2) bgX = dx - tw;
-        else if (hAlign === 6) bgX = dx - (tw >> 1);
-        let bgY = dy;
-        if (vAlign === 8) bgY = dy - fontHeight;
-        else if (vAlign === 24) bgY = dy - Math.round(fontHeight * 0.8);
-        return {
-          x: Math.floor(bgX) - 1,
-          y: Math.floor(bgY) - 1,
-          w: tw + 2,
-          h: fontHeight + 3,
+      let rect = null;
+      if (rectPtr) {
+        rect = {
+          left: dv.getInt32(rectPtr, true),
+          top: dv.getInt32(rectPtr + 4, true),
+          right: dv.getInt32(rectPtr + 8, true),
+          bottom: dv.getInt32(rectPtr + 12, true),
         };
-      };
+      }
 
-      const drawText = (c, dx, dy) => {
-        const bounds = textBounds(c, dx, dy);
-        if (bkMode === 2) {
+      const drawText = (c, dx, dy, ox, oy) => {
+        c.font = font;
+        c.textAlign = 'left';
+        c.textBaseline = canvasBaseline;
+
+        // ETO_OPAQUE: fill the caller RECT (cell run) with bkColor — not the
+        // measured glyph box (spaces under a proportional font are half-width).
+        if (opaque && rect) {
           const br = bkColor & 0xFF, bg2 = (bkColor >> 8) & 0xFF, bb = (bkColor >> 16) & 0xFF;
           c.fillStyle = `rgb(${br},${bg2},${bb})`;
-          c.fillRect(bounds.x + 1, bounds.y + 1, bounds.w - 2, fontHeight);
+          c.fillRect(ox + rect.left, oy + rect.top,
+            Math.max(0, rect.right - rect.left), Math.max(0, rect.bottom - rect.top));
         }
+
+        if (clipped && rect) {
+          c.save();
+          c.beginPath();
+          c.rect(ox + rect.left, oy + rect.top,
+            Math.max(0, rect.right - rect.left), Math.max(0, rect.bottom - rect.top));
+          c.clip();
+        }
+
         c.fillStyle = `rgb(${r},${g},${b})`;
-        c.textAlign = canvasAlign;
-        c.textBaseline = canvasBaseline;
-        c.fillText(text, dx, dy);
-        c.textAlign = 'left';
+        if (lpDxPtr && chars.length) {
+          // Per-glyph advances (INT array) — terminal cell grid.
+          let cx = dx;
+          for (let i = 0; i < chars.length; i++) {
+            c.fillText(chars[i], cx, dy);
+            cx += dv.getInt32(lpDxPtr + i * 4, true);
+          }
+        } else {
+          // TextOut / ExtTextOut without lpDx: optional bkMode fill of glyph box.
+          const tw = Math.round(c.measureText(text).width);
+          let bgX = dx;
+          if (hAlign === 2) bgX = dx - tw;
+          else if (hAlign === 6) bgX = dx - (tw >> 1);
+          let bgY = dy;
+          if (vAlign === 8) bgY = dy - fontHeight;
+          else if (vAlign === 24) bgY = dy - Math.round(fontHeight * 0.8);
+          if (!opaque && bkMode === 2) {
+            const br = bkColor & 0xFF, bg2 = (bkColor >> 8) & 0xFF, bb = (bkColor >> 16) & 0xFF;
+            c.fillStyle = `rgb(${br},${bg2},${bb})`;
+            c.fillRect(bgX, bgY, tw, fontHeight);
+            c.fillStyle = `rgb(${r},${g},${b})`;
+          }
+          c.textAlign = canvasAlign;
+          c.fillText(text, dx, dy);
+          c.textAlign = 'left';
+        }
         c.textBaseline = 'alphabetic';
+        if (clipped && rect) c.restore();
       };
 
-      // Route every DC kind through the same resolver used by fills/blits.
-      // Explicit DC-table window handles are not hwnd+0x40000 encoded, so
-      // the old _isWindowDC gate silently skipped TextOut on real window DCs.
-      _drawWithClip(
-        hdc,
-        (target) => { drawText(target.ctx, target.ox + x, target.oy + y); },
-        (target) => textBounds(target.ctx, x, y)
-      );
+      _drawWithClip(hdc, (target) => {
+        drawText(target.ctx, target.ox + x, target.oy + y, target.ox, target.oy);
+      });
       return 1;
     },
 
@@ -5465,11 +4376,6 @@ function createHostImports(ctx) {
         } finally {
           if (clippedToRect) c.restore();
         }
-      }, {
-        x: left,
-        y: top,
-        w: Math.max(0, right - left),
-        h: Math.max(0, bottom - top),
       });
       return totalH;
     },
@@ -5486,14 +4392,8 @@ function createHostImports(ctx) {
         return 0xFFFFFFFF;
       }
       try {
-        let cache = _pixelCache.get(t.canvas);
-        if (!cache || cache.w !== t.canvas.width || cache.h !== t.canvas.height) {
-          cache = { w: t.canvas.width, h: t.canvas.height, data: t.ctx.getImageData(0, 0, t.canvas.width, t.canvas.height).data };
-          _pixelCache.set(t.canvas, cache);
-        }
-        const off = ((py * cache.w + px) << 2) >>> 0;
-        const data = cache.data;
-        return data[off] | (data[off + 1] << 8) | (data[off + 2] << 16);
+        const data = t.ctx.getImageData(px, py, 1, 1).data;
+        return data[0] | (data[1] << 8) | (data[2] << 16);
       } catch (_) { return 0xFFFFFFFF; }
     },
     gdi_set_pixel: (hdc, x, y, color) => {
@@ -5852,7 +4752,6 @@ function createHostImports(ctx) {
           t.ctx.drawImage(tmpCanvas, t.ox + xDest, t.oy + yDest);
         }
       }
-      _markDrawTargetDirty(t, { x: xDest, y: yDest, w, h });
       if (_profOn) {
         const tEnd = performance.now();
         const dtLoop = _tLoop - _t0;
@@ -5896,8 +4795,6 @@ function createHostImports(ctx) {
       const biWidth = dv.getInt32(bmiWA + 4, true);
       const biHeight = dv.getInt32(bmiWA + 8, true);
       const biBitCount = dv.getUint16(bmiWA + 14, true);
-      const biCompression = dv.getUint32(bmiWA + 16, true);
-      const biSizeImage = dv.getUint32(bmiWA + 20, true);
       const biSize = dv.getUint32(bmiWA, true);
       const imgW = Math.abs(biWidth), imgH = Math.abs(biHeight);
       const topDown = biHeight < 0;
@@ -5908,11 +4805,11 @@ function createHostImports(ctx) {
         const palOff = bmiWA + biSize;
         if (colorUse === 1) {
           // DIB_PAL_COLORS: color table contains WORD indices into the selected palette.
-          // SelectPalette mirrors the current palette index (0-3) in GDI_PALETTE_TABLE so we can
+          // SelectPalette mirrors the current palette index (0-3) at 0x6020 so we can
           // pick the right table here — pinball selects between several palettes per blit.
-          let palIdx = dv.getUint32(GDI_PALETTE_SELECTED, true);
+          let palIdx = dv.getUint32(0x6020, true);
           if (palIdx > 3) palIdx = 0;
-          const palBase = GDI_PALETTE_ENTRIES + palIdx * 1024;
+          const palBase = 0x6040 + palIdx * 1024;
           for (let i = 0; i < numColors; i++) {
             const idx = dv.getUint16(palOff + i * 2, true);
             const r = mem[palBase + idx * 4], g = mem[palBase + idx * 4 + 1], b = mem[palBase + idx * 4 + 2];
@@ -5923,64 +4820,6 @@ function createHostImports(ctx) {
           for (let i = 0; i < numColors; i++) {
             const b = mem[palOff + i * 4], g = mem[palOff + i * 4 + 1], r = mem[palOff + i * 4 + 2];
             palette.push((r << 16) | (g << 8) | b);
-          }
-        }
-      }
-      // BI_RLE8 / BI_RLE4 store runs rather than DWORD-aligned scanlines.
-      // Decode once into top-down palette indices, then let the normal source
-      // rectangle and scaling path below consume those indices. In particular,
-      // do not derive row addresses from rowBytes for compressed data: that
-      // reads beyond biSizeImage and turns RLE command bytes into visual noise.
-      let rleIndices = null;
-      if ((biCompression === 1 && biBitCount === 8) ||
-          (biCompression === 2 && biBitCount === 4)) {
-        rleIndices = new Uint8Array(imgW * imgH);
-        let p = bitsWA;
-        const end = Math.min(mem.length, biSizeImage ? bitsWA + biSizeImage : mem.length);
-        let x = 0, y = 0;
-        const putIndex = (idx) => {
-          const visualY = topDown ? y : (imgH - 1 - y);
-          if (x >= 0 && x < imgW && visualY >= 0 && visualY < imgH) {
-            rleIndices[visualY * imgW + x] = idx;
-          }
-          x++;
-        };
-        while (p + 1 < end && y < imgH) {
-          const count = mem[p++];
-          const value = mem[p++];
-          if (count) {
-            if (biCompression === 1) {
-              for (let i = 0; i < count; i++) putIndex(value);
-            } else {
-              const hi = value >> 4, lo = value & 0x0F;
-              for (let i = 0; i < count; i++) putIndex((i & 1) ? lo : hi);
-            }
-            continue;
-          }
-          if (value === 0) { // end of line
-            x = 0;
-            y++;
-          } else if (value === 1) { // end of bitmap
-            break;
-          } else if (value === 2) { // delta
-            if (p + 1 >= end) break;
-            x += mem[p++];
-            y += mem[p++];
-          } else if (biCompression === 1) { // absolute RLE8 run
-            const available = Math.min(value, end - p);
-            for (let i = 0; i < available; i++) putIndex(mem[p + i]);
-            p += available;
-            if (value & 1) p++;
-          } else { // absolute RLE4 run; payload is WORD-aligned
-            const byteCount = (value + 1) >> 1;
-            const available = Math.min(byteCount, end - p);
-            const nibbles = Math.min(value, available * 2);
-            for (let i = 0; i < nibbles; i++) {
-              const byte = mem[p + (i >> 1)];
-              putIndex((i & 1) ? (byte & 0x0F) : (byte >> 4));
-            }
-            p += available;
-            if (byteCount & 1) p++;
           }
         }
       }
@@ -6005,7 +4844,6 @@ function createHostImports(ctx) {
         const srcRowIdx = topDown ? (ySrc + row) : (ySrc + sh - 1 - row);
         if (srcRowIdx < 0 || srcRowIdx >= imgH) continue;
         const srcRow = bitsWA + srcRowIdx * rowBytes;
-        const srcVisualRow = topDown ? srcRowIdx : (imgH - 1 - srcRowIdx);
         for (let x = 0; x < sw; x++) {
           const sx = xSrc + x;
           if (sx < 0 || sx >= imgW) continue;
@@ -6016,14 +4854,11 @@ function createHostImports(ctx) {
             const c = palette[bit] || (bit ? 0xFFFFFF : 0);
             r = (c >> 16) & 0xFF; g = (c >> 8) & 0xFF; b = c & 0xFF;
           } else if (biBitCount === 4) {
-            const nibble = rleIndices
-              ? rleIndices[srcVisualRow * imgW + sx]
-              : ((sx & 1) ? (mem[srcRow + (sx >> 1)] & 0xF) : ((mem[srcRow + (sx >> 1)] >> 4) & 0xF));
+            const nibble = (sx & 1) ? (mem[srcRow + (sx >> 1)] & 0xF) : ((mem[srcRow + (sx >> 1)] >> 4) & 0xF);
             const c = palette[nibble] || 0;
             r = (c >> 16) & 0xFF; g = (c >> 8) & 0xFF; b = c & 0xFF;
           } else if (biBitCount === 8) {
-            const idx = rleIndices ? rleIndices[srcVisualRow * imgW + sx] : mem[srcRow + sx];
-            const c = palette[idx] || 0;
+            const c = palette[mem[srcRow + sx]] || 0;
             r = (c >> 16) & 0xFF; g = (c >> 8) & 0xFF; b = c & 0xFF;
           } else if (biBitCount === 16) {
             const si = srcRow + sx * 2;
@@ -6075,10 +4910,9 @@ function createHostImports(ctx) {
           const { canvas: tmpCanvas, ctx: tmpCtx, imgData } = cache;
           imgData.data.set(pixels.subarray(0, pixelBytes));
           tmpCtx.putImageData(imgData, 0, 0);
-          _drawImageNearest(t.ctx, tmpCanvas, 0, 0, sw, sh, t.ox + xDst, t.oy + yDst, dstW, dstH);
+          t.ctx.drawImage(tmpCanvas, 0, 0, sw, sh, t.ox + xDst, t.oy + yDst, dstW, dstH);
         }
       } catch (e) { if (typeof process !== 'undefined' && process.env && process.env.SDB_DEBUG) console.log('[sdb] err', e.message); }
-      _markDrawTargetDirty(t, { x: xDst, y: yDst, w: Math.abs(wDst), h: Math.abs(hDst) });
       if (_profOn) {
         const tEnd = performance.now();
         const dtDecode = _tDecode - _t0;
@@ -6111,7 +4945,7 @@ function createHostImports(ctx) {
       // sprite-sheet layout vs. the sub-rects pinball asks for.
       if (ctx.dumpSdb) {
         const callIdx = ctx.dumpSdb.log.length;
-        const palIdx = (colorUse === 1) ? (dv.getUint32(GDI_PALETTE_SELECTED, true) & 3) : -1;
+        const palIdx = (colorUse === 1) ? (dv.getUint32(0x6020, true) & 3) : -1;
         const key = `${bitsWA.toString(16)}_${imgW}x${imgH}_bpp${biBitCount}` +
                     (palIdx >= 0 ? `_pal${palIdx}` : '');
         // Read caller return address — top of stack at the time of the host
@@ -6158,14 +4992,11 @@ function createHostImports(ctx) {
                 const c = palette[bit] || (bit ? 0xFFFFFF : 0);
                 r = (c >> 16) & 0xFF; g = (c >> 8) & 0xFF; b = c & 0xFF;
               } else if (biBitCount === 4) {
-                const nib = rleIndices
-                  ? rleIndices[row * imgW + x]
-                  : ((x & 1) ? (mem[rowOff + (x >> 1)] & 0xF) : ((mem[rowOff + (x >> 1)] >> 4) & 0xF));
+                const nib = (x & 1) ? (mem[rowOff + (x >> 1)] & 0xF) : ((mem[rowOff + (x >> 1)] >> 4) & 0xF);
                 const c = palette[nib] || 0;
                 r = (c >> 16) & 0xFF; g = (c >> 8) & 0xFF; b = c & 0xFF;
               } else if (biBitCount === 8) {
-                const idx = rleIndices ? rleIndices[row * imgW + x] : mem[rowOff + x];
-                const c = palette[idx] || 0;
+                const c = palette[mem[rowOff + x]] || 0;
                 r = (c >> 16) & 0xFF; g = (c >> 8) & 0xFF; b = c & 0xFF;
               } else if (biBitCount === 24) {
                 const si = rowOff + x * 3;
@@ -6200,7 +5031,6 @@ function createHostImports(ctx) {
       c.fillRect(ox + left, oy + bottom - 1, right - left, 1);    // bottom
       c.fillRect(ox + left, oy + top, 1, bottom - top);           // left
       c.fillRect(ox + right - 1, oy + top, 1, bottom - top);     // right
-      _markDrawTargetDirty(t, { x: left, y: top, w: right - left, h: bottom - top });
       return 1;
     },
 
@@ -6208,7 +5038,7 @@ function createHostImports(ctx) {
     create_font: (height, weight, italic, facePtr) => {
       const face = facePtr ? readStr(facePtr, 64) : '';
       const css = _buildCssFont(height, weight, italic, face);
-      return _gdiAlloc({ type: 'font', height: _normalizeFontHeight(height), weight, italic, face, css });
+      return _gdiAlloc({ type: 'font', height: Math.abs(height) || 16, weight, italic, face, css });
     },
     measure_text: (hdc, textPtr, nCount) => {
       const mem = new Uint8Array(ctx.getMemory());
@@ -6245,7 +5075,6 @@ function createHostImports(ctx) {
     math_tan: Math.tan,
     math_atan2: Math.atan2,
     math_log2: Math.log2,
-    math_pow: Math.pow,
     math_pow2: (x) => 2 ** x,
 
     // --- Thread/event stubs (overridden by ThreadManager when active) ---
@@ -6260,47 +5089,6 @@ function createHostImports(ctx) {
     release_semaphore: (handle, releaseCount, lpPrevCountWA) => 1,
   };
 
-  const _profileWrapHost = (name, profileName, dataFn) => {
-    const orig = host[name];
-    if (typeof orig !== 'function') return;
-    host[name] = (...args) => {
-      const startedAt = _profileNow();
-      try {
-        return orig(...args);
-      } finally {
-        let data = null;
-        try { data = dataFn ? dataFn(args) : null; } catch (_) {}
-        _profileEvent(profileName || name, startedAt, data);
-      }
-    };
-  };
-  _profileWrapHost('wave_out_write', 'host.waveOutWrite', ([handle, ptr, len]) => ({
-    handle: handle >>> 0,
-    bytes: len | 0,
-  }));
-  _profileWrapHost('wave_out_schedule_done', 'host.waveOutScheduleDone', ([handle, waveHdrWA, waveHdrGA, len]) => ({
-    handle: handle >>> 0,
-    bytes: (len === undefined ? waveHdrGA : len) | 0,
-  }));
-  _profileWrapHost('gdi_bitblt', 'gdi.bitblt', ([dstDC, dx, dy, w, h, srcDC, sx, sy, rop]) => ({
-    dstDC: dstDC >>> 0,
-    srcDC: srcDC >>> 0,
-    w: w | 0,
-    h: h | 0,
-    pixels: Math.max(0, (w | 0) * (h | 0)),
-    rop: rop >>> 0,
-  }));
-  _profileWrapHost('gdi_stretch_blt', 'gdi.stretchBlt', ([dstDC, dx, dy, dw, dh, srcDC, sx, sy, sw, sh, rop]) => ({
-    dstDC: dstDC >>> 0,
-    srcDC: srcDC >>> 0,
-    w: dw | 0,
-    h: dh | 0,
-    pixels: Math.max(0, (dw | 0) * (dh | 0)),
-    srcW: sw | 0,
-    srcH: sh | 0,
-    rop: rop >>> 0,
-  }));
-
   // --- Tracing wrapper ---
   // Wraps host functions to log calls when a trace category is enabled.
   // Categories: 'gdi' (CreateBitmap, BitBlt, SelectObject, etc.)
@@ -6312,7 +5100,7 @@ function createHostImports(ctx) {
     const stride = ctx.audioStatsStride || 50;
     // Share stats across threads: T4 is where waveOutWrite actually fires for Winamp.
     // Without this, the main-thread stats stay at 0 and the final summary lies.
-    const stats = ctx._waveStats = ctx._waveStats || { open: 0, write: 0, writeBytes: 0, reset: 0, close: 0, lastFmt: null, lastWriteAt: 0 };
+    const stats = ctx._waveStats = ctx._waveStats || { open: 0, write: 0, writeBytes: 0, close: 0, lastFmt: null, lastWriteAt: 0 };
     const waveWrap = (name, fn, fmt) => {
       if (!host[name]) return;
       const orig = host[name];
@@ -6346,15 +5134,13 @@ function createHostImports(ctx) {
       });
     waveWrap('wave_out_close', host.wave_out_close,
       ([h], r) => { stats.close++; return `close(h=${hex(h)})`; });
-    waveWrap('wave_out_reset', host.wave_out_reset,
-      ([h], r) => { stats.reset = (stats.reset || 0) + 1; return `reset(h=${hex(h)})`; });
     waveWrap('wave_out_get_pos', host.wave_out_get_pos,
       ([h], r) => `getPos(h=${hex(h)}) → ${r}`);
     waveWrap('wave_out_set_volume', host.wave_out_set_volume,
       ([h, v], r) => `setVolume(h=${hex(h)} v=${hex(v)})`);
     ctx._finalizeWaveTrace = () => {
       if (trace.has('wave')) {
-        console.log(`[wave] totals: open=${stats.open} write=${stats.write} (${stats.writeBytes} B) reset=${stats.reset} close=${stats.close}`);
+        console.log(`[wave] totals: open=${stats.open} write=${stats.write} (${stats.writeBytes} B) close=${stats.close}`);
       }
       if (trace.has('audio-stats')) {
         const idle = stats.lastWriteAt ? ((Date.now() - stats.lastWriteAt) / 1000).toFixed(1) : '?';
@@ -6388,23 +5174,13 @@ function createHostImports(ctx) {
       ([ref], r) => `CreateCompatibleDC(${hex(ref)}) → ${hex(r)}`);
     wrap('gdi_create_compat_bitmap', host.gdi_create_compat_bitmap,
       ([dc,w,h], r) => `CreateCompatibleBitmap(${hex(dc)} ${w}x${h}) → ${hex(r)}`);
-    const bmpDesc = (h) => {
-      const o = _gdiObjects[h];
-      if (!o || o.type !== 'bitmap') return '';
-      const res = o.resourceId !== undefined ? ` res=${o.resourceId}` : '';
-      return ` ${o.w}x${o.h}${res}`;
-    };
-    const selectedBmpDesc = (dc) => {
-      const d = _getDcState(dc);
-      return d && d.selectedBitmap ? `${hex(d.selectedBitmap)}${bmpDesc(d.selectedBitmap)}` : 'none';
-    };
     wrap('gdi_select_object', host.gdi_select_object,
-      ([dc,obj], r) => `SelectObject(${hex(dc)}, ${hex(obj)}${bmpDesc(obj)}) → ${hex(r)}${bmpDesc(r)}`);
+      ([dc,obj], r) => `SelectObject(${hex(dc)}, ${hex(obj)}) → ${hex(r)}`);
     wrap('gdi_get_current_object', host.gdi_get_current_object,
       ([dc,t], r) => `GetCurrentObject(${hex(dc)}, type=${t}) → ${hex(r)}`);
     wrap('gdi_bitblt', host.gdi_bitblt,
       ([ddc,dx,dy,w,h,sdc,sx,sy,rop], r) =>
-        `BitBlt(dst=${hex(ddc)} bmp=${selectedBmpDesc(ddc)} (${dx},${dy}) ${w}x${h} ← src=${hex(sdc)} bmp=${selectedBmpDesc(sdc)} (${sx},${sy}) ${ropNames[rop]||hex(rop)}) → ${r}`);
+        `BitBlt(dst=${hex(ddc)}(${dx},${dy}) ${w}x${h} ← src=${hex(sdc)}(${sx},${sy}) ${ropNames[rop]||hex(rop)}) → ${r}`);
     if (host.gdi_patblt) wrap('gdi_patblt', host.gdi_patblt,
       ([dc,x,y,w,h,rop], r) => `PatBlt(${hex(dc)} (${x},${y}) ${w}x${h} ${ropNames[rop]||hex(rop)}) → ${r}`);
     wrap('gdi_stretch_blt', host.gdi_stretch_blt,
@@ -6640,36 +5416,6 @@ function createHostImports(ctx) {
           console.log(`[dx] DP2     primType=${slot} vtxType=${a} count=${b} lpv=${hex(c)} caller=${hex(retAddr)}${vs}`);
           break;
         }
-        case 15: { // Device3 DrawPrimitive: slot=primType, a=FVF, b=count, c=lpvVerts(guest)
-          const e = ctx.exports;
-          const imageBase = e ? e.get_image_base() : 0;
-          let retAddr = 0;
-          try {
-            const esp = e.get_esp();
-            const retWa = esp - imageBase + 0x12000;
-            retAddr = new DataView(ctx.getMemory(), retWa, 4).getUint32(0, true);
-          } catch (_) {}
-          const vWa = c - imageBase + 0x12000;
-          let vs = ` <read OOB vWa=${hex(vWa)} memSize=${ctx.getMemory().byteLength}>`;
-          try {
-            const n = Math.min(b, 4);
-            const dv = new DataView(ctx.getMemory(), vWa, n * 32);
-            const out = [];
-            for (let i = 0; i < n; i++) {
-              const o = i * 32;
-              const fx = dv.getFloat32(o, true).toFixed(2);
-              const fy = dv.getFloat32(o + 4, true).toFixed(2);
-              const fz = dv.getFloat32(o + 8, true).toFixed(2);
-              const rhw = dv.getFloat32(o + 12, true).toFixed(2);
-              const col = hex(dv.getUint32(o + 16, true));
-              const spec = hex(dv.getUint32(o + 20, true));
-              out.push(`v${i}(${fx},${fy},${fz},rhw=${rhw}) col=${col} spec=${spec}`);
-            }
-            vs = '\n    ' + out.join('\n    ');
-          } catch (e) { vs = ` <err: ${e.message}>`; }
-          console.log(`[dx] DP3     primType=${slot} fvf=${hex(a)} count=${b} lpv=${hex(c)} caller=${hex(retAddr)}${vs}`);
-          break;
-        }
         default:
           console.log(`[dx] kind=${kind} slot=${slot} a=${hex(a)} b=${hex(b)} c=${hex(c)}`);
       }
@@ -6732,9 +5478,7 @@ function createHostImports(ctx) {
     return 0;
   };
 
-  ctx.pumpAudioCompletions = _pumpWaveOutCompletions;
-
-  return { host, readStr, gdi: { _gdiObjects, _dcState, _gdiAlloc, _getDC, _getClientOrigin, handleBox: _handleBox, _dcTable, dcHandleBox: _dcHandleBox, screenCanvasState: _screenCanvasState, pixelCache: _pixelCache, presentBestDxOffscreen: _presentBestDxOffscreen } };
+  return { host, readStr, gdi: { _gdiObjects, _dcState, _gdiAlloc, _getDC, _getClientOrigin, handleBox: _handleBox, _dcTable, dcHandleBox: _dcHandleBox, presentBestDxOffscreen: _presentBestDxOffscreen } };
 }
 
 if (typeof module !== 'undefined') module.exports = { createHostImports };

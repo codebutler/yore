@@ -73,14 +73,6 @@ function _initDefaultRegistry() {
         'SystemRoot': { type: 1, data: 'C:\\Windows' },
       }
     },
-    // Win98 Tour's dw98stub opens this key and reads SourcePath before it
-    // looks for the CD-hosted Discover.exe payload under \tour\.
-    'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Setup': {
-      values: {
-        'SourcePath': { type: 1, data: 'C:\\Windows\\Options\\Cabs' },
-        'WinDir': { type: 1, data: 'C:\\Windows' },
-      }
-    },
     'HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion': {
       values: {
         'SystemRoot': { type: 1, data: 'C:\\Windows' },
@@ -100,11 +92,6 @@ function _initDefaultRegistry() {
         'HardDriveRootPath': { type: 1, data: 'C:\\Program Files\\Microsoft Games\\Motocross Madness Trial\\' },
         'CDRootPath': { type: 1, data: 'C:\\Program Files\\Microsoft Games\\Motocross Madness Trial\\' },
         'InstallPath': { type: 1, data: 'C:\\Program Files\\Microsoft Games\\Motocross Madness Trial\\' },
-      }
-    },
-    'HKCU\\Software\\Microsoft\\Games\\AOE Trial\\1.00': {
-      values: {
-        'Rollover Text': { type: 4, data: 2 },
       }
     },
     // Plus!98 Organic Art screensavers (ARCHITEC.SCR etc.) read DefaultScene
@@ -131,48 +118,6 @@ function _initDefaultRegistry() {
         'InformDir':   { type: 1, data: '.\\' },
         'TextureDir':  { type: 1, data: '.\\' },
         'ResourceDir': { type: 1, data: '.\\' },
-      }
-    },
-    // Plus!98 Cityscape/Walkabout reads these from HKCU first, then HKLM. If
-    // the key is absent every option stays zeroed, so the worker animation loop
-    // only blits an all-black offscreen bitmap.
-    'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Screen Savers\\CITYSCAP': {
-      values: {
-        'Size': { type: 4, data: 1 },
-        'Pace': { type: 4, data: 5 },
-        'Choreography': { type: 4, data: 5 },
-        'Flippers': { type: 4, data: 1 },
-        'Walkers': { type: 4, data: 1 },
-        'Prisms': { type: 4, data: 1 },
-        'Cubes': { type: 4, data: 1 },
-        'Wallpaper': { type: 4, data: 0 },
-      }
-    },
-    // Plus!98 MFC/DirectAnimation screensavers load their media directory from
-    // HKLM and then open sibling GIF/theme assets. test/run.js maps all
-    // companion screensaver files at C:\, so point the stock saver keys there.
-    'HKLM\\SOFTWARE\\Microsoft\\Plus!98\\ScreenSavers.Corbis': {
-      values: {
-        'MediaDirectory': { type: 1, data: 'C:\\' },
-        'Speed': { type: 4, data: 5 },
-      }
-    },
-    'HKLM\\SOFTWARE\\Microsoft\\Plus!98\\ScreenSavers.Fashion': {
-      values: {
-        'MediaDirectory': { type: 1, data: 'C:\\' },
-        'Speed': { type: 4, data: 5 },
-      }
-    },
-    'HKLM\\SOFTWARE\\Microsoft\\Plus!98\\ScreenSavers.Horror': {
-      values: {
-        'MediaDirectory': { type: 1, data: 'C:\\' },
-        'Speed': { type: 4, data: 5 },
-      }
-    },
-    'HKLM\\SOFTWARE\\Microsoft\\Plus!98\\ScreenSavers.WOTravel': {
-      values: {
-        'MediaDirectory': { type: 1, data: 'C:\\' },
-        'Speed': { type: 4, data: 5 },
       }
     },
   };
@@ -261,7 +206,7 @@ function createStorageImports(ctx) {
 
   const g2w = (addr) => {
     const exports = ctx.exports;
-    return exports ? _mu2.g2w(addr, exports.get_image_base(), ctx.getMemory && ctx.getMemory()) : addr;
+    return exports ? _mu2.g2w(addr, exports.get_image_base()) : addr;
   };
 
   const writeStrA = (guestAddr, str, maxLen) => {
@@ -585,15 +530,6 @@ function createStorageImports(ctx) {
       // Write type if requested
       if (typeGA) gs32(typeGA, val.type || 1); // REG_SZ default
 
-      if (!dataGA && cbDataGA) {
-        if (val.type === 4) {
-          gs32(cbDataGA, 4);
-        } else {
-          const str = val.data || '';
-          gs32(cbDataGA, isWide ? (str.length + 1) * 2 : str.length + 1);
-        }
-      }
-
       // Write data if buffer provided
       if (dataGA && cbDataGA) {
         const maxLen = gl32(cbDataGA);
@@ -643,8 +579,7 @@ function createStorageImports(ctx) {
       if (type === 4) { // REG_DWORD
         entry.values[name] = { type: 4, data: gl32(dataGA) };
       } else { // REG_SZ, REG_EXPAND_SZ, etc.
-        const dataWA = g2w(dataGA);
-        const str = isWide ? readStrW(dataWA, cbData / 2) : readStrA(dataWA, cbData);
+        const str = isWide ? readStrW(dataGA, cbData / 2) : readStrA(dataGA, cbData);
         entry.values[name] = { type: type || 1, data: str };
       }
       _regPut(path, entry);
@@ -692,7 +627,7 @@ function createStorageImports(ctx) {
       let deleted = 0;
       for (const k of [..._store.keys()]) {
         if (k === prefix || k.startsWith(prefix + '\\')) {
-          _store.remove(k);
+          _store.delete(k);
           deleted++;
         }
       }
@@ -768,10 +703,6 @@ function createStorageImports(ctx) {
       const keyName = readStr(keyNameWA, isWide);
       const ini = _iniResolve(ctx.vfs, fileName);
       const section = ini.sections[appName];
-      if (ctx.trace && ctx.trace.has('ini')) {
-        const val = section && section[keyName] !== undefined ? section[keyName] : '(default)';
-        console.log(`[ini] GetInt("${fileName}", [${appName}], ${keyName}, default=${nDefault}) -> ${val}`);
-      }
       if (section && section[keyName] !== undefined) {
         const v = parseInt(section[keyName], 10);
         return isNaN(v) ? nDefault : v;
@@ -812,24 +743,10 @@ function setRegValue(keyPath, valueName, type, data) {
   _regPut(keyPath, cur);
 }
 
-// Override or add one INI value before an application starts. Browser app
-// manifests use this for installed-state defaults that shipped outside the
-// executable (for example Pyramid's win.ini launch counter).
-function setIniValue(fileName, sectionName, keyName, value) {
-  const ini = _iniGet(fileName);
-  if (!ini.sections[sectionName]) ini.sections[sectionName] = {};
-  if (value === null || value === undefined) {
-    delete ini.sections[sectionName][keyName];
-  } else {
-    ini.sections[sectionName][keyName] = String(value);
-  }
-  _iniPut(fileName, ini);
-}
-
 // Export for both Node.js and browser
 if (typeof module !== 'undefined') {
-  module.exports = { createStorageImports, setRegValue, setIniValue };
+  module.exports = { createStorageImports, setRegValue };
 }
 if (typeof window !== 'undefined') {
-  window.StorageImports = { createStorageImports, setRegValue, setIniValue };
+  window.StorageImports = { createStorageImports };
 }

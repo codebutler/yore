@@ -2,51 +2,35 @@
   ;; C RUNTIME / STRING FUNCTION HANDLERS
   ;; ============================================================
 
-  ;; _mbschr(str, ch) — cdecl, find first occurrence of byte in MBCS string
+  ;; _mbschr(str, ch) — cdecl, find first occurrence of byte in string
   (func $handle__mbschr (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $ch i32) (local $cur i32)
+    (local $wa i32) (local $ch i32)
     (local.set $wa (call $g2w (local.get $arg0)))
     (local.set $ch (i32.and (local.get $arg1) (i32.const 0xFF)))
     (block $d (loop $l
-      (local.set $cur (i32.load8_u (local.get $wa)))
-      (if (i32.eq (local.get $cur) (local.get $ch))
+      (if (i32.eq (i32.load8_u (local.get $wa)) (local.get $ch))
         (then
           (global.set $eax (i32.add (i32.sub (local.get $wa) (i32.const 0x12000)) (global.get $image_base)))
           (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
           (return)))
-      (br_if $d (i32.eqz (local.get $cur)))
-      (local.set $wa
-        (i32.add (local.get $wa)
-          (select
-            (i32.const 2)
-            (i32.const 1)
-            (i32.and
-              (call $is_dbcs_lead_byte (local.get $cur))
-              (i32.ne (i32.load8_u (i32.add (local.get $wa) (i32.const 1))) (i32.const 0))))))
+      (br_if $d (i32.eqz (i32.load8_u (local.get $wa))))
+      (local.set $wa (i32.add (local.get $wa) (i32.const 1)))
       (br $l)))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
-  ;; 720: _mbsrchr(str, ch) — cdecl, find last occurrence of byte in MBCS string
+  ;; 720: _mbsrchr(str, ch) — cdecl, find last occurrence of byte in string
   (func $handle__mbsrchr (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $last i32) (local $ch i32) (local $cur i32)
+    (local $wa i32) (local $last i32) (local $ch i32)
     (local.set $wa (call $g2w (local.get $arg0)))
     (local.set $last (i32.const 0))
     (local.set $ch (i32.and (local.get $arg1) (i32.const 0xFF)))
     (block $d (loop $l
-      (local.set $cur (i32.load8_u (local.get $wa)))
-      (if (i32.eq (local.get $cur) (local.get $ch))
+      (if (i32.eq (i32.load8_u (local.get $wa)) (local.get $ch))
         (then (local.set $last (local.get $wa))))
-      (br_if $d (i32.eqz (local.get $cur)))
-      (local.set $wa
-        (i32.add (local.get $wa)
-          (select
-            (i32.const 2)
-            (i32.const 1)
-            (i32.and
-              (call $is_dbcs_lead_byte (local.get $cur))
-              (i32.ne (i32.load8_u (i32.add (local.get $wa) (i32.const 1))) (i32.const 0))))))
+      (br_if $d (i32.eqz (i32.load8_u (local.get $wa))))
+      (local.set $wa (i32.add (local.get $wa) (i32.const 1)))
       (br $l)))
     ;; Convert WASM addr back to guest addr, or 0 if not found
     (if (local.get $last)
@@ -78,6 +62,32 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
+  ;; 782: GetVolumeInformationA — 8 args stdcall, return TRUE with fake data
+  (func $handle_GetVolumeInformationA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $wa_esp i32)
+    ;; lpVolumeNameBuffer = arg1, nVolumeNameSize = arg2
+    ;; If lpVolumeNameBuffer non-null, write empty string
+    (if (local.get $arg1)
+      (then (i32.store8 (call $g2w (local.get $arg1)) (i32.const 0))))
+    ;; lpVolumeSerialNumber = arg3 — write fake serial
+    (if (local.get $arg3)
+      (then (call $gs32 (local.get $arg3) (i32.const 0x12345678))))
+    ;; lpMaximumComponentLength = arg4 — write 255
+    (if (local.get $arg4)
+      (then (call $gs32 (local.get $arg4) (i32.const 255))))
+    ;; lpFileSystemFlags = [esp+24]
+    (local.set $wa_esp (call $g2w (global.get $esp)))
+    (if (i32.load (i32.add (local.get $wa_esp) (i32.const 24)))
+      (then (call $gs32 (i32.load (i32.add (local.get $wa_esp) (i32.const 24))) (i32.const 0x00000003)))) ;; FILE_CASE_PRESERVED_NAMES | FILE_CASE_SENSITIVE_SEARCH
+    ;; lpFileSystemNameBuffer = [esp+28], nFileSystemNameSize = [esp+32]
+    (if (i32.load (i32.add (local.get $wa_esp) (i32.const 28)))
+      (then
+        ;; Write "FAT" as filesystem name
+        (i32.store (call $g2w (i32.load (i32.add (local.get $wa_esp) (i32.const 28)))) (i32.const 0x00544146))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 36))) ;; stdcall 8 args
+  )
+
   ;; 783: SHGetFileInfoA(pszPath, dwFileAttributes, psfi, cbFileInfo, uFlags) — 5 args stdcall
   ;; Return 0 (failure) — no shell file info available
   (func $handle_SHGetFileInfoA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -85,9 +95,11 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
   )
 
-  ;; 721: _mbsinc(ptr) — cdecl, advance to next MBCS character
+  ;; 721: _mbsinc(ptr) — cdecl, advance to next MBCS character (ASCII: ptr+1)
   (func $handle__mbsinc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (call $mbsinc_ptr (local.get $arg0)))
+    ;; For single-byte code pages (CP 1252), just return ptr+1
+    ;; TODO: handle lead bytes for DBCS code pages
+    (global.set $eax (i32.add (local.get $arg0) (i32.const 1)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
@@ -139,50 +151,6 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
-  ;; mbstowcs(dst, src, count) — cdecl, single-byte codepage approximation.
-  ;; Returns converted WCHAR count excluding the terminating NUL.
-  (func $handle_mbstowcs (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dst i32) (local $src i32) (local $i i32) (local $ch i32)
-    (local.set $src (call $g2w (local.get $arg1)))
-    (if (i32.eqz (local.get $arg0))
-      (then
-        (global.set $eax (call $strlen (local.get $src)))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
-        (return)))
-    (local.set $dst (call $g2w (local.get $arg0)))
-    (block $done (loop $copy
-      (br_if $done (i32.ge_u (local.get $i) (local.get $arg2)))
-      (local.set $ch (i32.load8_u (i32.add (local.get $src) (local.get $i))))
-      (i32.store16 (i32.add (local.get $dst) (i32.shl (local.get $i) (i32.const 1))) (local.get $ch))
-      (br_if $done (i32.eqz (local.get $ch)))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $copy)))
-    (global.set $eax (local.get $i))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
-  )
-
-  ;; wcstombs(dst, src, count) — cdecl, maps low byte of each WCHAR.
-  ;; Returns converted byte count excluding the terminating NUL.
-  (func $handle_wcstombs (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dst i32) (local $src i32) (local $i i32) (local $ch i32)
-    (local.set $src (call $g2w (local.get $arg1)))
-    (if (i32.eqz (local.get $arg0))
-      (then
-        (global.set $eax (call $strlen_w (local.get $src)))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
-        (return)))
-    (local.set $dst (call $g2w (local.get $arg0)))
-    (block $done (loop $copy
-      (br_if $done (i32.ge_u (local.get $i) (local.get $arg2)))
-      (local.set $ch (i32.load16_u (i32.add (local.get $src) (i32.shl (local.get $i) (i32.const 1)))))
-      (i32.store8 (i32.add (local.get $dst) (local.get $i)) (local.get $ch))
-      (br_if $done (i32.eqz (local.get $ch)))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $copy)))
-    (global.set $eax (local.get $i))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
-  )
-
   ;; 725: strrchr(str, ch) — cdecl
   (func $handle_strrchr (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $wa i32) (local $last i32) (local $ch i32)
@@ -219,19 +187,16 @@
 
   ;; 727: strcpy(dest, src) — cdecl
   (func $handle_strcpy (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dst i32) (local $src i32) (local $ch i32) (local $i i32)
+    (local $dst i32) (local $src i32) (local $ch i32)
     (local.set $dst (call $g2w (local.get $arg0)))
     (local.set $src (call $g2w (local.get $arg1)))
     (block $d (loop $l
-      (br_if $d (i32.ge_u (local.get $i) (i32.const 65536)))
       (local.set $ch (i32.load8_u (local.get $src)))
       (i32.store8 (local.get $dst) (local.get $ch))
       (br_if $d (i32.eqz (local.get $ch)))
       (local.set $dst (i32.add (local.get $dst) (i32.const 1)))
       (local.set $src (i32.add (local.get $src) (i32.const 1)))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $l)))
-    (i32.store8 (local.get $dst) (i32.const 0))
     (global.set $eax (local.get $arg0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
@@ -258,28 +223,21 @@
 
   ;; 729: strcat(dest, src) — cdecl
   (func $handle_strcat (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dst i32) (local $src i32) (local $ch i32) (local $i i32)
+    (local $dst i32) (local $src i32) (local $ch i32)
     (local.set $dst (call $g2w (local.get $arg0)))
     ;; find end of dest
     (block $d (loop $l
-      (br_if $d (i32.ge_u (local.get $i) (i32.const 65536)))
       (br_if $d (i32.eqz (i32.load8_u (local.get $dst))))
-      (local.set $dst (i32.add (local.get $dst) (i32.const 1)))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $l)))
+      (local.set $dst (i32.add (local.get $dst) (i32.const 1))) (br $l)))
     ;; copy src
     (local.set $src (call $g2w (local.get $arg1)))
-    (local.set $i (i32.const 0))
     (block $d2 (loop $l2
-      (br_if $d2 (i32.ge_u (local.get $i) (i32.const 65536)))
       (local.set $ch (i32.load8_u (local.get $src)))
       (i32.store8 (local.get $dst) (local.get $ch))
       (br_if $d2 (i32.eqz (local.get $ch)))
       (local.set $dst (i32.add (local.get $dst) (i32.const 1)))
       (local.set $src (i32.add (local.get $src) (i32.const 1)))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $l2)))
-    (i32.store8 (local.get $dst) (i32.const 0))
     (global.set $eax (local.get $arg0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
@@ -308,40 +266,6 @@
       (local.set $wa (i32.add (local.get $wa) (i32.const 1))) (br $l2)))
     (if (local.get $neg) (then (local.set $val (i32.sub (i32.const 0) (local.get $val)))))
     (global.set $eax (local.get $val))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
-  )
-
-  ;; MSVCRT double math returns through x87 ST(0). These are cdecl, so the
-  ;; callee only pops the return address; the caller removes stack arguments.
-  (func $handle_ceil (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $fpu_push (f64.ceil (f64.load (call $g2w (i32.add (global.get $esp) (i32.const 4))))))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
-  )
-
-  (func $handle_sqrt (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $fpu_push (f64.sqrt (f64.load (call $g2w (i32.add (global.get $esp) (i32.const 4))))))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
-  )
-
-  (func $handle_sin (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $fpu_push (call $host_math_sin (f64.load (call $g2w (i32.add (global.get $esp) (i32.const 4))))))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
-  )
-
-  (func $handle_pow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $fpu_push
-      (call $host_math_pow
-        (f64.load (call $g2w (i32.add (global.get $esp) (i32.const 4))))
-        (f64.load (call $g2w (i32.add (global.get $esp) (i32.const 12))))))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
-  )
-
-  ;; _CIpow is MSVC's x87-stack helper: ST(1)=base, ST(0)=exponent.
-  (func $handle__CIpow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $exponent f64) (local $base f64)
-    (local.set $exponent (call $fpu_pop))
-    (local.set $base (call $fpu_pop))
-    (call $fpu_push (call $host_math_pow (local.get $base) (local.get $exponent)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
@@ -453,16 +377,131 @@
     (call $bsearch_probe)
   )
 
-  ;; fallback: unknown API — crash with full details
+  ;; fallback: unknown API — soft-stubs (PuTTY caret/IME/winsock + WordPad
+  ;; face/metrics names missing from api_table.json), then crash.
+  ;; Match by FNV-1a of the import name ($hash_api_name); stdcall ret+args
+  ;; cleanup matches each signature.
   (func $handle_fallback (param $name_ptr i32) (param $api_id i32)
-    ;; pc-local (winsock surface): route unimplemented ws2_32 names to the soft
-    ;; stub (host_sock_api) before crashing. The #798 surface (stub2) goes FIRST
-    ;; so that where the two overlap (getservbyname) its real implementation wins
-    ;; over the older "return NULL" stub. Both read args off the guest stack and
-    ;; stdcall-clean $esp themselves, so the fallback just returns on a hit.
-    (if (call $winsock_soft_stub2 (call $hash_api_name (local.get $name_ptr)))
+    (local $h i32) (local $dst i32) (local $n i32)
+    (local.set $h (call $hash_api_name (local.get $name_ptr)))
+    ;; SetCaretPos(x, y) → BOOL — 2 args
+    (if (i32.eq (local.get $h) (i32.const 0x843e7db8))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; CreateCaret(hwnd, bitmap, w, h) → BOOL — 4 args
+    (if (i32.eq (local.get $h) (i32.const 0x507df8f0))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    ;; DestroyCaret() → BOOL — 0 args
+    (if (i32.eq (local.get $h) (i32.const 0xac736ba8))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
+    ;; HideCaret(hwnd) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0xa861c4e0))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; ShowCaret(hwnd) → BOOL — 1 arg
+    (if (i32.eq (local.get $h) (i32.const 0xc12b5c03))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; GetCaretBlinkTime() → UINT — 0 args (default ~530ms)
+    (if (i32.eq (local.get $h) (i32.const 0x2ff1d0c5))
+      (then
+        (global.set $eax (i32.const 530))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
+    ;; ImmSetCompositionWindow(hIMC, lpCompForm) → BOOL — 2 args (no IME)
+    (if (i32.eq (local.get $h) (i32.const 0x36926b84))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; ImmSetCompositionFontA(hIMC, lf) → BOOL — 2 args
+    (if (i32.eq (local.get $h) (i32.const 0x30fe0dac))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    ;; ImmGetCompositionStringW/A(hIMC, index, buf, len) → LONG — 4 args (no data)
+    (if (i32.or
+          (i32.eq (local.get $h) (i32.const 0x2a3e782e))
+          (i32.eq (local.get $h) (i32.const 0x1c3e6224)))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    ;; ImmNotifyIME(hIMC, action, index, value) → BOOL — 4 args
+    (if (i32.eq (local.get $h) (i32.const 0x86f52f68))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    ;; TranslateCharsetInfo(lpSrc, lpCs, flags) → BOOL — 3 args
+    (if (i32.eq (local.get $h) (i32.const 0x90a27f7f))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
+    ;; GetDoubleClickTime() → UINT — 0 args (default 500ms)
+    (if (i32.eq (local.get $h) (i32.const 0x7e49f02b))
+      (then
+        (global.set $eax (i32.const 500))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+        (return)))
+    ;; GetTextFaceA(hdc, nCount, lpFaceName) → int. 3-arg stdcall.
+    ;; For fallback we re-read from the guest stack: [esp+4]=hdc, +8=nCount, +12=lp.
+    (if (i32.eq (local.get $h) (i32.const 0x926968d0))
+      (then
+        (local.set $n (call $gl32 (i32.add (global.get $esp) (i32.const 8))))
+        (local.set $dst (call $gl32 (i32.add (global.get $esp) (i32.const 12))))
+        (if (i32.eqz (local.get $dst))
+          (then
+            (global.set $eax (i32.const 6)) ;; chars needed for "Arial"
+            (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+            (return)))
+        (local.set $dst (call $g2w (local.get $dst)))
+        (if (i32.gt_s (local.get $n) (i32.const 0))
+          (then
+            (i32.store8 (local.get $dst) (i32.const 0x41)) ;; A
+            (if (i32.gt_s (local.get $n) (i32.const 1))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 1)) (i32.const 0x72)))) ;; r
+            (if (i32.gt_s (local.get $n) (i32.const 2))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 2)) (i32.const 0x69)))) ;; i
+            (if (i32.gt_s (local.get $n) (i32.const 3))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 3)) (i32.const 0x61)))) ;; a
+            (if (i32.gt_s (local.get $n) (i32.const 4))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 4)) (i32.const 0x6c)))) ;; l
+            (if (i32.gt_s (local.get $n) (i32.const 5))
+              (then (i32.store8 (i32.add (local.get $dst) (i32.const 5)) (i32.const 0))))))
+        (global.set $eax (i32.const 5))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
+    ;; SetKeyboardState(lpKeyState[256]) → BOOL — 1 arg.
+    ;; PuTTY writes its key-state snapshot here before ToAscii; we don't keep
+    ;; a host-side table (GetKeyboardState still reads live async keys), but
+    ;; must accept the call — crashing kills the telnet session on first key.
+    (if (i32.eq (local.get $h) (i32.const 0xc5a870af))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; ── Winsock soft stubs (PuTTY GetProcAddress path) ─────────────
+    ;; Args still sit on the guest stack; read them, then stdcall-clean.
+    ;; The #798 surface goes FIRST: where the two overlap (getservbyname) its
+    ;; real implementation wins over the older "return NULL" stub.
+    (if (call $winsock_soft_stub2 (local.get $h))
       (then (return)))
-    (if (call $winsock_soft_stub (call $hash_api_name (local.get $name_ptr)))
+    (if (call $winsock_soft_stub (local.get $h))
       (then (return)))
     (call $host_log_i32 (local.get $api_id))
     (call $host_crash_unimplemented
@@ -472,6 +511,7 @@
       (global.get $ebp))
     (unreachable)
   )
+
   ;; True when GetProcAddress may return a soft-stub thunk (api_id=0xFFFF)
   ;; for this name. `name_wa` is a WASM pointer to a NUL-terminated ASCII name
   ;; (same form $lookup_api_id / $hash_api_name expect).
@@ -922,4 +962,3 @@
 
     (i32.const 0)
   )
-

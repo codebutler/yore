@@ -5,9 +5,6 @@
     (local $pe_off i32) (local $num_sections i32) (local $opt_hdr_size i32)
     (local $section_off i32) (local $i i32) (local $vaddr i32) (local $vsize i32)
     (local $raw_off i32) (local $raw_size i32) (local $import_rva i32)
-    (local $tls_rva i32) (local $tls_dir i32) (local $tls_start i32) (local $tls_end i32)
-    (local $tls_index_addr i32) (local $tls_index i32) (local $tls_data i32)
-    (local $tls_raw_size i32) (local $tls_zero_size i32)
     (local $src i32) (local $dst i32) (local $characteristics i32)
 
     (if (i32.ne (i32.load16_u (global.get $PE_STAGING)) (i32.const 0x5A4D)) (then (return (i32.const -1))))
@@ -23,8 +20,6 @@
     (global.set $thunk_guest_base (i32.add (i32.sub (global.get $THUNK_BASE) (global.get $GUEST_BASE)) (global.get $image_base)))
     (global.set $thunk_guest_end  (i32.add (i32.sub (global.get $THUNK_END)  (global.get $GUEST_BASE)) (global.get $image_base)))
     (local.set $import_rva (i32.load (i32.add (local.get $pe_off) (i32.const 128))))
-    ;; TLS directory = data directory entry 9 (offset 192 from PE header).
-    (local.set $tls_rva (i32.load (i32.add (local.get $pe_off) (i32.const 192))))
     ;; Resource directory RVA = data directory entry 2 (offset 136 in optional header)
     (global.set $rsrc_rva (i32.load (i32.add (local.get $pe_off) (i32.const 136))))
 
@@ -33,16 +28,6 @@
     ;; Set heap to be above the image
     (global.set $heap_base (i32.add (global.get $image_base) (global.get $exe_size_of_image)))
     (global.set $heap_ptr (global.get $heap_base))
-    (global.set $heap_sparse_ptr (i32.const 0))
-    (global.set $heap_sparse_end (i32.const 0))
-    ;; VirtualAlloc(NULL, MEM_RESERVE) uses sparse high guest addresses. Commits
-    ;; get backing memory through $virtual_map_commit instead of consuming the
-    ;; low HeapAlloc arena.
-    (global.set $virtual_alloc_top (global.get $VIRTUAL_ALLOC_TOP_INIT))
-    (call $zero_memory (global.get $VIRTUAL_MAP_STATE)
-      (i32.add (global.get $VIRTUAL_MAP_STATE_SIZE) (global.get $VIRTUAL_MAP_TABLE_SIZE)))
-    (i32.store (i32.add (global.get $VIRTUAL_MAP_STATE) (i32.const 4))
-      (global.get $VIRTUAL_BACKING_BASE))
 
     ;; Copy DOS+PE headers into guest memory (CRT startup reads MZ signature from image base)
     (call $memcpy (global.get $GUEST_BASE) (global.get $PE_STAGING)
@@ -77,12 +62,8 @@
       (then (call $process_imports (local.get $import_rva))))
 
     (global.set $eip (global.get $entry_point))
-    ;; ESP must be a guest address. GUEST_STACK is the WASM-space stack base;
-    ;; ESP starts at the top of the 1MB stack region.
-    (global.set $esp (i32.add
-      (i32.sub (i32.add (global.get $GUEST_STACK) (global.get $GUEST_STACK_SIZE))
-               (global.get $GUEST_BASE))
-      (global.get $image_base)))
+    ;; ESP must be a guest address: GUEST_STACK(WASM) → guest = WASM - GUEST_BASE + image_base
+    (global.set $esp (i32.add (i32.sub (global.get $GUEST_STACK) (global.get $GUEST_BASE)) (global.get $image_base)))
     (global.set $eax (i32.const 0)) (global.set $ecx (i32.const 0))
     (global.set $edx (i32.const 0)) (global.set $ebx (i32.const 0))
     (global.set $ebp (i32.const 0)) (global.set $esi (i32.const 0))
@@ -96,8 +77,8 @@
     (call $gs32 (i32.add (global.get $fs_base) (i32.const 0x18)) (global.get $fs_base))
     ;; TIB+0x04: Stack top
     (call $gs32 (i32.add (global.get $fs_base) (i32.const 0x04)) (global.get $esp))
-    ;; TIB+0x08: Stack bottom
-    (call $gs32 (i32.add (global.get $fs_base) (i32.const 0x08)) (i32.sub (global.get $esp) (global.get $GUEST_STACK_SIZE)))
+    ;; TIB+0x08: Stack bottom (1MB below top)
+    (call $gs32 (i32.add (global.get $fs_base) (i32.const 0x08)) (i32.sub (global.get $esp) (i32.const 0x100000)))
     ;; TIB+0x2c: ThreadLocalStoragePointer — point at our TLS slot array so that
     ;; apps doing direct FS:[0x2c][index*4] reads (bypassing TlsGetValue) see the
     ;; same values our TlsSetValue writes. Eagerly allocate the slot array.
@@ -106,41 +87,6 @@
         (global.set $tls_slots (call $heap_alloc (i32.const 256)))
         (call $zero_memory (call $g2w (global.get $tls_slots)) (i32.const 256))))
     (call $gs32 (i32.add (global.get $fs_base) (i32.const 0x2c)) (global.get $tls_slots))
-    ;; Static PE TLS: assign one slot, copy the template, and expose it through
-    ;; FS:[0x2c][slot]. Delphi/VCL reads this vector directly instead of always
-    ;; calling TlsGetValue.
-    (if (i32.ne (local.get $tls_rva) (i32.const 0))
-      (then
-        (local.set $tls_dir (i32.add (global.get $image_base) (local.get $tls_rva)))
-        (local.set $tls_start (call $gl32 (local.get $tls_dir)))
-        (local.set $tls_end (call $gl32 (i32.add (local.get $tls_dir) (i32.const 4))))
-        (local.set $tls_index_addr (call $gl32 (i32.add (local.get $tls_dir) (i32.const 8))))
-        (local.set $tls_raw_size (i32.sub (local.get $tls_end) (local.get $tls_start)))
-        (local.set $tls_zero_size (call $gl32 (i32.add (local.get $tls_dir) (i32.const 16))))
-        (if (i32.and
-              (i32.lt_u (global.get $tls_next_index) (i32.const 64))
-              (i32.ne
-                (i32.or (local.get $tls_raw_size) (local.get $tls_zero_size))
-                (i32.const 0)))
-          (then
-            (local.set $tls_index (global.get $tls_next_index))
-            (global.set $tls_next_index (i32.add (global.get $tls_next_index) (i32.const 1)))
-            (if (local.get $tls_index_addr)
-              (then (call $gs32 (local.get $tls_index_addr) (local.get $tls_index))))
-            (local.set $tls_data
-              (call $heap_alloc (i32.add (local.get $tls_raw_size) (local.get $tls_zero_size))))
-            (if (local.get $tls_data)
-              (then
-                (call $memcpy
-                  (call $g2w (local.get $tls_data))
-                  (call $g2w (local.get $tls_start))
-                  (local.get $tls_raw_size))
-                (call $zero_memory
-                  (i32.add (call $g2w (local.get $tls_data)) (local.get $tls_raw_size))
-                  (local.get $tls_zero_size))
-                (call $gs32
-                  (i32.add (global.get $tls_slots) (i32.shl (local.get $tls_index) (i32.const 2)))
-                  (local.get $tls_data))))))))
     (global.get $entry_point))
 
   ;; ============================================================
@@ -149,7 +95,6 @@
   (func $process_imports (param $import_rva i32)
     (local $desc_ptr i32) (local $ilt_rva i32) (local $iat_rva i32)
     (local $ilt_ptr i32) (local $iat_ptr i32) (local $entry i32) (local $thunk_addr i32)
-    (local $api_id i32)
     (local.set $desc_ptr (i32.add (global.get $GUEST_BASE) (local.get $import_rva)))
     (block $id (loop $dl
       (local.set $ilt_rva (i32.load (local.get $desc_ptr)))
@@ -169,39 +114,10 @@
         (i32.store (local.get $iat_ptr) (local.get $thunk_addr))
         (if (i32.eqz (i32.and (local.get $entry) (i32.const 0x80000000)))
           (then
-            (local.set $api_id (call $import_hint_override_api_id
-              (i32.add (global.get $image_base)
-                (i32.load (i32.add (local.get $desc_ptr) (i32.const 12))))
-              (i32.add (global.get $GUEST_BASE) (local.get $entry))))
-            (if (i32.ne (local.get $api_id) (i32.const -1))
-              (then
-                ;; Treat hint-corrected imports like resolved ordinals for
-                ;; logging, so traces show the canonical API name from api_id.
-                (i32.store
-                  (i32.add (global.get $THUNK_BASE)
-                    (i32.mul (global.get $num_thunks) (i32.const 8)))
-                  (i32.or (i32.const 0x80000000)
-                    (i32.load16_u (i32.add (global.get $GUEST_BASE) (local.get $entry)))))
-                (i32.store
-                  (i32.add
-                    (i32.add (global.get $THUNK_BASE)
-                      (i32.mul (global.get $num_thunks) (i32.const 8)))
-                    (i32.const 4))
-                  (local.get $api_id)))
-              (else
-                (i32.store
-                  (i32.add (global.get $THUNK_BASE)
-                    (i32.mul (global.get $num_thunks) (i32.const 8)))
-                  (local.get $entry))
-                ;; Lookup and store API ID in thunk+4
-                (i32.store
-                  (i32.add
-                    (i32.add (global.get $THUNK_BASE)
-                      (i32.mul (global.get $num_thunks) (i32.const 8)))
-                    (i32.const 4))
-                  (call $lookup_api_id
-                    (i32.add (global.get $GUEST_BASE)
-                      (i32.add (local.get $entry) (i32.const 2))))))))
+            (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8))) (local.get $entry))
+            ;; Lookup and store API ID in thunk+4
+            (i32.store (i32.add (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8))) (i32.const 4))
+              (call $lookup_api_id (i32.add (global.get $GUEST_BASE) (i32.add (local.get $entry) (i32.const 2))))))
           (else
             ;; Ordinal import: bit 31 set, low 16 bits = ordinal number
             ;; Store ordinal as name RVA marker, resolve API ID via host
@@ -228,15 +144,6 @@
       (global.get $image_base)))
     (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
       (i32.const 0xCACA0000))
-    (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
-
-    ;; Allocate Delphi SEH handler continuation thunk (marker 0xCACA000E)
-    (global.set $delphi_seh_thunk (i32.add
-      (i32.sub (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
-               (global.get $GUEST_BASE))
-      (global.get $image_base)))
-    (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
-      (i32.const 0xCACA000E))
     (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
 
     ;; Allocate CreateWindowEx continuation thunk (marker 0xCACA0001)
@@ -351,17 +258,6 @@
       (i32.const 0xCACA0028))
     (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
 
-    ;; WM_NCCREATE-to-WM_CREATE continuation (marker 0xCACA0029). Used by
-    ;; controls whose wndproc initializes state from WM_NCCREATE before
-    ;; CreateWindowExA's caller can query it.
-    (global.set $createwnd_nccreate_ret_thunk (i32.add
-      (i32.sub (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
-               (global.get $GUEST_BASE))
-      (global.get $image_base)))
-    (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
-      (i32.const 0xCACA0029))
-    (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
-
     ;; Allocate modal dialog pump thunk (marker 0xCACA0006). Used by
     ;; $modal_begin to park EIP while a WAT-driven modal common dialog
     ;; (Open/Save/Color/Font/...) is being interacted with.
@@ -398,24 +294,6 @@
       (global.get $image_base)))
     (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
       (i32.const 0xCACA000B))
-    (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
-
-    ;; Allocate D3D EnumZBufferFormats callback continuation thunk (marker 0xCACA000D)
-    (global.set $d3d_enum_zbuf_thunk (i32.add
-      (i32.sub (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
-               (global.get $GUEST_BASE))
-      (global.get $image_base)))
-    (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
-      (i32.const 0xCACA000D))
-    (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
-
-    ;; Allocate D3D EnumTextureFormats callback continuation thunk (marker 0xCACA000F)
-    (global.set $d3d_enum_tex_thunk (i32.add
-      (i32.sub (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
-               (global.get $GUEST_BASE))
-      (global.get $image_base)))
-    (i32.store (i32.add (global.get $THUNK_BASE) (i32.mul (global.get $num_thunks) (i32.const 8)))
-      (i32.const 0xCACA000F))
     (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
 
     ;; Allocate mm_timer callback return thunk (marker 0xCACA000A)

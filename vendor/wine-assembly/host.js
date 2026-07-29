@@ -2,7 +2,7 @@
 // Win98Renderer is loaded from lib/renderer.js (included via <script> in index.html)
 
 class WineAssembly {
-  static SOURCE_VERSION = '167';
+  static SOURCE_VERSION = '101';
 
   constructor() {
     this.instance = null;
@@ -25,104 +25,10 @@ class WineAssembly {
     return str;
   }
 
-  _cleanupWinampVisualizerThread(info) {
-    const ex = this.instance && this.instance.exports;
-    if (!ex || !this.memory || !this.memory.buffer) return;
-    const imageBase = ex.get_image_base ? (ex.get_image_base() >>> 0) : 0;
-    const guestBase = ex.get_guest_base ? (ex.get_guest_base() >>> 0) : 0x12000;
-    if (!imageBase) return;
-    const dv = new DataView(this.memory.buffer);
-    const g2w = (ptr) => ((ptr >>> 0) - imageBase + guestBase) >>> 0;
-    const read32 = (ptr) => {
-      const wa = g2w(ptr);
-      return wa + 4 <= dv.byteLength ? (dv.getUint32(wa, true) >>> 0) : 0;
-    };
-    const write32 = (ptr, value) => {
-      const wa = g2w(ptr);
-      if (wa + 4 <= dv.byteLength) dv.setUint32(wa, value >>> 0, true);
-    };
-    const readStr = (ptr, max) => {
-      const wa = g2w(ptr);
-      if (wa >= dv.byteLength) return '';
-      let s = '';
-      for (let i = 0; i < max && wa + i < dv.byteLength; i++) {
-        const c = dv.getUint8(wa + i);
-        if (!c) break;
-        s += String.fromCharCode(c);
-      }
-      return s;
-    };
-    const readLinearStr = (wa, max) => {
-      if (wa >= dv.byteLength) return '';
-      let s = '';
-      for (let i = 0; i < max && wa + i < dv.byteLength; i++) {
-        const c = dv.getUint8(wa + i);
-        if (!c) break;
-        s += String.fromCharCode(c);
-      }
-      return s;
-    };
-    const findDllLoadAddr = (name) => {
-      if (!ex.get_dll_count || !ex.get_dll_table) return 0;
-      const target = String(name || '').toLowerCase();
-      const table = ex.get_dll_table() >>> 0;
-      const count = ex.get_dll_count() | 0;
-      for (let i = 0; i < count; i++) {
-        const entry = table + i * 32;
-        if (entry + 12 > dv.byteLength) break;
-        const loadAddr = dv.getUint32(entry, true) >>> 0;
-        const exportRva = dv.getUint32(entry + 8, true) >>> 0;
-        if (!loadAddr || !exportRva) continue;
-        const exportDir = g2w((loadAddr + exportRva) >>> 0);
-        if (exportDir + 16 > dv.byteLength) continue;
-        const nameRva = dv.getUint32(exportDir + 12, true) >>> 0;
-        if (!nameRva) continue;
-        const dllName = readLinearStr(g2w((loadAddr + nameRva) >>> 0), 96).toLowerCase();
-        if (dllName === target) return loadAddr;
-      }
-      return 0;
-    };
-    const resetWvisDllWindowCache = () => {
-      const loadAddr = findDllLoadAddr('vis_w.dll');
-      if (!loadAddr) return false;
-      const resetOffsets = [
-        0xc060, 0xc064,       // current surface size
-        0xca48, 0xca4c,       // last allocated surface size
-        0xde60, 0xde64, 0xde68, 0xde70,
-        0xde78, 0xde7c, 0xde80, 0xde84, // cached parent window rect
-      ];
-      for (const off of resetOffsets) write32((loadAddr + off) >>> 0, 0);
-      return true;
-    };
-
-    const handle = (info && info.handle) >>> 0;
-    if (((info && info.param) >>> 0) === 0x458060 && read32(0x458060) === 1) {
-      if (read32(0x45805c) === handle) write32(0x45805c, 0);
-      write32(0x458060, 0);
-      console.log(`[host] reset Winamp visualizer data helper stop flag after thread 0x${handle.toString(16)} exited`);
-      return;
-    }
-    if (!handle || read32(0x4595ac) !== handle) return;
-    const pluginPath = readStr(0x4595b8, 260).toLowerCase();
-    if (!pluginPath.includes('vis_w.dll') && !pluginPath.includes('plugins\\vis_')) return;
-    if (!read32(0x459584) && !read32(0x459810)) return;
-    if (read32(0x458c78) !== 0) return;
-
-    write32(0x4595a4, 0);
-    write32(0x4595ac, 0);
-    write32(0x459584, 0);
-    write32(0x459810, 0);
-    write32(0x458060, 1);
-    const resetDll = resetWvisDllWindowCache();
-    console.log(`[host] cleared stale Winamp visualizer thread handle 0x${handle.toString(16)}`);
-    if (resetDll) console.log('[host] reset wVis DLL cached window geometry');
-  }
-
   primeAudio() {
     const AC = (typeof AudioContext !== 'undefined') ? AudioContext :
                (typeof webkitAudioContext !== 'undefined') ? webkitAudioContext : null;
     if (!AC) return null;
-    if (this._audioCtx && this._audioCtx.state === 'closed') this._audioCtx = null;
     if (!this._audioCtx) {
       try { this._audioCtx = new AC({ sampleRate: 44100 }); }
       catch (_) {
@@ -144,21 +50,9 @@ class WineAssembly {
       get renderer() { return self.renderer; },
       get resourceJson() { return self.resourceJson; },
       get dllResources() { return self.dllResources; },
-      get instance() {
-        if (typeof opts.instance === 'function') return opts.instance();
-        return opts.instance || self.instance || null;
-      },
-      get exports() {
-        if (typeof opts.exports === 'function') return opts.exports();
-        if (opts.exports) return opts.exports;
-        const instance = this.instance;
-        return instance ? instance.exports : null;
-      },
-      traceHost: opts.traceHost || (typeof window !== 'undefined' ? window.__waTraceHostNames : null),
-      threadId: opts.threadId | 0,
+      get exports() { return opts.exports || (self.instance ? self.instance.exports : null); },
       vfs: opts.vfs || null,
       sharedGdi: opts.sharedGdi || null,
-      sharedAudio: opts.sharedAudio || self._sharedAudio || (self._sharedAudio = {}),
       get _audioCtx() { return self._audioCtx; },
       set _audioCtx(v) { self._audioCtx = v; },
       readFile: (name) => {
@@ -191,19 +85,8 @@ class WineAssembly {
         } catch (_) {}
         return null;
       },
-      onTopLevelWindowDestroyed: (hwnd, destroyed) => {
-        if (!self._multiApp || !self.renderer || !self._hwndBase) return;
-        if (destroyed && destroyed.isDialog) return;
-        const lo = self._hwndBase;
-        const hi = lo + 0x10000;
-        if (hwnd < lo || hwnd >= hi) return;
-        const stillHasTopLevel = Object.values(self.renderer.windows).some(w =>
-          w && !w.isChild && w.hwnd >= lo && w.hwnd < hi
-        );
-        if (!stillHasTopLevel) self.stop({ repaint: false });
-      },
       onExit: (code) => {
-        self.stop({ repaint: false });
+        self.running = false;
         if (self.renderer) {
           if (self._multiApp) {
             self._removeAppWindows();
@@ -222,41 +105,22 @@ class WineAssembly {
     const base = createHostImports(ctx);
     ctx.sharedGdi = base.gdi;
     const h = base.host;
-    const traceApiNames = (typeof window !== 'undefined' && window.__waTraceApiNames)
-      ? window.__waTraceApiNames
-      : null;
-    let lastTraceApi = false;
 
     // --- Browser-specific overrides ---
     h.log = (ptr, len) => {
-      let text = '';
-      if (self.verbose || (traceApiNames && traceApiNames.size)) {
-        const view = new Uint8Array(self.memory.buffer, ptr, Math.min(len, 256));
-        text = new TextDecoder().decode(new Uint8Array(view));
-      }
-      lastTraceApi = false;
-      if (traceApiNames && traceApiNames.size) {
-        const apiName = text.replace(/\0.*$/, '');
-        if (traceApiNames.has(apiName)) {
-          lastTraceApi = true;
-          console.log(`[API] ${apiName}`);
-        }
-      }
       if (self.verbose) {
+        // Guest memory is a SharedArrayBuffer (threads); TextDecoder rejects a
+        // shared-backed view — copy first (same fix as winsock cstr / draw_text).
+        const bytes = new Uint8Array(self.memory.buffer).slice(ptr, ptr + len);
+        const text = new TextDecoder().decode(bytes);
         console.log('[wine-asm]', text);
         self.logToUI('[wine-asm] ' + text);
       }
     };
     h.log_i32 = (val) => {
-      if (lastTraceApi) console.log(`  => 0x${(val >>> 0).toString(16)}`);
       if (self.verbose) {
         console.log('[wine-asm] i32:', '0x' + (val >>> 0).toString(16));
         self.logToUI('[wine-asm] i32: 0x' + (val >>> 0).toString(16));
-      }
-    };
-    h.log_eip = (eip) => {
-      if (typeof window !== 'undefined' && typeof window.__waProfileEipHit === 'function') {
-        window.__waProfileEipHit(eip >>> 0, 0);
       }
     };
     // Browser-only Open/Save common-dialog hooks. has_dom returns 1 so
@@ -334,7 +198,7 @@ class WineAssembly {
       if (!self._inDllInit) {
         self.logToUI('[ExitProcess] code: ' + code);
         self.logToUI('--- Program exited ---');
-        self.stop({ repaint: false });
+        self.running = false;
         if (self.renderer) {
           if (self._multiApp) {
             self._removeAppWindows();
@@ -348,24 +212,18 @@ class WineAssembly {
     };
     h.create_window = (hwnd, style, x, y, cx, cy, titlePtr, menuId) => {
       const title = self.readString(titlePtr);
-      if (!ctx._windowText) ctx._windowText = new Map();
-      ctx._windowText.set(hwnd, title);
       if (self.verbose) console.log(`[CreateWindow] hwnd=0x${hwnd.toString(16)} title="${title}" menu=${menuId} pos=${x},${y} size=${cx}x${cy}`);
       self.logToUI(`[CreateWindow] "${title}"`);
-      const ownerInstance = ctx.instance || self.instance;
-      if (self.renderer) self.renderer.createWindow(hwnd, style, x, y, cx, cy, title, menuId, ownerInstance, self.memory);
+      if (self.renderer) self.renderer.createWindow(hwnd, style, x, y, cx, cy, title, menuId, self.instance, self.memory);
       return hwnd;
     };
     h.dialog_loaded = (hwnd, parentHwnd) => {
       if (self.verbose) console.log(`[CreateDialog] hwnd=0x${hwnd.toString(16)} parent=0x${parentHwnd.toString(16)}`);
-      const ownerInstance = ctx.instance || self.instance;
-      if (self.renderer) self.renderer.createDialog(hwnd, parentHwnd, ownerInstance, self.memory);
+      if (self.renderer) self.renderer.createDialog(hwnd, parentHwnd, self.instance, self.memory);
     };
 
     h.set_window_text = (hwnd, textPtr) => {
       const text = self.readString(textPtr);
-      if (!ctx._windowText) ctx._windowText = new Map();
-      ctx._windowText.set(hwnd, text);
       console.log(`[SetWindowText] hwnd=0x${hwnd.toString(16)} "${text}"`);
       if (self.renderer) self.renderer.setWindowText(hwnd, text);
     };
@@ -377,10 +235,6 @@ class WineAssembly {
     // --- Input ---
     h.check_input = () => {
       if (!self.renderer) return 0;
-      const clearInactiveInput = () => {
-        self._lastInputEvent = null;
-        self.renderer._activeInputEvent = null;
-      };
       // In multi-app mode, only dequeue events for this app's hwnd range
       let evt;
       if (self._hwndBase && self._multiApp) {
@@ -388,44 +242,15 @@ class WineAssembly {
         const hi = lo + 0x10000;
         const q = self.renderer.inputQueue;
         const idx = q.findIndex(e => !e.hwnd || (e.hwnd >= lo && e.hwnd < hi));
-        if (idx < 0) {
-          if (q.length === 0) clearInactiveInput();
-          return 0;
-        }
+        if (idx < 0) return 0;
         evt = q.splice(idx, 1)[0];
       } else {
-        const q = self.renderer.inputQueue;
-        const ownerInstance = ctx.instance || self.instance;
-        const ownsEvent = (e) => {
-          if (!ownerInstance || !e || !e.hwnd) return true;
-          const win = self.renderer.windows && self.renderer.windows[e.hwnd];
-          return !win || !win.wasm || win.wasm === ownerInstance;
-        };
-        const idx = q.findIndex(ownsEvent);
-        if (idx < 0) {
-          if (q.length === 0) clearInactiveInput();
-          return 0;
-        }
-        evt = q.splice(idx, 1)[0];
-        if (evt && (evt.msg === 0x0100 || evt.msg === 0x0102 || evt.msg === 0x0104)) {
-          self.renderer._profileMark && self.renderer._profileMark('input-queue-dispatch', { msg: evt.msg, wParam: evt.wParam });
-        }
-        if (evt && evt.msg === 0x000F) self.renderer.scheduleRepaint();
-        if (evt && (evt.msg === 0x0100 || evt.msg === 0x0104)) {
-          if (!self.renderer._asyncKeys) self.renderer._asyncKeys = Object.create(null);
-          self.renderer._asyncKeys[evt.wParam & 0xFF] = true;
-        } else if (evt && (evt.msg === 0x0101 || evt.msg === 0x0105)) {
-          if (self.renderer._asyncKeys) self.renderer._asyncKeys[evt.wParam & 0xFF] = false;
-        }
+        evt = self.renderer.checkInput();
       }
-      if (!evt) {
-        clearInactiveInput();
-        return 0;
-      }
+      if (!evt) return 0;
       self._lastInputEvent = evt;
-      self.renderer._activeInputEvent = evt;
       if (evt.msg !== 0x200) {
-        self.logToUI('[input] hwnd=0x' + (evt.hwnd >>> 0).toString(16) + ' msg=0x' + evt.msg.toString(16) + ' wParam=0x' + evt.wParam.toString(16));
+        self.logToUI('[input] msg=0x' + evt.msg.toString(16) + ' wParam=0x' + evt.wParam.toString(16));
       }
       return (evt.wParam << 16) | (evt.msg & 0xFFFF);
     };
@@ -439,18 +264,10 @@ class WineAssembly {
     // Wire thread/event imports to ThreadManager
     h.create_thread = (s, p, sz) => self.threadManager ? self.threadManager.createThread(s, p, sz) : 0;
     h.exit_thread = (c) => self.threadManager && self.threadManager.exitThread(c);
-    h.get_exit_code_thread = (handle) => self.threadManager ? self.threadManager.getExitCodeThread(handle) : 0x103;
     h.create_event = (m, i) => self.threadManager ? self.threadManager.createEvent(m, i) : 0;
     h.set_event = (handle) => self.threadManager ? self.threadManager.setEvent(handle) : 1;
     h.reset_event = (handle) => self.threadManager ? self.threadManager.resetEvent(handle) : 1;
-    h.wait_single = (handle, t) => {
-      if (!self.threadManager) return 0;
-      const e = ctx.exports;
-      const nestedSyncMessage = !!(e && e.get_sync_msg_depth && (e.get_sync_msg_depth() | 0));
-      return nestedSyncMessage
-        ? self.threadManager.waitSingleCooperative(handle, t)
-        : self.threadManager.waitSingle(handle, t);
-    };
+    h.wait_single = (handle, t) => self.threadManager ? self.threadManager.waitSingle(handle, t) : 0;
     h.wait_multiple = (n, ha, wa, t) => self.threadManager ? self.threadManager.waitMultiple(n, ha, wa, t) : 0;
     h.create_semaphore = (initial, max) => self.threadManager ? self.threadManager.createSemaphore(initial, max) : 0;
     h.release_semaphore = (handle, count, prev) => self.threadManager ? self.threadManager.releaseSemaphore(handle, count, prev) : 0;
@@ -559,7 +376,7 @@ class WineAssembly {
     const imports = this.getImports();
 
     // Create shared memory externally
-    this.memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
+    this.memory = new WebAssembly.Memory({ initial: 2048, maximum: 2048, shared: true });
     imports.host.memory = this.memory;
 
     this.instance = await WebAssembly.instantiate(wasmModule, imports);
@@ -567,80 +384,25 @@ class WineAssembly {
     if (this.renderer) {
       this.renderer.wasm = this.instance;
       this.renderer.wasmMemory = this.memory;
-      this.renderer.mainWasm = this.instance;
-      this.renderer.mainWasmMemory = this.memory;
     }
 
     // Create ThreadManager
     const self = this;
     const makeWorkerImports = (tid) => {
       const mainCtx = self.hostCtx || self._helpCtx || {};
-      const traceApiNames = (typeof window !== 'undefined' && window.__waTraceApiNames)
-        ? window.__waTraceApiNames
-        : null;
-      let lastTraceApi = false;
-      let workerInstance = null;
       const wi = self.getImports({
         detached: true,
-        instance: () => workerInstance || self.instance,
-        exports: () => workerInstance ? workerInstance.exports : self.instance.exports,
+        exports: self.instance.exports,
         vfs: mainCtx.vfs,
         sharedGdi: mainCtx.sharedGdi,
-        sharedAudio: mainCtx.sharedAudio,
-        threadId: tid,
       });
-      wi.__setInstance = (instance) => { workerInstance = instance; };
       wi.host.memory = self.memory;
-      const markAudioThread = () => {
-        if (self.threadManager && self.threadManager.markAudioThread) {
-          self.threadManager.markAudioThread(tid, 1500);
-        }
-      };
-      for (const name of [
-        'wave_out_open', 'wave_out_write', 'wave_out_schedule_done',
-        'wave_out_reset', 'wave_out_close',
-        'voice_open', 'voice_write_stream', 'voice_play_ring',
-        'voice_stop', 'voice_close',
-      ]) {
-        const orig = wi.host[name];
-        if (typeof orig !== 'function') continue;
-        wi.host[name] = (...args) => {
-          markAudioThread();
-          return orig(...args);
-        };
-      }
-      wi.host.log = (ptr, len) => {
-        lastTraceApi = false;
-        if (!traceApiNames || !traceApiNames.size) return;
-        const bytes = new Uint8Array(self.memory.buffer, ptr, Math.min(len, 256));
-        let text = '';
-        for (let i = 0; i < bytes.length && bytes[i]; i++) text += String.fromCharCode(bytes[i]);
-        if (traceApiNames.has(text)) {
-          lastTraceApi = true;
-          console.log(`[API T${tid}] ${text}`);
-        }
-      };
-      wi.host.log_i32 = (val) => {
-        if (lastTraceApi) console.log(`  => 0x${(val >>> 0).toString(16)}`);
-      };
-      wi.host.log_eip = (eip) => {
-        if (typeof window !== 'undefined' && typeof window.__waProfileEipHit === 'function') {
-          window.__waProfileEipHit(eip >>> 0, tid | 0);
-        }
-      };
+      wi.host.log = () => {};
+      wi.host.log_i32 = () => {};
       wi.host.exit = () => {};
       return wi;
     };
-    this.threadManager = new ThreadManager(this._wasmModule, this.memory, this.instance, makeWorkerImports, {
-      hasMessage: () => !!(self.renderer && self.renderer.inputQueue && self.renderer.inputQueue.length),
-      now: () => self.renderer && self.renderer._profileNow ? self.renderer._profileNow() : Date.now(),
-      onThreadExit: (info) => self._cleanupWinampVisualizerThread(info),
-      profileThreadRun: (info) => {
-        if (typeof window !== 'undefined' && typeof window.__waProfileThreadRun === 'function') {
-          window.__waProfileThreadRun(info);
-        }
-      },
-    });
+    this.threadManager = new ThreadManager(this._wasmModule, this.memory, this.instance, makeWorkerImports);
 
     if (canvas && !this.renderer) {
       this.renderer = new Win98Renderer(canvas);
@@ -739,11 +501,9 @@ class WineAssembly {
     let loaded = 0, failed = 0, next = 0;
     const total = urls.length;
     const loadOne = async (item) => {
-      // Accept plain string (flat -> c:\basename), {url, vfsPath}, or
-      // {url, vfsPaths} when one fetched file needs multiple Win32 aliases.
+      // Accept plain string (flat → c:\basename) or {url, vfsPath} for nested layouts.
       const url = (typeof item === 'string') ? item : item.url;
       const explicit = (typeof item === 'object') ? item.vfsPath : null;
-      const explicitPaths = (typeof item === 'object' && Array.isArray(item.vfsPaths)) ? item.vfsPaths : null;
       try {
         const resp = await fetch(url);
         if (!resp.ok) {
@@ -751,8 +511,9 @@ class WineAssembly {
           return;
         }
         const data = new Uint8Array(await resp.arrayBuffer());
-        const addFile = (rawPath) => {
-          let vfsPath = String(rawPath).toLowerCase().replace(/\//g, '\\');
+        let vfsPath;
+        if (explicit) {
+          vfsPath = explicit.toLowerCase().replace(/\//g, '\\');
           if (!/^[a-z]:/.test(vfsPath)) vfsPath = 'c:\\' + vfsPath.replace(/^\\+/, '');
           // Also register every parent directory so GetFileAttributes(dir) returns FILE_ATTRIBUTE_DIRECTORY.
           let p = vfsPath;
@@ -762,15 +523,10 @@ class WineAssembly {
             p = p.slice(0, idx);
             vfs.dirs.add(p);
           }
-          vfs.files.set(vfsPath, { data, attrs: 0x20 });
-        };
-        if (explicitPaths && explicitPaths.length) {
-          for (const p of explicitPaths) addFile(p);
-        } else if (explicit) {
-          addFile(explicit);
         } else {
-          addFile('c:\\' + url.replace(/^.*[\\\/]/, '').toLowerCase());
+          vfsPath = 'c:\\' + url.replace(/^.*[\\\/]/, '').toLowerCase();
         }
+        vfs.files.set(vfsPath, { data, attrs: 0x20 });
         loaded++;
       } catch (_) {
         failed++;
@@ -797,28 +553,14 @@ class WineAssembly {
     if (!_loadDlls) return;
     // dllPaths can be strings (URLs) or {name, bytes} objects
     const configs = [];
-    const rememberDllBytes = (name, bytes) => {
-      if (!name || !bytes) return;
-      const key = String(name).toLowerCase();
-      this._loadedDllBytesByName = this._loadedDllBytesByName || {};
-      this._loadedDllBytesByName[key] = bytes;
-      const vfs = this._helpCtx && this._helpCtx.vfs;
-      if (vfs && vfs.files) {
-        vfs.files.set('c:\\' + key, { data: bytes, attrs: 0x20 });
-      }
-    };
     for (const item of dllPaths) {
       if (typeof item === 'string') {
         const resp = await fetch(item);
         if (!resp.ok) { console.error('Failed to fetch DLL:', item); continue; }
         const bytes = new Uint8Array(await resp.arrayBuffer());
         const name = item.split('/').pop();
-        rememberDllBytes(name, bytes);
         configs.push({ name, bytes });
       } else {
-        if (item && item.name && item.bytes) {
-          rememberDllBytes(item.name, item.bytes);
-        }
         configs.push(item);
       }
     }
@@ -977,11 +719,9 @@ class WineAssembly {
 
   async handleLoadLibrary() {
     const exports = this.instance.exports;
-    const _resumeAfterLoadLibraryYield = (typeof DllLoader !== 'undefined' && DllLoader.resumeAfterLoadLibraryYield) || null;
     const nameWA = exports.get_loadlib_name ? exports.get_loadlib_name() : 0;
     if (!nameWA) {
       exports.set_eax && exports.set_eax(0);
-      if (_resumeAfterLoadLibraryYield) _resumeAfterLoadLibraryYield(exports, this.memory.buffer);
       exports.clear_yield && exports.clear_yield();
       return;
     }
@@ -991,20 +731,21 @@ class WineAssembly {
       dllName += String.fromCharCode(mem[nameWA + i]);
     }
     const fileName = dllName.split('\\').pop().toLowerCase();
+    // RichEdit: the real riched20.dll pulls dozens of unimplemented GDI APIs
+    // (GetOutlineTextMetricsA, …). CreateWindowEx already treats "RichEdit*"
+    // as the WAT edit-class shim — return a fake HMODULE so MFC's
+    // AfxInitRichEdit succeeds without loading the PE.
+    if (fileName === 'riched20.dll' || fileName === 'riched32.dll') {
+      console.log(`[LoadLibrary] ${fileName} → RichEdit class shim (no PE)`);
+      exports.set_eax && exports.set_eax(0x7a000000);
+      exports.clear_yield && exports.clear_yield();
+      return;
+    }
     const ctx = this._helpCtx;
     let dllBytes = ctx && ctx.readFile ? ctx.readFile(dllName) : null;
-    if (!dllBytes && this._loadedDllBytesByName) {
-      dllBytes = this._loadedDllBytesByName[fileName] || null;
-    }
 
     if (!dllBytes) {
-      const exeDir = this._exeUrl ? this._exeUrl.replace(/[^\/\\]*$/, '') : '';
-      const paths = [
-        exeDir ? exeDir + fileName : '',
-        `binaries/dlls/${fileName}`,
-        `binaries/plugins/${fileName}`,
-        `dlls/${fileName}`,
-      ].filter(Boolean);
+      const paths = [`binaries/dlls/${fileName}`, `binaries/plugins/${fileName}`, `dlls/${fileName}`];
       for (const p of paths) {
         try {
           const resp = await fetch(p);
@@ -1019,7 +760,6 @@ class WineAssembly {
     if (!dllBytes) {
       console.error(`[LoadLibrary] DLL not found: ${fileName}`);
       exports.set_eax && exports.set_eax(0);
-      if (_resumeAfterLoadLibraryYield) _resumeAfterLoadLibraryYield(exports, this.memory.buffer);
       exports.clear_yield && exports.clear_yield();
       return;
     }
@@ -1029,7 +769,6 @@ class WineAssembly {
     const _callDllMain = (typeof DllLoader !== 'undefined' && DllLoader.callDllMain) || null;
     if (!_loadDll) {
       exports.set_eax && exports.set_eax(0);
-      if (_resumeAfterLoadLibraryYield) _resumeAfterLoadLibraryYield(exports, this.memory.buffer);
       exports.clear_yield && exports.clear_yield();
       return;
     }
@@ -1041,16 +780,13 @@ class WineAssembly {
       if (_patchDllImports) {
         _patchDllImports(exports, this.memory.buffer, [{ name: fileName, bytes: dllBytes }], [result], console.log);
       }
-      exports.clear_yield && exports.clear_yield();
       if (result.dllMain && _callDllMain) {
         _callDllMain(exports, result.loadAddr, result.dllMain, console.log);
       }
       exports.set_eax && exports.set_eax(result.loadAddr);
-      if (_resumeAfterLoadLibraryYield) _resumeAfterLoadLibraryYield(exports, this.memory.buffer);
     } catch (e) {
       console.error('[LoadLibrary] load error:', e);
       exports.set_eax && exports.set_eax(0);
-      if (_resumeAfterLoadLibraryYield) _resumeAfterLoadLibraryYield(exports, this.memory.buffer);
     }
     exports.clear_yield && exports.clear_yield();
   }
@@ -1067,102 +803,50 @@ class WineAssembly {
     }
   }
 
-  _cleanupAudio() {
-    if (this.hostCtx && typeof this.hostCtx.stopAudio === 'function') {
-      try { this.hostCtx.stopAudio(); } catch (_) {}
-    } else if (this._audioCtx) {
-      try {
-        if (this._audioCtx.close) this._audioCtx.close();
-        else if (this._audioCtx.suspend) this._audioCtx.suspend();
-      } catch (_) {}
-      this._audioCtx = null;
-    }
-  }
-
-  stop(options = {}) {
-    this.running = false;
-    this._cleanupAudio();
-    if (this.renderer) {
-      if (this._multiApp) {
-        this._removeAppWindows();
-      } else {
-        this.renderer._exited = true;
-        this.renderer.windows = {};
-      }
-      if (options.repaint !== false && this.renderer.repaint) {
-        this.renderer.repaint();
-      }
-    }
-  }
-
-  _audioSchedulerNow() {
-    if (typeof performance !== 'undefined' && performance.now) return performance.now();
-    return Date.now();
-  }
-
-  _isAudioHot() {
-    const shared = this._sharedAudio || (this.hostCtx && this.hostCtx.sharedAudio);
-    if (!shared) return false;
-    const hotUntil = Number(shared.waveOutHotUntilMs) || 0;
-    return hotUntil > this._audioSchedulerNow();
-  }
-
-  _hasOpenMenu() {
-    const renderer = this.renderer;
-    if (!renderer) return false;
-    const seen = new Set();
-    const wasms = [];
-    const add = (wasm) => {
-      if (wasm && !seen.has(wasm)) {
-        seen.add(wasm);
-        wasms.push(wasm);
-      }
-    };
-    add(this.instance);
-    add(renderer.wasm);
-    add(renderer.mainWasm);
-    for (const win of Object.values(renderer.windows || {})) add(win && win.wasm);
-    for (const wasm of wasms) {
-      const ex = wasm && wasm.exports;
-      if (!ex || !ex.menu_open_hwnd) continue;
-      try {
-        if ((ex.menu_open_hwnd() >>> 0) !== 0) return true;
-      } catch (_) {}
-    }
-    return false;
-  }
-
   run(stepsPerSlice = 100000) {
     this.stepsPerSlice = stepsPerSlice;
     this.running = true;
     const self = this;
     const step = async () => {
       if (!self.running) return;
+      const beat = () => {
+        if (typeof self.onSliceHeartbeat === 'function') self.onSliceHeartbeat();
+      };
       try {
+        beat();
         const activeStepsPerSlice = Math.max(1000, (self.stepsPerSlice | 0) || stepsPerSlice);
         // Check if main thread is waiting
-        const mainThreadWaiting = self.threadManager && self.threadManager.checkMainYield();
-        if (mainThreadWaiting) {
+        if (self.threadManager && self.threadManager.checkMainYield()) {
           // Main still waiting — just run worker threads
         } else {
           if (self.renderer) {
             self.renderer.wasm = self.instance;
             self.renderer.wasmMemory = self.memory;
-            self.renderer.mainWasm = self.instance;
-            self.renderer.mainWasmMemory = self.memory;
           }
           const runStart = self.renderer && self.renderer._profileNow ? self.renderer._profileNow() : 0;
-          const pageProfile = (typeof window !== 'undefined' && window.__aoeProfile) || null;
-          const pageProfileStart = pageProfile && typeof performance !== 'undefined' ? performance.now() : 0;
-          self.instance.exports.run(activeStepsPerSlice);
-          if (pageProfileStart && pageProfile && pageProfile.add) {
-            const dt = performance.now() - pageProfileStart;
-            pageProfile.add('main.runSlice', dt, { steps: activeStepsPerSlice });
-            if (pageProfile.frame) pageProfile.frame('main.runSlice', { dtMs: dt, steps: activeStepsPerSlice });
+          // pc-local (z-run-slice-budget.patch): wall-clock budget the interpreter
+          // so a heavy WM_PAINT (PuTTY terminal under software GL) can't pin the
+          // worker past the shell's freeze watchdog. Small chunks + ≤100ms then
+          // setTimeout back to the event loop (heartbeats / input).
+          const budgetMs = 100;
+          const chunkSteps = 500;
+          let stepsLeft = activeStepsPerSlice;
+          const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+          while (self.running && stepsLeft > 0) {
+            const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            if (now - t0 >= budgetMs) break;
+            const n = Math.min(chunkSteps, stepsLeft);
+            self.instance.exports.run(n);
+            stepsLeft -= n;
+            beat();
+            if (!self.instance.exports.get_eip()) break;
+            const yr = self.instance.exports.get_yield_reason
+              ? (self.instance.exports.get_yield_reason() >>> 0) : 0;
+            if (yr === 3 || yr === 4 || yr === 5) break;
           }
           if (runStart && self.renderer && self.renderer._profileMark) {
             self.renderer._profileMark('wasm-run-slice', {
-              steps: activeStepsPerSlice,
+              steps: activeStepsPerSlice - stepsLeft,
               ms: self.renderer._profileNow() - runStart,
             });
           }
@@ -1170,9 +854,11 @@ class WineAssembly {
           if (self._dxPresentTick === 0 && self.hostCtx && self.hostCtx.sharedGdi && self.hostCtx.sharedGdi.presentBestDxOffscreen) {
             self.hostCtx.sharedGdi.presentBestDxOffscreen();
           }
+          beat();
           if (self.renderer && self.renderer.flushRepaint) {
             self.renderer.flushRepaint(true);
           }
+          beat();
           self._runSliceCount = (self._runSliceCount || 0) + 1;
           self._runHeartbeat = ((self._runHeartbeat || 0) + 1) & 31;
           if (self.instance && self.instance.exports) {
@@ -1193,7 +879,7 @@ class WineAssembly {
         }
         if (!self.instance.exports.get_eip() && !self.instance.exports.get_yield_reason()) {
           self.logToUI('--- Program exited ---');
-          self.stop({ repaint: false });
+          self.running = false;
           if (self.renderer && self._multiApp) {
             self._removeAppWindows();
             self.renderer.repaint();
@@ -1223,40 +909,7 @@ class WineAssembly {
             await self.threadManager.spawnPending();
           }
           if (self.threadManager.hasActiveThreads()) {
-            const windowCount = self.renderer && self.renderer.windows ? Object.keys(self.renderer.windows).length : 0;
-            const now = self.renderer && self.renderer._profileNow ? self.renderer._profileNow() : Date.now();
-            const recentInputWake = self.renderer && self.renderer._recentMessageWakeAt &&
-              (now - self.renderer._recentMessageWakeAt) < 120;
-            // Visible-window apps can still have compute-heavy UI worker threads.
-            // Winamp's About/Credits animation is one of them: too-small worker
-            // quanta starve the credits renderer behind the message/present loop.
-            // Keep a wall-clock cap for browser responsiveness, but give
-            // active workers enough total steps to use that budget.
-            const audioHot = self._isAudioHot();
-            const menuOpen = self._hasOpenMenu();
-            const threadBudget = windowCount
-              ? (recentInputWake ? 0 : activeStepsPerSlice)
-              : activeStepsPerSlice;
-            if (threadBudget > 0) {
-              if (windowCount && self.threadManager.runBudgeted) {
-                const quantumSteps = audioHot ? (menuOpen ? 20000 : 10000) : 50000;
-                const maxWallMs = audioHot
-                  ? (menuOpen ? (mainThreadWaiting ? 8 : 6) : 4)
-                  : (mainThreadWaiting ? 16 : 12);
-                self.threadManager.runBudgeted({
-                  // Non-audio UI workers should be limited by the wall-clock
-                  // budget, not by one nominal interpreter slice. Credits
-                  // needs several quanta before it can present its first frame.
-                  maxTotalSteps: audioHot ? threadBudget : threadBudget * 4,
-                  quantumSteps,
-                  maxWallMs,
-                  prioritizeAudioThreads: audioHot && !menuOpen,
-                  stopIfMessagePending: false,
-                });
-              } else {
-                self.threadManager.runSlice(threadBudget);
-              }
-            }
+            self.threadManager.runSlice(Math.min(activeStepsPerSlice, 10000));
             self._dxPresentTick = ((self._dxPresentTick || 0) + 1) & 15;
             if (self._dxPresentTick === 0 && self.hostCtx && self.hostCtx.sharedGdi && self.hostCtx.sharedGdi.presentBestDxOffscreen) {
               self.hostCtx.sharedGdi.presentBestDxOffscreen();
@@ -1275,7 +928,7 @@ class WineAssembly {
         const tag = unimpl ? ` [unimplemented: ${unimpl}]` : '';
         console.error('WASM crash:', e, 'EIP=' + eipHex, 'yield=' + yr, tag);
         self.logToUI('ERROR: ' + e.message + ' @ EIP=' + eipHex + ' yield=' + yr + tag);
-        self.stop({ repaint: false });
+        self.running = false;
         return;
       }
       if (self.running) {

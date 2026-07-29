@@ -5,12 +5,25 @@ interpreter + Win32 API layer hand-written in WebAssembly Text (WAT), with a
 JS host that renders GDI to a canvas and services filesystem / registry /
 audio / threading imports.
 
-- Source of record: the **`codebutler/wine-assembly` fork** (MIT) —
-  https://github.com/codebutler/wine-assembly. pc vendors from the fork, not
-  from the original author's demo host. Generic emulator fixes pc develops are
-  pushed **up to the fork**, never kept as pc-local hacks.
-- Vendored version: fork `SOURCE_VERSION = '167'` (see `host.js`), copied by
-  `fetch.sh` (which shallow-clones the fork's `main`).
+- **Source of record: the `codebutler/wine-assembly` fork** (MIT) —
+  https://github.com/codebutler/wine-assembly. `fetch.sh` clones the fork; pc
+  does not contact the original author's demo host. Generic emulator fixes pc
+  develops are pushed **up to the fork**, not kept as pc-local hacks.
+- Vendored snapshot: `SOURCE_VERSION = '101'` (see `host.js`) + the
+  `patches/` below.
+- **Fork parity is not there yet — do not re-vendor blind.** The fork's `main`
+  is a much newer lineage (`v167`) that does *not* carry pc's generic Win32
+  fixes. Swapping to it today regresses the shipped PuTTY demo to a mostly
+  empty dialog — the Category TreeView, both radio groups and every push
+  button vanish (measured against a full v101 render). The blocking fixes are
+  all generic and belong upstream: TreeView item storage/selection, dialog
+  `cbWndExtra` (`SetWindowLong` positive offsets must not alias
+  `GWL_USERDATA`), config-panel repaint on `DeferWindowPos` swaps,
+  `ExtTextOut` `ETO_OPAQUE`/`ETO_CLIPPED`/`lpDx`, the caret APIs,
+  `MapDialogRect`, menubar hover tracking, and keyboard state. Push those to
+  the fork first; then re-vendoring is a clean, patch-free swap. (The winsock →
+  Wisp bridge is the one genuinely pc-specific patch — it routes to pc's own
+  JS — and it has already been proven to re-establish cleanly on `v167`.)
 
 ## Layout
 
@@ -31,34 +44,10 @@ input wiring) and `lib/recorder.js` (debug session recorder) are NOT vendored
 
 ## pc-local patches (`patches/`)
 
-`fetch.sh` copies the fork's tree, then reapplies every `patches/*.patch` on
+`fetch.sh` curls pristine upstream, then reapplies every `patches/*.patch` on
 top (`git apply`). There is NO separate wasm build — `lib/compile-wat.js`
 compiles the patched `src/*.wat` at runtime — so a patch takes effect on the
 next launch with no rebuild.
-
-**Re-vendor onto the fork (2026-07-29).** pc was moved from the original
-upstream `v101` + a large pc-local patch stack onto the `codebutler` fork's
-`v167`. Most of pc's former patches were already present in the fork (its
-lineage absorbed them), and three more generic fixes were pushed **up to the
-fork** in this pass — the host clipboard bridge (`get_clipboard_ptr` /
-`set_clipboard`), focus-aware captions (`is_window_active`), and the SAB-safe
-`draw_text` copy.
-
-**`patches/winsock.patch`** is the one substantial pc-local patch that
-survives the move: pc's winsock → Wisp integration (the `sock_*` / `sock_api`
-host imports, the socket handler bridge, the `ws2_32` resolver/format soft-stub
-surface hung off `$handle_fallback`, and the `WSAGetLastError` read). It is
-genuinely pc-specific (the WAT routes to pc's SharedArrayBuffer → Wisp JS in
-`js/apps/wine/worker/`), so it stays a pc patch rather than going up to the
-fork. It was re-established against v167's diverged handlers and is validated
-green by the `wine-ws2` e2e (the full `ws2_32` surface — issue #798). No app
-detection, no window-title matching.
-
-**`patches/pending-v167/`** holds three non-networking pc fixes not yet
-re-established against v167 — the Notepad Edit-menu enable and two PuTTY
-paint/dialog band-aids. They are parked out of the `patches/*.patch` glob so the
-vendored tree stays coherent; none is gated by CI, and none is an app-specific
-hack (the historical descriptions below are retained for the re-establishment).
 
 - **`nc-active-focus.patch`** (pc Wine host-focus captions) — replaces the
   hard-coded active caption flag in `$defwndproc_do_ncpaint`

@@ -23,11 +23,7 @@ function installInputHandlers(R) {
     if (we && we.modal_dialog_hwnd) {
       try {
         const hwnd = we.modal_dialog_hwnd() >>> 0;
-        if (hwnd) {
-          const win = this.windows && this.windows[hwnd];
-          if (win && win.visible) return hwnd;
-          if (we.modal_cancel_if_hwnd) we.modal_cancel_if_hwnd(hwnd);
-        }
+        if (hwnd) return hwnd;
       } catch (_) {}
     }
     const modal = Object.values(this.windows).find(w => w.visible && w.isAboutDialog);
@@ -65,16 +61,6 @@ function installInputHandlers(R) {
     return { x: win.x, y: win.y };
   };
 
-  P._mouseMsgOriginScreen = function(hwnd) {
-    const win = this.windows[hwnd];
-    if (win && !win.isChild && win.region) return this._windowOriginScreen(hwnd);
-    const we = this.wasm && this.wasm.exports;
-    if (we && we.wnd_mouse_msg_origin_x && we.wnd_mouse_msg_origin_y) {
-      try { return { x: we.wnd_mouse_msg_origin_x(hwnd) | 0, y: we.wnd_mouse_msg_origin_y(hwnd) | 0 }; } catch (_) {}
-    }
-    return win && win.isPopup ? this._windowOriginScreen(hwnd) : this._clientOriginScreen(hwnd);
-  };
-
   P._windowRectScreen = function(win) {
     const origin = this._windowOriginScreen(win.hwnd);
     const we = this.wasm && this.wasm.exports;
@@ -86,146 +72,6 @@ function installInputHandlers(R) {
       } catch (_) {}
     }
     return { x: origin.x, y: origin.y, w: win.w, h: win.h };
-  };
-
-  P._mouseMaskForButton = function(button) {
-    if (button === 2) return 0x0002; // MK_RBUTTON
-    return 0x0001;                  // MK_LBUTTON (browser: 0, test harness: 1)
-  };
-
-  P._setMousePoint = function(x, y) {
-    this._mouseX = x | 0;
-    this._mouseY = y | 0;
-  };
-
-  P.setMousePosition = function(x, y) {
-    const clipped = this._applyCursorClip ? this._applyCursorClip(x | 0, y | 0) : { x: x | 0, y: y | 0 };
-    this._setMousePoint(clipped.x, clipped.y);
-    this._activeInputEvent = null;
-    return this.getMousePosition();
-  };
-
-  P.getMousePosition = function() {
-    const active = this._activeInputEvent;
-    if (active && active.type === 'mouse' && active.mouseX !== undefined && active.mouseY !== undefined) {
-      return (((active.mouseY || 0) & 0xFFFF) << 16) | ((active.mouseX || 0) & 0xFFFF);
-    }
-    return (((this._mouseY || 0) & 0xFFFF) << 16) | ((this._mouseX || 0) & 0xFFFF);
-  };
-
-  P.getMouseButtons = function() {
-    const active = this._activeInputEvent;
-    if (active && active.type === 'mouse' && active.mouseButtons !== undefined) return active.mouseButtons >>> 0;
-    return (this._mouseButtonsMask || 0) >>> 0;
-  };
-
-  P._consumeAsyncPressBit = function(vKey) {
-    const key = vKey & 0xFF;
-    if (!this._asyncPressedKeys || !this._asyncPressedKeys[key]) return 0;
-    this._asyncPressedKeys[key] = false;
-    return 1;
-  };
-
-  P.peekAsyncKeyState = function(vKey) {
-    const key = vKey & 0xFF;
-    const active = this._activeInputEvent;
-    const buttons = active && active.type === 'mouse' && active.mouseButtons !== undefined
-      ? active.mouseButtons
-      : (this._mouseButtonsMask || 0);
-    if (key === 0x01) return (buttons & 0x0001) ? 0x8000 : 0;
-    if (key === 0x02) return (buttons & 0x0002) ? 0x8000 : 0;
-    if (!this._asyncKeys) return 0;
-    return this._asyncKeys[key] ? 0x8000 : 0;
-  };
-
-  P._applyCursorClip = function(canvasX, canvasY) {
-    const we = this.wasm && this.wasm.exports;
-    if (!we || !we.clip_cursor_active || !we.clip_cursor_active()) {
-      return { x: canvasX, y: canvasY, active: false };
-    }
-    const l = we.clip_cursor_left ? (we.clip_cursor_left() | 0) : 0;
-    const t = we.clip_cursor_top ? (we.clip_cursor_top() | 0) : 0;
-    const r = we.clip_cursor_right ? (we.clip_cursor_right() | 0) : 0;
-    const b = we.clip_cursor_bottom ? (we.clip_cursor_bottom() | 0) : 0;
-    if (r <= l || b <= t) return { x: canvasX, y: canvasY, active: false };
-    return {
-      x: Math.min(Math.max(canvasX | 0, l), r - 1),
-      y: Math.min(Math.max(canvasY | 0, t), b - 1),
-      active: true,
-    };
-  };
-
-  P._mapExclusiveInputPoint = function(canvasX, canvasY) {
-    const t = this._exclusiveTransform;
-    if (!t) return { x: canvasX, y: canvasY };
-    if (canvasX < t.dstX || canvasX >= t.dstX + t.dstW ||
-        canvasY < t.dstY || canvasY >= t.dstY + t.dstH) {
-      return { x: -1, y: -1, outside: true };
-    }
-    return {
-      x: t.srcX + Math.floor((canvasX - t.dstX) * t.srcW / Math.max(1, t.dstW)),
-      y: t.srcY + Math.floor((canvasY - t.dstY) * t.srcH / Math.max(1, t.dstH)),
-    };
-  };
-
-  P._beginWindowDrag = function(win, canvasX, canvasY) {
-    this._draggingWin = {
-      win,
-      offsetX: canvasX - win.x,
-      offsetY: canvasY - win.y,
-      pendingX: win.x,
-      pendingY: win.y,
-    };
-  };
-
-  P._wakeMessageWait = function() {
-    if (typeof performance !== 'undefined' && performance.now) {
-      this._recentMessageWakeAt = performance.now();
-    } else {
-      this._recentMessageWakeAt = Date.now();
-    }
-  };
-
-  P._closeWatDialogFrame = function(hwnd, wasm) {
-    const w = wasm || this.wasm;
-    const we = w && w.exports;
-    if (we && we.send_message) {
-      const before = this.windows[hwnd];
-      we.send_message(hwnd, 0x0010, 0, 0); // WM_CLOSE
-      const after = this.windows[hwnd];
-      if (after && after === before && after.isDialog && !after.isAboutDialog && !after.isFindDialog) {
-        // Modeless CreateDialogParamA windows can return 0 from their dialog
-        // proc and rely on DefDlgProc/DefWindowProc to destroy the frame. The
-        // exported synchronous SendMessage path does not run that default
-        // fallback, so finish the titlebar close here.
-        if (we.modal_cancel_if_hwnd) we.modal_cancel_if_hwnd(hwnd);
-        if (we.wnd_destroy_tree) we.wnd_destroy_tree(hwnd);
-        if (we.destroy_dialog_frame) {
-          we.destroy_dialog_frame(hwnd);
-        } else {
-          for (const k of Object.keys(this.windows)) {
-            if (this.windows[k] && this.windows[k].parentHwnd === hwnd) delete this.windows[k];
-          }
-          delete this.windows[hwnd];
-        }
-      }
-      if (we.modal_cancel_if_hwnd) we.modal_cancel_if_hwnd(hwnd);
-      this._wakeMessageWait();
-      this.scheduleRepaint();
-      this.repaint();
-      return;
-    }
-    if (we && we.modal_cancel_if_hwnd) we.modal_cancel_if_hwnd(hwnd);
-    if (we && we.destroy_dialog_frame) {
-      we.destroy_dialog_frame(hwnd);
-    } else {
-      for (const k of Object.keys(this.windows)) {
-        if (this.windows[k] && this.windows[k].parentHwnd === hwnd) delete this.windows[k];
-      }
-      delete this.windows[hwnd];
-      this.scheduleRepaint();
-      this.repaint();
-    }
   };
 
   // WindowFromPoint-style deep hit-test: given a top-level window and a
@@ -269,11 +115,10 @@ function installInputHandlers(R) {
       const topHwnd = we.wnd_top_level(capHwnd) >>> 0;
       const top = topHwnd ? this.windows[topHwnd] : null;
       if (top) {
-        const origin = this._mouseMsgOriginScreen(capHwnd);
         return {
           win: top,
-          screenX: origin.x,
-          screenY: origin.y,
+          screenX: we.wnd_mouse_msg_origin_x(capHwnd) | 0,
+          screenY: we.wnd_mouse_msg_origin_y(capHwnd) | 0,
           targetHwnd: capHwnd,
         };
       }
@@ -284,167 +129,8 @@ function installInputHandlers(R) {
     return { win: direct, screenX: origin.x, screenY: origin.y, targetHwnd: capHwnd };
   };
 
-  P._dispatchMouseEvent = function(ownerWin, evt) {
-    this._activeInputEvent = null;
-    if (evt && evt.type === 'mouse') {
-      evt.mouseX = this._mouseX || 0;
-      evt.mouseY = this._mouseY || 0;
-      evt.mouseButtons = this._mouseButtonsMask || 0;
-    }
-    this.inputQueue.push(evt);
-    this._wakeMessageWait();
-    return false;
-  };
-
-  P._openWorkerContextMenu = function(win, canvasX, canvasY) {
-    const wasm = win && win.wasm;
-    const e = wasm && wasm.exports;
-    if (!win || !/wVis Plug-in/i.test(win.title || '')) return false;
-    if (!e || !e.menu_track_popup_open_module || !e.get_dll_count || !e.get_dll_table || !e.get_image_base) return false;
-    const mem = (win && win.wasmMemory) || this.wasmMemory;
-    if (!mem || !mem.buffer) return false;
-
-    const imageBase = e.get_image_base() >>> 0;
-    const guestBase = e.get_guest_base ? (e.get_guest_base() >>> 0) : 0x12000;
-    const g2w = (addr) => ((addr >>> 0) - imageBase + guestBase) >>> 0;
-    const dv = new DataView(mem.buffer);
-    const bytes = new Uint8Array(mem.buffer);
-    const readStr = (wa, max) => {
-      if (!Number.isFinite(wa) || wa < 0 || wa >= bytes.length) return '';
-      let s = '';
-      for (let i = 0; i < max && wa + i < bytes.length; i++) {
-        const ch = bytes[wa + i];
-        if (!ch) break;
-        s += String.fromCharCode(ch);
-      }
-      return s;
-    };
-
-    let hinst = 0;
-    const count = Math.max(0, Math.min(32, e.get_dll_count() | 0));
-    const table = e.get_dll_table() >>> 0;
-    for (let i = 0; i < count; i++) {
-      const row = table + i * 32;
-      if (row + 12 > dv.byteLength) break;
-      const base = dv.getUint32(row, true) >>> 0;
-      const expRva = dv.getUint32(row + 8, true) >>> 0;
-      if (!base || !expRva) continue;
-      const expWa = g2w(base + expRva);
-      if (expWa + 16 > dv.byteLength) continue;
-      const nameRva = dv.getUint32(expWa + 12, true) >>> 0;
-      const name = readStr(g2w(base + nameRva), 96);
-      if (/^(vis_w|wvis)(\.dll)?$/i.test(name) || /vis_w|wvis/i.test(name)) {
-        hinst = base;
-        break;
-      }
-    }
-    if (!hinst) return false;
-
-    // This direct worker export can allocate the menu blob. Keep the shared
-    // heap pointer in sync just like ThreadManager does around worker slices.
-    const mainExports = (this.mainWasm && this.mainWasm.exports) ||
-      (this.wasm && this.wasm.exports) || null;
-    const syncWorkerHeapIn = () => {
-      if (mainExports && mainExports.get_heap_ptr && e.set_heap_ptr) {
-        e.set_heap_ptr(mainExports.get_heap_ptr());
-      }
-      if (mainExports && mainExports.get_heap_sparse_ptr && e.set_heap_sparse_ptr) {
-        e.set_heap_sparse_ptr(mainExports.get_heap_sparse_ptr());
-      }
-      if (mainExports && mainExports.get_heap_sparse_end && e.set_heap_sparse_end) {
-        e.set_heap_sparse_end(mainExports.get_heap_sparse_end());
-      }
-      if (mainExports && mainExports.get_virtual_alloc_top && e.set_virtual_alloc_top) {
-        e.set_virtual_alloc_top(mainExports.get_virtual_alloc_top());
-      }
-      if (mainExports && mainExports.get_dll_count) {
-        const dllCount = mainExports.get_dll_count() | 0;
-        if (e.set_dll_count) e.set_dll_count(dllCount);
-        else if (e.test_set_dll_count) e.test_set_dll_count(dllCount);
-      }
-    };
-    const syncWorkerHeapOut = () => {
-      if (mainExports && mainExports.set_heap_ptr && e.get_heap_ptr) {
-        mainExports.set_heap_ptr(e.get_heap_ptr());
-      }
-      if (mainExports && mainExports.set_heap_sparse_ptr && e.get_heap_sparse_ptr) {
-        mainExports.set_heap_sparse_ptr(e.get_heap_sparse_ptr());
-      }
-      if (mainExports && mainExports.set_heap_sparse_end && e.get_heap_sparse_end) {
-        mainExports.set_heap_sparse_end(e.get_heap_sparse_end());
-      }
-      if (mainExports && mainExports.set_virtual_alloc_top && e.get_virtual_alloc_top) {
-        mainExports.set_virtual_alloc_top(e.get_virtual_alloc_top());
-      }
-    };
-    const openPopup = (x, y) => {
-      syncWorkerHeapIn();
-      try {
-        return e.menu_track_popup_open_module(win.hwnd >>> 0, hinst, 101, 0, x | 0, y | 0) | 0;
-      } finally {
-        syncWorkerHeapOut();
-      }
-    };
-
-    let popupX = canvasX | 0;
-    let popupY = canvasY | 0;
-    const opened = openPopup(popupX, popupY);
-    if (!opened) return false;
-    if (e.menu_child_count && this.canvas) {
-      const count = e.menu_child_count(win.hwnd >>> 0, 0) | 0;
-      const menuW = 180;
-      const menuH = count > 0 ? count * 20 + 4 : 0;
-      const nextX = Math.max(0, Math.min(popupX, (this.canvas.width | 0) - menuW));
-      const nextY = menuH > 0 ? Math.max(0, Math.min(popupY, (this.canvas.height | 0) - menuH)) : popupY;
-      if (nextX !== popupX || nextY !== popupY) {
-        popupX = nextX;
-        popupY = nextY;
-        openPopup(popupX, popupY);
-      }
-    }
-    this._menuMouseCapture = true;
-    this._wakeMessageWait();
-    this.scheduleRepaint();
-    this.repaint();
-    return true;
-  };
-
-  P._openMenuContext = function() {
-    const seen = new Set();
-    const wasms = [];
-    const add = (w) => {
-      if (w && !seen.has(w)) {
-        seen.add(w);
-        wasms.push(w);
-      }
-    };
-    add(this.mainWasm);
-    add(this.wasm);
-    for (const win of Object.values(this.windows || {})) add(win && win.wasm);
-    for (const wasm of wasms) {
-      const exports = wasm && wasm.exports;
-      if (!exports || !exports.menu_open_hwnd) continue;
-      const hwnd = exports.menu_open_hwnd() | 0;
-      if (hwnd) return { wasm, exports, hwnd };
-    }
-    return null;
-  };
-
   P.handleMouseDown = function(canvasX, canvasY, button, opts) {
-    const mapped = this._mapExclusiveInputPoint(canvasX, canvasY);
-    if (mapped.outside) return;
-    canvasX = mapped.x;
-    canvasY = mapped.y;
-    const clipped = this._applyCursorClip(canvasX, canvasY);
-    canvasX = clipped.x;
-    canvasY = clipped.y;
     const forceDoubleClick = !!(opts && opts.doubleClick);
-    const buttonMask = this._mouseMaskForButton(button);
-    this._mouseButtonsMask = (this._mouseButtonsMask || 0) | buttonMask;
-    if (!this._asyncPressedKeys) this._asyncPressedKeys = Object.create(null);
-    if (buttonMask & 0x0001) this._asyncPressedKeys[0x01] = true;
-    if (buttonMask & 0x0002) this._asyncPressedKeys[0x02] = true;
-    this._setMousePoint(canvasX, canvasY);
     // Modal dialog: block input to other windows
     const modalHwnd = this._modalDialogHwnd();
     const modal = modalHwnd ? this.windows[modalHwnd] : null;
@@ -470,7 +156,6 @@ function installInputHandlers(R) {
               return we.dialog_route_mouse(modalHwnd, msg, 0x0001, lp) | 0;
             })();
         if (routed) {
-          this._wakeMessageWait();
           this._dialogBtnDrag = { parent: modalHwnd, downLParam: 0, clientX: 0, clientY: 0 };
           this.scheduleRepaint();
           this.repaint();
@@ -481,11 +166,24 @@ function installInputHandlers(R) {
 
     // Menu tracking is WAT-side. JS only forwards the screen point.
     {
-      const menu = this._openMenuContext();
-      if (menu) {
-        const we = menu.exports;
+      const we = this.wasm && this.wasm.exports;
+      if (we && we.menu_open_hwnd && we.menu_open_hwnd() !== 0) {
+        const tracked = we.menu_open_hwnd() | 0;
+        const trackedWin = this.windows[tracked];
         let handled = 0;
+        if (trackedWin && we.menu_hittest_bar && (we.menu_handle_bar_click || we.menu_open)) {
+          const idx = we.menu_hittest_bar(
+            tracked, (trackedWin.x | 0) + 3, (trackedWin.y | 0) + 22, canvasX, canvasY) | 0;
+          if (idx >= 0) {
+            if (we.menu_handle_bar_click) we.menu_handle_bar_click(tracked, canvasX, canvasY);
+            else we.menu_open(tracked, idx);
+            this._menuMouseCapture = true;
+            this.repaint();
+            return;
+          }
+        }
         if (we.menu_handle_mouse_open) handled = we.menu_handle_mouse_open(canvasX, canvasY) | 0;
+        else if (we.menu_close) { we.menu_close(); handled = 1; }
         if (handled && we.get_capture_hwnd && we.get_capture_hwnd() !== 0 && we.release_capture) {
           we.release_capture();
         }
@@ -573,45 +271,9 @@ function installInputHandlers(R) {
         if (we && we.set_focus_hwnd) we.set_focus_hwnd(0);
       }
 
-      // Modal dialogs have WAT-native child controls, but their frame is
-      // renderer-known. Keep non-client dialog clicks out of the generic
-      // guest mouse route; that path can re-enter app code that expects a
-      // client message.
-      if (win.isDialog && !win.isAboutDialog && (win.ownerHwnd || win.parentHwnd) && button !== 2) {
-        const r = this._windowRectScreen(win);
-        if (typeof this._computeClientRect === 'function') this._computeClientRect(win);
-        const client = win.clientRect || {
-          x: r.x + 3,
-          y: r.y + 23,
-          w: Math.max(0, r.w - 6),
-          h: Math.max(0, r.h - 26),
-        };
-        const inClient = canvasX >= client.x && canvasX < client.x + client.w &&
-                         canvasY >= client.y && canvasY < client.y + client.h;
-        if (!inClient) {
-          const w = win.wasm || this.wasm;
-          const we = w && w.exports;
-          const hit = (we && we.hittest_sync) ? (we.hittest_sync(win.hwnd, canvasX, canvasY) | 0) : 0;
-          if (hit === 2) {
-            this._beginWindowDrag(win, canvasX, canvasY);
-            return;
-          }
-          const inClose =
-            canvasX >= r.x + r.w - 24 && canvasX < r.x + r.w - 3 &&
-            canvasY >= r.y + 3 && canvasY < r.y + 23;
-          if (hit === 20 || inClose) {
-            this._closeWatDialogFrame(win.hwnd, w);
-          }
-          if (win.isChild && win.parentHwnd) continue;
-          return;
-        }
-      }
-
-      const appDrawnChrome = !!win.region;
-
       // Title-bar button clicks. WAT owns hit-test, pressed visual state,
       // cancel-on-release-outside, and eventual WM_NCLBUTTONDOWN posting.
-      if (!appDrawnChrome && this._hasCaption(win)) {
+      if (win.hasCaption) {
         const w = win.wasm || this.wasm;
         const we = w && w.exports;
         const hit = (we && we.nc_sysbutton_down)
@@ -628,12 +290,11 @@ function installInputHandlers(R) {
       // 10..17 (LEFT/RIGHT/TOP/BOTTOM + corners) only for windows with
       // WS_THICKFRAME, so the style gate lives on the guest side.
       {
-        const w = win.wasm || this.wasm;
-        const we = w && w.exports;
-        const hit = (!appDrawnChrome && we && we.hittest_sync) ? (we.hittest_sync(win.hwnd, canvasX, canvasY) | 0) : 0;
+        const we = this.wasm && this.wasm.exports;
+        const hit = (we && we.hittest_sync) ? (we.hittest_sync(win.hwnd, canvasX, canvasY) | 0) : 0;
         if (hit >= 10 && hit <= 17) {
           this._resizingWin = {
-            hwnd: win.hwnd, win, hit, wasm: w,
+            hwnd: win.hwnd, win, hit,
             startX: canvasX, startY: canvasY,
             origX: win.x, origY: win.y, origW: win.w, origH: win.h,
           };
@@ -642,12 +303,17 @@ function installInputHandlers(R) {
       }
 
       // Title bar drag to move window
-      if (!appDrawnChrome && (this._hasCaption(win) || win.hasCaption)) {
-        const w = win.wasm || this.wasm;
-        const we = w && w.exports;
+      if (win.hasCaption) {
+        const we = this.wasm && this.wasm.exports;
         const hit = (we && we.hittest_sync) ? (we.hittest_sync(win.hwnd, canvasX, canvasY) | 0) : 0;
         if (hit === 2) {
-          this._beginWindowDrag(win, canvasX, canvasY);
+          this._draggingWin = {
+            win,
+            offsetX: canvasX - win.x,
+            offsetY: canvasY - win.y,
+            pendingX: win.x,
+            pendingY: win.y,
+          };
           return;
         }
       }
@@ -655,13 +321,21 @@ function installInputHandlers(R) {
       // Check menu bar clicks. Ask WAT even when the bar has not painted yet;
       // early headless snapshots can have a pending menu blob before chrome
       // pixels are visible.
-      if (!appDrawnChrome && !win.isChild && win._menuId) {
+      if (!win.isChild) {
         if (typeof this._ensureWatMenu === 'function') this._ensureWatMenu(win);
-        const w = win.wasm || this.wasm;
-        const we = w && w.exports;
-        if (we && we.menu_handle_bar_click) {
-          const opened = we.menu_handle_bar_click(win.hwnd, canvasX, canvasY) | 0;
-          if (opened) {
+        const we = this.wasm && this.wasm.exports;
+        if (we) {
+          const opened = we.menu_handle_bar_click
+            ? (we.menu_handle_bar_click(win.hwnd, canvasX, canvasY) | 0)
+            : 0;
+          if (opened || (we.menu_hittest_bar && we.menu_open && (() => {
+            const barX = (win.x | 0) + 3;
+            const barY = (win.y | 0) + 22;
+            const idx = we.menu_hittest_bar(win.hwnd, barX, barY, canvasX, canvasY) | 0;
+            if (idx < 0) return false;
+            we.menu_open(win.hwnd, idx);
+            return true;
+          })())) {
             this._menuMouseCapture = true;
             this.repaint();
             return;
@@ -670,7 +344,9 @@ function installInputHandlers(R) {
       }
 
       if (typeof this._computeClientRect === 'function') this._computeClientRect(win);
-      const clientOrigin = this._mouseMsgOriginScreen(win.hwnd);
+      const clientOrigin = win.isPopup
+        ? this._windowOriginScreen(win.hwnd)
+        : this._clientOriginScreen(win.hwnd);
       const clientX = clientOrigin.x;
       const clientY = clientOrigin.y;
 
@@ -680,7 +356,7 @@ function installInputHandlers(R) {
       // filtered out WAT-side. Covers FindReplace, About, and
       // DialogBoxParamA/CreateDialogParamA dialogs.
       const isWatDialog = !!(win.isFindDialog || win.isAboutDialog || win.isDialog);
-      if (button !== 2 && isWatDialog) {
+      if (button !== 2) {
         const we = this.wasm && this.wasm.exports;
           if (we && (we.dialog_route_mouse_screen || we.dialog_route_mouse)) {
             let routeHwnd = win.hwnd;
@@ -735,7 +411,6 @@ function installInputHandlers(R) {
             }
           }
           if (routed) {
-            this._wakeMessageWait();
             this._dialogBtnDrag = { parent: routeHwnd, downLParam: routedLParam, clientX: routedClientX, clientY: routedClientY };
             this.scheduleRepaint();
             this.repaint();
@@ -759,13 +434,12 @@ function installInputHandlers(R) {
         }
         {
           const we = this.wasm && this.wasm.exports;
-          if (button !== 2 && isWatDialog && deep && we && (we.dialog_route_mouse_screen || we.dialog_route_mouse)) {
+          if (button !== 2 && deep && we && (we.dialog_route_mouse_screen || we.dialog_route_mouse)) {
             const routedLParam = ((relX & 0xFFFF) | ((relY & 0xFFFF) << 16)) >>> 0;
             const ok = we.dialog_route_mouse_screen
               ? we.dialog_route_mouse_screen(targetHwnd, msg, 0x0001, canvasX, canvasY)
               : we.dialog_route_mouse(targetHwnd, msg, 0x0001, routedLParam);
             if (ok) {
-              this._wakeMessageWait();
               this._dialogBtnDrag = { parent: targetHwnd, downLParam: routedLParam, clientX: deep.sx, clientY: deep.sy };
               this.scheduleRepaint();
               this.repaint();
@@ -773,36 +447,13 @@ function installInputHandlers(R) {
             }
           }
         }
-        const ownerWasm = (win && win.wasm) || this.wasm;
-        const mainWasm = this.mainWasm || this.wasm;
-        if (button !== 2 && deep && targetHwnd && ownerWasm && ownerWasm.exports) {
-          const e = ownerWasm.exports;
-          const currentFocus = e.get_focus_hwnd ? (e.get_focus_hwnd() | 0) : 0;
-          if (currentFocus !== (targetHwnd | 0)) {
-            if (e.set_focus) e.set_focus(targetHwnd | 0);
-            if (e.set_focus_hwnd && (!e.get_focus_hwnd || (e.get_focus_hwnd() | 0) !== (targetHwnd | 0))) {
-              e.set_focus_hwnd(targetHwnd | 0);
-            }
-          }
-          this.wasm = ownerWasm;
-          this.wasmMemory = win.wasmMemory || this.wasmMemory;
-        }
-        if (button === 2 && ownerWasm && ownerWasm !== mainWasm &&
-            ownerWasm.exports && ownerWasm.exports.send_message) {
-          this._directMouseDown = { win, targetHwnd, screenX: deep ? deep.sx : clientX, screenY: deep ? deep.sy : clientY };
-          this._lastDeepChild = null;
-          return;
-        }
-        const dispatchedDirect = this._dispatchMouseEvent(win, {
+        this.inputQueue.push({
           type: 'mouse',
           hwnd: targetHwnd,
           msg,
           wParam: button === 2 ? 0x0002 : 0x0001, // MK_RBUTTON / MK_LBUTTON
           lParam: ((relY & 0xFFFF) << 16) | (relX & 0xFFFF),
         });
-        if (dispatchedDirect) {
-          this._directMouseDown = { win, targetHwnd, screenX: deep ? deep.sx : clientX, screenY: deep ? deep.sy : clientY };
-        }
         this._lastDeepChild = deep ? { topHwnd: win.hwnd, childHwnd: deep.hwnd, sx: deep.sx, sy: deep.sy } : null;
         return;
       }
@@ -810,25 +461,24 @@ function installInputHandlers(R) {
   }
 
   P.handleMouseUp = function(canvasX, canvasY, button) {
-    const mapped = this._mapExclusiveInputPoint(canvasX, canvasY);
-    if (mapped.outside) {
-      const mask = this._mouseMaskForButton(button);
-      this._mouseButtonsMask = (this._mouseButtonsMask || 0) & ~mask;
-      return;
+    const modalHwnd = this._modalDialogHwnd();
+    const modal = modalHwnd ? this.windows[modalHwnd] : null;
+    if (modal && button !== 2) {
+      if (this._dialogBtnDrag && this._dialogBtnDrag.parent !== modalHwnd) {
+        this._dialogBtnDrag = null;
+        this.scheduleRepaint();
+        this.repaint();
+        return;
+      }
+      if (canvasX < modal.x || canvasX >= modal.x + modal.w ||
+          canvasY < modal.y || canvasY >= modal.y + modal.h) {
+        return;
+      }
     }
-    canvasX = mapped.x;
-    canvasY = mapped.y;
-    const clipped = this._applyCursorClip(canvasX, canvasY);
-    canvasX = clipped.x;
-    canvasY = clipped.y;
-    const upMask = this._mouseMaskForButton(button);
-    this._mouseButtonsMask = (this._mouseButtonsMask || 0) & ~upMask;
-    this._setMousePoint(canvasX, canvasY);
     if (this._resizingWin) {
       const r = this._resizingWin;
       this._resizingWin = null;
-      const w = r.wasm || (r.win && r.win.wasm) || this.wasm;
-      const we = w && w.exports;
+      const we = this.wasm && this.wasm.exports;
       if (we && we.host_resize_commit) {
         we.host_resize_commit(r.hwnd, r.win.x, r.win.y, r.win.w, r.win.h);
       }
@@ -845,59 +495,13 @@ function installInputHandlers(R) {
       win.x = nx | 0;
       win.y = ny | 0;
       if (typeof this._computeClientRect === 'function') this._computeClientRect(win);
-      const w = win.wasm || this.wasm;
-      const we = w && w.exports;
+      const we = this.wasm && this.wasm.exports;
       if (we && we.host_move_commit) {
         we.host_move_commit(win.hwnd, win.x, win.y);
       }
       this.queuePaint(win.hwnd);
       this.repaint();
       return;
-    }
-    const modalHwnd = this._modalDialogHwnd();
-    const modal = modalHwnd ? this.windows[modalHwnd] : null;
-    if (modal && button !== 2) {
-      if (this._dialogBtnDrag && this._dialogBtnDrag.parent !== modalHwnd) {
-        this._dialogBtnDrag = null;
-        this.scheduleRepaint();
-        this.repaint();
-        return;
-      }
-      if (canvasX < modal.x || canvasX >= modal.x + modal.w ||
-          canvasY < modal.y || canvasY >= modal.y + modal.h) {
-        return;
-      }
-    }
-    if (button !== 2) {
-      const dialogWins = Object.values(this.windows)
-        .filter(w => w && w.visible && w.isDialog && !w.isAboutDialog && (w.ownerHwnd || w.parentHwnd))
-        .filter(w => {
-          const r = this._windowRectScreen(w);
-          return canvasX >= r.x && canvasX < r.x + r.w &&
-                 canvasY >= r.y && canvasY < r.y + r.h;
-        })
-        .sort((a, b) => (b.zOrder || 0) - (a.zOrder || 0));
-      const dlg = dialogWins[0];
-      if (dlg) {
-        const r = this._windowRectScreen(dlg);
-        if (typeof this._computeClientRect === 'function') this._computeClientRect(dlg);
-        const client = dlg.clientRect || {
-          x: r.x + 3,
-          y: r.y + 23,
-          w: Math.max(0, r.w - 6),
-          h: Math.max(0, r.h - 26),
-        };
-        const inClient =
-          canvasX >= client.x && canvasX < client.x + client.w &&
-          canvasY >= client.y && canvasY < client.y + client.h;
-        if (!inClient) {
-          if (canvasX >= r.x + r.w - 24 && canvasX < r.x + r.w - 3 &&
-              canvasY >= r.y + 3 && canvasY < r.y + 23) {
-            this._closeWatDialogFrame(dlg.hwnd, dlg.wasm || this.wasm);
-          }
-          if (!(dlg.isChild && dlg.parentHwnd)) return;
-        }
-      }
     }
 
     // End deferred dialog button press. Send WM_LBUTTONUP to the same
@@ -914,7 +518,6 @@ function installInputHandlers(R) {
         const ly = canvasY - drag.sy;
         const lParam = ((lx & 0xFFFF) | ((ly & 0xFFFF) << 16)) >>> 0;
         we.send_message(drag.target, 0x0202, 0, lParam);
-        this._wakeMessageWait();
         this.scheduleRepaint();
         this.repaint();
         return;
@@ -937,30 +540,9 @@ function installInputHandlers(R) {
             we.dialog_route_mouse(drag.parent, 0x0202, 0, drag.downLParam);
           }
         }
-        this._wakeMessageWait();
         this.scheduleRepaint();
         this.repaint();
       }
-      return;
-    }
-
-    if (this._directMouseDown) {
-      const d = this._directMouseDown;
-      this._directMouseDown = null;
-      if (button === 2 && this._openWorkerContextMenu(d.win, canvasX, canvasY)) {
-        this._lastDeepChild = null;
-        return;
-      }
-      const relX = canvasX - d.screenX;
-      const relY = canvasY - d.screenY;
-      this._dispatchMouseEvent(d.win, {
-        type: 'mouse',
-        hwnd: d.targetHwnd,
-        msg: button === 2 ? 0x0205 : 0x0202,
-        wParam: 0,
-        lParam: ((relY & 0xFFFF) << 16) | (relX & 0xFFFF),
-      });
-      this._lastDeepChild = null;
       return;
     }
 
@@ -970,11 +552,6 @@ function installInputHandlers(R) {
       this._sysBtnDrag = null;
       const w = drag.wasm || this.wasm;
       const we = w && w.exports;
-      const dragWin = this.windows[drag.hwnd];
-      if (dragWin && dragWin.isDialog && !dragWin.isAboutDialog && (dragWin.ownerHwnd || dragWin.parentHwnd)) {
-        this._closeWatDialogFrame(drag.hwnd, w);
-        return;
-      }
       if (we && we.nc_sysbutton_up) we.nc_sysbutton_up(canvasX, canvasY);
       this.repaint();
       return;
@@ -999,7 +576,7 @@ function installInputHandlers(R) {
     if (cap) {
       const relX = canvasX - cap.screenX;
       const relY = canvasY - cap.screenY;
-      this._dispatchMouseEvent(cap.win, {
+      this.inputQueue.push({
         type: 'mouse',
         hwnd: cap.targetHwnd,
         msg: button === 2 ? 0x0205 : 0x0202, // WM_RBUTTONUP / WM_LBUTTONUP
@@ -1017,14 +594,14 @@ function installInputHandlers(R) {
       if (canvasX >= win.x && canvasX < win.x + win.w &&
           canvasY >= win.y && canvasY < win.y + win.h) {
         if (typeof this._computeClientRect === 'function') this._computeClientRect(win);
-        const clientOrigin = this._mouseMsgOriginScreen(win.hwnd);
-        const clientX = clientOrigin.x;
-        const clientY = clientOrigin.y;
+        const clientX = win.clientRect ? win.clientRect.x : (win.isPopup ? win.x : win.x + 3);
+        const clientY = win.clientRect ? win.clientRect.y
+          : (win.isPopup ? win.y : win.y + 3 + 18 + (this._hasMenuBar(win) ? 18 : 0) + 1);
         const deep = this._hitTestDeepChild(win, canvasX, canvasY);
         const targetHwnd = deep ? deep.hwnd : win.hwnd;
         const relX = deep ? (canvasX - deep.sx) : (canvasX - clientX);
         const relY = deep ? (canvasY - deep.sy) : (canvasY - clientY);
-        this._dispatchMouseEvent(win, {
+        this.inputQueue.push({
           type: 'mouse',
           hwnd: targetHwnd,
           msg: button === 2 ? 0x0205 : 0x0202, // WM_RBUTTONUP / WM_LBUTTONUP
@@ -1038,14 +615,6 @@ function installInputHandlers(R) {
   }
 
   P.handleMouseMove = function(canvasX, canvasY) {
-    const mapped = this._mapExclusiveInputPoint(canvasX, canvasY);
-    if (mapped.outside) return;
-    canvasX = mapped.x;
-    canvasY = mapped.y;
-    const clipped = this._applyCursorClip(canvasX, canvasY);
-    canvasX = clipped.x;
-    canvasY = clipped.y;
-    this._setMousePoint(canvasX, canvasY);
     // Sysbutton press tracking: pressed visual is shown only while the
     // cursor stays over the original button (mirrors real Windows).
     if (this._sysBtnDrag) {
@@ -1100,6 +669,17 @@ function installInputHandlers(R) {
       this._draggingWin.pendingY = (canvasY - this._draggingWin.offsetY) | 0;
       return;
     }
+    // Menu mode owns mouse move (mirrors mousedown's menu-open early return).
+    // Dropdown floats often sit outside the owning window's rect, so the
+    // WM_MOUSEMOVE window loop below cannot track them; bar-switch + row
+    // highlight live in menu_hover_from_point instead.
+    {
+      const weMenu = this.wasm && this.wasm.exports;
+      if (weMenu && weMenu.menu_open_hwnd && (weMenu.menu_open_hwnd() | 0) !== 0) {
+        this.handleMenuHover(canvasX, canvasY);
+        return;
+      }
+    }
     // If a window has mouse capture, route all moves to it regardless of position.
     // Works for both renderer-known windows and WAT-native child controls
     // (listbox thumb drag, etc). Child-local lParam is computed from the
@@ -1118,11 +698,11 @@ function installInputHandlers(R) {
         const lp = (hit & 0xFFFF) | ((0x0200 & 0xFFFF) << 16);
         we.post_message_q(cap.targetHwnd, 0x0020, cap.targetHwnd, lp >>> 0);
       }
-      this._dispatchMouseEvent(cap.win, {
+      this.inputQueue.push({
         type: 'mouse',
         hwnd: cap.targetHwnd,
         msg: 0x0200, // WM_MOUSEMOVE
-        wParam: this._mouseButtonsMask || 0x0001, // captured drags expect button state
+        wParam: 0x0001, // MK_LBUTTON (capture typically active during drag)
         lParam: ((relY & 0xFFFF) << 16) | (relX & 0xFFFF),
       });
       this.scheduleRepaint();
@@ -1137,11 +717,11 @@ function installInputHandlers(R) {
       if (top && top.visible) {
         const relX = canvasX - d.sx;
         const relY = canvasY - d.sy;
-        this._dispatchMouseEvent(top, {
+        this.inputQueue.push({
           type: 'mouse',
           hwnd: d.childHwnd,
           msg: 0x0200, // WM_MOUSEMOVE
-          wParam: this._mouseButtonsMask || 0x0001, // we're mid-drag
+          wParam: 0x0001, // MK_LBUTTON — we're mid-drag
           lParam: ((relY & 0xFFFF) << 16) | (relX & 0xFFFF),
         });
         this.scheduleRepaint();
@@ -1152,10 +732,8 @@ function installInputHandlers(R) {
       if (!win.visible) continue;
       if (canvasX >= win.x && canvasX < win.x + win.w &&
           canvasY >= win.y && canvasY < win.y + win.h) {
-        if (typeof this._computeClientRect === 'function') this._computeClientRect(win);
-        const clientOrigin = this._mouseMsgOriginScreen(win.hwnd);
-        const clientX = clientOrigin.x;
-        const clientY = clientOrigin.y;
+        const clientX = win.x + 3;
+        const clientY = win.y + 3 + 18 + (this._hasMenuBar(win) ? 18 : 0) + 1;
         const relX = canvasX - clientX;
         const relY = canvasY - clientY;
         // Post WM_SETCURSOR before WM_MOUSEMOVE so the guest wndproc sees
@@ -1166,11 +744,11 @@ function installInputHandlers(R) {
           const lp = (hit & 0xFFFF) | ((0x0200 & 0xFFFF) << 16);
           we.post_message_q(win.hwnd, 0x0020, win.hwnd, lp >>> 0);
         }
-        this._dispatchMouseEvent(win, {
+        this.inputQueue.push({
           type: 'mouse',
           hwnd: win.hwnd,
           msg: 0x0200, // WM_MOUSEMOVE
-          wParam: this._mouseButtonsMask || 0,
+          wParam: 0,
           lParam: ((relY & 0xFFFF) << 16) | (relX & 0xFFFF),
         });
         return;
@@ -1192,21 +770,29 @@ function installInputHandlers(R) {
   }
 
   P.handleMenuHover = function(canvasX, canvasY) {
-    const menu = this._openMenuContext();
-    if (!menu) return;
-    const we = menu.exports;
+    const we = this.wasm && this.wasm.exports;
+    if (!we || !we.menu_open_hwnd) return;
+    const hwnd = we.menu_open_hwnd() | 0;
+    if (!hwnd) return;
     if (!we.menu_hover_from_point || !we.menu_open_hover) return;
     const oldHover = we.menu_open_hover() | 0;
-    const oldSubHover = we.menu_open_sub_hover ? (we.menu_open_sub_hover() | 0) : -1;
+    const oldTop = we.menu_open_top ? (we.menu_open_top() | 0) : -1;
     const newHover = we.menu_hover_from_point(canvasX, canvasY) | 0;
-    const newSubHover = we.menu_open_sub_hover ? (we.menu_open_sub_hover() | 0) : -1;
-    if (newHover !== oldHover || newSubHover !== oldSubHover) {
+    const newTop = we.menu_open_top ? (we.menu_open_top() | 0) : -1;
+    // Repaint on dropdown-row hover OR top-level menubar switch (File→Edit).
+    if (newHover !== oldHover || newTop !== oldTop) {
       this.repaint();
     }
   }
 
   P._findWatEditTarget = function() {
     const we = this.wasm && this.wasm.exports;
+    // Prefer the hwnd that currently holds WAT focus when it is an EDIT —
+    // PuTTY's config dialog has several edits (host/port/session name).
+    if (we && we.get_focus_hwnd && we.ctrl_get_class) {
+      const focus = we.get_focus_hwnd() | 0;
+      if (focus && (we.ctrl_get_class(focus) | 0) === 2) return focus;
+    }
     if (we && we.send_message && we.edit_command_target) {
       const target = we.edit_command_target() | 0;
       if (target) return target;
@@ -1255,17 +841,15 @@ function installInputHandlers(R) {
     // does later only lands after the next modifier press, which loses
     // chords issued in the same batch.
     if (!this._asyncKeys) this._asyncKeys = Object.create(null);
-    if (!this._asyncPressedKeys) this._asyncPressedKeys = Object.create(null);
     this._asyncKeys[vkCode & 0xFF] = true;
-    this._asyncPressedKeys[vkCode & 0xFF] = true;
     const we = this.wasm && this.wasm.exports;
-    const menu = this._openMenuContext();
-    const menuOpenHwnd = menu ? menu.hwnd : 0;
+    const menuOpenHwnd = (we && we.menu_open_hwnd) ? (we.menu_open_hwnd() | 0) : 0;
 
     if (vkCode === 18) { this._altDown = true; this._altTapped = true; return; } // Alt
     if (vkCode === 27) { // Escape
       if (menuOpenHwnd) {
-        if (menu.exports.menu_handle_key_open) menu.exports.menu_handle_key_open(vkCode);
+        if (we.menu_handle_key_open) we.menu_handle_key_open(vkCode);
+        else we.menu_close();
         this.repaint();
         return;
       }
@@ -1373,8 +957,9 @@ function installInputHandlers(R) {
         this.invalidate(editTarget);
         const parentWin = this._findParentWindow(editTarget);
         if (parentWin) this.invalidate(parentWin.hwnd);
+        // lParam: repeat=1. Apps (PuTTY) read HIWORD for KF_UP / scan.
         this.inputQueue.push({
-          type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 0,
+          type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 1,
         });
         return;
       }
@@ -1383,12 +968,15 @@ function installInputHandlers(R) {
     if (vkCode === 16) this._shiftDown = true;
     else if (vkCode === 17) this._ctrlDown = true;
     this.inputQueue.push({
-      type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 0,
+      type: 'key', hwnd: 0, msg: 0x0100, wParam: vkCode, lParam: 1,
     });
   }
 
   P.handleKeyUp = function(vkCode) {
-    if (this._asyncKeys) this._asyncKeys[vkCode & 0xFF] = false;
+    // Do NOT clear _asyncKeys here — DOM keyup often arrives before the guest
+    // has dispatched the matching WM_KEYDOWN (Playwright / fast typists).
+    // checkInput clears the bit when WM_KEYUP is delivered, so GetKeyboardState
+    // / ToAsciiEx still see Shift during the KEYDOWN they pair with.
     if (vkCode === 16) this._shiftDown = false;
     if (vkCode === 17) this._ctrlDown = false;
     if (vkCode === 18) {
@@ -1399,8 +987,9 @@ function installInputHandlers(R) {
         this._altTapped = false;
       }
     }
+    // bit 30 = previous down, bit 31 = transition up (KF_UP in HIWORD).
     this.inputQueue.push({
-      type: 'key', hwnd: 0, msg: 0x0101, wParam: vkCode, lParam: 0,
+      type: 'key', hwnd: 0, msg: 0x0101, wParam: vkCode, lParam: 0xC0000001,
     });
   }
 
@@ -1414,6 +1003,11 @@ function installInputHandlers(R) {
     }
     // Route WM_CHAR to WAT EditState — WAT is sole source of truth for edit text.
     const we = this.wasm && this.wasm.exports;
+    // Only WAT EDIT controls get synthetic WM_CHAR here. Queuing WM_CHAR for
+    // every keydown triples input in apps like PuTTY's terminal that already
+    // translate WM_KEYDOWN via ToAsciiEx (and skip TranslateMessage /
+    // IsDialogMessage). Dialog edits (PuTTY config Host Name) still work
+    // because the shell posts keypress and we send_message to the focused EDIT.
     const editTarget = this._findWatEditTarget();
     if (editTarget && we.send_message) {
       this._profileMark && this._profileMark('wm-char-send-start', { hwnd: editTarget });
@@ -1424,19 +1018,12 @@ function installInputHandlers(R) {
       if (parentWin) this.invalidate(parentWin.hwnd);
       return;
     }
-    this._profileMark && this._profileMark('queue-wm-char');
-    this.inputQueue.push({
-      type: 'key', hwnd: 0, msg: 0x0102, wParam: charCode, lParam: 0,
-    });
+    this._profileMark && this._profileMark('skip-wm-char-non-edit');
   }
 
   P.checkInput = function() {
-    if (this.inputQueue.length === 0) {
-      this._activeInputEvent = null;
-      return 0;
-    }
+    if (this.inputQueue.length === 0) return 0;
     const evt = this.inputQueue.shift();
-    this._activeInputEvent = evt || null;
     if (evt && (evt.msg === 0x0100 || evt.msg === 0x0102 || evt.msg === 0x0104)) {
       this._profileMark && this._profileMark('input-queue-dispatch', { msg: evt.msg, wParam: evt.wParam });
     }
@@ -1445,19 +1032,17 @@ function installInputHandlers(R) {
     // Track async key state for GetAsyncKeyState
     if (evt.msg === 0x0100 || evt.msg === 0x0104) { // WM_KEYDOWN, WM_SYSKEYDOWN
       if (!this._asyncKeys) this._asyncKeys = Object.create(null);
-      if (!this._asyncPressedKeys) this._asyncPressedKeys = Object.create(null);
       this._asyncKeys[evt.wParam & 0xFF] = true;
-      this._asyncPressedKeys[evt.wParam & 0xFF] = true;
     } else if (evt.msg === 0x0101 || evt.msg === 0x0105) { // WM_KEYUP, WM_SYSKEYUP
       if (this._asyncKeys) this._asyncKeys[evt.wParam & 0xFF] = false;
     }
     return evt;
   }
 
-  // GetAsyncKeyState(vKey) — high bit set while down, low bit set once
-  // after a press until consumed by GetAsyncKeyState.
+  // GetAsyncKeyState(vKey) — high bit set if key is currently down
   P.getAsyncKeyState = function(vKey) {
-    return this.peekAsyncKeyState(vKey) | this._consumeAsyncPressBit(vKey);
+    if (!this._asyncKeys) return 0;
+    return this._asyncKeys[vKey & 0xFF] ? 0x8000 : 0;
   }
 }
 

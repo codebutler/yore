@@ -1,7 +1,7 @@
 // ThreadManager: multi-instance threading for wine-assembly
 // Each WASM instance = one thread, sharing the same linear memory.
 
-const YIELD_NAMES = { 1: 'wait', 2: 'exit', 3: 'com_load_dll', 4: 'help_load', 5: 'load_library', 6: 'modal_dialog', 7: 'message_wait' };
+const YIELD_NAMES = { 1: 'wait', 2: 'exit', 3: 'com_load_dll', 4: 'help_load' };
 
 class ThreadManager {
   constructor(wasmModule, memory, mainInstance, makeImports, opts) {
@@ -11,205 +11,50 @@ class ThreadManager {
     this.makeImports = makeImports; // (threadId) => imports object
 
     this.threads = new Map(); // handle → { instance, state, startAddr, param, stackSize }
-    this._nextHandle = 0xE1000;
+    this._nextHandle = 0xE0001;
     this._pendingThreads = []; // threads awaiting spawn
     this._spawnedCount = 0; // total threads ever spawned
-    this._maxWorkerThreads = 7; // fixed decoded-cache layout reserves worker slots 1..7
+    this._maxWorkerThreads = 7; // fixed decoded-cache layout reserves T1..T7
     this._log = (typeof console !== 'undefined') ? console.log.bind(console) : () => {};
     this._quietTM = (typeof process !== 'undefined' && process.env && process.env.QUIET_TM) ? true : false;
     opts = opts || {};
     this._traceThread = !!opts.traceThread;
     this._traceYield = !!opts.traceYield;
-    this._onThreadExit = typeof opts.onThreadExit === 'function' ? opts.onThreadExit : null;
     this._breakThreadFilter = (opts.breakThreadFilter == null) ? null : opts.breakThreadFilter|0;
     this._traceCallstack = !!opts.traceCallstack;
     this._traceCallstackDepth = opts.traceCallstackDepth || 16;
-    this._traceEipRange = opts.traceEipRange || null;
-    this._hasMessage = typeof opts.hasMessage === 'function' ? opts.hasMessage : null;
-    this._now = typeof opts.now === 'function' ? opts.now : Date.now;
-    this._profileThreadRun = typeof opts.profileThreadRun === 'function' ? opts.profileThreadRun : null;
-    this._audioThreadHotUntil = new Map();
-    this._audioPriorityNextHotFirst = true;
 
     // Synchronization table (SharedArrayBuffer backed)
     this.syncTableAddr = mainInstance.exports.get_sync_table();
     this.syncView = new Int32Array(memory.buffer, this.syncTableAddr, 64 * 4); // 64 objects, 4 ints each
   }
 
-  markAudioThread(tid, hotMs) {
-    tid = tid | 0;
-    if (tid <= 0) return;
-    const ms = Math.max(250, (hotMs | 0) || 1000);
-    this._audioThreadHotUntil.set(tid, this._now() + ms);
-  }
-
-  _threadEntries(options) {
-    const entries = Array.from(this.threads.entries());
-    const preferTarget = ordered => {
-      const preferred = options && (options.preferredThreadHandle >>> 0);
-      if (!preferred) return ordered;
-      const index = ordered.findIndex(([handle]) => (handle >>> 0) === preferred);
-      if (index > 0) ordered.unshift(ordered.splice(index, 1)[0]);
-      return ordered;
-    };
-    if (!options || !options.prioritizeAudioThreads || !this._audioThreadHotUntil.size) {
-      return preferTarget(entries);
-    }
-    const now = this._now();
-    for (const [tid, until] of Array.from(this._audioThreadHotUntil.entries())) {
-      if (until <= now) this._audioThreadHotUntil.delete(tid);
-    }
-    if (!this._audioThreadHotUntil.size) return preferTarget(entries);
-    return preferTarget(entries.sort((a, b) => {
-      const aHot = this._audioThreadHotUntil.has((a[1] && a[1].tid) | 0) ? 1 : 0;
-      const bHot = this._audioThreadHotUntil.has((b[1] && b[1].tid) | 0) ? 1 : 0;
-      return bHot - aHot;
-    }));
-  }
-
-  _hasHotAudioThreads() {
-    if (!this._audioThreadHotUntil.size) return false;
-    const now = this._now();
-    for (const [tid, until] of Array.from(this._audioThreadHotUntil.entries())) {
-      if (until <= now) this._audioThreadHotUntil.delete(tid);
-    }
-    return this._audioThreadHotUntil.size > 0;
-  }
-
-  _hasPendingMessage(exports) {
-    if (exports && exports.has_pending_message) {
-      try {
-        if (exports.has_pending_message() | 0) return true;
-      } catch (_) {}
-    }
-    if (this._hasMessage) {
-      try {
-        if (this._hasMessage()) return true;
-      } catch (_) {}
-    }
-    return false;
-  }
-
-  _readWaitReturnAddress(exports) {
-    let retAddr = exports.guest_read32(exports.get_esp()) >>> 0;
-    const codeStart = exports.get_code_start ? (exports.get_code_start() >>> 0) : 0;
-    const codeEnd = exports.get_code_end ? (exports.get_code_end() >>> 0) : 0;
-    if (codeStart && codeEnd && (retAddr < codeStart || retAddr >= codeEnd) && exports.get_dbg_prev_eip) {
-      const prev = exports.get_dbg_prev_eip() >>> 0;
-      const imageBase = exports.get_image_base ? (exports.get_image_base() >>> 0) : 0;
-      if (prev >= codeStart && prev < codeEnd && imageBase) {
-        const mem8 = new Uint8Array(this.memory.buffer);
-        const start = (prev - imageBase + 0x12000) >>> 0;
-        for (let off = 0; off < 16 && start + off + 5 < mem8.length; off++) {
-          if (mem8[start + off] === 0xFF && mem8[start + off + 1] === 0x15) {
-            retAddr = (prev + off + 6) >>> 0;
-            break;
-          }
-          if (mem8[start + off] === 0xE8) {
-            retAddr = (prev + off + 5) >>> 0;
-            break;
-          }
-        }
-      }
-    }
-    return retAddr;
-  }
-
   // Get index into sync table from handle
   _getSyncIdx(handle) {
-    if (handle >= 0xE0000 && handle < 0xE0000 + 64) return handle - 0xE0000;
+    if ((handle & 0xE0000) === 0xE0000) return handle & 0xFFFF;
     return -1;
   }
 
   // Called from WASM host import
   createThread(startAddr, param, stackSize) {
-    const tid = this._allocWorkerSlot();
-    if (!tid) {
+    if (this._pendingThreads.length + this.threads.size >= this._maxWorkerThreads) {
       this._log(`[ThreadManager] CreateThread failed: no decoded-cache slot for start=0x${startAddr.toString(16)}`);
       return 0;
     }
-    const handle = this._nextHandle++;
-    this._dropExitedSlotHandles(tid);
-    this._pendingThreads.push({ handle, tid, startAddr, param, stackSize: stackSize || 0x10000 });
+    const handle = 0xE0000 | (this._pendingThreads.length + this.threads.size + 1);
+    this._pendingThreads.push({ handle, startAddr, param, stackSize: stackSize || 0x10000 });
     this._log(`[ThreadManager] CreateThread handle=0x${handle.toString(16)} start=0x${startAddr.toString(16)} param=0x${param.toString(16)}`);
     return handle;
   }
 
-  _allocWorkerSlot() {
-    const used = new Set();
-    for (const [, thread] of this.threads) {
-      if (thread.state !== 'exited') used.add(thread.tid);
-    }
-    for (const pending of this._pendingThreads) {
-      if (pending.tid) used.add(pending.tid);
-    }
-    for (let tid = 1; tid <= this._maxWorkerThreads; tid++) {
-      if (!used.has(tid)) return tid;
-    }
-    return 0;
-  }
-
-  _dropExitedSlotHandles(tid) {
-    // Thread cache slots are reusable once a thread exits. Our Win32 handle
-    // model already treats unknown thread handles as signaled, so dropping the
-    // old bookkeeping here frees the slot without changing wait behavior.
-    for (const [handle, thread] of this.threads) {
-      if (thread.tid === tid && thread.state === 'exited') {
-        this.threads.delete(handle);
-      }
-    }
-  }
-
-  _clearWorkerCacheSlot(tid) {
-    // WAT partitions decoded-block indexes by worker slot:
-    //   0x07152000 + tid * 0x8000, 4096 entries * 8 bytes.
-    // Reusing a slot with a stale index can jump a fresh worker instance into
-    // decoded blocks emitted for the prior thread's execution path.
-    const cacheIndex = 0x07152000 + tid * 0x8000;
-    const cacheBytes = 0x8000;
-    if (cacheIndex + cacheBytes <= this.memory.buffer.byteLength) {
-      new Uint8Array(this.memory.buffer, cacheIndex, cacheBytes).fill(0);
-    }
-  }
-
   exitThread(exitCode) {
-    // The WASM side sets yield_reason=2/eip=0 after this host call, but guest
-    // code on another thread can query the handle before the scheduler sees
-    // that yield. Record the exit synchronously so GetExitCodeThread and waits
-    // observe the same state Windows would expose after ExitThread.
-    const handle = this._runningThreadHandle;
-    const t = handle ? this.threads.get(handle) : null;
-    if (t) {
-      this._markThreadExited(handle, t, exitCode, 'ExitThread');
-    }
-  }
-
-  _markThreadExited(handle, thread, exitCode, reason) {
-    if (!thread) return;
-    thread.state = 'exited';
-    thread.exitCode = exitCode == null ? ((thread.exitCode || 0) >>> 0) : (exitCode >>> 0);
-    this._audioThreadHotUntil.delete((thread.tid || 0) | 0);
-    if (!thread._exitNotified && this._onThreadExit) {
-      thread._exitNotified = true;
-      try {
-        this._onThreadExit({
-          handle: handle >>> 0,
-          tid: thread.tid | 0,
-          startAddr: thread.startAddr >>> 0,
-          param: thread.param >>> 0,
-          exitCode: thread.exitCode >>> 0,
-          reason: reason || 'exit',
-        });
-      } catch (err) {
-        this._log(`[ThreadManager] onThreadExit failed: ${err && err.message ? err.message : err}`);
-      }
-    }
+    // The WASM side sets yield_reason=2, eip=0. We'll clean up in runSlice.
   }
 
   getExitCodeThread(handle) {
     const t = this.threads.get(handle);
     if (!t) return 0;
-    return t.state === 'exited' ? (t.exitCode >>> 0) : 0x103; // STILL_ACTIVE
+    return t.state === 'exited' ? 0 : 0x103; // STILL_ACTIVE
   }
 
   createEvent(manualReset, initialState) {
@@ -288,7 +133,6 @@ class ThreadManager {
   }
 
   waitSingle(handle, timeout) {
-    timeout = timeout >>> 0;
     const idx = this._getSyncIdx(handle);
     if (idx >= 0 && this.syncView[idx * 4 + 1] === 2) {
       // Semaphore: try to decrement count; CAS loop tolerates other waiters racing.
@@ -301,7 +145,13 @@ class ThreadManager {
           continue;
         }
         if (timeout === 0) return 0x102;
-        return 0xFFFF; // cooperative scheduler will poll after other threads run
+        try {
+          const res = Atomics.wait(this.syncView, idx * 4 + 2, 0, timeout === 0xFFFFFFFF ? undefined : timeout);
+          if (res === 'timed-out') return 0x102;
+          // Loop and retry the CAS decrement.
+        } catch (e) {
+          return 0xFFFF; // main-thread fallback: yield to JS
+        }
       }
     }
     if (idx >= 0 && this.syncView[idx * 4 + 1] === 1) {
@@ -314,47 +164,26 @@ class ThreadManager {
       }
       if (timeout === 0) return 0x102; // WAIT_TIMEOUT
 
-      return 0xFFFF; // blocking wait: yield to cooperative scheduler
+      // True Sleep (Atomics.wait) for Worker environments
+      try {
+        const res = Atomics.wait(this.syncView, idx * 4 + 2, 0, timeout === 0xFFFFFFFF ? undefined : timeout);
+        if (res === 'timed-out') return 0x102;
+        state = Atomics.load(this.syncView, idx * 4 + 2);
+        if (state === 1) {
+          if (this.syncView[idx * 4 + 3] === 0) Atomics.store(this.syncView, idx * 4 + 2, 0);
+          return 0;
+        }
+      } catch (e) {
+        // Fall back to yielding (polling) in main thread/non-worker
+        return 0xFFFF;
+      }
+      return 0x102;
     }
     // Handle might be a thread handle — wait for thread exit
     const thread = this.threads.get(handle);
     if (thread && thread.state === 'exited') return 0;
     if (thread) return 0xFFFF; // must wait
     return 0;
-  }
-
-  // A synchronous guest callback (for example WM_DESTROY sent from
-  // DestroyWindow) cannot preserve its call frame if WaitForSingleObject
-  // yields out of the recursive interpreter run. When the main instance is
-  // waiting for a guest worker thread, give that worker a bounded chance to
-  // observe its shutdown flag and exit before returning control to WAT.
-  waitSingleCooperative(handle, timeout) {
-    let result = this.waitSingle(handle, timeout);
-    if (result !== 0xFFFF || (timeout >>> 0) !== 0xFFFFFFFF) return result;
-    // Never recursively enter a worker instance that is already executing.
-    // The nested callback cannot yield safely, so report a Win32 wait failure
-    // and let its cleanup path continue instead of returning our internal
-    // cooperative-scheduler sentinel (0xFFFF).
-    if (this._runningThreadHandle) return 0xFFFFFFFF;
-    const target = this.threads.get(handle);
-    if (!target || target.state !== 'active') return 0xFFFFFFFF;
-
-    const startedAt = this._now();
-    for (let round = 0; round < 8 && target.state === 'active'; round++) {
-      // Stop flags are commonly set while the target is in Sleep. The
-      // blocking waiter should not have to wait for browser wall time before
-      // the worker can observe that flag.
-      target.sleepUntil = 0;
-      this.runSlice(100000, {
-        quantumSteps: 50000,
-        maxWallMs: 12,
-        preferredThreadHandle: handle,
-      });
-      result = this.waitSingle(handle, 0);
-      if (result === 0) return 0;
-      if (this._now() - startedAt >= 48) break;
-    }
-    return 0xFFFFFFFF;
   }
 
   waitMultiple(nCount, lpHandlesWA, bWaitAll, timeout) {
@@ -391,15 +220,11 @@ class ThreadManager {
   // Instantiate pending threads (async)
   async spawnPending() {
     for (const pending of this._pendingThreads) {
-      const tid = pending.tid;
-      this._clearWorkerCacheSlot(tid);
+      const tid = this.threads.size + 1;
       const imports = this.makeImports(tid);
       // When instantiating from a compiled Module, instantiate returns Instance directly
       const result = await WebAssembly.instantiate(this.module, imports);
       const instance = result.exports ? result : result.instance || result;
-      if (imports && typeof imports.__setInstance === 'function') {
-        imports.__setInstance(instance);
-      }
 
       // Get PE metadata from main instance
       const main = this.mainInstance.exports;
@@ -412,14 +237,6 @@ class ThreadManager {
         main.get_thunk_end(),
         main.get_num_thunks()
       );
-      // DLL metadata lives in shared memory, but dll_count is a per-instance
-      // global. Worker LoadLibrary/GetProcAddress must see the main thread's
-      // loaded DLL table, especially for Winamp visualization plug-ins.
-      if (main.get_dll_count) {
-        const dllCount = main.get_dll_count() | 0;
-        if (instance.exports.set_dll_count) instance.exports.set_dll_count(dllCount);
-        else if (instance.exports.test_set_dll_count) instance.exports.test_set_dll_count(dllCount);
-      }
 
       // Set up thread stack in shared memory
       // Allocate stack space from main heap (guest addresses)
@@ -446,6 +263,9 @@ class ThreadManager {
       // Set EIP to thread start function
       instance.exports.set_eip(pending.startAddr);
 
+      // Sync heap_ptr from main
+      instance.exports.set_heap_ptr(main.get_heap_ptr());
+
       // Partition hwnd allocator per-thread. Without this, T1 reuses main's
       // 0x10001+ range — when a worker thread calls e.g. PrintDlgA the stub
       // dialog hwnd collides with the main window and the renderer entry
@@ -453,36 +273,12 @@ class ThreadManager {
       // each tid owns 0x10000..0x1FFFF of the hwnd space.
       instance.exports.set_hwnd_base(0x10001 + (tid * 0x10000));
 
-      // Allocate TIB/FS base and a per-thread TLS slot block. Real Win32 gives
-      // each thread its own TIB and TLS values while sharing TLS indexes across
-      // the process. Worker WASM instances have their own globals, so make the
-      // WAT-visible fs_base/tls_slots point at the blocks allocated here.
+      // Allocate TIB/FS base for this thread
       const tib = main.guest_alloc(0x30);
-      const tlsSlots = main.guest_alloc(0x100);
-      const tlsWasmOffset = tlsSlots - imageBase + 0x12000;
-      new Uint8Array(this.memory.buffer, tlsWasmOffset, 0x100).fill(0);
       instance.exports.guest_write32(tib, 0xFFFFFFFF); // SEH head = -1
       instance.exports.guest_write32(tib + 4, stackTop);  // stack top
       instance.exports.guest_write32(tib + 8, stackBase);  // stack bottom
       instance.exports.guest_write32(tib + 0x18, tib);     // self pointer
-      instance.exports.guest_write32(tib + 0x2c, tlsSlots); // ThreadLocalStoragePointer
-      if (instance.exports.set_fs_base) instance.exports.set_fs_base(tib);
-      if (instance.exports.set_tls_slots) instance.exports.set_tls_slots(tlsSlots);
-      if (instance.exports.set_tls_next_index && main.get_tls_next_index) {
-        instance.exports.set_tls_next_index(main.get_tls_next_index());
-      }
-
-      // Sync heap_ptr from main after all per-thread allocations above.
-      instance.exports.set_heap_ptr(main.get_heap_ptr());
-      if (main.get_heap_sparse_ptr && instance.exports.set_heap_sparse_ptr) {
-        instance.exports.set_heap_sparse_ptr(main.get_heap_sparse_ptr());
-      }
-      if (main.get_heap_sparse_end && instance.exports.set_heap_sparse_end) {
-        instance.exports.set_heap_sparse_end(main.get_heap_sparse_end());
-      }
-      if (main.get_virtual_alloc_top && instance.exports.set_virtual_alloc_top) {
-        instance.exports.set_virtual_alloc_top(main.get_virtual_alloc_top());
-      }
 
       // Propagate breakpoint from main instance so per-thread code is
       // catchable by --break/--trace-at (otherwise the bp only fires for
@@ -498,9 +294,6 @@ class ThreadManager {
       // Propagate shadow callstack enable so worker traces also accumulate.
       if (this._traceCallstack && instance.exports.set_callstack_enabled) {
         instance.exports.set_callstack_enabled(1);
-      }
-      if (this._traceEipRange && instance.exports.set_trace_eip_range) {
-        instance.exports.set_trace_eip_range(1, this._traceEipRange.lo >>> 0, this._traceEipRange.hi >>> 0);
       }
 
       // Propagate watchpoint too — without this, a worker-thread store to
@@ -521,13 +314,8 @@ class ThreadManager {
         instance,
         state: 'active',
         tid,
-        startAddr: pending.startAddr >>> 0,
-        param: pending.param >>> 0,
         fsBase: tib,
         sleepCount: 0,  // track consecutive Sleep yields for deprioritization
-        sleepUntil: 0,
-        waitPolls: 0,
-        waitStartedAt: 0,
       });
       this._spawnedCount++;
 
@@ -540,60 +328,21 @@ class ThreadManager {
   // Threads that repeatedly yield via Sleep (idle loops like timer/monitor
   // threads) are deprioritized: they run only every Nth slice, freeing
   // instruction budget for compute-heavy threads (MP3 decode, audio output).
-  runSlice(batchSize, options) {
-    options = options || {};
+  runSlice(batchSize) {
     const main = this.mainInstance.exports;
-    const stats = {
-      elapsedMs: 0,
-      steps: 0,
-      threadsRun: 0,
-      hitDeadline: false,
-      stoppedForMessage: false,
-    };
-    const startedAt = this._now();
-    const maxWallMs = Number.isFinite(options.maxWallMs) ? Math.max(0, options.maxWallMs) : 0;
-    const deadline = maxWallMs > 0 ? startedAt + maxWallMs : 0;
-    const finishStats = () => {
-      stats.elapsedMs = Math.max(0, this._now() - startedAt);
-      return stats;
-    };
-    const shouldStop = () => {
-      if (deadline && this._now() >= deadline) {
-        stats.hitDeadline = true;
-        return true;
-      }
-      if (options.stopIfMessagePending && this._hasPendingMessage(main)) {
-        stats.stoppedForMessage = true;
-        return true;
-      }
-      return false;
-    };
     // Count active non-idle threads to divide budget
     let activeCount = 0;
     for (const [, t] of this.threads) {
       if (t.state === 'active') activeCount++;
     }
-    if (!activeCount) return finishStats();
-    const requestedQuantum = (options.quantumSteps | 0) > 0 ? (options.quantumSteps | 0) : 0;
-    const sliceSize = requestedQuantum || Math.max(1000, Math.floor(batchSize / Math.min(activeCount, 4)));
-    const numSlices = Math.ceil(Math.max(0, batchSize | 0) / Math.max(1, sliceSize));
-    // Hot waveOut workers still lead often enough to keep buffers filled, but
-    // alternating prevents them from consuming every small wall-clock budget.
-    const audioPriorityActive = !!(options.prioritizeAudioThreads && this._hasHotAudioThreads());
-    const hotFirst = !!(audioPriorityActive && this._audioPriorityNextHotFirst);
-    const threadOrderOptions = Object.assign({}, options, { prioritizeAudioThreads: hotFirst });
-    if (audioPriorityActive) {
-      this._audioPriorityNextHotFirst = !hotFirst;
-    } else {
-      this._audioPriorityNextHotFirst = true;
-    }
+    if (!activeCount) return;
+    const sliceSize = Math.max(1000, Math.floor(batchSize / Math.min(activeCount, 4)));
+    const numSlices = Math.ceil(batchSize / sliceSize);
 
     for (let slice = 0; slice < numSlices; slice++) {
-      if (shouldStop()) return finishStats();
-      for (const [handle, thread] of this._threadEntries(threadOrderOptions)) {
-        if (shouldStop()) return finishStats();
+      for (const [handle, thread] of this.threads) {
         if (thread.state !== 'active') continue;
-        if (thread.sleepUntil && this._now() < thread.sleepUntil) continue;
+
         // Deprioritize idle threads: if a thread has called Sleep 3+ times
         // consecutively, only run it every 8th slice to save budget for
         // compute-heavy threads.
@@ -627,62 +376,29 @@ class ThreadManager {
 
         // Check if thread is waiting
         const yieldReason = e.get_yield_reason();
-        if (yieldReason === 7) {
-          if (!this._hasPendingMessage(e)) {
-            thread.waitPolls++;
-            continue;
-          }
-          thread.waitPolls = 0;
-          const retAddr = e.guest_read32 ? e.guest_read32(e.get_esp()) : 0;
-          if (e.resume_message_wait && (e.resume_message_wait() | 0)) {
-            e.set_eip(retAddr);
-          } else {
-            continue;
-          }
-        } else if (yieldReason === 1) {
+        if (yieldReason === 1) {
           const waitHandle = e.get_wait_handle();
           const waitHandlesPtr = e.get_wait_handles_ptr ? e.get_wait_handles_ptr() : 0;
-          const waitTimeout = e.get_wait_timeout ? (e.get_wait_timeout() >>> 0) : 0xFFFFFFFF;
-          const waitStackBytes = e.get_wait_stack_bytes ? (e.get_wait_stack_bytes() | 0) : (waitHandlesPtr ? 20 : 12);
           let result;
-          if (waitStackBytes === 24 && !waitHandlesPtr) {
-            result = this._hasPendingMessage(e) ? waitHandle : 0xFFFF;
-          } else if (waitHandlesPtr) {
+          if (waitHandlesPtr) {
             result = this.waitMultiple(waitHandle, waitHandlesPtr, false, 0); // nCount is in waitHandle
           } else {
             result = this.waitSingle(waitHandle, 0);
           }
-          if (result === 0xFFFF || result === 0x102) {
-            if (waitTimeout !== 0 && waitTimeout !== 0xFFFFFFFF) {
-              const now = this._now();
-              if (!thread.waitStartedAt) thread.waitStartedAt = now;
-              if ((now - thread.waitStartedAt) >= waitTimeout) {
-                result = 0x102;
-              } else {
-                thread.waitPolls++;
-                continue;
-              }
-            } else {
-              thread.waitPolls++;
-              continue; // still waiting
-            }
-          }
-          thread.waitPolls = 0;
-          thread.waitStartedAt = 0;
+          if (result === 0xFFFF || result === 0x102) continue; // still waiting
           // Signaled — resume thread
           e.clear_yield();
-          const retAddr = this._readWaitReturnAddress(e);
+          const retAddr = e.guest_read32(e.get_esp());
           e.set_eax(result);
           // Stack depends on which API yielded.
           // WaitForSingleObject: ret + 2 args = 12 bytes
           // WaitForMultipleObjects: ret + 4 args = 20 bytes
-          // MsgWaitForMultipleObjects: ret + 5 args = 24 bytes
-          e.set_esp(e.get_esp() + waitStackBytes);
+          e.set_esp(e.get_esp() + (waitHandlesPtr ? 20 : 12));
           e.set_eip(retAddr);
           this._log(`[ThreadManager] Thread ${thread.tid} resumed from wait, handle=0x${waitHandle.toString(16)} ret=0x${retAddr.toString(16)}`);
         } else if (yieldReason === 2) {
           const prev = e.get_dbg_prev_eip ? e.get_dbg_prev_eip() : 0;
-          this._markThreadExited(handle, thread, thread.exitCode, 'yield=2');
+          thread.state = 'exited';
           this._log(`[ThreadManager] Thread ${thread.tid} exited (yield=2) prev_eip=0x${prev.toString(16)} esp=0x${e.get_esp().toString(16)}`);
           continue;
         }
@@ -703,81 +419,18 @@ class ThreadManager {
             }
             this._log(`[ThreadManager]   stack: ${stk}`);
           } catch (_) {}
-          this._markThreadExited(handle, thread, 0, 'eip=0');
+          thread.state = 'exited';
           continue;
         }
 
         e.set_heap_ptr(main.get_heap_ptr());
-        if (main.get_heap_sparse_ptr && e.set_heap_sparse_ptr) {
-          e.set_heap_sparse_ptr(main.get_heap_sparse_ptr());
-        }
-        if (main.get_heap_sparse_end && e.set_heap_sparse_end) {
-          e.set_heap_sparse_end(main.get_heap_sparse_end());
-        }
-        if (main.get_virtual_alloc_top && e.set_virtual_alloc_top) {
-          e.set_virtual_alloc_top(main.get_virtual_alloc_top());
-        }
-        if (main.get_dll_count) {
-          const dllCount = main.get_dll_count() | 0;
-          if (e.set_dll_count) e.set_dll_count(dllCount);
-          else if (e.test_set_dll_count) e.test_set_dll_count(dllCount);
-        }
         const eipBeforeRun = e.get_eip();
-        this._runningThreadHandle = handle;
-        const profileStartedAt = this._profileThreadRun ? this._now() : 0;
-        let eipAfterRun = 0;
-        let yieldReasonAfterRun = 0;
-        let sleepYielded = false;
-        let sleepMs = 0;
-        let runError = null;
         try { e.run(sliceSize); } catch (err) {
-          runError = err;
           this._log(`[ThreadManager] Thread ${thread.tid} crashed at EIP=0x${e.get_eip().toString(16)} ESP=0x${e.get_esp().toString(16)}: ${err.message}`);
-          this._markThreadExited(handle, thread, 1, 'crash');
-        } finally {
-          this._runningThreadHandle = 0;
-          try {
-            eipAfterRun = e.get_eip ? (e.get_eip() >>> 0) : 0;
-            yieldReasonAfterRun = e.get_yield_reason ? (e.get_yield_reason() >>> 0) : 0;
-            if (!runError && e.get_sleep_yielded) {
-              sleepYielded = !!e.get_sleep_yielded();
-              if (sleepYielded && e.get_sleep_timeout) sleepMs = e.get_sleep_timeout() >>> 0;
-            }
-          } catch (_) {}
-          if (this._profileThreadRun && profileStartedAt) {
-            try {
-              this._profileThreadRun({
-                handle: handle >>> 0,
-                tid: thread.tid | 0,
-                startAddr: thread.startAddr >>> 0,
-                param: thread.param >>> 0,
-                steps: sliceSize | 0,
-                eipBefore: eipBeforeRun >>> 0,
-                eipAfter: eipAfterRun >>> 0,
-                yieldReason: yieldReasonAfterRun >>> 0,
-                sleepYielded,
-                sleepMs: sleepMs >>> 0,
-                hotAudio: this._audioThreadHotUntil.has((thread.tid || 0) | 0),
-                state: thread.state || '',
-                elapsedMs: Math.max(0, this._now() - profileStartedAt),
-                crashed: !!runError,
-              });
-            } catch (_) {}
-          }
+          thread.state = 'exited';
+          continue;
         }
-        if (runError) continue;
-        stats.threadsRun++;
-        stats.steps += sliceSize;
         main.set_heap_ptr(e.get_heap_ptr());
-        if (main.set_heap_sparse_ptr && e.get_heap_sparse_ptr) {
-          main.set_heap_sparse_ptr(e.get_heap_sparse_ptr());
-        }
-        if (main.set_heap_sparse_end && e.get_heap_sparse_end) {
-          main.set_heap_sparse_end(e.get_heap_sparse_end());
-        }
-        if (main.set_virtual_alloc_top && e.get_virtual_alloc_top) {
-          main.set_virtual_alloc_top(e.get_virtual_alloc_top());
-        }
         // Surface bp halts on this thread's instance.
         if (e.get_bp_addr) {
           const bp = e.get_bp_addr();
@@ -819,101 +472,41 @@ class ThreadManager {
         // Track Sleep yielding: get_sleep_yielded atomically reads and clears
         // the flag. Threads that repeatedly call Sleep (idle polling loops)
         // get deprioritized so compute-heavy threads get more budget.
-        const postYield = yieldReasonAfterRun;
+        const postYield = e.get_yield_reason();
         if (postYield === 2) {
           const prev = e.get_dbg_prev_eip ? e.get_dbg_prev_eip() : 0;
-          this._markThreadExited(handle, thread, thread.exitCode, 'postYield=2');
+          thread.state = 'exited';
           this._log(`[ThreadManager] Thread ${thread.tid} exited (postYield=2) prev_eip=0x${prev.toString(16)} esp=0x${e.get_esp().toString(16)}`);
-        } else if (sleepYielded) {
-          thread.sleepUntil = sleepMs ? this._now() + sleepMs : 0;
+        } else if (e.get_sleep_yielded && e.get_sleep_yielded()) {
           thread.sleepCount++;
         } else {
-          thread.sleepUntil = 0;
           thread.sleepCount = 0;
         }
       }
     }
-    return finishStats();
-  }
-
-  runBudgeted(options) {
-    options = options || {};
-    const quantumSteps = Math.max(1, (options.quantumSteps | 0) || 1000);
-    const maxTotalSteps = Math.max(quantumSteps, (options.maxTotalSteps | 0) || quantumSteps);
-    return this.runSlice(maxTotalSteps, {
-      quantumSteps,
-      maxWallMs: Number.isFinite(options.maxWallMs) ? options.maxWallMs : 0,
-      stopIfMessagePending: !!options.stopIfMessagePending,
-      prioritizeAudioThreads: !!options.prioritizeAudioThreads,
-    });
   }
 
   // Also check main thread for yield (WaitForSingleObject)
   checkMainYield() {
     const e = this.mainInstance.exports;
     const yr = e.get_yield_reason();
-    if (yr === 7) {
-      if (!this._hasPendingMessage(e)) {
-        this._mainWaitPolls = (this._mainWaitPolls || 0) + 1;
-        return true;
-      }
-      this._mainWaitPolls = 0;
-      this._mainWaitStartedAt = 0;
-      const retAddr = e.guest_read32 ? e.guest_read32(e.get_esp()) : 0;
-      if (e.resume_message_wait && (e.resume_message_wait() | 0)) {
-        e.set_eip(retAddr);
-      } else {
-        return true;
-      }
-      return false;
-    }
     if (yr !== 1) return false; // not waiting
 
     const waitHandle = e.get_wait_handle();
     const waitHandlesPtr = e.get_wait_handles_ptr ? e.get_wait_handles_ptr() : 0;
-    const waitTimeout = e.get_wait_timeout ? (e.get_wait_timeout() >>> 0) : 0xFFFFFFFF;
-    const waitStackBytes = e.get_wait_stack_bytes ? (e.get_wait_stack_bytes() | 0) : (waitHandlesPtr ? 20 : 12);
     let result;
-    if (waitStackBytes === 24 && !waitHandlesPtr) {
-      result = this._hasMessage && this._hasMessage() ? waitHandle : 0xFFFF;
-    } else if (waitHandlesPtr && this._hasMessage && this._hasMessage()) {
-      result = waitHandle; // MsgWaitForMultipleObjects returns WAIT_OBJECT_0 + nCount.
-    } else if (waitHandlesPtr) {
+    if (waitHandlesPtr) {
       result = this.waitMultiple(waitHandle, waitHandlesPtr, false, 0);
     } else {
       result = this.waitSingle(waitHandle, 0);
     }
-    if (result === 0xFFFF || result === 0x102) {
-      const syncIdx = waitHandlesPtr ? -1 : this._getSyncIdx(waitHandle);
-      if (
-        !this.hasActiveThreads() &&
-        waitTimeout === 0xFFFFFFFF &&
-        syncIdx >= 0 &&
-        this.syncView[syncIdx * 4 + 1] === 1
-      ) {
-        result = 0;
-      } else if (waitTimeout !== 0 && waitTimeout !== 0xFFFFFFFF) {
-        const now = Date.now();
-        if (!this._mainWaitStartedAt) this._mainWaitStartedAt = now;
-        if ((now - this._mainWaitStartedAt) >= waitTimeout) {
-          result = 0x102;
-        } else {
-          this._mainWaitPolls = (this._mainWaitPolls || 0) + 1;
-          return true;
-        }
-      } else {
-        this._mainWaitPolls = (this._mainWaitPolls || 0) + 1;
-        return true; // still waiting
-      }
-    }
-    this._mainWaitPolls = 0;
-    this._mainWaitStartedAt = 0;
+    if (result === 0xFFFF || result === 0x102) return true; // still waiting
 
     // Signaled — complete the wait call.
     e.clear_yield();
-    const retAddr = this._readWaitReturnAddress(e);
+    const retAddr = e.guest_read32(e.get_esp());
     e.set_eax(result);
-    e.set_esp(e.get_esp() + waitStackBytes);
+    e.set_esp(e.get_esp() + (waitHandlesPtr ? 20 : 12));
     e.set_eip(retAddr);
     this._log(`[ThreadManager] Main thread resumed from wait, handle=0x${waitHandle.toString(16)} ret=0x${retAddr.toString(16)}`);
     return false;

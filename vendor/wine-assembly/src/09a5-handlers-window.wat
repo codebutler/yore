@@ -5,7 +5,6 @@
   ;; 67: CreateWindowExA
   (func $handle_CreateWindowExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $tmp i32) (local $v i32) (local $i i32) (local $menu_id i32) (local $parent_hwnd i32) (local $hwnd i32)
-    (local $win_x i32) (local $win_y i32) (local $win_cx i32) (local $win_cy i32)
     (local $detected_class i32) (local $name_w i32)
     ;; Copy stack parameters that USER32 owns for the whole CreateWindowExA
     ;; operation. Later helper/import calls may use scratch paths; do not keep
@@ -14,27 +13,9 @@
     (global.set $next_hwnd (i32.add (local.get $hwnd) (i32.const 1)))
     (global.set $eax (local.get $hwnd))
     (local.set $parent_hwnd (call $gl32 (i32.add (global.get $esp) (i32.const 36))))
-    (local.set $win_x (local.get $arg4))
-    (local.set $win_y (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
-    (local.set $win_cx (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
-    (local.set $win_cy (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
-    ;; CW_USEDEFAULT (0x80000000) is common for top-level app windows. The
-    ;; renderer needs concrete geometry immediately, before WM_SIZE is delivered.
-    (if (i32.eq (local.get $win_x) (i32.const 0x80000000))
-      (then (local.set $win_x (i32.const 20))))
-    (if (i32.eq (local.get $win_y) (i32.const 0x80000000))
-      (then (local.set $win_y (i32.const 20))))
-    (if (i32.eq (local.get $win_cx) (i32.const 0x80000000))
-      (then
-        (local.set $win_cx (i32.const 400))
-        (local.set $win_cy (i32.const 300))))
-    (if (i32.eq (local.get $win_cy) (i32.const 0x80000000))
-      (then (local.set $win_cy (i32.const 300))))
     ;; Auto-detect WndProc: scan code for WNDCLASSA setup referencing this className
     ;; Pattern: C7 44 24 XX [className] — the mov before it has the WndProc
-    (if (i32.and
-          (i32.eqz (global.get $wndproc_addr))
-          (i32.lt_s (call $class_find_slot (call $class_name_key (local.get $arg1))) (i32.const 0)))
+    (if (i32.eqz (global.get $wndproc_addr))
     (then
     (local.set $i (global.get $GUEST_BASE))
     (local.set $v (i32.add (global.get $GUEST_BASE) (i32.const 0xA000)))
@@ -61,10 +42,7 @@
     (local.set $i (i32.add (local.get $i) (i32.const 1)))
     (br $scan)))))
     ;; Set second wndproc for subsequent windows
-    (if (i32.and
-          (i32.and (i32.ne (global.get $wndproc_addr) (i32.const 0))
-                   (i32.eqz (global.get $wndproc_addr2)))
-          (i32.lt_s (call $class_find_slot (call $class_name_key (local.get $arg1))) (i32.const 0)))
+    (if (i32.and (global.get $wndproc_addr) (i32.eqz (global.get $wndproc_addr2)))
     (then
     (if (global.get $main_hwnd)  ;; not the first window
     (then
@@ -157,10 +135,10 @@
     (drop (call $host_create_window
     (local.get $hwnd)                                    ;; hwnd
     (local.get $arg3)                                           ;; style
-    (local.get $win_x)                                         ;; x
-    (local.get $win_y)                                         ;; y
-    (local.get $win_cx)                                        ;; cx
-    (local.get $win_cy)                                        ;; cy
+    (local.get $arg4)                                           ;; x
+    (call $gl32 (i32.add (global.get $esp) (i32.const 24)))    ;; y
+    (call $gl32 (i32.add (global.get $esp) (i32.const 28)))    ;; cx
+    (call $gl32 (i32.add (global.get $esp) (i32.const 32)))    ;; cy
     (select (i32.const 0) (call $g2w (local.get $arg2)) (i32.eqz (local.get $arg2)))  ;; title_ptr (NULL→0)
     (local.get $tmp)                                            ;; resolved menu
     ))
@@ -177,42 +155,6 @@
     (drop (call $wnd_set_style (local.get $hwnd) (local.get $arg3)))
     ;; Register hwnd→wndproc in window table (look up from class table by className)
     (local.set $tmp (call $class_table_lookup (call $class_name_key (local.get $arg1))))
-    ;; Prefer the WAT-native ListView for SysListView32 even if comctl32.dll has
-    ;; registered its own class. The real Win98 listview code is large and can
-    ;; spend unbounded time rebuilding item arrays during startup; our
-    ;; native shell is enough for the optional details/list panes we support.
-    (if (i32.and
-          (i32.ge_u (local.get $arg1) (i32.const 0x10000))
-          (i32.and
-            (i32.eq (i32.or (i32.load (call $g2w (local.get $arg1))) (i32.const 0x20202020))
-                    (i32.const 0x6c737973)) ;; "sysl"
-            (i32.eq (i32.or (i32.load offset=4 (call $g2w (local.get $arg1))) (i32.const 0x20202020))
-                    (i32.const 0x76747369)))) ;; "istv"
-      (then (local.set $tmp (i32.const 0))))
-    ;; Prefer the WAT-native TreeView for SysTreeView32 as well. Winamp's
-    ;; preferences dialog uses this for the category list; if comctl32's
-    ;; registered class wins, the child is not classified and never paints.
-    (if (i32.and
-          (i32.ge_u (local.get $arg1) (i32.const 0x10000))
-          (i32.and
-            (i32.eq (i32.or (i32.load (call $g2w (local.get $arg1))) (i32.const 0x20202020))
-                    (i32.const 0x74737973)) ;; "syst"
-            (i32.and
-              (i32.eq (i32.or (i32.load offset=4 (call $g2w (local.get $arg1))) (i32.const 0x20202020))
-                      (i32.const 0x76656572)) ;; "reev"
-              (i32.eq (i32.or (i32.load offset=8 (call $g2w (local.get $arg1))) (i32.const 0x20202020))
-                      (i32.const 0x33776569))))) ;; "iew3"
-      (then (local.set $tmp (i32.const 0))))
-    ;; Same for tooltips_class32. Match the stable "tooltips" prefix because
-    ;; some comctl32 callers use class aliases with the same prefix.
-    (if (i32.and
-          (i32.ge_u (local.get $arg1) (i32.const 0x10000))
-          (i32.and
-            (i32.eq (i32.or (i32.load (call $g2w (local.get $arg1))) (i32.const 0x20202020))
-                    (i32.const 0x6c6f6f74)) ;; "tool"
-            (i32.eq (i32.or (i32.load offset=4 (call $g2w (local.get $arg1))) (i32.const 0x20202020))
-                    (i32.const 0x73706974)))) ;; "tips"
-      (then (local.set $tmp (i32.const 0))))
     ;; If lookup failed and this isn't the first window, scan class table for an
     ;; EXE-range wndproc not already used by main_hwnd (handles rotating string
     ;; buffer mismatches where className was overwritten between RegisterClass and CreateWindow)
@@ -281,7 +223,7 @@
                             (i32.const 0x6369))
                     (i32.eqz (i32.load8_u offset=6 (local.get $name_w)))))
               (then (local.set $detected_class (i32.const 3))))
-            ;; "SysTreeView*" → class 8 (TreeView)
+            ;; "SysTreeView32" → class 8 (TreeView)
             ;; LE dwords: "syst"=0x74737973, "reev"=0x76656572
             (if (i32.and
                   (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
@@ -289,22 +231,6 @@
                   (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
                           (i32.const 0x76656572)))
               (then (local.set $detected_class (i32.const 8))))
-            ;; "SysListView*" → class 18 (ListView)
-            ;; LE dwords: "sysl"=0x6c737973, "istv"=0x76747369
-            (if (i32.and
-                  (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
-                          (i32.const 0x6c737973))
-                  (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
-                          (i32.const 0x76747369)))
-              (then (local.set $detected_class (i32.const 18))))
-            ;; "tooltips_class32" → class 20 (Tooltip)
-            ;; LE dwords: "tool"=0x6c6f6f74, "tips"=0x73706974
-            (if (i32.and
-                  (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
-                          (i32.const 0x6c6f6f74))
-                  (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
-                          (i32.const 0x73706974)))
-              (then (local.set $detected_class (i32.const 20))))
             ;; "listbox\0" — LE dwords: "list"=0x7473696c, "box\0" = u32 0x00786f62.
             (if (i32.and
                   (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
@@ -350,8 +276,7 @@
               (then (local.set $detected_class (i32.const 7))))))
         (if (local.get $detected_class)
           (then
-            ;; System control class → WAT-native control. WM_CREATE is
-            ;; delivered below after the real CREATESTRUCT has been built.
+            ;; System Edit/Button/Static class → WAT-native control
             (call $wnd_table_set (local.get $hwnd) (global.get $WNDPROC_CTRL_NATIVE))
             (local.set $tmp (global.get $WNDPROC_CTRL_NATIVE))
             (local.set $v (call $wnd_table_find (local.get $hwnd)))
@@ -373,7 +298,38 @@
                 (i32.and
                   (i32.eq (local.get $detected_class) (i32.const 5))
                   (i32.ne (i32.and (local.get $arg3) (i32.const 0x3))
-                          (i32.const 1)))))) ;; CBS_SIMPLE keeps full height
+                          (i32.const 1))))) ;; CBS_SIMPLE keeps full height
+            ;; Build CREATESTRUCT before WM_CREATE. Sending lParam=0 left every
+            ;; Button/Static with an empty label: the child pending_create slot
+            ;; only retains the LAST CreateWindowEx, so PuTTY's Open/Cancel/
+            ;; About/Category never got a second WM_CREATE with lpszName.
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x100))
+              (call $gl32 (i32.add (global.get $esp) (i32.const 48)))) ;; lpCreateParams
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x104))
+              (call $gl32 (i32.add (global.get $esp) (i32.const 44)))) ;; hInstance
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x108))
+              (call $gl32 (i32.add (global.get $esp) (i32.const 40)))) ;; hMenu
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x10c))
+              (local.get $parent_hwnd)) ;; hwndParent
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x110))
+              (call $gl32 (i32.add (global.get $esp) (i32.const 32)))) ;; cy
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x114))
+              (call $gl32 (i32.add (global.get $esp) (i32.const 28)))) ;; cx
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x118))
+              (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; y
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x11c))
+              (local.get $arg4)) ;; x
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x120))
+              (local.get $arg3)) ;; style
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x124))
+              (local.get $arg2)) ;; lpszName
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x128))
+              (local.get $arg1)) ;; lpszClass
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x12c))
+              (local.get $arg0)) ;; dwExStyle
+            (drop (call $wat_wndproc_dispatch
+              (local.get $hwnd) (i32.const 0x0001) (i32.const 0)
+              (i32.add (global.get $image_base) (i32.const 0x100))))) ;; WM_CREATE
           (else
             (call $wnd_table_set (local.get $hwnd) (global.get $WNDPROC_BUILTIN))))))
     (call $wnd_set_class_bg_brush_from_name (local.get $hwnd) (local.get $arg1))
@@ -383,8 +339,6 @@
     (if (i32.ne (i32.and (local.get $arg3) (i32.const 0x40000000)) (i32.const 0))
       (then
         (call $wnd_set_parent (local.get $hwnd)
-          (local.get $parent_hwnd))
-        (call $host_set_parent (local.get $hwnd)
           (local.get $parent_hwnd)))
       (else
         (call $wnd_set_owner (local.get $hwnd)
@@ -432,15 +386,10 @@
       (then (call $title_table_set (local.get $hwnd)
                 (call $g2w (local.get $arg2))
                 (call $guest_strlen (local.get $arg2)))))
-    ;; Seed client geometry immediately. The renderer may query it before
-    ;; deferred visible-window NC work runs, and child controls depend on their
-    ;; own local client rect for input/paint targeting.
-    (call $defwndproc_do_nccalcsize (local.get $hwnd))
-    ;; Queue initial NC work for visible windows. Hidden windows still need
-    ;; client geometry, but Win98 does not dispatch deferred non-client messages
-    ;; into their app wndprocs while their visible region is empty.
-    (if (call $wnd_is_effectively_visible (local.get $hwnd))
-      (then (call $nc_flags_set (local.get $hwnd) (i32.const 7))))
+    ;; Queue an initial WM_NCPAINT (bit 0), WM_ERASEBKGND (bit 1), and
+    ;; WM_NCCALCSIZE (bit 2) so the first repaint delivers chrome, background
+    ;; fill, and client-rect computation via the message loop rather than JS.
+    (call $nc_flags_set (local.get $hwnd) (i32.const 7))
     ;; Eagerly load the menu blob now that the WND_RECORDS slot exists —
     ;; otherwise a CheckMenuItem fired from WM_CREATE (e.g. FreeCell
     ;; initialising the Messages toggle) would see an empty blob and the
@@ -455,8 +404,15 @@
     (if (i32.eqz (i32.and (local.get $arg3) (i32.const 0x40000000)))
     (then
     ;; Store window outer dimensions for WM_SIZE delivery later
-    (global.set $main_win_cx (local.get $win_cx))
-    (global.set $main_win_cy (local.get $win_cy))
+    ;; Handle CW_USEDEFAULT (0x80000000) — use defaults matching renderer (400x300).
+    ;; When cx=CW_USEDEFAULT, Windows ignores cy and defaults both — so also default cy.
+    (global.set $main_win_cx (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
+    (global.set $main_win_cy (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
+    (if (i32.eq (global.get $main_win_cx) (i32.const 0x80000000))
+      (then (global.set $main_win_cx (i32.const 400))
+            (global.set $main_win_cy (i32.const 300))))
+    (if (i32.eq (global.get $main_win_cy) (i32.const 0x80000000))
+      (then (global.set $main_win_cy (i32.const 300))))
     ;; $menu_id holds the resolved top-level menu ID (from hMenu param or class lpszMenuName fallback)
     (global.set $main_nc_height (select (i32.const 45) (i32.const 25)
       (i32.ne (local.get $menu_id) (i32.const 0))))
@@ -553,161 +509,62 @@
     (global.set $steps (i32.const 0))
     (return))
     (else
-    ;; Child window: flag pending WM_CREATE + WM_SIZE (delivered before main WM_SIZE)
-    (global.set $pending_child_create (local.get $hwnd))
+    ;; Child window. WAT-native system controls already received WM_CREATE
+    ;; (with CREATESTRUCT) above — do not queue pending_child_create or a
+    ;; second WM_CREATE would re-alloc empty state / race the single-slot
+    ;; pending hwnd. Guest-class children still use the deferred path.
     (global.set $pending_child_size_hwnd (local.get $hwnd))
     (global.set $pending_child_size (i32.or
       (i32.and (call $gl32 (i32.add (global.get $esp) (i32.const 28))) (i32.const 0xFFFF))
       (i32.shl (call $gl32 (i32.add (global.get $esp) (i32.const 32))) (i32.const 16))))
-    (if (call $wnd_is_effectively_visible (local.get $hwnd))
-      (then (call $paint_flag_set_inv (local.get $hwnd))))
-    ;; Build CREATESTRUCT at image_base+0x100 for this child. Must run BEFORE
-    ;; frame cleanup — needs [esp+24..esp+48]. MFC SDI passes a CCreateContext*
-    ;; as lpParam (arg 12) so CView::OnCreate can call CDocument::AddView.
-    ;; Without this, lParam would be delivered as 0 and the view never attaches
-    ;; to the document.
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x100)) (call $gl32 (i32.add (global.get $esp) (i32.const 48)))) ;; lpCreateParams
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x104)) (call $gl32 (i32.add (global.get $esp) (i32.const 44)))) ;; hInstance
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x108)) (call $gl32 (i32.add (global.get $esp) (i32.const 40)))) ;; hMenu
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x10c)) (local.get $parent_hwnd))                               ;; hwndParent
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x110)) (call $gl32 (i32.add (global.get $esp) (i32.const 32)))) ;; cy (nHeight)
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x114)) (call $gl32 (i32.add (global.get $esp) (i32.const 28)))) ;; cx (nWidth)
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x118)) (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; y
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x11c)) (local.get $arg4))                                       ;; x
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x120)) (local.get $arg3))                                       ;; style
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x124)) (local.get $arg2))                                       ;; lpszName
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x128)) (local.get $arg1))                                       ;; lpszClass
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x12c)) (local.get $arg0))                                       ;; dwExStyle
-    ;; Built-in WAT-native child controls are not app-dispatched windows.
-    ;; Initialize them synchronously with the real CREATESTRUCT and suppress
-    ;; the queued child WM_CREATE; otherwise apps can populate the control
-    ;; before the message loop and then lose that state when the duplicate
-    ;; WM_CREATE is later dispatched (DX Palette's listbox does this).
-    (if (i32.eq (call $wnd_table_get (local.get $hwnd)) (global.get $WNDPROC_CTRL_NATIVE))
+    (call $paint_flag_set_inv (local.get $hwnd))
+    (if (i32.eqz (local.get $detected_class))
       (then
-        (global.set $pending_child_create (i32.const 0))
-        (drop (call $wat_wndproc_dispatch
-          (local.get $hwnd) (i32.const 0x0001) (i32.const 0)
-          (i32.add (global.get $image_base) (i32.const 0x100))))))
-    ;; COMCTL32's CreateToolbarEx queries GetWindowLong(hwnd, 0)
-    ;; immediately after CreateWindowExA returns. Let the registered toolbar
-    ;; wndproc run WM_NCCREATE/WM_CREATE synchronously so it can install that
-    ;; state before the caller asks for it.
-    (if (i32.and
-          (i32.eqz (global.get $cbt_hook_proc))
-          (i32.and
-            (i32.ge_u (local.get $arg1) (i32.const 0x10000))
-            (i32.and
-              (i32.eq (i32.or (i32.load (call $g2w (local.get $arg1))) (i32.const 0x20202020))
-                      (i32.const 0x6c6f6f74)) ;; "tool"
-              (i32.and
-                (i32.eq (i32.or (i32.load offset=4 (call $g2w (local.get $arg1))) (i32.const 0x20202020))
-                        (i32.const 0x77726162)) ;; "barw"
-                (i32.eq (i32.or (i32.load offset=8 (call $g2w (local.get $arg1))) (i32.const 0x20202020))
-                        (i32.const 0x6f646e69)))))) ;; "indo"
-      (then
-        (local.set $tmp (call $wnd_table_get (local.get $hwnd)))
-        (if (i32.and
-              (i32.ne (local.get $tmp) (i32.const 0))
-              (i32.lt_u (local.get $tmp) (i32.const 0xFFFF0000)))
+        (global.set $pending_child_create (local.get $hwnd))
+        ;; Build CREATESTRUCT at image_base+0x100 for this child. Must run BEFORE
+        ;; frame cleanup — needs [esp+24..esp+48]. MFC SDI passes a CCreateContext*
+        ;; as lpParam (arg 12) so CView::OnCreate can call CDocument::AddView.
+        ;; Without this, lParam would be delivered as 0 and the view never attaches
+        ;; to the document.
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x100)) (call $gl32 (i32.add (global.get $esp) (i32.const 48)))) ;; lpCreateParams
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x104)) (call $gl32 (i32.add (global.get $esp) (i32.const 44)))) ;; hInstance
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x108)) (call $gl32 (i32.add (global.get $esp) (i32.const 40)))) ;; hMenu
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x10c)) (local.get $parent_hwnd))                               ;; hwndParent
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x110)) (call $gl32 (i32.add (global.get $esp) (i32.const 32)))) ;; cy (nHeight)
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x114)) (call $gl32 (i32.add (global.get $esp) (i32.const 28)))) ;; cx (nWidth)
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x118)) (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; y
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x11c)) (local.get $arg4))                                       ;; x
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x120)) (local.get $arg3))                                       ;; style
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x124)) (local.get $arg2))                                       ;; lpszName
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x128)) (local.get $arg1))                                       ;; lpszClass
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x12c)) (local.get $arg0))                                       ;; dwExStyle
+        ;; If a CBT hook is installed, fire HCBT_CREATEWND for this child so MFC
+        ;; (and anything else using per-hwnd subclassing) can swap in its real
+        ;; wndproc via SetWindowLongA before we start delivering messages.
+        (if (global.get $cbt_hook_proc)
           (then
-            (global.set $pending_child_create (i32.const 0))
-            (global.set $createwnd_saved_hwnd (local.get $hwnd))
-            (global.set $createwnd_saved_ret (call $gl32 (global.get $esp)))
+            ;; Save state for CACA0026 continuation, clean CreateWindowExA frame (52 bytes).
+            (global.set $child_cbt_saved_hwnd (local.get $hwnd))
+            (global.set $child_cbt_saved_ret (call $gl32 (global.get $esp)))
+            ;; Build CBT_CREATEWND at image_base+0x140 = { lpcs=&CREATESTRUCT, hwndInsertAfter=0 }
+            ;; CREATESTRUCT was already populated above.
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x140)) (i32.add (global.get $image_base) (i32.const 0x100)))
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x144)) (i32.const 0))
             (global.set $esp (i32.add (global.get $esp) (i32.const 52)))
+            ;; Push stdcall hook args: lParam, wParam, nCode
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (global.get $createwnd_saved_hwnd))
+            (call $gs32 (global.get $esp) (i32.add (global.get $image_base) (i32.const 0x140)))  ;; lParam = &CBT_CREATEWND
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (global.get $createwnd_saved_ret))
+            (call $gs32 (global.get $esp) (local.get $hwnd))                               ;; wParam = child hwnd
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (i32.add (global.get $image_base) (i32.const 0x100)))
+            (call $gs32 (global.get $esp) (i32.const 3))                                         ;; nCode = HCBT_CREATEWND
+            ;; Push CACA0026 return thunk
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (i32.const 0))
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (i32.const 0x0081))
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (local.get $hwnd))
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (global.get $createwnd_nccreate_ret_thunk))
+            (call $gs32 (global.get $esp) (global.get $child_cbt_ret_thunk))
             (global.set $eax (local.get $hwnd))
-            (global.set $eip (local.get $tmp))
+            (global.set $eip (global.get $cbt_hook_proc))
             (global.set $steps (i32.const 0))
-            (return)))))
-    ;; If a CBT hook is installed, fire HCBT_CREATEWND for this child so MFC
-    ;; (and anything else using per-hwnd subclassing) can swap in its real
-    ;; wndproc via SetWindowLongA before we start delivering messages.
-    (if (i32.and
-          (global.get $cbt_hook_proc)
-          (i32.ne (call $wnd_table_get (local.get $hwnd)) (global.get $WNDPROC_CTRL_NATIVE)))
-    (then
-    ;; Save state for CACA0026 continuation, clean CreateWindowExA frame (52 bytes).
-    (global.set $child_cbt_saved_hwnd (local.get $hwnd))
-    (global.set $child_cbt_saved_ret (call $gl32 (global.get $esp)))
-    ;; Build CBT_CREATEWND at image_base+0x140 = { lpcs=&CREATESTRUCT, hwndInsertAfter=0 }
-    ;; CREATESTRUCT was already populated above.
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x140)) (i32.add (global.get $image_base) (i32.const 0x100)))
-    (call $gs32 (i32.add (global.get $image_base) (i32.const 0x144)) (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 52)))
-    ;; Push stdcall hook args: lParam, wParam, nCode
-    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-    (call $gs32 (global.get $esp) (i32.add (global.get $image_base) (i32.const 0x140)))  ;; lParam = &CBT_CREATEWND
-    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-    (call $gs32 (global.get $esp) (local.get $hwnd))                               ;; wParam = child hwnd
-    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-    (call $gs32 (global.get $esp) (i32.const 3))                                         ;; nCode = HCBT_CREATEWND
-    ;; Push CACA0026 return thunk
-    (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-    (call $gs32 (global.get $esp) (global.get $child_cbt_ret_thunk))
-    (global.set $eax (local.get $hwnd))
-    (global.set $eip (global.get $cbt_hook_proc))
-    (global.set $steps (i32.const 0))
-    (return)))
-    ;; No CBT hook and not a native control: dispatch custom child WM_CREATE
-    ;; synchronously while the caller's CREATESTRUCT is still live, then chain
-    ;; the paired WM_SIZE through CACA0027. This prevents bursts of custom
-    ;; child windows from overwriting the single pending_child_create/size slot
-    ;; before the app enters its message loop (VCL TPanel startup does this).
-    (if (i32.eqz (global.get $cbt_hook_proc))
-      (then
-        (local.set $tmp (call $wnd_table_get (local.get $hwnd)))
-        (if (i32.and
-              (i32.and
-                (i32.and (i32.ne (local.get $tmp) (i32.const 0))
-                         (i32.ne (local.get $tmp) (global.get $WNDPROC_CTRL_NATIVE)))
-                (i32.ne (local.get $tmp) (global.get $WNDPROC_BUILTIN)))
-              (i32.lt_u (local.get $tmp) (i32.const 0xFFFF0000)))
-          (then
-            (local.set $v (global.get $pending_child_size))
-            (if (i32.ne (global.get $pending_child_size_hwnd) (local.get $hwnd))
-              (then (local.set $v (i32.const 0))))
-            (global.set $pending_child_create (i32.const 0))
-            (global.set $pending_child_size (i32.const 0))
-            (global.set $pending_child_size_hwnd (i32.const 0))
-            (global.set $createwnd_saved_hwnd (local.get $hwnd))
-            (global.set $createwnd_saved_ret (call $gl32 (global.get $esp)))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 52)))
-            ;; CACA0027 stack frame: saved_ret, saved_hwnd, saved_size.
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (local.get $v))
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (global.get $createwnd_saved_hwnd))
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (global.get $createwnd_saved_ret))
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (i32.add (global.get $image_base) (i32.const 0x100)))
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (i32.const 0))
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (i32.const 0x0001))
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (local.get $hwnd))
-            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (global.get $child_create_ret_thunk))
-            (global.set $eax (local.get $hwnd))
-            (global.set $eip (local.get $tmp))
-            (global.set $steps (i32.const 0))
-            (return)))))
-    ))
+            (return)))))))
     (global.set $eax (local.get $hwnd))
     (global.set $esp (i32.add (global.get $esp) (i32.const 52))) (return)
   )
@@ -738,8 +595,9 @@
     ;; find its slot for WND_DLG_RECORDS. SendMessageA routing looks at
     ;; this slot.
     (call $wnd_table_set (local.get $hwnd) (local.get $dlg_wndproc))
-    ;; Record parent hwnd so GetParent returns the hosting window before
-    ;; child dialogs update their outer title.
+    ;; Record parent hwnd so GetParent returns the hosting window —
+    ;; winamp's setup wizard calls GetParent(child_dlg) then
+    ;; SetWindowText(parent, "Winamp Setup: ...") to set the outer title.
     (call $wnd_set_parent (local.get $hwnd) (local.get $arg2))
     ;; Parse RT_DIALOG template entirely in WAT: allocates child HWNDs,
     ;; fills CONTROL_TABLE + CONTROL_GEOM, sends WM_CREATE to each
@@ -774,17 +632,6 @@
     ;; window object by reading header + control state via the dlg_* /
     ;; ctrl_* exports. No template parsing on the JS side.
     (call $host_dialog_loaded (local.get $hwnd) (local.get $arg2))
-    ;; Top-level dialogs created through MFC's modal path can arrive through
-    ;; CreateDialogIndirectParam without a later explicit ShowWindow call.
-    ;; A hidden top-level dialog then traps the app in an invisible modal loop.
-    ;; Child dialog pages remain hidden until their container shows them.
-    (if (i32.and
-          (i32.eqz (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x40000000)))
-          (i32.eqz (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x10000000))))
-      (then
-        (drop (call $wnd_set_style (local.get $hwnd)
-          (i32.or (call $wnd_get_style (local.get $hwnd)) (i32.const 0x10000000))))
-        (drop (call $host_show_window (local.get $hwnd) (i32.const 5)))))
     ;; Populate WAT CLIENT_RECT from the same non-client metrics used for
     ;; painting. Coordinate conversion APIs depend on this for child pages
     ;; hosted inside dialog client areas.
@@ -792,29 +639,33 @@
     ;; Fill dialog client area with COLOR_BTNFACE (see DialogBoxParamA
     ;; for rationale — template DlgProcs rarely handle WM_PAINT).
     (call $dlg_fill_bkgnd (local.get $hwnd))
-    ;; Mark each child control dirty for the normal paint pump only if the
-    ;; dialog is visible at creation. Hidden modeless dialogs/pages are not
-    ;; painted by Win98 until ShowWindow makes the parent visible.
-    ;;
+    ;; Mark each child control dirty for the normal paint pump. Avoid sending
+    ;; WM_PAINT synchronously from CreateDialog: owner-draw controls can
+    ;; reenter the app dialog proc before creation is stable.
     ;; Walk children via parent linkage — combobox WM_CREATE may have added
     ;; auxiliary windows (inner listbox / WS_POPUP shell) that interleave
     ;; with dialog controls and break the dlg_hwnd+1+i contiguous assumption.
-    (if (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x10000000))
-      (then
-        (local.set $i (i32.const 0))
-        (block $done (loop $push_loop
-          (local.set $i (call $wnd_next_child_slot (local.get $hwnd) (local.get $i)))
-          (br_if $done (i32.eq (local.get $i) (i32.const -1)))
-          (local.set $ctrl_hwnd (call $wnd_slot_hwnd (local.get $i)))
-          (if (i32.and (call $wnd_get_style (local.get $ctrl_hwnd)) (i32.const 0x10000000))
-            (then (call $paint_flag_set_inv (local.get $ctrl_hwnd))))
-          (local.set $i (i32.add (local.get $i) (i32.const 1)))
-          (br $push_loop)))))
+    (local.set $i (i32.const 0))
+    (block $done (loop $push_loop
+      (local.set $i (call $wnd_next_child_slot (local.get $hwnd) (local.get $i)))
+      (br_if $done (i32.eq (local.get $i) (i32.const -1)))
+      (local.set $ctrl_hwnd (call $wnd_slot_hwnd (local.get $i)))
+      (if (i32.and (call $wnd_get_style (local.get $ctrl_hwnd)) (i32.const 0x10000000))
+        (then (call $paint_flag_set_inv (local.get $ctrl_hwnd))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $push_loop)))
     ;; Do not synchronously paint children during CreateDialogParamA. Nested
     ;; wizard pages can be created before USER has finalized the parent/child
     ;; visible region, and painting them now leaves pixels that a later parent
     ;; erase can wipe. Seeded paint is drained by ShowWindow/GetMessage once
     ;; the visible clipped window tree is stable.
+    ;;
+    ;; Win32 CreateDialog auto-shows when the template carries WS_VISIBLE —
+    ;; DialogBoxParamA always shows, but CreateDialogParamA must honour the
+    ;; bit. PuTTY's SaneDialogBox (CreateDialog + GetMessage loop) never calls
+    ;; ShowWindow itself and stayed invisible forever without this.
+    (if (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x10000000))
+      (then (drop (call $host_show_window (local.get $hwnd) (i32.const 1)))))
     ;; Fire WH_CBT/HCBT_CREATEWND for modeless dialogs. MFC's dialog
     ;; creation path installs a CBT hook and uses it to attach the freshly
     ;; created HWND to the CWnd/CDialog object before WM_INITDIALOG.
@@ -945,32 +796,6 @@
         ;; keeping our stale update region lets hidden controls draw fragments
         ;; after SW_HIDE.
         (call $paint_clear_subtree (local.get $arg0))))
-    ;; Some VCL apps create hidden utility/application HWNDs before showing the
-    ;; real form. If the stored main window is still invisible, promote the
-    ;; first shown app wndproc window so activation/focus reaches the form.
-    ;; Owned popups, such as EmPipe's initially shown Next button, must not be
-    ;; promoted or later resize/input routing will target a control instead of
-    ;; the real frame.
-    (if (i32.and
-          (i32.and
-            (i32.and
-              (i32.and
-                (i32.and (i32.ne (local.get $arg1) (i32.const 0))
-                         (i32.ne (local.get $arg0) (global.get $main_hwnd)))
-                (i32.eqz (global.get $show_window_activated)))
-              (i32.eqz (call $wnd_is_effectively_visible (global.get $main_hwnd))))
-            (i32.eqz (call $wnd_get_parent (local.get $arg0))))
-          (i32.eqz (call $wnd_get_owner (local.get $arg0))))
-      (then
-        (local.set $wndproc (call $wnd_table_get (local.get $arg0)))
-        (if (i32.and
-              (i32.and (i32.ne (local.get $wndproc) (i32.const 0))
-                       (i32.ne (local.get $wndproc) (global.get $WNDPROC_BUILTIN)))
-              (i32.lt_u (local.get $wndproc) (i32.const 0xFFFF0000)))
-          (then
-            (global.set $main_hwnd (local.get $arg0))
-            (if (local.get $client_size)
-              (then (global.set $pending_wm_size (local.get $client_size))))))))
     ;; Showing a window should trigger WM_PAINT. Region-driven dispatch only
     ;; sees windows with an update region, so non-main windows must use the
     ;; paint+invalidate helper rather than the legacy paint bit alone.
@@ -996,18 +821,16 @@
         ;; so visible statics/progress/list controls don't remain blank.
         (drop (call $paint_drain_native_control_paints))
         (drop (call $paint_flush_shown_native_children (local.get $arg0)))))
-    ;; SW_MAXIMIZE (cmd=3): host already resized. Queue the actual
-    ;; maximized move/size pair before paint and discard the stale
-    ;; create-time pending size from CW_USEDEFAULT.
+    ;; SW_MAXIMIZE (cmd=3): host already resized — replace pending_wm_size
+    ;; with the new client dimensions so GetMessageA delivers correct values.
     (if (i32.and (i32.eq (local.get $arg1) (i32.const 3))
                  (i32.eq (local.get $arg0) (global.get $main_hwnd)))
       (then
         (call $wnd_max_set (local.get $arg0) (i32.const 1))
-        (global.set $pending_wm_size (i32.const 0))
-        (call $post_resize_messages (local.get $arg0) (i32.const 2))))
+        (global.set $pending_wm_size (local.get $client_size))))
     ;; First ShowWindow on main_hwnd (non-hide) drives the synchronous activation
-    ;; chain: WM_ACTIVATEAPP → WM_ACTIVATE → WM_SETFOCUS. Non-maximized
-    ;; startup still uses pending_wm_size; maximized startup queued resize above.
+    ;; chain: WM_ACTIVATEAPP → WM_ACTIVATE → WM_SETFOCUS. WM_SIZE (from
+    ;; pending_wm_size) is delivered later by GetMessageA's drain.
     (if (i32.and (i32.and (i32.ne (local.get $arg1) (i32.const 0))
                           (i32.eq (local.get $arg0) (global.get $main_hwnd)))
                  (i32.eqz (global.get $show_window_activated)))
@@ -1124,9 +947,7 @@
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0005)) ;; WM_SIZE
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (local.get $packed))
-    (call $defwndproc_do_nccalcsize (global.get $pending_child_size_hwnd))
-    (if (call $wnd_is_effectively_visible (global.get $pending_child_size_hwnd))
-      (then (call $nc_flags_set (global.get $pending_child_size_hwnd) (i32.const 4))))
+    (call $nc_flags_set (global.get $pending_child_size_hwnd) (i32.const 4))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
     ;; Hardware input (host_check_input) BEFORE post_queue — pinball self-posts
@@ -1154,11 +975,6 @@
     (i32.shr_u (local.get $packed) (i32.const 16)))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12))
     (global.get $pending_input_lparam))
-    (call $msg_store_input_tail
-      (local.get $msg_ptr)
-      (local.get $tmp)
-      (i32.and (local.get $packed) (i32.const 0xFFFF))
-      (global.get $pending_input_lparam))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
     ;; Drain posted message queue BEFORE pending WM_SIZE — apps like Solitaire
@@ -1177,10 +993,9 @@
     (if (i32.gt_u (global.get $post_queue_count) (i32.const 0))
     (then (call $memcpy (i32.const 0x400) (i32.const 0x410)
     (i32.mul (global.get $post_queue_count) (i32.const 16)))))
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
-    (if (call $shared_post_queue_read (local.get $msg_ptr) (i32.const 1))
-    (then
+    ;; Yield after posted msgs (e.g. PuTTY WM_NETEVENT): FD_READ → terminal
+    ;; paint can otherwise burn a whole run() slice past the freeze watchdog.
+    (global.set $yield_flag (i32.const 1))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
     ;; Deliver pending WM_SIZE after posted messages are drained
@@ -1206,12 +1021,10 @@
     (if (local.get $tmp)
     (then
     (call $nc_flags_clear (local.get $tmp) (i32.const 4))
-    (call $host_get_window_rect (local.get $tmp) (global.get $PAINT_SCRATCH))
     (call $gs32 (local.get $msg_ptr) (local.get $tmp))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0083))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12))
-      (i32.add (i32.sub (global.get $image_base) (global.get $GUEST_BASE)) (global.get $PAINT_SCRATCH)))
+    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.const 0))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))))
     ;; WM_NCPAINT (0x85) — bit 0
@@ -1275,6 +1088,9 @@
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x000F)) ;; WM_PAINT
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.const 0))
+    ;; Yield after each WM_PAINT (same as WM_TIMER): PuTTY's terminal redraw
+    ;; under software GL can exceed the shell's 4s freeze watchdog in one slice.
+    (global.set $yield_flag (i32.const 1))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
     ;; No paint — deliver WM_TIMER if any timer is due (consume=1 for GetMessage)
@@ -1297,14 +1113,14 @@
           (i32.mul (i32.load (i32.const 0xB400)) (i32.const 16)))))
       (global.set $eax (i32.const 1))
       (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
-    ;; No message ready. Real GetMessage blocks here; keep the API call live
-    ;; and let JS wake/re-enter this handler when input/post/paint/timer work
-    ;; becomes available.
-    (global.set $message_wait_msg_ptr (local.get $msg_ptr))
-    (global.set $yield_reason (i32.const 7))
+    ;; No timer due — return WM_NULL and yield to let browser process input events
     (global.set $yield_flag (i32.const 1))
-    (global.set $steps (i32.const 0))
-    (return)
+    (call $gs32 (local.get $msg_ptr) (global.get $main_hwnd))
+    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0))  ;; WM_NULL
+    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.const 0))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)
   )
 
   ;; 74: PeekMessageA(lpMsg, hWnd, wMsgFilterMin, wMsgFilterMax, wRemoveMsg)
@@ -1330,9 +1146,7 @@
     (if (i32.and (local.get $arg4) (i32.const 1))
       (then
         (global.set $pending_child_size (i32.const 0))
-        (call $defwndproc_do_nccalcsize (global.get $pending_child_size_hwnd))
-        (if (call $wnd_is_effectively_visible (global.get $pending_child_size_hwnd))
-          (then (call $nc_flags_set (global.get $pending_child_size_hwnd) (i32.const 4)))))))
+        (call $nc_flags_set (global.get $pending_child_size_hwnd) (i32.const 4))))
     (call $gs32 (local.get $arg0) (global.get $pending_child_size_hwnd))
     (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 0x0005)) ;; WM_SIZE
     (call $gs32 (i32.add (local.get $arg0) (i32.const 8)) (i32.const 0))
@@ -1361,12 +1175,10 @@
     (then
     (if (i32.and (local.get $arg4) (i32.const 1))
       (then (call $nc_flags_clear (local.get $tmp) (i32.const 4))))
-    (call $host_get_window_rect (local.get $tmp) (global.get $PAINT_SCRATCH))
     (call $gs32 (local.get $arg0) (local.get $tmp))
     (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 0x0083))
     (call $gs32 (i32.add (local.get $arg0) (i32.const 8)) (i32.const 0))
-    (call $gs32 (i32.add (local.get $arg0) (i32.const 12))
-      (i32.add (i32.sub (global.get $image_base) (global.get $GUEST_BASE)) (global.get $PAINT_SCRATCH)))
+    (call $gs32 (i32.add (local.get $arg0) (i32.const 12)) (i32.const 0))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 24))) (return)))))
     (if (global.get $nc_flags_count)
@@ -1441,11 +1253,6 @@
               (i32.shr_u (local.get $packed) (i32.const 16)))
             (call $gs32 (i32.add (local.get $arg0) (i32.const 12))
               (global.get $pending_input_lparam))
-            (call $msg_store_input_tail
-              (local.get $arg0)
-              (local.get $tmp)
-              (local.get $msg)
-              (global.get $pending_input_lparam))
             (global.set $eax (i32.const 1))
             (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
             (return)
@@ -1475,13 +1282,6 @@
         (return)
       )
     )
-    (if (call $shared_post_queue_read
-          (local.get $arg0)
-          (i32.and (local.get $arg4) (i32.const 1)))
-      (then
-        (global.set $eax (i32.const 1))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
-        (return)))
     ;; WM_PAINT if pending (lowest priority). Selection and child propagation
     ;; live in WAT; the host only schedules repaint work.
     (if (i32.and (local.get $arg4) (i32.const 1))
@@ -1512,6 +1312,18 @@
       (then
         (global.set $eax (i32.const 1))
         (global.set $esp (i32.add (global.get $esp) (i32.const 24))) (return)))
+    ;; Pinball flag poke: game-active and commands-enabled are normally set by the
+    ;; attract mode state machine which requires WM_WOM_DONE audio callbacks we
+    ;; don't deliver.  Poke them once so the physics tick runs.
+    (if (i32.ge_u (global.get $msg_phase) (i32.const 5))
+      (then
+        (if (i32.eqz (i32.load (call $g2w (i32.const 0x1024fe0))))
+          (then
+            (if (i32.eq (global.get $wndproc_addr) (i32.const 0x01007264))
+              (then
+                (i32.store (call $g2w (i32.const 0x1024fe0)) (i32.const 1))
+                (i32.store (call $g2w (i32.const 0x1024ff8)) (i32.const 1))
+              ))))))
     (global.set $eax (i32.const 0))  ;; no message
     (global.set $esp (i32.add (global.get $esp) (i32.const 24)))  ;; stdcall, 5 args
   )
@@ -1569,7 +1381,7 @@
     ;; DispatchMessageA must not route those controls into an app fallback
     ;; proc that never validates the WAT update state.
     (local.set $ctrl_class (call $ctrl_table_get_class (call $gl32 (local.get $arg0))))
-    (if (i32.and (i32.ne (local.get $ctrl_class) (i32.const 0))
+    (if (i32.and (local.get $ctrl_class)
                  (i32.eq (call $gl32 (i32.add (local.get $arg0) (i32.const 4))) (i32.const 0x000F)))
       (then
         ;; WAT-native controls paint without BeginPaint/EndPaint. Validate at
@@ -1690,9 +1502,49 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 77: TranslateMessage(lpMsg) — translates virtual-key messages to char messages
-  ;; We handle keyboard input in the renderer, so this is a no-op that returns success
+  ;; 77: TranslateMessage(lpMsg) — KEYDOWN → post WM_CHAR (Win32 semantics).
+  ;; Previously a no-op; the JS shell synthesized WM_CHAR on every keydown instead.
+  ;; That triples input for apps like PuTTY 0.60 that skip TranslateMessage and
+  ;; call ToAsciiEx from WM_KEYDOWN themselves (KEYDOWN char + KEYUP char + WM_CHAR).
+  ;; Real TranslateMessage + no shell WM_CHAR: Notepad still gets chars; PuTTY gets one.
   (func $handle_TranslateMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $msg i32) (local $hwnd i32) (local $message i32) (local $wParam i32) (local $lParam i32)
+    (local $ch i32) (local $shift i32)
+    (local.set $msg (call $g2w (local.get $arg0)))
+    (if (local.get $msg)
+      (then
+        (local.set $hwnd (i32.load (local.get $msg)))
+        (local.set $message (i32.load offset=4 (local.get $msg)))
+        (local.set $wParam (i32.load offset=8 (local.get $msg)))
+        (local.set $lParam (i32.load offset=12 (local.get $msg)))
+        ;; WM_KEYDOWN=0x100 / WM_SYSKEYDOWN=0x104 only
+        (if (i32.or (i32.eq (local.get $message) (i32.const 0x0100))
+                     (i32.eq (local.get $message) (i32.const 0x0104)))
+          (then
+            (local.set $shift (i32.and (call $host_get_async_key_state (i32.const 0x10)) (i32.const 0x8000)))
+            (local.set $ch (i32.const 0))
+            (if (i32.and (i32.ge_u (local.get $wParam) (i32.const 0x41)) (i32.le_u (local.get $wParam) (i32.const 0x5A)))
+              (then (local.set $ch
+                (select (local.get $wParam) (i32.add (local.get $wParam) (i32.const 0x20)) (local.get $shift)))))
+            (if (i32.eqz (local.get $ch))
+              (then (if (i32.and (i32.ge_u (local.get $wParam) (i32.const 0x30)) (i32.le_u (local.get $wParam) (i32.const 0x39)))
+                (then (if (i32.eqz (local.get $shift))
+                  (then (local.set $ch (local.get $wParam))))))))
+            (if (i32.eqz (local.get $ch))
+              (then
+                (if (i32.eq (local.get $wParam) (i32.const 0x20)) (then (local.set $ch (i32.const 0x20))))
+                (if (i32.eq (local.get $wParam) (i32.const 0x0D)) (then (local.set $ch (i32.const 0x0D))))
+                (if (i32.eq (local.get $wParam) (i32.const 0x1B)) (then (local.set $ch (i32.const 0x1B))))
+                (if (i32.eq (local.get $wParam) (i32.const 0x09)) (then (local.set $ch (i32.const 0x09))))
+                (if (i32.eq (local.get $wParam) (i32.const 0x08)) (then (local.set $ch (i32.const 0x08))))))
+            (if (local.get $ch)
+              (then
+                (drop (call $post_queue_push
+                  (local.get $hwnd)
+                  (select (i32.const 0x0106) (i32.const 0x0102)
+                    (i32.eq (local.get $message) (i32.const 0x0104)))
+                  (local.get $ch)
+                  (local.get $lParam)))))))))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
@@ -1704,34 +1556,8 @@
     ;; owned windows and closing them must not terminate the app.
     (if (i32.eq (local.get $arg1) (i32.const 0x0010))
     (then
-      ;; A DialogBoxParamA dialog closed through default WM_CLOSE must end
-      ;; the modal pump; destroying the HWND alone leaves the guest waiting
-      ;; forever in the CACA0004 loop.
-      (if (i32.and
-            (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
-            (i32.eq (local.get $arg0) (global.get $dlg_pump_hwnd)))
-        (then
-          (global.set $dlg_ended (i32.const 1))
-          (global.set $dlg_result (i32.const 2)) ;; IDCANCEL
-          (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 1))
-          (i32.store (global.get $SHARED_DLG_RESULT) (i32.const 2))
-          (if (call $wnd_table_get (local.get $arg0))
-            (then
-              (call $wnd_destroy_children (local.get $arg0))
-              (call $wnd_table_remove (local.get $arg0))))
-          (call $host_destroy_window (local.get $arg0))
-          (global.set $yield_flag (i32.const 1))
-          (global.set $eax (i32.const 0))
-          (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
-          (return)))
       (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
-        (then
-          ;; Real DestroyWindow sends WM_DESTROY before the top-level goes
-          ;; away. MFC apps commonly flush profile/registry state from this
-          ;; teardown path; removing the slot directly skips that cleanup.
-          (drop (call $wnd_send_message (local.get $arg0)
-                  (i32.const 0x0002) (i32.const 0) (i32.const 0)))
-          (global.set $quit_flag (i32.const 1))))
+        (then (global.set $quit_flag (i32.const 1))))
       (if (i32.eq (local.get $arg0) (global.get $focus_hwnd))
         (then (global.set $focus_hwnd (i32.const 0))))
       (call $wnd_destroy_recursive (local.get $arg0))
@@ -1843,13 +1669,6 @@
   ;; 80: PostMessageA
   (func $handle_PostMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $tmp i32)
-    (if (i32.ne (global.get $current_thread_id) (i32.const 1))
-      (then
-        (drop (call $shared_post_queue_enqueue
-          (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
-        (global.set $eax (i32.const 1))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
-        (return)))
     ;; Queue if room (max 64 messages, 16 bytes each, at WASM addr 0x400)
     (if (i32.lt_u (global.get $post_queue_count) (i32.const 64))
     (then
@@ -1880,7 +1699,7 @@
     ;; Do not enter an app-installed subclass proc just to chain back to the
     ;; default marker; some NSIS treeview paints unwind with a corrupted frame.
     (local.set $ctrl_class (call $ctrl_table_get_class (local.get $arg0)))
-    (if (i32.and (i32.ne (local.get $ctrl_class) (i32.const 0))
+    (if (i32.and (local.get $ctrl_class)
                  (i32.eq (local.get $arg1) (i32.const 0x000F)))
       (then
         (global.set $eax (call $control_wndproc_dispatch

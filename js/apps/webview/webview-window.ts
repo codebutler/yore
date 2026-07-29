@@ -74,12 +74,15 @@ export interface WebViewDriver {
 }
 
 export interface WebViewDriverOpts {
+  /** Terse state for the statusbar. */
   onStatus: (msg: string) => void;
+  /** Message shown over the blank surface; null once the engine has painted. */
+  onOverlay: (msg: string | null) => void;
 }
 
 export function createWebViewDriver(
   hostEl: unknown,
-  { onStatus }: WebViewDriverOpts,
+  { onStatus, onOverlay }: WebViewDriverOpts,
 ): WebViewDriver {
   // The one cast at the driver boundary; real DOM types from here on.
   const host = hostEl as HTMLElement;
@@ -106,15 +109,21 @@ export function createWebViewDriver(
    * bring the engine up. Cached in `booting` so concurrent loads share one boot
    * — this is the multi-minute path on a cold install.
    */
+  /** Report to the statusbar and the on-surface overlay together. */
+  function progress(msg: string): void {
+    onStatus(msg);
+    onOverlay(msg);
+  }
+
   function boot(): Promise<GeckoInstance> {
     return (booting ??= (async () => {
-      onStatus("Installing engine…");
+      progress("Installing engine…");
       // Runs the Setup wizard on first use; instant on later launches. Throws
       // CancelError if the user backs out, and (until the catalog row exists)
       // an unknown-package error — both surface through load()'s catch.
       const mount = await ensureDisc(GECKO_PKG);
 
-      onStatus("Loading engine…");
+      progress("Loading engine…");
       // The VFS owns these object URLs. The bundle is imported as a module; the
       // wasm URL is handed to gecko.js, which fetches it itself (its
       // instantiateStreaming falls back to a buffer fetch when the response
@@ -124,7 +133,7 @@ export function createWebViewDriver(
       const mod = (await import(bundleUrl)) as GeckoExports;
       if (disposed) throw new Error("WebView closed while the engine was loading");
 
-      onStatus("Starting engine…");
+      progress("Starting engine…");
       const g = new mod.Gecko({
         canvas,
         wasm: { url: wasmUrl, compressed: true },
@@ -148,15 +157,20 @@ export function createWebViewDriver(
   async function navigate(url: string, label: string): Promise<void> {
     try {
       const g = engine ?? (await boot());
-      onStatus(label);
+      progress(label);
       await g.load(url);
       onStatus("Done");
+      // The engine has painted the surface — stop covering it.
+      onOverlay(null);
     } catch (err) {
       // A failed boot must not poison the driver: clear the cached promise so a
       // later load retries (e.g. the user cancelled the install wizard).
       booting = null;
       const msg = err instanceof Error ? err.message : String(err);
       onStatus(`Error: ${msg}`);
+      // Keep it on the surface too: the statusbar line alone is easy to miss,
+      // and an unexplained blank window is the thing we're avoiding.
+      onOverlay(`Error: ${msg}`);
       console.error("[webview]", err);
     }
   }

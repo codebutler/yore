@@ -37,7 +37,10 @@ export function create() {
       let driver: WebViewDriver | null = null;
 
       view.withHost((el) => {
-        driver = createWebViewDriver(el, { onStatus: (msg) => view.setStatus(msg) });
+        driver = createWebViewDriver(el, {
+          onStatus: (msg) => view.setStatus(msg),
+          onOverlay: (msg) => view.setOverlay(msg),
+        });
         // The engine boots lazily on the first load, so this doubles as the
         // "bring it up" trigger for a freshly opened window.
         void driver.loadHtml(WELCOME);

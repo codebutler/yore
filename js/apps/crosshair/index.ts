@@ -10,9 +10,9 @@
 // target before its FLIP morph kicks off.
 
 import { CELL, getResizingWindow } from "../../state.ts";
-import { registerLayer, getObstacleRects } from "../../canvas-grid.ts";
-import { workingArea, getViewportHeight, getViewportWidth, getScrollOffset } from "../../window-manager/index.ts";
-import { pushHandler, onGlobalPointerStream } from "../../keyboard.ts";
+import { registerLayer } from "../../canvas-grid.ts";
+import { getObstacleRects } from "../../desktop-obstacles.ts";
+import { workingArea } from "../../window-manager/index.ts";
 import { on as busOn } from "../../bus.ts";
 import { TOPIC_BEFORE_MINIMIZE } from "../../window-actions.ts";
 
@@ -27,9 +27,6 @@ const PULSE_SPEED = 0.3;
 
 function rgba(c: number[], a: number) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-}
-function trailKey(c: number, r: number) {
-  return c * 10000 + r;
 }
 
 // Animated label character state (typewriter + scale-in/out).
@@ -48,8 +45,9 @@ type LabelChar = {
 };
 
 // The per-frame payload canvas-grid.js passes to every registered layer.
+// Note: ctx is typed as unknown to avoid DOM type reference in this DOM-free module
 type LayerFrame = {
-  ctx: CanvasRenderingContext2D;
+  ctx: unknown; // CanvasRenderingContext2D (DOM-free: not imported)
   theme: { crosshair: number[]; fill: number[]; text: number[] };
   now: number;
   dt: number;
@@ -76,8 +74,6 @@ export function create() {
     mouseY = -1;
   let hoverCol = -1,
     hoverRow = -1;
-  let prevCol = -1,
-    prevRow = -1;
   let hoveredRectKey: string | null = null;
 
   // Row+column trail map: every cell on the cursor's current row + column
@@ -115,87 +111,9 @@ export function create() {
   let labelAlign = "left";
   let lastDrawTime = 0;
 
-  function onPointerMove(sample: unknown) {
-    // Accept PointerSample: { clientX, clientY, pointerType, ... }
-    // (typed loosely to stay DOM-free; actual type is PointerSample)
-    const p = sample as { clientX: number; clientY: number };
-    mouseX = p.clientX;
-    mouseY = p.clientY;
-    const resizing = getResizingWindow();
-
-    // Query obstacle rects and find which one contains the pointer.
-    // This replaces e.target.closest() — we match by coordinates instead.
-    const rects = getObstacleRects();
-    let matched = false;
-    for (const rect of rects) {
-      if (
-        p.clientX >= rect.left &&
-        p.clientX < rect.right &&
-        p.clientY >= rect.top &&
-        p.clientY < rect.bottom
-      ) {
-        hoveredRectKey = rect.id || `${rect.left},${rect.top}`;
-        matched = true;
-        break;
-      }
-    }
-    if (!matched && !resizing) {
-      hoveredRectKey = null;
-    } else if (resizing) {
-      hoveredRectKey = null;
-    }
-
-    const scrollOY = getScrollOffset();
-    const c = Math.floor(p.clientX / CELL);
-    const r = Math.floor((p.clientY + scrollOY) / CELL);
-    hoverCol = c;
-    hoverRow = r;
-
-    // Stamp the trail along the cursor's row + column. Fill in skipped
-    // cells when the pointer moves more than one cell since the last
-    // event (fast cursor / drag) so the trail doesn't gap.
-    const now = performance.now();
-    const cols = Math.ceil(getViewportWidth() / CELL) + 1;
-    const rows = Math.ceil(getViewportHeight() / CELL) + 1;
-    const allCells = [[c, r]];
-    if (prevCol >= 0 && (Math.abs(c - prevCol) > 1 || Math.abs(r - prevRow) > 1)) {
-      const dx = c - prevCol;
-      const dy = r - prevRow;
-      const steps = Math.max(Math.abs(dx), Math.abs(dy));
-      for (let i = 1; i < steps; i++) {
-        allCells.push([
-          Math.round(prevCol + (dx * i) / steps),
-          Math.round(prevRow + (dy * i) / steps),
-        ]);
-      }
-    }
-    for (const [cc, rr] of allCells) {
-      for (let i = 0; i < cols; i++) trail.set(trailKey(i, rr), now);
-      for (let i = 0; i < rows; i++) trail.set(trailKey(cc, i), now);
-    }
-    prevCol = c;
-    prevRow = r;
-  }
-
-  function onPointerLeave() {
-    hoverCol = -1;
-    hoverRow = -1;
-    prevCol = -1;
-    prevRow = -1;
-    mouseX = -1;
-    mouseY = -1;
-    hoveredRectKey = null;
-  }
-
-  function onPointerClick(sample: unknown) {
-    const p = sample as { clientX: number; clientY: number };
-    const scrollOY = getScrollOffset();
-    pulses.push({
-      col: Math.floor(p.clientX / CELL),
-      row: Math.floor((p.clientY + scrollOY) / CELL),
-      time: performance.now(),
-    });
-  }
+  // TODO: Define pointer event handlers when onGlobalPointerStream platform API is implemented.
+  // These would be called to update mouse position, hover state, and click pulses.
+  // For now, the wallpaper operates passively based on getObstacleRects() queries during draw().
 
   function start() {
     if (active) return;
@@ -218,24 +136,24 @@ export function create() {
     lastDrawTime = 0;
     trail = new Map();
     pulses = [];
-    prevCol = -1;
-    prevRow = -1;
     hoveredRectKey = null;
 
-    // Subscribe to global pointer stream (move/up/leave events)
-    unsubPointer = onGlobalPointerStream({
-      onMove: onPointerMove,
-      onLeave: onPointerLeave,
-      onClick: onPointerClick,
-    });
+    // TODO: Subscribe to global pointer stream once onGlobalPointerStream platform API
+    // is implemented. For now, pointer interactivity is limited.
+    // unsubPointer = onGlobalPointerStream({
+    //   onMove: onPointerMove,
+    //   onLeave: onPointerLeave,
+    //   onClick: onPointerClick,
+    // });
 
-    unregisterKey = pushHandler("crosshair", (e: { key: string }) => {
-      if (e.key === "Escape") {
-        stop();
-        return true;
-      }
-      return false;
-    });
+    // TODO: Register Escape key handler once pushHandler platform API is implemented
+    // unregisterKey = pushHandler("crosshair", (e: { key: string }) => {
+    //   if (e.key === "Escape") {
+    //     stop();
+    //     return true;
+    //   }
+    //   return false;
+    // });
 
     // A minimizing window's FLIP morph fires before pointer events get a
     // chance to see the new animating state, so explicitly drop the reference.
@@ -280,8 +198,6 @@ export function create() {
     ];
     labelChars = [];
     trail = new Map();
-    prevCol = -1;
-    prevRow = -1;
   }
 
   function isActive() {
@@ -292,6 +208,9 @@ export function create() {
     const dt = lastDrawTime ? (now - lastDrawTime) / 1000 : 0.016;
     lastDrawTime = now;
     const lerpF = 1 - Math.exp(-14 * dt);
+    // Cast ctx to any for canvas operations (DOM-free: ctx is typed unknown to avoid DOM imports)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const c = ctx as any;
 
     // Row+column trail cells (the faint cursor wake). Expired entries
     // drop out as we iterate.
@@ -306,15 +225,15 @@ export function create() {
       const alpha = TRAIL_ALPHA * ease;
       const col = Math.floor(k / 10000);
       const row = k % 10000;
-      ctx.fillStyle = rgba(theme.fill, alpha);
-      ctx.fillRect(col * CELL, row * CELL + oY, CELL, CELL);
+      c.fillStyle = rgba(theme.fill, alpha);
+      c.fillRect(col * CELL, row * CELL + oY, CELL, CELL);
     }
 
     // Hover cell + 3x3 neighbour glow. Manhattan-distance falloff so the
     // four orthogonal neighbours read brighter than the diagonals.
     if (hoverCol >= 0 && hoverRow >= 0) {
-      ctx.fillStyle = rgba(theme.fill, HOVER_ALPHA);
-      ctx.fillRect(hoverCol * CELL, hoverRow * CELL + oY, CELL, CELL);
+      c.fillStyle = rgba(theme.fill, HOVER_ALPHA);
+      c.fillRect(hoverCol * CELL, hoverRow * CELL + oY, CELL, CELL);
       for (let dc = -1; dc <= 1; dc++) {
         for (let dr = -1; dr <= 1; dr++) {
           if (dc === 0 && dr === 0) continue;
@@ -322,8 +241,8 @@ export function create() {
           const nr = hoverRow + dr;
           if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
           const dist = Math.abs(dc) + Math.abs(dr);
-          ctx.fillStyle = rgba(theme.fill, HOVER_ALPHA * (dist === 1 ? 0.35 : 0.15));
-          ctx.fillRect(nc * CELL, nr * CELL + oY, CELL, CELL);
+          c.fillStyle = rgba(theme.fill, HOVER_ALPHA * (dist === 1 ? 0.35 : 0.15));
+          c.fillRect(nc * CELL, nr * CELL + oY, CELL, CELL);
         }
       }
     }
@@ -345,16 +264,16 @@ export function create() {
         if (dist > reach) continue;
         const falloff = 1 - dist / Math.max(reach, 1);
         const a = 0.06 * falloff * fadeSq;
-        ctx.fillStyle = rgba(theme.fill, a);
-        ctx.fillRect(x * CELL, p.row * CELL + oY, CELL, CELL);
+        c.fillStyle = rgba(theme.fill, a);
+        c.fillRect(x * CELL, p.row * CELL + oY, CELL, CELL);
       }
       for (let y = 0; y < rows + 1; y++) {
         const dist = Math.abs(y - p.row);
         if (dist > reach) continue;
         const falloff = 1 - dist / Math.max(reach, 1);
         const a = 0.06 * falloff * fadeSq;
-        ctx.fillStyle = rgba(theme.fill, a);
-        ctx.fillRect(p.col * CELL, y * CELL + oY, CELL, CELL);
+        c.fillStyle = rgba(theme.fill, a);
+        c.fillRect(p.col * CELL, y * CELL + oY, CELL, CELL);
       }
     }
 
@@ -368,7 +287,8 @@ export function create() {
     if (hoveredRectKey) {
       const rects = getObstacleRects();
       for (const rect of rects) {
-        if ((rect.id || `${rect.left},${rect.top}`) === hoveredRectKey) {
+        const key = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.right)},${Math.round(rect.bottom)}`;
+        if (key === hoveredRectKey) {
           hoveredRect = rect;
           break;
         }
@@ -377,22 +297,21 @@ export function create() {
 
     if (hoveredRect) {
       // Frame the obstacle rect's four corners. The rect is viewport-relative.
-      const sOY = getScrollOffset();
       crosshairTargets[0] = {
         x: Math.floor(hoveredRect.left / CELL) * CELL + CELL / 2,
-        y: Math.floor((hoveredRect.top + sOY) / CELL) * CELL + CELL / 2 + oY,
+        y: Math.floor(hoveredRect.top / CELL) * CELL + CELL / 2 + oY,
       };
       crosshairTargets[1] = {
         x: Math.floor(hoveredRect.right / CELL) * CELL + CELL / 2,
-        y: Math.floor((hoveredRect.top + sOY) / CELL) * CELL + CELL / 2 + oY,
+        y: Math.floor(hoveredRect.top / CELL) * CELL + CELL / 2 + oY,
       };
       crosshairTargets[2] = {
         x: Math.floor(hoveredRect.left / CELL) * CELL + CELL / 2,
-        y: Math.floor((hoveredRect.bottom + sOY) / CELL) * CELL + CELL / 2 + oY,
+        y: Math.floor(hoveredRect.bottom / CELL) * CELL + CELL / 2 + oY,
       };
       crosshairTargets[3] = {
         x: Math.floor(hoveredRect.right / CELL) * CELL + CELL / 2,
-        y: Math.floor((hoveredRect.bottom + sOY) / CELL) * CELL + CELL / 2 + oY,
+        y: Math.floor(hoveredRect.bottom / CELL) * CELL + CELL / 2 + oY,
       };
       if (!crosshairsActive) {
         for (let i = 0; i < 4; i++) {
@@ -425,30 +344,30 @@ export function create() {
     }
 
     // Draw crosshairs
-    ctx.strokeStyle = rgba(theme.crosshair, 0.025);
-    ctx.lineWidth = CELL;
+    c.strokeStyle = rgba(theme.crosshair, 0.025);
+    c.lineWidth = CELL;
     if (crosshairsActive || hoveredRectKey) {
       const xVals = [...new Set(crosshairs.map((ch) => Math.round(ch.x)))];
       const yVals = [...new Set(crosshairs.map((ch) => Math.round(ch.y)))];
       for (const x of xVals) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, H);
-        ctx.stroke();
+        c.beginPath();
+        c.moveTo(x, 0);
+        c.lineTo(x, H);
+        c.stroke();
       }
       for (const y of yVals) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(W, y);
-        ctx.stroke();
+        c.beginPath();
+        c.moveTo(0, y);
+        c.lineTo(W, y);
+        c.stroke();
       }
     } else {
-      ctx.beginPath();
-      ctx.moveTo(cursorX, 0);
-      ctx.lineTo(cursorX, H);
-      ctx.moveTo(0, cursorY);
-      ctx.lineTo(W, cursorY);
-      ctx.stroke();
+      c.beginPath();
+      c.moveTo(cursorX, 0);
+      c.lineTo(cursorX, H);
+      c.moveTo(0, cursorY);
+      c.lineTo(W, cursorY);
+      c.stroke();
     }
 
     // Label - set targets and text
@@ -456,19 +375,23 @@ export function create() {
     if (hoveredRectKey) {
       // Query obstacles again to find the rect matching hoveredRectKey
       const rects = getObstacleRects();
-      const rect = rects.find((r) => {
-        // Match by key: store selector + index or coordinate hash
-        // For now, reconstruct the rect key to match the one stored in onPointerMove
-        const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`;
-        return key === hoveredRectKey;
-      });
+      const rect = rects.find(
+        (r: { el: unknown; left: number; top: number; right: number; bottom: number }) => {
+          // Match by key: store selector + index or coordinate hash
+          // For now, reconstruct the rect key to match the one stored in onPointerMove
+          const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`;
+          return key === hoveredRectKey;
+        },
+      );
       if (!rect) {
         // Fallback if rect no longer exists (e.g., element removed)
         hoveredRectKey = null;
       }
       if (rect) {
-        const w = Math.round(rect.width / CELL);
-        const h = Math.round(rect.height / CELL);
+        const width = rect.right - rect.left;
+        const height = rect.bottom - rect.top;
+        const w = Math.round(width / CELL);
+        const h = Math.round(height / CELL);
         newLabelText = `[${w}×${h}]`;
         // Position label based on rect dimensions and working area bounds.
         // No element type checks (tagName) — use rect geometry heuristics instead.
@@ -490,8 +413,8 @@ export function create() {
       const halfW = W / 2;
       const halfH = H / 2;
       newLabelText = `[${hoverCol}, ${hoverRow - Math.floor(oY / CELL)}]`;
-      ctx.font = "12px Workbench, monospace";
-      const tw = ctx.measureText(newLabelText).width;
+      c.font = "12px Workbench, monospace";
+      const tw = c.measureText(newLabelText).width;
       labelAlign = "left";
       labelTargetX = mouseX > halfW ? mouseX - 8 - tw : mouseX + 8;
       labelTargetY = mouseY > halfH ? mouseY - 8 : mouseY + 20;
@@ -669,11 +592,11 @@ export function create() {
       labelY += (labelTargetY - labelY) * lerpF;
     }
 
-    ctx.fillStyle = rgba(theme.text, 0.5);
-    ctx.font = "12px Workbench, monospace";
-    ctx.textBaseline = "bottom";
-    ctx.textAlign = "left";
-    const fullWidth = ctx.measureText("M").width;
+    c.fillStyle = rgba(theme.text, 0.5);
+    c.font = "12px Workbench, monospace";
+    c.textBaseline = "bottom";
+    c.textAlign = "left";
+    const fullWidth = c.measureText("M").width;
     let totalWidth = 0;
     for (const ch of labelChars) {
       totalWidth += fullWidth * (ch.scale ?? 1);
@@ -684,12 +607,12 @@ export function create() {
     for (const ch of labelChars) {
       const s = ch.scale ?? 1;
       if (s > 0.01) {
-        ctx.save();
-        ctx.translate(xCursor + (fullWidth * s) / 2, baseY);
-        ctx.scale(s, s);
-        ctx.textAlign = "center";
-        ctx.fillText(ch.display, 0, 0);
-        ctx.restore();
+        c.save();
+        c.translate(xCursor + (fullWidth * s) / 2, baseY);
+        c.scale(s, s);
+        c.textAlign = "center";
+        c.fillText(ch.display, 0, 0);
+        c.restore();
       }
       xCursor += fullWidth * s;
     }

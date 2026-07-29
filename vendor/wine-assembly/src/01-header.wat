@@ -443,6 +443,14 @@
   (import "host" "sock_ioctl" (func $host_sock_ioctl (param i32 i32 i32) (result i32)))
   (import "host" "sock_select" (func $host_sock_select (param i32 i32 i32 i32) (result i32)))
   (import "host" "sock_last_error" (func $host_sock_last_error (result i32)))
+  ;; pc-local: ws2_32 resolver/format surface (inet_ntoa, getaddrinfo, htons,
+  ;; getservbyname, WSA* … — the #798 winsock surface). Op-coded: JS switches on
+  ;; the first arg. See $winsock_soft_stub / $winsock_soft_stub2 in 09a6.
+  (import "host" "sock_api" (func $host_sock_api (param i32 i32 i32 i32 i32 i32) (result i32)))
+  ;; pc-local: WSAAsyncSelect — register FD event notifications; the host posts
+  ;; WM_SOCKET messages back via sock_post_event.
+  (import "host" "sock_async_select" (func $host_sock_async_select (param i32 i32 i32 i32) (result i32)))
+  (import "host" "sock_post_event" (func $host_sock_post_event (param i32 i32 i32)))
 
   (import "host" "memory" (memory 8192 8192 shared))
   (export "memory" (memory 0))
@@ -1010,10 +1018,14 @@
   ;; calls.
   (global $virtual_alloc_top (mut i32) (i32.const 0))
 
-  ;; pc-local (winsock-wisp.patch): lazily-allocated static hostent buffer that
-  ;; gethostbyname returns a pointer into (winsock keeps per-thread static
-  ;; storage; a single reused buffer matches that contract). 0 = not yet allocated.
+  ;; pc-local (winsock): lazily-allocated static per-thread buffers the winsock
+  ;; resolver/format APIs return pointers into (winsock keeps per-thread static
+  ;; storage; a single reused buffer per kind matches that contract). 0 = unallocated.
   (global $winsock_hostent (mut i32) (i32.const 0))
+  (global $winsock_ntoa (mut i32) (i32.const 0))
+  (global $winsock_servent (mut i32) (i32.const 0))
+  (global $winsock_protoent (mut i32) (i32.const 0))
+  (global $winsock_addrinfo (mut i32) (i32.const 0))
 
   (global $free_list (mut i32) (i32.const 0))  ;; WASM-space head of free list (0 = empty)
   (global $fake_cmdline_addr (mut i32) (i32.const 0))

@@ -10321,7 +10321,9 @@
 
   ;; 925: WSAGetLastError() — 0 args stdcall
   (func $handle_WSAGetLastError (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    ;; pc-local (winsock): read the host-side per-thread last-error the socket
+    ;; bridge / WSASetLastError store, instead of hard-coding 0.
+    (global.set $eax (call $host_sock_last_error))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 

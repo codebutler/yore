@@ -42,18 +42,23 @@ upstream `v101` + a large pc-local patch stack onto the `codebutler` fork's
 lineage absorbed them), and three more generic fixes were pushed **up to the
 fork** in this pass — the host clipboard bridge (`get_clipboard_ptr` /
 `set_clipboard`), focus-aware captions (`is_window_active`), and the SAB-safe
-`draw_text` copy. So `patches/` is now empty: pc runs the fork tree as-is.
+`draw_text` copy.
 
-**`patches/pending-v167/`** holds the handful of genuinely pc-integration
-patches (the winsock→Wisp socket bridge, `WSAAsyncSelect`, the Notepad Edit-menu
-enable, and two PuTTY paint/dialog band-aids) that were written against `v101`
-and still need re-establishing against the fork's diverged `v167` handlers +
-re-validating before they go back into `patches/` (or up to the fork, where
-appropriate). They are parked out of the `patches/*.patch` glob so the vendored
-tree stays coherent in the meantime. Until then, wine networking degrades to the
-fork's stubbed sockets. NONE of these is an app-specific hack — no window-title
-matching, no app detection; the historical descriptions below are retained for
-the re-establishment.
+**`patches/winsock.patch`** is the one substantial pc-local patch that
+survives the move: pc's winsock → Wisp integration (the `sock_*` / `sock_api`
+host imports, the socket handler bridge, the `ws2_32` resolver/format soft-stub
+surface hung off `$handle_fallback`, and the `WSAGetLastError` read). It is
+genuinely pc-specific (the WAT routes to pc's SharedArrayBuffer → Wisp JS in
+`js/apps/wine/worker/`), so it stays a pc patch rather than going up to the
+fork. It was re-established against v167's diverged handlers and is validated
+green by the `wine-ws2` e2e (the full `ws2_32` surface — issue #798). No app
+detection, no window-title matching.
+
+**`patches/pending-v167/`** holds three non-networking pc fixes not yet
+re-established against v167 — the Notepad Edit-menu enable and two PuTTY
+paint/dialog band-aids. They are parked out of the `patches/*.patch` glob so the
+vendored tree stays coherent; none is gated by CI, and none is an app-specific
+hack (the historical descriptions below are retained for the re-establishment).
 
 - **`nc-active-focus.patch`** (pc Wine host-focus captions) — replaces the
   hard-coded active caption flag in `$defwndproc_do_ncpaint`

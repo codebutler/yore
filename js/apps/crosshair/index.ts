@@ -208,9 +208,9 @@ export function create() {
     const dt = lastDrawTime ? (now - lastDrawTime) / 1000 : 0.016;
     lastDrawTime = now;
     const lerpF = 1 - Math.exp(-14 * dt);
-    // Cast ctx to any for canvas operations (DOM-free: ctx is typed unknown to avoid DOM imports)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const c = ctx as any;
+    // The layer payload carries its 2d context as unknown; narrow it once to
+    // the webworker-lib context type (the canvas primitive's typing trick).
+    const c = ctx as OffscreenCanvasRenderingContext2D;
 
     // Row+column trail cells (the faint cursor wake). Expired entries
     // drop out as we iterate.

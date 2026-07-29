@@ -207,7 +207,19 @@
     "name": "ClientToScreen",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 3392836223
+    "hash": 3392836223,
+    "args": [
+      {
+        "name": "hwnd",
+        "type": "HWND"
+      },
+      {
+        "name": "point",
+        "type": "LPPOINT",
+        "out": true
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 30,
@@ -558,14 +570,28 @@
     "name": "CreateFontIndirectA",
     "nargs": 1,
     "convention": "stdcall",
-    "hash": 3621314973
+    "hash": 3621314973,
+    "args": [
+      {
+        "name": "lf",
+        "type": "LPLOGFONTA"
+      }
+    ],
+    "ret": "HANDLE"
   },
   {
     "id": 72,
     "name": "CreateFontIndirectW",
     "nargs": 1,
     "convention": "stdcall",
-    "hash": 3789091163
+    "hash": 3789091163,
+    "args": [
+      {
+        "name": "lf",
+        "type": "LPLOGFONTW"
+      }
+    ],
+    "ret": "HANDLE"
   },
   {
     "id": 73,
@@ -593,14 +619,52 @@
     "name": "CreateICA",
     "nargs": 4,
     "convention": "stdcall",
-    "hash": 3703743972
+    "hash": 3703743972,
+    "args": [
+      {
+        "name": "driver",
+        "type": "LPCSTR"
+      },
+      {
+        "name": "device",
+        "type": "LPCSTR"
+      },
+      {
+        "name": "output",
+        "type": "LPCSTR"
+      },
+      {
+        "name": "init",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "HDC"
   },
   {
     "id": 77,
     "name": "CreateICW",
     "nargs": 4,
     "convention": "stdcall",
-    "hash": 3938630638
+    "hash": 3938630638,
+    "args": [
+      {
+        "name": "driver",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "device",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "output",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "init",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "HDC"
   },
   {
     "id": 78,
@@ -1516,7 +1580,26 @@
     "name": "GetCharWidthW",
     "nargs": 4,
     "convention": "stdcall",
-    "hash": 951316194
+    "hash": 951316194,
+    "args": [
+      {
+        "name": "hdc",
+        "type": "HDC"
+      },
+      {
+        "name": "first",
+        "type": "UINT"
+      },
+      {
+        "name": "last",
+        "type": "UINT"
+      },
+      {
+        "name": "widths",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 187,
@@ -1544,7 +1627,19 @@
     "name": "GetClientRect",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 4005541366
+    "hash": 4005541366,
+    "args": [
+      {
+        "name": "hwnd",
+        "type": "HWND"
+      },
+      {
+        "name": "rect",
+        "type": "LPRECT",
+        "out": true
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 191,
@@ -1677,7 +1772,14 @@
     "name": "GetDC",
     "nargs": 1,
     "convention": "stdcall",
-    "hash": 3360662078
+    "hash": 3360662078,
+    "args": [
+      {
+        "name": "hwnd",
+        "type": "HWND"
+      }
+    ],
+    "ret": "HDC"
   },
   {
     "id": 210,
@@ -1726,7 +1828,18 @@
     "name": "GetDeviceCaps",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 2615561328
+    "hash": 2615561328,
+    "args": [
+      {
+        "name": "hdc",
+        "type": "HDC"
+      },
+      {
+        "name": "index",
+        "type": "INT"
+      }
+    ],
+    "ret": "INT"
   },
   {
     "id": 217,
@@ -1999,7 +2112,14 @@
     "name": "GetMapMode",
     "nargs": 1,
     "convention": "stdcall",
-    "hash": 3456273776
+    "hash": 3456273776,
+    "args": [
+      {
+        "name": "hdc",
+        "type": "HDC"
+      }
+    ],
+    "ret": "INT"
   },
   {
     "id": 255,
@@ -2196,7 +2316,23 @@
     "name": "GetObjectA",
     "nargs": 3,
     "convention": "stdcall",
-    "hash": 3035458063
+    "hash": 3035458063,
+    "args": [
+      {
+        "name": "object",
+        "type": "HANDLE"
+      },
+      {
+        "name": "bytes",
+        "type": "INT"
+      },
+      {
+        "name": "buffer",
+        "type": "LPLOGFONTA",
+        "out": true
+      }
+    ],
+    "ret": "INT"
   },
   {
     "id": 277,
@@ -2210,7 +2346,23 @@
     "name": "GetObjectW",
     "nargs": 3,
     "convention": "stdcall",
-    "hash": 2733460921
+    "hash": 2733460921,
+    "args": [
+      {
+        "name": "object",
+        "type": "HANDLE"
+      },
+      {
+        "name": "bytes",
+        "type": "INT"
+      },
+      {
+        "name": "buffer",
+        "type": "LPLOGFONTW",
+        "out": true
+      }
+    ],
+    "ret": "INT"
   },
   {
     "id": 279,
@@ -2413,7 +2565,23 @@
     "name": "GetScrollInfo",
     "nargs": 3,
     "convention": "stdcall",
-    "hash": 3406540758
+    "hash": 3406540758,
+    "args": [
+      {
+        "name": "hwnd",
+        "type": "HWND"
+      },
+      {
+        "name": "bar",
+        "type": "INT"
+      },
+      {
+        "name": "si",
+        "type": "LPSCROLLINFO",
+        "out": true
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 299,
@@ -2476,7 +2644,14 @@
     "name": "GetStockObject",
     "nargs": 1,
     "convention": "stdcall",
-    "hash": 2242687504
+    "hash": 2242687504,
+    "args": [
+      {
+        "name": "object",
+        "type": "INT"
+      }
+    ],
+    "ret": "HANDLE"
   },
   {
     "id": 308,
@@ -2672,14 +2847,38 @@
     "name": "GetTextMetricsA",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 947919340
+    "hash": 947919340,
+    "args": [
+      {
+        "name": "hdc",
+        "type": "HDC"
+      },
+      {
+        "name": "tm",
+        "type": "LPTEXTMETRICA",
+        "out": true
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 336,
     "name": "GetTextMetricsW",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 1182806006
+    "hash": 1182806006,
+    "args": [
+      {
+        "name": "hdc",
+        "type": "HDC"
+      },
+      {
+        "name": "tm",
+        "type": "LPTEXTMETRICW",
+        "out": true
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 337,
@@ -2840,7 +3039,19 @@
     "name": "GetWindowRect",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 441405769
+    "hash": 441405769,
+    "args": [
+      {
+        "name": "hwnd",
+        "type": "HWND"
+      },
+      {
+        "name": "rect",
+        "type": "LPRECT",
+        "out": true
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 360,
@@ -3073,7 +3284,23 @@
     "name": "InflateRect",
     "nargs": 3,
     "convention": "stdcall",
-    "hash": 3462931362
+    "hash": 3462931362,
+    "args": [
+      {
+        "name": "rect",
+        "type": "LPRECT",
+        "out": true
+      },
+      {
+        "name": "dx",
+        "type": "INT"
+      },
+      {
+        "name": "dy",
+        "type": "INT"
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 391,
@@ -3129,7 +3356,23 @@
     "name": "IntersectRect",
     "nargs": 3,
     "convention": "stdcall",
-    "hash": 3941284116
+    "hash": 3941284116,
+    "args": [
+      {
+        "name": "dst",
+        "type": "LPRECT",
+        "out": true
+      },
+      {
+        "name": "src1",
+        "type": "LPRECT"
+      },
+      {
+        "name": "src2",
+        "type": "LPRECT"
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 399,
@@ -3583,7 +3826,27 @@
     "name": "MapWindowPoints",
     "nargs": 4,
     "convention": "stdcall",
-    "hash": 1196237498
+    "hash": 1196237498,
+    "args": [
+      {
+        "name": "from",
+        "type": "HWND"
+      },
+      {
+        "name": "to",
+        "type": "HWND"
+      },
+      {
+        "name": "points",
+        "type": "LPPOINT",
+        "out": true
+      },
+      {
+        "name": "count",
+        "type": "UINT"
+      }
+    ],
+    "ret": "DWORD"
   },
   {
     "id": 460,
@@ -3697,7 +3960,22 @@
     "name": "MulDiv",
     "nargs": 3,
     "convention": "stdcall",
-    "hash": 1980932412
+    "hash": 1980932412,
+    "args": [
+      {
+        "name": "number",
+        "type": "INT"
+      },
+      {
+        "name": "numerator",
+        "type": "INT"
+      },
+      {
+        "name": "denominator",
+        "type": "INT"
+      }
+    ],
+    "ret": "INT"
   },
   {
     "id": 472,
@@ -3718,7 +3996,23 @@
     "name": "OffsetRect",
     "nargs": 3,
     "convention": "stdcall",
-    "hash": 1146643928
+    "hash": 1146643928,
+    "args": [
+      {
+        "name": "rect",
+        "type": "LPRECT",
+        "out": true
+      },
+      {
+        "name": "dx",
+        "type": "INT"
+      },
+      {
+        "name": "dy",
+        "type": "INT"
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 475,
@@ -4389,7 +4683,18 @@
     "name": "ReleaseDC",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 692780823
+    "hash": 692780823,
+    "args": [
+      {
+        "name": "hwnd",
+        "type": "HWND"
+      },
+      {
+        "name": "hdc",
+        "type": "HDC"
+      }
+    ],
+    "ret": "INT"
   },
   {
     "id": 550,
@@ -4564,7 +4869,19 @@
     "name": "ScreenToClient",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 2422352415
+    "hash": 2422352415,
+    "args": [
+      {
+        "name": "hwnd",
+        "type": "HWND"
+      },
+      {
+        "name": "point",
+        "type": "LPPOINT",
+        "out": true
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 574,
@@ -4585,7 +4902,43 @@
     "name": "ScrollWindowEx",
     "nargs": 8,
     "convention": "stdcall",
-    "hash": 3069051189
+    "hash": 3069051189,
+    "args": [
+      {
+        "name": "hwnd",
+        "type": "HWND"
+      },
+      {
+        "name": "dx",
+        "type": "INT"
+      },
+      {
+        "name": "dy",
+        "type": "INT"
+      },
+      {
+        "name": "scrollRect",
+        "type": "LPRECT"
+      },
+      {
+        "name": "clipRect",
+        "type": "LPRECT"
+      },
+      {
+        "name": "hrgnUpdate",
+        "type": "HANDLE"
+      },
+      {
+        "name": "updateRect",
+        "type": "LPRECT",
+        "out": true
+      },
+      {
+        "name": "flags",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "INT"
   },
   {
     "id": 577,
@@ -4613,7 +4966,18 @@
     "name": "SelectObject",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 2373253186
+    "hash": 2373253186,
+    "args": [
+      {
+        "name": "hdc",
+        "type": "HDC"
+      },
+      {
+        "name": "object",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "HANDLE"
   },
   {
     "id": 581,
@@ -5016,7 +5380,18 @@
     "name": "SetMapMode",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 3813429468
+    "hash": 3813429468,
+    "args": [
+      {
+        "name": "hdc",
+        "type": "HDC"
+      },
+      {
+        "name": "mode",
+        "type": "INT"
+      }
+    ],
+    "ret": "INT"
   },
   {
     "id": 629,
@@ -5100,7 +5475,31 @@
     "name": "SetRect",
     "nargs": 5,
     "convention": "stdcall",
-    "hash": 3197453845
+    "hash": 3197453845,
+    "args": [
+      {
+        "name": "rect",
+        "type": "LPRECT",
+        "out": true
+      },
+      {
+        "name": "left",
+        "type": "INT"
+      },
+      {
+        "name": "top",
+        "type": "INT"
+      },
+      {
+        "name": "right",
+        "type": "INT"
+      },
+      {
+        "name": "bottom",
+        "type": "INT"
+      }
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 641,
@@ -5121,7 +5520,26 @@
     "name": "SetScrollInfo",
     "nargs": 4,
     "convention": "stdcall",
-    "hash": 304085122
+    "hash": 304085122,
+    "args": [
+      {
+        "name": "hwnd",
+        "type": "HWND"
+      },
+      {
+        "name": "bar",
+        "type": "INT"
+      },
+      {
+        "name": "si",
+        "type": "LPSCROLLINFO"
+      },
+      {
+        "name": "redraw",
+        "type": "BOOL"
+      }
+    ],
+    "ret": "INT"
   },
   {
     "id": 644,
@@ -6757,7 +7175,18 @@
     "name": "GetCurrentObject",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 3418506431
+    "hash": 3418506431,
+    "args": [
+      {
+        "name": "hdc",
+        "type": "HDC"
+      },
+      {
+        "name": "objectType",
+        "type": "INT"
+      }
+    ],
+    "ret": "HANDLE"
   },
   {
     "id": 852,
@@ -8776,2666 +9205,2691 @@
   },
   {
     "id": 1135,
+    "name": "IDirect3D3_EnumZBufferFormats",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 805695777
+  },
+  {
+    "id": 1136,
+    "name": "IDirect3D3_EvictManagedTextures",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 3378093510
+  },
+  {
+    "id": 1137,
     "name": "Direct3DRMCreate",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 345094950
   },
   {
-    "id": 1136,
+    "id": 1138,
     "name": "EnumWindows",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 1830140861
   },
   {
-    "id": 1137,
+    "id": 1139,
     "name": "PlaySoundA",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 1518626457
   },
   {
-    "id": 1138,
+    "id": 1140,
     "name": "IDirectDrawFactory_QueryInterface",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 2694927343
   },
   {
-    "id": 1139,
+    "id": 1141,
     "name": "IDirectDrawFactory_AddRef",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 2604191108
   },
   {
-    "id": 1140,
+    "id": 1142,
     "name": "IDirectDrawFactory_Release",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 994183717
   },
   {
-    "id": 1141,
+    "id": 1143,
     "name": "IDirectDrawFactory_CreateDirectDraw",
     "nargs": 6,
     "convention": "stdcall",
     "hash": 3653582339
   },
   {
-    "id": 1142,
+    "id": 1144,
     "name": "IDirectDrawFactory_DirectDrawEnumerate",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 43468675
   },
   {
-    "id": 1143,
+    "id": 1145,
     "name": "CLSIDFromProgID",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 2489871255
+    "hash": 2489871255,
+    "args": [
+      {
+        "name": "progId",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "clsid",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
   },
   {
-    "id": 1144,
+    "id": 1146,
     "name": "IDirect3DDevice3_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 518793041
   },
   {
-    "id": 1145,
+    "id": 1147,
     "name": "IDirect3DDevice3_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1058265586
   },
   {
-    "id": 1146,
+    "id": 1148,
     "name": "IDirect3DDevice3_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2496651439
   },
   {
-    "id": 1147,
+    "id": 1149,
     "name": "IDirect3DDevice3_GetCaps",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4285060915
   },
   {
-    "id": 1148,
+    "id": 1150,
     "name": "IDirect3DDevice3_GetStats",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 53625777
   },
   {
-    "id": 1149,
+    "id": 1151,
     "name": "IDirect3DDevice3_AddViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3091141139
   },
   {
-    "id": 1150,
+    "id": 1152,
     "name": "IDirect3DDevice3_DeleteViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 313179991
   },
   {
-    "id": 1151,
+    "id": 1153,
     "name": "IDirect3DDevice3_NextViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 748510025
   },
   {
-    "id": 1152,
+    "id": 1154,
     "name": "IDirect3DDevice3_EnumTextureFormats",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3187501282
   },
   {
-    "id": 1153,
+    "id": 1155,
     "name": "IDirect3DDevice3_BeginScene",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1961184473
   },
   {
-    "id": 1154,
+    "id": 1156,
     "name": "IDirect3DDevice3_EndScene",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1154552289
   },
   {
-    "id": 1155,
+    "id": 1157,
     "name": "IDirect3DDevice3_GetDirect3D",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1783112092
   },
   {
-    "id": 1156,
+    "id": 1158,
     "name": "IDirect3DDevice3_SetCurrentViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 721750237
   },
   {
-    "id": 1157,
+    "id": 1159,
     "name": "IDirect3DDevice3_GetCurrentViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 619747761
   },
   {
-    "id": 1158,
+    "id": 1160,
     "name": "IDirect3DDevice3_SetRenderTarget",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 495662451
   },
   {
-    "id": 1159,
+    "id": 1161,
     "name": "IDirect3DDevice3_GetRenderTarget",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2968857655
   },
   {
-    "id": 1160,
+    "id": 1162,
     "name": "IDirect3DDevice3_Begin",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3025860635
   },
   {
-    "id": 1161,
+    "id": 1163,
     "name": "IDirect3DDevice3_BeginIndexed",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1102986312
   },
   {
-    "id": 1162,
+    "id": 1164,
     "name": "IDirect3DDevice3_Vertex",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3491690708
   },
   {
-    "id": 1163,
+    "id": 1165,
     "name": "IDirect3DDevice3_Index",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2164693418
   },
   {
-    "id": 1164,
+    "id": 1166,
     "name": "IDirect3DDevice3_End",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3176073059
   },
   {
-    "id": 1165,
+    "id": 1167,
     "name": "IDirect3DDevice3_GetRenderState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2522187963
   },
   {
-    "id": 1166,
+    "id": 1168,
     "name": "IDirect3DDevice3_SetRenderState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4270201975
   },
   {
-    "id": 1167,
+    "id": 1169,
     "name": "IDirect3DDevice3_GetLightState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1045849787
   },
   {
-    "id": 1168,
+    "id": 1170,
     "name": "IDirect3DDevice3_SetLightState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3211231527
   },
   {
-    "id": 1169,
+    "id": 1171,
     "name": "IDirect3DDevice3_SetTransform",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4265567830
   },
   {
-    "id": 1170,
+    "id": 1172,
     "name": "IDirect3DDevice3_GetTransform",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1717712490
   },
   {
-    "id": 1171,
+    "id": 1173,
     "name": "IDirect3DDevice3_MultiplyTransform",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 302998070
   },
   {
-    "id": 1172,
+    "id": 1174,
     "name": "IDirect3DDevice3_DrawPrimitive",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2140554961
   },
   {
-    "id": 1173,
+    "id": 1175,
     "name": "IDirect3DDevice3_DrawIndexedPrimitive",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3033261662
   },
   {
-    "id": 1174,
+    "id": 1176,
     "name": "IDirect3DDevice3_SetClipStatus",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2705003434
   },
   {
-    "id": 1175,
+    "id": 1177,
     "name": "IDirect3DDevice3_GetClipStatus",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2317017694
   },
   {
-    "id": 1176,
+    "id": 1178,
     "name": "IDirect3DDevice3_DrawPrimitiveStrided",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3278966392
   },
   {
-    "id": 1177,
+    "id": 1179,
     "name": "IDirect3DDevice3_DrawIndexedPrimitiveStrided",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2309431637
   },
   {
-    "id": 1178,
+    "id": 1180,
     "name": "IDirect3DDevice3_DrawPrimitiveVB",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3410864965
   },
   {
-    "id": 1179,
+    "id": 1181,
     "name": "IDirect3DDevice3_DrawIndexedPrimitiveVB",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2438041902
   },
   {
-    "id": 1180,
+    "id": 1182,
     "name": "IDirect3DDevice3_ComputeSphereVisibility",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4196430038
   },
   {
-    "id": 1181,
+    "id": 1183,
     "name": "IDirect3DDevice3_GetTexture",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2729212565
   },
   {
-    "id": 1182,
+    "id": 1184,
     "name": "IDirect3DDevice3_SetTexture",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4268098145
   },
   {
-    "id": 1183,
+    "id": 1185,
     "name": "IDirect3DDevice3_GetTextureStageState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3392481726
   },
   {
-    "id": 1184,
+    "id": 1186,
     "name": "IDirect3DDevice3_SetTextureStageState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2547990074
   },
   {
-    "id": 1185,
+    "id": 1187,
     "name": "IDirect3DDevice3_ValidateDevice",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1249181266
   },
   {
-    "id": 1186,
+    "id": 1188,
     "name": "IDirect3DViewport3_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3101062033
   },
   {
-    "id": 1187,
+    "id": 1189,
     "name": "IDirect3DViewport3_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3120826162
   },
   {
-    "id": 1188,
+    "id": 1190,
     "name": "IDirect3DViewport3_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3706082031
   },
   {
-    "id": 1189,
+    "id": 1191,
     "name": "IDirect3DViewport3_Initialize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1023656556
   },
   {
-    "id": 1190,
+    "id": 1192,
     "name": "IDirect3DViewport3_GetViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 348728372
   },
   {
-    "id": 1191,
+    "id": 1193,
     "name": "IDirect3DViewport3_SetViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3914709736
   },
   {
-    "id": 1192,
+    "id": 1194,
     "name": "IDirect3DViewport3_TransformVertices",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1385465709
   },
   {
-    "id": 1193,
+    "id": 1195,
     "name": "IDirect3DViewport3_LightElements",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2081588611
   },
   {
-    "id": 1194,
+    "id": 1196,
     "name": "IDirect3DViewport3_SetBackground",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3507299254
   },
   {
-    "id": 1195,
+    "id": 1197,
     "name": "IDirect3DViewport3_GetBackground",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4285854610
   },
   {
-    "id": 1196,
+    "id": 1198,
     "name": "IDirect3DViewport3_SetBackgroundDepth",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3879102095
   },
   {
-    "id": 1197,
+    "id": 1199,
     "name": "IDirect3DViewport3_GetBackgroundDepth",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 267452427
   },
   {
-    "id": 1198,
+    "id": 1200,
     "name": "IDirect3DViewport3_Clear",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3955235991
   },
   {
-    "id": 1199,
+    "id": 1201,
     "name": "IDirect3DViewport3_AddLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2743249631
   },
   {
-    "id": 1200,
+    "id": 1202,
     "name": "IDirect3DViewport3_DeleteLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 969632011
   },
   {
-    "id": 1201,
+    "id": 1203,
     "name": "IDirect3DViewport3_NextLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 539145829
   },
   {
-    "id": 1202,
+    "id": 1204,
     "name": "IDirect3DViewport3_GetViewport2",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3199225202
   },
   {
-    "id": 1203,
+    "id": 1205,
     "name": "IDirect3DViewport3_SetViewport2",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 737486126
   },
   {
-    "id": 1204,
+    "id": 1206,
     "name": "IDirect3DViewport3_SetBackgroundDepth2",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3080960903
   },
   {
-    "id": 1205,
+    "id": 1207,
     "name": "IDirect3DViewport3_GetBackgroundDepth2",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1365465531
   },
   {
-    "id": 1206,
+    "id": 1208,
     "name": "IDirect3DViewport3_Clear2",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3295483839
   },
   {
-    "id": 1207,
+    "id": 1209,
     "name": "IDirect3DLight_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 617502364
   },
   {
-    "id": 1208,
+    "id": 1210,
     "name": "IDirect3DLight_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3830084039
   },
   {
-    "id": 1209,
+    "id": 1211,
     "name": "IDirect3DLight_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3576443600
   },
   {
-    "id": 1210,
+    "id": 1212,
     "name": "IDirect3DLight_Initialize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1161278633
   },
   {
-    "id": 1211,
+    "id": 1213,
     "name": "IDirect3DLight_SetLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1116289099
   },
   {
-    "id": 1212,
+    "id": 1214,
     "name": "IDirect3DLight_GetLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1310272151
   },
   {
-    "id": 1213,
+    "id": 1215,
     "name": "IDirect3DMaterial3_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 635542
   },
   {
-    "id": 1214,
+    "id": 1216,
     "name": "IDirect3DMaterial3_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3939031253
   },
   {
-    "id": 1215,
+    "id": 1217,
     "name": "IDirect3DMaterial3_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1932170706
   },
   {
-    "id": 1216,
+    "id": 1218,
     "name": "IDirect3DMaterial3_SetMaterial",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2640743086
   },
   {
-    "id": 1217,
+    "id": 1219,
     "name": "IDirect3DMaterial3_GetMaterial",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2296316442
   },
   {
-    "id": 1218,
+    "id": 1220,
     "name": "IDirect3DMaterial3_GetHandle",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4192502533
   },
   {
-    "id": 1219,
+    "id": 1221,
     "name": "IDirect3DMaterial3_Reserved1",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4169488912
   },
   {
-    "id": 1220,
+    "id": 1222,
     "name": "IDirect3DMaterial3_Reserved2",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4219821769
   },
   {
-    "id": 1221,
+    "id": 1223,
     "name": "timeGetDevCaps",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3847877410
   },
   {
-    "id": 1222,
+    "id": 1224,
     "name": "GetLogicalDriveStringsA",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3860817427
   },
   {
-    "id": 1223,
+    "id": 1225,
     "name": "SetLocaleInfoA",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 1277596188
   },
   {
-    "id": 1224,
+    "id": 1226,
     "name": "GetKeyboardType",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 3181069110
   },
   {
-    "id": 1225,
+    "id": 1227,
     "name": "GetTextCharacterExtra",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 315056275
   },
   {
-    "id": 1226,
+    "id": 1228,
     "name": "ModifyMenuA",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1452613103
   },
   {
-    "id": 1227,
+    "id": 1229,
     "name": "GetSystemInfo",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 3069927718
   },
   {
-    "id": 1228,
+    "id": 1230,
     "name": "GetUserNameA",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 950519322
   },
   {
-    "id": 1229,
+    "id": 1231,
     "name": "GetComputerNameA",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 1148103228
   },
   {
-    "id": 1230,
+    "id": 1232,
     "name": "DirectPlayCreate",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 3338882626
   },
   {
-    "id": 1231,
+    "id": 1233,
     "name": "DirectPlayEnumerate",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3702747444
   },
   {
-    "id": 1232,
+    "id": 1234,
     "name": "DirectPlayEnumerateA",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3816528687
   },
   {
-    "id": 1233,
+    "id": 1235,
     "name": "DirectPlayLobbyCreateA",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4226280081
   },
   {
-    "id": 1234,
+    "id": 1236,
     "name": "DirectSoundEnumerateA",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3780135274
   },
   {
-    "id": 1235,
+    "id": 1237,
     "name": "mciSendStringA",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 2226675570
   },
   {
-    "id": 1236,
+    "id": 1238,
     "name": "midiOutGetVolume",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 2555465382
   },
   {
-    "id": 1237,
+    "id": 1239,
     "name": "midiOutSetVolume",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 1490704906
   },
   {
-    "id": 1238,
+    "id": 1240,
     "name": "OpenMutexA",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 4094163651
   },
   {
-    "id": 1239,
+    "id": 1241,
     "name": "CreateMutexA",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 997118615
   },
   {
-    "id": 1240,
+    "id": 1242,
     "name": "PaintRgn",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 1992772342
   },
   {
-    "id": 1241,
+    "id": 1243,
     "name": "CharUpperA",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 505419018
   },
   {
-    "id": 1242,
+    "id": 1244,
     "name": "CharLowerA",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 3575899993
   },
   {
-    "id": 1243,
+    "id": 1245,
     "name": "ImmAssociateContext",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3996975227
   },
   {
-    "id": 1244,
+    "id": 1246,
     "name": "ImmGetContext",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 117298633
   },
   {
-    "id": 1245,
+    "id": 1247,
     "name": "ImmReleaseContext",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 551866330
   },
   {
-    "id": 1246,
+    "id": 1248,
     "name": "ExtEscape",
     "nargs": 6,
     "convention": "stdcall",
     "hash": 3581342023
   },
   {
-    "id": 1247,
+    "id": 1249,
     "name": "SetMessageQueue",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 156967389
   },
   {
-    "id": 1248,
+    "id": 1250,
     "name": "timeSetEvent",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 682150372
   },
   {
-    "id": 1249,
+    "id": 1251,
     "name": "timeKillEvent",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 3662307660
   },
   {
-    "id": 1250,
+    "id": 1252,
     "name": "PostThreadMessageA",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 2814568581
   },
   {
-    "id": 1251,
+    "id": 1253,
     "name": "IDirectDraw2_GetAvailableVidMem",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 2047766143
   },
   {
-    "id": 1252,
+    "id": 1254,
     "name": "FlashWindow",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 1251232729
   },
   {
-    "id": 1253,
+    "id": 1255,
     "name": "IDirectDrawClipper_QueryInterface",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 3492942158
   },
   {
-    "id": 1254,
+    "id": 1256,
     "name": "IDirectDrawClipper_AddRef",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 2611172029
   },
   {
-    "id": 1255,
+    "id": 1257,
     "name": "IDirectDrawClipper_Release",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 2400996634
   },
   {
-    "id": 1256,
+    "id": 1258,
     "name": "IDirectDrawClipper_GetClipList",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 2073144121
   },
   {
-    "id": 1257,
+    "id": 1259,
     "name": "IDirectDrawClipper_GetHWnd",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3220739368
   },
   {
-    "id": 1258,
+    "id": 1260,
     "name": "IDirectDrawClipper_Initialize",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 890549391
   },
   {
-    "id": 1259,
+    "id": 1261,
     "name": "IDirectDrawClipper_IsClipListChanged",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 803689933
   },
   {
-    "id": 1260,
+    "id": 1262,
     "name": "IDirectDrawClipper_SetClipList",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 406686165
   },
   {
-    "id": 1261,
+    "id": 1263,
     "name": "IDirectDrawClipper_SetHWnd",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 3048796964
   },
   {
-    "id": 1262,
+    "id": 1264,
     "name": "ICInfo",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 957179781
   },
   {
-    "id": 1263,
+    "id": 1265,
     "name": "ICOpen",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 4239926601
   },
   {
-    "id": 1264,
+    "id": 1266,
     "name": "ICClose",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 3212715171
   },
   {
-    "id": 1265,
+    "id": 1267,
     "name": "GetPriorityClass",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 3113584897
   },
   {
-    "id": 1266,
+    "id": 1268,
     "name": "GetThreadPriority",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 2001465759
   },
   {
-    "id": 1267,
+    "id": 1269,
     "name": "GetUpdateRgn",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 3235427389
   },
   {
-    "id": 1268,
+    "id": 1270,
     "name": "SubtractRect",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 2053040163
   },
   {
-    "id": 1269,
+    "id": 1271,
     "name": "GetKeyboardLayout",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 2590156960
   },
   {
-    "id": 1270,
+    "id": 1272,
     "name": "SetThreadLocale",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 2934215533
   },
   {
-    "id": 1271,
+    "id": 1273,
     "name": "OemToCharA",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 304757724
   },
   {
-    "id": 1272,
+    "id": 1274,
     "name": "GetKeyboardLayoutList",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 940384968
   },
   {
-    "id": 1273,
+    "id": 1275,
     "name": "IDirect3D2_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2418560322
   },
   {
-    "id": 1274,
+    "id": 1276,
     "name": "IDirect3D2_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 672506361
   },
   {
-    "id": 1275,
+    "id": 1277,
     "name": "IDirect3D2_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1671751854
   },
   {
-    "id": 1276,
+    "id": 1278,
     "name": "IDirect3D2_EnumDevices",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3121627083
   },
   {
-    "id": 1277,
+    "id": 1279,
     "name": "IDirect3D2_CreateLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2505776119
   },
   {
-    "id": 1278,
+    "id": 1280,
     "name": "IDirect3D2_CreateMaterial",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 16469304
   },
   {
-    "id": 1279,
+    "id": 1281,
     "name": "IDirect3D2_CreateViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 731026219
   },
   {
-    "id": 1280,
+    "id": 1282,
     "name": "IDirect3D2_FindDevice",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4118786876
   },
   {
-    "id": 1281,
+    "id": 1283,
     "name": "IDirect3D2_CreateDevice",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 228934059
   },
   {
-    "id": 1282,
+    "id": 1284,
     "name": "IDirect3D7_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3231089519
   },
   {
-    "id": 1283,
+    "id": 1285,
     "name": "IDirect3D7_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 923110660
   },
   {
-    "id": 1284,
+    "id": 1286,
     "name": "IDirect3D7_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4271079589
   },
   {
-    "id": 1285,
+    "id": 1287,
     "name": "IDirect3D7_EnumDevices",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2981622528
   },
   {
-    "id": 1286,
+    "id": 1288,
     "name": "IDirect3D7_CreateDevice",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1831249030
   },
   {
-    "id": 1287,
+    "id": 1289,
     "name": "IDirect3D7_CreateVertexBuffer",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1873178644
   },
   {
-    "id": 1288,
+    "id": 1290,
     "name": "IDirect3D7_EnumZBufferFormats",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 577012621
   },
   {
-    "id": 1289,
+    "id": 1291,
     "name": "IDirect3D7_EvictManagedTextures",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1359420250
   },
   {
-    "id": 1290,
+    "id": 1292,
     "name": "IDirect3DDevice_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 263853486
   },
   {
-    "id": 1291,
+    "id": 1293,
     "name": "IDirect3DDevice_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2483714589
   },
   {
-    "id": 1292,
+    "id": 1294,
     "name": "IDirect3DDevice_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 629171002
   },
   {
-    "id": 1293,
+    "id": 1295,
     "name": "IDirect3DDevice_Initialize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3157605679
   },
   {
-    "id": 1294,
+    "id": 1296,
     "name": "IDirect3DDevice_GetCaps",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 209356598
   },
   {
-    "id": 1295,
+    "id": 1297,
     "name": "IDirect3DDevice_SwapTextureHandles",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2578870456
   },
   {
-    "id": 1296,
+    "id": 1298,
     "name": "IDirect3DDevice_CreateExecuteBuffer",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3248646566
   },
   {
-    "id": 1297,
+    "id": 1299,
     "name": "IDirect3DDevice_GetStats",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3635086758
   },
   {
-    "id": 1298,
+    "id": 1300,
     "name": "IDirect3DDevice_Execute",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 71940988
   },
   {
-    "id": 1299,
+    "id": 1301,
     "name": "IDirect3DDevice_AddViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3149698898
   },
   {
-    "id": 1300,
+    "id": 1302,
     "name": "IDirect3DDevice_DeleteViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1947918056
   },
   {
-    "id": 1301,
+    "id": 1303,
     "name": "IDirect3DDevice_NextViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2725396558
   },
   {
-    "id": 1302,
+    "id": 1304,
     "name": "IDirect3DDevice_Pick",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4137531164
   },
   {
-    "id": 1303,
+    "id": 1305,
     "name": "IDirect3DDevice_GetPickRecords",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2038213240
   },
   {
-    "id": 1304,
+    "id": 1306,
     "name": "IDirect3DDevice_EnumTextureFormats",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2545828129
   },
   {
-    "id": 1305,
+    "id": 1307,
     "name": "IDirect3DDevice_CreateMatrix",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1446879632
   },
   {
-    "id": 1306,
+    "id": 1308,
     "name": "IDirect3DDevice_SetMatrix",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3943568882
   },
   {
-    "id": 1307,
+    "id": 1309,
     "name": "IDirect3DDevice_GetMatrix",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 122115502
   },
   {
-    "id": 1308,
+    "id": 1310,
     "name": "IDirect3DDevice_DeleteMatrix",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 214794187
   },
   {
-    "id": 1309,
+    "id": 1311,
     "name": "IDirect3DDevice_BeginScene",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 561424546
   },
   {
-    "id": 1310,
+    "id": 1312,
     "name": "IDirect3DDevice_EndScene",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2744838270
   },
   {
-    "id": 1311,
+    "id": 1313,
     "name": "IDirect3DDevice_GetDirect3D",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1078089501
   },
   {
-    "id": 1312,
+    "id": 1314,
     "name": "IDirect3DDevice2_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2865828064
   },
   {
-    "id": 1313,
+    "id": 1315,
     "name": "IDirect3DDevice2_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1084069219
   },
   {
-    "id": 1314,
+    "id": 1316,
     "name": "IDirect3DDevice2_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4224879524
   },
   {
-    "id": 1315,
+    "id": 1317,
     "name": "IDirect3DDevice2_GetCaps",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2234615836
   },
   {
-    "id": 1316,
+    "id": 1318,
     "name": "IDirect3DDevice2_SwapTextureHandles",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2869981890
   },
   {
-    "id": 1317,
+    "id": 1319,
     "name": "IDirect3DDevice2_GetStats",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1259208552
   },
   {
-    "id": 1318,
+    "id": 1320,
     "name": "IDirect3DDevice2_AddViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4016474332
   },
   {
-    "id": 1319,
+    "id": 1321,
     "name": "IDirect3DDevice2_DeleteViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1029340054
   },
   {
-    "id": 1320,
+    "id": 1322,
     "name": "IDirect3DDevice2_NextViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1604073688
   },
   {
-    "id": 1321,
+    "id": 1323,
     "name": "IDirect3DDevice2_EnumTextureFormats",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3397453055
   },
   {
-    "id": 1322,
+    "id": 1324,
     "name": "IDirect3DDevice2_BeginScene",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 470530296
   },
   {
-    "id": 1323,
+    "id": 1325,
     "name": "IDirect3DDevice2_EndScene",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1456380852
   },
   {
-    "id": 1324,
+    "id": 1326,
     "name": "IDirect3DDevice2_GetDirect3D",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 207667519
   },
   {
-    "id": 1325,
+    "id": 1327,
     "name": "IDirect3DDevice2_SetCurrentViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3875745692
   },
   {
-    "id": 1326,
+    "id": 1328,
     "name": "IDirect3DDevice2_GetCurrentViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3651762096
   },
   {
-    "id": 1327,
+    "id": 1329,
     "name": "IDirect3DDevice2_SetRenderTarget",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2181644576
   },
   {
-    "id": 1328,
+    "id": 1330,
     "name": "IDirect3DDevice2_GetRenderTarget",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1962512932
   },
   {
-    "id": 1329,
+    "id": 1331,
     "name": "IDirect3DDevice2_Begin",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1301401840
   },
   {
-    "id": 1330,
+    "id": 1332,
     "name": "IDirect3DDevice2_BeginIndexed",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2814689021
   },
   {
-    "id": 1331,
+    "id": 1333,
     "name": "IDirect3DDevice2_Vertex",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3842000369
   },
   {
-    "id": 1332,
+    "id": 1334,
     "name": "IDirect3DDevice2_Index",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 687511285
   },
   {
-    "id": 1333,
+    "id": 1335,
     "name": "IDirect3DDevice2_End",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1588528700
   },
   {
-    "id": 1334,
+    "id": 1336,
     "name": "IDirect3DDevice2_GetRenderState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1500698146
   },
   {
-    "id": 1335,
+    "id": 1337,
     "name": "IDirect3DDevice2_SetRenderState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 995936670
   },
   {
-    "id": 1336,
+    "id": 1338,
     "name": "IDirect3DDevice2_GetLightState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 168951044
   },
   {
-    "id": 1337,
+    "id": 1339,
     "name": "IDirect3DDevice2_SetLightState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3345976752
   },
   {
-    "id": 1338,
+    "id": 1340,
     "name": "IDirect3DDevice2_SetTransform",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1715414027
   },
   {
-    "id": 1339,
+    "id": 1341,
     "name": "IDirect3DDevice2_GetTransform",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3457271375
   },
   {
-    "id": 1340,
+    "id": 1342,
     "name": "IDirect3DDevice2_MultiplyTransform",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4227876209
   },
   {
-    "id": 1341,
+    "id": 1343,
     "name": "IDirect3DDevice2_DrawPrimitive",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 402505646
   },
   {
-    "id": 1342,
+    "id": 1344,
     "name": "IDirect3DDevice2_DrawIndexedPrimitive",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1848079023
   },
   {
-    "id": 1343,
+    "id": 1345,
     "name": "IDirect3DDevice2_SetClipStatus",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1015382781
   },
   {
-    "id": 1344,
+    "id": 1346,
     "name": "IDirect3DDevice2_GetClipStatus",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 650852209
   },
   {
-    "id": 1345,
+    "id": 1347,
     "name": "IDirect3DDevice7_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2945558269
   },
   {
-    "id": 1346,
+    "id": 1348,
     "name": "IDirect3DDevice7_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 630277814
   },
   {
-    "id": 1347,
+    "id": 1349,
     "name": "IDirect3DDevice7_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 170807659
   },
   {
-    "id": 1348,
+    "id": 1350,
     "name": "IDirect3DDevice7_GetCaps",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2927973783
   },
   {
-    "id": 1349,
+    "id": 1351,
     "name": "IDirect3DDevice7_EnumTextureFormats",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2131998094
   },
   {
-    "id": 1350,
+    "id": 1352,
     "name": "IDirect3DDevice7_BeginScene",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1897753917
   },
   {
-    "id": 1351,
+    "id": 1353,
     "name": "IDirect3DDevice7_EndScene",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1891165397
   },
   {
-    "id": 1352,
+    "id": 1354,
     "name": "IDirect3DDevice7_GetDirect3D",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1805733568
   },
   {
-    "id": 1353,
+    "id": 1355,
     "name": "IDirect3DDevice7_SetRenderTarget",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2217687855
   },
   {
-    "id": 1354,
+    "id": 1356,
     "name": "IDirect3DDevice7_GetRenderTarget",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2783266411
   },
   {
-    "id": 1355,
+    "id": 1357,
     "name": "IDirect3DDevice7_Clear",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 916563635
   },
   {
-    "id": 1356,
+    "id": 1358,
     "name": "IDirect3DDevice7_SetTransform",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1658288658
   },
   {
-    "id": 1357,
+    "id": 1359,
     "name": "IDirect3DDevice7_GetTransform",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2072730206
   },
   {
-    "id": 1358,
+    "id": 1360,
     "name": "IDirect3DDevice7_SetViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 516988860
   },
   {
-    "id": 1359,
+    "id": 1361,
     "name": "IDirect3DDevice7_MultiplyTransform",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1587953330
   },
   {
-    "id": 1360,
+    "id": 1362,
     "name": "IDirect3DDevice7_GetViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3563909808
   },
   {
-    "id": 1361,
+    "id": 1363,
     "name": "IDirect3DDevice7_SetMaterial",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 930813807
   },
   {
-    "id": 1362,
+    "id": 1364,
     "name": "IDirect3DDevice7_GetMaterial",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1795504859
   },
   {
-    "id": 1363,
+    "id": 1365,
     "name": "IDirect3DDevice7_SetLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 186768302
   },
   {
-    "id": 1364,
+    "id": 1366,
     "name": "IDirect3DDevice7_GetLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 663943402
   },
   {
-    "id": 1365,
+    "id": 1367,
     "name": "IDirect3DDevice7_BeginStateBlock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1126120001
   },
   {
-    "id": 1366,
+    "id": 1368,
     "name": "IDirect3DDevice7_EndStateBlock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 846489641
   },
   {
-    "id": 1367,
+    "id": 1369,
     "name": "IDirect3DDevice7_PreLoad",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 54297315
   },
   {
-    "id": 1368,
+    "id": 1370,
     "name": "IDirect3DDevice7_DrawPrimitive",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 506358317
   },
   {
-    "id": 1369,
+    "id": 1371,
     "name": "IDirect3DDevice7_DrawIndexedPrimitive",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1070825194
   },
   {
-    "id": 1370,
+    "id": 1372,
     "name": "IDirect3DDevice7_SetClipStatus",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 592611398
   },
   {
-    "id": 1371,
+    "id": 1373,
     "name": "IDirect3DDevice7_GetClipStatus",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 890186834
   },
   {
-    "id": 1372,
+    "id": 1374,
     "name": "IDirect3DDevice7_DrawPrimitiveStrided",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 232678396
   },
   {
-    "id": 1373,
+    "id": 1375,
     "name": "IDirect3DDevice7_DrawIndexedPrimitiveStrided",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2809539785
   },
   {
-    "id": 1374,
+    "id": 1376,
     "name": "IDirect3DDevice7_DrawPrimitiveVB",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3636376153
   },
   {
-    "id": 1375,
+    "id": 1377,
     "name": "IDirect3DDevice7_DrawIndexedPrimitiveVB",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2677813634
   },
   {
-    "id": 1376,
+    "id": 1378,
     "name": "IDirect3DDevice7_ComputeSphereVisibility",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4244093602
   },
   {
-    "id": 1377,
+    "id": 1379,
     "name": "IDirect3DDevice7_GetTexture",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2827750825
   },
   {
-    "id": 1378,
+    "id": 1380,
     "name": "IDirect3DDevice7_SetTexture",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1763260477
   },
   {
-    "id": 1379,
+    "id": 1381,
     "name": "IDirect3DDevice7_GetTextureStageState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1769274210
   },
   {
-    "id": 1380,
+    "id": 1382,
     "name": "IDirect3DDevice7_SetTextureStageState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2986199398
   },
   {
-    "id": 1381,
+    "id": 1383,
     "name": "IDirect3DDevice7_ValidateDevice",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3001196206
   },
   {
-    "id": 1382,
+    "id": 1384,
     "name": "IDirect3DDevice7_ApplyStateBlock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1072814072
   },
   {
-    "id": 1383,
+    "id": 1385,
     "name": "IDirect3DDevice7_CaptureStateBlock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2799421610
   },
   {
-    "id": 1384,
+    "id": 1386,
     "name": "IDirect3DDevice7_DeleteStateBlock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 622015875
   },
   {
-    "id": 1385,
+    "id": 1387,
     "name": "IDirect3DDevice7_CreateStateBlock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2755030876
   },
   {
-    "id": 1386,
+    "id": 1388,
     "name": "IDirect3DDevice7_Load",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2408245986
   },
   {
-    "id": 1387,
+    "id": 1389,
     "name": "IDirect3DDevice7_LightEnable",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2289076365
   },
   {
-    "id": 1388,
+    "id": 1390,
     "name": "IDirect3DDevice7_GetLightEnable",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3927487769
   },
   {
-    "id": 1389,
+    "id": 1391,
     "name": "IDirect3DDevice7_SetClipPlane",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3225897534
   },
   {
-    "id": 1390,
+    "id": 1392,
     "name": "IDirect3DDevice7_GetClipPlane",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2774568626
   },
   {
-    "id": 1391,
+    "id": 1393,
     "name": "IDirect3DDevice7_GetInfo",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2969516374
   },
   {
-    "id": 1392,
+    "id": 1394,
     "name": "IDirect3DDevice7_SetRenderState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 993511491
   },
   {
-    "id": 1393,
+    "id": 1395,
     "name": "IDirect3DDevice7_GetRenderState",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 923553855
   },
   {
-    "id": 1394,
+    "id": 1396,
     "name": "IDirect3DViewport_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3042211694
   },
   {
-    "id": 1395,
+    "id": 1397,
     "name": "IDirect3DViewport_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2465759709
   },
   {
-    "id": 1396,
+    "id": 1398,
     "name": "IDirect3DViewport_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3757836282
   },
   {
-    "id": 1397,
+    "id": 1399,
     "name": "IDirect3DViewport_Initialize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1483177711
   },
   {
-    "id": 1398,
+    "id": 1400,
     "name": "IDirect3DViewport_GetViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1863798025
   },
   {
-    "id": 1399,
+    "id": 1401,
     "name": "IDirect3DViewport_SetViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3144577941
   },
   {
-    "id": 1400,
+    "id": 1402,
     "name": "IDirect3DViewport_TransformVertices",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1196143016
   },
   {
-    "id": 1401,
+    "id": 1403,
     "name": "IDirect3DViewport_LightElements",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2518563154
   },
   {
-    "id": 1402,
+    "id": 1404,
     "name": "IDirect3DViewport_SetBackground",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1256812419
   },
   {
-    "id": 1403,
+    "id": 1405,
     "name": "IDirect3DViewport_GetBackground",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1306096871
   },
   {
-    "id": 1404,
+    "id": 1406,
     "name": "IDirect3DViewport_SetBackgroundDepth",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 878070636
   },
   {
-    "id": 1405,
+    "id": 1407,
     "name": "IDirect3DViewport_GetBackgroundDepth",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3571754496
   },
   {
-    "id": 1406,
+    "id": 1408,
     "name": "IDirect3DViewport_Clear",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2637237838
   },
   {
-    "id": 1407,
+    "id": 1409,
     "name": "IDirect3DViewport_AddLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3493817620
   },
   {
-    "id": 1408,
+    "id": 1410,
     "name": "IDirect3DViewport_DeleteLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3231490562
   },
   {
-    "id": 1409,
+    "id": 1411,
     "name": "IDirect3DViewport_NextLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2928352968
   },
   {
-    "id": 1410,
+    "id": 1412,
     "name": "IDirect3DViewport2_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3250248736
   },
   {
-    "id": 1411,
+    "id": 1413,
     "name": "IDirect3DViewport2_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1616480675
   },
   {
-    "id": 1412,
+    "id": 1414,
     "name": "IDirect3DViewport2_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 900370660
   },
   {
-    "id": 1413,
+    "id": 1415,
     "name": "IDirect3DViewport2_Initialize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4292691621
   },
   {
-    "id": 1414,
+    "id": 1416,
     "name": "IDirect3DViewport2_GetViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3385776895
   },
   {
-    "id": 1415,
+    "id": 1417,
     "name": "IDirect3DViewport2_SetViewport",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2838771059
   },
   {
-    "id": 1416,
+    "id": 1418,
     "name": "IDirect3DViewport2_TransformVertices",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3765470746
   },
   {
-    "id": 1417,
+    "id": 1419,
     "name": "IDirect3DViewport2_LightElements",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3686457544
   },
   {
-    "id": 1418,
+    "id": 1420,
     "name": "IDirect3DViewport2_SetBackground",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4258456813
   },
   {
-    "id": 1419,
+    "id": 1421,
     "name": "IDirect3DViewport2_GetBackground",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3107673
   },
   {
-    "id": 1420,
+    "id": 1422,
     "name": "IDirect3DViewport2_SetBackgroundDepth",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2719563058
   },
   {
-    "id": 1421,
+    "id": 1423,
     "name": "IDirect3DViewport2_GetBackgroundDepth",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1171362878
   },
   {
-    "id": 1422,
+    "id": 1424,
     "name": "IDirect3DViewport2_Clear",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1985562720
   },
   {
-    "id": 1423,
+    "id": 1425,
     "name": "IDirect3DViewport2_AddLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3082488974
   },
   {
-    "id": 1424,
+    "id": 1426,
     "name": "IDirect3DViewport2_DeleteLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3376026160
   },
   {
-    "id": 1425,
+    "id": 1427,
     "name": "IDirect3DViewport2_NextLight",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4277339474
   },
   {
-    "id": 1426,
+    "id": 1428,
     "name": "IDirect3DViewport2_GetViewport2",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2107797687
   },
   {
-    "id": 1427,
+    "id": 1429,
     "name": "IDirect3DViewport2_SetViewport2",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2653934931
   },
   {
-    "id": 1428,
+    "id": 1430,
     "name": "IDirect3DMaterial_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3452501287
   },
   {
-    "id": 1429,
+    "id": 1431,
     "name": "IDirect3DMaterial_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 270765996
   },
   {
-    "id": 1430,
+    "id": 1432,
     "name": "IDirect3DMaterial_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1420259853
   },
   {
-    "id": 1431,
+    "id": 1433,
     "name": "IDirect3DMaterial_Initialize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4066870614
   },
   {
-    "id": 1432,
+    "id": 1434,
     "name": "IDirect3DMaterial_SetMaterial",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3696448377
   },
   {
-    "id": 1433,
+    "id": 1435,
     "name": "IDirect3DMaterial_GetMaterial",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 221291973
   },
   {
-    "id": 1434,
+    "id": 1436,
     "name": "IDirect3DMaterial_GetHandle",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 919659042
   },
   {
-    "id": 1435,
+    "id": 1437,
     "name": "IDirect3DMaterial_Reserve",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3287898136
   },
   {
-    "id": 1436,
+    "id": 1438,
     "name": "IDirect3DMaterial_Unreserve",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2534996277
   },
   {
-    "id": 1437,
+    "id": 1439,
     "name": "IDirect3DMaterial2_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2408145839
   },
   {
-    "id": 1438,
+    "id": 1440,
     "name": "IDirect3DMaterial2_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 282021700
   },
   {
-    "id": 1439,
+    "id": 1441,
     "name": "IDirect3DMaterial2_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 892185061
   },
   {
-    "id": 1440,
+    "id": 1442,
     "name": "IDirect3DMaterial2_SetMaterial",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2789296113
   },
   {
-    "id": 1441,
+    "id": 1443,
     "name": "IDirect3DMaterial2_GetMaterial",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 850578269
   },
   {
-    "id": 1442,
+    "id": 1444,
     "name": "IDirect3DMaterial2_GetHandle",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3959242074
   },
   {
-    "id": 1443,
+    "id": 1445,
     "name": "IDirect3DExecuteBuffer_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2652787799
   },
   {
-    "id": 1444,
+    "id": 1446,
     "name": "IDirect3DExecuteBuffer_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1551145276
   },
   {
-    "id": 1445,
+    "id": 1447,
     "name": "IDirect3DExecuteBuffer_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3143086557
   },
   {
-    "id": 1446,
+    "id": 1448,
     "name": "IDirect3DExecuteBuffer_Initialize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3662714694
   },
   {
-    "id": 1447,
+    "id": 1449,
     "name": "IDirect3DExecuteBuffer_Lock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1192754215
   },
   {
-    "id": 1448,
+    "id": 1450,
     "name": "IDirect3DExecuteBuffer_Unlock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 283134716
   },
   {
-    "id": 1449,
+    "id": 1451,
     "name": "IDirect3DExecuteBuffer_SetExecuteData",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 362293415
   },
   {
-    "id": 1450,
+    "id": 1452,
     "name": "IDirect3DExecuteBuffer_GetExecuteData",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3166799075
   },
   {
-    "id": 1451,
+    "id": 1453,
     "name": "IDirect3DExecuteBuffer_Validate",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 114280246
   },
   {
-    "id": 1452,
+    "id": 1454,
     "name": "IDirect3DExecuteBuffer_Optimize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3478777615
   },
   {
-    "id": 1453,
+    "id": 1455,
     "name": "IDirect3DVertexBuffer_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1445206456
   },
   {
-    "id": 1454,
+    "id": 1456,
     "name": "IDirect3DVertexBuffer_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 383961227
   },
   {
-    "id": 1455,
+    "id": 1457,
     "name": "IDirect3DVertexBuffer_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 405241100
   },
   {
-    "id": 1456,
+    "id": 1458,
     "name": "IDirect3DVertexBuffer_Lock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2370644832
   },
   {
-    "id": 1457,
+    "id": 1459,
     "name": "IDirect3DVertexBuffer_Unlock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1529473551
   },
   {
-    "id": 1458,
+    "id": 1460,
     "name": "IDirect3DVertexBuffer_ProcessVertices",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1642664435
   },
   {
-    "id": 1459,
+    "id": 1461,
     "name": "IDirect3DVertexBuffer_GetVertexBufferDesc",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 979674052
   },
   {
-    "id": 1460,
+    "id": 1462,
     "name": "IDirect3DVertexBuffer_Optimize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2688564840
   },
   {
-    "id": 1461,
+    "id": 1463,
     "name": "IDirect3DVertexBuffer7_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2015253431
   },
   {
-    "id": 1462,
+    "id": 1464,
     "name": "IDirect3DVertexBuffer7_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 453563804
   },
   {
-    "id": 1463,
+    "id": 1465,
     "name": "IDirect3DVertexBuffer7_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1541311869
   },
   {
-    "id": 1464,
+    "id": 1466,
     "name": "IDirect3DVertexBuffer7_Lock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3458090823
   },
   {
-    "id": 1465,
+    "id": 1467,
     "name": "IDirect3DVertexBuffer7_Unlock",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1299232028
   },
   {
-    "id": 1466,
+    "id": 1468,
     "name": "IDirect3DVertexBuffer7_ProcessVertices",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2177878198
   },
   {
-    "id": 1467,
+    "id": 1469,
     "name": "IDirect3DVertexBuffer7_GetVertexBufferDesc",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3930517573
   },
   {
-    "id": 1468,
+    "id": 1470,
     "name": "IDirect3DVertexBuffer7_Optimize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 270534191
   },
   {
-    "id": 1469,
+    "id": 1471,
     "name": "IDirect3DVertexBuffer7_ProcessVerticesStrided",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1902727565
   },
   {
-    "id": 1470,
+    "id": 1472,
     "name": "IDirect3DTexture_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4254569073
   },
   {
-    "id": 1471,
+    "id": 1473,
     "name": "IDirect3DTexture_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3837249682
   },
   {
-    "id": 1472,
+    "id": 1474,
     "name": "IDirect3DTexture_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1932729615
   },
   {
-    "id": 1473,
+    "id": 1475,
     "name": "IDirect3DTexture_Initialize",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 747178508
   },
   {
-    "id": 1474,
+    "id": 1476,
     "name": "IDirect3DTexture_GetHandle",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 4269136828
   },
   {
-    "id": 1475,
+    "id": 1477,
     "name": "IDirect3DTexture_PaletteChanged",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2038281151
   },
   {
-    "id": 1476,
+    "id": 1478,
     "name": "IDirect3DTexture_Load",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1708588422
   },
   {
-    "id": 1477,
+    "id": 1479,
     "name": "IDirect3DTexture_Unload",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2216220841
   },
   {
-    "id": 1478,
+    "id": 1480,
     "name": "IDirect3DTexture2_QueryInterface",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 118513681
   },
   {
-    "id": 1479,
+    "id": 1481,
     "name": "IDirect3DTexture2_AddRef",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 1653531570
   },
   {
-    "id": 1480,
+    "id": 1482,
     "name": "IDirect3DTexture2_Release",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2944364655
   },
   {
-    "id": 1481,
+    "id": 1483,
     "name": "IDirect3DTexture2_GetHandle",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3186253788
   },
   {
-    "id": 1482,
+    "id": 1484,
     "name": "IDirect3DTexture2_PaletteChanged",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 2389755359
   },
   {
-    "id": 1483,
+    "id": 1485,
     "name": "IDirect3DTexture2_Load",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 702875750
   },
   {
-    "id": 1484,
+    "id": 1486,
     "name": "DirectDrawCreateClipper",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 4283039011
   },
   {
-    "id": 1485,
+    "id": 1487,
     "name": "auxGetNumDevs",
     "nargs": 0,
     "convention": "stdcall",
     "hash": 3284888601
   },
   {
-    "id": 1486,
+    "id": 1488,
     "name": "auxGetDevCapsA",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 553405166
   },
   {
-    "id": 1487,
+    "id": 1489,
     "name": "auxGetVolume",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 979332293
   },
   {
-    "id": 1488,
+    "id": 1490,
     "name": "auxSetVolume",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 4274665385
   },
   {
-    "id": 1489,
+    "id": 1491,
     "name": "auxOutMessage",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 2159409594
   },
   {
-    "id": 1490,
+    "id": 1492,
     "name": "SetMenuItemInfoA",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 783918890
   },
   {
-    "id": 1491,
+    "id": 1493,
     "name": "GetMenuItemInfoA",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 3656723766
   },
   {
-    "id": 1492,
+    "id": 1494,
     "name": "CreateEllipticRgn",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 1205160998
   },
   {
-    "id": 1493,
+    "id": 1495,
     "name": "GetRgnBox",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 855758575
   },
   {
-    "id": 1494,
+    "id": 1496,
     "name": "IDirectDrawSurface2_GetDDInterface",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 2187028522
   },
   {
-    "id": 1495,
+    "id": 1497,
     "name": "IDirectDrawSurface2_PageLock",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3135379509
   },
   {
-    "id": 1496,
+    "id": 1498,
     "name": "IDirectDrawSurface2_PageUnlock",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 4022437158
   },
   {
-    "id": 1497,
+    "id": 1499,
     "name": "bsearch",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3761877705
   },
   {
-    "id": 1498,
+    "id": 1500,
     "name": "CoLockObjectExternal",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 659865628
   },
   {
-    "id": 1499,
+    "id": 1501,
     "name": "RegDeleteKeyA",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 1117720496
   },
   {
-    "id": 1500,
+    "id": 1502,
     "name": "RegDeleteKeyW",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 949944306
   },
   {
-    "id": 1501,
+    "id": 1503,
     "name": "RegDeleteValueA",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3972606214
   },
   {
-    "id": 1502,
+    "id": 1504,
     "name": "RegDeleteValueW",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 4274603356
   },
   {
-    "id": 1503,
+    "id": 1505,
     "name": "VkKeyScanW",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 1975579077
   },
   {
-    "id": 1504,
+    "id": 1506,
     "name": "MapVirtualKeyW",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3486428232
   },
   {
-    "id": 1505,
+    "id": 1507,
     "name": "VirtualQuery",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 3192741624
   },
   {
-    "id": 1506,
+    "id": 1508,
     "name": "GetDeviceGammaRamp",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 2175164542
   },
   {
-    "id": 1507,
+    "id": 1509,
     "name": "EnumDisplaySettingsA",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 3782596270
   },
   {
-    "id": 1508,
+    "id": 1510,
     "name": "GetKeyboardLayoutNameA",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 1789657574
   },
   {
-    "id": 1509,
+    "id": 1511,
     "name": "LoadKeyboardLayoutA",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 3356268293
   },
   {
-    "id": 1510,
+    "id": 1512,
     "name": "CreateIconFromResourceEx",
     "nargs": 7,
     "convention": "stdcall",
     "hash": 3000191017
   },
   {
-    "id": 1511,
+    "id": 1513,
     "name": "CreateSemaphoreA",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 3896222620
   },
   {
-    "id": 1512,
+    "id": 1514,
     "name": "MapVirtualKeyExA",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 3269813513
   },
   {
-    "id": 1513,
+    "id": 1515,
     "name": "GetKeyboardState",
     "nargs": 1,
     "convention": "stdcall",
     "hash": 3645156891
   },
   {
-    "id": 1514,
+    "id": 1516,
     "name": "ToAsciiEx",
     "nargs": 6,
     "convention": "stdcall",
     "hash": 349546314
   },
   {
-    "id": 1515,
+    "id": 1517,
     "name": "GetWindowTextLengthA",
     "nargs": 1,
     "convention": "stdcall",
@@ -11449,38 +11903,4066 @@
     "ret": "INT"
   },
   {
-    "id": 1516,
+    "id": 1518,
     "name": "WinExec",
     "nargs": 2,
     "convention": "stdcall",
     "hash": 1100429264
   },
   {
-    "id": 1517,
+    "id": 1519,
     "name": "CreateDialogIndirectParamA",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 3389844147
   },
   {
-    "id": 1518,
+    "id": 1520,
     "name": "GetSystemDefaultLCID",
     "nargs": 0,
     "convention": "stdcall",
     "hash": 544724655
   },
   {
-    "id": 1519,
+    "id": 1521,
     "name": "ImageList_AddMasked",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 1580905743
   },
   {
-    "id": 1520,
+    "id": 1522,
     "name": "mmioSeek",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 3500785251
+  },
+  {
+    "id": 1523,
+    "name": "mbstowcs",
+    "nargs": 3,
+    "convention": "cdecl",
+    "hash": 3222761413
+  },
+  {
+    "id": 1524,
+    "name": "wcstombs",
+    "nargs": 3,
+    "convention": "cdecl",
+    "hash": 2385846207
+  },
+  {
+    "id": 1525,
+    "name": "ceil",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 1659167240
+  },
+  {
+    "id": 1526,
+    "name": "sqrt",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 2112764879
+  },
+  {
+    "id": 1527,
+    "name": "sin",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 3761252941
+  },
+  {
+    "id": 1528,
+    "name": "pow",
+    "nargs": 2,
+    "convention": "cdecl",
+    "hash": 1479764693
+  },
+  {
+    "id": 1529,
+    "name": "_CIpow",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 51420124
+  },
+  {
+    "id": 1530,
+    "name": "UpdateColors",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3463167992
+  },
+  {
+    "id": 1531,
+    "name": "DrawTextExA",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 612066656
+  },
+  {
+    "id": 1532,
+    "name": "DrawTextExW",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 981174274
+  },
+  {
+    "id": 1533,
+    "name": "IDirectPlay3_QueryInterface",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 460816370
+  },
+  {
+    "id": 1534,
+    "name": "IDirectPlay3_AddRef",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1511343625
+  },
+  {
+    "id": 1535,
+    "name": "IDirectPlay3_Release",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2639681150
+  },
+  {
+    "id": 1536,
+    "name": "IDirectPlay3_AddPlayerToGroup",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 359669339
+  },
+  {
+    "id": 1537,
+    "name": "IDirectPlay3_Close",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3110642467
+  },
+  {
+    "id": 1538,
+    "name": "IDirectPlay3_CreateGroup",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 4277643428
+  },
+  {
+    "id": 1539,
+    "name": "IDirectPlay3_CreatePlayer",
+    "nargs": 7,
+    "convention": "stdcall",
+    "hash": 2311827832
+  },
+  {
+    "id": 1540,
+    "name": "IDirectPlay3_DeletePlayerFromGroup",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1911639494
+  },
+  {
+    "id": 1541,
+    "name": "IDirectPlay3_DestroyGroup",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 4183786668
+  },
+  {
+    "id": 1542,
+    "name": "IDirectPlay3_DestroyPlayer",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 2538594720
+  },
+  {
+    "id": 1543,
+    "name": "IDirectPlay3_EnumGroupPlayers",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 821330771
+  },
+  {
+    "id": 1544,
+    "name": "IDirectPlay3_EnumGroups",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 2971539792
+  },
+  {
+    "id": 1545,
+    "name": "IDirectPlay3_EnumPlayers",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1525854802
+  },
+  {
+    "id": 1546,
+    "name": "IDirectPlay3_EnumSessions",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 2085587693
+  },
+  {
+    "id": 1547,
+    "name": "IDirectPlay3_GetCaps",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2422106226
+  },
+  {
+    "id": 1548,
+    "name": "IDirectPlay3_GetGroupData",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 556814910
+  },
+  {
+    "id": 1549,
+    "name": "IDirectPlay3_GetGroupName",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1818851069
+  },
+  {
+    "id": 1550,
+    "name": "IDirectPlay3_GetMessageCount",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 3912331941
+  },
+  {
+    "id": 1551,
+    "name": "IDirectPlay3_GetPlayerAddress",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2787170270
+  },
+  {
+    "id": 1552,
+    "name": "IDirectPlay3_GetPlayerCaps",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 4246491271
+  },
+  {
+    "id": 1553,
+    "name": "IDirectPlay3_GetPlayerData",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 793812662
+  },
+  {
+    "id": 1554,
+    "name": "IDirectPlay3_GetPlayerName",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2424288117
+  },
+  {
+    "id": 1555,
+    "name": "IDirectPlay3_GetSessionDesc",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 3217102764
+  },
+  {
+    "id": 1556,
+    "name": "IDirectPlay3_Initialize",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 961597003
+  },
+  {
+    "id": 1557,
+    "name": "IDirectPlay3_Open",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 760003785
+  },
+  {
+    "id": 1558,
+    "name": "IDirectPlay3_Receive",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 2331471266
+  },
+  {
+    "id": 1559,
+    "name": "IDirectPlay3_Send",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 3427778735
+  },
+  {
+    "id": 1560,
+    "name": "IDirectPlay3_SetGroupData",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 4137504810
+  },
+  {
+    "id": 1561,
+    "name": "IDirectPlay3_SetGroupName",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1085338913
+  },
+  {
+    "id": 1562,
+    "name": "IDirectPlay3_SetPlayerData",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 492705474
+  },
+  {
+    "id": 1563,
+    "name": "IDirectPlay3_SetPlayerName",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2396303833
+  },
+  {
+    "id": 1564,
+    "name": "IDirectPlay3_SetSessionDesc",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 591863112
+  },
+  {
+    "id": 1565,
+    "name": "IDirectPlay3_AddGroupToGroup",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2888959685
+  },
+  {
+    "id": 1566,
+    "name": "IDirectPlay3_CreateGroupInGroup",
+    "nargs": 7,
+    "convention": "stdcall",
+    "hash": 3401940242
+  },
+  {
+    "id": 1567,
+    "name": "IDirectPlay3_DeleteGroupFromGroup",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2997692340
+  },
+  {
+    "id": 1568,
+    "name": "IDirectPlay3_EnumConnections",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 2261619281
+  },
+  {
+    "id": 1569,
+    "name": "IDirectPlay3_EnumGroupsInGroup",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 283507382
+  },
+  {
+    "id": 1570,
+    "name": "IDirectPlay3_GetGroupConnectionSettings",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 4120056575
+  },
+  {
+    "id": 1571,
+    "name": "IDirectPlay3_InitializeConnection",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 272267867
+  },
+  {
+    "id": 1572,
+    "name": "IDirectPlay3_SecureOpen",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1612232184
+  },
+  {
+    "id": 1573,
+    "name": "IDirectPlay3_SendChatMessage",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1806577480
+  },
+  {
+    "id": 1574,
+    "name": "IDirectPlay3_SetGroupConnectionSettings",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2765428331
+  },
+  {
+    "id": 1575,
+    "name": "IDirectPlay3_StartSession",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 3530707433
+  },
+  {
+    "id": 1576,
+    "name": "IDirectPlay3_GetGroupFlags",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2626060505
+  },
+  {
+    "id": 1577,
+    "name": "IDirectPlay3_GetGroupParent",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 4012312686
+  },
+  {
+    "id": 1578,
+    "name": "IDirectPlay3_GetPlayerAccount",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 4135615913
+  },
+  {
+    "id": 1579,
+    "name": "IDirectPlay3_GetPlayerFlags",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 122898065
+  },
+  {
+    "id": 1580,
+    "name": "IDirectPlayLobby2_QueryInterface",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2101520277
+  },
+  {
+    "id": 1581,
+    "name": "IDirectPlayLobby2_AddRef",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2853561022
+  },
+  {
+    "id": 1582,
+    "name": "IDirectPlayLobby2_Release",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1201154899
+  },
+  {
+    "id": 1583,
+    "name": "IDirectPlayLobby2_Connect",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2231147408
+  },
+  {
+    "id": 1584,
+    "name": "IDirectPlayLobby2_CreateAddress",
+    "nargs": 7,
+    "convention": "stdcall",
+    "hash": 52383982
+  },
+  {
+    "id": 1585,
+    "name": "IDirectPlayLobby2_EnumAddress",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 858040145
+  },
+  {
+    "id": 1586,
+    "name": "IDirectPlayLobby2_EnumAddressTypes",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1816863006
+  },
+  {
+    "id": 1587,
+    "name": "IDirectPlayLobby2_EnumLocalApplications",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2018734345
+  },
+  {
+    "id": 1588,
+    "name": "IDirectPlayLobby2_GetConnectionSettings",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 3713423679
+  },
+  {
+    "id": 1589,
+    "name": "IDirectPlayLobby2_ReceiveLobbyMessage",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 2094263588
+  },
+  {
+    "id": 1590,
+    "name": "IDirectPlayLobby2_RunApplication",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1322036275
+  },
+  {
+    "id": 1591,
+    "name": "IDirectPlayLobby2_SendLobbyMessage",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1124648207
+  },
+  {
+    "id": 1592,
+    "name": "IDirectPlayLobby2_SetConnectionSettings",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 571736307
+  },
+  {
+    "id": 1593,
+    "name": "IDirectPlayLobby2_SetLobbyMessageEvent",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 728718515
+  },
+  {
+    "id": 1594,
+    "name": "IDirectPlayLobby2_CreateCompoundAddress",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 948803865
+  },
+  {
+    "id": 1595,
+    "name": "mixerClose",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2138502598
+  },
+  {
+    "id": 1596,
+    "name": "mixerGetControlDetailsA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 597403118
+  },
+  {
+    "id": 1597,
+    "name": "mixerGetControlDetailsW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 362516452
+  },
+  {
+    "id": 1598,
+    "name": "mixerGetDevCapsA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1775246035
+  },
+  {
+    "id": 1599,
+    "name": "mixerGetDevCapsW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2144353653
+  },
+  {
+    "id": 1600,
+    "name": "mixerGetLineControlsA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2029917045
+  },
+  {
+    "id": 1601,
+    "name": "mixerGetLineControlsW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1660809427
+  },
+  {
+    "id": 1602,
+    "name": "mixerGetLineInfoA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1804091731
+  },
+  {
+    "id": 1603,
+    "name": "mixerMessage",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1349377121
+  },
+  {
+    "id": 1604,
+    "name": "mixerOpen",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 2994241026
+  },
+  {
+    "id": 1605,
+    "name": "mixerSetControlDetails",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2828572823
+  },
+  {
+    "id": 1606,
+    "name": "waveOutGetDevCapsW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 704148643
+  },
+  {
+    "id": 1607,
+    "name": "SetupDiCreateDeviceInfoList",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3015217231
+  },
+  {
+    "id": 1608,
+    "name": "SetupDiDestroyDeviceInfoList",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1086391239
+  },
+  {
+    "id": 1609,
+    "name": "SetupDiGetDeviceInterfaceDetailW",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 2510821746
+  },
+  {
+    "id": 1610,
+    "name": "SetupDiOpenDevRegKey",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 2878559033
+  },
+  {
+    "id": 1611,
+    "name": "SetupDiOpenDeviceInterfaceW",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1184538507
+  },
+  {
+    "id": 1612,
+    "name": "RegisterDeviceNotificationW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2246796810
+  },
+  {
+    "id": 1613,
+    "name": "UnregisterDeviceNotification",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3439044610
+  },
+  {
+    "id": 1614,
+    "name": "SetClassLongW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2028576828
+  },
+  {
+    "id": 1615,
+    "name": "GetClassLongW",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 794290464
+  },
+  {
+    "id": 1616,
+    "name": "CharPrevW",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3563048653
+  },
+  {
+    "id": 1617,
+    "name": "SetWindowsHookA",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3194339426
+  },
+  {
+    "id": 1618,
+    "name": "IsWindowUnicode",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3288747016
+  },
+  {
+    "id": 1619,
+    "name": "CharLowerBuffA",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3414498658
+  },
+  {
+    "id": 1620,
+    "name": "CreatePenIndirect",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3457575310
+  },
+  {
+    "id": 1621,
+    "name": "IDirectAnimationDAView_QueryInterface",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 719961167,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "riid",
+        "type": "DWORD"
+      },
+      {
+        "name": "ppv",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1622,
+    "name": "IDirectAnimationDAView_AddRef",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1235159396,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1623,
+    "name": "IDirectAnimationDAView_Release",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 356827845,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1624,
+    "name": "IDirectAnimationDAView_GetTypeInfoCount",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3281589903,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "pctinfo",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1625,
+    "name": "IDirectAnimationDAView_GetTypeInfo",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1318994848,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "iTInfo",
+        "type": "UINT"
+      },
+      {
+        "name": "lcid",
+        "type": "DWORD"
+      },
+      {
+        "name": "ppTInfo",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1626,
+    "name": "IDirectAnimationDAView_GetIDsOfNames",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 3385180605,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "riid",
+        "type": "DWORD"
+      },
+      {
+        "name": "names",
+        "type": "LPOLESTRARRAY"
+      },
+      {
+        "name": "cNames",
+        "type": "UINT"
+      },
+      {
+        "name": "lcid",
+        "type": "DWORD"
+      },
+      {
+        "name": "dispids",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1627,
+    "name": "IDirectAnimationDAView_Invoke",
+    "nargs": 9,
+    "convention": "stdcall",
+    "hash": 3393823400,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "dispid",
+        "type": "INT"
+      },
+      {
+        "name": "riid",
+        "type": "DWORD"
+      },
+      {
+        "name": "lcid",
+        "type": "DWORD"
+      },
+      {
+        "name": "flags",
+        "type": "DWORD"
+      },
+      {
+        "name": "params",
+        "type": "DISPPARAMS"
+      },
+      {
+        "name": "result",
+        "type": "DWORD"
+      },
+      {
+        "name": "excep",
+        "type": "DWORD"
+      },
+      {
+        "name": "argErr",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1628,
+    "name": "IDirectAnimationDAView_DirectSlot007",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2723609750
+  },
+  {
+    "id": 1629,
+    "name": "IDirectAnimationDAView_DirectSlot008",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2908163559
+  },
+  {
+    "id": 1630,
+    "name": "IDirectAnimationDAView_DirectSlot009",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2891385940
+  },
+  {
+    "id": 1631,
+    "name": "IDirectAnimationDAView_DirectSlot010",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2673129798
+  },
+  {
+    "id": 1632,
+    "name": "IDirectAnimationDAView_DirectSlot011",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2689907417
+  },
+  {
+    "id": 1633,
+    "name": "IDirectAnimationDAView_DirectSlot012",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 2639574560
+  },
+  {
+    "id": 1634,
+    "name": "IDirectAnimationDAView_DirectSlot013",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2656352179
+  },
+  {
+    "id": 1635,
+    "name": "IDirectAnimationDAView_DirectSlot014",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2740240274
+  },
+  {
+    "id": 1636,
+    "name": "IDirectAnimationDAView_DirectSlot015",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 2757017893
+  },
+  {
+    "id": 1637,
+    "name": "IDirectAnimationDAView_DirectSlot016",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2706685036
+  },
+  {
+    "id": 1638,
+    "name": "IDirectAnimationDAView_DirectSlot017",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 2723462655
+  },
+  {
+    "id": 1639,
+    "name": "IDirectAnimationDAView_DirectSlot018",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2807350750
+  },
+  {
+    "id": 1640,
+    "name": "IDirectAnimationDAView_DirectSlot019",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2824128369
+  },
+  {
+    "id": 1641,
+    "name": "IDirectAnimationDAView_DirectSlot020",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 961665565
+  },
+  {
+    "id": 1642,
+    "name": "IDirectAnimationDAView_DirectSlot021",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 944887946
+  },
+  {
+    "id": 1643,
+    "name": "IDirectAnimationDAStatics_QueryInterface",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2607791209,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "riid",
+        "type": "DWORD"
+      },
+      {
+        "name": "ppv",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1644,
+    "name": "IDirectAnimationDAStatics_AddRef",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1971740442,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1645,
+    "name": "IDirectAnimationDAStatics_Release",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 892484151,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1646,
+    "name": "IDirectAnimationDAStatics_GetTypeInfoCount",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3400608841,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "pctinfo",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1647,
+    "name": "IDirectAnimationDAStatics_GetTypeInfo",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1343976194,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "iTInfo",
+        "type": "UINT"
+      },
+      {
+        "name": "lcid",
+        "type": "DWORD"
+      },
+      {
+        "name": "ppTInfo",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1648,
+    "name": "IDirectAnimationDAStatics_GetIDsOfNames",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 3929333159,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "riid",
+        "type": "DWORD"
+      },
+      {
+        "name": "names",
+        "type": "LPOLESTRARRAY"
+      },
+      {
+        "name": "cNames",
+        "type": "UINT"
+      },
+      {
+        "name": "lcid",
+        "type": "DWORD"
+      },
+      {
+        "name": "dispids",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1649,
+    "name": "IDirectAnimationDAStatics_Invoke",
+    "nargs": 9,
+    "convention": "stdcall",
+    "hash": 863614302,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "dispid",
+        "type": "INT"
+      },
+      {
+        "name": "riid",
+        "type": "DWORD"
+      },
+      {
+        "name": "lcid",
+        "type": "DWORD"
+      },
+      {
+        "name": "flags",
+        "type": "DWORD"
+      },
+      {
+        "name": "params",
+        "type": "DISPPARAMS"
+      },
+      {
+        "name": "result",
+        "type": "DWORD"
+      },
+      {
+        "name": "excep",
+        "type": "DWORD"
+      },
+      {
+        "name": "argErr",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 1650,
+    "name": "IDirectAnimationDAStatics_DirectSlot007",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 413237724
+  },
+  {
+    "id": 1651,
+    "name": "IDirectAnimationDAStatics_DirectSlot008",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 530681057
+  },
+  {
+    "id": 1652,
+    "name": "IDirectAnimationDAStatics_DirectSlot009",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 513903438
+  },
+  {
+    "id": 1653,
+    "name": "IDirectAnimationDAStatics_DirectSlot010",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2443079360
+  },
+  {
+    "id": 1654,
+    "name": "IDirectAnimationDAStatics_DirectSlot011",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2459856979
+  },
+  {
+    "id": 1655,
+    "name": "IDirectAnimationDAStatics_DirectSlot012",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2476634598
+  },
+  {
+    "id": 1656,
+    "name": "IDirectAnimationDAStatics_DirectSlot013",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2493412217
+  },
+  {
+    "id": 1657,
+    "name": "IDirectAnimationDAStatics_DirectSlot014",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2510189836
+  },
+  {
+    "id": 1658,
+    "name": "IDirectAnimationDAStatics_DirectSlot015",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2526967455
+  },
+  {
+    "id": 1659,
+    "name": "IDirectAnimationDAStatics_DirectSlot016",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2543745074
+  },
+  {
+    "id": 1660,
+    "name": "IDirectAnimationDAStatics_DirectSlot017",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2560522693
+  },
+  {
+    "id": 1661,
+    "name": "IDirectAnimationDAStatics_DirectSlot018",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2577300312
+  },
+  {
+    "id": 1662,
+    "name": "IDirectAnimationDAStatics_DirectSlot019",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2594077931
+  },
+  {
+    "id": 1663,
+    "name": "IDirectAnimationDAStatics_DirectSlot020",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 598085723
+  },
+  {
+    "id": 1664,
+    "name": "IDirectAnimationDAStatics_DirectSlot021",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 581308104
+  },
+  {
+    "id": 1665,
+    "name": "IDirectAnimationDAStatics_DirectSlot022",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 631640961
+  },
+  {
+    "id": 1666,
+    "name": "IDirectAnimationDAStatics_DirectSlot023",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 614863342
+  },
+  {
+    "id": 1667,
+    "name": "IDirectAnimationDAStatics_DirectSlot024",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 665196199
+  },
+  {
+    "id": 1668,
+    "name": "IDirectAnimationDAStatics_DirectSlot025",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 648418580
+  },
+  {
+    "id": 1669,
+    "name": "IDirectAnimationDAStatics_DirectSlot026",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 698751437
+  },
+  {
+    "id": 1670,
+    "name": "IDirectAnimationDAStatics_DirectSlot027",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 681973818
+  },
+  {
+    "id": 1671,
+    "name": "IDirectAnimationDAStatics_DirectSlot028",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 463864771
+  },
+  {
+    "id": 1672,
+    "name": "IDirectAnimationDAStatics_DirectSlot029",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 447087152
+  },
+  {
+    "id": 1673,
+    "name": "IDirectAnimationDAStatics_DirectSlot030",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 497272914
+  },
+  {
+    "id": 1674,
+    "name": "IDirectAnimationDAStatics_DirectSlot031",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 514050533
+  },
+  {
+    "id": 1675,
+    "name": "IDirectAnimationDAStatics_DirectSlot032",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 463717676
+  },
+  {
+    "id": 1676,
+    "name": "IDirectAnimationDAStatics_DirectSlot033",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 480495295
+  },
+  {
+    "id": 1677,
+    "name": "IDirectAnimationDAStatics_DirectSlot034",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 430162438
+  },
+  {
+    "id": 1678,
+    "name": "IDirectAnimationDAStatics_DirectSlot035",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 446940057
+  },
+  {
+    "id": 1679,
+    "name": "IDirectAnimationDAStatics_DirectSlot036",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 396607200
+  },
+  {
+    "id": 1680,
+    "name": "IDirectAnimationDAStatics_DirectSlot037",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 413384819
+  },
+  {
+    "id": 1681,
+    "name": "IDirectAnimationDAStatics_DirectSlot038",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 631493866
+  },
+  {
+    "id": 1682,
+    "name": "IDirectAnimationDAStatics_DirectSlot039",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 648271485
+  },
+  {
+    "id": 1683,
+    "name": "IDirectAnimationDAStatics_DirectSlot040",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2947246573
+  },
+  {
+    "id": 1684,
+    "name": "IDirectAnimationDAStatics_DirectSlot041",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2930468954
+  },
+  {
+    "id": 1685,
+    "name": "IDirectAnimationDAStatics_DirectSlot042",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2913691335
+  },
+  {
+    "id": 1686,
+    "name": "IDirectAnimationDAStatics_DirectSlot043",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2896913716
+  },
+  {
+    "id": 1687,
+    "name": "IDirectAnimationDAStatics_DirectSlot044",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2880136097
+  },
+  {
+    "id": 1688,
+    "name": "IDirectAnimationDAStatics_DirectSlot045",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2863358478
+  },
+  {
+    "id": 1689,
+    "name": "IDirectAnimationDAStatics_DirectSlot046",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2846580859
+  },
+  {
+    "id": 1690,
+    "name": "IDirectAnimationDAStatics_DirectSlot047",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2829803240
+  },
+  {
+    "id": 1691,
+    "name": "IDirectAnimationDAStatics_DirectSlot048",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2813025621
+  },
+  {
+    "id": 1692,
+    "name": "IDirectAnimationDAStatics_DirectSlot049",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2796248002
+  },
+  {
+    "id": 1693,
+    "name": "IDirectAnimationDAStatics_DirectSlot050",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 698898532
+  },
+  {
+    "id": 1694,
+    "name": "IDirectAnimationDAStatics_DirectSlot051",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 715676151
+  },
+  {
+    "id": 1695,
+    "name": "IDirectAnimationDAStatics_DirectSlot052",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 732453770
+  },
+  {
+    "id": 1696,
+    "name": "IDirectAnimationDAStatics_DirectSlot053",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 749231389
+  },
+  {
+    "id": 1697,
+    "name": "IDirectAnimationDAStatics_DirectSlot054",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 631788056
+  },
+  {
+    "id": 1698,
+    "name": "IDirectAnimationDAStatics_DirectSlot055",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 648565675
+  },
+  {
+    "id": 1699,
+    "name": "IDirectAnimationDAStatics_DirectSlot056",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 665343294
+  },
+  {
+    "id": 1700,
+    "name": "IDirectAnimationDAStatics_DirectSlot057",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 682120913
+  },
+  {
+    "id": 1701,
+    "name": "IDirectAnimationDAStatics_DirectSlot058",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 564677580
+  },
+  {
+    "id": 1702,
+    "name": "IDirectAnimationDAStatics_DirectSlot059",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 581455199
+  },
+  {
+    "id": 1703,
+    "name": "IDirectAnimationDAStatics_DirectSlot060",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2611988383
+  },
+  {
+    "id": 1704,
+    "name": "IDirectAnimationDAStatics_DirectSlot061",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2595210764
+  },
+  {
+    "id": 1705,
+    "name": "IDirectAnimationDAStatics_DirectSlot062",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2645543621
+  },
+  {
+    "id": 1706,
+    "name": "IDirectAnimationDAStatics_DirectSlot063",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2628766002
+  },
+  {
+    "id": 1707,
+    "name": "IDirectAnimationDAStatics_DirectSlot064",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2544877907
+  },
+  {
+    "id": 1708,
+    "name": "IDirectAnimationDAStatics_DirectSlot065",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2528100288
+  },
+  {
+    "id": 1709,
+    "name": "IDirectAnimationDAStatics_DirectSlot066",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2578433145
+  },
+  {
+    "id": 1710,
+    "name": "IDirectAnimationDAStatics_DirectSlot067",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2561655526
+  },
+  {
+    "id": 1711,
+    "name": "IDirectAnimationDAStatics_DirectSlot068",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2746209335
+  },
+  {
+    "id": 1712,
+    "name": "IDirectAnimationDAStatics_DirectSlot069",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2729431716
+  },
+  {
+    "id": 1713,
+    "name": "IDirectAnimationDAStatics_DirectSlot070",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2511175574
+  },
+  {
+    "id": 1714,
+    "name": "IDirectAnimationDAStatics_DirectSlot071",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2527953193
+  },
+  {
+    "id": 1715,
+    "name": "IDirectAnimationDAStatics_DirectSlot072",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2477620336
+  },
+  {
+    "id": 1716,
+    "name": "IDirectAnimationDAStatics_DirectSlot073",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2494397955
+  },
+  {
+    "id": 1717,
+    "name": "IDirectAnimationDAStatics_DirectSlot074",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2578286050
+  },
+  {
+    "id": 1718,
+    "name": "IDirectAnimationDAStatics_DirectSlot075",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2595063669
+  },
+  {
+    "id": 1719,
+    "name": "IDirectAnimationDAStatics_DirectSlot076",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2544730812
+  },
+  {
+    "id": 1720,
+    "name": "IDirectAnimationDAStatics_DirectSlot077",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2561508431
+  },
+  {
+    "id": 1721,
+    "name": "IDirectAnimationDAStatics_DirectSlot078",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2645396526
+  },
+  {
+    "id": 1722,
+    "name": "IDirectAnimationDAStatics_DirectSlot079",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2662174145
+  },
+  {
+    "id": 1723,
+    "name": "IDirectAnimationDAStatics_DirectSlot080",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 666181937
+  },
+  {
+    "id": 1724,
+    "name": "IDirectAnimationDAStatics_DirectSlot081",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 649404318
+  },
+  {
+    "id": 1725,
+    "name": "IDirectAnimationDAStatics_DirectSlot082",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 632626699
+  },
+  {
+    "id": 1726,
+    "name": "IDirectAnimationDAStatics_DirectSlot083",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 615849080
+  },
+  {
+    "id": 1727,
+    "name": "IDirectAnimationDAStatics_DirectSlot084",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 733292413
+  },
+  {
+    "id": 1728,
+    "name": "IDirectAnimationDAStatics_DirectSlot085",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 716514794
+  },
+  {
+    "id": 1729,
+    "name": "IDirectAnimationDAStatics_DirectSlot086",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 699737175
+  },
+  {
+    "id": 1730,
+    "name": "IDirectAnimationDAStatics_DirectSlot087",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 682959556
+  },
+  {
+    "id": 1731,
+    "name": "IDirectAnimationDAStatics_DirectSlot088",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 531960985
+  },
+  {
+    "id": 1732,
+    "name": "IDirectAnimationDAStatics_DirectSlot089",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 515183366
+  },
+  {
+    "id": 1733,
+    "name": "IDirectAnimationDAStatics_DirectSlot090",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 565369128
+  },
+  {
+    "id": 1734,
+    "name": "IDirectAnimationDAStatics_DirectSlot091",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 582146747
+  },
+  {
+    "id": 1735,
+    "name": "IDirectAnimationDAStatics_DirectSlot092",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 598924366
+  },
+  {
+    "id": 1736,
+    "name": "IDirectAnimationDAStatics_DirectSlot093",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 615701985
+  },
+  {
+    "id": 1737,
+    "name": "IDirectAnimationDAStatics_DirectSlot094",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 632479604
+  },
+  {
+    "id": 1738,
+    "name": "IDirectAnimationDAStatics_DirectSlot095",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 649257223
+  },
+  {
+    "id": 1739,
+    "name": "IDirectAnimationDAStatics_DirectSlot096",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 666034842
+  },
+  {
+    "id": 1740,
+    "name": "IDirectAnimationDAStatics_DirectSlot097",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 682812461
+  },
+  {
+    "id": 1741,
+    "name": "IDirectAnimationDAStatics_DirectSlot098",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 431148176
+  },
+  {
+    "id": 1742,
+    "name": "IDirectAnimationDAStatics_DirectSlot099",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 447925795
+  },
+  {
+    "id": 1743,
+    "name": "IDirectAnimationDAStatics_DirectSlot100",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 962147550
+  },
+  {
+    "id": 1744,
+    "name": "IDirectAnimationDAStatics_DirectSlot101",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 978925169
+  },
+  {
+    "id": 1745,
+    "name": "IDirectAnimationDAStatics_DirectSlot102",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 928592312
+  },
+  {
+    "id": 1746,
+    "name": "IDirectAnimationDAStatics_DirectSlot103",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 945369931
+  },
+  {
+    "id": 1747,
+    "name": "IDirectAnimationDAStatics_DirectSlot104",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1029258026
+  },
+  {
+    "id": 1748,
+    "name": "IDirectAnimationDAStatics_DirectSlot105",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1046035645
+  },
+  {
+    "id": 1749,
+    "name": "IDirectAnimationDAStatics_DirectSlot106",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 995702788
+  },
+  {
+    "id": 1750,
+    "name": "IDirectAnimationDAStatics_DirectSlot107",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1012480407
+  },
+  {
+    "id": 1751,
+    "name": "IDirectAnimationDAStatics_DirectSlot108",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 827926598
+  },
+  {
+    "id": 1752,
+    "name": "IDirectAnimationDAStatics_DirectSlot109",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 844704217
+  },
+  {
+    "id": 1753,
+    "name": "IDirectAnimationDAStatics_DirectSlot110",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1062960359
+  },
+  {
+    "id": 1754,
+    "name": "IDirectAnimationDAStatics_DirectSlot111",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1046182740
+  },
+  {
+    "id": 1755,
+    "name": "IDirectAnimationDAStatics_DirectSlot112",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1096515597
+  },
+  {
+    "id": 1756,
+    "name": "IDirectAnimationDAStatics_DirectSlot113",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1079737978
+  },
+  {
+    "id": 1757,
+    "name": "IDirectAnimationDAStatics_DirectSlot114",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 995849883
+  },
+  {
+    "id": 1758,
+    "name": "IDirectAnimationDAStatics_DirectSlot115",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 979072264
+  },
+  {
+    "id": 1759,
+    "name": "IDirectAnimationDAStatics_DirectSlot116",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1029405121
+  },
+  {
+    "id": 1760,
+    "name": "IDirectAnimationDAStatics_DirectSlot117",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1012627502
+  },
+  {
+    "id": 1761,
+    "name": "IDirectAnimationDAStatics_DirectSlot118",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 928739407
+  },
+  {
+    "id": 1762,
+    "name": "IDirectAnimationDAStatics_DirectSlot119",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 911961788
+  },
+  {
+    "id": 1763,
+    "name": "IDirectAnimationDAStatics_DirectSlot120",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2907953996
+  },
+  {
+    "id": 1764,
+    "name": "IDirectAnimationDAStatics_DirectSlot121",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2924731615
+  },
+  {
+    "id": 1765,
+    "name": "IDirectAnimationDAStatics_DirectSlot122",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2941509234
+  },
+  {
+    "id": 1766,
+    "name": "IDirectAnimationDAStatics_DirectSlot123",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2958286853
+  },
+  {
+    "id": 1767,
+    "name": "IDirectAnimationDAStatics_DirectSlot124",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2840843520
+  },
+  {
+    "id": 1768,
+    "name": "IDirectAnimationDAStatics_DirectSlot125",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2857621139
+  },
+  {
+    "id": 1769,
+    "name": "IDirectAnimationDAStatics_DirectSlot126",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2874398758
+  },
+  {
+    "id": 1770,
+    "name": "IDirectAnimationDAStatics_DirectSlot127",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2891176377
+  },
+  {
+    "id": 1771,
+    "name": "IDirectAnimationDAStatics_DirectSlot128",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3042174948
+  },
+  {
+    "id": 1772,
+    "name": "IDirectAnimationDAStatics_DirectSlot129",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3058952567
+  },
+  {
+    "id": 1773,
+    "name": "IDirectAnimationDAStatics_DirectSlot130",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 861334741
+  },
+  {
+    "id": 1774,
+    "name": "IDirectAnimationDAStatics_DirectSlot131",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 844557122
+  },
+  {
+    "id": 1775,
+    "name": "IDirectAnimationDAStatics_DirectSlot132",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 827779503
+  },
+  {
+    "id": 1776,
+    "name": "IDirectAnimationDAStatics_DirectSlot133",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 811001884
+  },
+  {
+    "id": 1777,
+    "name": "IDirectAnimationDAStatics_DirectSlot134",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 794224265
+  },
+  {
+    "id": 1778,
+    "name": "IDirectAnimationDAStatics_DirectSlot135",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 777446646
+  },
+  {
+    "id": 1779,
+    "name": "IDirectAnimationDAStatics_DirectSlot136",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 760669027
+  },
+  {
+    "id": 1780,
+    "name": "IDirectAnimationDAStatics_DirectSlot137",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 743891408
+  },
+  {
+    "id": 1781,
+    "name": "IDirectAnimationDAStatics_DirectSlot138",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 995555693
+  },
+  {
+    "id": 1782,
+    "name": "IDirectAnimationDAStatics_DirectSlot139",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 978778074
+  },
+  {
+    "id": 1783,
+    "name": "IDirectAnimationDAStatics_DirectSlot140",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3243212186
+  },
+  {
+    "id": 1784,
+    "name": "IDirectAnimationDAStatics_DirectSlot141",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3259989805
+  },
+  {
+    "id": 1785,
+    "name": "IDirectAnimationDAStatics_DirectSlot142",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3209656948
+  },
+  {
+    "id": 1786,
+    "name": "IDirectAnimationDAStatics_DirectSlot143",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3226434567
+  },
+  {
+    "id": 1787,
+    "name": "IDirectAnimationDAStatics_DirectSlot144",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3176101710
+  },
+  {
+    "id": 1788,
+    "name": "IDirectAnimationDAStatics_DirectSlot145",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3192879329
+  },
+  {
+    "id": 1789,
+    "name": "IDirectAnimationDAStatics_DirectSlot146",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3142546472
+  },
+  {
+    "id": 1790,
+    "name": "IDirectAnimationDAStatics_DirectSlot147",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3159324091
+  },
+  {
+    "id": 1791,
+    "name": "IDirectAnimationDAStatics_DirectSlot148",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3108991234
+  },
+  {
+    "id": 1792,
+    "name": "IDirectAnimationDAStatics_DirectSlot149",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3125768853
+  },
+  {
+    "id": 1793,
+    "name": "IDirectAnimationDAStatics_DirectSlot150",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2807141187
+  },
+  {
+    "id": 1794,
+    "name": "IDirectAnimationDAStatics_DirectSlot151",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2790363568
+  },
+  {
+    "id": 1795,
+    "name": "IDirectAnimationDAStatics_DirectSlot152",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2840696425
+  },
+  {
+    "id": 1796,
+    "name": "IDirectAnimationDAStatics_DirectSlot153",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2823918806
+  },
+  {
+    "id": 1797,
+    "name": "IDirectAnimationDAStatics_DirectSlot154",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2874251663
+  },
+  {
+    "id": 1798,
+    "name": "IDirectAnimationDAStatics_DirectSlot155",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2857474044
+  },
+  {
+    "id": 1799,
+    "name": "IDirectAnimationDAStatics_DirectSlot156",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2907806901
+  },
+  {
+    "id": 1800,
+    "name": "IDirectAnimationDAStatics_DirectSlot157",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2891029282
+  },
+  {
+    "id": 1801,
+    "name": "IDirectAnimationDAStatics_DirectSlot158",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2941362139
+  },
+  {
+    "id": 1802,
+    "name": "IDirectAnimationDAStatics_DirectSlot159",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2924584520
+  },
+  {
+    "id": 1803,
+    "name": "IDirectAnimationDAStatics_DirectSlot160",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 894051336
+  },
+  {
+    "id": 1804,
+    "name": "IDirectAnimationDAStatics_DirectSlot161",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 910828955
+  },
+  {
+    "id": 1805,
+    "name": "IDirectAnimationDAStatics_DirectSlot162",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 927606574
+  },
+  {
+    "id": 1806,
+    "name": "IDirectAnimationDAStatics_DirectSlot163",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 944384193
+  },
+  {
+    "id": 1807,
+    "name": "IDirectAnimationDAStatics_DirectSlot164",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 961161812
+  },
+  {
+    "id": 1808,
+    "name": "IDirectAnimationDAStatics_DirectSlot165",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 977939431
+  },
+  {
+    "id": 1809,
+    "name": "IDirectAnimationDAStatics_DirectSlot166",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 994717050
+  },
+  {
+    "id": 1810,
+    "name": "IDirectAnimationDAStatics_DirectSlot167",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1011494669
+  },
+  {
+    "id": 1811,
+    "name": "IDirectAnimationDAStatics_DirectSlot168",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 759830384
+  },
+  {
+    "id": 1812,
+    "name": "IDirectAnimationDAStatics_DirectSlot169",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 776608003
+  },
+  {
+    "id": 1813,
+    "name": "IDirectAnimationDAStatics_DirectSlot170",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 994864145
+  },
+  {
+    "id": 1814,
+    "name": "IDirectAnimationDAStatics_DirectSlot171",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 978086526
+  },
+  {
+    "id": 1815,
+    "name": "IDirectAnimationDAStatics_DirectSlot172",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 961308907
+  },
+  {
+    "id": 1816,
+    "name": "IDirectAnimationDAStatics_DirectSlot173",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 944531288
+  },
+  {
+    "id": 1817,
+    "name": "IDirectAnimationDAStatics_DirectSlot174",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1061974621
+  },
+  {
+    "id": 1818,
+    "name": "IDirectAnimationDAStatics_DirectSlot175",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1045197002
+  },
+  {
+    "id": 1819,
+    "name": "IDirectAnimationDAStatics_DirectSlot176",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1028419383
+  },
+  {
+    "id": 1820,
+    "name": "IDirectAnimationDAStatics_DirectSlot177",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1011641764
+  },
+  {
+    "id": 1821,
+    "name": "IDirectAnimationDAStatics_DirectSlot178",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 860643193
+  },
+  {
+    "id": 1822,
+    "name": "IDirectAnimationDAStatics_DirectSlot179",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 843865574
+  },
+  {
+    "id": 1823,
+    "name": "IDirectAnimationDAStatics_DirectSlot180",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 692425718
+  },
+  {
+    "id": 1824,
+    "name": "IDirectAnimationDAStatics_DirectSlot181",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 709203337
+  },
+  {
+    "id": 1825,
+    "name": "IDirectAnimationDAStatics_DirectSlot182",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 658870480
+  },
+  {
+    "id": 1826,
+    "name": "IDirectAnimationDAStatics_DirectSlot183",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 675648099
+  },
+  {
+    "id": 1827,
+    "name": "IDirectAnimationDAStatics_DirectSlot184",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 759536194
+  },
+  {
+    "id": 1828,
+    "name": "IDirectAnimationDAStatics_DirectSlot185",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 776313813
+  },
+  {
+    "id": 1829,
+    "name": "IDirectAnimationDAStatics_DirectSlot186",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 725980956
+  },
+  {
+    "id": 1830,
+    "name": "IDirectAnimationDAStatics_DirectSlot187",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 742758575
+  },
+  {
+    "id": 1831,
+    "name": "IDirectAnimationDAStatics_DirectSlot188",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 826646670
+  },
+  {
+    "id": 1832,
+    "name": "IDirectAnimationDAStatics_DirectSlot189",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 843424289
+  },
+  {
+    "id": 1833,
+    "name": "IDirectAnimationDAStatics_DirectSlot190",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 793238527
+  },
+  {
+    "id": 1834,
+    "name": "IDirectAnimationDAStatics_DirectSlot191",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 776460908
+  },
+  {
+    "id": 1835,
+    "name": "IDirectAnimationDAStatics_DirectSlot192",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 826793765
+  },
+  {
+    "id": 1836,
+    "name": "IDirectAnimationDAStatics_DirectSlot193",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 810016146
+  },
+  {
+    "id": 1837,
+    "name": "IDirectAnimationDAStatics_DirectSlot194",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 726128051
+  },
+  {
+    "id": 1838,
+    "name": "IDirectAnimationDAStatics_DirectSlot195",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 709350432
+  },
+  {
+    "id": 1839,
+    "name": "IDirectAnimationDAStatics_DirectSlot196",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 759683289
+  },
+  {
+    "id": 1840,
+    "name": "IDirectAnimationDAStatics_DirectSlot197",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 742905670
+  },
+  {
+    "id": 1841,
+    "name": "IDirectAnimationDAStatics_DirectSlot198",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 927459479
+  },
+  {
+    "id": 1842,
+    "name": "IDirectAnimationDAStatics_DirectSlot199",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 910681860
+  },
+  {
+    "id": 1843,
+    "name": "IDirectAnimationDAStatics_DirectSlot200",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3112475187
+  },
+  {
+    "id": 1844,
+    "name": "IDirectAnimationDAStatics_DirectSlot201",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3095697568
+  },
+  {
+    "id": 1845,
+    "name": "IDirectAnimationDAStatics_DirectSlot202",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3146030425
+  },
+  {
+    "id": 1846,
+    "name": "IDirectAnimationDAStatics_DirectSlot203",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3129252806
+  },
+  {
+    "id": 1847,
+    "name": "IDirectAnimationDAStatics_DirectSlot204",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3179585663
+  },
+  {
+    "id": 1848,
+    "name": "IDirectAnimationDAStatics_DirectSlot205",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3162808044
+  },
+  {
+    "id": 1849,
+    "name": "IDirectAnimationDAStatics_DirectSlot206",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3213140901
+  },
+  {
+    "id": 1850,
+    "name": "IDirectAnimationDAStatics_DirectSlot207",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3196363282
+  },
+  {
+    "id": 1851,
+    "name": "IDirectAnimationDAStatics_DirectSlot208",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3246696139
+  },
+  {
+    "id": 1852,
+    "name": "IDirectAnimationDAStatics_DirectSlot209",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3229918520
+  },
+  {
+    "id": 1853,
+    "name": "IDirectAnimationDAStatics_DirectSlot210",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1401010954
+  },
+  {
+    "id": 1854,
+    "name": "IDirectAnimationDAStatics_DirectSlot211",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1417788573
+  },
+  {
+    "id": 1855,
+    "name": "IDirectAnimationDAStatics_DirectSlot212",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1367455716
+  },
+  {
+    "id": 1856,
+    "name": "IDirectAnimationDAStatics_DirectSlot213",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1384233335
+  },
+  {
+    "id": 1857,
+    "name": "IDirectAnimationDAStatics_DirectSlot214",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1333900478
+  },
+  {
+    "id": 1858,
+    "name": "IDirectAnimationDAStatics_DirectSlot215",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1350678097
+  },
+  {
+    "id": 1859,
+    "name": "IDirectAnimationDAStatics_DirectSlot216",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1300345240
+  },
+  {
+    "id": 1860,
+    "name": "IDirectAnimationDAStatics_DirectSlot217",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1317122859
+  },
+  {
+    "id": 1861,
+    "name": "IDirectAnimationDAStatics_DirectSlot218",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1266790002
+  },
+  {
+    "id": 1862,
+    "name": "IDirectAnimationDAStatics_DirectSlot219",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1283567621
+  },
+  {
+    "id": 1863,
+    "name": "IDirectAnimationDAStatics_DirectSlot220",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1300198145
+  },
+  {
+    "id": 1864,
+    "name": "IDirectAnimationDAStatics_DirectSlot221",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1283420526
+  },
+  {
+    "id": 1865,
+    "name": "IDirectAnimationDAStatics_DirectSlot222",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1266642907
+  },
+  {
+    "id": 1866,
+    "name": "IDirectAnimationDAStatics_DirectSlot223",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1249865288
+  },
+  {
+    "id": 1867,
+    "name": "IDirectAnimationDAStatics_DirectSlot224",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1367308621
+  },
+  {
+    "id": 1868,
+    "name": "IDirectAnimationDAStatics_DirectSlot225",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1350531002
+  },
+  {
+    "id": 1869,
+    "name": "IDirectAnimationDAStatics_DirectSlot226",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1333753383
+  },
+  {
+    "id": 1870,
+    "name": "IDirectAnimationDAStatics_DirectSlot227",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1316975764
+  },
+  {
+    "id": 1871,
+    "name": "IDirectAnimationDAStatics_DirectSlot228",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1165977193
+  },
+  {
+    "id": 1872,
+    "name": "IDirectAnimationDAStatics_DirectSlot229",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1149199574
+  },
+  {
+    "id": 1873,
+    "name": "IDirectAnimationDAStatics_DirectSlot230",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1199385336
+  },
+  {
+    "id": 1874,
+    "name": "IDirectAnimationDAStatics_DirectSlot231",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1216162955
+  },
+  {
+    "id": 1875,
+    "name": "IDirectAnimationDAStatics_DirectSlot232",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1232940574
+  },
+  {
+    "id": 1876,
+    "name": "IDirectAnimationDAStatics_DirectSlot233",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1249718193
+  },
+  {
+    "id": 1877,
+    "name": "IDirectAnimationDAStatics_DirectSlot234",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1266495812
+  },
+  {
+    "id": 1878,
+    "name": "IDirectAnimationDAStatics_DirectSlot235",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1283273431
+  },
+  {
+    "id": 1879,
+    "name": "IDirectAnimationDAStatics_DirectSlot236",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1300051050
+  },
+  {
+    "id": 1880,
+    "name": "IDirectAnimationDAStatics_DirectSlot237",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1316828669
+  },
+  {
+    "id": 1881,
+    "name": "IDirectAnimationDAStatics_DirectSlot238",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1065164384
+  },
+  {
+    "id": 1882,
+    "name": "IDirectAnimationDAStatics_DirectSlot239",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1081942003
+  },
+  {
+    "id": 1883,
+    "name": "IDirectAnimationDAStatics_DirectSlot240",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1368294359
+  },
+  {
+    "id": 1884,
+    "name": "IDirectAnimationDAStatics_DirectSlot241",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1351516740
+  },
+  {
+    "id": 1885,
+    "name": "IDirectAnimationDAStatics_DirectSlot242",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1401849597
+  },
+  {
+    "id": 1886,
+    "name": "IDirectAnimationDAStatics_DirectSlot243",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1385071978
+  },
+  {
+    "id": 1887,
+    "name": "IDirectAnimationDAStatics_DirectSlot244",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1301183883
+  },
+  {
+    "id": 1888,
+    "name": "IDirectAnimationDAStatics_DirectSlot245",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1284406264
+  },
+  {
+    "id": 1889,
+    "name": "IDirectAnimationDAStatics_DirectSlot246",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1334739121
+  },
+  {
+    "id": 1890,
+    "name": "IDirectAnimationDAStatics_DirectSlot247",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1317961502
+  },
+  {
+    "id": 1891,
+    "name": "IDirectAnimationDAStatics_DirectSlot248",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1234073407
+  },
+  {
+    "id": 1892,
+    "name": "IDirectAnimationDAStatics_DirectSlot249",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1217295788
+  },
+  {
+    "id": 1893,
+    "name": "IDirectAnimationDAStatics_DirectSlot250",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1267481550
+  },
+  {
+    "id": 1894,
+    "name": "IDirectAnimationDAStatics_DirectSlot251",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1284259169
+  },
+  {
+    "id": 1895,
+    "name": "IDirectAnimationDAStatics_DirectSlot252",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 1233926312
+  },
+  {
+    "id": 1896,
+    "name": "IDirectAnimationDAStatics_DirectSlot253",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1250703931
+  },
+  {
+    "id": 1897,
+    "name": "IDirectAnimationDAStatics_DirectSlot254",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1334592026
+  },
+  {
+    "id": 1898,
+    "name": "IDirectAnimationDAStatics_DirectSlot255",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1351369645
+  },
+  {
+    "id": 1899,
+    "name": "IDirectAnimationDAStatics_DirectSlot256",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1301036788
+  },
+  {
+    "id": 1900,
+    "name": "IDirectAnimationDAStatics_DirectSlot257",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1317814407
+  },
+  {
+    "id": 1901,
+    "name": "IDirectAnimationDAStatics_DirectSlot258",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1133260598
+  },
+  {
+    "id": 1902,
+    "name": "IDirectAnimationDAStatics_DirectSlot259",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1150038217
+  },
+  {
+    "id": 1903,
+    "name": "IDirectAnimationDAStatics_DirectSlot260",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3314100805
+  },
+  {
+    "id": 1904,
+    "name": "IDirectAnimationDAStatics_DirectSlot261",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3297323186
+  },
+  {
+    "id": 1905,
+    "name": "IDirectAnimationDAStatics_DirectSlot262",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3280545567
+  },
+  {
+    "id": 1906,
+    "name": "IDirectAnimationDAStatics_DirectSlot263",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3263767948
+  },
+  {
+    "id": 1907,
+    "name": "IDirectAnimationDAStatics_DirectSlot264",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3246990329
+  },
+  {
+    "id": 1908,
+    "name": "IDirectAnimationDAStatics_DirectSlot265",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3230212710
+  },
+  {
+    "id": 1909,
+    "name": "IDirectAnimationDAStatics_DirectSlot266",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3213435091
+  },
+  {
+    "id": 1910,
+    "name": "IDirectAnimationDAStatics_DirectSlot267",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3196657472
+  },
+  {
+    "id": 1911,
+    "name": "IDirectAnimationDAStatics_DirectSlot268",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3448321757
+  },
+  {
+    "id": 1912,
+    "name": "IDirectAnimationDAStatics_DirectSlot269",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3431544138
+  },
+  {
+    "id": 1913,
+    "name": "IDirectAnimationDAStatics_DirectSlot270",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3213287996
+  },
+  {
+    "id": 1914,
+    "name": "IDirectAnimationDAStatics_DirectSlot271",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3230065615
+  },
+  {
+    "id": 1915,
+    "name": "IDirectAnimationDAStatics_DirectSlot272",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3246843234
+  },
+  {
+    "id": 1916,
+    "name": "IDirectAnimationDAStatics_DirectSlot273",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3263620853
+  },
+  {
+    "id": 1917,
+    "name": "IDirectAnimationDAStatics_DirectSlot274",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3146177520
+  },
+  {
+    "id": 1918,
+    "name": "IDirectAnimationDAStatics_DirectSlot275",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3162955139
+  },
+  {
+    "id": 1919,
+    "name": "IDirectAnimationDAStatics_DirectSlot276",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3179732758
+  },
+  {
+    "id": 1920,
+    "name": "IDirectAnimationDAStatics_DirectSlot277",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3196510377
+  },
+  {
+    "id": 1921,
+    "name": "IDirectAnimationDAStatics_DirectSlot278",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3347508948
+  },
+  {
+    "id": 1922,
+    "name": "IDirectAnimationDAStatics_DirectSlot279",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3364286567
+  },
+  {
+    "id": 1923,
+    "name": "IDirectAnimationDAStatics_DirectSlot280",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1232101931
+  },
+  {
+    "id": 1924,
+    "name": "IDirectAnimationDAStatics_DirectSlot281",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1215324312
+  },
+  {
+    "id": 1925,
+    "name": "IDirectAnimationDAStatics_DirectSlot282",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1265657169
+  },
+  {
+    "id": 1926,
+    "name": "IDirectAnimationDAStatics_DirectSlot283",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1248879550
+  },
+  {
+    "id": 1927,
+    "name": "IDirectAnimationDAStatics_DirectSlot284",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1299212407
+  },
+  {
+    "id": 1928,
+    "name": "IDirectAnimationDAStatics_DirectSlot285",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1282434788
+  },
+  {
+    "id": 1929,
+    "name": "IDirectAnimationDAStatics_DirectSlot286",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1332767645
+  },
+  {
+    "id": 1930,
+    "name": "IDirectAnimationDAStatics_DirectSlot287",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1315990026
+  },
+  {
+    "id": 1931,
+    "name": "IDirectAnimationDAStatics_DirectSlot288",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1097880979
+  },
+  {
+    "id": 1932,
+    "name": "IDirectAnimationDAStatics_DirectSlot289",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1081103360
+  },
+  {
+    "id": 1933,
+    "name": "IDirectAnimationDAStatics_DirectSlot290",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1131289122
+  },
+  {
+    "id": 1934,
+    "name": "IDirectAnimationDAStatics_DirectSlot291",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1148066741
+  },
+  {
+    "id": 1935,
+    "name": "IDirectAnimationDAStatics_DirectSlot292",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1097733884
+  },
+  {
+    "id": 1936,
+    "name": "IDirectAnimationDAStatics_DirectSlot293",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1114511503
+  },
+  {
+    "id": 1937,
+    "name": "IDirectAnimationDAStatics_DirectSlot294",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1064178646
+  },
+  {
+    "id": 1938,
+    "name": "IDirectAnimationDAStatics_DirectSlot295",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1080956265
+  },
+  {
+    "id": 1939,
+    "name": "IDirectAnimationDAStatics_DirectSlot296",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1030623408
+  },
+  {
+    "id": 1940,
+    "name": "IDirectAnimationDAStatics_DirectSlot297",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1047401027
+  },
+  {
+    "id": 1941,
+    "name": "IDirectAnimationDAStatics_DirectSlot298",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1265510074
+  },
+  {
+    "id": 1942,
+    "name": "IDirectAnimationDAStatics_DirectSlot299",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1282287693
+  },
+  {
+    "id": 1943,
+    "name": "IDirectAnimationDAStatics_DirectSlot300",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1525507688
+  },
+  {
+    "id": 1944,
+    "name": "IDirectAnimationDAStatics_DirectSlot301",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1542285307
+  },
+  {
+    "id": 1945,
+    "name": "IDirectAnimationDAStatics_DirectSlot302",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1559062926
+  },
+  {
+    "id": 1946,
+    "name": "IDirectAnimationDAStatics_DirectSlot303",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1575840545
+  },
+  {
+    "id": 1947,
+    "name": "IDirectAnimationDAStatics_DirectSlot304",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1592618164
+  },
+  {
+    "id": 1948,
+    "name": "IDirectAnimationDAStatics_DirectSlot305",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1609395783
+  },
+  {
+    "id": 1949,
+    "name": "IDirectAnimationDAStatics_DirectSlot306",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1626173402
+  },
+  {
+    "id": 1950,
+    "name": "IDirectAnimationDAStatics_DirectSlot307",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1642951021
+  },
+  {
+    "id": 1951,
+    "name": "IDirectAnimationDAStatics_DirectSlot308",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1391286736
+  },
+  {
+    "id": 1952,
+    "name": "IDirectAnimationDAStatics_DirectSlot309",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1408064355
+  },
+  {
+    "id": 1953,
+    "name": "IDirectAnimationDAStatics_DirectSlot310",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1626320497
+  },
+  {
+    "id": 1954,
+    "name": "IDirectAnimationDAStatics_DirectSlot311",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1609542878
+  },
+  {
+    "id": 1955,
+    "name": "IDirectAnimationDAStatics_DirectSlot312",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1592765259
+  },
+  {
+    "id": 1956,
+    "name": "IDirectAnimationDAStatics_DirectSlot313",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1575987640
+  },
+  {
+    "id": 1957,
+    "name": "IDirectAnimationDAStatics_DirectSlot314",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1693430973
+  },
+  {
+    "id": 1958,
+    "name": "IDirectAnimationDAStatics_DirectSlot315",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1676653354
+  },
+  {
+    "id": 1959,
+    "name": "IDirectAnimationDAStatics_DirectSlot316",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1659875735
+  },
+  {
+    "id": 1960,
+    "name": "IDirectAnimationDAStatics_DirectSlot317",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1643098116
+  },
+  {
+    "id": 1961,
+    "name": "IDirectAnimationDAStatics_DirectSlot318",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1492099545
+  },
+  {
+    "id": 1962,
+    "name": "IDirectAnimationDAStatics_DirectSlot319",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1475321926
+  },
+  {
+    "id": 1963,
+    "name": "IDirectAnimationDAStatics_DirectSlot320",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1727133306
+  },
+  {
+    "id": 1964,
+    "name": "IDirectAnimationDAStatics_DirectSlot321",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1743910925
+  },
+  {
+    "id": 1965,
+    "name": "IDirectAnimationDAStatics_DirectSlot322",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1693578068
+  },
+  {
+    "id": 1966,
+    "name": "IDirectAnimationDAStatics_DirectSlot323",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1710355687
+  },
+  {
+    "id": 1967,
+    "name": "IDirectAnimationDAStatics_DirectSlot324",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1660022830
+  },
+  {
+    "id": 1968,
+    "name": "IDirectAnimationDAStatics_DirectSlot325",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1676800449
+  },
+  {
+    "id": 1969,
+    "name": "IDirectAnimationDAStatics_DirectSlot326",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1626467592
+  },
+  {
+    "id": 1970,
+    "name": "IDirectAnimationDAStatics_DirectSlot327",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1643245211
+  },
+  {
+    "id": 1971,
+    "name": "IDirectAnimationDAStatics_DirectSlot328",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1592912354
+  },
+  {
+    "id": 1972,
+    "name": "IDirectAnimationDAStatics_DirectSlot329",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1609689973
+  },
+  {
+    "id": 1973,
+    "name": "IDirectAnimationDAStatics_DirectSlot330",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3438597539
+  },
+  {
+    "id": 1974,
+    "name": "IDirectAnimationDAStatics_DirectSlot331",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3421819920
+  },
+  {
+    "id": 1975,
+    "name": "IDirectAnimationDAStatics_DirectSlot332",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3472152777
+  },
+  {
+    "id": 1976,
+    "name": "IDirectAnimationDAStatics_DirectSlot333",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3455375158
+  },
+  {
+    "id": 1977,
+    "name": "IDirectAnimationDAStatics_DirectSlot334",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3505708015
+  },
+  {
+    "id": 1978,
+    "name": "IDirectAnimationDAStatics_DirectSlot335",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3488930396
+  },
+  {
+    "id": 1979,
+    "name": "IDirectAnimationDAStatics_DirectSlot336",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3539263253
+  },
+  {
+    "id": 1980,
+    "name": "IDirectAnimationDAStatics_DirectSlot337",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3522485634
+  },
+  {
+    "id": 1981,
+    "name": "IDirectAnimationDAStatics_DirectSlot338",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3572818491
+  },
+  {
+    "id": 1982,
+    "name": "IDirectAnimationDAStatics_DirectSlot339",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3556040872
+  },
+  {
+    "id": 1983,
+    "name": "IDirectAnimationDAStatics_DirectSlot340",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3539410348
+  },
+  {
+    "id": 1984,
+    "name": "IDirectAnimationDAStatics_DirectSlot341",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3556187967
+  },
+  {
+    "id": 1985,
+    "name": "IDirectAnimationDAStatics_DirectSlot342",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3572965586
+  },
+  {
+    "id": 1986,
+    "name": "IDirectAnimationDAStatics_DirectSlot343",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3589743205
+  },
+  {
+    "id": 1987,
+    "name": "IDirectAnimationDAStatics_DirectSlot344",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3472299872
+  },
+  {
+    "id": 1988,
+    "name": "IDirectAnimationDAStatics_DirectSlot345",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3489077491
+  },
+  {
+    "id": 1989,
+    "name": "IDirectAnimationDAStatics_DirectSlot346",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3505855110
+  },
+  {
+    "id": 1990,
+    "name": "IDirectAnimationDAStatics_DirectSlot347",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 3522632729
+  },
+  {
+    "id": 1991,
+    "name": "IDirectAnimationDABehavior_QueryInterface",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1472428154
+  },
+  {
+    "id": 1992,
+    "name": "IDirectAnimationDABehavior_AddRef",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3432812641
+  },
+  {
+    "id": 1993,
+    "name": "IDirectAnimationDABehavior_Release",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3637902358
+  },
+  {
+    "id": 1994,
+    "name": "IDirectAnimationDABehavior_GetTypeInfoCount",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3965622210
+  },
+  {
+    "id": 1995,
+    "name": "IDirectAnimationDABehavior_GetTypeInfo",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1610065859
+  },
+  {
+    "id": 1996,
+    "name": "IDirectAnimationDABehavior_GetIDsOfNames",
+    "nargs": 6,
+    "convention": "stdcall",
+    "hash": 2336714194
+  },
+  {
+    "id": 1997,
+    "name": "IDirectAnimationDABehavior_Invoke",
+    "nargs": 9,
+    "convention": "stdcall",
+    "hash": 3466149061
+  },
+  {
+    "id": 1998,
+    "name": "IDirectAnimationDABehavior_DirectSlot007",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 957183837
+  },
+  {
+    "id": 1999,
+    "name": "IDirectAnimationDABehavior_DirectSlot008",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 705519552
+  },
+  {
+    "id": 2000,
+    "name": "IDirectAnimationDABehavior_DirectSlot009",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 722297171
+  },
+  {
+    "id": 2001,
+    "name": "IDirectAnimationDABehavior_DirectSlot010",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3088088545
+  },
+  {
+    "id": 2002,
+    "name": "IDirectAnimationDABehavior_DirectSlot011",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3071310926
+  },
+  {
+    "id": 2003,
+    "name": "IDirectAnimationDABehavior_DirectSlot012",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3054533307
+  },
+  {
+    "id": 2004,
+    "name": "IDirectAnimationDABehavior_DirectSlot013",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3037755688
+  },
+  {
+    "id": 2005,
+    "name": "IDirectAnimationDABehavior_DirectSlot014",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3155199021
+  },
+  {
+    "id": 2006,
+    "name": "IDirectAnimationDABehavior_DirectSlot015",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3138421402
+  },
+  {
+    "id": 2007,
+    "name": "IDirectAnimationDABehavior_DirectSlot016",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 3121643783
+  },
+  {
+    "id": 2008,
+    "name": "IDirectAnimationDABehavior_DirectSlot017",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3104866164
+  },
+  {
+    "id": 2009,
+    "name": "IDirectAnimationDABehavior_DirectSlot018",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2953867593
+  },
+  {
+    "id": 2010,
+    "name": "IDirectAnimationDABehavior_DirectSlot019",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 2937089974
+  },
+  {
+    "id": 2011,
+    "name": "OleRun",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 177265206,
+    "args": [
+      {
+        "name": "unknown",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 2012,
+    "name": "OleIsRunning",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3069287104,
+    "args": [
+      {
+        "name": "object",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2013,
+    "name": "OleLockRunning",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 712417013,
+    "args": [
+      {
+        "name": "unknown",
+        "type": "HANDLE"
+      },
+      {
+        "name": "lock",
+        "type": "BOOL"
+      },
+      {
+        "name": "lastUnlockCloses",
+        "type": "BOOL"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 2014,
+    "name": "CoGetMalloc",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3543430873,
+    "args": [
+      {
+        "name": "context",
+        "type": "DWORD"
+      },
+      {
+        "name": "ppMalloc",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 2015,
+    "name": "IMalloc_QueryInterface",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 923448282
+  },
+  {
+    "id": 2016,
+    "name": "IMalloc_AddRef",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3033428417
+  },
+  {
+    "id": 2017,
+    "name": "IMalloc_Release",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 4236744374
+  },
+  {
+    "id": 2018,
+    "name": "IMalloc_Alloc",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3769457166,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "size",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "HANDLE"
+  },
+  {
+    "id": 2019,
+    "name": "IMalloc_Realloc",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 623706653,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "ptr",
+        "type": "HANDLE"
+      },
+      {
+        "name": "size",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "HANDLE"
+  },
+  {
+    "id": 2020,
+    "name": "IMalloc_Free",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 231262131,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "ptr",
+        "type": "HANDLE"
+      }
+    ]
+  },
+  {
+    "id": 2021,
+    "name": "IMalloc_GetSize",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 1998735990,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "ptr",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 2022,
+    "name": "IMalloc_DidAlloc",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 726378135,
+    "args": [
+      {
+        "name": "this",
+        "type": "HANDLE"
+      },
+      {
+        "name": "ptr",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "INT"
+  },
+  {
+    "id": 2023,
+    "name": "IMalloc_HeapMinimize",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 763432199
+  },
+  {
+    "id": 2024,
+    "name": "CoSetState",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1000329502,
+    "args": [
+      {
+        "name": "state",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 2025,
+    "name": "CoGetState",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 114452738,
+    "args": [
+      {
+        "name": "ppState",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 2026,
+    "name": "GetDoubleClickTime",
+    "nargs": 0,
+    "convention": "stdcall",
+    "hash": 2118774827,
+    "ret": "DWORD"
+  },
+  {
+    "id": 2027,
+    "name": "GetSystemDefaultLangID",
+    "nargs": 0,
+    "convention": "stdcall",
+    "hash": 3287570830,
+    "ret": "DWORD"
+  },
+  {
+    "id": 2028,
+    "name": "GetTextFaceA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2456381648,
+    "ret": "INT"
+  },
+  {
+    "id": 2029,
+    "name": "GetCharWidthA",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 582208576,
+    "ret": "BOOL",
+    "args": [
+      {
+        "name": "hdc",
+        "type": "HDC"
+      },
+      {
+        "name": "first",
+        "type": "UINT"
+      },
+      {
+        "name": "last",
+        "type": "UINT"
+      },
+      {
+        "name": "widths",
+        "type": "DWORD"
+      }
+    ]
+  },
+  {
+    "id": 2030,
+    "name": "GetOutlineTextMetricsA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1638051176,
+    "ret": "UINT"
+  },
+  {
+    "id": 2031,
+    "name": "GetOutlineTextMetricsW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1470274986,
+    "ret": "UINT"
+  },
+  {
+    "id": 2032,
+    "name": "GetTextCharsetInfo",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1747962200,
+    "ret": "UINT"
+  },
+  {
+    "id": 2033,
+    "name": "TranslateCharsetInfo",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2426568575,
+    "ret": "BOOL"
+  },
+  {
+    "id": 2034,
+    "name": "CreateCaret",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1350433008,
+    "ret": "BOOL"
+  },
+  {
+    "id": 2035,
+    "name": "DestroyCaret",
+    "nargs": 0,
+    "convention": "stdcall",
+    "hash": 2893245352,
+    "ret": "BOOL"
+  },
+  {
+    "id": 2036,
+    "name": "HideCaret",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2824979680,
+    "ret": "BOOL"
+  },
+  {
+    "id": 2037,
+    "name": "ShowCaret",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3240844291,
+    "ret": "BOOL"
+  },
+  {
+    "id": 2038,
+    "name": "SetCaretPos",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 2218687928,
+    "ret": "BOOL"
+  },
+  {
+    "id": 2039,
+    "name": "FindAtomA",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 4106462786,
+    "ret": "WORD"
+  },
+  {
+    "id": 2040,
+    "name": "FindAtomW",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3737355168,
+    "ret": "WORD"
+  },
+  {
+    "id": 2041,
+    "name": "GetStringTypeExA",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 4263157666
   }
 ]

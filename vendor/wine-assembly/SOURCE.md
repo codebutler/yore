@@ -5,10 +5,12 @@ interpreter + Win32 API layer hand-written in WebAssembly Text (WAT), with a
 JS host that renders GDI to a canvas and services filesystem / registry /
 audio / threading imports.
 
-- Upstream: https://github.com/vgrichina/wine-assembly (MIT)
-- Live demo (the artifact source): https://wine-assembly.berrry.app/
-- Vendored version: upstream `SOURCE_VERSION = '101'` (see `host.js`),
-  fetched 2026-07-14 by `fetch.sh`.
+- Source of record: the **`codebutler/wine-assembly` fork** (MIT) —
+  https://github.com/codebutler/wine-assembly. pc vendors from the fork, not
+  from the original author's demo host. Generic emulator fixes pc develops are
+  pushed **up to the fork**, never kept as pc-local hacks.
+- Vendored version: fork `SOURCE_VERSION = '167'` (see `host.js`), copied by
+  `fetch.sh` (which shallow-clones the fork's `main`).
 
 ## Layout
 
@@ -29,10 +31,29 @@ input wiring) and `lib/recorder.js` (debug session recorder) are NOT vendored
 
 ## pc-local patches (`patches/`)
 
-`fetch.sh` curls pristine upstream, then reapplies every `patches/*.patch` on
+`fetch.sh` copies the fork's tree, then reapplies every `patches/*.patch` on
 top (`git apply`). There is NO separate wasm build — `lib/compile-wat.js`
 compiles the patched `src/*.wat` at runtime — so a patch takes effect on the
 next launch with no rebuild.
+
+**Re-vendor onto the fork (2026-07-29).** pc was moved from the original
+upstream `v101` + a large pc-local patch stack onto the `codebutler` fork's
+`v167`. Most of pc's former patches were already present in the fork (its
+lineage absorbed them), and three more generic fixes were pushed **up to the
+fork** in this pass — the host clipboard bridge (`get_clipboard_ptr` /
+`set_clipboard`), focus-aware captions (`is_window_active`), and the SAB-safe
+`draw_text` copy. So `patches/` is now empty: pc runs the fork tree as-is.
+
+**`patches/pending-v167/`** holds the handful of genuinely pc-integration
+patches (the winsock→Wisp socket bridge, `WSAAsyncSelect`, the Notepad Edit-menu
+enable, and two PuTTY paint/dialog band-aids) that were written against `v101`
+and still need re-establishing against the fork's diverged `v167` handlers +
+re-validating before they go back into `patches/` (or up to the fork, where
+appropriate). They are parked out of the `patches/*.patch` glob so the vendored
+tree stays coherent in the meantime. Until then, wine networking degrades to the
+fork's stubbed sockets. NONE of these is an app-specific hack — no window-title
+matching, no app detection; the historical descriptions below are retained for
+the re-establishment.
 
 - **`nc-active-focus.patch`** (pc Wine host-focus captions) — replaces the
   hard-coded active caption flag in `$defwndproc_do_ncpaint`

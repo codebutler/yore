@@ -71,12 +71,22 @@
   ;; check_input_lparam() → lParam of last check_input event
   (import "host" "check_input_hwnd" (func $host_check_input_hwnd (result i32)))
   ;; check_input_hwnd() → hwnd of last check_input event (0 = use main_hwnd)
+  (import "host" "get_mouse_position" (func $host_get_mouse_position (result i32)))
+  ;; get_mouse_position() → packed x | (y << 16), in renderer/source coords
+  (import "host" "set_mouse_position" (func $host_set_mouse_position (param i32 i32)))
+  ;; set_mouse_position(x, y) — update the renderer's virtual cursor
+  (import "host" "get_mouse_buttons" (func $host_get_mouse_buttons (result i32)))
+  ;; get_mouse_buttons() → MK_* style button bitmask (1=left, 2=right)
   (import "host" "set_window_class" (func $host_set_window_class (param i32 i32)))
   ;; set_window_class(hwnd, class_name_ptr)
   (import "host" "set_parent" (func $host_set_parent (param i32 i32)))
   ;; set_parent(hwnd, newParentHwnd) — update renderer's parentHwnd (reparenting)
   (import "host" "set_menu" (func $host_set_menu (param i32 i32)))
   ;; set_menu(hwnd, menu_resource_id)
+  (import "host" "menu_create" (func $host_menu_create (result i32)))
+  (import "host" "menu_destroy" (func $host_menu_destroy (param i32) (result i32)))
+  (import "host" "menu_append" (func $host_menu_append (param i32 i32 i32 i32 i32) (result i32)))
+  ;; menu_append(hMenu, flags, idOrSubmenu, text_wa, isWide) -> bool
   (import "host" "shell_about" (func $host_shell_about (param i32 i32 i32) (result i32)))
   ;; shell_about(dlg_hwnd, owner_hwnd, szApp_ptr) → result
   ;; Bare logging hook only — the actual dialog is built entirely in WAT
@@ -140,6 +150,10 @@
   (import "host" "gdi_create_dib_section" (func $host_gdi_create_dib_section (param i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_create_dib_section(w, h, bpp, lpBits_wa, lpbmi_wa) → handle; guest writes pixels directly to
   ;; lpBits_wa, JS re-reads on every BitBlt source resolution so the guest's in-place draws are visible.
+  (import "host" "gdi_get_object_bits" (func $host_gdi_get_object_bits (param i32) (result i32)))
+  ;; gdi_get_object_bits(hBitmap) → lpBits WASM address for DIB sections, or 0.
+  (import "host" "gdi_get_object_bpp" (func $host_gdi_get_object_bpp (param i32) (result i32)))
+  ;; gdi_get_object_bpp(hBitmap) → bitmap bits-per-pixel, or 0 if unknown.
   (import "host" "gdi_select_object" (func $host_gdi_select_object (param i32 i32) (result i32)))
   (import "host" "gdi_delete_object" (func $host_gdi_delete_object (param i32) (result i32)))
   (import "host" "gdi_delete_dc" (func $host_gdi_delete_dc (param i32) (result i32)))
@@ -223,10 +237,6 @@
   (import "host" "gdi_text_out" (func $host_gdi_text_out (param i32 i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_text_out(hdc, x, y, textWasmAddr, nCount, isWide) → 1
   ;; When isWide=1 the buffer is UTF-16 LE (nCount = wchar count); otherwise ANSI bytes.
-  ;; ExtTextOut: options (ETO_OPAQUE/ETO_CLIPPED), optional RECT (0=null), optional lpDx (0=null).
-  (import "host" "gdi_ext_text_out" (func $host_gdi_ext_text_out
-    (param i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
-  ;; gdi_ext_text_out(hdc, x, y, options, rectWa, textWa, nCount, isWide, lpDxWa) → 1
   (import "host" "gdi_draw_text" (func $host_gdi_draw_text (param i32 i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_draw_text(hdc, textWA, nCount, rectWA, uFormat, isWide) → height
   (import "host" "gdi_set_pixel" (func $host_gdi_set_pixel (param i32 i32 i32 i32) (result i32)))
@@ -314,6 +324,7 @@
   ;; get_window_client_size(hwnd) → (clientW | (clientH << 16))
 
   (import "host" "get_async_key_state" (func $host_get_async_key_state (param i32) (result i32)))
+  (import "host" "get_key_down_state" (func $host_get_key_down_state (param i32) (result i32)))
 
   ;; Math host imports (for FPU transcendentals)
   (import "host" "math_sin" (func $host_math_sin (param f64) (result f64)))
@@ -321,6 +332,7 @@
   (import "host" "math_tan" (func $host_math_tan (param f64) (result f64)))
   (import "host" "math_atan2" (func $host_math_atan2 (param f64 f64) (result f64)))
   (import "host" "math_log2" (func $host_math_log2 (param f64) (result f64)))
+  (import "host" "math_pow" (func $host_math_pow (param f64 f64) (result f64)))
   (import "host" "math_pow2" (func $host_math_pow2 (param f64) (result f64)))
 
   ;; Filesystem host imports — backed by virtual FS
@@ -383,12 +395,16 @@
   (import "host" "create_semaphore" (func $host_create_semaphore (param i32 i32) (result i32)))
   (import "host" "release_semaphore" (func $host_release_semaphore (param i32 i32 i32) (result i32)))
 
-  ;; ---- Memory: imported from host, 2048 pages = 128MB initial ----
+  ;; ---- Memory: imported from host, 8192 pages = 512MB initial ----
   ;; Audio output — waveOut bridge to Web Audio API
   (import "host" "wave_out_open" (func $host_wave_out_open (param i32 i32 i32 i32) (result i32)))
   ;; wave_out_open(sampleRate, channels, bitsPerSample, callbackType) → handle
   (import "host" "wave_out_write" (func $host_wave_out_write (param i32 i32 i32) (result i32)))
   ;; wave_out_write(handle, pcmDataWA, byteLength) → 0=ok
+  (import "host" "wave_out_schedule_done" (func $host_wave_out_schedule_done (param i32 i32 i32 i32) (result i32)))
+  ;; wave_out_schedule_done(handle, waveHdrWA, waveHdrGA, byteLength) → schedules WHDR_DONE/WOM_DONE
+  (import "host" "wave_out_reset" (func $host_wave_out_reset (param i32) (result i32)))
+  ;; wave_out_reset(handle) → cancels queued playback and flushes WHDR_DONE callbacks
   (import "host" "wave_out_close" (func $host_wave_out_close (param i32) (result i32)))
   ;; wave_out_close(handle) → 0=ok
   (import "host" "wave_out_get_pos" (func $host_wave_out_get_pos (param i32) (result i32)))
@@ -413,33 +429,7 @@
   (import "host" "voice_set_pan" (func $host_voice_set_pan (param i32 i32)))
   (import "host" "voice_set_freq" (func $host_voice_set_freq (param i32 i32)))
 
-  ;; pc-local: winsock (ws2_32) → Wisp usermode socket bridge. Buffer args are
-  ;; $g2w-converted wasm offsets; the JS side (guest-main.ts) blocks the worker
-  ;; on a SharedArrayBuffer + Atomics round to the main-thread Wisp servicer.
-  ;; See patches/winsock-wisp.patch.
-  (import "host" "sock_socket" (func $host_sock_socket (param i32 i32 i32) (result i32)))
-  (import "host" "sock_connect" (func $host_sock_connect (param i32 i32 i32) (result i32)))
-  (import "host" "sock_send" (func $host_sock_send (param i32 i32 i32) (result i32)))
-  (import "host" "sock_recv" (func $host_sock_recv (param i32 i32 i32) (result i32)))
-  (import "host" "sock_close" (func $host_sock_close (param i32) (result i32)))
-  (import "host" "sock_gethostbyname" (func $host_sock_gethostbyname (param i32 i32 i32) (result i32)))
-  (import "host" "sock_inet_addr" (func $host_sock_inet_addr (param i32) (result i32)))
-  (import "host" "sock_ioctl" (func $host_sock_ioctl (param i32 i32 i32) (result i32)))
-  (import "host" "sock_select" (func $host_sock_select (param i32 i32 i32 i32) (result i32)))
-  (import "host" "sock_last_error" (func $host_sock_last_error (result i32)))
-  ;; pc-local (z-winsock-async-select.patch): WSAAsyncSelect interest registry.
-  (import "host" "sock_async_select" (func $host_sock_async_select (param i32 i32 i32 i32) (result i32)))
-  ;; Post a deferred FD_* event after sync connect (FD_CONNECT/FD_WRITE).
-  (import "host" "sock_post_event" (func $host_sock_post_event (param i32 i32 i32)))
-  ;; pc-local (zz-winsock-surface.patch, issue #798): the REST of ws2_32 —
-  ;; gethostname, getsockopt, __WSAFDIsSet, getservby*/getprotoby*,
-  ;; gethostbyaddr, getaddrinfo, inet_ntop/pton, sendto/recvfrom, and the
-  ;; byte-order / last-error helpers — behind one op-coded import so the WAT
-  ;; stays mechanical. Op codes + all the struct marshalling live in
-  ;; js/apps/wine/worker/ws2-api.ts (WS2_OP).
-  (import "host" "sock_api" (func $host_sock_api (param i32 i32 i32 i32 i32 i32) (result i32)))
-
-  (import "host" "memory" (memory 2048 2048 shared))
+  (import "host" "memory" (memory 8192 8192 shared))
   (export "memory" (memory 0))
 
   ;; String constants at WASM offset 0x100
@@ -499,11 +489,11 @@
   ;; FPU unimplemented opcode message — passed to $crash_unimplemented when an
   ;; x87 escape opcode is decoded but the (group, reg, rm) tuple has no handler.
   (data (i32.const 0x2F0) "FPU_UNIMPL\00")
-  ;; Default ShellAbout szOtherStuff — used when the caller passes an empty
-  ;; string (Win98 notepad does this, relying on real shell32 to synthesize
-  ;; version/copyright lines). 52 bytes including NUL.
-  (data (i32.const 0x300) "Version 4.10\nCopyright (C) 1985-1998 Microsoft Corp.\00")
-
+  ;; CRT exports that should stay host-dispatched even when msvcrt.dll is loaded.
+  (data (i32.const 0x300) "ceil\00sqrt\00sin\00pow\00_CIpow\00")
+  ;; Import-hint correction strings. Funtris has a stale USER32 import name
+  ;; ("GetMessageA") with the MessageBoxA export hint.
+  (data (i32.const 0x319) "MessageBoxA\00USER32.dll\00GetMessageA\00")
   ;; MessageBox button labels — referenced by $create_msgbox_dialog.
   (data (i32.const 0x340) "Abort\00")        ;; len 5  — MB_ABORTRETRYIGNORE
   (data (i32.const 0x346) "Retry\00")        ;; len 5  — MB_ABORTRETRYIGNORE / MB_RETRYCANCEL
@@ -512,6 +502,7 @@
   (data (i32.const 0x357) "No\00")           ;; len 2  — MB_YESNO / MB_YESNOCANCEL
   (data (i32.const 0x35A) "Try Again\00")    ;; len 9  — MB_CANCELTRYCONTINUE
   (data (i32.const 0x364) "Continue\00")     ;; len 8  — MB_CANCELTRYCONTINUE
+  (data (i32.const 0x36D) "uxtheme.dll\00")  ;; optional XP theming DLL
 
   ;; MessageBox system strings mirrored in the WAT-owned reserved page just
   ;; below guest memory. The legacy low-page copies above are kept for older
@@ -527,6 +518,21 @@
   (data (i32.const 0x11024) "Try Again\00")
   (data (i32.const 0x1102E) "Continue\00")
 
+  ;; Open/Save common-dialog strings also live in the stable reserved page.
+  ;; The legacy low-page copies above are scratch-adjacent and can be
+  ;; disturbed by long-running apps before they invoke GetOpenFileNameA.
+  (data (i32.const 0x11037) "Open\00")
+  (data (i32.const 0x1103C) "Save As\00")
+  (data (i32.const 0x11044) "Save\00")
+  (data (i32.const 0x11049) "File name:\00")
+  (data (i32.const 0x11054) "Look in:\00")
+  (data (i32.const 0x1105D) "C:\\*\00")
+  (data (i32.const 0x11062) "C:\\\00")
+  (data (i32.const 0x11066) "..\00")
+  (data (i32.const 0x11069) "Upload...\00")
+  (data (i32.const 0x11073) "Download\00")
+  (data (i32.const 0x110C6) "Microsoft Windows\0AWindows 98\0ACopyright (C) 1981-1998 Microsoft Corp.\00")
+
   ;; Dialog-template string class names. Win32 templates may use either
   ;; builtin ordinal classes (0x80..0x85) or string names.
   (data (i32.const 0x3100) "Button\00")
@@ -537,6 +543,22 @@
   (data (i32.const 0x3126) "ComboBox\00")
   (data (i32.const 0x312F) "msctls_progress32\00")
   (data (i32.const 0x3141) "SysListView32\00")
+  (data (i32.const 0x3150) "Slider1\00")
+  (data (i32.const 0x3158) "msctls_trackbar32\00")
+  (data (i32.const 0x316B) "SysTreeView32\00")
+  (data (i32.const 0x3180) "DirectAnimation.DAView\00")
+  (data (i32.const 0x31A0) "DirectAnimation.DAStatics\00")
+  (data (i32.const 0x31C0) "ImportImage\00")
+  (data (i32.const 0x31D0) "ImportSound\00")
+  (data (i32.const 0x31E0) "ModifiableBehavior\00")
+  (data (i32.const 0x31F8) "NumberB\00")
+  (data (i32.const 0x3200) "StringB\00")
+  (data (i32.const 0x3208) "Compose2\00")
+  (data (i32.const 0x3214) "DetectCollision\00")
+  (data (i32.const 0x3228) "StartModel\00")
+  (data (i32.const 0x3234) "Tick\00")
+  (data (i32.const 0x323C) "Pause\00")
+  (data (i32.const 0x3244) "SetRenderTimeout\00")
 
   ;; ============================================================
   ;; MEMORY MAP
@@ -545,8 +567,9 @@
   ;; 0x00001000  4KB     Decoder scratch / ModRM result area
   ;; 0x00002000  4KB     UPDATE_RECT    (256 entries × 16 bytes — WAT-owned update bbox)
   ;; 0x00003000  256B    UPDATE_FLAGS   (1 byte per window slot, non-empty update state)
-  ;; 0x00003100  1KB     WND_BG_BRUSH_TABLE (256 × 4 bytes — class hbrBackground per hwnd)
-  ;; 0x00003500  ~2.75KB Free
+  ;; 0x00003100  128B    CLASS_NAME_STRINGS (built-in control class names)
+  ;; 0x00003500  1KB     WND_BG_BRUSH_TABLE (256 × 4 bytes — class hbrBackground per hwnd)
+  ;; 0x00003900  ~1.75KB Free
   ;; 0x00004000  12KB    API dispatch hash table (safe from guest writes via g2w)
   ;; 0x00007000  6KB     WND_RECORDS    (256 entries × 24 bytes, ends 0x8800)
   ;; 0x00008800  4KB     CONTROL_TABLE  (256 entries × 16 bytes, ends 0x9800)
@@ -557,7 +580,6 @@
   ;; 0x0000AD60  1KB     MENU_DATA_TABLE (256 × 4 bytes — heap ptr to per-window menu blob)
   ;; 0x0000B160  8KB     WND_DLG_RECORDS (256 × 32 bytes — dialog header state per slot, ends 0xD160)
   ;; 0x0000D160  16B     WAVE_OUT_STATE (shared waveOut callback info for cross-thread access)
-  ;; 0x0000AD98  4B      WAVE_OUT_PENDING_HDR (deferred WHDR_DONE — guest addr of last submitted WAVEHDR)
   ;; 0x0000D170  6KB     SCROLL_TABLE   (256 entries × 24 bytes, ends 0xE970)
   ;; 0x0000E970  256B    FLASH_TABLE    (256 entries × 1 byte,  ends 0xEA70)
   ;; 0x0000EA70  1KB     NC_FLAGS       (256 entries × 4 bytes, ends 0xEE70)
@@ -565,54 +587,83 @@
   ;; 0x0000EE70  2KB     TITLE_TABLE    (256 entries × 8 bytes — WASM title ptr + len, ends 0xF670)
   ;; 0x0000F670  4KB     CLIENT_RECT    (256 entries × 16 bytes — l/t/r/b i32, ends 0x10670)
   ;; 0x00010670  256B    MAX_TABLE      (256 × 1 byte — per-hwnd maximized flag, ends 0x10770)
-  ;; 0x00010770  144B    Free
+  ;; 0x00010770  32B     WINDOW_REGION_BITS (256 × 1 bit — SetWindowRgn state, ends 0x10790)
+  ;; 0x00010790  112B    Free
   ;; 0x00010800  256B    IRQ_SAVE_STACK (interrupt reg save area, 36 bytes/frame, ~7 deep)
   ;; 0x00010900  256B    CALLSTACK_RING (64 slots × 4 bytes — shadow ret_addr stack for --trace-callstack)
   ;; 0x00010A00  256B    MCI_DEVICE_TABLE (16 × 16 bytes — host-backed MCI devices)
   ;; 0x00010B00  1KB     OWNER_TABLE   (256 entries × 4 bytes, ends 0x10F00)
   ;; 0x00010F00  256B    Free
-  ;; 0x00011000  64B     WAT-owned MessageBox system strings
-  ;; 0x00011040  ~960B   Free
-  ;; 0x00011400  1KB     TV_TABLE (SysTreeView32 items — was wrongly at 0x9000
-  ;;                       inside CONTROL_TABLE; see 09c2-treeview.wat)
-  ;; 0x00011800  1KB     WND_EXTRA_PTRS (256 × 4 — guest ptr to cbWndExtra blob)
-  ;; 0x00011C00  1KB     WND_EXTRA_SIZE (256 × 4 — allocated byte length)
-  ;;                       (ends 0x12000 = GUEST_BASE). Used by Set/GetWindowLong
-  ;;                       positive indices — must NOT alias GWL_USERDATA
-  ;;                       (PuTTY SaneDialogBox BOXFLAGS@30 / BOXRESULT@34).
+  ;; 0x00011000  320B    WAT-owned system strings
+  ;; 0x00011140  1064B   DX_PRESENT_BMI (BITMAPINFOHEADER + palette/masks)
+  ;; 0x00011568  ~2.6KB  Free (up to GUEST_BASE)
+  ;; --- High WAT-private tables ---
+  ;; 0x07F00000  1KB     TV_TABLE (32 entries × 32 bytes)
+  ;; 0x07F00400  3KB     PROP_TABLE (256 entries × 12 bytes)
+  ;; 0x07F01000  256B    PAINT_FLAGS (1 byte per window slot)
+  ;; 0x07F01400  1KB     SYNC_TABLE (64 entries × 16 bytes)
+  ;; 0x07F01800  3KB     EDIT_LAYOUT_SCRATCH (384 entries × 8 bytes)
+  ;; 0x07F02400 16B      VIRTUAL_MAP_STATE (count, backing bump pointer)
+  ;; 0x07F02410 32KB     VIRTUAL_MAP_TABLE (2048 entries x 16 bytes)
+  ;; 0x07F0B000 4160B    GDI_PALETTE_TABLE (4 palette slots + selected index)
+  ;; 0x07F10000 4KB      HANDLER_HIST_COUNTS (1024 i32 counters)
+  ;; 0x07F11000 512KB    HANDLER_PAIR_HIST_COUNTS (357 x 357 i32 counters)
+  ;; 0x07F91000 4KB      BRANCH_CMP_JCC_HIST (16 cc x 64 reg-pair counters)
+  ;; 0x07F92000 4KB      BRANCH_TEST_JCC_HIST (16 cc x 64 reg-pair counters)
+  ;; 0x07F93000 32KB     BRANCH_ALU_M32_RO_JCC_HIST (16 cc x 512 op/reg/base counters)
+  ;; 0x07F9B000 256KB    HOT_BLOCK_HIST (32768 entries x {eip,count})
+  ;; 0x07FDB000 64KB     SIB_CONSUMER_HIST (8192 entries x {key,count})
+  ;; 0x07FEB000  4KB     SCROLL_AUX_TABLE (256 entries × 16 bytes, ends 0x07FEC000)
   ;; --- DX tables moved to high memory to avoid guest address collision ---
   ;; 0x07FEC000 16KB     D3DIM_MATRICES (256 entries × 64 bytes, ends 0x07FF0000)
   ;; 0x07FF0000 32KB     DX_OBJECTS     (1024 entries × 32 bytes, ends 0x07FF8000)
   ;; 0x07FF8000  8KB     COM_WRAPPERS   (1024 entries × 8 bytes, ends 0x07FFA000)
   ;; 0x07FFA000 16KB     COM_WRAPPERS_AUX (2048 entries × 8 bytes, ends 0x07FFE000)
   ;; 0x00012000  60MB    Guest address space (PE sections + DLLs + large data)
-  ;; 0x03C12000  1MB     Guest stack (ESP starts at top)
-  ;; 0x03D12000  1MB     Guest heap
-  ;; 0x03E12000  256KB   IAT thunk zone
-  ;; 0x03E52000 32MB     Thread cache (8 slots × 4MB decoded-thread arenas)
-  ;; 0x05E52000 256KB    Block cache indexes (8 slots × 4096 entries × 8 bytes)
-  ;; 0x05E92000  2MB     PE staging area (supports PEs up to 2MB)
-  ;; 0x06092000  512B    DLL table (16 DLLs × 32 bytes)
-  ;; 0x06092200  512B    DLL resource table (16 DLLs × 8 bytes: rsrc_rva, rsrc_size)
-  ;; 0x06092400  ...     File mapping zone (MapViewOfFile allocations)
-  ;; Total: 2048 pages = 128MB
+  ;; 0x03C12000  1MB     Former low main stack slot, now free for guest heap
+  ;; 0x03D12000  ...     Guest heap grows upward; VirtualAlloc reserves grow downward from thread cache
+  ;; 0x03E12000  256KB   Former IAT thunk zone, now free for guest heap
+  ;; 0x05000000 32MB     Thread cache (8 slots × 4MB decoded-thread arenas)
+  ;; 0x07012000  1MB     Main guest stack (ESP starts at top 0x07112000)
+  ;; 0x07112000 256KB    IAT thunk zone
+  ;; 0x07152000 256KB    Block cache indexes (8 slots × 4096 entries × 8 bytes)
+  ;; 0x07192000  2MB     PE staging area (supports PEs up to 2MB)
+  ;; 0x07392000  512B    DLL table (16 DLLs × 32 bytes)
+  ;; 0x07392200  512B    DLL resource table (16 DLLs × 8 bytes: rsrc_rva, rsrc_size)
+  ;; 0x07392400  ...     File mapping zone (MapViewOfFile allocations)
+  ;; 0x08000000 384MB    VirtualAlloc backing pool for sparse high guest maps
+  ;; Total: 8192 pages = 512MB
 
-  ;; Memory region bases
-  (global $PE_STAGING   i32 (i32.const 0x05E92000))
+  ;; Memory region bases. Fixed regions with a companion *_SIZE global are
+  ;; checked by test/test-wat-memory-map.js.
+  (global $PE_STAGING   i32 (i32.const 0x07192000))
+  (global $PE_STAGING_SIZE i32 (i32.const 0x00200000))
   (global $GUEST_BASE   i32 (i32.const 0x00012000))
-  (global $GUEST_STACK  i32 (i32.const 0x03C12000))
-  (global $THUNK_BASE   i32 (i32.const 0x03E12000))
-  (global $THUNK_END    i32 (i32.const 0x03E52000))
+  (global $GUEST_BASE_SIZE i32 (i32.const 0x03C00000))
+  (global $GUEST_STACK  i32 (i32.const 0x07012000))
+  (global $GUEST_STACK_SIZE i32 (i32.const 0x00100000))
+  (global $GUEST_HEAP_BASE i32 (i32.const 0x03D12000))
+  (global $GUEST_HEAP_BASE_SIZE i32 (i32.const 0x00100000))
+  (global $THUNK_BASE   i32 (i32.const 0x07112000))
+  (global $THUNK_BASE_SIZE i32 (i32.const 0x00040000))
+  (global $THUNK_END    i32 (i32.const 0x07152000))
+  (global $THREAD_CACHE_BASE i32 (i32.const 0x05000000))
+  (global $THREAD_CACHE_BASE_SIZE i32 (i32.const 0x02000000))
+  (global $CACHE_INDEX_BASE i32 (i32.const 0x07152000))
+  (global $CACHE_INDEX_BASE_SIZE i32 (i32.const 0x00040000))
+  (global $DLL_TABLE_SIZE i32 (i32.const 0x00000200))
+  (global $DLL_RSRC_TABLE_SIZE i32 (i32.const 0x00000200))
   ;; Guest-space thunk bounds (set by PE loader: THUNK_BASE/END - GUEST_BASE + image_base)
   (global $thunk_guest_base (mut i32) (i32.const 0))
   (global $thunk_guest_end  (mut i32) (i32.const 0))
-  (global $THREAD_BASE  (mut i32) (i32.const 0x03E52000))
+  (global $THREAD_BASE  (mut i32) (i32.const 0x05000000))
   ;; THREAD_END = THREAD_BASE + 0x400000. Per-thread partition limit; overflow
   ;; checks use this instead of CACHE_INDEX so main (tid=0) doesn't trample
   ;; T1's thread cache region. Updated in $init_thread per tid.
-  (global $THREAD_END   (mut i32) (i32.const 0x04252000))
-  (global $CACHE_INDEX  (mut i32) (i32.const 0x05E52000))
+  (global $THREAD_END   (mut i32) (i32.const 0x05400000))
+  (global $CACHE_INDEX  (mut i32) (i32.const 0x07152000))
   (global $API_HASH_TABLE i32 (i32.const 0x00004000))
+  (global $API_HASH_TABLE_SIZE i32 (i32.const 0x00003000))
   ;; Window/class/parent tables (below GUEST_BASE, above the API hash table).
   ;; All four tables live in the 0x7000..0xC000 region; the old 0x2000..0x4000
   ;; layout is now unused and free for future scratch use.
@@ -627,15 +678,22 @@
   ;;   +20  state_ptr   (heap ptr to per-class WndState; 0 if none)
   ;; 256 entries × 24 bytes = 0x1800 (0x7000..0x8800)
   (global $WND_RECORDS   i32 (i32.const 0x00007000))
+  (global $WND_RECORDS_SIZE i32 (i32.const 0x00001800))
   (global $MAX_WINDOWS   i32 (i32.const 256))
-  (global $WND_BG_BRUSH_TABLE i32 (i32.const 0x00003100))
+  (global $CLASS_NAME_STRINGS i32 (i32.const 0x00003100))
+  (global $CLASS_NAME_STRINGS_SIZE i32 (i32.const 0x00000080))
+  (global $WND_BG_BRUSH_TABLE i32 (i32.const 0x00003500))
+  (global $WND_BG_BRUSH_TABLE_SIZE i32 (i32.const 0x00000400))
   ;; UPDATE_RECT / UPDATE_FLAGS: WAT-owned Win32 update-region state. We store
   ;; a bounding RECT per hwnd slot; JS is only asked to schedule canvas work.
   (global $UPDATE_RECT    i32 (i32.const 0x00002000))
+  (global $UPDATE_RECT_SIZE i32 (i32.const 0x00001000))
   (global $UPDATE_FLAGS   i32 (i32.const 0x00003000))
+  (global $UPDATE_FLAGS_SIZE i32 (i32.const 0x00000100))
   ;; NC_FLAGS: parallel to WND_RECORDS, 4 bytes per slot (bits track
   ;; pending WM_NC* messages that GetMessageA synthesises before WM_PAINT).
   (global $NC_FLAGS      i32 (i32.const 0x0000EA70))
+  (global $NC_FLAGS_SIZE i32 (i32.const 0x00000400))
   ;; NC_FLAGS_COUNT: running count of slots with any bit set, so the
   ;; per-GetMessageA-call scan can early-out when the table is empty.
   (global $nc_flags_count (mut i32) (i32.const 0))
@@ -650,67 +708,100 @@
   (global $nc_tracking_hit (mut i32) (i32.const 0))
   ;; Scrollbar press state. While the user holds LMB on a scrollbar part
   ;; (1=top/left arrow, 2=bottom/right arrow, 3=top/left page, 4=bottom/
-  ;; right page), $sb_pressed_hwnd holds the scrollbar control's hwnd and
-  ;; $sb_pressed_part holds the part code. $scrollbar_ctrl_wndproc draws
-  ;; that part with EDGE_SUNKEN; clearing on WM_LBUTTONUP restores the
-  ;; raised look. Page/arrow regions also tint slightly when held.
+  ;; right page, 5=thumb), $sb_pressed_hwnd holds the scrollbar control's
+  ;; hwnd and $sb_pressed_part holds the part code. Thumb drags keep the
+  ;; starting mouse coordinate and scroll position in the anchor globals.
   (global $sb_pressed_hwnd (mut i32) (i32.const 0))
   (global $sb_pressed_part (mut i32) (i32.const 0))
+  (global $sb_drag_anchor_coord (mut i32) (i32.const 0))
+  (global $sb_drag_anchor_pos (mut i32) (i32.const 0))
   ;; TITLE_TABLE: parallel to WND_RECORDS, 8 bytes per slot = { wa_ptr:i32, len:i32 }
   ;; ptr is a WASM linear address of a heap-allocated ASCII title (no NUL).
   ;; Written by SetWindowTextA; read by $defwndproc_handle_ncpaint.
   (global $TITLE_TABLE   i32 (i32.const 0x0000EE70))
+  (global $TITLE_TABLE_SIZE i32 (i32.const 0x00000800))
   ;; MCI_DEVICE_TABLE: 16 slots. Slot 0 is invalid.
   ;;   +0 host_id returned by host_mci_open
   ;;   +4 reserved
   ;;   +8 reserved
   ;;   +12 reserved
   (global $MCI_DEVICE_TABLE i32 (i32.const 0x00010A00))
+  (global $MCI_DEVICE_TABLE_SIZE i32 (i32.const 0x00000100))
   ;; OWNER_TABLE: per-window owner hwnd, separate from WND_RECORDS.parent.
   ;; Parent is only for WS_CHILD geometry/clipping. Owner is for owned
   ;; top-level/modal windows and GetWindow(GW_OWNER).
   (global $OWNER_TABLE i32 (i32.const 0x00010B00))
-  ;; WND_EXTRA_PTRS / WND_EXTRA_SIZE — per-slot cbWndExtra storage for
-  ;; SetWindowLong/GetWindowLong positive byte offsets (dialog DWLP_* and
-  ;; PuTTY's BOXFLAGS/BOXRESULT at DLGWINDOWEXTRA+0/+4). Parallel to
-  ;; WND_RECORDS; must stay separate from record+12 GWL_USERDATA.
-  (global $WND_EXTRA_PTRS i32 (i32.const 0x00011800))
-  (global $WND_EXTRA_SIZE i32 (i32.const 0x00011C00))
+  (global $OWNER_TABLE_SIZE i32 (i32.const 0x00000400))
   ;; EDIT visual-line scratch table. Each entry is { char_start, char_len }.
   ;; Used by WAT EDIT controls so wrapped text, caret, hit-testing and scroll
   ;; all share one layout model instead of mixing DrawText with manual math.
-  (global $EDIT_LAYOUT_SCRATCH i32 (i32.const 0x00010F00))
+  (global $EDIT_LAYOUT_SCRATCH i32 (i32.const 0x07F01800))
+  (global $EDIT_LAYOUT_SCRATCH_SIZE i32 (i32.const 0x00000C00))
   (global $EDIT_LAYOUT_MAX i32 (i32.const 384))
+  ;; GDI palette table:
+  ;;   +0x00  4 slots x {handle:i32, count:i32}
+  ;;   +0x20  selected palette index for host DIB_PAL_COLORS resolution
+  ;;   +0x40  4 slots x 256 PALETTEENTRY bytes
+  (global $GDI_PALETTE_TABLE i32 (i32.const 0x07F0B000))
+  (global $GDI_PALETTE_TABLE_SIZE i32 (i32.const 0x00001040))
+  ;; Threaded-interpreter profiling tables. Enabled only from profiling tools.
+  ;; HANDLER_PAIR_HIST_COUNTS is a dense [prev_handler][cur_handler] matrix.
+  (global $HANDLER_HIST_COUNTS i32 (i32.const 0x07F10000))
+  (global $HANDLER_HIST_COUNTS_SIZE i32 (i32.const 0x00001000))
+  (global $HANDLER_PAIR_HIST_COUNTS i32 (i32.const 0x07F11000))
+  (global $HANDLER_PAIR_HIST_COUNTS_SIZE i32 (i32.const 0x00080000))
+  (global $HANDLER_HIST_COUNT i32 (i32.const 357))
+  (global $BRANCH_CMP_JCC_HIST i32 (i32.const 0x07F91000))
+  (global $BRANCH_CMP_JCC_HIST_SIZE i32 (i32.const 0x00001000))
+  (global $BRANCH_TEST_JCC_HIST i32 (i32.const 0x07F92000))
+  (global $BRANCH_TEST_JCC_HIST_SIZE i32 (i32.const 0x00001000))
+  (global $BRANCH_ALU_M32_RO_JCC_HIST i32 (i32.const 0x07F93000))
+  (global $BRANCH_ALU_M32_RO_JCC_HIST_SIZE i32 (i32.const 0x00008000))
+  (global $HOT_BLOCK_HIST i32 (i32.const 0x07F9B000))
+  (global $HOT_BLOCK_HIST_SIZE i32 (i32.const 0x00040000))
+  (global $HOT_BLOCK_HIST_COUNT i32 (i32.const 32768))
+  (global $hot_block_hist_collisions (mut i32) (i32.const 0))
+  (global $SIB_CONSUMER_HIST i32 (i32.const 0x07FDB000))
+  (global $SIB_CONSUMER_HIST_SIZE i32 (i32.const 0x00010000))
+  (global $SIB_CONSUMER_HIST_COUNT i32 (i32.const 8192))
+  (global $sib_consumer_hist_collisions (mut i32) (i32.const 0))
+  (global $sib_consumer_hist_total (mut i32) (i32.const 0))
   ;; CLIENT_RECT: parallel to WND_RECORDS, 16 bytes per slot = { l,t,r,b } i32s.
   ;; Window-local coordinates of the client area after WM_NCCALCSIZE.
   (global $CLIENT_RECT   i32 (i32.const 0x0000F670))
+  (global $CLIENT_RECT_SIZE i32 (i32.const 0x00001000))
   ;; CONTROL_TABLE: per-slot control metadata, parallel-indexed to WND_RECORDS.
   ;; 256 entries × 16 bytes = 0x1000 (0x8800..0x9800)
   (global $CONTROL_TABLE i32 (i32.const 0x00008800))
+  (global $CONTROL_TABLE_SIZE i32 (i32.const 0x00001000))
   ;; CONTROL_GEOM: parallel x/y/w/h table indexed by window slot.
   ;; Stored as 4 × i16 (parent-relative pixels). Populated by
   ;; $ctrl_create_child; consulted by the renderer to enumerate WAT-managed
   ;; child controls without needing host_create_window for each.
   ;; 256 entries × 8 bytes = 0x800 (0x9800..0xA000)
   (global $CONTROL_GEOM  i32 (i32.const 0x00009800))
+  (global $CONTROL_GEOM_SIZE i32 (i32.const 0x00000800))
   ;; CLASS_RECORDS: merged class table + WNDCLASSA storage
   ;;   +0  name_hash (0 = empty slot)
   ;;   +4  atom (assigned at registration)
   ;;   +8  WNDCLASSA[40]  (lpfnWndProc lives at record+12)
   ;; 64 entries × 48 bytes = 0xC00 (0xA000..0xAC00)
   (global $CLASS_RECORDS i32 (i32.const 0x0000A000))
+  (global $CLASS_RECORDS_SIZE i32 (i32.const 0x00000C00))
   (global $MAX_CLASSES   i32 (i32.const 64))
   ;; 16-byte RECT scratch used by control wndproc WM_PAINT to call gdi_draw_text
   ;; (which expects a WASM linear address for the rect). Below GUEST_BASE so guest
   ;; cannot reach it via image-relative pointers. Lives just past TIMER_TABLE.
   (global $PAINT_SCRATCH  i32 (i32.const 0x0000AD40))
+  (global $PAINT_SCRATCH_SIZE i32 (i32.const 0x00000010))
   ;; PROP_TABLE: SetPropA/GetPropA/RemovePropA storage. Linear scan (apps
   ;; that touch Props rarely have more than a handful of live entries).
   ;;   +0  hwnd       (0 = empty slot)
   ;;   +4  name_hash  (atom for <64k names, FNV-1a otherwise — same as $class_name_hash)
   ;;   +8  value
-  ;; 256 entries × 12 bytes = 0xC00 (0xB000..0xBC00)
-  (global $PROP_TABLE  i32 (i32.const 0x0000B000))
+  ;; 256 entries × 12 bytes = 0xC00 (0x07F00400..0x07F01000)
+  (global $PROP_TABLE  i32 (i32.const 0x07F00400))
+  (global $PROP_TABLE_SIZE i32 (i32.const 0x00000C00))
   (global $MAX_PROPS   i32 (i32.const 256))
   ;; MENU_DATA_TABLE — parallel to WND_RECORDS, indexed by window slot.
   ;; Each entry is a guest heap pointer to that window's menu data blob
@@ -725,15 +816,17 @@
   ;;              +12 i32  id (0 for popup bar items; command id otherwise)
   ;;   header per child group:
   ;;     +0  i32  child_count
-  ;;     +4  child_items[child_count] × 24 bytes:
+  ;;     +4  child_items[child_count] × 28 bytes:
   ;;              +0  i32 label_offset
   ;;              +4  i32 label_len
   ;;              +8  i32 shortcut_offset
   ;;              +12 i32 shortcut_len
-  ;;              +16 i32 flags  (bit0=separator, bit1=grayed)
+  ;;              +16 i32 flags  (bit0=separator, bit1=grayed, bit2=checked, bit3=popup)
   ;;              +20 i32 id
+  ;;              +24 i32 child_offset (nested popup header, 0 if none)
   ;;   string bytes appended at the tail
   (global $MENU_DATA_TABLE i32 (i32.const 0x0000AD60))
+  (global $MENU_DATA_TABLE_SIZE i32 (i32.const 0x00000400))
   ;; WND_DLG_RECORDS — per-window dialog state, parallel to WND_RECORDS slots.
   ;; Populated by $dlg_load when a dialog is created from RT_DIALOG template.
   ;; Consulted by renderer via dlg_* exports.
@@ -750,6 +843,7 @@
   ;;   +24  menu_key       template menu field: int id, or guest ptr to ASCII name (0 if none)
   ;;   +28  ctrl_count     number of controls (child hwnds = first_hwnd..first_hwnd+ctrl_count-1)
   (global $WND_DLG_RECORDS i32 (i32.const 0x0000B160))
+  (global $WND_DLG_RECORDS_SIZE i32 (i32.const 0x00002000))
   ;; One-shot override for CreateDialogIndirectParam*: when non-zero,
   ;; $dlg_load reads the DLGTEMPLATE directly from this guest pointer
   ;; instead of resolving an RT_DIALOG resource.
@@ -763,22 +857,54 @@
   ;;   +16  v_min     SB_VERT range min
   ;;   +20  v_max     SB_VERT range max
   (global $SCROLL_TABLE i32 (i32.const 0x0000D170))
+  (global $SCROLL_TABLE_SIZE i32 (i32.const 0x00001800))
+  ;; SCROLL_AUX_TABLE — extra SCROLLINFO fields that do not fit in the legacy
+  ;; low-memory SCROLL_TABLE layout. Per WND_RECORDS slot:
+  ;;   +0   h_page    SB_HORZ nPage
+  ;;   +4   h_track   SB_HORZ nTrackPos
+  ;;   +8   v_page    SB_VERT nPage
+  ;;   +12  v_track   SB_VERT nTrackPos
+  (global $SCROLL_AUX_TABLE i32 (i32.const 0x07FEB000))
+  (global $SCROLL_AUX_TABLE_SIZE i32 (i32.const 0x00001000))
   ;; FLASH_TABLE — per-window flash state, parallel to WND_RECORDS slots.
-  ;; 256 entries × 1 byte = 0x100 (0xF170..0xF270)
+  ;; 256 entries × 1 byte = 0x100 (0xE970..0xEA70)
   ;; Each byte: 0 = normal, 1 = flashing (inverted caption)
   (global $FLASH_TABLE i32 (i32.const 0x0000E970))
+  (global $FLASH_TABLE_SIZE i32 (i32.const 0x00000100))
   ;; MAX_TABLE — per-window maximized flag, parallel to WND_RECORDS slots.
   ;; 256 entries × 1 byte (0 = normal, 1 = maximized). Toggled by the
   ;; WM_SYSCOMMAND handler after $host_sys_command commits geometry.
   (global $MAX_TABLE i32 (i32.const 0x00010670))
+  (global $MAX_TABLE_SIZE i32 (i32.const 0x00000100))
+  ;; WINDOW_REGION_BITS — bitset keyed by WND_RECORDS slot. Regioned/skinned
+  ;; windows (Winamp) use their whole shaped surface as the client area, so
+  ;; later MoveWindow/SetWindowPos NCCALCSIZE must not restore standard chrome
+  ;; offsets.
+  (global $WINDOW_REGION_BITS i32 (i32.const 0x00010770))
+  (global $WINDOW_REGION_BITS_SIZE i32 (i32.const 0x00000020))
   ;; Synchronization object table (SharedArrayBuffer backed)
   ;; Each entry (16 bytes):
   ;;   +0: Lock (Atomics lock)
   ;;   +4: Type (1=Event, 2=Mutex, 3=Semaphore)
   ;;   +8: State (0=Unsignaled, 1=Signaled)
   ;;   +12: ManualReset (1 for Manual, 0 for Auto)
-  (global $SYNC_TABLE i32 (i32.const 0xF000))
+  (global $TV_TABLE i32 (i32.const 0x07F00000))
+  (global $TV_TABLE_SIZE i32 (i32.const 0x00000400))
+  (global $SYNC_TABLE i32 (i32.const 0x07F01400))
+  (global $SYNC_TABLE_SIZE i32 (i32.const 0x00000400))
   (global $MAX_SYNC_OBJECTS i32 (i32.const 64))
+  ;; Sparse VirtualAlloc mapping table. Guest reserve addresses are high
+  ;; virtual addresses; committed chunks are backed here so they do not collide
+  ;; with the low HeapAlloc arena.
+  (global $VIRTUAL_MAP_STATE i32 (i32.const 0x07F02400))
+  (global $VIRTUAL_MAP_STATE_SIZE i32 (i32.const 0x00000010))
+  (global $VIRTUAL_MAP_TABLE i32 (i32.const 0x07F02410))
+  (global $VIRTUAL_MAP_TABLE_SIZE i32 (i32.const 0x00008000))
+  (global $MAX_VIRTUAL_MAPS i32 (i32.const 2048))
+  (global $VIRTUAL_BACKING_BASE i32 (i32.const 0x08000000))
+  (global $VIRTUAL_BACKING_BASE_SIZE i32 (i32.const 0x18000000))
+  (global $VIRTUAL_ALLOC_TOP_INIT i32 (i32.const 0x40000000))
+  (global $VIRTUAL_ALLOC_MIN i32 (i32.const 0x10000000))
 
   (global $WNDPROC_CTRL_NATIVE i32 (i32.const 0xFFFF0002))  ;; WAT-native control wndproc
   (global $CACHE_SIZE    i32 (i32.const 4096))         ;; block cache entries
@@ -797,7 +923,7 @@
   (global $generated_code_end   (mut i32) (i32.const 0))
 
   ;; Thread cache bump allocator
-  (global $thread_alloc (mut i32) (i32.const 0x03E52000))  ;; = THREAD_BASE
+  (global $thread_alloc (mut i32) (i32.const 0x05000000))  ;; = THREAD_BASE
 
   ;; ============================================================
   ;; CPU STATE
@@ -817,6 +943,7 @@
   ;; Push on CALL, pop on RET. JS reads via get_cs_depth/get_cs_entry.
   ;; cs_enabled gates the push/pop hot path so non-debug runs pay zero cost.
   (global $CS_RING i32 (i32.const 0x00010900))
+  (global $CS_RING_SIZE i32 (i32.const 0x00000100))
   (global $CS_MASK i32 (i32.const 63))   ;; 64 slots, power-of-two for cheap mask
   (global $cs_depth (mut i32) (i32.const 0))
   (global $cs_enabled (mut i32) (i32.const 0))
@@ -835,6 +962,23 @@
   ;; Threaded interpreter
   (global $ip    (mut i32) (i32.const 0))
   (global $steps (mut i32) (i32.const 0))
+  (global $handler_hist_enabled (mut i32) (i32.const 0))
+  (global $handler_hist_last (mut i32) (i32.const -1))
+  (global $branch_hist_kind (mut i32) (i32.const 0))
+  (global $branch_hist_operand (mut i32) (i32.const 0))
+  ;; Disabled-by-default compiled packet prototype. The decoder only emits
+  ;; handler 356 for exact AoE block/trace addresses implemented by
+  ;; $th_stack_packet.
+  (global $stack_packet_enabled (mut i32) (i32.const 0))
+  (global $stack_packet_addr (mut i32) (i32.const 0x0049D9D1))
+  (global $stack_packet_count_enabled (mut i32) (i32.const 1))
+  (global $stack_packet_entries (mut i32) (i32.const 0))
+  (global $stack_packet_0049d9d1_entries (mut i32) (i32.const 0))
+  (global $stack_packet_0049dd20_entries (mut i32) (i32.const 0))
+  (global $stack_packet_0049dd20_empty_inline_entries (mut i32) (i32.const 0))
+  (global $stack_packet_0049dd20_to_dd8b_entries (mut i32) (i32.const 0))
+  (global $stack_packet_0049dd20_to_ddc7_entries (mut i32) (i32.const 0))
+  (global $stack_packet_0049dd20_to_e0ad_entries (mut i32) (i32.const 0))
 
   ;; PE info
   (global $image_base   (mut i32) (i32.const 0))
@@ -844,20 +988,12 @@
   ;; Heap
   (global $heap_base (mut i32) (i32.const 0))
   (global $heap_ptr (mut i32) (i32.const 0x03D12000))  ;; heap region: 0x03D12000-0x03E12000 (1MB)
-
-  ;; pc-local (winsock-wisp.patch): lazily-allocated static hostent buffer that
-  ;; gethostbyname returns a pointer into (winsock keeps per-thread static
-  ;; storage; a single reused buffer matches that contract). 0 = not yet allocated.
-  (global $winsock_hostent (mut i32) (i32.const 0))
-  ;; Static inet_ntoa output buffer (guest addr); "ddd.ddd.ddd.ddd\0" fits in 16.
-  (global $winsock_ntoa (mut i32) (i32.const 0))
-  ;; pc-local (zz-winsock-surface.patch): the other per-thread static buffers
-  ;; winsock hands pointers into — servent (getservby*), protoent (getprotoby*)
-  ;; and a single addrinfo result (getaddrinfo; freeaddrinfo is a no-op because
-  ;; the storage is static). Guest addrs, lazily heap_alloc'd; 0 = not yet.
-  (global $winsock_servent (mut i32) (i32.const 0))
-  (global $winsock_protoent (mut i32) (i32.const 0))
-  (global $winsock_addrinfo (mut i32) (i32.const 0))
+  (global $heap_sparse_ptr (mut i32) (i32.const 0))
+  (global $heap_sparse_end (mut i32) (i32.const 0))
+  ;; Guest-space top of the downward-growing sparse VirtualAlloc arena. Kept
+  ;; 64KB-aligned to match Win32 allocation granularity for NULL MEM_RESERVE
+  ;; calls.
+  (global $virtual_alloc_top (mut i32) (i32.const 0))
 
   (global $free_list (mut i32) (i32.const 0))  ;; WASM-space head of free list (0 = empty)
   (global $fake_cmdline_addr (mut i32) (i32.const 0))
@@ -870,13 +1006,20 @@
   (global $msvcrt_wcmdln_ptr (mut i32) (i32.const 0))  ;; wide command line pointer
   ;; Guest-space address of catch-return thunk (set during PE load)
   (global $catch_ret_thunk (mut i32) (i32.const 0))
+  (global $delphi_seh_thunk (mut i32) (i32.const 0))
+  (global $delphi_seh_rec (mut i32) (i32.const 0))
+  (global $delphi_exception_record (mut i32) (i32.const 0))
   ;; Synchronous WM_CREATE: continuation thunk + saved state
   (global $createwnd_ret_thunk (mut i32) (i32.const 0))
   (global $sync_msg_ret_thunk (mut i32) (i32.const 0))
+  ;; Non-zero while $wnd_send_message is recursively executing an x86 wndproc.
+  ;; Host waits in this scope must not yield away the nested guest call frame.
+  (global $sync_msg_depth (mut i32) (i32.const 0))
   (global $cbt_hook_ret_thunk (mut i32) (i32.const 0)) ;; CBT hook → WM_CREATE continuation (CACA0002)
   (global $child_cbt_ret_thunk (mut i32) (i32.const 0)) ;; Child CBT hook → dispatch WM_CREATE (CACA0026)
   (global $child_create_ret_thunk (mut i32) (i32.const 0)) ;; Child WM_CREATE returned → hand hwnd back (CACA0027)
   (global $dialog_cbt_ret_thunk (mut i32) (i32.const 0)) ;; Dialog CBT hook → WM_INITDIALOG/return (CACA0028)
+  (global $createwnd_nccreate_ret_thunk (mut i32) (i32.const 0)) ;; WM_NCCREATE returned → dispatch WM_CREATE (CACA0029)
   (global $child_cbt_saved_hwnd (mut i32) (i32.const 0))
   (global $child_cbt_saved_ret  (mut i32) (i32.const 0))
   (global $dialog_cbt_saved_hwnd (mut i32) (i32.const 0))
@@ -898,13 +1041,6 @@
   ;; to have populated client-rect globals before they look at them.
   (global $createwnd_implicit_show (mut i32) (i32.const 0))
   (global $focus_hwnd (mut i32) (i32.const 0))
-  ;; Most-recent EDIT control (class 2) to hold the keyboard focus. Menu
-  ;; commands (Edit▸Cut/Copy/Paste/Delete/Select All) and the popup enable-state
-  ;; refresh route through this: opening a menu bar can move $focus_hwnd off the
-  ;; edit before the command fires, and the WND_RECORDS visibility scan does not
-  ;; rediscover every app's edit (Notepad's is invisible to it), so we remember
-  ;; the edit that WM_SETFOCUS last landed on. Cleared when that window dies.
-  (global $last_focus_edit (mut i32) (i32.const 0))
   (global $clipboard_format_counter (mut i32) (i32.const 0xBFFF))
   (global $guid_counter (mut i32) (i32.const 0))
   ;; waveOut audio state
@@ -931,9 +1067,9 @@
   (global $bsearch_thunk   (mut i32) (i32.const 0))  ;; guest addr of CACA000C thunk
   ;; DLL loader state
   (global $dll_count (mut i32) (i32.const 0))
-  (global $DLL_TABLE i32 (i32.const 0x06092000))  ;; 32 bytes x 16 DLLs = 512 bytes
+  (global $DLL_TABLE i32 (i32.const 0x07392000))  ;; 32 bytes x 16 DLLs = 512 bytes
   ;; Parallel to DLL_TABLE: per-DLL resource dir (rsrc_rva, rsrc_size). 8 bytes x 16 = 128B.
-  (global $DLL_RSRC_TABLE i32 (i32.const 0x06092200))
+  (global $DLL_RSRC_TABLE i32 (i32.const 0x07392200))
   ;; Active resource-lookup context. base=0 means "use main EXE ($image_base / $rsrc_rva)".
   ;; When a Load*/FindResource* handler is called with a DLL hInstance, these are pushed
   ;; to that DLL's load_addr + rsrc_rva for the duration of the lookup, then cleared.
@@ -949,6 +1085,8 @@
   (global $perf_counter_lo (mut i32) (i32.const 0))
   ;; FS segment base — points to fake TIB (allocated from heap during PE load)
   (global $fs_base (mut i32) (i32.const 0))
+  ;; Win32-visible current thread id. Main thread is 1; worker tid N is N+1.
+  (global $current_thread_id (mut i32) (i32.const 1))
   ;; Current segment prefix during decoding (set before decode_modrm)
   (global $d_seg (mut i32) (i32.const 0))
 
@@ -970,6 +1108,8 @@
   (global $main_hwnd    (mut i32) (i32.const 0))    ;; Main window handle
   (global $next_hwnd    (mut i32) (i32.const 0x10001)) ;; HWND allocator
   (global $next_hmenu   (mut i32) (i32.const 0x800001)) ;; HMENU allocator — opaque handle, no backing state (AppendMenu is no-op; menu bar rendered from PE resources)
+  (global $last_load_menu_id (mut i32) (i32.const 0)) ;; low-word resource id from most recent LoadMenuA/W
+  (global $last_load_menu_hinst (mut i32) (i32.const 0)) ;; hInstance paired with $last_load_menu_id
   (global $next_atom    (mut i32) (i32.const 0xC000))  ;; Atom allocator (0xC000+)
   (global $pending_wm_create (mut i32) (i32.const 0)) ;; deliver WM_CREATE as next GetMessageA
   (global $pending_wm_size   (mut i32) (i32.const 0)) ;; deliver WM_SIZE after WM_CREATE (lParam=cx|cy<<16)
@@ -990,13 +1130,15 @@
   (global $quit_flag    (mut i32) (i32.const 0))    ;; Set by PostQuitMessage
   (global $yield_flag   (mut i32) (i32.const 0))    ;; Set by GetMessageA when no input; cleared by run()
   (global $sleep_yielded (mut i32) (i32.const 0))  ;; Set by Sleep handler; NOT cleared by run() — JS reads+clears
+  (global $sleep_timeout (mut i32) (i32.const 0))  ;; Last nonzero Sleep(ms), read by JS scheduler.
   (global $paint_pending (mut i32) (i32.const 0))    ;; Set by InvalidateRect, cleared when WM_PAINT sent
   (global $child_paint_hwnd (mut i32) (i32.const 0)) ;; Child window needing WM_PAINT (0=none)
   ;; Paint flags: 1 byte per WND slot (parallel to WND_RECORDS / NC_FLAGS).
   ;; Win32-style — InvalidateRect just sets a per-window pending bit; there
   ;; is no fixed-size queue to overflow. GetMessageA's child-paint phase
   ;; scans this table for the first set bit. 256 slots = 256 bytes total.
-  (global $PAINT_FLAGS i32 (i32.const 0x0000B200))
+  (global $PAINT_FLAGS i32 (i32.const 0x07F01000))
+  (global $PAINT_FLAGS_SIZE i32 (i32.const 0x00000100))
   (global $pending_child_create (mut i32) (i32.const 0)) ;; Child hwnd needing WM_CREATE (0=none)
   (global $pending_child_size   (mut i32) (i32.const 0)) ;; Child WM_SIZE lParam (cx|cy<<16, 0=none)
   (global $pending_child_size_hwnd (mut i32) (i32.const 0)) ;; Child hwnd for pending WM_SIZE
@@ -1004,6 +1146,7 @@
   ;; Each entry: [hwnd:4][id:4][interval:4][last_tick:4][callback:4]
   ;; Entry with id=0 is unused. Lives just past CLASS_RECORDS (see memory map).
   (global $TIMER_TABLE  i32 (i32.const 0x0000AC00))
+  (global $TIMER_TABLE_SIZE i32 (i32.const 0x00000140))
   (global $TIMER_MAX    i32 (i32.const 16))
   (global $TIMER_ENTRY_SIZE i32 (i32.const 20))
   (global $timer_count  (mut i32) (i32.const 0))    ;; Number of active timers
@@ -1034,10 +1177,26 @@
   (global $pending_input_packed (mut i32) (i32.const 0))
   (global $pending_input_lparam (mut i32) (i32.const 0))
   (global $pending_input_hwnd   (mut i32) (i32.const 0))
-  (global $yield_reason (mut i32) (i32.const 0))  ;; 0=none, 1=waiting, 2=exited, 3=com_load_dll, 4=help_load, 5=load_library, 6=modal_dialog
+  ;; Win32 MSG bookkeeping for GetMessagePos/GetMessageTime and MSG.pt.
+  ;; Stored in screen coordinates, as USER does. Host only provides raw
+  ;; hwnd/client lParam input; WAT converts it using the HWND tree geometry.
+  (global $last_msg_pos_x (mut i32) (i32.const 0))
+  (global $last_msg_pos_y (mut i32) (i32.const 0))
+  (global $last_msg_time  (mut i32) (i32.const 0))
+  ;; ClipCursor confinement rectangle, in screen coordinates. Real USER clips
+  ;; hardware cursor movement; JS reads this and clamps generated mouse input.
+  (global $clip_cursor_active (mut i32) (i32.const 0))
+  (global $clip_cursor_l (mut i32) (i32.const 0))
+  (global $clip_cursor_t (mut i32) (i32.const 0))
+  (global $clip_cursor_r (mut i32) (i32.const 0))
+  (global $clip_cursor_b (mut i32) (i32.const 0))
+  (global $yield_reason (mut i32) (i32.const 0))  ;; 0=none, 1=waiting, 2=exited, 3=com_load_dll, 4=help_load, 5=load_library, 6=modal_dialog, 7=message_wait
   (global $loadlib_name_ptr (mut i32) (i32.const 0)) ;; guest addr of DLL name for yield=5
+  (global $message_wait_msg_ptr (mut i32) (i32.const 0))
   (global $wait_handle  (mut i32) (i32.const 0))
   (global $wait_handles_ptr (mut i32) (i32.const 0)) ;; if non-zero, wait_handle is nCount
+  (global $wait_timeout (mut i32) (i32.const 0xFFFFFFFF))
+  (global $wait_stack_bytes (mut i32) (i32.const 12))
   ;; COM yield state — saved when yielding for async DLL fetch
   (global $com_clsid_ptr (mut i32) (i32.const 0))   ;; guest addr of CLSID
   (global $com_iid_ptr   (mut i32) (i32.const 0))   ;; guest addr of IID
@@ -1045,6 +1204,7 @@
   (global $com_unk_outer (mut i32) (i32.const 0))   ;; pUnkOuter
   (global $com_cls_ctx   (mut i32) (i32.const 0))   ;; dwClsContext
   (global $com_dll_name  (mut i32) (i32.const 0))   ;; WASM addr of DLL name string (from registry)
+  (global $com_state_unknown (mut i32) (i32.const 0)) ;; CoSetState/CoGetState single-thread placeholder
   (global $last_error   (mut i32) (i32.const 0))    ;; GetLastError value
   (global $haccel       (mut i32) (i32.const 0))    ;; Accelerator table handle
   (global $haccel_data  (mut i32) (i32.const 0))    ;; WASM addr of accel table bytes (0 if none)
@@ -1062,7 +1222,9 @@
   ;; instances. Thread globals are private; this lets the main modal pump see
   ;; installer worker completion.
   (global $SHARED_DLG_ENDED  i32 (i32.const 0x00003F00))
+  (global $SHARED_DLG_ENDED_SIZE i32 (i32.const 0x00000004))
   (global $SHARED_DLG_RESULT i32 (i32.const 0x00003F04))
+  (global $SHARED_DLG_RESULT_SIZE i32 (i32.const 0x00000004))
   (global $dlg_proc     (mut i32) (i32.const 0))    ;; Dialog proc address
   (global $dlg_ret_addr (mut i32) (i32.const 0))    ;; Return address for DialogBoxParamA
   (global $dlg_loop_thunk (mut i32) (i32.const 0))  ;; Thunk addr for dialog message loop
@@ -1081,6 +1243,7 @@
   ;; code needs to know that was intentional — otherwise it pops [esp] as a
   ;; new EIP, stalling the dialog loop with EIP=0.
   (global $handler_set_eip (mut i32) (i32.const 0))
+  (global $current_thunk_eip (mut i32) (i32.const 0))
   (global $class_atom_counter (mut i32) (i32.const 0xC000)) ;; Class atom allocator
 
   ;; ---- Modal dialog (Open/Save/Color/Font/...) state ----
@@ -1106,6 +1269,7 @@
   (global $d3d_enum_dev_cb    (mut i32) (i32.const 0))
   (global $d3d_enum_dev_ctx   (mut i32) (i32.const 0))
   (global $d3d_enum_dev_ret   (mut i32) (i32.const 0))
+  (global $d3d_enum_dev_mode  (mut i32) (i32.const 0)) ;; 0=legacy D3D1/2/3, 7=D3D7
 
   ;; Open / Save dialog: current directory (guest ptr to NUL-terminated
   ;; string). Owns its own heap allocation; replaced via $opendlg_set_dir
@@ -1171,6 +1335,7 @@
   ;; 1KB scratch for UTF-16→ANSI conversion in Unicode text handlers (ExtTextOutW,
   ;; TextOutW, etc.). Below GUEST_BASE so guest cannot reach via image-relative pointers.
   (global $TEXT_SCRATCH i32 (i32.const 0x00011B00))
+  (global $TEXT_SCRATCH_SIZE i32 (i32.const 0x00000400))
 
   ;; EIP hit counters: passive per-block counter at 16 slots (HIT_COUNT_BASE=0x11F00,
   ;; 8 bytes each: +0 addr i32, +4 count i32). Run loop checks up to $hit_count_n
@@ -1178,6 +1343,7 @@
   ;; Placed just below GUEST_BASE (0x12000) in the last free 4KB page; nothing else
   ;; uses that range.
   (global $HIT_COUNT_BASE i32 (i32.const 0x00011F00))
+  (global $HIT_COUNT_BASE_SIZE i32 (i32.const 0x00000100))
   (global $hit_count_n (mut i32) (i32.const 0))
 
   (global $clipboard_fmt_counter (mut i32) (i32.const 0))
@@ -1194,6 +1360,7 @@
   (global $console_cursor_visible (mut i32) (i32.const 1))
   (global $console_cursor_size (mut i32) (i32.const 25))  ;; percentage
   (global $console_handle (mut i32) (i32.const 0x00030001))  ;; active screen buffer handle
+  (global $ansi_code_page (mut i32) (i32.const 1252))  ;; process ANSI code page
   (global $console_cp (mut i32) (i32.const 437))  ;; input code page
   (global $console_output_cp (mut i32) (i32.const 437))  ;; output code page
 
@@ -1206,10 +1373,27 @@
   ;; only distinguish valid/empty since we can't represent the other states without
   ;; tracking each value's class. Used for stack overflow/underflow detection.
   (global $fpu_tag (mut i32) (i32.const 0))
+  ;; Exact raw payload shadow for FILD m64 values. Delphi/VCL uses
+  ;; FILD/FISTP qword pairs as a memcpy fast path; f64 cannot preserve all
+  ;; 64 integer bits, so unchanged FILD m64 entries keep their original bytes.
+  (global $fpu_raw_tag (mut i32) (i32.const 0)) ;; bit i = physical ST(i) has raw_i64
+  (global $fpu_raw0 (mut i64) (i64.const 0))
+  (global $fpu_raw1 (mut i64) (i64.const 0))
+  (global $fpu_raw2 (mut i64) (i64.const 0))
+  (global $fpu_raw3 (mut i64) (i64.const 0))
+  (global $fpu_raw4 (mut i64) (i64.const 0))
+  (global $fpu_raw5 (mut i64) (i64.const 0))
+  (global $fpu_raw6 (mut i64) (i64.const 0))
+  (global $fpu_raw7 (mut i64) (i64.const 0))
 
   ;; Palette management
   (global $palette_counter (mut i32) (i32.const 0))   ;; Next palette index
   (global $selected_palette (mut i32) (i32.const 0))  ;; Currently selected HPALETTE
+
+  ;; GDI current-position shadow for MoveToEx/LineTo/GetCurrentPositionEx.
+  (global $gdi_current_pos_hdc (mut i32) (i32.const 0))
+  (global $gdi_current_pos_x (mut i32) (i32.const 0))
+  (global $gdi_current_pos_y (mut i32) (i32.const 0))
 
   ;; Menu loader scratch — used by $menu_load (09c5-menu.wat) while
   ;; walking PE menu resource bytes (UTF-16 MENUITEMTEMPLATE) in two
@@ -1232,6 +1416,9 @@
   (global $menu_open_hwnd  (mut i32) (i32.const 0))
   (global $menu_open_top   (mut i32) (i32.const -1))
   (global $menu_open_hover (mut i32) (i32.const -1))
+  (global $menu_open_sub_hover (mut i32) (i32.const -1))
+  (global $menu_open_x     (mut i32) (i32.const -1))
+  (global $menu_open_y     (mut i32) (i32.const -1))
 
   ;; Currently-dropped combobox hwnd (the COMBO, not the popup). 0 = none open.
   ;; Set by $combobox_open_dropdown / cleared by $combobox_close_dropdown.

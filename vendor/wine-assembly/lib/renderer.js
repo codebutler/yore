@@ -1,14 +1,32 @@
 // Win98Renderer — shared between browser and Node (skia-canvas)
 // Usage: new Win98Renderer(canvas) where canvas is either a DOM <canvas> or skia-canvas Canvas instance
 
+function setNearestCanvasContext(ctx) {
+  if (ctx && 'imageSmoothingEnabled' in ctx) ctx.imageSmoothingEnabled = false;
+  return ctx;
+}
+
+function prepareNearestCanvas(canvas) {
+  if (!canvas || !canvas.getContext || canvas._nearestCanvasWrapped) return canvas;
+  const origGetContext = canvas.getContext.bind(canvas);
+  canvas.getContext = (type, ...rest) => {
+    const ctx = origGetContext(type, ...rest);
+    return type === '2d' ? setNearestCanvasContext(ctx) : ctx;
+  };
+  canvas._nearestCanvasWrapped = true;
+  return canvas;
+}
+
 class Win98Renderer {
   constructor(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.canvas = prepareNearestCanvas(canvas);
+    this.ctx = this.canvas.getContext('2d');
     // (no pre-parsed resource table — resource access goes through WAT
     //  exports: dlg_get_*, ctrl_get_*, rsrc_exists, rsrc_find_data_wa.)
     this.windows = {};
     this.inputQueue = [];
+    this.mainWasm = null;
+    this.mainWasmMemory = null;
     // Chrome dirty tracking moved to WAT NC_FLAGS (bit 0 = WM_NCPAINT).
     this._repaintScheduled = false;
     this._nextZ = 1;
@@ -68,7 +86,7 @@ class Win98Renderer {
           return c;
         };
       }
-      return cvs;
+      return prepareNearestCanvas(cvs);
     };
   }
 
@@ -193,15 +211,23 @@ class Win98Renderer {
   _hasMenuBar(win) {
     if (!win) return false;
     if (win.isChild) return false;
+    if (!win._menuId) return false;
     const w = win.wasm || this.wasm;
     const e = w && w.exports;
-    if (!e || !e.menu_bar_count) return !!win._menuId; // pre-instance fallback
+    if (!e || !e.menu_bar_count) return false;
     // Lazily push the JS-side menu resource into WAT — _setWatMenu only
     // marks the slot pending until first paint/hit-test, so without this
     // bar_count returns 0 on the very first repaint and the layout drops
     // 18 px of menu height.
     this._ensureWatMenu(win);
     return (e.menu_bar_count(win.hwnd) | 0) > 0;
+  }
+
+  _hasCaption(win) {
+    if (!win) return false;
+    const style = win.style >>> 0;
+    if ((style & 0x00C00000) === 0x00C00000) return true;
+    return !win.isChild && !!(style & 0x00800000) && !!(style & 0x00080000);
   }
 
   _computeClientRect(win) {
@@ -236,7 +262,7 @@ class Win98Renderer {
       }
     }
     // Pre-init fallback (same math WAT uses, kept for bootstrap before exports bind).
-    const hasCaption = (win.style & 0x00C00000) === 0x00C00000;
+    const hasCaption = this._hasCaption(win);
     const hasBorder = hasCaption || !!(win.style & 0x00800000);
     const bw = hasBorder ? 3 : 0;
     let cy = win.y + bw;
@@ -244,6 +270,252 @@ class Win98Renderer {
     if (this._hasMenuBar(win)) cy += 18;
     const bot = hasBorder ? 4 : 0;
     win.clientRect = { x: win.x + bw, y: cy + (hasBorder ? 1 : 0), w: win.w - bw * 2, h: win.h - (cy + (hasBorder ? 1 : 0) - win.y) - bot };
+  }
+
+  _usesOwnWindowSurface(win) {
+    if (!win || !win.isChild) return false;
+    if (win.isDialog || win.className === 'Button') return true;
+    const className = String(win.className || '').toLowerCase();
+    if (className === 'systreeview32' || className === 'syslistview32') return true;
+    const e = (win.wasm || this.wasm) && (win.wasm || this.wasm).exports;
+    try {
+      const cls = e && e.ctrl_get_class ? (e.ctrl_get_class(win.hwnd) | 0) : 0;
+      return cls === 1 || cls === 8 || cls === 18;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  _windowOriginForComposite(win) {
+    const e = (win.wasm || this.wasm) && (win.wasm || this.wasm).exports;
+    if (e && e.wnd_window_screen_x && e.wnd_window_screen_y) {
+      try {
+        return {
+          x: e.wnd_window_screen_x(win.hwnd) | 0,
+          y: e.wnd_window_screen_y(win.hwnd) | 0,
+        };
+      } catch (_) {}
+    }
+    if (win.isChild && win.parentHwnd) {
+      const parent = this.windows[win.parentHwnd];
+      if (parent) {
+        this._computeClientRect(parent);
+        const cr = parent.clientRect || parent;
+        return { x: cr.x + win.x, y: cr.y + win.y };
+      }
+    }
+    return { x: win.x, y: win.y };
+  }
+
+  _snapshotHasContent(canvas) {
+    if (!canvas || !canvas.getContext) return false;
+    const w = canvas.width | 0;
+    const h = canvas.height | 0;
+    if (w <= 0 || h <= 0) return false;
+    let data;
+    try { data = canvas.getContext('2d').getImageData(0, 0, w, h).data; }
+    catch (_) { return false; }
+    const stride = Math.max(4, Math.floor(data.length / 1024) & ~3);
+    const colors = new Set();
+    let content = 0;
+    for (let i = 0; i < data.length; i += stride) {
+      if (!data[i + 3]) continue;
+      const rgb = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+      colors.add(rgb);
+      if (rgb !== 0xc0c0c0 && rgb !== 0xffffff && rgb !== 0x000000) content++;
+    }
+    return colors.size > 8 || content > 16;
+  }
+
+  _captureParentUnderChild(child) {
+    if (!child || !child.isChild || !child.parentHwnd) return null;
+    const parent = this.windows[child.parentHwnd];
+    if (!parent || !parent._backCanvas) return null;
+    const parentPos = this._windowOriginForComposite(parent);
+    const childPos = this._windowOriginForComposite(child);
+    let sx = childPos.x - parentPos.x;
+    let sy = childPos.y - parentPos.y;
+    let sw = child.w | 0;
+    let sh = child.h | 0;
+    if (sx < 0) { sw += sx; sx = 0; }
+    if (sy < 0) { sh += sy; sy = 0; }
+    sw = Math.min(sw, parent._backCanvas.width - sx);
+    sh = Math.min(sh, parent._backCanvas.height - sy);
+    if (sw <= 0 || sh <= 0) return null;
+    const snapshot = this._createOffscreen(sw, sh);
+    if (!snapshot) return null;
+    const sc = snapshot.getContext('2d');
+    sc.drawImage(parent._backCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+    if (!this._snapshotHasContent(snapshot)) return null;
+    const record = {
+      parentHwnd: parent.hwnd,
+      x: sx,
+      y: sy,
+      w: sw,
+      h: sh,
+      canvas: snapshot,
+    };
+    child._parentSnapshot = record;
+    return record;
+  }
+
+  restoreParentUnderChild(child) {
+    if (child && !child._parentSnapshot) {
+      const captured = this._captureParentUnderChild(child);
+      const parentForCapture = captured && this.windows[captured.parentHwnd];
+      if (parentForCapture) parentForCapture._lastChildRestoreSnapshot = captured;
+    }
+    const parentForFallback = child && child.parentHwnd ? this.windows[child.parentHwnd] : null;
+    const snapshot = (child && child._parentSnapshot) ||
+      (parentForFallback && parentForFallback._lastChildRestoreSnapshot);
+    if (!snapshot) return false;
+    const parent = this.windows[snapshot.parentHwnd];
+    if (!parent || !parent._backCtx) return false;
+    parent._backCtx.drawImage(snapshot.canvas, snapshot.x, snapshot.y);
+    this.scheduleRepaint();
+    return true;
+  }
+
+  rememberChildExposureSnapshot(parentHwnd, x, y, w, h) {
+    const parent = this.windows[parentHwnd];
+    if (!parent || !parent._backCanvas) return false;
+    const parentPos = this._windowOriginForComposite(parent);
+    const childPages = Object.values(this.windows)
+      .filter(child => child && child.parentHwnd === parent.hwnd && child.isChild && child.isDialog);
+    if (!childPages.length) return false;
+    x |= 0; y |= 0; w |= 0; h |= 0;
+    let overlapsChild = false;
+    for (const child of childPages) {
+      const childPos = this._windowOriginForComposite(child);
+      const cx = childPos.x - parentPos.x;
+      const cy = childPos.y - parentPos.y;
+      if (x < cx + child.w && x + w > cx && y < cy + child.h && y + h > cy) {
+        child._drawsIntoParent = true;
+        overlapsChild = true;
+      }
+    }
+    if (!overlapsChild) return false;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    w = Math.min(w, parent._backCanvas.width - x);
+    h = Math.min(h, parent._backCanvas.height - y);
+    if (w <= 0 || h <= 0) return false;
+    const snapshot = this._createOffscreen(w, h);
+    if (!snapshot) return false;
+    snapshot.getContext('2d').drawImage(parent._backCanvas, x, y, w, h, 0, 0, w, h);
+    if (!this._snapshotHasContent(snapshot)) return false;
+    parent._lastChildRestoreSnapshot = {
+      parentHwnd: parent.hwnd,
+      x,
+      y,
+      w,
+      h,
+      canvas: snapshot,
+    };
+    return true;
+  }
+
+  _compositeChildSurfaces(parent, transform) {
+    const children = Object.values(this.windows)
+      .filter(child => child && child.visible && child.parentHwnd === parent.hwnd && this._usesOwnWindowSurface(child))
+      .sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
+    const prevWasm = this.wasm;
+    const prevMemory = this.wasmMemory;
+    try {
+      for (const child of children) {
+        this.wasm = child.wasm;
+        this.wasmMemory = child.wasmMemory;
+        this._ensureListViewFallbackSurface(child);
+        this.drawWindow(child);
+        if (child._parentSnapshot) {
+          const parentPos = this._windowOriginForComposite(parent);
+          const childPos = this._windowOriginForComposite(child);
+          const expectedX = (childPos.x - parentPos.x) | 0;
+          const expectedY = (childPos.y - parentPos.y) | 0;
+          if (child._parentSnapshot.parentHwnd !== parent.hwnd ||
+              Math.abs((child._parentSnapshot.x | 0) - expectedX) > 1 ||
+              Math.abs((child._parentSnapshot.y | 0) - expectedY) > 1) {
+            child._parentSnapshot = null;
+            this._captureParentUnderChild(child);
+          }
+        }
+        if (child._parentSnapshot && !child._drawsIntoParent) {
+          const snapshot = child._parentSnapshot;
+          const parentPos = this._windowOriginForComposite(parent);
+          if (transform) {
+            const sx = transform.dstW / Math.max(1, transform.srcW);
+            const sy = transform.dstH / Math.max(1, transform.srcH);
+            this.ctx.drawImage(
+              snapshot.canvas,
+              transform.dstX + Math.floor((parentPos.x + snapshot.x - transform.srcX) * sx),
+              transform.dstY + Math.floor((parentPos.y + snapshot.y - transform.srcY) * sy),
+              Math.max(1, Math.floor(snapshot.w * sx)),
+              Math.max(1, Math.floor(snapshot.h * sy))
+            );
+          } else {
+            this.ctx.drawImage(snapshot.canvas, parentPos.x + snapshot.x, parentPos.y + snapshot.y);
+          }
+        }
+        if (child._backCanvas) {
+          const pos = this._windowOriginForComposite(child);
+          if (transform) {
+            const sx = transform.dstW / Math.max(1, transform.srcW);
+            const sy = transform.dstH / Math.max(1, transform.srcH);
+            this.ctx.drawImage(
+              child._backCanvas,
+              transform.dstX + Math.floor((pos.x - transform.srcX) * sx),
+              transform.dstY + Math.floor((pos.y - transform.srcY) * sy),
+              Math.max(1, Math.floor(child._backCanvas.width * sx)),
+              Math.max(1, Math.floor(child._backCanvas.height * sy))
+            );
+            if (child._dxFrameLayer && child._dxFrameLayer.canvas) {
+              this.ctx.drawImage(
+                child._dxFrameLayer.canvas,
+                transform.dstX + Math.floor((pos.x - transform.srcX) * sx),
+                transform.dstY + Math.floor((pos.y - transform.srcY) * sy),
+                Math.max(1, Math.floor(child._dxFrameLayer.canvas.width * sx)),
+                Math.max(1, Math.floor(child._dxFrameLayer.canvas.height * sy))
+              );
+            }
+          } else {
+            this.ctx.drawImage(child._backCanvas, pos.x, pos.y);
+            if (child._dxFrameLayer && child._dxFrameLayer.canvas) {
+              this.ctx.drawImage(child._dxFrameLayer.canvas, pos.x, pos.y);
+            }
+          }
+        }
+        this._compositeChildSurfaces(child, transform);
+      }
+    } finally {
+      this.wasm = prevWasm;
+      this.wasmMemory = prevMemory;
+    }
+  }
+
+  _ensureListViewFallbackSurface(win) {
+    const className = String(win && win.className || '').toLowerCase();
+    if (className !== 'syslistview32' || win.clientPainted) return;
+    if (win.w <= 0 || win.h <= 0) return;
+    if (win._backCanvas && win._backW === win.w && win._backH === win.h) return;
+    const wc = this.getWindowCanvas(win.hwnd);
+    if (!wc || !wc.ctx) return;
+    const ctx = wc.ctx;
+    const w = Math.max(1, win.w | 0);
+    const h = Math.max(1, win.h | 0);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, 1);
+    ctx.fillRect(0, 0, 1, h);
+    ctx.fillStyle = '#404040';
+    ctx.fillRect(1, 1, Math.max(0, w - 2), 1);
+    ctx.fillRect(1, 1, 1, Math.max(0, h - 2));
+    ctx.fillStyle = '#dfdfdf';
+    ctx.fillRect(1, h - 2, Math.max(0, w - 2), 1);
+    ctx.fillRect(w - 2, 1, 1, Math.max(0, h - 2));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, h - 1, w, 1);
+    ctx.fillRect(w - 1, 0, 1, h);
   }
 
   _syncWindowStyle(win) {
@@ -258,7 +530,7 @@ class Win98Renderer {
 
   _isExclusiveFullscreenWindow(win) {
     if (!win || win.isChild || !win.visible || win.w <= 0 || win.h <= 0) return false;
-    const hasCaption = (win.style & 0x00C00000) === 0x00C00000;
+    const hasCaption = this._hasCaption(win);
     if (hasCaption || this._hasMenuBar(win)) return false;
     if (win.x > 24 || win.y > 4) return false;
     if (win.w < 600 || win.h < 440) return false;
@@ -322,14 +594,18 @@ class Win98Renderer {
       win._backCtx = win._backCanvas.getContext('2d');
       win._backW = w;
       win._backH = h;
-      const borderlessTopLevel = !win.isChild && ((win.style & 0x00C00000) !== 0x00C00000) && !this._hasMenuBar(win);
-      const nearScreen = win.x <= 24 && win.y <= 4 && win.w >= 600 && win.h >= 440;
-      // Normal controls/dialogs need COLOR_3DFACE as their untouched backing
-      // color. Borderless screen-sized windows, including screensavers, need
-      // black so guest areas not redrawn on every frame do not expose desktop
-      // gray inside the fullscreen composition.
-      win._backCtx.fillStyle = (borderlessTopLevel && nearScreen) ? '#000000' : '#c0c0c0';
-      win._backCtx.fillRect(0, 0, w, h);
+      if (this._usesOwnWindowSurface(win)) {
+        win._backCtx.clearRect(0, 0, w, h);
+      } else {
+        const borderlessTopLevel = !win.isChild && !this._hasCaption(win) && !this._hasMenuBar(win);
+        const nearScreen = win.x <= 24 && win.y <= 4 && win.w >= 600 && win.h >= 440;
+        // Normal controls/dialogs need COLOR_3DFACE as their untouched backing
+        // color. Borderless screen-sized windows, including screensavers, need
+        // black so guest areas not redrawn on every frame do not expose desktop
+        // gray inside the fullscreen composition.
+        win._backCtx.fillStyle = (borderlessTopLevel && nearScreen) ? '#000000' : '#c0c0c0';
+        win._backCtx.fillRect(0, 0, w, h);
+      }
       if (typeof process !== 'undefined' && process.env && process.env.BBOX_TRAP) {
         // Instrument this back-canvas so any fillRect/drawImage/clearRect/
         // putImageData/fill/stroke/fillText call touching the trap bbox
@@ -422,11 +698,6 @@ class Win98Renderer {
       h,
       _templateW: templateW,
       _templateH: templateH,
-      // Match createWindow / real Win32 CreateDialog: a template with
-      // WS_VISIBLE is shown as soon as the dialog is created. Apps like
-      // PuTTY's SaneDialogBox never call ShowWindow themselves — they rely
-      // on this. (createDialog used to force visible:false, so those dialogs
-      // never reached the managed compositor's adoption filter.)
       visible: !!(style & 0x10000000),
       isChild,
       parentHwnd: isChild ? parentHwnd : 0,
@@ -448,13 +719,24 @@ class Win98Renderer {
 
     this.windows[hwnd] = win;
     this._computeClientRect(win);
+    if (win.isChild && win.isDialog) {
+      this._captureParentUnderChild(win);
+      this.restoreParentUnderChild(win);
+    }
     return hwnd;
   }
 
   showWindow(hwnd, cmd) {
     const win = this.windows[hwnd];
     if (!win) return;
+    const wasVisible = !!win.visible;
     win.visible = (cmd !== 0);
+    if (wasVisible && !win.visible && win.isChild && win.parentHwnd) {
+      this.restoreParentUnderChild(win);
+      this.queuePaint(win.parentHwnd);
+      this.invalidate(win.parentHwnd);
+      return;
+    }
     if (cmd === 3 && !win.isChild) {
       if (!win._maximized) {
         const validRestore =
@@ -502,7 +784,6 @@ class Win98Renderer {
         we.host_resize_commit(win.hwnd, win.x, win.y, win.w, win.h);
       }
       this._computeClientRect(win);
-      this.queuePaint(win.hwnd);
       this.invalidate(win.hwnd);
     }
   }
@@ -520,6 +801,7 @@ class Win98Renderer {
     if (we && we.rsrc_exists) {
       win._menuId = we.rsrc_exists(4, menuResId >>> 0) ? menuResId : 0;
       this._setWatMenu(win);
+      this._computeClientRect(win);
       this.invalidate(hwnd);
     }
   }
@@ -565,10 +847,10 @@ class Win98Renderer {
   }
 
   closeMenu() {
-    const e = this.wasm && this.wasm.exports;
-    if (!e || !e.menu_open_hwnd) { this._menuMode = false; return; }
-    const wh = e.menu_open_hwnd() | 0;
-    if (!wh) { this._menuMode = false; return; }
+    const menu = this._openMenuContext ? this._openMenuContext() : null;
+    if (!menu) { this._menuMode = false; return; }
+    const e = menu.exports;
+    const wh = menu.hwnd | 0;
     e.menu_close();
     this._menuMode = false;
     this.queuePaint(wh);
@@ -693,6 +975,7 @@ class Win98Renderer {
           if (top._dxFrameLayer && top._dxFrameLayer.canvas) {
             ctx.drawImage(top._dxFrameLayer.canvas, t.dstX, t.dstY, t.dstW, t.dstH);
           }
+          this._compositeChildSurfaces(top, t);
         }
       }
       this.updateTaskbar();
@@ -727,7 +1010,7 @@ class Win98Renderer {
       // band before final menu/composite so a stale client fill cannot erase
       // caption, frame, or sysbuttons on screen.
       const e = (win.wasm || this.wasm) && (win.wasm || this.wasm).exports;
-      if (!win.isChild && ((win.style & 0x00C00000) === 0x00C00000) && e && e.nc_repaint_now) {
+      if (!win.isChild && !win.region && this._hasCaption(win) && e && e.nc_repaint_now) {
         e.nc_repaint_now(win.hwnd);
       }
       // Draw chrome overlays that are not part of the DefWindowProc NC pass
@@ -742,6 +1025,7 @@ class Win98Renderer {
           ctx.drawImage(win._dxFrameLayer.canvas, win.x, win.y);
         }
       }
+      this._compositeChildSurfaces(win);
       ctx.restore();
     }
 
@@ -781,9 +1065,9 @@ class Win98Renderer {
   // its menu_id. WAT walks the PE resource directory itself ($find_
   // resource(RT_MENU=4, id)) and parses the MENUHEADER+MENUITEMTEMPLATE
   // bytes into its own heap-resident blob — see $menu_load in
-  // src/09c5-menu.wat. The JS parser in resources.js still runs because
-  // keyboard nav (renderer-input.js) reads the parsed JS tree, but
-  // paint/hit-test go through this WAT-side copy.
+  // src/09c5-menu.wat. JS only tracks the owning window and forwards
+  // input/paint entrypoints into WAT; menu parsing, geometry, hit-testing,
+  // keyboard navigation, and drawing are WAT-owned.
   // Ask WAT to (re)load this window's menu from the PE resource. Note
   // that the WAT-side WND_RECORDS slot for $win.hwnd may not exist yet
   // when this is first called from createWindow — host_create_window
@@ -809,11 +1093,8 @@ class Win98Renderer {
     win._menuLoaded = true;
   }
 
-  // Screen rect of $win's menu bar — needed by both the JS input
-  // forwarder (to call $menu_hittest_bar) and the dropdown overlay
-  // painter (to anchor the dropdown under the open bar item). The
-  // bar always sits immediately under the title bar and is 18 px
-  // tall; for caption-less windows it sits at win.y+3.
+  // Screen rect of $win's menu bar — WAT owns the geometry so dropdown
+  // painting stays aligned with WAT hit-testing and client layout.
   _menuBarPos(win) {
     const w = (win && win.wasm) || this.wasm;
     const e = w && w.exports;
@@ -824,8 +1105,7 @@ class Win98Renderer {
         barH: e.menu_bar_screen_h() | 0,
       };
     }
-    const hasCaption = (win.style & 0x00C00000) === 0x00C00000;
-    return { barX: win.x + 3, barY: win.y + 3 + (hasCaption ? 19 : 0), barH: 18 };
+    return null;
   }
 
   // Paint the menu bar via WAT into the window's back-canvas. (x, y) are
@@ -862,28 +1142,205 @@ class Win98Renderer {
       overlay = this._dropdownOverlay = { canvas: c, ctx: c.getContext('2d') };
     }
     let painted = false;
+    const prevWasm = this.wasm;
+    const prevMemory = this.wasmMemory;
     const wasms = new Set(Object.values(this.windows).map(w => w.wasm).filter(Boolean));
-    for (const w of wasms) {
-      this.wasm = w;
-      const e = w.exports;
-      if (!e || !e.menu_paint_dropdown || !e.menu_open_hwnd) continue;
-      const hwnd = e.menu_open_hwnd() | 0;
-      if (!hwnd) continue;
-      const win = this.windows[hwnd];
-      if (!win) continue;
-      this.wasmMemory = win.wasmMemory;
-      const top = e.menu_open_top() | 0;
-      if (top < 0) continue;
-      const hover = e.menu_open_hover() | 0;
-      const { barX, barY, barH } = this._menuBarPos(win);
-      const dx = barX + (e.menu_bar_item_x(hwnd, top) | 0);
-      const dy = barY + barH;
-      if (!painted) { overlay.ctx.clearRect(0, 0, sw, sh); painted = true; }
-      this._activeChildDraw = { canvas: overlay.canvas, ctx: overlay.ctx, ox: 0, oy: 0, hwnd };
-      try { e.menu_paint_dropdown(hwnd, top, dx, dy, hover); }
-      finally { this._activeChildDraw = null; }
+    try {
+      for (const w of wasms) {
+        this.wasm = w;
+        const e = w.exports;
+        if (!e || !e.menu_paint_dropdown || !e.menu_open_hwnd || !e.menu_bar_item_x) continue;
+        const hwnd = e.menu_open_hwnd() | 0;
+        if (!hwnd) continue;
+        const win = this.windows[hwnd];
+        if (!win) continue;
+        this.wasmMemory = win.wasmMemory;
+        const top = e.menu_open_top() | 0;
+        if (top < 0) continue;
+        const hover = e.menu_open_hover() | 0;
+        const explicitX = e.menu_open_x ? (e.menu_open_x() | 0) : -1;
+        const explicitY = e.menu_open_y ? (e.menu_open_y() | 0) : -1;
+        const pos = this._menuBarPos(win);
+        if (!pos) continue;
+        const { barX, barY, barH } = pos;
+        const dx = explicitX >= 0 ? explicitX : barX + (e.menu_bar_item_x(hwnd, top) | 0);
+        const dy = explicitY >= 0 ? explicitY : barY + barH;
+        if (!painted) { overlay.ctx.clearRect(0, 0, sw, sh); painted = true; }
+        this._activeChildDraw = { canvas: overlay.canvas, ctx: overlay.ctx, ox: 0, oy: 0, hwnd };
+        try { e.menu_paint_dropdown(hwnd, top, dx, dy, hover); }
+        finally { this._activeChildDraw = null; }
+        if (w !== this.mainWasm && explicitX >= 0 && explicitY >= 0) {
+          this._menuPaintDropdownJs(overlay.ctx, e, win.wasmMemory || this.wasmMemory, hwnd, top, dx, dy, hover);
+        }
+      }
+    } finally {
+      this.wasm = prevWasm;
+      this.wasmMemory = prevMemory;
     }
     if (painted) this.ctx.drawImage(overlay.canvas, 0, 0);
+  }
+
+  _menuReadAscii(memory, ptr, len) {
+    if (!memory || !memory.buffer || !ptr || len <= 0) return '';
+    const bytes = new Uint8Array(memory.buffer);
+    if (ptr < 0 || ptr >= bytes.length) return '';
+    let s = '';
+    const end = Math.min(bytes.length, ptr + len);
+    for (let p = ptr; p < end; p++) s += String.fromCharCode(bytes[p]);
+    return s;
+  }
+
+  _menuFormatText(raw) {
+    const src = raw == null ? '' : String(raw);
+    const tab = src.indexOf('\t');
+    const labelSrc = tab >= 0 ? src.slice(0, tab) : src;
+    const shortcutSrc = tab >= 0 ? src.slice(tab + 1) : '';
+    const label = this._menuStripMnemonic(labelSrc, true);
+    const shortcut = this._menuStripMnemonic(shortcutSrc, false);
+    return { text: label.text, shortcut: shortcut.text, underline: label.underline };
+  }
+
+  _menuStripMnemonic(raw, trackUnderline) {
+    let text = '';
+    let underline = -1;
+    const src = raw == null ? '' : String(raw);
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (ch !== '&') {
+        text += ch;
+        continue;
+      }
+      const next = src[i + 1];
+      if (next === '&') {
+        text += '&';
+        i++;
+        continue;
+      }
+      if (next && trackUnderline && underline < 0) underline = text.length;
+    }
+    return { text, underline };
+  }
+
+  _menuDrawText(ctx, text, x, y, underline) {
+    ctx.fillText(text, x, y);
+    if (underline < 0 || underline >= text.length || !ctx.measureText) return;
+    const before = text.slice(0, underline);
+    const ch = text[underline];
+    const ux = x + ctx.measureText(before).width;
+    const uw = Math.max(1, Math.ceil(ctx.measureText(ch).width));
+    ctx.fillRect(Math.round(ux), Math.round(y + 6), uw, 1);
+  }
+
+  _menuPaintDropdownJs(ctx, e, memory, hwnd, top, dx, dy, hover) {
+    if (!e || !e.menu_child_count || !e.menu_child_label_ptr || !e.menu_child_label_len) return;
+    const count = e.menu_child_count(hwnd, top) | 0;
+    if (count <= 0) return;
+    const width = 180;
+    const itemH = 20;
+    const drawFrame = (x, y, rows) => {
+      const height = rows * itemH + 4;
+      ctx.fillStyle = '#c0c0c0';
+      ctx.fillRect(x, y, width, height);
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(x, y + height - 1);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x + width - 1, y);
+      ctx.stroke();
+      ctx.strokeStyle = '#404040';
+      ctx.beginPath();
+      ctx.moveTo(x + width - 1, y);
+      ctx.lineTo(x + width - 1, y + height - 1);
+      ctx.lineTo(x, y + height - 1);
+      ctx.stroke();
+    };
+    const drawCheck = (x, y, active) => {
+      ctx.strokeStyle = active ? '#ffffff' : '#000000';
+      ctx.beginPath();
+      ctx.moveTo(x + 5, y + 10);
+      ctx.lineTo(x + 8, y + 14);
+      ctx.lineTo(x + 14, y + 6);
+      ctx.moveTo(x + 5, y + 11);
+      ctx.lineTo(x + 8, y + 15);
+      ctx.lineTo(x + 14, y + 7);
+      ctx.stroke();
+    };
+    const drawArrow = (x, y, active) => {
+      ctx.fillStyle = active ? '#ffffff' : '#000000';
+      ctx.beginPath();
+      ctx.moveTo(x + width - 14, y + 6);
+      ctx.lineTo(x + width - 8, y + 10);
+      ctx.lineTo(x + width - 14, y + 14);
+      ctx.closePath();
+      ctx.fill();
+    };
+    const drawRows = (x, y, rows, rowHover, getFlags, getLabel, getShortcut, hasSubmenu) => {
+      drawFrame(x, y, rows);
+      for (let i = 0; i < rows; i++) {
+        const iy = y + 2 + i * itemH;
+        const flags = getFlags(i) | 0;
+        if (flags & 0x01) {
+          ctx.fillStyle = '#808080';
+          ctx.fillRect(x + 4, iy + 9, width - 8, 1);
+          continue;
+        }
+        const isHover = i === rowHover;
+        if (isHover) {
+          ctx.fillStyle = '#000080';
+          ctx.fillRect(x + 2, iy, width - 4, itemH);
+        }
+        const disabled = !!(flags & 0x02);
+        ctx.fillStyle = isHover ? '#ffffff' : (disabled ? '#808080' : '#000000');
+        if (flags & 0x04) drawCheck(x, iy, isHover);
+        const label = this._menuFormatText(getLabel(i));
+        this._menuDrawText(ctx, label.text, x + 20, iy + 10, label.underline);
+        const explicitShortcut = getShortcut ? getShortcut(i) : '';
+        const shortcut = explicitShortcut ? this._menuFormatText(explicitShortcut).text : label.shortcut;
+        if (shortcut) {
+          ctx.textAlign = 'right';
+          ctx.fillText(shortcut, x + width - 20, iy + 10);
+          ctx.textAlign = 'left';
+        }
+        if (hasSubmenu && hasSubmenu(i)) drawArrow(x, iy, isHover);
+      }
+    };
+
+    ctx.save();
+    ctx.font = '11px "W95FA", "Microsoft Sans Serif", "MS Sans Serif", Tahoma, Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    drawRows(
+      dx,
+      dy,
+      count,
+      hover,
+      i => e.menu_child_flags ? (e.menu_child_flags(hwnd, top, i) | 0) : 0,
+      i => this._menuReadAscii(memory, e.menu_child_label_ptr(hwnd, top, i) >>> 0, e.menu_child_label_len(hwnd, top, i) | 0),
+      i => {
+        if (!e.menu_child_shortcut_ptr || !e.menu_child_shortcut_len) return '';
+        const len = e.menu_child_shortcut_len(hwnd, top, i) | 0;
+        return len > 0 ? this._menuReadAscii(memory, e.menu_child_shortcut_ptr(hwnd, top, i) >>> 0, len) : '';
+      },
+      i => (e.menu_child_sub_count && (e.menu_child_sub_count(hwnd, top, i) | 0) > 0) ||
+           !!((e.menu_child_flags ? (e.menu_child_flags(hwnd, top, i) | 0) : 0) & 0x08)
+    );
+
+    if (hover >= 0 && e.menu_child_sub_count && e.menu_subchild_label_ptr && e.menu_subchild_label_len) {
+      const subCount = e.menu_child_sub_count(hwnd, top, hover) | 0;
+      if (subCount > 0) {
+        const subHover = e.menu_open_sub_hover ? (e.menu_open_sub_hover() | 0) : -1;
+        drawRows(
+          dx + width,
+          dy + 2 + hover * itemH,
+          subCount,
+          subHover,
+          i => e.menu_subchild_flags ? (e.menu_subchild_flags(hwnd, top, hover, i) | 0) : 0,
+          i => this._menuReadAscii(memory, e.menu_subchild_label_ptr(hwnd, top, hover, i) >>> 0, e.menu_subchild_label_len(hwnd, top, hover, i) | 0),
+          null,
+          null
+        );
+      }
+    }
+    ctx.restore();
   }
 
   drawWindow(win) {
@@ -893,7 +1350,7 @@ class Win98Renderer {
     // Skip windows with zero size
     if (w <= 0 || h <= 0) return;
 
-    win.hasCaption = (win.style & 0x00C00000) === 0x00C00000;
+    win.hasCaption = this._hasCaption(win);
     const hasBorder = win.hasCaption || !!(win.style & 0x00800000);
 
     // Recompute client rect (window may have moved/resized)
@@ -926,7 +1383,7 @@ class Win98Renderer {
 
     // Draw child dialog windows within this window's client area
     for (const child of Object.values(this.windows)) {
-      if (child.parentHwnd === win.hwnd && child.visible && child.isDialog) {
+      if (child.parentHwnd === win.hwnd && child.visible && child.isDialog && !this._usesOwnWindowSurface(child)) {
         // Save and translate context to parent's client area
         ctx.save();
         ctx.translate(clientX, clientY);

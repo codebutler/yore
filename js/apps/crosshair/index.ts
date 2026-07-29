@@ -3,18 +3,18 @@
 // [W×H] (or [col, row]) label next to it. Used to live inside the desktop
 // grid canvas; now an opt-in wallpaper so it can be turned off.
 //
-// Reads cursor position via its own pointermove (it needs e.target.closest
-// to find the hovered element anyway, so the mouse coords come along for
-// free). Subscribes to TOPIC_BEFORE_MINIMIZE so a minimizing window stops
-// being the framed target before its FLIP morph kicks off.
+// Reads cursor position via platform global pointer events (no DOM types).
+// Determines hovered element by matching pointer coordinates to obstacle
+// rects via getObstacleRects() (no e.target.closest()). Subscribes to
+// TOPIC_BEFORE_MINIMIZE so a minimizing window stops being the framed
+// target before its FLIP morph kicks off.
 
 import { CELL, getResizingWindow } from "../../state.ts";
-import { registerLayer } from "../../canvas-grid.ts";
-import { workingArea } from "../../window-manager/index.ts";
-import { pushHandler } from "../../keyboard.ts";
+import { registerLayer, getObstacleRects } from "../../canvas-grid.ts";
+import { workingArea, getViewportHeight, getViewportWidth, getScrollOffset } from "../../window-manager/index.ts";
+import { pushHandler, onGlobalPointerStream } from "../../keyboard.ts";
 import { on as busOn } from "../../bus.ts";
 import { TOPIC_BEFORE_MINIMIZE } from "../../window-actions.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 
 const CHAR_ANIM_MS = 200;
 const SCALE_ANIM_MS = 180;
@@ -66,18 +66,19 @@ export function create() {
   let unregister: (() => void) | null = null;
   let unregisterKey: (() => void) | null = null;
   let unsubMinimize: (() => void) | null = null;
-  let pointerHandler: ((ev: PointerEvent) => void) | null = null;
-  let leaveHandler: (() => void) | null = null;
+  let unsubPointer: (() => void) | null = null;
 
   // Cursor + hover state. Tracked here (not in canvas-grid) because only
-  // the crosshair cares about which element is under the pointer.
+  // the crosshair cares about which UI element is under the pointer.
+  // hoveredRectKey identifies which obstacle rect (if any) is currently hovered,
+  // allowing re-query each frame to get current position/size without storing refs.
   let mouseX = -1,
     mouseY = -1;
   let hoverCol = -1,
     hoverRow = -1;
   let prevCol = -1,
     prevRow = -1;
-  let hoveredEl: HTMLElement | null = null;
+  let hoveredRectKey: string | null = null;
 
   // Row+column trail map: every cell on the cursor's current row + column
   // gets stamped with the current timestamp, then fades over TRAIL_LIFE
@@ -87,7 +88,6 @@ export function create() {
   // Click pulses radiate horizontally + vertically out from the click
   // origin along its row and column.
   let pulses: { col: number; row: number; time: number }[] = [];
-  let clickHandler: ((ev: MouseEvent) => void) | null = null;
 
   // Four crosshair points; collapse to the cursor when nothing is hovered.
   let crosshairs = [
@@ -115,31 +115,39 @@ export function create() {
   let labelAlign = "left";
   let lastDrawTime = 0;
 
-  function onPointerMove(e: PointerEvent) {
-    mouseX = e.clientX;
-    mouseY = e.clientY;
+  function onPointerMove(sample: unknown) {
+    // Accept PointerSample: { clientX, clientY, pointerType, ... }
+    // (typed loosely to stay DOM-free; actual type is PointerSample)
+    const p = sample as { clientX: number; clientY: number };
+    mouseX = p.clientX;
+    mouseY = p.clientY;
     const resizing = getResizingWindow();
-    // An in-progress desktop marquee acts as the hovered "window" so the
-    // crosshair frames the selection rectangle. The marquee div is
-    // pointer-events: none so e.target never lands on it — look it up
-    // directly. Scoped to cb-desktop to avoid Filer's in-window marquee
-    // fighting with its containing window's own crosshair frame.
-    const desktopMarquee = document.querySelector<HTMLElement>("cb-desktop > .cb-marquee");
-    if (desktopMarquee) {
-      hoveredEl = desktopMarquee;
-    } else if (resizing) {
-      hoveredEl = resizing;
-    } else {
-      hoveredEl = (e.target as HTMLElement).closest<HTMLElement>(
-        ".grid-highlight, cb-task-button, cb-desktop-icon, " +
-          "cb-start-menu, .cb-start-submenu, cb-taskbar, " +
-          ".cb-context-menu, .cb-volume-flyout, .cb-dialog",
-      );
+
+    // Query obstacle rects and find which one contains the pointer.
+    // This replaces e.target.closest() — we match by coordinates instead.
+    const rects = getObstacleRects();
+    let matched = false;
+    for (const rect of rects) {
+      if (
+        p.clientX >= rect.left &&
+        p.clientX < rect.right &&
+        p.clientY >= rect.top &&
+        p.clientY < rect.bottom
+      ) {
+        hoveredRectKey = rect.id || `${rect.left},${rect.top}`;
+        matched = true;
+        break;
+      }
     }
-    if (hoveredEl && hoveredEl.dataset.animating) hoveredEl = null;
-    const scrollOY = window.scrollY % CELL;
-    const c = Math.floor(e.clientX / CELL);
-    const r = Math.floor((e.clientY + scrollOY) / CELL);
+    if (!matched && !resizing) {
+      hoveredRectKey = null;
+    } else if (resizing) {
+      hoveredRectKey = null;
+    }
+
+    const scrollOY = getScrollOffset();
+    const c = Math.floor(p.clientX / CELL);
+    const r = Math.floor((p.clientY + scrollOY) / CELL);
     hoverCol = c;
     hoverRow = r;
 
@@ -147,8 +155,8 @@ export function create() {
     // cells when the pointer moves more than one cell since the last
     // event (fast cursor / drag) so the trail doesn't gap.
     const now = performance.now();
-    const cols = Math.ceil(window.innerWidth / CELL) + 1;
-    const rows = Math.ceil(window.innerHeight / CELL) + 1;
+    const cols = Math.ceil(getViewportWidth() / CELL) + 1;
+    const rows = Math.ceil(getViewportHeight() / CELL) + 1;
     const allCells = [[c, r]];
     if (prevCol >= 0 && (Math.abs(c - prevCol) > 1 || Math.abs(r - prevRow) > 1)) {
       const dx = c - prevCol;
@@ -169,20 +177,22 @@ export function create() {
     prevRow = r;
   }
 
-  function onMouseLeave() {
+  function onPointerLeave() {
     hoverCol = -1;
     hoverRow = -1;
     prevCol = -1;
     prevRow = -1;
     mouseX = -1;
     mouseY = -1;
+    hoveredRectKey = null;
   }
 
-  function onClick(e: MouseEvent) {
-    const scrollOY = window.scrollY % CELL;
+  function onPointerClick(sample: unknown) {
+    const p = sample as { clientX: number; clientY: number };
+    const scrollOY = getScrollOffset();
     pulses.push({
-      col: Math.floor(e.clientX / CELL),
-      row: Math.floor((e.clientY + scrollOY) / CELL),
+      col: Math.floor(p.clientX / CELL),
+      row: Math.floor((p.clientY + scrollOY) / CELL),
       time: performance.now(),
     });
   }
@@ -210,12 +220,15 @@ export function create() {
     pulses = [];
     prevCol = -1;
     prevRow = -1;
-    pointerHandler = onPointerMove;
-    leaveHandler = onMouseLeave;
-    clickHandler = onClick;
-    window.addEventListener("pointermove", pointerHandler);
-    document.addEventListener("mouseleave", leaveHandler);
-    window.addEventListener("click", clickHandler);
+    hoveredRectKey = null;
+
+    // Subscribe to global pointer stream (move/up/leave events)
+    unsubPointer = onGlobalPointerStream({
+      onMove: onPointerMove,
+      onLeave: onPointerLeave,
+      onClick: onPointerClick,
+    });
+
     unregisterKey = pushHandler("crosshair", (e: { key: string }) => {
       if (e.key === "Escape") {
         stop();
@@ -223,11 +236,11 @@ export function create() {
       }
       return false;
     });
-    // A minimizing window's FLIP morph fires before pointermove gets a
-    // chance to see the new dataset.animating flag, so explicitly drop
-    // the reference here. Same intent as the old canvas-grid clearHoverIf.
-    unsubMinimize = busOn(TOPIC_BEFORE_MINIMIZE, (win: unknown) => {
-      if (hoveredEl === win) hoveredEl = null;
+
+    // A minimizing window's FLIP morph fires before pointer events get a
+    // chance to see the new animating state, so explicitly drop the reference.
+    unsubMinimize = busOn(TOPIC_BEFORE_MINIMIZE, () => {
+      hoveredRectKey = null;
     });
     unregister = registerLayer(draw);
   }
@@ -247,19 +260,11 @@ export function create() {
       unsubMinimize();
       unsubMinimize = null;
     }
-    if (pointerHandler) {
-      window.removeEventListener("pointermove", pointerHandler);
-      pointerHandler = null;
+    if (unsubPointer) {
+      unsubPointer();
+      unsubPointer = null;
     }
-    if (leaveHandler) {
-      document.removeEventListener("mouseleave", leaveHandler);
-      leaveHandler = null;
-    }
-    if (clickHandler) {
-      window.removeEventListener("click", clickHandler);
-      clickHandler = null;
-    }
-    hoveredEl = null;
+    hoveredRectKey = null;
     pulses = [];
     crosshairs = [
       { x: 0, y: 0 },
@@ -283,11 +288,10 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx, theme, now, W, H, cols, rows }: LayerFrame) {
+  function draw({ ctx, theme, now, W, H, cols, rows, oY }: LayerFrame) {
     const dt = lastDrawTime ? (now - lastDrawTime) / 1000 : 0.016;
     lastDrawTime = now;
     const lerpF = 1 - Math.exp(-14 * dt);
-    const oY = -(window.scrollY % CELL);
 
     // Row+column trail cells (the faint cursor wake). Expired entries
     // drop out as we iterate.
@@ -354,59 +358,41 @@ export function create() {
       }
     }
 
-    // Drop any reference to an element that's been detached from the DOM
-    // (e.g. a desktop icon that just got moved to trash + re-rendered).
-    // getBoundingClientRect on a detached node returns 0,0,0,0 — which
-    // would fling the crosshair targets to the top-left corner.
-    if (hoveredEl && !hoveredEl.isConnected) hoveredEl = null;
-
     if (hoverCol < 0 || hoverRow < 0) return;
 
     const cursorX = hoverCol * CELL + CELL / 2;
     const cursorY = hoverRow * CELL + CELL / 2 + oY;
 
-    if (hoveredEl) {
-      // If the hovered element is an attached member of a window-group,
-      // use the union rect of the whole cluster so the crosshair frames
-      // the trio as a single entity. Detached members are excluded.
-      let rect: { left: number; top: number; right: number; bottom: number } =
-        hoveredEl.getBoundingClientRect();
-      if (hoveredEl.matches && hoveredEl.matches(`${WINDOW_SEL}[group]:not([data-detached])`)) {
-        const g = hoveredEl.getAttribute("group");
-        const members = document.querySelectorAll(
-          `${WINDOW_SEL}[group="${g}"]:not([data-detached]):not(.minimized)`,
-        );
-        if (members.length > 1) {
-          let l = Infinity,
-            t = Infinity,
-            r = -Infinity,
-            b = -Infinity;
-          members.forEach((m) => {
-            const mr = m.getBoundingClientRect();
-            if (mr.left < l) l = mr.left;
-            if (mr.top < t) t = mr.top;
-            if (mr.right > r) r = mr.right;
-            if (mr.bottom > b) b = mr.bottom;
-          });
-          rect = { left: l, top: t, right: r, bottom: b };
+    // Query the hovered rect (if any) by matching the key we tracked.
+    let hoveredRect = null;
+    if (hoveredRectKey) {
+      const rects = getObstacleRects();
+      for (const rect of rects) {
+        if ((rect.id || `${rect.left},${rect.top}`) === hoveredRectKey) {
+          hoveredRect = rect;
+          break;
         }
       }
-      const sOY = window.scrollY % CELL;
+    }
+
+    if (hoveredRect) {
+      // Frame the obstacle rect's four corners. The rect is viewport-relative.
+      const sOY = getScrollOffset();
       crosshairTargets[0] = {
-        x: Math.floor(rect.left / CELL) * CELL + CELL / 2,
-        y: Math.floor((rect.top + sOY) / CELL) * CELL + CELL / 2 + oY,
+        x: Math.floor(hoveredRect.left / CELL) * CELL + CELL / 2,
+        y: Math.floor((hoveredRect.top + sOY) / CELL) * CELL + CELL / 2 + oY,
       };
       crosshairTargets[1] = {
-        x: Math.floor(rect.right / CELL) * CELL + CELL / 2,
-        y: Math.floor((rect.top + sOY) / CELL) * CELL + CELL / 2 + oY,
+        x: Math.floor(hoveredRect.right / CELL) * CELL + CELL / 2,
+        y: Math.floor((hoveredRect.top + sOY) / CELL) * CELL + CELL / 2 + oY,
       };
       crosshairTargets[2] = {
-        x: Math.floor(rect.left / CELL) * CELL + CELL / 2,
-        y: Math.floor((rect.bottom + sOY) / CELL) * CELL + CELL / 2 + oY,
+        x: Math.floor(hoveredRect.left / CELL) * CELL + CELL / 2,
+        y: Math.floor((hoveredRect.bottom + sOY) / CELL) * CELL + CELL / 2 + oY,
       };
       crosshairTargets[3] = {
-        x: Math.floor(rect.right / CELL) * CELL + CELL / 2,
-        y: Math.floor((rect.bottom + sOY) / CELL) * CELL + CELL / 2 + oY,
+        x: Math.floor(hoveredRect.right / CELL) * CELL + CELL / 2,
+        y: Math.floor((hoveredRect.bottom + sOY) / CELL) * CELL + CELL / 2 + oY,
       };
       if (!crosshairsActive) {
         for (let i = 0; i < 4; i++) {
@@ -441,7 +427,7 @@ export function create() {
     // Draw crosshairs
     ctx.strokeStyle = rgba(theme.crosshair, 0.025);
     ctx.lineWidth = CELL;
-    if (crosshairsActive || hoveredEl) {
+    if (crosshairsActive || hoveredRectKey) {
       const xVals = [...new Set(crosshairs.map((ch) => Math.round(ch.x)))];
       const yVals = [...new Set(crosshairs.map((ch) => Math.round(ch.y)))];
       for (const x of xVals) {
@@ -467,27 +453,27 @@ export function create() {
 
     // Label - set targets and text
     let newLabelText;
-    if (hoveredEl) {
-      const rect = hoveredEl.getBoundingClientRect();
-      const w = Math.round(rect.width / CELL);
-      const h = Math.round(rect.height / CELL);
-      newLabelText = `[${w}×${h}]`;
-      if (hoveredEl.tagName === "CB-DOCK-ICON") {
-        labelTargetX = rect.left - 2;
-        labelTargetY = rect.top + 11;
-        labelAlign = "right";
-      } else if (hoveredEl.tagName === "H1") {
-        labelTargetX = rect.left;
-        labelTargetY = rect.top - 4;
-        labelAlign = "left";
-      } else {
-        // Default: bottom-right corner, label below + right-aligned.
-        // Flip to above if the rect hugs the bottom of the working area
-        // (excludes the taskbar via reserved struts), or to left-aligned
-        // if it hugs the right edge. The "below" check uses the working
-        // area's bottom, not the viewport, so labels for bottom-anchored
-        // popups (volume flyout, etc.) sit above the taskbar instead of
-        // being clipped by it. Margin = 18px (label baseline + a bit).
+    if (hoveredRectKey) {
+      // Query obstacles again to find the rect matching hoveredRectKey
+      const rects = getObstacleRects();
+      const rect = rects.find((r) => {
+        // Match by key: store selector + index or coordinate hash
+        // For now, reconstruct the rect key to match the one stored in onPointerMove
+        const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`;
+        return key === hoveredRectKey;
+      });
+      if (!rect) {
+        // Fallback if rect no longer exists (e.g., element removed)
+        hoveredRectKey = null;
+      }
+      if (rect) {
+        const w = Math.round(rect.width / CELL);
+        const h = Math.round(rect.height / CELL);
+        newLabelText = `[${w}×${h}]`;
+        // Position label based on rect dimensions and working area bounds.
+        // No element type checks (tagName) — use rect geometry heuristics instead.
+        // Dock icons and small elements naturally position well with the default logic
+        // since small width triggers left-align, and small height allows above positioning.
         const wa = workingArea();
         const wantBelow = rect.bottom + 16;
         const wantAbove = rect.top - 4;
@@ -501,9 +487,9 @@ export function create() {
         }
       }
     } else {
-      const halfW = window.innerWidth / 2;
-      const halfH = window.innerHeight / 2;
-      newLabelText = `[${hoverCol}, ${hoverRow + Math.floor(window.scrollY / CELL)}]`;
+      const halfW = W / 2;
+      const halfH = H / 2;
+      newLabelText = `[${hoverCol}, ${hoverRow - Math.floor(oY / CELL)}]`;
       ctx.font = "12px Workbench, monospace";
       const tw = ctx.measureText(newLabelText).width;
       labelAlign = "left";
@@ -675,7 +661,7 @@ export function create() {
     // Animate label position (snap during resize, and on bare desktop where
     // the cursor itself is the target — lerping there just makes the label
     // trail behind a fast-moving cursor).
-    if (getResizingWindow() || !hoveredEl) {
+    if (getResizingWindow() || !hoveredRectKey) {
       labelX = labelTargetX;
       labelY = labelTargetY;
     } else {

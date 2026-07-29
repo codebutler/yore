@@ -4,7 +4,7 @@
 class Win98Renderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { willReadFrequently: true });
+    this.ctx = canvas.getContext('2d');
     // (no pre-parsed resource table — resource access goes through WAT
     //  exports: dlg_get_*, ctrl_get_*, rsrc_exists, rsrc_find_data_wa.)
     this.windows = {};
@@ -149,7 +149,7 @@ class Win98Renderer {
     if (isOverlapped && hasChrome) {
       const cascade = this._cascadePos || 20;
       defX = cascade; defY = cascade;
-      defW = 560; defH = 420;
+      defW = 400; defH = 300;
       this._cascadePos = cascade + 24;
     }
     const win = {
@@ -319,7 +319,7 @@ class Win98Renderer {
     const h = Math.max(1, win.h);
     if (!win._backCanvas || win._backW !== w || win._backH !== h) {
       win._backCanvas = this._createOffscreen(w, h);
-      win._backCtx = win._backCanvas.getContext('2d', { willReadFrequently: true });
+      win._backCtx = win._backCanvas.getContext('2d');
       win._backW = w;
       win._backH = h;
       const borderlessTopLevel = !win.isChild && ((win.style & 0x00C00000) !== 0x00C00000) && !this._hasMenuBar(win);
@@ -859,7 +859,7 @@ class Win98Renderer {
     let overlay = this._dropdownOverlay;
     if (!overlay || overlay.canvas.width !== sw || overlay.canvas.height !== sh) {
       const c = this._createOffscreen(sw, sh);
-      overlay = this._dropdownOverlay = { canvas: c, ctx: c.getContext('2d', { willReadFrequently: true }) };
+      overlay = this._dropdownOverlay = { canvas: c, ctx: c.getContext('2d') };
     }
     let painted = false;
     const wasms = new Set(Object.values(this.windows).map(w => w.wasm).filter(Boolean));

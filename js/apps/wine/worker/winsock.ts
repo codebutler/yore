@@ -359,10 +359,6 @@ export interface SockServicer {
    *  worker must NOT park on the SAB for this — ash spawn can outlast a run
    *  slice and trip the freeze watchdog. */
   connectAsync(fd: number, host: string, port: number): Promise<void>;
-  /** Host-side bytes onto a live stream (no guest send() round). */
-  injectSend(fd: number, bytes: Uint8Array): boolean;
-  /** Host-side bytes into the guest recv buffer + FD_READ. */
-  injectRecv(fd: number, bytes: Uint8Array): boolean;
   /** Close every live stream (guest teardown). */
   closeAll(): void;
 }
@@ -534,15 +530,6 @@ export function createSockServicer(
       s.rx.push(b.slice());
       s.rxLen += b.length;
       wake(s);
-      try {
-        const preview = new TextDecoder()
-          .decode(b.subarray(0, Math.min(b.length, 100)))
-          .replace(/\r/g, "\\r")
-          .replace(/\n/g, "\\n");
-        console.log("[wine-sock] onData", fd, b.length, JSON.stringify(preview));
-      } catch {
-        console.log("[wine-sock] onData", fd, b.length);
-      }
       // Notify after the first byte of a burst; PuTTY's FD_READ handler
       // drains with recv() (non-blocking under WSAAsyncSelect).
       onSockEvent?.(fd, FD.READ);
@@ -574,26 +561,6 @@ export function createSockServicer(
     }
   }
 
-  /** Host-side inject (Comic Chat Chat Room List → JOIN #lobby). */
-  function injectSend(fd: number, bytes: Uint8Array): boolean {
-    const s = fds.get(fd);
-    if (!s?.stream || s.closed) return false;
-    s.stream.send(bytes);
-    return true;
-  }
-
-  /** Push bytes into the guest's recv buffer and fire FD_READ. Used when
-   *  Comic Chat's soft-hold park misses a real fan-out delivery (or for tests). */
-  function injectRecv(fd: number, bytes: Uint8Array): boolean {
-    const s = fds.get(fd);
-    if (!s || s.closed) return false;
-    s.rx.push(bytes.slice());
-    s.rxLen += bytes.length;
-    wake(s);
-    onSockEvent?.(fd, FD.READ);
-    return true;
-  }
-
   function closeAll(): void {
     for (const s of fds.values()) {
       s.stream?.close();
@@ -603,7 +570,7 @@ export function createSockServicer(
     fds.clear();
   }
 
-  return { service, connectAsync, injectSend, injectRecv, closeAll };
+  return { service, connectAsync, closeAll };
 }
 
 // ── Test helpers ────────────────────────────────────────────────────────────

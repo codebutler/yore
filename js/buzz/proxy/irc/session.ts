@@ -21,13 +21,6 @@ import {
   type NickEntry,
 } from "../nicks.ts";
 import { parseIrcLine, encodeIrcLine, createLineBuffer } from "./framing.ts";
-import {
-  ircChannelJoin,
-  ircChannelPart,
-  ircChannelNicks,
-  ircChannelPrivmsg,
-  type IrcChannelMember,
-} from "./channels.ts";
 
 const SERVER = "buzz.internal";
 
@@ -92,33 +85,6 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     },
   };
 
-  const member: IrcChannelMember = {
-    get nick() {
-      return nick || "guest";
-    },
-    write,
-  };
-
-  const joinChannel = async (slug: string): Promise<boolean> => {
-    if (!slug || joined.has(slug)) return joined.has(slug);
-    const ok = await joinBridgeRoom(slug, handlers);
-    if (!ok) {
-      numeric("403", [channelForSlug(slug), "Cannot join channel"]);
-      return false;
-    }
-    joined.add(slug);
-    ircChannelJoin(slug, member);
-    const chan = channelForSlug(slug);
-    write("JOIN", [chan], `${nick}!${user || nick}@${SERVER}`);
-    numeric("332", [chan, "Buzz room #" + slug]);
-    // Comic Chat's debug build aborts when NAMES lists peers it has no
-    // comic-character data for. Only advertise this nick on JOIN; HostBot
-    // still sees everyone via ircChannelNicks on its own NAMES/JOIN.
-    numeric("353", ["=", chan, nick]);
-    numeric("366", [chan, "End of /NAMES list."]);
-    return true;
-  };
-
   const finishRegister = async () => {
     if (registered || !nick) return;
     registered = true;
@@ -143,9 +109,6 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       `Signed on as host ${me?.screenName || "?"} — PRIVMSG nicks = Buzz IMs, JOIN #slug = rooms`,
     ]);
     dbg("registered", nick);
-    // Do NOT auto-JOIN pending channels — Comic Chat opens Chat Room List
-    // right after register; a server-pushed JOIN/332/353 aborts its debug
-    // build. The Wine host injects a client-side JOIN after LIST instead.
   };
 
   const lineBuf = createLineBuffer((line) => {
@@ -175,6 +138,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         break;
       }
       case "PRIVMSG": {
+        if (!registered) break;
         const target = msg.params[0] || "";
         let text = msg.params[1] || "";
         let action = false;
@@ -184,16 +148,8 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         }
         if (target.startsWith("#")) {
           const slug = slugFromChannel(target);
-          if (!registered) break;
-          // Never server-PUSH a JOIN for PRIVMSG — Comic Chat aborts on that.
-          // Drop channel traffic until the client has JOINed itself.
-          if (!joined.has(slug)) break;
-          // Fan-out to other IRC clients on this host (shared identity would
-          // otherwise hide the message via the bridge self-echo filter).
-          ircChannelPrivmsg(slug, member, text, action);
           await sendBridgeChat(slug, text, { action });
         } else {
-          if (!registered) break;
           refreshNicks();
           const entry = resolveNick(nickMap, target);
           if (!entry) {
@@ -209,13 +165,28 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         if (!registered) break;
         for (const part of (msg.params[0] || "").split(",")) {
           if (!part) continue;
-          await joinChannel(slugFromChannel(part));
+          const slug = slugFromChannel(part);
+          const ok = await joinBridgeRoom(slug, handlers);
+          if (!ok) {
+            numeric("403", [channelForSlug(slug), "Cannot join channel"]);
+            continue;
+          }
+          joined.add(slug);
+          const chan = channelForSlug(slug);
+          write("JOIN", [chan], `${nick}!${user || nick}@${SERVER}`);
+          numeric("332", [chan, "Buzz room #" + slug]);
+          refreshNicks();
+          const names = [nick, ...nickMap.values()].map((n) =>
+            typeof n === "string" ? n : n.nick,
+          );
+          // Also include anyone — we don't track in-room members separately.
+          numeric("353", ["=", chan, names.join(" ")]);
+          numeric("366", [chan, "End of /NAMES list."]);
         }
         break;
       }
       case "PART": {
         const slug = slugFromChannel(msg.params[0] || "");
-        ircChannelPart(slug, member);
         await leaveBridgeRoom(slug, handlers);
         joined.delete(slug);
         write("PART", [channelForSlug(slug)], `${nick}!${user || nick}@${SERVER}`);
@@ -234,11 +205,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       case "NAMES": {
         const chan = msg.params[0] || "";
         refreshNicks();
-        const slug = slugFromChannel(chan);
-        const names = [
-          ...new Set([nick, ...ircChannelNicks(slug), ...[...nickMap.values()].map((e) => e.nick)]),
-        ];
-        numeric("353", ["=", chan, names.join(" ")]);
+        numeric("353", ["=", chan, [nick, ...[...nickMap.values()].map((e) => e.nick)].join(" ")]);
         numeric("366", [chan || "*", "End of /NAMES list."]);
         break;
       }
@@ -276,10 +243,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   surface.onData((chunk) => lineBuf.push(chunk));
   surface.onClose(() => {
     dbg("closed", nick);
-    for (const slug of joined) {
-      ircChannelPart(slug, member);
-      void leaveBridgeRoom(slug, handlers);
-    }
+    for (const slug of joined) void leaveBridgeRoom(slug, handlers);
     joined.clear();
     release?.();
     release = null;

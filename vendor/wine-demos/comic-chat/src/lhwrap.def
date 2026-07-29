@@ -1,5 +1,0 @@
-LIBRARY lhwrap.dll
-EXPORTS
-  ?initproc@@YAXXZ = initproc
-  ?ttsproc@@YAXPAD@Z = ttsproc
-  ?exitproc@@YAXXZ = exitproc

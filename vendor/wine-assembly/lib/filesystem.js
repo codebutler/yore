@@ -462,24 +462,6 @@ function createFilesystemImports(ctx) {
       const path = readStr(pathWA, isWide);
       if (ctx.log) ctx.log(`[FS] CreateFile("${path}", access=0x${access.toString(16)}, creation=${creation})`);
       const h = vfs.createFile(path, access, creation);
-      if (/\.avb$/i.test(path)) {
-        console.log(
-          `[fs] CreateFile avb "${path}" creation=${creation} → ${h ? "0x" + (h >>> 0).toString(16) : "FAIL"}`,
-        );
-      }
-      // Comic Chat backdrop/figure diagnosis (gap B-comic-strip): panels
-      // paint as solid black with a Backdrop-directory FindFirst but no
-      // matching CreateFile — this always-on (not trace-gated, ctx.trace is
-      // never wired) log answers "does the guest ever actually open the
-      // chosen backdrop .bmp".
-      if (/\.bmp$/i.test(path)) {
-        if (!globalThis._ccBmpOpenLog) globalThis._ccBmpOpenLog = 0;
-        if (globalThis._ccBmpOpenLog++ < 60) {
-          console.log(
-            `[wine-fsopen] CreateFile bmp "${path}" creation=${creation} → ${h ? "0x" + (h >>> 0).toString(16) : "FAIL"}`,
-          );
-        }
-      }
       if (_traceFs()) {
         let caller = '';
         if (!path || path.length < 3) {
@@ -568,30 +550,10 @@ function createFilesystemImports(ctx) {
       const buf = new Uint8Array(ctx.getMemory(), g2w(bufGA), nToRead);
       const fhDbg = (ctx._debugReadFile || (ctx.trace && ctx.trace.has && ctx.trace.has('fs'))) ? vfs.handles.get(handle >>> 0) : null;
       const posBefore = fhDbg ? fhDbg.pos : -1;
-      // Comic Chat avatar-preview diagnosis (gap G3): CDIB::Load(FILE*) reads a
-      // BITMAPFILEHEADER/BITMAPINFOHEADER/bits sequence at an fseek'd offset
-      // inside the shared .avb file (avatario.cpp/avatar.cpp GetPoseFromID) —
-      // trace every read against a .avb handle so we can see whether the bytes
-      // it gets back actually look like a "BM"-magic bitmap at the position the
-      // guest asked for, without guessing. Always-on + capped (not gated behind
-      // a localStorage flag) to match the existing avb/bmp CreateFile logs above.
-      const fhAvb = vfs.handles.get(handle >>> 0);
-      const isAvb = fhAvb && /\.avb$/i.test(fhAvb.path);
-      const posBeforeAvb = isAvb ? fhAvb.pos : -1;
       const { ok, bytesRead } = vfs.readFile(handle, buf, nToRead);
       if (nReadGA) gs32(nReadGA, bytesRead);
       if (fhDbg) {
         console.log(`[FS] ReadFile(h=0x${(handle>>>0).toString(16)}, n=0x${nToRead.toString(16)}, read=0x${bytesRead.toString(16)}, pos=0x${posBefore.toString(16)}, path=${fhDbg.path})`);
-      }
-      if (isAvb) {
-        if (!globalThis._ccAvbReadLog) globalThis._ccAvbReadLog = 0;
-        if (globalThis._ccAvbReadLog++ < 60) {
-          const hex = Array.from(buf.subarray(0, Math.min(bytesRead, 24)))
-            .map((b) => b.toString(16).padStart(2, '0')).join(' ');
-          console.log(
-            `[wine-avbread] "${fhAvb.path}" pos=0x${posBeforeAvb.toString(16)} req=0x${nToRead.toString(16)} got=0x${bytesRead.toString(16)} bytes=[${hex}]`,
-          );
-        }
       }
       return ok ? 1 : 0;
     },
@@ -608,20 +570,7 @@ function createFilesystemImports(ctx) {
     },
 
     fs_set_file_pointer: (handle, distance, moveMethod) => {
-      const newPos = vfs.setFilePointer(handle, distance, moveMethod);
-      // See the fs_read_file avb trace above (gap G3) — pair every seek with the
-      // reads that follow so the fgndOffset/transOffset/auraOffset trail out of
-      // GetPoseFromID/CDIB::Load is fully reconstructable from the console log.
-      const fhAvb = vfs.handles.get(handle >>> 0);
-      if (fhAvb && /\.avb$/i.test(fhAvb.path)) {
-        if (!globalThis._ccAvbSeekLog) globalThis._ccAvbSeekLog = 0;
-        if (globalThis._ccAvbSeekLog++ < 60) {
-          console.log(
-            `[wine-avbseek] "${fhAvb.path}" distance=${distance} method=${moveMethod} → pos=0x${(newPos>>>0).toString(16)}`,
-          );
-        }
-      }
-      return newPos;
+      return vfs.setFilePointer(handle, distance, moveMethod);
     },
 
     fs_get_file_size: (handle) => {
@@ -682,15 +631,11 @@ function createFilesystemImports(ctx) {
       const pattern = readStr(patternWA, isWide);
       if (ctx.log) ctx.log(`FindFirstFile("${pattern}")`);
       const { handle, entry } = vfs.findFirstFile(pattern);
-      // Comic Chat GetAllAvatarNames / backdrop scan — always surface.
-      const comicScan = /\.avb|\.bmp|ComicArt|Backdrop/i.test(pattern);
       if (!handle) {
-        if (_traceFs() || comicScan) console.log(`[fs] FindFirstFile("${pattern}") → FAIL`);
+        if (_traceFs()) console.log(`[fs] FindFirstFile("${pattern}") → FAIL`);
         return INVALID_HANDLE;
       }
-      if (ctx._debugFindFile || comicScan) {
-        console.log(`[FF] FindFirst("${pattern}") => "${entry.name}" size=${entry.size}`);
-      }
+      if (ctx._debugFindFile) console.log(`[FF] FindFirst("${pattern}") => "${entry.name}" size=${entry.size}`);
       if (_traceFs()) console.log(`[fs] FindFirstFile("${pattern}") → "${entry.name}" size=${entry.size}`);
       fillFindData(findDataGA, entry, isWide);
       return handle;

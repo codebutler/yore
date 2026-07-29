@@ -896,7 +896,6 @@ const HOST_CONNECT_MS = 15_000;
 export async function hostConnect(host: string, port: number): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
   const cidr = parseCidr(config.gatewayCidr);
-  const cidr6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
   const dest = classifyDest(host, {
     lanNetwork: cidr.network,
     lanNetmask: cidr.netmask,
@@ -906,17 +905,6 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
   let ip: string;
   if (dest.kind === "lan") {
     ip = dest.ip;
-  } else if (!ipLiteral(dest.host) && looksLikeProxyZoneName(dest.host)) {
-    // Wine / ash pass the unresolved name (winsock synthetic → hostForAddr).
-    // Guest DNS already answers proxy zones via answerProxyDns; hostConnect
-    // must do the same or irc.buzz.internal / aim.buzz.internal wrongly take
-    // the WAN uplink path and fail offline.
-    const ans = answerProxyDns(dest.host, "A", {
-      gatewayIp: cidr.ip,
-      gatewayIp6: cidr6.ip,
-    });
-    if (!ans || ans.type !== "A") throw new Error(`vnet: cannot resolve ${dest.host}`);
-    ip = ans.ip;
   } else {
     // On-demand dial: an off-LAN connect with the uplink off is a real
     // internet-access attempt, so pop the same one-time cross-guest consent

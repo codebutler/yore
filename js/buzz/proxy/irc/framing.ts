@@ -45,11 +45,7 @@ export function formatIrcLine(command: string, params: string[] = [], prefix?: s
   out += command;
   for (let i = 0; i < params.length; i++) {
     const p = params[i]!;
-    // Always colon-prefix the final parameter (RFC 1459 "trailing"). Comic
-    // Chat's GetLastString ASSERTs on a missing colon — a 353 names list of
-    // one nick (no spaces) used to be emitted without ":", so SingleJoin
-    // never ran, puiSelf stayed null, and every PRIVMSG was ignored.
-    if (i === params.length - 1) {
+    if (i === params.length - 1 && (p.includes(" ") || p.startsWith(":") || p === "")) {
       out += " :" + p;
     } else {
       out += " " + p;

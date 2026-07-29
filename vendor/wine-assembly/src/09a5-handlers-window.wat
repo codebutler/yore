@@ -6,7 +6,6 @@
   (func $handle_CreateWindowExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $tmp i32) (local $v i32) (local $i i32) (local $menu_id i32) (local $parent_hwnd i32) (local $hwnd i32)
     (local $detected_class i32) (local $name_w i32)
-    (local $cs i32) (local $cbt i32) (local $depth i32) (local $gcs i32)
     ;; Copy stack parameters that USER32 owns for the whole CreateWindowExA
     ;; operation. Later helper/import calls may use scratch paths; do not keep
     ;; treating the caller's stack frame as the source of truth.
@@ -232,45 +231,6 @@
                   (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
                           (i32.const 0x76656572)))
               (then (local.set $detected_class (i32.const 8))))
-            ;; "SysListView32" → class 18 (ListView). Comic Chat's MemberList
-            ;; is CListCtrl::Create (not a dialog template); without this the
-            ;; hwnd stays Afx/builtin, LVM_INSERTITEM never fills WAT state,
-            ;; and the member pane paints blank white after Go To.
-            ;; LE dwords: "sysl"=0x6c737973, "istv"=0x76747369
-            (if (i32.and
-                  (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
-                          (i32.const 0x6c737973))
-                  (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
-                          (i32.const 0x76747369)))
-              (then (local.set $detected_class (i32.const 18))))
-            ;; "msctls_statusbar32" → class 19 (StatusBar). MFC frames create
-            ;; theirs with CStatusBar::Create, and CalcFixedLayout derives the
-            ;; frame's whole layout from DefWindowProc(SB_GETBORDERS) — see
-            ;; $statusbar_wndproc. LE dwords: "msct"=0x7463736d,
-            ;; "ls_s" lowercased-with-0x20 = 0x737f736c ('_'|0x20 = 0x7f);
-            ;; byte 8 't' separates it from "msctls_progress32"/"…trackbar32".
-            (if (i32.and
-                  (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
-                          (i32.const 0x7463736d))
-                  (i32.and
-                    (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
-                            (i32.const 0x737f736c))
-                    (i32.eq (i32.or (i32.load8_u offset=8 (local.get $name_w)) (i32.const 0x20))
-                            (i32.const 0x74))))
-              (then (local.set $detected_class (i32.const 19))))
-            ;; "ToolbarWindow32" → class 20 (Toolbar). MFC's CToolBar::CreateEx
-            ;; creates one with CreateWindowEx then subclasses it (like
-            ;; CStatusBar/CListCtrl above), so a plain SendMessage would land
-            ;; in AfxWndProc and never reach the WAT button state — see
-            ;; $toolbar_wndproc. Loose 8-byte prefix match ("toolbarw"), same
-            ;; convention as the SysListView32 check above. LE dwords:
-            ;; "tool"=0x6c6f6f74, "barw"=0x77726162.
-            (if (i32.and
-                  (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
-                          (i32.const 0x6c6f6f74))
-                  (i32.eq (i32.or (i32.load offset=4 (local.get $name_w)) (i32.const 0x20202020))
-                          (i32.const 0x77726162)))
-              (then (local.set $detected_class (i32.const 20))))
             ;; "listbox\0" — LE dwords: "list"=0x7473696c, "box\0" = u32 0x00786f62.
             (if (i32.and
                   (i32.eq (i32.or (i32.load (local.get $name_w)) (i32.const 0x20202020))
@@ -322,13 +282,6 @@
             (local.set $v (call $wnd_table_find (local.get $hwnd)))
             (call $ctrl_table_set (local.get $v) (local.get $detected_class)
               (call $gl32 (i32.add (global.get $esp) (i32.const 40))))  ;; hMenu = ctrl_id for children
-            ;; Record dwExStyle (arg0) so WS_EX_CLIENTEDGE controls created via
-            ;; CreateWindowEx — not just dialog-template ones — draw their sunken
-            ;; 3D frame. Comic Chat's member list (SysListView32) and its edit/
-            ;; preview panes carry WS_EX_CLIENTEDGE; without this the frame the
-            ;; control painters already know how to draw never appeared.
-            ;; (ctrl_table_set just zeroed +12, so this must follow it.)
-            (call $ctrl_set_ex_style (local.get $hwnd) (local.get $arg0))
             (call $ctrl_geom_set (local.get $v)
               (local.get $arg4)                                          ;; x
               (call $gl32 (i32.add (global.get $esp) (i32.const 24)))   ;; y
@@ -386,11 +339,7 @@
     (if (i32.ne (i32.and (local.get $arg3) (i32.const 0x40000000)) (i32.const 0))
       (then
         (call $wnd_set_parent (local.get $hwnd)
-          (local.get $parent_hwnd))
-        ;; Keep renderer.parentHwnd in sync — create_window invents parent as
-        ;; "last top-level", which breaks nested MFC CreateView / splitter
-        ;; children (Comic Chat PageView ends up parented to a tooltip).
-        (call $host_set_parent (local.get $hwnd) (local.get $parent_hwnd)))
+          (local.get $parent_hwnd)))
       (else
         (call $wnd_set_owner (local.get $hwnd)
           (local.get $parent_hwnd))))
@@ -460,10 +409,10 @@
     (global.set $main_win_cx (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
     (global.set $main_win_cy (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
     (if (i32.eq (global.get $main_win_cx) (i32.const 0x80000000))
-      (then (global.set $main_win_cx (i32.const 560))
-            (global.set $main_win_cy (i32.const 420))))
+      (then (global.set $main_win_cx (i32.const 400))
+            (global.set $main_win_cy (i32.const 300))))
     (if (i32.eq (global.get $main_win_cy) (i32.const 0x80000000))
-      (then (global.set $main_win_cy (i32.const 420))))
+      (then (global.set $main_win_cy (i32.const 300))))
     ;; $menu_id holds the resolved top-level menu ID (from hMenu param or class lpszMenuName fallback)
     (global.set $main_nc_height (select (i32.const 45) (i32.const 25)
       (i32.ne (local.get $menu_id) (i32.const 0))))
@@ -572,51 +521,44 @@
     (if (i32.eqz (local.get $detected_class))
       (then
         (global.set $pending_child_create (local.get $hwnd))
-        ;; Nestable CREATESTRUCT: guest-visible copy at
-        ;; image_base+0x100+depth*0x50 so nested CreateView cannot smash the
-        ;; outer CCreateContext* (Comic Chat splitters).
-        (local.set $depth (global.get $child_cbt_depth))
-        (if (i32.ge_u (local.get $depth) (i32.const 8))
-          (then (local.set $depth (i32.const 7))))
-        (local.set $gcs (i32.add (global.get $image_base)
-          (i32.add (i32.const 0x100) (i32.mul (local.get $depth) (i32.const 0x50)))))
-        (local.set $cs (call $g2w (local.get $gcs)))
-        (call $gs32 (local.get $gcs) (call $gl32 (i32.add (global.get $esp) (i32.const 48)))) ;; lpCreateParams
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 4)) (call $gl32 (i32.add (global.get $esp) (i32.const 44))))
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 8)) (call $gl32 (i32.add (global.get $esp) (i32.const 40))))
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 12)) (local.get $parent_hwnd))
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 16)) (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 20)) (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 24)) (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 28)) (local.get $arg4))
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 32)) (local.get $arg3))
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 36)) (local.get $arg2))
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 40)) (local.get $arg1))
-        (call $gs32 (i32.add (local.get $gcs) (i32.const 44)) (local.get $arg0))
-        ;; Mirror depth-0 into classic image_base+0x100 for deferred GetMessage path
-        (if (i32.eqz (local.get $depth))
-          (then (call $memcpy (call $g2w (i32.add (global.get $image_base) (i32.const 0x100)))
-                              (local.get $cs) (i32.const 48))))
+        ;; Build CREATESTRUCT at image_base+0x100 for this child. Must run BEFORE
+        ;; frame cleanup — needs [esp+24..esp+48]. MFC SDI passes a CCreateContext*
+        ;; as lpParam (arg 12) so CView::OnCreate can call CDocument::AddView.
+        ;; Without this, lParam would be delivered as 0 and the view never attaches
+        ;; to the document.
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x100)) (call $gl32 (i32.add (global.get $esp) (i32.const 48)))) ;; lpCreateParams
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x104)) (call $gl32 (i32.add (global.get $esp) (i32.const 44)))) ;; hInstance
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x108)) (call $gl32 (i32.add (global.get $esp) (i32.const 40)))) ;; hMenu
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x10c)) (local.get $parent_hwnd))                               ;; hwndParent
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x110)) (call $gl32 (i32.add (global.get $esp) (i32.const 32)))) ;; cy (nHeight)
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x114)) (call $gl32 (i32.add (global.get $esp) (i32.const 28)))) ;; cx (nWidth)
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x118)) (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; y
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x11c)) (local.get $arg4))                                       ;; x
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x120)) (local.get $arg3))                                       ;; style
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x124)) (local.get $arg2))                                       ;; lpszName
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x128)) (local.get $arg1))                                       ;; lpszClass
+        (call $gs32 (i32.add (global.get $image_base) (i32.const 0x12c)) (local.get $arg0))                                       ;; dwExStyle
+        ;; If a CBT hook is installed, fire HCBT_CREATEWND for this child so MFC
+        ;; (and anything else using per-hwnd subclassing) can swap in its real
+        ;; wndproc via SetWindowLongA before we start delivering messages.
         (if (global.get $cbt_hook_proc)
           (then
-            ;; CBT_CREATEWND immediately after CREATESTRUCT in the same nest slot
-            (call $gs32 (i32.add (local.get $gcs) (i32.const 0x30)) (local.get $gcs))
-            (call $gs32 (i32.add (local.get $gcs) (i32.const 0x34)) (i32.const 0))
+            ;; Save state for CACA0026 continuation, clean CreateWindowExA frame (52 bytes).
             (global.set $child_cbt_saved_hwnd (local.get $hwnd))
             (global.set $child_cbt_saved_ret (call $gl32 (global.get $esp)))
-            ;; Persist hwnd/ret in WASM nest bookkeeping (survives nested create)
-            (local.set $cbt (call $child_cs_slot (local.get $depth)))
-            (i32.store offset=56 (local.get $cbt) (local.get $hwnd))
-            (i32.store offset=60 (local.get $cbt) (call $gl32 (global.get $esp)))
-            (i32.store (local.get $cbt) (local.get $gcs)) ;; guest CS VA for CACA0026
-            (global.set $child_cbt_depth (i32.add (local.get $depth) (i32.const 1)))
+            ;; Build CBT_CREATEWND at image_base+0x140 = { lpcs=&CREATESTRUCT, hwndInsertAfter=0 }
+            ;; CREATESTRUCT was already populated above.
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x140)) (i32.add (global.get $image_base) (i32.const 0x100)))
+            (call $gs32 (i32.add (global.get $image_base) (i32.const 0x144)) (i32.const 0))
             (global.set $esp (i32.add (global.get $esp) (i32.const 52)))
+            ;; Push stdcall hook args: lParam, wParam, nCode
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (i32.add (local.get $gcs) (i32.const 0x30)))
+            (call $gs32 (global.get $esp) (i32.add (global.get $image_base) (i32.const 0x140)))  ;; lParam = &CBT_CREATEWND
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (local.get $hwnd))
+            (call $gs32 (global.get $esp) (local.get $hwnd))                               ;; wParam = child hwnd
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-            (call $gs32 (global.get $esp) (i32.const 3))
+            (call $gs32 (global.get $esp) (i32.const 3))                                         ;; nCode = HCBT_CREATEWND
+            ;; Push CACA0026 return thunk
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
             (call $gs32 (global.get $esp) (global.get $child_cbt_ret_thunk))
             (global.set $eax (local.get $hwnd))
@@ -631,11 +573,6 @@
   (func $handle_CreateDialogParamA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ret_addr i32) (local $hwnd i32) (local $dlg_wndproc i32)
     (local $ctrl_count i32) (local $i i32) (local $ctrl_hwnd i32) (local $dlg_rec i32)
-    ;; Comic Chat soft-hold posts WM_LOGINDLG (WM_USER+1) to every
-    ;; AfxFrameOrView; only PageView/TextView call ChatInitialize→DoModal
-    ;; (CreateDialogIndirect, not DialogBoxParamA). Drop further 0x401s so a
-    ;; second view doesn't open another Connect once RunModalLoop is pumping.
-    (call $post_queue_purge_msg (i32.const 0x401))
     ;; Allocate HWND from next_hwnd
     (local.set $hwnd (global.get $next_hwnd))
     (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
@@ -813,50 +750,20 @@
   ;; via $create_msgbox_dialog + $modal_begin. Result code (IDOK/IDCANCEL/...)
   ;; is delivered into EAX through the CACA0006 modal pump when the user
   ;; (or a test driver) clicks a button.
-  ;;
-  ;; Debug-linked PE binaries (Comic Chat 1.0-pre's chat.exe) fire VC++ CRT
-  ;; "Debug Assertion Failed!" MessageBoxes via _CrtDbgReport during MFC
-  ;; init. Auto-return IDIGNORE (5) for MB_ABORTRETRYIGNORE so those builds
-  ;; can continue — ASSERTs are no-ops in Release, and Ignore is the
-  ;; intended "keep going" choice. Still logs via host_message_box.
   (func $handle_MessageBoxA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dlg i32) (local $cap_wa i32) (local $text_wa i32)
-    (local.set $text_wa (select (call $g2w (local.get $arg1)) (i32.const 0) (local.get $arg1)))
-    (local.set $cap_wa
-      (select (call $g2w (local.get $arg2)) (i32.const 0) (local.get $arg2)))
+    (local $dlg i32) (local $cap_wa i32)
     ;; Log via existing host hook so traces still show the text.
     (drop (call $host_message_box (local.get $arg0)
-      (local.get $text_wa) (local.get $cap_wa) (local.get $arg3)))
-    ;; Auto-Ignore VC++ debug asserts (MB_ABORTRETRYIGNORE=2).
-    (if (i32.and
-          (i32.eq (i32.and (local.get $arg3) (i32.const 0xF)) (i32.const 2))
-          (call $msgbox_is_vc_debug_assert (local.get $text_wa) (local.get $cap_wa)))
-      (then
-        (global.set $eax (i32.const 5)) ;; IDIGNORE
-        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
-        (return)))
+      (call $g2w (local.get $arg1)) (call $g2w (local.get $arg2)) (local.get $arg3)))
     (local.set $dlg (global.get $next_hwnd))
     (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
+    (local.set $cap_wa
+      (select (call $g2w (local.get $arg2)) (i32.const 0) (local.get $arg2)))
     (call $create_msgbox_dialog
       (local.get $dlg) (local.get $arg0)
-      (local.get $cap_wa) (local.get $text_wa)
+      (local.get $cap_wa) (call $g2w (local.get $arg1))
       (local.get $arg3))
     (call $modal_begin (local.get $dlg) (i32.const 20)))
-
-  ;; TRUE when MessageBox text is a VC++ debug CRT assert dialog.
-  ;; Match the aligned "Debug Assertion Failed" body prefix only (caption
-  ;; has "Debug" at an unaligned offset).
-  (func $msgbox_is_vc_debug_assert (param $text_wa i32) (param $cap_wa i32) (result i32)
-    (drop (local.get $cap_wa))
-    (if (i32.eqz (local.get $text_wa)) (then (return (i32.const 0))))
-    (i32.and
-      (i32.and
-        (i32.eq (i32.load (local.get $text_wa)) (i32.const 0x75626544))         ;; "Debu"
-        (i32.eq (i32.load offset=4 (local.get $text_wa)) (i32.const 0x73412067))) ;; "g As"
-      (i32.and
-        (i32.eq (i32.load offset=8 (local.get $text_wa)) (i32.const 0x74726573))  ;; "sert"
-        (i32.eq (i32.load offset=12 (local.get $text_wa)) (i32.const 0x206e6f69)))) ;; "ion "
-  )
 
   ;; 70: MessageBeep(uType) — play system sound via host
   (func $handle_MessageBeep (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -867,7 +774,7 @@
 
   ;; 71: ShowWindow
   (func $handle_ShowWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $packed i32) (local $wndproc i32) (local $client_size i32) (local $first_show i32)
+    (local $packed i32) (local $wndproc i32) (local $client_size i32)
     ;; WM_SHOWWINDOW(fShow=wParam, status=lParam=0 for ShowWindow API) before
     ;; the host toggles visibility, so wndprocs can observe the transition.
     (drop (call $post_queue_push
@@ -921,34 +828,18 @@
       (then
         (call $wnd_max_set (local.get $arg0) (i32.const 1))
         (global.set $pending_wm_size (local.get $client_size))))
-    ;; First non-hide ShowWindow: mark activated. Any shown HWND counts —
-    ;; Comic Chat's nested splitter ShowWindows can all carry WS_CHILD while
-    ;; the frame is already WS_VISIBLE from CreateWindow, so a top-level-only
-    ;; gate left the flag at 0 and ExitProcess tore the session down after
-    ;; paint. Activation chain below still keys off main_hwnd.
-    (if (i32.ne (local.get $arg1) (i32.const 0))
-      (then
-        (if (i32.eqz (global.get $show_window_activated))
-          (then
-            (global.set $show_window_activated (i32.const 1))
-            ;; Cancel any pre-show quit (MFC DestroyWindow/PostQuit during
-            ;; failed splitter CreateView). Real close arms user_close_requested.
-            (if (i32.eqz (global.get $user_close_requested))
-              (then (global.set $quit_flag (i32.const 0))))))
-        (if (i32.and
-              (i32.eq (local.get $arg0) (global.get $main_hwnd))
-              (i32.eqz (i32.and (call $wnd_get_style (local.get $arg0))
-                               (i32.const 0x40000000))))
-          (then (local.set $first_show (i32.const 1))))))
-    ;; Drive the synchronous activation chain: WM_ACTIVATEAPP → WM_ACTIVATE →
-    ;; WM_SETFOCUS. WM_SIZE (from pending_wm_size) is delivered later by
-    ;; GetMessageA's drain. Only on the first show of main_hwnd, with a guest wndproc.
-    (if (local.get $first_show)
+    ;; First ShowWindow on main_hwnd (non-hide) drives the synchronous activation
+    ;; chain: WM_ACTIVATEAPP → WM_ACTIVATE → WM_SETFOCUS. WM_SIZE (from
+    ;; pending_wm_size) is delivered later by GetMessageA's drain.
+    (if (i32.and (i32.and (i32.ne (local.get $arg1) (i32.const 0))
+                          (i32.eq (local.get $arg0) (global.get $main_hwnd)))
+                 (i32.eqz (global.get $show_window_activated)))
       (then
         (local.set $wndproc (call $wnd_table_get (global.get $main_hwnd)))
         (if (i32.and (i32.ne (local.get $wndproc) (i32.const 0))
                      (i32.lt_u (local.get $wndproc) (i32.const 0xFFFF0000)))
           (then
+            (global.set $show_window_activated (i32.const 1))
             ;; Save ShowWindow's return address; pop ShowWindow frame (ret + 2 args = 12).
             (local.set $packed (call $gl32 (global.get $esp)))
             (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
@@ -1021,23 +912,16 @@
   (func $handle_GetMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $tmp i32) (local $msg_ptr i32) (local $packed i32)
     (local.set $msg_ptr (local.get $arg0))
-    ;; If quit flag set, return 0 (WM_QUIT) — unless the primary window has
-    ;; already been shown and the guest didn't ask to close via WM_CLOSE.
-    ;; Comic Chat arms quit during failed CreateView before/around ShowWindow;
-    ;; swallowing keeps the message loop alive for the first paint.
+    ;; If quit flag set, return 0 (WM_QUIT)
     (if (global.get $quit_flag)
     (then
-      (if (i32.and (global.get $show_window_activated)
-                   (i32.eqz (global.get $user_close_requested)))
-        (then (global.set $quit_flag (i32.const 0)))
-        (else
-          ;; Fill MSG with WM_QUIT (0x0012)
-          (call $gs32 (local.get $msg_ptr) (global.get $main_hwnd))          ;; hwnd
-          (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0012)) ;; message=WM_QUIT
-          (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))      ;; wParam
-          (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.const 0))     ;; lParam
-          (global.set $eax (i32.const 0))
-          (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))))
+    ;; Fill MSG with WM_QUIT (0x0012)
+    (call $gs32 (local.get $msg_ptr) (global.get $main_hwnd))          ;; hwnd
+    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0012)) ;; message=WM_QUIT
+    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))      ;; wParam
+    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.const 0))     ;; lParam
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
     ;; Main WM_CREATE is now sent synchronously during CreateWindowExA (not deferred)
     ;; Deliver child WM_CREATE between main WM_CREATE and main WM_SIZE
     (if (global.get $pending_child_create)
@@ -1667,43 +1551,13 @@
 
   ;; 78: DefWindowProcA
   (func $handle_DefWindowProcA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; StatusBar SB_* (0x0401-0x040F) reach the control this way: MFC's
-    ;; CStatusBar::CalcFixedLayout calls DefWindowProc(SB_GETBORDERS) directly
-    ;; (the subclassed control's "original" wndproc). Answering it is what
-    ;; keeps an MFC frame's client area from collapsing — see
-    ;; $statusbar_wndproc.
-    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x0401))
-                 (i32.le_u (local.get $arg1) (i32.const 0x040F)))
-      (then
-        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 19))
-          (then
-            (global.set $eax (call $statusbar_wndproc
-              (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
-            (return)))))
-    ;; Toolbar TB_* (0x0400-0x04FF — overlaps SB_*'s numeric range, but the
-    ;; class check disambiguates exactly like the block above) reach the
-    ;; control the same way: an MFC CToolBar subclasses ToolbarWindow32, so
-    ;; any TB_ query an app routes through DefWindowProc lands here — see
-    ;; $toolbar_wndproc.
-    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x0400))
-                 (i32.le_u (local.get $arg1) (i32.const 0x04FF)))
-      (then
-        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 20))
-          (then
-            (global.set $eax (call $toolbar_wndproc
-              (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
-            (return)))))
     ;; WM_CLOSE (0x10): default close destroys the target. Only closing the
     ;; main window should end the message loop; modeless dialogs are ordinary
     ;; owned windows and closing them must not terminate the app.
     (if (i32.eq (local.get $arg1) (i32.const 0x0010))
     (then
       (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
-        (then
-          (global.set $user_close_requested (i32.const 1))
-          (global.set $quit_flag (i32.const 1))))
+        (then (global.set $quit_flag (i32.const 1))))
       (if (i32.eq (local.get $arg0) (global.get $focus_hwnd))
         (then (global.set $focus_hwnd (i32.const 0))))
       (call $wnd_destroy_recursive (local.get $arg0))
@@ -1806,12 +1660,8 @@
   )
 
   ;; 79: PostQuitMessage
-  ;; Soft no-op. Comic Chat's MFC FileNew posts WM_QUIT when splitter
-  ;; CreateView fails (winsplit asserts) — both before and after ShowWindow —
-  ;; which would tear down the message loop before the first paint. Real app
-  ;; exit still works: DefWindowProc(WM_CLOSE) arms user_close_requested and
-  ;; sets quit_flag (DestroyWindow(main) after show is ignored otherwise).
   (func $handle_PostQuitMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $quit_flag (i32.const 1))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
@@ -1837,13 +1687,6 @@
   ;; Synchronous: call WndProc(hwnd, msg, wParam, lParam) directly
   (func $handle_SendMessageA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ret_addr i32) (local $wndproc i32) (local $ctrl_class i32)
-    ;; Debug: guest-originated SendMessageA (see $send_trace) — distinguishes
-    ;; "the app is looping" from "our host/park drain is looping".
-    (if (global.get $send_trace)
-      (then
-        (call $host_log_i32 (i32.const 0xE2170F03))
-        (call $host_log_i32 (local.get $arg0))
-        (call $host_log_i32 (local.get $arg1))))
     ;; Intercept TreeView messages (0x1100-0x1150) — handle directly, bypass comctl32
     (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x1100))
                  (i32.le_u (local.get $arg1) (i32.const 0x1150)))
@@ -1852,46 +1695,6 @@
           (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
         (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
         (return)))
-    ;; Intercept ListView LVM_* (0x1000-0x10FF) for SysListView32 (class 18).
-    ;; Comic Chat MFC-subclasses the Chat Room List; without this, guest
-    ;; SendMessageA hits AfxWndProc and IRC 322 never becomes a list row.
-    ;; (host.js ex.send_message already routes via $wnd_send_message.)
-    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x1000))
-                 (i32.le_u (local.get $arg1) (i32.const 0x10FF)))
-      (then
-        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 18))
-          (then
-            (global.set $eax (call $listview_wndproc
-              (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
-            (return)))))
-    ;; Intercept StatusBar SB_* (0x0401-0x040F) for msctls_statusbar32
-    ;; (class 19) — MFC subclasses its CStatusBar, so a plain SendMessage
-    ;; would land in AfxWndProc and never reach the WAT pane state.
-    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x0401))
-                 (i32.le_u (local.get $arg1) (i32.const 0x040F)))
-      (then
-        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 19))
-          (then
-            (global.set $eax (call $statusbar_wndproc
-              (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
-            (return)))))
-    ;; Intercept Toolbar TB_* (0x0400-0x04FF — the numeric range overlaps
-    ;; SB_*, LVM_* etc.; the class check below is what disambiguates, exactly
-    ;; like the StatusBar block above) for ToolbarWindow32 (class 20) — MFC's
-    ;; CToolBar subclasses its control the same way CStatusBar/CListCtrl do,
-    ;; so a plain SendMessage would land in AfxWndProc and never reach the
-    ;; WAT button state.
-    (if (i32.and (i32.ge_u (local.get $arg1) (i32.const 0x0400))
-                 (i32.le_u (local.get $arg1) (i32.const 0x04FF)))
-      (then
-        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 20))
-          (then
-            (global.set $eax (call $toolbar_wndproc
-              (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
-            (return)))))
     ;; Paint for WAT-owned controls is rendered by our native control path.
     ;; Do not enter an app-installed subclass proc just to chain back to the
     ;; default marker; some NSIS treeview paints unwind with a corrupted frame.

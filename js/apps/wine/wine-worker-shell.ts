@@ -49,14 +49,7 @@ import {
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { getIdentitySync } from "../../net-fs/identity.ts";
 import { buildGuestFrame } from "./view.ts";
-import {
-  wineCursorDebug,
-  wineFocusDebug,
-  wineTreeDebug,
-  wineSockDebug,
-  wineComicFakeJoin,
-  type WineDecorations,
-} from "./settings.ts";
+import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
 import {
   CURSOR_TOKENS,
   VENDOR_BASE,
@@ -316,13 +309,6 @@ export function createWineWorkerDriver(
 
   function transferCanvas(view: ShellView, canvas: HTMLCanvasElement): void {
     const off = canvas.transferControlToOffscreen();
-    if (wineTreeDebug()) {
-      console.log(
-        "[wine-canvas:shell] transfer hwnd",
-        (view.hwnd >>> 0).toString(16),
-        `${canvas.width}x${canvas.height}`,
-      );
-    }
     post({ type: "canvas", hwnd: view.hwnd, canvas: off }, [off]);
   }
 
@@ -812,11 +798,7 @@ export function createWineWorkerDriver(
         disarmWatchdog();
         return;
       }
-      const gap = performance.now() - lastBeat;
-      if (gap > WATCHDOG_TIMEOUT_MS) {
-        if (wineTreeDebug()) console.warn("[wine-watchdog] trip, gap ms", Math.round(gap));
-        void promptFrozen();
-      }
+      if (performance.now() - lastBeat > WATCHDOG_TIMEOUT_MS) void promptFrozen();
     }, 1000);
   }
 
@@ -1258,23 +1240,10 @@ export function createWineWorkerDriver(
         // WSAAsyncSelect connect: worker already returned WSAEWOULDBLOCK.
         // Open the stream without parking the guest; FD_* arrives via sock-notify.
         lastBeat = performance.now();
-        console.log("[wine-sock] connectAsync", m.fd, m.host, m.port);
-        void netServicer
-          ?.connectAsync(m.fd, m.host, m.port)
-          .then(() => console.log("[wine-sock] connectAsync ok", m.fd, m.host, m.port))
-          .catch((err: unknown) =>
-            console.warn("[wine-sock] connectAsync fail", m.fd, m.host, m.port, err),
-          )
-          .finally(() => {
-            lastBeat = performance.now();
-          });
+        void netServicer?.connectAsync(m.fd, m.host, m.port).finally(() => {
+          lastBeat = performance.now();
+        });
         break;
-      case "sock-inject-rx": {
-        lastBeat = performance.now();
-        const ok = netServicer?.injectRecv(m.fd, m.bytes) ?? false;
-        console.log("[wine-sock] injectRecv", m.fd, m.bytes.length, ok);
-        break;
-      }
       case "storage-set":
         // Registry/INI write-through — validate the prefix main-side so a
         // compromised worker can't write arbitrary localStorage keys.
@@ -1316,29 +1285,6 @@ export function createWineWorkerDriver(
         void copyText(m.text);
         clipHostSent = normalizeNewlines(m.text);
         break;
-      case "debug-frame": {
-        // #region agent log
-        try {
-          let bin = "";
-          const u8 = m.png;
-          const chunk = 0x8000;
-          for (let i = 0; i < u8.length; i += chunk) {
-            bin += String.fromCharCode(...u8.subarray(i, i + chunk));
-          }
-          const b64 = btoa(bin);
-          (
-            window as unknown as { __cbWineDebugFrame?: { hwnd: number; b64: string } }
-          ).__cbWineDebugFrame = {
-            hwnd: m.hwnd,
-            b64,
-          };
-          console.log("[wine-shell] debug-frame stored", (m.hwnd >>> 0).toString(16), u8.length);
-        } catch (e) {
-          console.warn("[wine-shell] debug-frame store fail", e);
-        }
-        // #endregion
-        break;
-      }
       case "exited":
         onExited(m);
         break;
@@ -1481,9 +1427,6 @@ export function createWineWorkerDriver(
           }
         })(),
         cursorDebug,
-        treeDebug: wineTreeDebug(),
-        sockDebug: wineSockDebug(),
-        comicFakeJoin: wineComicFakeJoin(),
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder
       // can be 100+ MB). Dedupe buffers — siblings may share one — and skip

@@ -32,25 +32,9 @@
     (local $trylevel i32) (local $scopetable i32) (local $entry i32)
     (local $filter i32) (local $except_body i32)
     (local $filter_result i32) (local $first_byte i32)
-    (local $frames i32) (local $scopes i32)
-    ;; Always-on crash breadcrumb (host log_i32 prints E217*/C000* even
-    ;; without DBG_INV). EIP is the faulting guest instruction.
-    (call $host_log_i32 (i32.const 0xE21700E1))
-    (call $host_log_i32 (global.get $eip))
-    (call $host_log_i32 (local.get $code))
     ;; Read SEH chain head from FS:[0]
     (local.set $seh_rec (call $gl32 (global.get $fs_base)))
-    (local.set $frames (i32.const 0))
     (block $unhandled (loop $walk
-      ;; Cap frame walk — corrupt FS:[0] / cyclic SEH (Comic Chat OnDraw after
-      ;; RealizePalette) used to spin here forever inside $run(1024), so
-      ;; host.yield 0xF41E never fired and paint-chunks stayed at zero.
-      (local.set $frames (i32.add (local.get $frames) (i32.const 1)))
-      (if (i32.gt_u (local.get $frames) (i32.const 64))
-        (then
-          (call $host_log_i32 (i32.const 0xE21700E2)) ;; SEH frame-cap
-          (call $host_log_i32 (local.get $seh_rec))
-          (br $unhandled)))
       ;; End of chain?
       (br_if $unhandled (i32.eq (local.get $seh_rec) (i32.const 0xFFFFFFFF)))
       (br_if $unhandled (i32.eqz (local.get $seh_rec)))
@@ -114,24 +98,9 @@
       ;; Read scopetable and trylevel from the stack frame.
       (local.set $scopetable (call $gl32 (i32.sub (local.get $frame_ebp) (i32.const 8))))
       (local.set $trylevel (call $gl32 (i32.sub (local.get $frame_ebp) (i32.const 4))))
-      (local.set $scopes (i32.const 0))
       ;; Walk scopetable from current trylevel up through enclosingLevel chain
       (block $no_match (loop $scope_walk
-        ;; Cap scope chain — garbage enclosingLevel never hits -1 and wedged
-        ;; $run after post-DIB IsBadWritePtr (0xE21700E1 with no 0xE2170094).
-        (local.set $scopes (i32.add (local.get $scopes) (i32.const 1)))
-        (if (i32.gt_u (local.get $scopes) (i32.const 256))
-          (then
-            (call $host_log_i32 (i32.const 0xE21700E3)) ;; SEH scope-cap
-            (call $host_log_i32 (local.get $trylevel))
-            (br $no_match)))
         (br_if $no_match (i32.eq (local.get $trylevel) (i32.const -1)))
-        ;; Reject absurd trylevel (corrupt frame) before multiplying into EA.
-        (if (i32.gt_u (local.get $trylevel) (i32.const 1024))
-          (then
-            (call $host_log_i32 (i32.const 0xE21700E3))
-            (call $host_log_i32 (local.get $trylevel))
-            (br $no_match)))
         ;; ScopeTableEntry at scopetable + trylevel * 12
         (local.set $entry (i32.add (local.get $scopetable)
           (i32.mul (local.get $trylevel) (i32.const 12))))
@@ -191,22 +160,6 @@
       ;; No matching scope in this frame → try next SEH record
       (local.set $seh_rec (call $gl32 (local.get $seh_rec)))
       (br $walk)))
-    ;; Unhandled exception. Under Comic Chat soft-hold (visible main frame),
-    ;; park instead of host_exit — OnDraw can hit IDIV0 when scroll totals
-    ;; are still 0×0 (SetScrollSizes(1,1) → LPtoDP → 0 before UpdateScroll).
-    (call $host_log_i32 (i32.const 0xE2170094)) ;; unhandled SEH marker
-    (call $host_log_i32 (local.get $code))
-    (if (i32.and
-          (i32.ne (global.get $main_hwnd) (i32.const 0))
-          (i32.and
-            (i32.ne (i32.and (call $wnd_get_style (global.get $main_hwnd))
-                             (i32.const 0x10000000))
-                    (i32.const 0))
-            (i32.eqz (global.get $user_close_requested))))
-      (then
-        (global.set $quit_flag (i32.const 0))
-        (global.set $eip (global.get $exit_park_thunk))
-        (global.set $steps (i32.const 0))
-        (return)))
+    ;; Unhandled exception — fall back to host_exit
     (call $host_exit (i32.or (i32.const 0xDE00) (local.get $code))))
 

@@ -126,9 +126,6 @@
   ;; DEBUG EXPORTS
   ;; ============================================================
   (func (export "get_eip") (result i32) (global.get $eip))
-  (func (export "set_send_trace") (param $v i32) (global.set $send_trace (local.get $v)))
-  (func (export "get_exit_park_thunk") (result i32) (global.get $exit_park_thunk))
-  (func (export "get_show_window_activated") (result i32) (global.get $show_window_activated))
   (func (export "get_dbg_prev_eip") (result i32) (global.get $dbg_prev_eip))
   (func (export "get_esp") (result i32) (global.get $esp))
   (func (export "get_eax") (result i32) (global.get $eax))
@@ -233,34 +230,6 @@
     (call $post_resize_messages
       (local.get $hwnd)
       (select (i32.const 2) (i32.const 0) (call $wnd_max_get (local.get $hwnd)))))
-  ;; Host-driven reparent (WAT WND table + renderer). Needed when Comic Chat
-  ;; CreateView children are filled into splitter panes after Go To — GDI
-  ;; resolves the top-level canvas via wnd_top_level (WAT parent walk).
-  (func (export "host_reparent_hwnd") (param $hwnd i32) (param $parent i32)
-    (call $wnd_set_parent (local.get $hwnd) (local.get $parent))
-    (call $host_set_parent (local.get $hwnd) (local.get $parent)))
-  ;; Full InvalidateRect(hwnd, NULL, TRUE) + child paint seed — for host
-  ;; to force PageView WM_PAINT after Comic Chat Go To.
-  ;; (wnd_get_parent is exported once below with the other wnd_* getters.)
-  (func (export "host_invalidate_hwnd") (param $hwnd i32)
-    (local $cs i32) (local $r i32) (local $b i32)
-    (local.set $cs (call $host_get_window_client_size (local.get $hwnd)))
-    (local.set $r (i32.and (local.get $cs) (i32.const 0xFFFF)))
-    (local.set $b (i32.shr_u (local.get $cs) (i32.const 16)))
-    (call $update_invalidate_rect
-      (local.get $hwnd) (i32.const 0) (i32.const 0) (local.get $r) (local.get $b))
-    (if (i32.eq (local.get $hwnd) (global.get $main_hwnd))
-      (then (global.set $paint_pending (i32.const 1)))
-      (else (call $paint_flag_set (local.get $hwnd))))
-    (drop (call $paint_seed_child_paints (local.get $hwnd)))
-    (call $host_invalidate (local.get $hwnd)))
-  ;; Clear update region + paint flag so Comic Chat PageView can be held
-  ;; off until UpdateScroll runs (OnDraw IDIV0 on 0×0 scroll totals).
-  (func (export "host_validate_hwnd") (param $hwnd i32)
-    (call $paint_flag_clear_hwnd (local.get $hwnd))
-    (call $update_clear_hwnd (local.get $hwnd))
-    (if (i32.eq (local.get $hwnd) (global.get $main_hwnd))
-      (then (global.set $paint_pending (i32.const 0)))))
   (func (export "wnd_is_maximized") (param $hwnd i32) (result i32)
     (call $wnd_max_get (local.get $hwnd)))
   ;; User-initiated move commit (host title-bar drag). Moving a Win98 window
@@ -759,29 +728,6 @@
     (call $dialog_ancestor (local.get $hwnd)))
   (func (export "dialog_handle_key") (param $dlg i32) (param $vk i32) (param $shift i32) (result i32)
     (call $dialog_handle_key (local.get $dlg) (local.get $vk) (local.get $shift)))
-  ;; Comic Chat Connect: MFC dlgproc returns 0 for synthetic WM_COMMAND(IDOK)
-  ;; under soft-hold, so host falls back to this after forcing port text.
-  ;; Marks the modal done and steers EIP to CACA0004 for teardown — same as
-  ;; EndDialog + park/send_message handoff. Result is DoModal's return value.
-  (func (export "get_dlg_pump_hwnd") (result i32)
-    (global.get $dlg_pump_hwnd))
-  (func (export "get_dlg_ended") (result i32)
-    (global.get $dlg_ended))
-  (func (export "force_end_dialog") (param $hwnd i32) (param $result i32) (result i32)
-    ;; 0xE2170115 + hwnd + dlg_pump — diagnose soft-hold Connect OK fallback.
-    (call $host_log_i32 (i32.const 0xE2170115))
-    (call $host_log_i32 (local.get $hwnd))
-    (call $host_log_i32 (global.get $dlg_pump_hwnd))
-    (if (i32.eqz (global.get $dlg_pump_hwnd)) (then (return (i32.const 0))))
-    ;; Prefer exact hwnd match; if host passes a stale Connect hwnd (nested
-    ;; CreateDialog clobbered mapping), still end the active modal pump.
-    (global.set $dlg_ended (i32.const 1))
-    (global.set $dlg_result (local.get $result))
-    (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 1))
-    (i32.store (global.get $SHARED_DLG_RESULT) (local.get $result))
-    (global.set $eip (global.get $dlg_loop_thunk))
-    (global.set $steps (i32.const 0))
-    (i32.const 1))
   (func (export "wnd_first_visible_control_class") (param $cls i32) (result i32)
     (call $wnd_first_visible_control_class (local.get $cls)))
   (func (export "edit_command_target") (result i32)
@@ -812,16 +758,6 @@
   ;; Control class (1=Button, 2=Edit, 3=Static; 0 if not a control).
   (func (export "ctrl_get_class") (param $hwnd i32) (result i32)
     (call $ctrl_table_get_class (local.get $hwnd)))
-
-  ;; Adopt an existing hwnd as a WAT-native SysListView32 (class 18).
-  ;; Used when Comic Chat's MemberList was created before CreateWindowEx
-  ;; class detection, or when host fill needs to guarantee LVM_* routing.
-  (func (export "ctrl_adopt_listview") (param $hwnd i32) (param $ctrl_id i32)
-    (local $slot i32)
-    (local.set $slot (call $wnd_table_find (local.get $hwnd)))
-    (if (i32.eq (local.get $slot) (i32.const -1)) (then (return)))
-    (call $wnd_table_set (local.get $hwnd) (global.get $WNDPROC_CTRL_NATIVE))
-    (call $ctrl_table_set (local.get $slot) (i32.const 18) (local.get $ctrl_id)))
 
   ;; --- Dialog record readers ---
   ;; The JS renderer reads dialog header fields from WND_DLG_RECORDS
@@ -903,11 +839,6 @@
     (if (i32.eq (local.get $idx) (i32.const -1)) (then (return (i32.const 0))))
     (i32.load offset=4
       (i32.add (global.get $CONTROL_TABLE) (i32.mul (local.get $idx) (i32.const 16)))))
-
-  ;; Child HWND by dialog-control id (0 if missing). Used by host.js to patch
-  ;; Comic Chat Connect's IDC_PORTNUM after dialog load.
-  (func (export "ctrl_find_by_id") (param $parent i32) (param $id i32) (result i32)
-    (call $ctrl_find_by_id (local.get $parent) (local.get $id)))
 
   ;; Window style (also exposed for renderer drawing decisions).
   (func (export "wnd_get_style_export") (param $hwnd i32) (result i32)

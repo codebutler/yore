@@ -50,8 +50,8 @@ import {
   FIONBIO,
   INVALID_SOCKET,
   SOCKET_ERROR,
+  WSA,
   FD,
-  INADDR_NONE,
   dottedToAddr,
 } from "./winsock.ts";
 import { createWs2Api, writeHostent } from "./ws2-api.ts";
@@ -99,7 +99,6 @@ interface GuestWin {
   wasm?: { exports: WineExports } | null;
   wasmMemory?: unknown;
   _backCanvas?: OffscreenCanvas;
-  _backCtx?: OffscreenCanvasRenderingContext2D;
   _dxFrameLayer?: { canvas: OffscreenCanvas } | null;
 }
 
@@ -157,8 +156,6 @@ interface WineInstance {
   run(stepsPerSlice?: number): void;
   /** pc-local: host.js calls this between inner run chunks (freeze watchdog). */
   onSliceHeartbeat?: () => void;
-  /** pc-local debug (settings.ts wineTreeDebug): periodic window-tree dump. */
-  armWindowTreeDump?: () => void;
 }
 
 interface HostImports {
@@ -289,661 +286,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let sockClient: SyncSockClient | null = null;
   /** WSAAsyncSelect interest: fd → {hwnd, msg, events}. */
   const asyncSelect = new Map<number, { hwnd: number; msg: number; events: number }>();
-  /** Set when sock_recv sees a speech PRIVMSG during sync FD dispatch — AddLine
-   *  leaves a non-park "modal" EIP; re-park only then (never after NOTICE/JOIN). */
-  let reparksAfterSpeechPrivmsg = false;
-  /** Last NICK from Comic Chat (CIUserJoin uses case-sensitive strcmp). */
-  let comicIrcNick = "ComicGuest";
-  /** After LIST, arm one cooked-SAY inject once 366 is observed in recv. */
-  let comicCookedSayArmed = false;
-  let comicCookedSayFd = 0;
-  /** Rate-limit CRT strncpy clamp logs. */
-  let strncpyClampLogs = 0;
-
-  /**
-   * chat.exe statically links CRT strncpy. SplitHeight computes
-   * nToCopy = end - m_str; when balloon layout is wrong that underflows
-   * (~0xFFxxxxxx) and the CRT zero-pads for billions of iters, trashing
-   * the heap. Clamp size at entry / pad, and skip the pad epilogue when
-   * already mid-smash. Called from heartbeats / host_yield.
-   */
-  function clampComicChatStrncpy(): void {
-    const ex = exports() as
-      | (WineExports & {
-          get_eip?: () => number;
-          get_esp?: () => number;
-          get_ecx?: () => number;
-          get_image_base?: () => number;
-          set_ecx?: (v: number) => void;
-          set_eip?: (n: number) => void;
-          set_eax?: (v: number) => void;
-        })
-      | null;
-    if (!ex?.get_eip || !wine?.memory) return;
-    const base = ex.get_image_base ? ex.get_image_base() >>> 0 : 0;
-    if (!base) return;
-    const eip = ex.get_eip() >>> 0;
-    const fnLo = (base + 0x5afd0) >>> 0;
-    const fnHi = (base + 0x5b0ce) >>> 0; // int3 after strncpy ret
-    const padLo = (base + 0x5b0b7) >>> 0;
-    const epi = (base + 0x5b0c6) >>> 0; // mov eax,[esp+10]; pops; ret
-    const MAX = 4096;
-    // SplitHeight @0x43c7c7 stores nToCopy before malloc/strncpy. Underflowed
-    // end-m_str (~0xFFxxxxxx) or maxLines<=0 makes strncpy hang / smash the
-    // heap — abort the split (return NULL) instead of trying to "fix" the copy.
-    const splitStore = (base + 0x3c7c7) >>> 0;
-    const splitCall = (base + 0x3c7f9) >>> 0;
-    const splitRetNull = (base + 0x3c75e) >>> 0; // xor eax,eax; jmp epilogue
-    const splitMaxLinesStore = (base + 0x3c748) >>> 0;
-    try {
-      if (
-        typeof (ex as { get_ebp?: () => number }).get_ebp === "function" &&
-        wine.memory &&
-        typeof ex.set_eip === "function"
-      ) {
-        const ebp = (ex as unknown as { get_ebp: () => number }).get_ebp() >>> 0;
-        const gBase =
-          typeof (ex as { get_guest_base?: () => number }).get_guest_base === "function"
-            ? (ex as { get_guest_base: () => number }).get_guest_base() >>> 0
-            : 0x12000;
-        const ebpWa = (ebp - base + gBase) >>> 0;
-        const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
-        if (ebpUse >= 0x20 && ebpUse + 4 < wine.memory.buffer.byteLength) {
-          const dvEarly = new DataView(wine.memory.buffer);
-          // After idiv → [ebp-0x1c] = maxLines. <=0 → starts[maxLines-1] OOB.
-          if (eip >= splitMaxLinesStore && eip < splitStore) {
-            const maxLines = dvEarly.getInt32(ebpUse - 0x1c, true);
-            // cb.wine.treeDebug: tally SplitHeight visits by (eip,maxLines) —
-            // a "never fixed" hot pair here means the panel retry loop is
-            // stuck recomputing the SAME failing split forever (see
-            // panel.cpp AddLine's "discard panel, StartNewPanel, recurse").
-            if ((globalThis as { _ccWineDbg?: boolean })._ccWineDbg) {
-              const g = globalThis as unknown as { _ccSplitTally?: Map<string, number> };
-              g._ccSplitTally ??= new Map();
-              const k = `${eip.toString(16)} maxLines=${maxLines} ebp=${ebpUse.toString(16)}`;
-              const n = (g._ccSplitTally.get(k) || 0) + 1;
-              g._ccSplitTally.set(k, n);
-              const total = [...g._ccSplitTally.values()].reduce((a, b) => a + b, 0);
-              if (total === 1 || total % 200 === 0) {
-                console.log(
-                  "[wine-splithit]",
-                  total,
-                  JSON.stringify(
-                    [...g._ccSplitTally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6),
-                  ),
-                );
-              }
-            }
-            if (maxLines <= 0) {
-              ex.set_eip(splitRetNull);
-              if (strncpyClampLogs++ < 16) {
-                console.warn(
-                  "[wine-sock] SplitHeight maxLines<=0 → return NULL",
-                  maxLines,
-                  "eip",
-                  eip.toString(16),
-                );
-              }
-              return;
-            }
-          }
-          if (eip >= splitStore && eip <= splitCall) {
-            const localOff = ebpUse - 8;
-            const nToCopy = dvEarly.getUint32(localOff, true);
-            const nSigned = dvEarly.getInt32(localOff, true);
-            if (nToCopy > MAX || nSigned < 0) {
-              ex.set_eip(splitRetNull);
-              if (strncpyClampLogs++ < 16) {
-                console.warn(
-                  "[wine-sock] SplitHeight bad nToCopy → return NULL",
-                  nToCopy,
-                  "signed",
-                  nSigned,
-                  "eip",
-                  eip.toString(16),
-                );
-              }
-              return;
-            }
-          }
-        }
-      }
-    } catch {
-      /* */
-    }
-    if (eip < fnLo || eip >= fnHi) return;
-    if (typeof ex.get_ecx !== "function" || typeof ex.set_ecx !== "function") return;
-    try {
-      const esp = ex.get_esp ? ex.get_esp() >>> 0 : 0;
-      const edi =
-        typeof (ex as { get_edi?: () => number }).get_edi === "function"
-          ? (ex as unknown as { get_edi: () => number }).get_edi() >>> 0
-          : 0;
-      let use = 0;
-      let dv: DataView | null = null;
-      const gBase =
-        typeof (ex as { get_guest_base?: () => number }).get_guest_base === "function"
-          ? (ex as { get_guest_base: () => number }).get_guest_base() >>> 0
-          : 0x12000;
-      if (esp && wine.memory) {
-        const wa = (esp - base + gBase) >>> 0;
-        use = wa < wine.memory.buffer.byteLength ? wa : esp;
-        if (use + 0x20 < wine.memory.buffer.byteLength) {
-          dv = new DataView(wine.memory.buffer);
-        }
-      }
-      // Size arg: esp+0xc at entry; after push edi/esi/ebx → esp+0x18.
-      if (dv) {
-        const afterPushes = eip >= (base + 0x5afdb) >>> 0;
-        const sizeOff = use + (afterPushes ? 0x18 : 0xc);
-        const size = dv.getUint32(sizeOff, true);
-        if (size > MAX) {
-          const retAt = afterPushes ? use + 0xc : use;
-          const retAddr = dv.getUint32(retAt, true);
-          dv.setUint32(sizeOff, MAX, true);
-          // Always try to clamp caller's [ebp-8] when ebp is a SplitHeight-like frame.
-          if (typeof (ex as { get_ebp?: () => number }).get_ebp === "function") {
-            const ebp = (ex as unknown as { get_ebp: () => number }).get_ebp() >>> 0;
-            const ebpWa = (ebp - base + gBase) >>> 0;
-            const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
-            if (ebpUse >= 8 && ebpUse < wine.memory.buffer.byteLength) {
-              const localOff = ebpUse - 8;
-              const nLocal = dv.getUint32(localOff, true);
-              if (nLocal === size || nLocal > MAX) {
-                dv.setUint32(localOff, Math.min(256, MAX), true);
-                if (strncpyClampLogs++ < 16) {
-                  console.warn(
-                    "[wine-sock] clamp caller [ebp-8]",
-                    nLocal,
-                    "→",
-                    256,
-                    "ret",
-                    retAddr.toString(16),
-                  );
-                }
-              }
-            }
-          }
-          if (strncpyClampLogs++ < 16) {
-            console.warn(
-              "[wine-sock] clamp CRT strncpy stack size",
-              size,
-              "→",
-              MAX,
-              "ret",
-              retAddr.toString(16),
-              "eip",
-              eip.toString(16),
-            );
-          }
-        }
-        // SplitHeight keeps nToCopy in [ebp-8]. strncpy does not save ebp, so
-        // ebp still names that frame — clamp the local too or strcpy/rest after
-        // return still use the underflowed length (malloc of megabytes, hang).
-        const retOff = use + (afterPushes ? 0xc : 0);
-        const ret = dv.getUint32(retOff, true);
-        if (
-          (ret === (base + 0x3c7fe) >>> 0 || ret === (base + 0x3ca77) >>> 0) &&
-          typeof (ex as { get_ebp?: () => number }).get_ebp === "function"
-        ) {
-          const ebp = (ex as unknown as { get_ebp: () => number }).get_ebp() >>> 0;
-          const ebpWa = (ebp - base + gBase) >>> 0;
-          const ebpUse = ebpWa < wine.memory.buffer.byteLength ? ebpWa : ebp;
-          if (ebpUse >= 0x20 && ebpUse + 4 < wine.memory.buffer.byteLength) {
-            const localOff = ebpUse - 8;
-            const nToCopy = dv.getUint32(localOff, true);
-            if (nToCopy > MAX) {
-              // Prefer strlen(m_str) when readable; else a chat-line cap.
-              let safe = 256;
-              try {
-                const thisPtr = dv.getUint32(ebpUse - 0x20, true);
-                const thisWa = (thisPtr - base + gBase) >>> 0;
-                const thisUse = thisWa < wine.memory.buffer.byteLength ? thisWa : thisPtr;
-                const mStr = dv.getUint32(thisUse + 0x10, true);
-                const strWa = (mStr - base + gBase) >>> 0;
-                const strUse = strWa < wine.memory.buffer.byteLength ? strWa : mStr;
-                const mem = new Uint8Array(wine.memory.buffer);
-                let len = 0;
-                while (len < MAX && strUse + len < mem.length && mem[strUse + len]) len++;
-                safe = len;
-              } catch {
-                /* */
-              }
-              dv.setUint32(localOff, safe, true);
-              if (size > MAX) dv.setUint32(sizeOff, safe, true);
-              if (typeof ex.set_ecx === "function") {
-                const ecxNow = ex.get_ecx() >>> 0;
-                if (ecxNow > MAX) ex.set_ecx(safe);
-              }
-              if (strncpyClampLogs++ < 16) {
-                console.warn("[wine-sock] clamp SplitHeight nToCopy", nToCopy, "→", safe);
-              }
-            }
-          }
-        }
-      }
-      const ecx = ex.get_ecx() >>> 0;
-      if (ecx > MAX) {
-        const inPad = eip >= padLo;
-        // Mid-pad with a huge count: skip straight to the epilogue so we
-        // don't keep zero-stomping past the malloc block.
-        if (inPad && typeof ex.set_eip === "function") {
-          ex.set_eip(epi);
-          if (dv && typeof ex.set_eax === "function") {
-            ex.set_eax(dv.getUint32(use + 0x10, true)); // original dst
-          }
-          if (strncpyClampLogs++ < 16) {
-            console.warn(
-              "[wine-sock] CRT strncpy pad abort → epi",
-              "ecx",
-              ecx,
-              "edi",
-              edi.toString(16),
-            );
-          }
-          return;
-        }
-        ex.set_ecx(MAX);
-        if (strncpyClampLogs++ < 16) {
-          console.warn(
-            "[wine-sock] clamp CRT strncpy ecx",
-            ecx,
-            "→",
-            MAX,
-            "eip",
-            eip.toString(16),
-            "edi",
-            edi.toString(16),
-          );
-        }
-        if (edi < 0x10000 && typeof ex.set_eip === "function") {
-          const park =
-            typeof (ex as { get_exit_park_thunk?: () => number }).get_exit_park_thunk === "function"
-              ? (ex as unknown as { get_exit_park_thunk: () => number }).get_exit_park_thunk() >>> 0
-              : 0;
-          if (park) {
-            console.warn("[wine-sock] CRT strncpy bad EDI — park", park.toString(16));
-            ex.set_eip(park);
-          }
-        }
-      }
-    } catch {
-      /* guest memory may detach on growth */
-    }
-  }
-
-  /** Gateway/LAN dials that finish via connectLocalService (no ash/Wisp spawn). */
-  function isFastLocalDial(host: string): boolean {
-    const h = host.trim().toLowerCase();
-    if (!h) return false;
-    if (h === "localhost" || h.endsWith(".internal") || h.endsWith(".local")) return true;
-    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
-    if (!m) return false;
-    const a = Number(m[1]);
-    const b = Number(m[2]);
-    const c = Number(m[3]);
-    // pc LAN is 10.0.2.0/24 (gateway 10.0.2.1); also loopback.
-    return (a === 10 && b === 0 && c === 2) || a === 127;
-  }
 
   function postSockEvent(fd: number, event: number, err = 0): void {
     const reg = asyncSelect.get(fd);
     if (!reg || !(reg.events & event)) return;
-    // Real Winsock FD_READ is edge-triggered after unread data arrives.
-    // Stale sock-notify (already drained) or a spurious edge with an empty
-    // rx buffer must not reach Comic Chat: OnReceive writes startPtr[nRead]
-    // without checking SOCKET_ERROR / WSAEWOULDBLOCK, so nRead=-1 corrupts
-    // the IRC buffer and later AddLine/STOSD OOBs or hangs the sync park.
-    if (event === 1 /* FD_READ */ && sockClient && !err) {
-      const ready = sockClient.poll(fd);
-      if (ready !== 1) {
-        console.log("[wine-sock] skip empty FD_READ", fd, "poll", ready);
-        return;
-      }
-    }
-    const ex = exports() as
-      | (WineExports & {
-          send_message?: (hwnd: number, msg: number, wParam: number, lParam: number) => number;
-          get_exit_park_thunk?: () => number;
-          get_eip?: () => number;
-        })
-      | null;
+    const ex = exports();
     if (!ex?.post_message_q) return;
     // lParam = (error << 16) | FD_*  (WSAGETSELECTEVENT / WSAGETSELECTERROR)
-    const lParam = ((err & 0xffff) << 16) | (event & 0xffff);
-    const park = ex.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
-    const eip = ex.get_eip ? ex.get_eip() >>> 0 : 0;
-    const atPark = !!(park && eip === park);
-    const qBefore = ex.get_post_queue_count ? ex.get_post_queue_count() >>> 0 : -1;
-    // Comic Chat soft-hold: after Chat Room List closes there is no MFC
-    // DoModal pump — only ExitProcess-park. Posted FD_READ can sit behind a
-    // full 64-slot queue (or never drain before the next edge). Sync-dispatch
-    // while parked so OnReceive → recv actually runs. Never double-deliver:
-    // Comic Chat's OnReceive writes startPtr[nRead] without checking
-    // SOCKET_ERROR, so an empty-buffer FD_READ corrupts memory.
-    if (atPark && typeof ex.send_message === "function") {
-      console.log(
-        "[wine-sock] sync FD notify (park)",
-        fd,
-        event,
-        "hwnd",
-        reg.hwnd,
-        "msg",
-        reg.msg,
-        "q",
-        qBefore,
-      );
-      try {
-        const eip0 = ex.get_eip ? ex.get_eip() >>> 0 : 0;
-        const t0 = Date.now();
-        // Heartbeat while sync-dispatching: HostBot Join/Say can run for
-        // seconds inside one SendMessage; without this the shell watchdog
-        // shows "not responding" and the worker looks wedged.
-        const beat = setInterval(() => {
-          try {
-            clampComicChatStrncpy();
-            post({ type: "heartbeat" });
-            const eip = ex.get_eip ? ex.get_eip() >>> 0 : 0;
-            if (Date.now() - t0 > 800) {
-              console.log(
-                "[wine-sock] sync FD still running",
-                fd,
-                event,
-                "ms",
-                Date.now() - t0,
-                "eip",
-                eip.toString(16),
-              );
-            }
-          } catch {
-            /* */
-          }
-        }, 50);
-        let ret = 0;
-        try {
-          ret = ex.send_message(reg.hwnd, reg.msg, fd, lParam);
-        } finally {
-          clearInterval(beat);
-        }
-        let eip1 = ex.get_eip ? ex.get_eip() >>> 0 : 0;
-        const parkNow = ex.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
-        // AddLine → OnUpdate → UpdateWindow nests OnDraw inside this sync FD.
-        // Blind set_eip(park) aborts mid-OnDraw (no mode-6 BitBlt; next paint
-        // wedges). Finish the nested guest work with run() first, then park
-        // so later FD_READ stays on the sync-at-park path. Re-park ONLY after
-        // speech PRIVMSG — forcing park after NOTICE/JOIN aborts CIUserJoin.
-        const exRun = ex as WineExports & {
-          set_eip?: (eip: number) => void;
-          set_ecx?: (v: number) => void;
-          run?: (steps: number) => void;
-          get_ecx?: () => number;
-          get_edi?: () => number;
-          get_image_base?: () => number;
-        };
-        if (reparksAfterSpeechPrivmsg && parkNow && eip1 !== parkNow) {
-          const imgBase = exRun.get_image_base ? exRun.get_image_base() >>> 0 : 0x400000;
-          // chat.exe CRT strncpy zero-pad loop (image+0x5b0b9). A corrupt
-          // count spins here for billions of iters — clamp ECX to finish.
-          const strncpyPadEip = (imgBase + 0x5b0b9) >>> 0;
-          // Bogus EIP after a smashed strncpy ret — don't spin drain for seconds.
-          const eipLooksGuest =
-            (eip1 >= imgBase && eip1 < imgBase + 0x200000) || eip1 === strncpyPadEip;
-          if (!eipLooksGuest) {
-            console.warn(
-              "[wine-sock] speech left bogus eip",
-              eip1.toString(16),
-              "— re-park immediately",
-            );
-            if (typeof exRun.set_eip === "function") exRun.set_eip(parkNow);
-            eip1 = parkNow;
-          } else {
-            console.log(
-              "[wine-sock] speech left non-park eip",
-              eip1.toString(16),
-              "— draining before re-park",
-            );
-            const finishT0 = Date.now();
-            let slices = 0;
-            let clamped = false;
-            while (
-              eip1 &&
-              eip1 !== parkNow &&
-              typeof exRun.run === "function" &&
-              slices < 120 &&
-              Date.now() - finishT0 < 12000
-            ) {
-              try {
-                post({ type: "heartbeat" });
-              } catch {
-                /* */
-              }
-              if (eip1 === strncpyPadEip && typeof exRun.get_ecx === "function") {
-                const ecx = exRun.get_ecx() >>> 0;
-                const edi = exRun.get_edi ? exRun.get_edi() >>> 0 : 0;
-                if (ecx > 0x100000 && typeof exRun.set_ecx === "function") {
-                  console.warn(
-                    "[wine-sock] clamp CRT strncpy pad ecx",
-                    ecx,
-                    "edi",
-                    edi.toString(16),
-                  );
-                  // dec ecx; jnz — ecx=0 wraps to 0xFFFFFFFF and never exits.
-                  // Leave one iteration so the loop falls through to the epilogue.
-                  exRun.set_ecx(1);
-                  clamped = true;
-                }
-              }
-              exRun.run(250000);
-              slices++;
-              eip1 = ex.get_eip ? ex.get_eip() >>> 0 : 0;
-              if (slices <= 3 || slices % 20 === 0 || clamped) {
-                console.log(
-                  "[wine-sock] drain slice",
-                  slices,
-                  "eip",
-                  eip1.toString(16),
-                  "ms",
-                  Date.now() - finishT0,
-                  clamped ? "clamped" : "",
-                );
-                clamped = false;
-              }
-            }
-            if (eip1 !== parkNow && typeof exRun.set_eip === "function") {
-              exRun.set_eip(parkNow);
-              eip1 = ex.get_eip ? ex.get_eip() >>> 0 : parkNow;
-              console.log(
-                "[wine-sock] re-parked after speech PRIVMSG (forced)",
-                eip1.toString(16),
-                "slices",
-                slices,
-                "ms",
-                Date.now() - finishT0,
-              );
-            } else {
-              console.log(
-                "[wine-sock] re-parked after speech PRIVMSG",
-                eip1.toString(16),
-                "slices",
-                slices,
-                "ms",
-                Date.now() - finishT0,
-              );
-            }
-          } // eipLooksGuest drain
-        }
-        reparksAfterSpeechPrivmsg = false;
-        // NOTICE / non-speech FDs often leave EIP in MFC idle (not ExitProcess
-        // park). Soft-hold has no pump there, so the next sock-inject falls
-        // through to post_message_q and JOIN/353 never sync-dispatches —
-        // puiSelf stays null and cooked PRIVMSG returns in ~2ms. Re-park once
-        // send_message has returned (safe: CIUserJoin is not in flight).
-        if (parkNow && eip1 !== parkNow && typeof exRun.set_eip === "function") {
-          console.log(
-            "[wine-sock] re-park after non-speech FD",
-            eip1.toString(16),
-            "→",
-            parkNow.toString(16),
-          );
-          exRun.set_eip(parkNow);
-          eip1 = parkNow;
-        }
-        console.log(
-          "[wine-sock] sync FD notify done",
-          fd,
-          event,
-          "ret",
-          ret | 0,
-          "eip",
-          eip0.toString(16),
-          "→",
-          eip1.toString(16),
-          "park",
-          eip1 === parkNow,
-          "ms",
-          Date.now() - t0,
-        );
-        // Cooked SAY only InvalidateRects — OnDraw never nests under park.
-        // Heartbeat-sync WM_PAINT PageViews so BitBlt mode 6 can run with
-        // speech content (an earlier empty mode-6 blit must not skip this).
-        // Cap nested send_message via _ccPaintChunkCap so soft-hold cannot
-        // burn 64k+ chunks near the park thunk.
-        const gFill = globalThis as typeof globalThis & { __comicPanesFilled?: boolean };
-        const gCap = globalThis as typeof globalThis & { _ccPaintChunkCap?: number };
-        if (
-          gFill.__comicPanesFilled &&
-          Date.now() - t0 < 500 &&
-          (ret | 0) === 1 &&
-          renderer &&
-          typeof (ex as WineExports & { send_message?: Function }).send_message === "function"
-        ) {
-          gCap._ccPaintChunkCap = 800;
-          (gCap as { _ccPaintChunkBase?: number })._ccPaintChunkBase =
-            (globalThis as { _ccPaintChunks?: number })._ccPaintChunks || 0;
-          (gCap as { _ccPaintCapLogged?: number })._ccPaintCapLogged = 0;
-          try {
-            const sendMsg = (
-              ex as WineExports & {
-                send_message: (h: number, m: number, w: number, l: number) => number;
-                host_invalidate_hwnd?: (h: number) => void;
-              }
-            ).send_message;
-            const invHwnd = (ex as WineExports & { host_invalidate_hwnd?: (h: number) => void })
-              .host_invalidate_hwnd;
-            const wins = Object.values(
-              (
-                renderer as {
-                  windows?: Record<
-                    string,
-                    { hwnd?: number; className?: string; w?: number; h?: number; isChild?: boolean }
-                  >;
-                }
-              ).windows || {},
-            );
-            const pageViews = wins
-              .filter(
-                (w) =>
-                  w &&
-                  w.isChild &&
-                  /AfxFrameOrView/i.test(w.className || "") &&
-                  (w.w || 0) >= 160 &&
-                  (w.h || 0) >= 80,
-              )
-              .sort((a, b) => b.w! * b.h! - a.w! * a.h!);
-            for (const pv of pageViews.slice(0, 2)) {
-              const hw = (pv.hwnd || 0) >>> 0;
-              if (!hw) continue;
-              if (typeof invHwnd === "function") invHwnd(hw);
-              const paintT0 = Date.now();
-              let slices = 0;
-              const beat = setInterval(() => {
-                try {
-                  post({ type: "heartbeat" });
-                } catch {
-                  /* */
-                }
-              }, 50);
-              try {
-                console.log("[wine-sock] sync PageView WM_PAINT after SAY", hw, `${pv.w}x${pv.h}`);
-                sendMsg(hw, 0x000f, 0, 0);
-                // Finish nested OnDraw if it left park — short budget.
-                let eipP = ex.get_eip ? ex.get_eip() >>> 0 : 0;
-                while (
-                  parkNow &&
-                  eipP &&
-                  eipP !== parkNow &&
-                  typeof exRun.run === "function" &&
-                  slices < 20 &&
-                  Date.now() - paintT0 < 2500
-                ) {
-                  exRun.run(50000);
-                  slices++;
-                  eipP = ex.get_eip ? ex.get_eip() >>> 0 : 0;
-                }
-                if (parkNow && eipP !== parkNow && typeof exRun.set_eip === "function") {
-                  exRun.set_eip(parkNow);
-                }
-                console.log(
-                  "[wine-sock] PageView paint done",
-                  hw,
-                  "slices",
-                  slices,
-                  "ms",
-                  Date.now() - paintT0,
-                  "blt6",
-                  !!(globalThis as { _ccGotBlt6?: boolean })._ccGotBlt6,
-                );
-              } finally {
-                clearInterval(beat);
-              }
-            }
-          } catch (ePaint) {
-            console.warn("[wine-sock] PageView paint after SAY failed", ePaint);
-          } finally {
-            gCap._ccPaintChunkCap = 0;
-          }
-        }
-      } catch (e) {
-        console.warn("[wine-sock] sync FD notify failed", e);
-      }
-      return;
-    }
-    const pushed = ex.post_message_q(reg.hwnd, reg.msg, fd, lParam) | 0;
-    if (!pushed) {
-      console.warn(
-        "[wine-sock] FD notify DROPPED (post queue full)",
-        fd,
-        event,
-        "hwnd",
-        reg.hwnd,
-        "q",
-        qBefore,
-      );
-      if (typeof ex.send_message === "function") {
-        try {
-          ex.send_message(reg.hwnd, reg.msg, fd, lParam);
-          console.log("[wine-sock] sync FD notify (queue-full fallback)", fd, event);
-        } catch (e) {
-          console.warn("[wine-sock] queue-full sync notify failed", e);
-        }
-      }
-    } else if (event === 1 /* FD_READ */) {
-      // Always log FD_READ posts (Comic Chat soft-hold diagnosis). Avoid
-      // sockDbg() here — that helper is closed over installWinsockHosts below.
-      console.log(
-        "[wine-sock] post FD notify",
-        fd,
-        event,
-        "hwnd",
-        reg.hwnd,
-        "msg",
-        reg.msg,
-        "q",
-        qBefore,
-        "→",
-        qBefore >= 0 ? qBefore + 1 : "?",
-      );
-    }
+    ex.post_message_q(reg.hwnd, reg.msg, fd, ((err & 0xffff) << 16) | (event & 0xffff));
   }
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
@@ -1006,16 +356,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   const cdbg = (...args: unknown[]): void => {
     if (cursorDebug) console.log("[wine-cursor:worker]", ...args);
   };
-
-  // Comic Chat winsock flags — ALSO ride BootMessage (settings.ts
-  // wineSockDebug/wineComicFakeJoin), same as cursorDebug above. A dedicated
-  // Worker has no `globalThis.localStorage` (only Window does), so a direct
-  // read inside this module always misses and silently falls back — that bug
-  // meant comicFakeJoin was permanently stuck at its "true" default no matter
-  // what localStorage["cb.wine.comicFakeJoin"] said, so the real-JOIN path
-  // was never actually exercised by a flag flip. Set from msg in bootGuest.
-  let sockDebugFlag = false;
-  let comicFakeJoinFlag = true;
   const qDepth = (): number => exports()?.get_post_queue_count?.() ?? -1;
 
   function postCursor(name: string): void {
@@ -1210,216 +550,28 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           (mem[sockaddrWa + 7] << 24)) >>>
         0;
       const host = sockClient.hostForAddr(sAddr);
-      console.log("[wine-sock] connect", fd, host, port, "addr", sAddr >>> 0);
       // Win32: WSAAsyncSelect puts the socket in non-blocking mode; connect()
-      // normally returns WSAEWOULDBLOCK with completion via FD_CONNECT. Comic
-      // Chat (and some Win16-era clients) treat ANY connect() SOCKET_ERROR as
-      // "Cannot find a server named …" without checking WSAGetLastError — so
-      // we always complete synchronously here. handle_connect posts FD_CONNECT
-      // on success (PuTTY still needs that). The SAB CONNECT round is deferred
-      // + heartbeated, so ash/Wisp spawn won't trip the freeze watchdog.
+      // returns WSAEWOULDBLOCK and completion arrives as FD_CONNECT. Parking
+      // the interpreter on hostConnect (ash spawn) otherwise freezes the guest.
       const reg = asyncSelect.get(fd);
       if (reg && reg.events & FD.CONNECT) {
-        console.log(
-          "[wine-sock] connect sync (async-select)",
-          host,
-          port,
-          "local",
-          isFastLocalDial(host),
-        );
+        post({ type: "sock-connect-async", fd, host, port });
+        sockClient.setLastError(WSA.EWOULDBLOCK);
+        return SOCKET_ERROR;
       }
       return sockClient.connect(fd, host, port);
     };
 
-    // Worker has no `localStorage` — sockDebugFlag rides BootMessage (set in
-    // bootGuest from settings.ts wineSockDebug on the main thread).
-    const sockDbg = (): boolean => sockDebugFlag;
-
     im.host.sock_send = (fd: number, bufWa: number, len: number): number => {
       if (!sockClient) return SOCKET_ERROR;
-      const bytes = u8().slice(bufWa, bufWa + len);
-      const n = sockClient.send(fd, bytes);
-      try {
-        const previewRaw = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.length, 120)));
-        const preview = previewRaw.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
-        if (sockDbg()) console.log("[wine-sock] send", fd, n, JSON.stringify(preview));
-        // Comic Chat: after LIST (Chat Room List), inject a client-side JOIN
-        // for the Connect dialog's channel. A server-pushed JOIN aborts the
-        // debug build; sending JOIN as the guest keeps the state machine happy.
-        // Delay past Go To (~2–3s) so JOIN does not race the room-list dialog.
-        // Match on raw bytes — escaped preview lets \S+ swallow "\\r\\n" into
-        // the nick (→ CIUserJoin peer path, puiSelf null, waf.avb).
-        const nickSent = previewRaw.match(/^NICK\s+([^\s\r\n]+)/i);
-        if (nickSent?.[1]) {
-          comicIrcNick = nickSent[1].replace(/[^\w[\]\\`^{|}-]/g, "").slice(0, 32);
-          if (comicIrcNick) console.log("[wine-sock] tracked NICK", JSON.stringify(comicIrcNick));
-        }
-        if (/^LIST\b/i.test(previewRaw) && sockClient) {
-          const joinFd = fd;
-          const enc = new TextEncoder();
-          // Synthetic JOIN/353/366 + a cooked self-SAY used to stand in for a
-          // real channel join, back when the Chat Room List's Go To button
-          // could not be pressed. The client then believed it was in #lobby
-          // while the Buzz proxy had never seen a JOIN from it — every real
-          // PRIVMSG fanned out to "delivered 0" and the comic page could only
-          // show the title panel. Go To is pressed for real now (see host.js)
-          // and AddToMembersList's PE ret-patch is reverted (see
-          // vendor/wine-demos/comic-chat/README.md), so the guest's own JOIN
-          // path can run. comicFakeJoinFlag rides BootMessage (worker has no
-          // localStorage — see the comment by its declaration above); default
-          // true unless settings.ts wineComicFakeJoin() reads "0".
-          const fakeJoin = comicFakeJoinFlag;
-          comicCookedSayArmed = fakeJoin;
-          comicCookedSayFd = joinFd;
-          // Soft-hold often drops Buzz's real 322 before Chat Room List inserts
-          // it — seed #lobby so host tryJoin sees GETITEMCOUNT>0 and can fill.
-          setTimeout(() => {
-            const nick = comicIrcNick || "ComicGuest";
-            const list322 = enc.encode(
-              `:buzz.internal 322 ${nick} #lobby 1 :Buzz lobby\r\n` +
-                `:buzz.internal 323 ${nick} :End of /LIST\r\n`,
-            );
-            post({ type: "sock-inject-rx", fd: joinFd, bytes: list322 });
-            console.log("[wine-sock] scheduled LIST-322 injectRecv", joinFd);
-          }, 400);
-          setTimeout(() => {
-            // Do NOT client-JOIN Buzz here: its JOIN/353 fan-out races a second
-            // 353 inject and re-enters CIUserJoin (ASSERT puiSelf==NULL → OOB).
-            // Handshake only — cooked SAY is injected AFTER this FD returns.
-            // Bundling SAY in the same OnReceive loses it when AddToMembersList
-            // SEH-aborts the static recvBuff parse loop mid-353.
-            const nick = comicIrcNick || "ComicGuest";
-            const chan = "#lobby";
-            const handshake = enc.encode(
-              `:${nick}!${nick}@buzz.internal JOIN :${chan}\r\n` +
-                `:buzz.internal 332 ${nick} ${chan} :Buzz room lobby\r\n` +
-                `:buzz.internal 353 ${nick} = ${chan} :${nick}\r\n` +
-                `:buzz.internal 366 ${nick} ${chan} :End of /NAMES list.\r\n`,
-            );
-            const injectWhenParked = (attempts: number, bytes: Uint8Array, tag: string) => {
-              const ex = exports() as
-                | (WineExports & {
-                    get_exit_park_thunk?: () => number;
-                    get_eip?: () => number;
-                    set_eip?: (eip: number) => void;
-                  })
-                | null;
-              const park = ex?.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
-              const eip = ex?.get_eip ? ex.get_eip() >>> 0 : 0;
-              if (park && eip && eip !== park && typeof ex?.set_eip === "function") {
-                if (attempts === 0 || attempts % 8 === 0) {
-                  console.log(
-                    "[wine-sock] park before inject",
-                    tag,
-                    eip.toString(16),
-                    "attempt",
-                    attempts,
-                  );
-                  ex.set_eip(park);
-                }
-              }
-              const eip2 = ex?.get_eip ? ex.get_eip() >>> 0 : 0;
-              if (!park || eip2 === park || attempts >= 30) {
-                post({ type: "sock-inject-rx", fd: joinFd, bytes });
-                console.log(
-                  "[wine-sock] scheduled",
-                  tag,
-                  "injectRecv",
-                  joinFd,
-                  "eip",
-                  (eip2 || 0).toString(16),
-                  "park",
-                  eip2 === park,
-                  "attempts",
-                  attempts,
-                  "nick",
-                  nick,
-                );
-                return;
-              }
-              setTimeout(() => injectWhenParked(attempts + 1, bytes, tag), 100);
-            };
-            if (fakeJoin) injectWhenParked(0, handshake, "join-echo+353");
-          }, 4500);
-        }
-      } catch {
-        /* ignore decode */
-      }
-      return n;
+      return sockClient.send(fd, u8().slice(bufWa, bufWa + len));
     };
 
     im.host.sock_recv = (fd: number, bufWa: number, len: number): number => {
       if (!sockClient) return SOCKET_ERROR;
       const { status, bytes } = sockClient.recv(fd, len);
-      if (status < 0) {
-        if (sockDbg())
-          console.log("[wine-sock] recv", fd, "err", status, "nb", sockClient.isNonblocking(fd));
-        return SOCKET_ERROR;
-      }
+      if (status < 0) return SOCKET_ERROR;
       if (bytes.length) u8().set(bytes, bufWa);
-      // Always log IRC traffic (Comic Chat soft-hold FD_READ diagnosis).
-      // Worker has no localStorage — sockDbg() alone stays dark.
-      try {
-        const full = new TextDecoder().decode(bytes);
-        const preview = full.slice(0, 160).replace(/\r/g, "\\r").replace(/\n/g, "\\n");
-        if (sockDbg() || /PRIVMSG|JOIN|353|366/i.test(full)) {
-          console.log("[wine-sock] recv", fd, status, JSON.stringify(preview));
-        }
-        // Real IRC speech only — Buzz NOTICE prose contains the word "PRIVMSG"
-        // and must not arm speech re-park. Control comments are `:#…`; cooked
-        // say is `:(#G…)` (paren before hash).
-        if (/(?:^|[\r\n]):\S+!\S+@\S+\s+PRIVMSG\s+\S+\s+:(?!#)/i.test(full)) {
-          reparksAfterSpeechPrivmsg = true;
-        }
-        // 353/AddToMembersList often SEH-aborts OnReceive before a bundled
-        // PRIVMSG. Fire cooked SAY on a fresh FD after this sync dispatch.
-        if (comicCookedSayArmed && /\b366\b/.test(full)) {
-          comicCookedSayArmed = false;
-          const sayFd = comicCookedSayFd || fd;
-          const nick = comicIrcNick || "ComicGuest";
-          const chan = "#lobby";
-          const enc = new TextEncoder();
-          const say = enc.encode(
-            `:${nick}!${nick}@buzz.internal PRIVMSG ${chan} :` +
-              "(#G000E000M1) hello from ComicGuest - chat lives!\r\n",
-          );
-          // After current send_message returns + re-parks (see non-speech path).
-          const injectCookedSay = (attempts: number) => {
-            const g = globalThis as typeof globalThis & { __comicPanesFilled?: boolean };
-            if (!g.__comicPanesFilled && attempts < 80) {
-              if (attempts === 0 || attempts % 10 === 0) {
-                console.log("[wine-sock] waiting for pane fill before cooked SAY", "try", attempts);
-              }
-              setTimeout(() => injectCookedSay(attempts + 1), 250);
-              return;
-            }
-            const ex = exports() as
-              | (WineExports & {
-                  get_exit_park_thunk?: () => number;
-                  get_eip?: () => number;
-                  set_eip?: (eip: number) => void;
-                })
-              | null;
-            const park = ex?.get_exit_park_thunk ? ex.get_exit_park_thunk() >>> 0 : 0;
-            const eip = ex?.get_eip ? ex.get_eip() >>> 0 : 0;
-            if (park && eip !== park && typeof ex?.set_eip === "function") {
-              console.log("[wine-sock] park before post-366 SAY", eip.toString(16));
-              ex.set_eip(park);
-            }
-            post({ type: "sock-inject-rx", fd: sayFd, bytes: say });
-            console.log(
-              "[wine-sock] scheduled cooked self SAY injectRecv",
-              sayFd,
-              "after-366",
-              "filled",
-              !!g.__comicPanesFilled,
-            );
-          };
-          setTimeout(() => injectCookedSay(0), 150);
-        }
-      } catch {
-        if (sockDbg()) console.log("[wine-sock] recv", fd, status);
-      }
       return status; // byte count, 0 = graceful EOF
     };
 
@@ -1434,22 +586,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     // wasm offset). Internal pointers are guest addresses (bufGuest + offset);
     // the struct writer is shared with gethostbyaddr (see ws2-api.ts).
     im.host.sock_gethostbyname = (nameWa: number, bufWa: number, bufGuest: number): number => {
-      const name = cstr(nameWa);
-      console.log(
-        "[wine-sock] gethostbyname",
-        JSON.stringify(name),
-        "wa",
-        nameWa,
-        "client",
-        !!sockClient,
-      );
       if (!sockClient) return 0;
-      // Dotted IPv4: return a real in_addr (not a synthetic 10.255.x.y) so
-      // apps that compare inet_addr / gethostbyname results agree. Comic Chat
-      // looks up the Connect server string and errors as "Cannot find a
-      // server named …" on NULL.
-      const dotted = dottedToAddr(name);
-      const sAddr = dotted !== INADDR_NONE ? dotted : sockClient.assignAddr(name);
+      const name = cstr(nameWa);
+      const sAddr = sockClient.assignAddr(name);
       if (!sAddr) return 0;
       writeHostent(wine!.memory!.buffer, bufWa, bufGuest, name, sAddr);
       return 1;
@@ -1490,15 +629,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     // Real Winsock also forces non-blocking mode (PuTTY's FD_READ recv path
     // expects WSAEWOULDBLOCK when the buffer is empty).
     im.host.sock_async_select = (fd: number, hwnd: number, msg: number, events: number): number => {
-      console.log(
-        "[wine-sock] WSAAsyncSelect",
-        fd,
-        hwnd >>> 0,
-        msg >>> 0,
-        events >>> 0,
-        "client",
-        !!sockClient,
-      );
       if (!sockClient) return SOCKET_ERROR;
       if (!events) {
         asyncSelect.delete(fd);
@@ -1958,9 +1088,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
-      ws.importScripts(
-        ...WORKER_RUNTIME_SCRIPTS.map((f) => `${msg.vendorBase}${f}?v=pc-comic-chat-244`),
-      );
+      ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => msg.vendorBase + f));
 
       const W = WineAssembly;
       if (msg.wasmModule) {
@@ -1972,18 +1100,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // shell caches it for the session.
         post({ type: "status", text: "Compiling x86 interpreter…" });
         ws.importScripts(msg.vendorBase + "lib/compile-wat.js");
-        // Bump when WAT patches must invalidate the session-cached module.
-        // Also cache-bust each src/*.wat fetch — the page SW can otherwise
-        // serve a stale copy while compileWat keys only on sourceVersion.
-        const sourceVersion = "pc-comic-chat-244";
         const loadSource = (f: string): Promise<string> =>
-          fetch(`${msg.vendorBase}src/${f}?v=${sourceVersion}`, { cache: "no-store" }).then((r) => {
+          fetch(msg.vendorBase + "src/" + f).then((r) => {
             if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
             return r.text();
           });
         const bytes = await compileWat(loadSource, {
           tailCalls: W.supportsWasmTailCalls(),
-          sourceVersion,
+          sourceVersion: "pc",
         });
         const module = await WebAssembly.compile(bytes);
         post({ type: "compiled", module });
@@ -2083,11 +1207,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const w = new W();
       wine = w;
       w.verbose = !!msg.verbose;
-      if (msg.treeDebug) w.armWindowTreeDump?.();
       cursorDebug = !!msg.cursorDebug;
       cdbg("cursor debug ON (worker runner)");
-      sockDebugFlag = !!msg.sockDebug;
-      comicFakeJoinFlag = msg.comicFakeJoin !== false;
       // Upstream narrates every run slice to a #log element (shimmed to null
       // here, but skip the work) — keep only the crash/error line, the
       // failure reason we surface if the program dies before showing a window.
@@ -2170,22 +1291,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
       // host.js budgets each step to ~100ms (z-run-slice-budget); also pulse a
       // heartbeat between inner chunks so a single TextOut-heavy WM_PAINT can't
-      // starve the shell's freeze watchdog under software GL. host_yield from
-      // chunked wnd_send_message also lands here — clamp CRT strncpy then.
-      // Throttled: the chunked $wnd_send_message beats once per 1024 guest
-      // steps, so an app that paints for seconds (Comic Chat's OnDraw) posted
-      // half a million heartbeats. That backlog is itself what tripped the
-      // watchdog — main drains the queue in order, so its 1s timer fires with
-      // a `lastBeat` that is minutes of messages behind. One beat per 50ms is
-      // plenty for a 5s deadline.
-      let lastBeatPost = 0;
-      w.onSliceHeartbeat = () => {
-        clampComicChatStrncpy();
-        const now = Date.now();
-        if (now - lastBeatPost < 50) return;
-        lastBeatPost = now;
-        post({ type: "heartbeat" });
-      };
+      // starve the shell's freeze watchdog under software GL.
+      w.onSliceHeartbeat = () => post({ type: "heartbeat" });
       w.run();
       post({ type: "running" });
       post({ type: "status", text: `Starting ${msg.name}…` });
@@ -2218,12 +1325,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   function attachCanvas(msg: CanvasMessage): void {
     const view = views.get(msg.hwnd);
-    console.log(
-      "[wine-canvas:worker] attach hwnd",
-      (msg.hwnd >>> 0).toString(16),
-      view ? "bound" : "DROPPED (no view)",
-      `${msg.canvas.width}x${msg.canvas.height}`,
-    );
     if (!view) return; // guest window died while the canvas was in flight
     view.canvas = msg.canvas;
     view.ctx = msg.canvas.getContext("2d");

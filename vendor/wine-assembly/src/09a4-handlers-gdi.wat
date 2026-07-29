@@ -197,13 +197,6 @@
     (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
       (i32.sub (local.get $h) (i32.const 3)))                                        ;; tmAscent ~= h-3
     (call $gs32 (i32.add (local.get $arg1) (i32.const 8)) (i32.const 3))             ;; tmDescent = 3
-    ;; tmInternalLeading — approximated as h/6 (a real font's leading is
-    ;; roughly this fraction of its pixel height). Left at 0 (the zero-fill)
-    ;; before this, an MFC CStatusBar::CalcFixedLayout-style formula
-    ;; ("tmHeight - tmInternalLeading - 1 + ...") always subtracted nothing,
-    ;; overstating the computed control height by the true leading amount.
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 12))
-      (i32.div_u (local.get $h) (i32.const 6)))                                      ;; tmInternalLeading
     (call $gs32 (i32.add (local.get $arg1) (i32.const 20)) (local.get $aveW))        ;; tmAveCharWidth
     (call $gs32 (i32.add (local.get $arg1) (i32.const 24))
       (i32.mul (local.get $aveW) (i32.const 2)))                                     ;; tmMaxCharWidth ~= 2*ave
@@ -317,40 +310,19 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
-  ;; 175: SetMapMode(hdc, iMode) → previous mode.
-  ;; Host stores per-DC mode + default extents (MM_TWIPS → 1440 / ±96).
-  ;; Globals stay mirrored for Get*ExtEx callers that don't pass an hdc look-up.
+  ;; 175: SetMapMode — STUB: unimplemented
   (func $handle_SetMapMode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $prev i32)
-    (local.set $prev (call $host_gdi_set_map_mode (local.get $arg0) (local.get $arg1)))
-    (global.set $gdi_map_mode (local.get $arg1))
-    (global.set $gdi_window_ext_x (call $host_gdi_get_window_ext_x (local.get $arg0)))
-    (global.set $gdi_window_ext_y (call $host_gdi_get_window_ext_y (local.get $arg0)))
-    (global.set $gdi_viewport_ext_x (call $host_gdi_get_viewport_ext_x (local.get $arg0)))
-    (global.set $gdi_viewport_ext_y (call $host_gdi_get_viewport_ext_y (local.get $arg0)))
-    (global.set $eax (local.get $prev))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 176: SetWindowExtEx(hdc, x, y, lpSize) → BOOL
+  ;; 176: SetWindowExtEx — STUB: unimplemented
   (func $handle_SetWindowExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (local.get $arg3)
-      (then
-        (call $gs32 (local.get $arg3) (call $host_gdi_get_window_ext_x (local.get $arg0)))
-        (call $gs32 (i32.add (local.get $arg3) (i32.const 4))
-          (call $host_gdi_get_window_ext_y (local.get $arg0)))))
-    (drop (call $host_gdi_set_window_ext (local.get $arg0) (local.get $arg1) (local.get $arg2)))
-    (global.set $gdi_window_ext_x (local.get $arg1))
-    (global.set $gdi_window_ext_y (local.get $arg2))
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 177: LPtoDP(hdc, lpPoints, nCount) → BOOL
+  ;; 177: LPtoDP — STUB: unimplemented
   (func $handle_LPtoDP (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (call $host_gdi_lp_to_dp
-      (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 178: StartDocA — STUB: unimplemented

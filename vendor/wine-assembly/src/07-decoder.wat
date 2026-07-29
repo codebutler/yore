@@ -588,8 +588,6 @@
     (local $imm i32)
     (local $disp i32)
     (local $a i32)
-    (local $nins i32)
-    (local $npfx i32)
 
     ;; Proactive overflow check BEFORE capturing $tstart. If $te triggers a
     ;; mid-decode reset of $thread_alloc, $tstart would still hold the pre-reset
@@ -604,7 +602,6 @@
     (local.set $tstart (global.get $thread_alloc))
     (global.set $d_pc (local.get $start_eip))
     (local.set $done (i32.const 0))
-    (local.set $nins (i32.const 0))
     ;; DEBUG: log decode_block calls in the wall sub-loader range
     (if (i32.and (i32.ge_u (local.get $start_eip) (i32.const 0x010095f0))
                  (i32.le_u (local.get $start_eip) (i32.const 0x01009620)))
@@ -614,41 +611,15 @@
 
     (block $exit (loop $decode
       (br_if $exit (local.get $done))
-      ;; Corrupt EIP / bad vtable (Comic Chat OnDraw after RealizePalette) can
-      ;; stream non-terminating opcodes and spin here forever — outside the
-      ;; x86 step counter, so $wnd_send_message never yields. Cap block size.
-      (local.set $nins (i32.add (local.get $nins) (i32.const 1)))
-      (if (i32.gt_u (local.get $nins) (i32.const 512))
-        (then
-          (call $host_log_i32 (i32.const 0xE2170DEC)) ;; decode-cap
-          (call $host_log_i32 (local.get $start_eip))
-          (call $host_log_i32 (global.get $d_pc))
-          ;; Handler 45 = $th_block_end: set EIP from operand and end the
-          ;; threaded block so $run returns to the send_message chunker.
-          (call $te (i32.const 45) (global.get $d_pc))
-          (local.set $done (i32.const 1))
-          (br $exit)))
 
       ;; Reset prefixes
       (local.set $prefix_rep (i32.const 0))
       (local.set $prefix_66 (i32.const 0))
       (local.set $prefix_67 (i32.const 0))
       (local.set $prefix_seg (i32.const 0))
-      (local.set $npfx (i32.const 0))
 
-      ;; Consume prefixes. Cap at 14 — a corrupt EIP that lands on a sea of
-      ;; 0x66/0xF3 used to spin in this inner loop forever (nins never
-      ;; advanced), wedging OnDraw with zero paint-chunks after RealizePalette.
+      ;; Consume prefixes
       (block $pfx_done (loop $pfx
-        (local.set $npfx (i32.add (local.get $npfx) (i32.const 1)))
-        (if (i32.gt_u (local.get $npfx) (i32.const 14))
-          (then
-            (call $host_log_i32 (i32.const 0xE2170F66)) ;; prefix-cap
-            (call $host_log_i32 (local.get $start_eip))
-            (call $host_log_i32 (global.get $d_pc))
-            (call $te (i32.const 45) (global.get $d_pc))
-            (local.set $done (i32.const 1))
-            (br $exit)))
         (local.set $op (call $d_fetch8))
         (if (i32.eq (local.get $op) (i32.const 0xF3)) (then (local.set $prefix_rep (i32.const 1)) (br $pfx)))
         (if (i32.eq (local.get $op) (i32.const 0xF2)) (then (local.set $prefix_rep (i32.const 2)) (br $pfx)))

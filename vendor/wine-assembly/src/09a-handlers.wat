@@ -155,57 +155,8 @@
     (local.get $val)
   )
 
-  ;; Remove every queued message whose msg field equals $msg (compact in place).
-  ;; Resets $pq_read_off — callers must not be mid-dequeue.
-  (func $post_queue_purge_msg (param $msg i32)
-    (local $i i32) (local $w i32) (local $src i32) (local $dst i32)
-    (global.set $pq_read_off (i32.const 0))
-    (local.set $i (i32.const 0))
-    (local.set $w (i32.const 0))
-    (block $done (loop $scan
-      (br_if $done (i32.ge_u (local.get $i) (global.get $post_queue_count)))
-      (local.set $src (i32.add (i32.const 0x400)
-        (i32.mul (local.get $i) (i32.const 16))))
-      (if (i32.ne (i32.load offset=4 (local.get $src)) (local.get $msg))
-        (then
-          (if (i32.ne (local.get $w) (local.get $i))
-            (then
-              (local.set $dst (i32.add (i32.const 0x400)
-                (i32.mul (local.get $w) (i32.const 16))))
-              (call $memcpy (local.get $dst) (local.get $src) (i32.const 16))))
-          (local.set $w (i32.add (local.get $w) (i32.const 1)))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $scan)))
-    (global.set $post_queue_count (local.get $w))
-  )
-
   ;; 0: ExitProcess
   (func $handle_ExitProcess (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; After a frame exists, ignore ExitProcess unless the user closed it.
-    ;; Comic Chat's debug MFC InitInstance returns FALSE / CRT ExitProcess(0)
-    ;; right after ShowWindow when panes/tooltips/asserts misbehave. Gate on
-    ;; main_hwnd (not only show_window_activated): nested ShowWindow traffic
-    ;; can leave the activation flag at 0 even after host_show_window ran
-    ;; (observed: three ShowWindows then a real host_exit).
-    (local $alive i32)
-    (local.set $alive (i32.or
-      (global.get $show_window_activated)
-      (i32.and
-        (i32.ne (global.get $main_hwnd) (i32.const 0))
-        (i32.ne (i32.and (call $wnd_get_style (global.get $main_hwnd))
-                         (i32.const 0x10000000)) ;; WS_VISIBLE
-                (i32.const 0)))))
-    (if (i32.and (local.get $alive)
-                 (i32.eqz (global.get $user_close_requested)))
-      (then
-        ;; 0xE2170029 — visible in verbose traces as "parked ExitProcess"
-        (call $host_log_i32 (i32.const 0xE2170029))
-        (global.set $show_window_activated (i32.const 1))
-        (global.set $quit_flag (i32.const 0))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-        (global.set $eip (global.get $exit_park_thunk))
-        (global.set $steps (i32.const 0))
-        (return)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
     (call $host_exit (local.get $arg0)) (global.set $eip (i32.const 0)) (global.set $steps (i32.const 0)) (return)
   )
@@ -1218,20 +1169,6 @@
   ;; 83: DestroyWindow
   (func $handle_DestroyWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $focus_lost i32) (local $wndproc i32) (local $ret_addr i32)
-    ;; After the guest has shown its primary window, ignore DestroyWindow on
-    ;; main_hwnd unless DefWindowProc(WM_CLOSE) armed user_close_requested.
-    ;; Comic Chat's MFC FileNew tears down the frame when splitter CreateView
-    ;; fails; without this the session dies a beat after the first paint.
-    ;; Real close still works: WM_CLOSE sets user_close_requested + quit_flag
-    ;; then destroys via $wnd_destroy_recursive (not this API).
-    (if (i32.and
-          (i32.eq (local.get $arg0) (global.get $main_hwnd))
-          (i32.and (global.get $show_window_activated)
-                   (i32.eqz (global.get $user_close_requested))))
-      (then
-        (global.set $eax (i32.const 1))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-        (return)))
     ;; If the destroyed window held focus, clear focus_hwnd. After main_hwnd
     ;; promotion below, we'll transfer focus to the (possibly new) main_hwnd.
     (if (i32.eq (local.get $arg0) (global.get $focus_hwnd))
@@ -1309,9 +1246,6 @@
   ;; 86: GetDeviceCaps
   (func $handle_GetDeviceCaps (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $screen i32)
-    ;; Default 96 DPI — Comic Chat CreateRetainedPanel does
-    ;; ceil(unitWidth/1440*LOGPIXELSX); an unset EAX (0) made 1×1 DIBs.
-    (global.set $eax (i32.const 96))
     ;; Return reasonable defaults for common caps
     ;; HORZRES=8, VERTRES=10, LOGPIXELSX=88, LOGPIXELSY=90
     (if (i32.or (i32.eq (local.get $arg1) (i32.const 8)) (i32.eq (local.get $arg1) (i32.const 10)))
@@ -1504,20 +1438,7 @@
   )
 
   ;; 92: GetWindowTextA(hwnd, lpString, nMaxCount) → int
-  ;; WAT child controls (EDIT/BUTTON/STATIC/…) keep text in EditState etc.
-  ;; via WM_SETTEXT — same as SetWindowTextA / GetDlgItemTextA. The host
-  ;; _windowText map only tracks top-level captions. MFC DDX_Text uses
-  ;; GetWindowText on the control HWND; without this route Connect's port
-  ;; stays 0 after our WM_SETTEXT force and DDV rejects OK.
   (func $handle_GetWindowTextA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (call $ctrl_table_get_class (local.get $arg0))
-      (then
-        (global.set $eax (call $wnd_send_message (local.get $arg0)
-          (i32.const 0x000D)            ;; WM_GETTEXT
-          (local.get $arg2)             ;; nMaxCount
-          (local.get $arg1)))           ;; lpString (guest ptr)
-        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
-        (return)))
     (global.set $eax (call $host_get_window_text
       (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))) (return)
@@ -1570,20 +1491,22 @@
   )
 
   ;; 96: GetDlgItem(hDlg, nIDDlgItem) → HWND of child control
-  ;; Returns NULL if hDlg is 0 or child not found; otherwise real control HWND.
-  ;; Must NOT invent synthetic HWNDs: MFC CSplitterWnd::CreateView asserts
-  ;; GetDlgItem(IdFromRowCol(row,col)) == NULL before CreateWindow, and a
-  ;; fabricated 0x20000|id made every empty pane look already occupied
-  ;; (Comic Chat nested splitters stayed blank).
+  ;; Returns NULL if hDlg is 0 or child not found; otherwise real control HWND
   (func $handle_GetDlgItem (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $result i32)
     ;; NULL parent → no dialog → return NULL
     (if (i32.eqz (local.get $arg0))
       (then
         (global.set $eax (i32.const 0))
         (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
         (return)))
-    ;; Real child HWND or NULL — never synthesize
-    (global.set $eax (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))
+    ;; Look up real HWND from control table
+    (local.set $result (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))
+    ;; Fallback to synthetic HWND if not found (pre-control-table dialogs)
+    (if (i32.eqz (local.get $result))
+      (then (local.set $result (i32.or (i32.const 0x20000)
+        (i32.and (local.get $arg1) (i32.const 0xFFFF))))))
+    (global.set $eax (local.get $result))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
   )
 
@@ -1775,22 +1698,6 @@
     (local $wndproc i32) (local $prev i32) (local $ret_addr i32)
     (local.set $prev (global.get $focus_hwnd))
     (global.set $eax (local.get $prev))
-    ;; Debug: guest SetFocus(hwnd) with the outgoing focus (see $send_trace).
-    (if (global.get $send_trace)
-      (then
-        (call $host_log_i32 (i32.const 0xE2170F04))
-        (call $host_log_i32 (local.get $arg0))
-        (call $host_log_i32 (local.get $prev))))
-    ;; Win32: "If the window identified by hWnd already has the focus, no
-    ;; messages are sent." Re-dispatching WM_SETFOCUS here is an infinite
-    ;; loop for any control that notifies its parent on focus: Comic Chat's
-    ;; Connect dialog answers the combo's CBN_SETFOCUS with SetFocus() on
-    ;; that same combo, which spun ~18k WM_COMMANDs/second and hung the app
-    ;; (watchdog "chat.exe is not responding") before the lobby could paint.
-    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0)) (i32.eq (local.get $arg0) (local.get $prev)))
-      (then
-        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-        (return)))
     ;; Focus change: post WM_KILLFOCUS to outgoing window. The incoming
     ;; WM_SETFOCUS is delivered synchronously below (EIP redirect).
     (if (i32.and (i32.ne (local.get $prev) (local.get $arg0))
@@ -1896,42 +1803,18 @@
 
   ;; 114: EndDialog(hDlg, nResult) — end modal dialog, set result
   (func $handle_EndDialog (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; 0xE2170114 — trace Connect OK / EndDialog under soft-hold
-    (call $host_log_i32 (i32.const 0xE2170114))
-    (call $host_log_i32 (local.get $arg0))
-    (call $host_log_i32 (local.get $arg1))
     (global.set $dlg_ended (i32.const 1))
     (global.set $dlg_result (local.get $arg1))
     (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 1))
     (i32.store (global.get $SHARED_DLG_RESULT) (local.get $arg1))
     ;; DialogBoxParamA's modal pump owns teardown for its active dialog.
-    ;; Modeless dialogs created by CreateDialogParamA have no such pump
-    ;; ($dlg_pump_hwnd stays 0 for MFC's own DoModal-via-RunModalLoop style —
-    ;; confirmed for Comic Chat's ChatRoomList via cb.wine.treeDebug: EndDialog
-    ;; fires with dlg_pump_hwnd==0), so EndDialog must remove the frame here.
-    ;;
-    ;; Dispatch WM_DESTROY (children still alive) then WM_NCDESTROY to the
-    ;; dialog's OWN wndproc before tearing down our bookkeeping — matching
-    ;; real Win32's ::EndDialog()/DestroyWindow() contract. MFC's AfxWndProc
-    ;; WM_NCDESTROY handling is what detaches the CWnd from the guest's own
-    ;; permanent HWND map (afxMapHWND); skipping it left that map entry
-    ;; "attached" forever, so the guest's OWN subsequent
-    ;; CWnd::DestroyWindow() call (real MFC DoModal()'s post-RunModalLoop
-    ;; VERIFY(DestroyWindow()) — SetWindowPos/EnableWindow/…/DestroyWindow,
-    ;; all guest x86, right after this EndDialog call returns) tripped
-    ;; wincore.cpp's "ASSERT(pMap->LookupPermanent(hWndOrig)==NULL) //
-    ;; Should have been detached by OnNcDestroy" — the dominant assert loop
-    ;; blocking Comic Chat's real IRC JOIN (gap G1). PostQuitMessage is a
-    ;; soft no-op ($handle_PostQuitMessage never sets quit_flag), so the
-    ;; "WM_DESTROY looks like app shutdown" worry that justified skipping it
-    ;; no longer applies.
+    ;; Modeless dialogs created by CreateDialogParamA have no such pump, so
+    ;; EndDialog must remove the frame here. Match the modal cleanup path:
+    ;; destroy WAT-managed children, remove the dialog table slot, and drop
+    ;; the host window without sending WM_DESTROY to the app's dialog proc.
     (if (i32.ne (local.get $arg0) (global.get $dlg_pump_hwnd))
       (then
-        (drop (call $wnd_send_message (local.get $arg0)
-                (i32.const 0x0002) (i32.const 0) (i32.const 0))) ;; WM_DESTROY
         (call $wnd_destroy_children (local.get $arg0))
-        (drop (call $wnd_send_message (local.get $arg0)
-                (i32.const 0x0082) (i32.const 0) (i32.const 0))) ;; WM_NCDESTROY
         (call $wnd_table_remove (local.get $arg0))
         (call $host_destroy_window (local.get $arg0))))
     ;; Don't set quit_flag — that kills the main message loop.
@@ -2036,12 +1919,9 @@
   )
 
   ;; 120: MoveWindow — hwnd(arg0), x(arg1), y(arg2), w(arg3), h(arg4), bRepaint=[esp+24]
-  ;; Real Win32 sends WM_WINDOWPOSCHANGED / WM_SIZE after resizing. Child panes
-  ;; (Comic Chat splitters) call MoveWindow/SetWindowPos from OnSize; they must
-  ;; get WM_SIZE with the raw child cx/cy — NEVER subtract top-level frame/menu
-  ;; chrome (that collapsed say/member panes to 0 height).
+  ;; Real Win32 sends WM_SIZE after resizing; store pending size for ShowWindow delivery.
   (func $handle_MoveWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $cx i32) (local $cy i32) (local $dlg_rec i32) (local $is_child i32)
+    (local $cx i32) (local $cy i32) (local $dlg_rec i32)
     (call $host_move_window (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (i32.const 0))
     (call $ctrl_geom_sync (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (i32.const 0))
     (call $defwndproc_do_nccalcsize (local.get $arg0))
@@ -2050,38 +1930,17 @@
           (i32.ne (local.get $dlg_rec) (i32.const 0))
           (i32.ne (i32.load offset=4 (local.get $dlg_rec)) (i32.const 0)))
       (then (drop (call $host_erase_background (local.get $arg0) (i32.const 16)))))
-    (local.set $is_child (i32.ne (i32.and (call $wnd_get_style (local.get $arg0))
-                                          (i32.const 0x40000000)) (i32.const 0)))
-    (if (local.get $is_child)
-      (then
-        ;; Child: client size ≈ window size (no top-level chrome).
-        (local.set $cx (local.get $arg3))
-        (local.set $cy (local.get $arg4)))
-      (else
-        (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
-          (then
-            (local.set $cx (i32.sub (local.get $arg3) (i32.const 6)))
-            (local.set $cy (i32.sub (local.get $arg4) (global.get $main_nc_height))))
-          (else
-            (local.set $cx (local.get $arg3))
-            (local.set $cy (local.get $arg4))))
-        (if (i32.lt_s (local.get $cx) (i32.const 0)) (then (local.set $cx (i32.const 0))))
-        (if (i32.lt_s (local.get $cy) (i32.const 0)) (then (local.set $cy (i32.const 0))))))
-    ;; Queue WM_SIZE (SIZE_RESTORED). Do NOT sync-dispatch here — MFC OnSize →
-    ;; SetWindowPos → WM_SIZE re-entrancy hangs the interpreter. The ExitProcess
-    ;; park thunk (CACA0029) drains this queue so Comic Chat still lays out
-    ;; after InitInstance returns without AfxWinMain's pump.
-    (drop (call $post_queue_push
-            (local.get $arg0) (i32.const 0x0005) (i32.const 0)
-            (i32.or (i32.and (local.get $cx) (i32.const 0xFFFF))
-                    (i32.shl (i32.and (local.get $cy) (i32.const 0xFFFF)) (i32.const 16)))))
-    ;; Keep pending slot for ShowWindow-path consumers of non-main MoveWindow.
+    ;; For non-main windows, record pending WM_SIZE for delivery by ShowWindow
     (if (i32.ne (local.get $arg0) (global.get $main_hwnd))
-      (then
-        (global.set $movewindow_pending_hwnd (local.get $arg0))
-        (global.set $movewindow_pending_size
-          (i32.or (i32.and (local.get $cx) (i32.const 0xFFFF))
-                  (i32.shl (i32.and (local.get $cy) (i32.const 0xFFFF)) (i32.const 16))))))
+    (then
+      (local.set $cx (i32.sub (local.get $arg3) (i32.const 6)))
+      (if (i32.lt_s (local.get $cx) (i32.const 0)) (then (local.set $cx (i32.const 0))))
+      (local.set $cy (i32.sub (local.get $arg4) (global.get $main_nc_height)))
+      (if (i32.lt_s (local.get $cy) (i32.const 0)) (then (local.set $cy (i32.const 0))))
+      (global.set $movewindow_pending_hwnd (local.get $arg0))
+      (global.set $movewindow_pending_size
+        (i32.or (i32.and (local.get $cx) (i32.const 0xFFFF))
+                (i32.shl (local.get $cy) (i32.const 16))))))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 28))) (return)
   )
@@ -2281,11 +2140,6 @@
     (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 0))
     (i32.store (global.get $SHARED_DLG_RESULT) (i32.const 0))
     (global.set $dlg_proc (local.get $arg3))
-    ;; Comic Chat soft-hold posts WM_LOGINDLG (WM_USER+1) to every
-    ;; AfxFrameOrView; only PageView/TextView call ChatInitialize→DoModal.
-    ;; Drop any further 0x401 still in the post queue so a second view
-    ;; doesn't open Connect again after this modal returns.
-    (call $post_queue_purge_msg (i32.const 0x401))
     ;; Register dialog proc in wnd_table before $dlg_load so the walker
     ;; can find the slot for WND_DLG_RECORDS, and so SendMessageA
     ;; routing finds the dlgProc immediately.
@@ -2430,11 +2284,10 @@
                              (i32.shl (local.get $dy) (i32.const 16))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
 
-  ;; 141: SetWindowPos(hwnd, hWndInsertAfter, X, Y, cx, cy, uFlags)
-  ;; When size changes (!SWP_NOSIZE), post WM_SIZE — MFC CSplitterWnd /
-  ;; CChatView::OnSize rely on this to RecalcLayout child panes (Comic Chat).
+  ;; 141: SetWindowPos
   (func $handle_SetWindowPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $cy i32) (local $uFlags i32) (local $dlg_rec i32) (local $cx i32) (local $sz_cy i32)
+    ;; SetWindowPos(hwnd, hWndInsertAfter, X, Y, cx, cy, uFlags)
+    (local $cy i32) (local $uFlags i32) (local $dlg_rec i32)
     (local.set $cy (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
     (local.set $uFlags (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
     ;; Pass uFlags to host so it can respect SWP_NOSIZE/SWP_NOMOVE independently
@@ -2448,26 +2301,6 @@
               (i32.ne (local.get $dlg_rec) (i32.const 0))
               (i32.ne (i32.load offset=4 (local.get $dlg_rec)) (i32.const 0)))
           (then (drop (call $host_erase_background (local.get $arg0) (i32.const 16)))))))
-    ;; SWP_NOSIZE = 0x0001 — skip WM_SIZE when size unchanged
-    (if (i32.eqz (i32.and (local.get $uFlags) (i32.const 0x0001)))
-      (then
-        (local.set $cx (local.get $arg4))
-        (local.set $sz_cy (local.get $cy))
-        ;; Top-level main: convert outer → client like MoveWindow
-        (if (i32.and
-              (i32.eq (local.get $arg0) (global.get $main_hwnd))
-              (i32.eqz (i32.and (call $wnd_get_style (local.get $arg0))
-                               (i32.const 0x40000000))))
-          (then
-            (local.set $cx (i32.sub (local.get $arg4) (i32.const 6)))
-            (local.set $sz_cy (i32.sub (local.get $cy) (global.get $main_nc_height)))
-            (if (i32.lt_s (local.get $cx) (i32.const 0)) (then (local.set $cx (i32.const 0))))
-            (if (i32.lt_s (local.get $sz_cy) (i32.const 0)) (then (local.set $sz_cy (i32.const 0))))))
-        ;; Queue WM_SIZE — park thunk drains it (see MoveWindow).
-        (drop (call $post_queue_push
-                (local.get $arg0) (i32.const 0x0005) (i32.const 0)
-                (i32.or (i32.and (local.get $cx) (i32.const 0xFFFF))
-                        (i32.shl (i32.and (local.get $sz_cy) (i32.const 0xFFFF)) (i32.const 16)))))))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 32)))
   )
@@ -3286,18 +3119,9 @@
     (call $modal_begin (local.get $dlg) (i32.const 8))
   )
 
-  ;; 249: SetViewportExtEx(hdc, x, y, lpSize) → BOOL
+  ;; 249: SetViewportExtEx — STUB: unimplemented
   (func $handle_SetViewportExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (local.get $arg3)
-      (then
-        (call $gs32 (local.get $arg3) (call $host_gdi_get_viewport_ext_x (local.get $arg0)))
-        (call $gs32 (i32.add (local.get $arg3) (i32.const 4))
-          (call $host_gdi_get_viewport_ext_y (local.get $arg0)))))
-    (drop (call $host_gdi_set_viewport_ext (local.get $arg0) (local.get $arg1) (local.get $arg2)))
-    (global.set $gdi_viewport_ext_x (local.get $arg1))
-    (global.set $gdi_viewport_ext_y (local.get $arg2))
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 250: lstrcmpiA
@@ -3774,9 +3598,7 @@
     (if (i32.eq (local.get $arg1) (i32.const 0x0010))
     (then
       (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
-        (then
-          (global.set $user_close_requested (i32.const 1))
-          (global.set $quit_flag (i32.const 1))))
+        (then (global.set $quit_flag (i32.const 1))))
       (if (i32.eq (local.get $arg0) (global.get $focus_hwnd))
         (then (global.set $focus_hwnd (i32.const 0))))
       (call $wnd_destroy_recursive (local.get $arg0))
@@ -4011,16 +3833,13 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
   )
 
-  ;; 307: IsWindow(hwnd) → BOOL — real WND table only (not hwnd>=0x10000).
-  ;; The old range check treated GetDlgItem's former synthetic 0x20000|id
-  ;; handles as live windows and poisoned MFC FromHandle / GetPane.
+  ;; 305: IsWindow — STUB: unimplemented
+  ;; 307: IsWindow(hwnd) → BOOL — check if hwnd is valid
   (func $handle_IsWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (i32.eqz (local.get $arg0))
-      (then
-        (global.set $eax (i32.const 0))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-        (return)))
-    (global.set $eax (i32.ne (call $wnd_table_find (local.get $arg0)) (i32.const -1)))
+    ;; Valid if it's main_hwnd, a dialog (0x10000+), or a child control (0x20000+)
+    (global.set $eax (i32.or
+      (i32.eq (local.get $arg0) (global.get $main_hwnd))
+      (i32.ge_u (local.get $arg0) (i32.const 0x10000))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
 
   ;; GetClassInfoA(hInstance, lpClassName, lpWndClass) — 3 args stdcall, return FALSE
@@ -4090,28 +3909,12 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 314: GetTextMetricsW — queries host for font-aware metrics, same fields
-  ;; as GetTextMetricsA ($handle_GetTextMetricsA above). Used to hardcode
-  ;; tmHeight=16/tmAveCharWidth=8 regardless of the selected font/DC, so a
-  ;; Unicode-calling app (common on MFC in Comic Chat) got fixed metrics no
-  ;; matter what was actually selected into hdc.
+  ;; 314: GetTextMetricsW — zero-fill, return 1
   (func $handle_GetTextMetricsW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $w i32) (local $packed i32) (local $h i32) (local $aveW i32)
-    (local.set $w (call $g2w (local.get $arg1)))
-    (local.set $packed (call $host_get_text_metrics (local.get $arg0))) ;; hdc
-    (local.set $h (i32.and (local.get $packed) (i32.const 0xFFFF)))
-    (local.set $aveW (i32.shr_u (local.get $packed) (i32.const 16)))
-    (call $zero_memory (local.get $w) (i32.const 60))
-    (call $gs32 (local.get $arg1) (local.get $h))                                    ;; tmHeight
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
-      (i32.sub (local.get $h) (i32.const 3)))                                        ;; tmAscent ~= h-3
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 8)) (i32.const 3))             ;; tmDescent = 3
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 12))
-      (i32.div_u (local.get $h) (i32.const 6)))                                      ;; tmInternalLeading
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 20)) (local.get $aveW))        ;; tmAveCharWidth
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 24))
-      (i32.mul (local.get $aveW) (i32.const 2)))                                     ;; tmMaxCharWidth ~= 2*ave
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 28)) (i32.const 400))          ;; tmWeight = FW_NORMAL
+    (call $zero_memory (call $g2w (local.get $arg1)) (i32.const 60))
+    ;; Set tmHeight=16, tmAveCharWidth=8
+    (call $gs32 (local.get $arg1) (i32.const 16))
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 20)) (i32.const 8))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
@@ -4396,12 +4199,11 @@
 
   ;; 343: IsBadReadPtr(lp, ucb) → BOOL
   ;; Validates read access to memory range. Returns 0 if valid, 1 if bad.
-  ;; Flat guest space: PE image ~0x400000, stack ~0x04000000, heap above.
-  ;; A 32 MiB ceiling made every stack/heap CDC* fail ASSERT_VALID
-  ;; (wingdix:215 FillSolidRect, list_p:47, array_p, …) under Comic Chat.
-  ;; Match IsBadWritePtr: only NULL is bad in this flat mapping (128 MiB WASM).
+  ;; Check if address falls within our WASM memory range.
   (func $handle_IsBadReadPtr (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (select (i32.const 1) (i32.const 0) (i32.eqz (local.get $arg0))))
+    (global.set $eax (select (i32.const 1) (i32.const 0)
+      (i32.or (i32.eqz (local.get $arg0))
+              (i32.gt_u (i32.add (local.get $arg0) (local.get $arg1)) (i32.const 0x02000000)))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
   ;; 344: IsBadWritePtr — return 0 (valid) — STUB: unimplemented
@@ -4584,11 +4386,6 @@
   (func $handle_SelectPalette (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $prev i32) (local $idx i32)
     (local.set $prev (global.get $selected_palette))
-    ;; Comic Chat OnDraw: `if (oldPal = SelectPalette(...)) RealizePalette()`.
-    ;; A 0 prev skipped Realize and left palette mapping inert. Return a stock
-    ;; palette handle when nothing was selected yet.
-    (if (i32.eqz (local.get $prev))
-      (then (local.set $prev (i32.const 0x000A0001))))
     (global.set $selected_palette (local.get $arg1))
     (local.set $idx (i32.sub (local.get $arg1) (i32.const 0x000A0001)))
     (if (i32.and (i32.ge_s (local.get $idx) (i32.const 0)) (i32.lt_u (local.get $idx) (i32.const 4)))
@@ -5145,40 +4942,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))  ;; stdcall, 3 args
   )
 
-  ;; 401: UnionRect(lprcDst, lprcSrc1, lprcSrc2) → BOOL
-  ;; Bounding box of the two rects. Returns FALSE only if both are empty
-  ;; (Win32: FALSE if resulting rect is empty). Needed by MFC splitter
-  ;; RecalcLayout during Comic Chat park-queue WM_SIZE drain.
+  ;; 401: UnionRect — STUB: unimplemented
   (func $handle_UnionRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dst i32) (local $s1 i32) (local $s2 i32)
-    (local $left i32) (local $top i32) (local $right i32) (local $bottom i32)
-    (local.set $dst (call $g2w (local.get $arg0)))
-    (local.set $s1 (call $g2w (local.get $arg1)))
-    (local.set $s2 (call $g2w (local.get $arg2)))
-    ;; left = min(s1.left, s2.left)
-    (local.set $left (select
-      (i32.load (local.get $s1)) (i32.load (local.get $s2))
-      (i32.lt_s (i32.load (local.get $s1)) (i32.load (local.get $s2)))))
-    ;; top = min(s1.top, s2.top)
-    (local.set $top (select
-      (i32.load (i32.add (local.get $s1) (i32.const 4))) (i32.load (i32.add (local.get $s2) (i32.const 4)))
-      (i32.lt_s (i32.load (i32.add (local.get $s1) (i32.const 4))) (i32.load (i32.add (local.get $s2) (i32.const 4))))))
-    ;; right = max(s1.right, s2.right)
-    (local.set $right (select
-      (i32.load (i32.add (local.get $s1) (i32.const 8))) (i32.load (i32.add (local.get $s2) (i32.const 8)))
-      (i32.gt_s (i32.load (i32.add (local.get $s1) (i32.const 8))) (i32.load (i32.add (local.get $s2) (i32.const 8))))))
-    ;; bottom = max(s1.bottom, s2.bottom)
-    (local.set $bottom (select
-      (i32.load (i32.add (local.get $s1) (i32.const 12))) (i32.load (i32.add (local.get $s2) (i32.const 12)))
-      (i32.gt_s (i32.load (i32.add (local.get $s1) (i32.const 12))) (i32.load (i32.add (local.get $s2) (i32.const 12))))))
-    (i32.store (local.get $dst) (local.get $left))
-    (i32.store (i32.add (local.get $dst) (i32.const 4)) (local.get $top))
-    (i32.store (i32.add (local.get $dst) (i32.const 8)) (local.get $right))
-    (i32.store (i32.add (local.get $dst) (i32.const 12)) (local.get $bottom))
-    (global.set $eax
-      (i32.eqz (i32.or (i32.ge_s (local.get $left) (local.get $right))
-                       (i32.ge_s (local.get $top) (local.get $bottom)))))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))  ;; stdcall, 3 args
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; SubtractRect(lprcDst, lprcSrc1, lprcSrc2) → BOOL. Only well-defined when src2 fully covers
@@ -5739,16 +5505,6 @@
     (local.set $h (call $gl32 (i32.add (local.get $arg1) (i32.const 8))))
     (if (i32.lt_s (local.get $h) (i32.const 0))
       (then (local.set $h (i32.sub (i32.const 0) (local.get $h)))))
-    ;; Comic Chat CreateRetainedPanel: min panel is ~154² at 96dpi (2300 twips).
-    ;; A 0/1 extent (bad LOGPIXELS or unset unitWidth) left blank PageViews.
-    (if (i32.lt_s (local.get $w) (i32.const 32))
-      (then
-        (local.set $w (i32.const 160))
-        (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (local.get $w))))
-    (if (i32.lt_s (local.get $h) (i32.const 32))
-      (then
-        (local.set $h (i32.const 160))
-        (call $gs32 (i32.add (local.get $arg1) (i32.const 8)) (local.get $h))))
     (local.set $bpp (i32.and (i32.shr_u (call $gl32 (i32.add (local.get $arg1) (i32.const 12))) (i32.const 16)) (i32.const 0xFFFF)))
     ;; size = width * height * bytes_per_pixel
     (local.set $size (i32.mul (i32.mul (local.get $w) (local.get $h))
@@ -5832,12 +5588,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 455: PolyBezier(hdc, lppt, cCount) — cCount=1+3n; point[0] is the start,
-  ;; then n chained cubic Bezier segments. Does not touch current position.
+  ;; 455: PolyBezier — STUB: unimplemented
   (func $handle_PolyBezier (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (call $host_gdi_poly_bezier
-      (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))  ;; stdcall, 3 args
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 456: Polyline(hdc, lppt, cPoints) — MoveTo first, LineTo rest
@@ -7060,62 +6813,14 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 548: IsBadStringPtrA(lpsz, ucchMax) → BOOL — 2 args stdcall.
-  ;; TRUE if the ANSI string can't be read up to a NUL or ucchMax chars.
-  ;; Flat guest space: NULL is bad; otherwise walk bytes until NUL / limit /
-  ;; past the 256 MiB guest VA soft ceiling (covers stack ~0x04000000).
+  ;; 548: IsBadStringPtrA — STUB: unimplemented
   (func $handle_IsBadStringPtrA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32) (local $left i32) (local $wa i32)
-    (if (i32.eqz (local.get $arg0))
-      (then
-        (global.set $eax (i32.const 1))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-        (return)))
-    (local.set $p (local.get $arg0))
-    (local.set $left (local.get $arg1))
-    (block $done
-      (loop $scan
-        (if (i32.eqz (local.get $left)) (then (br $done)))
-        (if (i32.ge_u (local.get $p) (i32.const 0x10000000))
-          (then
-            (global.set $eax (i32.const 1))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-            (return)))
-        (local.set $wa (call $g2w (local.get $p)))
-        (if (i32.eqz (i32.load8_u (local.get $wa))) (then (br $done)))
-        (local.set $p (i32.add (local.get $p) (i32.const 1)))
-        (local.set $left (i32.sub (local.get $left) (i32.const 1)))
-        (br $scan)))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 549: IsBadStringPtrW(lpsz, ucchMax) → BOOL — 2 args stdcall.
-  ;; Same as A but walks UTF-16 code units (2 bytes each).
+  ;; 549: IsBadStringPtrW — STUB: unimplemented
   (func $handle_IsBadStringPtrW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32) (local $left i32) (local $wa i32)
-    (if (i32.eqz (local.get $arg0))
-      (then
-        (global.set $eax (i32.const 1))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-        (return)))
-    (local.set $p (local.get $arg0))
-    (local.set $left (local.get $arg1))
-    (block $done
-      (loop $scan
-        (if (i32.eqz (local.get $left)) (then (br $done)))
-        (if (i32.ge_u (i32.add (local.get $p) (i32.const 1)) (i32.const 0x10000000))
-          (then
-            (global.set $eax (i32.const 1))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-            (return)))
-        (local.set $wa (call $g2w (local.get $p)))
-        (if (i32.eqz (i32.load16_u (local.get $wa))) (then (br $done)))
-        (local.set $p (i32.add (local.get $p) (i32.const 2)))
-        (local.set $left (i32.sub (local.get $left) (i32.const 1)))
-        (br $scan)))
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 550: GlobalDeleteAtom(nAtom) — no-op, return 0 (success)
@@ -7139,11 +6844,9 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 554: DPtoLP(hdc, lpPoints, nCount) → BOOL
+  ;; 554: DPtoLP — STUB: unimplemented
   (func $handle_DPtoLP (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (call $host_gdi_dp_to_lp
-      (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 555: CombineRgn — call host to merge region objects
@@ -7162,11 +6865,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
   )
 
-  ;; 557: GetMapMode(hdc) → int
+  ;; 557: GetMapMode — STUB: unimplemented
   (func $handle_GetMapMode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (call $host_gdi_get_map_mode (local.get $arg0)))
-    (global.set $gdi_map_mode (global.get $eax))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 558: CreateDIBPatternBrushPt — STUB: unimplemented
@@ -7224,15 +6925,9 @@
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
-  ;; 568: PolyBezierTo(hdc, lppt, cCount) — cCount=3n, chains from the DC's
-  ;; current position; used by Comic Chat's balloon-outline rendering
-  ;; (balloon.cpp DrawArc2 approximates a circular arc as a Bezier fan).
-  ;; Was a hard crash_unimplemented — any panel with a rounded balloon
-  ;; outline unreachable-trapped the guest the instant it tried to paint.
+  ;; 568: PolyBezierTo — STUB: unimplemented
   (func $handle_PolyBezierTo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (call $host_gdi_poly_bezier_to
-      (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))  ;; stdcall, 3 args
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 569: SetColorAdjustment — STUB: unimplemented
@@ -7240,12 +6935,9 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 570: PolylineTo(hdc, lppt, cCount) — like Polyline but chains from the
-  ;; DC's current position instead of MoveTo-ing to point[0].
+  ;; 570: PolylineTo — STUB: unimplemented
   (func $handle_PolylineTo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (call $host_gdi_polyline_to
-      (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))  ;; stdcall, 3 args
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 571: PolyDraw — STUB: unimplemented
@@ -7370,16 +7062,14 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 589: ScaleWindowExtEx — soft-accept (extents unchanged); 6 args stdcall
+  ;; 589: ScaleWindowExtEx — STUB: unimplemented
   (func $handle_ScaleWindowExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 590: ScaleViewportExtEx — soft-accept; 6 args stdcall
+  ;; 590: ScaleViewportExtEx — STUB: unimplemented
   (func $handle_ScaleViewportExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 591: OffsetViewportOrgEx(hdc, dx, dy, lpPoint) → BOOL
@@ -7411,15 +7101,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)
   )
 
-  ;; 593: GetViewportExtEx(hdc, lpSize) → BOOL
+  ;; 593: GetViewportExtEx — STUB: unimplemented
   (func $handle_GetViewportExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (local.get $arg1)
-      (then
-        (call $gs32 (local.get $arg1) (call $host_gdi_get_viewport_ext_x (local.get $arg0)))
-        (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
-          (call $host_gdi_get_viewport_ext_y (local.get $arg0)))))
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 594: GetROP2 — STUB: unimplemented
@@ -7427,15 +7111,9 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 595: GetWindowExtEx(hdc, lpSize) → BOOL
+  ;; 595: GetWindowExtEx — STUB: unimplemented
   (func $handle_GetWindowExtEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (local.get $arg1)
-      (then
-        (call $gs32 (local.get $arg1) (call $host_gdi_get_window_ext_x (local.get $arg0)))
-        (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
-          (call $host_gdi_get_window_ext_y (local.get $arg0)))))
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; GetTextAlign(hdc) — return current alignment flags.
@@ -7503,10 +7181,6 @@
   )
 
   ;; 605: GetClipBox(hdc, lpRect) → regionType — 2 args stdcall
-  ;; Host returns device client size; convert via DPtoLP for MM_TWIPS
-  ;; (Comic Chat PageView: `if (page.top < clip.bottom) break`). Path GDI
-  ;; APIs are soft-stubbed so OnDraw can finish. Do NOT clamp the Y span —
-  ;; panels are ~2299 twips tall and a 1440 clamp cropped ComicArt.
   (func $handle_GetClipBox (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $sz i32)
     (local $wa i32)
@@ -7518,8 +7192,6 @@
       (i32.and (local.get $sz) (i32.const 0xFFFF)))      ;; right = width
     (i32.store offset=12 (local.get $wa)
       (i32.shr_u (local.get $sz) (i32.const 16)))        ;; bottom = height
-    ;; RECT is two POINTs — DPtoLP both corners into logical space.
-    (drop (call $host_gdi_dp_to_lp (local.get $arg0) (local.get $wa) (i32.const 2)))
     (global.set $eax (i32.const 2))  ;; SIMPLEREGION
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
@@ -7746,54 +7418,15 @@
   (func $handle_DeferWindowPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; Apply position immediately (no batching needed)
     ;; arg0=hDWP, arg1=hWnd, arg2=hInsertAfter, arg3=x, arg4=y, cx=stack[24], cy=stack[28], uFlags=stack[32]
-    (local $cx i32) (local $cy i32) (local $flags i32) (local $wm_cx i32) (local $wm_cy i32)
-    (local.set $cx (call $gl32 (i32.add (global.get $esp) (i32.const 24))))
-    (local.set $cy (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
-    (local.set $flags (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
     (call $host_move_window (local.get $arg1) (local.get $arg3) (local.get $arg4)
-      (local.get $cx) (local.get $cy) (local.get $flags))
-    ;; Keep CONTROL_GEOM in sync — GetClientRect for Edit/ListView reads it,
-    ;; not the renderer. MFC splitter RecalcLayout only uses DeferWindowPos,
-    ;; so without this Comic Chat MemberList/Say stay 0×0 in WAT.
-    (call $ctrl_geom_sync (local.get $arg1) (local.get $arg3) (local.get $arg4)
-      (local.get $cx) (local.get $cy) (local.get $flags))
+      (call $gl32 (i32.add (global.get $esp) (i32.const 24)))
+      (call $gl32 (i32.add (global.get $esp) (i32.const 28)))
+      (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
     ;; Refresh CLIENT_RECT now (MFC's AfxWndProc may not forward NCCALCSIZE to
     ;; DefWindowProc, so queuing the message alone doesn't update our table),
     ;; and queue a paint so the moved child redraws.
     (call $defwndproc_do_nccalcsize (local.get $arg1))
     (call $paint_flag_set (local.get $arg1))
-    ;; Queue WM_SIZE too — mirrors MoveWindow/SetWindowPos (see their own
-    ;; comments: the park thunk drains this queue, no sync-dispatch to avoid
-    ;; MFC OnSize→SetWindowPos re-entrancy). Without this, a window whose
-    ;; ONLY resize path is the splitter's DeferWindowPos/EndDeferWindowPos
-    ;; (every MFC splitter pane, per the CONTROL_GEOM comment above) never
-    ;; gets a WM_SIZE at its final size at all — GetClientRect-driven paint
-    ;; (MemberList/Say) looks fine since it reads geometry live, but any
-    ;; window that CACHES layout state in its OnSize handler (Comic Chat's
-    ;; CBodyCam avatar-preview/emotion-wheel pane: CacheBullSide sizes the
-    ;; bull's-eye circle + all 8 emotion-icon offsets from the OnSize cx,
-    ;; not from a live GetClientRect) keeps whatever stale size its LAST
-    ;; real WM_SIZE delivered — e.g. an early wide placeholder before the
-    ;; splitter ever ran DeferWindowPos — so the circle/icons render at a
-    ;; wrong radius for the pane's real (narrower) width, clipping most of
-    ;; the wheel. SWP_NOSIZE (0x0001) skips it exactly like SetWindowPos.
-    (if (i32.eqz (i32.and (local.get $flags) (i32.const 0x0001)))
-      (then
-        (local.set $wm_cx (local.get $cx))
-        (local.set $wm_cy (local.get $cy))
-        (if (i32.and
-              (i32.eq (local.get $arg1) (global.get $main_hwnd))
-              (i32.eqz (i32.and (call $wnd_get_style (local.get $arg1))
-                               (i32.const 0x40000000))))
-          (then
-            (local.set $wm_cx (i32.sub (local.get $cx) (i32.const 6)))
-            (local.set $wm_cy (i32.sub (local.get $cy) (global.get $main_nc_height)))
-            (if (i32.lt_s (local.get $wm_cx) (i32.const 0)) (then (local.set $wm_cx (i32.const 0))))
-            (if (i32.lt_s (local.get $wm_cy) (i32.const 0)) (then (local.set $wm_cy (i32.const 0))))))
-        (drop (call $post_queue_push
-                (local.get $arg1) (i32.const 0x0005) (i32.const 0)
-                (i32.or (i32.and (local.get $wm_cx) (i32.const 0xFFFF))
-                        (i32.shl (i32.and (local.get $wm_cy) (i32.const 0xFFFF)) (i32.const 16)))))))
     (global.set $eax (local.get $arg0))  ;; return same HDWP handle
     (global.set $esp (i32.add (global.get $esp) (i32.const 36)))  ;; stdcall, 8 args
   )
@@ -7994,14 +7627,9 @@
       (else (global.set $eax (i32.const 0))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
-  ;; 630: ScrollWindow(hWnd, XAmount, YAmount, lpRect, lpClipRect) → BOOL
-  ;; Soft: invalidate the window (no bitblt scroll). Comic Chat hit this
-  ;; during post-CreateView layout and crash_unimplemented tore the session down.
+  ;; 630: ScrollWindow(hWnd, XAmount, YAmount, lpRect, lpClipRect) — STUB: unimplemented
   (func $handle_ScrollWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (local.get $arg0)
-      (then (call $paint_flag_set_inv (local.get $arg0))))
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 634: AdjustWindowRectEx(lpRect, dwStyle, bMenu, dwExStyle) — 4 args stdcall
@@ -8758,12 +8386,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 670: ScrollWindowEx — soft invalidate; 8 args stdcall → NULLREGION(1)
+  ;; 670: ScrollWindowEx — STUB: unimplemented
   (func $handle_ScrollWindowEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (local.get $arg0)
-      (then (call $paint_flag_set_inv (local.get $arg0))))
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 36)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 671: IsDialogMessageW — STUB: unimplemented
@@ -8959,88 +8584,9 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 691: GetNextDlgGroupItem(hDlg, hCtl, bPrevious) — next/prev control in
-  ;; the same WS_GROUP. MFC DDX_Radio / IsDialogMessage walk groups with this;
-  ;; the old crash_unimplemented tore down Comic Chat's Connect OnOK path.
+  ;; 691: GetNextDlgGroupItem — STUB: unimplemented
   (func $handle_GetNextDlgGroupItem (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $cur i32) (local $next i32) (local $style i32) (local $start i32)
-    ;; hCtl NULL → first child of the dialog
-    (if (i32.eqz (local.get $arg1))
-      (then
-        (global.set $eax (call $wnd_find_first_child (local.get $arg0)))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
-        (return)))
-    (if (local.get $arg2) ;; bPrevious
-      (then
-        (local.set $next (call $wnd_find_prev_sibling (local.get $arg1)))
-        (if (i32.eqz (local.get $next))
-          (then
-            ;; Wrap to last control of this group: walk forward from group start
-            (local.set $start (local.get $arg1))
-            (block $found_start (loop $back
-              (local.set $cur (call $wnd_find_prev_sibling (local.get $start)))
-              (br_if $found_start (i32.eqz (local.get $cur)))
-              (local.set $style (call $wnd_get_style (local.get $cur)))
-              (br_if $found_start (i32.and (local.get $style) (i32.const 0x00020000)))
-              (local.set $start (local.get $cur))
-              (br $back)))
-            ;; start is group head; find last before next WS_GROUP
-            (local.set $cur (local.get $start))
-            (block $done_fwd (loop $fwd
-              (local.set $next (call $wnd_find_next_sibling (local.get $cur)))
-              (br_if $done_fwd (i32.eqz (local.get $next)))
-              (local.set $style (call $wnd_get_style (local.get $next)))
-              (br_if $done_fwd (i32.and (local.get $style) (i32.const 0x00020000)))
-              (local.set $cur (local.get $next))
-              (br $fwd)))
-            (global.set $eax (local.get $cur))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
-            (return)))
-        ;; If previous control starts a new group, wrap similarly
-        (local.set $style (call $wnd_get_style (local.get $next)))
-        (if (i32.and
-              (i32.ne (local.get $next) (local.get $arg1))
-              (i32.and (local.get $style) (i32.const 0x00020000)))
-          (then
-            ;; stepped into previous group head — return last of that group
-            (local.set $cur (local.get $next))
-            (block $done2 (loop $fwd2
-              (local.set $start (call $wnd_find_next_sibling (local.get $cur)))
-              (br_if $done2 (i32.eqz (local.get $start)))
-              (local.set $style (call $wnd_get_style (local.get $start)))
-              (br_if $done2 (i32.and (local.get $style) (i32.const 0x00020000)))
-              (local.set $cur (local.get $start))
-              (br $fwd2)))
-            (global.set $eax (local.get $cur))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
-            (return)))
-        (global.set $eax (local.get $next))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
-        (return)))
-    ;; Forward
-    (local.set $next (call $wnd_find_next_sibling (local.get $arg1)))
-    (if (local.get $next)
-      (then
-        (local.set $style (call $wnd_get_style (local.get $next)))
-        (if (i32.eqz (i32.and (local.get $style) (i32.const 0x00020000)))
-          (then
-            (global.set $eax (local.get $next))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
-            (return)))))
-    ;; Past end of group (or no next) — wrap to group head
-    (local.set $start (local.get $arg1))
-    (block $found (loop $back
-      (local.set $cur (call $wnd_find_prev_sibling (local.get $start)))
-      (br_if $found (i32.eqz (local.get $cur)))
-      (local.set $style (call $wnd_get_style (local.get $cur)))
-      (if (i32.and (local.get $style) (i32.const 0x00020000))
-        (then
-          (local.set $start (local.get $cur))
-          (br $found)))
-      (local.set $start (local.get $cur))
-      (br $back)))
-    (global.set $eax (local.get $start))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+    (call $crash_unimplemented (local.get $name_ptr))
   )
 
   ;; 692: ClipCursor(lprc) — we don't confine the cursor; accept and return TRUE.
@@ -9352,75 +8898,16 @@
   )
 
   ;; CreateToolbarEx — 13 args, returns HWND of toolbar
-  ;; CreateToolbarEx(hwndParent, ws, wID, nBitmaps, hBMInst, wBMID, lpButtons,
-  ;;   iNumButtons, dxButton, dyButton, dxBitmap, dyBitmap, uStructSize)
-  ;; Unlike CreateWindowExA("ToolbarWindow32", ...) — the path MFC's
-  ;; CToolBar::CreateEx actually uses, detected by class name in
-  ;; 09a5-handlers-window.wat — this raw comctl32 entry point builds the
-  ;; window AND its buttons in one call, so register it as a real class-20
-  ;; control here (state + geometry) rather than an orphaned host window; a
-  ;; caller that goes through this API gets the same paint as one that goes
-  ;; through TB_ADDBUTTONS.
   (func $handle_CreateToolbarEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $hwnd i32) (local $lpButtons i32) (local $numButtons i32)
-    (local $dxButton i32) (local $dyButton i32) (local $uStructSize i32)
-    (local $slot i32) (local $state i32) (local $sw i32) (local $btns_w i32)
-    (local $stride i32) (local $i i32) (local $n i32) (local $item_w i32) (local $dst i32)
-    (local $w i32) (local $h i32)
-    (local.set $lpButtons     (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
-    (local.set $numButtons    (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
-    (local.set $dxButton      (call $gl32 (i32.add (global.get $esp) (i32.const 36))))
-    (local.set $dyButton      (call $gl32 (i32.add (global.get $esp) (i32.const 40))))
-    (local.set $uStructSize   (call $gl32 (i32.add (global.get $esp) (i32.const 52))))
-    (if (i32.eqz (local.get $dxButton)) (then (local.set $dxButton (i32.const 24))))
-    (if (i32.eqz (local.get $dyButton)) (then (local.set $dyButton (i32.const 22))))
-    (local.set $w (i32.mul (local.get $numButtons) (local.get $dxButton)))
-    (local.set $h (local.get $dyButton))
-    (local.set $hwnd (global.get $next_hwnd))
-    (global.set $next_hwnd (i32.add (local.get $hwnd) (i32.const 1)))
+    ;; CreateToolbarEx(hwndParent, ws, wID, nBitmaps, hBMInst, wBMID, lpButtons, iNumButtons, dxButton, dyButton, dxBitmap, dyBitmap, uStructSize)
+    ;; Return a valid hwnd
     (global.set $eax (call $host_create_window
-      (local.get $hwnd)
+      (global.get $next_hwnd)
       (local.get $arg1)   ;; style
-      (i32.const 0) (i32.const 0) (local.get $w) (local.get $h)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 28) ;; typical toolbar height
       (i32.const 0) ;; no text
       (local.get $arg2))) ;; wID
-    (call $wnd_table_set (local.get $hwnd) (global.get $WNDPROC_CTRL_NATIVE))
-    (local.set $slot (call $wnd_table_find (local.get $hwnd)))
-    (if (i32.ne (local.get $slot) (i32.const -1))
-      (then
-        (call $ctrl_table_set (local.get $slot) (i32.const 20) (local.get $arg2))
-        (call $ctrl_geom_set (local.get $slot)
-          (i32.const 0) (i32.const 0) (local.get $w) (local.get $h))
-        (local.set $state (call $toolbar_state_init (local.get $hwnd)))
-        (local.set $sw (call $g2w (local.get $state)))
-        (if (local.get $uStructSize)
-          (then (i32.store offset=4 (local.get $sw) (local.get $uStructSize))))
-        (i32.store offset=8  (local.get $sw) (local.get $dxButton))
-        (i32.store offset=12 (local.get $sw) (local.get $dyButton))
-        (i32.store offset=24 (local.get $sw) (local.get $arg2))
-        ;; Populate button records directly from lpButtons, same TBBUTTON
-        ;; parse as TB_ADDBUTTONS (default stride 20 when uStructSize is 0).
-        (if (i32.and (i32.ne (local.get $lpButtons) (i32.const 0))
-                     (i32.ne (local.get $numButtons) (i32.const 0)))
-          (then
-            (local.set $stride (i32.load offset=4 (local.get $sw)))
-            (if (i32.eqz (local.get $stride)) (then (local.set $stride (i32.const 20))))
-            (local.set $btns_w (call $g2w (i32.load offset=16 (local.get $sw))))
-            (local.set $n (i32.const 0))
-            (local.set $i (i32.const 0))
-            (block $ctb_done (loop $ctb
-              (br_if $ctb_done (i32.ge_u (local.get $i) (local.get $numButtons)))
-              (br_if $ctb_done (i32.ge_u (local.get $n) (i32.const 16)))
-              (local.set $item_w (call $g2w
-                (i32.add (local.get $lpButtons) (i32.mul (local.get $i) (local.get $stride)))))
-              (local.set $dst (i32.add (local.get $btns_w) (i32.mul (local.get $n) (i32.const 8))))
-              (i32.store        (local.get $dst) (i32.load (local.get $item_w)))
-              (i32.store offset=4 (local.get $dst) (i32.load offset=4 (local.get $item_w)))
-              (local.set $n (i32.add (local.get $n) (i32.const 1)))
-              (local.set $i (i32.add (local.get $i) (i32.const 1)))
-              (br $ctb)))
-            (i32.store (local.get $sw) (local.get $n))))
-        (call $paint_flag_set (local.get $hwnd))))
+    (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 56)))  ;; stdcall, 13 args
   )
 
@@ -9912,31 +9399,14 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 923: WSAStartup(wVersionRequested, lpWSAData) — 2 args stdcall.
-  ;; Negotiate the requested version: MFC's AfxSocketInit (Comic Chat, etc.)
-  ;; asks for MAKEWORD(1,1) and REJECTS anything whose LOBYTE/HIBYTE aren't
-  ;; exactly 1.1 — returning 2.2 unconditionally made "Windows sockets
-  ;; initialization failed." Always advertise wHighVersion=2.2; fill
-  ;; iMaxSockets/iMaxUdpDg so picky 1.1 clients don't see zeros.
+  ;; 923: WSAStartup(wVersionRequested, lpWSAData) — 2 args stdcall
+  ;; Fill WSADATA struct with version 2.2, return 0 (success)
   (func $handle_WSAStartup (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $ver i32) (local $maj i32)
-    (if (i32.eqz (local.get $arg1))
-      (then
-        (global.set $eax (i32.const 10014)) ;; WSAEFAULT
-        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
-        (return)))
+    (local $wa i32)
     (local.set $wa (call $g2w (local.get $arg1)))
-    (local.set $maj (i32.and (local.get $arg0) (i32.const 0xff)))
-    ;; major<=1 → 1.1; otherwise 2.2 (we support both)
-    (local.set $ver
-      (select (i32.const 0x0101) (i32.const 0x0202)
-        (i32.le_u (local.get $maj) (i32.const 1))))
-    (i32.store16 (local.get $wa) (local.get $ver))                          ;; wVersion
-    (i32.store16 (i32.add (local.get $wa) (i32.const 2)) (i32.const 0x0202)) ;; wHighVersion
-    ;; szDescription[257] @4, szSystemStatus[129] @261 — leave zeroed
-    ;; iMaxSockets @390, iMaxUdpDg @392 (WinSock 1.1 layout)
-    (i32.store16 (i32.add (local.get $wa) (i32.const 390)) (i32.const 0xffff))
-    (i32.store16 (i32.add (local.get $wa) (i32.const 392)) (i32.const 0xffff))
+    ;; WSADATA: wVersion(2), wHighVersion(2), rest is description strings + status
+    (i32.store16 (local.get $wa) (i32.const 0x0202))         ;; wVersion = 2.2
+    (i32.store16 (i32.add (local.get $wa) (i32.const 2)) (i32.const 0x0202)) ;; wHighVersion = 2.2
     (global.set $eax (i32.const 0))  ;; success
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
@@ -10052,14 +9522,14 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
-  ;; 953: PrintDlgA(lppd) — soft-cancel (return FALSE). The placeholder
-  ;; "Not implemented" stub dialog used to pop during Comic Chat bring-up
-  ;; (MFC DoPreparePrinting / accidental print path) and looked like a
-  ;; startup error over the just-adopted frame. Real Print UI is still TODO;
-  ;; FALSE = user cancelled, which every MFC print path already handles.
+  ;; 953: PrintDlgA(lppd) — show placeholder modal dialog
   (func $handle_PrintDlgA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+    (local $dlg i32) (local $owner i32)
+    (local.set $dlg (global.get $next_hwnd))
+    (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
+    (local.set $owner (call $gl32 (i32.add (local.get $arg0) (i32.const 4))))
+    (call $create_stub_dialog (local.get $dlg) (local.get $owner) (i32.const 0x24C))   ;; "Print"
+    (call $modal_begin (local.get $dlg) (i32.const 8)))
 
   ;; 954: CoFreeUnusedLibraries() — no args, no-op
   (func $handle_CoFreeUnusedLibraries (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -10270,13 +9740,6 @@
 
   ;; GetWindowTextLengthA(hwnd) → length in chars (no NUL).
   (func $handle_GetWindowTextLengthA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (call $ctrl_table_get_class (local.get $arg0))
-      (then
-        (global.set $eax (call $wnd_send_message (local.get $arg0)
-          (i32.const 0x000E)            ;; WM_GETTEXTLENGTH
-          (i32.const 0) (i32.const 0)))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-        (return)))
     (global.set $eax (call $host_get_window_text_length (local.get $arg0)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))  ;; ret + 1 arg
   )

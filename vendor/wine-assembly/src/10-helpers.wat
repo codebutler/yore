@@ -39,14 +39,9 @@
       (then (i32.add (local.get $addr) (global.get $fs_base)))
       (else (local.get $addr))))
 
-  ;; Cap at 4096 — a missing NUL in an IAT name (or guest string) used to
-  ;; spin forever inside API dispatch, which runs outside the x86 step
-  ;; counter so $wnd_send_message never yielded (Comic Chat OnDraw wedge
-  ;; after RealizePalette with zero paint-chunks).
   (func $strlen (param $ptr i32) (result i32)
     (local $i i32)
     (block $d (loop $l
-      (br_if $d (i32.ge_u (local.get $i) (i32.const 4096)))
       (br_if $d (i32.eqz (i32.load8_u (i32.add (local.get $ptr) (local.get $i)))))
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $l)))
     (local.get $i))
@@ -57,7 +52,6 @@
   (func $strlen_w (param $ptr i32) (result i32)
     (local $i i32)
     (block $d (loop $l
-      (br_if $d (i32.ge_u (local.get $i) (i32.const 4096)))
       (br_if $d (i32.eqz (i32.load16_u (i32.add (local.get $ptr) (i32.mul (local.get $i) (i32.const 2))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $l)))
     (local.get $i))
@@ -1872,12 +1866,6 @@
     (local $slot i32)
     (if (i32.ge_u (global.get $post_queue_count) (i32.const 64))
       (then (return (i32.const 0))))
-    ;; Debug post trace (see $send_trace) — 0xE2170F02 + hwnd + msg.
-    (if (global.get $send_trace)
-      (then
-        (call $host_log_i32 (i32.const 0xE2170F02))
-        (call $host_log_i32 (local.get $hwnd))
-        (call $host_log_i32 (local.get $msg))))
     (local.set $slot (i32.add (i32.const 0x400)
       (i32.mul (global.get $post_queue_count) (i32.const 16))))
     (i32.store          (local.get $slot) (local.get $hwnd))
@@ -1886,12 +1874,6 @@
     (i32.store offset=12 (local.get $slot) (local.get $lParam))
     (global.set $post_queue_count (i32.add (global.get $post_queue_count) (i32.const 1)))
     (i32.const 1))
-
-  ;; Nested child CreateWindow CREATESTRUCT stack at WASM 0xA00.
-  ;; 8 slots × 64 bytes. Layout per slot:
-  ;;   +0  CREATESTRUCT (48)  +48 CBT_CREATEWND (8)  +56 hwnd  +60 ret
-  (func $child_cs_slot (param $depth i32) (result i32)
-    (i32.add (i32.const 0xA00) (i32.mul (local.get $depth) (i32.const 64))))
 
   ;; Skip a DLGTEMPLATE variable-length field (OrdOrString):
   ;;   0x0000 → null (skip 2 bytes)

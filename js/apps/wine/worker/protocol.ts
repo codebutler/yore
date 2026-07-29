@@ -108,20 +108,6 @@ export interface BootMessage {
   /** The dropdown-menu float surface (transferred). */
   dropdownCanvas: OffscreenCanvas;
   verbose?: boolean;
-  /** Periodic guest window-tree dump (settings.ts wineTreeDebug). */
-  treeDebug?: boolean;
-  /** Narrate winsock traffic (settings.ts wineSockDebug). A dedicated Worker
-   *  has no `localStorage` (only Window does), so this — like cursorDebug/
-   *  treeDebug/verbose above — MUST ride the boot message; a direct
-   *  `globalThis.localStorage` read inside worker/guest-main.ts silently
-   *  always misses and falls back to its default (bit the Comic Chat
-   *  comicFakeJoin flag below the same way — see its comment). */
-  sockDebug?: boolean;
-  /** Comic Chat: inject a synthetic JOIN/353/366 handshake + cooked SAY
-   *  instead of waiting for the guest's own real IRC JOIN (settings.ts
-   *  wineComicFakeJoin). Defaults true when absent. Same
-   *  worker-has-no-localStorage rule as sockDebug above. */
-  comicFakeJoin?: boolean;
 }
 
 /** Reply to view-open: the pc window's canvas, control transferred. */
@@ -412,14 +398,6 @@ export interface ExitedMessage {
   sawWindow: boolean;
 }
 
-/** OffscreenCanvas PNG dump (blank-present debug; gated in guest-main). */
-export interface DebugFrameMessage {
-  type: "debug-frame";
-  hwnd: number;
-  /** PNG bytes of the transferred view OffscreenCanvas. */
-  png: Uint8Array;
-}
-
 /** Boot failed before the program could run. */
 export interface FatalMessage {
   type: "fatal";
@@ -485,13 +463,6 @@ export interface SockConnectAsyncMessage {
   port: number;
 }
 
-/** Push bytes into a live socket's recv buffer (Comic Chat HostBot smoke). */
-export interface SockInjectRxMessage {
-  type: "sock-inject-rx";
-  fd: number;
-  bytes: Uint8Array;
-}
-
 export type WorkerToMain =
   | StatusMessage
   | CompiledMessage
@@ -511,7 +482,6 @@ export type WorkerToMain =
   | StorageSetMessage
   | OpenUrlMessage
   | ExitedMessage
-  | DebugFrameMessage
   | FatalMessage
   | UnimplementedMessage
   | ShutdownDoneMessage
@@ -520,5 +490,4 @@ export type WorkerToMain =
   | AudioDecodeMessage
   | PickFileMessage
   | FileDownloadMessage
-  | SockConnectAsyncMessage
-  | SockInjectRxMessage;
+  | SockConnectAsyncMessage;

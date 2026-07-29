@@ -2709,19 +2709,6 @@
       "label": "js/buzz/proxy/irc",
       "modules": [
         {
-          "path": "js/buzz/proxy/irc/channels.ts",
-          "title": "channels",
-          "blurb": "in-process IRC channel membership for the Buzz IRC facade.",
-          "exports": [
-            "ircChannelJoin",
-            "ircChannelPart",
-            "ircChannelNicks",
-            "ircChannelPrivmsg",
-            "ircChannelAnnounceJoin",
-            "resetIrcChannelsForTests"
-          ]
-        },
-        {
           "path": "js/buzz/proxy/irc/framing.ts",
           "title": "framing",
           "blurb": "IRC line codec over byte streams.",

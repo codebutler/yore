@@ -29,8 +29,6 @@
           (then
             (global.set $createwnd_implicit_show (i32.const 0))
             (global.set $show_window_activated (i32.const 1))
-            (if (i32.eqz (global.get $user_close_requested))
-              (then (global.set $quit_flag (i32.const 0))))
             ;; Push WndProc args: hwnd, WM_ACTIVATEAPP(0x001C), TRUE, 0
             (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
             (call $gs32 (global.get $esp) (i32.const 0))                ;; lParam
@@ -189,164 +187,38 @@
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0026))
       (then
         ;; Clear pending_child_create — WM_CREATE is now delivered synchronously.
+        ;; (pending_child_size is kept; it flows through the message loop.)
         (global.set $pending_child_create (i32.const 0))
-        ;; Top of nest stack (depth was incremented at CreateWindow)
-        (local.set $arg4 (i32.sub (global.get $child_cbt_depth) (i32.const 1)))
-        (if (i32.lt_s (local.get $arg4) (i32.const 0))
-          (then (local.set $arg4 (i32.const 0))))
-        (local.set $arg0 (call $child_cs_slot (local.get $arg4))) ;; bookkeeping slot
-        (local.set $arg1 (i32.load (local.get $arg0))) ;; guest CREATESTRUCT VA
-        (local.set $arg2 (i32.load offset=56 (local.get $arg0))) ;; hwnd
-        (local.set $arg3 (i32.load offset=60 (local.get $arg0))) ;; ret
-        (if (i32.eqz (local.get $arg2))
-          (then (local.set $arg2 (global.get $child_cbt_saved_hwnd))))
-        (if (i32.eqz (local.get $arg3))
-          (then (local.set $arg3 (global.get $child_cbt_saved_ret))))
-        (if (i32.eqz (local.get $arg1))
-          (then (local.set $arg1 (i32.add (global.get $image_base) (i32.const 0x100)))))
-        ;; Push saved_hwnd + saved_ret for CACA0027
+        ;; Push saved_hwnd + saved_ret on stack for CACA0027 to pop
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-        (call $gs32 (global.get $esp) (local.get $arg2))
+        (call $gs32 (global.get $esp) (global.get $child_cbt_saved_hwnd))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-        (call $gs32 (global.get $esp) (local.get $arg3))
-        ;; Push WndProc args: hwnd, WM_CREATE, 0, &CREATESTRUCT (nested slot)
+        (call $gs32 (global.get $esp) (global.get $child_cbt_saved_ret))
+        ;; Push WndProc args: hwnd, WM_CREATE, 0, &CREATESTRUCT
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-        (call $gs32 (global.get $esp) (local.get $arg1))
+        (call $gs32 (global.get $esp) (i32.add (global.get $image_base) (i32.const 0x100)))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
         (call $gs32 (global.get $esp) (i32.const 0))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
         (call $gs32 (global.get $esp) (i32.const 0x0001))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-        (call $gs32 (global.get $esp) (local.get $arg2))
+        (call $gs32 (global.get $esp) (global.get $child_cbt_saved_hwnd))
+        ;; Push CACA0027 return thunk
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
         (call $gs32 (global.get $esp) (global.get $child_create_ret_thunk))
-        (global.set $eip (call $wnd_table_get (local.get $arg2)))
+        ;; Jump to the child's (possibly-subclassed) wndproc
+        (global.set $eip (call $wnd_table_get (global.get $child_cbt_saved_hwnd)))
         (if (i32.eqz (global.get $eip))
           (then (global.set $eip (global.get $wndproc_addr))))
         (global.set $steps (i32.const 0))
         (return)))
 
-    ;; CACA0027: child WM_CREATE returned → pop nest depth + saved state
+    ;; CACA0027: child WM_CREATE returned → pop saved state, hand hwnd back
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0027))
       (then
-        (if (i32.gt_u (global.get $child_cbt_depth) (i32.const 0))
-          (then (global.set $child_cbt_depth
-                  (i32.sub (global.get $child_cbt_depth) (i32.const 1)))))
         (global.set $eip (call $gl32 (global.get $esp)))
         (global.set $eax (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
         (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
-        (return)))
-
-    ;; CACA0029: soft-ignored ExitProcess park — drain the post queue (WM_SIZE
-    ;; from MoveWindow/SetWindowPos so Comic Chat splitters RecalcLayout),
-    ;; then guest WM_PAINT (no AfxWinMain pump), honor WM_CLOSE on main, yield.
-    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0029))
-      (then
-        ;; Re-entering the same thunk: opt out of $run's auto-pop so we don't
-        ;; splice [esp] over the park EIP each idle tick.
-        (global.set $handler_set_eip (i32.const 1))
-        (if (global.get $user_close_requested)
-          (then
-            (call $host_exit (i32.const 0))
-            (global.set $eip (i32.const 0))
-            (global.set $steps (i32.const 0))
-            (return)))
-        ;; A modal DialogBoxParamA owns the guest — hand control to its pump
-        ;; (soft-hold WM_LOGINDLG → DoModal). Also when dlg_ended is set:
-        ;; EndDialog from a nested send_message only flags completion;
-        ;; CACA0004 must run to tear down and return to dlg_ret_addr.
-        (if (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
-          (then
-            (global.set $eip (global.get $dlg_loop_thunk))
-            (global.set $steps (i32.const 0))
-            (return)))
-        ;; Drain one posted message per park tick (hwnd/msg/wParam/lParam).
-        ;; WM_CLOSE on main → real exit; everything else → sync dispatch.
-        (if (i32.gt_u (global.get $post_queue_count) (i32.const 0))
-          (then
-            (local.set $arg2 (call $post_queue_dequeue)) ;; hwnd
-            (local.set $arg3 (call $post_queue_dequeue)) ;; msg
-            (local.set $arg0 (call $post_queue_dequeue)) ;; wParam
-            (local.set $arg1 (call $post_queue_dequeue)) ;; lParam
-            (if (i32.and
-                  (i32.eq (local.get $arg2) (global.get $main_hwnd))
-                  (i32.eq (local.get $arg3) (i32.const 0x0010)))
-              (then
-                (global.set $user_close_requested (i32.const 1))
-                (global.set $quit_flag (i32.const 1))
-                (call $wnd_destroy_recursive (global.get $main_hwnd))
-                (call $host_exit (i32.const 0))
-                (global.set $eip (i32.const 0))
-                (global.set $steps (i32.const 0))
-                (return)))
-            ;; Trace posted WM_COMMAND under soft-hold (Comic Chat Connect OK).
-            (if (i32.eq (local.get $arg3) (i32.const 0x0111))
-              (then
-                (call $host_log_i32 (i32.const 0xE2170111))
-                (call $host_log_i32 (local.get $arg2))
-                (call $host_log_i32 (local.get $arg0))))
-            (drop (call $wnd_send_message
-                    (local.get $arg2) (local.get $arg3)
-                    (local.get $arg0) (local.get $arg1)))
-            ;; WM_LOGINDLG may have started DialogBoxParamA — leave its EIP.
-            (if (i32.and
-                  (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
-                  (i32.eqz (global.get $dlg_ended)))
-              (then
-                (global.set $steps (i32.const 0))
-                (return)))
-            ;; MFC DoModal (CreateDialog + RunModalLoop): nested send left EIP
-            ;; in the guest modal pump — do NOT re-park on CACA0029.
-            (if (i32.and
-                  (i32.ne (global.get $eip) (i32.const 0))
-                  (i32.ne (global.get $eip) (global.get $exit_park_thunk)))
-              (then
-                (call $host_log_i32 (i32.const 0xE2170117))
-                (call $host_log_i32 (global.get $eip))
-                (global.set $steps (i32.const 0))
-                (return)))
-            ;; Re-enter park immediately to keep draining without a full yield
-            ;; when the queue is still busy (splitter size cascades).
-            (global.set $eip (global.get $exit_park_thunk))
-            (global.set $steps (i32.const 0))
-            (return)))
-        ;; Queue empty — drain native control paints, then one guest WM_PAINT.
-        (drop (call $paint_drain_native_control_paints))
-        (local.set $arg2 (call $paint_select_next_dirty))
-        (if (local.get $arg2)
-          (then
-            ;; Trace which window the park drain repaints (cb.wine.treeDebug
-            ;; reads these as [wine-asm] 0xE2170F00 + hwnd pairs) — a park that
-            ;; never goes idle is always "this hwnd re-dirties itself".
-            (if (global.get $send_trace)
-              (then
-                (call $host_log_i32 (i32.const 0xE2170F00))
-                (call $host_log_i32 (local.get $arg2))))
-            (call $paint_flag_clear_hwnd (local.get $arg2))
-            (if (i32.eq (local.get $arg2) (global.get $main_hwnd))
-              (then (global.set $paint_pending (i32.const 0))))
-            (drop (call $paint_seed_child_paints (local.get $arg2)))
-            (if (i32.ne (local.get $arg2) (global.get $main_hwnd))
-              (then
-                (drop (call $update_validate_rect (local.get $arg2)
-                        (i32.const 0) (i32.const 0)
-                        (i32.const 32767) (i32.const 32767)))))
-            (drop (call $wnd_send_message
-                    (local.get $arg2) (i32.const 0x000F)
-                    (i32.const 0) (i32.const 0)))
-            (if (i32.and
-                  (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
-                  (i32.eqz (global.get $dlg_ended)))
-              (then
-                (global.set $steps (i32.const 0))
-                (return)))
-            (global.set $eip (global.get $exit_park_thunk))
-            (global.set $steps (i32.const 0))
-            (return)))
-        (global.set $yield_flag (i32.const 1))
-        (global.set $sleep_yielded (i32.const 1))
-        (global.set $eip (global.get $exit_park_thunk))
-        (global.set $steps (i32.const 0))
         (return)))
 
     ;; CACA0028: dialog CBT hook returned → dispatch WM_INITDIALOG or
@@ -440,29 +312,12 @@
         ;; If EndDialog was called, destroy dialog and return result
         (if (global.get $dlg_ended)
           (then
-            ;; Real Win32's ::DialogBoxParamA fully tears the dialog down
-            ;; before returning: WM_DESTROY to the dialog itself (children
-            ;; still alive), then each child gets destroyed, then WM_NCDESTROY
-            ;; to the dialog. MFC's AfxWndProc hook for WM_NCDESTROY is what
-            ;; detaches the CWnd from the guest's OWN permanent HWND map
-            ;; (afxMapHWND) — skipping it left every later
-            ;; CWnd::DestroyWindow() call on ANY window find this dialog's
-            ;; hwnd still "attached", tripping wincore.cpp's
-            ;; "ASSERT(pMap->LookupPermanent(hWndOrig)==NULL) // Should have
-            ;; been detached by OnNcDestroy" — the dominant assert loop
-            ;; blocking Comic Chat's real IRC JOIN (gap G1: SwitchToRoom's
-            ;; EndDialog(id 1038 Go To) → DoModal-return VERIFY(DestroyWindow())
-            ;; hit this every time). PostQuitMessage is a soft no-op
-            ;; ($handle_PostQuitMessage never sets quit_flag), so the old
-            ;; "app shutdown" worry that justified skipping WM_DESTROY here no
-            ;; longer applies — see cb.wine.treeDebug's [wine-assert-ring].
+            ;; Destroy WAT-managed child controls (sends WM_DESTROY to each)
+            ;; but not the dialog itself — its x86 dlg_proc would interpret
+            ;; WM_DESTROY as app shutdown and call PostQuitMessage.
             ;; Use $dlg_pump_hwnd: $dlg_hwnd may have been clobbered by a
             ;; nested modeless CreateDialogParamA inside the modal's dlgproc.
-            (drop (call $wnd_send_message (global.get $dlg_pump_hwnd)
-                    (i32.const 0x0002) (i32.const 0) (i32.const 0))) ;; WM_DESTROY
             (call $wnd_destroy_children (global.get $dlg_pump_hwnd))
-            (drop (call $wnd_send_message (global.get $dlg_pump_hwnd)
-                    (i32.const 0x0082) (i32.const 0) (i32.const 0))) ;; WM_NCDESTROY
             (call $wnd_table_remove (global.get $dlg_pump_hwnd))
             (call $host_destroy_window (global.get $dlg_pump_hwnd))
             (global.set $eax (global.get $dlg_result))
@@ -771,32 +626,12 @@
         (call $restore_caller_regs)
         (return)))
 
-    ;; OLE IStorage COM method (marker 0xCACA0030). thunk+4 = method index
-    ;; (0=QI … 17=Stat). Used by Comic Chat's compound-file OnNewDocument.
-    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0030))
-      (then
-        (call $host_log_i32 (i32.or (i32.const 0x57C00000) (local.get $api_id)))
-        (call $handle_istorage_method (local.get $api_id))
-        (call $host_log_api_exit)
-        (return)))
-
     ;; Unresolved ordinal import from a system DLL (marker "ORD\0")
     ;; — $api_id holds the actual ordinal. Format "KERNEL32.#NNNNN" into
     ;; the scratch buffer at 0x2DA and crash with that name so the user
     ;; sees exactly which ordinal needs implementing.
     (if (i32.eq (local.get $name_rva) (i32.const 0x4F524400))
       (then
-        ;; Last-chance WSOCK32 soft-stubs when dll-loader left an ORD marker
-        ;; (pre-resolve / unknown). api_id holds the ordinal.
-        (call $host_log_i32 (i32.const 0xE2170118)) ;; ORD-unresolved ordinal follows
-        (call $host_log_i32 (local.get $api_id))
-        (local.set $arg1 (call $winsock_soft_hash_for_ordinal (local.get $api_id)))
-        (if (local.get $arg1)
-          (then
-            (if (call $winsock_soft_stub (local.get $arg1))
-              (then
-                (call $host_log_api_exit)
-                (return)))))
         ;; Write 5 decimal digits of $api_id into buffer at WASM 0x2DA..0x2DE
         (local.set $arg0 (local.get $api_id))
         (i32.store8 (i32.const 0x2DE) (i32.add (i32.const 0x30) (i32.rem_u (local.get $arg0) (i32.const 10))))
@@ -830,33 +665,6 @@
       (else
         (local.set $name_ptr (i32.add (global.get $GUEST_BASE) (i32.add (local.get $name_rva) (i32.const 2))))
         (call $host_log (local.get $name_ptr) (call $strlen (local.get $name_ptr)))))
-
-    ;; Soft-stub IAT ordinals: Comic Chat imports WSOCK32 by ordinal, so
-    ;; thunk+0 is 0x80000000|ord and name_ptr is the "<ord>" placeholder —
-    ;; $handle_fallback can't hash a real API name. Prefer ordinal→hash soft
-    ;; stubs whenever the thunk is ordinal-tagged (not only api_id=0xFFFF), so
-    ;; a bad/stale api_id cannot fall through as UNIMPLEMENTED <ord>.
-    (if (i32.and (local.get $name_rva) (i32.const 0x80000000))
-      (then
-        (local.set $arg0 (i32.and (local.get $name_rva) (i32.const 0xFFFF)))
-        (call $host_log_i32 (i32.const 0xE2170119)) ;; high-bit ordinal
-        (call $host_log_i32 (local.get $arg0))
-        (call $host_log_i32 (local.get $api_id))
-        (local.set $arg1 (call $winsock_soft_hash_for_ordinal (local.get $arg0)))
-        (if (local.get $arg1)
-          (then
-            (call $host_log_i32 (i32.const 0xE217011C)) ;; soft-stub arm
-            (if (call $winsock_soft_stub (local.get $arg1))
-              (then
-                (call $host_log_i32 (i32.const 0xE217011D)) ;; soft-stub ok
-                (call $host_log_api_exit)
-                (return)))
-            ;; Known soft ordinal but stub returned 0 — SOCKET_ERROR, 4-arg clean.
-            (call $host_log_i32 (i32.const 0xE217011A))
-            (global.set $eax (i32.const -1))
-            (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
-            (call $host_log_api_exit)
-            (return)))))
 
     ;; Load args from guest stack
     (local.set $arg0 (call $gl32 (i32.add (global.get $esp) (i32.const 4))))

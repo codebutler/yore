@@ -125,9 +125,9 @@
   (import "host" "create_font" (func $host_create_font (param i32 i32 i32 i32) (result i32)))
   ;; create_font(height, weight, italic, facePtr) → handle
   (import "host" "measure_text" (func $host_measure_text (param i32 i32 i32) (result i32)))
-  ;; measure_text(hdc, textPtr, nCount) → width in DC logical units (twips under MM_TWIPS)
+  ;; measure_text(hdc, textPtr, nCount) → pixel width
   (import "host" "get_text_metrics" (func $host_get_text_metrics (param i32) (result i32)))
-  ;; get_text_metrics(hdc) → (height | (aveCharWidth << 16)) in DC logical units
+  ;; get_text_metrics(hdc) → (height | (aveCharWidth << 16))
   ;; GDI host imports
   (import "host" "gdi_create_pen" (func $host_gdi_create_pen (param i32 i32 i32) (result i32)))
   (import "host" "gdi_create_solid_brush" (func $host_gdi_create_solid_brush (param i32) (result i32)))
@@ -190,13 +190,6 @@
   ;; gdi_get_current_object(hdc, objectType) → handle
   (import "host" "gdi_arc" (func $host_gdi_arc (param i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_arc(hdc, left, top, right, bottom, xStart, yStart, xEnd, yEnd)
-  (import "host" "gdi_poly_bezier_to" (func $host_gdi_poly_bezier_to (param i32 i32 i32) (result i32)))
-  ;; gdi_poly_bezier_to(hdc, pointsWaPtr, cCount) — cCount = 3n, chains from
-  ;; the DC's current position (balloon.cpp's DrawArc2 arc-as-Bezier-fan path)
-  (import "host" "gdi_poly_bezier" (func $host_gdi_poly_bezier (param i32 i32 i32) (result i32)))
-  ;; gdi_poly_bezier(hdc, pointsWaPtr, cCount) — cCount = 1+3n, point[0] is start
-  (import "host" "gdi_polyline_to" (func $host_gdi_polyline_to (param i32 i32 i32) (result i32)))
-  ;; gdi_polyline_to(hdc, pointsWaPtr, cCount) — chains from current position
   (import "host" "gdi_bitblt" (func $host_gdi_bitblt (param i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_bitblt(dstDC, dx, dy, w, h, srcDC, sx, sy, rop)
 
@@ -227,17 +220,6 @@
   (import "host" "gdi_set_window_org" (func $host_gdi_set_window_org (param i32 i32 i32) (result i32)))
   (import "host" "gdi_get_window_org_x" (func $host_gdi_get_window_org_x (param i32) (result i32)))
   (import "host" "gdi_get_window_org_y" (func $host_gdi_get_window_org_y (param i32) (result i32)))
-  ;; Map mode / extents / LP↔DP — Comic Chat PageView paints in MM_TWIPS.
-  (import "host" "gdi_set_map_mode" (func $host_gdi_set_map_mode (param i32 i32) (result i32)))
-  (import "host" "gdi_get_map_mode" (func $host_gdi_get_map_mode (param i32) (result i32)))
-  (import "host" "gdi_set_window_ext" (func $host_gdi_set_window_ext (param i32 i32 i32) (result i32)))
-  (import "host" "gdi_set_viewport_ext" (func $host_gdi_set_viewport_ext (param i32 i32 i32) (result i32)))
-  (import "host" "gdi_get_window_ext_x" (func $host_gdi_get_window_ext_x (param i32) (result i32)))
-  (import "host" "gdi_get_window_ext_y" (func $host_gdi_get_window_ext_y (param i32) (result i32)))
-  (import "host" "gdi_get_viewport_ext_x" (func $host_gdi_get_viewport_ext_x (param i32) (result i32)))
-  (import "host" "gdi_get_viewport_ext_y" (func $host_gdi_get_viewport_ext_y (param i32) (result i32)))
-  (import "host" "gdi_lp_to_dp" (func $host_gdi_lp_to_dp (param i32 i32 i32) (result i32)))
-  (import "host" "gdi_dp_to_lp" (func $host_gdi_dp_to_lp (param i32 i32 i32) (result i32)))
   (import "host" "gdi_text_out" (func $host_gdi_text_out (param i32 i32 i32 i32 i32 i32) (result i32)))
   ;; gdi_text_out(hdc, x, y, textWasmAddr, nCount, isWide) → 1
   ;; When isWide=1 the buffer is UTF-16 LE (nCount = wchar count); otherwise ANSI bytes.
@@ -897,10 +879,6 @@
   (global $dialog_cbt_ret_thunk (mut i32) (i32.const 0)) ;; Dialog CBT hook → WM_INITDIALOG/return (CACA0028)
   (global $child_cbt_saved_hwnd (mut i32) (i32.const 0))
   (global $child_cbt_saved_ret  (mut i32) (i32.const 0))
-  ;; Nest depth for child CreateWindowEx CBT/WM_CREATE. CREATESTRUCT lives in a
-  ;; per-depth WASM slot (see $child_cs_slot) so nested MFC CreateView doesn't
-  ;; smash the outer CCreateContext* (Comic Chat splitters).
-  (global $child_cbt_depth (mut i32) (i32.const 0))
   (global $dialog_cbt_saved_hwnd (mut i32) (i32.const 0))
   (global $dialog_cbt_saved_ret  (mut i32) (i32.const 0))
   (global $dialog_cbt_saved_proc (mut i32) (i32.const 0))
@@ -919,17 +897,6 @@
   ;; — they probe display state immediately after CreateWindowEx and expect WM_SIZE
   ;; to have populated client-rect globals before they look at them.
   (global $createwnd_implicit_show (mut i32) (i32.const 0))
-  ;; Armed by DefWindowProc(WM_CLOSE) on main_hwnd (titlebar × / File→Exit).
-  ;; DestroyWindow(main) after ShowWindow is ignored unless this is set — Comic
-  ;; Chat's MFC frame tears itself down when splitter CreateView fails, which
-  ;; raced the first paint (PostQuitMessage is already a soft no-op).
-  (global $user_close_requested (mut i32) (i32.const 0))
-  ;; CACA0029: idle park after a soft-ignored ExitProcess (see handle_ExitProcess).
-  (global $exit_park_thunk (mut i32) (i32.const 0))
-  ;; Debug: when set (export "set_send_trace", armed by cb.wine.treeDebug),
-  ;; $wnd_send_message logs 0xE2170F01 + hwnd + msg so the host can tally who
-  ;; keeps re-entering the guest. Off by default — three host calls per send.
-  (global $send_trace (mut i32) (i32.const 0))
   (global $focus_hwnd (mut i32) (i32.const 0))
   ;; Most-recent EDIT control (class 2) to hold the keyboard focus. Menu
   ;; commands (Edit▸Cut/Copy/Paste/Delete/Select All) and the popup enable-state
@@ -999,13 +966,6 @@
   (global $capture_hwnd (mut i32) (i32.const 0))      ;; hwnd that has mouse capture (SetCapture/ReleaseCapture)
   (global $cursor_count (mut i32) (i32.const 0))      ;; ShowCursor display count (>=0 = visible)
   (global $current_cursor (mut i32) (i32.const 0x67F00)) ;; HCURSOR last set by SetCursor (default IDC_ARROW)
-  ;; GDI mapping mirrors (synced from host per-DC state for Get*ExtEx).
-  ;; Real LP→DP lives in host-imports.js; Comic Chat PageView uses MM_TWIPS.
-  (global $gdi_map_mode (mut i32) (i32.const 1))       ;; MM_TEXT
-  (global $gdi_window_ext_x (mut i32) (i32.const 1))
-  (global $gdi_window_ext_y (mut i32) (i32.const 1))
-  (global $gdi_viewport_ext_x (mut i32) (i32.const 1))
-  (global $gdi_viewport_ext_y (mut i32) (i32.const 1))
   (global $win_ini_name_ptr i32 (i32.const 0x100))   ;; WASM ptr to "win.ini\0" string constant
   (global $main_hwnd    (mut i32) (i32.const 0))    ;; Main window handle
   (global $next_hwnd    (mut i32) (i32.const 0x10001)) ;; HWND allocator

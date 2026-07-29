@@ -20,6 +20,7 @@ import { animDuration } from "../anim-speed.ts";
 import {
   compileProgram,
   createStage,
+  releaseStage,
   type EffectStage,
   sizeStage,
   textureFromCanvas,
@@ -354,7 +355,7 @@ function tick(now: number) {
   if (_runs.length > 0) {
     _raf = requestAnimationFrame(tick);
   } else {
-    st.canvas.style.display = "none";
+    releaseStage(st);
   }
 }
 

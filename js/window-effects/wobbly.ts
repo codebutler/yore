@@ -27,6 +27,7 @@ import { frameScreenRectFromStyle } from "../window-frame.ts";
 import {
   compileProgram,
   createStage,
+  releaseStage,
   type EffectStage,
   sizeStage,
   textureFromCanvas,
@@ -278,8 +279,8 @@ function finish(run: WobbleRun, restore = true) {
   run.raf = 0;
   const st = _stage;
   if (st) {
-    st.canvas.style.display = "none";
     st.gl.deleteTexture(run.tex);
+    releaseStage(st);
   }
   if (restore) setWindowHostSkipped(run.win, false);
   if (_run === run) _run = null;

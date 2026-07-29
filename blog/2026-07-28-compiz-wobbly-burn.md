@@ -467,6 +467,41 @@ minimizes, restores and closes cleanly, with three warnings and zero errors;
 killing the context mid-session with `WEBGL_lose_context` rebuilds on the
 next minimize.
 
+## Half a gigabyte behind `display: none`
+
+Last report of the session, and the vaguest: *"when i load this, i see it, then
+flashes to a crash view, then back, but very slow"* — not our BSOD, the
+browser's own.
+
+I can't reproduce a GPU crash in a sandbox that renders through SwiftShader,
+so instead of guessing I went looking for anything expensive enough to
+plausibly kill a GPU process. The effects hide their overlay when they finish
+— `canvas.style.display = "none"` — which does nothing about the drawing
+buffer. Each stage is fullscreen at device resolution: `viewport × dpr × 4`
+bytes, ~30 MB on a Retina laptop, ~120 MB once genie, cube, wobbly and burn
+have each run once. All of it pinned for the rest of the session, invisible,
+for effects that are idle.
+
+Measured at `--force-device-scale-factor=2`: 36 MB of retained stage buffers
+after one minimize + one drag + one close, on a 1400×813 window. Scale that to
+a real screen and the number gets uncomfortable. `releaseStage` now resizes
+each finished stage to 1×1, which frees the buffer while keeping the context,
+program and buffers warm — the next run's `sizeStage` reallocates, exactly as
+the first run already did. Same measurement after: 0.
+
+While in there, the other half of a GPU crash: a 2D canvas isn't immune to one
+either. Chrome fires `contextlost` on the canvas and hands back a blank
+backing store on `contextrestored` — and nothing in pc would ask a window host
+to repaint, because a window with static content invalidates nothing. So the
+desktop would come back from a crash with blank windows. Both events are now
+handled and logged, which also means a user who sees the browser's crash view
+can tell us whether the page rode through one.
+
+Whether that's what Eric hit, I genuinely don't know yet. But "our idle
+effects hold 120 MB of GPU memory" is worth fixing on its own, and a report I
+can't reproduce is exactly when it pays to go looking for the things that are
+indefensible regardless.
+
 ## Lessons
 
 - **When an effect's output looks wrong, render it against a known input.**
@@ -532,6 +567,12 @@ next minimize.
   line explained a "broken" effect that was working perfectly, and the fix
   (scale the physics clock by the anim-speed factor) turned into the feature
   that made every screenshot in this post possible.
+- **A report you can't reproduce is still a reason to go looking.** No repro
+  for the browser crash, but the hunt found idle effects pinning ~120 MB of
+  GPU memory and a canvas-context-loss path with no recovery. Fix what's
+  indefensible on its own terms; don't wait for proof that it's *the* bug.
+- **Hiding is not freeing.** `display: none` on a canvas keeps every byte of
+  its drawing buffer. Resizing to 1×1 is the release.
 - **A cast is a decision to crash later.** `gl.createProgram() as
   WebGLProgram` had a comment justifying itself, and it converted "no WebGL,
   skip the effect" into a rejected promise that stranded a window. If the

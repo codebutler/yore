@@ -689,6 +689,7 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   bindWindowGeometry(host, win);
 
   host.onpaint = () => paintWindowHost(host);
+  watchContextLoss(host);
 
   // If the window is removed from the host (sheet teardown, destroyWindowGroup,
   // etc.) drop the host too — an empty yore-win-host still gets screen paints
@@ -714,6 +715,30 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   requestHostPaint(host);
   if (_screenHost) requestHostPaint(_screenHost);
   return host;
+}
+
+/**
+ * Repaint a host after the GPU takes its bitmap away.
+ *
+ * A 2D canvas is not immune to a GPU process crash: Chrome fires `contextlost`
+ * on the canvas and hands back a blank backing store on `contextrestored`.
+ * Nothing else would ask these hosts to repaint — a window whose content is
+ * static invalidates nothing — so without this the desktop comes back from a
+ * GPU crash with blank windows until each one happens to change. Both events
+ * are logged so a user who sees the browser's crash view can say whether the
+ * page rode through one.
+ */
+function watchContextLoss(host: HostCanvas) {
+  host.addEventListener("contextlost", (e) => {
+    // Let Chrome restore the context rather than abandoning it.
+    e.preventDefault();
+    console.warn(`[html-canvas] ${host._cbHostKind} host: 2D context lost`);
+  });
+  host.addEventListener("contextrestored", () => {
+    console.warn(`[html-canvas] ${host._cbHostKind} host: 2D context restored — repainting`);
+    requestHostPaint(host);
+    if (_screenHost && _screenHost !== host) requestHostPaint(_screenHost);
+  });
 }
 
 /** Unwire + drop a host canvas, and repaint the desktop without it. */
@@ -826,6 +851,7 @@ export function installDesktopHost(): HostCanvas | null {
   window.addEventListener("resize", syncSize);
 
   host.onpaint = () => paintScreenHost(host);
+  watchContextLoss(host);
   _screenHost = host;
 
   const content = host.querySelector("#content");

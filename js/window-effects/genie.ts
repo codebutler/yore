@@ -16,7 +16,7 @@
 import { captureWindow } from "../html-canvas.ts";
 import { readFrameScreenRect } from "../window-frame.ts";
 import { animDuration } from "../anim-speed.ts";
-import { createStage } from "./gl-stage.ts";
+import { createStage, releaseStage } from "./gl-stage.ts";
 
 const COLS = 16;
 const ROWS = 48;
@@ -314,16 +314,16 @@ export async function runGenie(
   try {
     drawAt(0);
   } catch {
-    st.canvas.style.display = "none";
     gl.deleteTexture(tex);
+    releaseStage(st);
     return false;
   }
   opts.onPrimed?.();
 
   return new Promise((resolve) => {
     const tearDown = (ok: boolean) => {
-      st.canvas.style.display = "none";
       gl.deleteTexture(tex);
+      releaseStage(st);
       resolve(ok);
     };
     // Reveal (onFinish) while the overlay still shows the final frame, then

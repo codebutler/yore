@@ -3953,6 +3953,7 @@
             "compileProgram",
             "uniform",
             "sizeStage",
+            "releaseStage",
             "textureFromCanvas",
             "updateTexture"
           ]

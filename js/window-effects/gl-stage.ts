@@ -123,6 +123,23 @@ export function sizeStage(stage: EffectStage) {
 }
 
 /**
+ * Hide a finished stage AND drop its drawing buffer.
+ *
+ * Hiding alone keeps the allocation: a fullscreen stage at device resolution
+ * is `viewport × dpr × 4` bytes — on a Retina laptop that is ~120 MB EACH, and
+ * genie / cube / wobbly / burn each hold their own. Four effects used once in
+ * a session pinned half a gigabyte of GPU memory behind `display: none` for
+ * the rest of the session. Resizing to 1×1 frees it while keeping the context,
+ * program and buffers warm; the next run's `sizeStage` reallocates, which is
+ * the same cost the first run already pays.
+ */
+export function releaseStage(stage: EffectStage) {
+  stage.canvas.style.display = "none";
+  stage.canvas.width = 1;
+  stage.canvas.height = 1;
+}
+
+/**
  * Upload a 2D canvas (an html-in-canvas host bitmap, or a generated noise
  * tile) as an RGBA texture. `flipY` stays false for host bitmaps: they are
  * already top-row-first and our meshes put v=0 at the top edge.

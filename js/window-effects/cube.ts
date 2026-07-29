@@ -13,7 +13,7 @@
 // next desktop, −1 toward the previous.
 
 import { animDuration } from "../anim-speed.ts";
-import { createStage } from "./gl-stage.ts";
+import { createStage, releaseStage } from "./gl-stage.ts";
 
 const BASE_DURATION = 820;
 
@@ -275,10 +275,10 @@ export function runCube(
       if (raw < 1) {
         requestAnimationFrame(frame);
       } else {
-        stage_.canvas.style.display = "none";
         for (const it of items) gl.deleteTexture(it.tex);
         gl.deleteTexture(fromTex);
         stage_._primed = null;
+        releaseStage(stage_);
         resolve();
       }
     }

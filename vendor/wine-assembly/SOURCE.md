@@ -666,6 +666,16 @@ next launch with no rebuild.
     `CListCtrl::Create` whose `WS_EX_CLIENTEDGE` our `CreateWindowEx` path
     never recorded. `CreateWindowEx` now also records `dwExStyle` for detected
     controls (so client-edge edits/statics created that way frame too).
+  - **Member list is flush to the top of its pane.** An earlier `host.js`
+    `fixMemberListPane` reserved a hard-coded 40px "header" band above the
+    `SysListView32` (to avoid a "header sibling" covering row 0) — but no such
+    sibling exists in the guest window tree, so it only produced an empty gap
+    and force-fit the list into the wrong parent/size, fighting the guest's
+    own MFC layout (which correctly seats the list at `0,0` inside its
+    `AfxFrameOrView` host). `header = 0` + a `w.y === 0` skip-guard lets that
+    native layout stand; the automation now only intervenes when the list is
+    genuinely mislaid, and the member list sits flush at the top like the
+    reference.
   - **The say-row input box is visible.** host.js's pane-fill + `refitContent`
     used to size the say-row `ToolbarWindow32` (gesture buttons) to the FULL
     row width, covering the say EDIT that shares the row — the input box

@@ -963,10 +963,13 @@ class WineAssembly {
                           if (!w || !w.isChild) continue;
                           if (!/SysListView/i.test(w.className || '')) continue;
                           const hw = w.hwnd >>> 0;
-                          // Last-chance size into the narrow member pane.
-                          // Leave room for the 40px header sibling above the
-                          // list so ComicGuest (row 0) isn't covered.
-                          if ((w.w >= 40 && w.h >= 80 && w.h < 200) && w.y >= 20) continue;
+                          // Last-chance size into the narrow member pane. The
+                          // real Comic Chat member list is flush to the top of
+                          // its pane (no header band) — an earlier 40px offset
+                          // reserved room for a "header sibling" that doesn't
+                          // exist in our window tree, so it only produced an
+                          // empty gap above row 0. header = 0 fills the pane.
+                          if ((w.w >= 40 && w.h >= 80 && w.h < 200) && w.y === 0) continue;
                           let pane = null;
                           for (const p of liveWins) {
                             if (!p || !p.isChild || !(p.w > 0) || !(p.w <= 120) || !(p.h >= 80)) continue;
@@ -974,7 +977,7 @@ class WineAssembly {
                             if (!pane || (p.w * p.h) < (pane.w * pane.h)) pane = p;
                           }
                           if (!pane) continue;
-                          const header = 40;
+                          const header = 0;
                           const nh = Math.max(pane.h - header, 80);
                           if ((w.parentHwnd >>> 0) === (pane.hwnd >>> 0) && w.w === (pane.w | 0)
                               && w.h === (nh | 0) && w.y === header) continue; // already correct

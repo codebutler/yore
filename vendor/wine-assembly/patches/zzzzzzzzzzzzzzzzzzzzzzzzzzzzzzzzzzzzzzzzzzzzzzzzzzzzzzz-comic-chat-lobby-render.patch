@@ -1,5 +1,5 @@
 diff --git a/vendor/wine-assembly/host.js b/vendor/wine-assembly/host.js
-index edf5b242..4a30c81a 100644
+index edf5b242..ba86e6e9 100644
 --- a/vendor/wine-assembly/host.js
 +++ b/vendor/wine-assembly/host.js
 @@ -18,6 +18,50 @@ class WineAssembly {
@@ -276,7 +276,7 @@ index edf5b242..4a30c81a 100644
                            filled++;
                            touched.add(w.hwnd >>> 0);
                            touched.add(pane.hwnd >>> 0);
-@@ -749,39 +938,77 @@ class WineAssembly {
+@@ -749,39 +938,80 @@ class WineAssembly {
                          mem2[itemWa + 23] = (tp >>> 24) & 0xff;
                          return ex.send_message(lvHwnd, 0x1007, 0, guestOf2(itemWa)) | 0;
                        };
@@ -305,10 +305,13 @@ index edf5b242..4a30c81a 100644
 +                          if (!w || !w.isChild) continue;
 +                          if (!/SysListView/i.test(w.className || '')) continue;
 +                          const hw = w.hwnd >>> 0;
-+                          // Last-chance size into the narrow member pane.
-+                          // Leave room for the 40px header sibling above the
-+                          // list so ComicGuest (row 0) isn't covered.
-+                          if ((w.w >= 40 && w.h >= 80 && w.h < 200) && w.y >= 20) continue;
++                          // Last-chance size into the narrow member pane. The
++                          // real Comic Chat member list is flush to the top of
++                          // its pane (no header band) — an earlier 40px offset
++                          // reserved room for a "header sibling" that doesn't
++                          // exist in our window tree, so it only produced an
++                          // empty gap above row 0. header = 0 fills the pane.
++                          if ((w.w >= 40 && w.h >= 80 && w.h < 200) && w.y === 0) continue;
 +                          let pane = null;
 +                          for (const p of liveWins) {
 +                            if (!p || !p.isChild || !(p.w > 0) || !(p.w <= 120) || !(p.h >= 80)) continue;
@@ -316,7 +319,7 @@ index edf5b242..4a30c81a 100644
 +                            if (!pane || (p.w * p.h) < (pane.w * pane.h)) pane = p;
 +                          }
 +                          if (!pane) continue;
-+                          const header = 40;
++                          const header = 0;
 +                          const nh = Math.max(pane.h - header, 80);
 +                          if ((w.parentHwnd >>> 0) === (pane.hwnd >>> 0) && w.w === (pane.w | 0)
 +                              && w.h === (nh | 0) && w.y === header) continue; // already correct
@@ -383,7 +386,7 @@ index edf5b242..4a30c81a 100644
                          if (!(w.w > 0) || !(w.h > 0)) continue;
                          const clsNow = ex.ctrl_get_class
                            ? (ex.ctrl_get_class(hw) | 0) : 0;
-@@ -809,6 +1036,114 @@ class WineAssembly {
+@@ -809,6 +1039,114 @@ class WineAssembly {
                          }
                          touched.add(hw);
                        }
@@ -498,7 +501,7 @@ index edf5b242..4a30c81a 100644
                        // Prefer the sized left content view (not the outer MDI
                        // frame). Paint MemberList / Say / Toolbar now.
                        // Do NOT paint PageView yet — OnCreate left scroll totals
-@@ -864,6 +1199,34 @@ class WineAssembly {
+@@ -864,6 +1202,34 @@ class WineAssembly {
                                ex.post_message_q(hw, 0x000F, 0, 0);
                              }
                            }
@@ -533,7 +536,7 @@ index edf5b242..4a30c81a 100644
                            if (self.renderer && self.renderer.flushRepaint) {
                              self.renderer.flushRepaint(true);
                            }
-@@ -949,7 +1312,13 @@ class WineAssembly {
+@@ -949,7 +1315,13 @@ class WineAssembly {
                        // After LIST+4.5s handshake +1.5s cooked inject (~6s).
                        // Guest may spend seconds finishing nested OnDraw via
                        // run()-before-repark — invalidate after that settles.
@@ -548,7 +551,7 @@ index edf5b242..4a30c81a 100644
                        setTimeout(() => paintPageViews('t1'), 12000);
                        setTimeout(() => paintPageViews('t2'), 16000);
                        setTimeout(() => paintPageViews('t3'), 20000);
-@@ -1006,14 +1375,21 @@ class WineAssembly {
+@@ -1006,14 +1378,21 @@ class WineAssembly {
                              const p = byH[(w.parentHwnd >>> 0)
                                || (ex.wnd_get_parent ? ex.wnd_get_parent(w.hwnd >>> 0) >>> 0 : 0)];
                              if (!p || !(p.w > 0) || !(p.h > 0)) continue;
@@ -573,7 +576,7 @@ index edf5b242..4a30c81a 100644
                              }
                              if (self.renderer && self.renderer._computeClientRect) {
                                self.renderer._computeClientRect(w);
-@@ -1058,12 +1434,15 @@ class WineAssembly {
+@@ -1058,12 +1437,15 @@ class WineAssembly {
                    console.log('[wine] ChatRoomList join retry err', e3 && e3.message);
                  }
                };
@@ -595,7 +598,7 @@ index edf5b242..4a30c81a 100644
                // Backup if immediate path returned while dialog somehow remains.
                let afterGoToStarted = true;
                const afterGoToKick = setInterval(() => {
-@@ -1142,9 +1521,172 @@ class WineAssembly {
+@@ -1142,9 +1524,172 @@ class WineAssembly {
      h.create_semaphore = (initial, max) => self.threadManager ? self.threadManager.createSemaphore(initial, max) : 0;
      h.release_semaphore = (handle, count, prev) => self.threadManager ? self.threadManager.releaseSemaphore(handle, count, prev) : 0;
  
@@ -768,7 +771,7 @@ index edf5b242..4a30c81a 100644
      return { host: h, gdi: base.gdi };
    }
  
-@@ -1785,6 +2327,17 @@ class WineAssembly {
+@@ -1785,6 +2330,17 @@ class WineAssembly {
              if (isComic && ex.post_message_q) {
                setTimeout(() => {
                  try {

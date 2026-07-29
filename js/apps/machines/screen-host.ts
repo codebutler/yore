@@ -21,7 +21,7 @@ import type { BootProgress } from "./backends/backend-types.ts";
 // inferred surface is loose). Typed structurally to what this file calls.
 interface VmBackend {
   boot(
-    host: HTMLElement,
+    container: unknown,
     profile: unknown,
     savedState: unknown,
     onProgress?: (p: BootProgress) => void,
@@ -80,8 +80,7 @@ export async function bootGuestScreen(
   savedState: unknown,
   onProgress?: (p: BootProgress) => void,
 ): Promise<unknown> {
-  const host = hostEl as HTMLElement;
-  const handle = await (backend as VmBackend).boot(host, profile, savedState, onProgress);
-  fitWindowToGuest(winEl as HTMLElement, host);
+  const handle = await (backend as VmBackend).boot(hostEl, profile, savedState, onProgress);
+  fitWindowToGuest(winEl as HTMLElement, hostEl as HTMLElement);
   return handle;
 }

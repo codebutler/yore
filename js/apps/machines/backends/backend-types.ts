@@ -305,7 +305,7 @@ export interface Backend {
   /** optional: the profile's downloadable part-streamed OS images (see header) */
   imageAssets?(profile: Profile): ImageAsset[];
   boot(
-    container: HTMLElement,
+    container: unknown,
     profile: Profile,
     savedState?: Blob,
     onProgress?: (p: BootProgress) => void,

@@ -1,8 +1,8 @@
 diff --git a/vendor/wine-assembly/src/01-header.wat b/vendor/wine-assembly/src/01-header.wat
-index d0ee191..ac43391 100644
+index a2d2a7e9..a0a5212d 100644
 --- a/vendor/wine-assembly/src/01-header.wat
 +++ b/vendor/wine-assembly/src/01-header.wat
-@@ -405,6 +405,21 @@
+@@ -429,6 +429,21 @@
    (import "host" "voice_set_pan" (func $host_voice_set_pan (param i32 i32)))
    (import "host" "voice_set_freq" (func $host_voice_set_freq (param i32 i32)))
  
@@ -21,12 +21,12 @@ index d0ee191..ac43391 100644
 +  (import "host" "sock_select" (func $host_sock_select (param i32 i32 i32 i32) (result i32)))
 +  (import "host" "sock_last_error" (func $host_sock_last_error (result i32)))
 +
-   (import "host" "memory" (memory 2048 2048 shared))
+   (import "host" "memory" (memory 8192 8192 shared))
    (export "memory" (memory 0))
  
-@@ -798,6 +813,11 @@
-   (global $heap_base (mut i32) (i32.const 0))
-   (global $heap_ptr (mut i32) (i32.const 0x03D12000))  ;; heap region: 0x03D12000-0x03E12000 (1MB)
+@@ -995,6 +1010,11 @@
+   ;; calls.
+   (global $virtual_alloc_top (mut i32) (i32.const 0))
  
 +  ;; pc-local (winsock-wisp.patch): lazily-allocated static hostent buffer that
 +  ;; gethostbyname returns a pointer into (winsock keeps per-thread static
@@ -37,10 +37,10 @@ index d0ee191..ac43391 100644
    (global $fake_cmdline_addr (mut i32) (i32.const 0))
    (global $exe_name_wa (mut i32) (i32.const 0x120))   ;; WASM addr of exe name string
 diff --git a/vendor/wine-assembly/src/09a-handlers.wat b/vendor/wine-assembly/src/09a-handlers.wat
-index 9e7a16d..bb0f0a8 100644
+index 05b889b9..152dfdba 100644
 --- a/vendor/wine-assembly/src/09a-handlers.wat
 +++ b/vendor/wine-assembly/src/09a-handlers.wat
-@@ -9156,40 +9156,64 @@
+@@ -10199,40 +10199,64 @@
      (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
    )
  
@@ -117,7 +117,7 @@ index 9e7a16d..bb0f0a8 100644
      (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
    )
  
-@@ -9201,27 +9225,36 @@
+@@ -10244,27 +10268,36 @@
      (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
    )
  

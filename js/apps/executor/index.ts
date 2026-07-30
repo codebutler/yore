@@ -374,6 +374,9 @@ function createManager() {
     { name: "Flynn", bin: "Flynn.bin", seedKey: "cb.executor.seed.Flynn" },
     { name: "MacPaint", bin: "MacPaint.bin", seedKey: "cb.executor.seed.MacPaint" },
     { name: "Geomys", bin: "Geomys.bin", seedKey: "cb.executor.seed.Geomys" },
+    // Wallops — IRC client (https://jcs.org/wallops); MacTCP IRC showcase.
+    // ISC. Seed packaging only — no engine/host app-specific carve-outs.
+    { name: "Wallops", bin: "Wallops.bin", seedKey: "cb.executor.seed.Wallops" },
   ];
   // localStorage via a structural cast — same DOM-free posture as settings.ts
   // (the no-DOM gate's webworker lib has no localStorage on globalThis).

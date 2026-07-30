@@ -617,6 +617,9 @@ export async function initDesktop() {
   import("../shell-server/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] shell-server bootstrap failed:", e));
+  import("../folder-sync/bootstrap.ts")
+    .then((m) => m.start())
+    .catch((e) => console.warn("[desktop] folder-sync bootstrap failed:", e));
   await rerender();
   // Re-inset + reflow when the taskbar is re-docked to another edge — the
   // working area changes shape, so icons must move clear of the bar. (A

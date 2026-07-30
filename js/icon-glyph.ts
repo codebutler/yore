@@ -126,6 +126,8 @@ export async function glyphForPath(path: string) {
 //   className   surface-specific size class (cb-filer-glyph, …)
 //   isAlias     true → corner ↗ badge (.cb-alias-glyph)
 //   isShared    true → corner share badge (.cb-shared-glyph)
+//   syncStatus  "syncing" | "syncing-up" | "syncing-down" → .cb-syncing-glyph
+//               (beats isShared; alias still wins)
 //
 // A falsy glyph resolves to the generic file glyph, so every surface always
 // renders a real icon — there is no anonymous placeholder box.
@@ -133,15 +135,29 @@ export async function glyphForPath(path: string) {
 // Returns the wrap element.
 export function createGlyph(
   glyph: GlyphSpec | null | undefined,
-  opts: { className?: string; isAlias?: boolean; isShared?: boolean } = {},
+  opts: {
+    className?: string;
+    isAlias?: boolean;
+    isShared?: boolean;
+    syncStatus?: string | null;
+  } = {},
 ) {
-  const { className, isAlias, isShared } = opts;
+  const { className, isAlias, isShared, syncStatus } = opts;
   const el = document.createElement("div");
   el.className = className ? `cb-glyph ${className}` : "cb-glyph";
+  const syncing = !!syncStatus && syncStatus !== "idle";
   if (isAlias) el.classList.add("cb-alias-glyph");
+  else if (syncing) el.classList.add("cb-syncing-glyph");
   else if (isShared) el.classList.add("cb-shared-glyph");
   paintGlyph(el, glyph || GENERIC_GLYPH);
   return el;
+}
+
+/** Patch syncing / shared overlay classes on an existing glyph wrap. */
+export function setGlyphSyncStatus(el: HTMLElement, syncStatus: string | null | undefined) {
+  const syncing = !!syncStatus && syncStatus !== "idle";
+  el.classList.toggle("cb-syncing-glyph", syncing && !el.classList.contains("cb-alias-glyph"));
+  if (syncing) el.classList.remove("cb-shared-glyph");
 }
 
 // Progressive upgrade for `file` entries: identify content through the

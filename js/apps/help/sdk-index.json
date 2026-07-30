@@ -418,6 +418,7 @@
             "glyphForApp",
             "glyphForPath",
             "createGlyph",
+            "setGlyphSyncStatus",
             "upgradeGlyphWhenDetected",
             "paintGlyph"
           ]
@@ -2790,6 +2791,170 @@
             "u32be",
             "concatBytes"
           ]
+        }
+      ]
+    },
+    {
+      "id": "js/folder-sync",
+      "label": "js/folder-sync",
+      "modules": [
+        {
+          "path": "js/folder-sync/bootstrap.ts",
+          "title": "bootstrap",
+          "blurb": "Bootstrap folder-sync with the network state machine.",
+          "exports": ["start"]
+        },
+        {
+          "path": "js/folder-sync/engine.ts",
+          "title": "engine",
+          "blurb": "Sync engine: local subscribe → chg; remote merge → need/chunk; uploads on need.",
+          "exports": [
+            "stopSession",
+            "startAllSessions",
+            "stopAllSessions",
+            "reloadShare",
+            "getSessions"
+          ]
+        },
+        {
+          "path": "js/folder-sync/hash.ts",
+          "title": "hash",
+          "blurb": "Content hashing for synced files.",
+          "exports": ["sha256Hex", "sha256Blob"]
+        },
+        {
+          "path": "js/folder-sync/index.ts",
+          "title": "index",
+          "blurb": "Public API for folder-sync.",
+          "exports": ["createShare", "joinShare", "joinFromUrl", "leaveShare", "setSharePaused"]
+        },
+        {
+          "path": "js/folder-sync/invite.ts",
+          "title": "invite",
+          "blurb": "Invite mint/parse for folder-sync.",
+          "exports": ["buildSyncJoinUrl", "mintInvite"]
+        },
+        {
+          "path": "js/folder-sync/lobby.ts",
+          "title": "lobby",
+          "blurb": "Per-share Trystero rooms for folder-sync.",
+          "exports": ["joinShareRoom"]
+        },
+        {
+          "path": "js/folder-sync/manifest.ts",
+          "title": "manifest",
+          "blurb": "Walk a local sync root into SyncEntry records.",
+          "exports": ["walkLocalTree", "hashFileAt"]
+        },
+        {
+          "path": "js/folder-sync/merge.ts",
+          "title": "merge",
+          "blurb": "Pure merge decisions for folder-sync.",
+          "exports": ["decideMerge", "mergeClocks", "clockLte"]
+        },
+        {
+          "path": "js/folder-sync/paths.ts",
+          "title": "paths",
+          "blurb": "Path helpers for folder-sync.",
+          "exports": [
+            "sanitizeRelPath",
+            "joinRoot",
+            "relFromRoot",
+            "isUnderRoot",
+            "conflictName",
+            "basename",
+            "dirname"
+          ]
+        },
+        {
+          "path": "js/folder-sync/protocol.ts",
+          "title": "protocol",
+          "blurb": "Wire protocol for folder-sync.",
+          "exports": [
+            "APP_ID",
+            "PROTOCOL_VERSION",
+            "ACT_HELLO",
+            "ACT_MAN_GET",
+            "ACT_MAN_PUT",
+            "ACT_NEED",
+            "ACT_CHUNK",
+            "ACT_CHG",
+            "ACT_ACK",
+            "CHUNK_SIZE",
+            "MAX_FILE_BYTES",
+            "REQ_TIMEOUT_MS",
+            "HEARTBEAT_MS",
+            "LOCAL_DEBOUNCE_MS",
+            "UPLOAD_SLOTS",
+            "DOWNLOAD_SLOTS",
+            "TOMBSTONE_TTL_MS",
+            "LIBRARY_ROOT",
+            "DEFAULT_SYNC_ROOT",
+            "SCHEME",
+            "roomNameForShare",
+            "newReqId",
+            "newShareId"
+          ]
+        },
+        {
+          "path": "js/folder-sync/reexports.ts",
+          "title": "reexports",
+          "blurb": "Narrow re-exports so index.ts can `export { … } from \"./reexports.ts\"` without circular imports through tray/engine.",
+          "exports": []
+        },
+        {
+          "path": "js/folder-sync/sign.ts",
+          "title": "sign",
+          "blurb": "Signed envelope helpers for hello / chg.",
+          "exports": ["signPayload", "verifyPayload"]
+        },
+        {
+          "path": "js/folder-sync/status.ts",
+          "title": "status",
+          "blurb": "Reactive sync status for Filer overlays + tray.",
+          "exports": [
+            "statusProp",
+            "getSnapshot",
+            "getSyncStatus",
+            "subscribeSyncStatus",
+            "setEnabled",
+            "setShares",
+            "setTransfers",
+            "addConflict",
+            "clearConflicts"
+          ]
+        },
+        {
+          "path": "js/folder-sync/status-window.ts",
+          "title": "status-window",
+          "blurb": "Singleton Sync Status window opened from the tray.",
+          "exports": ["openSyncStatus"]
+        },
+        {
+          "path": "js/folder-sync/store.ts",
+          "title": "store",
+          "blurb": "Persist share configs + per-share clocks/manifests under /Home/Library/Sync.",
+          "exports": [
+            "listShares",
+            "loadShare",
+            "saveShare",
+            "deleteShare",
+            "inviteUrlFor",
+            "ensureLocalRoot",
+            "stagingPath"
+          ]
+        },
+        {
+          "path": "js/folder-sync/transfer.ts",
+          "title": "transfer",
+          "blurb": "Chunked binary transfer helpers for folder-sync (Wire-style framing).",
+          "exports": ["sendFileChunks", "ChunkAssembler", "verifyAssembled"]
+        },
+        {
+          "path": "js/folder-sync/tray.ts",
+          "title": "tray",
+          "blurb": "Tray icon while any sync share is configured.",
+          "exports": ["syncTray"]
         }
       ]
     },

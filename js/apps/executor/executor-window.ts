@@ -51,7 +51,7 @@ import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 const PC_VFS_DATA_BYTES = 256 * 1024;
 
 // The pc_mactcp ring's data region (#711) — MUST match PC_MACTCP_DATA_BYTES in
-// vendor/executor/pc_vfs/mactcp_bridge.cpp. A SEPARATE ring from /pc so a
+// codebutler/executor src/wind/mactcp_bridge.cpp. A SEPARATE ring from /pc so a
 // blocking TCPRcv parked on the net futex never stalls a guest file call.
 const PC_MACTCP_DATA_BYTES = 64 * 1024;
 

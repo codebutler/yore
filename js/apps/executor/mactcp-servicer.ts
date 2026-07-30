@@ -6,7 +6,7 @@
 // through the ONE lwIP stack — no per-runtime DHCP lease or virtual NIC.
 //
 // Shape: this is deliberately the SAME machinery the terminal's curl/wget net
-// bridge uses. The guest-side C driver (vendor/executor/pc_vfs/mactcp_bridge.cpp)
+// bridge uses. The guest-side C driver (codebutler/executor mactcp_bridge.cpp)
 // translates each MacTCP csCode (TCPActiveOpen/TCPSend/TCPRcv/…) into the
 // futex SOCK_* / RESOLVE / LOCAL_ADDR ops (js/kernel/wasi/futex.ts), and here we
 // drain them and drive the net bridge (js/kernel/wasi/net-bridge.ts) over the

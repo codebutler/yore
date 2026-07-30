@@ -19,14 +19,17 @@ apps on it (`js/apps/executor/`). Same two rules as Wine (#802):
   (bump `EXECUTOR_REF` in `build.sh` and rebuild wasm).
 - **Order matters: fork-first.** Land the fix in the fork, then re-vendor.
   Re-vendoring first and re-porting fixes as pc patches is backwards.
-- **pc's `patches/` is only for integration a standalone build of the fork
-  could not want** — today that is the three **submodule** wasm patches
-  (`executor-syn68k.patch`, `executor-powercore.patch`,
-  `executor-multiversal.patch`) against autc04's submodules we have not
-  forked. When those move into forked submodules, `patches/` should be empty.
+- **pc's `vendor/executor/patches/` must stay empty.** Wasm submodule glue
+  (`syn68k` / `PowerCore` / `multiversal`) lives in the fork under
+  `patches/wasm/` and is applied by `scripts/apply-wasm-patches.sh` after
+  submodule init. The only pc-side build steps are orchestration (`build.sh`)
+  and the emscripten glue codemod (`patch-glue.mjs`) — neither is an emulator
+  behaviour patch. If you're about to add a `.patch` here, stop: it goes in
+  the fork (or it is a real pc-only host bridge that a standalone build could
+  not want — and today there is none).
 - MacTCP (`.IPP` veneer), the rootless `pcbridge`, scrap ↔ clipboard, colour
-  dialogs, menubar gap, TextEdit metrics, Platinum AM — **already live in the
-  fork**. Do not reintroduce them as pc patches.
+  dialogs, menubar gap, TextEdit metrics, Platinum AM, wasm submodule patches —
+  **already live in the fork**. Do not reintroduce them as pc patches.
 
 ## NO app-specific hacks — the hard rule
 

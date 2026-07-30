@@ -14,7 +14,7 @@ so the desktop boots from nothing.
   "Executor 2000" fork of ARDI's Executor, open-sourced 2008, MIT — see
   LICENSE; the optional cxmon debugger is GPLv2+, which makes the combined
   binary GPL-terms in practice, same as vendor/doom).
-- Pinned revision: `8138e40c080f511e2fb8698e4c1f6a446fba4252` (fork master)
+- Pinned revision: `91cbc0748ea38fb73a33d4a52c94bd844a518b3d` (fork master + wasm submodule patches)
   + the submodule SHAs recorded by that revision.
 - Built with emscripten 3.1.74, boost 1.86.0, SDL2 port 2.32.10.
 - **No app-specific hacks.** An emulator must behave the same no matter which
@@ -26,22 +26,21 @@ so the desktop boots from nothing.
 |---|---|
 | `executor.mjs` | emscripten glue — ES module (`export default createExecutorModule`), MODULARIZE, pthreads, PROXY_TO_PTHREAD; post-processed by `patch-glue.mjs` |
 | `executor.wasm` | the engine (~7–9 MB): syn68k + PowerCore + Toolbox/QuickDraw/HFS + embedded System/Browser/Printer resources + MacTCP veneer + rootless bridge |
-| `build.sh` | reproducible pipeline: clone **codebutler/executor** at `EXECUTOR_REF`, apply the three submodule wasm patches, emcmake+ninja, glue codemod |
-| `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) |
-| `patches/executor-{syn68k,powercore,multiversal}.patch` | **only** remaining pc patches — wasm endianness / node-runnable codegen / clang-format for autc04 submodules we have not forked |
+| `build.sh` | reproducible pipeline: clone **codebutler/executor** at `EXECUTOR_REF`, run the fork's `scripts/apply-wasm-patches.sh`, emcmake+ninja, glue codemod |
+| `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) — emscripten output shaping, not emulator behaviour |
+| `patches/` | **empty.** Wasm submodule glue and every Toolbox fix live in the fork |
 | `apps/*.bin` | seeded classic Mac apps (TeachText, Flynn, MacPaint, Geomys, …) — packaging only; no engine hacks |
 | `appearance/` | Upstream `--appearance mac\|windows` resource packs seeded by `executor-worker.ts` |
 
 
 ## What lives in the fork (not here)
 
-The wasm port, Mac Scrap ↔ clipboard bridge, always-colour `GetNewDialog`,
-menubar gap fix, rootless 1-bit screen + `pcbridge`, MacTCP `.IPP` veneer
-(including 2/4-byte DNR selectors and local dotted-quad `StrToAddr`), and
-TextEdit StScrpRec / `te_draw` viewRect clip — all land as commits on
-https://github.com/codebutler/executor. **Do not reintroduce them as pc
-patches.** Platinum Appearance Manager and further Dialog/rootless chrome
-fixes land via PRs on that fork, then a pin bump here.
+The wasm port, wasm submodule patches (`patches/wasm/` +
+`scripts/apply-wasm-patches.sh`), Mac Scrap ↔ clipboard bridge, always-colour
+`GetNewDialog`, menubar gap fix, rootless 1-bit screen + `pcbridge`, MacTCP
+`.IPP` veneer, TextEdit fixes, Platinum AM, Dialog/rootless chrome — all live
+on https://github.com/codebutler/executor. **Do not reintroduce them as pc
+patches.** `vendor/executor/patches/` stays empty.
 
 ## The `/mac` live sync-VFS volumes (VFSFS in the worker host — no engine code)
 

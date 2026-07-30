@@ -3,9 +3,9 @@
 # drop the artifacts into this directory.
 #
 # Source of record: https://github.com/codebutler/executor (Eric's fork of
-# autc04/executor — the "Wine of classic Mac OS"). Generic emulator fixes go
-# UP to that fork; see .claude/rules/executor.md. pc must not carry app-
-# specific hacks or generic Toolbox patches.
+# autc04/executor — the "Wine of classic Mac OS"). Generic emulator fixes (including wasm submodule glue) go UP to that
+# fork; see .claude/rules/executor.md. pc carries no executor patches —
+# only build orchestration + host integration (glue codemod, JS servicers).
 #
 # Outputs:
 #   executor.mjs   — MODULARIZE+EXPORT_ES6 glue; `export default createExecutorModule`
@@ -20,10 +20,9 @@
 # Pipeline (each step is idempotent, work happens in $WORK):
 #   1. boost 1.86 (filesystem + program_options) built with em++ via b2
 #   2. SDL2 via emscripten's own port (sdl2-mt)
-#   3. clone codebutler/executor at EXECUTOR_REF; apply ONLY the remaining
-#      submodule wasm patches (syn68k / PowerCore / multiversal — the
-#      submodules are still autc04's; the fork already carries the main-tree
-#      wasm port, scrap, dialogs, menubar, rootless, MacTCP, TextEdit fixes)
+#   3. clone codebutler/executor at EXECUTOR_REF; run the fork's own
+#      scripts/apply-wasm-patches.sh (submodule wasm glue lives IN the fork).
+#      pc carries zero executor patches.
 #   4. emcmake + ninja; patch-glue.mjs codemods the emitted glue
 #
 # Usage:  bash vendor/executor/build.sh
@@ -43,7 +42,7 @@ echo '{"type":"commonjs"}' > "$WORK/package.json"
 
 # Pinned revision of the codebutler fork (+ its submodule SHAs)
 EXECUTOR_REPO="${EXECUTOR_REPO:-https://github.com/codebutler/executor.git}"
-EXECUTOR_REF="${EXECUTOR_REF:-8138e40c080f511e2fb8698e4c1f6a446fba4252}"
+EXECUTOR_REF="${EXECUTOR_REF:-91cbc0748ea38fb73a33d4a52c94bd844a518b3d}"
 BOOST_VER=1.86.0
 BOOST_URL="https://archives.boost.io/release/${BOOST_VER}/source/boost_${BOOST_VER//./_}.tar.gz"
 SDL2_TAG=release-2.32.10   # must match the emscripten sdl2 port's pinned TAG
@@ -107,7 +106,7 @@ if [ ! -f "$SYSROOT/lib/wasm32-emscripten/libSDL2-mt.a" ]; then
     fi
 fi
 
-# --- 3. executor source at pinned SHAs + patches ---
+# --- 3. executor source at pinned SHA + fork's wasm submodule script ---
 SRC="$WORK/executor"
 if [ ! -d "$SRC" ]; then
     echo "== cloning executor =="
@@ -115,15 +114,9 @@ if [ ! -d "$SRC" ]; then
     cd "$SRC"
     git checkout "$EXECUTOR_REF"
     git submodule update --init --depth 1 syn68k PowerCore multiversal cxmon lmdb lmdbxx cmrc tests/googletest
-    # Submodule-only wasm glue. The fork already has the main-tree port
-    # (pcbridge, scrap, MacTCP, dialogs, menubar, rootless, TextEdit). These
-    # three patches teach autc04's syn68k/PowerCore/multiversal submodules
-    # about __wasm__; they belong in forked submodules eventually — until
-    # then they are the only pc-side patches allowed here.
-    echo "== applying submodule wasm patches =="
-    git -C syn68k apply "$VENDOR_DIR/patches/executor-syn68k.patch"
-    git -C PowerCore apply "$VENDOR_DIR/patches/executor-powercore.patch"
-    git -C multiversal apply "$VENDOR_DIR/patches/executor-multiversal.patch"
+    # Wasm submodule glue lives in the fork (patches/wasm + apply script).
+    # pc must not keep a copy — see .claude/rules/executor.md.
+    bash "$SRC/scripts/apply-wasm-patches.sh"
 fi
 
 # --- 4. configure + build ---

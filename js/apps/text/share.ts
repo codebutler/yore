@@ -1,6 +1,6 @@
 // Text's sharing surface. Owns the Y.Doc + Awareness lifecycle and installs
 // the official CodeMirror⇆Yjs binding (y-codemirror.next's yCollab) into the
-// shared editor. Hands sync transport off to js/collab/y-session.js.
+// shared editor. Hands sync transport off to js/yorelink/y-session.js.
 //
 // At most one share per process — matches Paint's posture. Trying to share a
 // second window while one is active leaves the first.
@@ -13,8 +13,8 @@
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import { keymap, Prec } from "../../../vendor/codemirror/codemirror.mjs";
 import { yCollab, yUndoManagerKeymap } from "../../../vendor/y-codemirror/y-codemirror.mjs";
-import { joinSession } from "../../collab/y-session.ts";
-import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite.ts";
+import { joinSession } from "../../yorelink/y-session.ts";
+import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../yorelink/invite.ts";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
 import { networkState } from "../../network/index.ts";
 import { cursorColorForPubkey } from "../../cursor-colors.ts";

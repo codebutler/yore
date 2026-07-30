@@ -280,7 +280,7 @@ const SCENES = [
   { name: 'buzz-prefs', win: true, open: async () => { const p = await import('/js/apps/buzz/prefs-view.js'); await (p.open || p.show)?.(); } },
   { name: 'buzz-away', win: true, open: async () => { await (await import('/js/apps/buzz/away-view.js')).open(); } },
   { name: 'buzz-invite', win: true, open: async () => { const i = await import('/js/apps/buzz/invite-view.js'); await i.showInvite({ fromName: 'Ada Lovelace', fromPubkey: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', roomSlug: 'analytical-engine', password: null }); } },
-  { name: 'share-info', win: true, open: async () => { const s = await import('/js/collab/share-dialogs.ts'); s.makeShareInfo({ app: 'text', role: 'host', link: 'cb://join?s=demo&k=demo', parentWin: null, onStop: () => {} }).open(); } },
+  { name: 'share-info', win: true, open: async () => { const s = await import('/js/yorelink/share-dialogs.ts'); s.makeShareInfo({ app: 'text', role: 'host', link: 'text:join?s=demo&k=demo', parentWin: null, onStop: () => {} }).open(); } },
 ];
 
 for (const sc of SCENES) {

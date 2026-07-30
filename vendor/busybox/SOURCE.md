@@ -11,7 +11,7 @@ Two `wasm32-wasi` **multicall** binaries built from one [BusyBox](https://busybo
   so `telnet 10.0.2.2` reaches the shell-server telnetd on the vnet gateway.
 - **`sh.wasm`** — `ash`, a real shell (item #2). REPL, builtins, `$(())`
   arithmetic, `for`/`while`/`if`/`case`, functions, and parameter expansion all
-  work; external commands + pipes need the `cb_spawn` host bridge (see "sh.wasm"
+  work; external commands + pipes need the `yore_spawn` host bridge (see "sh.wasm"
   below). **ash is the terminal's default shell since M10** (docs/terminal.md §23.7); the JS shell remains the optional "js" tab kind.
 
 Multicall, exactly like coreutils: one `.wasm` provides every applet, dispatched
@@ -38,25 +38,25 @@ Layout:
   the default JS-shell tab, and the Ghostty renderer (raw-mode + alt-screen). Its
   only extra shims are `poll()` + `ioctl()` in `wasi-compat/wasi_vi_stubs.c`,
   linked into `busybox.wasm` ONLY (not `sh.wasm`, so ash stays byte-identical).
-  `poll()` imports **`cb.poll_stdin`** — the host's "is stdin readable right
+  `poll()` imports **`yore.poll_stdin`** — the host's "is stdin readable right
   now?" probe (futex `OP.POLL_STDIN`) — for vi's ESC-vs-escape-sequence
   lookahead, so **arrow keys navigate** (#112; the old timeout-threshold shim
   degraded them to their component keys). `ioctl()` answers `TIOCGWINSZ` from
-  **`cb.get_winsize`** (futex `OP.GET_WINSIZE`, packed `(cols<<16)|rows`; 0 →
+  **`yore.get_winsize`** (futex `OP.GET_WINSIZE`, packed `(cols<<16)|rows`; 0 →
   `ENOTTY` → env fallback), and vi is built with `FEATURE_VI_WIN_RESIZE` on, so
   its `refresh()` re-queries the size after every key — combined with the
   terminal injecting a NUL wake-up key on resize, **resize-mid-edit reflows
   live** (#119; `FEATURE_VI_USE_SIGNALS` stays off — no signals needed).
-  **`telnet`** links the shared `cb_net.c` bridge from `vendor/curl-wasi/`
+  **`telnet`** links the shared `yore_net.c` bridge from `vendor/curl-wasi/`
   (`-Wl,--wrap=socket,connect,read,write,poll,…` → `yore.sock_*`). Socket fds
   sit at `SOCK_FD_BASE=700` (curl uses 500; busybox also links ash's dup-slot
   stubs which claim 500..519). A small source patch
   (`wasi-compat/telnet-no-xmove-fd.patch`) stops telnet from `xmove_fd()`ing
   the connected socket onto fixed fd 3 — WASI `dup2` can't alias a bridged
   socket onto a file-fd slot. Mixed stdin+socket `poll` multiplexes with
-  short socket parks (see `cb_net.c`). busybox.wasm therefore imports
-  `wasi_snapshot_preview1` + `cb.poll_stdin` + `cb.get_winsize` + the six
-  `yore.sock_*` / `cb.sock_resolve` bridge imports.
+  short socket parks (see `yore_net.c`). busybox.wasm therefore imports
+  `wasi_snapshot_preview1` + `yore.poll_stdin` + `yore.get_winsize` + the six
+  `yore.sock_*` / `yore.sock_resolve` bridge imports.
   One vi source patch rides the busybox.wasm build:
   `wasi-compat/vi-win-resize.patch` resets `last_status_cksum` in the
   no-SIGWINCH resize branch so the status line is re-emitted at the new bottom
@@ -105,7 +105,7 @@ never hand-edit the upstream tree — re-run `build.sh`):
   `dup2`/`pipe` stubs, `sigaction`/`sigprocmask`/`sigfillset` no-ops (the
   terminal delivers `^C` out-of-band), `getrlimit`/`setrlimit`, and the
   `fork`/`execve`/`waitpid` trio. The last three are **M1 stubs** (`ENOSYS`) —
-  the `cb_spawn` host bridge (M2) replaces them so ash can run external commands.
+  the `yore_spawn` host bridge (M2) replaces them so ash can run external commands.
 
 Plus the wasm/wasi build knobs:
 - **setjmp/longjmp** (awk + ash error recovery) → `-mllvm -wasm-enable-sjlj`,
@@ -146,23 +146,23 @@ instance. The state of play:
   arithmetic, `for`/`while`/`until`/`if`/`case`, functions, aliases, variables +
   parameter expansion (`${x:-y}`, `${#x}`, …), globbing.
 - **Work now (M2)** — **single foreground external commands** (`ls`, `grep`,
-  `cat`, `sed`, `awk`, …). The `cb_spawn` host bridge (`wasi-compat/cb_spawn.c`)
-  intercepts ash's `CMDUNKNOWN` case (the patch in `wasi-compat/ash-cb-spawn.patch`),
+  `cat`, `sed`, `awk`, …). The `yore_spawn` host bridge (`wasi-compat/yore_spawn.c`)
+  intercepts ash's `CMDUNKNOWN` case (the patch in `wasi-compat/ash-yore-spawn.patch`),
   marshals `argv` into the futex SAB via `OP.SPAWN`, and the main-thread servicer
   runs the applet via `makeWorkerBinRunner` (the same applet runner the JS shell
-  uses), wiring its stdio to the terminal. sh.wasm now imports `cb.spawn` in
+  uses), wiring its stdio to the terminal. sh.wasm now imports `yore.spawn` in
   addition to `wasi_snapshot_preview1`. The ash tab is available in the terminal's
   "+" menu as "New Tab (ash / sh.wasm)".
 - **Work now (M2b)** — **pipelines of external commands** with full arg
   expansion. `ash`'s `evalpipe()` detects all-external pipelines (every stage
   is NCMD with no redirections, resolves to CMDUNKNOWN) and dispatches them via
-  `cb_spawn_pipeline` → `OP.SPAWN_PIPELINE` → a `spawnPipeline` callback in
+  `yore_spawn_pipeline` → `OP.SPAWN_PIPELINE` → a `spawnPipeline` callback in
   `sh-session.js` that runs stages serially with in-memory pipes. Args are
   expanded via ash's own `expandarg(EXP_FULL|EXP_TILDE)` before marshalling, so
   quoted strings, `$VARIABLES`, globs (`*.js`), and `~` all work:
   `seq 1 20 | grep '[0-9][0-9]'`, `seq 1 4 | sed 's/^/n=/'`,
   `echo "$HOME" | grep Home`, `ls *.txt | wc -l` all work as expected.
-  sh.wasm now imports both `cb.spawn` and `cb.spawn_pipeline`. Mixed pipelines
+  sh.wasm now imports both `yore.spawn` and `yore.spawn_pipeline`. Mixed pipelines
   (some stages are shell builtins) fall back to ash's native `evalpipe`, which
   errors ("can't create pipe") — those remain unsupported.
 - **Work now (M3a)** — **file redirections** for external commands and builtins:
@@ -175,7 +175,7 @@ instance. The state of play:
   `2>` (stderr redirect) is handled too. `>&N` fd-dup and here-docs fall back
   to plain spawn.
 - **Work now (M3b, superseded by M6)** — `$(external_cmd)` command substitution
-  via a `cb_spawn_capture` fast path in `evalbackcmd`. **Removed by
+  via a `yore_spawn_capture` fast path in `evalbackcmd`. **Removed by
   `ash-forkshell.patch`**: M6's `cb_fork_capture` handles ALL `$(...)` bodies
   (functions, builtins, compounds, externals) with correct PATH/builtin/function
   precedence, so the fast path (which couldn't see shell functions) is gone.
@@ -184,49 +184,49 @@ instance. The state of play:
   preopened-fd stat check always failed), and to call `chdir(p)` before
   `setpwd(p, 0)` so wasi-libc's internal `__wasilibc_cwd` stays in sync.
 - **Work now (M4c, #143)** — **`cd` propagates to spawned externals**. Every
-  `cb_spawn*` buffer now begins with a leading NUL-terminated **cwd** field that
-  `cb_spawn.c` fills from `getcwd()` (kept current by the `cd` builtin's own
+  `yore_spawn*` buffer now begins with a leading NUL-terminated **cwd** field that
+  `yore_spawn.c` fills from `getcwd()` (kept current by the `cd` builtin's own
   `chdir()`). The host decodes it and runs the applet with that `cwd`/`env.PWD`,
   so after `cd /Home/Documents` a bare `ls`, a relative `cat foo`, a relative
   redirect `> out.txt`, and pipelines all resolve against the right directory
-  instead of the old hardcoded `/Home`. Only `cb_spawn.c` changed, so `sh.wasm`
-  was rebuilt; `busybox.wasm` (no `cb_spawn.o`) stays byte-identical.
+  instead of the old hardcoded `/Home`. Only `yore_spawn.c` changed, so `sh.wasm`
+  was rebuilt; `busybox.wasm` (no `yore_spawn.o`) stays byte-identical.
 - **Work now (M6, #106 item 1)** — **fork-without-exec via `forkshell`**
   (`wasi-compat/ash-forkshell.patch`, a port of busybox-w32's forkshell — the
   machinery that has run ash on fork-less Windows for years). The parent
   serializes shell state (vartab/cmdtable/atab/globals + the parse-tree node)
   into a relocatable block; the host boots a fresh `sh.wasm` child
-  (`sh --fs`) that fetches it via `cb.fork_block`, relocates pointers, installs
-  the state, and runs the node. Three new blocking imports: `cb.fork_run`
-  (subshells, `&` with bg=1), `cb.fork_capture` (`$(shell-code)` — stdout
-  returned as a buffer, exit status via out-param), `cb.fork_pipeline` (M6b:
+  (`sh --fs`) that fetches it via `yore.fork_block`, relocates pointers, installs
+  the state, and runs the node. Three new blocking imports: `yore.fork_run`
+  (subshells, `&` with bg=1), `yore.fork_capture` (`$(shell-code)` — stdout
+  returned as a buffer, exit status via out-param), `yore.fork_pipeline` (M6b:
   one block per non-external pipeline stage, joined by the host's M5 pipe
   queues). Subshells, `$(anything)`, builtins-in-pipelines, and backgrounded
   compounds all work; see docs/terminal.md §23.4 for design + residue
   (signals/job control are still #106 item 2).
-- **Work now (M7, #180)** — **job control hooks**: bg `cb.fork_run`/
-  `cb.fork_pipeline` return the host pid and the patch stores it in
+- **Work now (M7, #180)** — **job control hooks**: bg `yore.fork_run`/
+  `yore.fork_pipeline` return the host pid and the patch stores it in
   `backgndpid` (`$!`); `waitcmd` delegates to the host job table via
-  `cb_spawn` (ash's own jobtab is always empty — fork children are host-side
+  `yore_spawn` (ash's own jobtab is always empty — fork children are host-side
   workers). `jobs`/`fg`/`bg`/`kill` need no C at all (session host-commands).
   Fork children also run with BLOCKING stdout (`OP.WRITE_STDOUT` futex) so
   `^Z` can park a pure producer at its next write.
-- **Work now (M7b, #180)** — **live signal/trap delivery**: `cb.poll_signal`
+- **Work now (M7b, #180)** — **live signal/trap delivery**: `yore.poll_signal`
   (non-blocking shared-memory read of the SAB pending-signal cell) is polled
   at `evaltree` entry and in `cmdloop`, feeding ash's own `signal_handler` →
   `dotrap()`. `^C` aborts an in-shell busy loop / runs INT traps; `kill -INT`
-  reaches background jobs' traps. The `poll()` shim in `cb_spawn.c` peeks the
+  reaches background jobs' traps. The `poll()` shim in `yore_spawn.c` peeks the
   cell so a blocked `read` builtin yields EINTR-style.
 - **Work now (M8, #182 item 1)** — **heredocs**: `openhere()` no longer calls
   `pipe()` (which sh.wasm lacks — any heredoc used to WEDGE the shell);
-  it hands the expanded body to `cb.here_fd`, and the worker inserts an
+  it hands the expanded body to `yore.here_fd`, and the worker inserts an
   in-memory byte Fd into the live WASI fd table (lowest free slot — high
   indexes tripped ash's fd bookkeeping). External commands get their heredoc
-  via an op-3 `cb_spawn_redirect` spec (body shipped as the path field).
+  via an op-3 `yore_spawn_redirect` spec (body shipped as the path field).
 - **Work now (M9, #182 item 3)** — **`read -t N` has a real timeout**: the
-  `poll()` shim in `cb_spawn.c` routes a timed stdin poll through
-  `cb.poll_stdin_ms` (a blocking futex round with a host-side timer) instead
-  of reporting ready. The import-surface note: `cb.spawn_capture` is GONE
+  `poll()` shim in `yore_spawn.c` routes a timed stdin poll through
+  `yore.poll_stdin_ms` (a blocking futex round with a host-side timer) instead
+  of reporting ready. The import-surface note: `yore.spawn_capture` is GONE
   from sh.wasm — M6 removed its only caller (the M3b fast path) and
   gc-sections pruned the import; `build.sh`'s required list tracks this.
   A bun-test boot smoke for both committed binaries lives at
@@ -234,9 +234,9 @@ instance. The state of play:
   busybox-rebuild.yml` rebuilds from source on any vendor/busybox/ PR (#181).
 - **Work now (M6 ride-along)** — **the `read` builtin works**. ash polls fd 0
   before every byte (`shell_common.c`, even with no `-t`), and sh.wasm had no
-  `poll()` — so `read` always bailed instantly. `cb_spawn.c` now defines a
+  `poll()` — so `read` always bailed instantly. `yore_spawn.c` now defines a
   report-ready `poll()` (linked into sh.wasm ONLY; vi's truthful
-  `cb.poll_stdin` probe in busybox.wasm is untouched) and the blocking
+  `yore.poll_stdin` probe in busybox.wasm is untouched) and the blocking
   `read()` does the waiting. `read -t N` degrades to a blocking read.
 
 The import sanity check in `build.sh` allows the `cb` module for `sh.wasm`

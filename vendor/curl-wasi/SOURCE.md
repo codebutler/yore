@@ -25,7 +25,7 @@ alongside coreutils/busybox/file. Loaded lazily by `js/kernel/wasi/coreutils.ts`
 ## The socket bridge (why a port is needed)
 
 WASI preview1 has **no sockets**. curl's socket layer (`lib/cf-socket.c`,
-`lib/hostip.c`) is redirected to `wasi-compat/cb_net.c` at link time via
+`lib/hostip.c`) is redirected to `wasi-compat/yore_net.c` at link time via
 `-Wl,--wrap=<fn>` for every socket call (`socket`/`connect`/`send`/`recv`/`poll`/
 `close`/`getaddrinfo`/…). Each wrapper marshals into a **`yore.sock_*`** wasm
 import, which the WASI worker (`js/kernel/wasi/wasi-worker.ts`) forwards over the
@@ -40,14 +40,14 @@ routes each socket (LAN via the bridge, off-LAN out the wan0 Wisp terminator) an
   `< FD_SETSIZE` so a stray `select()` fd_set is safe. `close`/`poll`/`fcntl`/
   `ioctl` route socket-range fds to the bridge and delegate everything else to
   the real libc call (`__real_*`).
-- **DNS** is `getaddrinfo` → `cb.sock_resolve` → an A lookup over Wisp
+- **DNS** is `getaddrinfo` → `yore.sock_resolve` → an A lookup over Wisp
   (DNS-over-TCP, universal across relays). A literal dotted-quad host skips it.
 - **Optimistic connect**: Wisp has no connect-ack, so `connect()` "succeeds"
   when the stream opens; an unreachable host surfaces as a reset on first recv
   (same model as the Wine winsock bridge, `js/apps/wine/worker/winsock.ts`).
 
 The editable source is under `wasi-compat/`:
-- **`cb_net.c`** — the sockets → `yore.sock_*` bridge (the `__wrap_*` functions).
+- **`yore_net.c`** — the sockets → `yore.sock_*` bridge (the `__wrap_*` functions).
 - **`curl_stubs.c`** — mbedTLS platform hooks (entropy from WASI `getentropy`,
   a monotonic ms clock) + termios stubs (curl's password prompt, unused here).
 - **`curl_extra.h`** — force-included constants wasi-libc omits (`SOL_IP`, `PF_*`,
@@ -77,7 +77,7 @@ The script auto-detects the toolchain:
 Sources are fetched from **curl.se** and the **Ubuntu archive mirror** (not
 GitHub, whose release host the proxy blocks). The build verifies the final
 import surface is exactly `wasi_snapshot_preview1` + the six `yore.sock_*` /
-`cb.sock_resolve` bridge imports.
+`yore.sock_resolve` bridge imports.
 
 **Never hand-edit `curl.wasm`** — edit `wasi-compat/*` and re-run `build.sh`.
 

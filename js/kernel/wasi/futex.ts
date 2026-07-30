@@ -66,10 +66,10 @@ export const OP = {
   MKDIR: 6,
   REMOVE: 7,
   READ_STDIN: 8, // blocking read of the process's stdin (argLen = max bytes)
-  SPAWN: 9, // spawn an external command (M2 cb_spawn host bridge, #91 option B)
-  SPAWN_PIPELINE: 10, // spawn a pipeline of external commands (M2b, cb_spawn_pipeline)
-  SPAWN_REDIRECT: 11, // spawn with file redirections (M3a, cb_spawn_redirect)
-  SPAWN_CAPTURE: 12, // spawn and capture stdout into SAB data region (M3b, cb_spawn_capture)
+  SPAWN: 9, // spawn an external command (M2 yore_spawn host bridge, #91 option B)
+  SPAWN_PIPELINE: 10, // spawn a pipeline of external commands (M2b, yore_spawn_pipeline)
+  SPAWN_REDIRECT: 11, // spawn with file redirections (M3a, yore_spawn_redirect)
+  SPAWN_CAPTURE: 12, // spawn and capture stdout into SAB data region (M3b, yore_spawn_capture)
   POLL_STDIN: 13, // non-blocking "is stdin readable right now?" (vi ESC-lookahead, #112)
   GET_WINSIZE: 14, // live tty window size, packed (cols<<16)|rows (vi TIOCGWINSZ, #119)
   FORK_RUN: 15, // run a serialized forkshell block in a fresh sh.wasm child (M6, #106 item 1)
@@ -81,10 +81,10 @@ export const OP = {
   //          src rides the path field, dst the data region (argLen = dst bytes).
   // ── Net bridge (#91 network utils: curl / wget / nslookup) ────────────────
   // A wasm32-wasi network program (curl.wasm, busybox wget/nslookup) calls BSD
-  // sockets through its cb_net.c shim; those marshal into these ops, and the
+  // sockets through its yore_net.c shim; those marshal into these ops, and the
   // main-thread net servicer drives them over the vnet lwIP stack. Socket fds
   // are chosen C-side in a high range (SOCK_FD_BASE = 500, < FD_SETSIZE — see
-  // vendor/curl-wasi/wasi-compat/cb_net.c) so they never collide with the WASI
+  // vendor/curl-wasi/wasi-compat/yore_net.c) so they never collide with the WASI
   // file-fd table; the servicer keys its stream map by that fd. Blocking
   // recv/poll AWAIT on the servicer (the worker parks in Atomics.wait) exactly
   // like OP.SPAWN — the terminal worker has no freeze watchdog, so an unbounded
@@ -107,9 +107,9 @@ export const POLL_CLOSED = 4;
 
 /**
  * Abstract net error codes carried as the NEGATIVE of the SOCK_* `wrote`
- * result. cb_net.c maps each to the matching wasi-libc `errno` (which differs
+ * result. yore_net.c maps each to the matching wasi-libc `errno` (which differs
  * from Linux), so callers on both sides agree by NAME, not by number. Keep in
- * sync with the `cb_neterrno` switch in vendor/curl-wasi/cb_net.c.
+ * sync with the `yore_neterrno` switch in vendor/curl-wasi/yore_net.c.
  */
 export const NET_ERR = {
   EAGAIN: 1, // EWOULDBLOCK — nonblock recv with no data yet
@@ -273,14 +273,14 @@ export function decodeResponse(v: ReturnType<typeof viewsOf>) {
 
 // ── OP.SPAWN codec (pure, no Atomics) ───────────────────────────────────────
 // The argbuf is a leading NUL-terminated cwd (#143) followed by a NUL-separated
-// list of argv strings (exactly the layout cb_spawn.c produces: the cwd, then
+// list of argv strings (exactly the layout yore_spawn.c produces: the cwd, then
 // argc NUL-terminated strings packed end-to-end). We can't use
 // encodeRequest/decodeRequest for this because the argbuf may contain embedded
 // NULs (TextEncoder would silently truncate on the first one).
 
 /**
  * Write a SPAWN request into the SAB. `argbufBytes` is the raw NUL-separated
- * argv buffer produced by cb_spawn.c; `argc` is the number of strings in it.
+ * argv buffer produced by yore_spawn.c; `argc` is the number of strings in it.
  * @param {ReturnType<typeof viewsOf>} v
  * @param {Uint8Array} argbufBytes
  * @param {number} argc
@@ -339,7 +339,7 @@ export function decodeSpawnResult(v: ReturnType<typeof viewsOf>) {
 }
 
 // ── OP.SPAWN_PIPELINE codec (pure, no Atomics) ──────────────────────────────
-// The pipeline buffer layout (produced by cb_spawn_pipeline in cb_spawn.c):
+// The pipeline buffer layout (produced by yore_spawn_pipeline in yore_spawn.c):
 //   [NUL-terminated cwd]  (#143)
 //   [int32 nstages LE]
 //   for each stage:
@@ -349,7 +349,7 @@ export function decodeSpawnResult(v: ReturnType<typeof viewsOf>) {
 
 /**
  * Write a SPAWN_PIPELINE request into the SAB. `pipelineBuf` is the raw
- * pipeline buffer produced by cb_spawn_pipeline in cb_spawn.c; `nstages` is
+ * pipeline buffer produced by yore_spawn_pipeline in yore_spawn.c; `nstages` is
  * the stage count (redundant with the buf header, kept in I_ARG_LEN for fast
  * retrieval).
  * @param {ReturnType<typeof viewsOf>} v
@@ -409,7 +409,7 @@ export function decodeSpawnPipeline(v: ReturnType<typeof viewsOf>): {
 }
 
 // ── OP.SPAWN_REDIRECT codec (pure, no Atomics) ──────────────────────────────
-// Buffer layout (produced by cb_spawn_redirect in cb_spawn.c):
+// Buffer layout (produced by yore_spawn_redirect in yore_spawn.c):
 //   [NUL-terminated cwd]  (#143)
 //   [argc: i32 LE][nredirs: i32 LE]
 //   [NUL-terminated argv strings...]
@@ -422,7 +422,7 @@ export function decodeSpawnPipeline(v: ReturnType<typeof viewsOf>): {
 /**
  * Write a SPAWN_REDIRECT request into the SAB.
  * @param {ReturnType<typeof viewsOf>} v
- * @param {Uint8Array} buf  raw buffer from cb_spawn_redirect in cb_spawn.c
+ * @param {Uint8Array} buf  raw buffer from yore_spawn_redirect in yore_spawn.c
  * @param {number} argc
  * @param {number} nredirs
  */
@@ -778,9 +778,9 @@ export class SyncVfsClient {
 
   /**
    * Blocking spawn: write the argbuf + argc into the SAB, hand off to the
-   * servicer, wait for the exit code. Called from the cb.spawn wasm import in
+   * servicer, wait for the exit code. Called from the yore.spawn wasm import in
    * the sh-worker (M2 #91 option B). Returns the exit code (0..255).
-   * @param {Uint8Array} argbufBytes  NUL-separated argv from cb_spawn.c
+   * @param {Uint8Array} argbufBytes  NUL-separated argv from yore_spawn.c
    * @param {number} argc
    * @returns {number} exit code
    */
@@ -800,8 +800,8 @@ export class SyncVfsClient {
   /**
    * Blocking spawn_pipeline: write the raw pipeline buffer into the SAB, hand
    * off to the servicer, wait for the exit code of the last stage. Called from
-   * the cb.spawn_pipeline wasm import in sh-worker (M2b). Returns exit code.
-   * @param {Uint8Array} pipelineBuf  raw pipeline buffer from cb_spawn_pipeline.c
+   * the yore.spawn_pipeline wasm import in sh-worker (M2b). Returns exit code.
+   * @param {Uint8Array} pipelineBuf  raw pipeline buffer from yore_spawn_pipeline.c
    * @param {number} nstages
    * @returns {number} exit code (of last stage)
    */
@@ -819,9 +819,9 @@ export class SyncVfsClient {
 
   /**
    * Blocking spawn_redirect: write the redirect buffer + argc + nredirs into
-   * the SAB, wait for the exit code. Called from the cb.spawn_redirect wasm
+   * the SAB, wait for the exit code. Called from the yore.spawn_redirect wasm
    * import in sh-worker (M3a). Returns exit code.
-   * @param {Uint8Array} buf  raw buffer from cb_spawn_redirect in cb_spawn.c
+   * @param {Uint8Array} buf  raw buffer from yore_spawn_redirect in yore_spawn.c
    * @param {number} argc
    * @param {number} nredirs
    * @returns {number} exit code
@@ -841,7 +841,7 @@ export class SyncVfsClient {
    * host to run the command and write captured stdout back. Returns the number
    * of bytes written to the SAB data region (>= 0) or -1 on error (e.g. the
    * command was not found in the applet runner).
-   * @param {Uint8Array} argbufBytes  NUL-separated argv from cb_spawn.c
+   * @param {Uint8Array} argbufBytes  NUL-separated argv from yore_spawn.c
    * @param {number} argc
    * @returns {{ capturedBytes: number, dataView: Uint8Array } | { error: true }}
    */
@@ -953,7 +953,7 @@ export class SyncVfsClient {
   // ── Net bridge (SOCK_* / RESOLVE) ─────────────────────────────────────────
   // One blocking round per call, the same park-on-Atomics.wait shape as spawn.
   // These are driven by the yore.sock_* imports in the WASI worker (which read
-  // buffers out of wasm memory) → the C-side cb_net.c shim → curl/wget/nslookup.
+  // buffers out of wasm memory) → the C-side yore_net.c shim → curl/wget/nslookup.
 
   private _netRound(): void {
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);

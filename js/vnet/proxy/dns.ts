@@ -9,10 +9,10 @@ import {
   normalizePubkeyHex,
   splitPubkeyDnsLabels,
   pubkeyHexLen,
-} from "../cb6-addr.ts";
+} from "../yore6-addr.ts";
 import { bindingForDnsZone, listProxyDnsZones } from "./registry.ts";
 
-/** Well-known service host labels under a proxy zone → gateway (not cb6). */
+/** Well-known service host labels under a proxy zone → gateway (not yore6). */
 const ZONE_SERVICE_LABELS = new Set(["irc", "aim", "oscar"]);
 
 /**
@@ -77,7 +77,7 @@ export interface AnswerProxyDnsOpts {
  * Returns undefined → caller may NXDOMAIN or forward.
  *
  * Dual-stack: A → gateway IPv4 (Host header selects the peer on :80);
- * AAAA → cb6 address for name-<key> labels, or LAN gateway for the zone apex
+ * AAAA → yore6 address for name-<key> labels, or LAN gateway for the zone apex
  * and service labels (irc/aim).
  */
 export function answerProxyDns(

@@ -2,15 +2,15 @@
 // fine-grained CRDT here, so the entire serialized editor body is the
 // synced value over a single Y.Text (last-writer-wins on truly concurrent
 // edits; the common case of people working in different spots round-trips
-// fine). Transport is handled by js/collab/doc-collab.js.
+// fine). Transport is handled by js/yorelink/yorelink-doc.js.
 //
 // The binding reads/writes the editor through callbacks the app stamps on
 // `entry` (collabRead → sanitized HTML string, collabWrite → re-render the
 // editor from an HTML string), so this module never imports the editor's
 // sanitizer directly.
 
-import { createDocCollab } from "../../collab/doc-collab.ts";
-import { applyTextDiff } from "../../collab/text-diff.ts";
+import { createYoreLink } from "../../yorelink/yorelink-doc.ts";
+import { applyTextDiff } from "../../yorelink/text-diff.ts";
 
 // Structural slice of PageEntry (js/apps/page/page-window.ts) this binding
 // needs — kept local (not imported) so this module doesn't reach into the
@@ -20,7 +20,7 @@ interface PageShareEntry {
   collabWrite: (html: string) => void;
 }
 
-const collab = createDocCollab<PageShareEntry>({
+const collab = createYoreLink<PageShareEntry>({
   appId: "yore-page",
   scheme: "page",
   createBinding({ ydoc, entry }) {

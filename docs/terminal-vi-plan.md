@@ -46,7 +46,7 @@ file's "Decisions" before touching code.
    limitation — note it in SOURCE.md and as a follow-up, don't block on it.
 5. **Scope: the JS shell tab first** (the default backend, `session.js` +
    `js/shell/`). Get `vi /Home/foo.txt` working there end-to-end. The **ash tab**
-   (`sh-session.js`, raw mode through the `cb_spawn` foreground path) is a
+   (`sh-session.js`, raw mode through the `yore_spawn` foreground path) is a
    fast-follow once the JS-shell path works — land it in the same PR if cheap,
    else a follow-up.
 

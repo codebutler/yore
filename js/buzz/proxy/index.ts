@@ -1,4 +1,4 @@
-// index.ts — Buzz cb6/gateway proxy plugin (IRC + OSCAR).
+// index.ts — Buzz yore6/gateway proxy plugin (IRC + OSCAR).
 // Loaded via apps/buzz manifest `proxy.module` without opening the Buzz UI.
 
 import type { ProxyConn, ProxyModule } from "../../vnet/proxy/types.ts";

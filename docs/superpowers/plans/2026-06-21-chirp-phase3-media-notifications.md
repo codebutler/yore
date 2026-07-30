@@ -14,7 +14,7 @@ Copied verbatim from the project rules — every task's requirements include the
 
 - **No cross-app imports.** The app imports only from `js/chirp/*` and the shared `js/` SDK; never from a sibling `js/apps/<other>/*`.
 - **Shadow-DOM isolation.** Query body content through `root` (never `win.querySelector`). `style.css` uses bare selectors; mobile overrides as `:host([mobile]) .foo`.
-- **SVG `px-*` glyphs only** — never an emoji or a text character (no `←`, `×`, `♥`, `#` as glyphs). If a needed glyph is missing, add it under `img/icons/pc/` and register a `px-` class in `css/icons.css`, then run `python3 scripts/build-icon-manifest.py`.
+- **SVG `px-*` glyphs only** — never an emoji or a text character (no `←`, `×`, `♥`, `#` as glyphs). If a needed glyph is missing, add it under `img/icons/yore/` and register a `px-` class in `css/icons.css`, then run `python3 scripts/build-icon-manifest.py`.
 - **Theme tokens for color** (`rgb(var(--c-fg) / α)`, `rgb(var(--c-accent) / α)`, `--bg-window`); never a hand-rolled palette or per-app dark-mode block.
 - **Cursors via vars** — `cursor: var(--cursor-pointer)`, never the bare keyword.
 - **Numeric `ts`** via `now().getTime()` from `js/time.js` (a `Date` serializes to a string over Trystero → `NaN`). Never `Date.now()`.

@@ -35,8 +35,8 @@ import {
 } from "../../tts/index.ts";
 import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
 import { splitSpeechChunks } from "../../tts/chunk.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.ts";
-import { buildJoinUrl } from "../../collab/invite.ts";
+import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
+import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import { bindPageHide } from "./text-window.ts";
 import {
@@ -496,7 +496,7 @@ export function create() {
     return share.isSharing(entry);
   }
 
-  // Status payload forwarded from js/collab/y-session.ts's onStatusChange via
+  // Status payload forwarded from js/yorelink/y-session.ts's onStatusChange via
   // text/share.ts's ShareHooks.onStatus (declared `unknown` there, since
   // share.ts is a generic transport surface) — the real shape is known at
   // this one point of use, so it's cast in at the call sites below rather
@@ -649,7 +649,7 @@ export function create() {
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
     if (!u) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);

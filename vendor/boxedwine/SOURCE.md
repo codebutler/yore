@@ -51,7 +51,7 @@ Cold ST Wine still needs tens of seconds of x86 emulation before SkiFree paints.
 The Worker defers `{type:"ready"}` until the first `/dev/pcwm` write (winepc is
 up) or the legacy SDL `Showing Window` log, then settles briefly so the host
 progress dialog covers the blank canvas. `pc-boot.js` passes
-`-env WINEDEBUG=-all` (override via `cb.wine.wineDebug`) and
+`-env WINEDEBUG=-all` (override via `yore.wine.wineDebug`) and
 `WINEDLLOVERRIDES=mscoree,mshtml=`.
 
 First BoxedWine launch runs the disc Setup wizard for `boxedwine-fs` (same

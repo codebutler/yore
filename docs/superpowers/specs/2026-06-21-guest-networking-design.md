@@ -196,7 +196,7 @@ shadow root, `styles:[importCss(...)]`, all chrome via the OS components.
   message (no native `alert`). Use `yore-toolbar`, `yore-statusbar`, `yore-table` (or bespoke rows)
   for the lease list, `yore-select` where needed — never browser-native chrome.
 - Manifest: `kind:"app"`, `category` "system", a network glyph (reuse an existing `px-` icon
-  or draw one in `img/icons/pc/` and register it).
+  or draw one in `img/icons/yore/` and register it).
 
 ## Phasing
 
@@ -238,6 +238,6 @@ shadow root, `styles:[importCss(...)]`, all chrome via the OS components.
   `wl-device` mechanism (postMessage TX + shared-memory idle-wake RX); revisit if throughput
   matters.
 - Exact vendored package/dir layout the bun bundler produces for the `@tcpip/*` scope.
-- The `settings-network` icon (reuse vs. draw in `img/icons/pc/`).
+- The `settings-network` icon (reuse vs. draw in `img/icons/yore/`).
 - Where vnet config persists (dedicated IDB store vs. an existing settings record).
 - MAC assignment scheme per port (stable per guest so DHCP leases are stable across reloads).

@@ -54,7 +54,7 @@ self.onmessage = (e) => {
   // parks on Atomics.wait while the main-thread servicer runs the applet(s).
   let wasmMemory = null;
   let wasiObj = null;
-  const cbImports = {
+  const yoreImports = {
     spawn(argbufPtr, len, argc) {
       if (!wasmMemory) return 127;
       // Copy the argbuf out of wasm linear memory before the blocking wait.
@@ -153,7 +153,7 @@ self.onmessage = (e) => {
       syncVfs: client,
       stdinFd,
       stdoutFd,
-      extraImports: { yore: cbImports },
+      extraImports: { yore: yoreImports },
       onInstance: (inst) => {
         // Capture the wasm Memory export so yore.spawn can dereference argbufPtr.
         wasmMemory = inst.exports.memory;

@@ -1049,7 +1049,7 @@ Outcome: a `settings-network` windowed app to enable/disable the LAN and edit ga
 **Files:**
 - Create: `js/apps/settings-network/manifest.js`, `index.js`, `template.html`, `style.css`
 - Modify: `js/app-registry.js` (register the lazy thunk)
-- Possibly: `img/icons/pc/` + `css/icons.css` (a network glyph if none fits) → then `python3 scripts/build-icon-manifest.py`
+- Possibly: `img/icons/yore/` + `css/icons.css` (a network glyph if none fits) → then `python3 scripts/build-icon-manifest.py`
 
 **Interfaces:**
 - Consumes: `mountWindow` from `js/app-mount.js`; `getConfig`/`setConfig`/`enable`/`disable`/`isEnabled`/`getStatus`/`TOPIC_VNET_STATE` from `js/vnet/index.js`; `on` from `js/bus.js`; `importCss`/`loadTemplate`; `paintGlyph`; dialog helpers.
@@ -1061,7 +1061,7 @@ export const manifest = {
   label: "Network",
   kind: "app",
   category: "system",
-  icon: "px-network", // reuse if present; else draw one in img/icons/pc/
+  icon: "px-network", // reuse if present; else draw one in img/icons/yore/
   description: "Configure the self-contained virtual network (gateway, DHCP, DNS).",
   module: () => import("./index.js"),
 };

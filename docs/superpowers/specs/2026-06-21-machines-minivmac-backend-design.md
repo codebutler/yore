@@ -222,7 +222,7 @@ v1 muted and wire audio second if it adds risk — flagged in the plan.
 ## Icon
 
 `px-computer` (`pixelarticons/computer.svg`, a boxy classic computer) ships v1.
-A more Mac-specific glyph can be added to `img/icons/pc/` later per
+A more Mac-specific glyph can be added to `img/icons/yore/` later per
 `.claude/rules/icons.md` (+ manifest rebuild). Not a blocker.
 
 ## Testing

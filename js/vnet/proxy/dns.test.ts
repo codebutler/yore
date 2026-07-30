@@ -7,7 +7,7 @@ import {
   looksLikeProxyZoneName,
   formatProxyNodeUrl,
 } from "./index.ts";
-import { toIpv6, IDENTITY_NET_FS } from "../cb6-addr.ts";
+import { toIpv6, IDENTITY_NET_FS } from "../yore6-addr.ts";
 
 const KEY = "a1b2c3d4e5f6789012345678abcdef01";
 

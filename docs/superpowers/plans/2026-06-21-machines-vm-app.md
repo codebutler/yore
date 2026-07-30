@@ -684,7 +684,7 @@ and add to the `APPS` object (place it near other system/tool apps):
   <yore-statusbar class="vm-status"></yore-statusbar>
 </template>
 ```
-NOTE: confirm each `px-*` class exists in `css/icons.css`; if `px-power`/`px-refresh` are absent, substitute an existing glyph or add one to `img/icons/pc/` per `.claude/rules/icons.md` (one icon = one meaning per toolbar).
+NOTE: confirm each `px-*` class exists in `css/icons.css`; if `px-power`/`px-refresh` are absent, substitute an existing glyph or add one to `img/icons/yore/` per `.claude/rules/icons.md` (one icon = one meaning per toolbar).
 
 - [ ] **Step 4: Write `style.css`** (bare selectors — the shadow root is the scope). Minimum: list rows, `.is-selected`, gallery grid, screen host. Pull colors from tokens (`--bg-window`, `rgb(var(--c-accent) / …)`); cursors via `var(--cursor-pointer)`.
 

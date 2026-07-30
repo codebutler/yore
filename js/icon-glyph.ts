@@ -156,8 +156,8 @@ export function createGlyph(
 /** Patch syncing / shared overlay classes on an existing glyph wrap. */
 export function setGlyphSyncStatus(el: HTMLElement, syncStatus: string | null | undefined) {
   const syncing = !!syncStatus && syncStatus !== "idle";
-  el.classList.toggle("cb-syncing-glyph", syncing && !el.classList.contains("cb-alias-glyph"));
-  if (syncing) el.classList.remove("cb-shared-glyph");
+  el.classList.toggle("yore-syncing-glyph", syncing && !el.classList.contains("yore-alias-glyph"));
+  if (syncing) el.classList.remove("yore-shared-glyph");
 }
 
 // Progressive upgrade for `file` entries: identify content through the

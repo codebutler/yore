@@ -7,8 +7,8 @@ pr: https://github.com/codebutler/pc/pull/808
 tags: [naming, yore, rename, yorenet]
 summary: >
   Landed the Yore rename: DOM, prefs, IDB, Trystero rooms, surf://→yore://,
-  Collab→YoreLink, /mnt/yore — and learned that blindly replacing cb. eats
-  every local variable named cb.
+  Collab→YoreLink, /mnt/yore, then pass-2 (Yore6, icons/yore, js/yorelink,
+  yore_* C symbols). Learned that blindly replacing cb. eats locals named cb.
 ---
 
 The naming map was already locked in
@@ -28,9 +28,10 @@ Product chrome now says **Yore** / **YoreOS** / **Yore PC**. Prefixes unified:
 - `/mnt/pc` → `/mnt/yore`; DNS `*.surf.internal` → `*.yore.internal`
 - Filer handles **`yfp://`** → `/Network/…`
 
-App names stayed. Chirp still speaks Nostr. WASI wasm still imports the module
-named `cb` (`cb.sock_*`) — renaming that without rebuilding busybox/curl wasm
-would just break the net bridge.
+App names stayed. Chirp still speaks Nostr. First pass left the WASI import
+module as `cb` and the C shims as `cb_*` — renaming those without rebuilding
+busybox/curl wasm would just break the net bridge (fixed in the follow-up
+commits below).
 
 ## The bug: `cb` is a popular variable name
 
@@ -56,10 +57,21 @@ Lesson for the next megareplace: **only rewrite `cb.` inside string literals**
 Desktop icon **PC** → **Yore PC**; Filer root title matches. Sticky note content
 still says “welcome to my pc.” — that’s user/VFS copy, not chrome.
 
-## Follow-ups after this PR
+## Follow-ups on the same PR
 
-Landed in a later commit on the same PR: canonical **https://yore.computer/** (`CNAME`),
-WASI import module **`yore`** (busybox/sh/curl rebuilt), 9P tag **`yorevfs`** +
-`/mnt/yore` in the TinyEMU guest.
+1. Canonical **https://yore.computer/** (`CNAME`), WASI import module **`yore`**
+   (busybox/sh/curl rebuilt), 9P tag **`yorevfs`** + `/mnt/yore` in the TinyEMU
+   guest.
+2. Pass 2 of the agreed leftovers:
+   - **Yore6** — `cb6-addr` → `yore6-addr`, `isYore6Address`, status field
+     `yore6`, debug `yore.vnet.yore6Debug`. Wire prefix stays
+     **`fdcb:0000:0009::/48`** (golden vectors freeze the bytes).
+   - **`img/icons/pc` → `img/icons/yore`** (in-house sprites + favicon paths).
+   - **`js/collab` → `js/yorelink`**, `createDocCollab` → `createYoreLink`,
+     rule file `yorelink.md`.
+   - C shims **`cb_net.c` / `cb_spawn.c` → `yore_net.c` / `yore_spawn.c`**,
+     symbols `__yore_*` / `yore_spawn*` / `yore_sock_*` (wasm `import_name`s
+     stay `spawn` / `sock_*`); ash patches + rebuilt wasm.
+   - ISO builder `FIXED_ID` **`"PC"` → `"YORE"`**.
 
 Still parked: Get on YoreNet desktop icon, logo/mark.

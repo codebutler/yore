@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Revert false-positive `cb.` → `yore.` replacements where `cb` was a JS
+// Revert false-positive `yore.` → `yore.` replacements where `cb` was a JS
 // identifier (callback / bbox / controls bag), not a prefs/bus string key.
 import { readFileSync, writeFileSync } from "fs";
 import { spawnSync } from "child_process";
@@ -68,7 +68,7 @@ for (const [file, entries] of files) {
       if (!varProps.length) continue;
       let to = a.text;
       for (const prop of new Set(varProps)) {
-        to = to.replaceAll(`yore.${prop}`, `cb.${prop}`);
+        to = to.replaceAll(`yore.${prop}`, `yore.${prop}`);
       }
       if (to !== a.text) {
         if (!fixesByFile.has(file)) fixesByFile.set(file, []);

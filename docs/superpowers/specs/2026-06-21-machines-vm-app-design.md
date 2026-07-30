@@ -256,6 +256,6 @@ is verifiable without the network.
 - Final pinned gallery list (which copy.sh images actually load under COEP
   isolation on the preview deploy).
 - The `machines` / VM-screen icons (reuse an existing monitor/server glyph or
-  draw one in `img/icons/pc/`).
+  draw one in `img/icons/yore/`).
 - Whether the gallery is an in-window body swap or a small modal panel
   (lean: in-window body swap, back button to the library).

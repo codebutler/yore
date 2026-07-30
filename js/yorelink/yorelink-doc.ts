@@ -12,7 +12,7 @@
 // sharing leaves the first.
 //
 // Usage:
-//   const collab = createDocCollab({
+//   const collab = createYoreLink({
 //     appId: 'yore-sheet', scheme: 'sheet',
 //     createBinding: ({ ydoc, awareness, entry }) => ({
 //       seed(),            // host only: copy entry's model into the Y types
@@ -43,7 +43,7 @@ interface DocBinding {
 // The status payload y-session's onStatusChange fires (see y-session.ts's
 // joinSession JSDoc) — forwarded to the app's onStatus hook verbatim except
 // for `role`, which this module pins from the connection descriptor.
-interface DocCollabStatus {
+interface YoreLinkStatus {
   state: string;
   memberCount: number;
   role: string;
@@ -52,24 +52,24 @@ interface DocCollabStatus {
   participants: Array<{ name: string; role: string; isSelf: boolean }>;
 }
 
-interface DocCollabHooks {
+interface YoreLinkHooks {
   onStart?: (link: string) => void;
   onStop?: () => void;
-  onStatus?: (s: DocCollabStatus) => void;
+  onStatus?: (s: YoreLinkStatus) => void;
 }
 
-// The minimal shape doc-collab.ts itself needs off an app's window entry —
+// The minimal shape yorelink-doc.ts itself needs off an app's window entry —
 // just enough to read the host's document title for peers (`win.getAttribute
 // ("label")`). Not used as a generic constraint on TEntry (every field here
 // is optional, and TS flags a type arg with none of these property names as
 // a likely mistake — "weak type" checking) — instead cast to this shape at
-// the one place doc-collab.ts itself reads off an app's entry.
-interface DocCollabEntryBase {
+// the one place yorelink-doc.ts itself reads off an app's entry.
+interface YoreLinkEntryBase {
   win?: { getAttribute(name: string): string | null } | null;
 }
 
-interface DocCollabSession {
-  hooks: DocCollabHooks;
+interface YoreLinkSession {
+  hooks: YoreLinkHooks;
   binding: DocBinding;
   transport: { leave: () => Promise<void> } | null;
   state: string;
@@ -80,7 +80,7 @@ interface DocCollabSession {
   role?: "host" | "peer";
 }
 
-export function createDocCollab<TEntry extends object>({
+export function createYoreLink<TEntry extends object>({
   appId,
   scheme,
   createBinding,
@@ -95,7 +95,7 @@ export function createDocCollab<TEntry extends object>({
 }) {
   // At most one window may collaborate at a time within this app module.
   let sharedEntry: TEntry | null = null;
-  let session: DocCollabSession | null = null;
+  let session: YoreLinkSession | null = null;
 
   function isSharing(entry: TEntry) {
     return sharedEntry === entry && session !== null;
@@ -111,7 +111,7 @@ export function createDocCollab<TEntry extends object>({
     });
   }
 
-  async function startHost(entry: TEntry, hooks: DocCollabHooks = {}) {
+  async function startHost(entry: TEntry, hooks: YoreLinkHooks = {}) {
     if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
     if (session) await leaveSession();
     await loadIdentity();
@@ -147,7 +147,7 @@ export function createDocCollab<TEntry extends object>({
   async function startPeer(
     entry: TEntry,
     descriptor: { roomId: string; secret: string; hostPubkey: string },
-    hooks: DocCollabHooks = {},
+    hooks: YoreLinkHooks = {},
   ) {
     if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
     if (session) await leaveSession();
@@ -208,7 +208,7 @@ export function createDocCollab<TEntry extends object>({
     ydoc: Y.Doc,
     awareness: awarenessProtocol.Awareness,
     binding: DocBinding,
-    hooks: DocCollabHooks,
+    hooks: YoreLinkHooks,
   ) {
     sharedEntry = entry;
     binding.observe?.();
@@ -230,11 +230,11 @@ export function createDocCollab<TEntry extends object>({
       role: conn.role,
       expectHostPubkey: conn.expectHostPubkey,
       docName:
-        conn.role === "host" ? (entry as DocCollabEntryBase).win?.getAttribute("label") || "" : "",
+        conn.role === "host" ? (entry as YoreLinkEntryBase).win?.getAttribute("label") || "" : "",
       ydoc,
       awareness,
       hooks: {
-        onStatusChange: (s: DocCollabStatus) => {
+        onStatusChange: (s: YoreLinkStatus) => {
           if (!session) return;
           session.state = s.state;
           session.memberCount = s.memberCount;

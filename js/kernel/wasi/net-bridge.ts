@@ -1,6 +1,6 @@
 // net-bridge.ts — the servicer-side socket table for the WASI net bridge
 // (#91 network utils: curl / wget / nslookup). A wasm32-wasi net program calls
-// BSD sockets through its cb_net.c shim; those marshal into the futex SOCK_* /
+// BSD sockets through its yore_net.c shim; those marshal into the futex SOCK_* /
 // RESOLVE ops (js/kernel/wasi/futex.ts), and THIS module turns each op into an
 // action on the ONE virtual network — the vnet lwIP stack (js/vnet/), which
 // routes a LAN destination across the bridge to a Machines guest and an off-LAN
@@ -15,7 +15,7 @@
 // real backend (net-backend.ts) delegates to vnet.hostConnect/hostResolve — no
 // socket of its own.
 //
-// Socket fds are chosen C-side in cb_net.c (SOCK_FD_BASE = 500, < FD_SETSIZE, so
+// Socket fds are chosen C-side in yore_net.c (SOCK_FD_BASE = 500, < FD_SETSIZE, so
 // they never collide with the WASI file-fd table); this map just keys by
 // whatever fd the guest passes. The whole table is per-worker (one net program
 // per spawn), torn down with the worker.

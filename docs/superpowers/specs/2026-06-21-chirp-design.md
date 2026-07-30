@@ -206,7 +206,7 @@ js/apps/chirp/
 ```
 
 - Registry: lazy `() => import('./index.js')` thunk in `app-registry.js`.
-- Icon: draw a bird glyph in `img/icons/pc/`, register a `px-` class in
+- Icon: draw a bird glyph in `img/icons/yore/`, register a `px-` class in
   `css/icons.css`, rebuild the manifest
   (`python3 scripts/build-icon-manifest.py`).
 - Scheme: `chirp:` implicitly claimed; handle `chirp:user?pk=<hex>` (open

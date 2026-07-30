@@ -507,7 +507,7 @@ function pendingKeyboard(register: (kb: KeyboardModule) => () => void): () => vo
 
 const CHECK_ICON = new URL("../../img/icons/pixelarticons/check.svg", import.meta.url).href;
 const RADIO_OFF_ICON = new URL("../../img/icons/pixelarticons/circle.svg", import.meta.url).href;
-const RADIO_ON_ICON = new URL("../../img/icons/pc/radio-on.svg", import.meta.url).href;
+const RADIO_ON_ICON = new URL("../../img/icons/yore/radio-on.svg", import.meta.url).href;
 const CHECK_OFF_ICON = new URL("../../img/icons/pixelarticons/checkbox.svg", import.meta.url).href;
 const CHECK_ON_ICON = new URL("../../img/icons/pixelarticons/checkbox-on.svg", import.meta.url)
   .href;

@@ -1,8 +1,8 @@
-// index.ts — enable/disable cb6 proxy (registry + status). Divert hooks live
-// in wan.ts via tryHandleCb6Tcp; this module owns APPS scan + metrics.
+// index.ts — enable/disable yore6 proxy (registry + status). Divert hooks live
+// in wan.ts via tryHandleYore6Tcp; this module owns APPS scan + metrics.
 
 import { rebuildProxyTable, listProxyBindings, resetProxyRegistryForTests } from "./registry.ts";
-import { cb6ActiveConnections } from "./dispatch.ts";
+import { yore6ActiveConnections } from "./dispatch.ts";
 import type { ProxyBinding, ProxyManifest } from "./types.ts";
 
 export type { ProxyManifest, ProxyModule, ProxyConn, ProxyBinding } from "./types.ts";
@@ -15,7 +15,7 @@ export {
   bindingForDnsZone,
   resetProxyRegistryForTests,
 } from "./registry.ts";
-export { tryHandleCb6Tcp, cb6ActiveConnections } from "./dispatch.ts";
+export { tryHandleYore6Tcp, yore6ActiveConnections } from "./dispatch.ts";
 export {
   answerProxyDns,
   isProxyDnsName,
@@ -23,7 +23,7 @@ export {
   parseProxyDnsName,
   formatProxyNodeUrl,
 } from "./dns.ts";
-export { enableCb6Sink } from "./sink.ts";
+export { enableYore6Sink } from "./sink.ts";
 
 let enabled = false;
 
@@ -37,7 +37,7 @@ export async function enableProxy(): Promise<void> {
     rebuildProxyTable(APPS as Record<string, { proxy?: ProxyManifest }>);
     enabled = true;
   } catch (err) {
-    console.warn("[vnet-cb6] enableProxy failed:", err);
+    console.warn("[vnet-yore6] enableProxy failed:", err);
     enabled = false;
   }
 }
@@ -58,7 +58,7 @@ export function proxyStatus(): {
   return {
     enabled,
     bindings: listProxyBindings(),
-    activeConnections: cb6ActiveConnections(),
+    activeConnections: yore6ActiveConnections(),
   };
 }
 

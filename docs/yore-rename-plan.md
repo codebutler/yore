@@ -26,7 +26,7 @@ Domain: **https://yore.computer/** (Porkbun) — canonical public URL.
 | **YoreFS** | The whole local VFS abstraction (not peer shares) |
 | **Yore PC** | Desktop computer icon label |
 | **`yore.computer`** | Canonical public site / Pages host target |
-| Wire / storage prefix | `yore.*` / `yore-` replacing `cb.*` / `cb-` / `tk-` / loose `pc` |
+| Wire / storage prefix | `yore.*` / `yore-` replacing `yore.*` / `cb-` / `tk-` / loose `pc` |
 | Guest mount | `/mnt/pc` → `/mnt/yore` |
 | Pages path | `/pc/` → `/yore/` (gh-pages project path) |
 | Hostnames | Keep the XP household generator; add **`YORE`** as a device synonym next to `PC` / `BOX` (e.g. `BASEMENT-YORE`) |
@@ -75,7 +75,7 @@ They do **not** force every deep link onto one mega-scheme.
 **Clean break** on persisted identity:
 
 - IndexedDB names (`cb-vfs`, `cb-identity`, `cb-chirp`, …) → `yore-*`
-- `localStorage` / prefs keys `cb.*` → `yore.*`
+- `localStorage` / prefs keys `yore.*` → `yore.*`
 - Trystero `appId` / room strings `cb-*` → `yore-*`
 
 Do **not** dual-read old keys unless a later PR explicitly adds a migrator.
@@ -94,7 +94,7 @@ Rough file counts under `js/` / `sdk/` / root (excluding `vendor/`):
 
 | Pattern | ~files touching it |
 | --- | --- |
-| `cb.` (bus / prefs) | ~157 |
+| `yore.` (bus / prefs) | ~157 |
 | `cb-` (DOM, IDB, Trystero, CSS) | ~279 |
 | `tk-` | ~44 |
 | `cb-window` / `tk-window` | ~240 |
@@ -153,9 +153,9 @@ names (vendor trees untouched).
 ### Phase 3 — Persistence + bus + debug flags ✅
 
 - [ ] IDB database names → `yore-*`
-- [ ] `localStorage` / identity prefs `cb.*` → `yore.*`
-- [ ] Bus topics `cb.*.*` → `yore.*.*`
-- [ ] Debug flags (`cb.wine.cursorDebug`, etc.) → `yore.*`
+- [ ] `localStorage` / identity prefs `yore.*` → `yore.*`
+- [ ] Bus topics `yore.*.*` → `yore.*.*`
+- [ ] Debug flags (`yore.wine.cursorDebug`, etc.) → `yore.*`
 - [ ] Update any in-tree docs that tell Eric to flip `localStorage["cb.…"]`
 
 **Done when:** new profile writes only `yore-*` keys; old `cb-*` ignored.
@@ -201,7 +201,7 @@ share dialogs say YoreLink.
 ### Phase 6 — Paths, deploy, guests ✅ (WASI `cb` module deferred)
 
 - [ ] `/mnt/pc` → `/mnt/yore` (Linux/Wine/DOS docs + guest tooling)
-- [ ] WASI / sock prefixes `cb.sock_*` → `yore.sock_*` (**wasm rebuild** where baked in)
+- [ ] WASI / sock prefixes `yore.sock_*` → `yore.sock_*` (**wasm rebuild** where baked in)
 - [ ] GitHub Pages: project path `/pc/` → `/yore/`; update
       `deploy.yml` / `pr-preview.yml` comments and any absolute assumptions
 - [ ] Repo rename / GitHub project path is a **separate** ops decision (may lag

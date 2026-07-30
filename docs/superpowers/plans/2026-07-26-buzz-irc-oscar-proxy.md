@@ -5,7 +5,7 @@
 > criteria are green.
 
 **Goal:** Stock IRC clients and **classic AIM (Win XP / Mac OS 8–9 era)** inside
-TCP/IP guests reach the Buzz P2P mesh via the existing cb6/gateway proxy seam —
+TCP/IP guests reach the Buzz P2P mesh via the existing yore6/gateway proxy seam —
 headless Buzz service, gateway-first listens, IRC `:6667` + OSCAR `:5190`(+),
 channels included.
 
@@ -35,7 +35,7 @@ AIM together.
 | Milestone | Ships when… | Depends on |
 |-----------|-------------|------------|
 | **B0** | Design + this plan locked | — |
-| **B1** | `buzz` cb6 identity + 64-hex DNS parse helpers + Oscar name hijack table | B0 |
+| **B1** | `buzz` yore6 identity + 64-hex DNS parse helpers + Oscar name hijack table | B0 |
 | **B2** | Headless `ensureBuzzService()` (app optional) | B0 |
 | **B3** | Manifest `proxy:` + gateway listens + Settings row | B1, B2 |
 | **B4** | IRC MVP: register, IM, JOIN/PART/LIST/NAMES | B3 |
@@ -58,7 +58,7 @@ AIM together.
 
 - Surf proxy plugin: `js/net-web/proxy.ts`, `js/apps/server/manifest.ts`
 - Proxy types: `js/vnet/proxy/types.ts`
-- Addressing: `js/vnet/cb6-addr.ts`
+- Addressing: `js/vnet/yore6-addr.ts`
 - DNS zones: `js/vnet/proxy/dns.ts`
 - Gateway listen: `js/vnet/services.ts`, `ensureGatewayHttpListen` pattern
 - Buzz lobby: `js/buzz/net.ts`, `js/buzz/presence.ts`, `js/buzz/protocol.ts`
@@ -74,7 +74,7 @@ AIM together.
 |------|------|----------|-----------|
 | `docs/superpowers/specs/2026-07-26-buzz-irc-oscar-proxy-design.md` | Design | doc | B0 |
 | `docs/superpowers/plans/2026-07-26-buzz-irc-oscar-proxy.md` | This plan | doc | B0 |
-| `js/vnet/cb6-addr.ts` | `IDENTITY_BUZZ` + 64-hex normalize | ✅ | B1 |
+| `js/vnet/yore6-addr.ts` | `IDENTITY_BUZZ` + 64-hex normalize | ✅ | B1 |
 | `js/vnet/proxy/dns.ts` | Split-label 64-hex parse; Oscar hijack names | ✅ | B1 |
 | `js/buzz/service.ts` | `ensureBuzzService` / release / status | ⚠️ net | B2 |
 | `js/apps/buzz/index.ts` | Sign-on takes service ref | UI | B2 |
@@ -94,7 +94,7 @@ AIM together.
 - [x] **B0.1** Design doc committed with locked decisions (OSCAR, gateway-first,
       decoupled service, channels, XP/Mac8 targets).
 - [x] **B0.2** This plan committed with milestone checkboxes.
-- [x] **B0.3** Cross-link from cb6 design “Other protocols” Buzz row (stale
+- [x] **B0.3** Cross-link from yore6 design “Other protocols” Buzz row (stale
       `js/buddies` / XMPP) to this design — one-line pointer, no rewrite of M8.
 
 **Acceptance:** design ↔ plan agree; CI unaffected.
@@ -106,7 +106,7 @@ AIM together.
 **Ships when:** `"buzz"` identity encodes/decodes; 64-hex labels parse; Oscar
 hijack name list is a pure tested table.
 
-- [x] **B1.1** Add `IDENTITY_BUZZ = "buzz"`, code `0x0002` to `cb6-addr.ts`.
+- [x] **B1.1** Add `IDENTITY_BUZZ = "buzz"`, code `0x0002` to `yore6-addr.ts`.
       Support 64-hex pubkey normalize for buzz (keep 32-hex for `net-fs`).
       Embed = first 8 bytes of the 32-byte key; `matches()` verifies full key.
 - [x] **B1.2** DNS helpers: parse `name-<32>.<32>.buzz.internal` and
@@ -115,9 +115,9 @@ hijack name list is a pure tested table.
 - [x] **B1.3** Pure module `js/buzz/proxy/oscar-hosts.ts` listing
       `login.oscar.aol.com`, `oscar.aol.com`, … → “answer gateway”. Wire into
       vnet DNS in B3; tests only assert the table + matcher in B1.
-- [x] **B1.4** Commit `feat(vnet): buzz cb6 identity + 64-hex DNS helpers`
+- [x] **B1.4** Commit `feat(vnet): buzz yore6 identity + 64-hex DNS helpers`
 
-**Acceptance:** `bun test` for cb6-addr + dns helpers green; four gates green.
+**Acceptance:** `bun test` for yore6-addr + dns helpers green; four gates green.
 
 ---
 
@@ -152,7 +152,7 @@ module imports without DOM.
       `conn.protocol` / port; calls `ensureBuzzService()`; stubs that send a
       clear banner then close are OK until B4/B5.
 - [x] **B3.3** Register gateway listens (mirror `ensureGatewayHttpListen`) so
-      IPv4/ULA guests hit the plugin without cb6. Wire Oscar hijack names into
+      IPv4/ULA guests hit the plugin without yore6. Wire Oscar hijack names into
       `buildDnsRequestHandler`.
 - [x] **B3.4** Settings → TCP/IP: show IRC/AIM gateway endpoints + short note
       about `login.oscar.aol.com` hijack.
@@ -231,7 +231,7 @@ gates green.
 - [x] **B7.2** `js/apps/buzz/help.md` (or settings help) — short “Guest IRC /
       classic AIM” section.
 - [x] **B7.3** Blog post via `session-blog-post` skill (same PR).
-- [x] **B7.4** Update cb6 design Buzz row pointer if not done in B0.3.
+- [x] **B7.4** Update yore6 design Buzz row pointer if not done in B0.3.
 
 **Acceptance:** labelled screenshot links in PR; blog present; gates green.
 
@@ -241,7 +241,7 @@ gates green.
 
 | Layer | How |
 |-------|-----|
-| FLAP / IRC / DNS / cb6-addr | `bun test` pure leaves |
+| FLAP / IRC / DNS / yore6-addr | `bun test` pure leaves |
 | Service refcount | bun test with mocked lobby |
 | IRC e2e | guest or Node TCP client → gateway → second Buzz peer |
 | OSCAR e2e | Wine AIM 5.1 or XP VM on vnet; Mac AIM 4 on SheepShaver/Machines when available |

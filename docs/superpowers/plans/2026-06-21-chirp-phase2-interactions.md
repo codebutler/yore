@@ -18,7 +18,7 @@
 - **No cross-app imports.** `js/apps/chirp/*` must not import `js/apps/<other>/*`. For @-mention autocomplete, do NOT import Buzz's popover — read it as a *pattern* reference (`js/apps/buzz/popover.js`) and build Chirp's own, or hoist a shared helper only if genuinely reused (it isn't yet — build local).
 - **Shadow-DOM isolation.** Query body via the content `root`, never `win.querySelector`. Bare selectors in `style.css`; `:host([mobile])` for mobile. Body-mounted floaters (a mention-autocomplete popover) render into `document.body` and adopt their CSS globally (the documented exception).
 - **Factory pattern, no module-level mutable state** (closure-local only); teardown in `onQuit` — any new popover/listener must be cleaned up.
-- **UI primitives only.** SVG `px-*` glyphs (never emoji/text glyphs) for the Reply/Repost/Like buttons — draw new ones in `img/icons/pc/` if no existing glyph fits, register a `px-` class, run `python3 scripts/build-icon-manifest.py`. `.is-selected`/`.is-active` for toggled state (e.g. a liked button). Theme tokens for color; `cursor: var(--cursor-*)`; VT323 inherited. **One icon, one meaning per toolbar.**
+- **UI primitives only.** SVG `px-*` glyphs (never emoji/text glyphs) for the Reply/Repost/Like buttons — draw new ones in `img/icons/yore/` if no existing glyph fits, register a `px-` class, run `python3 scripts/build-icon-manifest.py`. `.is-selected`/`.is-active` for toggled state (e.g. a liked button). Theme tokens for color; `cursor: var(--cursor-*)`; VT323 inherited. **One icon, one meaning per toolbar.**
 - **SECURITY: every inbound event (evt/fresp/push) stays `verifyEvent`-gated.** New kinds must not bypass it. A `like`/`repost`/`reply` is only counted/rendered if it verifies. Identity: `current()` exposes `signingPubkey` (hex) + `signingPrivateKey` (CryptoKey) — there is NO `.pubkey`.
 - **Event `ts` is a number** (`now().getTime()`), never a bare `Date` (a Date serializes to a string over Trystero → NaN math). All new event-creating paths follow this.
 - **Network-visible identifiers use `cb`.** Trystero action names ≤ 12 bytes (existing: evt, hello, freq, fresp, push — Phase 2 adds none).
@@ -41,7 +41,7 @@ js/apps/chirp/index.js      + onEvent accepts new kinds; + action row (Reply/Rep
                             + mention autocomplete; + hashtag filter view
 js/apps/chirp/template.html + thread-view container; + hashtag-view container
 js/apps/chirp/style.css     + action row, thread, quote, mention/hashtag link, popover styles
-img/icons/pc/               + reply/repost/like glyphs if none fit; css/icons.css + px- classes
+img/icons/yore/               + reply/repost/like glyphs if none fit; css/icons.css + px- classes
 scripts/chirp/              + verify-interactions.mjs, verify-threads.mjs, verify-mentions.mjs,
                             verify-hashtags.mjs (Playwright)
 ```
@@ -442,7 +442,7 @@ Render an action row under each post; wire Like (toggle + count), and make `onEv
 
 **Files:**
 - Modify: `js/apps/chirp/index.js`, `js/apps/chirp/style.css`
-- Add glyphs: `img/icons/pc/{reply,repost,heart}.svg` (if no existing `px-` fits), `css/icons.css`, rebuild manifest.
+- Add glyphs: `img/icons/yore/{reply,repost,heart}.svg` (if no existing `px-` fits), `css/icons.css`, rebuild manifest.
 
 **Interfaces:**
 - Consumes: `likesFor`, `likedBy`, `repostsFor`, `repliesTo`, `topLevelPosts` from `js/chirp/interactions.js`; `like as netLike` from `js/chirp/net.js`.
@@ -450,7 +450,7 @@ Render an action row under each post; wire Like (toggle + count), and make `onEv
 
 - [ ] **Step 1: Pick/confirm glyphs**
 
-Run `grep -nE "px-(reply|repost|heart|retweet|comment|message|share)" css/icons.css` and check `img/icons/pixelarticons/` for `message`, `repeat`, `heart` (`ls img/icons/pixelarticons/ | grep -E "message|repeat|heart|reply|comment"`). Use existing pixelart glyphs if present (e.g. `message`/`comment` for reply, `repeat`/`reload` for repost, `heart` for like). Only draw new ones in `img/icons/pc/` if nothing fits; if you add files, register `px-` classes and run `python3 scripts/build-icon-manifest.py`. **One icon, one meaning** — three visually distinct glyphs.
+Run `grep -nE "px-(reply|repost|heart|retweet|comment|message|share)" css/icons.css` and check `img/icons/pixelarticons/` for `message`, `repeat`, `heart` (`ls img/icons/pixelarticons/ | grep -E "message|repeat|heart|reply|comment"`). Use existing pixelart glyphs if present (e.g. `message`/`comment` for reply, `repeat`/`reload` for repost, `heart` for like). Only draw new ones in `img/icons/yore/` if nothing fits; if you add files, register `px-` classes and run `python3 scripts/build-icon-manifest.py`. **One icon, one meaning** — three visually distinct glyphs.
 
 - [ ] **Step 2: Add the action row to `renderPost`**
 

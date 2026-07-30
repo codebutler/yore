@@ -532,7 +532,7 @@ differs. Don't re-derive this — copy the spine and swap the body.
   mount, no `instanceKey`, no `document:` cfg) that goes read-only until a
   verified host is present. Forward the WHOLE status payload — never
   destructure-and-rebuild (drops `hostDocName`/`participants`; see
-  `.claude/rules/collab.md`).
+  `.claude/rules/yorelink.md`).
 - **Lifecycle teardown**: `TOPIC_BEFORE_CLOSE` (filtered to this app) flushes
   the save, unfollows, clears timers, and stops any active share; a
   `pagehide` flush (the one genuine `window` global — park it in

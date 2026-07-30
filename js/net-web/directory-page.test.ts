@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { hostLooksLikeAddress, renderDirectoryPage, stripHostPort } from "./directory-page.ts";
-import { toIpv6, IDENTITY_NET_FS } from "../vnet/cb6-addr.ts";
+import { toIpv6, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
 
 const KEY_A = "a1b2c3d4e5f6789012345678abcdef01";
 const KEY_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -23,7 +23,7 @@ describe("directory-page host helpers", () => {
 });
 
 describe("renderDirectoryPage", () => {
-  test("lists each hostname with IPv4 gateway and IPv6 cb6", () => {
+  test("lists each hostname with IPv4 gateway and IPv6 yore6", () => {
     const html = renderDirectoryPage({
       servers: [
         { hostname: "Alice", pubkey: KEY_A, isSelf: true },

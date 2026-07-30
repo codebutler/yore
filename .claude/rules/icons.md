@@ -6,7 +6,7 @@ paths:
 
 # Icons — sets, attribution, and the manifest
 
-(The always-on principles — SVG only / never emoji, one icon one meaning per toolbar, new custom icons go in `img/icons/pc/` — live in CLAUDE.md § Icons. This file is the workflow detail.)
+(The always-on principles — SVG only / never emoji, one icon one meaning per toolbar, new custom icons go in `img/icons/yore/` — live in CLAUDE.md § Icons. This file is the workflow detail.)
 
 - Primary set: `img/icons/pixelarticons/` (retro pixel style — matches the OS aesthetic; Pixelarticons v2.1.1 — vendored from npm via `img/icons/pixelarticons/build.sh`, do not hand-edit top-level SVGs). `img/icons/pixelarticons/v1/` holds four upstream icons (pause/prev/next/volume-x) backported from v1.8.2 — same author, dropped from v2.
 - Secondary: `img/icons/hackernoon/`, `img/icons/noun-project/`, `img/icons/dotto/` (kept in separate folders so attribution stays clean). `dotto/` is CC BY-SA 4.0 and viral, so anything that uses it must keep the attribution + license intact.
@@ -20,6 +20,6 @@ paths:
      The `name` + `creator` are visible in the embedded credit text on the original SVG. The `url` is `thenounproject.com/icon/<slug>-<id>/` — same `<id>` as the filename.
   4. Register a `px-<slug>` class in `css/icons.css` (same pattern as the other entries).
   5. The Glyphs app reads `attribution.json` and surfaces the credit in its statusbar (formatted per Noun Project's spec: `"<Name>" icon by <Creator> from Noun Project CC BY 3.0`, with "Noun Project" hyperlinked to the icon page). Missing entries show as `(attribution missing)` — the JSON is the only place the credit needs to live; do NOT also paste the line into the README.
-- `img/icons/pc/` is for sprites we draw ourselves (favicons, app sprites, gaps in upstream). **New custom icons go here, never inside a vendored set folder.**
+- `img/icons/yore/` is for sprites we draw ourselves (favicons, app sprites, gaps in upstream). **New custom icons go here, never inside a vendored set folder.**
 - **After adding/removing/renaming any icon file** in `img/icons/<set>/`, run `python3 scripts/build-icon-manifest.py` and commit the updated `img/icons/manifest.json`. The Glyphs app reads the manifest to enumerate each set — without the rebuild, your new icon doesn't show up in the grid and you'll waste time wondering why. The script is deterministic (sorts entries) so re-running on a clean tree produces no diff.
 - Registry entries set `icon: 'px-foo'` (px-class hint, see `app-registry.js` header comment). All px- classes are defined once in `css/icons.css`.

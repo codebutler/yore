@@ -2,7 +2,7 @@
 //
 // Whenever the virtual network is up, the gateway offers more than DHCP/DNS:
 //   • :80   — Surf HTTP (js/net-web/proxy.ts): directory + name-based vhosts
-//             on IPv4/LAN ULA (cb6 :80 stays on the divert path)
+//             on IPv4/LAN ULA (yore6 :80 stays on the divert path)
 //   • :564  — the 9P VFS export (js/ninep-tcp.js): a guest mounts pc's real
 //             filesystem with the stock tcp transport —
 //             mount -t 9p -o trans=tcp,port=564,version=9p2000.L <gateway> /mnt/yore

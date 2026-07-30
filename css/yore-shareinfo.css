@@ -1,5 +1,5 @@
 /* yore-shareinfo — body of the share-info utility window (makeShareInfo in
-   js/collab/share-dialogs.js). Square window; the participant list fills
+   js/yorelink/share-dialogs.js). Square window; the participant list fills
    the middle and is bordered; Copy-link + Stop/Leave sit at the bottom. */
 
 .yore-shareinfo {

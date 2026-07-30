@@ -64,7 +64,7 @@ export const manifest = {
   label: "Burst",
   kind: "app",
   category: "studio",
-  icon: "px-burst", // new glyph in img/icons/pc/ (§8)
+  icon: "px-burst", // new glyph in img/icons/yore/ (§8)
   fileIcon: "px-burst-doc",
   description: "Vector + bitmap graphics studio.",
   keywords: ["draw", "vector", "fireworks", "icon", "svg", "design"],
@@ -316,7 +316,7 @@ single `BitmapObj`) and for `.svg` files (best-effort SVG→scene-graph import i
 
 ## 8. Icons, chrome, theming
 
-- New glyphs drawn into `img/icons/pc/` (never a vendored set): `px-burst`
+- New glyphs drawn into `img/icons/yore/` (never a vendored set): `px-burst`
   (app), `px-burst-doc` (file), plus any tool glyph missing from pixelarticons
   (`px-pen-tool`, `px-eyedropper`, `px-bevel`, etc.). Register each `px-*` class
   in `css/icons.css`, then run `python3 scripts/build-icon-manifest.py`. One
@@ -333,7 +333,7 @@ single `BitmapObj`) and for `.svg` files (best-effort SVG→scene-graph import i
 ## 9. Collaboration (phase 2, optional)
 
 The scene graph is a structured doc, so it slots into the existing
-host/server Yjs model (`js/collab/`) the same way Text/Paint do: map the doc to
+host/server Yjs model (`js/yorelink/`) the same way Text/Paint do: map the doc to
 a Y.Map of layers/objects, route invites through `burst:join?s=…&k=…`. **Out of
 scope for v1** — but the data model is chosen to make it additive, not a rewrite
 (no module-level mutable state; doc is serializable; ids are stable).

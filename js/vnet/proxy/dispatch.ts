@@ -1,38 +1,38 @@
-// dispatch.ts — accepted cb6 TCP → plugin handleConnection.
+// dispatch.ts — accepted yore6 TCP → plugin handleConnection.
 import { formatIp } from "../wan/codecs.ts";
 import type { TCPConnection } from "../wan/slirp.ts";
-import { fromIpv6, isCb6Address } from "../cb6-addr.ts";
+import { fromIpv6, isYore6Address } from "../yore6-addr.ts";
 import { getProxyBinding, loadProxy } from "./registry.ts";
 import type { ProxyConn } from "./types.ts";
 import type { TcpConn } from "../services.ts";
 
 const dbgEnabled = () => {
   try {
-    return globalThis.localStorage?.getItem("yore.vnet.cb6Debug") === "1";
+    return globalThis.localStorage?.getItem("yore.vnet.yore6Debug") === "1";
   } catch {
     return false;
   }
 };
 function dbg(...args: unknown[]) {
-  if (dbgEnabled()) console.log("[vnet-cb6]", ...args);
+  if (dbgEnabled()) console.log("[vnet-yore6]", ...args);
 }
 
 let activeConns = 0;
 
-export function cb6ActiveConnections(): number {
+export function yore6ActiveConnections(): number {
   return activeConns;
 }
 
 /**
- * If dest is cb6 and a plugin claims destPort, accept and dispatch.
+ * If dest is yore6 and a plugin claims destPort, accept and dispatch.
  * Returns true when handled (caller must not open Wisp).
  */
-export function tryHandleCb6Tcp(
+export function tryHandleYore6Tcp(
   conn: TCPConnection,
   destIp: Uint8Array,
   destPort: number,
 ): boolean {
-  if (!isCb6Address(destIp)) return false;
+  if (!isYore6Address(destIp)) return false;
 
   const destAddr = formatIp(destIp);
   const decoded = fromIpv6(destIp);
@@ -72,7 +72,7 @@ export function tryHandleCb6Tcp(
       const mod = await loadProxy(binding.appId);
       await mod.handleConnection(proxyConn);
     } catch (err) {
-      console.warn("[vnet-cb6] plugin error:", err);
+      console.warn("[vnet-yore6] plugin error:", err);
       try {
         conn.close();
       } catch {

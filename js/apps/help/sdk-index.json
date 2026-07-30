@@ -1265,13 +1265,13 @@
       "label": "Collaboration",
       "modules": [
         {
-          "path": "js/collab/doc-collab.ts",
+          "path": "js/yorelink/yorelink-doc.ts",
           "title": "doc-collab",
           "blurb": "Reusable single-session collab controller for document apps that join over Yjs + Trystero.",
-          "exports": ["createDocCollab"]
+          "exports": ["createYoreLink"]
         },
         {
-          "path": "js/collab/invite.ts",
+          "path": "js/yorelink/invite.ts",
           "title": "invite",
           "blurb": "Invite crypto + internal-URL minting/parsing.",
           "exports": [
@@ -1285,25 +1285,25 @@
           ]
         },
         {
-          "path": "js/collab/model-diff.ts",
+          "path": "js/yorelink/model-diff.ts",
           "title": "model-diff",
           "blurb": "Pure keyed-collection diffing for the model-backed collab bindings (Sheet cells, Slide cards/backgrounds).",
           "exports": ["stableStringify", "snapshotUnits", "diffSnapshots", "pushUnits", "readUnits"]
         },
         {
-          "path": "js/collab/share-dialogs.ts",
+          "path": "js/yorelink/share-dialogs.ts",
           "title": "share-dialogs",
           "blurb": "Shared \"collab info\" dialog for collaborative apps (Text, Paint, …).",
           "exports": ["makeShareInfo"]
         },
         {
-          "path": "js/collab/text-diff.ts",
+          "path": "js/yorelink/text-diff.ts",
           "title": "text-diff",
           "blurb": "Pure text-diffing helpers shared by the string-backed collab bindings (Text's textarea, Page's contenteditable HTML).",
           "exports": ["computeTextDiff", "applyTextDiff", "adjustCaretAcrossDelta"]
         },
         {
-          "path": "js/collab/y-session.ts",
+          "path": "js/yorelink/y-session.ts",
           "title": "y-session",
           "blurb": "Generic Yjs↔Trystero session shim.",
           "exports": ["joinSession"]
@@ -2227,12 +2227,12 @@
       "label": "Virtual network",
       "modules": [
         {
-          "path": "js/vnet/cb6-addr.ts",
-          "title": "cb6-addr",
-          "blurb": "identity-namespaced pubkey ↔ IPv6 under the cb6 sink prefix.",
+          "path": "js/vnet/yore6-addr.ts",
+          "title": "yore6-addr",
+          "blurb": "identity-namespaced pubkey ↔ IPv6 under the yore6 sink prefix.",
           "exports": [
-            "CB6_PREFIX",
-            "CB6_PREFIX_BYTES",
+            "YORE6_PREFIX",
+            "YORE6_PREFIX_BYTES",
             "IDENTITY_NET_FS",
             "IDENTITY_NET_FS_CODE",
             "IDENTITY_BUZZ",
@@ -2241,7 +2241,7 @@
             "pubkeyToBytes",
             "normalizePubkeyHex",
             "normalizeIdentityPubkey",
-            "isCb6Address",
+            "isYore6Address",
             "toIpv6",
             "fromIpv6",
             "matches",
@@ -2674,7 +2674,7 @@
         {
           "path": "js/buzz/proxy/index.ts",
           "title": "index",
-          "blurb": "Buzz cb6/gateway proxy plugin (IRC + OSCAR).",
+          "blurb": "Buzz yore6/gateway proxy plugin (IRC + OSCAR).",
           "exports": [
             "IRC_PORT",
             "OSCAR_PORT",
@@ -3714,8 +3714,8 @@
         {
           "path": "js/vnet/proxy/dispatch.ts",
           "title": "dispatch",
-          "blurb": "accepted cb6 TCP → plugin handleConnection.",
-          "exports": ["cb6ActiveConnections", "tryHandleCb6Tcp", "adaptTcpConnection"]
+          "blurb": "accepted yore6 TCP → plugin handleConnection.",
+          "exports": ["yore6ActiveConnections", "tryHandleYore6Tcp", "adaptTcpConnection"]
         },
         {
           "path": "js/vnet/proxy/dns.ts",
@@ -3732,7 +3732,7 @@
         {
           "path": "js/vnet/proxy/index.ts",
           "title": "index",
-          "blurb": "enable/disable cb6 proxy (registry + status).",
+          "blurb": "enable/disable yore6 proxy (registry + status).",
           "exports": [
             "enableProxy",
             "disableProxy",
@@ -3760,13 +3760,13 @@
         {
           "path": "js/vnet/proxy/sink.ts",
           "title": "sink",
-          "blurb": "wan0 TUN without Wisp: terminate cb6 TCP, drop/close the rest.",
-          "exports": ["enableCb6Sink"]
+          "blurb": "wan0 TUN without Wisp: terminate yore6 TCP, drop/close the rest.",
+          "exports": ["enableYore6Sink"]
         },
         {
           "path": "js/vnet/proxy/types.ts",
           "title": "types",
-          "blurb": "manifest + module shapes for the cb6 proxy plugin seam.",
+          "blurb": "manifest + module shapes for the yore6 proxy plugin seam.",
           "exports": []
         }
       ]

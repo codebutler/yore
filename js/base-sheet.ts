@@ -798,31 +798,31 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
 }
 
 /* Folder-sync: file is actively uploading/downloading. Same badge chrome
-   as .cb-shared-glyph; mask uses pixelarticons sync. */
-.cb-syncing-glyph { position: relative; }
-.cb-syncing-glyph::before {
+   as .yore-shared-glyph; mask uses pixelarticons sync. */
+.yore-syncing-glyph { position: relative; }
+.yore-syncing-glyph::before {
   content: '';
   position: absolute;
-  left: var(--cb-glyph-overlay-offset);
-  bottom: var(--cb-glyph-overlay-offset);
-  width: var(--cb-glyph-badge);
-  height: var(--cb-glyph-badge);
+  left: var(--yore-glyph-overlay-offset);
+  bottom: var(--yore-glyph-overlay-offset);
+  width: var(--yore-glyph-badge);
+  height: var(--yore-glyph-badge);
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-fg) / 0.7);
 }
-.cb-syncing-glyph::after {
+.yore-syncing-glyph::after {
   content: '';
   position: absolute;
-  left: calc(var(--cb-glyph-overlay-offset) + 2px);
-  bottom: calc(var(--cb-glyph-overlay-offset) + 2px);
-  width: calc(var(--cb-glyph-badge) - 2px);
-  height: calc(var(--cb-glyph-badge) - 2px);
+  left: calc(var(--yore-glyph-overlay-offset) + 2px);
+  bottom: calc(var(--yore-glyph-overlay-offset) + 2px);
+  width: calc(var(--yore-glyph-badge) - 2px);
+  height: calc(var(--yore-glyph-badge) - 2px);
   background-color: #284870;
   -webkit-mask: url("../img/icons/pixelarticons/v1/sync.svg") center/contain no-repeat;
   mask: url("../img/icons/pixelarticons/v1/sync.svg") center/contain no-repeat;
-  animation: cb-syncing-spin 1.2s linear infinite;
+  animation: yore-syncing-spin 1.2s linear infinite;
 }
-@keyframes cb-syncing-spin {
+@keyframes yore-syncing-spin {
   to { transform: rotate(360deg); }
 }
 
@@ -1034,7 +1034,7 @@ yore-toolbar > button .px-icon { width: 14px; height: 14px; }
   .yore-shared-glyph::after {
     background-color: #a0c8ff;
   }
-  .cb-syncing-glyph::after {
+  .yore-syncing-glyph::after {
     background-color: #a0c8ff;
   }
 }
@@ -1110,7 +1110,7 @@ const ICONS_CSS = `
    - img/icons/hackernoon/      Pixel Icon Library by HackerNoon
                                  (https://pixeliconlibrary.com). 24×24,
                                  solid + regular + brands + purcats.
-   - img/icons/pc/              In-house sprites — anything we draw
+   - img/icons/yore/              In-house sprites — anything we draw
                                  ourselves. Any new custom icon belongs
                                  here, never inside one of the vendored
                                  set folders. */
@@ -1145,21 +1145,21 @@ const ICONS_CSS = `
 .px-play          { --icon: url(../img/icons/pixelarticons/play.svg); }
 .px-pause         { --icon: url(../img/icons/pixelarticons/v1/pause.svg); }
 .px-sync          { --icon: url(../img/icons/pixelarticons/v1/sync.svg); }
-.px-play-solid    { --icon: url(../img/icons/pc/play-solid.svg); }
+.px-play-solid    { --icon: url(../img/icons/yore/play-solid.svg); }
 .px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
-.px-stop          { --icon: url(../img/icons/pc/stop.svg); }
-.px-eject         { --icon: url(../img/icons/pc/eject.svg); }
-.px-hdd           { --icon: url(../img/icons/pc/hdd.svg); }
+.px-stop          { --icon: url(../img/icons/yore/stop.svg); }
+.px-eject         { --icon: url(../img/icons/yore/eject.svg); }
+.px-hdd           { --icon: url(../img/icons/yore/hdd.svg); }
 
 /* Window tiling / split-screen (maximize-button right-click menu) */
-.px-snap-left         { --icon: url(../img/icons/pc/snap-left.svg); }
-.px-snap-right        { --icon: url(../img/icons/pc/snap-right.svg); }
-.px-snap-top          { --icon: url(../img/icons/pc/snap-top.svg); }
-.px-snap-bottom       { --icon: url(../img/icons/pc/snap-bottom.svg); }
-.px-snap-top-left     { --icon: url(../img/icons/pc/snap-top-left.svg); }
-.px-snap-top-right    { --icon: url(../img/icons/pc/snap-top-right.svg); }
-.px-snap-bottom-left  { --icon: url(../img/icons/pc/snap-bottom-left.svg); }
-.px-snap-bottom-right { --icon: url(../img/icons/pc/snap-bottom-right.svg); }
+.px-snap-left         { --icon: url(../img/icons/yore/snap-left.svg); }
+.px-snap-right        { --icon: url(../img/icons/yore/snap-right.svg); }
+.px-snap-top          { --icon: url(../img/icons/yore/snap-top.svg); }
+.px-snap-bottom       { --icon: url(../img/icons/yore/snap-bottom.svg); }
+.px-snap-top-left     { --icon: url(../img/icons/yore/snap-top-left.svg); }
+.px-snap-top-right    { --icon: url(../img/icons/yore/snap-top-right.svg); }
+.px-snap-bottom-left  { --icon: url(../img/icons/yore/snap-bottom-left.svg); }
+.px-snap-bottom-right { --icon: url(../img/icons/yore/snap-bottom-right.svg); }
 .px-prev          { --icon: url(../img/icons/pixelarticons/v1/prev.svg); }
 .px-next          { --icon: url(../img/icons/pixelarticons/v1/next.svg); }
 .px-shuffle       { --icon: url(../img/icons/pixelarticons/shuffle.svg); }
@@ -1205,7 +1205,7 @@ const ICONS_CSS = `
 /* Buddy-list footer buttons */
 .px-message       { --icon: url(../img/icons/pixelarticons/message.svg); }
 .px-users         { --icon: url(../img/icons/pixelarticons/users.svg); }
-.px-buzz         { --icon: url(../img/icons/pc/buzz.svg); }
+.px-buzz         { --icon: url(../img/icons/yore/buzz.svg); }
 .px-logout        { --icon: url(../img/icons/pixelarticons/logout.svg); }
 
 /* Navigation / disclosure */
@@ -1244,7 +1244,7 @@ const ICONS_CSS = `
 .px-mail          { --icon: url(../img/icons/pixelarticons/mail.svg); }
 .px-archive       { --icon: url(../img/icons/pixelarticons/archive.svg); }
 .px-at-sign       { --icon: url(../img/icons/pixelarticons/at-sign.svg); }
-.px-cd            { --icon: url(../img/icons/pc/cd.svg); }
+.px-cd            { --icon: url(../img/icons/yore/cd.svg); }
 .px-contact       { --icon: url(../img/icons/pixelarticons/contact.svg); }
 .px-arrow-left    { --icon: url(../img/icons/pixelarticons/arrow-left.svg); }
 .px-arrow-right   { --icon: url(../img/icons/pixelarticons/arrow-right.svg); }
@@ -1306,13 +1306,13 @@ const ICONS_CSS = `
 .px-brush         { --icon: url(../img/icons/pixelarticons/brush.svg); }
 /* Paint tool icons — pixelarticons doesn't ship eraser / bucket /
    eyedropper / diagonal-line glyphs, so they live in pc/. */
-.px-paint-eraser     { --icon: url(../img/icons/pc/paint-eraser.svg); }
+.px-paint-eraser     { --icon: url(../img/icons/yore/paint-eraser.svg); }
 .px-fill-half        { --icon: url(../img/icons/pixelarticons/v1/fill-half.svg); }
-.px-paint-eyedropper { --icon: url(../img/icons/pc/paint-eyedropper.svg); }
-.px-paint-line       { --icon: url(../img/icons/pc/paint-line.svg); }
+.px-paint-eyedropper { --icon: url(../img/icons/yore/paint-eyedropper.svg); }
+.px-paint-line       { --icon: url(../img/icons/yore/paint-line.svg); }
 .px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
 .px-egg           { --icon: url(../img/icons/noun-project/pixel-pet.svg); }
-.px-tama          { --icon: url(../img/icons/pc/tama.svg); }
+.px-tama          { --icon: url(../img/icons/yore/tama.svg); }
 .px-volleyball    { --icon: url(../img/icons/noun-project/volleyball.svg); }
 .px-spiral        { --icon: url(../img/icons/noun-project/spiral.svg); }
 .px-ghost         { --icon: url(../img/icons/noun-project/ghost.svg); }
@@ -1320,17 +1320,17 @@ const ICONS_CSS = `
 .px-target        { --icon: url(../img/icons/pixelarticons/target.svg); }
 .px-node          { --icon: url(../img/icons/pixelarticons/git-commit.svg); }
 .px-scissors      { --icon: url(../img/icons/pixelarticons/scissors.svg); }
-.px-alien         { --icon: url(../img/icons/pc/alien.svg); }
-.px-asteroid      { --icon: url(../img/icons/pc/asteroid.svg); }
+.px-alien         { --icon: url(../img/icons/yore/alien.svg); }
+.px-asteroid      { --icon: url(../img/icons/yore/asteroid.svg); }
 .px-robot-face-happy { --icon: url(../img/icons/pixelarticons/robot-face-happy.svg); }
 .px-robot         { --icon: url(../img/icons/noun-project/robot.svg); }
-.px-lime          { --icon: url(../img/icons/pc/lime.svg); }
+.px-lime          { --icon: url(../img/icons/yore/lime.svg); }
 .px-gun           { --icon: url(../img/icons/noun-project/gun.svg); }
 .px-cloud         { --icon: url(../img/icons/pixelarticons/cloud.svg); }
 .px-upload        { --icon: url(../img/icons/pixelarticons/upload.svg); }
 .px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
 .px-rss           { --icon: url(../img/icons/pixelarticons/rss.svg); }
-.px-radio-on      { --icon: url(../img/icons/pc/radio-on.svg); }
+.px-radio-on      { --icon: url(../img/icons/yore/radio-on.svg); }
 .px-keyboard-music { --icon: url(../img/icons/pixelarticons/keyboard-music.svg); }
 .px-square        { --icon: url(../img/icons/pixelarticons/square.svg); }
 .px-moon          { --icon: url(../img/icons/pixelarticons/moon.svg); }
@@ -1381,8 +1381,8 @@ const ICONS_CSS = `
    v1 add-row / add-col paths and replacing it with a \`−\`. */
 .px-add-row       { --icon: url(../img/icons/pixelarticons/v1/add-row.svg); }
 .px-add-col       { --icon: url(../img/icons/pixelarticons/v1/add-col.svg); }
-.px-delete-row    { --icon: url(../img/icons/pc/delete-row.svg); }
-.px-delete-col    { --icon: url(../img/icons/pc/delete-col.svg); }
+.px-delete-row    { --icon: url(../img/icons/yore/delete-row.svg); }
+.px-delete-col    { --icon: url(../img/icons/yore/delete-col.svg); }
 .px-delete        { --icon: url(../img/icons/pixelarticons/delete.svg); }
 .px-dollar        { --icon: url(../img/icons/pixelarticons/v1/dollar.svg); }
 .px-percent       { --icon: url(../img/icons/pixelarticons/v1/percent.svg); }
@@ -1391,21 +1391,21 @@ const ICONS_CSS = `
 .px-cpu           { --icon: url(../img/icons/pixelarticons/cpu.svg); }
 .px-save          { --icon: url(../img/icons/pixelarticons/save.svg); }
 /* MS-DOS wordmark redrawn as a B&W pixel sprite — DOSBox app icon. */
-.px-dosbox        { --icon: url(../img/icons/pc/dosbox.svg); }
+.px-dosbox        { --icon: url(../img/icons/yore/dosbox.svg); }
 /* Isometric voxel cube wireframe — ClassiCube app icon. */
-.px-classicube    { --icon: url(../img/icons/pc/classicube.svg); }
+.px-classicube    { --icon: url(../img/icons/yore/classicube.svg); }
 /* Pixel wine glass — Wine (wine-assembly Win98 runner) app icon. */
-.px-wine          { --icon: url(../img/icons/pc/wine.svg); }
+.px-wine          { --icon: url(../img/icons/yore/wine.svg); }
 /* Linux Tux silhouette — Linux app icon. */
-.px-linux         { --icon: url(../img/icons/pc/linux.svg); }
+.px-linux         { --icon: url(../img/icons/yore/linux.svg); }
 /* Painter's easel — the Studio app group icon. */
-.px-easel         { --icon: url(../img/icons/pc/easel.svg); }
+.px-easel         { --icon: url(../img/icons/yore/easel.svg); }
 /* Official TIC-80 icon geometry recolored white-ink/black-hole — the
    SVG is a luminance mask, not the usual alpha mask. */
-.px-tic80         { --icon: url(../img/icons/pc/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
+.px-tic80         { --icon: url(../img/icons/yore/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
 /* WASM-4 fantasy console icon — 4-block palette grid in a screen bezel.
    Luminance mask so white-ink SVG tints with the icon color. */
-.px-wasm4         { --icon: url(../img/icons/pc/wasm4.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
+.px-wasm4         { --icon: url(../img/icons/yore/wasm4.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
 /* Pixelarticons doesn't ship a trash icon — borrow from HackerNoon.
    Open lid for empty, solid for filled. */
 .px-trash         { --icon: url(../img/icons/hackernoon/regular/trash.svg); }

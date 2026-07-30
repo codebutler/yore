@@ -1,6 +1,6 @@
 /* wasi_sh_stubs.c — the POSIX process/identity surface busybox ash references
  * that wasi-libc doesn't provide. M1: sensible stubs so ash links and its REPL
- * + builtins run; real fd/pipe/spawn routing is the cb_spawn host import (M2). */
+ * + builtins run; real fd/pipe/spawn routing is the yore_spawn host import (M2). */
 #include <errno.h>
 #include <unistd.h>
 #include <sys/types.h>
@@ -97,7 +97,7 @@ int sigaction(int sig, const struct sigaction *act, struct sigaction *old) { (vo
 int sigprocmask(int how, const sigset_t *set, sigset_t *old) { (void)how; (void)set; (void)old; return 0; }
 int sigfillset(sigset_t *set) { (void)set; return 0; }
 
-/* --- process spawn trio: M1 stubs; M2 replaces these with cb_spawn routing - */
+/* --- process spawn trio: M1 stubs; M2 replaces these with yore_spawn routing - */
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/wait.h>

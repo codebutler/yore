@@ -1,8 +1,8 @@
-// cb_net.c — the BSD-sockets → cb net-bridge shim for curl.wasm (#91 network
+// yore_net.c — the BSD-sockets → yore net-bridge shim for curl.wasm (#91 network
 // utils). WASI preview1 has no sockets, so curl's socket layer (lib/cf-socket.c,
 // lib/hostip.c) is redirected here at link time via `-Wl,--wrap=<fn>` (see
 // vendor/curl-wasi/build.sh). Each wrapped call marshals into a `yore.sock_*` /
-// `cb.sock_resolve` import, which the WASI worker (js/kernel/wasi/wasi-worker.ts)
+// `yore.sock_resolve` import, which the WASI worker (js/kernel/wasi/wasi-worker.ts)
 // forwards over the futex net bridge (OP.SOCK_* / OP.RESOLVE in
 // js/kernel/wasi/futex.ts) to the main-thread WISP servicer. So curl's TLS +
 // HTTP engine runs unmodified inside the wasm; only the transport is bridged.
@@ -18,7 +18,7 @@
 // busybox.wasm also links ash's dup-slot stubs which claim 500..519, so its
 // build passes -DSOCK_FD_BASE=700.
 //
-// This is the editable source (like vendor/busybox/wasi-compat/cb_spawn.c) —
+// This is the editable source (like vendor/busybox/wasi-compat/yore_spawn.c) —
 // never hand-edit the emitted curl.wasm; re-run build.sh.
 
 #include <errno.h>
@@ -36,44 +36,44 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 
-// ── cb.* imports (serviced by the WASI worker → futex net bridge) ────────────
-#define CB_IMPORT(name) __attribute__((import_module("yore"), import_name(name)))
+// ── yore.* imports (serviced by the WASI worker → futex net bridge) ────────────
+#define YORE_IMPORT(name) __attribute__((import_module("yore"), import_name(name)))
 
-CB_IMPORT("sock_connect") extern int cb_sock_connect(int fd, const char *host, int hostlen, int port);
-CB_IMPORT("sock_send") extern int cb_sock_send(int fd, const void *buf, int len);
-CB_IMPORT("sock_recv") extern int cb_sock_recv(int fd, void *buf, int maxlen, int nonblock);
-CB_IMPORT("sock_close") extern int cb_sock_close(int fd);
-CB_IMPORT("sock_poll") extern int cb_sock_poll(int fd, int timeout_ms);
-CB_IMPORT("sock_resolve") extern int cb_sock_resolve(const char *host, int hostlen, char *out, int outsize);
+YORE_IMPORT("sock_connect") extern int yore_sock_connect(int fd, const char *host, int hostlen, int port);
+YORE_IMPORT("sock_send") extern int yore_sock_send(int fd, const void *buf, int len);
+YORE_IMPORT("sock_recv") extern int yore_sock_recv(int fd, void *buf, int maxlen, int nonblock);
+YORE_IMPORT("sock_close") extern int yore_sock_close(int fd);
+YORE_IMPORT("sock_poll") extern int yore_sock_poll(int fd, int timeout_ms);
+YORE_IMPORT("sock_resolve") extern int yore_sock_resolve(const char *host, int hostlen, char *out, int outsize);
 
 // The negative results the bridge returns (NEGATED). Keep in sync with
 // NET_ERR in js/kernel/wasi/futex.ts.
 enum {
-  CB_EAGAIN = 1,
-  CB_ECONNRESET = 2,
-  CB_ECONNREFUSED = 3,
-  CB_ENOTCONN = 4,
-  CB_ENOSYS = 5,
-  CB_EINVAL = 6,
+  YORE_EAGAIN = 1,
+  YORE_ECONNRESET = 2,
+  YORE_ECONNREFUSED = 3,
+  YORE_ENOTCONN = 4,
+  YORE_ENOSYS = 5,
+  YORE_EINVAL = 6,
 };
 
 /** Map a bridge error enum → the matching wasi-libc errno (values differ from
  *  Linux, so translate by NAME). */
-static int cb_errno(int neg) {
+static int yore_errno(int neg) {
   switch (neg) {
-    case CB_EAGAIN: return EAGAIN;
-    case CB_ECONNRESET: return ECONNRESET;
-    case CB_ECONNREFUSED: return ECONNREFUSED;
-    case CB_ENOTCONN: return ENOTCONN;
-    case CB_ENOSYS: return ENOSYS;
-    case CB_EINVAL: return EINVAL;
+    case YORE_EAGAIN: return EAGAIN;
+    case YORE_ECONNRESET: return ECONNRESET;
+    case YORE_ECONNREFUSED: return ECONNREFUSED;
+    case YORE_ENOTCONN: return ENOTCONN;
+    case YORE_ENOSYS: return ENOSYS;
+    case YORE_EINVAL: return EINVAL;
     default: return EIO;
   }
 }
 
 // Poll result bits (OP.SOCK_POLL). Keep in sync with POLL_* in futex.ts.
-#define CB_POLL_READABLE 1
-#define CB_POLL_CLOSED 4
+#define YORE_POLL_READABLE 1
+#define YORE_POLL_CLOSED 4
 
 // ── Socket fd namespace ──────────────────────────────────────────────────────
 // A one-shot curl process opens only a handful of WASI file fds (stdio + the
@@ -141,9 +141,9 @@ int __wrap_connect(int fd, const struct sockaddr *addr, socklen_t addrlen) {
     return -1;
   }
   int port = ntohs(sin->sin_port);
-  int rc = cb_sock_connect(fd, host, (int)strlen(host), port);
+  int rc = yore_sock_connect(fd, host, (int)strlen(host), port);
   if (rc < 0) {
-    errno = cb_errno(-rc);
+    errno = yore_errno(-rc);
     return -1;
   }
   s->connected = 1;
@@ -165,9 +165,9 @@ ssize_t __wrap_send(int fd, const void *buf, size_t len, int flags) {
     errno = EBADF;
     return -1;
   }
-  int rc = cb_sock_send(fd, buf, (int)len);
+  int rc = yore_sock_send(fd, buf, (int)len);
   if (rc < 0) {
-    errno = cb_errno(-rc);
+    errno = yore_errno(-rc);
     return -1;
   }
   return rc;
@@ -180,9 +180,9 @@ ssize_t __wrap_recv(int fd, void *buf, size_t len, int flags) {
     errno = EBADF;
     return -1;
   }
-  int rc = cb_sock_recv(fd, buf, (int)len, s->nonblock);
+  int rc = yore_sock_recv(fd, buf, (int)len, s->nonblock);
   if (rc < 0) {
-    errno = cb_errno(-rc);
+    errno = yore_errno(-rc);
     return -1;
   }
   return rc; // 0 = graceful EOF
@@ -214,7 +214,7 @@ static int probe_files(struct pollfd *fds, nfds_t nfds) {
   for (nfds_t i = 0; i < nfds; i++) {
     if (is_sock(fds[i].fd)) continue;
     struct pollfd one = { .fd = fds[i].fd, .events = fds[i].events, .revents = 0 };
-    // timeout 0: wasi_vi_stubs' poll (busybox) routes this through cb.poll_stdin
+    // timeout 0: wasi_vi_stubs' poll (busybox) routes this through yore.poll_stdin
     // for fd 0; wasi-libc's poll does the same shape for curl (no file fds in
     // its socket waits anyway).
     if (__real_poll(&one, 1, 0) > 0 && one.revents) {
@@ -246,7 +246,7 @@ int __wrap_poll(struct pollfd *fds, nfds_t nfds, int timeout) {
     int ready = probe_socks(fds, nfds);
     if (ready > 0 || timeout == 0) return ready;
     int slice = timeout < 0 ? 60000 : timeout;
-    cb_sock_poll(fds[first_sock].fd, slice);
+    yore_sock_poll(fds[first_sock].fd, slice);
     return probe_socks(fds, nfds);
   }
 
@@ -261,21 +261,21 @@ int __wrap_poll(struct pollfd *fds, nfds_t nfds, int timeout) {
     int slice = 50;
     if (timeout > 0 && timeout - elapsed < slice) slice = timeout - elapsed;
     if (slice <= 0) return 0;
-    cb_sock_poll(fds[first_sock].fd, slice);
+    yore_sock_poll(fds[first_sock].fd, slice);
     elapsed += slice;
   }
 }
 
-// Fill revents for each socket fd from a non-blocking cb.sock_poll; POLLOUT is
+// Fill revents for each socket fd from a non-blocking yore.sock_poll; POLLOUT is
 // always granted (Wisp buffers sends). Returns the count with revents != 0.
 static int probe_socks(struct pollfd *fds, nfds_t nfds) {
   int ready = 0;
   for (nfds_t i = 0; i < nfds; i++) {
     if (!is_sock(fds[i].fd)) continue;
-    int mask = cb_sock_poll(fds[i].fd, 0);
+    int mask = yore_sock_poll(fds[i].fd, 0);
     short re = 0;
-    if (mask & CB_POLL_READABLE) re |= POLLIN;
-    if (mask & CB_POLL_CLOSED) re |= POLLHUP;
+    if (mask & YORE_POLL_READABLE) re |= POLLIN;
+    if (mask & YORE_POLL_CLOSED) re |= POLLHUP;
     if (fds[i].events & POLLOUT) re |= POLLOUT; // always writable over Wisp
     fds[i].revents = re;
     if (re) ready++;
@@ -339,7 +339,7 @@ int __wrap_select(int nfds, fd_set *rfds, fd_set *wfds, fd_set *efds, struct tim
 int __wrap_close(int fd) {
   SockSlot *s = slot_of(fd);
   if (s && s->used) {
-    cb_sock_close(fd);
+    yore_sock_close(fd);
     s->used = 0;
     s->connected = 0;
     s->nonblock = 0;
@@ -489,7 +489,7 @@ int __wrap_getnameinfo(const struct sockaddr *sa, socklen_t salen, char *host,
 
 // ── getaddrinfo / freeaddrinfo (DNS over Wisp) ───────────────────────────────
 // curl resolves the host, then connect()s to the returned sockaddr. We do the
-// A lookup over Wisp (cb_sock_resolve) and hand back one IPv4 result; connect()
+// A lookup over Wisp (yore_sock_resolve) and hand back one IPv4 result; connect()
 // reads the IP back out of the sockaddr. A literal dotted-quad host skips the
 // lookup.
 
@@ -501,7 +501,7 @@ int __wrap_getaddrinfo(const char *node, const char *service,
   if (inet_pton(AF_INET, node, &ina) != 1) {
     // Not a literal IP → resolve over Wisp.
     char ipbuf[64];
-    int n = cb_sock_resolve(node, (int)strlen(node), ipbuf, (int)sizeof(ipbuf) - 1);
+    int n = yore_sock_resolve(node, (int)strlen(node), ipbuf, (int)sizeof(ipbuf) - 1);
     if (n <= 0) return EAI_NONAME;
     ipbuf[n] = 0;
     if (inet_pton(AF_INET, ipbuf, &ina) != 1) return EAI_FAIL;

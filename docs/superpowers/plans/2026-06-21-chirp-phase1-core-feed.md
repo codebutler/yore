@@ -42,7 +42,7 @@ js/apps/chirp/
                      composer, feeds, profile; subscribes to net; tears down.
   template.html      window body markup (tabs, composer, feed lists, profile).
   style.css          shadow-scoped styles (bare selectors, :host([mobile])).
-img/icons/pc/
+img/icons/yore/
   chirp.svg          bird glyph (drawn for this app)
 css/icons.css        + .px-chirp class
 js/app-registry.js   + import + registry entry (modify)
@@ -767,7 +767,7 @@ git commit -m "feat(chirp): yore-feed network service (broadcast, roster, backfi
 A launchable Chirp app: a singleton window with `yore-tabs` (Firehose · Following · Profile) and a `yore-statusbar`, no feed logic yet. Deliverable: Chirp appears in the Start menu and opens.
 
 **Files:**
-- Create: `img/icons/pc/chirp.svg`
+- Create: `img/icons/yore/chirp.svg`
 - Modify: `css/icons.css` (add `.px-chirp`)
 - Create: `js/apps/chirp/manifest.js`
 - Create: `js/apps/chirp/template.html`
@@ -781,7 +781,7 @@ A launchable Chirp app: a singleton window with `yore-tabs` (Firehose · Followi
 
 - [ ] **Step 1: Draw the icon**
 
-Create `img/icons/pc/chirp.svg` — a simple bird glyph, single-color, 24×24 viewBox, using `currentColor`:
+Create `img/icons/yore/chirp.svg` — a simple bird glyph, single-color, 24×24 viewBox, using `currentColor`:
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
@@ -795,8 +795,8 @@ Add to `css/icons.css` (follow the existing `.px-*` mask pattern in that file �
 
 ```css
 .px-chirp {
-  -webkit-mask-image: url(../img/icons/pc/chirp.svg);
-  mask-image: url(../img/icons/pc/chirp.svg);
+  -webkit-mask-image: url(../img/icons/yore/chirp.svg);
+  mask-image: url(../img/icons/yore/chirp.svg);
 }
 ```
 
@@ -1001,7 +1001,7 @@ Expected: clean. (`getSingletonWindow` must exist — confirm with `grep -n "exp
 - [ ] **Step 11: Commit**
 
 ```bash
-git add img/icons/pc/chirp.svg css/icons.css js/apps/chirp/ js/app-registry.js scripts/chirp/verify-launch.mjs
+git add img/icons/yore/chirp.svg css/icons.css js/apps/chirp/ js/app-registry.js scripts/chirp/verify-launch.mjs
 # also stage the regenerated icon manifest from Step 3
 git commit -m "feat(chirp): app scaffold — icon, manifest, registry, tabbed window"
 ```

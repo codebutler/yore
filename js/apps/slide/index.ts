@@ -21,8 +21,8 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.ts";
-import { buildJoinUrl } from "../../collab/invite.ts";
+import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
+import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { serializeStack } from "./model.ts";
 import { buildSlideView, type SlideViewHandle, type SlideViewOpts } from "./view.ts";
 import {
@@ -42,8 +42,8 @@ type ShareModule = typeof import("./share.ts");
 
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
-// and-rebuild — see .claude/rules/collab.md); mirrors doc-collab.ts's own
-// (unexported) DocCollabStatus shape. Only `role`/`hostDocName` are read
+// and-rebuild — see .claude/rules/yorelink.md); mirrors yorelink-doc.ts's own
+// (unexported) YoreLinkStatus shape. Only `role`/`hostDocName` are read
 // directly here, to retitle a peer window to the host's document name.
 interface SlideShareStatus {
   state: string;
@@ -311,7 +311,7 @@ export function create() {
       show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
       show();

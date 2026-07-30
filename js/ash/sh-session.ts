@@ -1,9 +1,9 @@
 // js/ash/sh-session.js — the ash (sh.wasm) session backend (M2/M2b/M2c).
 // Runs BusyBox ash as a real WASI process in a dedicated worker, backed by the
 // desktop VFS via the futex bridge. External commands (ls, grep, …) are routed
-// through the cb.spawn import → OP.SPAWN servicer → makeWorkerBinRunner, the
+// through the yore.spawn import → OP.SPAWN servicer → makeWorkerBinRunner, the
 // same applet runner the JS shell uses. Pipelines of external commands are
-// routed through cb.spawn_pipeline → OP.SPAWN_PIPELINE → spawnPipeline, which
+// routed through yore.spawn_pipeline → OP.SPAWN_PIPELINE → spawnPipeline, which
 // runs stages concurrently joined by async pipe queues (M5, was serial in
 // M2b). M2c: terminal input is
 // routed to the foreground applet's stdin while a spawn is in flight; ^D / ^C
@@ -221,7 +221,7 @@ export async function openShSession(
   let winCols = _opts.winsize?.cols ?? 80;
   let winRows = _opts.winsize?.rows ?? 24;
 
-  // ash's last-known working directory, carried by the cb_spawn bridge (#143)
+  // ash's last-known working directory, carried by the yore_spawn bridge (#143)
   // on every external command. Tab completion resolves relative paths against
   // it (see `complete` below). Seeded with the launch cwd; refreshed whenever a
   // spawn op reports ash's live cwd.
@@ -239,7 +239,7 @@ export async function openShSession(
   // Build the runner used by spawnApplet. Each ash tab gets its own runner
   // instance pointing at the same packages + async VFS. Desktop host commands
   // (`open`, `quit` — js/host-commands.js, #106 item 5) resolve FIRST: ash
-  // routes every non-builtin through cb_spawn, so a JS-implemented command in
+  // routes every non-builtin through yore_spawn, so a JS-implemented command in
   // the spawn path gives the sandboxed shell desktop reach with no new bridge
   // ops — and it works inside pipelines and `$()`, which a builtin can't.
   const hostCommands = createHostCommands(desktop);
@@ -674,7 +674,7 @@ export async function openShSession(
     // The spawn callback: given argv from ash's yore.spawn, run the applet via the
     // worker-based bin runner. Stdio is wired to the process's `emit` sink.
     // M2c: stdin is routed from the terminal's LD while the applet is running.
-    // `cwd` is ash's live working directory (#143) — carried by the cb_spawn
+    // `cwd` is ash's live working directory (#143) — carried by the yore_spawn
     // bridge so `cd` propagates to spawned externals (relative paths, bare `ls`).
     async function spawnApplet(argv: string[], cwd: string) {
       const pwd = cwd || DEFAULT_CWD;
@@ -939,7 +939,7 @@ export async function openShSession(
       const stderr = { write: (b: Uint8Array) => emitData(b) }; // stderr goes to terminal as usual
 
       // We don't use withForeground here: $(external) runs while ash is blocked
-      // waiting for cb_spawn_capture to return; there is no concurrent terminal
+      // waiting for yore_spawn_capture to return; there is no concurrent terminal
       // input during this call, so the stdin routing is irrelevant.
       const ctx: ShCtx = {
         argv,

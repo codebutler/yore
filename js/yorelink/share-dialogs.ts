@@ -26,7 +26,7 @@ import { importCss } from "../css-import.ts";
 const styleSheet = importCss(import.meta.url, "../../css/yore-shareinfo.css");
 
 // A collab session participant, as reported by y-session's onStatusChange
-// (js/collab/y-session.ts's `participants()`).
+// (js/yorelink/y-session.ts's `participants()`).
 interface Participant {
   name: string;
   role: string;

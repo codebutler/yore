@@ -25,7 +25,7 @@ voice running a real WASI CLI binary in-browser today).
 > `js/apps/terminal/` resolves here. **§23 is the living implementation log for
 > Phase-3 "terminal breadth" (#91)**: `grep`/`sed`/`awk` as wasm (#94), the
 > module-worker COEP fix (#95), and a real BusyBox **`ash`** (`sh.wasm`) via the
-> `cb_spawn` host bridge (#102 — = option B of §10.0). Where §19's "Phase 3" and
+> `yore_spawn` host bridge (#102 — = option B of §10.0). Where §19's "Phase 3" and
 > §21's "deferred" items have since shipped, **§23 is authoritative** over the
 > original-design wording. **Keep §23 current as terminal work lands.** Deep build
 > provenance lives in `vendor/coreutils/SOURCE.md`, `vendor/busybox/SOURCE.md`,
@@ -291,7 +291,7 @@ vendor/file/            file/libmagic wasm32-wasi + embedded magic db (§23.9)
 ```
 
 `js/tty/`, `js/kernel/`, `js/shell/` are **service dirs** (like `js/network/`,
-`js/collab/`) — shared, importable, outliving any single window. The terminal
+`js/yorelink/`) — shared, importable, outliving any single window. The terminal
 app is just one client; a second terminal window is a second pty + shell on
 the same kernel.
 
@@ -676,10 +676,10 @@ shell:
   single `SyncVfs` adapter.
 - **(B) Patch the shell to call *our* kernel via custom host imports** — take
   busybox `ash` and rewrite its command-execution to declared wasm imports
-  (`cb_spawn(argv,fds)→pid`, `cb_wait(pid)`, `cb_pipe`) supplied at
+  (`yore_spawn(argv,fds)→pid`, `cb_wait(pid)`, `cb_pipe`) supplied at
   instantiation, so those calls trap **back into JS land** where the kernel
   instantiates each child `/bin/*.wasm`, wires its Streams as fds, and tracks
-  pids (recursively: ash → `cb_spawn` → kernel → a new WASI instance whose own
+  pids (recursively: ash → `yore_spawn` → kernel → a new WASI instance whose own
   preview1 imports are also JS-backed). It's a **`spawn` model, not real
   `fork`** — we never duplicate the address space (the thing WASIX copies
   linear memory to fake), only "start program X with these fds" — and
@@ -700,7 +700,7 @@ shell:
   parser in patched-wasm" — at the cost of a C fork + asyncify + SAB.
 
 **Our own syscall table, not WASIX.** Option (B) is really "define our own
-minimal process ABI" — the ~4 imports above (`cb_spawn`/`cb_waitpid`/`cb_pipe`/
+minimal process ABI" — the ~4 imports above (`yore_spawn`/`cb_waitpid`/`cb_pipe`/
 `cb_kill`) implemented in JS over the kernel. WASIX's bulk isn't "having a
 custom table"; it's *which* calls it implements — real `fork()`
 (linear-memory + asyncified-stack duplication), threads, and sockets. Our
@@ -725,7 +725,7 @@ seam (§11–12). Original analysis kept for the record:
 **Which is why the JS shell wins (decision — since reversed, see above).** The fork-without-exec problem is
 *exactly what a JS shell doesn't have*: it holds shell state in JS, runs
 subshells / `$()` / control flow as JS, and only ever **spawns the leaf
-external commands** (the real coreutils) via the same `cb_spawn`. So it gets
+external commands** (the real coreutils) via the same `yore_spawn`. So it gets
 correct subshell + command-substitution semantics **for free, with no `fork`,
 no asyncify, no SAB, no COOP/COEP, no patched-busybox build** — *and* native
 VFS + first-class `open calc`. A spawn-patched ash buys bit-for-bit ash syntax
@@ -1517,10 +1517,10 @@ in-session; the artifacts (uutils, Ghostty) gate only the final wiring.
 
 - **A real `sh.wasm`** replacing the JS shell once the worker model lands —
   via option (B) in §10.0 (busybox `ash` patched to call the kernel's
-  `cb_spawn`/`cb_wait`/`cb_pipe` host imports + asyncify for blocking reads),
+  `yore_spawn`/`cb_wait`/`cb_pipe` host imports + asyncify for blocking reads),
   giving full POSIX grammar over the same kernel. The JS shell's job is to be
   replaceable. — **Shipped (#102), as an *optional tab* not a replacement:
-  BusyBox `ash` over `cb_spawn`/`cb_spawn_pipeline` on the worker+SAB futex (not
+  BusyBox `ash` over `yore_spawn`/`yore_spawn_pipeline` on the worker+SAB futex (not
   asyncify); the JS shell stays the default. See §23.3.**
 - **`grep`/`sed`/`awk`** as additional `/bin` wasm (ripgrep→wasi, etc.). —
   **Shipped (#94): one BusyBox `busybox.wasm` multicall provides all three. See §23.1.**
@@ -1677,7 +1677,7 @@ model) or the runtime does:
   an extended ABI.
 
 **The gap we sit in.** A thin, **hook-first, browser** process-syscall layer
-(`cb_spawn`/`cb_wait`/`cb_pipe`) implemented by the *app's own JS* over its
+(`yore_spawn`/`cb_wait`/`cb_pipe`) implemented by the *app's own JS* over its
 *own VFS* is not a shipped package: WALI generalizes the philosophy (native,
 150 syscalls), jswasi instantiates it (but as its own runtime), WASIX does it
 batteries-included (storage-first). The reason it's unoccupied is telling —
@@ -1770,8 +1770,8 @@ The work spans these PRs off `main`:
 |----|------|-------|
 | **#94** | `grep`/`sed`/`awk` → `vendor/busybox/busybox.wasm` (multicall, mounted on `/bin`) | ✅ shipped |
 | **#95** | `js/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
-| **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4/M4c/M5 shipped |
-| **#143** | ash `cd` propagates to spawned externals — `cb_spawn` bridge carries ash's cwd (M4c) | ✅ shipped |
+| **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `yore_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4/M4c/M5 shipped |
+| **#143** | ash `cd` propagates to spawned externals — `yore_spawn` bridge carries ash's cwd (M4c) | ✅ shipped |
 | **#167** | concurrent streaming pipelines in the ash tab (M5, #106 item 3) | ✅ shipped |
 | **#171** | shared desktop host-command registry — `open`/`quit` in the ash tab (#106 item 5, §23.6) | ✅ shipped |
 | M6 | **fork-without-exec via forkshell** — subshells, `$(shell-code)`, `&`, builtins in pipelines (#106 item 1, §23.4) | ✅ shipped |
@@ -1845,7 +1845,7 @@ runner (`coreutils.js`), the ash session (`sh-session.js`), and `butler/llm.js`.
 The worker `onerror` handlers were also made non-silent (log the raw event +
 nested error, write a useful stderr line) in the same pass.
 
-### 23.3 Real `ash` (`sh.wasm`) via `cb_spawn` — #102 (= §10.0 option B)
+### 23.3 Real `ash` (`sh.wasm`) via `yore_spawn` — #102 (= §10.0 option B)
 
 `vendor/busybox/sh.wasm` (~158 KB): the same BusyBox tree built with the `ash`
 applet kept in (the `busybox.wasm` variant patches it out). **This is option B of
@@ -1859,14 +1859,14 @@ ash runs as a real WASI process in its own worker (`sh-worker.js`) over the §13
 futex VFS bridge. Its REPL, builtins (`echo`/`test`/`printf`/`read`/`cd`/`export`/
 `local`/…), `$(())`, `for`/`while`/`if`/`case`, functions, and parameter
 expansion all run **in-process**. External commands are the hard part — WASI has
-no fork/exec (§10.0) — so the port supplies the **`cb_spawn` host bridge** (option
+no fork/exec (§10.0) — so the port supplies the **`yore_spawn` host bridge** (option
 B's "~4-import syscall table," here distilled to two imports):
 
 - **The ash patch** (`vendor/busybox/wasi-compat/ash-yore-spawn.patch` +
-  `cb_spawn.c`): ash's `CMDUNKNOWN` path (a command that's not a builtin/function)
-  calls the imported `cb_spawn(argv)`; an all-external **pipeline** (ash's
+  `yore_spawn.c`): ash's `CMDUNKNOWN` path (a command that's not a builtin/function)
+  calls the imported `yore_spawn(argv)`; an all-external **pipeline** (ash's
   `evalpipe` detects every stage is a bare `NCMD` with no redirections) calls
-  `cb_spawn_pipeline(stages)`. Args are expanded by ash's own
+  `yore_spawn_pipeline(stages)`. Args are expanded by ash's own
   `expandarg(EXP_FULL|EXP_TILDE)` *before* marshalling, so quotes, `$VARS`, globs,
   and `~` all work. `sh.wasm` therefore imports a `cb` module in addition to
   `wasi_snapshot_preview1` (`build.sh`'s import check allows this for `sh.wasm`
@@ -1901,7 +1901,7 @@ Milestones (all on #102):
   fall back to plain spawn.
 - **M3b** ✅ — **`$(external_cmd)` command substitution**. A fast path in
   `evalbackcmd` (ash's `ash-m3-m4.patch`) detects simple external NCMD and
-  dispatches via `cb_spawn_capture` → `OP.SPAWN_CAPTURE`. The host captures
+  dispatches via `yore_spawn_capture` → `OP.SPAWN_CAPTURE`. The host captures
   stdout in the SAB data region and copies it back into wasm linear memory.
   `$(basename /path/to/name)`, `X=$(ls /)`, etc. all work. Builtin `$()`
   falls back to the pipe path (fails, same as before).
@@ -1921,8 +1921,8 @@ Milestones (all on #102):
   ash backend spawned applets with a hardcoded `cwd`/`PWD` of `/Home`
   (`sh-session.js`), so after `cd /Home/Documents` a bare `ls` (and any relative
   path) still resolved against `/Home`. The fix carries ash's live cwd through
-  the `cb_spawn` bridge: `cb_spawn.c` prepends ash's `getcwd()` as a leading
-  NUL-terminated field on **every** spawn buffer (`cb_spawn` / `_pipeline` /
+  the `yore_spawn` bridge: `yore_spawn.c` prepends ash's `getcwd()` as a leading
+  NUL-terminated field on **every** spawn buffer (`yore_spawn` / `_pipeline` /
   `_redirect` / `_capture`) — wasi-libc's emulated cwd is kept in sync with
   ash's `curdir` by the `cd` builtin's own `chdir()`, so `getcwd()` is
   authoritative. The futex codecs (`decodeSpawn*` in `futex.js`) decode the cwd
@@ -1930,7 +1930,7 @@ Milestones (all on #102):
   `env.PWD` (the guest then `chdir`s to `PWD` at startup, M4b). `spawnRedirect`
   also resolves relative redirect targets (`> out.txt`) against the cwd before
   opening them on the VFS. `sh.wasm` was rebuilt; `busybox.wasm` is unaffected
-  (it doesn't link `cb_spawn.o`) and stays byte-identical.
+  (it doesn't link `yore_spawn.o`) and stays byte-identical.
 - **M5** ✅ — **concurrent (streaming) pipelines (#106 item 3)**. `spawnPipeline`
   in `sh-session.js` no longer runs stages serially with an in-memory buffer —
   all stages now start CONCURRENTLY, each in its own applet worker, joined by
@@ -1987,7 +1987,7 @@ WASI build:
   sink so nested foregrounds unwind correctly.
 - **`read` builtin fix** (rode along): ash's `read` polls fd 0 before every
   byte; sh.wasm had no `poll()` at all, so `read` bailed instantly —
-  everywhere, root shell included. `cb_spawn.c` now ships a report-ready
+  everywhere, root shell included. `yore_spawn.c` now ships a report-ready
   `poll()` (sh.wasm only; vi's truthful probe in busybox.wasm is untouched)
   and the blocking `read()` does the waiting.
 
@@ -2012,7 +2012,7 @@ controls when a child *runs* simply by deciding when to service it:
   jobs and the forkshell patch stores it in `backgndpid`. **`jobs` / `fg` /
   `bg` / `kill`** are session host-commands (resolved by the runner ahead of
   the desktop registry); **`wait`** is ash's builtin `waitcmd` delegated to
-  the host through `cb_spawn` (ash's own jobtab is always empty here).
+  the host through `yore_spawn` (ash's own jobtab is always empty here).
 
 **Signal/trap delivery (M7b, #180 part 3).** The SAB header carries a
 pending-signal cell (`I_SIGNAL`): the host `Atomics.store`s a signo into it
@@ -2091,7 +2091,7 @@ readline in front of ash:
   word (no `/`) completes a **command name** (applets + host commands + job
   commands + a static ash-builtin list); anything else — an argument, or a
   first word containing `/` — completes a **file/folder path** via `vfs.list`,
-  resolved against ash's live cwd. The cwd is the last one the `cb_spawn`
+  resolved against ash's live cwd. The cwd is the last one the `yore_spawn`
   bridge reported (#143; tracked in `lastCwd`, refreshed by every spawn op);
   a `cd` with no following external command leaves it momentarily stale.
   Directory candidates carry a trailing `/`, so `Readline._tab` skips the
@@ -2189,10 +2189,10 @@ spams to the screen and which breaks its input loop. The shim serves both modes:
 
 ```c
 __attribute__((import_module("cb"), import_name("poll_stdin")))
-extern int cb_poll_stdin(void);   // host: "is a byte buffered right now?" (1/0)
+extern int yore_poll_stdin(void);   // host: "is a byte buffered right now?" (1/0)
 
 int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
-    int ready = (timeout < 0 || timeout > 100) ? 1 : cb_poll_stdin();
+    int ready = (timeout < 0 || timeout > 100) ? 1 : yore_poll_stdin();
     for (nfds_t i = 0; i < nfds; i++) fds[i].revents = ready ? (fds[i].events & POLLIN) : 0;
     return ready ? (int)nfds : 0;
 }
@@ -2207,7 +2207,7 @@ int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
   stdin leftover buffer without consuming). This is the **#112 arrow-key fix**:
   the `LineDiscipline` now delivers a whole raw write as **one chunk** (an atomic
   escape sequence), so the moment vi reads the `ESC` the rest of `ESC [ A` is
-  already sitting in the servicer's `stdinBuf` — `cb_poll_stdin()` reports
+  already sitting in the servicer's `stdinBuf` — `yore_poll_stdin()` reports
   readable and vi reads the `[` and `A`, decoding the arrow. A *lone* ESC leaves
   nothing buffered → not readable → taken as ESC. (The old shim guessed "not
   readable" from the short timeout alone, which degraded every arrow to its
@@ -2290,7 +2290,7 @@ milestone working notes are `docs/terminal-sh-m2-plan.md`,
 ash is a sandbox; its only host escape is the `cb` import table, so #106
 flagged desktop verbs (`open`, `quit`) as a per-verb-bridge problem. The
 solution dissolves it: desktop verbs are **commands, not shell builtins** —
-ash already routes every non-builtin argv through `cb_spawn` to the host with
+ash already routes every non-builtin argv through `yore_spawn` to the host with
 full arg expansion, so the host just resolves them BEFORE the wasm applet
 map. No new bridge ops, no `sh.wasm` change.
 
@@ -2384,7 +2384,7 @@ with the worker).
 **`curl`** is real curl 8.11.1 + mbedTLS 3.6.6 compiled to `wasm32-wasi`
 (`vendor/curl-wasi/`, built by `vendor/curl-wasi/build.sh`), its BSD-sockets
 layer redirected to the bridge at link time via `-Wl,--wrap=<fn>` for every
-socket call — the wrappers live in `wasi-compat/cb_net.c` and marshal into the
+socket call — the wrappers live in `wasi-compat/yore_net.c` and marshal into the
 `yore.sock_*` imports. Socket fds are chosen C-side in a high range (`≥ 500`, and
 `< FD_SETSIZE`) so they never collide with the WASI file-fd table;
 `close`/`poll`/`fcntl`/`ioctl` route socket-range fds to the bridge and delegate

@@ -14,7 +14,7 @@ so the desktop boots from nothing.
   "Executor 2000" fork of ARDI's Executor, open-sourced 2008, MIT — see
   LICENSE; the optional cxmon debugger is GPLv2+, which makes the combined
   binary GPL-terms in practice, same as vendor/doom).
-- Pinned revision: `91cbc0748ea38fb73a33d4a52c94bd844a518b3d` (fork master + wasm submodule patches)
+- Pinned revision: `46e0907794f3a11fa10adf65b080581f30d45fbe` (fork master + wasm submodule patches)
   + the submodule SHAs recorded by that revision.
 - Built with emscripten 3.1.74, boost 1.86.0, SDL2 port 2.32.10.
 - **No app-specific hacks.** An emulator must behave the same no matter which

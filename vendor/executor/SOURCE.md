@@ -29,7 +29,7 @@ so the desktop boots from nothing.
 | `build.sh` | reproducible pipeline: clone **codebutler/executor** at `EXECUTOR_REF`, run the fork's `scripts/apply-wasm-patches.sh`, emcmake+ninja, glue codemod |
 | `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) — emscripten output shaping, not emulator behaviour |
 | `patches/` | **empty.** Wasm submodule glue and every Toolbox fix live in the fork |
-| `apps/*.bin` | seeded classic Mac apps (TeachText, Flynn, MacPaint, Geomys, …) — packaging only; no engine hacks |
+| `apps/*.bin` | seeded classic Mac apps (TeachText, Flynn, MacPaint, Geomys, Wallops, …) — packaging only; no engine hacks |
 | `appearance/` | Upstream `--appearance mac\|windows` resource packs seeded by `executor-worker.ts` |
 
 

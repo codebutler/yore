@@ -1,6 +1,6 @@
 // mactcp-servicer.test.ts — the browser-main MacTCP servicer (#711) driven over
 // a REAL SharedArrayBuffer ring + the futex codec, the way the C `.IPP` driver
-// (vendor/executor/pc_vfs/mactcp_bridge.cpp) drives it. We encode SOCK_* /
+// (codebutler/executor mactcp_bridge.cpp) drives it. We encode SOCK_* /
 // RESOLVE / LOCAL_ADDR requests into the ring exactly as the C side does
 // (control slots + data region), flip the turn, run serviceOnce(), and assert
 // the response — proving the wire contract the C driver depends on.

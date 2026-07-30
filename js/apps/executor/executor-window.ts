@@ -32,7 +32,13 @@
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
-import { executorBootArgs, executorDecorations, MAC_DIR, MAC_DISKS_DIR } from "./settings.ts";
+import {
+  executorBootArgs,
+  executorDecorations,
+  executorPrefs,
+  MAC_DIR,
+  MAC_DISKS_DIR,
+} from "./settings.ts";
 import {
   createMacVolumeServicer,
   type MacVolumeServicer,
@@ -134,6 +140,11 @@ export interface ExecutorDriverOptions {
    *  Executor's startup app on THIS boot, or null for a normal Browser boot.
    *  Called once at boot; the app clears its pending launch when read. */
   startupApp?: () => string | null;
+  /** The startup app's manifest-declared screen-depth override (index.ts's
+   *  BUNDLED_APPS — e.g. "1" for MacPaint, a B&W screen-smasher that needs
+   *  #792's screen-backed 1-bit path). Consulted only when the Screen depth
+   *  pref is "auto"; null/absent means the color default. */
+  appBpp?: () => "1" | "32" | null;
   /** Per-instance identity (the per-instance-Executor plan,
    *  docs/executor-per-instance-plan.md). Each running Mac app is its own
    *  engine instance; `group` partitions its windows in the taskbar (the
@@ -507,16 +518,24 @@ export function createExecutorDriver(
       // Rootless: the guest screen IS the pc desktop (identity coordinate
       // map) — size it to the viewport minus the taskbar. Whole-screen apps
       // (MacPaint's gray "desk" window with its palettes) then fill the
-      // screen like on a real Mac; windowed apps (Geomys) still float. --bpp 1
-      // is required (SDL2 otherwise defaults to 8bpp); B&W ports stay
-      // screen-backed for BufToScrn / ScreenRow, color windows get private
-      // 32bpp winbufs.
+      // screen like on a real Mac; windowed apps (Geomys) still float.
+      //
+      // Screen depth (the "Screen depth" pref, ExecutorBpp): default color
+      // (32-bit) — the menubar, theme backgrounds, and plain B&W-port
+      // window content all live at the shared screen depth. Under "auto"
+      // the startup app's manifest override (opts.appBpp — MacPaint
+      // declares "1": a B&W screen-smasher whose rootless support, #792,
+      // needs screen-backed 1-bit windows) takes effect. An explicit pref
+      // always wins. Engines are per-app instances, so the choice is per
+      // launched Mac.
       const taskbar = document.querySelector("cb-taskbar");
       const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
       const deskW = Math.max(SCREEN_W, window.innerWidth);
       const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
+      const bppPref = executorPrefs().bpp;
+      const rootlessBpp = bppPref !== "auto" ? bppPref : (opts.appBpp?.() ?? "32");
       const args = rootless
-        ? ["--size", `${deskW}x${deskH}`, "--bpp", "1"]
+        ? ["--size", `${deskW}x${deskH}`, "--bpp", rootlessBpp]
         : ["--size", `${SCREEN_W}x${SCREEN_H}`];
       // Hub Settings shortlist (appearance / system / applzone / refresh /
       // sticky / sound) — see settings.ts. Applied every boot so a prefs

@@ -286,6 +286,7 @@ function createManager() {
     const driver = createExecutorDriver(null, {
       onGuestExit: () => onInstanceExit(key),
       startupApp: () => startupApp,
+      appBpp: () => bundledAppBpp(startupApp),
       instanceKey: key,
       group: "executor-" + instanceToken(key),
       appLabel,
@@ -363,7 +364,10 @@ function createManager() {
   //   MacPaint  — Bill Atkinson's bitmap editor (CHM / Gryphel 1.3 rebuild)
   //   Geomys    — Gopher browser (https://github.com/ecliptik/geomys); another
   //               MacTCP showcase next to Flynn
-  const BUNDLED_APPS: { name: string; bin: string; seedKey: string }[] = [
+  // `bpp` is a per-app boot override consulted when the Screen depth pref is
+  // "auto": MacPaint is a B&W screen-smasher that needs the screen-backed
+  // 1-bit path (#792) rather than the color default.
+  const BUNDLED_APPS: { name: string; bin: string; seedKey: string; bpp?: "1" | "32" }[] = [
     {
       name: "TeachText",
       bin: "TeachText.bin",
@@ -372,12 +376,25 @@ function createManager() {
       seedKey: "cb.executor.defaultAppsSeeded",
     },
     { name: "Flynn", bin: "Flynn.bin", seedKey: "cb.executor.seed.Flynn" },
-    { name: "MacPaint", bin: "MacPaint.bin", seedKey: "cb.executor.seed.MacPaint" },
+    {
+      name: "MacPaint",
+      bin: "MacPaint.bin",
+      seedKey: "cb.executor.seed.MacPaint",
+      bpp: "1",
+    },
     { name: "Geomys", bin: "Geomys.bin", seedKey: "cb.executor.seed.Geomys" },
     // Wallops — IRC client (https://jcs.org/wallops); MacTCP IRC showcase.
     // ISC. Seed packaging only — no engine/host app-specific carve-outs.
     { name: "Wallops", bin: "Wallops.bin", seedKey: "cb.executor.seed.Wallops" },
   ];
+
+  /** The manifest's screen-depth override for the app being launched (by its
+   *  seeded name), or null when the app declares none. */
+  function bundledAppBpp(startupApp: string | null): "1" | "32" | null {
+    if (!startupApp) return null;
+    const name = appNameFromPath(startupApp);
+    return BUNDLED_APPS.find((a) => a.name === name)?.bpp ?? null;
+  }
   // localStorage via a structural cast — same DOM-free posture as settings.ts
   // (the no-DOM gate's webworker lib has no localStorage on globalThis).
   type MaybeStorage = {

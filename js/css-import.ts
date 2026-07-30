@@ -6,7 +6,7 @@
 // A constructed stylesheet has no location of its own, so the browser
 // resolves relative `url(...)` references against the *document* base URL —
 // not the CSS file. That silently breaks every asset reference when the app
-// is hosted under a subpath (e.g. `/pc/` on a GitHub project page); at the
+// is hosted under a subpath (e.g. https://yore.computer/ or a GitHub project subpath); at the
 // root it only "works" because `../`-paths clamp back to `/`. A real <link>
 // (or a native CSS-module import) resolves `url()` against the stylesheet's
 // own URL. We reproduce that here by rewriting relative url()s to absolute

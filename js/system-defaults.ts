@@ -206,7 +206,7 @@ async function seedStickies() {
     await write("/Home/Library/Stickies/Welcome", {
       type: "note",
       creator: "stickies",
-      body: `welcome to my pc.
+      body: `welcome to yore.
 
 make yourself at home.
 

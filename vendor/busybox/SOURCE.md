@@ -7,7 +7,7 @@ Two `wasm32-wasi` **multicall** binaries built from one [BusyBox](https://busybo
   net clients). The text tools — **not** part of uutils coreutils (the 74
   applets in `vendor/coreutils/`; see §14.2 of `vendor/coreutils/SOURCE.md`),
   so they ship as a second binary mounted on `/bin` alongside `coreutils.wasm`.
-  `telnet` rides the same `cb.sock_*` net bridge as `curl` (WASI has no sockets)
+  `telnet` rides the same `yore.sock_*` net bridge as `curl` (WASI has no sockets)
   so `telnet 10.0.2.2` reaches the shell-server telnetd on the vnet gateway.
 - **`sh.wasm`** — `ash`, a real shell (item #2). REPL, builtins, `$(())`
   arithmetic, `for`/`while`/`if`/`case`, functions, and parameter expansion all
@@ -48,7 +48,7 @@ Layout:
   terminal injecting a NUL wake-up key on resize, **resize-mid-edit reflows
   live** (#119; `FEATURE_VI_USE_SIGNALS` stays off — no signals needed).
   **`telnet`** links the shared `cb_net.c` bridge from `vendor/curl-wasi/`
-  (`-Wl,--wrap=socket,connect,read,write,poll,…` → `cb.sock_*`). Socket fds
+  (`-Wl,--wrap=socket,connect,read,write,poll,…` → `yore.sock_*`). Socket fds
   sit at `SOCK_FD_BASE=700` (curl uses 500; busybox also links ash's dup-slot
   stubs which claim 500..519). A small source patch
   (`wasi-compat/telnet-no-xmove-fd.patch`) stops telnet from `xmove_fd()`ing
@@ -56,7 +56,7 @@ Layout:
   socket onto a file-fd slot. Mixed stdin+socket `poll` multiplexes with
   short socket parks (see `cb_net.c`). busybox.wasm therefore imports
   `wasi_snapshot_preview1` + `cb.poll_stdin` + `cb.get_winsize` + the six
-  `cb.sock_*` / `cb.sock_resolve` bridge imports.
+  `yore.sock_*` / `cb.sock_resolve` bridge imports.
   One vi source patch rides the busybox.wasm build:
   `wasi-compat/vi-win-resize.patch` resets `last_status_cksum` in the
   no-SIGWINCH resize branch so the status line is re-emitted at the new bottom

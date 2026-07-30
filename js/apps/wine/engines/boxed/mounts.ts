@@ -3,7 +3,7 @@
 // `/Home/Library/Wine/Boxed/<instance>/`. Path helpers are pure; ensure*
 // functions touch VFS so the overlay exists before the worker boots.
 // Live SyncVfs wiring: host creates futex SABs (see boxed-driver); guest Wine
-// sees Z: once a FS zip / pcvfs bridge maps `/mnt/yore` → SyncVfs (BUILD notes).
+// sees Z: once a FS zip / yorevfs bridge maps `/mnt/yore` → SyncVfs (BUILD notes).
 
 /** Per-instance overlay root (user-writable). */
 export function boxedOverlayRoot(instanceKey: string): string {

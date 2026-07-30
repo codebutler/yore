@@ -1,7 +1,7 @@
 // cb_net.c — the BSD-sockets → cb net-bridge shim for curl.wasm (#91 network
 // utils). WASI preview1 has no sockets, so curl's socket layer (lib/cf-socket.c,
 // lib/hostip.c) is redirected here at link time via `-Wl,--wrap=<fn>` (see
-// vendor/curl-wasi/build.sh). Each wrapped call marshals into a `cb.sock_*` /
+// vendor/curl-wasi/build.sh). Each wrapped call marshals into a `yore.sock_*` /
 // `cb.sock_resolve` import, which the WASI worker (js/kernel/wasi/wasi-worker.ts)
 // forwards over the futex net bridge (OP.SOCK_* / OP.RESOLVE in
 // js/kernel/wasi/futex.ts) to the main-thread WISP servicer. So curl's TLS +
@@ -37,7 +37,7 @@
 #include <netdb.h>
 
 // ── cb.* imports (serviced by the WASI worker → futex net bridge) ────────────
-#define CB_IMPORT(name) __attribute__((import_module("cb"), import_name(name)))
+#define CB_IMPORT(name) __attribute__((import_module("yore"), import_name(name)))
 
 CB_IMPORT("sock_connect") extern int cb_sock_connect(int fd, const char *host, int hostlen, int port);
 CB_IMPORT("sock_send") extern int cb_sock_send(int fd, const void *buf, int len);

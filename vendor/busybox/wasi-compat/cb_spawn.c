@@ -49,11 +49,11 @@
  * the waiting. `read -t N` timeouts therefore degrade to a blocking read.
  * (busybox.wasm is unaffected — vi's truthful cb.poll_stdin probe lives in
  * wasi_vi_stubs.c, which is linked into that binary only.) */
-__attribute__((import_module("cb"), import_name("poll_signal")))
+__attribute__((import_module("yore"), import_name("poll_signal")))
 extern int __cb_poll_signal(int consume);
 /* poll_stdin_ms (#182 item 3): timed stdin-readability wait over the futex —
  * blocks up to `ms` for stdin to become readable (1) or times out (0). */
-__attribute__((import_module("cb"), import_name("poll_stdin_ms")))
+__attribute__((import_module("yore"), import_name("poll_stdin_ms")))
 extern int __cb_poll_stdin_ms(int ms);
 
 int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
@@ -90,21 +90,21 @@ static int cb_pack_cwd(char *buf, int bufsz) {
     return (int)strlen(buf) + 1;
 }
 
-__attribute__((import_module("cb"), import_name("spawn")))
+__attribute__((import_module("yore"), import_name("spawn")))
 extern int __cb_spawn(const char *argbuf, int len, int argc);
 
-__attribute__((import_module("cb"), import_name("spawn_pipeline")))
+__attribute__((import_module("yore"), import_name("spawn_pipeline")))
 extern int __cb_spawn_pipeline(const char *buf, int len, int nstages);
 
 /* spawn_redirect: runs one external command with file redirections.
  * Returns exit code. */
-__attribute__((import_module("cb"), import_name("spawn_redirect")))
+__attribute__((import_module("yore"), import_name("spawn_redirect")))
 extern int __cb_spawn_redirect(const char *buf, int len, int argc, int nredirs);
 
 /* spawn_capture: runs one external command, writes its stdout into outbuf.
  * Returns number of bytes captured (>= 0) or -1 on error.
  * The host writes captured output into the SAB; this import copies it out. */
-__attribute__((import_module("cb"), import_name("spawn_capture")))
+__attribute__((import_module("yore"), import_name("spawn_capture")))
 extern int __cb_spawn_capture(const char *argbuf, int arglen, int argc,
                               char *outbuf, int outbuf_size);
 

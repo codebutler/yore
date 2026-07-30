@@ -341,7 +341,7 @@ export function createBoxedWineDriver(
     audioServicer = createAudioServicer(audioSab, { getSink: () => guestAudio.sink });
 
     // Phase 2 SyncVfs SABs — Z: → /Home, overlay → per-instance Library path.
-    // Guest Wine maps these once winepc FS / pcvfs lands; host servicers are live.
+    // Guest Wine maps these once winepc FS / yorevfs lands; host servicers are live.
     const vfs = await import("../../../../vfs/index.ts");
     const hostSab = createSab();
     hostFsServicer = createServicer(hostSab, vfsSyncBacking(vfs, drives.zDriveHost));

@@ -21,7 +21,7 @@ export interface TinyEmuConfig {
   /** enable the virtio NIC, bridged onto pc's js/vnet LAN (the guest gets a
    *  DHCP lease from the gateway — see the rootfs init) */
   net?: boolean;
-  /** enable the native virtio-9p pc-VFS device (#658): mount tag "pcvfs",
+  /** enable the native virtio-9p pc-VFS device (#658): mount tag "yorevfs",
    *  raw 9P frames bridged straight to pc's shared 9P server — the guest
    *  mounts /mnt/yore with trans=virtio, no network in the path */
   pcVfs9p?: boolean;

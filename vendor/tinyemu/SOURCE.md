@@ -97,10 +97,10 @@ reset). The in-C 9P protocol + FSDevice layer are bypassed — the frames are
 served by **pc's shared cid-multiplexed 9P/VFS server**
 (`js/guest-services.ts` `getNinePServer()`, the same instance behind the TCP
 `:564` export and the v86/qemu virtio-9p mounts). `pcemu.c` wires it as
-`tab_fs[0]` (mount tag **`pcvfs`**) when `pc_vm_start`'s `fs_enabled` arg is
+`tab_fs[0]` (mount tag **`yorevfs`**) when `pc_vm_start`'s `fs_enabled` arg is
 set (the profile's `pcVfs9p` flag).
 
-The guest init mounts it at `/mnt/pc` with
+The guest init mounts it at `/mnt/yore` with
 `trans=virtio,version=9p2000.L,msize=32768` — **no network in the path** (works
 with the LAN off). msize stays ≤ ~52 KB because the device's virtio ring is 16
 descriptors with no indirect-descriptor support (upstream's in-C 9P clamps to

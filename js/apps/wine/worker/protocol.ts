@@ -67,7 +67,7 @@ export interface BootMessage {
   args?: string;
   winver?: number;
   dlls?: string[];
-  /** Write guest C:\ mutations straight through to pc's VFS (the exe's folder
+  /** Write guest C:\ mutations straight through to YoreFS (the exe's folder
    *  is writable). Paired with `sab` — the write-through servicer's SAB. */
   mirror: boolean;
   /** #660: shared control/data buffer the worker's C:\ SyncVfsClient blocks on

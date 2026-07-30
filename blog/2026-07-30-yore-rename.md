@@ -56,8 +56,10 @@ Lesson for the next megareplace: **only rewrite `cb.` inside string literals**
 Desktop icon **PC** → **Yore PC**; Filer root title matches. Sticky note content
 still says “welcome to my pc.” — that’s user/VFS copy, not chrome.
 
-## Still later
+## Follow-ups after this PR
 
-- Pages project path `/pc/` → `/yore/` and `yore.computer` DNS (ops)
-- Rebuild WASI guests so the import module can leave `cb`
-- Get on YoreNet desktop icon, logo/mark
+Landed in a later commit on the same PR: canonical **https://yore.computer/** (`CNAME`),
+WASI import module **`yore`** (busybox/sh/curl rebuilt), 9P tag **`yorevfs`** +
+`/mnt/yore` in the TinyEMU guest.
+
+Still parked: Get on YoreNet desktop icon, logo/mark.

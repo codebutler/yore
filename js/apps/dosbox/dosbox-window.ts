@@ -12,7 +12,7 @@
 //
 // Launched from the Start menu it mounts a persistent C: drive that is a LIVE
 // VFSFS view of /Home/Library/DOS: the emulator runs in a worker and its guest
-// FS syscalls are serviced synchronously against pc's VFS over a SharedArrayBuffer
+// FS syscalls are serviced synchronously against YoreFS over a SharedArrayBuffer
 // (js/apps/dosbox/engine.ts), so writes stream straight through — no bulk copy,
 // no two-way mirror. Opened on a DOS program it instead boots a transient C: with
 // just that file mounted — no write-through. DOSBox's wasm is single-instance, so

@@ -168,7 +168,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   const monitorOpen = signal(false);
   // Per-device generation counters — bumping one flashes the matching
   // indicator. Keyed by `${kind}:${id ?? ""}` so dual-HDD guests (root vs
-  // pcvfs) don't cross-flash. A pulse with no id bumps the bare `${kind}:`
+  // yorevfs) don't cross-flash. A pulse with no id bumps the bare `${kind}:`
   // key, which every glyph of that kind also watches (kind-wide flash).
   const activityGen = signal<Record<string, number>>({});
   function noteActivity(key: DeviceActivityKey): void {

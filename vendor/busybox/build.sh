@@ -4,7 +4,7 @@
 # coreutils.wasm:
 #   - busybox.wasm — grep / sed / awk / vi / telnet (text tools + telnet client).
 #                    telnet links the shared cb_net.c bridge (curl-wasi) so
-#                    BSD sockets become cb.sock_* futex ops → vnet.
+#                    BSD sockets become yore.sock_* futex ops → vnet.
 #   - sh.wasm      — ash (a real shell, item #2). REPL/builtins/arith/functions
 #                    work; external commands need the cb_spawn host bridge (M2).
 #                    (SSH is NOT a busybox applet — see vendor/ssh-client/.)
@@ -174,7 +174,7 @@ grep -q '^CONFIG_SHELL_ASH=y' .config && die "ash leaked into busybox.wasm"
 grep -q '^CONFIG_VI=y' .config || die "vi not enabled for busybox.wasm"
 grep -q '^CONFIG_TELNET=y' .config || die "telnet not enabled for busybox.wasm"
 log "building busybox.wasm"
-# cb_net.c: BSD-sockets → cb.sock_* bridge (shared with curl-wasi). SOCK_FD_BASE
+# cb_net.c: BSD-sockets → yore.sock_* bridge (shared with curl-wasi). SOCK_FD_BASE
 # 700 avoids the ash dup-slot range (500..519) also linked via wasi_sh_stubs.o.
 # --wrap redirects socket/read/write/poll/… to the bridge; vi's poll/ioctl
 # become __real_* and still service stdin / TIOCGWINSZ.
@@ -226,24 +226,24 @@ cp "$SRC/LICENSE" "$HERE/LICENSE"
 printf '["awk","grep","sed","telnet","vi"]\n' > "$HERE/applets.json"
 
 # sanity: busybox.wasm imports wasi_snapshot_preview1 + cb.poll_stdin /
-# cb.get_winsize (vi) + the cb.sock_* net bridge (telnet). sh.wasm additionally
+# cb.get_winsize (vi) + the yore.sock_* net bridge (telnet). sh.wasm additionally
 # imports the cb.spawn* bridge (M2/M2b/M3 #91 option B).
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
   const allowed=["poll_stdin","get_winsize",
     "sock_connect","sock_send","sock_recv","sock_close","sock_poll","sock_resolve"];
-  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="cb"&&allowed.includes(i.name)));
+  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="yore"&&allowed.includes(i.name)));
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
-  const cbNames=WebAssembly.Module.imports(m).filter(i=>i.module==="cb").map(i=>i.name);
+  const cbNames=WebAssembly.Module.imports(m).filter(i=>i.module==="yore").map(i=>i.name);
   for (const n of allowed)
     if (!cbNames.includes(n)) { console.error("cb."+n+" import missing in "+process.argv[1]); process.exit(1); }
   console.log("busybox.wasm cb imports:", cbNames.join(", "));
 ' "$HERE/busybox.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for busybox.wasm"
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
-  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&i.module!=="cb");
+  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&i.module!=="yore");
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
-  const cbImps=WebAssembly.Module.imports(m).filter(i=>i.module==="cb");
+  const cbImps=WebAssembly.Module.imports(m).filter(i=>i.module==="yore");
   const cbNames=cbImps.map(i=>i.name);
   const required=["spawn","spawn_pipeline","spawn_redirect","fork_run","fork_capture","fork_block","fork_pipeline","here_fd","poll_signal","poll_stdin_ms"];
   for (const n of required)

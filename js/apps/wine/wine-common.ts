@@ -348,7 +348,7 @@ export function unimplementedApiMessage(exeName: string, api: string): string {
 
 // ── Exe / guest-VFS loading (port of host.js loadExe minus its fetch) ──────
 
-/** Load the exe bytes into the interpreter (bytes come from pc's VFS). */
+/** Load the exe bytes into the interpreter (bytes come from YoreFS). */
 export function loadExeBytes(wine: WineExeHost, bytes: Uint8Array, name: string): number {
   const ex = wine.instance!.exports;
   const staging = ex.get_staging();

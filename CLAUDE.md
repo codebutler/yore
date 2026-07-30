@@ -183,8 +183,8 @@ Harness lives in `scripts/visual/`: `run.sh [BEFORE_REF] [AFTER_REF]` screenshot
 ## Deploy & PR previews
 No build step — the repo *is* the site, hosted on GitHub Pages from the **`gh-pages`** branch root (Settings → Pages → Source → *Deploy from a branch* → `gh-pages` / `(root)`). Pages serves a single source, so production lives on `gh-pages`, not `main`. Two no-build workflows (actions pinned to version tags) keep it current:
 - **`.github/workflows/deploy.yml`** — on push to `main`, publishes the tree to the `gh-pages` root via `JamesIves/github-pages-deploy-action@v4` with `clean-exclude: pr-preview` + `force: false`, so a production deploy never wipes an in-flight preview.
-- **`.github/workflows/pr-preview.yml`** — on PR open/reopen/sync, deploys the PR to `gh-pages/pr-preview/pr-<N>/` via `rossjrw/pr-preview-action@v1`, comments the link (`https://codebutler.github.io/pc/pr-preview/pr-<N>/` until the Pages project path cuts over to `/yore/`), and tears it down on `closed`.
-- **Relative paths only.** Previews are served from a project subpath (`/pc/…` today, `/yore/…` after cutover), so root-absolute asset refs (`/img/…`, `url(/…)`) 404 there. Keep every asset/import path relative.
+- **`.github/workflows/pr-preview.yml`** — on PR open/reopen/sync, deploys the PR to `gh-pages/pr-preview/pr-<N>/` via `rossjrw/pr-preview-action@v1`, comments a preview link; production canonical URL is **https://yore.computer/** (custom domain on gh-pages). Preview URLs may still use the `codebutler.github.io/pc/pr-preview/…` project path until Pages is reconfigured.
+- **Relative paths only.** Previews/custom-domain subpaths break root-absolute asset refs (`/img/…`, `url(/…)`). Keep every asset/import path relative.
 - **Merge-race caveat (fixed via shared concurrency).** Merging fires the prod deploy and the close-teardown together; unserialized, the deploy's `clean-exclude` snapshot re-preserved the just-removed `pr-preview/pr-<N>/` on virtually every merge. Both workflows now share the `gh-pages-writes` concurrency group so every gh-pages write is serialized — keep any new gh-pages-writing workflow in that group.
 
 ## Vendored third-party code
@@ -196,7 +196,7 @@ No build step — the repo *is* the site, hosted on GitHub Pages from the **`gh-
 - App entry point for networking: `await ensureOnline()` from `js/network/index.ts`, then `getTrystero().joinRoom(...)`. A progress toast tracks the connect sequence when offline (Status window is tray-only). Apps must not roll their own probe / retry / TURN logic.
 
 ## Naming
-- Product brand is **Yore** / **YoreOS** (desktop **YoreDE**, toolkit **YoreUI**, VFS **YoreFS**). Canonical site: `yore.computer`. Full rename map + phased checklist: `docs/yore-rename-plan.md`.
+- Product brand is **Yore** / **YoreOS** (desktop **YoreDE**, toolkit **YoreUI**, VFS **YoreFS**). Canonical site: **https://yore.computer/**. Full rename map + phased checklist: `docs/yore-rename-plan.md`.
 - Network-visible identifiers (chat topics, peer IDs, p2p room names, IDB, bus topics, DOM prefixes) use **"yore"** / `yore-*` / `yore.*` — not `cb`, not "codebutler".
 - Protocol brands (apps keep their names): `yore://` (Surf / YoreNet web), Yore File Protocol `yfp://` (Network), YoreLink (collab), Yore Chat Protocol (Buzz), YorePost (Mail), YoreWire (Wire), YoreNews (Beacon); Chirp stays on Nostr.
-- WASI guest sock imports remain the wasm module name `cb` (`cb.sock_*`) until those binaries are rebuilt — do not "fix" by renaming only the JS side.
+- WASI guest sock / spawn imports use the wasm module name `yore` (`yore.sock_*`, `yore.spawn`, …). Rebuild busybox/curl wasm via their `build.sh` when changing the import surface.

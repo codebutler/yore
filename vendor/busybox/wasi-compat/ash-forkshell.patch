@@ -60,29 +60,29 @@
 + * sh.wasm child (bg=1 returns immediately); fork_capture additionally
 + * captures the child's stdout into outbuf and stores its exit status at
 + * *statusp; fork_block is the child-side fetch (len=0 probes the size). */
-+__attribute__((import_module("cb"), import_name("fork_run")))
++__attribute__((import_module("yore"), import_name("fork_run")))
 +extern int __cb_fork_run(const char *block, int len, int bg);
-+__attribute__((import_module("cb"), import_name("fork_capture")))
++__attribute__((import_module("yore"), import_name("fork_capture")))
 +extern int __cb_fork_capture(const char *block, int len, char *outbuf,
 +			     int outbufsize, int *statusp);
-+__attribute__((import_module("cb"), import_name("fork_block")))
++__attribute__((import_module("yore"), import_name("fork_block")))
 +extern int __cb_fork_block(char *buf, int len);
 +/* fork_pipeline (M6b): N serialized blocks, one per pipeline stage, joined by
 + * host pipe queues. buf = [i32 nstages][per stage: i32 len, block bytes]. */
-+__attribute__((import_module("cb"), import_name("fork_pipeline")))
++__attribute__((import_module("yore"), import_name("fork_pipeline")))
 +extern int __cb_fork_pipeline(const char *buf, int len, int bg);
 +
 +/* here_fd (#182 item 1): hand a heredoc body to the worker, which inserts a
 + * byte-buffer Fd straight into the live WASI fd table and returns its index —
 + * no pipe, no temp file. openhere() dup2s it onto the target fd as usual. */
-+__attribute__((import_module("cb"), import_name("here_fd")))
++__attribute__((import_module("yore"), import_name("here_fd")))
 +extern int __cb_here_fd(const char *text, int len);
 +
 +/* poll_signal (#180 trap delivery): NON-blocking probe of the host's
 + * pending-signal cell in the futex SAB header (the host Atomics.store's a
 + * signo there at any time; this is a plain shared-memory read, no futex
 + * round). consume=1 clears the cell, consume=0 peeks. */
-+__attribute__((import_module("cb"), import_name("poll_signal")))
++__attribute__((import_module("yore"), import_name("poll_signal")))
 +extern int __cb_poll_signal(int consume);
 +
 +static int forkshell_run(struct forkshell *fs, int bg);

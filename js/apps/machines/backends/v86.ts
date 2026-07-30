@@ -83,7 +83,7 @@ interface V86Config {
   hda?: unknown;
   pc_vfs_9p?: boolean;
   // pc VFS as an ADDITIONAL virtio-9p device (#643), for a guest that already
-  // roots on its own 9p fs. `true` uses the default "pcvfs" mount tag.
+  // roots on its own 9p fs. `true` uses the default "yorevfs" mount tag.
   pc_vfs_9p_extra?: boolean | { mount_tag?: string };
   // Multiport virtio-serial with a named org.qemu.guest_agent.0 port (#642).
   virtio_serial?: boolean;
@@ -396,8 +396,8 @@ export const v86Backend: Backend = {
         case "9p-request":
           // A raw 9P T-message from a guest virtio-9p device (#428-B / #643),
           // routed to the bridge for that device index. Pulse the matching
-          // pcvfs LED (handle9p never emits bus 9p-*-end).
-          activity.pulse("hdd", m.dev === 1 ? "pcvfs-extra" : "pcvfs");
+          // yorevfs LED (handle9p never emits bus 9p-*-end).
+          activity.pulse("hdd", m.dev === 1 ? "yorevfs-extra" : "yorevfs");
           ninepBridges.get(m.dev)?.handleRequest(m.id, m.bytes);
           break;
         case "save-result": {
@@ -428,7 +428,7 @@ export const v86Backend: Backend = {
     };
 
     // virtio-9p pc-VFS bridges (#428-B / #643): profiles opt in via
-    // `pc_vfs_9p: true` (pc's filesystem as the guest's primary 9p device, tag
+    // `pc_vfs_9p: true` (YoreFS as the guest's primary 9p device, tag
     // "host9p") and/or `pc_vfs_9p_extra` (an ADDITIONAL 9p device for a guest
     // that already roots on its own fs). Each device's frames are served by the
     // SAME shared 9P server as the TCP :564 export, but under its OWN cid from
@@ -708,13 +708,13 @@ export const v86Backend: Backend = {
         { kind: "hdd", id: "root" },
         { kind: "cdrom", id: "cdrom" },
         ...(config.pc_vfs_9p
-          ? [{ kind: "hdd" as const, id: "pcvfs", label: "pc files (virtio-9p)" }]
+          ? [{ kind: "hdd" as const, id: "yorevfs", label: "Yore files (virtio-9p)" }]
           : []),
         ...(config.pc_vfs_9p_extra
           ? [
               {
                 kind: "hdd" as const,
-                id: "pcvfs-extra",
+                id: "yorevfs-extra",
                 label: "pc files (virtio-9p extra)",
               },
             ]

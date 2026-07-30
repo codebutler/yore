@@ -300,10 +300,10 @@ self.onmessage = async (e) => {
         // already roots on its own 9p filesystem (e.g. Arch's internal fs9p):
         // our patched libv86 supports multiple virtio-9p devices, each on its
         // own PCI slot + mount tag. The guest mounts it as a second 9p with a
-        // distinct tag (default "pcvfs"):
-        //   mount -t 9p -o trans=virtio,version=9p2000.L pcvfs /mnt/yore
+        // distinct tag (default "yorevfs"):
+        //   mount -t 9p -o trans=virtio,version=9p2000.L yorevfs /mnt/yore
         const extraTag = pc_vfs_9p_extra
-          ? (typeof pc_vfs_9p_extra === "object" && pc_vfs_9p_extra.mount_tag) || "pcvfs"
+          ? (typeof pc_vfs_9p_extra === "object" && pc_vfs_9p_extra.mount_tag) || "yorevfs"
           : null;
         const extra9pConfig = extraTag
           ? { extra_filesystems: [{ handle9p: makeHandle9p(1), mount_tag: extraTag }] }

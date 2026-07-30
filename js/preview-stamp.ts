@@ -12,7 +12,7 @@ export async function initPreviewStamp() {
   let stamp;
   try {
     // Resolve against this module so it finds the preview root under the
-    // /yore/pr-preview/pr-<N>/ subpath.
+    // PR-preview subpath (or https://yore.computer/).
     const res = await fetch(new URL("../preview-stamp.json", import.meta.url), {
       cache: "no-store",
     });

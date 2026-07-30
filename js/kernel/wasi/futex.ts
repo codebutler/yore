@@ -952,7 +952,7 @@ export class SyncVfsClient {
 
   // ── Net bridge (SOCK_* / RESOLVE) ─────────────────────────────────────────
   // One blocking round per call, the same park-on-Atomics.wait shape as spawn.
-  // These are driven by the cb.sock_* imports in the WASI worker (which read
+  // These are driven by the yore.sock_* imports in the WASI worker (which read
   // buffers out of wasm memory) → the C-side cb_net.c shim → curl/wget/nslookup.
 
   private _netRound(): void {

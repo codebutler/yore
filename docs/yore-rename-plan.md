@@ -2,14 +2,14 @@
 
 Status: **implemented** on `cursor/yore-rename-8c4e` (PR #808). Plan originally landed via PR #794.
 
-Follow-ups still open: GitHub Pages `/pc/` → `/yore/` ops cutover, custom domain `yore.computer`, WASI `cb` import module rename (needs wasm rebuild), Get on YoreNet icon, logo.
+Canonical URL: **https://yore.computer/**. Follow-ups: Get on YoreNet icon, logo; confirm Pages custom-domain DNS stays pointed at the deploy.
 
 The project currently ships as **pc** with wire/DOM prefixes `cb` / `tk`. The
 product name is **Yore** / **YoreOS**. This document locks the naming map and
 sequences the mechanical rename so it can ship as several reviewable PRs
 instead of one unreadable megadiff.
 
-Domain: **`yore.computer`** (Porkbun, ~$18/yr) — canonical public URL.
+Domain: **https://yore.computer/** (Porkbun) — canonical public URL.
 
 ---
 
@@ -210,7 +210,7 @@ share dialogs say YoreLink.
 **Done when:** guests mount `/mnt/yore`; preview URLs under `/yore/` (or
 relative) work.
 
-### Phase 7 — Sweep + gates
+### Phase 7 — Sweep + gates ✅
 
 - [ ] Repo-wide greps for leftover product `pc` / `cb` / `tk` / `surf://` (with
       an allowlist: historical blog posts, vendored trees, this plan’s “today”
@@ -251,17 +251,12 @@ Markdown links, not `![]()` embeds).
 
 ---
 
-## 7. Open questions (only these remain)
+## 7. Open questions
 
-1. **GitHub / Pages ops timing** — when does `codebutler.github.io/pc` become
-   `…/yore` (or a custom domain on `yore.computer`)? Code should not block on
-   DNS, but Phase 6 needs a chosen target.
-2. **Custom domain** — point `yore.computer` at Pages (and eventually drop the
-   `/yore/` project path)? Ops follow-up, not a code blocker for Phases 1–5.
-3. **Wasm rebuild owners** — list exact artifacts that embed `cb.sock_*` /
-   `/mnt/pc` before Phase 6 starts (Terminal WASI, any guest tools ISO).
+1. **Get on YoreNet** desktop icon — open target undecided (parked).
+2. **Logo / mark** — parked.
 
-Everything else on the naming map is decided.
+Canonical URL is **https://yore.computer/**. WASI import module and `yorevfs`→`yorevfs` are in the implementation PR.
 
 ---
 

@@ -22,7 +22,7 @@
 //   - cursors.css is located at runtime BY HREF: js/cursor-paths.js scans
 //     `document.styleSheets` for a sheet whose `.href` ends
 //     "css/cursors.css" so it can rewrite the custom cursors' relative
-//     url()s to absolute (subpath hosting — gh-pages `/pc/`, PR previews).
+//     url()s to absolute (subpath hosting — https://yore.computer/, PR previews).
 //     A constructed/adopted stylesheet has no `.href`, so cursors.css is a
 //     hard requirement to stay a real linked file.
 //   - js/markdown.js's rendered-markdown preview runs in a sandboxed

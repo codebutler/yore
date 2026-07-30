@@ -9,10 +9,10 @@
 
 /* Host bridge: "is stdin readable right now?" — 1 if a byte is buffered (or
  * EOF), else 0. Serviced over the futex SAB (OP.POLL_STDIN) by the JS worker;
- * imported from the "cb" module, same as sh.wasm's cb.spawn. busybox.wasm
+ * imported from the "yore" module, same as sh.wasm's cb.spawn. busybox.wasm
  * therefore imports cb.poll_stdin in addition to wasi_snapshot_preview1
  * (build.sh's import check allows this one cb import for busybox.wasm). */
-__attribute__((import_module("cb"), import_name("poll_stdin")))
+__attribute__((import_module("yore"), import_name("poll_stdin")))
 extern int cb_poll_stdin(void);
 
 /* No real poll under WASI (poll_oneoff isn't wired into the shim, so libc
@@ -36,7 +36,7 @@ int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
 /* Host bridge: the LIVE tty window size, packed (cols<<16)|rows; 0 when the
  * host has no winsize for this spawn (non-tty stdio). Serviced over the futex
  * SAB (OP.GET_WINSIZE), same shape as cb.poll_stdin above. */
-__attribute__((import_module("cb"), import_name("get_winsize")))
+__attribute__((import_module("yore"), import_name("get_winsize")))
 extern int cb_get_winsize(void);
 
 /* WASI has no ioctl syscall; wasi-libc's ioctl() fails ENOTTY for everything,

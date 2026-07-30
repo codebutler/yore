@@ -734,7 +734,7 @@ export function createMachines() {
       }
     };
 
-    // "Insert CD Image…": pick a disc image from pc's files and hot-insert it
+    // "Insert CD Image…": pick a disc image from Yore's files and hot-insert it
     // into the running guest's optical drive (VirtualBox's optical-drive menu).
     // Standard tools ISOs (VirtIO, SPICE, VMware Tools) go in this way too —
     // download the upstream ISO into pc, then insert it. Wired up for backends

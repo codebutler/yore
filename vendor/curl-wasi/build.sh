@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build curl.wasm — real curl 8.11.1 + mbedTLS 3.6.6 compiled to wasm32-wasi,
 # with its BSD-sockets layer redirected (at link time, via -Wl,--wrap) to the
-# cb net bridge (wasi-compat/cb_net.c → cb.sock_* imports → the futex net
+# cb net bridge (wasi-compat/cb_net.c → yore.sock_* imports → the futex net
 # servicer → the vnet WISP uplink). curl's TLS + HTTP engine runs unmodified
 # INSIDE the wasm; only the transport is bridged. HTTPS works end-to-end: the
 # TLS handshake happens in-wasm, so the relay only ever sees ciphertext.
@@ -20,7 +20,7 @@
 #     release is unreachable behind the agent proxy).
 #
 # WASI is not Linux (no sockets/termios), so the port lives under wasi-compat/:
-#   cb_net.c       — the BSD-sockets → cb.sock_* bridge (the editable source).
+#   cb_net.c       — the BSD-sockets → yore.sock_* bridge (the editable source).
 #   curl_stubs.c   — mbedTLS entropy/time hooks + termios stubs.
 #   curl_extra.h   — force-included constants wasi-libc omits (SOL_IP, PF_*, …).
 #   include/       — shared POSIX header shims, reused from vendor/busybox/.
@@ -80,9 +80,12 @@ else
   die "no toolchain: set \$WASI_SDK to a wasi-sdk-${WASI_SDK_VER} install, or apt-get install clang-18 lld llvm wasi-libc libclang-rt-18-dev-wasm32"
 fi
 
+# wasi-sdk 25's setjmp.h hard-errors without EH/sjlj; curl includes it via
+# hostip.h even though WASI never enables USE_ALARM_TIMEOUT. Match busybox.
 CFLAGS_COMMON=(--target="$TARGET" --sysroot="$SYSROOT"
   -isystem "${SHIM_INC:-$WORK/none}" -isystem "$BB_INCLUDE"
-  -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_GETPID)
+  -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_GETPID
+  -mllvm -wasm-enable-sjlj)
 
 # ── fetch sources (curl.se + Ubuntu mirror — both reachable behind the proxy;
 #    deliberately NOT github, whose release host the agent proxy blocks) ───────
@@ -150,8 +153,11 @@ cmake -S "$CURL_SRC" -B "$WORK/curl-build" -G "Unix Makefiles" \
   -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_ZLIB=OFF -DCURL_BROTLI=OFF \
   -DCURL_ZSTD=OFF -DUSE_LIBIDN2=OFF -DUSE_NGHTTP2=OFF \
   -DCURL_CA_BUNDLE="/etc/ssl/cert.pem" -DCURL_CA_PATH=none >/dev/null
-make -C "$WORK/curl-build" -j"$(nproc)" >/dev/null 2>&1 || true
-[ -f "$WORK/curl-build/src/curl" ] || die "curl link failed"
+if ! make -C "$WORK/curl-build" -j"$(nproc)" >"$WORK/make.log" 2>&1; then
+  tail -n 40 "$WORK/make.log" >&2 || true
+  die "curl link failed (make exited non-zero)"
+fi
+[ -f "$WORK/curl-build/src/curl" ] || die "curl link failed (no src/curl artifact)"
 cp "$WORK/curl-build/src/curl" "$HERE/curl.wasm"
 
 # ── vendor the Mozilla CA bundle (curl.se, PEM) so HTTPS can verify certs.
@@ -164,15 +170,15 @@ curl -sSL -o "$HERE/cacert.pem" "https://curl.se/ca/cacert.pem"
 printf '["curl"]\n' > "$HERE/applets.json"
 cp "$CURL_SRC/COPYING" "$HERE/LICENSE"
 
-# ── verify the import surface: wasi_snapshot_preview1 + exactly the cb.sock_* /
+# ── verify the import surface: wasi_snapshot_preview1 + exactly the yore.sock_* /
 #    cb.sock_resolve bridge, nothing else. ──────────────────────────────────
 log "verifying imports"
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
   const imps=WebAssembly.Module.imports(m);
-  const bad=imps.filter(i=>i.module!=="wasi_snapshot_preview1"&&i.module!=="cb");
+  const bad=imps.filter(i=>i.module!=="wasi_snapshot_preview1"&&i.module!=="yore");
   if (bad.length){console.error("unexpected imports:",bad);process.exit(1);}
-  const cb=imps.filter(i=>i.module==="cb").map(i=>i.name).sort();
+  const cb=imps.filter(i=>i.module==="yore").map(i=>i.name).sort();
   const need=["sock_connect","sock_send","sock_recv","sock_close","sock_poll","sock_resolve"];
   for(const n of need) if(!cb.includes(n)){console.error("missing cb."+n);process.exit(1);}
   console.log("curl.wasm cb imports:",cb.join(", "));

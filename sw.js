@@ -21,7 +21,7 @@
 // stale-forever failure mode and no offline support (same as before this SW).
 //
 // Relative to the SW's own URL (not root-absolute): the app is served under a
-// base path on GitHub Pages (/yore/, /yore/pr-preview/pr-N/), and a SW module's
+// base path on GitHub Pages (https://yore.computer/, PR previews), and a SW module's
 // imports are NOT remapped by the page's import map — so "/vendor/…" would 404
 // off the origin root. "./vendor/…" resolves against the SW's location.
 import { transform } from "./vendor/sucrase/sucrase.mjs";

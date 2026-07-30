@@ -16,7 +16,7 @@ async function loadModule(rel) {
 }
 
 // Inert cb stubs: the smoke never spawns/forks/connects; -1/0/127 are the
-// "can't" codes. busybox.wasm also imports cb.sock_* (telnet); sh.wasm does not.
+// "can't" codes. busybox.wasm also imports yore.sock_* (telnet); sh.wasm does not.
 const cbStubs = {
   spawn: () => 127,
   spawn_pipeline: () => 127,
@@ -42,7 +42,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
   test("sh.wasm: import surface is exactly the cb bridge ash was built for", async () => {
     const module = await loadModule("../../../vendor/busybox/sh.wasm");
     const cb = WebAssembly.Module.imports(module)
-      .filter((i) => i.module === "cb")
+      .filter((i) => i.module === "yore")
       .map((i) => i.name)
       .sort();
     expect(cb).toEqual(
@@ -60,7 +60,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
       ].sort(),
     );
     const other = WebAssembly.Module.imports(module).filter(
-      (i) => i.module !== "cb" && i.module !== "wasi_snapshot_preview1",
+      (i) => i.module !== "yore" && i.module !== "wasi_snapshot_preview1",
     );
     expect(other).toEqual([]);
   });
@@ -76,7 +76,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
       syncVfs: new MemVfs(),
       stdin: new Uint8Array(0),
       onStdout: (b) => (out += dec.decode(b)),
-      extraImports: { cb: cbStubs },
+      extraImports: { yore: cbStubs },
     });
     expect(code).toBe(0);
     expect(out).toContain("smoke-ok");
@@ -93,7 +93,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
       syncVfs: new MemVfs(),
       stdin: new Uint8Array(0),
       onStdout: (b) => (out += dec.decode(b)),
-      extraImports: { cb: cbStubs },
+      extraImports: { yore: cbStubs },
     });
     expect(code).toBe(0);
     expect(out).toContain("x=6");
@@ -102,7 +102,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
   test("busybox.wasm: import surface includes vi + telnet cb bridges", async () => {
     const module = await loadModule("../../../vendor/busybox/busybox.wasm");
     const cb = WebAssembly.Module.imports(module)
-      .filter((i) => i.module === "cb")
+      .filter((i) => i.module === "yore")
       .map((i) => i.name)
       .sort();
     expect(cb).toEqual(
@@ -130,7 +130,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
       syncVfs: new MemVfs(),
       stdin: new TextEncoder().encode("a smoke test\n"),
       onStdout: (b) => (out += dec.decode(b)),
-      extraImports: { cb: cbStubs },
+      extraImports: { yore: cbStubs },
     });
     expect(code).toBe(0);
     expect(out).toContain("a SMOKE test");

@@ -27,7 +27,7 @@ alongside coreutils/busybox/file. Loaded lazily by `js/kernel/wasi/coreutils.ts`
 WASI preview1 has **no sockets**. curl's socket layer (`lib/cf-socket.c`,
 `lib/hostip.c`) is redirected to `wasi-compat/cb_net.c` at link time via
 `-Wl,--wrap=<fn>` for every socket call (`socket`/`connect`/`send`/`recv`/`poll`/
-`close`/`getaddrinfo`/…). Each wrapper marshals into a **`cb.sock_*`** wasm
+`close`/`getaddrinfo`/…). Each wrapper marshals into a **`yore.sock_*`** wasm
 import, which the WASI worker (`js/kernel/wasi/wasi-worker.ts`) forwards over the
 futex **net bridge** (`OP.SOCK_*` / `OP.RESOLVE` in `js/kernel/wasi/futex.ts`) to
 the main-thread servicer (`js/kernel/wasi/net-bridge.ts`), whose backend
@@ -47,7 +47,7 @@ routes each socket (LAN via the bridge, off-LAN out the wan0 Wisp terminator) an
   (same model as the Wine winsock bridge, `js/apps/wine/worker/winsock.ts`).
 
 The editable source is under `wasi-compat/`:
-- **`cb_net.c`** — the sockets → `cb.sock_*` bridge (the `__wrap_*` functions).
+- **`cb_net.c`** — the sockets → `yore.sock_*` bridge (the `__wrap_*` functions).
 - **`curl_stubs.c`** — mbedTLS platform hooks (entropy from WASI `getentropy`,
   a monotonic ms clock) + termios stubs (curl's password prompt, unused here).
 - **`curl_extra.h`** — force-included constants wasi-libc omits (`SOL_IP`, `PF_*`,
@@ -76,7 +76,7 @@ The script auto-detects the toolchain:
 
 Sources are fetched from **curl.se** and the **Ubuntu archive mirror** (not
 GitHub, whose release host the proxy blocks). The build verifies the final
-import surface is exactly `wasi_snapshot_preview1` + the six `cb.sock_*` /
+import surface is exactly `wasi_snapshot_preview1` + the six `yore.sock_*` /
 `cb.sock_resolve` bridge imports.
 
 **Never hand-edit `curl.wasm`** — edit `wasi-compat/*` and re-run `build.sh`.
@@ -84,7 +84,7 @@ import surface is exactly `wasi_snapshot_preview1` + the six `cb.sock_*` /
 ## Testing
 
 - `scripts/e2e/curl-wasi-mock.mjs` — runs the committed `curl.wasm` under Node's
-  WASI against a MOCK network implementing the `cb.sock_*` imports (an in-memory
+  WASI against a MOCK network implementing the `yore.sock_*` imports (an in-memory
   HTTP server), proving the whole `getaddrinfo → connect → send → poll → recv →
   close` path + HTTP parsing without a live relay. CI-safe (no network).
 - A real relay is exercised by hand via `scripts/e2e/wisp-uplink.mjs` (the Wisp

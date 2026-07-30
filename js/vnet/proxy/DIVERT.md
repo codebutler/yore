@@ -2,11 +2,11 @@
 
 ## Classification
 
-| Dest                            | Path                                                                   |
-| ------------------------------- | ---------------------------------------------------------------------- |
-| Guest LAN ULA `fdcb:0:0:2::/64` | Bridge / on-LAN (unchanged)                                            |
-| yore6 sink `fdcb:0000:0009::/48`  | Off-LAN route → wan0 TUN → Slirp → **proxy dispatch** (never Wisp)     |
-| Other off-LAN                   | wan0 TUN → Slirp → Wisp (when uplink enabled); RST/drop when sink-only |
+| Dest                             | Path                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------- |
+| Guest LAN ULA `fdcb:0:0:2::/64`  | Bridge / on-LAN (unchanged)                                            |
+| yore6 sink `fdcb:0000:0009::/48` | Off-LAN route → wan0 TUN → Slirp → **proxy dispatch** (never Wisp)     |
+| Other off-LAN                    | wan0 TUN → Slirp → Wisp (when uplink enabled); RST/drop when sink-only |
 
 lwIP’s `pc_ip6_route` already sends non–LAN-ULA IPv6 to `pc_wan0_netif` (the `/0` TUN). That includes the yore6 `/48`. Divert is therefore **in JS on the TUN path**, at `onTcpConnect`, before any Wisp `CONNECT`.
 

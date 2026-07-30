@@ -10,7 +10,12 @@
 // headless under `bun test` (index → bootstrap → network → keyboard/DOM).
 
 import type { ProxyConn } from "../vnet/proxy/types.ts";
-import { matches, IDENTITY_NET_FS, pubkeyFromDnsLabel, isYore6Address } from "../vnet/yore6-addr.ts";
+import {
+  matches,
+  IDENTITY_NET_FS,
+  pubkeyFromDnsLabel,
+  isYore6Address,
+} from "../vnet/yore6-addr.ts";
 import { listProxyDnsZones } from "../vnet/proxy/registry.ts";
 import { registerService, type TcpConn } from "../vnet/services.ts";
 import { parseCidr, parseCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";

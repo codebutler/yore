@@ -23,14 +23,16 @@
 
   ;; ---- Per-class state struct layouts ----
   ;;
-  ;; ButtonState (16 bytes, allocated in WM_CREATE — actually 64 bytes
-  ;; because BS_OWNERDRAW embeds DRAWITEMSTRUCT at +16)
+  ;; ButtonState (72 bytes, allocated in WM_CREATE)
   ;;   +0   text_buf_ptr   guest ptr from $heap_alloc (0 = no text)
   ;;   +4   text_len       chars, no NUL
   ;;   +8   flags          bit0=pressed   bit1=checked
   ;;                       bit2=default   (current paint default — flips on focus)
   ;;                       bit3=focused
   ;;   +12  ctrl_id
+  ;;   +16..+63  legacy embedded DRAWITEMSTRUCT scratch
+  ;;   +64  image_type     IMAGE_BITMAP=0
+  ;;   +68  image_handle   HBITMAP from BM_SETIMAGE
   ;;
   ;; StaticState (16 bytes)
   ;;   +0   text_buf_ptr
@@ -141,6 +143,15 @@
     (i32.store (i32.add (local.get $addr) (i32.const 8)) (i32.const 0))  ;; check_state = 0
     (i32.store (i32.add (local.get $addr) (i32.const 12)) (i32.const 0)) ;; ex_style
   )
+
+  ;; Clear per-slot WAT control metadata when WND_RECORDS reuses a slot.
+  (func $ctrl_table_reset_slot (param $slot i32)
+    (local $addr i32)
+    (local.set $addr (i32.add (global.get $CONTROL_TABLE) (i32.mul (local.get $slot) (i32.const 16))))
+    (i64.store (local.get $addr) (i64.const 0))
+    (i64.store offset=8 (local.get $addr) (i64.const 0))
+    (local.set $addr (i32.add (global.get $CONTROL_GEOM) (i32.mul (local.get $slot) (i32.const 8))))
+    (i64.store (local.get $addr) (i64.const 0)))
 
   ;; Per-control WS_EX_* flags. Stored in CONTROL_TABLE+12 by $dlg_load
   ;; so static_wndproc / button_wndproc can render WS_EX_CLIENTEDGE etc.
@@ -327,6 +338,12 @@
     ;; Class 18 = ListView (SysListView32)
     (if (i32.eq (local.get $class) (i32.const 18))
       (then (return (call $listview_wndproc (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam)))))
+    ;; Class 19 = TrackBar/Slider (Slider1, msctls_trackbar32)
+    (if (i32.eq (local.get $class) (i32.const 19))
+      (then (return (call $trackbar_wndproc (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam)))))
+    ;; Class 20 = Tooltip (tooltips_class32)
+    (if (i32.eq (local.get $class) (i32.const 20))
+      (then (return (call $tooltip_wndproc (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam)))))
     ;; Other classes: return 0 (DefWindowProc)
     (i32.const 0)
   )
@@ -550,7 +567,7 @@
   ;; allocating the dlg hwnd. All strings come from the original guest
   ;; ShellAbout call:
   ;;   $app_g   = arg1, "Notepad" or whatever the app passed for szApp
-  ;;   $other_g = arg2, free-form line(s) like "Version 4.10\nCopyright"
+  ;;   $other_g = arg2, free-form line(s) supplied by the guest
   ;;              (may be 0)
   ;; The title shown in the caption is "About <appname>", built in WAT
   ;; via memcpy. Lines are: app, then up to two newline-split chunks of
@@ -560,6 +577,7 @@
     (param $app_g i32) (param $other_g i32)
     (local $w i32) (local $h i32)
     (local $title_w i32) (local $title_buf_w i32) (local $app_len i32)
+    (local $body_g i32) (local $body_w i32) (local $app_h i32)
     (local $line1_w i32) (local $line2_w i32) (local $line3_w i32)
     (local $other_w i32) (local $i i32) (local $nl i32)
     (local.set $w (i32.const 260))
@@ -601,13 +619,35 @@
     ;; no-op when the slot doesn't exist yet.
     (call $nc_flags_set (local.get $dlg) (i32.const 3))  ;; bits 0+1
     (call $dlg_fill_bkgnd (local.get $dlg))
+    (local.set $app_h (i32.const 18))
+    (if (i32.eqz (local.get $other_g))
+      (then
+        (local.set $body_g (call $heap_alloc (i32.add (local.get $app_len) (i32.const 71))))
+        (local.set $body_w (call $g2w (local.get $body_g)))
+        (call $memcpy (local.get $body_w) (call $g2w (local.get $app_g)) (local.get $app_len))
+        (i32.store8 (i32.add (local.get $body_w) (local.get $app_len)) (i32.const 10))
+        (call $memcpy
+          (i32.add (local.get $body_w) (i32.add (local.get $app_len) (i32.const 1)))
+          (i32.const 0x110C6) (i32.const 68))
+        (i32.store8
+          (i32.add (local.get $body_w) (i32.add (local.get $app_len) (i32.const 69)))
+          (i32.const 0))
+        (local.set $app_g (local.get $body_g))
+        (local.set $app_h (i32.const 74))))
     ;; Line 1: appname static
     (drop (call $ctrl_create_child (local.get $dlg) (i32.const 3) (i32.const 0xFFFF)
-            (i32.const 12) (i32.const 10) (i32.const 236) (i32.const 18)
+            (i32.const 12) (i32.const 10) (i32.const 236) (local.get $app_h)
             (i32.const 0x50000000) (local.get $app_g)))
-    ;; Lines 2 + 3: split other_g on the first '\n'. Real ShellAbout
-    ;; would also linewrap further; for now we cap at two lines because
-    ;; the dialog is only 160px tall.
+    ;; OK button — id=IDOK=1, BS_DEFPUSHBUTTON style. Centered horizontally,
+    ;; near the bottom of the 160px dialog.
+    (drop (call $ctrl_create_child (local.get $dlg) (i32.const 1) (i32.const 1)
+            (i32.const 90) (i32.sub (local.get $h) (i32.const 56))
+            (i32.const 80) (i32.const 24)
+            (i32.const 0x50010001)
+            (call $wat_str_to_heap (i32.const 0x1D9) (i32.const 2)))))
+    ;; Lines 2 + 3: split other_g on the first '\n'. If the app passes
+    ;; NULL, ShellAbout still fills the dialog with the standard Windows
+    ;; version/copyright block.
     (if (local.get $other_g)
       (then
         (local.set $other_w (call $g2w (local.get $other_g)))
@@ -641,13 +681,7 @@
             (drop (call $ctrl_create_child (local.get $dlg) (i32.const 3) (i32.const 0xFFFF)
                     (i32.const 12) (i32.const 50) (i32.const 236) (i32.const 18)
                     (i32.const 0x50000000) (local.get $line3_w)))))))
-    ;; OK button — id=IDOK=1, BS_DEFPUSHBUTTON style. Centered horizontally,
-    ;; near the bottom of the 160px dialog.
-    (drop (call $ctrl_create_child (local.get $dlg) (i32.const 1) (i32.const 1)
-            (i32.const 90) (i32.sub (local.get $h) (i32.const 56))
-            (i32.const 80) (i32.const 24)
-            (i32.const 0x50010001)
-            (call $wat_str_to_heap (i32.const 0x1D9) (i32.const 2)))))
+      ))
     ;; ShellAbout is a modal shell-owned dialog on Win98: by the time the
     ;; caller observes it, USER has already exposed/erased the dialog and
     ;; delivered paint to built-in child controls. Our ShellAbout handler is
@@ -655,7 +689,8 @@
     ;; that initial exposure pass here to keep child STATIC/BUTTON controls
     ;; visible without JS special-casing control drawing.
     (call $nc_flags_clear (local.get $dlg) (i32.const 2))
-    (drop (call $host_erase_background (local.get $dlg) (i32.const 16)))
+    (if (local.get $other_g)
+      (then (drop (call $host_erase_background (local.get $dlg) (i32.const 16)))))
     (drop (call $paint_flush_visible_native_children (local.get $dlg))))
 
   ;; ============================================================
@@ -1381,7 +1416,7 @@
   (func $opendlg_populate_listbox (param $lb i32) (param $pattern_g i32)
     (local $find_handle i32) (local $fd_g i32) (local $fd_w i32)
     (local $name_g i32) (local $name_w i32) (local $attrs i32)
-    (local $tmp_g i32) (local $tmp_w i32) (local $name_len i32) (local $cur_w i32)
+    (local $tmp_g i32) (local $tmp_w i32) (local $name_len i32)
     ;; Reset listbox first.
     (drop (call $wnd_send_message (local.get $lb) (i32.const 0x0184) (i32.const 0) (i32.const 0)))
     ;; Add ".." entry as the first row so the user can navigate up.
@@ -1390,30 +1425,7 @@
     (if (i32.gt_u (call $strlen (call $g2w (global.get $opendlg_current_dir))) (i32.const 3))
       (then
         (drop (call $wnd_send_message (local.get $lb) (i32.const 0x0180) (i32.const 0)
-                (call $wat_str_to_heap (i32.const 0x217) (i32.const 2))))))
-    ;; pc #660: at a drive root (len 3), offer the SIBLING drive as a navigable
-    ;; "[C:]" / "[Z:]" entry so the user can point-and-click hop between C: (the
-    ;; app folder) and Z: (pc's /Home). C: root shows "[Z:]"; Z: root shows "[C:]".
-    ;; $opendlg_try_navigate routes these to the drive root; the Z: file list is
-    ;; served live by the findFirstFile hydration (js/apps/wine/live-fs.ts).
-    (if (i32.eq (call $strlen (call $g2w (global.get $opendlg_current_dir))) (i32.const 3))
-      (then
-        (local.set $cur_w (call $g2w (global.get $opendlg_current_dir)))
-        ;; Build "[X:]" on the heap (store8 — data-section offsets in this range
-        ;; get clobbered by runtime scratch, so build it live like the "[name]"
-        ;; dir entries below). At C: show "[Z:]"; at Z: show "[C:]".
-        (local.set $tmp_g (call $heap_alloc (i32.const 8)))
-        (local.set $tmp_w (call $g2w (local.get $tmp_g)))
-        (i32.store8          (local.get $tmp_w) (i32.const 0x5B))  ;; '['
-        (i32.store8 offset=1 (local.get $tmp_w)
-          (select (i32.const 0x43) (i32.const 0x5A)                ;; 'C' at Z: root, else 'Z'
-            (i32.eq (i32.or (i32.load8_u (local.get $cur_w)) (i32.const 0x20)) (i32.const 0x7A))))
-        (i32.store8 offset=2 (local.get $tmp_w) (i32.const 0x3A))  ;; ':'
-        (i32.store8 offset=3 (local.get $tmp_w) (i32.const 0x5D))  ;; ']'
-        (i32.store8 offset=4 (local.get $tmp_w) (i32.const 0))
-        (drop (call $wnd_send_message (local.get $lb) (i32.const 0x0180) (i32.const 0)
-                (local.get $tmp_g)))
-        (call $heap_free (local.get $tmp_g))))
+                (call $wat_str_to_heap (i32.const 0x11066) (i32.const 2))))))
     ;; FIND_DATA buffer + tmp string buffer in heap.
     (local.set $fd_g (call $heap_alloc (i32.const 320)))
     (local.set $fd_w (call $g2w (local.get $fd_g)))
@@ -1467,7 +1479,6 @@
     (local $edit_h i32) (local $edit_state i32) (local $edit_sw i32)
     (local $text_len i32) (local $text_src_w i32)
     (local $dst_g i32) (local $dst_w i32) (local $max_len i32)
-    (local $cur_w i32) (local $cur_len i32)
 
     (if (i32.eq (local.get $msg) (i32.const 0x0085))   ;; WM_NCPAINT
       (then (call $defwndproc_do_ncpaint (local.get $hwnd)) (return (i32.const 0))))
@@ -1520,34 +1531,11 @@
                 (if (i32.load (local.get $edit_sw))
                   (then
                     (local.set $text_src_w (call $g2w (i32.load (local.get $edit_sw))))
-                    ;; A relative name (no "X:" drive at [1]) is prefixed with the
-                    ;; current directory so the returned path names the right drive
-                    ;; — without this a Save on the Z: drive (pc's /Home) would
-                    ;; resolve against the guest CWD (c:\) instead (pc #660).
-                    (if (i32.eq (i32.load8_u offset=1 (local.get $text_src_w)) (i32.const 0x3A)) ;; ':'
-                      (then
-                        ;; Absolute — copy verbatim.
-                        (if (local.get $text_len)
-                          (then (call $memcpy (local.get $dst_w) (local.get $text_src_w)
-                                              (local.get $text_len))))
-                        (i32.store8 (i32.add (local.get $dst_w) (local.get $text_len)) (i32.const 0)))
-                      (else
-                        ;; Relative — prefix "$opendlg_current_dir" (ends in '\').
-                        (local.set $cur_w (call $g2w (global.get $opendlg_current_dir)))
-                        (local.set $cur_len (call $strlen (local.get $cur_w)))
-                        (if (i32.ge_u (i32.add (local.get $cur_len) (local.get $text_len)) (local.get $max_len))
-                          (then (local.set $text_len
-                                  (i32.sub (i32.sub (local.get $max_len) (local.get $cur_len)) (i32.const 1)))))
-                        (call $memcpy (local.get $dst_w) (local.get $cur_w) (local.get $cur_len))
-                        (if (local.get $text_len)
-                          (then (call $memcpy (i32.add (local.get $dst_w) (local.get $cur_len))
-                                              (local.get $text_src_w) (local.get $text_len))))
-                        (i32.store8 (i32.add (local.get $dst_w)
-                                             (i32.add (local.get $cur_len) (local.get $text_len)))
-                                    (i32.const 0)))))
-                  (else
-                    ;; Empty edit — just NUL-terminate.
-                    (i32.store8 (local.get $dst_w) (i32.const 0))))))))
+                    (if (local.get $text_len)
+                      (then (call $memcpy (local.get $dst_w)
+                                          (local.get $text_src_w)
+                                          (local.get $text_len))))))
+                (i32.store8 (i32.add (local.get $dst_w) (local.get $text_len)) (i32.const 0))))))
         (call $modal_done (i32.const 1))
         (return (i32.const 0))))
 
@@ -1557,7 +1545,7 @@
     ;; (exported below) to repopulate.
     (if (i32.eq (local.get $cmd) (i32.const 0x443))
       (then
-        (call $host_pick_file_upload (local.get $hwnd) (i32.const 0x213))   ;; "C:\"
+        (call $host_pick_file_upload (local.get $hwnd) (global.get $opendlg_current_dir))
         (return (i32.const 0))))
 
     ;; ---- Download (id 0x444) ----
@@ -1658,31 +1646,6 @@
         (call $heap_free (local.get $new_g))
         (call $heap_free (local.get $buf_g))
         (return (i32.const 1))))
-    ;; Drive hop (pc #660): "[C:]" / "[Z:]" → jump straight to that drive's root.
-    ;; Must precede the generic "[name]" case since these also start with '['.
-    (if (i32.and (i32.eq (i32.load8_u (local.get $buf_w)) (i32.const 0x5B))            ;; '['
-                 (i32.eq (i32.load8_u offset=2 (local.get $buf_w)) (i32.const 0x3A)))  ;; ':'
-      (then
-        (if (i32.eq (i32.load8_u offset=1 (local.get $buf_w)) (i32.const 0x5A))        ;; 'Z'
-          (then
-            ;; Build "Z:\" on the heap (store8 — see the drive-entry note in
-            ;; $opendlg_populate_listbox); opendlg_set_dir copies it.
-            (local.set $new_g (call $heap_alloc (i32.const 4)))
-            (local.set $new_w (call $g2w (local.get $new_g)))
-            (i32.store8          (local.get $new_w) (i32.const 0x5A))  ;; 'Z'
-            (i32.store8 offset=1 (local.get $new_w) (i32.const 0x3A))  ;; ':'
-            (i32.store8 offset=2 (local.get $new_w) (i32.const 0x5C))  ;; '\'
-            (i32.store8 offset=3 (local.get $new_w) (i32.const 0))
-            (call $opendlg_set_dir (local.get $dlg) (local.get $new_g))
-            (call $heap_free (local.get $new_g))
-            (call $heap_free (local.get $buf_g))
-            (return (i32.const 1))))
-        (if (i32.eq (i32.load8_u offset=1 (local.get $buf_w)) (i32.const 0x43))        ;; 'C'
-          (then
-            (call $opendlg_set_dir (local.get $dlg)
-              (call $wat_str_to_heap (i32.const 0x213) (i32.const 3)))                 ;; "C:\"
-            (call $heap_free (local.get $buf_g))
-            (return (i32.const 1))))))
     ;; Case 2: "[name]" → enter subdir. Strip brackets, append "<name>\\".
     (if (i32.eq (i32.load8_u (local.get $buf_w)) (i32.const 0x5B))
       (then
@@ -1725,7 +1688,7 @@
     (i32.store8 (i32.add (local.get $buf_w) (local.get $len)) (i32.const 0))
     (call $heap_free (global.get $opendlg_current_dir))
     (global.set $opendlg_current_dir (local.get $buf_g))
-    ;; Update path edit (shows the current directory).
+    ;; Update path edit
     (local.set $path_edit (call $ctrl_find_by_id (local.get $dlg) (i32.const 0x440)))
     (if (local.get $path_edit)
       (then (drop (call $wnd_send_message (local.get $path_edit) (i32.const 0x000C)
@@ -1791,11 +1754,11 @@
     ;; CREATESTRUCT.lpszName for $button_wndproc to read in WM_CREATE.
     (if (i32.eq (local.get $kind) (i32.const 1))
       (then
-        (local.set $title_wa (i32.const 0x1ED))                                 ;; "Save As"
-        (local.set $btn_g   (call $wat_str_to_heap (i32.const 0x1F5) (i32.const 4))))  ;; "Save"
+        (local.set $title_wa (i32.const 0x1103C))                                    ;; "Save As"
+        (local.set $btn_g   (call $wat_str_to_heap (i32.const 0x11044) (i32.const 4))))  ;; "Save"
       (else
-        (local.set $title_wa (i32.const 0x1E8))                                 ;; "Open"
-        (local.set $btn_g   (call $wat_str_to_heap (i32.const 0x1E8) (i32.const 4))))) ;; "Open"
+        (local.set $title_wa (i32.const 0x11037))                                    ;; "Open"
+        (local.set $btn_g   (call $wat_str_to_heap (i32.const 0x11037) (i32.const 4))))) ;; "Open"
     (call $host_register_dialog_frame
       (local.get $dlg) (local.get $owner)
       (local.get $title_wa)
@@ -1822,14 +1785,12 @@
     (drop (call $ctrl_create_child (local.get $dlg) (i32.const 3) (i32.const 0xFFFF)
             (i32.const 12) (i32.const 10) (i32.const 60) (i32.const 16)
             (i32.const 0x50000000)
-            (call $wat_str_to_heap (i32.const 0x205) (i32.const 8))))
-    ;; Current directory display (read-only-ish edit at id 0x440). The drive the
-    ;; user is browsing shows here; drive-hopping to pc's /Home (Z:) is offered
-    ;; as a "[Z:]" entry in the file list at the drive root (pc #660).
+            (call $wat_str_to_heap (i32.const 0x11054) (i32.const 8))))
+    ;; Current directory display (read-only-ish edit at id 0x440)
     (drop (call $ctrl_create_child (local.get $dlg) (i32.const 2) (i32.const 0x440)
             (i32.const 76) (i32.const 8) (i32.const 200) (i32.const 18)
             (i32.const 0x50810000)
-            (call $wat_str_to_heap (i32.const 0x213) (i32.const 3))))  ;; "C:\"
+            (call $wat_str_to_heap (i32.const 0x11062) (i32.const 3))))  ;; "C:\"
     ;; File listbox (id 0x441) — WS_VSCROLL so the scrollbar strip renders.
     (local.set $lb (call $ctrl_create_child (local.get $dlg) (i32.const 4) (i32.const 0x441)
                      (i32.const 12) (i32.const 32) (i32.const 264) (i32.const 130)
@@ -1838,7 +1799,7 @@
     (drop (call $ctrl_create_child (local.get $dlg) (i32.const 3) (i32.const 0xFFFF)
             (i32.const 12) (i32.const 168) (i32.const 60) (i32.const 16)
             (i32.const 0x50000000)
-            (call $wat_str_to_heap (i32.const 0x1FA) (i32.const 10))))
+            (call $wat_str_to_heap (i32.const 0x11049) (i32.const 10))))
     ;; Filename edit (id 0x442)
     (drop (call $ctrl_create_child (local.get $dlg) (i32.const 2) (i32.const 0x442)
             (i32.const 76) (i32.const 166) (i32.const 200) (i32.const 18)
@@ -1852,7 +1813,7 @@
     (drop (call $ctrl_create_child (local.get $dlg) (i32.const 1) (i32.const 2)
             (i32.const 286) (i32.const 36) (i32.const 64) (i32.const 22)
             (i32.const 0x50010000)
-            (call $wat_str_to_heap (i32.const 0x1D2) (i32.const 6))))   ;; "Cancel"
+            (call $wat_str_to_heap (i32.const 0x11003) (i32.const 6))))   ;; "Cancel"
     ;; Upload (Open) / Download (Save As) button — only in browser mode.
     ;; Open  → "Upload..." (id 0x443) which triggers a <input type="file">
     ;;         picker, writes the chosen bytes into VFS, refreshes the listbox.
@@ -1865,19 +1826,19 @@
             (drop (call $ctrl_create_child (local.get $dlg) (i32.const 1) (i32.const 0x444)
                     (i32.const 286) (i32.const 80) (i32.const 64) (i32.const 22)
                     (i32.const 0x50010000)
-                    (call $wat_str_to_heap (i32.const 0x224) (i32.const 8)))))   ;; "Download"
+                    (call $wat_str_to_heap (i32.const 0x11073) (i32.const 8)))))   ;; "Download"
           (else
             (drop (call $ctrl_create_child (local.get $dlg) (i32.const 1) (i32.const 0x443)
                     (i32.const 286) (i32.const 80) (i32.const 64) (i32.const 22)
                     (i32.const 0x50010000)
-                    (call $wat_str_to_heap (i32.const 0x21A) (i32.const 9))))))))   ;; "Upload..."
+                    (call $wat_str_to_heap (i32.const 0x11069) (i32.const 9))))))))   ;; "Upload..."
 
     ;; Initialize current dir to "C:\\" and populate the listbox via
     ;; $opendlg_set_dir which builds the pattern + path edit too.
     (call $heap_free (global.get $opendlg_current_dir))
-    (global.set $opendlg_current_dir (call $wat_str_to_heap (i32.const 0x213) (i32.const 3)))
+    (global.set $opendlg_current_dir (call $wat_str_to_heap (i32.const 0x11062) (i32.const 3)))
     (call $opendlg_populate_listbox (local.get $lb)
-      (call $wat_str_to_heap (i32.const 0x20E) (i32.const 4))))
+      (call $wat_str_to_heap (i32.const 0x1105D) (i32.const 4))))
 
   ;; Internal helper for $findreplace_wndproc — reads ButtonState.flags
   ;; without the export-layer wrapping.
@@ -2029,6 +1990,7 @@
     (local.set $h (i32.shr_u (local.get $sz) (i32.const 16)))
     (local.set $ctrl_id (i32.and (i32.load offset=12 (local.get $state_w)) (i32.const 0xFFFF)))
     (local.set $hdc (i32.add (local.get $hwnd) (i32.const 0x40000)))
+    (drop (call $host_gdi_select_clip_rgn (local.get $hdc) (i32.const 0)))
     (local.set $state_bits
       (i32.or
         (i32.or
@@ -2063,6 +2025,28 @@
             (local.get $dis)))
     (call $heap_free (local.get $dis)))
 
+  (func $dialog_default_idok_close (param $parent i32)
+    (local $dlg_rec i32)
+    ;; Plain x86 template dialogs can rely on USER's default IDOK behavior.
+    ;; WAT-native dialogs (FindReplace/About/etc.) have their own class
+    ;; handlers, so leave those alone.
+    (if (i32.eqz (local.get $parent)) (then (return)))
+    (if (i32.eqz (call $wnd_table_get (local.get $parent))) (then (return)))
+    (if (call $ctrl_table_get_class (local.get $parent)) (then (return)))
+    (local.set $dlg_rec (call $dlg_record_for_hwnd (local.get $parent)))
+    (if (i32.eqz (local.get $dlg_rec)) (then (return)))
+    (if (i32.eqz (i32.load offset=4 (local.get $dlg_rec))) (then (return)))
+    (if (i32.and
+          (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
+          (i32.eq (global.get $dlg_pump_hwnd) (local.get $parent)))
+      (then
+        (global.set $dlg_ended (i32.const 1))
+        (global.set $dlg_result (i32.const 1))
+        (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 1))
+        (i32.store (global.get $SHARED_DLG_RESULT) (i32.const 1))))
+    (call $wnd_destroy_tree (local.get $parent))
+    (call $host_destroy_window (local.get $parent)))
+
   ;; ---- Button WndProc ----
   ;;
   ;; Test path NOT YET WIRED: dialog buttons today receive only BM_GETCHECK
@@ -2079,6 +2063,8 @@
     (local $edge_flags i32) (local $text_w i32) (local $text_len i32)
     (local $brush i32) (local $name_ptr i32) (local $hmenu i32)
     (local $kind i32) (local $box_y i32) (local $tw i32)
+    (local $img i32) (local $img_w i32) (local $img_h i32) (local $img_x i32) (local $img_y i32)
+    (local $parent i32) (local $cmd_id i32)
 
     (local.set $state (call $wnd_get_state_ptr (local.get $hwnd)))
 
@@ -2092,7 +2078,7 @@
         (local.set $hmenu    (i32.load offset=8  (local.get $cs_w)))
         (local.set $name_ptr (i32.load offset=36 (local.get $cs_w)))
         ;; Allocate ButtonState
-        (local.set $state (call $heap_alloc (i32.const 64)))
+        (local.set $state (call $heap_alloc (i32.const 72)))
         (local.set $state_w (call $g2w (local.get $state)))
         (i32.store        (local.get $state_w) (i32.const 0)) ;; text_buf_ptr
         (i32.store offset=4  (local.get $state_w) (i32.const 0)) ;; text_len
@@ -2104,6 +2090,8 @@
                   (i32.eq (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x0F))
                           (i32.const 1))))
         (i32.store offset=12 (local.get $state_w) (local.get $hmenu)) ;; ctrl_id
+        (i32.store offset=64 (local.get $state_w) (i32.const 0)) ;; image_type = IMAGE_BITMAP
+        (i32.store offset=68 (local.get $state_w) (i32.const 0)) ;; image_handle
         ;; Copy initial text from CREATESTRUCT.lpszName
         (if (local.get $name_ptr)
           (then
@@ -2290,12 +2278,16 @@
             ;; returns. Skip groupbox (kind 7) — it's not interactive.
             (if (i32.ne (local.get $w) (i32.const 7))
               (then
+                (local.set $parent (call $wnd_get_parent (local.get $hwnd)))
+                (local.set $cmd_id (i32.and (i32.load offset=12 (local.get $state_w)) (i32.const 0xFFFF)))
                 (drop (call $wnd_send_message
-                  (call $wnd_get_parent (local.get $hwnd))
+                  (local.get $parent)
                   (i32.const 0x0111)  ;; WM_COMMAND
                   ;; wParam: low 16 = ctrl_id (from ButtonState+12), high 16 = BN_CLICKED (0)
-                  (i32.and (i32.load offset=12 (local.get $state_w)) (i32.const 0xFFFF))
-                  (local.get $hwnd))))) ;; lParam = button hwnd
+                  (local.get $cmd_id)
+                  (local.get $hwnd))) ;; lParam = button hwnd
+                (if (i32.eq (local.get $cmd_id) (i32.const 1))
+                  (then (call $dialog_default_idok_close (local.get $parent))))))
             ))
         (return (i32.const 0))))
 
@@ -2333,12 +2325,62 @@
         ;; bk mode so text glyphs don't get an opaque white background box.
         (drop (call $host_gdi_select_object (local.get $hdc) (i32.const 0x30021)))
         (drop (call $host_gdi_set_bk_mode (local.get $hdc) (i32.const 1)))
+        (drop (call $host_gdi_set_text_color (local.get $hdc) (i32.const 0x00000000)))
+        (if (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x08000000))
+          (then
+            (drop (call $host_gdi_set_text_color
+              (local.get $hdc) (i32.const 0x00808080)))))
 
         ;; Resolve text pointer/length once (used by every kind that has a label).
         (if (i32.load (local.get $state_w))
           (then
             (local.set $text_w (call $g2w (i32.load (local.get $state_w))))
             (local.set $text_len (i32.load offset=4 (local.get $state_w)))))
+
+        ;; ---- Bitmap button (BS_BITMAP 0x80) ----
+        ;; Funtris uses BM_SETIMAGE on BS_BITMAP|BS_AUTOCHECKBOX controls for
+        ;; the nine brick previews. Draw the stored HBITMAP centered in the
+        ;; control before considering the low-nibble button kind.
+        (if (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x0080))
+          (then
+            (local.set $img (i32.load offset=68 (local.get $state_w)))
+            (if (local.get $img)
+              (then
+                (drop (call $host_gdi_fill_rect (local.get $hdc)
+                        (i32.const 0) (i32.const 0)
+                        (local.get $w) (local.get $h)
+                        (i32.const 0x30011)))
+                (local.set $img_w (call $host_gdi_get_object_w (local.get $img)))
+                (local.set $img_h (call $host_gdi_get_object_h (local.get $img)))
+                (if (i32.gt_s (local.get $img_w) (i32.const 0))
+                  (then
+                    (if (i32.gt_s (local.get $img_h) (i32.const 0))
+                      (then
+                        (local.set $img_x
+                          (i32.div_s (i32.sub (local.get $w) (local.get $img_w)) (i32.const 2)))
+                        (local.set $img_y
+                          (i32.div_s (i32.sub (local.get $h) (local.get $img_h)) (i32.const 2)))
+                        (if (i32.lt_s (local.get $img_x) (i32.const 0))
+                          (then (local.set $img_x (i32.const 0))))
+                        (if (i32.lt_s (local.get $img_y) (i32.const 0))
+                          (then (local.set $img_y (i32.const 0))))
+                        (local.set $brush (call $host_gdi_create_compat_dc (local.get $hdc)))
+                        (drop (call $host_gdi_select_object (local.get $brush) (local.get $img)))
+                        (drop (call $host_gdi_bitblt
+                                (local.get $hdc)
+                                (local.get $img_x) (local.get $img_y)
+                                (local.get $img_w) (local.get $img_h)
+                                (local.get $brush)
+                                (i32.const 0) (i32.const 0)
+                                (i32.const 0x00CC0020))) ;; SRCCOPY
+                        (drop (call $host_gdi_delete_dc (local.get $brush)))))))
+                (if (i32.and (local.get $flags) (i32.const 0x08))
+                  (then
+                    (drop (call $host_gdi_draw_focus_rect (local.get $hdc)
+                            (i32.const 2) (i32.const 2)
+                            (i32.sub (local.get $w) (i32.const 2))
+                            (i32.sub (local.get $h) (i32.const 2))))))
+                (return (i32.const 0))))))
 
         ;; ---- Push button (kinds 0, 1) ----
         (if (i32.lt_u (local.get $kind) (i32.const 2))
@@ -2629,6 +2671,32 @@
         (call $ctrl_set_check_state (local.get $hwnd) (local.get $wParam))
         (return (i32.const 0))))
 
+    ;; ---------- BM_SETIMAGE (0x00F7) ----------
+    ;; wParam=image type (IMAGE_BITMAP=0), lParam=image handle. Return previous.
+    (if (i32.eq (local.get $msg) (i32.const 0x00F7))
+      (then
+        (if (local.get $state)
+          (then
+            (local.set $state_w (call $g2w (local.get $state)))
+            (local.set $img (i32.load offset=68 (local.get $state_w)))
+            (if (i32.eq (local.get $wParam) (i32.const 0))
+              (then
+                (i32.store offset=64 (local.get $state_w) (local.get $wParam))
+                (i32.store offset=68 (local.get $state_w) (local.get $lParam))
+                (call $invalidate_hwnd (local.get $hwnd))))
+            (return (local.get $img))))
+        (return (i32.const 0))))
+
+    ;; ---------- BM_GETIMAGE (0x00F6) ----------
+    (if (i32.eq (local.get $msg) (i32.const 0x00F6))
+      (then
+        (if (local.get $state)
+          (then
+            (local.set $state_w (call $g2w (local.get $state)))
+            (if (i32.eq (local.get $wParam) (i32.load offset=64 (local.get $state_w)))
+              (then (return (i32.load offset=68 (local.get $state_w)))))))
+        (return (i32.const 0))))
+
     ;; Default: return 0
     (i32.const 0)
   )
@@ -2643,7 +2711,7 @@
     (local $hdc i32) (local $sz i32) (local $w i32) (local $h i32)
     (local $name_ptr i32) (local $text_len i32) (local $style i32)
     (local $fmt i32) (local $ex i32) (local $tx_l i32) (local $tx_t i32)
-    (local $tx_r i32) (local $tx_b i32)
+    (local $tx_r i32) (local $tx_b i32) (local $brush i32)
 
     (local.set $state (call $wnd_get_state_ptr (local.get $hwnd)))
 
@@ -2775,12 +2843,54 @@
             (local.set $tx_r (i32.sub (local.get $w) (i32.const 4)))
             (local.set $tx_b (i32.sub (local.get $h) (i32.const 1))))
           (else
+            ;; SS_BLACKRECT/SS_GRAYRECT/SS_WHITERECT paint their whole client
+            ;; rect and do not render label text.
+            (local.set $brush (i32.const 0))
+            (if (i32.eq (local.get $style) (i32.const 4))
+              (then (local.set $brush (i32.const 0x30014)))) ;; BLACK_BRUSH
+            (if (i32.eq (local.get $style) (i32.const 5))
+              (then (local.set $brush (i32.const 0x30012)))) ;; GRAY_BRUSH
+            (if (i32.eq (local.get $style) (i32.const 6))
+              (then (local.set $brush (i32.const 0x30010)))) ;; WHITE_BRUSH
+            (if (local.get $brush)
+              (then
+                (drop (call $host_gdi_fill_rect (local.get $hdc)
+                        (i32.const 0) (i32.const 0)
+                        (local.get $w) (local.get $h)
+                        (local.get $brush)))
+                (return (i32.const 0))))
+            ;; SS_BLACKFRAME/SS_GRAYFRAME/SS_WHITEFRAME paint a one-pixel
+            ;; rectangle frame and do not render label text.
+            (local.set $brush (i32.const 0))
+            (if (i32.eq (local.get $style) (i32.const 7))
+              (then (local.set $brush (i32.const 0x30014)))) ;; BLACK_BRUSH
+            (if (i32.eq (local.get $style) (i32.const 8))
+              (then (local.set $brush (i32.const 0x30012)))) ;; GRAY_BRUSH
+            (if (i32.eq (local.get $style) (i32.const 9))
+              (then (local.set $brush (i32.const 0x30010)))) ;; WHITE_BRUSH
+            (if (local.get $brush)
+              (then
+                (drop (call $host_gdi_fill_rect (local.get $hdc)
+                        (i32.const 0) (i32.const 0)
+                        (local.get $w) (i32.const 1)
+                        (local.get $brush)))
+                (drop (call $host_gdi_fill_rect (local.get $hdc)
+                        (i32.const 0) (i32.sub (local.get $h) (i32.const 1))
+                        (local.get $w) (local.get $h)
+                        (local.get $brush)))
+                (drop (call $host_gdi_fill_rect (local.get $hdc)
+                        (i32.const 0) (i32.const 0)
+                        (i32.const 1) (local.get $h)
+                        (local.get $brush)))
+                (drop (call $host_gdi_fill_rect (local.get $hdc)
+                        (i32.sub (local.get $w) (i32.const 1)) (i32.const 0)
+                        (local.get $w) (local.get $h)
+                        (local.get $brush)))
+                (return (i32.const 0))))
             ;; Erase the static's rect for label types. Parent's WM_ERASEBKGND
             ;; ran once at create time, but subsequent SetWindowText invalidates
             ;; only the static — without this fill, new text composites on top of
             ;; the previous text (visible in calc's display as digit pile-up).
-            ;; SS_BLACKRECT(4)/SS_GRAYRECT(5)/SS_WHITERECT(6) and the matching
-            ;; FRAME variants own their fill color, so skip those.
             (if (i32.or (i32.lt_u (local.get $style) (i32.const 4))
                         (i32.gt_u (local.get $style) (i32.const 9)))
               (then
@@ -3019,6 +3129,464 @@
         (return (i32.const 0))))
     (i32.const 0))
 
+  ;; ---- Tooltip WndProc ----
+  ;;
+  ;; Stateful tooltips_class32 subset. State layout:
+  ;; +0 items_guest (array of 48-byte TOOLINFOA snapshots)
+  ;; +4 count, +8 capacity, +12 active flag, +16 current index
+  ;; +20 bk color, +24 text color, +28 max tip width, +32 autopop delay
+  ;; +36 initial delay, +40 reshow delay, +44 margin l/t/r/b.
+  (func $tooltip_item_ptr (param $sw i32) (param $idx i32) (result i32)
+    (i32.add (call $g2w (i32.load (local.get $sw)))
+             (i32.mul (local.get $idx) (i32.const 48))))
+
+  (func $tooltip_find_tool (param $sw i32) (param $tool_hwnd i32) (param $tool_id i32) (result i32)
+    (local $i i32) (local $count i32) (local $rec i32)
+    (local.set $count (i32.load offset=4 (local.get $sw)))
+    (local.set $i (i32.const 0))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $rec (call $tooltip_item_ptr (local.get $sw) (local.get $i)))
+      (if (i32.and
+            (i32.eq (i32.load offset=8 (local.get $rec)) (local.get $tool_hwnd))
+            (i32.eq (i32.load offset=12 (local.get $rec)) (local.get $tool_id)))
+        (then (return (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (i32.const -1))
+
+  (func $tooltip_hit_test (param $sw i32) (param $tool_hwnd i32) (param $x i32) (param $y i32) (result i32)
+    (local $i i32) (local $count i32) (local $rec i32)
+    (local.set $count (i32.load offset=4 (local.get $sw)))
+    (local.set $i (i32.const 0))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $rec (call $tooltip_item_ptr (local.get $sw) (local.get $i)))
+      (if (i32.and
+            (i32.eq (i32.load offset=8 (local.get $rec)) (local.get $tool_hwnd))
+            (i32.and
+              (i32.ge_s (local.get $x) (i32.load offset=16 (local.get $rec)))
+              (i32.and
+                (i32.lt_s (local.get $x) (i32.load offset=24 (local.get $rec)))
+                (i32.and
+                  (i32.ge_s (local.get $y) (i32.load offset=20 (local.get $rec)))
+                  (i32.lt_s (local.get $y) (i32.load offset=28 (local.get $rec)))))))
+        (then (return (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (i32.const -1))
+
+  (func $tooltip_copy_in (param $dst i32) (param $src_guest i32)
+    (local $src i32) (local $size i32)
+    (local.set $src (call $g2w (local.get $src_guest)))
+    (call $zero_memory (local.get $dst) (i32.const 48))
+    (if (i32.eqz (local.get $src_guest)) (then (return)))
+    (local.set $size (i32.load (local.get $src)))
+    (if (i32.gt_u (local.get $size) (i32.const 48)) (then (local.set $size (i32.const 48))))
+    (if (i32.lt_u (local.get $size) (i32.const 40)) (then (local.set $size (i32.const 40))))
+    (call $memcpy (local.get $dst) (local.get $src) (local.get $size)))
+
+  (func $tooltip_wndproc (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32) (result i32)
+    (local $state i32) (local $sw i32) (local $items i32) (local $new_items i32)
+    (local $count i32) (local $cap i32) (local $idx i32) (local $rec i32)
+    (local $src i32) (local $dst i32) (local $text_src i32) (local $text_dst i32)
+    (local $len i32) (local $ti i32) (local $x i32) (local $y i32) (local $old i32)
+
+    (local.set $state (call $wnd_get_state_ptr (local.get $hwnd)))
+    (if (i32.eqz (local.get $state))
+      (then
+        (local.set $state (call $heap_alloc (i32.const 64)))
+        (local.set $sw (call $g2w (local.get $state)))
+        (call $zero_memory (local.get $sw) (i32.const 64))
+        (local.set $items (call $heap_alloc (i32.mul (i32.const 4) (i32.const 48))))
+        (call $zero_memory (call $g2w (local.get $items)) (i32.mul (i32.const 4) (i32.const 48)))
+        (i32.store (local.get $sw) (local.get $items))
+        (i32.store offset=8 (local.get $sw) (i32.const 4))
+        (i32.store offset=12 (local.get $sw) (i32.const 1))
+        (i32.store offset=16 (local.get $sw) (i32.const -1))
+        (i32.store offset=20 (local.get $sw) (i32.const 0x00FFFFE1))
+        (i32.store offset=24 (local.get $sw) (i32.const 0x00000000))
+        (i32.store offset=28 (local.get $sw) (i32.const -1))
+        (i32.store offset=32 (local.get $sw) (i32.const 5000))
+        (i32.store offset=36 (local.get $sw) (i32.const 500))
+        (i32.store offset=40 (local.get $sw) (i32.const 100))
+        (call $wnd_set_state_ptr (local.get $hwnd) (local.get $state))))
+    (local.set $sw (call $g2w (local.get $state)))
+
+    ;; WM_CREATE
+    (if (i32.eq (local.get $msg) (i32.const 0x0001)) (then (return (i32.const 0))))
+    ;; WM_DESTROY
+    (if (i32.eq (local.get $msg) (i32.const 0x0002))
+      (then
+        (call $heap_free (i32.load (local.get $sw)))
+        (call $heap_free (local.get $state))
+        (call $wnd_set_state_ptr (local.get $hwnd) (i32.const 0))
+        (return (i32.const 0))))
+
+    ;; TTM_ACTIVATE
+    (if (i32.eq (local.get $msg) (i32.const 0x0401))
+      (then
+        (i32.store offset=12 (local.get $sw) (select (i32.const 1) (i32.const 0) (i32.ne (local.get $wParam) (i32.const 0))))
+        (return (i32.const 0))))
+
+    ;; TTM_SETDELAYTIME / TTM_GETDELAYTIME
+    (if (i32.eq (local.get $msg) (i32.const 0x0403))
+      (then
+        (if (i32.eq (local.get $wParam) (i32.const 1)) (then (i32.store offset=40 (local.get $sw) (local.get $lParam))))
+        (if (i32.eq (local.get $wParam) (i32.const 2)) (then (i32.store offset=32 (local.get $sw) (local.get $lParam))))
+        (if (i32.eq (local.get $wParam) (i32.const 3)) (then (i32.store offset=36 (local.get $sw) (local.get $lParam))))
+        (if (i32.eq (local.get $wParam) (i32.const 0))
+          (then
+            (i32.store offset=36 (local.get $sw) (local.get $lParam))
+            (i32.store offset=40 (local.get $sw) (i32.div_s (local.get $lParam) (i32.const 5)))
+            (i32.store offset=32 (local.get $sw) (i32.mul (local.get $lParam) (i32.const 10)))))
+        (return (i32.const 0))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0415))
+      (then
+        (if (i32.eq (local.get $wParam) (i32.const 1)) (then (return (i32.load offset=40 (local.get $sw)))))
+        (if (i32.eq (local.get $wParam) (i32.const 2)) (then (return (i32.load offset=32 (local.get $sw)))))
+        (if (i32.eq (local.get $wParam) (i32.const 3)) (then (return (i32.load offset=36 (local.get $sw)))))
+        (return (i32.load offset=36 (local.get $sw)))))
+
+    ;; TTM_ADDTOOLA
+    (if (i32.eq (local.get $msg) (i32.const 0x0404))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
+        (local.set $src (call $g2w (local.get $lParam)))
+        (local.set $idx (call $tooltip_find_tool (local.get $sw)
+          (i32.load offset=8 (local.get $src)) (i32.load offset=12 (local.get $src))))
+        (if (i32.ge_s (local.get $idx) (i32.const 0))
+          (then
+            (call $tooltip_copy_in (call $tooltip_item_ptr (local.get $sw) (local.get $idx)) (local.get $lParam))
+            (return (i32.const 1))))
+        (local.set $count (i32.load offset=4 (local.get $sw)))
+        (local.set $cap (i32.load offset=8 (local.get $sw)))
+        (if (i32.ge_u (local.get $count) (local.get $cap))
+          (then
+            (local.set $new_items (call $heap_alloc (i32.mul (i32.mul (local.get $cap) (i32.const 2)) (i32.const 48))))
+            (call $zero_memory (call $g2w (local.get $new_items)) (i32.mul (i32.mul (local.get $cap) (i32.const 2)) (i32.const 48)))
+            (call $memcpy (call $g2w (local.get $new_items)) (call $g2w (i32.load (local.get $sw))) (i32.mul (local.get $count) (i32.const 48)))
+            (call $heap_free (i32.load (local.get $sw)))
+            (i32.store (local.get $sw) (local.get $new_items))
+            (i32.store offset=8 (local.get $sw) (i32.mul (local.get $cap) (i32.const 2)))))
+        (call $tooltip_copy_in (call $tooltip_item_ptr (local.get $sw) (local.get $count)) (local.get $lParam))
+        (i32.store offset=4 (local.get $sw) (i32.add (local.get $count) (i32.const 1)))
+        (if (i32.lt_s (i32.load offset=16 (local.get $sw)) (i32.const 0))
+          (then (i32.store offset=16 (local.get $sw) (local.get $count))))
+        (return (i32.const 1))))
+
+    ;; TTM_DELTOOLA
+    (if (i32.eq (local.get $msg) (i32.const 0x0405))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
+        (local.set $src (call $g2w (local.get $lParam)))
+        (local.set $idx (call $tooltip_find_tool (local.get $sw)
+          (i32.load offset=8 (local.get $src)) (i32.load offset=12 (local.get $src))))
+        (if (i32.lt_s (local.get $idx) (i32.const 0)) (then (return (i32.const 0))))
+        (local.set $count (i32.load offset=4 (local.get $sw)))
+        (local.set $rec (call $tooltip_item_ptr (local.get $sw) (local.get $idx)))
+        (if (i32.lt_u (i32.add (local.get $idx) (i32.const 1)) (local.get $count))
+          (then
+            (call $memcpy (local.get $rec)
+              (i32.add (local.get $rec) (i32.const 48))
+              (i32.mul (i32.sub (i32.sub (local.get $count) (local.get $idx)) (i32.const 1)) (i32.const 48)))))
+        (i32.store offset=4 (local.get $sw) (i32.sub (local.get $count) (i32.const 1)))
+        (if (i32.ge_s (i32.load offset=16 (local.get $sw)) (i32.sub (local.get $count) (i32.const 1)))
+          (then (i32.store offset=16 (local.get $sw) (i32.sub (i32.load offset=4 (local.get $sw)) (i32.const 1)))))
+        (return (i32.const 1))))
+
+    ;; TTM_NEWTOOLRECTA / TTM_SETTOOLINFOA / TTM_UPDATETIPTEXTA
+    (if (i32.or (i32.eq (local.get $msg) (i32.const 0x0406))
+                (i32.or (i32.eq (local.get $msg) (i32.const 0x0409))
+                        (i32.eq (local.get $msg) (i32.const 0x040C))))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
+        (local.set $src (call $g2w (local.get $lParam)))
+        (local.set $idx (call $tooltip_find_tool (local.get $sw)
+          (i32.load offset=8 (local.get $src)) (i32.load offset=12 (local.get $src))))
+        (if (i32.lt_s (local.get $idx) (i32.const 0)) (then (return (i32.const 0))))
+        (local.set $rec (call $tooltip_item_ptr (local.get $sw) (local.get $idx)))
+        (if (i32.eq (local.get $msg) (i32.const 0x0406))
+          (then (call $memcpy (i32.add (local.get $rec) (i32.const 16)) (i32.add (local.get $src) (i32.const 16)) (i32.const 16)))
+          (else
+            (if (i32.eq (local.get $msg) (i32.const 0x040C))
+              (then (i32.store offset=36 (local.get $rec) (i32.load offset=36 (local.get $src))))
+              (else (call $tooltip_copy_in (local.get $rec) (local.get $lParam))))))
+        (return (i32.const 1))))
+
+    ;; TTM_GETTOOLINFOA / TTM_ENUMTOOLSA / TTM_GETCURRENTTOOLA
+    (if (i32.or (i32.eq (local.get $msg) (i32.const 0x0408))
+                (i32.or (i32.eq (local.get $msg) (i32.const 0x040E))
+                        (i32.eq (local.get $msg) (i32.const 0x040F))))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
+        (local.set $dst (call $g2w (local.get $lParam)))
+        (if (i32.eq (local.get $msg) (i32.const 0x040E))
+          (then (local.set $idx (local.get $wParam)))
+          (else
+            (if (i32.eq (local.get $msg) (i32.const 0x040F))
+              (then (local.set $idx (i32.load offset=16 (local.get $sw))))
+              (else
+                (local.set $idx (call $tooltip_find_tool (local.get $sw)
+                  (i32.load offset=8 (local.get $dst)) (i32.load offset=12 (local.get $dst))))))))
+        (if (i32.or (i32.lt_s (local.get $idx) (i32.const 0))
+                    (i32.ge_u (local.get $idx) (i32.load offset=4 (local.get $sw))))
+          (then (return (i32.const 0))))
+        (call $memcpy (local.get $dst) (call $tooltip_item_ptr (local.get $sw) (local.get $idx)) (i32.const 48))
+        (return (i32.const 1))))
+
+    ;; TTM_GETTEXTA
+    (if (i32.eq (local.get $msg) (i32.const 0x040B))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
+        (local.set $ti (call $g2w (local.get $lParam)))
+        (local.set $idx (call $tooltip_find_tool (local.get $sw)
+          (i32.load offset=8 (local.get $ti)) (i32.load offset=12 (local.get $ti))))
+        (if (i32.lt_s (local.get $idx) (i32.const 0)) (then (return (i32.const 0))))
+        (local.set $rec (call $tooltip_item_ptr (local.get $sw) (local.get $idx)))
+        (local.set $text_dst (call $g2w (i32.load offset=36 (local.get $ti))))
+        (local.set $text_src (call $g2w (i32.load offset=36 (local.get $rec))))
+        (if (i32.and
+              (i32.ne (local.get $text_dst) (i32.const 0))
+              (i32.ne (local.get $text_src) (i32.const 0)))
+          (then
+            (local.set $len (call $strlen (local.get $text_src)))
+            (if (i32.gt_u (local.get $len) (i32.const 255)) (then (local.set $len (i32.const 255))))
+            (call $memcpy (local.get $text_dst) (local.get $text_src) (local.get $len))
+            (i32.store8 (i32.add (local.get $text_dst) (local.get $len)) (i32.const 0))))
+        (return (i32.const 1))))
+
+    ;; TTM_GETTOOLCOUNT
+    (if (i32.eq (local.get $msg) (i32.const 0x040D))
+      (then (return (i32.load offset=4 (local.get $sw)))))
+
+    ;; TTM_HITTESTA. TTHITTESTINFOA: hwnd(+0), pt(+4,+8), ti(+12).
+    (if (i32.eq (local.get $msg) (i32.const 0x040A))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
+        (local.set $src (call $g2w (local.get $lParam)))
+        (local.set $idx (call $tooltip_hit_test (local.get $sw)
+          (i32.load (local.get $src)) (i32.load offset=4 (local.get $src)) (i32.load offset=8 (local.get $src))))
+        (if (i32.lt_s (local.get $idx) (i32.const 0)) (then (return (i32.const 0))))
+        (call $memcpy (i32.add (local.get $src) (i32.const 12))
+          (call $tooltip_item_ptr (local.get $sw) (local.get $idx)) (i32.const 48))
+        (return (i32.const 1))))
+
+    ;; TTM_RELAYEVENT. MSG: hwnd,msg,wParam,lParam,time,pt.x,pt.y.
+    (if (i32.eq (local.get $msg) (i32.const 0x0407))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
+        (local.set $src (call $g2w (local.get $lParam)))
+        (local.set $x (i32.shr_s (i32.shl (i32.load offset=12 (local.get $src)) (i32.const 16)) (i32.const 16)))
+        (local.set $y (i32.shr_s (i32.load offset=12 (local.get $src)) (i32.const 16)))
+        (local.set $idx (call $tooltip_hit_test (local.get $sw)
+          (i32.load (local.get $src)) (local.get $x) (local.get $y)))
+        (i32.store offset=16 (local.get $sw) (local.get $idx))
+        (return (i32.const 0))))
+
+    ;; TTM_WINDOWFROMPOINT: return current matched hwnd if available.
+    (if (i32.eq (local.get $msg) (i32.const 0x0410))
+      (then
+        (local.set $idx (i32.load offset=16 (local.get $sw)))
+        (if (i32.or (i32.lt_s (local.get $idx) (i32.const 0))
+                    (i32.ge_u (local.get $idx) (i32.load offset=4 (local.get $sw))))
+          (then (return (i32.const 0))))
+        (return (i32.load offset=8 (call $tooltip_item_ptr (local.get $sw) (local.get $idx))))))
+
+    ;; TTM_TRACKACTIVATE / TTM_POP / TTM_UPDATE
+    (if (i32.or (i32.eq (local.get $msg) (i32.const 0x0411))
+                (i32.or (i32.eq (local.get $msg) (i32.const 0x041C))
+                        (i32.eq (local.get $msg) (i32.const 0x041D))))
+      (then (return (i32.const 1))))
+    ;; TTM_TRACKPOSITION
+    (if (i32.eq (local.get $msg) (i32.const 0x0412)) (then (return (i32.const 0))))
+
+    ;; Colors / max width / margin.
+    (if (i32.eq (local.get $msg) (i32.const 0x0413)) (then (i32.store offset=20 (local.get $sw) (local.get $wParam)) (return (i32.const 0))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0414)) (then (i32.store offset=24 (local.get $sw) (local.get $wParam)) (return (i32.const 0))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0416)) (then (return (i32.load offset=20 (local.get $sw)))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0417)) (then (return (i32.load offset=24 (local.get $sw)))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0418))
+      (then
+        (local.set $old (i32.load offset=28 (local.get $sw)))
+        (i32.store offset=28 (local.get $sw) (local.get $lParam))
+        (return (local.get $old))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0419)) (then (return (i32.load offset=28 (local.get $sw)))))
+    (if (i32.eq (local.get $msg) (i32.const 0x041A))
+      (then
+        (if (local.get $lParam) (then (call $memcpy (i32.add (local.get $sw) (i32.const 44)) (call $g2w (local.get $lParam)) (i32.const 16))))
+        (return (i32.const 0))))
+    (if (i32.eq (local.get $msg) (i32.const 0x041B))
+      (then
+        (if (local.get $lParam) (then (call $memcpy (call $g2w (local.get $lParam)) (i32.add (local.get $sw) (i32.const 44)) (i32.const 16))))
+        (return (i32.const 0))))
+
+    (i32.const 0))
+
+  ;; ---- TrackBar / Slider WndProc ----
+  ;;
+  ;; Minimal common-control trackbar for Funpack dialogs. State:
+  ;; +0 min, +4 max, +8 pos, +12 line, +16 page, +20 thumb length.
+  (func $trackbar_wndproc (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32) (result i32)
+    (local $state i32) (local $sw i32) (local $min i32) (local $max i32) (local $pos i32)
+    (local $old i32) (local $hdc i32) (local $sz i32) (local $w i32) (local $h i32)
+    (local $style i32) (local $vert i32) (local $range i32) (local $track_len i32)
+    (local $thumb_len i32) (local $thumb_pos i32) (local $cx i32) (local $cy i32)
+
+    (local.set $state (call $wnd_get_state_ptr (local.get $hwnd)))
+    (if (i32.eqz (local.get $state))
+      (then
+        (local.set $state (call $heap_alloc (i32.const 24)))
+        (local.set $sw (call $g2w (local.get $state)))
+        (i32.store        (local.get $sw) (i32.const 0))
+        (i32.store offset=4  (local.get $sw) (i32.const 100))
+        (i32.store offset=8  (local.get $sw) (i32.const 0))
+        (i32.store offset=12 (local.get $sw) (i32.const 1))
+        (i32.store offset=16 (local.get $sw) (i32.const 10))
+        (i32.store offset=20 (local.get $sw) (i32.const 16))
+        (call $wnd_set_state_ptr (local.get $hwnd) (local.get $state))))
+    (local.set $sw (call $g2w (local.get $state)))
+
+    ;; WM_CREATE
+    (if (i32.eq (local.get $msg) (i32.const 0x0001))
+      (then (return (i32.const 0))))
+    ;; WM_DESTROY
+    (if (i32.eq (local.get $msg) (i32.const 0x0002))
+      (then
+        (call $heap_free (local.get $state))
+        (call $wnd_set_state_ptr (local.get $hwnd) (i32.const 0))
+        (return (i32.const 0))))
+
+    ;; TBM_GETPOS / TBM_GETRANGEMIN / TBM_GETRANGEMAX
+    (if (i32.eq (local.get $msg) (i32.const 0x0400))
+      (then (return (i32.load offset=8 (local.get $sw)))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0401))
+      (then (return (i32.load (local.get $sw)))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0402))
+      (then (return (i32.load offset=4 (local.get $sw)))))
+    ;; TBM_SETPOS(fRedraw, pos)
+    (if (i32.eq (local.get $msg) (i32.const 0x0405))
+      (then
+        (local.set $min (i32.load (local.get $sw)))
+        (local.set $max (i32.load offset=4 (local.get $sw)))
+        (local.set $pos (local.get $lParam))
+        (if (i32.lt_s (local.get $pos) (local.get $min)) (then (local.set $pos (local.get $min))))
+        (if (i32.gt_s (local.get $pos) (local.get $max)) (then (local.set $pos (local.get $max))))
+        (i32.store offset=8 (local.get $sw) (local.get $pos))
+        (if (local.get $wParam) (then (call $invalidate_hwnd (local.get $hwnd))))
+        (return (i32.const 0))))
+    ;; TBM_SETRANGE(fRedraw, MAKELONG(min,max))
+    (if (i32.eq (local.get $msg) (i32.const 0x0406))
+      (then
+        (local.set $min (i32.shr_s (i32.shl (local.get $lParam) (i32.const 16)) (i32.const 16)))
+        (local.set $max (i32.shr_s (local.get $lParam) (i32.const 16)))
+        (if (i32.le_s (local.get $max) (local.get $min))
+          (then (local.set $max (i32.add (local.get $min) (i32.const 1)))))
+        (i32.store        (local.get $sw) (local.get $min))
+        (i32.store offset=4  (local.get $sw) (local.get $max))
+        (local.set $pos (i32.load offset=8 (local.get $sw)))
+        (if (i32.lt_s (local.get $pos) (local.get $min)) (then (i32.store offset=8 (local.get $sw) (local.get $min))))
+        (if (i32.gt_s (local.get $pos) (local.get $max)) (then (i32.store offset=8 (local.get $sw) (local.get $max))))
+        (if (local.get $wParam) (then (call $invalidate_hwnd (local.get $hwnd))))
+        (return (i32.const 0))))
+    ;; TBM_SETRANGEMIN / TBM_SETRANGEMAX
+    (if (i32.eq (local.get $msg) (i32.const 0x0407))
+      (then
+        (i32.store (local.get $sw) (local.get $lParam))
+        (if (local.get $wParam) (then (call $invalidate_hwnd (local.get $hwnd))))
+        (return (i32.const 0))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0408))
+      (then
+        (i32.store offset=4 (local.get $sw) (local.get $lParam))
+        (if (local.get $wParam) (then (call $invalidate_hwnd (local.get $hwnd))))
+        (return (i32.const 0))))
+    ;; TBM_SETPAGESIZE / GETPAGESIZE / SETLINESIZE / GETLINESIZE
+    (if (i32.eq (local.get $msg) (i32.const 0x0415))
+      (then
+        (local.set $old (i32.load offset=16 (local.get $sw)))
+        (i32.store offset=16 (local.get $sw) (local.get $lParam))
+        (return (local.get $old))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0416))
+      (then (return (i32.load offset=16 (local.get $sw)))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0417))
+      (then
+        (local.set $old (i32.load offset=12 (local.get $sw)))
+        (i32.store offset=12 (local.get $sw) (local.get $lParam))
+        (return (local.get $old))))
+    (if (i32.eq (local.get $msg) (i32.const 0x0418))
+      (then (return (i32.load offset=12 (local.get $sw)))))
+    ;; TBM_SETTHUMBLENGTH / GETTHUMBLENGTH
+    (if (i32.eq (local.get $msg) (i32.const 0x041B))
+      (then
+        (i32.store offset=20 (local.get $sw) (local.get $wParam))
+        (call $invalidate_hwnd (local.get $hwnd))
+        (return (i32.const 0))))
+    (if (i32.eq (local.get $msg) (i32.const 0x041C))
+      (then (return (i32.load offset=20 (local.get $sw)))))
+
+    ;; WM_PAINT
+    (if (i32.eq (local.get $msg) (i32.const 0x000F))
+      (then
+        (local.set $hdc (i32.add (local.get $hwnd) (i32.const 0x40000)))
+        (local.set $sz (call $ctrl_get_wh_packed (local.get $hwnd)))
+        (local.set $w (i32.and (local.get $sz) (i32.const 0xFFFF)))
+        (local.set $h (i32.shr_u (local.get $sz) (i32.const 16)))
+        (local.set $style (call $wnd_get_style (local.get $hwnd)))
+        (local.set $vert (i32.and (local.get $style) (i32.const 0x0002)))
+        (drop (call $host_gdi_fill_rect (local.get $hdc)
+                (i32.const 0) (i32.const 0) (local.get $w) (local.get $h)
+                (i32.const 0x30011))) ;; LTGRAY_BRUSH / COLOR_BTNFACE.
+        (local.set $min (i32.load (local.get $sw)))
+        (local.set $max (i32.load offset=4 (local.get $sw)))
+        (local.set $pos (i32.load offset=8 (local.get $sw)))
+        (local.set $range (i32.sub (local.get $max) (local.get $min)))
+        (if (i32.le_s (local.get $range) (i32.const 0)) (then (local.set $range (i32.const 1))))
+        (local.set $thumb_len (i32.load offset=20 (local.get $sw)))
+        (if (i32.lt_s (local.get $thumb_len) (i32.const 8)) (then (local.set $thumb_len (i32.const 8))))
+        (if (local.get $vert)
+          (then
+            (local.set $track_len (i32.sub (local.get $h) (local.get $thumb_len)))
+            (if (i32.lt_s (local.get $track_len) (i32.const 1)) (then (local.set $track_len (i32.const 1))))
+            (local.set $thumb_pos
+              (i32.div_s
+                (i32.mul (i32.sub (local.get $pos) (local.get $min)) (local.get $track_len))
+                (local.get $range)))
+            (local.set $cx (i32.div_s (local.get $w) (i32.const 2)))
+            (drop (call $host_gdi_draw_edge (local.get $hdc)
+                    (i32.sub (local.get $cx) (i32.const 2)) (i32.const 4)
+                    (i32.add (local.get $cx) (i32.const 2)) (i32.sub (local.get $h) (i32.const 4))
+                    (i32.const 0x0A) (i32.const 0x0F)))
+            (drop (call $host_gdi_fill_rect (local.get $hdc)
+                    (i32.sub (local.get $cx) (i32.const 8)) (local.get $thumb_pos)
+                    (i32.add (local.get $cx) (i32.const 8)) (i32.add (local.get $thumb_pos) (local.get $thumb_len))
+                    (i32.const 0x30011)))
+            (drop (call $host_gdi_draw_edge (local.get $hdc)
+                    (i32.sub (local.get $cx) (i32.const 8)) (local.get $thumb_pos)
+                    (i32.add (local.get $cx) (i32.const 8)) (i32.add (local.get $thumb_pos) (local.get $thumb_len))
+                    (i32.const 0x05) (i32.const 0x0F))))
+          (else
+            (local.set $track_len (i32.sub (local.get $w) (local.get $thumb_len)))
+            (if (i32.lt_s (local.get $track_len) (i32.const 1)) (then (local.set $track_len (i32.const 1))))
+            (local.set $thumb_pos
+              (i32.div_s
+                (i32.mul (i32.sub (local.get $pos) (local.get $min)) (local.get $track_len))
+                (local.get $range)))
+            (local.set $cy (i32.div_s (local.get $h) (i32.const 2)))
+            (drop (call $host_gdi_draw_edge (local.get $hdc)
+                    (i32.const 4) (i32.sub (local.get $cy) (i32.const 2))
+                    (i32.sub (local.get $w) (i32.const 4)) (i32.add (local.get $cy) (i32.const 2))
+                    (i32.const 0x0A) (i32.const 0x0F)))
+            (drop (call $host_gdi_fill_rect (local.get $hdc)
+                    (local.get $thumb_pos) (i32.sub (local.get $cy) (i32.const 8))
+                    (i32.add (local.get $thumb_pos) (local.get $thumb_len)) (i32.add (local.get $cy) (i32.const 8))
+                    (i32.const 0x30011)))
+            (drop (call $host_gdi_draw_edge (local.get $hdc)
+                    (local.get $thumb_pos) (i32.sub (local.get $cy) (i32.const 8))
+                    (i32.add (local.get $thumb_pos) (local.get $thumb_len)) (i32.add (local.get $cy) (i32.const 8))
+                    (i32.const 0x05) (i32.const 0x0F)))))
+        (return (i32.const 0))))
+    (i32.const 0))
+
   ;; Case-insensitive memcmp of $n bytes at WASM-linear $a / $b. Returns 1
   ;; if equal (treating ASCII A-Z and a-z as equivalent), 0 otherwise.
   ;; Used by LB_FINDSTRING / LB_FINDSTRINGEXACT.
@@ -3083,6 +3651,8 @@
     (local $w i32) (local $h i32) (local $hdc i32) (local $sel i32)
     (local $top i32) (local $visible i32) (local $row_y i32) (local $row_h i32)
     (local $brush i32)
+    (local $find_handle i32) (local $fd_g i32) (local $fd_w i32) (local $attrs i32)
+    (local $last i32) (local $tmp_g i32) (local $tmp_w i32)
 
     (local.set $state (call $wnd_get_state_ptr (local.get $hwnd)))
 
@@ -3190,6 +3760,49 @@
         (i32.store offset=20 (local.get $sw) (i32.const 0))   ;; top_index
         (call $invalidate_hwnd (local.get $hwnd))
         (return (i32.const 0))))
+
+    ;; ---------- LB_DIR (0x018D) ----------
+    ;; wParam = DDL_* attribute flags, lParam = wildcard path. Adds matching
+    ;; files to the listbox and, when DDL_DIRECTORY is set, matching
+    ;; directories too. Returns the last inserted index or LB_ERR(-1).
+    (if (i32.eq (local.get $msg) (i32.const 0x018D))
+      (then
+        (if (i32.eqz (local.get $lParam)) (then (return (i32.const -1))))
+        (local.set $fd_g (call $heap_alloc (i32.const 320)))
+        (local.set $fd_w (call $g2w (local.get $fd_g)))
+        (local.set $tmp_g (call $heap_alloc (i32.const 280)))
+        (local.set $tmp_w (call $g2w (local.get $tmp_g)))
+        (local.set $last (i32.const -1))
+        (local.set $find_handle (call $host_fs_find_first_file
+          (call $g2w (local.get $lParam)) (local.get $fd_g) (i32.const 0)))
+        (if (i32.eq (local.get $find_handle) (i32.const -1))
+          (then
+            (call $heap_free (local.get $tmp_g))
+            (call $heap_free (local.get $fd_g))
+            (return (i32.const -1))))
+        (block $lbdir_done (loop $lbdir_loop
+          (local.set $attrs (i32.load (local.get $fd_w)))
+          (if (i32.or
+                (i32.eqz (i32.and (local.get $attrs) (i32.const 0x10)))
+                (i32.and (local.get $wParam) (i32.const 0x10)))
+            (then
+              (local.set $slen (call $strlen (i32.add (local.get $fd_w) (i32.const 44))))
+              (call $memcpy (local.get $tmp_w)
+                            (i32.add (local.get $fd_w) (i32.const 44))
+                            (local.get $slen))
+              (i32.store8 (i32.add (local.get $tmp_w) (local.get $slen)) (i32.const 0))
+              (local.set $last (call $listbox_wndproc (local.get $hwnd)
+                (i32.const 0x0180) (i32.const 0)
+                (local.get $tmp_g)))))
+          (br_if $lbdir_done (i32.eqz (call $host_fs_find_next_file
+                                        (local.get $find_handle)
+                                        (local.get $fd_g)
+                                        (i32.const 0))))
+          (br $lbdir_loop)))
+        (drop (call $host_fs_find_close (local.get $find_handle)))
+        (call $heap_free (local.get $tmp_g))
+        (call $heap_free (local.get $fd_g))
+        (return (local.get $last))))
 
     ;; ---------- LB_GETCOUNT (0x018B) ----------
     (if (i32.eq (local.get $msg) (i32.const 0x018B))
@@ -4525,7 +5138,7 @@
                 ;; without dismissing the dropdown. CBS_SIMPLE (variant=1)
                 ;; has no dropdown to close.
                 (if (i32.and
-                      (i32.load offset=32 (local.get $state_w))
+                      (i32.ne (i32.load offset=32 (local.get $state_w)) (i32.const 0))
                       (i32.eqz (global.get $combo_kbd_nav_active)))
                   (then
                     (if (i32.ne (local.get $variant) (i32.const 1))
@@ -5069,6 +5682,19 @@
   (func $edit_ctrl_down (result i32)
     (i32.and (call $host_get_async_key_state (i32.const 0x11)) (i32.const 0x8000)))
 
+  (func $edit_notify_change (param $hwnd i32)
+    (local $parent i32) (local $id i32)
+    (local.set $parent (call $wnd_get_parent (local.get $hwnd)))
+    (if (local.get $parent)
+      (then
+        (local.set $id (call $ctrl_table_get_id (local.get $hwnd)))
+        (drop (call $wnd_send_message
+          (local.get $parent)
+          (i32.const 0x0111)  ;; WM_COMMAND
+          (i32.or (i32.and (local.get $id) (i32.const 0xFFFF))
+                  (i32.const 0x03000000))  ;; EN_CHANGE << 16
+          (local.get $hwnd))))))
+
   (func $edit_wndproc (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32) (result i32)
     (local $state i32) (local $state_w i32) (local $cs_w i32)
     (local $name_ptr i32) (local $text_len i32) (local $hdc i32)
@@ -5142,8 +5768,6 @@
             (call $wnd_set_state_ptr (local.get $hwnd) (i32.const 0))))
         (if (i32.eq (global.get $focus_hwnd) (local.get $hwnd))
           (then (global.set $focus_hwnd (i32.const 0))))
-        (if (i32.eq (global.get $last_focus_edit) (local.get $hwnd))
-          (then (global.set $last_focus_edit (i32.const 0))))
         (return (i32.const 0))))
 
     ;; ---------- WM_SETCURSOR (0x0020) ----------
@@ -5181,6 +5805,7 @@
         (if (i32.and (i32.load offset=24 (local.get $state_w)) (i32.const 0x08))
           (then
             (call $edit_reset_caret_timer (local.get $hwnd) (local.get $state_w))))
+        (call $edit_notify_change (local.get $hwnd))
         (call $invalidate_hwnd (local.get $hwnd))
         (return (i32.const 1))))
 
@@ -5249,9 +5874,6 @@
     (if (i32.eq (local.get $msg) (i32.const 0x0007))
       (then
         (global.set $focus_hwnd (local.get $hwnd))
-        ;; Remember this edit as the menu-command target: it survives the focus
-        ;; loss that opening the menu bar causes (see $last_focus_edit).
-        (global.set $last_focus_edit (local.get $hwnd))
         (if (local.get $state)
           (then
             (local.set $state_w (call $g2w (local.get $state)))
@@ -5313,6 +5935,7 @@
                           (i32.sub (local.get $lo) (i32.const 1))
                           (local.get $lo))))))
             (call $edit_reset_caret_timer (local.get $hwnd) (local.get $state_w))
+            (call $edit_notify_change (local.get $hwnd))
             (call $invalidate_hwnd (local.get $hwnd))
             (return (i32.const 0))))
         ;; CR (0x0D) — Enter key: insert newline only for multiline edits (bit 0 of flags)
@@ -5324,6 +5947,7 @@
                 (i32.store offset=24 (local.get $state_w)
                   (i32.or (i32.load offset=24 (local.get $state_w)) (i32.const 0x08)))
                 (call $edit_reset_caret_timer (local.get $hwnd) (local.get $state_w))
+                (call $edit_notify_change (local.get $hwnd))
                 (call $invalidate_hwnd (local.get $hwnd))))
             (return (i32.const 0))))
         (if (i32.lt_u (local.get $wParam) (i32.const 0x20))
@@ -5332,6 +5956,7 @@
         (i32.store offset=24 (local.get $state_w)
           (i32.or (i32.load offset=24 (local.get $state_w)) (i32.const 0x08)))
         (call $edit_reset_caret_timer (local.get $hwnd) (local.get $state_w))
+        (call $edit_notify_change (local.get $hwnd))
         (call $invalidate_hwnd (local.get $hwnd))
         (return (i32.const 0))))
 
@@ -5376,6 +6001,7 @@
                 (if (i32.eqz (i32.and (i32.load offset=24 (local.get $state_w)) (i32.const 0x04)))
                   (then
                     (call $edit_delete_range (local.get $state_w) (local.get $lo) (local.get $hi))
+                    (call $edit_notify_change (local.get $hwnd))
                     (call $invalidate_hwnd (local.get $hwnd))))
                 (return (i32.const 0))))
             ;; Ctrl+V (0x56) — paste
@@ -5385,7 +6011,8 @@
                   (then
                     (if (global.get $clipboard_len)
                       (then (call $edit_insert_bytes (local.get $state_w)
-                              (global.get $clipboard_ptr) (global.get $clipboard_len))))
+                              (global.get $clipboard_ptr) (global.get $clipboard_len))
+                            (call $edit_notify_change (local.get $hwnd))))
                     (call $invalidate_hwnd (local.get $hwnd))))
                 (return (i32.const 0))))))
         ;; VK_LEFT 0x25
@@ -5456,6 +6083,7 @@
                   (then (call $edit_delete_range (local.get $state_w)
                           (i32.sub (local.get $cur) (i32.const 1))
                           (local.get $cur))))))
+            (call $edit_notify_change (local.get $hwnd))
             (call $invalidate_hwnd (local.get $hwnd))
             (return (i32.const 0))))
         ;; VK_DELETE 0x2E
@@ -5472,6 +6100,7 @@
                   (then (call $edit_delete_range (local.get $state_w)
                           (local.get $cur)
                           (i32.add (local.get $cur) (i32.const 1)))))))
+            (call $edit_notify_change (local.get $hwnd))
             (call $invalidate_hwnd (local.get $hwnd))
             (return (i32.const 0))))
         ;; VK_UP 0x26
@@ -6134,6 +6763,7 @@
         (if (i32.eqz (i32.and (i32.load offset=24 (local.get $state_w)) (i32.const 0x04)))
           (then
             (call $edit_delete_range (local.get $state_w) (local.get $lo) (local.get $hi))
+            (call $edit_notify_change (local.get $hwnd))
             (call $invalidate_hwnd (local.get $hwnd))))
         (return (i32.const 0))))
 
@@ -6146,7 +6776,8 @@
           (then (return (i32.const 0))))
         (if (global.get $clipboard_len)
           (then (call $edit_insert_bytes (local.get $state_w)
-                  (global.get $clipboard_ptr) (global.get $clipboard_len))))
+                  (global.get $clipboard_ptr) (global.get $clipboard_len))
+                (call $edit_notify_change (local.get $hwnd))))
         (call $invalidate_hwnd (local.get $hwnd))
         (return (i32.const 0))))
 
@@ -6162,6 +6793,7 @@
         (if (i32.ne (local.get $lo) (local.get $hi))
           (then
             (call $edit_delete_range (local.get $state_w) (local.get $lo) (local.get $hi))
+            (call $edit_notify_change (local.get $hwnd))
             (call $invalidate_hwnd (local.get $hwnd))))
         (return (i32.const 0))))
 
@@ -6208,6 +6840,7 @@
         (i32.store offset=24 (local.get $state_w)
           (i32.or (i32.load offset=24 (local.get $state_w)) (i32.const 0x08)))
         (call $edit_reset_caret_timer (local.get $hwnd) (local.get $state_w))
+        (call $edit_notify_change (local.get $hwnd))
         (call $invalidate_hwnd (local.get $hwnd))
         (return (i32.const 0))))
 
@@ -6398,17 +7031,27 @@
   ;; invocation; defer that until a consumer actually needs the return.
   (func $wnd_send_message
     (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32) (result i32)
-    (local $wp i32) (local $slot i32)
+    (local $wp i32) (local $slot i32) (local $ctrl_class i32)
     (local $old_eip i32) (local $old_esp i32) (local $old_eax i32) (local $old_ecx i32) (local $old_edx i32)
     (local $old_ebx i32) (local $old_esi i32) (local $old_edi i32) (local $old_ebp i32)
+    (local $old_handler_set_eip i32) (local $old_steps i32)
+    (local $old_yield_reason i32) (local $old_yield_flag i32)
     (local $result i32)
     (local.set $wp (call $wnd_table_get (local.get $hwnd)))
     (if (i32.eqz (local.get $wp)) (then (return (i32.const 0))))
+    (local.set $ctrl_class (call $ctrl_table_get_class (local.get $hwnd)))
+    ;; Keep the exported/test-driver path consistent with SendMessageA and
+    ;; DispatchMessageA: WAT-owned controls paint through the native control
+    ;; proc even if the app has subclassed the window.
+    (if (i32.and (i32.ne (local.get $ctrl_class) (i32.const 0))
+                 (i32.eq (local.get $msg) (i32.const 0x000F)))
+      (then (return (call $control_wndproc_dispatch
+        (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam)))))
     ;; RichEdit-backed installer controls are painted by the WAT edit control
     ;; path once mapped to class=2, so route synchronous input/query messages
     ;; there too. Otherwise the DLL wndproc updates its own state while our
     ;; renderer keeps drawing the old WAT EditState.
-    (if (i32.eq (call $ctrl_table_get_class (local.get $hwnd)) (i32.const 2))
+    (if (i32.eq (local.get $ctrl_class) (i32.const 2))
       (then (return (call $edit_wndproc
         (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam)))))
     ;; WAT-native (>= 0xFFFF0000)
@@ -6431,6 +7074,10 @@
     (local.set $old_esi (global.get $esi))
     (local.set $old_edi (global.get $edi))
     (local.set $old_ebp (global.get $ebp))
+    (local.set $old_handler_set_eip (global.get $handler_set_eip))
+    (local.set $old_steps (global.get $steps))
+    (local.set $old_yield_reason (global.get $yield_reason))
+    (local.set $old_yield_flag (global.get $yield_flag))
     ;; Push args + return thunk on guest stack. Wndproc is stdcall ret 0x10
     ;; so it pops these on return; ESP returns to its current value.
     (global.set $esp (i32.sub (global.get $esp) (i32.const 16)))
@@ -6442,7 +7089,11 @@
     (call $gs32 (global.get $esp) (global.get $sync_msg_ret_thunk))
     (global.set $eip (local.get $wp))
     (global.set $steps (i32.const 0))
+    (global.set $yield_reason (i32.const 0))
+    (global.set $yield_flag (i32.const 0))
+    (global.set $sync_msg_depth (i32.add (global.get $sync_msg_depth) (i32.const 1)))
     (call $run (i32.const 1000000))
+    (global.set $sync_msg_depth (i32.sub (global.get $sync_msg_depth) (i32.const 1)))
     ;; Capture wndproc result (its EAX) before restoring caller's regs.
     (local.set $result (global.get $eax))
     (global.set $eip (local.get $old_eip))
@@ -6454,7 +7105,10 @@
     (global.set $esi (local.get $old_esi))
     (global.set $edi (local.get $old_edi))
     (global.set $ebp (local.get $old_ebp))
-    (global.set $steps (i32.const 0))
+    (global.set $handler_set_eip (local.get $old_handler_set_eip))
+    (global.set $steps (local.get $old_steps))
+    (global.set $yield_reason (local.get $old_yield_reason))
+    (global.set $yield_flag (local.get $old_yield_flag))
     (local.get $result)
   )
 
@@ -6507,6 +7161,10 @@
         (then
           (local.set $slot (i32.add (local.get $slot) (i32.const 1)))
           (br $walk)))
+      (if (i32.and (local.get $style) (i32.const 0x08000000))
+        (then
+          (local.set $slot (i32.add (local.get $slot) (i32.const 1)))
+          (br $walk)))
       (local.set $xy (call $ctrl_get_xy_packed (local.get $ch)))
       (local.set $wh (call $ctrl_get_wh_packed (local.get $ch)))
       (local.set $cx (i32.shr_s (i32.shl (local.get $xy) (i32.const 16)) (i32.const 16)))
@@ -6519,7 +7177,8 @@
         (i32.and (i32.ge_s (local.get $py) (local.get $cy))
                  (i32.lt_s (local.get $py) (i32.add (local.get $cy) (local.get $chh))))))
       ;; Button group-box (kind=7) is non-interactive; ignore hits on it.
-      (if (i32.and (local.get $hit) (i32.eq (local.get $cls) (i32.const 1)))
+        (if (i32.and (i32.ne (local.get $hit) (i32.const 0))
+                     (i32.eq (local.get $cls) (i32.const 1)))
         (then
           (if (i32.eq (i32.and (local.get $style) (i32.const 0x0F)) (i32.const 7))
             (then (local.set $hit (i32.const 0))))))
@@ -6594,6 +7253,7 @@
     ;; All children gone — let the wndproc free per-window state, then drop the slot.
     (drop (call $wnd_send_message (local.get $hwnd) (i32.const 0x0002)
             (i32.const 0) (i32.const 0)))
+    (call $timer_kill_hwnd (local.get $hwnd))
     (call $wnd_table_remove (local.get $hwnd)))
 
   ;; Destroy all children of a window (depth-first) but not the window itself.
@@ -6872,9 +7532,7 @@
             (i32.add (local.get $by) (local.get $bh))
             (i32.const 0x30011))) ;; LTGRAY_BRUSH
     ;; Arrows: 16px at each end, suppressed if strip too short.
-    (local.set $arrow (i32.const 16))
-    (if (i32.lt_s (local.get $bh) (i32.const 36))
-      (then (local.set $arrow (i32.const 0))))
+    (local.set $arrow (call $scrollbar_arrow_size (local.get $bh)))
     (if (local.get $arrow)
       (then
         (call $draw_sb_arrow (local.get $hdc)
@@ -6890,21 +7548,13 @@
     ;; Thumb. Skip when range is empty (nothing to scroll).
     (if (i32.gt_s (local.get $range) (i32.const 0))
       (then
-        (local.set $track_y (i32.add (local.get $by) (local.get $arrow)))
-        (local.set $track_h (i32.sub (local.get $bh) (i32.mul (local.get $arrow) (i32.const 2))))
-        (if (i32.gt_s (local.get $track_h) (i32.const 0))
+        (local.set $thumb_size (call $scrollbar_thumb_size (local.get $bh) (local.get $range)))
+        (if (local.get $thumb_size)
           (then
-            (local.set $thumb_size (i32.div_u (local.get $track_h) (i32.add (local.get $range) (i32.const 1))))
-            (if (i32.lt_u (local.get $thumb_size) (i32.const 16))
-              (then (local.set $thumb_size (i32.const 16))))
-            (if (i32.gt_u (local.get $thumb_size) (local.get $track_h))
-              (then (local.set $thumb_size (local.get $track_h))))
             (local.set $thumb_pos
-              (i32.add (local.get $track_y)
-                (i32.div_u
-                  (i32.mul (local.get $pos)
-                           (i32.sub (local.get $track_h) (local.get $thumb_size)))
-                  (local.get $range))))
+              (i32.add (local.get $by)
+                (call $scrollbar_thumb_pos
+                  (local.get $bh) (local.get $pos) (i32.const 0) (local.get $range))))
             (drop (call $host_gdi_fill_rect (local.get $hdc)
                     (local.get $bx) (local.get $thumb_pos)
                     (i32.add (local.get $bx) (local.get $bw))
@@ -6927,47 +7577,131 @@
   ;;       drag_anchor_y (= row_y) and drag_anchor_top (= current top)
   ;;       at ListBoxState+28 / +32 so WM_MOUSEMOVE can recompute top
   ;;       from the cursor delta.
+  (func $scrollbar_arrow_size (param $long_dim i32) (result i32)
+    (if (result i32) (i32.lt_s (local.get $long_dim) (i32.const 36))
+      (then (i32.const 0))
+      (else (i32.const 16))))
+
+  (func $scrollbar_thumb_size (param $long_dim i32) (param $range i32) (result i32)
+    (local $arrow i32) (local $track_len i32) (local $thumb_size i32)
+    (if (i32.le_s (local.get $range) (i32.const 0)) (then (return (i32.const 0))))
+    (local.set $arrow (call $scrollbar_arrow_size (local.get $long_dim)))
+    (local.set $track_len
+      (i32.sub (local.get $long_dim)
+        (select (i32.mul (local.get $arrow) (i32.const 2))
+                (i32.const 4)
+                (local.get $arrow))))
+    (if (i32.le_s (local.get $track_len) (i32.const 0)) (then (return (i32.const 0))))
+    (local.set $thumb_size (i32.div_u (local.get $track_len) (i32.add (local.get $range) (i32.const 1))))
+    (if (i32.lt_u (local.get $thumb_size) (i32.const 16))
+      (then (local.set $thumb_size (i32.const 16))))
+    (if (i32.gt_u (local.get $thumb_size) (local.get $track_len))
+      (then (local.set $thumb_size (local.get $track_len))))
+    (local.get $thumb_size))
+
+  (func $scrollbar_thumb_pos (param $long_dim i32) (param $pos i32) (param $smin i32) (param $smax i32) (result i32)
+    (local $arrow i32) (local $track_len i32) (local $thumb_size i32) (local $range i32)
+    (local.set $range (i32.sub (local.get $smax) (local.get $smin)))
+    (local.set $arrow (call $scrollbar_arrow_size (local.get $long_dim)))
+    (local.set $track_len
+      (i32.sub (local.get $long_dim)
+        (select (i32.mul (local.get $arrow) (i32.const 2))
+                (i32.const 4)
+                (local.get $arrow))))
+    (local.set $thumb_size (call $scrollbar_thumb_size (local.get $long_dim) (local.get $range)))
+    (if (i32.eqz (local.get $thumb_size))
+      (then (return (select (local.get $arrow) (i32.const 2) (local.get $arrow)))))
+    (if (i32.le_s (local.get $range) (i32.const 0))
+      (then (return (select (local.get $arrow) (i32.const 2) (local.get $arrow)))))
+    (i32.add (select (local.get $arrow) (i32.const 2) (local.get $arrow))
+      (i32.div_u
+        (i32.mul
+          (i32.sub (local.get $pos) (local.get $smin))
+          (i32.sub (local.get $track_len) (local.get $thumb_size)))
+        (local.get $range))))
+
+  ;; Generic scrollbar hit test on the long axis. Returns:
+  ;; 0=none/disabled, 1=low arrow, 2=high arrow, 3=low page, 4=high page, 5=thumb.
+  (func $scrollbar_hit_part
+        (param $long_dim i32) (param $coord i32)
+        (param $pos i32) (param $smin i32) (param $smax i32) (result i32)
+    (local $arrow i32) (local $range i32) (local $thumb_size i32) (local $thumb_pos i32)
+    (local.set $arrow (call $scrollbar_arrow_size (local.get $long_dim)))
+    (if (local.get $arrow)
+      (then
+        (if (i32.lt_s (local.get $coord) (local.get $arrow))
+          (then (return (i32.const 1))))
+        (if (i32.ge_s (local.get $coord) (i32.sub (local.get $long_dim) (local.get $arrow)))
+          (then (return (i32.const 2))))))
+    (local.set $range (i32.sub (local.get $smax) (local.get $smin)))
+    (if (i32.le_s (local.get $range) (i32.const 0)) (then (return (i32.const 0))))
+    (local.set $thumb_size (call $scrollbar_thumb_size (local.get $long_dim) (local.get $range)))
+    (if (i32.eqz (local.get $thumb_size)) (then (return (i32.const 0))))
+    (local.set $thumb_pos (call $scrollbar_thumb_pos
+      (local.get $long_dim) (local.get $pos) (local.get $smin) (local.get $smax)))
+    (if (i32.lt_s (local.get $coord) (local.get $thumb_pos))
+      (then (return (i32.const 3))))
+    (if (i32.ge_s (local.get $coord) (i32.add (local.get $thumb_pos) (local.get $thumb_size)))
+      (then (return (i32.const 4))))
+    (i32.const 5))
+
+  (func $scrollbar_drag_pos
+        (param $long_dim i32) (param $coord i32)
+        (param $anchor_coord i32) (param $anchor_pos i32)
+        (param $smin i32) (param $smax i32) (result i32)
+    (local $arrow i32) (local $track_len i32) (local $thumb_size i32)
+    (local $range i32) (local $travel i32) (local $new_pos i32)
+    (local.set $range (i32.sub (local.get $smax) (local.get $smin)))
+    (if (i32.le_s (local.get $range) (i32.const 0)) (then (return (local.get $smin))))
+    (local.set $arrow (call $scrollbar_arrow_size (local.get $long_dim)))
+    (local.set $track_len
+      (i32.sub (local.get $long_dim)
+        (select (i32.mul (local.get $arrow) (i32.const 2))
+                (i32.const 4)
+                (local.get $arrow))))
+    (local.set $thumb_size (call $scrollbar_thumb_size (local.get $long_dim) (local.get $range)))
+    (local.set $travel (i32.sub (local.get $track_len) (local.get $thumb_size)))
+    (if (i32.le_s (local.get $travel) (i32.const 0)) (then (return (local.get $anchor_pos))))
+    (local.set $new_pos
+      (i32.add (local.get $anchor_pos)
+        (i32.div_s
+          (i32.mul (i32.sub (local.get $coord) (local.get $anchor_coord)) (local.get $range))
+          (local.get $travel))))
+    (if (i32.lt_s (local.get $new_pos) (local.get $smin))
+      (then (local.set $new_pos (local.get $smin))))
+    (if (i32.gt_s (local.get $new_pos) (local.get $smax))
+      (then (local.set $new_pos (local.get $smax))))
+    (local.get $new_pos))
+
   (func $listbox_page_hit
         (param $hwnd i32) (param $sw i32)
         (param $row_y i32) (param $h i32)
         (param $top i32) (param $max i32) (param $visible i32) (result i32)
-    (local $arrow i32) (local $track_y i32) (local $track_h i32)
-    (local $thumb_size i32) (local $thumb_pos i32) (local $new_top i32)
-    (local.set $arrow (i32.const 16))
-    (local.set $track_y (local.get $arrow))
-    (local.set $track_h (i32.sub (local.get $h) (i32.mul (local.get $arrow) (i32.const 2))))
-    (if (i32.le_s (local.get $track_h) (i32.const 0)) (then (return (i32.const 0))))
-    (local.set $thumb_size (i32.div_u (local.get $track_h) (i32.add (local.get $max) (i32.const 1))))
-    (if (i32.lt_u (local.get $thumb_size) (i32.const 16))
-      (then (local.set $thumb_size (i32.const 16))))
-    (if (i32.gt_u (local.get $thumb_size) (local.get $track_h))
-      (then (local.set $thumb_size (local.get $track_h))))
-    (local.set $thumb_pos
-      (i32.add (local.get $track_y)
-        (i32.div_u
-          (i32.mul (local.get $top)
-                   (i32.sub (local.get $track_h) (local.get $thumb_size)))
-          (local.get $max))))
+    (local $hit i32) (local $new_top i32)
     (if (i32.lt_s (local.get $visible) (i32.const 1))
       (then (local.set $visible (i32.const 1))))
-    (if (i32.lt_s (local.get $row_y) (local.get $thumb_pos))
+    (local.set $hit (call $scrollbar_hit_part
+      (local.get $h) (local.get $row_y) (local.get $top) (i32.const 0) (local.get $max)))
+    (if (i32.eq (local.get $hit) (i32.const 3))
       (then
         (local.set $new_top (i32.sub (local.get $top) (local.get $visible)))
         (if (i32.lt_s (local.get $new_top) (i32.const 0))
           (then (local.set $new_top (i32.const 0))))
         (i32.store offset=20 (local.get $sw) (local.get $new_top))
         (return (i32.const 1))))
-    (if (i32.ge_s (local.get $row_y) (i32.add (local.get $thumb_pos) (local.get $thumb_size)))
+    (if (i32.eq (local.get $hit) (i32.const 4))
       (then
         (local.set $new_top (i32.add (local.get $top) (local.get $visible)))
         (if (i32.gt_s (local.get $new_top) (local.get $max))
           (then (local.set $new_top (local.get $max))))
         (i32.store offset=20 (local.get $sw) (local.get $new_top))
         (return (i32.const 2))))
-    ;; On the thumb — stash anchors for the drag loop.
-    (i32.store offset=28 (local.get $sw) (local.get $row_y))
-    (i32.store offset=32 (local.get $sw) (local.get $top))
-    (i32.const 3))
+    (if (i32.eq (local.get $hit) (i32.const 5))
+      (then
+        (i32.store offset=28 (local.get $sw) (local.get $row_y))
+        (i32.store offset=32 (local.get $sw) (local.get $top))
+        (return (i32.const 3))))
+    (i32.const 0))
 
   ;; Recompute top_index from the current cursor y during a thumb drag.
   ;; Anchors (drag_anchor_y at +28, drag_anchor_top at +32) were stashed
@@ -6977,32 +7711,12 @@
   (func $listbox_drag_to
         (param $hwnd i32) (param $sw i32)
         (param $row_y i32) (param $h i32) (param $max i32)
-    (local $arrow i32) (local $track_h i32)
-    (local $thumb_size i32) (local $range i32)
-    (local $anchor_y i32) (local $anchor_top i32)
-    (local $delta i32) (local $new_top i32)
-    (local.set $arrow (i32.const 16))
-    (local.set $track_h (i32.sub (local.get $h) (i32.mul (local.get $arrow) (i32.const 2))))
-    (if (i32.le_s (local.get $track_h) (i32.const 0)) (then (return)))
-    (local.set $thumb_size (i32.div_u (local.get $track_h) (i32.add (local.get $max) (i32.const 1))))
-    (if (i32.lt_u (local.get $thumb_size) (i32.const 16))
-      (then (local.set $thumb_size (i32.const 16))))
-    (if (i32.gt_u (local.get $thumb_size) (local.get $track_h))
-      (then (local.set $thumb_size (local.get $track_h))))
-    (local.set $range (i32.sub (local.get $track_h) (local.get $thumb_size)))
-    (if (i32.le_s (local.get $range) (i32.const 0)) (then (return)))
-    (local.set $anchor_y   (i32.load offset=28 (local.get $sw)))
-    (local.set $anchor_top (i32.load offset=32 (local.get $sw)))
-    (local.set $delta (i32.sub (local.get $row_y) (local.get $anchor_y)))
-    (local.set $new_top
-      (i32.add (local.get $anchor_top)
-        (i32.div_s (i32.mul (local.get $delta) (local.get $max))
-                   (local.get $range))))
-    (if (i32.lt_s (local.get $new_top) (i32.const 0))
-      (then (local.set $new_top (i32.const 0))))
-    (if (i32.gt_s (local.get $new_top) (local.get $max))
-      (then (local.set $new_top (local.get $max))))
-    (i32.store offset=20 (local.get $sw) (local.get $new_top)))
+    (i32.store offset=20 (local.get $sw)
+      (call $scrollbar_drag_pos
+        (local.get $h) (local.get $row_y)
+        (i32.load offset=28 (local.get $sw))
+        (i32.load offset=32 (local.get $sw))
+        (i32.const 0) (local.get $max))))
 
   ;; ScrollBar control wndproc (class 7).
   ;; Draws a Win98-style scrollbar: arrow button at each end + sunken track + raised thumb.
@@ -7015,9 +7729,9 @@
     (local $arrow i32) (local $long_dim i32)
     (local $mx i32) (local $my i32) (local $part i32) (local $parent i32)
     (local $sb_msg i32) (local $sb_code i32)
-    (local $is_pressed i32)
+    (local $is_pressed i32) (local $coord i32) (local $new_pos i32)
 
-    ;; --- Mouse input: arrow buttons only (page regions / thumb drag TODO) ---
+    ;; --- Mouse input: arrows, page regions, and thumb drag ---
     ;; WM_LBUTTONDOWN
     (if (i32.eq (local.get $msg) (i32.const 0x0201))
       (then
@@ -7033,38 +7747,88 @@
         ;; lParam: low word = x, high word = y (signed 16-bit)
         (local.set $mx (i32.shr_s (i32.shl (local.get $lParam) (i32.const 16)) (i32.const 16)))
         (local.set $my (i32.shr_s (local.get $lParam) (i32.const 16)))
-        ;; part: 0=none, 1=up, 2=down, 3=left, 4=right
-        (local.set $part (i32.const 0))
-        (if (local.get $arrow)
+        (local.set $coord (select (local.get $my) (local.get $mx) (local.get $is_vert)))
+        (local.set $slot (call $wnd_table_find (local.get $hwnd)))
+        (if (i32.ge_s (local.get $slot) (i32.const 0))
           (then
+            (local.set $base (i32.add (global.get $SCROLL_TABLE)
+              (i32.mul (local.get $slot) (i32.const 24))))
             (if (local.get $is_vert)
-              (then
-                (if (i32.lt_s (local.get $my) (local.get $arrow))
-                  (then (local.set $part (i32.const 1))))
-                (if (i32.ge_s (local.get $my) (i32.sub (local.get $h) (local.get $arrow)))
-                  (then (local.set $part (i32.const 2)))))
-              (else
-                (if (i32.lt_s (local.get $mx) (local.get $arrow))
-                  (then (local.set $part (i32.const 3))))
-                (if (i32.ge_s (local.get $mx) (i32.sub (local.get $w) (local.get $arrow)))
-                  (then (local.set $part (i32.const 4))))))))
+              (then (local.set $base (i32.add (local.get $base) (i32.const 12)))))
+            (local.set $pos (i32.load (local.get $base)))
+            (local.set $smin (i32.load offset=4 (local.get $base)))
+            (local.set $smax (i32.load offset=8 (local.get $base)))))
+        (local.set $part (call $scrollbar_hit_part
+          (local.get $long_dim) (local.get $coord)
+          (local.get $pos) (local.get $smin) (local.get $smax)))
         (if (local.get $part)
           (then
             (global.set $sb_pressed_hwnd (local.get $hwnd))
             (global.set $sb_pressed_part (local.get $part))
+            (if (i32.eq (local.get $part) (i32.const 5))
+              (then
+                (global.set $capture_hwnd (local.get $hwnd))
+                (global.set $sb_drag_anchor_coord (local.get $coord))
+                (global.set $sb_drag_anchor_pos (local.get $pos))))
             (drop (call $wnd_send_message
               (local.get $hwnd) (i32.const 0x000F) (i32.const 0) (i32.const 0)))
             (call $invalidate_hwnd (local.get $hwnd))
             ;; Send WM_VSCROLL (0x115) / WM_HSCROLL (0x114) to parent.
-            ;; SB_LINEUP=0, SB_LINEDOWN=1, SB_LINELEFT=0, SB_LINERIGHT=1.
+            ;; SB_LINE*=0/1, SB_PAGE*=2/3. Thumb sends while dragging.
             (local.set $sb_code
-              (select (i32.const 0) (i32.const 1)
-                      (i32.or (i32.eq (local.get $part) (i32.const 1))
-                              (i32.eq (local.get $part) (i32.const 3)))))
-            (local.set $sb_msg (select (i32.const 0x115) (i32.const 0x114) (local.get $is_vert)))
-            (local.set $parent (call $wnd_get_parent (local.get $hwnd)))
-            (drop (call $wnd_send_message (local.get $parent) (local.get $sb_msg)
-                    (local.get $sb_code) (local.get $hwnd)))))
+              (if (result i32) (i32.eq (local.get $part) (i32.const 1))
+                (then (i32.const 0))
+                (else (if (result i32) (i32.eq (local.get $part) (i32.const 2))
+                  (then (i32.const 1))
+                  (else (if (result i32) (i32.eq (local.get $part) (i32.const 3))
+                    (then (i32.const 2))
+                    (else (if (result i32) (i32.eq (local.get $part) (i32.const 4))
+                      (then (i32.const 3))
+                      (else (i32.const 5))))))))))
+            (if (i32.ne (local.get $part) (i32.const 5))
+              (then
+                (local.set $sb_msg (select (i32.const 0x115) (i32.const 0x114) (local.get $is_vert)))
+                (local.set $parent (call $wnd_get_parent (local.get $hwnd)))
+                (drop (call $wnd_send_message (local.get $parent) (local.get $sb_msg)
+                        (local.get $sb_code) (local.get $hwnd)))))))
+        (return (i32.const 0))))
+
+    ;; WM_MOUSEMOVE — update SCROLL_TABLE and notify parent while dragging thumb.
+    (if (i32.eq (local.get $msg) (i32.const 0x0200))
+      (then
+        (if (i32.and (i32.eq (global.get $sb_pressed_hwnd) (local.get $hwnd))
+                     (i32.eq (global.get $sb_pressed_part) (i32.const 5)))
+          (then
+            (local.set $sz (call $ctrl_get_wh_packed (local.get $hwnd)))
+            (local.set $w (i32.and (local.get $sz) (i32.const 0xFFFF)))
+            (local.set $h (i32.shr_u (local.get $sz) (i32.const 16)))
+            (local.set $style (call $wnd_get_style (local.get $hwnd)))
+            (local.set $is_vert (i32.and (local.get $style) (i32.const 1)))
+            (local.set $long_dim (select (local.get $h) (local.get $w) (local.get $is_vert)))
+            (local.set $mx (i32.shr_s (i32.shl (local.get $lParam) (i32.const 16)) (i32.const 16)))
+            (local.set $my (i32.shr_s (local.get $lParam) (i32.const 16)))
+            (local.set $coord (select (local.get $my) (local.get $mx) (local.get $is_vert)))
+            (local.set $slot (call $wnd_table_find (local.get $hwnd)))
+            (if (i32.ge_s (local.get $slot) (i32.const 0))
+              (then
+                (local.set $base (i32.add (global.get $SCROLL_TABLE)
+                  (i32.mul (local.get $slot) (i32.const 24))))
+                (if (local.get $is_vert)
+                  (then (local.set $base (i32.add (local.get $base) (i32.const 12)))))
+                (local.set $smin (i32.load offset=4 (local.get $base)))
+                (local.set $smax (i32.load offset=8 (local.get $base)))
+                (local.set $new_pos (call $scrollbar_drag_pos
+                  (local.get $long_dim) (local.get $coord)
+                  (global.get $sb_drag_anchor_coord)
+                  (global.get $sb_drag_anchor_pos)
+                  (local.get $smin) (local.get $smax)))
+                (i32.store (local.get $base) (local.get $new_pos))
+                (call $invalidate_hwnd (local.get $hwnd))
+                (local.set $sb_msg (select (i32.const 0x115) (i32.const 0x114) (local.get $is_vert)))
+                (local.set $parent (call $wnd_get_parent (local.get $hwnd)))
+                (drop (call $wnd_send_message (local.get $parent) (local.get $sb_msg)
+                  (i32.or (i32.const 5) (i32.shl (i32.and (local.get $new_pos) (i32.const 0xFFFF)) (i32.const 16)))
+                  (local.get $hwnd)))))))
         (return (i32.const 0))))
 
     ;; WM_LBUTTONUP — clear pressed state, send SB_ENDSCROLL.
@@ -7072,13 +7836,28 @@
       (then
         (if (i32.eq (global.get $sb_pressed_hwnd) (local.get $hwnd))
           (then
-            (global.set $sb_pressed_hwnd (i32.const 0))
-            (global.set $sb_pressed_part (i32.const 0))
-            (call $invalidate_hwnd (local.get $hwnd))
             (local.set $style (call $wnd_get_style (local.get $hwnd)))
             (local.set $is_vert (i32.and (local.get $style) (i32.const 1)))
             (local.set $sb_msg (select (i32.const 0x115) (i32.const 0x114) (local.get $is_vert)))
             (local.set $parent (call $wnd_get_parent (local.get $hwnd)))
+            (if (i32.eq (global.get $sb_pressed_part) (i32.const 5))
+              (then
+                (local.set $slot (call $wnd_table_find (local.get $hwnd)))
+                (if (i32.ge_s (local.get $slot) (i32.const 0))
+                  (then
+                    (local.set $base (i32.add (global.get $SCROLL_TABLE)
+                      (i32.mul (local.get $slot) (i32.const 24))))
+                    (if (local.get $is_vert)
+                      (then (local.set $base (i32.add (local.get $base) (i32.const 12)))))
+                    (local.set $pos (i32.load (local.get $base)))
+                    (drop (call $wnd_send_message (local.get $parent) (local.get $sb_msg)
+                      (i32.or (i32.const 4) (i32.shl (i32.and (local.get $pos) (i32.const 0xFFFF)) (i32.const 16)))
+                      (local.get $hwnd)))))))
+            (global.set $sb_pressed_hwnd (i32.const 0))
+            (global.set $sb_pressed_part (i32.const 0))
+            (if (i32.eq (global.get $capture_hwnd) (local.get $hwnd))
+              (then (global.set $capture_hwnd (i32.const 0))))
+            (call $invalidate_hwnd (local.get $hwnd))
             (drop (call $wnd_send_message (local.get $parent) (local.get $sb_msg)
                     (i32.const 8) (local.get $hwnd))))) ;; SB_ENDSCROLL
         (return (i32.const 0))))
@@ -7097,9 +7876,7 @@
         ;; Arrow button size: 16px (Win98 SM_CXVSCROLL). Skip arrows if the
         ;; scrollbar's long axis is too short to fit two arrows + any thumb.
         (local.set $long_dim (select (local.get $h) (local.get $w) (local.get $is_vert)))
-        (local.set $arrow (i32.const 16))
-        (if (i32.lt_s (local.get $long_dim) (i32.const 36))
-          (then (local.set $arrow (i32.const 0))))
+        (local.set $arrow (call $scrollbar_arrow_size (local.get $long_dim)))
         ;; This window's pressed flag = 1 if we own the press.
         (local.set $is_pressed
           (i32.eq (global.get $sb_pressed_hwnd) (local.get $hwnd)))
@@ -7135,13 +7912,17 @@
                   (i32.const 0) (i32.const 0) (local.get $arrow) (local.get $h)
                   (i32.const 2) ;; left
                   (i32.and (local.get $is_pressed)
-                           (i32.eq (global.get $sb_pressed_part) (i32.const 3))))
+                           (i32.or
+                             (i32.eq (global.get $sb_pressed_part) (i32.const 1))
+                             (i32.eq (global.get $sb_pressed_part) (i32.const 3)))))
                 (call $draw_sb_arrow (local.get $hdc)
                   (i32.sub (local.get $w) (local.get $arrow)) (i32.const 0)
                   (local.get $arrow) (local.get $h)
                   (i32.const 3) ;; right
                   (i32.and (local.get $is_pressed)
-                           (i32.eq (global.get $sb_pressed_part) (i32.const 4))))))))
+                           (i32.or
+                             (i32.eq (global.get $sb_pressed_part) (i32.const 2))
+                             (i32.eq (global.get $sb_pressed_part) (i32.const 4)))))))))
 
         ;; Read scroll state
         (local.set $slot (call $wnd_table_find (local.get $hwnd)))
@@ -7158,24 +7939,9 @@
             (local.set $range (i32.sub (local.get $smax) (local.get $smin)))
             (if (i32.gt_s (local.get $range) (i32.const 0))
               (then
-                ;; Track lives between the two arrow buttons (or +/-2px sunken
-                ;; inset when arrows aren't drawn).
-                (local.set $track_len
-                  (i32.sub (local.get $long_dim)
-                    (select (i32.mul (local.get $arrow) (i32.const 2))
-                            (i32.const 4)
-                            (local.get $arrow))))
-                (local.set $thumb_size (i32.div_u (local.get $track_len) (i32.add (local.get $range) (i32.const 1))))
-                (if (i32.lt_u (local.get $thumb_size) (i32.const 16))
-                  (then (local.set $thumb_size (i32.const 16))))
-                ;; Thumb position (origin = arrow_size, or 2 if no arrows)
-                (local.set $thumb_pos
-                  (i32.add (select (local.get $arrow) (i32.const 2) (local.get $arrow))
-                    (i32.div_u
-                      (i32.mul
-                        (i32.sub (local.get $pos) (local.get $smin))
-                        (i32.sub (local.get $track_len) (local.get $thumb_size)))
-                      (local.get $range))))
+                (local.set $thumb_size (call $scrollbar_thumb_size (local.get $long_dim) (local.get $range)))
+                (local.set $thumb_pos (call $scrollbar_thumb_pos
+                  (local.get $long_dim) (local.get $pos) (local.get $smin) (local.get $smax)))
                 ;; Draw thumb
                 (if (local.get $is_vert)
                   (then

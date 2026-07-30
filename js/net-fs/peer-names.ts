@@ -6,8 +6,13 @@
 //
 // On a collision, the second-and-later peers get a "·<short-pubkey>"
 // suffix so their paths remain unique and stable per session.
+//
+// When file sharing is on, the local machine is included in the listing
+// (self first) so /Network mirrors classic Network Neighborhood — peers
+// see you, and you see yourself. Collision suffixes still apply if a
+// remote peer shares your hostname.
 
-interface Peer {
+export interface Peer {
   hostname: string;
   pubkey: string;
 }
@@ -23,12 +28,20 @@ export function uniqueFolderName(self: Peer, others: Peer[]) {
   return short ? `${self.hostname}·${short}` : self.hostname;
 }
 
-// Build a {folderName → pubkey} map from a roster, applying collision
+// Merge self + remote roster for /Network listing. Self is first when
+// present; a duplicate pubkey (shouldn't happen — Trystero doesn't echo
+// our hello) is dropped from the remote side.
+export function listingPeers(roster: Peer[], self: Peer | null): Peer[] {
+  if (!self) return [...roster];
+  return [self, ...roster.filter((p) => p.pubkey !== self.pubkey)];
+}
+
+// Build a {folderName → peer} map from a roster, applying collision
 // suffixes in stable pubkey order so the assignment is deterministic.
 export function buildNameIndex(roster: Peer[]) {
   const peers = [...roster].sort((a, b) => (a.pubkey || "").localeCompare(b.pubkey || ""));
-  const placed = [];
-  const byName = new Map();
+  const placed: Peer[] = [];
+  const byName = new Map<string, Peer>();
   for (const p of peers) {
     const name = uniqueFolderName(p, placed);
     placed.push(p);

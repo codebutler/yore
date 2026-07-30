@@ -10,6 +10,7 @@
 
 import { stat, mkdir, write, moveToTrash } from "../../vfs/index.ts";
 import type { WineDemo } from "./catalog.ts";
+import { DEMO_COMPANION_REMOTES } from "./companions.ts";
 
 // The upstream demo site sends neither CORS nor CORP headers, so the page
 // (COEP require-corp) can't fetch it directly — the pc preview Worker proxies
@@ -64,6 +65,12 @@ export function planFiles(demo: WineDemo): DemoFilePlan[] {
       });
     }
   }
+  for (const remote of DEMO_COMPANION_REMOTES[demo.id] ?? []) {
+    const rel = basename(remote);
+    if (!plans.some((p) => p.rel.toLowerCase() === rel.toLowerCase())) {
+      plans.push({ remote, rel });
+    }
+  }
   return plans;
 }
 
@@ -92,11 +99,18 @@ export interface InstallProgress {
 // Download every file of `demo` into its folder (skipping ones already
 // present). Throws when a required-files demo loses a data file; a plain
 // demo tolerates stragglers (mirrors upstream loadFiles semantics).
+function installBase(demo: WineDemo): string {
+  // Local/vendored demos (catalog-local.ts) ship beside the app — fetch
+  // same-origin instead of through the wine-assembly CORP proxy.
+  if (demo.localBase) return demo.localBase;
+  return demoBaseUrl();
+}
+
 export async function installDemo(
   demo: WineDemo,
   onProgress?: (p: InstallProgress) => void,
 ): Promise<void> {
-  const base = demoBaseUrl();
+  const base = installBase(demo);
   const dir = demoDir(demo);
   const plans = planFiles(demo);
   const dirs = new Set<string>([dir]);

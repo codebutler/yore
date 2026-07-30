@@ -484,7 +484,7 @@
           "path": "js/keyboard.ts",
           "title": "keyboard",
           "blurb": "Global keyboard event broker.",
-          "exports": ["pushHandler", "isTextInput"]
+          "exports": ["pushHandler", "isTextInput", "isTextInput", "isTextInput", "isTextInput"]
         },
         {
           "path": "js/magic.ts",
@@ -710,7 +710,7 @@
           "path": "js/undo-history.ts",
           "title": "undo-history",
           "blurb": "Reusable snapshot-based undo/redo history for the document apps (Page, Sheet, Slide, Text, Paint).",
-          "exports": ["createHistory", "historyKeydown"]
+          "exports": ["createHistory", "historyKeydown", "historyKeydown", "historyKeydown"]
         },
         {
           "path": "js/url-schemes.ts",
@@ -793,6 +793,7 @@
             "WIN_HOST_CLASS",
             "frameOf",
             "isHosted",
+            "formatZIndex",
             "readFrame",
             "readFramePx",
             "readFrameComputedPx",
@@ -1219,7 +1220,7 @@
           "path": "js/window-manager/window-el.ts",
           "title": "window-el",
           "blurb": "the shared \"is this a window\" selector.",
-          "exports": ["WINDOW_SEL", "closestWindow", "isWindowEl"]
+          "exports": ["WINDOW_SEL", "closestWindow", "isWindowEl", "isWindowMinimized"]
         }
       ]
     },
@@ -1489,6 +1490,7 @@
             "noteActivity",
             "setRoomList",
             "broadcastPresence",
+            "isPresenceRunning",
             "start",
             "stop",
             "announceGoodbye"
@@ -1507,6 +1509,20 @@
             "encryptWithKey",
             "decryptWithKey",
             "newMsgId"
+          ]
+        },
+        {
+          "path": "js/buzz/service.ts",
+          "title": "service",
+          "blurb": "headless Buzz lobby lifecycle shared by the windowed app and the IRC/OSCAR guest proxy.",
+          "exports": [
+            "isBuzzServiceUp",
+            "buzzServiceRefCount",
+            "resolvePeer",
+            "listOnlineRoster",
+            "ensureBuzzService",
+            "releaseBuzzService",
+            "resetBuzzServiceForTests"
           ]
         },
         {
@@ -1815,13 +1831,13 @@
         {
           "path": "js/lib/toy-shell.ts",
           "title": "toy-shell",
-          "blurb": "Shared scaffolding for the 7 toy games (Snake, Arkanoid, Chomp, Invaders, Mines, Turing, Walls).",
+          "blurb": "Shared scaffolding for the 8 toy games (Snake, Arkanoid, Chomp, Invaders, Mines, Turing, Tetris, Asteroids, Walls).",
           "exports": ["buildToyShell", "makeWallpaperHost", "makeWindowedHost"]
         },
         {
           "path": "js/lib/toy-shell-types.ts",
           "title": "toy-shell-types",
-          "blurb": "Type-only declarations for the toy-shell frame (js/lib/toy-shell.js) and the shared shape of each toy game's `./game.…",
+          "blurb": "Type-only declarations for the toy-shell frame (js/lib/toy-shell.ts) and the shared shape of each toy game's `./game.…",
           "exports": []
         }
       ]
@@ -2114,6 +2130,7 @@
             "start",
             "stop",
             "evictForPubkey",
+            "resolvePeer",
             "list",
             "stat",
             "read",
@@ -2178,7 +2195,7 @@
           "path": "js/net-fs/peer-names.ts",
           "title": "peer-names",
           "blurb": "Display-name resolution for the /Network folder.",
-          "exports": ["uniqueFolderName", "buildNameIndex"]
+          "exports": ["uniqueFolderName", "listingPeers", "buildNameIndex"]
         },
         {
           "path": "js/net-fs/protocol.ts",
@@ -2218,13 +2235,19 @@
             "CB6_PREFIX_BYTES",
             "IDENTITY_NET_FS",
             "IDENTITY_NET_FS_CODE",
+            "IDENTITY_BUZZ",
+            "IDENTITY_BUZZ_CODE",
+            "pubkeyHexLen",
             "pubkeyToBytes",
             "normalizePubkeyHex",
+            "normalizeIdentityPubkey",
             "isCb6Address",
             "toIpv6",
             "fromIpv6",
             "matches",
-            "pubkeyFromDnsLabel"
+            "pubkeyFromDnsLabel",
+            "pubkeyFromSplitDnsRest",
+            "splitPubkeyDnsLabels"
           ]
         },
         {
@@ -2245,7 +2268,7 @@
           "path": "js/vnet/host-socket.ts",
           "title": "host-socket",
           "blurb": "the shared \"pc host-socket\" seam for app runtimes (Wine's winsock, Executor's MacTCP .ipp, the terminal's curl, any p…",
-          "exports": ["classifyDest", "adaptByteStream"]
+          "exports": ["isLoopbackHost", "classifyDest", "adaptByteStream"]
         },
         {
           "path": "js/vnet/index.ts",
@@ -2265,7 +2288,8 @@
             "ping",
             "hostResolve",
             "hostAddress",
-            "hostConnect"
+            "hostConnect",
+            "hostUdpConnect"
           ]
         },
         {
@@ -2274,10 +2298,12 @@
           "blurb": "host services on the virtual LAN (js/vnet).",
           "exports": [
             "registerService",
+            "setServiceHandler",
             "attachAll",
             "detachAll",
             "connSurface",
             "listServices",
+            "connectLocalService",
             "unregisterService",
             "resetServicesForTests"
           ]
@@ -2341,6 +2367,68 @@
           "title": "audio-bridge",
           "blurb": "plays the emulator's streamed PCM on the main thread.",
           "exports": ["createAudioBridge"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-cd-mailbox.ts",
+          "title": "basilisk-cd-mailbox",
+          "blurb": "SAB command channel for insertCd/ejectCd.",
+          "exports": ["CD_MAX_BYTES", "CD_CTRL", "CD_CTRL_I32_LEN", "CD_CTRL_BYTES", "CD_OP"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-clipboard.ts",
+          "title": "basilisk-clipboard",
+          "blurb": "SAB mirror for host→guest GetScrap.",
+          "exports": ["CLIPBOARD_BUFFER_SIZE", "writeClipboardBuffer", "readClipboardText"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-ether-ring.ts",
+          "title": "basilisk-ether-ring",
+          "blurb": "SAB frame ring for Basilisk II host→guest RX.",
+          "exports": [
+            "ETHER_MAX_FRAME",
+            "ETHER_SLOT_BYTES",
+            "ETHER_SLOTS",
+            "ETHER_HEADER_I32",
+            "ETHER_RING_BYTES",
+            "createEtherRingWriter",
+            "createEtherRingReader"
+          ]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-extfs-seed.ts",
+          "title": "basilisk-extfs-seed",
+          "blurb": "flatten a host folder into ExtFS seed entries.",
+          "exports": ["collectExtfsSeed"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-host.ts",
+          "title": "basilisk-host",
+          "blurb": "main-thread side of the Basilisk II harness.",
+          "exports": ["startBasiliskEngine"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-prefs.ts",
+          "title": "basilisk-prefs",
+          "blurb": "generate a Basilisk II prefs file for worker boot.",
+          "exports": ["buildBasiliskPrefs"]
+        },
+        {
+          "path": "js/wasm-worker/basilisk-protocol.ts",
+          "title": "basilisk-protocol",
+          "blurb": "SharedArrayBuffer layout for the Basilisk II (Infinite Mac) workerApi.",
+          "exports": [
+            "INPUT",
+            "CONTROL_I32_LEN",
+            "LOCK",
+            "DISK_BLOCK_SIZE",
+            "framebufferByteLength",
+            "dirtyBitmapByteLength",
+            "resetInputBuffer",
+            "tryAcquireEmulLock",
+            "releaseEmulLock",
+            "tryAcquireUiLock",
+            "releaseUiLock"
+          ]
         },
         {
           "path": "js/wasm-worker/keymap.ts",
@@ -2562,6 +2650,146 @@
             "isSubscribed",
             "subscribe",
             "unsubscribe"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/buzz/proxy",
+      "label": "js/buzz/proxy",
+      "modules": [
+        {
+          "path": "js/buzz/proxy/chat-bridge.ts",
+          "title": "chat-bridge",
+          "blurb": "minimal Buzz room join/send/recv for the guest proxy.",
+          "exports": [
+            "acquireBridge",
+            "sendImToPubkey",
+            "joinBridgeRoom",
+            "leaveBridgeRoom",
+            "sendBridgeChat",
+            "listBridgeRooms"
+          ]
+        },
+        {
+          "path": "js/buzz/proxy/index.ts",
+          "title": "index",
+          "blurb": "Buzz cb6/gateway proxy plugin (IRC + OSCAR).",
+          "exports": [
+            "IRC_PORT",
+            "OSCAR_PORT",
+            "OSCAR_COMPANION_PORTS",
+            "handleConnection",
+            "ensureGatewayBuzzListen",
+            "listDnsNames"
+          ]
+        },
+        {
+          "path": "js/buzz/proxy/nicks.ts",
+          "title": "nicks",
+          "blurb": "map Buzz roster screen names ↔ IRC/OSCAR nicks.",
+          "exports": [
+            "sanitizeNick",
+            "pubkeySuffix",
+            "buildNickMap",
+            "resolveNick",
+            "channelForSlug",
+            "slugFromChannel"
+          ]
+        },
+        {
+          "path": "js/buzz/proxy/oscar-hosts.ts",
+          "title": "oscar-hosts",
+          "blurb": "classic AIM hostnames that must resolve to the vnet gateway (never wan0).",
+          "exports": ["OSCAR_HIJACK_HOSTS", "isOscarHijackName"]
+        }
+      ]
+    },
+    {
+      "id": "js/buzz/proxy/irc",
+      "label": "js/buzz/proxy/irc",
+      "modules": [
+        {
+          "path": "js/buzz/proxy/irc/framing.ts",
+          "title": "framing",
+          "blurb": "IRC line codec over byte streams.",
+          "exports": ["parseIrcLine", "formatIrcLine", "encodeIrcLine", "createLineBuffer"]
+        },
+        {
+          "path": "js/buzz/proxy/irc/session.ts",
+          "title": "session",
+          "blurb": "IRC server facade over the Buzz chat bridge.",
+          "exports": ["handleIrcConnection"]
+        }
+      ]
+    },
+    {
+      "id": "js/buzz/proxy/oscar",
+      "label": "js/buzz/proxy/oscar",
+      "modules": [
+        {
+          "path": "js/buzz/proxy/oscar/auth-store.ts",
+          "title": "auth-store",
+          "blurb": "in-memory OSCAR auth cookies (auth → BOS handoff).",
+          "exports": ["mintCookie", "takeCookie", "resetCookiesForTests"]
+        },
+        {
+          "path": "js/buzz/proxy/oscar/flap.ts",
+          "title": "flap",
+          "blurb": "OSCAR FLAP framing.",
+          "exports": [
+            "FLAP_MARKER",
+            "FLAP_CH_NEW",
+            "FLAP_CH_SNAC",
+            "FLAP_CH_ERROR",
+            "FLAP_CH_CLOSE",
+            "FLAP_CH_KEEPALIVE",
+            "encodeFlap",
+            "createFlapParser"
+          ]
+        },
+        {
+          "path": "js/buzz/proxy/oscar/session.ts",
+          "title": "session",
+          "blurb": "OSCAR auth + BOS facade for classic AIM 4.x/5.x.",
+          "exports": ["handleOscarConnection"]
+        },
+        {
+          "path": "js/buzz/proxy/oscar/snac.ts",
+          "title": "snac",
+          "blurb": "OSCAR SNAC header helpers.",
+          "exports": [
+            "encodeSnac",
+            "decodeSnac",
+            "FG_OSERVICE",
+            "FG_LOCATE",
+            "FG_BUDDY",
+            "FG_ICBM",
+            "FG_INVITE",
+            "FG_ADMIN",
+            "FG_POPUP",
+            "FG_PRIVACY",
+            "FG_USER_LOOKUP",
+            "FG_STATS",
+            "FG_TRANSLATE",
+            "FG_CHAT_NAV",
+            "FG_CHAT",
+            "FG_BUCP"
+          ]
+        },
+        {
+          "path": "js/buzz/proxy/oscar/tlv.ts",
+          "title": "tlv",
+          "blurb": "OSCAR TLV encode/decode.",
+          "exports": [
+            "encodeTlv",
+            "encodeTlvs",
+            "decodeTlvs",
+            "tlvString",
+            "findTlv",
+            "u16be",
+            "u32be",
+            "concatBytes"
           ]
         }
       ]
@@ -3215,8 +3443,10 @@
             "TELNET_PORT",
             "telnetGreeting",
             "createTelnetParser",
+            "TELNET_BANNER_HOLD_MS",
             "wrapTelnetSurface",
-            "escapeIac"
+            "escapeIac",
+            "toNvtNewlines"
           ]
         },
         {
@@ -3631,6 +3861,8 @@
           "exports": [
             "PUTER_API_ORIGIN",
             "resolvePuter",
+            "CUSTOM_PROVIDER_ID",
+            "validateWispUrl",
             "WAN_PROVIDERS",
             "DEFAULT_PROVIDER_ID",
             "getProvider",

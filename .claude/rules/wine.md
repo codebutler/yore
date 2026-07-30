@@ -1,0 +1,139 @@
+# Wine Assembly — the fork, and NO app-specific hacks
+
+`vendor/wine-assembly/` is an x86 + Win32 interpreter written in WAT. pc runs
+real Win32 PE executables on it (`js/apps/wine/`). Two rules dominate everything
+else in this area, and both were learned the expensive way (PR #802):
+
+1. **The `codebutler/wine-assembly` fork is the source of record. Generic fixes
+   go UP to the fork.**
+2. **No app-specific hacks in the emulator. Ever.** An emulator implements
+   Win32; it must never know which program is running.
+
+## The fork
+
+- **Source of record: https://github.com/codebutler/wine-assembly** (Eric's
+  fork). `vendor/wine-assembly/fetch.sh` clones it.
+- **NEVER contact the original upstream repo or author, in any way.** Not the
+  repo, not issues, not PRs, not the `wine-assembly.berrry.app` demo host (which
+  `fetch.sh` used to curl). Don't "report it upstream" — fix it in the fork.
+- **Push generic fixes directly to the fork's `main`. Do NOT open PRs on the
+  fork.** Commit, verify (below), push.
+- **The fork is where a generic emulator fix belongs — not `patches/`.** pc's
+  `patches/` is only for genuinely pc-specific integration. Today that is
+  exactly one patch: `winsock.patch` (the `sock_*` / `sock_api` bridge and the
+  `ws2_32` surface, which route into pc's SharedArrayBuffer → Wisp JS, so they
+  cannot live in a standalone emulator). If you're about to add a patch, ask
+  whether a standalone build of the emulator would want it. If yes → fork.
+- **Order matters: fork-first.** Land the fix upstream in the fork, then
+  re-vendor. Re-vendoring first and re-porting fixes as pc patches is backwards
+  (it strands generic work in pc and invites regressions).
+- Local dev loop for the fork: `bash tools/build.sh` (concatenates `src/*.wat`,
+  compiles), `node test/run.js --exe=<exe> [--png=out.png]`, `npm run test:smoke`.
+  Rich tracing already exists — `--trace-api`, `--trace-gdi`, `--trace-dc`,
+  `--trace-host=`, `--count=`, `--break-api=` — **use it before adding any
+  `console.log`**.
+
+## NO app-specific hacks — the hard rule
+
+The emulator's job is to implement x86 + Win32 semantics correctly. It must
+behave identically no matter which program is loaded. **Banned outright**, in
+both `vendor/wine-assembly/` and pc's `js/apps/wine/`:
+
+- Matching on a window title, class name, or module/exe name to change behavior
+  (`/Comic Chat/i.test(win.title)`, `if (exe === "putty.exe")`, …).
+- Driving an app's UI for it: synthesizing clicks on its buttons, pressing its
+  menu items, seeding rows into its list controls, filling its dialogs.
+- Repositioning or resizing an app's own child windows/panes on a timer to
+  "fix" its layout.
+- Injecting synthetic protocol traffic so an app appears to work (fake IRC
+  JOIN/353, fake responses).
+- Per-app parks/soft-holds/retry loops keyed to one program's control flow.
+- Patching an app's bytes (PE patches) to dodge an emulator bug.
+
+**Naming vs detecting.** It is fine — encouraged — to *name the app that exposed
+a gap* in a comment: "PuTTY's terminal paints with `ETO_OPAQUE`, which we
+ignored". That's provenance. It is never fine for code to *detect* that app at
+runtime and branch. Comments may say "PuTTY"; `if` statements may not.
+
+**What to do instead:** find the Win32 behavior we get wrong and implement it
+generically (`ExtTextOut` must honor `ETO_OPAQUE`; `SetWindowLong` positive
+indices must not alias `GWL_USERDATA`; a `ListView` must store items). If you
+can't, **leave the app broken and say so plainly.** A half-working app with
+honest gaps beats a demo propped up by puppeteering — the puppeteering rots,
+hides the real bug, and fights the guest's own correct behavior.
+
+**Worked example (the one that motivated this file).** Comic Chat was made to
+"work" by ~161 lines inside `host.js`: pressing its "Go To" button, seeding
+`ComicGuest` into its member list, repositioning its panes on repaint timers,
+injecting cooked SAY lines, and a soft-hold that hand-drove its message pump.
+One of those "fixes" reserved a hard-coded 40px header above the member list —
+reserving space for a sibling window that did not exist, and force-fitting the
+list into the wrong parent, i.e. actively fighting the guest's correct MFC
+layout. It was all deleted. If a feature can only be demoed this way, it isn't
+done.
+
+## Where the boundary is
+
+- **Emulator (`vendor/wine-assembly/`, the fork):** x86 execution, Win32/GDI/
+  comctl32 semantics, the WAT-native controls, the renderer's window model.
+  Knows nothing about pc.
+- **pc's app layer (`js/apps/wine/`):** the pc window, canvas transfer/
+  compositing, input, lifecycle, VFS/registry/clipboard/socket bridges.
+  Knows nothing about which guest program is running.
+
+## Verification — LOOK at the app, against a reference
+
+Type-clean and "a window painted" prove nothing. A partial render is the trap:
+pc's PuTTY looked plausible (labels, edits, a listbox) while missing its tree,
+every radio and every button.
+
+1. **Get a reference render from a known-good rev** before judging a change —
+   `git worktree add /tmp/pc-ref origin/main`, serve it on a second port
+   (`python3 dev-server.py 8001`), render the same app, and compare
+   side-by-side. "Looks reasonable" is not a baseline.
+2. **The fork's own runner is the fastest oracle for "engine or pc?"**
+   `node test/run.js --exe=test/binaries/<app>.exe --png=out.png` (needs
+   `npm i pngjs --no-save`). **If the fork renders the app correctly and pc does
+   not, the bug is pc-side integration — stop editing the emulator.** That one
+   command replaced hours of wrong patch archaeology.
+3. **Read the PNG.** Enumerate what the app *should* show and check each item.
+4. `--trace-api=CreateWindowExA` tells you whether a missing control was never
+   created vs created-but-not-painted. Those have completely different causes.
+
+## Known pc-side seam: child surfaces must be composited
+
+The renderer gives **Button (incl. radios and group-box frames), TreeView and
+ListView** their *own* per-control canvases (`_usesOwnWindowSurface` in
+`lib/renderer.js`) so a parent repaint can't erase them, then blits them from
+`_repaintOnce` via `_compositeChildSurfaces(parent, transform)`.
+
+pc **replaces `_repaintOnce` wholesale** with its managed compositor (`compose()`
+in `js/apps/wine/worker/guest-main.ts`), because pc fans each guest top-level out
+to its own pc window canvas. So `compose()` must call `_compositeChildSurfaces`
+itself, with a guest-screen → view transform. It once didn't, and exactly those
+control classes vanished from every dialog while `STATIC`/`EDIT`/`LISTBOX`
+rendered fine.
+
+**If a whole class of control goes missing after a re-vendor, check this seam
+first.** More generally: when pc replaces a vendored entry point, re-check what
+that entry point did on the *new* version — the contract can grow.
+
+## Re-vendoring
+
+`bash vendor/wine-assembly/fetch.sh` clones the fork, copies `host.js` + the
+`lib/` subset + the `src/*.wat` in `compile-wat.js`'s `WAT_FILES`, then reapplies
+`patches/*.patch`. Afterwards:
+
+- Bump the provenance block in `SOURCE.md` (version + date + what moved).
+- Run the wine e2e (`scripts/e2e/wine-ws2-surface.mjs`) **and** eyeball PuTTY
+  against a reference render. `wine-ws2` is the only CI-gated wine test, so a
+  green CI does not mean the UI still renders.
+- `patches/pending-v167/` holds fixes not yet re-established on the current
+  vendored version (Notepad's Edit-menu enable, a paint-yield band-aid). They
+  are parked out of the `patches/*.patch` glob deliberately; don't assume the
+  new version needs them — test first.
+
+**Do not triage patches by grepping the new tree for marker strings.** That
+method reported "already upstream" twice while being wrong — it missed ~18
+`ws2_32` APIs, then a batch of Win32 fixes — and each miss cost a debugging
+cycle. Grep the *behaviour*, or just run the app.

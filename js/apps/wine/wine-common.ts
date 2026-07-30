@@ -48,9 +48,18 @@ export interface WineCallbacks {
   /** The first guest window appeared and adopted the primary window — index.ts
    *  closes the progress dialog and reveals this (until-now hidden) window. */
   onAdopted: () => void;
+  /** Boot failed before a usable guest window — close progress, tear down the
+   *  runner window, and surface `message` (alert). Optional for older callers. */
+  onFailed?: (message: string) => void;
   setTitle: (title: string) => void;
   /** The primary cb-window element (set by index.ts right after mount). */
   getPrimaryWin: () => unknown;
+}
+
+/** Sanitize a launch key into an ASCII token safe for the window `group`
+ *  attribute (taskbar/CSS selectors). Same shape as Executor's instanceToken. */
+export function wineInstanceToken(key: string): string {
+  return key.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "x";
 }
 
 export const VENDOR_BASE = "vendor/wine-assembly/";
@@ -315,6 +324,28 @@ export function cleanErrorLine(line: string): string {
   return base || "The program crashed at startup.";
 }
 
+/** The guest called a Win32 entry point the interpreter doesn't implement: the
+ *  vendored runtime dumps registers + a stack trace to the console and then
+ *  traps (`unreachable`), which kills the guest outright. With devtools closed —
+ *  i.e. for every real user — that is indistinguishable from a hang, and gives no
+ *  hint that the cause is a MISSING FEATURE rather than a broken program. So the
+ *  shell shows this sentence in a real dialog (issue #797), which also makes the
+ *  whole bug class self-reporting: every user who hits one can name the API.
+ *
+ *  `api` is the import name the runtime read, or empty/"(null/ordinal)" for an
+ *  import that came in by ordinal (no name in the PE at all). */
+export function unimplementedApiMessage(exeName: string, api: string): string {
+  const name = (api || "").trim();
+  const named = name && name !== "(null/ordinal)" && !name.startsWith("(ordinal");
+  const what = named
+    ? `a Windows function pc’s Wine doesn’t implement yet:\n\n${name}`
+    : `a Windows function pc’s Wine doesn’t implement yet — imported by ordinal, so the program doesn’t name it${name ? ` (${name})` : ""}.`;
+  return (
+    `${exeName} stopped: it called ${what}\n\n` +
+    `Please report it at github.com/codebutler/pc/issues — the browser console has the full register dump.`
+  );
+}
+
 // ── Exe / guest-VFS loading (port of host.js loadExe minus its fetch) ──────
 
 /** Load the exe bytes into the interpreter (bytes come from pc's VFS). */
@@ -443,6 +474,57 @@ export async function resolveDllSet(opts: {
     }
   }
   return resolved;
+}
+
+/** Basename of a guest-relative sibling path (lowercase). */
+function siblingBase(relPath: string): string {
+  const p = relPath.replace(/\\/g, "/");
+  return p.slice(p.lastIndexOf("/") + 1).toLowerCase();
+}
+
+/**
+ * Append bundled VC6/MFC runtime DLLs that the exe (and sibling PE/DLL
+ * files) import but don't already ship. Used by the BoxedWine zip-on-the-fly
+ * path — Assembly resolves the same set inside the worker via resolveDllSet.
+ */
+export async function augmentSiblingsWithRuntimeDlls(opts: {
+  exeBytes: Uint8Array;
+  siblings: Array<{ relPath: string; bytes: Uint8Array }>;
+  /** Extra basenames to force-resolve (catalog `dlls`). */
+  extraDlls?: string[];
+  detect: (bytes: Uint8Array) => string[];
+  runtimeDllBase: string;
+}): Promise<Array<{ relPath: string; bytes: Uint8Array }>> {
+  const byBase = new Map<string, Uint8Array>();
+  for (const s of opts.siblings) byBase.set(siblingBase(s.relPath), s.bytes);
+  const wanted = new Set((opts.extraDlls ?? []).map((n) => n.toLowerCase()));
+  try {
+    for (const n of opts.detect(opts.exeBytes) || []) wanted.add(n.toLowerCase());
+  } catch {
+    /* best-effort */
+  }
+  for (const s of opts.siblings) {
+    if (!/\.(exe|dll|scr)$/i.test(s.relPath)) continue;
+    try {
+      for (const n of opts.detect(s.bytes) || []) wanted.add(n.toLowerCase());
+    } catch {
+      /* best-effort */
+    }
+  }
+  const resolved = await resolveDllSet({
+    wanted,
+    byBase,
+    detect: opts.detect,
+    runtimeDllBase: opts.runtimeDllBase,
+  });
+  const out = opts.siblings.slice();
+  const seen = new Set(out.map((s) => siblingBase(s.relPath)));
+  for (const [name, bytes] of resolved) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    out.push({ relPath: name, bytes });
+  }
+  return out;
 }
 
 /** Order a resolved DLL set so every dependency precedes its dependents (mfc42

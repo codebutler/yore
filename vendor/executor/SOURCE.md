@@ -13,8 +13,9 @@ so the desktop boots from nothing.
   binary GPL-terms in practice, same as vendor/doom).
 - Pinned revision: `27bc5d88d448732e10bd3b988cf71aa329e5571b` (master,
   2026-07) + the submodule SHAs recorded by that revision.
-- Built 2026-07-18 with emscripten 6.0.3, boost 1.86.0, SDL2 port 2.32.10
-  (rebuilt for the Scrap ↔ pc-clipboard bridge, issue #659; unchanged toolchain).
+- Built 2026-07-25 with emscripten 3.1.74, boost 1.86.0, SDL2 port 2.32.10
+  (rebuilt for always-color `GetNewDialog` + menubar clip fix; prior Scrap
+  bridge rebuild was 2026-07-18).
 - **This is upstream's first wasm build as far as we know** — no wasm/
   emscripten support exists upstream; everything wasm-specific is in
   `patches/` + the build pipeline here.
@@ -29,7 +30,11 @@ so the desktop boots from nothing.
 | `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) — required because MODULARIZE hides `specialHTMLTargets` from the app (same approach as `vendor/doom/patch-offthread-glue.mjs`) |
 | `patches/*.patch` | our wasm port, applied on top of the pinned SHAs (below) |
 | `pc_vfs/mactcp_bridge.cpp` | the MacTCP `.IPP` networking veneer (#711); copied into `src/wind/` + registered by `pc_vfs/integrate.py` (see below). (The `/mac` FILE bridge that used to live beside it is retired — `/mac`/`/ext` are VFSFS mounts made by the worker host now; see "The `/mac` live sync-VFS volumes" below) |
-| `apps/TeachText.bin` | Apple's System 6 TeachText 1.2 (APPL/ttxt) in MacBinary form — the default Mac app the Executor hub seeds into `/Home/Library/Mac` next to the Browser. Extracted from `vendor/minivmac/System-6.0.8.dsk` (already vendored): strip the 84-byte DiskCopy 4.2 header (`dd bs=1 skip=84`), `hmount` the HFS image, `hcopy -m ":TeachText"` (hfsutils). Same Apple system-software provenance as the disk image itself |
+| `apps/TeachText.bin` | Apple's System 6 TeachText 1.2 (APPL/ttxt) in MacBinary form — a default Mac app the Executor hub seeds into `/Home/Library/Mac` next to the Browser. Extracted from `vendor/minivmac/System-6.0.8.dsk` (already vendored): strip the 84-byte DiskCopy 4.2 header (`dd bs=1 skip=84`), `hmount` the HFS image, `hcopy -m ":TeachText"` (hfsutils). Same Apple system-software provenance as the disk image itself |
+| `apps/Flynn.bin` | [Flynn](https://github.com/ecliptik/flynn) v1.10.2 (APPL/FLYN) — a Telnet/Finger client for classic 68k Macs, the showcase app for the MacTCP `.IPP` veneer (#711). ISC — see `apps/Flynn.LICENSE`. Extracted from the upstream release disk (`Flynn-1.10.2.dsk`): `hmount` + `hcopy -m ":Flynn"` (hfsutils). Re-extract from a newer release the same way; bump the seed only when the binary changes |
+| `apps/MacPaint.bin` | MacPaint 1.3 (APPL/MPNT) — Bill Atkinson's bitmap editor. Apple donated the source to the Computer History Museum for non-commercial use; this binary is the [Gryphel Project](https://www.gryphel.com/c/sw/general/macpaint/) rebuild (`macpaint-1.3-gry2.zip`, md5 `e1d1ffde44cbc14f86d9034429befb55`). Non-commercial — see `apps/MacPaint.LICENSE`. Extracted from the Gryphel HFS disk: `hmount` + `hcopy -m ":MacPaint"` (hfsutils) |
+| `apps/Geomys.bin` | [Geomys](https://github.com/ecliptik/geomys) v1.2.1 (APPL/GEOM) — a Gopher browser for classic 68k Macs (MacTCP, Gopher+, themes). ISC — see `apps/Geomys.LICENSE`. Extracted from the upstream release disk (`Geomys-1.2.1.dsk`): `hmount` + `hcopy -m ":Geomys"` (hfsutils). Re-extract from a newer release the same way; bump the seed only when the binary changes |
+| `appearance/` | Upstream `--appearance mac\|windows` resource packs (`mac.rsrc` / `windows.rsrc` + AppleDouble `.ad` sidecars). Not in the cmrc extract set — seeded into each instance System Folder by `executor-worker.ts` so the hub Settings appearance toggle works. See `appearance/README.md`. |
 
 ## What the patches do (the actual wasm port)
 
@@ -66,21 +71,37 @@ so the desktop boots from nothing.
   - `src/osutil.cpp`: `SetDateTime` → `clkWrErr` (can't set the host clock).
   - **pc rootless-windows bridge** (`src/wind/pcbridge.{h,cpp}`, new; hooks
     in `windInit/windSize/windMisc/windDisplay/windRootless`, `cquick.h`,
-    `qStdRgn.cpp`, `sdl2.cpp`): env-gated (`PC_ROOTLESS_WINDOWS=1`, requires
-    `--bpp 32`). Every Mac window gets a PRIVATE 32bpp backing buffer — the
-    port's bits get a **biased baseAddr** (`real − (gy·rowBytes + gx·4)`) so
-    the classic dual-duty `portBits.bounds` (pixel addressing AND
-    LocalToGlobal) is untouched; `CalcVis` skips occlusion (each window owns
-    its full content); `active_screen_addr_p` treats window buffers as
-    screen-like bits (depth inference + blit specialization); the QuickDraw
-    dirty-accrue sites route window-buffer damage into per-window dirty
-    rects. Window Manager mutations publish a **seqlock'd snapshot table**
+    `qStdRgn.cpp`, `sdl2.cpp`): env-gated (`PC_ROOTLESS_WINDOWS=1`). Screen
+    depth is 1-bit under rootless (`--bpp 1` / SDL default when
+    `PC_ROOTLESS_WINDOWS=1`) so classic smashers see a real `screenBits`
+    BitMap + synced `LM(ScreenRow)`. Color (`CGrafPort`) windows still get
+    PRIVATE 32bpp winbufs; B&W (`GrafPort`) windows stay screen-backed and
+    the bridge expands `screenBits` into a host-only 32bpp display buffer
+    on publish (`executor-rootless-1bit.patch`). Frame chrome for those
+    screen-backed windows still redirects through `PcFrameRedirect` into
+    the display buffer (struct regions often sit above the screen). The
+    same patch strips classic 24-bit `HLock` tags (high byte `0x80`) in
+    `SYN68K_TO_US_CHECK0_CHECKNEG1` so non-32-bit-clean apps (MacPaint's
+    `SetTitle` → locked `StringHandle^^`) don't OOB on toolbox StringPtrs.
+    For private-buffer windows the port's bits get a **biased baseAddr**
+    (`real − (gy·rowBytes + gx·4)`) so the classic dual-duty
+    `portBits.bounds` (pixel addressing AND LocalToGlobal) is untouched;
+    `CalcVis` skips occlusion (each window owns its full content);
+    `active_screen_addr_p` treats window buffers as screen-like bits
+    (depth inference + blit specialization); the QuickDraw dirty-accrue
+    sites route window-buffer damage into per-window dirty rects. Window
+    Manager mutations publish a **seqlock'd snapshot table**
     (`pc_rootless_table()` export; 16-word header + 64×32-word slots,
     layout mirrored in `js/apps/executor/rootless-window.ts`) that the page
     polls per rAF to mount one pc window per Mac window; mouse/keyboard
     come back through an SPSC **input ring** (`pc_rootless_ring()`),
     drained on the SDL thread into the stock IEventListener callbacks
-    (`SDL_WaitEventTimeout(4)` bounds injection latency). Exports ride
+    (`SDL_WaitEventTimeout(4)` bounds injection latency). Input types
+    include mouse/key, screen-resize, host-raise (`SelectWindow`), and
+    host app focus → `suspendEvent` / `resumeEvent` (types 7/8) — rootless
+    has no SDL window that receives `FOCUS_LOST`/`FOCUS_GAINED`, so the
+    page pushes these when the Executor group's `.active` state flips,
+    matching the stock SDL/Wayland front-ends. Exports ride
     `-sEXPORTED_FUNCTIONS` + `HEAPU8,HEAPU32` in EXPORTED_RUNTIME_METHODS.
   - `src/file/fileMisc.cpp` + `src/toolevent.cpp`: `ROMlib_rescanMacVolumes()`
     — re-scan the `MacVolumes` paths for disk images that appeared since
@@ -105,6 +126,21 @@ so the desktop boots from nothing.
   side of `getScrap`'s `MAIN_THREAD_EM_ASM` allocates the return buffer, the
   C++ side frees it). MUST apply AFTER `executor-main.patch` (both edit
   `sdl2.cpp`/`sdl2.h`/`CMakeLists.txt`).
+- **`executor-color-dialogs.patch`** — `GetNewDialog` always creates a color
+  dialog (`color_p = true`), matching `NewColorDialog`. Classic Toolbox only
+  used a `CGrafPort` when a `dctb`/`ictb` was present; otherwise
+  `NewWindow` made a B&W `GrafPort`. Under our 32bpp rootless buffers that
+  B&W port leaves `FrameRect`/`FrameRoundRect` for edit-fields and push
+  buttons invisible (Flynn's Connect dialog — labels fine, chrome gone —
+  while TeachText's `NewColorDialog` alerts looked correct). Also
+  `PenNormal()` + `RGBForeColor(black)` before editText `FrameRect` in
+  `dialHandle.cpp`. Do **not** paper this over by injecting `dctb` into
+  guest apps that render fine on a real Mac.
+- **`executor-menubar-gap.patch`** — `mbdf_draw` / hilite use
+  `r.bottom = MBarHeight` (QD rects exclude `bottom`). The previous
+  `MBarHeight - 1` left the bottom rule row outside the clip, so `LineTo`
+  was a no-op and any MBarHeight/GrayRgn skew showed up as a garbage strip
+  under the bar.
 ## The `/mac` live sync-VFS volumes (VFSFS in the worker host — no engine code)
 
 The guest's `/mac` + `/ext` folders read **live** from the pc desktop VFS with

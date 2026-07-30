@@ -15,6 +15,7 @@
     (local $i i32)
     (local $addr i32)
     (local $free_slot i32)
+    (global.set $tick_count (call $host_get_ticks))
     (local.set $free_slot (i32.const -1))
     (local.set $i (i32.const 0))
     (block $break
@@ -84,6 +85,27 @@
     )
     (i32.const 0)
   )
+
+  ;; Real USER tears down HWND-owned timers when the window is destroyed.
+  ;; Without this, timer-driven child pages can keep sending WM_TIMER after
+  ;; their HWND has gone away and continue drawing through cached parent DCs.
+  (func $timer_kill_hwnd (param $hwnd i32)
+    (local $i i32)
+    (local $addr i32)
+    (local.set $i (i32.const 0))
+    (block $break
+      (loop $loop
+        (br_if $break (i32.ge_u (local.get $i) (global.get $TIMER_MAX)))
+        (local.set $addr (i32.add (global.get $TIMER_TABLE) (i32.mul (local.get $i) (global.get $TIMER_ENTRY_SIZE))))
+        (if (i32.and
+              (i32.eq (i32.load (local.get $addr)) (local.get $hwnd))
+              (i32.ne (i32.load (i32.add (local.get $addr) (i32.const 4))) (i32.const 0)))
+          (then
+            (i32.store (local.get $addr) (i32.const 0))
+            (i32.store (i32.add (local.get $addr) (i32.const 4)) (i32.const 0))
+            (global.set $timer_count (i32.sub (global.get $timer_count) (i32.const 1)))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $loop))))
 
   ;; $timer_check_due(msg_ptr, consume) — scan timer table, fill MSG with first due timer, return 1 if found
   ;; $consume: 1 = update last_tick (PM_REMOVE/GetMessage), 0 = peek only (PM_NOREMOVE)
@@ -155,6 +177,44 @@
     (local.get $val)
   )
 
+  ;; Shared cross-instance posted-message queue.
+  ;; Worker threads run in separate WASM instances, so globals such as
+  ;; $post_queue_count are private. Win98 USER queues are shared by the window
+  ;; owner thread; use shared linear memory for messages posted by worker
+  ;; instances so the main UI pump can see them.
+  (func $shared_post_queue_enqueue (param $hwnd i32) (param $msg i32) (param $wparam i32) (param $lparam i32) (result i32)
+    (local $cnt i32) (local $slot i32)
+    (local.set $cnt (i32.load (i32.const 0xB400)))
+    (if (i32.ge_u (local.get $cnt) (i32.const 64))
+      (then (return (i32.const 0))))
+    (local.set $slot (i32.add (i32.const 0xB410)
+      (i32.mul (local.get $cnt) (i32.const 16))))
+    (i32.store          (local.get $slot) (local.get $hwnd))
+    (i32.store offset=4 (local.get $slot) (local.get $msg))
+    (i32.store offset=8 (local.get $slot) (local.get $wparam))
+    (i32.store offset=12 (local.get $slot) (local.get $lparam))
+    (i32.store (i32.const 0xB400) (i32.add (local.get $cnt) (i32.const 1)))
+    (i32.const 1)
+  )
+
+  (func $shared_post_queue_read (param $msg_ptr i32) (param $remove i32) (result i32)
+    (local $cnt i32)
+    (local.set $cnt (i32.load (i32.const 0xB400)))
+    (if (i32.eqz (local.get $cnt))
+      (then (return (i32.const 0))))
+    (call $gs32 (local.get $msg_ptr) (i32.load (i32.const 0xB410)))
+    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.load (i32.const 0xB414)))
+    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.load (i32.const 0xB418)))
+    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.load (i32.const 0xB41C)))
+    (if (local.get $remove)
+      (then
+        (i32.store (i32.const 0xB400) (i32.sub (local.get $cnt) (i32.const 1)))
+        (if (i32.gt_u (local.get $cnt) (i32.const 1))
+          (then (call $memcpy (i32.const 0xB410) (i32.const 0xB420)
+            (i32.mul (i32.sub (local.get $cnt) (i32.const 1)) (i32.const 16)))))))
+    (i32.const 1)
+  )
+
   ;; 0: ExitProcess
   (func $handle_ExitProcess (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
@@ -163,10 +223,17 @@
 
   ;; 1: GetModuleHandleA(lpModuleName) — NULL→image_base, else search DLL table
   (func $handle_GetModuleHandleA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $result i32)
+    (local $result i32) (local $idx i32)
     (if (i32.eqz (local.get $arg0))
       (then (local.set $result (global.get $image_base)))
-      (else (local.set $result (call $find_dll_by_name (call $g2w (local.get $arg0))))))
+      (else
+        (local.set $idx (call $find_loaded_dll (local.get $arg0)))
+        (if (i32.ge_s (local.get $idx) (i32.const 0))
+          (then
+            (local.set $result
+              (i32.load (i32.add (global.get $DLL_TABLE)
+                (i32.mul (local.get $idx) (i32.const 32))))))
+          (else (local.set $result (i32.const 0))))))
     (global.set $eax (local.get $result))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
@@ -199,6 +266,13 @@
       (local.set $dll_base (i32.load (i32.add (global.get $DLL_TABLE) (i32.mul (local.get $i) (i32.const 32)))))
       (if (i32.eq (local.get $dll_base) (local.get $arg0))
         (then
+          ;; Flat scrollbar APIs are optional. Let VCL/common-control callers
+          ;; use their USER32 fallback wrappers instead of entering the loaded
+          ;; comctl32 FlatSB code path, which depends on native subclass state.
+          (if (call $guest_name_contains_flatsb (local.get $arg1))
+            (then
+              (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+              (return)))
           ;; Found matching DLL — resolve export by name
           (local.set $resolved (call $resolve_name_export (local.get $i) (call $g2w (local.get $arg1))))
           (if (local.get $resolved)
@@ -237,9 +311,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
-  ;; 5: GetLastError — returns 0 (ERROR_SUCCESS)
+  ;; 5: GetLastError — return thread-global Win32 last-error value.
   (func $handle_GetLastError (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (global.set $eax (global.get $last_error))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))  ;; stdcall, 0 args
   )
 
@@ -379,10 +453,18 @@
         ;; DLL file found — yield to JS for loading
         (global.set $loadlib_name_ptr (call $g2w (local.get $arg0)))
         (global.set $eip (call $gl32 (global.get $esp)))
+        (global.set $handler_set_eip (i32.const 1))
         (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
         (global.set $yield_reason (i32.const 5))
         (global.set $yield_flag (i32.const 1))
         (global.set $steps (i32.const 0))
+        (return)))
+    ;; uxtheme.dll is optional and absent on Win98. Returning a synthetic
+    ;; handle makes VCL cache NULL theming procedure pointers, then call them.
+    (if (call $dll_name_match (local.get $arg0) (i32.const 0x36D))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
         (return)))
     ;; Not found — return EXE base (system DLL stub) so GetProcAddress can create thunks
     (global.set $eax (global.get $image_base))
@@ -425,6 +507,20 @@
 
   ;; 17: MulDiv
   (func $handle_MulDiv (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; RichEdit uses 32767 twips as an internal "effectively infinite" size
+    ;; sentinel. Letting the generic pixel conversion through turns that into
+    ;; a thousands-pixel document/font metric and WordPad scrolls typed text
+    ;; offscreen. Clamp this exact screen-DPI twips conversion to a normal line
+    ;; height.
+    (if (i32.and
+          (i32.and
+            (i32.eq (local.get $arg0) (i32.const 32767))
+            (i32.eq (local.get $arg1) (i32.const 96)))
+          (i32.eq (local.get $arg2) (i32.const 1440)))
+      (then
+        (global.set $eax (i32.const 16))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
     (if (i32.eqz (local.get $arg2))
     (then (global.set $eax (i32.const -1)))
     (else (global.set $eax (i32.wrap_i64 (i64.div_s
@@ -541,7 +637,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
     (global.set $yield_flag (i32.const 1))
     (if (local.get $arg0)
-      (then (global.set $sleep_yielded (i32.const 1))))
+      (then
+        (global.set $sleep_yielded (i32.const 1))
+        (global.set $sleep_timeout (local.get $arg0))))
   )
 
   ;; 26: CloseHandle(hObject) — 1 arg stdcall, return TRUE
@@ -577,6 +675,8 @@
       (then
         (global.set $yield_reason (i32.const 1))
         (global.set $wait_handle (local.get $arg0))
+        (global.set $wait_timeout (local.get $arg1))
+        (global.set $wait_stack_bytes (i32.const 12))
         (global.set $steps (i32.const 0))
         (return)))
     (global.set $eax (local.get $result))
@@ -651,19 +751,47 @@
   )
 
   ;; 38: VirtualAlloc(lpAddr, dwSize, flAllocType, flProtect)
-  ;; Must return page-aligned (0x1000) addresses for reserve/commit
+  ;; NULL reserves return 64KB-granularity bases; commits are page-aligned.
   (func $handle_VirtualAlloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $size i32)
+    (local $size i32) (local $new_top i32)
+    ;; Round size up to page boundary
+    (local.set $size (i32.and (i32.add (local.get $arg1) (i32.const 0xFFF)) (i32.const 0xFFFFF000)))
+    (if (i32.eqz (local.get $size))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
     (if (local.get $arg0)
-      (then (global.set $eax (local.get $arg0))) ;; MEM_COMMIT at addr, just return it
+      (then
+        (if (i32.ge_u (local.get $arg0) (global.get $VIRTUAL_ALLOC_MIN))
+          (then
+            ;; Commit into a sparse high guest reserve.
+            (global.set $eax (call $virtual_map_commit (local.get $arg0) (local.get $size))))
+          (else
+            ;; MEM_COMMIT at an existing low address. Refuse commits that would
+            ;; map into emulator-private decoded-code/cache memory.
+            (if (i32.gt_u
+                  (call $g2w (i32.add (local.get $arg0) (local.get $size)))
+                  (global.get $THREAD_CACHE_BASE))
+              (then (global.set $eax (i32.const 0)))
+              (else (global.set $eax (local.get $arg0)))))))
       (else
-        ;; Round size up to page boundary
-        (local.set $size (i32.and (i32.add (local.get $arg1) (i32.const 0xFFF)) (i32.const 0xFFFFF000)))
-        ;; Align heap_ptr up to page boundary before allocating
-        (global.set $heap_ptr (i32.and (i32.add (global.get $heap_ptr) (i32.const 0xFFF)) (i32.const 0xFFFFF000)))
-        ;; Bump-allocate page-aligned region (no header, VirtualAlloc memory not freed via HeapFree)
-        (global.set $eax (global.get $heap_ptr))
-        (global.set $heap_ptr (i32.add (global.get $heap_ptr) (local.get $size)))))
+        ;; Reserve from a sparse high guest-address arena, separate from
+        ;; HeapAlloc's upward-growing low heap. MEM_RESERVE is address-space
+        ;; bookkeeping; real backing is added only by MEM_COMMIT.
+        (if (i32.eqz (global.get $virtual_alloc_top))
+          (then (global.set $virtual_alloc_top (global.get $VIRTUAL_ALLOC_TOP_INIT))))
+        (local.set $new_top
+          (i32.and
+            (i32.sub (global.get $virtual_alloc_top) (local.get $size))
+            (i32.const 0xFFFF0000)))
+        (if (i32.lt_u (local.get $new_top) (global.get $VIRTUAL_ALLOC_MIN))
+          (then (global.set $eax (i32.const 0)))
+          (else
+            (global.set $virtual_alloc_top (local.get $new_top))
+            (if (i32.and (local.get $arg2) (i32.const 0x1000))
+              (then (global.set $eax (call $virtual_map_commit (local.get $new_top) (local.get $size))))
+              (else (global.set $eax (local.get $new_top))))))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)
   )
 
@@ -673,9 +801,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 40: GetACP — STUB: unimplemented
+  ;; 40: GetACP — process ANSI code page
   (func $handle_GetACP (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1252))
+    (global.set $eax (global.get $ansi_code_page))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
@@ -693,9 +821,40 @@
 
   ;; 42: GetCPInfo
   (func $handle_GetCPInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $cp i32) (local $info i32)
     ;; CPINFO struct: MaxCharSize(4), DefaultChar[2](2), LeadByte[12](12)
-    (call $zero_memory (call $g2w (local.get $arg1)) (i32.const 18))
-    (call $gs32 (local.get $arg1) (i32.const 1)) ;; MaxCharSize = 1 (single-byte)
+    (if (i32.eqz (local.get $arg1))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (local.set $cp (call $resolve_code_page (local.get $arg0)))
+    (local.set $info (call $g2w (local.get $arg1)))
+    (call $zero_memory (local.get $info) (i32.const 18))
+    (i32.store8 offset=4 (local.get $info) (i32.const 0x3F)) ;; DefaultChar = "?"
+    (if (call $is_dbcs_code_page (local.get $cp))
+      (then
+        (call $gs32 (local.get $arg1) (i32.const 2)) ;; MaxCharSize = 2
+        (if (i32.eq (local.get $cp) (i32.const 932))
+          (then
+            (i32.store8 offset=6 (local.get $info) (i32.const 0x81))
+            (i32.store8 offset=7 (local.get $info) (i32.const 0x9F))
+            (i32.store8 offset=8 (local.get $info) (i32.const 0xE0))
+            (i32.store8 offset=9 (local.get $info) (i32.const 0xFC)))
+          (else
+            (if (i32.eq (local.get $cp) (i32.const 1361))
+              (then
+                (i32.store8 offset=6 (local.get $info) (i32.const 0x84))
+                (i32.store8 offset=7 (local.get $info) (i32.const 0xD3))
+                (i32.store8 offset=8 (local.get $info) (i32.const 0xD8))
+                (i32.store8 offset=9 (local.get $info) (i32.const 0xDE))
+                (i32.store8 offset=10 (local.get $info) (i32.const 0xE0))
+                (i32.store8 offset=11 (local.get $info) (i32.const 0xF9)))
+              (else
+                (i32.store8 offset=6 (local.get $info) (i32.const 0x81))
+                (i32.store8 offset=7 (local.get $info) (i32.const 0xFE)))))))
+      (else
+        (call $gs32 (local.get $arg1) (i32.const 1)))) ;; MaxCharSize = 1
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
@@ -751,81 +910,85 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 36))) (return)
   )
 
-  ;; 45: GetStringTypeA(Locale, dwInfoType, lpSrcStr, cchSrc, lpCharType) — single-byte CT_CTYPE1 classification.
-  (func $handle_GetStringTypeA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $i i32) (local $ch i32) (local $ct i32) (local $out i32) (local $src i32) (local $count i32)
-    (local.set $src (call $g2w (local.get $arg2)))
-    (local.set $out (call $g2w (local.get $arg4)))
-    (local.set $count (local.get $arg3))
+  ;; ASCII CT_CTYPE1 classification used by GetStringTypeA/W and the Ex
+  ;; variants. CT_CTYPE1 bits: C1_UPPER=1 C1_LOWER=2 C1_DIGIT=4
+  ;; C1_SPACE=8 C1_PUNCT=16 C1_CNTRL=32 C1_ALPHA=256.
+  (func $ctype1_ascii_flags (param $ch i32) (result i32)
+    (local $ct i32)
+    (if (i32.le_u (local.get $ch) (i32.const 31))
+      (then (local.set $ct (i32.const 0x20))))
+    (if (i32.or (i32.eq (local.get $ch) (i32.const 32))
+          (i32.or (i32.eq (local.get $ch) (i32.const 9))
+            (i32.or (i32.eq (local.get $ch) (i32.const 10)) (i32.eq (local.get $ch) (i32.const 13)))))
+      (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x08)))))
+    (if (i32.and (i32.ge_u (local.get $ch) (i32.const 48)) (i32.le_u (local.get $ch) (i32.const 57)))
+      (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x04)))))
+    (if (i32.and (i32.ge_u (local.get $ch) (i32.const 65)) (i32.le_u (local.get $ch) (i32.const 90)))
+      (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x101)))))
+    (if (i32.and (i32.ge_u (local.get $ch) (i32.const 97)) (i32.le_u (local.get $ch) (i32.const 122)))
+      (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x102)))))
+    (if (i32.and (i32.ge_u (local.get $ch) (i32.const 33)) (i32.le_u (local.get $ch) (i32.const 47)))
+      (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x10)))))
+    (if (i32.and (i32.ge_u (local.get $ch) (i32.const 58)) (i32.le_u (local.get $ch) (i32.const 64)))
+      (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x10)))))
+    (if (i32.and (i32.ge_u (local.get $ch) (i32.const 91)) (i32.le_u (local.get $ch) (i32.const 96)))
+      (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x10)))))
+    (if (i32.and (i32.ge_u (local.get $ch) (i32.const 123)) (i32.le_u (local.get $ch) (i32.const 126)))
+      (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x10)))))
+    (local.get $ct)
+  )
+
+  (func $get_string_type_a_core (param $src_guest i32) (param $count_in i32) (param $out_guest i32) (result i32)
+    (local $i i32) (local $ch i32) (local $out i32) (local $src i32) (local $count i32)
+    (if (i32.eqz (local.get $src_guest)) (then (return (i32.const 0))))
+    (if (i32.eqz (local.get $out_guest)) (then (return (i32.const 0))))
+    (local.set $src (call $g2w (local.get $src_guest)))
+    (local.set $out (call $g2w (local.get $out_guest)))
+    (local.set $count (local.get $count_in))
     (if (i32.eq (local.get $count) (i32.const -1))
       (then (local.set $count (i32.add (call $strlen_a (local.get $src)) (i32.const 1)))))
     (local.set $i (i32.const 0))
     (block $done (loop $next
       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
       (local.set $ch (i32.load8_u (i32.add (local.get $src) (local.get $i))))
-      (local.set $ct (i32.const 0))
-      (if (i32.le_u (local.get $ch) (i32.const 31))
-        (then (local.set $ct (i32.const 0x20))))
-      (if (i32.or (i32.eq (local.get $ch) (i32.const 32))
-            (i32.or (i32.eq (local.get $ch) (i32.const 9))
-              (i32.or (i32.eq (local.get $ch) (i32.const 10)) (i32.eq (local.get $ch) (i32.const 13)))))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x08)))))
-      (if (i32.and (i32.ge_u (local.get $ch) (i32.const 48)) (i32.le_u (local.get $ch) (i32.const 57)))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x04)))))
-      (if (i32.and (i32.ge_u (local.get $ch) (i32.const 65)) (i32.le_u (local.get $ch) (i32.const 90)))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x101)))))
-      (if (i32.and (i32.ge_u (local.get $ch) (i32.const 97)) (i32.le_u (local.get $ch) (i32.const 122)))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x102)))))
-      (if (i32.and (i32.ge_u (local.get $ch) (i32.const 33)) (i32.le_u (local.get $ch) (i32.const 47)))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x10)))))
-      (if (i32.and (i32.ge_u (local.get $ch) (i32.const 58)) (i32.le_u (local.get $ch) (i32.const 64)))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x10)))))
-      (i32.store16 (i32.add (local.get $out) (i32.mul (local.get $i) (i32.const 2))) (local.get $ct))
+      (i32.store16
+        (i32.add (local.get $out) (i32.mul (local.get $i) (i32.const 2)))
+        (call $ctype1_ascii_flags (local.get $ch)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $next)))
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 24)))  ;; stdcall, 5 args
+    (i32.const 1)
   )
 
-  ;; 46: GetStringTypeW(dwInfoType, lpSrcStr, cchSrc, lpCharType) — classify chars
-  ;; CT_CTYPE1=1: C1_UPPER=1 C1_LOWER=2 C1_DIGIT=4 C1_SPACE=8 C1_PUNCT=16 C1_CNTRL=32 C1_ALPHA=256
-  (func $handle_GetStringTypeW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $i i32) (local $ch i32) (local $ct i32) (local $out i32) (local $src i32) (local $count i32)
-    ;; arg0=dwInfoType, arg1=lpSrcStr, arg2=cchSrc, arg3=lpCharType
-    (local.set $src (call $g2w (local.get $arg1)))
-    (local.set $out (call $g2w (local.get $arg3)))
-    (local.set $count (local.get $arg2))
+  (func $get_string_type_w_core (param $src_guest i32) (param $count_in i32) (param $out_guest i32) (result i32)
+    (local $i i32) (local $ch i32) (local $out i32) (local $src i32) (local $count i32)
+    (if (i32.eqz (local.get $src_guest)) (then (return (i32.const 0))))
+    (if (i32.eqz (local.get $out_guest)) (then (return (i32.const 0))))
+    (local.set $src (call $g2w (local.get $src_guest)))
+    (local.set $out (call $g2w (local.get $out_guest)))
+    (local.set $count (local.get $count_in))
+    (if (i32.eq (local.get $count) (i32.const -1))
+      (then (local.set $count (i32.add (call $strlen_w (local.get $src)) (i32.const 1)))))
     (local.set $i (i32.const 0))
     (block $done (loop $next
       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
       (local.set $ch (i32.load16_u (i32.add (local.get $src) (i32.mul (local.get $i) (i32.const 2)))))
-      (local.set $ct (i32.const 0))
-      ;; Control chars 0-31
-      (if (i32.le_u (local.get $ch) (i32.const 31))
-        (then (local.set $ct (i32.const 0x20))))
-      ;; Space/tab/newline
-      (if (i32.or (i32.eq (local.get $ch) (i32.const 32))
-            (i32.or (i32.eq (local.get $ch) (i32.const 9))
-              (i32.or (i32.eq (local.get $ch) (i32.const 10)) (i32.eq (local.get $ch) (i32.const 13)))))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x08)))))
-      ;; Digits 0-9
-      (if (i32.and (i32.ge_u (local.get $ch) (i32.const 48)) (i32.le_u (local.get $ch) (i32.const 57)))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x04)))))
-      ;; Uppercase A-Z
-      (if (i32.and (i32.ge_u (local.get $ch) (i32.const 65)) (i32.le_u (local.get $ch) (i32.const 90)))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x101)))))
-      ;; Lowercase a-z
-      (if (i32.and (i32.ge_u (local.get $ch) (i32.const 97)) (i32.le_u (local.get $ch) (i32.const 122)))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x102)))))
-      ;; Punctuation 33-47, 58-64, 91-96, 123-126
-      (if (i32.and (i32.ge_u (local.get $ch) (i32.const 33)) (i32.le_u (local.get $ch) (i32.const 47)))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x10)))))
-      (if (i32.and (i32.ge_u (local.get $ch) (i32.const 58)) (i32.le_u (local.get $ch) (i32.const 64)))
-        (then (local.set $ct (i32.or (local.get $ct) (i32.const 0x10)))))
-      (i32.store16 (i32.add (local.get $out) (i32.mul (local.get $i) (i32.const 2))) (local.get $ct))
+      (i32.store16
+        (i32.add (local.get $out) (i32.mul (local.get $i) (i32.const 2)))
+        (call $ctype1_ascii_flags (local.get $ch)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $next)))
-    (global.set $eax (i32.const 1))
+    (i32.const 1)
+  )
+
+  ;; 45: GetStringTypeA(Locale, dwInfoType, lpSrcStr, cchSrc, lpCharType) — single-byte CT_CTYPE1 classification.
+  (func $handle_GetStringTypeA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $get_string_type_a_core (local.get $arg2) (local.get $arg3) (local.get $arg4)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24)))  ;; stdcall, 5 args
+  )
+
+  ;; 46: GetStringTypeW(dwInfoType, lpSrcStr, cchSrc, lpCharType) — classify chars.
+  (func $handle_GetStringTypeW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $get_string_type_w_core (local.get $arg1) (local.get $arg2) (local.get $arg3)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
@@ -952,6 +1115,12 @@
     (global.set $tick_count (call $host_get_ticks))
     (global.set $eax (global.get $tick_count))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4))) (return)
+  )
+
+  ;; GetDoubleClickTime() → UINT. Win32 default is 500 ms unless customized.
+  (func $handle_GetDoubleClickTime (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 500))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
   ;; 59: FindResourceA
@@ -1184,7 +1353,7 @@
     ;; Transfer focus to main_hwnd: deliver WM_SETFOCUS synchronously via EIP redirect.
     ;; On real Windows, destroying the focused window gives focus to the next foreground window.
     ;; Only if main_hwnd is valid and different from the destroyed window (may have been promoted).
-    (if (i32.and (local.get $focus_lost)
+    (if (i32.and (i32.ne (local.get $focus_lost) (i32.const 0))
                  (i32.and (i32.ne (global.get $main_hwnd) (i32.const 0))
                           (i32.ne (global.get $main_hwnd) (local.get $arg0))))
       (then
@@ -1214,7 +1383,7 @@
 
   ;; 84: DestroyMenu(hMenu) — 1 arg stdcall, return TRUE
   (func $handle_DestroyMenu (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
+    (global.set $eax (call $host_menu_destroy (local.get $arg0)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
@@ -1236,7 +1405,28 @@
   (func $handle_GetDeviceCaps (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $screen i32)
     ;; Return reasonable defaults for common caps
-    ;; HORZRES=8, VERTRES=10, LOGPIXELSX=88, LOGPIXELSY=90
+    ;; TECHNOLOGY=2, HORZSIZE=4, VERTSIZE=6, HORZRES=8, VERTRES=10,
+    ;; RASTERCAPS=38, ASPECT*=40/42/44, LOGPIXELSX=88, LOGPIXELSY=90.
+    ;; Unknown caps default to 0. Leaving EAX untouched here leaks unrelated
+    ;; previous API return values into layout code (RichEdit queries several
+    ;; display caps while positioning typed text).
+    (global.set $eax (i32.const 0))
+    (if (i32.eq (local.get $arg1) (i32.const 2))
+    (then (global.set $eax (i32.const 1))))   ;; TECHNOLOGY: DT_RASDISPLAY
+    (if (i32.eq (local.get $arg1) (i32.const 4))
+    (then
+      (local.set $screen (call $host_get_screen_size))
+      (global.set $eax
+        (i32.div_u
+          (i32.mul (i32.and (local.get $screen) (i32.const 0xFFFF)) (i32.const 254))
+          (i32.const 960)))))                ;; HORZSIZE in millimeters
+    (if (i32.eq (local.get $arg1) (i32.const 6))
+    (then
+      (local.set $screen (call $host_get_screen_size))
+      (global.set $eax
+        (i32.div_u
+          (i32.mul (i32.shr_u (local.get $screen) (i32.const 16)) (i32.const 254))
+          (i32.const 960)))))                ;; VERTSIZE in millimeters
     (if (i32.or (i32.eq (local.get $arg1) (i32.const 8)) (i32.eq (local.get $arg1) (i32.const 10)))
     (then
     (local.set $screen (call $host_get_screen_size))
@@ -1253,13 +1443,21 @@
     (if (i32.eq (local.get $arg1) (i32.const 14))
     (then (global.set $eax (i32.const 1))))   ;; PLANES
     (if (i32.eq (local.get $arg1) (i32.const 24))
-    (then (global.set $eax (i32.const 256)))) ;; NUMCOLORS (0x18) — not exact but close
+    (then (global.set $eax (i32.const -1))))  ;; NUMCOLORS — -1 = >256 colors
+    (if (i32.eq (local.get $arg1) (i32.const 36))
+    (then (global.set $eax (i32.const 1))))   ;; CLIPCAPS: CP_RECTANGLE
+    (if (i32.eq (local.get $arg1) (i32.const 38))
+    (then (global.set $eax (i32.const 15033)))) ;; RASTERCAPS: common raster ops
     (if (i32.eq (local.get $arg1) (i32.const 40))
-    (then (global.set $eax (i32.const -1))))  ;; NUMCOLORS (0x28) — -1 = >256 colors
+    (then (global.set $eax (i32.const 36))))  ;; ASPECTX
     (if (i32.eq (local.get $arg1) (i32.const 42))
-    (then (global.set $eax (i32.const 24))))  ;; COLORRES (0x2A) — 24-bit color
+    (then (global.set $eax (i32.const 36))))  ;; ASPECTY
+    (if (i32.eq (local.get $arg1) (i32.const 44))
+    (then (global.set $eax (i32.const 51))))  ;; ASPECTXY
     (if (i32.eq (local.get $arg1) (i32.const 104))
-    (then (global.set $eax (i32.const 32))))  ;; SIZEPALETTE (0x68)
+    (then (global.set $eax (i32.const 0))))   ;; SIZEPALETTE: no palette device
+    (if (i32.eq (local.get $arg1) (i32.const 108))
+    (then (global.set $eax (i32.const 24))))  ;; COLORRES — 24-bit color
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
@@ -1407,15 +1605,43 @@
 
   ;; 91: GetClientRect
   (func $handle_GetClientRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $cs i32)
+    (local $cs i32) (local $style i32) (local $cw i32) (local $ch i32)
     ;; Controls live entirely in WAT (CONTROL_GEOM) — asking the host for
     ;; their client size falls back to the 640×480 desktop default because
     ;; child hwnds aren't in renderer.windows[], which then corrupts any
     ;; size calc the guest does from it (calc's dialog resize is one such
     ;; path). For controls, read the size directly from CONTROL_GEOM.
+    ;; Generic child HWNDs (RichEdit, MFC views, etc.) also need WAT-owned
+    ;; geometry. Their JS window objects are parent-relative surfaces, while
+    ;; host_get_window_client_size returns top-level/client fallback sizes.
     (if (call $ctrl_table_get_class (local.get $arg0))
       (then (local.set $cs (call $ctrl_get_wh_packed (local.get $arg0))))
-      (else (local.set $cs (call $host_get_window_client_size (local.get $arg0)))))
+      (else
+        (local.set $style (call $wnd_get_style (local.get $arg0)))
+        (if (i32.and
+              (i32.ne (call $wnd_get_parent (local.get $arg0)) (i32.const 0))
+              (i32.ne (i32.and (local.get $style) (i32.const 0x40000000)) (i32.const 0)))
+          (then
+            (call $defwndproc_do_nccalcsize (local.get $arg0))
+            (local.set $cw
+              (i32.sub
+                (call $client_rect_get_r (local.get $arg0))
+                (call $client_rect_get_l (local.get $arg0))))
+            (local.set $ch
+              (i32.sub
+                (call $client_rect_get_b (local.get $arg0))
+                (call $client_rect_get_t (local.get $arg0))))
+            (if (i32.or
+                  (i32.le_s (local.get $cw) (i32.const 0))
+                  (i32.le_s (local.get $ch) (i32.const 0)))
+              (then (local.set $cs (call $ctrl_get_wh_packed (local.get $arg0))))
+              (else
+                (local.set $cs
+                  (i32.or
+                    (i32.and (local.get $cw) (i32.const 0xFFFF))
+                    (i32.shl (local.get $ch) (i32.const 16)))))))
+          (else
+            (local.set $cs (call $host_get_window_client_size (local.get $arg0)))))))
     (call $gs32 (local.get $arg1) (i32.const 0))       ;; left
     (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (i32.const 0))   ;; top
     (call $gs32 (i32.add (local.get $arg1) (i32.const 8))
@@ -1428,6 +1654,17 @@
 
   ;; 92: GetWindowTextA(hwnd, lpString, nMaxCount) → int
   (func $handle_GetWindowTextA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; Child controls own their text in their WAT-side wndproc state. Route
+    ;; GetWindowTextA for controls through WM_GETTEXT so edit/button/static
+    ;; text stays consistent with GetDlgItemTextA and SetWindowTextA.
+    (if (call $ctrl_table_get_class (local.get $arg0))
+      (then
+        (global.set $eax
+          (call $control_wndproc_dispatch
+            (local.get $arg0) (i32.const 0x000D)
+            (local.get $arg2) (local.get $arg1)))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
     (global.set $eax (call $host_get_window_text
       (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))) (return)
@@ -1489,20 +1726,26 @@
         (global.set $eax (i32.const 0))
         (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
         (return)))
-    ;; Look up real HWND from control table
+    ;; Look up real HWND from the control table. Returning a fabricated HWND
+    ;; makes later APIs like SetWindowTextA report success against a non-window,
+    ;; which hides missing-template/control bugs from the app.
     (local.set $result (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))
-    ;; Fallback to synthetic HWND if not found (pre-control-table dialogs)
-    (if (i32.eqz (local.get $result))
-      (then (local.set $result (i32.or (i32.const 0x20000)
-        (i32.and (local.get $arg1) (i32.const 0xFFFF))))))
     (global.set $eax (local.get $result))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
   )
 
   ;; 97: GetCursorPos
   (func $handle_GetCursorPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $gs32 (local.get $arg0) (i32.const 0))
-    (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 0))
+    (local $pos i32)
+    (local $x i32)
+    (local $y i32)
+    (local.set $pos (call $host_get_mouse_position))
+    (local.set $x (i32.and (local.get $pos) (i32.const 0xFFFF)))
+    (local.set $y (i32.and (i32.shr_u (local.get $pos) (i32.const 16)) (i32.const 0xFFFF)))
+    (global.set $last_msg_pos_x (local.get $x))
+    (global.set $last_msg_pos_y (local.get $y))
+    (call $gs32 (local.get $arg0) (local.get $x))
+    (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (local.get $y))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
@@ -1548,16 +1791,28 @@
         (if (i32.and (i32.eqz (global.get $eax))
                      (i32.eq (local.get $arg0) (global.get $main_hwnd)))
           (then (global.set $eax (global.get $wndproc_addr))))
+        ;; WAT-native trackbars already implement the common-control messages
+        ;; Funtris uses. Letting the app replace their wndproc routes every
+        ;; initialization SendMessage through an x86 subclass chain that never
+        ;; reaches browser-idle again, so keep the native wndproc installed.
+        (if (i32.eq (call $ctrl_table_get_class (local.get $arg0)) (i32.const 19))
+          (then
+            (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+            (return)))
         (call $wnd_table_set (local.get $arg0) (local.get $arg2)) ;; set new wndproc
         (global.set $esp (i32.add (global.get $esp) (i32.const 16))) (return)))
     (if (i32.eq (local.get $arg1) (i32.const -16))  ;; GWL_STYLE
       (then
         (global.set $eax (call $wnd_set_style (local.get $arg0) (local.get $arg2)))
         (global.set $esp (i32.add (global.get $esp) (i32.const 16))) (return)))
-    ;; For other indices (exstyle, positive offsets), store in userdata for now
-    (if (i32.ge_s (local.get $arg1) (i32.const 0))  ;; positive offset = dialog extra bytes
+    ;; Positive indices address the window's cbWndExtra bytes (dialog DWLP_*
+    ;; and any app-defined words past DLGWINDOWEXTRA). They are a DIFFERENT
+    ;; storage area from GWL_USERDATA — routing them onto userdata lets a
+    ;; dialog's extra-byte write clobber userdata and vice versa.
+    (if (i32.ge_s (local.get $arg1) (i32.const 0))
       (then
-        (global.set $eax (call $wnd_set_userdata (local.get $arg0) (local.get $arg2)))
+        (global.set $eax (call $wnd_set_long_extra
+          (local.get $arg0) (local.get $arg1) (local.get $arg2)))
         (global.set $esp (i32.add (global.get $esp) (i32.const 16))) (return)))
     ;; Default: return 0 for unhandled indices
     (global.set $eax (i32.const 0))
@@ -1567,6 +1822,11 @@
   ;; 102: SetWindowTextA
   (func $handle_SetWindowTextA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $wa i32) (local $len i32)
+    (if (i32.eqz (local.get $arg0))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
     (local.set $wa (call $g2w (local.get $arg1)))
     (local.set $len (call $guest_strlen (local.get $arg1)))
     ;; Child controls treat SetWindowText as WM_SETTEXT on their own wndproc.
@@ -1612,7 +1872,8 @@
       (then
         (local.set $val (local.get $arg2))
         (local.set $neg (i32.const 0))
-        (if (i32.and (local.get $arg3) (i32.shr_s (local.get $val) (i32.const 31)))
+        (if (i32.and (i32.ne (local.get $arg3) (i32.const 0))
+                     (i32.lt_s (local.get $val) (i32.const 0)))
           (then
             (local.set $neg (i32.const 1))
             (local.set $val (i32.sub (i32.const 0) (local.get $val)))))
@@ -1726,14 +1987,18 @@
   ;; 108: LoadCursorA(hInstance, lpCursorName) — return HCURSOR encoding the IDC_*.
   ;; System cursors: hInstance=0, lpCursorName is an ordinal (MAKEINTRESOURCE,
   ;; value < 0x10000) in the IDC_* range (32512..). Encoded handle:
-  ;;   0x60000 | (IDC_X & 0xFFFF) — matches the JS load_cursor stub encoding.
-  ;; App-resource cursors collapse to IDC_ARROW (bitmap cursor rendering deferred).
+  ;;   0x60000 | (IDC_X & 0xFFFF) — system IDC cursor.
+  ;;   0x680000 | (resource & 0xFFFF) — app RT_GROUP_CURSOR resource.
   (func $handle_LoadCursorA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (i32.and (i32.eqz (local.get $arg0))
                  (i32.lt_u (local.get $arg1) (i32.const 0x10000)))
       (then (global.set $eax (i32.or (i32.const 0x60000)
                                      (i32.and (local.get $arg1) (i32.const 0xFFFF)))))
-      (else (global.set $eax (i32.const 0x67F00)))) ;; IDC_ARROW fallback
+      (else
+        (if (i32.lt_u (local.get $arg1) (i32.const 0x10000))
+          (then (global.set $eax (i32.or (i32.const 0x680000)
+                                         (i32.and (local.get $arg1) (i32.const 0xFFFF)))))
+          (else (global.set $eax (i32.const 0x67F00)))))) ;; string cursor names unsupported
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
@@ -1773,10 +2038,38 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
-  ;; 112: EnableWindow — STUB: unimplemented
+  ;; 112: EnableWindow
   ;; EnableWindow(hWnd, bEnable) → BOOL (previous state)
   (func $handle_EnableWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))  ;; was previously enabled
+    (local $idx i32) (local $style i32) (local $new_style i32) (local $prev_enabled i32)
+    (local.set $idx (call $wnd_table_find (local.get $arg0)))
+    (if (i32.eq (local.get $idx) (i32.const -1))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (local.set $style (call $wnd_get_style (local.get $arg0)))
+    (local.set $prev_enabled
+      (select (i32.const 0) (i32.const 1)
+        (i32.and (local.get $style) (i32.const 0x08000000))))
+    (if (local.get $arg1)
+      (then
+        (local.set $new_style
+          (i32.and (local.get $style) (i32.const 0xF7FFFFFF))))
+      (else
+        (local.set $new_style
+          (i32.or (local.get $style) (i32.const 0x08000000)))))
+    (if (i32.ne (local.get $new_style) (local.get $style))
+      (then
+        (drop (call $wnd_set_style (local.get $arg0) (local.get $new_style)))
+        ;; WM_ENABLE(wParam=bEnable). Most built-in controls ignore it, but
+        ;; owner/subclassed windows may rely on the notification.
+        (drop (call $wnd_send_message
+          (local.get $arg0) (i32.const 0x000A)
+          (select (i32.const 1) (i32.const 0) (local.get $arg1))
+          (i32.const 0)))
+        (call $invalidate_hwnd (local.get $arg0))))
+    (global.set $eax (local.get $prev_enabled))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
   )
 
@@ -1789,22 +2082,30 @@
 
   ;; 114: EndDialog(hDlg, nResult) — end modal dialog, set result
   (func $handle_EndDialog (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $dlg_ended (i32.const 1))
-    (global.set $dlg_result (local.get $arg1))
-    (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 1))
-    (i32.store (global.get $SHARED_DLG_RESULT) (local.get $arg1))
-    ;; DialogBoxParamA's modal pump owns teardown for its active dialog.
-    ;; Modeless dialogs created by CreateDialogParamA have no such pump, so
-    ;; EndDialog must remove the frame here. Match the modal cleanup path:
-    ;; destroy WAT-managed children, remove the dialog table slot, and drop
-    ;; the host window without sending WM_DESTROY to the app's dialog proc.
-    (if (i32.ne (local.get $arg0) (global.get $dlg_pump_hwnd))
+    ;; MFC also calls EndDialog on dialogs created through CreateDialogParamA.
+    ;; Those modeless dialogs have no CACA0004 pump, so do not poison the
+    ;; global modal-completion flags unless this hwnd is the active modal.
+    (if (i32.and
+          (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
+          (i32.eq (local.get $arg0) (global.get $dlg_pump_hwnd)))
+      (then
+        (global.set $dlg_ended (i32.const 1))
+        (global.set $dlg_result (local.get $arg1))
+        (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 1))
+        (i32.store (global.get $SHARED_DLG_RESULT) (local.get $arg1))))
+    ;; Remove the visible frame here, even for DialogBoxParamA. Renderer-side
+    ;; WAT dialog routing can call EndDialog synchronously while the guest is
+    ;; between modal-pump turns; waiting for the pump leaves the dialog stuck
+    ;; on screen. The pump cleanup path below is guarded for already-removed
+    ;; dialogs.
+    (if (call $wnd_table_get (local.get $arg0))
       (then
         (call $wnd_destroy_children (local.get $arg0))
-        (call $wnd_table_remove (local.get $arg0))
-        (call $host_destroy_window (local.get $arg0))))
+        (call $wnd_table_remove (local.get $arg0))))
+    (call $host_destroy_window (local.get $arg0))
     ;; Don't set quit_flag — that kills the main message loop.
     ;; CACA0004 checks dlg_ended to exit the modal loop.
+    (global.set $yield_flag (i32.const 1))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
   )
@@ -1888,8 +2189,14 @@
 
   ;; 120: MoveWindow — hwnd(arg0), x(arg1), y(arg2), w(arg3), h(arg4), bRepaint=[esp+24]
   ;; Real Win32 sends WM_SIZE after resizing; store pending size for ShowWindow delivery.
+  ;; A same-size MoveWindow is a geometry no-op and must not enqueue another
+  ;; WM_SIZE. Some applications enforce an aspect ratio from WM_SIZE by calling
+  ;; MoveWindow with the dimensions they already have; requeueing in that case
+  ;; creates an infinite WM_SIZE -> MoveWindow loop and starves paint/timers.
   (func $handle_MoveWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $cx i32) (local $cy i32) (local $dlg_rec i32)
+    (local $cx i32) (local $cy i32) (local $cs i32) (local $old_cs i32) (local $dlg_rec i32)
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
+    (local.set $old_cs (call $host_get_window_client_size (local.get $arg0)))
     (call $host_move_window (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (i32.const 0))
     (call $ctrl_geom_sync (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (i32.const 0))
     (call $defwndproc_do_nccalcsize (local.get $arg0))
@@ -1898,19 +2205,28 @@
           (i32.ne (local.get $dlg_rec) (i32.const 0))
           (i32.ne (i32.load offset=4 (local.get $dlg_rec)) (i32.const 0)))
       (then (drop (call $host_erase_background (local.get $arg0) (i32.const 16)))))
-    ;; For non-main windows, record pending WM_SIZE for delivery by ShowWindow
-    (if (i32.ne (local.get $arg0) (global.get $main_hwnd))
+    ;; If the main window is moved/resized before its first ShowWindow, refresh
+    ;; the pending WM_SIZE that was seeded during CreateWindowExA. EmPipe does
+    ;; exactly this; using the stale 0x0 create size moves its controls offscreen.
+    (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
     (then
-      (local.set $cx (i32.sub (local.get $arg3) (i32.const 6)))
-      (if (i32.lt_s (local.get $cx) (i32.const 0)) (then (local.set $cx (i32.const 0))))
-      (local.set $cy (i32.sub (local.get $arg4) (global.get $main_nc_height)))
-      (if (i32.lt_s (local.get $cy) (i32.const 0)) (then (local.set $cy (i32.const 0))))
-      (global.set $movewindow_pending_hwnd (local.get $arg0))
-      (global.set $movewindow_pending_size
-        (i32.or (i32.and (local.get $cx) (i32.const 0xFFFF))
-                (i32.shl (local.get $cy) (i32.const 16))))))
+      (global.set $main_win_cx (local.get $arg3))
+      (global.set $main_win_cy (local.get $arg4))
+      (local.set $cs (call $host_get_window_client_size (local.get $arg0)))
+      (if (i32.ne (local.get $cs) (local.get $old_cs))
+        (then (global.set $pending_wm_size (local.get $cs)))))
+    (else
+      (local.set $cs (call $host_get_window_client_size (local.get $arg0)))
+      (local.set $cx (i32.and (local.get $cs) (i32.const 0xFFFF)))
+      (local.set $cy (i32.shr_u (local.get $cs) (i32.const 16)))
+      (if (i32.ne (local.get $cs) (local.get $old_cs))
+        (then
+          (global.set $movewindow_pending_hwnd (local.get $arg0))
+          (global.set $movewindow_pending_size
+            (i32.or (i32.and (local.get $cx) (i32.const 0xFFFF))
+                    (i32.shl (local.get $cy) (i32.const 16))))))))
     (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 28))) (return)
+    (return)
   )
 
   ;; 121: CheckMenuRadioItem(hMenu, idFirst, idLast, idCheck, uFlags)
@@ -2063,25 +2379,13 @@
 
   ;; 134: GetSysColorBrush(nIndex) — 1 arg stdcall
   (func $handle_GetSysColorBrush (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $color i32)
-    (if (i32.eq (local.get $arg0) (i32.const 5))
-      (then (local.set $color (i32.const 0x00FFFFFF)))
-      (else (if (i32.eq (local.get $arg0) (i32.const 15))
-        (then (local.set $color (i32.const 0x00C0C0C0)))
-        (else (local.set $color (i32.const 0x00C0C0C0))))))
-    (global.set $eax (call $host_gdi_create_solid_brush (local.get $color)))
+    (global.set $eax (call $host_gdi_create_solid_brush (call $win98_sys_color (local.get $arg0))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 135: GetSysColor
   (func $handle_GetSysColor (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; Return reasonable defaults for common colors
-    ;; COLOR_WINDOW=5 → white, COLOR_BTNFACE=15 → 0xC0C0C0
-    (if (i32.eq (local.get $arg0) (i32.const 5))
-    (then (global.set $eax (i32.const 0x00FFFFFF)))
-    (else (if (i32.eq (local.get $arg0) (i32.const 15))
-    (then (global.set $eax (i32.const 0x00C0C0C0)))
-    (else (global.set $eax (i32.const 0x00C0C0C0))))))
+    (global.set $eax (call $win98_sys_color (local.get $arg0)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
 
@@ -2197,14 +2501,19 @@
   (func $handle_LoadMenuA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; If lpMenuName < 0x10000, it's MAKEINTRESOURCE (resource ID)
     (if (i32.lt_u (local.get $arg1) (i32.const 0x10000))
-      (then (global.set $eax (i32.or (local.get $arg1) (i32.const 0x00BE0000))))
+      (then
+        (global.set $last_load_menu_id (i32.and (local.get $arg1) (i32.const 0xFFFF)))
+        (global.set $last_load_menu_hinst (local.get $arg0))
+        (global.set $eax (i32.or (local.get $arg1) (i32.const 0x00BE0000))))
       (else (global.set $eax (i32.const 0x00BE0001))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 138: TrackPopupMenuEx — STUB: unimplemented
+  ;; 138: TrackPopupMenuEx(hMenu, uFlags, x, y, hWnd, lptpm)
   (func $handle_TrackPopupMenuEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (call $menu_track_popup_open
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28)))
   )
 
   ;; 139: OffsetRect — STUB: unimplemented
@@ -2259,7 +2568,34 @@
     ;; Pass uFlags to host so it can respect SWP_NOSIZE/SWP_NOMOVE independently
     (call $host_move_window (local.get $arg0) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $cy) (local.get $uFlags))
     (call $ctrl_geom_sync (local.get $arg0) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $cy) (local.get $uFlags))
+    ;; Keep WAT's GWL_STYLE in sync with SetWindowPos visibility flags. Apps
+    ;; such as Tetravex show custom child panels via SWP_SHOWWINDOW instead of
+    ;; ShowWindow; if WS_VISIBLE stays clear here, WAT's paint selector treats
+    ;; their later InvalidateRect calls as hidden-window work and drops them.
+    (if (i32.and (local.get $uFlags) (i32.const 0x0040)) ;; SWP_SHOWWINDOW
+      (then
+        (drop (call $wnd_set_style (local.get $arg0)
+          (i32.or (call $wnd_get_style (local.get $arg0)) (i32.const 0x10000000))))
+        (if (i32.eqz (i32.and (local.get $uFlags) (i32.const 0x0008))) ;; !SWP_NOREDRAW
+          (then
+            (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
+              (then
+                (global.set $paint_pending (i32.const 1))
+                (call $update_invalidate_full (local.get $arg0))
+                (call $host_invalidate (local.get $arg0)))
+              (else (call $paint_flag_set_inv (local.get $arg0))))))))
+    (if (i32.and (local.get $uFlags) (i32.const 0x0080)) ;; SWP_HIDEWINDOW
+      (then
+        (drop (call $wnd_set_style (local.get $arg0)
+          (i32.and (call $wnd_get_style (local.get $arg0)) (i32.const 0xEFFFFFFF))))
+        (call $paint_clear_subtree (local.get $arg0))))
     (call $defwndproc_do_nccalcsize (local.get $arg0))
+    (if (i32.and
+          (i32.ne (call $ctrl_table_get_class (local.get $arg0)) (i32.const 0))
+          (i32.ne (i32.and (call $wnd_get_style (local.get $arg0)) (i32.const 0x10000000)) (i32.const 0)))
+      (then
+        (drop (call $control_wndproc_dispatch
+          (local.get $arg0) (i32.const 0x000F) (i32.const 0) (i32.const 0)))))
     (if (i32.eqz (i32.and (local.get $uFlags) (i32.const 0x0008))) ;; !SWP_NOREDRAW
       (then
         (local.set $dlg_rec (call $dlg_record_for_hwnd (local.get $arg0)))
@@ -2282,6 +2618,19 @@
       (i32.const 0) ;; isWide = 0
     ))
     (global.set $esp (i32.add (global.get $esp) (i32.const 24)))  ;; stdcall, 5 args
+  )
+
+  ;; DrawTextExA(hdc, lpString, nCount, lpRect, uFormat, lpDTParams)
+  (func $handle_DrawTextExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $host_gdi_draw_text
+      (local.get $arg0)
+      (call $g2w (local.get $arg1))
+      (local.get $arg2)
+      (call $g2w (local.get $arg3))
+      (local.get $arg4)
+      (i32.const 0) ;; isWide = 0
+    ))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28)))  ;; stdcall, 6 args
   )
 
   ;; 143: DrawEdge — STUB: unimplemented
@@ -2406,34 +2755,21 @@
   )
 
   ;; 194: ShellAboutA(hwnd, szApp, szOtherStuff, hIcon) — show About dialog
-  ;; ShellAbout's strings come straight from the guest call (szApp = arg1
-  ;; = "Notepad", szOtherStuff = arg2 = "Version 4.10\nCopyright ...").
-  ;; No PE version-resource parsing needed; WAT can build the dialog
-  ;; entirely from the args. The host_shell_about import only logs (so the
+  ;; ShellAbout's strings come straight from the guest call. No PE
+  ;; version-resource parsing needed; WAT can build the dialog entirely
+  ;; from the args. The host_shell_about import only logs (so the
   ;; existing [ShellAbout] log gate keeps firing); all rendering state
   ;; comes from $create_about_dialog → $host_register_dialog_frame +
   ;; $ctrl_create_child.
   (func $handle_ShellAboutA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dlg i32) (local $other i32)
+    (local $dlg i32)
     (local.set $dlg (global.get $next_hwnd))
     (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
     (drop (call $host_shell_about
       (local.get $dlg) (local.get $arg0) (call $g2w (local.get $arg1))))
-    ;; Win98 notepad passes an empty szOtherStuff and relies on real shell32
-    ;; to synthesize the version/copyright lines. Substitute our default
-    ;; (data at 0x300) into a fresh guest heap buffer when the caller's
-    ;; string is NULL or empty.
-    (local.set $other (local.get $arg2))
-    (if (i32.eqz (local.get $other))
-      (then (local.set $other (i32.const 1))))
-    (if (i32.eqz (i32.load8_u (call $g2w (local.get $other))))
-      (then
-        (local.set $other (call $heap_alloc (i32.const 53)))
-        (call $memcpy (call $g2w (local.get $other))
-                      (i32.const 0x300) (i32.const 53))))
     (call $create_about_dialog
       (local.get $dlg) (local.get $arg0)
-      (local.get $arg1) (local.get $other))
+      (local.get $arg1) (local.get $arg2))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
@@ -2959,7 +3295,14 @@
     (then
       (global.set $wndproc_addr (local.get $tmp))
       (global.set $wndclass_style (call $gl32 (i32.add (local.get $arg0) (i32.const 4))))
-      (global.set $wndclass_bg_brush (call $gl32 (i32.add (local.get $arg0) (i32.const 32))))))
+      (global.set $wndclass_bg_brush (call $gl32 (i32.add (local.get $arg0) (i32.const 32)))))
+    (else
+      (if (i32.and
+            (i32.and (i32.eqz (global.get $wndproc_addr2))
+                     (i32.ne (local.get $tmp) (global.get $wndproc_addr)))
+            (i32.and (i32.ge_u (local.get $tmp) (global.get $image_base))
+                     (i32.lt_u (local.get $tmp) (i32.add (global.get $image_base) (global.get $exe_size_of_image)))))
+        (then (global.set $wndproc_addr2 (local.get $tmp))))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
 
@@ -2986,7 +3329,14 @@
     (then
       (global.set $wndproc_addr (local.get $tmp))
       (global.set $wndclass_style (call $gl32 (local.get $arg0)))
-      (global.set $wndclass_bg_brush (call $gl32 (i32.add (local.get $arg0) (i32.const 28))))))
+      (global.set $wndclass_bg_brush (call $gl32 (i32.add (local.get $arg0) (i32.const 28)))))
+    (else
+      (if (i32.and
+            (i32.and (i32.eqz (global.get $wndproc_addr2))
+                     (i32.ne (local.get $tmp) (global.get $wndproc_addr)))
+            (i32.and (i32.ge_u (local.get $tmp) (global.get $image_base))
+                     (i32.lt_u (local.get $tmp) (i32.add (global.get $image_base) (global.get $exe_size_of_image)))))
+        (then (global.set $wndproc_addr2 (local.get $tmp))))))
     (global.set $eax (i32.const 0xC001))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
@@ -3163,22 +3513,9 @@
     ;; arg0=&argc, arg1=&argv, arg2=&envp (wide versions)
     (call $gs32 (local.get $arg0) (i32.const 1))     ;; argc = 1
     (if (i32.eqz (global.get $msvcrt_wcmdln_ptr))
-    (then
-      (global.set $msvcrt_wcmdln_ptr (call $heap_alloc (i32.const 64)))
-      ;; Write L"PAINT\0" at wcmdln_ptr (UTF-16LE)
-      (call $gs16 (global.get $msvcrt_wcmdln_ptr) (i32.const 0x50))        ;; P
-      (call $gs16 (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 2)) (i32.const 0x41))  ;; A
-      (call $gs16 (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 4)) (i32.const 0x49))  ;; I
-      (call $gs16 (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 6)) (i32.const 0x4E))  ;; N
-      (call $gs16 (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 8)) (i32.const 0x54))  ;; T
-      (call $gs16 (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 10)) (i32.const 0))    ;; NUL
-      ;; argv array at +16: [ptr_to_string, 0]
-      (call $gs32 (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 16)) (global.get $msvcrt_wcmdln_ptr))
-      (call $gs32 (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 20)) (i32.const 0))
-      ;; envp at +24: [0]
-      (call $gs32 (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 24)) (i32.const 0))))
-    (call $gs32 (local.get $arg1) (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 16)))
-    (call $gs32 (local.get $arg2) (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 24)))
+      (then (call $store_fake_wcmdline)))
+    (call $gs32 (local.get $arg1) (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 776)))
+    (call $gs32 (local.get $arg2) (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 784)))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4))) (return)
   )
@@ -3186,12 +3523,9 @@
   ;; 258: __p__wcmdln
   (func $handle___p__wcmdln (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (i32.eqz (global.get $msvcrt_wcmdln_ptr))
-    (then
-      (global.set $msvcrt_wcmdln_ptr (call $heap_alloc (i32.const 64)))
-      (call $gs16 (global.get $msvcrt_wcmdln_ptr) (i32.const 0))))
-    ;; Always ensure ptr-to-ptr at +32 (may have been set by __wgetmainargs without this)
-    (call $gs32 (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 32)) (global.get $msvcrt_wcmdln_ptr))
-    (global.set $eax (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 32)))
+      (then (call $store_fake_wcmdline)))
+    (call $gs32 (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 768)) (global.get $msvcrt_wcmdln_ptr))
+    (global.set $eax (i32.add (global.get $msvcrt_wcmdln_ptr) (i32.const 768)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4))) (return)
   )
 
@@ -3379,11 +3713,13 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 283: GetModuleHandleW(lpModuleName) — NULL→image_base (W version, DLL lookup TODO)
+  ;; 283: GetModuleHandleW(lpModuleName) — NULL→image_base, else search DLL table
   (func $handle_GetModuleHandleW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $result i32)
     (if (i32.eqz (local.get $arg0))
-      (then (global.set $eax (global.get $image_base)))
-      (else (global.set $eax (i32.const 0))))
+      (then (local.set $result (global.get $image_base)))
+      (else (local.set $result (call $find_dll_by_wname (call $g2w (local.get $arg0))))))
+    (global.set $eax (local.get $result))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
@@ -3411,131 +3747,55 @@
 
   ;; 285: GetCommandLineW
   (func $handle_GetCommandLineW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; Return pointer to wide command line string
     (if (i32.eqz (global.get $msvcrt_wcmdln_ptr))
-    (then
-      (global.set $msvcrt_wcmdln_ptr (call $heap_alloc (i32.const 64)))
-      (call $gs16 (global.get $msvcrt_wcmdln_ptr) (i32.const 0))))
+      (then (call $store_fake_wcmdline)))
     (global.set $eax (global.get $msvcrt_wcmdln_ptr))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4))) (return)
   )
 
-  ;; 286: CreateWindowExW — delegate to existing CreateWindowEx logic
+  ;; 286: CreateWindowExW — convert ASCII-compatible wide strings and reuse
+  ;; the mature A path. This keeps Unicode callers on the same CBT hook,
+  ;; WM_CREATE, menu, owner/parent, control-class, and show/paint machinery as
+  ;; ANSI callers. Class table keys are byte-string hashes, so RegisterClassW
+  ;; and CreateWindowExA-style lookup share the same slots after conversion.
   (func $handle_CreateWindowExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $tmp i32) (local $v i32) (local $i i32)
-    ;; Auto-detect WndProc: scan code for WNDCLASSA setup referencing this className
-    ;; Pattern: C7 44 24 XX [className] — the mov before it has the WndProc
-    (if (i32.eqz (global.get $wndproc_addr))
-    (then
-    (local.set $i (global.get $GUEST_BASE))
-    (local.set $v (i32.add (global.get $GUEST_BASE) (i32.const 0xA000)))
-    (block $found (loop $scan
-    (br_if $found (i32.ge_u (local.get $i) (local.get $v)))
-    (if (i32.and
-    (i32.eq (i32.load8_u (local.get $i)) (i32.const 0xC7))
-    (i32.and
-    (i32.eq (i32.load8_u (i32.add (local.get $i) (i32.const 1))) (i32.const 0x44))
-    (i32.eq (i32.load8_u (i32.add (local.get $i) (i32.const 2))) (i32.const 0x24))))
-    (then
-    (if (i32.eq (i32.load (i32.add (local.get $i) (i32.const 4))) (local.get $arg1))
-    (then
-    (if (i32.and
-    (i32.eq (i32.load8_u (i32.sub (local.get $i) (i32.const 8))) (i32.const 0xC7))
-    (i32.eq (i32.load8_u (i32.sub (local.get $i) (i32.const 7))) (i32.const 0x44)))
-    (then
-    (local.set $tmp (i32.load (i32.sub (local.get $i) (i32.const 4))))
-    (if (i32.and (i32.ge_u (local.get $tmp) (global.get $image_base))
-    (i32.lt_u (local.get $tmp) (i32.add (global.get $image_base) (global.get $exe_size_of_image))))
-    (then
-    (global.set $wndproc_addr (local.get $tmp))
-    (br $found)))))))))
-    (local.set $i (i32.add (local.get $i) (i32.const 1)))
-    (br $scan)))))
-    ;; Set second wndproc for subsequent windows
-    (if (i32.and (i32.ne (global.get $wndproc_addr) (i32.const 0)) (i32.eqz (global.get $wndproc_addr2)))
-    (then
-    (if (global.get $main_hwnd)  ;; not the first window
-    (then
-    ;; Scan for second WndProc using same pattern
-    (local.set $i (global.get $GUEST_BASE))
-    (local.set $v (i32.add (global.get $GUEST_BASE) (i32.const 0xA000)))
-    (block $found2 (loop $scan2
-    (br_if $found2 (i32.ge_u (local.get $i) (local.get $v)))
-    (if (i32.and
-    (i32.eq (i32.load8_u (local.get $i)) (i32.const 0xC7))
-    (i32.and
-    (i32.eq (i32.load8_u (i32.add (local.get $i) (i32.const 1))) (i32.const 0x44))
-    (i32.eq (i32.load8_u (i32.add (local.get $i) (i32.const 2))) (i32.const 0x24))))
-    (then
-    (if (i32.eq (i32.load (i32.add (local.get $i) (i32.const 4))) (local.get $arg1))
-    (then
-    (if (i32.and
-    (i32.eq (i32.load8_u (i32.sub (local.get $i) (i32.const 8))) (i32.const 0xC7))
-    (i32.eq (i32.load8_u (i32.sub (local.get $i) (i32.const 7))) (i32.const 0x44)))
-    (then
-    (local.set $tmp (i32.load (i32.sub (local.get $i) (i32.const 4))))
-    (if (i32.and (i32.ge_u (local.get $tmp) (global.get $image_base))
-    (i32.lt_u (local.get $tmp) (i32.add (global.get $image_base) (global.get $exe_size_of_image))))
-    (then
-    (global.set $wndproc_addr2 (local.get $tmp))
-    (br $found2)))))))))
-    (local.set $i (i32.add (local.get $i) (i32.const 1)))
-    (br $scan2)))))))
-    ;; Allocate HWND; first top-level window becomes main_hwnd
-    (if (i32.eqz (global.get $main_hwnd))
-    (then (global.set $main_hwnd (global.get $next_hwnd))))
-    ;; Call host: create_window(hwnd, style, x, y, cx, cy, title_ptr, menu_id)
-    (drop (call $host_create_window
-    (global.get $next_hwnd)                                    ;; hwnd
-    (local.get $arg3)                                           ;; style
-    (local.get $arg4)                                           ;; x
-    (call $gl32 (i32.add (global.get $esp) (i32.const 24)))    ;; y
-    (call $gl32 (i32.add (global.get $esp) (i32.const 28)))    ;; cx
-    (call $gl32 (i32.add (global.get $esp) (i32.const 32)))    ;; cy
-    (call $g2w (local.get $arg2))                               ;; title_ptr (WASM ptr)
-    (call $gl32 (i32.add (global.get $esp) (i32.const 40)))    ;; menu (resource ID or HMENU)
-    ))
-    ;; Pass className to host so it knows the window type (e.g. "Edit")
-    (call $host_set_window_class (global.get $next_hwnd) (call $g2w (local.get $arg1)))
-    ;; Register hwnd→wndproc in window table (look up from class table by className)
-    ;; className is wide string for W version, but class_table_lookup_w handles it
-    (if (global.get $wndproc_addr)
-      (then (call $wnd_table_set (global.get $next_hwnd) (global.get $wndproc_addr))))
-    ;; Flag to deliver WM_CREATE + WM_SIZE as first messages in GetMessageA
-    (if (i32.eq (global.get $next_hwnd) (global.get $main_hwnd))
-    (then
-    (global.set $pending_wm_create (i32.const 2))
-    ;; Store window outer dimensions
-    (global.set $main_win_cx (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
-    (global.set $main_win_cy (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
-    ;; Non-client height: borders(3+3) + caption(19) = 25, plus menu(20) if present
-    (global.set $main_nc_height (select (i32.const 45) (i32.const 25)
-      (i32.ne (call $gl32 (i32.add (global.get $esp) (i32.const 40))) (i32.const 0))))
-    ;; Client = outer - borders(6w) - nc_height
-    (global.set $pending_wm_size (i32.or
-    (i32.and (i32.sub (global.get $main_win_cx) (i32.const 6)) (i32.const 0xFFFF))
-    (i32.shl (i32.sub (global.get $main_win_cy) (global.get $main_nc_height)) (i32.const 16)))))
-    (else
-    ;; Child window: flag pending WM_CREATE + WM_SIZE (delivered before main WM_SIZE)
-    (global.set $pending_child_create (global.get $next_hwnd))
-    (global.set $pending_child_size (i32.or
-      (i32.and (call $gl32 (i32.add (global.get $esp) (i32.const 28))) (i32.const 0xFFFF))
-      (i32.shl (call $gl32 (i32.add (global.get $esp) (i32.const 32))) (i32.const 16))))
-    (call $paint_flag_set_inv (global.get $next_hwnd))
-    ))
-    ;; Store parent hwnd (hWndParent = [esp+36])
-    (call $wnd_set_parent (global.get $next_hwnd)
-      (call $gl32 (i32.add (global.get $esp) (i32.const 36))))
-    (global.set $eax (global.get $next_hwnd))
-    (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 52))) (return)
+    (local $class_a i32) (local $title_a i32)
+    (local.set $class_a (local.get $arg1))
+    (if (i32.ge_u (local.get $arg1) (i32.const 0x10000))
+      (then
+        (local.set $class_a (call $heap_alloc (i32.const 256)))
+        (if (local.get $class_a)
+          (then
+            (drop (call $wide_to_ansi (local.get $arg1) (local.get $class_a) (i32.const 256)))))))
+    (local.set $title_a (local.get $arg2))
+    (if (i32.ge_u (local.get $arg2) (i32.const 0x10000))
+      (then
+        (local.set $title_a (call $heap_alloc (i32.const 512)))
+        (if (local.get $title_a)
+          (then
+            (drop (call $wide_to_ansi (local.get $arg2) (local.get $title_a) (i32.const 512)))))))
+    (call $handle_CreateWindowExA
+      (local.get $arg0)
+      (local.get $class_a)
+      (local.get $title_a)
+      (local.get $arg3)
+      (local.get $arg4)
+      (local.get $name_ptr))
+    (return)
   )
 
-  ;; 287: RegisterClassW — STUB: unimplemented, return 1
+  ;; 287: RegisterClassW
   (func $handle_RegisterClassW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; RegisterClassW — same layout as RegisterClassA, just Unicode strings
-    (local $tmp i32)
+    (local $tmp i32) (local $class_name_wa i32) (local $slot i32) (local $dst i32)
     (local.set $tmp (call $gl32 (i32.add (local.get $arg0) (i32.const 4))))
+    (local.set $class_name_wa (call $class_wide_name_key (call $gl32 (i32.add (local.get $arg0) (i32.const 36)))))
+    (global.set $eax (call $class_table_register (local.get $class_name_wa)))
+    (local.set $slot (call $class_find_slot (local.get $class_name_wa)))
+    (if (i32.ge_s (local.get $slot) (i32.const 0))
+      (then
+        (local.set $dst (call $class_wndclass_addr (local.get $slot)))
+        (call $memcpy (local.get $dst) (call $g2w (local.get $arg0)) (i32.const 40))))
     (if (i32.and (i32.eqz (global.get $wndproc_addr))
       (i32.and (i32.ge_u (local.get $tmp) (global.get $image_base))
                (i32.lt_u (local.get $tmp) (i32.add (global.get $image_base) (global.get $exe_size_of_image)))))
@@ -3543,17 +3803,45 @@
       (global.set $wndproc_addr (local.get $tmp))
       (global.set $wndclass_style (call $gl32 (local.get $arg0)))
       (global.set $wndclass_bg_brush (call $gl32 (i32.add (local.get $arg0) (i32.const 28)))))
-    (else (if (i32.and (i32.eqz (global.get $wndproc_addr2))
+    (else (if (i32.and
+      (i32.and (i32.eqz (global.get $wndproc_addr2))
+               (i32.ne (local.get $tmp) (global.get $wndproc_addr)))
       (i32.and (i32.ge_u (local.get $tmp) (global.get $image_base))
                (i32.lt_u (local.get $tmp) (i32.add (global.get $image_base) (global.get $exe_size_of_image)))))
     (then (global.set $wndproc_addr2 (local.get $tmp))))))
-    (global.set $eax (i32.const 0xC001))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
-  ;; 288: RegisterClassExW — STUB: unimplemented, return 1
+  ;; 288: RegisterClassExW
   (func $handle_RegisterClassExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $tmp i32) (local $class_name_wa i32) (local $slot i32) (local $dst i32) (local $src i32)
+    ;; WNDCLASSEXW: cbSize(+0) style(+4) lpfnWndProc(+8) ... lpszClassName(+40)
+    (local.set $tmp (call $gl32 (i32.add (local.get $arg0) (i32.const 8))))
+    (local.set $class_name_wa (call $class_wide_name_key (call $gl32 (i32.add (local.get $arg0) (i32.const 40)))))
+    (global.set $eax (call $class_table_register (local.get $class_name_wa)))
+    (local.set $slot (call $class_find_slot (local.get $class_name_wa)))
+    (if (i32.ge_s (local.get $slot) (i32.const 0))
+      (then
+        (local.set $dst (call $class_wndclass_addr (local.get $slot)))
+        (local.set $src (call $g2w (i32.add (local.get $arg0) (i32.const 4))))
+        (call $memcpy (local.get $dst) (local.get $src) (i32.const 36))
+        (i32.store (i32.add (local.get $dst) (i32.const 36))
+          (call $gl32 (i32.add (local.get $arg0) (i32.const 40))))))
+    (if (i32.and (i32.eqz (global.get $wndproc_addr))
+      (i32.and (i32.ge_u (local.get $tmp) (global.get $image_base))
+               (i32.lt_u (local.get $tmp) (i32.add (global.get $image_base) (global.get $exe_size_of_image)))))
+    (then
+      (global.set $wndproc_addr (local.get $tmp))
+      (global.set $wndclass_style (call $gl32 (i32.add (local.get $arg0) (i32.const 4))))
+      (global.set $wndclass_bg_brush (call $gl32 (i32.add (local.get $arg0) (i32.const 32)))))
+    (else
+      (if (i32.and
+            (i32.and (i32.eqz (global.get $wndproc_addr2))
+                     (i32.ne (local.get $tmp) (global.get $wndproc_addr)))
+            (i32.and (i32.ge_u (local.get $tmp) (global.get $image_base))
+                     (i32.lt_u (local.get $tmp) (i32.add (global.get $image_base) (global.get $exe_size_of_image)))))
+        (then (global.set $wndproc_addr2 (local.get $tmp))))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 289: DefWindowProcW — same as DefWindowProcA
@@ -3563,6 +3851,26 @@
     ;; owned windows and closing them must not terminate the app.
     (if (i32.eq (local.get $arg1) (i32.const 0x0010))
     (then
+      ;; A DialogBoxParamA dialog closed through default WM_CLOSE must end
+      ;; the modal pump; destroying the HWND alone leaves the guest waiting
+      ;; forever in the CACA0004 loop.
+      (if (i32.and
+            (i32.ne (global.get $dlg_pump_hwnd) (i32.const 0))
+            (i32.eq (local.get $arg0) (global.get $dlg_pump_hwnd)))
+        (then
+          (global.set $dlg_ended (i32.const 1))
+          (global.set $dlg_result (i32.const 2)) ;; IDCANCEL
+          (i32.store (global.get $SHARED_DLG_ENDED) (i32.const 1))
+          (i32.store (global.get $SHARED_DLG_RESULT) (i32.const 2))
+          (if (call $wnd_table_get (local.get $arg0))
+            (then
+              (call $wnd_destroy_children (local.get $arg0))
+              (call $wnd_table_remove (local.get $arg0))))
+          (call $host_destroy_window (local.get $arg0))
+          (global.set $yield_flag (i32.const 1))
+          (global.set $eax (i32.const 0))
+          (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+          (return)))
       (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
         (then (global.set $quit_flag (i32.const 1))))
       (if (i32.eq (local.get $arg0) (global.get $focus_hwnd))
@@ -3585,7 +3893,11 @@
                  (i32.lt_u (local.get $arg1) (i32.const 0x10000)))
       (then (global.set $eax (i32.or (i32.const 0x60000)
                                      (i32.and (local.get $arg1) (i32.const 0xFFFF)))))
-      (else (global.set $eax (i32.const 0x67F00))))
+      (else
+        (if (i32.lt_u (local.get $arg1) (i32.const 0x10000))
+          (then (global.set $eax (i32.or (i32.const 0x680000)
+                                         (i32.and (local.get $arg1) (i32.const 0xFFFF)))))
+          (else (global.set $eax (i32.const 0x67F00))))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
@@ -3600,20 +3912,85 @@
   (func $handle_LoadMenuW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; LoadMenuW — same as LoadMenuA
     (if (i32.lt_u (local.get $arg1) (i32.const 0x10000))
-      (then (global.set $eax (i32.or (local.get $arg1) (i32.const 0x00BE0000))))
+      (then
+        (global.set $last_load_menu_id (i32.and (local.get $arg1) (i32.const 0xFFFF)))
+        (global.set $last_load_menu_hinst (local.get $arg0))
+        (global.set $eax (i32.or (local.get $arg1) (i32.const 0x00BE0000))))
       (else (global.set $eax (i32.const 0x00BE0001))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 293: MessageBoxW — return IDOK (1), 4 args stdcall
+  ;; 293: MessageBoxW — build the same modal UI as MessageBoxA
   (func $handle_MessageBoxW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+    (local $dlg i32) (local $text_gp i32) (local $cap_gp i32) (local $text_wa i32) (local $cap_wa i32)
+    (if (i32.ge_u (local.get $arg1) (i32.const 0x10000))
+      (then
+        (local.set $text_gp (call $heap_alloc
+          (i32.add (call $guest_wcslen (local.get $arg1)) (i32.const 1))))
+        (if (local.get $text_gp)
+          (then
+            (drop (call $wide_to_ansi
+              (local.get $arg1)
+              (local.get $text_gp)
+              (i32.add (call $guest_wcslen (local.get $arg1)) (i32.const 1))))
+            (local.set $text_wa (call $g2w (local.get $text_gp)))))))
+    (if (i32.ge_u (local.get $arg2) (i32.const 0x10000))
+      (then
+        (local.set $cap_gp (call $heap_alloc
+          (i32.add (call $guest_wcslen (local.get $arg2)) (i32.const 1))))
+        (if (local.get $cap_gp)
+          (then
+            (drop (call $wide_to_ansi
+              (local.get $arg2)
+              (local.get $cap_gp)
+              (i32.add (call $guest_wcslen (local.get $arg2)) (i32.const 1))))
+            (local.set $cap_wa (call $g2w (local.get $cap_gp)))))))
+    (drop (call $host_message_box
+      (local.get $arg0) (local.get $text_wa) (local.get $cap_wa) (local.get $arg3)))
+    (local.set $dlg (global.get $next_hwnd))
+    (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
+    (call $create_msgbox_dialog
+      (local.get $dlg) (local.get $arg0)
+      (local.get $cap_wa) (local.get $text_wa)
+      (local.get $arg3))
+    (if (local.get $text_gp) (then (call $heap_free (local.get $text_gp))))
+    (if (local.get $cap_gp) (then (call $heap_free (local.get $cap_gp))))
+    (call $modal_begin (local.get $dlg) (i32.const 20))
   )
 
-  ;; 294: SetWindowTextW(hwnd, lpString) → BOOL — delegate to host
+  ;; 294: SetWindowTextW(hwnd, lpString) → BOOL
   (func $handle_SetWindowTextW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $host_set_window_text (local.get $arg0) (call $g2w (local.get $arg1)))
+    (local $text_gp i32) (local $text_wa i32) (local $len i32)
+    (if (i32.eqz (local.get $arg0))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (if (i32.ge_u (local.get $arg1) (i32.const 0x10000))
+      (then
+        (local.set $text_gp (call $heap_alloc
+          (i32.add (call $guest_wcslen (local.get $arg1)) (i32.const 1))))
+        (if (local.get $text_gp)
+          (then
+            (local.set $len (call $wide_to_ansi
+              (local.get $arg1)
+              (local.get $text_gp)
+              (i32.add (call $guest_wcslen (local.get $arg1)) (i32.const 1))))
+            (local.set $text_wa (call $g2w (local.get $text_gp)))))))
+    ;; Child controls treat SetWindowText as WM_SETTEXT on their own wndproc.
+    ;; WAT-native controls store byte strings, so pass the converted buffer.
+    (if (call $ctrl_table_get_class (local.get $arg0))
+      (then
+        (global.set $eax (call $control_wndproc_dispatch
+          (local.get $arg0) (i32.const 0x000C) (i32.const 0) (local.get $text_gp)))
+        (call $host_set_window_text (local.get $arg0) (local.get $text_wa))
+        (if (local.get $text_gp) (then (call $heap_free (local.get $text_gp))))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (call $title_table_set (local.get $arg0) (local.get $text_wa) (local.get $len))
+    (call $nc_flags_set (local.get $arg0) (i32.const 1))
+    (call $host_set_window_text (local.get $arg0) (local.get $text_wa))
+    (if (local.get $text_gp) (then (call $heap_free (local.get $text_gp))))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
@@ -3634,6 +4011,13 @@
   ;; 297: PostMessageW — same as PostMessageA
   (func $handle_PostMessageW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $tmp i32)
+    (if (i32.ne (global.get $current_thread_id) (i32.const 1))
+      (then
+        (drop (call $shared_post_queue_enqueue
+          (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
     ;; Queue if room (max 64 messages, 16 bytes each, at WASM addr 0x400)
     (if (i32.lt_u (global.get $post_queue_count) (i32.const 64))
     (then
@@ -3654,9 +4038,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
-  ;; 299: GetCurrentThreadId — single-threaded, always return 1
+  ;; 299: GetCurrentThreadId — main thread is 1; worker threads get stable ids.
   (func $handle_GetCurrentThreadId (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
+    (global.set $eax (global.get $current_thread_id))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
@@ -3676,7 +4060,13 @@
 
   ;; 302: GetKeyState(nVirtKey) → SHORT — 1 arg stdcall
   (func $handle_GetKeyState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    ;; Return the current high-bit down state without consuming
+    ;; GetAsyncKeyState's one-shot press latch. Toggle-key low bits are not
+    ;; tracked yet.
+    (global.set $eax
+      (i32.and
+        (call $host_get_key_down_state (local.get $arg0))
+        (i32.const 0x8000)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
@@ -3720,14 +4110,15 @@
 
   ;; GetKeyboardState(LPBYTE lpKeyState[256]) → BOOL — 1 arg stdcall.
   ;; SDL polls this every frame to build its keyboard snapshot. Fill the 256-byte
-  ;; buffer from $host_get_async_key_state so currently-held keys show up there.
+  ;; buffer from $host_get_key_down_state so currently-held keys show up there
+  ;; without consuming GetAsyncKeyState's one-shot low press bit.
   (func $handle_GetKeyboardState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $i i32) (local $w i32) (local $s i32)
     (local.set $w (call $g2w (local.get $arg0)))
     (local.set $i (i32.const 0))
     (block $done (loop $loop
       (br_if $done (i32.ge_u (local.get $i) (i32.const 256)))
-      (local.set $s (call $host_get_async_key_state (local.get $i)))
+      (local.set $s (call $host_get_key_down_state (local.get $i)))
       ;; GetAsyncKeyState returns 0x8000 in high bit if down. Translate to
       ;; GetKeyboardState's high-bit-set byte (0x80) when down, else 0.
       (i32.store8 (i32.add (local.get $w) (local.get $i))
@@ -3801,6 +4192,12 @@
       (i32.ge_u (local.get $arg0) (i32.const 0x10000))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
 
+  ;; IsWindowUnicode(hwnd) → BOOL. The current window/class path is ANSI-first,
+  ;; including VCL apps such as Tetravex, so report FALSE.
+  (func $handle_IsWindowUnicode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))))
+
   ;; GetClassInfoA(hInstance, lpClassName, lpWndClass) — 3 args stdcall, return FALSE
   (func $handle_GetClassInfoA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; GetClassInfoA(hInstance, lpClassName, lpWndClass) → BOOL
@@ -3820,8 +4217,17 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 306: GetClassInfoW(hInstance, lpClassName, lpWndClass) — 3 args stdcall, return FALSE
+  ;; 306: GetClassInfoW(hInstance, lpClassName, lpWndClass)
   (func $handle_GetClassInfoW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $slot i32) (local $src i32)
+    (local.set $slot (call $class_find_slot (call $class_wide_name_key (local.get $arg1))))
+    (if (i32.ge_s (local.get $slot) (i32.const 0))
+      (then
+        (local.set $src (call $class_wndclass_addr (local.get $slot)))
+        (call $memcpy (call $g2w (local.get $arg2)) (local.get $src) (i32.const 40))
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (return)))
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
@@ -3836,6 +4242,20 @@
   ;; GetWindowLongW — same as A for non-string indices
   (func $handle_GetWindowLongW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $handle_GetWindowLongA (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+  )
+
+  ;; Set/GetClassLongW — same scalar indices as A; class string fields are not
+  ;; modeled by the current lightweight class table.
+  (func $handle_SetClassLongW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_SetClassLongA
+      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+  )
+
+  (func $handle_GetClassLongW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_GetClassLongA
+      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
   )
 
   ;; 309: InitCommonControlsEx — return 1 (success) — STUB: unimplemented
@@ -3858,29 +4278,59 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
-  ;; 312: SaveDC — STUB: unimplemented
+  ;; 312: SaveDC(hdc) → saved state index. We do not maintain a full DC stack
+  ;; yet; return a non-zero token so callers proceed and RestoreDC can succeed.
   (func $handle_SaveDC (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
-  ;; 313: RestoreDC — STUB: unimplemented
+  ;; 313: RestoreDC(hdc, nSavedDC) → BOOL. See SaveDC note above.
   (func $handle_RestoreDC (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; 314: GetTextMetricsW — zero-fill, return 1
   (func $handle_GetTextMetricsW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $packed i32) (local $h i32) (local $aveW i32)
+    (local.set $packed (call $host_get_text_metrics (local.get $arg0)))
+    (local.set $h (i32.and (local.get $packed) (i32.const 0xFFFF)))
+    (local.set $aveW (i32.shr_u (local.get $packed) (i32.const 16)))
     (call $zero_memory (call $g2w (local.get $arg1)) (i32.const 60))
-    ;; Set tmHeight=16, tmAveCharWidth=8
-    (call $gs32 (local.get $arg1) (i32.const 16))
-    (call $gs32 (i32.add (local.get $arg1) (i32.const 20)) (i32.const 8))
+    (call $gs32 (local.get $arg1) (local.get $h))                                    ;; tmHeight
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
+      (i32.sub (local.get $h) (i32.const 3)))                                        ;; tmAscent
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 8)) (i32.const 3))             ;; tmDescent
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 20)) (local.get $aveW))        ;; tmAveCharWidth
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 24))
+      (i32.mul (local.get $aveW) (i32.const 2)))                                     ;; tmMaxCharWidth
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 28)) (i32.const 400))          ;; tmWeight
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 36)) (i32.const 96))           ;; tmDigitizedAspectX
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 40)) (i32.const 96))           ;; tmDigitizedAspectY
+    (call $gs16 (i32.add (local.get $arg1) (i32.const 44)) (i32.const 32))           ;; tmFirstChar
+    (call $gs16 (i32.add (local.get $arg1) (i32.const 46)) (i32.const 255))          ;; tmLastChar
+    (call $gs16 (i32.add (local.get $arg1) (i32.const 48)) (i32.const 31))           ;; tmDefaultChar
+    (call $gs16 (i32.add (local.get $arg1) (i32.const 50)) (i32.const 32))           ;; tmBreakChar
+    (i32.store8 (i32.add (call $g2w (local.get $arg1)) (i32.const 55)) (i32.const 0x26)) ;; tmPitchAndFamily
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
-  ;; 315: CreateFontIndirectW — return fake font handle — STUB: unimplemented
+  ;; 315: CreateFontIndirectW — LOGFONTW at arg0
   (func $handle_CreateFontIndirectW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $lf i32) (local $face i32)
+    (local.set $lf (call $g2w (local.get $arg0)))
+    (local.set $face (call $heap_alloc (i32.const 64)))
+    ;; LOGFONTW: lfHeight(+0), lfWeight(+16), lfItalic(+20), lfFaceName(+28 wchar[32])
+    (drop (call $wide_to_ansi (i32.add (local.get $arg0) (i32.const 28)) (local.get $face) (i32.const 64)))
+    (global.set $eax (call $host_create_font
+      (i32.load (local.get $lf))                              ;; height
+      (i32.load (i32.add (local.get $lf) (i32.const 16)))    ;; weight
+      (i32.load8_u (i32.add (local.get $lf) (i32.const 20))) ;; italic
+      (local.get $face)                                      ;; faceName WASM ptr
+    ))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
 
   ;; 316: SetStretchBltMode(hdc, mode) → previous mode — 2 args stdcall
@@ -3954,9 +4404,30 @@
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12))))
 
-  ;; 323: lstrcmpiW — STUB: unimplemented
+  ;; 323: lstrcmpiW(lpString1, lpString2) → int, ASCII case-insensitive
   (func $handle_lstrcmpiW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $p1 i32) (local $p2 i32) (local $c1 i32) (local $c2 i32)
+    (local.set $p1 (call $g2w (local.get $arg0)))
+    (local.set $p2 (call $g2w (local.get $arg1)))
+    (block $done (loop $cmp
+      (local.set $c1 (i32.load16_u (local.get $p1)))
+      (local.set $c2 (i32.load16_u (local.get $p2)))
+      (if (i32.and (i32.ge_u (local.get $c1) (i32.const 0x41)) (i32.le_u (local.get $c1) (i32.const 0x5A)))
+        (then (local.set $c1 (i32.or (local.get $c1) (i32.const 0x20)))))
+      (if (i32.and (i32.ge_u (local.get $c2) (i32.const 0x41)) (i32.le_u (local.get $c2) (i32.const 0x5A)))
+        (then (local.set $c2 (i32.or (local.get $c2) (i32.const 0x20)))))
+      (if (i32.lt_u (local.get $c1) (local.get $c2))
+        (then (global.set $eax (i32.const -1))
+          (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)))
+      (if (i32.gt_u (local.get $c1) (local.get $c2))
+        (then (global.set $eax (i32.const 1))
+          (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)))
+      (br_if $done (i32.eqz (local.get $c1)))
+      (local.set $p1 (i32.add (local.get $p1) (i32.const 2)))
+      (local.set $p2 (i32.add (local.get $p2) (i32.const 2)))
+      (br $cmp)))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; 324: CharNextW — advance by one wide char
@@ -3965,6 +4436,14 @@
     (if (i32.eqz (call $gl16 (local.get $arg0)))
       (then (global.set $eax (local.get $arg0))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
+  )
+
+  ;; CharPrevW(lpszStart, lpszCurrent) — step back one UTF-16 code unit.
+  (func $handle_CharPrevW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (i32.le_u (local.get $arg1) (local.get $arg0))
+      (then (global.set $eax (local.get $arg0)))
+      (else (global.set $eax (i32.sub (local.get $arg1) (i32.const 2)))))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
   ;; 325: wsprintfW — wide sprintf (cdecl, caller cleans up)
@@ -4100,9 +4579,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
-  ;; 338: IsValidCodePage(CodePage) — emulator uses one code page; report all valid.
+  ;; 338: IsValidCodePage(CodePage)
   (func $handle_IsValidCodePage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
+    (global.set $eax (call $is_supported_code_page (local.get $arg0)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))  ;; stdcall, 1 arg
   )
 
@@ -4200,7 +4679,7 @@
   (func $handle_GetUpdateRgn (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $rv i32)
     (local.set $rv (call $update_get_rect (local.get $arg0) (global.get $PAINT_SCRATCH)))
-    (if (i32.and (local.get $rv) (local.get $arg1))
+    (if (i32.and (i32.ne (local.get $rv) (i32.const 0)) (i32.ne (local.get $arg1) (i32.const 0)))
       (then
         (drop (call $host_gdi_set_rect_rgn
           (local.get $arg1)
@@ -4256,9 +4735,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 352: IsDBCSLeadByte(ch) — return FALSE (no DBCS in Western locale)
+  ;; 352: IsDBCSLeadByte(ch)
   (func $handle_IsDBCSLeadByte (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    (global.set $eax (call $is_dbcs_lead_byte (local.get $arg0)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))  ;; stdcall, 1 arg
   )
 
@@ -4317,7 +4796,7 @@
     (local.set $pal_idx (i32.sub (local.get $arg0) (i32.const 0x000A0001)))
     (if (i32.and (i32.ge_s (local.get $pal_idx) (i32.const 0)) (i32.lt_u (local.get $pal_idx) (i32.const 4)))
       (then
-        (local.set $total (i32.load (i32.add (i32.add (i32.const 0x6000) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))))
+        (local.set $total (i32.load (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))))
         ;; If lppe is NULL, return total count
         (if (i32.eqz (local.get $arg3))
           (then
@@ -4329,7 +4808,7 @@
         (if (i32.gt_u (i32.add (local.get $arg1) (local.get $count)) (local.get $total))
           (then (local.set $count (i32.sub (local.get $total) (local.get $arg1)))))
         ;; Copy entries
-        (local.set $src (i32.add (i32.add (i32.const 0x6040) (i32.mul (local.get $pal_idx) (i32.const 1024)))
+        (local.set $src (i32.add (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.const 0x40)) (i32.mul (local.get $pal_idx) (i32.const 1024)))
           (i32.mul (local.get $arg1) (i32.const 4))))
         (local.set $dst_wa (call $g2w (local.get $arg3)))
         (call $memcpy (local.get $dst_wa) (local.get $src) (i32.mul (local.get $count) (i32.const 4)))
@@ -4340,7 +4819,7 @@
 
   ;; 359: SelectPalette(hdc, hPalette, bForceBackground) — 3 args stdcall
   ;; Store selected palette handle for this DC; return previous palette.
-  ;; Also mirror the resolved palette index (0-3) at memory 0x6020 so the JS
+  ;; Also mirror the resolved palette index (0-3) in GDI_PALETTE_TABLE so the JS
   ;; StretchDIBits handler can resolve DIB_PAL_COLORS against the right table.
   (func $handle_SelectPalette (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $prev i32) (local $idx i32)
@@ -4348,7 +4827,7 @@
     (global.set $selected_palette (local.get $arg1))
     (local.set $idx (i32.sub (local.get $arg1) (i32.const 0x000A0001)))
     (if (i32.and (i32.ge_s (local.get $idx) (i32.const 0)) (i32.lt_u (local.get $idx) (i32.const 4)))
-      (then (i32.store (i32.const 0x6020) (local.get $idx))))
+      (then (i32.store (i32.add (global.get $GDI_PALETTE_TABLE) (i32.const 0x20)) (local.get $idx))))
     (global.set $eax (local.get $prev))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))  ;; 3 args stdcall
   )
@@ -4360,7 +4839,7 @@
     ;; Look up selected palette entry count
     (local.set $pal_idx (i32.sub (global.get $selected_palette) (i32.const 0x000A0001)))
     (if (result i32) (i32.and (i32.ge_s (local.get $pal_idx) (i32.const 0)) (i32.lt_u (local.get $pal_idx) (i32.const 4)))
-      (then (i32.load (i32.add (i32.add (i32.const 0x6000) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))))
+      (then (i32.load (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))))
       (else (i32.const 0)))
     global.set $eax
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))  ;; 1 arg stdcall
@@ -4378,9 +4857,15 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
-  ;; 362: GetObjectW — STUB: unimplemented
+  ;; 362: GetObjectW — same object layout as GetObjectA for bitmaps
   (func $handle_GetObjectW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (call $handle_GetObjectA
+      (local.get $arg0)
+      (local.get $arg1)
+      (local.get $arg2)
+      (local.get $arg3)
+      (local.get $arg4)
+      (local.get $name_ptr))
   )
 
   ;; SetTextAlign(hdc, fMode) — store alignment on the DC and return the previous value.
@@ -4393,9 +4878,28 @@
   ;; Delegates to gdi_text_out in wide mode; clipping rect and lpDx are ignored
   ;; (matches ExtTextOutA behaviour — host reads UTF-16 LE directly).
   (func $handle_ExtTextOutW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $lpString i32) (local $count i32)
+    (local $lpString i32) (local $count i32) (local $rect i32) (local $brush i32)
     (local.set $lpString (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; arg5
     (local.set $count    (call $gl32 (i32.add (global.get $esp) (i32.const 28)))) ;; arg6 (wchar count)
+    ;; ETO_OPAQUE (0x2): fill lprect with the current background color even
+    ;; when lpString is NULL/c == 0. RichEdit relies on this to erase text
+    ;; bands before drawing into window and memory DCs.
+    (if (i32.and
+          (i32.ne (i32.and (local.get $arg3) (i32.const 0x2)) (i32.const 0))
+          (i32.ne (local.get $arg4) (i32.const 0)))
+      (then
+        (local.set $rect (call $g2w (local.get $arg4)))
+        (local.set $brush
+          (call $host_gdi_create_solid_brush
+            (call $host_gdi_get_bk_color (local.get $arg0))))
+        (drop (call $host_gdi_fill_rect
+          (local.get $arg0)
+          (i32.load (local.get $rect))
+          (i32.load offset=4 (local.get $rect))
+          (i32.load offset=8 (local.get $rect))
+          (i32.load offset=12 (local.get $rect))
+          (local.get $brush)))
+        (drop (call $host_gdi_delete_object (local.get $brush)))))
     (global.set $eax (call $host_gdi_text_out
       (local.get $arg0) (local.get $arg1) (local.get $arg2)
       (call $g2w (local.get $lpString)) (local.get $count) (i32.const 1)))
@@ -4409,7 +4913,7 @@
 
   ;; 366: CreatePalette(lpLogPalette) — 1 arg stdcall
   ;; LOGPALETTE: palVersion(u16, +0), palNumEntries(u16, +2), palPalEntry[](+4, each 4 bytes RGBX)
-  ;; Store palette entries in WASM memory at 0x6040 + palette_idx * 1024
+  ;; Store palette entries in GDI_PALETTE_TABLE + 0x40 + palette_idx * 1024
   ;; Palette handles: 0x000A0001+
   (func $handle_CreatePalette (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $src_wa i32) (local $num_entries i32) (local $pal_idx i32) (local $dst i32) (local $copy_bytes i32)
@@ -4421,13 +4925,13 @@
     ;; Allocate palette index (0-3)
     (local.set $pal_idx (i32.and (global.get $palette_counter) (i32.const 3)))
     (global.set $palette_counter (i32.add (global.get $palette_counter) (i32.const 1)))
-    ;; Store entry count at 0x6000 + idx * 8
-    (i32.store (i32.add (i32.const 0x6000) (i32.mul (local.get $pal_idx) (i32.const 8)))
+    ;; Store entry count at GDI_PALETTE_TABLE + idx * 8
+    (i32.store (i32.add (global.get $GDI_PALETTE_TABLE) (i32.mul (local.get $pal_idx) (i32.const 8)))
       (i32.add (i32.const 0x000A0001) (local.get $pal_idx)))  ;; handle
-    (i32.store (i32.add (i32.add (i32.const 0x6000) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))
+    (i32.store (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))
       (local.get $num_entries))  ;; count
     ;; Copy palette entries (4 bytes each: R, G, B, flags)
-    (local.set $dst (i32.add (i32.const 0x6040) (i32.mul (local.get $pal_idx) (i32.const 1024))))
+    (local.set $dst (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.const 0x40)) (i32.mul (local.get $pal_idx) (i32.const 1024))))
     (local.set $copy_bytes (i32.mul (local.get $num_entries) (i32.const 4)))
     (call $memcpy (local.get $dst) (i32.add (local.get $src_wa) (i32.const 4)) (local.get $copy_bytes))
     ;; Return handle
@@ -4469,9 +4973,10 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 370: UnrealizeObject — STUB: unimplemented
+  ;; 370: UnrealizeObject — no-op for our immediate-mode GDI object model.
   (func $handle_UnrealizeObject (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 371: SetBrushOrgEx(hdc, x, y, lppt) — stub, set prev origin to (0,0)
@@ -4519,14 +5024,19 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 377: EnumFontFamiliesExW — STUB: unimplemented
+  ;; 377: EnumFontFamiliesExW(hdc, lpLogfont, proc, lParam, flags) → INT.
+  ;; Font enumeration callbacks are not emulated yet. Return 0 entries, which
+  ;; is the documented "no fonts enumerated" result and lets callers fall back
+  ;; to the currently selected/default font.
   (func $handle_EnumFontFamiliesExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
   )
 
-  ;; 378: EnumFontFamiliesW — STUB: unimplemented
+  ;; 378: EnumFontFamiliesW(hdc, lpszFamily, proc, lParam) → INT.
   (func $handle_EnumFontFamiliesW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
   ;; 379: CallNextHookEx — no next hook in chain, return 0
@@ -4548,6 +5058,10 @@
 
   ;; 381: SetWindowsHookExW — return fake handle, 4 args stdcall
   (func $handle_SetWindowsHookExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; SetWindowsHookExW(idHook, lpfn, hMod, dwThreadId)
+    ;; Save CBT hook proc (WH_CBT = 5) for CreateWindowEx* to call.
+    (if (i32.eq (local.get $arg0) (i32.const 5))
+      (then (global.set $cbt_hook_proc (local.get $arg1))))
     (global.set $eax (i32.const 0xBEEF))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
@@ -4617,7 +5131,8 @@
         (local.set $r (i32.and (local.get $cs) (i32.const 0xFFFF)))
         (local.set $b (i32.shr_u (local.get $cs) (i32.const 16)))))
     (local.set $empty (call $update_validate_rect (local.get $arg0) (local.get $l) (local.get $t) (local.get $r) (local.get $b)))
-    (if (i32.and (local.get $empty) (i32.eq (local.get $arg0) (global.get $main_hwnd)))
+    (if (i32.and (i32.ne (local.get $empty) (i32.const 0))
+                 (i32.eq (local.get $arg0) (global.get $main_hwnd)))
       (then (global.set $paint_pending (i32.const 0))))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
@@ -4650,6 +5165,19 @@
       (i32.const 1) ;; isWide = 1
     ))
     (global.set $esp (i32.add (global.get $esp) (i32.const 24)))  ;; stdcall, 5 args
+  )
+
+  ;; DrawTextExW
+  (func $handle_DrawTextExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $host_gdi_draw_text
+      (local.get $arg0)
+      (call $g2w (local.get $arg1))
+      (local.get $arg2)
+      (call $g2w (local.get $arg3))
+      (local.get $arg4)
+      (i32.const 1) ;; isWide = 1
+    ))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 28)))  ;; stdcall, 6 args
   )
 
   ;; 387: TabbedTextOutW — STUB: unimplemented
@@ -4776,9 +5304,18 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
-  ;; 392: LoadBitmapW — STUB: unimplemented
+  ;; 392: LoadBitmapW
   (func $handle_LoadBitmapW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $tmp i32)
+    ;; arg1 = resource ID (MAKEINTRESOURCE if <= 0xFFFF, else string pointer)
+    (local.set $tmp (call $host_gdi_load_bitmap (local.get $arg0)
+      (if (result i32) (i32.gt_u (local.get $arg1) (i32.const 0xFFFF))
+        (then (local.get $arg1))
+        (else (i32.and (local.get $arg1) (i32.const 0xFFFF))))))
+    (if (i32.eqz (local.get $tmp))
+      (then (local.set $tmp (call $host_gdi_create_compat_bitmap (i32.const 0) (i32.const 32) (i32.const 32)))))
+    (global.set $eax (local.get $tmp))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12))) (return)
   )
 
   ;; 393: wvsprintfW — STUB: unimplemented
@@ -5033,8 +5570,9 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
-  ;; 410: SetLastError(dwErrCode) — ignore, just clean up stack
+  ;; 410: SetLastError(dwErrCode)
   (func $handle_SetLastError (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $last_error (local.get $arg0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))  ;; stdcall, 1 arg
   )
 
@@ -5050,6 +5588,10 @@
   ;; 4 args stdcall. Pop first so SEH walker sees the caller's frame, then dispatch.
   (func $handle_RaiseException (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+    (if (i32.eq (local.get $arg0) (i32.const 0x0eedfade))
+      (then
+        (call $raise_delphi_exception (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3))
+        (return)))
     (call $raise_exception (local.get $arg0))
   )
 
@@ -5062,6 +5604,11 @@
 
   ;; GetSystemDefaultLCID() -> LCID. RichEdit asks during DLL init.
   (func $handle_GetSystemDefaultLCID (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0x0409))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 4))))
+
+  ;; GetSystemDefaultLangID() -> LANGID. Match US English locale stubs.
+  (func $handle_GetSystemDefaultLangID (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (i32.const 0x0409))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4))))
 
@@ -5336,7 +5883,7 @@
       (then (local.set $new_count (i32.const 256))))
     (if (i32.and (i32.ge_s (local.get $pal_idx) (i32.const 0)) (i32.lt_u (local.get $pal_idx) (i32.const 4)))
       (then
-        (i32.store (i32.add (i32.add (i32.const 0x6000) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))
+        (i32.store (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))
           (local.get $new_count))
         (global.set $eax (i32.const 1)))
       (else (global.set $eax (i32.const 0))))
@@ -5358,8 +5905,8 @@
     (local.set $tb (i32.and (i32.shr_u (local.get $arg1) (i32.const 16)) (i32.const 0xFF)))
     (if (i32.and (i32.ge_s (local.get $pal_idx) (i32.const 0)) (i32.lt_u (local.get $pal_idx) (i32.const 4)))
       (then
-        (local.set $base (i32.add (i32.const 0x6040) (i32.mul (local.get $pal_idx) (i32.const 1024))))
-        (local.set $count (i32.load (i32.add (i32.add (i32.const 0x6000) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))))
+        (local.set $base (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.const 0x40)) (i32.mul (local.get $pal_idx) (i32.const 1024))))
+        (local.set $count (i32.load (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))))
         (block $done (loop $scan
           (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
           (local.set $entry (i32.load (i32.add (local.get $base) (i32.mul (local.get $i) (i32.const 4)))))
@@ -5383,11 +5930,11 @@
     (local.set $pal_idx (i32.sub (local.get $arg0) (i32.const 0x000A0001)))
     (if (i32.and (i32.ge_s (local.get $pal_idx) (i32.const 0)) (i32.lt_u (local.get $pal_idx) (i32.const 4)))
       (then
-        (local.set $total (i32.load (i32.add (i32.add (i32.const 0x6000) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))))
+        (local.set $total (i32.load (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))))
         (local.set $count (local.get $arg2))
         (if (i32.gt_u (i32.add (local.get $arg1) (local.get $count)) (local.get $total))
           (then (local.set $count (i32.sub (local.get $total) (local.get $arg1)))))
-        (local.set $dst (i32.add (i32.add (i32.const 0x6040) (i32.mul (local.get $pal_idx) (i32.const 1024)))
+        (local.set $dst (i32.add (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.const 0x40)) (i32.mul (local.get $pal_idx) (i32.const 1024)))
           (i32.mul (local.get $arg1) (i32.const 4))))
         (local.set $src_wa (call $g2w (local.get $arg3)))
         (call $memcpy (local.get $dst) (local.get $src_wa) (i32.mul (local.get $count) (i32.const 4)))
@@ -5433,9 +5980,16 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 52)))  ;; stdcall, 12 args
   )
 
-  ;; 445: GetTextExtentPointW — STUB: unimplemented
+  ;; 445: GetTextExtentPointW — font-aware wide text measurement
   (func $handle_GetTextExtentPointW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $packed i32)
+    (local.set $packed (call $host_get_text_metrics (local.get $arg0)))
+    (call $gs32 (local.get $arg3)
+      (i32.mul (local.get $arg2) (i32.shr_u (local.get $packed) (i32.const 16))))
+    (call $gs32 (i32.add (local.get $arg3) (i32.const 4))
+      (i32.and (local.get $packed) (i32.const 0xFFFF)))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
   ;; 446: CreateICW — STUB: unimplemented
@@ -5582,12 +6136,12 @@
     (local.set $pal_idx (i32.and (global.get $palette_counter) (i32.const 3)))
     (global.set $palette_counter (i32.add (global.get $palette_counter) (i32.const 1)))
     ;; Store as 256-entry palette
-    (i32.store (i32.add (i32.const 0x6000) (i32.mul (local.get $pal_idx) (i32.const 8)))
+    (i32.store (i32.add (global.get $GDI_PALETTE_TABLE) (i32.mul (local.get $pal_idx) (i32.const 8)))
       (i32.add (i32.const 0x000A0001) (local.get $pal_idx)))
-    (i32.store (i32.add (i32.add (i32.const 0x6000) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))
+    (i32.store (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.mul (local.get $pal_idx) (i32.const 8))) (i32.const 4))
       (i32.const 256))
     ;; Fill with 6x6x6 color cube + grays
-    (local.set $dst (i32.add (i32.const 0x6040) (i32.mul (local.get $pal_idx) (i32.const 1024))))
+    (local.set $dst (i32.add (i32.add (global.get $GDI_PALETTE_TABLE) (i32.const 0x40)) (i32.mul (local.get $pal_idx) (i32.const 1024))))
     (local.set $i (i32.const 0))
     (block $done (loop $fill
       (br_if $done (i32.ge_u (local.get $i) (i32.const 216)))
@@ -5620,9 +6174,42 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))) ;; 3 args stdcall
   )
 
-  ;; 459: GetCaretPos — STUB: unimplemented
+  ;; 459: GetCaretPos(lpPoint) — no visible caret is emulated yet. Report a
+  ;; stable origin position so RichEdit/control code can continue.
   (func $handle_GetCaretPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (if (local.get $arg0)
+      (then
+        (i32.store (call $g2w (local.get $arg0)) (i32.const 0))
+        (i32.store (i32.add (call $g2w (local.get $arg0)) (i32.const 4)) (i32.const 0))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))) ;; 1 arg stdcall
+  )
+
+  ;; Caret APIs — headless renderer no-ops. These maintain Win32 success
+  ;; semantics for controls that hide/show/update caret state during layout.
+  (func $handle_CreateCaret (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20))) ;; 4 args stdcall
+  )
+
+  (func $handle_DestroyCaret (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 4))) ;; 0 args stdcall
+  )
+
+  (func $handle_HideCaret (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))) ;; 1 arg stdcall
+  )
+
+  (func $handle_ShowCaret (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8))) ;; 1 arg stdcall
+  )
+
+  (func $handle_SetCaretPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12))) ;; 2 args stdcall
   )
 
   ;; 460: GetUpdateRect(hwnd, lpRect, bErase) — writes updateRgn bbox if present;
@@ -6452,10 +7039,15 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 520: GetStringTypeExW — STUB: unimplemented
+  ;; GetStringTypeExA(Locale, dwInfoType, lpSrcStr, cchSrc, lpCharType)
+  (func $handle_GetStringTypeExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (call $get_string_type_a_core (local.get $arg2) (local.get $arg3) (local.get $arg4)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
+
+  ;; 520: GetStringTypeExW(Locale, dwInfoType, lpSrcStr, cchSrc, lpCharType)
   (func $handle_GetStringTypeExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
-  )
+    (global.set $eax (call $get_string_type_w_core (local.get $arg2) (local.get $arg3) (local.get $arg4)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
 
   ;; 521: GetThreadLocale() → LCID — returns US English
   (func $handle_GetThreadLocale (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -6480,6 +7072,7 @@
   (func $handle_CreateMutexW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
     (global.set $eax (global.get $next_hwnd))
+    (global.set $last_error (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   ;; 525: ReleaseMutex(hMutex) — single-threaded, always succeeds
@@ -6498,6 +7091,7 @@
   (func $handle_CreateMutexA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
     (global.set $eax (global.get $next_hwnd))
+    (global.set $last_error (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
   ;; CreateSemaphoreA(lpAttr, lInit, lMax, lpName) → real counted semaphore via host.
@@ -6521,6 +7115,8 @@
         (global.set $yield_reason (i32.const 1))
         (global.set $wait_handle (local.get $arg0)) ;; nCount
         (global.set $wait_handles_ptr (call $g2w (local.get $arg1)))
+        (global.set $wait_timeout (local.get $arg3))
+        (global.set $wait_stack_bytes (i32.const 20))
         (global.set $steps (i32.const 0))
         (return)))
     (global.set $eax (local.get $result))
@@ -6756,6 +7352,32 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
+  ;; 782: GetVolumeInformationA — 8 args stdcall, return TRUE with fake data
+  (func $handle_GetVolumeInformationA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $wa_esp i32)
+    ;; lpVolumeNameBuffer = arg1, nVolumeNameSize = arg2
+    ;; If lpVolumeNameBuffer non-null, write empty string
+    (if (local.get $arg1)
+      (then (i32.store8 (call $g2w (local.get $arg1)) (i32.const 0))))
+    ;; lpVolumeSerialNumber = arg3 — write fake serial
+    (if (local.get $arg3)
+      (then (call $gs32 (local.get $arg3) (i32.const 0x12345678))))
+    ;; lpMaximumComponentLength = arg4 — write 255
+    (if (local.get $arg4)
+      (then (call $gs32 (local.get $arg4) (i32.const 255))))
+    ;; lpFileSystemFlags = [esp+24]
+    (local.set $wa_esp (call $g2w (global.get $esp)))
+    (if (i32.load (i32.add (local.get $wa_esp) (i32.const 24)))
+      (then (call $gs32 (i32.load (i32.add (local.get $wa_esp) (i32.const 24))) (i32.const 0x00000003)))) ;; FILE_CASE_PRESERVED_NAMES | FILE_CASE_SENSITIVE_SEARCH
+    ;; lpFileSystemNameBuffer = [esp+28], nFileSystemNameSize = [esp+32]
+    (if (i32.load (i32.add (local.get $wa_esp) (i32.const 28)))
+      (then
+        ;; Write "FAT" as filesystem name
+        (i32.store (call $g2w (i32.load (i32.add (local.get $wa_esp) (i32.const 28)))) (i32.const 0x00544146))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 36))) ;; stdcall 8 args
+  )
+
   ;; 547: OutputDebugStringW — STUB: unimplemented
   (func $handle_OutputDebugStringW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $crash_unimplemented (local.get $name_ptr))
@@ -6777,9 +7399,24 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
-  ;; 551: GlobalFindAtomW — STUB: unimplemented
+  ;; FindAtomA/W(lpString) — local atom table is not modeled. Return 0
+  ;; (not found), which is the documented failure result and lets IME/RichEdit
+  ;; probes fall back cleanly.
+  (func $handle_FindAtomA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+  )
+
+  (func $handle_FindAtomW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+  )
+
+  ;; 551: GlobalFindAtomW(lpString) — global atom table is not modeled. Return
+  ;; 0 (not found), matching Win32 failure semantics.
   (func $handle_GlobalFindAtomW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 0))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 552: CreateMetaFileW — STUB: unimplemented
@@ -6813,9 +7450,11 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
   )
 
-  ;; 557: GetMapMode — STUB: unimplemented
+  ;; 557: GetMapMode(hdc) → MM_TEXT. The host renderer uses pixel/text
+  ;; coordinates, so MM_TEXT is the stable default.
   (func $handle_GetMapMode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 558: CreateDIBPatternBrushPt — STUB: unimplemented
@@ -6838,9 +7477,75 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 562: GetObjectType — STUB: unimplemented
+  ;; 562: GetObjectType(h) → OBJ_* type. Host GDI owns the full object table,
+  ;; but common handles have stable ranges/sentinels. Report enough type data
+  ;; for code that distinguishes DC/metafile/font/brush/bitmap paths.
   (func $handle_GetObjectType (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (if (i32.eqz (local.get $arg0))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; Palette handles from CreatePalette: 0x000A0001+
+    (if (i32.and
+          (i32.ge_u (local.get $arg0) (i32.const 0x000A0001))
+          (i32.lt_u (local.get $arg0) (i32.const 0x000A0100)))
+      (then
+        (global.set $eax (i32.const 5)) ;; OBJ_PAL
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; Explicit/surface DC handles.
+    (if (i32.and
+          (i32.ge_u (local.get $arg0) (i32.const 0x00200000))
+          (i32.lt_u (local.get $arg0) (i32.const 0x00400000)))
+      (then
+        (global.set $eax (i32.const 3)) ;; OBJ_DC
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; Legacy window DC encodings: hwnd + 0x40000 / hwnd + 0xC0000.
+    (if (i32.and
+          (i32.ge_u (local.get $arg0) (i32.const 0x00040000))
+          (i32.lt_u (local.get $arg0) (i32.const 0x00100000)))
+      (then
+        (global.set $eax (i32.const 3)) ;; OBJ_DC
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; Stock/default object sentinels.
+    (if (i32.or
+          (i32.eq (local.get $arg0) (i32.const 0x00030001))
+          (i32.eq (local.get $arg0) (i32.const 0x00030007)))
+      (then
+        (global.set $eax (i32.const 7)) ;; OBJ_BITMAP
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    (if (i32.or
+          (i32.eq (local.get $arg0) (i32.const 0x00030002))
+          (i32.and
+            (i32.ge_u (local.get $arg0) (i32.const 0x00030010))
+            (i32.le_u (local.get $arg0) (i32.const 0x00030015))))
+      (then
+        (global.set $eax (i32.const 2)) ;; OBJ_BRUSH
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    (if (i32.and
+          (i32.ge_u (local.get $arg0) (i32.const 0x00030016))
+          (i32.le_u (local.get $arg0) (i32.const 0x00030018)))
+      (then
+        (global.set $eax (i32.const 1)) ;; OBJ_PEN
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    (if (i32.and
+          (i32.ge_u (local.get $arg0) (i32.const 0x0003001a))
+          (i32.le_u (local.get $arg0) (i32.const 0x00030022)))
+      (then
+        (global.set $eax (i32.const 6)) ;; OBJ_FONT
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    ;; Allocated GDI objects live at 0x400001+. Without host type import,
+    ;; report a non-metafile drawable object; callers that only reject metafile
+    ;; types take the ordinary rendering path.
+    (global.set $eax (i32.const 7)) ;; OBJ_BITMAP
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 563: PlayMetaFileRecord — STUB: unimplemented
@@ -7005,9 +7710,22 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)
   )
 
-  ;; 588: GetCurrentPositionEx — STUB: unimplemented
+  ;; 588: GetCurrentPositionEx(hdc, lpPoint) -> BOOL
   (func $handle_GetCurrentPositionEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (if (i32.eqz (local.get $arg1))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (if (i32.eq (global.get $gdi_current_pos_hdc) (local.get $arg0))
+      (then
+        (call $gs32 (local.get $arg1) (global.get $gdi_current_pos_x))
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (global.get $gdi_current_pos_y)))
+      (else
+        (call $gs32 (local.get $arg1) (i32.const 0))
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (i32.const 0))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; 589: ScaleWindowExtEx — STUB: unimplemented
@@ -7104,14 +7822,40 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 603: GetCharWidthW — STUB: unimplemented
+  ;; 603: GetCharWidthW(hdc, first, last, widths) — UTF-16 range width query.
   (func $handle_GetCharWidthW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $packed i32) (local $width i32) (local $count i32) (local $i i32)
+    (if (i32.or (i32.eqz (local.get $arg3)) (i32.lt_u (local.get $arg2) (local.get $arg1)))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
+    (local.set $packed (call $host_get_text_metrics (local.get $arg0)))
+    (local.set $width (i32.shr_u (local.get $packed) (i32.const 16)))
+    (if (i32.eqz (local.get $width)) (then (local.set $width (i32.const 8))))
+    (local.set $count (i32.add (i32.sub (local.get $arg2) (local.get $arg1)) (i32.const 1)))
+    (local.set $i (i32.const 0))
+    (block $done (loop $loop
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (call $gs32
+        (i32.add (local.get $arg3) (i32.shl (local.get $i) (i32.const 2)))
+        (local.get $width))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $loop)))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
-  ;; 604: GetTextExtentPoint32W — STUB: unimplemented
+  ;; 604: GetTextExtentPoint32W — font-aware wide text measurement
   (func $handle_GetTextExtentPoint32W (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $packed i32)
+    (local.set $packed (call $host_get_text_metrics (local.get $arg0)))
+    (call $gs32 (local.get $arg3)
+      (i32.mul (local.get $arg2) (i32.shr_u (local.get $packed) (i32.const 16))))
+    (call $gs32 (i32.add (local.get $arg3) (i32.const 4))
+      (i32.and (local.get $packed) (i32.const 0xFFFF)))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
   ;; 605: GetClipBox(hdc, lpRect) → regionType — 2 args stdcall
@@ -7130,20 +7874,58 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 606: GetTextFaceW — STUB: unimplemented
+  ;; 606: GetTextFaceW(hdc, cch, face) — UTF-16 variant of GetTextFaceA.
   (func $handle_GetTextFaceW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $buf i32) (local $limit i32)
+    (if (i32.and (local.get $arg1) (local.get $arg2))
+      (then
+        (local.set $buf (call $g2w (local.get $arg2)))
+        (local.set $limit (i32.sub (local.get $arg1) (i32.const 1)))
+        (if (i32.gt_u (local.get $limit) (i32.const 5))
+          (then (local.set $limit (i32.const 5))))
+        (if (i32.gt_u (local.get $limit) (i32.const 0))
+          (then (i32.store16 (local.get $buf) (i32.const 65))))        ;; A
+        (if (i32.gt_u (local.get $limit) (i32.const 1))
+          (then (i32.store16 (i32.add (local.get $buf) (i32.const 2)) (i32.const 114)))) ;; r
+        (if (i32.gt_u (local.get $limit) (i32.const 2))
+          (then (i32.store16 (i32.add (local.get $buf) (i32.const 4)) (i32.const 105)))) ;; i
+        (if (i32.gt_u (local.get $limit) (i32.const 3))
+          (then (i32.store16 (i32.add (local.get $buf) (i32.const 6)) (i32.const 97))))  ;; a
+        (if (i32.gt_u (local.get $limit) (i32.const 4))
+          (then (i32.store16 (i32.add (local.get $buf) (i32.const 8)) (i32.const 108)))) ;; l
+        (i32.store16
+          (i32.add (local.get $buf) (i32.shl (local.get $limit) (i32.const 1)))
+          (i32.const 0))))
+    (global.set $eax (i32.const 5))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
   ;; 607: MsgWaitForMultipleObjects(nCount, pHandles, fWaitAll, dwMilliseconds, dwWakeMask) → DWORD
   ;; 5 args stdcall = 24 bytes. Returns WAIT_OBJECT_0+i for signaled handle, or nCount for messages.
   (func $handle_MsgWaitForMultipleObjects (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $result i32)
-    ;; Check if messages are pending first (post queue, paint, timers, host input)
+    (local $result i32) (local $packed i32)
+    ;; Check if messages are pending first (post queue, paint, timers, host input).
+    ;; host_check_input is destructive, so cache the event for the next
+    ;; GetMessage/PeekMessage call instead of using it as a throwaway probe.
+    (if (i32.eqz (global.get $pending_input_packed))
+      (then
+        (local.set $packed (call $host_check_input))
+        (if (i32.ne (local.get $packed) (i32.const 0))
+          (then
+            (global.set $pending_input_packed (local.get $packed))
+            (global.set $pending_input_hwnd (call $host_check_input_hwnd))
+            (global.set $pending_input_lparam (call $host_check_input_lparam)))))))
     (if (i32.or
-          (i32.gt_u (global.get $post_queue_count) (i32.const 0))
-          (i32.or (global.get $paint_pending)
-                  (i32.ne (call $host_check_input) (i32.const 0))))
+          (i32.or
+            (i32.or (global.get $quit_flag)
+                    (i32.gt_u (global.get $post_queue_count) (i32.const 0)))
+            (i32.or (i32.gt_u (i32.load (i32.const 0xB400)) (i32.const 0))
+                    (global.get $pending_input_packed)))
+          (i32.or
+            (i32.or (global.get $paint_pending)
+                    (global.get $nc_flags_count))
+            (i32.or (call $paint_flag_any)
+                    (call $timer_check_due (global.get $PAINT_SCRATCH) (i32.const 0)))))
       (then
         ;; Message available: return WAIT_OBJECT_0 + nCount
         (global.set $eax (local.get $arg0))
@@ -7171,6 +7953,11 @@
         (return)))
     ;; Non-zero timeout: yield to JS event loop, will re-enter
     (global.set $yield_reason (i32.const 1))
+    (global.set $wait_handle (local.get $arg0)) ;; nCount
+    (global.set $wait_handles_ptr
+      (select (call $g2w (local.get $arg1)) (i32.const 0) (i32.gt_u (local.get $arg0) (i32.const 0))))
+    (global.set $wait_timeout (local.get $arg3))
+    (global.set $wait_stack_bytes (i32.const 24))
     (global.set $steps (i32.const 0)))
 
   ;; 608: GetWindowPlacement(hWnd, lpwndpl) — 2 args stdcall
@@ -7199,9 +7986,11 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
   )
 
-  ;; 609: RegisterWindowMessageW — STUB: unimplemented
+  ;; 609: RegisterWindowMessageW(lpString) — return unique msg ID from 0xC000+ range
   (func $handle_RegisterWindowMessageW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $clipboard_format_counter (i32.add (global.get $clipboard_format_counter) (i32.const 1)))
+    (global.set $eax (global.get $clipboard_format_counter))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
   ;; 610: GetForegroundWindow — STUB: unimplemented
@@ -7211,41 +8000,51 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
-  ;; 611: GetMessagePos — returns the cursor position (y<<16 | x) at the
-  ;; time of the last retrieved message. We don't track screen-space mouse
-  ;; coords separately; fall back to the last message's lParam (client
-  ;; coords of the hwnd it was dispatched to). Good enough for mspaint's
-  ;; pencil/tool dispatch which only reads the packed DWORD.
+  ;; 611: GetMessagePos — returns the screen-space cursor position
+  ;; (y<<16 | x) at the time of the last retrieved message.
   (func $handle_GetMessagePos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (global.get $pending_input_lparam))
+    (global.set $eax
+      (i32.or
+        (i32.and (global.get $last_msg_pos_x) (i32.const 0xFFFF))
+        (i32.shl
+          (i32.and (global.get $last_msg_pos_y) (i32.const 0xFFFF))
+          (i32.const 16))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4))) (return)
   )
 
-  ;; 612: GetMessageTime — return tick count of last message retrieved via
-  ;; GetMessage. We don't track per-message timestamps separately, so return
-  ;; the current tick count; good enough for double-click interval checks
-  ;; and idle-detection logic that compares two GetMessageTime samples.
+  ;; 612: GetMessageTime — return tick count of the last message retrieved via
+  ;; GetMessage/PeekMessage.
   (func $handle_GetMessageTime (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $tick_count (call $host_get_ticks))
-    (global.set $eax (global.get $tick_count))
+    (global.set $eax (global.get $last_msg_time))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4))) (return)
   )
 
-  ;; 613: RemovePropW — STUB: unimplemented
+  ;; 613: RemovePropW(hwnd, lpString) -> HANDLE.
+  ;; Share the lightweight USER32 property table with the A variant; atom names
+  ;; already pass through unchanged, and app-local string properties only need a
+  ;; stable key across Set/Get/Remove.
   (func $handle_RemovePropW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (call $handle_RemovePropA
+      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
   )
 
-  ;; 614: CallWindowProcW — STUB: unimplemented
+  ;; 614: CallWindowProcW — same ABI as CallWindowProcA
   (func $handle_CallWindowProcW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (call $handle_CallWindowProcA
+      (local.get $arg0)
+      (local.get $arg1)
+      (local.get $arg2)
+      (local.get $arg3)
+      (local.get $arg4)
+      (local.get $name_ptr))
   )
 
   ;; 793: CallWindowProcA — call a WndProc with (hwnd, msg, wParam, lParam)
   ;; Stack on entry: [ret][lpPrevWndFunc][hWnd][Msg][wParam][lParam]
   ;; We set up a call frame to the WndProc so it returns to our caller.
   (func $handle_CallWindowProcA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $ret_addr i32)
+    (local $ret_addr i32) (local $ctrl_class i32) (local $thunk_idx i32) (local $thunk_api i32)
     ;; NULL wndproc — route TreeView messages or return 0
     (if (i32.eqz (local.get $arg0))
       (then
@@ -7260,10 +8059,20 @@
         (global.set $eax (i32.const 0))
         (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
         (return)))
-    ;; Sentinel 0xFFFE0001 = built-in control default wndproc — act as DefWindowProc
+    ;; Sentinel 0xFFFE0001 = built-in control default wndproc.
+    ;; Subclassed WAT controls chain here for stateful control messages such as
+    ;; BM_SETIMAGE; deliver those to the native control proc instead of dropping
+    ;; them as DefWindowProc.
     (if (i32.eq (local.get $arg0) (global.get $WNDPROC_BUILTIN))
       (then
-        (global.set $eax (i32.const 0))
+        (local.set $ctrl_class (call $ctrl_table_get_class (local.get $arg1)))
+        (if (i32.and (i32.ne (local.get $ctrl_class) (i32.const 0))
+                     (i32.ne (local.get $arg2) (i32.const 0x000F)))
+          (then
+            (global.set $eax (call $control_wndproc_dispatch
+              (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4))))
+          (else
+            (global.set $eax (i32.const 0))))
         (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
         (return)))
     ;; WAT-native wndprocs (for current controls, 0xFFFF0002) are markers,
@@ -7279,10 +8088,44 @@
             (global.set $eax (i32.const 0))
             (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
             (return)))
-        (global.set $eax (call $wat_wndproc_dispatch
-          (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4)))
+        (if (i32.eq (local.get $arg0) (global.get $WNDPROC_CTRL_NATIVE))
+          (then
+            (global.set $eax (call $control_wndproc_dispatch
+              (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4))))
+          (else
+            (global.set $eax (call $wat_wndproc_dispatch
+              (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4)))))
         (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
         (return)))
+    ;; DefWindowProc import thunks are common saved "previous wndprocs" for
+    ;; MFC subclasses. Dispatch them directly instead of recursively entering
+    ;; the generic thunk path from inside CallWindowProc*.
+    (if (i32.and (i32.ge_u (local.get $arg0) (global.get $thunk_guest_base))
+                 (i32.lt_u (local.get $arg0) (global.get $thunk_guest_end)))
+      (then
+        (local.set $thunk_idx
+          (i32.div_u (i32.sub (local.get $arg0) (global.get $thunk_guest_base)) (i32.const 8)))
+        (local.set $thunk_api
+          (i32.load (i32.add
+            (i32.add (global.get $THUNK_BASE) (i32.mul (local.get $thunk_idx) (i32.const 8)))
+            (i32.const 4))))
+        (if (i32.or (i32.eq (local.get $thunk_api) (i32.const 98))
+                    (i32.eq (local.get $thunk_api) (i32.const 99)))
+          (then
+            ;; Skip lpPrevWndFunc; DefWindowProc's own stdcall cleanup then
+            ;; consumes ret+hWnd+Msg+wParam+lParam = the full CallWindowProc
+            ;; frame size.
+            (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
+            (if (i32.eq (local.get $thunk_api) (i32.const 98))
+              (then
+                (call $handle_DefWindowProcA
+                  (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4)
+                  (i32.const 0) (local.get $name_ptr)))
+              (else
+                (call $handle_DefWindowProcW
+                  (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4)
+                  (i32.const 0) (local.get $name_ptr))))
+            (return)))))
     ;; If prevWndFunc is in thunk zone, dispatch inline (thunks can't be jumped to via EIP)
     (if (i32.and (i32.ge_u (local.get $arg0) (global.get $thunk_guest_base))
                  (i32.lt_u (local.get $arg0) (global.get $thunk_guest_end)))
@@ -7333,11 +8176,21 @@
       (call $gl32 (i32.add (global.get $esp) (i32.const 24)))
       (call $gl32 (i32.add (global.get $esp) (i32.const 28)))
       (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
+    (call $ctrl_geom_sync (local.get $arg1) (local.get $arg3) (local.get $arg4)
+      (call $gl32 (i32.add (global.get $esp) (i32.const 24)))
+      (call $gl32 (i32.add (global.get $esp) (i32.const 28)))
+      (call $gl32 (i32.add (global.get $esp) (i32.const 32))))
     ;; Refresh CLIENT_RECT now (MFC's AfxWndProc may not forward NCCALCSIZE to
     ;; DefWindowProc, so queuing the message alone doesn't update our table),
     ;; and queue a paint so the moved child redraws.
     (call $defwndproc_do_nccalcsize (local.get $arg1))
     (call $paint_flag_set (local.get $arg1))
+    (if (i32.and
+          (i32.ne (call $ctrl_table_get_class (local.get $arg1)) (i32.const 0))
+          (i32.ne (i32.and (call $wnd_get_style (local.get $arg1)) (i32.const 0x10000000)) (i32.const 0)))
+      (then
+        (drop (call $control_wndproc_dispatch
+          (local.get $arg1) (i32.const 0x000F) (i32.const 0) (i32.const 0)))))
     (global.set $eax (local.get $arg0))  ;; return same HDWP handle
     (global.set $esp (i32.add (global.get $esp) (i32.const 36)))  ;; stdcall, 8 args
   )
@@ -7348,14 +8201,18 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))  ;; stdcall, 1 arg
   )
 
-  ;; 615: GetPropW — STUB: unimplemented
+  ;; 615: GetPropW(hwnd, lpString) -> HANDLE
   (func $handle_GetPropW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (call $handle_GetPropA
+      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
   )
 
-  ;; 616: SetPropW — STUB: unimplemented
+  ;; 616: SetPropW(hwnd, lpString, hData) -> BOOL
   (func $handle_SetPropW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (call $handle_SetPropA
+      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
   )
 
   ;; 617: GetWindowTextLengthW — STUB: unimplemented
@@ -7382,9 +8239,14 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))  ;; stdcall, 2 args
   )
 
-  ;; 619: TrackPopupMenu — STUB: unimplemented
+  ;; 619: TrackPopupMenu(hMenu, uFlags, x, y, nReserved, hWnd, prcRect)
   (func $handle_TrackPopupMenu (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $wa_esp i32) (local $hwnd i32)
+    (local.set $wa_esp (call $g2w (global.get $esp)))
+    (local.set $hwnd (i32.load (i32.add (local.get $wa_esp) (i32.const 24))))
+    (global.set $eax (call $menu_track_popup_open
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $hwnd)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 32)))
   )
 
   ;; 620: GetMenuItemID — STUB: unimplemented
@@ -7488,7 +8350,8 @@
 
   ;; 628: SetScrollInfo(hwnd, nBar, lpsi, bRedraw) → pos
   (func $handle_SetScrollInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $slot i32) (local $base i32) (local $lpsi i32) (local $fMask i32)
+    (local $slot i32) (local $base i32) (local $aux i32) (local $lpsi i32) (local $fMask i32)
+    (local $smin i32) (local $smax i32) (local $page i32) (local $pos i32) (local $max_pos i32)
     (local.set $slot (call $wnd_table_find (local.get $arg0)))
     (local.set $lpsi (call $g2w (local.get $arg2)))
     (local.set $fMask (i32.load offset=4 (local.get $lpsi)))
@@ -7497,22 +8360,56 @@
         (local.set $base (i32.add (global.get $SCROLL_TABLE)
           (i32.add (i32.mul (local.get $slot) (i32.const 24))
             (i32.mul (i32.ne (local.get $arg1) (i32.const 0)) (i32.const 12)))))
+        (local.set $aux (i32.add (global.get $SCROLL_AUX_TABLE)
+          (i32.add (i32.mul (local.get $slot) (i32.const 16))
+            (i32.mul (i32.ne (local.get $arg1) (i32.const 0)) (i32.const 8)))))
         ;; SIF_RANGE = 0x01
         (if (i32.and (local.get $fMask) (i32.const 1))
           (then
             (i32.store offset=4 (local.get $base) (i32.load offset=8 (local.get $lpsi)))
             (i32.store offset=8 (local.get $base) (i32.load offset=12 (local.get $lpsi)))))
+        ;; SIF_PAGE = 0x02
+        (if (i32.and (local.get $fMask) (i32.const 2))
+          (then
+            (i32.store (local.get $aux) (i32.load offset=16 (local.get $lpsi)))))
         ;; SIF_POS = 0x04
         (if (i32.and (local.get $fMask) (i32.const 4))
           (then
             (i32.store (local.get $base) (i32.load offset=20 (local.get $lpsi)))))
+        ;; SIF_TRACKPOS = 0x10. Real SetScrollInfo does not make the thumb
+        ;; position from nTrackPos, but preserving it lets later GetScrollInfo
+        ;; calls see coherent state.
+        (if (i32.and (local.get $fMask) (i32.const 16))
+          (then
+            (i32.store offset=4 (local.get $aux) (i32.load offset=24 (local.get $lpsi)))))
+        ;; Clamp the stored position to the Win32 scrollbar range. With a page
+        ;; size, the largest useful position is nMax - max(nPage - 1, 0).
+        (local.set $smin (i32.load offset=4 (local.get $base)))
+        (local.set $smax (i32.load offset=8 (local.get $base)))
+        (local.set $page (i32.load (local.get $aux)))
+        (local.set $max_pos (local.get $smax))
+        (if (i32.gt_u (local.get $page) (i32.const 1))
+          (then
+            (local.set $max_pos
+              (if (result i32)
+                (i32.gt_s
+                  (i32.sub (local.get $smax) (i32.sub (local.get $page) (i32.const 1)))
+                  (local.get $smin))
+                (then (i32.sub (local.get $smax) (i32.sub (local.get $page) (i32.const 1))))
+                (else (local.get $smin))))))
+        (local.set $pos (i32.load (local.get $base)))
+        (if (i32.lt_s (local.get $pos) (local.get $smin))
+          (then (local.set $pos (local.get $smin))))
+        (if (i32.gt_s (local.get $pos) (local.get $max_pos))
+          (then (local.set $pos (local.get $max_pos))))
+        (i32.store (local.get $base) (local.get $pos))
         (global.set $eax (i32.load (local.get $base))))
       (else (global.set $eax (i32.const 0))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))))
 
   ;; 629: GetScrollInfo(hwnd, nBar, lpsi) → BOOL
   (func $handle_GetScrollInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $slot i32) (local $base i32) (local $lpsi i32) (local $fMask i32)
+    (local $slot i32) (local $base i32) (local $aux i32) (local $lpsi i32) (local $fMask i32)
     (local.set $slot (call $wnd_table_find (local.get $arg0)))
     (local.set $lpsi (call $g2w (local.get $arg2)))
     (local.set $fMask (i32.load offset=4 (local.get $lpsi)))
@@ -7521,6 +8418,9 @@
         (local.set $base (i32.add (global.get $SCROLL_TABLE)
           (i32.add (i32.mul (local.get $slot) (i32.const 24))
             (i32.mul (i32.ne (local.get $arg1) (i32.const 0)) (i32.const 12)))))
+        (local.set $aux (i32.add (global.get $SCROLL_AUX_TABLE)
+          (i32.add (i32.mul (local.get $slot) (i32.const 16))
+            (i32.mul (i32.ne (local.get $arg1) (i32.const 0)) (i32.const 8)))))
         ;; SIF_RANGE = 0x01
         (if (i32.and (local.get $fMask) (i32.const 1))
           (then
@@ -7530,18 +8430,25 @@
         (if (i32.and (local.get $fMask) (i32.const 4))
           (then
             (i32.store offset=20 (local.get $lpsi) (i32.load (local.get $base)))))
-        ;; SIF_PAGE = 0x02 — not tracked, return 0
+        ;; SIF_PAGE = 0x02
         (if (i32.and (local.get $fMask) (i32.const 2))
           (then
-            (i32.store offset=16 (local.get $lpsi) (i32.const 0))))
+            (i32.store offset=16 (local.get $lpsi) (i32.load (local.get $aux)))))
+        ;; SIF_TRACKPOS = 0x10
+        (if (i32.and (local.get $fMask) (i32.const 16))
+          (then
+            (i32.store offset=24 (local.get $lpsi) (i32.load offset=4 (local.get $aux)))))
         (global.set $eax (i32.const 1)))
       (else (global.set $eax (i32.const 0))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))))
 
-  ;; 630: ScrollWindow(hWnd, XAmount, YAmount, lpRect, lpClipRect) — STUB: unimplemented
+  ;; 630: ScrollWindow(hWnd, XAmount, YAmount, lpRect, lpClipRect)
+  ;; For now the host scrolls the window back-canvas by the requested delta and
+  ;; fills exposed strips. lpRect/lpClipRect are ignored, which is enough for
+  ;; simple game board animation and avoids crashing on common repaint paths.
   (func $handle_ScrollWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
-  )
+    (global.set $eax (call $host_gdi_scroll_window (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24))))
 
   ;; 634: AdjustWindowRectEx(lpRect, dwStyle, bMenu, dwExStyle) — 4 args stdcall
   ;; Same as AdjustWindowRect but with extended style (ignored for now)
@@ -7616,7 +8523,7 @@
     ;; Keep this in sync with DispatchMessageA: GetMessageW can synthesize
     ;; WM_PAINT MSGs for child controls, and those must validate through WAT.
     (local.set $ctrl_class (call $ctrl_table_get_class (call $gl32 (local.get $arg0))))
-    (if (i32.and (local.get $ctrl_class)
+    (if (i32.and (i32.ne (local.get $ctrl_class) (i32.const 0))
                  (i32.eq (call $gl32 (i32.add (local.get $arg0) (i32.const 4))) (i32.const 0x000F)))
       (then
         ;; WAT-native controls paint without BeginPaint/EndPaint. Validate at
@@ -7681,7 +8588,7 @@
 
   ;; 636: PeekMessageW — same as PeekMessageA
   (func $handle_PeekMessageW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $packed i32) (local $msg i32) (local $tmp i32)
+    (local $packed i32) (local $msg i32) (local $tmp i32) (local $lparam i32)
     ;; Check posted message queue
     (if (i32.gt_u (global.get $post_queue_count) (i32.const 0))
       (then
@@ -7704,6 +8611,13 @@
         (return)
       )
     )
+    (if (call $shared_post_queue_read
+          (local.get $arg0)
+          (i32.and (local.get $arg4) (i32.const 1)))
+      (then
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
+        (return)))
     ;; Poll host for input events
     (local.set $packed (call $host_check_input))
     (if (i32.ne (local.get $packed) (i32.const 0))
@@ -7717,12 +8631,18 @@
             (local.set $tmp (call $host_check_input_hwnd))
             (if (i32.eqz (local.get $tmp))
               (then (local.set $tmp (global.get $main_hwnd))))
+            (local.set $lparam (call $host_check_input_lparam))
             (call $gs32 (local.get $arg0) (local.get $tmp))
             (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (local.get $msg))
             (call $gs32 (i32.add (local.get $arg0) (i32.const 8))
               (i32.shr_u (local.get $packed) (i32.const 16)))
             (call $gs32 (i32.add (local.get $arg0) (i32.const 12))
-              (call $host_check_input_lparam))
+              (local.get $lparam))
+            (call $msg_store_input_tail
+              (local.get $arg0)
+              (local.get $tmp)
+              (local.get $msg)
+              (local.get $lparam))
             (global.set $eax (i32.const 1))
             (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
             (return)
@@ -7785,10 +8705,16 @@
       (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
   )
 
-  ;; 640: IsWindowEnabled — STUB: unimplemented
+  ;; 640: IsWindowEnabled
   (func $handle_IsWindowEnabled (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; IsWindowEnabled(hwnd) — always return TRUE
-    (global.set $eax (i32.const 1))
+    (if (i32.eq (call $wnd_table_find (local.get $arg0)) (i32.const -1))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    (global.set $eax
+      (select (i32.const 0) (i32.const 1)
+        (i32.and (call $wnd_get_style (local.get $arg0)) (i32.const 0x08000000))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
 
@@ -7834,8 +8760,13 @@
 
   ;; 647: GetMessageW — same as GetMessageA
   (func $handle_GetMessageW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $tmp i32) (local $msg_ptr i32) (local $packed i32)
+    (local $tmp i32) (local $msg_ptr i32) (local $packed i32) (local $lparam i32)
     (local.set $msg_ptr (local.get $arg0))
+    (if (i32.eqz (local.get $msg_ptr))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
+        (return)))
     ;; If quit flag set, return 0 (WM_QUIT)
     (if (global.get $quit_flag)
     (then
@@ -7890,7 +8821,8 @@
     (then
     (local.set $packed (global.get $pending_child_size))
     (global.set $pending_child_size (i32.const 0))
-    (call $gs32 (local.get $msg_ptr) (global.get $pending_child_create))
+    (call $gs32 (local.get $msg_ptr) (global.get $pending_child_size_hwnd))
+    (global.set $pending_child_size_hwnd (i32.const 0))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0005))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (local.get $packed))
@@ -7919,6 +8851,10 @@
     (if (i32.gt_u (global.get $post_queue_count) (i32.const 0))
     (then (call $memcpy (i32.const 0x400) (i32.const 0x410)
     (i32.mul (global.get $post_queue_count) (i32.const 16)))))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
+    (if (call $shared_post_queue_read (local.get $msg_ptr) (i32.const 1))
+    (then
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
     ;; Phase 0: send WM_ACTIVATE first
@@ -7958,13 +8894,19 @@
     (local.set $tmp (call $host_check_input_hwnd))
     (if (i32.eqz (local.get $tmp))
     (then (local.set $tmp (global.get $main_hwnd))))
+    (local.set $lparam (call $host_check_input_lparam))
     (call $gs32 (local.get $msg_ptr) (local.get $tmp))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4))
     (i32.and (local.get $packed) (i32.const 0xFFFF)))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8))
     (i32.shr_u (local.get $packed) (i32.const 16)))
     (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12))
-    (call $host_check_input_lparam))
+    (local.get $lparam))
+    (call $msg_store_input_tail
+      (local.get $msg_ptr)
+      (local.get $tmp)
+      (i32.and (local.get $packed) (i32.const 0xFFFF))
+      (local.get $lparam))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
     ;; No input — deliver WM_PAINT if pending. Match GetMessageA:
@@ -7994,14 +8936,13 @@
     (global.set $yield_flag (i32.const 1))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)))
-    ;; No timer due — return WM_NULL and yield to let browser process input events
+    ;; No message ready. Real GetMessage blocks here; keep the API call live
+    ;; and let JS wake/re-enter this handler when input/post/paint/timer work
+    ;; becomes available.
+    (global.set $yield_reason (i32.const 7))
     (global.set $yield_flag (i32.const 1))
-    (call $gs32 (local.get $msg_ptr) (global.get $main_hwnd))
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0))
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.const 0))
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.const 0))
-    (global.set $eax (i32.const 1))
-    (global.set $esp (i32.add (global.get $esp) (i32.const 20))) (return)
+    (global.set $steps (i32.const 0))
+    (return)
   )
 
   ;; 648: DefFrameProcW — STUB: unimplemented
@@ -8059,14 +9000,17 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 655: AppendMenuW — STUB: unimplemented
+  ;; 655: AppendMenuW(hMenu, uFlags, uIDNewItem, lpNewItem)
   (func $handle_AppendMenuW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (call $host_menu_append
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (call $g2w (local.get $arg3)) (i32.const 1)))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
   ;; AppendMenuA(hMenu, uFlags, uIDNewItem, lpNewItem) — return TRUE
   (func $handle_AppendMenuA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 1))
+    (global.set $eax (call $host_menu_append
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (call $g2w (local.get $arg3)) (i32.const 0)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 20)))
   )
 
@@ -8085,7 +9029,7 @@
   ;; RegisterDragDrop(hwnd, pDropTarget) — return S_OK.
   ;; No real drag/drop path: there is no host OS drop source to deliver IDataObjects
   ;; from, so tracking the IDropTarget would be pure bookkeeping. Return S_OK so
-  ;; callers (e.g. Winamp) proceed; any later drop events simply never arrive.
+  ;; callers proceed; any later drop events simply never arrive.
   (func $handle_RegisterDragDrop (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
@@ -8154,9 +9098,27 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8))) (return)
   )
 
-  ;; 663: MapDialogRect — STUB: unimplemented
+  ;; 663: MapDialogRect(hDlg, lpRect) — convert dialog units to pixels.
   (func $handle_MapDialogRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $p i32)
+    (if (i32.eqz (local.get $arg1))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (local.set $p (call $g2w (local.get $arg1)))
+    ;; x pixels = MulDiv(dialogX, baseX=6, 4)
+    (i32.store offset=0 (local.get $p)
+      (i32.div_s (i32.mul (i32.load offset=0 (local.get $p)) (i32.const 6)) (i32.const 4)))
+    (i32.store offset=8 (local.get $p)
+      (i32.div_s (i32.mul (i32.load offset=8 (local.get $p)) (i32.const 6)) (i32.const 4)))
+    ;; y pixels = MulDiv(dialogY, baseY=13, 8)
+    (i32.store offset=4 (local.get $p)
+      (i32.div_s (i32.mul (i32.load offset=4 (local.get $p)) (i32.const 13)) (i32.const 8)))
+    (i32.store offset=12 (local.get $p)
+      (i32.div_s (i32.mul (i32.load offset=12 (local.get $p)) (i32.const 13)) (i32.const 8)))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; 664: GetDialogBaseUnits() → DWORD (loword=X, hiword=Y base units)
@@ -8256,14 +9218,55 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
-  ;; 670: ScrollWindowEx — STUB: unimplemented
+  ;; 670: ScrollWindowEx(hWnd, dx, dy, prcScroll, prcClip, hrgnUpdate,
+  ;;                     prcUpdate, flags) → region complexity.
+  ;; Scroll the host backing store when possible, report the invalidated area,
+  ;; and mark the window for repaint. Region/clip details are approximated.
   (func $handle_ScrollWindowEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (local $l i32) (local $t i32) (local $r i32) (local $b i32)
+    (local $wa i32) (local $cs i32) (local $prcUpdate i32)
+    (if (i32.eqz (local.get $arg0))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 36)))
+        (return)))
+    (drop (call $host_gdi_scroll_window (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (if (local.get $arg3)
+      (then
+        (local.set $wa (call $g2w (local.get $arg3)))
+        (local.set $l (i32.load (local.get $wa)))
+        (local.set $t (i32.load offset=4 (local.get $wa)))
+        (local.set $r (i32.load offset=8 (local.get $wa)))
+        (local.set $b (i32.load offset=12 (local.get $wa))))
+      (else
+        (local.set $cs (call $host_get_window_client_size (local.get $arg0)))
+        (local.set $l (i32.const 0))
+        (local.set $t (i32.const 0))
+        (local.set $r (i32.and (local.get $cs) (i32.const 0xFFFF)))
+        (local.set $b (i32.shr_u (local.get $cs) (i32.const 16)))))
+    ;; prcUpdate is the 7th argument at [esp+28].
+    (local.set $prcUpdate (call $gl32 (i32.add (global.get $esp) (i32.const 28))))
+    (if (local.get $prcUpdate)
+      (then
+        (local.set $wa (call $g2w (local.get $prcUpdate)))
+        (i32.store (local.get $wa) (local.get $l))
+        (i32.store offset=4 (local.get $wa) (local.get $t))
+        (i32.store offset=8 (local.get $wa) (local.get $r))
+        (i32.store offset=12 (local.get $wa) (local.get $b))))
+    (call $update_invalidate_rect (local.get $arg0) (local.get $l) (local.get $t) (local.get $r) (local.get $b))
+    (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
+      (then (global.set $paint_pending (i32.const 1)))
+      (else (call $paint_flag_set (local.get $arg0))))
+    (call $host_invalidate (local.get $arg0))
+    (global.set $eax (i32.const 2)) ;; SIMPLEREGION
+    (global.set $esp (i32.add (global.get $esp) (i32.const 36)))
   )
 
-  ;; 671: IsDialogMessageW — STUB: unimplemented
+  ;; 671: IsDialogMessageW — same policy as A: let the app dispatch messages.
   (func $handle_IsDialogMessageW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (call $handle_IsDialogMessageA
+      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
   )
 
   ;; 672: SetMenuItemBitmaps — STUB: unimplemented
@@ -8273,7 +9276,8 @@
 
   ;; 673: ModifyMenuW — STUB: unimplemented
   (func $handle_ModifyMenuW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (global.set $eax (i32.const 1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
   )
 
   ;; 674: GetMenuState — STUB: unimplemented
@@ -8318,6 +9322,7 @@
 
   ;; 676: SetCursorPos(x, y) → BOOL — 2 args stdcall
   (func $handle_SetCursorPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $host_set_mouse_position (local.get $arg0) (local.get $arg1))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
@@ -8427,15 +9432,13 @@
   ;; a return-TRUE no-op. The handle just needs to be non-zero and distinguishable so
   ;; downstream APIs that validate it won't trip.
   (func $handle_CreateMenu (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (global.get $next_hmenu))
-    (global.set $next_hmenu (i32.add (global.get $next_hmenu) (i32.const 1)))
+    (global.set $eax (call $host_menu_create))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
   ;; CreatePopupMenu() — same allocator as CreateMenu.
   (func $handle_CreatePopupMenu (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (global.get $next_hmenu))
-    (global.set $next_hmenu (i32.add (global.get $next_hmenu) (i32.const 1)))
+    (global.set $eax (call $host_menu_create))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
@@ -8459,8 +9462,26 @@
     (call $crash_unimplemented (local.get $name_ptr))
   )
 
-  ;; 692: ClipCursor(lprc) — we don't confine the cursor; accept and return TRUE.
+  ;; 692: ClipCursor(lprc) — store the screen-coordinate confinement rect.
+  ;; JS clamps subsequent mouse input to this rect so apps that watch for the
+  ;; cursor reaching a clipped edge (Bricks/Klotski) see Win32-like coords.
   (func $handle_ClipCursor (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $rc i32)
+    (if (i32.eqz (local.get $arg0))
+      (then
+        (global.set $clip_cursor_active (i32.const 0))
+        (global.set $eax (i32.const 1))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
+    (local.set $rc (call $g2w (local.get $arg0)))
+    (global.set $clip_cursor_l (i32.load (local.get $rc)))
+    (global.set $clip_cursor_t (i32.load offset=4 (local.get $rc)))
+    (global.set $clip_cursor_r (i32.load offset=8 (local.get $rc)))
+    (global.set $clip_cursor_b (i32.load offset=12 (local.get $rc)))
+    (global.set $clip_cursor_active
+      (i32.and
+        (i32.lt_s (global.get $clip_cursor_l) (global.get $clip_cursor_r))
+        (i32.lt_s (global.get $clip_cursor_t) (global.get $clip_cursor_b))))
     (global.set $eax (i32.const 1))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
@@ -8500,10 +9521,10 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 16))) (return)
   )
 
-  ;; 695: LoadStringW — load string resource (writes ASCII into buffer for now)
+  ;; 695: LoadStringW — load UTF-16 string resource
   (func $handle_LoadStringW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $push_rsrc_ctx (local.get $arg0))
-    (global.set $eax (call $string_load_a
+    (global.set $eax (call $string_load_w
       (local.get $arg1)                ;; string ID
       (call $g2w (local.get $arg2))    ;; buffer (WASM ptr)
       (local.get $arg3)))              ;; max chars
@@ -8586,6 +9607,32 @@
           (local.set $p (i32.add (local.get $p) (i32.const 1)))
           (br $lp)))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+  )
+
+  ;; CharLowerBuffA(lpsz, cchLength) — lowercase exactly cchLength ANSI bytes
+  ;; in place. Returns the number of bytes processed.
+  (func $handle_CharLowerBuffA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $p i32) (local $i i32) (local $c i32)
+    (if (i32.eqz (local.get $arg0))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+    (local.set $p (call $g2w (local.get $arg0)))
+    (block $done (loop $lp
+      (br_if $done (i32.ge_u (local.get $i) (local.get $arg1)))
+      (local.set $c (i32.load8_u (i32.add (local.get $p) (local.get $i))))
+      (if (i32.and
+            (i32.ge_u (local.get $c) (i32.const 0x41))
+            (i32.le_u (local.get $c) (i32.const 0x5a)))
+        (then
+          (i32.store8
+            (i32.add (local.get $p) (local.get $i))
+            (i32.add (local.get $c) (i32.const 0x20)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $lp)))
+    (global.set $eax (local.get $arg1))
+    (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
   )
 
   ;; OemToCharA(lpSrc, lpDst) — for US codepage, OEM ≡ ANSI; strcpy.
@@ -9278,14 +10325,44 @@
 
   ;; 925: WSAGetLastError() — 0 args stdcall
   (func $handle_WSAGetLastError (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (global.set $eax (i32.const 0))
+    ;; pc-local (winsock): read the host-side per-thread last-error the socket
+    ;; bridge / WSASetLastError store, instead of hard-coding 0.
+    (global.set $eax (call $host_sock_last_error))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
 
   ;; 921: SetWindowRgn(hwnd, hRgn, bRedraw) — 3 args stdcall
   (func $handle_SetWindowRgn (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $rect i32) (local $w i32) (local $h i32)
     (global.set $eax (call $host_gdi_set_window_rgn
       (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (if (global.get $eax)
+      (then
+        (call $wnd_region_set
+          (local.get $arg0)
+          (i32.ne (local.get $arg1) (i32.const 0)))
+        ;; Regioned skin windows draw and route input over the whole shaped
+        ;; surface. Keep WAT client-origin exports aligned with that surface.
+        (if (local.get $arg1)
+          (then
+            (local.set $rect (global.get $PAINT_SCRATCH))
+            (call $host_get_window_rect (local.get $arg0) (local.get $rect))
+            (local.set $w (i32.sub
+              (i32.load offset=8 (local.get $rect))
+              (i32.load (local.get $rect))))
+            (local.set $h (i32.sub
+              (i32.load offset=12 (local.get $rect))
+              (i32.load offset=4 (local.get $rect))))
+            (if (i32.and
+                  (i32.gt_s (local.get $w) (i32.const 0))
+                  (i32.gt_s (local.get $h) (i32.const 0)))
+              (then
+                (call $client_rect_set
+                  (local.get $arg0)
+                  (i32.const 0) (i32.const 0)
+                  (local.get $w) (local.get $h)))))
+          (else
+            (call $defwndproc_do_nccalcsize (local.get $arg0))))))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
   )
 
@@ -9384,6 +10461,16 @@
   ;; 953: PrintDlgA(lppd) — show placeholder modal dialog
   (func $handle_PrintDlgA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $dlg i32) (local $owner i32)
+    ;; PD_RETURNDEFAULT (0x400) is a noninteractive default-printer probe.
+    ;; There is no printer device in the web runtime, so report no defaults;
+    ;; displaying the placeholder here incorrectly blocks MFC's printer-setup
+    ;; worker during application startup (WordPad is the canonical caller).
+    (if (i32.and (call $gl32 (i32.add (local.get $arg0) (i32.const 20)))
+                 (i32.const 0x00000400))
+      (then
+        (global.set $eax (i32.const 0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
     (local.set $dlg (global.get $next_hwnd))
     (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
     (local.set $owner (call $gl32 (i32.add (local.get $arg0) (i32.const 4))))
@@ -9428,11 +10515,27 @@
   )
 
   ;; 949: ExtTextOutA(hdc, x, y, options, lprect, lpString, c, lpDx) — 8 args stdcall
-  ;; Delegates to TextOut, ignoring clipping/spacing.
+  ;; Delegates to TextOut for glyphs; implements ETO_OPAQUE rect fill.
   (func $handle_ExtTextOutA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $lpString i32) (local $count i32)
+    (local $lpString i32) (local $count i32) (local $rect i32) (local $brush i32)
     (local.set $lpString (call $gl32 (i32.add (global.get $esp) (i32.const 24)))) ;; arg5
     (local.set $count (call $gl32 (i32.add (global.get $esp) (i32.const 28))))    ;; arg6
+    (if (i32.and
+          (i32.ne (i32.and (local.get $arg3) (i32.const 0x2)) (i32.const 0))
+          (i32.ne (local.get $arg4) (i32.const 0)))
+      (then
+        (local.set $rect (call $g2w (local.get $arg4)))
+        (local.set $brush
+          (call $host_gdi_create_solid_brush
+            (call $host_gdi_get_bk_color (local.get $arg0))))
+        (drop (call $host_gdi_fill_rect
+          (local.get $arg0)
+          (i32.load (local.get $rect))
+          (i32.load offset=4 (local.get $rect))
+          (i32.load offset=8 (local.get $rect))
+          (i32.load offset=12 (local.get $rect))
+          (local.get $brush)))
+        (drop (call $host_gdi_delete_object (local.get $brush)))))
     (global.set $eax (call $host_gdi_text_out
       (local.get $arg0) (local.get $arg1) (local.get $arg2)
       (call $g2w (local.get $lpString)) (local.get $count) (i32.const 0)))
@@ -9595,6 +10698,14 @@
 
   ;; GetWindowTextLengthA(hwnd) → length in chars (no NUL).
   (func $handle_GetWindowTextLengthA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (call $ctrl_table_get_class (local.get $arg0))
+      (then
+        (global.set $eax
+          (call $control_wndproc_dispatch
+            (local.get $arg0) (i32.const 0x000E)
+            (i32.const 0) (i32.const 0)))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (return)))
     (global.set $eax (call $host_get_window_text_length (local.get $arg0)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))  ;; ret + 1 arg
   )

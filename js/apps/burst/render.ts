@@ -1,13 +1,11 @@
 // Burst — scene graph → SVG. Renders the document tree into the document
 // <svg> (gradients + live-effect filters live in a shared <defs>), and draws
 // selection chrome (bounding box + 8 resize handles) into the separate
-// overlay <svg> so handles never appear in exports. DOM-typed driver:
-// checked with the real `dom` lib by tsconfig.drivers.json (whose `files`
-// list also exempts it from the no-DOM gate), zero `any` — the document
-// shapes are the structural types burst-window.ts already defines
-// (BurstDoc/BurstObj/BurstBox/BurstPathPoint/BurstSymbol), imported
-// type-only so there's no runtime cycle with burst-window.ts (which imports
-// this module's render entry points). model.js stays untyped JS.
+// overlay <svg> so handles never appear in exports. DOM-free: accepts opaque
+// SVG creation capabilities from burst-window.ts (the DOM driver), so render.ts
+// never names DOM types. The document shapes are the structural types burst-window.ts
+// already defines (BurstDoc/BurstObj/BurstBox/BurstPathPoint/BurstSymbol), imported
+// type-only so there's no runtime cycle. model.ts stays untyped JS.
 
 import { bbox, unionBox } from "./model.ts";
 import type {
@@ -22,26 +20,34 @@ import type {
 } from "./burst-window.ts";
 import type { BurstFillStop } from "./panels.ts";
 
-const SVGNS = "http://www.w3.org/2000/svg";
-
 type AttrValue = string | number;
 
-function el(name: string, attrs: Record<string, AttrValue>): SVGElement {
-  const node = document.createElementNS(SVGNS, name);
-  for (const k in attrs) node.setAttribute(k, String(attrs[k]));
-  return node;
+// Opaque SVG element handle from the burst-window driver
+interface SvgEl {
+  appendChild(child: SvgEl | unknown): void;
+  setAttribute(name: string, value: string): void;
+  setAttributeNS(ns: string, name: string, value: string): void;
+  replaceChildren(...children: (SvgEl | unknown)[]): void;
+  textContent: string | null;
+  dataset: Record<string, string | undefined>;
+}
+
+// Opaque SVG surface capability provided by burst-window.ts
+export interface SvgSurface {
+  el(name: string, attrs: Record<string, AttrValue>): SvgEl;
+  createFragment(): unknown;
 }
 
 // ── Fills ─────────────────────────────────────────────────────────────
 // Returns a paint value (color or url(#id)), registering a gradient into
 // `defs` for the non-solid cases.
-function fillValue(obj: BurstObj, defs: SVGElement | null): string {
+function fillValue(obj: BurstObj, defs: SvgEl | null, svg: SvgSurface): string {
   const fill = obj.fill;
   if (!fill) return "none";
   if (fill.type === "solid") return fill.color;
   if (!defs) return fill.stops?.[0]?.color || "none";
   const id = `bf-grad-${obj.id}`;
-  defs.appendChild(buildGradient(fill, id));
+  defs.appendChild(buildGradient(fill, id, svg));
   return `url(#${id})`;
 }
 
@@ -50,13 +56,14 @@ function buildGradient(
     | { type: "linear"; angle?: number; stops: BurstFillStop[] }
     | { type: "radial"; stops: BurstFillStop[] },
   id: string,
-): SVGElement {
-  let grad: SVGElement;
+  svg: SvgSurface,
+): SvgEl {
+  let grad: SvgEl;
   if (fill.type === "linear") {
     const rad = ((fill.angle ?? 90) * Math.PI) / 180;
     const dx = Math.cos(rad) / 2;
     const dy = Math.sin(rad) / 2;
-    grad = el("linearGradient", {
+    grad = svg.el("linearGradient", {
       id,
       x1: 0.5 - dx,
       y1: 0.5 - dy,
@@ -64,16 +71,16 @@ function buildGradient(
       y2: 0.5 + dy,
     });
   } else {
-    grad = el("radialGradient", { id });
+    grad = svg.el("radialGradient", { id });
   }
   for (const s of fill.stops || []) {
-    grad.appendChild(el("stop", { offset: s.offset, "stop-color": s.color }));
+    grad.appendChild(svg.el("stop", { offset: s.offset, "stop-color": s.color }));
   }
   return grad;
 }
 
-function applyPaint(node: SVGElement, obj: BurstObj, defs: SVGElement | null): void {
-  node.setAttribute("fill", fillValue(obj, defs));
+function applyPaint(node: SvgEl, obj: BurstObj, defs: SvgEl | null, svg: SvgSurface): void {
+  node.setAttribute("fill", fillValue(obj, defs, svg));
   if (obj.stroke && obj.stroke.width > 0) {
     node.setAttribute("stroke", obj.stroke.color);
     node.setAttribute("stroke-width", String(obj.stroke.width));
@@ -86,16 +93,16 @@ function applyPaint(node: SVGElement, obj: BurstObj, defs: SVGElement | null): v
 
 // ── Live effects → SVG <filter> ───────────────────────────────────────
 // The effect stack maps to a chain of filter primitives, applied in order.
-function applyEffects(node: SVGElement, obj: BurstObj, defs: SVGElement | null): void {
+function applyEffects(node: SvgEl, obj: BurstObj, defs: SvgEl | null, svg: SvgSurface): void {
   if (!defs || !obj.effects?.length) return;
   const id = `bf-filt-${obj.id}`;
-  defs.appendChild(buildFilter(obj.effects, id));
+  defs.appendChild(buildFilter(obj.effects, id, svg));
   node.setAttribute("filter", `url(#${id})`);
 }
 
-export function buildFilter(effects: BurstEffect[], id: string): SVGElement {
+export function buildFilter(effects: BurstEffect[], id: string, svg: SvgSurface): SvgEl {
   // Generous region so shadows/blurs aren't clipped.
-  const filter = el("filter", {
+  const filter = svg.el("filter", {
     id,
     x: "-50%",
     y: "-50%",
@@ -109,7 +116,7 @@ export function buildFilter(effects: BurstEffect[], id: string): SVGElement {
     if (fx.type === "shadow" || fx.type === "glow") {
       const result = next();
       filter.appendChild(
-        el("feDropShadow", {
+        svg.el("feDropShadow", {
           in: prev,
           dx: fx.type === "glow" ? 0 : fx.dx,
           dy: fx.type === "glow" ? 0 : fx.dy,
@@ -122,12 +129,12 @@ export function buildFilter(effects: BurstEffect[], id: string): SVGElement {
       prev = result;
     } else if (fx.type === "blur") {
       const result = next();
-      filter.appendChild(el("feGaussianBlur", { in: prev, stdDeviation: fx.amount, result }));
+      filter.appendChild(svg.el("feGaussianBlur", { in: prev, stdDeviation: fx.amount, result }));
       prev = result;
     } else if (fx.type === "adjust") {
       const sat = next();
       filter.appendChild(
-        el("feColorMatrix", {
+        svg.el("feColorMatrix", {
           in: prev,
           type: "saturate",
           values: fx.saturation ?? 1,
@@ -135,9 +142,9 @@ export function buildFilter(effects: BurstEffect[], id: string): SVGElement {
         }),
       );
       const bri = next();
-      const ct = el("feComponentTransfer", { in: sat, result: bri });
+      const ct = svg.el("feComponentTransfer", { in: sat, result: bri });
       for (const ch of ["R", "G", "B"] as const) {
-        ct.appendChild(el(`feFunc${ch}`, { type: "linear", slope: fx.brightness ?? 1 }));
+        ct.appendChild(svg.el(`feFunc${ch}`, { type: "linear", slope: fx.brightness ?? 1 }));
       }
       filter.appendChild(ct);
       prev = bri;
@@ -148,9 +155,9 @@ export function buildFilter(effects: BurstEffect[], id: string): SVGElement {
 
 // Bare geometry element (no paint) for rect/ellipse/path — used for the
 // node itself and for clip/mask copies when stroke alignment isn't centered.
-function geomEl(obj: BurstObj): SVGElement | null {
+function geomEl(obj: BurstObj, svg: SvgSurface): SvgEl | null {
   if (obj.kind === "rect") {
-    const r = el("rect", { x: obj.x, y: obj.y, width: obj.w, height: obj.h });
+    const r = svg.el("rect", { x: obj.x, y: obj.y, width: obj.w, height: obj.h });
     if (obj.rx) {
       r.setAttribute("rx", String(obj.rx));
       r.setAttribute("ry", String(obj.rx));
@@ -158,7 +165,7 @@ function geomEl(obj: BurstObj): SVGElement | null {
     return r;
   }
   if (obj.kind === "ellipse") {
-    return el("ellipse", {
+    return svg.el("ellipse", {
       cx: obj.x + obj.w / 2,
       cy: obj.y + obj.h / 2,
       rx: obj.w / 2,
@@ -166,14 +173,14 @@ function geomEl(obj: BurstObj): SVGElement | null {
     });
   }
   if (obj.kind === "path") {
-    const p = el("path", { d: pathData(obj) });
+    const p = svg.el("path", { d: pathData(obj) });
     if (obj.subpaths) p.setAttribute("fill-rule", "evenodd");
     return p;
   }
   return null;
 }
 
-function strokeAttrs(node: SVGElement, stroke: BurstStroke, width: number): void {
+function strokeAttrs(node: SvgEl, stroke: BurstStroke, width: number): void {
   node.setAttribute("stroke", stroke.color);
   node.setAttribute("stroke-width", String(width));
   if (stroke.cap) node.setAttribute("stroke-linecap", stroke.cap);
@@ -184,28 +191,28 @@ function strokeAttrs(node: SVGElement, stroke: BurstStroke, width: number): void
 // Inside/outside stroke alignment: SVG centers strokes, so split into a fill
 // layer plus a double-width stroke layer that's clipped to the shape
 // (inside) or masked out of its interior (outside).
-function strokeAlignedNode(obj: BurstObj, defs: SVGElement): SVGElement {
-  const g = el("g", {});
+function strokeAlignedNode(obj: BurstObj, defs: SvgEl, svg: SvgSurface): SvgEl {
+  const g = svg.el("g", {});
   const id = obj.id;
   const stroke = obj.stroke!; // isAlignedStroke() already guaranteed a stroke
-  const fillEl = geomEl(obj)!; // ...and a rect/ellipse/path kind
-  fillEl.setAttribute("fill", fillValue(obj, defs));
+  const fillEl = geomEl(obj, svg)!; // ...and a rect/ellipse/path kind
+  fillEl.setAttribute("fill", fillValue(obj, defs, svg));
   g.appendChild(fillEl);
 
-  const strokeEl = geomEl(obj)!;
+  const strokeEl = geomEl(obj, svg)!;
   strokeEl.setAttribute("fill", "none");
   strokeAttrs(strokeEl, stroke, stroke.width * 2);
   if (stroke.align === "inside") {
-    const clip = el("clipPath", { id: `bf-sclip-${id}` });
-    clip.appendChild(geomEl(obj)!);
+    const clip = svg.el("clipPath", { id: `bf-sclip-${id}` });
+    clip.appendChild(geomEl(obj, svg)!);
     defs.appendChild(clip);
     strokeEl.setAttribute("clip-path", `url(#bf-sclip-${id})`);
   } else {
     const b: BurstBox = bbox(obj);
     const pad = stroke.width + 2;
-    const mask = el("mask", { id: `bf-smask-${id}` });
+    const mask = svg.el("mask", { id: `bf-smask-${id}` });
     mask.appendChild(
-      el("rect", {
+      svg.el("rect", {
         x: b.x - pad,
         y: b.y - pad,
         width: b.w + 2 * pad,
@@ -213,7 +220,7 @@ function strokeAlignedNode(obj: BurstObj, defs: SVGElement): SVGElement {
         fill: "white",
       }),
     );
-    const black = geomEl(obj)!;
+    const black = geomEl(obj, svg)!;
     black.setAttribute("fill", "black");
     mask.appendChild(black);
     defs.appendChild(mask);
@@ -237,25 +244,27 @@ function isAlignedStroke(obj: BurstObj): boolean {
 /** Build the SVG element for a single object. `symbols` resolves instances. */
 export function renderObject(
   obj: BurstObj,
-  defs: SVGElement | null = null,
+  defs: SvgEl | null = null,
   symbols: BurstSymbol[] | null = null,
-): SVGElement | null {
-  let node: SVGElement;
+  svg: SvgSurface | null = null,
+): SvgEl | null {
+  const _svg = svg!; // Will be provided by caller
+  let node: SvgEl;
   if (obj.kind === "instance") {
-    node = el("g", {});
+    node = _svg.el("g", {});
     const master = (symbols || []).find((s) => s.id === obj.symbolId);
     if (master) {
       const sx = master.w ? obj.w / master.w : 1;
       const sy = master.h ? obj.h / master.h : 1;
-      const inner = el("g", { transform: `translate(${obj.x} ${obj.y}) scale(${sx} ${sy})` });
+      const inner = _svg.el("g", { transform: `translate(${obj.x} ${obj.y}) scale(${sx} ${sy})` });
       for (const child of master.children || []) {
-        const c = renderObject(child, defs, symbols);
+        const c = renderObject(child, defs, symbols, _svg);
         if (c) inner.appendChild(c);
       }
       node.appendChild(inner);
     }
     if (obj.opacity != null && obj.opacity < 1) node.setAttribute("opacity", String(obj.opacity));
-    applyEffects(node, obj, defs);
+    applyEffects(node, obj, defs, _svg);
     if (obj.rotation) {
       const b: BurstBox = bbox(obj);
       node.setAttribute("transform", `rotate(${obj.rotation} ${b.x + b.w / 2} ${b.y + b.h / 2})`);
@@ -264,46 +273,46 @@ export function renderObject(
     return node;
   }
   if (defs && isAlignedStroke(obj)) {
-    node = strokeAlignedNode(obj, defs);
+    node = strokeAlignedNode(obj, defs, _svg);
   } else if (obj.kind === "rect") {
-    node = el("rect", { x: obj.x, y: obj.y, width: obj.w, height: obj.h });
+    node = _svg.el("rect", { x: obj.x, y: obj.y, width: obj.w, height: obj.h });
     if (obj.rx) {
       node.setAttribute("rx", String(obj.rx));
       node.setAttribute("ry", String(obj.rx));
     }
-    applyPaint(node, obj, defs);
+    applyPaint(node, obj, defs, _svg);
   } else if (obj.kind === "ellipse") {
-    node = el("ellipse", {
+    node = _svg.el("ellipse", {
       cx: obj.x + obj.w / 2,
       cy: obj.y + obj.h / 2,
       rx: obj.w / 2,
       ry: obj.h / 2,
     });
-    applyPaint(node, obj, defs);
+    applyPaint(node, obj, defs, _svg);
   } else if (obj.kind === "line") {
-    node = el("line", { x1: obj.x, y1: obj.y, x2: obj.x2!, y2: obj.y2! });
-    applyPaint(node, obj, defs);
+    node = _svg.el("line", { x1: obj.x, y1: obj.y, x2: obj.x2!, y2: obj.y2! });
+    applyPaint(node, obj, defs, _svg);
   } else if (obj.kind === "path") {
-    node = el("path", { d: pathData(obj) });
+    node = _svg.el("path", { d: pathData(obj) });
     if (obj.subpaths) node.setAttribute("fill-rule", "evenodd");
-    applyPaint(node, obj, defs);
+    applyPaint(node, obj, defs, _svg);
   } else if (obj.kind === "bitmap") {
-    node = el("image", { x: obj.x, y: obj.y, width: obj.w, height: obj.h, href: obj.src! });
+    node = _svg.el("image", { x: obj.x, y: obj.y, width: obj.w, height: obj.h, href: obj.src! });
     node.setAttributeNS("http://www.w3.org/1999/xlink", "href", obj.src!);
     if (obj.opacity != null && obj.opacity < 1) node.setAttribute("opacity", String(obj.opacity));
   } else if (obj.kind === "text") {
-    node = renderText(obj);
+    node = renderText(obj, _svg);
   } else if (obj.kind === "group") {
-    node = el("g", {});
+    node = _svg.el("g", {});
     for (const child of obj.children || []) {
-      const c = renderObject(child, defs, symbols);
+      const c = renderObject(child, defs, symbols, _svg);
       if (c) node.appendChild(c);
     }
     if (obj.opacity != null && obj.opacity < 1) node.setAttribute("opacity", String(obj.opacity));
   } else {
     return null;
   }
-  applyEffects(node, obj, defs);
+  applyEffects(node, obj, defs, _svg);
   if (obj.rotation) {
     const bb: BurstBox = bbox(obj);
     node.setAttribute("transform", `rotate(${obj.rotation} ${bb.x + bb.w / 2} ${bb.y + bb.h / 2})`);
@@ -355,8 +364,8 @@ export function pathData(obj: BurstPathLike): string {
   return d;
 }
 
-function renderText(obj: BurstObj): SVGElement {
-  const t = el("text", {
+function renderText(obj: BurstObj, svg: SvgSurface): SvgEl {
+  const t = svg.el("text", {
     x: obj.x,
     y: obj.y + obj.size!,
     "font-family": obj.font!,
@@ -371,7 +380,7 @@ function renderText(obj: BurstObj): SVGElement {
     t.textContent = lines[0];
   } else {
     lines.forEach((line, i) => {
-      const span = el("tspan", { x: obj.x, dy: i === 0 ? 0 : obj.size! * obj.lineHeight! });
+      const span = svg.el("tspan", { x: obj.x, dy: i === 0 ? 0 : obj.size! * obj.lineHeight! });
       span.textContent = line;
       t.appendChild(span);
     });
@@ -380,20 +389,24 @@ function renderText(obj: BurstObj): SVGElement {
 }
 
 /** Render the whole document into the document <svg>. */
-export function renderDoc(svg: SVGSVGElement, doc: BurstDoc): void {
+export function renderDoc(svgElement: unknown, doc: BurstDoc, surface: SvgSurface): void {
+  const svg = svgElement as SvgEl;
   const { width, height } = doc;
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  const frag = document.createDocumentFragment();
-  const defs = el("defs", {});
-  frag.appendChild(defs);
-  if (doc.bg) frag.appendChild(el("rect", { x: 0, y: 0, width, height, fill: doc.bg }));
+  const frag = surface.createFragment();
+  const defs = surface.el("defs", {});
+  (frag as unknown as SvgEl).appendChild(defs);
+  if (doc.bg)
+    (frag as unknown as SvgEl).appendChild(
+      surface.el("rect", { x: 0, y: 0, width, height, fill: doc.bg }),
+    );
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
     for (const obj of layer.objects) {
-      const node = renderObject(obj, defs, doc.symbols ?? null);
-      if (node) frag.appendChild(node);
+      const node = renderObject(obj, defs, doc.symbols ?? null, surface);
+      if (node) (frag as unknown as SvgEl).appendChild(node);
     }
   }
   svg.replaceChildren(frag);
@@ -420,7 +433,7 @@ export function handlePoints(box: BurstBox): Record<HandleName, [number, number]
   };
 }
 
-function outlineRect(box: BurstBox, zoom: number, dashed: boolean): SVGElement {
+function outlineRect(box: BurstBox, zoom: number, dashed: boolean, svg: SvgSurface): SvgEl {
   const attrs: Record<string, AttrValue> = {
     x: box.x,
     y: box.y,
@@ -431,7 +444,7 @@ function outlineRect(box: BurstBox, zoom: number, dashed: boolean): SVGElement {
     "stroke-width": 1 / zoom,
   };
   if (dashed) attrs["stroke-dasharray"] = `${3 / zoom} ${2 / zoom}`;
-  return el("rect", attrs);
+  return svg.el("rect", attrs);
 }
 
 /**
@@ -440,15 +453,18 @@ function outlineRect(box: BurstBox, zoom: number, dashed: boolean): SVGElement {
  * for the subselect tool.
  */
 export function drawPathEdit(
-  overlay: SVGSVGElement,
+  overlay: unknown,
   doc: BurstDoc,
   path: BurstObj,
   zoom = 1,
+  svg: SvgSurface | null = null,
 ): void {
-  overlay.setAttribute("width", String(doc.width));
-  overlay.setAttribute("height", String(doc.height));
-  overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
-  const frag = document.createDocumentFragment();
+  const _svg = svg!;
+  const _overlay = overlay as SvgEl;
+  _overlay.setAttribute("width", String(doc.width));
+  _overlay.setAttribute("height", String(doc.height));
+  _overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
+  const frag = _svg.createFragment();
   const as = 7 / zoom;
   const hr = 4 / zoom;
   const points = path.points ?? [];
@@ -460,7 +476,7 @@ export function drawPathEdit(
     ];
     for (const [which, h] of handles) {
       if (!h) continue;
-      const arm = el("line", {
+      const arm = _svg.el("line", {
         x1: p.x,
         y1: p.y,
         x2: h[0],
@@ -468,12 +484,12 @@ export function drawPathEdit(
         stroke: "#1e90ff",
         "stroke-width": 1 / zoom,
       });
-      frag.appendChild(arm);
-      const dot = el("circle", { cx: h[0], cy: h[1], r: hr, fill: "#1e90ff" });
+      (frag as unknown as SvgEl).appendChild(arm);
+      const dot = _svg.el("circle", { cx: h[0], cy: h[1], r: hr, fill: "#1e90ff" });
       dot.dataset.hpt = `${i}:${which}`;
-      frag.appendChild(dot);
+      (frag as unknown as SvgEl).appendChild(dot);
     }
-    const sq = el("rect", {
+    const sq = _svg.el("rect", {
       x: p.x - as / 2,
       y: p.y - as / 2,
       width: as,
@@ -483,9 +499,9 @@ export function drawPathEdit(
       "stroke-width": 1 / zoom,
     });
     sq.dataset.anchor = String(i);
-    frag.appendChild(sq);
+    (frag as unknown as SvgEl).appendChild(sq);
   }
-  overlay.replaceChildren(frag);
+  _overlay.replaceChildren(frag);
 }
 
 /**
@@ -497,23 +513,26 @@ export function drawPathEdit(
  * handle/line sizes constant on screen.
  */
 export function drawSelection(
-  overlay: SVGSVGElement,
+  overlay: unknown,
   doc: BurstDoc,
   objs: BurstObj[] | BurstObj | null,
   marquee: BurstBox | null = null,
   zoom = 1,
   slices: BurstSlice[] | null = null,
+  svg: SvgSurface | null = null,
 ): void {
-  overlay.setAttribute("width", String(doc.width));
-  overlay.setAttribute("height", String(doc.height));
-  overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
+  const _svg = svg!;
+  const _overlay = overlay as SvgEl;
+  _overlay.setAttribute("width", String(doc.width));
+  _overlay.setAttribute("height", String(doc.height));
+  _overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
   const list: BurstObj[] = Array.isArray(objs) ? objs : objs ? [objs] : [];
-  const frag = document.createDocumentFragment();
+  const frag = _svg.createFragment();
 
   // Slice guides (web-export regions) sit under the selection chrome.
   for (const s of slices || []) {
-    frag.appendChild(
-      el("rect", {
+    (frag as unknown as SvgEl).appendChild(
+      _svg.el("rect", {
         x: s.x,
         y: s.y,
         width: s.w,
@@ -524,7 +543,7 @@ export function drawSelection(
         "stroke-dasharray": `${4 / zoom} ${3 / zoom}`,
       }),
     );
-    const label = el("text", {
+    const label = _svg.el("text", {
       x: s.x + 3 / zoom,
       y: s.y + 12 / zoom,
       "font-family": "VT323, monospace",
@@ -532,28 +551,28 @@ export function drawSelection(
       fill: "#3f7a26",
     });
     label.textContent = s.name;
-    frag.appendChild(label);
+    (frag as unknown as SvgEl).appendChild(label);
   }
 
   if (list.length === 1) {
     const obj = list[0];
     const box: BurstBox = bbox(obj);
     // Selection chrome rotates with the object so the box wraps it visually.
-    const g = el("g", {});
+    const g = _svg.el("g", {});
     if (obj.rotation) {
       g.setAttribute(
         "transform",
         `rotate(${obj.rotation} ${box.x + box.w / 2} ${box.y + box.h / 2})`,
       );
     }
-    g.appendChild(outlineRect(box, zoom, true));
+    g.appendChild(outlineRect(box, zoom, true, _svg));
     const hs = 6 / zoom;
     // Resize handles only when un-rotated (rotated resize math is deferred).
     if (!obj.rotation) {
       const pts = handlePoints(box);
       for (const name of HANDLES) {
         const [hx, hy] = pts[name];
-        const h = el("rect", {
+        const h = _svg.el("rect", {
           x: hx - hs / 2,
           y: hy - hs / 2,
           width: hs,
@@ -568,7 +587,7 @@ export function drawSelection(
     }
     // Rotation knob above the top-center edge.
     const knobY = box.y - 16 / zoom;
-    const stem = el("line", {
+    const stem = _svg.el("line", {
       x1: box.x + box.w / 2,
       y1: box.y,
       x2: box.x + box.w / 2,
@@ -577,7 +596,7 @@ export function drawSelection(
       "stroke-width": 1 / zoom,
     });
     g.appendChild(stem);
-    const knob = el("circle", {
+    const knob = _svg.el("circle", {
       cx: box.x + box.w / 2,
       cy: knobY,
       r: 5 / zoom,
@@ -587,15 +606,16 @@ export function drawSelection(
     });
     knob.dataset.rotate = "1";
     g.appendChild(knob);
-    frag.appendChild(g);
+    (frag as unknown as SvgEl).appendChild(g);
   } else if (list.length > 1) {
-    for (const o of list) frag.appendChild(outlineRect(bbox(o), zoom, false));
+    for (const o of list)
+      (frag as unknown as SvgEl).appendChild(outlineRect(bbox(o), zoom, false, _svg));
     const u: BurstBox | null = unionBox(list);
-    if (u) frag.appendChild(outlineRect(u, zoom, true));
+    if (u) (frag as unknown as SvgEl).appendChild(outlineRect(u, zoom, true, _svg));
   }
 
   if (marquee) {
-    const m = el("rect", {
+    const m = _svg.el("rect", {
       x: marquee.x,
       y: marquee.y,
       width: marquee.w,
@@ -605,8 +625,8 @@ export function drawSelection(
       "stroke-width": 1 / zoom,
       "stroke-dasharray": `${2 / zoom} ${2 / zoom}`,
     });
-    frag.appendChild(m);
+    (frag as unknown as SvgEl).appendChild(m);
   }
 
-  overlay.replaceChildren(frag);
+  _overlay.replaceChildren(frag);
 }

@@ -13,7 +13,8 @@
 // into a worker, so they're disabled (`disable_keyboard`/`disable_mouse`); the
 // host translates input and we forward it straight to the emulator bus /
 // `keyboard_send_scancodes`. The SpeakerAdapter needs an AudioContext (absent
-// in workers) so audio is disabled for now — a documented v1 limitation.
+// in workers) so it stays disabled (`disable_speaker`); SB16/PC-speaker bus
+// events are mirrored to the host's v86-audio-bridge instead (#727).
 //
 // v86's ScreenAdapter expects a DOM container + canvas. We satisfy it with a
 // tiny fake-DOM shim wrapping a real OffscreenCanvas (which supports the 2D
@@ -534,6 +535,13 @@ self.onmessage = async (e) => {
       // v86 expects [dx, -dy] (screen-y is inverted relative to movementY).
       emulator?.bus?.send("mouse-delta", [m.dx, -m.dy]);
       break;
+    case "mouse-pointer-lock":
+      // Tell the VMware device whether the host pointer is locked so it can
+      // switch between absolute queue packets and relative ones (needed when
+      // the user Shift+clicks to force relative capture after a broken Tools
+      // install leaves seamless mode dead).
+      emulator?.bus?.send("mouse-pointer-lock", !!m.on);
+      break;
     case "mouse-button":
       emulator?.bus?.send("mouse-click", m.buttons);
       break;
@@ -563,6 +571,22 @@ self.onmessage = async (e) => {
       // Host audio bridge → emulator bus (#727): the SpeakerAdapter handshake
       // ("speaker-has-initialized") and the SB16 DMA pump ("dac-request-data").
       emulator?.bus?.send(m.ev, m.data);
+      // A dac-request-data may finish a DMA period, raise the SB16 IRQ, and
+      // (with dma_autoinit) immediately reload dma_bytes_left. The guest's
+      // IRQ handler has to run before another pull, or the same wave buffer
+      // is re-transferred — XP UI clicks then play several times. Host
+      // messages are handled while the emulator is idle; run several quanta
+      // so the wave driver can pause the DSP (one main_loop is often not
+      // enough under a loaded XP guest).
+      if (m.ev === "dac-request-data") {
+        const core = emulator?.v86;
+        if (core) {
+          for (let i = 0; i < 4 && core.running && !core.stopping; i++) {
+            if (!core.idle) break;
+            core.do_tick();
+          }
+        }
+      }
       break;
     case "vsock-in":
       // Host→guest raw vsock packet from the VsockMux (#708).

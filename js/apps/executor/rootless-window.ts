@@ -35,6 +35,8 @@ const H_MAGIC = 0,
   H_VERSION = 1,
   H_SEQ = 2,
   H_SCREENW = 4,
+  H_SCREENH = 5,
+  H_BPP = 6,
   H_MBAR = 7,
   H_FRONT = 8,
   H_SCREENBUF = 9,
@@ -52,6 +54,11 @@ const C_SEQ = CUR_OFF,
   C_PIXELS = CUR_OFF + 4;
 const IN_RESIZE_SCREEN = 5;
 const IN_RAISE = 6;
+// Host app focus → MultiFinder suspend/resume (mirrors SDL FOCUS_LOST/
+// FOCUS_GAINED and Wayland xdg_toplevel activated). Rootless has no SDL
+// window that receives those, so the page drives them from .active.
+const IN_SUSPEND = 7;
+const IN_RESUME = 8;
 // Slot word offsets
 const S_HWND = 0,
   S_FLAGS = 1,
@@ -97,6 +104,13 @@ interface GuestView {
   h: number;
   gx: number;
   gy: number;
+  // Pixels of the buffer cropped off the top/left so content under the
+  // Platinum menubar (or off the top/left of the Mac screen) isn't shown
+  // on the host. Canvas is offset by (-cropLeft,-cropTop) inside an
+  // overflow:hidden host; input mapping still uses struct origin + the
+  // canvas's getBoundingClientRect (which follows the offset).
+  cropTop: number;
+  cropLeft: number;
   lastDirtySeq: number;
   lastTitleSeq: number;
   setTitle: (t: string) => void;
@@ -152,6 +166,60 @@ function convertRect(
       src += 4;
       dst += 4;
     }
+  }
+}
+
+// 1-bit Mac screenBits → RGBA. Used for the menubar strip / menu overlay
+// when rootless runs at bpp 1 (private winbufs stay 32bpp and still use
+// convertRect). Classic convention: set bit = black.
+function convertRect1bit(
+  B: Uint8Array,
+  buf: number,
+  rowBytes: number,
+  srcX: number,
+  srcY: number,
+  image: ImageData,
+  dstX: number,
+  dstY: number,
+  w: number,
+  h: number,
+): void {
+  const out = image.data;
+  for (let y = 0; y < h; y++) {
+    const srcRow = buf + (srcY + y) * rowBytes;
+    let dst = ((dstY + y) * image.width + dstX) * 4;
+    for (let x = 0; x < w; x++) {
+      const sx = srcX + x;
+      const byte = B[srcRow + (sx >> 3)] ?? 0;
+      const black = (byte & (0x80 >> (sx & 7))) !== 0;
+      const v = black ? 0 : 255;
+      out[dst] = v;
+      out[dst + 1] = v;
+      out[dst + 2] = v;
+      out[dst + 3] = 255;
+      dst += 4;
+    }
+  }
+}
+
+/** Blit from the published screenBuf, honoring table.bpp (1 or 32). */
+function convertScreenRect(
+  B: Uint8Array,
+  buf: number,
+  rowBytes: number,
+  bpp: number,
+  srcX: number,
+  srcY: number,
+  image: ImageData,
+  dstX: number,
+  dstY: number,
+  w: number,
+  h: number,
+): void {
+  if (bpp === 1) {
+    convertRect1bit(B, buf, rowBytes, srcX, srcY, image, dstX, dstY, w, h);
+  } else {
+    convertRect(B, buf, rowBytes, srcX, srcY, image, dstX, dstY, w, h);
   }
 }
 
@@ -310,6 +378,8 @@ export function createRootlessCompositor(
       h,
       gx: 0,
       gy: 0,
+      cropTop: 0,
+      cropLeft: 0,
       lastDirtySeq: 0,
       lastTitleSeq: 0,
       setTitle: () => {},
@@ -344,6 +414,9 @@ export function createRootlessCompositor(
         const frame = buildExecutorView(chrome);
         frame.withHost((el) => {
           const host = el as HTMLElement;
+          // Clip the buffer to the visible desktop (below the menubar /
+          // on-screen); the canvas may be larger and offset negatively.
+          host.style.overflow = "hidden";
           const canvas = document.createElement("canvas");
           canvas.width = w;
           canvas.height = h;
@@ -369,40 +442,104 @@ export function createRootlessCompositor(
       view.winEl = winEl;
       // Strip pc's frame (background/border/shadow): Platinum IS the frame.
       winEl.classList.add("wl-csd");
+      // Click-to-raise among sibling Mac windows (WM group stacking otherwise
+      // freezes z by shadow/position — Amp wants that; Mac windows don't).
+      winEl.setAttribute("independent-stack", "");
+      // Opt out of Amp-style cluster docking. We share `group` so N Mac
+      // windows fold into ONE taskbar button (menubar strip = group-lead),
+      // but showWindowGroup → reflowCluster → ensureDefaultDocks would
+      // otherwise bottom-chain them under the strip (desk at y=mbarH,
+      // untitled below the desk — identity-mapped guest coords lost).
+      winEl.dataset.detached = "1";
       view.unwire = wireInput(view);
-      positionView(view);
       // Show FIRST, then fit: windows mount minimized (display:none), and
       // measuring a hidden window reads 0 — the fit would silently skip
       // and the body inset would clip the canvas at the right/bottom.
+      // Detached MUST be set before showWindowGroup (it async-reflows the
+      // cluster); position/fit after so geometry wins over any cascade seed.
       showWindowGroup(win);
+      positionView(view);
       fitView(view);
+      // Mount order is not guest z-order: a later showWindowGroup(desk) can
+      // bury the frontmost untitled. Force the tick loop to re-raise whoever
+      // the guest currently has frontmost once this winEl exists.
+      lastFrontHwnd = 0;
     });
     return view;
   }
 
-  // Size the pc window so the body exactly fits the buffer canvas — any
-  // residual chrome inset (dw/dh) is added to the frame, never clipped
-  // off the canvas. Must run while the window is visible (measurable).
+  function mbarHeight(): number {
+    return u32()[tableW + H_MBAR] | 0;
+  }
+
+  function screenSize(): { w: number; h: number } {
+    const U = u32();
+    return { w: U[tableW + H_SCREENW] | 0, h: U[tableW + H_SCREENH] | 0 };
+  }
+
+  // Visible host rect: intersection of the guest struct rect with the
+  // desktop below the Platinum menubar (and inside the Mac screen). A
+  // documentProc desk whose titlebar sits at sy=-19 and whose content
+  // covers y=0..screenH would otherwise paint a white/garbage strip
+  // (unpainted frame + menubar rows smashed into screenBits) between
+  // the host menubar strip and the tools.
+  function visibleHostSize(view: GuestView): { x: number; y: number; w: number; h: number } {
+    const mbar = mbarHeight();
+    const { w: scrW, h: scrH } = screenSize();
+    const x0 = Math.max(0, view.gx);
+    const y0 = Math.max(mbar, view.gy);
+    const x1 = Math.min(scrW || view.gx + view.w, view.gx + view.w);
+    const y1 = Math.min(scrH || view.gy + view.h, view.gy + view.h);
+    return {
+      x: x0,
+      y: y0,
+      w: Math.max(1, x1 - x0),
+      h: Math.max(1, y1 - y0),
+    };
+  }
+
+  // Size the pc window to the VISIBLE (cropped) buffer — residual chrome
+  // inset (dw/dh) is added to the frame, never clipped off the canvas.
+  // Always write style width/height (even before the window is measurable):
+  // mountToolkitWindow keeps the INITIAL mount size, and a guest struct-rect
+  // shrink after async mount (Flynn's Connect dialog goes 1100→343) used to
+  // leave a full-desktop-wide black host behind the canvas.
   function fitView(view: GuestView): void {
     const winEl = view.winEl;
     const host = view.canvas?.parentElement;
-    if (!winEl || !host || !view.canvas) return;
+    if (!winEl || !view.canvas) return;
+    const vis = visibleHostSize(view);
+    view.cropLeft = Math.max(0, vis.x - view.gx);
+    view.cropTop = Math.max(0, vis.y - view.gy);
     view.canvas.style.width = view.w + "px";
     view.canvas.style.height = view.h + "px";
-    const dw = winEl.offsetWidth - host.clientWidth;
-    const dh = winEl.offsetHeight - host.clientHeight;
-    if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
-      winEl.style.width = view.w + dw + "px";
-      winEl.style.height = view.h + dh + "px";
+    view.canvas.style.left = -view.cropLeft + "px";
+    view.canvas.style.top = -view.cropTop + "px";
+    if (host) host.style.overflow = "hidden";
+    let dw = 0;
+    let dh = 0;
+    if (host && winEl.offsetWidth > 0) {
+      dw = Math.max(0, winEl.offsetWidth - host.clientWidth);
+      dh = Math.max(0, winEl.offsetHeight - host.clientHeight);
     }
+    winEl.style.width = vis.w + dw + "px";
+    winEl.style.height = vis.h + dh + "px";
   }
 
   function positionView(view: GuestView): void {
     if (!view.winEl) return;
-    // Identity map: guest global == pc desktop, and with CSD the frame IS
-    // the struct rect — no chrome offset.
-    view.winEl.style.left = view.gx + "px";
-    view.winEl.style.top = Math.max(0, view.gy) + "px";
+    // Identity map clipped to the desktop below the menubar: guest global
+    // == pc desktop, CSD frame IS the struct rect — but rows under the
+    // Platinum bar (or off the top of the Mac screen) stay hidden.
+    const vis = visibleHostSize(view);
+    view.cropLeft = Math.max(0, vis.x - view.gx);
+    view.cropTop = Math.max(0, vis.y - view.gy);
+    view.winEl.style.left = vis.x + "px";
+    view.winEl.style.top = vis.y + "px";
+    if (view.canvas) {
+      view.canvas.style.left = -view.cropLeft + "px";
+      view.canvas.style.top = -view.cropTop + "px";
+    }
   }
 
   function destroyView(view: GuestView): void {
@@ -509,6 +646,8 @@ export function createRootlessCompositor(
       const winEl = win as HTMLElement;
       st.winEl = winEl;
       winEl.classList.add("wl-csd");
+      // Same click-to-raise policy as content windows (see mountView).
+      winEl.setAttribute("independent-stack", "");
       // The app's taskbar glyph (read by the taskbar's glyphForWindow): a real
       // extracted Mac icon rides `data-icon-img` (raster), a px-* class rides
       // the `icon` attribute.
@@ -554,7 +693,8 @@ export function createRootlessCompositor(
     const buf = U[tableW + H_SCREENBUF];
     const rowBytes = U[tableW + H_SCREENRB];
     if (!buf || !rowBytes) return;
-    convertRect(u8(), buf, rowBytes, 0, 0, strip.image, 0, 0, strip.w, strip.h);
+    const bpp = U[tableW + H_BPP] | 0;
+    convertScreenRect(u8(), buf, rowBytes, bpp, 0, 0, strip.image, 0, 0, strip.w, strip.h);
     strip.ctx.putImageData(strip.image, 0, 0);
   }
 
@@ -570,6 +710,29 @@ export function createRootlessCompositor(
     if (menusOpen) return true;
     const active = document.querySelector(".tk-window.active");
     return active?.getAttribute("group") === group;
+  }
+
+  // Guest suspend/resume rides the same chrome gate (a tracked menu counts
+  // as focused — the Mac still has the user). Transitions push IN_SUSPEND /
+  // IN_RESUME so FrontWindow unhilites and MultiFinder-aware apps get the
+  // osEvt — matching SDL FOCUS_LOST / Wayland deactivated. Start null so
+  // the first sample is silent (engine boots hilited; we only notify on
+  // leave/return edges).
+  let hostFocused: boolean | null = null;
+  function syncHostFocus(focused: boolean): void {
+    if (hostFocused === focused) return;
+    const prev = hostFocused;
+    hostFocused = focused;
+    if (rootlessDebug) {
+      const active = document.querySelector(".tk-window.active");
+      console.log(
+        `[executor-rootless] hostFocus ${prev}→${focused}` +
+          (prev === null ? " (initial)" : ` → ${focused ? "RESUME" : "SUSPEND"}`) +
+          ` active=${active?.getAttribute("app")}/${active?.getAttribute("group")}`,
+      );
+    }
+    if (prev === null) return; // initial sample — don't suspend a fresh boot
+    pushInput(focused ? IN_RESUME : IN_SUSPEND, 0, 0, 0);
   }
 
   // ── the dropdown-menu overlay (full-desktop, while a menu is down) ─────
@@ -631,6 +794,7 @@ export function createRootlessCompositor(
     const buf = U[tableW + H_SCREENBUF];
     const rowBytes = U[tableW + H_SCREENRB];
     if (!buf || !rowBytes) return;
+    const bpp = U[tableW + H_BPP] | 0;
     // Rebuild canvas set when the rect list changes; reblit every frame
     // (menus animate hover state).
     for (let i = 0; i < menuCount && i < MAX_MENUS; i++) {
@@ -656,7 +820,7 @@ export function createRootlessCompositor(
       const ctx = c.cv.getContext("2d");
       if (ctx) {
         const img = new ImageData(c.w, c.h);
-        convertRect(B, buf, rowBytes, c.l, c.t, img, 0, 0, c.w, c.h);
+        convertScreenRect(B, buf, rowBytes, bpp, c.l, c.t, img, 0, 0, c.w, c.h);
         ctx.putImageData(img, 0, 0);
       }
     }
@@ -701,16 +865,22 @@ export function createRootlessCompositor(
   }
 
   // ── desktop-resize → guest screen follows (debounced) ─────────────────
+  // The guest screen tracks the pc viewport so whole-screen apps keep
+  // filling it as the window resizes.
 
   let resizeTimer = 0;
   const onDesktopResize = (): void => {
     clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
       if (disposed) return;
+      const U = u32();
+      const curW = U[tableW + H_SCREENW] | 0;
+      const curH = U[tableW + H_SCREENH] | 0;
       const taskbar = document.querySelector("cb-taskbar");
       const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
       const w = Math.max(640, window.innerWidth);
       const h = Math.max(480, window.innerHeight - taskH);
+      if (w === curW && h === curH) return;
       pushInput(IN_RESIZE_SCREEN, w, h, 0);
     }, 300);
   };
@@ -754,6 +924,11 @@ export function createRootlessCompositor(
     // AND the Browser's launcher band (shell views below) show only while
     // an Executor window is focused (or a menu is down).
     const chromeShown = stripVisible(menuCount > 0);
+    // Tell the guest when THIS instance is no longer the active pc app
+    // (desktop click / another pc window) — and when it becomes active
+    // again. Menus-open counts as focused (chromeShown already includes
+    // that); without this, Mac windows stay hilited after the host leaves.
+    syncHostFocus(chromeShown);
     if (strip?.winEl) {
       // visibility, not display: the window's flex layout (display:flex,
       // set by showWindowGroup) must survive the toggle or cb-body
@@ -794,7 +969,16 @@ export function createRootlessCompositor(
         views.set(hwnd, view);
         continue; // still mounting; blit next frame
       }
-      if (!view.canvas) continue; // async mount in flight
+      if (!view.canvas) {
+        // Keep guest geometry fresh while async mount runs so .then's
+        // positionView/fitView see the post-wCalcRgns struct rect (not the
+        // content-only rect from WindowCreated).
+        view.gx = gx;
+        view.gy = gy;
+        view.w = w;
+        view.h = h;
+        continue;
+      }
 
       // Shell strip: same focus gate as the menubar (see chromeShown).
       if (view.shell && view.winEl) {
@@ -813,11 +997,31 @@ export function createRootlessCompositor(
         view.image = new ImageData(w, h);
         view.lastDirtySeq = 0; // force full reblit
         fitView(view);
+      } else if (view.winEl) {
+        // Self-heal: async mount's first fitView can race a later guest
+        // shrink, or run while offsetWidth is still 0 and skip — leave the
+        // frame at the stale mount size. Also re-assert position: cluster
+        // reflow used to overwrite identity-mapped tops before we marked
+        // these windows data-detached. Compare left/top exactly; size allows
+        // a few px of chrome inset from fitView's dw/dh.
+        const vis = visibleHostSize(view);
+        const sw = parseFloat(view.winEl.style.width) || 0;
+        const sh = parseFloat(view.winEl.style.height) || 0;
+        if (
+          view.winEl.style.left !== vis.x + "px" ||
+          view.winEl.style.top !== vis.y + "px" ||
+          Math.abs(sw - vis.w) > 4 ||
+          Math.abs(sh - vis.h) > 4
+        ) {
+          positionView(view);
+          fitView(view);
+        }
       }
       if (gx !== view.gx || gy !== view.gy) {
         view.gx = gx;
         view.gy = gy;
         positionView(view);
+        fitView(view);
       }
 
       const titleSeq = U[slotW + S_TITLESEQ];
@@ -836,8 +1040,11 @@ export function createRootlessCompositor(
     }
 
     // Guest → pc raise: when the GUEST brings a window forward (an app's
-    // own SelectWindow), the pc window follows. Host-initiated raises
-    // already happened on the pc side (activation-on-mousedown).
+    // own SelectWindow), the pc window follows. Host pointerdown already
+    // activate()s; with independent-stack that puts the clicked window on
+    // top of its siblings. This path covers guest-initiated raises too —
+    // showWindowGroup → bringToFront is idempotent when already frontmost
+    // as a cluster, and still re-orders siblings under independent-stack.
     const frontHwnd = U[tableW + H_FRONT];
     if (frontHwnd !== lastFrontHwnd) {
       lastFrontHwnd = frontHwnd;
@@ -847,7 +1054,7 @@ export function createRootlessCompositor(
       // was invisible — nothing could overlap the band). Mirroring that as
       // a pc raise trampled unrelated pc apps and stole focus, so system
       // chrome never rides the raise mirror.
-      if (fv?.winEl && !fv.shell && !fv.winEl.classList.contains("active")) {
+      if (fv?.winEl && !fv.shell) {
         showWindowGroup(fv.winEl);
       }
     }

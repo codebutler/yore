@@ -27,9 +27,12 @@ import { createExecutorDriver, type ExecutorInstance } from "./executor-window.t
 import {
   executorDecorations,
   setExecutorDecorations,
+  executorPrefs,
+  setExecutorPrefs,
   MAC_DIR,
   MAC_DISKS_DIR,
   type ExecutorDecorations,
+  type ExecutorPrefs,
 } from "./settings.ts";
 
 // ── openFile: bring a classic Mac file to the Mac, then run it ──
@@ -158,15 +161,26 @@ async function bringFileToMac(entry: {
   return { placed: true, startupApp };
 }
 
-// Switch frameless ↔ framed. The mode is picked in create(), so a switch
-// is a Mac restart: quit (engine teardown) + relaunch under the new mode.
-async function switchDecorations(mode: ExecutorDecorations): Promise<void> {
-  const ok = await confirmDialog(
-    "Switching the window mode restarts the Mac. Unsaved work in Mac programs will be lost. Restart now?",
-    { title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
-  );
-  if (!ok) return;
+// Switch frameless ↔ framed. While an engine is live this is a Mac restart
+// (quit + relaunch under the new mode). With nothing running, just persist —
+// the next launch() reads executorDecorations() live.
+// Returns the mode that should show in the Settings Select (previous value
+// if the user cancels a restart confirm).
+async function switchDecorations(
+  mode: ExecutorDecorations,
+  opts?: { hasRunningEngine?: boolean },
+): Promise<ExecutorDecorations> {
+  const current = executorDecorations();
+  if (mode === current) return mode;
+  if (opts?.hasRunningEngine) {
+    const ok = await confirmDialog(
+      "Switching the window mode restarts the Mac. Unsaved work in Mac programs will be lost. Restart now?",
+      { title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
+    );
+    if (!ok) return current;
+  }
   setExecutorDecorations(mode);
+  if (!opts?.hasRunningEngine) return mode;
   await quitApp("executor");
   // quitApp resolves before the deferred teardown drops the record (it
   // waits out the window fade) — relaunching against the dying record
@@ -175,6 +189,7 @@ async function switchDecorations(mode: ExecutorDecorations): Promise<void> {
     await new Promise((r) => setTimeout(r, 100));
   }
   void openApp("executor");
+  return mode;
 }
 
 // Sanitize a launch key into an ASCII token safe for the window `group`
@@ -226,7 +241,9 @@ function createManager() {
   interface Instance {
     driver: ExecutorInstance;
   }
-  const frameless = executorDecorations() === "frameless";
+  // Read live — Settings can flip the mode while the hub is open with no
+  // engine running; a create()-time capture would ignore that until relaunch.
+  const isFrameless = (): boolean => executorDecorations() === "frameless";
   // Keyed by launch id: BROWSER_KEY for the fileless Browser instance, the
   // app's VFS path for a Filer launch (so relaunching focuses the running one
   // instead of spawning a duplicate), FRAMED_KEY for the lone framed Mac.
@@ -249,11 +266,13 @@ function createManager() {
   }
 
   // Launch the app for `key`, or raise it if already running. Frameless:
-  // a rootless per-instance engine. Framed: the single Mac screen — one
-  // instance, so any launch focuses the running Mac (it can't inject a second
-  // app, the same #638 in-guest limit) or cold-boots it with `startupApp`.
+  // a rootless per-instance engine. Framed (global): the single Mac screen —
+  // one instance, so any launch focuses the running Mac (it can't inject a
+  // second app, the same #638 in-guest limit) or cold-boots it with
+  // `startupApp`. Mode is read live (`isFrameless`) so a Settings flip with
+  // no engine running takes effect.
   function launch(key: string, startupApp: string | null, appLabel: string, appIcon: string): void {
-    if (!frameless) {
+    if (!isFrameless()) {
       const running = instances.get(FRAMED_KEY);
       if (running) running.driver.raise();
       else void mountFramedInstance(startupApp);
@@ -294,6 +313,8 @@ function createManager() {
         height: 502,
         noResize: true,
         noMaximize: true,
+        group: "executor-framed",
+        groupLead: true,
       },
       (chrome) => {
         const view = buildExecutorView(chrome);
@@ -303,6 +324,9 @@ function createManager() {
             startupApp: () => startupApp,
             instanceKey: FRAMED_KEY,
             group: "executor-framed",
+            appLabel: "Executor",
+            appIcon: "px-apple",
+            idbfsDir: idbfsDirFor(FRAMED_KEY),
           });
         });
         return null;
@@ -318,51 +342,75 @@ function createManager() {
   }
 
   // ── The "Executor" hub window (the Start-menu launch target) ──
-  // A single window like Wine's catalog: two tabs — Installed Apps (the
-  // Browser plus every APPL in the Mac folder; a row launches that app's own
-  // instance) and the Compatibility Database — plus the window-mode toggle in
-  // the footer. The in-flight promise IS the singleton cache (CLAUDE.md's
-  // concurrency-safe hand-cache); it clears on close so the next open remounts.
+  // A single window like Wine's catalog: Installed Apps + Compatibility DB +
+  // Settings (upstream CLI shortlist + window mode). The in-flight promise
+  // IS the singleton cache (CLAUDE.md's concurrency-safe hand-cache); it
+  // clears on close so the next open remounts.
   let hubWin: Promise<{ win: unknown }> | null = null;
 
   type VfsMod = typeof import("../../vfs/index.ts");
 
-  // Seed the bundled TeachText (vendor/executor/apps/TeachText.bin — Apple's
-  // System 6 editor, extracted from the System 6.0.8 disk image already
-  // vendored for Mini vMac) into the Mac folder ONE TIME, so the hub's
-  // Installed Apps list offers a real classic app next to the Browser out of
-  // the box. One-shot by localStorage flag: deleting it deletes it — the seed
-  // never resurrects.
-  const SEED_KEY = "cb.executor.defaultAppsSeeded";
+  // Seed the bundled classic Mac apps (vendor/executor/apps/*.bin) into the
+  // Mac folder ONE TIME each, so the hub's Installed Apps list offers real
+  // apps next to the Browser out of the box. One-shot by per-app localStorage
+  // flag: deleting an app deletes it — that seed never resurrects. Adding a
+  // new bundled app just needs a new row here (and its own seed key) so
+  // existing installs still pick it up once.
+  //
+  //   TeachText — Apple's System 6 editor (from vendor/minivmac/System-6.0.8.dsk)
+  //   Flynn     — Telnet/Finger client (https://github.com/ecliptik/flynn);
+  //               the showcase for Executor's MacTCP `.IPP` veneer (#711)
+  //   MacPaint  — Bill Atkinson's bitmap editor (CHM / Gryphel 1.3 rebuild)
+  //   Geomys    — Gopher browser (https://github.com/ecliptik/geomys); another
+  //               MacTCP showcase next to Flynn
+  const BUNDLED_APPS: { name: string; bin: string; seedKey: string }[] = [
+    {
+      name: "TeachText",
+      bin: "TeachText.bin",
+      // Legacy key from the TeachText-only seed — keep reading it so installs
+      // that already got TeachText don't get a second copy under a new key.
+      seedKey: "cb.executor.defaultAppsSeeded",
+    },
+    { name: "Flynn", bin: "Flynn.bin", seedKey: "cb.executor.seed.Flynn" },
+    { name: "MacPaint", bin: "MacPaint.bin", seedKey: "cb.executor.seed.MacPaint" },
+    { name: "Geomys", bin: "Geomys.bin", seedKey: "cb.executor.seed.Geomys" },
+  ];
   // localStorage via a structural cast — same DOM-free posture as settings.ts
   // (the no-DOM gate's webworker lib has no localStorage on globalThis).
   type MaybeStorage = {
     localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
   };
-  async function seedDefaultApps(vfs: VfsMod): Promise<void> {
-    const ls = (globalThis as MaybeStorage).localStorage;
+  async function seedOneApp(
+    vfs: VfsMod,
+    ls: NonNullable<MaybeStorage["localStorage"]> | undefined,
+    app: (typeof BUNDLED_APPS)[number],
+  ): Promise<void> {
     try {
-      if (ls?.getItem(SEED_KEY) === "1") return;
+      if (ls?.getItem(app.seedKey) === "1") return;
     } catch {
       return; // storage disabled — skip rather than re-seed every open
     }
     try {
-      const dst = MAC_DIR + "/TeachText";
+      const dst = MAC_DIR + "/" + app.name;
       if (!(await vfs.stat(dst).catch(() => null))) {
-        const url = new URL("../../../vendor/executor/apps/TeachText.bin", import.meta.url);
+        const url = new URL(`../../../vendor/executor/apps/${app.bin}`, import.meta.url);
         const res = await fetch(url);
         if (!res.ok) throw new Error(`fetch ${res.status}`);
         const bytes = new Uint8Array(await res.arrayBuffer());
         const { foldIngest } = await import("../../vfs/plugins/classic-mac/index.ts");
-        const plan = foldIngest("TeachText", bytes);
+        const plan = foldIngest(app.name, bytes);
         if (!plan) throw new Error("not MacBinary");
         for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
         await vfs.write(dst, plan.record);
       }
-      ls?.setItem(SEED_KEY, "1");
+      ls?.setItem(app.seedKey, "1");
     } catch (e) {
-      console.warn("[executor] TeachText seed failed:", e);
+      console.warn(`[executor] ${app.name} seed failed:`, e);
     }
+  }
+  async function seedDefaultApps(vfs: VfsMod): Promise<void> {
+    const ls = (globalThis as MaybeStorage).localStorage;
+    for (const app of BUNDLED_APPS) await seedOneApp(vfs, ls, app);
   }
 
   async function scanApps(vfs: VfsMod): Promise<HubApp[]> {
@@ -396,7 +444,6 @@ function createManager() {
     const unsub = vfs.subscribe(MAC_DIR + "/", () => {
       void scanApps(vfs).then((a) => apps.set(a));
     });
-    const frameless = executorDecorations() === "frameless";
     const { win } = await mountToolkitWindow(
       {
         app: "executor",
@@ -411,8 +458,12 @@ function createManager() {
           apps,
           onLaunch: (a) => launch(a.key, a.startupApp, a.name, a.icon),
           compatEntries,
-          modeToggleLabel: frameless ? "Switch to Single Window…" : "Switch to Frameless Windows…",
-          onSwitchMode: () => void switchDecorations(frameless ? "framed" : "frameless"),
+          decorations: executorDecorations(),
+          prefs: executorPrefs(),
+          onPrefs: (patch: Partial<ExecutorPrefs>) => {
+            setExecutorPrefs(patch);
+          },
+          onSwitchMode: (mode) => switchDecorations(mode, { hasRunningEngine: instances.size > 0 }),
         }),
     );
     onWindowClose(win, () => {
@@ -480,7 +531,8 @@ function createManager() {
 
   return {
     // Start-menu launch opens the Executor hub (the launcher window), NOT an
-    // engine — you pick what to run from its Installed Apps tab.
+    // engine — pick what to run from Installed Apps, or tweak engine prefs
+    // under Settings.
     show(): void {
       openHub();
     },

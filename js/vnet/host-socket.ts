@@ -8,8 +8,16 @@
 // exactly like a guest frame would but without a guest. Every destination is
 // handed to stack.tcp.connect and lwIP decides the route:
 //
+//   • Loopback (127.0.0.1 / ::1 / "localhost") → the gateway IP (10.0.2.1).
+//     Host services (telnetd/sshd/9P/Ctl) listen on the stack; guests reach
+//     them at the gateway. Dialing the stack's own 127.0.0.1 is NOT reliable
+//     once wan0 (a /0 TUN) is present — lwIP's netif scan can black-hole
+//     loopback connects — so we always rewrite to the gateway address, which
+//     hairpins correctly in both wan-up and wan-down configurations. Never
+//     WAN, never the browser host's real 127.0.0.1.
 //   • LAN-local destination (inside the gateway subnet) → switched across the
-//     bridge to the target guest — a same-subnet, on-link connect.
+//     bridge to the target guest — a same-subnet, on-link connect (or hairpin
+//     back to a host service on the gateway).
 //   • everything else → forwarded out the wan0 TUN (pc#714's /0 default route)
 //     and re-originated by the slirp terminator as a Wisp stream. There is no
 //     separate Wisp path and no per-runtime lease — the stack is the router and
@@ -47,6 +55,8 @@ export interface DestClassifier {
   lanNetwork: string;
   /** LAN netmask, dotted (e.g. "255.255.255.0"). */
   lanNetmask: string;
+  /** pc's own address (the gateway, e.g. "10.0.2.1") — loopback rewrites here. */
+  gatewayIp: string;
   /** Local DNS records, name(lowercased) → dotted IP (config.dnsRecords). */
   localRecords: Map<string, string>;
 }
@@ -83,8 +93,16 @@ function inSubnet(ip: string, network: string, netmask: string): boolean {
   return (a & mask) >>> 0 === (net & mask) >>> 0;
 }
 
+/** True when `host` is the conventional loopback name/address. */
+export function isLoopbackHost(host: string): boolean {
+  const n = host.trim().toLowerCase();
+  return n === "127.0.0.1" || n === "::1" || n === "localhost";
+}
+
 /**
  * Decide how a destination routes. Pure — no I/O.
+ * - Loopback (127.0.0.1 / ::1 / localhost) → lan at the gateway IP. See the
+ *   module header: stack loopback is unreliable with wan0; gateway hairpin is.
  * - A literal IPv4 in the LAN subnet → lan; outside → wan (carrying the literal).
  * - A name with a local DNS record → resolve it, then classify the result.
  * - Any other name → wan, passing the name through for the gateway resolver
@@ -92,6 +110,9 @@ function inSubnet(ip: string, network: string, netmask: string): boolean {
  */
 export function classifyDest(host: string, c: DestClassifier): Dest {
   const name = host.trim();
+  if (isLoopbackHost(name)) {
+    return { kind: "lan", ip: c.gatewayIp };
+  }
   if (ipToLong(name) !== null) {
     return inSubnet(name, c.lanNetwork, c.lanNetmask)
       ? { kind: "lan", ip: name }
@@ -99,6 +120,8 @@ export function classifyDest(host: string, c: DestClassifier): Dest {
   }
   const local = c.localRecords.get(name.toLowerCase());
   if (local) {
+    // A DNS record that points at loopback still means "this pc".
+    if (isLoopbackHost(local)) return { kind: "lan", ip: c.gatewayIp };
     return inSubnet(local, c.lanNetwork, c.lanNetmask)
       ? { kind: "lan", ip: local }
       : { kind: "wan", host: local };

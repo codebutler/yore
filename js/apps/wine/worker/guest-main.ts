@@ -45,7 +45,16 @@ import {
 } from "../wine-common.ts";
 import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
 import { SyncVfsClient } from "../../../kernel/wasi/futex.ts";
-import { SyncSockClient, FIONBIO, INVALID_SOCKET, SOCKET_ERROR, dottedToAddr } from "./winsock.ts";
+import {
+  SyncSockClient,
+  FIONBIO,
+  INVALID_SOCKET,
+  SOCKET_ERROR,
+  WSA,
+  FD,
+  dottedToAddr,
+} from "./winsock.ts";
+import { createWs2Api, writeHostent } from "./ws2-api.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {
@@ -118,6 +127,27 @@ interface Renderer {
     hwnd: number;
   } | null;
   repaint(): void;
+  /** The renderer's own composite target. compose() retargets this per view. */
+  ctx?: OffscreenCanvasRenderingContext2D;
+  /** Blits child windows that own their surface (Button / TreeView / ListView)
+   *  onto `ctx`, mapping guest-screen coords through `transform`. The vendored
+   *  _repaintOnce calls this after each window's back-canvas; compose() replaces
+   *  _repaintOnce, so it must call it too or those controls never reach screen. */
+  _compositeChildSurfaces?(
+    parent: GuestWin,
+    transform?: {
+      srcX: number;
+      srcY: number;
+      srcW: number;
+      srcH: number;
+      dstX: number;
+      dstY: number;
+      dstW: number;
+      dstH: number;
+    },
+  ): void;
+  /** Guest-screen origin of a window (walks the parent chain for children). */
+  _windowOriginForComposite?(win: GuestWin): { x: number; y: number };
   invalidate(hwnd: number): void;
   handleMouseDown(x: number, y: number, button: number, opts?: { doubleClick?: boolean }): void;
   handleMouseMove(x: number, y: number): void;
@@ -145,6 +175,8 @@ interface WineInstance {
   init(canvas?: unknown): Promise<void>;
   loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   run(stepsPerSlice?: number): void;
+  /** pc-local: host.js calls this between inner run chunks (freeze watchdog). */
+  onSliceHeartbeat?: () => void;
 }
 
 interface HostImports {
@@ -215,6 +247,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let renderer: Renderer | null = null;
   let mode: WineRunMode = "managed";
   let exeName = "program.exe";
+  /** This machine's name, for the guest's gethostname (pc's net-fs hostname). */
+  let hostname = "pc";
   let exited = false;
   let primaryAssigned = false;
   // The last crash/error line the interpreter logged — the failure reason we
@@ -236,6 +270,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let clipWatch: ReturnType<typeof setInterval> | null = null;
   let clipLastSynced = "";
   let clipHostText = "";
+  // Host-app focus (pc window group active). NC paint's active caption bit
+  // gates on this — false when another pc app is frontmost.
+  let hostAppActive = true;
+  // Last guest frontmost top-level — compose diffs this so opening/closing a
+  // dialog (Help → About) re-paints both captions (survivor goes active again).
+  let lastFrontHwnd = 0;
   const views = new Map<number, View>();
 
   // The dropdown float surface (transferred at boot) + its last narrated
@@ -265,6 +305,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // Internet uplink was enabled at launch; the WAT's sock_* host imports (below)
   // are ALWAYS installed and fail cleanly when this is null. See winsock.ts.
   let sockClient: SyncSockClient | null = null;
+  /** WSAAsyncSelect interest: fd → {hwnd, msg, events}. */
+  const asyncSelect = new Map<number, { hwnd: number; msg: number; events: number }>();
+
+  function postSockEvent(fd: number, event: number, err = 0): void {
+    const reg = asyncSelect.get(fd);
+    if (!reg || !(reg.events & event)) return;
+    const ex = exports();
+    if (!ex?.post_message_q) return;
+    // lParam = (error << 16) | FD_*  (WSAGETSELECTEVENT / WSAGETSELECTERROR)
+    ex.post_message_q(reg.hwnd, reg.msg, fd, ((err & 0xffff) << 16) | (event & 0xffff));
+  }
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
 
@@ -412,6 +463,41 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     return hwnd;
   }
 
+  /** Frontmost visible top-level hwnd by guest zOrder (0 if none). */
+  function frontTopLevelHwnd(): number {
+    const r = renderer;
+    if (!r) return 0;
+    let best = 0;
+    let bestZ = -1;
+    for (const k of Object.keys(r.windows)) {
+      const w = r.windows[k];
+      if (!w || w.isChild || w.visible === false || w._minimized) continue;
+      const z = w.zOrder || 0;
+      if (z > bestZ) {
+        bestZ = z;
+        best = w.hwnd >>> 0;
+      }
+    }
+    return best;
+  }
+
+  /** Repaint every top-level caption so active/inactive colors catch up. */
+  function invalidateCaptions(): void {
+    const r = renderer;
+    if (!r) return;
+    for (const k of Object.keys(r.windows)) {
+      const w = r.windows[k];
+      if (!w || w.isChild || w.visible === false) continue;
+      r.invalidate(w.hwnd);
+    }
+  }
+
+  function setHostAppActive(focused: boolean): void {
+    if (hostAppActive === focused) return;
+    hostAppActive = focused;
+    invalidateCaptions();
+  }
+
   function stopIntervals(): void {
     if (heartbeat) {
       clearInterval(heartbeat);
@@ -484,7 +570,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           (mem[sockaddrWa + 6] << 16) |
           (mem[sockaddrWa + 7] << 24)) >>>
         0;
-      return sockClient.connect(fd, sockClient.hostForAddr(sAddr), port);
+      const host = sockClient.hostForAddr(sAddr);
+      // Win32: WSAAsyncSelect puts the socket in non-blocking mode; connect()
+      // returns WSAEWOULDBLOCK and completion arrives as FD_CONNECT. Parking
+      // the interpreter on hostConnect (ash spawn) otherwise freezes the guest.
+      const reg = asyncSelect.get(fd);
+      if (reg && reg.events & FD.CONNECT) {
+        post({ type: "sock-connect-async", fd, host, port });
+        sockClient.setLastError(WSA.EWOULDBLOCK);
+        return SOCKET_ERROR;
+      }
+      return sockClient.connect(fd, host, port);
     };
 
     im.host.sock_send = (fd: number, bufWa: number, len: number): number => {
@@ -502,34 +598,41 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
     im.host.sock_close = (fd: number): number => {
       sockClient?.close(fd);
+      asyncSelect.delete(fd);
       return 0;
     };
 
     // gethostbyname: JS assigns a synthetic address and fills the hostent the
     // WAT pre-allocated (bufGuest = its guest address, bufWa = the same as a
-    // wasm offset). Internal pointers are guest addresses (bufGuest + offset).
+    // wasm offset). Internal pointers are guest addresses (bufGuest + offset);
+    // the struct writer is shared with gethostbyaddr (see ws2-api.ts).
     im.host.sock_gethostbyname = (nameWa: number, bufWa: number, bufGuest: number): number => {
       if (!sockClient) return 0;
       const name = cstr(nameWa);
       const sAddr = sockClient.assignAddr(name);
       if (!sAddr) return 0;
-      const view = dv();
-      const nameBytes = new TextEncoder().encode(name).subarray(0, 190);
-      // hostent (see winsock.ts's layout doc): h_name, h_aliases, h_addrtype(2),
-      // h_length(4), h_addr_list, then addr, addr_list[], aliases[], name.
-      view.setUint32(bufWa + 0, bufGuest + 32, true); // h_name → name copy
-      view.setUint32(bufWa + 4, bufGuest + 28, true); // h_aliases → [NULL]
-      view.setUint16(bufWa + 8, 2, true); // h_addrtype = AF_INET
-      view.setUint16(bufWa + 10, 4, true); // h_length = 4
-      view.setUint32(bufWa + 12, bufGuest + 20, true); // h_addr_list → [&addr, NULL]
-      view.setUint32(bufWa + 16, sAddr, true); // in_addr
-      view.setUint32(bufWa + 20, bufGuest + 16, true); // h_addr_list[0] = &addr
-      view.setUint32(bufWa + 24, 0, true); // h_addr_list[1] = NULL
-      view.setUint32(bufWa + 28, 0, true); // h_aliases[0] = NULL
-      u8().set(nameBytes, bufWa + 32);
-      u8()[bufWa + 32 + nameBytes.length] = 0; // NUL-terminate
+      writeHostent(wine!.memory!.buffer, bufWa, bufGuest, name, sAddr);
       return 1;
     };
+
+    // Everything else in ws2_32 (issue #798) — gethostname, getsockopt,
+    // FD_ISSET, getservby*/getprotoby*, gethostbyaddr, getaddrinfo, sendto/
+    // recvfrom, the byte-order and last-error helpers — arrives through ONE
+    // op-coded import so the hand-written WAT stays mechanical. All of the
+    // logic (and its tests) live in ws2-api.ts.
+    const ws2 = createWs2Api({
+      mem: () => wine!.memory!.buffer,
+      sock: () => sockClient,
+      hostname: () => hostname,
+    });
+    im.host.sock_api = (
+      op: number,
+      a0: number,
+      a1: number,
+      a2: number,
+      a3: number,
+      a4: number,
+    ): number => ws2(op, a0, a1, a2, a3, a4);
 
     im.host.sock_inet_addr = (cpWa: number): number => dottedToAddr(cstr(cpWa));
 
@@ -542,6 +645,25 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     };
 
     im.host.sock_last_error = (): number => (sockClient ? sockClient.lastError() : 0);
+
+    // WSAAsyncSelect(s, hWnd, wMsg, lEvent) — register interest; events=0 clears.
+    // Real Winsock also forces non-blocking mode (PuTTY's FD_READ recv path
+    // expects WSAEWOULDBLOCK when the buffer is empty).
+    im.host.sock_async_select = (fd: number, hwnd: number, msg: number, events: number): number => {
+      if (!sockClient) return SOCKET_ERROR;
+      if (!events) {
+        asyncSelect.delete(fd);
+        return 0;
+      }
+      asyncSelect.set(fd, { hwnd: hwnd >>> 0, msg: msg >>> 0, events: events >>> 0 });
+      sockClient.setNonblocking(fd, true);
+      return 0;
+    };
+
+    // Post FD_* after a sync connect (called from WAT handle_connect).
+    im.host.sock_post_event = (fd: number, event: number, err: number): void => {
+      postSockEvent(fd, event >>> 0, err >>> 0);
+    };
 
     // select: poll each readfd (a closed socket counts readable so recv returns
     // EOF); writable sockets are always ready. Blocks up to the timeval (NULL =
@@ -611,40 +733,60 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       .filter((w) => w.visible && !w.isChild && w.w > 0 && w.h > 0)
       .sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
 
-    const live = new Set<number>();
+    const live = new Set<number>(wins.map((w) => w.hwnd));
     for (const win of wins) {
       r._syncWindowStyle(win);
-      live.add(win.hwnd);
       let view = views.get(win.hwnd);
       if (!view) {
-        // First-ever window adopts the shell's boot panel (primary); later
-        // ones get sibling pc windows. Painting starts once the shell
-        // transfers the canvas back (the `canvas` reply).
-        const crop = contentCrop(win, mode);
-        view = {
-          hwnd: win.hwnd,
-          primary: !primaryAssigned,
-          canvas: null,
-          ctx: null,
-          crop,
-          sized: false,
-          lastTitle: null,
-          lastX: null,
-          lastY: null,
-          minimized: false,
-        };
-        primaryAssigned = true;
-        views.set(win.hwnd, view);
-        post({
-          type: "view-open",
-          hwnd: win.hwnd,
-          primary: view.primary,
-          w: crop.w,
-          h: crop.h,
-          x: win.x,
-          y: win.y,
-          title: win.title || exeName,
-        });
+        // If the primary's guest window just died (PuTTY config → terminal),
+        // rebind it onto this hwnd instead of spawning a secondary pc window
+        // that we'd immediately close. Avoids a mount race where the
+        // secondary's async toolkit window survives the close/rebind.
+        const zombiePrimary = [...views.values()].find(
+          (v) => v.primary && !live.has(v.hwnd) && !r.windows[v.hwnd]?._minimized,
+        );
+        if (zombiePrimary) {
+          const from = zombiePrimary.hwnd;
+          views.delete(from);
+          zombiePrimary.hwnd = win.hwnd;
+          zombiePrimary.sized = false;
+          zombiePrimary.lastTitle = null;
+          zombiePrimary.lastX = null;
+          zombiePrimary.lastY = null;
+          zombiePrimary.crop = contentCrop(win, mode);
+          views.set(win.hwnd, zombiePrimary);
+          post({ type: "view-rebind", from, to: win.hwnd });
+          view = zombiePrimary;
+        } else {
+          // First-ever window adopts the shell's boot panel (primary); later
+          // ones get sibling pc windows. Painting starts once the shell
+          // transfers the canvas back (the `canvas` reply).
+          const crop = contentCrop(win, mode);
+          view = {
+            hwnd: win.hwnd,
+            primary: !primaryAssigned,
+            canvas: null,
+            ctx: null,
+            crop,
+            sized: false,
+            lastTitle: null,
+            lastX: null,
+            lastY: null,
+            minimized: false,
+          };
+          primaryAssigned = true;
+          views.set(win.hwnd, view);
+          post({
+            type: "view-open",
+            hwnd: win.hwnd,
+            primary: view.primary,
+            w: crop.w,
+            h: crop.h,
+            x: win.x,
+            y: win.y,
+            title: win.title || exeName,
+          });
+        }
       }
       // This window is visible again: if it was minimized, tell the shell to
       // restore its pc window (guest-initiated restore, or the follow-up to a
@@ -716,14 +858,46 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           );
         }
       }
+
+      // Child controls that own their surface (Button — incl. radios and
+      // group-box frames — plus TreeView and ListView) do NOT paint into the
+      // parent's back-canvas: the renderer keeps a separate canvas per control
+      // so a parent repaint can't erase them, and its own _repaintOnce blits
+      // them afterwards via _compositeChildSurfaces. compose() replaces
+      // _repaintOnce wholesale, so without this call every such control is
+      // silently missing on screen (a PuTTY config dialog renders its labels,
+      // edits and listbox but loses the category tree, both radio groups and
+      // every push button). The renderer draws into its own `ctx`, so point it
+      // at this view and describe the crop as a 1:1 guest-screen → view map.
+      if (r._compositeChildSurfaces) {
+        const origin = r._windowOriginForComposite?.(win) ?? { x: win.x, y: win.y };
+        const prevCtx = r.ctx;
+        r.ctx = view.ctx;
+        try {
+          r._compositeChildSurfaces(win, {
+            srcX: (origin.x | 0) + crop.x,
+            srcY: (origin.y | 0) + crop.y,
+            srcW: crop.w,
+            srcH: crop.h,
+            dstX: 0,
+            dstY: 0,
+            dstW: crop.w,
+            dstH: crop.h,
+          });
+        } finally {
+          r.ctx = prevCtx;
+        }
+      }
     }
 
     // Views whose guest window dropped out of the visible set. A MINIMIZED
     // window (still in r.windows, hidden by SC_MINIMIZE) is not gone: keep the
     // view and minimize the pc window instead of closing/freezing it. A truly
     // gone (destroyed or SW_HIDE) window closes its pc window — except the
-    // primary frame, which the app session owns until the program exits (the
-    // shell applies the same rules on its side).
+    // primary frame, which the app session owns until the program exits.
+    // When the primary guest window dies while a sibling still lives (PuTTY's
+    // config dialog → terminal), rebind the primary view onto that sibling so
+    // the boot panel shows the new window instead of a stale config corpse.
     for (const view of Array.from(views.values())) {
       if (live.has(view.hwnd)) continue;
       const gwin = r.windows[view.hwnd];
@@ -734,10 +908,40 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         }
         continue;
       }
-      if (!view.primary || exited) {
-        views.delete(view.hwnd);
-        post({ type: "view-close", hwnd: view.hwnd });
+      if (view.primary && !exited) {
+        const successor = wins[wins.length - 1];
+        if (successor) {
+          const other = views.get(successor.hwnd);
+          if (other && other !== view) {
+            views.delete(other.hwnd);
+            post({ type: "view-close", hwnd: other.hwnd });
+          }
+          const from = view.hwnd;
+          views.delete(from);
+          view.hwnd = successor.hwnd;
+          view.sized = false;
+          view.lastTitle = null;
+          view.lastX = null;
+          view.lastY = null;
+          views.set(view.hwnd, view);
+          post({ type: "view-rebind", from, to: view.hwnd });
+          continue;
+        }
+        continue;
       }
+      views.delete(view.hwnd);
+      post({ type: "view-close", hwnd: view.hwnd });
+    }
+
+    // Caption active bit follows the guest frontmost top-level. When a dialog
+    // opens (Help → About) or closes, the survivor must NC-repaint or it keeps
+    // the grey inactive caption from while the dialog was up.
+    const front = frontTopLevelHwnd();
+    if (front !== lastFrontHwnd) {
+      const prev = lastFrontHwnd;
+      lastFrontHwnd = front;
+      if (prev && r.windows[prev]) r.invalidate(prev);
+      if (front && r.windows[front]) r.invalidate(front);
     }
 
     composeDropdown(r);
@@ -857,9 +1061,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           if (m && topLevelOf(m) !== msg.hwnd && m !== msg.hwnd) return;
         }
         // Host activation → guest activation: raise the clicked window in
-        // guest z-order so coordinate hit-testing resolves to it.
+        // guest z-order so coordinate hit-testing resolves to it. Caption
+        // colors follow z-order via is_window_active — invalidate so the
+        // previous front window's titlebar goes grey.
         const owner = r.windows[msg.hwnd];
+        const prevFront = frontTopLevelHwnd();
         if (owner) owner.zOrder = ++r._nextZ;
+        const nextFront = frontTopLevelHwnd();
+        if (prevFront && prevFront !== nextFront) {
+          if (r.windows[prevFront]) r.invalidate(prevFront);
+          if (nextFront && r.windows[nextFront]) r.invalidate(nextFront);
+        }
         r.handleMouseDown(gx, gy, msg.button ?? 0, { doubleClick: msg.dbl });
         break;
       }
@@ -914,6 +1126,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     booted = true;
     exeName = msg.name;
     mode = msg.mode;
+    if (msg.hostname) hostname = msg.hostname;
     try {
       // The shim MUST precede importScripts: the vendored classic scripts
       // link through window.* reads (and storage.js snapshots localStorage)
@@ -992,6 +1205,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // theme token and let the shell style the view canvases (deduped —
         // the guest re-posts WM_SETCURSOR on every mouse move).
         im.host.set_cursor = (hcur: number) => onGuestSetCursor(hcur);
+        // Caption active bit: host-app focused AND this hwnd is the guest's
+        // frontmost top-level. Vendored default only checks zOrder; we also
+        // gate on hostAppActive so another pc app unhilites every Wine window.
+        im.host.is_window_active = (hwnd: number): number => {
+          if (!hostAppActive) return 0;
+          const top = topLevelOf(hwnd >>> 0);
+          const front = frontTopLevelHwnd();
+          if (!front) return 1;
+          return front === top ? 1 : 0;
+        };
         // Download: read the guest file and hand the bytes to the shell,
         // which asks for a pc folder and writes it there.
         im.host.file_download = (pathWa: number) => {
@@ -1007,6 +1230,26 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           // which can't transfer, and the guest keeps using its own bytes.
           const bytes = entry.data.slice();
           post({ type: "file-download", name, bytes }, [bytes.buffer]);
+        };
+        // Unimplemented Win32 entry point (issue #797). The vendored handler
+        // dumps registers/stack to the console and records the name; the WAT
+        // then traps, killing the guest. Narrate the name to the shell FIRST so
+        // it can say WHICH feature is missing — with devtools closed the console
+        // dump reaches nobody, and a dead window looks like a hang.
+        const origCrash = im.host.crash_unimplemented as (
+          namePtr: number,
+          esp: number,
+          eip: number,
+          ebp: number,
+        ) => void;
+        im.host.crash_unimplemented = (
+          namePtr: number,
+          esp: number,
+          eip: number,
+          ebp: number,
+        ): void => {
+          origCrash(namePtr, esp, eip, ebp);
+          post({ type: "unimplemented", api: wine?.hostCtx?.lastUnimplemented ?? "" });
         };
         installSocketImports(im);
         return im;
@@ -1097,6 +1340,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       if (dllConfigs.length) post({ type: "status", text: `Loading ${dllConfigs.length} DLL(s)…` });
       await w.loadDlls(dllConfigs);
 
+      // host.js budgets each step to ~100ms (z-run-slice-budget); also pulse a
+      // heartbeat between inner chunks so a single TextOut-heavy WM_PAINT can't
+      // starve the shell's freeze watchdog under software GL.
+      w.onSliceHeartbeat = () => post({ type: "heartbeat" });
       w.run();
       post({ type: "running" });
       post({ type: "status", text: `Starting ${msg.name}…` });
@@ -1172,6 +1419,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       case "input":
         applyInput(msg);
         break;
+      case "host-focus":
+        setHostAppActive(msg.focused);
+        break;
       case "close-request": {
         const ex = exports();
         if (ex?.post_message_q && renderer?.windows[msg.hwnd]) {
@@ -1217,6 +1467,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // right after a cross-app copy sees the text without waiting a tick.
         clipHostText = normalizeNewlines(msg.text);
         syncClipboardOnce();
+        break;
+      case "sock-notify":
+        // Main-thread stream got data/close — deliver WM_NETEVENT to the guest.
+        postSockEvent(msg.fd, msg.event, msg.err ?? 0);
         break;
       case "debug-hang":
         // TEST ONLY: pin the event loop forever. Heartbeats stop because the

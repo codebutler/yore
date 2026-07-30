@@ -1,3 +1,49 @@
+diff --git a/src/ps2.js b/src/ps2.js
+index 6c8d1353..42ef4bb8 100644
+--- a/src/ps2.js
++++ b/src/ps2.js
+@@ -335,6 +335,41 @@ PS2.prototype.mouse_send_delta = function(delta_x, delta_y)
+     }
+ };
+ 
++/**
++ * Wake guest vmmouse drivers via IRQ12 (QEMU's ps2_mouse_fake_event /
++ * i8042_isa_mouse_fake_event). Called DIRECTLY from VMwareMouse — must not go
++ * through bus.send: v86's BusConnector delivers only to the paired half, and
++ * both PS2 and VMwareMouse sit on the emulator-side bus, so a same-side
++ * bus.send never reaches this device.
++ *
++ * Always stuff one PS/2 packet (like QEMU's mouse_dx++ / sync), bypassing the
++ * use_mouse / stream gates Tools may clear. Never raise IRQ12 with an empty
++ * aux buffer — a bare PIC pulse (OBF clear) can bugcheck Windows i8042prt
++ * mid-driver-install. If the aux buffer already has unread bytes, only
++ * re-pulse; flooding sticks next_byte_is_ready and wedges later IRQs.
++ */
++PS2.prototype.mouse_fake_event = function()
++{
++    if(!this.have_mouse)
++    {
++        return;
++    }
++    if(this.mouse_buffer.length)
++    {
++        this.mouse_irq();
++        return;
++    }
++    this.mouse_delta_x += 1;
++    const dx = this.mouse_delta_x | 0;
++    const dy = this.mouse_delta_y | 0;
++    if(dx || dy)
++    {
++        this.mouse_delta_x -= dx;
++        this.mouse_delta_y -= dy;
++        this.send_mouse_packet(dx, dy);
++    }
++};
++
+ PS2.prototype.mouse_send_click = function(left, middle, right)
+ {
+     if(!this.have_mouse || !this.use_mouse)
 diff --git a/src/rust/cpu/cpu.rs b/src/rust/cpu/cpu.rs
 index 19f79b08..7681b60f 100644
 --- a/src/rust/cpu/cpu.rs
@@ -19,10 +65,59 @@ index 19f79b08..7681b60f 100644
          if !*tss_size_32 {
              dbg_log!("#GP for port io, 16-bit TSS  port={:x} size={}", port, size);
 diff --git a/src/vmware.js b/src/vmware.js
-index 28d6a39b..42d9701b 100644
+index 28d6a39b..99e5a129 100644
 --- a/src/vmware.js
 +++ b/src/vmware.js
-@@ -222,7 +222,11 @@ VMwareMouse.prototype.port_read32 = function()
+@@ -156,6 +156,19 @@ export function VMwareMouse(cpu, bus)
+     cpu.io.register_write(VMWARE_PORT, this, nop, nop, nop);
+ }
+ 
++/**
++ * Pulse PS/2 IRQ12 so the guest vmmouse driver wakes and drains this queue.
++ * Direct device call — see PS2.prototype.mouse_fake_event.
++ */
++VMwareMouse.prototype.notify_ps2 = function()
++{
++    const ps2 = this.cpu.devices.ps2;
++    if(ps2 && ps2.mouse_fake_event)
++    {
++        ps2.mouse_fake_event();
++    }
++};
++
+ VMwareMouse.prototype.push_absolute = function(wheel, move_only)
+ {
+     if(!this.enabled || !this.absolute || this.last_x < 0)
+@@ -172,6 +185,8 @@ VMwareMouse.prototype.push_absolute = function(wheel, move_only)
+     {
+         this.queue[this.queue.length - 3] = this.last_x;
+         this.queue[this.queue.length - 2] = this.last_y;
++        // Still wake the guest — coalescing must not drop the IRQ.
++        this.notify_ps2();
+         return;
+     }
+     this.push_packet(this.buttons, this.last_x, this.last_y, wheel, move_only);
+@@ -193,6 +208,7 @@ VMwareMouse.prototype.push_relative = function(dx, dy, wheel, move_only)
+     {
+         this.queue[this.queue.length - 3] += dx;
+         this.queue[this.queue.length - 2] += dy;
++        this.notify_ps2();
+         return;
+     }
+     this.push_packet(this.buttons | RELATIVE_PACKET, dx, dy, wheel, move_only);
+@@ -209,6 +225,11 @@ VMwareMouse.prototype.push_packet = function(status, x, y, wheel, move_only)
+     }
+     this.queue.push(status, x, y, wheel);
+     this.tail_is_move = move_only;
++    // Guest vmmouse drivers wake on PS/2 IRQ12, then read this queue (and
++    // ignore the PS/2 bytes). QEMU does the same via i8042_isa_mouse_fake_event.
++    // Without a notify, absolute moves never raise IRQ12 when the embedder
++    // disables v86's DOM MouseAdapter (Machines) — cursor only updates on click.
++    this.notify_ps2();
+ };
+ 
+ VMwareMouse.prototype.port_read32 = function()
+@@ -222,7 +243,11 @@ VMwareMouse.prototype.port_read32 = function()
      switch(reg32[REG_ECX] & 0xFFFF)
      {
          case CMD_GETVERSION:

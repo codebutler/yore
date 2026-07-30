@@ -35,6 +35,8 @@
 // dialog on the second — see sdk/gui/surface.ts's header comment for the
 // full z-band + Esc layering picture.
 
+import type { KeySample } from "../sdk/platform/dom.ts";
+
 type KeyHandler = (e: KeyboardEvent) => boolean | void;
 
 const stack: { name: string; handler: KeyHandler }[] = [];
@@ -64,7 +66,15 @@ export function pushHandler(name: string, handler: KeyHandler) {
 // Accepts real events AND the synthetic `{ key, … }` objects several
 // callers feed through the broker — anything without composedPath/target
 // simply reports false, same as before the TS conversion.
+export function isTextInput(e: KeyboardEvent): boolean;
+export function isTextInput(e: KeySample): boolean;
+export function isTextInput(e: unknown): boolean;
 export function isTextInput(e: unknown) {
+  // KeySample already has inText built in
+  if ("inText" in (e as Partial<KeySample>)) {
+    return (e as KeySample).inText;
+  }
+
   const ev = e as Partial<Event>;
   const t = ev.composedPath?.()[0] ?? ev.target;
   if (!(t instanceof Element)) return false;

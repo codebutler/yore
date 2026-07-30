@@ -32,7 +32,7 @@
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
-import { executorDecorations, MAC_DIR, MAC_DISKS_DIR } from "./settings.ts";
+import { executorBootArgs, executorDecorations, MAC_DIR, MAC_DISKS_DIR } from "./settings.ts";
 import {
   createMacVolumeServicer,
   type MacVolumeServicer,
@@ -501,19 +501,27 @@ export function createExecutorDriver(
       await ensureVfsDir(USER_DIR).catch(() => {});
       await ensureVfsDir(DISKS_DIR).catch(() => {});
 
-      const rootless = rootlessEnabled();
+      // Host provided → framed (the canvas IS the Mac screen), even when the
+      // global decoration preference is frameless.
+      const rootless = host == null && rootlessEnabled();
       // Rootless: the guest screen IS the pc desktop (identity coordinate
-      // map) — size it to the viewport minus the taskbar so maximize/drag
-      // pins (apps pass screen bounds) span the real desktop.
+      // map) — size it to the viewport minus the taskbar. Whole-screen apps
+      // (MacPaint's gray "desk" window with its palettes) then fill the
+      // screen like on a real Mac; windowed apps (Geomys) still float. --bpp 1
+      // is required (SDL2 otherwise defaults to 8bpp); B&W ports stay
+      // screen-backed for BufToScrn / ScreenRow, color windows get private
+      // 32bpp winbufs.
       const taskbar = document.querySelector("cb-taskbar");
       const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
       const deskW = Math.max(SCREEN_W, window.innerWidth);
       const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
-      // Rootless: 32bpp is required — window backing buffers inherit the
-      // screen depth and the JS blitter reads big-endian XRGB.
       const args = rootless
-        ? ["--size", `${deskW}x${deskH}`, "--bpp", "32"]
+        ? ["--size", `${deskW}x${deskH}`, "--bpp", "1"]
         : ["--size", `${SCREEN_W}x${SCREEN_H}`];
+      // Hub Settings shortlist (appearance / system / applzone / refresh /
+      // sticky / sound) — see settings.ts. Applied every boot so a prefs
+      // change takes effect on the next Mac launch without a rebuild.
+      args.push(...executorBootArgs());
 
       // Startup-app auto-launch (issue #638): when a double-click on a classic
       // Mac application is what boots the Mac, hand Executor the app's guest

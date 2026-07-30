@@ -24,10 +24,21 @@ bar) back to the front. Right-click it for **Bring Mac to Front**, the
 window-mode switch, and **Shut Down**.
 
 Prefer the old look? The classic single-window mode (the whole 640×480 Mac
-screen in one frame) is still available — right-click the tray icon and
-choose **Switch to Single Window** (this restarts the Mac; switch back the
-same way). It's the `framed` decoration setting, and the automatic fallback
-for software that draws straight to screen memory.
+screen in one frame) is still available — open the Executor hub's
+**Settings** tab and set **Window mode** to **Single window** (this restarts
+the Mac if one is running). It's the `framed` decoration setting, and the
+automatic fallback for software that draws straight to screen memory.
+
+**Settings** also exposes a shortlist of Executor engine options (applied on
+the next Mac launch):
+
+- **Appearance** — Mac System 7 chrome, or the Windows pack (blue title bars
+  via Jim's CDEFs + Infinity Windoid)
+- **System version** — the version reported to applications (default 7.0)
+- **App memory** — application zone size (`-applzone`; default 64M)
+- **Screen refresh** — for programs that bypass QuickDraw and poke screen
+  memory directly
+- **Sticky menus** / **Sound**
 
 **Running your own programs:** drop classic Mac files into the
 **/Home/Library/Mac** folder (created on first launch; older installs'
@@ -63,11 +74,21 @@ launches (stored in your browser). Files written elsewhere on `vol:`
 
 Executor targets roughly **System 6 / early System 7-era** software:
 well-behaved 68k applications and games. There is no serial port, no
-networking, no AppleTalk, no INITs/CDEVs (system extensions), and PowerPC
-support is minimal. Programs that poke undocumented parts of the system will
-not run — that's the nature of an API reimplementation. For real full-machine
-emulation with genuine Apple system software, use **Machines** (Mini vMac)
-instead.
+AppleTalk, no INITs/CDEVs (system extensions), and PowerPC support is
+minimal. **TCP networking works** via a from-scratch MacTCP `.IPP` driver
+that talks to pc's host sockets — MacTCP apps (like the bundled
+[Flynn](https://github.com/ecliptik/flynn) Telnet client and
+[Geomys](https://github.com/ecliptik/geomys) Gopher browser) reach the
+internet as pc apps, not as a guest host. Programs that poke undocumented
+parts of the system will not run — that's the nature of an API
+reimplementation. For real full-machine emulation with genuine Apple
+system software, use **Machines** (Mini vMac) instead.
+
+**Bundled apps** (seeded into `/Home/Library/Mac` on first hub open):
+**TeachText** (System 6 editor), **Flynn** (Telnet/Finger), **MacPaint**
+(bitmap editor — Bill Atkinson's classic; click **Continue** past the
+32-bit-clean warning), and **Geomys** (Gopher browser). Delete any of them
+and it stays gone — each seed is one-shot.
 
 ## Compatibility Database
 
@@ -80,7 +101,13 @@ details and comments.
 
 ## Compatibility notes
 
-- Frameless mode runs in 32-bit color at your desktop size; framed mode is
-  a fixed 640×480 screen.
+- Frameless mode sizes the 1-bit Mac screen to your desktop: windowed apps
+  (like Geomys) float as individual pc windows, while whole-screen apps
+  (like MacPaint, whose tool and pattern palettes live in a full-screen
+  gray "desk" window) fill the screen the way they did on a real Mac. Color
+  windows still get private 32bpp buffers; B&W ports stay screen-backed so
+  classic screen-smashers keep working; host windows are identity-mapped and
+  clipped below the Platinum menubar. Framed mode is a fixed 640×480 screen
+  inside one pc window.
 - A first launch extracts Executor's own minimal System file — no Apple
   software is downloaded or bundled.

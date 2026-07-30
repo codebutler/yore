@@ -5,10 +5,41 @@ interpreter + Win32 API layer hand-written in WebAssembly Text (WAT), with a
 JS host that renders GDI to a canvas and services filesystem / registry /
 audio / threading imports.
 
-- Upstream: https://github.com/vgrichina/wine-assembly (MIT)
-- Live demo (the artifact source): https://wine-assembly.berrry.app/
-- Vendored version: upstream `SOURCE_VERSION = '101'` (see `host.js`),
-  fetched 2026-07-14 by `fetch.sh`.
+- **Source of record: the `codebutler/wine-assembly` fork** (MIT) —
+  https://github.com/codebutler/wine-assembly. `fetch.sh` clones the fork; pc
+  does not contact the original author's demo host. Generic emulator fixes pc
+  develops are pushed **up to the fork**, not kept as pc-local hacks.
+- Vendored snapshot: fork `SOURCE_VERSION = '167'` (see `host.js`) + the
+  `patches/` below.
+
+### The v167 re-vendor, and the one thing that actually broke (2026-07-29)
+
+pc moved off the original upstream `v101` + a ~21-patch stack onto the fork's
+`v167`. Most of pc's former patches were already solved in the fork's lineage;
+four generic fixes were pushed **up to the fork** in this pass — the host
+clipboard bridge (`get_clipboard_ptr` / `set_clipboard`), focus-aware captions
+(`is_window_active`), the SAB-safe `draw_text` copy, and separating
+`cbWndExtra` from `GWL_USERDATA` (`SetWindowLong` positive indices).
+
+**The regression that cost the most time was pc-side, not the fork's.** On the
+first swap PuTTY's config dialog lost its Category TreeView, both radio groups,
+every push button and all three group-box frames, while labels, edits and the
+listbox rendered fine. The fork's own headless runner rendered the same EXE
+perfectly, which localized it: `v167` gives Button / TreeView / ListView their
+**own per-control surfaces** (see `_usesOwnWindowSurface` in `lib/renderer.js`)
+and blits them from `_repaintOnce` via `_compositeChildSurfaces()`. pc replaces
+`_repaintOnce` wholesale with its own managed compositor (`compose()` in
+`js/apps/wine/worker/guest-main.ts` — it fans each guest top-level out to its
+own pc window canvas), and that compositor did not blit those child surfaces.
+One `_compositeChildSurfaces` call with a guest-screen → view transform fixes
+it. **If a future re-vendor loses a whole class of control, check that seam
+first** — a control missing from screen while its `CreateWindowEx` shows up in
+`--trace-api` means it painted somewhere pc never composited.
+
+Diagnosis note for next time: the patch triage that started this was done by
+grepping the fork for marker strings, which twice reported a fix as "already
+upstream" when it was not (it missed ~18 `ws2_32` APIs, then a batch of Win32
+fixes). Grep the *behaviour*, or better, run the app.
 
 ## Layout
 
@@ -29,10 +60,39 @@ input wiring) and `lib/recorder.js` (debug session recorder) are NOT vendored
 
 ## pc-local patches (`patches/`)
 
-`fetch.sh` curls pristine upstream, then reapplies every `patches/*.patch` on
+`fetch.sh` copies the fork's tree, then reapplies every `patches/*.patch` on
 top (`git apply`). There is NO separate wasm build — `lib/compile-wat.js`
 compiles the patched `src/*.wat` at runtime — so a patch takes effect on the
 next launch with no rebuild.
+
+**After the v167 move, `patches/` holds exactly one patch: `winsock.patch`.**
+It is pc's winsock integration — the `sock_*` / `sock_api` host imports, the
+socket handler bridge, the `ws2_32` resolver/format soft-stub surface hung off
+`$handle_fallback`, and `WSAGetLastError` reading the host's last-error. This
+one is genuinely pc-specific (the WAT routes into pc's SharedArrayBuffer → Wisp
+JS under `js/apps/wine/worker/`), so it stays here rather than going upstream.
+It is gated green by the `wine-ws2` e2e (the whole `ws2_32` surface, issue
+\#798). No app detection, no window-title matching.
+
+**`patches/pending-v167/`** holds the two pc fixes not yet re-established
+against v167 — the Notepad Edit-menu enable and a paint-yield band-aid. They are
+parked out of the `patches/*.patch` glob so the vendored tree stays coherent;
+neither is gated by CI. Everything else from the old ~21-patch stack either
+already existed in the fork's lineage or was pushed up to it; the per-patch
+notes below are kept as history and as the spec for those two.
+
+- **`nc-active-focus.patch`** (pc Wine host-focus captions) — replaces the
+  hard-coded active caption flag in `$defwndproc_do_ncpaint`
+  (`flags = 1 ;; active (TODO: focus-aware)`) with a new host import
+  `is_window_active(hwnd)`. The default JS implementation (in
+  `lib/host-imports.js`) returns 1 only for the frontmost visible top-level
+  by `zOrder`; pc's worker overrides it to also gate on host-app focus so
+  opening Calc (or another Wine instance) greys every Wine titlebar. Touches
+  `src/{01-header,09c4-defwndproc}.wat` + `lib/host-imports.js`. Additive;
+  re-add by hand from the diff if it ever fails to apply after an upstream
+  change. JS side: `js/apps/wine/worker/{guest-main,protocol}.ts` +
+  `wine-worker-shell.ts` (`host-focus` message on `.tk-window.active` group
+  edges).
 
 - **`clipboard-exports.patch`** (pc issue #659 follow-up) — adds three exports
   to `src/13-exports.wat` (`get_clipboard_ptr`, `get_clipboard_len`,
@@ -92,9 +152,10 @@ next launch with no rebuild.
   with a synthetic address; `connect` maps that address back to the hostname so
   the gateway does the real DNS. A `$g2w_or0` helper NULL-guards select's
   optional fd_set pointers. Additive except the rewritten handler bodies; the
-  bridge is inert (every op returns INVALID_SOCKET/SOCKET_ERROR) unless the
-  Internet uplink is enabled in the TCP/IP control panel when the guest launches.
-  Re-add by hand from the diff if it ever fails to apply after an upstream change.
+  bridge is always wired at Wine launch (`netSab` in `wine-worker-shell.ts`):
+  `hostConnect` routes LAN/loopback (shell-server) without the Internet uplink,
+  and WAN destinations use the control-panel Wisp path. Re-add by hand from the
+  diff if it ever fails to apply after an upstream change.
 
 - **`z-menu-bar-switch.patch`** (pc Wine menubar tracking) — while a dropdown
   is open, sliding onto another top-level bar item switches the open menu
@@ -107,6 +168,186 @@ next launch with no rebuild.
   `src/09c5-menu.wat` + `lib/renderer-input.js`. Named `z-*` so it applies
   after the other menu patches. Additive; re-add by hand from the diff if it
   ever fails to apply after an upstream change.
+
+- **`map-dialog-rect.patch`** (PuTTY / dialog-heavy Win32 apps) — implements
+  `MapDialogRect`, which upstream left as `crash_unimplemented`. Converts a
+  dialog-unit `RECT` in-place to pixels with the same 6×13 base units
+  `GetDialogBaseUnits` already returns (`x' = x*6/4`, `y' = y*13/8`). PuTTY's
+  config dialog calls this during `WM_INITDIALOG` and died before painting
+  without it. Touches `src/09a-handlers.wat` only. Additive; re-add by hand
+  from the diff if it ever fails to apply after an upstream change.
+
+- **`create-dialog-ws-visible.patch`** (PuTTY / CreateDialog apps) — fixes so
+  CreateDialog-based UIs actually appear and paint their children:
+  1. `lib/renderer.js` `createDialog` honours template `WS_VISIBLE` (was
+     hard-coded `visible: false`);
+  2. `CreateDialogParamA` calls `host_show_window(SW_SHOW)` when the bit is
+     set;
+  3. After `WM_INITDIALOG` returns (`CACA0001`), auto-show top-level dialogs
+     whose template omitted `WS_VISIBLE` (PuTTY 0.60's `SaneDialogBox` never
+     calls `ShowWindow`). The auto-show ORs `WS_VISIBLE` into GWL_STYLE,
+     drains the dialog's pending erase/ncpaint from `dlg_fill_bkgnd`, then
+     flushes WAT-native child paints — without the style bit,
+     `paint_drain_native_control_paints` cleared child paint flags as "not
+     effectively visible", leaving a solid grey client.
+  Also: `DestroyWindow` of a throwaway dialog clears `main_hwnd` instead of
+  quitting; stubs `IsProcessorFeaturePresent` (FALSE) for newer CRT startups;
+  system-class `CreateWindowEx` children get a real `CREATESTRUCT` (with
+  `lpszName`) on synchronous `WM_CREATE` so BUTTON/STATIC labels aren't empty.
+  Touches `lib/renderer.js`, `src/09a5-handlers-window.wat`,
+  `src/09b-dispatch.wat`, `src/09a-handlers.wat`.
+
+- **`treeview-putty.patch`** (PuTTY config category tree) — makes the
+  WAT-native `SysTreeView32` usable for PuTTY's Session panel:
+  1. Moves `TV_TABLE` from `0x9000` → `0x11400` (was overlapping
+     `CONTROL_TABLE` and silently corrupting items);
+  2. Normalises `TVI_ROOT`, stores `TVIF_PARAM`/`TVIF_TEXT`, implements
+     `TVM_SELECTITEM` / `TVGN_CARET` / `TVM_GETITEMA` text copy-out;
+  3. Posts `TVN_SELCHANGEDA` (never synchronous `SendMessage`) so PuTTY
+     0.60's `WM_INITDIALOG` → `TreeView_SelectItem` can finish and the
+     dialog auto-show before `create_controls` runs for `"Session"`;
+  4. Paints item text + selection; `WM_LBUTTONDOWN` hit-tests rows for
+     category switches.
+  Touches `src/01-header.wat`, `src/09c2-treeview.wat`.
+
+- **`sab-text-decoder.patch`** — `TextDecoder` rejects SharedArrayBuffer-
+  backed views; `host.js` `h.log` and `lib/host-imports.js` `draw_text`
+  `.slice()` first (same pattern as winsock cstr). Without this, TreeView
+  `TextOut` during paint throws and leaves blank labels.
+
+- **`caret-stubs.patch`** (PuTTY terminal window) — soft-stubs USER32 caret
+  + IMM32 APIs that aren't in `api_table.json` yet (`CreateCaret` /
+  `DestroyCaret` / `ShowCaret` / `HideCaret` / `SetCaretPos` /
+  `GetCaretBlinkTime` / `ImmSetCompositionWindow` /
+  `ImmSetCompositionFontA` / `ImmGetCompositionString*` / `ImmNotifyIME` /
+  `TranslateCharsetInfo` / `GetDoubleClickTime` via `handle_fallback`
+  name-hash match) and implements `GetCaretPos` (was `crash_unimplemented`).
+  PuTTY's telnet/SSH session window calls these on open. Touches
+  `src/09a-handlers.wat`, `src/09a6-handlers-crt.wat`.
+
+- **`zz-set-keyboard-state.patch`** — soft-stub `SetKeyboardState` (not in
+  `api_table.json`) so PuTTY's first keystroke doesn't `crash_unimplemented`
+  and tear down the telnet session. Sorted after `z-winsock-async-select`
+  (same `handle_fallback` site). Touches `src/09a6-handlers-crt.wat`.
+
+- **`zz-putty-keyboard.patch`** — stop tripling PuTTY keystrokes: (1) real
+  `TranslateMessage` posts `WM_CHAR` (shell no longer synthesizes it — see
+  `wine-worker-shell.ts`); (2) `ToAsciiEx` returns 0 on key-up scan bit;
+  (3) key `lParam` carries `KF_UP` / repeat so PuTTY's `TranslateKey` doesn't
+  treat KEYUP as another KEYDOWN. Touches `src/09a-handlers.wat`,
+  `src/09a5-handlers-window.wat`, `lib/renderer-input.js`.
+
+- **`zzz-putty-config-panels.patch`** (PuTTY config dialog polish) — panel
+  switches left ghosted labels because `InvalidateRect(..., TRUE)` erased with
+  child exclusion and BS_GROUPBOX interiors are transparent; sync erase now
+  uses a full-client fill (`brush|0x80000000`) then reseeds child paints.
+  Also: TreeView `TVM_INSERTITEMA` copies `TVIF_TEXT` into owned heap (PuTTY
+  reuses a scratch buffer); dialog edits get `WM_CHAR` only when focus is an
+  EDIT (terminal stays single-char via ToAsciiEx). Touches
+  `src/09a-handlers.wat`, `src/09c2-treeview.wat`, `lib/host-imports.js`,
+  `lib/renderer-input.js`.
+
+- **`zzzz-putty-open-dialog.patch`** (PuTTY Open + Category tree) — three
+  gaps that left the config box looking broken and Open inert:
+  1. `Set/GetWindowLong` positive indices must be real `cbWndExtra` storage,
+     not aliases of `GWL_USERDATA`. PuTTY's `SaneDialogBox` zeroes
+     `BOXFLAGS`/`BOXRESULT` at `DLGWINDOWEXTRA+0/+4` after `CreateDialog`,
+     which wiped the dialog-ready userdata flag (`== 1`) so `WM_COMMAND`
+     ignored Open/Cancel; also posts `WM_NULL` when `DF_END` is set so the
+     stale `flags` local in the GetMessage loop wakes.
+  2. WAT EDIT never sent `EN_CHANGE` on user edits — typed Host Name painted
+     but never reached `cfg->host`, so Open only beeped (`cfg_launchable`).
+     Notify on WM_CHAR / cut / paste / delete only — **not** `WM_SETTEXT`
+     (Win32 omits it; firing during PuTTY `dlg_refresh` reenters layout and
+     blanks the Session panel).
+  3. TreeView: nested-if for `TVIF_TEXT` (aligned `psz` pointers are even —
+     `(i32.and psz …)` dropped parent labels / GETITEM copy-out); expand
+     glyph is a plain `[-]` via `frame_rect` instead of `draw_edge` (which
+     looked like `"F"`).
+  Touches `src/{01-header,09a-handlers,09a7-handlers-dispatch,09c-help,
+  09c2-treeview,09c3-controls}.wat`.
+
+- **`get-window-rect-reentrancy.patch`** — `get_window_rect` for `WS_CHILD`
+  called `wnd_window_screen_*`, which calls back into `get_window_rect` for
+  top-levels; a child with `parent=0` (or any re-entrant walk) recursed
+  forever and wedged the guest (PuTTY Session panel dies on the Saved
+  Sessions listbox `SetWindowPos`). Guard with `ctx._inGetWindowRect` and
+  fall through to the JS window record. Touches `lib/host-imports.js`.
+
+- **`z-run-slice-budget.patch`** — `host.js` `run()` executes the
+  interpreter in ≤100ms wall-clock chunks (500-step sub-slices) and invokes
+  optional `onSliceHeartbeat` between them, so a single heavy `WM_PAINT` can't
+  pin the worker past the shell's 4s freeze watchdog. Touches `host.js`.
+
+- **`z-putty-terminal-gdi.patch`** — PuTTY terminal half-width paint: (1)
+  `CreateFontA` was reading weight/italic/face from the wrong stack slots
+  (`face` @ `esp+52` was `iPitchAndFamily` / `FIXED_PITCH=1`), so Courier
+  never loaded and cells used proportional `sans-serif` spaces (~half width);
+  (2) `ExtTextOutA/W` ignored `ETO_OPAQUE` / `lpDx`, so backgrounds only
+  filled `measureText` width. Fixes offsets + new `host.gdi_ext_text_out`.
+  Touches `src/{01-header,09a-handlers,09a4-handlers-gdi}.wat`,
+  `lib/host-imports.js`.
+
+- **`z-yield-after-paint.patch`** — `GetMessageA` sets `$yield_flag` after
+  delivering a posted message or `WM_PAINT` (same as `WM_TIMER`), so a heavy
+  painter like PuTTY's terminal can't burn one `run()` slice past the shell's
+  4s freeze watchdog under software GL. Touches `src/09a5-handlers-window.wat`.
+
+- **`z-winsock-async-select.patch`** (PuTTY telnet dial) — makes a real
+  winsock dial work for apps that `LoadLibrary`/`GetProcAddress` ws2_32
+  (PuTTY 0.60) instead of linking the import table Wine already covers:
+  1. `GetProcAddress` allowlists missing names (`htonl`/`ntohl`/`ntohs`/
+     `inet_ntoa`/`bind`/`WSAAsyncSelect`/…) and returns a soft-stub thunk
+     (`api_id=0xFFFF`) instead of NULL — without this, `try_connect` never
+     reaches `socket`/`connect`;
+  2. `$winsock_soft_stub` in `handle_fallback` implements those APIs
+     (byte-swap helpers, static `inet_ntoa` buffer, no-op `bind`, and a
+     real `WSAAsyncSelect` via new `host.sock_async_select`);
+  3. Successful `connect` posts `FD_CONNECT` + `FD_WRITE` through
+     `host.sock_post_event` (PuTTY only marks the session connected from
+     `WM_NETEVENT`);
+  4. `WSAGetLastError` reads `host_sock_last_error`; `DeleteMenu` returns
+     FALSE so PuTTY's `while (DeleteMenu(m, 0, MF_BYPOSITION));` can't
+     infinite-loop before `start_backend`.
+  Touches `src/{01-header,09a-handlers,09a6-handlers-crt}.wat`. Named
+  `z-*` so it applies after `winsock-wisp.patch` + `caret-stubs.patch`.
+  JS side: `js/apps/wine/worker/{guest-main,winsock,protocol}.ts` +
+  `wine-worker-shell.ts` (async-select registry, `sock-notify` for
+  `FD_*`, `sock-connect-async` so WSAAsyncSelect `connect` returns
+  `WSAEWOULDBLOCK` instead of parking the interpreter on ash spawn,
+  non-blocking mode forced by `WSAAsyncSelect`).
+
+- **`zz-winsock-surface.patch`** (pc issue #798 — the rest of ws2_32) — an
+  entry point that is in neither `src/api_table.json` nor
+  `$winsock_soft_stub` doesn't fail, it TRAPS: the runtime prints
+  `UNIMPLEMENTED API: <name>` and hits `unreachable`, killing the guest. A real
+  winsock EXE found that with `inet_ntoa` — the line right after
+  `gethostbyname` in every period example — so this patch fills in the rest of
+  the classic Winsock 1.1 surface: `gethostname`, `getsockopt`,
+  `__WSAFDIsSet` (what `FD_ISSET` expands to — every `select()` caller needs
+  it), `getservbyname`/`getservbyport`, `getprotobyname`/`getprotobynumber`,
+  `gethostbyaddr`, `getaddrinfo`/`freeaddrinfo`, `inet_ntop`/`inet_pton`,
+  `sendto`/`recvfrom`, `WSASetLastError`, the `WSAHtons`-family byte-order
+  helpers, `WSASocketA/W`, and the blocking-hook family.
+  Structure: a second chain, `$winsock_soft_stub2` (tried BEFORE
+  `$winsock_soft_stub`, so its real `getservbyname` wins over that one's
+  "return NULL"), plus `$winsock_hash_is_soft2` folded into
+  `$winsock_gpa_allow` for the GetProcAddress path. Each entry only reads the
+  stdcall args, `$g2w`-converts pointers and cleans the guest stack — the work
+  goes to ONE new host import, `host.sock_api(op, …)`. Three more lazily
+  allocated static buffers (`$winsock_servent`/`$winsock_protoent`/
+  `$winsock_addrinfo`) back the pointer-returning calls, matching winsock's
+  per-thread-static contract (so `freeaddrinfo` is legitimately a no-op).
+  Touches `src/{01-header,09a6-handlers-crt}.wat`. Named `zz-*` so it applies
+  after `z-winsock-async-select.patch` (same `handle_fallback` site).
+  JS side: `js/apps/wine/worker/ws2-api.ts` (op codes + every struct layout,
+  unit-tested in `ws2-api.test.ts`) wired in `guest-main.ts`; the guest's
+  `gethostname` answers with pc's net-fs machine name, passed in `BootMessage`.
+  Guarded end-to-end by `scripts/e2e/wine-ws2-surface.mjs` +
+  `scripts/e2e/fixtures/ws2probe.c`. Still unimplemented ON PURPOSE (they trap,
+  and #797 now turns that into a dialog): overlapped I/O (`WSASend`/`WSARecv`),
+  the Winsock 2 event objects, the `WSAAsyncGetXByY` resolvers, and service
+  registration.
 
 ## Refresh
 

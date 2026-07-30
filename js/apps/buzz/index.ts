@@ -23,17 +23,15 @@ import { screensaverActive } from "../../screensaver-orchestrator.ts";
 import {
   getLobby,
   getLobbyActions,
-  joinLobby,
   rejoinLobby as netRejoinLobby,
-  signOff as netSignOff,
   sign,
   newMsgId,
 } from "../../buzz/net.ts";
 import type { LobbyRoom, PeerTarget } from "../../buzz/net.ts";
+import { ensureBuzzService, releaseBuzzService } from "../../buzz/service.ts";
 import {
   start as startPresence,
   stop as stopPresence,
-  announceGoodbye,
   broadcastPresence,
   beginAutoAway,
   endAutoAway,
@@ -140,7 +138,7 @@ export function create() {
     addTray({
       id: "buzz",
       label: trayLabel(),
-      icon: "px-users",
+      icon: "px-buzz",
       onClick: () => toggleAppVisibility("buzz"),
       onContextMenu: (e: { clientX: number; clientY: number }) =>
         openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("buzz") }]),
@@ -197,7 +195,14 @@ export function create() {
       h.setStatus("Contacting BuzzNet…");
       await sleep(SIGNON_PHASE_FLOOR_MS.contacting);
       h.setStatus("Authenticating " + name + "…");
-      await Promise.all([joinLobby({ onActionsReady }), sleep(SIGNON_PHASE_FLOOR_MS.authing)]);
+      await Promise.all([
+        (async () => {
+          await ensureBuzzService("app");
+          const lobby = getLobby();
+          if (lobby) onActionsReady(lobby);
+        })(),
+        sleep(SIGNON_PHASE_FLOOR_MS.authing),
+      ]);
       signedOnSetupDone = true;
       h.setStatus("Loading contacts…");
       await sleep(SIGNON_PHASE_FLOOR_MS.buddyList);
@@ -751,12 +756,9 @@ export function create() {
     try {
       await doorSlam();
     } catch {}
-    try {
-      await announceGoodbye();
-    } catch {}
     await sleep(80);
-    netSignOff();
-    stopPresence();
+    // Refcounted — keeps the lobby up if a guest IRC/AIM proxy session is live.
+    await releaseBuzzService("app");
     closeAllConversationWindows();
     store.revokeAll();
     signedOn = false;
@@ -871,10 +873,10 @@ export function create() {
     if (!signedOn) return;
     if (reconnectInFlight) return reconnectInFlight;
     if (!silent) buddyHandle?.showBanner("Reconnecting…", "info");
-    stopPresence();
     reconnectInFlight = (async () => {
       try {
         await ensureOnline();
+        stopPresence();
         await netRejoinLobby({
           onActionsReady: (room: LobbyRoom) => {
             startPresence(room);
@@ -935,9 +937,7 @@ export function create() {
 
   function onQuit(): void {
     if (signedOn) {
-      try {
-        netSignOff();
-      } catch {}
+      void releaseBuzzService("app");
       signedOn = false;
     }
     teardownDisconnectionDetection();

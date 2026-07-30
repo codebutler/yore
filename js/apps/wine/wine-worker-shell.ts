@@ -30,7 +30,9 @@ import {
   minimizeWindow,
   restoreWindow,
   showWindowGroup,
+  TOPIC_WINDOW_CLOSED,
 } from "../../window-actions.ts";
+import { bringToFront, removeFromActiveStack } from "../../window-manager/index.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
@@ -44,20 +46,23 @@ import {
   type SockServicer,
   type NetBackend,
 } from "./worker/winsock.ts";
-import { loadWanPrefs } from "../../vnet/wan/config.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
+import { getIdentitySync } from "../../net-fs/identity.ts";
 import { buildGuestFrame } from "./view.ts";
-import { wineCursorDebug, type WineDecorations } from "./settings.ts";
+import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
 import {
   CURSOR_TOKENS,
   VENDOR_BASE,
   GUEST_W,
   GUEST_H,
   normalizeNewlines,
+  unimplementedApiMessage,
   type WineBootInput,
   type WineCallbacks,
   type WineDriver,
 } from "./wine-common.ts";
+import { on as busOn, emit as busEmit } from "../../bus.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,
@@ -166,9 +171,12 @@ export function createWineWorkerDriver(
   hostEl: unknown,
   cb: WineCallbacks,
   mode: WineDecorations = "managed",
+  /** Per-instance WM group (taskbar cluster + independent-stack siblings). */
+  group = "wine",
 ): WineDriver {
   const host = hostEl as HTMLElement;
   const native = mode === "native";
+  const focusDebug = wineFocusDebug();
 
   let worker: Worker | null = null;
   let booted = false;
@@ -304,6 +312,36 @@ export function createWineWorkerDriver(
     post({ type: "canvas", hwnd: view.hwnd, canvas: off }, [off]);
   }
 
+  // Click-to-raise among sibling Wine windows (WM group stacking otherwise
+  // freezes z by shadow/position — Amp wants that; Wine windows don't).
+  function stampStackAttrs(winEl: HTMLElement, primary: boolean): void {
+    winEl.setAttribute("group", group);
+    winEl.setAttribute("independent-stack", "");
+    if (primary) winEl.setAttribute("group-lead", "");
+  }
+
+  // Guest caption hilite rides pc activation of this instance's group.
+  // Edges post host-focus so DefWindowProc NC paint unhilites when another
+  // pc app (or another Wine instance) is frontmost.
+  let hostFocused: boolean | null = null;
+  function syncHostFocus(): void {
+    const active = document.querySelector(".tk-window.active");
+    const focused = active?.getAttribute("group") === group;
+    if (hostFocused === focused) return;
+    const prev = hostFocused;
+    hostFocused = focused;
+    if (focusDebug) {
+      console.log(
+        `[wine-focus] hostFocus ${prev}→${focused}` +
+          (prev === null ? " (initial)" : ` → ${focused ? "RESUME" : "SUSPEND"}`) +
+          ` active=${active?.getAttribute("app")}/${active?.getAttribute("group")}`,
+      );
+    }
+    if (prev === null) return; // initial sample — don't suspend a fresh boot
+    post({ type: "host-focus", focused });
+  }
+  const unsubFocus = busOn(TOPIC_WINDOWS_CHANGED, () => syncHostFocus());
+
   function adoptPrimary(view: ShellView): void {
     primaryAssigned = true;
     const canvas = makeViewCanvas(view);
@@ -318,9 +356,13 @@ export function createWineWorkerDriver(
     if (!native) view.setTitle(view.title || exeName);
     // Native: strip pc's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows.
-    if (native && view.winEl) view.winEl.classList.add("wl-csd");
+    if (view.winEl) {
+      if (native) view.winEl.classList.add("wl-csd");
+      stampStackAttrs(view.winEl, true);
+    }
     fitView(view);
     positionNative(view);
+    syncHostFocus();
   }
 
   function spawnSecondary(view: ShellView): void {
@@ -328,7 +370,7 @@ export function createWineWorkerDriver(
     void mountToolkitWindow(
       {
         app: "wine",
-        group: "wine",
+        group,
         // `title` is the cb-window's unique `name` attribute — keep it
         // internal-unique; the visible label is set via chrome.setTitle.
         title: `${exeName} · ${hwnd.toString(16)}`,
@@ -364,8 +406,12 @@ export function createWineWorkerDriver(
         return frame;
       },
     ).then(({ win: el }) => {
-      // Torn down (or the guest window died) while mounting — drop it.
-      if (tornDown || !views.has(hwnd)) {
+      // Torn down, closed, or rebound onto another ShellView while mounting —
+      // drop the orphan. `views.has(hwnd)` alone is not enough: PuTTY's config
+      // → terminal path view-closes this secondary then view-rebinds the
+      // primary onto the same hwnd, which would re-pass a has() check and
+      // leave a second pc window on screen.
+      if (tornDown || views.get(hwnd) !== view) {
         closeWindow(el);
         return;
       }
@@ -374,10 +420,12 @@ export function createWineWorkerDriver(
       // Native: strip pc's own frame so only the guest's Win98 decoration
       // shows — the compositor's CSD class.
       if (native) winEl.classList.add("wl-csd");
+      stampStackAttrs(winEl, false);
       view.unwire = wireViewInput(view);
       fitView(view);
       positionNative(view);
       showWindowGroup(el);
+      syncHostFocus();
     });
   }
 
@@ -466,9 +514,30 @@ export function createWineWorkerDriver(
       view.canvasEl = null;
       if (view.winEl && exited) closeWindow(view.winEl);
     } else if (view.winEl) {
-      closeWindow(view.winEl);
+      // Guest hwnd is already gone — remove THIS host only. closeWindow would
+      // hideSingleWindow (secondaries lack group-lead): ghost panel, no
+      // focusPrevious. destroyWindowGroup would tear down the whole wine-*
+      // cluster including Calculator. Hard-remove + raise a survivor so the
+      // owner regains host focus (and guest NC paint follows via host-focus /
+      // front-hwnd invalidate).
+      const win = view.winEl;
+      win.classList.remove("visible", "active");
+      removeFromActiveStack(win);
+      win.remove();
+      busEmit(TOPIC_WINDOW_CLOSED, win);
     }
     views.delete(view.hwnd);
+    const survivor = [...views.values()].find(
+      (v) =>
+        v.winEl?.isConnected &&
+        !v.minimized &&
+        !v.winEl.classList.contains("minimized") &&
+        !v.winEl.dataset.closed,
+    );
+    if (survivor?.winEl) {
+      bringToFront(survivor.winEl);
+      syncHostFocus();
+    }
   }
 
   // Size the pc window so its body exactly fits the view's content region
@@ -584,8 +653,9 @@ export function createWineWorkerDriver(
     const onKeyDown = (e: KeyboardEvent): void => {
       post({ type: "input", hwnd, kind: "keydown", vk: e.keyCode });
       if (keepForBrowser(e)) return;
-      // WM_CHAR delivery: single-char keys (and Enter) synthesize the char
-      // here — mirrors upstream's charCodeFromKeyEvent keydown path.
+      // keypress → worker handleKeyPress delivers WM_CHAR only to WAT EDIT
+      // controls (config dialogs). Non-edit windows (PuTTY terminal) ignore it
+      // so ToAsciiEx-on-KEYDOWN stays single-char.
       const ch =
         !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1
           ? e.key.charCodeAt(0)
@@ -805,7 +875,9 @@ export function createWineWorkerDriver(
 
   // The primary window never adopted a guest window (load failure / instant
   // exit / crash): close the orphaned boot window (native mode has no titlebar
-  // to dismiss it), and explain why in a standard OK alert. Once-guarded.
+  // to dismiss it), and explain why in a standard OK alert. Once-guarded —
+  // `failed` covers every path that reports the death to the user, so the
+  // missing-API dialog below and this one can never stack.
   let failed = false;
   function failWithoutWindow(reason: string): void {
     if (failed) return;
@@ -813,6 +885,18 @@ export function createWineWorkerDriver(
     const w = cb.getPrimaryWin();
     if (w) closeWindow(w as Element);
     void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
+  }
+
+  // The guest hit an unimplemented Win32 entry point (issue #797). This message
+  // always arrives just BEFORE the trap that kills the guest, and it is the only
+  // place the API's name is known — so report it here rather than waiting for
+  // `exited`, whose generic reason is dropped entirely once a window has shown
+  // (the failure then looks exactly like a hang). Claims the `failed` guard so
+  // the follow-on exit doesn't also alert.
+  function onUnimplemented(api: string): void {
+    if (failed) return;
+    failed = true;
+    void alertDialog(unimplementedApiMessage(exeName, api), { title: "Wine" });
   }
 
   // ── Audio bridge (worker proxy ops → the real shared AudioContext) ───────
@@ -1119,6 +1203,16 @@ export function createWineWorkerDriver(
         if (v) destroyView(v);
         break;
       }
+      case "view-rebind": {
+        const v = views.get(m.from);
+        if (!v) break;
+        views.delete(m.from);
+        const dup = views.get(m.to);
+        if (dup && dup !== v) destroyView(dup);
+        v.hwnd = m.to;
+        views.set(m.to, v);
+        break;
+      }
       case "view-minimize":
         onViewMinimize(m.hwnd);
         break;
@@ -1141,6 +1235,14 @@ export function createWineWorkerDriver(
         void (
           m.drive === "z" ? hostServicer : m.drive === "net" ? netServicer : servicer
         )?.service();
+        break;
+      case "sock-connect-async":
+        // WSAAsyncSelect connect: worker already returned WSAEWOULDBLOCK.
+        // Open the stream without parking the guest; FD_* arrives via sock-notify.
+        lastBeat = performance.now();
+        void netServicer?.connectAsync(m.fd, m.host, m.port).finally(() => {
+          lastBeat = performance.now();
+        });
         break;
       case "storage-set":
         // Registry/INI write-through — validate the prefix main-side so a
@@ -1188,6 +1290,9 @@ export function createWineWorkerDriver(
         break;
       case "fatal":
         onFatal(m.message);
+        break;
+      case "unimplemented":
+        onUnimplemented(m.api);
         break;
       case "shutdown-done":
         // Graceful shutdown completed (mirror flushed) — skip the grace timer.
@@ -1264,17 +1369,18 @@ export function createWineWorkerDriver(
         if (e.path) hostBacking.invalidatePath(e.path);
       });
 
-      // Wine usermode socket egress (winsock → pc's vnet seam): wire it only
-      // when the Internet uplink (settings-network) is on. The worker's
-      // SyncSockClient blocks on netSab; we service it against js/vnet's
-      // hostConnect — LAN-local destinations reach other guests over the
-      // bridge, everything else egresses via the same Wisp uplink the control
-      // panel configures. Off ⇒ no netSab ⇒ guest sockets fail as before.
-      let netSab: SharedArrayBuffer | undefined;
-      if (loadWanPrefs().enabled) {
-        netSab = createSockSab();
-        netServicer = createSockServicer(netSab, makeHostBackend());
-      }
+      // Wine usermode socket egress (winsock → pc's vnet seam). Always wire
+      // netSab: hostConnect routes LAN-local destinations (shell-server on
+      // 10.0.2.1 / 127.0.0.1) over the bridge without needing the Internet
+      // uplink, and WAN destinations use the same Wisp path the control panel
+      // configures. Previously we only created netSab when WAN was enabled, so
+      // PuTTY Open to a loopback host failed with "Unknown network error"
+      // whenever the uplink was off.
+      const netSab = createSockSab();
+      netServicer = createSockServicer(netSab, makeHostBackend(), (fd, event, err) => {
+        // FD_READ / FD_CLOSE from the async stream → guest WSAAsyncSelect.
+        post({ type: "sock-notify", fd, event, err });
+      });
 
       // Native mode: the guest screen == the real pc desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).
@@ -1301,6 +1407,10 @@ export function createWineWorkerDriver(
         hostSab,
         netSab,
         mode,
+        // The guest's gethostname() answers with pc's own machine name (the one
+        // net-fs publishes under /Network), not a synthetic one. Sync read: the
+        // identity record is loaded during boot, long before a Wine launch.
+        hostname: getIdentitySync()?.hostname,
         screen,
         wasmModule: cachedWasmModule,
         apiTable,
@@ -1308,7 +1418,14 @@ export function createWineWorkerDriver(
         vendorBase: new URL("../../../vendor/wine-assembly/", import.meta.url).href,
         runtimeDllBase: new URL("../../../vendor/wine-runtime/", import.meta.url).href,
         dropdownCanvas: dropdownOffscreen,
-        verbose: false,
+        // Opt-in guest/host API tracing: localStorage["cb.wine.verbose"]="1"
+        verbose: (() => {
+          try {
+            return localStorage.getItem("cb.wine.verbose") === "1";
+          } catch {
+            return false;
+          }
+        })(),
         cursorDebug,
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder
@@ -1377,6 +1494,7 @@ export function createWineWorkerDriver(
     if (tornDown) return;
     tornDown = true;
     disarmWatchdog();
+    unsubFocus();
     // closeAll() closes this guest's own HostSockets (each closes just its Wisp
     // stream); the shared vnet uplink itself is owned by js/vnet and must NOT
     // be torn down here — other guests multiplex over it.

@@ -19,13 +19,33 @@
 
 const DEFAULT_SELECTORS = [".tk-window:not(.minimized)", "cb-taskbar", "cb-desktop-icon"];
 
+// A stable per-element identity string, so a caller that can't hold the element
+// (a DOM-free toy game behind the toy-shell host, which only sees plain rects)
+// can still correlate the SAME obstacle across frames — chomp keys its
+// per-window pellet-rebalancing map on this. WeakMap-backed so entries vanish
+// with their elements and never leak.
+const obstacleIds = new WeakMap<Element, string>();
+let nextObstacleId = 1;
+function obstacleId(el: Element): string {
+  let id = obstacleIds.get(el);
+  if (!id) obstacleIds.set(el, (id = "obs" + nextObstacleId++));
+  return id;
+}
+
 export function getObstacleRects(selectors = DEFAULT_SELECTORS) {
   const out = [];
   for (const sel of selectors) {
     for (const el of document.querySelectorAll(sel)) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
-      out.push({ el, left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      out.push({
+        el,
+        id: obstacleId(el),
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      });
     }
   }
   return out;
@@ -34,7 +54,7 @@ export function getObstacleRects(selectors = DEFAULT_SELECTORS) {
 // Per-cell occupancy set. Cells are identified as "col,row" strings; any
 // game cell that overlaps an obstacle rect (even partially) is included.
 export function getObstacleCellSet(cellSize: number, selectors = DEFAULT_SELECTORS) {
-  const set = new Set();
+  const set = new Set<string>();
   for (const r of getObstacleRects(selectors)) {
     const cx0 = Math.floor(r.left / cellSize);
     const cx1 = Math.ceil(r.right / cellSize);
@@ -51,7 +71,7 @@ export function getObstacleCellSet(cellSize: number, selectors = DEFAULT_SELECTO
 // sim. Caller owns the buffer; we only write to it. Out-of-bounds cells
 // are clipped.
 export function fillObstacleMask(
-  buf: number[] | Uint8Array<ArrayBuffer>,
+  buf: number[] | Uint8Array,
   cellSize: number,
   cols: number,
   rows: number,

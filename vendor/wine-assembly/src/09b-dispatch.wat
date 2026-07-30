@@ -17,6 +17,22 @@
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0000))
       (then (global.set $eip (global.get $eax)) (return)))
 
+    ;; Delphi SEH handler returned. EAX=1 means ExceptionContinueSearch, so
+    ;; clean the handler's cdecl arguments and invoke the next registration.
+    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA000E))
+      (then
+        (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
+        (if (i32.eq (global.get $eax) (i32.const 1))
+          (then
+            (global.set $delphi_seh_rec (call $gl32 (global.get $delphi_seh_rec)))
+            (call $dispatch_delphi_exception_handler)
+            (return)))
+        ;; Other dispositions should have resumed inside the Delphi runtime.
+        ;; If one returns here, fail closed instead of jumping through stale stack.
+        (call $host_exit (i32.or (i32.const 0xDE00)
+          (call $gl32 (global.get $delphi_exception_record))))
+        (return)))
+
     ;; CreateWindowEx continuation — WndProc(WM_CREATE) returned
     ;; Stack layout: [ESP] = saved_ret, [ESP+4] = saved_hwnd (pushed before WndProc args)
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0001))
@@ -119,11 +135,19 @@
     ;; before any message loop / PostMessage'd command runs.
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0024))
       (then
-        ;; Push WndProc args: hwnd, WM_SIZE(0x0005), SIZE_RESTORED(0), lParam=pending_wm_size
+        ;; Restored startup uses the create-time pending size. Some Win98 apps
+        ;; make fragile first-show decisions from that exact value. Maximized
+        ;; startup must instead use the host-resized client size.
+        (if (call $wnd_max_get (global.get $main_hwnd))
+          (then (local.set $arg0 (call $host_get_window_client_size (global.get $main_hwnd))))
+          (else (local.set $arg0 (global.get $pending_wm_size))))
+        ;; Push WndProc args: hwnd, WM_SIZE(0x0005), SIZE_*, lParam=client size.
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-        (call $gs32 (global.get $esp) (global.get $pending_wm_size))  ;; lParam = cx|(cy<<16)
+        (call $gs32 (global.get $esp) (local.get $arg0))              ;; lParam = cx|(cy<<16)
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
-        (call $gs32 (global.get $esp) (i32.const 0))                  ;; wParam = SIZE_RESTORED
+        (call $gs32 (global.get $esp)
+          (select (i32.const 2) (i32.const 0)
+                  (call $wnd_max_get (global.get $main_hwnd))))       ;; wParam = SIZE_MAXIMIZED/RESTORED
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
         (call $gs32 (global.get $esp) (i32.const 0x0005))             ;; WM_SIZE
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
@@ -152,7 +176,19 @@
         ;; Clear pending_child_create — WM_CREATE is now delivered synchronously.
         ;; (pending_child_size is kept; it flows through the message loop.)
         (global.set $pending_child_create (i32.const 0))
-        ;; Push saved_hwnd + saved_ret on stack for CACA0027 to pop
+        ;; Push saved_size + saved_hwnd + saved_ret on stack for CACA0027.
+        ;; The child CreateWindowEx path used to keep WM_SIZE in a single
+        ;; global pending slot; burst-created custom children would overwrite
+        ;; each other before the message pump ran. Keep the size with this
+        ;; synchronous create frame so every child gets its own initial size.
+        (local.set $arg0 (i32.const 0))
+        (if (i32.eq (global.get $pending_child_size_hwnd) (global.get $child_cbt_saved_hwnd))
+          (then
+            (local.set $arg0 (global.get $pending_child_size))
+            (global.set $pending_child_size (i32.const 0))
+            (global.set $pending_child_size_hwnd (i32.const 0))))
+        (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+        (call $gs32 (global.get $esp) (local.get $arg0))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
         (call $gs32 (global.get $esp) (global.get $child_cbt_saved_hwnd))
         (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
@@ -176,12 +212,62 @@
         (global.set $steps (i32.const 0))
         (return)))
 
-    ;; CACA0027: child WM_CREATE returned → pop saved state, hand hwnd back
+    ;; CACA0027: child WM_CREATE returned → optionally deliver the paired
+    ;; initial WM_SIZE, then pop saved state and hand hwnd back.
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0027))
       (then
+        (local.set $arg0 (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
+        (local.set $arg1 (call $gl32 (i32.add (global.get $esp) (i32.const 8))))
+        (if (local.get $arg1)
+          (then
+            ;; Mark the saved size consumed, then call the child wndproc with
+            ;; WM_SIZE. When it returns to CACA0027 again, the zero size marker
+            ;; falls through to the final return path below.
+            (call $gs32 (i32.add (global.get $esp) (i32.const 8)) (i32.const 0))
+            (if (call $wnd_is_effectively_visible (local.get $arg0))
+              (then (call $nc_flags_set (local.get $arg0) (i32.const 4)))
+              (else (call $defwndproc_do_nccalcsize (local.get $arg0))))
+            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+            (call $gs32 (global.get $esp) (local.get $arg1))
+            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+            (call $gs32 (global.get $esp) (i32.const 0))
+            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+            (call $gs32 (global.get $esp) (i32.const 0x0005))
+            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+            (call $gs32 (global.get $esp) (local.get $arg0))
+            (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+            (call $gs32 (global.get $esp) (global.get $child_create_ret_thunk))
+            (global.set $eip (call $wnd_table_get (local.get $arg0)))
+            (if (i32.eqz (global.get $eip))
+              (then (global.set $eip (global.get $wndproc_addr))))
+            (global.set $steps (i32.const 0))
+            (return)))
         (global.set $eip (call $gl32 (global.get $esp)))
-        (global.set $eax (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
-        (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
+        (global.set $eax (local.get $arg0))
+        (global.set $esp (i32.add (global.get $esp) (i32.const 12)))
+        (return)))
+
+    ;; CACA0029: WM_NCCREATE returned — dispatch WM_CREATE with the same
+    ;; CREATESTRUCT while CreateWindowExA's caller stack is still live.
+    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA0029))
+      (then
+        (local.set $arg0 (call $gl32 (i32.add (global.get $esp) (i32.const 4))))
+        ;; Push WndProc args: hwnd, WM_CREATE, 0, &CREATESTRUCT.
+        ;; saved_ret + saved_hwnd remain below these args for CACA0001.
+        (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+        (call $gs32 (global.get $esp) (i32.add (global.get $image_base) (i32.const 0x100)))
+        (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+        (call $gs32 (global.get $esp) (i32.const 0))
+        (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+        (call $gs32 (global.get $esp) (i32.const 0x0001))
+        (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+        (call $gs32 (global.get $esp) (local.get $arg0))
+        (global.set $esp (i32.sub (global.get $esp) (i32.const 4)))
+        (call $gs32 (global.get $esp) (global.get $createwnd_ret_thunk))
+        (global.set $eip (call $wnd_table_get (local.get $arg0)))
+        (if (i32.eqz (global.get $eip))
+          (then (global.set $eip (global.get $wndproc_addr))))
+        (global.set $steps (i32.const 0))
         (return)))
 
     ;; CACA0028: dialog CBT hook returned → dispatch WM_INITDIALOG or
@@ -280,9 +366,11 @@
             ;; WM_DESTROY as app shutdown and call PostQuitMessage.
             ;; Use $dlg_pump_hwnd: $dlg_hwnd may have been clobbered by a
             ;; nested modeless CreateDialogParamA inside the modal's dlgproc.
-            (call $wnd_destroy_children (global.get $dlg_pump_hwnd))
-            (call $wnd_table_remove (global.get $dlg_pump_hwnd))
-            (call $host_destroy_window (global.get $dlg_pump_hwnd))
+            (if (call $wnd_table_get (global.get $dlg_pump_hwnd))
+              (then
+                (call $wnd_destroy_children (global.get $dlg_pump_hwnd))
+                (call $wnd_table_remove (global.get $dlg_pump_hwnd))
+                (call $host_destroy_window (global.get $dlg_pump_hwnd))))
             (global.set $eax (global.get $dlg_result))
             (global.set $eip (global.get $dlg_ret_addr))
             (global.set $dlg_pump_hwnd (i32.const 0))
@@ -581,6 +669,18 @@
     (if (i32.eq (local.get $name_rva) (i32.const 0xCACA000B))
       (then
         (call $d3d_enum_devices_continue)
+        (return)))
+
+    ;; D3D EnumZBufferFormats continuation — callback returned, finish enumeration
+    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA000D))
+      (then
+        (call $d3d_enum_zbuf_continue)
+        (return)))
+
+    ;; D3D EnumTextureFormats continuation — callback returned, try next format
+    (if (i32.eq (local.get $name_rva) (i32.const 0xCACA000F))
+      (then
+        (call $d3d_enum_tex_continue)
         (return)))
 
     ;; mm_timer callback returned — restore caller-saved regs + flags

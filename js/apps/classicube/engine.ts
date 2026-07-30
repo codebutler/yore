@@ -61,7 +61,8 @@ interface ClassiCubeWindowGlobals {
   createClassiCube?(config: ClassiCubeModuleConfig): Promise<EmscriptenModuleInstance>;
 }
 
-export interface EngineInstance {
+// Opaque engine instance handle — DOM types stay internal.
+interface EngineInstance {
   canvas: HTMLCanvasElement;
   module: EmscriptenModuleInstance;
   texturePackUrl: string;
@@ -69,10 +70,10 @@ export interface EngineInstance {
 }
 
 let instance: EngineInstance | null = null; // { canvas, module, texturePackUrl, cleanups } once booted
-let bootPromise: Promise<EngineInstance> | null = null; // in-flight boot, dedup'd across callers
+let bootPromise: Promise<unknown> | null = null; // in-flight boot, dedup'd across callers
 let factoryPromise: Promise<NonNullable<ClassiCubeWindowGlobals["createClassiCube"]>> | null = null; // one-time load of the createClassiCube factory
 
-export function getInstance(): EngineInstance | null {
+export function getInstance(): unknown {
   return instance;
 }
 
@@ -100,7 +101,7 @@ function loadFactory(): Promise<NonNullable<ClassiCubeWindowGlobals["createClass
 }
 
 export interface BootEngineOptions {
-  host?: HTMLElement;
+  host: unknown; // opaque handle to stage element; cast internally
   onStatus?: ((text: string) => void) | null;
 }
 
@@ -108,14 +109,12 @@ export interface BootEngineOptions {
  * Boot ClassiCube into `host` (the toolkit view's stage element). Creates the
  * <canvas> inside it. Dedup'd: concurrent callers share one boot.
  */
-export async function bootEngine({
-  host,
-  onStatus = null,
-}: BootEngineOptions = {}): Promise<EngineInstance> {
+export async function bootEngine({ host, onStatus = null }: BootEngineOptions): Promise<unknown> {
   if (instance) return instance;
   if (bootPromise) return bootPromise;
   if (!host) throw new Error("bootEngine: host is required");
-  const bootHost = host;
+  // Cast the opaque host to HTMLElement once at entry.
+  const bootHost = host as HTMLElement;
 
   bootPromise = (async () => {
     const createClassiCube = await loadFactory();

@@ -1,19 +1,20 @@
-// cam-window.ts — the DOM-owning driver for Cam. The toolkit view (view.ts)
-// builds the toolbar / DETAIL slider / statusbar and hands this file the empty
-// `.cam-view` host element (via Widget.hostEl); everything that genuinely needs
-// DOM — the output <canvas>, the hidden source <video>, the no-signal overlay,
-// getUserMedia, the render loop, the segmenter, snapshotting — lives here,
-// operating on that host. Same seam as machines/screen-host + filer-window: a
-// typed .ts driver reached from index.ts. DOM-typed: checked with the real
-// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
-// the no-DOM gate), zero `any` — the `.hostEl()` element arrives as `unknown`
-// and is cast once at entry. The pure filter render math (filters.js) stays
-// untouched; segmenter.ts is its own DOM-typed driver (registered
-// independently in tsconfig.drivers.json).
+// cam-window.ts — Cam's webcam driver: getUserMedia lifecycle, the filter
+// render loop, and snapshotting. DOM-free (#627 Phase 3 §4) — every DOM
+// touch now lives behind sdk/platform's media-host.ts (the <video> element +
+// getUserMedia) and canvas.ts (the output/sampler <canvas>es); MediaPipe
+// segmentation is sdk/platform/vendors/mediapipe.ts. This file only ever
+// holds opaque `MediaSurface`/`CanvasEl`/`MaskFrame` handles — the pure
+// filter render math (filters.ts) is untouched: its `video`/`canvas`/`ctx`
+// parameters are already structural (`unknown`-typed image sources), so the
+// real platform-owned objects satisfy them with zero adaptation. The
+// no-signal overlay moved into view.ts (pure toolkit chrome — see
+// `CamCallbacks.onOverlay`); this file only ever reports a message.
 
 import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.ts";
 import { FILTERS, applyNoBg } from "./filters.ts";
-import * as seg from "./segmenter.ts";
+import * as mediapipe from "../../../sdk/platform/vendors/mediapipe.ts";
+import { createMediaHost } from "../../../sdk/platform/media-host.ts";
+import { attachCanvas, createCanvas } from "../../../sdk/platform/canvas.ts";
 
 // One entry of filters.js's FILTERS table (checkJs:false — typed at the seam).
 type CamFilter = (typeof FILTERS)[number];
@@ -25,6 +26,8 @@ const DEFAULT_FILTER_ID = "ascii";
 export interface CamCallbacks {
   onStatus: (msg: string) => void;
   onFilterLabel: (label: string) => void;
+  /** Show/relabel the "NO SIGNAL"-style overlay; `null` hides it. */
+  onOverlay: (msg: string | null) => void;
 }
 
 export interface CamDriver {
@@ -39,52 +42,39 @@ export interface CamDriver {
   noBg(): boolean;
 }
 
-// Build the canvas / video / overlay inside `host` and return the webcam driver.
-// `host` is the opaque `.cam-view` element handed over by the view.
+// Build the output/sampler canvases + hidden source video inside `host` (the
+// opaque `.cam-view` element the view hands over) and return the driver.
 export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
-  const host = hostEl as HTMLElement;
-  host.style.position = "relative";
-  host.style.overflow = "hidden";
-  host.style.background = "#000";
-
-  const canvas = document.createElement("canvas");
+  const outSurface = attachCanvas(hostEl);
+  const outCtx = outSurface.ctx();
   // object-fit: contain output canvas, full-bleed. image-rendering flips per
   // filter (chunky filters want pixelated, PHOTO/CRT want smooth).
-  canvas.style.cssText =
-    "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;image-rendering:auto;";
-  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+  outSurface.style("position", "absolute");
+  outSurface.style("inset", "0");
+  outSurface.style("width", "100%");
+  outSurface.style("height", "100%");
+  outSurface.style("object-fit", "contain");
+  outSurface.style("background", "#000");
+  outSurface.style("image-rendering", "auto");
 
-  const video = document.createElement("video");
-  video.autoplay = true;
-  video.muted = true;
-  video.playsInline = true;
-  video.setAttribute("playsinline", "");
-  // Hidden but laid out so frame delivery doesn't pause — the data source for
-  // every filter, never shown directly.
-  video.style.cssText =
-    "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;opacity:0;pointer-events:none;";
+  // Hidden but laid out so frame delivery doesn't pause — the data source
+  // for every filter, never shown directly.
+  const media = createMediaHost({
+    attach: hostEl,
+    visible: false,
+    objectFit: "cover",
+    autoplay: true,
+    muted: true,
+    playsInlineAttr: true,
+  });
 
-  const overlay = document.createElement("div");
-  overlay.style.cssText =
-    "position:absolute;inset:0;display:none;align-items:center;justify-content:center;" +
-    "background:repeating-linear-gradient(0deg,#111 0 2px,#1a1a1a 2px 4px),#000;" +
-    "color:#888;font:700 14px monospace;letter-spacing:0.15em;pointer-events:none;";
-  const overlayMsg = document.createElement("div");
-  overlayMsg.textContent = "NO SIGNAL";
-  overlay.appendChild(overlayMsg);
+  const samplerCtx = createCanvas({ willReadFrequently: true }).ctx();
 
-  host.append(canvas, video, overlay);
-
-  const samplerCanvas = document.createElement("canvas");
-  const sampler = {
-    canvas: samplerCanvas,
-    ctx: samplerCanvas.getContext("2d", {
-      willReadFrequently: true,
-    }) as CanvasRenderingContext2D,
-  };
+  const out = { canvas: outCtx.canvas, ctx: outCtx };
+  const sampler = { canvas: samplerCtx.canvas, ctx: samplerCtx };
 
   const state = {
-    stream: null as MediaStream | null,
+    active: false,
     detail: 96,
     fps: 0,
     lastFrameAt: 0,
@@ -105,44 +95,31 @@ export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
   function applyFilterChrome(): void {
     const f = currentFilter();
     cb.onFilterLabel(f.label);
-    canvas.style.imageRendering = f.pixelated ? "pixelated" : "auto";
+    outSurface.style("image-rendering", f.pixelated ? "pixelated" : "auto");
   }
   function setNoSignal(msg: string): void {
-    overlay.style.display = "flex";
-    overlayMsg.textContent = msg;
+    cb.onOverlay(msg);
     setStatus(msg);
   }
   function clearNoSignal(): void {
-    overlay.style.display = "none";
+    cb.onOverlay(null);
   }
 
   // ── Stream lifecycle ──────────────────────────────────────────────────
   async function startStream(): Promise<void> {
-    if (state.stream) return;
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setNoSignal("NO CAMERA API");
-      return;
-    }
+    if (state.active) return;
     try {
-      state.stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 320 }, height: { ideal: 240 } },
-        audio: false,
-      });
-      video.srcObject = state.stream;
-      await new Promise<void>((resolve) => {
-        if (video.readyState >= 2) return resolve();
-        video.addEventListener("loadeddata", () => resolve(), { once: true });
-      });
-      try {
-        await video.play();
-      } catch {
-        /* overlay handles surfacing */
-      }
+      await media.startCamera({ idealWidth: 320, idealHeight: 240 });
+      state.active = true;
       clearNoSignal();
       syncSegmenter();
     } catch (err) {
-      console.warn("[cam] getUserMedia failed:", err);
       const name = (err as { name?: string } | null)?.name;
+      if (name === "MediaUnsupportedError") {
+        setNoSignal("NO CAMERA API");
+        return;
+      }
+      console.warn("[cam] getUserMedia failed:", err);
       const reason =
         name === "NotAllowedError"
           ? "PERMISSION DENIED"
@@ -154,12 +131,9 @@ export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
   }
 
   function stopStream(): void {
-    if (state.stream) {
-      for (const t of state.stream.getTracks()) t.stop();
-      state.stream = null;
-    }
-    video.srcObject = null;
-    seg.stop();
+    media.stop();
+    state.active = false;
+    mediapipe.stop();
     setStatus("CAMERA OFF");
   }
 
@@ -176,16 +150,15 @@ export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
   }
 
   function tick(): void {
-    if (!state.stream || !video.videoWidth) return;
+    if (!state.active || !media.video.videoWidth) return;
     const filter = currentFilter();
-    const out = { canvas, ctx };
     try {
-      filter.render(out, sampler, video, state.detail);
+      filter.render(out, sampler, media.video, state.detail);
     } catch (err) {
       console.warn("[cam] filter render failed:", filter.id, err);
     }
     if (state.noBg) {
-      const mask = seg.getMask();
+      const mask = mediapipe.getMask();
       if (mask) {
         try {
           applyNoBg(out, mask);
@@ -195,8 +168,8 @@ export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
       }
     }
     updateFps();
-    const tag = state.noBg ? (seg.getMask() ? "NO BG · " : "NO BG LOADING · ") : "";
-    setStatus(`${tag}${canvas.width}×${canvas.height} · ${state.fps}fps`);
+    const tag = state.noBg ? (mediapipe.getMask() ? "NO BG · " : "NO BG LOADING · ") : "";
+    setStatus(`${tag}${out.canvas.width}×${out.canvas.height} · ${state.fps}fps`);
   }
 
   function updateFps(): void {
@@ -215,16 +188,16 @@ export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
   function selectFilter(idx: number): void {
     state.filterIdx = idx;
     applyFilterChrome();
-    if (state.stream && video.videoWidth) tick(); // immediate redraw
+    if (state.active && media.video.videoWidth) tick(); // immediate redraw
   }
   function toggleNoBg(): void {
     state.noBg = !state.noBg;
     syncSegmenter();
-    if (state.stream && video.videoWidth) tick();
+    if (state.active && media.video.videoWidth) tick();
   }
   function syncSegmenter(): void {
-    if (state.noBg && state.stream) seg.start(video);
-    else if (seg.isActive()) seg.stop();
+    if (state.noBg && state.active) mediapipe.start(media.video);
+    else if (mediapipe.isActive()) mediapipe.stop();
   }
   function setDetail(v: number): void {
     state.detail = v || 96;
@@ -232,14 +205,15 @@ export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
 
   // ── Snapshot ──────────────────────────────────────────────────────────
   async function snapshot(): Promise<void> {
-    if (!state.stream || !video.videoWidth) {
+    if (!state.active || !media.video.videoWidth) {
       setStatus("NO SIGNAL — CAN’T SNAP");
       return;
     }
     tick(); // grab the current frame (loop is ~55ms stale otherwise)
     const stamp = timestampName();
     const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}`);
-    const body = canvas.toDataURL("image/jpeg", 0.9);
+    const blob = await outCtx.canvas.convertToBlob({ type: "image/jpeg", quality: 0.9 });
+    const body = await blobToDataUrl(blob);
     await vfsWrite(filePath, { type: "image", creator: "paint", body });
     setStatus(`SAVED ${pathBase(filePath)}`);
   }
@@ -290,4 +264,13 @@ function timestampName(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error ?? new Error("failed to read blob"));
+    reader.readAsDataURL(blob);
+  });
 }

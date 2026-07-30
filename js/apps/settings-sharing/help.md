@@ -5,13 +5,15 @@ network.
 
 ## Turning sharing on
 
-- Use the master switch to enable or disable sharing entirely. While off,
-  peers can't browse your shared folders.
+- Use the master switch to enable or disable sharing entirely. While on,
+  your computer appears under `/Network` on this machine and on peers.
+  While off, peers can't browse your shared folders and you won't see
+  yourself under Network either.
 
 ## Computer name
 
-- Set the name other people see for your computer when they find it under
-  Network. Saving a new name lets connected peers pick it up right away.
+- Set the name for your computer under Network (yours and peers').
+  Saving a new name lets connected peers pick it up right away.
 
 ## Shared folders
 

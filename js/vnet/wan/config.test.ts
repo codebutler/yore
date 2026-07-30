@@ -49,9 +49,59 @@ test("loadWanPrefs migrates the legacy { enabled, url } shape to a provider id",
   store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "wss://anura.pro/" }));
   expect(loadWanPrefs()).toEqual({ enabled: true, provider: "demo-anura" });
   store.clear();
-  // An unknown legacy url falls back to the default provider.
+  // The other known demo maps to the default provider.
   store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "wss://wisp.mercurywork.shop/" }));
   expect(loadWanPrefs()).toEqual({ enabled: true, provider: DEFAULT_PROVIDER_ID });
+  store.clear();
+  // Junk that was never a relay URL also falls back to the default.
+  store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "garbage" }));
+  expect(loadWanPrefs()).toEqual({ enabled: true, provider: DEFAULT_PROVIDER_ID });
+});
+
+test("a legacy SELF-HOSTED url migrates onto the custom provider, not the default", () => {
+  // Before pc#799 an unrecognised legacy endpoint was silently rewritten to the
+  // default demo relay — the regression that ticket is about.
+  store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "wss://relay.example.com/" }));
+  expect(loadWanPrefs()).toEqual({
+    enabled: true,
+    provider: "custom",
+    custom: { url: "wss://relay.example.com/", wispVersion: 1 },
+  });
+});
+
+test("saveWanPrefs round-trips a custom relay endpoint", () => {
+  saveWanPrefs({
+    enabled: true,
+    provider: "custom",
+    custom: { url: "ws://127.0.0.1:8080/", wispVersion: 2 },
+  });
+  expect(loadWanPrefs()).toEqual({
+    enabled: true,
+    provider: "custom",
+    custom: { url: "ws://127.0.0.1:8080/", wispVersion: 2 },
+  });
+});
+
+test("the custom endpoint is kept while another provider is selected", () => {
+  // Switching away and back must not make the user retype their relay.
+  saveWanPrefs({
+    enabled: true,
+    provider: "demo-anura",
+    custom: { url: "wss://relay.example.com/", wispVersion: 1 },
+  });
+  expect(loadWanPrefs().custom).toEqual({ url: "wss://relay.example.com/", wispVersion: 1 });
+});
+
+test("a malformed stored wispVersion falls back to v1", () => {
+  store.set(
+    "cb.vnet.wan",
+    JSON.stringify({
+      enabled: true,
+      provider: "custom",
+      custom: { url: "wss://r/", wispVersion: 9 },
+    }),
+  );
+  expect(loadWanPrefs().custom?.wispVersion).toBe(1);
 });
 
 test("looksLikeInternetName: multi-label public names are internet-bound", () => {

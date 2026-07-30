@@ -8,6 +8,7 @@ import {
   INADDR_NONE,
   SOCK_OP,
   WSA,
+  FD,
   _encodeRequest,
   _decodeResponse,
   type NetBackend,
@@ -284,6 +285,36 @@ describe("servicer: connect / send / recv / close", () => {
     srv.closeAll();
     expect(net.streams[0].closed).toBe(true);
   });
+
+  test("onSockEvent fires FD_READ then FD_CLOSE for WSAAsyncSelect", async () => {
+    const sab = createSockSab();
+    const net = fakeNet();
+    const events: Array<{ fd: number; event: number; err?: number }> = [];
+    const srv = createSockServicer(sab, net.backend, (fd, event, err) => {
+      events.push({ fd, event, err });
+    });
+    const fd = (await round(sab, srv, { op: SOCK_OP.SOCKET })).status;
+    await round(sab, srv, { op: SOCK_OP.CONNECT, fd, a: 80, payload: enc.encode("h") });
+    net.streams[0].push([9]);
+    expect(events.some((e) => e.fd === fd && e.event === FD.READ)).toBe(true);
+    net.streams[0].end(false);
+    expect(events.some((e) => e.fd === fd && e.event === FD.CLOSE && e.err === 0)).toBe(true);
+  });
+
+  test("connectAsync posts FD_CONNECT + FD_WRITE without a SAB round", async () => {
+    const sab = createSockSab();
+    const net = fakeNet();
+    const events: Array<{ fd: number; event: number; err?: number }> = [];
+    const srv = createSockServicer(sab, net.backend, (fd, event, err) => {
+      events.push({ fd, event, err });
+    });
+    const fd = (await round(sab, srv, { op: SOCK_OP.SOCKET })).status;
+    await srv.connectAsync(fd, "127.0.0.1", 23);
+    expect(net.streams[0].host).toBe("127.0.0.1");
+    expect(net.streams[0].port).toBe(23);
+    expect(events.some((e) => e.fd === fd && e.event === FD.CONNECT && !e.err)).toBe(true);
+    expect(events.some((e) => e.fd === fd && e.event === FD.WRITE)).toBe(true);
+  });
 });
 
 describe("client ⇄ servicer turn protocol (synchronous ops)", () => {
@@ -302,6 +333,42 @@ describe("client ⇄ servicer turn protocol (synchronous ops)", () => {
     expect(client.poll(fd)).toBe(0);
     client.close(fd);
     expect(client.poll(fd)).toBe(2); // gone → closed
+  });
+
+  test("SOCK_DGRAM without udpConnect returns WSAEPROTOTYPE", async () => {
+    const sab = createSockSab();
+    const net = fakeNet();
+    const srv = createSockServicer(sab, net.backend);
+    const st = (await round(sab, srv, { op: SOCK_OP.SOCKET, a: 2, b: 2, c: 0 })).status;
+    expect(st).toBe(-WSA.EPROTOTYPE);
+  });
+
+  test("SOCK_DGRAM connect uses udpConnect backend", async () => {
+    const sab = createSockSab();
+    const streams: FakeStream[] = [];
+    const backend: NetBackend = {
+      connect: async () => {
+        throw new Error("tcp should not be used");
+      },
+      udpConnect: async (host, port) => {
+        const s = new FakeStream(host, port);
+        streams.push(s);
+        return s;
+      },
+    };
+    const srv = createSockServicer(sab, backend);
+    const fd = (await round(sab, srv, { op: SOCK_OP.SOCKET, a: 2, b: 2, c: 0 })).status;
+    expect(fd).toBeGreaterThan(0);
+    const host = enc.encode("10.0.2.1");
+    const conn = await round(sab, srv, {
+      op: SOCK_OP.CONNECT,
+      fd,
+      a: 53,
+      payload: host,
+    });
+    expect(conn.status).toBe(0);
+    expect(streams[0]?.host).toBe("10.0.2.1");
+    expect(streams[0]?.port).toBe(53);
   });
 
   test("ioctlsocket(FIONBIO) toggles the per-fd non-blocking flag", () => {

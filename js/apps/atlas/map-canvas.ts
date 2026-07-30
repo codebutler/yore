@@ -1,24 +1,27 @@
 // map-canvas.ts — Atlas's one DOM-owning module: the <canvas>, pan/zoom
 // pointer handling, the road/tile/overlay renderer, pushpin persistence, city
 // search, and the edition/layers menu. This is the "map-rendering machinery"
-// that stays DOM-owning per CLAUDE.md (canvas + third-party tile decoding
-// aren't expressible through the no-DOM toolkit gate — the toolkit's `Canvas`
-// widget only exposes an `OffscreenCanvasRenderingContext2D`, with no pointer/
-// wheel event seam); the toolbar/search/statusbar CHROME lives in view.ts as
-// real widgets, and drives/reads this engine only through the plain functions
-// below plus the reactive `AtlasState` signals it writes into (store.ts). The
-// highway-routing graph search itself is DOM-free pure logic and lives in
+// that stays in platform per #627 Phase 3 (uses CanvasSurface + onPointerStream
+// + onWheel capability seams); the toolbar/search/statusbar CHROME lives in
+// view.ts as real widgets, and drives/reads this engine only through the plain
+// functions below plus the reactive `AtlasState` signals it writes into (store.ts).
+// The highway-routing graph search itself is DOM-free pure logic and lives in
 // store.ts (`buildRoadGraph`/`nearestGraphNode`/`findRoute`) — this module
 // only calls it and paints the result.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any` —
-// the `.hostEl()` element is cast once at entry. The dataset shapes from
-// data-source.js (checkJs:false) are typed structurally at the seam below.
+// DOM-free (#627 Phase 3 §5): checked by tsconfig.nodom.json against the
+// no-DOM gate. The `.hostEl()` handout stays an opaque `unknown` — mounted
+// through `mountHostChild` — and the canvas/pointer/wheel work goes through
+// `sdk/platform/canvas.ts`'s `CanvasSurface` + `sdk/platform/dom.ts`'s
+// `onPointerStream`/`onWheel` seams, never a named DOM type. The dataset
+// shapes from data-source.js (checkJs:false) are typed structurally at the
+// seam below.
 
 import { promptDialog } from "../../dialog.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
+import { mountHostChild } from "../../../sdk/platform/dom.ts";
+import { createCanvas } from "../../../sdk/platform/canvas.ts";
 import {
   worldX,
   worldY,
@@ -142,28 +145,30 @@ export interface AtlasEngine {
  * calls drive.
  */
 export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngine {
-  const host = hostEl as HTMLElement;
-  const doc = host.ownerDocument;
-  const canvas = doc.createElement("canvas");
-  canvas.className = "atlas-canvas";
-  canvas.style.cssText =
-    "display:block;width:100%;height:100%;cursor:var(--cursor-grab);touch-action:none;" +
-    // The map palette derives from the shared theme tokens so it flips with
-    // light/dark mode automatically (classic style.css set these same custom
-    // properties on .atlas-root; the toolkit is zero-CSS, so this driver sets
-    // them inline on the canvas it owns instead). draw()'s css() reads them
-    // back via getComputedStyle. Pin/route marker colors stay fixed semantic
-    // accents (like game-piece highlights), set directly in draw().
-    "--atlas-water: rgb(var(--c-accent) / 0.2);" +
-    "--atlas-land: var(--bg-window);" +
-    "--atlas-border: rgb(var(--c-fg) / 0.35);" +
-    "--atlas-road: rgb(var(--c-accent) / 0.85);" +
-    "--atlas-ink: rgb(var(--c-fg));";
-  host.appendChild(canvas);
+  const canvasEl = createCanvas();
+  const el = canvasEl.el;
+  el.addClass("atlas-canvas");
+  el.style("display", "block");
+  el.style("width", "100%");
+  el.style("height", "100%");
+  el.style("cursor", "var(--cursor-grab)");
+  el.style("touch-action", "none");
+  // The map palette derives from the shared theme tokens so it flips with
+  // light/dark mode automatically (classic style.css set these same custom
+  // properties on .atlas-root; the toolkit is zero-CSS, so this driver sets
+  // them inline on the canvas it owns instead). draw()'s css() reads them
+  // back via computedStyle. Pin/route marker colors stay fixed semantic
+  // accents (like game-piece highlights), set directly in draw().
+  el.style("--atlas-water", "rgb(var(--c-accent) / 0.2)");
+  el.style("--atlas-land", "var(--bg-window)");
+  el.style("--atlas-border", "rgb(var(--c-fg) / 0.35)");
+  el.style("--atlas-road", "rgb(var(--c-accent) / 0.85)");
+  el.style("--atlas-ink", "rgb(var(--c-fg))");
+  mountHostChild(hostEl, el);
 
-  const ctx = canvas.getContext("2d")!;
+  const ctx = canvasEl.ctx();
   let data: AtlasData | null = null;
-  let ro: ResizeObserver | null = null;
+  let resizeDispose: (() => void) | null = null;
 
   const view = { scale: 1, cx: 0, cy: 0 }; // cx/cy = world coords at canvas center
   let pins: Pin[] = [];
@@ -177,8 +182,8 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
 
   // ---- projection <-> screen ------------------------------------------------
   function project(lon: number, lat: number): [number, number] {
-    const W = canvas.clientWidth;
-    const H = canvas.clientHeight;
+    const W = el.clientWidth();
+    const H = el.clientHeight();
     return [
       (worldX(lon) - view.cx) * view.scale + W / 2,
       (worldY(lat) - view.cy) * view.scale + H / 2,
@@ -186,8 +191,8 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
   }
   function unproject(sx: number, sy: number): [number, number] {
     const K = Math.cos((38 * Math.PI) / 180);
-    const W = canvas.clientWidth;
-    const H = canvas.clientHeight;
+    const W = el.clientWidth();
+    const H = el.clientHeight();
     const wx = (sx - W / 2) / view.scale + view.cx;
     const wy = (sy - H / 2) / view.scale + view.cy;
     return [wx / K, -wy];
@@ -197,8 +202,8 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
     const [minLon, minLat, maxLon, maxLat] = data!.bbox;
     const w = worldX(maxLon) - worldX(minLon);
     const h = worldY(minLat) - worldY(maxLat);
-    const W = canvas.clientWidth || 800;
-    const H = canvas.clientHeight || 500;
+    const W = el.clientWidth() || 800;
+    const H = el.clientHeight() || 500;
     view.scale = Math.min(W / w, H / h) * 0.96;
     view.cx = (worldX(minLon) + worldX(maxLon)) / 2;
     view.cy = (worldY(minLat) + worldY(maxLat)) / 2;
@@ -206,7 +211,7 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
 
   // ---- rendering ------------------------------------------------------------
   function css(name: string): string {
-    return getComputedStyle(canvas).getPropertyValue(name).trim();
+    return el.computedStyle(name).trim();
   }
 
   // rAF-coalesced redraw — tiled editions stream tiles in, each firing onLoad;
@@ -231,8 +236,8 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
   function draw(): void {
     if (!ctx || !data) return;
     const d = data;
-    const W = canvas.clientWidth;
-    const H = canvas.clientHeight;
+    const W = el.clientWidth();
+    const H = el.clientHeight();
     ctx.clearRect(0, 0, W, H);
 
     // Tiled editions (PMTiles): refresh the visible-tile set for this view —
@@ -385,8 +390,8 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
   }
 
   function drawCities(ink: string): void {
-    const W = canvas.clientWidth;
-    const H = canvas.clientHeight;
+    const W = el.clientWidth();
+    const H = el.clientHeight();
     // declutter: walk biggest-first, keep labels that don't overlap
     const occupied: [number, number, number, number][] = [];
     ctx.font = "13px VT323, monospace";
@@ -549,7 +554,7 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
   // ---- mode / message / coords (chrome reads these via state) --------------
   function setMode(m: AtlasMode): void {
     state.mode.set(m);
-    canvas.style.cursor = m === "pan" ? "var(--cursor-grab)" : "var(--cursor-crosshair)";
+    el.style("cursor", m === "pan" ? "var(--cursor-grab)" : "var(--cursor-crosshair)");
     state.message.set(
       m === "pin"
         ? "Click the map to drop a pushpin."
@@ -579,12 +584,8 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
   }
 
   function resize(): void {
-    const dpr = devicePixelRatio || 1;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const box = canvasEl.fitBackingToClientBox();
+    ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
     if (data) draw();
   }
 
@@ -594,44 +595,51 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
     let lastX = 0;
     let lastY = 0;
 
-    canvas.addEventListener("pointerdown", (e: PointerEvent) => {
-      dragging = true;
-      moved = false;
-      lastX = e.offsetX;
-      lastY = e.offsetY;
-      if (mode() === "pan") canvas.style.cursor = "var(--cursor-grabbing)";
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener("pointermove", (e: PointerEvent) => {
-      if (data) {
-        const [lon, lat] = unproject(e.offsetX, e.offsetY);
-        setCoords(lon, lat);
-      }
-      if (!dragging) return;
-      const dx = e.offsetX - lastX;
-      const dy = e.offsetY - lastY;
-      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
-      if (mode() === "pan" && moved) {
-        view.cx -= dx / view.scale;
-        view.cy -= dy / view.scale;
-        lastX = e.offsetX;
-        lastY = e.offsetY;
-        draw();
-      }
-    });
-    canvas.addEventListener("pointerup", (e: PointerEvent) => {
-      dragging = false;
-      if (mode() === "pan") canvas.style.cursor = "var(--cursor-grab)";
-      if (!moved) handleClick(e.offsetX, e.offsetY);
-    });
-    canvas.addEventListener(
-      "wheel",
-      (e: WheelEvent) => {
-        e.preventDefault();
-        zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+    el.onPointerStream({
+      capture: true,
+      onDown: (p) => {
+        dragging = true;
+        moved = false;
+        lastX = p.clientX;
+        lastY = p.clientY;
+        if (mode() === "pan") el.style("cursor", "var(--cursor-grabbing)");
       },
-      { passive: false },
-    );
+      onMove: (p) => {
+        if (data) {
+          const r = canvasEl.clientRect();
+          const [lon, lat] = unproject(p.clientX - r.left, p.clientY - r.top);
+          setCoords(lon, lat);
+        }
+        if (!dragging) return;
+        // dx/dy are deltas between two clientX/clientY samples, so the
+        // viewport-offset cancels — lastX/lastY stay in raw client space to
+        // match, no conversion needed here.
+        const dx = p.clientX - lastX;
+        const dy = p.clientY - lastY;
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
+        if (mode() === "pan" && moved) {
+          view.cx -= dx / view.scale;
+          view.cy -= dy / view.scale;
+          lastX = p.clientX;
+          lastY = p.clientY;
+          draw();
+        }
+      },
+      onUp: (p) => {
+        dragging = false;
+        if (mode() === "pan") el.style("cursor", "var(--cursor-grab)");
+        if (!moved) {
+          const r = canvasEl.clientRect();
+          handleClick(p.clientX - r.left, p.clientY - r.top);
+        }
+      },
+    });
+
+    el.onWheel((s) => {
+      s.consume();
+      const r = canvasEl.clientRect();
+      zoomAt(s.x - r.left, s.y - r.top, s.dy < 0 ? 1.15 : 1 / 1.15);
+    });
   }
 
   async function handleClick(sx: number, sy: number): Promise<void> {
@@ -788,8 +796,7 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
 
   // ---- boot -------------------------------------------------------------
   wirePointer();
-  ro = new ResizeObserver(() => resize());
-  ro.observe(host);
+  resizeDispose = el.observeSize(() => resize());
 
   loadActive()
     .then(async (d: unknown) => {
@@ -803,14 +810,14 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
     .catch(() => state.message.set("Failed to load map data."));
 
   function onQuit(): void {
-    if (ro) ro.disconnect();
-    ro = null;
+    if (resizeDispose) resizeDispose();
+    resizeDispose = null;
   }
 
   return {
     setMode,
     zoomAt: (dir: "in" | "out") =>
-      zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, dir === "in" ? 1.4 : 1 / 1.4),
+      zoomAt(el.clientWidth() / 2, el.clientHeight() / 2, dir === "in" ? 1.4 : 1 / 1.4),
     clearAll,
     openEditionMenu,
     searchCities,

@@ -50,6 +50,12 @@ fix goes **into the fork**, not into pc's `patches/`:
   build couldn't want. **Never contact the original upstream repo, author, or
   demo host.** Fork-first ordering: land the fix in the fork, *then* re-vendor —
   the reverse strands generic work in pc. Full rule: `.claude/rules/wine.md`.
+- **`vendor/executor/`** → https://github.com/codebutler/executor.
+  `build.sh` clones it. Generic Toolbox / emulator / wasm-submodule fixes go
+  **into the fork** (PR on the fork, then bump `EXECUTOR_REF` + rebuild wasm).
+  pc's `vendor/executor/patches/` stays empty — even wasm submodule glue lives
+  in the fork (`patches/wasm/` + `scripts/apply-wasm-patches.sh`). **No
+  app-specific hacks.** Full rule: `.claude/rules/executor.md`.
 - **`vendor/linux-wasm/`** → built by the `nix-wasm` repo (see its `SOURCE.md`).
 
 ## Upstream bug in a vendored dependency → FIX IT IN OUR REPO (don't file/track upstream)

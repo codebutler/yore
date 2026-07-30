@@ -483,7 +483,7 @@
           "path": "js/keyboard.ts",
           "title": "keyboard",
           "blurb": "Global keyboard event broker.",
-          "exports": ["pushHandler", "isTextInput"]
+          "exports": ["pushHandler", "isTextInput", "isTextInput", "isTextInput", "isTextInput"]
         },
         {
           "path": "js/magic.ts",
@@ -709,7 +709,7 @@
           "path": "js/undo-history.ts",
           "title": "undo-history",
           "blurb": "Reusable snapshot-based undo/redo history for the document apps (Page, Sheet, Slide, Text, Paint).",
-          "exports": ["createHistory", "historyKeydown"]
+          "exports": ["createHistory", "historyKeydown", "historyKeydown", "historyKeydown"]
         },
         {
           "path": "js/url-schemes.ts",
@@ -1219,7 +1219,7 @@
           "path": "js/window-manager/window-el.ts",
           "title": "window-el",
           "blurb": "the shared \"is this a window\" selector.",
-          "exports": ["WINDOW_SEL", "closestWindow", "isWindowEl"]
+          "exports": ["WINDOW_SEL", "closestWindow", "isWindowEl", "isWindowMinimized"]
         }
       ]
     },
@@ -1830,13 +1830,13 @@
         {
           "path": "js/lib/toy-shell.ts",
           "title": "toy-shell",
-          "blurb": "Shared scaffolding for the 7 toy games (Snake, Arkanoid, Chomp, Invaders, Mines, Turing, Walls).",
+          "blurb": "Shared scaffolding for the 8 toy games (Snake, Arkanoid, Chomp, Invaders, Mines, Turing, Tetris, Asteroids, Walls).",
           "exports": ["buildToyShell", "makeWallpaperHost", "makeWindowedHost"]
         },
         {
           "path": "js/lib/toy-shell-types.ts",
           "title": "toy-shell-types",
-          "blurb": "Type-only declarations for the toy-shell frame (js/lib/toy-shell.js) and the shared shape of each toy game's `./game.…",
+          "blurb": "Type-only declarations for the toy-shell frame (js/lib/toy-shell.ts) and the shared shape of each toy game's `./game.…",
           "exports": []
         }
       ]

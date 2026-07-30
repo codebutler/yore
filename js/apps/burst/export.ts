@@ -10,10 +10,33 @@ import type { BurstDoc, BurstBox } from "./burst-window.ts";
 
 const SVGNS = "http://www.w3.org/2000/svg";
 
+// Create an SVG surface capability for render.ts functions.
+function createSvgSurface() {
+  return {
+    el(name: string, attrs: Record<string, string | number>) {
+      const el = document.createElementNS(SVGNS, name);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k.includes("-")) {
+          el.setAttribute(k, String(v));
+        } else if (k === "href") {
+          el.setAttributeNS("http://www.w3.org/1999/xlink", "href", String(v));
+        } else {
+          el.setAttribute(k, String(v));
+        }
+      }
+      return el;
+    },
+    createFragment() {
+      return document.createDocumentFragment();
+    },
+  };
+}
+
 /** Serialize a document to a standalone, namespaced SVG string. */
 export function toSVGString(doc: BurstDoc): string {
   const svg = document.createElementNS(SVGNS, "svg");
-  renderDoc(svg, doc);
+  const surface = createSvgSurface();
+  renderDoc(svg, doc, surface);
   svg.setAttribute("xmlns", SVGNS);
   svg.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
   const body = new XMLSerializer().serializeToString(svg);

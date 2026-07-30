@@ -1,7 +1,7 @@
 // TIC-80 — the nesbox fantasy console, official Emscripten build vendored under
 // vendor/tic80/. Single cb-window that boots straight into the TIC-80 console.
 // This is an sdk/gui toolkit app: index.ts (lifecycle, DOM-free), view.ts
-// (window UI, DOM-free — just the letterboxed stage host), and tic80-window.ts
+// (window UI, DOM-free — just the letterboxed stage host), and tic80-driver.ts
 // (the DOM-owning wasm host + servicer driver behind the view's `.hostEl()`
 // host). engine.ts (host servicer) + tic80-worker.ts (the engine worker) round
 // it out.
@@ -15,7 +15,7 @@
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildTic80View } from "./view.ts";
-import { createTic80Driver, type Tic80Driver } from "./tic80-window.ts";
+import { createTic80Driver, type Tic80Driver } from "./tic80-driver.ts";
 
 export function create() {
   // Held in the create() closure (not module-level) so openFile / onQuit reach

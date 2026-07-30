@@ -23,8 +23,8 @@ const PRESETS = [
   { name: "worms", F: 0.039, k: 0.058 },
 ];
 
-import { isTextInput } from "../../keyboard.ts";
 import type { ToyHost } from "../../lib/toy-shell-types.ts";
+import type { KeySample, PointerSample } from "../../../sdk/platform/dom.ts";
 
 export function createGame(host: ToyHost) {
   let paused = false;
@@ -45,13 +45,11 @@ export function createGame(host: ToyHost) {
     rows = Math.max(2, Math.ceil(host.getHeight() / SIM_SCALE));
     // Resize the canvas's pixel buffer to the sim grid. CSS sizes the
     // canvas element to its container; the browser scales the pixel
-    // buffer up, giving the watercolor look.
-    host.canvas.width = cols;
-    host.canvas.height = rows;
-    // The DPR transform the host put on the context is meaningless here
-    // because we're using the canvas backing buffer directly. Re-fetch
-    // a fresh context and reset its transform.
-    const ctx = host.canvas.getContext("2d")!;
+    // buffer up, giving the watercolor look. setBacking resets the draw
+    // transform (the DPR one the host applied is meaningless here — we
+    // write the backing buffer directly); restate identity for clarity.
+    host.surface.setBacking(cols, rows);
+    const ctx = host.surface.ctx();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     imageData = ctx.createImageData(cols, rows);
     const N = cols * rows;
@@ -212,9 +210,7 @@ export function createGame(host: ToyHost) {
       data[off + 2] = b;
       data[off + 3] = a;
     }
-    // Re-fetch context — the allocator nuked the previous transform but
-    // a host.onResize could have called allocate() since.
-    host.canvas.getContext("2d")!.putImageData(imageData!, 0, 0);
+    host.surface.ctx().putImageData(imageData!, 0, 0);
   }
 
   function loop() {
@@ -259,7 +255,7 @@ export function createGame(host: ToyHost) {
   }
 
   function pointerToLocal(e: { clientX: number; clientY: number }) {
-    const r = host.canvas.getBoundingClientRect();
+    const r = host.surface.clientRect();
     // Map CSS pixels within the canvas's on-screen rect to sim-grid
     // coordinates (canvas backing buffer is cols × rows pixels).
     return {
@@ -268,22 +264,22 @@ export function createGame(host: ToyHost) {
     };
   }
 
-  host.registerKeyHandler("turing", (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
+  host.registerKeyHandler("turing", (k: KeySample) => {
+    if (k.key === "Escape") {
       host.requestQuit?.();
       return true;
     }
-    if (isTextInput(e)) return false;
-    if (e.key === " ") {
+    if (k.inText) return false;
+    if (k.key === " ") {
       paused = !paused;
       return true;
     }
-    if (e.key === "r" || e.key === "R") {
+    if (k.key === "r" || k.key === "R") {
       resetSim();
       return true;
     }
-    if (e.key >= "1" && e.key <= "5") {
-      const idx = +e.key - 1;
+    if (k.key >= "1" && k.key <= "5") {
+      const idx = +k.key - 1;
       if (idx < PRESETS.length) {
         cyclePreset(idx);
         return true;
@@ -292,19 +288,16 @@ export function createGame(host: ToyHost) {
     return false;
   });
 
-  host.addPointerListener(
-    "click",
-    (evt: Event) => {
-      const e = evt as MouseEvent;
+  // Wallpaper host wires click at document capture-phase (the canvas is
+  // pointer-events:none); consume() suppresses the desktop's own click when we
+  // seeded a cell.
+  host.addPointer({
+    onClick(e: PointerSample) {
       if (e.button !== 0) return;
       const p = pointerToLocal(e);
-      if (seedAt(p.x, p.y)) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+      if (seedAt(p.x, p.y)) e.consume();
     },
-    true,
-  );
+  });
 
   host.onResize(() => {
     if (!destroyed) resetSim();

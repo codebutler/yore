@@ -60,7 +60,7 @@ export const mockBackend: Backend = {
     ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
     if (overlaySize > 0) ctx.fillText(`overlay: ${overlaySize}b`, 12, 50);
 
-    const screen = mountGuestScreen(host.raw as HTMLElement, cv.el.raw as HTMLCanvasElement);
+    const screen = mountGuestScreen(host.raw, cv.el.raw);
     let paused = false;
     // Cycle device LEDs so screenshots/tests can exercise the activity flash
     // without a real guest. Destroy clears the timer.

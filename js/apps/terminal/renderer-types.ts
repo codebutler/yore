@@ -1,9 +1,17 @@
 // js/apps/terminal/renderer-types.ts — the shared byte-duplex terminal
-// renderer contract both renderer-ghostty.ts and renderer-xterm.ts implement,
-// and terminal-window.ts consumes to drive whichever renderer a tab picked.
-// DOM-typed (HTMLElement/KeyboardEvent) — only ever reached from driver files
-// (terminal-window.ts + the two renderer drivers themselves), so it's never
-// independently compiled under the no-DOM gate's tsconfig.nodom.json.
+// renderer contract both vendor wrappers (sdk/platform/vendors/xterm-terminal.ts
+// and sdk/platform/vendors/ghostty-terminal.ts) implement, and
+// terminal-window.ts consumes to drive whichever renderer a tab picked.
+//
+// DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
+// tsconfig.nodom.json. `open()` takes platform's opaque `El` node handle
+// (never `HTMLElement`) and `onKey()` delivers `KeySample`s (never a raw
+// `KeyboardEvent`) — the two members that used to name DOM types directly.
+// The actual element construction, CSS adoption, and mouse/keyboard DOM
+// wiring live entirely inside the two vendor wrappers now; this file only
+// types the contract between them and the DOM-free driver.
+
+import type { El, KeySample } from "../../../sdk/platform/dom.ts";
 
 export interface PromptMark {
   line: number;
@@ -15,7 +23,7 @@ export interface TerminalRenderer {
   write(bytes: Uint8Array): void;
   onData(cb: (b: Uint8Array) => void): () => void;
   onResize(cb: (cols: number, rows: number) => void): () => void;
-  open(el: HTMLElement): void;
+  open(host: El): void;
   fit(): void;
   cols(): number;
   rows(): number;
@@ -26,7 +34,7 @@ export interface TerminalRenderer {
   onClipboard(cb: (text: string) => void): () => void;
   onNotify(cb: (n: { title?: string; body?: string }) => void): () => void;
   onLink(cb: (url: string) => void): () => void;
-  onKey(cb: (e: KeyboardEvent) => boolean): void;
+  onKey(cb: (k: KeySample) => boolean): void;
   marks(): PromptMark[];
   onMarksChanged(cb: () => void): () => void;
   viewport(): { top: number; rows: number; cellHeight: number };

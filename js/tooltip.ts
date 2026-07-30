@@ -17,6 +17,7 @@
 // on mobile/touch — see shouldShow().
 
 import { isMobile } from "./mobile.ts";
+import { El } from "../sdk/platform/dom.ts";
 
 // Micro-sheet for the shared `.cb-tooltip` floater — relocated here from
 // css/cb-taskbar.css (shell-migration epic #420, taskbar phase T2). The
@@ -158,7 +159,12 @@ export function refreshIfShowing(target: TooltipTarget) {
 // Idempotent: calling again with new text just updates it. Listeners are
 // attached once per element. The shared popup <div> and placement logic are
 // reused, so styling matches the legacy path exactly.
-export function tooltip(el: TooltipTarget, text: string | null) {
+// Accepts a platform `El` handle too, so a DOM-free caller (a toy game's raw
+// toolbar button built with `createEl`) can attach a tooltip without unwrapping
+// the element itself — the `.raw` reach lives here, at the DOM boundary.
+export function tooltip(elOrHandle: TooltipTarget | El | null | undefined, text: string | null) {
+  const el: TooltipTarget | null | undefined =
+    elOrHandle instanceof El ? (elOrHandle.raw as TooltipTarget) : elOrHandle;
   if (!el) return () => {};
   el.__cbTooltip = text == null ? null : String(text);
   if (currentTarget === el) refreshIfShowing(el);

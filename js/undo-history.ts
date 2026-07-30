@@ -32,6 +32,8 @@
 // historyKeydown then falls through so the platform's native undo (a
 // Yjs binding, a textarea's built-in stack) can take over.
 
+import type { KeySample } from "../sdk/platform/dom.ts";
+
 function isThenable(v: unknown): v is PromiseLike<unknown> {
   return !!v && typeof v === "object" && typeof (v as { then?: unknown }).then === "function";
 }
@@ -216,13 +218,31 @@ export function createHistory<S>(
  * @param {ReturnType<typeof createHistory>} history
  * @param {KeyboardEvent} e
  */
-export function historyKeydown(history: ReturnType<typeof createHistory>, e: KeyboardEvent) {
-  if (!history || !(e.metaKey || e.ctrlKey)) return false;
+export function historyKeydown(
+  history: ReturnType<typeof createHistory>,
+  e: KeyboardEvent,
+): boolean;
+export function historyKeydown(history: ReturnType<typeof createHistory>, e: KeySample): boolean;
+export function historyKeydown(
+  history: ReturnType<typeof createHistory>,
+  e: KeyboardEvent | KeySample,
+) {
+  if (!history) return false;
+
+  // Check for Ctrl/Cmd key: KeyboardEvent has ctrlKey/metaKey, KeySample has ctrl/meta
+  const isMeta =
+    "ctrl" in e
+      ? (e as KeySample).ctrl || (e as KeySample).meta
+      : (e as KeyboardEvent).ctrlKey || (e as KeyboardEvent).metaKey;
+  if (!isMeta) return false;
+
   const k = (e.key || "").toLowerCase();
   if (k !== "z" && k !== "y") return false;
   if (!history.isEnabled()) return false;
-  e.preventDefault();
-  if (k === "y" || (k === "z" && e.shiftKey)) history.redo();
+
+  e.preventDefault?.();
+  const isShift = "shift" in e ? (e as KeySample).shift : (e as KeyboardEvent).shiftKey;
+  if (k === "y" || (k === "z" && isShift)) history.redo();
   else history.undo();
   return true;
 }

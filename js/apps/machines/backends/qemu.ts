@@ -226,7 +226,7 @@ export const qemuBackend: Backend = {
       },
     ];
   },
-  async boot(container, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: unknown, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as QemuConfig;
 
     // Everything the guest needs is vendored (all three arches under

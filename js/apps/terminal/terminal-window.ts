@@ -1,23 +1,40 @@
-// terminal-window.ts — the DOM-owning driver for a Terminal window. The toolkit
-// view (view.ts) builds the tab strip + "+" button as widgets and hands this
-// file the ONE empty panes-host element (via Widget.hostEl); everything that
-// genuinely needs DOM/WebGL — the per-tab renderer screens, the xterm.js/Ghostty
-// renderer instances, the WASI shell sessions, keyboard focus, tab keyboard
-// shortcuts, the OSC-133 prompt-mark gutter, and the visual bell — lives here.
-// Same seam as cam/machines: a typed .ts driver reached from index.ts.
-// DOM-typed: checked with the real `dom` lib by tsconfig.drivers.json (whose
-// `files` list also exempts it from the no-DOM gate), zero `any` — the
-// `.hostEl()` element is cast once at entry. The renderers + shell sessions
-// + term-* modules stay untouched .js behind this boundary (typed structurally
-// at the seam below).
+// terminal-window.ts — the driver for a Terminal window. The toolkit view
+// (view.ts) builds the tab strip + "+" button as widgets and hands this file
+// the ONE empty panes-host element (via Widget.hostEl); this file owns the
+// per-tab renderer lifecycle, the WASI shell sessions, keyboard shortcuts,
+// the OSC-133 prompt-mark gutter, and the visual bell. The renderer
+// implementations (xterm.js / Ghostty) and everything genuinely DOM-typed —
+// element creation, WebGL/Canvas, mouse/keyboard listeners — live in the
+// two vendor wrappers under sdk/platform/vendors/ behind the DOM-free
+// `TerminalRenderer` contract (renderer-types.ts); this file never touches
+// the DOM directly. Same seam as cam/machines, but the irreducibly-DOM half
+// moved one layer further down, into platform, since xterm/Ghostty are
+// themselves vendored DOM surfaces (#627 Phase 3 §5).
+//
+// DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
+// tsconfig.nodom.json. The panes host arrives as an opaque `unknown` and is
+// never unwrapped here — new panes mount via `mountHostChild`, the resize
+// watch via `observeHostSize`, the refocus-on-click watch via
+// `onHostPointerDown` (all sdk/platform/dom.ts seams that keep the
+// unknown→El cast inside platform). Tab/gutter/bell markup is built with
+// `createEl`/`El`; renderer keyboard shortcuts arrive as `KeySample`s. The
+// renderers + shell sessions + term-* modules stay untouched .js/.ts behind
+// this boundary (typed structurally at the seam below).
 
 import { signal } from "../../../sdk/gui/reactive.ts";
-import { importCss } from "../../css-import.ts";
 import { loadAppModule } from "../../app-registry.ts";
 import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
 import { notify } from "../../notify.ts";
 import { beep } from "../../audio.ts";
 import { tooltip } from "../../tooltip.ts";
+import {
+  createEl,
+  mountHostChild,
+  observeHostSize,
+  onHostPointerDown,
+  type El,
+  type KeySample,
+} from "../../../sdk/platform/dom.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
@@ -29,8 +46,8 @@ const enc = new TextEncoder();
 
 // Structural seam type for the .js shell session (session.js / sh-session.js
 // are checkJs:false). The renderer duplex is the shared, fully-typed
-// TerminalRenderer contract (renderer-types.ts) both renderer drivers
-// implement — no cast needed at the makeRenderer() seam below.
+// TerminalRenderer contract (renderer-types.ts) both renderer vendor
+// wrappers implement — no cast needed at the makeRenderer() seam below.
 interface ShellSession {
   kill(): void;
   write(bytes: Uint8Array): void;
@@ -42,29 +59,6 @@ interface OpenerOpts {
   cwd?: string;
   /** System pubkey of the peer for `remote` sessions. */
   peer?: string;
-}
-
-// xterm.css styles the .xterm DOM that renderer.open() creates inside the
-// window's shadow root — crucially it hides the off-screen `.xterm-char-measure-
-// element` (a row of measurement glyphs that renders as visible garbage without
-// it). A toolkit window adopts only the base sheets, so the driver adopts
-// xterm.css into the host's shadow root itself, once per root (WeakSet-guarded).
-const xtermSheet = importCss(
-  import.meta.url,
-  "../../../vendor/xterm/xterm.css",
-) as Promise<CSSStyleSheet>;
-const xtermCssRoots = new WeakSet<Node>();
-function ensureXtermCss(el: HTMLElement): void {
-  const rootNode = el.getRootNode() as ShadowRoot | Document | null;
-  if (!rootNode || xtermCssRoots.has(rootNode)) return;
-  xtermCssRoots.add(rootNode);
-  xtermSheet
-    .then((sheet) => {
-      if (!rootNode.adoptedStyleSheets.includes(sheet)) {
-        rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
-      }
-    })
-    .catch(() => {});
 }
 
 // Session providers — each opens a tab's "shell". The Linux provider reaches the
@@ -136,8 +130,8 @@ interface TabHeavy {
   id: string;
   renderer: Renderer;
   session: ShellSession | null;
-  screen: HTMLElement;
-  gutter: HTMLElement;
+  screen: El;
+  gutter: El;
   cwd?: string;
 }
 
@@ -146,13 +140,8 @@ export function createTerminalDriver(
   store: TerminalStore,
   cb: TerminalDriverCallbacks,
 ): TerminalDriver {
-  const host = hostEl as HTMLElement;
-  const doc = document;
   const heavy = new Map<string, TabHeavy>();
   let disposed = false;
-
-  // Adopt xterm.css into this window's shadow root (the host lives in it).
-  ensureXtermCss(host);
 
   function killHeavy(rec: TabHeavy): void {
     rec.session?.kill();
@@ -164,7 +153,7 @@ export function createTerminalDriver(
     if (!rec) return;
     store.activeId.set(id);
     for (const [tid, t] of heavy) {
-      t.screen.style.display = tid === id ? "block" : "none";
+      t.screen.style("display", tid === id ? "block" : "none");
     }
     rec.renderer.fit();
     rec.renderer.focus();
@@ -214,45 +203,45 @@ export function createTerminalDriver(
   // Tab shortcuts intercepted before the renderer forwards the key to the shell.
   // Returning false swallows the event. Meta (⌘) OR Ctrl+Shift to avoid
   // clobbering terminal control chars.
-  function handleKey(e: KeyboardEvent): boolean {
-    if (e.type !== "keydown") return true;
-    const mod = e.metaKey || (e.ctrlKey && e.shiftKey);
-    if (mod && e.code === "KeyT") {
-      e.preventDefault();
+  function handleKey(k: KeySample): boolean {
+    if (k.kind !== "down") return true;
+    const mod = k.meta || (k.ctrl && k.shift);
+    if (mod && k.code === "KeyT") {
+      k.preventDefault();
       void newTab({ shell: activeShell(), cwd: activeCwd() });
       return false;
     }
-    if (mod && e.code === "KeyW") {
-      e.preventDefault();
+    if (mod && k.code === "KeyW") {
+      k.preventDefault();
       const id = store.activeId.get();
       if (id) closeTab(id);
       return false;
     }
-    if (e.ctrlKey && e.code === "Tab") {
-      e.preventDefault();
-      cycle(e.shiftKey ? -1 : 1);
+    if (k.ctrl && k.code === "Tab") {
+      k.preventDefault();
+      cycle(k.shift ? -1 : 1);
       return false;
     }
-    if (e.metaKey && e.shiftKey && e.code === "BracketRight") {
-      e.preventDefault();
+    if (k.meta && k.shift && k.code === "BracketRight") {
+      k.preventDefault();
       cycle(1);
       return false;
     }
-    if (e.metaKey && e.shiftKey && e.code === "BracketLeft") {
-      e.preventDefault();
+    if (k.meta && k.shift && k.code === "BracketLeft") {
+      k.preventDefault();
       cycle(-1);
       return false;
     }
     // Jump to previous/next prompt (OSC 133 marks).
-    if (mod && (e.code === "ArrowUp" || e.code === "ArrowDown")) {
+    if (mod && (k.code === "ArrowUp" || k.code === "ArrowDown")) {
       const r = heavy.get(store.activeId.get() ?? "")?.renderer;
       const ms = r?.marks?.() ?? [];
       if (ms.length) {
         // ms non-empty implies r exists (ms came from r.marks()).
-        e.preventDefault();
+        k.preventDefault();
         const { top } = r!.viewport();
         const target =
-          e.code === "ArrowUp"
+          k.code === "ArrowUp"
             ? [...ms].reverse().find((m) => m.line < top)
             : ms.find((m) => m.line > top);
         if (target) r!.scrollToAbsLine(target.line);
@@ -270,9 +259,11 @@ export function createTerminalDriver(
     const n = store.nextNumber();
     const id = `t${n}`;
 
-    const screen = doc.createElement("div");
-    screen.style.cssText = "position:absolute;inset:0;background:var(--bg-input);";
-    host.appendChild(screen);
+    const screen = createEl("div");
+    screen.style("position", "absolute");
+    screen.style("inset", "0");
+    screen.style("background", "var(--bg-input)");
+    mountHostChild(hostEl, screen);
 
     // Build the renderer (Ghostty's is async — it compiles WASM the first time).
     let renderer: Renderer;
@@ -290,10 +281,14 @@ export function createTerminalDriver(
     }
 
     // The OSC-133 prompt-mark gutter overlay (hidden until the first mark).
-    const gutter = doc.createElement("div");
-    gutter.style.cssText =
-      "position:absolute;inset:0 auto 0 0;width:9px;pointer-events:none;z-index:2;display:none;";
-    screen.appendChild(gutter);
+    const gutter = createEl("div");
+    gutter.style("position", "absolute");
+    gutter.style("inset", "0 auto 0 0");
+    gutter.style("width", "9px");
+    gutter.style("pointer-events", "none");
+    gutter.style("z-index", "2");
+    gutter.style("display", "none");
+    screen.append(gutter);
 
     const rec: TabHeavy = { id, renderer, session: null, screen, gutter, cwd: undefined };
     heavy.set(id, rec);
@@ -312,7 +307,8 @@ export function createTerminalDriver(
       rec.cwd = path;
     });
     renderer.onClipboard?.((text: string) => {
-      navigator.clipboard?.writeText(text).catch(() => {});
+      const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+      nav.clipboard?.writeText(text).catch(() => {});
     });
     renderer.onNotify?.(({ title, body }: { title?: string; body?: string }) => {
       notify(body || title || "", { title: body ? title || "Terminal" : "Terminal" });
@@ -321,28 +317,36 @@ export function createTerminalDriver(
 
     const drawGutter = () => {
       const ms = renderer.marks?.() ?? [];
-      gutter.replaceChildren();
+      gutter.clearChildren();
       if (!ms.length) return;
       const { top, rows, cellHeight } = renderer.viewport();
       if (!cellHeight) return;
-      gutter.style.display = "block";
+      gutter.style("display", "block");
       for (const m of ms) {
         const row = m.line - top;
         if (row < 0 || row >= rows) continue;
-        const dot = doc.createElement("button");
-        dot.style.cssText =
-          "position:absolute;left:1px;width:7px;height:7px;padding:0;border:none;border-radius:1px;" +
-          "pointer-events:auto;cursor:var(--cursor-pointer);background:" +
-          (m.exit
+        const dot = createEl("button");
+        dot.style("position", "absolute");
+        dot.style("left", "1px");
+        dot.style("width", "7px");
+        dot.style("height", "7px");
+        dot.style("padding", "0");
+        dot.style("border", "none");
+        dot.style("border-radius", "1px");
+        dot.style("pointer-events", "auto");
+        dot.style("cursor", "var(--cursor-pointer)");
+        dot.style(
+          "background",
+          m.exit
             ? "rgb(var(--c-warn) / 0.9)"
             : m.running
               ? "rgb(var(--c-fg) / 0.4)"
-              : "rgb(var(--c-accent) / 0.65)") +
-          ";";
-        dot.style.top = `${Math.round(row * cellHeight + (cellHeight - 7) / 2)}px`;
+              : "rgb(var(--c-accent) / 0.65)",
+        );
+        dot.style("top", `${Math.round(row * cellHeight + (cellHeight - 7) / 2)}px`);
         tooltip(dot, m.running ? "Running…" : m.exit === undefined ? "Prompt" : `Exit ${m.exit}`);
-        dot.addEventListener("click", () => renderer.scrollToAbsLine(m.line));
-        gutter.appendChild(dot);
+        dot.on("click", () => renderer.scrollToAbsLine(m.line));
+        gutter.append(dot);
       }
     };
     renderer.onMarksChanged?.(drawGutter);
@@ -381,19 +385,18 @@ export function createTerminalDriver(
 
   function teardown(): void {
     disposed = true;
-    ro.disconnect();
+    stopObserveSize();
     for (const rec of heavy.values()) killHeavy(rec);
     heavy.clear();
   }
 
   // Refocus the active tab on any pointer activity in the panes (doom-style),
   // and keep the active grid fitted as the window resizes.
-  host.addEventListener("pointerdown", () => focusActive());
-  const ro = new ResizeObserver(() => {
+  onHostPointerDown(hostEl, () => focusActive());
+  const stopObserveSize = observeHostSize(hostEl, () => {
     const id = store.activeId.get();
     if (id) heavy.get(id)?.renderer.fit();
   });
-  ro.observe(host);
 
   return {
     newTab,
@@ -408,16 +411,17 @@ export function createTerminalDriver(
 }
 
 // Visual bell: restart a brief overlay fade on the screen pane. Built inline
-// (no app CSS sheet) with a Web Animations keyframe so no @keyframes rule is
-// needed.
-function flashBell(screen: HTMLElement): void {
-  const flash = document.createElement("div");
-  flash.style.cssText =
-    "position:absolute;inset:0;background:rgb(var(--c-fg) / 0.22);pointer-events:none;z-index:3;";
-  screen.appendChild(flash);
-  const anim = flash.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration: 120,
-    easing: "ease-out",
-  });
-  anim.finished.then(() => flash.remove()).catch(() => flash.remove());
+// (no app CSS sheet) with a WAAPI keyframe (El.animate) so no @keyframes
+// rule is needed.
+function flashBell(screen: El): void {
+  const flash = createEl("div");
+  flash.style("position", "absolute");
+  flash.style("inset", "0");
+  flash.style("background", "rgb(var(--c-fg) / 0.22)");
+  flash.style("pointer-events", "none");
+  flash.style("z-index", "3");
+  screen.append(flash);
+  flash
+    .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out" })
+    .then(() => flash.remove());
 }

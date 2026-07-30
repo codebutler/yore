@@ -14,6 +14,7 @@ import type {
   ToyGameHandle,
   ObstacleRect,
 } from "../../lib/toy-shell-types.ts";
+import type { KeySample } from "../../../sdk/platform/dom.ts";
 
 const GCELL = CELL * 4;
 const CHOMPER_SPEED = 180;
@@ -47,7 +48,7 @@ interface ChompState {
   obstacles: ObstacleRect[];
   pellets: Set<string>;
   ghosts: ChompEntity[];
-  prevObs?: Map<Element, ObsSnapshot>;
+  prevObs?: Map<string, ObsSnapshot>;
   cols?: number;
   rows?: number;
 }
@@ -379,7 +380,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     const s = state!;
     if (!s.prevObs) s.prevObs = new Map();
     for (const o of s.obstacles) {
-      const prev = s.prevObs.get(o.el);
+      const prev = s.prevObs.get(o.id);
       if (prev) {
         const prevCL = Math.floor(prev.left / GCELL);
         const prevCT = Math.floor(prev.top / GCELL);
@@ -395,7 +396,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     }
     s.prevObs.clear();
     for (const o of s.obstacles) {
-      s.prevObs.set(o.el, { left: o.left, top: o.top, right: o.right, bottom: o.bottom });
+      s.prevObs.set(o.id, { left: o.left, top: o.top, right: o.right, bottom: o.bottom });
     }
   }
 
@@ -434,7 +435,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
 
   function render() {
     if (!state) return;
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
@@ -516,14 +517,14 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     rafId = requestAnimationFrame(loop);
   }
 
-  host.registerKeyHandler("chomp", (e: { key: string }) => {
+  host.registerKeyHandler("chomp", (k: KeySample) => {
     if (!state) return false;
-    if (e.key === "Escape") {
+    if (k.key === "Escape") {
       host.requestQuit?.();
       return true;
     }
     if (state.phase !== "playing") {
-      if (e.key === " " || e.key === "Enter") {
+      if (k.key === " " || k.key === "Enter") {
         resetGame();
         paused = false;
         publishState();
@@ -531,7 +532,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
       }
       return false;
     }
-    if (e.key === " ") {
+    if (k.key === " ") {
       paused = !paused;
       publishState();
       return true;
@@ -539,10 +540,10 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     if (paused) return false;
     let dx = 0,
       dy = 0;
-    if (e.key === "ArrowUp") dy = -1;
-    else if (e.key === "ArrowDown") dy = 1;
-    else if (e.key === "ArrowLeft") dx = -1;
-    else if (e.key === "ArrowRight") dx = 1;
+    if (k.key === "ArrowUp") dy = -1;
+    else if (k.key === "ArrowDown") dy = 1;
+    else if (k.key === "ArrowLeft") dx = -1;
+    else if (k.key === "ArrowRight") dx = 1;
     else return false;
     state.chomper.queuedDirX = dx;
     state.chomper.queuedDirY = dy;

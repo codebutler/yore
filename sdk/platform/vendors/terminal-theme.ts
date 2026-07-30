@@ -1,14 +1,21 @@
-// js/apps/terminal/term-theme.js — the terminal theme, derived from the
-// desktop theme tokens (css/tokens.css) so terminals follow the OS light/dark
-// flip like every other app (§6.1 of docs/terminal.md). Both renderer
-// wrappers build their startup theme from currentTheme() and re-apply on
-// onThemeChange(); a program's own OSC 10/11/12/4 overrides (term-colors.js)
-// are layered on top and survive the flip.
+// sdk/platform/vendors/terminal-theme.ts — the terminal theme, derived from
+// the desktop theme tokens (css/tokens.css) so terminals follow the OS
+// light/dark flip like every other app (§6.1 of docs/terminal.md). Both
+// renderer vendor wrappers (xterm-terminal.ts / ghostty-terminal.ts) build
+// their startup theme from `currentTheme()` and re-apply on
+// `onThemeChange()`; a program's own OSC 10/11/12/4 overrides
+// (js/apps/terminal/term-colors.ts) are layered on top and survive the flip.
 //
 // fg / bg / cursor / selection come straight from the tokens (--c-fg,
 // --bg-input, --c-accent), so token edits propagate; the 16 ANSI slots are
 // hand-tuned per scheme (there are no ANSI tokens — these are picked to read
 // well on the token backgrounds and stay close to the classic palette).
+//
+// Relocated from js/apps/terminal/term-theme.ts (#627 Phase 3 §5): reading
+// `matchMedia`/`getComputedStyle`/`document.documentElement` is real DOM
+// work, so it moved here alongside the two renderer wrappers it serves —
+// `sdk/platform/` is the only layer allowed to touch the DOM. Only those two
+// wrappers import this file.
 
 const ANSI_DARK = {
   black: "#14161a",
@@ -73,7 +80,6 @@ const darkQuery = () => window.matchMedia("(prefers-color-scheme: dark)");
 /**
  * The token-derived terminal theme for the current OS scheme, in the shape
  * both renderers' `theme` option takes (hex strings).
- * @returns {Record<string, string>}
  */
 export function currentTheme(): Record<string, string> {
   const dark = darkQuery().matches;
@@ -92,9 +98,8 @@ export function currentTheme(): Record<string, string> {
 
 /**
  * Subscribe to OS light/dark flips. Returns the unsubscribe.
- * @param {() => void} cb
  */
-export function onThemeChange(cb: () => void) {
+export function onThemeChange(cb: () => void): () => void {
   const mq = darkQuery();
   const handler = () => cb();
   mq.addEventListener("change", handler);

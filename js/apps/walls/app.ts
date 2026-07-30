@@ -2,40 +2,33 @@
 // of the cb-window with no external obstacles, just locked-walls and
 // captured territory.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`. Not
-// a toolkit app — it drives cb-window/toy-shell directly, same shape as the
-// other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
+// DOM-free (#627 Phase 3 §2): checked with the no-DOM lib by
+// tsconfig.nodom.json. Not a toolkit app — it drives cb-window/toy-shell
+// directly, same shape as the other toy games (see js/lib/toy-shell-types.ts
+// for the shared host contract). Every window handle this file touches is
+// opaque (`unknown`) — it never unwraps one itself.
 
 import { importCss } from "../../css-import.ts";
 // The toy-shell layout (.toy-shell flex column + .toy-area canvas host)
-// lives in lib/toy-shell.css. toy-shell.js adopts it into the *global*
+// lives in lib/toy-shell.ts. toy-shell.ts adopts it into the *global*
 // document, which doesn't cross into an isolated window's shadow root —
 // so adopt it into this window's shadow root too via the manifest `styles`.
 const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
+import { isWindowMinimized } from "../../window-manager/window-el.ts";
 import { tooltip } from "../../tooltip.ts";
-import * as ToyShellRaw from "../../lib/toy-shell.ts";
-import type {
-  CreateGameFn,
-  ToyGameHandle,
-  ToyGameState,
-  ToyHost,
-  ToyShellModule,
-} from "../../lib/toy-shell-types.ts";
-import { createGame as createGameRaw } from "./game.ts";
-import { createEl, wrapEl, type El } from "../../../sdk/platform/dom.ts";
-
-const ToyShell = ToyShellRaw as unknown as ToyShellModule;
-const createGame = createGameRaw as unknown as CreateGameFn;
+import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
+import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
+import { createGame } from "./game.ts";
+import { createEl, type El } from "../../../sdk/platform/dom.ts";
 
 const TITLE = "Walls";
 const APP_ID = "walls-app";
 
 export function create() {
-  let win: El | null = null;
+  let win: unknown = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
   let levelEl: El | null = null;
@@ -45,13 +38,13 @@ export function create() {
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID) as HTMLElement | null;
-    return !!(w && !wrapEl(w).hasClass("minimized"));
+    const w = getSingletonWindow(APP_ID);
+    return !!w && !isWindowMinimized(w);
   }
 
   async function show(): Promise<void> {
     await ensureMounted();
-    showWindowGroup(win!.raw);
+    showWindowGroup(win);
     if (!game && host) {
       game = createGame(host, { onState: applyState });
       host.requestQuit = () => hide();
@@ -59,7 +52,7 @@ export function create() {
   }
 
   function hide(): void {
-    if (win) hideWindowGroup(win.raw);
+    if (win) hideWindowGroup(win);
   }
 
   function onQuit(): void {
@@ -89,16 +82,17 @@ export function create() {
   }
 
   async function buildWindow(): Promise<void> {
-    const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
+    const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
     const restartBtn = createEl("button");
     restartBtn.addClass("cb-toolbar-btn");
     restartBtn.text("New Game");
     dirBtn = createEl("button");
     dirBtn.addClass("cb-toolbar-btn");
-    tooltip(dirBtn.raw, "Toggle wall direction (Space)");
+    tooltip(dirBtn, "Toggle wall direction (Space)");
     dirBtn.text("DIR ↕");
-    toolbar.append(restartBtn.raw, dirBtn.raw);
+    toolbar.append(restartBtn);
+    toolbar.append(dirBtn);
 
     levelEl = createEl("span");
     levelEl.text("LV 1");
@@ -108,28 +102,29 @@ export function create() {
     livesEl.text("LIVES 3");
     const spacer = createEl("span");
     spacer.addClass("spacer");
-    statusbar.append(levelEl.raw, coverageEl.raw, spacer.raw, livesEl.raw);
+    statusbar.append(levelEl);
+    statusbar.append(coverageEl);
+    statusbar.append(spacer);
+    statusbar.append(livesEl);
 
-    win = wrapEl(
-      (await mountWindow({
-        app: APP_ID,
-        title: TITLE,
-        singleton: true,
-        minimized: true,
-        isolated: true,
-        styles: [shellSheet],
-        minWidth: 360,
-        minHeight: 320,
-        width: 640,
-        height: 480,
-        body: wrapper,
-      })) as HTMLElement,
-    );
+    win = await mountWindow({
+      app: APP_ID,
+      title: TITLE,
+      singleton: true,
+      minimized: true,
+      isolated: true,
+      styles: [shellSheet],
+      minWidth: 360,
+      minHeight: 320,
+      width: 640,
+      height: 480,
+      body: wrapper,
+    });
 
     restartBtn.on("click", () => game?.restart());
     dirBtn.on("click", () => game?.toggleDirection?.());
 
-    host = ToyShell.makeWindowedHost({ root: area, win: win!.raw, pointerEvents: "auto" });
+    host = makeWindowedHost({ area, win, pointerEvents: "auto" });
   }
 
   return { show, hide, isVisible, onQuit };

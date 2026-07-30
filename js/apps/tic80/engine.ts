@@ -8,20 +8,18 @@
 // (globals don't collide across launches), which also sidesteps the old
 // dpr-resize bug (no browser-resize machinery reaches the worker).
 //
-// This host: transfers an OffscreenCanvas (TIC-80 WebGL-renders into it),
-// forwards input, plays the PCM the worker ships out (a worker has no
-// AudioContext), and OWNS THE VFS SERVICER. TIC-80's filesystem is a live VFSFS
+// This host: receives an OffscreenCanvas from the driver (TIC-80 WebGL-renders
+// into it), plays the PCM the worker ships out (a worker has no AudioContext)
+// via a callback, and OWNS THE VFS SERVICER. TIC-80's filesystem is a live VFSFS
 // mount in the worker (#660): its SyncVfsClient blocks the worker on
 // Atomics.wait while THIS thread services the async desktop VFS over the shared
 // SAB — no snapshot, no mirror, no diff. Guest FS ops route through
 // `routeByTopSegment`: carts → /Home/TIC-80, engine config (.local/.tic80config)
 // → a hidden /Home/Library/TIC-80.
 //
-// DOM-typed driver (js/apps/tic80/engine.ts): checked with the real `dom` lib
-// by tsconfig.drivers.json (whose `files` list also exempts it from the
-// no-DOM gate), zero `any` — see .claude/rules/gui-apps.md's ".hostEl() host
-// + driver" seam. tic80-window.ts imports this module's real exported
-// `EngineInstance` type instead of redeclaring it locally.
+// DOM-free app code: no DOM APIs, no HTMLElement, no audio context creation.
+// Input forwarding, canvas sizing, and audio plumbing live in the DOM driver
+// (js/apps/tic80/tic80-driver.ts, registered in tsconfig.drivers.json).
 
 import { releaseSlot } from "../../emscripten-slot.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
@@ -39,15 +37,11 @@ const LIBRARY_DIR = "/Home/Library/TIC-80";
 const LOCAL_NAMES = new Set([".local", ".tic80config"]);
 
 // TIC-80's full frame (240×136 screen + built-in border) — the 16:9 aspect the
-// displayed canvas is always fitted to.
-const FRAME_W = 256;
-const FRAME_H = 144;
+// displayed canvas is always fitted to. (Used in the driver for sizing calculations.)
 
 export interface EngineInstance {
-  canvas: HTMLCanvasElement;
   worker: Worker;
   consoleReady: Promise<void>;
-  _audio: { close(): void };
   _cleanups: (() => void)[];
 }
 
@@ -59,18 +53,25 @@ export function getInstance(): EngineInstance | null {
 }
 
 export interface BootEngineOptions {
-  canvas?: HTMLCanvasElement;
+  canvas?: unknown;
+  playAudio?: (sampleRate: number, channels: unknown[]) => void;
 }
 
-/** Boot TIC-80 onto `canvas`, off the main thread. */
-export async function bootEngine({ canvas }: BootEngineOptions = {}): Promise<EngineInstance> {
+/** Boot TIC-80 off the main thread. */
+export async function bootEngine({
+  canvas,
+  playAudio,
+}: BootEngineOptions = {}): Promise<EngineInstance> {
   if (instance) return instance;
   if (bootPromise) return bootPromise;
   if (!canvas) throw new Error("bootEngine: canvas is required");
   const bootCanvas = canvas;
 
   bootPromise = (async () => {
-    const offscreen = bootCanvas.transferControlToOffscreen();
+    // Cast to a minimal interface to access transferControlToOffscreen without using 'any'
+    const offscreen = (
+      bootCanvas as { transferControlToOffscreen(): OffscreenCanvas }
+    ).transferControlToOffscreen();
     const worker = new Worker(WORKER_URL);
 
     // ── VFS servicer: the worker's VFSFS client blocks on Atomics.wait over
@@ -87,30 +88,9 @@ export async function bootEngine({ canvas }: BootEngineOptions = {}): Promise<En
     });
     const servicer = createServicer(sab, backing);
 
-    // ── main-thread audio: schedule the worker's PCM gaplessly ───────────────
-    let audioCtx: AudioContext | null = null;
-    let nextAudioTime = 0;
-    const playPCM = (sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void => {
-      if (!audioCtx) {
-        const Ctx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        audioCtx = new Ctx();
-      }
-      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-      const frames = channels[0]?.length || 0;
-      if (!frames) return;
-      const buf = audioCtx.createBuffer(channels.length, frames, sampleRate);
-      for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
-      const src = audioCtx.createBufferSource();
-      src.buffer = buf;
-      src.connect(audioCtx.destination);
-      const now = audioCtx.currentTime;
-      if (nextAudioTime < now + 0.02) nextAudioTime = now + 0.06;
-      if (nextAudioTime > now + 0.5) return;
-      src.start(nextAudioTime);
-      nextAudioTime += frames / sampleRate;
-    };
+    // ── audio: delegate PCM playback to the driver's callback ────────────────
+    // The driver handles AudioContext creation and scheduling since it owns the
+    // main thread and can create audio contexts. We just forward the PCM data.
 
     // ── boot / console handshakes ────────────────────────────────────────────
     let readyResolve!: () => void;
@@ -120,21 +100,10 @@ export async function bootEngine({ canvas }: BootEngineOptions = {}): Promise<En
       setTimeout(() => rej(new Error("tic80: worker never became ready")), 60_000);
     });
     const inst: EngineInstance = {
-      canvas: bootCanvas,
       worker,
       consoleReady: new Promise((r) => {
         consoleReadyResolve = r;
       }),
-      _audio: {
-        close: () => {
-          try {
-            audioCtx?.close();
-          } catch {
-            /* already closed */
-          }
-          audioCtx = null;
-        },
-      },
       _cleanups: [],
     };
 
@@ -156,7 +125,7 @@ export async function bootEngine({ canvas }: BootEngineOptions = {}): Promise<En
       const m = e.data as {
         type: string;
         sampleRate?: number;
-        channels?: Float32Array<ArrayBuffer>[];
+        channels?: unknown[];
         text?: string;
       };
       switch (m.type) {
@@ -172,7 +141,9 @@ export async function bootEngine({ canvas }: BootEngineOptions = {}): Promise<En
           consoleReadyResolve();
           break;
         case "audio":
-          if (m.sampleRate != null && m.channels) playPCM(m.sampleRate, m.channels);
+          if (m.sampleRate != null && m.channels && playAudio) {
+            playAudio(m.sampleRate, m.channels);
+          }
           break;
         case "log":
           console.log("[tic80]", m.text);
@@ -187,114 +158,12 @@ export async function bootEngine({ canvas }: BootEngineOptions = {}): Promise<En
     // The SAB is SHARED (not transferred); the OffscreenCanvas is transferred.
     worker.postMessage({ type: "boot", canvas: offscreen, base: BASE, sab }, [offscreen]);
 
-    // ── input forwarding ─────────────────────────────────────────────────────
-    const buttons = [false, false, false];
-    const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
-    const frac = (ev: MouseEvent) => {
-      const r = bootCanvas.getBoundingClientRect();
-      return { fx: (ev.clientX - r.left) / r.width, fy: (ev.clientY - r.top) / r.height };
-    };
-    const sendMouse = (kind: string, ev: MouseEvent, button?: number) => {
-      const { fx, fy } = frac(ev);
-      worker.postMessage({
-        type: "input",
-        ev: "mouse",
-        kind,
-        fx,
-        fy,
-        button: button ?? 0,
-        buttons: buttonsMask(),
-        ctrl: ev.ctrlKey,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        meta: ev.metaKey,
-      });
-    };
-    const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
-    const onDown = (ev: MouseEvent) => {
-      bootCanvas.focus?.();
-      if (ev.button < 3) buttons[ev.button] = true;
-      sendMouse("mousedown", ev, ev.button);
-    };
-    const onUp = (ev: MouseEvent) => {
-      if (ev.button < 3) buttons[ev.button] = false;
-      sendMouse("mouseup", ev, ev.button);
-    };
-    const onWheel = (ev: WheelEvent) => {
-      ev.preventDefault();
-      const { fx, fy } = frac(ev);
-      worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY: ev.deltaY });
-    };
-    bootCanvas.addEventListener("mousemove", onMove);
-    bootCanvas.addEventListener("mousedown", onDown);
-    window.addEventListener("mouseup", onUp);
-    bootCanvas.addEventListener("wheel", onWheel, { passive: false });
-    bootCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
-    inst._cleanups.push(() => {
-      bootCanvas.removeEventListener("mousemove", onMove);
-      bootCanvas.removeEventListener("mousedown", onDown);
-      window.removeEventListener("mouseup", onUp);
-      bootCanvas.removeEventListener("wheel", onWheel);
-    });
-
-    const canvasRoot = bootCanvas.getRootNode() as ShadowRoot | Document;
-    const hasFocus = () => bootCanvas.isConnected && canvasRoot.activeElement === bootCanvas;
-    const sendKey = (kind: string, ev: KeyboardEvent) => {
-      if (!hasFocus()) return;
-      ev.preventDefault();
-      worker.postMessage({
-        type: "input",
-        ev: "key",
-        kind,
-        key: ev.key,
-        code: ev.code,
-        keyCode: ev.keyCode,
-        charCode: 0,
-        location: ev.location,
-        repeat: ev.repeat,
-        ctrl: ev.ctrlKey,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        meta: ev.metaKey,
-      });
-    };
-    const onKeyDown = (ev: KeyboardEvent) => sendKey("keydown", ev);
-    const onKeyUp = (ev: KeyboardEvent) => sendKey("keyup", ev);
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
-    inst._cleanups.push(() => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-    });
+    // Input forwarding and canvas sizing are handled by the DOM driver
+    // (tic80-driver.ts), which owns the HTMLCanvasElement and DOM operations.
 
     await ready;
 
-    // Sizing: the canvas always displays at TIC-80's 16:9 frame, aspect-fitted
-    // inside the stage (which letterboxes). The OffscreenCanvas backing is
-    // worker-owned (TIC-80 drives it); here we only size the CSS box. No SDL
-    // resize dispatch — SDL isn't on this thread to hear it; CSS scaling of the
-    // worker-rendered frame is nearest-neighbor on chunky pixels, which is fine.
-    const stage = bootCanvas.parentElement;
-    const fitBox = () => {
-      if (!stage || !bootCanvas.isConnected) return;
-      const s = Math.min(stage.clientWidth / FRAME_W, stage.clientHeight / FRAME_H);
-      if (s <= 0) return;
-      bootCanvas.style.setProperty("width", Math.round(FRAME_W * s) + "px", "important");
-      bootCanvas.style.setProperty("height", Math.round(FRAME_H * s) + "px", "important");
-    };
-    fitBox();
-    const ro = new ResizeObserver(fitBox);
-    if (stage) ro.observe(stage);
-    inst._cleanups.push(() => {
-      try {
-        ro.disconnect();
-      } catch {
-        /* ignore */
-      }
-    });
-
     instance = inst;
-    bootCanvas.focus?.({ preventScroll: true });
     return inst;
   })().catch((err: unknown) => {
     bootPromise = null;
@@ -328,7 +197,6 @@ export function shutdownEngine(): void {
       /* ignore */
     }
   }, 300);
-  inst._audio?.close();
   releaseSlot("tic80");
 }
 

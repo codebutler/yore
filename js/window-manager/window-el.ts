@@ -69,3 +69,12 @@ export function isWindowEl(el: unknown): el is WindowEl {
   const node = el as { classList?: DOMTokenList } | null | undefined;
   return !!node && !!(node.classList && node.classList.contains("tk-window"));
 }
+
+/** True when an opaque window handle currently carries `.minimized` — the
+ *  DOM-free replacement for `el.classList.contains("minimized")` a nodom
+ *  caller (`js/apps/snake/app.ts`) uses instead of unwrapping the handle
+ *  itself. */
+export function isWindowMinimized(el: unknown): boolean {
+  const win = isWindowEl(el) ? el : closestWindow(el);
+  return !!win && win.classList.contains("minimized");
+}

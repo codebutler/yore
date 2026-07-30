@@ -1,6 +1,8 @@
 # Yore rename plan
 
-Status: **in progress** on `cursor/yore-rename-8c4e`. Plan originally landed via PR #794.
+Status: **implemented** on `cursor/yore-rename-8c4e` (PR #808). Plan originally landed via PR #794.
+
+Follow-ups still open: GitHub Pages `/pc/` → `/yore/` ops cutover, custom domain `yore.computer`, WASI `cb` import module rename (needs wasm rebuild), Get on YoreNet icon, logo.
 
 The project currently ships as **pc** with wire/DOM prefixes `cb` / `tk`. The
 product name is **Yore** / **YoreOS**. This document locks the naming map and
@@ -117,20 +119,20 @@ before push.
 - [x] `docs/yore-rename-plan.md` (this file)
 - [x] Pointer from `CLAUDE.md` Naming section → this doc
 
-### Phase 1 — Brand shell (user-visible, low risk)
+### Phase 1 — Brand shell (user-visible, low risk) ✅
 
 Touch copy and chrome that humans see; leave wire/DOM prefixes alone.
 
-- [ ] Document title / boot splash / about strings: pc → Yore / YoreOS
-- [ ] Desktop computer icon label → **Yore PC**
-- [ ] Hostname device pool: add `YORE` (`js/net-fs/hostnames.ts`)
-- [ ] Help / Start menu blurbs that say “pc” as the product
-- [ ] CLAUDE.md / AGENTS.md Naming: `cb` → `yore`; link this plan
-- [ ] Screenshots: before/after for desktop + boot if copy is visible
+- [x] Document title / boot splash / about strings: pc → Yore / YoreOS
+- [x] Desktop computer icon label → **Yore PC**
+- [x] Hostname device pool: add `YORE` (`js/net-fs/hostnames.ts`)
+- [x] Help / Start menu blurbs that say “pc” as the product
+- [x] CLAUDE.md / AGENTS.md Naming: `cb` → `yore`; link this plan
+- [x] Screenshots: before/after for desktop + boot if copy is visible
 
 **Done when:** a fresh boot reads as Yore without breaking `cb-*` persistence.
 
-### Phase 2 — DOM / CSS / toolkit prefix (`cb-` / `tk-` → `yore-`)
+### Phase 2 — DOM / CSS / toolkit prefix (`cb-` / `tk-` → `yore-`) ✅
 
 Largest visual/DOM churn. Keep behavior identical.
 
@@ -148,7 +150,7 @@ Screenshot a few representative windows (Filer, Surf, Buzz) before/after.
 **Done when:** no user-facing DOM contract still requires `cb-` / `tk-` class
 names (vendor trees untouched).
 
-### Phase 3 — Persistence + bus + debug flags
+### Phase 3 — Persistence + bus + debug flags ✅
 
 - [ ] IDB database names → `yore-*`
 - [ ] `localStorage` / identity prefs `cb.*` → `yore.*`
@@ -158,7 +160,7 @@ names (vendor trees untouched).
 
 **Done when:** new profile writes only `yore-*` keys; old `cb-*` ignored.
 
-### Phase 4 — Network wire (`cb-*` Trystero → `yore-*`)
+### Phase 4 — Network wire (`cb-*` Trystero → `yore-*`) ✅
 
 Breaks cross-version peering with anyone still on `cb-*` rooms — ship as one
 coordinated cut.
@@ -183,7 +185,7 @@ Also:
 
 **Done when:** two fresh builds peer on `yore-*` only.
 
-### Phase 5 — URL schemes + protocol UX
+### Phase 5 — URL schemes + protocol UX ✅
 
 - [ ] Surf: `surf://` → `yore://` everywhere (store, URL bar, help, vLAN DNS
       `*.surf.internal` → something Yore-flavored, e.g. `*.yore.internal`)
@@ -196,7 +198,7 @@ Also:
 **Done when:** Surf help and URL bar say `yore://`; Network docs mention YFP;
 share dialogs say YoreLink.
 
-### Phase 6 — Paths, deploy, guests
+### Phase 6 — Paths, deploy, guests ✅ (WASI `cb` module deferred)
 
 - [ ] `/mnt/pc` → `/mnt/yore` (Linux/Wine/DOS docs + guest tooling)
 - [ ] WASI / sock prefixes `cb.sock_*` → `yore.sock_*` (**wasm rebuild** where baked in)

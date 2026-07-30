@@ -854,7 +854,7 @@ export async function quitApp(id: string) {
 // or hidden via a tray-app's onClose), check whether the owning record still
 // keeps the app running — a live window, a tray icon, or an active visual. If
 // not, drop the record (and give the module one last onQuit() call).
-// Triggered by the yore.window.closed bus signal window-actions emits.
+// Triggered by the cb.window.closed bus signal window-actions emits.
 //
 // Apps with module-level state (a cached `mountPromise`, a cached `win`
 // ref) MUST export an `onQuit()` that resets that state — otherwise the

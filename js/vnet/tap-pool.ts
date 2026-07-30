@@ -1,6 +1,6 @@
 type FrameStream = { readable: ReadableStream; writable: WritableStream };
 
-// Opt-in tracing (shares yore.vnet.wanDebug) of frames the bridge delivers DOWN to
+// Opt-in tracing (shares cb.vnet.wanDebug) of frames the bridge delivers DOWN to
 // a leased guest. Paired with wan.ts's `wan tun tx`, it brackets lwIP's forward:
 // if the slirp emits a SYN/ACK (`wan tun tx`) but no `pool→guest` line follows,
 // lwIP dropped it in the forward; if `pool→guest` fires but the guest still

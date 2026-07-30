@@ -242,7 +242,9 @@ export function buildRegistryTab(): Box {
         .cls("yore-selectable")
         .text(registryValuePreview(raw)),
     );
-    wrap.child(new Box().cls("yore-actions").child(monBtn("Edit").onClick(() => editing.set(true))));
+    wrap.child(
+      new Box().cls("yore-actions").child(monBtn("Edit").onClick(() => editing.set(true))),
+    );
     return wrap;
   }
 

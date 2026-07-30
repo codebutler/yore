@@ -449,7 +449,13 @@ async function openEntry(entry: DesktopEntry) {
 async function openQuickLookForIcon(iconEl: HTMLElement) {
   const builtin = iconEl.dataset.builtin;
   if (builtin === "yore-pc") {
-    openQuickLook({ type: "folder", name: "Yore PC", label: "Yore PC", path: "/", icon: "px-computer" });
+    openQuickLook({
+      type: "folder",
+      name: "Yore PC",
+      label: "Yore PC",
+      path: "/",
+      icon: "px-computer",
+    });
     return;
   }
   if (builtin === "home") {
@@ -754,7 +760,8 @@ export async function initDesktop() {
   const isOverChrome = (ev: DragEvent) => {
     const target = ev.target as HTMLElement;
     return !!(
-      target.closest && target.closest(`${WINDOW_SEL}, yore-taskbar, yore-start-menu, .yore-context-menu`)
+      target.closest &&
+      target.closest(`${WINDOW_SEL}, yore-taskbar, yore-start-menu, .yore-context-menu`)
     );
   };
   document.addEventListener("drop", (ev) => {

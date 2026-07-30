@@ -261,7 +261,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     el.addEventListener("contextmenu", (e: MouseEvent) => {
       if (store.audioMode.get()) return;
       e.preventDefault();
-      yore.onBackendMenu(e.clientX, e.clientY);
+      cb.onBackendMenu(e.clientX, e.clientY);
     });
   }
 
@@ -305,7 +305,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   function attachSeek(hostEl: unknown): void {
     seek = createSeekBar({
       ariaLabel: "Track position",
-      onScrub: (ms: number) => yore.onSeek(ms * 0.001),
+      onScrub: (ms: number) => cb.onSeek(ms * 0.001),
     });
     (hostEl as HTMLElement).appendChild(seek.el);
   }
@@ -338,7 +338,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
           li._suppressClick = false;
           return;
         }
-        yore.onPlayTrack(item);
+        cb.onPlayTrack(item);
       });
       attachReorderHandlers(li, list);
 
@@ -410,7 +410,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       const num = el.querySelector(".amp-playlist-num");
       if (num) num.textContent = String(i + 1).padStart(2, "0");
     });
-    yore.onReorder();
+    cb.onReorder();
   }
 
   function highlightPlaylist(file: string | null): void {
@@ -449,7 +449,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   function seqInit(midi: MidiData): void {
     if (!seqRoot || !midi) return;
     sequencer.resetMutes(seqRoot);
-    sequencer.init(seqRoot, midi as SequencerMidi, { onMuteToggle: yore.onMuteToggle });
+    sequencer.init(seqRoot, midi as SequencerMidi, { onMuteToggle: cb.onMuteToggle });
   }
   function seqTick(sec: number): void {
     if (seqRoot) sequencer.tick(seqRoot, sec);

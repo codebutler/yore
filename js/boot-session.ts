@@ -537,7 +537,7 @@ function showMobileWarning() {
       const finish = () => {
         if (finished) return;
         finished = true;
-        if (yore.isChecked()) {
+        if (cb.isChecked()) {
           try {
             localStorage.setItem(MOBILE_WARN_KEY, "1");
           } catch {}

@@ -141,7 +141,9 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     // there always launches (matching the old `target === canvas` exception).
     if (
       !host.isWindowed &&
-      e.hits(".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label")
+      e.hits(
+        ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label",
+      )
     ) {
       return;
     }

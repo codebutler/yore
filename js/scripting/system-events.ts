@@ -110,7 +110,7 @@ export function installScriptingBridges() {
   if (installed) return;
   installed = true;
 
-  // window.* — wrap the existing yore.window.* topics with sanitized snapshots
+  // window.* — wrap the existing cb.window.* topics with sanitized snapshots
   unsubs.push(
     busOn(TOPIC_WINDOW_CLOSED, (winEl: unknown) => {
       busEmit("window.closed", snapshotWindow(winEl as WindowElLike));
@@ -123,7 +123,7 @@ export function installScriptingBridges() {
   );
 
   // window.opened — no existing internal topic fires when a window
-  // appears (registerWindow only emits the coarse yore.processes.changed
+  // appears (registerWindow only emits the coarse cb.processes.changed
   // tick). MutationObserver on document.body with subtree catches every
   // window arrival — they mount into #content for normal windows and
   // into a <dialog> for modal/sheet windows; both descend from body. A

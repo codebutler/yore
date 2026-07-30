@@ -7,7 +7,7 @@ const KEY_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 describe("directory-page host helpers", () => {
   test("stripHostPort handles name, v4:port, and [v6]:port", () => {
-    expect(stripHostPort("Alice.Surf.Internal")).toBe("alice.yore.internal");
+    expect(stripHostPort("Alice.Surf.Internal")).toBe("alice.surf.internal");
     expect(stripHostPort("10.0.2.1:80")).toBe("10.0.2.1");
     expect(stripHostPort("[fdcb:0:0:2::1]:80")).toBe("fdcb:0:0:2::1");
   });

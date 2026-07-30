@@ -3,9 +3,9 @@
 //
 // Close vs. minimize are two distinct affordances:
 //   • Close (×) DESTROYS the window — fade out, remove from the DOM, fire
-//     yore.window.closed so the registry sweeps the owning record (unless a
+//     cb.window.closed so the registry sweeps the owning record (unless a
 //     tray icon / active visual keeps the app running). Resource-owning
-//     apps release sockets/audio/shells via the yore.window.before-close
+//     apps release sockets/audio/shells via the cb.window.before-close
 //     signal that fires first. Apps that want close-to-hide instead
 //     (tray-resident Mail/Calendar/…) opt in via mountWindow's onClose.
 //   • Minimize (_) / collapse HIDES the window — FLIP morph into the task
@@ -15,12 +15,12 @@
 // (falling back to the tray icon for tray-only apps like Egg).
 //
 // Bus signals emitted from this module (subscribers receive the yore-window):
-//   yore.window.before-minimize — minimize() about to run (Amp ignores;
+//   cb.window.before-minimize — minimize() about to run (Amp ignores;
 //                               audio keeps playing while minimized).
-//   yore.window.before-close    — close() about to run (Amp subscribes
+//   cb.window.before-close    — close() about to run (Amp subscribes
 //                               to pause audio + viz rAF; Notes/Paint/etc.
 //                               flush unsaved state).
-//   yore.window.closed          — fired after the close animation kicks off;
+//   cb.window.closed          — fired after the close animation kicks off;
 //                               app-registry uses it for the auto-quit
 //                               check on the last-window-of-an-app case.
 

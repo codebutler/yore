@@ -598,7 +598,9 @@ export function progressDialog({
       if (mobile) {
         btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
       }
-      const cancelBtn = new Button(cancelLabel || "Cancel").cls("yore-dialog-btn").dialog({ mobile });
+      const cancelBtn = new Button(cancelLabel || "Cancel")
+        .cls("yore-dialog-btn")
+        .dialog({ mobile });
       cancelBtn.onClick(() => doCancel());
       btnsBox.child(cancelBtn);
 

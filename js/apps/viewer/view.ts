@@ -177,7 +177,12 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   thumbsHostBox.hostEl((el) => {
     thumbsHost = el;
   });
-  const thumbsPane = new Box().grow().minH(0).scrollY().cls("yore-scroll-thin").child(thumbsHostBox);
+  const thumbsPane = new Box()
+    .grow()
+    .minH(0)
+    .scrollY()
+    .cls("yore-scroll-thin")
+    .child(thumbsHostBox);
 
   const outlineTree = new Tree().p(4);
   outlineTree.bindVisible(computed(() => outlineNodes.get().length > 0));

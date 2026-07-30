@@ -778,7 +778,7 @@ export class SyncVfsClient {
 
   /**
    * Blocking spawn: write the argbuf + argc into the SAB, hand off to the
-   * servicer, wait for the exit code. Called from the yore.spawn wasm import in
+   * servicer, wait for the exit code. Called from the cb.spawn wasm import in
    * the sh-worker (M2 #91 option B). Returns the exit code (0..255).
    * @param {Uint8Array} argbufBytes  NUL-separated argv from cb_spawn.c
    * @param {number} argc
@@ -800,7 +800,7 @@ export class SyncVfsClient {
   /**
    * Blocking spawn_pipeline: write the raw pipeline buffer into the SAB, hand
    * off to the servicer, wait for the exit code of the last stage. Called from
-   * the yore.spawn_pipeline wasm import in sh-worker (M2b). Returns exit code.
+   * the cb.spawn_pipeline wasm import in sh-worker (M2b). Returns exit code.
    * @param {Uint8Array} pipelineBuf  raw pipeline buffer from cb_spawn_pipeline.c
    * @param {number} nstages
    * @returns {number} exit code (of last stage)
@@ -819,7 +819,7 @@ export class SyncVfsClient {
 
   /**
    * Blocking spawn_redirect: write the redirect buffer + argc + nredirs into
-   * the SAB, wait for the exit code. Called from the yore.spawn_redirect wasm
+   * the SAB, wait for the exit code. Called from the cb.spawn_redirect wasm
    * import in sh-worker (M3a). Returns exit code.
    * @param {Uint8Array} buf  raw buffer from cb_spawn_redirect in cb_spawn.c
    * @param {number} argc

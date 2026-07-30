@@ -106,7 +106,11 @@ function buildSeams(): CtlSeams {
     openPath: async (p: string) => {
       // Guests typically mount the 9P export at /mnt/yore; accept both that
       // prefix and a bare pc VFS path.
-      const path = p.startsWith("/mnt/yore/") ? p.slice("/mnt/yore".length) : p === "/mnt/yore" ? "/" : p;
+      const path = p.startsWith("/mnt/yore/")
+        ? p.slice("/mnt/yore".length)
+        : p === "/mnt/yore"
+          ? "/"
+          : p;
       const entry = await vfs.stat(path);
       if (entry) await openEntry(entry);
       else notify(`Can't open "${p}" — not found`, { title: "Guest" });

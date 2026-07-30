@@ -1,7 +1,7 @@
 // @ts-nocheck
 // js/ash/sh-worker.js — the worker half for running sh.wasm (ash).
 // Mirrors wasi-worker.js but additionally provides the `cb` import module so
-// ash can call yore.spawn / yore.spawn_pipeline to run external commands via the
+// ash can call cb.spawn / cb.spawn_pipeline to run external commands via the
 // futex OP.SPAWN / OP.SPAWN_PIPELINE bridge (M2 / M2b #91 option B).
 //
 // Protocol (worker → main): same as wasi-worker.js:
@@ -48,8 +48,8 @@ self.onmessage = (e) => {
     ? new BlockingStdout((b) => client.writeStdout(b), tty !== false)
     : undefined;
 
-  // The cb import module. yore.spawn / yore.spawn_pipeline / yore.spawn_redirect /
-  // yore.spawn_capture read their buffers from wasm linear memory (captured via
+  // The cb import module. cb.spawn / cb.spawn_pipeline / cb.spawn_redirect /
+  // cb.spawn_capture read their buffers from wasm linear memory (captured via
   // onInstance after instantiation) and call the matching client method, which
   // parks on Atomics.wait while the main-thread servicer runs the applet(s).
   let wasmMemory = null;
@@ -155,11 +155,11 @@ self.onmessage = (e) => {
       stdoutFd,
       extraImports: { cb: cbImports },
       onInstance: (inst) => {
-        // Capture the wasm Memory export so yore.spawn can dereference argbufPtr.
+        // Capture the wasm Memory export so cb.spawn can dereference argbufPtr.
         wasmMemory = inst.exports.memory;
       },
       onWasi: (w) => {
-        // Capture the WASI object so yore.here_fd can insert heredoc fds.
+        // Capture the WASI object so cb.here_fd can insert heredoc fds.
         wasiObj = w;
       },
       onStdout: (b) => postMessage({ t: "out", b }),

@@ -75,7 +75,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .color(accent(1))
     .cursor("pointer")
     .tooltip("Toggle remaining / elapsed")
-    .onClick(() => yore.onToggleTime());
+    .onClick(() => cb.onToggleTime());
 
   const stateIcon = (state: string, name: string): Widget =>
     new Icon(name)
@@ -138,13 +138,13 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindAttr("data-active", activeAttr(store.muted))
     .child(muteIcon("volume", false))
     .child(muteIcon("volume-x", true))
-    .onClick(() => yore.onToggleMute());
+    .onClick(() => cb.onToggleMute());
 
   const volSlider = new Slider({ min: 0, max: 100 })
     .w(100)
     .tooltip("Volume")
     .bindValue(computed(() => Math.round(store.volume.get() * 100)))
-    .onInput((v) => yore.onVolume(v / 100));
+    .onInput((v) => cb.onVolume(v / 100));
 
   const panelToggle = (id: PanelId, label: string, tip: string): Widget =>
     miniBtn(new ToolButton(label))
@@ -155,7 +155,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
         computed(() => (store.panelOpen[id].get() ? "1" : "0.55")),
       )
       .bindAttr("data-active", activeAttr(store.panelOpen[id]))
-      .onClick(() => yore.onTogglePanel(id));
+      .onClick(() => cb.onTogglePanel(id));
 
   const volRow = new Box()
     .flexRow()
@@ -192,10 +192,10 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const iconBtn = (icon: string, tip: string, onClick: () => void): ToolButton =>
     new ToolButton().child(new Icon(icon)).tooltip(tip).minW(32).onClick(onClick);
 
-  const playBtn = iconBtn("play-solid", "Play", () => yore.onPlay()).bindVisible(
+  const playBtn = iconBtn("play-solid", "Play", () => cb.onPlay()).bindVisible(
     computed(() => !store.playing.get()),
   );
-  const pauseBtn = iconBtn("pause", "Pause", () => yore.onPause()).bindVisible(store.playing);
+  const pauseBtn = iconBtn("pause", "Pause", () => cb.onPause()).bindVisible(store.playing);
 
   const shuffleBtn = new ToolButton()
     .child(new Icon("shuffle"))
@@ -205,7 +205,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       "title",
       computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")),
     )
-    .onClick(() => yore.onToggleShuffle());
+    .onClick(() => cb.onToggleShuffle());
 
   const repeatOne = new Label()
     .text("1")
@@ -221,7 +221,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       "title",
       computed(() => "Repeat: " + store.repeatMode.get()),
     )
-    .onClick(() => yore.onCycleRepeat());
+    .onClick(() => cb.onCycleRepeat());
 
   const catBtn = new ToolButton()
     .child(new Icon("cat-pixel"))
@@ -232,19 +232,19 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       "disabled",
       computed(() => (store.audioMode.get() ? "" : null)),
     )
-    .onClick(() => yore.onToggleCat());
+    .onClick(() => cb.onToggleCat());
 
   const transport = new Box()
     .flexRow()
     .items("center")
     .gap(4)
-    .child(iconBtn("prev", "Previous", () => yore.onPrev()))
+    .child(iconBtn("prev", "Previous", () => cb.onPrev()))
     .child(playBtn)
     .child(pauseBtn)
-    .child(iconBtn("stop", "Stop", () => yore.onStop()))
-    .child(iconBtn("next", "Next", () => yore.onNext()))
+    .child(iconBtn("stop", "Stop", () => cb.onStop()))
+    .child(iconBtn("next", "Next", () => cb.onNext()))
     .child(new Box().w(10))
-    .child(iconBtn("eject", "Open File…", () => yore.onEject()))
+    .child(iconBtn("eject", "Open File…", () => cb.onEject()))
     .child(new Spacer())
     .child(shuffleBtn)
     .child(repeatBtn)

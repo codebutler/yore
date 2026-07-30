@@ -134,9 +134,9 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
       if (v === "away") {
         // Reset the dropdown; the away dialog confirms + sets status itself.
         store.selfStatus.set(store.selfStatus.get());
-        yore.onAwayPicked();
+        cb.onAwayPicked();
       } else {
-        yore.onSetStatus(v);
+        cb.onSetStatus(v);
       }
     });
 
@@ -193,14 +193,14 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     const name = target.screenName || "";
     const isBuddy = store.isBuddy(target.pubkey);
     return [
-      { label: "Send Instant Message", action: () => yore.onOpenIm(target.pubkey) },
-      { label: "Get Info", action: () => yore.onOpenGetInfo(target.pubkey) },
-      { label: "Warn", action: () => yore.onWarn(target.pubkey) },
+      { label: "Send Instant Message", action: () => cb.onOpenIm(target.pubkey) },
+      { label: "Get Info", action: () => cb.onOpenGetInfo(target.pubkey) },
+      { label: "Warn", action: () => cb.onWarn(target.pubkey) },
       isBuddy
-        ? { label: "Remove Contact", action: () => yore.onRemoveBuddy(target.pubkey, name) }
-        : { label: "Add Contact", action: () => yore.onAddBuddy(target.pubkey, name) },
-      { label: "Add to Address Book", action: () => yore.onAddToAddressBook(target.pubkey, name) },
-      { label: "Block", action: () => yore.onBlock(target.pubkey, name) },
+        ? { label: "Remove Contact", action: () => cb.onRemoveBuddy(target.pubkey, name) }
+        : { label: "Add Contact", action: () => cb.onAddBuddy(target.pubkey, name) },
+      { label: "Add to Address Book", action: () => cb.onAddToAddressBook(target.pubkey, name) },
+      { label: "Block", action: () => cb.onBlock(target.pubkey, name) },
     ];
   }
 
@@ -268,7 +268,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
         .bindVisible(computed(() => warn.get() > 0)),
     );
 
-    row.on("dblclick", () => yore.onOpenIm(target.pubkey));
+    row.on("dblclick", () => cb.onOpenIm(target.pubkey));
     row.onRightClick((e) => openContextMenu(e.x, e.y, buddyContextItems(target)));
     row.onClick(() => selected.set(target.pubkey));
     return row;
@@ -293,7 +293,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
           .color(fg(0.5))
           .text(item.count ? "(" + item.count + ")" : ""),
       );
-    row.on("dblclick", () => yore.onOpenRoom(item.slug));
+    row.on("dblclick", () => cb.onOpenRoom(item.slug));
     return row;
   }
 
@@ -414,13 +414,13 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     .child(
       footBtn("message", "Send Instant Message", () => {
         const pk = selected.get();
-        if (pk) yore.onOpenIm(pk);
+        if (pk) cb.onOpenIm(pk);
       }),
     )
-    .child(footBtn("users", "Join a Chat", () => yore.onOpenJoinChat()))
-    .child(footBtn("script", "Scripts", (b) => yore.onScriptsMenu(b)))
-    .child(footBtn("settings-cog", "Preferences", () => yore.onOpenPrefs()))
-    .child(footBtn("logout", "Sign Off", () => yore.onSignOff()));
+    .child(footBtn("users", "Join a Chat", () => cb.onOpenJoinChat()))
+    .child(footBtn("script", "Scripts", (b) => cb.onScriptsMenu(b)))
+    .child(footBtn("settings-cog", "Preferences", () => cb.onOpenPrefs()))
+    .child(footBtn("logout", "Sign Off", () => cb.onSignOff()));
 
   const root = new Window(chrome)
     .fill()

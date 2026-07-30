@@ -90,19 +90,19 @@ export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
     return FILTERS[state.filterIdx];
   }
   function setStatus(msg: string): void {
-    yore.onStatus(msg);
+    cb.onStatus(msg);
   }
   function applyFilterChrome(): void {
     const f = currentFilter();
-    yore.onFilterLabel(f.label);
+    cb.onFilterLabel(f.label);
     outSurface.style("image-rendering", f.pixelated ? "pixelated" : "auto");
   }
   function setNoSignal(msg: string): void {
-    yore.onOverlay(msg);
+    cb.onOverlay(msg);
     setStatus(msg);
   }
   function clearNoSignal(): void {
-    yore.onOverlay(null);
+    cb.onOverlay(null);
   }
 
   // ── Stream lifecycle ──────────────────────────────────────────────────

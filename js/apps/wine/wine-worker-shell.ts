@@ -348,11 +348,11 @@ export function createWineWorkerDriver(
     host.appendChild(canvas);
     view.canvasEl = canvas;
     view.host = host;
-    view.winEl = (yore.getPrimaryWin() as HTMLElement) ?? null;
-    view.setTitle = native ? () => {} : yore.setTitle;
+    view.winEl = (cb.getPrimaryWin() as HTMLElement) ?? null;
+    view.setTitle = native ? () => {} : cb.setTitle;
     transferCanvas(view, canvas);
     view.unwire = wireViewInput(view);
-    yore.onAdopted();
+    cb.onAdopted();
     if (!native) view.setTitle(view.title || exeName);
     // Native: strip pc's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows.
@@ -835,7 +835,7 @@ export function createWineWorkerDriver(
     hideDropdownFloat();
     for (const view of Array.from(views.values())) destroyView(view);
     if (!primaryAssigned) failWithoutWindow("The program stopped responding.");
-    else yore.onStatus(`${exeName} stopped responding and was ended.`);
+    else cb.onStatus(`${exeName} stopped responding and was ended.`);
     settleBootReject(new Error(`${exeName} stopped responding.`));
   }
 
@@ -882,7 +882,7 @@ export function createWineWorkerDriver(
   function failWithoutWindow(reason: string): void {
     if (failed) return;
     failed = true;
-    const w = yore.getPrimaryWin();
+    const w = cb.getPrimaryWin();
     if (w) closeWindow(w as Element);
     void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
   }
@@ -1150,7 +1150,7 @@ export function createWineWorkerDriver(
   function dispatch(m: WorkerToMain): void {
     switch (m.type) {
       case "status":
-        yore.onStatus(m.text);
+        cb.onStatus(m.text);
         break;
       case "compiled":
         cachedWasmModule = m.module;
@@ -1312,7 +1312,7 @@ export function createWineWorkerDriver(
     booted = true;
     exeName = input.name;
     try {
-      yore.onStatus("Starting worker…");
+      cb.onStatus("Starting worker…");
       const apiTable = await ensureApiTable();
       if (tornDown) return;
 

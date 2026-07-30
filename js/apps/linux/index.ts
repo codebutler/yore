@@ -41,7 +41,11 @@ export function create() {
     openApp: (id: string) => openApp(id),
     openPath: async (p: string) => {
       // Inside Linux the file lives at /mnt/yore/…; map it back to the pc VFS path.
-      const path = p.startsWith("/mnt/yore/") ? p.slice("/mnt/yore".length) : p === "/mnt/yore" ? "/" : p;
+      const path = p.startsWith("/mnt/yore/")
+        ? p.slice("/mnt/yore".length)
+        : p === "/mnt/yore"
+          ? "/"
+          : p;
       const entry = await vfs.stat(path);
       if (entry) await openEntry(entry);
       else notify(`Can't open "${p}" — not found`, { title: "Linux" });

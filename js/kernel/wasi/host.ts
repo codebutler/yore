@@ -60,7 +60,7 @@ const ftOf = (type: string) => (type === "dir" ? FT_DIR() : FT_REG());
 
 /** stdin fed from a fixed byte buffer (the process's stdin drained up-front;
  * the worker path will block on the futex instead). Exported for the
- * yore.here_fd heredoc bridge (#182): the sh-worker inserts one of these into
+ * cb.here_fd heredoc bridge (#182): the sh-worker inserts one of these into
  * the live WASI fd table so ash can dup2 a heredoc body onto fd 0. */
 export class BytesStdin extends Fd {
   data: Uint8Array;

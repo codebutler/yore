@@ -29,7 +29,9 @@ const PREFIX = "[linux-net]";
 
 function readFlag(): boolean {
   try {
-    return typeof localStorage !== "undefined" && localStorage.getItem("yore.linux.netDebug") === "1";
+    return (
+      typeof localStorage !== "undefined" && localStorage.getItem("yore.linux.netDebug") === "1"
+    );
   } catch {
     return false;
   }

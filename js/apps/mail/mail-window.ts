@@ -77,9 +77,9 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
   const saveRow = new Box().mT(8).flexRow().items("center").gap(4);
   const cbWidget = new Checkbox();
   const cb = cbWidget.el as HTMLInputElement;
-  yore.id = "mail-compose-paste-save";
+  cb.id = "mail-compose-paste-save";
   const cbLabel = document.createElement("label");
-  cbLabel.htmlFor = yore.id;
+  cbLabel.htmlFor = cb.id;
   cbLabel.textContent = " Save to Address Book as: ";
   const nameInputWidget = new Input({ bare: true });
   nameInputWidget.placeholder("Name");
@@ -101,7 +101,7 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
   const hex = String(input.value || "")
     .trim()
     .toLowerCase();
-  const saveName = yore.checked ? String(nameInput.value || "").trim() : "";
+  const saveName = cb.checked ? String(nameInput.value || "").trim() : "";
   return { hex, saveName };
 }
 

@@ -74,10 +74,12 @@ describe("acquireResourceLock (memory LockManager)", () => {
     expect(a?.held).toBe(true);
 
     let got: Awaited<ReturnType<typeof acquireResourceLock>> | undefined;
-    const pending = acquireResourceLock("yore.test.wait", { locks, ifAvailable: false }).then((l) => {
-      got = l;
-      return l;
-    });
+    const pending = acquireResourceLock("yore.test.wait", { locks, ifAvailable: false }).then(
+      (l) => {
+        got = l;
+        return l;
+      },
+    );
 
     // Still held by `a` — waiter must not have resolved yet.
     await Promise.resolve();

@@ -321,7 +321,7 @@ export function bringToFront(winEl: unknown) {
   // Idempotent class ops: the underlying `set attribute value` step runs
   // unconditionally per the DOM spec, so classList.add/remove on a value
   // that's already in the right state still fires our MutationObserver
-  // and emits yore.windows.changed. Skip the ones that wouldn't change
+  // and emits cb.windows.changed. Skip the ones that wouldn't change
   // anything so repeat-clicks on the same window are silent.
   document.querySelectorAll<WindowEl>(`${WINDOW_SEL}.active`).forEach((w) => {
     if (!groupMembers.includes(w)) w.classList.remove("active");

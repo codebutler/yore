@@ -50,7 +50,10 @@ test("loadWanPrefs migrates the legacy { enabled, url } shape to a provider id",
   expect(loadWanPrefs()).toEqual({ enabled: true, provider: "demo-anura" });
   store.clear();
   // The other known demo maps to the default provider.
-  store.set("yore.vnet.wan", JSON.stringify({ enabled: true, url: "wss://wisp.mercurywork.shop/" }));
+  store.set(
+    "yore.vnet.wan",
+    JSON.stringify({ enabled: true, url: "wss://wisp.mercurywork.shop/" }),
+  );
   expect(loadWanPrefs()).toEqual({ enabled: true, provider: DEFAULT_PROVIDER_ID });
   store.clear();
   // Junk that was never a relay URL also falls back to the default.

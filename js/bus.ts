@@ -19,9 +19,9 @@
 //
 // Topic naming: yore.<service>.<signal-or-property>, kebab-case for
 // multi-word leaves. e.g.
-//   yore.network.state           (property)
-//   yore.vfs.changed             (signal)
-//   yore.window.before-close     (signal)
+//   cb.network.state           (property)
+//   cb.vfs.changed             (signal)
+//   cb.window.before-close     (signal)
 //
 // onAny(fn) + snapshotProperties() + debug() are the introspection
 // surface used by the Internals app's Bus tab and window.cbBus in DevTools.

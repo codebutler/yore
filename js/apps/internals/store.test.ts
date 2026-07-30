@@ -107,8 +107,8 @@ describe("registry key tree", () => {
   test("builds a nested tree from dotted keys", () => {
     const tree = buildRegTree(["yore.foo.bar", "yore.foo.baz", "yore.top", "flat"]);
     expect(tree.leaves).toEqual(["flat"]);
-    expect([...tree.branches.keys()]).toEqual(["cb"]);
-    const cb = tree.branches.get("cb")!;
+    expect([...tree.branches.keys()]).toEqual(["yore"]);
+    const yore = tree.branches.get("yore")!;
     expect(yore.leaves).toEqual(["yore.top"]);
     expect([...yore.branches.keys()]).toEqual(["foo"]);
     const foo = yore.branches.get("foo")!;
@@ -138,12 +138,12 @@ describe("registry key tree", () => {
   });
 
   test("displayLeafLabel strips the branch prefix", () => {
-    expect(displayLeafLabel("yore.foo.bar", "cb|foo")).toBe("bar");
+    expect(displayLeafLabel("yore.foo.bar", "yore|foo")).toBe("bar");
     expect(displayLeafLabel("flat", "")).toBe("flat");
   });
 
   test("ancestorPathIds walks every separator level", () => {
-    expect(ancestorPathIds("yore.foo.bar")).toEqual(["cb", "cb|foo"]);
+    expect(ancestorPathIds("yore.foo.bar")).toEqual(["yore", "yore|foo"]);
     expect(ancestorPathIds("flat")).toEqual([]);
   });
 

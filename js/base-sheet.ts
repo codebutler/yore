@@ -797,6 +797,35 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   mask: url("../img/icons/hackernoon/solid/share-solid.svg") center/contain no-repeat;
 }
 
+/* Folder-sync: file is actively uploading/downloading. Same badge chrome
+   as .cb-shared-glyph; mask uses pixelarticons sync. */
+.cb-syncing-glyph { position: relative; }
+.cb-syncing-glyph::before {
+  content: '';
+  position: absolute;
+  left: var(--cb-glyph-overlay-offset);
+  bottom: var(--cb-glyph-overlay-offset);
+  width: var(--cb-glyph-badge);
+  height: var(--cb-glyph-badge);
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-fg) / 0.7);
+}
+.cb-syncing-glyph::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--cb-glyph-overlay-offset) + 2px);
+  bottom: calc(var(--cb-glyph-overlay-offset) + 2px);
+  width: calc(var(--cb-glyph-badge) - 2px);
+  height: calc(var(--cb-glyph-badge) - 2px);
+  background-color: #284870;
+  -webkit-mask: url("../img/icons/pixelarticons/v1/sync.svg") center/contain no-repeat;
+  mask: url("../img/icons/pixelarticons/v1/sync.svg") center/contain no-repeat;
+  animation: cb-syncing-spin 1.2s linear infinite;
+}
+@keyframes cb-syncing-spin {
+  to { transform: rotate(360deg); }
+}
+
 /* Small bordered toggle button — Winamp's SHUF/REP/EQ/PL aesthetic. Used
    wherever an app needs a compact "on/off" control with a clear active
    state. Pair the base class with --toggle when the button represents
@@ -1005,6 +1034,9 @@ cb-toolbar > button .px-icon { width: 14px; height: 14px; }
   .cb-shared-glyph::after {
     background-color: #a0c8ff;
   }
+  .cb-syncing-glyph::after {
+    background-color: #a0c8ff;
+  }
 }
 
 /* ── Mobile defaults ─────────────────────────────────────────────────
@@ -1112,6 +1144,7 @@ const ICONS_CSS = `
 .px-expand        { --icon: url(../img/icons/pixelarticons/expand.svg); }
 .px-play          { --icon: url(../img/icons/pixelarticons/play.svg); }
 .px-pause         { --icon: url(../img/icons/pixelarticons/v1/pause.svg); }
+.px-sync          { --icon: url(../img/icons/pixelarticons/v1/sync.svg); }
 .px-play-solid    { --icon: url(../img/icons/pc/play-solid.svg); }
 .px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
 .px-stop          { --icon: url(../img/icons/pc/stop.svg); }

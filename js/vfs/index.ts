@@ -1293,6 +1293,7 @@ export async function init() {
   await ensureFolder("/Home/Movies");
   await ensureFolder("/Home/Games", { icon: appFolderIcon("px-gamepad") });
   await ensureFolder("/Home/Shared", { icon: appFolderIcon("px-users") });
+  await ensureFolder("/Home/Sync", { icon: appFolderIcon("px-sync") });
   await ensureFolder("/Home/Trash", { icon: "px-trash" });
   // /Home/Library — system-owned umbrella for app data the user doesn't
   // edit directly (Mail/Calendar/Cards) plus the taskbar's pinned-app

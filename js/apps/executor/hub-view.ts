@@ -40,9 +40,11 @@ import { buildCompatView } from "./compat-view.ts";
 import type { CompatEntry } from "./compat-store.ts";
 import {
   APPLZONE_OPTIONS,
+  BPP_OPTIONS,
   REFRESH_OPTIONS,
   SYSTEM_OPTIONS,
   type ExecutorAppearance,
+  type ExecutorBpp,
   type ExecutorDecorations,
   type ExecutorPrefs,
 } from "./settings.ts";
@@ -113,12 +115,21 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
   const appearanceSelect = new Select([
     { value: "mac", label: "Mac (System 7)" },
     { value: "windows", label: "Windows (blue title bars)" },
+    { value: "platinum", label: "Platinum (Mac OS 8/9)" },
   ])
     .grow()
     .value(prefs.appearance)
     .onChange((v) => {
       prefs.appearance = v as ExecutorAppearance;
       opts.onPrefs({ appearance: prefs.appearance });
+    });
+
+  const bppSelect = new Select(BPP_OPTIONS)
+    .grow()
+    .value(prefs.bpp)
+    .onChange((v) => {
+      prefs.bpp = v as ExecutorBpp;
+      opts.onPrefs({ bpp: prefs.bpp });
     });
 
   const systemSelect = new Select(SYSTEM_OPTIONS)
@@ -171,6 +182,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .padX(10)
     .padY(8)
     .child(new FormRow("Appearance", appearanceSelect, { labelWidth: LABEL_W }))
+    .child(new FormRow("Screen depth", bppSelect, { labelWidth: LABEL_W }))
     .child(new FormRow("System version", systemSelect, { labelWidth: LABEL_W }))
     .child(new FormRow("App memory", applzoneSelect, { labelWidth: LABEL_W }))
     .child(new FormRow("Screen refresh", refreshSelect, { labelWidth: LABEL_W }))

@@ -271,6 +271,14 @@ export function createRootlessCompositor(
     }
   })();
   let dbgTicks = 0;
+  if (rootlessDebug) {
+    // Debug-only escape hatch: let the console/probes read the snapshot
+    // table + window buffers directly (heap views re-fetched per access).
+    (globalThis as unknown as Record<string, unknown>).__executorRootless = {
+      mod,
+      tableByte,
+    };
+  }
 
   // ── input ring (SPSC: we write head, engine reads tail) ────────────────
 

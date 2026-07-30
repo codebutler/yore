@@ -32,11 +32,11 @@ page.on("console", (m) => {
 await page.goto(BASE + "/?user=WineTelnet&mocknet=1");
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 60000 });
 await page.evaluate(() => {
-  localStorage.setItem("cb.wine.decorations", "managed");
-  localStorage.setItem("cb.tips.disabled", "1");
-  localStorage.setItem("cb.vnet.wan", JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }));
-  localStorage.setItem("cb.shellServer.serving", "1");
-  localStorage.setItem("cb.wine.verbose", "1");
+  localStorage.setItem("yore.wine.decorations", "managed");
+  localStorage.setItem("yore.tips.disabled", "1");
+  localStorage.setItem("yore.vnet.wan", JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }));
+  localStorage.setItem("yore.shellServer.serving", "1");
+  localStorage.setItem("yore.wine.verbose", "1");
 });
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 60000 });

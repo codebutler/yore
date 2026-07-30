@@ -23,7 +23,7 @@ export interface TinyEmuConfig {
   net?: boolean;
   /** enable the native virtio-9p pc-VFS device (#658): mount tag "pcvfs",
    *  raw 9P frames bridged straight to pc's shared 9P server — the guest
-   *  mounts /mnt/pc with trans=virtio, no network in the path */
+   *  mounts /mnt/yore with trans=virtio, no network in the path */
   pcVfs9p?: boolean;
 }
 
@@ -32,7 +32,7 @@ export const TINYEMU_PROFILES: Profile[] = [
     id: "tinyemu-linux-riscv64",
     name: "Linux (RISC-V 64)",
     description:
-      "TinyEMU — riscv64 busybox, text console, network + pc files at /mnt/pc. ~100 KB engine, sub-second boot.",
+      "TinyEMU — riscv64 busybox, text console, network + pc files at /mnt/yore. ~100 KB engine, sub-second boot.",
     icon: "px-linux",
     config: {
       ramMB: 256,

@@ -524,7 +524,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   async function refreshNodeUrl(): Promise<void> {
     const zones = listProxyDnsZones();
     const zone =
-      zones.find((z) => z === "surf.internal") ||
+      zones.find((z) => z === "yore.internal") ||
       zones[0] ||
       (vstatus.get().cb6?.bindings ?? []).find((b) => b.dnsZone)?.dnsZone ||
       null;

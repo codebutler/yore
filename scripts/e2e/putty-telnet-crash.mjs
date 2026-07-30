@@ -24,12 +24,12 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
   timeout: 60000,
 });
 await page.evaluate(() => {
-  localStorage.setItem("cb.wine.decorations", "managed");
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
-  localStorage.setItem("cb.tips.disabled", "1");
-  localStorage.setItem("cb.wine.verbose", "1");
-  localStorage.setItem("cb.vnet.wan", JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }));
-  localStorage.setItem("cb.shellServer.serving", "1");
+  localStorage.setItem("yore.wine.decorations", "managed");
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.tips.disabled", "1");
+  localStorage.setItem("yore.wine.verbose", "1");
+  localStorage.setItem("yore.vnet.wan", JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }));
+  localStorage.setItem("yore.shellServer.serving", "1");
 });
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
@@ -75,8 +75,8 @@ await page.evaluate(async () => {
 for (let i = 0; i < 12; i++) {
   await page.waitForTimeout(1000);
   const s = await page.evaluate(async () => {
-    const wins = [...document.querySelectorAll('.tk-window[app="wine"]')].map(
-      (w) => w.querySelector(".cb-title-label")?.textContent,
+    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].map(
+      (w) => w.querySelector(".yore-title-label")?.textContent,
     );
     const { getStatus } = await import("/js/shell-server/index.ts");
     return { wins, sessions: getStatus().sessions.length };

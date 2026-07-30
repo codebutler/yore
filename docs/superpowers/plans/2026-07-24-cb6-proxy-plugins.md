@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Let a stock IPv6 guest (Linux, Machines, …) open key-addressed P2P services — starting with peer Surf sites — as ordinary `http://[v6]/…` / `http://alice-<fullkey>.surf.internal/…` destinations, via a **shared dumb gateway proxy** on vnet whose **protocol behavior is provided by apps** through a new manifest `proxy:` field.
+**Goal:** Let a stock IPv6 guest (Linux, Machines, …) open key-addressed P2P services — starting with peer Surf sites — as ordinary `http://[v6]/…` / `http://alice-<fullkey>.yore.internal/…` destinations, via a **shared dumb gateway proxy** on vnet whose **protocol behavior is provided by apps** through a new manifest `proxy:` field.
 
 **Architecture:** Guests already have dual-stack LAN (`10.0.2.0/24` + ULA `fdcb:0:0:2::/64`) and optional wan0 clearnet. We add a **cb6 sink prefix** (separate from the LAN ULA). Traffic to that prefix is **diverted and TCP-terminated on the host** (same family as wan0’s off-LAN terminator — never forwarded to Wisp). Dest IPv6 decodes to `{ identity, pubkey }`; dest port selects a **plugin** registered from `AppManifest.proxy`. The first plugin is **Server → `js/net-web/proxy.ts`** (HTTP ↔ net-web `webReq`). Companion design: [Surf-over-IPv6 design](../specs/2026-07-24-surf-ipv6-p2p-bridge-design.md).
 
@@ -45,9 +45,9 @@ Each milestone is a complete, reviewable increment with its own tests and commit
 - **Addressing = H2 + DNS** — embed truncated key material under **`fdcb:0000:0009::/48`**; **plus** DNS labels **`{display}-{fullkey}`** → AAAA. On accept, **verify** pubkey against dest v6; mismatch → RST.
 - **Identity namespacing now; unify later** — `cb6-addr` takes an `identity` family (`"net-fs" | "ed25519" | …`). Eric’s identity merge is a separate change.
 - **DNS = name + full key; name ignored** — canonical guest name is
-  `alice-a1b2c3d4e5f6789012345678abcdef01.surf.internal`. Resolver extracts the
-  trailing 32-hex pubkey and ignores the display prefix. Bare `alice.surf.internal`
-  does **not** resolve. Optional `<fullkey>.pk.surf.internal` and raw `[v6]` also work.
+  `alice-a1b2c3d4e5f6789012345678abcdef01.yore.internal`. Resolver extracts the
+  trailing 32-hex pubkey and ignores the display prefix. Bare `alice.yore.internal`
+  does **not** resolve. Optional `<fullkey>.pk.yore.internal` and raw `[v6]` also work.
   DNS does **not** consult the lobby roster.
 - **Discovery = lobby through M7, rendezvous later** — introduce
   `resolvePeer(pubkey) → peerId | null` in net-web (wraps today’s
@@ -204,7 +204,7 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 # M5 — DNS AAAA from plugin zones
 
-**Ships when:** `name-<fullkey>.surf.internal` (and `<fullkey>.pk.surf.internal`) resolve to cb6 AAAA **by parsing the key from the label** — no roster. Bare hostnames NXDOMAIN. (Server’s zone registration lands with M6; M5 ships the resolver machinery + tests against a fake plugin zone.)
+**Ships when:** `name-<fullkey>.yore.internal` (and `<fullkey>.pk.yore.internal`) resolve to cb6 AAAA **by parsing the key from the label** — no roster. Bare hostnames NXDOMAIN. (Server’s zone registration lands with M6; M5 ships the resolver machinery + tests against a fake plugin zone.)
 
 - [x] **M5.1** Helper `js/vnet/proxy/dns.ts` — for bindings with `dns.zone`, parse query name:
   - `{display}-{32hex}.<zone>` → pubkey = 32hex (display ignored),
@@ -221,7 +221,7 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 # M6 — Server / net-web HTTP plugin
 
-**Ships when:** guest HTTP to a peer’s cb6 address or `name-<fullkey>.surf.internal` returns that peer’s Surf page via `webReq`, and net-web has a swappable `resolvePeer` seam.
+**Ships when:** guest HTTP to a peer’s cb6 address or `name-<fullkey>.yore.internal` returns that peer’s Surf page via `webReq`, and net-web has a swappable `resolvePeer` seam.
 
 - [x] **M6.1** `js/net-web/proxy-http.ts` + tests — parse request line/headers/body (Content-Length; reject oversized); write status/headers/body; GET/HEAD/POST; other methods → 405.
 - [x] **M6.2** Add `resolvePeer(pubkey)` in net-web (e.g. `client.ts` or small `peers.ts`) wrapping today’s `findPeerByPubkey` / SELF loopback. All `webReq` targeting goes through it. Document: “rendezvous may replace lobby behind this function later.”
@@ -230,7 +230,7 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
   - optional `listDnsNames` for Settings/share sheets only (`hostname-pubkey` labels),
   - start browse bootstrap if needed **without** opening Server/Surf windows.
 - [x] **M6.4** On accept path: dest v6 → `fromIpv6` / `matches` against the full key used for fetch (from DNS label or embedded hint + verify). Fail → close without fetch. Do **not** require roster membership for the key to be valid.
-- [x] **M6.5** Add `proxy:` to `js/apps/server/manifest.ts` (port 80, `dns.zone: "surf.internal"`, `module: () => import("../../net-web/proxy.ts")`).
+- [x] **M6.5** Add `proxy:` to `js/apps/server/manifest.ts` (port 80, `dns.zone: "yore.internal"`, `module: () => import("../../net-web/proxy.ts")`).
 - [x] **M6.6** Bun tests with mocked `fetchPage` / `resolvePeer` — GET `/` → 200; POST; offline → 504; verify mismatch skips fetch.
 - [x] **M6.7** Commit `feat(server): export net-web cb6 HTTP proxy plugin`
 
@@ -243,8 +243,8 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 **Ships when:** a real guest can curl a peer Surf page over cb6/DNS, Settings shows the bindings, and divert/fetch is debuggable in-session.
 
 - [x] **M7.1** Settings (`settings-network`) — “P2P proxy” (or Host services extension) listing `listProxyBindings()` (app label, ports, zone, identity). Toolkit only. Playwright screenshots before/after; upload via `scripts/screenshot-upload.sh`; labelled Markdown links in the PR body (no `![]()`).
-- [x] **M7.2** Guest demo (PR preview or local dual-peer): Host A serves a Surf page; guest on B (or same host with fixture peer) runs `curl -g "http://[cb6]/"` and `curl http://alice-<fullkey>.surf.internal/`; HTML matches Surf. Document commands + result in the PR. Note sandbox limits if Trystero is blocked.
-- [x] **M7.3** Debug flag `localStorage["cb.vnet.cb6Debug"]="1"` → `[vnet-cb6]` logs for divert → decode → load → fetch; leave in-tree.
+- [x] **M7.2** Guest demo (PR preview or local dual-peer): Host A serves a Surf page; guest on B (or same host with fixture peer) runs `curl -g "http://[cb6]/"` and `curl http://alice-<fullkey>.yore.internal/`; HTML matches Surf. Document commands + result in the PR. Note sandbox limits if Trystero is blocked.
+- [x] **M7.3** Debug flag `localStorage["yore.vnet.cb6Debug"]="1"` → `[vnet-cb6]` logs for divert → decode → load → fetch; leave in-tree.
 - [x] **M7.4** Commit `feat(settings-network): show cb6 proxy bindings` (debug can share or follow).
 
 **Acceptance:** four CI gates; screenshots + e2e notes in PR; M6 product path exercised from a guest.
@@ -258,7 +258,7 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 - [ ] **M8.1 Sharing / net-fs** — `proxy` on `settings-sharing` (or chosen owner), `js/net-fs/proxy.ts`. Must not break gateway-local :564 9P; use a distinct guest-facing binding or explicit demux documented in the PR.
 - [ ] **M8.2 Mail** — `identity: "ed25519"`, ports 25/587, `mail.internal`, after a second-family vector exists in `cb6-addr` tests.
 - [ ] **M8.3 Pubkey rendezvous** — replace lobby behind `resolvePeer(pubkey)` with room-per-key / topic = f(pubkey) (Hyperswarm-style; Trystero `joinRoom`). Lobby/`hello` becomes optional for sidebar only. **No cb6 or DNS changes** if M5/M6 seams were respected.
-- [ ] **M8.4 Optional companions** — SOCKS5 on the gateway; peer port ads in net-web `hello`; TLS / local CA for `*.surf.internal`.
+- [ ] **M8.4 Optional companions** — SOCKS5 on the gateway; peer port ads in net-web `hello`; TLS / local CA for `*.yore.internal`.
 
 ---
 
@@ -284,7 +284,7 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 - HTTPS.
 - Unifying Buzz and net-fs identities.
 - Guest kernel changes.
-- Replacing host Surf’s `surf://` UI addressing.
+- Replacing host Surf’s `yore://` UI addressing.
 
 # Blog post
 

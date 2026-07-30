@@ -21,7 +21,7 @@ interface PageShareEntry {
 }
 
 const collab = createDocCollab<PageShareEntry>({
-  appId: "cb-page",
+  appId: "yore-page",
   scheme: "page",
   createBinding({ ydoc, entry }) {
     const yText = ydoc.getText("html");

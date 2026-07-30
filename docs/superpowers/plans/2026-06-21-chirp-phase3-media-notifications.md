@@ -6,7 +6,7 @@
 
 **Architecture:** Builds on the Phase 1/2 spine (`js/chirp/` service + `js/apps/chirp/` app). Images ride as a signed `media: { hash, mime, w, h }` **reference** on a `post` event; the bytes travel separately over a Trystero binary action (`mreq`/`mresp`), modeled on net-fs/Wire, and are cached in a new IndexedDB blob store. Notifications are **derived** (pure function) from the events already ingested into `knownEvents` (replies/likes/reposts targeting my posts + @mentions of me) — no new event kinds, no new network traffic — with only an unread-watermark persisted. The tray icon is app-owned (registered on `show`, badged on new notifications while hidden, removed in `onQuit`). Blocking is a local `blocks.json` list applied as a filter everywhere plus a refuse-their-pushes check in `net.ingest`.
 
-**Tech Stack:** Vanilla ES modules, no build step. Pure logic (`protocol.js`, `notifications.js`) unit-tested with `bun test`; DOM/network/visual verified with committed Playwright harnesses under `scripts/chirp/` + screenshots. Ed25519 signed events (WebCrypto), IndexedDB (`cb-chirp`), Trystero room `cb-feed`.
+**Tech Stack:** Vanilla ES modules, no build step. Pure logic (`protocol.js`, `notifications.js`) unit-tested with `bun test`; DOM/network/visual verified with committed Playwright harnesses under `scripts/chirp/` + screenshots. Ed25519 signed events (WebCrypto), IndexedDB (`yore-chirp`), Trystero room `yore-feed`.
 
 ## Global Constraints
 
@@ -241,7 +241,7 @@ Expected: PASS.
 - [ ] **Step 5: Add the media blob store to `js/chirp/store.js`.** Bump the version and store list, and append the accessors. Change the header constants:
 
 ```js
-const DB_NAME = "cb-chirp";
+const DB_NAME = "yore-chirp";
 const DB_VERSION = 2;
 const STORES = ["mine", "seen", "media"];
 ```
@@ -631,7 +631,7 @@ In `renderPost`, in the **non-repost** branch (right after `el.append(head, text
 
 - [ ] **Step 6: Write the Playwright verify harness** — `scripts/chirp/verify-media-ui.mjs`. It should:
   1. Boot `?user=Picposter&mocknet=1`, fail on `pageerror`/`#bsod`.
-  2. Open Chirp via the registry: `await import('/js/app-registry.js')` → `openApp('chirp')`; wait for `cb-window[app="chirp"]`.
+  2. Open Chirp via the registry: `await import('/js/app-registry.js')` → `openApp('chirp')`; wait for `yore-window[app="chirp"]`.
   3. Stage an image: set the file input by creating a `File` from a canvas blob via `page.evaluate` + `DataTransfer`, OR call the composer path directly — simplest is to drive `prepareImage`+`putMedia`+`netPost` in `page.evaluate` and assert the rendered post contains a `.chirp-post-media` img whose `naturalWidth > 0` after load.
   4. Screenshot the window to `.screenshots/<branch>/chirp-media.png`.
   5. Print `MEDIA UI OK`, exit 0.
@@ -652,7 +652,7 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("chirp");
 });
-await page.waitForSelector('cb-window[app="chirp"]', { timeout: 5000 });
+await page.waitForSelector('yore-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(500);
 
 const ok = await page.evaluate(async () => {
@@ -671,14 +671,14 @@ const ok = await page.evaluate(async () => {
 });
 if (!ok) throw new Error("post-with-media failed");
 
-await page.waitForSelector('cb-window[app="chirp"] .chirp-post-media', { timeout: 5000 });
+await page.waitForSelector('yore-window[app="chirp"] .chirp-post-media', { timeout: 5000 });
 await page.waitForFunction(() => {
-  const img = document.querySelector('cb-window[app="chirp"]')?.$root?.querySelector?.(".chirp-post-media")
-    || document.querySelector('cb-window[app="chirp"] .chirp-post-media');
+  const img = document.querySelector('yore-window[app="chirp"]')?.$root?.querySelector?.(".chirp-post-media")
+    || document.querySelector('yore-window[app="chirp"] .chirp-post-media');
   return img && img.complete && img.naturalWidth > 0;
 }, { timeout: 5000 });
 
-await page.locator('cb-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-media.png" });
+await page.locator('yore-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-media.png" });
 console.log("MEDIA UI OK");
 if (errors.length) throw new Error("pageerrors: " + errors.join("; "));
 await browser.close();
@@ -815,7 +815,7 @@ export function unreadCount(notifications, lastReadTs) {
 - [ ] **Step 4: Add the watermark store to `js/chirp/store.js`.** Bump version + store list:
 
 ```js
-const DB_NAME = "cb-chirp";
+const DB_NAME = "yore-chirp";
 const DB_VERSION = 3;
 const STORES = ["mine", "seen", "media", "meta"];
 ```
@@ -864,9 +864,9 @@ git commit -m "feat(chirp): notification derivation + unread watermark store"
 - [ ] **Step 1: Add the Notifications tab + view to `template.html`.** Add a tab between Following and Profile:
 
 ```html
-      <cb-tab value="following">Following</cb-tab>
-      <cb-tab value="notifications">Notifications</cb-tab>
-      <cb-tab value="profile">Profile</cb-tab>
+      <yore-tab value="following">Following</yore-tab>
+      <yore-tab value="notifications">Notifications</yore-tab>
+      <yore-tab value="profile">Profile</yore-tab>
 ```
 
 Add the view (after the `following` view block, before `profile`):
@@ -874,7 +874,7 @@ Add the view (after the `following` view block, before `profile`):
 ```html
     <div class="chirp-view" data-view="notifications" hidden>
       <div class="chirp-feed" data-feed="notifications"></div>
-      <cb-empty data-overlay hidden>No notifications yet.</cb-empty>
+      <yore-empty data-overlay hidden>No notifications yet.</yore-empty>
     </div>
 ```
 
@@ -967,7 +967,7 @@ Add the notification glyph + line helpers and the render function inside `create
     const notifs = myNotifications();
     feed.textContent = "";
     for (const n of notifs) feed.append(renderNotif(n));
-    const empty = root.querySelector('.chirp-view[data-view="notifications"] cb-empty');
+    const empty = root.querySelector('.chirp-view[data-view="notifications"] yore-empty');
     if (empty) empty.hidden = notifs.length > 0;
   }
 
@@ -1051,7 +1051,7 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("chirp");
 });
-await page.waitForSelector('cb-window[app="chirp"]', { timeout: 5000 });
+await page.waitForSelector('yore-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(400);
 
 // Post one of MY posts, then craft a foreign reply + like targeting it and
@@ -1092,14 +1092,14 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("chirp");
 });
-await page.waitForSelector('cb-window[app="chirp"]', { timeout: 5000 });
+await page.waitForSelector('yore-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(500);
-await page.locator('cb-window[app="chirp"] cb-tab[value="notifications"]').click();
-await page.waitForSelector('cb-window[app="chirp"] .chirp-notif', { timeout: 5000 });
-const rows = await page.locator('cb-window[app="chirp"] .chirp-notif').count();
+await page.locator('yore-window[app="chirp"] yore-tab[value="notifications"]').click();
+await page.waitForSelector('yore-window[app="chirp"] .chirp-notif', { timeout: 5000 });
+const rows = await page.locator('yore-window[app="chirp"] .chirp-notif').count();
 if (rows < 2) throw new Error("expected >=2 notification rows, got " + rows);
 
-await page.locator('cb-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-notifications.png" });
+await page.locator('yore-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-notifications.png" });
 console.log("NOTIFICATIONS OK", rows);
 if (errors.length) throw new Error("pageerrors: " + errors.join("; "));
 await browser.close();
@@ -1170,7 +1170,7 @@ import * as tray from "../../taskbar/tray.js";
 
   async function openFromTray() {
     await instance.show();
-    const tabs = root && root.querySelector("cb-tabs.chirp-tabs");
+    const tabs = root && root.querySelector("yore-tabs.chirp-tabs");
     if (tabs) tabs.value = "notifications";
     if (root) {
       for (const v of root.querySelectorAll(".chirp-view")) {
@@ -1254,7 +1254,7 @@ import * as tray from "../../taskbar/tray.js";
 (The key change vs. Phase 2: `tray.remove(TRAY_ID)` is **first** in `onQuit`, and the object is named so `openFromTray` can re-`show()`.)
 
 - [ ] **Step 5: Write the Playwright verify harness** — `scripts/chirp/verify-tray.mjs`:
-  1. Boot `?user=Traytest&mocknet=1`, fail on `pageerror`/`#bsod`, open Chirp → assert a `cb-tray-icon[data-id="chirp"]` exists in the taskbar.
+  1. Boot `?user=Traytest&mocknet=1`, fail on `pageerror`/`#bsod`, open Chirp → assert a `yore-tray-icon[data-id="chirp"]` exists in the taskbar.
   2. Hide the window (`reg.loadAppModule('chirp')` → `.hide()` or click the titlebar collapse); in `page.evaluate` craft + persist an inbound like targeting my post and call the app's unread recompute path (simplest: re-open is heavy — instead assert the tray badge toggling API directly by importing tray.js and calling `tray.update('chirp', {attention:true})`, then assert the icon gets the `attention` attribute). The contract to verify: **the icon exists, carries `px-bird`, and shows `attention` when set; clicking it removes attention.**
   3. Click the tray icon; assert the Chirp window is shown on the Notifications tab and the `attention` attribute is gone.
   4. Quit via `reg.quitApp('chirp')`; assert the tray icon is removed.
@@ -1277,7 +1277,7 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("chirp");
 });
-await page.waitForSelector('cb-tray-icon[data-id="chirp"]', { timeout: 5000 });
+await page.waitForSelector('yore-tray-icon[data-id="chirp"]', { timeout: 5000 });
 
 // Badge it (simulating an inbound notification while hidden), screenshot.
 await page.evaluate(async () => {
@@ -1287,20 +1287,20 @@ await page.evaluate(async () => {
   const tray = await import("/js/taskbar/tray.js");
   tray.update("chirp", { attention: true });
 });
-await page.waitForSelector('cb-tray-icon[data-id="chirp"][attention]', { timeout: 3000 });
-await page.locator("cb-tray").screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-tray.png" });
+await page.waitForSelector('yore-tray-icon[data-id="chirp"][attention]', { timeout: 3000 });
+await page.locator("yore-tray").screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-tray.png" });
 
 // Click the tray icon → window shows on Notifications, attention cleared.
-await page.locator('cb-tray-icon[data-id="chirp"]').click();
-await page.waitForSelector('cb-window[app="chirp"]', { timeout: 5000 });
+await page.locator('yore-tray-icon[data-id="chirp"]').click();
+await page.waitForSelector('yore-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(300);
 const onNotifTab = await page.evaluate(() => {
-  const w = document.querySelector('cb-window[app="chirp"]');
+  const w = document.querySelector('yore-window[app="chirp"]');
   const v = w?.$root?.querySelector('.chirp-view[data-view="notifications"]');
   return v && !v.hidden;
 });
 if (!onNotifTab) throw new Error("tray click did not open Notifications tab");
-if (await page.$('cb-tray-icon[data-id="chirp"][attention]')) throw new Error("attention not cleared after view");
+if (await page.$('yore-tray-icon[data-id="chirp"][attention]')) throw new Error("attention not cleared after view");
 
 // Quit removes the icon.
 await page.evaluate(async () => {
@@ -1308,7 +1308,7 @@ await page.evaluate(async () => {
   reg.quitApp("chirp");
 });
 await page.waitForTimeout(400);
-if (await page.$('cb-tray-icon[data-id="chirp"]')) throw new Error("tray icon survived quit");
+if (await page.$('yore-tray-icon[data-id="chirp"]')) throw new Error("tray icon survived quit");
 console.log("TRAY OK");
 if (errors.length) throw new Error("pageerrors: " + errors.join("; "));
 await browser.close();
@@ -1355,7 +1355,7 @@ git commit -m "feat(chirp): app-owned tray icon with unread badge"
 
 ```js
 export const BLOCKS_PATH = "/Home/Library/Chirp/blocks.json";
-export const TOPIC_BLOCKS_CHANGED = "cb.chirp.blocks-changed";
+export const TOPIC_BLOCKS_CHANGED = "yore.chirp.blocks-changed";
 
 export async function getBlocks() {
   try {
@@ -1566,7 +1566,7 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("chirp");
 });
-await page.waitForSelector('cb-window[app="chirp"]', { timeout: 5000 });
+await page.waitForSelector('yore-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(400);
 
 // Craft + persist a foreign post, re-open so it hydrates into the firehose.
@@ -1583,8 +1583,8 @@ const them = await page.evaluate(async () => {
 await page.evaluate(async () => { (await import("/js/app-registry.js")).killApp("chirp"); });
 await page.waitForTimeout(250);
 await page.evaluate(async () => { await (await import("/js/app-registry.js")).openApp("chirp"); });
-await page.waitForSelector('cb-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post', { timeout: 5000 });
-const before = await page.locator('cb-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
+await page.waitForSelector('yore-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post', { timeout: 5000 });
+const before = await page.locator('yore-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
 if (before < 1) throw new Error("foreign post not in firehose before block");
 
 // Block them; the firehose should drop their post.
@@ -1593,17 +1593,17 @@ await page.evaluate(async (pk) => {
   await lists.block(pk, "Blockee");
 }, them);
 await page.waitForTimeout(500);
-const after = await page.locator('cb-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
+const after = await page.locator('yore-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
 if (after >= before) throw new Error(`block did not hide post (before=${before} after=${after})`);
 const stillBlocked = await page.evaluate(async (pk) => (await import("/js/chirp/lists.js")).isBlocked(pk), them);
 if (!stillBlocked) throw new Error("isBlocked false after block");
 
-await page.locator('cb-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-blocking.png" });
+await page.locator('yore-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-blocking.png" });
 
 // Unblock → posts reappear.
 await page.evaluate(async (pk) => { await (await import("/js/chirp/lists.js")).unblock(pk); }, them);
 await page.waitForTimeout(500);
-const restored = await page.locator('cb-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
+const restored = await page.locator('yore-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
 if (restored < before) throw new Error(`unblock did not restore (before=${before} restored=${restored})`);
 console.log("BLOCKING OK", JSON.stringify({ before, after, restored }));
 if (errors.length) throw new Error("pageerrors: " + errors.join("; "));

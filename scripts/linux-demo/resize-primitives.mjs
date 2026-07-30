@@ -1,6 +1,6 @@
 // resize-primitives.mjs — verify the DOM side of guest-initiated (CSD) resize WITHOUT
 // a guest. The pure geometry is bun-tested (js/linux/wl-resize.test.js); this proves
-// that applying computeResizeGeometry's output to a real .wl-csd cb-window (the exact
+// that applying computeResizeGeometry's output to a real .wl-csd yore-window (the exact
 // style writes surfaceResizeRequested's pointermove does) resizes/repositions it as
 // computed — in particular that left/top-edge drags keep the FAR edge anchored.
 import { chromium } from "playwright";
@@ -29,11 +29,11 @@ const page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message.split("\n")[0]));
 await page.addInitScript(() => {
   try {
-    localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+    localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("cb-taskbar", { timeout: 20000 });
+await page.waitForSelector("yore-taskbar", { timeout: 20000 });
 console.log("[resize] desktop up");
 
 const r = await page.evaluate(async () => {
@@ -127,7 +127,7 @@ const pass = rightOk && bottomOk && topleftOk;
 console.log(
   "[resize] RESULT: " +
     (pass
-      ? "ALL PASS — cb-window honors computeResizeGeometry (incl. left/top-edge anchoring)"
+      ? "ALL PASS — yore-window honors computeResizeGeometry (incl. left/top-edge anchoring)"
       : "PARTIAL — see above"),
 );
 await browser.close();

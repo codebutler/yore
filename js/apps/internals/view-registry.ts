@@ -47,7 +47,7 @@ export function buildRegistryTab(): Box {
     }
   }
 
-  // cb-tree.mon-reg-tree — 220px rail with an accent gutter (now a resizable
+  // yore-tree.mon-reg-tree — 220px rail with an accent gutter (now a resizable
   // ListDetail pane A instead of a fixed-width Box — `defaultPx: 220` keeps
   // the classic width on a fresh/unpersisted profile; the tree's own flex
   // basis is superseded by ListDetail's wrapper, so no `.flexNone().w(220)`
@@ -208,7 +208,7 @@ export function buildRegistryTab(): Box {
         .spellcheck(false);
       queueMicrotask(() => void ta.focus());
       const actions = new Box()
-        .cls("cb-actions")
+        .cls("yore-actions")
         .child(
           monBtn("Save").onClick(async () => {
             try {
@@ -239,10 +239,10 @@ export function buildRegistryTab(): Box {
         .grow()
         .minH(60)
         .color(fg(0.9))
-        .cls("cb-selectable")
+        .cls("yore-selectable")
         .text(registryValuePreview(raw)),
     );
-    wrap.child(new Box().cls("cb-actions").child(monBtn("Edit").onClick(() => editing.set(true))));
+    wrap.child(new Box().cls("yore-actions").child(monBtn("Edit").onClick(() => editing.set(true))));
     return wrap;
   }
 

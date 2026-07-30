@@ -1,5 +1,5 @@
 // wine-worker.mjs — system e2e for issue #594: the wine-assembly guest runs
-// in a dedicated Web Worker, draws into transferred cb-window canvases, and a
+// in a dedicated Web Worker, draws into transferred yore-window canvases, and a
 // main-thread watchdog catches freezes.
 //
 // Drives a real browser against a running dev server:
@@ -49,7 +49,7 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 });
 
 // Decoration mode under test, then reload so the app picks it up fresh.
-await page.evaluate((mode) => localStorage.setItem("cb.wine.decorations", mode), MODE);
+await page.evaluate((mode) => localStorage.setItem("yore.wine.decorations", mode), MODE);
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
   timeout: 30000,
@@ -87,7 +87,7 @@ await page.evaluate(async (name) => {
 // Adoption appends the view canvas; wait until it has a non-trivial CSS size.
 await page.waitForFunction(
   () => {
-    const win = document.querySelector('.tk-window[app="wine"]');
+    const win = document.querySelector('.yore-window[app="wine"]');
     const cv = win?.$root?.querySelector("canvas");
     if (!cv) return false;
     const r = cv.getBoundingClientRect();
@@ -111,7 +111,7 @@ console.log("[e2e] guest window painted; runtime confined to the worker ✓");
 
 // ── Exercise input: click inside the client area + type ────────────────────
 const cvBox = await page.evaluate(() => {
-  const win = document.querySelector('.tk-window[app="wine"]');
+  const win = document.querySelector('.yore-window[app="wine"]');
   const cv = win.$root.querySelector("canvas");
   const r = cv.getBoundingClientRect();
   return { x: r.left, y: r.top, w: r.width, h: r.height };
@@ -153,11 +153,11 @@ if (mainThreadLatency > 1000) fail(`main thread janked during guest freeze (${ma
 console.log(`[e2e] main thread responsive during freeze (${mainThreadLatency}ms) ✓`);
 
 // Watchdog dialog appears (heartbeats stop → ~4s timeout + 1s poll). The
-// dialog is a cb-window: its body + buttons live in the window's shadow root
+// dialog is a yore-window: its body + buttons live in the window's shadow root
 // ($root), only the titlebar is light-DOM — so pierce $root for the text.
 await page.waitForFunction(
   () => {
-    const dlg = document.querySelector(".cb-dialog");
+    const dlg = document.querySelector(".yore-dialog");
     const root = dlg?.$root;
     return !!root && /not responding/i.test(root.textContent || "");
   },
@@ -169,13 +169,13 @@ console.log("[e2e] not-responding dialog shown ✓");
 
 // End the program (the button is inside the dialog's shadow root).
 await page.evaluate(() => {
-  const dlg = document.querySelector(".cb-dialog");
+  const dlg = document.querySelector(".yore-dialog");
   const btns = [...dlg.$root.querySelectorAll("button")];
   const end = btns.find((b) => /end/i.test(b.textContent || ""));
   end.click();
 });
 await page.waitForFunction(
-  () => document.querySelectorAll('.tk-window[app="wine"] canvas').length === 0,
+  () => document.querySelectorAll('.yore-window[app="wine"] canvas').length === 0,
   null,
   { timeout: 10000, polling: 250 },
 ).catch(() => {});

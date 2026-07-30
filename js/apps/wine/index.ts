@@ -253,7 +253,7 @@ export function create() {
     // winepc.drv paints the full HWND (incl. Win98 NC). Match Assembly: default
     // native/CSD so guest chrome IS the frame. Forcing managed here while the
     // rootless host used wineDecorations() (native) produced double titlebars
-    // + black gutters. User can still pick managed via cb.wine.decorations.
+    // + black gutters. User can still pick managed via yore.wine.decorations.
     const mode = wineDecorations();
     const native = mode === "native";
     const label = packagedBoxed ? boxedPkg!.label : name;

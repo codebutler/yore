@@ -35,7 +35,7 @@
         {
           "path": "js/app-mount.ts",
           "title": "app-mount",
-          "blurb": "mountWindow(manifest) — creates a <cb-window> from JS and inserts it into the desktop.",
+          "blurb": "mountWindow(manifest) — creates a <yore-window> from JS and inserts it into the desktop.",
           "exports": [
             "getInstanceWindow",
             "getSingletonWindow",
@@ -374,7 +374,7 @@
         {
           "path": "js/gui-app.ts",
           "title": "gui-app",
-          "blurb": "mount an sdk/gui toolkit view inside a pc cb-window.",
+          "blurb": "mount an sdk/gui toolkit view inside a pc yore-window.",
           "exports": [
             "windowChrome",
             "toolkitApp",
@@ -593,7 +593,7 @@
         {
           "path": "js/properties-window.ts",
           "title": "properties-window",
-          "blurb": "Properties window — small cb-window showing a label/value table of an entry's metadata.",
+          "blurb": "Properties window — small yore-window showing a label/value table of an entry's metadata.",
           "exports": ["showProperties"]
         },
         {
@@ -788,7 +788,7 @@
         {
           "path": "js/window-frame.ts",
           "title": "window-frame",
-          "blurb": "Window frame geometry — the positioned box a `.tk-window` occupies on the desktop.",
+          "blurb": "Window frame geometry — the positioned box a `.yore-window` occupies on the desktop.",
           "exports": [
             "WIN_HOST_CLASS",
             "frameOf",
@@ -827,9 +827,9 @@
       "label": "UI components",
       "modules": [
         {
-          "path": "js/components/cb-select.ts",
-          "title": "cb-select",
-          "blurb": "createSelect — factory for a <cb-select>-shaped select-dropdown control.",
+          "path": "js/components/yore-select.ts",
+          "title": "yore-select",
+          "blurb": "createSelect — factory for a <yore-select>-shaped select-dropdown control.",
           "exports": ["createSelect"]
         },
         {
@@ -1029,7 +1029,7 @@
         {
           "path": "js/taskbar/elements.ts",
           "title": "elements",
-          "blurb": "Plain-element factories for the taskbar's \"elements\" — these used to be custom elements (<cb-task-button>, <cb-tray-i…",
+          "blurb": "Plain-element factories for the taskbar's \"elements\" — these used to be custom elements (<yore-task-button>, <yore-tray-i…",
           "exports": [
             "createTray",
             "createStartButton",
@@ -3355,7 +3355,7 @@
         {
           "path": "js/shell-server/lobby.ts",
           "title": "lobby",
-          "blurb": "Shell-server P2P lobby — join `cb-shell`, announce serving presence, keep a roster of peers offering a shell.",
+          "blurb": "Shell-server P2P lobby — join `yore-shell`, announce serving presence, keep a roster of peers offering a shell.",
           "exports": [
             "TOPIC_ROSTER_CHANGED",
             "getRoster",

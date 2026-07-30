@@ -1,7 +1,7 @@
 // Surf — browser for the in-world web (sdk/gui toolkit). Lifecycle-only:
 // the UI lives in view.ts. Multi-instance: every Start-menu launch /
 // openFile / surf: link opens a fresh window with its own history + sidebar
-// (toolkitApp without `singleton` mounts a new cb-window per show()).
+// (toolkitApp without `singleton` mounts a new yore-window per show()).
 // Scripting verbs act on the frontmost window via `active()`.
 
 import { toolkitApp } from "../../gui-app.ts";
@@ -33,7 +33,7 @@ export function create() {
     await openWindow(url);
   }
 
-  // surf:// scheme entry point (js/url-schemes.js). Opens a fresh window
+  // yore:// scheme entry point (js/url-schemes.js). Opens a fresh window
   // pointed at the link's target.
   async function openUrl(url: unknown): Promise<void> {
     const raw = typeof url === "string" ? url : (url as { href?: string } | null)?.href || "";

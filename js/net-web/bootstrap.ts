@@ -1,5 +1,5 @@
 // Net-web bootstrap. Called once at desktop init; wires the lobby to the
-// network state machine. Joins the cb-netweb room whenever the network is
+// network state machine. Joins the yore-netweb room whenever the network is
 // online — so you discover peers' sites and serve your own /Home/Site — and
 // tears down when the network goes away.
 //

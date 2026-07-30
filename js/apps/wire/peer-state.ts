@@ -1,4 +1,4 @@
-// Live roster of Wire peers in the cb-wire room. Indexed two ways:
+// Live roster of Wire peers in the yore-wire room. Indexed two ways:
 // peerId (Trystero's transient connection id) and pubkey (identity).
 // Both keys are needed: incoming actions arrive tagged with peerId,
 // but the user-facing UI references long-lived pubkeys (hot list,

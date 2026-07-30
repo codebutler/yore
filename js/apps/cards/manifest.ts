@@ -34,7 +34,7 @@ export const manifest = {
     changed: {
       description: "The address book was saved (card added, edited, or deleted).",
       payload: {},
-      topic: "cb.address-book.changed",
+      topic: "yore.address-book.changed",
     },
   },
 };

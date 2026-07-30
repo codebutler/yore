@@ -169,11 +169,11 @@ function looksLikeDesktop(st) {
 
 await page.goto(`${BASE}/?user=E2E&mocknet=1`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
-  localStorage["cb.machines.mouseDebug"] = "1";
-  localStorage["cb.boot.mobileWarningDismissed"] = "1";
+  localStorage["yore.machines.mouseDebug"] = "1";
+  localStorage["yore.boot.mobileWarningDismissed"] = "1";
   // Decline uplink consent up front — XP NTP (time.windows.com) otherwise pops
   // "Connect to the Internet" mid-Run and steals Enter / clicks from the guest.
-  localStorage["cb.vnet.uplinkOffered"] = "1";
+  localStorage["yore.vnet.uplinkOffered"] = "1";
   await navigator.storage?.persist?.().catch(() => {});
   await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
     type: "module",
@@ -184,13 +184,13 @@ await page.evaluate(async () => {
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 30_000 });
 await page.evaluate(() => {
-  localStorage["cb.machines.mouseDebug"] = "1";
-  localStorage["cb.boot.mobileWarningDismissed"] = "1";
-  localStorage["cb.vnet.uplinkOffered"] = "1";
+  localStorage["yore.machines.mouseDebug"] = "1";
+  localStorage["yore.boot.mobileWarningDismissed"] = "1";
+  localStorage["yore.vnet.uplinkOffered"] = "1";
 });
 await page.waitForTimeout(1200);
 await page.evaluate(() => {
-  for (const w of document.querySelectorAll('.tk-window[app="tips"], .tk-window[app="stickies"]'))
+  for (const w of document.querySelectorAll('.yore-window[app="tips"], .yore-window[app="stickies"]'))
     w.remove();
 });
 
@@ -262,12 +262,12 @@ log("vm", created);
 await page.waitForTimeout(600);
 await shot("01-manager");
 
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E XP Tools").first().click({ timeout: 15_000 });
 await manager.getByText("Start", { exact: true }).click({ timeout: 15_000 });
 
 {
-  const canvas = page.locator('.tk-window[app="machines"] canvas');
+  const canvas = page.locator('.yore-window[app="machines"] canvas');
   const deadline = Date.now() + 12 * 60_000;
   while (Date.now() < deadline) {
     if (await canvas.count()) break;
@@ -277,7 +277,7 @@ await manager.getByText("Start", { exact: true }).click({ timeout: 15_000 });
   if (!(await canvas.count())) throw new Error("no canvas");
 }
 await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
+  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
     w.$root?.querySelector("canvas"),
   );
   window.__vmWin = vm;
@@ -321,7 +321,7 @@ let resetBtnXY = null;
 let vmBox = null;
 {
   const info = await page.evaluate(() => {
-    const w = [...document.querySelectorAll('.tk-window[app="machines"]')].find((el) =>
+    const w = [...document.querySelectorAll('.yore-window[app="machines"]')].find((el) =>
       el.$root?.querySelector("canvas"),
     );
     const root = w?.$root;
@@ -409,7 +409,7 @@ async function guestKeysActive() {
  */
 async function ensureGuestKeys() {
   if (await guestKeysActive()) return;
-  const canvas = page.locator('.tk-window[app="machines"] canvas').first();
+  const canvas = page.locator('.yore-window[app="machines"] canvas').first();
   const box = await canvas.boundingBox();
   // Empty desktop region (icons top-left; taskbar bottom). First click only
   // requestPointerLock (no guest button); subsequent keys flow.
@@ -701,7 +701,7 @@ page.on("console", (m) => {
 await dismissHostModals();
 // Refresh vm box (window may have moved).
 vmBox = await page.evaluate(() => {
-  const w = [...document.querySelectorAll('.tk-window[app="machines"]')].find((el) =>
+  const w = [...document.querySelectorAll('.yore-window[app="machines"]')].find((el) =>
     el.$root?.querySelector("canvas"),
   );
   if (!w) return null;

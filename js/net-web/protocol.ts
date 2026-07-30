@@ -1,5 +1,5 @@
 // Wire protocol for the net-web subsystem — the in-world web. Three
-// Trystero actions on the `cb-netweb` room:
+// Trystero actions on the `yore-netweb` room:
 //
 //   hello   — broadcast presence { hostname, pubkey }.
 //             Receivers build the server roster Surf shows in its sidebar;
@@ -13,8 +13,8 @@
 //
 // Action names have to fit Trystero's 12-byte limit.
 
-export const ROOM = "cb-netweb";
-export const APP_ID = "cb-netweb";
+export const ROOM = "yore-netweb";
+export const APP_ID = "yore-netweb";
 
 export const ACT_HELLO = "hello";
 export const ACT_REQ = "webReq";

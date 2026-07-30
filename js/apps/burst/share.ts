@@ -11,7 +11,7 @@ import { joinSession } from "../../collab/y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite.ts";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
 
-const APP_ID = "cb-burst";
+const APP_ID = "yore-burst";
 
 // The status payload `beginSession`'s onStatusChange hook forwards to
 // `hooks.onStatus` — y-session.ts's fuller status shape narrowed to just the

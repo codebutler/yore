@@ -4,7 +4,7 @@
 //     titlebar/border are the frame, in a chromeless pc window. The frame
 //     widgets add NO border/background/padding (`bare: true`) so nothing
 //     frames the guest, and the canvas fills edge-to-edge (the wl-csd class
-//     strips the cb-window's own chrome — see wine-worker-shell.ts).
+//     strips the yore-window's own chrome — see wine-worker-shell.ts).
 //   managed — the pc window IS the program's frame.
 //
 // The primary window stays HIDDEN while the interpreter compiles + the program

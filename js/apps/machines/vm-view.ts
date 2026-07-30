@@ -6,10 +6,10 @@
 // hand to `backend.boot(host, profile, savedState)`, same escape-hatch
 // pattern as Filer's folder-view adoption.
 //
-// The toolbar buttons are ICON-ONLY, direct children of `<cb-toolbar>` with no
+// The toolbar buttons are ICON-ONLY, direct children of `<yore-toolbar>` with no
 // app-specific class (the classic `.vm-toolbar` rule carries no declarations
-// beyond the adopted cb-toolbar/base.css chrome) — so `Button`'s defaults plus
-// the adopted `cb-toolbar > button` sheet already reproduce the classic face;
+// beyond the adopted yore-toolbar/base.css chrome) — so `Button`'s defaults plus
+// the adopted `yore-toolbar > button` sheet already reproduce the classic face;
 // only `minW(0)`/`padX(10)`/the hover-active tint need restating (see the
 // manager view.ts comment for the same base-sheet derivation).
 //
@@ -373,7 +373,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     return row;
   }).flexNone();
 
-  const statusLabel = new Label().cls("cb-selectable").bindText(statusText);
+  const statusLabel = new Label().cls("yore-selectable").bindText(statusText);
   const status = new StatusBar().child(statusLabel).child(new Spacer()).child(deviceCluster);
 
   const root = new Window(chrome).fill().minH(0);

@@ -6,7 +6,7 @@ import { storage } from "../../app-state.ts";
 import { VOICES } from "./drums.ts";
 
 export const STEP_COUNT = 16;
-export const STORAGE_KEY = "cb-groove-state";
+export const STORAGE_KEY = "yore-groove-state";
 
 export interface GrooveState {
   pattern: boolean[][];

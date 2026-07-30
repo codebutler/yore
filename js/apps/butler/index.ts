@@ -70,7 +70,7 @@ export function create() {
   let viewHandle: (ButlerViewHandle & { dispose?: () => void }) | null = null;
   let abort: AbortController | null = null;
 
-  // Opaque cb-window handle (see gui-app.ts's mountToolkitWindow) — passed
+  // Opaque yore-window handle (see gui-app.ts's mountToolkitWindow) — passed
   // straight through to showWindowGroup/hideWindowGroup, never touched
   // directly, so it's genuinely opaque data rather than a DOM type this
   // DOM-free module can't reference under the no-DOM gate.

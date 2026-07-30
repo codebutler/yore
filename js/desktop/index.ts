@@ -1,5 +1,5 @@
 // Desktop icon renderer. Reads /Home/Desktop entries from the VFS,
-// stamps a <cb-desktop-icon> for each, and re-renders on any change
+// stamps a <yore-desktop-icon> for each, and re-renders on any change
 // under that prefix (and on viewport resize). Subscribes once at init.
 //
 // Layout is section-based (see section-layout.js). The Trash owns a
@@ -118,7 +118,7 @@ function openContextMenu(x: number, y: number, items: MenuItem[]) {
 // position lives in localStorage; absent one, the icon auto-flows into
 // the main section like any unplaced file (see rerender()).
 
-const BUILTIN_POS_KEY = "cb.desktop-builtin-positions";
+const BUILTIN_POS_KEY = "yore.desktop-builtin-positions";
 function loadBuiltinPositions() {
   try {
     return JSON.parse(localStorage.getItem(BUILTIN_POS_KEY) as string) || {};
@@ -138,10 +138,10 @@ export function saveBuiltinPosition(id: string, pos: IconPos) {
 
 let desktopEl: HTMLElement | null = null;
 
-// Inset cb-desktop to the working area so icons (anchored top-right
+// Inset yore-desktop to the working area so icons (anchored top-right
 // within it) stay clear of the taskbar wherever it's docked. The bar's
 // WM strut defines the inset; the top-right anchor model then resolves
-// against cb-desktop's box, which equals the working area.
+// against yore-desktop's box, which equals the working area.
 function updateDesktopInset(area = workingArea()) {
   if (!desktopEl) return;
   const top = area.top;
@@ -231,18 +231,18 @@ async function vfsEntryToSpec(entry: DesktopEntry): Promise<IconSpec> {
 }
 
 function showAboutPC() {
-  alertDialog("PC\n\n© 2026 Eric Butler", { title: "About PC" });
+  alertDialog("Yore\n\n© 2026 Eric Butler", { title: "About Yore" });
 }
 
 async function pcSpec(): Promise<IconSpec> {
   const positions = loadBuiltinPositions();
   return {
-    id: "pc",
-    name: "PC",
+    id: "yore-pc",
+    name: "Yore PC",
     glyph: "px-computer",
     isAlias: false,
     isBuiltin: true,
-    savedPos: positions.pc || null,
+    savedPos: positions["yore-pc"] || null,
     open: () => openFileEntry({ type: "folder", path: "/" }),
     contextMenu: (cx: number, cy: number) =>
       openContextMenu(cx, cy, [
@@ -250,13 +250,13 @@ async function pcSpec(): Promise<IconSpec> {
         { separator: true },
         { label: "About", action: () => showAboutPC() },
       ]),
-    persistPosition: ({ x, y }: IconPos) => saveBuiltinPosition("pc", { x, y }),
+    persistPosition: ({ x, y }: IconPos) => saveBuiltinPosition("yore-pc", { x, y }),
     onTrash: null,
     isTrashItself: false,
   };
 }
 
-// Home is a built-in (like PC), not a VFS alias under /Home/Desktop — a
+// Home is a built-in (like Yore PC), not a VFS alias under /Home/Desktop — a
 // Desktop-scoped alias showed up as a phantom "Home" whenever Filer
 // browsed Desktop, and could be moved to /Home/Home.
 async function homeSpec(): Promise<IconSpec> {
@@ -349,7 +349,7 @@ async function networkSpec(): Promise<IconSpec> {
 // ── Shared renderer ──────────────────────────────────────────────────
 
 function renderDesktopIcon(spec: IconSpec) {
-  const icon = document.createElement("cb-desktop-icon");
+  const icon = document.createElement("yore-desktop-icon");
   icon.dataset.id = spec.id;
   if (spec.isBuiltin) {
     icon.dataset.builtin = spec.id;
@@ -364,7 +364,7 @@ function renderDesktopIcon(spec: IconSpec) {
   icon.title = spec.name;
 
   const glyphEl = createGlyph(spec.glyph, {
-    className: "cb-desktop-glyph",
+    className: "yore-desktop-glyph",
     isAlias: spec.isAlias,
     isShared: spec.isShared,
   });
@@ -374,7 +374,7 @@ function renderDesktopIcon(spec: IconSpec) {
   if (spec.entry) upgradeGlyphWhenDetected(glyphEl, spec.entry);
 
   const label = document.createElement("div");
-  label.className = "cb-desktop-name";
+  label.className = "yore-desktop-name";
   label.dataset.role = "name";
   label.textContent = spec.name;
   icon.appendChild(label);
@@ -448,8 +448,8 @@ async function openEntry(entry: DesktopEntry) {
 // Filer at the corresponding path.
 async function openQuickLookForIcon(iconEl: HTMLElement) {
   const builtin = iconEl.dataset.builtin;
-  if (builtin === "pc") {
-    openQuickLook({ type: "folder", name: "PC", label: "PC", path: "/", icon: "px-computer" });
+  if (builtin === "yore-pc") {
+    openQuickLook({ type: "folder", name: "Yore PC", label: "Yore PC", path: "/", icon: "px-computer" });
     return;
   }
   if (builtin === "home") {
@@ -520,7 +520,7 @@ async function rerender() {
   // after re-mounting; icons that no longer exist (moved to trash etc.)
   // naturally fall out of the set.
   const selectedIds = new Set(
-    [...desktopEl.querySelectorAll("cb-desktop-icon.is-selected")].map(
+    [...desktopEl.querySelectorAll("yore-desktop-icon.is-selected")].map(
       (el) => (el as HTMLElement).dataset.id,
     ),
   );
@@ -597,12 +597,12 @@ export async function initDesktop() {
   const { adoptDesktopStyles } = await import("../../sdk/gui/desktop.ts");
   adoptDesktopStyles();
 
-  desktopEl = document.querySelector("cb-desktop") as HTMLElement | null;
+  desktopEl = document.querySelector("yore-desktop") as HTMLElement | null;
   if (!desktopEl) return;
   // Kick the net-fs subsystem in the background. It waits for the
   // network to be online before doing anything, so this is cheap and
   // safe — once the user dials (via Buzz / the tray icon / the
-  // Network desktop icon below), the cb-netfs lobby joins and peers
+  // Network desktop icon below), the yore-netfs lobby joins and peers
   // populate /Network.
   import("../net-fs/bootstrap.ts")
     .then((m) => m.start())
@@ -630,36 +630,36 @@ export async function initDesktop() {
   });
   // Clicks anywhere outside a desktop icon deselect the desktop's
   // selection. Document-level so clicking into a window also clears
-  // (cb-desktop only sees its own empty area now).
+  // (yore-desktop only sees its own empty area now).
   document.addEventListener("pointerdown", (e) => {
     if (!desktopEl) return;
     const tgt = e.target as HTMLElement;
-    if (tgt.closest && tgt.closest("cb-desktop-icon")) return;
+    if (tgt.closest && tgt.closest("yore-desktop-icon")) return;
     desktopEl
-      .querySelectorAll("cb-desktop-icon.is-selected")
+      .querySelectorAll("yore-desktop-icon.is-selected")
       .forEach((el) => (el as HTMLElement).classList.remove("is-selected"));
   });
 
-  // Drag-to-select on the bare desktop. Scoped to cb-desktop (which is
+  // Drag-to-select on the bare desktop. Scoped to yore-desktop (which is
   // pointer-events:auto) so windows / taskbar / menus naturally own
   // their own pointerdowns by stacking above us — no chrome denylist
   // needed. Only desktop icons need to be skipped because they bubble
   // up to this same listener.
   //
-  // appendTo: desktopEl traps the marquee div inside cb-desktop's
+  // appendTo: desktopEl traps the marquee div inside yore-desktop's
   // stacking context (root z=10). Windows live inside #content's
   // separate stacking context (also root z=10, later in DOM), so
-  // anything in cb-desktop paints UNDER all windows regardless of
+  // anything in yore-desktop paints UNDER all windows regardless of
   // the marquee's local z-index. Appending to document.body would
   // put the marquee in the root context where any z-index > 10
   // paints over #content as a whole — i.e. over every window.
   wireMarquee({
     trigger: desktopEl,
     appendTo: desktopEl,
-    getTiles: () => [...desktopEl!.querySelectorAll("cb-desktop-icon")],
+    getTiles: () => [...desktopEl!.querySelectorAll("yore-desktop-icon")],
     shouldStart: (e: { target: unknown }) => {
       const tgt = e.target as HTMLElement;
-      return !(tgt.closest && tgt.closest("cb-desktop-icon"));
+      return !(tgt.closest && tgt.closest("yore-desktop-icon"));
     },
   });
 
@@ -669,7 +669,7 @@ export async function initDesktop() {
   // and no text input is focused. Low-priority pushHandler so app-
   // level handlers preempt.
   const navHandler = arrowKeyTileNav({
-    getTiles: () => [...document.querySelectorAll("cb-desktop-icon")],
+    getTiles: () => [...document.querySelectorAll("yore-desktop-icon")],
   });
   pushKeyHandler("desktop-icons", (e) => {
     if (document.querySelector(`${WINDOW_SEL}.active`)) return false;
@@ -685,7 +685,7 @@ export async function initDesktop() {
     }
     // Enter: open the selected desktop icon (same as double-click).
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const sel = document.querySelector("cb-desktop-icon.is-selected") as
+      const sel = document.querySelector("yore-desktop-icon.is-selected") as
         | (HTMLElement & { _tileOpen?: () => void })
         | null;
       if (sel?._tileOpen) {
@@ -710,14 +710,14 @@ export async function initDesktop() {
         closeQuickLook();
         return true;
       }
-      const sel = document.querySelector("cb-desktop-icon.is-selected");
+      const sel = document.querySelector("yore-desktop-icon.is-selected");
       if (!sel) return false;
       openQuickLookForIcon(sel as HTMLElement);
       return true;
     }
     const consumed = navHandler(e);
     if (consumed && isQuickLookOpen()) {
-      const sel = document.querySelector("cb-desktop-icon.is-selected");
+      const sel = document.querySelector("yore-desktop-icon.is-selected");
       if (sel) openQuickLookForIcon(sel as HTMLElement);
     }
     return consumed;
@@ -727,7 +727,7 @@ export async function initDesktop() {
   // Desktop icons being repositioned (source already in /Home/Desktop)
   // are handled by the source's dragend handler — skip here.
   //
-  // Listening on document because cb-desktop is pointer-events: none
+  // Listening on document because yore-desktop is pointer-events: none
   // (so the canvas behind it can receive clicks). Folder/Filer-grid
   // drop targets call stopPropagation, so our handler only fires when
   // the cursor was on bare desktop area.
@@ -754,7 +754,7 @@ export async function initDesktop() {
   const isOverChrome = (ev: DragEvent) => {
     const target = ev.target as HTMLElement;
     return !!(
-      target.closest && target.closest(`${WINDOW_SEL}, cb-taskbar, cb-start-menu, .cb-context-menu`)
+      target.closest && target.closest(`${WINDOW_SEL}, yore-taskbar, yore-start-menu, .yore-context-menu`)
     );
   };
   document.addEventListener("drop", (ev) => {

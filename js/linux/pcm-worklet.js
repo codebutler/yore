@@ -84,4 +84,4 @@ class GuestPcmProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor("cb-guest-pcm", GuestPcmProcessor);
+registerProcessor("yore-guest-pcm", GuestPcmProcessor);

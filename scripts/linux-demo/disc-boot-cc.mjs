@@ -71,12 +71,12 @@ await page.route(SQUASHFS_URL, async (route) => {
 
 await page.addInitScript(() => {
   try {
-    localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
-    localStorage.setItem("cb.term.defaults", JSON.stringify({ renderer: "xterm", shell: "ash" }));
+    localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+    localStorage.setItem("yore.term.defaults", JSON.stringify({ renderer: "xterm", shell: "ash" }));
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("cb-taskbar", { timeout: 20000 });
+await page.waitForSelector("yore-taskbar", { timeout: 20000 });
 
 // Verify our route URL matches the live registry entry (catch a registry bump).
 const linuxBaseUrl = await page.evaluate(async () => {
@@ -90,7 +90,7 @@ if (linuxBaseUrl !== SQUASHFS_URL) {
 
 // --- Shared helpers ---
 const panicked = () => page.evaluate(() =>
-  [...document.querySelectorAll('.tk-window[app="terminal"]')].some((e) => /panic/i.test(e.textContent || "")));
+  [...document.querySelectorAll('.yore-window[app="terminal"]')].some((e) => /panic/i.test(e.textContent || "")));
 const bsodUp = () => page.evaluate(() => !!document.getElementById("bsod"));
 const finish = async (code) => { await browser.close(); stop(); process.exit(code); };
 

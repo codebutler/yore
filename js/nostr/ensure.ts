@@ -128,7 +128,7 @@ async function buildNdk(): Promise<NostrHandle> {
   } = await import("../../vendor/ndk/ndk.mjs");
 
   const signer = new NDKPrivateKeySigner(me.nostrPrivKey);
-  const cacheAdapter = new NDKCacheAdapterDexie({ dbName: "cb-ndk-cache" });
+  const cacheAdapter = new NDKCacheAdapterDexie({ dbName: "yore-ndk-cache" });
   const ndk = new NDK({
     explicitRelayUrls: userRelays(),
     signer,

@@ -1,6 +1,6 @@
 // Slide — HyperCard-style stack editor on the sdk/gui toolkit. One window per
 // open stack, keyed by VFS inode (survives renames via followById). This file
-// is the DOM-free lifecycle (the no-DOM gate): every cb-window handle is the
+// is the DOM-free lifecycle (the no-DOM gate): every yore-window handle is the
 // opaque `SlideWin` handle (slide-window.ts), the same posture as text/paint/
 // page. The toolbar/paint-toolbar/statusbar chrome is toolkit widgets
 // (view.ts); the card stage + author/paint/play machinery lives in the
@@ -165,7 +165,7 @@ export function create() {
       return [
         { type: "separator" },
         {
-          label: entry?.shareMod?.isSharing(entry) ? "Stop Collab" : "Collab…",
+          label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
         },
       ];

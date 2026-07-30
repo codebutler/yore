@@ -81,13 +81,13 @@ const CART_COLORS = [
 const STAGE_HTML = `
   <div class="w4-stage" data-state="picker">
     <div class="w4-picker">
-      <cb-toolbar class="w4-toolbar">
+      <yore-toolbar class="w4-toolbar">
         <input class="w4-search" type="search" placeholder="Search 143 games…" aria-label="Search games">
-        <button type="button" class="cb-toolbar-btn w4-open-btn" data-act="open">
+        <button type="button" class="yore-toolbar-btn w4-open-btn" data-act="open">
           <span class="px-icon px-folder"></span>
           Open from Files…
         </button>
-      </cb-toolbar>
+      </yore-toolbar>
       <div class="w4-catalog-grid"></div>
     </div>
     <div class="w4-player">
@@ -109,7 +109,7 @@ const STAGE_HTML = `
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
-cb-body { padding: 0; }
+yore-body { padding: 0; }
 .w4-stage {
   position: relative; width: 100%; height: 100%; overflow: hidden;
   background: var(--bg-window); display: flex; flex-direction: column;

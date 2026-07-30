@@ -9,7 +9,7 @@ export interface ProxyManifest {
   identity: string;
   /** Guest-facing TCP ports under the cb6 prefix. */
   listen: { port: number; protocol: string }[];
-  /** Optional DNS zone (e.g. "surf.internal"). */
+  /** Optional DNS zone (e.g. "yore.internal"). */
   dns?: { zone: string };
   /**
    * Lazy load — must work without create()/opening a window.

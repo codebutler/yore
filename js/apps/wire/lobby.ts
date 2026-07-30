@@ -1,5 +1,5 @@
 // Public lobby chat for Wire. Separate from Buzz (per design): one
-// shared text channel for everyone currently in the cb-wire room.
+// shared text channel for everyone currently in the yore-wire room.
 // In-memory scrollback only, capped at 500 lines, not persisted.
 
 const SCROLLBACK_CAP = 500;

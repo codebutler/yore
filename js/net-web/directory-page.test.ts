@@ -7,7 +7,7 @@ const KEY_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 describe("directory-page host helpers", () => {
   test("stripHostPort handles name, v4:port, and [v6]:port", () => {
-    expect(stripHostPort("Alice.Surf.Internal")).toBe("alice.surf.internal");
+    expect(stripHostPort("Alice.Surf.Internal")).toBe("alice.yore.internal");
     expect(stripHostPort("10.0.2.1:80")).toBe("10.0.2.1");
     expect(stripHostPort("[fdcb:0:0:2::1]:80")).toBe("fdcb:0:0:2::1");
   });
@@ -18,7 +18,7 @@ describe("directory-page host helpers", () => {
     expect(hostLooksLikeAddress("10.0.2.1")).toBe(true);
     expect(hostLooksLikeAddress("10.0.2.1:80")).toBe(true);
     expect(hostLooksLikeAddress("[fdcb:9:1::1]")).toBe(true);
-    expect(hostLooksLikeAddress(`alice-${KEY_A}.surf.internal`)).toBe(false);
+    expect(hostLooksLikeAddress(`alice-${KEY_A}.yore.internal`)).toBe(false);
   });
 });
 
@@ -29,14 +29,14 @@ describe("renderDirectoryPage", () => {
         { hostname: "Alice", pubkey: KEY_A, isSelf: true },
         { hostname: "bob", pubkey: KEY_B },
       ],
-      zone: "surf.internal",
+      zone: "yore.internal",
       gatewayIp: "10.0.2.1",
       gatewayIp6: "fdcb:0:0:2::1",
     });
     expect(html).toContain("Surf directory");
     expect(html).toContain("alice");
     expect(html).toContain("you");
-    expect(html).toContain(`alice-${KEY_A}.surf.internal`);
+    expect(html).toContain(`alice-${KEY_A}.yore.internal`);
     expect(html).toContain("10.0.2.1");
     expect(html).toContain(toIpv6(IDENTITY_NET_FS, KEY_A));
     expect(html).toContain(toIpv6(IDENTITY_NET_FS, KEY_B));

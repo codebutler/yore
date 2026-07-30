@@ -1,6 +1,6 @@
 // Shared "collab info" dialog for collaborative apps (Text, Paint, …).
 //
-// A small square utility window, toggled from the cb-share-status chip in
+// A small square utility window, toggled from the yore-share-status chip in
 // the statusbar. It shows who's connected, a Copy-link button (puts the
 // portable web link on the clipboard — the raw link is never shown), and
 // a Stop-collab / Leave button. One controller per collab session:
@@ -22,8 +22,8 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-
 import { on as busOn } from "../bus.ts";
 import { copyText } from "../clipboard.ts";
 import { importCss } from "../css-import.ts";
-// Adopted into the dialog's shadow root (it's an isolated cb-window now).
-const styleSheet = importCss(import.meta.url, "../../css/cb-shareinfo.css");
+// Adopted into the dialog's shadow root (it's an isolated yore-window now).
+const styleSheet = importCss(import.meta.url, "../../css/yore-shareinfo.css");
 
 // A collab session participant, as reported by y-session's onStatusChange
 // (js/collab/y-session.ts's `participants()`).
@@ -51,7 +51,7 @@ export function makeShareInfo({
   app: string;
   role: "host" | "peer";
   link: string;
-  // Opaque document-window handle (a `cb-window`/toolkit window instance
+  // Opaque document-window handle (a `yore-window`/toolkit window instance
   // from the calling app) — only ever reference-compared against the value
   // TOPIC_BEFORE_CLOSE fires with, never called upon here.
   parentWin?: unknown;
@@ -84,16 +84,16 @@ export function makeShareInfo({
     if (!listEl) return;
     const badge = (text: string) => {
       const b = document.createElement("span");
-      b.className = "cb-shareinfo-badge";
+      b.className = "yore-shareinfo-badge";
       b.textContent = text;
       return b;
     };
     const frag = document.createDocumentFragment();
     for (const p of participants) {
       const li = document.createElement("li");
-      li.className = "cb-shareinfo-person";
+      li.className = "yore-shareinfo-person";
       const name = document.createElement("span");
-      name.className = "cb-shareinfo-name";
+      name.className = "yore-shareinfo-name";
       name.textContent = p.name;
       li.appendChild(name);
       if (p.role === "host") li.appendChild(badge("host"));
@@ -105,20 +105,20 @@ export function makeShareInfo({
 
   async function mount() {
     const root = document.createElement("div");
-    root.className = "cb-shareinfo";
+    root.className = "yore-shareinfo";
 
     headingEl = document.createElement("div");
-    headingEl.className = "cb-shareinfo-heading";
+    headingEl.className = "yore-shareinfo-heading";
 
     listEl = document.createElement("ul");
-    listEl.className = "cb-shareinfo-list";
+    listEl.className = "yore-shareinfo-list";
 
     const actions = document.createElement("div");
-    actions.className = "cb-shareinfo-actions";
+    actions.className = "yore-shareinfo-actions";
     const copyBtn = document.createElement("button");
     copyBtn.textContent = "Copy link";
     const stopBtn = document.createElement("button");
-    stopBtn.className = "cb-shareinfo-stop";
+    stopBtn.className = "yore-shareinfo-stop";
     stopBtn.textContent = role === "host" ? "Stop collab" : "Leave";
     actions.append(copyBtn, stopBtn);
 
@@ -128,7 +128,7 @@ export function makeShareInfo({
 
     win = await mountWindow({
       app,
-      title: "Collab",
+      title: "YoreLink",
       utility: true,
       noMinimize: true,
       noMaximize: true,

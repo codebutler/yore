@@ -18,9 +18,9 @@ import type { PointerSample } from "../../../sdk/platform/dom.ts";
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
 // across the dock/watermark. The windowed host ignores selectors (always
 // returns empty), so this is a no-op in app mode but reasonable as default.
-const INVADERS_OBSTACLES = [".tk-window:not(.minimized)"];
+const INVADERS_OBSTACLES = [".yore-window:not(.minimized)"];
 const POINTER_GUARD =
-  ".tk-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label";
+  ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
 
 const PIXEL = 4;
 const ALIEN_COUNT = 24;
@@ -390,7 +390,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     }
 
     // Score panel + lives glyphs: wallpaper mode only — windowed mode
-    // shows them in cb-statusbar.
+    // shows them in yore-statusbar.
     if (!host.isWindowed) {
       ctx.fillStyle = panelBg;
       ctx.fillRect(20, 20, 280, 36);

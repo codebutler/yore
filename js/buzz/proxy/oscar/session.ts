@@ -1,6 +1,6 @@
 // session.ts — OSCAR auth + BOS facade for classic AIM 4.x/5.x.
 // Single-port multiplex on :5190 (cookie reconnect = BOS). Debug:
-// localStorage["cb.buzz.oscarDebug"]="1"
+// localStorage["yore.buzz.oscarDebug"]="1"
 
 import { connSurface } from "../../../vnet/services.ts";
 import type { TcpConn } from "../../../vnet/services.ts";
@@ -57,7 +57,7 @@ const FG_SSI = 0x0013;
 
 function dbg(...args: unknown[]): void {
   try {
-    if (globalThis.localStorage?.getItem("cb.buzz.oscarDebug") === "1") {
+    if (globalThis.localStorage?.getItem("yore.buzz.oscarDebug") === "1") {
       console.log("[buzz-oscar]", ...args);
     }
   } catch {

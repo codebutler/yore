@@ -5,7 +5,7 @@
 //             on IPv4/LAN ULA (cb6 :80 stays on the divert path)
 //   • :564  — the 9P VFS export (js/ninep-tcp.js): a guest mounts pc's real
 //             filesystem with the stock tcp transport —
-//             mount -t 9p -o trans=tcp,port=564,version=9p2000.L <gateway> /mnt/pc
+//             mount -t 9p -o trans=tcp,port=564,version=9p2000.L <gateway> /mnt/yore
 //   • :1024 — the /Ctl desktop-control bridge (js/guest-ctl/tcp.js):
 //             OPEN / NOTIFY / CLIPGET / CLIPSET, nc-able.
 // This is what turns "guests have IP addresses" (issue #275) into full
@@ -104,9 +104,9 @@ function buildSeams(): CtlSeams {
   return {
     openApp: (id: string) => openApp(id),
     openPath: async (p: string) => {
-      // Guests typically mount the 9P export at /mnt/pc; accept both that
+      // Guests typically mount the 9P export at /mnt/yore; accept both that
       // prefix and a bare pc VFS path.
-      const path = p.startsWith("/mnt/pc/") ? p.slice("/mnt/pc".length) : p === "/mnt/pc" ? "/" : p;
+      const path = p.startsWith("/mnt/yore/") ? p.slice("/mnt/yore".length) : p === "/mnt/yore" ? "/" : p;
       const entry = await vfs.stat(path);
       if (entry) await openEntry(entry);
       else notify(`Can't open "${p}" — not found`, { title: "Guest" });

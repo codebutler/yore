@@ -182,7 +182,7 @@ export function createTerminalDriver(
     heavy.delete(id);
     store.removeTab(id);
     if (store.count() === 0) {
-      cb.onEmpty();
+      yore.onEmpty();
       return;
     }
     if (wasActive) {

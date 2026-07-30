@@ -1,9 +1,9 @@
 // Text — a minimal plaintext file editor. One window per open file, keyed by
 // VFS inode id (survives renames via followById). The body is the toolkit's
 // CodeEditor (CodeMirror, language:null = plain) split against a live
-// markdown/html preview, with a cb-statusbar (line/col + word/char counts, a
+// markdown/html preview, with a yore-statusbar (line/col + word/char counts, a
 // preview-toggle eye, and the collab share-status chip) — all in view.ts. This
-// file is the DOM-free lifecycle (the no-DOM gate): every cb-window handle it
+// file is the DOM-free lifecycle (the no-DOM gate): every yore-window handle it
 // touches is typed only as the local `WinHandle` structural interface (never
 // a real DOM element type), the same posture as stickies' index.ts. Pure
 // logic lives in text-model.ts; the
@@ -49,7 +49,7 @@ import {
   statusCounts,
 } from "./text-model.ts";
 
-// Opaque cb-window handle this DOM-free file touches (checked under
+// Opaque yore-window handle this DOM-free file touches (checked under
 // tsconfig.nodom.json — no real DOM type is available here). Mirrors
 // gui-app.ts's CbWindow plus the document-window fields app-mount.js
 // stamps on it (`_instance`, `_history`, `_revert` — see
@@ -167,7 +167,7 @@ export function create() {
         },
         { type: "separator" },
         {
-          label: entry && isSharing(entry) ? "Stop Collab" : "Collab…",
+          label: entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
         },
       ];

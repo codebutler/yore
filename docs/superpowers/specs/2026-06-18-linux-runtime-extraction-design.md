@@ -12,7 +12,7 @@ that drives it — `boot.js`, the 9P server (`js/linux/ninep/*`), the Nix store 
 cache wiring (`js/linux/nix-*.js`), and the console session helper — lives in
 pc's `js/linux/`. The `nix-wasm` repo builds the binary artifacts (kernel,
 initramfs, store closure) **and owns the kernel-side half of the 9P transport**
-(`patches/kernel/0001-9p-trans_cb.patch`), yet the JS host that implements the
+(`patches/kernel/0001-9p-trans_yore.patch`), yet the JS host that implements the
 other half of that exact contract lives in a different repo.
 
 This split means the linux-wasm guest cannot run without pc's desktop, the 9P
@@ -150,7 +150,7 @@ nix-wasm/
   `../../vendor/linux-wasm/runtime/index.js`, passing `vfs`, `baseUrl` =
   `vendor/linux-wasm/`, and an `onDownload` that feeds its tray activity state.
 - Engine harnesses removed from `scripts/linux-demo/`; only app-level Playwright
-  tests stay (the cb-window terminal, tray, desktop VFS mount).
+  tests stay (the yore-window terminal, tray, desktop VFS mount).
 - Docs updated **in the same change**: `vendor/linux-wasm/SOURCE.md` (runtime now
   = the whole engine), `docs/linux.md` (per `.claude/rules/linux.md`), and the
   `CLAUDE.md` SDK index entry for the linux app.

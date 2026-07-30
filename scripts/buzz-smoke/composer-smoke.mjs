@@ -15,7 +15,7 @@ const url = `http://localhost:${port}/?user=tester&mocknet=1`;
 const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 await page.addInitScript(() => {
-  localStorage["cb.boot.mobileWarningDismissed"] = "1";
+  localStorage["yore.boot.mobileWarningDismissed"] = "1";
 });
 await page.goto(url);
 await page.waitForTimeout(1500);
@@ -33,9 +33,9 @@ await page.evaluate(async () => {
   await view.openFor("testroom");
 });
 
-const composer = page.locator('.tk-window[app="buzz"] .cb-buzz-room-textarea');
+const composer = page.locator('.yore-window[app="buzz"] .yore-buzz-room-textarea');
 await composer.waitFor({ state: "visible", timeout: 5000 });
-const log = page.locator('.tk-window[app="buzz"] .cb-buzz-room-log');
+const log = page.locator('.yore-window[app="buzz"] .yore-buzz-room-log');
 
 // --- 1. /slap through the composer (seed script's alias) ---
 await composer.fill("/slap eric");
@@ -83,7 +83,7 @@ if (!sawLocal || sawLocal.text !== "echo works locally" || !sawLocal.fromSelf)
 console.log("PASS: echo emits message event with local: true + fromSelf: true");
 
 if (process.env.SHOT) {
-  await page.locator('.tk-window[app="buzz"]').screenshot({ path: process.env.SHOT });
+  await page.locator('.yore-window[app="buzz"]').screenshot({ path: process.env.SHOT });
 }
 await browser.close();
 console.log("ALL PASS");

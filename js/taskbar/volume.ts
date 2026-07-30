@@ -37,11 +37,11 @@ function refreshIcon() {
 
 function makeSlider() {
   const track = document.createElement("div");
-  track.className = "cb-volume-track";
+  track.className = "yore-volume-track";
   const fill = document.createElement("div");
-  fill.className = "cb-volume-fill";
+  fill.className = "yore-volume-fill";
   const thumb = document.createElement("div");
-  thumb.className = "cb-volume-thumb";
+  thumb.className = "yore-volume-thumb";
   track.appendChild(fill);
   track.appendChild(thumb);
 
@@ -84,7 +84,7 @@ function makeSlider() {
 function openFlyout(anchorEl: Element) {
   closeFlyout({ instant: true });
   flyoutEl = document.createElement("div");
-  flyoutEl.className = "cb-popup cb-volume-flyout";
+  flyoutEl.className = "yore-popup yore-volume-flyout";
   flyoutEl.appendChild(makeSlider());
   document.body.appendChild(flyoutEl);
 
@@ -149,7 +149,7 @@ function onOutside(e: PointerEvent) {
   if (t && flyoutEl.contains(t)) return;
   // A click on the tray icon itself toggles via the onClick handler;
   // skip the outside-click close so we don't immediately re-close.
-  if (t?.closest('cb-tray-icon[data-id="volume"]')) return;
+  if (t?.closest('yore-tray-icon[data-id="volume"]')) return;
   closeFlyout();
 }
 

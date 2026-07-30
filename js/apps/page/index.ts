@@ -1,6 +1,6 @@
 // Page — rich-text word processor on the sdk/gui toolkit. One window per open
 // file, keyed by VFS inode (survives renames via followById). This file is the
-// DOM-free lifecycle (the no-DOM gate): every cb-window handle is typed
+// DOM-free lifecycle (the no-DOM gate): every yore-window handle is typed
 // `unknown` (never introspected as a DOM element) and narrowed to a local
 // structural `WinHandle` at each point of use, the same opaque-handle posture
 // as text/paint document towards a DOM boundary — just spelled with a real
@@ -30,7 +30,7 @@ import { createPageDriver, bindPageHide, type PageEntry, type PageWin } from "./
 import { pathLabel } from "./page-model.ts";
 
 // Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches on a cb-window element. `mountToolkitInstanceWindow`'s `win`
+// file touches on a yore-window element. `mountToolkitInstanceWindow`'s `win`
 // is a real (but bare) `Element` — missing `.dataset`/`.setTitle`/
 // `._instance`, which only exist on the `HTMLElement` augmentation in
 // js/types/globals.d.ts — so every handle this file receives is treated as
@@ -158,7 +158,7 @@ export function create() {
       return [
         { separator: true },
         {
-          label: entry?.shareMod?.isSharing(entry) ? "Stop Collab" : "Collab…",
+          label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: async () => {
             if (entry) await onShareClick(entry);
           },

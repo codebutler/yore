@@ -19,7 +19,7 @@ import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../
 import { networkState } from "../../network/index.ts";
 import { cursorColorForPubkey } from "../../cursor-colors.ts";
 
-const APP_ID = "cb-text";
+const APP_ID = "yore-text";
 
 // Structural shape share.ts needs off an app's window entry — Text's
 // TextEntry (js/apps/text/index.ts) satisfies this via its `.editor` alias.

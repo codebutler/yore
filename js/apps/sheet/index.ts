@@ -1,6 +1,6 @@
 // Sheet — spreadsheet on the sdk/gui toolkit. One window per open file, keyed by
 // VFS inode (survives renames via followById). This file is the DOM-free
-// lifecycle (the no-DOM gate): every cb-window handle is typed `unknown`
+// lifecycle (the no-DOM gate): every yore-window handle is typed `unknown`
 // (never introspected as a DOM element) and narrowed to a local structural
 // `WinHandle` at each point of use, the same opaque-handle posture as
 // text/page/paint towards a DOM boundary — just spelled with a real type
@@ -36,7 +36,7 @@ import {
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
 
 // Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches on a cb-window element — same posture as text/page/paint
+// file touches on a yore-window element — same posture as text/page/paint
 // towards the DOM boundary, spelled with a real type instead of `any`.
 interface WinHandle {
   classList: { contains(name: string): boolean };
@@ -158,7 +158,7 @@ export function create() {
       return [
         { type: "separator" },
         {
-          label: entry?.shareMod?.isSharing(entry) ? "Stop Collab" : "Collab…",
+          label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
         },
       ];

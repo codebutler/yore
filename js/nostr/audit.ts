@@ -4,7 +4,7 @@
 // (Settings → P2P panel). Chirp/other apps only append via recordUpload()
 // after a successful PUT.
 
-const DB_NAME = "cb-nostr";
+const DB_NAME = "yore-nostr";
 const DB_VERSION = 1;
 const STORE = "uploads";
 
@@ -42,7 +42,7 @@ function openDb(): Promise<IDBDatabase> {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("cb-nostr open failed"));
+    req.onerror = () => reject(req.error || new Error("yore-nostr open failed"));
   });
   return dbPromise;
 }

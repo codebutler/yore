@@ -173,7 +173,7 @@ export interface TreeBuildResult {
   pages: PageRef[];
 }
 
-// Build the cb-tree data from the site's folder structure: folders are
+// Build the yore-tree data from the site's folder structure: folders are
 // branches (recursing), pages are leaves. `pages` is a flat list in the same
 // order the classic loop discovered them (depth-first per folder, then this
 // dir's own files).

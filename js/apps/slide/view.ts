@@ -1,7 +1,7 @@
 // Slide body view — the toolkit chrome for ONE stack window: the authoring
 // toolbar (tool buttons + card ops + play/present), the play bar (shown while
 // a windowed Play run is live), the paint sub-toolbar (shown while the Paint
-// tool is active), the card stage host, and the cb-statusbar (prev/next nav, a
+// tool is active), the card stage host, and the yore-statusbar (prev/next nav, a
 // clickable card-label that opens the jump menu, a background-layer chip, and
 // the collab share-status chip). The card stage itself — the rendered cards,
 // object placement/select/move/resize, inline rich-text editing, the paint
@@ -192,7 +192,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .grow()
     .align("center")
     .cursor("pointer")
-    .cls("cb-selectable")
+    .cls("yore-selectable")
     .bindText(cardLabel)
     .onClick((e) => opts.onCardLabelClick(e));
   const chip = new Box()

@@ -53,7 +53,7 @@ function bsod({
   root.tabIndex = -1;
 
   const inner = el("div", "bsod-inner");
-  inner.appendChild(el("div", "bsod-header", "PC"));
+  inner.appendChild(el("div", "bsod-header", "Yore"));
 
   inner.appendChild(
     el(

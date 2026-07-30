@@ -1,5 +1,5 @@
 // DOOM — chocolate-doom (cloudflare/doom-wasm) running off-thread
-// (PROXY_TO_PTHREAD) in a single cb-window. This is an sdk/gui toolkit app:
+// (PROXY_TO_PTHREAD) in a single yore-window. This is an sdk/gui toolkit app:
 // index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free — the black
 // stage host), and doom-window.ts (the DOM-owning canvas + mode-picker + net
 // state-machine driver behind the view's `.hostEl()` host). engine.ts (wasm)

@@ -40,7 +40,7 @@ interface LobbyMatch {
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
-cb-body { padding: 0; }
+yore-body { padding: 0; }
 .doom-stage {
   position: relative; overflow: hidden; background: #000;
   width: 640px; height: 480px; display: flex; align-items: center; justify-content: center;

@@ -1,7 +1,7 @@
 // maxmin-primitives.mjs — verify the pc targets the #105 max/min handlers invoke,
 // WITHOUT booting a guest. surfaceMaximizeRequested → maximizeWindow/unmaximizeWindow,
 // surfaceMinimizeRequested → minimizeWindow. This drives those exact pc functions on
-// a real `.wl-csd` no-titlebar linux cb-window (the shape the compositor mounts) and
+// a real `.wl-csd` no-titlebar linux yore-window (the shape the compositor mounts) and
 // asserts: maximize fills the working area + adds .maximized; restore returns to the
 // prior rect; minimize hides the window (.minimized). The guest-repaint side
 // (configureSurfaceSize) is the standard xdg configure path and is exercised live by
@@ -32,11 +32,11 @@ const page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message.split("\n")[0]));
 await page.addInitScript(() => {
   try {
-    localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+    localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("cb-taskbar", { timeout: 20000 });
+await page.waitForSelector("yore-taskbar", { timeout: 20000 });
 console.log("[maxmin] desktop up");
 
 const r = await page.evaluate(async () => {

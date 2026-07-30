@@ -120,7 +120,7 @@ function closeMenu() {
     setTimeout(() => el.remove(), 200);
   }
   removeAllSubmenus();
-  document.querySelector("cb-start-button")?.classList.remove("open");
+  document.querySelector("yore-start-button")?.classList.remove("open");
   document.removeEventListener("pointerdown", onOutsidePointer, true);
   _activeOnClose = null;
 }
@@ -135,11 +135,11 @@ function onOutsidePointer(e: PointerEvent) {
   // records, not toolkit Widgets, in this pre-toolkit taskbar module.
   if (submenuStack.some((s) => wrapEl(s.el).contains(target))) return;
   // Click on the start button itself: let its own click handler toggle.
-  if (target.closest("cb-start-button")) return;
+  if (target.closest("yore-start-button")) return;
   // The Pin/Unpin context menu overlays the start menu — clicking on
   // it should dismiss only the context menu (its own handler), not the
   // parent start menu underneath.
-  if (target.closest(".cb-context-menu")) return;
+  if (target.closest(".yore-context-menu")) return;
   closeMenu();
 }
 
@@ -151,19 +151,19 @@ async function openMenu() {
 
   const m = await loadMenuMod();
 
-  const startBtn = document.querySelector("cb-start-button");
+  const startBtn = document.querySelector("yore-start-button");
   if (!startBtn) return;
 
-  menuEl = document.createElement("cb-start-menu");
-  menuEl.className = "cb-start-menu";
+  menuEl = document.createElement("yore-start-menu");
+  menuEl.className = "yore-start-menu";
 
   // Win2k-style vertical sidebar on the left — the machine's net-fs
   // hostname reads bottom-to-top, like the OS-version watermark on a
   // Win2k Start menu.
   const sidebar = document.createElement("div");
-  sidebar.className = "cb-start-sidebar";
+  sidebar.className = "yore-start-sidebar";
   const sidebarText = document.createElement("span");
-  sidebarText.className = "cb-start-sidebar-text";
+  sidebarText.className = "yore-start-sidebar-text";
   const id = (await getIdentity()) as { hostname?: string };
   sidebarText.textContent = id.hostname ?? "";
   sidebar.appendChild(sidebarText);
@@ -171,19 +171,19 @@ async function openMenu() {
 
   // Items go in their own column so the sidebar stays a fixed strip.
   const list = document.createElement("div");
-  list.className = "cb-start-list";
+  list.className = "yore-start-list";
   menuEl.appendChild(list);
 
   // Mobile: surface the Quick Launch strip at the top of the menu — the
   // taskbar's inline strip is hidden on phones to save horizontal space.
-  // We host the existing .cb-quick-launch element (rather than cloning)
+  // We host the existing .yore-quick-launch element (rather than cloning)
   // so its rebuilder, drag-reorder, and tooltips continue to operate on
   // the same DOM. closeMenu restores it to the taskbar.
   if (isMobile()) {
-    const ql = document.querySelector("cb-taskbar .cb-quick-launch");
+    const ql = document.querySelector("yore-taskbar .yore-quick-launch");
     if (ql && ql.children.length) {
       // Stash the original parent + next sibling so we can restore order
-      // on close. cb-taskbar appends in a known order; we slot it back at
+      // on close. yore-taskbar appends in a known order; we slot it back at
       // the same spot when the menu dismisses.
       const stash = menuEl;
       stash._qlOriginalParent = ql.parentNode;
@@ -196,7 +196,7 @@ async function openMenu() {
 
   const items = await buildItems("/Apps", { openOnClick: true });
   // Append static "shell" items at the bottom of the menu — folder
-  // shortcuts (PC = /, Settings = /System/Settings) that walk the tree
+  // shortcuts (Yore PC = /, Settings = /System/Settings) that walk the tree
   // and open each level in Filer on click, plus Run and Lock. The
   // shortcuts pull their icon from the folder's own VFS metadata so
   // they pick up whatever the folder is associated with.
@@ -204,7 +204,7 @@ async function openMenu() {
   if (hasStartMenuDroplets()) {
     items.push(await folderShortcut(DROPLETS_DIR, "Droplets"));
   }
-  items.push(await folderShortcut("/", "PC"));
+  items.push(await folderShortcut("/", "Yore PC"));
   items.push(await folderShortcut("/System/Settings", "Settings"));
   items.push({
     label: "Run…",
@@ -236,7 +236,7 @@ async function openMenu() {
   // upward, top edge drops down, vertical edges pop out beside the bar
   // aligned with its top. Mobile always drops down from under the bar.
   const btnRect = startBtn.getBoundingClientRect();
-  const barRect = (document.querySelector("cb-taskbar") || startBtn).getBoundingClientRect();
+  const barRect = (document.querySelector("yore-taskbar") || startBtn).getBoundingClientRect();
   const edge = getEdge();
   menuEl.style.left = menuEl.style.right = menuEl.style.top = menuEl.style.bottom = "auto";
   if (isMobile() || edge === "top") {
@@ -267,7 +267,7 @@ async function openMenu() {
   }, 0);
 }
 
-// "Show this folder" shell-menu item — used for PC (/) and Settings
+// "Show this folder" shell-menu item — used for Yore PC (/) and Settings
 // (/System/Settings). Clicking the row opens the folder in Filer;
 // hovering expands a submenu of its contents (every level open-on-click).
 // Icon comes from the folder's own VFS stat so both items share their
@@ -291,7 +291,7 @@ function hasStartMenuDroplets() {
   return false;
 }
 
-// `opts.openOnClick` — when true (PC subtree), folder items also carry
+// `opts.openOnClick` — when true (Yore PC subtree), folder items also carry
 // an `activate` that opens them in Filer, and file entries dispatch
 // through the file-opener instead of being inert.
 async function buildItems(
@@ -323,7 +323,7 @@ async function buildItems(
       out.push(item);
       continue;
     }
-    // Without this, file rows in the PC subtree would render unglyphed
+    // Without this, file rows in the Yore PC subtree would render unglyphed
     // (entry.icon is unset for plenty of file types — notes, docs,
     // music — and would never resolve through the registry).
     const glyph = glyphForEntry(e);
@@ -393,29 +393,29 @@ function hasSubItems(entry: VfsEntry) {
 function buildRow(it: StartMenuItem): { el: HTMLElement; kb: KbRow | null } {
   if (it.separator) {
     const sep = document.createElement("div");
-    sep.className = "cb-start-separator";
+    sep.className = "yore-start-separator";
     return { el: sep, kb: null };
   }
   const row = document.createElement("div");
-  row.className = "cb-start-item";
+  row.className = "yore-start-item";
   if (it.icon) {
     const e = it.vfsEntry;
     row.appendChild(
       createGlyph(it.icon, {
-        className: "cb-start-icon",
+        className: "yore-start-icon",
         isAlias: !!e && (e.type === "alias" || e.type === "shortcut"),
         isShared: !!e && e.type === "folder" && isSharedPath(e.path ?? ""),
       }),
     );
   }
   const label = document.createElement("span");
-  label.className = "cb-start-label";
+  label.className = "yore-start-label";
   label.textContent = it.label ?? "";
   row.appendChild(label);
   const isFolder = !!(it.submenuPath || it.submenuItems);
   if (isFolder) {
     const arrow = document.createElement("span");
-    arrow.className = "cb-start-arrow";
+    arrow.className = "yore-start-arrow";
     arrow.textContent = "▸";
     row.appendChild(arrow);
     // Hover to open — gated by the shared "triangle trick" safe zone so
@@ -464,7 +464,7 @@ function buildRow(it: StartMenuItem): { el: HTMLElement; kb: KbRow | null } {
   });
   // Right-click on a row that maps to a VFS entry → tiny Pin/Unpin
   // flyout overlaid on the start menu. The start menu stays open; the
-  // outside-click handler exempts cb-context-menu so clicks on the
+  // outside-click handler exempts yore-context-menu so clicks on the
   // overlay don't dismiss the parent.
   const pinEntry = it.vfsEntry;
   const pinTarget = pinTargetForEntry(pinEntry);
@@ -527,7 +527,7 @@ const submenuStack: { el: HTMLElement; unregister: (() => void) | undefined }[] 
 // Depth of the menu/submenu that contains `row`. 0 if it lives in the
 // main menu; otherwise (stack index of its containing submenu) + 1.
 function depthOfRow(row: Element) {
-  const containingSub = row.closest(".cb-start-submenu");
+  const containingSub = row.closest(".yore-start-submenu");
   if (!containingSub) return 0;
   const idx = submenuStack.findIndex((s) => wrapEl(s.el).is(containingSub));
   return idx + 1;
@@ -579,18 +579,18 @@ async function showSubmenu(
   if (!menuEl || !parentRow.isConnected) return;
 
   const sub = document.createElement("div");
-  sub.className = "cb-start-submenu";
+  sub.className = "yore-start-submenu";
 
   // Mobile: prepend a "back" row so the user can drill back up. On
   // desktop the parent submenu stays visible alongside, so this row
   // would be redundant.
   if (isMobile()) {
     const back = document.createElement("div");
-    back.className = "cb-start-back";
+    back.className = "yore-start-back";
     // Use just the label text — parentRow.textContent would include the
     // "▸" folder-arrow glyph that buildRow appends.
     const parentLabel =
-      parentRow.querySelector(".cb-start-label")?.textContent || parentRow.textContent || "Back";
+      parentRow.querySelector(".yore-start-label")?.textContent || parentRow.textContent || "Back";
     back.textContent = parentLabel;
     back.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -602,9 +602,9 @@ async function showSubmenu(
   const subKbItems: KbRow[] = [];
   if (items.length === 0) {
     const empty = document.createElement("div");
-    empty.className = "cb-start-item cb-start-empty";
+    empty.className = "yore-start-item yore-start-empty";
     const label = document.createElement("span");
-    label.className = "cb-start-label";
+    label.className = "yore-start-label";
     label.textContent = "(empty)";
     empty.appendChild(label);
     sub.appendChild(empty);
@@ -626,7 +626,7 @@ async function showSubmenu(
 
   // Position relative to the immediate parent container (main menu or
   // the containing submenu) — nested submenus walk out to the right.
-  const containerEl = parentRow.closest(".cb-start-submenu") || menuEl;
+  const containerEl = parentRow.closest(".yore-start-submenu") || menuEl;
   const parentRect = parentRow.getBoundingClientRect();
   const containerRect = containerEl.getBoundingClientRect();
   sub.style.left = containerRect.right + "px";
@@ -667,7 +667,7 @@ async function showSubmenu(
         side,
         // The start menu's submenu stack has no single "parent menu"
         // element to toggle a hover-suppress class on (each level is its
-        // own free-floating .cb-start-submenu) — this file never used
+        // own free-floating .yore-start-submenu) — this file never used
         // that CSS suppression (it always passed `parentMenuEl: undefined`
         // to the old beginSafeZone), so parity is a no-op here too.
         onActive: () => {},
@@ -691,13 +691,13 @@ export function initStartMenu() {
   // effectively as early as possible: well before a user can open the menu.
   import("../../sdk/gui/taskbar.ts").then(({ adoptStartMenuStyles }) => adoptStartMenuStyles());
 
-  document.addEventListener("cb-start:toggle", () => {
+  document.addEventListener("yore-start:toggle", () => {
     openMenu();
   });
   // Quick Launch icons hosted inside the menu dispatch this on click so
   // the launched window comes to the foreground without the menu in the
   // way. Safe to call when the menu isn't open (closeMenu is a no-op).
-  document.addEventListener("cb-start:close", () => closeMenu());
+  document.addEventListener("yore-start:close", () => closeMenu());
   // Meta tap (Cmd / Win) is the primary shortcut. Best-effort chord
   // detection in js/meta-tracker.js — registers before keyboard.js's
   // broker so it sees every chord key. Cmd+Tab on macOS is the hard

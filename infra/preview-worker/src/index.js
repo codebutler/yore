@@ -8,7 +8,7 @@
 // overlay first, fall back to base/. So a preview only stores its diff, and the
 // big vendored blobs (linux-wasm store, soundfonts) live once in base/ and are
 // shared by every preview. Deletions in a PR are expressed with a whiteout
-// marker object (pr-<N>/<path>.cb-whiteout) so absence still falls through to
+// marker object (pr-<N>/<path>.yore-whiteout) so absence still falls through to
 // base correctly — the marker forces a 404 instead.
 //
 // The Worker also stamps every response with COOP/COEP/CORP so the preview is
@@ -18,7 +18,7 @@
 // Bindings: env.PREVIEWS (base/ + pr-<N>/ layers) and env.PACKAGES (disc
 // packages, flattened to <id>/<version>.iso). Configured in wrangler.toml.
 
-const WHITEOUT_SUFFIX = ".cb-whiteout";
+const WHITEOUT_SUFFIX = ".yore-whiteout";
 
 const ISOLATION_HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin",

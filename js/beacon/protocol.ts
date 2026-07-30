@@ -10,8 +10,8 @@
 
 import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../identity.ts";
 
-export const ROOM = "cb-beacon";
-export const APP_ID = "cb-beacon";
+export const ROOM = "yore-beacon";
+export const APP_ID = "yore-beacon";
 export const PROTOCOL_VERSION = 1;
 
 // kind "post" body: { title, body } — body is Markdown source. Posts are

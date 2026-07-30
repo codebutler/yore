@@ -17,9 +17,9 @@ describe("resourceLocksSupported", () => {
 
 describe("acquireResourceLock (no LockManager)", () => {
   test("fail-open: returns a no-op held lock", async () => {
-    const lock = await acquireResourceLock("cb.test.a");
+    const lock = await acquireResourceLock("yore.test.a");
     expect(lock).not.toBeNull();
-    expect(lock!.name).toBe("cb.test.a");
+    expect(lock!.name).toBe("yore.test.a");
     expect(lock!.held).toBe(true);
     await lock!.release();
     expect(lock!.held).toBe(false);
@@ -36,22 +36,22 @@ describe("acquireResourceLock (no LockManager)", () => {
 describe("acquireResourceLock (memory LockManager)", () => {
   test("first acquirer wins; second with ifAvailable gets null", async () => {
     const locks = createMemoryLockManager();
-    const a = await acquireResourceLock("cb.machines.vm:1", { locks });
+    const a = await acquireResourceLock("yore.machines.vm:1", { locks });
     expect(a?.held).toBe(true);
 
-    const b = await acquireResourceLock("cb.machines.vm:1", { locks });
+    const b = await acquireResourceLock("yore.machines.vm:1", { locks });
     expect(b).toBeNull();
 
     await a!.release();
-    const c = await acquireResourceLock("cb.machines.vm:1", { locks });
+    const c = await acquireResourceLock("yore.machines.vm:1", { locks });
     expect(c?.held).toBe(true);
     await c!.release();
   });
 
   test("different names do not contend", async () => {
     const locks = createMemoryLockManager();
-    const a = await acquireResourceLock("cb.machines.vm:a", { locks });
-    const b = await acquireResourceLock("cb.machines.vm:b", { locks });
+    const a = await acquireResourceLock("yore.machines.vm:a", { locks });
+    const b = await acquireResourceLock("yore.machines.vm:b", { locks });
     expect(a?.held).toBe(true);
     expect(b?.held).toBe(true);
     await a!.release();
@@ -60,21 +60,21 @@ describe("acquireResourceLock (memory LockManager)", () => {
 
   test("release is idempotent and frees the name for the next acquirer", async () => {
     const locks = createMemoryLockManager();
-    const a = await acquireResourceLock("cb.test.idem", { locks });
+    const a = await acquireResourceLock("yore.test.idem", { locks });
     await a!.release();
     await a!.release();
-    const b = await acquireResourceLock("cb.test.idem", { locks });
+    const b = await acquireResourceLock("yore.test.idem", { locks });
     expect(b?.held).toBe(true);
     await b!.release();
   });
 
   test("ifAvailable:false waits until the holder releases", async () => {
     const locks = createMemoryLockManager();
-    const a = await acquireResourceLock("cb.test.wait", { locks });
+    const a = await acquireResourceLock("yore.test.wait", { locks });
     expect(a?.held).toBe(true);
 
     let got: Awaited<ReturnType<typeof acquireResourceLock>> | undefined;
-    const pending = acquireResourceLock("cb.test.wait", { locks, ifAvailable: false }).then((l) => {
+    const pending = acquireResourceLock("yore.test.wait", { locks, ifAvailable: false }).then((l) => {
       got = l;
       return l;
     });
@@ -86,7 +86,7 @@ describe("acquireResourceLock (memory LockManager)", () => {
     await a!.release();
     const b = await pending;
     expect(b?.held).toBe(true);
-    expect(b?.name).toBe("cb.test.wait");
+    expect(b?.name).toBe("yore.test.wait");
     await b!.release();
   });
 });

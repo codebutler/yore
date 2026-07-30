@@ -4,11 +4,11 @@
 // Two primitives:
 //
 //   • Signals — fire-and-forget broadcast.
-//       bus.on('cb.foo.changed', (payload) => …)   // returns unsubscribe
-//       bus.emit('cb.foo.changed', payload)
+//       bus.on('yore.foo.changed', (payload) => …)   // returns unsubscribe
+//       bus.emit('yore.foo.changed', payload)
 //
 //   • Properties — named state with last-value caching.
-//       const p = bus.property('cb.foo.state', 'idle')
+//       const p = bus.property('yore.foo.state', 'idle')
 //       p.get()            // current value
 //       p.set('running')   // updates + fires handlers if the value changed
 //       p.on(fn)           // fires immediately with current, then on each
@@ -17,11 +17,11 @@
 // Dispatch is synchronous. Each handler is wrapped in try/catch so one
 // throwing subscriber can't break the chain.
 //
-// Topic naming: cb.<service>.<signal-or-property>, kebab-case for
+// Topic naming: yore.<service>.<signal-or-property>, kebab-case for
 // multi-word leaves. e.g.
-//   cb.network.state           (property)
-//   cb.vfs.changed             (signal)
-//   cb.window.before-close     (signal)
+//   yore.network.state           (property)
+//   yore.vfs.changed             (signal)
+//   yore.window.before-close     (signal)
 //
 // onAny(fn) + snapshotProperties() + debug() are the introspection
 // surface used by the Internals app's Bus tab and window.cbBus in DevTools.

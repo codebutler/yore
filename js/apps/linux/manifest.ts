@@ -3,7 +3,7 @@ export const manifest = {
   kind: "app",
   category: "legacy",
   icon: "px-linux",
-  description: "A real Linux kernel (BusyBox) over pc's VFS, mounted at /mnt/pc via 9P.",
+  description: "A real Linux kernel (BusyBox) over YoreFS, mounted at /mnt/yore via 9P.",
   keywords: ["linux", "kernel", "busybox", "shell", "9p", "unix", "wasm", "terminal"],
   help: "js/apps/linux/help.md",
   // The guest image is a channel package (js/packages/registry.js `linux`); declaring

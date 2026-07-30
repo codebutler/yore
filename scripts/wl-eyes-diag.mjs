@@ -42,13 +42,13 @@ await page.evaluate(() => window.__linux.launchGuestApp("wl-eyes"));
 let dims = null;
 for (let i = 0; i < 40; i++) {
   dims = await page.evaluate(() => {
-    const w = [...document.querySelectorAll('.tk-window[app="linux"]')].at(-1);
+    const w = [...document.querySelectorAll('.yore-window[app="linux"]')].at(-1);
     if (!w) return null;
     const root = w.$root || w.shadowRoot;
     const canvas = root && root.querySelector("canvas");
     if (!canvas || canvas.width <= 1) return null;
-    const tb = w.querySelector("cb-titlebar, .cb-titlebar");
-    const body = w.querySelector("cb-body");
+    const tb = w.querySelector("yore-titlebar, .yore-titlebar");
+    const body = w.querySelector("yore-body");
     const r = (el) => {
       if (!el) return null;
       const b = el.getBoundingClientRect();
@@ -92,15 +92,15 @@ console.log("\n=== BUG 2: close behavior ===");
 console.log("wl-eyes proc count BEFORE close:", JSON.stringify((await ps()).trim().split("\n").slice(-3)));
 
 await page.evaluate(() => {
-  const w = [...document.querySelectorAll('.tk-window[app="linux"]')].at(-1);
-  const close = w && w.querySelector("cb-close, .cb-close");
+  const w = [...document.querySelectorAll('.yore-window[app="linux"]')].at(-1);
+  const close = w && w.querySelector("yore-close, .yore-close");
   if (close) close.click();
   else console.log("no close button found");
 });
 await page.waitForTimeout(3500);
 
 const winGone = await page.evaluate(
-  () => document.querySelectorAll('.tk-window[app="linux"]').length === 0,
+  () => document.querySelectorAll('.yore-window[app="linux"]').length === 0,
 );
 console.log("pc window closed:", winGone);
 console.log("wl-eyes proc count AFTER close:", JSON.stringify((await ps()).trim().split("\n").slice(-3)));

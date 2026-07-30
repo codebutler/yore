@@ -1,7 +1,7 @@
 // Sandboxed key/value storage for page scripts. This is the ONLY
 // persistence a `<?wren ?>` block can touch — it deliberately cannot
 // write arbitrary VFS paths. Backed by the net-web IndexedDB DB
-// (`cb-netweb`, store `kv`), so it's per-machine: a host's own site
+// (`yore-netweb`, store `kv`), so it's per-machine: a host's own site
 // scripts read/write here, and the classic hit counter lives here.
 //
 // Values are whatever a script stores — numbers or short strings. Keys
@@ -31,7 +31,7 @@ const STORE = "kv";
 const VERSIONS_STORE = "kv-versions";
 const KV_VERSIONS_MAX = 5;
 
-export const TOPIC_KV_CHANGED = "cb.netweb.kv.changed";
+export const TOPIC_KV_CHANGED = "yore.netweb.kv.changed";
 
 // Loose structural equality — kv values are numbers/short strings, but
 // scripts could store small arrays/objects; JSON covers those.

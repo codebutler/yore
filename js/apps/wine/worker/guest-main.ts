@@ -8,7 +8,7 @@
 //
 // This is a straight port of wine-window.ts's boot flow + managed compositor
 // (composeManaged/composeDropdown) + input mapping (wireViewInput) with the
-// DOM halves replaced by protocol messages: cb-window mounts → view-open /
+// DOM halves replaced by protocol messages: yore-window mounts → view-open /
 // canvas replies, setTitle → view-title, style.left/top → view-position, the
 // body-mounted dropdown float → the transferred dropdownCanvas + dropdown
 // messages, localStorage/window.open → storage-set / open-url (via
@@ -369,7 +369,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   // ── Guest cursor ──────────────────────────────────────────────────────────
 
-  // localStorage["cb.wine.cursorDebug"]="1" (rides BootMessage): narrate the
+  // localStorage["yore.wine.cursorDebug"]="1" (rides BootMessage): narrate the
   // whole cursor pipeline. `q` in the lines below is the guest post-queue
   // depth out of its hard 64-slot cap — at 64, posts (incl. WM_SETCURSOR)
   // are silently DROPPED.
@@ -725,7 +725,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   // ── The managed compositor (replaces Win98Renderer._repaintOnce) ─────────
   // Worker-side port of wine-window.ts composeManaged: instead of mounting
-  // cb-windows it narrates view-open/geom/title/position/close and paints
+  // yore-windows it narrates view-open/geom/title/position/close and paints
   // into the transferred canvases.
 
   function compose(r: Renderer): void {

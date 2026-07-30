@@ -2,12 +2,12 @@
 // first ensure() so we don't run afoul of the browser autoplay policy
 // or fail to load in headless/SSR environments). Master gain is
 // toggled by mute; mute state persists in localStorage under
-// 'cb.chopper.mute' (try/catch-wrapped for Safari private mode).
+// 'yore.chopper.mute' (try/catch-wrapped for Safari private mode).
 //
 // All public sound functions call ensure() themselves — callers can
 // invoke them unconditionally without checking module state.
 
-const STORAGE_KEY = "cb.chopper.mute";
+const STORAGE_KEY = "yore.chopper.mute";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;

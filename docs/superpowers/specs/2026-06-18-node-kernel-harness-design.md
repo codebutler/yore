@@ -78,7 +78,7 @@ Runs inside each Node worker thread. Before importing the real worker:
   and `MemVfs`.
 - Builds `file://` URLs to the vendored artifacts and calls `bootLinux()` mirroring
   `js/linux/kernel-service.js` (the production nix-system wiring): `vfs` = MemVfs
-  for the writable `/mnt/pc` mount, `nixStore` = `createNixClosureStore(store.json)`,
+  for the writable `/mnt/yore` mount, `nixStore` = `createNixClosureStore(store.json)`,
   `nixCache` = `createNixCacheExport(nix-cache)`.
 - Returns a session object:
   - `consoleCount`, `console(n)` — raw byte duplex (passthrough to boot.js).

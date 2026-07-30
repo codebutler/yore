@@ -1,5 +1,5 @@
 // WASM-4 — the open-source fantasy console (wasm4.org, ISC license), vendored
-// under vendor/wasm4/. Single cb-window. This is an sdk/gui toolkit app:
+// under vendor/wasm4/. Single yore-window. This is an sdk/gui toolkit app:
 // index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free — one host Box),
 // and wasm4-window.ts (the DOM-owning launcher+player driver behind the view's
 // `.hostEl()` host). Same split as Cam / ClassiCube.
@@ -25,7 +25,7 @@ export function create() {
       title: "WASM-4",
       singleton: true,
       // Lock body to 1:1 so the 160×160 canvas fills it uniformly. 3× native
-      // (480×480 body) + cb-window chrome (borders + titlebar).
+      // (480×480 body) + yore-window chrome (borders + titlebar).
       aspectBody: "1/1",
       width: 484,
       height: 505,

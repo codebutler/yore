@@ -1,7 +1,7 @@
 // Page body view — the toolkit chrome for ONE page window: the read-only
-// banner, two format cb-toolbars (block/font/size selects + execCommand icon
+// banner, two format yore-toolbars (block/font/size selects + execCommand icon
 // buttons + a color slot), the contenteditable editor host, and the
-// cb-statusbar (word/char/reading-time counts, path, collab chip). The editor
+// yore-statusbar (word/char/reading-time counts, path, collab chip). The editor
 // itself + all execCommand/Range/sanitize/print/link/fancytext/clipart/find/
 // float logic live in page-window.ts (the DOM driver), which builds the
 // `.write-editor` into the editor host and adopts the rich-text content sheet.

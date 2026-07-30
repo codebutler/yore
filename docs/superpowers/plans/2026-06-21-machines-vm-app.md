@@ -4,7 +4,7 @@
 
 **Goal:** Build `machines`, a VirtualBox-style VM manager app for pc: a persistent library of VMs you add from an OS gallery and boot into per-VM windows, running on the v86 (x86) backend behind a pluggable backend interface.
 
-**Architecture:** A singleton "manager" window owns the library list + a New→gallery flow; booting a VM opens a per-VM `instanceKey` window hosting a backend-rendered screen. All emulator specifics live behind a `Backend` interface (`catalog()` + `boot()→VmHandle`); v1 registers two backends — `v86` (real) and `mock` (test-only, no network). VM records + state snapshots persist in an app-owned IndexedDB (`cb-machines`). OS disk images are fetched at boot from the v86 author's image repo (`copy/images` via `raw.githubusercontent.com`, which is COEP-safe), following the WASM-4 remote-content precedent.
+**Architecture:** A singleton "manager" window owns the library list + a New→gallery flow; booting a VM opens a per-VM `instanceKey` window hosting a backend-rendered screen. All emulator specifics live behind a `Backend` interface (`catalog()` + `boot()→VmHandle`); v1 registers two backends — `v86` (real) and `mock` (test-only, no network). VM records + state snapshots persist in an app-owned IndexedDB (`yore-machines`). OS disk images are fetched at boot from the v86 author's image repo (`copy/images` via `raw.githubusercontent.com`, which is COEP-safe), following the WASM-4 remote-content precedent.
 
 **Tech Stack:** Vanilla ES modules (no build step), v86 (vendored under `vendor/v86/`, BSD-2), native IndexedDB, `bun test` for pure logic, Playwright for the shell. Spec: `docs/superpowers/specs/2026-06-21-machines-vm-app-design.md`.
 
@@ -14,9 +14,9 @@
 - **No remote dependencies EXCEPT OS disk images.** The v86 engine, BIOS, app code, and the profile catalog are vendored/same-origin. Only OS image *bytes* are fetched remotely (`raw.githubusercontent.com/copy/images`), at boot — the documented exception, modeled on `js/apps/wasm4/`.
 - **Cross-origin isolation (COEP `require-corp`).** A cross-origin fetch is blocked unless the response carries CORS (`Access-Control-Allow-Origin`) or CORP. The chosen mirror (`raw.githubusercontent.com`) sends BOTH `ACAO:*` and `CORP:cross-origin` (controller-verified), so v86's own internal image fetch succeeds. (copy.sh was rejected — it sends no CORS headers.)
 - **Shadow DOM isolation.** Every window body renders in a shadow root. App `style.css` uses bare selectors and is passed via `styles: [importCss(import.meta.url, "./style.css")]`. Query body via the `root` handed to `setup(win, root)` — never `win.querySelector`.
-- **UI primitives only.** `cb-toolbar`/`cb-statusbar`/`cb-empty`; `confirmDialog`/`promptDialog` from `js/dialog.js` (never `window.alert/confirm`); `paintGlyph`/`px-*` glyphs (never emoji/text); `.is-selected` for row selection; `cursor: var(--cursor-*)` never bare keywords.
+- **UI primitives only.** `yore-toolbar`/`yore-statusbar`/`yore-empty`; `confirmDialog`/`promptDialog` from `js/dialog.js` (never `window.alert/confirm`); `paintGlyph`/`px-*` glyphs (never emoji/text); `.is-selected` for row selection; `cursor: var(--cursor-*)` never bare keywords.
 - **Factory pattern.** `export function create()` returns `{ show, hide, isVisible, onQuit }`. No module-level mutable state — all state inside the closure.
-- **Naming:** app id `machines`, label `"Machines"`. Network-visible ids use `cb` (here: IndexedDB name `cb-machines`).
+- **Naming:** app id `machines`, label `"Machines"`. Network-visible ids use `cb` (here: IndexedDB name `yore-machines`).
 - **CI gates (run all four before PR):** `bun run lint && bun run format:check && bun run typecheck && bun test`. Lint tolerates zero warnings.
 - **No `git add -A`.** Stage explicit paths only. Commit messages: conventional style, end with the Co-Authored-By + Claude-Session trailers from CLAUDE.md.
 
@@ -30,7 +30,7 @@ js/apps/machines/
   index.js                 create() factory — owns manager + per-VM windows, onQuit
   manager.js               manager window body: library list, gallery, toolbar wiring
   vm-window.js             per-VM display window: mounts screen container, drives VmHandle, toolbar
-  store.js                 IndexedDB (cb-machines) + pure record helpers (dedupeName, makeVmRecord)
+  store.js                 IndexedDB (yore-machines) + pure record helpers (dedupeName, makeVmRecord)
   store.test.js            bun test for the pure helpers
   backends/
     backend-types.js       JSDoc typedefs: Profile, VmHandle, Backend
@@ -260,7 +260,7 @@ test("makeVmRecord builds a full record", () => {
 
 ```js
 // store.js — persistence for Machines. Pure record helpers (bun-tested)
-// + an IndexedDB wrapper (cb-machines): `vms` holds metadata, `snapshots`
+// + an IndexedDB wrapper (yore-machines): `vms` holds metadata, `snapshots`
 // holds each VM's saved machine state Blob. Mirrors js/apps/buzz/storage.js.
 
 // ── Pure helpers (no indexedDB/crypto at module load) ────────────────
@@ -276,8 +276,8 @@ export function makeVmRecord({ name, backendId, profileId }, now, genId = () => 
   return { id: genId(), name, backendId, profileId, createdAt: now, lastBootedAt: null };
 }
 
-// ── IndexedDB (cb-machines) ──────────────────────────────────────────
-const DB_NAME = "cb-machines";
+// ── IndexedDB (yore-machines) ──────────────────────────────────────────
+const DB_NAME = "yore-machines";
 const DB_VERSION = 1;
 let dbPromise = null;
 
@@ -347,7 +347,7 @@ export async function deleteSnapshot(vmId) {
 - [ ] **Step 5: Commit.**
 ```bash
 git add js/apps/machines/store.js js/apps/machines/store.test.js
-git commit -m "feat(machines): persistence store (cb-machines IndexedDB + pure helpers)
+git commit -m "feat(machines): persistence store (yore-machines IndexedDB + pure helpers)
 <trailers>"
 ```
 
@@ -660,28 +660,28 @@ and add to the `APPS` object (place it near other system/tool apps):
 
 ```html
 <template id="tpl-machines-manager">
-  <cb-toolbar class="machines-toolbar">
+  <yore-toolbar class="machines-toolbar">
     <button data-act="new" data-tooltip="New VM"><span class="px-icon px-plus"></span></button>
     <button data-act="start" data-tooltip="Start"><span class="px-icon px-play"></span></button>
     <button data-act="poweroff" data-tooltip="Power Off"><span class="px-icon px-power"></span></button>
     <button data-act="remove" data-tooltip="Remove"><span class="px-icon px-trash"></span></button>
-  </cb-toolbar>
+  </yore-toolbar>
   <div class="machines-body">
     <ul class="machines-list" hidden></ul>
-    <cb-empty class="machines-empty">No virtual machines yet — click New.</cb-empty>
+    <yore-empty class="machines-empty">No virtual machines yet — click New.</yore-empty>
     <div class="machines-gallery" hidden></div>
   </div>
-  <cb-statusbar class="machines-status cb-selectable"></cb-statusbar>
+  <yore-statusbar class="machines-status yore-selectable"></yore-statusbar>
 </template>
 
 <template id="tpl-machines-vm">
-  <cb-toolbar class="vm-toolbar">
+  <yore-toolbar class="vm-toolbar">
     <button data-act="pause" data-tooltip="Pause"><span class="px-icon px-pause"></span></button>
     <button data-act="reset" data-tooltip="Reset"><span class="px-icon px-refresh"></span></button>
     <button data-act="poweroff" data-tooltip="Power Off"><span class="px-icon px-power"></span></button>
-  </cb-toolbar>
+  </yore-toolbar>
   <div class="vm-screen-host"></div>
-  <cb-statusbar class="vm-status"></cb-statusbar>
+  <yore-statusbar class="vm-status"></yore-statusbar>
 </template>
 ```
 NOTE: confirm each `px-*` class exists in `css/icons.css`; if `px-power`/`px-refresh` are absent, substitute an existing glyph or add one to `img/icons/pc/` per `.claude/rules/icons.md` (one icon = one meaning per toolbar).
@@ -839,7 +839,7 @@ const { chromium } = require("playwright");
   await p.waitForTimeout(1500);
   await p.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.openApp("machines"); });
   await p.waitForTimeout(800);
-  const empty = await p.locator(`cb-window[app="machines"] .machines-empty`).textContent();
+  const empty = await p.locator(`yore-window[app="machines"] .machines-empty`).textContent();
   console.log("EMPTY:", empty);
   await p.screenshot({ path: "/tmp/machines-empty.png" });
   await b.close();
@@ -935,7 +935,7 @@ const { chromium } = require("playwright");
   await p.goto("http://localhost:8011/?user=Tester");
   await p.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.openApp("machines"); });
   await p.waitForTimeout(800);
-  const w = `cb-window[app="machines"]`;
+  const w = `yore-window[app="machines"]`;
   await p.locator(`${w} button[data-act="new"]`).click();
   await p.waitForTimeout(400);
   await p.locator(`${w} .machines-tile`).first().click();
@@ -1021,7 +1021,7 @@ export async function openVmWindow({ vm, profile, backend, savedState, onClosed 
   });
 
   // Snapshot + destroy when the window closes (power off).
-  win.addEventListener("cb-window-closed", async () => {
+  win.addEventListener("yore-window-closed", async () => {
     try {
       if (handle) {
         const blob = await handle.saveState();
@@ -1037,7 +1037,7 @@ export async function openVmWindow({ vm, profile, backend, savedState, onClosed 
   return { win, handle: () => handle };
 }
 ```
-NOTE: confirm the close event name against `js/components/cb-window.js` / `window-actions.js` (`TOPIC_BEFORE_CLOSE`). If there's no `cb-window-closed` DOM event, register teardown via the documented close hook (`TOPIC_BEFORE_CLOSE` on `js/bus.js`, or `win._modalTeardown`-style) instead — grep `window-actions.js` for the exact teardown seam before finalizing.
+NOTE: confirm the close event name against `js/components/yore-window.js` / `window-actions.js` (`TOPIC_BEFORE_CLOSE`). If there's no `yore-window-closed` DOM event, register teardown via the documented close hook (`TOPIC_BEFORE_CLOSE` on `js/bus.js`, or `win._modalTeardown`-style) instead — grep `window-actions.js` for the exact teardown seam before finalizing.
 
 - [ ] **Step 2: Wire `bootVm` + poweroff into `index.js`.** Replace the stubs:
 
@@ -1063,7 +1063,7 @@ import { closeWindow } from "../../window-actions.js";
     });
     running.set(id, { win, handle });
     await markBooted(id, Date.now());
-    win.addEventListener("cb-window-closed", () => { running.delete(id); refresh(); });
+    win.addEventListener("yore-window-closed", () => { running.delete(id); refresh(); });
     refresh();
   }
 
@@ -1090,7 +1090,7 @@ const { chromium } = require("playwright");
     await openVmWindow({ vm: { id: "test-mock", name: "Mock" }, profile, backend, onClosed: async () => {} });
   });
   await p.waitForTimeout(1000);
-  console.log("CANVAS:", await p.locator(`cb-window[app="machines"][name] .machines-mock-canvas`).count());
+  console.log("CANVAS:", await p.locator(`yore-window[app="machines"][name] .machines-mock-canvas`).count());
   await p.screenshot({ path: "/tmp/machines-mock-vm.png" });
   await b.close();
 })();'
@@ -1135,7 +1135,7 @@ git commit -m "docs(machines): UI screenshots (manager, gallery, VM window)
 **Spec coverage:**
 - Manager + per-VM windows → Tasks 5, 7. ✅
 - Backend interface (catalog/boot/VmHandle, `exclusive`) → Task 3 (+ v86 Task 4, mock Task 3). ✅
-- Persistent library + snapshots (cb-machines IndexedDB) → Task 2; snapshot on close / restore on boot → Task 7. ✅
+- Persistent library + snapshots (yore-machines IndexedDB) → Task 2; snapshot on close / restore on boot → Task 7. ✅
 - Gallery (copy/images-mirrored profiles) → Tasks 1 (data) + 6 (UI). ✅
 - Remote-fetch exception + WASM-4 precedent + COEP de-risk → Task 1 (probe), Task 4 (v86 fetch), Task 8 (PR callout + preview verify). ✅
 - `mock` backend for sandbox testing/screenshots → Task 3, used in Tasks 7–8. ✅
@@ -1147,4 +1147,4 @@ git commit -m "docs(machines): UI screenshots (manager, gallery, VM window)
 
 **Type consistency:** `VmHandle` = `{ pause, resume, reset, saveState, destroy }` consistent across `backend-types.js`, `mock.js`, `v86.js`, and `vm-window.js`. `Profile` = `{ id, name, description, icon, config }` consistent across types, catalog, gallery. Store fns (`listVms/createVm/deleteVm/loadSnapshot/saveSnapshot/markBooted`) match between `store.js` and `index.js`/`vm-window.js`. `GALLERY_BACKEND_IDS` named consistently in Tasks 3 and 6.
 
-**Open verification seams flagged for the implementer** (don't guess — grep first): `paintGlyph` call signature (`js/icon-glyph.js`), the window-close teardown event/hook (`window-actions.js` / `cb-window.js`), and which `px-*` glyphs actually exist (`css/icons.css`).
+**Open verification seams flagged for the implementer** (don't guess — grep first): `paintGlyph` call signature (`js/icon-glyph.js`), the window-close teardown event/hook (`window-actions.js` / `yore-window.js`), and which `px-*` glyphs actually exist (`css/icons.css`).

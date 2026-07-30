@@ -223,7 +223,7 @@ export function buildGetinfoView(
             .minH(30)
             .bg(accent(0.04))
             .border(accent(0.2))
-            .cls("cb-selectable")
+            .cls("yore-selectable")
             .child(new Span().text(rec?.profile || "(no profile)")),
         ),
       )
@@ -240,7 +240,7 @@ export function buildGetinfoView(
             .font("'Geist Mono', monospace")
             .color(fg(0.75))
             .wrapAnywhere()
-            .cls("cb-selectable")
+            .cls("yore-selectable")
             .child(new Span().text(pubkey)),
         ),
       );

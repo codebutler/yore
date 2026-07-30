@@ -16,7 +16,7 @@
 //
 // Keyboard is the one piece that DOESN'T move onto a platform primitive:
 // chopper's hotkeys must stay window-activation-scoped (only fire while
-// THIS cb-window is the WM's active window, exactly like every other app's
+// THIS yore-window is the WM's active window, exactly like every other app's
 // keyboard input) — a property the module-level `onGlobalKeys` deliberately
 // does NOT have (it's unconditional/window-wide, see dom.ts's header note),
 // and the element-scoped `El.onKeys` requires literal DOM focus on the

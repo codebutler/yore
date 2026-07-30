@@ -102,7 +102,7 @@ js/buzz/proxy/index.ts    demux by port/protocol
 js/buzz/service.ts        ensureBuzzService() — headless lobby + presence
         │
         ▼
-js/buzz/{net,presence,protocol}.ts → Trystero cb-buzz-*
+js/buzz/{net,presence,protocol}.ts → Trystero yore-buzz-*
 ```
 
 ### Manifest sketch

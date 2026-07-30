@@ -61,7 +61,7 @@ await page.waitForTimeout(1500);
 
 const nukeTips = () =>
   page.evaluate(() => {
-    for (const w of document.querySelectorAll('.tk-window[app="tips"], .tk-window[app="stickies"]'))
+    for (const w of document.querySelectorAll('.yore-window[app="tips"], .yore-window[app="stickies"]'))
       w.remove();
   });
 await nukeTips();
@@ -103,13 +103,13 @@ await page.evaluate(async (imageUrl) => {
   await reg.openApp("machines");
 }, localImage);
 await nukeTips();
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E Clipboard").first().click({ timeout: 15_000 });
 await nukeTips();
 await manager.getByText("Start", { exact: true }).click({ timeout: 15_000 });
-await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
+await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
+  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
     w.$root?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
@@ -204,7 +204,7 @@ for (let attempt = 0; attempt < 4 && relayed !== want; attempt++) {
     await page.waitForTimeout(1000);
   }
 }
-const canvas = page.locator('.tk-window[app="machines"] canvas').last();
+const canvas = page.locator('.yore-window[app="machines"] canvas').last();
 await canvas.screenshot({ path: `${SHOT_DIR}/v86-clipboard-verified.png` });
 if (relayed !== want) {
   fail(`browser→guest: guest read back ${JSON.stringify(relayed)}, wanted ${JSON.stringify(want)}`);

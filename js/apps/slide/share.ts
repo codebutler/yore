@@ -52,7 +52,7 @@ export interface SlideShareEntry {
 }
 
 const collab = createDocCollab<SlideShareEntry>({
-  appId: "cb-slide",
+  appId: "yore-slide",
   scheme: "slide",
   createBinding({ ydoc, entry }) {
     const yCards = ydoc.getMap<ModelUnit>("cards");

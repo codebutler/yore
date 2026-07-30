@@ -24,7 +24,7 @@ export interface Card {
 // Buzz's presence module is the source of "this pubkey is online right
 // now." Imported lazily (topic name only) and subscribed to via the bus, so
 // Cards works even if Buzz hasn't loaded yet — the set stays empty.
-const TOPIC_PRESENCE_CHANGED = "cb.buzz.presence.changed";
+const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";
 const SAVE_DEBOUNCE_MS = 250;
 
 let deck: Card[] = [];

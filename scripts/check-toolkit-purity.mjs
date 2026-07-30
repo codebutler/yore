@@ -1,5 +1,5 @@
 // Toolkit-purity gate: app code never constructs a DOM element by tag name.
-// `new Widget("span")`, `new Widget("cb-sidebar-item")`, etc. are banned in
+// `new Widget("span")`, `new Widget("yore-sidebar-item")`, etc. are banned in
 // js/apps/**/*.ts — every element an app renders must come from a named
 // sdk/gui/toolkit.ts component (Span, Sidebar, Table, ContentFrame, …). If a
 // primitive is missing, ADD IT TO THE TOOLKIT — that's the whole point.

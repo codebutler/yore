@@ -132,7 +132,7 @@ function ensureApiTable(): Promise<unknown> {
 // it). This is the guest's screen size in native mode. (Replicates the
 // unexported helper in wine-window.ts — both files are DOM drivers.)
 function desktopSize(): { w: number; h: number } {
-  const taskbar = document.querySelector("cb-taskbar");
+  const taskbar = document.querySelector("yore-taskbar");
   const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
   return {
     w: Math.max(320, window.innerWidth),
@@ -140,7 +140,7 @@ function desktopSize(): { w: number; h: number } {
   };
 }
 
-// One pc cb-window presenting one guest top-level window. lastW/lastH are the
+// One pc yore-window presenting one guest top-level window. lastW/lastH are the
 // tracked logical (device-px) canvas size — the ONLY size source after the
 // canvas transfers its control (the element's width/height attrs are frozen
 // and throw on access). lastX/lastY are guest-desktop coords (native-mode
@@ -325,7 +325,7 @@ export function createWineWorkerDriver(
   // pc app (or another Wine instance) is frontmost.
   let hostFocused: boolean | null = null;
   function syncHostFocus(): void {
-    const active = document.querySelector(".tk-window.active");
+    const active = document.querySelector(".yore-window.active");
     const focused = active?.getAttribute("group") === group;
     if (hostFocused === focused) return;
     const prev = hostFocused;
@@ -348,11 +348,11 @@ export function createWineWorkerDriver(
     host.appendChild(canvas);
     view.canvasEl = canvas;
     view.host = host;
-    view.winEl = (cb.getPrimaryWin() as HTMLElement) ?? null;
-    view.setTitle = native ? () => {} : cb.setTitle;
+    view.winEl = (yore.getPrimaryWin() as HTMLElement) ?? null;
+    view.setTitle = native ? () => {} : yore.setTitle;
     transferCanvas(view, canvas);
     view.unwire = wireViewInput(view);
-    cb.onAdopted();
+    yore.onAdopted();
     if (!native) view.setTitle(view.title || exeName);
     // Native: strip pc's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows.
@@ -371,7 +371,7 @@ export function createWineWorkerDriver(
       {
         app: "wine",
         group,
-        // `title` is the cb-window's unique `name` attribute — keep it
+        // `title` is the yore-window's unique `name` attribute — keep it
         // internal-unique; the visible label is set via chrome.setTitle.
         title: `${exeName} · ${hwnd.toString(16)}`,
         label: view.title || exeName,
@@ -699,7 +699,7 @@ export function createWineWorkerDriver(
 
   function createDropdownFloat(): OffscreenCanvas {
     const el = document.createElement("canvas");
-    // Menu z-band (cb-window scheme: windows 100–700, modal/menus 800) so the
+    // Menu z-band (yore-window scheme: windows 100–700, modal/menus 800) so the
     // dropdown floats above its own window and any sibling. pixelated keeps
     // the Win98 bitmap crisp when the surface is scaled.
     el.style.cssText =
@@ -835,7 +835,7 @@ export function createWineWorkerDriver(
     hideDropdownFloat();
     for (const view of Array.from(views.values())) destroyView(view);
     if (!primaryAssigned) failWithoutWindow("The program stopped responding.");
-    else cb.onStatus(`${exeName} stopped responding and was ended.`);
+    else yore.onStatus(`${exeName} stopped responding and was ended.`);
     settleBootReject(new Error(`${exeName} stopped responding.`));
   }
 
@@ -882,7 +882,7 @@ export function createWineWorkerDriver(
   function failWithoutWindow(reason: string): void {
     if (failed) return;
     failed = true;
-    const w = cb.getPrimaryWin();
+    const w = yore.getPrimaryWin();
     if (w) closeWindow(w as Element);
     void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
   }
@@ -1150,7 +1150,7 @@ export function createWineWorkerDriver(
   function dispatch(m: WorkerToMain): void {
     switch (m.type) {
       case "status":
-        cb.onStatus(m.text);
+        yore.onStatus(m.text);
         break;
       case "compiled":
         cachedWasmModule = m.module;
@@ -1312,7 +1312,7 @@ export function createWineWorkerDriver(
     booted = true;
     exeName = input.name;
     try {
-      cb.onStatus("Starting worker…");
+      yore.onStatus("Starting worker…");
       const apiTable = await ensureApiTable();
       if (tornDown) return;
 
@@ -1418,10 +1418,10 @@ export function createWineWorkerDriver(
         vendorBase: new URL("../../../vendor/wine-assembly/", import.meta.url).href,
         runtimeDllBase: new URL("../../../vendor/wine-runtime/", import.meta.url).href,
         dropdownCanvas: dropdownOffscreen,
-        // Opt-in guest/host API tracing: localStorage["cb.wine.verbose"]="1"
+        // Opt-in guest/host API tracing: localStorage["yore.wine.verbose"]="1"
         verbose: (() => {
           try {
-            return localStorage.getItem("cb.wine.verbose") === "1";
+            return localStorage.getItem("yore.wine.verbose") === "1";
           } catch {
             return false;
           }

@@ -26,7 +26,7 @@ vendor/solid            ← reactive engine (nothing imports this directly)
 sdk/gui/reactive.ts     ← the seam: signal/computed/effect + owner tree
 sdk/gui/toolkit.ts      ← widget CLASSES + reactive bindings (owns all DOM)
 sdk/gui/view.ts         ← mountView + cx (views are FUNCTIONS)
-js/gui-app.ts           ← the one bridge to pc's cb-window machinery
+js/gui-app.ts           ← the one bridge to pc's yore-window machinery
 js/apps/<name>/         ← your app: index.ts (lifecycle) + view.ts (UI)
 ```
 
@@ -71,7 +71,7 @@ Apps must not touch `document`, `HTMLElement`, or a widget's `.el` (typed as
 HTMLElement — using it fails the gate). What you use instead:
 
 - **Body content** → NAMED widgets only. App code never passes a tag name —
-  `new Widget("span")` / `new Widget("cb-sidebar-item")` are banned in
+  `new Widget("span")` / `new Widget("yore-sidebar-item")` are banned in
   `js/apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
   wired into `bun run typecheck`). Generic containers are `Box` (div) and
   `Span` (inline); text semantics are `Para`, `Heading(level)`, `Bold`,
@@ -122,7 +122,7 @@ HTMLElement — using it fails the gate). What you use instead:
   `.hostEl()` boundary is where "toolkit widgets" ends and "the app's own DOM"
   begins — draw it at the single region that genuinely can't be widgets, not
   around chrome that can.
-- **OS chrome custom elements** (cb-sidebar etc.) → wrapped by toolkit widgets;
+- **OS chrome custom elements** (yore-sidebar etc.) → wrapped by toolkit widgets;
   the custom-element *registration* import lives in `js/gui-app.ts` (the DOM
   boundary), never in sdk/ or the app.
 - Network (`fetch`), timers, `js/` service modules (stores, bus, vfs) — fine,
@@ -167,7 +167,7 @@ unwound into stores — the audit that closed it is the reference for what
 
 - **Don't re-declare what the defaults already do.** `Window` is flexCol +
   border-box. `Button` IS the OS-standard button: the base.css face (square,
-  3px/12px padding), the dialog-chrome `min-width: 72px` (cb-dialog-btn's —
+  3px/12px padding), the dialog-chrome `min-width: 72px` (yore-dialog-btn's —
   "OK"/"Close" shouldn't shrink to stamps), the standard hover/press wash
   (accent .1/.18), and the focus ring. Override per property only when the
   button genuinely differs — grid-track keys and classic-parity port recipes
@@ -212,14 +212,14 @@ unwound into stores — the audit that closed it is the reference for what
   interception that needs `contentDocument` stays app-specific, wired off
   the inherited `.hostEl()` escape hatch; weave/help/surf's preview,
   article, and page frames), `Segmented` (filter tabs on a Signal),
-  `ViewToggle` (the classic `.cb-view-toggle` icon-only list/icons segmented
+  `ViewToggle` (the classic `.yore-view-toggle` icon-only list/icons segmented
   pair — bordered/tinted frame, 28px flat buttons, a divider between them;
   Filer's toolbar and the file picker's topbar — promoted off Filer's
   hand-rolled recipe when the file picker became a second consumer,
   shell-migration epic #420 picker-family PR-A4, retiring
-  `css/cb-view-toggle.css`),
-  `StatusBar` (the cb-statusbar recipe), `EmptyState` (overlay placeholder),
-  `Sidebar` (cb-sidebar on a Signal; item spec takes a Widget label,
+  `css/yore-view-toggle.css`),
+  `StatusBar` (the yore-statusbar recipe), `EmptyState` (overlay placeholder),
+  `Sidebar` (yore-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value
   signal — beacon/surf/omnia's rails), `Slider`, `Progress` (+ `.chunky()`),
   `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Glyph` (a bare `px-` sprite
@@ -244,10 +244,10 @@ unwound into stores — the audit that closed it is the reference for what
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
   settings-network's byte-diff), `DataTable` (renders the table grid via the
   extracted engine — `sdk/gui/table-grid.ts`'s `createTableGrid`, the
-  @tanstack/table-core state engine lifted off the retired `<cb-table>`
+  @tanstack/table-core state engine lifted off the retired `<yore-table>`
   custom element —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;
-  sort/resize/column-reorder/localStorage-persist all carry over. `cb-table.css`
+  sort/resize/column-reorder/localStorage-persist all carry over. `yore-table.css`
   is a base sheet (adopted into every app root — `js/app-styles.js`), so a
   zero-CSS app gets it for free — filer/archiver/internals' six tables ride it,
   do NOT hand-roll a data grid or a Box list; js/folder-view.js's list mode is
@@ -255,7 +255,7 @@ unwound into stores — the audit that closed it is the reference for what
   `IconGrid` (the icon-tile grid CONTAINER — shell-migration epic #420,
   picker-family PR-A1: wraps `js/icon-tile.js`'s container-level behaviors —
   `wireGridDeselect`/`wireMarquee`/`arrowKeyTileNav` — plus its shared
-  `.cb-marquee`/`.cb-tile-rename` micro-sheet, adopted verbatim via
+  `.yore-marquee`/`.yore-tile-rename` micro-sheet, adopted verbatim via
   `iconTileSheet()` so a shadow root never gets two equivalent copies. Tile
   CONTENT stays the caller's own DOM — `.tile(el, opts)` is an ESCAPE HATCH
   (same posture as `DataTable.onRowEl`) that appends + wires icon-tile.js's
@@ -280,18 +280,18 @@ unwound into stores — the audit that closed it is the reference for what
   the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail
   frame — list pane + detail pane, replaces internals' `detailSplit` and
   machines' fixed sidebar), `Panel` (titled bordered box + `.headerBand()` —
-  replaces `.cls('cb-panel')` reaches), `StatTile` (label-above-value cell), `SectionHeader` (the uppercase dim
+  replaces `.cls('yore-panel')` reaches), `StatTile` (label-above-value cell), `SectionHeader` (the uppercase dim
   letter-spaced caption band for a group/list/panel section — `.divider()` adds
   the bottom hairline; scribe's dictionary/sidebar heads),
   `Dot` (round status/LED indicator — `.fill()`/`.bindColor()`/`.ring()`/
   `.glow()`), `ShareStatus` (the collab-session chip wrapping the self-
-  contained `<cb-share-status>` — `.show(info)`/`.clear()`; the owning app
+  contained `<yore-share-status>` — `.show(info)`/`.clear()`; the owning app
   attaches `.onClick` to toggle its share-info dialog; every document editor's
-  collab UI — Text now, Page/Sheet/Paint next), `IconButton` (icon-only toolbar affordance, no cb-toolbar
+  collab UI — Text now, Page/Sheet/Paint next), `IconButton` (icon-only toolbar affordance, no yore-toolbar
   dependency), `MenuButton` (a classic menubar item — a real `<button>` that
   resolves `.menu(fn)` (the imperative item source, re-evaluated on every open)
   and opens the toolkit's own `openMenu` (`sdk/gui/surface.ts`) anchored to
-  itself; no longer wraps the retired `<cb-menu-button>` custom element —
+  itself; no longer wraps the retired `<yore-menu-button>` custom element —
   drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),
   `LabeledToolButton` (its vertical icon-over-label counterpart
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
@@ -299,7 +299,7 @@ unwound into stores — the audit that closed it is the reference for what
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**
-  `Surface` (fixed body-mounted host — z-bands per the cb-window scheme,
+  `Surface` (fixed body-mounted host — z-bands per the yore-window scheme,
   `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
   placement?, matchWidth?})` (anchored, edge-flipped, shadow-sealed content
   adopting the layered base sheets so compiled widget states win over
@@ -316,17 +316,17 @@ unwound into stores — the audit that closed it is the reference for what
   Mail/calendar's folder rail is a DIFFERENT shape already served by
   `Sidebar`, not this widget — don't reach for NavGroup there). **Window frame
   (`sdk/gui/window-surface.ts`, shell-migration epic Phase 3a):** `WindowSurface`
-  — a plain-element reproduction of the `cb-window` custom element (frame,
+  — a plain-element reproduction of the `yore-window` custom element (frame,
   titlebar, close/minimize/maximize/collapse buttons, resize handle, drag/
   resize/collapse/activate behaviors) as a toolkit widget, `Box`-based (not
   `Surface` — a window mounts into `#content`, not `document.body`). **Live
   since Phase 3c: `mountWindow` now builds every window as a `WindowSurface`
-  `.tk-window` div — the `cb-window` custom element is deleted.** Do not
+  `.yore-window` div — the `yore-window` custom element is deleted.** Do not
   construct `WindowSurface` from app code — it's plumbing for the
   window-manager layer, not an app-facing widget like the ones above; apps
   still mount via `mountWindow`/`toolkitApp` and the API is unchanged.
-  (Playwright: the live window selector is `.tk-window[app="<id>"]`, not the
-  retired `cb-window[app="<id>"]`; body content is still reached via
+  (Playwright: the live window selector is `.yore-window[app="<id>"]`, not the
+  retired `yore-window[app="<id>"]`; body content is still reached via
   `win.$root`.)
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
@@ -341,7 +341,7 @@ unwound into stores — the audit that closed it is the reference for what
 - **`Widget.rootCss` is an ESCAPE HATCH for the TOOLKIT, not for apps.** It
   exists so a widget's OWN implementation can adopt the one CSS-only thing
   inline styles can't express — `@keyframes`, pseudo-elements, rules keyed on
-  a DOM-owning class toggle (`SplitView`'s `.tk-split-divider:hover`,
+  a DOM-owning class toggle (`SplitView`'s `.yore-split-divider:hover`,
   `Throbber`'s spin keyframes). App code (`js/apps/**/*.ts`) must not define
   its own CSS string and call `.rootCss()` directly — that's the classic
   per-app stylesheet creeping back in through a side door. If a feature needs
@@ -438,18 +438,18 @@ worked examples; every rule below cost a byte-diff to learn.
   revs; shoot each tab; shoot :focus-within composites (the IP octet group).
 - **`ToolButton().icon()` is the BORDERLESS face — a bordered classic button
   needs an `Icon` child instead.** The `icon` attribute maps to
-  `.cb-toolbar-btn--icon` in base.css (`border-color: transparent; background:
+  `.yore-toolbar-btn--icon` in base.css (`border-color: transparent; background:
   transparent`, 24×22 fixed). A classic bordered icon button (Amp's `.amp-btn`
   transport row) ports as `new ToolButton().child(new Icon(name))`, which
-  keeps the standard bordered `cb-toolbar-btn` face. Ditto sizes: a classic
-  `.cb-mini-btn` row (11px / 2px 6px / min-width 0) ported at the full
+  keeps the standard bordered `yore-toolbar-btn` face. Ditto sizes: a classic
+  `.yore-mini-btn` row (11px / 2px 6px / min-width 0) ported at the full
   ToolButton face (14px / 3px 10px / minW 28) overflowed Amp's fixed-width
   lead window and clipped the last button — mirror the classic metrics.
 - **Port the classic sheet's `:host` blocks too — they're load-bearing, not
   boilerplate.** A classic shadow-adopted style.css may carry `:host`-scoped
   restatements of chrome CSS that can't reach into shadow roots (Amp's
   `:host ::-webkit-scrollbar { width/height: 10px }` compact-scrollbar block,
-  restating a cb-window.css light-DOM rule). Dropping them during the
+  restating a yore-window.css light-DOM rule). Dropping them during the
   translation into a driver's BODY_CSS silently regresses to browser defaults
   (16px scrollbars). Related harness trap: the headless shell COMPUTES
   `::-webkit-scrollbar` styles but never PAINTS them — verifying scrollbar
@@ -491,7 +491,7 @@ DOM-free `index.ts` lifecycle over the shared document-window machinery, a
 reference**; a new editor mirrors it almost line-for-line, only the body
 differs. Don't re-derive this — copy the spine and swap the body.
 
-- **`index.ts` is DOM-free and mirrors `text/index.ts`.** Every `cb-window`
+- **`index.ts` is DOM-free and mirrors `text/index.ts`.** Every `yore-window`
   handle it touches is an opaque `any` (never a DOM type), same posture as
   stickies. It owns: the `<app>DocumentCfg` literal (`type`/`appLabel`/
   `fileIcon`/`draftBody`/`open`/`exporter`/`extraMenuItems`), `create()`
@@ -552,10 +552,10 @@ differs. Don't re-derive this — copy the spine and swap the body.
   element, where real keys originate — dispatching on the root gives a wrong
   `inText`), state changes.
 - **Query rendered widgets by their REAL tag, not the classic one.** A toolkit
-  `ToolButton` renders `<button class="cb-toolbar-btn">` (the un-wrap retired
-  the `<cb-tool-button>` element — locate on `.cb-toolbar-btn`, not the tag);
+  `ToolButton` renders `<button class="yore-toolbar-btn">` (the un-wrap retired
+  the `<yore-tool-button>` element — locate on `.yore-toolbar-btn`, not the tag);
   `Glyph` is a `<span>`; the canvas host is whatever the driver mounts. A
-  Playwright locator copied from the classic app (or a pre-un-wrap `cb-tool-button`
+  Playwright locator copied from the classic app (or a pre-un-wrap `yore-tool-button`
   tag) silently matches nothing after the change — grep the widget's constructor
   in `sdk/gui/toolkit.ts` for its tag/class
   (this cost a bogus "feature broken" during the Cam port when the app was
@@ -571,12 +571,12 @@ differs. Don't re-derive this — copy the spine and swap the body.
   committed.
 - **Screenshot-harness traps (a "0 differing pixels" can be vacuously true —
   each of these shipped a broken tips port past a byte-diff):**
-  - **Never remove `.fade-in` from the cb-window.** cb-window rests at
+  - **Never remove `.fade-in` from the yore-window.** yore-window rests at
     `opacity: 0`; the `.fade-in.visible` class PAIR is what makes it paint.
     Strip `.fade-in` and the window goes invisible — both revs then
     screenshot bare wallpaper and diff 0. Freeze animations/transitions via
     the adopted sheet only; leave the classes alone.
-  - **Hide every other cb-window before an element screenshot.** Boot
+  - **Hide every other yore-window before an element screenshot.** Boot
     auto-opens the welcome sticky AND Tips (seeded startup alias) ABOVE your
     target; `element.screenshot()` captures whatever composites on top of
     its box, identically on both revs. `display: none` the non-target

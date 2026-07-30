@@ -55,7 +55,7 @@ multi-page documents, master pages. These are noted as future work in §10.
   `template.html`, `style.css`, plus internal modules (§6). Per the SDK rules:
   no cross-app imports, shadow-DOM isolation, `importCss(import.meta.url, …)`,
   query through the shadow `root`, retitle via `win.setTitle`, tooltips via
-  `tooltip()`, all chrome from `cb-*` components and `px-*` glyphs.
+  `tooltip()`, all chrome from `yore-*` components and `px-*` glyphs.
 
 ### Manifest (`js/apps/burst/manifest.js`)
 
@@ -239,17 +239,17 @@ Interaction rules:
   contains selection chrome (clean exports).
 - All selection state uses `.is-selected` per the CSS convention.
 
-### Panels (right rail, `cb-sidebar` / `cb-tabs`)
+### Panels (right rail, `yore-sidebar` / `yore-tabs`)
 
 - **Properties** — context panel for the current selection: fill, stroke,
   effects stack (add/remove/reorder), opacity, blend, position/size numeric
   fields, corner radius, text props. This is the Fireworks Property Inspector,
   re-homed to the right rail to fit our window chrome.
-- **Layers/Objects** — `cb-tree`: layers → objects, with show/hide/lock toggles,
+- **Layers/Objects** — `yore-tree`: layers → objects, with show/hide/lock toggles,
   drag to reorder (maps to z-order), rename on double-click.
 - **Styles & swatches** — saved Styles and a color palette; click to apply.
 
-Toolbar (`cb-toolbar`): new-layer, group/ungroup, align (left/center/right/
+Toolbar (`yore-toolbar`): new-layer, group/ungroup, align (left/center/right/
 top/middle/bottom), distribute, boolean ops (union/subtract/intersect — v1.1),
 snap toggle, zoom readout, export button.
 
@@ -324,9 +324,9 @@ single `BitmapObj`) and for `.svg` files (best-effort SVG→scene-graph import i
 - All colors from `css/tokens.css`; cursors via `var(--cursor-*)` (crosshair for
   draw tools, `grab`/`grabbing` for hand, `move` for object drag). No hand-rolled
   palette, no per-app dark-mode block.
-- Status bar = `<cb-statusbar>` (zoom %, cursor coords, selection count).
-- Right rail uses `cb-sidebar` + `cb-tabs`; object tree uses `cb-tree`; numeric
-  fields and selects use the shared base controls + `cb-select`.
+- Status bar = `<yore-statusbar>` (zoom %, cursor coords, selection count).
+- Right rail uses `yore-sidebar` + `yore-tabs`; object tree uses `yore-tree`; numeric
+  fields and selects use the shared base controls + `yore-select`.
 
 ---
 
@@ -350,7 +350,7 @@ reload. Screenshot before/after N/A (new) → after only.
 
 **Phase 1 — shapes + select.** Rect/ellipse/line tools, select/move/resize/
 rotate handles, solid fill + stroke in the Properties panel, pixel-snap, undo,
-delete, z-order, the Layers `cb-tree`. This is a usable icon editor. Bun tests
+delete, z-order, the Layers `yore-tree`. This is a usable icon editor. Bun tests
 for hit-testing and snap.
 
 **Phase 2 — pen, text, bitmap.** Pen/bézier path tool + subselect anchor

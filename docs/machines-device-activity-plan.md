@@ -168,7 +168,7 @@ row for it.
 
 - FreeDOS / any hda guest: directory listings flash `root` HDD, not CD.
 - ATAPI read (e.g. `dir d:` with ISO inserted): flashes CD only.
-- Arch with pcvfs: reading `/mnt/pcvfs` (or tagged mount) flashes pcvfs HDD
+- Arch with pcvfs: reading `/mnt/yorevfs` (or tagged mount) flashes pcvfs HDD
   only.
 - Boot download progress: no disk LED.
 

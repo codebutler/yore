@@ -13,7 +13,7 @@
 - **Two repos.** Phase 1 tasks run in `~/Code/nix-wasm` (master branch; build via Nix/local loop). Phases 2–3 run in `~/Code/pc` (branch `guest-networking`, already created). Every task below is tagged `[nix-wasm]` or `[pc]`.
 - **No remote dependencies in pc.** Everything third-party is vendored under `vendor/`; no CDN/`import()` from `unpkg`/`jsdelivr`/`esm.sh`. Required for COOP/COEP isolation. (`.claude/rules/vendoring.md`)
 - **No cross-app imports in pc.** Shared code is hoisted; `js/vnet/` is the shared network service consumed by the Linux app, the Machines app, and the control panel.
-- **UI primitives only** — `cb-toolbar`/`cb-statusbar`/`cb-table`/`cb-select`/`dialog.js`/`tooltip.js`/`paintGlyph`; never browser-native `alert`/`title=`/`<select>`. Theme tokens for color, `var(--cursor-*)` for cursors, `'VT323'` inherited font. (CLAUDE.md "UI primitives")
+- **UI primitives only** — `yore-toolbar`/`yore-statusbar`/`yore-table`/`yore-select`/`dialog.js`/`tooltip.js`/`paintGlyph`; never browser-native `alert`/`title=`/`<select>`. Theme tokens for color, `var(--cursor-*)` for cursors, `'VT323'` inherited font. (CLAUDE.md "UI primitives")
 - **App isolation** — control panel renders in a shadow root: `mountWindow({ styles:[importCss(...)], setup(win, root){…} })`, body queried via `root`, never `win.querySelector`.
 - **Staging** — stage files explicitly by path; never `git add -A`/`-a`. Conventional messages (`feat(vnet):`, `feat(linux):`). Commit per task.
 - **Network IDs use "cb"**, not "codebutler".
@@ -816,7 +816,7 @@ import { emit } from "../bus.js";
 
 export const TOPIC_VNET_STATE = "vnet:state";
 const GW_MAC = "52:54:00:cb:00:01";
-const STORE_KEY = "cb.vnet.config";
+const STORE_KEY = "yore.vnet.config";
 
 let config = loadConfig();
 let stack = null, bridge = null, dhcpServer = null, dnsHandle = null;
@@ -1069,7 +1069,7 @@ export const manifest = {
 
 - [ ] **Step 2: Register** in `js/app-registry.js` following the existing settings-* entries (lazy thunk; do not eager-import).
 
-- [ ] **Step 3: Template + style** (`template.html` `tpl-settings-network`, `style.css`) using `cb-toolbar`/`cb-statusbar`/form controls — bare selectors (shadow is the scope), `:host([mobile])` for mobile. Theme tokens for color; `var(--cursor-*)` for cursors.
+- [ ] **Step 3: Template + style** (`template.html` `tpl-settings-network`, `style.css`) using `yore-toolbar`/`yore-statusbar`/form controls — bare selectors (shadow is the scope), `:host([mobile])` for mobile. Theme tokens for color; `var(--cursor-*)` for cursors.
 
 - [ ] **Step 4: Verify it launches** (registry-driven, headless per CLAUDE.md visual loop). Capture an after screenshot.
 
@@ -1091,7 +1091,7 @@ git commit -m "feat(settings-network): scaffold the virtual-network control pane
 
 - [ ] **Step 1: Enable/disable toggle** bound to `vnet.enable()`/`vnet.disable()`; reflect `vnet.isEnabled()`.
 - [ ] **Step 2: Config form** (gateway CIDR, DHCP start/end, DNS servers, DNS records) → on Save, call `vnet.setConfig(...)`; on validation error (thrown), show the message inline (NOT `alert`).
-- [ ] **Step 3: Live status** — subscribe to `TOPIC_VNET_STATE` via `on(...)`; render attached ports + DHCP leases (guest IP/hostname) in a `cb-table` or bespoke rows; show link/enabled state in the `cb-statusbar`. Unsubscribe in `onQuit`.
+- [ ] **Step 3: Live status** — subscribe to `TOPIC_VNET_STATE` via `on(...)`; render attached ports + DHCP leases (guest IP/hostname) in a `yore-table` or bespoke rows; show link/enabled state in the `yore-statusbar`. Unsubscribe in `onQuit`.
 - [ ] **Step 4: Verify end-to-end in a real browser** — open the panel, toggle on, boot a Linux guest, watch its lease appear; edit the DHCP range and confirm validation rejects a bad range. Capture before/after screenshots (per CLAUDE.md screenshot convention: `.screenshots/<branch>/` + sidecar `.md`).
 - [ ] **Step 5: Commit**
 

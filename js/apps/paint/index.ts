@@ -1,6 +1,6 @@
 // Paint — MS-Paint-style pixel editor on the sdk/gui toolkit. One window per
 // open image, keyed by VFS inode (survives renames via followById). This file
-// is the DOM-free lifecycle (the no-DOM gate): every cb-window handle is typed
+// is the DOM-free lifecycle (the no-DOM gate): every yore-window handle is typed
 // `unknown` (never introspected as a DOM element) and narrowed to a local
 // structural `WinHandle` at each point of use, the same opaque-handle posture
 // as text/page towards a DOM boundary — just spelled with a real type instead
@@ -31,7 +31,7 @@ import { createPaintDriver, bindPageHide, type PaintEntry, type PaintWin } from 
 import { pathLabel } from "./paint-model.ts";
 
 // Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches on a cb-window element — same posture as text/page towards
+// file touches on a yore-window element — same posture as text/page towards
 // the DOM boundary, spelled with a real type instead of `any`.
 interface WinHandle {
   classList: { contains(name: string): boolean };
@@ -145,7 +145,7 @@ export function create() {
       return [
         { type: "separator" },
         {
-          label: entry?.share ? "Stop Collab" : "Collab…",
+          label: entry?.share ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
         },
       ];

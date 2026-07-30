@@ -27,27 +27,27 @@ import { ensurePublicIndex } from "./net-web/ensure-public.ts";
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned).
 const DESKTOP_SEED_VERSION = 24;
-const DESKTOP_SEED_VERSION_KEY = "cb.desktop-seed-version";
+const DESKTOP_SEED_VERSION_KEY = "yore.desktop-seed-version";
 const QUICKLAUNCH_SEED_VERSION = 10;
-const QUICKLAUNCH_SEED_VERSION_KEY = "cb.quicklaunch-seed-version";
+const QUICKLAUNCH_SEED_VERSION_KEY = "yore.quicklaunch-seed-version";
 const SHARED_SEED_VERSION = 1;
-const SHARED_SEED_VERSION_KEY = "cb.shared-seed-version";
+const SHARED_SEED_VERSION_KEY = "yore.shared-seed-version";
 const SITE_SEED_VERSION = 3;
-const SITE_SEED_VERSION_KEY = "cb.site-seed-version";
+const SITE_SEED_VERSION_KEY = "yore.site-seed-version";
 const STARTUP_SEED_VERSION = 5;
-const STARTUP_SEED_VERSION_KEY = "cb.startup-seed-version";
+const STARTUP_SEED_VERSION_KEY = "yore.startup-seed-version";
 const STICKIES_SEED_VERSION = 3;
-const STICKIES_SEED_VERSION_KEY = "cb.stickies-seed-version";
+const STICKIES_SEED_VERSION_KEY = "yore.stickies-seed-version";
 const MUSIC_SEED_VERSION = 2;
-const MUSIC_SEED_VERSION_KEY = "cb.music-seed-version";
+const MUSIC_SEED_VERSION_KEY = "yore.music-seed-version";
 const MOVIES_SEED_VERSION = 1;
-const MOVIES_SEED_VERSION_KEY = "cb.movies-seed-version";
+const MOVIES_SEED_VERSION_KEY = "yore.movies-seed-version";
 const DOCUMENTS_SEED_VERSION = 2;
-const DOCUMENTS_SEED_VERSION_KEY = "cb.documents-seed-version";
+const DOCUMENTS_SEED_VERSION_KEY = "yore.documents-seed-version";
 const GAMES_SEED_VERSION = 1;
-const GAMES_SEED_VERSION_KEY = "cb.games-seed-version";
+const GAMES_SEED_VERSION_KEY = "yore.games-seed-version";
 const TYPE_MIGRATION_VERSION = 2;
-const TYPE_MIGRATION_VERSION_KEY = "cb.type-migration-version";
+const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 
 // Default icons for the desktop's main (top-right) section, in auto-flow
 // order after the built-ins: Amp, Buzz, Butler, codebutler.com, GitHub.

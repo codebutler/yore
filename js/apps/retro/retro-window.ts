@@ -47,7 +47,7 @@ export interface RetroMenuItem {
   current?: boolean;
 }
 
-const RECENT_KEY = "cb.retro.recent";
+const RECENT_KEY = "yore.retro.recent";
 const MAX_RECENT = 8;
 
 // No-DOM app code (tsconfig.nodom.json's webworker lib has no `localStorage`),

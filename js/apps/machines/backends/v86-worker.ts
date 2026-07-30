@@ -290,7 +290,7 @@ self.onmessage = async (e) => {
         // pc VFS as the PRIMARY virtio-9p device (#428-B): v86's shipped bundle
         // has a pluggable 9p device — config `filesystem: { handle9p }`. The
         // guest mounts with
-        //   mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt/pc
+        //   mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt/yore
         // ("host9p" is the default mount tag) — no NIC or DHCP needed. Mutually
         // exclusive with a `filesystem` in the profile config (this builds the
         // one primary virtio-9p device; fs9p-rooted profiles use pc_vfs_9p_extra
@@ -301,7 +301,7 @@ self.onmessage = async (e) => {
         // our patched libv86 supports multiple virtio-9p devices, each on its
         // own PCI slot + mount tag. The guest mounts it as a second 9p with a
         // distinct tag (default "pcvfs"):
-        //   mount -t 9p -o trans=virtio,version=9p2000.L pcvfs /mnt/pc
+        //   mount -t 9p -o trans=virtio,version=9p2000.L pcvfs /mnt/yore
         const extraTag = pc_vfs_9p_extra
           ? (typeof pc_vfs_9p_extra === "object" && pc_vfs_9p_extra.mount_tag) || "pcvfs"
           : null;

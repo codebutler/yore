@@ -275,12 +275,12 @@ function populate(
   els.interval.value = String(r?.interval || 1);
   if (r?.byday) {
     for (const cb of els.byday.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
-      cb.checked = r.byday.includes(cb.value);
+      yore.checked = r.byday.includes(yore.value);
     }
   } else {
     const seedDow = WEEKDAY_CODES[new Date(e.dtStart).getDay()];
     for (const cb of els.byday.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
-      cb.checked = cb.value === seedDow;
+      yore.checked = yore.value === seedDow;
     }
   }
   if (r?.until) {
@@ -303,8 +303,8 @@ function populateByday(host: HTMLElement): void {
     const lbl = document.createElement("label");
     lbl.className = "cal-editor-byday-day";
     const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.value = WEEKDAY_CODES[i];
+    yore.type = "checkbox";
+    yore.value = WEEKDAY_CODES[i];
     const text = document.createElement("span");
     text.textContent = WEEKDAY_SHORT[i];
     lbl.appendChild(cb);
@@ -424,7 +424,7 @@ function collectRecur(els: EditorEls, dtStart: number, freqSelect: SelectHandle)
   if (freq === "WEEKLY") {
     const byday: string[] = [];
     for (const cb of els.byday.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
-      if (cb.checked) byday.push(cb.value);
+      if (yore.checked) byday.push(yore.value);
     }
     if (byday.length) rule.byday = byday;
   } else if (freq === "MONTHLY") {

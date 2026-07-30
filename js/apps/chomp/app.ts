@@ -2,7 +2,7 @@
 // the whole window is one open arena.
 //
 // DOM-free (#627 Phase 3 §2): checked with the no-DOM lib by
-// tsconfig.nodom.json. Not a toolkit app — it drives cb-window/toy-shell
+// tsconfig.nodom.json. Not a toolkit app — it drives yore-window/toy-shell
 // directly, same shape as the other toy games (see js/lib/toy-shell-types.ts
 // for the shared host contract). Every window handle this file touches is
 // opaque (`unknown`) — it never unwraps one itself.
@@ -90,10 +90,10 @@ export function create() {
     const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
     const restartBtn = createEl("button");
-    restartBtn.addClass("cb-toolbar-btn");
+    restartBtn.addClass("yore-toolbar-btn");
     restartBtn.text("New Game");
     pauseBtn = createEl("button");
-    pauseBtn.addClass("cb-toolbar-btn");
+    pauseBtn.addClass("yore-toolbar-btn");
     pauseBtn.text("Pause");
     toolbar.append(restartBtn);
     toolbar.append(pauseBtn);

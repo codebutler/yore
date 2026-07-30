@@ -407,20 +407,20 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   const rootNode = body.getRootNode() as ShadowRoot | null;
   ensureStyles(rootNode);
   body.className = "chopper-body";
-  // The cb-window element: input.js needs win.setKeyHandler, render.js's
+  // The yore-window element: input.js needs win.setKeyHandler, render.js's
   // readTheme reads --c-fg/--c-accent off it. It's the shadow host's
   // enclosing window.
   const win = rootNode?.host?.closest<HTMLElement>(WINDOW_SEL) ?? null;
 
   // ── Build the classic template DOM ────────────────────────────────
-  const toolbar = mk("cb-toolbar", "chopper-toolbar");
-  const newBtn = mk("button", "cb-toolbar-btn") as HTMLButtonElement;
+  const toolbar = mk("yore-toolbar", "chopper-toolbar");
+  const newBtn = mk("button", "yore-toolbar-btn") as HTMLButtonElement;
   newBtn.setAttribute("data-act", "new-game");
   newBtn.append("New Game ", mk("span", "px-icon px-chevron-down"));
-  const pauseBtn = mk("button", "cb-toolbar-btn", "Pause") as HTMLButtonElement;
+  const pauseBtn = mk("button", "yore-toolbar-btn", "Pause") as HTMLButtonElement;
   pauseBtn.setAttribute("data-act", "pause");
   pauseBtn.hidden = true;
-  const muteBtn = mk("button", "cb-toolbar-btn chopper-mute");
+  const muteBtn = mk("button", "yore-toolbar-btn chopper-mute");
   muteBtn.setAttribute("data-act", "mute");
   muteBtn.setAttribute("data-tooltip", "Mute (M)");
   const spacer1 = mk("span", "spacer");
@@ -500,7 +500,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   stage.append(canvas, orderPanelEl, menuEl, lobbyEl, overlayEl);
 
-  const statusbar = mk("cb-statusbar", "chopper-statusbar cb-selectable");
+  const statusbar = mk("yore-statusbar", "chopper-statusbar yore-selectable");
   const mkBarStat = (label: string, bar: string): { stat: HTMLElement; fill: HTMLElement } => {
     const stat = mk("span", "chopper-stat");
     const barWrap = mk("span", "chopper-bar");
@@ -1036,7 +1036,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   });
 
   // Window-activation-scoped keyboard (arbitrated by the WM — only fires
-  // while this cb-window is active), same as every other app's keyboard
+  // while this yore-window is active), same as every other app's keyboard
   // input. `input.handleKey` is pure decision logic over a `KeySample`; this
   // is just the DOM-typed → typed-sample conversion at the boundary (see
   // input.ts's header for why that conversion can't live in input.ts

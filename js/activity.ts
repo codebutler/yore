@@ -12,7 +12,7 @@ import { WINDOW_SEL } from "./window-manager/window-el.ts";
 
 // Bus property holding the current activity snapshot. Subscribers get
 // the full { music, game } object on each change.
-export const TOPIC_ACTIVITY = "cb.activity";
+export const TOPIC_ACTIVITY = "yore.activity";
 
 interface Activity {
   music: { title: string } | null;

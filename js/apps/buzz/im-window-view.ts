@@ -168,7 +168,7 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .size(13)
     .lineHeight(1.45)
     .color(fg(0.9))
-    .cls("cb-selectable")
+    .cls("yore-selectable")
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   log.hostEl((el) => {
     logEl = el;
@@ -349,10 +349,10 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .borderTop(accent(0.3))
     .bg(accent(0.06))
     .child(avatar)
-    .child(actionBtn("zap", "Warn", () => cb.onWarn(pubkey)))
-    .child(actionBtn("cancel", "Block", () => cb.onBlock(pubkey)))
+    .child(actionBtn("zap", "Warn", () => yore.onWarn(pubkey)))
+    .child(actionBtn("cancel", "Block", () => yore.onBlock(pubkey)))
     .child(contactBtn)
-    .child(actionBtn("info-box", "Get Info", () => cb.onGetInfo(pubkey)))
+    .child(actionBtn("info-box", "Get Info", () => yore.onGetInfo(pubkey)))
     .child(new Box().grow())
     .child(actionBtn("send", "Send", () => void doSend(), true));
 

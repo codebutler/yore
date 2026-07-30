@@ -17,7 +17,7 @@
 // narrower set — e.g. Invaders only treats windows as walls so its
 // fleet can march over the dock.
 
-const DEFAULT_SELECTORS = [".tk-window:not(.minimized)", "cb-taskbar", "cb-desktop-icon"];
+const DEFAULT_SELECTORS = [".yore-window:not(.minimized)", "yore-taskbar", "yore-desktop-icon"];
 
 // A stable per-element identity string, so a caller that can't hold the element
 // (a DOM-free toy game behind the toy-shell host, which only sees plain rects)

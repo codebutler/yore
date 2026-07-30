@@ -156,7 +156,7 @@ const DEFAULT_DATA_BYTES = 1024 * 1024;
 
 /**
  * Raise a signal on a shell process (#180 trap delivery): store the signo in
- * the SAB's pending-signal cell. The guest polls it (cb.poll_signal — a plain
+ * the SAB's pending-signal cell. The guest polls it (yore.poll_signal — a plain
  * shared-memory read, NO futex round) at evaltree/cmdloop boundaries and
  * feeds ash's own signal_handler, so traps run and untrapped SIGINT aborts
  * the in-flight command. Callable from the main thread at ANY time — this is
@@ -544,7 +544,7 @@ export function encodeSpawnCaptureResult(
 // The forkshell block (M6, #106 item 1) is an opaque byte blob produced by
 // ash's forkshell_prepare(): serialized shell state + the parse-tree node to
 // run + a relocation bitmap. The host never parses it — it hands the bytes to
-// a fresh sh.wasm child ("sh --fs"), which fetches them via cb.fork_block and
+// a fresh sh.wasm child ("sh --fs"), which fetches them via yore.fork_block and
 // relocates/installs the state itself. I_REQ_LEN carries the block length;
 // I_ARG_OFF carries the bg flag (FORK_RUN only).
 
@@ -778,7 +778,7 @@ export class SyncVfsClient {
 
   /**
    * Blocking spawn: write the argbuf + argc into the SAB, hand off to the
-   * servicer, wait for the exit code. Called from the cb.spawn wasm import in
+   * servicer, wait for the exit code. Called from the yore.spawn wasm import in
    * the sh-worker (M2 #91 option B). Returns the exit code (0..255).
    * @param {Uint8Array} argbufBytes  NUL-separated argv from cb_spawn.c
    * @param {number} argc
@@ -800,7 +800,7 @@ export class SyncVfsClient {
   /**
    * Blocking spawn_pipeline: write the raw pipeline buffer into the SAB, hand
    * off to the servicer, wait for the exit code of the last stage. Called from
-   * the cb.spawn_pipeline wasm import in sh-worker (M2b). Returns exit code.
+   * the yore.spawn_pipeline wasm import in sh-worker (M2b). Returns exit code.
    * @param {Uint8Array} pipelineBuf  raw pipeline buffer from cb_spawn_pipeline.c
    * @param {number} nstages
    * @returns {number} exit code (of last stage)
@@ -819,7 +819,7 @@ export class SyncVfsClient {
 
   /**
    * Blocking spawn_redirect: write the redirect buffer + argc + nredirs into
-   * the SAB, wait for the exit code. Called from the cb.spawn_redirect wasm
+   * the SAB, wait for the exit code. Called from the yore.spawn_redirect wasm
    * import in sh-worker (M3a). Returns exit code.
    * @param {Uint8Array} buf  raw buffer from cb_spawn_redirect in cb_spawn.c
    * @param {number} argc

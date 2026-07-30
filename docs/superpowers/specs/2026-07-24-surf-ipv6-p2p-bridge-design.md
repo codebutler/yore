@@ -18,9 +18,9 @@ Copied into the implementation plan — do not re-open without updating both doc
 - Identity **namespaced** now (`net-fs` / `ed25519`); unify is a separate project.
 - **DNS labels = `name-<fullkey>`** (32-hex pubkey). The name is **display-only** and
   ignored for resolution; the key alone selects identity / AAAA. Bare
-  `alice.surf.internal` does **not** resolve. Forms:
-  `http://alice-a1b2…cdef.surf.internal/`, `surf://alice-a1b2…cdef/`,
-  plus raw `[v6]` and optional `<fullkey>.pk.surf.internal`.
+  `alice.yore.internal` does **not** resolve. Forms:
+  `http://alice-a1b2…cdef.yore.internal/`, `yore://alice-a1b2…cdef/`,
+  plus raw `[v6]` and optional `<fullkey>.pk.yore.internal`.
 - **Discovery stays lobby through M7.** Net-web exposes a single
   `resolvePeer(pubkey) → peerId | null` seam (lobby/`findPeerByPubkey` behind
   it today). Gateway/proxy never reads the roster. **Pubkey rendezvous**
@@ -34,7 +34,7 @@ Copied into the implementation plan — do not re-open without updating both doc
 
 ## Summary
 
-Surf sites are addressed by **peer pubkey** on a Trystero room (`surf://<pubkey>/…`),
+Surf sites are addressed by **peer pubkey** on a Trystero room (`yore://<pubkey>/…`),
 not by IP. Guests on the virtual LAN now speak **IPv6**. This proposal asks: how
 do we let a stock IPv6-capable browser *inside* a guest (Linux, Machines, …) open
 a Surf site — and, later, other key-addressed pc services — as if they were
@@ -59,7 +59,7 @@ Today the seams are disjoint:
 
 | Layer | Addressing | Transport |
 |-------|------------|-----------|
-| Surf / net-web | 32-hex pubkey (+ hostname label) | Trystero / WebRTC (`cb-netweb`) |
+| Surf / net-web | 32-hex pubkey (+ hostname label) | Trystero / WebRTC (`yore-netweb`) |
 | Guest LAN | `10.0.2.0/24` + ULA `fdcb:0:0:2::/64` | vnet bridge + DHCP/RA |
 | Guest internet | Real IPv4/IPv6 | wan0 → Wisp |
 
@@ -154,7 +154,7 @@ Surf site on a public gateway” product, not the guest-LAN story.
 - Implementation lives on the **host vnet router** (JS), not in the guest kernel.
 - Design extends to **other key-addressed services** (enumerate below), not only
   HTTP/Surf.
-- Works offline among peers already on `cb-netweb` (no clearnet required).
+- Works offline among peers already on `yore-netweb` (no clearnet required).
 
 **Non-goals (through M7)**
 - Joining the public Yggdrasil/cjdns networks.
@@ -204,7 +204,7 @@ Surf site on a public gateway” product, not the guest-LAN story.
    See **Proxy plugins via manifests** below.
 
 4. **DNS** — gateway resolver stays authoritative for `*.internal`;
-   zones come from plugin declarations (e.g. Server’s `surf.internal`).
+   zones come from plugin declarations (e.g. Server’s `yore.internal`).
    Labels are **`{display}-{fullkey}`**; resolution parses the 32-hex
    suffix and ignores the display prefix (no roster). Bare hostnames do
    not resolve. Optional `<fullkey>.pk.<zone>` is equivalent without a
@@ -269,7 +269,7 @@ proxy?: {
   listen: { port: number; protocol: string }[];
   /** Optional DNS zone contributed to the gateway resolver. */
   dns?: {
-    zone: string; // e.g. "surf.internal"
+    zone: string; // e.g. "yore.internal"
     // Labels: "{display}-{32hex}" — display ignored; key selects AAAA.
   };
   /**
@@ -341,7 +341,7 @@ export const manifest = {
     listen: [
       { port: 80, protocol: "http" },
     ],
-    dns: { zone: "surf.internal" },
+    dns: { zone: "yore.internal" },
     module: () => import("../../net-web/proxy.ts"),
   },
 };
@@ -380,8 +380,8 @@ export function listDnsNames() {
 Example guest URLs:
 
 ```text
-http://alice-a1b2c3d4e5f6789012345678abcdef01.surf.internal/blog
-http://a1b2c3d4e5f6789012345678abcdef01.pk.surf.internal/blog
+http://alice-a1b2c3d4e5f6789012345678abcdef01.yore.internal/blog
+http://a1b2c3d4e5f6789012345678abcdef01.pk.yore.internal/blog
 http://[fdcb:9:…]/blog
 ```
 
@@ -415,7 +415,7 @@ export const manifest = {
   proxy: {
     identity: "net-fs",
     listen: [{ port: 564, protocol: "9p" }],
-    // no dns zone — reuse pubkey / surf.internal AAAA, or add files.internal
+    // no dns zone — reuse pubkey / yore.internal AAAA, or add files.internal
     module: () => import("../../net-fs/proxy.ts"),
   },
 };

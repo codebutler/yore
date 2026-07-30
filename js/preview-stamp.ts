@@ -12,7 +12,7 @@ export async function initPreviewStamp() {
   let stamp;
   try {
     // Resolve against this module so it finds the preview root under the
-    // /pc/pr-preview/pr-<N>/ subpath.
+    // /yore/pr-preview/pr-<N>/ subpath.
     const res = await fetch(new URL("../preview-stamp.json", import.meta.url), {
       cache: "no-store",
     });
@@ -45,9 +45,9 @@ export async function initPreviewStamp() {
   // layer) rather than appending: the stamp shares the window layer's
   // --z-desktop z-index, so DOM order is the tie-break — placing it ahead of
   // #content makes every window paint above the stamp, the same trick that
-  // keeps windows above cb-desktop icons. Appending last would draw it OVER
+  // keeps windows above yore-desktop icons. Appending last would draw it OVER
   // the windows. Falls back to body if the container is absent.
-  const screen = document.getElementById("cb-screen");
+  const screen = document.getElementById("yore-screen");
   const content = document.getElementById("content");
   if (screen && content && content.parentNode === screen) {
     screen.insertBefore(el, content);

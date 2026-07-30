@@ -20,13 +20,13 @@
 // Self-contained: the root div carries its own shadow root with the
 // stylesheet adopted in, so the bar renders correctly whether it's dropped
 // into a legacy light-DOM app or an isolated app's shadow root (where the
-// page's global CSS no longer reaches). `.cb-seek` on the host stays so
+// page's global CSS no longer reaches). `.yore-seek` on the host stays so
 // apps that size the bar from their own CSS still work; the fill div lives
 // inside the shadow and is styled by a plain class selector there.
 
 import { importCss } from "../css-import.ts";
 
-const sheet = await importCss(import.meta.url, "../../css/cb-seek.css");
+const sheet = await importCss(import.meta.url, "../../css/yore-seek.css");
 
 export function createSeekBar(
   { onScrubStart, onScrub, onScrubEnd, ariaLabel = "Seek" } = {} as {
@@ -37,7 +37,7 @@ export function createSeekBar(
   },
 ) {
   const root = document.createElement("div");
-  root.className = "cb-seek";
+  root.className = "yore-seek";
   root.setAttribute("role", "slider");
   root.setAttribute("aria-label", ariaLabel);
   root.setAttribute("aria-valuemin", "0");
@@ -48,7 +48,7 @@ export function createSeekBar(
   shadow.adoptedStyleSheets = [sheet];
 
   const fill = document.createElement("div");
-  fill.className = "cb-seek-fill";
+  fill.className = "yore-seek-fill";
   shadow.appendChild(fill);
 
   let max = 0;

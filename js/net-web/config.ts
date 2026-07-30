@@ -1,6 +1,6 @@
 // The in-world web is ONE auto-created site per machine, at a fixed path.
 // No per-site name and no docroot config — a peer's pubkey is the address
-// (Surf's `surf://<pubkey>/…` scheme). A future "ports" concept could allow
+// (Surf's `yore://<pubkey>/…` scheme). A future "ports" concept could allow
 // multiple sites; for now there is exactly one.
 //
 // The one knob is a master on/off (servingEnabled, default on) — parity with
@@ -9,7 +9,7 @@
 //
 // The machine identity peers see (hostname for display, pubkey for address)
 // is shared with file-sharing via js/net-fs/identity.js. The sandboxed
-// page-script Store lives in the cb-netweb `kv` store (see storage.js).
+// page-script Store lives in the yore-netweb `kv` store (see storage.js).
 
 import { property as busProperty } from "../bus.ts";
 import { getIdentity } from "../net-fs/identity.ts";
@@ -26,8 +26,8 @@ export const PUBLIC_ROOT = "/Home/Library/Web/Public";
 
 // Master switch, persisted in localStorage so it's a synchronous read (the
 // lobby presence builder, the host, and Task Manager all need it sync).
-const SERVING_KEY = "cb.netweb.serving";
-export const TOPIC_SERVING_ENABLED = "cb.netweb.enabled";
+const SERVING_KEY = "yore.netweb.serving";
+export const TOPIC_SERVING_ENABLED = "yore.netweb.enabled";
 
 function readServing() {
   try {

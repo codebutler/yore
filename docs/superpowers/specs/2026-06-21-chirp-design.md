@@ -31,7 +31,7 @@ broadcast for "now" + self-hosted fetch for "history + catch-up." An always-on
 ## 2. Architecture spine
 
 - **App:** `js/apps/chirp/` — `index.js` (factory `create()`), `manifest.js`,
-  `template.html`, `style.css`. Single cached **singleton** cb-window.
+  `template.html`, `style.css`. Single cached **singleton** yore-window.
 - **Service (hoisted, importable):** `js/chirp/` — own Trystero room, protocol,
   storage, lists, media. Mirrors how `js/net-web/`, `js/net-fs/`, and `js/buzz/`
   are independent services sharing the one Trystero singleton ("same singleton,
@@ -43,11 +43,11 @@ broadcast for "now" + self-hosted fetch for "history + catch-up." An always-on
 
 ## 3. Two-tier networking
 
-Dedicated Trystero room **`cb-feed`**, joined via `ensureOnline()` +
+Dedicated Trystero room **`yore-feed`**, joined via `ensureOnline()` +
 `getTrystero()` (never roll our own probe/TURN — central proxy handles it).
 
 ### Live tier — push, no polling
-On post, broadcast the signed event into `cb-feed`. Online peers receive it
+On post, broadcast the signed event into `yore-feed`. Online peers receive it
 immediately:
 - **Firehose** = every broadcast received (minus blocked authors).
 - **Following (live)** = the same stream filtered to followed pubkeys.
@@ -68,7 +68,7 @@ Every event is also written to your local durable store and served on request:
   event directly to one author's host (not the broadcast room) — used for
   replies, @mentions, likes, and reposts that target a specific user, so the
   event reaches and persists on that user's host even when they aren't currently
-  in `cb-feed`. The host verifies the signature, checks its blocklist, then
+  in `yore-feed`. The host verifies the signature, checks its blocklist, then
   stores it (driving that user's Notifications).
 
 ### Media transfer
@@ -124,7 +124,7 @@ kind "like"   → { target: id }
 
 ## 6. UI
 
-Single cb-window, `cb-tabs`: **Firehose · Following · Notifications · Profile**.
+Single yore-window, `yore-tabs`: **Firehose · Following · Notifications · Profile**.
 All chrome follows pc conventions: SVG `px-*` glyphs only (no emoji/text
 glyphs), `.is-selected` for selection, theme tokens for color, VT323 inherited,
 `js/time.js` for relative times, `:host([mobile])` for mobile. Window mounts via
@@ -180,7 +180,7 @@ glyphs), `.is-selected` for selection, theme tokens for color, VT323 inherited,
 **Future enhancements (not in v1):**
 - **Relays for offline delivery (the Nostr answer).** A "be a relay" toggle: a
   volunteer always-on-ish peer aggregates and re-serves everyone's *signed*
-  events in `cb-feed`. Signatures mean a relay cannot forge content. This gives
+  events in `yore-feed`. Signatures mean a relay cannot forge content. This gives
   real offline catch-up and is the natural next step; the signed-event model and
   request/response protocol are designed to accommodate it without a rewrite.
 - Global hashtag/text **search** (depends on relays/indexing).
@@ -193,7 +193,7 @@ glyphs), `.is-selected` for selection, theme tokens for color, VT323 inherited,
 js/chirp/                  service (hoisted, importable; leaf where possible)
   protocol.js   room name, kinds, canonicalization, id + sign/verify,
                 @mention/#hashtag parsing — pure, bun-tested
-  net.js        join cb-feed, broadcast, eventPush, feedReq/feedResp,
+  net.js        join yore-feed, broadcast, eventPush, feedReq/feedResp,
                 mediaReq/mediaResp, presence roster
   store.js      durable events + media blobs + bounded seen-cache (IndexedDB)
   lists.js      follows.json + blocks.json read/write + filters

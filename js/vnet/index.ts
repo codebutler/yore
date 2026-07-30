@@ -127,14 +127,14 @@ interface PortRecord {
 
 export const TOPIC_VNET_STATE = "vnet:state";
 const GW_MAC = "52:54:00:cb:00:01";
-const STORE_KEY = "cb.vnet.config";
+const STORE_KEY = "yore.vnet.config";
 // Persisted user preference for whether the stack should be up. Distinct from
 // the live `enabled` flag: a transient guest-boot auto-enable (persist:false)
 // must not overwrite the user's explicit choice. Restored at boot via restore().
 // Enabled by default: an unset key means "never explicitly toggled" and reads
 // as on, so a fresh profile gets the virtual network without a trip to the
 // TCP/IP control panel; an explicit "0" (the user turned it off) stays off.
-const ENABLED_KEY = "cb.vnet.enabled";
+const ENABLED_KEY = "yore.vnet.enabled";
 
 let config = loadConfig();
 let stack: NetworkStack | null = null;

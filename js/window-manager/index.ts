@@ -5,7 +5,7 @@
 //   - geometry: initial layout, clampToViewport, viewport-resize listener
 //
 // Per-window DOM behavior (drag, resize, collapse, applyHeight) stays in
-// cb-window.js — that's element-bound gesture handling. The WM owns the
+// yore-window.js — that's element-bound gesture handling. The WM owns the
 // stateful, cross-window concerns.
 //
 // Lifecycle operations (close, minimize, maximize, restore, show, hide) and
@@ -19,7 +19,7 @@ import { readFramePx, writeFrame, readFrame } from "../window-frame.ts";
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
-export const TOPIC_WINDOWS_CHANGED = "cb.windows.changed";
+export const TOPIC_WINDOWS_CHANGED = "yore.windows.changed";
 
 // ── Z-index layers ─────────────────────────────────────────────────────
 // Single source of truth, mirrored as CSS vars in tokens.css. Adding a
@@ -27,12 +27,12 @@ export const TOPIC_WINDOWS_CHANGED = "cb.windows.changed";
 
 export const Z = Object.freeze({
   background: 0, // canvas-grid
-  desktop: 10, // cb-desktop, desktop icons
-  sticky: 50, // cb-window[sticky] stack — own counter, capped <100
-  windowBase: 100, // cb-window stack — auto-incremented from here
-  alwaysOnTop: 700, // cb-window[always-on-top] stack — capped <modal
+  desktop: 10, // yore-desktop, desktop icons
+  sticky: 50, // yore-window[sticky] stack — own counter, capped <100
+  windowBase: 100, // yore-window stack — auto-incremented from here
+  alwaysOnTop: 700, // yore-window[always-on-top] stack — capped <modal
   modal: 800, // start menu, context menus, toasts
-  taskbar: 1000, // cb-taskbar — always above everything below
+  taskbar: 1000, // yore-taskbar — always above everything below
   vignette: 1800, // #vignette overlay
   // Boot curtain (js/boot-session.js) is a hardcoded 100000 — above every
   // normal window/taskbar/vignette, below dialogs (a Log On panel painting
@@ -78,9 +78,9 @@ export function nextAlwaysOnTopZ() {
   return nextAlwaysOnTop;
 }
 
-// reflowCluster lives in cb-window.js but layout() needs to call it
-// after positioning a cluster's lead. cb-window.js registers the function
-// here at module load — keeps the dependency one-way (cb-window already
+// reflowCluster lives in yore-window.js but layout() needs to call it
+// after positioning a cluster's lead. yore-window.js registers the function
+// here at module load — keeps the dependency one-way (yore-window already
 // imports from window-manager) without a circular static import.
 let _reflowCluster: ((groupName: string) => void) | null = null;
 export function registerReflowCluster(fn: (groupName: string) => void) {
@@ -174,9 +174,9 @@ function onChrome() {
 }
 
 // ── Window registry ────────────────────────────────────────────────────
-// Source of truth for "which windows currently exist". cb-window's
+// Source of truth for "which windows currently exist". yore-window's
 // connectedCallback registers; disconnectedCallback unregisters. The
-// taskbar's task-button strip subscribes via cb.windows.changed — it does NOT
+// taskbar's task-button strip subscribes via yore.windows.changed — it does NOT
 // query the DOM directly. State derived per window: { visible, minimized,
 // active, lead?, group?, title }. Listeners fire on register/unregister
 // and on any classList change that affects visibility/activation
@@ -241,14 +241,14 @@ let activeStack: WindowEl[] = [];
 // on another virtual desktop is explicitly activated (app re-launch, taskbar,
 // etc.), this switches to that desktop. Kept as a hook so window-manager
 // doesn't depend on the virtual-desktops module. Only consulted for windows
-// flagged `.cb-ws-hidden` (i.e. parked on a non-current desktop), so ordinary
+// flagged `.yore-ws-hidden` (i.e. parked on a non-current desktop), so ordinary
 // same-desktop focus changes never touch it.
 let revealHook: ((win: WindowEl) => boolean | void) | null = null;
 export function setWindowRevealHook(fn: (win: WindowEl) => boolean | void) {
   revealHook = fn;
 }
 
-// Drop-shadow offset in px — keep in sync with cb-window's box-shadow.
+// Drop-shadow offset in px — keep in sync with yore-window's box-shadow.
 const SHADOW_PX = 2;
 
 // Does `a`'s drop shadow fall onto `b`? The shadow is `a`'s box shifted
@@ -305,11 +305,11 @@ function orderByShadowDependency(members: WindowEl[]) {
 
 export function bringToFront(winEl: unknown) {
   // Callers hand in anything window-shaped (querySelector Elements, apps'
-  // structural window views) — the runtime contract is "a .tk-window div".
+  // structural window views) — the runtime contract is "a .yore-window div".
   const win = winEl as WindowEl;
   // If this window is parked on another virtual desktop, switch there first.
   // We still fall through to mark it active so it's focused on arrival.
-  if (revealHook && win.classList.contains("cb-ws-hidden")) revealHook(win);
+  if (revealHook && win.classList.contains("yore-ws-hidden")) revealHook(win);
 
   // Group windows share focus: clicking any member raises the whole group
   // and marks them all .active so the active styling reads as one cluster.
@@ -321,7 +321,7 @@ export function bringToFront(winEl: unknown) {
   // Idempotent class ops: the underlying `set attribute value` step runs
   // unconditionally per the DOM spec, so classList.add/remove on a value
   // that's already in the right state still fires our MutationObserver
-  // and emits cb.windows.changed. Skip the ones that wouldn't change
+  // and emits yore.windows.changed. Skip the ones that wouldn't change
   // anything so repeat-clicks on the same window are silent.
   document.querySelectorAll<WindowEl>(`${WINDOW_SEL}.active`).forEach((w) => {
     if (!groupMembers.includes(w)) w.classList.remove("active");
@@ -382,7 +382,7 @@ export function focusPrevious() {
     if (w.hasAttribute("sticky")) continue;
     // Skip windows parked on another virtual desktop — focusing one would
     // yank the user across desktops just for closing a window here.
-    if (w.classList.contains("cb-ws-hidden")) continue;
+    if (w.classList.contains("yore-ws-hidden")) continue;
     if (!w.classList.contains("minimized") && document.body.contains(w)) {
       bringToFront(w);
       return;
@@ -390,7 +390,7 @@ export function focusPrevious() {
   }
   const visible = [
     ...document.querySelectorAll<WindowEl>(
-      `${WINDOW_SEL}:not(.minimized):not([sticky]):not(.cb-ws-hidden)`,
+      `${WINDOW_SEL}:not(.minimized):not([sticky]):not(.yore-ws-hidden)`,
     ),
   ];
   if (visible.length) {
@@ -452,7 +452,7 @@ export { bringToFront as activateWindow };
 
 // ── Key handler stack bridge ───────────────────────────────────────────
 // Exactly one app-tier handler is on the broker stack at any time —
-// belonging to the currently-active cb-window (or its group lead). The
+// belonging to the currently-active yore-window (or its group lead). The
 // activation path pushes; minimize / removal pops. Apps set their handler
 // via win.setKeyHandler(fn) once; they never have to touch the broker or
 // check "am I visible / active" themselves.
@@ -502,7 +502,7 @@ export function notifyWindowDeactivated(win: WindowEl) {
   }
 }
 
-// Called by cb-window.setKeyHandler after the handler is stored on the
+// Called by yore-window.setKeyHandler after the handler is stored on the
 // element. Refreshes the broker stack if this window is currently active.
 export function syncWindowKeyHandler(win: WindowEl) {
   if (win.classList.contains("active")) syncActiveAppHandler(win);
@@ -622,7 +622,7 @@ export function setWindowGeom(
   writeFrame(el, geom);
 }
 
-// Return every cb-window in a cluster. Apps that operate on the whole
+// Return every yore-window in a cluster. Apps that operate on the whole
 // group (Arkanoid bouncing a ball across cluster members, Amp's group
 // focus + z-stack rules) should call this instead of querying the DOM
 // directly — the `group=` attribute is implementation detail of the
@@ -700,7 +700,7 @@ export function init() {
 // ── Desktop-click deactivation ─────────────────────────────────────────
 // Clicking the desktop (anywhere outside a window or chrome) removes
 // .active from all windows. Carve-out grows as new chrome surfaces appear.
-const CHROME_GUARD = `${WINDOW_SEL}, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, cb-desktop-icon, .cb-context-menu, .cb-popup, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim`;
+const CHROME_GUARD = `${WINDOW_SEL}, yore-taskbar, yore-start-menu, yore-start-button, yore-task-button, yore-tray, yore-tray-icon, yore-desktop-icon, .yore-context-menu, .yore-popup, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim`;
 document.addEventListener("pointerdown", (e) => {
   if ((e.target as HTMLElement).closest(CHROME_GUARD)) return;
   document.querySelectorAll(`${WINDOW_SEL}.active`).forEach((w) => w.classList.remove("active"));

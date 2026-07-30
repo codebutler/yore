@@ -43,7 +43,7 @@ interface Slot {
 
 const ROOT = "/Home/Library/Tasks";
 const ROOT_ICON = appFolderIcon("px-checklist");
-export const TOPIC_TASKS_CHANGED = "cb.tasks.changed";
+export const TOPIC_TASKS_CHANGED = "yore.tasks.changed";
 
 // id → { id, inodeId, task }
 const cache = new Map<string, Slot>();

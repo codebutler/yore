@@ -1,4 +1,4 @@
-// Shell-server P2P lobby — join `cb-shell`, announce serving presence, keep
+// Shell-server P2P lobby — join `yore-shell`, announce serving presence, keep
 // a roster of peers offering a shell. Mirrors net-web/lobby.ts.
 
 import { getTrystero, noteActivity, SELF } from "../network/index.ts";
@@ -27,7 +27,7 @@ import {
   type HangupPayload,
 } from "./protocol.ts";
 
-export const TOPIC_ROSTER_CHANGED = "cb.shellServer.roster";
+export const TOPIC_ROSTER_CHANGED = "yore.shellServer.roster";
 
 export type PeerTarget = string | typeof SELF | undefined;
 

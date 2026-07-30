@@ -675,7 +675,7 @@ contract, enforced in the dispatcher, shared by Wren scripts, Butler's
 ## 9. Window proxies
 
 `App.windows("text")` returns a `List` of `Win`. Each `Win` is a Wren class
-backed by `{ "app": String, "id": String }` — the id is the cb-window's
+backed by `{ "app": String, "id": String }` — the id is the yore-window's
 `instanceKey` if cached (Text/Page/Sheet/Paint), or a registry-assigned
 synthetic id for uncached windows (`win_${Date.now()}_${nanoid()}`,
 stamped onto `win.dataset.scriptId` at registration).
@@ -899,7 +899,7 @@ Finder.showDesktop()
 ```
 
 (Requires Filer's manifest to declare a `showDesktop` verb; implementation
-in Filer minimises every cb-window via the existing helper.)
+in Filer minimises every yore-window via the existing helper.)
 
 ### Compose a mail and open it
 

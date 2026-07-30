@@ -113,11 +113,11 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     const isSelf = pubkey === id.signingPubkey;
     const canKick = !isSelf && isOwnerOrOpOf(slug, id.signingPubkey);
     const items: MenuItem[] = [
-      { label: "Send IM", action: () => cb.onOpenIm(pubkey) },
-      { label: "Get Info", action: () => cb.onOpenGetInfo(pubkey) },
+      { label: "Send IM", action: () => yore.onOpenIm(pubkey) },
+      { label: "Get Info", action: () => yore.onOpenGetInfo(pubkey) },
     ];
     if (!isSelf)
-      items.push({ label: "Send Chat Invitation", action: () => cb.onSendInvite(pubkey) });
+      items.push({ label: "Send Chat Invitation", action: () => yore.onSendInvite(pubkey) });
     if (canKick) items.push({ label: "Kick from room", action: () => kickFromRoom(slug, pubkey) });
     return items;
   }
@@ -210,7 +210,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .size(13)
     .lineHeight(1.45)
     .color(fg(0.9))
-    .cls("cb-selectable")
+    .cls("yore-selectable")
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   log.hostEl((el) => {
     logEl = el;
@@ -329,7 +329,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     }
     row.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName)));
     row.on("dblclick", () => {
-      if (m.pubkey !== currentIdentity()?.signingPubkey) cb.onOpenIm(m.pubkey);
+      if (m.pubkey !== currentIdentity()?.signingPubkey) yore.onOpenIm(m.pubkey);
     });
     return row;
   }
@@ -355,7 +355,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .child(new Span().text("In Room")),
     )
     .child(
-      each(convo.members, memberRow, new Box().flexCol().scrollY().cls("cb-scroll-thin").minH(0)),
+      each(convo.members, memberRow, new Box().flexCol().scrollY().cls("yore-scroll-thin").minH(0)),
     );
 
   const split = new SplitView(mainPane, membersPane, {

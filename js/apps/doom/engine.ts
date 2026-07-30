@@ -332,7 +332,7 @@ export async function bootEngine({
       moduleConfig,
       mode: "modularize",
       factoryName: FACTORY_NAME,
-      // Route SDL_SetWindowTitle to the cb-window titlebar, not the
+      // Route SDL_SetWindowTitle to the yore-window titlebar, not the
       // browser tab.
       windowTitle: { format: (t: string) => t || "DOOM" },
     });

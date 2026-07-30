@@ -375,7 +375,7 @@ export const APPS: Record<string, AppManifest> = {
   // Games-as-wallpapers — interactive full-screen takeover. Same
   // launch semantics as ambient wallpapers (start/stop, mutually
   // exclusive). Each has a windowed twin below ('<name>-app') that
-  // runs the same game logic inside a cb-window.
+  // runs the same game logic inside a yore-window.
   snake: snakeManifest,
   arkanoid: arkanoidManifest,
   chomp: chompManifest,
@@ -494,8 +494,8 @@ import { emit as busEmit, on as busOn } from "./bus.ts";
 const emitSignal = busEmit as (topic: string, payload?: unknown) => void;
 import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from "./window-actions.ts";
 
-export const TOPIC_PROCESSES_CHANGED = "cb.processes.changed";
-export const TOPIC_SERVICES_CHANGED = "cb.services.changed";
+export const TOPIC_PROCESSES_CHANGED = "yore.processes.changed";
+export const TOPIC_SERVICES_CHANGED = "yore.services.changed";
 
 // One tracked addEventListener registration (see getProc().addListener).
 interface TrackedListener {
@@ -717,7 +717,7 @@ export function unregisterWindow(id: string, winEl: HTMLElement) {
   notifyProcessesChanged();
 }
 
-// All live (mounted, not closed) cb-windows for an app. Covers cached
+// All live (mounted, not closed) yore-windows for an app. Covers cached
 // windows (singleton: true / instanceKey: ...) AND uncached windows
 // (apps that mount fresh-per-launch). Apps use this for "do something
 // to every open instance" — broadcast events, flush state, etc. — and
@@ -854,12 +854,12 @@ export async function quitApp(id: string) {
 // or hidden via a tray-app's onClose), check whether the owning record still
 // keeps the app running — a live window, a tray icon, or an active visual. If
 // not, drop the record (and give the module one last onQuit() call).
-// Triggered by the cb.window.closed bus signal window-actions emits.
+// Triggered by the yore.window.closed bus signal window-actions emits.
 //
 // Apps with module-level state (a cached `mountPromise`, a cached `win`
 // ref) MUST export an `onQuit()` that resets that state — otherwise the
 // next launch thinks it's already mounted but finds the DOM gone.
-// Apps that don't define `onQuit()` still get their cb-windows removed
+// Apps that don't define `onQuit()` still get their yore-windows removed
 // here as a safety net, so the DOM doesn't leak; the module-state
 // staleness is on the app to fix.
 export function maybeQuit(id: string) {

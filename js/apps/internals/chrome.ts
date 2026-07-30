@@ -111,7 +111,7 @@ export function monToggleIconBtn(
   return btn;
 }
 
-/** .mon-bus-toolbar / .mon-reg-toolbar — the OS toolbar strip. cb-toolbar
+/** .mon-bus-toolbar / .mon-reg-toolbar — the OS toolbar strip. yore-toolbar
  *  owns the band chrome (min-height, gap, padding, accent border + tint). */
 export function monToolbar(): Toolbar {
   return new Toolbar();
@@ -163,7 +163,7 @@ export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolea
     .wordBreak("break-all")
     .minW(0)
     .minH(0)
-    .cls("cb-selectable")
+    .cls("yore-selectable")
     .bindText(text)
     .bindStyle(
       "color",

@@ -3,7 +3,7 @@
 // "pc rootless-windows bridge") gives every Mac window a PRIVATE 32bpp
 // backing buffer and publishes a seqlock'd snapshot table + per-window
 // dirty rects into wasm memory; input flows back through an SPSC ring.
-// This driver polls the table each rAF and keeps one pc cb-window per
+// This driver polls the table each rAF and keeps one pc yore-window per
 // visible Mac window: mounts on create, closes on dispose, follows
 // move/resize/retitle, and blits dirty buffer regions into each window's
 // canvas. Guest global coordinates are identity-mapped to pc desktop
@@ -254,7 +254,7 @@ export function createRootlessCompositor(
   const u8 = () => mod.HEAPU8;
 
   // Gated diagnostics (CLAUDE.md's instrument-before-theorizing rule):
-  // localStorage["cb.executor.rootlessDebug"]="1" makes the poll loop narrate
+  // localStorage["yore.executor.rootlessDebug"]="1" makes the poll loop narrate
   // what the guest's window-snapshot table publishes each ~second — the
   // magic/ABI handshake, the menubar height, and how many VISIBLE windows the
   // guest reports vs how many pc windows the compositor has mounted. Left
@@ -265,7 +265,7 @@ export function createRootlessCompositor(
   // launched)" from "compositor isn't mirroring a window the guest did open".
   const rootlessDebug = (() => {
     try {
-      return globalThis.localStorage?.getItem("cb.executor.rootlessDebug") === "1";
+      return globalThis.localStorage?.getItem("yore.executor.rootlessDebug") === "1";
     } catch {
       return false;
     }
@@ -716,7 +716,7 @@ export function createRootlessCompositor(
   // force-show when views is empty.
   function stripVisible(menusOpen: boolean): boolean {
     if (menusOpen) return true;
-    const active = document.querySelector(".tk-window.active");
+    const active = document.querySelector(".yore-window.active");
     return active?.getAttribute("group") === group;
   }
 
@@ -732,7 +732,7 @@ export function createRootlessCompositor(
     const prev = hostFocused;
     hostFocused = focused;
     if (rootlessDebug) {
-      const active = document.querySelector(".tk-window.active");
+      const active = document.querySelector(".yore-window.active");
       console.log(
         `[executor-rootless] hostFocus ${prev}→${focused}` +
           (prev === null ? " (initial)" : ` → ${focused ? "RESUME" : "SUSPEND"}`) +
@@ -884,7 +884,7 @@ export function createRootlessCompositor(
       const U = u32();
       const curW = U[tableW + H_SCREENW] | 0;
       const curH = U[tableW + H_SCREENH] | 0;
-      const taskbar = document.querySelector("cb-taskbar");
+      const taskbar = document.querySelector("yore-taskbar");
       const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
       const w = Math.max(640, window.innerWidth);
       const h = Math.max(480, window.innerHeight - taskH);
@@ -939,7 +939,7 @@ export function createRootlessCompositor(
     syncHostFocus(chromeShown);
     if (strip?.winEl) {
       // visibility, not display: the window's flex layout (display:flex,
-      // set by showWindowGroup) must survive the toggle or cb-body
+      // set by showWindowGroup) must survive the toggle or yore-body
       // collapses to 0 height and the canvas becomes unhittable.
       strip.winEl.style.visibility = chromeShown ? "" : "hidden";
       if (chromeShown) blitStrip();

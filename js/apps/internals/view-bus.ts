@@ -39,7 +39,7 @@ import {
 } from "./chrome.ts";
 
 // Both Bus sub-splits pair a scrollable log/list (pane A) with a fixed-width
-// payload pane (pane B, clamped 220-320px — the classic `.cb-detail-split`
+// payload pane (pane B, clamped 220-320px — the classic `.yore-detail-split`
 // grid's `minmax(220px, 320px)` column) that now resizes via a drag handle
 // instead of being pinned. `defaultPx: 320` reproduces the classic grid's
 // resolved width (the column always maxed out at 320px at the app's default
@@ -64,7 +64,7 @@ export function buildBusTab(): Box {
   const propsVersion = signal(0);
   let evtSeq = 0;
 
-  // .mon-bus-footer (cb-statusbar + tabular-nums)
+  // .mon-bus-footer (yore-statusbar + tabular-nums)
   const footer = new StatusBar().tabularNums().bindText(
     computed(() => {
       const d = busDebug();
@@ -131,7 +131,7 @@ function buildEventsSub(
   const list = each(
     visible,
     (evt) => buildLogRow(evt, selectedId),
-    new Box().scroll().size(14).lineHeight(1.3).minH(0).cls("cb-selectable"),
+    new Box().scroll().size(14).lineHeight(1.3).minH(0).cls("yore-selectable"),
   );
 
   const detail = detailPanel(

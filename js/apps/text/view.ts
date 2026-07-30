@@ -1,6 +1,6 @@
 // Text body view — the toolkit widgets for ONE text window's content: the
 // read-only / session banner, the CodeMirror editor split against a live
-// markdown/html preview, and the cb-statusbar (line/col + word/char counts, a
+// markdown/html preview, and the yore-statusbar (line/col + word/char counts, a
 // preview-toggle eye, and the collab share-status chip). Everything ELSE about
 // a Text window (file load/save, document-window chrome, collab session, peer
 // windows, followById) is lifecycle driven by index.ts over this file's small

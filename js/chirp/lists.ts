@@ -22,7 +22,7 @@ export interface ListMember {
 
 export const FOLLOWS_PATH = "/Home/Library/Chirp/follows.json";
 const DIR = "/Home/Library/Chirp";
-export const TOPIC_FOLLOWS_CHANGED = "cb.chirp.follows-changed";
+export const TOPIC_FOLLOWS_CHANGED = "yore.chirp.follows-changed";
 
 async function ensureDir() {
   const existing = await stat(DIR);
@@ -94,7 +94,7 @@ export async function setFollows(members: { pubkey: string; screenName?: string 
 }
 
 export const BLOCKS_PATH = "/Home/Library/Chirp/blocks.json";
-export const TOPIC_BLOCKS_CHANGED = "cb.chirp.blocks-changed";
+export const TOPIC_BLOCKS_CHANGED = "yore.chirp.blocks-changed";
 
 export async function getBlocks(): Promise<ListMember[]> {
   try {
@@ -143,7 +143,7 @@ export async function unblock(pubkey: string) {
 // re-served. (A block additionally refuses their pushes; a mute does not.)
 // Like follows/blocks, the mute list is local and never broadcast.
 export const MUTES_PATH = "/Home/Library/Chirp/mutes.json";
-export const TOPIC_MUTES_CHANGED = "cb.chirp.mutes-changed";
+export const TOPIC_MUTES_CHANGED = "yore.chirp.mutes-changed";
 
 export async function getMutes(): Promise<ListMember[]> {
   try {
@@ -209,7 +209,7 @@ export interface AuthorList {
 }
 
 export const LISTS_PATH = "/Home/Library/Chirp/lists.json";
-export const TOPIC_LISTS_CHANGED = "cb.chirp.lists-changed";
+export const TOPIC_LISTS_CHANGED = "yore.chirp.lists-changed";
 const NAME_MAX = 60;
 
 export async function getLists(): Promise<AuthorList[]> {
@@ -309,7 +309,7 @@ export async function removeFromList(id: string, pubkey: string) {
 // Bookmarks — NIP-51 kind 10003 public bookmark set (event ids). Local
 // VFS mirror + publish on change so other Nostr clients see the same set.
 export const BOOKMARKS_PATH = "/Home/Library/Chirp/bookmarks.json";
-export const TOPIC_BOOKMARKS_CHANGED = "cb.chirp.bookmarks-changed";
+export const TOPIC_BOOKMARKS_CHANGED = "yore.chirp.bookmarks-changed";
 
 export async function getBookmarks(): Promise<string[]> {
   try {

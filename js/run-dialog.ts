@@ -81,20 +81,20 @@ function loadPopupEngine() {
 
 // Run's body is built as sdk/gui toolkit widgets (see buildBody below) — every
 // visual property is a fluent call, so this module never depended on the
-// deleted css/cb-dialog.css's `.cb-dialog-body`/`.cb-dialog-buttons`/
-// `.cb-dialog-btn` rules, nor css/cb-run-dialog.css's body-content rules, to
+// deleted css/yore-dialog.css's `.yore-dialog-body`/`.yore-dialog-buttons`/
+// `.yore-dialog-btn` rules, nor css/yore-run-dialog.css's body-content rules, to
 // render correctly (same discipline as js/dialog.js's PR1 conversion). Only
-// the window-frame rule (suppressing cb-run-dialog's roll-up button) is left
+// the window-frame rule (suppressing yore-run-dialog's roll-up button) is left
 // in CSS — chrome selectors can't be expressed as a widget call; the force-
 // active rules that keep Run's OWN buttons clickable while unfocused live in
-// sdk/gui/window-surface.ts's FRAME_CSS (`.tk-window.cb-run-dialog`, epic
-// #420 dialogs PR4 — relocated from css/cb-dialog.css, which co-tenanted
+// sdk/gui/window-surface.ts's FRAME_CSS (`.yore-window.yore-run-dialog`, epic
+// #420 dialogs PR4 — relocated from css/yore-dialog.css, which co-tenanted
 // both dialogs and Run). (The autocomplete popup is a separate
 // sdk/gui/listbox.ts floater, styled with fluent toolkit widget calls — see
 // buildSuggestionRow below — not CSS either.)
-const runSheets = [importCss(import.meta.url, "../css/cb-run-dialog.css")];
+const runSheets = [importCss(import.meta.url, "../css/yore-run-dialog.css")];
 
-// The mounted Run window — a .tk-window div plus the window-manager's
+// The mounted Run window — a .yore-window div plus the window-manager's
 // expando methods this module touches.
 type RunWin = HTMLElement & { activate?: () => void };
 
@@ -118,7 +118,7 @@ function close() {
     const w = activeWin;
     activeWin = null;
     activeInput = null;
-    w.classList.remove("visible"); // cb-window fade-out
+    w.classList.remove("visible"); // yore-window fade-out
     setTimeout(() => w.remove(), 140);
   }
 }
@@ -273,11 +273,11 @@ export async function openRunDialog(initialValue = "") {
   const engine = await loadPopupEngine();
   const { Box, Input, Button, accent } = engine;
 
-  // Body content only — the titlebar/close/frame come from cb-window once
+  // Body content only — the titlebar/close/frame come from yore-window once
   // this is mounted below. Run is a non-modal floating window (no backdrop).
-  // Reproduces `.cb-run-body` exactly (10/12/12 padding, 15px — this is the
-  // body's OWN class; it happened to also carry `.cb-dialog-body` in the
-  // classic markup, but `.cb-run-body`'s later-in-cascade same-specificity
+  // Reproduces `.yore-run-body` exactly (10/12/12 padding, 15px — this is the
+  // body's OWN class; it happened to also carry `.yore-dialog-body` in the
+  // classic markup, but `.yore-run-body`'s later-in-cascade same-specificity
   // rule won every overlapping property, so only its own declarations ever
   // painted — "port what painted").
   const bodyBox = new Box().padT(10).padX(12).padB(12).size(15);
@@ -291,9 +291,9 @@ export async function openRunDialog(initialValue = "") {
 
   // Bare Input, no toolkit chrome — the adopted base sheet's
   // `input[type="text"]` rule (font/size/letter-spacing/color/bg/border/
-  // padding/box-sizing) out-specifies `.cb-run-input`'s own resting
+  // padding/box-sizing) out-specifies `.yore-run-input`'s own resting
   // declarations at every overlapping property (0-1-1 beats 0-1-0), so the
-  // base face is what actually painted at rest; only `.cb-run-input:focus`'s
+  // base face is what actually painted at rest; only `.yore-run-input:focus`'s
   // border-color + box-shadow (a :focus-qualified class selector beats the
   // base's plain `input:focus`) ever won. "Port what painted", not "fix".
   const input = new Input({ bare: true }).w("100%").focusStyle((s) => {
@@ -310,7 +310,7 @@ export async function openRunDialog(initialValue = "") {
   bodyBox.child(input);
   activeInput = input;
 
-  // Reproduces `.cb-run-error` (6px top margin, 13px, a hardcoded
+  // Reproduces `.yore-run-error` (6px top margin, 13px, a hardcoded
   // `rgb(200 60 60)` — the classic rule referenced an undefined
   // `--c-error` custom property with that literal as its fallback, so the
   // fallback is what actually painted in every theme; not a token this
@@ -387,7 +387,7 @@ export async function openRunDialog(initialValue = "") {
     if (s.icon) {
       paintGlyph(icoBox.el, s.icon);
       // Both rules below were previously run-dialog-only CSS (the now-deleted
-      // css/cb-run-dialog.css block) with no shared home elsewhere, so
+      // css/yore-run-dialog.css block) with no shared home elsewhere, so
       // they're inlined here instead of reaching for a rule that no longer
       // exists. Base .px-icon defaults to 1em (js/base-sheet.js) — force the
       // classic 16px so the glyph doesn't shrink to the ambient font-size.
@@ -397,7 +397,7 @@ export async function openRunDialog(initialValue = "") {
       }
       // The corner-overlay badge (glyph.overlay — the classic "doc with
       // creator badge" look) overrides that to a smaller corner chip.
-      const overlay = icoBox.el.querySelector<HTMLElement>(".cb-glyph-overlay");
+      const overlay = icoBox.el.querySelector<HTMLElement>(".yore-glyph-overlay");
       if (overlay) {
         overlay.style.position = "absolute";
         overlay.style.right = "-3px";
@@ -436,7 +436,7 @@ export async function openRunDialog(initialValue = "") {
         anchor: () => input.rect(),
         placement: "top-start",
         matchWidth: true,
-        className: "cb-run-popup",
+        className: "yore-run-popup",
         renderRow: buildSuggestionRow,
         onActivate: (s, i) => {
           state.selectedIndex = i;
@@ -515,14 +515,14 @@ export async function openRunDialog(initialValue = "") {
     }
   });
 
-  // Run is a non-modal floating cb-window (no backdrop): the chrome, drag,
+  // Run is a non-modal floating yore-window (no backdrop): the chrome, drag,
   // and z-order come from the window machinery. rememberGeom:false + the
   // explicit bottom-left placement below mean every open resets to the
   // default corner (dragging it elsewhere never persists).
   const win = await mountWindow({
     app: "run",
     title: "Run",
-    classNames: "cb-run-dialog",
+    classNames: "yore-run-dialog",
     noMinimize: true,
     noMaximize: true,
     noResize: true,
@@ -544,7 +544,7 @@ export async function openRunDialog(initialValue = "") {
   });
   activeWin = win;
   // Anchor bottom-left, just above the taskbar. Under permanent html-canvas
-  // hosts, left/top live on the `cb-win-host` — poking `win.style` is a no-op
+  // hosts, left/top live on the `yore-win-host` — poking `win.style` is a no-op
   // (and mountWindow may already have cascaded a top-left seed). Dynamic
   // import: this file is in the pre-SW boot graph and can't statically pull
   // a `.ts` module.
@@ -571,7 +571,7 @@ export async function openRunDialog(initialValue = "") {
     if (activeListbox?.contains(e.target as Node)) return;
     // A dialog/sheet is open on top of Run (e.g. the Browse picker): let it
     // own input — don't even close the popup from its dim.
-    if (document.querySelector(".cb-dialog, .cb-modal-host, .cb-dialog-sheet-dim")) return;
+    if (document.querySelector(".yore-dialog, .yore-modal-host, .yore-dialog-sheet-dim")) return;
     closePopup();
   };
   document.addEventListener("pointerdown", activeOutsideListener, true);
@@ -579,7 +579,7 @@ export async function openRunDialog(initialValue = "") {
   // Escape is staged: an open autocomplete popup swallows the first press
   // (just dismiss the suggestions), and only a second press — with no popup —
   // closes Run itself. Matches the usual "Esc backs out one level" feel.
-  activeKeyUnregister = pushHandler("cb-run-dialog", (e) => {
+  activeKeyUnregister = pushHandler("yore-run-dialog", (e) => {
     if (e.key !== "Escape") return false;
     if (activeListbox) {
       closePopup();

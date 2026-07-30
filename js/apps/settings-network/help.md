@@ -26,7 +26,7 @@ Guest addressing and what this router offers on the LAN:
   names forward over the uplink when it's up. Prefer `.internal` (IANA
   private-use) over `.local` (mDNS).
 - **Host services** — listeners on the gateway, plus attached guest ports.
-- **P2P proxy** — this node's guest URL (`http://name-<fullkey>.surf.internal/`)
+- **P2P proxy** — this node's guest URL (`http://name-<fullkey>.yore.internal/`)
   with a Copy button. Paste it into a guest browser (Linux, Machines) to open
   this desktop's Surf site. The name is display-only; the 32-hex key is
   identity. Bare hostnames without a key do not resolve.

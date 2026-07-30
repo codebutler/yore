@@ -26,7 +26,7 @@ function fmtDate(d: Date) {
 }
 
 export function initClock() {
-  const el = document.querySelector<ClockEl>("cb-clock");
+  const el = document.querySelector<ClockEl>("yore-clock");
   if (!el) return;
   el.style.cursor = "var(--cursor-pointer)";
   el.addEventListener("click", () => toggleAppVisibility("clock"));

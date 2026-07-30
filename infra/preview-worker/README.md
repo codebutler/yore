@@ -37,7 +37,7 @@ try `pr-<N>/<path>`, fall back to `base/<path>`. So:
 - The big vendored blobs (linux-wasm store, soundfonts — over Cloudflare Pages'
   25 MB/file cap, which is why we use R2, not Pages) live **once** in `base/`
   and are shared by every preview.
-- Deletions are expressed with a `*.cb-whiteout` marker so absence still falls
+- Deletions are expressed with a `*.yore-whiteout` marker so absence still falls
   through to base correctly.
 - The Worker stamps `COOP/COEP/CORP` on every response → cross-origin isolated
   (SharedArrayBuffer / Terminal WASI), which a bare R2 URL can't do.

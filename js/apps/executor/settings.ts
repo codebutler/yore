@@ -61,8 +61,8 @@ export interface ExecutorPrefs {
 export const MAC_DIR = "/Home/Library/Mac";
 export const MAC_DISKS_DIR = MAC_DIR + "/Disks";
 
-const DECOR_KEY = "cb.executor.decorations";
-const PREFS_KEY = "cb.executor.prefs";
+const DECOR_KEY = "yore.executor.decorations";
+const PREFS_KEY = "yore.executor.prefs";
 const DEFAULT_DECOR: ExecutorDecorations = "frameless";
 
 /** Upstream default (`system_version = 0x700` in prefs/options.cpp). */

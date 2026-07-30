@@ -13,7 +13,7 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("chirp");
 });
-await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });
+await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(500);
 
 const ok = await page.evaluate(async () => {
@@ -32,14 +32,14 @@ const ok = await page.evaluate(async () => {
 });
 if (!ok) throw new Error("post-with-media failed");
 
-await page.waitForSelector('.tk-window[app="chirp"] .chirp-post-media', { timeout: 5000 });
+await page.waitForSelector('.yore-window[app="chirp"] .chirp-post-media', { timeout: 5000 });
 await page.waitForFunction(() => {
-  const img = document.querySelector('.tk-window[app="chirp"]')?.$root?.querySelector?.(".chirp-post-media")
-    || document.querySelector('.tk-window[app="chirp"] .chirp-post-media');
+  const img = document.querySelector('.yore-window[app="chirp"]')?.$root?.querySelector?.(".chirp-post-media")
+    || document.querySelector('.yore-window[app="chirp"] .chirp-post-media');
   return img && img.complete && img.naturalWidth > 0;
 }, { timeout: 5000 });
 
-await page.locator('.tk-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-media.png" });
+await page.locator('.yore-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-media.png" });
 console.log("MEDIA UI OK");
 if (errors.length) throw new Error("pageerrors: " + errors.join("; "));
 await browser.close();

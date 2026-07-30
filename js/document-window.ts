@@ -50,7 +50,7 @@ import { followById } from "./follow-by-id.ts";
 import { getInstanceWindow } from "./app-mount.ts";
 import { buildExportMenuItem } from "./doc-export.ts";
 
-// Shared structural shape of the cb-window/tk-window handle every document
+// Shared structural shape of the yore-window/yore-window handle every document
 // app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
 // own window type is a superset of this — document-window.ts only ever
 // touches the fields below, so a single loose interface (rather than a
@@ -207,7 +207,7 @@ export async function createDraft(documentCfg: DocumentCfg) {
   return path;
 }
 
-// Returns the current absolute path of the document this cb-window is
+// Returns the current absolute path of the document this yore-window is
 // showing. Reads dataset.instanceKey (the inode) and resolves to a
 // path via vfs.pathFor — survives renames/moves without callbacks.
 // Returns null if the window has no instanceKey or the inode is gone.
@@ -502,7 +502,7 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
   return opened;
 }
 
-// Wire the draft-close prompt + delete action onto a cb-window. When the
+// Wire the draft-close prompt + delete action onto a yore-window. When the
 // user clicks X on a window whose current path is still inside the drafts
 // folder, ask before deleting — Cancel aborts the close, OK deletes the
 // file and proceeds with the normal hide. For windows whose document has
@@ -579,7 +579,7 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
 
 const RECENTS_LIMIT = 10;
 function recentsKey(documentCfg: DocumentCfg) {
-  return `cb.document.recents:${documentCfg.appLabel}`;
+  return `yore.document.recents:${documentCfg.appLabel}`;
 }
 function loadRecents(documentCfg: DocumentCfg): string[] {
   try {
@@ -640,7 +640,7 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.
 export function installDocumentRename(win: DocWin, documentCfg: DocumentCfg) {
-  const labelEl = win.querySelector?.("cb-titlebar > .cb-title > .cb-title-label");
+  const labelEl = win.querySelector?.("yore-titlebar > .yore-title > .yore-title-label");
   if (!labelEl) return;
   labelEl.addEventListener(
     "dblclick",

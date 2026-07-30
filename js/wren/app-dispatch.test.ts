@@ -47,7 +47,7 @@ function makeFixture({
   };
 }
 
-// A minimal cb-window stub for the targeting/raise tests. `id` lands on
+// A minimal yore-window stub for the targeting/raise tests. `id` lands on
 // dataset.instanceKey (the stable id ensureWindowId prefers); `label` is the
 // title resolveNamedWindow matches second.
 function stubWin({ id, label = null, minimized = false, active = false } = {}) {
@@ -506,7 +506,7 @@ test("tell without opts (or without timeout) does not start a timer race", async
 
 // ── Win proxy operations ────────────────────────────────────────────────
 
-test("windows snapshots stamp a scriptId on uncached cb-window elements", () => {
+test("windows snapshots stamp a scriptId on uncached yore-window elements", () => {
   const dataset = {}; // dataset is mutable; ensureWindowId writes scriptId
   const win = {
     dataset,
@@ -515,7 +515,7 @@ test("windows snapshots stamp a scriptId on uncached cb-window elements", () => 
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 50 }),
   };
   const { dispatch } = makeFixture({
-    apps: { filer: { label: "PC", kind: "app" } },
+    apps: { filer: { label: "Yore PC", kind: "app" } },
     windows: { filer: [win] },
   });
   const snaps = dispatch.windows("filer");

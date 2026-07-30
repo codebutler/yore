@@ -7,7 +7,7 @@
 //   [6..8)  identity u16 BE       — e.g. IDENTITY_NET_FS = 0x0001
 //   [8..16) first 8 bytes of key  — truncated embed (H2); full key lives in DNS
 //
-// DNS carries the full key (`name-<fullkey>.surf.internal` for 32-hex net-fs;
+// DNS carries the full key (`name-<fullkey>.yore.internal` for 32-hex net-fs;
 // split labels for 64-hex buzz). The v6 embed is a compact handle verified
 // with matches() on accept.
 

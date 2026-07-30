@@ -3,7 +3,7 @@
 // `/Home/Library/Wine/Boxed/<instance>/`. Path helpers are pure; ensure*
 // functions touch VFS so the overlay exists before the worker boots.
 // Live SyncVfs wiring: host creates futex SABs (see boxed-driver); guest Wine
-// sees Z: once a FS zip / pcvfs bridge maps `/mnt/pc` → SyncVfs (BUILD notes).
+// sees Z: once a FS zip / pcvfs bridge maps `/mnt/yore` → SyncVfs (BUILD notes).
 
 /** Per-instance overlay root (user-writable). */
 export function boxedOverlayRoot(instanceKey: string): string {
@@ -54,13 +54,13 @@ export async function ensureBoxedOverlay(instanceKey: string): Promise<string> {
 
 /** Soft cap: refuse a second BoxedWine instance when one is already hot
  *  (Phase 3 multi-instance memory policy). Override with
- *  localStorage["cb.wine.boxedAllowMulti"]="1". */
+ *  localStorage["yore.wine.boxedAllowMulti"]="1". */
 export const BOXED_MAX_CONCURRENT = 1;
 
 export function boxedMultiAllowed(): boolean {
   const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
   try {
-    return ls?.getItem("cb.wine.boxedAllowMulti") === "1";
+    return ls?.getItem("yore.wine.boxedAllowMulti") === "1";
   } catch {
     return false;
   }
@@ -71,7 +71,7 @@ export function boxedMultiAllowed(): boolean {
 export function boxedRootZipOverride(): string | null {
   const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
   try {
-    const v = ls?.getItem("cb.wine.boxedRootZip");
+    const v = ls?.getItem("yore.wine.boxedRootZip");
     if (v && /^[\w.-]+\.zip$/i.test(v)) return v;
   } catch {
     /* ignore */

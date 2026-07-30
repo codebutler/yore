@@ -6,7 +6,7 @@
 // Turning it on (two ways — the kernel is a RESIDENT service that boots ONCE, so
 // the wrap is installed unconditionally and logging is gated by a live flag, not
 // read-once-at-boot):
-//   • persistent: `localStorage["cb.linux.netDebug"] = "1"` (survives reloads).
+//   • persistent: `localStorage["yore.linux.netDebug"] = "1"` (survives reloads).
 //   • live, no reboot: call `cbNetDebug()` in the console (or `cbNetDebug(false)`
 //     to stop) — flips tracing on an ALREADY-BOOTED kernel instantly.
 //
@@ -29,7 +29,7 @@ const PREFIX = "[linux-net]";
 
 function readFlag(): boolean {
   try {
-    return typeof localStorage !== "undefined" && localStorage.getItem("cb.linux.netDebug") === "1";
+    return typeof localStorage !== "undefined" && localStorage.getItem("yore.linux.netDebug") === "1";
   } catch {
     return false;
   }

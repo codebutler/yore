@@ -3,7 +3,7 @@
 // /Network) and a stable pubkey (used as the inode-id namespace for VFS
 // entries served from this machine).
 //
-// Persisted in its own IndexedDB DB (`cb-netfs`, store `identity`,
+// Persisted in its own IndexedDB DB (`yore-netfs`, store `identity`,
 // key `'me'`) so wiping Buzz doesn't wipe the network-share identity
 // and vice versa.
 
@@ -11,7 +11,7 @@ import { randomHostname } from "./hostnames.ts";
 import { DEFAULT_SHARED } from "./protocol.ts";
 import { property as busProperty } from "../bus.ts";
 
-const DB_NAME = "cb-netfs";
+const DB_NAME = "yore-netfs";
 const DB_VERSION = 1;
 const STORE = "identity";
 const KEY = "me";
@@ -19,8 +19,8 @@ const KEY = "me";
 // Bus properties mirroring the persisted state. Initial values match the
 // defaults applied when no identity record exists yet; getIdentity()
 // updates them once the IDB record is loaded.
-export const TOPIC_SHARED_PATHS = "cb.netfs.shared-paths";
-export const TOPIC_SHARING_ENABLED = "cb.netfs.enabled";
+export const TOPIC_SHARED_PATHS = "yore.netfs.shared-paths";
+export const TOPIC_SHARING_ENABLED = "yore.netfs.enabled";
 export const sharedPathsProp = busProperty(TOPIC_SHARED_PATHS, [DEFAULT_SHARED]);
 export const sharingEnabledProp = busProperty(TOPIC_SHARING_ENABLED, true);
 

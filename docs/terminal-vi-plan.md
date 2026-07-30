@@ -2,14 +2,14 @@
 
 > **Status (post-#112).** vi ships and works in the **ash tab, the default
 > JS-shell tab, and the Ghostty renderer**. **Arrow keys navigate** — the vi
-> `poll()` shim now imports `cb.poll_stdin` (futex `OP.POLL_STDIN`) for its
+> `poll()` shim now imports `yore.poll_stdin` (futex `OP.POLL_STDIN`) for its
 > ESC-lookahead and the `LineDiscipline` delivers raw writes atomically, so the
 > rest of `ESC [ A` is buffered when vi peeks (decisions #1/#2 below, plus the
 > #112 follow-up). The JS-shell-tab raw path lives in `js/shell/{index,exec}.js`
 > (`ctx.tty.enterForeground`). **Resize-mid-edit now reflows live** (#119,
 > superseding decision #4's deferral): vi is rebuilt with `FEATURE_VI_WIN_RESIZE`
 > (signals still off — `refresh()`'s own no-SIGWINCH re-query path),
-> `ioctl(TIOCGWINSZ)` is shimmed to the `cb.get_winsize` host import (futex
+> `ioctl(TIOCGWINSZ)` is shimmed to the `yore.get_winsize` host import (futex
 > `OP.GET_WINSIZE`), and both backends inject a NUL wake-up key on resize.
 > See `docs/terminal.md` §23.5 "Resize-mid-edit".
 

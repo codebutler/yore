@@ -2,7 +2,7 @@
    the rules live outside any per-app @scope and are adopted globally by
    js/clipart.js. */
 
-.cb-dialog:has(.cp-picker) {
+.yore-dialog:has(.cp-picker) {
   max-width: min(560px, 92vw);
   width: min(560px, 92vw);
 }

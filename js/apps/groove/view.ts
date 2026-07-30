@@ -97,7 +97,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   globalThis.addEventListener("pagehide", onPagehide);
 
   // ── Toolbar ─────────────────────────────────────────────────────────
-  // Standard cb-toolbar chrome — the play button's is-playing indicator uses
+  // Standard yore-toolbar chrome — the play button's is-playing indicator uses
   // the shared toolstate convention (Sheet/Write's Bold/Italic pressed-down
   // look), not a hand-rolled hover/press recipe.
   const playBtn = new ToolButton()

@@ -12,7 +12,7 @@ import { doorOpen, doorSlam } from "./sounds.ts";
 import { activityProp } from "../activity.ts";
 import { emit as busEmit } from "../bus.ts";
 
-export const TOPIC_PRESENCE_CHANGED = "cb.buzz.presence.changed";
+export const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";
 
 // A roster record is exactly the unsigned presence payload another peer
 // last broadcast (see protocol.ts's PresencePayload), keyed by peerId.

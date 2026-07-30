@@ -1,4 +1,4 @@
-// Task buttons. One button per "open" cb-window — specifically: any
+// Task buttons. One button per "open" yore-window — specifically: any
 // registered window that is either solo (no group) or is its group's
 // lead. Subscribes to TOPIC_WINDOWS_CHANGED and re-renders the strip
 // on any add/remove/visibility/activation change.
@@ -58,7 +58,7 @@ let stripEl: Element | null = null;
 // this; rebuild() sorts the live wins by it. In-memory only — task
 // buttons disappear with their windows, so there's no point persisting.
 const userOrder: string[] = [];
-const REORDER_MIME = "application/x-cb-task-reorder";
+const REORDER_MIME = "application/x-yore-task-reorder";
 
 function isLead(win: WindowEl) {
   // Tray-only windows (e.g. Egg) opt out of task buttons on desktop —
@@ -135,7 +135,7 @@ function rebuild() {
   // were appended to userOrder by syncUserOrder, so they land at the end.
   const wins = userOrder.map((id) => byId.get(id)).filter((w): w is WindowEl => Boolean(w));
   const have = new Map<string | undefined, TaskBtnEl>();
-  for (const btn of strip.querySelectorAll<TaskBtnEl>("cb-task-button")) {
+  for (const btn of strip.querySelectorAll<TaskBtnEl>("yore-task-button")) {
     have.set(btn.dataset.target, btn);
   }
   const want = new Set<string>();
@@ -225,7 +225,7 @@ function wireDragReorder(btn: HTMLElement) {
   installDragReorder(btn, {
     strip: () => stripEl,
     mime: REORDER_MIME,
-    itemSelector: "cb-task-button",
+    itemSelector: "yore-task-button",
     getId: (el) => el.dataset.target ?? "",
     onReorder: reorderTask,
   });
@@ -376,7 +376,7 @@ function ensureSwitcherButton() {
   // trailing edge of the switcher tab; tap closes that window without
   // opening the drawer. Hidden via CSS when the switcher is .empty.
   const close = document.createElement("button");
-  close.className = "cb-switcher-close";
+  close.className = "yore-switcher-close";
   close.type = "button";
   close.setAttribute("aria-label", "Close window");
   close.addEventListener("click", (e) => {
@@ -418,8 +418,8 @@ function openDrawer() {
   if (drawerOpen) return;
   if (!drawerEl) {
     drawerEl = document.createElement("div");
-    drawerEl.className = "cb-switcher-drawer";
-    document.querySelector("cb-taskbar")?.appendChild(drawerEl);
+    drawerEl.className = "yore-switcher-drawer";
+    document.querySelector("yore-taskbar")?.appendChild(drawerEl);
   }
   drawerOpen = true;
   renderDrawerRows((listWindows() as WindowEl[]).filter(isLead));
@@ -458,46 +458,46 @@ function renderDrawerRows(wins: WindowEl[]) {
   }
   drawerEl.replaceChildren();
   // "Show desktop" action row — taskbar's button is hidden on mobile, so
-  // we surface its toggle here. Routes through the real cb-show-desktop
+  // we surface its toggle here. Routes through the real yore-show-desktop
   // element's click handler to reuse the snapshot/restore logic instead
   // of duplicating it.
   if (wins.length) {
     const sd = document.createElement("div");
-    sd.className = "cb-switcher-row cb-switcher-row-action";
+    sd.className = "yore-switcher-row yore-switcher-row-action";
     const sdGlyph = document.createElement("span");
-    sdGlyph.className = "cb-switcher-glyph px-icon px-grid-2x2";
+    sdGlyph.className = "yore-switcher-glyph px-icon px-grid-2x2";
     const sdLabel = document.createElement("span");
-    sdLabel.className = "cb-switcher-label";
+    sdLabel.className = "yore-switcher-label";
     sdLabel.textContent = "Show desktop";
     sd.appendChild(sdGlyph);
     sd.appendChild(sdLabel);
     sd.addEventListener("click", () => {
-      document.querySelector<HTMLElement>("cb-show-desktop")?.click();
+      document.querySelector<HTMLElement>("yore-show-desktop")?.click();
       closeDrawer();
     });
     drawerEl.appendChild(sd);
   }
   if (!wins.length) {
     const empty = document.createElement("div");
-    empty.className = "cb-switcher-empty";
+    empty.className = "yore-switcher-empty";
     empty.textContent = "No open windows";
     drawerEl.appendChild(empty);
     return;
   }
   for (const win of wins) {
     const row = document.createElement("div");
-    row.className = "cb-switcher-row";
+    row.className = "yore-switcher-row";
     const minimized = win.classList.contains("minimized");
     if (win.classList.contains("active") && !minimized) row.classList.add("active");
     if (minimized) row.classList.add("min");
     const glyph = document.createElement("span");
-    glyph.className = "cb-switcher-glyph";
+    glyph.className = "yore-switcher-glyph";
     paintGlyph(glyph, glyphForWindow(win));
     const label = document.createElement("span");
-    label.className = "cb-switcher-label";
+    label.className = "yore-switcher-label";
     label.textContent = titleFor(win);
     const close = document.createElement("button");
-    close.className = "cb-switcher-close";
+    close.className = "yore-switcher-close";
     close.type = "button";
     close.setAttribute("aria-label", "Close " + titleFor(win));
     close.addEventListener("click", (e) => {
@@ -521,14 +521,14 @@ function renderDrawerRows(wins: WindowEl[]) {
 }
 
 export function initTaskButtons() {
-  stripEl = document.querySelector(".cb-tasks");
+  stripEl = document.querySelector(".yore-tasks");
   if (!stripEl) return;
   busOn(TOPIC_WINDOWS_CHANGED, rebuild);
   // Live attribute changes (Filer setting `label` / `icon` per folder,
   // Notes retitling on rename, etc.) don't go through TOPIC_WINDOWS_CHANGED,
   // so observe label/icon attribute mutations across the tree and
-  // resync the strip when they fire on any window element (`<cb-window>` or
-  // a WindowSurface's `.tk-window` div — isWindowEl is tag-agnostic since
+  // resync the strip when they fire on any window element (`<yore-window>` or
+  // a WindowSurface's `.yore-window` div — isWindowEl is tag-agnostic since
   // Phase 3b/3c).
   const obs = new MutationObserver((records) => {
     for (const r of records) {

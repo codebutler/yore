@@ -52,7 +52,7 @@ const STAGE_HTML = `
 // light-DOM #game tree; since the engine runs inside this window's shadow root,
 // the HUD rules are adopted here (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
-cb-body { padding: 0; }
+yore-body { padding: 0; }
 .stage {
   position: relative; width: 100%; height: 100%; background: #000;
   overflow: hidden; -webkit-user-select: none; user-select: none;

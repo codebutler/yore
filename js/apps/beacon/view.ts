@@ -5,7 +5,7 @@
 // Three-pane reader: subscription sidebar, headline list, reading pane.
 // You can also publish to your own feed.
 //
-// The sidebar drives the OS cb-sidebar-* chrome through the toolkit's Sidebar
+// The sidebar drives the OS yore-sidebar-* chrome through the toolkit's Sidebar
 // component (richer per-item content — unread pills, online dots, discover
 // add-glyphs — via its Widget-label/trailing/onContext spec); post bodies
 // render in sandboxed iframes because they come from untrusted peers.
@@ -127,7 +127,7 @@ function beaconView(
   const selectedFeed = signal("all"); // 'all' | 'mine' | 'public' | '<pubkey>'
   const selectedPostId = signal<string | null>(null);
   // Reader pane mode: what occupies the right column. "blank" mirrors the
-  // classic boot state — the template shipped its cb-empty HIDDEN, and only
+  // classic boot state — the template shipped its yore-empty HIDDEN, and only
   // clearArticle() (sidebar change, post delete) revealed the message.
   const readerMode = signal<"blank" | "empty" | "article" | "compose">("blank");
   // Monotonic tick — bumped whenever list/sidebar data changed (classic
@@ -368,8 +368,8 @@ function beaconView(
   cx.action("share-feed", () => void shareMyFeed());
 
   // ---- toolbar --------------------------------------------------------
-  // ToolButton (<cb-tool-button>) self-classes as `.cb-toolbar-btn` on
-  // connect — the SAME shared base-sheet rule plain `cb-toolbar > button`
+  // ToolButton (<yore-tool-button>) self-classes as `.yore-toolbar-btn` on
+  // connect — the SAME shared base-sheet rule plain `yore-toolbar > button`
   // children pick up (base.css joins both selectors) — so this paints
   // identically to the classic app without any inline overrides.
   const tbBtn = (icon: string, tip: string, action: string) =>
@@ -480,8 +480,8 @@ function beaconView(
     // matching the classic's unconditional sidebar-change → onSidebarPick).
     const railValue = signal(active);
     // The rail itself carries the classic .bc-sidebar full-height scroll.
-    // cb-sidebar's own component CSS always paints a 1px border-right
-    // (css/cb-sidebar.css) — the classic app overrode its color via an
+    // yore-sidebar's own component CSS always paints a 1px border-right
+    // (css/yore-sidebar.css) — the classic app overrode its color via an
     // inline .borderRight(fg(0.15)) rather than removing it. .noBorder()
     // kills that built-in border so there isn't a second (1px-narrower-
     // content) line underneath the outer SplitView's divider (see the
@@ -757,7 +757,7 @@ function beaconView(
           const ev = sel ? knownEvents.get(sel) : null;
           if (ev) return articlePane(ev);
         }
-        // osStyle({overlay:true}) matches the real OS <cb-empty>[data-overlay]
+        // osStyle({overlay:true}) matches the real OS <yore-empty>[data-overlay]
         // pixel-for-pixel — the plain EmptyState recipe above is a different,
         // toolkit-native look.
         return new EmptyState().osStyle({ overlay: true }).text("Select a post to read.");
@@ -849,7 +849,7 @@ function beaconView(
     .fill()
     .child(toolbar.flexNone())
     .child(mainSplit)
-    .child(new StatusBar().cls("cb-selectable").child(new Label().bindText(statusText)));
+    .child(new StatusBar().cls("yore-selectable").child(new Label().bindText(statusText)));
 
   function cleanup(): void {
     tray.remove(TRAY_ID);

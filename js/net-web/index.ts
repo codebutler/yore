@@ -2,7 +2,7 @@
 // Surf reads the live server roster for its sidebar, resolves a pubkey (or a
 // typed hostname) to a peer, and fetches pages.
 //
-// A peer's pubkey is the address (Surf's surf://<pubkey>/ scheme); the
+// A peer's pubkey is the address (Surf's yore://<pubkey>/ scheme); the
 // hostname is just a display label. "Self" is surfaced here too — your own
 // machine always appears (flagged isSelf), and fetches to your own pubkey
 // loop back to the local host (client.js → SELF), so Surf navigates by
@@ -67,7 +67,7 @@ export function onServersChanged(fn: () => void) {
   return busOn(TOPIC_ROSTER_CHANGED, fn);
 }
 
-// Resolve a surf:// authority to a pubkey. Pubkey match is exact and
+// Resolve a yore:// authority to a pubkey. Pubkey match is exact and
 // collision-free (the sidebar always navigates by pubkey); a bare hostname
 // typed by hand is accepted as a case-insensitive fallback.
 export function resolveHost(addr: string) {

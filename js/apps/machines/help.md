@@ -106,7 +106,7 @@ Powering off saves the machine's state, and the next start resumes exactly
 where it left off. The guest joins the desktop's virtual network
 automatically (a virtio NIC with a DHCP lease from the gateway), so the
 "Networking & desktop integration" section below applies — and pc's files
-are **mounted at `/mnt/pc`** inside the guest automatically once the network
+are **mounted at `/mnt/yore`** inside the guest automatically once the network
 is up (9P over the gateway; no commands needed). Copy text between the
 machine and the desktop with the clipboard when the guest runs a graphical
 spice-vdagent. The x86 machines also have **sound** — an AC97 card (and the
@@ -119,7 +119,7 @@ boot slowly — a full PC is being emulated an instruction at a time.
 
 QEMU also powers the non-x86 machines: **Linux (aarch64)** (64-bit ARM) and
 **Linux (riscv64)** (64-bit RISC-V), each a `virt` board with a virtio-gpu
-console. They join the virtual network and mount pc's files at `/mnt/pc`
+console. They join the virtual network and mount pc's files at `/mnt/yore`
 just like the x86_64 machine.
 
 ## Lightweight RISC-V (TinyEMU)
@@ -130,7 +130,7 @@ lightweight alternative to QEMU's RISC-V machine: a ~100 KB engine (versus
 QEMU's ~11 MB) that boots a busybox Linux to an interactive shell in about a
 second. Instead of a graphical framebuffer it presents a **text console** —
 click the terminal and type. Use pause/reset/power from the toolbar like any
-other machine. pc's files are **mounted at `/mnt/pc` automatically over native
+other machine. pc's files are **mounted at `/mnt/yore` automatically over native
 virtio-9p** — a direct device-to-desktop bridge, so your files are there even
 with networking off. The guest also joins the desktop's virtual network with
 its own DHCP lease, so several TinyEMU machines can run side by side. It also
@@ -215,7 +215,7 @@ TCP/IP control panel for its IP) offers services any guest OS can use:
   Linux guest with the stock tcp transport:
 
   ```
-  mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 <gateway> /mnt/pc
+  mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 <gateway> /mnt/yore
   ```
 
 - **Desktop control (port 1024)** — launch apps, post notifications, and

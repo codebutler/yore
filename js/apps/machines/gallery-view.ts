@@ -89,7 +89,7 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
     .flexNone()
     .nowrap()
     .bindText(countText);
-  // Standard cb-toolbar band — gap/padding/border/tint come from the widget.
+  // Standard yore-toolbar band — gap/padding/border/tint come from the widget.
   const head = new Toolbar();
   head.children([searchField, countLabel]);
 

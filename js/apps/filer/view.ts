@@ -90,9 +90,9 @@ export function buildFilerView(
     .onContext((d) => {
       if (d.kind !== "empty" && d.id) opts.onTreeContext(d.id, d.x, d.y);
     });
-  // Matches the classic cb-filer-sidebar / cb-tree.cb-filer-tree rules
+  // Matches the classic yore-filer-sidebar / yore-tree.yore-filer-tree rules
   // (css/filer/style.css, now retired): 168px default width (overridden
-  // once a persisted "cb-splitter.filer.sidebar.w" value exists — a prior
+  // once a persisted "yore-splitter.filer.sidebar.w" value exists — a prior
   // resize), accent(.03) tint background, 4px vertical padding.
   const treeBox = new Box()
     .flexCol()
@@ -114,7 +114,7 @@ export function buildFilerView(
     viewMode,
   );
 
-  // Find toggle — matches .cb-filer-find-btn (bordered command-button
+  // Find toggle — matches .yore-filer-find-btn (bordered command-button
   // density, not the chromeless view-toggle segments).
   const findButton = new Button()
     .inlineFlex()
@@ -138,17 +138,17 @@ export function buildFilerView(
     pathBarHost = el;
   });
 
-  // The standard cb-toolbar band (gap/padding/border/tint come from the
+  // The standard yore-toolbar band (gap/padding/border/tint come from the
   // widget). items("stretch") is a deliberate override of the toolbar's
   // centered default — the path bar and mode toggle fill the row height
-  // (the classic .cb-filer-toolbar was a stretch row).
+  // (the classic .yore-filer-toolbar was a stretch row).
   const toolbar = new Toolbar()
     .items("stretch")
     .child(pathBarHostBox)
     .child(modeToggle)
     .child(findButton);
 
-  // .cb-filer-find-scope / .cb-filer-find-count.
+  // .yore-filer-find-scope / .yore-filer-find-count.
   const findScope = new Label()
     .size(14)
     .italic()
@@ -164,7 +164,7 @@ export function buildFilerView(
     .nowrap()
     .bindText(findCountText);
   const findField = new SearchField(findQuery, { placeholder: "Find" }).grow();
-  // The find band is a standard cb-toolbar strip too (padding/border/tint
+  // The find band is a standard yore-toolbar strip too (padding/border/tint
   // from the widget), toggled by findVisible.
   const findBar = new Toolbar()
     .bindVisible(findVisible)
@@ -187,12 +187,12 @@ export function buildFilerView(
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
   });
-  const statusLabel = new Label().cls("cb-selectable").bindText(statusText);
+  const statusLabel = new Label().cls("yore-selectable").bindText(statusText);
   const status = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
 
   // The toolbar + find bar span the FULL window width, above both the
   // sidebar and the folder view (the classic root.appendChild(toolbar)
-  // order — cb-filer-toolbar/cb-filer-find sit above cb-filer-body, which
+  // order — yore-filer-toolbar/yore-filer-find sit above yore-filer-body, which
   // is the only row split between the tree sidebar and the content). Only
   // the sidebar/content row itself is a SplitView; status is full width too.
   const split = new SplitView(treeBox, bodyHostBox, {

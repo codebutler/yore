@@ -41,7 +41,7 @@ const STAGE_HTML = `
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
-cb-body { padding: 0; }
+yore-body { padding: 0; }
 .dosbox-stage {
   position: relative; overflow: hidden; width: 100%; height: 100%;
   background: #000; display: flex; align-items: center; justify-content: center;
@@ -93,7 +93,7 @@ export function createDosboxDriver(
 
   // SDL pulls keys off the focused canvas; any pointer activity inside the
   // window (titlebar, padding) would steal focus, so re-grab it. Query the
-  // canvas live each time — a reboot swaps it. Attach once to the cb-window
+  // canvas live each time — a reboot swaps it. Attach once to the yore-window
   // (found via the shadow host), matching the classic wireUp().
   const canvasRoot = host.getRootNode() as ShadowRoot | null;
   const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>(WINDOW_SEL);

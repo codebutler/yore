@@ -40,8 +40,8 @@ export function create() {
   const ctl = {
     openApp: (id: string) => openApp(id),
     openPath: async (p: string) => {
-      // Inside Linux the file lives at /mnt/pc/…; map it back to the pc VFS path.
-      const path = p.startsWith("/mnt/pc/") ? p.slice("/mnt/pc".length) : p === "/mnt/pc" ? "/" : p;
+      // Inside Linux the file lives at /mnt/yore/…; map it back to the pc VFS path.
+      const path = p.startsWith("/mnt/yore/") ? p.slice("/mnt/yore".length) : p === "/mnt/yore" ? "/" : p;
       const entry = await vfs.stat(path);
       if (entry) await openEntry(entry);
       else notify(`Can't open "${p}" — not found`, { title: "Linux" });
@@ -212,7 +212,7 @@ export function create() {
 
   // Published intent (Phase 4a): launch a guest Wayland GUI app. Boots the kernel
   // on demand, auto-starts waylandproxyd (idempotent) + loads Greenfield, then
-  // runs the client in the guest — its toplevels surface as cb-windows that the
+  // runs the client in the guest — its toplevels surface as yore-windows that the
   // host compositor maps. The tray "Wayland Eyes" item and any future launcher
   // entry route here; surfaces a toast on failure (boot/compositor errors).
   async function launchGuestApp(cmd: string) {

@@ -58,7 +58,7 @@ beforeEach(() => {
       proxy: {
         identity: IDENTITY_NET_FS,
         listen: [{ port: 80, protocol: "http" }],
-        dns: { zone: "surf.internal" },
+        dns: { zone: "yore.internal" },
         module: async () => ({ handleConnection }),
       },
     },

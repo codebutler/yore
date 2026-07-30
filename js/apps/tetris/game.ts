@@ -3,7 +3,7 @@
 // scoring (40/100/300/1200 per 1/2/3/4 lines, × level).
 //
 // Host wiring is the windowed-host flavour only — no wallpaper twin.
-// All input scoped via the cb-window's setKeyHandler so unfocused
+// All input scoped via the yore-window's setKeyHandler so unfocused
 // windows don't steal the keys.
 
 import * as music from "./audio.ts";
@@ -693,7 +693,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
     });
 
     // SCORE / LINES / LEVEL used to live here as a third panel section.
-    // They now ride in the surrounding cb-statusbar so the side panel
+    // They now ride in the surrounding yore-statusbar so the side panel
     // only carries piece previews — which are play-area data, not chrome.
 
     ctx.restore();

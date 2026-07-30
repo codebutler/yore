@@ -1,6 +1,6 @@
 /* Boot session — full-screen curtain shown during boot (and for "Log Off").
    Covers and disables the desktop until the user proceeds. Mirrors
-   cb-dialog's chrome vocabulary (VT323, accent borders, scanline texture). */
+   yore-dialog's chrome vocabulary (VT323, accent borders, scanline texture). */
 
 .boot-curtain {
   position: fixed;

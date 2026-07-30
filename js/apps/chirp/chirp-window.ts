@@ -228,7 +228,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   const prof = deps.profile as ProfileSlice | undefined;
 
   // Toolkit widgets throughout — the classic form was hand-rolled DOM with
-  // inline cssText (never a stylesheet, so no cb-dialog.css dependency), now
+  // inline cssText (never a stylesheet, so no yore-dialog.css dependency), now
   // reproduced as fluent widget calls. The avatar preview/file-input stays a
   // native <img>/<input type=file> (a live blob-URL preview + the file picker
   // affordance are inherently imperative — CLAUDE.md's documented "known

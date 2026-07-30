@@ -1,7 +1,7 @@
 # SDL/Emscripten apps — everything we've learned the hard way
 
 Applies to any app that runs an emscripten-compiled SDL engine in a
-cb-window (`js/apps/doom/`, `js/apps/scummvm/`, `js/apps/tic80/`;
+yore-window (`js/apps/doom/`, `js/apps/scummvm/`, `js/apps/tic80/`;
 shared helpers in `js/wasm-canvas.js`, `js/wasm-fs/`). Most of this
 was diagnosed in PR #196/#201 (DOOM shadow-DOM port), PR #209 (ScummVM
 display / close-crash / resize), and PR #205 (TIC-80 sizing / input /
@@ -21,16 +21,16 @@ reads the CSS size back.
   adopts the CSS size as its window size — at creation AND again on
   every browser `resize` event (the glue registers a UI-event callback
   on `window`). This is what makes a user-resizable engine window
-  possible: on `cb-window-geom-changed` (end of resize drag), set the
+  possible: on `yore-window-geom-changed` (end of resize drag), set the
   canvas CSS size to the new body size and
   `window.dispatchEvent(new UIEvent("resize"))`. SDL may snap to a
   resolution the engine supports and re-asserts the result on the
   canvas (attrs *and* CSS), so mirror the engine's answer back onto
-  stage + cb-window with a ResizeObserver on the canvas. No feedback
+  stage + yore-window with a ResizeObserver on the canvas. No feedback
   loop as long as the push only runs on the user's pointerup and the
   observer only reacts to engine changes. Reference: scummvm
   `index.js` `boot()`.
-- **Why external sizing used to be forbidden:** cb-windows carry a
+- **Why external sizing used to be forbidden:** yore-windows carry a
   `.fade-in scale(0.98)` transform, so `getBoundingClientRect` returned
   fractional sizes and SDL spiraled into a mis-sized (even 0×0) window.
   `adaptShadowCanvas` (js/wasm-canvas.js) fixes this by reporting the
@@ -257,7 +257,7 @@ Under MODULARIZE the glue internals live in the factory closure, NOT on
   to a corner quarter of the canvas.
 - **Shadow-DOM canvas lookup** — `findEventTarget("#canvas")` →
   `Module.canvas`. SDL resolves the canvas with `document.querySelector`,
-  which can't see into the cb-window's shadow root, so it can't size the
+  which can't see into the yore-window's shadow root, so it can't size the
   canvas (→ also renders quarter-size). The app's canvas id must be
   exactly `"canvas"`.
 - **Teardown safety** — make `__emscripten_thread_crashed` a no-op when

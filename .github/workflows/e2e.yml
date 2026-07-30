@@ -230,7 +230,7 @@ jobs:
       - name: Run tinyemu /Ctl e2e
         run: SHOT_DIR=shots node scripts/e2e/tinyemu-ctl.mjs 8931
       # v86 audio bus mirror (#727): FreeDOS bell → PIT/gate events reach the
-      # main-thread bridge (asserted via the cb.machines.audioDebug channel).
+      # main-thread bridge (asserted via the yore.machines.audioDebug channel).
       - name: Run v86 audio e2e
         run: SHOT_DIR=shots node scripts/e2e/v86-audio.mjs 8931
       # v86 /Ctl over virtio-vsock (#708): build the i686 pcctl client, then a

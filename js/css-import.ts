@@ -70,7 +70,7 @@ export function importCss(metaUrl: string | URL, relPath: string | URL) {
 
 // A named-`@layer`-wrapped variant of importCss used to live here
 // (`importCssLayered`) for js/app-styles.js's `layeredBaseSheets()` to wrap
-// cb-table.css/scrollbar.css through — both are now embedded verbatim text
+// yore-table.css/scrollbar.css through — both are now embedded verbatim text
 // (js/app-styles.js's `layeredCbTableSheet()`, js/base-sheet.js's
 // `layeredScrollbarSheet()`, mirroring base.css/icons.css's own
 // `layeredBaseSheet()`/`layeredIconsSheet()`), so no caller needs a

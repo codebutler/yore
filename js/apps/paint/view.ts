@@ -1,6 +1,6 @@
 // Paint body view — the toolkit chrome for ONE paint window: the left toolbox
 // (8-tool grid + 4 size pips), the fg/bg swatch stack + 28-color palette, and
-// the cb-statusbar (tool name, coords, collab share-status chip). The center
+// the yore-statusbar (tool name, coords, collab share-status chip). The center
 // canvas-wrap is an empty host `Box` handed to paint-window.ts (the DOM driver)
 // via `.hostEl()`, which builds the base/preview/cursor canvases + resize
 // handles into it. Everything else about a paint window (drawing, undo, file

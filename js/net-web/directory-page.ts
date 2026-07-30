@@ -60,7 +60,7 @@ function escapeHtml(s: string): string {
  * (gateway A) and IPv6 (cb6 AAAA) addresses so guests can try either stack.
  */
 export function renderDirectoryPage(opts: DirectoryPageOpts): string {
-  const zone = (opts.zone || "surf.internal").toLowerCase().replace(/\.$/, "");
+  const zone = (opts.zone || "yore.internal").toLowerCase().replace(/\.$/, "");
   const gatewayIp = opts.gatewayIp || parseCidr(DEFAULT_CONFIG.gatewayCidr).ip || "10.0.2.1";
   const gatewayIp6 =
     opts.gatewayIp6 || parseCidr6(DEFAULT_CONFIG.gatewayCidr6).ip || "fdcb:0:0:2::1";

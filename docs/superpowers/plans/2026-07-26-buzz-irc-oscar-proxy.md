@@ -22,7 +22,7 @@ guest AIM / IRC ─TCP─► gateway listen / DNS hijack
                          │
               irc facade │ oscar FLAP/SNAC subset
                          ▼
-              ensureBuzzService() → Trystero cb-buzz-*
+              ensureBuzzService() → Trystero yore-buzz-*
 ```
 
 **Tech stack:** TypeScript ES modules (no build); existing `js/vnet/proxy/`,
@@ -193,7 +193,7 @@ buddies from the Buzz roster, and can IM.
       cookie; **BOS redirect** to gateway ports we listen on. Lock companion
       port list from a real AIM 5.1 connection trace; update manifest `listen`.
 - [x] **B5.3** Buddy list + presence SNACs ← roster; updates on
-      `cb.buzz.presence.changed`.
+      `yore.buzz.presence.changed`.
 - [x] **B5.4** ICBM IM (+ typing if cheap) ↔ `sendIm` / `recvIm`.
 - [x] **B5.5** Away/location ↔ Buzz status.
 - [x] **B5.6** Commit `feat(buzz): OSCAR subset for classic AIM over gateway`
@@ -201,7 +201,7 @@ buddies from the Buzz roster, and can IM.
       5.1 Host=`10.0.2.1` Port=`5190`.
 
 **Acceptance:** AIM 5.1 signs on and IMs a Buzz peer; framing tests green.
-Debug flag: `localStorage["cb.buzz.oscarDebug"]="1"` → `[buzz-oscar]` logs
+Debug flag: `localStorage["yore.buzz.oscarDebug"]="1"` → `[buzz-oscar]` logs
 along the whole pipeline (leave in-tree).
 
 ---

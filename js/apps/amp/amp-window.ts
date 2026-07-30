@@ -40,10 +40,10 @@ type MidiData = unknown;
 // separator tint (overrides window-surface.ts's generic `[group="amp"]`
 // mobile border).
 const CLUSTER_CHROME_CSS = `
-.tk-window[group="amp"]:not([group-lead]) cb-close {
+.yore-window[group="amp"]:not([group-lead]) yore-close {
   display: block;
 }
-html.mobile .tk-window[app="amp"][name="Viz"] {
+html.mobile .yore-window[app="amp"][name="Viz"] {
   border-top-color: rgb(var(--c-accent) / 0.55) !important;
 }
 `;
@@ -157,10 +157,10 @@ const BODY_CSS = `
 }
 
 /* Compact scrollbars across the cluster. A light-DOM host selector like
-   \`.tk-window[group]:not([group-lead]) ::-webkit-scrollbar\` can't reach our
-   shadow-rooted bodies (the body lives in cb-body's shadow root), so the
+   \`.yore-window[group]:not([group-lead]) ::-webkit-scrollbar\` can't reach our
+   shadow-rooted bodies (the body lives in yore-body's shadow root), so the
    panels regress to the default 16px scrollbar without this. Restate it
-   scoped to :host — the cb-body shadow host — so it applies inside every
+   scoped to :host — the yore-body shadow host — so it applies inside every
    Amp window's shadow root this sheet is adopted into. */
 :host ::-webkit-scrollbar {
   width: 10px;
@@ -261,7 +261,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     el.addEventListener("contextmenu", (e: MouseEvent) => {
       if (store.audioMode.get()) return;
       e.preventDefault();
-      cb.onBackendMenu(e.clientX, e.clientY);
+      yore.onBackendMenu(e.clientX, e.clientY);
     });
   }
 
@@ -305,7 +305,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   function attachSeek(hostEl: unknown): void {
     seek = createSeekBar({
       ariaLabel: "Track position",
-      onScrub: (ms: number) => cb.onSeek(ms * 0.001),
+      onScrub: (ms: number) => yore.onSeek(ms * 0.001),
     });
     (hostEl as HTMLElement).appendChild(seek.el);
   }
@@ -338,7 +338,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
           li._suppressClick = false;
           return;
         }
-        cb.onPlayTrack(item);
+        yore.onPlayTrack(item);
       });
       attachReorderHandlers(li, list);
 
@@ -410,7 +410,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       const num = el.querySelector(".amp-playlist-num");
       if (num) num.textContent = String(i + 1).padStart(2, "0");
     });
-    cb.onReorder();
+    yore.onReorder();
   }
 
   function highlightPlaylist(file: string | null): void {
@@ -449,7 +449,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   function seqInit(midi: MidiData): void {
     if (!seqRoot || !midi) return;
     sequencer.resetMutes(seqRoot);
-    sequencer.init(seqRoot, midi as SequencerMidi, { onMuteToggle: cb.onMuteToggle });
+    sequencer.init(seqRoot, midi as SequencerMidi, { onMuteToggle: yore.onMuteToggle });
   }
   function seqTick(sec: number): void {
     if (seqRoot) sequencer.tick(seqRoot, sec);

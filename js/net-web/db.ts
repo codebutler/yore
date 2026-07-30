@@ -1,4 +1,4 @@
-// Shared IndexedDB handle for the net-web subsystem. One DB (`cb-netweb`)
+// Shared IndexedDB handle for the net-web subsystem. One DB (`yore-netweb`)
 // with three stores: `config` (your web-server settings — see config.js),
 // `kv` (the sandboxed page-script storage — see storage.js), and
 // `kv-versions` (prior values captured on overwrite/delete — see
@@ -6,10 +6,10 @@
 // module can open the DB first without racing the others into a
 // missing-store error.
 //
-// Independent of the net-fs DB (`cb-netfs`); only the machine identity
+// Independent of the net-fs DB (`yore-netfs`); only the machine identity
 // (hostname + pubkey) is shared, via js/net-fs/identity.js.
 
-const DB_NAME = "cb-netweb";
+const DB_NAME = "yore-netweb";
 const DB_VERSION = 2; // v2: kv-versions store
 const STORES = ["config", "kv", "kv-versions"];
 

@@ -616,7 +616,7 @@ export const qemuBackend: Backend = {
         document.pointerLockElement) === canvas;
 
     // Mouse-pipeline debug (CLAUDE.md's instrumentation rule): flip
-    // localStorage["cb.machines.mouseDebug"]="1" and every capture decision
+    // localStorage["yore.machines.mouseDebug"]="1" and every capture decision
     // logs with a [machines-mouse] prefix (moves sampled, drops included).
     const dbg = mouseDbg("qemu");
     let moveCount = 0;

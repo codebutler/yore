@@ -1,5 +1,5 @@
 // Extreme Tux Racer — the TuxRacer.js WebGL2 port (vendor/tuxracer/), hosted in
-// a single cb-window. This is an sdk/gui toolkit app: index.ts (lifecycle,
+// a single yore-window. This is an sdk/gui toolkit app: index.ts (lifecycle,
 // DOM-free), view.ts (window UI, DOM-free — just the black stage host), and
 // tuxracer-window.ts (the DOM-owning WebGL host, an `any`-typed driver behind
 // the view's `.hostEl()` host). Same split as Cam / ClassiCube.

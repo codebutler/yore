@@ -30,12 +30,12 @@
 
 export type Dispose = () => void;
 
-// The window-manager's `.tk-window` selector (js/window-manager/window-el.ts's
+// The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal (not imported) so `sdk/platform/`
 // doesn't take a dependency on `js/`. Same rationale + duplicate literal as
 // `engine-host.ts`'s private copy; keep both in sync if the window frame's
 // class ever changes.
-const TK_WINDOW_SEL = ".tk-window";
+const TK_WINDOW_SEL = ".yore-window";
 
 /** A layout rectangle, in CSS pixels relative to the viewport — the DOM-free
  *  shape of `getBoundingClientRect()`. The toolkit anchors menus/click-info to
@@ -75,7 +75,7 @@ export interface PointerSample {
   consume(): void;
   /** Composed-path closest test — true when the pointer landed on (or inside)
    *  an element matching `selector`, false otherwise. A wallpaper game skips
-   *  pointers that hit real desktop chrome (`hits(".tk-window, cb-taskbar, …")`)
+   *  pointers that hit real desktop chrome (`hits(".yore-window, yore-taskbar, …")`)
    *  without ever naming a DOM node; pierces shadow roots. */
   hits(selector: string): boolean;
 }
@@ -386,7 +386,7 @@ export class El {
 
   // ── styling ──
   /** Set an inline style property (or a `--custom` property — the toolkit's
-   *  `--tk-v-*` state-value indirection sets those through here too).
+   *  `--yore-v-*` state-value indirection sets those through here too).
    *  Accepts camelCase too: `setProperty` only understands kebab-case, and a
    *  caller ported off `el.style.alignItems = …` (the IDL spelling) would
    *  otherwise silently no-op — a class of invisible layout regression the
@@ -447,7 +447,7 @@ export class El {
     return this.raw.style.getPropertyValue(normalizeStyleProp(prop));
   }
   /** Dispatch a bubbling-less CustomEvent by name (a window frame announces
-   *  `cb-window-geom-changed` when its geometry settles). */
+   *  `yore-window-geom-changed` when its geometry settles). */
   dispatch(event: string): void {
     this.raw.dispatchEvent(new CustomEvent(event));
   }
@@ -659,7 +659,7 @@ export class El {
   is(node: Node): boolean {
     return this.raw === node;
   }
-  /** The closest ancestor window frame (`.tk-window`), resolved by walking up
+  /** The closest ancestor window frame (`.yore-window`), resolved by walking up
    *  through one shadow boundary (`getRootNode().host`) when this element
    *  sits inside an app's shadow-DOM body — the same lookup `EngineHost` does
    *  internally for its own titlebar routing (`sdk/platform/engine-host.ts`'s

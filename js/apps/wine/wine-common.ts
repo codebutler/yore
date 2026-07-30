@@ -52,7 +52,7 @@ export interface WineCallbacks {
    *  runner window, and surface `message` (alert). Optional for older callers. */
   onFailed?: (message: string) => void;
   setTitle: (title: string) => void;
-  /** The primary cb-window element (set by index.ts right after mount). */
+  /** The primary yore-window element (set by index.ts right after mount). */
   getPrimaryWin: () => unknown;
 }
 

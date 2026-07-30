@@ -10,11 +10,11 @@
 // `root.el` into its `.hostEl()` rail host — it never reaches inside.
 //
 // `cb` drives undo/save through:
-//   cb.beginEdit() — snapshot for undo at the START of a drag gesture
-//   cb.preview()   — re-render the canvas only (no undo, no save)
-//   cb.endEdit()   — mark dirty + schedule save at gesture end
-//   cb.commit(fn)  — discrete change: undo + fn + canvas + save + rebuild
-//   cb.onSelect(id), cb.saveStyle(), cb.applyStyle(style)
+//   yore.beginEdit() — snapshot for undo at the START of a drag gesture
+//   yore.preview()   — re-render the canvas only (no undo, no save)
+//   yore.endEdit()   — mark dirty + schedule save at gesture end
+//   yore.commit(fn)  — discrete change: undo + fn + canvas + save + rebuild
+//   yore.onSelect(id), yore.saveStyle(), yore.applyStyle(style)
 //
 // Domain shapes (BurstFill/BurstStroke/BurstEffect/BurstStyle/BurstSymbol/
 // BurstSlice/BurstObj/BurstLayer/BurstDoc) are the canonical structural types
@@ -257,15 +257,15 @@ function colorInput(get: () => string, set: (v: string) => void, cb: BurstPanels
   let editing = false;
   i.onInput((v) => {
     if (!editing) {
-      cb.beginEdit();
+      yore.beginEdit();
       editing = true;
     }
     set(v);
-    cb.preview();
+    yore.preview();
   });
   i.on("change", () => {
     editing = false;
-    cb.endEdit();
+    yore.endEdit();
   });
   return i;
 }
@@ -286,15 +286,15 @@ function numberInput(
   let editing = false;
   i.onInput((v) => {
     if (!editing) {
-      cb.beginEdit();
+      yore.beginEdit();
       editing = true;
     }
     set(Number(v));
-    cb.preview();
+    yore.preview();
   });
   i.on("change", () => {
     editing = false;
-    cb.endEdit();
+    yore.endEdit();
   });
   return i;
 }
@@ -376,7 +376,7 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
   container.child(sectionTitle("Align"));
   container.child(
     alignBar((where) =>
-      cb.commitMany((objs) =>
+      yore.commitMany((objs) =>
         alignObjects(asModelArgs<Parameters<typeof alignObjects>[0]>(objs), where),
       ),
     ),
@@ -387,7 +387,7 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
     const dbar = new Box().flexRow().gap(2).mT(4);
     dbar.child(
       iconButton("align-middle", "Horizontally", () =>
-        cb.commitMany((objs) =>
+        yore.commitMany((objs) =>
           distributeObjects(asModelArgs<Parameters<typeof distributeObjects>[0]>(objs), "h"),
         ),
       )
@@ -397,7 +397,7 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
     );
     dbar.child(
       iconButton("align-middle-vert", "Vertically", () =>
-        cb.commitMany((objs) =>
+        yore.commitMany((objs) =>
           distributeObjects(asModelArgs<Parameters<typeof distributeObjects>[0]>(objs), "v"),
         ),
       )
@@ -411,18 +411,18 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
   container.child(sectionTitle("Combine"));
   const bbar = new Box().flexRow().flexWrap("wrap").gap(3).mT(4);
   bbar
-    .child(boolButton("Union", () => cb.booleanOp("union")))
-    .child(boolButton("Subtract", () => cb.booleanOp("subtract")))
-    .child(boolButton("Intersect", () => cb.booleanOp("intersect")))
-    .child(boolButton("Exclude", () => cb.booleanOp("exclude")));
+    .child(boolButton("Union", () => yore.booleanOp("union")))
+    .child(boolButton("Subtract", () => yore.booleanOp("subtract")))
+    .child(boolButton("Intersect", () => yore.booleanOp("intersect")))
+    .child(boolButton("Exclude", () => yore.booleanOp("exclude")));
   container.child(bbar);
 }
 
 function buildSymbolButton(container: Box, isInstance: boolean, cb: BurstPanelsCallbacks): void {
   container.child(sectionTitle("Symbol"));
   const bar = new Box().flexRow().flexWrap("wrap").gap(3).mT(4);
-  bar.child(boolButton("Create symbol", () => cb.createSymbol()));
-  if (isInstance) bar.child(boolButton("Edit symbol", () => cb.editSymbol()));
+  bar.child(boolButton("Create symbol", () => yore.createSymbol()));
+  if (isInstance) bar.child(boolButton("Edit symbol", () => yore.editSymbol()));
   container.child(bar);
 }
 
@@ -459,7 +459,7 @@ function buildDocSection(container: Box, doc: BurstDoc, cb: BurstPanelsCallbacks
           { value: "transparent", label: "Transparent" },
         ],
         doc.bg ? "color" : "transparent",
-        (v) => cb.commitDoc((d) => (d.bg = v === "transparent" ? null : d.bg || "#ffffff")),
+        (v) => yore.commitDoc((d) => (d.bg = v === "transparent" ? null : d.bg || "#ffffff")),
       ),
     ),
   );
@@ -487,8 +487,8 @@ function buildSymbolsSection(container: Box, doc: BurstDoc, cb: BurstPanelsCallb
     const tools = new Box()
       .inlineFlex()
       .gap(1)
-      .child(iconButton("plus", "Place instance", () => cb.placeInstance(s.id)))
-      .child(iconButton("close", "Delete symbol", () => cb.deleteSymbol(s.id)));
+      .child(iconButton("plus", "Place instance", () => yore.placeInstance(s.id)))
+      .child(iconButton("close", "Delete symbol", () => yore.deleteSymbol(s.id)));
     container.child(
       new Box()
         .flexRow()
@@ -511,8 +511,8 @@ function buildSlicesSection(container: Box, doc: BurstDoc, cb: BurstPanelsCallba
     const tools = new Box()
       .inlineFlex()
       .gap(1)
-      .child(iconButton("download", "Export PNG", () => cb.exportSlice(s)))
-      .child(iconButton("close", "Delete slice", () => cb.deleteSlice(s.id)));
+      .child(iconButton("download", "Export PNG", () => yore.exportSlice(s)))
+      .child(iconButton("close", "Delete slice", () => yore.deleteSlice(s.id)));
     container.child(
       new Box()
         .flexRow()
@@ -535,7 +535,7 @@ function buildArrangeSection(
   container.child(sectionTitle("Align to canvas"));
   container.child(
     alignBar((where) =>
-      cb.commit(() =>
+      yore.commit(() =>
         alignInDoc(
           asModelArg<Parameters<typeof alignInDoc>[0]>(obj),
           asModelDoc<Parameters<typeof alignInDoc>[1]>(doc),
@@ -560,7 +560,7 @@ function buildFillSection(container: Box, obj: BurstObj, cb: BurstPanelsCallback
           { value: "radial", label: "Radial" },
         ],
         fill.type,
-        (v) => cb.commit(() => (obj.fill = convertFill(fill, v) as BurstFill)),
+        (v) => yore.commit(() => (obj.fill = convertFill(fill, v) as BurstFill)),
       ),
     ),
   );
@@ -645,7 +645,7 @@ function buildStrokeSection(container: Box, obj: BurstObj, cb: BurstPanelsCallba
           { value: "outside", label: "Outside" },
         ],
         stroke.align || "center",
-        (v) => cb.commit(() => (stroke.align = v as BurstStroke["align"])),
+        (v) => yore.commit(() => (stroke.align = v as BurstStroke["align"])),
       ),
     ),
   );
@@ -659,7 +659,7 @@ function buildStrokeSection(container: Box, obj: BurstObj, cb: BurstPanelsCallba
           { value: "square", label: "Square" },
         ],
         stroke.cap || "butt",
-        (v) => cb.commit(() => (stroke.cap = v as BurstStroke["cap"])),
+        (v) => yore.commit(() => (stroke.cap = v as BurstStroke["cap"])),
       ),
     ),
   );
@@ -673,7 +673,7 @@ function buildStrokeSection(container: Box, obj: BurstObj, cb: BurstPanelsCallba
           { value: "bevel", label: "Bevel" },
         ],
         stroke.join || "miter",
-        (v) => cb.commit(() => (stroke.join = v as BurstStroke["join"])),
+        (v) => yore.commit(() => (stroke.join = v as BurstStroke["join"])),
       ),
     ),
   );
@@ -686,7 +686,7 @@ function buildStrokeSection(container: Box, obj: BurstObj, cb: BurstPanelsCallba
           { value: "yes", label: "Yes" },
         ],
         stroke.dash?.length ? "yes" : "no",
-        (v) => cb.commit(() => (stroke.dash = v === "yes" ? [4, 3] : null)),
+        (v) => yore.commit(() => (stroke.dash = v === "yes" ? [4, 3] : null)),
       ),
     ),
   );
@@ -791,7 +791,7 @@ function buildEffectsSection(container: Box, obj: BurstObj, cb: BurstPanelsCallb
     ],
     "",
     (v) => {
-      if (v) cb.commit(() => addEffect(asModelArg<Parameters<typeof addEffect>[0]>(obj), v));
+      if (v) yore.commit(() => addEffect(asModelArg<Parameters<typeof addEffect>[0]>(obj), v));
     },
   ).minW(72);
   container.child(sectionTitle("Effects").child(addSelect));
@@ -802,17 +802,17 @@ function buildEffectsSection(container: Box, obj: BurstObj, cb: BurstPanelsCallb
       .gap(1)
       .child(
         iconButton("chevron-up", "Move up", () =>
-          cb.commit(() => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, -1)),
+          yore.commit(() => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, -1)),
         ),
       )
       .child(
         iconButton("chevron-down", "Move down", () =>
-          cb.commit(() => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, 1)),
+          yore.commit(() => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, 1)),
         ),
       )
       .child(
         iconButton("close", "Remove", () =>
-          cb.commit(() => removeEffect(asModelArg<Parameters<typeof removeEffect>[0]>(obj), i)),
+          yore.commit(() => removeEffect(asModelArg<Parameters<typeof removeEffect>[0]>(obj), i)),
         ),
       );
     container.child(
@@ -840,7 +840,7 @@ function buildStylesSection(
     new Button("Save selection as style…")
       .w("100%")
       .mT(4)
-      .onClick(() => cb.saveStyle()),
+      .onClick(() => yore.saveStyle()),
   );
   const styles = doc.styles || [];
   if (styles.length) {
@@ -858,7 +858,7 @@ function buildStylesSection(
         .when(obj.styleRef === st.name, (b) => b.border(accent(0.8)).bg(accent(0.15)))
         .child(swatch)
         .child(new Span(st.name))
-        .onClick(() => cb.applyStyle(st));
+        .onClick(() => yore.applyStyle(st));
       list.child(chip);
     }
     container.child(list);
@@ -926,11 +926,11 @@ function buildLayers(
   for (const layer of [...doc.layers].reverse()) {
     const vis = iconButton(layer.visible ? "eye" : "eye-off", "Show/hide layer", (e) => {
       e.stopPropagation();
-      cb.toggleLayerVisible(layer.id);
+      yore.toggleLayerVisible(layer.id);
     });
     const lock = iconButton(layer.locked ? "lock" : "unlock", "Lock/unlock layer", (e) => {
       e.stopPropagation();
-      cb.toggleLayerLocked(layer.id);
+      yore.toggleLayerLocked(layer.id);
     });
     const name = new Span(layer.name ?? "").mL(2).weight(700);
     const head = new Box()
@@ -944,7 +944,7 @@ function buildLayers(
       .child(vis)
       .child(lock)
       .child(name)
-      .onClick(() => cb.activateLayer(layer.id));
+      .onClick(() => yore.activateLayer(layer.id));
     container.child(head);
 
     for (const o of [...layer.objects].reverse()) {
@@ -958,7 +958,7 @@ function buildLayers(
         .hover((b) => b.bg(fg(0.06)))
         .when(isSelected, (b) => b.bg(accent(0.2)))
         .text(o.name || o.kind)
-        .onClick(() => cb.onSelect(o.id));
+        .onClick(() => yore.onSelect(o.id));
       container.child(objRow);
     }
   }
@@ -991,8 +991,8 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
   const layerTools = new Box()
     .inlineFlex()
     .gap(1)
-    .child(iconButton("plus", "New layer", () => cb.addLayer()))
-    .child(iconButton("trash", "Delete layer", () => cb.deleteLayer()));
+    .child(iconButton("plus", "New layer", () => yore.addLayer()))
+    .child(iconButton("trash", "Delete layer", () => yore.deleteLayer()));
 
   const propsSection = new Box()
     .flexCol()

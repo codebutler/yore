@@ -15,8 +15,8 @@ export const OSCAR_COMPANION_PORTS = [5191, 5192, 5193] as const;
 function dbg(...args: unknown[]): void {
   try {
     if (
-      globalThis.localStorage?.getItem("cb.buzz.ircDebug") === "1" ||
-      globalThis.localStorage?.getItem("cb.buzz.oscarDebug") === "1"
+      globalThis.localStorage?.getItem("yore.buzz.ircDebug") === "1" ||
+      globalThis.localStorage?.getItem("yore.buzz.oscarDebug") === "1"
     ) {
       console.log("[buzz-proxy]", ...args);
     }

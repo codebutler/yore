@@ -74,9 +74,9 @@ export interface ToyHost {
  *  `HTMLElement`. */
 export interface ToyShellFrame {
   wrapper: El;
-  toolbar: El; // a <cb-toolbar> El, the plain (unregistered) tag
+  toolbar: El; // a <yore-toolbar> El, the plain (unregistered) tag
   area: El;
-  statusbar: El; // a <cb-statusbar> El
+  statusbar: El; // a <yore-statusbar> El
 }
 
 export interface MakeWallpaperHostOpts {

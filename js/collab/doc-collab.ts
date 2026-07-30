@@ -13,7 +13,7 @@
 //
 // Usage:
 //   const collab = createDocCollab({
-//     appId: 'cb-sheet', scheme: 'sheet',
+//     appId: 'yore-sheet', scheme: 'sheet',
 //     createBinding: ({ ydoc, awareness, entry }) => ({
 //       seed(),            // host only: copy entry's model into the Y types
 //       push(),            // local → shared: diff entry's model into the doc

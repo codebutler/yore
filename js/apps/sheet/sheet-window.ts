@@ -44,7 +44,7 @@ import {
   type SheetImage,
 } from "./sheet-model.ts";
 
-// The cb-window handle as Sheet uses it (setTitle/_history/_revert are stamped
+// The yore-window handle as Sheet uses it (setTitle/_history/_revert are stamped
 // by app-mount / index.ts; shared optional declarations in js/types/globals.d.ts).
 export interface SheetWin extends HTMLElement {
   setTitle(label: string): void;

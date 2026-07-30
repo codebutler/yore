@@ -94,20 +94,20 @@ await page.goto(`${BASE}/?user=boxedwine-e2e&mocknet=1`, {
   timeout: 120000,
 });
 await page.evaluate(() => {
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
-  localStorage.setItem("cb.wine.engine", "boxed");
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.wine.engine", "boxed");
 });
 await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
   timeout: 60000,
 });
-await page.waitForSelector("cb-taskbar", { timeout: 60000 });
+await page.waitForSelector("yore-taskbar", { timeout: 60000 });
 
 await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("wine");
 });
-const wineWin = page.locator('.tk-window[app="wine"]').first();
+const wineWin = page.locator('.yore-window[app="wine"]').first();
 await wineWin.waitFor({ timeout: 30000 });
 await page.waitForTimeout(1000);
 

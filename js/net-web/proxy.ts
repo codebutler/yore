@@ -79,7 +79,7 @@ function serversToDnsNames(servers: DirectoryServer[]) {
 }
 
 async function directoryHtml(): Promise<string> {
-  const zone = listProxyDnsZones()[0] || "surf.internal";
+  const zone = listProxyDnsZones()[0] || "yore.internal";
   let servers: DirectoryServer[] = [];
   try {
     const nw = await loadNetWeb();

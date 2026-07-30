@@ -21,7 +21,7 @@ identities, and mesh-feed events are wiped or ignored. Volume is irrelevant.
 
 1. **pc’s user identity becomes a Nostr identity** — one secp256k1 keypair
    (BIP-340 Schnorr). Ed25519 + X25519 as the system identity go away.
-2. **Chirp speaks Nostr over relays via full NDK**, not Trystero `cb-feed`.
+2. **Chirp speaks Nostr over relays via full NDK**, not Trystero `yore-feed`.
 3. **Buzz stays realtime on Trystero.** AIM-style presence, typing, IM, and
    chat rooms do **not** move to relays. Buzz is not replaced by Chirp DMs.
 4. **Chirp gains DMs and other obvious Nostr client features** (see §5–§6) —
@@ -159,7 +159,7 @@ Same secp key for ECDH (NIP-44). Replace X25519 `encryptForPeer` /
 Chirp DMs use NDK messages (also NIP-44 / NIP-17) — shared crypto primitive,
 different UX and transport.
 
-### 3.4 Mail’s separate `cb-mail` Ed25519 identity
+### 3.4 Mail’s separate `yore-mail` Ed25519 identity
 
 Delete. Mail uses system `js/identity.ts` only.
 
@@ -384,7 +384,7 @@ handling; failed publishes surface a clear error, not a silent drop.
 
 | Loss / change | Mitigation |
 |---------------|------------|
-| Mesh-only audience (pc peers in `cb-feed`) | Posts are public on chosen relays (document clearly) |
+| Mesh-only audience (pc peers in `yore-feed`) | Posts are public on chosen relays (document clearly) |
 | Peer “be a relay” volunteering | Ordinary Nostr relays + NIP-65 |
 | Content-addressed P2P media (`mreq`) | Blossom / URLs |
 | Guaranteed delivery only among online mesh friends | Better with relays; different trust (relay operators) |
@@ -429,7 +429,7 @@ migration is per-app.
 
 | App | Transport today | Nostr? | Keep all functionality? | Plan |
 |-----|-----------------|--------|-------------------------|------|
-| **Chirp** | Trystero `cb-feed` | **Yes — full client** | Yes + gains (§6) | This epic |
+| **Chirp** | Trystero `yore-feed` | **Yes — full client** | Yes + gains (§6) | This epic |
 | **Buzz** | Trystero lobby/rooms | **No (realtime)** | Yes only if Trystero kept | **Keep Trystero**; secp/NIP-44 for sigs/invites |
 | **Beacon** | Trystero feed | **Yes** | Yes | Follow-on: same NDK patterns as Chirp (Markdown notes) |
 | **Mail** | Trystero lobby | **Candidate** | Mostly (offline better) | Optional follow-on → NIP-17 or mail-shaped events; else stay Trystero |
@@ -682,7 +682,7 @@ PR-preview may additionally smoke a real relay.
 - Same pubkey verifies on a stock Nostr client for kind 0 / 1 / DMs.
 - Chirp **Following** home, compose, reply, like, delete, profile, **DMs**,
   **media attach+display** work via NDK/NIP-65/Blossom with **no** Trystero
-  `cb-feed` and **no** custom relay protocol.
+  `yore-feed` and **no** custom relay protocol.
 - **Buzz realtime IM/typing/rooms still work on Trystero** after identity
   cutover.
 - Settings → P2P shows upload audit and can delete Blossom blobs for those

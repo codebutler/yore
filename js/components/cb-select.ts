@@ -1,8 +1,8 @@
-// createSelect — factory for a <cb-select>-shaped select-dropdown control.
+// createSelect — factory for a <yore-select>-shaped select-dropdown control.
 //
 // The native <select>'s popup is browser-owned chrome that doesn't
 // match the desktop aesthetic. createSelect() builds a plain (unregistered)
-// <cb-select> element that renders as a styled button and opens its options
+// <yore-select> element that renders as a styled button and opens its options
 // via the project's openMenu() so the popup matches the rest of the OS.
 //
 // Usage:
@@ -37,12 +37,12 @@
 //                     event.detail.value is the new value
 //
 // The element carries no registered class — it's a plain HTMLElement with
-// the "cb-select" tag so every CSS rule keyed on that tag (js/base-sheet.js,
-// per-app `cb-select { … }` overrides) keeps matching unchanged.
+// the "yore-select" tag so every CSS rule keyed on that tag (js/base-sheet.js,
+// per-app `yore-select { … }` overrides) keeps matching unchanged.
 
 // Dynamic import: this module is statically imported by js/boot-session.js
 // (part of main.js's pre-swControlled boot graph — the Log On panel uses a
-// cb-select), so a static import of the .ts engine would break the first
+// yore-select), so a static import of the .ts engine would break the first
 // uncontrolled page load — see main.js's `swControlled` comment. Loaded on
 // first open/click (always a user gesture, always well after boot).
 let menuModPromise = null;
@@ -59,7 +59,7 @@ export function createSelect({
   options = [],
   value,
 }: { options?: SelectEntry[]; value?: string } = {}): CbSelectEl {
-  const el = document.createElement("cb-select") as CbSelectEl;
+  const el = document.createElement("yore-select") as CbSelectEl;
 
   /** @type {SelectEntry[]} */
   let _options: SelectEntry[] = [];
@@ -77,10 +77,10 @@ export function createSelect({
   const render = () => {
     const current = selectable().find((o) => o.value === _value);
     const labelText = current?.label ?? "";
-    let label = el.querySelector(":scope > .cb-select-label");
+    let label = el.querySelector(":scope > .yore-select-label");
     if (!label) {
       label = document.createElement("span");
-      label.className = "cb-select-label";
+      label.className = "yore-select-label";
       el.appendChild(label);
     }
     label.textContent = labelText;

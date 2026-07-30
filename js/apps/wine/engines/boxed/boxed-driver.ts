@@ -39,7 +39,7 @@ const WATCHDOG_MS = 12_000;
 export interface BoxedBootOpts {
   /**
    * Vendor basename for the root FS zip when skipping the package channel
-   * (localStorage `cb.wine.boxedRootZip` or explicit override). Default boot
+   * (localStorage `yore.wine.boxedRootZip` or explicit override). Default boot
    * uses ensurePackageBlob("boxedwine-fs") → rootZipBytes instead.
    */
   rootZip?: string;
@@ -291,7 +291,7 @@ export function createBoxedWineDriver(
     if (boxedLiveCount >= BOXED_MAX_CONCURRENT && !boxedMultiAllowed()) {
       const message =
         "Another BoxedWine session is already running (memory cap). " +
-        'Close it first, or set localStorage["cb.wine.boxedAllowMulti"]="1".';
+        'Close it first, or set localStorage["yore.wine.boxedAllowMulti"]="1".';
       callbacks.onStatus(message);
       callbacks.onFailed?.(message);
       throw new Error(message);
@@ -427,7 +427,7 @@ export function createBoxedWineDriver(
     const sound = bootOpts.sound !== false;
 
     // Root FS: package channel (R2 → Setup wizard → VFS) unless the caller
-    // passed bytes or a vendor basename override (cb.wine.boxedRootZip).
+    // passed bytes or a vendor basename override (yore.wine.boxedRootZip).
     const vendorRoot = bootOpts.rootZip || boxedRootZipOverride();
     let rootZip = vendorRoot || "boxedwine.zip";
     let rootZipBytes: Uint8Array | null = bootOpts.rootZipBytes
@@ -480,11 +480,11 @@ export function createBoxedWineDriver(
         overlaySab,
         overlayHost: drives.overlayHost,
         zDriveHost: drives.zDriveHost,
-        bwNetDebug: localStorage.getItem("cb.wine.bwNetDebug") === "1",
-        bwWmDebug: localStorage.getItem("cb.wine.bwWmDebug") === "1",
-        bwAudioDebug: localStorage.getItem("cb.wine.bwAudioDebug") === "1",
-        // Optional Wine channel filter, e.g. localStorage cb.wine.wineDebug="+winepc".
-        wineDebug: localStorage.getItem("cb.wine.wineDebug") || undefined,
+        bwNetDebug: localStorage.getItem("yore.wine.bwNetDebug") === "1",
+        bwWmDebug: localStorage.getItem("yore.wine.bwWmDebug") === "1",
+        bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
+        // Optional Wine channel filter, e.g. localStorage yore.wine.wineDebug="+winepc".
+        wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,
       },
       transfer,
     );

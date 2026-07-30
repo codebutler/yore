@@ -1,9 +1,9 @@
 // js/ash/sh-session.js — the ash (sh.wasm) session backend (M2/M2b/M2c).
 // Runs BusyBox ash as a real WASI process in a dedicated worker, backed by the
 // desktop VFS via the futex bridge. External commands (ls, grep, …) are routed
-// through the cb.spawn import → OP.SPAWN servicer → makeWorkerBinRunner, the
+// through the yore.spawn import → OP.SPAWN servicer → makeWorkerBinRunner, the
 // same applet runner the JS shell uses. Pipelines of external commands are
-// routed through cb.spawn_pipeline → OP.SPAWN_PIPELINE → spawnPipeline, which
+// routed through yore.spawn_pipeline → OP.SPAWN_PIPELINE → spawnPipeline, which
 // runs stages concurrently joined by async pipe queues (M5, was serial in
 // M2b). M2c: terminal input is
 // routed to the foreground applet's stdin while a spawn is in flight; ^D / ^C
@@ -671,7 +671,7 @@ export async function openShSession(
     const interactive = stdinRead === null;
     const withStdin: (fn: (q: { read: StdinRead }) => Promise<number>) => Promise<number> =
       interactive ? withForeground : (fn) => fn({ read: stdinRead as StdinRead });
-    // The spawn callback: given argv from ash's cb.spawn, run the applet via the
+    // The spawn callback: given argv from ash's yore.spawn, run the applet via the
     // worker-based bin runner. Stdio is wired to the process's `emit` sink.
     // M2c: stdin is routed from the terminal's LD while the applet is running.
     // `cwd` is ash's live working directory (#143) — carried by the cb_spawn

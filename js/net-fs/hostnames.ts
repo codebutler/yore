@@ -61,7 +61,7 @@ const ROOMS = [
   "LOFT",
 ];
 
-const DEVICES = ["PC", "COMPUTER", "DESKTOP", "LAPTOP", "MACHINE", "BOX", "RIG", "STATION"];
+const DEVICES = ["PC", "YORE", "COMPUTER", "DESKTOP", "LAPTOP", "MACHINE", "BOX", "RIG", "STATION"];
 
 // Multi-machine disambiguators (2, 3) and short year tails (99–05).
 // Kept to 1–2 digits — full-year tails ("BASEMENT-PC-2003") read more

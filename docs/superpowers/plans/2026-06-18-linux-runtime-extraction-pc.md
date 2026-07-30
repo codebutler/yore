@@ -336,7 +336,7 @@ From a clean checkout of the branch's merge-base (or `git stash` the working cha
 ```bash
 python3 dev-server.py 8099 &   # no-store + COOP/COEP
 ```
-Playwright script (chromium `--no-sandbox`): navigate `http://localhost:8099/?user=tester&mocknet=1`, then `page.evaluate` → `import('/js/app-registry.js')` and `openApp('linux')` (or open a Terminal window with the Linux shell via `loadAppModule('terminal').then(t => t.openWith({ shell: 'linux' }))`), wait for the terminal body to show a shell prompt (`/[#$]/`), screenshot the `cb-window[app="terminal"]` to `linux-app-boot-before.png`. (If capturing "before" on the merge-base is impractical mid-branch, capture it first thing, before Task 1's sync — note in the sidecar which commit it was taken at.)
+Playwright script (chromium `--no-sandbox`): navigate `http://localhost:8099/?user=tester&mocknet=1`, then `page.evaluate` → `import('/js/app-registry.js')` and `openApp('linux')` (or open a Terminal window with the Linux shell via `loadAppModule('terminal').then(t => t.openWith({ shell: 'linux' }))`), wait for the terminal body to show a shell prompt (`/[#$]/`), screenshot the `yore-window[app="terminal"]` to `linux-app-boot-before.png`. (If capturing "before" on the merge-base is impractical mid-branch, capture it first thing, before Task 1's sync — note in the sidecar which commit it was taken at.)
 
 - [ ] **Step 2: Capture the AFTER screenshot (current branch HEAD)**
 

@@ -1,15 +1,15 @@
 // The grid-snap + quadratic sub-cell "elastic" math that both of pc's
 // hand-rolled pointer-drag loops (SplitView's divider in toolkit.ts, and
-// cb-window.js's titlebar/resize drag) independently reimplement. Lifted out
+// yore-window.js's titlebar/resize drag) independently reimplement. Lifted out
 // here as a PURE, bun-tested module so `Widget.draggable`'s `snap` option and
-// any future window-drag port (cb-window.js is NOT touched by this change —
+// any future window-drag port (yore-window.js is NOT touched by this change —
 // it keeps its own copy for now, see PR 1.1) share one formula instead of
 // three copies drifting apart.
 //
 // The idea: a dragged value snaps to the nearest multiple of `cell`, but
 // instead of jumping discretely between cells, the last half-cell of travel
 // "gives" continuously (a quadratic ease) so the motion still feels analog
-// right up to (and just past) each snap point. cb-window.js's drag loop
+// right up to (and just past) each snap point. yore-window.js's drag loop
 // applies this to window position (`left`/`top`), its resize loop applies it
 // to width/height — same shape, same formula, different axes.
 
@@ -25,7 +25,7 @@ export function snapToCell(value: number, cell: number): number {
  *  `d * |d| / half` — quadratic (so small offsets are subtle and the offset
  *  accelerates toward the ±half bound), continuous at both the origin
  *  (`d=0` → `0`) and the clamp boundary (`d=half` → `half`), and odd-symmetric
- *  (`offset(-d) === -offset(d)`). Same formula as cb-window.js's
+ *  (`offset(-d) === -offset(d)`). Same formula as yore-window.js's
  *  `onMove` (drag: `dL`/`dT` → `offX`/`offY`) and `_wireResize` (`dW`/`dH` →
  *  `easedW`/`easedH`). */
 export function elasticOffset(rawMinusSnapped: number, cell: number): number {
@@ -46,7 +46,7 @@ export interface SnapResult {
 }
 
 /** Snap `raw` to `cell` and compute the sub-cell elastic offset in one call —
- *  the exact `{ snapped, offset, eased }` triple cb-window.js's drag/resize
+ *  the exact `{ snapped, offset, eased }` triple yore-window.js's drag/resize
  *  loops derive by hand at each pointermove. */
 export function snapWithElastic(raw: number, cell: number): SnapResult {
   const snapped = snapToCell(raw, cell);

@@ -12,7 +12,7 @@
 
 - **Run command:** `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun disc-boot-cc.mjs` from `scripts/linux-demo/`. Honor `CHROME_BIN` and `PORT` env overrides like the sibling harnesses.
 - **Launch Chromium with `--no-sandbox`** (the container is sandboxed).
-- **Skip the Log On panel** via `?user=<name>`; seed `localStorage` `cb.boot.mobileWarningDismissed=1` and `cb.term.defaults={"renderer":"xterm","shell":"ash"}` before navigation.
+- **Skip the Log On panel** via `?user=<name>`; seed `localStorage` `yore.boot.mobileWarningDismissed=1` and `yore.term.defaults={"renderer":"xterm","shell":"ash"}` before navigation.
 - **One command per prompt.** Never batch newlines into a single console `write()` — anything after the first `\n` is dropped under newer Chromium. Send each command separately and poll for its sentinel before sending the next.
 - **Squashfs stays out of git.** The local cache dir `scripts/linux-demo/.cache/` is gitignored; never commit the 53 MB file.
 - **Exit codes:** `0` all assertions pass · `1` a real assertion failed · `2` inconclusive (a boot panic appeared — defensive only; #108/#118 are closed/fixed for this single-console path).
@@ -120,12 +120,12 @@ await page.route(SQUASHFS_URL, async (route) => {
 
 await page.addInitScript(() => {
   try {
-    localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
-    localStorage.setItem("cb.term.defaults", JSON.stringify({ renderer: "xterm", shell: "ash" }));
+    localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+    localStorage.setItem("yore.term.defaults", JSON.stringify({ renderer: "xterm", shell: "ash" }));
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("cb-taskbar", { timeout: 20000 });
+await page.waitForSelector("yore-taskbar", { timeout: 20000 });
 
 // Verify our route URL matches the live registry entry (catch a registry bump).
 const linuxBaseUrl = await page.evaluate(async () => {
@@ -139,7 +139,7 @@ if (linuxBaseUrl !== SQUASHFS_URL) {
 
 // --- Shared helpers ---
 const panicked = () => page.evaluate(() =>
-  [...document.querySelectorAll('cb-window[app="terminal"]')].some((e) => /panic/i.test(e.textContent || "")));
+  [...document.querySelectorAll('yore-window[app="terminal"]')].some((e) => /panic/i.test(e.textContent || "")));
 const bsodUp = () => page.evaluate(() => !!document.getElementById("bsod"));
 const finish = async (code) => { await browser.close(); stop(); process.exit(code); };
 
@@ -206,7 +206,7 @@ let booted = false;
 for (let i = 0; i < 120; i++) {
   if (await panicked()) { console.log("[disc-boot-cc] INCONCLUSIVE — boot panic; re-run"); await finish(2); }
   if (await bsodUp()) { console.log("[disc-boot-cc] FAIL — BSOD during boot"); await finish(1); }
-  booted = await page.evaluate(() => !!document.querySelector('cb-tray-icon[data-id="linux"]'));
+  booted = await page.evaluate(() => !!document.querySelector('yore-tray-icon[data-id="linux"]'));
   if (booted) break;
   await new Promise((r) => setTimeout(r, 1000));
 }
@@ -358,7 +358,7 @@ await page.evaluate(() => { import("/js/app-registry.js").then((r) => r.openApp(
 let rebooted = false;
 for (let i = 0; i < 120; i++) {
   if (await panicked()) { console.log("[disc-boot-cc] INCONCLUSIVE — panic on re-boot; re-run"); await finish(2); }
-  rebooted = await page.evaluate(() => !!document.querySelector('cb-tray-icon[data-id="linux"]'));
+  rebooted = await page.evaluate(() => !!document.querySelector('yore-tray-icon[data-id="linux"]'));
   if (rebooted) break;
   await new Promise((r) => setTimeout(r, 1000));
 }
@@ -411,4 +411,4 @@ git commit -m "test(linux): re-boot cache check + no-errors gate + README for di
 
 **Placeholder scan:** No "TBD"/"handle edge cases"/"similar to Task N" — every step shows complete code. The `// (subsequent tasks append below)` markers are explicit replace-targets, each named in the next task's Step 1. ✓
 
-**Type/name consistency:** `routeHits.n`, `fail(cond,label)`, `failed`, `finish(code)`, `panicked()`, `bsodUp()`, `pageErrors`, `linuxBaseUrl`/`SQUASHFS_URL`, `window.__cc.send/seen/out`, `runGuest(cmd,marker,timeout)`, `readOut()` — all defined where first used and referenced identically across tasks. The console API matches `openConsole()`'s documented shape (`write`/`onData`). The wizard selectors (`.setup-next`, `.nsis-finish-title`) match the proven `gtk-wayland-render.mjs`. ✓
+**Type/name consistency:** `routeHits.n`, `fail(cond,label)`, `failed`, `finish(code)`, `panicked()`, `bsodUp()`, `pageErrors`, `linuxBaseUrl`/`SQUASHFS_URL`, `window.__cc.send/seen/out`, `runGuest(cmd,marker,timeout)`, `readOut()` — all defined where first used and referenced identically across tasks. The console API matches `openConsole()`'s documented shape (`write`/`onData`). The wizard selectors (`.setup-next`, `.nsis-finish-title`) match the proven `gyore-wayland-render.mjs`. ✓

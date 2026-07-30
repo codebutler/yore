@@ -52,7 +52,7 @@ export interface ViewHandle {
   root: Widget;
 }
 
-// Active-state attribute for cb-tool-button (the adopted toolbar face paints the
+// Active-state attribute for yore-tool-button (the adopted toolbar face paints the
 // wash from [data-active="true"]).
 function activeAttr(on: ReadSignal<boolean>): ReadSignal<string | null> {
   return computed(() => (on.get() ? "true" : null));
@@ -75,7 +75,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .color(accent(1))
     .cursor("pointer")
     .tooltip("Toggle remaining / elapsed")
-    .onClick(() => cb.onToggleTime());
+    .onClick(() => yore.onToggleTime());
 
   const stateIcon = (state: string, name: string): Widget =>
     new Icon(name)
@@ -127,7 +127,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       .w(12)
       .h(12)
       .bindVisible(computed(() => store.muted.get() === muted));
-  // The volume row (mute + VZ/PL/SQ) uses the classic .cb-mini-btn metrics —
+  // The volume row (mute + VZ/PL/SQ) uses the classic .yore-mini-btn metrics —
   // the full ToolButton face (14px / 3px 10px / minW 28) overflows the lead
   // window's fixed width and clips the SQ button.
   const miniBtn = (b: ToolButton): ToolButton =>
@@ -138,24 +138,24 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindAttr("data-active", activeAttr(store.muted))
     .child(muteIcon("volume", false))
     .child(muteIcon("volume-x", true))
-    .onClick(() => cb.onToggleMute());
+    .onClick(() => yore.onToggleMute());
 
   const volSlider = new Slider({ min: 0, max: 100 })
     .w(100)
     .tooltip("Volume")
     .bindValue(computed(() => Math.round(store.volume.get() * 100)))
-    .onInput((v) => cb.onVolume(v / 100));
+    .onInput((v) => yore.onVolume(v / 100));
 
   const panelToggle = (id: PanelId, label: string, tip: string): Widget =>
     miniBtn(new ToolButton(label))
       .tooltip(tip)
-      // classic .cb-mini-btn--toggle: dim when the panel is closed
+      // classic .yore-mini-btn--toggle: dim when the panel is closed
       .bindStyle(
         "opacity",
         computed(() => (store.panelOpen[id].get() ? "1" : "0.55")),
       )
       .bindAttr("data-active", activeAttr(store.panelOpen[id]))
-      .onClick(() => cb.onTogglePanel(id));
+      .onClick(() => yore.onTogglePanel(id));
 
   const volRow = new Box()
     .flexRow()
@@ -187,15 +187,15 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 
   // ── transport row ─────────────────────────────────────────────────────────
   // Icon child, NOT ToolButton.icon(): the `icon` attribute mode maps to the
-  // borderless .cb-toolbar-btn--icon face — the classic .amp-btn transport was
+  // borderless .yore-toolbar-btn--icon face — the classic .amp-btn transport was
   // bordered, same as the mute/VZ/PL/SQ buttons above.
   const iconBtn = (icon: string, tip: string, onClick: () => void): ToolButton =>
     new ToolButton().child(new Icon(icon)).tooltip(tip).minW(32).onClick(onClick);
 
-  const playBtn = iconBtn("play-solid", "Play", () => cb.onPlay()).bindVisible(
+  const playBtn = iconBtn("play-solid", "Play", () => yore.onPlay()).bindVisible(
     computed(() => !store.playing.get()),
   );
-  const pauseBtn = iconBtn("pause", "Pause", () => cb.onPause()).bindVisible(store.playing);
+  const pauseBtn = iconBtn("pause", "Pause", () => yore.onPause()).bindVisible(store.playing);
 
   const shuffleBtn = new ToolButton()
     .child(new Icon("shuffle"))
@@ -205,7 +205,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       "title",
       computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")),
     )
-    .onClick(() => cb.onToggleShuffle());
+    .onClick(() => yore.onToggleShuffle());
 
   const repeatOne = new Label()
     .text("1")
@@ -221,7 +221,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       "title",
       computed(() => "Repeat: " + store.repeatMode.get()),
     )
-    .onClick(() => cb.onCycleRepeat());
+    .onClick(() => yore.onCycleRepeat());
 
   const catBtn = new ToolButton()
     .child(new Icon("cat-pixel"))
@@ -232,19 +232,19 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       "disabled",
       computed(() => (store.audioMode.get() ? "" : null)),
     )
-    .onClick(() => cb.onToggleCat());
+    .onClick(() => yore.onToggleCat());
 
   const transport = new Box()
     .flexRow()
     .items("center")
     .gap(4)
-    .child(iconBtn("prev", "Previous", () => cb.onPrev()))
+    .child(iconBtn("prev", "Previous", () => yore.onPrev()))
     .child(playBtn)
     .child(pauseBtn)
-    .child(iconBtn("stop", "Stop", () => cb.onStop()))
-    .child(iconBtn("next", "Next", () => cb.onNext()))
+    .child(iconBtn("stop", "Stop", () => yore.onStop()))
+    .child(iconBtn("next", "Next", () => yore.onNext()))
     .child(new Box().w(10))
-    .child(iconBtn("eject", "Open File…", () => cb.onEject()))
+    .child(iconBtn("eject", "Open File…", () => yore.onEject()))
     .child(new Spacer())
     .child(shuffleBtn)
     .child(repeatBtn)

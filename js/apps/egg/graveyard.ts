@@ -1,4 +1,4 @@
-// Past-pet history. Persisted under cb-tama-graveyard as an array of
+// Past-pet history. Persisted under yore-tama-graveyard as an array of
 // small records, capped at MAX_PETS so the localStorage entry stays
 // bounded. The LCD's graveyard screen is a tiny ASCII-ish list rendered
 // directly to the canvas via the drawing helpers passed in from render.js.
@@ -6,7 +6,7 @@
 import { storage } from "../../app-state.ts";
 import type { EggState } from "./state.ts";
 
-const STORAGE_KEY = "cb-tama-graveyard";
+const STORAGE_KEY = "yore-tama-graveyard";
 const MAX_PETS = 50;
 
 export interface PetRecord {

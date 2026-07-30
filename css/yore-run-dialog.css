@@ -1,4 +1,4 @@
-/* Run dialog. A non-modal floating cb-window — the frame, chrome, drag, and
+/* Run dialog. A non-modal floating yore-window — the frame, chrome, drag, and
    z-order all come from the window machinery (mounted via mountWindow). The
    body content (input/hint/error/buttons) is built as sdk/gui toolkit
    widgets (js/run-dialog.js) — every visual property is a fluent call, so
@@ -9,9 +9,9 @@
    bottom-left (left:16, above the taskbar) on each open; width comes from
    the manifest. */
 
-/* No roll-up button — cb-window always stamps <cb-collapse>; suppress it so
+/* No roll-up button — yore-window always stamps <yore-collapse>; suppress it so
    Run shows only the close button (minimize/maximize suppressed at mount).
-   Root selector uses the tag-agnostic `.tk-window` union
+   Root selector uses the tag-agnostic `.yore-window` union
    (Phase 3c's mountWindow cutover) so this still matches once Run mounts as
-   a WindowSurface `.tk-window` div. */
-.tk-window.cb-run-dialog cb-collapse { display: none; }
+   a WindowSurface `.yore-window` div. */
+.yore-window.yore-run-dialog yore-collapse { display: none; }

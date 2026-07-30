@@ -39,7 +39,7 @@ ash worker (sh.wasm)                    main thread                      applet 
 ─────────────────────                   ───────────                      ─────────────
 evalcommand: CMDUNKNOWN
   cb_spawn(argv)              [C shim, cb_spawn.c]
-    marshal argv → cb.spawn import
+    marshal argv → yore.spawn import
       [JS] write argbuf→SAB, OP.SPAWN
       store TURN=SERVICER, postMessage 'go' ──▶ servicer.service():
       Atomics.wait(TURN)                          decode argv from SAB
@@ -72,7 +72,7 @@ The toolchain is NOT in a fresh container. The vendored `build.sh` handles it:
 - A scratch BusyBox tree for reading/experimenting is at `/tmp/pcw/busybox`
   (ash.c line numbers below are from BusyBox 1.36.1 / tag `1_36_1`).
 - Node WASI harness for testing sh.wasm headless: `/tmp/pcw/runsh.mjs` runs
-  `sh -c '<script>'`. You will EXTEND it to provide the `cb.spawn` import (§7).
+  `sh -c '<script>'`. You will EXTEND it to provide the `yore.spawn` import (§7).
 - Playwright + chromium are installed in this session; if reclaimed:
   `bun add -D playwright && bunx playwright install chromium`. Dev server:
   `python3 dev-server.py 8099` (sends no-store + COOP/COEP for SharedArrayBuffer).
@@ -86,9 +86,9 @@ The toolchain is NOT in a fresh container. The vendored `build.sh` handles it:
 
 Patch is **two edits in `shell/ash.c`**, applied to the fresh clone by `build.sh`.
 Author it as a unified-diff patch file committed at
-`vendor/busybox/wasi-compat/ash-cb-spawn.patch`, applied in `build.sh` (during the
+`vendor/busybox/wasi-compat/ash-yore-spawn.patch`, applied in `build.sh` (during the
 sh.wasm config, after `cp Config.src.orig`, before `make`) with
-`patch -p1 < "$COMPAT/ash-cb-spawn.patch"`. Prototype against `/tmp/pcw/busybox`
+`patch -p1 < "$COMPAT/ash-yore-spawn.patch"`. Prototype against `/tmp/pcw/busybox`
 first, then capture the diff.
 
 **Edit A — stop the premature "not found".** In `evalcommand()` (~line 10513):
@@ -129,7 +129,7 @@ external command lands in CMDUNKNOWN. One hook catches them all, no VFS `/bin`
 population and no `find_command` rewrite needed. (A real executable file in the
 VFS would hit `default:`→fork→fail; acceptable, that doesn't happen here.)
 
-**Verify (node, before any host work):** temporarily make `cb.spawn` a non-blocking
+**Verify (node, before any host work):** temporarily make `yore.spawn` a non-blocking
 stub in `runsh.mjs` that reads argv from wasm memory, prints `SPAWN: <argv>`, and
 returns 0. Then `sh -c 'ls /work'` must print `SPAWN: ls /work` (NOT `ls: not
 found`). This proves the ash side end-to-end before you build the SAB bridge.
@@ -141,7 +141,7 @@ found`). This proves the ash side end-to-end before you build the SAB bridge.
 ```c
 /* cb_spawn.c — ash's bridge to the host process spawner (#91 option B).
  * ash calls cb_spawn(argv) for any command it doesn't recognize (CMDUNKNOWN).
- * We marshal argv into a NUL-separated buffer and call the blocking `cb.spawn`
+ * We marshal argv into a NUL-separated buffer and call the blocking `yore.spawn`
  * wasm import; the worker services it over the futex SAB (OP.SPAWN): the main
  * thread runs the applet via the kernel runner, bridges its stdio to the
  * terminal, and returns the exit code. */
@@ -168,7 +168,7 @@ link only (not busybox.wasm):
 `clang --target=wasm32-wasi -isystem $COMPAT/include $DEFS -include $COMPAT/wasi_extra.h -O2 -c $COMPAT/cb_spawn.c -o $WORK/cb_spawn.o`
 then add `$WORK/cb_spawn.o` to the `build_wasm "$HERE/sh.wasm" …` call's stub args.
 
-**Consequence:** sh.wasm now imports `cb.spawn` in addition to
+**Consequence:** sh.wasm now imports `yore.spawn` in addition to
 `wasi_snapshot_preview1`. Update `build.sh`'s import sanity check to ALLOW the
 `cb` module for sh.wasm (keep busybox.wasm wasi-only). Update `SOURCE.md`'s
 "imports stay wasi-only" line accordingly.
@@ -282,7 +282,7 @@ Follow the app-isolation + UI-primitive rules in `CLAUDE.md` (menus via
 
 ## 8. Verification (MANDATORY — the project rule is "verify in a real browser")
 
-1. **Node, ash side:** `runsh.mjs` with a stub `cb.spawn` → `sh -c 'ls /work'`
+1. **Node, ash side:** `runsh.mjs` with a stub `yore.spawn` → `sh -c 'ls /work'`
    prints `SPAWN: ls /work`.
 2. **bun test:** SPAWN codec round-trip + a mock end-to-end (worker spawns a fake
    applet, gets an exit code). `bun test` whole suite stays green;

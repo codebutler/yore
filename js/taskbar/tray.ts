@@ -22,7 +22,7 @@
 //   playing       truthy → animated EQ-bars overlay (Amp uses this
 //                 to signal background playback while windows are hidden)
 //
-// Icons render into <cb-tray> inside the taskbar. The tray container is
+// Icons render into <yore-tray> inside the taskbar. The tray container is
 // looked up at call time so apps can register before/after the taskbar
 // mounts (the registration is buffered until the container exists).
 
@@ -46,7 +46,7 @@ type TrayIconEl = HTMLElement & { _clickWired?: boolean; _ctxWired?: boolean };
 const icons = new Map<string, TrayIconSpec>(); // id → { label, icon, attention, onClick, onContextMenu }
 
 function trayEl() {
-  return document.querySelector("cb-tray");
+  return document.querySelector("yore-tray");
 }
 
 // Toggle the .is-empty class on the container so the strip itself
@@ -55,19 +55,19 @@ function trayEl() {
 function syncEmptyState() {
   const tray = trayEl();
   if (!tray) return;
-  const hasAny = tray.querySelector("cb-tray-icon:not(.leaving)");
+  const hasAny = tray.querySelector("yore-tray-icon:not(.leaving)");
   tray.classList.toggle("is-empty", !hasAny);
 }
 
 function setGlyph(node: Element, icon: TrayIconSpec["icon"]) {
-  // node is the inner cb-tray-glyph span. Replace its content.
+  // node is the inner yore-tray-glyph span. Replace its content.
   node.textContent = "";
   if (!icon) return;
   if (typeof icon === "string") {
     // Pixelarticon class
-    node.className = "cb-tray-glyph px-icon " + icon;
+    node.className = "yore-tray-glyph px-icon " + icon;
   } else if (icon instanceof Node) {
-    node.className = "cb-tray-glyph";
+    node.className = "yore-tray-glyph";
     node.appendChild(icon);
   }
 }
@@ -77,7 +77,7 @@ function render(id: string) {
   if (!tray) return;
   const spec = icons.get(id);
   if (!spec) return;
-  let el = tray.querySelector<TrayIconEl>(`cb-tray-icon[data-id="${id}"]`);
+  let el = tray.querySelector<TrayIconEl>(`yore-tray-icon[data-id="${id}"]`);
   if (!el) {
     const fresh: TrayIconEl = createTrayIcon();
     el = fresh;
@@ -106,7 +106,7 @@ function render(id: string) {
   if (spec.playing) el.setAttribute("playing", "");
   else el.removeAttribute("playing");
 
-  const glyph = el.querySelector(".cb-tray-glyph");
+  const glyph = el.querySelector(".yore-tray-glyph");
   if (glyph) setGlyph(glyph, spec.icon);
 
   const onClick = spec.onClick;
@@ -145,9 +145,9 @@ export function has(id: string) {
 export function flashActivity(id: string) {
   const tray = trayEl();
   if (!tray) return;
-  const el = tray.querySelector<HTMLElement>(`cb-tray-icon[data-id="${id}"]`);
+  const el = tray.querySelector<HTMLElement>(`yore-tray-icon[data-id="${id}"]`);
   if (!el) return;
-  const glyph = el.querySelector<HTMLElement>(".cb-tray-glyph");
+  const glyph = el.querySelector<HTMLElement>(".yore-tray-glyph");
   if (!glyph) return;
   glyph.classList.remove("is-active");
   void glyph.offsetWidth;
@@ -163,7 +163,7 @@ export function flashActivity(id: string) {
 export function setStyleVars(id: string, vars: Record<string, string>) {
   const tray = trayEl();
   if (!tray) return;
-  const el = tray.querySelector<HTMLElement>(`cb-tray-icon[data-id="${id}"]`);
+  const el = tray.querySelector<HTMLElement>(`yore-tray-icon[data-id="${id}"]`);
   if (!el) return;
   for (const prop in vars) {
     el.style.setProperty(prop, vars[prop]);
@@ -181,7 +181,7 @@ export function remove(id: string) {
   icons.delete(id);
   const tray = trayEl();
   if (!tray) return;
-  const el = tray.querySelector(`cb-tray-icon[data-id="${id}"]`);
+  const el = tray.querySelector(`yore-tray-icon[data-id="${id}"]`);
   if (!el) return;
   // Unregister from the owning process record immediately — the icon
   // is logically gone now even though its DOM lingers for the

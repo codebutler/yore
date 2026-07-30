@@ -2,7 +2,7 @@
 // the host owns the canvas, dimensions, obstacle source, and key
 // registration. The wallpaper wrapper passes a host that draws fullscreen
 // over the desktop and treats visible windows as obstacles; the windowed
-// app wrapper passes a host whose canvas fits its cb-window and reports
+// app wrapper passes a host whose canvas fits its yore-window and reports
 // no obstacles.
 
 import { CELL } from "../../state.ts";
@@ -167,7 +167,7 @@ export function createGame(
     });
 
     // Score panel is only drawn in wallpaper mode — windowed mode shows
-    // it in the surrounding cb-statusbar instead (see app.ts).
+    // it in the surrounding yore-statusbar instead (see app.ts).
     if (!host.isWindowed) {
       ctx.fillStyle = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
       ctx.fillRect(20, 20, 180, 36);

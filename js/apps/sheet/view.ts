@@ -1,8 +1,8 @@
 // Sheet body view — the toolkit chrome for ONE sheet window: the read-only
-// banner, the format cb-toolbar (cell-ref readout + bold/italic + align + number
+// banner, the format yore-toolbar (cell-ref readout + bold/italic + align + number
 // formats + the inert row/col insert-delete cluster + FancyText/Clipart), the
 // formula bar (an `fx` label + a driver-owned `<input>` in a host slot), the grid
-// host, and the cb-statusbar (summary + path + collab chip). The `<table>` grid,
+// host, and the yore-statusbar (summary + path + collab chip). The `<table>` grid,
 // the floating-image overlay, and ALL cell/selection/edit/fill/resize/formula
 // logic live in sheet-window.ts (the DOM driver) behind the grid + formula host
 // slots; the driver adopts the grid content sheet into the window's shadow root.

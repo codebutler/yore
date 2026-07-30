@@ -1,5 +1,7 @@
 # Wire
 
+P2P search and transfer over **YoreWire** (separate from Network / YFP).
+
 Peer-to-peer file sharing — search across everyone running Wire, browse
 their shared folders, and transfer files directly between machines.
 

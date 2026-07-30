@@ -197,10 +197,10 @@ export function createNetBridge(backend: NetBackend): NetBridge {
         return { bytes: new Uint8Array(0), status: s.error ? -NET_ERR.ECONNRESET : 0 };
       }
       const bytes = drain(s, maxlen);
-      // Opt-in: localStorage["cb.netBridge.recvDebug"]="1" — proves what
+      // Opt-in: localStorage["yore.netBridge.recvDebug"]="1" — proves what
       // MacTCP/Flynn actually pulled from the fd (vs what telnetd wrote).
       try {
-        if (globalThis.localStorage?.getItem("cb.netBridge.recvDebug") === "1") {
+        if (globalThis.localStorage?.getItem("yore.netBridge.recvDebug") === "1") {
           const head = Array.from(bytes.subarray(0, 24))
             .map((b) => b.toString(16).padStart(2, "0"))
             .join(" ");

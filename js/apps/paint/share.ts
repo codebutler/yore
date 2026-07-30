@@ -54,7 +54,7 @@ function shareState(entry: PaintShareEntry): PaintShareState | null {
 }
 
 const collab = createDocCollab<PaintShareEntry>({
-  appId: "cb-board",
+  appId: "yore-board",
   scheme: "paint",
   createBinding({ ydoc, awareness, entry }) {
     const yArr = ydoc.getArray<StrokeEnvelope>("strokes");

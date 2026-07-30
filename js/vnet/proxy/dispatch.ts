@@ -8,7 +8,7 @@ import type { TcpConn } from "../services.ts";
 
 const dbgEnabled = () => {
   try {
-    return globalThis.localStorage?.getItem("cb.vnet.cb6Debug") === "1";
+    return globalThis.localStorage?.getItem("yore.vnet.cb6Debug") === "1";
   } catch {
     return false;
   }

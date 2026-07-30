@@ -19,7 +19,7 @@ export function parentOf(path: string): string {
 }
 
 export function pathLabel(path: string): string {
-  if (path === "/") return "PC";
+  if (path === "/") return "Yore PC";
   const i = path.lastIndexOf("/");
   return i < 0 ? path : path.slice(i + 1) || "/";
 }

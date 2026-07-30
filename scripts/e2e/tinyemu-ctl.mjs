@@ -65,10 +65,10 @@ await page.evaluate(async () => {
 // the manager — hard-remove them from the DOM before each click.
 const nukeTips = () =>
   page.evaluate(() => {
-    for (const w of document.querySelectorAll('.tk-window[app="tips"], .tk-window[app="stickies"]'))
+    for (const w of document.querySelectorAll('.yore-window[app="tips"], .yore-window[app="stickies"]'))
       w.remove();
   });
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 async function clickInManager(text, exact) {
   for (let i = 0; i < 10; i++) {
     await nukeTips();
@@ -84,7 +84,7 @@ async function clickInManager(text, exact) {
 await clickInManager("E2E TinyCtl", false);
 await clickInManager("Start", true);
 
-const term = page.locator('.tk-window[app="machines"] .xterm');
+const term = page.locator('.yore-window[app="machines"] .xterm');
 await term.waitFor({ timeout: 30_000 });
 console.log("tinyemu worker constructed; waiting for guest boot…");
 
@@ -107,10 +107,10 @@ const readClip = () =>
   page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
 const setClip = (t) => page.evaluate(async (v) => (await import("/js/clipboard.ts")).copyText(v), t);
 
-// Gate: shell up AND /mnt/pc mounted (a ping write through the native 9p mount).
+// Gate: shell up AND /mnt/yore mounted (a ping write through the native 9p mount).
 let pinged = false;
 for (let i = 0; i < 8 && !pinged; i++) {
-  await guestRun("echo up > /mnt/pc/Home/tc-ping.txt", 1500);
+  await guestRun("echo up > /mnt/yore/Home/tc-ping.txt", 1500);
   pinged = !!(await readHostFile("/Home/tc-ping.txt"));
   if (!pinged) await page.waitForTimeout(2500);
 }
@@ -118,12 +118,12 @@ if (!pinged) {
   await term.screenshot({ path: `${SHOT_DIR}/tinyemu-ctl-boot-fail.png` });
   fail("guest shell / 9p mount never came up");
 }
-console.log("guest shell up, /mnt/pc live");
+console.log("guest shell up, /mnt/yore live");
 
 // Gate: DHCP lease from the pool (pcctl needs the NIC + a default route).
 let lease = null;
 for (let i = 0; i < 10 && !lease; i++) {
-  await guestRun("ifconfig eth0 > /mnt/pc/Home/tc-net.txt", 1200);
+  await guestRun("ifconfig eth0 > /mnt/yore/Home/tc-net.txt", 1200);
   const net = (await readHostFile("/Home/tc-net.txt")) || "";
   const m = net.match(/inet addr:(10\.0\.2\.\d+)/);
   if (m && m[1] !== "0.0.0.0") lease = m[1];
@@ -156,7 +156,7 @@ for (let attempt = 0; attempt < 3 && !calcOpen; attempt++) {
   await guestRun("pcctl open calc", 3000);
   const deadline = Date.now() + 12_000;
   while (Date.now() < deadline) {
-    calcOpen = await page.evaluate(() => !!document.querySelector('.tk-window[app="calc"]'));
+    calcOpen = await page.evaluate(() => !!document.querySelector('.yore-window[app="calc"]'));
     if (calcOpen) break;
     await page.waitForTimeout(1000);
   }
@@ -169,7 +169,7 @@ await setClip(T2);
 await page.waitForTimeout(300);
 let got = "";
 for (let attempt = 0; attempt < 4 && got.trim() !== T2; attempt++) {
-  await guestRun("pcctl clipget > /mnt/pc/Home/tc-got.txt", 3000);
+  await guestRun("pcctl clipget > /mnt/yore/Home/tc-got.txt", 3000);
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
     got = (await readHostFile("/Home/tc-got.txt")) || "";
@@ -177,7 +177,7 @@ for (let attempt = 0; attempt < 4 && got.trim() !== T2; attempt++) {
     await page.waitForTimeout(1000);
   }
 }
-const vmWin = page.locator('.tk-window[app="machines"]').last();
+const vmWin = page.locator('.yore-window[app="machines"]').last();
 await vmWin.screenshot({ path: `${SHOT_DIR}/tinyemu-ctl-verified.png` });
 if (got.trim() !== T2) {
   fail(`browser→guest: guest read back ${JSON.stringify(got)}, wanted ${JSON.stringify(T2)} — see tinyemu-ctl-verified.png`);

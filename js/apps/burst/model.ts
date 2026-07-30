@@ -598,10 +598,10 @@ export function setBox(obj: BurstObj, box: BurstBox) {
     for (const c of obj.children || []) {
       const cb = bbox(c);
       setBox(c, {
-        x: box.x + (cb.x - old.x) * sx,
-        y: box.y + (cb.y - old.y) * sy,
-        w: cb.w * sx,
-        h: cb.h * sy,
+        x: box.x + (yore.x - old.x) * sx,
+        y: box.y + (yore.y - old.y) * sy,
+        w: yore.w * sx,
+        h: yore.h * sy,
       });
     }
     syncGroupBox(obj);

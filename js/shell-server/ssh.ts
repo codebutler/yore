@@ -6,8 +6,8 @@ import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "./config.ts";
 
 export const SSH_PORT = 22;
-const HOST_KEY_LS = "cb.shellServer.sshHostKeyPem";
-const PASSWORD_LS = "cb.shellServer.sshPassword"; // empty = NoClientAuth
+const HOST_KEY_LS = "yore.shellServer.sshHostKeyPem";
+const PASSWORD_LS = "yore.shellServer.sshPassword"; // empty = NoClientAuth
 
 let handle: { port: number; unregister: () => void } | null = null;
 let enginePromise: Promise<SshEngine> | null = null;

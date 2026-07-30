@@ -55,7 +55,7 @@ const metaOf = (state: { cols: UnitMap; rows: UnitMap; images: unknown[] }) => (
 });
 
 const collab = createDocCollab<SheetShareEntry>({
-  appId: "cb-sheet",
+  appId: "yore-sheet",
   scheme: "sheet",
   createBinding({ ydoc, entry }) {
     const yCells = ydoc.getMap<ModelUnit>("cells");

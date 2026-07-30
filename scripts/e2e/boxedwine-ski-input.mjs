@@ -88,14 +88,14 @@ function stats(pngBuf) {
 
 async function dismissChrome(page) {
   await page.evaluate(() => {
-    for (const w of document.querySelectorAll(".tk-window")) {
+    for (const w of document.querySelectorAll(".yore-window")) {
       const app = w.getAttribute("app") || "";
-      const label = w.querySelector(".cb-title-label")?.textContent || "";
+      const label = w.querySelector(".yore-title-label")?.textContent || "";
       if (app === "stickies" || /tip of the day/i.test(label)) {
-        w.querySelector("cb-close, .cb-close")?.click();
+        w.querySelector("yore-close, .yore-close")?.click();
       }
     }
-    for (const b of document.querySelectorAll("dialog.cb-dialog button, .cb-modal-host button")) {
+    for (const b of document.querySelectorAll("dialog.yore-dialog button, .yore-modal-host button")) {
       if (/^Cancel$/i.test((b.textContent || "").trim()) || /ok|close|dismiss/i.test(b.textContent || "")) {
         b.click();
       }
@@ -119,13 +119,13 @@ await page.goto(`${BASE}/?user=boxedInput&mocknet=1`, {
   timeout: 120000,
 });
 await page.evaluate(() => {
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
-  localStorage.setItem("cb.tips.disabled", "1");
-  localStorage.setItem("cb.wine.engine", "boxed");
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.tips.disabled", "1");
+  localStorage.setItem("yore.wine.engine", "boxed");
 });
 await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
-await page.waitForSelector("cb-taskbar", { timeout: 60000 });
+await page.waitForSelector("yore-taskbar", { timeout: 60000 });
 await page.waitForTimeout(500);
 await dismissChrome(page);
 
@@ -153,7 +153,7 @@ await page.evaluate(async () => {
   const wine = await (await import("/js/app-registry.ts")).loadAppModule("wine");
   await wine.openExe("/Home/Library/Wine/Programs/ski32/.boxed", { demoId: "ski32" });
 });
-await page.waitForSelector('.tk-window[app="wine"]', { timeout: 30000 });
+await page.waitForSelector('.yore-window[app="wine"]', { timeout: 30000 });
 
 const t0 = Date.now();
 while (!showingWindow && Date.now() - t0 < 90000) await page.waitForTimeout(300);
@@ -178,9 +178,9 @@ if (!before || before.white < 400) {
 
 await dismissChrome(page);
 const click = await page.evaluate(() => {
-  const wins = [...document.querySelectorAll('.tk-window[app="wine"]')];
+  const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
   const win =
-    wins.find((w) => /SKI|ski/i.test(w.querySelector(".cb-title-label")?.textContent || "")) ||
+    wins.find((w) => /SKI|ski/i.test(w.querySelector(".yore-title-label")?.textContent || "")) ||
     wins[wins.length - 1];
   const c = win?.$root?.querySelector("canvas");
   if (!c) return null;

@@ -168,7 +168,7 @@ export async function decryptFromPeer(
       name: "HKDF",
       hash: "SHA-256",
       salt: enc.encode("invite"),
-      info: enc.encode("cb-buzz-1"),
+      info: enc.encode("yore-buzz-1"),
     },
     baseKey,
     { name: "AES-GCM", length: 128 },
@@ -194,7 +194,7 @@ export async function passwordKey(password: string, slug: string): Promise<Crypt
   const key = await crypto.subtle.deriveKey(
     {
       name: "PBKDF2",
-      salt: enc.encode("cb-buzz-room:" + slug),
+      salt: enc.encode("yore-buzz-room:" + slug),
       iterations: 100_000,
       hash: "SHA-256",
     },

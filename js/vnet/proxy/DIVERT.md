@@ -22,4 +22,4 @@ lwIP’s `pc_ip6_route` already sends non–LAN-ULA IPv6 to `pc_wan0_netif` (the
 
 ## Full key
 
-The IPv6 embed is a **truncated** hint. The HTTP plugin recovers the **full** 32-hex key from the `Host` header (`name-<fullkey>.surf.internal` or `<fullkey>.pk.surf.internal`) and `matches()` it against the dest address before `webReq`.
+The IPv6 embed is a **truncated** hint. The HTTP plugin recovers the **full** 32-hex key from the `Host` header (`name-<fullkey>.yore.internal` or `<fullkey>.pk.yore.internal`) and `matches()` it against the dest address before `webReq`.

@@ -108,7 +108,12 @@ export interface TreeStoreController {
 }
 
 export function createTreeStore(opts: { onChange: () => void }): TreeStoreController {
-  const rootNode: TreeNodeData = { id: "/", label: "Yore Computer", icon: "px-computer", children: [] };
+  const rootNode: TreeNodeData = {
+    id: "/",
+    label: "Yore Computer",
+    icon: "px-computer",
+    children: [],
+  };
   const nodesById = new Map<string, TreeNodeData>([["/", rootNode]]);
   const loaded = new Set<string>();
   const expanded = new Set<string>(["/"]);

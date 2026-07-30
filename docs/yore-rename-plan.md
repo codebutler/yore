@@ -24,7 +24,7 @@ Domain: **https://yore.computer/** (Porkbun) — canonical public URL.
 | **YoreDE** | Desktop environment (today’s shell) |
 | **YoreUI** | Widget toolkit (`sdk/gui` — replaces `tk-` talk) |
 | **YoreFS** | The whole local VFS abstraction (not peer shares) |
-| **Yore PC** | Desktop computer icon label |
+| **Yore Computer** | Desktop computer icon label |
 | **`yore.computer`** | Canonical public site / Pages host target |
 | Wire / storage prefix | `yore.*` / `yore-` replacing `yore.*` / `cb-` / `tk-` / loose `pc` |
 | Guest mount | `/mnt/pc` → `/mnt/yore` |
@@ -124,7 +124,7 @@ before push.
 Touch copy and chrome that humans see; leave wire/DOM prefixes alone.
 
 - [x] Document title / boot splash / about strings: pc → Yore / YoreOS
-- [x] Desktop computer icon label → **Yore PC**
+- [x] Desktop computer icon label → **Yore Computer**
 - [x] Hostname device pool: add `YORE` (`js/net-fs/hostnames.ts`)
 - [x] Help / Start menu blurbs that say “pc” as the product
 - [x] CLAUDE.md / AGENTS.md Naming: `cb` → `yore`; link this plan
@@ -263,7 +263,7 @@ Canonical URL is **https://yore.computer/**. WASI import module and `yorevfs`→
 ## 8. Quick reference (print this)
 
 ```
-Yore / YoreOS / YoreDE / YoreUI / YoreFS / Yore PC
+Yore / YoreOS / YoreDE / YoreUI / YoreFS / Yore Computer
 YoreNet          — fabric
 yore:// + Surf   — browse YoreNet
 yfp:// + Network — remote files (Yore File Protocol)

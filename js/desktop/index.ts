@@ -238,7 +238,7 @@ async function pcSpec(): Promise<IconSpec> {
   const positions = loadBuiltinPositions();
   return {
     id: "yore-pc",
-    name: "Yore PC",
+    name: "Yore Computer",
     glyph: "px-computer",
     isAlias: false,
     isBuiltin: true,
@@ -256,7 +256,7 @@ async function pcSpec(): Promise<IconSpec> {
   };
 }
 
-// Home is a built-in (like Yore PC), not a VFS alias under /Home/Desktop — a
+// Home is a built-in (like Yore Computer), not a VFS alias under /Home/Desktop — a
 // Desktop-scoped alias showed up as a phantom "Home" whenever Filer
 // browsed Desktop, and could be moved to /Home/Home.
 async function homeSpec(): Promise<IconSpec> {
@@ -451,8 +451,8 @@ async function openQuickLookForIcon(iconEl: HTMLElement) {
   if (builtin === "yore-pc") {
     openQuickLook({
       type: "folder",
-      name: "Yore PC",
-      label: "Yore PC",
+      name: "Yore Computer",
+      label: "Yore Computer",
       path: "/",
       icon: "px-computer",
     });

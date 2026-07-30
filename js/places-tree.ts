@@ -52,7 +52,7 @@ function parentOf(path: string): string {
 
 // Leaf label for a mount root: "/Discs/LINUX" → "LINUX", "/Network" → "Network".
 function pathLeaf(path: string): string {
-  if (path === "/") return "Yore PC";
+  if (path === "/") return "Yore Computer";
   const i = path.lastIndexOf("/");
   return i < 0 ? path : path.slice(i + 1) || path;
 }
@@ -108,7 +108,7 @@ export interface TreeStoreController {
 }
 
 export function createTreeStore(opts: { onChange: () => void }): TreeStoreController {
-  const rootNode: TreeNodeData = { id: "/", label: "Yore PC", icon: "px-computer", children: [] };
+  const rootNode: TreeNodeData = { id: "/", label: "Yore Computer", icon: "px-computer", children: [] };
   const nodesById = new Map<string, TreeNodeData>([["/", rootNode]]);
   const loaded = new Set<string>();
   const expanded = new Set<string>(["/"]);

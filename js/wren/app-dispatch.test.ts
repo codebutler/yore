@@ -515,7 +515,7 @@ test("windows snapshots stamp a scriptId on uncached yore-window elements", () =
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 50 }),
   };
   const { dispatch } = makeFixture({
-    apps: { filer: { label: "Yore PC", kind: "app" } },
+    apps: { filer: { label: "Yore Computer", kind: "app" } },
     windows: { filer: [win] },
   });
   const snaps = dispatch.windows("filer");

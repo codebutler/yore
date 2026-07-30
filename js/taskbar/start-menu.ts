@@ -196,7 +196,7 @@ async function openMenu() {
 
   const items = await buildItems("/Apps", { openOnClick: true });
   // Append static "shell" items at the bottom of the menu — folder
-  // shortcuts (Yore PC = /, Settings = /System/Settings) that walk the tree
+  // shortcuts (Yore Computer = /, Settings = /System/Settings) that walk the tree
   // and open each level in Filer on click, plus Run and Lock. The
   // shortcuts pull their icon from the folder's own VFS metadata so
   // they pick up whatever the folder is associated with.
@@ -204,7 +204,7 @@ async function openMenu() {
   if (hasStartMenuDroplets()) {
     items.push(await folderShortcut(DROPLETS_DIR, "Droplets"));
   }
-  items.push(await folderShortcut("/", "Yore PC"));
+  items.push(await folderShortcut("/", "Yore Computer"));
   items.push(await folderShortcut("/System/Settings", "Settings"));
   items.push({
     label: "Run…",
@@ -267,7 +267,7 @@ async function openMenu() {
   }, 0);
 }
 
-// "Show this folder" shell-menu item — used for Yore PC (/) and Settings
+// "Show this folder" shell-menu item — used for Yore Computer (/) and Settings
 // (/System/Settings). Clicking the row opens the folder in Filer;
 // hovering expands a submenu of its contents (every level open-on-click).
 // Icon comes from the folder's own VFS stat so both items share their
@@ -291,7 +291,7 @@ function hasStartMenuDroplets() {
   return false;
 }
 
-// `opts.openOnClick` — when true (Yore PC subtree), folder items also carry
+// `opts.openOnClick` — when true (Yore Computer subtree), folder items also carry
 // an `activate` that opens them in Filer, and file entries dispatch
 // through the file-opener instead of being inert.
 async function buildItems(
@@ -323,7 +323,7 @@ async function buildItems(
       out.push(item);
       continue;
     }
-    // Without this, file rows in the Yore PC subtree would render unglyphed
+    // Without this, file rows in the Yore Computer subtree would render unglyphed
     // (entry.icon is unset for plenty of file types — notes, docs,
     // music — and would never resolve through the registry).
     const glyph = glyphForEntry(e);

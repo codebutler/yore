@@ -18,7 +18,7 @@ obvious in hindsight.
 
 ## What moved
 
-Product chrome now says **Yore** / **YoreOS** / **Yore PC**. Prefixes unified:
+Product chrome now says **Yore** / **YoreOS** / **Yore Computer**. Prefixes unified:
 
 - `cb-*` / `tk-*` / `tkw-*` → `yore-*` / `yorew-*` (DOM, CSS, toolkit)
 - `cb.*` prefs / bus / debug flags → `yore.*`
@@ -54,7 +54,7 @@ Lesson for the next megareplace: **only rewrite `cb.` inside string literals**
 
 ## Screenshots
 
-Desktop icon **PC** → **Yore PC**; Filer root title matches. Sticky note content
+Desktop icon **PC** → **Yore Computer**; Filer root title matches. Sticky note content
 still says “welcome to my pc.” — that’s user/VFS copy, not chrome.
 
 ## Follow-ups on the same PR

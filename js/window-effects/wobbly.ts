@@ -22,7 +22,14 @@
 // and its hit-test transform — hence `getBoundingClientRect` — goes stale.
 
 import { animDuration } from "../anim-speed.ts";
-import { hostsEnabled, screenHost, setWindowHostSkipped, windowHostOf } from "../html-canvas.ts";
+import {
+  hostsEnabled,
+  screenHost,
+  setWindowHostSkipped,
+  windowHostOf,
+  windowShadow,
+  type WindowShadow,
+} from "../html-canvas.ts";
 import { frameScreenRectFromStyle } from "../window-frame.ts";
 import {
   compileProgram,
@@ -77,23 +84,30 @@ const VERT_SRC = `
   attribute vec2 a_clip;
   attribute vec2 a_uv;
   varying vec2 v_uv;
+  uniform vec2 u_shift;
   void main() {
     v_uv = a_uv;
-    gl_Position = vec4(a_clip, 0.0, 1.0);
+    gl_Position = vec4(a_clip + u_shift, 0.0, 1.0);
   }
 `;
 
+// One program, two passes: the drop shadow is the same mesh shifted by the
+// CSS shadow offset and filled flat (u_solid.a > 0), drawn under the textured
+// window. The shadow therefore wobbles WITH the window, which is both what
+// Compiz did and the only option here — the desktop composite that normally
+// paints it (paintWindowShadow) skips a host while an effect owns its pixels.
 const FRAG_SRC = `
   precision mediump float;
   varying vec2 v_uv;
   uniform sampler2D u_tex;
+  uniform vec4 u_solid;
   void main() {
-    gl_FragColor = texture2D(u_tex, v_uv);
+    gl_FragColor = u_solid.a > 0.0 ? u_solid : texture2D(u_tex, v_uv);
   }
 `;
 
 interface WobblyStage extends EffectStage {
-  loc: { clip: number; uv: number };
+  loc: { clip: number; uv: number; shift: WebGLUniformLocation; solid: WebGLUniformLocation };
   clipBuf: WebGLBuffer;
   uvBuf: WebGLBuffer;
   idxBuf: WebGLBuffer;
@@ -118,6 +132,8 @@ function stage(): WobblyStage | null {
   const loc = {
     clip: gl.getAttribLocation(prog, "a_clip"),
     uv: gl.getAttribLocation(prog, "a_uv"),
+    shift: uniform(gl, prog, "u_shift"),
+    solid: uniform(gl, prog, "u_solid"),
   };
   const clipBuf = gl.createBuffer() as WebGLBuffer;
   const uvBuf = gl.createBuffer() as WebGLBuffer;
@@ -181,6 +197,8 @@ type WobbleRun = {
   uploads: number;
   heldFrames: number;
   positions: Float32Array;
+  /** The window's CSS drop shadow, drawn as a second (offset, flat) pass. */
+  shadow: WindowShadow | null;
   raf: number;
   last: number;
   carry: number;
@@ -263,6 +281,18 @@ function draw(run: WobbleRun) {
 
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
+
+  // Shadow first, offset and flat; then the window over it. Blending is
+  // premultiplied (ONE, ONE_MINUS_SRC_ALPHA), so premultiply the fill.
+  const sh = run.shadow;
+  if (sh) {
+    const [r, g, b, a] = sh.rgba;
+    gl.uniform2f(st.loc.shift, (sh.dx / vw) * 2, (-sh.dy / vh) * 2);
+    gl.uniform4f(st.loc.solid, r * a, g * a, b * a, a);
+    gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
+  }
+  gl.uniform2f(st.loc.shift, 0, 0);
+  gl.uniform4f(st.loc.solid, 0, 0, 0, 0);
   gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
 }
 
@@ -396,6 +426,7 @@ export function beginWobble(
     uploads: 0,
     heldFrames: 0,
     positions: new Float32Array((MESH + 1) * (MESH + 1) * 2),
+    shadow: windowShadow(win),
     raf: 0,
     last: performance.now(),
     carry: 0,

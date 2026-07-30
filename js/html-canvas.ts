@@ -101,6 +101,24 @@ function dbg2(...args: unknown[]) {
 function dbg3(...args: unknown[]) {
   if (dbgLevel() >= 3) console.log("[html-canvas]", ...args);
 }
+/**
+ * `localStorage["cb.canvas.shadow"] = "0"` turns off the composite-drawn
+ * window shadow. A kill switch AND a bisect tool: the shadow is the one thing
+ * the composite paints that CSS didn't, so if a rendering oddity disappears
+ * with this off, it's this code.
+ */
+let _shadowOn: boolean | null = null;
+function shadowEnabled() {
+  if (_shadowOn === null) {
+    try {
+      _shadowOn = localStorage.getItem("cb.canvas.shadow") !== "0";
+    } catch {
+      _shadowOn = true;
+    }
+  }
+  return _shadowOn;
+}
+
 function winId(win: HTMLElement | undefined) {
   return win ? win.getAttribute("app") || win.getAttribute("name") || win.tagName : "(none)";
 }
@@ -415,6 +433,45 @@ function parseBoxShadows(css: string): ParsedShadow[] {
 }
 
 /**
+ * A window's outer drop shadow as numbers, for an effect that has to draw it
+ * itself.
+ *
+ * While an effect owns a window's pixels its host is skipped from the desktop
+ * composite — which is also where `paintWindowShadow` runs, so the shadow
+ * disappeared for the length of a wobble. Wobbly draws it as a second pass of
+ * its own mesh instead, so the shadow deforms with the window (Compiz's did
+ * too). Blur/spread come along for completeness; pc's shadow has neither.
+ */
+export type WindowShadow = {
+  dx: number;
+  dy: number;
+  blur: number;
+  spread: number;
+  /** Straight (non-premultiplied) 0…1 components. */
+  rgba: [number, number, number, number];
+};
+
+export function windowShadow(win: HTMLElement): WindowShadow | null {
+  const s = parseBoxShadows(getComputedStyle(win).boxShadow)[0];
+  if (!s) return null;
+  // Computed shadow colors are always rgb()/rgba() in Chrome.
+  const n = s.color.match(/-?[\d.]+/g)?.map(Number);
+  if (!n || n.length < 3) return null;
+  return {
+    dx: s.dx,
+    dy: s.dy,
+    blur: s.blur,
+    spread: s.spread,
+    rgba: [
+      (n[0] as number) / 255,
+      (n[1] as number) / 255,
+      (n[2] as number) / 255,
+      n[3] === undefined ? 1 : (n[3] as number),
+    ],
+  };
+}
+
+/**
  * Draw a hosted window's CSS drop shadow into the desktop composite.
  *
  * A window host canvas is exactly its window's border box, so a `box-shadow`
@@ -432,6 +489,7 @@ function paintWindowShadow(
   x: number,
   y: number,
 ) {
+  if (!shadowEnabled()) return;
   const shadows = parseBoxShadows(getComputedStyle(win).boxShadow);
   if (!shadows.length) return;
   const dpr = dprNow();

@@ -36,7 +36,7 @@ import { saveClusterOpenState } from "./window-manager/cluster.ts";
 import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
-import { hostsEnabled, setWindowHostSkipped } from "./html-canvas.ts";
+import { captureWindow, hostsEnabled, setWindowHostSkipped } from "./html-canvas.ts";
 import {
   frameOf,
   readFrame,
@@ -45,6 +45,7 @@ import {
   writeFrame,
 } from "./window-frame.ts";
 import { animDuration } from "./anim-speed.ts";
+import { fxEnabled } from "./window-effects/prefs.ts";
 import {
   WINDOW_SEL,
   closestWindow,
@@ -179,7 +180,7 @@ async function genieMinimize(
   const snapshot = await import("./html-canvas.ts").then((m) => m.captureWindow(win, { rect }));
   if (!snapshot) return false;
   win._genieSnapshot = snapshot;
-  await runGenie(win, targetRect, "minimize", {
+  const warped = await runGenie(win, targetRect, "minimize", {
     snapshot,
     rect,
     onPrimed: () => {
@@ -189,6 +190,9 @@ async function genieMinimize(
       }
     },
   });
+  // No warp (no WebGL): nothing has been touched yet, so hand the whole
+  // minimize to the FLIP rather than dropping the window into place.
+  if (!warped) return false;
   for (const m of members) {
     m.classList.add("minimized");
     m.style.visibility = "";
@@ -227,7 +231,7 @@ async function genieRestore(
     if (live.width > 0 && live.height > 0) return live;
     return snapshot.rect;
   };
-  await runGenie(win, targetRect, "restore", {
+  const warped = await runGenie(win, targetRect, "restore", {
     snapshot,
     rect,
     // Reveal the live window while the overlay still shows the final (full)
@@ -239,9 +243,72 @@ async function genieRestore(
       }
     },
   });
+  // No warp: `onFinish` never ran, so the members are still hidden and
+  // skipped from the composite — undo that before the caller FLIPs, or the
+  // window comes back invisible.
+  if (!warped) {
+    for (const m of members) {
+      m.style.visibility = "";
+      setWindowHostSkipped(m, false);
+    }
+    return false;
+  }
   win._genieSnapshot = null;
   if (onComplete) onComplete();
   return true;
+}
+
+// ── Burn on close (html-in-canvas) ───────────────────────────────────
+// Every window of the cluster goes up in flames on its own overlay while the
+// ordinary close proceeds underneath, untouched: the fade still runs, the
+// removal still happens at SHOW_HIDE_MS, TOPIC_WINDOW_CLOSED still fires on
+// the same schedule. The overlay owns a SNAPSHOT, so it happily outlives the
+// window it came from — nothing in the close path waits on the fire.
+//
+// The capture is synchronous on purpose. `captureWindow(…, { fresh: false })`
+// copies the already-warm host bitmap without awaiting a frame, so it lands
+// before destroyWindowGroup's `.visible` removal can reach a paint. Deferring
+// it behind the effect module's dynamic import would snapshot a faded window.
+function igniteClose(members: WindowEl[]) {
+  if (!hostsEnabled() || !fxEnabled("burn") || isMobile()) return;
+  const pending: Array<
+    Promise<{ win: WindowEl; canvas: HTMLCanvasElement; rect: RectLike } | null>
+  > = [];
+  for (const m of members) {
+    if (m.classList.contains("minimized") || m.style.visibility === "hidden") continue;
+    const rect = readFrameScreenRect(m);
+    if (!(rect.width > 0) || !(rect.height > 0)) continue;
+    pending.push(
+      captureWindow(m, { rect, fresh: false }).then((snap) =>
+        snap ? { win: m, canvas: snap.canvas, rect } : null,
+      ),
+    );
+  }
+  if (!pending.length) return;
+  void (async () => {
+    const [{ runBurn }, { cancelWobble }, shots] = await Promise.all([
+      import("./window-effects/burn.ts"),
+      import("./window-effects/wobbly.ts"),
+      Promise.all(pending),
+    ]);
+    for (const shot of shots) {
+      if (!shot) continue;
+      // A window closed mid-wobble is drawing on the wobbly overlay; stop it
+      // here (not earlier — this is the one place the ordering against the
+      // skip below is guaranteed) and leave the composite to us.
+      cancelWobble(shot.win, false);
+      // Hand the pixels over in ONE task: drop the live window from the
+      // composite and draw the fire's first frame (runBurn primes
+      // synchronously). Hiding earlier — before the module import resolves —
+      // would blink the window out on the session's first close; hiding later
+      // would show the half-faded live window through the holes the fire has
+      // already eaten.
+      setWindowHostSkipped(shot.win, true);
+      void runBurn(shot.canvas, shot.rect);
+    }
+  })().catch(() => {
+    /* decoration — a failed import must not affect the close */
+  });
 }
 
 // ── Show / hide (no animation, just fade via .visible class) ─────────
@@ -400,6 +467,10 @@ export function destroyWindowGroup(winEl: unknown) {
   win._modalTeardown?.();
   win._sheetTeardown?.();
   const members = clusterMembers(win);
+  // Compiz burn, on top of (never instead of) the normal fade-and-remove —
+  // see igniteClose. Must run BEFORE .visible comes off: the snapshot is the
+  // host's warm bitmap and a faded window paints faded into it.
+  igniteClose(members);
   for (const m of members) {
     m.dataset.closed = "1";
     if (m._hideTimer) {
@@ -603,13 +674,21 @@ export function minimizeWindow(winOrChild: unknown) {
     focusPrevious();
   };
 
-  // Genie when permanent hosts are up; FLIP otherwise.
-  if (hostsEnabled()) {
+  // Genie when permanent hosts are up + the effect is enabled; FLIP otherwise.
+  if (hostsEnabled() && fxEnabled("genie")) {
     win.dataset.animating = "1";
-    genieMinimize(win, targetRect, animMembers, finishMinimize).then((ok) => {
-      delete win.dataset.animating;
-      if (!ok) flipMinimize(animMembers, targetRect, finishMinimize);
-    });
+    genieMinimize(win, targetRect, animMembers, finishMinimize)
+      // A GL failure mid-warp must still minimize the window: without the
+      // catch the rejection escaped, `animating` stuck, and the window just
+      // sat there (that is what a null WebGL context used to do).
+      .catch((err) => {
+        console.warn("[genie] minimize failed, falling back to FLIP:", err);
+        return false;
+      })
+      .then((ok) => {
+        delete win.dataset.animating;
+        if (!ok) flipMinimize(animMembers, targetRect, finishMinimize);
+      });
     return;
   }
   flipMinimize(animMembers, targetRect, finishMinimize);
@@ -686,15 +765,20 @@ export function restoreWindow(winOrId: unknown) {
   // The cluster loop above already removed .minimized (window now visible), so
   // hide it SYNCHRONOUSLY here — before genieRestore's async import resolves —
   // or it flashes at full size for a frame before the warp.
-  if (hostsEnabled() && win._genieSnapshot) {
+  if (hostsEnabled() && fxEnabled("genie") && win._genieSnapshot) {
     for (const m of animMembers) m.style.visibility = "hidden";
-    genieRestore(win, targetRect, animMembers, finishRestore).then((ok) => {
-      if (!ok) {
-        // Genie bailed — clear the skip so FLIP's live window is composited.
-        clearHostSkip(animMembers);
-        flipRestore(animMembers, targetRect, finishRestore);
-      }
-    });
+    genieRestore(win, targetRect, animMembers, finishRestore)
+      .catch((err) => {
+        console.warn("[genie] restore failed, falling back to FLIP:", err);
+        return false;
+      })
+      .then((ok) => {
+        if (!ok) {
+          // Genie bailed — clear the skip so FLIP's live window is composited.
+          clearHostSkip(animMembers);
+          flipRestore(animMembers, targetRect, finishRestore);
+        }
+      });
     return;
   }
   // FLIP path (no snapshot / hosts off): if we set skip above for a hosts-on

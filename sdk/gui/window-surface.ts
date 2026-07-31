@@ -75,6 +75,7 @@ import { Z_BANDS, type ZBand } from "./surface.ts";
 import { snapToCell } from "./drag-math.ts";
 import { createEl, type El } from "../platform/dom.ts";
 import { readFramePx, writeFrame } from "../../js/window-frame.ts";
+import { snapEnabled } from "../../js/window-snap-prefs.ts";
 
 // Desktop grid unit. Mirrors js/state.js's `CELL` (10) — a pure, effectively
 // frozen constant, so it's hardcoded here rather than dynamically imported,
@@ -182,6 +183,56 @@ let clusterPromise: Promise<ClusterModule> | null = null;
 function loadCluster(): Promise<ClusterModule> {
   return (clusterPromise ??=
     import("../../js/window-manager/cluster.ts") as Promise<ClusterModule>);
+}
+
+// ── Lazy js/ seam: window-effects/wobbly.js (Compiz wobbly drag/resize) ──
+// Purely decorative, and deliberately fire-and-forget: `beginWobble` returns
+// null whenever it can't run (html-in-canvas hosts off, effect disabled, the
+// window not wrapped) and the gesture proceeds exactly as it always did. The
+// window's real geometry is never touched by the effect — the wobble is a GL
+// overlay drawn from the window's own host bitmap, so drag/resize/snap/dock
+// logic below is unaware of it.
+//
+// Loaded on the first pointerdown of a gesture rather than at construction so
+// a session that never drags a window never fetches the shader code; the
+// first drag may therefore start a frame or two into the gesture (the module
+// is cached from then on).
+interface WobbleHandleLike {
+  anchorAt(x: number, y: number): void;
+  release(): void;
+  cancel(): void;
+}
+interface WobblyModule {
+  beginWobble(win: HTMLElement, grab: { x: number; y: number } | null): WobbleHandleLike | null;
+}
+let wobblyPromise: Promise<WobblyModule> | null = null;
+function loadWobbly(): Promise<WobblyModule> {
+  return (wobblyPromise ??= import("../../js/window-effects/wobbly.ts") as Promise<WobblyModule>);
+}
+
+/**
+ * Start a wobble for a gesture that has already begun (`grab` = the pointer,
+ * or null to pin the window's origin corner — see `beginWobble`). Returns the
+ * `end` call the gesture's `onEnd` makes, written so the caller never has to
+ * think about the import landing after the gesture already finished.
+ */
+function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) {
+  let handle: WobbleHandleLike | null = null;
+  let ended = false;
+  void loadWobbly()
+    .then((m) => {
+      if (ended) return;
+      handle = m.beginWobble(win, grab);
+    })
+    .catch(() => {
+      /* decoration — a failed import must not break dragging */
+    });
+  return {
+    end() {
+      ended = true;
+      handle?.release();
+    },
+  };
 }
 
 // ── Lazy js/ seam: menu.js (right-click snap menu on the maximize button) ──
@@ -1670,13 +1721,18 @@ export class WindowSurface extends Box {
     // is a subtree member's drag-start position (raw parseFloat, mirroring
     // `startLeft`/`startTop` above).
     let clusterStarts: Array<{ el: HTMLElement; left: number; top: number }> | null = null;
+    // Compiz wobble for the duration of the drag (decoration only — see the
+    // `wobbleGesture` seam above).
+    let wobble: { end(): void } | null = null;
 
     this.draggable({
       handle,
       ignore,
-      snap: CELL,
+      // Live pref (Display → Snap windows to grid). Default ON.
+      snap: () => (snapEnabled() ? CELL : 0),
       cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
-      onStart: () => {
+      onStart: (info) => {
+        wobble = wobbleGesture(this.el, { x: info.x, y: info.y });
         const origin = readFramePx(this.el);
         startLeft = origin.left;
         startTop = origin.top;
@@ -1736,11 +1792,15 @@ export class WindowSurface extends Box {
         // Snap fully onto the grid on release (yore-window resets its
         // transform-overlay to 0 here; we instead resolve the position
         // itself to the pure snapped value — see the class doc comment).
+        // When snap-to-grid is off, leave the free-dragged position alone.
         const cur = readFramePx(this.el);
-        const snappedL = snapToCell(cur.left, CELL);
-        const snappedT = snapToCell(cur.top, CELL);
-        this.left(snappedL);
-        this.top(snappedT);
+        const doSnap = snapEnabled();
+        const snappedL = doSnap ? snapToCell(cur.left, CELL) : cur.left;
+        const snappedT = doSnap ? snapToCell(cur.top, CELL) : cur.top;
+        if (doSnap) {
+          this.left(snappedL);
+          this.top(snappedT);
+        }
         setTimeout(() => this.el.classList.remove("settling"), SETTLE_MS);
         this.el.classList.remove("snapped");
         delete this.el.dataset.snapRegion;
@@ -1757,8 +1817,10 @@ export class WindowSurface extends Box {
           const snapDy = snappedT - cur.top;
           for (const s of starts) {
             if (s.el === this.el) continue;
-            const p = readFramePx(s.el);
-            writeFrame(s.el, { left: p.left + snapDx, top: p.top + snapDy });
+            if (doSnap && (snapDx || snapDy)) {
+              const p = readFramePx(s.el);
+              writeFrame(s.el, { left: p.left + snapDx, top: p.top + snapDy });
+            }
             s.el.style.transition = "";
             s.el.classList.remove("dragging");
             s.el.classList.add("settling");
@@ -1788,6 +1850,10 @@ export class WindowSurface extends Box {
           }
         }
         this.notifyGeomChanged();
+        // Released: the springs settle onto the snapped position (the snap
+        // above is itself a small jump, so it gets its own little wobble).
+        wobble?.end();
+        wobble = null;
       },
     });
   }
@@ -1803,11 +1869,15 @@ export class WindowSurface extends Box {
     let minH = 60;
     let aspect: { r: number; chromeW: number; chromeH: number } | null = null;
     const yOnly = !!this.opts.resizeY;
+    // A resize wobbles too (Compiz does), but pinned at the ORIGIN corner —
+    // that's the one the user isn't moving; the dragged corner stretches.
+    let wobble: { end(): void } | null = null;
 
     handleWidget.draggable({
       axis: yOnly ? "y" : "both",
-      snap: CELL,
+      snap: () => (snapEnabled() ? CELL : 0),
       onStart: () => {
+        wobble = wobbleGesture(this.el, null);
         startW = this.node.offsetWidth();
         startH = this.node.offsetHeight();
         minW =
@@ -1851,6 +1921,8 @@ export class WindowSurface extends Box {
         this.node.removeData("snapRegion");
         setTimeout(() => this.node.removeClass("settling"), SETTLE_MS);
         this.notifyGeomChanged();
+        wobble?.end();
+        wobble = null;
       },
     });
   }

@@ -129,6 +129,47 @@ html[data-html-canvas-hosts] yore-desktop-icon {
   pointer-events: auto;
 }
 
+/* Permanent hosts: the DESKTOP COMPOSITE runs window fades, not CSS.
+ * drawElementImage caches an element's rasterization, and an opacity that
+ * ANIMATES never invalidates that cache — a fading window rasterizes at one
+ * frozen alpha for the whole transition and keeps it afterwards (measured on
+ * Chrome 152; not even a forced repaint, a DOM mutation or transition:none
+ * refreshes it). Windows therefore stay fully opaque as elements, and the
+ * intended alpha rides --yore-win-alpha, which paintScreenHost applies with
+ * globalAlpha and eases (js/html-canvas.ts stepHostAlpha). These mirror the
+ * .fade-in rules in sdk/gui/window-surface.ts — keep the two in step. */
+/* The opacity/transform reset. Every selector window-surface.ts dims with is
+ * repeated here so this always outranks it — a plain
+ * bare html[…] .yore-window.fade-in loses to .yore-window.fade-in.visible:not(.active)
+ * on class count, which left inactive windows baking 0.92 into their bitmap
+ * (dimmed twice, once frozen). */
+html[data-html-canvas-hosts] .yore-window.fade-in,
+html[data-html-canvas-hosts] .yore-window.fade-in.visible,
+html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.active),
+html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active),
+html[data-html-canvas-hosts] .yore-window.yore-run-dialog.fade-in.visible:not(.active) {
+  opacity: 1;
+  transform: none;
+  transition: background 0.2s ease;
+}
+/* …and the intended alpha per state, which only this file declares. */
+html[data-html-canvas-hosts] .yore-window.fade-in {
+  --yore-win-alpha: 0;
+}
+html[data-html-canvas-hosts] .yore-window.fade-in.visible {
+  --yore-win-alpha: 1;
+}
+html[data-html-canvas-hosts] .yore-window.fade-in.visible:not(.active) {
+  --yore-win-alpha: 0.92;
+}
+/* Dialogs and Run never get .active and must not read as inactive
+ * (window-surface.ts forces their opacity back to 1 for the same reason). */
+html[data-html-canvas-hosts] .yore-window.yore-dialog.fade-in.visible:not(.active),
+html[data-html-canvas-hosts] .yore-window.yore-run-dialog.fade-in.visible:not(.active) {
+  --yore-win-alpha: 1;
+}
+
+
 /* Desktop-OS selection model: chrome is unselectable by default so
    click-drag on buttons / titlebars / icons doesn't paint a text
    selection. Form controls + contenteditable opt back in so typing

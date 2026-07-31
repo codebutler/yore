@@ -1,0 +1,128 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>html-in-canvas: DPR + nested layoutsubtree</title>
+<!--
+  Repro for the html-in-canvas DPR bugs (PR #800): first "everything is HUGE
+  on Retina", then "everything is half size".
+
+  Serve it (python3 dev-server.py 8712) and open in Chrome 152+ with
+  "Experimental Web Platform features" / --enable-features=CanvasDrawElement.
+
+  ⚠️  RUN IT WITH A REAL DEVICE SCALE, i.e. an actual HiDPI display or
+      --force-device-scale-factor=2. Playwright's `deviceScaleFactor` context
+      option is DEVICE EMULATION and does NOT reproduce Retina behavior for
+      nested layoutsubtree canvases — under emulation the wrong combination
+      below measures as correct, which is exactly how the half-size bug
+      shipped. Headless vs. headed made no difference; emulated vs. real did.
+
+  Shape: an outer fullscreen `<canvas layoutsubtree>` (the desktop) drawing an
+  inner `<canvas layoutsubtree>` (a window host) that draws a 200x100 box with
+  a 10px blue right border. Correct output at ANY dpr: the box paints at CSS
+  (100,50), 200x100, blue stripe ending at CSS x=300.
+
+  Two knobs — `window.__outerMode` (how the parent draws the nested canvas) and
+  `window.__innerMode` + `window.__setBacking()` (how big the nested canvas's
+  backing store is). Measured at --force-device-scale-factor=2:
+
+    outer            inner backing   painted
+    ---------------- --------------  ------------------------------------
+    scaled           dpr             400x200   2x too big  ← the first bug
+    scaled           css             200x100   correct, but the nested
+                                               content rasterizes at half
+                                               resolution (blurry)
+    devcoords        dpr             200x100   CORRECT, full resolution ✅
+    devcoords        css             100x50    half size   ← the second bug
+
+  So: `drawElementImage` coordinates are BACKING-STORE pixels and the element
+  is rasterized at the canvas's device resolution automatically. A scaled
+  context (`setTransform(dpr, …)`) scales the ELEMENT, it does not buy
+  resolution. The rule is that the draw-coordinate scale and EVERY host's
+  backing-store scale must AGREE; pc uses dpr for both.
+
+  window.__measure() returns the painted box read back out of the outer
+  backing store. Prefer measuring a real page screenshot when in doubt — the
+  backing store is not what the user sees.
+-->
+<style>
+  body { margin: 0; background: #fff; }
+  #outer { position: fixed; left: 0; top: 0; display: block; }
+  #inner { position: absolute; left: 0; top: 0; display: block; }
+  .box { position: absolute; left: 0; top: 0; width: 200px; height: 100px;
+         background: #f00; border-right: 10px solid #00f; box-sizing: border-box; }
+</style>
+<canvas id="outer" layoutsubtree></canvas>
+<script type="module">
+  const dpr = window.devicePixelRatio || 1;
+  const VW = 600, VH = 400, BW = 200, BH = 100, X = 100, Y = 50;
+  const outer = document.getElementById("outer");
+  outer.style.width = VW + "px"; outer.style.height = VH + "px";
+  outer.width = Math.ceil(VW * dpr); outer.height = Math.ceil(VH * dpr);
+
+  // inner host canvas, CSS-sized to the box, backing at dpr
+  const inner = document.createElement("canvas");
+  inner.id = "inner";
+  inner.setAttribute("layoutsubtree", "");
+  inner.style.left = X + "px"; inner.style.top = Y + "px";
+  inner.style.width = BW + "px"; inner.style.height = BH + "px";
+  inner.width = Math.ceil(BW * dpr); inner.height = Math.ceil(BH * dpr);
+  outer.appendChild(inner);
+
+  const box = document.createElement("div");
+  box.className = "box";
+  box.style.position = "static";
+  inner.appendChild(box);
+
+  const octx = outer.getContext("2d");
+  const ictx = inner.getContext("2d");
+  window.__innerMode = "2arg";   // "2arg" | "4arg" | "cssbacking"
+  window.__setBacking = (mode) => {
+    const f = mode === "cssbacking" ? 1 : dpr;
+    inner.width = Math.ceil(BW * f);
+    inner.height = Math.ceil(BH * f);
+  };
+
+  inner.onpaint = () => {
+    ictx.reset();
+    let t;
+    if (window.__innerMode === "4arg") t = ictx.drawElementImage(box, 0, 0, BW * dpr, BH * dpr);
+    else t = ictx.drawElementImage(box, 0, 0);
+    window.__innerMatrix = t ? t.toString() : null;
+    if (t) { box.style.transformOrigin = "0 0"; box.style.transform = t.toString(); }
+  };
+  window.__outerMode = "devcoords";  // "devcoords" | "scaled"
+  outer.onpaint = () => {
+    octx.reset();
+    let t;
+    if (window.__outerMode === "scaled") {
+      octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      t = octx.drawElementImage(inner, X, Y);
+    } else {
+      t = octx.drawElementImage(inner, X * dpr, Y * dpr);
+    }
+    window.__outerMatrix = t ? t.toString() : null;
+    if (t) { inner.style.transformOrigin = "0 0"; inner.style.transform = t.toString(); }
+  };
+
+  // Measure the BLUE right-border stripe in the outer backing store: its
+  // device-x tells us where the box's right edge landed.
+  window.__measure = () => {
+    const c2 = document.createElement("canvas");
+    c2.width = outer.width; c2.height = outer.height;
+    c2.getContext("2d").drawImage(outer, 0, 0);
+    const d = c2.getContext("2d").getImageData(0, 0, c2.width, c2.height).data;
+    let red = { x0: 1e9, x1: -1, y0: 1e9, y1: -1 }, blue = { x0: 1e9, x1: -1 };
+    for (let y = 0; y < c2.height; y++) for (let x = 0; x < c2.width; x++) {
+      const i = (y * c2.width + x) * 4;
+      const r = d[i], g = d[i+1], b = d[i+2], a = d[i+3];
+      if (a > 200 && r > 200 && g < 80 && b < 80) { red.x0 = Math.min(red.x0, x); red.x1 = Math.max(red.x1, x); red.y0 = Math.min(red.y0, y); red.y1 = Math.max(red.y1, y); }
+      if (a > 200 && b > 200 && r < 80 && g < 80) { blue.x0 = Math.min(blue.x0, x); blue.x1 = Math.max(blue.x1, x); }
+    }
+    return {
+      redCss: red.x1 < 0 ? null : { x: red.x0/dpr, y: red.y0/dpr, w: (red.x1-red.x0+1)/dpr, h: (red.y1-red.y0+1)/dpr },
+      blueRightEdgeCss: blue.x1 < 0 ? null : (blue.x1 + 1) / dpr,
+    };
+  };
+  window.__repaint = () => { inner.requestPaint?.(); outer.requestPaint?.(); };
+  window.__innerBacking = () => [inner.width, inner.height];
+  window.__state = () => ({ dpr, innerMatrix: window.__innerMatrix, outerMatrix: window.__outerMatrix });
+</script>

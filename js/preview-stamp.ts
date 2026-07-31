@@ -54,4 +54,31 @@ export async function initPreviewStamp() {
   } else {
     (screen || document.body).appendChild(el);
   }
+  pinInsideCanvasHost(el);
+}
+
+/**
+ * Place the stamp when the desktop is a layoutsubtree canvas host.
+ *
+ * Inside such a canvas there is no viewport to be fixed to — Chromium
+ * computes `position: fixed` (and `absolute`) as `static`, and positioned
+ * offsets never reach layout. The screen composite instead DRAWS each direct
+ * child at its computed left/top (`childDrawOrigin` in js/html-canvas.ts), so
+ * a `bottom`-anchored layer has no origin to read and lands at 0,0 — the
+ * stamp rendered across the top-left corner instead of above the taskbar.
+ * Resolve `bottom` into an explicit `top` against the viewport, which the
+ * canvas host exactly covers, and redo it on resize.
+ */
+function pinInsideCanvasHost(el: HTMLElement) {
+  if (!document.documentElement.dataset.htmlCanvasHosts) return;
+  const cs = getComputedStyle(el);
+  const left = parseFloat(cs.left) || 0;
+  const bottom = parseFloat(cs.bottom) || 0;
+  const place = () => {
+    el.style.left = `${left}px`;
+    el.style.bottom = "auto";
+    el.style.top = `${Math.max(0, (window.innerHeight || 0) - bottom - el.offsetHeight)}px`;
+  };
+  place();
+  window.addEventListener("resize", place);
 }

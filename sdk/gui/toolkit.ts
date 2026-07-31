@@ -3393,7 +3393,10 @@ const CHUNK_PX = 13; // solid block period: 11px block + 2px gap
 // which inline styles can't reach — so it's a micro-sheet adopted into the
 // widget's containing root on first layout (El.adoptWhenRooted dedups it per
 // root by css text).
-const CHUNKY_CSS = `progress.yore-chunky::-webkit-progress-bar{background:var(--bg-input);}
+// Track fill is scoped to `[value]` so an indeterminate chunky bar (no value
+// attr — post-download "Installing…" phase) keeps the base sheet's marching
+// hatch instead of a flat `--bg-input` track that looks stuck.
+const CHUNKY_CSS = `progress.yore-chunky[value]::-webkit-progress-bar{background:var(--bg-input);}
 progress.yore-chunky::-webkit-progress-value{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);transition:width 0.2s linear;}
 progress.yore-chunky::-moz-progress-bar{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);}`;
 export class Progress extends Widget {

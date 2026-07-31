@@ -1948,8 +1948,13 @@ export interface ViewToggleOption<T> {
  *  became a second consumer (shell-migration epic #420, picker-family
  *  PR-A4) — the former `css/yore-view-toggle.css` is retired in the same
  *  change; this widget reproduces its rules exactly (border/bg on the
- *  frame, transparent per-button border, `border-left` divider between
- *  segments, `:hover`/selected washes). */
+ *  frame, `border: 0` per button, `border-left` divider between segments,
+ *  `:hover`/selected washes).
+ *
+ *  `items("stretch")` is load-bearing: Filer's Toolbar (and the picker's
+ *  topbar) stretch their row to the path-bar height, and the active-segment
+ *  wash + inter-segment divider must fill that frame — `flexRow()`'s default
+ *  `align-items: center` left 18px-tall buttons floating in a 32px frame. */
 export class ViewToggle<T> extends Box {
   constructor(
     options: ReadonlyArray<ViewToggleOption<T>>,
@@ -1957,7 +1962,7 @@ export class ViewToggle<T> extends Box {
     opts: { onChange?: (v: T) => void } = {},
   ) {
     super();
-    this.flexRow().flexNone().border(accent(0.35)).bg(accent(0.06));
+    this.flexRow().items("stretch").flexNone().border(accent(0.35)).bg(accent(0.06));
     options.forEach((opt, i) => {
       const btn = new GhostButton()
         .inlineFlex()
@@ -1966,7 +1971,11 @@ export class ViewToggle<T> extends Box {
         .w(28)
         .p(0)
         .rounded(0)
-        .border("transparent")
+        // Classic `.yore-view-toggle-btn` used `border: 0` (not a transparent
+        // 1px) so the selected wash meets the outer frame edge-to-edge and
+        // the divider is a single shared rule, not an inset box.
+        .noBorder()
+        .lineHeight(1)
         .color(fg())
         .hover((b) => b.bg(accent(0.12)))
         .tooltip(opt.label)

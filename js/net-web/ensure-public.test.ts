@@ -53,7 +53,6 @@ describe("ensurePublicIndex", () => {
     const seeded = await ensurePublicIndex();
     expect(seeded).toBe(true);
     expect(mkdirCalls).toEqual([
-      "/Home",
       "/Home/Library",
       "/Home/Library/Web",
       "/Home/Library/Web/Public",

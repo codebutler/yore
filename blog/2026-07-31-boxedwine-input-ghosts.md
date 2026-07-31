@@ -75,6 +75,11 @@ including the SURFACE_FLUSH that makes the window visible. Don't hold the
 turn. Complete empty READs immediately; wake the message loop some other way
 (or let the host drive caption drag).
 
+Same device, second trap: `set_queue_fd` so wineserver can poll `/dev/pcwm`.
+On a real Unix that wakes `ProcessEvents`. On BoxedWine ST it parks the only
+emulator thread inside the poll SAB round — Wine never reaches CREATE. Empty
+READ turns must complete; the queue-fd path must not exist for this device.
+
 ## Result
 
 One PuTTY window, no white corner stack, Host Name accepts typing, titlebar

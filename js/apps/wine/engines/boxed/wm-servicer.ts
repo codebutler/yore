@@ -1,6 +1,9 @@
 // wm-servicer.ts — main-thread peer for /dev/pcwm SAB rounds (pc-wm.js).
 // DOM-free leaf (SharedArrayBuffer + Atomics only). Decodes guest frames with
 // winepc-abi and fans them out; host→guest replies sit in a queue drained by READ.
+//
+// READ must never hold the SAB turn while empty: WRITE (CREATE/FLUSH) shares
+// the same turn protocol, so a blocking empty-READ starves guest painting.
 
 import { decodePcwmMessage, type DecodedPcwmMessage } from "../../winepc-abi.ts";
 
@@ -69,6 +72,7 @@ export function createWmServicer(
           const maxlen = Math.max(0, Math.min(ctrl[I_A] | 0, capacity));
           const nonblock = (ctrl[I_B] | 0) !== 0;
           if (!outQ.length) {
+            // Always complete the round — never hold TURN_SERVICER or FLUSH stalls.
             reply(nonblock ? -EAGAIN : 0);
             return;
           }

@@ -27,6 +27,7 @@ import {
   type PcwmInputKind,
   PCWM_FMT,
 } from "./winepc-abi.ts";
+import { acceptGuestCreate } from "./rootless-create-filter.ts";
 
 export type WineRootlessMode = "native" | "managed";
 
@@ -137,6 +138,8 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   const native = opts.mode === "native";
   const appId = opts.appId ?? "wine";
   const views = new Map<number, HostView>();
+  /** CREATE seen but not yet painted — avoids white ghost shells for IME/OLE/etc. */
+  const pending = new Map<number, Extract<DecodedPcwmMessage, { type: "CREATE" }>>();
   let primaryAssigned = false;
   let disposed = false;
 
@@ -261,6 +264,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   function wireViewInput(view: HostView): () => void {
     const cv = view.canvas!;
     const hwnd = view.hwnd;
+    /** Win98-ish caption band for host-driven native drag (guest modal move
+     *  loops don't wake reliably on the shared /dev/pcwm SAB). */
+    const NATIVE_CAPTION_H = 28;
 
     const coords = (clientX: number, clientY: number): { x: number; y: number; abs?: boolean } => {
       if (native) {
@@ -290,16 +296,34 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     };
 
     let dragging = false;
+    let captionDrag: { grabX: number; grabY: number; origX: number; origY: number } | null = null;
+
     const windowMouseMove = (e: MouseEvent): void => {
       if (!dragging) return;
       e.preventDefault();
+      if (captionDrag && view.winEl) {
+        const nx = Math.round(captionDrag.origX + (e.clientX - captionDrag.grabX));
+        const ny = Math.round(captionDrag.origY + (e.clientY - captionDrag.grabY));
+        view.lastX = nx;
+        view.lastY = ny;
+        view.winEl.style.left = nx + "px";
+        view.winEl.style.top = ny + "px";
+        opts.onHostToGuest(encodeChrome({ hwnd, action: "move", x: nx, y: ny }));
+        return;
+      }
       mouse("move", e);
     };
     const windowMouseUp = (e: MouseEvent): void => {
       if (!dragging) return;
       dragging = false;
       e.preventDefault();
-      mouse("up", e);
+      if (captionDrag) {
+        captionDrag = null;
+        // Final move already streamed; still deliver up for guest state.
+        mouse("up", e);
+      } else {
+        mouse("up", e);
+      }
       window.removeEventListener("mousemove", windowMouseMove, true);
       window.removeEventListener("mouseup", windowMouseUp, true);
     };
@@ -307,6 +331,34 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     const onMouseDown = (e: MouseEvent): void => {
       e.preventDefault();
       cv.focus();
+      const local = coords(e.clientX, e.clientY);
+      // Native CSD: host owns caption drag so the window moves even when the
+      // guest move-loop can't wake on /dev/pcwm mid-gesture.
+      if (native && e.button === 0 && !view.owned) {
+        const canvasY = native
+          ? (() => {
+              const rect = cv.getBoundingClientRect();
+              return Math.floor(((e.clientY - rect.top) * view.lastH) / Math.max(1, rect.height));
+            })()
+          : local.y;
+        const canvasX = (() => {
+          const rect = cv.getBoundingClientRect();
+          return Math.floor(((e.clientX - rect.left) * view.lastW) / Math.max(1, rect.width));
+        })();
+        // Leave the close/min/max buttons (right ~50px) to the guest.
+        if (canvasY >= 0 && canvasY < NATIVE_CAPTION_H && canvasX < view.lastW - 50) {
+          captionDrag = {
+            grabX: e.clientX,
+            grabY: e.clientY,
+            origX: view.lastX,
+            origY: view.lastY,
+          };
+          dragging = true;
+          window.addEventListener("mousemove", windowMouseMove, true);
+          window.addEventListener("mouseup", windowMouseUp, true);
+          return;
+        }
+      }
       mouse("down", e);
       dragging = true;
       window.addEventListener("mousemove", windowMouseMove, true);
@@ -518,18 +570,15 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     view.ctx.putImageData(view.image, 0, 0, x, y, w, h);
   }
 
-  function onCreate(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): void {
-    if (views.has(msg.hwnd)) return;
-    // Guest emits CREATE for every HWND (IME, app bars, message-only). Keep
-    // product windows: skip WS_CHILD and degenerate 1×1 chrome.
-    const WS_CHILD = 0x40000000;
-    if ((msg.style & WS_CHILD) !== 0) return;
-    if (msg.w <= 1 && msg.h <= 1) return;
+  function materialize(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): HostView | null {
+    if (views.has(msg.hwnd)) return views.get(msg.hwnd) ?? null;
+    if (!acceptGuestCreate(msg)) return null;
+
     const w = msg.w > 0 ? msg.w : DEFAULT_W;
     const h = msg.h > 0 ? msg.h : DEFAULT_H;
-    const owned = msg.parent !== 0 && views.has(msg.parent);
+    const owned = msg.parent !== 0 && (views.has(msg.parent) || pending.has(msg.parent));
     // Don't adopt the boot panel for shell chrome (app bars, placeholders) —
-    // wait for a real client window (SkiFree 800×800, etc.).
+    // wait for a real client window (SkiFree 800×800, PuTTY config, etc.).
     const canBePrimary = !primaryAssigned && !owned && w >= 200 && h >= 200;
     const view: HostView = {
       hwnd: msg.hwnd,
@@ -551,8 +600,19 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       owned,
     };
     views.set(msg.hwnd, view);
+    pending.delete(msg.hwnd);
     if (view.primary) adoptPrimary(view);
     else spawnSecondary(view);
+    return view;
+  }
+
+  function onCreate(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): void {
+    if (views.has(msg.hwnd) || pending.has(msg.hwnd)) return;
+    if (!acceptGuestCreate(msg)) return;
+    // Defer host yore-window until first SURFACE_FLUSH. Wine creates many
+    // top-level helpers at boot; materializing them eagerly painted opaque
+    // white canvases in the top-left with no pixels ever arriving.
+    pending.set(msg.hwnd, msg);
   }
 
   function applyFullscreen(hwnd: number, enter: boolean): void {
@@ -593,11 +653,23 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         onCreate(msg);
         break;
       case "DESTROY": {
+        pending.delete(msg.hwnd);
         const v = views.get(msg.hwnd);
         if (v) destroyView(v);
         break;
       }
       case "POS": {
+        const pend = pending.get(msg.hwnd);
+        if (pend) {
+          pending.set(msg.hwnd, {
+            ...pend,
+            x: msg.x,
+            y: msg.y,
+            w: msg.w > 0 ? msg.w : pend.w,
+            h: msg.h > 0 ? msg.h : pend.h,
+          });
+          break;
+        }
         const v = views.get(msg.hwnd);
         if (!v) break;
         v.lastX = msg.x;
@@ -610,6 +682,11 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         break;
       }
       case "TITLE": {
+        const pend = pending.get(msg.hwnd);
+        if (pend) {
+          pending.set(msg.hwnd, { ...pend, title: msg.title });
+          break;
+        }
         const v = views.get(msg.hwnd);
         if (!v) break;
         v.title = msg.title;
@@ -617,7 +694,11 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         break;
       }
       case "SURFACE_FLUSH": {
-        const v = views.get(msg.hwnd);
+        let v = views.get(msg.hwnd);
+        if (!v) {
+          const pend = pending.get(msg.hwnd);
+          if (pend) v = materialize(pend) ?? undefined;
+        }
         if (v) blitFlush(v, msg);
         break;
       }
@@ -648,6 +729,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   function dispose(): void {
     if (disposed) return;
     disposed = true;
+    pending.clear();
     for (const view of Array.from(views.values())) {
       view.dead = true;
       view.unwire?.();

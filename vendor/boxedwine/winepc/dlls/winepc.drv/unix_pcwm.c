@@ -41,6 +41,11 @@ BOOL winepc_pcwm_ensure(void)
     return TRUE;
 }
 
+int winepc_pcwm_fd(void)
+{
+    return winepc_pcwm_ensure() ? pcwm_fd : -1;
+}
+
 void winepc_pcwm_shutdown(void)
 {
     if (pcwm_fd < 0) return;

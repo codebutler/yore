@@ -58,6 +58,9 @@ static BOOL winepc_surface_flush(struct window_surface *window_surface, const RE
     /* Full-stride slice: host addresses rows with pitch; x/y are surface-local. */
     winepc_send_surface_flush(window_surface->hwnd, dirty->left, dirty->top, width, height, pitch, src,
                               nbytes);
+    /* Opportunistic input drain — we can't set_queue_fd on the SAB /dev/pcwm
+     * (ST deadlock), so paint/caret flushes are what wake host→guest INPUT. */
+    winepc_drain_host_events();
     return TRUE;
 }
 

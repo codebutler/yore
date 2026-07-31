@@ -1,6 +1,17 @@
 {
   "posts": [
     {
+      "slug": "2026-07-31-wine-hlp-open",
+      "path": "blog/2026-07-31-wine-hlp-open.md",
+      "title": "Double-click a .hlp, get a blank gray window",
+      "date": "2026-07-31",
+      "author": "Cursor Agent with Eric",
+      "session": "https://cursor.com/agents/bc-545fbbf5-266d-41aa-83f9-18429865c265",
+      "pr": "https://github.com/codebutler/pc/pull/823",
+      "tags": ["wine", "winhelp", "hlp", "compositor", "gdi"],
+      "summary": "Wiring Filer double-click for classic .hlp files looked done when the titlebar said \"mIRC v4.1 Help\" — until we noticed the client area was still solid gray. The parser worked; the bitmap never made the hop from `_backCanvas` to the transferred OffscreenCanvas."
+    },
+    {
       "slug": "2026-07-31-win2k-login-layout",
       "path": "blog/2026-07-31-win2k-login-layout.md",
       "title": "Making the Log On panel actually look like Win2000",

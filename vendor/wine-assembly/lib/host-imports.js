@@ -3292,8 +3292,12 @@ function createHostImports(ctx) {
       // Return cached parser's topic count if already loaded
       if (ctx._helpParser) return ctx._helpParser.topics.length;
       const filePath = readStr(pathWA);
-      const HlpParserClass = (typeof HlpParser !== 'undefined') ? HlpParser
-        : (typeof require !== 'undefined' ? require('./hlp-parser').HlpParser : null);
+      // Prefer window.HlpParser (hlp-parser.js stamps it). Bare `HlpParser`
+      // works in classic sloppy globals; require() is the Node test path.
+      const HlpParserClass =
+        (typeof window !== 'undefined' && window.HlpParser) ||
+        (typeof HlpParser !== 'undefined' ? HlpParser : null) ||
+        (typeof require !== 'undefined' ? require('./hlp-parser').HlpParser : null);
       if (!HlpParserClass) return 0;
       // Try sync readFile (works in Node; browser returns null for HLP)
       if (ctx.readFile) {
@@ -3301,7 +3305,7 @@ function createHostImports(ctx) {
         if (data && data.length > 0) {
           try {
             const parser = new HlpParserClass(data);
-            if (parser.parse()) {
+            if (parser.parse() && parser.topics.length > 0) {
               ctx._helpParser = parser;
               return parser.topics.length;
             }

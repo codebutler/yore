@@ -224,8 +224,13 @@ export function create() {
         }
         const boot = hlpBootInput(name, fileBytes, stubBytes);
         name = boot.name;
-        bytes = boot.bytes;
-        siblings = boot.siblings;
+        // Copy so `bytes` stays Uint8Array<ArrayBuffer> (fetch buffers may be
+        // ArrayBufferLike under TS 6's generic Uint8Array).
+        bytes = new Uint8Array(boot.bytes);
+        siblings = boot.siblings.map((s) => ({
+          relPath: s.relPath,
+          bytes: new Uint8Array(s.bytes),
+        }));
         launchArgs = boot.args;
         labelName = entryName(entry);
         if (useBoxed) {

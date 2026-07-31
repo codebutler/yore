@@ -10,9 +10,7 @@ const HLPVIEW_URL = new URL("./bin/hlpview.exe", import.meta.url).href;
 let stubCache: Uint8Array | null = null;
 
 /** Load (and session-cache) the hlpview.exe PE bytes. */
-export async function loadHlpViewExe(
-  fetchImpl: typeof fetch = fetch,
-): Promise<Uint8Array> {
+export async function loadHlpViewExe(fetchImpl: typeof fetch = fetch): Promise<Uint8Array> {
   if (stubCache) return stubCache;
   const resp = await fetchImpl(HLPVIEW_URL);
   if (!resp.ok) throw new Error(`hlpview.exe missing (${resp.status})`);

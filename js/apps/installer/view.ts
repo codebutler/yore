@@ -89,6 +89,9 @@ export interface InstallerView {
   beginProgress(totalBytes: number): void;
   /** Advance the bar (block-snapped) + stats for `loaded` of the begin total. */
   progress(loaded: number): void;
+  /** Post-download phase: drop the stuck 100% fill for an indeterminate
+   *  marching hatch while verify/write/mount run (no byte-level progress). */
+  beginInstalling(): void;
   /** Freeze the bar on the error page (indeterminate would keep sweeping). */
   freezeProgress(): void;
   /** Configure the footer buttons; false hides one. */
@@ -347,6 +350,11 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       bar.fraction(frac);
       statsPct.set(`${Math.round(frac * 100)}%`);
       statsBytes.set(`${fmtBytes(loaded)} / ${fmtBytes(progressTotal)}`);
+    },
+    beginInstalling: () => {
+      bar.value(null); // indeterminate marching hatch
+      statsBytes.set("");
+      statsPct.set("");
     },
     freezeProgress: () => {
       // Without a value the bar stays indeterminate (the animation keeps

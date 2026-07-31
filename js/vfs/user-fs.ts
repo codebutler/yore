@@ -386,6 +386,22 @@ export const userFS = {
 
   async init() {
     await openDB();
+    // Drop phantom empty-name children of ROOT left by the pre-fix
+    // write("/") path (basename("/") → "" → new sibling of the root
+    // inode). Safe every boot: only removes name:"" under ROOT_ID, never
+    // the root inode itself (parentId: null).
+    await this.purgePhantomRootChildren();
+  },
+
+  async purgePhantomRootChildren() {
+    return tx("readwrite", async (store, t) => {
+      const kids = await reqAsync<UserRecord[]>(store.index(INDEX_PARENT).getAll(ROOT_ID));
+      for (const c of kids) {
+        if (c.name !== "" || c.id === ROOT_ID) continue;
+        await purgeVersions(t, c.id);
+        await reqAsync(store.delete(c.id));
+      }
+    });
   },
 
   // ── Sub-path API (used by the vfs/index.js dispatcher) ──────────
@@ -397,11 +413,18 @@ export const userFS = {
       const children = await reqAsync<UserRecord[]>(store.index(INDEX_PARENT).getAll(parent.id));
       // Decorate each with its full sub-path. parent's sub-path is
       // known; child paths are parent + '/' + name.
+      //
+      // Skip empty-name children — `name: ""` is reserved for the root
+      // inode (parentId: null). A prior write("/") bug could mint a
+      // phantom child of ROOT with name "" (shows as a blank row in
+      // Filer / nests Home under itself in the places tree).
       const parentPath = await pathOf(store, parent);
-      return children.map((c) => ({
-        ...c,
-        path: parentPath === "/" ? "/" + c.name : parentPath + "/" + c.name,
-      }));
+      return children
+        .filter((c) => c.name !== "")
+        .map((c) => ({
+          ...c,
+          path: parentPath === "/" ? "/" + c.name : parentPath + "/" + c.name,
+        }));
     });
   },
 
@@ -422,9 +445,31 @@ export const userFS = {
   // Write (insert or replace by sub-path). If a record already exists
   // at this sub-path, its id is preserved (this is what makes rename-
   // free saves work). Parent must exist as a folder.
+  //
+  // Sub-path "/" is the mount root inode (ROOT_ID, parentId: null,
+  // name: ""). Updating it must NOT go through the child-by-name path:
+  // basename("/") is "" and findChildByName(ROOT, "") misses the root
+  // itself, so a naive write would mint a phantom empty-named sibling
+  // under ROOT (Filer's blank Home row / Home>Home tree nesting).
   async write(subPath: string, record: object) {
     return tx("readwrite", async (store, t) => {
+      if (!subPath || subPath === "/") {
+        const existing = await reqAsync<UserRecord | undefined>(store.get(ROOT_ID));
+        if (!existing) throw new Error("ENOENT: root");
+        const full = {
+          ...existing,
+          ...record,
+          id: ROOT_ID,
+          parentId: null,
+          name: "",
+          modifiedAt: Date.now(),
+        };
+        if (existing) await maybeCaptureVersion(t, existing, full);
+        await reqAsync(store.put(full));
+        return { ...full, path: "/" };
+      }
       const name = basename(subPath);
+      if (!name) throw new Error("EINVAL: empty path segment: " + subPath);
       const parentPath = dirname(subPath);
       const parent = await resolveSubPath(store, parentPath);
       if (!parent || parent.type !== "folder") {
@@ -450,6 +495,9 @@ export const userFS = {
     if (existing) {
       if (existing.type === "folder") return existing;
       throw new Error("EEXIST: " + subPath + " (not a folder)");
+    }
+    if (!subPath || subPath === "/") {
+      throw new Error("EEXIST: / (root)");
     }
     return this.write(subPath, { type: "folder", ...init });
   },

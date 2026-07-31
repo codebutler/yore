@@ -2679,6 +2679,8 @@
           "title": "chat-bridge",
           "blurb": "minimal Buzz room join/send/recv for the guest proxy.",
           "exports": [
+            "TOPIC_PROXY_ROOM_CHAT",
+            "TOPIC_PROXY_ROOM_PRESENCE",
             "acquireBridge",
             "deliverLocalImToGuest",
             "isLocalProxyGuest",
@@ -2687,7 +2689,8 @@
             "joinBridgeRoom",
             "leaveBridgeRoom",
             "sendBridgeChat",
-            "listBridgeRooms"
+            "listBridgeRooms",
+            "listGuestIdentitiesInRoom"
           ]
         },
         {

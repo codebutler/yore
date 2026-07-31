@@ -3,6 +3,7 @@
 
 import { connSurface } from "../../../vnet/services.ts";
 import type { TcpConn } from "../../../vnet/services.ts";
+import { current as hostIdentity } from "../../../identity.ts";
 import { getRoster } from "../../presence.ts";
 import {
   acquireBridge,
@@ -56,6 +57,19 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   const refreshNicks = () => {
     const me = identity?.signingPubkey;
     nickMap = buildNickMap(getRoster(), me);
+    // Host Buzz user is not on their own roster — inject so guests can IM them.
+    const host = hostIdentity();
+    if (host?.signingPubkey && host.signingPubkey !== me) {
+      const hostNick = sanitizeNick(host.screenName || "host");
+      const key = hostNick.toLowerCase();
+      if (![...nickMap.values()].some((e) => e.pubkey === host.signingPubkey)) {
+        nickMap.set(key, {
+          nick: hostNick,
+          pubkey: host.signingPubkey,
+          screenName: host.screenName || hostNick,
+        });
+      }
+    }
   };
 
   const handlers = {
@@ -64,14 +78,15 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       return identity;
     },
     onIm(fromPubkey: string, screenName: string, text: string, action?: boolean) {
+      if (!registered || !nick) return;
       refreshNicks();
       const entry = [...nickMap.values()].find((e) => e.pubkey === fromPubkey);
       const from = entry?.nick || sanitizeNick(screenName);
-      if (action) {
-        write("PRIVMSG", [nick, `\x01ACTION ${text}\x01`], `${from}!${from}@${SERVER}`);
-      } else {
-        write("PRIVMSG", [nick, text], `${from}!${from}@${SERVER}`);
-      }
+      // Always use trailing-param form so picky clients (Wallops) keep the body.
+      const body = action ? `\x01ACTION ${text}\x01` : text;
+      const line = `:${from}!${from}@${SERVER} PRIVMSG ${nick} :${body}\r\n`;
+      surface.write(new TextEncoder().encode(line));
+      dbg("→ PRIVMSG from", from, "to", nick, body.slice(0, 80));
     },
     onChat(slug: string, fromPubkey: string, screenName: string, text: string, action?: boolean) {
       const chan = channelForSlug(slug);

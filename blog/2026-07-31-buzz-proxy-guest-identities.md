@@ -69,6 +69,28 @@ AIM logins are two faces. The LAN-trust caveat remains (anyone who can hit
 the gateway can mint a Buzz identity) — they’re just no longer wearing
 yours.
 
+## The part where we shipped without driving IRC
+
+Unit tests and typecheck went green. Eric pasted screenshots: guest `mac`
+said `hello` in `#cyberpals` and Buzz attributed it to the host; host IMs
+arrived at Wallops with empty-looking bodies; `mac` never appeared in the
+room member list. The MOTD *did* show a fresh pubkey — so we’d proven
+minting, not the product.
+
+Three real bugs under that:
+
+1. **Shared Trystero room, no self-echo.** Guest chat/presence left on the
+   wire for remotes but never re-entered the host Buzz UI. Fix: bus-ingest
+   into `rooms.ts` plus a join-time scan of live proxy guests.
+2. **`leaveChatRoom` was not refcounted.** The last proxy PART tore down
+   the Trystero room the Buzz window was still using.
+3. **Room `recvChat` was last-writer-wins.** App and proxy stole the
+   handler from each other; lobby `traceRecv` already fanned out — room
+   actions needed the same.
+
+An in-page fake TCP client (`scripts/buzz-irc-e2e.mjs`) now checks guest ≠
+host pubkey, room attribution, member list, and IM body text.
+
 ## Lessons
 
 - Cosmetic nicks aren’t identity. If the wire signature is the host key,
@@ -77,3 +99,5 @@ yours.
   Guests break that assumption; key by pubkey.
 - Shared `recv*` setters need explicit fan-out when two subsystems (UI +
   headless proxy) both need the same action.
+- Green unit tests are not “the IRC client talked to Buzz.” Drive the
+  protocol.

@@ -4,6 +4,7 @@
 
 import { connSurface } from "../../../vnet/services.ts";
 import type { TcpConn } from "../../../vnet/services.ts";
+import { current as hostIdentity } from "../../../identity.ts";
 import { getRoster } from "../../presence.ts";
 import {
   acquireBridge,
@@ -111,7 +112,19 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
   };
 
   const refreshNicks = () => {
-    nickMap = buildNickMap(getRoster(), identity?.signingPubkey);
+    const me = identity?.signingPubkey;
+    nickMap = buildNickMap(getRoster(), me);
+    const host = hostIdentity();
+    if (host?.signingPubkey && host.signingPubkey !== me) {
+      const hostNick = aimNick(host.screenName || "host");
+      if (![...nickMap.values()].some((e) => e.pubkey === host.signingPubkey)) {
+        nickMap.set(hostNick.toLowerCase(), {
+          nick: hostNick,
+          pubkey: host.signingPubkey,
+          screenName: host.screenName || hostNick,
+        });
+      }
+    }
   };
 
   const handlers = {

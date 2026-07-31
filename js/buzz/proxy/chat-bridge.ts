@@ -22,7 +22,7 @@ import {
   findPeerByPubkey,
   getByPubkey,
 } from "../presence.ts";
-import { on as busOn } from "../../bus.ts";
+import { on as busOn, emit as busEmit } from "../../bus.ts";
 import { ensureBuzzService, releaseBuzzService, getLobbyActions, resolvePeer } from "../service.ts";
 import { SELF } from "../../network/index.ts";
 import { current as hostIdentity } from "../../identity.ts";
@@ -30,6 +30,10 @@ import type { PeerTarget } from "../net.ts";
 import type { PresencePayload } from "../protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";
 import { dbg, warn } from "../debug.ts";
+
+/** Bus topics consumed by js/apps/buzz/rooms.ts for local UI ingest. */
+export const TOPIC_PROXY_ROOM_CHAT = "yore.buzz.proxy.room-chat";
+export const TOPIC_PROXY_ROOM_PRESENCE = "yore.buzz.proxy.room-presence";
 
 export type ChatStyle = { action?: boolean };
 
@@ -354,6 +358,8 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
     try {
       await entry.actions.sendPresence({ ...pres, sig: psig });
     } catch {}
+    // Local Buzz UI (same Trystero peer — no self-echo) sees the join via bus.
+    busEmit(TOPIC_PROXY_ROOM_PRESENCE, { slug: s, ...pres });
     await announceGuest(identity);
     refreshHostRoomList();
     return true;
@@ -365,17 +371,41 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
 
 export async function leaveBridgeRoom(slug: string, handlers: BridgeHandlers): Promise<void> {
   const s = slug.replace(/^#/, "").toLowerCase();
+  const id = handlers.identity;
+  id.rooms = id.rooms.filter((r) => r !== s);
+  busEmit(TOPIC_PROXY_ROOM_PRESENCE, {
+    slug: s,
+    pubkey: id.signingPubkey,
+    screenName: id.screenName,
+    ts: Date.now(),
+    leaving: true,
+  });
+  // In-room goodbye while we still hold a join ref.
+  const entry = getJoinedRoom(s);
+  if (entry) {
+    const pres = {
+      pubkey: id.signingPubkey,
+      screenName: id.screenName,
+      ts: Date.now(),
+      leaving: true as const,
+    };
+    try {
+      const psig = await sign(pres, id.signingPrivateKey);
+      await entry.actions.sendPresence({ ...pres, sig: psig });
+    } catch {
+      /* */
+    }
+  }
   const set = roomHandlers.get(s);
   if (set) {
     set.delete(handlers);
     if (set.size === 0) {
       roomHandlers.delete(s);
+      // Refcounted — safe if the Buzz app still holds the room.
       leaveChatRoom(s);
       refreshHostRoomList();
     }
   }
-  const id = handlers.identity;
-  id.rooms = id.rooms.filter((r) => r !== s);
   await announceGuest(id);
 }
 
@@ -400,6 +430,8 @@ export async function sendBridgeChat(
   const sig = await sign(inner, identity.signingPrivateKey);
   try {
     await entry.actions.sendChat({ ...inner, sig });
+    // Local Buzz room UI — wire has no self-echo for our shared peer.
+    busEmit(TOPIC_PROXY_ROOM_CHAT, { slug: s, ...inner });
     return true;
   } catch (e) {
     warn("bridge: sendChat failed", String(e));
@@ -409,6 +441,23 @@ export async function sendBridgeChat(
 
 export function listBridgeRooms(): string[] {
   return listJoinedRooms();
+}
+
+/** Guests currently in a room — used when the Buzz UI opens a room late. */
+export function listGuestIdentitiesInRoom(
+  slug: string,
+): { pubkey: string; screenName: string; ts: number }[] {
+  const s = slug.replace(/^#/, "").toLowerCase();
+  const out: { pubkey: string; screenName: string; ts: number }[] = [];
+  for (const h of proxySessions) {
+    if (!h.identity.rooms.includes(s)) continue;
+    out.push({
+      pubkey: h.identity.signingPubkey,
+      screenName: h.identity.screenName,
+      ts: Date.now(),
+    });
+  }
+  return out;
 }
 
 export { dbg, getByPubkey };

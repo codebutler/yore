@@ -1,4 +1,5 @@
-mIRC 4.1 — Copyright (c) 1995-1996 Khaled Mardam-Bey / mIRC Co. Ltd.
-Distributed as shareware. See the original README.TXT and mirc.hlp for
-license terms. Archived copy used here:
-https://archive.org/details/MIRC41_ZIP
+mIRC 6.35 — Copyright (c) 1995-2008 Khaled Mardam-Bey / mIRC Co. Ltd.
+Distributed as shareware. See the original readme.txt (README-upstream.txt)
+and mirc.chm for license terms. Installer retrieved from OldVersion.com
+(mirc635.exe, MD5 ce01307967773104627ec80e44e60e88); payload extracted via
+7-Zip from the nested NSIS archive.

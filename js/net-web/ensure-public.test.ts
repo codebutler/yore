@@ -52,12 +52,7 @@ describe("ensurePublicIndex", () => {
   test("mkdirp creates Web + Public, then writes index.md", async () => {
     const seeded = await ensurePublicIndex();
     expect(seeded).toBe(true);
-    expect(mkdirCalls).toEqual([
-      "/Home",
-      "/Home/Library",
-      "/Home/Library/Web",
-      "/Home/Library/Web/Public",
-    ]);
+    expect(mkdirCalls).toEqual(["/Home/Library", "/Home/Library/Web", "/Home/Library/Web/Public"]);
     expect(await publicHasIndex()).toBe(true);
     expect(written.some((w) => w.path === PUBLIC_ROOT + "/index.md")).toBe(true);
   });

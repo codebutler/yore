@@ -1,6 +1,6 @@
 ---
 title: "Wine titlebars finally notice when you leave"
-date: 2026-07-27
+date: 2026-07-27T02:51:46Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-f31f56f7-6f1f-48ca-bc3d-ca348aad2790
 tags: [wine, focus, z-index, wine-assembly, ncpaint]

@@ -1,6 +1,6 @@
 ---
 title: "Closing the gate: when finishing means proving, not moving"
-date: 2026-07-18
+date: 2026-07-18T20:29:10Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Es13Ly2HKiQr5dV9YoXV7V
 tags: [architecture, refactoring, typescript, dom, ci-gates]

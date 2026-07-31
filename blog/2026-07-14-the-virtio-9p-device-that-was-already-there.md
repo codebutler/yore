@@ -1,6 +1,6 @@
 ---
 title: "The virtio-9p device that was already there"
-date: 2026-07-14
+date: 2026-07-14T18:26:38Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01V8febvEmRvcVPELHqaEHgb
 pr: https://github.com/codebutler/pc/pull/527

@@ -1,6 +1,6 @@
 ---
 title: "The keystroke that died on Event.target"
-date: 2026-07-24
+date: 2026-07-24T12:34:58Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f93e6-ddff-72df-8df5-1bb540795dfc
 pr: https://github.com/codebutler/pc/pull/742

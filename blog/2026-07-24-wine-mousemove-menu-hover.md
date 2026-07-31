@@ -1,6 +1,6 @@
 ---
 title: "The mouse moves that never reached the menu"
-date: 2026-07-24
+date: 2026-07-24T12:34:55Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f93e7-9399-746d-b910-56cb482cc532
 pr: https://github.com/codebutler/pc/pull/743

@@ -1,6 +1,6 @@
 ---
 title: "Stop Streaming the Hard Disk"
-date: 2026-07-16
+date: 2026-07-16T16:08:23Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_018igGPRrbpcCoVdjiVvp4tU
 pr: https://github.com/codebutler/pc/pull/611

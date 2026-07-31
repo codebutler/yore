@@ -1,6 +1,6 @@
 ---
 title: "Classic Mac files in the VFS, designed by deletion"
-date: 2026-07-17
+date: 2026-07-17T12:28:57Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Tfy38bVhQ22jJSR7vGffib
 tags: [executor, vfs, plugins, macbinary, design]

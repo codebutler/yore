@@ -1,6 +1,6 @@
 ---
 title: "One network to route them all: collapsing three Wisp paths into the stack"
-date: 2026-07-21
+date: 2026-07-21T20:02:21Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01BWwghSyfsKrdKh3G1sc26k
 pr: https://github.com/codebutler/pc/pull/717

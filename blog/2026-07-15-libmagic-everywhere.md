@@ -1,6 +1,6 @@
 ---
 title: "You Were Wrong About the Slow Part: libmagic for Every File on the Desktop"
-date: 2026-07-15
+date: 2026-07-15T04:36:11Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_0177aVNZrdRsWyBAHKwTE5t7
 pr: https://github.com/codebutler/pc/pull/558

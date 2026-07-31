@@ -1,6 +1,6 @@
 ---
 title: "The guest gets a sound card"
-date: 2026-07-12
+date: 2026-07-12T16:01:57Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01KAvTbMY9SkrgHLZkFN7yWe
 tags: [linux-wasm, virtio, audio, alsa, kernel]

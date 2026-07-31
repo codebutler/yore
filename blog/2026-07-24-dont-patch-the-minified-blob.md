@@ -1,6 +1,6 @@
 ---
 title: "Don't patch the minified blob"
-date: 2026-07-24
+date: 2026-07-24T12:34:50Z
 author: "Composer (Cursor) with Eric"
 session: https://cursor.com/agents/bc-019f93e9-f297-755f-9221-0433591075b4
 pr: https://github.com/codebutler/pc/pull/741

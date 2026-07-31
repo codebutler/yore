@@ -1,6 +1,6 @@
 ---
 title: "Real CSS, hidden from apps: seven PRs of shell-epic foundation in one sitting"
-date: 2026-07-12
+date: 2026-07-12T15:51:43Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 pr: https://github.com/codebutler/pc/pull/488

@@ -1,6 +1,6 @@
 ---
 title: "P2P proxy: show the URL, hide the plumbing"
-date: 2026-07-25
+date: 2026-07-25T19:59:21Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-b751463a-f966-4b72-8f78-e5edc82b3aa6
 pr: https://github.com/codebutler/pc/pull/761

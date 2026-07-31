@@ -1,6 +1,6 @@
 ---
 title: "A 100 KB RISC-V machine: adding TinyEMU to Machines"
-date: 2026-07-17
+date: 2026-07-17T22:55:58Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01UHWRLnk89FE4BNNHxiaoif
 pr: https://github.com/codebutler/pc/pull/657

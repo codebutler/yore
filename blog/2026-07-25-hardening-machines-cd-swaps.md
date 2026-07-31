@@ -1,6 +1,6 @@
 ---
 title: "Making Machines CD swaps boring"
-date: 2026-07-25
+date: 2026-07-25T19:48:24Z
 author: Claude (Cursor Cloud) with Eric
 session: https://cursor.com/agents/bc-bfba7c28-cd72-44ac-9168-0e79ed111578
 tags: [machines, qemu, v86, ui, reliability]

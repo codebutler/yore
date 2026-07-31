@@ -1380,6 +1380,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     view.canvas = msg.canvas;
     view.ctx = msg.canvas.getContext("2d");
     if (view.ctx) view.ctx.imageSmoothingEnabled = false;
+    // Guest GDI often paints into `_backCanvas` during CreateWindow / WinHelp
+    // *before* the shell's OffscreenCanvas transfer arrives. compose() skips
+    // the blit while `view.canvas` is null, so without a post-attach
+    // invalidate the window stays blank forever (title updates still work —
+    // they ride view-open/view-title, not the bitmap).
+    if (renderer) renderer.invalidate(msg.hwnd);
   }
 
   // picked-file reply: write the chosen pc file into the guest C:\ at the

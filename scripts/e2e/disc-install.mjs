@@ -9,7 +9,7 @@ const page = await browser.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
-await page.evaluate(() => localStorage.setItem("cb.boot.mobileWarningDismissed", "1"));
+await page.evaluate(() => localStorage.setItem("yore.boot.mobileWarningDismissed", "1"));
 
 // 1. Install via installCore against the same-origin fixture, with a fake UI
 //    (the wizard window is screenshotted separately in step 3).

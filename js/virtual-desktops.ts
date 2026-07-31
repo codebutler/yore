@@ -1,10 +1,10 @@
 // Virtual desktops (workspaces) + the Compiz cube transition.
 //
-// A small fixed set of workspaces; every cb-window belongs to one (tracked in
+// A small fixed set of workspaces; every yore-window belongs to one (tracked in
 // `dataset.workspace`, defaulting to whichever desktop was current when the
 // window first appeared). Switching desktops hides the windows that don't
 // belong to the target and shows those that do — orthogonal to per-window
-// minimize state, so it rides on a dedicated `.cb-ws-hidden` class.
+// minimize state, so it rides on a dedicated `.yore-ws-hidden` class.
 //
 // When permanent nested hosts are up (`hostsEnabled()`), the switch plays as
 // a cube over warm face bitmaps from the desktop host. Otherwise it cuts
@@ -43,7 +43,7 @@ export function isOnCurrentWorkspace(win: WindowEl) {
 
 function applyVisibility() {
   for (const win of listWindows()) {
-    win.classList.toggle("cb-ws-hidden", workspaceOf(win) !== current);
+    win.classList.toggle("yore-ws-hidden", workspaceOf(win) !== current);
   }
 }
 
@@ -54,7 +54,7 @@ export function currentDesktop() {
 // Move a window to another desktop (used by the window context menu / drag).
 export function moveWindowToDesktop(win: WindowEl, index: number) {
   win.dataset.workspace = String(index);
-  if (index !== current) win.classList.add("cb-ws-hidden");
+  if (index !== current) win.classList.add("yore-ws-hidden");
   busEmit(TOPIC_WINDOWS_CHANGED);
 }
 
@@ -135,7 +135,7 @@ export function prevDesktop() {
 // A 2×2 cell grid in its own taskbar group (next to Show Desktop). Clicking a
 // square switches to that desktop; right-click picks one from a menu.
 function buzzEl() {
-  return document.querySelector<HTMLElement>("cb-taskbar .cb-desktop-buzz");
+  return document.querySelector<HTMLElement>("yore-taskbar .yore-desktop-buzz");
 }
 
 function renderBuzz() {
@@ -143,11 +143,11 @@ function renderBuzz() {
   if (!el) return;
   el.textContent = "";
   const grid = document.createElement("span");
-  grid.className = "cb-buzz";
+  grid.className = "yore-buzz";
   for (let i = 0; i < NUM_DESKTOPS; i++) {
     const cell = document.createElement("button");
     cell.type = "button";
-    cell.className = "cb-buzz-cell" + (i === current ? " is-active" : "");
+    cell.className = "yore-buzz-cell" + (i === current ? " is-active" : "");
     cell.title = "";
     cell.setAttribute("aria-label", `Desktop ${i + 1}`);
     // Click a square → spin straight to that desktop (rotating through any in

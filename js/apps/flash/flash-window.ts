@@ -39,7 +39,7 @@ export interface FlashMenuItem {
   current?: boolean;
 }
 
-const RECENT_KEY = "cb.flash.recent";
+const RECENT_KEY = "yore.flash.recent";
 const MAX_RECENT = 8;
 
 // No-DOM app code (tsconfig.nodom.json's webworker lib has no `localStorage`),
@@ -199,7 +199,7 @@ function buildStage(): Stage {
 
   const toolbar = createEl("div");
   toolbar.addClass("fl-toolbar");
-  toolbar.addClass("cb-toolbar");
+  toolbar.addClass("yore-toolbar");
 
   const searchEl = createEl("input");
   searchEl.addClass("fl-search");
@@ -208,7 +208,7 @@ function buildStage(): Stage {
   searchEl.attr("aria-label", "Search Flash games");
 
   const openBtn = createEl("button");
-  openBtn.addClass("cb-toolbar-btn");
+  openBtn.addClass("yore-toolbar-btn");
   openBtn.addClass("fl-open-btn");
   openBtn.attr("type", "button");
   openBtn.attr("data-act", "open");

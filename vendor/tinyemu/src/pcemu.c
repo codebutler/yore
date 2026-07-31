@@ -339,12 +339,12 @@ static VirtMachine *build_machine(int ram_mb, const char *cmdline,
     }
 
     /* Native virtio-9p → pc VFS (#658): a raw-passthrough 9P device (mount
-       tag "pcvfs"). fs_dev = NULL selects the proxy mode added by the
+       tag "yorevfs"). fs_dev = NULL selects the proxy mode added by the
        virtio-9p-proxy patch — T-messages ship to the host, which answers
        from pc's shared 9P/VFS server; no FSDevice, no guest networking
        needed. The guest mounts it with trans=virtio (see guest-init.sh). */
     if (fs_enabled) {
-        p->tab_fs[0].tag = strdup("pcvfs");
+        p->tab_fs[0].tag = strdup("yorevfs");
         p->tab_fs[0].fs_dev = NULL;
         p->fs_count = 1;
     }

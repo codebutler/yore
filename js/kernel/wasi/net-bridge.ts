@@ -1,6 +1,6 @@
 // net-bridge.ts — the servicer-side socket table for the WASI net bridge
 // (#91 network utils: curl / wget / nslookup). A wasm32-wasi net program calls
-// BSD sockets through its cb_net.c shim; those marshal into the futex SOCK_* /
+// BSD sockets through its yore_net.c shim; those marshal into the futex SOCK_* /
 // RESOLVE ops (js/kernel/wasi/futex.ts), and THIS module turns each op into an
 // action on the ONE virtual network — the vnet lwIP stack (js/vnet/), which
 // routes a LAN destination across the bridge to a Machines guest and an off-LAN
@@ -15,7 +15,7 @@
 // real backend (net-backend.ts) delegates to vnet.hostConnect/hostResolve — no
 // socket of its own.
 //
-// Socket fds are chosen C-side in cb_net.c (SOCK_FD_BASE = 500, < FD_SETSIZE, so
+// Socket fds are chosen C-side in yore_net.c (SOCK_FD_BASE = 500, < FD_SETSIZE, so
 // they never collide with the WASI file-fd table); this map just keys by
 // whatever fd the guest passes. The whole table is per-worker (one net program
 // per spawn), torn down with the worker.
@@ -197,10 +197,10 @@ export function createNetBridge(backend: NetBackend): NetBridge {
         return { bytes: new Uint8Array(0), status: s.error ? -NET_ERR.ECONNRESET : 0 };
       }
       const bytes = drain(s, maxlen);
-      // Opt-in: localStorage["cb.netBridge.recvDebug"]="1" — proves what
+      // Opt-in: localStorage["yore.netBridge.recvDebug"]="1" — proves what
       // MacTCP/Flynn actually pulled from the fd (vs what telnetd wrote).
       try {
-        if (globalThis.localStorage?.getItem("cb.netBridge.recvDebug") === "1") {
+        if (globalThis.localStorage?.getItem("yore.netBridge.recvDebug") === "1") {
           const head = Array.from(bytes.subarray(0, 24))
             .map((b) => b.toString(16).padStart(2, "0"))
             .join(" ");

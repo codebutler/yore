@@ -26,7 +26,7 @@ import { parseAlias } from "./parse-alias.ts";
 export { showConsole };
 
 export const SCRIPTS_DIR = "/Home/Library/Buzz/Scripts";
-const DISABLED_KEY = "cb.buzz.disabledScripts";
+const DISABLED_KEY = "yore.buzz.disabledScripts";
 
 // vfs.list()'s entries, narrowed to the fields this module actually reads —
 // vfs/index.js is untyped JS, so this is a local, honest interface for that

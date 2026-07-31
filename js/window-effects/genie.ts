@@ -71,7 +71,7 @@ let _stage: GenieStage | null = null;
 function stage() {
   if (_stage) return _stage;
   const canvas = document.createElement("canvas");
-  canvas.className = "cb-genie-stage";
+  canvas.className = "yore-genie-stage";
   canvas.style.cssText =
     "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:90000;display:none";
   document.body.appendChild(canvas);

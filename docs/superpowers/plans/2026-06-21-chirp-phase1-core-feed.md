@@ -4,9 +4,9 @@
 
 **Goal:** Ship a working P2P microblog — post a signed note, see a live global Firehose, filter to a Following feed, view profiles, follow/unfollow, with durable local storage and one-shot backfill on reconnect.
 
-**Architecture:** A new windowed app `js/apps/chirp/` backed by a hoisted service `js/chirp/` that owns a dedicated Trystero room `cb-feed`. Posts are Ed25519-signed events keyed by pubkey. Live tier: broadcast signed events into `cb-feed` (push, no polling). Durable tier: each peer stores its own events in IndexedDB and serves them on a targeted `feedReq`/`feedResp` for backfill. Mirrors the independent-service pattern of `js/net-web/`, `js/net-fs/`, `js/buzz/` (same Trystero singleton, separate room).
+**Architecture:** A new windowed app `js/apps/chirp/` backed by a hoisted service `js/chirp/` that owns a dedicated Trystero room `yore-feed`. Posts are Ed25519-signed events keyed by pubkey. Live tier: broadcast signed events into `yore-feed` (push, no polling). Durable tier: each peer stores its own events in IndexedDB and serves them on a targeted `feedReq`/`feedResp` for backfill. Mirrors the independent-service pattern of `js/net-web/`, `js/net-fs/`, `js/buzz/` (same Trystero singleton, separate room).
 
-**Tech Stack:** Vanilla ES modules, no build step. Trystero (`room.makeAction`), WebCrypto Ed25519 (via `js/identity.js`), IndexedDB, VFS (`js/vfs/index.js`), shadow-DOM cb-window (`js/app-mount.js`), `cb-tabs`. `bun test` for pure logic; Playwright (headless Chromium `--no-sandbox`) for DOM; PR preview deploy for true multi-peer.
+**Tech Stack:** Vanilla ES modules, no build step. Trystero (`room.makeAction`), WebCrypto Ed25519 (via `js/identity.js`), IndexedDB, VFS (`js/vfs/index.js`), shadow-DOM yore-window (`js/app-mount.js`), `yore-tabs`. `bun test` for pure logic; Playwright (headless Chromium `--no-sandbox`) for DOM; PR preview deploy for true multi-peer.
 
 **Spec:** `docs/superpowers/specs/2026-06-21-chirp-design.md` (this plan covers §2 spine, §3 networking minus media, §4 `post` kind only, §5 storage minus media/blocks, §6 Firehose/Following/Profile tabs only, §11 testing). Replies/likes/reposts/mentions/hashtags (Phase 2) and media/notifications/tray/blocking (Phase 3) are **out of scope here** and get their own plans.
 
@@ -16,11 +16,11 @@
 - **No remote dependencies / no CDN.** Everything third-party is vendored. Do not add a CDN `<script>`/`import()`/font.
 - **No cross-app imports.** `js/apps/chirp/*` must not import from `js/apps/<other>/*`. Shared code lives in `js/chirp/`. Cross-app handoff (open a profile from elsewhere) goes through `loadAppModule`/scheme dispatch, never `import()`.
 - **Shadow-DOM isolation is mandatory.** App styles via `mountWindow({ styles: [importCss(import.meta.url, './style.css')] })`; query body through the content `root`, never `win.querySelector`. Bare selectors in `style.css`; `:host([mobile])` for mobile.
-- **UI primitives only.** SVG `px-*` glyphs (never emoji/text glyphs); `alertDialog`/`confirmDialog`/`promptDialog` (never `window.*`); `tooltip()` (never `title=`); `cb-tabs`, `cb-statusbar`, `cb-toolbar`; theme tokens for color (never hand-rolled palette / dark-mode block); `cursor: var(--cursor-*)` (never bare keywords); `.is-selected` for selection; VT323 inherited (don't re-declare).
+- **UI primitives only.** SVG `px-*` glyphs (never emoji/text glyphs); `alertDialog`/`confirmDialog`/`promptDialog` (never `window.*`); `tooltip()` (never `title=`); `yore-tabs`, `yore-statusbar`, `yore-toolbar`; theme tokens for color (never hand-rolled palette / dark-mode block); `cursor: var(--cursor-*)` (never bare keywords); `.is-selected` for selection; VT323 inherited (don't re-declare).
 - **Factory pattern.** App exports `create()` returning `{ show, hide, isVisible, onQuit }`. No module-level mutable state — closure-local only. Network/timers/subscriptions torn down in `onQuit`.
 - **Network entry.** `await ensureOnline()` then `getTrystero().joinRoom(...)`. Never roll your own probe/retry/TURN. Trystero action names must fit 12 bytes.
 - **Time.** Use `now()` from `js/time.js`, never `Date.now()`, in any logic tests need to control. (IndexedDB internal `ts` capture may use `Date.now()` as net-web does, but event `ts` for posts uses `now()`.)
-- **Naming.** Network-visible identifiers use `cb`, not `codebutler`. Room is `cb-feed`.
+- **Naming.** Network-visible identifiers use `cb`, not `codebutler`. Room is `yore-feed`.
 - **CI gates (all four must pass before PR):** `bun run lint` (oxlint, zero warnings) · `bun run format:check` (oxfmt) · `bun run typecheck` (`bunx tsc -p jsconfig.json`) · `bun test`.
 
 ---
@@ -32,9 +32,9 @@ js/chirp/
   protocol.js        PURE: event kinds, makeEvent/canonicalize/eventId,
                      signEvent/verifyEvent. bun-tested. No DOM/storage at import.
   protocol.test.js   bun test for protocol.js
-  store.js           IndexedDB (DB cb-chirp): own events + bounded seen-cache.
+  store.js           IndexedDB (DB yore-chirp): own events + bounded seen-cache.
   lists.js           follows.json read/write via VFS + isFollowing/toggleFollow.
-  net.js             join cb-feed, broadcast, onEvent, roster (presence),
+  net.js             join yore-feed, broadcast, onEvent, roster (presence),
                      feedReq/feedResp, eventPush. Reuses identity + buzz crypto.
 js/apps/chirp/
   manifest.js        registry manifest (label, kind, category, icon, module).
@@ -42,7 +42,7 @@ js/apps/chirp/
                      composer, feeds, profile; subscribes to net; tears down.
   template.html      window body markup (tabs, composer, feed lists, profile).
   style.css          shadow-scoped styles (bare selectors, :host([mobile])).
-img/icons/pc/
+img/icons/yore/
   chirp.svg          bird glyph (drawn for this app)
 css/icons.css        + .px-chirp class
 js/app-registry.js   + import + registry entry (modify)
@@ -52,7 +52,7 @@ js/app-registry.js   + import + registry entry (modify)
 - `protocol.js` — the wire/identity contract: turn fields into a signed, content-addressed event and verify one. Pure so it is the one bun-tested unit.
 - `store.js` — durability: persist my events; cache events I've seen so feeds survive reload and render offline. Bounded.
 - `lists.js` — who I follow (private, VFS file).
-- `net.js` — everything that touches the `cb-feed` room: live broadcast in/out, presence roster, backfill request/response, targeted push. The only module that imports Trystero.
+- `net.js` — everything that touches the `yore-feed` room: live broadcast in/out, presence roster, backfill request/response, targeted push. The only module that imports Trystero.
 - `index.js` — the app: DOM, tab routing, composer submit, render, and lifecycle. Imports the four service modules; owns no protocol/transport logic itself.
 
 ---
@@ -69,7 +69,7 @@ The one fully bun-testable unit. A Chirp event is a signed, content-addressed en
 - Consumes: `bytesToHex`, `hexToBytes` from `js/identity.js`; WebCrypto `crypto.subtle` (Ed25519).
 - Produces:
   - `EVENT_KINDS = { POST: "post" }`
-  - `ROOM = "cb-feed"`, `APP_ID = "cb-chirp"`, `PROTOCOL_VERSION = 1`
+  - `ROOM = "yore-feed"`, `APP_ID = "yore-chirp"`, `PROTOCOL_VERSION = 1`
   - `canonicalize(event): string` — JSON with sorted keys over the signed fields only (excludes `sig`).
   - `async eventId(event): string` — SHA-256 hex of `canonicalize(event)`.
   - `async makeEvent({ kind, author, ts, ...body }, signingPrivateKey): Promise<event>` — returns `{ v, id, kind, author, ts, sig, ...body }`.
@@ -152,8 +152,8 @@ Expected: FAIL — `Cannot find module './protocol.js'` (or export not found).
 
 import { bytesToHex, hexToBytes } from "../identity.js";
 
-export const ROOM = "cb-feed";
-export const APP_ID = "cb-chirp";
+export const ROOM = "yore-feed";
+export const APP_ID = "yore-chirp";
 export const PROTOCOL_VERSION = 1;
 
 export const EVENT_KINDS = { POST: "post" };
@@ -263,7 +263,7 @@ Persists your own events (served on `feedReq`) and a bounded cache of all events
 
 ```js
 // js/chirp/store.js
-// Chirp's durable storage. Own IndexedDB DB `cb-chirp` with two stores:
+// Chirp's durable storage. Own IndexedDB DB `yore-chirp` with two stores:
 //   `mine` — events YOU authored, keyed by event id. Served on feedReq so
 //            followers can backfill your timeline.
 //   `seen` — a bounded cache of every event you've received (yours +
@@ -272,7 +272,7 @@ Persists your own events (served on `feedReq`) and a bounded cache of all events
 //            SEEN_CAP, evicting the oldest by ts when full.
 // Independent of the net-web DB; nothing shared.
 
-const DB_NAME = "cb-chirp";
+const DB_NAME = "yore-chirp";
 const DB_VERSION = 1;
 const STORES = ["mine", "seen"];
 
@@ -424,7 +424,7 @@ Private, local follow list persisted as a VFS file under `/Home`.
   - `async isFollowing(pubkey): Promise<boolean>`
   - `async follow(pubkey, screenName): Promise<void>` — idempotent add.
   - `async unfollow(pubkey): Promise<void>`
-  - `TOPIC_FOLLOWS_CHANGED = "cb.chirp.follows-changed"` (bus topic emitted on change)
+  - `TOPIC_FOLLOWS_CHANGED = "yore.chirp.follows-changed"` (bus topic emitted on change)
 
 - [ ] **Step 1: Write the implementation**
 
@@ -440,7 +440,7 @@ import { emit as busEmit } from "../bus.js";
 
 export const FOLLOWS_PATH = "/Home/Library/Chirp/follows.json";
 const DIR = "/Home/Library/Chirp";
-export const TOPIC_FOLLOWS_CHANGED = "cb.chirp.follows-changed";
+export const TOPIC_FOLLOWS_CHANGED = "yore.chirp.follows-changed";
 
 async function ensureDir() {
   try {
@@ -537,7 +537,7 @@ git commit -m "feat(chirp): private follow list (VFS-backed)"
 
 ### Task 4: Network service (`js/chirp/net.js`)
 
-Owns the `cb-feed` Trystero room: broadcast events live, receive+verify+cache them, maintain a presence roster, serve/issue backfill, and push targeted events. Only this module imports Trystero. True multi-peer is exercised on the PR preview (Task 8 / final verify); this task verifies single-peer wiring (join, self-broadcast loopback to `onEvent`, roster self-entry) via Playwright.
+Owns the `yore-feed` Trystero room: broadcast events live, receive+verify+cache them, maintain a presence roster, serve/issue backfill, and push targeted events. Only this module imports Trystero. True multi-peer is exercised on the PR preview (Task 8 / final verify); this task verifies single-peer wiring (join, self-broadcast loopback to `onEvent`, roster self-entry) via Playwright.
 
 **Files:**
 - Create: `js/chirp/net.js`
@@ -545,7 +545,7 @@ Owns the `cb-feed` Trystero room: broadcast events live, receive+verify+cache th
 **Interfaces:**
 - Consumes: `ensureOnline`, `getTrystero`, `noteActivity` from `js/network/index.js`; `loadOrCreate`, `current` from `js/identity.js`; `sign`/`verify` are NOT reused (Chirp signs whole events via `protocol.js`); `makeEvent`, `verifyEvent`, `ROOM`, `APP_ID` from `./protocol.js`; `putSeen`, `getMyEventsSince`, `putMyEvent` from `./store.js`.
 - Produces:
-  - `async start({ onEvent, onRoster }): Promise<void>` — ensureOnline, join `cb-feed`, register actions, broadcast presence. `onEvent(event)` fires for every verified inbound event (and self loopback on post). `onRoster(rosterArray)` fires on roster change. Idempotent.
+  - `async start({ onEvent, onRoster }): Promise<void>` — ensureOnline, join `yore-feed`, register actions, broadcast presence. `onEvent(event)` fires for every verified inbound event (and self loopback on post). `onRoster(rosterArray)` fires on roster change. Idempotent.
   - `async stop(): Promise<void>` — leave room, clear timers/handlers.
   - `async post(text): Promise<event>` — build a signed `post` event (author = my pubkey, ts = `now()`), `putMyEvent`, `putSeen`, broadcast it, loopback to `onEvent`, return it.
   - `async backfillFrom(pubkey, sinceTs): Promise<number>` — send `feedReq` to that pubkey's peer, await `feedResp`, verify+`putSeen` each, fire `onEvent`; returns count stored.
@@ -556,7 +556,7 @@ Owns the `cb-feed` Trystero room: broadcast events live, receive+verify+cache th
 
 ```js
 // js/chirp/net.js
-// Chirp's networking. Joins the dedicated `cb-feed` Trystero room and is
+// Chirp's networking. Joins the dedicated `yore-feed` Trystero room and is
 // the only Chirp module that touches Trystero.
 //
 // Live tier: `post()` broadcasts a signed event; peers receive it on the
@@ -757,17 +757,17 @@ Expected: clean. (If tsc flags the unused `sendPush` destructure, keep it — it
 
 ```bash
 git add js/chirp/net.js scripts/chirp/verify-net.mjs
-git commit -m "feat(chirp): cb-feed network service (broadcast, roster, backfill)"
+git commit -m "feat(chirp): yore-feed network service (broadcast, roster, backfill)"
 ```
 
 ---
 
 ### Task 5: App scaffold — icon, manifest, registry, empty window
 
-A launchable Chirp app: a singleton window with `cb-tabs` (Firehose · Following · Profile) and a `cb-statusbar`, no feed logic yet. Deliverable: Chirp appears in the Start menu and opens.
+A launchable Chirp app: a singleton window with `yore-tabs` (Firehose · Following · Profile) and a `yore-statusbar`, no feed logic yet. Deliverable: Chirp appears in the Start menu and opens.
 
 **Files:**
-- Create: `img/icons/pc/chirp.svg`
+- Create: `img/icons/yore/chirp.svg`
 - Modify: `css/icons.css` (add `.px-chirp`)
 - Create: `js/apps/chirp/manifest.js`
 - Create: `js/apps/chirp/template.html`
@@ -781,7 +781,7 @@ A launchable Chirp app: a singleton window with `cb-tabs` (Firehose · Following
 
 - [ ] **Step 1: Draw the icon**
 
-Create `img/icons/pc/chirp.svg` — a simple bird glyph, single-color, 24×24 viewBox, using `currentColor`:
+Create `img/icons/yore/chirp.svg` — a simple bird glyph, single-color, 24×24 viewBox, using `currentColor`:
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
@@ -795,8 +795,8 @@ Add to `css/icons.css` (follow the existing `.px-*` mask pattern in that file �
 
 ```css
 .px-chirp {
-  -webkit-mask-image: url(../img/icons/pc/chirp.svg);
-  mask-image: url(../img/icons/pc/chirp.svg);
+  -webkit-mask-image: url(../img/icons/yore/chirp.svg);
+  mask-image: url(../img/icons/yore/chirp.svg);
 }
 ```
 
@@ -828,11 +828,11 @@ export const manifest = {
 <!-- js/apps/chirp/template.html -->
 <template id="tpl-chirp">
   <div class="chirp-root">
-    <cb-tabs class="chirp-tabs">
-      <cb-tab value="firehose" active>Firehose</cb-tab>
-      <cb-tab value="following">Following</cb-tab>
-      <cb-tab value="profile">Profile</cb-tab>
-    </cb-tabs>
+    <yore-tabs class="chirp-tabs">
+      <yore-tab value="firehose" active>Firehose</yore-tab>
+      <yore-tab value="following">Following</yore-tab>
+      <yore-tab value="profile">Profile</yore-tab>
+    </yore-tabs>
     <div class="chirp-view" data-view="firehose">
       <div class="chirp-composer">
         <textarea class="chirp-compose-text" maxlength="280" placeholder="What's happening?"></textarea>
@@ -845,13 +845,13 @@ export const manifest = {
     </div>
     <div class="chirp-view" data-view="following" hidden>
       <div class="chirp-feed" data-feed="following"></div>
-      <cb-empty data-overlay hidden>No posts from people you follow yet.</cb-empty>
+      <yore-empty data-overlay hidden>No posts from people you follow yet.</yore-empty>
     </div>
     <div class="chirp-view" data-view="profile" hidden>
       <div class="chirp-profile"></div>
       <div class="chirp-feed" data-feed="profile"></div>
     </div>
-    <cb-statusbar class="chirp-status cb-selectable">offline</cb-statusbar>
+    <yore-statusbar class="chirp-status yore-selectable">offline</yore-statusbar>
   </div>
 </template>
 ```
@@ -979,8 +979,8 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("chirp");
 });
-await page.waitForSelector('cb-window[app="chirp"]', { timeout: 5000 });
-await page.locator('cb-window[app="chirp"]').screenshot({ path: "/tmp/chirp-scaffold.png" });
+await page.waitForSelector('yore-window[app="chirp"]', { timeout: 5000 });
+await page.locator('yore-window[app="chirp"]').screenshot({ path: "/tmp/chirp-scaffold.png" });
 console.log("launch verify: PASS");
 await browser.close();
 ```
@@ -1001,7 +1001,7 @@ Expected: clean. (`getSingletonWindow` must exist — confirm with `grep -n "exp
 - [ ] **Step 11: Commit**
 
 ```bash
-git add img/icons/pc/chirp.svg css/icons.css js/apps/chirp/ js/app-registry.js scripts/chirp/verify-launch.mjs
+git add img/icons/yore/chirp.svg css/icons.css js/apps/chirp/ js/app-registry.js scripts/chirp/verify-launch.mjs
 # also stage the regenerated icon manifest from Step 3
 git commit -m "feat(chirp): app scaffold — icon, manifest, registry, tabbed window"
 ```
@@ -1188,7 +1188,7 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("chirp");
 });
-const win = page.locator('cb-window[app="chirp"]');
+const win = page.locator('yore-window[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
 await win.locator(".chirp-compose-text").fill("first chirp!");
 await win.locator(".chirp-post-btn").click();
@@ -1214,7 +1214,7 @@ Append to `verify-firehose.mjs` before `browser.close()` a reload + re-open and 
 ```js
 await page.reload();
 await page.evaluate(async () => (await import("/js/app-registry.js")).openApp("chirp"));
-const win2 = page.locator('cb-window[app="chirp"]');
+const win2 = page.locator('yore-window[app="chirp"]');
 await win2.locator('.chirp-feed[data-feed="firehose"] .chirp-post').first().waitFor({ timeout: 5000 });
 console.log("persistence verify: PASS");
 ```
@@ -1273,7 +1273,7 @@ Add state + helpers in `create()`:
 
   function rebuildFollowing() {
     const feed = root.querySelector('.chirp-feed[data-feed="following"]');
-    const empty = root.querySelector('cb-empty[data-overlay]');
+    const empty = root.querySelector('yore-empty[data-overlay]');
     if (!feed) return;
     feed.textContent = "";
     const seen = [...knownEvents.values()]
@@ -1298,7 +1298,7 @@ and in `onEvent`:
     if (followSet.has(event.author)) {
       const feed = root.querySelector('.chirp-feed[data-feed="following"]');
       if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
-      const empty = root.querySelector('cb-empty[data-overlay]');
+      const empty = root.querySelector('yore-empty[data-overlay]');
       if (empty) empty.hidden = true;
     }
     if (profilePubkey === event.author) {
@@ -1315,7 +1315,7 @@ and in `onEvent`:
   async function openProfile(pubkey, screenName) {
     profilePubkey = pubkey;
     // switch the tab UI to profile
-    root.querySelector('cb-tabs.chirp-tabs').value = "profile";
+    root.querySelector('yore-tabs.chirp-tabs').value = "profile";
     for (const v of root.querySelectorAll(".chirp-view")) {
       v.hidden = v.getAttribute("data-view") !== "profile";
     }
@@ -1414,7 +1414,7 @@ const page = await browser.newPage();
 page.on("console", (m) => console.log("[page]", m.text()));
 await page.goto(`http://localhost:${PORT}/?user=Me&mocknet=1`);
 await page.evaluate(async () => (await import("/js/app-registry.js")).openApp("chirp"));
-const win = page.locator('cb-window[app="chirp"]');
+const win = page.locator('yore-window[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
 
 // Inject a foreign post directly via onEvent path: post one ourselves and
@@ -1427,7 +1427,7 @@ await page.evaluate(async () => {
 });
 // reopen to hydrate + apply follows
 await page.evaluate(async () => (await import("/js/app-registry.js")).openApp("chirp"));
-await win.locator('cb-tab[value="following"]').click();
+await win.locator('yore-tab[value="following"]').click();
 await win.locator('.chirp-feed[data-feed="following"] .chirp-post-text').first().waitFor({ timeout: 5000 });
 const t = await win.locator('.chirp-feed[data-feed="following"] .chirp-post-text').first().textContent();
 if (t.trim() !== "from followed") throw new Error("following filter wrong: " + t);
@@ -1447,7 +1447,7 @@ Expected: `following verify: PASS`.
 - [ ] **Step 6: Typecheck + lint + format**
 
 Run: `bunx tsc -p jsconfig.json && bun run lint && bun run format:check`
-Expected: clean. Confirm `cb-tabs` exposes a settable `.value` and emits `tab-change` (`grep -n "tab-change\|set value" js/components/cb-tabs.js`); adapt if the property/event names differ.
+Expected: clean. Confirm `yore-tabs` exposes a settable `.value` and emits `tab-change` (`grep -n "tab-change\|set value" js/components/yore-tabs.js`); adapt if the property/event names differ.
 
 - [ ] **Step 7: Commit**
 
@@ -1622,6 +1622,6 @@ Once the preview link is live, open it in two browser profiles and run the multi
 
 **Deferred to later plans (intentional, not gaps):** replies/threads, likes, reposts/quote, @-mentions, hashtags (Phase 2); images/media transfer, Notifications tab, tray icon, blocking (Phase 3). The Phase-1 `net.js` already stubs `push`/`eventPush` so Phase 2 wires onto it without a rewrite.
 
-**Placeholder scan:** No TBD/TODO. Several steps end with "confirm the real signature with grep and adapt" — these are deliberate guards against the few signatures not read verbatim (VFS `write`, identity field name, `cb-tabs` value/event, time helper, scheme dispatch), each with the exact grep to run and the specific adaptation point. They are verification steps, not placeholders.
+**Placeholder scan:** No TBD/TODO. Several steps end with "confirm the real signature with grep and adapt" — these are deliberate guards against the few signatures not read verbatim (VFS `write`, identity field name, `yore-tabs` value/event, time helper, scheme dispatch), each with the exact grep to run and the specific adaptation point. They are verification steps, not placeholders.
 
 **Type consistency:** `knownEvents` (Map) is introduced in Task 7 replacing Task 6's `known` (Set) — Task 7 Step 1 explicitly states the replacement and updates `onEvent`. `renderPost`, `nameForAuthor`, `prependToFeed`, `updateStatus`, `startNetwork`, `cleanups`, `backfilled` names are consistent across Tasks 6–8. Service signatures (`makeEvent`, `verifyEvent`, `putSeen`, `getMyEventsSince`, `getSeen`, `follow`, `getFollows`, `start`, `post`, `backfillFrom`) match between their defining task and every consumer.

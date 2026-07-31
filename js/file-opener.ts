@@ -1,6 +1,6 @@
 // File opener — the single entry point for "the user wants to open this
-// VFS entry". Replaces the ad-hoc cb-open-doc / cb-open-page /
-// cb-open-music / cb-open-folder event dance.
+// VFS entry". Replaces the ad-hoc yore-open-doc / yore-open-page /
+// yore-open-music / yore-open-folder event dance.
 //
 // Model: classic Mac creator/type. Each VFS entry carries a `type`
 // (already canonical — 'music', 'page', 'webpage', 'folder', 'shortcut',

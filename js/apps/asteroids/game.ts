@@ -751,7 +751,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
   }
 
   function drawHud(ctx: OffscreenCanvasRenderingContext2D, fg: string, dim: string) {
-    // Score / lives glyphs / level / hint strip live in cb-statusbar in
+    // Score / lives glyphs / level / hint strip live in yore-statusbar in
     // app mode. Asteroids is app-only, so this function is a no-op now —
     // kept as a stub in case a wallpaper twin lands later.
     if (!host.isWindowed) {
@@ -796,7 +796,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
 
   // ── Input ───────────────────────────────────────────────────────────
   // The keyboard broker (host.registerKeyHandler) is keydown-only and
-  // already focus-gated by cb-window — it pops our handler off the stack
+  // already focus-gated by yore-window — it pops our handler off the stack
   // when another window takes focus, so unfocused keypresses don't add
   // to `keys`. For releases (and panic-clear on blur), we attach our own
   // window-level keyup + blur listeners with host.onQuit cleanup.

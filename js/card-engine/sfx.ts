@@ -10,14 +10,14 @@
 //   invalid — short downward chirp
 //   win     — small ascending arpeggio
 //
-// Master mute lives in localStorage as cb-cards-muted. App's "mute"
+// Master mute lives in localStorage as yore-cards-muted. App's "mute"
 // toggle just calls setMuted(); state survives reloads.
 
 import { storage } from "../app-state.ts";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
-let muted = storage.getBool("cb-cards-muted", false);
+let muted = storage.getBool("yore-cards-muted", false);
 
 function ensureCtx() {
   if (ctx) return ctx;
@@ -37,7 +37,7 @@ export function isMuted() {
 }
 export function setMuted(m: boolean) {
   muted = !!m;
-  storage.setBool("cb-cards-muted", muted);
+  storage.setBool("yore-cards-muted", muted);
   if (master) master.gain.value = muted ? 0 : 0.5;
 }
 

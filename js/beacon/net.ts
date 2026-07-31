@@ -1,5 +1,5 @@
 // js/beacon/net.js
-// Beacon's networking. Joins the dedicated `cb-beacon` Trystero room and
+// Beacon's networking. Joins the dedicated `yore-beacon` Trystero room and
 // is the only Beacon module that touches Trystero.
 //
 // Live tier: `post()` broadcasts a signed event on the `evt` action; online

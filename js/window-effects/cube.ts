@@ -3,7 +3,7 @@
 // Two desktop faces (the one you're leaving + the one you're entering) are
 // textured onto adjacent faces of a cube and spun 90° about the vertical
 // axis, against a dark void. The face textures come from js/virtual-desktops.js
-// (wallpaper canvas composited under a drawElementImage capture of cb-desktop),
+// (wallpaper canvas composited under a drawElementImage capture of yore-desktop),
 // so this module only does the WebGL projection + animation.
 //
 // Geometry: a face is a quad in cube-local space (x∈[-W/2,W/2], y∈[-H/2,H/2],
@@ -65,7 +65,7 @@ let _stage: CubeStage | null = null;
 function stage(): CubeStage {
   if (_stage) return _stage;
   const canvas = document.createElement("canvas");
-  canvas.className = "cb-cube-stage";
+  canvas.className = "yore-cube-stage";
   canvas.style.cssText =
     "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:95000;display:none";
   document.body.appendChild(canvas);

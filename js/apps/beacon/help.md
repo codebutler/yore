@@ -1,5 +1,7 @@
 # Beacon
 
+P2P feeds over **YoreNews**.
+
 A peer-to-peer feed reader with an old-school RSS feel — but feeds are
 people, not web addresses. A feed is a peer's key; subscribing means
 following that person.

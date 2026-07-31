@@ -141,7 +141,7 @@ jobs:
               os.makedirs(os.path.dirname(dst), exist_ok=True)
               shutil.copy2(rel, dst)
           def whiteout(rel):
-              dst = os.path.join(overlay, rel + ".cb-whiteout")
+              dst = os.path.join(overlay, rel + ".yore-whiteout")
               os.makedirs(os.path.dirname(dst), exist_ok=True)
               open(dst, "w").close()
           while i < len(data):

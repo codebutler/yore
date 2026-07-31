@@ -1,6 +1,6 @@
 // notify.js — minimal transient desktop notifications (toasts). pc had no
 // notification surface; this is the small shared helper. Used by Linux's
-// /Ctl/notify bridge (`echo hi > /mnt/pc/Ctl/notify`) and available to any app.
+// /Ctl/notify bridge (`echo hi > /mnt/yore/Ctl/notify`) and available to any app.
 //
 // notify(text, { title?, timeout?, actions? }) → a themed toast appears
 // bottom-right (above the taskbar), then fades after `timeout` ms (default
@@ -22,7 +22,7 @@ let container: HTMLDivElement | null = null;
 function ensureContainer() {
   if (container && container.isConnected) return container;
   container = document.createElement("div");
-  container.className = "cb-notify-stack";
+  container.className = "yore-notify-stack";
   container.style.cssText =
     "position:fixed;right:12px;bottom:44px;z-index:9000;display:flex;" +
     "flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none;";
@@ -35,7 +35,7 @@ function ensureContainer() {
 function buildToast(opts: { title?: string } = {}) {
   const host = ensureContainer();
   const el = document.createElement("div");
-  el.className = "cb-notify";
+  el.className = "yore-notify";
   el.style.cssText =
     "min-width:180px;max-width:320px;padding:8px 12px;" +
     "background:var(--bg-window);color:rgb(var(--c-fg));" +

@@ -1,11 +1,11 @@
 // Tetris windowed entry. Fixed-aspect 10x20 playfield + side panel with
 // next/hold previews. No wallpaper twin — the fixed playfield doesn't
 // translate to a fullscreen-with-window-obstacles mode the way
-// Snake/Arkanoid/Mines do. SCORE/LINES/LEVEL live in cb-statusbar;
+// Snake/Arkanoid/Mines do. SCORE/LINES/LEVEL live in yore-statusbar;
 // piece previews stay on the canvas side panel.
 //
 // DOM-free (#627 Phase 3 §2): checked with the no-DOM lib by
-// tsconfig.nodom.json. Not a toolkit app — it drives cb-window/toy-shell
+// tsconfig.nodom.json. Not a toolkit app — it drives yore-window/toy-shell
 // directly, same shape as the other toy games (see js/lib/toy-shell-types.ts
 // for the shared host contract). Every window handle this file touches is
 // opaque (`unknown`) — it never unwraps one itself.
@@ -120,16 +120,16 @@ export function create() {
     const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
     const restartBtn = createEl("button");
-    restartBtn.addClass("cb-toolbar-btn");
+    restartBtn.addClass("yore-toolbar-btn");
     restartBtn.text("New Game");
     restartBtn.attr("title", "Restart (R)");
     pauseBtn = createEl("button");
-    pauseBtn.addClass("cb-toolbar-btn");
+    pauseBtn.addClass("yore-toolbar-btn");
     pauseBtn.text("Pause");
     pauseBtn.attr("title", "Pause (P)");
     musicBtn = createEl("button");
-    musicBtn.addClass("cb-toolbar-btn");
-    musicBtn.addClass("cb-toolbar-btn--icon");
+    musicBtn.addClass("yore-toolbar-btn");
+    musicBtn.addClass("yore-toolbar-btn--icon");
     musicBtn.attr("title", "Music (M)");
     const musicIcon = createEl("span");
     musicIcon.addClass("px-icon");

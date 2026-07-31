@@ -12,7 +12,7 @@ const enc = new TextEncoder();
 
 export function blossomServers(): string[] {
   try {
-    const raw = localStorage.getItem("cb.nostr.blossomServers");
+    const raw = localStorage.getItem("yore.nostr.blossomServers");
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) return parsed;
@@ -24,7 +24,7 @@ export function blossomServers(): string[] {
 }
 
 export function setBlossomServers(urls: string[]): void {
-  localStorage.setItem("cb.nostr.blossomServers", JSON.stringify(urls));
+  localStorage.setItem("yore.nostr.blossomServers", JSON.stringify(urls));
 }
 
 async function sha256Hex(buf: ArrayBuffer): Promise<string> {

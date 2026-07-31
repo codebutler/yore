@@ -124,7 +124,9 @@ export async function openClipartPicker() {
     tile.addEventListener("click", () => selectTile(item.id));
     tile.addEventListener("dblclick", () => {
       selectTile(item.id);
-      (document.querySelector(".cb-dialog .cb-dialog-btn.primary") as HTMLElement | null)?.click();
+      (
+        document.querySelector(".yore-dialog .yore-dialog-btn.primary") as HTMLElement | null
+      )?.click();
     });
     return tile;
   }

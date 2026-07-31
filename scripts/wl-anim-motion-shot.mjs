@@ -34,7 +34,7 @@ for (let i = 0; i < 4; i++) {
   await page.waitForTimeout(700);
   await sh("true", 150);
 }
-const win = () => page.locator('.tk-window[app="linux"]').last();
+const win = () => page.locator('.yore-window[app="linux"]').last();
 await win().screenshot({ path: `${OUT}-a.png` });
 console.log("shot A:", `${OUT}-a.png`);
 await page.waitForTimeout(1400); // idle — animation advances on self-wake alone

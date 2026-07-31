@@ -1,9 +1,9 @@
 // Text — a minimal plaintext file editor. One window per open file, keyed by
 // VFS inode id (survives renames via followById). The body is the toolkit's
 // CodeEditor (CodeMirror, language:null = plain) split against a live
-// markdown/html preview, with a cb-statusbar (line/col + word/char counts, a
+// markdown/html preview, with a yore-statusbar (line/col + word/char counts, a
 // preview-toggle eye, and the collab share-status chip) — all in view.ts. This
-// file is the DOM-free lifecycle (the no-DOM gate): every cb-window handle it
+// file is the DOM-free lifecycle (the no-DOM gate): every yore-window handle it
 // touches is typed only as the local `WinHandle` structural interface (never
 // a real DOM element type), the same posture as stickies' index.ts. Pure
 // logic lives in text-model.ts; the
@@ -35,8 +35,8 @@ import {
 } from "../../tts/index.ts";
 import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
 import { splitSpeechChunks } from "../../tts/chunk.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.ts";
-import { buildJoinUrl } from "../../collab/invite.ts";
+import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
+import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import { bindPageHide } from "./text-window.ts";
 import {
@@ -49,7 +49,7 @@ import {
   statusCounts,
 } from "./text-model.ts";
 
-// Opaque cb-window handle this DOM-free file touches (checked under
+// Opaque yore-window handle this DOM-free file touches (checked under
 // tsconfig.nodom.json — no real DOM type is available here). Mirrors
 // gui-app.ts's CbWindow plus the document-window fields app-mount.js
 // stamps on it (`_instance`, `_history`, `_revert` — see
@@ -167,7 +167,7 @@ export function create() {
         },
         { type: "separator" },
         {
-          label: entry && isSharing(entry) ? "Stop Collab" : "Collab…",
+          label: entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
         },
       ];
@@ -496,7 +496,7 @@ export function create() {
     return share.isSharing(entry);
   }
 
-  // Status payload forwarded from js/collab/y-session.ts's onStatusChange via
+  // Status payload forwarded from js/yorelink/y-session.ts's onStatusChange via
   // text/share.ts's ShareHooks.onStatus (declared `unknown` there, since
   // share.ts is a generic transport surface) — the real shape is known at
   // this one point of use, so it's cast in at the call sites below rather
@@ -649,7 +649,7 @@ export function create() {
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
     if (!u) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);

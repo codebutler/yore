@@ -1,6 +1,6 @@
 // scripts/wl-eyes-drive.mjs — boot the Linux app, run waylandproxyd + wl-eyes in
 // the guest, and capture the [virtio-wl] / [wayland] / [greenfield] console logs
-// + a screenshot of the resulting cb-window. Phase 2 / 2c instrumentation.
+// + a screenshot of the resulting yore-window. Phase 2 / 2c instrumentation.
 //
 // Usage: node scripts/wl-eyes-drive.mjs [port] [outPng]
 import { chromium } from "playwright";
@@ -87,7 +87,7 @@ for (let k = 0; k < 8; k++) {
 let canvasInfo = null;
 for (let i = 0; i < 10; i++) {
   canvasInfo = await page.evaluate(() => {
-    const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
+    const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
     for (const w of wins) {
       const root = w.$root || w.shadowRoot;
       const canvas = root && root.querySelector("canvas");
@@ -115,7 +115,7 @@ console.log("CANVAS-POLLED>", JSON.stringify(canvasInfo));
 
 // Sample the wayland window's canvas to see if real pixels landed.
 const _unusedCanvasInfo = await page.evaluate(() => {
-  const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
+  const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
   for (const w of wins) {
     const root = w.$root || w.shadowRoot;
     const canvas = root && root.querySelector("canvas");
@@ -139,16 +139,16 @@ const _unusedCanvasInfo = await page.evaluate(() => {
 console.log("CANVAS>", JSON.stringify(canvasInfo));
 
 const winCount = await page.evaluate(
-  () => document.querySelectorAll('.tk-window[app="linux"]').length,
+  () => document.querySelectorAll('.yore-window[app="linux"]').length,
 );
-console.log(".tk-window[app=linux] count:", winCount);
+console.log(".yore-window[app=linux] count:", winCount);
 
 await page.screenshot({ path: OUT, fullPage: false });
 console.log("screenshot:", OUT);
 
 // Also try to screenshot the wayland surface window canvas specifically.
 try {
-  const wlWin = page.locator('.tk-window[app="linux"]').last();
+  const wlWin = page.locator('.yore-window[app="linux"]').last();
   await wlWin.screenshot({ path: OUT.replace(/\.png$/, "-win.png") });
   console.log("window screenshot:", OUT.replace(/\.png$/, "-win.png"));
 } catch (e) {

@@ -3,13 +3,13 @@
 // across every app. Each accessor takes a defaultValue, returns the
 // correct type, and silently no-ops on quota / private-mode failures.
 //
-//   storage.getBool('cb-muted');                 // false if absent
-//   storage.getNumber('cb-volume', 0.8);         // 0.8 if absent
-//   storage.getJson('cb-hybrid-channels:f', []); // [] if absent
-//   storage.setBool('cb-muted', true);
+//   storage.getBool('yore-muted');                 // false if absent
+//   storage.getNumber('yore-volume', 0.8);         // 0.8 if absent
+//   storage.getJson('yore-hybrid-channels:f', []); // [] if absent
+//   storage.setBool('yore-muted', true);
 //
-// We don't auto-namespace (cb-foo-bar etc.) — the codebase already uses
-// flat cb-* keys consistently and changing them would invalidate the
+// We don't auto-namespace (yore-foo-bar etc.) — the codebase already uses
+// flat yore-* keys consistently and changing them would invalidate the
 // user's saved state for no clear win.
 
 import { PetRecord } from "./apps/egg/graveyard";

@@ -82,17 +82,17 @@ interface VnetWanStatus {
   tcpFlows: number;
   udpFlows: number;
 }
-/** One cb6 port binding from getStatus().cb6 (thunk omitted). */
-interface VnetCb6Binding {
+/** One yore6 port binding from getStatus().yore6 (thunk omitted). */
+interface VnetYore6Binding {
   appId: string;
   identity: string;
   port: number;
   protocol: string;
   dnsZone?: string;
 }
-interface VnetCb6Status {
+interface VnetYore6Status {
   enabled: boolean;
-  bindings: VnetCb6Binding[];
+  bindings: VnetYore6Binding[];
   activeConnections: number;
 }
 interface VnetStatus {
@@ -109,8 +109,8 @@ interface VnetStatus {
   services: VnetService[];
   wan?: VnetWanStatus | null;
   wanError?: string | null;
-  /** Manifest-driven P2P proxy (cb6 sink). */
-  cb6?: VnetCb6Status | null;
+  /** Manifest-driven P2P proxy (yore6 sink). */
+  yore6?: VnetYore6Status | null;
 }
 const readStatus = (): VnetStatus => getStatus() as VnetStatus;
 
@@ -503,7 +503,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .gap(2)
     .minH(16);
 
-  // P2P proxy (cb6): show this node's guest URL — not internal binding
+  // P2P proxy (yore6): show this node's guest URL — not internal binding
   // jargon (ports / identity codes). Guests curl name-<fullkey>.zone.
   const nodeUrl = signal("");
   const nodeUrlHint = signal("Loading…");
@@ -524,9 +524,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   async function refreshNodeUrl(): Promise<void> {
     const zones = listProxyDnsZones();
     const zone =
-      zones.find((z) => z === "surf.internal") ||
+      zones.find((z) => z === "yore.internal") ||
       zones[0] ||
-      (vstatus.get().cb6?.bindings ?? []).find((b) => b.dnsZone)?.dnsZone ||
+      (vstatus.get().yore6?.bindings ?? []).find((b) => b.dnsZone)?.dnsZone ||
       null;
     if (!zone) {
       nodeUrl.set("");

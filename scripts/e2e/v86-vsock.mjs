@@ -112,12 +112,12 @@ await page.evaluate(async (imageUrl) => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 }, localImage);
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E Vsock").first().click();
 await manager.getByText("Start", { exact: true }).click();
-await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
+await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
+  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
     w.$root?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
@@ -201,7 +201,7 @@ for (let attempt = 0; attempt < 4 && clip !== CLIP_TOKEN; attempt++) {
     await page.waitForTimeout(1500);
   }
 }
-const canvas = page.locator('.tk-window[app="machines"] canvas').last();
+const canvas = page.locator('.yore-window[app="machines"] canvas').last();
 if (clip !== CLIP_TOKEN) {
   await canvas.screenshot({ path: `${SHOT_DIR}/v86-vsock-clip-fail.png` });
   fail(`clipboard is ${JSON.stringify(clip)}, wanted ${CLIP_TOKEN} (see v86-vsock-clip-fail.png)`);
@@ -213,7 +213,7 @@ let calcOpen = false;
 const calcDeadline = Date.now() + 30_000;
 while (Date.now() < calcDeadline) {
   calcOpen = await page.evaluate(
-    () => !!document.querySelector('.tk-window[app="calc"]'),
+    () => !!document.querySelector('.yore-window[app="calc"]'),
   );
   if (calcOpen) break;
   await page.waitForTimeout(1500);

@@ -38,7 +38,7 @@ import type { PlaybackBackend } from "./backend-types.ts";
 // 67×13 grid; locking the on-screen <pre> to those dimensions keeps content
 // perfectly centered across frames whose lines vary in width.
 const FRAME_COLS = 67;
-const PROGRESS_MODE_KEY = "cb-flick-progress-mode"; // 'time' | 'frames'
+const PROGRESS_MODE_KEY = "yore-flick-progress-mode"; // 'time' | 'frames'
 
 const DEFAULT_TITLE = "Star Wars";
 const DEFAULT_FILE = "movies/starwars";

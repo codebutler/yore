@@ -17,9 +17,9 @@ import type {
 } from "./protocol.ts";
 import { log, dbg, warn, payloadSize } from "./debug.ts";
 
-const LOBBY_ID = "cb-buzz-lobby";
-const ROOM_PREFIX = "cb-buzz-room-";
-const APP_ID = "cb-buzz";
+const LOBBY_ID = "yore-buzz-lobby";
+const ROOM_PREFIX = "yore-buzz-room-";
+const APP_ID = "yore-buzz";
 
 // Loose structural shape of the Trystero room + its `makeAction` action
 // pairs — this module (and its callers in presence.ts / the buzz app)

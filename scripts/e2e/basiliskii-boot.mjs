@@ -58,10 +58,10 @@ await page.evaluate(async () => {
 
 const nukeTips = () =>
   page.evaluate(() => {
-    for (const w of document.querySelectorAll('.tk-window[app="tips"], .tk-window[app="stickies"]'))
+    for (const w of document.querySelectorAll('.yore-window[app="tips"], .yore-window[app="stickies"]'))
       w.remove();
   });
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 async function clickInManager(text, exact) {
   for (let i = 0; i < 10; i++) {
     await nukeTips();
@@ -86,7 +86,7 @@ let lastInfo = [];
 for (let i = 0; i < 120; i++) {
   await page.waitForTimeout(2000);
   lastInfo = await page.evaluate(() => {
-    const wins = [...document.querySelectorAll('.tk-window[app="machines"]')];
+    const wins = [...document.querySelectorAll('.yore-window[app="machines"]')];
     return wins.map((w) => {
       const root = w.$root || w.shadowRoot;
       const cv = root?.querySelector?.("canvas");
@@ -131,7 +131,7 @@ for (let i = 0; i < 120; i++) {
   }
 }
 
-const vmWin = page.locator('.tk-window[app="machines"]').filter({ hasNotText: "Machines" }).last();
+const vmWin = page.locator('.yore-window[app="machines"]').filter({ hasNotText: "Machines" }).last();
 try {
   await vmWin.screenshot({ path: OUT });
 } catch {

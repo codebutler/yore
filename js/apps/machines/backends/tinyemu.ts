@@ -250,10 +250,10 @@ export const tinyemuBackend: Backend = {
           activity.pulse(m.kind, m.id);
           break;
         case "9p-request":
-          // A raw 9P T-message from the guest's pcvfs mount (#658) — feed it
+          // A raw 9P T-message from the guest's yorevfs mount (#658) — feed it
           // to the shared server; the bridge posts the R-message back. Pulse
-          // the pcvfs LED (independent of rootfs via device id).
-          activity.pulse("hdd", "pcvfs");
+          // the yorevfs LED (independent of rootfs via device id).
+          activity.pulse("hdd", "yorevfs");
           ninepBridge?.handleRequest(m.id, m.bytes);
           break;
         case "save-disk-result": {
@@ -331,11 +331,11 @@ export const tinyemuBackend: Backend = {
     let destroyed = false;
     return {
       // The rootfs is a virtio-block device (/dev/vda); a virtio NIC when the
-      // profile enables networking; the pcvfs virtio-9p share when enabled.
+      // profile enables networking; the yorevfs virtio-9p share when enabled.
       devices: [
         { kind: "hdd" as const, id: "root", label: "rootfs (virtio-block)" },
         ...(config.pcVfs9p
-          ? [{ kind: "hdd" as const, id: "pcvfs", label: "pc files (virtio-9p)" }]
+          ? [{ kind: "hdd" as const, id: "yorevfs", label: "Yore files (virtio-9p)" }]
           : []),
         ...(config.net ? [{ kind: "network" as const }] : []),
       ],

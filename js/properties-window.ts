@@ -1,4 +1,4 @@
-// Properties window — small cb-window showing a label/value table of an
+// Properties window — small yore-window showing a label/value table of an
 // entry's metadata. Replaces the old browser alert.
 //
 // Self-updating via followById: the window remembers the entry's
@@ -7,7 +7,7 @@
 // deleted the window closes itself.
 //
 // Body is built from sdk/gui toolkit widgets (shell-migration epic #420,
-// picker-family PR-A5) — css/cb-properties.css is retired; every rule that
+// picker-family PR-A5) — css/yore-properties.css is retired; every rule that
 // survives lives as a fluent style call below. This module sits in
 // desktop/index.js's static boot graph (desktop → icon-menu.js →
 // properties-window.js, all pre-swControlled), so — exactly like
@@ -146,14 +146,14 @@ function formatValue(v: unknown) {
 // Appends one label/value pair as two grid items (`list` is a
 // `gridCols("max-content 1fr")` Box — no row wrapper needed since the grid
 // itself places children two-per-row in document order, the toolkit
-// equivalent of the classic `.cb-props-row { display: contents }`).
+// equivalent of the classic `.yore-props-row { display: contents }`).
 function addRow(tk: Toolkit, list: InstanceType<Toolkit["Box"]>, label: string, value: string) {
   list.child(new tk.Label().align("right").color(tk.fg(0.55)).text(label));
   list.child(new tk.Label().wordBreak("break-all").color(tk.fg(0.9)).text(value));
 }
 
 function sectionHeading(tk: Toolkit, text: string) {
-  // Reproduces the classic `.cb-props-section`: 12px dim uppercase caption
+  // Reproduces the classic `.yore-props-section`: 12px dim uppercase caption
   // with a top hairline + 4px top padding (SectionHeader's own default is a
   // 0.06em tracking + no border — override to the classic 0.05em + top rule).
   return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.accent(0.2));
@@ -256,7 +256,7 @@ async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => v
     actions.child(
       new Button("Restore")
         .minW(0)
-        // The classic `.cb-props-button` set `font: inherit` — the shorthand
+        // The classic `.yore-props-button` set `font: inherit` — the shorthand
         // also resets line-height to the inherited "normal" (not just
         // font-size), which is what makes the button 24px tall instead of
         // Button's own default 18px line-height (see gui-apps.md's "font:

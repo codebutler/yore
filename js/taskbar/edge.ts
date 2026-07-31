@@ -15,8 +15,8 @@ import { storage } from "../app-state.ts";
 import { emit } from "../bus.ts";
 import { isMobile } from "../mobile.ts";
 
-export const TOPIC_EDGE = "cb.taskbar.edge";
-const KEY = "cb.taskbar.edge";
+export const TOPIC_EDGE = "yore.taskbar.edge";
+const KEY = "yore.taskbar.edge";
 const VALID = ["bottom", "top", "left", "right"];
 
 let currentEdge = "bottom";
@@ -63,7 +63,7 @@ export function applyEdge(edge: string, { persist = true } = {}) {
   emit(TOPIC_EDGE, edge);
 }
 
-// Called once at taskbar init with the live <cb-taskbar> element.
+// Called once at taskbar init with the live <yore-taskbar> element.
 export function initEdge(bar: HTMLElement) {
   barEl = bar;
   // Mobile is pinned to the top; desktop restores the saved edge.

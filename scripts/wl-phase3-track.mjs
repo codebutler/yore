@@ -54,7 +54,7 @@ await page.evaluate(async () => {
 // Wait for the canvas to paint.
 for (let i = 0; i < 12; i++) {
   const ok = await page.evaluate(() => {
-    const w = document.querySelector('.tk-window[app="linux"]');
+    const w = document.querySelector('.yore-window[app="linux"]');
     const c = w && (w.$root || w.shadowRoot).querySelector("canvas");
     return c && c.width > 1;
   });
@@ -65,7 +65,7 @@ for (let i = 0; i < 12; i++) {
 async function pointAt(fracX, fracY) {
   await page.evaluate(
     ({ fracX, fracY }) => {
-      const w = document.querySelector('.tk-window[app="linux"]');
+      const w = document.querySelector('.yore-window[app="linux"]');
       const c = (w.$root || w.shadowRoot).querySelector("canvas");
       const r = c.getBoundingClientRect();
       const cx = r.left + r.width * fracX;
@@ -91,7 +91,7 @@ for (let r = 0; r < 5; r++) {
   await pointAt(0.1, 0.1);
   await pump(2, 450);
 }
-await page.locator('.tk-window[app="linux"]').first().screenshot({ path: `${PREFIX}-A-topleft.png` });
+await page.locator('.yore-window[app="linux"]').first().screenshot({ path: `${PREFIX}-A-topleft.png` });
 console.log("shot A:", `${PREFIX}-A-topleft.png`);
 
 // Position B: bottom-right → pupils point down-right.
@@ -100,24 +100,24 @@ for (let r = 0; r < 5; r++) {
   await pump(2, 450);
 }
 await page
-  .locator('.tk-window[app="linux"]')
+  .locator('.yore-window[app="linux"]')
   .first()
   .screenshot({ path: `${PREFIX}-B-botright.png` });
 console.log("shot B:", `${PREFIX}-B-botright.png`);
 
 // 3b: close via ×.
 const before = await page.evaluate(
-  () => document.querySelectorAll('.tk-window[app="linux"]').length,
+  () => document.querySelectorAll('.yore-window[app="linux"]').length,
 );
 await page.evaluate(() => {
-  const w = document.querySelector('.tk-window[app="linux"]');
-  const close = w.querySelector("cb-close");
+  const w = document.querySelector('.yore-window[app="linux"]');
+  const close = w.querySelector("yore-close");
   if (close) close.click();
 });
 await pump(6, 700);
 await page.waitForTimeout(1500);
 const after = await page.evaluate(
-  () => document.querySelectorAll('.tk-window[app="linux"]').length,
+  () => document.querySelectorAll('.yore-window[app="linux"]').length,
 );
 console.log("CLOSE>", JSON.stringify({ before, after }));
 

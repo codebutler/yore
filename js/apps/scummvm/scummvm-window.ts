@@ -13,7 +13,7 @@
 // engine.ts transfers the canvas to the worker as an OffscreenCanvas; ScummVM
 // (running in the worker) drives its backing-store resolution, and the result
 // displays here scaled to the canvas's CSS box. So the CSS size is the on-screen
-// display size — resizing the cb-window just rescales it (SDL's resolution is
+// display size — resizing the yore-window just rescales it (SDL's resolution is
 // owned in the worker). See .claude/rules/sdl-emscripten.md § external sizing.
 
 import { isMobile } from "../../mobile.ts";
@@ -46,7 +46,7 @@ const STAGE_HTML = `
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
-cb-body { padding: 0; }
+yore-body { padding: 0; }
 .svm-stage {
   position: relative; overflow: hidden; background: #000;
   width: 640px; height: 480px;
@@ -98,8 +98,8 @@ export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
   ensureStyles(host);
   host.innerHTML = STAGE_HTML;
 
-  // The owning cb-window (found via the shadow host) — used for the
-  // user-resize (cb-window-geom-changed) coupling below.
+  // The owning yore-window (found via the shadow host) — used for the
+  // user-resize (yore-window-geom-changed) coupling below.
   const canvasRoot = host.getRootNode() as ShadowRoot | null;
   const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>(WINDOW_SEL);
 
@@ -155,7 +155,7 @@ export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
       }
 
       // The OffscreenCanvas is worker-owned; the CSS size is purely the
-      // on-screen display size (resizing the cb-window rescales it).
+      // on-screen display size (resizing the yore-window rescales it).
       canvas.style.width = "640px";
       canvas.style.height = "480px";
 
@@ -172,7 +172,7 @@ export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
           },
         });
         stage.setAttribute("data-mode", "ready");
-        // Track the engine-driven display box; keep the cb-window snug around
+        // Track the engine-driven display box; keep the yore-window snug around
         // it. Skip while fullscreened (the canvas overlays the page).
         const ro = new ResizeObserver(() => {
           if (document.fullscreenElement) return;
@@ -189,7 +189,7 @@ export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
         ro.observe(canvas);
         // User resize (end of drag) → rescale the displayed canvas to the new
         // body size. ScummVM's worker-rendered content stretches to fit.
-        win?.addEventListener("cb-window-geom-changed", () => {
+        win?.addEventListener("yore-window-geom-changed", () => {
           if (!win || stage.getAttribute("data-mode") !== "ready") return;
           const cw = win.offsetWidth - 2; // 1px borders
           const ch = win.offsetHeight - 22; // 20px titlebar + borders

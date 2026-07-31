@@ -18,7 +18,7 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
 await page.evaluate(() => {
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   const o = window.fetch.bind(window);
   window.fetch = (u, x) =>
     String(u).includes("pc-previews.eric-c6b.workers.dev") ? Promise.reject(new Error("offline")) : o(u, x);
@@ -27,8 +27,8 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("atlas");
 });
-const win = page.locator('.tk-window[app="atlas"]');
-const canvas = page.locator('.tk-window[app="atlas"] .atlas-canvas');
+const win = page.locator('.yore-window[app="atlas"]');
+const canvas = page.locator('.yore-window[app="atlas"] .atlas-canvas');
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
@@ -54,9 +54,9 @@ const info = await page.evaluate(async ({ base, fix, edition, label }) => {
 
 // Pick the edition from the toolbar menu — selectEdition emits "<label> loaded.".
 await win.locator(".atlas-detail").click();
-await page.locator(".cb-context-menu").waitFor({ state: "visible", timeout: 5000 });
-await page.locator(".cb-context-menu").getByText(LABEL).click();
-await page.locator('.tk-window[app="atlas"] .atlas-msg').filter({ hasText: `${LABEL} loaded` }).waitFor({ timeout: 20000 });
+await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
+await page.locator(".yore-context-menu").getByText(LABEL).click();
+await page.locator('.yore-window[app="atlas"] .atlas-msg').filter({ hasText: `${LABEL} loaded` }).waitFor({ timeout: 20000 });
 await page.waitForTimeout(500);
 await win.screenshot({ path: OUT });
 console.log("mounted:", info.mp, "| out:", OUT, "| errors:", errors.length, errors.slice(0, 2));

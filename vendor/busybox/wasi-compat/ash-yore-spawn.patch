@@ -4,9 +4,9 @@
  static int evalcommand(union node *, int);
  static int evalbltin(const struct builtincmd *, int, char **, int);
  static void prehash(union node *);
-+/* cb host-bridge imports (defined in cb_spawn.c, M2 #91 option B) */
-+extern int cb_spawn(char **argv);
-+extern int cb_spawn_pipeline(char ***stages, int nstages);
++/* yore host-bridge imports (defined in yore_spawn.c, M2 #91 option B) */
++extern int yore_spawn(char **argv);
++extern int yore_spawn_pipeline(char ***stages, int nstages);
  
  /*
   * Evaluate a parse tree.  The value is left in the global variable
@@ -19,20 +19,20 @@
 +	 * If every stage is a simple command (NCMD) with no redirections that
 +	 * resolves to CMDUNKNOWN (an external applet), collect each stage's
 +	 * expanded argv and dispatch the whole pipeline to the host via
-+	 * cb_spawn_pipeline, skipping the broken fork/pipe path.
++	 * yore_spawn_pipeline, skipping the broken fork/pipe path.
 +	 *
 +	 * Args are expanded via expandarg (EXP_FULL|EXP_TILDE) so that quoted
 +	 * strings, $VARIABLES, globs (*.js), and ~ all work, exactly as they
 +	 * would in evalcommand. Expanded strings live on ash's stack; we copy
 +	 * them into static storage before popstackmark to avoid use-after-pop. */
 +	if (!n->npipe.pipe_backgnd && pipelen >= 2) {
-+#define CB_PIPE_MAX_STAGES 16
-+#define CB_PIPE_MAX_ARGC   64
-+#define CB_PIPE_ARG_BUFSZ  4096
-+		static char *stage_argv[CB_PIPE_MAX_STAGES][CB_PIPE_MAX_ARGC + 1];
-+		static char  arg_storage[CB_PIPE_MAX_STAGES][CB_PIPE_ARG_BUFSZ];
-+		/* stage_ptrs[i] = stage_argv[i] — array of pointers for cb_spawn_pipeline */
-+		static char **stage_ptrs[CB_PIPE_MAX_STAGES];
++#define YORE_PIPE_MAX_STAGES 16
++#define YORE_PIPE_MAX_ARGC   64
++#define YORE_PIPE_ARG_BUFSZ  4096
++		static char *stage_argv[YORE_PIPE_MAX_STAGES][YORE_PIPE_MAX_ARGC + 1];
++		static char  arg_storage[YORE_PIPE_MAX_STAGES][YORE_PIPE_ARG_BUFSZ];
++		/* stage_ptrs[i] = stage_argv[i] — array of pointers for yore_spawn_pipeline */
++		static char **stage_ptrs[YORE_PIPE_MAX_STAGES];
 +		struct cmdentry entry;
 +		struct stackmark smark;
 +		int si = 0;
@@ -40,7 +40,7 @@
 +
 +		setstackmark(&smark);
 +
-+		for (lp = n->npipe.cmdlist; lp && si < CB_PIPE_MAX_STAGES; lp = lp->next, si++) {
++		for (lp = n->npipe.cmdlist; lp && si < YORE_PIPE_MAX_STAGES; lp = lp->next, si++) {
 +			union node *cmd = lp->n;
 +			union node *argp;
 +			struct arglist arglist;
@@ -79,9 +79,9 @@
 +			 * become invalid after popstackmark — we must copy them now. */
 +			buf_off = 0;
 +			ai = 0;
-+			for (sp = arglist.list; sp && ai < CB_PIPE_MAX_ARGC; sp = sp->next) {
++			for (sp = arglist.list; sp && ai < YORE_PIPE_MAX_ARGC; sp = sp->next) {
 +				tlen = (int)strlen(sp->text) + 1;
-+				if (buf_off + tlen > CB_PIPE_ARG_BUFSZ) {
++				if (buf_off + tlen > YORE_PIPE_ARG_BUFSZ) {
 +					all_external = 0;
 +					break;
 +				}
@@ -103,7 +103,7 @@
 +			int i;
 +			for (i = 0; i < si; i++)
 +				stage_ptrs[i] = stage_argv[i];
-+			exitstatus = status = cb_spawn_pipeline(stage_ptrs, si);
++			exitstatus = status = yore_spawn_pipeline(stage_ptrs, si);
 +			return status;
 +		}
 +	}
@@ -126,7 +126,7 @@
  	case CMDUNKNOWN:
 -		status = 127;
  		flush_stdout_stderr();
-+		exitstatus = status = cb_spawn(argv);
++		exitstatus = status = yore_spawn(argv);
  		goto bail;
  
  	default: {

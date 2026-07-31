@@ -31,7 +31,7 @@ async function closeAllMenus() {
 // initial call carries (false, undefined). meta-tracker.js mirrors this topic
 // by STRING (to avoid importing this module's keyboard dependency), so the
 // topic name is load-bearing — don't rename it.
-export const TOPIC_SCREENSAVER_ACTIVE = "cb.screensaver.active";
+export const TOPIC_SCREENSAVER_ACTIVE = "yore.screensaver.active";
 export const screensaverActive = busProperty(TOPIC_SCREENSAVER_ACTIVE, false);
 
 const POINTERMOVE_THRESHOLD = 5; // px cumulative before "real" input
@@ -164,7 +164,7 @@ export async function runSaver(
   // context menus stamp at a very high z-index, and an open Start menu would
   // reappear stale once the saver is dismissed.
   await closeAllMenus();
-  document.dispatchEvent(new CustomEvent("cb-start:close"));
+  document.dispatchEvent(new CustomEvent("yore-start:close"));
 
   run.priorFocus =
     document.activeElement && document.activeElement !== document.body

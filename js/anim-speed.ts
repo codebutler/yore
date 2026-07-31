@@ -13,7 +13,7 @@
 // need to know about either input. Kept DOM-light so it imports clean under
 // `bun test` — the live-Shift listener only attaches when a real window exists.
 
-const STORE_KEY = "cb.anim.scale";
+const STORE_KEY = "yore.anim.scale";
 const SHIFT_FACTOR = 6; // how much Shift-held slows things
 const MIN = 0.1;
 const MAX = 30;

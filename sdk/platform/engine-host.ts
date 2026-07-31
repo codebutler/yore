@@ -34,14 +34,14 @@
 
 import { El, createEl, type Dispose } from "./dom.ts";
 
-// The window-manager's `.tk-window` selector (js/window-manager/window-el.ts's
+// The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal rather than imported so
 // `sdk/platform/` doesn't take a dependency on `js/` (platform currently
 // imports only from within itself). Keep in sync if the window frame's class
 // ever changes.
-const TK_WINDOW_SEL = ".tk-window";
+const TK_WINDOW_SEL = ".yore-window";
 
-// A `.tk-window` element carries a `setTitle` JS expando (window-surface.ts),
+// A `.yore-window` element carries a `setTitle` JS expando (window-surface.ts),
 // not a standard DOM property — the local view engine-host needs of it.
 interface TitledWindowEl extends Element {
   setTitle(label: string): void;
@@ -112,7 +112,7 @@ export interface EngineBootOpts {
   /** Window-global factory name for a MODULARIZE build (DOOM:
    *  "createDoomModule"). Required when `mode` is "modularize". */
   factoryName?: string;
-  /** SDL_SetWindowTitle → the cb-window titlebar (was wasm-canvas.ts's
+  /** SDL_SetWindowTitle → the yore-window titlebar (was wasm-canvas.ts's
    *  `routeWindowTitle`). Omit to leave the browser tab title alone. */
   windowTitle?: { format?(title: string): string };
 }
@@ -381,7 +381,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       const rootHost = "host" in root ? root.host : null;
       return ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
     })();
-    win?.addEventListener("cb-window-geom-changed", () => {
+    win?.addEventListener("yore-window-geom-changed", () => {
       const box = opts.attach.measure();
       canvasElHandle.style("width", box.width + "px");
       canvasElHandle.style("height", box.height + "px");

@@ -58,7 +58,7 @@ export function createGuestAudioSink(): {
     if (!ctx || closed) return;
     await loadWorkletModule(ctx, WORKLET_URL);
     if (closed) return;
-    node = new AudioWorkletNode(ctx, "cb-guest-pcm", {
+    node = new AudioWorkletNode(ctx, "yore-guest-pcm", {
       numberOfInputs: 0,
       numberOfOutputs: 1,
       outputChannelCount: [2],

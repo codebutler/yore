@@ -1,5 +1,5 @@
 // Wire protocol for the net-fs subsystem. Three Trystero actions on
-// the `cb-netfs` room:
+// the `yore-netfs` room:
 //
 //   hello   — broadcast, peers announce { hostname, pubkey } on join +
 //             heartbeat. Receivers update the host roster.
@@ -8,8 +8,8 @@
 //
 // Action names have to fit Trystero's 12-byte limit.
 
-export const ROOM = "cb-netfs";
-export const APP_ID = "cb-netfs";
+export const ROOM = "yore-netfs";
+export const APP_ID = "yore-netfs";
 
 export const ACT_HELLO = "hello";
 export const ACT_REQ = "nfsReq";

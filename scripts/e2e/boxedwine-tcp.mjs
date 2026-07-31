@@ -29,27 +29,27 @@ await page.goto(`${BASE}/?user=BoxedTcp&mocknet=1`, {
 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
 await page.evaluate(() => {
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
-  localStorage.setItem("cb.tips.disabled", "1");
-  localStorage.setItem("cb.wine.engine", "boxed");
-  localStorage.setItem("cb.shellServer.serving", "1");
-  localStorage.setItem("cb.vnet.wan", JSON.stringify({ enabled: false }));
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.tips.disabled", "1");
+  localStorage.setItem("yore.wine.engine", "boxed");
+  localStorage.setItem("yore.shellServer.serving", "1");
+  localStorage.setItem("yore.vnet.wan", JSON.stringify({ enabled: false }));
 });
 await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
-await page.waitForSelector("cb-taskbar", { timeout: 60000 });
+await page.waitForSelector("yore-taskbar", { timeout: 60000 });
 await page.waitForTimeout(1000);
 
 async function dismissChrome() {
   await page.evaluate(() => {
-    for (const w of document.querySelectorAll(".tk-window")) {
+    for (const w of document.querySelectorAll(".yore-window")) {
       const app = w.getAttribute("app") || "";
-      const label = w.querySelector(".cb-title-label")?.textContent || "";
+      const label = w.querySelector(".yore-title-label")?.textContent || "";
       if (app === "stickies" || /tip of the day/i.test(label)) {
-        w.querySelector("cb-close, .cb-close")?.click();
+        w.querySelector("yore-close, .yore-close")?.click();
       }
     }
-    for (const b of document.querySelectorAll("dialog.cb-dialog button")) {
+    for (const b of document.querySelectorAll("dialog.yore-dialog button")) {
       if (/cancel|close|ok|end/i.test(b.textContent || "")) b.click();
     }
   });
@@ -119,11 +119,11 @@ for (let i = 0; i < 60; i++) {
   await page.waitForTimeout(1000);
   if (i === 2 || i === 10) await dismissChrome();
   last = await page.evaluate(async () => {
-    for (const b of document.querySelectorAll("dialog.cb-dialog button")) {
+    for (const b of document.querySelectorAll("dialog.yore-dialog button")) {
       if (/wait|end|ok|close|cancel/i.test(b.textContent || "")) b.click();
     }
-    const wins = [...document.querySelectorAll('.tk-window[app="wine"]')].map((w) => ({
-      label: w.querySelector(".cb-title-label")?.textContent || w.getAttribute("name") || "",
+    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].map((w) => ({
+      label: w.querySelector(".yore-title-label")?.textContent || w.getAttribute("name") || "",
       w: w.offsetWidth,
       h: w.offsetHeight,
     }));

@@ -1,6 +1,6 @@
 // Core Glider physics + render. Plain functions over a plain state
 // object — no class hierarchy. The host module in index.js owns the
-// rAF + the cb-window; game.js owns the simulation + the canvas paint.
+// rAF + the yore-window; game.js owns the simulation + the canvas paint.
 //
 // Built incrementally: this commit lands physics (gravity / thrust /
 // drag / wall bounce) and basic plane render. Rooms, hazards, pickups,

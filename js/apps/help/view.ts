@@ -173,7 +173,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   cx.action("home", () => select("welcome"));
 
   // ── Toolbar ─────────────────────────────────────────────────────────
-  // ToolButton (<cb-tool-button>) self-classes `.cb-toolbar-btn` on connect —
+  // ToolButton (<yore-tool-button>) self-classes `.yore-toolbar-btn` on connect —
   // the shared base-sheet rule already supplies the hover/press wash AND the
   // [disabled] opacity/cursor/pointer-events treatment, so no inline style
   // overrides are needed here.
@@ -209,7 +209,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     }
     return col;
   });
-  // Inline display, not the hidden attribute: cb-tree's self-adopted :host
+  // Inline display, not the hidden attribute: yore-tree's self-adopted :host
   // rule out-specifies the UA [hidden] rule (the classic style.css carried an
   // explicit `[hidden] { display: none }` override for the same reason).
   const paneTabs = new TabbedPane(
@@ -238,7 +238,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .child(paneTabs)
     // The sidebar (Contents tree / Index list) uses the smaller 10px custom
     // scrollbar; the wider default 16px would crowd the narrow 209px rail.
-    .child(new Box().grow().scrollY().cls("cb-scroll-thin").child(tree).child(indexList));
+    .child(new Box().grow().scrollY().cls("yore-scroll-thin").child(tree).child(indexList));
 
   // ── Assembly ────────────────────────────────────────────────────────
   const split = new SplitView(leftPane, articlePane, {

@@ -13,14 +13,14 @@ pclib pattern). No aspirational hooks.
 ## Contract (Step 0) — required before any backend
 
 Today activity is kind-only (`pulse("hdd")` flashes every `hdd` glyph).
-TinyEMU and v86-with-pcvfs report **two** HDDs. Independent LEDs need an id.
+TinyEMU and v86-with-yorevfs report **two** HDDs. Independent LEDs need an id.
 
 ### Types (`backend-types.ts`)
 
 ```ts
 export interface MachineDevice {
   kind: MachineDeviceKind;
-  /** Stable id when two devices share a kind (e.g. "root" vs "pcvfs"). */
+  /** Stable id when two devices share a kind (e.g. "root" vs "yorevfs"). */
   id?: string;
   label?: string;
 }
@@ -43,7 +43,7 @@ onActivity?(cb: (key: DeviceActivityKey) => void): void;
 - `pulse(kind, id?)` — throttle key = `id ? `${kind}:${id}` : kind`
 - Listener receives `{ kind, id? }`
 - Keep 100ms throttle (same as network tray)
-- Unit tests: per-key throttle; `hdd`+`root` independent of `hdd`+`pcvfs`
+- Unit tests: per-key throttle; `hdd`+`root` independent of `hdd`+`yorevfs`
 
 Convenience: `pulse("hdd")` with no id still works (flashes all hdd glyphs —
 fine for single-disk backends).
@@ -127,7 +127,7 @@ No worker-side throttle (host emitter throttles). No transfer list.
 1. Extend `WorkerToHost` with `disk-activity`.
 2. `case "disk-activity": activity.pulse(m.kind, m.id);`
 3. `case "9p-request":` (existing) — also
-   `activity.pulse("hdd", m.dev === 1 ? "pcvfs-extra" : "pcvfs")` then
+   `activity.pulse("hdd", m.dev === 1 ? "yorevfs-extra" : "yorevfs")` then
    existing bridge handling.
 4. **devices[]** (replace hardcoded list):
 
@@ -139,11 +139,11 @@ devices: [
     ? [
         {
           kind: "hdd" as const,
-          id: config.pc_vfs_9p_extra && !config.pc_vfs_9p ? "pcvfs-extra" : "pcvfs",
+          id: config.pc_vfs_9p_extra && !config.pc_vfs_9p ? "yorevfs-extra" : "yorevfs",
           label: "pc files (virtio-9p)",
         },
         // If BOTH primary + extra exist, list both:
-        // { id: "pcvfs", label: "…" }, { id: "pcvfs-extra", label: "…" }
+        // { id: "yorevfs", label: "…" }, { id: "yorevfs-extra", label: "…" }
       ]
     : []),
   { kind: "network" },
@@ -152,7 +152,7 @@ devices: [
 ```
 
 When both `pc_vfs_9p` and `pc_vfs_9p_extra` are set (Arch), emit **two** 9p
-rows with ids `pcvfs` (dev 0) and `pcvfs-extra` (dev 1), matching
+rows with ids `yorevfs` (dev 0) and `yorevfs-extra` (dev 1), matching
 `makeHandle9p(dev)` indices already on `9p-request`.
 
 Internal Arch `filesystem: {baseurl,…}` (`ld`) also emits bus `9p-*-end`
@@ -168,7 +168,7 @@ row for it.
 
 - FreeDOS / any hda guest: directory listings flash `root` HDD, not CD.
 - ATAPI read (e.g. `dir d:` with ISO inserted): flashes CD only.
-- Arch with pcvfs: reading `/mnt/pcvfs` (or tagged mount) flashes pcvfs HDD
+- Arch with yorevfs: reading `/mnt/yorevfs` (or tagged mount) flashes yorevfs HDD
   only.
 - Boot download progress: no disk LED.
 
@@ -420,7 +420,7 @@ case "disk-activity":
   activity.pulse(m.kind, m.id);
   break;
 case "9p-request":
-  activity.pulse("hdd", "pcvfs");
+  activity.pulse("hdd", "yorevfs");
   ninepBridge?.handleRequest(m.id, m.bytes);
   break;
 ```
@@ -430,7 +430,7 @@ case "9p-request":
 ```ts
 { kind: "hdd", id: "root", label: "rootfs (virtio-block)" },
 ...(config.pcVfs9p
-  ? [{ kind: "hdd", id: "pcvfs", label: "pc files (virtio-9p)" }]
+  ? [{ kind: "hdd", id: "yorevfs", label: "pc files (virtio-9p)" }]
   : []),
 ...(config.net ? [{ kind: "network" }] : []),
 ```
@@ -446,7 +446,7 @@ case "9p-request":
 
 - Cold and COW re-reads both blink `root`.
 - Guest writes blink `root`.
-- 9p traffic blinks `pcvfs` only.
+- 9p traffic blinks `yorevfs` only.
 - Bridge round-trip (9p-request → 9p-reply) still passes existing tests.
 
 ---
@@ -514,6 +514,6 @@ emsdk install — not because of design uncertainty.
 - [x] v86: ATA root + ATAPI CD + pc_vfs (via 9p-request) work; no CDN false pulses
 - [x] QEMU: boot medium, rootfs, tools CD, `/var/tmp` overlay, floppy kind all work; no disk-fetch LEDs
 - [x] Mini vMac: disks.read/write pulse HDD
-- [x] TinyEMU: C+pclib root pulses + 9p pcvfs pulses; rebuilt wasm committed
+- [x] TinyEMU: C+pclib root pulses + 9p yorevfs pulses; rebuilt wasm committed
 - [x] Mock + Playwright prove the flash visually
 - [x] CI gates green; blog post updated to cover disk LEDs (same session PR)

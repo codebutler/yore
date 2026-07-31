@@ -16,7 +16,7 @@ export class ProxyPortConflictError extends Error {
     public readonly a: string,
     public readonly b: string,
   ) {
-    super(`cb6 proxy: port ${port} claimed by both "${a}" and "${b}"`);
+    super(`yore6 proxy: port ${port} claimed by both "${a}" and "${b}"`);
     this.name = "ProxyPortConflictError";
   }
 }
@@ -36,12 +36,12 @@ export function rebuildProxyTable(apps: ProxyAppTable): Map<number, ProxyBinding
     const proxy = entry?.proxy;
     if (!proxy) continue;
     if (!proxy.identity || typeof proxy.module !== "function") {
-      throw new Error(`cb6 proxy: app "${appId}" has incomplete proxy manifest`);
+      throw new Error(`yore6 proxy: app "${appId}" has incomplete proxy manifest`);
     }
     for (const listen of proxy.listen || []) {
       const port = listen.port;
       if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-        throw new Error(`cb6 proxy: app "${appId}" has invalid port ${port}`);
+        throw new Error(`yore6 proxy: app "${appId}" has invalid port ${port}`);
       }
       const prev = next.get(port);
       if (prev) throw new ProxyPortConflictError(port, prev.appId, appId);
@@ -95,13 +95,13 @@ export function loadProxy(appId: string): Promise<ProxyModule> {
   if (!moduleCache.has(appId)) {
     const binding = [...table.values()].find((b) => b.appId === appId);
     if (!binding) {
-      return Promise.reject(new Error(`cb6 proxy: no binding for "${appId}"`));
+      return Promise.reject(new Error(`yore6 proxy: no binding for "${appId}"`));
     }
     moduleCache.set(
       appId,
       Promise.resolve(binding.thunk()).then((m) => {
         if (!m || typeof m.handleConnection !== "function") {
-          throw new Error(`cb6 proxy: module for "${appId}" missing handleConnection`);
+          throw new Error(`yore6 proxy: module for "${appId}" missing handleConnection`);
         }
         return m;
       }),

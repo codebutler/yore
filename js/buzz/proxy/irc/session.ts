@@ -26,7 +26,7 @@ const SERVER = "buzz.internal";
 
 function dbg(...args: unknown[]): void {
   try {
-    if (globalThis.localStorage?.getItem("cb.buzz.ircDebug") === "1") {
+    if (globalThis.localStorage?.getItem("yore.buzz.ircDebug") === "1") {
       console.log("[buzz-irc]", ...args);
     }
   } catch {

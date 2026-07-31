@@ -20,8 +20,8 @@ import { isMobile } from "./mobile.ts";
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a fixed-position toolkit div — see window-manager/dialog-host.js),
 // a parented one is `sheet: parentWin`. The frame/chrome comes from the
-// window-frame FRAME_CSS rules in sdk/gui/window-surface.ts (`.cb-dialog`/
-// `.cb-run-dialog` selectors, epic #420 dialogs PR4); the teardown (host
+// window-frame FRAME_CSS rules in sdk/gui/window-surface.ts (`.yore-dialog`/
+// `.yore-run-dialog` selectors, epic #420 dialogs PR4); the teardown (host
 // removal, dim removal, inert restore) is owned by window-manager/dialog-host.js
 // and lands on win._modalTeardown / win._sheetTeardown. This module only adds
 // button/Esc/Enter resolution.
@@ -29,13 +29,13 @@ import { isMobile } from "./mobile.ts";
 // Body construction: the message body, button row, prompt/date fields, and
 // textFieldDialog's layout are all built with the sdk/gui toolkit's widgets
 // (Box/Button/Input/Select — see sdk/gui/toolkit.ts) rather than
-// createElement + hand-written `.cb-dialog-*` styling; every visual property
+// createElement + hand-written `.yore-dialog-*` styling; every visual property
 // is a fluent call, so this module has no CSS dependency at all for its own
-// body rendering (the deleted css/cb-dialog.css's `.cb-dialog-body`/
-// `.cb-dialog-buttons`/`.cb-dialog-btn` rules were the last thing standing in
+// body rendering (the deleted css/yore-dialog.css's `.yore-dialog-body`/
+// `.yore-dialog-buttons`/`.yore-dialog-btn` rules were the last thing standing in
 // its way, epic #420 dialogs PR4). Those class names are still stamped on the
 // built elements (`.cls(...)`) purely as a compatibility hook — base-sheet.js's
-// global `user-select:none` reset opts `.cb-dialog-body` back into text
+// global `user-select:none` reset opts `.yore-dialog-body` back into text
 // selection. `customDialog`'s `body` option accepts either a toolkit Widget
 // (own construction — the file picker's body is one, shell-migration epic
 // #420 picker-family PR-A4) or a raw Node (the sanctioned escape hatch for a
@@ -43,7 +43,7 @@ import { isMobile } from "./mobile.ts";
 // panels, etc. — that path is unchanged and always will be). A Widget body
 // that wants to fill a resizable window rather than shrink-to-fit passes
 // `growBody: true` (a fluent flex on this module's OWN bodyBox — see
-// `openDialog` — not a stylesheet rule, since a `.cb-dialog-body:has(...)`
+// `openDialog` — not a stylesheet rule, since a `.yore-dialog-body:has(...)`
 // selector can't reach a caller's content that lives in a DIFFERENT shadow
 // root than where it'd need to be adopted).
 //
@@ -114,7 +114,7 @@ function openDialog({
   // #420 picker-family PR-A4): a caller that needs to enable/disable the OK
   // button or programmatically accept — the file picker's OK-enable-on-
   // selection + double-click-to-confirm behavior — used to reach for
-  // `document.querySelector(".cb-dialog .cb-dialog-btn.primary")`, a GLOBAL
+  // `document.querySelector(".yore-dialog .yore-dialog-btn.primary")`, a GLOBAL
   // selector that matches nothing (or the WRONG dialog) once the body is a
   // widget tree mounted asynchronously, and breaks outright when a second
   // dialog is stacked on top. Instead, `openDialog`/`customDialog` return the
@@ -221,10 +221,10 @@ function openDialog({
     Promise.all([import("./app-mount.ts"), loadToolkit()]).then(([{ mountWindow }, tk]) => {
       const { Box, Button, Widget } = tk;
 
-      // Content — body + optional action row. cb-window wraps these in its
-      // <cb-body>; the chrome (titlebar + close) is the window's own.
+      // Content — body + optional action row. yore-window wraps these in its
+      // <yore-body>; the chrome (titlebar + close) is the window's own.
       const bodyBox = new Box()
-        .cls("cb-dialog-body")
+        .cls("yore-dialog-body")
         .padX(16)
         .padT(16)
         .padB(18)
@@ -234,7 +234,7 @@ function openDialog({
       if (mobile) bodyBox.flex("1 1 auto").padX(20).padY(20).scrollY();
       // growBody: the caller's content wants to fill a resizable dialog
       // window (the file picker) rather than shrink-to-fit its own padding —
-      // flex the body box itself instead of a `.cb-dialog-body:has(...)`
+      // flex the body box itself instead of a `.yore-dialog-body:has(...)`
       // stylesheet rule (which can't reach across shadow boundaries anyway;
       // this is a plain fluent call on a widget dialog.js already owns).
       if (growBody) bodyBox.flexCol().grow().minH(0);
@@ -250,8 +250,8 @@ function openDialog({
       // false`) — e.g. an auto-apply dialog with a single "Done" button (the
       // changes already committed live, so there's nothing to cancel).
       const btnsBox = new Box()
-        .cls("cb-actions")
-        .cls("cb-dialog-buttons")
+        .cls("yore-actions")
+        .cls("yore-dialog-buttons")
         .flexRow()
         .justify("end")
         .flexNone()
@@ -263,17 +263,17 @@ function openDialog({
       }
       if ((mode === "confirm" || mode === "custom") && showCancel) {
         const cancelBtn = new Button(cancelLabel || "Cancel")
-          .cls("cb-dialog-btn")
+          .cls("yore-dialog-btn")
           .dialog({ mobile });
         cancelBtn.onClick(() => resolveWith(false));
         btnsBox.child(cancelBtn);
       }
       for (const extra of extraButtons || []) {
-        const btn = new Button(extra.label).cls("cb-dialog-btn").dialog({ mobile });
+        const btn = new Button(extra.label).cls("yore-dialog-btn").dialog({ mobile });
         btn.onClick(() => resolveWith(extra.value));
         btnsBox.child(btn);
       }
-      const okBtn = new Button(okLabel || "OK").cls("cb-dialog-btn").cls("primary").dialog({
+      const okBtn = new Button(okLabel || "OK").cls("yore-dialog-btn").cls("primary").dialog({
         primary: true,
         mobile,
       });
@@ -290,10 +290,10 @@ function openDialog({
       return mountWindow({
         app: "dialog",
         title: title || defaultTitle,
-        // windowClass tags the cb-window itself (light DOM) so app/picker CSS
+        // windowClass tags the yore-window itself (light DOM) so app/picker CSS
         // can size/resize it — :has() on shadow body content can't reach the
         // window across the shadow boundary.
-        classNames: windowClass ? `cb-dialog ${windowClass}` : "cb-dialog",
+        classNames: windowClass ? `yore-dialog ${windowClass}` : "yore-dialog",
         noMinimize: true,
         noMaximize: true,
         noResize: true,
@@ -309,8 +309,8 @@ function openDialog({
         // The default (non-primary) `.dialog()` face is invisible to this —
         // its values are deliberately identical to base.css's own — but the
         // PRIMARY face (accent .18/.28) genuinely differs, and previously
-        // rendered correctly only because the deleted css/cb-dialog.css's
-        // `.cb-dialog-btn.primary` rule (also unlayered, but more specific
+        // rendered correctly only because the deleted css/yore-dialog.css's
+        // `.yore-dialog-btn.primary` rule (also unlayered, but more specific
         // than base.css's bare `button{}`) coincidentally won that fight.
         // Deleting that file exposed the gap (epic #420 dialogs PR4) — this
         // module doesn't go through toolkitApp (it predates the toolkit
@@ -345,7 +345,7 @@ function openDialog({
         // which is never `.active` but IS the focus while its sheet is open. The
         // sheet must consume Esc here, or it would fall through to the parent's
         // own Escape handler and close the parent out from under the sheet.
-        offKeys = pushHandler("cb-dialog", (e: { key: string }) => {
+        offKeys = pushHandler("yore-dialog", (e: { key: string }) => {
           if (
             parentWin &&
             !parentWin.classList.contains("active") &&
@@ -417,7 +417,7 @@ export function confirmDialog(message: string, opts = {}) {
 // e.g. the file picker still adopts folder-view.js's folderViewSheet() +
 // icon-tile.js's iconTileSheet() for the listing's internal DOM, butler its
 // settings sheet.
-// `windowClass` adds a class to the cb-window itself (light DOM) for sizing /
+// `windowClass` adds a class to the yore-window itself (light DOM) for sizing /
 // making it resizable — the file picker uses it to be a 600×460 resizable
 // window instead of a shrink-to-fit dialog.
 // `extraButtons` adds buttons between Cancel and OK; each `{ label, value }`
@@ -431,7 +431,7 @@ export function confirmDialog(message: string, opts = {}) {
 // `{ setEnabled(enabled), accept() }` — live from the moment `customDialog`
 // returns (see `openDialog`'s comment): a caller that gates OK on a
 // selection (the file picker) drives it directly instead of reaching for
-// `document.querySelector(".cb-dialog .cb-dialog-btn.primary")`, which
+// `document.querySelector(".yore-dialog .yore-dialog-btn.primary")`, which
 // breaks once the body is a widget tree and matches the WRONG dialog when
 // one is stacked over another.
 //   const dlg = customDialog({ body, primaryEnabled: false });
@@ -567,7 +567,7 @@ export function progressDialog({
       const mobile = isMobile();
 
       const bodyBox = new Box()
-        .cls("cb-dialog-body")
+        .cls("yore-dialog-body")
         .flexCol()
         .gap(12)
         .padX(16)
@@ -587,8 +587,8 @@ export function progressDialog({
       bodyBox.child(label).child(bar);
 
       const btnsBox = new Box()
-        .cls("cb-actions")
-        .cls("cb-dialog-buttons")
+        .cls("yore-actions")
+        .cls("yore-dialog-buttons")
         .flexRow()
         .justify("end")
         .flexNone()
@@ -598,7 +598,9 @@ export function progressDialog({
       if (mobile) {
         btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
       }
-      const cancelBtn = new Button(cancelLabel || "Cancel").cls("cb-dialog-btn").dialog({ mobile });
+      const cancelBtn = new Button(cancelLabel || "Cancel")
+        .cls("yore-dialog-btn")
+        .dialog({ mobile });
       cancelBtn.onClick(() => doCancel());
       btnsBox.child(cancelBtn);
 
@@ -610,10 +612,10 @@ export function progressDialog({
       return mountWindow({
         app: "dialog",
         title: title || "",
-        // .cb-dialog gives the dialog frame; `center` lands it centered
+        // .yore-dialog gives the dialog frame; `center` lands it centered
         // (shrink-to-fit). NOT modal/sheet — an ordinary floating window, so
         // nothing dims and the desktop stays interactive.
-        classNames: "cb-dialog",
+        classNames: "yore-dialog",
         center: true,
         noMinimize: true,
         noMaximize: true,
@@ -685,14 +687,14 @@ export async function promptDialog(
   const { Box, Label, Input } = await loadToolkit();
   const body = new Box();
   if (message) body.child(new Label().text(message));
-  // Bare Input + the `cb-input-flat` face (js/apps/surf/view.ts and
+  // Bare Input + the `yore-input-flat` face (js/apps/surf/view.ts and
   // js/apps/cards/view.ts use the same recipe): a plain `<input type="text">`
   // styled entirely by the adopted base sheet's `input[type="text"]` rule
-  // (font/color/bg/border/padding) plus `.cb-input-flat`'s hover/focus
+  // (font/color/bg/border/padding) plus `.yore-input-flat`'s hover/focus
   // refinements (its own OWN resting-state declarations are lower-specificity
   // than the base type-selector rule and never paint — this reproduces that
   // exactly, not "fixes" it, per CLAUDE.md's "port what painted" rule).
-  const input = new Input({ bare: true }).cls("cb-input-flat").w("100%").boxBorder();
+  const input = new Input({ bare: true }).cls("yore-input-flat").w("100%").boxBorder();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(String(opts.defaultValue));
   body.child(input);
@@ -793,7 +795,7 @@ export async function textFieldDialog(
   const { Box, Label, Span, Input, Select } = await loadToolkit();
   const body = new Box();
   if (opts.label) body.child(new Label().text(opts.label));
-  const input = new Input({ bare: true }).cls("cb-input-flat").w("100%").boxBorder();
+  const input = new Input({ bare: true }).cls("yore-input-flat").w("100%").boxBorder();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(String(opts.defaultValue));
   body.child(input);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // busybox-telnet-mock.mjs — run the committed vendor/busybox/busybox.wasm
-// telnet applet under Node's WASI against a MOCK cb.sock_* network. Proves
+// telnet applet under Node's WASI against a MOCK yore.sock_* network. Proves
 // getaddrinfo → connect → poll(stdin+net) → read → close for the telnet
 // client without a live vnet/telnetd. CI-safe.
 //
@@ -94,12 +94,12 @@ function runTelnet(args) {
   return { code, log };
 }
 
-console.log("Running committed busybox.wasm telnet against a mock cb.sock_* network…");
+console.log("Running committed busybox.wasm telnet against a mock yore.sock_* network…");
 
 const named = runTelnet(["gateway.local"]);
-check("named host resolves via cb.sock_resolve", named.log.resolve >= 1);
-check("connects via cb.sock_connect", named.log.connect >= 1, `hosts=${JSON.stringify(named.log.hosts)}`);
-check("reads the banner via cb.sock_recv", named.log.recv >= 1);
+check("named host resolves via yore.sock_resolve", named.log.resolve >= 1);
+check("connects via yore.sock_connect", named.log.connect >= 1, `hosts=${JSON.stringify(named.log.hosts)}`);
+check("reads the banner via yore.sock_recv", named.log.recv >= 1);
 check("socket fd is in the busybox SOCK_FD_BASE range (≥700)", named.log.hosts[0]?.fd >= 700);
 
 const ip = runTelnet(["10.0.2.2", "23"]);

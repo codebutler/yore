@@ -46,7 +46,7 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
   timeout: 30000,
 });
 // Managed decorations: the menu bar sits at the top of the view canvas.
-await page.evaluate(() => localStorage.setItem("cb.wine.decorations", "managed"));
+await page.evaluate(() => localStorage.setItem("yore.wine.decorations", "managed"));
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
   timeout: 30000,
@@ -90,7 +90,7 @@ await page.evaluate(async (name) => {
 
 await page.waitForFunction(
   () => {
-    const win = document.querySelector('.tk-window[app="wine"]');
+    const win = document.querySelector('.yore-window[app="wine"]');
     const cv = win?.$root?.querySelector("canvas");
     if (!cv) return false;
     const r = cv.getBoundingClientRect();
@@ -103,7 +103,7 @@ await page.waitForTimeout(1500);
 
 const cvBox = async () =>
   page.evaluate(() => {
-    const win = document.querySelector('.tk-window[app="wine"]');
+    const win = document.querySelector('.yore-window[app="wine"]');
     const cv = win.$root.querySelector("canvas");
     const r = cv.getBoundingClientRect();
     return { x: r.left, y: r.top, w: r.width, h: r.height };
@@ -137,7 +137,7 @@ await page.screenshot({ path: path.join(SHOTS, "2-open-dialog.png") });
 // right edge (Open / Cancel / Upload…). Probe down that column until the pc
 // picker appears (guest hit targets are bitmap, not DOM).
 const dlgBox = await page.evaluate(() => {
-  const wins = [...document.querySelectorAll('.tk-window[app="wine"]')];
+  const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
   const cvs = wins
     .map((w) => w.$root?.querySelector("canvas"))
     .filter(Boolean)
@@ -154,11 +154,11 @@ let pickerSeen = false;
 for (let yy = 78; yy <= 118 && !pickerSeen; yy += 8) {
   await page.mouse.click(dlgBox.x + dlgBox.w - 37, dlgBox.y + yy);
   await page.waitForTimeout(300);
-  pickerSeen = await page.evaluate(() => !!document.querySelector(".cb-file-picker-dialog"));
+  pickerSeen = await page.evaluate(() => !!document.querySelector(".yore-file-picker-dialog"));
   // A stray hit on Open/Cancel dismisses the dialog — stop early if it died.
   if (!pickerSeen) {
     const alive = await page.evaluate(
-      (n) => document.querySelectorAll('.tk-window[app="wine"]').length >= n,
+      (n) => document.querySelectorAll('.yore-window[app="wine"]').length >= n,
       2,
     );
     if (!alive) break;
@@ -170,7 +170,7 @@ console.log("[e2e] guest Upload button → pc file picker ✓");
 
 // Pick /Home/upload-me.txt: double-click its tile/row inside the picker.
 const picked = await page.evaluate(async () => {
-  const dlg = document.querySelector(".cb-file-picker-dialog");
+  const dlg = document.querySelector(".yore-file-picker-dialog");
   const root = dlg?.$root ?? dlg;
   const rows = [...root.querySelectorAll("*")].filter(
     (el) => el.textContent?.trim() === "upload-me.txt" && el.children.length === 0,
@@ -183,7 +183,7 @@ if (!picked) fail("upload-me.txt not visible in the picker (expected at /Home)")
 await page.waitForTimeout(300);
 // Choose button (enabled once a file is selected).
 const chose = await page.evaluate(() => {
-  const dlg = document.querySelector(".cb-file-picker-dialog");
+  const dlg = document.querySelector(".yore-file-picker-dialog");
   const root = dlg?.$root ?? dlg;
   const btns = [...root.querySelectorAll("button")];
   const ok = btns.find((b) => /choose|ok|open/i.test(b.textContent || ""));
@@ -202,7 +202,7 @@ console.log("[e2e] picked upload-me.txt through the pc picker ✓");
 // possible from here; instead confirm the dialog is still alive and the pick
 // round-trip didn't crash the worker — the heartbeat/window still present).
 const stillAlive = await page.evaluate(
-  () => document.querySelectorAll('.tk-window[app="wine"]').length >= 1,
+  () => document.querySelectorAll('.yore-window[app="wine"]').length >= 1,
 );
 if (!stillAlive) fail("wine windows vanished after the upload round-trip (worker crash?)");
 console.log("[e2e] guest survived the upload round-trip ✓");

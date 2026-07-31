@@ -1,11 +1,11 @@
-// sink.ts — wan0 TUN without Wisp: terminate cb6 TCP, drop/close the rest.
+// sink.ts — wan0 TUN without Wisp: terminate yore6 TCP, drop/close the rest.
 // Used when vnet is up and proxy bindings exist but the clearnet uplink is off.
 
 import { Slirp, type TCPConnection, type UdpDatagram } from "../wan/slirp.ts";
 import { wrapIp } from "../wan/wan.ts";
-import { tryHandleCb6Tcp } from "./dispatch.ts";
+import { tryHandleYore6Tcp } from "./dispatch.ts";
 
-export interface Cb6SinkConfig {
+export interface Yore6SinkConfig {
   routerMac: Uint8Array;
   routerIp: Uint8Array;
   routerIp6: Uint8Array;
@@ -13,7 +13,7 @@ export interface Cb6SinkConfig {
   lan6: { network: Uint8Array; prefixLen: number };
 }
 
-export interface Cb6SinkHandle {
+export interface Yore6SinkHandle {
   disable(): void;
 }
 
@@ -23,9 +23,9 @@ type TunLike = {
 };
 
 /**
- * Attach a Slirp terminator to the TUN that only services cb6 destinations.
+ * Attach a Slirp terminator to the TUN that only services yore6 destinations.
  */
-export function enableCb6Sink(tun: TunLike, cfg: Cb6SinkConfig): Cb6SinkHandle {
+export function enableYore6Sink(tun: TunLike, cfg: Yore6SinkConfig): Yore6SinkHandle {
   const writer = tun.writable.getWriter();
   const ctx = {
     routerMac: cfg.routerMac,
@@ -37,8 +37,8 @@ export function enableCb6Sink(tun: TunLike, cfg: Cb6SinkConfig): Cb6SinkHandle {
       writer.write(frame.subarray(14)).catch(() => {});
     },
     onTcpConnect(conn: TCPConnection, destIp: Uint8Array, destPort: number) {
-      if (tryHandleCb6Tcp(conn, destIp, destPort)) return;
-      // Non-cb6 while uplink is off — refuse.
+      if (tryHandleYore6Tcp(conn, destIp, destPort)) return;
+      // Non-yore6 while uplink is off — refuse.
       conn.close();
     },
     onUdpDatagram(_dg: UdpDatagram) {

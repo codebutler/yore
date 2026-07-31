@@ -405,7 +405,7 @@ async function boot(msg) {
   const vfsClient = new futex.SyncVfsClient(msg.vfsSab, {
     onGo: () => Atomics.notify(vfsCtrl, futex.I_TURN),
   });
-  // localStorage["cb.executor.vfsDebug"]="1" (page-read, passed in the boot
+  // localStorage["yore.executor.vfsDebug"]="1" (page-read, passed in the boot
   // msg) → narrate every VFSFS client round + its result/errno ([pc-vfs]
   // lines) — the successor of the retired C bridge's PC_VFS_DEBUG, kept
   // in-tree per the instrument-before-theorizing rule.
@@ -495,7 +495,7 @@ async function boot(msg) {
         // numbering (ENOENT=44) — translate sync-vfs's classic numbers or the
         // guest's first missing-file probe reads as EACCES and boost's
         // throwing is_regular_file overload kills the emulator pthread with
-        // an uncaught filesystem_error (found via cb.executor.vfsDebug).
+        // an uncaught filesystem_error (found via yore.executor.vfsDebug).
         for (const prefix of msg.mounts || []) {
           m.FS.mkdir(prefix);
           m.FS.mount(

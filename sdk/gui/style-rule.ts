@@ -191,7 +191,7 @@ export function splitKeyframesRules(css: string): [webkit: string, standard: str
 export function keyframesRegisteredName(name: string, frames: Record<string, StyleMap>): string {
   const safe = name.replace(/[^a-zA-Z0-9_-]/g, "-");
   const body = keyframesText("k", frames); // name-independent canonical text
-  return `tk-${safe}-${hashRule(body)}`;
+  return `yore-${safe}-${hashRule(body)}`;
 }
 
 /** Build a CSS `transition` shorthand value: one "<prop> <ms>ms <ease>"
@@ -255,13 +255,13 @@ export function styleSheet(): CSSStyleSheet {
     // Central prefers-reduced-motion gate, CSS half (the JS half — enter/
     // exit/play/animate/rafTween in sdk/gui/toolkit.ts — has its own
     // matchMedia check for imperative motion). EVERY styleRule/keyframes
-    // class carries the "tk-" prefix, so this one rule neutralizes any
+    // class carries the "yore-" prefix, so this one rule neutralizes any
     // compiled transition/animation duration app-wide — Throbber's
     // hover/loading spin (pure CSS, no JS Promise to gate) has no other
-    // reduced-motion seam. Matches `[class*="tk-"]` AND its descendants
-    // (`[class*="tk-"] *`) — a compiled rule doesn't always animate the
+    // reduced-motion seam. Matches `[class*="yore-"]` AND its descendants
+    // (`[class*="yore-"] *`) — a compiled rule doesn't always animate the
     // classed element itself; Throbber's `&.is-loading .px-icon` targets a
-    // CHILD, which carries no "tk-" class of its own, so the plain
+    // CHILD, which carries no "yore-" class of its own, so the plain
     // self-only selector alone misses it. Deliberately UNLAYERED (not
     // wrapped in `@layer`): an unlayered rule always outranks every
     // layered rule regardless of the layer scheme's priority order
@@ -274,7 +274,7 @@ export function styleSheet(): CSSStyleSheet {
     // and never start a transition).
     sheet.insertRule(
       `@media (prefers-reduced-motion: reduce) {
-        [class*="tk-"], [class*="tk-"] * {
+        [class*="yore-"], [class*="yore-"] * {
           animation-duration: 0.001ms !important;
           animation-delay: 0ms !important;
           transition-duration: 0.001ms !important;
@@ -324,7 +324,7 @@ export function styleRule(styleObj: StyleMap): string {
   const cached = classForSource.get(source);
   if (cached) return cached;
 
-  const className = `tk-${hashRule(source)}`;
+  const className = `yore-${hashRule(source)}`;
   classForSource.set(source, className);
 
   const target = styleSheet();

@@ -4,8 +4,8 @@
 
 import { property as busProperty } from "../bus.ts";
 
-const SERVING_KEY = "cb.shellServer.serving";
-export const TOPIC_SERVING_ENABLED = "cb.shellServer.enabled";
+const SERVING_KEY = "yore.shellServer.serving";
+export const TOPIC_SERVING_ENABLED = "yore.shellServer.enabled";
 
 function readServing() {
   try {

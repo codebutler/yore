@@ -1,9 +1,9 @@
-// Wire protocol for P2P remote shells. Trystero room `cb-shell`; action
+// Wire protocol for P2P remote shells. Trystero room `yore-shell`; action
 // names fit the 12-byte limit. Byte streaming rides `shData` with a
 // session id; negotiation is offer/decide. Not SSH — SSH is vnet :22.
 
-export const ROOM = "cb-shell";
-export const APP_ID = "cb-shell";
+export const ROOM = "yore-shell";
+export const APP_ID = "yore-shell";
 
 export const ACT_HELLO = "hello";
 export const ACT_OFFER = "offer";

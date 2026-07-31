@@ -14,11 +14,11 @@
 // leaves the pref enabled, which the guard also treats as decided). The panel can
 // still enable/disable/change the relay afterwards.
 import { customDialog } from "../../dialog.ts";
-import { createSelect } from "../../components/cb-select.ts";
+import { createSelect } from "../../components/yore-select.ts";
 import { loadWanPrefs, saveWanPrefs } from "./config.ts";
 import { WAN_PROVIDERS, DEFAULT_PROVIDER_ID } from "./providers.ts";
 
-const OFFERED_KEY = "cb.vnet.uplinkOffered";
+const OFFERED_KEY = "yore.vnet.uplinkOffered";
 
 /** Already enabled, or already offered-and-declined → don't prompt again. */
 export function uplinkConsentDecided(): boolean {

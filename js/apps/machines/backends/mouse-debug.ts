@@ -1,6 +1,6 @@
 // mouse-debug.ts — persistent instrumentation for the VM mouse pipeline
 // (CLAUDE.md's debugging rule: instrument the whole pipeline, leave it
-// in-tree). Flip localStorage["cb.machines.mouseDebug"]="1" and every backend
+// in-tree). Flip localStorage["yore.machines.mouseDebug"]="1" and every backend
 // narrates its capture decisions — pointer-lock transitions, forwarded
 // deltas/abs positions (sampled), buttons, and DROPPED events with the reason
 // — prefixed [machines-mouse <engine>], so a "mouse doesn't move" report is
@@ -11,7 +11,7 @@
 export function mouseDbg(engine: string): (...args: unknown[]) => void {
   let on = false;
   try {
-    on = localStorage.getItem("cb.machines.mouseDebug") === "1";
+    on = localStorage.getItem("yore.machines.mouseDebug") === "1";
   } catch {
     /* storage unavailable — leave the instrumentation off */
   }

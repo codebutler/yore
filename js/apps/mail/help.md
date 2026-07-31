@@ -1,5 +1,7 @@
 # Mail
 
+Peer mail over **YorePost**.
+
 Send and receive end-to-end encrypted mail with other people on the
 network. Messages are addressed to a recipient's key, encrypted on your
 machine, and only readable by them.

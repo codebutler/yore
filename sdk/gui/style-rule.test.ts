@@ -144,12 +144,12 @@ test("keyframesRegisteredName: different frames under the same name produce a di
 
 test("keyframesRegisteredName: sanitizes unsafe characters out of the caller name", () => {
   const name = keyframesRegisteredName("tk throbber/spin!", { "0%": { opacity: 0 } });
-  expect(name).toMatch(/^tk-tk-throbber-spin--[0-9a-z]+$/);
+  expect(name).toMatch(/^yore-tk-throbber-spin--[0-9a-z]+$/);
 });
 
-test("keyframesRegisteredName: is prefixed with tk- and ends in a base36 hash", () => {
+test("keyframesRegisteredName: is prefixed with yore- and ends in a base36 hash", () => {
   const name = keyframesRegisteredName("spin", { "0%": { opacity: 0 } });
-  expect(name).toMatch(/^tk-spin-[0-9a-z]+$/);
+  expect(name).toMatch(/^yore-spin-[0-9a-z]+$/);
 });
 
 test("transitionValue: single property emits one clause", () => {

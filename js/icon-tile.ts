@@ -9,14 +9,14 @@
 //
 // ── TILE_CSS / iconTileSheet() / adoptIconTileStyles() ──
 // Shell-migration epic #420, desktop phase D2. These paint the two DOM
-// nodes this module creates itself — the rubber-band `.cb-marquee` div
-// (wireMarquee) and the `.cb-tile-rename` input (startInlineRename) — on
+// nodes this module creates itself — the rubber-band `.yore-marquee` div
+// (wireMarquee) and the `.yore-tile-rename` input (startInlineRename) — on
 // THREE different surfaces: the desktop (light DOM), and Filer's + the
 // file picker's shadow-DOM tile grids. That fan-out is why the rules moved
 // HERE instead of staying in the desktop-only sheet (sdk/gui/desktop.ts) —
 // a document-adopted sheet can never reach into a shadow root, so Filer/
 // the picker need their OWN copy of this CSS adopted into their own shadow
-// root, exactly as they used to adopt css/cb-desktop-icon.css.
+// root, exactly as they used to adopt css/yore-desktop-icon.css.
 //   - `iconTileSheet()` — lazily constructs (on first call only) and
 //     returns ONE shared CSSStyleSheet instance, for a caller to drop into
 //     its own `styles: [...]` array (Filer's filer-window.ts, the file
@@ -45,11 +45,11 @@ const TILE_CSS = `
    interfere with the underlying pointermove flow. Shared by the
    desktop and any other icon grid that wires wireMarquee(). Stacking
    is the caller's problem — pick an appendTo whose stacking context
-   confines the marquee correctly (e.g. cb-desktop for the desktop, so
+   confines the marquee correctly (e.g. yore-desktop for the desktop, so
    the marquee can't paint over windows inside the sibling #content
    layer). The appendTo MUST be a positioning context (non-static
    position) so the marquee uses it as offsetParent. */
-.cb-marquee {
+.yore-marquee {
   position: absolute;
   z-index: 1;
   pointer-events: none;
@@ -62,7 +62,7 @@ const TILE_CSS = `
    they occupy the same box. We zero padding/border, use OUTLINE for
    the focus ring (sits on top of the box, doesn't push text), and
    inherit font/color/align so the text doesn't shift on activate. */
-.cb-tile-rename {
+.yore-tile-rename {
   font: inherit;
   color: inherit;
   background: var(--bg-window);
@@ -75,7 +75,7 @@ const TILE_CSS = `
   display: block;
   text-align: inherit;
 }
-.cb-tile-rename:focus {
+.yore-tile-rename:focus {
   outline-color: rgb(var(--c-accent) / 1);
 }
 `;
@@ -188,7 +188,7 @@ export function wireGridDeselect(container: HTMLElement, tileSelector: string) {
 //                      newly-revealed tiles enter the selection.
 //   appendTo         — optional Element. Where to mount the marquee
 //                      div. Defaults to document.body. Pass a host
-//                      that creates a stacking context (cb-desktop,
+//                      that creates a stacking context (yore-desktop,
 //                      a filer panel, …) when you need the marquee
 //                      trapped in that context so it can't paint
 //                      over sibling stacking-context layers above it
@@ -347,9 +347,9 @@ export function wireMarquee({
       if (!dragging) {
         dragging = true;
         marquee = document.createElement("div");
-        marquee.className = "cb-marquee";
+        marquee.className = "yore-marquee";
         (appendTo || document.body).appendChild(marquee);
-        document.body.classList.add("cb-marquee-active");
+        document.body.classList.add("yore-marquee-active");
         if (scrollContainer) scrollRaf = requestAnimationFrame(autoScroll);
       }
       paint();
@@ -367,7 +367,7 @@ export function wireMarquee({
         marquee = null;
       }
       if (dragging) {
-        document.body.classList.remove("cb-marquee-active");
+        document.body.classList.remove("yore-marquee-active");
         // Browsers fire a synthetic `click` after pointerup, which
         // wireGridDeselect interprets as "click on empty area → clear
         // selection" and wipes the marquee result. Swallow that one click.
@@ -472,7 +472,7 @@ function nearestInDirection(current: Element, tiles: Element[], dir: string) {
 // committing fires `onCommit(newName)`, Escape reverts. Lookup is by
 // data-path on the tile root; each tile renderer also tags its label
 // element with data-role="name" so this helper finds it regardless of
-// surface-specific class names (.cb-desktop-name vs .cb-filer-name).
+// surface-specific class names (.yore-desktop-name vs .yore-filer-name).
 export function startInlineRename(
   entryPath: string,
   { onCommit, root }: { onCommit?: (next: string) => void; root?: Document | ShadowRoot } = {},
@@ -491,7 +491,7 @@ export function startInlineRename(
 
   const input = document.createElement("input");
   input.type = "text";
-  input.className = "cb-tile-rename";
+  input.className = "yore-tile-rename";
   // Match the label class so the input inherits the same font/size/
   // wrap behavior as the label it replaces.
   input.classList.add(...label.classList);

@@ -37,7 +37,7 @@ the session).
 
 By default each program wears its **own Win98 titlebar and frame** floating
 directly on the desktop — the authentic look. You can switch to pc-style
-frames (each program in a pc window) via the `cb.wine.decorations` preference
+frames (each program in a pc window) via the `yore.wine.decorations` preference
 (`native` ↔ `managed`).
 
 ## Good first picks
@@ -49,7 +49,7 @@ Screensavers launch straight into their preview.
 ## Engines
 
 The catalog toolbar **Engine** menu chooses the backend (persisted as
-`cb.wine.engine`). Both engines can run catalog programs and Open…:
+`yore.wine.engine`). Both engines can run catalog programs and Open…:
 
 - **Assembly** (default) — wine-assembly, light Win32 interpreter, rootless
   windows.
@@ -77,4 +77,4 @@ See `docs/boxedwine-integration-report.md` for the full plan (`winepc.drv`,
 - BoxedWine rootless windows need the guest `winepc.drv` PE (sources under
   `vendor/boxedwine/winepc/`; not in the shipped Wine6 zip yet).
 - Only one BoxedWine session by default (memory cap); override with
-  `localStorage["cb.wine.boxedAllowMulti"]="1"`.
+  `localStorage["yore.wine.boxedAllowMulti"]="1"`.

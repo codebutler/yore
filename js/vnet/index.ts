@@ -32,7 +32,7 @@ import {
   listProxyBindings,
   answerProxyDns,
   looksLikeProxyZoneName,
-  enableCb6Sink,
+  enableYore6Sink,
   proxyStatus,
 } from "./proxy/index.ts";
 import {
@@ -127,14 +127,14 @@ interface PortRecord {
 
 export const TOPIC_VNET_STATE = "vnet:state";
 const GW_MAC = "52:54:00:cb:00:01";
-const STORE_KEY = "cb.vnet.config";
+const STORE_KEY = "yore.vnet.config";
 // Persisted user preference for whether the stack should be up. Distinct from
 // the live `enabled` flag: a transient guest-boot auto-enable (persist:false)
 // must not overwrite the user's explicit choice. Restored at boot via restore().
 // Enabled by default: an unset key means "never explicitly toggled" and reads
 // as on, so a fresh profile gets the virtual network without a trip to the
 // TCP/IP control panel; an explicit "0" (the user turned it off) stays off.
-const ENABLED_KEY = "cb.vnet.enabled";
+const ENABLED_KEY = "yore.vnet.enabled";
 
 let config = loadConfig();
 let stack: NetworkStack | null = null;
@@ -146,7 +146,7 @@ let _dnsServer: unknown = null;
 // The wan0 uplink handle, non-null while the (opt-in) Wisp bridge is up. The
 // DNS request handler reads this live to forward unknown names over Wisp UDP.
 let wanHandle: WanHandle | null = null;
-/** cb6-only TUN terminator when clearnet uplink is off but proxy bindings exist. */
+/** yore6-only TUN terminator when clearnet uplink is off but proxy bindings exist. */
 let cb6SinkHandle: { disable(): void } | null = null;
 // The last provider-resolve error (e.g. a bad Puter token) — surfaced in
 // getStatus() so the panel can show why the uplink didn't come up. The LAN
@@ -295,7 +295,7 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // guest, while off-LAN traffic falls through to the TUN. Reversing the order
   // makes the /0 TUN shadow the LAN and the return path dies (pc#714).
   //
-  // Also create the TUN when cb6 proxy bindings exist (even with uplink off) so
+  // Also create the TUN when yore6 proxy bindings exist (even with uplink off) so
   // fdcb:0000:0009::/48 reaches the sink terminator (js/vnet/proxy/DIVERT.md).
   await enableProxy();
   const needTun = !!wanResolved || listProxyBindings().length > 0;
@@ -344,7 +344,7 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
     request: buildDnsRequestHandler(config),
   });
 
-  // Bring the uplink / cb6 sink up now that the TUN is a live routed interface.
+  // Bring the uplink / yore6 sink up now that the TUN is a live routed interface.
   cb6SinkHandle = null;
   if (wanTun && wanResolved) {
     const cidr = parseCidr(config.gatewayCidr);
@@ -368,7 +368,7 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   } else if (wanTun && listProxyBindings().length > 0) {
     const cidr = parseCidr(config.gatewayCidr);
     const cidr6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
-    cb6SinkHandle = enableCb6Sink(wanTun, {
+    cb6SinkHandle = enableYore6Sink(wanTun, {
       routerMac: macBytes(WAN_ROUTER_MAC),
       routerIp: ipBytes(WAN_ROUTER_IP),
       routerIp6: ip6Bytes(WAN_ROUTER_IP6),
@@ -631,17 +631,17 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
       }
     }
 
-    // Proxy plugin zones — name-<fullkey>.zone → A (gateway) + AAAA (cb6);
+    // Proxy plugin zones — name-<fullkey>.zone → A (gateway) + AAAA (yore6);
     // zone apex → gateway on both stacks (directory page). Never wan0.
     if (looksLikeProxyZoneName(name)) {
       const gw4 = parseCidr(cfg.gatewayCidr).ip;
       const gw6 = parseCidr6(cfg.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6).ip;
       const ans = answerProxyDns(name, type, { gatewayIp: gw4, gatewayIp6: gw6 });
       if (ans) {
-        dbg("dns cb6", name, type, "→", ans.ip);
+        dbg("dns yore6", name, type, "→", ans.ip);
         return { type: ans.type, ip: ans.ip, ttl: ans.ttl };
       }
-      dbg("dns cb6 NXDOMAIN", name);
+      dbg("dns yore6 NXDOMAIN", name);
       return undefined;
     }
 
@@ -780,8 +780,8 @@ export function getStatus() {
     wan: wanHandle ? wanHandle.status() : null,
     // Why the uplink didn't come up (e.g. a bad Puter token), else null.
     wanError,
-    // cb6 / P2P proxy bindings (manifest-driven).
-    cb6: proxyStatus(),
+    // yore6 / P2P proxy bindings (manifest-driven).
+    yore6: proxyStatus(),
   };
 }
 

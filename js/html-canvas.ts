@@ -7,8 +7,8 @@
 // desktop cube / taskbar previews warp.
 //
 // All-or-nothing: when the flag is on AND nested `<canvas layoutsubtree>`
-// works (Chromium ≥152 / after main@{#1660605}), `#cb-screen` becomes a
-// fullscreen host and every window lives in a nested `cb-win-host`. Identity
+// works (Chromium ≥152 / after main@{#1660605}), `#yore-screen` becomes a
+// fullscreen host and every window lives in a nested `yore-win-host`. Identity
 // `onpaint` keeps them visible; effect capture is a warm bitmap copy.
 //
 // Otherwise (`hostsEnabled()` → false) nothing here installs — plain DOM
@@ -21,7 +21,7 @@
 
 import { WIN_HOST_CLASS, writeFrame } from "./window-frame.ts";
 
-const SCREEN_HOST_CLASS = "cb-screen-host";
+const SCREEN_HOST_CLASS = "yore-screen-host";
 
 type DrawElementCtx = CanvasRenderingContext2D & {
   drawElementImage(el: Element, x: number, y: number): DOMMatrix | void;
@@ -320,7 +320,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
 
   const ro = new ResizeObserver((entries) => {
     const cr = entries[0]?.contentRect;
-    // display:none (e.g. other-workspace .cb-ws-hidden) reports 0×0 —
+    // display:none (e.g. other-workspace .yore-ws-hidden) reports 0×0 —
     // resizing the backing store to 1×1 would wipe pixels needlessly.
     if (!cr || cr.width < 1 || cr.height < 1) return;
     syncBackingStore(host, Math.max(1, cr.width), Math.max(1, cr.height));
@@ -373,7 +373,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
 }
 
 /**
- * Wrap a `.tk-window` in a permanent layoutsubtree host.
+ * Wrap a `.yore-window` in a permanent layoutsubtree host.
  * No-op when hosts are disabled or the window is already wrapped.
  * Returns the host canvas (or null).
  *
@@ -397,7 +397,7 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
 
   const rect = win.getBoundingClientRect();
   // Prefer authored style sizes when present (pre-layout mounts). CSS-only
-  // sizes (e.g. `.cb-file-picker-dialog { width:600px }`) show up on GBC but
+  // sizes (e.g. `.yore-file-picker-dialog { width:600px }`) show up on GBC but
   // not win.style — stamp them onto the child BEFORE bindWindowGeometry so
   // the host gets real CSS width/height synchronously. Otherwise the host
   // canvas keeps an empty style size until a later rAF, and sheet genie
@@ -412,7 +412,7 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   // Lift onto the screen host (before the taskbar) so paintScreenHost
   // drawElementImage's them as first-class children — required for clicks.
   if (_screenHost && _screenHost.contains(win)) {
-    const taskbar = _screenHost.querySelector("cb-taskbar");
+    const taskbar = _screenHost.querySelector("yore-taskbar");
     if (taskbar) _screenHost.insertBefore(host, taskbar);
     else _screenHost.appendChild(host);
     host.appendChild(win);
@@ -425,7 +425,7 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
   host.onpaint = () => paintWindowHost(host);
 
   // If the window is removed from the host (sheet teardown, destroyWindowGroup,
-  // etc.) drop the host too — an empty cb-win-host still gets screen paints
+  // etc.) drop the host too — an empty yore-win-host still gets screen paints
   // and its onpaint throws "Only immediate children…".
   const childMo = new MutationObserver(() => {
     if (win.parentElement === host && win.isConnected) return;
@@ -447,7 +447,7 @@ export function wrapWindow(win: HTMLElement): HostCanvas | null {
  * Remove a window's permanent host (and the window, if still inside it).
  * Safe to call when hosts are off or the window isn't wrapped — then it's
  * just `win.remove()`. Prefer this over a bare `win.remove()` so the
- * orphaned `cb-win-host` canvas doesn't linger on `#cb-screen`.
+ * orphaned `yore-win-host` canvas doesn't linger on `#yore-screen`.
  */
 export function disposeWindowHost(win: HTMLElement | null | undefined) {
   if (!win) return;
@@ -486,7 +486,7 @@ function pinDesktopLayers(host: HostCanvas) {
     el.style.width = `${vw}px`;
     el.style.height = `${vh}px`;
   }
-  const desktop = host.querySelector<HTMLElement>("cb-desktop");
+  const desktop = host.querySelector<HTMLElement>("yore-desktop");
   if (desktop) {
     desktop.style.position = "absolute";
     desktop.style.left = "0";
@@ -494,7 +494,7 @@ function pinDesktopLayers(host: HostCanvas) {
     desktop.style.width = `${vw}px`;
     desktop.style.height = `${vh}px`;
   }
-  const taskbar = host.querySelector<HTMLElement>("cb-taskbar");
+  const taskbar = host.querySelector<HTMLElement>("yore-taskbar");
   if (taskbar) {
     const edge = document.documentElement.getAttribute("data-taskbar-edge") || "bottom";
     taskbar.style.setProperty("position", "absolute", "important");
@@ -519,7 +519,7 @@ function pinDesktopLayers(host: HostCanvas) {
 }
 
 /**
- * Promote `#cb-screen` from a `display:contents` div into a fullscreen
+ * Promote `#yore-screen` from a `display:contents` div into a fullscreen
  * layoutsubtree canvas that permanently hosts the desktop layers. No-op when
  * hosts are disabled or already installed. Call AFTER taskbar/desktop init
  * so layer styles exist for pinDesktopLayers().
@@ -528,11 +528,11 @@ export function installDesktopHost(): HostCanvas | null {
   if (!hostsEnabled()) return null;
   if (_screenHost?.isConnected) return _screenHost;
 
-  const screen = document.getElementById("cb-screen");
+  const screen = document.getElementById("yore-screen");
   if (!screen) return null;
 
   const host = document.createElement("canvas") as HostCanvas;
-  host.id = "cb-screen";
+  host.id = "yore-screen";
   host.className = SCREEN_HOST_CLASS;
   host.setAttribute("layoutsubtree", "");
   host._cbHostKind = "screen";
@@ -556,7 +556,7 @@ export function installDesktopHost(): HostCanvas | null {
 
   const content = host.querySelector("#content");
   if (content) {
-    for (const win of content.querySelectorAll(".tk-window")) {
+    for (const win of content.querySelectorAll(".yore-window")) {
       wrapWindow(win as HTMLElement);
     }
   }

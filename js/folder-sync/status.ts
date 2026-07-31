@@ -50,7 +50,7 @@ interface Snapshot {
   pathStates: Record<string, PathSyncState>;
 }
 
-const TOPIC = "cb.folder-sync.status";
+const TOPIC = "yore.folder-sync.status";
 export const statusProp = busProperty(TOPIC, emptySnapshot());
 
 function emptySnapshot(): Snapshot {

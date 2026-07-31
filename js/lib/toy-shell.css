@@ -1,7 +1,7 @@
 /* Shared shell layout for the windowed toy games (Snake, Arkanoid, Chomp,
    Invaders, Mines, Walls, Tetris, Asteroids). Each app's wrapper is
-   .toy-shell — a flex column that stacks cb-toolbar, .toy-area (the
-   canvas host), and cb-statusbar. The toolbar/statusbar styling comes
+   .toy-shell — a flex column that stacks yore-toolbar, .toy-area (the
+   canvas host), and yore-statusbar. The toolbar/statusbar styling comes
    from js/app-styles.js's embedded window-body sheet (adopted into every
    app root); this file just
    handles the layout glue so the canvas area fills the remaining space. */
@@ -19,10 +19,10 @@
   min-height: 0;
   overflow: hidden;
 }
-.toy-shell cb-statusbar {
+.toy-shell yore-statusbar {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.toy-shell cb-statusbar > * { flex: 0 0 auto; }
-.toy-shell cb-statusbar .spacer { flex: 1 1 auto; }
+.toy-shell yore-statusbar > * { flex: 0 0 auto; }
+.toy-shell yore-statusbar .spacer { flex: 1 1 auto; }

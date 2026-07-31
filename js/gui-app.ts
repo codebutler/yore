@@ -1,6 +1,6 @@
-// gui-app.ts — mount an sdk/gui toolkit view inside a pc cb-window.
+// gui-app.ts — mount an sdk/gui toolkit view inside a pc yore-window.
 //
-// Bridges the cb-window (app-mount / window-actions / app-registry) to the
+// Bridges the yore-window (app-mount / window-actions / app-registry) to the
 // toolkit's WindowChrome, so a toolkit app only wires its own view and intents
 // instead of repeating the mount/chrome/show/hide glue. This file is the ONE
 // place the toolkit meets pc's DOM-bound window machinery; toolkit apps
@@ -26,7 +26,7 @@ import { styleSheet } from "../sdk/gui/style-rule.ts";
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
 // EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
 // (Phase 2c), DataTable renders its table grid via the extracted engine
-// (sdk/gui/table-grid.ts) instead of wrapping <cb-table> (Phase 2d — the
+// (sdk/gui/table-grid.ts) instead of wrapping <yore-table> (Phase 2d — the
 // element is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
 // elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
 // construct them directly (Phase 2b) — so this bridge imports none of them.
@@ -88,7 +88,7 @@ export interface ToolkitWindowOpts {
   hideOnClose?: boolean;
   /** Shadow-adopted sheets (mountWindow's `styles`). Toolkit apps normally
    *  pass nothing here — widgets that need a shared component sheet get it
-   *  for free (`DataTable` rides the cb-table rules every app root already
+   *  for free (`DataTable` rides the yore-table rules every app root already
    *  adopts — js/app-styles.js's `cbTableSheet()`). The escape hatch
    *  remains for DOM-owning drivers that host classic shared components
    *  (filer-window.ts's folder-view/path-bar sheets). */
@@ -104,10 +104,10 @@ export interface ToolkitAppHooks<T> {
   onQuit?: (value: T) => void;
 }
 
-// Build a WindowChrome from a cb-window + the toolkit mount element. Exported
+// Build a WindowChrome from a yore-window + the toolkit mount element. Exported
 // so apps with custom lifecycle can mount a toolkit view themselves.
 export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
-  // Reactive visibility for the view (chrome.visible): mirror the cb-window's
+  // Reactive visibility for the view (chrome.visible): mirror the yore-window's
   // minimized/closed state so a view can pause its tickers in an effect
   // instead of a MutationObserver it isn't allowed to own (no-DOM gate).
   const el = win as unknown as HTMLElement;
@@ -147,7 +147,7 @@ export function toolkitApp<T>(
   build: (chrome: WindowChrome) => T,
   hooks: ToolkitAppHooks<T> = {},
 ) {
-  // Keyed by the cb-window element; weak so a closed window's value is GC'd.
+  // Keyed by the yore-window element; weak so a closed window's value is GC'd.
   const instances = new WeakMap<Element, T>();
 
   async function show() {
@@ -157,12 +157,12 @@ export function toolkitApp<T>(
       onClose: opts.hideOnClose ? hide : undefined,
       body: () => {
         const mount = document.createElement("div");
-        mount.className = "tk-mount";
+        mount.className = "yore-mount";
         mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
         return mount;
       },
       setup(win: CbWindow, root: ParentNode) {
-        const mount = root.querySelector(".tk-mount");
+        const mount = root.querySelector(".yore-mount");
         if (mount instanceof HTMLElement) {
           instances.set(win as unknown as Element, build(windowChrome(win, mount)));
         }
@@ -275,12 +275,12 @@ export async function mountToolkitInstanceWindow<T>(
     layeredBase: true,
     body: () => {
       const mount = document.createElement("div");
-      mount.className = "tk-mount";
+      mount.className = "yore-mount";
       mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
       return mount;
     },
     setup(win: CbWindow, root: ParentNode) {
-      const mount = root.querySelector(".tk-mount");
+      const mount = root.querySelector(".yore-mount");
       if (mount instanceof HTMLElement) {
         instanceValues.set(win as unknown as Element, build(windowChrome(win, mount)));
       }
@@ -319,7 +319,7 @@ export function onWindowClose(win: Element, fn: (win: Element) => void): void {
 // windows that neither toolkitApp's singleton path nor mountToolkitInstanceWindow's
 // instanceKey path cover — e.g. Machines' "New Virtual Machine" gallery sheet
 // (mountWindow's `sheet` option, no instanceKey) and Scribe's per-window editor+
-// REPL panes. Both hand-roll the same tk-mount div + querySelector + windowChrome
+// REPL panes. Both hand-roll the same yore-mount div + querySelector + windowChrome
 // dance inline; this factors it into one call. `manifest` is passed straight to
 // mountWindow (any option works) minus body/setup, which this owns; `build(chrome)`
 // runs against the mount point like toolkitApp's body callback. Unlike
@@ -337,12 +337,12 @@ export async function mountToolkitWindow<T>(
     layeredBase: true,
     body: () => {
       const mount = document.createElement("div");
-      mount.className = "tk-mount";
+      mount.className = "yore-mount";
       mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
       return mount;
     },
     setup(win: CbWindow, root: ParentNode) {
-      const mount = root.querySelector(".tk-mount");
+      const mount = root.querySelector(".yore-mount");
       if (mount instanceof HTMLElement) value = build(windowChrome(win, mount));
     },
     // `manifest` is a caller-supplied Record — app/title/etc. are validated at

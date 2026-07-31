@@ -149,7 +149,7 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
     };
     syncSize();
     // Transform-free getBoundingClientRect so ClassiCube's sizing/mouse math
-    // isn't skewed by the cb-window's .fade-in scale (the #canvas selector
+    // isn't skewed by the yore-window's .fade-in scale (the #canvas selector
     // itself is handled by the glue codemod → Module.canvas).
     adaptShadowCanvas(canvas);
 
@@ -201,7 +201,7 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
     });
 
     // Resize: ClassiCube listens for a window 'resize' and re-reads the canvas
-    // backing size. On a cb-window geom change (end of drag / maximize), resize
+    // backing size. On a yore-window geom change (end of drag / maximize), resize
     // the backing store and nudge the engine. A ResizeObserver on the stage
     // covers programmatic layout changes.
     const onGeom = () => {
@@ -212,8 +212,8 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
     const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
     const win = (rootHost as Element | null)?.closest?.(WINDOW_SEL);
     if (win) {
-      win.addEventListener("cb-window-geom-changed", onGeom);
-      cleanups.push(() => win.removeEventListener("cb-window-geom-changed", onGeom));
+      win.addEventListener("yore-window-geom-changed", onGeom);
+      cleanups.push(() => win.removeEventListener("yore-window-geom-changed", onGeom));
     }
     const ro = new ResizeObserver(onGeom);
     if (stage) ro.observe(stage);

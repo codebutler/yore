@@ -1,6 +1,6 @@
 // text-window.ts — the tiny DOM residue of Text's lifecycle. The port moved
 // nearly everything Text used raw DOM for into toolkit widgets (the editor,
-// preview split, statusbar chip all live in view.ts) and opaque cb-window
+// preview split, statusbar chip all live in view.ts) and opaque yore-window
 // handles (index.ts drives geometry/title/dataset through `any`-typed wins,
 // never naming a DOM type). All that's left that genuinely needs `window` is
 // the pagehide flush, so this file exists to own that one global behind a

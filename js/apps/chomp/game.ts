@@ -472,7 +472,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
       ctx.fill();
     }
 
-    // Score panel: wallpaper mode only — windowed mode uses cb-statusbar.
+    // Score panel: wallpaper mode only — windowed mode uses yore-statusbar.
     if (!host.isWindowed) {
       ctx.fillStyle = panelBg;
       ctx.fillRect(20, 20, 260, 36);

@@ -14,7 +14,7 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
 await page.evaluate(() => {
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   const o = window.fetch.bind(window);
   window.fetch = (u, x) =>
     String(u).includes("pc-previews.eric-c6b.workers.dev") ? Promise.reject(new Error("offline")) : o(u, x);
@@ -23,8 +23,8 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("atlas");
 });
-const win = page.locator('.tk-window[app="atlas"]');
-await page.locator('.tk-window[app="atlas"] .atlas-canvas').waitFor({ state: "visible" });
+const win = page.locator('.yore-window[app="atlas"]');
+await page.locator('.yore-window[app="atlas"] .atlas-canvas').waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
 // Pre-install the CT 1992 sample as the atlas-1992 edition so the menu's
@@ -51,16 +51,16 @@ await page.evaluate(async (base) => {
   ejectIso(mp);
 }, BASE);
 
-// 1. Open the edition menu and screenshot it (body-mounted .cb-context-menu).
+// 1. Open the edition menu and screenshot it (body-mounted .yore-context-menu).
 // Atlas is a toolkit app now: the menu hangs off the "Map layers" ToolButton
-// (the px-database icon), and the status message is a Span in the cb-statusbar.
-await win.locator(".cb-toolbar-btn:has(.px-database)").click();
-await page.locator(".cb-context-menu").waitFor({ state: "visible", timeout: 5000 });
+// (the px-database icon), and the status message is a Span in the yore-statusbar.
+await win.locator(".yore-toolbar-btn:has(.px-database)").click();
+await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.waitForTimeout(200);
 await page.screenshot({ path: `${OUT}/atlas-editions-menu.png` });
 
 // 2. Pick "1992 Edition" → it mounts + renders.
-await page.locator(".cb-context-menu").getByText("1992 Edition").click();
+await page.locator(".yore-context-menu").getByText("1992 Edition").click();
 // (Toolkit StatusBar renders a plain div — match the message text anywhere in
 // the window; Playwright locators pierce the shadow root.)
 await win.getByText("1992 Edition loaded").waitFor({ timeout: 20000 });

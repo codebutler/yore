@@ -84,13 +84,13 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 await page.evaluate(
   ({ selftest, relayUrl }) => {
     localStorage.setItem(
-      "cb.vnet.wan",
+      "yore.vnet.wan",
       JSON.stringify({ enabled: true, provider: "custom", custom: { url: relayUrl, wispVersion: 1 } }),
     );
-    localStorage.setItem("cb.vnet.uplinkOffered", "1");
-    localStorage.setItem("cb.vnet.enabled", "1");
-    localStorage.setItem("cb.executor.netSelfTest", selftest);
-    localStorage.setItem("cb.executor.netDebug", "1");
+    localStorage.setItem("yore.vnet.uplinkOffered", "1");
+    localStorage.setItem("yore.vnet.enabled", "1");
+    localStorage.setItem("yore.executor.netSelfTest", selftest);
+    localStorage.setItem("yore.executor.netDebug", "1");
   },
   { selftest: SELFTEST, relayUrl: `ws://127.0.0.1:${relayPort}/` },
 );

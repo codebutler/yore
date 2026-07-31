@@ -4,7 +4,7 @@
 //   - Wallpaper mode — fullscreen takeover, desktop windows act as
 //     obstacles, global keyboard via pushHandler. Started from /System/Toys
 //     or the wallpaper picker.
-//   - App mode — runs inside a cb-window, no desktop obstacles, scoped
+//   - App mode — runs inside a yore-window, no desktop obstacles, scoped
 //     keyboard. Lives in /Apps/Games/Beta.
 //
 // Every game's pure game logic is parameterized by a "host" describing the
@@ -25,7 +25,7 @@
 // Host shape:
 //   isWindowed          — true in app mode, false in wallpaper mode. Games
 //                         check this to skip drawing on-canvas score panels
-//                         when the surrounding cb-window provides a real
+//                         when the surrounding yore-window provides a real
 //                         toolbar/statusbar instead. Game-over/pause
 //                         modals stay on-canvas in both modes — they're a
 //                         play-area concern, not chrome.
@@ -91,18 +91,18 @@ function ensureShellCss(): void {
 }
 
 // Builds the windowed-game scaffold: a flex column wrapper containing
-// cb-toolbar, .toy-area (the canvas host), and cb-statusbar, as `El`
+// yore-toolbar, .toy-area (the canvas host), and yore-statusbar, as `El`
 // handles — never raw elements. Callers populate the toolbar/statusbar with
 // per-game widgets and pass `area` into makeWindowedHost as the canvas root.
 export function buildToyShell(): ToyShellFrame {
   ensureShellCss();
   const wrapper = createEl("div");
   wrapper.addClass("toy-shell");
-  const toolbar = createEl("cb-toolbar");
+  const toolbar = createEl("yore-toolbar");
   toolbar.addClass("toy-toolbar");
   const area = createEl("div");
   area.addClass("toy-area");
-  const statusbar = createEl("cb-statusbar");
+  const statusbar = createEl("yore-statusbar");
   statusbar.addClass("toy-statusbar");
   wrapper.append(toolbar);
   wrapper.append(area);
@@ -230,11 +230,11 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
 }
 
 // ── Windowed host ──────────────────────────────────────────────────────
-// Canvas fills a cb-window's body. Sized via El.observeSize so resizing
+// Canvas fills a yore-window's body. Sized via El.observeSize so resizing
 // the window resizes the playfield. No desktop obstacles (the games
 // would otherwise see their own window as a wall).
 //
-// Caller (the per-app entry point) handles cb-window mounting; this just
+// Caller (the per-app entry point) handles yore-window mounting; this just
 // wires the canvas + DPR + listeners onto the `area` El buildToyShell()
 // handed out, plus the opaque window handle the mount already produced.
 export function makeWindowedHost({

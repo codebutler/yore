@@ -42,9 +42,9 @@ export function buildVfsTab(): Box {
     .child(fill)
     .bindVisible(computed(() => !unavailable.get() && !usageError.get()));
 
-  // .mon-perf-stats cb-selectable
+  // .mon-perf-stats yore-selectable
   const stats = new Label()
-    .cls("cb-selectable")
+    .cls("yore-selectable")
     .size(14)
     .tabularNums()
     .color(fg(0.9))

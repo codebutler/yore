@@ -8,7 +8,7 @@
 //
 // This is a straight port of wine-window.ts's boot flow + managed compositor
 // (composeManaged/composeDropdown) + input mapping (wireViewInput) with the
-// DOM halves replaced by protocol messages: cb-window mounts → view-open /
+// DOM halves replaced by protocol messages: yore-window mounts → view-open /
 // canvas replies, setTitle → view-title, style.left/top → view-position, the
 // body-mounted dropdown float → the transferred dropdownCanvas + dropdown
 // messages, localStorage/window.open → storage-set / open-url (via
@@ -369,7 +369,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   // ── Guest cursor ──────────────────────────────────────────────────────────
 
-  // localStorage["cb.wine.cursorDebug"]="1" (rides BootMessage): narrate the
+  // localStorage["yore.wine.cursorDebug"]="1" (rides BootMessage): narrate the
   // whole cursor pipeline. `q` in the lines below is the guest post-queue
   // depth out of its hard 64-slot cap — at 64, posts (incl. WM_SETCURSOR)
   // are silently DROPPED.
@@ -515,7 +515,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   // ── Live filesystem (#660) ──────────────────────────────────────────────────
 
-  /** Wire the guest's two live drives to pc's VFS. `exeSab` (when the exe folder
+  /** Wire the guest's two live drives to YoreFS. `exeSab` (when the exe folder
    *  is writable) backs C:\ write-through; `hostSab` backs the Z:\ → /Home live
    *  drive. Each client blocks the worker on Atomics.wait and posts its `drive`
    *  tag so the shell services the matching servicer's SAB. */
@@ -725,7 +725,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   // ── The managed compositor (replaces Win98Renderer._repaintOnce) ─────────
   // Worker-side port of wine-window.ts composeManaged: instead of mounting
-  // cb-windows it narrates view-open/geom/title/position/close and paints
+  // yore-windows it narrates view-open/geom/title/position/close and paints
   // into the transferred canvases.
 
   function compose(r: Renderer): void {
@@ -1280,7 +1280,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // #660: the exe's folder IS the guest C:\ (importSiblings bulk-seeds it as
       // a one-shot RO import; the fragile vendored read path — findFirstFile
       // fallbacks, MapViewOfFile — runs on identical data). Wrap the guest FS so
-      // every C:\ WRITE persists straight through to pc's VFS (when the folder is
+      // every C:\ WRITE persists straight through to YoreFS (when the folder is
       // writable, msg.sab present), and mount the Z:\ live drive onto /Home
       // (msg.hostSab, always present) so guests can browse the host in place.
       if (w.hostCtx?.vfs && (msg.sab || msg.hostSab)) {

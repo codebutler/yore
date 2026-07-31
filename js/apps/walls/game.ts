@@ -7,7 +7,7 @@
 // can lean against window edges and shape capture regions around the
 // chrome.
 // Windowed-app host: no obstacles — the playfield is the bare interior
-// of the cb-window, just balls bouncing in a rectangle.
+// of the yore-window, just balls bouncing in a rectangle.
 
 import type { ToyHost, CreateGameOpts } from "../../lib/toy-shell-types.ts";
 import type { KeySample, PointerSample } from "../../../sdk/platform/dom.ts";
@@ -20,7 +20,7 @@ const TARGET_PCT = 0.75;
 const START_LIVES = 3;
 const LIFE_BONUS_PER_LEVEL = 1;
 const POINTER_GUARD =
-  ".tk-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label";
+  ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
 
 const CELL_OPEN = 0;
 const CELL_WALL = 2;
@@ -492,7 +492,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
       ctx.stroke();
     }
 
-    // HUD panel: wallpaper mode only. Windowed mode uses cb-statusbar
+    // HUD panel: wallpaper mode only. Windowed mode uses yore-statusbar
     // populated via publishState() — the coverage % is pushed when it
     // actually changes (see update()), not every frame.
     if (!host.isWindowed) {

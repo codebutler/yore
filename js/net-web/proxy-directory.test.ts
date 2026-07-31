@@ -2,7 +2,7 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { handleConnection, resetGatewayHttpListenForTests } from "./proxy.ts";
 import type { ProxyConn } from "../vnet/proxy/types.ts";
-import { toIpv6, IDENTITY_NET_FS } from "../vnet/cb6-addr.ts";
+import { toIpv6, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
 import { rebuildProxyTable, resetProxyRegistryForTests } from "../vnet/proxy/registry.ts";
 
 const KEY = "a1b2c3d4e5f6789012345678abcdef01";
@@ -58,7 +58,7 @@ beforeEach(() => {
       proxy: {
         identity: IDENTITY_NET_FS,
         listen: [{ port: 80, protocol: "http" }],
-        dns: { zone: "surf.internal" },
+        dns: { zone: "yore.internal" },
         module: async () => ({ handleConnection }),
       },
     },
@@ -82,7 +82,7 @@ describe("proxy directory fallback", () => {
     expect(text).toContain("content-type: text/html");
   });
 
-  test("cb6 literal Host serves the directory", async () => {
+  test("yore6 literal Host serves the directory", async () => {
     const v6 = toIpv6(IDENTITY_NET_FS, KEY);
     const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: [${v6}]\r\n\r\n`, v6);
     await handleConnection(conn);

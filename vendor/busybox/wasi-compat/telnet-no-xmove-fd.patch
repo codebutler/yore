@@ -5,7 +5,7 @@
  typedef unsigned char byte;
  
 -enum { netfd = 3 };
-+/* WASI/cb_net: sockets live in a high fd range (≥ SOCK_FD_BASE). telnet used
++/* WASI/yore_net: sockets live in a high fd range (≥ SOCK_FD_BASE). telnet used
 + * to xmove_fd() the connected socket onto fixed fd 3 so poll/read stay simple,
 + * but dup2 can't alias a bridged socket onto a WASI file fd — keep the real fd. */
 +static int netfd = -1;

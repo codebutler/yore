@@ -32,7 +32,7 @@ function openContextMenu(x: number, y: number, items: MenuItem[]) {
 }
 
 const PIN_DIR = "/Home/Library/Launcher";
-const REORDER_MIME = "application/x-cb-ql-reorder";
+const REORDER_MIME = "application/x-yore-ql-reorder";
 
 let stripEl: Element | null = null;
 
@@ -96,12 +96,12 @@ async function rebuild() {
   }
 
   // Toggle the empty-state class so the strip collapses to zero width
-  // (matches <cb-tray>'s .is-empty behavior).
+  // (matches <yore-tray>'s .is-empty behavior).
   strip.classList.toggle("is-empty", resolved.length === 0);
 
   // Diff: existing icons keyed by pin path.
   const have = new Map<string | undefined, QlIconEl>();
-  for (const el of strip.querySelectorAll<QlIconEl>("cb-quick-launch-icon")) {
+  for (const el of strip.querySelectorAll<QlIconEl>("yore-quick-launch-icon")) {
     have.set(el.dataset.pinPath, el);
   }
   const want = new Set<string>();
@@ -130,14 +130,14 @@ async function rebuild() {
     el.dataset.tooltip = tooltipFor(pin);
     el.classList.toggle("is-broken", !r);
 
-    const glyphHost = el.querySelector<HTMLElement>(".cb-ql-glyph");
+    const glyphHost = el.querySelector<HTMLElement>(".yore-ql-glyph");
     if (!glyphHost) continue;
     glyphHost.replaceChildren();
     if (r && r.glyph) {
       paintGlyph(glyphHost, r.glyph);
     } else {
       const ph = document.createElement("div");
-      ph.className = "cb-ql-broken";
+      ph.className = "yore-ql-broken";
       glyphHost.appendChild(ph);
     }
   }
@@ -158,8 +158,8 @@ function wireIcon(el: HTMLElement) {
     ev.stopPropagation();
     // If the icon was clicked while hosted inside the Start menu (mobile),
     // dismiss the menu so the launched window has the foreground.
-    if (el.closest("cb-start-menu, .cb-start-menu")?.classList.contains("open")) {
-      document.dispatchEvent(new CustomEvent("cb-start:close"));
+    if (el.closest("yore-start-menu, .yore-start-menu")?.classList.contains("open")) {
+      document.dispatchEvent(new CustomEvent("yore-start:close"));
     }
     const pinPath = el.dataset.pinPath;
     if (!pinPath) return;
@@ -207,7 +207,7 @@ function wireIcon(el: HTMLElement) {
   wireDragReorder(el, {
     strip: () => stripEl,
     mime: REORDER_MIME,
-    itemSelector: "cb-quick-launch-icon",
+    itemSelector: "yore-quick-launch-icon",
     getId: (node) => node.dataset.pinPath ?? "",
     onReorder: (srcPath, refPath, after) => {
       reorder(srcPath, refPath, after);
@@ -334,7 +334,7 @@ export async function findPinByTarget(targetPath: string) {
 }
 
 export function initQuickLaunch() {
-  stripEl = document.querySelector(".cb-quick-launch");
+  stripEl = document.querySelector(".yore-quick-launch");
   if (!stripEl) return;
   const strip = stripEl;
   // .bootstrapping suppresses transitions on the strip and its children

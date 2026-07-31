@@ -145,7 +145,7 @@ The prelude is a string constant defining `Chat`, `Sys`, `Win` classes — adopt
 ### `Storage` — per-script persistence (v2, shipped)
 
 Per-script key/value store backed by one localStorage blob per script
-(`cb.buzz.storage.<filename>`). Values are anything JSON can round-trip;
+(`yore.buzz.storage.<filename>`). Values are anything JSON can round-trip;
 `get` returns `null` for a missing key. Capped at 64 KB serialized per script.
 
 | Surface | Description |
@@ -254,7 +254,7 @@ Click the menu item to uncheck:
 
 1. Dispose that script's VM.
 2. Remove its entries from handler/alias registries.
-3. Remember the disabled state in localStorage (`cb.buzz.disabledScripts`) so it stays off across reloads.
+3. Remember the disabled state in localStorage (`yore.buzz.disabledScripts`) so it stays off across reloads.
 
 **Buzz quit:**
 
@@ -283,7 +283,7 @@ Open Scripts Folder…
 
 ### Buzz Console window
 
-Singleton cb-window mounted with `singleton: true`, `name: "Console"`, app `buzz`. Body is an append-only scrollable `<pre>` with monospace VT323. Lines:
+Singleton yore-window mounted with `singleton: true`, `name: "Console"`, app `buzz`. Body is an append-only scrollable `<pre>` with monospace VT323. Lines:
 
 ```
 [12:04:33] [slap.wren] (loaded)
@@ -292,8 +292,8 @@ Singleton cb-window mounted with `singleton: true`, `name: "Console"`, app `buzz
                               at highlight.wren line 3
 ```
 
-Toolbar (`<cb-toolbar>`): **Clear**, **Reload Scripts**.
-Statusbar (`<cb-statusbar>`): "5 scripts loaded · 1 error".
+Toolbar (`<yore-toolbar>`): **Clear**, **Reload Scripts**.
+Statusbar (`<yore-statusbar>`): "5 scripts loaded · 1 error".
 
 Auto-opens on first error per session, not after.
 
@@ -306,7 +306,7 @@ Auto-opens on first error per session, not after.
 | Runtime error in alias | Same — the alias call's interpret rejects, console logs, the user's typed line is not sent verbatim (it was already consumed). User sees a console note. |
 | Infinite loop in script | Not handled in v1. Wren is cooperative — a runaway `while (true) {}` blocks the VM forever. The script's events will queue up but eventually be dropped. Add a budgeted execution if it becomes a problem. |
 
-The first error per session also flashes the Buzz tray icon (using existing `cb-tray-icon[attention]` pattern from egg).
+The first error per session also flashes the Buzz tray icon (using existing `yore-tray-icon[attention]` pattern from egg).
 
 ## 11. Security boundary
 
@@ -336,7 +336,7 @@ Rate limiting: outbound `Chat.msg` is rate-limited to ~1 msg/sec per script (sil
 - `js/apps/buzz/scripts/index.js` — registry, scan/load/dispatch
 - `js/apps/buzz/scripts/runtime.js` — per-script VM wrapper, host method table
 - `js/apps/buzz/scripts/prelude.js` — exports the Wren prelude as a string
-- `js/apps/buzz/scripts/console.js` — Console cb-window
+- `js/apps/buzz/scripts/console.js` — Console yore-window
 - `js/apps/buzz/scripts/menu.js` — Scripts menu builder
 
 ### Modified

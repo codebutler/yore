@@ -10743,7 +10743,7 @@ _Macbeth. Act i. Sc. 7._
 _Macbeth. Act i. Sc. 7._
 
 
-    _Macb._ If we should fail?
+    _Mayore._ If we should fail?
 
     _Lady M._                  We fail!
     But screw your courage to the sticking-place,
@@ -11081,9 +11081,9 @@ _Macbeth. Act iii. Sc. 4._
 _Macbeth. Act iii. Sc. 4._
 
 
-    _Macb._             What is the night?
+    _Mayore._             What is the night?
 
-    _L. Macb._ Almost at odds with morning, which is which.
+    _L. Mayore._ Almost at odds with morning, which is which.
 
 _Macbeth. Act iii. Sc. 4._
 
@@ -11259,7 +11259,7 @@ _Macbeth. Act v. Sc. 3._
     As she is troubled with thick-coming fancies,
     That keep her from her rest.
 
-    _Macb._                        Cure her of that.
+    _Mayore._                        Cure her of that.
     Canst thou not minister to a mind diseas'd,
     Pluck from the memory a rooted sorrow,
     Raze out the written troubles of the brain,
@@ -11270,7 +11270,7 @@ _Macbeth. Act v. Sc. 3._
     _Doct._                      Therein the patient
     Must minister to himself.
 
-    _Macb._ Throw physic to the dogs: I 'll none of it.
+    _Mayore._ Throw physic to the dogs: I 'll none of it.
 
 _Macbeth. Act v. Sc. 3._
 

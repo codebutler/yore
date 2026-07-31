@@ -29,14 +29,14 @@ import { isInputCaptured } from "./input-capture.ts";
 const MAX_HOLD_MS = 500;
 const DEFER_MS = 80;
 
-export const TOPIC_META_TAP = "cb.meta.tap";
+export const TOPIC_META_TAP = "yore.meta.tap";
 
 // Mirror of the screensaver-active flag (topic owned by
 // screensaver-orchestrator.js). Referenced by string rather than importing
 // the orchestrator: that module pulls in keyboard.js, and importing it here
 // would register the broker's keydown listener BEFORE ours, breaking the
 // load-order guarantee main.js relies on (see top of file).
-const saverActive = busProperty("cb.screensaver.active", false);
+const saverActive = busProperty("yore.screensaver.active", false);
 
 let metaDownAt = 0; // 0 = not currently held
 let lastNonMetaAt = 0;

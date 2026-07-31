@@ -67,13 +67,13 @@ test("multi-line param lists collapse to name(…)", () => {
 
 test("extractExports finds generic functions and type-annotated consts", () => {
   const src = [
-    "export function createDocCollab<TEntry extends object>(entry: TEntry) {}",
+    "export function createYoreLink<TEntry extends object>(entry: TEntry) {}",
     "export const STYLES: string[] = ['a', 'b'];",
   ].join("\n");
   const e = extractExports(src);
   const byName = Object.fromEntries(e.map((x) => [x.name, x]));
-  expect(byName.createDocCollab.kind).toBe("function");
-  expect(byName.createDocCollab.signature).toBe("createDocCollab(entry: TEntry)");
+  expect(byName.createYoreLink.kind).toBe("function");
+  expect(byName.createYoreLink.signature).toBe("createYoreLink(entry: TEntry)");
   expect(byName.STYLES.kind).toBe("const");
 });
 

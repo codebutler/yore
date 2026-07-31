@@ -2,7 +2,7 @@
 // off the playfield edges, paddle, and bricks.
 //
 // Host wiring lets the same logic run as a desktop wallpaper (where the
-// "bricks" are real cb-windows, dock, etc — those get nudged + collapsed
+// "bricks" are real yore-windows, dock, etc — those get nudged + collapsed
 // on hit) or as a windowed app (where a synthetic brick grid is
 // generated to fill the playfield; bricks disappear on hit and the grid
 // refills when cleared). Opt into the synthetic grid with { bricks: true }.
@@ -141,7 +141,9 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     // there always launches (matching the old `target === canvas` exception).
     if (
       !host.isWindowed &&
-      e.hits(".tk-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label")
+      e.hits(
+        ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label",
+      )
     ) {
       return;
     }
@@ -177,7 +179,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
   }
 
   function hitObstacle(el: WindowEl, b: Ball) {
-    if (!el.classList.contains("tk-window")) return;
+    if (!el.classList.contains("yore-window")) return;
     if (typeof el.toggleCollapse === "function") el.toggleCollapse();
     const speed = Math.hypot(b.vx, b.vy);
     if (speed > 0) nudgeCluster(el, (b.vx / speed) * NUDGE_PX, (b.vy / speed) * NUDGE_PX);
@@ -380,7 +382,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     ctx.arc(game.ball.x, game.ball.y, BALL_R, 0, Math.PI * 2);
     ctx.fill();
 
-    // Score panel: wallpaper mode only — windowed mode uses cb-statusbar.
+    // Score panel: wallpaper mode only — windowed mode uses yore-statusbar.
     if (!host.isWindowed) {
       ctx.fillStyle = panelBg;
       ctx.fillRect(20, 20, 240, 36);

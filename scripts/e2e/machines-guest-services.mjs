@@ -95,7 +95,7 @@ const localImage = existsSync(new URL("./.cache/buildroot-bzimage68.bin", import
   ? `${BASE}/scripts/e2e/.cache/buildroot-bzimage68.bin`
   : null;
 if (!localImage) console.warn("no cached image — falling back to i.copy.sh (may fail behind a proxy)");
-// Boot through the REAL VM window rather than a bare div: a focused cb-window
+// Boot through the REAL VM window rather than a bare div: a focused yore-window
 // is what makes the desktop's keyboard-broker handlers (desktop-icons
 // type-select etc.) yield — typing into a naked canvas gets letters eaten by
 // desktop shortcuts, exactly as a real user's VM does not.
@@ -121,13 +121,13 @@ await page.evaluate(async (imageUrl) => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 }, localImage);
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E Buildroot").first().click();
 await manager.getByText("Start", { exact: true }).click();
 // The VM window mounts with the guest canvas in its shadow root.
-await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
+await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
+  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
     w.$root?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
@@ -168,7 +168,7 @@ await canvas.screenshot({ path: `${SHOT_DIR}/guest-booted.png` });
 console.log("guest console settled; screenshot: guest-booted.png");
 
 // ── 3. type commands into the guest ─────────────────────────────────────────
-// Activate the VM window (cb-window.active makes desktop key handlers yield)
+// Activate the VM window (yore-window.active makes desktop key handlers yield)
 // and focus the canvas so the backend's key capture is live.
 await page.evaluate(() => {
   window.__vmWin.classList.add("active");
@@ -212,7 +212,7 @@ await guestRun(""); // wake the prompt
 // /mnt ("Files send via emulator appear in /mnt/") and a virtio-9p channel
 // serves ONE mount — so write through the automount rather than mounting a
 // second time (a fresh mount attempt would fail "no channels available", and
-// /mnt/pcv can't be created anyway: the automount makes /mnt pc's read-only
+// /mnt/yorev can't be created anyway: the automount makes /mnt pc's read-only
 // VFS root). Fallback for an image without the automount: mount at /tmp/pcv
 // (tmpfs, writable). Either way this proves the no-network path end to end:
 // guest T-message → v86 jd device → worker postMessage → v86-9p-bridge → the
@@ -269,7 +269,7 @@ console.log(`OK: /Ctl CLIPSET from guest → host clipboard = ${JSON.stringify(c
 
 // 9P mount + write. Mountpoint is under /tmp (tmpfs): with pc_vfs_9p enabled,
 // buildroot's init automounts host9p AT /mnt, which makes /mnt pc's read-only
-// VFS root — a mkdir there fails EROFS (the pre-#428-B /mnt/pc spot is gone).
+// VFS root — a mkdir there fails EROFS (the pre-#428-B /mnt/yore spot is gone).
 await guestRun(`mkdir -p /tmp/pc9`);
 await guestRun(
   `mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 ${GATEWAY} /tmp/pc9`,

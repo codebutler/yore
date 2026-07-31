@@ -121,7 +121,7 @@ export function buildPerformanceTab(): Box {
     .padY(10)
     .padX(12)
     .gap(10)
-    .cls("cb-selectable")
+    .cls("yore-selectable")
     .child(cpu.panel)
     .child(mem.panel);
   // .mon-bus-footer

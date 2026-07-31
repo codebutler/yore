@@ -12,25 +12,25 @@
 //
 // DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
-// `.hostEl()` handles are cast once where adopted; the cb-window expandos
+// `.hostEl()` handles are cast once where adopted; the yore-window expandos
 // (`_filerCurrentId` etc.) are declared on HTMLElement in js/types/globals.d.ts.
 
 // Adopted into this window's shadow root (mountToolkitInstanceWindow's
 // `styles` passthrough — see js/gui-app.ts). iconTileSheet() styles the tile
 // grid's marquee + inline-rename input (js/icon-tile.js — shell-migration
-// epic #420 desktop phase D2 split css/cb-desktop-icon.css into a
+// epic #420 desktop phase D2 split css/yore-desktop-icon.css into a
 // desktop-only half (sdk/gui/desktop.ts) and this shared tile half; this
 // window never painted desktop-icon chrome from that file — folder-view.js's
-// grid tiles use their own `.cb-folder-view-*` classes — so dropping the
+// grid tiles use their own `.yore-folder-view-*` classes — so dropping the
 // desktop-only half here changes nothing); folderViewSheet() (js/folder-view.js
-// — picker-family PR-A2) styles that module's own `.cb-folder-view-*` DOM
+// — picker-family PR-A2) styles that module's own `.yore-folder-view-*` DOM
 // (the flex container, list-mode chrome, icon-mode tile content), replacing
-// the retired `css/cb-folder-view.css`. folder-view.js's list mode embeds a
-// raw <cb-table>; its rules (js/app-styles.js's `cbTableSheet()`) are a base
+// the retired `css/yore-folder-view.css`. folder-view.js's list mode embeds a
+// raw <yore-table>; its rules (js/app-styles.js's `cbTableSheet()`) are a base
 // sheet adopted into every app root, so no per-window adoption is needed for
 // it. js/path-bar.js needs no adopted sheet at all — it renders itself as
 // sdk/gui toolkit widgets (picker-family PR-A3, which retired
-// css/cb-path-bar.css); only folder-view/icon-tile (the remaining classic
+// css/yore-path-bar.css); only folder-view/icon-tile (the remaining classic
 // shared components this window hosts) are adopted here.
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
@@ -348,7 +348,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     const root = win!.$root;
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       const sel = root?.querySelector<HTMLElement & { _tileOpen?: () => void }>(
-        ".cb-folder-view-tile.is-selected",
+        ".yore-folder-view-tile.is-selected",
       );
       if (sel?._tileOpen) {
         sel._tileOpen();
@@ -367,7 +367,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
         closeQuickLook();
         return true;
       }
-      const selected = root?.querySelector<HTMLElement>(".cb-folder-view-tile.is-selected");
+      const selected = root?.querySelector<HTMLElement>(".yore-folder-view-tile.is-selected");
       if (!selected) return false;
       const p = selected.dataset.path;
       if (!p) return false;
@@ -380,7 +380,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     }
     const consumed = folderView?.handleArrowKey(e) ?? false;
     if (consumed && isQuickLookOpen()) {
-      const sel = root?.querySelector<HTMLElement>(".cb-folder-view-tile.is-selected");
+      const sel = root?.querySelector<HTMLElement>(".yore-folder-view-tile.is-selected");
       const p = sel?.dataset.path;
       if (p)
         vfsStat(p)
@@ -435,6 +435,6 @@ export const moveToTrash = vfsMoveToTrash;
 // "Filer.showDesktop()" scripting verb — minimise every visible window.
 export async function showDesktop(): Promise<void> {
   const { minimizeWindow } = await import("../../window-actions.ts");
-  const wins = document.querySelectorAll<HTMLElement>(".tk-window:not(.minimized)");
+  const wins = document.querySelectorAll<HTMLElement>(".yore-window:not(.minimized)");
   for (const w of wins) minimizeWindow(w);
 }

@@ -6,7 +6,7 @@
 // stickies-window.ts applies a palette to a window as INLINE custom
 // properties on the window host (custom properties inherit through the
 // shadow boundary for free); view.ts's widgets and the system paper-skin
-// chrome (sdk/gui/window-surface.ts's `FRAME_CSS`, `.tk-window[skin="paper"]`)
+// chrome (sdk/gui/window-surface.ts's `FRAME_CSS`, `.yore-window[skin="paper"]`)
 // read them back via var(...). Headless-importable per the bun-test rule:
 // pure data + lookups.
 

@@ -34,8 +34,8 @@ import { tooltip } from "./tooltip.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
 // widgets (see loadToolkit() below) — every visual property is a fluent
-// call, so this module no longer depends on css/cb-dialog.css's
-// `.cb-dialog-body`/`.cb-dialog-buttons`/`.cb-dialog-btn` rules to render
+// call, so this module no longer depends on css/yore-dialog.css's
+// `.yore-dialog-body`/`.yore-dialog-buttons`/`.yore-dialog-btn` rules to render
 // correctly (same discipline as js/dialog.js's PR1 conversion). The curtain
 // itself stays light-DOM, styled globally by boot-session.css; the login
 // panel's own decorative bits (banner, field row, shuffle button) that
@@ -57,12 +57,12 @@ function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
 
-const MOBILE_WARN_KEY = "cb.boot.mobileWarningDismissed";
+const MOBILE_WARN_KEY = "yore.boot.mobileWarningDismissed";
 // Set by logOff() right before reloading. On the next boot, runBootSession
 // forces the Log On panel (even though a screen name is already stored) and
 // gates the whole system bring-up on it — so "Log Off" genuinely returns to a
 // pristine, nothing-running login screen rather than a soft re-auth overlay.
-const LOGGED_OUT_KEY = "cb.session.loggedOut";
+const LOGGED_OUT_KEY = "yore.session.loggedOut";
 
 let bootCurtain: HTMLDivElement | null = null;
 
@@ -127,7 +127,7 @@ function mountPanel({
   return mountWindow({
     app: "boot",
     title,
-    classNames: "cb-dialog",
+    classNames: "yore-dialog",
     modal: true,
     noMinimize: true,
     noMaximize: true,
@@ -153,14 +153,14 @@ function mountPanel({
   });
 }
 
-// Reproduces css/cb-dialog.css's `.cb-dialog-body` exactly (16/16/18 padding,
+// Reproduces css/yore-dialog.css's `.yore-dialog-body` exactly (16/16/18 padding,
 // 17px, line-height 1.3, pre-wrap) — the shared body-box recipe every panel
 // below starts from, mirroring js/dialog.js's `bodyBox`.
 function dialogBodyBox(Box: Toolkit["Box"]) {
   return new Box().padX(16).padT(16).padB(18).size(17).lineHeight(1.3).preWrap();
 }
 
-// Reproduces `.cb-actions.cb-dialog-buttons` exactly (end-aligned flex row,
+// Reproduces `.yore-actions.yore-dialog-buttons` exactly (end-aligned flex row,
 // 8px gap, 0/12/12 padding) — the shared button-row recipe, mirroring
 // js/dialog.js's `btnsBox`.
 function dialogButtonsBox(Box: Toolkit["Box"]) {
@@ -209,8 +209,8 @@ export function showLogin({
         .lineHeight(1)
         .letterSpacing(0.02)
         .bindStyle("text-shadow", signal("1px 1px 0 rgb(0 0 0 / 0.4)"))
-        .text("pc");
-      const brandName = new Box().size(24).lineHeight(1.1).text("Personal Computer");
+        .text("Yore");
+      const brandName = new Box().size(24).lineHeight(1.1).text("YoreOS");
       const brandSub = new Box().size(14).opacity(0.85).mT(2).text("Built on Web Technology");
       const brand = new Box()
         .color("#fff")
@@ -235,13 +235,13 @@ export function showLogin({
 
       const fieldId = "boot-login-name-" + Math.random().toString(36).slice(2, 8);
       const label = new FieldLabel("User name:").attr("for", fieldId).flexCol().mB(4).size(16);
-      // Bare Input + the `cb-input-flat` face (js/dialog.js's promptDialog
+      // Bare Input + the `yore-input-flat` face (js/dialog.js's promptDialog
       // uses the identical recipe): the base sheet's `input[type="text"]`
-      // rule wins over `.cb-input-flat`'s own resting declarations (lower
+      // rule wins over `.yore-input-flat`'s own resting declarations (lower
       // specificity — "port what painted", not "fix"), so only the hover/
       // focus refinements actually paint.
       const input = new Input({ bare: true })
-        .cls("cb-input-flat")
+        .cls("yore-input-flat")
         .attr("id", fieldId)
         .grow()
         .minW(0);
@@ -325,7 +325,7 @@ export function showLogin({
       // required boot login can't be dismissed except by logging on; Log Off
       // can cancel via Esc / backdrop / titlebar ×.
       mountPanel({
-        title: "Log On to pc",
+        title: "Log On to Yore",
         bodyEl: bodyBox.el,
         btns: btnsBox.el,
         noClose: required,
@@ -473,7 +473,7 @@ export function showLogOffDialog() {
       ok.onClick(() => finish(true));
 
       mountPanel({
-        title: "Log Off pc",
+        title: "Log Off Yore",
         bodyEl: bodyBox.el,
         btns: btnsBox.el,
         onDismiss: () => finish(false),

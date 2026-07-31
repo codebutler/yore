@@ -125,7 +125,7 @@ function restoreSnapshot() {
 }
 
 export function initShowDesktop() {
-  const btn = document.querySelector("cb-show-desktop");
+  const btn = document.querySelector("yore-show-desktop");
   if (!btn) return;
   btn.addEventListener("click", () => {
     if (snapshot) restoreSnapshot();

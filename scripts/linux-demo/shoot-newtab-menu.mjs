@@ -17,22 +17,22 @@ await new Promise((r) => setTimeout(r, 800));
 
 const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
-await page.addInitScript(() => { try { localStorage.setItem("cb.boot.mobileWarningDismissed", "1"); } catch {} });
+await page.addInitScript(() => { try { localStorage.setItem("yore.boot.mobileWarningDismissed", "1"); } catch {} });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("cb-taskbar", { timeout: 20000 });
+await page.waitForSelector("yore-taskbar", { timeout: 20000 });
 
 await page.evaluate(async () => { const r = await import("/js/app-registry.ts"); await r.openApp("terminal"); });
-await page.waitForSelector('.tk-window[app="terminal"]', { timeout: 15000 });
+await page.waitForSelector('.yore-window[app="terminal"]', { timeout: 15000 });
 await new Promise((r) => setTimeout(r, 3000)); // let the first tab settle
 
-const btn = page.locator('.tk-window[app="terminal"] .term-newtab').first();
+const btn = page.locator('.yore-window[app="terminal"] .term-newtab').first();
 await btn.dispatchEvent("contextmenu", { bubbles: true, cancelable: true, composed: true });
 await new Promise((r) => setTimeout(r, 500));
 
 // Clip to the terminal window + the body-mounted menu.
 const clip = await page.evaluate(() => {
-  const w = document.querySelector('.tk-window[app="terminal"]').getBoundingClientRect();
-  const m = document.querySelector(".cb-context-menu, .cb-menu, cb-menu")?.getBoundingClientRect();
+  const w = document.querySelector('.yore-window[app="terminal"]').getBoundingClientRect();
+  const m = document.querySelector(".yore-context-menu, .yore-menu, yore-menu")?.getBoundingClientRect();
   const x1 = Math.min(w.left, m?.left ?? w.left) - 8;
   const y1 = Math.min(w.top, m?.top ?? w.top) - 8;
   const x2 = Math.max(w.right, m?.right ?? w.right) + 8;

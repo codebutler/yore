@@ -42,7 +42,7 @@ export const manifest = {
         task: { type: "record", optional: true },
       },
       // Existing internal store topic (js/apps/tasks/store.js).
-      topic: "cb.tasks.changed",
+      topic: "yore.tasks.changed",
     },
   },
 };

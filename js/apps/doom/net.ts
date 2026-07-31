@@ -33,9 +33,9 @@ import { installPresenceProtocol } from "../../network/presence.ts";
 import { current as currentIdentity } from "../../identity.ts";
 import { syncBuzzRoom } from "./buzz-bridge.ts";
 
-const APP_ID = "cb-doom";
-const LOBBY_ROOM = "cb-doom-lobby";
-const MATCH_ROOM_PREFIX = "cb-doom-match-";
+const APP_ID = "yore-doom";
+const LOBBY_ROOM = "yore-doom-lobby";
+const MATCH_ROOM_PREFIX = "yore-doom-match-";
 // Stub URL chocolate-doom is launched with (see index.js -wss flag).
 // The polyfill ONLY intercepts WebSocket constructions to this exact
 // URL; anything else (e.g. Trystero's BitTorrent tracker connections)
@@ -278,7 +278,7 @@ function deliverLocal(envelope: Uint8Array<ArrayBufferLike>) {
 export async function hostMatch(matchId: string) {
   installPolyfill();
   await beginMatch(matchId, /* asRouter */ true);
-  // Hosts must also join cb-doom-lobby and broadcast a matchAnnounce
+  // Hosts must also join yore-doom-lobby and broadcast a matchAnnounce
   // so Join peers' scan can see the match. Without this, the lobby
   // matches map stays empty even though the match room exists.
   await joinLobby();

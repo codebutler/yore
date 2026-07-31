@@ -35,7 +35,7 @@ export const WAN_LAN6_PREFIX_LEN = 64;
 /** Public resolver that guest DNS is forwarded to over Wisp UDP. */
 export const WAN_DNS_UPSTREAM = "1.1.1.1";
 
-const WAN_STORE_KEY = "cb.vnet.wan";
+const WAN_STORE_KEY = "yore.vnet.wan";
 
 export interface WanPrefs {
   enabled: boolean;

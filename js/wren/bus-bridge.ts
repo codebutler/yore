@@ -121,7 +121,7 @@ export function createBusBridge({
       } catch {}
       anySubs.delete(id);
     }
-    // Subscribe to every PUBLIC topic in one shot. Internal `cb.*`
+    // Subscribe to every PUBLIC topic in one shot. Internal `yore.*`
     // topics are deliberately omitted (same rationale as on()).
     const unsubs: (() => void)[] = [];
     for (const topic of publicTopicsIterable()) {

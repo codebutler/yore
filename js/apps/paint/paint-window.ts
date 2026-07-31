@@ -46,7 +46,7 @@ export function bindPageHide(fn: () => void): () => void {
   return () => window.removeEventListener("pagehide", fn);
 }
 
-// The cb-window handle as Paint uses it (setTitle/setKeyHandler/_history/
+// The yore-window handle as Paint uses it (setTitle/setKeyHandler/_history/
 // _revert are stamped by app-mount / index.ts; the shared optional
 // declarations live in js/types/globals.d.ts).
 export interface PaintWin extends HTMLElement {

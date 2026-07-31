@@ -125,7 +125,7 @@ async function clickSetupNext(timeoutMs = 600000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const clicked = await page.evaluate(() => {
-      const win = document.querySelector('.tk-window[app="installer"]');
+      const win = document.querySelector('.yore-window[app="installer"]');
       if (!win || win.classList.contains("minimized")) return false;
       const btn =
         win.querySelector("button.setup-next") ||
@@ -147,11 +147,11 @@ await page.goto(`${BASE}/?user=boxedwine-rootless-e2e&mocknet=1`, {
   timeout: 120000,
 });
 await page.evaluate(async () => {
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
-  localStorage.setItem("cb.tips.disabled", "1");
-  localStorage.setItem("cb.wine.engine", "boxed");
-  localStorage.setItem("cb.wine.bwWmDebug", "1");
-  localStorage.removeItem("cb.wine.boxedRootZip"); // package channel
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.tips.disabled", "1");
+  localStorage.setItem("yore.wine.engine", "boxed");
+  localStorage.setItem("yore.wine.bwWmDebug", "1");
+  localStorage.removeItem("yore.wine.boxedRootZip"); // package channel
   await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
   for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
 });
@@ -159,13 +159,13 @@ await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
   timeout: 60000,
 });
-await page.waitForSelector("cb-taskbar", { timeout: 60000 });
+await page.waitForSelector("yore-taskbar", { timeout: 60000 });
 
 // Drive openExe in the background — Setup wizard blocks ensurePackageBlob.
 const openPromise = page.evaluate(async () => {
-  for (const w of [...document.querySelectorAll(".tk-window")]) {
+  for (const w of [...document.querySelectorAll(".yore-window")]) {
     const app = w.getAttribute("app") || "";
-    if (app === "stickies" || app === "tips") w.querySelector("cb-close,.cb-close")?.click();
+    if (app === "stickies" || app === "tips") w.querySelector("yore-close,.yore-close")?.click();
   }
   const vfs = await import("/js/vfs/index.ts");
   for (const d of [
@@ -211,7 +211,7 @@ while (Date.now() < deadline && !(marks.skiFreeCreate && marks.pcwmFlush > 0)) {
 await page.waitForTimeout(3000);
 
 const box = await page.evaluate(() => {
-  const wins = [...document.querySelectorAll('.tk-window[app="wine"]')];
+  const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
   const w = wins.find((el) => !el.classList.contains("minimized")) || wins[0];
   const c = w?.$root?.querySelector("canvas");
   if (!c) return null;
@@ -228,7 +228,7 @@ if (box) {
 await page.waitForTimeout(6000);
 
 const stats = await page.evaluate(() => {
-  const wineWins = [...document.querySelectorAll('.tk-window[app="wine"]')];
+  const wineWins = [...document.querySelectorAll('.yore-window[app="wine"]')];
   const w = wineWins.find((el) => !el.classList.contains("minimized")) || wineWins[0];
   const c = w?.$root?.querySelector("canvas");
   let pixels = null;

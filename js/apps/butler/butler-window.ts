@@ -155,7 +155,7 @@ export function createButlerDriver(
   const reply = replyHostEl as HTMLElement;
 
   face.className = "butler-face";
-  reply.className = "butler-reply cb-selectable";
+  reply.className = "butler-reply yore-selectable";
   adoptCharacterSheet(face.getRootNode() as ShadowRoot | Document | null);
 
   const character = doc.createElement("div");
@@ -172,8 +172,8 @@ export function createButlerDriver(
   let mouthRaf = 0;
   let speaking = false;
 
-  // The cb-window element (light DOM) — reached across the shadow boundary for
-  // MoveTo's window glide. getRootNode().host is cb-body; its closest cb-window
+  // The yore-window element (light DOM) — reached across the shadow boundary for
+  // MoveTo's window glide. getRootNode().host is yore-body; its closest yore-window
   // is the frame agent.moveTo repositions.
   function getWindow() {
     const host = (face.getRootNode() as ShadowRoot | null)?.host;

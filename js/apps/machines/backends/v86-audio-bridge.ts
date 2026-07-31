@@ -41,14 +41,14 @@
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../audio.ts";
 
 // Persistent instrumentation (CLAUDE.md's debugging rule, the mouse-debug.ts
-// shape): flip localStorage["cb.machines.audioDebug"]="1" and the bridge
+// shape): flip localStorage["yore.machines.audioDebug"]="1" and the bridge
 // narrates every state transition — speaker gate/freq, DAC enable/rate,
 // scheduled blocks (sampled) — prefixed [machines-audio], so "no sound in the
 // guest" is diagnosable from pasted log lines (and assertable by the e2e).
 function audioDbg(): (...args: unknown[]) => void {
   let on = false;
   try {
-    on = localStorage.getItem("cb.machines.audioDebug") === "1";
+    on = localStorage.getItem("yore.machines.audioDebug") === "1";
   } catch {
     /* storage unavailable — leave the instrumentation off */
   }

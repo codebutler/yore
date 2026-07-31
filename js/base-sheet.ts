@@ -22,7 +22,7 @@
 //   - cursors.css is located at runtime BY HREF: js/cursor-paths.js scans
 //     `document.styleSheets` for a sheet whose `.href` ends
 //     "css/cursors.css" so it can rewrite the custom cursors' relative
-//     url()s to absolute (subpath hosting — gh-pages `/pc/`, PR previews).
+//     url()s to absolute (subpath hosting — https://yore.computer/, PR previews).
 //     A constructed/adopted stylesheet has no `.href`, so cursors.css is a
 //     hard requirement to stay a real linked file.
 //   - js/markdown.js's rendered-markdown preview runs in a sandboxed
@@ -58,7 +58,7 @@ const BASE_CSS = `
 /* Reset UA margins/padding on the HTML elements that actually carry them,
    rather than a blanket \`* { margin:0; padding:0 }\`. base.css is adopted into
    every app's shadow root, where a universal reset also zeroes shared web
-   components' own padding — cb-tab / cb-sidebar-item set padding from their
+   components' own padding — yore-tab / yore-sidebar-item set padding from their
    component sheet, and an outer-tree \`*\` rule beats that inner-tree
    \`::slotted\`/\`:host\` rule in the cross-tree cascade (regardless of
    specificity). Listing the real carriers keeps the reset's intent without
@@ -89,13 +89,13 @@ html, body {
    index.html). \`display: contents\` means it generates no box and no stacking
    context, so its children lay out and stack exactly as if they were direct
    <body> children — it only exists so the cube can enumerate the layers.
-   When permanent html-in-canvas hosts are active, #cb-screen is replaced by a
-   fullscreen <canvas layoutsubtree class="cb-screen-host"> and the contents
+   When permanent html-in-canvas hosts are active, #yore-screen is replaced by a
+   fullscreen <canvas layoutsubtree class="yore-screen-host"> and the contents
    rules below do not apply. */
-#cb-screen {
+#yore-screen {
   display: contents;
 }
-canvas#cb-screen.cb-screen-host {
+canvas#yore-screen.yore-screen-host {
   display: block;
   position: fixed;
   inset: 0;
@@ -108,7 +108,7 @@ canvas#cb-screen.cb-screen-host {
   /* layoutsubtree children are hit-tested; the canvas bitmap is what paints. */
   pointer-events: auto;
 }
-canvas.cb-win-host {
+canvas.yore-win-host {
   margin: 0;
   padding: 0;
   border: 0;
@@ -122,10 +122,10 @@ canvas.cb-win-host {
 html[data-html-canvas-hosts] #vignette,
 html[data-html-canvas-hosts] #grid,
 html[data-html-canvas-hosts] #content,
-html[data-html-canvas-hosts] cb-desktop {
+html[data-html-canvas-hosts] yore-desktop {
   pointer-events: none;
 }
-html[data-html-canvas-hosts] cb-desktop-icon {
+html[data-html-canvas-hosts] yore-desktop-icon {
   pointer-events: auto;
 }
 
@@ -133,19 +133,19 @@ html[data-html-canvas-hosts] cb-desktop-icon {
    click-drag on buttons / titlebars / icons doesn't paint a text
    selection. Form controls + contenteditable opt back in so typing
    feels normal. A handful of components are always-copyable display
-   surfaces — cb-statusbar (footers everywhere), .cb-notify (transient
-   notification toasts), .cb-dialog-body (alert/confirm/prompt copy) — they
+   surfaces — yore-statusbar (footers everywhere), .yore-notify (transient
+   notification toasts), .yore-dialog-body (alert/confirm/prompt copy) — they
    opt back in here so individual call sites don't have to. Anything
    else with copyable text (chat logs, mail previews, internals panes)
-   opts in via .cb-selectable. */
+   opts in via .yore-selectable. */
 * { -webkit-user-select: none; user-select: none; }
 input, textarea, select, [contenteditable], [contenteditable=""], [contenteditable="true"] {
   -webkit-user-select: auto;
   user-select: auto;
 }
-cb-statusbar, cb-statusbar *,
-.cb-notify, .cb-notify *,
-.cb-selectable, .cb-selectable * {
+yore-statusbar, yore-statusbar *,
+.yore-notify, .yore-notify *,
+.yore-selectable, .yore-selectable * {
   -webkit-user-select: text;
   user-select: text;
 }
@@ -236,11 +236,11 @@ input:disabled, textarea:disabled, select:disabled {
   cursor: var(--cursor-not-allowed);
 }
 
-/* cb-select — a plain (unregistered) element, built by createSelect() in
-   js/components/cb-select.js, drop-in styled replacement for <select>.
+/* yore-select — a plain (unregistered) element, built by createSelect() in
+   js/components/yore-select.js, drop-in styled replacement for <select>.
    Styled to match the native select; opens via openMenu so the popup
    matches the rest of the OS chrome. */
-cb-select {
+yore-select {
   font-family: 'VT323', monospace;
   font-size: 14px;
   letter-spacing: 0.03em;
@@ -255,7 +255,7 @@ cb-select {
   user-select: none;
   line-height: 18px;
 }
-cb-select::after {
+yore-select::after {
   content: '';
   position: absolute;
   right: 3px;
@@ -269,13 +269,13 @@ cb-select::after {
   opacity: 0.55;
   pointer-events: none;
 }
-cb-select:hover { background: rgb(var(--c-accent) / 0.05); }
-cb-select:focus,
-cb-select[aria-expanded="true"] {
+yore-select:hover { background: rgb(var(--c-accent) / 0.05); }
+yore-select:focus,
+yore-select[aria-expanded="true"] {
   outline: 1px solid rgb(var(--c-accent) / 0.6);
   outline-offset: -1px;
 }
-cb-select[disabled] { opacity: 0.55; cursor: var(--cursor-not-allowed); }
+yore-select[disabled] { opacity: 0.55; cursor: var(--cursor-not-allowed); }
 
 /* Checkbox + radio — the native UA box is replaced (appearance:none) with a
    square that matches the form chrome: bordered box on --bg-input, accent fill
@@ -399,7 +399,7 @@ input[type="range"]:disabled {
   cursor: var(--cursor-not-allowed);
 }
 
-/* Buttons get a sensible default; the cb-window apps that want a
+/* Buttons get a sensible default; the yore-window apps that want a
    plain look can use .filter-btn or their own. */
 button {
   font-family: 'VT323', monospace;
@@ -452,22 +452,22 @@ button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); borde
 /* Action button row (Save / Cancel / Delete trios). End-aligned by
    default; flip via \`data-align="start"\` or \`"between"\`. Apps add
    their own class for padding / background / mobile tweaks. */
-.cb-actions {
+.yore-actions {
   display: flex;
   gap: 6px;
   align-items: center;
   justify-content: flex-end;
   flex: 0 0 auto;
 }
-.cb-actions[data-align="start"]   { justify-content: flex-start; }
-.cb-actions[data-align="between"] { justify-content: space-between; }
-.cb-actions[data-align="center"]  { justify-content: center; }
+.yore-actions[data-align="start"]   { justify-content: flex-start; }
+.yore-actions[data-align="between"] { justify-content: space-between; }
+.yore-actions[data-align="center"]  { justify-content: center; }
 
 /* Titled bordered panel — uppercase dim title + content below. Used
    for stat cards, sidebar sections, monitor panels. Compose with
    \`data-flush\` to drop the border + bg (just the title-on-content
    look, no chrome). */
-.cb-panel {
+.yore-panel {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -475,12 +475,12 @@ button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); borde
   background: rgb(var(--c-accent) / 0.04);
   padding: 8px 10px;
 }
-.cb-panel[data-flush] {
+.yore-panel[data-flush] {
   border: 0;
   background: transparent;
   padding: 0;
 }
-.cb-panel-title {
+.yore-panel-title {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -491,18 +491,18 @@ button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); borde
    a larger numeric value below. Used for status summaries (Network
    peer/room counts, etc.). Drop into a grid of \`repeat(auto-fit, ...)\`
    to make a summary row. */
-.cb-stat {
+.yore-stat {
   border: 1px solid rgb(var(--c-accent) / 0.25);
   background: rgb(var(--c-accent) / 0.05);
   padding: 6px 8px;
 }
-.cb-stat-label {
+.yore-stat-label {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: rgb(var(--c-fg) / 0.55);
 }
-.cb-stat-value {
+.yore-stat-value {
   font-size: 18px;
   color: rgb(var(--c-fg) / 0.95);
   font-variant-numeric: tabular-nums;
@@ -547,9 +547,9 @@ progress:not([value])::-webkit-progress-bar {
     transparent 75%
   );
   background-size: 14px 14px;
-  animation: cb-progress-march 0.6s linear infinite;
+  animation: yore-progress-march 0.6s linear infinite;
 }
-@keyframes cb-progress-march {
+@keyframes yore-progress-march {
   to {
     background-position: -14px 0;
   }
@@ -642,9 +642,9 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    icon-glyph.js) for shortcut-style entries (/Work, /Projects company
    logos) gets this class so the blueprint filter is owned in one
    place — renderers don't duplicate filter/image-rendering rules.
-   Sizing fills the parent's icon box (.cb-filer-glyph, .cb-start-icon,
+   Sizing fills the parent's icon box (.yore-filer-glyph, .yore-start-icon,
    etc.), so callers only have to size the container. */
-.cb-blueprint-img {
+.yore-blueprint-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -652,10 +652,10 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   filter: url(../img/filters.svg#blueprint-light);
 }
 
-/* Full-color glyph counterpart to .cb-blueprint-img — used by paintGlyph
+/* Full-color glyph counterpart to .yore-blueprint-img — used by paintGlyph
    for { avatarImg } specs (Buddies identicons in taskbar buttons, etc.).
    Sizing matches its parent slot; no tint filter is applied. */
-.cb-avatar-img {
+.yore-avatar-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -664,9 +664,9 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
 
 /* Extracted FILE icon ({ fileImg } specs from VFS plugins via
    type-detect — classic Mac ICN#/icl8 families, PE .ico). Same
-   full-color fill-the-slot treatment as .cb-avatar-img; pixelated is
+   full-color fill-the-slot treatment as .yore-avatar-img; pixelated is
    load-bearing here (a 32×32 sprite upscaling into a 48px slot). */
-.cb-file-icon-img {
+.yore-file-icon-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -679,44 +679,44 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    CSS vars; the structural rules (position, flex centering, composed
    overlay positioning, alias/shared corner-badge anchor) all live here.
    Pair with \`createGlyph\` in js/icon-glyph.js for the JS side. */
-.cb-glyph {
-  --cb-glyph-size: 28px;
-  --cb-glyph-icon: 24px;
-  --cb-glyph-overlay: 12px;
-  --cb-glyph-overlay-offset: -2px;
+.yore-glyph {
+  --yore-glyph-size: 28px;
+  --yore-glyph-icon: 24px;
+  --yore-glyph-overlay: 12px;
+  --yore-glyph-overlay-offset: -2px;
   /* Content size of the alias/shared corner-mark box. Add 2px for the
      1px border each side to get the visual size. Smaller than the
-     composed --cb-glyph-overlay because it's a modifier indicator, not
+     composed --yore-glyph-overlay because it's a modifier indicator, not
      a primary icon overlay. Surfaces with very small icons should
-     override this — see .cb-start-icon. */
-  --cb-glyph-badge: 9px;
+     override this — see .yore-start-icon. */
+  --yore-glyph-badge: 9px;
   /* Centered inside-icon size (for { base, inside } specs) — ~45% of
      the icon so the surrounding folder shape stays clearly visible. */
-  --cb-glyph-inside: calc(var(--cb-glyph-icon) * 0.45);
-  --cb-glyph-accent: 0.85;
+  --yore-glyph-inside: calc(var(--yore-glyph-icon) * 0.45);
+  --yore-glyph-accent: 0.85;
   position: relative;
-  width: var(--cb-glyph-size);
-  height: var(--cb-glyph-size);
+  width: var(--yore-glyph-size);
+  height: var(--yore-glyph-size);
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgb(var(--c-accent) / var(--cb-glyph-accent));
+  color: rgb(var(--c-accent) / var(--yore-glyph-accent));
 }
-.cb-glyph > .px-icon {
-  width: var(--cb-glyph-icon);
-  height: var(--cb-glyph-icon);
+.yore-glyph > .px-icon {
+  width: var(--yore-glyph-icon);
+  height: var(--yore-glyph-icon);
 }
 /* Composed-glyph overlay — a small "creator" app-icon badge anchored
    to the base file shape's bottom-right corner. Mask-based px-icons
    can't paint a background, so a 4-direction drop-shadow gives the
    overlay a 1px halo against the base for legibility. */
-.cb-glyph > .cb-glyph-overlay.px-icon {
+.yore-glyph > .yore-glyph-overlay.px-icon {
   position: absolute;
-  right: var(--cb-glyph-overlay-offset);
-  bottom: var(--cb-glyph-overlay-offset);
-  width: var(--cb-glyph-overlay);
-  height: var(--cb-glyph-overlay);
+  right: var(--yore-glyph-overlay-offset);
+  bottom: var(--yore-glyph-overlay-offset);
+  width: var(--yore-glyph-overlay);
+  height: var(--yore-glyph-overlay);
   color: rgb(var(--c-accent));
   filter:
     drop-shadow( 1px  0 0 var(--bg-window))
@@ -727,37 +727,37 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
 /* Inside-glyph: a smaller icon centered inside the base shape. Used
    when the base is a folder (or similar container) and the inner icon
    reads as "what's in the folder" — e.g. /Home/Library/Mail =
-   px-folder + px-mail inside. Sized via --cb-glyph-inside; defaults
+   px-folder + px-mail inside. Sized via --yore-glyph-inside; defaults
    to 60% of the icon size, with a slight downward bias (top 55%) so
    it sits in the folder's body rather than over the tab. */
-.cb-glyph > .cb-glyph-inside.px-icon {
+.yore-glyph > .yore-glyph-inside.px-icon {
   position: absolute;
   top: 55%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: var(--cb-glyph-inside);
-  height: var(--cb-glyph-inside);
+  width: var(--yore-glyph-inside);
+  height: var(--yore-glyph-inside);
   color: rgb(var(--c-accent));
 }
 
 /* Alias/shortcut badge — small ↗ arrow in a bordered box pinned to the
    glyph's lower-left corner. Surface-agnostic: any glyph element with
-   .cb-alias-glyph picks it up (Filer tiles, desktop icons, etc.).
+   .yore-alias-glyph picks it up (Filer tiles, desktop icons, etc.).
    Renderers add the class when the entry is an alias or shortcut. */
-.cb-alias-glyph { position: relative; }
-.cb-alias-glyph::after {
+.yore-alias-glyph { position: relative; }
+.yore-alias-glyph::after {
   content: '';
   position: absolute;
-  left: var(--cb-glyph-overlay-offset);
-  bottom: var(--cb-glyph-overlay-offset);
-  /* --cb-glyph-badge is content size; +1px border each side = badge + 2
+  left: var(--yore-glyph-overlay-offset);
+  bottom: var(--yore-glyph-overlay-offset);
+  /* --yore-glyph-badge is content size; +1px border each side = badge + 2
      visual. The arrow inside is 2px smaller (1px border + 1px pad). */
-  width: var(--cb-glyph-badge);
-  height: var(--cb-glyph-badge);
+  width: var(--yore-glyph-badge);
+  height: var(--yore-glyph-badge);
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-fg) / 0.7);
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23284870'/></svg>");
-  background-size: calc(var(--cb-glyph-badge) - 2px);
+  background-size: calc(var(--yore-glyph-badge) - 2px);
   background-position: center;
   background-repeat: no-repeat;
   image-rendering: pixelated;
@@ -766,63 +766,63 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
 /* Shared-folder badge — a "share" symbol in a bordered box pinned to
    the glyph's lower-left corner. Same box shape as alias so the visual
    hierarchy stays consistent; the symbol distinguishes the meaning.
-   Renderers add .cb-shared-glyph when the entry's path is one of the
+   Renderers add .yore-shared-glyph when the entry's path is one of the
    configured shared roots (see vfs.isSharedPath).
 
    Two pseudo-elements: ::before draws the bordered box, ::after masks
    the SVG into a themed color block so the symbol picks up dark-mode
    tokens without a separate asset. */
-.cb-shared-glyph { position: relative; }
-.cb-shared-glyph::before {
+.yore-shared-glyph { position: relative; }
+.yore-shared-glyph::before {
   content: '';
   position: absolute;
-  left: var(--cb-glyph-overlay-offset);
-  bottom: var(--cb-glyph-overlay-offset);
-  width: var(--cb-glyph-badge);
-  height: var(--cb-glyph-badge);
+  left: var(--yore-glyph-overlay-offset);
+  bottom: var(--yore-glyph-overlay-offset);
+  width: var(--yore-glyph-badge);
+  height: var(--yore-glyph-badge);
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-fg) / 0.7);
 }
-.cb-shared-glyph::after {
+.yore-shared-glyph::after {
   content: '';
   position: absolute;
   /* Inset 2px from ::before's visual edge (1px border + 1px pad) so the
      symbol centers inside the box at any badge size. */
-  left: calc(var(--cb-glyph-overlay-offset) + 2px);
-  bottom: calc(var(--cb-glyph-overlay-offset) + 2px);
-  width: calc(var(--cb-glyph-badge) - 2px);
-  height: calc(var(--cb-glyph-badge) - 2px);
+  left: calc(var(--yore-glyph-overlay-offset) + 2px);
+  bottom: calc(var(--yore-glyph-overlay-offset) + 2px);
+  width: calc(var(--yore-glyph-badge) - 2px);
+  height: calc(var(--yore-glyph-badge) - 2px);
   background-color: #284870;
   -webkit-mask: url("../img/icons/hackernoon/solid/share-solid.svg") center/contain no-repeat;
   mask: url("../img/icons/hackernoon/solid/share-solid.svg") center/contain no-repeat;
 }
 
 /* Folder-sync: file is actively uploading/downloading. Same badge chrome
-   as .cb-shared-glyph; mask uses pixelarticons sync. */
-.cb-syncing-glyph { position: relative; }
-.cb-syncing-glyph::before {
+   as .yore-shared-glyph; mask uses pixelarticons sync. */
+.yore-syncing-glyph { position: relative; }
+.yore-syncing-glyph::before {
   content: '';
   position: absolute;
-  left: var(--cb-glyph-overlay-offset);
-  bottom: var(--cb-glyph-overlay-offset);
-  width: var(--cb-glyph-badge);
-  height: var(--cb-glyph-badge);
+  left: var(--yore-glyph-overlay-offset);
+  bottom: var(--yore-glyph-overlay-offset);
+  width: var(--yore-glyph-badge);
+  height: var(--yore-glyph-badge);
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-fg) / 0.7);
 }
-.cb-syncing-glyph::after {
+.yore-syncing-glyph::after {
   content: '';
   position: absolute;
-  left: calc(var(--cb-glyph-overlay-offset) + 2px);
-  bottom: calc(var(--cb-glyph-overlay-offset) + 2px);
-  width: calc(var(--cb-glyph-badge) - 2px);
-  height: calc(var(--cb-glyph-badge) - 2px);
+  left: calc(var(--yore-glyph-overlay-offset) + 2px);
+  bottom: calc(var(--yore-glyph-overlay-offset) + 2px);
+  width: calc(var(--yore-glyph-badge) - 2px);
+  height: calc(var(--yore-glyph-badge) - 2px);
   background-color: #284870;
   -webkit-mask: url("../img/icons/pixelarticons/v1/sync.svg") center/contain no-repeat;
   mask: url("../img/icons/pixelarticons/v1/sync.svg") center/contain no-repeat;
-  animation: cb-syncing-spin 1.2s linear infinite;
+  animation: yore-syncing-spin 1.2s linear infinite;
 }
-@keyframes cb-syncing-spin {
+@keyframes yore-syncing-spin {
   to { transform: rotate(360deg); }
 }
 
@@ -832,7 +832,7 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    a sticky on/off (sets opacity 0.55 when inactive). Toggle .is-active
    from JS to flip to the active look. Icon-only variants work: drop a
    .px-icon span inside and the button sizes to the icon. */
-.cb-mini-btn {
+.yore-mini-btn {
   font-family: 'VT323', monospace;
   font-size: 11px;
   letter-spacing: 0.05em;
@@ -844,9 +844,9 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   min-width: 0;
   line-height: 1;
 }
-.cb-mini-btn:hover { background: rgb(var(--c-accent) / 0.1); }
-.cb-mini-btn--toggle { opacity: 0.55; }
-.cb-mini-btn--toggle.is-active {
+.yore-mini-btn:hover { background: rgb(var(--c-accent) / 0.1); }
+.yore-mini-btn--toggle { opacity: 0.55; }
+.yore-mini-btn--toggle.is-active {
   opacity: 1;
   background: rgb(var(--c-accent) / 0.18);
   border-color: rgb(var(--c-accent) / 0.7);
@@ -861,13 +861,13 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    border for borderless icon nav buttons (Filer back/forward, Browser
    navigation). Apps may add a per-app modifier class for accent
    color tweaks.
-   The selector also catches plain <button> children of <cb-toolbar>
+   The selector also catches plain <button> children of <yore-toolbar>
    so apps don't have to remember to add the class (sheet, write, etc.
    were independently re-implementing this — Eric called it out as a
    gap). Inline-flex + center keeps icon-only buttons visually balanced
    instead of relying on each .px-icon's vertical-align baseline. */
-.cb-toolbar-btn,
-cb-toolbar > button {
+.yore-toolbar-btn,
+yore-toolbar > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -884,15 +884,15 @@ cb-toolbar > button {
   flex: 0 0 auto;
   min-width: 0;
 }
-.cb-toolbar-btn:hover:not(:disabled):not([disabled]),
-cb-toolbar > button:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
-.cb-toolbar-btn:active:not(:disabled):not([disabled]),
-cb-toolbar > button:active:not(:disabled) { background: rgb(var(--c-accent) / 0.2); }
+.yore-toolbar-btn:hover:not(:disabled):not([disabled]),
+yore-toolbar > button:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
+.yore-toolbar-btn:active:not(:disabled):not([disabled]),
+yore-toolbar > button:active:not(:disabled) { background: rgb(var(--c-accent) / 0.2); }
 /* Active toolstate (Bold/Italic pressed-down look while the selection
    matches the format). Sheet and Write both use the same convention,
    so promote it to the shared rule. */
-.cb-toolbar-btn[data-active="true"],
-cb-toolbar > button[data-active="true"] {
+.yore-toolbar-btn[data-active="true"],
+yore-toolbar > button[data-active="true"] {
   background: rgb(var(--c-accent) / 0.22);
   border-color: rgb(var(--c-accent) / 0.7);
 }
@@ -900,22 +900,22 @@ cb-toolbar > button[data-active="true"] {
    non-<button> toolbar affordance carrying the attribute manually.
    Pointer-events:none keeps clicks from reaching the host (the JS handler
    short-circuits, but this matches the visual affordance). */
-.cb-toolbar-btn:disabled,
-.cb-toolbar-btn[disabled],
-cb-toolbar > button:disabled { opacity: 0.4; cursor: var(--cursor-default); pointer-events: none; }
-.cb-toolbar-btn--icon {
+.yore-toolbar-btn:disabled,
+.yore-toolbar-btn[disabled],
+yore-toolbar > button:disabled { opacity: 0.4; cursor: var(--cursor-default); pointer-events: none; }
+.yore-toolbar-btn--icon {
   width: 24px;
   height: 22px;
   padding: 0;
   border-color: transparent;
   background: transparent;
 }
-.cb-toolbar-btn--icon:hover:not(:disabled):not([disabled]) {
+.yore-toolbar-btn--icon:hover:not(:disabled):not([disabled]) {
   border-color: rgb(var(--c-accent) / 0.55);
   color: rgb(var(--c-accent) / 1);
 }
-.cb-toolbar-btn--icon .px-icon,
-cb-toolbar > button .px-icon { width: 14px; height: 14px; }
+.yore-toolbar-btn--icon .px-icon,
+yore-toolbar > button .px-icon { width: 14px; height: 14px; }
 
 /* Flex spacer. \`<div class="spacer">\` (or any element) pushes following
    siblings to the end of a flex container. Replaces every per-app
@@ -925,7 +925,7 @@ cb-toolbar > button .px-icon { width: 14px; height: 14px; }
 /* Flat-until-focus input. Looks like a label at rest, picks up
    chrome on hover/focus. Used by editable address bars (Filer path,
    Browser URL, Cards jump-to-letter). */
-.cb-input-flat {
+.yore-input-flat {
   font-family: 'VT323', monospace;
   font-size: 14px;
   letter-spacing: 0.02em;
@@ -936,11 +936,11 @@ cb-toolbar > button .px-icon { width: 14px; height: 14px; }
   outline: none;
   min-width: 0;
 }
-.cb-input-flat:hover {
+.yore-input-flat:hover {
   background: rgb(var(--c-accent) / 0.06);
   border-color: rgb(var(--c-accent) / 0.25);
 }
-.cb-input-flat:focus {
+.yore-input-flat:focus {
   background: var(--bg-window);
   border-color: rgb(var(--c-accent) / 0.55);
   color: rgb(var(--c-fg));
@@ -959,9 +959,9 @@ cb-toolbar > button .px-icon { width: 14px; height: 14px; }
 /* List row — single-line item with hover + selected states. Cards's
    sidebar, Registry's tree rows, Amp's playlist, Task Manager's
    process rows all reinvent this. Apps that opt in use:
-     <div class="cb-list-item"> or class="cb-list-item selected"
+     <div class="yore-list-item"> or class="yore-list-item selected"
    plus their own per-app modifier class for sizing / icons. */
-.cb-list-item {
+.yore-list-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -972,9 +972,9 @@ cb-toolbar > button .px-icon { width: 14px; height: 14px; }
   text-overflow: ellipsis;
   color: rgb(var(--c-fg) / 0.85);
 }
-.cb-list-item:hover { background: rgb(var(--c-accent) / 0.08); }
-.cb-list-item.selected,
-.cb-list-item.is-active {
+.yore-list-item:hover { background: rgb(var(--c-accent) / 0.08); }
+.yore-list-item.selected,
+.yore-list-item.is-active {
   background: rgb(var(--c-accent) / 0.2);
   color: rgb(var(--c-fg));
 }
@@ -982,31 +982,31 @@ cb-toolbar > button .px-icon { width: 14px; height: 14px; }
 /* Range slider — tints the native control with the accent color via
    CSS \`accent-color\`. Amp has a heavier appearance:none custom
    variant for its scrubber; that stays where it is. New range inputs
-   should add \`.cb-slider\`. */
-.cb-slider {
+   should add \`.yore-slider\`. */
+.yore-slider {
   accent-color: rgb(var(--c-accent) / 0.9);
 }
 
 /* Two-pane split layout. Used by Cards (list + editor), Registry (tree
    + detail), and any future app with a fixed-width left rail + flex
    right body. The left pane's width is controlled via the
-   \`--cb-split-left-w\` custom property — apps override per-cb-window.
+   \`--yore-split-left-w\` custom property — apps override per-yore-window.
    A resizable variant could later layer a JS drag handler on top. */
-.cb-split {
+.yore-split {
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
 }
-.cb-split-left {
-  flex: 0 0 var(--cb-split-left-w, 200px);
+.yore-split-left {
+  flex: 0 0 var(--yore-split-left-w, 200px);
   min-width: 0;
   overflow: auto;
   border-right: 1px solid rgb(var(--c-accent) / 0.25);
   background: rgb(var(--c-accent) / 0.03);
   box-sizing: border-box;
 }
-.cb-split-right {
+.yore-split-right {
   flex: 1 1 auto;
   min-width: 0;
   overflow: auto;
@@ -1027,14 +1027,14 @@ cb-toolbar > button .px-icon { width: 14px; height: 14px; }
   .links a:hover          { color: rgb(var(--c-fg) / 0.8); background: rgb(var(--c-accent) / 0.05); }
   #content ::selection    { background: rgb(var(--c-accent) / 0.25); }
   .inline-co-icon         { filter: url(../img/filters.svg#blueprint-dark); }
-  .cb-blueprint-img       { filter: url(../img/filters.svg#blueprint-dark); }
-  .cb-alias-glyph::after {
+  .yore-blueprint-img       { filter: url(../img/filters.svg#blueprint-dark); }
+  .yore-alias-glyph::after {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23a0c8ff'/></svg>");
   }
-  .cb-shared-glyph::after {
+  .yore-shared-glyph::after {
     background-color: #a0c8ff;
   }
-  .cb-syncing-glyph::after {
+  .yore-syncing-glyph::after {
     background-color: #a0c8ff;
   }
 }
@@ -1075,7 +1075,7 @@ html.mobile button {
 /* Windows not on the current virtual desktop (js/virtual-desktops.js). Kept
    separate from .minimized so workspace visibility and minimize state are
    independent. */
-.cb-ws-hidden {
+.yore-ws-hidden {
     display: none !important;
 }
 `;
@@ -1110,7 +1110,7 @@ const ICONS_CSS = `
    - img/icons/hackernoon/      Pixel Icon Library by HackerNoon
                                  (https://pixeliconlibrary.com). 24×24,
                                  solid + regular + brands + purcats.
-   - img/icons/pc/              In-house sprites — anything we draw
+   - img/icons/yore/              In-house sprites — anything we draw
                                  ourselves. Any new custom icon belongs
                                  here, never inside one of the vendored
                                  set folders. */
@@ -1145,21 +1145,21 @@ const ICONS_CSS = `
 .px-play          { --icon: url(../img/icons/pixelarticons/play.svg); }
 .px-pause         { --icon: url(../img/icons/pixelarticons/v1/pause.svg); }
 .px-sync          { --icon: url(../img/icons/pixelarticons/v1/sync.svg); }
-.px-play-solid    { --icon: url(../img/icons/pc/play-solid.svg); }
+.px-play-solid    { --icon: url(../img/icons/yore/play-solid.svg); }
 .px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
-.px-stop          { --icon: url(../img/icons/pc/stop.svg); }
-.px-eject         { --icon: url(../img/icons/pc/eject.svg); }
-.px-hdd           { --icon: url(../img/icons/pc/hdd.svg); }
+.px-stop          { --icon: url(../img/icons/yore/stop.svg); }
+.px-eject         { --icon: url(../img/icons/yore/eject.svg); }
+.px-hdd           { --icon: url(../img/icons/yore/hdd.svg); }
 
 /* Window tiling / split-screen (maximize-button right-click menu) */
-.px-snap-left         { --icon: url(../img/icons/pc/snap-left.svg); }
-.px-snap-right        { --icon: url(../img/icons/pc/snap-right.svg); }
-.px-snap-top          { --icon: url(../img/icons/pc/snap-top.svg); }
-.px-snap-bottom       { --icon: url(../img/icons/pc/snap-bottom.svg); }
-.px-snap-top-left     { --icon: url(../img/icons/pc/snap-top-left.svg); }
-.px-snap-top-right    { --icon: url(../img/icons/pc/snap-top-right.svg); }
-.px-snap-bottom-left  { --icon: url(../img/icons/pc/snap-bottom-left.svg); }
-.px-snap-bottom-right { --icon: url(../img/icons/pc/snap-bottom-right.svg); }
+.px-snap-left         { --icon: url(../img/icons/yore/snap-left.svg); }
+.px-snap-right        { --icon: url(../img/icons/yore/snap-right.svg); }
+.px-snap-top          { --icon: url(../img/icons/yore/snap-top.svg); }
+.px-snap-bottom       { --icon: url(../img/icons/yore/snap-bottom.svg); }
+.px-snap-top-left     { --icon: url(../img/icons/yore/snap-top-left.svg); }
+.px-snap-top-right    { --icon: url(../img/icons/yore/snap-top-right.svg); }
+.px-snap-bottom-left  { --icon: url(../img/icons/yore/snap-bottom-left.svg); }
+.px-snap-bottom-right { --icon: url(../img/icons/yore/snap-bottom-right.svg); }
 .px-prev          { --icon: url(../img/icons/pixelarticons/v1/prev.svg); }
 .px-next          { --icon: url(../img/icons/pixelarticons/v1/next.svg); }
 .px-shuffle       { --icon: url(../img/icons/pixelarticons/shuffle.svg); }
@@ -1205,7 +1205,7 @@ const ICONS_CSS = `
 /* Buddy-list footer buttons */
 .px-message       { --icon: url(../img/icons/pixelarticons/message.svg); }
 .px-users         { --icon: url(../img/icons/pixelarticons/users.svg); }
-.px-buzz         { --icon: url(../img/icons/pc/buzz.svg); }
+.px-buzz         { --icon: url(../img/icons/yore/buzz.svg); }
 .px-logout        { --icon: url(../img/icons/pixelarticons/logout.svg); }
 
 /* Navigation / disclosure */
@@ -1244,7 +1244,7 @@ const ICONS_CSS = `
 .px-mail          { --icon: url(../img/icons/pixelarticons/mail.svg); }
 .px-archive       { --icon: url(../img/icons/pixelarticons/archive.svg); }
 .px-at-sign       { --icon: url(../img/icons/pixelarticons/at-sign.svg); }
-.px-cd            { --icon: url(../img/icons/pc/cd.svg); }
+.px-cd            { --icon: url(../img/icons/yore/cd.svg); }
 .px-contact       { --icon: url(../img/icons/pixelarticons/contact.svg); }
 .px-arrow-left    { --icon: url(../img/icons/pixelarticons/arrow-left.svg); }
 .px-arrow-right   { --icon: url(../img/icons/pixelarticons/arrow-right.svg); }
@@ -1306,13 +1306,13 @@ const ICONS_CSS = `
 .px-brush         { --icon: url(../img/icons/pixelarticons/brush.svg); }
 /* Paint tool icons — pixelarticons doesn't ship eraser / bucket /
    eyedropper / diagonal-line glyphs, so they live in pc/. */
-.px-paint-eraser     { --icon: url(../img/icons/pc/paint-eraser.svg); }
+.px-paint-eraser     { --icon: url(../img/icons/yore/paint-eraser.svg); }
 .px-fill-half        { --icon: url(../img/icons/pixelarticons/v1/fill-half.svg); }
-.px-paint-eyedropper { --icon: url(../img/icons/pc/paint-eyedropper.svg); }
-.px-paint-line       { --icon: url(../img/icons/pc/paint-line.svg); }
+.px-paint-eyedropper { --icon: url(../img/icons/yore/paint-eyedropper.svg); }
+.px-paint-line       { --icon: url(../img/icons/yore/paint-line.svg); }
 .px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
 .px-egg           { --icon: url(../img/icons/noun-project/pixel-pet.svg); }
-.px-tama          { --icon: url(../img/icons/pc/tama.svg); }
+.px-tama          { --icon: url(../img/icons/yore/tama.svg); }
 .px-volleyball    { --icon: url(../img/icons/noun-project/volleyball.svg); }
 .px-spiral        { --icon: url(../img/icons/noun-project/spiral.svg); }
 .px-ghost         { --icon: url(../img/icons/noun-project/ghost.svg); }
@@ -1320,17 +1320,17 @@ const ICONS_CSS = `
 .px-target        { --icon: url(../img/icons/pixelarticons/target.svg); }
 .px-node          { --icon: url(../img/icons/pixelarticons/git-commit.svg); }
 .px-scissors      { --icon: url(../img/icons/pixelarticons/scissors.svg); }
-.px-alien         { --icon: url(../img/icons/pc/alien.svg); }
-.px-asteroid      { --icon: url(../img/icons/pc/asteroid.svg); }
+.px-alien         { --icon: url(../img/icons/yore/alien.svg); }
+.px-asteroid      { --icon: url(../img/icons/yore/asteroid.svg); }
 .px-robot-face-happy { --icon: url(../img/icons/pixelarticons/robot-face-happy.svg); }
 .px-robot         { --icon: url(../img/icons/noun-project/robot.svg); }
-.px-lime          { --icon: url(../img/icons/pc/lime.svg); }
+.px-lime          { --icon: url(../img/icons/yore/lime.svg); }
 .px-gun           { --icon: url(../img/icons/noun-project/gun.svg); }
 .px-cloud         { --icon: url(../img/icons/pixelarticons/cloud.svg); }
 .px-upload        { --icon: url(../img/icons/pixelarticons/upload.svg); }
 .px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
 .px-rss           { --icon: url(../img/icons/pixelarticons/rss.svg); }
-.px-radio-on      { --icon: url(../img/icons/pc/radio-on.svg); }
+.px-radio-on      { --icon: url(../img/icons/yore/radio-on.svg); }
 .px-keyboard-music { --icon: url(../img/icons/pixelarticons/keyboard-music.svg); }
 .px-square        { --icon: url(../img/icons/pixelarticons/square.svg); }
 .px-moon          { --icon: url(../img/icons/pixelarticons/moon.svg); }
@@ -1381,8 +1381,8 @@ const ICONS_CSS = `
    v1 add-row / add-col paths and replacing it with a \`−\`. */
 .px-add-row       { --icon: url(../img/icons/pixelarticons/v1/add-row.svg); }
 .px-add-col       { --icon: url(../img/icons/pixelarticons/v1/add-col.svg); }
-.px-delete-row    { --icon: url(../img/icons/pc/delete-row.svg); }
-.px-delete-col    { --icon: url(../img/icons/pc/delete-col.svg); }
+.px-delete-row    { --icon: url(../img/icons/yore/delete-row.svg); }
+.px-delete-col    { --icon: url(../img/icons/yore/delete-col.svg); }
 .px-delete        { --icon: url(../img/icons/pixelarticons/delete.svg); }
 .px-dollar        { --icon: url(../img/icons/pixelarticons/v1/dollar.svg); }
 .px-percent       { --icon: url(../img/icons/pixelarticons/v1/percent.svg); }
@@ -1391,21 +1391,21 @@ const ICONS_CSS = `
 .px-cpu           { --icon: url(../img/icons/pixelarticons/cpu.svg); }
 .px-save          { --icon: url(../img/icons/pixelarticons/save.svg); }
 /* MS-DOS wordmark redrawn as a B&W pixel sprite — DOSBox app icon. */
-.px-dosbox        { --icon: url(../img/icons/pc/dosbox.svg); }
+.px-dosbox        { --icon: url(../img/icons/yore/dosbox.svg); }
 /* Isometric voxel cube wireframe — ClassiCube app icon. */
-.px-classicube    { --icon: url(../img/icons/pc/classicube.svg); }
+.px-classicube    { --icon: url(../img/icons/yore/classicube.svg); }
 /* Pixel wine glass — Wine (wine-assembly Win98 runner) app icon. */
-.px-wine          { --icon: url(../img/icons/pc/wine.svg); }
+.px-wine          { --icon: url(../img/icons/yore/wine.svg); }
 /* Linux Tux silhouette — Linux app icon. */
-.px-linux         { --icon: url(../img/icons/pc/linux.svg); }
+.px-linux         { --icon: url(../img/icons/yore/linux.svg); }
 /* Painter's easel — the Studio app group icon. */
-.px-easel         { --icon: url(../img/icons/pc/easel.svg); }
+.px-easel         { --icon: url(../img/icons/yore/easel.svg); }
 /* Official TIC-80 icon geometry recolored white-ink/black-hole — the
    SVG is a luminance mask, not the usual alpha mask. */
-.px-tic80         { --icon: url(../img/icons/pc/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
+.px-tic80         { --icon: url(../img/icons/yore/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
 /* WASM-4 fantasy console icon — 4-block palette grid in a screen bezel.
    Luminance mask so white-ink SVG tints with the icon color. */
-.px-wasm4         { --icon: url(../img/icons/pc/wasm4.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
+.px-wasm4         { --icon: url(../img/icons/yore/wasm4.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
 /* Pixelarticons doesn't ship a trash icon — borrow from HackerNoon.
    Open lid for empty, solid for filled. */
 .px-trash         { --icon: url(../img/icons/hackernoon/regular/trash.svg); }
@@ -1425,11 +1425,11 @@ const ICONS_CSS = `
 const BASE_CSS_ABS = absolutizeUrls(BASE_CSS, `${CSS_DIR}base.css`);
 const ICONS_CSS_ABS = absolutizeUrls(ICONS_CSS, `${CSS_DIR}icons.css`);
 
-// The custom webkit scrollbar look (16px + the 10px `.cb-scroll-thin`
+// The custom webkit scrollbar look (16px + the 10px `.yore-scroll-thin`
 // variant), verbatim from the retired `css/scrollbar.css` — the third file
 // absorbed into this module (shell-migration epic #420 close-out, alongside
 // base.css/icons.css above). It joins them here rather than living in
-// js/app-styles.js (which owns cb-table.css and the embedded window-body
+// js/app-styles.js (which owns yore-table.css and the embedded window-body
 // sheet — see that module's header) because scrollbar.css shares base.css's
 // exact two-audience shape: DOCUMENT-level (every scrollable element in the
 // light-DOM system chrome — desktop, taskbar, dialogs) AND every app shadow
@@ -1531,20 +1531,20 @@ export const SCROLLBAR_CSS = `
     border-left: 1px solid rgb(var(--c-accent) / 0.4);
 }
 
-/* Smaller (10px) variant — opt in per-element with \`.cb-scroll-thin\`. Same
+/* Smaller (10px) variant — opt in per-element with \`.yore-scroll-thin\`. Same
    accent-tinted look, just a narrower gutter and shorter chevron buttons
    (mirrors the group-subordinate cluster scrollbar in Amp's amp-window.ts).
    Used by the Help sidebar; the class out-specifies the universal 16px rule. */
-.cb-scroll-thin::-webkit-scrollbar {
+.yore-scroll-thin::-webkit-scrollbar {
     width: 10px;
     height: 10px;
 }
-.cb-scroll-thin::-webkit-scrollbar-button:vertical:start:decrement,
-.cb-scroll-thin::-webkit-scrollbar-button:vertical:end:increment {
+.yore-scroll-thin::-webkit-scrollbar-button:vertical:start:decrement,
+.yore-scroll-thin::-webkit-scrollbar-button:vertical:end:increment {
     height: 10px;
 }
-.cb-scroll-thin::-webkit-scrollbar-button:horizontal:start:decrement,
-.cb-scroll-thin::-webkit-scrollbar-button:horizontal:end:increment {
+.yore-scroll-thin::-webkit-scrollbar-button:horizontal:start:decrement,
+.yore-scroll-thin::-webkit-scrollbar-button:horizontal:end:increment {
     width: 10px;
 }
 
@@ -1672,43 +1672,43 @@ export function layeredScrollbarSheet(layerName: string) {
 //   1. UNLAYERED document.adoptedStyleSheets: adopted sheets always sort
 //      AFTER every <link>/@import sheet, so base.css WON every
 //      equal-specificity tie it is supposed to LOSE by source order.
-//      Four css/ files override base.css's `.cb-glyph` size vars with
-//      equal-specificity rules (cb-start-menu, cb-properties,
-//      cb-file-picker, cb-run-dialog) — the harness flagged
+//      Four css/ files override base.css's `.yore-glyph` size vars with
+//      equal-specificity rules (yore-start-menu, yore-properties,
+//      yore-file-picker, yore-run-dialog) — the harness flagged
 //      sys-start-menu.png growing 224×340 → 224×508 (menu icons painted at
-//      the 28px `.cb-glyph` default instead of the intended 16px
-//      `.cb-start-icon` override). `.cb-desktop-glyph`'s override left this
-//      list when css/cb-desktop-icon.css itself became an adopted sheet
+//      the 28px `.yore-glyph` default instead of the intended 16px
+//      `.yore-start-icon` override). `.yore-desktop-glyph`'s override left this
+//      list when css/yore-desktop-icon.css itself became an adopted sheet
 //      (sdk/gui/desktop.ts, shell-migration epic #420 desktop phase D2) —
-//      its tie against base.css's `.cb-glyph` still resolves the same way
+//      its tie against base.css's `.yore-glyph` still resolves the same way
 //      (both sides are adopted sheets now; base.css's
 //      installDocumentBaseSheets() runs first, at js/main.js's very top, so
-//      `.cb-desktop-glyph` still lands later in adoptedStyleSheets and
+//      `.yore-desktop-glyph` still lands later in adoptedStyleSheets and
 //      still wins — see sdk/gui/desktop.ts's cascade-origin note).
-//      `cb-properties` left the list too, when css/cb-properties.css was
+//      `yore-properties` left the list too, when css/yore-properties.css was
 //      retired (shell-migration epic #420, picker-family PR-A5) — Info's
-//      glyph never actually carried a `.cb-glyph` size override (the
+//      glyph never actually carried a `.yore-glyph` size override (the
 //      classic file's own comment said so), so there was nothing to
 //      preserve; properties-window.js's toolkit body just rides the
-//      unmodified 28px `.cb-glyph` default.
-//      `cb-quick-look` left the list too, when css/cb-quick-look.css was
+//      unmodified 28px `.yore-glyph` default.
+//      `yore-quick-look` left the list too, when css/yore-quick-look.css was
 //      retired (shell-migration epic #420, picker-family PR-A7) — Quick
 //      Look's HUD is now sdk/gui toolkit widgets on a Surface-based
 //      backdrop; its header/detection-card glyph size vars are set inline
-//      (`el.style.setProperty("--cb-glyph-icon", …)`) on the widget's own
+//      (`el.style.setProperty("--yore-glyph-icon", …)`) on the widget's own
 //      element instead of via a css/ file, so there's no adopted-sheet tie
-//      left to fight base.css's `.cb-glyph` default.
+//      left to fight base.css's `.yore-glyph` default.
 //
 //   2. WRAPPED in `@layer` (so it always loses to unlayered rules): now
 //      base.css also lost the fights it must WIN on SPECIFICITY —
-//      cb-window.css's `cb-window { opacity: 0 }` (0-0-1, the fade-in
+//      yore-window.css's `yore-window { opacity: 0 }` (0-0-1, the fade-in
 //      rest state) outranked base.css's layered `.fade-in.visible
-//      { opacity: 1 }` (0-2-0), so every cb-window on the desktop
+//      { opacity: 1 }` (0-2-0), so every yore-window on the desktop
 //      stayed permanently invisible (the harness shot 3 of 78 windows;
 //      the rest reported "target not painted, opacity=0").
 //
 // icons.css originally sat near the END of main.css's chain (after the
-// cb-*.css files); hoisting it up next to base.css is safe — verified: no
+// yore-*.css files); hoisting it up next to base.css is safe — verified: no
 // other file in the chain declares an equal-specificity rule for any
 // selector icons.css declares (all cross-file .px-* references are
 // compound/higher-specificity selectors), so icons.css's relative order
@@ -1716,14 +1716,14 @@ export function layeredScrollbarSheet(layerName: string) {
 //
 // scrollbar.css joined the two above in the shell-migration epic #420
 // close-out (the last two remaining `css/` base-sheet files, alongside
-// cb-table.css — see js/app-styles.js's header for that one). Its original
-// main.css slot sat right after cursors.css, ahead of cb-table.css and every
-// other cb-*.css file — hoisting it up here too is safe for the same reason
+// yore-table.css — see js/app-styles.js's header for that one). Its original
+// main.css slot sat right after cursors.css, ahead of yore-table.css and every
+// other yore-*.css file — hoisting it up here too is safe for the same reason
 // icons.css's hoist was: verified (grep of every css/ file + sdk/gui/*.ts)
 // that nothing else in the chain declares an equal-specificity rule for
-// `::-webkit-scrollbar`/`.cb-scroll-thin` and its descendants — the one
-// compound near-miss, css/cb-path-bar.css's
-// `.cb-path-bar-crumb-scroll::-webkit-scrollbar`, out-specifies the bare
+// `::-webkit-scrollbar`/`.yore-scroll-thin` and its descendants — the one
+// compound near-miss, css/yore-path-bar.css's
+// `.yore-path-bar-crumb-scroll::-webkit-scrollbar`, out-specifies the bare
 // pseudo-element regardless of source order, so it was never a real tie.
 //
 // Timing: main.js is a module script, so this runs after css/main.css is

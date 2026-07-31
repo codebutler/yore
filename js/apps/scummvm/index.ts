@@ -1,4 +1,4 @@
-// ScummVM — upstream emscripten port in a single cb-window. This is an sdk/gui
+// ScummVM — upstream emscripten port in a single yore-window. This is an sdk/gui
 // toolkit app: index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free —
 // the black stage host), and scummvm-window.ts (the DOM-owning wasm host driver
 // behind the view's `.hostEl()` host). engine.ts is also a DOM-typed driver;

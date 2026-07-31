@@ -153,7 +153,7 @@ export async function findInboxMsgIds(): Promise<Set<string>> {
 
 // Seed a welcome message in the Inbox on first launch. Guarded by a
 // localStorage flag so deleting the message doesn't resurrect it. The
-// envelope has no real `from` pubkey — fromName "PC" carries the
+// envelope has no real `from` pubkey — fromName "Yore" carries the
 // display label, and the preview pane's "click to add to contacts"
 // affordance is suppressed because env.from is null.
 const SEED_FLAG_KEY = "mail.seeded";
@@ -174,7 +174,7 @@ export async function seedDefaultsIfNeeded(identity: {
   const envelope: MailEnvelope = {
     msgId: "pc-welcome-" + Date.now(),
     from: undefined,
-    fromName: "PC",
+    fromName: "Yore",
     to: identity?.signingPubkey || undefined,
     toName: identity?.screenName || "",
     subject: "Welcome to PC Mail",

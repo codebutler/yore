@@ -15,7 +15,7 @@ export const DEFAULT_BLOSSOM_SERVERS: readonly string[] = [
   "https://blossom.primal.net",
 ];
 
-const RELAY_PREF_KEY = "cb.nostr.relays";
+const RELAY_PREF_KEY = "yore.nostr.relays";
 
 /** Local override of bootstrap relays (also published as kind 10002). */
 export function userRelays(): string[] {

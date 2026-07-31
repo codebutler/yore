@@ -1,11 +1,11 @@
-// mountWindow(manifest) — creates a <cb-window> from JS and inserts it into
-// the desktop. Replaces the per-app <cb-window> blocks that used to live
+// mountWindow(manifest) — creates a <yore-window> from JS and inserts it into
+// the desktop. Replaces the per-app <yore-window> blocks that used to live
 // in index.html: apps now own their own markup top-to-bottom.
 //
 // Manifest fields mirror the old HTML attributes:
 //   app           — stable app id (e.g. 'notes', 'cards'). Set as the
-//                   `app=""` attribute on cb-window so per-app CSS can
-//                   target it via @scope (cb-window[app="<id>"])
+//                   `app=""` attribute on yore-window so per-app CSS can
+//                   target it via @scope (yore-window[app="<id>"])
 //                   instead of relying on title (titles can vary —
 //                   Notes uses the file path as its title, chat opens
 //                   per-room/per-buddy windows, etc.).
@@ -20,12 +20,12 @@
 //   noMinimize    — hide the minimize (_) titlebar button (boolean)
 //   noMaximize    — hide the maximize (□) titlebar button (boolean)
 //   noTitlebar    — suppress the whole titlebar (boolean). Drag then
-//                   wires on the cb-window itself, skipping interactive
+//                   wires on the yore-window itself, skipping interactive
 //                   targets (textarea, inputs, [data-no-drag]). The app
 //                   supplies its own close affordance (e.g. Stickies).
 //   dragAnywhere  — extend the no-titlebar drag wiring to a windowed
 //                   (titlebar-having) app: pointerdown anywhere on the
-//                   cb-window starts a drag using the SAME codepath as
+//                   yore-window starts a drag using the SAME codepath as
 //                   the titlebar (close/min/max/textarea/etc. are still
 //                   skipped). Use for overlay-style apps whose body is
 //                   the drag affordance — e.g. Butler's character sprite.
@@ -50,7 +50,7 @@
 //                   read smaller but which are otherwise normal windows.
 //   skin          — structural chrome variant (string, e.g. "paper" for
 //                   Stickies' borderless note look). See
-//                   sdk/gui/window-surface.ts's `.tk-window[skin="paper"]`
+//                   sdk/gui/window-surface.ts's `.yore-window[skin="paper"]`
 //                   paper-skin metrics/CSS (`FRAME_CSS`) + js/app-styles.js's
 //                   embedded window-body sheet's shadow-adopted paper-skin
 //                   scrollbar rules.
@@ -59,16 +59,16 @@
 //                   and the taskbar) so the window stays visible while
 //                   other apps are interacted with. Use sparingly — for
 //                   persistent companions like Butler, not standard apps.
-//   modal         — host the cb-window inside a fixed-position toolkit host
+//   modal         — host the yore-window inside a fixed-position toolkit host
 //                   div (boolean) instead of appending to #content — top-of-
 //                   stack z-index, a real backdrop element, an outside-inert
 //                   focus trap, and Esc are all reimplemented mechanism (no
-//                   native <dialog>/showModal() involved). cb-window still
+//                   native <dialog>/showModal() involved). yore-window still
 //                   provides all chrome. The teardown fn lands on
 //                   win._modalTeardown; Esc / backdrop route to
 //                   win._onDialogDismiss (set by the dialog helper). See
 //                   window-manager/dialog-host.js's `hostModal`.
-//   sheet         — a cb-window (the value) to attach this window to as a
+//   sheet         — a yore-window (the value) to attach this window to as a
 //                   sheet: appended to #content, dims the parent's body
 //                   (inert), and follows its geometry. Dismiss-on-parent-gone
 //                   routes to win._onDialogDismiss; teardown lands on
@@ -76,13 +76,13 @@
 //   layeredBase   — toolkit windows only (set by js/gui-app.ts, never by an
 //                   app manifest directly): adopts `layeredBaseSheets()`
 //                   (js/app-styles.js) instead of the default `appBaseSheets()`
-//                   — the shared base.css/icons.css/window-body/cb-table.css
+//                   — the shared base.css/icons.css/window-body/yore-table.css
 //                   wrapped in `@layer legacy-base` so sdk/gui/toolkit.ts's
 //                   compiled pseudo-state classes (real :hover/:active/etc.,
 //                   in style-rule.ts's named layers) can outrank base.css's
 //                   unlayered rules — see js/app-styles.js's doc comment.
 //   classNames    — extra space-separated CSS classes added to the
-//                   cb-window (e.g. 'cb-dialog' for dialog styling/sizing).
+//                   yore-window (e.g. 'yore-dialog' for dialog styling/sizing).
 //   noActivate    — opt out of the window activation stack (boolean). The
 //                   window never becomes .active, doesn't bringToFront on
 //                   pointerdown, and doesn't swallow the first click on a
@@ -99,7 +99,7 @@
 //                   mandatory chrome (toolbar + statusbar) bump this.
 //   width, height — initial pixel dimensions. Apps must provide one
 //                   (or both) — without an explicit width, the
-//                   absolute-positioned cb-window gets sized by
+//                   absolute-positioned yore-window gets sized by
 //                   (viewport - left), which makes the window
 //                   visually shrink when dragged near the right edge.
 //                   Fallback DEFAULT_WIDTH/DEFAULT_HEIGHT kick in if
@@ -151,12 +151,12 @@
 //                     { type, appLabel, fileIcon, draftBody, open(path) }
 //                   See js/document-window.js for the contract.
 //                   Setting this sets the `document` + `document-icon`
-//                   attributes on the cb-window (cb-window stamps the
+//                   attributes on the yore-window (yore-window stamps the
 //                   chrome) and wires the title click to openDocumentMenu.
 //
 // Three caching modes — pick exactly one (or none):
 //
-//   singleton     — boolean. One cached cb-window per `app` id.
+//   singleton     — boolean. One cached yore-window per `app` id.
 //                   Subsequent calls short-circuit and return the
 //                   cached window (skipping body + setup) as long as
 //                   it's still in the DOM. When the registry's
@@ -170,11 +170,11 @@
 //                   stable identifier (file inode for paint/doc/notes,
 //                   peer pubkey for IM windows, etc.). Calling
 //                   mountWindow again with the same key returns the
-//                   existing cb-window. Attach per-window state to
+//                   existing yore-window. Attach per-window state to
 //                   win._instance in the setup callback so it's
 //                   accessible on cache hits. Use for apps where a
 //                   stable identity (file, peer) maps to a window.
-//   (neither)     — Fresh cb-window every call. No caching, no
+//   (neither)     — Fresh yore-window every call. No caching, no
 //                   deduplication. Use for apps where each Start-menu
 //                   / taskbar launch should open a new window (Filer
 //                   browsing a folder, Surf's openFile, future
@@ -209,7 +209,7 @@
 //                   setup on subsequent shows — re-mounts (after a
 //                   maybeQuit sweep) re-run setup on the fresh window.
 //
-// Returns the mounted cb-window element. Apps typically capture it to call
+// Returns the mounted yore-window element. Apps typically capture it to call
 // .setKeyHandler(...) or to query for inner elements.
 
 import { CELL } from "./state.ts";
@@ -298,7 +298,7 @@ const CASCADE_BASE_X = 120;
 const CASCADE_BASE_Y = 80;
 
 // Fallback dimensions for windows that don't supply width/height. Apps
-// SHOULD provide explicit sizes — a `position: absolute` cb-window with
+// SHOULD provide explicit sizes — a `position: absolute` yore-window with
 // no width gets sized to `viewport - left` and visibly shrinks when
 // dragged near the right edge. These defaults catch the case anyway so
 // the bug never reaches the user; a console warn surfaces it to the
@@ -317,9 +317,9 @@ function cascadePosition() {
 }
 
 // Window cache, keyed by `${app}:${instanceKey}` or just `${app}` for
-// singletons. Holds either the live cb-window or a pending mount
+// singletons. Holds either the live yore-window or a pending mount
 // Promise (so two concurrent mountWindow calls for the same key share
-// one mount). Stale entries (cb-window removed from the DOM by
+// one mount). Stale entries (yore-window removed from the DOM by
 // maybeQuit's sweep) are detected via isConnected and rebuilt on
 // the next call.
 type CacheEntry = WindowEl | Promise<WindowEl>;
@@ -346,7 +346,7 @@ function persistKey(manifest: WindowManifest) {
   return cacheKey(manifest);
 }
 
-// Look up a previously-mounted cb-window by app id and (optional)
+// Look up a previously-mounted yore-window by app id and (optional)
 // instanceKey, without mounting. Returns null when no entry exists,
 // the mount is still pending, or the window has been removed from the
 // DOM. Use this when you need to check for an existing instance
@@ -374,7 +374,7 @@ export function clearInstanceCache(appId: string, instanceKey?: string | number 
   cachedWindows.delete(key);
 }
 
-// All live cb-windows for an app, across every instanceKey. Skips
+// All live yore-windows for an app, across every instanceKey. Skips
 // pending mounts and detached entries. Used by apps that need to walk
 // every open instance (e.g. flushing all paint canvases on pagehide).
 export function getAllInstanceWindows(appId: string) {
@@ -432,7 +432,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // doesn't model (app, classNames, instanceKey, trayId, startClosed,
   // userClosed, onClose, width/height, group placement) are applied
   // directly onto `surface.el` below, exactly as they were applied onto the
-  // raw `<cb-window>` element before this cutover.
+  // raw `<yore-window>` element before this cutover.
   const surface = new WindowSurface({
     // `name` is the window's identity attribute (NOT `title` — HTML's
     // title attribute renders as a native tooltip on every descendant).
@@ -477,7 +477,7 @@ async function doMountWindow(manifest: WindowManifest) {
   const win = surface.el as WindowEl;
 
   win.setAttribute("app", manifest.app);
-  // Extra CSS classes (e.g. dialog windows tag themselves 'cb-dialog' so the
+  // Extra CSS classes (e.g. dialog windows tag themselves 'yore-dialog' so the
   // shared dialog body/button styling + sizing applies).
   if (manifest.classNames) {
     for (const c of String(manifest.classNames).split(/\s+/)) {
@@ -562,9 +562,9 @@ async function doMountWindow(manifest: WindowManifest) {
   // Resolve the body before mounting the shadow root. body can be: a Node,
   // an array of Nodes, a function returning either, or a Promise of either
   // (template loaders are async). appendBodyNode queues each node until
-  // `mountToContent` attaches the shadow (below), mirroring cb-window's old
+  // `mountToContent` attaches the shadow (below), mirroring yore-window's old
   // "append light-DOM children before connect, connectedCallback wraps them
-  // in <cb-body>" timing.
+  // in <yore-body>" timing.
   const rawBody = typeof manifest.body === "function" ? manifest.body() : manifest.body;
   const resolvedBody =
     rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"
@@ -577,10 +577,10 @@ async function doMountWindow(manifest: WindowManifest) {
     surface.appendBodyNode(bodyNode);
   }
 
-  // Every window's body renders in a shadow root on cb-body; resolve its
+  // Every window's body renders in a shadow root on yore-body; resolve its
   // adopted stylesheet set before the shadow attaches (mountToContent
   // reads `_appSheets` when it attaches the shadow, so this must land
-  // before that call). The shared base (base/icons/cb-window CSS,
+  // before that call). The shared base (base/icons/yore-window CSS,
   // tokens/cursors inherit for free) is prepended to the app's own sheet(s)
   // from manifest.styles; an app with no styles gets just the base.
   const { resolveAppSheets } = await import("./app-styles.ts");
@@ -626,7 +626,7 @@ async function doMountWindow(manifest: WindowManifest) {
   }
 
   // Document-menu click handler. The titlebar is stamped synchronously in
-  // WindowSurface's constructor (before mount), so .cb-title is already in
+  // WindowSurface's constructor (before mount), so .yore-title is already in
   // the DOM by this point.
   if (manifest.document) {
     // Capture the narrowed cfg — the awaited import (and the deferred click
@@ -641,7 +641,7 @@ async function doMountWindow(manifest: WindowManifest) {
     installDocumentClose(win, docCfg);
     installDocumentRename(win, docCfg);
     installDocumentDirtyTracking(win, docCfg);
-    const titleEl = win.querySelector("cb-titlebar > .cb-title");
+    const titleEl = win.querySelector("yore-titlebar > .yore-title");
     if (titleEl) {
       // Single click → menu. Double click on the label → rename. The
       // browser fires both click events of a dblclick before dblclick
@@ -651,7 +651,7 @@ async function doMountWindow(manifest: WindowManifest) {
         e.stopPropagation();
         // While the label is in edit mode, the user is positioning the
         // text caret. Suppress menu interactions until rename commits.
-        if (titleEl.querySelector(".cb-title-label[contenteditable]")) return;
+        if (titleEl.querySelector(".yore-title-label[contenteditable]")) return;
         if (win._docClickTimer) clearTimeout(win._docClickTimer);
         win._docClickTimer = setTimeout(() => {
           win._docClickTimer = null;
@@ -676,13 +676,13 @@ async function doMountWindow(manifest: WindowManifest) {
   if (manifest.app && APPS[manifest.app]) registerWindow(manifest.app, win);
 
   // Persist user-applied geometry. Drag/resize end fires
-  // 'cb-window-geom-changed' on the cb-window; we re-read the current
+  // 'yore-window-geom-changed' on the yore-window; we re-read the current
   // style and write through to localStorage. Skip while maximized so the
   // working-area rect never overwrites the underlying user position
   // (unmaximizeWindow restores the pre-max rect — that's what we want
   // saved, and the next drag will save it).
   if (pKey && !isMobile()) {
-    win.addEventListener("cb-window-geom-changed", () => {
+    win.addEventListener("yore-window-geom-changed", () => {
       if (win.classList.contains("maximized") || win.classList.contains("snapped")) return;
       // Apps with drifting identity (Filer navigating between folders)
       // can override the save key by setting win._geomKey. Falls back

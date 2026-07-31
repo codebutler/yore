@@ -1499,7 +1499,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .bg("var(--bg-window)")
     .child(new Tabs(TABS, tabSel))
     .child(body)
-    .child(new StatusBar().cls("cb-selectable").child(new Label().bindText(statusText)));
+    .child(new StatusBar().cls("yore-selectable").child(new Label().bindText(statusText)));
 
   // Tray attention: badge while unread accumulates AND the window isn't the
   // foreground view (index.ts owns tray add/remove; the badge is reactive here).

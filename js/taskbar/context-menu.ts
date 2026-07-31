@@ -41,13 +41,13 @@ function openAt(x: number, y: number) {
 }
 
 export function initTaskbarContextMenu() {
-  const bar = document.querySelector<HTMLElement>("cb-taskbar");
+  const bar = document.querySelector<HTMLElement>("yore-taskbar");
   if (!bar) return;
   bar.addEventListener("contextmenu", (e) => {
     const tgt = e.target instanceof Element ? e.target : null;
     // Don't intercept right-click on tray icons (they have their own
     // onContextMenu hook).
-    if (tgt?.closest("cb-tray-icon")) return;
+    if (tgt?.closest("yore-tray-icon")) return;
     e.preventDefault();
     openAt(e.clientX, e.clientY);
   });

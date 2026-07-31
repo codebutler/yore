@@ -34,7 +34,7 @@ await page.evaluate(async () => {
   await reg.openApp("chirp");
 });
 
-const win = page.locator('.tk-window[app="chirp"]');
+const win = page.locator('.yore-window[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
 
 if (checkErrors() || (await checkBsod())) {
@@ -68,8 +68,8 @@ console.log("initial repost count: " + initialRepostText + " ✓");
 // Click the Repost button — should open the OS prompt dialog
 await firstPost.locator(".chirp-action-repost").click();
 
-// Wait for the cb-dialog (prompt dialog) to appear — it's a cb-window with class "cb-dialog"
-const dialog = page.locator(".tk-window.cb-dialog");
+// Wait for the yore-dialog (prompt dialog) to appear — it's a yore-window with class "yore-dialog"
+const dialog = page.locator(".yore-window.yore-dialog");
 await dialog.waitFor({ timeout: 5000 });
 console.log("prompt dialog appeared ✓");
 
@@ -81,7 +81,7 @@ if (checkErrors() || (await checkBsod())) {
 // Fill the comment input in the dialog's shadow root
 await page.waitForFunction(
   () => {
-    const d = document.querySelector(".tk-window.cb-dialog");
+    const d = document.querySelector(".yore-window.yore-dialog");
     if (!d) return false;
     const root = d.$root || d.shadowRoot;
     if (!root) return false;
@@ -90,7 +90,7 @@ await page.waitForFunction(
   { timeout: 5000 },
 );
 await page.evaluate(() => {
-  const d = document.querySelector(".tk-window.cb-dialog");
+  const d = document.querySelector(".yore-window.yore-dialog");
   const root = d.$root || d.shadowRoot;
   const input = root.querySelector("input");
   // Simulate user input
@@ -101,7 +101,7 @@ await page.evaluate(() => {
 
 // Click OK (the Repost button in the dialog) via evaluate since it's in shadow DOM
 await page.evaluate(() => {
-  const d = document.querySelector(".tk-window.cb-dialog");
+  const d = document.querySelector(".yore-window.yore-dialog");
   const root = d.$root || d.shadowRoot;
   const btns = root.querySelectorAll("button");
   for (const b of btns) {
@@ -119,7 +119,7 @@ console.log("dialog closed ✓");
 // Wait for a repost card to appear in the firehose (it should be prepended as first item)
 await page.waitForFunction(
   () => {
-    const win = document.querySelector('.tk-window[app="chirp"]');
+    const win = document.querySelector('.yore-window[app="chirp"]');
     if (!win) return false;
     const root = win.$root || win.shadowRoot;
     if (!root) return false;
@@ -177,7 +177,7 @@ console.log("base post text in quote card: " + quoteText + " ✓");
 // The base post is the original post in the firehose (below the repost card)
 await page.waitForFunction(
   () => {
-    const win = document.querySelector('.tk-window[app="chirp"]');
+    const win = document.querySelector('.yore-window[app="chirp"]');
     if (!win) return false;
     const root = win.$root || win.shadowRoot;
     if (!root) return false;
@@ -204,7 +204,7 @@ if (checkErrors() || (await checkBsod())) {
 // The repost card should have an action row with data-count-for = original post's id.
 // Its repost count should be "1" (the repost we just did), not "0".
 const repostCardActionsCountFor = await page.evaluate(() => {
-  const win = document.querySelector('.tk-window[app="chirp"]');
+  const win = document.querySelector('.yore-window[app="chirp"]');
   if (!win) return null;
   const root = win.$root || win.shadowRoot;
   if (!root) return null;
@@ -225,7 +225,7 @@ if (!repostCardActionsCountFor) {
 // The data-count-for on the repost card's action row must NOT be the repost event's id.
 // We verify by checking that the count shows the original post's engagement, not zero.
 const repostCardRepostCount = await page.evaluate(() => {
-  const win = document.querySelector('.tk-window[app="chirp"]');
+  const win = document.querySelector('.yore-window[app="chirp"]');
   if (!win) return null;
   const root = win.$root || win.shadowRoot;
   if (!root) return null;
@@ -250,7 +250,7 @@ console.log("repost card action row shows original post's repost count ('1') ✓
 
 // Verify the repost card's action row data-count-for matches the original post's data-id
 const [repostCardCountFor, originalPostId] = await page.evaluate(() => {
-  const win = document.querySelector('.tk-window[app="chirp"]');
+  const win = document.querySelector('.yore-window[app="chirp"]');
   if (!win) return [null, null];
   const root = win.$root || win.shadowRoot;
   if (!root) return [null, null];
@@ -279,7 +279,7 @@ console.log("repost card data-count-for matches original post id ✓");
 // --- FIX 1 verification: clicking Like on repost card increments ORIGINAL post's like count ---
 // Click the like button on the repost card
 await page.evaluate(() => {
-  const win = document.querySelector('.tk-window[app="chirp"]');
+  const win = document.querySelector('.yore-window[app="chirp"]');
   if (!win) return;
   const root = win.$root || win.shadowRoot;
   if (!root) return;
@@ -295,7 +295,7 @@ await page.evaluate(() => {
 // Wait for both the repost card and original post to show like count "1"
 await page.waitForFunction(
   () => {
-    const win = document.querySelector('.tk-window[app="chirp"]');
+    const win = document.querySelector('.yore-window[app="chirp"]');
     if (!win) return false;
     const root = win.$root || win.shadowRoot;
     if (!root) return false;

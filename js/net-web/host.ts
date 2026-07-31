@@ -201,8 +201,8 @@ async function doInfo(): Promise<WebResp> {
 // no body) re-runs read-only and never repeats a POST's mutation.
 //
 // A request that resolves to a folder (the root, or any subfolder like
-// "/blog/") serves that folder's index page, so surf://host/ and
-// surf://host/blog/ both land on a page.
+// "/blog/") serves that folder's index page, so yore://host/ and
+// yore://host/blog/ both land on a page.
 async function servePage(
   relPath: string,
   reqCtx: { query?: Record<string, string>; method?: string; post?: Record<string, string> },

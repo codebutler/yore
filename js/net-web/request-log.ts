@@ -48,7 +48,7 @@ export function logRequest(entry: RequestEntry) {
   totalCount++;
   lastEntry = entry;
   // "self" is the in-process loopback (your own machine fetching its own
-  // surf://<pubkey>/ for a preview). Not a peer — exclude from the unique
+  // yore://<pubkey>/ for a preview). Not a peer — exclude from the unique
   // peers tally so a fresh-boot solo session doesn't read "1 peer".
   if (entry.peer && entry.peer !== "self") peersSeen.add(entry.peer);
   log.push(entry);

@@ -1,5 +1,5 @@
 // TIC-80 — the nesbox fantasy console, official Emscripten build vendored under
-// vendor/tic80/. Single cb-window that boots straight into the TIC-80 console.
+// vendor/tic80/. Single yore-window that boots straight into the TIC-80 console.
 // This is an sdk/gui toolkit app: index.ts (lifecycle, DOM-free), view.ts
 // (window UI, DOM-free — just the letterboxed stage host), and tic80-driver.ts
 // (the DOM-owning wasm host + servicer driver behind the view's `.hostEl()`
@@ -32,7 +32,7 @@ export function create() {
       singleton: true,
       // Body is locked to TIC-80's full 256×144 frame ratio (aspectBody) so the
       // picture always fills it edge to edge — freeform height would letterbox
-      // or squash. Default 3× (768×432) + cb-window chrome (2px borders, 21px
+      // or squash. Default 3× (768×432) + yore-window chrome (2px borders, 21px
       // titlebar).
       aspectBody: "256/144",
       width: 770,

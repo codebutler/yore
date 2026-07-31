@@ -2,10 +2,10 @@
 // roomMeta, and witnessed warnings. The legacy `identity` object store
 // is preserved here for backwards compatibility (existing installs
 // keep their keypair record there until js/identity-storage.js
-// migrates it on first read into the new cb-identity DB). No external
+// migrates it on first read into the new yore-identity DB). No external
 // dependency — small inlined helpers around the native API.
 
-const DB_NAME = "cb-chat";
+const DB_NAME = "yore-chat";
 const DB_VERSION = 1;
 
 // A message's body, as persisted. Mirrors store.ts's `Body` shape (kept as a

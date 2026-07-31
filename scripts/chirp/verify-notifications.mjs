@@ -14,7 +14,7 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("chirp");
 });
-await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });
+await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(400);
 
 // Post one of MY posts, then craft a foreign reply + like targeting it and
@@ -54,14 +54,14 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("chirp");
 });
-await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });
+await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(500);
-await page.locator('.tk-window[app="chirp"] [role="tab"][data-value="notifications"]').click();
-await page.waitForSelector('.tk-window[app="chirp"] .chirp-notif', { timeout: 5000 });
-const rows = await page.locator('.tk-window[app="chirp"] .chirp-notif').count();
+await page.locator('.yore-window[app="chirp"] [role="tab"][data-value="notifications"]').click();
+await page.waitForSelector('.yore-window[app="chirp"] .chirp-notif', { timeout: 5000 });
+const rows = await page.locator('.yore-window[app="chirp"] .chirp-notif').count();
 if (rows < 2) throw new Error("expected >=2 notification rows, got " + rows);
 
-await page.locator('.tk-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-notifications.png" });
+await page.locator('.yore-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-notifications.png" });
 console.log("NOTIFICATIONS OK", rows);
 if (errors.length) throw new Error("pageerrors: " + errors.join("; "));
 await browser.close();

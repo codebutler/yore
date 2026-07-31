@@ -10,7 +10,7 @@
 // gets moved or renamed.
 //
 // IDB schema (version 3):
-//   db:           'cb-vfs'
+//   db:           'yore-vfs'
 //   objectStore:  'files', keyPath: 'id'
 //   indexes:
 //     byParent      → parentId            (all children of a folder)
@@ -112,7 +112,7 @@ type V1Record = {
   [key: string]: unknown;
 };
 
-const DB_NAME = "cb-vfs";
+const DB_NAME = "yore-vfs";
 const DB_VERSION = 3;
 const STORE = "files";
 const INDEX_PARENT = "byParent";

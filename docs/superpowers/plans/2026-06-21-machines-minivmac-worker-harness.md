@@ -13,7 +13,7 @@
 - **No remote runtime fetches.** Engine, ROM, and disk are all vendored under `vendor/minivmac/`. No CDN/`import()` from a remote origin. (Confirmed: no CORS-enabled Mac-asset host works under our COEP `require-corp`.)
 - **Cross-origin isolation is required and already on** (COEP `require-corp` + COOP `same-origin`) — that's what makes `SharedArrayBuffer` available. `dev-server.py` sends these headers; prod uses `coi-serviceworker.js`. Playwright must run cross-origin-isolated (use `dev-server.py`, not stock http.server).
 - **Shadow DOM:** the VM canvas lives in the app body's shadow root. Query via the content `root`, never `win.querySelector`. The worker host receives the canvas element directly (no `document` lookups).
-- **No browser-native chrome.** Dialogs via `js/dialog.js`, glyphs via `px-*`, cursors via `var(--cursor-*)`, status via `<cb-statusbar>`.
+- **No browser-native chrome.** Dialogs via `js/dialog.js`, glyphs via `px-*`, cursors via `var(--cursor-*)`, status via `<yore-statusbar>`.
 - **Staging:** never `git add -A`. Stage explicit paths. Commit messages conventional (`feat(machines):`, `feat(wasm-worker):`), with the two trailers (Co-Authored-By + Claude-Session).
 - **Four CI gates before PR:** `bun run lint && bun run format:check && bun run typecheck && bun test` all green. `bun run format` auto-fixes.
 - **Network naming:** any network-visible id uses `cb`, not `codebutler`. (N/A here — fully local.)

@@ -1,15 +1,15 @@
-// types.ts — manifest + module shapes for the cb6 proxy plugin seam.
+// types.ts — manifest + module shapes for the yore6 proxy plugin seam.
 // Leaf types only — no imports from apps or net-web.
 
 import type { TcpConn } from "../services.ts";
 
 /** Eager manifest field on AppManifest.proxy. */
 export interface ProxyManifest {
-  /** Pubkey family for dest IPv6 (namespaces cb6-addr). */
+  /** Pubkey family for dest IPv6 (namespaces yore6-addr). */
   identity: string;
-  /** Guest-facing TCP ports under the cb6 prefix. */
+  /** Guest-facing TCP ports under the yore6 prefix. */
   listen: { port: number; protocol: string }[];
-  /** Optional DNS zone (e.g. "surf.internal"). */
+  /** Optional DNS zone (e.g. "yore.internal"). */
   dns?: { zone: string };
   /**
    * Lazy load — must work without create()/opening a window.

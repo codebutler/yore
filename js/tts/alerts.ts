@@ -11,7 +11,7 @@
 
 import { createVoice, preferredEngine, preferredRate } from "./index.ts";
 
-const PREFS_KEY = "cb.tts.alerts";
+const PREFS_KEY = "yore.tts.alerts";
 
 // The classic phrase list; "random" picks one per alert.
 export const ALERT_PHRASES = ["Alert!", "Attention!", "Excuse me!", "Pardon me!"];

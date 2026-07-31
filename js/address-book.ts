@@ -17,7 +17,7 @@ import { emit as busEmit } from "./bus.ts";
 // retype locally for this module's payload-less change signal.
 const emitSignal = busEmit as (topic: string, payload?: unknown) => void;
 
-export const TOPIC_ADDRESS_BOOK_CHANGED = "cb.address-book.changed";
+export const TOPIC_ADDRESS_BOOK_CHANGED = "yore.address-book.changed";
 
 // Canonical card shape — Cards' own `Card` (js/apps/cards/store.ts) mirrors
 // this structurally rather than importing it (apps must not depend on a

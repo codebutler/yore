@@ -37,7 +37,7 @@ self.onmessage = (e) => {
   const extraPreopens = caBundle
     ? [{ path: "/etc", syncVfs: MemVfs.from({ ssl: { "cert.pem": caBundle } }) }]
     : undefined;
-  // Captured after instantiation so the cb.sock_* net imports can read/write
+  // Captured after instantiation so the yore.sock_* net imports can read/write
   // wasm linear memory (host/send/recv buffers pointed at by the C shim).
   let wasmMemory = null;
   let code;
@@ -56,14 +56,14 @@ self.onmessage = (e) => {
       onInstance: (inst) => {
         wasmMemory = inst.exports.memory;
       },
-      // busybox.wasm's vi shims import cb.poll_stdin for the ESC-lookahead
+      // busybox.wasm's vi shims import yore.poll_stdin for the ESC-lookahead
       // (real buffered-readability, not a timeout guess — #112) and
-      // cb.get_winsize for ioctl(TIOCGWINSZ) (live reflow on resize — #119).
-      // The cb.sock_* net bridge (#91 net utils: curl / wget / nslookup) reads
+      // yore.get_winsize for ioctl(TIOCGWINSZ) (live reflow on resize — #119).
+      // The yore.sock_* net bridge (#91 net utils: curl / wget / nslookup) reads
       // its buffers out of wasm memory and round-trips to the futex net
       // servicer. All harmless for binaries that don't import them.
       extraImports: {
-        cb: {
+        yore: {
           poll_stdin: () => client.pollStdin(),
           get_winsize: () => client.getWinsize(),
           // ── net bridge ────────────────────────────────────────────────────

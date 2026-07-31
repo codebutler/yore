@@ -1,6 +1,6 @@
 ---
 title: "BoxedWine looked alive — until you clicked"
-date: 2026-07-31
+date: 2026-07-31T03:38:43Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-5aa64be8-f6ea-4ada-b6f1-fcd777a18e7f
 pr: https://github.com/codebutler/pc/pull/814

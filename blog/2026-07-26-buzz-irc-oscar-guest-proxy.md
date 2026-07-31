@@ -1,6 +1,6 @@
 ---
 title: "Classic AIM on the guest LAN"
-date: 2026-07-26
+date: 2026-07-27T04:08:57Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-bdc22916-f51f-4c0b-8194-71f1a6890be8
 pr: https://github.com/codebutler/pc/pull/777

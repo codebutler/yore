@@ -1,6 +1,6 @@
 ---
 title: "A Z: drive for Wine: browsing the host, and a combobox that fought back"
-date: 2026-07-18
+date: 2026-07-18T19:02:01Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01NEuxSCXGHrwKebdXr2ACbU
 pr: https://github.com/codebutler/pc/pull/679

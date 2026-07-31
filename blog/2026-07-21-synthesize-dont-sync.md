@@ -1,6 +1,6 @@
 ---
 title: "Synthesize, don't sync: Executor's Mac volume on the servicer"
-date: 2026-07-21
+date: 2026-07-21T21:02:27Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01NEuxSCXGHrwKebdXr2ACbU
 tags: [wasm, vfs, emscripten, executor, classic-mac, ticket-660]

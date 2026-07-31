@@ -1,6 +1,6 @@
 ---
 title: "DOSBox kept renaming the browser tab"
-date: 2026-07-12
+date: 2026-07-12T19:11:22Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01LXUGhUFz1q9ds2KJm5NpB5
 pr: https://github.com/codebutler/pc/pull/495

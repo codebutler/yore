@@ -1,6 +1,6 @@
 ---
 title: "Prying the DOM out of the toolkit: the El handle"
-date: 2026-07-18
+date: 2026-07-18T19:55:24Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Es13Ly2HKiQr5dV9YoXV7V
 tags: [architecture, refactoring, typescript, dom, toolkit]

@@ -1,6 +1,6 @@
 ---
 title: "TTS grows up: from Butler's voice box to a system service"
-date: 2026-07-08
+date: 2026-07-08T14:48:46Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01JPece13mMYkpU4HWVF2D7X
 tags: [tts, refactoring, architecture, settings, toolkit]

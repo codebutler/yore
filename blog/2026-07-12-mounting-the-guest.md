@@ -1,6 +1,6 @@
 ---
 title: "Mounting the guest: pc learns to read its own Linux VM's filesystem"
-date: 2026-07-12
+date: 2026-07-12T11:40:01Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01J2KzvNcxwfPS1LpcM3LpSV
 pr: https://github.com/codebutler/pc/pull/474

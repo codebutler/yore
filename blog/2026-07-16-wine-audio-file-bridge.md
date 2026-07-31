@@ -1,6 +1,6 @@
 ---
 title: "Teaching a worker to make sound: bridging Wine's audio + file dialogs across the thread boundary"
-date: 2026-07-16
+date: 2026-07-16T16:18:47Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_013afZJpjsVojD1HRZofHeKP
 pr: https://github.com/codebutler/pc/pull/610

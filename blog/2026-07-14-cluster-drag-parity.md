@@ -1,6 +1,6 @@
 ---
 title: "Closing the drag gap the previous post left open"
-date: 2026-07-14
+date: 2026-07-14T21:31:10Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 pr: https://github.com/codebutler/pc/pull/531

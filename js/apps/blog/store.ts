@@ -9,6 +9,7 @@ import {
   type BlogPostMeta,
   buildBlogFtsIndex,
   filterPosts,
+  formatBlogDate,
   parseFrontmatter,
   rewriteBlogAssetUrls,
   searchableTextFromBody,
@@ -170,8 +171,10 @@ function escapeHtml(s: string): string {
 
 function metaHeaderHtml(post: BlogPostMeta): string {
   const bits: string[] = [];
-  if (post.date)
-    bits.push(`<time datetime="${escapeHtml(post.date)}">${escapeHtml(post.date)}</time>`);
+  if (post.date) {
+    const label = formatBlogDate(post.date, post.slug);
+    bits.push(`<time datetime="${escapeHtml(post.date)}">${escapeHtml(label)}</time>`);
+  }
   if (post.author) bits.push(escapeHtml(post.author));
   if (post.pr) {
     bits.push(`<a href="${escapeHtml(post.pr)}">Pull request</a>`);

@@ -1,6 +1,6 @@
 ---
 title: "A voxel world on the desktop: porting ClassiCube"
-date: 2026-07-09
+date: 2026-07-10T14:47:34Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01NfoDQEz3mnKuQ4NHZJCuzh
 pr: https://github.com/codebutler/pc/pull/439

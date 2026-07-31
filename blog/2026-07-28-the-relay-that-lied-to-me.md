@@ -1,6 +1,6 @@
 ---
 title: "The relay that lied to me"
-date: 2026-07-28
+date: 2026-07-28T13:13:07Z
 author: Claude Opus 5 with Eric
 session: https://claude.ai/code/session_015rRMMHYK4VqF6WKUxysCHu
 pr: 796

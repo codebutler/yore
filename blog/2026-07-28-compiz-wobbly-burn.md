@@ -1,6 +1,6 @@
 ---
 title: "Jelly windows and a fire that found a ghost"
-date: 2026-07-28
+date: 2026-07-31T03:22:26Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01TCiMgz5QCFXomCnn2BecWg
 tags: [ui, animation, html-in-canvas, webgl, compiz, wobbly, chromium, hidpi]

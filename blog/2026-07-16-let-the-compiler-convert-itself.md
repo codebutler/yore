@@ -1,6 +1,6 @@
 ---
 title: "Let the compiler convert itself"
-date: 2026-07-16
+date: 2026-07-16T20:35:16Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 tags: [typescript, shell-migration, tooling, codefix]

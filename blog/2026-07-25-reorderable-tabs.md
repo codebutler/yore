@@ -1,6 +1,6 @@
 ---
 title: "Put tab reorder in the toolkit, not the terminal"
-date: 2026-07-25
+date: 2026-07-25T13:42:27Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f991b-0d27-765a-81bd-54b3872c698c
 pr: https://github.com/codebutler/pc/pull/750

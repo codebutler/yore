@@ -1,6 +1,6 @@
 ---
 title: "Hanging up the modem: connect toast instead of dial-up theater"
-date: 2026-07-25
+date: 2026-07-25T13:43:50Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f991a-3607-795b-93a9-ba71acfe672c
 pr: https://github.com/codebutler/pc/pull/749

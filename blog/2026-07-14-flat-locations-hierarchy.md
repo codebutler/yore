@@ -1,6 +1,6 @@
 ---
 title: "A flatter filesystem, and the .ts import that killed cold boots"
-date: 2026-07-14
+date: 2026-07-14T12:01:25Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01WUjDsqcm3vZm4ua93hmKFs
 pr: https://github.com/codebutler/pc/pull/493

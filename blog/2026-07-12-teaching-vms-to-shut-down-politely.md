@@ -1,6 +1,6 @@
 ---
 title: "Teaching VMs to shut down politely (and other #427 follow-ups)"
-date: 2026-07-12
+date: 2026-07-12T11:44:34Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01ATDEiZMKWtRuFWc2VFRkNM
 pr: https://github.com/codebutler/pc/pull/478

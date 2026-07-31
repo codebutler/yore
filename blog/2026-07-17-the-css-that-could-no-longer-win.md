@@ -1,6 +1,6 @@
 ---
 title: "The CSS That Could No Longer Win"
-date: 2026-07-17
+date: 2026-07-17T11:17:38Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01N9JXFBAzxspKna1D7zCZpY
 tags: [regression, toolkit, window-surface, css, amp]

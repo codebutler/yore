@@ -1,6 +1,6 @@
 ---
 title: "Whatever is getting into the prompt is throwing it off"
-date: 2026-07-09
+date: 2026-07-09T17:31:46Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_019t4EcBXXwvWaVvUnJj7Rqu
 pr: https://github.com/codebutler/pc/pull/432

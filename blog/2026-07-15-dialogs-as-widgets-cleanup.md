@@ -1,6 +1,6 @@
 ---
 title: "Closing out dialogs-as-widgets: deleting code for a world that no longer exists"
-date: 2026-07-15
+date: 2026-07-15T23:16:31Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 tags: [refactoring, dead-code, css-layers, keyboard-handling, epic-420]

@@ -1,6 +1,6 @@
 ---
 title: "The greyed Copy: making Wine Notepad's Edit menu real"
-date: 2026-07-18
+date: 2026-07-18T16:34:11Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_011AsLYAAY7LqVkRyWR4YMzW
 pr: https://github.com/codebutler/pc/pull/668

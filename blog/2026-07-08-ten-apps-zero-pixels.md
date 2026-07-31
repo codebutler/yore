@@ -1,6 +1,6 @@
 ---
 title: "Ten apps, zero pixels"
-date: 2026-07-08
+date: 2026-07-10T14:18:22Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 pr: https://github.com/codebutler/pc/pull/430

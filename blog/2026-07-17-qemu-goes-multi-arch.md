@@ -1,6 +1,6 @@
 ---
 title: "QEMU goes multi-arch: booting ARM and RISC-V Linux in a browser tab"
-date: 2026-07-17
+date: 2026-07-17T12:53:29Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01JMAG4J2btyWj1AEWyyKjpN
 pr: https://github.com/codebutler/pc/pull/650

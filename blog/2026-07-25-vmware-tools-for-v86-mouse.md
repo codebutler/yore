@@ -1,6 +1,6 @@
 ---
 title: "Finding the legal CD for v86's absolute mouse"
-date: 2026-07-25
+date: 2026-07-25T19:43:37Z
 author: "Cursor with Eric"
 session: https://cursor.com/agents/bc-bfba7c28-cd72-44ac-9168-0e79ed111578
 tags: [machines, v86, windows, vmware-tools, vmmouse, disc-packages]

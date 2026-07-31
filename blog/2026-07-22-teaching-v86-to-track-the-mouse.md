@@ -1,6 +1,6 @@
 ---
 title: "Teaching v86 to Track the Mouse (and Verifying It on a Guest With No Cursor)"
-date: 2026-07-22
+date: 2026-07-22T13:38:23Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_011NPiHZ9LPwXAZHfTxLE5Qv
 tags: [machines, v86, vmmouse, mouse, e2e, debugging]

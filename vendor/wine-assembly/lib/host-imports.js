@@ -3512,6 +3512,16 @@ function createHostImports(ctx) {
     set_window_class: (hwnd, classPtr) => {
       if (ctx.renderer) ctx.renderer.setWindowClass(hwnd, readStr(classPtr));
     },
+    get_window_class: (hwnd, bufWA, maxLen) => {
+      const win = ctx.renderer && ctx.renderer.windows && ctx.renderer.windows[hwnd];
+      const text = (win && win.className) ? String(win.className) : '';
+      if (!bufWA || maxLen <= 0) return text.length;
+      const bytes = new Uint8Array(ctx.getMemory());
+      const len = Math.min(text.length, Math.max(0, (maxLen | 0) - 1));
+      for (let i = 0; i < len; i++) bytes[bufWA + i] = text.charCodeAt(i) & 0xFF;
+      bytes[bufWA + len] = 0;
+      return len;
+    },
     get_window_text: (hwnd, bufWA, maxLen) => {
       if (!ctx._windowText) return 0;
       const text = ctx._windowText.get(hwnd) || '';
@@ -3783,6 +3793,46 @@ function createHostImports(ctx) {
     menu_destroy: (hMenu) => {
       if (ctx._hostMenus) ctx._hostMenus.delete(hMenu >>> 0);
       return 1;
+    },
+    menu_is: (hMenu) => {
+      const h = hMenu >>> 0;
+      if (!h) return 0;
+      // GetMenu's sentinel handle (see $handle_GetMenu)
+      if (h === 0x80001) return 1;
+      // GetSystemMenu's sentinel (see $handle_GetSystemMenu)
+      if (h === 0x40003) return 1;
+      // GetSubMenu encodes as (hMenu & 0xFFFF) | ((pos+1) << 16). Accept
+      // non-zero high-word handles whose low word is the GetMenu sentinel
+      // low-word (1) or any live CreateMenu handle's low 16 bits.
+      if ((h >>> 16) !== 0) {
+        const lo = h & 0xFFFF;
+        if (lo === 0x0001) return 1;
+        if (ctx._hostMenus) {
+          for (const k of ctx._hostMenus.keys()) {
+            if ((k & 0xFFFF) === lo) return 1;
+          }
+        }
+      }
+      return ctx._hostMenus && ctx._hostMenus.has(h) ? 1 : 0;
+    },
+    menu_get_string: (hMenu, uIDItem, flags, bufWA, cchMax) => {
+      const h = hMenu >>> 0;
+      const items = ctx._hostMenus && ctx._hostMenus.get(h);
+      if (!items) return 0;
+      const byPos = ((flags >>> 0) & 0x400) !== 0; // MF_BYPOSITION
+      let item = null;
+      if (byPos) {
+        item = items[uIDItem >>> 0] || null;
+      } else {
+        item = items.find((it) => (it.id >>> 0) === (uIDItem >>> 0)) || null;
+      }
+      const text = item && item.text ? String(item.text) : '';
+      if (!bufWA || cchMax <= 0) return text.length;
+      const bytes = new Uint8Array(ctx.getMemory());
+      const len = Math.min(text.length, Math.max(0, (cchMax | 0) - 1));
+      for (let i = 0; i < len; i++) bytes[bufWA + i] = text.charCodeAt(i) & 0xFF;
+      bytes[bufWA + len] = 0;
+      return len;
     },
     menu_append: (hMenu, flags, idOrSubmenu, textWA, isWide) => {
       if (!ctx._hostMenus) ctx._hostMenus = new Map();

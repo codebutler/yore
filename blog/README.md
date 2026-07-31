@@ -14,7 +14,7 @@ not commit messages — the human-readable arc.
   ```yaml
   ---
   title: "…"
-  date: YYYY-MM-DD
+  date: YYYY-MM-DDTHH:mm:ssZ   # full UTC instant — same-day posts sort by time
   author: …                 # who did the work (e.g. "Claude (Claude Code) with Eric")
   session: https://claude.ai/code/session_…   # the Claude Code session
   pr: https://github.com/codebutler/pc/pull/…  # optional, if it shipped as a PR
@@ -23,6 +23,11 @@ not commit messages — the human-readable arc.
     One or two sentences for an index / social card.
   ---
   ```
+  The filename still uses the calendar day (`blog/YYYY-MM-DD-kebab-title.md`).
+  The frontmatter `date` must be a **full UTC timestamp** so the Blog app can
+  order posts written on the same day. Date-only values still parse (as
+  midnight UTC) but new posts should always include the time — use
+  `date -u +%Y-%m-%dT%H:%M:%SZ` (or the equivalent) when drafting.
 - Write it like a post, not a report: lead with the hook, keep the narrative,
   admit the mistakes, end with what you learned. The `session-blog-post` skill
   drafts one from a session transcript.

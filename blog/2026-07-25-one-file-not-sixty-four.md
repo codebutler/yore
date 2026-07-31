@@ -1,6 +1,6 @@
 ---
 title: "One File, Not Sixty-Four"
-date: 2026-07-25
+date: 2026-07-25T14:44:05Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-03339f72-e795-48c1-a878-688439efe77a
 pr: https://github.com/codebutler/pc/pull/754

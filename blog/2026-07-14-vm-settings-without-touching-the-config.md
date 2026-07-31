@@ -1,6 +1,6 @@
 ---
 title: "VM Settings without touching the config"
-date: 2026-07-14
+date: 2026-07-14T13:33:43Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_013MYk3eeXq3pRrmy5j3RgQV
 pr: https://github.com/codebutler/pc/pull/519

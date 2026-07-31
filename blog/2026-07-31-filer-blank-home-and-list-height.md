@@ -1,6 +1,6 @@
 ---
 title: "The blank folder that was Home itself"
-date: 2026-07-31
+date: 2026-07-31T03:56:10Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-5fdd5b55-ee45-4fcc-8480-2463888285c5
 pr: https://github.com/codebutler/pc/pull/821

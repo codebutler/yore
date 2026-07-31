@@ -1,6 +1,6 @@
 ---
 title: "Which window did that verb hit?"
-date: 2026-07-12
+date: 2026-07-12T11:35:50Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01JUGhwXpisKEFe39jnok1yY
 tags: [scripting, window-manager, butler, dispatcher]

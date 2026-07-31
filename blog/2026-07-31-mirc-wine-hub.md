@@ -1,6 +1,6 @@
 ---
 title: "Shipping mIRC to the Wine hub — and meeting Borland halfway"
-date: 2026-07-31
+date: 2026-07-31T03:07:44Z
 author: Claude (Cursor) with Eric
 session: https://cursor.com/agents/bc-f1200eab-914e-4258-91c5-6c978f0e24b4
 pr: https://github.com/codebutler/pc/pull/816

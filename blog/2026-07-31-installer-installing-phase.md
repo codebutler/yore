@@ -1,6 +1,6 @@
 ---
 title: "100% downloaded is not done installing"
-date: 2026-07-31
+date: 2026-07-31T03:01:19Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-86170eb4-d968-4233-8184-705ad9207bae
 pr: https://github.com/codebutler/pc/pull/818

@@ -1,6 +1,6 @@
 ---
 title: "Tama: emulating the 1996 Tamagotchi P1, ROM and all"
-date: 2026-07-15
+date: 2026-07-15T12:15:16Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01HRwKnJqS4g42mpt2y53spf
 pr: https://github.com/codebutler/pc/pull/557

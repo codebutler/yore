@@ -1,6 +1,6 @@
 ---
 title: "The 9 KB file that Archiver said was 0 bytes"
-date: 2026-07-18
+date: 2026-07-18T02:09:26Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_016EDFByfdRg43du7G16mbJm
 pr: https://github.com/codebutler/pc/pull/664

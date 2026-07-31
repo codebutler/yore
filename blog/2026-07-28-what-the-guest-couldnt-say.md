@@ -1,6 +1,6 @@
 ---
 title: "What the guest couldn't say"
-date: 2026-07-28
+date: 2026-07-28T14:55:23Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_011qe6PAzKXbU27zwBcetBAs
 tags: [wine, win32, winsock, networking, error-reporting]

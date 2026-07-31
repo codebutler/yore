@@ -1,6 +1,6 @@
 ---
 title: "Moving Wine into a Worker, and getting freeze detection for free"
-date: 2026-07-16
+date: 2026-07-16T13:56:59Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01QoTgRkyJuXRuwrzoF7Akg1
 pr: https://github.com/codebutler/pc/pull/599

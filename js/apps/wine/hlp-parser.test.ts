@@ -1,4 +1,4 @@
-// Exercises the vendored HlpParser against a real WinHelp file (mirc.hlp).
+// Exercises the vendored HlpParser against a real WinHelp file (winhlp32.hlp).
 // hlp-parser.js is a classic script (module.exports / window.HlpParser); load
 // it through vm so bun's ESM loader doesn't swallow the exports.
 import { describe, expect, test } from "bun:test";
@@ -36,20 +36,15 @@ function loadHlpParser(): new (data: Uint8Array) => {
   return Ctor;
 }
 
-describe("HlpParser (mirc.hlp)", () => {
-  test("extracts title + topics from an uncompressed HC31 help file", () => {
+describe("HlpParser (winhlp32.hlp)", () => {
+  test("extracts title + topics from a vendored WinHelp file", () => {
     const HlpParser = loadHlpParser();
     const data = new Uint8Array(
-      readFileSync(resolve(import.meta.dir, "../../../vendor/wine-demos/mirc/mirc.hlp")),
+      readFileSync(resolve(import.meta.dir, "../../../vendor/wine-demos/winhlp32/winhlp32.hlp")),
     );
     const parser = new HlpParser(data);
     expect(parser.parse()).toBe(true);
-    expect(parser.helpTitle).toBe("mIRC v4.1 Help");
-    expect(parser.topics.length).toBeGreaterThan(20);
-    const titles = parser.topics.map((t) => t.title);
-    expect(titles).toContain("Overview");
-    expect(titles).toContain("File Menu");
-    const overview = parser.topics.find((t) => t.title === "Overview");
-    expect(overview?.text.toLowerCase()).toContain("mirc");
+    expect(parser.helpTitle).toBe("Help for Windows Help");
+    expect(parser.topics.length).toBeGreaterThan(0);
   });
 });

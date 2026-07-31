@@ -1,6 +1,6 @@
 ---
 title: "Resurrecting ARDI's Compatibility Database (when the data won't download)"
-date: 2026-07-16
+date: 2026-07-16T13:58:03Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01SFawVPuvbFpSHdhdSoRg1p
 pr: https://github.com/codebutler/pc/pull/600

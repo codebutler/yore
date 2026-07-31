@@ -78,6 +78,17 @@
       "summary": "Adding mIRC to the Wine hub looked like another PuTTY-shaped catalog entry. The PE refused to cooperate until we fixed Borland import tables, 0x67 address-size, and a FindNextFile error code — and then exited politely because nobody implements MDI yet."
     },
     {
+      "slug": "2026-07-31-mirc-635",
+      "path": "blog/2026-07-31-mirc-635.md",
+      "title": "Trying mIRC 6.35 — NSIS yes, QueryDosDeviceA no",
+      "date": "2026-07-31",
+      "author": "Claude (Cursor) with Eric",
+      "session": "https://cursor.com/agents/bc-b234da41-185a-4ab0-a615-a19d3775ee46",
+      "pr": "https://github.com/codebutler/pc/pull/825",
+      "tags": ["wine", "mirc", "catalog", "nsis"],
+      "summary": "Bumped the Wine-hub mIRC demo from 4.1 to 6.35 (last Win9x build). The installer was NSIS all along — extractable offline — and Assembly dies on the first missing API: QueryDosDeviceA."
+    },
+    {
       "slug": "2026-07-31-installer-installing-phase",
       "path": "blog/2026-07-31-installer-installing-phase.md",
       "title": "100% downloaded is not done installing",

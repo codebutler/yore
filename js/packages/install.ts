@@ -117,6 +117,10 @@ export interface InstallerUI {
     isUpdate?: boolean;
   }): Promise<{ signal: AbortSignal }>;
   progress(loaded: number): void;
+  /** Switch the progress page into the post-download install phase
+   *  (indeterminate bar while verify/write/mount run). Optional so older
+   *  fakes / callers without a UI still type-check. */
+  beginInstalling?(): void;
   fail(message: string): Promise<unknown>;
   chooseComponents(opts: {
     appTitle: string;
@@ -162,6 +166,10 @@ async function runInstall(
       signal,
       onProgress: (loaded) => ui.progress(loaded),
     });
+    // Download is done — the bar would otherwise sit at 100% for the whole
+    // verify → write → mount stretch (sha256 of a multi-hundred-MB disc can
+    // take tens of seconds). Flip to the indeterminate "Installing" phase.
+    ui.beginInstalling?.();
     // verify() (and everything below) works slice-by-slice off the disk-backed
     // Blob — the multi-GB disc is never materialized as one ArrayBuffer.
     if (!(await verify(blob, entry.sha256!))) throw new Error("Checksum mismatch");

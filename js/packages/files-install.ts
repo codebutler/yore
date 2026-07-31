@@ -59,6 +59,8 @@ export interface FilesInstallerUI {
     isUpdate?: boolean;
   }): Promise<{ signal: AbortSignal }>;
   progress(loaded: number): void;
+  /** Post-download install phase (indeterminate bar). Optional for fakes. */
+  beginInstalling?(): void;
   fail(message: string): Promise<unknown>;
   finish(opts?: { isUpdate?: boolean }): Promise<void>;
 }
@@ -211,12 +213,17 @@ async function runInstallFiles(
         signal,
         onProgress: (loaded: number) => ui.progress(done + loaded),
       });
+      // Last file's verify/put is the post-download stall (overall 100%) —
+      // flip to indeterminate "Installing". Mid-file verifies keep the
+      // determinate bar so later downloads can resume it via progress().
+      const lastFile = done + f.bytes >= manifest.totalBytes;
+      if (lastFile) ui.beginInstalling?.();
       if (!(await verify(blob, f.sha256))) {
         throw new Error(`Checksum mismatch: ${f.key.split("/").pop()}`);
       }
       await store.put(f.scope, f.key, blob);
       done += f.bytes;
-      ui.progress(done);
+      if (!lastFile) ui.progress(done);
     }
     await writeReceipt(store, entry.pkgId, { version: entry.version });
   } catch (err) {

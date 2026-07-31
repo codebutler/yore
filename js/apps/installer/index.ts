@@ -45,10 +45,12 @@ export function create() {
   function installerUI() {
     let welcomed = false;
     let pkgTitle = "";
+    let updating = false;
     return {
       async begin({ title, totalBytes, isUpdate = false }: BeginOpts) {
         const view = await ensureView();
         pkgTitle = title;
+        updating = isUpdate;
         const verb = isUpdate ? "Update" : "Install";
         view.retitle(`${title} Setup`);
         const controller = new AbortController();
@@ -77,12 +79,9 @@ export function create() {
           welcomed = true;
         }
 
-        // Install (progress) page.
-        view.showProgress(
-          isUpdate ? "Updating" : "Installing",
-          `Please wait while ${title} is ${isUpdate ? "updated" : "installed"}…`,
-          false,
-        );
+        // Download (progress) page — determinate bar + byte stats. After the
+        // stream finishes, beginInstalling() flips to the indeterminate phase.
+        view.showProgress("Downloading", `Please wait while ${title} is downloaded…`, false);
         view.beginProgress(totalBytes);
         view.setFooter({
           back: { enabled: false },
@@ -96,6 +95,19 @@ export function create() {
 
       progress(loaded: number) {
         app.active()?.progress(loaded);
+      },
+
+      // Post-download: verify → write → mount have no byte-level progress, so
+      // drop the stuck 100% bar for a marching indeterminate hatch.
+      beginInstalling() {
+        const view = app.active();
+        if (!view) return;
+        view.showProgress(
+          updating ? "Updating" : "Installing",
+          `Please wait while ${pkgTitle} is ${updating ? "updated" : "installed"}…`,
+          false,
+        );
+        view.beginInstalling();
       },
 
       async fail(message: string) {

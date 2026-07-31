@@ -103,6 +103,9 @@ function fakeUi() {
     progress(l: number) {
       this.events.push(["progress", l]);
     },
+    beginInstalling() {
+      this.events.push(["beginInstalling"]);
+    },
     async fail(m: string) {
       this.events.push(["fail", m]);
       return "cancel";
@@ -142,6 +145,7 @@ test("fresh install: fetch → verify → write → mount", async () => {
     "chooseComponents",
     "begin",
     "progress",
+    "beginInstalling",
     "finish",
   ]);
 });
@@ -198,11 +202,12 @@ test("stale version: goes straight to update (no confirm screen), unmount + fetc
   expect(unmountCalledWith).toBe("id1");
   expect(fetched).toBe(true);
   expect(wrote).toBe(true);
-  // No confirmUpdate step — Choose Components → progress → finish, same as fresh.
+  // No confirmUpdate step — Choose Components → progress → install → finish.
   expect(deps.ui.events.map((e) => e[0])).toEqual([
     "chooseComponents",
     "begin",
     "progress",
+    "beginInstalling",
     "finish",
   ]);
 });

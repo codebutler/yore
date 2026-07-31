@@ -3,6 +3,7 @@ title: "No printers, no problem"
 date: 2026-07-31
 author: Claude (Cursor) with Eric
 session: https://cursor.com/agents/bc-017c4506-bdbb-42b7-ae23-71f9badcdad5
+pr: https://github.com/codebutler/pc/pull/815
 tags: [wine, win32, putty, winspool, unimplemented-api]
 summary: >
   PuTTY's config dialog died on EnumPrintersA because wine-assembly had no

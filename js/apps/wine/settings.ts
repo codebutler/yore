@@ -65,7 +65,7 @@ export function wineFocusDebug(): boolean {
 
 // ── Engine selection (assembly vs BoxedWine) ────────────────────────────────
 // `boxed` runs catalog / Open… PEs via zip-on-the-fly into MEMFS (vendored
-// ski32/putty zips remain a fast path — see engines/boxed/packages.ts).
+// ski32/putty/mirc zips remain a fast path — see engines/boxed/packages.ts).
 // Default remains wine-assembly.
 
 export type WineEngine = "assembly" | "boxed";

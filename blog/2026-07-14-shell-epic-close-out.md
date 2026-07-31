@@ -1,6 +1,6 @@
 ---
 title: "The last cb-window: closing out the shell-migration epic"
-date: 2026-07-14
+date: 2026-07-14T21:13:25Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 pr: https://github.com/codebutler/pc/pull/528

@@ -1,6 +1,6 @@
 ---
 title: "The wall that only exists on a worker thread: Executor's live /mac volume"
-date: 2026-07-21
+date: 2026-07-21T21:02:27Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01NEuxSCXGHrwKebdXr2ACbU
 pr: https://github.com/codebutler/pc/pull/702

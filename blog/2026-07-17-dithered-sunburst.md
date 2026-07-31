@@ -1,6 +1,6 @@
 ---
 title: "Dithering the Disk Usage sunburst (without the React library)"
-date: 2026-07-17
+date: 2026-07-17T04:09:42Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01JXnkDqrZ21zW1NLzUNFd36
 tags: [usage, canvas, dithering, dataviz]

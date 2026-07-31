@@ -1,6 +1,6 @@
 ---
 title: "The border that forgot itself"
-date: 2026-07-23
+date: 2026-07-23T19:04:25Z
 author: Cursor with Eric
 session: https://cursor.com/agents/bc-b66cdff5-23f9-4f03-98b5-aacafce8d4b5
 pr: https://github.com/codebutler/pc/pull/738

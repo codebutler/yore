@@ -31,12 +31,15 @@ import {
   BLOG_CSS,
   createBlogHistory,
   loadBlogIndex,
+  buildPostFtsIndex,
+  indexingStatus,
   renderPostHtml,
   postsMatching,
   statusFor,
   findPost,
+  type BlogFtsIndex,
 } from "./store.ts";
-import type { BlogPostMeta } from "./posts.ts";
+import { formatBlogDate, type BlogPostMeta } from "./posts.ts";
 
 export interface BlogView {
   /** Deep-link to a post slug, or null/welcome for the home page. */
@@ -47,6 +50,7 @@ export interface BlogView {
 function blogView(cx: ViewCx): { root: Window; navigate(slug: string | null): Promise<void> } {
   const history = createBlogHistory();
   const allPosts = signal<BlogPostMeta[]>([]);
+  const ftsIndex = signal<BlogFtsIndex | null>(null);
   const query = signal("");
   const selected = signal<string | null>(null);
   const canBack = signal(false);
@@ -56,7 +60,7 @@ function blogView(cx: ViewCx): { root: Window; navigate(slug: string | null): Pr
   let loadToken = 0;
   let catalogReady: Promise<void> | null = null;
 
-  const filtered = computed(() => postsMatching(allPosts.get(), query.get()));
+  const filtered = computed(() => postsMatching(allPosts.get(), query.get(), ftsIndex.get()));
 
   const searchInput = new Input({ bare: true })
     .grow()
@@ -82,9 +86,14 @@ function blogView(cx: ViewCx): { root: Window; navigate(slug: string | null): Pr
     if (!catalogReady) {
       catalogReady = (async () => {
         try {
+          // Metadata first so the list paints; then invert post bodies for FTS.
           const posts = await loadBlogIndex();
           allPosts.set(posts);
-          status.set(statusFor(posts, postsMatching(posts, query.get()), query.get()));
+          status.set(indexingStatus(posts));
+          listTick.set(listTick.get() + 1);
+          const fts = await buildPostFtsIndex(posts);
+          ftsIndex.set(fts);
+          status.set(statusFor(posts, postsMatching(posts, query.get(), fts), query.get()));
           listTick.set(listTick.get() + 1);
         } catch (err) {
           status.set("Couldn’t load post index");
@@ -239,7 +248,7 @@ function postRow(
         .child(new Span().text(post.title).weight(600).size(14).ellipsis())
         .child(
           new Span()
-            .text(post.date + (summary ? ` — ${summary}` : ""))
+            .text(formatBlogDate(post.date, post.slug) + (summary ? ` — ${summary}` : ""))
             .size(12)
             .color(fg(0.6))
             .ellipsis(),

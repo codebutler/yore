@@ -1,6 +1,6 @@
 ---
 title: "Your own computer under /Network"
-date: 2026-07-25
+date: 2026-07-25T22:38:41Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-42050c6b-7d50-441e-864e-c42aebaab40b
 pr: https://github.com/codebutler/pc/pull/774

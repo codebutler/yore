@@ -1,6 +1,6 @@
 ---
 title: "The v86 Audio Pump That Ate Its Own Clicks"
-date: 2026-07-26
+date: 2026-07-27T00:13:28Z
 author: "Cursor Agent with Eric"
 session: https://cursor.com/agents/bc-991d896b-7115-4942-865b-18943d476896
 pr: https://github.com/codebutler/pc/pull/776

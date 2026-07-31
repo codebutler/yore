@@ -12628,174 +12628,49 @@
     "name": "IDirectAnimationDAView_QueryInterface",
     "nargs": 3,
     "convention": "stdcall",
-    "hash": 719961167,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      },
-      {
-        "name": "riid",
-        "type": "DWORD"
-      },
-      {
-        "name": "ppv",
-        "type": "DWORD"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 719961167
   },
   {
     "id": 1622,
     "name": "IDirectAnimationDAView_AddRef",
     "nargs": 1,
     "convention": "stdcall",
-    "hash": 1235159396,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 1235159396
   },
   {
     "id": 1623,
     "name": "IDirectAnimationDAView_Release",
     "nargs": 1,
     "convention": "stdcall",
-    "hash": 356827845,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 356827845
   },
   {
     "id": 1624,
     "name": "IDirectAnimationDAView_GetTypeInfoCount",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 3281589903,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      },
-      {
-        "name": "pctinfo",
-        "type": "DWORD"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 3281589903
   },
   {
     "id": 1625,
     "name": "IDirectAnimationDAView_GetTypeInfo",
     "nargs": 4,
     "convention": "stdcall",
-    "hash": 1318994848,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      },
-      {
-        "name": "iTInfo",
-        "type": "UINT"
-      },
-      {
-        "name": "lcid",
-        "type": "DWORD"
-      },
-      {
-        "name": "ppTInfo",
-        "type": "DWORD"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 1318994848
   },
   {
     "id": 1626,
     "name": "IDirectAnimationDAView_GetIDsOfNames",
     "nargs": 6,
     "convention": "stdcall",
-    "hash": 3385180605,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      },
-      {
-        "name": "riid",
-        "type": "DWORD"
-      },
-      {
-        "name": "names",
-        "type": "LPOLESTRARRAY"
-      },
-      {
-        "name": "cNames",
-        "type": "UINT"
-      },
-      {
-        "name": "lcid",
-        "type": "DWORD"
-      },
-      {
-        "name": "dispids",
-        "type": "DWORD"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 3385180605
   },
   {
     "id": 1627,
     "name": "IDirectAnimationDAView_Invoke",
     "nargs": 9,
     "convention": "stdcall",
-    "hash": 3393823400,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      },
-      {
-        "name": "dispid",
-        "type": "INT"
-      },
-      {
-        "name": "riid",
-        "type": "DWORD"
-      },
-      {
-        "name": "lcid",
-        "type": "DWORD"
-      },
-      {
-        "name": "flags",
-        "type": "DWORD"
-      },
-      {
-        "name": "params",
-        "type": "DISPPARAMS"
-      },
-      {
-        "name": "result",
-        "type": "DWORD"
-      },
-      {
-        "name": "excep",
-        "type": "DWORD"
-      },
-      {
-        "name": "argErr",
-        "type": "DWORD"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 3393823400
   },
   {
     "id": 1628,
@@ -12907,174 +12782,49 @@
     "name": "IDirectAnimationDAStatics_QueryInterface",
     "nargs": 3,
     "convention": "stdcall",
-    "hash": 2607791209,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      },
-      {
-        "name": "riid",
-        "type": "DWORD"
-      },
-      {
-        "name": "ppv",
-        "type": "DWORD"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 2607791209
   },
   {
     "id": 1644,
     "name": "IDirectAnimationDAStatics_AddRef",
     "nargs": 1,
     "convention": "stdcall",
-    "hash": 1971740442,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 1971740442
   },
   {
     "id": 1645,
     "name": "IDirectAnimationDAStatics_Release",
     "nargs": 1,
     "convention": "stdcall",
-    "hash": 892484151,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 892484151
   },
   {
     "id": 1646,
     "name": "IDirectAnimationDAStatics_GetTypeInfoCount",
     "nargs": 2,
     "convention": "stdcall",
-    "hash": 3400608841,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      },
-      {
-        "name": "pctinfo",
-        "type": "DWORD"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 3400608841
   },
   {
     "id": 1647,
     "name": "IDirectAnimationDAStatics_GetTypeInfo",
     "nargs": 4,
     "convention": "stdcall",
-    "hash": 1343976194,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      },
-      {
-        "name": "iTInfo",
-        "type": "UINT"
-      },
-      {
-        "name": "lcid",
-        "type": "DWORD"
-      },
-      {
-        "name": "ppTInfo",
-        "type": "DWORD"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 1343976194
   },
   {
     "id": 1648,
     "name": "IDirectAnimationDAStatics_GetIDsOfNames",
     "nargs": 6,
     "convention": "stdcall",
-    "hash": 3929333159,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      },
-      {
-        "name": "riid",
-        "type": "DWORD"
-      },
-      {
-        "name": "names",
-        "type": "LPOLESTRARRAY"
-      },
-      {
-        "name": "cNames",
-        "type": "UINT"
-      },
-      {
-        "name": "lcid",
-        "type": "DWORD"
-      },
-      {
-        "name": "dispids",
-        "type": "DWORD"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 3929333159
   },
   {
     "id": 1649,
     "name": "IDirectAnimationDAStatics_Invoke",
     "nargs": 9,
     "convention": "stdcall",
-    "hash": 863614302,
-    "args": [
-      {
-        "name": "this",
-        "type": "HANDLE"
-      },
-      {
-        "name": "dispid",
-        "type": "INT"
-      },
-      {
-        "name": "riid",
-        "type": "DWORD"
-      },
-      {
-        "name": "lcid",
-        "type": "DWORD"
-      },
-      {
-        "name": "flags",
-        "type": "DWORD"
-      },
-      {
-        "name": "params",
-        "type": "DISPPARAMS"
-      },
-      {
-        "name": "result",
-        "type": "DWORD"
-      },
-      {
-        "name": "excep",
-        "type": "DWORD"
-      },
-      {
-        "name": "argErr",
-        "type": "DWORD"
-      }
-    ],
-    "ret": "DWORD"
+    "hash": 863614302
   },
   {
     "id": 1650,
@@ -15850,7 +15600,6 @@
     "nargs": 4,
     "convention": "stdcall",
     "hash": 582208576,
-    "ret": "BOOL",
     "args": [
       {
         "name": "hdc",
@@ -15868,7 +15617,8 @@
         "name": "widths",
         "type": "DWORD"
       }
-    ]
+    ],
+    "ret": "BOOL"
   },
   {
     "id": 2030,
@@ -15967,23 +15717,598 @@
   },
   {
     "id": 2042,
+    "name": "EnumPrintersA",
+    "nargs": 7,
+    "convention": "stdcall",
+    "hash": 3142208404,
+    "args": [
+      {
+        "name": "flags",
+        "type": "DWORD"
+      },
+      {
+        "name": "name",
+        "type": "LPCSTR"
+      },
+      {
+        "name": "level",
+        "type": "DWORD"
+      },
+      {
+        "name": "buffer",
+        "type": "LPBYTE"
+      },
+      {
+        "name": "cbBuf",
+        "type": "DWORD"
+      },
+      {
+        "name": "pcbNeeded",
+        "type": "LPDWORD",
+        "out": true
+      },
+      {
+        "name": "pcReturned",
+        "type": "LPDWORD",
+        "out": true
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2043,
+    "name": "OpenPrinterA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2610642326,
+    "args": [
+      {
+        "name": "name",
+        "type": "LPCSTR"
+      },
+      {
+        "name": "phPrinter",
+        "type": "LPHANDLE",
+        "out": true
+      },
+      {
+        "name": "defaults",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2044,
+    "name": "ClosePrinter",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3322486421,
+    "args": [
+      {
+        "name": "hPrinter",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2045,
+    "name": "StartDocPrinterA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 846420708,
+    "args": [
+      {
+        "name": "hPrinter",
+        "type": "HANDLE"
+      },
+      {
+        "name": "level",
+        "type": "DWORD"
+      },
+      {
+        "name": "docInfo",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 2046,
+    "name": "EndDocPrinter",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 4061260256,
+    "args": [
+      {
+        "name": "hPrinter",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2047,
+    "name": "StartPagePrinter",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 2363797488,
+    "args": [
+      {
+        "name": "hPrinter",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2048,
+    "name": "EndPagePrinter",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 4138052427,
+    "args": [
+      {
+        "name": "hPrinter",
+        "type": "HANDLE"
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2049,
+    "name": "WritePrinter",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1150144152,
+    "args": [
+      {
+        "name": "hPrinter",
+        "type": "HANDLE"
+      },
+      {
+        "name": "buf",
+        "type": "LPBYTE"
+      },
+      {
+        "name": "cbBuf",
+        "type": "DWORD"
+      },
+      {
+        "name": "pcWritten",
+        "type": "LPDWORD",
+        "out": true
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2050,
     "name": "DefFrameProcA",
     "nargs": 5,
     "convention": "stdcall",
     "hash": 210521364
   },
   {
-    "id": 2043,
+    "id": 2051,
     "name": "DefMDIChildProcA",
     "nargs": 4,
     "convention": "stdcall",
     "hash": 954991421
   },
   {
-    "id": 2044,
+    "id": 2052,
     "name": "FileTimeToDosDateTime",
     "nargs": 3,
     "convention": "stdcall",
     "hash": 1499149534
+  },
+  {
+    "id": 2053,
+    "name": "QueryDosDeviceA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1618565044,
+    "args": [
+      {
+        "name": "lpDeviceName",
+        "type": "LPCSTR"
+      },
+      {
+        "name": "lpTargetPath",
+        "type": "LPSTR",
+        "out": true
+      },
+      {
+        "name": "ucchMax",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 2054,
+    "name": "QueryDosDeviceW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1316567902,
+    "args": [
+      {
+        "name": "lpDeviceName",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "lpTargetPath",
+        "type": "LPWSTR",
+        "out": true
+      },
+      {
+        "name": "ucchMax",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 2055,
+    "name": "LoadLibraryExA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 114361440,
+    "args": [
+      {
+        "name": "lpLibFileName",
+        "type": "LPCSTR"
+      },
+      {
+        "name": "hFile",
+        "type": "HANDLE"
+      },
+      {
+        "name": "dwFlags",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "HMODULE"
+  },
+  {
+    "id": 2056,
+    "name": "LoadLibraryExW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 483469058,
+    "args": [
+      {
+        "name": "lpLibFileName",
+        "type": "LPCWSTR"
+      },
+      {
+        "name": "hFile",
+        "type": "HANDLE"
+      },
+      {
+        "name": "dwFlags",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "HMODULE"
+  },
+  {
+    "id": 2057,
+    "name": "ImageList_ReplaceIcon",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 697901008,
+    "args": [
+      {
+        "name": "himl",
+        "type": "HIMAGELIST"
+      },
+      {
+        "name": "i",
+        "type": "int"
+      },
+      {
+        "name": "hicon",
+        "type": "HICON"
+      }
+    ],
+    "ret": "int"
+  },
+  {
+    "id": 2058,
+    "name": "GetClassNameA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2994462153,
+    "args": [
+      {
+        "name": "hwnd",
+        "type": "HWND"
+      },
+      {
+        "name": "lpClassName",
+        "type": "LPSTR",
+        "out": true
+      },
+      {
+        "name": "nMaxCount",
+        "type": "int"
+      }
+    ],
+    "ret": "int"
+  },
+  {
+    "id": 2059,
+    "name": "GetMenuStringA",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 821380304,
+    "args": [
+      {
+        "name": "hMenu",
+        "type": "HMENU"
+      },
+      {
+        "name": "uIDItem",
+        "type": "UINT"
+      },
+      {
+        "name": "lpString",
+        "type": "LPSTR",
+        "out": true
+      },
+      {
+        "name": "cchMax",
+        "type": "int"
+      },
+      {
+        "name": "flags",
+        "type": "UINT"
+      }
+    ],
+    "ret": "int"
+  },
+  {
+    "id": 2060,
+    "name": "DdeInitializeA",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 4224752437,
+    "args": [
+      {
+        "name": "pidInst",
+        "type": "LPDWORD",
+        "out": true
+      },
+      {
+        "name": "pfnCallback",
+        "type": "PFNCALLBACK"
+      },
+      {
+        "name": "afCmd",
+        "type": "DWORD"
+      },
+      {
+        "name": "ulRes",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "UINT"
+  },
+  {
+    "id": 2061,
+    "name": "DdeUninitialize",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 376808777,
+    "args": [
+      {
+        "name": "idInst",
+        "type": "DWORD"
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2062,
+    "name": "DdeCreateStringHandleA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 279535974,
+    "args": [
+      {
+        "name": "idInst",
+        "type": "DWORD"
+      },
+      {
+        "name": "psz",
+        "type": "LPCSTR"
+      },
+      {
+        "name": "iCodePage",
+        "type": "int"
+      }
+    ],
+    "ret": "HSZ"
+  },
+  {
+    "id": 2063,
+    "name": "DdeFreeStringHandle",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 2784635329,
+    "args": [
+      {
+        "name": "idInst",
+        "type": "DWORD"
+      },
+      {
+        "name": "hsz",
+        "type": "HSZ"
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2064,
+    "name": "DdeQueryStringA",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 3719572156,
+    "args": [
+      {
+        "name": "idInst",
+        "type": "DWORD"
+      },
+      {
+        "name": "hsz",
+        "type": "HSZ"
+      },
+      {
+        "name": "psz",
+        "type": "LPSTR",
+        "out": true
+      },
+      {
+        "name": "cchMax",
+        "type": "DWORD"
+      },
+      {
+        "name": "iCodePage",
+        "type": "int"
+      }
+    ],
+    "ret": "DWORD"
+  },
+  {
+    "id": 2065,
+    "name": "DdeNameService",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2521407766,
+    "args": [
+      {
+        "name": "idInst",
+        "type": "DWORD"
+      },
+      {
+        "name": "hsz1",
+        "type": "HSZ"
+      },
+      {
+        "name": "hsz2",
+        "type": "HSZ"
+      },
+      {
+        "name": "afCmd",
+        "type": "UINT"
+      }
+    ],
+    "ret": "HDDEDATA"
+  },
+  {
+    "id": 2066,
+    "name": "DdeConnect",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2439327302,
+    "args": [
+      {
+        "name": "idInst",
+        "type": "DWORD"
+      },
+      {
+        "name": "hszService",
+        "type": "HSZ"
+      },
+      {
+        "name": "hszTopic",
+        "type": "HSZ"
+      },
+      {
+        "name": "pCC",
+        "type": "PCONVCONTEXT"
+      }
+    ],
+    "ret": "HCONV"
+  },
+  {
+    "id": 2067,
+    "name": "DdeDisconnect",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 46988522,
+    "args": [
+      {
+        "name": "hConv",
+        "type": "HCONV"
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2068,
+    "name": "DdeClientTransaction",
+    "nargs": 8,
+    "convention": "stdcall",
+    "hash": 1419899585,
+    "ret": "HDDEDATA"
+  },
+  {
+    "id": 2069,
+    "name": "DdeCreateDataHandle",
+    "nargs": 7,
+    "convention": "stdcall",
+    "hash": 4186648754,
+    "ret": "HDDEDATA"
+  },
+  {
+    "id": 2070,
+    "name": "DdeFreeDataHandle",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 691820936,
+    "args": [
+      {
+        "name": "hData",
+        "type": "HDDEDATA"
+      }
+    ],
+    "ret": "BOOL"
+  },
+  {
+    "id": 2071,
+    "name": "DdeAccessData",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 1535752978,
+    "args": [
+      {
+        "name": "hData",
+        "type": "HDDEDATA"
+      },
+      {
+        "name": "pcbDataSize",
+        "type": "LPDWORD",
+        "out": true
+      }
+    ],
+    "ret": "LPBYTE"
+  },
+  {
+    "id": 2072,
+    "name": "DdeUnaccessData",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3042319977,
+    "args": [
+      {
+        "name": "hData",
+        "type": "HDDEDATA"
+      }
+    ],
+    "ret": "BOOL"
   }
 ]

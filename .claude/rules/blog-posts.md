@@ -25,13 +25,16 @@ keeping. They're the thing nobody writes and everybody wishes existed.
 - Use the **`session-blog-post` skill** — it reconstructs the arc from the
   session and drafts the file with correct frontmatter.
 - Location + frontmatter + voice: `blog/README.md`. File name
-  `blog/YYYY-MM-DD-kebab-title.md`.
+  `blog/YYYY-MM-DD-kebab-title.md`. Frontmatter `date:` is a full UTC
+  instant (`YYYY-MM-DDTHH:mm:ssZ`), not date-only — same-day posts sort by
+  time in the Blog app.
 - **Do NOT add the new post to any list/index in `blog/README.md`.** That
   file used to keep a hand-curated list of posts and it was removed on
   purpose — it caused constant merge conflicts across parallel branches/PRs.
   Just add the new post file; nothing else in `blog/README.md` needs editing.
 - **Do regenerate the Blog app catalog:** run `bun run build:blog-index` and
-  commit the updated `js/apps/blog/posts.json` with the post. That JSON is
+  commit the updated `js/apps/blog/posts.json` with the post (frontmatter
+  metadata only — body search is indexed at app start). That JSON is
   machine-generated (newest-first) so conflicts after a parallel merge are
   fixed by regenerating once — not by hand-editing.
 

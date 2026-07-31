@@ -19,7 +19,7 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 | *(R2)* `boxedwine-fs` | Wine **11.0** TinyCore FS + `winepc.drv` / `winepc.so`, `Graphics=pc` (~504 MB). Channel package — see `js/packages/registry.ts`, published by `.github/workflows/boxedwine-fs-disc.yml` |
 | `ski32.zip` | SkiFree demo app zip (upstream web demo) |
 | `putty.zip` | PuTTY 0.60 — TCP acceptance (`-telnet 10.0.2.1`) |
-| `mirc.zip` | mIRC 4.1 — IRC client (Buzz at `irc.buzz.internal:6667`) |
+| `mirc.zip` | mIRC 6.35 — IRC client (Buzz at `irc.buzz.internal:6667`) |
 | `boxedwine-shell.js` | Upstream HTML shell (reference only — pc uses `pc-boot.js`) |
 | `pc-boot.js` | **pc-authored** embed shim: Worker-safe Module + zip load + argv |
 | `pc-net.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_vnet_*` |

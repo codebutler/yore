@@ -1,6 +1,6 @@
 ---
 title: "curl over a phone line: real HTTPS from a wasm terminal"
-date: 2026-07-21
+date: 2026-07-21T20:02:21Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_016gfMfLxnNS5WQyAVi2DDfS
 pr: https://github.com/codebutler/pc/pull/713

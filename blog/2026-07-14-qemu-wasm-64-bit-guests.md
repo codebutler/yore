@@ -1,6 +1,6 @@
 ---
 title: "QEMU in the browser: 64-bit Linux guests for Machines"
-date: 2026-07-14
+date: 2026-07-14T22:00:51Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01HKUAqsURUwmNRk5JnbBnTc
 tags: [qemu, wasm, emulation, machines, emscripten, vendoring]

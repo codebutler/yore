@@ -1,6 +1,6 @@
 ---
 title: "When you leave the Mac, tell the Mac you left"
-date: 2026-07-27
+date: 2026-07-27T01:36:36Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-f31f56f7-6f1f-48ca-bc3d-ca348aad2790
 tags: [executor, rootless, focus, suspend-resume, classic-mac]

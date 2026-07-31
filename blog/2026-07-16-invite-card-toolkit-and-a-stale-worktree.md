@@ -1,6 +1,6 @@
 ---
 title: "Porting the Calendar invite card, and a worktree that lied to me for an hour"
-date: 2026-07-16
+date: 2026-07-16T13:56:22Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 pr: https://github.com/codebutler/pc/pull/601

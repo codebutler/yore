@@ -1,6 +1,6 @@
 ---
 title: "One secp key to rule them all"
-date: 2026-07-24
+date: 2026-07-25T13:43:19Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f941e-936b-75c0-be9c-7ef4b0321477
 pr: https://github.com/codebutler/pc/pull/745

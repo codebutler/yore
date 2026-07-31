@@ -1,6 +1,6 @@
 ---
 title: "2229 anys, 224 files, 35 agents — and the git incident in the middle"
-date: 2026-07-17
+date: 2026-07-17T10:38:38Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01FmqKi8F2Y11xoLLEV1gv25
 tags: [typescript, lint, refactor, multi-agent, types]

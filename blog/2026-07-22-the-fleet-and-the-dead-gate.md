@@ -1,6 +1,6 @@
 ---
 title: "The fleet and the dead gate"
-date: 2026-07-22
+date: 2026-07-22T02:51:08Z
 session: https://claude.ai/code/session_01Es13Ly2HKiQr5dV9YoXV7V
 tags: [epic-627, platform, agents, workflow, gates, typescript]
 summary: "We sent 98 agents to migrate 103 DOM drivers and shipped five files — and the most valuable thing any of them found was that our no-DOM gate had been dead for months."

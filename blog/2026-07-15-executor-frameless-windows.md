@@ -1,6 +1,6 @@
 ---
 title: "Rootless Mac: giving every Executor window a real window"
-date: 2026-07-15
+date: 2026-07-15T16:31:44Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01TByLA8aCSqVDzxCPEgYjyV
 pr: https://github.com/codebutler/pc/pull/561

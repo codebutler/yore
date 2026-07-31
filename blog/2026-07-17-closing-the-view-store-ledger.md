@@ -1,6 +1,6 @@
 ---
 title: "Closing the view/store ledger: scouts, an adjudicator, and three panels that never had a store"
-date: 2026-07-17
+date: 2026-07-17T11:15:55Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01WBygSFw218BKZbz6zAi3mf
 pr: https://github.com/codebutler/pc/pull/646

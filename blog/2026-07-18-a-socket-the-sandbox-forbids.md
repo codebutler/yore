@@ -1,6 +1,6 @@
 ---
 title: "A socket the sandbox forbids: virtio-vsock for the qemu-wasm guest"
-date: 2026-07-18
+date: 2026-07-18T19:46:14Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_011YbZWiexsPZujVLTXkqWPF
 tags: [machines, qemu, wasm, vsock, virtio, ctl]

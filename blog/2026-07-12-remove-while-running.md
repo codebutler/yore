@@ -1,6 +1,6 @@
 ---
 title: "Don't yank the disc out of a running machine"
-date: 2026-07-12
+date: 2026-07-12T11:41:02Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01D25D9CyRgUZGUuYhpdpQ9U
 pr: https://github.com/codebutler/pc/pull/477

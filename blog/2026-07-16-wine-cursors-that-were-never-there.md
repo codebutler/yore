@@ -1,6 +1,6 @@
 ---
 title: "The cursor that was never there: wiring Wine's WM_SETCURSOR to the desktop theme"
-date: 2026-07-16
+date: 2026-07-16T20:56:52Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_016dLywPJNS3fesdTS4hUcUG
 pr: https://github.com/codebutler/pc/pull/TBD

@@ -1,6 +1,6 @@
 ---
 title: "Converting 389 files to TypeScript in one push (with a twelve-agent fleet)"
-date: 2026-07-16
+date: 2026-07-17T00:05:53Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 tags: [typescript, tooling, subagents, shell-migration]

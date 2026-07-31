@@ -1,6 +1,6 @@
 ---
 title: "Double-click an .exe: putting wine-assembly's Win98 interpreter on the desktop"
-date: 2026-07-14
+date: 2026-07-14T15:42:07Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01HouZzBSDAumEQiiD6qeKNd
 tags: [wine, wasm, x86, emulation, vendoring, integration]

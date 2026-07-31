@@ -1,6 +1,6 @@
 ---
 title: "Five ways the main thread lied: putting DOSBox in a worker"
-date: 2026-07-18
+date: 2026-07-18T20:54:12Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01NEuxSCXGHrwKebdXr2ACbU
 pr: https://github.com/codebutler/pc/pull/696

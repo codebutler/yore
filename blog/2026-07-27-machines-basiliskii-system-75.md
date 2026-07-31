@@ -1,6 +1,6 @@
 ---
 title: "Basilisk II joins Machines — System 7.5 from Infinite Mac"
-date: 2026-07-27
+date: 2026-07-27T04:01:26Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-6cf934a1-387e-4f58-bc77-b13654b1ce02
 pr: https://github.com/codebutler/pc/pull/784

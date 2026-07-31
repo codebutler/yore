@@ -4,7 +4,7 @@
 // Boots the vendored riscv64 busybox guest in the TinyEMU backend (all assets
 // local — nothing streams), then types commands into the guest's xterm console
 // and verifies their effects host-side THROUGH the 9P mount itself:
-//   1. /mnt/yore is mounted with trans=virtio on the "pcvfs" tag (native path,
+//   1. /mnt/yore is mounted with trans=virtio on the "yorevfs" tag (native path,
 //      no network involved) — proven from the guest's /proc/mounts
 //   2. guest write → host VFS sees it (guest→host direction)
 //   3. host VFS write → guest reads it back through the mount (host→guest)
@@ -113,12 +113,12 @@ if (!pinged) {
 }
 console.log("guest shell up, /mnt/yore live");
 
-// ── 3. transport proof: /proc/mounts shows trans=virtio on the pcvfs tag ────
+// ── 3. transport proof: /proc/mounts shows trans=virtio on the yorevfs tag ────
 await guestRun("cat /proc/mounts > /mnt/yore/Home/t9-mounts.txt", 1200);
 const mounts = (await readHostFile("/Home/t9-mounts.txt")) || "";
 const mountLine = mounts.split("\n").find((l) => l.includes("/mnt/yore"));
-if (!mountLine || !mountLine.startsWith("pcvfs ") || !mountLine.includes("trans=virtio")) {
-  fail(`/mnt/yore mount line is ${JSON.stringify(mountLine)} — wanted pcvfs + trans=virtio`);
+if (!mountLine || !mountLine.startsWith("yorevfs ") || !mountLine.includes("trans=virtio")) {
+  fail(`/mnt/yore mount line is ${JSON.stringify(mountLine)} — wanted yorevfs + trans=virtio`);
 }
 console.log(`OK: native virtio-9p mount → ${mountLine.trim()}`);
 

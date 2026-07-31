@@ -78,6 +78,17 @@
       "summary": "PuTTY under BoxedWine painted and blinked a caret but ignored every click and drag, while a pile of opaque white shells stacked in the top-left. The guest ProcessEvents hook was still a stub, and the host materialized every CREATE as a white canvas before any pixels arrived."
     },
     {
+      "slug": "2026-07-31-blog-full-text-search",
+      "path": "blog/2026-07-31-blog-full-text-search.md",
+      "title": "Search the blog like you mean it",
+      "date": "2026-07-31",
+      "author": "Cursor agent with Eric",
+      "session": "https://cursor.com/agents/bc-1dc5242c-14c5-4473-abb1-a9bd041116aa",
+      "pr": "https://github.com/codebutler/pc/pull/820",
+      "tags": ["blog", "search", "apps", "index", "fts"],
+      "summary": "The new Blog app could filter by title and tags, but not by what the posts actually say. Hoisted Omnia's FTS primitives to js/fts.ts and, on open, Blog builds an in-memory inverted index over every post body."
+    },
+    {
       "slug": "2026-07-30-yore-rename",
       "path": "blog/2026-07-30-yore-rename.md",
       "title": "The cb/tk/pc → yore rename",

@@ -69,8 +69,10 @@ Browse `blog/*.md` directly — there is no hand-curated list here. (An earlier
 version of this file maintained one, but it constantly conflicted across
 parallel branches/PRs, so it was removed. Do not re-add one.)
 
-The in-desktop **Blog** app (`js/apps/blog/`) reads a generated catalog at
-`js/apps/blog/posts.json`. After adding or editing a post's frontmatter, run:
+The in-desktop **Blog** app (`js/apps/blog/`) reads a generated metadata
+catalog at `js/apps/blog/posts.json` (frontmatter only — full-text search
+indexes bodies at app start). After adding or editing a post's frontmatter,
+run:
 
 ```sh
 bun run build:blog-index

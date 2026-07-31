@@ -80,12 +80,22 @@ JS under `js/apps/wine/worker/`), so it stays here rather than going upstream.
 It is gated green by the `wine-ws2` e2e (the whole `ws2_32` surface, issue
 \#798). No app detection, no window-title matching.
 
-**`patches/pending-v167/`** holds the two pc fixes not yet re-established
-against v167 — the Notepad Edit-menu enable and a paint-yield band-aid. They are
-parked out of the `patches/*.patch` glob so the vendored tree stays coherent;
-neither is gated by CI. Everything else from the old ~21-patch stack either
-already existed in the fork's lineage or was pushed up to it; the per-patch
-notes below are kept as history and as the spec for those two.
+**`patches/` (active, applied by `fetch.sh`):** `winsock.patch` (pc-specific
+Wisp bridge), plus two watchdog patches restored after the v167 re-vendor
+dropped the old ~21-patch stack — without them a heavy guest init (mIRC 6.35)
+pins one `run(100000)` for ~12s and trips the shell's freeze dialog before the
+first window:
+
+- `z-run-slice-budget.patch` — wall-clock chunk `host.js` `run()` (≤100ms /
+  500-step sub-slices) and pulse `onSliceHeartbeat`.
+- `z-yield-after-paint.patch` — `GetMessageA`/`W` set `$yield_flag` after
+  posted messages and each `WM_PAINT` (same as `WM_TIMER`).
+
+**`patches/pending-v167/`** still holds the Notepad Edit-menu enable (not yet
+re-established against v167). Parked out of the `patches/*.patch` glob; not
+gated by CI. Everything else from the old ~21-patch stack either already
+existed in the fork's lineage or was pushed up to it; the per-patch notes
+below are kept as history.
 
 - **`nc-active-focus.patch`** (pc Wine host-focus captions) — replaces the
   hard-coded active caption flag in `$defwndproc_do_ncpaint`

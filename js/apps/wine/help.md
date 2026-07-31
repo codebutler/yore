@@ -25,6 +25,9 @@ wine-assembly demo collection. From here you can:
 - **Double-click any `.exe`** (or `.scr` screensaver) in Filer — Wine runs it.
   DOS-era programs are detected by their header and handed to DOSBox instead,
   so the right machine always starts.
+- **Double-click a `.hlp`** (classic WinHelp) — Wine opens it in the built-in
+  help viewer (a tiny `hlpview.exe` stub that calls `WinHelpA`; wine-assembly
+  paints the topics). Same path apps use when they open their own help files.
 - Everything sitting next to the `.exe` in its folder is mapped into the
   program's `C:\` drive, so data files, level packs, and DLLs it needs are
   found as long as they live beside it.

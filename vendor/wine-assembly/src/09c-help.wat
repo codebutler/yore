@@ -890,11 +890,17 @@
     (drop (call $help_wndproc (local.get $hwnd) (i32.const 0x000F) (i32.const 0) (i32.const 0)))
   )
 
-  ;; Destroy help window and clean up
+  ;; Destroy help window and clean up.
+  ;; When help was the only top-level window (standalone help viewer / winhlp32
+  ;; style), PostQuitMessage so the caller's GetMessage loop exits. In-app
+  ;; help opened beside an existing main window leaves that window alone.
   (func $help_destroy
-    (if (global.get $help_hwnd)
+    (local $hwnd i32)
+    (local.set $hwnd (global.get $help_hwnd))
+    (if (local.get $hwnd)
       (then
-        (call $wnd_table_remove (global.get $help_hwnd))
+        (call $host_destroy_window (local.get $hwnd))
+        (call $wnd_table_remove (local.get $hwnd))
         (global.set $help_hwnd (i32.const 0))
         (global.set $help_topic_wa (i32.const 0))
         (global.set $help_topic_len (i32.const 0))
@@ -903,5 +909,7 @@
         (global.set $help_topic_count (i32.const 0))
         (global.set $help_cur_topic (i32.const 0))
         (global.set $help_scroll_y (i32.const 0))
-        (global.set $help_back_count (i32.const 0))))
+        (global.set $help_back_count (i32.const 0))
+        (if (i32.eqz (call $wnd_find_first_child (i32.const 0)))
+          (then (global.set $quit_flag (i32.const 1))))))
   )

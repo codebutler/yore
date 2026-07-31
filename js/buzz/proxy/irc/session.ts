@@ -1,9 +1,10 @@
 // session.ts — IRC server facade over the Buzz chat bridge.
+// Each TCP connection mints its own ephemeral Buzz identity.
 
 import { connSurface } from "../../../vnet/services.ts";
 import type { TcpConn } from "../../../vnet/services.ts";
-import { current as currentIdentity } from "../../../identity.ts";
-import { getRoster, setStatus } from "../../presence.ts";
+import { current as hostIdentity } from "../../../identity.ts";
+import { getRoster } from "../../presence.ts";
 import {
   acquireBridge,
   sendImToPubkey,
@@ -11,7 +12,9 @@ import {
   leaveBridgeRoom,
   sendBridgeChat,
   listBridgeRooms,
+  setGuestStatus,
 } from "../chat-bridge.ts";
+import { mintGuestIdentity, type GuestIdentity } from "../guest-identity.ts";
 import {
   buildNickMap,
   resolveNick,
@@ -39,6 +42,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   let nick = "";
   let user = "";
   let registered = false;
+  let identity: GuestIdentity | null = null;
   let nickMap = new Map<string, NickEntry>();
   const joined = new Set<string>();
   let release: (() => void) | null = null;
@@ -51,27 +55,44 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   };
 
   const refreshNicks = () => {
-    const me = currentIdentity()?.signingPubkey;
+    const me = identity?.signingPubkey;
     nickMap = buildNickMap(getRoster(), me);
+    // Host Buzz user is not on their own roster — inject so guests can IM them.
+    const host = hostIdentity();
+    if (host?.signingPubkey && host.signingPubkey !== me) {
+      const hostNick = sanitizeNick(host.screenName || "host");
+      const key = hostNick.toLowerCase();
+      if (![...nickMap.values()].some((e) => e.pubkey === host.signingPubkey)) {
+        nickMap.set(key, {
+          nick: hostNick,
+          pubkey: host.signingPubkey,
+          screenName: host.screenName || hostNick,
+        });
+      }
+    }
   };
 
   const handlers = {
+    get identity(): GuestIdentity {
+      if (!identity) throw new Error("irc: identity not ready");
+      return identity;
+    },
     onIm(fromPubkey: string, screenName: string, text: string, action?: boolean) {
+      if (!registered || !nick) return;
       refreshNicks();
-      let entry = [...nickMap.values()].find((e) => e.pubkey === fromPubkey);
+      const entry = [...nickMap.values()].find((e) => e.pubkey === fromPubkey);
       const from = entry?.nick || sanitizeNick(screenName);
-      if (action) {
-        write("PRIVMSG", [nick, `\x01ACTION ${text}\x01`], `${from}!${from}@${SERVER}`);
-      } else {
-        write("PRIVMSG", [nick, text], `${from}!${from}@${SERVER}`);
-      }
+      // Always use trailing-param form so picky clients (Wallops) keep the body.
+      const body = action ? `\x01ACTION ${text}\x01` : text;
+      const line = `:${from}!${from}@${SERVER} PRIVMSG ${nick} :${body}\r\n`;
+      surface.write(new TextEncoder().encode(line));
+      dbg("→ PRIVMSG from", from, "to", nick, body.slice(0, 80));
     },
     onChat(slug: string, fromPubkey: string, screenName: string, text: string, action?: boolean) {
       const chan = channelForSlug(slug);
       if (!joined.has(slug)) return;
       refreshNicks();
-      const me = currentIdentity()?.signingPubkey;
-      if (fromPubkey === me) return;
+      if (identity && fromPubkey === identity.signingPubkey) return;
       const entry = [...nickMap.values()].find((e) => e.pubkey === fromPubkey);
       const from = entry?.nick || sanitizeNick(screenName);
       if (action) {
@@ -88,6 +109,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   const finishRegister = async () => {
     if (registered || !nick) return;
     registered = true;
+    identity = mintGuestIdentity(nick);
     try {
       release = await acquireBridge(handlers);
     } catch (e) {
@@ -97,7 +119,6 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
       return;
     }
     refreshNicks();
-    const me = currentIdentity();
     numeric("001", [`Welcome to Buzz IRC bridge ${nick}`]);
     numeric("002", [`Your host is ${SERVER}, running pc-buzz-irc`]);
     numeric("003", ["This server was created for guest AIM/IRC clients"]);
@@ -106,9 +127,9 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
     numeric("376", ["End of /MOTD command."]);
     write("NOTICE", [
       nick,
-      `Signed on as host ${me?.screenName || "?"} — PRIVMSG nicks = Buzz IMs, JOIN #slug = rooms`,
+      `Signed on as ${identity.screenName} (${identity.signingPubkey.slice(0, 8)}…) — PRIVMSG nicks = Buzz IMs, JOIN #slug = rooms`,
     ]);
-    dbg("registered", nick);
+    dbg("registered", nick, "pubkey", identity.signingPubkey.slice(0, 12));
   };
 
   const lineBuf = createLineBuffer((line) => {
@@ -138,7 +159,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         break;
       }
       case "PRIVMSG": {
-        if (!registered) break;
+        if (!registered || !identity) break;
         const target = msg.params[0] || "";
         let text = msg.params[1] || "";
         let action = false;
@@ -148,7 +169,7 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         }
         if (target.startsWith("#")) {
           const slug = slugFromChannel(target);
-          await sendBridgeChat(slug, text, { action });
+          await sendBridgeChat(identity, slug, text, { action });
         } else {
           refreshNicks();
           const entry = resolveNick(nickMap, target);
@@ -156,13 +177,13 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
             numeric("401", [target, "No such nick"]);
             break;
           }
-          const ok = await sendImToPubkey(entry.pubkey, text, { action });
+          const ok = await sendImToPubkey(identity, entry.pubkey, text, { action });
           if (!ok) numeric("401", [target, "Peer offline"]);
         }
         break;
       }
       case "JOIN": {
-        if (!registered) break;
+        if (!registered || !identity) break;
         for (const part of (msg.params[0] || "").split(",")) {
           if (!part) continue;
           const slug = slugFromChannel(part);
@@ -179,7 +200,6 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
           const names = [nick, ...nickMap.values()].map((n) =>
             typeof n === "string" ? n : n.nick,
           );
-          // Also include anyone — we don't track in-room members separately.
           numeric("353", ["=", chan, names.join(" ")]);
           numeric("366", [chan, "End of /NAMES list."]);
         }
@@ -197,7 +217,6 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         for (const slug of rooms) {
           numeric("322", [channelForSlug(slug), "0", "Buzz room"]);
         }
-        // Advertise curated lobby even if not joined.
         if (!rooms.includes("lobby")) numeric("322", ["#lobby", "0", "Buzz lobby"]);
         numeric("323", ["End of /LIST"]);
         break;
@@ -224,9 +243,10 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
         break;
       }
       case "AWAY": {
+        if (!identity) break;
         const msgText = msg.params[0] || "";
-        if (msgText) await setStatus("away", msgText);
-        else await setStatus("available", "");
+        if (msgText) await setGuestStatus(identity, "away", msgText);
+        else await setGuestStatus(identity, "available", "");
         break;
       }
       case "MOTD":
@@ -243,12 +263,23 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   surface.onData((chunk) => lineBuf.push(chunk));
   surface.onClose(() => {
     dbg("closed", nick);
-    for (const slug of joined) void leaveBridgeRoom(slug, handlers);
+    const slugs = [...joined];
     joined.clear();
-    release?.();
-    release = null;
+    // Silent room leaves first (no lobby re-announce), then goodbyeGuest via
+    // release() so the roster drops to offline and stays there.
+    void (async () => {
+      for (const slug of slugs) {
+        try {
+          await leaveBridgeRoom(slug, handlers, { silent: true });
+        } catch (e) {
+          dbg("leave on close failed", slug, e);
+        }
+      }
+      release?.();
+      release = null;
+      identity = null;
+    })();
   });
 
-  // Prompt registration if client is quiet — some clients wait for notice.
   write("NOTICE", ["*", "Buzz IRC bridge — send NICK/USER to register"]);
 }

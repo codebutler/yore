@@ -10,9 +10,16 @@
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { current } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
-import { getStatus, getRoster, getRecord, findPeerByPubkey } from "../../buzz/presence.ts";
+import {
+  getStatus,
+  getRoster,
+  getByPubkey,
+  findPeerByPubkey,
+  isProxyPeerId,
+} from "../../buzz/presence.ts";
 import { getLobbyActions, sign, newMsgId, type PeerTarget } from "../../buzz/net.ts";
 import { SELF } from "../../network/index.ts";
+import { deliverLocalImToGuest } from "../../buzz/proxy/chat-bridge.ts";
 import { messageDing } from "../../buzz/sounds.ts";
 import {
   addMessage,
@@ -275,9 +282,29 @@ export function createBuzzStore(): BuzzStore {
     body: Body;
     ts: number;
     peerId: PeerTarget;
+    toPubkey: string;
     signingPrivateKey: Uint8Array;
   }): Promise<void> {
-    const payload = { msgId: opts.msgId, body: opts.body, ts: opts.ts };
+    const payload = {
+      msgId: opts.msgId,
+      body: opts.body,
+      ts: opts.ts,
+      toPubkey: opts.toPubkey,
+    };
+    // Local IRC/OSCAR guest — deliver in-process (no Trystero peer).
+    if (typeof opts.peerId === "string" && isProxyPeerId(opts.peerId)) {
+      const id = current();
+      const text = opts.body?.text || "";
+      const action = !!opts.body?.action;
+      deliverLocalImToGuest(
+        opts.toPubkey,
+        id?.signingPubkey || "",
+        id?.screenName || "me",
+        text,
+        action,
+      );
+      return;
+    }
     const sig = await sign(payload, opts.signingPrivateKey);
     const actions = getLobbyActions();
     if (!actions) return;
@@ -362,7 +389,7 @@ export function createBuzzStore(): BuzzStore {
     imConvo(pubkey) {
       let c = imConvos.get(pubkey);
       if (!c) {
-        const rec = getRecord(findPeerByPubkey(pubkey));
+        const rec = getByPubkey(pubkey);
         c = {
           pubkey,
           screenName: signal(rec?.screenName || "(unknown)"),
@@ -437,7 +464,14 @@ export function createBuzzStore(): BuzzStore {
         },
       ]);
       if (!peerId) return; // offline: stays pending, flushed on reconnect
-      await deliverNow({ msgId, body, ts, peerId, signingPrivateKey: id.signingPrivateKey });
+      await deliverNow({
+        msgId,
+        body,
+        ts,
+        peerId,
+        toPubkey: pubkey,
+        signingPrivateKey: id.signingPrivateKey,
+      });
     },
 
     async receiveIm({ pubkey, screenName, msgId, body, ts }) {
@@ -512,6 +546,7 @@ export function createBuzzStore(): BuzzStore {
           body: m.body,
           ts: m.ts,
           peerId,
+          toPubkey: pubkey,
           signingPrivateKey: id.signingPrivateKey,
         });
         if (m.state === "pending") {
@@ -574,8 +609,7 @@ export function createBuzzStore(): BuzzStore {
 
     applyPresenceToIm() {
       for (const [pubkey, convo] of imConvos) {
-        const peerId = findPeerByPubkey(pubkey);
-        const rec = peerId ? getRecord(peerId) : null;
+        const rec = getByPubkey(pubkey);
         const next = rec ? rec.status : "offline";
         const prev = convo.lastStatus;
         if (rec && rec.screenName && rec.screenName !== convo.screenName.get()) {

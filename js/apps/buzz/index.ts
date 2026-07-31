@@ -37,7 +37,9 @@ import {
   endAutoAway,
   findPeerByPubkey,
   getRecord,
+  getByPubkey,
   getRoster,
+  recordsForPeer,
   getStatus as getMyStatus,
   setStatus as setMyStatus,
   TOPIC_PRESENCE_CHANGED,
@@ -287,7 +289,7 @@ export function create() {
   }
 
   async function warnAction(pubkey: string): Promise<void> {
-    const rec = getRecord(findPeerByPubkey(pubkey));
+    const rec = getByPubkey(pubkey);
     const name = rec?.screenName || "this user";
     if (
       !(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
@@ -302,7 +304,7 @@ export function create() {
   }
 
   async function blockAction(pubkey: string): Promise<void> {
-    const rec = getRecord(findPeerByPubkey(pubkey));
+    const rec = getByPubkey(pubkey);
     if (
       !(await confirmDialog(
         `Block ${rec?.screenName || "this user"}? Their messages will be hidden from your view.`,
@@ -329,7 +331,7 @@ export function create() {
       showWindowGroup(existing, { bringToFront: front });
       return existing;
     }
-    const rec = getRecord(findPeerByPubkey(pubkey));
+    const rec = getByPubkey(pubkey);
     const screenName = rec?.screenName || "(unknown)";
     await store.loadImHistory(pubkey);
     const { win, value } = await mountToolkitInstanceWindow(
@@ -416,7 +418,7 @@ export function create() {
       await alertDialog("Can't reach that user.");
       return;
     }
-    const rec = getRecord(peerId);
+    const rec = getByPubkey(recipientPubkey) || getRecord(peerId);
     if (!rec?.ecdhPubkey) {
       await alertDialog("That user is missing encryption key.");
       return;
@@ -553,12 +555,44 @@ export function create() {
     broadcastPresence();
   }
 
-  function recordFor(peerId: PeerTarget): { pubkey: string; screenName: string } | null {
+  /**
+   * Resolve the signing identity for an inbound lobby action. One Trystero
+   * peer may announce multiple pubkeys (host + IRC/OSCAR guests), so we
+   * try verify against every candidate for that peerId (or the full roster
+   * on SELF loopback).
+   */
+  async function senderFor(
+    peerId: PeerTarget,
+    inner: object,
+    sig: string,
+  ): Promise<{ pubkey: string; screenName: string } | null> {
+    const candidates: { pubkey: string; screenName: string }[] =
+      peerId === SELF
+        ? getRoster().map((r) => ({ pubkey: r.pubkey, screenName: r.screenName || "?" }))
+        : recordsForPeer(peerId as string).map((r) => ({
+            pubkey: r.pubkey,
+            screenName: r.screenName || "?",
+          }));
     if (peerId === SELF) {
-      const me = currentIdentity()!;
-      return { pubkey: me.signingPubkey, screenName: me.screenName! };
+      const me = currentIdentity();
+      if (me) {
+        candidates.push({
+          pubkey: me.signingPubkey,
+          screenName: me.screenName || "?",
+        });
+      }
     }
-    return getRecord(peerId);
+    const list = candidates.length
+      ? candidates
+      : getRoster().map((r) => ({ pubkey: r.pubkey, screenName: r.screenName || "?" }));
+    // Dedup by pubkey while preserving order.
+    const seen = new Set<string>();
+    for (const r of list) {
+      if (seen.has(r.pubkey)) continue;
+      seen.add(r.pubkey);
+      if (await verify(inner, sig, r.pubkey)) return r;
+    }
+    return null;
   }
 
   const autoRepliedThisSession = new Set<string>();
@@ -576,6 +610,7 @@ export function create() {
       msgId: newMsgId(),
       body: { text: "[Auto-reply] " + awayMsg },
       ts: Date.now(),
+      toPubkey: targetPubkey,
     };
     const sig = await sign(payload, id.signingPrivateKey);
     try {
@@ -591,13 +626,15 @@ export function create() {
       if (!payload || typeof payload !== "object") return;
       const { sig, ...rest } = payload as Partial<ImEnvelope>;
       if (!sig) return;
-      const rec = recordFor(peerId);
-      if (!rec) return;
       const inner = rest as ImPayload;
-      if (!(await verify(inner, sig, rec.pubkey))) {
-        warn("im: signature FAILED from", shortPub(rec.pubkey));
+      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      if (!rec) {
+        warn("im: signature FAILED (no matching roster pubkey)");
         return;
       }
+      // IMs addressed to a proxy guest identity are handled by chat-bridge.
+      const me = currentIdentity()!;
+      if (inner.toPubkey && inner.toPubkey !== me.signingPubkey) return;
       log("im recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
       const { isNew } = await store.receiveIm({
         pubkey: rec.pubkey,
@@ -613,9 +650,8 @@ export function create() {
         buddy: rec.pubkey,
       });
       // Auto-ack.
-      const id = currentIdentity()!;
       const ackPayload = { msgId: inner.msgId, ts: Date.now() };
-      const ackSig = await sign(ackPayload, id.signingPrivateKey);
+      const ackSig = await sign(ackPayload, me.signingPrivateKey);
       try {
         await actions.sendAck({ ...ackPayload, sig: ackSig }, peerId);
       } catch {}
@@ -637,10 +673,9 @@ export function create() {
       if (!payload || typeof payload !== "object") return;
       const { sig, ...rest } = payload as Partial<AckEnvelope>;
       if (!sig) return;
-      const rec = recordFor(peerId);
-      if (!rec) return;
       const inner = rest as AckPayload;
-      if (!(await verify(inner, sig, rec.pubkey))) return;
+      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      if (!rec) return;
       dbg("ack recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
       await store.ackIm(rec.pubkey, inner.msgId);
     });
@@ -649,32 +684,44 @@ export function create() {
       if (!payload || typeof payload !== "object") return;
       const { sig, ...rest } = payload as Partial<ReadEnvelope>;
       if (!sig) return;
-      const rec = recordFor(peerId);
-      if (!rec) return;
       const inner = rest as ReadPayload;
-      if (!(await verify(inner, sig, rec.pubkey))) return;
+      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      if (!rec) return;
       await store.readIm(rec.pubkey, inner.msgIds || []);
     });
 
     actions.recvInvite(async (envelope, peerId) => {
       if (!envelope || typeof envelope !== "object") return;
-      const rec = getRecord(peerId);
-      if (!rec || !rec.ecdhPubkey) return;
+      // Try each identity on this peer — invite ECDH key is per-identity.
+      const candidates =
+        peerId === (SELF as unknown as string)
+          ? getRoster()
+          : recordsForPeer(peerId).length
+            ? recordsForPeer(peerId)
+            : getRoster().filter((r) => r.peerId === peerId);
       const id = currentIdentity()!;
-      let inner: unknown;
-      try {
-        inner = await decryptFromPeer(envelope as InvitePayload, id.ecdhPrivateKey, rec.ecdhPubkey);
-      } catch {
+      for (const rec of candidates) {
+        if (!rec.ecdhPubkey) continue;
+        let inner: unknown;
+        try {
+          inner = await decryptFromPeer(
+            envelope as InvitePayload,
+            id.ecdhPrivateKey,
+            rec.ecdhPubkey,
+          );
+        } catch {
+          continue;
+        }
+        if (!inner || typeof inner !== "object") continue;
+        const parsed = inner as Partial<InviteInner>;
+        if (!parsed.roomSlug) continue;
+        await openInvite({
+          fromName: rec.screenName,
+          roomSlug: parsed.roomSlug,
+          password: parsed.password || null,
+        });
         return;
       }
-      if (!inner || typeof inner !== "object") return;
-      const parsed = inner as Partial<InviteInner>;
-      if (!parsed.roomSlug) return;
-      await openInvite({
-        fromName: rec.screenName,
-        roomSlug: parsed.roomSlug,
-        password: parsed.password || null,
-      });
     });
 
     actions.recvWarn(async (payload) => {
@@ -686,10 +733,9 @@ export function create() {
       if (!payload || typeof payload !== "object") return;
       const { sig, ...rest } = payload as Partial<TypingEnvelope>;
       if (!sig) return;
-      const rec = getRecord(peerId);
-      if (!rec) return;
       const inner = rest as TypingPayload;
-      if (!(await verify(inner, sig, rec.pubkey))) return;
+      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      if (!rec) return;
       store.typingPulse(rec.pubkey, rec.screenName);
     });
   }

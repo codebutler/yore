@@ -96,11 +96,35 @@ export type JoinedRoomEntry = {
   slug: string;
   room: ChatRoomHandle;
   actions: ChatRoomActions;
+  /** Join refcount — app + proxy sessions share one Trystero room. */
+  refs: number;
 };
 
 let lobby: LobbyRoom | null = null;
 let lobbyActions: LobbyActions | null = null;
-const joinedRooms = new Map<string, JoinedRoomEntry>(); // slug -> { room, actions, listeners }
+const joinedRooms = new Map<string, JoinedRoomEntry>(); // slug -> entry
+
+/** Multi-subscriber recv for chat-room actions (app rooms.ts + proxy bridge). */
+function multiRecv<T>(
+  recvFn: (handler: (payload: T, peerId: string) => void) => void,
+): (handler: (payload: T, peerId: string) => void) => void {
+  const handlers = new Set<(payload: T, peerId: string) => void>();
+  let attached = false;
+  return (handler) => {
+    handlers.add(handler);
+    if (attached) return;
+    attached = true;
+    recvFn((payload, peerId) => {
+      for (const h of handlers) {
+        try {
+          h(payload, peerId);
+        } catch (e) {
+          console.error("[Buzz] room recv handler threw:", e);
+        }
+      }
+    });
+  };
+}
 
 // Join the Buzz lobby. Requires the network service to be online —
 // caller should `await ensureOnline()` (or pass ensureNetwork: true to
@@ -298,24 +322,45 @@ function traceSend<T>(name: string, sendFn: (payload: T, target?: PeerTarget) =>
 // traceRecv wraps Trystero's recv-handler-setter so we log the raw
 // arrival event before any business logic runs. Lets us tell apart
 // "data didn't arrive" from "data arrived but failed verification."
+//
+// Multiple subscribers are supported (Buzz windowed app + IRC/OSCAR
+// proxy both need `im` / etc.): the first call attaches to Trystero;
+// later calls just append. Last-writer-wins would drop the proxy or
+// the app depending on sign-on order.
 function traceRecv<T>(
   name: string,
   recvFn: (handler: (payload: T, peerId: string, metadata?: unknown) => void) => void,
 ) {
+  const handlers = new Set<(payload: T, peerId: string, metadata?: unknown) => void>();
+  let attached = false;
   return function tracedRecv(handler: (payload: T, peerId: string, metadata?: unknown) => void) {
+    handlers.add(handler);
+    if (attached) return;
+    attached = true;
     return recvFn((payload: T, peerId: string, metadata?: unknown) => {
       const size = payloadSize(payload);
       dbg("← recv", name, "from", peerId, "(" + size + "b)");
       noteActivity();
-      return handler(payload, peerId, metadata);
+      for (const h of handlers) {
+        try {
+          h(payload, peerId, metadata);
+        } catch (e) {
+          console.error("[Buzz] recv handler threw:", name, e);
+        }
+      }
     });
   };
 }
 
 // Join (or rejoin) a chat room. Returns the room handle + action senders.
+// Refcounted: the Buzz app and IRC/OSCAR proxy sessions share one Trystero
+// room; leaveChatRoom only tears it down when the last holder releases.
 export async function joinChatRoom(slug: string): Promise<JoinedRoomEntry> {
   const existing = joinedRooms.get(slug);
-  if (existing) return existing;
+  if (existing) {
+    existing.refs += 1;
+    return existing;
+  }
   await ensureOnline();
   const trystero = getTrystero();
   const room = trystero.joinRoom(
@@ -333,19 +378,20 @@ export async function joinChatRoom(slug: string): Promise<JoinedRoomEntry> {
   const entry: JoinedRoomEntry = {
     slug,
     room,
+    refs: 1,
     actions: {
       sendChat,
-      recvChat,
+      recvChat: multiRecv(recvChat),
       sendPresence,
-      recvPresence,
+      recvPresence: multiRecv(recvPresence),
       sendTopic,
       recvTopic,
       sendKick,
       recvKick,
       sendBackfillReq,
-      recvBackfillReq,
+      recvBackfillReq: multiRecv(recvBackfillReq),
       sendBackfillResp,
-      recvBackfillResp,
+      recvBackfillResp: multiRecv(recvBackfillResp),
       sendRoomMeta,
       recvRoomMeta,
     },
@@ -357,6 +403,11 @@ export async function joinChatRoom(slug: string): Promise<JoinedRoomEntry> {
 export function leaveChatRoom(slug: string) {
   const entry = joinedRooms.get(slug);
   if (!entry) return;
+  entry.refs = Math.max(0, entry.refs - 1);
+  if (entry.refs > 0) {
+    log("leaveChatRoom: still held (refs=" + entry.refs + ")", slug);
+    return;
+  }
   try {
     entry.room.leave();
   } catch {}

@@ -18,8 +18,10 @@ import {
 export const LINUX_ROOT = "/Home/Library/Linux";
 export const LINUX_LOCK_NAME = "cb.linux.state";
 /** Default capacity for a fresh state disk (bytes). Sparse on disk via CBHD;
- *  the live image is a SAB of this size, so keep it under guest RAM headroom. */
-export const DEFAULT_STATE_DISK_BYTES = 512 * 1024 * 1024; // 512 MiB
+ *  the live image is a SharedArrayBuffer of this size (shared with kernel
+ *  workers — do not also keep a private copy). Must fit the uncompressed seed
+ *  `/nix` (current squashfs expands past 750 MiB) plus headroom for installs. */
+export const DEFAULT_STATE_DISK_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB
 export const STATE_SECTOR = TINYEMU_BLOCK_SIZE; // 512 — virtio-blk
 
 export type LinuxState = {
@@ -162,7 +164,10 @@ export async function materializeStateDiskImage(
   v?: LinuxStoreVfs,
 ): Promise<Uint8Array> {
   const bytes = Math.floor(diskBytes / STATE_SECTOR) * STATE_SECTOR;
-  const image = new Uint8Array(bytes);
+  // SharedArrayBuffer so kernel-host can hand the same bytes to every worker
+  // without a second multi-hundred-MB / GiB copy.
+  const sab = new SharedArrayBuffer(bytes);
+  const image = new Uint8Array(sab);
   const overlay = await loadStateDiskOverlay(v);
   if (!overlay) return image;
   const ov = new Uint8Array(await overlay.arrayBuffer());

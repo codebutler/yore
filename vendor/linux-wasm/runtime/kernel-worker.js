@@ -541,7 +541,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         // the host init message (shared across every worker). Host always
         // provides at least a 1 MiB stub when the caller omitted stateDisk —
         // never allocate a private buffer here (mkfs on one worker / mount on
-        // another would see different bytes).
+        // another would see different bytes). Dirty bits use Atomics (blk-disk.js)
+        // so concurrent task-worker kicks cannot lose a mark.
         const image =
           stateDiskImage && stateDiskImage.byteLength ? stateDiskImage : new Uint8Array(0);
         d = new BlkDevice({

@@ -33,7 +33,7 @@ import {
 } from "./virtio/console-device.js";
 import { VsockVirtioDevice } from "./virtio/vsock-device.js";
 import { SndVirtioDevice } from "./virtio/snd-device.js";
-import { BLK_SECTOR, dirtyBitmapBytes, packDirtySectors } from "./virtio/blk-disk.js";
+import { BLK_SECTOR, dirtyBitmapBytes, markDirty, packDirtySectors } from "./virtio/blk-disk.js";
 
 /// Create a Linux machine and run it.
 // The guest console is N stock SINGLE-PORT virtio-console devices (issue #83):
@@ -128,20 +128,52 @@ export const linux = async ({
   /** @type {(() => void) | null} */
   let state_on_dirty = null;
   {
+    // Prefer the caller's SharedArrayBuffer in place — a 1–2 GiB state disk
+    // must not be duplicated (Uint8Array + SAB copy OOMs the host under the
+    // ~2 GiB guest RAM wasm Memory). Only copy when the buffer isn't already
+    // a sector-aligned SAB (or a full-buffer Uint8Array view over one).
     const callerImg = stateDisk && stateDisk.image;
-    const src = callerImg
-      ? callerImg instanceof Uint8Array
-        ? callerImg
-        : new Uint8Array(callerImg)
-      : null;
-    const bytes =
-      src && src.byteLength
-        ? Math.floor(src.byteLength / BLK_SECTOR) * BLK_SECTOR
-        : STATE_STUB_BYTES;
-    state_sab = new SharedArrayBuffer(bytes);
-    if (src && bytes > 0) new Uint8Array(state_sab).set(src.subarray(0, bytes));
-    state_dirty_sab = new SharedArrayBuffer(dirtyBitmapBytes(bytes));
-    state_persistable = !!(src && bytes > 0);
+    let sab = null;
+    let persistable = false;
+    if (callerImg instanceof SharedArrayBuffer) {
+      const bytes = Math.floor(callerImg.byteLength / BLK_SECTOR) * BLK_SECTOR;
+      if (bytes > 0 && bytes === callerImg.byteLength) {
+        sab = callerImg;
+        persistable = true;
+      } else if (bytes > 0) {
+        sab = new SharedArrayBuffer(bytes);
+        new Uint8Array(sab).set(new Uint8Array(callerImg, 0, bytes));
+        persistable = true;
+      }
+    } else if (
+      callerImg instanceof Uint8Array &&
+      callerImg.buffer instanceof SharedArrayBuffer &&
+      callerImg.byteOffset === 0 &&
+      callerImg.byteLength === callerImg.buffer.byteLength
+    ) {
+      const bytes = Math.floor(callerImg.byteLength / BLK_SECTOR) * BLK_SECTOR;
+      if (bytes > 0 && bytes === callerImg.byteLength) {
+        sab = callerImg.buffer;
+        persistable = true;
+      }
+    }
+    if (!sab) {
+      const src = callerImg
+        ? callerImg instanceof Uint8Array
+          ? callerImg
+          : new Uint8Array(callerImg)
+        : null;
+      const bytes =
+        src && src.byteLength
+          ? Math.floor(src.byteLength / BLK_SECTOR) * BLK_SECTOR
+          : STATE_STUB_BYTES;
+      sab = new SharedArrayBuffer(bytes);
+      if (src && bytes > 0) new Uint8Array(sab).set(src.subarray(0, bytes));
+      persistable = !!(src && bytes > 0);
+    }
+    state_sab = sab;
+    state_dirty_sab = new SharedArrayBuffer(dirtyBitmapBytes(sab.byteLength));
+    state_persistable = persistable;
     state_on_dirty =
       state_persistable && typeof stateDisk?.onDirty === "function" ? stateDisk.onDirty : null;
   }
@@ -825,10 +857,26 @@ export const linux = async ({
     // #177: pack dirty sectors from the RW state disk into a CBHD Blob (Machines
     // contract). Clears the dirty bitmap so the next save is incremental.
     // Returns null when no persistable state disk was attached (harness stub).
+    //
+    // Belt-and-suspenders against a zero base (fresh/Reset image): also mark
+    // every non-zero sector dirty before packing. Incremental saves still rely
+    // on T_OUT dirty bits for sectors written back to zero.
     saveDisk: () => {
       if (!state_persistable || !state_sab || !state_dirty_sab) return null;
       const image = new Uint8Array(state_sab);
       const dirty = new Uint8Array(state_dirty_sab);
+      const sectors = Math.floor(image.length / BLK_SECTOR);
+      for (let s = 0; s < sectors; s++) {
+        const off = s * BLK_SECTOR;
+        let nz = false;
+        for (let i = 0; i < BLK_SECTOR; i++) {
+          if (image[off + i] !== 0) {
+            nz = true;
+            break;
+          }
+        }
+        if (nz) markDirty(dirty, s, 1);
+      }
       const bytes = packDirtySectors(image, dirty, { clear: true });
       return new Blob([bytes]);
     },

@@ -10,6 +10,12 @@
 // coordinates (#content is inset:0), so a Mac window at (gx,gy) IS the pc
 // window at left:gx top:gy.
 //
+// Mount vs blit (#734): toolkit setup creates the canvas before winEl is
+// assigned. Dirty must not be acked until the host window is shown, and a
+// new mount flushes immediately — draw-once modals (SFGetFile/SFPutFile)
+// publish one dirty then idle in ModalDialog, so a missed first frame stays
+// blank under idle/headless rAF throttling.
+//
 // DOM-typed, zero `any`: registered in tsconfig.drivers.json (which also
 // exempts it from the no-DOM gate).
 
@@ -248,6 +254,12 @@ export function createRootlessCompositor(
   let cursorCss = "var(--cursor-default)";
   let lastCursorSeq = 0;
   let lastFrontHwnd = 0;
+  // After an async mount, SFGetFile/SFPutFile (and other draw-once modals)
+  // may paint their first updateEvt AFTER winEl is shown. Idle/headless rAF
+  // can starve that follow-up blit (#734) — pulse briefly so pending dirty
+  // is consumed without waiting on the next user gesture.
+  let mountCatchupUntil = 0;
+  let mountCatchupTimer = 0;
 
   // Heap views are re-fetched every use: memory growth replaces them.
   const u32 = () => mod.HEAPU32;
@@ -472,6 +484,12 @@ export function createRootlessCompositor(
       // bury the frontmost untitled. Force the tick loop to re-raise whoever
       // the guest currently has frontmost once this winEl exists.
       lastFrontHwnd = 0;
+      // First frame must not wait on the next rAF: Standard File dialogs
+      // (SFGetFile/SFPutFile) draw once then idle in ModalDialog — if the
+      // initial dirty was deferred while winEl was null, an idle-throttled
+      // rAF may never pick it up (#734). Flush now + catch up briefly.
+      flushBlit(view);
+      armMountCatchup();
     });
     return view;
   }
@@ -560,11 +578,24 @@ export function createRootlessCompositor(
 
   // ── dirty blit: guest 32bpp big-endian XRGB → canvas RGBA ─────────────
 
+  function slotWordFor(hwnd: number): number {
+    const U = u32();
+    for (let i = 0; i < MAX_WINS; i++) {
+      const sw = tableW + HDR_WORDS + i * SLOT_WORDS;
+      if ((U[sw + S_HWND] | 0) === (hwnd | 0)) return sw;
+    }
+    return -1;
+  }
+
   function blit(view: GuestView, slotW: number): void {
     const U = u32();
     const dirtySeq = Atomics.load(U, slotW + S_DIRTYSEQ);
     if (dirtySeq === view.lastDirtySeq) return;
-    if (!view.ctx || !view.image) return;
+    // Defer until the host window is mounted+shown. Canvas is created in the
+    // toolkit setup callback (before winEl), and acking dirty into a still-
+    // minimized host races showWindowGroup — under idle rAF throttling there
+    // may be no later tick to retry, so draw-once modals stay blank (#734).
+    if (!view.winEl || !view.ctx || !view.image) return;
     const B = u8();
     const buf = U[slotW + S_BUF];
     const rowBytes = U[slotW + S_ROWBYTES];
@@ -582,6 +613,40 @@ export function createRootlessCompositor(
     }
     view.lastDirtySeq = dirtySeq;
     Atomics.store(U, slotW + S_DIRTYACK, dirtySeq);
+  }
+
+  /** Force a blit of whatever dirty seq the guest currently has published. */
+  function flushBlit(view: GuestView): void {
+    if (view.dead || !view.winEl || !view.canvas) return;
+    view.lastDirtySeq = 0;
+    const slotW = slotWordFor(view.hwnd);
+    if (slotW < 0) return;
+    blit(view, slotW);
+  }
+
+  function armMountCatchup(): void {
+    mountCatchupUntil = performance.now() + 1000;
+    if (mountCatchupTimer || disposed) return;
+    const pulse = (): void => {
+      mountCatchupTimer = 0;
+      if (disposed) return;
+      const U = u32();
+      for (const view of views.values()) {
+        if (view.dead || !view.winEl || !view.canvas) continue;
+        const slotW = slotWordFor(view.hwnd);
+        if (slotW < 0) continue;
+        if (Atomics.load(U, slotW + S_DIRTYSEQ) !== view.lastDirtySeq) {
+          blit(view, slotW);
+        }
+      }
+      // Keep the rAF pump alive too — headless Chromium can pause rAF while
+      // timers still fire (blog/2026-07-22-run-from-nowhere.md).
+      if (!raf && !disposed) raf = requestAnimationFrame(tick);
+      if (performance.now() < mountCatchupUntil) {
+        mountCatchupTimer = setTimeout(pulse, 32);
+      }
+    };
+    mountCatchupTimer = setTimeout(pulse, 0);
   }
 
   // ── the Platinum menu bar strip (top of the pc desktop, on focus) ──────
@@ -975,12 +1040,13 @@ export function createRootlessCompositor(
         view.gy = gy;
         view.lastTitleSeq = U[slotW + S_TITLESEQ];
         views.set(hwnd, view);
-        continue; // still mounting; blit next frame
+        continue; // still mounting; blit after winEl + flushBlit
       }
-      if (!view.canvas) {
+      if (!view.canvas || !view.winEl) {
         // Keep guest geometry fresh while async mount runs so .then's
         // positionView/fitView see the post-wCalcRgns struct rect (not the
-        // content-only rect from WindowCreated).
+        // content-only rect from WindowCreated). Do not blit/ack yet —
+        // canvas can exist before winEl (toolkit setup vs .then).
         view.gx = gx;
         view.gy = gy;
         view.w = w;
@@ -1100,6 +1166,9 @@ export function createRootlessCompositor(
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      if (mountCatchupTimer) clearTimeout(mountCatchupTimer);
+      mountCatchupTimer = 0;
+      mountCatchupUntil = 0;
       window.removeEventListener("resize", onDesktopResize);
       clearTimeout(resizeTimer);
       dropOverlay();

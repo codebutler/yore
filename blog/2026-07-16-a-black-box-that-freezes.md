@@ -1,6 +1,6 @@
 ---
 title: "A black box that freezes: giving QEMU guests a debug console before chasing the bug"
-date: 2026-07-16
+date: 2026-07-16T13:58:45Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01WT1uvfAMnN9JtBcCootbxY
 pr: https://github.com/codebutler/pc/pull/578

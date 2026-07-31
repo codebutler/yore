@@ -34,9 +34,11 @@ doesn't have a story, don't manufacture one — tell the user and stop.
    (exact names, numbers, addresses) — precision is what makes these posts good.
 
 2. **Draft to `blog/YYYY-MM-DD-kebab-title.md`** with the frontmatter from
-   `blog/README.md`. Set `session:` to the current Claude Code session URL
-   (it's in the git-commit-trailer instructions: `https://claude.ai/code/session_…`).
-   Add `pr:` if the work shipped as a PR.
+   `blog/README.md`. Set `date:` to a **full UTC timestamp**
+   (`YYYY-MM-DDTHH:mm:ssZ`, e.g. from `date -u +%Y-%m-%dT%H:%M:%SZ`) — not
+   date-only — so same-day posts sort in real chronological order. Set
+   `session:` to the current Claude Code / Cursor session URL. Add `pr:` if
+   the work shipped as a PR.
 
 3. **Write it like a post.** Voice guidance:
    - Lead with a hook — the stakes or the surprise, not "In this session we…".
@@ -74,7 +76,12 @@ doesn't have a story, don't manufacture one — tell the user and stop.
    removed because it caused constant merge conflicts. Just leave the new post
    file in `blog/`.
 
-7. **Show the user the draft** (send the file / summarize) before treating it as
+7. **Regenerate the in-desktop Blog catalog.** Run `bun run build:blog-index`
+   and commit `js/apps/blog/posts.json` with the post (metadata only; body
+   search is indexed at app start — CI's `check:blog-index` gate requires
+   the JSON). Do not hand-edit the JSON.
+
+8. **Show the user the draft** (send the file / summarize) before treating it as
    done — a blog post is outward-facing; let them steer tone before it ships.
 
 ## Reference

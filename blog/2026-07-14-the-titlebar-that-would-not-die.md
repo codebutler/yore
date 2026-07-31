@@ -1,6 +1,6 @@
 ---
 title: "The titlebar that would not die (and the one that floated away)"
-date: 2026-07-14
+date: 2026-07-14T21:53:41Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01L3bTMKGDJWuZ4jQNrUz6zv
 pr: https://github.com/codebutler/pc/pull/530

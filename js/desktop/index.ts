@@ -43,6 +43,7 @@ import {
 import { wireDesktopIconDrag } from "./icon-drag.ts";
 import { makeFolderDropTarget, DRAG_TYPE, readDragPaths } from "../drop-targets.ts";
 import { wireTileBehaviors, wireMarquee, arrowKeyTileNav } from "../icon-tile.ts";
+import { hostsEnabled, screenHost } from "../html-canvas.ts";
 import { pushHandler, isTextInput } from "../keyboard.ts";
 import { toggleHelp } from "../window-shortcuts.ts";
 import { restoreWallpaper } from "./wallpaper.ts";
@@ -659,12 +660,24 @@ export async function initDesktop() {
   // the marquee's local z-index. Appending to document.body would
   // put the marquee in the root context where any z-index > 10
   // paints over #content as a whole — i.e. over every window.
+  // With permanent html-in-canvas hosts on, yore-desktop is pointer-events:
+  // none (base-sheet.ts) — its full-viewport hit box would otherwise steal
+  // clicks from the window hosts drawn into the same canvas — so it never
+  // sees a pointerdown and the marquee simply never started. The screen
+  // host IS the element that receives clicks on bare desktop, so trigger
+  // there and start only when the canvas itself is the hit target: anything
+  // drawn into it (windows, taskbar, icons) retargets to that subtree and
+  // bubbles up with its own element as `target`.
+  // (initDesktop runs BEFORE installDesktopHost, so the host canvas doesn't
+  // exist yet — listen on the document and resolve it per event.)
+  const hosted = hostsEnabled();
   wireMarquee({
-    trigger: desktopEl,
+    trigger: hosted ? document : desktopEl,
     appendTo: desktopEl,
     getTiles: () => [...desktopEl!.querySelectorAll("yore-desktop-icon")],
     shouldStart: (e: { target: unknown }) => {
       const tgt = e.target as HTMLElement;
+      if (hosted) return !!tgt && tgt === screenHost();
       return !(tgt.closest && tgt.closest("yore-desktop-icon"));
     },
   });

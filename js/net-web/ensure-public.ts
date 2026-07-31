@@ -47,11 +47,15 @@ export async function publicHasIndex(): Promise<boolean> {
 // mkdir is not recursive — Public is /Home/Library/Web/Public, and only
 // /Home/Library is seeded by VFS init. Weave's ensureSite used a local mkdirp;
 // without the same here, write() fails and Serving stays ENOENT until Publish.
+// Skip `/Home` itself — it's the userFS mount root (icon comes from mount
+// xattrs). mkdir("/Home", { icon }) used to backfill via write("/") and mint
+// a phantom empty-named child under ROOT (blank Filer row / Home>Home tree).
 async function mkdirp(path: string, leafIcon: string): Promise<void> {
   const parts = path.split("/").filter(Boolean);
   let acc = "";
   for (let i = 0; i < parts.length; i++) {
     acc += "/" + parts[i];
+    if (acc === "/Home") continue;
     const icon = i === parts.length - 1 ? leafIcon : "px-folder";
     try {
       await mkdir(acc, { icon: appFolderIcon(icon) });

@@ -1,6 +1,6 @@
 ---
 title: "Splitting up the Tools category (and finding a label collision that was hiding in plain sight)"
-date: 2026-07-16
+date: 2026-07-16T17:52:03Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01WH2hzXwA6ZsB9qQxvnPFPM
 tags: [app-registry, ux, refactor]

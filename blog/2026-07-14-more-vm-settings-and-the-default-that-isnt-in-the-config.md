@@ -1,6 +1,6 @@
 ---
 title: "More VM settings, and the default that isn't in the config"
-date: 2026-07-14
+date: 2026-07-14T15:03:28Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_013MYk3eeXq3pRrmy5j3RgQV
 pr: https://github.com/codebutler/pc/pull/522

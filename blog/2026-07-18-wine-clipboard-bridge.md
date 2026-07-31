@@ -1,6 +1,6 @@
 ---
 title: "Wine's clipboard, and the seam that wasn't an API"
-date: 2026-07-18
+date: 2026-07-18T15:39:05Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_011AsLYAAY7LqVkRyWR4YMzW
 pr: https://github.com/codebutler/pc/pull/665

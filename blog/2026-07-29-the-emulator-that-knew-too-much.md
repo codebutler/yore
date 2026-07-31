@@ -1,6 +1,6 @@
 ---
 title: "The emulator that knew too much"
-date: 2026-07-29
+date: 2026-07-29T23:56:45Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_0196aciGncyWEK8i6tfay65V
 pr: https://github.com/codebutler/pc/pull/802

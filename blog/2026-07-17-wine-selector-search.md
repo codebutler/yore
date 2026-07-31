@@ -1,6 +1,6 @@
 ---
 title: "A search box for Wine's 61 programs"
-date: 2026-07-17
+date: 2026-07-17T04:10:23Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01VKm7hpiaeds5RVFN9enqmm
 tags: [wine, toolkit, ui]

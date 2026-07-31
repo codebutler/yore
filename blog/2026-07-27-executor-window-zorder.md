@@ -1,6 +1,6 @@
 ---
 title: "z-index: 101px is not a z-index"
-date: 2026-07-27
+date: 2026-07-27T02:50:22Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-f31f56f7-6f1f-48ca-bc3d-ca348aad2790
 tags: [executor, window-manager, z-index, rootless, html-in-canvas]

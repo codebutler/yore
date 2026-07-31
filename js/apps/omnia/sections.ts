@@ -7,7 +7,7 @@
 import { ensureDisc } from "../../packages/install.ts";
 import { readMaybeGzText } from "../../packages/gz.ts";
 import { readBlob, stat as vfsStat } from "../../vfs/index.ts";
-import { queryTerms, shardsForTerms, rankDocs } from "../../omnia/fts.ts";
+import { queryTerms, shardsForTerms, rankDocs } from "../../fts.ts";
 
 export const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 

@@ -1,6 +1,6 @@
 ---
 title: "A spinner, a dialog, and a loop that never was"
-date: 2026-07-16
+date: 2026-07-16T16:02:08Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_013HpL7iaB6V8eRvJTota2tr
 pr: https://github.com/codebutler/pc/pull/607

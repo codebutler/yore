@@ -1,6 +1,6 @@
 ---
 title: "Run from anywhere, launch from nowhere"
-date: 2026-07-22
+date: 2026-07-22T15:56:36Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_015rRMMHYK4VqF6WKUxysCHu
 tags: [executor, classic-mac, macbinary, vfs, debugging, hfs, wasm, emscripten]

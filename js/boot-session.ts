@@ -187,31 +187,30 @@ export function showLogin({
     loadToolkit().then((tk) => {
       const { Box, FieldLabel, Input, Button, Icon, signal } = tk;
 
-      const bodyBox = dialogBodyBox(Box).cls("boot-login").minW(340);
+      // Win2000 logon proportions: edge-to-edge branded banner, then a padded
+      // form with the label sitting LEFT of the field (not stacked above it).
+      // Body padding is zero so the banner bleeds to the window chrome; the
+      // form / button row re-introduce their own insets below.
+      const bodyBox = dialogBodyBox(Box).cls("boot-login").minW(420).padX(0).padT(0).padB(0);
 
-      // Branded banner — the period-correct "logon to <OS>" splash. A gradient
-      // strip with the wordmark + tagline, echoing the Win2000 logon panel.
-      // .boot-login-banner's gradient background stays in boot-session.css
-      // (no fluent gradient helper on the toolkit) — everything else here is
-      // fluent styling.
-      const logo = new Box()
+      // Shared horizontal inset for the form + button row, so the OK button
+      // can sit under the username field (label width + gap, then the field).
+      const FORM_PAD_X = 20;
+      const LABEL_W = 96;
+      const FIELD_GAP = 8;
+
+      // Branded banner — accent gradient strip with the computer glyph +
+      // wordmark + tagline. .boot-login-banner's gradient stays in
+      // boot-session.css (no fluent gradient helper on the toolkit).
+      const logo = new Icon("computer")
         .cls("boot-login-logo")
         .attr("aria-hidden", "true")
-        .flexRow()
-        .items("center")
-        .justify("center")
-        .w(52)
-        .h(52)
-        .border("rgb(255 255 255 / 0.85)")
-        .bg("rgb(var(--c-accent) / 0.5)")
-        .color("#fff")
-        .size(34)
-        .lineHeight(1)
-        .letterSpacing(0.02)
-        .bindStyle("text-shadow", signal("1px 1px 0 rgb(0 0 0 / 0.4)"))
-        .text("Yore");
-      const brandName = new Box().size(24).lineHeight(1.1).text("YoreOS");
-      const brandSub = new Box().size(14).opacity(0.85).mT(2).text("Built on Web Technology");
+        .w(48)
+        .h(48)
+        .flexNone()
+        .color("#fff");
+      const brandName = new Box().size(22).lineHeight(1.15).weight(700).text("YoreOS");
+      const brandSub = new Box().size(13).mT(2).opacity(0.85).text("Built on Web Technology");
       const brand = new Box()
         .color("#fff")
         .bindStyle("text-shadow", signal("1px 1px 0 rgb(0 0 0 / 0.35)"))
@@ -222,19 +221,21 @@ export function showLogin({
         .flexRow()
         .items("center")
         .gap(14)
-        .mT(-4)
-        .mL(-4)
-        .mR(-4)
-        .mB(16)
-        .padX(18)
-        .padY(16)
+        .padX(16)
+        .padY(14)
         .border("rgb(var(--c-accent) / 0.45)")
         .child(logo)
         .child(brand);
       bodyBox.child(banner);
 
       const fieldId = "boot-login-name-" + Math.random().toString(36).slice(2, 8);
-      const label = new FieldLabel("User name:").attr("for", fieldId).flexCol().mB(4).size(16);
+      // Win2000 puts "User name:" to the LEFT of the field on one row.
+      const label = new FieldLabel("User name:")
+        .attr("for", fieldId)
+        .size(16)
+        .flexNone()
+        .whiteSpace("nowrap")
+        .w(LABEL_W);
       // Bare Input + the `yore-input-flat` face (js/dialog.js's promptDialog
       // uses the identical recipe): the base sheet's `input[type="text"]`
       // rule wins over `.yore-input-flat`'s own resting declarations (lower
@@ -261,20 +262,37 @@ export function showLogin({
         .minW(0)
         .padX(9)
         .size(18)
+        .flexNone()
         .flexRow()
         .items("center")
         .justify("center")
         .child(new Icon("shuffle-hn"));
       tooltip(shuffle.el, "Random name");
 
-      const fieldRow = new Box().flexRow().gap(6).items("stretch").child(input).child(shuffle);
+      const fieldRow = new Box()
+        .flexRow()
+        .gap(FIELD_GAP)
+        .items("center")
+        .child(label)
+        .child(input)
+        .child(shuffle);
 
-      const form = new Box().padX(2).child(label).child(fieldRow);
+      const form = new Box().padX(FORM_PAD_X).padT(18).padB(8).child(fieldRow);
       bodyBox.child(form);
 
-      const btnsBox = dialogButtonsBox(Box);
+      // OK's left edge lines up with the username field (form pad + label
+      // column + field gap).
+      const btnsBox = new Box()
+        .flexRow()
+        .justify("start")
+        .flexNone()
+        .gap(8)
+        .padL(FORM_PAD_X + LABEL_W + FIELD_GAP)
+        .padR(FORM_PAD_X)
+        .padT(4)
+        .padB(14);
 
-      const logOn = new Button("Log On").dialog({ primary: true });
+      const logOn = new Button("OK").dialog({ primary: true });
       const sync = () => {
         logOn.disabled(input.getValue().trim() === "");
       };
@@ -314,13 +332,13 @@ export function showLogin({
         resolve();
       };
 
+      logOn.onClick(() => finish(true));
+      btnsBox.child(logOn);
       if (!required) {
         const cancel = new Button("Cancel").dialog();
         cancel.onClick(() => finish(false));
         btnsBox.child(cancel);
       }
-      logOn.onClick(() => finish(true));
-      btnsBox.child(logOn);
 
       // required boot login can't be dismissed except by logging on; Log Off
       // can cancel via Esc / backdrop / titlebar ×.

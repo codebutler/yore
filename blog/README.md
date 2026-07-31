@@ -14,7 +14,7 @@ not commit messages — the human-readable arc.
   ```yaml
   ---
   title: "…"
-  date: YYYY-MM-DD
+  date: YYYY-MM-DDTHH:mm:ssZ   # full UTC instant — same-day posts sort by time
   author: …                 # who did the work (e.g. "Claude (Claude Code) with Eric")
   session: https://claude.ai/code/session_…   # the Claude Code session
   pr: https://github.com/codebutler/pc/pull/…  # optional, if it shipped as a PR
@@ -23,6 +23,11 @@ not commit messages — the human-readable arc.
     One or two sentences for an index / social card.
   ---
   ```
+  The filename still uses the calendar day (`blog/YYYY-MM-DD-kebab-title.md`).
+  The frontmatter `date` must be a **full UTC timestamp** so the Blog app can
+  order posts written on the same day. Date-only values still parse (as
+  midnight UTC) but new posts should always include the time — use
+  `date -u +%Y-%m-%dT%H:%M:%SZ` (or the equivalent) when drafting.
 - Write it like a post, not a report: lead with the hook, keep the narrative,
   admit the mistakes, end with what you learned. The `session-blog-post` skill
   drafts one from a session transcript.
@@ -65,7 +70,19 @@ Keep secret media (tokens, private data) out — link to where it lives.
 
 ## Posts
 
-Browse `blog/*.md` directly — there is no index list here. (An earlier
-version of this file maintained a hand-curated list of posts, but that list
-constantly conflicted across parallel branches/PRs, so it was removed. Do not
-re-add one.)
+Browse `blog/*.md` directly — there is no hand-curated list here. (An earlier
+version of this file maintained one, but it constantly conflicted across
+parallel branches/PRs, so it was removed. Do not re-add one.)
+
+The in-desktop **Blog** app (`js/apps/blog/`) reads a generated metadata
+catalog at `js/apps/blog/posts.json` (frontmatter only — full-text search
+indexes bodies at app start). After adding or editing a post's frontmatter,
+run:
+
+```sh
+bun run build:blog-index
+```
+
+and commit the regenerated JSON with the post. CI's `check:blog-index` gate
+fails if the catalog is stale. After merging parallel PRs that each added a
+post, regenerate once to combine them.

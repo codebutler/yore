@@ -1,6 +1,6 @@
 ---
 title: "The checkpointed marathon"
-date: 2026-07-30
+date: 2026-07-30T11:59:56Z
 session: https://claude.ai/code/session_01Es13Ly2HKiQr5dV9YoXV7V
 tags: [epic-627, platform, agents, workflow, capability-hosts, resilience]
 summary: "Eight days, one workflow run resumed nine times through six distinct failure modes — and the only reason any of it shipped is that every stage was a pushed git ref."

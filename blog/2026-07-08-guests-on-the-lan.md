@@ -1,6 +1,6 @@
 ---
 title: "The VM That Opened the Calculator"
-date: 2026-07-08
+date: 2026-07-08T17:11:02Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01P6tz5pxaZATcMEd6eZAkGH
 tags: [vnet, tcpip, 9p, machines, v86, lwip, debugging]

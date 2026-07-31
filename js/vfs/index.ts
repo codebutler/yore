@@ -723,7 +723,11 @@ export async function mkdir(path: string, opts?: { icon?: unknown }) {
   const backend = writableBackend("mkdir", path);
   const sub = subPathFor(backend, path);
   let result = await backend.fs.mkdir!(sub, opts);
-  if (opts?.icon && !(result as VfsEntry | null)?.icon) {
+  // Mount-root icon comes from mount xattrs (e.g. /Home → px-home). Don't
+  // backfill a caller icon onto sub "/" — mkdirp loops over "/Home/…" used
+  // to do that, and the old userFS.write("/") path minted a phantom
+  // empty-named child under ROOT (blank Filer row / Home>Home tree).
+  if (opts?.icon && sub !== "/" && !(result as VfsEntry | null)?.icon) {
     result = await backend.fs.patch!(sub, { icon: opts.icon });
   }
   const entry = reshape(backend, [result])[0];

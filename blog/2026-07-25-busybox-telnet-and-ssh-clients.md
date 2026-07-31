@@ -1,6 +1,6 @@
 ---
 title: "telnet and ssh from the pc shell"
-date: 2026-07-25
+date: 2026-07-25T21:56:51Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-aee60d9f-7250-48af-b1a5-e4923d0f861c
 tags: [wasm, wasi, busybox, telnet, ssh, networking, terminal]

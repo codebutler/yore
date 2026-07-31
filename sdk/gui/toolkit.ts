@@ -218,10 +218,13 @@ export interface DraggableOpts {
   /** Restrict the reported delta to one axis; the other is always 0.
    *  Default `"both"`. */
   axis?: "x" | "y" | "both";
-  /** Grid cell size (px) — when set, `dx`/`dy` are run through the
-   *  snap-to-cell + quadratic sub-cell elastic (`sdk/gui/drag-math.ts`)
-   *  instead of reporting the raw pointer delta. */
-  snap?: number;
+  /** Grid cell size (px) — when set (or when a getter returns a positive
+   *  number), `dx`/`dy` are run through the snap-to-cell + quadratic
+   *  sub-cell elastic (`sdk/gui/drag-math.ts`) instead of reporting the
+   *  raw pointer delta. A zero/undefined result disables snap. Re-read on
+   *  every move so a live preference toggle (Display → Snap windows to
+   *  grid) takes effect on the next gesture without rewiring. */
+  snap?: number | (() => number | undefined);
   /** Cursor applied to the drag surface for the duration of the drag (e.g.
    *  `var(--cursor-grabbing)`), restored to whatever it was on release. */
   cursor?: string;
@@ -1197,13 +1200,18 @@ export class Widget {
     // the axis/snap/delta math is toolkit domain logic and stays here.
     const surface = (opts.handle ?? this).node;
     const axis = opts.axis ?? "both";
-    const cell = opts.snap;
     let startX = 0;
     let startY = 0;
+
+    const cellNow = (): number | undefined => {
+      const s = typeof opts.snap === "function" ? opts.snap() : opts.snap;
+      return s || undefined;
+    };
 
     const applyAxis = (dx: number, dy: number): [number, number] => {
       let x = axis === "y" ? 0 : dx;
       let y = axis === "x" ? 0 : dy;
+      const cell = cellNow();
       if (cell) {
         x = snapWithElastic(x, cell).eased;
         y = snapWithElastic(y, cell).eased;
@@ -1948,8 +1956,13 @@ export interface ViewToggleOption<T> {
  *  became a second consumer (shell-migration epic #420, picker-family
  *  PR-A4) — the former `css/yore-view-toggle.css` is retired in the same
  *  change; this widget reproduces its rules exactly (border/bg on the
- *  frame, transparent per-button border, `border-left` divider between
- *  segments, `:hover`/selected washes). */
+ *  frame, `border: 0` per button, `border-left` divider between segments,
+ *  `:hover`/selected washes).
+ *
+ *  `items("stretch")` is load-bearing: Filer's Toolbar (and the picker's
+ *  topbar) stretch their row to the path-bar height, and the active-segment
+ *  wash + inter-segment divider must fill that frame — `flexRow()`'s default
+ *  `align-items: center` left 18px-tall buttons floating in a 32px frame. */
 export class ViewToggle<T> extends Box {
   constructor(
     options: ReadonlyArray<ViewToggleOption<T>>,
@@ -1957,7 +1970,7 @@ export class ViewToggle<T> extends Box {
     opts: { onChange?: (v: T) => void } = {},
   ) {
     super();
-    this.flexRow().flexNone().border(accent(0.35)).bg(accent(0.06));
+    this.flexRow().items("stretch").flexNone().border(accent(0.35)).bg(accent(0.06));
     options.forEach((opt, i) => {
       const btn = new GhostButton()
         .inlineFlex()
@@ -1966,7 +1979,11 @@ export class ViewToggle<T> extends Box {
         .w(28)
         .p(0)
         .rounded(0)
-        .border("transparent")
+        // Classic `.yore-view-toggle-btn` used `border: 0` (not a transparent
+        // 1px) so the selected wash meets the outer frame edge-to-edge and
+        // the divider is a single shared rule, not an inset box.
+        .noBorder()
+        .lineHeight(1)
         .color(fg())
         .hover((b) => b.bg(accent(0.12)))
         .tooltip(opt.label)
@@ -3384,7 +3401,10 @@ const CHUNK_PX = 13; // solid block period: 11px block + 2px gap
 // which inline styles can't reach — so it's a micro-sheet adopted into the
 // widget's containing root on first layout (El.adoptWhenRooted dedups it per
 // root by css text).
-const CHUNKY_CSS = `progress.yore-chunky::-webkit-progress-bar{background:var(--bg-input);}
+// Track fill is scoped to `[value]` so an indeterminate chunky bar (no value
+// attr — post-download "Installing…" phase) keeps the base sheet's marching
+// hatch instead of a flat `--bg-input` track that looks stuck.
+const CHUNKY_CSS = `progress.yore-chunky[value]::-webkit-progress-bar{background:var(--bg-input);}
 progress.yore-chunky::-webkit-progress-value{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);transition:width 0.2s linear;}
 progress.yore-chunky::-moz-progress-bar{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);}`;
 export class Progress extends Widget {

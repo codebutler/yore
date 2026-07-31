@@ -1,6 +1,6 @@
 ---
 title: "The unglamorous win: shipping Wisp v2 by not using it"
-date: 2026-07-18
+date: 2026-07-18T19:01:58Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01GSdJmYPTgEdviPgVxTQnX6
 tags: [networking, wisp, vnet, licensing, protocols]

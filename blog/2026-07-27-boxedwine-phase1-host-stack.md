@@ -1,6 +1,6 @@
 ---
 title: "BoxedWine Phase 1 host stack — /dev/pcwm, PCM, and the winepc.drv cliff"
-date: 2026-07-27
+date: 2026-07-27T11:15:39Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-2e5db0f7-877b-425a-818c-9769ec90db66
 pr: https://github.com/codebutler/pc/pull/778

@@ -43,8 +43,8 @@ frames (each program in a pc window) via the `yore.wine.decorations` preference
 ## Good first picks
 
 Notepad, Calculator, Solitaire, FreeCell, Minesweeper, SkiFree,
-Space Cadet Pinball, and **PuTTY** (SSH/Telnet client — Internet category).
-Screensavers launch straight into their preview.
+Space Cadet Pinball, **PuTTY** (SSH/Telnet), and **mIRC** (IRC — connect to
+`irc.buzz.internal:6667` for Buzz). Screensavers launch straight into their preview.
 
 ## Engines
 

@@ -360,6 +360,23 @@
           "exports": ["followById"]
         },
         {
+          "path": "js/fts.ts",
+          "title": "fts",
+          "blurb": "Full-text search — shared, pure tokenizer + ranking primitives.",
+          "exports": [
+            "STOPWORDS",
+            "MIN_TOKEN_LEN",
+            "MAX_TOKEN_LEN",
+            "tokenize",
+            "queryTerms",
+            "shardKey",
+            "shardsForTerms",
+            "rankDocs",
+            "buildMemoryIndex",
+            "searchMemoryIndex"
+          ]
+        },
+        {
           "path": "js/guest-services.ts",
           "title": "guest-services",
           "blurb": "the desktop's built-in host services on the virtual LAN.",
@@ -399,6 +416,7 @@
             "hostsEnabled",
             "screenHost",
             "windowHostOf",
+            "windowShadow",
             "wrapWindow",
             "disposeWindowHost",
             "installDesktopHost",
@@ -813,6 +831,12 @@
           "title": "window-shortcuts",
           "blurb": "Global window-level keyboard shortcuts.",
           "exports": ["initWindowShortcuts", "toggleHelp"]
+        },
+        {
+          "path": "js/window-snap-prefs.ts",
+          "title": "window-snap-prefs",
+          "blurb": "Snap-windows-to-grid preference.",
+          "exports": ["snapEnabled", "setSnapEnabled"]
         },
         {
           "path": "js/windows.ts",
@@ -3194,27 +3218,6 @@
       ]
     },
     {
-      "id": "js/omnia",
-      "label": "js/omnia",
-      "modules": [
-        {
-          "path": "js/omnia/fts.ts",
-          "title": "fts",
-          "blurb": "Omnia full-text search — the shared, pure tokenizer + ranking primitives behind the encyclopedia's \"Full text\" mode (…",
-          "exports": [
-            "STOPWORDS",
-            "MIN_TOKEN_LEN",
-            "MAX_TOKEN_LEN",
-            "tokenize",
-            "queryTerms",
-            "shardKey",
-            "shardsForTerms",
-            "rankDocs"
-          ]
-        }
-      ]
-    },
-    {
       "id": "js/packages",
       "label": "js/packages",
       "modules": [
@@ -3954,6 +3957,12 @@
       "label": "js/window-effects",
       "modules": [
         {
+          "path": "js/window-effects/burn.ts",
+          "title": "burn",
+          "blurb": "Burn — Compiz's \"close window with fire\".",
+          "exports": ["BASE_DURATION", "runBurn"]
+        },
+        {
           "path": "js/window-effects/cube.ts",
           "title": "cube",
           "blurb": "Compiz desktop cube — the 3D rotating-cube workspace switch.",
@@ -3964,6 +3973,53 @@
           "title": "genie",
           "blurb": "Genie minimize/restore — the macOS \"suck into the dock\" warp.",
           "exports": ["BASE_DURATION", "runGenie"]
+        },
+        {
+          "path": "js/window-effects/gl-stage.ts",
+          "title": "gl-stage",
+          "blurb": "Shared WebGL plumbing for the window effects (genie, cube, wobbly, burn).",
+          "exports": [
+            "createStage",
+            "compileProgram",
+            "uniform",
+            "sizeStage",
+            "releaseStage",
+            "textureFromCanvas",
+            "updateTexture"
+          ]
+        },
+        {
+          "path": "js/window-effects/prefs.ts",
+          "title": "prefs",
+          "blurb": "Desktop-effect toggles.",
+          "exports": ["fxEnabled", "setFxEnabled", "fxList"]
+        },
+        {
+          "path": "js/window-effects/wobbly.ts",
+          "title": "wobbly",
+          "blurb": "Wobbly windows — drag/resize a window and it wobbles like jelly.",
+          "exports": ["beginWobble", "cancelWobble", "isWobbling"]
+        },
+        {
+          "path": "js/window-effects/wobbly-model.ts",
+          "title": "wobbly-model",
+          "blurb": "Wobbly windows — the spring lattice, with no DOM or GL in sight.",
+          "exports": [
+            "GRID",
+            "SPRING_K",
+            "FRICTION",
+            "restPoint",
+            "anchorIndexFor",
+            "MIDDLE_ANCHOR",
+            "createModel",
+            "setAnchor",
+            "setRect",
+            "snapToRest",
+            "stepModel",
+            "isSettled",
+            "patchPoint",
+            "evaluateMesh"
+          ]
         }
       ]
     }

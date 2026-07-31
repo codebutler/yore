@@ -1,6 +1,6 @@
 ---
 title: "A CD-ROM for your Windows guest"
-date: 2026-07-18
+date: 2026-07-18T17:07:41Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01GsSRrjvbzV8yRaujBakBhs
 pr: https://github.com/codebutler/pc/pull/671

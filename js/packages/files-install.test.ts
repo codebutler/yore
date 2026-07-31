@@ -87,6 +87,9 @@ function fakeUi() {
     progress(l: number) {
       this.events.push(["progress", l]);
     },
+    beginInstalling() {
+      this.events.push(["beginInstalling"]);
+    },
     async fail(m: string) {
       this.events.push(["fail", m]);
     },
@@ -142,6 +145,7 @@ test("fresh install: every file fetched, verified, stored; receipt written", asy
   for (const f of MANIFEST.files) expect(await store.has(f.scope, f.key)).toBe(true);
   expect(await readReceipt(store, ENTRY.pkgId)).toEqual({ version: 2 });
   expect(d.ui.events[0]).toEqual(["begin", false]);
+  expect(d.ui.events.some((e) => e[0] === "beginInstalling")).toBe(true);
   expect(d.ui.events.at(-1)).toEqual(["finish", false]);
 });
 

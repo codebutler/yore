@@ -1,6 +1,6 @@
 ---
 title: "BoxedWine is not a Linux VM — rootless needs a real Wine driver"
-date: 2026-07-26
+date: 2026-07-27T11:15:39Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-2e5db0f7-877b-425a-818c-9769ec90db66
 pr: https://github.com/codebutler/pc/pull/778

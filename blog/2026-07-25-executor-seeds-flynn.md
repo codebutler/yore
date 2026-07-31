@@ -1,6 +1,6 @@
 ---
 title: "Executor seeds Flynn — a real MacTCP Telnet client"
-date: 2026-07-25
+date: 2026-07-25T22:31:55Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-e527ad83-4611-4657-9f95-4fe99f171f3f
 pr: https://github.com/codebutler/pc/pull/768

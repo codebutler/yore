@@ -1,6 +1,6 @@
 ---
 title: "Forking v86 in-repo: named virtio-serial ports and multiple 9p devices"
-date: 2026-07-17
+date: 2026-07-17T17:17:15Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01WwJBJtYWuLt3bY4BXyWz9x
 pr: https://github.com/codebutler/pc/pull/655

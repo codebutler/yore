@@ -1,6 +1,6 @@
 ---
 title: "Don't let two tabs share a hard disk"
-date: 2026-07-25
+date: 2026-07-25T20:48:10Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-276d3f1f-e693-4802-a90e-19de1b34398e
 pr: https://github.com/codebutler/pc/pull/764

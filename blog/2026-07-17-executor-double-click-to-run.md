@@ -1,6 +1,6 @@
 ---
 title: "Double-click to run: teaching Executor to boot straight into a Mac app"
-date: 2026-07-17
+date: 2026-07-17T13:06:08Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_014qeCcoUUGTVbqStiPxgRgX
 pr: https://github.com/codebutler/pc/pull/652

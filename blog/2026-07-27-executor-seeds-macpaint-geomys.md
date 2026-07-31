@@ -1,6 +1,6 @@
 ---
 title: "Executor seeds MacPaint and Geomys"
-date: 2026-07-27
+date: 2026-07-27T11:07:56Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-4f3d2537-5c79-41bb-9787-318f0c8a0614
 pr: https://github.com/codebutler/pc/pull/786

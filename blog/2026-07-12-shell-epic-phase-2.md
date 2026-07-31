@@ -1,6 +1,6 @@
 ---
 title: "Un-wrapping the widgets: Phase 2 of the shell epic, and a war with the CI queue"
-date: 2026-07-12
+date: 2026-07-12T21:45:18Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 pr: https://github.com/codebutler/pc/pull/504

@@ -1,6 +1,6 @@
 ---
 title: "The titlebar menu that thought it was a drag"
-date: 2026-07-17
+date: 2026-07-17T04:23:27Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01JjNkUBSo5XuMYRVaGjUAAY
 pr: https://github.com/codebutler/pc/pull/633

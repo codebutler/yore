@@ -56,13 +56,14 @@ const INPUT_CODE_TO_KIND: Record<number, PcwmInputKind> = {
   7: "keypress",
 };
 
-export type PcwmChromeAction = "close" | "minimize" | "restore" | "resize";
+export type PcwmChromeAction = "close" | "minimize" | "restore" | "resize" | "move";
 
 const CHROME_ACTION_TO_CODE: Record<PcwmChromeAction, number> = {
   close: 1,
   minimize: 2,
   restore: 3,
   resize: 4,
+  move: 5,
 };
 
 const CHROME_CODE_TO_ACTION: Record<number, PcwmChromeAction> = {
@@ -70,6 +71,7 @@ const CHROME_CODE_TO_ACTION: Record<number, PcwmChromeAction> = {
   2: "minimize",
   3: "restore",
   4: "resize",
+  5: "move",
 };
 
 export type DecodedPcwmMessage =
@@ -131,6 +133,8 @@ export interface PcwmInput {
 export interface PcwmChrome {
   hwnd: number;
   action: PcwmChromeAction;
+  x?: number;
+  y?: number;
   w?: number;
   h?: number;
 }
@@ -201,11 +205,12 @@ export function encodeInput(msg: PcwmInput): Uint8Array {
   return buf;
 }
 
-/** Encode host→guest CHROME (close / minimize / restore / resize). */
+/** Encode host→guest CHROME (close / minimize / restore / resize / move). */
 export function encodeChrome(msg: PcwmChrome): Uint8Array {
   const action = CHROME_ACTION_TO_CODE[msg.action];
   if (!action) throw new Error(`pcwm: bad chrome action ${msg.action}`);
-  const { buf, dv } = alloc(PCWM_H2G.CHROME, 4 + 2 + 2 + 4 + 4);
+  // hwnd i32, action u16, flags u16, x i32, y i32, w i32, h i32
+  const { buf, dv } = alloc(PCWM_H2G.CHROME, 4 + 2 + 2 + 4 + 4 + 4 + 4);
   let o = HDR;
   dv.setInt32(o, msg.hwnd | 0, true);
   o += 4;
@@ -213,6 +218,10 @@ export function encodeChrome(msg: PcwmChrome): Uint8Array {
   o += 2;
   dv.setUint16(o, 0, true);
   o += 2;
+  dv.setInt32(o, msg.x ?? 0, true);
+  o += 4;
+  dv.setInt32(o, msg.y ?? 0, true);
+  o += 4;
   dv.setInt32(o, msg.w ?? 0, true);
   o += 4;
   dv.setInt32(o, msg.h ?? 0, true);
@@ -442,7 +451,7 @@ export function decodeInput(bytes: Uint8Array): PcwmInput | null {
 
 /** Decode host→guest CHROME (tests / guest side). */
 export function decodeChrome(bytes: Uint8Array): PcwmChrome | null {
-  if (bytes.byteLength < HDR + 16) return null;
+  if (bytes.byteLength < HDR + 24) return null;
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (dv.getUint32(0, true) !== MAGIC || dv.getUint16(6, true) !== PCWM_H2G.CHROME) return null;
   const action = CHROME_CODE_TO_ACTION[dv.getUint16(HDR + 4, true)];
@@ -450,7 +459,9 @@ export function decodeChrome(bytes: Uint8Array): PcwmChrome | null {
   return {
     hwnd: dv.getInt32(HDR, true),
     action,
-    w: dv.getInt32(HDR + 8, true),
-    h: dv.getInt32(HDR + 12, true),
+    x: dv.getInt32(HDR + 8, true),
+    y: dv.getInt32(HDR + 12, true),
+    w: dv.getInt32(HDR + 16, true),
+    h: dv.getInt32(HDR + 20, true),
   };
 }

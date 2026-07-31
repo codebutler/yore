@@ -48,4 +48,19 @@ describe("createWmServicer", () => {
     expect(Array.from(data.subarray(0, 3))).toEqual([1, 2, 3]);
     svc.close();
   });
+
+  test("empty blocking READ completes immediately (must not hold SAB turn)", () => {
+    const sab = createWmSab(64 * 1024);
+    const ctrl = new Int32Array(sab, 0, 8);
+    const svc = createWmServicer(sab, () => {});
+
+    ctrl[I_OP] = 2; // READ
+    ctrl[3] = 64;
+    ctrl[4] = 0; // blocking — still must reply so WRITE can proceed
+    Atomics.store(ctrl, I_TURN, TURN_SERVICER);
+    svc.service();
+    expect(Atomics.load(ctrl, I_TURN)).toBe(TURN_WORKER);
+    expect(ctrl[I_STATUS]).toBe(0);
+    svc.close();
+  });
 });

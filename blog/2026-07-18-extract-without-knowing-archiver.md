@@ -1,6 +1,6 @@
 ---
 title: "Extract, without the Finder knowing Archiver exists"
-date: 2026-07-18
+date: 2026-07-18T02:53:40Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01HcbDetxCqkhLMX4xA3rHW3
 tags: [architecture, plugins, filer, archiver, context-menu]

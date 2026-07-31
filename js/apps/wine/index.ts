@@ -61,7 +61,7 @@ import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-vi
 
 const RUNTIME_DLL_BASE = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
 
-/** Upstream demos + pc-local entries (PuTTY, …). Locals first so Internet
+/** Upstream demos + pc-local entries (PuTTY, mIRC, …). Locals first so Internet
  *  shows up near the top of the category rail. */
 const ALL_DEMOS: WineDemo[] = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
 const ALL_DEMO_GROUPS: string[] = [

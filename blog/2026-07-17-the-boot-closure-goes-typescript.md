@@ -1,6 +1,6 @@
 ---
 title: "The last 199 files: converting pc's boot closure to TypeScript"
-date: 2026-07-17
+date: 2026-07-17T17:30:06Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Mi8CC1nuUf4Mcd19UWUENk
 pr: https://github.com/codebutler/pc/pull/649

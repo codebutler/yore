@@ -110,11 +110,15 @@ export async function ensurePreviewStore(store: EventMap): Promise<void> {
 }
 
 // mkdir each segment of a deep path so the leaf exists.
+// Skip `/Home` — userFS mount root; its icon is mount xattrs, and
+// mkdir("/Home", { icon }) historically backfilled via write("/") into a
+// phantom empty-named ROOT child (blank Filer row / Home>Home tree).
 async function mkdirp(path: string, leafIcon: string): Promise<void> {
   const parts = path.split("/").filter(Boolean);
   let acc = "";
   for (let i = 0; i < parts.length; i++) {
     acc += "/" + parts[i];
+    if (acc === "/Home") continue;
     const icon = i === parts.length - 1 ? leafIcon : "px-folder";
     try {
       await mkdir(acc, { icon: appFolderIcon(icon) });

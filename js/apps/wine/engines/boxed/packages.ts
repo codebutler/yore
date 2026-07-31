@@ -27,6 +27,13 @@ export const BOXED_PACKAGES: Record<string, BoxedPackage> = {
     resolution: "800x600",
     label: "PuTTY",
   },
+  /** mIRC 4.1 — IRC client (Buzz proxy at irc.buzz.internal:6667). */
+  mirc: {
+    appZip: "mirc.zip",
+    program: "mirc.exe",
+    resolution: "800x600",
+    label: "mIRC",
+  },
 };
 
 export function boxedPackageForDemo(demoId: string): BoxedPackage | null {

@@ -5,3 +5,5 @@ upstream wine-assembly demo site. Each subdirectory is one program;
 `js/apps/wine/catalog-local.ts` points at them via `localBase`.
 
 - `putty/` — PuTTY 0.60 (MIT). Config dialog exercised under Wine Assembly.
+- `mirc/` — mIRC 4.1 (shareware). IRC client; default server seeds Buzz
+  (`irc.buzz.internal:6667`).

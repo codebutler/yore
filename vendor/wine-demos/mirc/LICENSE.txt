@@ -1,0 +1,4 @@
+mIRC 4.1 — Copyright (c) 1995-1996 Khaled Mardam-Bey / mIRC Co. Ltd.
+Distributed as shareware. See the original README.TXT and mirc.hlp for
+license terms. Archived copy used here:
+https://archive.org/details/MIRC41_ZIP

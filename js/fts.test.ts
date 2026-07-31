@@ -1,5 +1,14 @@
 import { test, expect } from "bun:test";
-import { tokenize, queryTerms, shardKey, shardsForTerms, rankDocs, STOPWORDS } from "./fts.ts";
+import {
+  tokenize,
+  queryTerms,
+  shardKey,
+  shardsForTerms,
+  rankDocs,
+  STOPWORDS,
+  buildMemoryIndex,
+  searchMemoryIndex,
+} from "./fts.ts";
 
 test("tokenize lowercases, drops short tokens, stopwords and punctuation", () => {
   expect(tokenize("Aristotle was born in Stagira.")).toEqual(["aristotle", "born", "stagira"]);
@@ -34,7 +43,7 @@ test("shardKey buckets by first letter, non-letters into 0", () => {
 test("shardsForTerms groups deduped terms by shard", () => {
   const by = shardsForTerms(["apple", "art", "banana", "apple"]);
   expect([...by.keys()].sort()).toEqual(["a", "b"]);
-  expect(by.get("a").sort()).toEqual(["apple", "art"]);
+  expect(by.get("a")!.sort()).toEqual(["apple", "art"]);
   expect(by.get("b")).toEqual(["banana"]);
 });
 
@@ -82,4 +91,28 @@ test("rankDocs ties break alphabetically by title", () => {
   const postings = postingsTable({ x: { 1: 1, 2: 1 } });
   const titles: Record<number, string> = { 1: "Zeta", 2: "Alpha" };
   expect(rankDocs(["x"], postings, (d) => titles[d])).toEqual([2, 1]);
+});
+
+// ── buildMemoryIndex / searchMemoryIndex ────────────────────────────────
+
+test("memory index finds body-only terms and ranks title hits first", () => {
+  const index = buildMemoryIndex([
+    {
+      id: "aristotle",
+      title: "Aristotle",
+      text: "Greek philosopher born in Stagira.",
+    },
+    {
+      id: "stagira",
+      title: "Stagira",
+      text: "Birthplace of Aristotle on the Chalcidice peninsula.",
+    },
+  ]);
+  // Body-only mention of Stagira in Aristotle's article — plus the titled article.
+  expect(searchMemoryIndex(index, "stagira")).toEqual(["stagira", "aristotle"]);
+  // Title hit for Aristotle ranks above the body mention in Stagira.
+  expect(searchMemoryIndex(index, "aristotle")).toEqual(["aristotle", "stagira"]);
+  // AND: both terms required.
+  expect(searchMemoryIndex(index, "aristotle chalcidice")).toEqual(["stagira"]);
+  expect(searchMemoryIndex(index, "")).toEqual([]);
 });

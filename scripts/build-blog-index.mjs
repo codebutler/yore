@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// Generates js/apps/blog/posts.json — the catalog the Blog app reads to
-// populate its post list and full-text search. Walks blog/*.md (dated post
-// files only; skips README.md), parses YAML frontmatter + flattens each body
-// to a lowercased `text` field via the shared posts.ts helpers, and writes
-// a deterministic newest-first JSON index.
+// Generates js/apps/blog/posts.json — the metadata catalog the Blog app
+// reads to populate its post list. Walks blog/*.md (dated post files only;
+// skips README.md), parses YAML frontmatter via the shared posts.ts helpers,
+// and writes a deterministic newest-first JSON index. Full-text search is
+// built at app start by fetching each post body — this file stays thin.
 //
 // No build step runs in CI for the site itself, so this is committed like
 // the Help sdk-index: run `bun run build:blog-index` after adding/editing a
-// post and commit the regenerated JSON. The script is deterministic (sorted)
-// so re-running on a clean tree produces no diff. After merging parallel PRs
-// that each added a post, regenerate once.
+// post's frontmatter and commit the regenerated JSON. The script is
+// deterministic (sorted) so re-running on a clean tree produces no diff.
+// After merging parallel PRs that each added a post, regenerate once.
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

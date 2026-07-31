@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  buildBlogFtsIndex,
   comparePostsNewestFirst,
   filterPosts,
   isBlogPostFilename,
@@ -64,7 +65,7 @@ Hello.
 });
 
 describe("searchableTextFromBody", () => {
-  test("lowercases and strips markdown chrome while keeping code + link labels", () => {
+  test("strips markdown chrome while keeping code + link labels", () => {
     const text = searchableTextFromBody(`# Title
 
 See [the PR](https://example.com) and ![wave](./a.png).
@@ -75,10 +76,10 @@ const SharedArrayBuffer = 1;
 
 - **Bold** item
 `);
-    expect(text).toContain("title");
-    expect(text).toContain("the pr");
-    expect(text).toContain("const sharedarraybuffer = 1");
-    expect(text).toContain("bold item");
+    expect(text.toLowerCase()).toContain("title");
+    expect(text.toLowerCase()).toContain("the pr");
+    expect(text).toContain("const SharedArrayBuffer = 1");
+    expect(text.toLowerCase()).toContain("bold item");
     expect(text).not.toContain("https://example.com");
     expect(text).not.toContain("./a.png");
     expect(text).not.toContain("```");
@@ -86,7 +87,7 @@ const SharedArrayBuffer = 1;
 });
 
 describe("postMetaFromSource", () => {
-  test("builds a catalog row from filename + source", () => {
+  test("builds a metadata-only catalog row from filename + source", () => {
     const meta = postMetaFromSource(
       "2026-07-31-example.md",
       `---
@@ -109,7 +110,6 @@ Body mentions SwiftShader.
       pr: undefined,
       tags: ["a"],
       summary: "A short blurb.",
-      text: "body mentions swiftshader.",
     });
   });
 
@@ -117,11 +117,10 @@ Body mentions SwiftShader.
     const meta = postMetaFromSource("2026-01-02-no-meta.md", "# Hi\n");
     expect(meta.date).toBe("2026-01-02");
     expect(meta.title).toBe("2026-01-02-no-meta");
-    expect(meta.text).toBe("hi");
   });
 });
 
-describe("comparePostsNewestFirst / filterPosts", () => {
+describe("comparePostsNewestFirst / filterPosts / FTS", () => {
   const posts: BlogPostMeta[] = [
     {
       slug: "2026-07-01-older",
@@ -130,7 +129,6 @@ describe("comparePostsNewestFirst / filterPosts", () => {
       date: "2026-07-01",
       tags: ["vfs"],
       summary: "about disks",
-      text: "we fixed the sharedarraybuffer path under coop",
     },
     {
       slug: "2026-07-31-newer",
@@ -139,7 +137,6 @@ describe("comparePostsNewestFirst / filterPosts", () => {
       date: "2026-07-31",
       tags: ["wine"],
       summary: "about pe files",
-      text: "putty dialog layout was incomplete",
     },
   ];
 
@@ -148,32 +145,39 @@ describe("comparePostsNewestFirst / filterPosts", () => {
     expect(sorted.map((p) => p.slug)).toEqual(["2026-07-31-newer", "2026-07-01-older"]);
   });
 
-  test("filters across title, tags, summary", () => {
+  test("metadata fallback filters across title, tags, summary", () => {
     expect(filterPosts(posts, "wine").map((p) => p.slug)).toEqual(["2026-07-31-newer"]);
     expect(filterPosts(posts, "disk").map((p) => p.slug)).toEqual(["2026-07-01-older"]);
     expect(filterPosts(posts, "  ").length).toBe(2);
   });
 
-  test("full-text matches body-only terms and ranks meta hits first", () => {
-    expect(filterPosts(posts, "sharedarraybuffer").map((p) => p.slug)).toEqual([
+  test("inverted index finds body-only terms and ranks title hits first", () => {
+    const bodies = new Map([
+      ["2026-07-01-older", "we fixed the SharedArrayBuffer path under coop"],
+      ["2026-07-31-newer", "putty dialog layout was incomplete"],
+    ]);
+    const fts = buildBlogFtsIndex(posts, bodies);
+    expect(filterPosts(posts, "sharedarraybuffer", fts).map((p) => p.slug)).toEqual([
       "2026-07-01-older",
     ]);
-    expect(filterPosts(posts, "putty").map((p) => p.slug)).toEqual(["2026-07-31-newer"]);
-    // "wine" is a meta hit on newer; a body-only hit on older would follow.
-    const withBodyWine: BlogPostMeta[] = [
-      posts[0],
-      { ...posts[1], text: "no body hit here" },
+    expect(filterPosts(posts, "putty", fts).map((p) => p.slug)).toEqual(["2026-07-31-newer"]);
+    // Title "Newer Wine" ranks above a body-only mention of wine.
+    const withBodyWine = [
+      ...posts,
       {
         slug: "2026-06-01-misc",
         path: "blog/2026-06-01-misc.md",
         title: "Misc",
         date: "2026-06-01",
-        tags: [],
+        tags: [] as string[],
         summary: "",
-        text: "mentions wine in the body only",
       },
     ];
-    expect(filterPosts(withBodyWine, "wine").map((p) => p.slug)).toEqual([
+    const fts2 = buildBlogFtsIndex(
+      withBodyWine,
+      new Map([...bodies, ["2026-06-01-misc", "mentions wine in the body only"]]),
+    );
+    expect(filterPosts(withBodyWine, "wine", fts2).map((p) => p.slug)).toEqual([
       "2026-07-31-newer",
       "2026-06-01-misc",
     ]);

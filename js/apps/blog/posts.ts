@@ -1,6 +1,9 @@
 // Pure blog-post helpers — frontmatter parsing, index shaping, search.
 // Headless-importable (no fetch/DOM) so bun tests and the index builder
-// share one implementation.
+// share one implementation. Full-text search uses the shared inverted-index
+// primitives in `js/fts.ts` (same tokenizer/ranking as Omnia).
+
+import { buildMemoryIndex, searchMemoryIndex, type MemoryFtsIndex } from "../../fts.ts";
 
 export interface BlogPostMeta {
   /** Filename without `.md`, e.g. `2026-07-31-win2k-login-layout`. */
@@ -14,12 +17,10 @@ export interface BlogPostMeta {
   pr?: string;
   tags: string[];
   summary: string;
-  /**
-   * Lowercased plain-text body for full-text search (built by
-   * `build:blog-index`). Omitted/empty on hand-shaped test fixtures.
-   */
-  text?: string;
 }
+
+/** In-memory inverted index over blog posts (built at app start). */
+export type BlogFtsIndex = MemoryFtsIndex;
 
 export interface BlogIndex {
   posts: BlogPostMeta[];
@@ -134,7 +135,7 @@ function unquote(s: string): string {
 }
 
 /**
- * Flatten a markdown body to lowercased plain text for the search index.
+ * Flatten a markdown body to plain text for the search index.
  * Drops fences/images/link targets but keeps link labels and code contents
  * (identifiers in snippets are often what someone searches for).
  */
@@ -154,20 +155,19 @@ export function searchableTextFromBody(body: string): string {
   s = s.replace(/[*_~`]+/g, "");
   s = s.replace(/\|/g, " ");
   s = s.replace(/^\s*[-*_]{3,}\s*$/gm, " ");
-  return s.toLowerCase().replace(/\s+/g, " ").trim();
+  return s.replace(/\s+/g, " ").trim();
 }
 
-/** Build a catalog row from a filename + file contents. */
+/** Build a catalog row from a filename + file contents (metadata only). */
 export function postMetaFromSource(filename: string, source: string): BlogPostMeta {
   const slug = filename.replace(/\.md$/i, "");
-  const { meta, body } = parseFrontmatter(source);
+  const { meta } = parseFrontmatter(source);
   const dateMatch = /^(\d{4}-\d{2}-\d{2})/.exec(slug);
   const tags = Array.isArray(meta.tags)
     ? meta.tags.map(String)
     : typeof meta.tags === "string" && meta.tags
       ? [String(meta.tags)]
       : [];
-  const text = searchableTextFromBody(body);
   return {
     slug,
     path: `blog/${filename}`,
@@ -178,33 +178,62 @@ export function postMetaFromSource(filename: string, source: string): BlogPostMe
     pr: meta.pr != null && meta.pr !== "" ? String(meta.pr) : undefined,
     tags,
     summary: String(meta.summary || "").trim(),
-    ...(text ? { text } : {}),
   };
 }
 
-/**
- * Case-insensitive filter across title / summary / tags / slug / author /
- * and the indexed body (`text`). Metadata hits sort before body-only hits;
- * within each group the input order (newest-first) is preserved.
- */
-export function filterPosts(posts: readonly BlogPostMeta[], query: string): BlogPostMeta[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return posts.slice();
-  const metaHits: BlogPostMeta[] = [];
-  const bodyHits: BlogPostMeta[] = [];
-  for (const p of posts) {
-    if (postMatchesMeta(p, q)) metaHits.push(p);
-    else if (p.text?.includes(q)) bodyHits.push(p);
-  }
-  return metaHits.concat(bodyHits);
+/** Plain-text fields indexed alongside the body (title is passed separately). */
+export function searchableMetaText(post: BlogPostMeta): string {
+  return [post.summary, post.tags.join(" "), post.author || "", post.slug.replace(/-/g, " ")]
+    .filter(Boolean)
+    .join(" ");
 }
 
-function postMatchesMeta(p: BlogPostMeta, q: string): boolean {
-  if (p.title.toLowerCase().includes(q)) return true;
-  if (p.summary.toLowerCase().includes(q)) return true;
-  if (p.slug.toLowerCase().includes(q)) return true;
-  if (p.author?.toLowerCase().includes(q)) return true;
-  return p.tags.some((t) => t.toLowerCase().includes(q));
+/**
+ * Build an inverted index from posts + already-fetched body text (keyed by
+ * slug). Missing bodies are still indexed on metadata/title.
+ */
+export function buildBlogFtsIndex(
+  posts: readonly BlogPostMeta[],
+  bodyBySlug: ReadonlyMap<string, string> = new Map(),
+): BlogFtsIndex {
+  return buildMemoryIndex(
+    posts.map((post) => ({
+      id: post.slug,
+      title: post.title,
+      text: `${searchableMetaText(post)} ${bodyBySlug.get(post.slug) || ""}`,
+    })),
+  );
+}
+
+/**
+ * Search posts. With an FTS index: token AND + title boost via `js/fts.ts`.
+ * Without (still indexing): case-insensitive metadata substring fallback.
+ * Empty query → catalog order.
+ */
+export function filterPosts(
+  posts: readonly BlogPostMeta[],
+  query: string,
+  fts: BlogFtsIndex | null = null,
+): BlogPostMeta[] {
+  const q = query.trim();
+  if (!q) return posts.slice();
+  if (fts) {
+    const bySlug = new Map(posts.map((p) => [p.slug, p]));
+    const out: BlogPostMeta[] = [];
+    for (const slug of searchMemoryIndex(fts, q)) {
+      const post = bySlug.get(slug);
+      if (post) out.push(post);
+    }
+    return out;
+  }
+  const needle = q.toLowerCase();
+  return posts.filter((p) => {
+    if (p.title.toLowerCase().includes(needle)) return true;
+    if (p.summary.toLowerCase().includes(needle)) return true;
+    if (p.slug.toLowerCase().includes(needle)) return true;
+    if (p.author?.toLowerCase().includes(needle)) return true;
+    return p.tags.some((t) => t.toLowerCase().includes(needle));
+  });
 }
 
 /**

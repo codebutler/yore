@@ -4,13 +4,18 @@
 
 import { mdToHtml, MARKDOWN_CSS } from "../../markdown.ts";
 import {
+  type BlogFtsIndex,
   type BlogIndex,
   type BlogPostMeta,
+  buildBlogFtsIndex,
   filterPosts,
   parseFrontmatter,
   rewriteBlogAssetUrls,
+  searchableTextFromBody,
   welcomeMarkdown,
 } from "./posts.ts";
+
+export type { BlogFtsIndex };
 
 export const TITLE = "Blog";
 export const POSTS_INDEX_PATH = "js/apps/blog/posts.json";
@@ -115,12 +120,46 @@ export async function fetchPostSource(path: string): Promise<string> {
   return res.text();
 }
 
+/**
+ * Fetch every post body and build an inverted FTS index (`js/fts.ts`).
+ * Runs at Blog app start so `posts.json` stays a thin metadata catalog.
+ * Failures skip that body's text (title/summary/tags still index).
+ * Inject `fetchSource` in tests.
+ */
+export async function buildPostFtsIndex(
+  posts: readonly BlogPostMeta[],
+  fetchSource: (path: string) => Promise<string> = fetchPostSource,
+): Promise<BlogFtsIndex> {
+  const bodyBySlug = new Map<string, string>();
+  await Promise.all(
+    posts.map(async (post) => {
+      try {
+        const source = await fetchSource(post.path);
+        const { body } = parseFrontmatter(source);
+        bodyBySlug.set(post.slug, searchableTextFromBody(body));
+      } catch (err) {
+        console.warn(`[blog] search index skip ${post.slug}`, err);
+      }
+    }),
+  );
+  return buildBlogFtsIndex(posts, bodyBySlug);
+}
+
 export function findPost(posts: readonly BlogPostMeta[], slug: string): BlogPostMeta | undefined {
   return posts.find((p) => p.slug === slug);
 }
 
-export function postsMatching(posts: readonly BlogPostMeta[], query: string): BlogPostMeta[] {
-  return filterPosts(posts, query);
+export function postsMatching(
+  posts: readonly BlogPostMeta[],
+  query: string,
+  fts: BlogFtsIndex | null = null,
+): BlogPostMeta[] {
+  return filterPosts(posts, query, fts);
+}
+
+export function indexingStatus(posts: readonly BlogPostMeta[]): string {
+  const n = posts.length;
+  return `Indexing search… ${n} post${n === 1 ? "" : "s"}`;
 }
 
 function escapeHtml(s: string): string {

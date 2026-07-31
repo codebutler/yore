@@ -264,6 +264,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   function wireViewInput(view: HostView): () => void {
     const cv = view.canvas!;
     const hwnd = view.hwnd;
+    /** Win98-ish caption band for host-driven native drag (guest modal move
+     *  loops don't wake reliably on the shared /dev/pcwm SAB). */
+    const NATIVE_CAPTION_H = 28;
 
     const coords = (clientX: number, clientY: number): { x: number; y: number; abs?: boolean } => {
       if (native) {
@@ -293,16 +296,34 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     };
 
     let dragging = false;
+    let captionDrag: { grabX: number; grabY: number; origX: number; origY: number } | null = null;
+
     const windowMouseMove = (e: MouseEvent): void => {
       if (!dragging) return;
       e.preventDefault();
+      if (captionDrag && view.winEl) {
+        const nx = Math.round(captionDrag.origX + (e.clientX - captionDrag.grabX));
+        const ny = Math.round(captionDrag.origY + (e.clientY - captionDrag.grabY));
+        view.lastX = nx;
+        view.lastY = ny;
+        view.winEl.style.left = nx + "px";
+        view.winEl.style.top = ny + "px";
+        opts.onHostToGuest(encodeChrome({ hwnd, action: "move", x: nx, y: ny }));
+        return;
+      }
       mouse("move", e);
     };
     const windowMouseUp = (e: MouseEvent): void => {
       if (!dragging) return;
       dragging = false;
       e.preventDefault();
-      mouse("up", e);
+      if (captionDrag) {
+        captionDrag = null;
+        // Final move already streamed; still deliver up for guest state.
+        mouse("up", e);
+      } else {
+        mouse("up", e);
+      }
       window.removeEventListener("mousemove", windowMouseMove, true);
       window.removeEventListener("mouseup", windowMouseUp, true);
     };
@@ -310,6 +331,34 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     const onMouseDown = (e: MouseEvent): void => {
       e.preventDefault();
       cv.focus();
+      const local = coords(e.clientX, e.clientY);
+      // Native CSD: host owns caption drag so the window moves even when the
+      // guest move-loop can't wake on /dev/pcwm mid-gesture.
+      if (native && e.button === 0 && !view.owned) {
+        const canvasY = native
+          ? (() => {
+              const rect = cv.getBoundingClientRect();
+              return Math.floor(((e.clientY - rect.top) * view.lastH) / Math.max(1, rect.height));
+            })()
+          : local.y;
+        const canvasX = (() => {
+          const rect = cv.getBoundingClientRect();
+          return Math.floor(((e.clientX - rect.left) * view.lastW) / Math.max(1, rect.width));
+        })();
+        // Leave the close/min/max buttons (right ~50px) to the guest.
+        if (canvasY >= 0 && canvasY < NATIVE_CAPTION_H && canvasX < view.lastW - 50) {
+          captionDrag = {
+            grabX: e.clientX,
+            grabY: e.clientY,
+            origX: view.lastX,
+            origY: view.lastY,
+          };
+          dragging = true;
+          window.addEventListener("mousemove", windowMouseMove, true);
+          window.addEventListener("mouseup", windowMouseUp, true);
+          return;
+        }
+      }
       mouse("down", e);
       dragging = true;
       window.addEventListener("mousemove", windowMouseMove, true);

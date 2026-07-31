@@ -38,6 +38,7 @@ enum
     PCWM_CHROME_MINIMIZE = 2,
     PCWM_CHROME_RESTORE = 3,
     PCWM_CHROME_RESIZE = 4,
+    PCWM_CHROME_MOVE = 5,
 };
 
 #define PCWM_INPUT_FLAG_ABS 1
@@ -119,7 +120,6 @@ static void send_mouse(HWND hwnd, INT x, INT y, DWORD flags, DWORD data)
         }
         SERVER_END_REQ;
     }
-    /* Capture is owned by win32u once a button is down; pass the target hwnd. */
     NtUserSendHardwareInput(hwnd, 0, &input, 0);
 }
 
@@ -132,7 +132,6 @@ static void handle_input(const BYTE *p, UINT len)
     DWORD mf = 0;
     WORD scan;
 
-    /* hwnd i32, kind u16, flags u16, x i32, y i32, button i32, deltaY f64, vk i32, ch i32 */
     if (len < 36) return;
     hwnd = LongToHandle(pcwm_get_i32(p));
     kind = pcwm_get_u16(p + 4);
@@ -142,7 +141,7 @@ static void handle_input(const BYTE *p, UINT len)
     button = pcwm_get_i32(p + 16);
     delta_y = pcwm_get_f64(p + 20);
     vk = pcwm_get_i32(p + 28);
-    (void)pcwm_get_i32(p + 32); /* ch — WM_CHAR synthesized from keydown */
+    (void)pcwm_get_i32(p + 32);
 
     if (!(flags & PCWM_INPUT_FLAG_ABS) && hwnd)
     {
@@ -195,28 +194,28 @@ static void handle_input(const BYTE *p, UINT len)
         break;
     }
     case PCWM_INPUT_KEYPRESS:
-        /* Ignored — Wine synthesizes WM_CHAR from keydown. */
         break;
     default:
         TRACE("unknown input kind %u\n", kind);
         break;
     }
-    (void)flags; /* DBL reserved; system synthesizes from click timing */
+    (void)flags;
 }
 
 static void handle_chrome(const BYTE *p, UINT len)
 {
     HWND hwnd;
     UINT16 action;
-    INT w, h;
+    INT x, y, w, h;
 
-    if (len < 16) return;
+    /* hwnd i32, action u16, flags u16, x i32, y i32, w i32, h i32 */
+    if (len < 24) return;
     hwnd = LongToHandle(pcwm_get_i32(p));
     action = pcwm_get_u16(p + 4);
-    w = pcwm_get_i32(p + 8);
-    h = pcwm_get_i32(p + 12);
-    (void)w;
-    (void)h;
+    x = pcwm_get_i32(p + 8);
+    y = pcwm_get_i32(p + 12);
+    w = pcwm_get_i32(p + 16);
+    h = pcwm_get_i32(p + 20);
 
     switch (action)
     {
@@ -230,7 +229,12 @@ static void handle_chrome(const BYTE *p, UINT len)
         NtUserShowWindow(hwnd, SW_RESTORE);
         break;
     case PCWM_CHROME_RESIZE:
-        /* Host already sized the view; guest POS follows from win32u. */
+        if (w > 0 && h > 0)
+            NtUserSetWindowPos(hwnd, 0, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        break;
+    case PCWM_CHROME_MOVE:
+        /* Host-driven native caption drag — keep guest HWND in sync. */
+        NtUserSetWindowPos(hwnd, 0, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         break;
     default:
         break;
@@ -239,7 +243,6 @@ static void handle_chrome(const BYTE *p, UINT len)
 
 static void handle_clipboard(const BYTE *p, UINT len)
 {
-    /* Host→guest CLIPBOARD paste — v1.1. Payload is length-prefixed UTF-8. */
     (void)p;
     (void)len;
 }
@@ -259,7 +262,7 @@ BOOL WINEPC_ProcessEvents(DWORD mask)
         UINT32 payload;
 
         n = winepc_pcwm_read(buf, sizeof(buf), TRUE);
-        if (n <= 0) break; /* 0 / EAGAIN → drained */
+        if (n <= 0) break;
         if (n < (INT)PCWM_HDR) continue;
         if (pcwm_get_i32(buf) != (INT32)PCWM_MAGIC) continue;
         if (pcwm_get_u16(buf + 4) != PCWM_VERSION) continue;
@@ -285,6 +288,5 @@ BOOL WINEPC_ProcessEvents(DWORD mask)
         }
     }
 
-    /* TRUE = fully drained (X11/android contract). */
     return TRUE;
 }

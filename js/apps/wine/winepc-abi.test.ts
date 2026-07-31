@@ -101,7 +101,10 @@ describe("winepc-abi", () => {
     });
 
     const chrome = decodeChrome(encodeChrome({ hwnd: 42, action: "close" }));
-    expect(chrome).toEqual({ hwnd: 42, action: "close", w: 0, h: 0 });
+    expect(chrome).toEqual({ hwnd: 42, action: "close", x: 0, y: 0, w: 0, h: 0 });
+
+    const moved = decodeChrome(encodeChrome({ hwnd: 7, action: "move", x: 40, y: 60 }));
+    expect(moved).toEqual({ hwnd: 7, action: "move", x: 40, y: 60, w: 0, h: 0 });
   });
 
   test("ICON / CLIPBOARD_SET / FULLSCREEN / H2G CLIPBOARD", () => {

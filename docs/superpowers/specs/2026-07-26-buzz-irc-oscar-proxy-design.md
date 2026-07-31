@@ -29,8 +29,9 @@ can IM Buzz peers and join Buzz rooms without speaking Trystero.
 - **OSCAR target clients:** classic AIM from the **Windows XP / Mac OS 8–9
   era** (AIM 4.x–5.x). TOC2 is out of v1 — those clients are not the goal.
 - **Channels in v1** — IRC `JOIN` and OSCAR chat rooms both map to Buzz rooms.
-- **One host identity** — guest traffic is signed/sent as the host’s system
-  Buzz/Nostr identity (same LAN-trust model as Surf’s net-web proxy).
+- **Per-connection guest identity** — each IRC/OSCAR TCP session mints an
+  ephemeral Buzz/Nostr keypair on the fly (screen name from NICK / AIM
+  login). Guests appear as distinct roster entries, not as the host.
 - **Lobby discovery through v1** — `findPeerByPubkey` / roster; no pubkey
   rendezvous in this plan.
 - **Identity family `"buzz"`** in `yore6-addr` (code `0x0002`) for any future
@@ -218,9 +219,9 @@ suffix). Collisions never silently merge two peers.
 
 ## Security
 
-- **LAN trust:** any guest can speak **as the host** on Buzz. Same class as
-  Surf proxy browsing as the host. Document; no per-guest capability tokens
-  in v1.
+- **LAN trust:** any guest on the gateway can mint a Buzz identity and
+  speak on the mesh (no password). Distinct from the host’s own identity;
+  no per-guest capability tokens in v1.
 - **Password:** Oscar/IRC passwords are not host login secrets — accept any /
   ignore; do not store.
 - **No clearnet Oscar/IRC uplink** — these ports are sink+plugin only; never
@@ -257,7 +258,7 @@ Authoritative checkboxes:
 
 - Clearnet public AIM/IRC gateway
 - TOC1/TOC2
-- Multi-user / per-guest Buzz identities
+- Persisted / password-gated guest identities (ephemeral per TCP session only)
 - Pubkey rendezvous
 - Chirp/Nostr DMs as a fallback for offline peers
 - Full Oscar parity (icons, FT, ads, ICQ)

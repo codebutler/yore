@@ -48,7 +48,7 @@ AIM together.
 - Pattern C; gateway-first; service decoupled from Buzz UI.
 - **OSCAR not TOC2** — target AIM 4.x–5.x on XP / Mac OS 8–9.
 - Channels in v1 (IRC + Oscar chat).
-- One host identity; LAN trust; lobby discovery.
+- Per-connection ephemeral guest identity (not host); LAN trust; lobby discovery.
 - `identity: "buzz"` / code `0x0002`; 64-hex keys use split DNS labels when peer URLs exist.
 - Hijack `login.oscar.aol.com` (+ kin) to gateway for clients that cannot set Host.
 - Four CI gates before push; stage by explicit path; conventional commits

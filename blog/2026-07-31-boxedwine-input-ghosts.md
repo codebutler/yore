@@ -46,12 +46,14 @@ window looked alive.
 
 ## What fixed it
 
-**Guest `winepc.drv`.** Implement `ProcessEvents`: nonblocking drain of
-`INPUT` / `CHROME` / `CLIPBOARD`, inject mouse/keys with
+**Guest `winepc.drv`.** Implement `ProcessEvents` / `winepc_drain_host_events`:
+nonblocking drain of `INPUT` / `CHROME` / `CLIPBOARD`, inject mouse/keys with
 `NtUserSendHardwareInput`, handle chrome close/move via `NtUserPostMessage` /
-`NtUserSetWindowPos`. Register `/dev/pcwm` with `set_queue_fd` on desktop
-create (same seam as `wineandroid`) so `QS_DRIVER` can wake the message loop.
-Rebuild `dist/winepc.{drv,so}` and let the FS inject workflow republish.
+`NtUserSetWindowPos`. Drain from surface flush (caret/paint) — **do not**
+`set_queue_fd(/dev/pcwm)`. That SAB device deadlocks wineserver's poll on
+BoxedWine SingleThreaded and hangs boot before any HWND (we shipped that once;
+preview stopped launching entirely). Rebuild `dist/winepc.{drv,so}` and let the
+FS inject workflow republish.
 
 **Host compositor.** Stop opening a window on `CREATE`. Keep the frame in a
 pending map; materialize the `.yore-window` on the first `SURFACE_FLUSH`.

@@ -66,36 +66,13 @@ static inline double pcwm_get_f64(const BYTE *p)
     return v.d;
 }
 
-/* Register /dev/pcwm with the message queue so QS_DRIVER wakes ProcessEvents. */
-void winepc_register_queue_fd(void)
-{
-    HANDLE handle;
-    int unix_fd;
-    int ret;
-
-    if (!winepc_pcwm_ensure()) return;
-    unix_fd = winepc_pcwm_fd();
-    if (unix_fd < 0) return;
-
-    if (wine_server_fd_to_handle(unix_fd, GENERIC_READ | SYNCHRONIZE, 0, &handle))
-    {
-        ERR("Can't allocate handle for /dev/pcwm\n");
-        return;
-    }
-    SERVER_START_REQ(set_queue_fd)
-    {
-        req->handle = wine_server_obj_handle(handle);
-        ret = wine_server_call(req);
-    }
-    SERVER_END_REQ;
-    NtClose(handle);
-    if (ret == STATUS_ACCESS_DENIED)
-        TRACE("queue fd already set\n");
-    else if (ret)
-        ERR("set_queue_fd failed %x\n", ret);
-    else
-        TRACE("registered /dev/pcwm as queue fd\n");
-}
+/*
+ * Do NOT set_queue_fd(/dev/pcwm). BoxedWine ST polls that fd via SAB rounds;
+ * wineserver waiting on it deadlocks the single emulator thread before any
+ * HWND is created (boot hangs after "Launching wine putty.exe"). Input is
+ * drained from surface flush (caret/paint) and from pProcessEvents when
+ * win32u calls it for other reasons.
+ */
 
 static void send_mouse(HWND hwnd, INT x, INT y, DWORD flags, DWORD data)
 {
@@ -247,13 +224,12 @@ static void handle_clipboard(const BYTE *p, UINT len)
     (void)len;
 }
 
-BOOL WINEPC_ProcessEvents(DWORD mask)
+void winepc_drain_host_events(void)
 {
     BYTE buf[4096];
     INT n;
 
-    (void)mask;
-    if (!winepc_pcwm_ensure()) return TRUE;
+    if (!winepc_pcwm_ensure()) return;
 
     for (;;)
     {
@@ -287,6 +263,11 @@ BOOL WINEPC_ProcessEvents(DWORD mask)
             break;
         }
     }
+}
 
+BOOL WINEPC_ProcessEvents(DWORD mask)
+{
+    (void)mask;
+    winepc_drain_host_events();
     return TRUE;
 }

@@ -71,12 +71,7 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
 
     desktop = NtUserGetDesktopWindow();
     if (hwnd == desktop)
-    {
-        /* Same seam as wineandroid: register /dev/pcwm on the UI thread so
-         * QS_DRIVER wakes WINEPC_ProcessEvents when the host queues INPUT. */
-        winepc_register_queue_fd();
         return TRUE;
-    }
 
     style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
     /* Message-only / child HWNDs aren't product windows — host filters too. */

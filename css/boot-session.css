@@ -27,13 +27,18 @@
 /* The login / warning panels are toolkit widgets now (js/boot-session.js) —
    every visual property is a fluent call on the built widget tree, so this
    sheet keeps only what has no fluent toolkit equivalent: the login banner's
-   hard white background (`.boot-login-banner`). Win2000's logon splash was
-   always a white strip under the titlebar — we keep #fff regardless of theme
-   so the panel still reads as that period layout in dark mode. Layout,
+   two-layer gradient background (`.boot-login-banner`, keyed on the
+   `.boot-login-banner` class the widget still carries via `.cls()`). Layout,
    spacing, color, and typography for every other panel element (the field
    row, the shuffle button, the Log Off dropdown, the checkbox, …) are set
    inline on the widgets themselves. */
 
 .boot-login-banner {
-  background: #ffffff;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px, transparent 1px,
+      rgb(255 255 255 / 0.04) 1px, rgb(255 255 255 / 0.04) 2px
+    ),
+    linear-gradient(135deg, rgb(var(--c-accent) / 0.85), rgb(var(--c-accent) / 0.35));
 }

@@ -46,15 +46,6 @@ static UINT WINEPC_UpdateDisplayDevices(const struct gdi_device_manager *manager
     return STATUS_SUCCESS;
 }
 
-static BOOL WINEPC_ProcessEvents(DWORD mask)
-{
-    /* Drain host→guest INPUT/CHROME from /dev/pcwm in a follow-up; for v1 the
-     * host posts nothing until the PE is in the FS. Returning FALSE means
-     * "no events" so win32u keeps polling. */
-    (void)mask;
-    return FALSE;
-}
-
 static const struct user_driver_funcs winepc_drv_funcs =
 {
     .pUpdateDisplayDevices = WINEPC_UpdateDisplayDevices,

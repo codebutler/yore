@@ -24,6 +24,11 @@ BOOL winepc_pcwm_ensure(void);
 void winepc_pcwm_shutdown(void);
 INT winepc_pcwm_write(const void *buf, UINT len);
 INT winepc_pcwm_read(void *buf, UINT len, BOOL nonblock);
+int winepc_pcwm_fd(void);
+
+/* input.c */
+void winepc_register_queue_fd(void);
+BOOL WINEPC_ProcessEvents(DWORD mask);
 
 /* pcwm_io.c */
 BOOL winepc_send_create(HWND hwnd, HWND parent, DWORD style, DWORD exstyle, INT x, INT y, INT w,

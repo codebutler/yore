@@ -18,6 +18,7 @@ Build it with `build-fs.sh`, then publish with the
 |------|------|
 | `dllmain.c` | PE `DllMain` → unixlib `init` |
 | `init.c` (unix) | `__wine_set_user_driver`, display devices |
+| `input.c` (unix) | `pProcessEvents` — drain INPUT/CHROME; `set_queue_fd` |
 | `window.c` (unix) | CREATE/DESTROY/POS/TITLE/CURSOR/FULLSCREEN/SysCommand |
 | `surface.c` (unix) | `window_surface` → SURFACE_FLUSH (BGRA copy-out) |
 | `pcwm_io.c` (unix) | PCWM frame writers (tiled ≤ ~480KB for SAB) |

@@ -71,7 +71,12 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
 
     desktop = NtUserGetDesktopWindow();
     if (hwnd == desktop)
+    {
+        /* Same seam as wineandroid: register /dev/pcwm on the UI thread so
+         * QS_DRIVER wakes WINEPC_ProcessEvents when the host queues INPUT. */
+        winepc_register_queue_fd();
         return TRUE;
+    }
 
     style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
     /* Message-only / child HWNDs aren't product windows — host filters too. */
@@ -79,6 +84,9 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
         return TRUE;
 
     parent = NtUserGetAncestor(hwnd, GA_PARENT);
+    /* HWND_MESSAGE hierarchy — not a desktop product window. */
+    if (!parent || parent == HWND_MESSAGE)
+        return TRUE;
     if (parent == desktop)
         parent = 0;
     exstyle = NtUserGetWindowLongW(hwnd, GWL_EXSTYLE);
@@ -87,6 +95,14 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
     w = rc.right - rc.left;
     h = rc.bottom - rc.top;
     if (w <= 1 && h <= 1)
+        return TRUE;
+    /* Tool / no-activate shells (IME, tip, OLE) — host also defers until FLUSH,
+     * but skipping CREATE here avoids pointless SAB traffic for never-painted
+     * helpers Wine creates at boot. */
+    if ((exstyle & WS_EX_TOOLWINDOW) && !(style & (WS_CAPTION | WS_SYSMENU | WS_THICKFRAME)) &&
+        w < 200 && h < 200)
+        return TRUE;
+    if ((exstyle & WS_EX_NOACTIVATE) && !(style & WS_VISIBLE) && w < 64 && h < 64)
         return TRUE;
     title = hwnd_title_utf8(hwnd);
     winepc_send_create(hwnd, parent, style, exstyle, rc.left, rc.top, w > 0 ? w : 320,

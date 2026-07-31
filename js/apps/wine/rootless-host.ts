@@ -27,6 +27,7 @@ import {
   type PcwmInputKind,
   PCWM_FMT,
 } from "./winepc-abi.ts";
+import { acceptGuestCreate } from "./rootless-create-filter.ts";
 
 export type WineRootlessMode = "native" | "managed";
 
@@ -137,6 +138,8 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   const native = opts.mode === "native";
   const appId = opts.appId ?? "wine";
   const views = new Map<number, HostView>();
+  /** CREATE seen but not yet painted — avoids white ghost shells for IME/OLE/etc. */
+  const pending = new Map<number, Extract<DecodedPcwmMessage, { type: "CREATE" }>>();
   let primaryAssigned = false;
   let disposed = false;
 
@@ -518,18 +521,15 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     view.ctx.putImageData(view.image, 0, 0, x, y, w, h);
   }
 
-  function onCreate(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): void {
-    if (views.has(msg.hwnd)) return;
-    // Guest emits CREATE for every HWND (IME, app bars, message-only). Keep
-    // product windows: skip WS_CHILD and degenerate 1×1 chrome.
-    const WS_CHILD = 0x40000000;
-    if ((msg.style & WS_CHILD) !== 0) return;
-    if (msg.w <= 1 && msg.h <= 1) return;
+  function materialize(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): HostView | null {
+    if (views.has(msg.hwnd)) return views.get(msg.hwnd) ?? null;
+    if (!acceptGuestCreate(msg)) return null;
+
     const w = msg.w > 0 ? msg.w : DEFAULT_W;
     const h = msg.h > 0 ? msg.h : DEFAULT_H;
-    const owned = msg.parent !== 0 && views.has(msg.parent);
+    const owned = msg.parent !== 0 && (views.has(msg.parent) || pending.has(msg.parent));
     // Don't adopt the boot panel for shell chrome (app bars, placeholders) —
-    // wait for a real client window (SkiFree 800×800, etc.).
+    // wait for a real client window (SkiFree 800×800, PuTTY config, etc.).
     const canBePrimary = !primaryAssigned && !owned && w >= 200 && h >= 200;
     const view: HostView = {
       hwnd: msg.hwnd,
@@ -551,8 +551,19 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       owned,
     };
     views.set(msg.hwnd, view);
+    pending.delete(msg.hwnd);
     if (view.primary) adoptPrimary(view);
     else spawnSecondary(view);
+    return view;
+  }
+
+  function onCreate(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): void {
+    if (views.has(msg.hwnd) || pending.has(msg.hwnd)) return;
+    if (!acceptGuestCreate(msg)) return;
+    // Defer host yore-window until first SURFACE_FLUSH. Wine creates many
+    // top-level helpers at boot; materializing them eagerly painted opaque
+    // white canvases in the top-left with no pixels ever arriving.
+    pending.set(msg.hwnd, msg);
   }
 
   function applyFullscreen(hwnd: number, enter: boolean): void {
@@ -593,11 +604,23 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         onCreate(msg);
         break;
       case "DESTROY": {
+        pending.delete(msg.hwnd);
         const v = views.get(msg.hwnd);
         if (v) destroyView(v);
         break;
       }
       case "POS": {
+        const pend = pending.get(msg.hwnd);
+        if (pend) {
+          pending.set(msg.hwnd, {
+            ...pend,
+            x: msg.x,
+            y: msg.y,
+            w: msg.w > 0 ? msg.w : pend.w,
+            h: msg.h > 0 ? msg.h : pend.h,
+          });
+          break;
+        }
         const v = views.get(msg.hwnd);
         if (!v) break;
         v.lastX = msg.x;
@@ -610,6 +633,11 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         break;
       }
       case "TITLE": {
+        const pend = pending.get(msg.hwnd);
+        if (pend) {
+          pending.set(msg.hwnd, { ...pend, title: msg.title });
+          break;
+        }
         const v = views.get(msg.hwnd);
         if (!v) break;
         v.title = msg.title;
@@ -617,7 +645,11 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         break;
       }
       case "SURFACE_FLUSH": {
-        const v = views.get(msg.hwnd);
+        let v = views.get(msg.hwnd);
+        if (!v) {
+          const pend = pending.get(msg.hwnd);
+          if (pend) v = materialize(pend) ?? undefined;
+        }
         if (v) blitFlush(v, msg);
         break;
       }
@@ -648,6 +680,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   function dispose(): void {
     if (disposed) return;
     disposed = true;
+    pending.clear();
     for (const view of Array.from(views.values())) {
       view.dead = true;
       view.unwire?.();

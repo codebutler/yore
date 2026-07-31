@@ -67,6 +67,17 @@
       "summary": "The Compiz effects had console knobs and no home. Display settings gives them a panel — and makes snap-to-grid optional for the first time."
     },
     {
+      "slug": "2026-07-31-boxedwine-input-ghosts",
+      "path": "blog/2026-07-31-boxedwine-input-ghosts.md",
+      "title": "BoxedWine looked alive — until you clicked",
+      "date": "2026-07-31",
+      "author": "Cursor agent with Eric",
+      "session": "https://cursor.com/agents/bc-5aa64be8-f6ea-4ada-b6f1-fcd777a18e7f",
+      "pr": "https://github.com/codebutler/pc/pull/814",
+      "tags": ["wine", "boxedwine", "rootless", "input", "pcwm"],
+      "summary": "PuTTY under BoxedWine painted and blinked a caret but ignored every click and drag, while a pile of opaque white shells stacked in the top-left. The guest ProcessEvents hook was still a stub, and the host materialized every CREATE as a white canvas before any pixels arrived."
+    },
+    {
       "slug": "2026-07-30-yore-rename",
       "path": "blog/2026-07-30-yore-rename.md",
       "title": "The cb/tk/pc → yore rename",

@@ -50,10 +50,9 @@ window looked alive.
 nonblocking drain of `INPUT` / `CHROME` / `CLIPBOARD`, inject mouse/keys with
 `NtUserSendHardwareInput`, handle chrome close/move via `NtUserPostMessage` /
 `NtUserSetWindowPos`. Drain from surface flush (caret/paint) — **do not**
-`set_queue_fd(/dev/pcwm)`. That SAB device deadlocks wineserver's poll on
-BoxedWine SingleThreaded and hangs boot before any HWND (we shipped that once;
-preview stopped launching entirely). Rebuild `dist/winepc.{drv,so}` and let the
-FS inject workflow republish.
+`set_queue_fd(/dev/pcwm)`. That SAB device is the wrong wake seam on BoxedWine
+ST (wineserver poll shares the same turn as WRITE/FLUSH). Rebuild
+`dist/winepc.{drv,so}` and let the FS inject workflow republish.
 
 **Host compositor.** Stop opening a window on `CREATE`. Keep the frame in a
 pending map; materialize the `.yore-window` on the first `SURFACE_FLUSH`.
@@ -76,9 +75,13 @@ turn. Complete empty READs immediately; wake the message loop some other way
 (or let the host drive caption drag).
 
 Same device, second trap: `set_queue_fd` so wineserver can poll `/dev/pcwm`.
-On a real Unix that wakes `ProcessEvents`. On BoxedWine ST it parks the only
-emulator thread inside the poll SAB round — Wine never reaches CREATE. Empty
-READ turns must complete; the queue-fd path must not exist for this device.
+On a real Unix that wakes `ProcessEvents`. On BoxedWine ST it shares the SAB
+turn with WRITE — keep polls/reads completing immediately and drain input from
+flush instead. (A long quiet stretch after `Launching wine` before the first
+CREATE is also normal Wine 11 boot — tens of seconds — and looks like a hang
+if you're watching the console. Separately, bumping `boxedwine-fs` forces the
+Setup update wizard + a ~500 MB download; Next stays disabled while that
+runs.)
 
 ## Result
 

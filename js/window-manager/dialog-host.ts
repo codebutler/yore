@@ -1,12 +1,12 @@
-// Modal hosting for mountWindow. A modal window is a <cb-window> placed
-// inside a plain, fixed-position toolkit div (`.cb-modal-host`) — NOT a
+// Modal hosting for mountWindow. A modal window is a <yore-window> placed
+// inside a plain, fixed-position toolkit div (`.yore-modal-host`) — NOT a
 // native <dialog> (epic #420 dialogs PR2 deleted the codebase's last
 // showModal() call). A native <dialog> used to give us top-layer stacking,
 // ::backdrop, the focus trap, and Esc for free; this module reimplements
 // each of those as explicit mechanism:
 //   - top-of-stack z-index — --z-dialog (tokens.css / window-manager Z),
 //     a distinct band above the boot curtain and below menus, not DOM order.
-//   - a real backdrop element (`.cb-modal-backdrop`) with the same fade the
+//   - a real backdrop element (`.yore-modal-backdrop`) with the same fade the
 //     old ::backdrop had.
 //   - an outside-inert focus trap: every OTHER document.body child is set
 //     `inert` for the duration (refcounted — see `inertOutsideChildrenOf` —
@@ -16,14 +16,14 @@
 //     focusable descendants (inert alone would let Tab escape to browser
 //     chrome — there's nothing else on the page to receive it).
 //   - Esc → onDismiss via the keyboard broker (js/keyboard.js), pushed at
-//     mount so it sits UNDER dialog.js's own "cb-dialog" handler (pushed
+//     mount so it sits UNDER dialog.js's own "yore-dialog" handler (pushed
 //     after mount resolves) and consumes first when present.
 //   - focus restore: the previously-focused element regains focus on close,
 //     mirroring what showModal()/close() did automatically.
 //   - fullscreen policy: opening a modal while the page is in
 //     element-fullscreen (a game, a video) exits fullscreen first — a system
 //     dialog must always be visible.
-// cb-window still provides all chrome. This module is pure DOM: it knows
+// yore-window still provides all chrome. This module is pure DOM: it knows
 // nothing about promises or button semantics (that lives in dialog.js).
 
 import { workingArea } from "./index.ts";
@@ -56,13 +56,13 @@ import { pushHandler } from "../keyboard.ts";
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 // ── Sheet open/close debug ───────────────────────────────────────────────
-// localStorage["cb.sheets.debug"]="1" → narrate the whole attach/capture/
+// localStorage["yore.sheets.debug"]="1" → narrate the whole attach/capture/
 // genie/slide pipeline ([sheets] lines). Flip on, reproduce Run→Browse,
 // paste the log. Left in-tree so a "still no animation" report isn't a
 // guessing game.
 function sheetDebug(): boolean {
   try {
-    return globalThis.localStorage?.getItem("cb.sheets.debug") === "1";
+    return globalThis.localStorage?.getItem("yore.sheets.debug") === "1";
   } catch {
     return false;
   }
@@ -71,7 +71,7 @@ function dbg(...args: unknown[]): void {
   if (sheetDebug()) console.info("[sheets]", ...args);
 }
 
-// ── Owned CSS (relocated verbatim from the deleted css/cb-dialog.css, epic
+// ── Owned CSS (relocated verbatim from the deleted css/yore-dialog.css, epic
 // #420 dialogs PR4) ──────────────────────────────────────────────────────
 // This module builds the modal host + backdrop (`createModalHost`) and the
 // sheet dim (`attachSheet`) — light-DOM elements that live in `document.body`
@@ -95,7 +95,7 @@ const DIALOG_HOST_CSS = `
  * viewport (rather than shrink-wrapping + margin:auto centering) so the
  * absolutely-positioned window child can be placed/dragged anywhere;
  * hostModal() centres it on open. The window child carries all chrome. */
-.cb-modal-host {
+.yore-modal-host {
   position: fixed;
   inset: 0;
   z-index: var(--z-dialog);
@@ -112,15 +112,15 @@ const DIALOG_HOST_CSS = `
 /* The backdrop is a real child element (not a ::backdrop pseudo — that only
  * exists for a native <dialog>/fullscreen element), inserted before the
  * window child so it paints underneath. */
-.cb-modal-host .cb-modal-backdrop {
+.yore-modal-host .yore-modal-backdrop {
   position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, 0.35);
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
-.cb-modal-host.open .cb-modal-backdrop    { opacity: 1; }
-.cb-modal-host.closing .cb-modal-backdrop { opacity: 0; }
+.yore-modal-host.open .yore-modal-backdrop    { opacity: 1; }
+.yore-modal-host.closing .yore-modal-backdrop { opacity: 0; }
 
 /* ── Sheet mode ──────────────────────────────────────────────────────
  * The sheet + dim are siblings of the windows (in #content), positioned by
@@ -129,22 +129,22 @@ const DIALOG_HOST_CSS = `
 
 /* Dim over the parent window's body region. JS sets left/top/width/
  * height/z-index inline; this styles appearance + the fade. */
-.cb-dialog-sheet-dim {
+.yore-dialog-sheet-dim {
   position: absolute;
   background: rgb(var(--c-fg) / 0.18);
   opacity: 0;
   transition: opacity 140ms ease-out;
   pointer-events: auto;
 }
-.cb-dialog-sheet-dim.open    { opacity: 1; }
-.cb-dialog-sheet-dim.closing { opacity: 0; }
+.yore-dialog-sheet-dim.open    { opacity: 1; }
+.yore-dialog-sheet-dim.closing { opacity: 0; }
 
 /* Sheet — a window attached to a parent window. attachSheet sets
  * left/top/z each frame (centered on the parent's top edge, viewport-clamped);
  * we only cap the size here. NO transform: the window owns transform for
  * its fade-in, so the JS sets the real left edge rather than
  * translateX(-50%). */
-.tk-window.cb-dialog-sheet {
+.yore-window.yore-dialog-sheet {
   position: absolute;
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
@@ -158,7 +158,7 @@ const DIALOG_HOST_CSS = `
  * construction (.flexRow()), which beats any stylesheet rule of plain
  * specificity — same reasoning as sdk/gui/window-surface.ts's FRAME_CSS
  * paper-skin rules. */
-.tk-window.cb-dialog-sheet .tk-window-titlebar { display: none !important; }
+.yore-window.yore-dialog-sheet .yore-window-titlebar { display: none !important; }
 `;
 
 let dialogHostStyleSheet: CSSStyleSheet | null = null;
@@ -219,10 +219,10 @@ function slideFrame(win: HTMLElement, left: number, top: number, ms: number) {
 // (e.g. the file picker), so the sheet appears to expand out of the parent — and
 // it plays CONCURRENTLY with the parent's slide-to-make-room. Gated on the same
 // drawElementImage capability as the window genie; callers fall back to the
-// plain cb-window fade when it's unavailable.
+// plain yore-window fade when it's unavailable.
 
 function titlebarH(winEl: HTMLElement) {
-  const tb = winEl.querySelector<HTMLElement>("cb-titlebar");
+  const tb = winEl.querySelector<HTMLElement>("yore-titlebar");
   return tb ? tb.offsetHeight : 0;
 }
 
@@ -237,7 +237,7 @@ function revealSheet(win: HTMLElement) {
 
 /** Genie owns sheet appear — drop the default window fade-in so capture isn't mid-tween. */
 function disarmWindowFadeIn(win: HTMLElement) {
-  // `.tk-window.fade-in` starts at opacity:0 / scale(0.98) with a 0.5s
+  // `.yore-window.fade-in` starts at opacity:0 / scale(0.98) with a 0.5s
   // transition — the same ballpark as GENIE_MS. mountWindow flips `.visible`
   // right after attachSheet returns (before our rAF capture), so the open
   // snapshot was a nearly-blank mid-fade frame while close captured a settled
@@ -515,15 +515,15 @@ function trapTab(host: HTMLElement) {
 export function createModalHost() {
   ensureDialogHostStyles();
   const host = document.createElement("div");
-  host.className = "cb-modal-host";
+  host.className = "yore-modal-host";
   const backdrop = document.createElement("div");
-  backdrop.className = "cb-modal-backdrop";
+  backdrop.className = "yore-modal-backdrop";
   host.appendChild(backdrop);
   document.body.appendChild(host);
   return host;
 }
 
-// hostModal(win, host, { onDismiss }) — `win` (an already-built cb-window)
+// hostModal(win, host, { onDismiss }) — `win` (an already-built yore-window)
 // must already be a child of `host` (mounted via createModalHost() +
 // WindowSurface#mountToContent(host)). Wires up modality — centering,
 // inert-outside, focus trap, Esc, backdrop-click, focus restore — and
@@ -550,7 +550,7 @@ export function hostModal(
 
   // Centre the window in the viewport once. The host fills the viewport and the
   // window is absolutely positioned, so we set its real left/top edge (not a
-  // translate — cb-window owns `transform` for its fade-in). After this the
+  // translate — yore-window owns `transform` for its fade-in). After this the
   // user can freely drag it; we don't re-centre.
   const centerWindow = () => {
     const w = win.offsetWidth;
@@ -574,7 +574,7 @@ export function hostModal(
 
   // Esc, via the same capture-phase keyboard broker every other transient UI
   // (menus, popovers) uses — pushed here at mount, so it sits UNDER whatever
-  // handler the caller (dialog.js's "cb-dialog", boot-session.js's per-panel
+  // handler the caller (dialog.js's "yore-dialog", boot-session.js's per-panel
   // handlers) pushes right after mount resolves; that handler consumes Esc
   // first when present, same layering the native `cancel` event used to give
   // for free. A required boot panel (no onDismiss) simply has nothing to do.
@@ -591,7 +591,7 @@ export function hostModal(
   // mirrors the old click-on-<dialog> behavior.
   const onDown = (e: MouseEvent) => {
     const t = e.target as Element;
-    if (t === host || t.classList?.contains("cb-modal-backdrop")) onDismiss?.();
+    if (t === host || t.classList?.contains("yore-modal-backdrop")) onDismiss?.();
   };
   host.addEventListener("mousedown", onDown);
 
@@ -629,7 +629,7 @@ export function hostModal(
 }
 
 // attachSheet(win, parentWin, { onGone }) — visually attach an already-mounted
-// cb-window (a sibling in #content) to parentWin as a sheet: a dim over the
+// yore-window (a sibling in #content) to parentWin as a sheet: a dim over the
 // parent's body region (with the body made inert so it can't be interacted
 // with), and a rAF loop that anchors the sheet centered on the parent's top
 // edge and clamps it to the viewport so it tracks the parent's drags/resizes/
@@ -655,22 +655,22 @@ export function attachSheet(
 ) {
   ensureDialogHostStyles();
   const dim = document.createElement("div");
-  dim.className = "cb-dialog-sheet-dim";
+  dim.className = "yore-dialog-sheet-dim";
   // Insert the dim BEFORE the sheet's frame box (the window itself, or its
-  // cb-win-host when permanently hosted) so the window paints on top of it.
+  // yore-win-host when permanently hosted) so the window paints on top of it.
   // dim + frame share a parent and z-index band — DOM order is the tiebreaker.
-  // Do NOT assume #content: hosted windows are lifted onto #cb-screen.
+  // Do NOT assume #content: hosted windows are lifted onto #yore-screen.
   const sheetFrame = frameOf(win);
   const layer = sheetFrame.parentNode || document.getElementById("content") || document.body;
   layer.insertBefore(dim, sheetFrame);
   // Click the dimmed parent area to dismiss (the sheet has no close button).
   dim.addEventListener("mousedown", () => onDismiss?.());
-  win.classList.add("cb-dialog-sheet");
+  win.classList.add("yore-dialog-sheet");
 
-  const cbBody = parentWin.querySelector<HTMLElement>("cb-body");
+  const cbBody = parentWin.querySelector<HTMLElement>("yore-body");
   if (cbBody) cbBody.inert = true;
 
-  // Genie unfurl when permanent hosts are up; the plain cb-window fade
+  // Genie unfurl when permanent hosts are up; the plain yore-window fade
   // otherwise. Under genie: disarm `.fade-in` and omit the host from the
   // screen composite immediately (still paintable) so glue/capture never
   // flash a full-size sheet at the pre-slide position before the warp.
@@ -916,8 +916,8 @@ export function attachSheet(
         if (raf) cancelAnimationFrame(raf);
         frameOf(parentWin).style.transition = "";
         dim.remove();
-        // Drop the sheet AND its cb-win-host — a bare win.remove() leaves an
-        // orphaned host on #cb-screen whose onpaint then throws
+        // Drop the sheet AND its yore-win-host — a bare win.remove() leaves an
+        // orphaned host on #yore-screen whose onpaint then throws
         // "Only immediate children of the <canvas>…".
         disposeWindowHost(win);
         dbg("teardown:disposed");
@@ -936,7 +936,7 @@ export function attachSheet(
       } else {
         slideFrame(parentWin, origLeft, origTop, SLIDE_MS);
         dim.classList.add("closing");
-        win.classList.remove("visible"); // cb-window fade-out
+        win.classList.remove("visible"); // yore-window fade-out
         win.style.opacity = "0";
         setTimeout(finish, SLIDE_MS);
       }

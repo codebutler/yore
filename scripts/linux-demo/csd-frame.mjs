@@ -37,11 +37,11 @@ const page = await browser.newPage({ viewport: { width: 1100, height: 640 } });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message.split("\n")[0]));
 await page.addInitScript(() => {
   try {
-    localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+    localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("cb-taskbar", { timeout: 20000 });
+await page.waitForSelector("yore-taskbar", { timeout: 20000 });
 console.log("[csd] desktop up");
 
 const out = await page.evaluate(async () => {
@@ -129,14 +129,14 @@ console.log(
 );
 
 await sleep(300);
-// Per-window element screenshots: each cb-window box rendered over the desktop
+// Per-window element screenshots: each yore-window box rendered over the desktop
 // wallpaper. The 24px margin around the blue inner shows WHITE for the control
 // (the bug) and the wallpaper for the .wl-csd window (fixed). Element screenshots
 // crop to the window box and composite what's beneath the transparent margin.
-await page.locator('.tk-window[data-probe="ctrl"]').screenshot({
+await page.locator('.yore-window[data-probe="ctrl"]').screenshot({
   path: resolve(here, "csd-frame-before.png"),
 });
-await page.locator('.tk-window[data-probe="csd"]').screenshot({
+await page.locator('.yore-window[data-probe="csd"]').screenshot({
   path: resolve(here, "csd-frame-after.png"),
 });
 await page.screenshot({ path: resolve(here, "csd-frame.png") });

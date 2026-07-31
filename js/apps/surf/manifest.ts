@@ -4,9 +4,11 @@ export const manifest = {
   category: "internet",
   icon: "px-globe", // launcher glyph
   fileIcon: "px-file-text", // page-file glyph
-  description: "Browse the in-world web.",
+  description: "Browse YoreNet — peer websites over yore://.",
   keywords: ["browser", "web", "internet", "url", "website", "surf"],
   opens: ["webpage"],
+  // Browse YoreNet — protocol is yore:// (app id stays "surf").
+  schemes: ["yore"],
   help: "js/apps/surf/help.md",
   module: () => import("./index.ts"),
 
@@ -16,7 +18,7 @@ export const manifest = {
   verbs: {
     open: {
       description:
-        "Navigate to a URL — surf://<host>/<path>, file:///Home/…, or a bare server name.",
+        "Navigate to a URL — yore://<host>/<path>, file:///Home/…, or a bare server name.",
       args: { url: { type: "string" } },
     },
     currentUrl: {

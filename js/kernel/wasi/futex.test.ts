@@ -84,7 +84,7 @@ describe("futex codec (pure, no worker)", () => {
 describe("OP.SPAWN codec (pure, no worker)", () => {
   const mkViews = (dataBytes = 4096) => viewsOf(new ArrayBuffer(DATA_OFFSET + dataBytes));
 
-  // Build a buffer the same way cb_spawn.c does: a leading NUL-terminated cwd
+  // Build a buffer the same way yore_spawn.c does: a leading NUL-terminated cwd
   // (#143) followed by the NUL-separated argv strings.
   function makeArgbuf(cwd, ...args) {
     const chunks = [cwd, ...args].map((a) => new TextEncoder().encode(a + "\0"));
@@ -214,7 +214,7 @@ describe("OP.SPAWN end-to-end (servicer + Worker + SAB)", () => {
 describe("OP.SPAWN_PIPELINE codec (pure, no worker)", () => {
   const mkViews = (dataBytes = 65536) => viewsOf(new ArrayBuffer(DATA_OFFSET + dataBytes));
 
-  // Build the pipeline buffer format that cb_spawn_pipeline.c produces:
+  // Build the pipeline buffer format that yore_spawn_pipeline.c produces:
   //   [NUL-terminated cwd] (#143) [int32 LE nstages]
   //   [stage0: int32 LE argc, NUL-sep args] [stage1: ...] ...
   function makePipelineBuf(stages, cwd = "/Home") {

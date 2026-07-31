@@ -129,7 +129,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   const connections = signal<Conn[]>(getConnections() as Conn[]);
   const now = signal(Date.now());
 
-  // .mon-net-stats-summary — cb-stat cells on an auto-fit grid.
+  // .mon-net-stats-summary — yore-stat cells on an auto-fit grid.
   const summaryCells = computed<Array<[string, string]>>(() => {
     const s = stats.get();
     const ns = netStatus.get();
@@ -250,7 +250,7 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
     for (const p of c.peers) {
       peerList.child(
         new Label()
-          .cls("cb-selectable")
+          .cls("yore-selectable")
           .size(12)
           .padY(1)
           .padX(6)
@@ -309,7 +309,7 @@ function buildMessagesSub(
       .size(13)
       .lineHeight(1.3)
       .minH(0)
-      .cls("cb-selectable"),
+      .cls("yore-selectable"),
   );
 
   const detail = detailPanel(
@@ -325,7 +325,7 @@ function buildMessagesSub(
   );
 
   // Same fixed-width payload pane as Bus (see view-bus.ts comment):
-  // `defaultPx: 320` reproduces the classic `.cb-detail-split` grid's
+  // `defaultPx: 320` reproduces the classic `.yore-detail-split` grid's
   // resolved `minmax(220px, 320px)` column on a fresh/unpersisted profile.
   const split = new ListDetail(list, detail, {
     mode: "px",

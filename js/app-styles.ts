@@ -9,27 +9,27 @@
 // What's adopted (and why this list, not more):
 //   - base.css (js/base-sheet.js) — the `*` reset, form-control styling, and
 //                        the big library of shared utility classes
-//                        (.cb-panel, .cb-list-item, .cb-toolbar-btn,
-//                        .cb-split, …) that apps use directly in their
+//                        (.yore-panel, .yore-list-item, .yore-toolbar-btn,
+//                        .yore-split, …) that apps use directly in their
 //                        markup. Owned by base-sheet.js (not a css/ file
 //                        anymore) — see that module's header for why.
 //   - icons.css (js/base-sheet.js) — the .px-* glyph classes (mask-image
 //                        based, so they do NOT cross the boundary on their
 //                        own). Same shared module as base.css above.
 //   - window-body.css (embedded in THIS module, `WINDOW_BODY_CSS` below) —
-//                        the app-body half of the old cb-window.css
-//                        (.cb-body-inner, .cb-scroll, .filter-btn,
-//                        cb-toolbar, cb-statusbar, …). Split out of
-//                        cb-window.css into its own css/ file in Phase 3e of
+//                        the app-body half of the old yore-window.css
+//                        (.yore-body-inner, .yore-scroll, .filter-btn,
+//                        yore-toolbar, yore-statusbar, …). Split out of
+//                        yore-window.css into its own css/ file in Phase 3e of
 //                        the shell-migration epic (#420) once every app
-//                        window became a WindowSurface `.tk-window` div
-//                        (Phase 3c) rather than a real `<cb-window>` — the
-//                        OTHER half of cb-window.css (its window-FRAME
-//                        selectors: cb-window, cb-titlebar, …) had become
+//                        window became a WindowSurface `.yore-window` div
+//                        (Phase 3c) rather than a real `<yore-window>` — the
+//                        OTHER half of yore-window.css (its window-FRAME
+//                        selectors: yore-window, yore-titlebar, …) had become
 //                        pure dead weight in every app root (a rule shaped
-//                        like `cb-window .foo { … }` can never match inside
+//                        like `yore-window .foo { … }` can never match inside
 //                        a shadow root regardless of DOM shape: the
-//                        selector's own `cb-window`/`cb-body` ancestor
+//                        selector's own `yore-window`/`yore-body` ancestor
 //                        requirement is satisfied only in the light DOM).
 //                        The frame half was later deleted outright once the
 //                        wayland compositor's guest windows also became
@@ -45,9 +45,9 @@
 //                        no `@import` in css/main.css, no light-DOM
 //                        consumer (`:host([mobile])`/`:host-context(...)`
 //                        rules are meaningless outside a shadow root, and
-//                        the plain-tag/class rules — cb-toolbar,
-//                        cb-statusbar, .filter-btn, .cb-body-inner,
-//                        .cb-scroll — have no matching light-DOM markup;
+//                        the plain-tag/class rules — yore-toolbar,
+//                        yore-statusbar, .filter-btn, .yore-body-inner,
+//                        .yore-scroll — have no matching light-DOM markup;
 //                        verified via grep of the whole tree) — so, like
 //                        base.css/icons.css, there was no reason left to
 //                        pay a `fetch()` + `sheet.replace()` microtask hop
@@ -67,9 +67,9 @@
 //                        parity-ledger relocation pattern as
 //                        sdk/gui/taskbar.ts's `TASKBAR_CSS`/`START_MENU_CSS`
 //                        (verbatim rule text, not re-inlined onto any
-//                        toolkit widget — window-body.css's cb-toolbar/
-//                        cb-statusbar rules are still what styles the
-//                        LEGACY `<cb-toolbar>`/`<cb-statusbar>` tags that
+//                        toolkit widget — window-body.css's yore-toolbar/
+//                        yore-statusbar rules are still what styles the
+//                        LEGACY `<yore-toolbar>`/`<yore-statusbar>` tags that
 //                        toy-shell/chopper/wasm4/page still construct
 //                        directly; sdk/gui/toolkit.ts's `Toolbar`/
 //                        `StatusBar` widgets separately reproduce the same
@@ -83,7 +83,7 @@
 //                        module is the sole surviving copy.
 //   - scrollbar.css (js/base-sheet.js, `scrollbarSheet()`) — the custom
 //                        webkit scrollbar look (16px + the 10px
-//                        .cb-scroll-thin variant). Lives in base-sheet.js,
+//                        .yore-scroll-thin variant). Lives in base-sheet.js,
 //                        not this module, because — like base.css/icons.css
 //                        — it also needs DOCUMENT-level adoption
 //                        (installDocumentBaseSheets()); see that module's
@@ -91,28 +91,28 @@
 //                        every app shadow root via this module's
 //                        appBaseSheets()/layeredBaseSheets() below, and
 //                        content iframes via an inline `<style>`).
-//   - cb-table.css (embedded in THIS module, `CB_TABLE_CSS` below) — the
-//                        <cb-table> data grid is light-DOM (it renders a
+//   - yore-table.css (embedded in THIS module, `CB_TABLE_CSS` below) — the
+//                        <yore-table> data grid is light-DOM (it renders a
 //                        real <table> into the app's shadow, not its own),
 //                        so like window-body.css above it needs adopting
 //                        rather than being self-contained. Adopting it here
 //                        (once, by reference, into every app root) means the
 //                        DataTable widget and the raw element are BOTH
 //                        styled with no per-app plumbing and no async
-//                        fetch/FOUC — its `cb-table`-scoped rules are inert
+//                        fetch/FOUC — its `yore-table`-scoped rules are inert
 //                        in windows without a table. Absorbed here in the
 //                        same shell-migration epic #420 close-out that moved
 //                        window-body.css: grepping the whole tree found no
-//                        light-DOM (non-shadow) `cb-table-el`/`cb-table-host`
+//                        light-DOM (non-shadow) `yore-table-el`/`yore-table-host`
 //                        consumer — both `sdk/gui/toolkit.ts`'s `DataTable`
 //                        widget and the one raw `createTableGrid()` caller
 //                        (js/folder-view.js) render into a shadow root
 //                        (Filer/file-picker windows, both mounted via
-//                        `mountWindow`), so cb-table.css's old
-//                        `@import "cb-table.css"` in css/main.css was dead
+//                        `mountWindow`), so yore-table.css's old
+//                        `@import "yore-table.css"` in css/main.css was dead
 //                        weight — same shape as window-body.css's own
 //                        already-dead main.css entry before it was dropped.
-//                        `css/cb-table.css` itself is deleted — this module
+//                        `css/yore-table.css` itself is deleted — this module
 //                        is the sole surviving copy.
 //
 // What's NOT here (on purpose):
@@ -124,8 +124,8 @@
 //   - Truly self-contained components (seek-bar, …) carry
 //     their own CSS in their OWN nested shadow root, so apps don't adopt
 //     those. (EmptyState/Tabs/TabbedPane/Sidebar/Tree/ShareStatus used to be
-//     wrapped custom elements in this category — cb-empty/cb-tabs/cb-sidebar/
-//     cb-tree/cb-share-status — but sdk/gui/toolkit.ts now renders them as plain elements
+//     wrapped custom elements in this category — yore-empty/yore-tabs/yore-sidebar/
+//     yore-tree/yore-share-status — but sdk/gui/toolkit.ts now renders them as plain elements
 //     with compiled pseudo-state classes, so there's no shadow root left to
 //     adopt CSS into.)
 
@@ -144,21 +144,21 @@ import {
 // references, so — unlike base.css/icons.css in js/base-sheet.js — no
 // base-URL absolutization is needed before `sheet.replaceSync()`.
 const WINDOW_BODY_CSS = `
-/* The APP-BODY half of the settling-window transition (cb-window.css keeps
+/* The APP-BODY half of the settling-window transition (yore-window.css keeps
    the FRAME half — the window's own transform/width/opacity). NOTE: this
-   selector is \`cb-window.settling <descendant>\` — a host-anchored compound
+   selector is \`yore-window.settling <descendant>\` — a host-anchored compound
    that can never actually match: the adopted-into-shadow copy has no
-   \`cb-window\` ancestor inside the shadow tree (the host lives outside the
-   boundary), and a document-level copy can't reach \`.cb-body-inner\`/
-   \`.file-grid\`/\`.cb-scroll\` because those classes live INSIDE an app's
-   shadow root, not as light-DOM descendants of \`cb-window\`. This is very
-   likely dead in both copies today (and \`.cb-body-inner\`/\`.file-grid\`
+   \`yore-window\` ancestor inside the shadow tree (the host lives outside the
+   boundary), and a document-level copy can't reach \`.yore-body-inner\`/
+   \`.file-grid\`/\`.yore-scroll\` because those classes live INSIDE an app's
+   shadow root, not as light-DOM descendants of \`yore-window\`. This is very
+   likely dead in both copies today (and \`.yore-body-inner\`/\`.file-grid\`
    specifically are not assigned by any JS in this codebase at all — see the
    note below) — preserved verbatim rather than "fixed" per the project's
    port-what-painted rule. */
-cb-window.settling .cb-body-inner,
-cb-window.settling .file-grid,
-cb-window.settling .cb-scroll {
+yore-window.settling .yore-body-inner,
+yore-window.settling .file-grid,
+yore-window.settling .yore-scroll {
     transition: height 0.16s cubic-bezier(0.2, 0.85, 0.3, 1);
 }
 
@@ -170,45 +170,45 @@ cb-window.settling .cb-scroll {
    sheet's SHADOW adoption (this file is in every app root's base
    sheets); :host-context reads the skin attribute off the light-DOM host
    — re-keyed to the tag-agnostic union so it matches BOTH a real
-   \`<cb-window>\` (the wayland compositor) and a \`.tk-window\` (WindowSurface,
+   \`<yore-window>\` (the wayland compositor) and a \`.yore-window\` (WindowSurface,
    post-3c). Same 10px shrink as the group-cluster subordinates; the thumb
    color is the inherited --paper-thumb. Inactive papers paint the
    scrollbar transparent (not display:none) so the 10px gutter stays
    reserved and content doesn't reflow when the window toggles active. */
-:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar {
+:host-context(.yore-window[skin="paper"]) ::-webkit-scrollbar {
     width: 10px;
 }
-:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-button:vertical:start:decrement,
-:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-button:vertical:end:increment {
+:host-context(.yore-window[skin="paper"]) ::-webkit-scrollbar-button:vertical:start:decrement,
+:host-context(.yore-window[skin="paper"]) ::-webkit-scrollbar-button:vertical:end:increment {
     height: 10px;
 }
-:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-thumb {
+:host-context(.yore-window[skin="paper"]) ::-webkit-scrollbar-thumb {
     background: var(--paper-thumb);
 }
-:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-thumb:hover {
+:host-context(.yore-window[skin="paper"]) ::-webkit-scrollbar-thumb:hover {
     background: var(--paper-thumb);
     filter: brightness(0.9);
 }
-:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-track,
-:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-corner {
+:host-context(.yore-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-track,
+:host-context(.yore-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-corner {
     background: transparent;
     border-color: transparent;
 }
-:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-thumb {
+:host-context(.yore-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-thumb {
     background: transparent;
 }
-:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-button:vertical {
+:host-context(.yore-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-button:vertical {
     background-color: transparent;
     background-image: none;
     border-color: transparent;
 }
 
 /* Toolbar — the shared chrome strip every app's toolbar should use.
-   Apps wrap their toolbar buttons in \`<cb-toolbar class="<app>-toolbar">\`
+   Apps wrap their toolbar buttons in \`<yore-toolbar class="<app>-toolbar">\`
    so the descendant selectors below give them touch-target sizing,
    consistent padding, etc. for free on mobile. Per-app CSS adds visual
    tweaks (gap, custom button borders) without re-declaring layout. */
-cb-toolbar {
+yore-toolbar {
     display: flex;
     align-items: center;
     flex: 0 0 auto;
@@ -232,8 +232,8 @@ cb-toolbar {
    \`html.mobile\` form is kept for any light-DOM/system toolbars. Without the
    :host form, apps that don't hardcode their own flex-wrap (Slide, Viewer, …)
    kept nowrap toolbars on mobile and clipped buttons off-screen. */
-html.mobile cb-toolbar,
-:host([mobile]) cb-toolbar {
+html.mobile yore-toolbar,
+:host([mobile]) yore-toolbar {
     flex-wrap: wrap;
     row-gap: 6px;
 }
@@ -261,14 +261,14 @@ html.mobile cb-toolbar,
     background: var(--bg-window);
 }
 
-/* Body content area. NOTE: \`.cb-body-inner\` and \`.file-grid\` are not
+/* Body content area. NOTE: \`.yore-body-inner\` and \`.file-grid\` are not
    assigned by any JS in this codebase as of the Phase 3e split (grepped
    the whole tree) — these rules may be entirely dead already, kept
    verbatim rather than removed per the port-what-painted rule. */
-.cb-body-inner {
+.yore-body-inner {
     padding: 10px 12px;
 }
-.cb-body-inner,
+.yore-body-inner,
 .file-grid {
     background-image:
         linear-gradient(to right, var(--win-grid) 1px, transparent 1px),
@@ -277,14 +277,14 @@ html.mobile cb-toolbar,
     background-attachment: local;
     --win-grid: rgb(var(--c-accent) / 0.018);
 }
-#content .cb-body-inner p {
+#content .yore-body-inner p {
     margin: 0;
     padding: 0;
 }
-#content .cb-body-inner p + p {
+#content .yore-body-inner p + p {
     margin-top: 12px;
 }
-#content .cb-body-inner p a {
+#content .yore-body-inner p a {
     color: inherit;
     text-decoration: underline;
     text-decoration-style: dotted;
@@ -294,13 +294,13 @@ html.mobile cb-toolbar,
     cursor: var(--cursor-pointer);
     text-decoration-color: rgb(var(--c-accent) / 0.4);
 }
-#content .cb-body-inner p a:hover {
+#content .yore-body-inner p a:hover {
     color: rgb(var(--c-accent) / 1);
     text-decoration-color: rgb(var(--c-accent) / 0.8);
 }
 
 /* Statusbar */
-cb-statusbar {
+yore-statusbar {
     display: flex;
     align-items: center;
     min-height: 26px;
@@ -320,22 +320,22 @@ cb-statusbar {
 }
 /* Direct flex children need their own min-width:0 + overflow rule for
    ellipsis to apply inside the flex item. */
-cb-statusbar > * {
+yore-statusbar > * {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-cb-statusbar a {
+yore-statusbar a {
     color: rgb(var(--c-accent) / 0.85);
     text-decoration: underline;
 }
-cb-statusbar a:hover {
+yore-statusbar a:hover {
     color: rgb(var(--c-accent));
 }
 
 /* Scrollable inner body */
-.cb-scroll {
+.yore-scroll {
     height: calc(100vh - 260px);
     overflow-y: scroll !important;
     overflow-x: hidden;
@@ -345,9 +345,9 @@ cb-statusbar a:hover {
    delivered to the document via main.css, to app shadow roots via
    app-styles.js, and to content iframes via markdown.js). */
 
-/* Dark-mode tweaks (app-body half — see cb-window.css for the frame half). */
+/* Dark-mode tweaks (app-body half — see yore-window.css for the frame half). */
 @media (prefers-color-scheme: dark) {
-    cb-toolbar {
+    yore-toolbar {
         border-bottom-color: rgb(var(--c-accent) / 0.25);
         background: rgb(var(--c-accent) / 0.03);
     }
@@ -361,18 +361,18 @@ cb-statusbar a:hover {
         color: rgb(var(--c-fg) / 0.9);
         border-color: rgb(var(--c-accent) / 0.45);
     }
-    .cb-body-inner,
+    .yore-body-inner,
     .file-grid {
         --win-grid: rgb(var(--c-accent) / 0.015);
     }
-    #content .cb-body-inner p a {
+    #content .yore-body-inner p a {
         text-decoration-color: rgb(var(--c-accent) / 0.5);
     }
-    #content .cb-body-inner p a:hover {
+    #content .yore-body-inner p a:hover {
         color: rgb(var(--c-fg) / 1);
         text-decoration-color: rgb(var(--c-accent) / 0.9);
     }
-    cb-statusbar {
+    yore-statusbar {
         border-top-color: rgb(var(--c-accent) / 0.25);
         color: rgb(var(--c-fg) / 0.85);
         background: rgb(var(--c-accent) / 0.05);
@@ -381,54 +381,54 @@ cb-statusbar a:hover {
 }
 
 /* ── Mobile (Windows CE), app-body half ─────────────────────────────
-   cb-window.css keeps the FRAME-half mobile rules (titlebar/resize/border
+   yore-window.css keeps the FRAME-half mobile rules (titlebar/resize/border
    removal, group-cluster visibility). These are the two body-content bits:
-   the .cb-scroll height override, and the touch-target toolbar sizing that
-   applies to every <cb-toolbar> across the app. NOTE: like the settling
-   rule above, \`html.mobile cb-window .cb-scroll\` is a host-anchored
-   descendant selector that can't cross the shadow boundary — \`.cb-scroll\`
+   the .yore-scroll height override, and the touch-target toolbar sizing that
+   applies to every <yore-toolbar> across the app. NOTE: like the settling
+   rule above, \`html.mobile yore-window .yore-scroll\` is a host-anchored
+   descendant selector that can't cross the shadow boundary — \`.yore-scroll\`
    lives inside an app's shadow root, never as a light-DOM descendant of
-   \`cb-window\`. The bare \`html.mobile cb-toolbar …\` rules below have the
-   same shape as the \`html.mobile cb-toolbar\` line earlier in this file
+   \`yore-window\`. The bare \`html.mobile yore-toolbar …\` rules below have the
+   same shape as the \`html.mobile yore-toolbar\` line earlier in this file
    (already flagged there as reachable only for light-DOM/system toolbars,
    with \`:host([mobile])\` as the shadow-reachable form) — kept verbatim; a
    quick empirical check during the original css/window-body.css split found
    \`:host([mobile])\` doesn't currently fire for WindowSurface-hosted
    toolbars either (the \`mobile\` attribute isn't stamped onto a
-   WindowSurface's body host the way cb-window.js stamps it for a real
-   \`<cb-window>\`), which is a pre-existing gap unrelated to that file split
+   WindowSurface's body host the way yore-window.js stamps it for a real
+   \`<yore-window>\`), which is a pre-existing gap unrelated to that file split
    — not fixed here. */
-/* .cb-scroll defaults to calc(100vh - 260px), assuming desktop chrome
+/* .yore-scroll defaults to calc(100vh - 260px), assuming desktop chrome
    offsets. Flex layout sizes it directly on mobile — clear the calc. */
-html.mobile cb-window .cb-scroll {
+html.mobile yore-window .yore-scroll {
     height: auto;
 }
 
-/* Mobile toolbar sizing — applies to every <cb-toolbar> across the app
+/* Mobile toolbar sizing — applies to every <yore-toolbar> across the app
    (Filer, Browser, Cards, Cam, Groove, Registry, …). Apps keep their own
    button visual styles; this just enforces touch target geometry. */
-html.mobile cb-toolbar {
+html.mobile yore-toolbar {
     min-height: 44px;
     padding: 4px 8px;
     gap: 6px;
 }
-html.mobile cb-toolbar button,
-html.mobile cb-toolbar select {
+html.mobile yore-toolbar button,
+html.mobile yore-toolbar select {
     min-height: 36px;
     min-width: 36px;
     font-size: 16px;
 }
-html.mobile cb-toolbar .filter-btn {
+html.mobile yore-toolbar .filter-btn {
     font-size: 17px;
     padding: 8px 14px;
     line-height: 20px;
 }
-html.mobile cb-toolbar .px-icon {
+html.mobile yore-toolbar .px-icon {
     width: 20px;
     height: 20px;
 }
-html.mobile cb-toolbar input[type="text"],
-html.mobile cb-toolbar input:not([type]) {
+html.mobile yore-toolbar input[type="text"],
+html.mobile yore-toolbar input:not([type]) {
     font-size: 16px;
     min-height: 36px;
     padding: 6px 10px;
@@ -463,14 +463,14 @@ export function layeredWindowBodySheet(layerName: string) {
   return sheet;
 }
 
-// cb-table.css — the <cb-table> data grid rules, verbatim from the retired
-// css/cb-table.css (see the module header above for why this one moved to a
+// yore-table.css — the <yore-table> data grid rules, verbatim from the retired
+// css/yore-table.css (see the module header above for why this one moved to a
 // constructed sheet built in JS instead of staying a fetched css/ file, same
 // as window-body.css). No `url(...)` references (confirmed — the sort
 // indicator glyph is a `.px-*` class from icons.css, not an inline image),
 // so no base-URL absolutization is needed before `sheet.replaceSync()`.
 const CB_TABLE_CSS = `
-.cb-table-host {
+.yore-table-host {
   display: block;
   min-width: 0;
   min-height: 0;
@@ -483,7 +483,7 @@ const CB_TABLE_CSS = `
      short table (Wire roots/downloads, Library page footer, etc.). */
 }
 
-.cb-table-el {
+.yore-table-el {
   width: 100%;
   border-collapse: collapse;
   font-family: 'VT323', monospace;
@@ -492,7 +492,7 @@ const CB_TABLE_CSS = `
   table-layout: fixed;
 }
 
-.cb-table-el thead th {
+.yore-table-el thead th {
   /* sticky on its own creates a positioning context for the absolute-
      positioned resize handle child — no separate \`position: relative\`
      needed. */
@@ -515,20 +515,20 @@ const CB_TABLE_CSS = `
   text-overflow: ellipsis;
   box-sizing: border-box;
 }
-.cb-table-el thead th.cb-table-th-sortable { cursor: var(--cursor-pointer); }
-.cb-table-el thead th.cb-table-th-sortable:hover {
+.yore-table-el thead th.yore-table-th-sortable { cursor: var(--cursor-pointer); }
+.yore-table-el thead th.yore-table-th-sortable:hover {
   background-image: linear-gradient(rgb(var(--c-accent) / 0.22), rgb(var(--c-accent) / 0.22));
 }
-.cb-table-el thead th.cb-table-th-drag-over-left {
+.yore-table-el thead th.yore-table-th-drag-over-left {
   box-shadow: inset 2px 0 0 0 rgb(var(--c-accent));
 }
-.cb-table-el thead th.cb-table-th-drag-over-right {
+.yore-table-el thead th.yore-table-th-drag-over-right {
   box-shadow: inset -2px 0 0 0 rgb(var(--c-accent));
 }
 
-.cb-table-el .cb-table-th-label { display: inline-block; vertical-align: middle; }
+.yore-table-el .yore-table-th-label { display: inline-block; vertical-align: middle; }
 /* Sort indicator: a real SVG glyph from icons.css, not a unicode arrow. */
-.cb-table-el .cb-table-sort-ind {
+.yore-table-el .yore-table-sort-ind {
   display: inline-block;
   margin-left: 4px;
   width: 12px;
@@ -538,7 +538,7 @@ const CB_TABLE_CSS = `
 }
 
 /* Resize handle — sits on the right edge of each header cell. */
-.cb-table-el .cb-table-resize-handle {
+.yore-table-el .yore-table-resize-handle {
   position: absolute;
   top: 0;
   right: 0;
@@ -549,16 +549,16 @@ const CB_TABLE_CSS = `
   touch-action: none;
   background: transparent;
 }
-.cb-table-el .cb-table-resize-handle:hover,
-.cb-table-el .cb-table-resize-handle.is-resizing {
+.yore-table-el .yore-table-resize-handle:hover,
+.yore-table-el .yore-table-resize-handle.is-resizing {
   background: rgb(var(--c-accent) / 0.5);
 }
 
-.cb-table-el tbody tr               { border-bottom: 1px solid rgb(var(--c-accent) / 0.12); }
-.cb-table-el tbody tr:nth-child(odd){ background: rgb(var(--c-accent) / 0.04); }
-.cb-table-el tbody tr:hover         { background: rgb(var(--c-accent) / 0.1); cursor: var(--cursor-pointer); }
-.cb-table-el tbody tr.is-selected   { background: rgb(var(--c-accent) / 0.22); }
-.cb-table-el tbody td {
+.yore-table-el tbody tr               { border-bottom: 1px solid rgb(var(--c-accent) / 0.12); }
+.yore-table-el tbody tr:nth-child(odd){ background: rgb(var(--c-accent) / 0.04); }
+.yore-table-el tbody tr:hover         { background: rgb(var(--c-accent) / 0.1); cursor: var(--cursor-pointer); }
+.yore-table-el tbody tr.is-selected   { background: rgb(var(--c-accent) / 0.22); }
+.yore-table-el tbody td {
   padding: 4px 10px;
   vertical-align: middle;
   white-space: nowrap;
@@ -577,7 +577,7 @@ function buildCbTableSheet(layerName?: string) {
 let cbTableSheetCache: CSSStyleSheet | null = null;
 const layeredCbTableSheetCache = new Map<string, CSSStyleSheet>();
 
-// The shared, unlayered cb-table sheet — built once, cached, and safe to
+// The shared, unlayered yore-table sheet — built once, cached, and safe to
 // adopt by reference into any number of shadow roots (same contract as
 // js/base-sheet.js's `baseSheet()`/`iconsSheet()` and this module's own
 // `windowBodySheet()`).

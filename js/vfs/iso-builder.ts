@@ -28,7 +28,7 @@ const FIXED_DATE = "2020010100000000"; // YYYYMMDDHHMMSScc
 // Identity fields xorriso defaults from the host/version — pinned so the
 // image is reproducible across machines and xorriso releases, not just within
 // one. The parser ignores these; they exist only for determinism.
-const FIXED_ID = "PC";
+const FIXED_ID = "YORE";
 
 export function buildIso({
   volumeLabel = "TESTDISC",

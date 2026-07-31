@@ -1,6 +1,6 @@
 // scripts/weston-flowers-drive.mjs — boot the Linux app, run waylandproxyd +
 // weston-flowers (the real upstream weston cairo demo) in the guest, and capture
-// a screenshot of the resulting cb-window. Phase 4b. Modeled on wl-eyes-drive.mjs.
+// a screenshot of the resulting yore-window. Phase 4b. Modeled on wl-eyes-drive.mjs.
 //
 // Usage: node scripts/weston-flowers-drive.mjs [port] [outPng]
 import { chromium } from "playwright";
@@ -86,7 +86,7 @@ for (let k = 0; k < 8; k++) {
 let canvasInfo = null;
 for (let i = 0; i < 12; i++) {
   canvasInfo = await page.evaluate(() => {
-    const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
+    const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
     for (const w of wins) {
       const root = w.$root || w.shadowRoot;
       const canvas = root && root.querySelector("canvas");
@@ -113,15 +113,15 @@ for (let i = 0; i < 12; i++) {
 console.log("CANVAS>", JSON.stringify(canvasInfo));
 
 const winCount = await page.evaluate(
-  () => document.querySelectorAll('.tk-window[app="linux"]').length,
+  () => document.querySelectorAll('.yore-window[app="linux"]').length,
 );
-console.log(".tk-window[app=linux] count:", winCount);
+console.log(".yore-window[app=linux] count:", winCount);
 
 await page.screenshot({ path: OUT, fullPage: false });
 console.log("screenshot:", OUT);
 
 try {
-  const wlWin = page.locator('.tk-window[app="linux"]').last();
+  const wlWin = page.locator('.yore-window[app="linux"]').last();
   await wlWin.screenshot({ path: OUT.replace(/\.png$/, "-win.png") });
   console.log("window screenshot:", OUT.replace(/\.png$/, "-win.png"));
 } catch (e) {

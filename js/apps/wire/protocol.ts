@@ -1,10 +1,10 @@
-// Wire protocol constants for the Wire app. Single Trystero room (`cb-wire`)
+// Wire protocol constants for the Wire app. Single Trystero room (`yore-wire`)
 // with the actions enumerated below. Names must fit Trystero's 12-byte
 // limit. Payload shapes are documented in
 // /root/.claude/plans/let-s-create-a-napster-like-modular-origami.md.
 
-export const ROOM = "cb-wire";
-export const APP_ID = "cb-wire";
+export const ROOM = "yore-wire";
+export const APP_ID = "yore-wire";
 
 export const PROTOCOL_VERSION = 1;
 

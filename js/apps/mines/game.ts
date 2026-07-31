@@ -365,7 +365,7 @@ export function createGame(
     }
 
     const sec = elapsedSec();
-    // HUD: wallpaper mode only — windowed mode uses cb-statusbar. The
+    // HUD: wallpaper mode only — windowed mode uses yore-statusbar. The
     // statusbar gets a periodic tick via publishState() in the loop so
     // the timer keeps advancing while the windowed game is open.
     if (!host.isWindowed) {

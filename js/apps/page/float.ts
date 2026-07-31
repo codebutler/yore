@@ -75,7 +75,7 @@ function ensurePopover(entry: PageEntry): FloatState {
   popover.append(leftBtn, noneBtn, rightBtn);
 
   // Anchor inside .write-body so positioning is relative to a known
-  // local origin (not the document, which shifts when cb-windows move).
+  // local origin (not the document, which shifts when yore-windows move).
   const editor = entry.editor!;
   const host = editor.parentNode as HTMLElement;
   if (getComputedStyle(host).position === "static") {

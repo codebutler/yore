@@ -31,7 +31,7 @@ export function randomNonce() {
 
 // Public, one-way room id. Relays see only this hash; the secret stays in the link.
 export async function roomIdForSecret(secret: string) {
-  const hash = await crypto.subtle.digest("SHA-256", enc.encode("cb-room|" + secret));
+  const hash = await crypto.subtle.digest("SHA-256", enc.encode("yore-room|" + secret));
   return b64url(new Uint8Array(hash));
 }
 

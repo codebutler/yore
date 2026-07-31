@@ -50,7 +50,7 @@ export const manifest = {
         event: { type: "record", optional: true },
       },
       // Existing internal store topic (js/apps/calendar/store.js).
-      topic: "cb.calendar.events.changed",
+      topic: "yore.calendar.events.changed",
     },
   },
 };

@@ -28,8 +28,8 @@ shared paint sessions) need WebRTC, which means HTTPS in production.
 
 ## What's in it
 
-A `cb-desktop` with snap-to-grid icons, a `cb-taskbar`, draggable
-`cb-window`s, dialogs, tooltips, context menus — all custom-shaped
+A `yore-desktop` with snap-to-grid icons, a `yore-taskbar`, draggable
+`yore-window`s, dialogs, tooltips, context menus — all custom-shaped
 chrome, none of it browser-native.
 
 **Apps** (open in windows):
@@ -55,7 +55,7 @@ they all share the same canvas behind the windows.
 ## How it's organized
 
 ```
-index.html          single entry — mounts <cb-desktop>, loads js/main.js
+index.html          single entry — mounts <yore-desktop>, loads js/main.js
 dev-server.py       no-cache static server for local development
 js/
   app-registry.js   single source of truth for every launchable thing
@@ -63,12 +63,12 @@ js/
   apps/<name>/      one folder per app
   vfs/              virtual filesystem (mount table at js/vfs/index.js)
   network/          Trystero wrapper + connect toast / Status window
-  windows.js        cb-window primitive + layout
+  windows.js        yore-window primitive + layout
   dialog.js         alertDialog / confirmDialog / customDialog
   tooltip.js        delegated tooltip manager
   menu.js           context menus
 templates/<name>.html   per-app window template, fetched at runtime
-css/cb-<name>.css       per-app styles, scoped via @scope
+css/yore-<name>.css       per-app styles, scoped via @scope
 img/icons/              pixelarticons (primary), hackernoon, noun-project
 img/clipart/            hand-drawn SVG clipart bundle (Write picker)
 vendor/                 checked-in third-party builds (doom, trystero, tanstack-table, web-llm)

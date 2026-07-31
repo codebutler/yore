@@ -1,4 +1,4 @@
-// Buzz Console — singleton cb-window that shows every script's
+// Buzz Console — singleton yore-window that shows every script's
 // Sys.print output and any compile/runtime errors. Lines are kept in an
 // in-memory ring buffer (LINE_CAP) whether or not the window is mounted,
 // so when the user opens it later they see backlog. On the first script
@@ -37,7 +37,7 @@ function buildBody() {
   log.style("white-space", "pre-wrap");
   log.style("color", "rgb(var(--c-fg))");
 
-  const statusbar = createEl("cb-statusbar");
+  const statusbar = createEl("yore-statusbar");
   const stats = createEl("span");
   stats.addClass("buzz-console-stats");
   statusbar.append(stats);

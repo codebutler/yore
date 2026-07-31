@@ -8,12 +8,12 @@
 // Subscribers are notified after any mutate(...) call so the render layer
 // and alerts module can react without polling.
 //
-// Storage key kept as the historical `cb-tama-state` so existing pets
+// Storage key kept as the historical `yore-tama-state` so existing pets
 // survive the rename.
 
 import { storage } from "../../app-state.ts";
 
-export const STATE_KEY = "cb-tama-state";
+export const STATE_KEY = "yore-tama-state";
 
 export interface EggState {
   bornAt: number;

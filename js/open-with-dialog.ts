@@ -162,7 +162,7 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
     row.addEventListener("dblclick", () => {
       selectedId = app.id;
       const root = row.getRootNode() as ShadowRoot | Document;
-      const ok = root.querySelector?.(".cb-dialog-btn.primary") as HTMLElement | null;
+      const ok = root.querySelector?.(".yore-dialog-btn.primary") as HTMLElement | null;
       ok?.click();
     });
     list.appendChild(row);
@@ -174,7 +174,7 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
     okLabel: "Open",
     extraButtons: [{ label: "Save to Disk", value: "__save" }],
     styles: [iconsSheet, listSheet],
-    windowClass: "cb-open-with",
+    windowClass: "yore-open-with",
     // customDialog defaults to a centered modal — correct here: this is a
     // system "which app?" prompt, not a sheet about the active window.
   });

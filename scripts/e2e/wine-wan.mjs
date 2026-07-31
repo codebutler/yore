@@ -88,11 +88,11 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 // `custom` provider (pc#799) — rather than monkey-patching the registry.
 await page.evaluate((relayUrl) => {
   localStorage.setItem(
-    "cb.vnet.wan",
+    "yore.vnet.wan",
     JSON.stringify({ enabled: true, provider: "custom", custom: { url: relayUrl, wispVersion: 1 } }),
   );
-  localStorage.setItem("cb.vnet.uplinkOffered", "1");
-  localStorage.setItem("cb.vnet.enabled", "1");
+  localStorage.setItem("yore.vnet.uplinkOffered", "1");
+  localStorage.setItem("yore.vnet.enabled", "1");
 }, `ws://127.0.0.1:${relayPort}/`);
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 30000 });
@@ -148,7 +148,7 @@ await page.evaluate(async () => {
 });
 
 await page.waitForFunction(() => {
-  const win = document.querySelector('.tk-window[app="wine"]');
+  const win = document.querySelector('.yore-window[app="wine"]');
   const cv = win?.$root?.querySelector("canvas");
   if (!cv) return false;
   const r = cv.getBoundingClientRect();
@@ -173,7 +173,7 @@ await page.waitForTimeout(1200);
 await page.screenshot({ path: path.join(SHOTS, "wine-httpget.png") });
 try {
   const box = await page.evaluate(() => {
-    const win = document.querySelector('.tk-window[app="wine"]');
+    const win = document.querySelector('.yore-window[app="wine"]');
     const r = win.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   });

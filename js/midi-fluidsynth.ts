@@ -42,7 +42,7 @@ type MidiInfo = { duration?: number; durationTicks?: number };
 
 const DEFAULT_SOUNDFONT_URL = "soundfonts/GeneralUser-GS.sf3";
 function getSoundFontUrl() {
-  const url = getStoredString("cb-soundfont", DEFAULT_SOUNDFONT_URL);
+  const url = getStoredString("yore-soundfont", DEFAULT_SOUNDFONT_URL);
   // The soundfonts shipped as .sf2 before SF3 (issue #292); migrate any value
   // a user persisted under the old extension so it still resolves.
   return url.endsWith(".sf2") ? url.slice(0, -4) + ".sf3" : url;

@@ -34,7 +34,7 @@ await page.evaluate(async () => {
   await reg.openApp("chirp");
 });
 
-const win = page.locator('.tk-window[app="chirp"]');
+const win = page.locator('.yore-window[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
 
 if (checkErrors() || (await checkBsod())) {
@@ -101,7 +101,7 @@ console.log("firehose verify: PASS");
 await page.reload();
 pageErrors.length = 0; // pre-reload errors must not fail the post-reload checks
 await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("chirp"));
-const win2 = page.locator('.tk-window[app="chirp"]');
+const win2 = page.locator('.yore-window[app="chirp"]');
 await win2.waitFor({ timeout: 5000 });
 
 if (checkErrors() || (await checkBsod())) {

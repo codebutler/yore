@@ -1,4 +1,4 @@
-// Trystero transport for Wire. Owns the cb-wire room lifecycle, action
+// Trystero transport for Wire. Owns the yore-wire room lifecycle, action
 // wiring, presence broadcast (hello), search broadcast + result
 // correlation, RTT pings. Feature modules (library, transfer, lobby,
 // wishlist) plug in via callbacks passed to start().

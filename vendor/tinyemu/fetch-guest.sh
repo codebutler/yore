@@ -35,7 +35,7 @@ cp "$WORK/img/kernel-riscv64.bin" "$DIST/kernel-riscv64.bin"
 cp "$WORK/img/root-riscv64.bin" "$DIST/root-riscv64.bin"
 
 # Patch /sbin/init in the ext2 rootfs to bring up the NIC (DHCP) and
-# auto-mount pc's VFS at /mnt/pc over 9P — virtio-9p native, TCP fallback
+# auto-mount pc's VFS at /mnt/yore over 9P — virtio-9p native, TCP fallback
 # (src/guest-init.sh replaces Bellard's original init; src/guest-udhcpc.script
 # is the udhcpc event hook — see SOURCE.md). debugfs edits the image in place;
 # no loopback mount needed.

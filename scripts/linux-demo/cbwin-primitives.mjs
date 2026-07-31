@@ -1,6 +1,6 @@
-// cbwin-primitives.mjs — verify the cb-window behaviors pc's #105 port relies on,
+// cbwin-primitives.mjs — verify the yore-window behaviors pc's #105 port relies on,
 // WITHOUT booting a guest: (1) mountWindow({noTitlebar}) → no pc titlebar (single
-// decoration); (2) setting win.style.left/top repositions the cb-window (what
+// decoration); (2) setting win.style.left/top repositions the yore-window (what
 // surfaceMoveRequested does); (3) [data-no-drag] on the body canvas stops pc's
 // auto noTitlebar-drag from hijacking guest clicks; (4) WITHOUT data-no-drag a
 // noTitlebar window DOES drag (proving the attribute is doing real work).
@@ -31,11 +31,11 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message.split("\n")[0]));
 await page.addInitScript(() => {
   try {
-    localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+    localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("cb-taskbar", { timeout: 20000 });
+await page.waitForSelector("yore-taskbar", { timeout: 20000 });
 console.log("[cbwin] desktop up");
 
 // Mount a CSD-style window (noTitlebar + canvas[data-no-drag]) and a control
@@ -67,7 +67,7 @@ const setup = await page.evaluate(async () => {
   }
   const csd = await mk("csd", 120, 120, true);
   const ctrl = await mk("ctrl", 600, 120, false);
-  const titleEl = csd.querySelector("cb-titlebar, .cb-titlebar");
+  const titleEl = csd.querySelector("yore-titlebar, .yore-titlebar");
   const cRect = csd.$root?.querySelector(".probe-canvas")?.getBoundingClientRect();
   return {
     noTitlebarAttr: csd.hasAttribute("no-titlebar"),
@@ -94,7 +94,7 @@ console.log(
 
 // (2) style.left/top reposition (what surfaceMoveRequested does)
 const repositioned = await page.evaluate(() => {
-  const w = document.querySelector('.tk-window[data-probe="csd"]');
+  const w = document.querySelector('.yore-window[data-probe="csd"]');
   const b = w.offsetLeft;
   w.style.left = b + 170 + "px";
   return { before: b, after: w.offsetLeft };
@@ -111,7 +111,7 @@ console.log(
 // (3) drag the CSD canvas (data-no-drag) — window must NOT move (clicks go to guest)
 async function dragCanvas(probe) {
   const r = await page.evaluate((p) => {
-    const w = document.querySelector(`.tk-window[data-probe="${p}"]`);
+    const w = document.querySelector(`.yore-window[data-probe="${p}"]`);
     const c = w.$root.querySelector(".probe-canvas");
     const b = c.getBoundingClientRect();
     return { left: w.offsetLeft, top: w.offsetTop, cx: b.x + b.width / 2, cy: b.y + b.height / 2 };
@@ -128,7 +128,7 @@ async function dragCanvas(probe) {
   await page.mouse.up();
   await sleep(200);
   const after = await page.evaluate((p) => {
-    const w = document.querySelector(`.tk-window[data-probe="${p}"]`);
+    const w = document.querySelector(`.yore-window[data-probe="${p}"]`);
     return { left: w.offsetLeft, top: w.offsetTop };
   }, probe);
   return {
@@ -165,7 +165,7 @@ const pass =
   ctrlDrag.moved;
 console.log(
   "[cbwin] RESULT: " +
-    (pass ? "ALL PASS — pc #105 cb-window seam verified" : "PARTIAL — see above"),
+    (pass ? "ALL PASS — pc #105 yore-window seam verified" : "PARTIAL — see above"),
 );
 await browser.close();
 process.exit(0);

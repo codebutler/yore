@@ -37,7 +37,7 @@ import {
   isAllowedClipartSrc,
 } from "./page-model.ts";
 
-// The cb-window handle as this app uses it (setTitle/_history/_revert are
+// The yore-window handle as this app uses it (setTitle/_history/_revert are
 // stamped by app-mount / index.ts; see js/types/globals.d.ts for the shared
 // optional declarations).
 export interface PageWin extends HTMLElement {
@@ -134,8 +134,8 @@ export interface PageDriver {
 // find highlights + inline floatables + find-panel/float-popover chrome + the
 // shadow half of the print sheet). The body-mounted dialog rules from the old
 // sheet were DEAD (dialogs live outside the shadow) and are intentionally
-// dropped. Print-hide targets include cb-statusbar (the toolbar is a toolkit
-// `Toolbar` div — it never rendered the `<cb-toolbar>` tag, so a print-hide
+// dropped. Print-hide targets include yore-statusbar (the toolbar is a toolkit
+// `Toolbar` div — it never rendered the `<yore-toolbar>` tag, so a print-hide
 // rule targeting that tag was dead and has been removed).
 const CONTENT_CSS = `
 .write-editor {
@@ -222,7 +222,7 @@ img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset:
 .write-float-popover .write-float-btn:hover { background: rgb(var(--c-accent) / 0.15); color: rgb(var(--c-fg)); }
 .write-float-popover .write-float-btn[data-active="true"] { background: rgb(var(--c-accent) / 0.3); color: rgb(var(--c-fg)); }
 @media print {
-  :host(.printing) cb-statusbar,
+  :host(.printing) yore-statusbar,
   :host(.printing) .write-banner,
   :host(.printing) .write-find-panel { display: none !important; }
   :host(.printing) .write-editor {
@@ -235,18 +235,18 @@ img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset:
 
 // Document-level (light-DOM) print half — hides everything but the printing
 // window and flattens its frame. Idempotent, injected on first print.
-const PRINT_STYLE_ID = "cb-page-print-style";
+const PRINT_STYLE_ID = "yore-page-print-style";
 const PRINT_DOC_CSS = `
 @media print {
   html.write-printing, html.write-printing body { background: #fff !important; overflow: visible !important; }
-  html.write-printing body > *:not(.tk-window), html.write-printing .tk-window:not(.printing) { display: none !important; }
-  html.write-printing .tk-window.printing {
+  html.write-printing body > *:not(.yore-window), html.write-printing .yore-window:not(.printing) { display: none !important; }
+  html.write-printing .yore-window.printing {
     position: static !important; width: auto !important; height: auto !important;
     max-width: none !important; max-height: none !important; box-shadow: none !important;
     border: none !important; background: #fff !important; overflow: visible !important; transform: none !important;
   }
-  html.write-printing .tk-window.printing cb-titlebar { display: none !important; }
-  html.write-printing .tk-window.printing cb-body {
+  html.write-printing .yore-window.printing yore-titlebar { display: none !important; }
+  html.write-printing .yore-window.printing yore-body {
     display: block !important; position: static !important; width: auto !important; height: auto !important;
     max-height: none !important; overflow: visible !important; background: #fff !important;
   }
@@ -534,7 +534,7 @@ export function createPageDriver(
       const remove = new Button("Remove link").minW(0);
       remove.onClick(() => {
         removeRequested = true;
-        document.querySelector<HTMLButtonElement>(".cb-dialog .cb-dialog-btn.primary")?.click();
+        document.querySelector<HTMLButtonElement>(".yore-dialog .yore-dialog-btn.primary")?.click();
       });
       wrap.child(remove);
     }

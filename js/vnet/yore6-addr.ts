@@ -1,23 +1,23 @@
-// cb6-addr.ts — identity-namespaced pubkey ↔ IPv6 under the cb6 sink prefix.
-// Pure leaf: no DOM/network. Golden vectors in cb6-addr.test.ts freeze the
+// yore6-addr.ts — identity-namespaced pubkey ↔ IPv6 under the yore6 sink prefix.
+// Pure leaf: no DOM/network. Golden vectors in yore6-addr.test.ts freeze the
 // layout below — do not change once guests bookmark literals.
 //
 // IPv6 layout (16 bytes, network order):
-//   [0..6)  fd cb 00 00 00 09     — CB6_PREFIX /48
+//   [0..6)  fd cb 00 00 00 09     — YORE6_PREFIX /48
 //   [6..8)  identity u16 BE       — e.g. IDENTITY_NET_FS = 0x0001
 //   [8..16) first 8 bytes of key  — truncated embed (H2); full key lives in DNS
 //
-// DNS carries the full key (`name-<fullkey>.surf.internal` for 32-hex net-fs;
+// DNS carries the full key (`name-<fullkey>.yore.internal` for 32-hex net-fs;
 // split labels for 64-hex buzz). The v6 embed is a compact handle verified
 // with matches() on accept.
 
 import { formatIp, parseIpv6Text } from "./wan/codecs.ts";
 
-/** Textual prefix for the cb6 overlay sink (divert + terminate; never wan0). */
-export const CB6_PREFIX = "fdcb:0000:0009::/48";
+/** Textual prefix for the yore6 overlay sink (divert + terminate; never wan0). */
+export const YORE6_PREFIX = "fdcb:0000:0009::/48";
 
-/** First 6 bytes of every cb6 address. */
-export const CB6_PREFIX_BYTES = Uint8Array.of(0xfd, 0xcb, 0x00, 0x00, 0x00, 0x09);
+/** First 6 bytes of every yore6 address. */
+export const YORE6_PREFIX_BYTES = Uint8Array.of(0xfd, 0xcb, 0x00, 0x00, 0x00, 0x09);
 
 /** Identity family string used in manifests / APIs. */
 export const IDENTITY_NET_FS = "net-fs";
@@ -46,7 +46,7 @@ export function pubkeyHexLen(identity: string): 32 | 64 {
   if (identity === IDENTITY_BUZZ) return 64;
   if (identity === IDENTITY_NET_FS) return 32;
   if (IDENTITY_CODES[identity] != null) return 32;
-  throw new Error(`cb6-addr: unknown identity ${JSON.stringify(identity)}`);
+  throw new Error(`yore6-addr: unknown identity ${JSON.stringify(identity)}`);
 }
 
 /** Hex pubkey → raw bytes (16 for 32-hex, 32 for 64-hex). */
@@ -70,14 +70,14 @@ export function normalizePubkeyHex(pubkeyHex: string, len?: 32 | 64): string {
   if (len === 32 || len === 64) {
     if (!new RegExp(`^[0-9a-f]{${len}}$`).test(hex)) {
       throw new Error(
-        `cb6-addr: pubkey must be ${len} hex chars, got ${JSON.stringify(pubkeyHex)}`,
+        `yore6-addr: pubkey must be ${len} hex chars, got ${JSON.stringify(pubkeyHex)}`,
       );
     }
     return hex;
   }
   if (!/^[0-9a-f]{32}$/.test(hex) && !/^[0-9a-f]{64}$/.test(hex)) {
     throw new Error(
-      `cb6-addr: pubkey must be 32 or 64 hex chars, got ${JSON.stringify(pubkeyHex)}`,
+      `yore6-addr: pubkey must be 32 or 64 hex chars, got ${JSON.stringify(pubkeyHex)}`,
     );
   }
   return hex;
@@ -90,16 +90,16 @@ export function normalizeIdentityPubkey(identity: string, pubkeyHex: string): st
 
 function identityCode(identity: string): number {
   const code = IDENTITY_CODES[identity];
-  if (code == null) throw new Error(`cb6-addr: unknown identity ${JSON.stringify(identity)}`);
+  if (code == null) throw new Error(`yore6-addr: unknown identity ${JSON.stringify(identity)}`);
   return code;
 }
 
 /** True if `addr` (text or 16 bytes) lies in fdcb:0000:0009::/48. */
-export function isCb6Address(addr: string | Uint8Array): boolean {
+export function isYore6Address(addr: string | Uint8Array): boolean {
   const bytes = typeof addr === "string" ? tryParseIp6(addr) : addr;
   if (!bytes || bytes.length !== 16) return false;
   for (let i = 0; i < 6; i++) {
-    if (bytes[i] !== CB6_PREFIX_BYTES[i]) return false;
+    if (bytes[i] !== YORE6_PREFIX_BYTES[i]) return false;
   }
   return true;
 }
@@ -113,20 +113,20 @@ function tryParseIp6(text: string): Uint8Array | null {
 }
 
 /**
- * Map (identity, pubkeyHex) → compressed IPv6 string under the cb6 /48.
+ * Map (identity, pubkeyHex) → compressed IPv6 string under the yore6 /48.
  */
 export function toIpv6(identity: string, pubkeyHex: string): string {
   const code = identityCode(identity);
   const key = pubkeyToBytes(normalizeIdentityPubkey(identity, pubkeyHex));
   const out = new Uint8Array(16);
-  out.set(CB6_PREFIX_BYTES, 0);
+  out.set(YORE6_PREFIX_BYTES, 0);
   out[6] = (code >> 8) & 0xff;
   out[7] = code & 0xff;
   out.set(key.subarray(0, 8), 8);
   return formatIp(out);
 }
 
-export interface Cb6Decoded {
+export interface Yore6Decoded {
   identity: string;
   /** First 16 hex chars of the pubkey (embedded IID material). */
   pubkeyHint: string;
@@ -135,11 +135,11 @@ export interface Cb6Decoded {
 }
 
 /**
- * Decode a cb6 address. Returns null outside the prefix or on unknown identity.
+ * Decode a yore6 address. Returns null outside the prefix or on unknown identity.
  */
-export function fromIpv6(addr: string | Uint8Array): Cb6Decoded | null {
+export function fromIpv6(addr: string | Uint8Array): Yore6Decoded | null {
   const bytes = typeof addr === "string" ? tryParseIp6(addr) : new Uint8Array(addr);
-  if (!bytes || !isCb6Address(bytes)) return null;
+  if (!bytes || !isYore6Address(bytes)) return null;
   const code = (bytes[6] << 8) | bytes[7];
   const identity = CODE_TO_IDENTITY[code];
   if (!identity) return null;

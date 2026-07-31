@@ -20,7 +20,7 @@
 // file actually drives — `_instance`/`setTitle`, same posture as
 // paint-window.ts's `PaintWin`) rather than left `any`; it's still never
 // used as a general DOM type beyond that, which is what keeps this file
-// compiling under the no-DOM gate despite orchestrating real cb-windows.
+// compiling under the no-DOM gate despite orchestrating real yore-windows.
 
 import {
   stat as vfsStat,
@@ -45,7 +45,7 @@ const SAVE_DEBOUNCE_MS = 400;
 type WrenVM = Awaited<ReturnType<typeof createVM>>;
 type History = ReturnType<typeof createHistory>;
 
-// The cb-window handle as Scribe uses it — same posture as
+// The yore-window handle as Scribe uses it — same posture as
 // paint-window.ts's PaintWin: declared explicitly (not just inherited)
 // so this DOM-free file sees `_instance`/`setTitle` on the opaque handle.
 interface ScribeWin extends HTMLElement {

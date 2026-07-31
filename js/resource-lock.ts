@@ -7,7 +7,7 @@
 // for claiming exclusive ownership of a named resource for as long as the
 // holder needs it (typically "until power-off / window close").
 //
-// Naming convention: `cb.<domain>.<id>` (e.g. `cb.machines.vm:<uuid>`).
+// Naming convention: `yore.<domain>.<id>` (e.g. `yore.machines.vm:<uuid>`).
 // Keep names stable — the lock identity IS the coordination key across tabs.
 //
 // Behavior:

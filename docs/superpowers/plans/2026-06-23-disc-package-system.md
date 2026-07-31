@@ -1137,7 +1137,7 @@ const page = await browser.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
-await page.evaluate(() => localStorage.setItem("cb.boot.mobileWarningDismissed", "1"));
+await page.evaluate(() => localStorage.setItem("yore.boot.mobileWarningDismissed", "1"));
 
 // 1. Install via installCore against the same-origin fixture, with a fake UI
 //    (the wizard window is screenshotted separately in step 3).
@@ -1237,8 +1237,8 @@ await page.evaluate(async () => {
   ui.begin({ title: "Sample Disc", totalBytes: 1_000_000 });
   ui.progress(620_000);
 });
-await page.waitForSelector('cb-window[app="installer"]');
-await page.locator('cb-window[app="installer"]').screenshot({ path: ".screenshots/feat-disc-package-system/setup-wizard.webp" });
+await page.waitForSelector('yore-window[app="installer"]');
+await page.locator('yore-window[app="installer"]').screenshot({ path: ".screenshots/feat-disc-package-system/setup-wizard.webp" });
 await browser.close();
 ```
 

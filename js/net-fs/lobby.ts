@@ -1,4 +1,4 @@
-// Net-fs lobby. Joins the `cb-netfs` Trystero room, broadcasts our
+// Net-fs lobby. Joins the `yore-netfs` Trystero room, broadcasts our
 // `hello` (hostname + pubkey) on join + heartbeat + peer-join, and
 // maintains the host roster.
 //
@@ -24,7 +24,7 @@ import {
 } from "./protocol.ts";
 
 // Bus topic for roster changes. Subscribers re-query getRoster().
-export const TOPIC_ROSTER_CHANGED = "cb.netfs.roster-changed";
+export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
 
 // A send target: a specific peer id, the loopback SELF sentinel (see
 // network/index.js), or omitted for a room-wide broadcast.

@@ -1,7 +1,7 @@
 // Shared HTML5 drag-to-reorder for taskbar strips (task buttons + Quick
 // Launch). Wires one draggable item: dragstart marks it, dragover paints a
 // vertical drop-indicator (the `.drop-before` / `.drop-after` edge line,
-// styled in sdk/gui/taskbar.ts — formerly css/cb-taskbar.css) on the half
+// styled in sdk/gui/taskbar.ts — formerly css/yore-taskbar.css) on the half
 // of the target the pointer is over, and drop reports (srcId, targetId,
 // after) back to the caller's reorder fn. Half-of-target hit-testing makes
 // the strip's far end reachable — dropping on the trailing half of the last

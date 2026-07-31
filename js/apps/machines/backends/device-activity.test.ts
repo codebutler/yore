@@ -46,7 +46,7 @@ test("throttle is independent per id within a kind", () => {
   const seen: string[] = [];
   a.onActivity((k) => seen.push(activityKey(k.kind, k.id)));
   a.pulse("hdd", "root");
-  a.pulse("hdd", "pcvfs");
+  a.pulse("hdd", "yorevfs");
   a.pulse("hdd", "root");
-  expect(seen).toEqual(["hdd:root", "hdd:pcvfs"]);
+  expect(seen).toEqual(["hdd:root", "hdd:yorevfs"]);
 });

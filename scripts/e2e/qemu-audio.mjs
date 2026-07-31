@@ -91,12 +91,12 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 });
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E QemuAudio").first().click();
 await manager.getByText("Start", { exact: true }).click();
-await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
+await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
+  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
     w.$root?.querySelector("canvas"),
   );
   window.__vmWin = vm;
@@ -198,7 +198,7 @@ while (Date.now() < audioDeadline) {
   await guestRun(GATE_OFF, 400);
 }
 await guestRun(GATE_OFF, 300);
-const vmWin = page.locator('.tk-window[app="machines"]').last();
+const vmWin = page.locator('.yore-window[app="machines"]').last();
 await vmWin.screenshot({ path: `${SHOT_DIR}/qemu-audio-verified.png` });
 console.log(`audio bridge tally: ${JSON.stringify(stats)}`);
 if (!(stats.chunks > 0 && stats.peak > 0.01)) {

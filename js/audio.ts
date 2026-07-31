@@ -10,7 +10,7 @@
 import { storage } from "./app-state.ts";
 import { property as busProperty } from "./bus.ts";
 
-export const TOPIC_AUDIO = "cb.audio";
+export const TOPIC_AUDIO = "yore.audio";
 
 let audioCtx: AudioContext | null = null;
 let masterGain: GainNode | null = null;
@@ -23,8 +23,8 @@ let analyserWave: AnalyserNode | null = null;
 function clampVol(v: number) {
   return Math.max(0, Math.min(1, v));
 }
-let desiredVolume = clampVol(storage.getNumber("cb-volume", 0.8));
-let muted = storage.getBool("cb-muted", false);
+let desiredVolume = clampVol(storage.getNumber("yore-volume", 0.8));
+let muted = storage.getBool("yore-muted", false);
 
 // Bus property mirroring volume + mute state. Subscribers receive the
 // full snapshot { volume, muted } on each change.
@@ -54,13 +54,13 @@ export function isMuted() {
 }
 export function setMasterVolume(v: number) {
   desiredVolume = clampVol(v);
-  storage.setNumber("cb-volume", desiredVolume);
+  storage.setNumber("yore-volume", desiredVolume);
   if (masterGain) masterGain.gain.value = effectiveGain();
   audioProp.set({ volume: desiredVolume, muted });
 }
 export function setMuted(m: boolean) {
   muted = !!m;
-  storage.setBool("cb-muted", muted);
+  storage.setBool("yore-muted", muted);
   if (masterGain) masterGain.gain.value = effectiveGain();
   audioProp.set({ volume: desiredVolume, muted });
 }

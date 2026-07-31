@@ -78,12 +78,12 @@ export function createAmpStore(): AmpStore {
   const timeTot = signal("─");
 
   const vizMode = signal<VizMode>("wave");
-  const shuffle = signal<boolean>(storage.getBool("cb-shuffle"));
-  const repeatMode = signal<RepeatMode>((storage.get("cb-repeat", "off") as RepeatMode) || "off");
-  const showRemaining = signal<boolean>(storage.getBool("cb-show-remaining"));
+  const shuffle = signal<boolean>(storage.getBool("yore-shuffle"));
+  const repeatMode = signal<RepeatMode>((storage.get("yore-repeat", "off") as RepeatMode) || "off");
+  const showRemaining = signal<boolean>(storage.getBool("yore-show-remaining"));
 
-  const backendName = signal<string>(storage.get("cb-backend", "fluidsynth"));
-  const soundfont = signal<string>(storage.get("cb-soundfont", ""));
+  const backendName = signal<string>(storage.get("yore-backend", "fluidsynth"));
+  const soundfont = signal<string>(storage.get("yore-soundfont", ""));
   const isCatMode = computed(() => backendName.get() === "hybrid");
 
   const muted = signal(false);
@@ -133,27 +133,27 @@ export function createAmpStore(): AmpStore {
 
     setShuffle(on) {
       shuffle.set(on);
-      storage.setBool("cb-shuffle", on);
+      storage.setBool("yore-shuffle", on);
     },
     cycleRepeat() {
       const order: RepeatMode[] = ["off", "all", "one"];
       const next = order[(order.indexOf(repeatMode.get()) + 1) % order.length];
       repeatMode.set(next);
-      storage.set("cb-repeat", next);
+      storage.set("yore-repeat", next);
     },
     setShowRemaining(on) {
       showRemaining.set(on);
-      storage.setBool("cb-show-remaining", on);
+      storage.setBool("yore-show-remaining", on);
     },
     setBackend(name, sf) {
       backendName.set(name);
-      storage.set("cb-backend", name);
+      storage.set("yore-backend", name);
       if (sf) {
         soundfont.set(sf);
-        storage.set("cb-soundfont", sf);
+        storage.set("yore-soundfont", sf);
       } else {
         soundfont.set("");
-        storage.remove("cb-soundfont");
+        storage.remove("yore-soundfont");
       }
     },
     backendKey() {

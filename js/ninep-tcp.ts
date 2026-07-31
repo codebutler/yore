@@ -6,7 +6,7 @@
 // Machines then mounts pc's real VFS with the STOCK tcp transport — no
 // paravirtual device model needed:
 //
-//   mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 <gateway> /mnt/pc
+//   mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 <gateway> /mnt/yore
 //
 // (The wasm Linux guest keeps its virtio-9p mount — same server code, different
 // transport binding; see vendor/linux-wasm/runtime/virtio/ninep-device.js.)

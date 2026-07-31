@@ -14,7 +14,7 @@
 import { stat, mount, unmount, invalidate } from "./index.ts";
 import { createHostFs, type HostDirHandle } from "./backends/host-fs.ts";
 
-const DB_NAME = "cb-host-mounts";
+const DB_NAME = "yore-host-mounts";
 const STORE = "handles";
 const VOLUME_ICON = "px-monitor";
 

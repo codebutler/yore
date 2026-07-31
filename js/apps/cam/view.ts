@@ -1,5 +1,5 @@
 // Cam body view — the toolkit chrome for the webcam window: a Toolbar (filter
-// picker + SNAP + a DETAIL slider) over the `.cam-view` host and a cb-statusbar.
+// picker + SNAP + a DETAIL slider) over the `.cam-view` host and a yore-statusbar.
 // The host is a Box carrying the "NO SIGNAL"-style overlay as a toolkit child
 // (pure chrome, driven by `setOverlay`); the empty region beneath it is
 // handed to cam-window.ts (the platform-backed driver) via `.hostEl()`, which

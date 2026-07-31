@@ -4,7 +4,7 @@
 // Boots the vendored riscv64 busybox guest in the TinyEMU backend (all assets
 // local — nothing streams), then types commands into the guest's xterm console
 // and verifies their effects host-side THROUGH the 9P mount itself:
-//   1. /mnt/pc is mounted with trans=virtio on the "pcvfs" tag (native path,
+//   1. /mnt/yore is mounted with trans=virtio on the "yorevfs" tag (native path,
 //      no network involved) — proven from the guest's /proc/mounts
 //   2. guest write → host VFS sees it (guest→host direction)
 //   3. host VFS write → guest reads it back through the mount (host→guest)
@@ -73,19 +73,19 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 });
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E TinyEMU").first().click();
 await manager.getByText("Start", { exact: true }).click();
 
 // The VM window mounts the xterm terminal in its shadow root.
-const term = page.locator('.tk-window[app="machines"] .xterm');
+const term = page.locator('.yore-window[app="machines"] .xterm');
 await term.waitFor({ timeout: 30_000 });
 console.log("tinyemu worker constructed; waiting for guest boot…");
 
 // ── 2. wait for the guest shell + the native 9p mount ───────────────────────
 // Boot is sub-second but init runs mount/udhcpc; probe by typing a ping write
 // through the mount and polling the host VFS until it lands. The probe doubles
-// as the "shell is up AND /mnt/pc is mounted" gate.
+// as the "shell is up AND /mnt/yore is mounted" gate.
 await page.waitForTimeout(4000);
 await term.click(); // activate the VM window; xterm's textarea takes the keys
 async function guestRun(cmd, settleMs = 800) {
@@ -103,7 +103,7 @@ async function readHostFile(path) {
 }
 let pinged = false;
 for (let i = 0; i < 8 && !pinged; i++) {
-  await guestRun("echo up > /mnt/pc/Home/t9-ping.txt", 1500);
+  await guestRun("echo up > /mnt/yore/Home/t9-ping.txt", 1500);
   pinged = !!(await readHostFile("/Home/t9-ping.txt"));
   if (!pinged) await page.waitForTimeout(2500);
 }
@@ -111,19 +111,19 @@ if (!pinged) {
   await term.screenshot({ path: `${SHOT_DIR}/tinyemu-boot-fail.png` });
   fail("guest ping write never reached the host VFS (see tinyemu-boot-fail.png)");
 }
-console.log("guest shell up, /mnt/pc live");
+console.log("guest shell up, /mnt/yore live");
 
-// ── 3. transport proof: /proc/mounts shows trans=virtio on the pcvfs tag ────
-await guestRun("cat /proc/mounts > /mnt/pc/Home/t9-mounts.txt", 1200);
+// ── 3. transport proof: /proc/mounts shows trans=virtio on the yorevfs tag ────
+await guestRun("cat /proc/mounts > /mnt/yore/Home/t9-mounts.txt", 1200);
 const mounts = (await readHostFile("/Home/t9-mounts.txt")) || "";
-const mountLine = mounts.split("\n").find((l) => l.includes("/mnt/pc"));
-if (!mountLine || !mountLine.startsWith("pcvfs ") || !mountLine.includes("trans=virtio")) {
-  fail(`/mnt/pc mount line is ${JSON.stringify(mountLine)} — wanted pcvfs + trans=virtio`);
+const mountLine = mounts.split("\n").find((l) => l.includes("/mnt/yore"));
+if (!mountLine || !mountLine.startsWith("yorevfs ") || !mountLine.includes("trans=virtio")) {
+  fail(`/mnt/yore mount line is ${JSON.stringify(mountLine)} — wanted yorevfs + trans=virtio`);
 }
 console.log(`OK: native virtio-9p mount → ${mountLine.trim()}`);
 
 // ── 4. guest→host write ─────────────────────────────────────────────────────
-await guestRun(`echo ${WRITE_TOKEN} > /mnt/pc/Home/t9-write.txt`, 1200);
+await guestRun(`echo ${WRITE_TOKEN} > /mnt/yore/Home/t9-write.txt`, 1200);
 const wrote = await readHostFile("/Home/t9-write.txt");
 if (!wrote || !wrote.includes(WRITE_TOKEN)) {
   fail(`/Home/t9-write.txt = ${JSON.stringify(wrote)} — guest write didn't land`);
@@ -135,7 +135,7 @@ await page.evaluate(async (token) => {
   const vfs = await import("/js/vfs/index.ts");
   await vfs.write("/Home/t9-host.txt", { body: token });
 }, HOST_TOKEN);
-await guestRun("cat /mnt/pc/Home/t9-host.txt > /mnt/pc/Home/t9-round.txt", 1500);
+await guestRun("cat /mnt/yore/Home/t9-host.txt > /mnt/yore/Home/t9-round.txt", 1500);
 const round = await readHostFile("/Home/t9-round.txt");
 if (!round || !round.includes(HOST_TOKEN)) {
   fail(`/Home/t9-round.txt = ${JSON.stringify(round)} — host→guest read-back failed`);
@@ -146,7 +146,7 @@ console.log(`OK: host write read back by guest = ${JSON.stringify(round.trim())}
 // udhcpc runs in the background; the lease can trail boot by a few seconds.
 let lease = null;
 for (let i = 0; i < 10 && !lease; i++) {
-  await guestRun("ifconfig eth0 > /mnt/pc/Home/t9-net.txt", 1200);
+  await guestRun("ifconfig eth0 > /mnt/yore/Home/t9-net.txt", 1200);
   const net = (await readHostFile("/Home/t9-net.txt")) || "";
   const m = net.match(/inet addr:(10\.0\.2\.\d+)/);
   if (m && m[1] !== "0.0.0.0") lease = m[1];
@@ -162,7 +162,7 @@ console.log(`OK: DHCP lease from the pool → eth0 = ${lease}`);
 // ── 7. screenshot + cleanup ─────────────────────────────────────────────────
 await guestRun("mount | grep 9p; ifconfig eth0 | grep inet", 1200);
 await page.waitForTimeout(800);
-const vmWin = page.locator('.tk-window[app="machines"]').last();
+const vmWin = page.locator('.yore-window[app="machines"]').last();
 await vmWin.screenshot({ path: `${SHOT_DIR}/tinyemu-9p-verified.png` });
 await page.evaluate(async () => {
   const vfs = await import("/js/vfs/index.ts");

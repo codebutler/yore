@@ -1,5 +1,5 @@
 // Mount the bottom taskbar. Stamps the structural children inside
-// <cb-taskbar>, registers a bottom strut so the WM keeps windows out of
+// <yore-taskbar>, registers a bottom strut so the WM keeps windows out of
 // the taskbar's pixels, and wires up the start-button click, task
 // buttons, tray flush, and clock tick.
 
@@ -30,7 +30,7 @@ export function initTaskbar() {
   // other taskbar/quick-launch DOM exists to flash unstyled.
   import("../../sdk/gui/taskbar.ts").then(({ adoptTaskbarStyles }) => adoptTaskbarStyles());
 
-  const bar = document.querySelector<HTMLElement>("cb-taskbar");
+  const bar = document.querySelector<HTMLElement>("yore-taskbar");
   if (!bar) return;
 
   // Stamp child layout. Manual rather than a template so the slots stay
@@ -40,23 +40,23 @@ export function initTaskbar() {
   // Quick Launch strip — Win98-style pinned-app launchers between the
   // start button and the task buttons. quick-launch.js owns the icons.
   const quickLaunch = document.createElement("div");
-  quickLaunch.className = "cb-quick-launch";
+  quickLaunch.className = "yore-quick-launch";
   const tasks = document.createElement("div");
-  tasks.className = "cb-tasks";
+  tasks.className = "yore-tasks";
   const tray = createTray();
   // Mobile-only chevron: hides the tray strip behind a button that
   // pops the icons out under the bar. Always present in the DOM so we
   // don't have to fork the bar's layout — CSS flips visibility based on
   // html.mobile.
   const trayToggle = document.createElement("div");
-  trayToggle.className = "cb-tray-toggle";
+  trayToggle.className = "yore-tray-toggle";
   trayToggle.setAttribute("role", "button");
   trayToggle.setAttribute("aria-label", "System tray");
   const clock = createClock();
   // Virtual-desktop buzz — its own group between the clock and Show Desktop,
   // with a divider on each side. virtual-desktops.js fills + wires it.
   const buzz = document.createElement("div");
-  buzz.className = "cb-desktop-buzz";
+  buzz.className = "yore-desktop-buzz";
   const showDesktop = createShowDesktop();
   bar.appendChild(start);
   bar.appendChild(quickLaunch);
@@ -79,7 +79,7 @@ export function initTaskbar() {
     if (open) {
       // Anchor the popover's right edge to the chevron's right edge so
       // it drops straight under the button. Use bar-relative coords —
-      // cb-taskbar is the positioning ancestor (position: fixed).
+      // yore-taskbar is the positioning ancestor (position: fixed).
       const barRect = bar.getBoundingClientRect();
       const chevRect = trayToggle.getBoundingClientRect();
       tray.style.right = barRect.right - chevRect.right + "px";
@@ -109,7 +109,7 @@ export function initTaskbar() {
   // Start button click — wired in step 8 (start menu). For now dispatch
   // a placeholder event so the click is visible during development.
   start.addEventListener("click", () => {
-    document.dispatchEvent(new CustomEvent("cb-start:toggle"));
+    document.dispatchEvent(new CustomEvent("yore-start:toggle"));
   });
 
   initTaskButtons();
@@ -134,7 +134,7 @@ function initTaskbarDrag(bar: HTMLElement) {
     // Only start from empty bar space — never from an interactive child.
     if (
       t.closest(
-        "cb-start-button, cb-task-button, cb-tray-icon, cb-tray, cb-show-desktop, cb-clock, .cb-tray-toggle, cb-quick-launch-icon, .cb-desktop-buzz",
+        "yore-start-button, yore-task-button, yore-tray-icon, yore-tray, yore-show-desktop, yore-clock, .yore-tray-toggle, yore-quick-launch-icon, .yore-desktop-buzz",
       )
     ) {
       return;
@@ -148,7 +148,7 @@ function initTaskbarDrag(bar: HTMLElement) {
       if (!dragging) {
         if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 12) return;
         dragging = true;
-        document.body.classList.add("cb-taskbar-dragging");
+        document.body.classList.add("yore-taskbar-dragging");
       }
       const edge = edgeForPoint(ev.clientX, ev.clientY);
       if (edge !== getEdge()) applyEdge(edge, { persist: false });
@@ -158,7 +158,7 @@ function initTaskbarDrag(bar: HTMLElement) {
       bar.removeEventListener("pointerup", onUp);
       bar.removeEventListener("pointercancel", onUp);
       if (dragging) {
-        document.body.classList.remove("cb-taskbar-dragging");
+        document.body.classList.remove("yore-taskbar-dragging");
         applyEdge(getEdge(), { persist: true });
       }
     };

@@ -72,7 +72,7 @@ export const EDITIONS = ROAD_SOURCES.filter((s) => !s.builtin);
 
 // Which edition is active, remembered across launches (restored only if the disc
 // is still installed). "base" = the vendored map.
-const ACTIVE_KEY = "cb.atlas.edition";
+const ACTIVE_KEY = "yore.atlas.edition";
 export function getActiveEditionId() {
   try {
     return localStorage.getItem(ACTIVE_KEY) || "base";
@@ -262,7 +262,7 @@ export async function loadBase(): Promise<AtlasDataset> {
 // Attached overlays live on ds.overlays: [{ id, provides, src }] in catalog
 // (coarse→fine) order. All state is keyed by catalog id — nothing per-overlay
 // is hardcoded, so a new overlay is only a catalog row.
-const overlayKey = (id: string) => `cb.atlas.overlay.${id}`;
+const overlayKey = (id: string) => `yore.atlas.overlay.${id}`;
 const overlayOf = (id: string) => OVERLAY_SOURCES.find((o) => o.id === id);
 
 export function overlayEnabled(id: string) {

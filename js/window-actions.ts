@@ -1,5 +1,5 @@
 // Window lifecycle: close / minimize / restore / maximize / show / hide.
-// Owns the FLIP morph that targets <cb-task-button> in the taskbar.
+// Owns the FLIP morph that targets <yore-task-button> in the taskbar.
 //
 // Close vs. minimize are two distinct affordances:
 //   • Close (×) DESTROYS the window — fade out, remove from the DOM, fire
@@ -11,10 +11,10 @@
 //   • Minimize (_) / collapse HIDES the window — FLIP morph into the task
 //     button, which stays so the user can restore it.
 //
-// Target element for the minimize FLIP is <cb-task-button> in the taskbar
+// Target element for the minimize FLIP is <yore-task-button> in the taskbar
 // (falling back to the tray icon for tray-only apps like Egg).
 //
-// Bus signals emitted from this module (subscribers receive the cb-window):
+// Bus signals emitted from this module (subscribers receive the yore-window):
 //   cb.window.before-minimize — minimize() about to run (Amp ignores;
 //                               audio keeps playing while minimized).
 //   cb.window.before-close    — close() about to run (Amp subscribes
@@ -56,10 +56,10 @@ const FADE_MS = 150;
 const SHRINK_MS = 300;
 export const SHOW_HIDE_MS = 500; // matches .fade-in transition in base.css
 
-// Bus topics. Subscribers receive the cb-window element as the payload.
-export const TOPIC_BEFORE_MINIMIZE = "cb.window.before-minimize";
-export const TOPIC_BEFORE_CLOSE = "cb.window.before-close";
-export const TOPIC_WINDOW_CLOSED = "cb.window.closed";
+// Bus topics. Subscribers receive the yore-window element as the payload.
+export const TOPIC_BEFORE_MINIMIZE = "yore.window.before-minimize";
+export const TOPIC_BEFORE_CLOSE = "yore.window.before-close";
+export const TOPIC_WINDOW_CLOSED = "yore.window.closed";
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -79,11 +79,11 @@ function targetIdFor(win: WindowEl) {
 function taskButtonFor(win: WindowEl) {
   const id = targetIdFor(win);
   if (id) {
-    const btn = document.querySelector(`cb-task-button[data-target="${id}"]`);
+    const btn = document.querySelector(`yore-task-button[data-target="${id}"]`);
     if (btn) return btn;
   }
   if (win.dataset.trayId) {
-    return document.querySelector(`cb-tray-icon[data-id="${win.dataset.trayId}"]`);
+    return document.querySelector(`yore-tray-icon[data-id="${win.dataset.trayId}"]`);
   }
   return null;
 }
@@ -287,7 +287,7 @@ export function showWindowGroup(leadEl: unknown, { bringToFront: doBringToFront 
 }
 
 // Mark a window as requesting attention. The taskbar button pulses
-// (cb-task-button.attention in sdk/gui/taskbar.ts, formerly cb-taskbar.css)
+// (yore-task-button.attention in sdk/gui/taskbar.ts, formerly yore-taskbar.css)
 // until the window is activated, at which point the attribute is cleared
 // by bringToFront in window-manager. Use for events that should surface
 // non-intrusively (e.g. Buzz: incoming IM while the window isn't focused).
@@ -370,7 +370,7 @@ export function hideWindowGroup(winEl: unknown, opts: { skipDirtyCheck?: boolean
   setTimeout(focusPrevious, SHOW_HIDE_MS);
   // Defer the auto-quit emit until the fade finishes. Otherwise the
   // registry's listener (which does w.remove() if the app's footprint
-  // is empty) yanks the cb-window mid-fade — user sees the window
+  // is empty) yanks the yore-window mid-fade — user sees the window
   // pop instead of fade out.
   setTimeout(() => notifyWindowClosed(win), SHOW_HIDE_MS);
 }
@@ -395,7 +395,7 @@ export function destroyWindowGroup(winEl: unknown) {
   // If this is a modal or sheet window, tear down its host chrome (the
   // <dialog> + ::backdrop, or the sheet dim over the parent). Without this,
   // closing by any generic path (× button, closeWindow, killApp) removes the
-  // cb-window but leaves the backdrop/dim behind. dialog.js's own buttons call
+  // yore-window but leaves the backdrop/dim behind. dialog.js's own buttons call
   // these teardowns directly; this covers every other close path.
   win._modalTeardown?.();
   win._sheetTeardown?.();
@@ -797,11 +797,11 @@ export function maximizeWindow(winEl: unknown) {
       width: wa.width,
       height: wa.height,
     });
-    // On mobile we hide chrome and rely on cb-body's flex: 1 1 auto to fill
+    // On mobile we hide chrome and rely on yore-body's flex: 1 1 auto to fill
     // the window. applyHeight forces explicit pixel heights on inner
-    // scroll/grid elements based on chrome offsets — but the cb-toolbar /
-    // cb-statusbar selectors don't match per-app toolbars (e.g.
-    // .cb-filer-toolbar), so the math undershoots and the grid renders
+    // scroll/grid elements based on chrome offsets — but the yore-toolbar /
+    // yore-statusbar selectors don't match per-app toolbars (e.g.
+    // .yore-filer-toolbar), so the math undershoots and the grid renders
     // half-size. Skip it; flex layout sizes correctly without help.
     if (!isMobile() && typeof win.applyHeight === "function") win.applyHeight(wa.height);
   };

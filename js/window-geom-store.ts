@@ -8,7 +8,7 @@
 // Apps with their own geometry storage (Stickies persists into the VFS
 // record) opt out via `rememberGeom: false` in the mount manifest.
 
-const STORAGE_KEY = "cb.window-geoms";
+const STORAGE_KEY = "yore.window-geoms";
 
 type GeomRecord = { left: number; top: number; width: number; height: number };
 

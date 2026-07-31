@@ -46,22 +46,25 @@ test("saveWanPrefs round-trips provider + credentials", () => {
 });
 
 test("loadWanPrefs migrates the legacy { enabled, url } shape to a provider id", () => {
-  store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "wss://anura.pro/" }));
+  store.set("yore.vnet.wan", JSON.stringify({ enabled: true, url: "wss://anura.pro/" }));
   expect(loadWanPrefs()).toEqual({ enabled: true, provider: "demo-anura" });
   store.clear();
   // The other known demo maps to the default provider.
-  store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "wss://wisp.mercurywork.shop/" }));
+  store.set(
+    "yore.vnet.wan",
+    JSON.stringify({ enabled: true, url: "wss://wisp.mercurywork.shop/" }),
+  );
   expect(loadWanPrefs()).toEqual({ enabled: true, provider: DEFAULT_PROVIDER_ID });
   store.clear();
   // Junk that was never a relay URL also falls back to the default.
-  store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "garbage" }));
+  store.set("yore.vnet.wan", JSON.stringify({ enabled: true, url: "garbage" }));
   expect(loadWanPrefs()).toEqual({ enabled: true, provider: DEFAULT_PROVIDER_ID });
 });
 
 test("a legacy SELF-HOSTED url migrates onto the custom provider, not the default", () => {
   // Before pc#799 an unrecognised legacy endpoint was silently rewritten to the
   // default demo relay — the regression that ticket is about.
-  store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "wss://relay.example.com/" }));
+  store.set("yore.vnet.wan", JSON.stringify({ enabled: true, url: "wss://relay.example.com/" }));
   expect(loadWanPrefs()).toEqual({
     enabled: true,
     provider: "custom",
@@ -94,7 +97,7 @@ test("the custom endpoint is kept while another provider is selected", () => {
 
 test("a malformed stored wispVersion falls back to v1", () => {
   store.set(
-    "cb.vnet.wan",
+    "yore.vnet.wan",
     JSON.stringify({
       enabled: true,
       provider: "custom",

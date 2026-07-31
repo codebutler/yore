@@ -191,7 +191,7 @@ export async function bootEngine({
           }
           break;
         case "exit":
-          // ScummVM quit itself (GMM "Quit") — close the cb-window.
+          // ScummVM quit itself (GMM "Quit") — close the yore-window.
           setTimeout(async () => {
             const { quitApp } = await import("../../app-registry.ts");
             quitApp("scummvm");

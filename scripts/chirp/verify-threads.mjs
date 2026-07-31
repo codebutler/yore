@@ -34,7 +34,7 @@ await page.evaluate(async () => {
   await reg.openApp("chirp");
 });
 
-const win = page.locator('.tk-window[app="chirp"]');
+const win = page.locator('.yore-window[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
 
 if (checkErrors() || (await checkBsod())) {
@@ -122,7 +122,7 @@ if (checkErrors() || (await checkBsod())) {
 // Wait for the parent's reply count to update to "1" (in the firehose)
 await page.waitForFunction(
   () => {
-    const w = document.querySelector('.tk-window[app="chirp"]');
+    const w = document.querySelector('.yore-window[app="chirp"]');
     if (!w) return false;
     const root = w.$root || w.shadowRoot;
     if (!root) return false;
@@ -136,7 +136,7 @@ await page.waitForFunction(
 
 // Read count from firehose post (it's hidden but still in DOM)
 const firehosePost = page.locator(
-  '.tk-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post',
+  '.yore-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post',
 ).first();
 const firehoseReplyCount = await firehosePost
   .locator(".chirp-action-reply .chirp-action-count")

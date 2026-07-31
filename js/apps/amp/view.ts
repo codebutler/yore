@@ -52,7 +52,7 @@ export interface ViewHandle {
   root: Widget;
 }
 
-// Active-state attribute for cb-tool-button (the adopted toolbar face paints the
+// Active-state attribute for yore-tool-button (the adopted toolbar face paints the
 // wash from [data-active="true"]).
 function activeAttr(on: ReadSignal<boolean>): ReadSignal<string | null> {
   return computed(() => (on.get() ? "true" : null));
@@ -127,7 +127,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       .w(12)
       .h(12)
       .bindVisible(computed(() => store.muted.get() === muted));
-  // The volume row (mute + VZ/PL/SQ) uses the classic .cb-mini-btn metrics —
+  // The volume row (mute + VZ/PL/SQ) uses the classic .yore-mini-btn metrics —
   // the full ToolButton face (14px / 3px 10px / minW 28) overflows the lead
   // window's fixed width and clips the SQ button.
   const miniBtn = (b: ToolButton): ToolButton =>
@@ -149,7 +149,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const panelToggle = (id: PanelId, label: string, tip: string): Widget =>
     miniBtn(new ToolButton(label))
       .tooltip(tip)
-      // classic .cb-mini-btn--toggle: dim when the panel is closed
+      // classic .yore-mini-btn--toggle: dim when the panel is closed
       .bindStyle(
         "opacity",
         computed(() => (store.panelOpen[id].get() ? "1" : "0.55")),
@@ -187,7 +187,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 
   // ── transport row ─────────────────────────────────────────────────────────
   // Icon child, NOT ToolButton.icon(): the `icon` attribute mode maps to the
-  // borderless .cb-toolbar-btn--icon face — the classic .amp-btn transport was
+  // borderless .yore-toolbar-btn--icon face — the classic .amp-btn transport was
   // bordered, same as the mute/VZ/PL/SQ buttons above.
   const iconBtn = (icon: string, tip: string, onClick: () => void): ToolButton =>
     new ToolButton().child(new Icon(icon)).tooltip(tip).minW(32).onClick(onClick);

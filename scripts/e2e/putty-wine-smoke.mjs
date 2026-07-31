@@ -35,12 +35,12 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
   timeout: 60000,
 });
 await page.evaluate(() => {
-  localStorage.setItem("cb.wine.decorations", "managed");
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
-  localStorage.setItem("cb.wine.cursorDebug", "1");
-  localStorage.setItem("cb.wine.verbose", "0");
-  localStorage.setItem("cb.tips.disabled", "1");
-  localStorage.setItem("cb.tips.showOnStartup", "0");
+  localStorage.setItem("yore.wine.decorations", "managed");
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.wine.cursorDebug", "1");
+  localStorage.setItem("yore.wine.verbose", "0");
+  localStorage.setItem("yore.tips.disabled", "1");
+  localStorage.setItem("yore.tips.showOnStartup", "0");
 });
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
@@ -49,11 +49,11 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 
 const dismissTips = async () => {
   await page.evaluate(() => {
-    for (const w of document.querySelectorAll(".tk-window")) {
+    for (const w of document.querySelectorAll(".yore-window")) {
       const app = w.getAttribute("app") || "";
-      const label = w.querySelector(".cb-title-label")?.textContent || "";
+      const label = w.querySelector(".yore-title-label")?.textContent || "";
       if (app === "stickies" || /tip of the day/i.test(label)) {
-        w.querySelector("cb-close, .cb-close")?.click();
+        w.querySelector("yore-close, .yore-close")?.click();
         for (const b of w.querySelectorAll("button")) {
           if (/close/i.test(b.textContent || "")) b.click();
         }
@@ -108,16 +108,16 @@ console.log("launchResult", launchResult);
 for (let i = 0; i < 45; i++) {
   await page.waitForTimeout(1000);
   const state = await page.evaluate(() => {
-    const wins = [...document.querySelectorAll('.tk-window[app="wine"]')];
-    const dlg = document.querySelector("dialog.cb-dialog, .cb-dialog");
+    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
+    const dlg = document.querySelector("dialog.yore-dialog, .yore-dialog");
     return {
       wins: wins.map((w) => ({
-        title: w.getAttribute("name") || w.querySelector(".cb-title-label")?.textContent || "",
+        title: w.getAttribute("name") || w.querySelector(".yore-title-label")?.textContent || "",
         minimized: w.classList.contains("minimized"),
         w: w.offsetWidth,
         h: w.offsetHeight,
         visible: !!(w.offsetWidth && w.offsetHeight) && !w.classList.contains("minimized"),
-        label: w.querySelector(".cb-title-label")?.textContent || "",
+        label: w.querySelector(".yore-title-label")?.textContent || "",
       })),
       dlg: dlg
         ? {
@@ -136,7 +136,7 @@ for (let i = 0; i < 45; i++) {
     await dismissTips();
     // Dismiss freeze/"not responding" if a prior wedge left one up.
     await page.evaluate(() => {
-      for (const b of document.querySelectorAll("dialog.cb-dialog button, .cb-dialog button")) {
+      for (const b of document.querySelectorAll("dialog.yore-dialog button, .yore-dialog button")) {
         if (/wait|end|ok|close/i.test(b.textContent || "")) b.click();
       }
     });
@@ -144,7 +144,7 @@ for (let i = 0; i < 45; i++) {
   }
   if (state.dlg) {
     await page.evaluate(() => {
-      for (const b of document.querySelectorAll("dialog.cb-dialog button, .cb-dialog button")) {
+      for (const b of document.querySelectorAll("dialog.yore-dialog button, .yore-dialog button")) {
         if (/ok|close|cancel/i.test(b.textContent || "")) {
           b.click();
           break;
@@ -158,7 +158,7 @@ await page.screenshot({ path: path.join(SHOTS, "putty-after-launch.png"), fullPa
 console.log("Screenshot →", path.join(SHOTS, "putty-after-launch.png"));
 
 const info = await page.evaluate(() => {
-  const wins = [...document.querySelectorAll('.tk-window[app="wine"]')];
+  const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
   return wins.map((w) => {
     const root = w.$root || w.shadowRoot;
     const canvas = root?.querySelector("canvas");
@@ -183,7 +183,7 @@ const info = await page.evaluate(() => {
     }
     return {
       title: w.getAttribute("name"),
-      label: w.querySelector(".cb-title-label")?.textContent,
+      label: w.querySelector(".yore-title-label")?.textContent,
       className: w.className,
       rect: {
         w: w.offsetWidth,

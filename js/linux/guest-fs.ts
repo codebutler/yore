@@ -1,5 +1,5 @@
 // guest-fs.js — mount the RUNNING Linux guest's filesystem at /Linux
-// (issue #472), the mirror image of the host→guest 9P mount at /mnt/pc.
+// (issue #472), the mirror image of the host→guest 9P mount at /mnt/yore.
 //
 // Transport is the /Ctl reverse-connection trick: the guest runs a tiny
 // read-only 9P file server (`ninepd`, nix-wasm) that connects OUT over

@@ -117,7 +117,7 @@ function loadEngine() {
 // it, and this is exactly the escape hatch's intended shape: a rule keyed on
 // a stable class this module itself controls, nothing a fluent call reaches.
 const HIDE_SCROLLBAR_CSS = `
-.tk-path-bar-scroll::-webkit-scrollbar { display: none; }
+.yore-path-bar-scroll::-webkit-scrollbar { display: none; }
 `;
 
 function splitPath(path: string) {
@@ -236,13 +236,13 @@ export async function createPathBar({
     disabled: boolean,
     isFirst: boolean,
   ) {
-    // color("inherit") reproduces the classic `.cb-path-bar-nav-btn { color:
+    // color("inherit") reproduces the classic `.yore-path-bar-nav-btn { color:
     // inherit; }` — GhostButton/Button's own default is fg(0.9), a slightly
     // different alpha from the host's ambient text color (fg(0.95) in the
     // file picker's body). Icons paint via currentColor, so this is visible.
     // noBorder() matters beyond color: GhostButton's own border("transparent")
     // is still `1px solid transparent` (a real, if invisible, 1px box on
-    // every side) — 2px wider than the classic `.cb-path-bar-nav-btn`'s
+    // every side) — 2px wider than the classic `.yore-path-bar-nav-btn`'s
     // literal `border: 0`. Reset to 0 first, THEN add just the divider.
     const btn = new GhostButton()
       .inlineFlex()
@@ -314,7 +314,7 @@ export async function createPathBar({
         anchor: () => fieldWidget!.rect(),
         placement: "bottom-start",
         matchWidth: true,
-        className: "cb-path-bar-completions",
+        className: "yore-path-bar-completions",
         renderRow: buildCompletionRow,
         onActivate: (item) => acceptCompletion(item),
         onHover: (item, i) => {
@@ -478,7 +478,7 @@ export async function createPathBar({
     // Inner scroller holds the crumbs / text input; the crumb frame itself
     // stays put so the absolutely-positioned edit toggle never scrolls away.
     const scroll = new Box()
-      .cls("tk-path-bar-scroll")
+      .cls("yore-path-bar-scroll")
       .growAuto()
       .minW(0)
       .flexRow()
@@ -540,12 +540,12 @@ export async function createPathBar({
     // white-space:nowrap then paints the overflowing text ON TOP of the next
     // crumb instead of scrolling. flex:0 0 auto forces the SCROLLER to
     // overflow (and scroll), never the crumbs to compress — matches the
-    // classic `.cb-path-bar-crumb { flex: 0 0 auto; }`.
+    // classic `.yore-path-bar-crumb { flex: 0 0 auto; }`.
     // .size("inherit").lineHeight("normal") reproduces the classic
     // `font: inherit` shorthand (gui-apps.md's documented recipe — resets
     // font-size AND line-height off base.css's plain `button { font-size:
     // 14px; line-height: 18px }` back to whatever the host's ambient size
-    // is — 15px in the file picker's `.cb-file-picker` body, unset/14px in
+    // is — 15px in the file picker's `.yore-file-picker` body, unset/14px in
     // Filer's toolkit chrome — WITHOUT this override the crumb always
     // rendered at base.css's flat 14px regardless of host).
     const rootBtn = new GhostButton("/")

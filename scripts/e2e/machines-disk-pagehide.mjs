@@ -20,7 +20,7 @@ async function waitForSw() {
     timeout: 30_000,
   });
   await page.evaluate(() => {
-    localStorage["cb.boot.mobileWarningDismissed"] = "1";
+    localStorage["yore.boot.mobileWarningDismissed"] = "1";
   });
 }
 
@@ -39,10 +39,10 @@ const vmId = await page.evaluate(async () => {
 });
 console.log("vm", vmId);
 
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("Persist Smoke").first().click({ timeout: 15_000 });
 await manager.getByText("Start", { exact: true }).click({ timeout: 15_000 });
-await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 15_000 });
+await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 15_000 });
 
 // Mock pulses HDD every ~350ms → debounced autosave at 5s. Wait for cache+VFS.
 let flushed = { disk: 0, snap: 0 };
@@ -103,13 +103,13 @@ if (!(afterReload.disk > 0) || !afterReload.vmStillListed) {
 await page.evaluate(async () => {
   await (await import("/js/app-registry.ts")).openApp("machines");
 });
-const manager2 = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager2 = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager2.getByText("Persist Smoke").first().click({ timeout: 15_000 });
 await page.evaluate(() => {
   (globalThis).__mockLastDiskOverlaySize = 0;
 });
 await manager2.getByText("Start", { exact: true }).click({ timeout: 15_000 });
-await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 15_000 });
+await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 15_000 });
 
 const bootOverlay = await page.evaluate(() => {
   return (globalThis).__mockLastDiskOverlaySize ?? 0;

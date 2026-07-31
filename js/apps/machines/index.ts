@@ -3,9 +3,9 @@
 // gui-app.ts's mountToolkitWindow — the generic ad-hoc/sheet mount seam),
 // per-VM instance-keyed windows (via mountToolkitInstanceWindow), catalog
 // resolution, and persistence wiring. This file is DOM-free (the no-DOM
-// gate) — every cb-window handle it touches is treated as an opaque value
+// gate) — every yore-window handle it touches is treated as an opaque value
 // (never typed/introspected as a DOM element), which is what keeps it
-// compiling under tsconfig.nodom.json despite orchestrating real cb-windows
+// compiling under tsconfig.nodom.json despite orchestrating real yore-windows
 // (same pattern as stickies'/scribe's index.ts). The one thing that
 // genuinely needs DOM (mounting the backend's guest screen into vm-view's
 // host element, fitting the window to the guest's resolution, and finding
@@ -112,7 +112,7 @@ export function createMachines() {
   let unbindPageHide: (() => void) | null = null;
 
   /** Web Locks name for a VM — stable across tabs of this origin. */
-  const vmLockName = (id: string) => `cb.machines.vm:${id}`;
+  const vmLockName = (id: string) => `yore.machines.vm:${id}`;
 
   function stopAutosave(id: string): void {
     const t = autosaveTimers.get(id);
@@ -734,7 +734,7 @@ export function createMachines() {
       }
     };
 
-    // "Insert CD Image…": pick a disc image from pc's files and hot-insert it
+    // "Insert CD Image…": pick a disc image from Yore's files and hot-insert it
     // into the running guest's optical drive (VirtualBox's optical-drive menu).
     // Standard tools ISOs (VirtIO, SPICE, VMware Tools) go in this way too —
     // download the upstream ISO into pc, then insert it. Wired up for backends

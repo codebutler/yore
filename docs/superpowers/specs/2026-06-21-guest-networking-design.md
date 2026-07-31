@@ -171,7 +171,7 @@ The single owner of the tcpip.js stack. Consumed by the Linux app, the Machines 
   module load): CIDR parse/validate, gateway-in-subnet check, DHCP pool within subnet & not
   colliding with the gateway, DNS record shape. Defaults: subnet `10.0.2.0/24`, gateway
   `10.0.2.1`, DHCP pool `10.0.2.100–10.0.2.200`, DNS `10.0.2.1`, one default DNS record for
-  the gateway name. Config persisted in a small IndexedDB store (or `cb.*` settings record);
+  the gateway name. Config persisted in a small IndexedDB store (or `yore.*` settings record);
   the pure half stays separable.
 
 ### Linux app wiring (`js/apps/linux/` + `js/linux/`)
@@ -193,10 +193,10 @@ shadow root, `styles:[importCss(...)]`, all chrome via the OS components.
 - **Live status**: link/enabled state, attached ports (Linux, v86, …), each guest's leased
   IP + hostname, TX/RX packet counters.
 - Inputs validated through `js/vnet/config.js`; invalid config is rejected with an inline
-  message (no native `alert`). Use `cb-toolbar`, `cb-statusbar`, `cb-table` (or bespoke rows)
-  for the lease list, `cb-select` where needed — never browser-native chrome.
+  message (no native `alert`). Use `yore-toolbar`, `yore-statusbar`, `yore-table` (or bespoke rows)
+  for the lease list, `yore-select` where needed — never browser-native chrome.
 - Manifest: `kind:"app"`, `category` "system", a network glyph (reuse an existing `px-` icon
-  or draw one in `img/icons/pc/` and register it).
+  or draw one in `img/icons/yore/` and register it).
 
 ## Phasing
 
@@ -238,6 +238,6 @@ shadow root, `styles:[importCss(...)]`, all chrome via the OS components.
   `wl-device` mechanism (postMessage TX + shared-memory idle-wake RX); revisit if throughput
   matters.
 - Exact vendored package/dir layout the bun bundler produces for the `@tcpip/*` scope.
-- The `settings-network` icon (reuse vs. draw in `img/icons/pc/`).
+- The `settings-network` icon (reuse vs. draw in `img/icons/yore/`).
 - Where vnet config persists (dedicated IDB store vs. an existing settings record).
 - MAC assignment scheme per port (stable per guest so DHCP leases are stable across reloads).

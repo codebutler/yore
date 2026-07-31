@@ -7,11 +7,11 @@ their own machines, plus local files.
 
 Type an address into the bar at the top and press `Enter`:
 
-- `surf://<name>/<path>` — a page published by a peer. The friendly host
+- `yore://<name>/<path>` — a page published by a peer. The friendly host
   name resolves to that peer's key automatically.
 - `file:///Home/…` — open a local file (for example a `.md` or `.html`
   document from your Documents folder).
-- A bare server name — Surf treats it as `surf://<name>/`.
+- A bare server name — Surf treats it as `yore://<name>/`.
 
 ## Navigation
 

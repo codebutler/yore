@@ -21,7 +21,7 @@
 // If `persistKey` is set, the helper loads the stored size on mount
 // (calling setSize immediately) and writes back on pointerup.
 
-const PERSIST_PREFIX = "cb-splitter.";
+const PERSIST_PREFIX = "yore-splitter.";
 
 export function wireSplitter(
   divider: HTMLElement,

@@ -1,16 +1,16 @@
 // Shared persistence for card games (Solitaire + Hearts). Two keys:
-//   cb-cards-meta  — { lastGame, muted, spiderSuits, stats: { [gameId]: { wins, losses, currentStreak, bestStreak } } }
-//   cb-cards-state — { [gameId]: serializedState }
+//   yore-cards-meta  — { lastGame, muted, spiderSuits, stats: { [gameId]: { wins, losses, currentStreak, bestStreak } } }
+//   yore-cards-state — { [gameId]: serializedState }
 //
 // Each game decides how to serialize/restore its state. Persist is dumb
-// JSON storage. Keys kept as `cb-cards-*` so stats from the pre-split
+// JSON storage. Keys kept as `yore-cards-*` so stats from the pre-split
 // Cards app survive the rename.
 
 import { storage } from "../app-state.ts";
 import { CardsMeta } from "../apps/solitaire/games/types.js";
 
-const META_KEY = "cb-cards-meta";
-const STATE_KEY = "cb-cards-state";
+const META_KEY = "yore-cards-meta";
+const STATE_KEY = "yore-cards-state";
 
 const DEFAULT_META = {
   lastGame: "klondike",

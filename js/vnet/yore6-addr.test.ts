@@ -1,18 +1,18 @@
-// cb6-addr.test.ts — golden vectors for the frozen pubkey ↔ IPv6 layout.
+// yore6-addr.test.ts — golden vectors for the frozen pubkey ↔ IPv6 layout.
 import { describe, expect, test } from "bun:test";
 import {
-  CB6_PREFIX_BYTES,
+  YORE6_PREFIX_BYTES,
   IDENTITY_NET_FS,
   IDENTITY_BUZZ,
   fromIpv6,
-  isCb6Address,
+  isYore6Address,
   matches,
   normalizePubkeyHex,
   pubkeyFromDnsLabel,
   pubkeyFromSplitDnsRest,
   splitPubkeyDnsLabels,
   toIpv6,
-} from "./cb6-addr.ts";
+} from "./yore6-addr.ts";
 import { parseIpv6Text } from "./wan/codecs.ts";
 
 /** Fixture: 32 hex chars. */
@@ -21,11 +21,11 @@ const KEY_B = "ffffffffffffffffffffffffffffffff";
 /** Fixture: 64 hex chars (buzz / Nostr x-only). */
 const KEY_BUZZ = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
 
-describe("cb6-addr", () => {
+describe("yore6-addr", () => {
   test("toIpv6 embeds /48 + identity + first 8 key bytes", () => {
     const addr = toIpv6(IDENTITY_NET_FS, KEY_A);
     const bytes = parseIpv6Text(addr);
-    expect([...bytes.subarray(0, 6)]).toEqual([...CB6_PREFIX_BYTES]);
+    expect([...bytes.subarray(0, 6)]).toEqual([...YORE6_PREFIX_BYTES]);
     expect(bytes[6]).toBe(0x00);
     expect(bytes[7]).toBe(0x01);
     // a1b2c3d4e5f67890
@@ -48,9 +48,9 @@ describe("cb6-addr", () => {
     expect(matches(IDENTITY_NET_FS, KEY_B, addr)).toBe(false);
   });
 
-  test("LAN ULA is not cb6", () => {
-    expect(isCb6Address("fdcb:0:0:2::1")).toBe(false);
-    expect(isCb6Address("fdcb:0:0:2::100")).toBe(false);
+  test("LAN ULA is not yore6", () => {
+    expect(isYore6Address("fdcb:0:0:2::1")).toBe(false);
+    expect(isYore6Address("fdcb:0:0:2::100")).toBe(false);
     expect(fromIpv6("fdcb:0:0:2::1")).toBeNull();
   });
 

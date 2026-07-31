@@ -1,6 +1,6 @@
 /* curl_extra.h — force-included (-include) into every curl TU. Declares the
  * handful of constants wasi-libc's socket/poll headers omit but curl references
- * unconditionally. All are inert under the cb_net.c bridge (no real IP stack),
+ * unconditionally. All are inert under the yore_net.c bridge (no real IP stack),
  * present only so curl compiles. Mirrors vendor/busybox/wasi-compat/wasi_extra.h's
  * role for the busybox port. */
 #ifndef _CURL_WASI_EXTRA_H
@@ -13,7 +13,7 @@
  * curl's post-poll error check reads `revents & (POLLERR|POLLHUP|POLLPRI)`.
  * It MUST be a bit distinct from wasi-libc's POLLOUT (0x002!) or every writable
  * socket would read as a POLLPRI error and connect() would "fail". Pick a free
- * high bit that cb_net.c never sets. */
+ * high bit that yore_net.c never sets. */
 #ifndef POLLPRI
 #define POLLPRI 0x0008
 #endif
@@ -26,8 +26,8 @@
 #endif
 
 /* Socket-option / ioctl / getaddrinfo constants wasi-libc omits — inert under
- * the cb_net.c bridge (it accepts-and-ignores options, and answers SO_ERROR 0),
- * present only so curl + cb_net.c compile. */
+ * the yore_net.c bridge (it accepts-and-ignores options, and answers SO_ERROR 0),
+ * present only so curl + yore_net.c compile. */
 #ifndef SO_ERROR
 #define SO_ERROR 4
 #endif

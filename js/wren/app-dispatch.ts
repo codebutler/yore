@@ -119,7 +119,7 @@ function assertWindowed(entry: DispatchAppEntry, id: string, verb: string) {
   }
 }
 
-// Stamp a stable id on a cb-window so the Win proxy (App.windows) can
+// Stamp a stable id on a yore-window so the Win proxy (App.windows) can
 // re-find it later for property reads and actions. Cached windows
 // (Text/Page/Sheet/Paint/Mail) already carry dataset.instanceKey (the
 // inode); uncached ones (Filer's per-folder, Buzz IM windows) get a
@@ -470,7 +470,7 @@ export function createAppDispatcher({
         const [x, y, w, h] = (value as number[]).map((n) => Math.round(n));
         winEl.style.width = w + "px";
         winEl.style.height = h + "px";
-        // applyHeight reflows the collapse/body split on cb-window; absent
+        // applyHeight reflows the collapse/body split on yore-window; absent
         // on test stubs. (Historically zero-arg — WindowEl's declaration
         // models the legacy height param, so widen for the bare call.)
         (winEl.applyHeight as (() => void) | undefined)?.();

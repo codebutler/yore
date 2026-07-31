@@ -1,5 +1,5 @@
 // debug.ts — opt-in tracing for the wan0 uplink. Turn it on with
-//   localStorage["cb.vnet.wanDebug"] = "1"   (then reload + reproduce)
+//   localStorage["yore.vnet.wanDebug"] = "1"   (then reload + reproduce)
 // and every step of the DNS-forward / Wisp path logs with a [vnet-wan] prefix,
 // so a stuck `nslookup` / `curl` in a guest can be traced end to end.
 //
@@ -8,7 +8,7 @@
 
 export function wanDebugEnabled(): boolean {
   try {
-    return localStorage.getItem("cb.vnet.wanDebug") === "1";
+    return localStorage.getItem("yore.vnet.wanDebug") === "1";
   } catch {
     return false;
   }

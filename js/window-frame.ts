@@ -1,14 +1,14 @@
-// Window frame geometry — the positioned box a `.tk-window` occupies on the
+// Window frame geometry — the positioned box a `.yore-window` occupies on the
 // desktop.
 //
 // When permanent html-in-canvas hosts are active, each window lives inside a
-// `cb-win-host` canvas; left/top/width/height/z-index belong on THAT host,
+// `yore-win-host` canvas; left/top/width/height/z-index belong on THAT host,
 // not the child (the child is `position:static` and fills the host). Callers
 // MUST go through `frameOf` / `readFrame` / `writeFrame` instead of poking
 // `win.style` — there is no CSSOM interceptor. With hosts off, `frameOf`
 // returns the window itself and these helpers are ordinary style writes.
 
-export const WIN_HOST_CLASS = "cb-win-host";
+export const WIN_HOST_CLASS = "yore-win-host";
 
 export type FrameGeom = {
   left?: string | number | null;
@@ -70,7 +70,7 @@ function syncHostBacking(host: HTMLCanvasElement) {
 
 function requestHostPaints(host: HTMLCanvasElement) {
   (host as { requestPaint?: () => void }).requestPaint?.();
-  const screen = document.getElementById("cb-screen");
+  const screen = document.getElementById("yore-screen");
   if (screen instanceof HTMLCanvasElement && screen !== host) {
     (screen as { requestPaint?: () => void }).requestPaint?.();
   }

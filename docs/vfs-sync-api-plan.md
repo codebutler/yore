@@ -204,7 +204,7 @@ three cases, not one:
   the seed-vs-mirror split sanctions). Making reads lazy over the client too is a
   possible follow-up on `C:\`, gated on being able to verify the whole Wine game
   matrix headless. Wine is now **worker-only** (`createWineWorkerDriver`): the
-  legacy main-thread runner (`wine-window.ts`, `cb.wine.runner=main`) was retired
+  legacy main-thread runner (`wine-window.ts`, `yore.wine.runner=main`) was retired
   once the worker path stabilized — a main-thread FS can't block on `Atomics.wait`,
   so it could never use the substrate, and keeping it was the last thing pinning
   `createVfsMirror` outside Executor.
@@ -384,7 +384,7 @@ Original gap list (all addressed), each tied to its ScummVM analogue:
   `ci.shell("rescan")`; teardown → `{type:"quit"}` → `ci.exit()` (both are pure
   JS↔wasm, zero DOM — they just have to run where the wasm lives). Title routing:
   replace the DOM-based `vendor/dosbox/patch-glue.mjs` hook
-  (`canvas.getRootNode().host.closest(".tk-window")`) with a `{type:"title"}`
+  (`canvas.getRootNode().host.closest(".yore-window")`) with a `{type:"title"}`
   message → `chrome.setTitle`. ⟵ `scummvm-worker.ts:349-357`,
   `scummvm/engine.ts:170-178`.
 - **Relaunch/lifecycle**: `worker.terminate()` + fresh spawn instead of
@@ -434,7 +434,7 @@ The history, kept because the reasoning is instructive:
   `is_regular_file` overload killed the emulator pthread with an uncaught
   `filesystem_error`. `createVfsFs` now takes an opt-in `errno` translation
   hook (`wasiErrno`); the classic engines default to identity. Diagnosed with
-  `localStorage["cb.executor.vfsDebug"]="1"` — the worker-side VFSFS call
+  `localStorage["yore.executor.vfsDebug"]="1"` — the worker-side VFSFS call
   narration that replaced the C bridge's `PC_VFS_DEBUG`.
 - `~/.executor` stays on emscripten IDBFS (IndexedDB works in the worker);
   the MacTCP `.IPP` ring (`mactcp_bridge.cpp`, pc#711) still lives at a

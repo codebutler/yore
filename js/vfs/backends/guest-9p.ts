@@ -1,6 +1,6 @@
 // guest9pFS — read-only VFS backend serving the RUNNING Linux guest's
 // filesystem over 9P2000.L (issue #472). The mirror image of the host→guest
-// virtio-9p mount (/mnt/pc): here pc is the 9P *client* and the guest runs a
+// virtio-9p mount (/mnt/yore): here pc is the 9P *client* and the guest runs a
 // tiny read-only 9P file server (`ninepd`, nix-wasm) that connects OUT over
 // AF_VSOCK and holds the stream — the /Ctl reverse-connection trick, so no
 // host-initiated vsock is needed. js/linux/guest-fs.js accepts that

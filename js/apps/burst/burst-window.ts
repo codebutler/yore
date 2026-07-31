@@ -197,7 +197,7 @@ export interface BurstShareInfo {
   update(s: unknown): void;
   close(): void;
 }
-// The cb-window handle as Burst uses it (setTitle/_history are stamped by
+// The yore-window handle as Burst uses it (setTitle/_history are stamped by
 // app-mount / index.ts; shared optional declarations in js/types/globals.d.ts).
 export interface BurstWin extends HTMLElement {
   setTitle(label: string): void;

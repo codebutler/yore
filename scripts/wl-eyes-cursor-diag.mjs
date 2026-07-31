@@ -95,7 +95,7 @@ await page.evaluate(async () => {
 // Find the wayland window canvas + its bounding rect in page coords.
 function findCanvasRect() {
   return page.evaluate(() => {
-    const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
+    const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
     for (const w of wins) {
       const root = w.$root || w.shadowRoot;
       const canvas = root && root.querySelector("canvas");
@@ -125,7 +125,7 @@ if (!rect) {
 // pixels; track the centroid of dark pixels in each eye half to see them move.
 async function pupilCentroids() {
   return page.evaluate(() => {
-    const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
+    const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
     for (const w of wins) {
       const root = w.$root || w.shadowRoot;
       const canvas = root && root.querySelector("canvas");
@@ -198,7 +198,7 @@ console.log("DIAG PUPIL-DELTA pos1->pos2 =", delta, delta > 2 ? "=> TRACKING ✓
 
 // Final combined screenshot (window).
 try {
-  const wlWin = page.locator('.tk-window[app="linux"]').last();
+  const wlWin = page.locator('.yore-window[app="linux"]').last();
   await wlWin.screenshot({ path: OUT });
   console.log("window screenshot:", OUT);
 } catch (e) {

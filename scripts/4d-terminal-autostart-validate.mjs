@@ -2,7 +2,7 @@
 //
 // Boots Linux via the Terminal app's Linux shell (NOT the tray Wayland launcher),
 // sends ONLY `wl-eyes` to the shell without any manual exports, and confirms
-// the wl-eyes cb-window appears. Screenshots the result.
+// the wl-eyes yore-window appears. Screenshots the result.
 import { chromium } from "playwright";
 
 const PORT = process.argv[2] || "8099";
@@ -22,7 +22,7 @@ page.on("pageerror", (e) => console.log("PAGEERR>", e.message));
 
 await page.addInitScript(() => {
   window.__linuxWlDebug = true;
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
 });
 
 await page.goto(URL, { waitUntil: "domcontentloaded" });
@@ -100,7 +100,7 @@ console.log("Step 4: Sending ONLY `wl-eyes &` (no manual env exports or proxy st
 await page.evaluate(() => window.__wlSess.write("wl-eyes &\n"));
 
 // Wait for wl-eyes window to appear; nudge the scheduler repeatedly
-console.log("Step 5: Waiting for wl-eyes cb-window to appear...");
+console.log("Step 5: Waiting for wl-eyes yore-window to appear...");
 let winAppeared = false;
 for (let i = 0; i < 30; i++) {
   await page.waitForTimeout(1500);
@@ -117,21 +117,21 @@ for (let i = 0; i < 30; i++) {
   });
 
   const winCount = await page.evaluate(
-    () => document.querySelectorAll('.tk-window[app="linux"]').length,
+    () => document.querySelectorAll('.yore-window[app="linux"]').length,
   );
   if (winCount > 0) {
-    console.log(`  [iter ${i}] cb-window[app=linux] count: ${winCount} — APPEARED!`);
+    console.log(`  [iter ${i}] yore-window[app=linux] count: ${winCount} — APPEARED!`);
     winAppeared = true;
     break;
   }
   if (i % 5 === 0) {
-    console.log(`  [iter ${i}] cb-window[app=linux] count: 0 (still waiting...)`);
+    console.log(`  [iter ${i}] yore-window[app=linux] count: 0 (still waiting...)`);
   }
 }
 
 // Final canvas pixel check
 const canvasInfo = await page.evaluate(() => {
-  const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
+  const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
   for (const w of wins) {
     const root = w.$root || w.shadowRoot;
     const canvas = root && root.querySelector("canvas");
@@ -154,7 +154,7 @@ const canvasInfo = await page.evaluate(() => {
 console.log("CANVAS-RESULT>", JSON.stringify(canvasInfo));
 
 const finalWinCount = await page.evaluate(
-  () => document.querySelectorAll('.tk-window[app="linux"]').length,
+  () => document.querySelectorAll('.yore-window[app="linux"]').length,
 );
 
 const finalOut = await page.evaluate(() => window.__wlOut || "");
@@ -165,7 +165,7 @@ console.log("===== END =====");
 console.log("---");
 console.log("RESULT:", winAppeared ? "PASS — wl-eyes window appeared" : "FAIL — no wl-eyes window");
 console.log("Env vars injected:", hasWaylandEnv);
-console.log("cb-window[app=linux] count:", finalWinCount);
+console.log("yore-window[app=linux] count:", finalWinCount);
 
 // Take screenshot
 await page.screenshot({ path: OUT, fullPage: false });
@@ -174,7 +174,7 @@ console.log("screenshot:", OUT);
 // Also screenshot the wl-eyes window if present
 if (finalWinCount > 0) {
   try {
-    const wlWin = page.locator('.tk-window[app="linux"]').last();
+    const wlWin = page.locator('.yore-window[app="linux"]').last();
     const winOut = OUT.replace(/\.png$/, "-win.png");
     await wlWin.screenshot({ path: winOut });
     console.log("window screenshot:", winOut);

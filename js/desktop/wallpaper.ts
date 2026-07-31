@@ -1,5 +1,5 @@
 // Wallpaper persistence: remember the user's pick across reloads. The
-// chosen wallpaper id lives in localStorage under 'cb.wallpaper'.
+// chosen wallpaper id lives in localStorage under 'yore.wallpaper'.
 //
 // 'None' / null clears. Picking a new wallpaper auto-stops whatever was
 // running (mutual exclusion in startApp handles that already).
@@ -7,7 +7,7 @@
 import { storage } from "../app-state.ts";
 import { startApp, stopApp, isAppActive, APPS } from "../app-registry.ts";
 
-const KEY = "cb.wallpaper";
+const KEY = "yore.wallpaper";
 
 export function getWallpaper() {
   return storage.get(KEY, null);

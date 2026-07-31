@@ -3,13 +3,13 @@
 **Status:** planned  
 **Date:** 2026-07-26  
 **Plan:** [Buzz IRC/OSCAR Proxy — Implementation Plan](../plans/2026-07-26-buzz-irc-oscar-proxy.md)  
-**Related:** [Surf / cb6 guest proxy](./2026-07-24-surf-ipv6-p2p-bridge-design.md),
-[cb6 plan](../plans/2026-07-24-cb6-proxy-plugins.md), `js/buzz/`, `js/vnet/proxy/`
+**Related:** [Surf / yore6 guest proxy](./2026-07-24-surf-ipv6-p2p-bridge-design.md),
+[yore6 plan](../plans/2026-07-24-yore6-proxy-plugins.md), `js/buzz/`, `js/vnet/proxy/`
 
 ## Goal
 
 Let stock chat clients inside TCP/IP guests reach the Buzz P2P mesh the same
-way stock browsers reach Surf — through the **cb6 / gateway proxy** seam — so
+way stock browsers reach Surf — through the **yore6 / gateway proxy** seam — so
 a Windows XP or Mac OS 8-era **classic AIM** binary (and a stock IRC client)
 can IM Buzz peers and join Buzz rooms without speaking Trystero.
 
@@ -19,7 +19,7 @@ can IM Buzz peers and join Buzz rooms without speaking Trystero.
   protocol via manifest `proxy:`. No guest-side mesh.
 - **Gateway-first** — primary accept path is the LAN gateway
   (`10.0.2.1` / ULA) on `:6667` (IRC) and `:5190` (+ Oscar companion ports).
-  Peer-keyed cb6 / `*.buzz.internal` URLs are optional later; chat is
+  Peer-keyed yore6 / `*.buzz.internal` URLs are optional later; chat is
   session-shaped, not site-shaped.
 - **Service decoupled from the Buzz app** — a headless `js/buzz/service`
   joins the lobby and owns presence/IM/rooms. The Buzz windowed app is
@@ -33,7 +33,7 @@ can IM Buzz peers and join Buzz rooms without speaking Trystero.
   Buzz/Nostr identity (same LAN-trust model as Surf’s net-web proxy).
 - **Lobby discovery through v1** — `findPeerByPubkey` / roster; no pubkey
   rendezvous in this plan.
-- **Identity family `"buzz"`** in `cb6-addr` (code `0x0002`) for any future
+- **Identity family `"buzz"`** in `yore6-addr` (code `0x0002`) for any future
   peer-keyed AAAA; DNS must accept **64-hex** Nostr keys (split labels).
 
 ## Motivation
@@ -102,7 +102,7 @@ js/buzz/proxy/index.ts    demux by port/protocol
 js/buzz/service.ts        ensureBuzzService() — headless lobby + presence
         │
         ▼
-js/buzz/{net,presence,protocol}.ts → Trystero cb-buzz-*
+js/buzz/{net,presence,protocol}.ts → Trystero yore-buzz-*
 ```
 
 ### Manifest sketch
@@ -171,7 +171,7 @@ Settings: “Classic AIM: point Host at the gateway, or rely on built-in
 - `alice-<32hex>.<32hex>.buzz.internal`
 - `<32hex>.<32hex>.pk.buzz.internal`
 
-`cb6-addr` gains `IDENTITY_BUZZ` / `0x0002`; embed still truncated + `matches()`.
+`yore6-addr` gains `IDENTITY_BUZZ` / `0x0002`; embed still truncated + `matches()`.
 
 ## OSCAR surface (v1)
 
@@ -225,7 +225,7 @@ suffix). Collisions never silently merge two peers.
   ignore; do not store.
 - **No clearnet Oscar/IRC uplink** — these ports are sink+plugin only; never
   forward guest `:5190` to wan0 as a side effect of DNS hijack mistakes.
-- **cb6 never wan0** — unchanged from Surf design.
+- **yore6 never wan0** — unchanged from Surf design.
 
 ## Alternatives considered
 

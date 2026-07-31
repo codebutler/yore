@@ -4,10 +4,10 @@
 //   snapshot      — opaque save-state Blob (RAM/device; whole-file replace)
 //   disks/hda     — sparse dirty-block overlay (CBHD; VirtualBox-style COW)
 //
-// Formerly IndexedDB `cb-machines` (vms + snapshots). Phase 2 of the VFS
+// Formerly IndexedDB `yore-machines` (vms + snapshots). Phase 2 of the VFS
 // storage plan: bytes and metadata live in the filesystem so Filer can see
 // / trash them, matching base images in image-store.ts. On first use we
-// deleteDatabase("cb-machines") — no cross-version migrate (toy posture).
+// deleteDatabase("yore-machines") — no cross-version migrate (toy posture).
 // Persistent disks (phase 5): base images stay pristine under
 // /Home/Library/Machines/<imageId>/; per-VM dirties live in disks/hda.
 // The manager flushes that overlay on a timer, on Power Off, and on pagehide.
@@ -151,7 +151,7 @@ export function isVmRecord(v: unknown): v is VmRecord {
 type Vfs = typeof import("../../vfs/index.ts");
 const vfs = (): Promise<Vfs> => import("../../vfs/index.ts");
 
-const LEGACY_DB = "cb-machines";
+const LEGACY_DB = "yore-machines";
 let legacyWipe: Promise<void> | null = null;
 
 /** One-shot drop of the pre-VFS IndexedDB. No migrate — toy posture (L9). */

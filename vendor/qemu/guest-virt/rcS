@@ -12,10 +12,10 @@ if [ -e /sys/class/net/eth0 ]; then
     udhcpc -i eth0 -b -q >/dev/null 2>&1 &
 fi
 
-# Auto-mount pc's shared VFS at /mnt/pc over 9P (trans=tcp to the vnet gateway
+# Auto-mount pc's shared VFS at /mnt/yore over 9P (trans=tcp to the vnet gateway
 # :564 export — the same shared 9P server the x86 guests reach). Backgrounded:
 # wait briefly for the DHCP default route, then mount. Best-effort — a
-# disabled LAN just leaves /mnt/pc empty, and boot never blocks on it.
+# disabled LAN just leaves /mnt/yore empty, and boot never blocks on it.
 if [ -e /sys/class/net/eth0 ]; then
     (
         i=0
@@ -25,6 +25,6 @@ if [ -e /sys/class/net/eth0 ]; then
             i=$((i + 1))
         done
         mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=131072 \
-            10.0.2.1 /mnt/pc 2>/dev/null
+            10.0.2.1 /mnt/yore 2>/dev/null
     ) &
 fi

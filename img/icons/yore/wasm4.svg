@@ -1,6 +1,6 @@
 <!-- WASM-4 icon — 2×2 color-block grid (the 4-palette concept) inside a
      screen bezel. White-on-transparent for use as a luminance mask.
-     Drawn in-house for img/icons/pc/. -->
+     Drawn in-house for img/icons/yore/. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <!-- Screen bezel -->
   <rect x="1" y="2" width="22" height="17" rx="1" fill="none" stroke="white" stroke-width="2"/>

@@ -1,4 +1,4 @@
-// Net-web lobby. Joins the `cb-netweb` Trystero room, broadcasts our
+// Net-web lobby. Joins the `yore-netweb` Trystero room, broadcasts our
 // presence (hostname + pubkey + site name) on join + heartbeat, and
 // maintains the server roster Surf renders in its sidebar.
 //
@@ -30,10 +30,10 @@ import {
 } from "./protocol.ts";
 
 // Bus topic for roster changes. Subscribers re-query getServers().
-export const TOPIC_ROSTER_CHANGED = "cb.netweb.roster-changed";
+export const TOPIC_ROSTER_CHANGED = "yore.netweb.roster-changed";
 // Fired (by bootstrap) once the room is joined + request/response handlers
 // are wired, so a pending page load can retry the moment we're reachable.
-export const TOPIC_READY = "cb.netweb.ready";
+export const TOPIC_READY = "yore.netweb.ready";
 
 // A send target: a specific peer id, the loopback SELF sentinel (see
 // network/index.js), or omitted for a room-wide broadcast.

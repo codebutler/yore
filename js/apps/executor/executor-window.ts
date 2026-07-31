@@ -1,6 +1,6 @@
 // executor-window.ts — the page-side driver for Executor. The toolkit view
 // hands the stage host here via `.hostEl()`; everything that genuinely needs
-// DOM — the framed screen <canvas>, the rootless compositor's cb-windows,
+// DOM — the framed screen <canvas>, the rootless compositor's yore-windows,
 // input listeners, audio playback, clipboard — lives here. DOM-typed, zero
 // `any`: registered in tsconfig.drivers.json (which also exempts it from the
 // no-DOM gate).
@@ -479,13 +479,13 @@ export function createExecutorDriver(
     // stays first so IDBFS-side images still work.
     env.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
     try {
-      // localStorage["cb.executor.netDebug"]="1" → the MacTCP `.IPP` driver
+      // localStorage["yore.executor.netDebug"]="1" → the MacTCP `.IPP` driver
       // narrates every socket call it services ([mactcp] lines, #711).
-      if (globalThis.localStorage?.getItem("cb.executor.netDebug") === "1")
+      if (globalThis.localStorage?.getItem("yore.executor.netDebug") === "1")
         env.PC_MACTCP_DEBUG = "1";
-      // localStorage["cb.executor.netSelfTest"]="<host>:<port>:<msg>" → the
+      // localStorage["yore.executor.netSelfTest"]="<host>:<port>:<msg>" → the
       // in-engine MacTCP boot self-test (#711). Test harness only.
-      const selftest = globalThis.localStorage?.getItem("cb.executor.netSelfTest");
+      const selftest = globalThis.localStorage?.getItem("yore.executor.netSelfTest");
       if (selftest) {
         const [sHost, sPort, ...sMsg] = selftest.split(":");
         env.PC_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
@@ -528,7 +528,7 @@ export function createExecutorDriver(
       // needs screen-backed 1-bit windows) takes effect. An explicit pref
       // always wins. Engines are per-app instances, so the choice is per
       // launched Mac.
-      const taskbar = document.querySelector("cb-taskbar");
+      const taskbar = document.querySelector("yore-taskbar");
       const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
       const deskW = Math.max(SCREEN_W, window.innerWidth);
       const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
@@ -624,7 +624,7 @@ export function createExecutorDriver(
         vfsSab, // SHARED (a SharedArrayBuffer structured-clones, not transfers)
         vfsDebug: (() => {
           try {
-            return globalThis.localStorage?.getItem("cb.executor.vfsDebug") === "1";
+            return globalThis.localStorage?.getItem("yore.executor.vfsDebug") === "1";
           } catch {
             return false;
           }

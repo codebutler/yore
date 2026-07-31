@@ -27,7 +27,7 @@ export const PROVIDER_META: ProviderMeta[] = [
   { id: "remote", label: "Remote…", menu: true, cwd: false },
 ];
 
-export const DEFAULTS_KEY = "cb.term.defaults";
+export const DEFAULTS_KEY = "yore.term.defaults";
 
 export type RendererKind = "ghostty" | "xterm";
 

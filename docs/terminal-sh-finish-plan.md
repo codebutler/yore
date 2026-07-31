@@ -1,15 +1,15 @@
 # Terminal sh.wasm — "finish the shell" plan (complete #102 before vi)
 
 Land the remaining external-command shell features into PR #102 (branch
-`claude/sh-wasm-m2b`, off `main`; M2a/M2b cb_spawn + cb_spawn_pipeline + the
+`claude/sh-wasm-m2b`, off `main`; M2a/M2b yore_spawn + yore_spawn_pipeline + the
 cooked-mode echo are already there). Do them **in this priority order, committing
 + verifying each before the next**. If a later one balloons, land the earlier
 ones + report — don't block the whole batch on the hardest.
 
 Read first: `vendor/busybox/SOURCE.md` ("Not yet" list names these), the M2a/M2b
 code (`js/apps/terminal/sh-session.js`, `js/apps/terminal/sh-worker.js`,
-`js/kernel/wasi/futex.js`, `vendor/busybox/wasi-compat/ash-cb-spawn.patch`,
-`cb_spawn.c`), `CLAUDE.md`. Build/test env is the same as M2b (wasi-sdk at
+`js/kernel/wasi/futex.js`, `vendor/busybox/wasi-compat/ash-yore-spawn.patch`,
+`yore_spawn.c`), `CLAUDE.md`. Build/test env is the same as M2b (wasi-sdk at
 `/tmp/pcw/wasi-sdk-25.0-x86_64-linux`, `vendor/busybox/build.sh`, scratch ash at
 `/tmp/pcw/busybox`, `/tmp/pcw/runsh.mjs`, dev-server `python3 dev-server.py 8099`
 + Pages repro `python3 /tmp/pcw/pages-server.py 8200` — verify **both**).
@@ -31,9 +31,9 @@ the running applet instead. This is all in `sh-session.js` — **no ash patch**:
 ## 2. Redirections — `>`, `>>`, `<`, `2>` (ash patch + host, hardest — do second)
 `echo hi > f`, `cmd 2> err`, `cmd < in`. ash opens the redirect target but the
 `dup2` is stubbed, so the applet still writes to the terminal (and `> /dev/null`
-errors). For the **cb_spawn (single external)** path: in the `CMDUNKNOWN` patch,
-before calling `cb_spawn`, walk `cmd->ncmd.redirect`, expand each target, and
-pass `{fd, op, path}` records to a new `cb_spawn` variant (extend the SAB
+errors). For the **yore_spawn (single external)** path: in the `CMDUNKNOWN` patch,
+before calling `yore_spawn`, walk `cmd->ncmd.redirect`, expand each target, and
+pass `{fd, op, path}` records to a new `yore_spawn` variant (extend the SAB
 `OP.SPAWN` payload). The host opens the VFS file and wires the applet's
 stdout/stderr to it (write) or its stdin from it (read `<`), instead of the
 terminal. Append (`>>`) = open-for-append. Keep ash from also half-applying the
@@ -45,7 +45,7 @@ stages with redirects) — single-command redirects are the goal. Verify: `seq 1
 
 ## 3. `$(external_cmd)` substitution (ash patch — do third)
 `x=$(ls)`, `echo "today: $(date)"`. ash's `evalbackcmd` forks + pipes to capture
-a child's stdout; for a **simple external** command, route it through cb_spawn
+a child's stdout; for a **simple external** command, route it through yore_spawn
 capturing stdout into a buffer, and hand that back as the substitution result
 (strip the trailing newline like ash does). `$(builtin)` / `$(shell code)` stays
 unsupported (fork-without-exec — leave it). Verify: `echo "[$(seq 1 3 | tr '\n'

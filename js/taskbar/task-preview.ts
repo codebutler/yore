@@ -18,12 +18,12 @@ let hideTimer: ReturnType<typeof setTimeout> | undefined;
 function ensurePopover() {
   if (popover) return;
   popover = document.createElement("div");
-  popover.className = "cb-task-preview";
+  popover.className = "yore-task-preview";
   popover.setAttribute("aria-hidden", "true");
   titleEl = document.createElement("div");
-  titleEl.className = "cb-task-preview-title";
+  titleEl.className = "yore-task-preview-title";
   thumbEl = document.createElement("canvas");
-  thumbEl.className = "cb-task-preview-thumb";
+  thumbEl.className = "yore-task-preview-thumb";
   popover.append(titleEl, thumbEl);
   document.body.appendChild(popover);
 }
@@ -68,7 +68,7 @@ function hide() {
 }
 
 // Public: attach hover-preview behavior to a task button. `getWindow` returns
-// the live cb-window the button represents (resolved lazily so it tracks
+// the live yore-window the button represents (resolved lazily so it tracks
 // re-renders). Returns nothing; listeners live for the button's lifetime.
 export function attachPreview(btn: HTMLElement, getWindow: () => HTMLElement | null) {
   if (!hostsEnabled()) return;

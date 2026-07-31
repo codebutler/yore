@@ -57,17 +57,17 @@ for (const engine of engines) {
       timeout: 120000,
     });
     await page.waitForFunction(
-      () => !!document.querySelector("cb-taskbar") && !!navigator.serviceWorker?.controller,
+      () => !!document.querySelector("yore-taskbar") && !!navigator.serviceWorker?.controller,
       null,
       { timeout: 90000 },
     );
     await page.evaluate((eng) => {
-      localStorage.setItem("cb.wine.engine", eng);
-      localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+      localStorage.setItem("yore.wine.engine", eng);
+      localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
     }, engine);
     await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
     await page.waitForFunction(
-      () => !!document.querySelector("cb-taskbar") && !!navigator.serviceWorker?.controller,
+      () => !!document.querySelector("yore-taskbar") && !!navigator.serviceWorker?.controller,
       null,
       { timeout: 90000 },
     );
@@ -101,14 +101,14 @@ for (const engine of engines) {
     let showing = false;
     let fatal = null;
     while (Date.now() - t0 < 120000) {
-      // BoxedWine logs "Showing Window"; Assembly adopts a .tk-window titled WordPad.
+      // BoxedWine logs "Showing Window"; Assembly adopts a .yore-window titled WordPad.
       const boxedShow = logs.some((l) => /Showing Window/i.test(l));
       const asmWin = await page.evaluate(() =>
-        [...document.querySelectorAll('.tk-window[app="wine"]')].some((w) => {
+        [...document.querySelectorAll('.yore-window[app="wine"]')].some((w) => {
           if (w.classList.contains("minimized")) return false;
           const t =
             w.getAttribute("name") ||
-            w.querySelector(".tk-title-label, .cb-title-label")?.textContent ||
+            w.querySelector(".yore-title-label, .yore-title-label")?.textContent ||
             "";
           return /wordpad/i.test(t);
         }),

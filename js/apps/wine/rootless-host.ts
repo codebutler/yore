@@ -2,7 +2,7 @@
 // report.md §4.6). One product surface for:
 //
 //   framed (Phase 0 spike) — single SDL/OffscreenCanvas desktop; not this file.
-//   rootless (shipping)    — each top-level HWND → a real `.tk-window`.
+//   rootless (shipping)    — each top-level HWND → a real `.yore-window`.
 //
 // wine-assembly paints via transferred OffscreenCanvas in the worker
 // (wine-worker-shell.ts). BoxedWine `/dev/pcwm` delivers SURFACE_FLUSH pixels
@@ -40,7 +40,7 @@ export interface WineRootlessHostOpts {
   /** Boot panel host element for the primary hwnd. */
   getPrimaryHostEl: () => HTMLElement | null;
   /**
-   * Primary `.tk-window` (light DOM). Required for native/CSD sizing — the
+   * Primary `.yore-window` (light DOM). Required for native/CSD sizing — the
    * host element lives in a shadow root so parentElement walks can't reach
    * the window (Assembly uses the same callback).
    */
@@ -111,10 +111,10 @@ function keepForBrowser(e: KeyboardEvent): boolean {
 
 function closestTkWindow(el: HTMLElement | null): HTMLElement | null {
   // Walk light DOM + shadow hosts (composed tree). A bare parentElement walk
-  // stops at the shadow root and never sees `.tk-window`.
+  // stops at the shadow root and never sees `.yore-window`.
   let cur: Element | null = el;
   while (cur) {
-    if (cur instanceof HTMLElement && cur.classList.contains("tk-window")) return cur;
+    if (cur instanceof HTMLElement && cur.classList.contains("yore-window")) return cur;
     if (cur.parentElement) {
       cur = cur.parentElement;
       continue;
@@ -559,7 +559,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     const v = views.get(hwnd);
     if (!v?.winEl) return;
     // Phase 3 DirectDraw policy: one maximized pc window (still a real
-    // .tk-window), not a nested multi-app desktop.
+    // .yore-window), not a nested multi-app desktop.
     if (enter) maximizeWindow(v.winEl);
     else unmaximizeWindow(v.winEl);
   }
@@ -576,7 +576,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     if (disposed) return;
     try {
       const ls = (globalThis as { localStorage?: Storage }).localStorage;
-      if (ls?.getItem("cb.wine.bwWmDebug") === "1") {
+      if (ls?.getItem("yore.wine.bwWmDebug") === "1") {
         if (msg.type === "CREATE") {
           console.log(`pcwm: CREATE id=${msg.hwnd} ${msg.w}x${msg.h} "${msg.title || ""}"`);
         } else if (msg.type === "SURFACE_FLUSH") {

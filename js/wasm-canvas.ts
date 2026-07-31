@@ -1,6 +1,6 @@
 // Shadow-DOM canvas adapter for SDL2/Emscripten apps (#201, diagnosed
 // in PR #196). Every wasm app whose canvas lives inside an isolated
-// cb-window's shadow root needs the same two fixes:
+// yore-window's shadow root needs the same two fixes:
 //
 //  1. emscripten's selector-based lookups (document.querySelector
 //     ("#canvas") — SDL window sizing, pointer lock, fullscreen) can't
@@ -10,7 +10,7 @@
 //     AFTER the classic <script> loads (before main runs).
 //
 //  2. SDL sizes its window from getBoundingClientRect — which is
-//     scaled by ancestor transforms. cb-windows carry a .fade-in
+//     scaled by ancestor transforms. yore-windows carry a .fade-in
 //     scale(0.98) (with a transition to 1), so SDL's CreateWindow
 //     probe reads a fractional size, floors it, and spirals into a
 //     0×0 window. Report the transform-free layout size instead;
@@ -29,7 +29,7 @@ interface WasmGlueWindowGlobals {
   JSEvents?: EmscriptenJSEvents;
 }
 
-// A `.tk-window` element found via closest(WINDOW_SEL) — setTitle is a JS
+// A `.yore-window` element found via closest(WINDOW_SEL) — setTitle is a JS
 // expando the window manager attaches (js/window-manager/window-surface.ts),
 // not a standard DOM property, so this is the local view of that contract.
 interface TitledWindowEl extends Element {
@@ -48,7 +48,7 @@ export function adaptShadowCanvas(canvas: HTMLCanvasElement) {
 }
 
 // SDL2 pulls keyboard input off the focused canvas; any pointer
-// activity on the cb-window's chrome (titlebar, body padding) steals
+// activity on the yore-window's chrome (titlebar, body padding) steals
 // focus and keys mysteriously stop working. Re-grab focus on pointer
 // activity anywhere inside the window. `isLive` lets the app gate the
 // handler off after teardown (the listener itself leaks harmlessly —
@@ -58,7 +58,7 @@ export function installCanvasRefocus(
   canvas: HTMLCanvasElement,
   { isLive = () => true }: { isLive?: () => boolean } = {},
 ) {
-  // The canvas lives inside the cb-window's shadow root, so closest()
+  // The canvas lives inside the yore-window's shadow root, so closest()
   // can't walk out directly — cross the boundary via the root's host.
   const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
   const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
@@ -79,7 +79,7 @@ export function installCanvasRefocus(
 // engines like ScummVM/DOOM call as they switch games/levels) defaults
 // to clobbering the BROWSER tab's document.title — wrong in a
 // desktop-in-a-page, where the window's own titlebar should reflect the
-// engine state instead. Re-point the import at the host cb-window's
+// engine state instead. Re-point the import at the host yore-window's
 // setTitle. Call AFTER the classic glue <script> loads (the global
 // `wasmImports` import table + `UTF8ToString` decoder exist then) and
 // BEFORE main runs, so the patched function is the one captured into the

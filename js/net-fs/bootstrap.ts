@@ -1,5 +1,5 @@
 // Net-fs bootstrap. Called once at desktop init; wires the lobby up to
-// the network state machine in js/network.js. Joins the cb-netfs room
+// the network state machine in js/network.js. Joins the yore-netfs room
 // whenever the network is online; tears down cleanly when it isn't.
 //
 // Does NOT auto-dial. The user opens the network via Buzz / the

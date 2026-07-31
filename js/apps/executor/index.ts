@@ -373,19 +373,19 @@ function createManager() {
       bin: "TeachText.bin",
       // Legacy key from the TeachText-only seed — keep reading it so installs
       // that already got TeachText don't get a second copy under a new key.
-      seedKey: "cb.executor.defaultAppsSeeded",
+      seedKey: "yore.executor.defaultAppsSeeded",
     },
-    { name: "Flynn", bin: "Flynn.bin", seedKey: "cb.executor.seed.Flynn" },
+    { name: "Flynn", bin: "Flynn.bin", seedKey: "yore.executor.seed.Flynn" },
     {
       name: "MacPaint",
       bin: "MacPaint.bin",
-      seedKey: "cb.executor.seed.MacPaint",
+      seedKey: "yore.executor.seed.MacPaint",
       bpp: "1",
     },
-    { name: "Geomys", bin: "Geomys.bin", seedKey: "cb.executor.seed.Geomys" },
+    { name: "Geomys", bin: "Geomys.bin", seedKey: "yore.executor.seed.Geomys" },
     // Wallops — IRC client (https://jcs.org/wallops); MacTCP IRC showcase.
     // ISC. Seed packaging only — no engine/host app-specific carve-outs.
-    { name: "Wallops", bin: "Wallops.bin", seedKey: "cb.executor.seed.Wallops" },
+    { name: "Wallops", bin: "Wallops.bin", seedKey: "yore.executor.seed.Wallops" },
   ];
 
   /** The manifest's screen-depth override for the app being launched (by its

@@ -65,7 +65,7 @@ export function evictForPubkey(pubkey: string) {
 
 /**
  * Map an app pubkey to a Trystero send target.
- * Lobby / hello today; pubkey rendezvous may replace this later (cb6 plan M8).
+ * Lobby / hello today; pubkey rendezvous may replace this later (yore6 plan M8).
  * Returns SELF for our own key, a peerId string when known, or null if offline.
  */
 export function resolvePeer(pubkey: string): string | typeof SELF | null {

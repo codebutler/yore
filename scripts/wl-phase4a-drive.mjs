@@ -7,7 +7,7 @@
 //   2. Open the Linux tray menu and CLICK its "Wayland Eyes" item — the real
 //      user-facing action. That routes to launchGuestApp("wl-eyes"), which
 //      auto-starts waylandproxyd (M1) + the client (M2).
-//   3. Wait for the wl-eyes toplevel to render as a cb-window (canvas > 1px,
+//   3. Wait for the wl-eyes toplevel to render as a yore-window (canvas > 1px,
 //      non-zero pixels), then screenshot.
 //
 // Usage: node scripts/wl-phase4a-drive.mjs [port] [outPath]
@@ -49,7 +49,7 @@ await page.waitForTimeout(1500);
 // 2. Open the Linux tray menu by clicking its tray icon, then click the
 //    "Wayland Eyes" menu item (the real user action — not a direct intent call).
 let clicked = await page.evaluate(() => {
-  const icon = document.querySelector('cb-tray-icon[data-id="linux"], cb-tray-icon');
+  const icon = document.querySelector('yore-tray-icon[data-id="linux"], yore-tray-icon');
   if (!icon) return "no-tray-icon";
   icon.click();
   return "clicked-tray";
@@ -57,10 +57,10 @@ let clicked = await page.evaluate(() => {
 console.log("TRAY>", clicked);
 await page.waitForTimeout(600);
 
-// The menu is a body-mounted floater of .cb-context-menu-item rows (js/menu.js).
+// The menu is a body-mounted floater of .yore-context-menu-item rows (js/menu.js).
 // Click the "Wayland Eyes" row — the genuine user action.
 const menuClicked = await page.evaluate(() => {
-  const items = [...document.querySelectorAll(".cb-context-menu-item, [role='menuitem']")];
+  const items = [...document.querySelectorAll(".yore-context-menu-item, [role='menuitem']")];
   const row = items.find((el) => /wayland eyes/i.test(el.textContent || ""));
   if (row) {
     row.click();
@@ -82,11 +82,11 @@ if (menuClicked !== "clicked-menu-item") {
   });
 }
 
-// 3. Wait for the wl-eyes cb-window to paint real pixels.
+// 3. Wait for the wl-eyes yore-window to paint real pixels.
 let info;
 for (let i = 0; i < 40; i++) {
   info = await page.evaluate(() => {
-    const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
+    const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
     return wins.map((w) => {
       const root = w.$root || w.shadowRoot;
       const c = root && root.querySelector("canvas");

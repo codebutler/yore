@@ -57,7 +57,7 @@ const STAGE_HTML = `
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
-cb-body { padding: 0; }
+yore-body { padding: 0; }
 .tic80-stage {
   position: relative; overflow: hidden; width: 100%; height: 100%;
   background: #1a1c2c; display: flex; align-items: center; justify-content: center;
@@ -107,7 +107,7 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
 
   // SDL pulls keys off the focused canvas; pointer activity on the chrome would
   // steal focus, so re-grab it. Query the canvas live each time. Attach once to
-  // the cb-window (found via the shadow host), matching the classic setup().
+  // the yore-window (found via the shadow host), matching the classic setup().
   const canvasRoot = host.getRootNode() as ShadowRoot | null;
   const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>(WINDOW_SEL);
   if (win) {

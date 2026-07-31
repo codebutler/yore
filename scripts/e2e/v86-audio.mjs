@@ -3,7 +3,7 @@
 //
 // Boots FreeDOS (the 720 KB v86 classic image, cached same-origin — CI's
 // cache step pins it; i.copy.sh works for curl but not sandboxed Chromium)
-// with `cb.machines.audioDebug` on, rings the BIOS bell from the DOS prompt
+// with `yore.machines.audioDebug` on, rings the BIOS bell from the DOS prompt
 // (Ctrl+G through `echo`), and asserts the bridge logged the PIT square-wave
 // turning ON — i.e. port-61h gate + PIT counter-2 events crossed the
 // worker→main mirror and programmed the oscillator. Headless Chromium renders
@@ -45,7 +45,7 @@ page.on("console", (m) => {
 
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
-  localStorage.setItem("cb.machines.audioDebug", "1");
+  localStorage.setItem("yore.machines.audioDebug", "1");
   await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
     type: "module",
     updateViaCache: "none",
@@ -81,12 +81,12 @@ await page.evaluate(async (imageUrl) => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 }, localImage);
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E FreeDOS").first().click();
 await manager.getByText("Start", { exact: true }).click();
-await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
+await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
+  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
     w.$root?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
@@ -148,7 +148,7 @@ while (Date.now() < deadline) {
   if (sawOn) break;
   await page.waitForTimeout(500);
 }
-const vmWin = page.locator('.tk-window[app="machines"]').last();
+const vmWin = page.locator('.yore-window[app="machines"]').last();
 await vmWin.screenshot({ path: `${SHOT_DIR}/v86-audio-freedos.png` });
 if (!sawOn) {
   fail(

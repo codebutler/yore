@@ -32,7 +32,7 @@ describe("proxy registry", () => {
             { port: 80, protocol: "http" },
             { port: 8000, protocol: "http" },
           ],
-          dns: { zone: "surf.internal" },
+          dns: { zone: "yore.internal" },
           module: async () => {
             loads++;
             return fakeMod("server");

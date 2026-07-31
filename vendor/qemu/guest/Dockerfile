@@ -38,7 +38,7 @@ RUN make LDFLAGS=--static defconfig
 RUN make LDFLAGS=--static -j$(nproc)
 RUN for i in $(./busybox --list) ; do ln -s busybox /rootfs/bin/$i ; done
 RUN mkdir -p /rootfs/usr/share/udhcpc/ && cp ./examples/udhcp/simple.script /rootfs/usr/share/udhcpc/default.script
-RUN mkdir -p /rootfs/proc /rootfs/sys /rootfs/mnt /rootfs/mnt/pc /rootfs/run /rootfs/tmp /rootfs/dev /rootfs/var /rootfs/var/run /rootfs/var/log /rootfs/etc && mknod /rootfs/dev/null c 1 3 && chmod 666 /rootfs/dev/null
+RUN mkdir -p /rootfs/proc /rootfs/sys /rootfs/mnt /rootfs/mnt/yore /rootfs/run /rootfs/tmp /rootfs/dev /rootfs/var /rootfs/var/run /rootfs/var/log /rootfs/etc && mknod /rootfs/dev/null c 1 3 && chmod 666 /rootfs/dev/null
 # Standard qemu-guest-agent (Ubuntu's package — the exact binary a
 # package-manager install would give), plus the shared libs it links. The
 # host container IS the guest arch (x86_64), so ldd's closure is correct.

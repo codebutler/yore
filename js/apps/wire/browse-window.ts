@@ -1,6 +1,6 @@
 // browse-window.ts — "Browse a peer's shared files" as a toolkit secondary
 // window (the classic app's browse.js, ported off template.html/style.css).
-// One instance-keyed cb-window per peer pubkey (framework-cached — a second
+// One instance-keyed yore-window per peer pubkey (framework-cached — a second
 // "Browse Files" on the same peer raises the existing window), a breadcrumb
 // path bar built from toolkit widgets, and a DataTable of the remote listing.
 // Clicking a folder navigates; clicking a file queues a download. DOM-free:

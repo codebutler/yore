@@ -14,8 +14,8 @@
 import { ChirpEvent } from "../apps/chirp/store.js";
 import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../identity.ts";
 
-export const ROOM = "cb-feed";
-export const APP_ID = "cb-chirp";
+export const ROOM = "yore-feed";
+export const APP_ID = "yore-chirp";
 export const PROTOCOL_VERSION = 1;
 
 // kind "post" body: { text, replyTo?, media? }

@@ -16,7 +16,7 @@ no-DOM / capability hosts (#627)
    multi-GB `Blob` puts are fine. Segmentation was about resume + peak memory
    during download, mislabeled as "bounded IDB transactions."
 3. **Machines still lacks VirtualBox-style persistent disks** and keeps RAM
-   snapshots in a private `cb-machines` IDB.
+   snapshots in a private `yore-machines` IDB.
 4. **Apps open IndexedDB / raw `localStorage` themselves** — same boundary
    smell as DOM-in-apps (#627).
 
@@ -71,7 +71,7 @@ are ignored and re-downloaded into `disk.img`.
 
 | Phase | Work                                                                                    |
 | ----- | --------------------------------------------------------------------------------------- |
-| 2     | Machines VM records + snapshots → VFS (`vm.json` + `snapshot` file; wipe `cb-machines`) |
+| 2     | Machines VM records + snapshots → VFS (`vm.json` + `snapshot` file; wipe `yore-machines`) |
 | 3     | Prefs hygiene gate (ban raw `localStorage` under `js/apps/`)                            |
 | 4     | Ban app `indexedDB`; Wire partials → `openWrite`; Buzz → service hoist                  |
 | 5     | Persistent disks — CBHD sparse overlay in `disks/hda`; `saveDisk` on VmHandle (v86 + QEMU). Whole-file replace is enough (no `writeAt` yet). |
@@ -85,7 +85,7 @@ are ignored and re-downloaded into `disk.img`.
   snapshot     # optional RAM/device save-state Blob (whole-file replace)
 ```
 
-Legacy `cb-machines` IndexedDB is deleted on first store access — no migrate.
+Legacy `yore-machines` IndexedDB is deleted on first store access — no migrate.
 
 ### Target Machines layout
 
@@ -104,4 +104,4 @@ Legacy `cb-machines` IndexedDB is deleted on first store access — no migrate.
 - OPFS as a second backing store (revisit only if IDB quota blocks real overlays).
 - Sparse random `writeAt` in Phase 1 (sequential append is enough for downloads
   - whole-blob snapshot flush; overlays need a follow-up).
-- Cross-version migration of old `cb-machines` snapshots (wipe on cutover).
+- Cross-version migration of old `yore-machines` snapshots (wipe on cutover).

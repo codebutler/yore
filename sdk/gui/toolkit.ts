@@ -11,7 +11,7 @@
 //
 // The toolkit talks to the DOM directly — widgets own their element. The single
 // seam to the host window is `WindowChrome` (mount root + title + key routing),
-// which the app fills from its cb-window; the toolkit never imports app chrome.
+// which the app fills from its yore-window; the toolkit never imports app chrome.
 
 import {
   signal,
@@ -32,7 +32,7 @@ import {
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
 import { createTableGrid, type TableGridController } from "./table-grid.ts";
 // The icon-tile grid substrate (marquee/deselect/arrow-nav + the shared
-// .cb-marquee/.cb-tile-rename micro-sheet) — plain JS, statically importable
+// .yore-marquee/.yore-tile-rename micro-sheet) — plain JS, statically importable
 // here because toolkit.ts itself is only ever reached via a dynamic import
 // from a post-boot call site (see icon-tile.js's own header + CLAUDE.md's
 // TypeScript section). IconGrid below wraps it for a real grid CONTAINER;
@@ -103,7 +103,7 @@ function adoptIconTileMicroSheet(el: Element): boolean {
 // module's half is the JS one — it short-circuits enter/exit/play/animate/
 // rafTween straight to their end state; the CSS half (any compiled
 // styleRule/keyframes class, incl. Widget.transition()'s own output and
-// Throbber's hover/loading spin) is neutralized by the one `[class*="tk-"]`
+// Throbber's hover/loading spin) is neutralized by the one `[class*="yore-"]`
 // override style-rule.ts's `styleSheet()` inserts once, unlayered — see its
 // comment for why a single rule covers every compiled class app-wide.
 let reducedMotionQuery: MediaQueryList | null = null;
@@ -228,7 +228,7 @@ export interface DraggableOpts {
 }
 
 // The seam between the toolkit and the host window. The app builds one from its
-// cb-window: `root` is where the widget tree mounts (a shadow-root element),
+// yore-window: `root` is where the widget tree mounts (a shadow-root element),
 // `setTitle` retitles the window, `onKey` registers a window-level key handler.
 export interface WindowChrome {
   readonly root: HTMLElement;
@@ -239,7 +239,7 @@ export interface WindowChrome {
   activate(): void;
   /** Reactive window visibility — false while minimized/hidden/closed. Read
    *  it in an effect to pause tickers/animations without touching the DOM
-   *  (the host watches the cb-window's classes; clock's 1s tick is the
+   *  (the host watches the yore-window's classes; clock's 1s tick is the
    *  reference user). */
   readonly visible: ReadSignal<boolean>;
 }
@@ -288,7 +288,7 @@ export type StyleRefinement = {
 };
 
 // The DOM class stamped on a `.group()` container — deliberately literal
-// "group" (not a `tk-`-prefixed name): style-rule.ts's LAYER_MARKERS table
+// "group" (not a `yore-`-prefixed name): style-rule.ts's LAYER_MARKERS table
 // routes a nested key into the "groupHover" @layer only when its selector
 // text contains the literal substring ".group:hover", so the ancestor
 // marker class and this constant must match exactly.
@@ -313,7 +313,7 @@ export class Widget {
   // every pointer/focus event. `_base` still applies directly as inline
   // style for the common case (no state layer touches that property); a
   // property that's ALSO painted by a state layer is promoted to a
-  // `--tk-v-<prop>` custom property (see `promoteStateful`/`set`) so the
+  // `--yore-v-<prop>` custom property (see `promoteStateful`/`set`) so the
   // compiled class's base bucket can read it via `var()` while still letting
   // a later plain `.bg(...)`/`.bindStyle(...)` update it with no class churn.
   private _base: StyleMap = {};
@@ -357,7 +357,7 @@ export class Widget {
   }
   // The first time a property gets a state-layer entry, its resting value
   // (if any was already set on `_base`) moves off plain inline and onto a
-  // `--tk-v-<prop>` custom property instead — inline beats ANY class rule
+  // `--yore-v-<prop>` custom property instead — inline beats ANY class rule
   // (layered or not), so leaving it plain would permanently mask the
   // compiled hover/press/selected/… rule for that property.
   private promoteStateful(prop: string): void {
@@ -365,7 +365,7 @@ export class Widget {
     this._statefulProps.add(prop);
     if (prop in this._base) {
       this.node.clearStyle(prop);
-      this.node.style(`--tk-v-${prop}`, this._base[prop]);
+      this.node.style(`--yore-v-${prop}`, this._base[prop]);
     }
   }
   // Rebuild (or drop) this widget's compiled pseudo-state class from the
@@ -389,7 +389,7 @@ export class Widget {
     // also paints, so the resting value participates in the SAME cascade
     // layer as the overrides (base < groupHover < ... < focus) rather than
     // permanently winning via inline-style precedence.
-    for (const prop of this._statefulProps) styleObj[prop] = `var(--tk-v-${prop})`;
+    for (const prop of this._statefulProps) styleObj[prop] = `var(--yore-v-${prop})`;
     // Disabled controls get no hover/press feedback — matches the pre-CSS
     // JS behavior, which gated pointerenter/pointerdown on
     // `!this.el.matches(":disabled")` (the identical check CSS `:disabled`
@@ -444,7 +444,7 @@ export class Widget {
   }
 
   // ── GPUI-style styling → inline (or, for a property a state layer also
-  // paints, a `--tk-v-<prop>` custom property the compiled class reads) ──
+  // paints, a `--yore-v-<prop>` custom property the compiled class reads) ──
   protected set(prop: string, value: string): this {
     if (this._target) {
       // Writing into a state-layer overlay (inside a .hover()/.active()/…
@@ -460,11 +460,11 @@ export class Widget {
       // A property already painted by some state layer — keep it off plain
       // inline (which would permanently beat the compiled rule) and update
       // the custom property the compiled base bucket reads instead. No
-      // class churn: the class's CONTENT (`var(--tk-v-<prop>)`) never
+      // class churn: the class's CONTENT (`var(--yore-v-<prop>)`) never
       // changes, only the var's live value does — this is what makes a
       // later `bindStyle`-driven update (e.g. Dot.bindColor) work exactly
       // like a plain inline write would have, even for a stateful prop.
-      this.node.style(`--tk-v-${prop}`, value);
+      this.node.style(`--yore-v-${prop}`, value);
     } else {
       this.node.style(prop, value);
     }
@@ -481,7 +481,7 @@ export class Widget {
       return this;
     }
     delete this._base[prop];
-    if (this._statefulProps.has(prop)) this.node.clearStyle(`--tk-v-${prop}`);
+    if (this._statefulProps.has(prop)) this.node.clearStyle(`--yore-v-${prop}`);
     else this.node.clearStyle(prop);
     return this;
   }
@@ -1182,7 +1182,7 @@ export class Widget {
 
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
    *  capture → per-move deltas → pointerup/cancel release, with the same
-   *  shape SplitView's divider and cb-window.js's titlebar/resize drag each
+   *  shape SplitView's divider and yore-window.js's titlebar/resize drag each
    *  hand-rolled independently (see PR 1.1). Capture is taken on the drag
    *  surface (`opts.handle`'s element, or this widget's own element) so move/
    *  end events keep arriving even if the pointer leaves it mid-drag — no
@@ -1474,11 +1474,11 @@ export class Label extends Widget {
     super("div");
   }
   /** The secondary explainer line under a dialog's main message — reproduces
-   *  css/cb-dialog.css's `.cb-dialog-note` exactly: 8px top margin, 0.85em
+   *  css/yore-dialog.css's `.yore-dialog-note` exactly: 8px top margin, 0.85em
    *  type (relative to the dialog body's 17px), fg(.6), 340px max width.
    *  js/scripting/permissions.js's script-permission prompt ("remembered in
    *  Sharing settings") is the reference caller; other hand-rolled
-   *  `.cb-dialog-note` emitters migrate here as their dialogs convert. */
+   *  `.yore-dialog-note` emitters migrate here as their dialogs convert. */
   dialogNote(): this {
     return this.mT(8).size("0.85em").color(fg(0.6)).maxW(340);
   }
@@ -1584,7 +1584,7 @@ export class FieldLabel extends Widget {
 // table, weave's request-context table. Thin typed wrappers (styling stays
 // fluent; `each(items, render, host)` takes a TableBody as its reactive
 // host). A sortable/resizable DATA table is a different animal — that's the
-// OS <cb-table>, still on the #438 roadmap for a toolkit wrapper.
+// OS <yore-table>, still on the #438 roadmap for a toolkit wrapper.
 export class Table extends Widget {
   constructor() {
     super("table");
@@ -1693,7 +1693,7 @@ export class Button extends Widget {
     // Built-in look + pseudo-state refinements (no CSS — composed in JS): the
     // OS-STANDARD base.css button face (square, 3px/12px padding — what every
     // classic app's bare <button> painted) plus the dialog-chrome minimum
-    // width (cb-dialog-btn's 72px — short labels like "OK"/"Close" shouldn't
+    // width (yore-dialog-btn's 72px — short labels like "OK"/"Close" shouldn't
     // shrink to stamps, and paired footer buttons shouldn't be ragged),
     // keyboard focus ring, and the standard hover/press wash (accent .1/.18 —
     // identical to base.css's :hover/:active). A button with its own geometry
@@ -1750,19 +1750,19 @@ export class Button extends Widget {
     return this;
   }
   /** The system-dialog action-row button face (js/dialog.js's alert / confirm
-   *  / prompt / custom action buttons) — reproduces css/cb-dialog.css's
-   *  `.cb-dialog-btn` EXACTLY: VT323/15 with 0.05em tracking, --bg-button on a
+   *  / prompt / custom action buttons) — reproduces css/yore-dialog.css's
+   *  `.yore-dialog-btn` EXACTLY: VT323/15 with 0.05em tracking, --bg-button on a
    *  1px fg(.55) hairline, fg(.9) text, 3px/16px pad, 72px min-width, square
    *  corners, the accent hover/press wash (bg .12, border .7, text accent(1)),
    *  and — deliberately on `:focus`, NOT `:focus-visible` — the 1px dashed
    *  accent(.55) ring at 2px offset (a dialog programmatically focuses its
    *  default button on open, and the classic ring showed for that). `line-height`
    *  is intentionally left to base.css's `button { line-height: 18px }` (matching
-   *  the classic, which never set it on `.cb-dialog-btn`). Pass `{ primary: true }`
-   *  for the accent-filled default-action variant (`.cb-dialog-btn.primary`):
+   *  the classic, which never set it on `.yore-dialog-btn`). Pass `{ primary: true }`
+   *  for the accent-filled default-action variant (`.yore-dialog-btn.primary`):
    *  accent(.18) fill, accent(.7) border, accent(.95) text, accent(.28) hover/
    *  press fill. Pass `{ mobile: true }` for the touch-first action-row face
-   *  (the `html.mobile .cb-dialog-btn` rule this reproduces predates the
+   *  (the `html.mobile .yore-dialog-btn` rule this reproduces predates the
    *  shadow-DOM window-body migration and can no longer reach a dialog's
    *  shadow-rendered button row via a plain descendant selector — js/dialog.js
    *  is the first caller to actually apply it, by passing the flag it already
@@ -1837,9 +1837,9 @@ export class LabeledToolButton extends GhostButton {
       .rounded(4)
       .color(fg(0.9))
       .cursor("pointer")
-      // line-height:1 used to leak in from base-sheet.js's `cb-toolbar >
+      // line-height:1 used to leak in from base-sheet.js's `yore-toolbar >
       // button` descendant selector (a plain <button> direct child of the
-      // old <cb-toolbar> tag) — now that Toolbar renders a <div>, that
+      // old <yore-toolbar> tag) — now that Toolbar renders a <div>, that
       // selector no longer matches, so pin the same value explicitly to
       // keep the icon-over-label column the same height (archiver's
       // Open/Extract/View/Up strip, machines' manager toolbar).
@@ -1940,13 +1940,13 @@ export interface ViewToggleOption<T> {
   readonly icon: string;
   readonly label: string;
 }
-/** The classic `.cb-view-toggle` segmented pair — a bordered/tinted outer
+/** The classic `.yore-view-toggle` segmented pair — a bordered/tinted outer
  *  frame of 28px-wide icon-only flat buttons with a divider between them,
  *  accent(.22) wash on the active segment. Used for list/icons view
  *  switches (Filer's toolbar, the file picker's topbar). Promoted off
  *  Filer's hand-rolled modeBtn/modeToggle recipe when the file picker
  *  became a second consumer (shell-migration epic #420, picker-family
- *  PR-A4) — the former `css/cb-view-toggle.css` is retired in the same
+ *  PR-A4) — the former `css/yore-view-toggle.css` is retired in the same
  *  change; this widget reproduces its rules exactly (border/bg on the
  *  frame, transparent per-button border, `border-left` divider between
  *  segments, `:hover`/selected washes). */
@@ -1989,7 +1989,7 @@ export class ViewToggle<T> extends Box {
 
 // A left-rail category nav — renders the OS rail look directly (sections
 // with headers, items with optional count badges), no wrapped custom
-// element (the classic `<cb-sidebar>`/`-section`/`-item` chrome this once
+// element (the classic `<yore-sidebar>`/`-section`/`-item` chrome this once
 // wrapped is retired). Adapts to a Signal: clicking an item sets the
 // signal; setting the signal programmatically re-derives every item's
 // `.is-selected` state from the SAME `.selected()` binding driving the
@@ -2005,7 +2005,7 @@ export interface SidebarItemSpec {
   readonly trailing?: Widget;
   /** Non-selectable placeholder row (beacon's "No feeds yet"). */
   readonly disabled?: boolean;
-  /** Per-item override applied to the constructed `cb-sidebar-item` host
+  /** Per-item override applied to the constructed `yore-sidebar-item` host
    *  before its content (e.g. surf's name-over-host flex-column rows) —
    *  an escape hatch for the rare item whose OWN layout differs from the
    *  shared row shape, not per-app restyling (use a light-tree CSS override
@@ -2019,7 +2019,7 @@ export interface SidebarGroup {
   readonly header?: string;
   readonly items: ReadonlyArray<SidebarItemSpec>;
   /** Extra content appended after the items, NOT wrapped as a
-   *  cb-sidebar-item (surf's "No servers found." placeholder message —
+   *  yore-sidebar-item (surf's "No servers found." placeholder message —
    *  a different shape than a disabled item row). */
   readonly extra?: Widget;
 }
@@ -2111,7 +2111,7 @@ export class Sidebar extends Widget {
       // scrollbar (js/base-sheet.js's SCROLLBAR_CSS) so it doesn't spend rail
       // width on the default 16px bar. Every Sidebar consumer (glyphs/beacon/
       // surf/omnia/mail/server) inherits it.
-      .cls("cb-scroll-thin")
+      .cls("yore-scroll-thin")
       .padY(6)
       .bg(accent(0.03))
       .noSelect()
@@ -2139,7 +2139,7 @@ export class Sidebar extends Widget {
 
 // A single-column selectable row list — the bare OS "list box" recipe (Cards'
 // address list is the reference: `<ul><li>` rows, 3px/10px padding, 16px VT323,
-// hover wash, `.is-active` bg+fg). Unlike Sidebar (which wraps the cb-sidebar
+// hover wash, `.is-active` bg+fg). Unlike Sidebar (which wraps the yore-sidebar
 // rail chrome — section headers, left-nav styling), SelectList is undecorated:
 // no rail treatment, sized by its container. Reach for it when an app needs a
 // plain reactive listbox (a card index, a message list) rather than a category
@@ -2211,7 +2211,7 @@ export class SelectList<T = string> extends Widget {
 }
 
 // Hierarchical view — renders the OS tree look directly (no wrapped custom
-// element; the classic `<cb-tree>` chrome this once wrapped is retired).
+// element; the classic `<yore-tree>` chrome this once wrapped is retired).
 // Data-driven, imperative like the classic element: `.nodes()`/`.expanded()`/
 // `.value()` mutate internal state and fully re-render (matching the classic
 // component's own re-render-on-mutation contract — no reactive signals
@@ -2258,7 +2258,7 @@ export class Tree extends Widget {
       // Trees are folder/nav rails (filer/weave/internals) — narrow by
       // nature, so use the smaller 10px scrollbar (js/base-sheet.js's
       // SCROLLBAR_CSS).
-      .cls("cb-scroll-thin")
+      .cls("yore-scroll-thin")
       .font("'VT323', monospace")
       .size(14)
       .noSelect()
@@ -2266,7 +2266,7 @@ export class Tree extends Widget {
       .attr("tabindex", "0");
     this.own(
       this.node.onDelegated("click", (t, e) => {
-        const id = t.dataOf(".tk-tree-row", "nodeId");
+        const id = t.dataOf(".yore-tree-row", "nodeId");
         if (id == null) return;
         const node = this._find(id);
         if (!node) return;
@@ -2285,7 +2285,7 @@ export class Tree extends Widget {
     );
     this.own(
       this.node.onDelegated("contextmenu", (t, e) => {
-        const id = t.dataOf(".tk-tree-row", "nodeId");
+        const id = t.dataOf(".yore-tree-row", "nodeId");
         const node = id ? this._find(id) : null;
         e.preventDefault();
         const detail = {
@@ -2303,7 +2303,7 @@ export class Tree extends Widget {
     this.own(
       this.node.onDragDelegated("dragstart", (t, e) => {
         if (!this._dndEnabled) return;
-        const id = t.dataOf(".tk-tree-row", "nodeId");
+        const id = t.dataOf(".yore-tree-row", "nodeId");
         if (id == null) return;
         this._dragId = id;
         e.data.setEffectAllowed("move");
@@ -2319,7 +2319,7 @@ export class Tree extends Widget {
     this.own(
       this.node.onDragDelegated("dragover", (t, e) => {
         if (!this._dndEnabled || this._dragId == null) return;
-        const target = this._dropTarget(t.dataOf(".tk-tree-row", "nodeId"));
+        const target = this._dropTarget(t.dataOf(".yore-tree-row", "nodeId"));
         if (target === undefined) return; // invalid → no drop here
         e.preventDefault();
         e.data.setDropEffect("move");
@@ -2334,7 +2334,7 @@ export class Tree extends Widget {
     this.own(
       this.node.onDragDelegated("drop", (t, e) => {
         if (!this._dndEnabled || this._dragId == null) return;
-        const target = this._dropTarget(t.dataOf(".tk-tree-row", "nodeId"));
+        const target = this._dropTarget(t.dataOf(".yore-tree-row", "nodeId"));
         this._clearDrop();
         const source = this._dragId;
         this._dragId = null;
@@ -2473,7 +2473,7 @@ export class Tree extends Widget {
   }
   private _buildRow(node: TreeNode, depth: number, isBranch: boolean): Widget {
     const row = new Widget("div")
-      .cls("tk-tree-row")
+      .cls("yore-tree-row")
       .cls(isBranch ? "is-branch" : "is-leaf")
       .flexRow()
       .gap(4)
@@ -2541,7 +2541,7 @@ export class Tree extends Widget {
 // A sortable, resizable data grid — renders the table grid via the
 // extracted engine (sdk/gui/table-grid.ts: sort, column resize/drag-
 // reorder, sticky thead, optional `persist` localStorage state; the
-// tanstack-table-core engine under vendor/tanstack-table/). The cb-table
+// tanstack-table-core engine under vendor/tanstack-table/). The yore-table
 // rules (js/app-styles.js's `cbTableSheet()`) are one of the base sheets
 // adopted into every app root, so a DataTable caller stays zero-CSS — no
 // importCss/styles: plumbing, no async fetch. (js/folder-view.js's raw
@@ -2689,8 +2689,8 @@ export interface IconGridTileOptions {
 //
 // It wraps js/icon-tile.js's CONTAINER-level behaviors — deselect-on-empty-
 // click (`wireGridDeselect`), rubber-band marquee select (`wireMarquee`),
-// arrow-key spatial nav (`arrowKeyTileNav`) — plus the shared `.cb-marquee`/
-// `.cb-tile-rename` micro-sheet (`iconTileSheet()`, adopted verbatim — see
+// arrow-key spatial nav (`arrowKeyTileNav`) — plus the shared `.yore-marquee`/
+// `.yore-tile-rename` micro-sheet (`iconTileSheet()`, adopted verbatim — see
 // `adoptIconTileMicroSheet` above). What it deliberately does NOT own is
 // tile CONTENT: icon-tile.js's own header has always drawn this line —
 // "Both the desktop and Filer paint their own tile DOM... but the
@@ -2709,18 +2709,18 @@ export class IconGrid extends Box {
   private _unwireMarquee: (() => void) | null = null;
 
   /** `tileSelector` — the CSS selector matching a tile within the grid,
-   *  used by deselect/marquee/arrow-nav (defaults to `.tk-icon-tile`).
+   *  used by deselect/marquee/arrow-nav (defaults to `.yore-icon-tile`).
    *  Fixed for the widget's lifetime (a constructor opt, not a fluent
    *  setter) — `wireGridDeselect` wires against it immediately below, so a
    *  post-construction setter would risk the deselect wiring silently using
    *  a stale value if a caller called it out of order. Override to match
    *  the caller's own tile class (e.g. folder-view.js keeps its historical
-   *  `.cb-folder-view-tile`, which filer-window.ts also queries directly —
+   *  `.yore-folder-view-tile`, which filer-window.ts also queries directly —
    *  see the class doc). */
   constructor(opts: { tileSelector?: string } = {}) {
     super();
-    this._tileSelector = opts.tileSelector ?? ".tk-icon-tile";
-    this.cls("tk-icon-grid");
+    this._tileSelector = opts.tileSelector ?? ".yore-icon-tile";
+    this.cls("yore-icon-grid");
     this.grow().minH(0).relative();
     this.colsAutoFill(80).gap(8).p(10).alignContent("start").justify("start").scrollY();
     // The faint 10px grid-line background wash — CSS-only (a two-layer
@@ -2796,7 +2796,7 @@ export class IconGrid extends Box {
 // that surf and weave previously hand-rolled per app. Two sizing modes:
 //   px:    pane A keeps a fixed pixel basis; a drag writes flex "0 0 <px>px" +
 //          width, clamped to [min, max]. Persisted under the SAME
-//          "cb-splitter.<persistKey>" localStorage key js/splitter.js uses,
+//          "yore-splitter.<persistKey>" localStorage key js/splitter.js uses,
 //          so widths saved by the classic apps carry over.
 //   ratio: pane A takes a fraction of the SplitView's own width (flex basis
 //          %), pane B the remainder; the fraction is clamped to [min, max]
@@ -2906,7 +2906,7 @@ export class SplitView extends Box {
     const clamp = (px: number) => Math.min(max ?? Infinity, Math.max(min ?? 0, px));
     if (persistKey) {
       try {
-        const raw = localStorage.getItem("cb-splitter." + persistKey);
+        const raw = localStorage.getItem("yore-splitter." + persistKey);
         const px = raw != null ? parseFloat(raw) : NaN;
         if (Number.isFinite(px)) return clamp(px);
       } catch {
@@ -3000,7 +3000,7 @@ export class SplitView extends Box {
     if (!persistKey) return;
     try {
       if (this.mode === "px") {
-        localStorage.setItem("cb-splitter." + persistKey, String(this.fixedPaneSize()));
+        localStorage.setItem("yore-splitter." + persistKey, String(this.fixedPaneSize()));
       } else {
         localStorage.setItem(persistKey, this.currentRatio().toFixed(4));
       }
@@ -3128,14 +3128,14 @@ export class Spacer extends Widget {
   }
 }
 
-// The OS-standard window footer — the EXACT <cb-statusbar> recipe from
+// The OS-standard window footer — the EXACT <yore-statusbar> recipe from
 // js/app-styles.js's embedded window-body sheet (26px min-height, 4px 10px
 // padding, hairline accent-.3 top border, accent-.06 tint, dim fg-.5 14px
 // text, never wraps). Put counts/actions inside; add
-// `.cls("cb-selectable")` on a Label child if its text should be copyable.
+// `.cls("yore-selectable")` on a Label child if its text should be copyable.
 // Keep this in sync with js/app-styles.js's `WINDOW_BODY_CSS` — an earlier
 // version drifted (tasks' bespoke values) and no longer matched real
-// cb-statusbar elements sitting in neighboring windows.
+// yore-statusbar elements sitting in neighboring windows.
 export class StatusBar extends Box {
   constructor() {
     super();
@@ -3153,7 +3153,7 @@ export class StatusBar extends Box {
 }
 
 // Centered dim italic placeholder — the OS "empty state" look, rendered
-// directly (no wrapped custom element — the classic `<cb-empty>` this once
+// directly (no wrapped custom element — the classic `<yore-empty>` this once
 // mirrored is retired; see `osStyle()` below for the exact-match variant).
 // Overlay style: absolutely fills a `position:relative` parent (a list wrap)
 // and ignores the pointer, so rows beneath stay clickable. Drive with
@@ -3181,8 +3181,8 @@ export class EmptyState extends Label {
       .noPointer();
     if (text !== undefined) this.osStyle(opts).text(text);
   }
-  /** Match the classic `<cb-empty>` component's look exactly (the retired
-   *  css/cb-empty.css recipe) — for a widget replacing a raw `<cb-empty>`
+  /** Match the classic `<yore-empty>` component's look exactly (the retired
+   *  css/yore-empty.css recipe) — for a widget replacing a raw `<yore-empty>`
    *  where surrounding layout needs byte-identical pixels (beacon/omnia,
    *  ported off the raw element). `overlay` mirrors its `[data-overlay]`
    *  variant (absolute-fill,
@@ -3215,7 +3215,7 @@ export class EmptyState extends Label {
 }
 
 // A px-icon glyph (`<span class="px-icon px-NAME">`). icons.css is auto-adopted
-// into every cb-window shadow root, so the glyph resolves without the app
+// into every yore-window shadow root, so the glyph resolves without the app
 // importing it.
 export class Icon extends Widget {
   // The current `px-<name>` glyph class, tracked so `name()` can swap it
@@ -3247,7 +3247,7 @@ export class Icon extends Widget {
 // that decides WHEN to start/stop; here CSS itself decides, from hover/
 // loading state, exactly like every other pseudo-state refinement on
 // Widget). Reduced motion is covered by style-rule.ts's shared `[class*=
-// "tk-"]` override — no separate handling needed here.
+// "yore-"]` override — no separate handling needed here.
 // Layer routing note (style-rule.ts's LAYER_MARKERS): any nested key
 // containing ":hover" is routed to the "hover" @layer, one priority above
 // "base" — so `&.is-loading .px-icon` (no ":hover" substring) lands in
@@ -3268,7 +3268,7 @@ export class Icon extends Widget {
 let throbberClass: string | null = null;
 function ensureThrobberClass(): string {
   if (throbberClass) return throbberClass;
-  const spin = keyframes("tk-throbber-spin", {
+  const spin = keyframes("yore-throbber-spin", {
     from: { transform: "rotateX(-12deg) rotateY(0deg)" },
     to: { transform: "rotateX(-12deg) rotateY(360deg)" },
   });
@@ -3290,7 +3290,7 @@ function ensureThrobberClass(): string {
 export class Throbber extends Box {
   constructor(icon: string) {
     super();
-    this.cls("tk-throbber").inlineFlex().justify("center").cls(ensureThrobberClass());
+    this.cls("yore-throbber").inlineFlex().justify("center").cls(ensureThrobberClass());
     this.child(new Icon(icon).w(18).h(18));
   }
   bindLoading(src: ReadSignal<boolean>): this {
@@ -3384,9 +3384,9 @@ const CHUNK_PX = 13; // solid block period: 11px block + 2px gap
 // which inline styles can't reach — so it's a micro-sheet adopted into the
 // widget's containing root on first layout (El.adoptWhenRooted dedups it per
 // root by css text).
-const CHUNKY_CSS = `progress.tk-chunky::-webkit-progress-bar{background:var(--bg-input);}
-progress.tk-chunky::-webkit-progress-value{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);transition:width 0.2s linear;}
-progress.tk-chunky::-moz-progress-bar{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);}`;
+const CHUNKY_CSS = `progress.yore-chunky::-webkit-progress-bar{background:var(--bg-input);}
+progress.yore-chunky::-webkit-progress-value{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);transition:width 0.2s linear;}
+progress.yore-chunky::-moz-progress-bar{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);}`;
 export class Progress extends Widget {
   constructor() {
     super("progress");
@@ -3407,7 +3407,7 @@ export class Progress extends Widget {
   }
   /** NSIS segmented block fill (18px tall, fg-.4 border, accent blocks). */
   chunky(): this {
-    this.node.addClass("tk-chunky");
+    this.node.addClass("yore-chunky");
     this.h(18).border(fg(0.4));
     // The containing root isn't known until the widget lands in one — adopt
     // the pseudo-element sheet on first layout (same trick as Canvas sizing).
@@ -3427,12 +3427,12 @@ export class Progress extends Widget {
   }
 }
 
-// OS toolbar chrome — the EXACT <cb-toolbar> recipe from js/app-styles.js's
+// OS toolbar chrome — the EXACT <yore-toolbar> recipe from js/app-styles.js's
 // embedded window-body sheet (flex row, 30px min-height, 4px 6px padding,
 // hairline accent-.3 bottom border, accent-.04 tint, overflow clipped),
 // reproduced as fluent inline styles so the strip no longer depends on the
-// <cb-toolbar> custom element or its adopted-sheet tag selector. Keep this
-// in sync with js/app-styles.js's `WINDOW_BODY_CSS` — the <cb-toolbar> tag
+// <yore-toolbar> custom element or its adopted-sheet tag selector. Keep this
+// in sync with js/app-styles.js's `WINDOW_BODY_CSS` — the <yore-toolbar> tag
 // itself stays registered for legacy/driver consumers (toy-shell, chopper,
 // wasm4, page's print-hide rule) that still construct it directly; this
 // widget just stops being one of them.
@@ -3451,8 +3451,8 @@ export class Toolbar extends Widget {
       .clip();
   }
 }
-// A real <button> self-classed `.cb-toolbar-btn` (the same class the old
-// <cb-tool-button> custom element added on connect) — the button FACE
+// A real <button> self-classed `.yore-toolbar-btn` (the same class the old
+// <yore-tool-button> custom element added on connect) — the button FACE
 // (border, hover/active wash, `[data-active]` pressed state, disabled
 // dimming) is a class selector in base-sheet.js, not a tag selector, so it
 // applies unchanged. Using a real <button> also gives Enter/Space
@@ -3463,14 +3463,14 @@ export class Toolbar extends Widget {
 export class ToolButton extends Widget {
   constructor(label?: string) {
     super("button");
-    this.attr("type", "button").cls("cb-toolbar-btn");
+    this.attr("type", "button").cls("yore-toolbar-btn");
     if (label != null) this.text(label);
   }
   /** Icon-mode tool button: the borderless/transparent square face (was the
-   *  `icon` attribute → `.cb-toolbar-btn--icon` class translation the custom
+   *  `icon` attribute → `.yore-toolbar-btn--icon` class translation the custom
    *  element performed on connect; applied directly now) and paints the glyph. */
   icon(name: string): this {
-    return this.cls("cb-toolbar-btn--icon").child(new Icon(name));
+    return this.cls("yore-toolbar-btn--icon").child(new Icon(name));
   }
   disabled(on = true): this {
     this.node.setDisabled(on);
@@ -3506,7 +3506,7 @@ export interface NavGroupOptions {
   home?: NavGroupAction;
   /** "bordered" (default) = a bordered ToolButton with an Icon child —
    *  omnia's and help's face. "icon" = the borderless `.icon()` face
-   *  (`.cb-toolbar-btn--icon`) — surf's all-icon-mode toolbar (its
+   *  (`.yore-toolbar-btn--icon`) — surf's all-icon-mode toolbar (its
    *  reload/go buttons use the same face, so the cluster matches). */
   variant?: "bordered" | "icon";
   /** Gap between the cluster's own buttons. Default 4 matches Toolbar's own
@@ -3562,13 +3562,13 @@ export class NavGroup extends Box {
 // item specs) and opens the toolkit's own `openMenu` (sdk/gui/menu.ts)
 // anchored to itself, so the caller never touches openMenu directly. Drop
 // these into a `Toolbar` for a Win32-style File/Edit/Help menubar (retro,
-// the sole consumer). Previously wrapped the OS <cb-menu-button> custom
+// the sole consumer). Previously wrapped the OS <yore-menu-button> custom
 // element, which opened through js/menu.js; retro's item specs (label,
 // action, separator, disabled, `indicator: "check"`, current) are a strict
 // subset of menu.ts's `MenuItem` shape — `current` alone already renders
 // the checkmark look there, so the js/menu.js-only `indicator`/`radioGroup`/
 // `keepOpen` fields are simply unused, not silently dropped behavior. The
-// caret glyph (`::after` content on the old cb-menu-button tag) is now a
+// caret glyph (`::after` content on the old yore-menu-button tag) is now a
 // real child span, since the widget no longer renders that tag.
 export class MenuButton extends Widget {
   private _menuFn: (() => unknown[] | Promise<unknown[]>) | null = null;
@@ -3577,7 +3577,7 @@ export class MenuButton extends Widget {
 
   constructor(label?: string) {
     super("button");
-    this.attr("type", "button").cls("cb-toolbar-btn");
+    this.attr("type", "button").cls("yore-toolbar-btn");
     if (label != null) this.text(label);
     this.child(new Span("▾").inlineFlex().mL(4).size(11).lineHeight("1").opacity(0.7));
     this.bindAttr(
@@ -3625,8 +3625,8 @@ export class MenuButton extends Widget {
   }
 }
 
-// A standalone icon-only toolbar affordance that does NOT depend on <cb-toolbar>
-// chrome (unlike ToolButton, which wraps <cb-tool-button> and needs the adopted
+// A standalone icon-only toolbar affordance that does NOT depend on <yore-toolbar>
+// chrome (unlike ToolButton, which wraps <yore-tool-button> and needs the adopted
 // toolbar sheet) — the borderless/ghost icon square with a hover wash, for app
 // toolbars that build their own row (viewer's page-nav/zoom/find strip,
 // archiver's extract/add strip). A GhostButton composition: inline-flex centered
@@ -3700,7 +3700,7 @@ export class Slider extends Widget {
 }
 
 // A tab strip — renders the OS tab look directly (no wrapped custom
-// element; the classic `<cb-tabs>`/`<cb-tab>` chrome this once wrapped is
+// element; the classic `<yore-tabs>`/`<yore-tab>` chrome this once wrapped is
 // retired). Adapts to a Signal: clicking a tab sets the signal; setting the
 // signal programmatically re-derives the active tab's `.is-selected` state
 // from the SAME `.selected()` binding driving the click path — there's no
@@ -3709,7 +3709,7 @@ export class Slider extends Widget {
 //
 // `TabStripBase` styles `this` (its OWN root element) as the flex tablist
 // container, so a subclass's root IS the strip — no extra wrapper div,
-// matching the classic `<cb-tabs>` host. `TabItem` is its own Widget
+// matching the classic `<yore-tabs>` host. `TabItem` is its own Widget
 // subclass for the same reason: the inline `padding`/`border-color`/
 // `font-weight` combinations here have no dedicated fluent method, so they
 // need the protected `.set()` escape hatch, which (by design) only a
@@ -4137,7 +4137,7 @@ export class Dot extends Box {
   }
 }
 
-// Titled bordered panel — the toolkit's `.cb-panel` (css/base.css): uppercase
+// Titled bordered panel — the toolkit's `.yore-panel` (css/base.css): uppercase
 // dim title band + content below, in an accent-tinted bordered box. Used for
 // stat cards, sidebar sections, monitor panels (internals' perf meters, VFS
 // storage usage; machines' summary panels). `titleWidget` is exposed for
@@ -4159,7 +4159,7 @@ export class Panel extends Box {
       this.child(this.titleWidget);
     }
   }
-  /** `.cb-panel[data-flush]` — drop the border + bg + padding, keeping just
+  /** `.yore-panel[data-flush]` — drop the border + bg + padding, keeping just
    *  the title-on-content look (no chrome). */
   borderless(): this {
     this.borderNone().bg("transparent").padX(0).padY(0);
@@ -4548,7 +4548,7 @@ export class CodeEditor extends Widget {
 // every document editor's collab UI (Text now; Page/Sheet/Paint next).
 //
 // This renders its OWN DOM (glyph + label) with inline styles — it no longer
-// wraps the retired `<cb-share-status>` custom element (Phase 2a of the shell
+// wraps the retired `<yore-share-status>` custom element (Phase 2a of the shell
 // epic). The per-state emphasis (live teal by default, dim italic while
 // connecting, amber alarm when the host drops) is driven by four CSS custom
 // properties that show() sets per state; the hover wash reads `--chip-hover`
@@ -4585,13 +4585,13 @@ export class ShareStatus extends Widget {
     // Only surface a count once someone else has actually joined.
     const here = memberCount > 1 ? ` · ${memberCount} here` : "";
     let text: string;
-    if (role === "host") text = `Collab${here}`;
+    if (role === "host") text = `YoreLink${here}`;
     else if (state === "connecting") text = "Connecting…";
     else if (state === "connected")
       text = (hostName ? `hosted by ${hostName} ✓` : "Connected") + here;
     else text = "Disconnected";
     this.label.text(text);
-    // Per-state token palette (mirrors the retired css/cb-share-status.css).
+    // Per-state token palette (mirrors the retired css/yore-share-status.css).
     const el = this.node;
     const disconnected = role === "peer" && state === "disconnected";
     const connecting = role === "peer" && state === "connecting";
@@ -4625,11 +4625,11 @@ export class ShareStatus extends Widget {
 }
 
 // A dropdown that renders its OWN styled trigger (a chevron'd button matching
-// base.css's `cb-select` face byte-for-byte) and opens its options through the
+// base.css's `yore-select` face byte-for-byte) and opens its options through the
 // toolkit's `openPopover`/`openMenu` with `matchWidth` — the first consumer of
 // the Surface/Popover primitive (sdk/gui/surface.ts) via the full menu engine
 // in sdk/gui/menu.ts. It NO LONGER wraps
-// the `<cb-select>` custom element: dropping that wrapper removes the last
+// the `<yore-select>` custom element: dropping that wrapper removes the last
 // toolkit dependency on js/menu.js's chrome for the dropdown popup (Phase 4
 // unifies the rest). Value is a string; `onChange` fires with the picked
 // value. A `{ header: "Section" }` entry renders as a display-only group
@@ -4648,7 +4648,7 @@ export type SelectEntry = SelectOption | SelectHeader;
 
 // The dropdown chevron, resolved against this module (not the document base)
 // so it works under the /pc/ subpath — same reason css-import absolutizes
-// url()s. Matches base.css's `cb-select::after` glyph.
+// url()s. Matches base.css's `yore-select::after` glyph.
 const SELECT_CHEVRON_URL = new URL(
   "../../img/icons/pixelarticons/chevron-down-2.svg",
   import.meta.url,
@@ -4668,7 +4668,7 @@ export class Select extends Widget {
 
   constructor(options: ReadonlyArray<SelectEntry>) {
     super("div");
-    // Reproduce base.css's `cb-select` closed face exactly (see that rule):
+    // Reproduce base.css's `yore-select` closed face exactly (see that rule):
     // inline-block, VT323/14, 0.03em tracking, fg(.9) on --bg-input, accent
     // border, 4px 22px 4px 6px padding (the 22px reserves the chevron slot),
     // 18px line-height, hover wash, and the open/focus outline.

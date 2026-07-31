@@ -1,4 +1,4 @@
-// Re-export surface for js/collab/y-session.js. Bundled into yjs.mjs
+// Re-export surface for js/yorelink/y-session.js. Bundled into yjs.mjs
 // by vendor/build.sh.
 //
 // syncProtocol writes into a lib0/encoding encoder with a leading

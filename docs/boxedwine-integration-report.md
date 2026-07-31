@@ -38,7 +38,7 @@ into pc.
 | Does it run real Wine? | **Yes.** Unmodified i386 Wine 3.1–11.0 as guest ELFs. |
 | Run Wine on pc’s linux-wasm kernel instead? | **No.** That kernel is `wasm32-linux-musl`; Wine needs x86. Steal its *seams*, not its process model (§3.4). |
 | Rootless out of the box? | **No.** Stock build = one SDL “emulated desktop.” |
-| Preferred rootless path | **`winepc.drv`** (Wine user driver) — same *product* shape as linux-wasm’s Wayland→one-cb-window-per-toplevel. |
+| Preferred rootless path | **`winepc.drv`** (Wine user driver) — same *product* shape as linux-wasm’s Wayland→one-yore-window-per-toplevel. |
 | TCP out of the box (web)? | **No.** Emscripten → `ENETUNREACH`. **Required:** → `vnet.hostConnect` (linux-wasm uses virtio-net→vnet; we use host-socket seam). |
 | Audio out of the box (web)? | **Poor.** **Required:** PCM→`js/audio.ts` (mirror `js/linux/guest-audio.ts`). |
 | Should it replace wine-assembly? | **Not as default.** Dual-engine; assembly stays light MIT path. |
@@ -69,8 +69,8 @@ Filer / catalog
 Hard product requirements to preserve for BoxedWine:
 
 - **One process per `.exe`** (`instanceKey` = inode), Worker-isolated (#594).
-- **Rootless** — each top-level HWND → a real `.tk-window`;
-  `cb.wine.decorations` = `native` | `managed`.
+- **Rootless** — each top-level HWND → a real `.yore-window`;
+  `yore.wine.decorations` = `native` | `managed`.
 - **Live FS** — exe-folder `C:\` + `Z:\` → `/Home`.
 - **TCP/IP on vnet** — `hostConnect` (LAN + wan0), same seam as assembly
   winsock / Executor MacTCP; not offline-only.
@@ -152,10 +152,10 @@ the process model:
 
 | Seam | linux-wasm prior art | BoxedWine plan |
 |------|----------------------|----------------|
-| Rootless windows | `js/linux/wayland-compositor.ts` — one `cb-window` per Wayland toplevel | `winepc.drv` + `WineRootlessHost` — one window per HWND |
+| Rootless windows | `js/linux/wayland-compositor.ts` — one `yore-window` per Wayland toplevel | `winepc.drv` + `WineRootlessHost` — one window per HWND |
 | Network | virtio-net attached to vnet bridge (`kernel-service.ts`) | Native sockets → **`vnet.hostConnect`** (same stack; host-socket seam, not a second NIC) |
 | Audio | `js/linux/guest-audio.ts` — virtio-snd PCM → `js/audio.ts` | OSS/`/dev/dsp` → PCM bridge → **same** `js/audio.ts` |
-| Host files | 9P `/mnt/pc` → `js/vfs` | Mount exe dir + `/Home` as Wine drives (SyncVfs / Strategy A); same VFS truth |
+| Host files | 9P `/mnt/yore` → `js/vfs` | Mount exe dir + `/Home` as Wine drives (SyncVfs / Strategy A); same VFS truth |
 | Control plane | vsock `/Ctl` + `pcctl` | Worker protocol + watchdog (lighter; no need for full vsock) |
 
 linux-wasm remains the home for **wasm32 Linux + Wayland** apps. Machines
@@ -214,7 +214,7 @@ BoxedWine kernel device  (new, ~like /dev/dsp)
 pc Worker shell  →  WineRootlessHost
          │
          ▼
-one cb-window + OffscreenCanvas per top-level HWND
+one yore-window + OffscreenCanvas per top-level HWND
 (native guest CSD  or  managed pc titlebar)
 ```
 
@@ -296,7 +296,7 @@ Responsibilities (already exist in spirit in `wine-worker-shell.ts`):
 
 - Mount / adopt / close toolkit windows per hwnd
 - `transferControlToOffscreen` per view
-- `native` vs `managed` chrome (`cb.wine.decorations`)
+- `native` vs `managed` chrome (`yore.wine.decorations`)
 - Input coordinate mapping; modal / capture
 - Dropdown / owned-popup surfaces
 - Watchdog, clipboard poll, teardown
@@ -371,7 +371,7 @@ vendor/boxedwine/
 - Mount exe dir + `/Home` as drives; writable overlay under
   `/Home/Library/Wine/Boxed/<instance>/`. Strategy A SyncVfs (not
   assembly’s VirtualFS wrap).
-- **FS product goal** matches linux-wasm’s `/mnt/pc` idea: the guest sees the
+- **FS product goal** matches linux-wasm’s `/mnt/yore` idea: the guest sees the
   same VFS truth the desktop does. Implementation differs (Wine drive letters
   + SyncVfs, not virtio-9p inside BoxedWine) — don’t port ninep into the
   emulator unless Strategy A proves insufficient.
@@ -455,7 +455,7 @@ Work items:
 
 - Vendor BoxedWine **26R1 ST** wasm + Wine6 FS + `ski32.zip` under
   `vendor/boxedwine/` (`pc-boot.js` embed shim).
-- Dual-engine pref: `localStorage["cb.wine.engine"]="boxed"`; catalog launches
+- Dual-engine pref: `localStorage["yore.wine.engine"]="boxed"`; catalog launches
   packaged demos without VFS install.
 - Worker DOM shims: `#canvas` querySelector, real OffscreenCanvas scratch
   canvases, **setTimeout-backed rAF** (native Worker rAF stalls after
@@ -488,7 +488,7 @@ default FS zip** (X11 bridge gone).
 
 ### Phase 2 — Product completeness
 
-- `managed` chrome — **host supports** via `cb.wine.decorations` (needs winepc).
+- `managed` chrome — **host supports** via `yore.wine.decorations` (needs winepc).
 - Owned popups / menus / cursors / clipboard / fullscreen — **host + ABI done**;
   guest emits once winepc PE loads.
 - Exe-folder mount + Z: + overlay — helpers + `ensureBoxedOverlay`; host SyncVfs
@@ -503,10 +503,10 @@ default FS zip** (X11 bridge gone).
 
 - Layered windows deferred (owned popups cover menus for v1).
 - **Fullscreen DirectDraw policy:** host `FULLSCREEN` → `maximizeWindow` (one
-  maximized `.tk-window`).
+  maximized `.yore-window`).
 - Audio MIDI / multi-stream mixing if needed — deferred.
 - Multi-instance memory cap — **one** BoxedWine session (`BOXED_MAX_CONCURRENT`;
-  override `cb.wine.boxedAllowMulti`).
+  override `yore.wine.boxedAllowMulti`).
 - Optional: strip unused X11 server from BoxedWine build (after winepc is
   default and winex11 is unused).
 - GL/WebGPU — only if a real title demands it; separate design.
@@ -540,7 +540,7 @@ default FS zip** (X11 bridge gone).
 | Rootless pc windows | Yes | **Yes (required)** | Yes (Wayland) | Guest desktop |
 | Net → vnet | hostConnect | **hostConnect (required)** | virtio-net NIC | Guest NIC |
 | Audio → `js/audio` | Proxy graph | **PCM bridge (required)** | virtio-snd / guest-audio | Guest |
-| Host files | C:\ + Z:\ SyncVfs | drives + SyncVfs | 9P `/mnt/pc` | Disk / 9p |
+| Host files | C:\ + Z:\ SyncVfs | drives + SyncVfs | 9P `/mnt/yore` | Disk / 9p |
 | Payload | Tiny | ~2.3 MB + 35–50 MB FS | Kernel + image channel | Huge |
 | License | MIT | GPLv2 + LGPL Wine | Kernel GPL + … | Engine-dependent |
 

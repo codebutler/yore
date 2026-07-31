@@ -13,7 +13,7 @@
 //                          `inside` and `overlay` are independent — a
 //                          spec can carry both.
 //   - { img }            → raster <img> (e.g. /Work, /Projects logos).
-//                          Gets the .cb-blueprint-img class so the
+//                          Gets the .yore-blueprint-img class so the
 //                          shared filter in base.css tints it to match
 //                          the chrome — renderers never apply that
 //                          filter themselves.
@@ -120,13 +120,13 @@ export async function glyphForPath(path: string) {
 
 // Build a glyph wrap div ready to mount. Single source of truth for
 // the icon-container shape used across desktop / Filer / Info /
-// Quick Look / Start menu — see the `.cb-glyph` rules in base.css.
+// Quick Look / Start menu — see the `.yore-glyph` rules in base.css.
 //
 // Opts:
-//   className   surface-specific size class (cb-filer-glyph, …)
-//   isAlias     true → corner ↗ badge (.cb-alias-glyph)
-//   isShared    true → corner share badge (.cb-shared-glyph)
-//   syncStatus  "syncing" | "syncing-up" | "syncing-down" → .cb-syncing-glyph
+//   className   surface-specific size class (yore-filer-glyph, …)
+//   isAlias     true → corner ↗ badge (.yore-alias-glyph)
+//   isShared    true → corner share badge (.yore-shared-glyph)
+//   syncStatus  "syncing" | "syncing-up" | "syncing-down" → .yore-syncing-glyph
 //               (beats isShared; alias still wins)
 //
 // A falsy glyph resolves to the generic file glyph, so every surface always
@@ -144,11 +144,11 @@ export function createGlyph(
 ) {
   const { className, isAlias, isShared, syncStatus } = opts;
   const el = document.createElement("div");
-  el.className = className ? `cb-glyph ${className}` : "cb-glyph";
+  el.className = className ? `yore-glyph ${className}` : "yore-glyph";
   const syncing = !!syncStatus && syncStatus !== "idle";
-  if (isAlias) el.classList.add("cb-alias-glyph");
-  else if (syncing) el.classList.add("cb-syncing-glyph");
-  else if (isShared) el.classList.add("cb-shared-glyph");
+  if (isAlias) el.classList.add("yore-alias-glyph");
+  else if (syncing) el.classList.add("yore-syncing-glyph");
+  else if (isShared) el.classList.add("yore-shared-glyph");
   paintGlyph(el, glyph || GENERIC_GLYPH);
   return el;
 }
@@ -156,8 +156,8 @@ export function createGlyph(
 /** Patch syncing / shared overlay classes on an existing glyph wrap. */
 export function setGlyphSyncStatus(el: HTMLElement, syncStatus: string | null | undefined) {
   const syncing = !!syncStatus && syncStatus !== "idle";
-  el.classList.toggle("cb-syncing-glyph", syncing && !el.classList.contains("cb-alias-glyph"));
-  if (syncing) el.classList.remove("cb-shared-glyph");
+  el.classList.toggle("yore-syncing-glyph", syncing && !el.classList.contains("yore-alias-glyph"));
+  if (syncing) el.classList.remove("yore-shared-glyph");
 }
 
 // Progressive upgrade for `file` entries: identify content through the
@@ -224,7 +224,7 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | und
   }
   if (glyph.img) {
     const im = document.createElement("img");
-    im.className = "cb-blueprint-img";
+    im.className = "yore-blueprint-img";
     im.src = glyph.img;
     im.alt = "";
     container.appendChild(im);
@@ -232,7 +232,7 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | und
   }
   if (glyph.avatarImg) {
     const im = document.createElement("img");
-    im.className = "cb-avatar-img";
+    im.className = "yore-avatar-img";
     im.src = glyph.avatarImg;
     im.alt = "";
     container.appendChild(im);
@@ -240,7 +240,7 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | und
   }
   if (glyph.fileImg) {
     const im = document.createElement("img");
-    im.className = "cb-file-icon-img";
+    im.className = "yore-file-icon-img";
     im.src = glyph.fileImg;
     im.alt = "";
     container.appendChild(im);
@@ -253,12 +253,12 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | und
   }
   if (glyph.inside) {
     const i = document.createElement("span");
-    i.className = "cb-glyph-inside px-icon " + glyph.inside;
+    i.className = "yore-glyph-inside px-icon " + glyph.inside;
     container.appendChild(i);
   }
   if (glyph.overlay) {
     const o = document.createElement("span");
-    o.className = "cb-glyph-overlay px-icon " + glyph.overlay;
+    o.className = "yore-glyph-overlay px-icon " + glyph.overlay;
     container.appendChild(o);
   }
   return true;

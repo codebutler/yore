@@ -24,7 +24,7 @@
 // This stack IS the entire Escape story. Layers push in the order they open,
 // so LIFO naturally mirrors visual stacking: a menu/popover/listbox
 // (sdk/gui/surface.ts's `Surface.dismissOn({ escape: true })`) pushes at open
-// time; js/dialog.js's alert/confirm/prompt/custom pushes its "cb-dialog"
+// time; js/dialog.js's alert/confirm/prompt/custom pushes its "yore-dialog"
 // handler once the dialog finishes mounting; js/window-manager/dialog-host.js's
 // `hostModal` pushes its "modal-host" handler at mount too, but registered
 // AFTER dialog.js's own push so it sits UNDER it on the stack (the modal
@@ -59,7 +59,7 @@ export function pushHandler(name: string, handler: KeyHandler) {
 //
 // Must inspect composedPath()[0], not e.target: app bodies render inside a
 // shadow root, so by the time the event reaches this window-level listener
-// the target has been RETARGETED to the shadow host (cb-window/cb-body) and
+// the target has been RETARGETED to the shadow host (yore-window/yore-body) and
 // an input/textarea/contenteditable inside the app — including the
 // terminal's contenteditable screen — would look like a non-text element
 // (typing `?` in the terminal used to open the shortcuts overlay).

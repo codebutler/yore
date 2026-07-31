@@ -12,7 +12,7 @@
 //
 // Launched from the Start menu it mounts a persistent C: drive that is a LIVE
 // VFSFS view of /Home/Library/DOS: the emulator runs in a worker and its guest
-// FS syscalls are serviced synchronously against pc's VFS over a SharedArrayBuffer
+// FS syscalls are serviced synchronously against YoreFS over a SharedArrayBuffer
 // (js/apps/dosbox/engine.ts), so writes stream straight through — no bulk copy,
 // no two-way mirror. Opened on a DOS program it instead boots a transient C: with
 // just that file mounted — no write-through. DOSBox's wasm is single-instance, so
@@ -41,7 +41,7 @@ const STAGE_HTML = `
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
-cb-body { padding: 0; }
+yore-body { padding: 0; }
 .dosbox-stage {
   position: relative; overflow: hidden; width: 100%; height: 100%;
   background: #000; display: flex; align-items: center; justify-content: center;
@@ -93,7 +93,7 @@ export function createDosboxDriver(
 
   // SDL pulls keys off the focused canvas; any pointer activity inside the
   // window (titlebar, padding) would steal focus, so re-grab it. Query the
-  // canvas live each time — a reboot swaps it. Attach once to the cb-window
+  // canvas live each time — a reboot swaps it. Attach once to the yore-window
   // (found via the shadow host), matching the classic wireUp().
   const canvasRoot = host.getRootNode() as ShadowRoot | null;
   const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>(WINDOW_SEL);

@@ -8,7 +8,7 @@
 // (mp3/wav) path, the tray icon + spectrum EQ, the cluster layout / mobile
 // stack, and file opening. This file is checked under the no-DOM gate
 // (tsconfig.nodom.json — lib omits "dom", so HTMLElement/Element/KeyboardEvent/
-// AudioContext etc. don't exist here); every cb-window handle, key event,
+// AudioContext etc. don't exist here); every yore-window handle, key event,
 // audio element, MIDI payload, and backend instance is described by a local
 // structural interface (AmpWin/AmpKeyEvent/AmpAudioEl/AmpMidiInfo/AmpBackend)
 // instead of naming a real DOM type. All UI lives in view.ts and all
@@ -88,7 +88,7 @@ const PANEL_TITLE: Record<PanelId, string> = {
 // ── Structural types (no-DOM gate: no HTMLElement/Element/KeyboardEvent/
 // AudioContext/AudioNode names may appear in this file) ─────────────────────
 
-// A cb-window handle. Mirrors the ambient HTMLElement augmentation in
+// A yore-window handle. Mirrors the ambient HTMLElement augmentation in
 // js/types/globals.d.ts (setKeyHandler et al.) without naming HTMLElement.
 interface AmpWin {
   classList: { contains(cls: string): boolean };
@@ -810,7 +810,7 @@ export function create() {
     // Cluster-topology attributes the classic set in each window's setup.
     playlistWin.setAttribute("dock-fit-height", "column");
     seqWin.setAttribute("dock-fit-width", "false");
-    seqWin.addEventListener("cb-window-geom-changed", () => driver.seqRelayout());
+    seqWin.addEventListener("yore-window-geom-changed", () => driver.seqRelayout());
     leadWin?.setKeyHandler?.((e) => onPlayerKey(e));
 
     const { restoreClusterDocks, restoreClusterOpenState } =

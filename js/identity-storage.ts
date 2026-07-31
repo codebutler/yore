@@ -1,13 +1,13 @@
 // Persistent storage for the cryptographic identity record (Nostr secp
 // key + the small bag of metadata `identity.ts` hangs off them). Lives in
-// its own `cb-identity` IndexedDB so the core identity layer doesn't
+// its own `yore-identity` IndexedDB so the core identity layer doesn't
 // reach into app-specific schemas.
 //
 // Schema v2 wiped Ed25519 + X25519 records (toy cutover to Nostr secp —
-// no migration). Legacy `cb-chat` identity probe is gone for the same
+// no migration). Legacy `yore-chat` identity probe is gone for the same
 // reason: restoring an old keypair would leave us on the wrong curve.
 
-const DB_NAME = "cb-identity";
+const DB_NAME = "yore-identity";
 const DB_VERSION = 2;
 const STORE = "identity";
 const KEY = "me";

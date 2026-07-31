@@ -1,8 +1,8 @@
-# Terminal sh.wasm — M2 implementation plan (cb_spawn host bridge, #91)
+# Terminal sh.wasm — M2 implementation plan (yore_spawn host bridge, #91)
 
 **Goal.** Make the vendored `sh.wasm` (BusyBox `ash`, shipped in PR #95 as the M1
 REPL foundation) run **external commands** — `ls`, `grep`, pipelines — by routing
-ash's command execution through a `cb_spawn` host import that runs the existing
+ash's command execution through a `yore_spawn` host import that runs the existing
 coreutils/busybox applets in a nested worker and bridges their stdio back. This
 is the ticket's "option B" (#91, §10.0).
 
@@ -20,7 +20,7 @@ BusyBox→WASI port and the M1/M2 split.
 ash needs `fork()` for everything beyond builtins. There are two cases:
 
 - **fork-then-exec** (external command, pipeline of externals, `$(ls)`): the child
-  immediately execs, discarding forked state. **cb_spawn handles this** by
+  immediately execs, discarding forked state. **yore_spawn handles this** by
   spawning a fresh applet worker. ← *this is M2.*
 - **fork-without-exec** (`$(echo …)` / any `$(builtin)`, `(subshell)` running
   shell code, a shell function in `$()`): runs *shell* code in a child sharing
@@ -38,8 +38,8 @@ of a *builtin* and subshells staying broken is EXPECTED and acceptable.
 ash worker (sh.wasm)                    main thread                      applet worker
 ─────────────────────                   ───────────                      ─────────────
 evalcommand: CMDUNKNOWN
-  cb_spawn(argv)              [C shim, cb_spawn.c]
-    marshal argv → cb.spawn import
+  yore_spawn(argv)              [C shim, yore_spawn.c]
+    marshal argv → yore.spawn import
       [JS] write argbuf→SAB, OP.SPAWN
       store TURN=SERVICER, postMessage 'go' ──▶ servicer.service():
       Atomics.wait(TURN)                          decode argv from SAB
@@ -72,7 +72,7 @@ The toolchain is NOT in a fresh container. The vendored `build.sh` handles it:
 - A scratch BusyBox tree for reading/experimenting is at `/tmp/pcw/busybox`
   (ash.c line numbers below are from BusyBox 1.36.1 / tag `1_36_1`).
 - Node WASI harness for testing sh.wasm headless: `/tmp/pcw/runsh.mjs` runs
-  `sh -c '<script>'`. You will EXTEND it to provide the `cb.spawn` import (§7).
+  `sh -c '<script>'`. You will EXTEND it to provide the `yore.spawn` import (§7).
 - Playwright + chromium are installed in this session; if reclaimed:
   `bun add -D playwright && bunx playwright install chromium`. Dev server:
   `python3 dev-server.py 8099` (sends no-store + COOP/COEP for SharedArrayBuffer).
@@ -86,9 +86,9 @@ The toolchain is NOT in a fresh container. The vendored `build.sh` handles it:
 
 Patch is **two edits in `shell/ash.c`**, applied to the fresh clone by `build.sh`.
 Author it as a unified-diff patch file committed at
-`vendor/busybox/wasi-compat/ash-cb-spawn.patch`, applied in `build.sh` (during the
+`vendor/busybox/wasi-compat/ash-yore-spawn.patch`, applied in `build.sh` (during the
 sh.wasm config, after `cp Config.src.orig`, before `make`) with
-`patch -p1 < "$COMPAT/ash-cb-spawn.patch"`. Prototype against `/tmp/pcw/busybox`
+`patch -p1 < "$COMPAT/ash-yore-spawn.patch"`. Prototype against `/tmp/pcw/busybox`
 first, then capture the diff.
 
 **Edit A — stop the premature "not found".** In `evalcommand()` (~line 10513):
@@ -114,13 +114,13 @@ currently:
 ```c
     case CMDUNKNOWN:
         flush_stdout_stderr();
-        exitstatus = status = cb_spawn(argv);
+        exitstatus = status = yore_spawn(argv);
         goto bail;          /* bail: is at ash.c:10448; keep using it */
 ```
 
-**Declaration.** Add `extern int cb_spawn(char **argv);` near the top of the patch
+**Declaration.** Add `extern int yore_spawn(char **argv);` near the top of the patch
 (e.g. just before `evalcommand`’s definition, or in the patch's hunk for the
-forward-decls block). `cb_spawn` is defined in `cb_spawn.c` (§4), compiled and
+forward-decls block). `yore_spawn` is defined in `yore_spawn.c` (§4), compiled and
 linked into sh.wasm by `build.sh`.
 
 Why CMDUNKNOWN and not the `default:` (external) case: coreutils/busybox applets
@@ -129,28 +129,28 @@ external command lands in CMDUNKNOWN. One hook catches them all, no VFS `/bin`
 population and no `find_command` rewrite needed. (A real executable file in the
 VFS would hit `default:`→fork→fail; acceptable, that doesn't happen here.)
 
-**Verify (node, before any host work):** temporarily make `cb.spawn` a non-blocking
+**Verify (node, before any host work):** temporarily make `yore.spawn` a non-blocking
 stub in `runsh.mjs` that reads argv from wasm memory, prints `SPAWN: <argv>`, and
 returns 0. Then `sh -c 'ls /work'` must print `SPAWN: ls /work` (NOT `ls: not
 found`). This proves the ash side end-to-end before you build the SAB bridge.
 
 ---
 
-## 4. `cb_spawn.c` (new, at `vendor/busybox/wasi-compat/cb_spawn.c`)
+## 4. `yore_spawn.c` (new, at `vendor/busybox/wasi-compat/yore_spawn.c`)
 
 ```c
-/* cb_spawn.c — ash's bridge to the host process spawner (#91 option B).
- * ash calls cb_spawn(argv) for any command it doesn't recognize (CMDUNKNOWN).
- * We marshal argv into a NUL-separated buffer and call the blocking `cb.spawn`
+/* yore_spawn.c — ash's bridge to the host process spawner (#91 option B).
+ * ash calls yore_spawn(argv) for any command it doesn't recognize (CMDUNKNOWN).
+ * We marshal argv into a NUL-separated buffer and call the blocking `yore.spawn`
  * wasm import; the worker services it over the futex SAB (OP.SPAWN): the main
  * thread runs the applet via the kernel runner, bridges its stdio to the
  * terminal, and returns the exit code. */
 #include <string.h>
 
 __attribute__((import_module("cb"), import_name("spawn")))
-extern int __cb_spawn(const char *argbuf, int len, int argc);
+extern int __yore_spawn(const char *argbuf, int len, int argc);
 
-int cb_spawn(char **argv) {
+int yore_spawn(char **argv) {
     static char buf[16384];
     int argc = 0, off = 0;
     for (; argv[argc]; argc++) {
@@ -159,16 +159,16 @@ int cb_spawn(char **argv) {
         memcpy(buf + off, argv[argc], n);
         off += n;
     }
-    return __cb_spawn(buf, off, argc);
+    return __yore_spawn(buf, off, argc);
 }
 ```
 
 `build.sh`: compile it like the other stub objects and add it to the **sh.wasm**
 link only (not busybox.wasm):
-`clang --target=wasm32-wasi -isystem $COMPAT/include $DEFS -include $COMPAT/wasi_extra.h -O2 -c $COMPAT/cb_spawn.c -o $WORK/cb_spawn.o`
-then add `$WORK/cb_spawn.o` to the `build_wasm "$HERE/sh.wasm" …` call's stub args.
+`clang --target=wasm32-wasi -isystem $COMPAT/include $DEFS -include $COMPAT/wasi_extra.h -O2 -c $COMPAT/yore_spawn.c -o $WORK/yore_spawn.o`
+then add `$WORK/yore_spawn.o` to the `build_wasm "$HERE/sh.wasm" …` call's stub args.
 
-**Consequence:** sh.wasm now imports `cb.spawn` in addition to
+**Consequence:** sh.wasm now imports `yore.spawn` in addition to
 `wasi_snapshot_preview1`. Update `build.sh`'s import sanity check to ALLOW the
 `cb` module for sh.wasm (keep busybox.wasm wasi-only). Update `SOURCE.md`'s
 "imports stay wasi-only" line accordingly.
@@ -249,10 +249,10 @@ resize, kill }` (same duplex the renderer wires to).
 **M2b (pipelines):** `ls | grep x`. ash's `evalpipe()` (ash.c:9704) forks each
 stage and wires `pipe()` fds. With `pipe()` stubbed this fails. Two options —
 pick the simpler that works: (i) patch `evalpipe` to run a pipeline as a sequence
-of `cb_spawn`s with the host buffering each stage's stdout into the next stage's
+of `yore_spawn`s with the host buffering each stage's stdout into the next stage's
 stdin; or (ii) implement a real in-wasm `pipe()` (in `wasi_sh_stubs.c`) backed by
 an in-memory ring buffer with fake fds, and route the pipeline's external stages
-through cb_spawn with those fds mapped. (i) is less code. Pipelines may be left
+through yore_spawn with those fds mapped. (i) is less code. Pipelines may be left
 for a follow-up if time-boxed — land M2a first and commit.
 
 **Live stdin routing (M2c, optional):** for `grep pat` (no file, reads stdin),
@@ -282,7 +282,7 @@ Follow the app-isolation + UI-primitive rules in `CLAUDE.md` (menus via
 
 ## 8. Verification (MANDATORY — the project rule is "verify in a real browser")
 
-1. **Node, ash side:** `runsh.mjs` with a stub `cb.spawn` → `sh -c 'ls /work'`
+1. **Node, ash side:** `runsh.mjs` with a stub `yore.spawn` → `sh -c 'ls /work'`
    prints `SPAWN: ls /work`.
 2. **bun test:** SPAWN codec round-trip + a mock end-to-end (worker spawns a fake
    applet, gets an exit code). `bun test` whole suite stays green;
@@ -303,7 +303,7 @@ Follow the app-isolation + UI-primitive rules in `CLAUDE.md` (menus via
 
 - Commit incrementally on `claude/sh-wasm` (stage explicitly by path; never
   `git add -A`). Conventional messages (`feat(terminal): …`). Suggested units:
-  (1) futex OP.SPAWN + codec + tests, (2) cb_spawn.c + ash patch + build.sh +
+  (1) futex OP.SPAWN + codec + tests, (2) yore_spawn.c + ash patch + build.sh +
   rebuilt sh.wasm, (3) sh-session + worker + spawn servicer, (4) terminal UI
   wiring, (5) browser screenshots.
 - Rebuild `sh.wasm` via `build.sh` (don't hand-edit the binary) and commit the new
@@ -311,7 +311,7 @@ Follow the app-isolation + UI-primitive rules in `CLAUDE.md` (menus via
 - `git push -u origin claude/sh-wasm` (retry w/ backoff on network errors). This
   extends **PR #95** — do NOT open a new PR.
 - Update `vendor/busybox/SOURCE.md`: move the relevant sh.wasm items from "need
-  the cb_spawn host bridge (M2)" to "work now", and keep the fork-without-exec
+  the yore_spawn host bridge (M2)" to "work now", and keep the fork-without-exec
   limitation. Remove this plan file (`docs/terminal-sh-m2-plan.md`) in the final
   commit, or keep it if it reads as useful design doc — your call.
 

@@ -40,10 +40,10 @@ type MidiData = unknown;
 // separator tint (overrides window-surface.ts's generic `[group="amp"]`
 // mobile border).
 const CLUSTER_CHROME_CSS = `
-.tk-window[group="amp"]:not([group-lead]) cb-close {
+.yore-window[group="amp"]:not([group-lead]) yore-close {
   display: block;
 }
-html.mobile .tk-window[app="amp"][name="Viz"] {
+html.mobile .yore-window[app="amp"][name="Viz"] {
   border-top-color: rgb(var(--c-accent) / 0.55) !important;
 }
 `;
@@ -157,10 +157,10 @@ const BODY_CSS = `
 }
 
 /* Compact scrollbars across the cluster. A light-DOM host selector like
-   \`.tk-window[group]:not([group-lead]) ::-webkit-scrollbar\` can't reach our
-   shadow-rooted bodies (the body lives in cb-body's shadow root), so the
+   \`.yore-window[group]:not([group-lead]) ::-webkit-scrollbar\` can't reach our
+   shadow-rooted bodies (the body lives in yore-body's shadow root), so the
    panels regress to the default 16px scrollbar without this. Restate it
-   scoped to :host — the cb-body shadow host — so it applies inside every
+   scoped to :host — the yore-body shadow host — so it applies inside every
    Amp window's shadow root this sheet is adopted into. */
 :host ::-webkit-scrollbar {
   width: 10px;

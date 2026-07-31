@@ -14,7 +14,7 @@ joelseverin wasm-arch port) running busybox/musl — but it is **purely a text T
 no framebuffer, no DRM, no graphics. This project gives it a graphical desktop the
 honest way: **real Linux GUI processes**, running unmodified Wayland clients, displayed
 through an **in-browser Wayland compositor (Greenfield)** running on pc's host, with
-each guest window appearing as a normal **pc cb-window**.
+each guest window appearing as a normal **pc yore-window**.
 
 First/north-star target: **`~/Code/wl-eyes`** — a 348-line stock native Wayland client
 (`wl_shm` + `xdg-shell` + `wl_pointer`, no toolkit, no emscripten). It exercises every
@@ -28,7 +28,7 @@ hard unknown at once, so "wl-eyes runs as a guest process in a pc window" is the
 |---|----------|-----------|
 | 1 | **Real guest processes** — apps are actual Linux processes in `vmlinux.wasm`, not browser-side emscripten modules. | The honest "Linux GUI apps in the browser." |
 | 2 | **Stock kernel sockets** — the app uses unmodified libwayland over a real `AF_UNIX` `wayland-0`; patch the guest kernel where primitives are missing. | Purest; a stock binary Just Works. Kernel patching is routine in this project. |
-| 3 | **Per-toplevel pc windows** — each Wayland toplevel maps to its own cb-window (pc titlebar, taskbar, WM); Greenfield's own server-side decorations suppressed. | Truest "integrated into pc"; matches pc's desktop metaphor. |
+| 3 | **Per-toplevel pc windows** — each Wayland toplevel maps to its own yore-window (pc titlebar, taskbar, WM); Greenfield's own server-side decorations suppressed. | Truest "integrated into pc"; matches pc's desktop metaphor. |
 | 4 | **Transport = virtio over a custom `virtio_wasm` transport (NOT virtio-mmio), reusing the real ChromeOS components on the guest** — vrings in shared kernel memory; guest→host kick via a host import; host→guest used-buffer interrupt via the arch's `raise_interrupt()`. On top: the **real `virtio_wl` driver** (ported into the kernel) exposing `/dev/wl0`; **real Sommelier** as `waylandproxyd`. Only the host-side virtio-wl *device model* is reimplemented in JS (the browser can't run crosvm). | virtio-mmio relies on trapped MMIO register access, which this arch can't provide passively (asm-generic plain-memory IO, no host trap). But virtio's transport is pluggable, and the arch already exposes the two primitives needed: host-callable `raise_interrupt(cpu,irq)` (irqs 2–63 free) for the interrupt, and the `trans_cb` host-import pattern for the kick. Reuses the proven 9P mechanism; real driver + Sommelier ride on top unmodified. |
 | 5 | **Memory-agnostic buffers via virtio shared-memory regions** — never assume a single globally-readable guest SAB; every shm/dmabuf buffer flows through a host-visible virtio region. | Survives the parallel per-process-`WebAssembly.Memory` effort (early/unproven) unchanged. virtio's explicit shared regions are host-visible *by construction*, not "because all RAM happens to be one SAB." |
 
@@ -95,7 +95,7 @@ host JS: GuestConnectionHandler  ──►  Greenfield client connection
 host JS: Greenfield compositor  (vendored, runs on pc's main thread)
    │  DOM-windows mode: surfaceContentUpdated → ImageBitmap per toplevel
    ▼
-pc: each toplevel → a cb-window
+pc: each toplevel → a yore-window
      - drawImage(bitmap) into the window's <canvas>
      - pc pointer/keyboard forwarded back into the surface
      - surface create/destroy/title  ↔  mountWindow / closeWindow / setTitle
@@ -117,7 +117,7 @@ pc: each toplevel → a cb-window
   `SharedArrayBuffer`/`ImageBitmap`.
 - **DOM-windows mapping** — Greenfield's `dom.ts` model
   (`surfaceContentUpdated(surface, {bitmap,width,height})`) but each toplevel maps to a
-  **pc cb-window** via `mountWindow`, not a bare `<div>`. Input via
+  **pc yore-window** via `mountWindow`, not a bare `<div>`. Input via
   `session.userShell.actions.pointerMotion/button/key`.
 - Lives under `js/linux/wayland/` (new), surfaced through the `linux` app.
 
@@ -217,16 +217,16 @@ virtio or compositor work.
 - Vendor built Greenfield into `vendor/greenfield/`.
 - `GuestConnectionHandler` feeds virtio-wl frames into a Greenfield client connection;
   shm buffer = virtio region.
-- DOM-windows mode → map the one wl-eyes toplevel to **one** cb-window;
+- DOM-windows mode → map the one wl-eyes toplevel to **one** yore-window;
   `surfaceContentUpdated` → `drawImage` into the window canvas.
-- **Deliverable:** wl-eyes renders (static eyes) in a real pc cb-window. **First pixels.**
+- **Deliverable:** wl-eyes renders (static eyes) in a real pc yore-window. **First pixels.**
 
 ### Phase 3 — input + lifecycle + multi-window
 
 - Forward pc pointer/keyboard into the surface (eyes track the cursor; xdg `move` drag).
-- Surface create/destroy/title ↔ cb-window mount/close/`setTitle`; taskbar; close button →
+- Surface create/destroy/title ↔ yore-window mount/close/`setTitle`; taskbar; close button →
   `xdg_toplevel.close`; clean teardown.
-- Multiple concurrent toplevels → multiple cb-windows.
+- Multiple concurrent toplevels → multiple yore-windows.
 - **Deliverable:** wl-eyes fully interactive, a first-class pc app; launched from `linux`.
 
 ### Phase 4 — build/launch integration + beyond
@@ -243,7 +243,7 @@ virtio or compositor work.
 
 | Where | What changes |
 |-------|--------------|
-| `~/Code/pc` `js/linux/wayland/` (new) | host: virtio-wl device model, `GuestConnectionHandler`, cb-window mapping; `linux` app wiring |
+| `~/Code/pc` `js/linux/wayland/` (new) | host: virtio-wl device model, `GuestConnectionHandler`, yore-window mapping; `linux` app wiring |
 | `~/Code/pc` `vendor/greenfield/` (new) | vendored built Greenfield compositor (ES modules) |
 | `~/Code/pc` `vendor/linux-wasm/` | re-vendored kernel + initramfs (virtio driver, `waylandproxyd`, kernel patches) |
 | `~/Code/nix-wasm` (the build harness) | all guest builds via Nix: kernel patches + config (kernel.nix) for AF_UNIX/SCM_RIGHTS/MAP_SHARED + `CONFIG_VIRTIO` + custom `virtio_wasm` transport + ported `virtio_wl` driver; Sommelier build; wl-eyes (`wl-eyes.nix`) + wayland sysroot (`wayland-smoke.nix`) already scaffolded |

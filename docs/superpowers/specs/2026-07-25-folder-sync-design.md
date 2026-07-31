@@ -28,7 +28,7 @@ Blossom (Chirp’s content-addressed HTTP blob host) stays out of v1; possible P
 |-------|------------|----------------|
 | **`js/net-fs/`** | Live remote FS under `/Network/<host>/…`. Lobby room `cb-netfs`. Create-only drop into shared roots (default `/Home/Shared`), ≤1 MB, no subfolders, no overwrite, no push invalidate | Online browse + inbox, **not** a local replica |
 | **`js/apps/wire/`** | Napster search + **64 KB chunked** binary transfer, resume, 16 MB cap | Explicit pull, not continuous sync |
-| **`js/collab/`** | Yjs CRDT over invite-secret rooms | Open *documents*, not folder trees |
+| **`js/yorelink/`** | Yjs CRDT over invite-secret rooms | Open *documents*, not folder trees |
 | **`js/vfs` versions** | Local Time Machine on overwrite | Single-writer undo, not multi-peer merge |
 | **`vfs.subscribe`** | Local in-process change feed | Peers never hear it |
 | **net-fs identity** | Random hostname + 16-byte hex id (unsigned) | Not Nostr; planned unify is separate |
@@ -71,7 +71,7 @@ Orthogonal:
 
 ## 3. Trust & discovery
 
-Reuse the **collab invite** pattern (`js/collab/invite.ts`):
+Reuse the **YoreLink invite** pattern (`js/yorelink/invite.ts`):
 
 - Share URL: `sync:join?s=<secret>&k=<creatorPubkey>` (or `folder-sync:…` — register in `url-schemes`).
 - `roomId = hash(secret)`; Trystero room password = secret (eavesdroppers on the relay can't join).
@@ -129,7 +129,7 @@ Tombstones live in the manifest until all known peers have ack'd past that seq (
 
 ---
 
-## 5. Protocol (Trystero room `cb-fsync-<roomIdShort>`)
+## 5. Protocol (Trystero room `yore-fsync-<roomIdShort>`)
 
 Action names ≤12 bytes:
 
@@ -209,7 +209,7 @@ While a path inside a sync root is actively uploading or downloading, Filer (and
 
 **Plumbing:**
 
-1. `js/folder-sync/` exposes a reactive query, e.g. `getSyncStatus(path) → "idle" | "syncing" | …` plus `subscribeSyncStatus(cb)` / bus topic `cb.folder-sync.status` so UI does not poll.
+1. `js/folder-sync/` exposes a reactive query, e.g. `getSyncStatus(path) → "idle" | "syncing" | …` plus `subscribeSyncStatus(cb)` / bus topic `yore.folder-sync.status` so UI does not poll.
 2. Extend `createGlyph` (or a thin wrapper) with `syncStatus?: "syncing"` → class `.cb-syncing-glyph` (corner `::after` / `::before`, mirror `.cb-shared-glyph`). Alias badge still wins if both would apply; syncing beats shared-folder badge on the same tile.
 3. `js/folder-view.ts` (Filer + file picker) and desktop icons under a sync root re-render / patch the glyph class when status changes for visible paths — do **not** full-refresh the folder on every chunk.
 4. List mode gets the same overlay on `.cb-folder-view-list-glyph`.

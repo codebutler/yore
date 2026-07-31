@@ -22,8 +22,8 @@
 
 import type { El } from "../platform/dom.ts";
 
-export const REORDER_STRIP_CLASS = "tk-reorder-strip";
-export const REORDER_ITEM_CLASS = "tk-reorder-item";
+export const REORDER_STRIP_CLASS = "yore-reorder-strip";
+export const REORDER_ITEM_CLASS = "yore-reorder-item";
 
 /** Micro-sheet for the strip host's rootCss — dims the source while in
  *  flight and paints an accent edge on the half of the target the drop
@@ -107,7 +107,7 @@ function itemEl(host: El, id: string): El | null {
  */
 export function wireReorderable(host: El, opts: ReorderableOpts): () => void {
   const axis = opts.axis ?? "x";
-  const mime = opts.mime ?? `application/x-cb-reorder-${++mimeSeq}`;
+  const mime = opts.mime ?? `application/x-yore-reorder-${++mimeSeq}`;
   let dragId: string | null = null;
 
   const disposers = [

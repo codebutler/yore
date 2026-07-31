@@ -1,4 +1,4 @@
-// Paint's sharing surface. Wraps js/collab/doc-collab.ts (the generic Yjs +
+// Paint's sharing surface. Wraps js/yorelink/yorelink-doc.ts (the generic Yjs +
 // Trystero session controller shared with Page/Sheet/Slide) with a stroke-
 // streaming binding: instead of diffing whole document state on a schedule,
 // completed strokes are pushed one at a time into a Y.Array<StrokeEnvelope>
@@ -18,7 +18,7 @@
 // the binding closure — can reach them.
 
 import { type Y, type awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
-import { createDocCollab } from "../../collab/doc-collab.ts";
+import { createYoreLink } from "../../yorelink/yorelink-doc.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { current as currentIdentity } from "../../identity.ts";
 import { cursorColorForPubkey } from "../../cursor-colors.ts";
@@ -53,8 +53,8 @@ function shareState(entry: PaintShareEntry): PaintShareState | null {
   return (entry.share as PaintShareState | null | undefined) ?? null;
 }
 
-const collab = createDocCollab<PaintShareEntry>({
-  appId: "cb-board",
+const collab = createYoreLink<PaintShareEntry>({
+  appId: "yore-board",
   scheme: "paint",
   createBinding({ ydoc, awareness, entry }) {
     const yArr = ydoc.getArray<StrokeEnvelope>("strokes");

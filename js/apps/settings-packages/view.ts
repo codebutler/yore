@@ -153,7 +153,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     return new ListRow({
       // .px-icon masks size at 1em (16px here), so the CD/disc glyphs were
       // dwarfed by their 28px box. Pin the box font-size so the mask fills it
-      // and center it (raster app icons already fill via cb-blueprint-img).
+      // and center it (raster app icons already fill via yore-blueprint-img).
       leading: new Box()
         .w(28)
         .h(28)

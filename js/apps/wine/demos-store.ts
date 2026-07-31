@@ -16,7 +16,7 @@ import { DEMO_COMPANION_REMOTES } from "./companions.ts";
 // (COEP require-corp) can't fetch it directly — the pc preview Worker proxies
 // it with both stamped on (infra/preview-worker). Overridable for tests/dev.
 const DEFAULT_BASE = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
-const BASE_OVERRIDE_KEY = "cb.wineDemos.base";
+const BASE_OVERRIDE_KEY = "yore.wineDemos.base";
 
 export const DEMOS_DIR = "/Home/Library/Wine/Programs";
 

@@ -44,7 +44,7 @@
 // through the `.primary` handle `customDialog`'s returned promise carries —
 // `{ setEnabled(bool), accept() }`, live from the moment `customDialog(...)`
 // is called (see js/dialog.js's `openDialog` comment) — NOT a
-// `document.querySelector(".cb-dialog .cb-dialog-btn.primary")` global
+// `document.querySelector(".yore-dialog .yore-dialog-btn.primary")` global
 // reach. The old selector broke once the body became a widget tree (the
 // primary button lives inside customDialog's own toolkit construction, so a
 // document-wide query could match nothing, or — when a picker opens over
@@ -74,7 +74,7 @@ import type { Input as InputWidget } from "../sdk/gui/toolkit.ts";
 // only when the user opens a picker, which is always post-boot with sw.js in
 // control. See CLAUDE.md "A page must be SW-controlled before it imports .ts".
 
-const VIEW_KEY = "cb.file-picker.view";
+const VIEW_KEY = "yore.file-picker.view";
 
 function defaultTitleFor(mode: string) {
   if (mode === "directory") return "Choose Folder";
@@ -375,7 +375,7 @@ export async function pickPath({
 
   // The folder-view's own root already self-sizes as a flex child
   // (js/folder-view.js's folderViewSheet() sets flex/min-height/display on
-  // `.cb-folder-view`); this wrapper just carries the framing border.
+  // `.yore-folder-view`); this wrapper just carries the framing border.
   const viewHost = new Box().flexCol().growAuto().minH(0).border(accent(0.35));
   viewHost.adoptEl(view.el);
   paneBox.child(viewHost);
@@ -453,7 +453,7 @@ export async function pickPath({
     cancelLabel: "Cancel",
     parent,
     styles: [iconTileSheet(), folderViewSheet()],
-    windowClass: "cb-file-picker-dialog",
+    windowClass: "yore-file-picker-dialog",
     growBody: true,
     // Seed the OK button's initial state — nothing selected yet, unless a
     // save-mode default name is already present.

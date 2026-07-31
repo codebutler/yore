@@ -35,7 +35,7 @@ export const manifest = {
   proxy: {
     identity: "net-fs",
     listen: [{ port: 80, protocol: "http" }],
-    dns: { zone: "surf.internal" },
+    dns: { zone: "yore.internal" },
     module: () => import("../../net-web/proxy.ts"),
   },
 };

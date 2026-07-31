@@ -8,7 +8,7 @@ import { mdToHtml, wrapMarkdownHtml } from "../../markdown.ts";
 // Editor/preview split, stored as the editor's fraction of the row width so it
 // adapts to window resizes. Shared across all preview windows (the SplitView
 // ratio persistKey).
-export const SPLIT_KEY = "cb.text.previewSplit";
+export const SPLIT_KEY = "yore.text.previewSplit";
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.8;
 export const SPLIT_DEFAULT = 0.5;

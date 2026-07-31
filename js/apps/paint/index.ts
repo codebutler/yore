@@ -1,6 +1,6 @@
 // Paint — MS-Paint-style pixel editor on the sdk/gui toolkit. One window per
 // open image, keyed by VFS inode (survives renames via followById). This file
-// is the DOM-free lifecycle (the no-DOM gate): every cb-window handle is typed
+// is the DOM-free lifecycle (the no-DOM gate): every yore-window handle is typed
 // `unknown` (never introspected as a DOM element) and narrowed to a local
 // structural `WinHandle` at each point of use, the same opaque-handle posture
 // as text/page towards a DOM boundary — just spelled with a real type instead
@@ -8,7 +8,7 @@
 // the base/preview/cursor canvases + drawing + undo + load/save + collab
 // canvas prep live in the paint-window.ts DOM driver behind a single
 // `.hostEl()` host. Pure logic is in paint-model.ts; collab transport is
-// share.ts (a stroke-streaming binding over js/collab/doc-collab.ts — it
+// share.ts (a stroke-streaming binding over js/yorelink/yorelink-doc.ts — it
 // reads the shared `entry`); replay is strokes.ts, a DOM-typed driver
 // alongside paint-window.ts. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
@@ -23,15 +23,15 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.ts";
-import { buildJoinUrl } from "../../collab/invite.ts";
+import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
+import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { followById } from "../../follow-by-id.ts";
 import { buildPaintView, type PaintViewHandle, type PaintViewOpts } from "./view.ts";
 import { createPaintDriver, bindPageHide, type PaintEntry, type PaintWin } from "./paint-window.ts";
 import { pathLabel } from "./paint-model.ts";
 
 // Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches on a cb-window element — same posture as text/page towards
+// file touches on a yore-window element — same posture as text/page towards
 // the DOM boundary, spelled with a real type instead of `any`.
 interface WinHandle {
   classList: { contains(name: string): boolean };
@@ -42,11 +42,11 @@ interface WinHandle {
 }
 
 // The lazily-imported collab module (./share.ts), typed off its own exports
-// rather than duplicating collab/doc-collab.ts's unexported hook/status
+// rather than duplicating yorelink/yorelink-doc.ts's unexported hook/status
 // shapes — same `typeof import(...)` pattern as js/apps/page's share module.
 type ShareModule = typeof import("./share.ts");
 
-// Connection descriptor for a joining peer: collab/invite.ts's
+// Connection descriptor for a joining peer: yorelink/invite.ts's
 // parseJoinParams() result plus the room id derived from its secret.
 interface PeerDescriptor {
   roomId: string;
@@ -145,7 +145,7 @@ export function create() {
       return [
         { type: "separator" },
         {
-          label: entry?.share ? "Stop Collab" : "Collab…",
+          label: entry?.share ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
         },
       ];
@@ -224,7 +224,7 @@ export function create() {
       onStatus: (s) => entry.driver?.onShareStatus(s),
       onStop: () => entry.driver?.onShareStop(mod),
     });
-    // doc-collab.ts's startPeer (unlike startHost) doesn't fire an onStart
+    // yorelink-doc.ts's startPeer (unlike startHost) doesn't fire an onStart
     // hook — a peer has no invite link to report — so kick off the cursor
     // loop directly once the join resolves, mirroring what onStart does for
     // the host path above.
@@ -280,7 +280,7 @@ export function create() {
 
   async function openUrl(url: unknown): Promise<void> {
     if (!(url instanceof URL)) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
     const params = parseJoinParams(url);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);

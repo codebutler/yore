@@ -210,7 +210,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .size(13)
     .lineHeight(1.45)
     .color(fg(0.9))
-    .cls("cb-selectable")
+    .cls("yore-selectable")
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   log.hostEl((el) => {
     logEl = el;
@@ -355,7 +355,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .child(new Span().text("In Room")),
     )
     .child(
-      each(convo.members, memberRow, new Box().flexCol().scrollY().cls("cb-scroll-thin").minH(0)),
+      each(convo.members, memberRow, new Box().flexCol().scrollY().cls("yore-scroll-thin").minH(0)),
     );
 
   const split = new SplitView(mainPane, membersPane, {

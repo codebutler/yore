@@ -27,7 +27,7 @@
 //
 // The HUD builds its chrome from toolkit widgets and composes through the
 // widget handle (`.style()` for ad-hoc properties with no fluent setter —
-// custom `--cb-glyph-*` vars, `overflow`, the checkerboard background —
+// custom `--yore-glyph-*` vars, `overflow`, the checkerboard background —
 // `.child()` for appends). It reaches a widget's `.el` in only three
 // deliberate spots, all genuine boundaries: the Surface host (`se`) it
 // attaches its own shadow root to + hit-tests backdrop clicks against, the
@@ -40,7 +40,7 @@
 // adopted (see sdk/gui/surface.ts's header comment) — otherwise unlayered
 // base.css beats the toolkit's @layer-wrapped widget state classes. This
 // mirrors openPopover() in sdk/gui/surface.ts: a Surface host, stamped
-// `cb-popup` (the hit-test contract — a click on the panel must not read
+// `yore-popup` (the hit-test contract — a click on the panel must not read
 // as "clicked outside" and deactivate the window underneath), with its OWN
 // shadow root adopting layeredBaseSheets(). Unlike a popover, the Surface
 // here doubles as the dimmed, full-viewport backdrop (flex-centering its
@@ -106,9 +106,9 @@ const pushKeyHandler = pushHandler as unknown as (
 // as any other system-window global rule per CLAUDE.md's App isolation
 // section).
 const BACKDROP_CSS = `
-.cb-ql-backdrop { background: rgb(0 0 0 / 0.18); }
+.yore-ql-backdrop { background: rgb(0 0 0 / 0.18); }
 @media (prefers-color-scheme: dark) {
-  .cb-ql-backdrop { background: rgb(0 0 0 / 0.45); }
+  .yore-ql-backdrop { background: rgb(0 0 0 / 0.45); }
 }
 `;
 
@@ -134,7 +134,7 @@ export function closeQuickLook() {
   keyOff?.();
   keyOff = null;
   // Fade the whole backdrop (panel + dim) out, then tear down — mirrors the
-  // classic .cb-ql-backdrop.closing 120ms fade-out.
+  // classic .yore-ql-backdrop.closing 120ms fade-out.
   void s.surface.exit({ opacity: "0" }, 120).then(() => teardownShell(s));
 }
 
@@ -229,8 +229,8 @@ async function buildShell(tk: Engine): Promise<Shell> {
   const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
   const surface = new Surface();
-  surface.cls("cb-popup"); // hit-test contract — see sdk/gui/menu.ts's header
-  surface.cls("cb-ql-backdrop");
+  surface.cls("yore-popup"); // hit-test contract — see sdk/gui/menu.ts's header
+  surface.cls("yore-ql-backdrop");
   surface.band("modal");
   surface.style("inset", "0");
   surface.style("display", "flex");
@@ -258,14 +258,14 @@ async function buildShell(tk: Engine): Promise<Shell> {
   panel.style("border", `2px solid ${accent()}`);
   panel.style("box-shadow", `0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 ${accent(0.18)}`);
 
-  // Structural rules come from .cb-glyph in base.css — only size vars are
+  // Structural rules come from .yore-glyph in base.css — only size vars are
   // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
-  // retired css/cb-quick-look.css's `.cb-ql-glyph` block.
-  const glyphBox = new Box().cls("cb-glyph");
-  glyphBox.style("--cb-glyph-icon", "28px");
-  glyphBox.style("--cb-glyph-overlay", "14px");
-  glyphBox.style("--cb-glyph-overlay-offset", "-3px");
-  glyphBox.style("--cb-glyph-accent", "1");
+  // retired css/yore-quick-look.css's `.yore-ql-glyph` block.
+  const glyphBox = new Box().cls("yore-glyph");
+  glyphBox.style("--yore-glyph-icon", "28px");
+  glyphBox.style("--yore-glyph-overlay", "14px");
+  glyphBox.style("--yore-glyph-overlay-offset", "-3px");
+  glyphBox.style("--yore-glyph-accent", "1");
 
   const title = new Box().size(18).color(fg()).ellipsis();
   title.lineHeight(1.1);
@@ -539,9 +539,9 @@ function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
     .align("center")
     .p(16);
   if (det.icon) {
-    const glyph = new Glyph(det.icon).cls("cb-glyph");
-    glyph.style("--cb-glyph-icon", "40px");
-    glyph.style("--cb-glyph-accent", "1");
+    const glyph = new Glyph(det.icon).cls("yore-glyph");
+    glyph.style("--yore-glyph-icon", "40px");
+    glyph.style("--yore-glyph-accent", "1");
     wrap.child(glyph);
   }
   const desc = new Box().size(18).color(fg(0.9)).maxW("60ch");

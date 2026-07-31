@@ -111,7 +111,7 @@ export async function loadScript(name: string, source: string) {
   let nextTimerId = 1;
 
   // Per-script persistent KV, backed by one localStorage blob per script.
-  const storageKey = `cb.buzz.storage.${name}`;
+  const storageKey = `yore.buzz.storage.${name}`;
   const loadStorage = () => {
     try {
       return JSON.parse(localStorage.getItem(storageKey) || "{}");

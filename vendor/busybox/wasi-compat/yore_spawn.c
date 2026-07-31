@@ -1,11 +1,11 @@
-/* cb_spawn.c — ash's bridge to the host process spawner (#91 option B).
- * ash calls cb_spawn(argv) for any command it doesn't recognize (CMDUNKNOWN).
- * We marshal argv into a NUL-separated buffer and call the blocking `cb.spawn`
+/* yore_spawn.c — ash's bridge to the host process spawner (#91 option B).
+ * ash calls yore_spawn(argv) for any command it doesn't recognize (CMDUNKNOWN).
+ * We marshal argv into a NUL-separated buffer and call the blocking `yore.spawn`
  * wasm import; the worker services it over the futex SAB (OP.SPAWN): the main
  * thread runs the applet via the kernel runner, bridges its stdio to the
  * terminal, and returns the exit code.
  *
- * cb_spawn_pipeline (M2b) handles pipelines of external commands.
+ * yore_spawn_pipeline (M2b) handles pipelines of external commands.
  * The pipeline buffer format (for N stages):
  *   [NUL-terminated cwd]
  *   [int32 nstages]
@@ -13,7 +13,7 @@
  *     [int32 argc] [NUL-terminated arg0] [NUL-terminated arg1] ...
  * All integers are little-endian 32-bit (wasm32 is LE).
  *
- * cb_spawn_redirect (M3a) handles a single external command with redirections.
+ * yore_spawn_redirect (M3a) handles a single external command with redirections.
  * Buffer format:
  *   [NUL-terminated cwd]
  *   [int32 argc][int32 nredirs]
@@ -23,13 +23,13 @@
  *   fd: 0=stdin, 1=stdout, 2=stderr (or any fd)
  *   op: 0=truncate write (>), 1=append write (>>), 2=read (<)
  *
- * cb_spawn_capture (M3b) runs a single external command and captures its
+ * yore_spawn_capture (M3b) runs a single external command and captures its
  * stdout into a caller-supplied buffer.  Returns bytes written (>= 0) or
  * -1 on error.  The host writes the captured stdout directly into the SAB
- * data region; cb_spawn_capture copies it into the caller's outbuf.
- * Buffer format (argbuf): same NUL-separated argv as cb.spawn.
+ * data region; yore_spawn_capture copies it into the caller's outbuf.
+ * Buffer format (argbuf): same NUL-separated argv as yore.spawn.
  *
- * The cwd field (#143): EVERY cb_spawn* buffer begins with ash's current
+ * The cwd field (#143): EVERY yore_spawn* buffer begins with ash's current
  * working directory as a leading NUL-terminated string, so the host runs the
  * spawned applet with the shell's live cwd (which changes on `cd`) instead of a
  * hardcoded /Home. wasi-libc's emulated cwd is kept in sync with ash's curdir
@@ -47,14 +47,14 @@
  * out instantly without consuming input. Report requested fds as ready and
  * let the subsequent BLOCKING read() (BlockingStdin → OP.READ_STDIN futex) do
  * the waiting. `read -t N` timeouts therefore degrade to a blocking read.
- * (busybox.wasm is unaffected — vi's truthful cb.poll_stdin probe lives in
+ * (busybox.wasm is unaffected — vi's truthful yore.poll_stdin probe lives in
  * wasi_vi_stubs.c, which is linked into that binary only.) */
-__attribute__((import_module("cb"), import_name("poll_signal")))
-extern int __cb_poll_signal(int consume);
+__attribute__((import_module("yore"), import_name("poll_signal")))
+extern int __yore_poll_signal(int consume);
 /* poll_stdin_ms (#182 item 3): timed stdin-readability wait over the futex —
  * blocks up to `ms` for stdin to become readable (1) or times out (0). */
-__attribute__((import_module("cb"), import_name("poll_stdin_ms")))
-extern int __cb_poll_stdin_ms(int ms);
+__attribute__((import_module("yore"), import_name("poll_stdin_ms")))
+extern int __yore_poll_stdin_ms(int ms);
 
 int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
     nfds_t i;
@@ -62,13 +62,13 @@ int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
     /* #180 trap delivery: a pending host signal aborts the poll (EINTR-
      * style), so ash's `read` builtin stops blocking; the signal itself is
      * consumed + dispatched by the evaltree/cmdloop poll right after. */
-    if (__cb_poll_signal(0))
+    if (__yore_poll_signal(0))
         return -1;
     /* #182 item 3 (`read -t N`): a real timeout on a single stdin POLLIN —
      * ask the host to wait up to `timeout` ms for readability. timeout < 0
      * keeps the report-ready path (the blocking read does the waiting). */
     if (timeout >= 0 && nfds == 1 && fds[0].fd == 0 && (fds[0].events & POLLIN)) {
-        if (__cb_poll_stdin_ms(timeout)) {
+        if (__yore_poll_stdin_ms(timeout)) {
             fds[0].revents = POLLIN;
             return 1;
         }
@@ -84,54 +84,54 @@ int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
 
 /* Pack ash's cwd as a leading NUL-terminated field at buf[0..] (see header).
  * Returns the field length including the NUL terminator. */
-static int cb_pack_cwd(char *buf, int bufsz) {
+static int yore_pack_cwd(char *buf, int bufsz) {
     if (!getcwd(buf, (size_t)bufsz) || buf[0] != '/')
         strcpy(buf, "/Home");   /* wasi-libc had no cwd — fall back to /Home */
     return (int)strlen(buf) + 1;
 }
 
-__attribute__((import_module("cb"), import_name("spawn")))
-extern int __cb_spawn(const char *argbuf, int len, int argc);
+__attribute__((import_module("yore"), import_name("spawn")))
+extern int __yore_spawn(const char *argbuf, int len, int argc);
 
-__attribute__((import_module("cb"), import_name("spawn_pipeline")))
-extern int __cb_spawn_pipeline(const char *buf, int len, int nstages);
+__attribute__((import_module("yore"), import_name("spawn_pipeline")))
+extern int __yore_spawn_pipeline(const char *buf, int len, int nstages);
 
 /* spawn_redirect: runs one external command with file redirections.
  * Returns exit code. */
-__attribute__((import_module("cb"), import_name("spawn_redirect")))
-extern int __cb_spawn_redirect(const char *buf, int len, int argc, int nredirs);
+__attribute__((import_module("yore"), import_name("spawn_redirect")))
+extern int __yore_spawn_redirect(const char *buf, int len, int argc, int nredirs);
 
 /* spawn_capture: runs one external command, writes its stdout into outbuf.
  * Returns number of bytes captured (>= 0) or -1 on error.
  * The host writes captured output into the SAB; this import copies it out. */
-__attribute__((import_module("cb"), import_name("spawn_capture")))
-extern int __cb_spawn_capture(const char *argbuf, int arglen, int argc,
+__attribute__((import_module("yore"), import_name("spawn_capture")))
+extern int __yore_spawn_capture(const char *argbuf, int arglen, int argc,
                               char *outbuf, int outbuf_size);
 
-int cb_spawn(char **argv) {
+int yore_spawn(char **argv) {
     static char buf[16384];
     int argc = 0, off = 0;
-    off += cb_pack_cwd(buf, (int)sizeof(buf));   /* leading cwd field (#143) */
+    off += yore_pack_cwd(buf, (int)sizeof(buf));   /* leading cwd field (#143) */
     for (; argv[argc]; argc++) {
         int n = (int)strlen(argv[argc]) + 1;   /* include NUL */
         if (off + n > (int)sizeof(buf)) return 126;
         memcpy(buf + off, argv[argc], n);
         off += n;
     }
-    return __cb_spawn(buf, off, argc);
+    return __yore_spawn(buf, off, argc);
 }
 
-/* cb_spawn_pipeline — called by evalpipe when every stage resolves to
+/* yore_spawn_pipeline — called by evalpipe when every stage resolves to
  * CMDUNKNOWN.  `stages` is an array of char** pointers (one per stage),
  * each pointing to a NULL-terminated argv array.
  * `nstages` is the number of stages.
  * Returns the exit code of the last stage. */
-int cb_spawn_pipeline(char ***stages, int nstages) {
+int yore_spawn_pipeline(char ***stages, int nstages) {
     static char buf[65536];
     int off = 0;
     int s, i;
 
-    off += cb_pack_cwd(buf, (int)sizeof(buf));   /* leading cwd field (#143) */
+    off += yore_pack_cwd(buf, (int)sizeof(buf));   /* leading cwd field (#143) */
 
     /* encode nstages as little-endian int32 */
     buf[off++] = (char)(nstages & 0xff);
@@ -158,10 +158,10 @@ int cb_spawn_pipeline(char ***stages, int nstages) {
             off += n;
         }
     }
-    return __cb_spawn_pipeline(buf, off, nstages);
+    return __yore_spawn_pipeline(buf, off, nstages);
 }
 
-/* cb_spawn_redirect — called from evalcommand when CMDUNKNOWN has redirects.
+/* yore_spawn_redirect — called from evalcommand when CMDUNKNOWN has redirects.
  * `argv` is the NULL-terminated argument vector.
  * `redirs` is an array of nredirs redirect specs; each spec is:
  *   { int fd; int op; const char *path; }
@@ -172,14 +172,14 @@ typedef struct {
     int fd;
     int op;   /* 0=truncate(>), 1=append(>>), 2=read(<) */
     const char *path;
-} cb_redir_spec;
+} yore_redir_spec;
 
-int cb_spawn_redirect(char **argv, const cb_redir_spec *redirs, int nredirs) {
+int yore_spawn_redirect(char **argv, const yore_redir_spec *redirs, int nredirs) {
     static char buf[32768];
     int off = 0, argc = 0, i;
     int argc_off, nredirs_off;
 
-    off += cb_pack_cwd(buf, (int)sizeof(buf));   /* leading cwd field (#143) */
+    off += yore_pack_cwd(buf, (int)sizeof(buf));   /* leading cwd field (#143) */
 
     /* Reserve space for [argc: i32][nredirs: i32] header */
     argc_off   = off; off += 4;
@@ -220,20 +220,20 @@ int cb_spawn_redirect(char **argv, const cb_redir_spec *redirs, int nredirs) {
     buf[nredirs_off + 2] = (char)((nredirs >> 16) & 0xff);
     buf[nredirs_off + 3] = (char)((nredirs >> 24) & 0xff);
 
-    return __cb_spawn_redirect(buf, off, argc, nredirs);
+    return __yore_spawn_redirect(buf, off, argc, nredirs);
 }
 
-/* cb_spawn_capture — run argv[0..] and capture stdout into outbuf.
+/* yore_spawn_capture — run argv[0..] and capture stdout into outbuf.
  * Returns bytes captured (>= 0) or -1 on error. */
-int cb_spawn_capture(char **argv, char *outbuf, int outbuf_size) {
+int yore_spawn_capture(char **argv, char *outbuf, int outbuf_size) {
     static char argbuf[16384];
     int argc = 0, off = 0;
-    off += cb_pack_cwd(argbuf, (int)sizeof(argbuf));   /* leading cwd field (#143) */
+    off += yore_pack_cwd(argbuf, (int)sizeof(argbuf));   /* leading cwd field (#143) */
     for (; argv[argc]; argc++) {
         int n = (int)strlen(argv[argc]) + 1;
         if (off + n > (int)sizeof(argbuf)) return -1;
         memcpy(argbuf + off, argv[argc], n);
         off += n;
     }
-    return __cb_spawn_capture(argbuf, off, argc, outbuf, outbuf_size);
+    return __yore_spawn_capture(argbuf, off, argc, outbuf, outbuf_size);
 }

@@ -10,7 +10,7 @@ export function mediaProxyUrl(remoteUrl: string): string {
   if (u.protocol !== "https:" && u.protocol !== "http:") {
     throw new Error("mediaProxyUrl: only http(s) allowed");
   }
-  // Resolve against document base so PR previews under /pc/pr-preview/… work.
+  // Resolve against document base so PR previews under /yore/pr-preview/… work.
   const base = typeof location !== "undefined" ? location.href : "http://localhost/";
   // Prefer root-absolute under the SW scope: path ends with /media-proxy
   const pathBase =

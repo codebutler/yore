@@ -2,7 +2,7 @@
 
 **Status:** planned
 **Date:** 2026-07-24
-**Plan:** [cb6 Guest Proxy — Implementation Plan](../plans/2026-07-24-cb6-proxy-plugins.md)
+**Plan:** [yore6 Guest Proxy — Implementation Plan](../plans/2026-07-24-yore6-proxy-plugins.md)
 **Related:** [Guest networking](./2026-06-21-guest-networking-design.md),
 vnet dual-stack / RAs (#744), `js/net-web/` (Surf), `js/vnet/wan/` (wan0 Wisp)
 
@@ -18,9 +18,9 @@ Copied into the implementation plan — do not re-open without updating both doc
 - Identity **namespaced** now (`net-fs` / `ed25519`); unify is a separate project.
 - **DNS labels = `name-<fullkey>`** (32-hex pubkey). The name is **display-only** and
   ignored for resolution; the key alone selects identity / AAAA. Bare
-  `alice.surf.internal` does **not** resolve. Forms:
-  `http://alice-a1b2…cdef.surf.internal/`, `surf://alice-a1b2…cdef/`,
-  plus raw `[v6]` and optional `<fullkey>.pk.surf.internal`.
+  `alice.yore.internal` does **not** resolve. Forms:
+  `http://alice-a1b2…cdef.yore.internal/`, `yore://alice-a1b2…cdef/`,
+  plus raw `[v6]` and optional `<fullkey>.pk.yore.internal`.
 - **Discovery stays lobby through M7.** Net-web exposes a single
   `resolvePeer(pubkey) → peerId | null` seam (lobby/`findPeerByPubkey` behind
   it today). Gateway/proxy never reads the roster. **Pubkey rendezvous**
@@ -28,13 +28,13 @@ Copied into the implementation plan — do not re-open without updating both doc
   that seam — not part of M1–M7.
 - Termination = **prefix divert** (sink, never wan0), not per-peer `tcp.listen`.
 - HTTP :80 through **M7**; Sharing/Mail/SOCKS/TLS/rendezvous are **M8+**.
-- Divert approach: sink dest ∈ cb6 `/48` and terminate TCP in JS by
+- Divert approach: sink dest ∈ yore6 `/48` and terminate TCP in JS by
   reusing/extracting the wan slirp TCP state machine — never wan0, never
   per-peer `tcp.listen`.
 
 ## Summary
 
-Surf sites are addressed by **peer pubkey** on a Trystero room (`surf://<pubkey>/…`),
+Surf sites are addressed by **peer pubkey** on a Trystero room (`yore://<pubkey>/…`),
 not by IP. Guests on the virtual LAN now speak **IPv6**. This proposal asks: how
 do we let a stock IPv6-capable browser *inside* a guest (Linux, Machines, …) open
 a Surf site — and, later, other key-addressed pc services — as if they were
@@ -59,7 +59,7 @@ Today the seams are disjoint:
 
 | Layer | Addressing | Transport |
 |-------|------------|-----------|
-| Surf / net-web | 32-hex pubkey (+ hostname label) | Trystero / WebRTC (`cb-netweb`) |
+| Surf / net-web | 32-hex pubkey (+ hostname label) | Trystero / WebRTC (`yore-netweb`) |
 | Guest LAN | `10.0.2.0/24` + ULA `fdcb:0:0:2::/64` | vnet bridge + DHCP/RA |
 | Guest internet | Real IPv4/IPv6 | wan0 → Wisp |
 
@@ -154,7 +154,7 @@ Surf site on a public gateway” product, not the guest-LAN story.
 - Implementation lives on the **host vnet router** (JS), not in the guest kernel.
 - Design extends to **other key-addressed services** (enumerate below), not only
   HTTP/Surf.
-- Works offline among peers already on `cb-netweb` (no clearnet required).
+- Works offline among peers already on `yore-netweb` (no clearnet required).
 
 **Non-goals (through M7)**
 - Joining the public Yggdrasil/cjdns networks.
@@ -166,14 +166,14 @@ Surf site on a public gateway” product, not the guest-LAN story.
 - Perfect 1:1 encoding of full 256-bit keys into 128-bit IPv6 without a side
   channel (see Addressing).
 
-## Proposed architecture: “cb6” gateway
+## Proposed architecture: “yore6” gateway
 
 ```
  Guest browser                    Host (pc)                         Peer
  ─────────────                    ─────────                         ────
  GET http://[fdcb:…:abcd]/        vnet DNS / RA
       │                           vnet TCP terminate (shared)
-      │  TCP SYN to fdcb:9::/64 ──► cb6 proxy service
+      │  TCP SYN to fdcb:9::/64 ──► yore6 proxy service
       │                              │  v6 → {identity, pubkey}
       │                              │  port → manifest plugin
       │                              │  Server.proxy → net-web/proxy.ts
@@ -184,12 +184,12 @@ Surf site on a public gateway” product, not the guest-LAN story.
 
 ### Components
 
-1. **Addressing (`js/vnet/cb6-addr.ts`)** — pure, bun-tested leaf  
+1. **Addressing (`js/vnet/yore6-addr.ts`)** — pure, bun-tested leaf  
    `pubkey → IPv6` and `IPv6 → pubkey | null` under a dedicated prefix
    (namespaced by identity family — see proxy plugins).
 
 2. **Shared proxy service (`js/vnet/proxy/`)** — dumb gateway only  
-   Prefix divert / TCP terminate for the cb6 ULA; decode dest →
+   Prefix divert / TCP terminate for the yore6 ULA; decode dest →
    `{ identity, pubkey }`; look up `(identity, port)` in the **plugin
    table** built from app manifests; hand the accepted stream to that
    plugin. **Does not** import `js/net-web/`, `js/mail/`, `js/net-fs/`,
@@ -204,7 +204,7 @@ Surf site on a public gateway” product, not the guest-LAN story.
    See **Proxy plugins via manifests** below.
 
 4. **DNS** — gateway resolver stays authoritative for `*.internal`;
-   zones come from plugin declarations (e.g. Server’s `surf.internal`).
+   zones come from plugin declarations (e.g. Server’s `yore.internal`).
    Labels are **`{display}-{fullkey}`**; resolution parses the 32-hex
    suffix and ignores the display prefix (no roster). Bare hostnames do
    not resolve. Optional `<fullkey>.pk.<zone>` is equivalent without a
@@ -219,7 +219,7 @@ Use a **pc-local ULA** so we never collide with Yggdrasil/cjdns/ORCHID on a
 machine that also runs those:
 
 ```
-fdcb:0000:0009::/48   # cb6 overlay sink (locked — see Decisions / plan M1)
+fdcb:0000:0009::/48   # yore6 overlay sink (locked — see Decisions / plan M1)
 ```
 
 Constraints:
@@ -263,13 +263,13 @@ after accept**. Pattern matches existing registry seams:
 ```ts
 // On AppManifest (sketch):
 proxy?: {
-  /** Which pubkey family dest IPv6 encodes (namespaces cb6-addr). */
+  /** Which pubkey family dest IPv6 encodes (namespaces yore6-addr). */
   identity: "net-fs" | "ed25519" | string;
-  /** Guest-facing TCP ports this plugin claims under the cb6 prefix. */
+  /** Guest-facing TCP ports this plugin claims under the yore6 prefix. */
   listen: { port: number; protocol: string }[];
   /** Optional DNS zone contributed to the gateway resolver. */
   dns?: {
-    zone: string; // e.g. "surf.internal"
+    zone: string; // e.g. "yore.internal"
     // Labels: "{display}-{32hex}" — display ignored; key selects AAAA.
   };
   /**
@@ -303,12 +303,12 @@ export interface ProxyModule {
 }
 ```
 
-Gateway boot / first cb6 packet:
+Gateway boot / first yore6 packet:
 
 ```
 for (app of APPS) if (app.proxy) register(app.proxy.listen → app.id)
 onAccept(dest, port):
-  key = cb6.decode(dest, identity)
+  key = yore6.decode(dest, identity)
   plug = table.get(port)           // conflict = last-wins or lint error
   mod  = await loadProxy(plug.id)  // manifest.proxy.module()
   await mod.handleConnection({ peerKey: key, port, … })
@@ -341,7 +341,7 @@ export const manifest = {
     listen: [
       { port: 80, protocol: "http" },
     ],
-    dns: { zone: "surf.internal" },
+    dns: { zone: "yore.internal" },
     module: () => import("../../net-web/proxy.ts"),
   },
 };
@@ -380,8 +380,8 @@ export function listDnsNames() {
 Example guest URLs:
 
 ```text
-http://alice-a1b2c3d4e5f6789012345678abcdef01.surf.internal/blog
-http://a1b2c3d4e5f6789012345678abcdef01.pk.surf.internal/blog
+http://alice-a1b2c3d4e5f6789012345678abcdef01.yore.internal/blog
+http://a1b2c3d4e5f6789012345678abcdef01.pk.yore.internal/blog
 http://[fdcb:9:…]/blog
 ```
 
@@ -415,7 +415,7 @@ export const manifest = {
   proxy: {
     identity: "net-fs",
     listen: [{ port: 564, protocol: "9p" }],
-    // no dns zone — reuse pubkey / surf.internal AAAA, or add files.internal
+    // no dns zone — reuse pubkey / yore.internal AAAA, or add files.internal
     module: () => import("../../net-fs/proxy.ts"),
   },
 };
@@ -436,7 +436,7 @@ proxy: {
 },
 ```
 
-`cb6-addr` must namespace `identity` so a net-fs key and an Ed25519 key
+`yore6-addr` must namespace `identity` so a net-fs key and an Ed25519 key
 never collide in the same v6 (prefix nibble or separate /48s).
 
 ### Why Server, not Surf?
@@ -511,26 +511,26 @@ style); the host still only accepts ports some local manifest claims.
 - **LAN trust:** any guest on the vnet can initiate fetches to any reachable
   Surf peer *as the host* (the gateway’s Trystero identity). Document that;
   later: per-guest capability tokens or “guest may only browse” mode.
-- **Key confusion:** net-fs pubkey ≠ Buzz Ed25519. cb6 addresses must namespace
+- **Key confusion:** net-fs pubkey ≠ Buzz Ed25519. yore6 addresses must namespace
   the identity family (bits in the prefix or a version nibble).
 - **Collision / spoof:** always check live peer key against v6 hash before
   splicing.
-- **SSRFishness:** gateway must not forward cb6 destinations to clearnet Wisp;
-  cb6 prefix is **sinkhole + proxy**, never wan0.
+- **SSRFishness:** gateway must not forward yore6 destinations to clearnet Wisp;
+  yore6 prefix is **sinkhole + proxy**, never wan0.
 - **Content trust:** HTTP from peers is untrusted HTML (same as Surf iframe
   today). Guest browsers get the same XSS surface; no extra privilege.
 
 ## Milestones
 
 Authoritative task list + checkboxes:
-[cb6 Guest Proxy — Implementation Plan](../plans/2026-07-24-cb6-proxy-plugins.md).
+[yore6 Guest Proxy — Implementation Plan](../plans/2026-07-24-yore6-proxy-plugins.md).
 
 | Milestone | Ships when |
 |-----------|------------|
 | **M0** Docs locked | Design ↔ plan agree; decisions frozen |
-| **M1** Addressing | `cb6-addr` encode/decode/verify + golden tests |
+| **M1** Addressing | `yore6-addr` encode/decode/verify + golden tests |
 | **M2** Plugin registry | `AppManifest.proxy` + port table + lazy `loadProxy` |
-| **M3** Prefix divert | Guest TCP to cb6 dest ↔ host duplex; never wan0 |
+| **M3** Prefix divert | Guest TCP to yore6 dest ↔ host duplex; never wan0 |
 | **M4** Dispatch | Accept → decode → plugin `handleConnection` |
 | **M5** DNS zones | `name-<fullkey>.<zone>` → AAAA (key parsed; no roster) |
 | **M6** Surf HTTP | Server + `net-web/proxy` + `resolvePeer` seam |
@@ -542,12 +542,12 @@ Authoritative task list + checkboxes:
 1. H1/H2 vs H3 → **H2 + DNS** (see Decisions).
 2. Unify identities first? → **No**; namespace now; Eric’s unify is separate.
 3. Divert vs per-addr listen → **Prefix divert**; terminate via wan/slirp-style
-   TCP SM extracted for the cb6 sink (M3).
+   TCP SM extracted for the yore6 sink (M3).
 4. DNS naming → **`name-<fullkey>`**; name display-only; bare hostname does not resolve.
 5. Server vs synthetic net-web → **Server** owns the declaration.
 6. `proxy` vs `proxies[]` → **One `proxy`** object per app through M7.
 7. Decouple lobby now? → **No for M1–M7.** Add `resolvePeer(pubkey)` seam;
-   keep lobby behind it; **rendezvous later** (separate / M8+) without redoing cb6.
+   keep lobby behind it; **rendezvous later** (separate / M8+) without redoing yore6.
 
 ## References
 

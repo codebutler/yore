@@ -31,7 +31,7 @@ function desktopOf(iconEl: HTMLElement) {
 function selectedIcons(iconEl: HTMLElement): DesktopIconEl[] {
   const desktop = desktopOf(iconEl);
   if (!desktop) return [];
-  return [...desktop.querySelectorAll("cb-desktop-icon.is-selected")] as DesktopIconEl[];
+  return [...desktop.querySelectorAll("yore-desktop-icon.is-selected")] as DesktopIconEl[];
 }
 
 // Wire a desktop icon as a drag SOURCE.
@@ -127,7 +127,7 @@ export function wireDesktopIconDrag(
       const r = item.measure();
       // Anchor against the working area (not the raw viewport) so the
       // top-right model stays correct when the taskbar is docked on the
-      // top or right edge and cb-desktop is inset away from those edges.
+      // top or right edge and yore-desktop is inset away from those edges.
       const area = workingArea();
       const newRight = Math.max(0, snap(area.right - clientX + grabOffsetX - r.width));
       const newTop = Math.max(0, snap(clientY - grabOffsetY - area.top));

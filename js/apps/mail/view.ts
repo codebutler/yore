@@ -206,7 +206,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     .grow()
     .minH(0)
     .relative()
-    .cls("cb-selectable")
+    .cls("yore-selectable")
     .children([previewEmpty, previewContent]);
 
   // ── layout: folders | (list / preview) ──────────────────────────────────────

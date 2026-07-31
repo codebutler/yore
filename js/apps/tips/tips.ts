@@ -15,7 +15,7 @@ export function tipIndexForDate(date: Date, count: number): number {
 
 export const TIPS = [
   "Using Chrome 152+? Turn on “HTML in canvas” (or CanvasDrawElement) to unlock permanent desktop/window canvas hosts — richer genie, cube, and taskbar previews without the reparent blink.",
-  "There's a real Linux kernel running inside this computer — open the Linux app and your whole filesystem is waiting at /mnt/pc, shared over 9P.",
+  "There's a real Linux kernel running inside this computer — open the Linux app and your whole filesystem is waiting at /mnt/yore, shared over 9P.",
   "The Terminal isn't a toy: it's a genuine shell running WebAssembly coreutils directly over your real files.",
   "Mail, Chirp, Wire and the messengers are pure peer-to-peer — messages and files hop straight between machines, with no server in the middle.",
   "Open a document in Text or Paint, share its link, and a friend can edit it live alongside you in real time.",

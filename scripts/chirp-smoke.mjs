@@ -12,7 +12,7 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 await page.addInitScript(() => {
-  localStorage["cb.boot.mobileWarningDismissed"] = "1";
+  localStorage["yore.boot.mobileWarningDismissed"] = "1";
 });
 await page.goto(url, { waitUntil: "networkidle" });
 await page.waitForTimeout(2000);
@@ -22,13 +22,13 @@ await page.evaluate(async () => {
   await reg.openApp("chirp");
   await new Promise((r) => setTimeout(r, 1200));
 });
-await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 15000 });
+await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 15000 });
 
 function chirpBodyText() {
   return page.evaluate(() => {
     const reg = window;
     void reg;
-    const w = document.querySelector('.tk-window[app="chirp"]');
+    const w = document.querySelector('.yore-window[app="chirp"]');
     return (w && w.$root && w.$root.textContent) || "";
   });
 }

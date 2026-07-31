@@ -563,7 +563,7 @@ async function boot(msg) {
       mod.bwAudioHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwAudioDebug) mod.bwAudioDebug = true;
     }
-    // Phase 2 SyncVfs SABs — ready for a guest pcvfs / Wine drive map.
+    // Phase 2 SyncVfs SABs — ready for a guest yorevfs / Wine drive map.
     if (msg.hostSab) {
       mod.bwHostSab = msg.hostSab;
       mod.bwHostOnGo = () => self.postMessage({ type: "go", drive: "z" });

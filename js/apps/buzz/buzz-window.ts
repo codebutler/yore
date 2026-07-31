@@ -19,7 +19,7 @@
 // popup uses (proof it's a real engine primitive, not run-dialog-shaped).
 // Only one of the two is ever open at a time (`activeFloater`), matching the
 // classic single-active-popover behavior this replaces. Both stamp the
-// `cb-popup` hit-test class (see sdk/gui/surface.ts's class-vocabulary
+// `yore-popup` hit-test class (see sdk/gui/surface.ts's class-vocabulary
 // contract), so window-manager/drop-targets/etc. keep treating a click on
 // either as chrome, not "outside".
 
@@ -189,7 +189,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
       },
       placement: "top-start",
-      className: "cb-buzz-mention-popover",
+      className: "yore-buzz-mention-popover",
       maxHeight: 200,
       renderRow: buildMentionRow,
       onActivate: (_c, i) => pickCandidate(i),
@@ -333,7 +333,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       anchor: bounds,
       content,
       placement: "top-start",
-      className: "cb-buzz-smiley-popover",
+      className: "yore-buzz-smiley-popover",
       onDismiss: () => {
         if (activeFloater?.kind === "smiley") activeFloater = null;
       },

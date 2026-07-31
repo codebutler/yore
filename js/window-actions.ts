@@ -674,8 +674,8 @@ export function minimizeWindow(winOrChild: unknown) {
     focusPrevious();
   };
 
-  // Genie when permanent hosts are up; FLIP otherwise.
-  if (hostsEnabled()) {
+  // Genie when permanent hosts are up + the effect is enabled; FLIP otherwise.
+  if (hostsEnabled() && fxEnabled("genie")) {
     win.dataset.animating = "1";
     genieMinimize(win, targetRect, animMembers, finishMinimize)
       // A GL failure mid-warp must still minimize the window: without the
@@ -765,7 +765,7 @@ export function restoreWindow(winOrId: unknown) {
   // The cluster loop above already removed .minimized (window now visible), so
   // hide it SYNCHRONOUSLY here — before genieRestore's async import resolves —
   // or it flashes at full size for a frame before the warp.
-  if (hostsEnabled() && win._genieSnapshot) {
+  if (hostsEnabled() && fxEnabled("genie") && win._genieSnapshot) {
     for (const m of animMembers) m.style.visibility = "hidden";
     genieRestore(win, targetRect, animMembers, finishRestore)
       .catch((err) => {

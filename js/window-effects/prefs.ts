@@ -1,22 +1,21 @@
 // Desktop-effect toggles.
 //
-// The Compiz-era extras (wobbly drag/resize, the burn-on-close) are on by
-// default wherever the html-in-canvas hosts are live, and off everywhere else
-// — they need a window texture, which only the permanent hosts can give us.
-// A user who finds jelly windows silly can turn one off from the console:
+// The Compiz-era extras (wobbly drag/resize, burn-on-close, genie minimize,
+// desktop cube) are on by default wherever the html-in-canvas hosts are live,
+// and off everywhere else — they need a window texture, which only the
+// permanent hosts can give us. Display settings (`settings-display`) is the
+// control panel; the console knob still works too:
 //
 //     yoreFx.set("wobbly", false)   // persists across reloads
 //     yoreFx.get("burn")            // → true
-//     yoreFx.list()                 // → { wobbly: false, burn: true }
+//     yoreFx.list()                 // → { wobbly, burn, genie, cube }
 //
-// Same shape (and same reasoning) as `js/anim-speed.ts`'s console knob: a
-// knob worth having, not worth a control panel. Kept DOM-light so it imports
-// clean under `bun test`.
+// Kept DOM-light so it imports clean under `bun test`.
 
-export type FxName = "wobbly" | "burn";
+export type FxName = "wobbly" | "burn" | "genie" | "cube";
 
 const KEY_PREFIX = "yore.fx.";
-const NAMES: FxName[] = ["wobbly", "burn"];
+const NAMES: FxName[] = ["wobbly", "burn", "genie", "cube"];
 
 const overrides = new Map<FxName, boolean>();
 

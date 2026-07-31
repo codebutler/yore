@@ -48,6 +48,8 @@
     "js/apps/settings-network/store.ts",
     "js/apps/settings-speech/index.ts",
     "js/apps/settings-speech/view.ts",
+    "js/apps/settings-display/index.ts",
+    "js/apps/settings-display/view.ts",
     "js/apps/settings-p2p/index.ts",
     "js/apps/settings-p2p/view.ts",
     "js/apps/tips/index.ts",

@@ -75,6 +75,7 @@ import { Z_BANDS, type ZBand } from "./surface.ts";
 import { snapToCell } from "./drag-math.ts";
 import { createEl, type El } from "../platform/dom.ts";
 import { readFramePx, writeFrame } from "../../js/window-frame.ts";
+import { snapEnabled } from "../../js/window-snap-prefs.ts";
 
 // Desktop grid unit. Mirrors js/state.js's `CELL` (10) — a pure, effectively
 // frozen constant, so it's hardcoded here rather than dynamically imported,
@@ -206,8 +207,7 @@ interface WobblyModule {
 }
 let wobblyPromise: Promise<WobblyModule> | null = null;
 function loadWobbly(): Promise<WobblyModule> {
-  return (wobblyPromise ??=
-    import("../../js/window-effects/wobbly.ts") as Promise<WobblyModule>);
+  return (wobblyPromise ??= import("../../js/window-effects/wobbly.ts") as Promise<WobblyModule>);
 }
 
 /**
@@ -1728,7 +1728,8 @@ export class WindowSurface extends Box {
     this.draggable({
       handle,
       ignore,
-      snap: CELL,
+      // Live pref (Display → Snap windows to grid). Default ON.
+      snap: () => (snapEnabled() ? CELL : 0),
       cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
       onStart: (info) => {
         wobble = wobbleGesture(this.el, { x: info.x, y: info.y });
@@ -1791,11 +1792,15 @@ export class WindowSurface extends Box {
         // Snap fully onto the grid on release (yore-window resets its
         // transform-overlay to 0 here; we instead resolve the position
         // itself to the pure snapped value — see the class doc comment).
+        // When snap-to-grid is off, leave the free-dragged position alone.
         const cur = readFramePx(this.el);
-        const snappedL = snapToCell(cur.left, CELL);
-        const snappedT = snapToCell(cur.top, CELL);
-        this.left(snappedL);
-        this.top(snappedT);
+        const doSnap = snapEnabled();
+        const snappedL = doSnap ? snapToCell(cur.left, CELL) : cur.left;
+        const snappedT = doSnap ? snapToCell(cur.top, CELL) : cur.top;
+        if (doSnap) {
+          this.left(snappedL);
+          this.top(snappedT);
+        }
         setTimeout(() => this.el.classList.remove("settling"), SETTLE_MS);
         this.el.classList.remove("snapped");
         delete this.el.dataset.snapRegion;
@@ -1812,8 +1817,10 @@ export class WindowSurface extends Box {
           const snapDy = snappedT - cur.top;
           for (const s of starts) {
             if (s.el === this.el) continue;
-            const p = readFramePx(s.el);
-            writeFrame(s.el, { left: p.left + snapDx, top: p.top + snapDy });
+            if (doSnap && (snapDx || snapDy)) {
+              const p = readFramePx(s.el);
+              writeFrame(s.el, { left: p.left + snapDx, top: p.top + snapDy });
+            }
             s.el.style.transition = "";
             s.el.classList.remove("dragging");
             s.el.classList.add("settling");
@@ -1868,7 +1875,7 @@ export class WindowSurface extends Box {
 
     handleWidget.draggable({
       axis: yOnly ? "y" : "both",
-      snap: CELL,
+      snap: () => (snapEnabled() ? CELL : 0),
       onStart: () => {
         wobble = wobbleGesture(this.el, null);
         startW = this.node.offsetWidth();

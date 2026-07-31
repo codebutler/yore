@@ -1,0 +1,26 @@
+// Display settings (control panel) — lifecycle-only; the UI lives in
+// ./view.ts (DOM-free, gate-checked). Singleton, fixed-size. onShow re-reads
+// fx + snap prefs so reopening reflects console / other-tab changes.
+
+import { toolkitApp } from "../../gui-app.ts";
+import { buildDisplayView, type DisplayView } from "./view.ts";
+
+export function create() {
+  const app = toolkitApp<DisplayView>(
+    {
+      app: "settings-display",
+      title: "Display",
+      label: "Display",
+      singleton: true,
+      minimized: true,
+      // No width/height: noResize windows shrink-to-fit their content.
+      noResize: true,
+      noMaximize: true,
+    },
+    (chrome) => buildDisplayView(chrome),
+    {
+      onShow: (view) => view.refresh(),
+    },
+  );
+  return app;
+}

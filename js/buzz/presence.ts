@@ -13,16 +13,29 @@ import { activityProp } from "../activity.ts";
 import { emit as busEmit } from "../bus.ts";
 
 export const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";
+/** Fired when a Trystero lobby peer's data channel opens — payload `{ peerId }`. */
+export const TOPIC_PEER_JOINED = "yore.buzz.presence.peer-joined";
+
+/** Synthetic peerId prefix for IRC/OSCAR guest identities hosted locally. */
+export const PROXY_PEER_PREFIX = "yore-proxy:";
+
+export function proxyPeerIdFor(pubkey: string): string {
+  return PROXY_PEER_PREFIX + pubkey;
+}
+
+export function isProxyPeerId(peerId: string): boolean {
+  return typeof peerId === "string" && peerId.startsWith(PROXY_PEER_PREFIX);
+}
 
 // A roster record is exactly the unsigned presence payload another peer
-// last broadcast (see protocol.ts's PresencePayload), keyed by peerId.
+// last broadcast (see protocol.ts's PresencePayload), keyed by pubkey so
+// multiple identities can share one Trystero peer (host + proxy guests).
 export interface RosterEntry extends PresencePayload {
   peerId: string;
 }
 
-// peerId → { pubkey, ecdhPubkey, screenName, status, awayMsg, profile, rooms,
-//             nowPlaying, playingGame, ts }
-const roster = new Map<string, PresencePayload>();
+// pubkey → roster entry (includes the Trystero / synthetic peerId)
+const roster = new Map<string, RosterEntry>();
 // Cap-length for activity strings on receive so a hostile/buggy peer can't
 // blow up the buddy-row layout with a runaway label.
 const ACTIVITY_MAX = 80;
@@ -76,16 +89,105 @@ function notify(): void {
   busEmit(TOPIC_PRESENCE_CHANGED);
 }
 
+function putRoster(
+  peerId: string,
+  inner: PresencePayload,
+): { isFirst: boolean; applied: boolean; offline: boolean } {
+  const prev = roster.get(inner.pubkey);
+  if (prev && prev.ts && inner.ts < prev.ts) {
+    dbg("presence: dropping stale ts from", shortPub(inner.pubkey));
+    return { isFirst: false, applied: false, offline: false };
+  }
+  const isFirst = !prev;
+  if (inner.status === "offline") {
+    roster.delete(inner.pubkey);
+    pubkeyIndex.delete(inner.pubkey);
+    return { isFirst: false, applied: true, offline: true };
+  }
+  const entry: RosterEntry = {
+    peerId,
+    pubkey: inner.pubkey,
+    ecdhPubkey: inner.ecdhPubkey,
+    screenName: inner.screenName,
+    status: inner.status,
+    awayMsg: inner.awayMsg,
+    profile: inner.profile,
+    rooms: inner.rooms || [],
+    nowPlaying: trimActivity(inner.nowPlaying),
+    playingGame: trimActivity(inner.playingGame),
+    ts: inner.ts,
+  };
+  roster.set(inner.pubkey, entry);
+  pubkeyIndex.set(inner.pubkey, peerId);
+  return { isFirst, applied: true, offline: false };
+}
+
 export function getRoster(): RosterEntry[] {
-  return [...roster.entries()].map(([peerId, rec]) => ({ peerId, ...rec }));
+  return [...roster.values()].map((rec) => ({ ...rec }));
 }
 
 export function findPeerByPubkey(pubkey: string): string | null {
   return pubkeyIndex.get(pubkey) || null;
 }
 
+/** Presence for a pubkey, or null. */
+export function getByPubkey(pubkey: string | null | undefined): RosterEntry | null {
+  if (!pubkey) return null;
+  return roster.get(pubkey) || null;
+}
+
+/**
+ * First roster entry for a Trystero peerId (legacy). Prefer getByPubkey /
+ * recordsForPeer when multiple identities may share a peer.
+ */
 export function getRecord(peerId: string | null): PresencePayload | null {
-  return (peerId && roster.get(peerId)) || null;
+  if (!peerId) return null;
+  for (const rec of roster.values()) {
+    if (rec.peerId === peerId) return rec;
+  }
+  return null;
+}
+
+/** Every identity currently announced from a given peerId. */
+export function recordsForPeer(peerId: string | null): RosterEntry[] {
+  if (!peerId) return [];
+  return [...roster.values()].filter((r) => r.peerId === peerId);
+}
+
+/**
+ * Inject / update a locally-hosted proxy guest on the roster (no sig check —
+ * the chat bridge already holds the key). Does not touch the mesh.
+ */
+export function adoptLocalPresence(payload: PresencePayload): void {
+  const peerId = proxyPeerIdFor(payload.pubkey);
+  const { isFirst, applied, offline } = putRoster(peerId, payload);
+  if (!applied) return;
+  if (offline) {
+    log(
+      "presence: local guest signed off",
+      shortPub(payload.pubkey),
+      'name="' + payload.screenName + '"',
+    );
+    maybePlayDoor(doorSlam);
+  } else if (isFirst) {
+    log(
+      "presence: local guest",
+      shortPub(payload.pubkey),
+      'name="' + payload.screenName + '"',
+      "status=" + payload.status,
+    );
+    maybePlayDoor(doorOpen);
+  }
+  notify();
+}
+
+/** Drop a locally-hosted proxy guest from the roster. */
+export function removeLocalPresence(pubkey: string): void {
+  const prev = roster.get(pubkey);
+  if (!prev || !isProxyPeerId(prev.peerId)) return;
+  roster.delete(pubkey);
+  pubkeyIndex.delete(pubkey);
+  notify();
 }
 
 export function getStatus(): string {
@@ -211,32 +313,13 @@ async function handleIncomingPresence(payload: unknown, peerId: string): Promise
     );
     return;
   }
-  // Same user from a second tab: latest presence wins.
-  const prev = roster.get(peerId);
-  if (prev && prev.ts && inner.ts < prev.ts) {
-    dbg("presence: dropping stale ts from", shortPub(inner.pubkey));
-    return;
-  }
-  const isFirstSighting = !prev;
-  roster.set(peerId, {
-    pubkey: inner.pubkey,
-    ecdhPubkey: inner.ecdhPubkey,
-    screenName: inner.screenName,
-    status: inner.status,
-    awayMsg: inner.awayMsg,
-    profile: inner.profile,
-    rooms: inner.rooms || [],
-    nowPlaying: trimActivity(inner.nowPlaying),
-    playingGame: trimActivity(inner.playingGame),
-    ts: inner.ts,
-  });
-  pubkeyIndex.set(inner.pubkey, peerId);
-  if (inner.status === "offline") {
-    roster.delete(peerId);
-    pubkeyIndex.delete(inner.pubkey);
+  // Same pubkey from a second tab / re-announce: latest ts wins (putRoster).
+  const { isFirst, applied, offline } = putRoster(peerId, inner);
+  if (!applied) return;
+  if (offline) {
     log("presence: peer signed off", shortPub(inner.pubkey), 'name="' + inner.screenName + '"');
     maybePlayDoor(doorSlam);
-  } else if (isFirstSighting) {
+  } else if (isFirst) {
     log(
       "presence: new peer",
       shortPub(inner.pubkey),
@@ -262,6 +345,8 @@ function handlePeerJoin(peerId: string): void {
   // data channel isn't fully settled at onPeerJoin time and the first
   // packet drops.
   broadcastPresence(peerId).catch((e) => warn("targeted presence threw", e));
+  // Proxy guest identities rebroadcast via chat-bridge on this topic.
+  busEmit(TOPIC_PEER_JOINED, { peerId });
 
   // Retry safety net: a few broadcasts at increasing delays. Receiver
   // dedupes by ts so dupes are harmless. Single-fire guard so a burst
@@ -287,16 +372,18 @@ function handlePeerJoin(peerId: string): void {
 }
 
 function handlePeerLeave(peerId: string): void {
-  const rec = roster.get(peerId);
-  if (rec) {
-    log("lobby peer left: peerId=" + peerId, "pubkey=" + shortPub(rec.pubkey));
-    pubkeyIndex.delete(rec.pubkey);
-    roster.delete(peerId);
-    notify();
-    maybePlayDoor(doorSlam);
-  } else {
+  const gone = recordsForPeer(peerId);
+  if (gone.length === 0) {
     dbg("lobby peer left (unknown):", peerId);
+    return;
   }
+  for (const rec of gone) {
+    log("lobby peer left: peerId=" + peerId, "pubkey=" + shortPub(rec.pubkey));
+    roster.delete(rec.pubkey);
+    pubkeyIndex.delete(rec.pubkey);
+  }
+  notify();
+  maybePlayDoor(doorSlam);
 }
 
 let running = false;
@@ -395,4 +482,35 @@ export function stop(): void {
 export async function announceGoodbye(): Promise<void> {
   myStatus = "offline";
   await broadcastPresence();
+}
+
+/** Test helper — clear roster / timers without requiring start(). */
+export function resetPresenceForTests(): void {
+  running = false;
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  if (idleTimer) clearInterval(idleTimer);
+  if (pendingRebroadcast) {
+    for (const t of pendingRebroadcast) clearTimeout(t);
+    pendingRebroadcast = null;
+  }
+  if (pendingActivityRebroadcast) {
+    clearTimeout(pendingActivityRebroadcast);
+    pendingActivityRebroadcast = null;
+  }
+  if (unsubActivity) {
+    unsubActivity();
+    unsubActivity = null;
+  }
+  heartbeatTimer = null;
+  idleTimer = null;
+  suppressDoorUntil = 0;
+  lastDoorTs = 0;
+  roster.clear();
+  pubkeyIndex.clear();
+  myStatus = "available";
+  myAwayMsg = "";
+  myRooms = [];
+  myNowPlaying = "";
+  myPlayingGame = "";
+  autoAwayPriorStatus = null;
 }

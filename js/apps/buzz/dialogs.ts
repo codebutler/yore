@@ -24,7 +24,7 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { current as currentIdentity, setScreenName, setProfile, setPref } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
-import { broadcastPresence, findPeerByPubkey, getRecord, setStatus } from "../../buzz/presence.ts";
+import { broadcastPresence, getByPubkey, setStatus } from "../../buzz/presence.ts";
 import { warnLevel } from "./warnings.ts";
 import { knock } from "../../buzz/sounds.ts";
 import { slugify } from "./rooms.ts";
@@ -167,8 +167,7 @@ export function buildGetinfoView(
   const h = mountView(chrome, (cx: ViewCx) => {
     void cx;
     const pubkey = opts.pubkey;
-    const peerId = findPeerByPubkey(pubkey);
-    const rec = peerId ? getRecord(peerId) : null;
+    const rec = getByPubkey(pubkey);
     const icon = new Img().w(48).h(48);
     identiconSvg(pubkey, 48).then((svg: string) => {
       icon.src("data:image/svg+xml;utf8," + encodeURIComponent(svg));

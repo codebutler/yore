@@ -298,16 +298,32 @@ function traceSend<T>(name: string, sendFn: (payload: T, target?: PeerTarget) =>
 // traceRecv wraps Trystero's recv-handler-setter so we log the raw
 // arrival event before any business logic runs. Lets us tell apart
 // "data didn't arrive" from "data arrived but failed verification."
+//
+// Multiple subscribers are supported (Buzz windowed app + IRC/OSCAR
+// proxy both need `im` / etc.): the first call attaches to Trystero;
+// later calls just append. Last-writer-wins would drop the proxy or
+// the app depending on sign-on order.
 function traceRecv<T>(
   name: string,
   recvFn: (handler: (payload: T, peerId: string, metadata?: unknown) => void) => void,
 ) {
+  const handlers = new Set<(payload: T, peerId: string, metadata?: unknown) => void>();
+  let attached = false;
   return function tracedRecv(handler: (payload: T, peerId: string, metadata?: unknown) => void) {
+    handlers.add(handler);
+    if (attached) return;
+    attached = true;
     return recvFn((payload: T, peerId: string, metadata?: unknown) => {
       const size = payloadSize(payload);
       dbg("← recv", name, "from", peerId, "(" + size + "b)");
       noteActivity();
-      return handler(payload, peerId, metadata);
+      for (const h of handlers) {
+        try {
+          h(payload, peerId, metadata);
+        } catch (e) {
+          console.error("[Buzz] recv handler threw:", name, e);
+        }
+      }
     });
   };
 }

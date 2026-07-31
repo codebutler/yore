@@ -13,7 +13,13 @@ import { isCurated, curatedOwner } from "./curated-rooms.ts";
 import { setRoomList } from "../../buzz/presence.ts";
 import { messageDing } from "../../buzz/sounds.ts";
 import { installPresenceProtocol } from "../../network/presence.ts";
-import { emit as busEmit } from "../../bus.ts";
+import { emit as busEmit, on as busOn } from "../../bus.ts";
+import { proxyPeerIdFor } from "../../buzz/presence.ts";
+import {
+  TOPIC_PROXY_ROOM_CHAT,
+  TOPIC_PROXY_ROOM_PRESENCE,
+  listGuestIdentitiesInRoom,
+} from "../../buzz/proxy/chat-bridge.ts";
 
 type RoomMeta = {
   founderPubkey: string | null;
@@ -255,7 +261,13 @@ export function isInRoom(slug: string) {
 
 export async function joinRoom(slug: string, password: string | null = null) {
   slug = slug.startsWith("#") ? slug : slugify(slug);
-  if (rooms.has(slug)) return rooms.get(slug);
+  ensureProxyBusWired();
+  if (rooms.has(slug)) {
+    for (const g of listGuestIdentitiesInRoom(slug)) {
+      ingestProxyRoomPresence(slug, g);
+    }
+    return rooms.get(slug);
+  }
 
   const entry = await joinChatRoom(slug);
   const meta = await loadOrCreateMeta(slug);
@@ -273,6 +285,11 @@ export async function joinRoom(slug: string, password: string | null = null) {
   rooms.set(slug, state);
   await wireActions(state);
   setRoomList([...rooms.keys()]);
+
+  // IRC/OSCAR guests already in this room (joined before the Buzz window).
+  for (const g of listGuestIdentitiesInRoom(slug)) {
+    ingestProxyRoomPresence(slug, g);
+  }
 
   // Install the shared presence protocol: targeted hello on each
   // peer-join (so freshly-joined peers see us within ms), retry
@@ -417,6 +434,12 @@ async function handleChat(state: RoomState, payload: unknown, _peerId: string) {
   // Honor mute list.
   if ((state.meta.mutedPubkeys || []).includes(inner.fromPubkey)) return;
 
+  await ingestRoomChat(state, inner);
+}
+
+/** Persist + emit a room chat line (shared by wire recv and proxy ingest). */
+async function ingestRoomChat(state: RoomState, inner: RoomChatInner): Promise<void> {
+  if ((state.meta.mutedPubkeys || []).includes(inner.fromPubkey)) return;
   const sc = scopeFor(state.slug);
   await addMessage(sc, inner.ts, {
     msgId: inner.msgId,
@@ -433,6 +456,100 @@ async function handleChat(state: RoomState, payload: unknown, _peerId: string) {
     msgId: inner.msgId,
   });
   await messageDing();
+}
+
+/**
+ * Ingest a chat line from a local IRC/OSCAR guest (already signed on the
+ * mesh). No re-verify — the proxy holds the key. Idempotent on msgId via
+ * storage collision handling upstream.
+ */
+export async function ingestProxyRoomChat(
+  slug: string,
+  inner: {
+    msgId: string;
+    ts: number;
+    fromPubkey: string;
+    screenName: string;
+    body: MessageBody;
+  },
+): Promise<void> {
+  const state = rooms.get(slug);
+  if (!state) return;
+  await ingestRoomChat(state, inner);
+}
+
+/** Ingest room presence for a local proxy guest into the open room UI. */
+export function ingestProxyRoomPresence(
+  slug: string,
+  inner: { pubkey: string; screenName: string; ts: number; leaving?: boolean },
+): void {
+  const state = rooms.get(slug);
+  if (!state) return;
+  const peerId = proxyPeerIdFor(inner.pubkey);
+  const knownPubkey = [...state.members.values()].some((m) => m.pubkey === inner.pubkey);
+  if (inner.leaving) {
+    const prev = state.members.get(peerId);
+    state.members.delete(peerId);
+    const stillHere = [...state.members.values()].some((m) => m.pubkey === inner.pubkey);
+    if (prev && !stillHere) {
+      emit(state, "system", { kind: "left", pubkey: inner.pubkey, screenName: prev.screenName });
+    }
+  } else {
+    state.members.set(peerId, {
+      pubkey: inner.pubkey,
+      screenName: inner.screenName,
+      ts: inner.ts,
+    });
+    if (!knownPubkey) {
+      emit(state, "system", { kind: "joined", pubkey: inner.pubkey, screenName: inner.screenName });
+    }
+  }
+  emit(state, "members");
+}
+
+// Wire bus listeners once — proxy emits even when the Buzz window is open.
+let proxyBusWired = false;
+function ensureProxyBusWired(): void {
+  if (proxyBusWired) return;
+  proxyBusWired = true;
+  busOn(
+    TOPIC_PROXY_ROOM_CHAT,
+    (ev: {
+      slug?: string;
+      msgId?: string;
+      ts?: number;
+      fromPubkey?: string;
+      screenName?: string;
+      body?: MessageBody;
+    }) => {
+      if (!ev?.slug || !ev.fromPubkey || !ev.body || !ev.msgId) return;
+      void ingestProxyRoomChat(ev.slug, {
+        msgId: ev.msgId,
+        ts: ev.ts || Date.now(),
+        fromPubkey: ev.fromPubkey,
+        screenName: ev.screenName || "?",
+        body: ev.body,
+      });
+    },
+  );
+  busOn(
+    TOPIC_PROXY_ROOM_PRESENCE,
+    (ev: {
+      slug?: string;
+      pubkey?: string;
+      screenName?: string;
+      ts?: number;
+      leaving?: boolean;
+    }) => {
+      if (!ev?.slug || !ev.pubkey) return;
+      ingestProxyRoomPresence(ev.slug, {
+        pubkey: ev.pubkey,
+        screenName: ev.screenName || "?",
+        ts: ev.ts || Date.now(),
+        leaving: ev.leaving,
+      });
+    },
+  );
 }
 
 async function handleTopic(state: RoomState, payload: unknown) {
@@ -736,5 +853,10 @@ export function isOwnerOrOpOf(slug: string, pubkey: string) {
 export function listRooms() {
   return [...rooms.keys()];
 }
+
+// Listen for proxy guest room traffic as soon as the Buzz app module loads,
+// so chat arrives even before a particular room window is opened (messages
+// for rooms that aren't open yet are dropped — open the room first).
+ensureProxyBusWired();
 
 export { slugify };

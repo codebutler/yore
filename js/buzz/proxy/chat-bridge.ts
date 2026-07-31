@@ -1,7 +1,7 @@
 // chat-bridge.ts — minimal Buzz room join/send/recv for the guest proxy.
 // Does not touch js/apps/buzz (no storage / UI). Wire format matches rooms.ts.
+// Each proxy TCP session speaks as its own ephemeral GuestIdentity.
 
-import { current as currentIdentity } from "../../identity.ts";
 import {
   joinChatRoom,
   leaveChatRoom,
@@ -11,16 +11,34 @@ import {
   verify,
   newMsgId,
 } from "../net.ts";
-import { setRoomList, TOPIC_PRESENCE_CHANGED, getRoster } from "../presence.ts";
-import { on as busOn } from "../../bus.ts";
+import {
+  setRoomList,
+  TOPIC_PRESENCE_CHANGED,
+  TOPIC_PEER_JOINED,
+  getRoster,
+  adoptLocalPresence,
+  isProxyPeerId,
+  findPeerByPubkey,
+  getByPubkey,
+} from "../presence.ts";
+import { on as busOn, emit as busEmit } from "../../bus.ts";
 import { ensureBuzzService, releaseBuzzService, getLobbyActions, resolvePeer } from "../service.ts";
 import { SELF } from "../../network/index.ts";
+import { current as hostIdentity } from "../../identity.ts";
 import type { PeerTarget } from "../net.ts";
+import type { PresencePayload } from "../protocol.ts";
+import type { GuestIdentity } from "./guest-identity.ts";
 import { dbg, warn } from "../debug.ts";
+
+/** Bus topics consumed by js/apps/buzz/rooms.ts for local UI ingest. */
+export const TOPIC_PROXY_ROOM_CHAT = "yore.buzz.proxy.room-chat";
+export const TOPIC_PROXY_ROOM_PRESENCE = "yore.buzz.proxy.room-presence";
 
 export type ChatStyle = { action?: boolean };
 
 export interface BridgeHandlers {
+  /** Guest identity for this TCP session — set before acquireBridge. */
+  identity: GuestIdentity;
   onIm?: (fromPubkey: string, screenName: string, text: string, action?: boolean) => void;
   onChat?: (
     slug: string,
@@ -36,9 +54,76 @@ export interface BridgeHandlers {
 const roomHandlers = new Map<string, Set<BridgeHandlers>>();
 let lobbyWired = false;
 const proxySessions = new Set<BridgeHandlers>();
+let guestHeartbeat: ReturnType<typeof setInterval> | null = null;
+const GUEST_HEARTBEAT_MS = 15_000;
 
-function refreshRoomList(): void {
+function refreshHostRoomList(): void {
+  // Host presence still reflects rooms the headless service has joined
+  // (shared Trystero handles). Guest room lists live on each GuestIdentity.
   setRoomList(listJoinedRooms());
+}
+
+function guestPresencePayload(id: GuestIdentity, status = id.status): PresencePayload {
+  return {
+    pubkey: id.signingPubkey,
+    ecdhPubkey: id.ecdhPubkey,
+    screenName: id.screenName,
+    status,
+    awayMsg: status === "away" ? id.awayMsg : "",
+    profile: "",
+    rooms: [...id.rooms],
+    nowPlaying: "",
+    playingGame: "",
+    ts: Date.now(),
+  };
+}
+
+async function announceGuest(
+  id: GuestIdentity,
+  status = id.status,
+  targetPeerId?: string,
+): Promise<void> {
+  const actions = getLobbyActions();
+  if (!actions) return;
+  const payload = guestPresencePayload(id, status);
+  adoptLocalPresence(payload);
+  const sig = await sign(payload, id.signingPrivateKey);
+  try {
+    await actions.sendPresence({ ...payload, sig }, targetPeerId);
+  } catch (e) {
+    warn("bridge: guest presence failed", String(e));
+  }
+}
+
+async function goodbyeGuest(id: GuestIdentity): Promise<void> {
+  const actions = getLobbyActions();
+  // Offline payload drops the local roster row (and plays the door slam).
+  const payload = guestPresencePayload(id, "offline");
+  adoptLocalPresence(payload);
+  if (!actions) return;
+  const sig = await sign(payload, id.signingPrivateKey);
+  try {
+    await actions.sendPresence({ ...payload, sig });
+  } catch {
+    /* */
+  }
+}
+
+function ensureGuestHeartbeat(): void {
+  if (guestHeartbeat) return;
+  guestHeartbeat = setInterval(() => {
+    for (const h of proxySessions) {
+      void announceGuest(h.identity);
+    }
+  }, GUEST_HEARTBEAT_MS);
+}
+
+function stopGuestHeartbeatIfIdle(): void {
+  if (proxySessions.size > 0) return;
+  if (guestHeartbeat) {
+    clearInterval(guestHeartbeat);
+    guestHeartbeat = null;
+  }
 }
 
 async function wireLobbyOnce(): Promise<void> {
@@ -54,66 +139,152 @@ async function wireLobbyOnce(): Promise<void> {
       msgId?: string;
       body?: { text?: string; action?: boolean };
       ts?: number;
+      toPubkey?: string;
     };
     if (!sig || !rest.body) return;
     const roster = getRoster();
-    const rec =
-      peerId === (SELF as unknown as string) ? null : roster.find((r) => r.peerId === peerId);
-    // SELF loopback uses symbol; presence recordFor isn't here — skip verify for unknown.
-    let pubkey = rec?.pubkey;
-    let screenName = rec?.screenName || "unknown";
-    if (!pubkey) {
-      // Try verify against each roster member (rare race).
-      for (const r of roster) {
-        if (await verify(rest as object, sig, r.pubkey)) {
-          pubkey = r.pubkey;
-          screenName = r.screenName;
-          break;
-        }
+    const candidates =
+      peerId === (SELF as unknown as string) ? roster : roster.filter((r) => r.peerId === peerId);
+    let pubkey: string | undefined;
+    let screenName = "unknown";
+    for (const r of candidates.length ? candidates : roster) {
+      if (await verify(rest as object, sig, r.pubkey)) {
+        pubkey = r.pubkey;
+        screenName = r.screenName || "unknown";
+        break;
       }
-    } else if (!(await verify(rest as object, sig, pubkey))) {
+    }
+    if (!pubkey) {
       warn("bridge: im sig failed");
       return;
     }
-    if (!pubkey) return;
     const text = rest.body.text || "";
     const action = !!rest.body.action;
-    for (const h of proxySessions) h.onIm?.(pubkey, screenName, text, action);
+    const to = rest.toPubkey;
+    for (const h of proxySessions) {
+      if (to && to !== h.identity.signingPubkey) continue;
+      h.onIm?.(pubkey, screenName, text, action);
+    }
   });
 
   busOn(TOPIC_PRESENCE_CHANGED, () => {
     for (const h of proxySessions) h.onRoster?.();
   });
+
+  busOn(TOPIC_PEER_JOINED, (ev: unknown) => {
+    const peerId = (ev as { peerId?: string } | null)?.peerId;
+    if (!peerId || isProxyPeerId(peerId)) return;
+    for (const h of proxySessions) {
+      void announceGuest(h.identity, h.identity.status, peerId);
+    }
+  });
 }
 
 export async function acquireBridge(handlers: BridgeHandlers): Promise<() => void> {
+  if (!handlers.identity) throw new Error("acquireBridge: missing guest identity");
   await ensureBuzzService("proxy");
   await wireLobbyOnce();
   proxySessions.add(handlers);
+  ensureGuestHeartbeat();
+  await announceGuest(handlers.identity);
   return () => {
+    // Capture before callers null out session state / identity getters.
+    const id = handlers.identity;
     proxySessions.delete(handlers);
     for (const set of roomHandlers.values()) set.delete(handlers);
+    void goodbyeGuest(id);
+    stopGuestHeartbeatIfIdle();
     void releaseBuzzService("proxy");
   };
 }
 
+/** Deliver an IM from the host Buzz app to a local proxy guest (no mesh). */
+export function deliverLocalImToGuest(
+  toPubkey: string,
+  fromPubkey: string,
+  screenName: string,
+  text: string,
+  action = false,
+): boolean {
+  let hit = false;
+  for (const h of proxySessions) {
+    if (h.identity.signingPubkey !== toPubkey) continue;
+    h.onIm?.(fromPubkey, screenName, text, action);
+    hit = true;
+  }
+  return hit;
+}
+
+export function isLocalProxyGuest(pubkey: string): boolean {
+  return isProxyPeerId(findPeerByPubkey(pubkey) || "");
+}
+
 export async function sendImToPubkey(
+  identity: GuestIdentity,
   pubkey: string,
   text: string,
   style: ChatStyle = {},
 ): Promise<boolean> {
-  const id = currentIdentity();
   const actions = getLobbyActions();
-  if (!id || !actions) return false;
+  if (!actions) return false;
+
+  // Local host identity — deliver via SELF loopback so the Buzz app recv path runs.
+  const host = hostIdentity();
+  if (host && pubkey === host.signingPubkey) {
+    const body: { text: string; action?: boolean } = { text };
+    if (style.action) body.action = true;
+    const payload = {
+      msgId: newMsgId(),
+      body,
+      ts: Date.now(),
+      toPubkey: pubkey,
+    };
+    const sig = await sign(payload, identity.signingPrivateKey);
+    try {
+      await actions.sendIm({ ...payload, sig }, SELF);
+      return true;
+    } catch (e) {
+      warn("bridge: sendIm to host failed", String(e));
+      return false;
+    }
+  }
+
+  // Another local proxy guest — deliver in-process.
+  if (isLocalProxyGuest(pubkey)) {
+    deliverLocalImToGuest(
+      pubkey,
+      identity.signingPubkey,
+      identity.screenName,
+      text,
+      !!style.action,
+    );
+    return true;
+  }
+
   let peerId: PeerTarget | null = resolvePeer(pubkey);
   if (!peerId) {
-    if (pubkey === id.signingPubkey) peerId = SELF;
+    if (pubkey === identity.signingPubkey) peerId = SELF;
     else return false;
+  }
+  if (typeof peerId === "string" && isProxyPeerId(peerId)) {
+    deliverLocalImToGuest(
+      pubkey,
+      identity.signingPubkey,
+      identity.screenName,
+      text,
+      !!style.action,
+    );
+    return true;
   }
   const body: { text: string; action?: boolean } = { text };
   if (style.action) body.action = true;
-  const payload = { msgId: newMsgId(), body, ts: Date.now() };
-  const sig = await sign(payload, id.signingPrivateKey);
+  const payload = {
+    msgId: newMsgId(),
+    body,
+    ts: Date.now(),
+    toPubkey: pubkey,
+  };
+  const sig = await sign(payload, identity.signingPrivateKey);
   try {
     await actions.sendIm({ ...payload, sig }, peerId);
     return true;
@@ -123,8 +294,19 @@ export async function sendImToPubkey(
   }
 }
 
+export async function setGuestStatus(
+  identity: GuestIdentity,
+  status: string,
+  awayMsg = "",
+): Promise<void> {
+  identity.status = status;
+  identity.awayMsg = awayMsg;
+  await announceGuest(identity, status);
+}
+
 export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Promise<boolean> {
   const s = slug.replace(/^#/, "").toLowerCase();
+  const identity = handlers.identity;
   try {
     const entry = await joinChatRoom(s);
     let set = roomHandlers.get(s);
@@ -165,16 +347,23 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
           h.onChat?.(s, p.fromPubkey!, p.screenName || "?", text, action);
         }
       });
-      // Announce presence in-room.
-      const id = currentIdentity()!;
-      const pres = { pubkey: id.signingPubkey, screenName: id.screenName, ts: Date.now() };
-      const psig = await sign(pres, id.signingPrivateKey);
-      try {
-        await entry.actions.sendPresence({ ...pres, sig: psig });
-      } catch {}
     }
     set.add(handlers);
-    refreshRoomList();
+    if (!identity.rooms.includes(s)) identity.rooms.push(s);
+    // Announce this guest in-room + refresh mesh presence rooms list.
+    const pres = {
+      pubkey: identity.signingPubkey,
+      screenName: identity.screenName,
+      ts: Date.now(),
+    };
+    const psig = await sign(pres, identity.signingPrivateKey);
+    try {
+      await entry.actions.sendPresence({ ...pres, sig: psig });
+    } catch {}
+    // Local Buzz UI (same Trystero peer — no self-echo) sees the join via bus.
+    busEmit(TOPIC_PROXY_ROOM_PRESENCE, { slug: s, ...pres });
+    await announceGuest(identity);
+    refreshHostRoomList();
     return true;
   } catch (e) {
     warn("bridge: joinRoom failed", s, String(e));
@@ -182,40 +371,83 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
   }
 }
 
-export async function leaveBridgeRoom(slug: string, handlers: BridgeHandlers): Promise<void> {
+/**
+ * Leave a Buzz room for one proxy session.
+ * @param opts.silent — skip lobby presence refresh (used on full TCP disconnect,
+ *   where goodbyeGuest owns the offline announce; otherwise leaveBridgeRoom's
+ *   announceGuest races and puts the guest back Online).
+ */
+export async function leaveBridgeRoom(
+  slug: string,
+  handlers: BridgeHandlers,
+  opts: { silent?: boolean } = {},
+): Promise<void> {
   const s = slug.replace(/^#/, "").toLowerCase();
+  const id = handlers.identity;
+  id.rooms = id.rooms.filter((r) => r !== s);
+  busEmit(TOPIC_PROXY_ROOM_PRESENCE, {
+    slug: s,
+    pubkey: id.signingPubkey,
+    screenName: id.screenName,
+    ts: Date.now(),
+    leaving: true,
+  });
+  // In-room goodbye while we still hold a join ref.
+  const entry = getJoinedRoom(s);
+  if (entry) {
+    const pres = {
+      pubkey: id.signingPubkey,
+      screenName: id.screenName,
+      ts: Date.now(),
+      leaving: true as const,
+    };
+    try {
+      const psig = await sign(pres, id.signingPrivateKey);
+      await entry.actions.sendPresence({ ...pres, sig: psig });
+    } catch {
+      /* */
+    }
+  }
   const set = roomHandlers.get(s);
   if (set) {
     set.delete(handlers);
     if (set.size === 0) {
       roomHandlers.delete(s);
+      // Refcounted — safe if the Buzz app still holds the room.
       leaveChatRoom(s);
-      refreshRoomList();
+      refreshHostRoomList();
     }
+  }
+  // Only refresh lobby presence if this session is still live. On TCP close
+  // release()/goodbyeGuest runs instead — announcing here would revive the row.
+  if (!opts.silent && proxySessions.has(handlers)) {
+    await announceGuest(id);
   }
 }
 
 export async function sendBridgeChat(
+  identity: GuestIdentity,
   slug: string,
   text: string,
   style: ChatStyle = {},
 ): Promise<boolean> {
   const s = slug.replace(/^#/, "").toLowerCase();
   const entry = getJoinedRoom(s);
-  const id = currentIdentity();
-  if (!entry || !id) return false;
+  if (!entry) return false;
   const body: { text: string; action?: boolean } = { text };
   if (style.action) body.action = true;
   const inner = {
     msgId: newMsgId(),
     ts: Date.now(),
-    fromPubkey: id.signingPubkey,
-    screenName: id.screenName || "me",
+    fromPubkey: identity.signingPubkey,
+    screenName: identity.screenName || "guest",
     body,
   };
-  const sig = await sign(inner, id.signingPrivateKey);
+  const sig = await sign(inner, identity.signingPrivateKey);
   try {
     await entry.actions.sendChat({ ...inner, sig });
+    // Local Buzz room UI — wire has no self-echo for our shared peer.
+    busEmit(TOPIC_PROXY_ROOM_CHAT, { slug: s, ...inner });
     return true;
   } catch (e) {
     warn("bridge: sendChat failed", String(e));
@@ -227,4 +459,21 @@ export function listBridgeRooms(): string[] {
   return listJoinedRooms();
 }
 
-export { dbg };
+/** Guests currently in a room — used when the Buzz UI opens a room late. */
+export function listGuestIdentitiesInRoom(
+  slug: string,
+): { pubkey: string; screenName: string; ts: number }[] {
+  const s = slug.replace(/^#/, "").toLowerCase();
+  const out: { pubkey: string; screenName: string; ts: number }[] = [];
+  for (const h of proxySessions) {
+    if (!h.identity.rooms.includes(s)) continue;
+    out.push({
+      pubkey: h.identity.signingPubkey,
+      screenName: h.identity.screenName,
+      ts: Date.now(),
+    });
+  }
+  return out;
+}
+
+export { dbg, getByPubkey };

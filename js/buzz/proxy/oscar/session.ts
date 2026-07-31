@@ -4,15 +4,17 @@
 
 import { connSurface } from "../../../vnet/services.ts";
 import type { TcpConn } from "../../../vnet/services.ts";
-import { current as currentIdentity } from "../../../identity.ts";
-import { getRoster, setStatus } from "../../presence.ts";
+import { current as hostIdentity } from "../../../identity.ts";
+import { getRoster } from "../../presence.ts";
 import {
   acquireBridge,
   sendImToPubkey,
   joinBridgeRoom,
   leaveBridgeRoom,
   sendBridgeChat,
+  setGuestStatus,
 } from "../chat-bridge.ts";
+import type { GuestIdentity } from "../guest-identity.ts";
 import { buildNickMap, sanitizeNick, type NickEntry } from "../nicks.ts";
 import {
   encodeFlap,
@@ -88,6 +90,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
   let seq = 0;
   let authed = false;
   let screenName = "";
+  let identity: GuestIdentity | null = null;
   let nickMap = new Map<string, NickEntry>();
   let release: (() => void) | null = null;
   const joinedChats = new Map<string, number>(); // slug → room id
@@ -109,10 +112,26 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
   };
 
   const refreshNicks = () => {
-    nickMap = buildNickMap(getRoster(), currentIdentity()?.signingPubkey);
+    const me = identity?.signingPubkey;
+    nickMap = buildNickMap(getRoster(), me);
+    const host = hostIdentity();
+    if (host?.signingPubkey && host.signingPubkey !== me) {
+      const hostNick = aimNick(host.screenName || "host");
+      if (![...nickMap.values()].some((e) => e.pubkey === host.signingPubkey)) {
+        nickMap.set(hostNick.toLowerCase(), {
+          nick: hostNick,
+          pubkey: host.signingPubkey,
+          screenName: host.screenName || hostNick,
+        });
+      }
+    }
   };
 
   const handlers = {
+    get identity(): GuestIdentity {
+      if (!identity) throw new Error("oscar: identity not ready");
+      return identity;
+    },
     onIm(fromPubkey: string, fromScreen: string, text: string) {
       if (!authed) return;
       refreshNicks();
@@ -138,8 +157,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
     onChat(slug: string, fromPubkey: string, fromScreen: string, text: string) {
       const roomId = joinedChats.get(slug);
       if (roomId == null) return;
-      const me = currentIdentity()?.signingPubkey;
-      if (fromPubkey === me) return;
+      if (identity && fromPubkey === identity.signingPubkey) return;
       const from = aimNick(fromScreen);
       const nameBytes = enc.encode(from);
       const msgBytes = enc.encode(`<HTML><BODY>${escapeHtml(text)}</BODY></HTML>`);
@@ -187,24 +205,25 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
   }
 
   function sendAuthSuccess(name: string): void {
-    const cookie = mintCookie(name);
+    const { cookie, identity: guest } = mintCookie(name);
     const bos = `${BOS_HOST}:${BOS_PORT}`;
     // SNAC 17,03 login reply — success TLVs
     const payload = encodeTlvs([
-      { type: 0x0001, value: enc.encode(name) },
+      { type: 0x0001, value: enc.encode(guest.screenName) },
       { type: 0x0005, value: enc.encode(bos) },
       { type: 0x0006, value: cookie },
       { type: 0x0011, value: u32be((Date.now() / 1000) | 0) },
     ]);
     sendSnac(FG_BUCP, 0x0003, payload);
-    dbg("auth ok → BOS", bos, "as", name);
+    dbg("auth ok → BOS", bos, "as", guest.screenName, "pubkey", guest.signingPubkey.slice(0, 12));
     // Close auth connection; client reconnects with cookie.
     sendFlap(FLAP_CH_CLOSE, new Uint8Array(0));
     surface.close();
   }
 
-  async function enterBos(name: string): Promise<void> {
+  async function enterBos(name: string, guest: GuestIdentity): Promise<void> {
     screenName = name;
+    identity = guest;
     try {
       release = await acquireBridge(handlers);
     } catch (e) {
@@ -318,10 +337,10 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
       // Set info / away — TLV 0x0004 away message
       const tlvs = decodeTlvs(payload);
       const away = findTlv(tlvs, 0x0004);
-      if (away) {
+      if (away && identity) {
         const msg = tlvString(away);
-        if (msg) await setStatus("away", msg);
-        else await setStatus("available", "");
+        if (msg) await setGuestStatus(identity, "away", msg);
+        else await setGuestStatus(identity, "available", "");
       }
       return;
     }
@@ -421,7 +440,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
         dbg("IM to unknown", toName);
         return;
       }
-      await sendImToPubkey(entry.pubkey, text);
+      if (identity) await sendImToPubkey(identity, entry.pubkey, text);
       // echo ack 04,0c
       sendSnac(FG_ICBM, 0x000c, payload.subarray(0, 8 + 2 + 1 + nlen));
       void channel;
@@ -499,7 +518,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
       text = text.replace(/<[^>]+>/g, "").trim();
       let slug = "";
       for (const [s, id] of joinedChats) if (id === roomId) slug = s;
-      if (slug && text) await sendBridgeChat(slug, text);
+      if (slug && text && identity) await sendBridgeChat(identity, slug, text);
       return;
     }
   }
@@ -532,7 +551,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
         surface.close();
         return;
       }
-      await enterBos(rec.screenName);
+      await enterBos(rec.screenName, rec.identity);
       return;
     }
     const nameTlv = findTlv(tlvs, 0x0001);
@@ -566,10 +585,20 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
   surface.onData((chunk) => parser.push(chunk));
   surface.onClose(() => {
     dbg("closed", screenName);
-    for (const slug of joinedChats.keys()) void leaveBridgeRoom(slug, handlers);
+    const slugs = [...joinedChats.keys()];
     joinedChats.clear();
-    release?.();
-    release = null;
+    void (async () => {
+      for (const slug of slugs) {
+        try {
+          await leaveBridgeRoom(slug, handlers, { silent: true });
+        } catch (e) {
+          dbg("leave on close failed", slug, e);
+        }
+      }
+      release?.();
+      release = null;
+      identity = null;
+    })();
   });
 
   // Server hello

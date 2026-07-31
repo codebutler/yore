@@ -85,6 +85,13 @@ export interface ImPayload {
   msgId: string;
   body: Body;
   ts: number;
+  /**
+   * Intended recipient pubkey. Optional for backward compat — older peers
+   * omit it (IM is addressed only by Trystero peerId). New senders include
+   * it so a host running IRC/OSCAR guest identities can route the IM to the
+   * matching local session instead of fanning out to every identity.
+   */
+  toPubkey?: string;
 }
 export type ImEnvelope = Signed<ImPayload>;
 

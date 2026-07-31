@@ -1503,9 +1503,17 @@
           "blurb": "Online roster: who's connected to the lobby right now, what their announced status / screen name / pubkeys are.",
           "exports": [
             "TOPIC_PRESENCE_CHANGED",
+            "TOPIC_PEER_JOINED",
+            "PROXY_PEER_PREFIX",
+            "proxyPeerIdFor",
+            "isProxyPeerId",
             "getRoster",
             "findPeerByPubkey",
+            "getByPubkey",
             "getRecord",
+            "recordsForPeer",
+            "adoptLocalPresence",
+            "removeLocalPresence",
             "getStatus",
             "getAwayMessage",
             "setStatus",
@@ -1517,7 +1525,8 @@
             "isPresenceRunning",
             "start",
             "stop",
-            "announceGoodbye"
+            "announceGoodbye",
+            "resetPresenceForTests"
           ]
         },
         {
@@ -2687,13 +2696,25 @@
           "title": "chat-bridge",
           "blurb": "minimal Buzz room join/send/recv for the guest proxy.",
           "exports": [
+            "TOPIC_PROXY_ROOM_CHAT",
+            "TOPIC_PROXY_ROOM_PRESENCE",
             "acquireBridge",
+            "deliverLocalImToGuest",
+            "isLocalProxyGuest",
             "sendImToPubkey",
+            "setGuestStatus",
             "joinBridgeRoom",
             "leaveBridgeRoom",
             "sendBridgeChat",
-            "listBridgeRooms"
+            "listBridgeRooms",
+            "listGuestIdentitiesInRoom"
           ]
+        },
+        {
+          "path": "js/buzz/proxy/guest-identity.ts",
+          "title": "guest-identity",
+          "blurb": "ephemeral Buzz identities for IRC/OSCAR proxy sessions.",
+          "exports": ["mintGuestIdentity", "serializeGuestIdentity", "restoreGuestIdentity"]
         },
         {
           "path": "js/buzz/proxy/index.ts",

@@ -87,7 +87,7 @@ const FOLDER_VIEW_CSS = `
   position: relative;
 }
 /* Phase 2d retired the <yore-table> custom element — createTableGrid
-   renders into a `.yore-table-host` div. Keep the flex fill so list mode
+   renders into a .yore-table-host div. Keep the flex fill so list mode
    stretches to the pane height (thead sticky; empty space scrolls with
    the host, matching icon-mode's full-pane grid). */
 .yore-folder-view-list-wrap > .yore-table-host {

@@ -6,6 +6,7 @@ UNIX_LIBS = -lwin32u $(PTHREAD_LIBS)
 SOURCES = \
 	dllmain.c \
 	init.c \
+	input.c \
 	window.c \
 	surface.c \
 	pcwm_io.c \

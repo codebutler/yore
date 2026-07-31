@@ -43,7 +43,7 @@ telnet). We rebuild with `-DBOXEDWINE_PC_VNET` so `KNativeSocketObject` talks
 Outbound TCP + connected UDP (`SOCK_DGRAM` → `vnet.hostUdpConnect`):
 `bind(0.0.0.0:0)` is a no-op success (Wine/PuTTY always binds before connect);
 `listen`/`accept` return `EOPNOTSUPP`. Debug:
-`localStorage["cb.wine.bwNetDebug"]="1"`.
+`localStorage["yore.wine.bwNetDebug"]="1"`.
 
 ### Boot UX
 

@@ -827,12 +827,6 @@
       "label": "UI components",
       "modules": [
         {
-          "path": "js/components/yore-select.ts",
-          "title": "yore-select",
-          "blurb": "createSelect — factory for a <yore-select>-shaped select-dropdown control.",
-          "exports": ["createSelect"]
-        },
-        {
           "path": "js/components/seek-bar.ts",
           "title": "seek-bar",
           "blurb": "Shared seek-bar component.",
@@ -843,6 +837,12 @@
           "title": "virtual-list",
           "blurb": "Thin vanilla wrapper around @tanstack/virtual-core: renders only the visible window of a (potentially huge) flat list…",
           "exports": ["createVirtualList"]
+        },
+        {
+          "path": "js/components/yore-select.ts",
+          "title": "yore-select",
+          "blurb": "createSelect — factory for a <yore-select>-shaped select-dropdown control.",
+          "exports": ["createSelect"]
         }
       ]
     },
@@ -1029,7 +1029,7 @@
         {
           "path": "js/taskbar/elements.ts",
           "title": "elements",
-          "blurb": "Plain-element factories for the taskbar's \"elements\" — these used to be custom elements (<yore-task-button>, <yore-tray-i…",
+          "blurb": "Plain-element factories for the taskbar's \"elements\" — these used to be custom elements (<yore-task-button>, <yore-tr…",
           "exports": [
             "createTray",
             "createStartButton",
@@ -1261,15 +1261,9 @@
       ]
     },
     {
-      "id": "js/collab",
-      "label": "Collaboration",
+      "id": "js/yorelink",
+      "label": "YoreLink",
       "modules": [
-        {
-          "path": "js/yorelink/yorelink-doc.ts",
-          "title": "doc-collab",
-          "blurb": "Reusable single-session collab controller for document apps that join over Yjs + Trystero.",
-          "exports": ["createYoreLink"]
-        },
         {
           "path": "js/yorelink/invite.ts",
           "title": "invite",
@@ -1307,6 +1301,12 @@
           "title": "y-session",
           "blurb": "Generic Yjs↔Trystero session shim.",
           "exports": ["joinSession"]
+        },
+        {
+          "path": "js/yorelink/yorelink-doc.ts",
+          "title": "yorelink-doc",
+          "blurb": "Reusable single-session collab controller for document apps that join over Yjs + Trystero.",
+          "exports": ["createYoreLink"]
         }
       ]
     },
@@ -2227,30 +2227,6 @@
       "label": "Virtual network",
       "modules": [
         {
-          "path": "js/vnet/yore6-addr.ts",
-          "title": "yore6-addr",
-          "blurb": "identity-namespaced pubkey ↔ IPv6 under the yore6 sink prefix.",
-          "exports": [
-            "YORE6_PREFIX",
-            "YORE6_PREFIX_BYTES",
-            "IDENTITY_NET_FS",
-            "IDENTITY_NET_FS_CODE",
-            "IDENTITY_BUZZ",
-            "IDENTITY_BUZZ_CODE",
-            "pubkeyHexLen",
-            "pubkeyToBytes",
-            "normalizePubkeyHex",
-            "normalizeIdentityPubkey",
-            "isYore6Address",
-            "toIpv6",
-            "fromIpv6",
-            "matches",
-            "pubkeyFromDnsLabel",
-            "pubkeyFromSplitDnsRest",
-            "splitPubkeyDnsLabels"
-          ]
-        },
-        {
           "path": "js/vnet/config.ts",
           "title": "config",
           "blurb": "pure config + validation for the virtual network (js/vnet).",
@@ -2313,6 +2289,30 @@
           "title": "tap-pool",
           "blurb": "",
           "exports": ["makeSlot"]
+        },
+        {
+          "path": "js/vnet/yore6-addr.ts",
+          "title": "yore6-addr",
+          "blurb": "identity-namespaced pubkey ↔ IPv6 under the yore6 sink prefix.",
+          "exports": [
+            "YORE6_PREFIX",
+            "YORE6_PREFIX_BYTES",
+            "IDENTITY_NET_FS",
+            "IDENTITY_NET_FS_CODE",
+            "IDENTITY_BUZZ",
+            "IDENTITY_BUZZ_CODE",
+            "pubkeyHexLen",
+            "pubkeyToBytes",
+            "normalizePubkeyHex",
+            "normalizeIdentityPubkey",
+            "isYore6Address",
+            "toIpv6",
+            "fromIpv6",
+            "matches",
+            "pubkeyFromDnsLabel",
+            "pubkeyFromSplitDnsRest",
+            "splitPubkeyDnsLabels"
+          ]
         }
       ]
     },
@@ -2465,7 +2465,7 @@
         {
           "path": "js/wasm-fs/index.ts",
           "title": "index",
-          "blurb": "VFS ↔ Emscripten FS bridge — the shared service every wasm app uses to see pc's files (#201).",
+          "blurb": "VFS ↔ Emscripten FS bridge — the shared service every wasm app uses to see Yore's files (#201).",
           "exports": [
             "ensureVfsDir",
             "readVfsTree",

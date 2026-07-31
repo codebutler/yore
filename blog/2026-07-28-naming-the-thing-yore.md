@@ -3,7 +3,7 @@ title: "Naming the thing: Yore"
 date: 2026-07-28
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-15a19d67-5c12-4bad-b773-c83aa3aa8c4e
-pr: https://github.com/codebutler/pc/pull/794
+pr: https://github.com/codebutler/pc/pull/808
 tags: [naming, branding, yore, yorenet, planning]
 summary: >
   We spent a session throwing away Mulch, parking a dozen almost-names, and
@@ -47,7 +47,7 @@ Once **Yore** stuck, the product line wrote itself:
 | YoreDE | The shell |
 | YoreUI | The toolkit (goodbye `tk` as a word) |
 | YoreFS | The whole VFS — saved early so we would not burn it on peer shares |
-| Yore PC | The desktop computer icon |
+| Yore Computer | The desktop computer icon |
 | `yore.computer` | Canonical URL (Porkbun had it at normal `.computer` retail) |
 
 ## Protocols want names too

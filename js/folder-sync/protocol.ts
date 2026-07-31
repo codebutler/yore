@@ -1,7 +1,7 @@
 // Wire protocol for folder-sync. Per-share Trystero rooms; action names
 // fit the 12-byte limit. Leaf-safe constants + types (no DOM / network).
 
-export const APP_ID = "cb-fsync";
+export const APP_ID = "yore-fsync";
 export const PROTOCOL_VERSION = 1;
 
 export const ACT_HELLO = "hello";
@@ -102,7 +102,7 @@ export interface AckPayload {
 
 export function roomNameForShare(roomId: string): string {
   // Trystero room ids can be long; keep a stable prefix + roomId.
-  return `cb-fsync-${roomId}`;
+  return `yore-fsync-${roomId}`;
 }
 
 export function newReqId(): string {

@@ -427,7 +427,7 @@ export function createBoxedWineDriver(
     const sound = bootOpts.sound !== false;
 
     // Root FS: package channel (R2 → Setup wizard → VFS) unless the caller
-    // passed bytes or a vendor basename override (cb.wine.boxedRootZip).
+    // passed bytes or a vendor basename override (yore.wine.boxedRootZip).
     const vendorRoot = bootOpts.rootZip || boxedRootZipOverride();
     let rootZip = vendorRoot || "boxedwine.zip";
     let rootZipBytes: Uint8Array | null = bootOpts.rootZipBytes
@@ -480,7 +480,7 @@ export function createBoxedWineDriver(
         overlaySab,
         overlayHost: drives.overlayHost,
         zDriveHost: drives.zDriveHost,
-        bwNetDebug: localStorage.getItem("cb.wine.bwNetDebug") === "1",
+        bwNetDebug: localStorage.getItem("yore.wine.bwNetDebug") === "1",
         bwWmDebug: localStorage.getItem("yore.wine.bwWmDebug") === "1",
         bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
         // Optional Wine channel filter, e.g. localStorage yore.wine.wineDebug="+winepc".

@@ -70,7 +70,8 @@ version of this file maintained one, but it constantly conflicted across
 parallel branches/PRs, so it was removed. Do not re-add one.)
 
 The in-desktop **Blog** app (`js/apps/blog/`) reads a generated catalog at
-`js/apps/blog/posts.json`. After adding or editing a post's frontmatter, run:
+`js/apps/blog/posts.json` (frontmatter plus a plain-text body field used for
+full-text search). After adding or editing a post, run:
 
 ```sh
 bun run build:blog-index

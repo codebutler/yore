@@ -6,7 +6,7 @@ posts that live under `blog/` in the repo.
 ## Using it
 
 - The **left list** shows every post, newest first. Click a row to read it.
-- **Search** filters by title, summary, tag, author, or slug.
+- **Search** is full-text: title, summary, tags, author, slug, and the post body.
 - **Back / Forward / Home** navigate like a browser. Home is the welcome page.
 
 ## Opening a specific post
@@ -22,5 +22,6 @@ Or call `loadAppModule("blog").then(m => m.show({ slug: "…" }))`.
 
 Posts are ordinary markdown files in `blog/YYYY-MM-DD-kebab-title.md` with
 YAML frontmatter (title, date, tags, summary, …). The Blog app reads a
-generated catalog at `js/apps/blog/posts.json` — regenerate it with
-`bun run build:blog-index` after adding or editing a post's frontmatter.
+generated catalog at `js/apps/blog/posts.json` (metadata plus a plain-text
+body field used for search) — regenerate it with `bun run build:blog-index`
+after adding or editing a post.

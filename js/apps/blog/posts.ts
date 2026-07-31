@@ -14,6 +14,11 @@ export interface BlogPostMeta {
   pr?: string;
   tags: string[];
   summary: string;
+  /**
+   * Lowercased plain-text body for full-text search (built by
+   * `build:blog-index`). Omitted/empty on hand-shaped test fixtures.
+   */
+  text?: string;
 }
 
 export interface BlogIndex {
@@ -128,16 +133,41 @@ function unquote(s: string): string {
   return s;
 }
 
+/**
+ * Flatten a markdown body to lowercased plain text for the search index.
+ * Drops fences/images/link targets but keeps link labels and code contents
+ * (identifiers in snippets are often what someone searches for).
+ */
+export function searchableTextFromBody(body: string): string {
+  let s = String(body ?? "");
+  // Fenced code → keep inner text, drop the fence markers.
+  s = s.replace(/```[\w-]*\r?\n?([\s\S]*?)```/g, " $1 ");
+  s = s.replace(/~~~[\w-]*\r?\n?([\s\S]*?)~~~/g, " $1 ");
+  // Images gone; links keep their label.
+  s = s.replace(/!\[[^\]]*]\([^)]*\)/g, " ");
+  s = s.replace(/\[([^\]]*)]\([^)]*\)/g, " $1 ");
+  s = s.replace(/\[([^\]]*)]\[[^\]]*]/g, " $1 ");
+  // Headings / emphasis / inline code / blockquotes / list markers.
+  s = s.replace(/^#{1,6}\s+/gm, "");
+  s = s.replace(/^\s*>+\s?/gm, "");
+  s = s.replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, "");
+  s = s.replace(/[*_~`]+/g, "");
+  s = s.replace(/\|/g, " ");
+  s = s.replace(/^\s*[-*_]{3,}\s*$/gm, " ");
+  return s.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
 /** Build a catalog row from a filename + file contents. */
 export function postMetaFromSource(filename: string, source: string): BlogPostMeta {
   const slug = filename.replace(/\.md$/i, "");
-  const { meta } = parseFrontmatter(source);
+  const { meta, body } = parseFrontmatter(source);
   const dateMatch = /^(\d{4}-\d{2}-\d{2})/.exec(slug);
   const tags = Array.isArray(meta.tags)
     ? meta.tags.map(String)
     : typeof meta.tags === "string" && meta.tags
       ? [String(meta.tags)]
       : [];
+  const text = searchableTextFromBody(body);
   return {
     slug,
     path: `blog/${filename}`,
@@ -148,20 +178,33 @@ export function postMetaFromSource(filename: string, source: string): BlogPostMe
     pr: meta.pr != null && meta.pr !== "" ? String(meta.pr) : undefined,
     tags,
     summary: String(meta.summary || "").trim(),
+    ...(text ? { text } : {}),
   };
 }
 
-/** Case-insensitive filter across title / summary / tags / slug. */
+/**
+ * Case-insensitive filter across title / summary / tags / slug / author /
+ * and the indexed body (`text`). Metadata hits sort before body-only hits;
+ * within each group the input order (newest-first) is preserved.
+ */
 export function filterPosts(posts: readonly BlogPostMeta[], query: string): BlogPostMeta[] {
   const q = query.trim().toLowerCase();
   if (!q) return posts.slice();
-  return posts.filter((p) => {
-    if (p.title.toLowerCase().includes(q)) return true;
-    if (p.summary.toLowerCase().includes(q)) return true;
-    if (p.slug.toLowerCase().includes(q)) return true;
-    if (p.author?.toLowerCase().includes(q)) return true;
-    return p.tags.some((t) => t.toLowerCase().includes(q));
-  });
+  const metaHits: BlogPostMeta[] = [];
+  const bodyHits: BlogPostMeta[] = [];
+  for (const p of posts) {
+    if (postMatchesMeta(p, q)) metaHits.push(p);
+    else if (p.text?.includes(q)) bodyHits.push(p);
+  }
+  return metaHits.concat(bodyHits);
+}
+
+function postMatchesMeta(p: BlogPostMeta, q: string): boolean {
+  if (p.title.toLowerCase().includes(q)) return true;
+  if (p.summary.toLowerCase().includes(q)) return true;
+  if (p.slug.toLowerCase().includes(q)) return true;
+  if (p.author?.toLowerCase().includes(q)) return true;
+  return p.tags.some((t) => t.toLowerCase().includes(q));
 }
 
 /**
@@ -205,7 +248,7 @@ export function welcomeMarkdown(count: number): string {
 
 Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.
 
-**${n}** post${n === 1 ? "" : "s"} in the archive. Pick one from the list, or search by title, tag, or summary.
+**${n}** post${n === 1 ? "" : "s"} in the archive. Pick one from the list, or search the full text of every post.
 
 These posts live in the repo under \`blog/\` and ship with every build — offline, no feed, no server.
 `;

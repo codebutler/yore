@@ -75,7 +75,8 @@ doesn't have a story, don't manufacture one — tell the user and stop.
    file in `blog/`.
 
 7. **Regenerate the in-desktop Blog catalog.** Run `bun run build:blog-index`
-   and commit `js/apps/blog/posts.json` with the post (CI's `check:blog-index`
+   and commit `js/apps/blog/posts.json` with the post — it includes the
+   searchable body text (CI's `check:blog-index`
    gate requires it). Do not hand-edit the JSON.
 
 8. **Show the user the draft** (send the file / summarize) before treating it as

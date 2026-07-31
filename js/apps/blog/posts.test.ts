@@ -8,6 +8,7 @@ import {
   postMetaFromSource,
   resolveRelative,
   rewriteBlogAssetUrls,
+  searchableTextFromBody,
   welcomeMarkdown,
   type BlogPostMeta,
 } from "./posts.ts";
@@ -62,6 +63,28 @@ Hello.
   });
 });
 
+describe("searchableTextFromBody", () => {
+  test("lowercases and strips markdown chrome while keeping code + link labels", () => {
+    const text = searchableTextFromBody(`# Title
+
+See [the PR](https://example.com) and ![wave](./a.png).
+
+\`\`\`ts
+const SharedArrayBuffer = 1;
+\`\`\`
+
+- **Bold** item
+`);
+    expect(text).toContain("title");
+    expect(text).toContain("the pr");
+    expect(text).toContain("const sharedarraybuffer = 1");
+    expect(text).toContain("bold item");
+    expect(text).not.toContain("https://example.com");
+    expect(text).not.toContain("./a.png");
+    expect(text).not.toContain("```");
+  });
+});
+
 describe("postMetaFromSource", () => {
   test("builds a catalog row from filename + source", () => {
     const meta = postMetaFromSource(
@@ -73,7 +96,7 @@ tags: [a]
 summary: "A short blurb."
 ---
 
-Body.
+Body mentions SwiftShader.
 `,
     );
     expect(meta).toEqual({
@@ -86,6 +109,7 @@ Body.
       pr: undefined,
       tags: ["a"],
       summary: "A short blurb.",
+      text: "body mentions swiftshader.",
     });
   });
 
@@ -93,6 +117,7 @@ Body.
     const meta = postMetaFromSource("2026-01-02-no-meta.md", "# Hi\n");
     expect(meta.date).toBe("2026-01-02");
     expect(meta.title).toBe("2026-01-02-no-meta");
+    expect(meta.text).toBe("hi");
   });
 });
 
@@ -105,6 +130,7 @@ describe("comparePostsNewestFirst / filterPosts", () => {
       date: "2026-07-01",
       tags: ["vfs"],
       summary: "about disks",
+      text: "we fixed the sharedarraybuffer path under coop",
     },
     {
       slug: "2026-07-31-newer",
@@ -113,6 +139,7 @@ describe("comparePostsNewestFirst / filterPosts", () => {
       date: "2026-07-31",
       tags: ["wine"],
       summary: "about pe files",
+      text: "putty dialog layout was incomplete",
     },
   ];
 
@@ -125,6 +152,31 @@ describe("comparePostsNewestFirst / filterPosts", () => {
     expect(filterPosts(posts, "wine").map((p) => p.slug)).toEqual(["2026-07-31-newer"]);
     expect(filterPosts(posts, "disk").map((p) => p.slug)).toEqual(["2026-07-01-older"]);
     expect(filterPosts(posts, "  ").length).toBe(2);
+  });
+
+  test("full-text matches body-only terms and ranks meta hits first", () => {
+    expect(filterPosts(posts, "sharedarraybuffer").map((p) => p.slug)).toEqual([
+      "2026-07-01-older",
+    ]);
+    expect(filterPosts(posts, "putty").map((p) => p.slug)).toEqual(["2026-07-31-newer"]);
+    // "wine" is a meta hit on newer; a body-only hit on older would follow.
+    const withBodyWine: BlogPostMeta[] = [
+      posts[0],
+      { ...posts[1], text: "no body hit here" },
+      {
+        slug: "2026-06-01-misc",
+        path: "blog/2026-06-01-misc.md",
+        title: "Misc",
+        date: "2026-06-01",
+        tags: [],
+        summary: "",
+        text: "mentions wine in the body only",
+      },
+    ];
+    expect(filterPosts(withBodyWine, "wine").map((p) => p.slug)).toEqual([
+      "2026-07-31-newer",
+      "2026-06-01-misc",
+    ]);
   });
 });
 

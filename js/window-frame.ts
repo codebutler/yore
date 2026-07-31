@@ -59,6 +59,9 @@ function setProp(el: HTMLElement, prop: string, v: string | number | null | unde
 }
 
 function syncHostBacking(host: HTMLCanvasElement) {
+  // DPR-sized, matching js/html-canvas.js's syncBackingStore + drawChild's
+  // device coordinates. Those three have to agree: a CSS-sized backing store
+  // here renders the window at half size on a Retina display.
   const dpr = window.devicePixelRatio || 1;
   const cssW = parseFloat(host.style.width) || host.getBoundingClientRect().width || 1;
   const cssH = parseFloat(host.style.height) || host.getBoundingClientRect().height || 1;
@@ -139,10 +142,8 @@ export function readFrameComputedPx(win: HTMLElement): {
  * Screen-space box of the window's frame (host canvas when hosted).
  *
  * Effects (genie / maximize morph) capture the host bitmap and must place
- * their overlay on THIS rect — not `win.getBoundingClientRect()`. Nested
- * `drawElementImage` applies a DPR transform to both the host and the
- * child; the child's rect compounds to DPR² while the visible pixels are
- * the host at DPR¹. Using the child rect is the start/stop jump.
+ * their overlay on THIS rect — not `win.getBoundingClientRect()`, which is
+ * the child's box inside the host and doesn't carry the host's position.
  */
 export function readFrameScreenRect(win: HTMLElement): {
   left: number;
@@ -156,12 +157,18 @@ export function readFrameScreenRect(win: HTMLElement): {
 
 /**
  * Screen box implied by authored frame styles under the drawElementImage
- * hit-test matrix (`transform-origin:0 0` + scale=devicePixelRatio).
+ * hit-test matrix (`transform-origin:0 0` + a pure CSS-px translate).
  *
  * Use when the live transform is stale — e.g. right after `writeFrame`
  * while the host is skipped from the screen composite so `onpaint` hasn't
  * refreshed `style.transform`. Matches `readFrameScreenRect` once paint
  * catches up.
+ *
+ * The authored sizes ARE the screen sizes: the DPR lives in the host's
+ * backing store and in drawChild's draw coordinates, never in the hit-test
+ * matrix (js/html-canvas.js). This used to multiply by devicePixelRatio to
+ * cancel a DPR scale that shouldn't have been there — which is also why
+ * every window painted 2× on a Retina display.
  */
 export function frameScreenRectFromStyle(win: HTMLElement): {
   left: number;
@@ -170,7 +177,6 @@ export function frameScreenRectFromStyle(win: HTMLElement): {
   height: number;
 } {
   const box = frameOf(win);
-  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
   const width = parseFloat(box.style.width);
   const height = parseFloat(box.style.height);
   if (!(width > 0) || !(height > 0)) return readFrameScreenRect(win);
@@ -179,8 +185,8 @@ export function frameScreenRectFromStyle(win: HTMLElement): {
   return {
     left: Number.isFinite(left) ? left : 0,
     top: Number.isFinite(top) ? top : 0,
-    width: width * dpr,
-    height: height * dpr,
+    width,
+    height,
   };
 }
 

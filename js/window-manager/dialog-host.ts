@@ -51,6 +51,7 @@ import { animDuration } from "../anim-speed.ts";
 // (so the chunk was loaded) — that delay let the parent slide finish
 // before the warp started (reads as "delay then pop").
 import { BASE_DURATION as GENIE_MS, runGenie } from "../window-effects/genie.ts";
+import { fxEnabled } from "../window-effects/prefs.ts";
 import { pushHandler } from "../keyboard.ts";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
@@ -674,7 +675,7 @@ export function attachSheet(
   // otherwise. Under genie: disarm `.fade-in` and omit the host from the
   // screen composite immediately (still paintable) so glue/capture never
   // flash a full-size sheet at the pre-slide position before the warp.
-  const useGenie = hostsEnabled();
+  const useGenie = hostsEnabled() && fxEnabled("genie");
   if (useGenie) {
     disarmWindowFadeIn(win);
     setWindowHostSkipped(win, true, { hide: false });

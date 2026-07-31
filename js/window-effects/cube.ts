@@ -13,6 +13,7 @@
 // next desktop, −1 toward the previous.
 
 import { animDuration } from "../anim-speed.ts";
+import { createStage, releaseStage } from "./gl-stage.ts";
 
 const BASE_DURATION = 820;
 
@@ -62,15 +63,14 @@ type CubeStage = {
 };
 
 let _stage: CubeStage | null = null;
-function stage(): CubeStage {
+/** Null when WebGL is unavailable — callers fall back to an instant switch. */
+function stage(): CubeStage | null {
   if (_stage) return _stage;
-  const canvas = document.createElement("canvas");
-  canvas.className = "yore-cube-stage";
-  canvas.style.cssText =
-    "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:95000;display:none";
-  document.body.appendChild(canvas);
-  const gl = canvas.getContext("webgl", { alpha: false });
-  if (!gl) throw new Error("cube stage: no webgl context");
+  const base = createStage("yore-cube-stage", 95000, { alpha: false }, () => {
+    _stage = null;
+  });
+  if (!base) return null;
+  const { canvas, gl } = base;
   const prog = gl.createProgram();
   if (!prog) throw new Error("cube stage: createProgram failed");
   gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT_SRC));
@@ -170,6 +170,7 @@ function drawFaceWith(
 // JIT cost. Call once, ahead of time (off-screen, instantly hidden).
 export function warmCube() {
   const st = stage();
+  if (!st) return;
   const { gl, loc } = st;
   const prev = st.canvas.style.display;
   // Tiny off-screen draw exercising the whole path (texture upload + buffers +
@@ -194,8 +195,9 @@ export function warmCube() {
 // Put the cube stage up immediately with the outgoing desktop drawn square-on,
 // covering the live desktop so the caller can flip window visibility + capture
 // the incoming face behind it without a flash. Pairs with runCube().
-export function primeCube(fromCanvas: HTMLCanvasElement) {
+export function primeCube(fromCanvas: HTMLCanvasElement): boolean {
   const st = stage();
+  if (!st) return false;
   const { gl, loc } = st;
   const dpr = window.devicePixelRatio || 1;
   const vw = window.innerWidth;
@@ -212,6 +214,7 @@ export function primeCube(fromCanvas: HTMLCanvasElement) {
   gl.clear(gl.COLOR_BUFFER_BIT);
   drawFaceWith(st, 0, 0, fromTex, 1, vw, vh);
   st._primed = { fromTex, vw, vh };
+  return true;
 }
 
 // Run the cube spin. Must follow primeCube(fromCanvas).
@@ -227,6 +230,10 @@ export function runCube(
   steps = 1,
 ): Promise<void> {
   const st = stage();
+  if (!st) return Promise.resolve();
+  // `frame` below is a hoisted function declaration, so TS can't carry the
+  // null-narrowing of `st` into it — bind what it needs here.
+  const stage_ = st;
   const { gl, loc } = st;
   if (!st._primed) throw new Error("runCube: must follow primeCube()");
   const { fromTex, vw, vh } = st._primed;
@@ -262,16 +269,16 @@ export function runCube(
         .sort((a, b) => a.front - b.front);
       for (const it of visible) {
         const shade = 0.55 + 0.45 * it.front;
-        drawFaceWith(st, it.phi, A, it.tex, shade, vw, vh);
+        drawFaceWith(stage_, it.phi, A, it.tex, shade, vw, vh);
       }
 
       if (raw < 1) {
         requestAnimationFrame(frame);
       } else {
-        st.canvas.style.display = "none";
         for (const it of items) gl.deleteTexture(it.tex);
         gl.deleteTexture(fromTex);
-        st._primed = null;
+        stage_._primed = null;
+        releaseStage(stage_);
         resolve();
       }
     }

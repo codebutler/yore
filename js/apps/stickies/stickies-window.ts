@@ -19,6 +19,7 @@ import { on as busOn, emit as busEmit } from "../../bus.ts";
 import { bringToFront, TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import type { WindowEl } from "../../window-manager/window-el.ts";
 import { isMobile } from "../../mobile.ts";
+import { readFramePx, writeFrame } from "../../window-frame.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
 
@@ -81,9 +82,8 @@ export function isMobileViewport(): boolean {
 export function openStickyPositions(): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
   for (const win of liveStickyWindows()) {
-    const l = parseFloat(win.style.left);
-    const t = parseFloat(win.style.top);
-    if (!Number.isNaN(l) && !Number.isNaN(t)) out.push({ x: l, y: t });
+    const f = readFramePx(win);
+    out.push({ x: f.left, y: f.top });
   }
   return out;
 }
@@ -97,11 +97,13 @@ export function placeStickyWindow(winEl: unknown, geom: Geom): void {
     const m = 8;
     const dispW = Math.min(geom.w, window.innerWidth - m * 2);
     dispX = Math.max(m, Math.min(window.innerWidth - dispW - m, geom.x));
-    win.style.width = dispW + "px";
+    writeFrame(win, { width: dispW });
   }
-  win.style.left = dispX + "px";
-  win.style.top = geom.y + TITLEBAR_H + "px";
-  win.style.height = geom.h - TITLEBAR_H + "px";
+  writeFrame(win, {
+    left: dispX,
+    top: geom.y + TITLEBAR_H,
+    height: geom.h - TITLEBAR_H,
+  });
 }
 
 export function applyColor(winEl: unknown, color: string | undefined): void {
@@ -134,12 +136,10 @@ export function applyPinned(winEl: unknown, pinned: boolean): void {
 // their current screen position.
 export function applyActiveOffset(winEl: unknown, isActive: boolean): void {
   const win = winEl as WindowEl;
-  const top = parseFloat(win.style.top);
-  const h = parseFloat(win.style.height);
-  if (Number.isNaN(top) || Number.isNaN(h)) return;
+  const { top, height } = readFramePx(win);
+  if (!Number.isFinite(top) || !(height > 0)) return;
   const delta = isActive ? -TITLEBAR_H : TITLEBAR_H;
-  win.style.top = top + delta + "px";
-  win.style.height = h - delta + "px";
+  writeFrame(win, { top: top + delta, height: height - delta });
 }
 
 // The saved (VFS-record) geometry is the "resting" (inactive) rect; while
@@ -147,11 +147,12 @@ export function applyActiveOffset(winEl: unknown, isActive: boolean): void {
 // un-offsets before returning.
 export function readGeom(winEl: unknown): Geom | null {
   const win = winEl as WindowEl;
-  const visualX = parseFloat(win.style.left);
-  const visualY = parseFloat(win.style.top);
-  const visualW = parseFloat(win.style.width) || win.offsetWidth || DEFAULT_W;
-  const visualH = parseFloat(win.style.height) || win.offsetHeight || DEFAULT_H;
-  if (Number.isNaN(visualX) || Number.isNaN(visualY)) return null;
+  const f = readFramePx(win);
+  const visualX = f.left;
+  const visualY = f.top;
+  const visualW = f.width || DEFAULT_W;
+  const visualH = f.height || DEFAULT_H;
+  if (!Number.isFinite(visualX) || !Number.isFinite(visualY)) return null;
   const isActive = win.classList.contains("active");
   return {
     x: visualX,

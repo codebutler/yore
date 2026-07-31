@@ -251,6 +251,7 @@ import { manifest as settingsPackagesManifest } from "./apps/settings-packages/m
 import { manifest as settingsSharingManifest } from "./apps/settings-sharing/manifest.ts";
 import { manifest as settingsNetworkManifest } from "./apps/settings-network/manifest.ts";
 import { manifest as settingsSpeechManifest } from "./apps/settings-speech/manifest.ts";
+import { manifest as settingsDisplayManifest } from "./apps/settings-display/manifest.ts";
 import { manifest as settingsP2pManifest } from "./apps/settings-p2p/manifest.ts";
 import { manifest as settingsSyncManifest } from "./apps/settings-sync/manifest.ts";
 import { manifest as filerManifest } from "./apps/filer/manifest.ts";
@@ -365,6 +366,7 @@ export const APPS: Record<string, AppManifest> = {
   "settings-sharing": settingsSharingManifest,
   "settings-network": settingsNetworkManifest,
   "settings-speech": settingsSpeechManifest,
+  "settings-display": settingsDisplayManifest,
   "settings-p2p": settingsP2pManifest,
   "settings-sync": settingsSyncManifest,
   filer: filerManifest,

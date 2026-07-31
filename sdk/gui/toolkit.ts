@@ -218,10 +218,13 @@ export interface DraggableOpts {
   /** Restrict the reported delta to one axis; the other is always 0.
    *  Default `"both"`. */
   axis?: "x" | "y" | "both";
-  /** Grid cell size (px) — when set, `dx`/`dy` are run through the
-   *  snap-to-cell + quadratic sub-cell elastic (`sdk/gui/drag-math.ts`)
-   *  instead of reporting the raw pointer delta. */
-  snap?: number;
+  /** Grid cell size (px) — when set (or when a getter returns a positive
+   *  number), `dx`/`dy` are run through the snap-to-cell + quadratic
+   *  sub-cell elastic (`sdk/gui/drag-math.ts`) instead of reporting the
+   *  raw pointer delta. A zero/undefined result disables snap. Re-read on
+   *  every move so a live preference toggle (Display → Snap windows to
+   *  grid) takes effect on the next gesture without rewiring. */
+  snap?: number | (() => number | undefined);
   /** Cursor applied to the drag surface for the duration of the drag (e.g.
    *  `var(--cursor-grabbing)`), restored to whatever it was on release. */
   cursor?: string;
@@ -1197,13 +1200,18 @@ export class Widget {
     // the axis/snap/delta math is toolkit domain logic and stays here.
     const surface = (opts.handle ?? this).node;
     const axis = opts.axis ?? "both";
-    const cell = opts.snap;
     let startX = 0;
     let startY = 0;
+
+    const cellNow = (): number | undefined => {
+      const s = typeof opts.snap === "function" ? opts.snap() : opts.snap;
+      return s || undefined;
+    };
 
     const applyAxis = (dx: number, dy: number): [number, number] => {
       let x = axis === "y" ? 0 : dx;
       let y = axis === "x" ? 0 : dy;
+      const cell = cellNow();
       if (cell) {
         x = snapWithElastic(x, cell).eased;
         y = snapWithElastic(y, cell).eased;

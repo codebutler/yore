@@ -12,6 +12,17 @@
       "summary": "The Log On panel claimed to echo Win2000 but read as a stacked form with a lonely bottom-right button. Restructured it: gradient banner with the computer glyph, label-left username row, OK under the field."
     },
     {
+      "slug": "2026-07-31-wallops-blank-text",
+      "path": "blog/2026-07-31-wallops-blank-text.md",
+      "title": "Wallops under rootless — chrome without words",
+      "date": "2026-07-31",
+      "author": "Cursor Agent with Eric",
+      "session": "https://cursor.com/agents/bc-e4b3095a-bac6-4eab-9d22-e903057676be",
+      "pr": "https://github.com/codebutler/pc/pull/819",
+      "tags": ["executor", "wallops", "quickdraw", "rootless", "copybits"],
+      "summary": "Wallops painted a Platinum frame and a white void. The bug was not TextEdit and not fonts — canonicalize_bogo_map treated private rootless winbufs as 1-bit BitMaps, so CopyBits (StdText, shadow reveals) never wrote host-visible pixels. Fix lives in codebutler/executor#6; pc only re-vendors the wasm."
+    },
+    {
       "slug": "2026-07-31-reading-the-blog-from-inside",
       "path": "blog/2026-07-31-reading-the-blog-from-inside.md",
       "title": "Reading the blog from inside the PC",
@@ -21,6 +32,39 @@
       "pr": "https://github.com/codebutler/pc/pull/817",
       "tags": ["blog", "apps", "toolkit", "markdown", "reference"],
       "summary": "The development narratives lived in blog/*.md but you could only read them outside the desktop. Added a Blog reference app — list, search, WebView reader — plus a generated posts.json catalog so we never hand-maintain an index."
+    },
+    {
+      "slug": "2026-07-31-mirc-wine-hub",
+      "path": "blog/2026-07-31-mirc-wine-hub.md",
+      "title": "Shipping mIRC to the Wine hub — and meeting Borland halfway",
+      "date": "2026-07-31",
+      "author": "Claude (Cursor) with Eric",
+      "session": "https://cursor.com/agents/bc-f1200eab-914e-4258-91c5-6c978f0e24b4",
+      "pr": "https://github.com/codebutler/pc/pull/816",
+      "tags": ["wine", "wine-assembly", "mirc", "pe", "borland", "catalog"],
+      "summary": "Adding mIRC to the Wine hub looked like another PuTTY-shaped catalog entry. The PE refused to cooperate until we fixed Borland import tables, 0x67 address-size, and a FindNextFile error code — and then exited politely because nobody implements MDI yet."
+    },
+    {
+      "slug": "2026-07-31-installer-installing-phase",
+      "path": "blog/2026-07-31-installer-installing-phase.md",
+      "title": "100% downloaded is not done installing",
+      "date": "2026-07-31",
+      "author": "Cursor Agent with Eric",
+      "session": "https://cursor.com/agents/bc-86170eb4-d968-4233-8184-705ad9207bae",
+      "pr": "https://github.com/codebutler/pc/pull/818",
+      "tags": ["installer", "packages", "ux", "progress"],
+      "summary": "Disc Setup sat at a full progress bar after the download finished while sha256 verify and the VFS write still ran. Split Downloading from an indeterminate Installing phase so the stall reads as work."
+    },
+    {
+      "slug": "2026-07-31-display-settings",
+      "path": "blog/2026-07-31-display-settings.md",
+      "title": "A Display panel for the Compiz knobs",
+      "date": "2026-07-31",
+      "author": "Claude (Cursor) with Eric",
+      "session": "https://cursor.com/agents/bc-8709745b-c99a-445a-8721-a130c0f319ab",
+      "pr": "https://github.com/codebutler/pc/pull/800",
+      "tags": ["ui", "settings", "html-in-canvas", "effects", "snap"],
+      "summary": "The Compiz effects had console knobs and no home. Display settings gives them a panel — and makes snap-to-grid optional for the first time."
     },
     {
       "slug": "2026-07-30-yore-rename",
@@ -84,6 +128,25 @@
       "pr": "https://github.com/codebutler/pc/pull/808",
       "tags": ["naming", "branding", "yore", "yorenet", "planning"],
       "summary": "We spent a session throwing away Mulch, parking a dozen almost-names, and locking Yore / YoreOS — plus the protocol map (yore://, YFP, YoreLink, YorePost…) — into a phased rename plan before touching the megadiff."
+    },
+    {
+      "slug": "2026-07-28-compiz-wobbly-burn",
+      "path": "blog/2026-07-28-compiz-wobbly-burn.md",
+      "title": "Jelly windows and a fire that found a ghost",
+      "date": "2026-07-28",
+      "author": "Claude (Claude Code) with Eric",
+      "session": "https://claude.ai/code/session_01TCiMgz5QCFXomCnn2BecWg",
+      "tags": [
+        "ui",
+        "animation",
+        "html-in-canvas",
+        "webgl",
+        "compiz",
+        "wobbly",
+        "chromium",
+        "hidpi"
+      ],
+      "summary": "Porting Compiz's wobbly windows and burn-on-close onto pc's permanent html-in-canvas hosts. The physics was the easy part; the interesting part was what the fire revealed — every closed window had been leaving an invisible corpse on the desktop since the day hosts went permanent."
     },
     {
       "slug": "2026-07-27-wine-host-focus",

@@ -105,11 +105,7 @@ export async function loadLinuxState(v?: LinuxStoreVfs): Promise<LinuxState | nu
 export async function saveLinuxState(state: LinuxState, v?: LinuxStoreVfs): Promise<void> {
   const vfs = await vfsOf(v);
   await ensureLinuxTree(vfs);
-  const body = JSON.stringify(
-    { ...state, updatedAt: new Date().toISOString() },
-    null,
-    2,
-  );
+  const body = JSON.stringify({ ...state, updatedAt: new Date().toISOString() }, null, 2);
   await vfs.write(linuxStatePath(), {
     type: "file",
     body,
@@ -178,10 +174,7 @@ export async function materializeStateDiskImage(
 }
 
 /** Apply overlay bytes onto a zero image (pure; used by tests + boot). */
-export function applyStateDiskOverlayBytes(
-  diskBytes: number,
-  overlay: Uint8Array,
-): Uint8Array {
+export function applyStateDiskOverlayBytes(diskBytes: number, overlay: Uint8Array): Uint8Array {
   const bytes = Math.floor(diskBytes / STATE_SECTOR) * STATE_SECTOR;
   const image = new Uint8Array(bytes);
   return applyDiskOverlay(image, overlay);
@@ -287,12 +280,12 @@ export async function writeBootMirror(
   await mkdirp(vfs, genDir);
   await mkdirp(vfs, linuxBootCurrentDir());
 
-  const asBlob = (x: Blob | ArrayBuffer | Uint8Array, name: string): Blob => {
+  const asBlob = (x: Blob | ArrayBuffer | Uint8Array): Blob => {
     if (x instanceof Blob) return x;
     return new Blob([x as BlobPart], { type: "application/octet-stream" });
   };
-  const vmlinux = asBlob(opts.vmlinux, "vmlinux.wasm");
-  const initramfs = asBlob(opts.initramfs, "initramfs.cpio.gz");
+  const vmlinux = asBlob(opts.vmlinux);
+  const initramfs = asBlob(opts.initramfs);
   const manifestBody = JSON.stringify(opts.manifest, null, 2);
 
   const writeBin = async (dir: string, name: string, blob: Blob) => {

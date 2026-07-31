@@ -214,9 +214,7 @@ export function createKernelService(
       // #177: one writer for the state disk across tabs.
       const lock = await acquireResourceLock(LINUX_LOCK_NAME);
       if (!lock) {
-        throw new Error(
-          "Linux is already running in another tab — close it before starting here.",
-        );
+        throw new Error("Linux is already running in another tab — close it before starting here.");
       }
       stateLock = lock;
 
@@ -251,8 +249,9 @@ export function createKernelService(
         mirror.manifest?.kernelAbi != null &&
         mirror.manifest.kernelAbi === ENGINE_ABI
       ) {
-        vmlinux = mirror.vmlinux;
-        initramfs = mirror.initramfs;
+        // ensureLinuxImage returns Blobs; the boot mirror stores raw bytes.
+        vmlinux = new Blob([mirror.vmlinux], { type: "application/wasm" });
+        initramfs = new Blob([mirror.initramfs], { type: "application/gzip" });
       }
 
       // Turn a kernel-worker death during boot into a real, surfaced error. The

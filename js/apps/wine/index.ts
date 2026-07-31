@@ -15,8 +15,7 @@
 // openFile sniffs the exe header (pe.ts): Win32 PE boots here; a DOS-only MZ
 // (or NE) program hands off to DOSBox's openFile — so ".exe opens the right
 // machine" regardless of which app the extension routed to. `.hlp` files boot
-// the bundled hlpview.exe stub, which calls WinHelpA so wine-assembly's
-// in-process help viewer paints the topics.
+// the vendored Microsoft winhlp32.exe under wine-assembly (not BoxedWine).
 
 import { appWindows, loadAppModule } from "../../app-registry.ts";
 import {
@@ -60,7 +59,7 @@ import {
 } from "./demos-store.ts";
 import { EXE_COMPANION_REMOTES } from "./companions.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
-import { hlpBootInput, loadHlpViewExe } from "./hlp-open.ts";
+import { hlpBootInput, loadWinHlp32 } from "./hlp-open.ts";
 
 const RUNTIME_DLL_BASE = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
 
@@ -189,7 +188,10 @@ export function create() {
   async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<void> {
     let name = entryName(entry);
     const engine = wineEngine();
-    const useBoxed = engine === "boxed";
+    // Classic WinHelp needs wine-assembly's Win32 surface for winhlp32.exe —
+    // never route .hlp through BoxedWine even if that's the catalog default.
+    const isHlp = /\.hlp$/i.test(name);
+    const useBoxed = engine === "boxed" && !isHlp;
     const boxedPkg = opts.demoId ? boxedPackageForDemo(opts.demoId) : null;
     // Vendored zip fast-path (SkiFree / PuTTY) — no VFS PE read.
     const packagedBoxed = useBoxed && !!boxedPkg;
@@ -200,7 +202,7 @@ export function create() {
     let appZipBytes: Uint8Array | undefined;
     let launchArgs = opts.args;
     // Window / progress label — keep the .hlp basename when we rewrite `name`
-    // to hlpview.exe so the taskbar still says "mirc.hlp", not the stub.
+    // to winhlp32.exe so the taskbar still says "mirc.hlp", not the viewer.
     let labelName = name;
 
     if (!packagedBoxed) {
@@ -211,18 +213,18 @@ export function create() {
       }
       const fileBytes = new Uint8Array(await blob.arrayBuffer());
 
-      // Classic WinHelp (.hlp) — not a PE. Boot the bundled hlpview.exe stub
-      // with the help file as a C:\ sibling; WinHelpA opens wine-assembly's
-      // in-process help window. Generic: no app-name branching.
-      if (/\.hlp$/i.test(name)) {
-        let stubBytes: Uint8Array;
+      // Classic WinHelp (.hlp) — not a PE. Boot Microsoft winhlp32.exe with the
+      // help file (+ viewer companions) as C:\ siblings. Generic: no app-name
+      // branching — any .hlp takes this path.
+      if (isHlp) {
+        let viewer: Awaited<ReturnType<typeof loadWinHlp32>>;
         try {
-          stubBytes = await loadHlpViewExe();
+          viewer = await loadWinHlp32();
         } catch {
           await alertDialog(`Help viewer isn’t available.`, { title: "Wine" });
           return;
         }
-        const boot = hlpBootInput(name, fileBytes, stubBytes);
+        const boot = hlpBootInput(name, fileBytes, viewer.exe, viewer.companions);
         name = boot.name;
         // Copy so `bytes` stays Uint8Array<ArrayBuffer> (fetch buffers may be
         // ArrayBufferLike under TS 6's generic Uint8Array).
@@ -233,9 +235,6 @@ export function create() {
         }));
         launchArgs = boot.args;
         labelName = entryName(entry);
-        if (useBoxed) {
-          appZipBytes = buildAppZipFromSiblings(name, bytes, siblings);
-        }
       } else {
         bytes = fileBytes;
         const kind = sniffExeKind(bytes);

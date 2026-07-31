@@ -9,8 +9,9 @@ audio / threading imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` clones the fork; pc
   does not contact the original author's demo host. Generic emulator fixes pc
   develops are pushed **up to the fork**, not kept as pc-local hacks.
-- Vendored snapshot: fork `SOURCE_VERSION = '167'` (see `host.js`) + the
-  `patches/` below.
+- Vendored snapshot: fork `SOURCE_VERSION = '168'` (see `host.js`) + the
+  `patches/` below. Includes winspool `EnumPrintersA` (empty printer set) so
+  PuTTY's config dialog no longer dies on the unimplemented thunk.
 
 ### The v167 re-vendor, and the one thing that actually broke (2026-07-29)
 

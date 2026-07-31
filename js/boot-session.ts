@@ -185,56 +185,89 @@ export function showLogin({
   if (ownCurtain) logoutChime();
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { Box, FieldLabel, Input, Button, Icon, signal } = tk;
+      const { Box, FieldLabel, Input, Button, Icon, Span, accent, signal } = tk;
 
-      const bodyBox = dialogBodyBox(Box).cls("boot-login").minW(340);
+      // Win2000 logon proportions: edge-to-edge white banner, then a padded
+      // form with the label sitting LEFT of the field (not stacked above it).
+      // Body padding is zero so the banner bleeds to the window chrome; the
+      // form / button row re-introduce their own insets below.
+      const bodyBox = dialogBodyBox(Box).cls("boot-login").minW(420).padX(0).padT(0).padB(0);
 
-      // Branded banner — the period-correct "logon to <OS>" splash. A gradient
-      // strip with the wordmark + tagline, echoing the Win2000 logon panel.
-      // .boot-login-banner's gradient background stays in boot-session.css
-      // (no fluent gradient helper on the toolkit) — everything else here is
-      // fluent styling.
+      // White branded banner — the period-correct Win2000 "logon to <OS>"
+      // splash: logo tile + product name + tagline on the left, small brand
+      // mark on the right (where the Microsoft logo sat). Background is a
+      // hard white (#fff) regardless of theme — Win2000's banner was always
+      // white, and the light strip against the window body is the tell that
+      // this is a logon panel. Text on that white strip is hardcoded to the
+      // light-theme ink (not `fg()`, which flips pale under dark tokens and
+      // would vanish on white). .boot-login-banner stays in boot-session.css
+      // solely for the white fill (no fluent helper that wouldn't also flip
+      // under dark tokens).
+      const BANNER_INK = "rgb(40 60 120)";
       const logo = new Box()
         .cls("boot-login-logo")
         .attr("aria-hidden", "true")
         .flexRow()
         .items("center")
         .justify("center")
-        .w(52)
-        .h(52)
-        .border("rgb(255 255 255 / 0.85)")
-        .bg("rgb(var(--c-accent) / 0.5)")
+        .w(48)
+        .h(48)
+        .flexNone()
+        .border(accent(0.85))
+        .bg(accent(0.75))
         .color("#fff")
-        .size(34)
+        .size(28)
         .lineHeight(1)
         .letterSpacing(0.02)
-        .bindStyle("text-shadow", signal("1px 1px 0 rgb(0 0 0 / 0.4)"))
-        .text("Yore");
-      const brandName = new Box().size(24).lineHeight(1.1).text("YoreOS");
-      const brandSub = new Box().size(14).opacity(0.85).mT(2).text("Built on Web Technology");
-      const brand = new Box()
-        .color("#fff")
         .bindStyle("text-shadow", signal("1px 1px 0 rgb(0 0 0 / 0.35)"))
-        .child(brandName)
-        .child(brandSub);
+        .text("Yore");
+      const brandName = new Box()
+        .size(22)
+        .lineHeight(1.15)
+        .weight(700)
+        .color(BANNER_INK)
+        .text("YoreOS");
+      const brandSub = new Box()
+        .size(13)
+        .mT(2)
+        .color("rgb(40 60 120 / 0.65)")
+        .text("Built on Web Technology");
+      const brand = new Box().child(brandName).child(brandSub);
+      const brandLeft = new Box()
+        .flexRow()
+        .items("center")
+        .gap(14)
+        .grow()
+        .minW(0)
+        .child(logo)
+        .child(brand);
+      // Small top-right brand mark — Win2000 put the Microsoft logo here.
+      const brandMark = new Span("Yore")
+        .size(13)
+        .color("rgb(40 60 120 / 0.5)")
+        .flexNone()
+        .attr("aria-hidden", "true");
       const banner = new Box()
         .cls("boot-login-banner")
         .flexRow()
         .items("center")
-        .gap(14)
-        .mT(-4)
-        .mL(-4)
-        .mR(-4)
-        .mB(16)
-        .padX(18)
-        .padY(16)
-        .border("rgb(var(--c-accent) / 0.45)")
-        .child(logo)
-        .child(brand);
+        .justify("between")
+        .gap(12)
+        .padX(16)
+        .padY(14)
+        .borderBottom("rgb(40 70 140 / 0.55)")
+        .child(brandLeft)
+        .child(brandMark);
       bodyBox.child(banner);
 
       const fieldId = "boot-login-name-" + Math.random().toString(36).slice(2, 8);
-      const label = new FieldLabel("User name:").attr("for", fieldId).flexCol().mB(4).size(16);
+      // Win2000 puts "User name:" to the LEFT of the field on one row.
+      const label = new FieldLabel("User name:")
+        .attr("for", fieldId)
+        .size(16)
+        .flexNone()
+        .whiteSpace("nowrap")
+        .w(96);
       // Bare Input + the `yore-input-flat` face (js/dialog.js's promptDialog
       // uses the identical recipe): the base sheet's `input[type="text"]`
       // rule wins over `.yore-input-flat`'s own resting declarations (lower
@@ -261,20 +294,37 @@ export function showLogin({
         .minW(0)
         .padX(9)
         .size(18)
+        .flexNone()
         .flexRow()
         .items("center")
         .justify("center")
         .child(new Icon("shuffle-hn"));
       tooltip(shuffle.el, "Random name");
 
-      const fieldRow = new Box().flexRow().gap(6).items("stretch").child(input).child(shuffle);
+      const fieldRow = new Box()
+        .flexRow()
+        .gap(8)
+        .items("center")
+        .child(label)
+        .child(input)
+        .child(shuffle);
 
-      const form = new Box().padX(2).child(label).child(fieldRow);
+      const form = new Box().padX(20).padT(18).padB(8).child(fieldRow);
       bodyBox.child(form);
 
-      const btnsBox = dialogButtonsBox(Box);
+      // Win2000 centers the action buttons under the form (OK / Cancel /
+      // Shutdown… / Options <<). We only have OK (+ Cancel on re-login), but
+      // keep that centered row so the panel reads as the same layout.
+      const btnsBox = new Box()
+        .flexRow()
+        .justify("center")
+        .flexNone()
+        .gap(8)
+        .padX(12)
+        .padT(4)
+        .padB(14);
 
-      const logOn = new Button("Log On").dialog({ primary: true });
+      const logOn = new Button("OK").dialog({ primary: true });
       const sync = () => {
         logOn.disabled(input.getValue().trim() === "");
       };

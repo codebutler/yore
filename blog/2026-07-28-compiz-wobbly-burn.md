@@ -69,7 +69,7 @@ overlay down, host restored — and the window rendered stubbornly, perfectly
 rigid. No wobble at all.
 
 Per the project's own rule about instrumenting before theorising, I added a
-`cb.fx.wobblyDebug` trace of the per-frame lattice displacement instead of
+`yore.fx.wobblyDebug` trace of the per-frame lattice displacement instead of
 guessing. One run answered it:
 
 ```
@@ -170,7 +170,7 @@ flag — and that flag has to live on the host, because the drag toggles
 `.dragging`/`.settling` classes and the visibility observer re-asserts
 pointer-events on every one of them.
 
-**Modals don't wobble.** A modal's host hangs off `.cb-modal-host` in `<body>`,
+**Modals don't wobble.** A modal's host hangs off `.yore-modal-host` in `<body>`,
 so it paints *itself* instead of through the desktop composite — skipping it
 there hides nothing and the overlay just draws a second copy. Desktop windows
 only.
@@ -334,7 +334,7 @@ The fade wasn't fixed. Eric came back with a longer list:
 
 Three separate bugs, and the project's own rule for exactly this moment: when
 a fix doesn't hold, instrument the whole pipeline before theorising again.
-So the first commit of the session was a trace — `cb.canvas.hostDebug`, three
+So the first commit of the session was a trace — `yore.canvas.hostDebug`, three
 levels, logging every reveal, every host paint, and every draw the desktop
 composite makes — and then measurements instead of ideas.
 
@@ -352,15 +352,15 @@ lines resolve its `bottom` into a `top` against the viewport, on load and on
 resize.
 
 **The marquee** was a one-liner with a real trade-off behind it. Under hosts,
-`cb-desktop` is `pointer-events: none` — its full-viewport hit box would
+`yore-desktop` is `pointer-events: none` — its full-viewport hit box would
 otherwise swallow every click meant for a window drawn into the same canvas.
-The desktop's rubber-band select listens on `cb-desktop`, so it stopped
+The desktop's rubber-band select listens on `yore-desktop`, so it stopped
 receiving pointerdowns entirely. The element that *does* receive clicks on
 bare desktop is the screen host canvas itself: anything drawn into it
 retargets to its own subtree, so `e.target === screenHost` means "the user
 clicked empty desktop" precisely. The marquee now triggers there (the check is
 evaluated per event, because `initDesktop` runs before the host canvas
-exists). The marquee div still lives inside `cb-desktop`, and it composites
+exists). The marquee div still lives inside `yore-desktop`, and it composites
 fine — it's a DOM mutation, and those *do* invalidate a layoutsubtree canvas.
 
 **And the fade.** This one deserved the instrumentation, because my previous
@@ -398,7 +398,7 @@ my own five commits landed on it in four runs — 255 alpha before, 161 after.
 
 The fix is to stop putting animated opacity on the element at all. Under
 hosts the window is pinned to `opacity: 1` and the intended alpha rides a
-custom property, `--cb-win-alpha`, that mirrors the same states the CSS
+custom property, `--yore-win-alpha`, that mirrors the same states the CSS
 already defines (0 hidden, 1 visible, 0.92 inactive, 1 for dialogs that never
 get `.active`). The desktop composite reads it, eases toward it at 500 ms, and
 applies it with `globalAlpha` when it draws that window — one line in the
@@ -410,8 +410,8 @@ the entire pump-and-restart apparatus I'd added the day before: the transition
 counters, the paint pump, the fade restart, the appearance-signature staleness
 check. All of it was scaffolding around a mechanism I hadn't measured yet.
 
-One CSS detail cost a run: `html[data-html-canvas-hosts] .tk-window.fade-in`
-loses on specificity to `.tk-window.fade-in.visible:not(.active)` — three
+One CSS detail cost a run: `html[data-html-canvas-hosts] .yore-window.fade-in`
+loses on specificity to `.yore-window.fade-in.visible:not(.active)` — three
 class-column points against four — so inactive windows kept baking 0.92 in
 anyway. The override now repeats every selector it has to outrank.
 
@@ -458,7 +458,7 @@ switch.
 
 Testing the failure was easy once it was a value instead of an exception:
 stub `getContext` to return null for canvases whose class matches
-`cb-*-stage`, and drive a real minimize/restore/close. Which immediately
+`yore-*-stage`, and drive a real minimize/restore/close. Which immediately
 found a second bug, in code I'd written the day before: `genieRestore`
 ignored `runGenie`'s return value, so on the bail path its "hide the live
 window until the warp finishes" step was never undone — the window came back
@@ -584,6 +584,6 @@ indefensible regardless.
   surfaced.
 - **Decoration must never be load-bearing.** `beginWobble` returns null and
   `igniteClose` returns early whenever the hosts are off, WebGL is missing, or
-  the user turned the effect off with `cbFx.set("wobbly", false)`. Verified on
+  the user turned the effect off with `yoreFx.set("wobbly", false)`. Verified on
   stock Chromium with no flag: drag, close, no overlays, no errors, nothing
   changed.

@@ -75,7 +75,7 @@ let _nestedSupported: boolean | null = null;
 let _screenHost: HostCanvas | null = null;
 
 /**
- * Pipeline tracing — `localStorage["cb.canvas.hostDebug"] = "1"` for
+ * Pipeline tracing — `localStorage["yore.canvas.hostDebug"] = "1"` for
  * lifecycle events (wrap / visibility transitions / fade restarts / pump
  * start+stop), `"2"` to also log every host paint. Left in-tree: the reveal
  * path spans a MutationObserver, a CSS transition and a canvas paint queue,
@@ -85,7 +85,7 @@ let _dbgLevel: number | null = null;
 function dbgLevel() {
   if (_dbgLevel === null) {
     try {
-      _dbgLevel = Number(localStorage.getItem("cb.canvas.hostDebug")) || 0;
+      _dbgLevel = Number(localStorage.getItem("yore.canvas.hostDebug")) || 0;
     } catch {
       _dbgLevel = 0;
     }
@@ -102,7 +102,7 @@ function dbg3(...args: unknown[]) {
   if (dbgLevel() >= 3) console.log("[html-canvas]", ...args);
 }
 /**
- * `localStorage["cb.canvas.shadow"] = "0"` turns off the composite-drawn
+ * `localStorage["yore.canvas.shadow"] = "0"` turns off the composite-drawn
  * window shadow. A kill switch AND a bisect tool: the shadow is the one thing
  * the composite paints that CSS didn't, so if a rendering oddity disappears
  * with this off, it's this code.
@@ -111,7 +111,7 @@ let _shadowOn: boolean | null = null;
 function shadowEnabled() {
   if (_shadowOn === null) {
     try {
-      _shadowOn = localStorage.getItem("cb.canvas.shadow") !== "0";
+      _shadowOn = localStorage.getItem("yore.canvas.shadow") !== "0";
     } catch {
       _shadowOn = true;
     }
@@ -281,14 +281,14 @@ function paintWindowHost(host: HostCanvas) {
  * How opaque this window WANTS to be, 0…1.
  *
  * Under hosts the window element itself is pinned to `opacity: 1` (see the
- * `--cb-win-alpha` block in js/base-sheet.ts) and the intended value rides a
+ * `--yore-win-alpha` block in js/base-sheet.ts) and the intended value rides a
  * custom property instead, so the CSS stays the single source of truth for
  * which state means which alpha. Non-`.fade-in` windows don't set the
  * property; their static computed opacity is already correct in the bitmap.
  */
 function targetAlpha(win: HTMLElement) {
   const cs = getComputedStyle(win);
-  const v = cs.getPropertyValue("--cb-win-alpha").trim();
+  const v = cs.getPropertyValue("--yore-win-alpha").trim();
   const n = v === "" ? Number.NaN : parseFloat(v);
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 1;
 }
@@ -662,7 +662,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
       JSON.stringify({
         minimized,
         display: cs.display,
-        alpha: cs.getPropertyValue("--cb-win-alpha").trim(),
+        alpha: cs.getPropertyValue("--yore-win-alpha").trim(),
         skip: !!host._cbSkipPaint,
       }),
     );

@@ -62,14 +62,14 @@ const MESH = 16;
 /** Give up on a wobble that somehow never settles. */
 const MAX_SETTLE_MS = 4000;
 
-// `localStorage["cb.fx.wobblyDebug"] = "1"` → per-frame lattice trace. The
+// `localStorage["yore.fx.wobblyDebug"] = "1"` → per-frame lattice trace. The
 // interesting failure is "it runs but nothing deforms", which only the
 // rect-vs-lattice numbers can tell apart from "it never started".
 let _dbgOn: boolean | null = null;
 function dbgOn() {
   if (_dbgOn === null) {
     try {
-      _dbgOn = localStorage.getItem("cb.fx.wobblyDebug") === "1";
+      _dbgOn = localStorage.getItem("yore.fx.wobblyDebug") === "1";
     } catch {
       _dbgOn = false;
     }
@@ -118,7 +118,7 @@ let _stage: WobblyStage | null = null;
 
 function stage(): WobblyStage | null {
   if (_stage) return _stage;
-  const base = createStage("cb-wobbly-stage", 90000, undefined, () => {
+  const base = createStage("yore-wobbly-stage", 90000, undefined, () => {
     _stage = null;
   });
   if (!base) return null;
@@ -393,7 +393,7 @@ export function beginWobble(
   if (!win || !win.isConnected) return null;
   const host = windowHostOf(win);
   if (!host) return null;
-  // Desktop windows only. A modal's host hangs off `.cb-modal-host` in
+  // Desktop windows only. A modal's host hangs off `.yore-modal-host` in
   // <body>, so it paints ITSELF rather than through the desktop composite —
   // skipping it there wouldn't hide anything and the overlay would just draw
   // a second copy on top. Dialogs open centred and are rarely dragged; no

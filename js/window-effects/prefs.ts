@@ -5,17 +5,17 @@
 // — they need a window texture, which only the permanent hosts can give us.
 // A user who finds jelly windows silly can turn one off from the console:
 //
-//     cbFx.set("wobbly", false)   // persists across reloads
-//     cbFx.get("burn")            // → true
-//     cbFx.list()                 // → { wobbly: false, burn: true }
+//     yoreFx.set("wobbly", false)   // persists across reloads
+//     yoreFx.get("burn")            // → true
+//     yoreFx.list()                 // → { wobbly: false, burn: true }
 //
-// Same shape (and same reasoning) as `js/anim-speed.js`'s `cbAnim`: a knob
-// worth having, not worth a control panel. Kept DOM-light so it imports clean
-// under `bun test`.
+// Same shape (and same reasoning) as `js/anim-speed.ts`'s console knob: a
+// knob worth having, not worth a control panel. Kept DOM-light so it imports
+// clean under `bun test`.
 
 export type FxName = "wobbly" | "burn";
 
-const KEY_PREFIX = "cb.fx.";
+const KEY_PREFIX = "yore.fx.";
 const NAMES: FxName[] = ["wobbly", "burn"];
 
 const overrides = new Map<FxName, boolean>();
@@ -55,7 +55,7 @@ export function fxList(): Record<FxName, boolean> {
 }
 
 if (typeof window !== "undefined") {
-  (window as typeof window & { cbFx?: unknown }).cbFx = {
+  (window as typeof window & { yoreFx?: unknown }).yoreFx = {
     get: fxEnabled,
     set: setFxEnabled,
     list: fxList,

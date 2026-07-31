@@ -193,7 +193,7 @@ let _stage: BurnStage | null = null;
 
 function stage(): BurnStage | null {
   if (_stage) return _stage;
-  const base = createStage("cb-burn-stage", 92000, undefined, () => {
+  const base = createStage("yore-burn-stage", 92000, undefined, () => {
     _stage = null;
   });
   if (!base) return null;

@@ -1,6 +1,6 @@
 ---
 title: "Eight toy games, one typed seam"
-date: 2026-07-16
+date: 2026-07-16T17:54:51Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 tags: [typescript, shell-migration, toy-shell, drivers]

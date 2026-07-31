@@ -1,6 +1,6 @@
 ---
 title: "The relay we didn't have to build: nix-in-wasm reaches Cachix over the Wisp uplink"
-date: 2026-07-18
+date: 2026-07-18T21:06:50Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_0138ji1XzhqPLDEEYzwQX5Sr
 pr: https://github.com/codebutler/nix-wasm/pull/167

@@ -1,6 +1,6 @@
 ---
 title: "The drop that kept phoning home"
-date: 2026-07-22
+date: 2026-07-22T04:04:19Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01WeUTnnSwRP265VChxrFmRK
 pr: https://github.com/codebutler/pc/pull/726

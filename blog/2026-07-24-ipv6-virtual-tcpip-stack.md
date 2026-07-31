@@ -1,6 +1,6 @@
 ---
 title: "IPv6 finally lands in the virtual TCP/IP stack"
-date: 2026-07-24
+date: 2026-07-24T15:59:44Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f93e8-d8d6-7f55-8418-1ee68f16a363
 pr: https://github.com/codebutler/pc/pull/744

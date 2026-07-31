@@ -1,6 +1,6 @@
 ---
 title: "Wrong twice, then a futex: chasing the Windows 2000 freeze to the engine floor"
-date: 2026-07-16
+date: 2026-07-18T15:27:31Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01WT1uvfAMnN9JtBcCootbxY
 pr: https://github.com/codebutler/pc/pull/616

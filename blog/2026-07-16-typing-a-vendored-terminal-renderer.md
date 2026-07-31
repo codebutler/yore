@@ -1,6 +1,6 @@
 ---
 title: "Typing a vendored terminal renderer without hand-rolling ghostty-web's API surface"
-date: 2026-07-16
+date: 2026-07-16T18:43:19Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
 tags: [typescript, shell-migration, terminal, ghostty, mediapipe]

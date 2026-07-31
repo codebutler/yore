@@ -1,6 +1,6 @@
 ---
 title: "Teaching a hand-written WASM Wine to open a socket"
-date: 2026-07-18
+date: 2026-07-18T20:18:19Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01GSdJmYPTgEdviPgVxTQnX6
 tags: [networking, wisp, wine, wasm, wat, sharedarraybuffer]

@@ -1,6 +1,6 @@
 ---
 title: "The phantom Home inside Home"
-date: 2026-07-24
+date: 2026-07-24T15:14:23Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f941b-66da-7955-a302-b684acc38dbe
 pr: https://github.com/codebutler/pc/pull/746

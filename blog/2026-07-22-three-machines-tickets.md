@@ -1,6 +1,6 @@
 ---
 title: "Three Machines Tickets, and the Bug That Wasn't in the Machine"
-date: 2026-07-22
+date: 2026-07-22T05:57:19Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_011NPiHZ9LPwXAZHfTxLE5Qv
 pr: https://github.com/codebutler/pc/pull/728

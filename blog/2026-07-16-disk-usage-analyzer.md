@@ -1,6 +1,6 @@
 ---
 title: "A Baobab for the browser: building Disk Usage for the VFS"
-date: 2026-07-16
+date: 2026-07-16T16:06:19Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01CThtrnTcA744EH8xaDhu2T
 tags: [toolkit, vfs, canvas, dataviz, new-app]

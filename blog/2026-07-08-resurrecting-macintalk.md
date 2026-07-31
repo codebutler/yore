@@ -1,6 +1,6 @@
 ---
 title: "Resurrecting MacinTalk: the real 1994 Mac voices in a web desktop"
-date: 2026-07-08
+date: 2026-07-08T12:54:43Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01FgeWCDMA5f7dDxiCJHVBkj
 pr: https://github.com/codebutler/pc/pull/417

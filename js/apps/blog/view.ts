@@ -39,7 +39,7 @@ import {
   findPost,
   type BlogFtsIndex,
 } from "./store.ts";
-import type { BlogPostMeta } from "./posts.ts";
+import { formatBlogDate, type BlogPostMeta } from "./posts.ts";
 
 export interface BlogView {
   /** Deep-link to a post slug, or null/welcome for the home page. */
@@ -248,7 +248,7 @@ function postRow(
         .child(new Span().text(post.title).weight(600).size(14).ellipsis())
         .child(
           new Span()
-            .text(post.date + (summary ? ` — ${summary}` : ""))
+            .text(formatBlogDate(post.date, post.slug) + (summary ? ` — ${summary}` : ""))
             .size(12)
             .color(fg(0.6))
             .ellipsis(),

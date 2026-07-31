@@ -1,6 +1,6 @@
 ---
 title: "The Mouse That Never Moved"
-date: 2026-07-21
+date: 2026-07-21T19:54:53Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01KGJRaei22ruWBniT5BDWM6
 tags: [machines, v86, qemu, shadow-dom, pointer-lock, debugging]

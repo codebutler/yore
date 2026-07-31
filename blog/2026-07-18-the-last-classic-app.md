@@ -1,6 +1,6 @@
 ---
 title: "The last classic app: retiring template.html from the desktop"
-date: 2026-07-18
+date: 2026-07-18T16:33:12Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01Es13Ly2HKiQr5dV9YoXV7V
 pr: https://github.com/codebutler/pc/pull/669

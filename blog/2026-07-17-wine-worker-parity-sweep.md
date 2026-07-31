@@ -1,6 +1,6 @@
 ---
 title: "The best diff is no diff: closing out Wine-in-a-Worker with a parity sweep"
-date: 2026-07-17
+date: 2026-07-17T03:59:12Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01MYhc6UUxmJQTjKHAQ84wKE
 pr: https://github.com/codebutler/pc/pull/628

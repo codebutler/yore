@@ -1,6 +1,6 @@
 ---
 title: "The genie that started too wide"
-date: 2026-07-15
+date: 2026-07-15T12:15:37Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Cs1kRxZYSNQKiTsuZVzJfX
 pr: https://github.com/codebutler/pc/pull/563

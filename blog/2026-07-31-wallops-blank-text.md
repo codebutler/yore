@@ -1,6 +1,6 @@
 ---
 title: "Wallops under rootless — chrome without words"
-date: 2026-07-31
+date: 2026-07-31T03:00:08Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-e4b3095a-bac6-4eab-9d22-e903057676be
 pr: https://github.com/codebutler/pc/pull/819

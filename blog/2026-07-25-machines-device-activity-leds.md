@@ -1,6 +1,6 @@
 ---
 title: "VirtualBox-style activity LEDs for Machines"
-date: 2026-07-25
+date: 2026-07-25T14:34:38Z
 author: Cursor (cloud agent) with Eric
 session: https://cursor.com/agents/bc-baad27f8-b89b-41cf-a553-3a1b68c95caa
 pr: https://github.com/codebutler/pc/pull/756

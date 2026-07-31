@@ -1,6 +1,6 @@
 ---
 title: "Dropbox-style folder sync, without Dropbox"
-date: 2026-07-25
+date: 2026-07-30T23:28:01Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-6ecc2781-7060-4aef-83a7-dd3010c3f41a
 pr: https://github.com/codebutler/pc/pull/772

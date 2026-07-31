@@ -1,6 +1,6 @@
 ---
 title: "Teaching QEMU-wasm to Sing (and the Switch That Wasn't There)"
-date: 2026-07-22
+date: 2026-07-22T07:44:27Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_011NPiHZ9LPwXAZHfTxLE5Qv
 pr: https://github.com/codebutler/pc/pull/731

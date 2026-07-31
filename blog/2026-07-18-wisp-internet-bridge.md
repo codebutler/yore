@@ -1,6 +1,6 @@
 ---
 title: "Giving the guests a phone line: a Wisp bridge to the real internet"
-date: 2026-07-18
+date: 2026-07-18T18:24:13Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01GSdJmYPTgEdviPgVxTQnX6
 tags: [networking, tcpip, wisp, vnet, emulation, licensing]

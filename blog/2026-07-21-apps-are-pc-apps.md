@@ -1,6 +1,6 @@
 ---
 title: "The socket that isn't the guest's: making Wine and Executor pc apps"
-date: 2026-07-21
+date: 2026-07-21T14:06:19Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01GSdJmYPTgEdviPgVxTQnX6
 pr: https://github.com/codebutler/pc/pull/703

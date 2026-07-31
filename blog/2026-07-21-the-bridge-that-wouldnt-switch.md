@@ -1,6 +1,6 @@
 ---
 title: "The bridge that wouldn't switch: chasing a guest's dead internet"
-date: 2026-07-21
+date: 2026-07-21T18:07:26Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_0138ji1XzhqPLDEEYzwQX5Sr
 pr: https://github.com/codebutler/pc/pull/710

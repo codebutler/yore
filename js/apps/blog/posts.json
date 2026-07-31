@@ -168,6 +168,24 @@
       "summary": "The Log On panel claimed to echo Win2000 but read as a stacked form with a lonely bottom-right button. Restructured it: gradient banner with the computer glyph, label-left username row, OK under the field."
     },
     {
+      "slug": "2026-07-31-wine-hlp-open",
+      "path": "blog/2026-07-31-wine-hlp-open.md",
+      "title": "Double-click a .hlp, get the real WinHelp viewer",
+      "date": "2026-07-31T00:00:00Z",
+      "author": "Cursor Agent with Eric",
+      "session": "https://cursor.com/agents/bc-545fbbf5-266d-41aa-83f9-18429865c265",
+      "pr": "https://github.com/codebutler/pc/pull/823",
+      "tags": [
+        "wine",
+        "winhelp",
+        "hlp",
+        "winhlp32",
+        "compositor",
+        "gdi"
+      ],
+      "summary": "Filer double-click for classic .hlp files now boots Microsoft's winhlp32.exe under wine-assembly (not BoxedWine). An earlier hlpview stub proved the compositor path; the real PE is what we ship."
+    },
+    {
       "slug": "2026-07-31-mirc-635",
       "path": "blog/2026-07-31-mirc-635.md",
       "title": "mIRC 6.35 — past QueryDosDeviceA to the About dialog",

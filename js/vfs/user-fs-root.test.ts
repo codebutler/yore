@@ -29,7 +29,7 @@ describe("userFS root path segments", () => {
     expect(dirname("/")).toBe("/");
   });
 
-  test("child-by-name write would look up [ROOT, \"\"] — not the root inode", () => {
+  test('child-by-name write would look up [ROOT, ""] — not the root inode', () => {
     // Document the footgun the write("/") special-case closes: a lookup
     // keyed on (parentId=ROOT, name="") never matches the root record
     // (parentId=null), so a naive put would create a NEW sibling.

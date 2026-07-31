@@ -56,6 +56,16 @@
       "summary": "Disc Setup sat at a full progress bar after the download finished while sha256 verify and the VFS write still ran. Split Downloading from an indeterminate Installing phase so the stall reads as work."
     },
     {
+      "slug": "2026-07-31-filer-blank-home-and-list-height",
+      "path": "blog/2026-07-31-filer-blank-home-and-list-height.md",
+      "title": "The blank folder that was Home itself",
+      "date": "2026-07-31",
+      "author": "Cursor Agent with Eric",
+      "session": "https://cursor.com/agents/bc-5fdd5b55-ee45-4fcc-8480-2463888285c5",
+      "tags": ["filer", "vfs", "folder-view", "places-tree"],
+      "summary": "Filer's Home listing showed a nameless folder, and the places tree nested Home under itself. The ghost was userFS.write(\"/\") minting a sibling of the root inode — triggered every boot by ensurePublicIndex's mkdirp. Separately, list view stopped filling the pane after <yore-table> became .yore-table-host."
+    },
+    {
       "slug": "2026-07-31-display-settings",
       "path": "blog/2026-07-31-display-settings.md",
       "title": "A Display panel for the Compiz knobs",

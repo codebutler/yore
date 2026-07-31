@@ -91,9 +91,11 @@ const VERT_SRC = `
   }
 `;
 
-// One program, two passes: the drop shadow is the same mesh shifted by the
-// CSS shadow offset and filled flat (u_solid.a > 0), drawn under the textured
-// window. The shadow therefore wobbles WITH the window, which is both what
+// One program, three passes: the drop shadow is the same mesh shifted by the
+// CSS shadow offset and filled flat (u_solid.a > 0), the unshifted silhouette
+// is punched out (so the solid never sits under the window — matching
+// paintWindowShadow's even-odd clip), then the textured window is drawn on
+// top. The shadow therefore wobbles WITH the window, which is both what
 // Compiz did and the only option here — the desktop composite that normally
 // paints it (paintWindowShadow) skips a host while an effect owns its pixels.
 const FRAG_SRC = `
@@ -284,12 +286,26 @@ function draw(run: WobbleRun) {
 
   // Shadow first, offset and flat; then the window over it. Blending is
   // premultiplied (ONE, ONE_MINUS_SRC_ALPHA), so premultiply the fill.
+  //
+  // Critical: punch the unshifted silhouette out of the solid before the
+  // textured pass. paintWindowShadow does the same with an even-odd clip —
+  // CSS drop shadows never paint *under* the border box. Drawing the full
+  // solid mesh and relying on the texture to cover it tinted every
+  // anti-aliased edge (and any translucent chrome) for the length of the
+  // drag: the 1px just inside the border went from body (242,246,250) at
+  // rest to a muddy (235,240,246) while wobbling. ZERO,ZERO writes
+  // transparent into the window region regardless of the fragment colour.
   const sh = run.shadow;
   if (sh) {
     const [r, g, b, a] = sh.rgba;
     gl.uniform2f(st.loc.shift, (sh.dx / vw) * 2, (-sh.dy / vh) * 2);
     gl.uniform4f(st.loc.solid, r * a, g * a, b * a, a);
     gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
+
+    gl.blendFunc(gl.ZERO, gl.ZERO);
+    gl.uniform2f(st.loc.shift, 0, 0);
+    gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
   gl.uniform2f(st.loc.shift, 0, 0);
   gl.uniform4f(st.loc.solid, 0, 0, 0, 0);

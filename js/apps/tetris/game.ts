@@ -3,11 +3,12 @@
 // scoring (40/100/300/1200 per 1/2/3/4 lines, × level).
 //
 // Host wiring is the windowed-host flavour only — no wallpaper twin.
-// All input scoped via the cb-window's setKeyHandler so unfocused
+// All input scoped via the yore-window's setKeyHandler so unfocused
 // windows don't steal the keys.
 
 import * as music from "./audio.ts";
 import type { ToyHost, CreateGameOpts } from "../../lib/toy-shell-types.ts";
+import type { KeySample } from "../../../sdk/platform/dom.ts";
 
 const COLS = 10;
 const ROWS = 20;
@@ -515,7 +516,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   }
 
   function drawBlock(
-    ctx: CanvasRenderingContext2D,
+    ctx: OffscreenCanvasRenderingContext2D,
     color: string,
     px: number,
     py: number,
@@ -536,7 +537,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   }
 
   function drawGhostBlock(
-    ctx: CanvasRenderingContext2D,
+    ctx: OffscreenCanvasRenderingContext2D,
     color: string,
     px: number,
     py: number,
@@ -553,7 +554,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   }
 
   function drawPiecePreview(
-    ctx: CanvasRenderingContext2D,
+    ctx: OffscreenCanvasRenderingContext2D,
     name: PieceName,
     originX: number,
     originY: number,
@@ -586,7 +587,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   }
 
   function render() {
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     const { W, H, scale, offX, offY } = layout();
     // Palette mirrors tokens.css (--c-fg / --c-accent / --bg-window) so
     // Tetris reads as part of the same theme as the rest of the desktop.
@@ -692,7 +693,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
     });
 
     // SCORE / LINES / LEVEL used to live here as a third panel section.
-    // They now ride in the surrounding cb-statusbar so the side panel
+    // They now ride in the surrounding yore-statusbar so the side panel
     // only carries piece previews — which are play-area data, not chrome.
 
     ctx.restore();
@@ -723,52 +724,52 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   }
 
   // ── Input ────────────────────────────────────────────────────────────
-  function onKey(e: KeyboardEvent) {
-    if (e.type !== "keydown") return false;
-    if (e.key === "Escape") {
+  function onKey(k: KeySample) {
+    if (k.kind !== "down") return false;
+    if (k.key === "Escape") {
       host.requestQuit?.();
       return true;
     }
-    if (e.key === "r" || e.key === "R") {
+    if (k.key === "r" || k.key === "R") {
       reset();
       return true;
     }
-    if (e.key === "m" || e.key === "M") {
+    if (k.key === "m" || k.key === "M") {
       music.toggle();
       return true;
     }
-    if (e.key === "p" || e.key === "P") {
+    if (k.key === "p" || k.key === "P") {
       if (phase === "play") phase = "paused";
       else if (phase === "paused") phase = "play";
       publishState();
       return true;
     }
     if (phase !== "play") return false;
-    if (e.key === "ArrowLeft") {
+    if (k.key === "ArrowLeft") {
       tryMove(-1, 0);
       return true;
     }
-    if (e.key === "ArrowRight") {
+    if (k.key === "ArrowRight") {
       tryMove(1, 0);
       return true;
     }
-    if (e.key === "ArrowDown") {
+    if (k.key === "ArrowDown") {
       softDrop();
       return true;
     }
-    if (e.key === "ArrowUp" || e.key === "x" || e.key === "X") {
+    if (k.key === "ArrowUp" || k.key === "x" || k.key === "X") {
       tryRotate(1);
       return true;
     }
-    if (e.key === "z" || e.key === "Z" || e.key === "Control") {
+    if (k.key === "z" || k.key === "Z" || k.key === "Control") {
       tryRotate(-1);
       return true;
     }
-    if (e.key === " ") {
+    if (k.key === " ") {
       hardDrop();
       return true;
     }
-    if (e.key === "Shift" || e.key === "c" || e.key === "C") {
+    if (k.key === "Shift" || k.key === "c" || k.key === "C") {
       doHold();
       return true;
     }

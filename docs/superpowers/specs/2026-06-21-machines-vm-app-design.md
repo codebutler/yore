@@ -47,7 +47,7 @@ same interface without touching the manager shell.
 3. **v86 only in v1.** Backend interface designed for the others; they ship
    later.
 4. **Manager + per-VM windows.** One singleton manager window; each booted VM
-   gets its own cb-window (`instanceKey = vm id`). Multiple VMs run
+   gets its own yore-window (`instanceKey = vm id`). Multiple VMs run
    concurrently.
 
 ## Architecture
@@ -60,7 +60,7 @@ js/apps/machines/
   index.js             create() factory — owns manager + per-VM window lifecycle, onQuit
   manager.js           library list + gallery UI (manager window body)
   vm-window.js         per-VM display window (screen container + VM toolbar)
-  store.js             IndexedDB persistence (cb-vms): vms + snapshots stores
+  store.js             IndexedDB persistence (yore-vms): vms + snapshots stores
   backends/
     backend-types.js   JSDoc typedefs for the Backend + Profile + Handle interface
     registry.js        backend id -> module (v86, mock); the only place backends are listed
@@ -116,7 +116,7 @@ The manager only ever calls `catalog()` and `boot()` and uses the returned
   `emscripten-slot` at boot; the manager refuses to boot a second exclusive VM
   while one runs (and surfaces a "power off X first" dialog).
 
-### Persistence — app-owned IndexedDB `cb-vms`
+### Persistence — app-owned IndexedDB `yore-vms`
 
 Two object stores (heavy binary state does not belong in the user-facing VFS):
 
@@ -135,7 +135,7 @@ load.
 - **Add VM:** New → gallery → pick profile → `createVm({ backendId, profileId,
   name })`. Name defaults to the profile name, deduped (`FreeDOS`, `FreeDOS 2`,
   …). Record appears in the library, powered off. No customization.
-- **Boot:** open per-VM cb-window (`instanceKey = vm.id`), call
+- **Boot:** open per-VM yore-window (`instanceKey = vm.id`), call
   `backend.boot(container, profile, snapshot?)`. On first boot the base image
   is fetched from the profile's remote URL (the documented exception).
 - **Pause / Resume:** via the VM-window toolbar → `handle.pause/resume`.
@@ -195,14 +195,14 @@ images) before writing the shell — this keeps the gallery real either way.
 ## UI
 
 ### Manager window (singleton, `app="machines"`)
-- `cb-toolbar`: **New** · **Start** · **Pause** · **Power Off** · **Remove**
+- `yore-toolbar`: **New** · **Start** · **Pause** · **Power Off** · **Remove**
   (icons from `css/icons.css`; draw a `pc/` glyph if no clean existing one —
   one icon / one meaning).
 - Body: list of VM rows (`.is-selected` for selection), each showing name,
   backend label, and status (`Powered Off` / `Running` / `Paused`). Status
   reflects whether a VM window is currently open/running.
-- `cb-statusbar`: VM count / selected status.
-- `cb-empty`: "No virtual machines yet — click New."
+- `yore-statusbar`: VM count / selected status.
+- `yore-empty`: "No virtual machines yet — click New."
 - **New** swaps the body (or opens an overlay panel within the window) to the
   **gallery**: a grid of tiles, each `paintGlyph` icon + name + one-line blurb.
   Clicking a tile creates the VM and returns to the library.
@@ -219,7 +219,7 @@ image URL(s) + memory sizes + boot order.
 - Body: the backend's screen container (v86 renders a text screen + graphical
   canvas into elements we hand it — shadow DOM is fine since v86 takes element
   references, not selectors).
-- `cb-toolbar`: **Pause/Resume** · **Reset** · **Ctrl-Alt-Del** · **Power Off**.
+- `yore-toolbar`: **Pause/Resume** · **Reset** · **Ctrl-Alt-Del** · **Power Off**.
 - Input: pointer-lock for relative mouse, canvas refocus so the guest keeps
   keyboard focus (pattern akin to `installCanvasRefocus`).
 - Closing the window powers the VM off (snapshot + destroy).
@@ -256,6 +256,6 @@ is verifiable without the network.
 - Final pinned gallery list (which copy.sh images actually load under COEP
   isolation on the preview deploy).
 - The `machines` / VM-screen icons (reuse an existing monitor/server glyph or
-  draw one in `img/icons/pc/`).
+  draw one in `img/icons/yore/`).
 - Whether the gallery is an in-window body swap or a small modal panel
   (lean: in-window body swap, back button to the library).

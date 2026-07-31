@@ -146,7 +146,7 @@ export function buildMachinesView(
   });
 
   // Bare Toolbar — the strip layout (row, min-height, gap, padding, border,
-  // tint, clip) all comes from the widget's cb-toolbar chrome.
+  // tint, clip) all comes from the widget's yore-toolbar chrome.
   const toolbar = new Toolbar();
   toolbar.children([
     toolbarBtn({ icon: "plus", label: "New", tip: "New machine", onClick: opts.onNew }),
@@ -236,7 +236,7 @@ export function buildMachinesView(
   // exact same line between the panes, so the sidebar's own border is
   // dropped here to avoid doubling it — a convergence onto the canonical
   // widget, not a visual change (same color/thickness at rest).
-  const sidebar = new Box().relative().scroll().cls("cb-scroll-thin").bg(fg(0.03));
+  const sidebar = new Box().relative().scroll().cls("yore-scroll-thin").bg(fg(0.03));
   sidebar.children([list, listEmpty]);
 
   // ── Details pane ──
@@ -368,7 +368,7 @@ export function buildMachinesView(
     .flex("1 1 auto")
     .minH(0);
 
-  const statusLabel = new Label().cls("cb-selectable").bindText(statusText);
+  const statusLabel = new Label().cls("yore-selectable").bindText(statusText);
   const status = new StatusBar().child(statusLabel);
 
   const root = new Window(chrome).fill().minH(0);

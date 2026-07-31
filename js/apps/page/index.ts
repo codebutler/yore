@@ -1,6 +1,6 @@
 // Page — rich-text word processor on the sdk/gui toolkit. One window per open
 // file, keyed by VFS inode (survives renames via followById). This file is the
-// DOM-free lifecycle (the no-DOM gate): every cb-window handle is typed
+// DOM-free lifecycle (the no-DOM gate): every yore-window handle is typed
 // `unknown` (never introspected as a DOM element) and narrowed to a local
 // structural `WinHandle` at each point of use, the same opaque-handle posture
 // as text/paint document towards a DOM boundary — just spelled with a real
@@ -23,14 +23,14 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.ts";
-import { buildJoinUrl } from "../../collab/invite.ts";
+import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
+import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
 import { createPageDriver, bindPageHide, type PageEntry, type PageWin } from "./page-window.ts";
 import { pathLabel } from "./page-model.ts";
 
 // Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches on a cb-window element. `mountToolkitInstanceWindow`'s `win`
+// file touches on a yore-window element. `mountToolkitInstanceWindow`'s `win`
 // is a real (but bare) `Element` — missing `.dataset`/`.setTitle`/
 // `._instance`, which only exist on the `HTMLElement` augmentation in
 // js/types/globals.d.ts — so every handle this file receives is treated as
@@ -45,11 +45,11 @@ interface WinHandle {
 }
 
 // The lazily-imported collab module (./share.ts), typed off its own exports
-// rather than duplicating collab/doc-collab.ts's unexported hook/status
+// rather than duplicating yorelink/yorelink-doc.ts's unexported hook/status
 // shapes — same `typeof import(...)` pattern as js/apps/egg's lazy modules.
 type ShareModule = typeof import("./share.ts");
 
-// The subset of doc-collab.ts's (unexported) DocCollabStatus this file reads
+// The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
 // off a share-status callback.
 interface CollabStatus {
   role: string;
@@ -59,7 +59,7 @@ interface CollabStatus {
   hostDocName: string;
 }
 
-// Connection descriptor for a joining peer: collab/invite.ts's
+// Connection descriptor for a joining peer: yorelink/invite.ts's
 // parseJoinParams() result plus the room id derived from its secret.
 interface PeerDescriptor {
   roomId: string;
@@ -158,7 +158,7 @@ export function create() {
       return [
         { separator: true },
         {
-          label: entry?.shareMod?.isSharing(entry) ? "Stop Collab" : "Collab…",
+          label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: async () => {
             if (entry) await onShareClick(entry);
           },
@@ -214,10 +214,10 @@ export function create() {
 
   function onShareStatus(entry: PageEntry, s: CollabStatus): void {
     const { role, state, memberCount, hostName, hostDocName } = s;
-    // role is always "host"/"peer" at runtime (doc-collab.ts pins it from the
+    // role is always "host"/"peer" at runtime (yorelink-doc.ts pins it from the
     // connection descriptor) — CollabStatus keeps it as `string` so this
     // handler stays assignable as doc-collab's onStatus hook (whose upstream
-    // DocCollabStatus.role is also untyped-narrower `string`).
+    // YoreLinkStatus.role is also untyped-narrower `string`).
     entry.view.setShareStatus({ role: role as "host" | "peer", state, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
@@ -307,7 +307,7 @@ export function create() {
       if (typeof url === "string") show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
       show();

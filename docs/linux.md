@@ -17,7 +17,7 @@
 >
 > **Last updated:** 2026-07-12 (**/Linux — the running guest's filesystem
 > mounted into pc, reverse 9P over vsock; issue #472**). The mirror image of
-> the host→guest `/mnt/pc` mount: pc is now also a 9P2000.L **client**
+> the host→guest `/mnt/yore` mount: pc is now also a 9P2000.L **client**
 > (`js/vfs/backends/guest-9p.js` — the vendored codec used client-direction,
 > with component-wise symlink-splice resolution for the Nix tree), fed by a
 > guest connection accepted on vsock port **1025** (`js/linux/guest-fs.js`,
@@ -30,7 +30,7 @@
 > `Categories=` mapping). Filer/Text/Quick Look get the whole guest FS for
 > free. **Pends the guest half**: a small read-only 9P file server (`ninepd`)
 > started from inittab that connects OUT to port 1025 — nix-wasm work (split
-> a nix-wasm ticket; it must not descend into `/mnt/pc`, or the host↔guest
+> a nix-wasm ticket; it must not descend into `/mnt/yore`, or the host↔guest
 > mounts recurse into each other). Host side fully verified headless: bun
 > tests loop the client against the vendored ninep server, and
 > `scripts/e2e/guest-fs-shot.mjs` drives the real mount + Filer + tray menu
@@ -292,7 +292,7 @@
 > `wasm32-linux-musl` recipe, runs from the 9P VFS) + **Phase E/N1 done** —
 > multi-mount 9P (per-connection `cid` from `trans_cb` through the ring to a
 > per-connection server) + a read-only content-addressed `/nix` store; a program
-> runs from `/nix/store` over 9P (concurrent with `/mnt/pc`), verified headless
+> runs from `/nix/store` over 9P (concurrent with `/mnt/yore`), verified headless
 > (`exec-prog-nix.mjs`) + **N2 gates open** — pthreads work (musl clone-varargs
 > fix) and POSIX file locking works on ramfs + 9P (`CONFIG_FILE_LOCKING` +
 > server `Tlock`/`Tgetlock`), `threads.mjs` + **utmp session accounting**
@@ -319,7 +319,7 @@ real `fork`/`exec`/`clone` exist and the WASI fork/exec wall V1 engineers around
 simply isn't there. BusyBox+musl userspace, xterm.js console, one Web Worker per
 task over a shared `WebAssembly.Memory`.
 
-pc's VFS is mounted into Linux at `/mnt/pc` over **9P** (the in-kernel `v9fs`
+pc's VFS is mounted into Linux at `/mnt/yore` over **9P** (the in-kernel `v9fs`
 client, answered by a JS 9P2000.L server backed by `vfs.*`), so real Linux tools
 read/write the *same files* Filer and the V1 terminal see.
 
@@ -333,23 +333,23 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 | Phase | Goal | State | Notes |
 |---|---|---|---|
 | **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (nix-wasm `runtime/`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (nix-wasm `runtime/` stress test). |
-| **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (nix-wasm `runtime/node/smoke.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
+| **B** | Mount VFS over 9P | ✅ | `ls /mnt/yore` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/yore/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (nix-wasm `runtime/node/smoke.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`cbhello/build.sh` in nix-wasm) and exec'd from the 9P VFS (nix-wasm `runtime/`). The reusable build recipe seeds Phase E's stdenv. |
-| **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). **pc#325** adds a second `/Ctl` transport over **AF_VSOCK** (`js/guest-ctl (protocol.js + vsock.js)`, nix-wasm#10 option 3) behind a flag (`createKernelService({ vsockCtl })` / `window.__linuxVsockCtl`) — same seams, length-prefixed framing on `CTL_PORT`; the 9P mount stays the default until the vsock path is proven, then it's retired. |
-| **E** | Nix ladder (N0→N4) | 🟡 → **#139** | **N0 ✅ N1 ✅** — a read-only content-addressed `/nix` store mounts beside `/mnt/pc` (multi-mount 9P by per-connection `cid`) and a program runs from its store path (nix-wasm `runtime/`). **N2 gates ✅** (nix-wasm `runtime/`): pthreads (musl clone-varargs fix) + POSIX file locking on ramfs/9P (`CONFIG_FILE_LOCKING` + `Tlock`) — both needed by Nix (sqlite store DB + clang). **The Nix port proper is #139** — port real Nix (C++) to run in-guest on `wasm32-linux-musl` and build packages from source; the first gate is a C++ toolchain (`libc++` + `clang`) running in-guest. (Do **not** reimplement Nix's internals in JS — that detour was reverted; see the header note.) |
+| **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/yore/Ctl/open` launches a pc app, `cat /mnt/yore/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/yore/Ctl/notify` posts a toast (`js/notify.js`). **pc#325** adds a second `/Ctl` transport over **AF_VSOCK** (`js/guest-ctl (protocol.js + vsock.js)`, nix-wasm#10 option 3) behind a flag (`createKernelService({ vsockCtl })` / `window.__linuxVsockCtl`) — same seams, length-prefixed framing on `CTL_PORT`; the 9P mount stays the default until the vsock path is proven, then it's retired. |
+| **E** | Nix ladder (N0→N4) | 🟡 → **#139** | **N0 ✅ N1 ✅** — a read-only content-addressed `/nix` store mounts beside `/mnt/yore` (multi-mount 9P by per-connection `cid`) and a program runs from its store path (nix-wasm `runtime/`). **N2 gates ✅** (nix-wasm `runtime/`): pthreads (musl clone-varargs fix) + POSIX file locking on ramfs/9P (`CONFIG_FILE_LOCKING` + `Tlock`) — both needed by Nix (sqlite store DB + clang). **The Nix port proper is #139** — port real Nix (C++) to run in-guest on `wasm32-linux-musl` and build packages from source; the first gate is a C++ toolchain (`libc++` + `clang`) running in-guest. (Do **not** reimplement Nix's internals in JS — that detour was reverted; see the header note.) |
 
 **Dependency:** #72 (cross-origin isolation → `SharedArrayBuffer`) — satisfied
 (dev-server sends COOP/COEP; GitHub Pages gets it via `coi-serviceworker.js`).
 
 ## Architecture — the request path
 
-One `ls /mnt/pc/Home` from inside Linux traverses the whole stack. Nothing is
+One `ls /mnt/yore/Home` from inside Linux traverses the whole stack. Nothing is
 stubbed:
 
 ```
 BusyBox  ls
   → v9fs                              (in-kernel 9P client, stock)
-  → trans_cb.request()               vendor/linux-wasm/patches/0001-9p-trans_cb.patch
+  → trans_yore.request()               vendor/linux-wasm/patches/0001-9p-trans_yore.patch
   → wasm_driver_9p_request()         host import (the only line of C we add to 9P)
   → vendor/linux-wasm/runtime/ninep/host-call.js   copies the frame out of kernel memory,
                                                     drives the ring, blocks the task-worker
@@ -372,12 +372,12 @@ VFS inodes** so they're stable across rename.
 | File | Role |
 |---|---|
 | `protocol.js` | Schema-driven 9P2000.L wire codec (encode/decode). Pure, dependency-free — no standalone JS 9P lib exists, so we wrote one. |
-| `server.js` | `createNinePServer({ vfs })` (or `{ exports: { "/": vfs, nix: storeVfs } }`) — one handler per message → a plain `vfs.*` call; inode→qid interning; honors `O_TRUNC` on `Tlopen`. **Multi-connection** (Phase E/N1): `handle(bytes, cid)` keys per-connection state (negotiated msize + fid namespace) by a connection id, and `Tattach` selects a backend by `aname` — so several guest mounts (`/mnt/pc`, `/nix`) share one `trans_cb` ring without colliding fids or clobbering msize. `cid` defaults to 0 (single mount = today's behavior). Byte-range locks (`Tlock`/`Tgetlock`) always grant / report no conflict — v9fs arbitrates locks locally first, so with one client per export that's correct (sqlite needs this; v9fs emulates `flock` as a whole-file POSIX lock). No app-specific special-casing. |
+| `server.js` | `createNinePServer({ vfs })` (or `{ exports: { "/": vfs, nix: storeVfs } }`) — one handler per message → a plain `vfs.*` call; inode→qid interning; honors `O_TRUNC` on `Tlopen`. **Multi-connection** (Phase E/N1): `handle(bytes, cid)` keys per-connection state (negotiated msize + fid namespace) by a connection id, and `Tattach` selects a backend by `aname` — so several guest mounts (`/mnt/yore`, `/nix`) share one `trans_cb` ring without colliding fids or clobbering msize. `cid` defaults to 0 (single mount = today's behavior). Byte-range locks (`Tlock`/`Tgetlock`) always grant / report no conflict — v9fs arbitrates locks locally first, so with one client per export that's correct (sqlite needs this; v9fs emulates `flock` as a whole-file POSIX lock). No app-specific special-casing. |
 | `mem-vfs.js` | In-memory implementation of the async typed-record VFS API, so the request path runs headless under `bun test`. |
 | `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. Each request slot also carries a `cid` word (connection id = which guest mount) so the server can isolate per-mount state (Phase E/N1). |
 | `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle(bytes, cid)` (cid read from the slot); `run()` sleeps on the doorbell via `Atomics.waitAsync`. |
 | `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
-| `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (nix-wasm `runtime/node/smoke.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/pc`). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
+| `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (nix-wasm `runtime/node/smoke.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/yore`). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
 
 ### Desktop bridge — `js/guest-ctl (protocol.js + vsock.js)` (over AF_VSOCK)
 The `/Ctl` desktop-control bridge (launch app / clipboard / notify) rides
@@ -392,7 +392,7 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 
 > **Retired (nix-wasm#60 Phase 2):** the bespoke 9P `aname` `/Ctl` mount — the
 > synthetic `ctl-device.js` backend + `ctl-mount.js` (`withCtlDevice`) composite,
-> driven by `echo … > /mnt/pc/Ctl/open` — is gone, replaced by the vsock path
+> driven by `echo … > /mnt/yore/Ctl/open` — is gone, replaced by the vsock path
 > above (mirroring how `trans_cb` was retired only after virtio-9p booted).
 
 ### Boot + session — `js/linux/` (thin glue) and `vendor/linux-wasm/runtime/` (engine)
@@ -448,7 +448,7 @@ Two committed binary artifacts pc loads as-is:
 and `initramfs.cpio.gz` (660 KB — BusyBox 1.36.1 + musl 1.2.5 + `pc-init`).
 
 What pc adds on top of upstream:
-- **`patches/0001-9p-trans_cb.patch`** — `net/9p/trans_cb.c`, a `p9_trans_module`
+- **`patches/0001-9p-trans_yore.patch`** — `net/9p/trans_yore.c`, a `p9_trans_module`
   named `cb` whose `.request()` calls the single host import
   `wasm_driver_9p_request` (+ `Kconfig`/`Makefile`, `CONFIG_NET_9P_CB`). Mirrors
   the in-tree console driver `drivers/tty/hvc/hvc_wasm.c`. Built-in (`=y`), not a
@@ -533,7 +533,7 @@ What pc adds on top of upstream:
   starved Nix's heap). Design + as-built + the arena post-mortem:
   `docs/linux-exec-module-cache.md`.
 - **`pc-init`** — the initramfs `/init`: `mount -t 9p -o
-  trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc`, seed
+  trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/yore`, seed
   `/etc/passwd` + `/etc/group` + empty `/var/run/utmp` + `/var/log/wtmp`, write
   an inittab running a throttled file-backed `syslogd` (`/var/log/messages` —
   no `-C`: shm needs SYSVIPC which this kernel lacks, and a dying respawn line
@@ -594,7 +594,7 @@ once nix-wasm took over the build.)
 - **Booting the kernel needs a browser** — SMP bringup deadlocks under Bun but
   works in headless **Chromium** (pc's real target). The nix-wasm repo's
   `runtime/node/smoke.mjs` boots `vmlinux.wasm`, runs `ls`/`cat` against
-  `/mnt/pc`, and fails unless real files come back over 9P. The `runtime/web/`
+  `/mnt/yore`, and fails unless real files come back over 9P. The `runtime/web/`
   browser demo pages boot over a seeded `MemVfs` or the real VFS.
 - **nix-wasm `runtime/node/smoke.mjs` is the cheap default loop** — one
   kernel boot (over the real `js/vfs`), then mount + read + write/append + `ls`
@@ -628,7 +628,7 @@ once nix-wasm took over the build.)
   dispatch headless; nix-wasm's `vsock-ctl-smoke.mjs` proves the guest→host→guest
   round-trip end to end (guest `pcctl` → host listener). In the live desktop,
   `pcctl open calc` opens Calc and `pcctl notify …` pops a toast. (The 9P-era
-  `echo calc > /mnt/pc/Ctl/open` ergonomics + PR #105 screenshots are historical,
+  `echo calc > /mnt/yore/Ctl/open` ergonomics + PR #105 screenshots are historical,
   pre-vsock-migration.)
 - **The committed artifacts are real builds** — the single-console kernel
   (2026-06-09), the **multi-console rebuild** (2026-06-10: 8 hvc lines +
@@ -653,8 +653,8 @@ like `pcctl`); either a `u9fs` port or a ~500-line `ninepd`
 (version/attach/walk/open/read/readdir/getattr/readlink/clunk) — started from
 inittab, connecting OUT to host vsock port **1025** and holding the stream.
 Two guest-side requirements: (1) serve `/` but do **not** descend into
-`/mnt/pc` (export the rootfs only, or 9P's walk-per-component makes the
-host↔guest mounts recurse into each other: `/mnt/pc/Linux/mnt/pc/…`);
+`/mnt/yore` (export the rootfs only, or 9P's walk-per-component makes the
+host↔guest mounts recurse into each other: `/mnt/yore/Linux/mnt/yore/…`);
 (2) reconnect on drop (pc replaces the mount on a fresh dial-in). Until it
 ships in a republished image, `/Linux` simply never appears and the tray
 menu's Applications submenu shows its placeholder row.
@@ -711,12 +711,12 @@ hands the bytes to the host, which `WebAssembly.instantiate()`s the module with
 the syscall imports on the task's worker. The 9P server reports VFS files
 executable (`0755` in `vendor/linux-wasm/runtime/ninep/server.js` `modeOf` — without it `MAY_EXEC`
 rejects every VFS file, since chmod is a no-op), so `vm_mmap` over `trans_cb`
-serves the program bytes and a program runs straight from `/mnt/pc`.
+serves the program bytes and a program runs straight from `/mnt/yore`.
 
 **Verified end-to-end with a non-BusyBox program** (nix-wasm `runtime/`):
 `cbhello` — built from `cbhello/cbhello.c` via the `wasm32-linux-musl`, `-fPIC
 -shared` (→ `dylink.0`) recipe in `cbhello/build.sh` — is seeded into the VFS and
-exec'd from `/mnt/pc/Home/cbhello`, printing its message and echoing argv (exit
+exec'd from `/mnt/yore/Home/cbhello`, printing its message and echoing argv (exit
 0). The recipe emits a module with crt1.o's `_start` + the `__wasm_syscall_N` /
 `memory` / table imports the host bridge wires (the same shape as `vendor/busybox`).
 (A separate test exec's a copied busybox from ramfs + VFS.)
@@ -765,7 +765,7 @@ the toolchain.
   opening a dead window (`hasFreeConsole()` gate).
 - [x] **Shut Down / survives-close test** — `scripts/linux-demo/survives-close.mjs`
   (pc app-level Playwright harness): close → kernel stays (tray) → relaunch resumes → Shut Down tears down.
-- [x] **`pcctl open` path mapping** — strips a `/mnt/pc` prefix (so the in-guest path
+- [x] **`pcctl open` path mapping** — strips a `/mnt/yore` prefix (so the in-guest path
   works) and notifies on a missing target instead of silently no-op'ing.
 
 Deferred:

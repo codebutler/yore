@@ -1,22 +1,28 @@
-// flash-window.ts — the DOM-owning driver for Flash. The toolkit view (view.ts)
-// builds the menubar (File / Movie / Help) + statusbar chrome and hands this
-// file the empty stage host via `.hostEl()`; everything genuinely DOM — the
-// catalog picker (search + tile grid over the Internet Archive's Flash Games
-// collection), the per-movie Ruffle iframe (player.html, swapped in fresh per
-// movie since Ruffle can't hot-swap), the postMessage handshake, the state
-// overlays, and the recents/menu logic — lives here. Same seam as
-// retro-window.ts + wasm4-window.ts. DOM-typed: checked with the real `dom`
-// lib by tsconfig.drivers.json (whose `files` list also exempts it from the
-// no-DOM gate), zero `any` — the `.hostEl()` element is cast once at entry.
-// player.js stays a classic .js script (it's loaded by player.html and reads
-// Ruffle's window globals). The archive.org search/download plumbing is the
-// DOM-free store.ts.
+// flash-window.ts — the driver for Flash. The toolkit view (view.ts) builds
+// the menubar (File / Movie / Help) + statusbar chrome and hands this file
+// the empty stage host via `.hostEl()`; this file owns the catalog picker
+// (search + tile grid over the Internet Archive's Flash Games collection),
+// the per-movie Ruffle iframe (loaded fresh per movie — Ruffle can't
+// hot-swap), the state overlays, and the recents/menu logic.
+//
+// DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
+// tsconfig.nodom.json. It builds its own stage/catalog/player markup with
+// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — the ONE
+// unavoidable unknown→El bridge, mounting the built stage into the opaque
+// `.hostEl()` handout, goes through `mountHostChild`). The movie iframe
+// itself — element creation, mount/removal, and the postMessage handshake's
+// origin + source-window verification — is owned by
+// `sdk/platform/iframe-host.ts`'s `PlayerFrameHost`, the "ContentFrame/
+// iframe" platform capability this file shares with retro-window.ts (see
+// that module's header for the design). player.js (the GUEST half, running
+// inside the iframe) stays a classic script, untouched here.
 
 import { alertDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.ts";
+import { createEl, mountHostChild, type El } from "../../../sdk/platform/dom.ts";
+import { createPlayerFrameHost, type FramePost } from "../../../sdk/platform/iframe-host.ts";
 import { searchGames, resolveSwf, thumbUrl, type CatalogGame } from "./store.ts";
 
 const MOVIE_EXTS = ["swf", "spl"];
@@ -33,8 +39,15 @@ export interface FlashMenuItem {
   current?: boolean;
 }
 
-const RECENT_KEY = "cb.flash.recent";
+const RECENT_KEY = "yore.flash.recent";
 const MAX_RECENT = 8;
+
+// No-DOM app code (tsconfig.nodom.json's webworker lib has no `localStorage`),
+// so the global is read through a minimal structural cast — same pattern as
+// executor/wine/terminal's stores — rather than `any`.
+const g = globalThis as {
+  localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
+};
 
 // Tile accent colors, looped for visual variety behind missing thumbnails.
 const TILE_COLORS = [
@@ -50,7 +63,7 @@ const TILE_COLORS = [
 
 function loadRecents(): string[] {
   try {
-    const v = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    const v = JSON.parse(g.localStorage?.getItem(RECENT_KEY) || "[]");
     return Array.isArray(v) ? v.filter((p: unknown) => typeof p === "string") : [];
   } catch {
     return [];
@@ -59,7 +72,7 @@ function loadRecents(): string[] {
 
 function saveRecents(paths: string[]): void {
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
+    g.localStorage?.setItem(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
   } catch {
     // Quota / private mode — recents are a nicety, not state.
   }
@@ -70,37 +83,8 @@ function isMovieFilename(name: string): boolean {
   return MOVIE_EXTS.some((e) => lower.endsWith("." + e));
 }
 
-// The stage markup (data-state: catalog|loading|playing|error) + its styling.
-// Bare selectors — the shadow root is the scope. Modeled on wasm4-window.ts.
-const STAGE_HTML = `
-  <div class="fl-stage" data-state="catalog">
-    <div class="fl-catalog">
-      <div class="fl-toolbar cb-toolbar">
-        <input class="fl-search" type="search" placeholder="Search Flash games…" aria-label="Search Flash games">
-        <button type="button" class="cb-toolbar-btn fl-open-btn" data-act="open">
-          <span class="px-icon px-folder"></span>
-          Open from Files…
-        </button>
-      </div>
-      <div class="fl-grid" aria-live="polite"></div>
-    </div>
-    <div class="fl-player">
-      <button class="fl-back-btn" title="Back to catalog">
-        <span class="px-icon px-chevron-left"></span>
-        Catalog
-      </button>
-    </div>
-    <div class="fl-loading" aria-live="polite">
-      <span class="px-icon px-zap fl-loading-logo"></span>
-      <span class="fl-loading-msg">Loading…</span>
-    </div>
-    <div class="fl-error">
-      <span class="px-icon px-info-box fl-err-icon"></span>
-      <p class="fl-errmsg"></p>
-      <button class="fl-err-back-btn">Back to Catalog</button>
-    </div>
-  </div>`;
-
+// The stage styling (data-state: catalog|loading|playing|error). Bare
+// selectors — the shadow root is the scope. Modeled on wasm4-window.ts.
 const STAGE_CSS = `
 .fl-stage {
   position: relative; width: 100%; height: 100%; overflow: hidden;
@@ -161,15 +145,6 @@ const STAGE_CSS = `
 .fl-err-back-btn { margin-top: 4px; padding: 4px 16px; cursor: var(--cursor-pointer); }
 `;
 
-const styledRoots = new WeakSet<Node>();
-function ensureStyles(rootNode: ShadowRoot | Document | null): void {
-  if (!rootNode || styledRoots.has(rootNode)) return;
-  styledRoots.add(rootNode);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(STAGE_CSS);
-  rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
-}
-
 interface Movie {
   name: string;
   started: boolean;
@@ -190,33 +165,146 @@ export interface FlashDriver {
   teardown(): void;
 }
 
+// Icon + label glyph pair for a bordered button (`icon` first, `label`
+// after — the classic markup's element-then-text-node order, reproduced
+// here as two element children since `El` has no bare-text-node append).
+function iconLabel(btn: El, iconClasses: string[], label: string): void {
+  const icon = createEl("span");
+  for (const c of iconClasses) icon.addClass(c);
+  btn.append(icon);
+  const labelEl = createEl("span");
+  labelEl.text(label);
+  btn.append(labelEl);
+}
+
+interface Stage {
+  stage: El;
+  gridEl: El;
+  playerEl: El;
+  searchEl: El;
+  loadingMsgEl: El;
+  errMsgEl: El;
+  openBtn: El;
+  backBtn: El;
+  errBackBtn: El;
+}
+
+function buildStage(): Stage {
+  const stage = createEl("div");
+  stage.addClass("fl-stage");
+  stage.setData("state", "catalog");
+
+  const catalog = createEl("div");
+  catalog.addClass("fl-catalog");
+
+  const toolbar = createEl("div");
+  toolbar.addClass("fl-toolbar");
+  toolbar.addClass("yore-toolbar");
+
+  const searchEl = createEl("input");
+  searchEl.addClass("fl-search");
+  searchEl.attr("type", "search");
+  searchEl.attr("placeholder", "Search Flash games…");
+  searchEl.attr("aria-label", "Search Flash games");
+
+  const openBtn = createEl("button");
+  openBtn.addClass("yore-toolbar-btn");
+  openBtn.addClass("fl-open-btn");
+  openBtn.attr("type", "button");
+  openBtn.attr("data-act", "open");
+  iconLabel(openBtn, ["px-icon", "px-folder"], "Open from Files…");
+
+  toolbar.append(searchEl);
+  toolbar.append(openBtn);
+
+  const gridEl = createEl("div");
+  gridEl.addClass("fl-grid");
+  gridEl.attr("aria-live", "polite");
+
+  catalog.append(toolbar);
+  catalog.append(gridEl);
+
+  const playerEl = createEl("div");
+  playerEl.addClass("fl-player");
+  const backBtn = createEl("button");
+  backBtn.addClass("fl-back-btn");
+  backBtn.attr("title", "Back to catalog");
+  iconLabel(backBtn, ["px-icon", "px-chevron-left"], "Catalog");
+  playerEl.append(backBtn);
+
+  const loadingEl = createEl("div");
+  loadingEl.addClass("fl-loading");
+  loadingEl.attr("aria-live", "polite");
+  const loadingLogo = createEl("span");
+  loadingLogo.addClass("px-icon");
+  loadingLogo.addClass("px-zap");
+  loadingLogo.addClass("fl-loading-logo");
+  const loadingMsgEl = createEl("span");
+  loadingMsgEl.addClass("fl-loading-msg");
+  loadingMsgEl.text("Loading…");
+  loadingEl.append(loadingLogo);
+  loadingEl.append(loadingMsgEl);
+
+  const errorEl = createEl("div");
+  errorEl.addClass("fl-error");
+  const errIcon = createEl("span");
+  errIcon.addClass("px-icon");
+  errIcon.addClass("px-info-box");
+  errIcon.addClass("fl-err-icon");
+  const errMsgEl = createEl("p");
+  errMsgEl.addClass("fl-errmsg");
+  const errBackBtn = createEl("button");
+  errBackBtn.addClass("fl-err-back-btn");
+  errBackBtn.text("Back to Catalog");
+  errorEl.append(errIcon);
+  errorEl.append(errMsgEl);
+  errorEl.append(errBackBtn);
+
+  stage.append(catalog);
+  stage.append(playerEl);
+  stage.append(loadingEl);
+  stage.append(errorEl);
+
+  return {
+    stage,
+    gridEl,
+    playerEl,
+    searchEl,
+    loadingMsgEl,
+    errMsgEl,
+    openBtn,
+    backBtn,
+    errBackBtn,
+  };
+}
+
 export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
-  const stage = host as HTMLElement;
-  const doc = document;
-  ensureStyles(stage.getRootNode() as ShadowRoot | Document | null);
-  stage.innerHTML = STAGE_HTML;
+  const {
+    stage,
+    gridEl,
+    playerEl,
+    searchEl,
+    loadingMsgEl,
+    errMsgEl,
+    openBtn,
+    backBtn,
+    errBackBtn,
+  } = buildStage();
+  stage.adoptWhenRooted(STAGE_CSS);
+  mountHostChild(host, stage);
 
-  const stageEl = stage.querySelector<HTMLElement>(".fl-stage")!;
-  const gridEl = stage.querySelector<HTMLElement>(".fl-grid")!;
-  const playerEl = stage.querySelector<HTMLElement>(".fl-player")!;
-  const searchEl = stage.querySelector<HTMLInputElement>(".fl-search")!;
-
-  let frame: HTMLIFrameElement | null = null;
+  const frames = createPlayerFrameHost(playerEl, "fl-frame");
+  let framePost: FramePost | null = null;
   let movie: Movie | null = null;
-  let onMessage: ((e: MessageEvent) => void) | null = null;
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   let searchSeq = 0; // guards against out-of-order search responses
 
-  function getWin(): HTMLElement | null {
-    return (stage.getRootNode() as ShadowRoot | null)?.host?.closest?.(WINDOW_SEL) ?? null;
-  }
-
   function setState(state: string): void {
-    stageEl.dataset.state = state;
+    stage.setData("state", state);
   }
 
   function showError(msg: string): void {
-    stage.querySelector(".fl-errmsg")!.textContent = msg;
+    errMsgEl.text(msg);
     setState("error");
     sink.setStatus(msg);
   }
@@ -227,13 +315,15 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
   let catalogLoaded = 0; // tiles rendered so far for catalogQuery
   let catalogTotal = 0; // response.numFound — total matches in the collection
   let loadingPage = false;
+  let spacerEls: El[] = []; // the trailing flex spacers, tracked (no querySelectorAll on El)
 
   function gridMessage(text: string): void {
-    gridEl.innerHTML = "";
-    const msg = doc.createElement("div");
-    msg.className = "fl-grid-msg";
-    msg.textContent = text;
-    gridEl.appendChild(msg);
+    gridEl.clearChildren();
+    spacerEls = [];
+    const msg = createEl("div");
+    msg.addClass("fl-grid-msg");
+    msg.text(text);
+    gridEl.append(msg);
   }
 
   function catalogStatus(): void {
@@ -263,8 +353,9 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
       return;
     }
     if (seq !== searchSeq) return; // a newer search superseded this one
-    gridEl.innerHTML = "";
-    gridEl.scrollTop = 0;
+    gridEl.clearChildren();
+    spacerEls = [];
+    gridEl.setScrollTop(0);
     if (!page.games.length) {
       gridMessage("No games found.");
       sink.setStatus("No games found");
@@ -305,50 +396,52 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
   // Append tiles for `games`, coloring by absolute index so the palette stays
   // continuous across pages. Keeps the flex spacers pinned at the end.
   function appendTiles(games: CatalogGame[], startIndex: number): void {
-    gridEl.querySelectorAll(".fl-grid-spacer").forEach((s) => s.remove());
+    for (const s of spacerEls) s.remove();
+    spacerEls = [];
     games.forEach((game, i) => {
-      const tile = doc.createElement("button");
-      tile.className = "fl-tile";
-      tile.type = "button";
-      tile.style.setProperty("--tile-color", TILE_COLORS[(startIndex + i) % TILE_COLORS.length]);
+      const tile = createEl("button");
+      tile.addClass("fl-tile");
+      tile.attr("type", "button");
+      tile.style("--tile-color", TILE_COLORS[(startIndex + i) % TILE_COLORS.length]);
 
-      const thumb = doc.createElement("span");
-      thumb.className = "fl-tile-thumb";
-      const img = doc.createElement("img");
-      img.src = thumbUrl(game.id);
-      img.alt = "";
-      img.loading = "lazy";
-      // The proxy sends ACAO:* + CORP; crossOrigin lets the <img> load under
+      const thumb = createEl("span");
+      thumb.addClass("fl-tile-thumb");
+      const img = createEl("img");
+      img.attr("src", thumbUrl(game.id));
+      img.attr("alt", "");
+      img.attr("loading", "lazy");
+      // The proxy sends ACAO:* + CORP; crossorigin lets the <img> load under
       // COEP require-corp. Drop it on error → the colored tile remains.
-      img.crossOrigin = "anonymous";
-      img.addEventListener("error", () => img.remove());
-      thumb.appendChild(img);
-      tile.appendChild(thumb);
+      img.attr("crossorigin", "anonymous");
+      img.on("error", () => img.remove());
+      thumb.append(img);
+      tile.append(thumb);
 
-      const label = doc.createElement("span");
-      label.className = "fl-tile-label";
-      label.textContent = game.year ? `${game.title} (${game.year})` : game.title;
-      tile.appendChild(label);
+      const label = createEl("span");
+      label.addClass("fl-tile-label");
+      label.text(game.year ? `${game.title} (${game.year})` : game.title);
+      tile.append(label);
 
-      tile.addEventListener("click", () => void launchCatalogGame(game));
-      gridEl.appendChild(tile);
+      tile.on("click", () => void launchCatalogGame(game));
+      gridEl.append(tile);
     });
     // Spacers absorb flex-grow on the last row so tiles keep a uniform width.
     for (let i = 0; i < 8; i++) {
-      const spacer = doc.createElement("div");
-      spacer.className = "fl-grid-spacer";
-      gridEl.appendChild(spacer);
+      const spacer = createEl("div");
+      spacer.addClass("fl-grid-spacer");
+      gridEl.append(spacer);
+      spacerEls.push(spacer);
     }
   }
 
   // Fetch the next page when scrolled near the bottom.
   function onGridScroll(): void {
-    if (gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 400) void loadMore();
+    if (gridEl.scrollTop() + gridEl.clientHeight() >= gridEl.scrollHeight() - 400) void loadMore();
   }
 
   async function launchCatalogGame(game: CatalogGame): Promise<void> {
     setState("loading");
-    stage.querySelector(".fl-loading-msg")!.textContent = `Loading ${game.title}…`;
+    loadingMsgEl.text(`Loading ${game.title}…`);
     try {
       const { url, name } = await resolveSwf(game.id);
       const res = await fetch(url);
@@ -371,42 +464,30 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
   }
 
   function post(msg: unknown): void {
-    frame?.contentWindow?.postMessage(msg, location.origin);
+    framePost?.post(msg);
   }
 
   // Boot a fresh Ruffle iframe on the given .swf bytes. Shared by the catalog,
-  // VFS Open, and openFile paths. `buf` is transferred into the iframe.
+  // VFS Open, and openFile paths. `buf` is transferred into the iframe. The
+  // handshake (player-ready → load → movie-started/movie-error) is scoped
+  // per boot by the frame host itself — a stale callback from a replaced
+  // iframe can never fire again (see PlayerFrameHost.boot's doc comment).
   function bootMovie(buf: ArrayBuffer, name: string): void {
-    frame?.remove();
-    frame = doc.createElement("iframe");
-    frame.className = "fl-frame";
-    frame.src = "js/apps/flash/player.html";
-    const myFrame = frame;
-    playerEl.appendChild(frame);
-    setState("playing");
-
     movie = { name, started: false };
     refreshStatus();
-
-    if (onMessage) window.removeEventListener("message", onMessage);
     const thisMovie = movie;
-    onMessage = (e: MessageEvent) => {
-      if (e.origin !== location.origin) return;
-      if (e.source !== myFrame.contentWindow) return;
-      if (e.data?.type === "player-ready") {
-        myFrame.contentWindow!.postMessage(
-          { cmd: "load", name: thisMovie.name, swf: buf },
-          location.origin,
-          [buf],
-        );
-      } else if (e.data?.type === "movie-started") {
+    framePost = frames.boot("js/apps/flash/player.html", (data) => {
+      const msg = data as { type?: string; message?: unknown } | null;
+      if (msg?.type === "player-ready") {
+        framePost?.post({ cmd: "load", name: thisMovie.name, swf: buf }, [buf]);
+      } else if (msg?.type === "movie-started") {
         thisMovie.started = true;
         refreshStatus();
-      } else if (e.data?.type === "movie-error") {
-        showError(String(e.data.message || "Ruffle couldn’t play this movie."));
+      } else if (msg?.type === "movie-error") {
+        showError(String(msg.message || "Ruffle couldn’t play this movie."));
       }
-    };
-    window.addEventListener("message", onMessage);
+    });
+    setState("playing");
   }
 
   async function loadMovie(entryVal: unknown): Promise<void> {
@@ -433,10 +514,8 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
   }
 
   function stopMovie(): void {
-    if (onMessage) window.removeEventListener("message", onMessage);
-    onMessage = null;
-    frame?.remove();
-    frame = null;
+    frames.clear();
+    framePost = null;
     movie = null;
   }
 
@@ -457,7 +536,7 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
       mode: "file",
       startPath: "/Home",
       okLabel: "Open",
-      parent: getWin(),
+      parent: stage.closestWindow(),
     });
     if (!path) return;
     const entry = await stat(path);
@@ -523,14 +602,14 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
   }
 
   // ── Wire catalog chrome + initial load ──────────────────────────────────
-  searchEl.addEventListener("input", () => {
+  searchEl.on("input", () => {
     if (searchTimer) clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => void runSearch(searchEl.value), 250);
+    searchTimer = setTimeout(() => void runSearch(searchEl.getValue()), 250);
   });
-  gridEl.addEventListener("scroll", onGridScroll);
-  stage.querySelector(".fl-open-btn")?.addEventListener("click", () => void openMoviePicker());
-  stage.querySelector(".fl-back-btn")?.addEventListener("click", () => backToCatalog());
-  stage.querySelector(".fl-err-back-btn")?.addEventListener("click", () => backToCatalog());
+  gridEl.on("scroll", () => onGridScroll());
+  openBtn.on("click", () => void openMoviePicker());
+  backBtn.on("click", () => backToCatalog());
+  errBackBtn.on("click", () => backToCatalog());
 
   void runSearch("");
 
@@ -544,7 +623,9 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
     helpMenuItems,
     teardown(): void {
       if (searchTimer) clearTimeout(searchTimer);
-      stopMovie();
+      frames.teardown();
+      framePost = null;
+      movie = null;
     },
   };
 }

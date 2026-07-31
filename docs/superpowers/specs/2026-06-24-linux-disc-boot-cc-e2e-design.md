@@ -79,13 +79,13 @@ and asserts against deterministic sentinel markers it writes around each step.
 
 1. **Boot desktop.** Spawn `python3 dev-server.py <port>`; launch headless
    Chromium (`--no-sandbox`; honor `CHROME_BIN` / `PLAYWRIGHT_BROWSERS_PATH` like
-   the siblings). Seed `localStorage`: `cb.boot.mobileWarningDismissed=1` and
-   `cb.term.defaults` = `{ renderer: "xterm", shell: "ash" }`. Read the
+   the siblings). Seed `localStorage`: `yore.boot.mobileWarningDismissed=1` and
+   `yore.term.defaults` = `{ renderer: "xterm", shell: "ash" }`. Read the
    `linux-base` URL from the registry and install the counting route.
-   `goto ?user=tux`, wait for `cb-taskbar`.
+   `goto ?user=tux`, wait for `yore-taskbar`.
 2. **Launch + drive the wizard.** `openApp("linux")` triggers the Setup wizard
    (Welcome → Install → progress → Finish). Click it through, reusing the
-   wizard-driving logic in `gtk-wayland-render.mjs`. The install fetch resolves
+   wizard-driving logic in `gyore-wayland-render.mjs`. The install fetch resolves
    from the intercepted route.
 3. **Wait for boot.** Poll for the console prompt; if the terminal text shows a
    panic, **exit 2** (inconclusive, defensive).
@@ -144,7 +144,7 @@ and asserts against deterministic sentinel markers it writes around each step.
 
 - Server spawn, headless launch flags, `localStorage` seeding, `panicked()`
   guard, exit-code convention: `scripts/linux-demo/survives-close.mjs`.
-- Wizard-driving clicks (Install → Finish): `scripts/linux-demo/gtk-wayland-render.mjs`.
+- Wizard-driving clicks (Install → Finish): `scripts/linux-demo/gyore-wayland-render.mjs`.
 - Same-origin fixture + route/fetch-counting + `vfs.stat` persistence assertions:
   `scripts/e2e/disc-install.mjs`.
 - Console API shape: `openConsole()` in `js/linux/kernel-service.js`.

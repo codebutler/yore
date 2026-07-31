@@ -10,7 +10,7 @@ import { emit as busEmit } from "../bus.ts";
 
 export const SUBS_PATH = "/Home/Library/Beacon/subscriptions.json";
 const DIR = "/Home/Library/Beacon";
-export const TOPIC_SUBS_CHANGED = "cb.beacon.subs-changed";
+export const TOPIC_SUBS_CHANGED = "yore.beacon.subs-changed";
 
 export type Subscription = { pubkey: string; title: string; addedAt: number };
 

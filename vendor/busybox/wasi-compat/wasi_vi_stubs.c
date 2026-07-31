@@ -9,11 +9,11 @@
 
 /* Host bridge: "is stdin readable right now?" — 1 if a byte is buffered (or
  * EOF), else 0. Serviced over the futex SAB (OP.POLL_STDIN) by the JS worker;
- * imported from the "cb" module, same as sh.wasm's cb.spawn. busybox.wasm
- * therefore imports cb.poll_stdin in addition to wasi_snapshot_preview1
- * (build.sh's import check allows this one cb import for busybox.wasm). */
-__attribute__((import_module("cb"), import_name("poll_stdin")))
-extern int cb_poll_stdin(void);
+ * imported from the "yore" module, same as sh.wasm's yore.spawn. busybox.wasm
+ * therefore imports yore.poll_stdin in addition to wasi_snapshot_preview1
+ * (build.sh's import check allows this one yore import for busybox.wasm). */
+__attribute__((import_module("yore"), import_name("poll_stdin")))
+extern int yore_poll_stdin(void);
 
 /* No real poll under WASI (poll_oneoff isn't wired into the shim, so libc
  * poll() fails with ENOSYS — which spams vi and breaks its input loop). vi uses
@@ -28,16 +28,16 @@ extern int cb_poll_stdin(void);
  *     taken as ESC. (The old shim guessed "not readable" from the short timeout
  *     alone, which degraded every arrow to its component keys.) */
 int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
-    int ready = (timeout < 0 || timeout > 100) ? 1 : cb_poll_stdin();
+    int ready = (timeout < 0 || timeout > 100) ? 1 : yore_poll_stdin();
     for (nfds_t i = 0; i < nfds; i++) fds[i].revents = ready ? (fds[i].events & POLLIN) : 0;
     return ready ? (int)nfds : 0;
 }
 
 /* Host bridge: the LIVE tty window size, packed (cols<<16)|rows; 0 when the
  * host has no winsize for this spawn (non-tty stdio). Serviced over the futex
- * SAB (OP.GET_WINSIZE), same shape as cb.poll_stdin above. */
-__attribute__((import_module("cb"), import_name("get_winsize")))
-extern int cb_get_winsize(void);
+ * SAB (OP.GET_WINSIZE), same shape as yore.poll_stdin above. */
+__attribute__((import_module("yore"), import_name("get_winsize")))
+extern int yore_get_winsize(void);
 
 /* WASI has no ioctl syscall; wasi-libc's ioctl() fails ENOTTY for everything,
  * which is why vi used to read its size from the COLUMNS/LINES env once at
@@ -56,7 +56,7 @@ int ioctl(int fd, int request, ...) {
         va_start(ap, request);
         struct winsize *ws = va_arg(ap, struct winsize *);
         va_end(ap);
-        int packed = cb_get_winsize();
+        int packed = yore_get_winsize();
         if (packed <= 0) { errno = ENOTTY; return -1; }
         ws->ws_col = (packed >> 16) & 0xffff;
         ws->ws_row = packed & 0xffff;

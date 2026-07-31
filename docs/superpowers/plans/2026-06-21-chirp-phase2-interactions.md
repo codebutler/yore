@@ -6,7 +6,7 @@
 
 **Architecture:** Phase 2 is purely additive over the Phase 1 seams. New event *kinds* (`reply` via `replyTo`, `repost`, `like`) join `post` in the generic `protocol.js` envelope; `net.js` gains a targeted `eventPush` (deliver a signed event to one author's host, used for replies/mentions/likes so the target is notified even when not in the room) alongside the existing broadcast; `index.js` learns to render the new kinds — an action row (Reply · Repost · Like) with derived counts, a thread view, quote rendering, linkified @mentions/#hashtags, and a hashtag filter. Inbound events already flow through `net.js`'s `verifyEvent`-gated `ingest`; the only change there is exposing the `push` sender.
 
-**Tech Stack:** Same as Phase 1 — vanilla ES modules, WebCrypto Ed25519, Trystero, IndexedDB, shadow-DOM cb-window. `bun test` for the pure `protocol.js` additions; Playwright (headless Chromium `--no-sandbox`, `CHROMIUM_PATH=/home/vbvntv/.cache/ms-playwright/chromium_headless_shell-1228/chrome-linux/headless_shell`) for DOM; PR preview for true multi-peer push.
+**Tech Stack:** Same as Phase 1 — vanilla ES modules, WebCrypto Ed25519, Trystero, IndexedDB, shadow-DOM yore-window. `bun test` for the pure `protocol.js` additions; Playwright (headless Chromium `--no-sandbox`, `CHROMIUM_PATH=/home/vbvntv/.cache/ms-playwright/chromium_headless_shell-1228/chrome-linux/headless_shell`) for DOM; PR preview for true multi-peer push.
 
 **Spec:** `docs/superpowers/specs/2026-06-21-chirp-design.md` (§3 `eventPush`, §4 kinds + mention/hashtag parsing, §6 post row actions/thread/hashtag views). **Builds on Phase 1** (merged or in PR #256): `js/chirp/{protocol,store,lists,net}.js`, `js/apps/chirp/{index.js,template.html,style.css}`.
 
@@ -18,7 +18,7 @@
 - **No cross-app imports.** `js/apps/chirp/*` must not import `js/apps/<other>/*`. For @-mention autocomplete, do NOT import Buzz's popover — read it as a *pattern* reference (`js/apps/buzz/popover.js`) and build Chirp's own, or hoist a shared helper only if genuinely reused (it isn't yet — build local).
 - **Shadow-DOM isolation.** Query body via the content `root`, never `win.querySelector`. Bare selectors in `style.css`; `:host([mobile])` for mobile. Body-mounted floaters (a mention-autocomplete popover) render into `document.body` and adopt their CSS globally (the documented exception).
 - **Factory pattern, no module-level mutable state** (closure-local only); teardown in `onQuit` — any new popover/listener must be cleaned up.
-- **UI primitives only.** SVG `px-*` glyphs (never emoji/text glyphs) for the Reply/Repost/Like buttons — draw new ones in `img/icons/pc/` if no existing glyph fits, register a `px-` class, run `python3 scripts/build-icon-manifest.py`. `.is-selected`/`.is-active` for toggled state (e.g. a liked button). Theme tokens for color; `cursor: var(--cursor-*)`; VT323 inherited. **One icon, one meaning per toolbar.**
+- **UI primitives only.** SVG `px-*` glyphs (never emoji/text glyphs) for the Reply/Repost/Like buttons — draw new ones in `img/icons/yore/` if no existing glyph fits, register a `px-` class, run `python3 scripts/build-icon-manifest.py`. `.is-selected`/`.is-active` for toggled state (e.g. a liked button). Theme tokens for color; `cursor: var(--cursor-*)`; VT323 inherited. **One icon, one meaning per toolbar.**
 - **SECURITY: every inbound event (evt/fresp/push) stays `verifyEvent`-gated.** New kinds must not bypass it. A `like`/`repost`/`reply` is only counted/rendered if it verifies. Identity: `current()` exposes `signingPubkey` (hex) + `signingPrivateKey` (CryptoKey) — there is NO `.pubkey`.
 - **Event `ts` is a number** (`now().getTime()`), never a bare `Date` (a Date serializes to a string over Trystero → NaN math). All new event-creating paths follow this.
 - **Network-visible identifiers use `cb`.** Trystero action names ≤ 12 bytes (existing: evt, hello, freq, fresp, push — Phase 2 adds none).
@@ -41,7 +41,7 @@ js/apps/chirp/index.js      + onEvent accepts new kinds; + action row (Reply/Rep
                             + mention autocomplete; + hashtag filter view
 js/apps/chirp/template.html + thread-view container; + hashtag-view container
 js/apps/chirp/style.css     + action row, thread, quote, mention/hashtag link, popover styles
-img/icons/pc/               + reply/repost/like glyphs if none fit; css/icons.css + px- classes
+img/icons/yore/               + reply/repost/like glyphs if none fit; css/icons.css + px- classes
 scripts/chirp/              + verify-interactions.mjs, verify-threads.mjs, verify-mentions.mjs,
                             verify-hashtags.mjs (Playwright)
 ```
@@ -442,7 +442,7 @@ Render an action row under each post; wire Like (toggle + count), and make `onEv
 
 **Files:**
 - Modify: `js/apps/chirp/index.js`, `js/apps/chirp/style.css`
-- Add glyphs: `img/icons/pc/{reply,repost,heart}.svg` (if no existing `px-` fits), `css/icons.css`, rebuild manifest.
+- Add glyphs: `img/icons/yore/{reply,repost,heart}.svg` (if no existing `px-` fits), `css/icons.css`, rebuild manifest.
 
 **Interfaces:**
 - Consumes: `likesFor`, `likedBy`, `repostsFor`, `repliesTo`, `topLevelPosts` from `js/chirp/interactions.js`; `like as netLike` from `js/chirp/net.js`.
@@ -450,7 +450,7 @@ Render an action row under each post; wire Like (toggle + count), and make `onEv
 
 - [ ] **Step 1: Pick/confirm glyphs**
 
-Run `grep -nE "px-(reply|repost|heart|retweet|comment|message|share)" css/icons.css` and check `img/icons/pixelarticons/` for `message`, `repeat`, `heart` (`ls img/icons/pixelarticons/ | grep -E "message|repeat|heart|reply|comment"`). Use existing pixelart glyphs if present (e.g. `message`/`comment` for reply, `repeat`/`reload` for repost, `heart` for like). Only draw new ones in `img/icons/pc/` if nothing fits; if you add files, register `px-` classes and run `python3 scripts/build-icon-manifest.py`. **One icon, one meaning** — three visually distinct glyphs.
+Run `grep -nE "px-(reply|repost|heart|retweet|comment|message|share)" css/icons.css` and check `img/icons/pixelarticons/` for `message`, `repeat`, `heart` (`ls img/icons/pixelarticons/ | grep -E "message|repeat|heart|reply|comment"`). Use existing pixelart glyphs if present (e.g. `message`/`comment` for reply, `repeat`/`reload` for repost, `heart` for like). Only draw new ones in `img/icons/yore/` if nothing fits; if you add files, register `px-` classes and run `python3 scripts/build-icon-manifest.py`. **One icon, one meaning** — three visually distinct glyphs.
 
 - [ ] **Step 2: Add the action row to `renderPost`**
 
@@ -609,7 +609,7 @@ Replace the Task 4 stubs:
   async function openThread(event) {
     if (!root) return;
     threadPostId = event.id;
-    const tabs = root.querySelector("cb-tabs.chirp-tabs");
+    const tabs = root.querySelector("yore-tabs.chirp-tabs");
     threadReturnTab = (tabs && tabs.value) || "firehose";
     for (const v of root.querySelectorAll(".chirp-view")) {
       v.hidden = v.getAttribute("data-view") !== "thread";
@@ -655,7 +655,7 @@ Wire the Back button once in `setup()` (after `wireComposer`):
 ```js
         root.querySelector(".chirp-thread-back").addEventListener("click", () => {
           threadPostId = null;
-          const tabs = root.querySelector("cb-tabs.chirp-tabs");
+          const tabs = root.querySelector("yore-tabs.chirp-tabs");
           if (tabs) tabs.value = threadReturnTab;
           for (const v of root.querySelectorAll(".chirp-view")) {
             v.hidden = v.getAttribute("data-view") !== threadReturnTab;
@@ -718,7 +718,7 @@ Extend `renderPost` to detect a repost: when `event.kind === "repost"`, render a
 
 - [ ] **Step 3: Style** the quote card (`.chirp-quote { border: 1px solid rgb(var(--c-fg) / 0.2); border-radius: 4px; padding: 6px; margin-top: 4px; }`) and the repost header (`.chirp-repost-head { opacity: 0.6; font-size: 0.9em; }`).
 
-- [ ] **Step 4: Playwright** — `scripts/chirp/verify-repost.mjs`: post, click Repost, accept the dialog with a comment, assert a repost card with the quote appears and the target's repost count is "1"; no BSOD. (The OS prompt dialog renders as `dialog.cb-dialog` — fill its input + click OK.) Screenshot.
+- [ ] **Step 4: Playwright** — `scripts/chirp/verify-repost.mjs`: post, click Repost, accept the dialog with a comment, assert a repost card with the quote appears and the target's repost count is "1"; no BSOD. (The OS prompt dialog renders as `dialog.yore-dialog` — fill its input + click OK.) Screenshot.
 
 - [ ] **Step 5: Gates + commit**
 
@@ -771,7 +771,7 @@ git commit -m "feat(chirp): @-mention linkify + composer autocomplete"
 
 - [ ] **Step 1: Template** — add a hashtag view panel (header `#<tag>`, a Back button, a `data-feed="hashtag"` feed), mirroring the thread view's transient-view pattern (not a tab).
 
-- [ ] **Step 2: Implement** `openHashtag(tag)`: switch to the hashtag view, set the header, and render `topLevelPosts([...knownEvents.values()])` filtered to those whose `parseHashtags(text)` includes `tag`, newest-first. Wire the `.chirp-hashtag` span click (delegate from `renderPost` or a root-level listener walking `e.composedPath()`) to `openHashtag(el.dataset.tag)`. Honest scope: this filters **cached** events only (no search/relay) — add a `cb-empty` "No cached posts with #tag yet."
+- [ ] **Step 2: Implement** `openHashtag(tag)`: switch to the hashtag view, set the header, and render `topLevelPosts([...knownEvents.values()])` filtered to those whose `parseHashtags(text)` includes `tag`, newest-first. Wire the `.chirp-hashtag` span click (delegate from `renderPost` or a root-level listener walking `e.composedPath()`) to `openHashtag(el.dataset.tag)`. Honest scope: this filters **cached** events only (no search/relay) — add a `yore-empty` "No cached posts with #tag yet."
 
 - [ ] **Step 3: Style** + Back button (reuse the thread-view back pattern; factor a shared `showTransientView(name, returnTab)` if it reduces duplication — but don't over-abstract two call sites unless clean).
 

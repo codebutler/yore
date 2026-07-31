@@ -379,7 +379,7 @@ export function createKernelService(
         try {
           if (!vnet.isEnabled()) await vnet.enable({ persist: false });
           // Optional frame trace at the guest-NIC boundary (off unless
-          // localStorage["cb.linux.netDebug"]="1"); see js/linux/net-debug.ts.
+          // localStorage["yore.linux.netDebug"]="1"); see js/linux/net-debug.ts.
           // setLinkUp still targets the real device, so call it on h.net below.
           netPort = vnet.addPort(wrapNetForDebug(h.net), { mac: "52:54:00:cb:00:02" });
           h.net.setLinkUp(vnet.isEnabled());
@@ -572,7 +572,7 @@ export function createKernelService(
   /**
    * M2: launch a guest Wayland GUI app from the pc UI. Ensures the proxy is up,
    * then runs the client in a detached SUBSHELL on the control console — its
-   * toplevel surfaces appear as cb-windows (the compositor maps them). The app
+   * toplevel surfaces appear as yore-windows (the compositor maps them). The app
    * inherits the Wayland env exported by ensureWaylandProxy on that same shell.
    *
    * `( cmd & )` (not a bare `cmd &`) reparents the client to init: when the user

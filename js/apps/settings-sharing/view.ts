@@ -198,7 +198,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .child(new Span().text("Enable file sharing"));
 
   // ── computer name ──
-  // NOTE the classic sheet's `.cb-sharing-hostname` face rules (13px inherit
+  // NOTE the classic sheet's `.yore-sharing-hostname` face rules (13px inherit
   // font, 5px 8px padding, accent-.06 bg) were DEAD — base.css's
   // `input[type="text"]` (0-1-1) outranked the class (0-1-0) — so the real
   // rendering was the base control face: 14px VT323, 4px 6px padding,

@@ -9,7 +9,7 @@
 //   • every `cursor: var(--cursor-X)` rule in an app stylesheet, because those
 //     load through importCss as *constructed* sheets, which have no base URL
 //     of their own (~135 such rules across the apps).
-// So hosted under a subpath (e.g. `/pc/` on a GitHub project page) `../img/...`
+// So hosted under a subpath (e.g. https://yore.computer/ or a GitHub project subpath) `../img/...`
 // resolves to `/img/...`, the cursor SVG 404s, and the OS arrow shows through
 // in every app. (Icon masks dodge this only because `var(--icon)` is consumed
 // inside icons.css itself.)

@@ -15,13 +15,13 @@ await page.goto(`${BASE}/?user=e2e&mocknet=1`, { waitUntil: "networkidle" });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
 
 await page.evaluate(async () => {
-  localStorage.setItem("cb.wine.engine", "boxed");
-  localStorage.setItem("cb.wine.bwAudioDebug", "1");
+  localStorage.setItem("yore.wine.engine", "boxed");
+  localStorage.setItem("yore.wine.bwAudioDebug", "1");
   const { openApp } = await import("/js/app-registry.ts");
   await openApp("wine");
 });
 
-await page.waitForSelector('.tk-window[app="wine"]', { timeout: 30000 });
+await page.waitForSelector('.yore-window[app="wine"]', { timeout: 30000 });
 await page.evaluate(async () => {
   const { boxedPackageForDemo } = await import("/js/apps/wine/engines/boxed/packages.ts");
   const pkg = boxedPackageForDemo("ski32");

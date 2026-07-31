@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // curl-wasi-mock.mjs — run the committed vendor/curl-wasi/curl.wasm under Node's
-// WASI against a MOCK network that implements the cb.sock_* imports the C shim
-// (vendor/curl-wasi/wasi-compat/cb_net.c) calls. Proves the whole
+// WASI against a MOCK network that implements the yore.sock_* imports the C shim
+// (vendor/curl-wasi/wasi-compat/yore_net.c) calls. Proves the whole
 // getaddrinfo → connect → send → poll → recv → close path + curl's HTTP parsing
 // end-to-end, WITHOUT a live Wisp relay — so it runs in CI. A live relay is
 // exercised by hand via scripts/e2e/wisp-uplink.mjs (the Wisp client itself);
@@ -99,21 +99,21 @@ function runCurl(args) {
   return { code, log, chunks };
 }
 
-console.log("Running committed curl.wasm against a mock cb.sock_* network…");
+console.log("Running committed curl.wasm against a mock yore.sock_* network…");
 
 // A plain HTTP GET must complete cleanly through the whole bridge path.
 const http = runCurl(["-s", "http://example.test/"]);
 check("HTTP GET exits 0", http.code === 0, `exit ${http.code}`);
-check("resolved the host via cb.sock_resolve", http.log.resolve >= 1);
-check("opened a stream via cb.sock_connect", http.log.connect >= 1);
-check("sent the request via cb.sock_send", http.log.send >= 1);
-check("read the response via cb.sock_recv", http.log.recv >= 1);
-check("closed the socket via cb.sock_close", http.log.close >= 1);
+check("resolved the host via yore.sock_resolve", http.log.resolve >= 1);
+check("opened a stream via yore.sock_connect", http.log.connect >= 1);
+check("sent the request via yore.sock_send", http.log.send >= 1);
+check("read the response via yore.sock_recv", http.log.recv >= 1);
+check("closed the socket via yore.sock_close", http.log.close >= 1);
 
-// A literal dotted-quad host skips DNS (getaddrinfo short-circuits in cb_net.c).
+// A literal dotted-quad host skips DNS (getaddrinfo short-circuits in yore_net.c).
 const ip = runCurl(["-s", "http://192.0.2.1/"]);
 check("IP-literal GET exits 0", ip.code === 0, `exit ${ip.code}`);
-check("IP literal skips cb.sock_resolve", ip.log.resolve === 0);
+check("IP literal skips yore.sock_resolve", ip.log.resolve === 0);
 
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll checks passed.");
 process.exit(failures ? 1 : 0);

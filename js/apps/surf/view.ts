@@ -1,6 +1,6 @@
 // Surf view (sdk/gui toolkit, DOM-free) — a browser for the in-world web.
 // Closed-loop: there is no real internet here. The URL bar accepts:
-//   - surf://<host>/<path>   → a page served by a peer's web server
+//   - yore://<host>/<path>   → a page served by a peer's web server
 //                              (js/net-web). The host runs any `<?wren ?>`
 //                              blocks before sending, so we only ever receive
 //                              rendered output — markdown, or raw HTML for
@@ -8,7 +8,7 @@
 //   - file:///Home/…         → a local page (your own site, or any webpage
 //                              record). Script blocks run locally so you
 //                              see your hit counter tick while editing.
-//   - a bare name            → treated as surf://<name>/
+//   - a bare name            → treated as yore://<name>/
 // A `/path` typed in the bar is normalized to file:// for display.
 //
 // The sidebar lists your own site plus every server discovered on the
@@ -87,7 +87,7 @@ const ASSET_SANDBOX = "";
 // Sidebar visibility persists across windows (Surf is multi-instance, so this
 // is global rather than per-window). The drag width persists via the splitter's
 // own `persistKey`.
-const SIDEBAR_SHOWN_KEY = "cb.surf.sidebarShown";
+const SIDEBAR_SHOWN_KEY = "yore.surf.sidebarShown";
 
 export interface SurfView {
   navigate(url: string): Promise<void>;
@@ -110,13 +110,13 @@ function surfView(cx: ViewCx): {
 } {
   const history = createHistory();
   let pendingLoad = false;
-  // A surf:// url awaiting connectivity — re-loaded automatically when the
+  // A yore:// url awaiting connectivity — re-loaded automatically when the
   // web becomes reachable (see the onReady / networkState subscriptions).
   let pendingReload: string | null = null;
   let editing = false;
   // Sidebar selection: <pubkey>. A Signal (not a plain var) so it can be both
   // the Sidebar widget's `current` binding (its own effect keeps the live
-  // cb-sidebar's `.value` in sync — no imperative DOM setter needed) and the
+  // yore-sidebar's `.value` in sync — no imperative DOM setter needed) and the
   // thing navigate() writes to.
   const activeValue = signal<string | null>(null);
 
@@ -137,17 +137,17 @@ function surfView(cx: ViewCx): {
   const servers = (): ServerInfo[] => getServers() as ServerInfo[];
 
   // ── URL bar ─────────────────────────────────────────────────────────
-  // Bare Input + the base sheet's .cb-input-flat face — exactly the classic
+  // Bare Input + the base sheet's .yore-input-flat face — exactly the classic
   // control. The classic sheet ALSO declared Geist Mono 13px on .browser-url,
   // but that rule was dead (base.css `input[type="text"]`, 0-1-1, beats the
   // class) — the input really painted the base 14px VT323 face, so the port
   // adds only the flex sizing.
   const urlInput = new Input({ bare: true })
-    .cls("cb-input-flat")
+    .cls("yore-input-flat")
     .grow()
     .attr("spellcheck", "false")
     .attr("autocomplete", "off")
-    .placeholder("Enter a server name or surf:// address");
+    .placeholder("Enter a server name or yore:// address");
 
   function paintUrlBar(): void {
     if (!editing) urlInput.value(displayUrl(history.current()));
@@ -203,7 +203,7 @@ function surfView(cx: ViewCx): {
   // Rebuilds on server changes only; the current selection is a shared Signal
   // (`activeValue`, updated by navigate()/syncSidebarSelection) so a rebuild
   // never loses the active highlight — Sidebar's own internal effect keeps
-  // the live cb-sidebar's `.value` painted from it.
+  // the live yore-sidebar's `.value` painted from it.
   const rail = bindWidget(() => {
     serversTick.get();
 
@@ -232,13 +232,13 @@ function surfView(cx: ViewCx): {
     });
 
     return new Sidebar(groups, activeValue, {
-      onChange: (value) => void navigate("surf://" + value + "/"),
+      onChange: (value) => void navigate("yore://" + value + "/"),
     })
       .wFull()
       .h("100%");
   });
   // The bindWidget wrapper is the flex item the splitter resizes (classic:
-  // flex 0 0 168px on the rail itself). cb-sidebar fills it.
+  // flex 0 0 168px on the rail itself). yore-sidebar fills it.
   const railWrap = rail.flexNone().w(168).minW(0);
 
   // Statusbar count of discovered servers (peers, excluding your own site),
@@ -533,7 +533,7 @@ function surfView(cx: ViewCx): {
 
   // ── Toolbar ─────────────────────────────────────────────────────────
 
-  // Standard icon tool buttons (the shared .cb-toolbar-btn--icon face).
+  // Standard icon tool buttons (the shared .yore-toolbar-btn--icon face).
   const navBtn = (icon: string, tip: string) => new ToolButton().icon(icon).tooltip(tip);
 
   const navGroup = new NavGroup({
@@ -598,7 +598,7 @@ function surfView(cx: ViewCx): {
     }),
   );
   const status = new StatusBar()
-    .cls("cb-selectable")
+    .cls("yore-selectable")
     .tabularNums()
     .flexNone()
     .child(toggleBtn)

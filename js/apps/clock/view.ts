@@ -160,7 +160,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   cx.bindKeys({ arrowleft: "prev-month", arrowright: "next-month" });
 
   // 1s tick, paused while the window is minimized/hidden (chrome.visible —
-  // the classic app did this with a MutationObserver on the cb-window).
+  // the classic app did this with a MutationObserver on the yore-window).
   let timer: ReturnType<typeof setInterval> | undefined;
   function stopTick(): void {
     if (timer !== undefined) {

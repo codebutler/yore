@@ -93,7 +93,7 @@ async function startSession() {
   // turned it off in the TCP/IP control panel. Gate on the persisted flag here
   // so a boot where the user turned it off doesn't pull in the tcpip stack at
   // all. (Key mirrors ENABLED_KEY in js/vnet/index.js.) Fire-and-forget.
-  if (localStorage.getItem("cb.vnet.enabled") !== "0") {
+  if (localStorage.getItem("yore.vnet.enabled") !== "0") {
     import("./vnet/index.ts").then((vnet) => vnet.restore());
   }
 
@@ -140,7 +140,7 @@ async function startSession() {
 
   initWindows();
   initDesktop();
-  // Desktop icons may change cb-desktop's box — refresh absolute pins.
+  // Desktop icons may change yore-desktop's box — refresh absolute pins.
   if (document.documentElement.dataset.htmlCanvasHosts) {
     window.dispatchEvent(new Event("resize"));
   }

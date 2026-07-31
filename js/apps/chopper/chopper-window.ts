@@ -11,17 +11,29 @@
 // `.hostEl()` element is cast once at entry; the .js game modules are typed
 // structurally at the seam below.
 //
-// The simulation (game.js), AI (ai.js), rendering (render.js), input (input.js),
-// alerts (alerts.js), sound (sound.js), lobby (lobby.js), and P2P transport
-// (net.js) live unchanged; this driver only wires them to the DOM + rAF loop.
-// The logic below mirrors the classic index.js wireUp + loop verbatim.
+// The simulation (game.ts), AI (ai.ts), rendering (render.ts), alerts
+// (alerts.ts), sound (sound.ts), lobby (lobby.ts), and P2P transport (net.ts)
+// live unchanged; this driver only wires them to the DOM + rAF loop. The
+// logic below mirrors the classic index.js wireUp + loop verbatim.
+//
+// input.ts (#627 Phase 3 capability-host port) is DOM-FREE now — mouse
+// aim/fire/bomb + pointer lock go through `sdk/platform/dom.ts`/
+// `pointer-lock.ts`'s opaque handles entirely inside input.ts. The one piece
+// that stays HERE is the `win.setKeyHandler` registration itself: chopper's
+// hotkeys need the WM's window-activation arbitration (only fire while this
+// window is active), which is a DOM-typed API input.ts can no longer touch
+// once it's nodom-checked — so this driver converts each `KeyboardEvent`
+// into a `KeySample` and hands it to input.ts's pure `handleKey`. See
+// input.ts's header for the full rationale.
 
 import { getProc } from "../../app-registry.ts";
 import { hideWindowGroup } from "../../window-actions.ts";
+import { isTextInput } from "../../keyboard.ts";
 import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
 import { renderFrame, readTheme, renderRadar } from "./render.ts";
-import { attachInput } from "./input.ts";
+import { attachInput, type ChopperInput } from "./input.ts";
+import type { KeySample } from "../../../sdk/platform/dom.ts";
 import { createAlerts } from "./alerts.ts";
 import * as sound from "./sound.ts";
 import { openLobby } from "./lobby.ts";
@@ -73,11 +85,8 @@ interface ChopperGame {
 interface ChopperAI {
   tick(dt: number): void;
 }
-interface ChopperInput {
-  state: { aimX: number; aimY: number; firing: boolean; bombing: boolean };
-  updateWorldAim(): void;
-  teardown(): void;
-}
+// ChopperInput is input.ts's own exported type now (a real .ts module with a
+// clean typed return) — no local structural re-declaration/cast needed.
 interface ChopperAlerts {
   push(a: string): void;
   tick(now: number): void;
@@ -398,20 +407,20 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   const rootNode = body.getRootNode() as ShadowRoot | null;
   ensureStyles(rootNode);
   body.className = "chopper-body";
-  // The cb-window element: input.js needs win.setKeyHandler, render.js's
+  // The yore-window element: input.js needs win.setKeyHandler, render.js's
   // readTheme reads --c-fg/--c-accent off it. It's the shadow host's
   // enclosing window.
   const win = rootNode?.host?.closest<HTMLElement>(WINDOW_SEL) ?? null;
 
   // ── Build the classic template DOM ────────────────────────────────
-  const toolbar = mk("cb-toolbar", "chopper-toolbar");
-  const newBtn = mk("button", "cb-toolbar-btn") as HTMLButtonElement;
+  const toolbar = mk("yore-toolbar", "chopper-toolbar");
+  const newBtn = mk("button", "yore-toolbar-btn") as HTMLButtonElement;
   newBtn.setAttribute("data-act", "new-game");
   newBtn.append("New Game ", mk("span", "px-icon px-chevron-down"));
-  const pauseBtn = mk("button", "cb-toolbar-btn", "Pause") as HTMLButtonElement;
+  const pauseBtn = mk("button", "yore-toolbar-btn", "Pause") as HTMLButtonElement;
   pauseBtn.setAttribute("data-act", "pause");
   pauseBtn.hidden = true;
-  const muteBtn = mk("button", "cb-toolbar-btn chopper-mute");
+  const muteBtn = mk("button", "yore-toolbar-btn chopper-mute");
   muteBtn.setAttribute("data-act", "mute");
   muteBtn.setAttribute("data-tooltip", "Mute (M)");
   const spacer1 = mk("span", "spacer");
@@ -491,7 +500,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   stage.append(canvas, orderPanelEl, menuEl, lobbyEl, overlayEl);
 
-  const statusbar = mk("cb-statusbar", "chopper-statusbar cb-selectable");
+  const statusbar = mk("yore-statusbar", "chopper-statusbar yore-selectable");
   const mkBarStat = (label: string, bar: string): { stat: HTMLElement; fill: HTMLElement } => {
     const stat = mk("span", "chopper-stat");
     const barWrap = mk("span", "chopper-bar");
@@ -1011,7 +1020,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   camera.x = 0;
   camera.y = 0;
 
-  input = attachInput(win, canvas, {
+  input = attachInput(canvas, {
     getCamera: () => camera,
     getCanvasSize: () => ({ cw: canvas.width, ch: canvas.height }),
     onMissileLaunch: () => game!.launchSmartMissile("player"),
@@ -1024,7 +1033,34 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       refreshOrderPanel();
     },
     onPauseToggle: () => togglePause(),
-  }) as unknown as ChopperInput;
+  });
+
+  // Window-activation-scoped keyboard (arbitrated by the WM — only fires
+  // while this yore-window is active), same as every other app's keyboard
+  // input. `input.handleKey` is pure decision logic over a `KeySample`; this
+  // is just the DOM-typed → typed-sample conversion at the boundary (see
+  // input.ts's header for why that conversion can't live in input.ts
+  // itself). `isTextInput` mirrors the classic `onKeyDown`'s early bail —
+  // chopper's window has no text field, so it's always false here, but the
+  // guard stays for parity/defense.
+  win?.setKeyHandler?.(
+    (e): boolean =>
+      !isTextInput(e) &&
+      (input?.handleKey({
+        kind: "down",
+        key: e.key,
+        code: e.code,
+        repeat: e.repeat,
+        shift: e.shiftKey,
+        alt: e.altKey,
+        ctrl: e.ctrlKey,
+        meta: e.metaKey,
+        inText: isTextInput(e),
+        preventDefault: () => e.preventDefault(),
+        consume: () => e.preventDefault(),
+      } satisfies KeySample) ??
+        false),
+  );
 
   openMenu(true);
 

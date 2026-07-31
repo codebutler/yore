@@ -1,8 +1,11 @@
 // Cam body view — the toolkit chrome for the webcam window: a Toolbar (filter
-// picker + SNAP + a DETAIL slider) over the `.cam-view` host and a cb-statusbar.
-// The host is an empty Box handed to cam-window.ts (the DOM driver) via
-// `.hostEl()`, which fills it with the output <canvas>, source <video>, and
-// no-signal overlay. Zero app CSS: fluent widget styles + token colors only.
+// picker + SNAP + a DETAIL slider) over the `.cam-view` host and a yore-statusbar.
+// The host is a Box carrying the "NO SIGNAL"-style overlay as a toolkit child
+// (pure chrome, driven by `setOverlay`); the empty region beneath it is
+// handed to cam-window.ts (the platform-backed driver) via `.hostEl()`, which
+// fills it with the output <canvas> and hidden source <video> (#627 Phase 3
+// §4 — the driver is DOM-free now, so it owns none of the overlay markup).
+// Zero app CSS: fluent widget styles + token colors only.
 
 import {
   Window,
@@ -15,6 +18,7 @@ import {
   Slider,
   StatusBar,
   accent,
+  signal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 
@@ -28,10 +32,14 @@ export interface CamViewOpts {
 
 export interface CamViewHandle {
   root: Window;
-  /** Hand the `.cam-view` host element to the DOM driver. */
+  /** Hand the `.cam-view` host element to the platform-backed driver. */
   withHost(fn: (el: unknown) => void): void;
   setStatus(msg: string): void;
   setFilterLabel(label: string): void;
+  /** Show/relabel the "NO SIGNAL"-style overlay; `null` hides it — mirrors
+   *  the classic driver's `overlay.style.display` + `overlayMsg.textContent`
+   *  toggle, now pure toolkit chrome. */
+  setOverlay(msg: string | null): void;
 }
 
 export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHandle {
@@ -72,9 +80,33 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     .child(new Spacer())
     .child(detail);
 
+  // The "NO SIGNAL"-style overlay — pure chrome (was cam-window.ts's raw
+  // `overlay`/`overlayMsg` divs). `.z(1)` guarantees it paints above the
+  // driver's canvas/video even though those attach to the host AFTER this
+  // child (the driver appends via `.hostEl()`, which fires once buildCamView
+  // has already returned this tree — DOM order alone can't be relied on).
+  const overlayShown = signal(false);
+  const overlayMsg = signal("NO SIGNAL");
+  const overlay = new Box()
+    .absolute()
+    .inset(0)
+    .z(1)
+    .flexRow()
+    .items("center")
+    .justify("center")
+    .bg("repeating-linear-gradient(0deg,#111 0 2px,#1a1a1a 2px 4px),#000")
+    .color("#888")
+    .weight(700)
+    .size(14)
+    .font("monospace")
+    .letterSpacing(0.15)
+    .noPointer()
+    .bindVisible(overlayShown)
+    .child(new Label().bindText(overlayMsg));
+
   // The live-video host: relative + black, filled by the driver. grow so the
   // window resize flows into it (toolbar/status are flexNone).
-  const host = new Box().grow().relative().clip().bg("#000").minH(0);
+  const host = new Box().grow().relative().clip().bg("#000").minH(0).child(overlay);
 
   const status = new Label().text("—");
   const statusbar = new StatusBar().child(status);
@@ -93,5 +125,13 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     withHost: (fn) => host.hostEl(fn),
     setStatus: (msg) => status.text(msg),
     setFilterLabel: (label) => filterLabel.text(label),
+    setOverlay: (msg) => {
+      if (msg === null) {
+        overlayShown.set(false);
+        return;
+      }
+      overlayMsg.set(msg);
+      overlayShown.set(true);
+    },
   };
 }

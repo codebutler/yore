@@ -57,7 +57,7 @@ test("a popover wider than the viewport pins to the left margin", () => {
   expect(left).toBe(8);
 });
 
-test("z-bands match the cb-window scheme", () => {
+test("z-bands match the yore-window scheme", () => {
   expect(Z_BANDS.windowBase).toBe(100);
   expect(Z_BANDS.alwaysOnTop).toBe(700);
   expect(Z_BANDS.modal).toBe(800);

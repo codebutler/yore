@@ -131,7 +131,7 @@
 // a CD image (an ArrayBuffer) into the guest's optical drive while it runs, or
 // eject it. v86 and QEMU provide them; backends with no optical drive (Mini vMac)
 // omit them — callers feature-test (`handle.insertCd?.(bytes)`). The Machines app
-// uses this for "Insert CD Image…" (pick an .iso from pc's files — e.g. an
+// uses this for "Insert CD Image…" (pick an .iso from Yore's files — e.g. an
 // upstream tools ISO like virtio-win — then insertCd). These methods resolve only
 // after the backend has accepted the swap, and reject when the backend reports a
 // failure. insertCd TAKES OWNERSHIP of the ArrayBuffer (it may be transferred to
@@ -246,13 +246,13 @@ export type MachineDeviceKind = "hdd" | "cdrom" | "network" | "usb" | "audio" | 
  *  VirtualBox-style indicator in the running VM window's status bar. `kind`
  *  picks the glyph + default tooltip; `label` overrides the tooltip with a
  *  device-specific string (e.g. the disk image name). `id` distinguishes
- *  siblings that share a kind (root disk vs pcvfs) so activity pulses flash
+ *  siblings that share a kind (root disk vs yorevfs) so activity pulses flash
  *  the right glyph. Purely descriptive — the manager renders these read-only,
  *  except the `cdrom` indicator, which the manager wires to insertCd/ejectCd
  *  when the backend provides them. */
 export interface MachineDevice {
   kind: MachineDeviceKind;
-  /** Stable id when two devices share a kind (e.g. "root" vs "pcvfs"). */
+  /** Stable id when two devices share a kind (e.g. "root" vs "yorevfs"). */
   id?: string;
   /** tooltip override; defaults per kind */
   label?: string;
@@ -338,7 +338,7 @@ export interface Backend {
   /** optional: the profile's downloadable part-streamed OS images (see header) */
   imageAssets?(profile: Profile): ImageAsset[];
   boot(
-    container: HTMLElement,
+    container: unknown,
     profile: Profile,
     savedState?: Blob,
     onProgress?: (p: BootProgress) => void,

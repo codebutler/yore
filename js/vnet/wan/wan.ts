@@ -34,7 +34,7 @@ import { Slirp, type WanCtx, type TCPConnection, type UdpDatagram } from "./slir
 import { UdpConntrack } from "./udp.ts";
 import { dbg, wanDebugEnabled, tcpSynDetail } from "./debug.ts";
 import { formatIp, ETHERTYPE_IPV4, ETHERTYPE_IPV6 } from "./codecs.ts";
-import { tryHandleCb6Tcp } from "../proxy/dispatch.ts";
+import { tryHandleYore6Tcp } from "../proxy/dispatch.ts";
 
 // The synthetic guest source MAC for the L3→L2 wrap (see the header note). It
 // never reaches the wire — the slirp echoes it into replies, which are then
@@ -140,7 +140,7 @@ export interface WanHandle {
  *  is the frame source (its MAC is stripped again on the way out), so
  *  dst = router MAC, src = the stub guest MAC. Ethertype follows the IP version
  *  nibble so IPv6 packets keep ethertype 0x86DD. */
-/** Wrap raw IP in a synthetic ethernet header for the slirp (exported for cb6 sink). */
+/** Wrap raw IP in a synthetic ethernet header for the slirp (exported for yore6 sink). */
 export function wrapIp(routerMac: Uint8Array, ip: Uint8Array): Uint8Array {
   const frame = new Uint8Array(14 + ip.length);
   frame.set(routerMac, 0);
@@ -195,8 +195,8 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
       writer.write(frame.subarray(14)).catch(() => {});
     },
     onTcpConnect(conn: TCPConnection, destIp, destPort) {
-      // cb6 sink prefix — never Wisp (see js/vnet/proxy/DIVERT.md).
-      if (tryHandleCb6Tcp(conn, destIp, destPort)) return;
+      // yore6 sink prefix — never Wisp (see js/vnet/proxy/DIVERT.md).
+      if (tryHandleYore6Tcp(conn, destIp, destPort)) return;
       const host = formatIp(destIp);
       const dest = `${host}:${destPort}`;
       dbg("tcp connect", dest, "connected?", client.connected);

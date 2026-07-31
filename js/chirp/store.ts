@@ -1,5 +1,5 @@
 // js/chirp/store.js
-// Chirp's durable storage. Own IndexedDB DB `cb-chirp` with these stores:
+// Chirp's durable storage. Own IndexedDB DB `yore-chirp` with these stores:
 //   `mine`  — events YOU authored, keyed by event id. Served on feedReq so
 //             followers can backfill your timeline.
 //   `seen`  — a bounded cache of every event you've received (yours +
@@ -7,7 +7,7 @@
 //             survive reload and render instantly offline. Capped at
 //             SEEN_CAP, evicting the oldest by ts when full.
 //   `relay` — when "be a relay" mode is on, the aggregated store of EVERY
-//             verified event seen in cb-feed (everyone's, not just yours),
+//             verified event seen in yore-feed (everyone's, not just yours),
 //             keyed by id, so the relay can re-serve a followed author's
 //             posts even while that author is offline. Capped at RELAY_CAP,
 //             evicting the oldest by ts. Unlike `seen` (a personal view
@@ -24,7 +24,7 @@
 import type { ChirpEvent, ProfileEvent } from "../apps/chirp/store.ts";
 import { matchesQuery } from "./protocol.ts";
 
-const DB_NAME = "cb-chirp";
+const DB_NAME = "yore-chirp";
 // v6: mesh/relay stores wiped — Chirp is NDK/Nostr now (toy: no migration).
 const DB_VERSION = 6;
 const STORES = ["mine", "seen", "media", "meta", "profiles"];

@@ -20,11 +20,11 @@ page.on("console", (m) => {
 await page.goto(BASE + "/?user=PuttyShell&mocknet=1");
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 60000 });
 await page.evaluate(() => {
-  localStorage.setItem("cb.wine.decorations", "managed");
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
-  localStorage.setItem("cb.tips.disabled", "1");
-  localStorage.setItem("cb.vnet.wan", JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }));
-  localStorage.setItem("cb.shellServer.serving", "1");
+  localStorage.setItem("yore.wine.decorations", "managed");
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.tips.disabled", "1");
+  localStorage.setItem("yore.vnet.wan", JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }));
+  localStorage.setItem("yore.shellServer.serving", "1");
 });
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 60000 });
@@ -74,11 +74,11 @@ let sawSession = false;
 for (let i = 0; i < 25; i++) {
   await page.waitForTimeout(1000);
   const state = await page.evaluate(async () => {
-    for (const b of document.querySelectorAll("dialog.cb-dialog button")) {
+    for (const b of document.querySelectorAll("dialog.yore-dialog button")) {
       if (/wait|end|ok|close/i.test(b.textContent || "")) b.click();
     }
-    const wins = [...document.querySelectorAll('.tk-window[app="wine"]')].map((w) => ({
-      label: w.querySelector(".cb-title-label")?.textContent || "",
+    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].map((w) => ({
+      label: w.querySelector(".yore-title-label")?.textContent || "",
       w: w.offsetWidth, h: w.offsetHeight,
     }));
     const { getStatus } = await import("/js/shell-server/index.ts");

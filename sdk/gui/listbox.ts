@@ -119,7 +119,7 @@ function toBounds(a: ClickInfo | Bounds): Bounds {
 // SAME assignment sidesteps the race entirely.
 const LISTBOX_ROOT_SHEET = new CSSStyleSheet();
 LISTBOX_ROOT_SHEET.replaceSync(`
-.tk-listbox-row.${HIGHLIGHT_CLASS} {
+.yore-listbox-row.${HIGHLIGHT_CLASS} {
   background: rgb(var(--c-accent) / 0.32);
   outline: 1px solid rgb(var(--c-accent) / 0.7);
   outline-offset: -1px;
@@ -133,9 +133,9 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
 
   const surface = new Surface();
   surface.band(opts.band ?? "menu");
-  // Every Surface-based floater stamps `cb-popup` — the hit-test contract
+  // Every Surface-based floater stamps `yore-popup` — the hit-test contract
   // documented in sdk/gui/menu.ts's header comment.
-  surface.cls("cb-popup");
+  surface.cls("yore-popup");
   if (opts.className) for (const n of opts.className.split(/\s+/).filter(Boolean)) surface.cls(n);
   surface.el.style.transformOrigin = placement === "top-start" ? "bottom left" : "top left";
   surface.el.style.visibility = "hidden";
@@ -190,7 +190,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     disposeRows();
     items.forEach((item, i) => {
       const row = opts.renderRow(item, i);
-      row.cls("tk-listbox-row");
+      row.cls("yore-listbox-row");
       row.on("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();

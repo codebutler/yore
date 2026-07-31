@@ -88,7 +88,7 @@ interface Window {
   __linuxWlDebug?: boolean;
 }
 
-// cb-window custom methods. cb-window extends HTMLElement and adds
+// yore-window custom methods. yore-window extends HTMLElement and adds
 // these — apps grab the element and call them directly. Declared on
 // HTMLElement so the JSDoc-typed callsites typecheck cleanly without
 // every site needing a cast to a CbWindow shape.
@@ -97,7 +97,7 @@ interface HTMLElement {
   applyHeight?(h: number): void;
 
   // Isolated-window plumbing. `$root` is where the app's body content lives
-  // — the shadow root on cb-body for isolated windows, the window itself
+  // — the shadow root on yore-body for isolated windows, the window itself
   // otherwise. `setTitle` retitles a live window (label attr + rendered
   // titlebar text). `_appSheets`/`_contentRoot` are internal wiring.
   $root?: DocumentFragment | HTMLElement | ShadowRoot;
@@ -108,7 +108,7 @@ interface HTMLElement {
   _appSheets?: CSSStyleSheet[];
   _contentRoot?: ShadowRoot | HTMLElement;
 
-  // Per-window app state apps stash on the cb-window element so it survives
+  // Per-window app state apps stash on the yore-window element so it survives
   // window-cache hits (instanceKey caching). _instance is the app's own
   // record — a different concrete shape per app, so it's `unknown` here;
   // consumers cast to their app-local type (e.g. Page's `PageEntry`) at the
@@ -138,7 +138,7 @@ interface HTMLElement {
   // closing via outside-tap.
   _suppressClick?: boolean;
 
-  // cb-window onClose override (apps where × means "quit" rather than
+  // yore-window onClose override (apps where × means "quit" rather than
   // "hide", like Player). Set by mountWindow from the manifest's onClose
   // field; consumed by closeWindow in window-actions.js.
   // Loose call shape: window-actions.js invokes it as _closeAction(win), and

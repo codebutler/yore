@@ -264,7 +264,7 @@ view); its `FileItem` carries `getInfo()`/`setInfo()` (Finder info) and
 own proof that a factory can back metadata with *host xattrs* — we write
 the same thing where the host is pc's VFS records.
 
-**Decided direction: a fifth factory, `pcvfs`** (new patch in
+**Decided direction: a fifth factory, `yorevfs`** (new patch in
 `vendor/executor/patches/`, alongside the pcbridge rootless-windows
 patch), so the guest reads/writes the host record's xattrs **live** — no
 sidecar files exist in either filesystem, no fold/materialize step, no
@@ -285,7 +285,7 @@ two-representation drift:
   `forks.rsrc`/`macType`/`macCreator` with the mirror's echo
   suppression. `openRF` pulls the whole fork into a wasm-side buffer
   (forks are KBs–MBs) and flushes on write/close.
-- **Registration order:** `pcvfs` first; `basilisk`/`appledouble` stay
+- **Registration order:** `yorevfs` first; `basilisk`/`appledouble` stay
   active behind it, so legacy `%` pairs and `.rsrc` dirs on the volume
   keep working untouched in-guest (host-side they remain plain visible
   files — no machinery). New files are created through our factory, so
@@ -308,7 +308,7 @@ materializes as `Name` + `.rsrc/Name` (raw-byte copy) + `.finf/Name`
 outbound, guest writes touching `.rsrc/`/`.finf/` fold into the owning
 record instead of creating host records
 (`js/vfs/plugins/classic-mac/basilisk-sidecars.ts` + the driver wiring
-in `executor-window.ts`). The `pcvfs` factory remains the intended end
+in `executor-window.ts`). The `yorevfs` factory remains the intended end
 state — building it requires the emscripten toolchain, so it ships in
 its own engine-rebuild PR and simply replaces the sidecar translation
 when it lands.
@@ -371,7 +371,7 @@ real caller, not speculatively.)
 2. **Icons.** `resource-fork.ts` + `mac-icons.ts`; `{ fileImg }` glyph
    kind + pixelated rendering; custom icons and APPL BNDL icons paint in
    Filer/Desktop/Quick Look/file picker.
-3. **Executor bridge.** The `pcvfs` ItemFactory engine patch + the
+3. **Executor bridge.** The `yorevfs` ItemFactory engine patch + the
    `executor-metadata.ts` main-thread service (fallback: the BasiliskII-
    layout mirror translation — see "The Executor bridge" section).
    *(User-visible: a file saved by a Mac app is ONE host record with its
@@ -389,7 +389,7 @@ real caller, not speculatively.)
 
 1. **No AppleDouble support in host code at all** — no parsing, pairing,
    hiding, or emitting of `%`/`._` siblings anywhere in pc. They're plain
-   visible files. Forks reach the guest through a **`pcvfs` metadata
+   visible files. Forks reach the guest through a **`yorevfs` metadata
    handler in the engine** that reads/writes the host records' xattrs
    live (fallback: BasiliskII `.rsrc`/`.finf` translation at the mirror —
    raw bytes, no container format). MacBinary (a single-file format)
@@ -413,9 +413,9 @@ now that siblings are just plain files.)
 
 1. **`ItemFactory` shapes at the pinned rev** — read
    `src/file/localvolume/` at `27bc5d88` before phase 3: the exact
-   `Item`/`FileItem`/`OpenFile` subclass surface the `pcvfs` factory must
+   `Item`/`FileItem`/`OpenFile` subclass surface the `yorevfs` factory must
    implement, how factories are ordered/selected, and which factory
-   `createFile` routes through. Decides pcvfs vs. the plan-B translation.
+   `createFile` routes through. Decides yorevfs vs. the plan-B translation.
    (Implementation-time check.)
 2. **net-fs record transit** — verify the peer-share protocol passes whole
    records (so `forks`/`macType` survive a copy from a peer's shared

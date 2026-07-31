@@ -1,7 +1,7 @@
 // Burst — vector + bitmap graphics studio (Fireworks-inspired), on the sdk/gui
 // toolkit. One window per open `burst` file, keyed by VFS inode (survives
 // renames via followById). This file is the DOM-free lifecycle (the no-DOM
-// gate): every raw cb-window handle is treated through `BurstWinHandle`, a
+// gate): every raw yore-window handle is treated through `BurstWinHandle`, a
 // structural (non-DOM) interface listing just the properties this file
 // touches — never a real DOM type, same posture as text/paint/slide. The
 // tool toolbox / symbol banner / statusbar chrome (view.ts) and the
@@ -24,8 +24,8 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.ts";
-import { buildJoinUrl } from "../../collab/invite.ts";
+import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
+import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildBurstView, type BurstViewHandle, type BurstViewOpts } from "./view.ts";
 import {
   createBurstDriver,
@@ -52,7 +52,7 @@ function asShareModule(mod: BurstShareModuleExports): BurstShareModule {
   return mod as unknown as BurstShareModule;
 }
 
-// Structural view of a cb-window handle for the bookkeeping this DOM-free
+// Structural view of a yore-window handle for the bookkeeping this DOM-free
 // lifecycle does directly (open/visible checks, close-event filtering,
 // reading/stashing the per-window instance) — the DOM-free counterpart of
 // burst-window.ts's own `BurstWin` (which the driver casts into once an
@@ -166,7 +166,7 @@ export function create() {
       return [
         { type: "separator" },
         {
-          label: entry?.share ? "Stop Collab" : "Collab…",
+          label: entry?.share ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
         },
       ];
@@ -306,7 +306,7 @@ export function create() {
 
   async function openUrl(url: unknown): Promise<void> {
     if (!(url instanceof URL)) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
     const params = parseJoinParams(url);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);

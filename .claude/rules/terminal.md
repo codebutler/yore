@@ -21,7 +21,7 @@ process/WASI/tty contract, the shell, or a vendored wasm build, update
 
 - Phase-3 "terminal breadth" work — `grep`/`sed`/`awk` (`busybox.wasm`), the
   module-worker/COEP plumbing (`js/make-worker.js`), BusyBox `ash` (`sh.wasm`)
-  and the `cb_spawn` host bridge — goes in **§23**, the living implementation
+  and the `yore_spawn` host bridge — goes in **§23**, the living implementation
   log. Update its status markers (✅ shipped · 🚧 in progress · ⏭ next ·
   ⛔ impossible) and milestone notes (M2a/M2b/M2c, redirections, `$()`, `pwd`).
 - Changes to the V1 substrate (kernel/process model, the `Stream` contract, the

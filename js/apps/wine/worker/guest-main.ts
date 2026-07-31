@@ -8,7 +8,7 @@
 //
 // This is a straight port of wine-window.ts's boot flow + managed compositor
 // (composeManaged/composeDropdown) + input mapping (wireViewInput) with the
-// DOM halves replaced by protocol messages: cb-window mounts → view-open /
+// DOM halves replaced by protocol messages: yore-window mounts → view-open /
 // canvas replies, setTitle → view-title, style.left/top → view-position, the
 // body-mounted dropdown float → the transferred dropdownCanvas + dropdown
 // messages, localStorage/window.open → storage-set / open-url (via
@@ -54,6 +54,7 @@ import {
   FD,
   dottedToAddr,
 } from "./winsock.ts";
+import { createWs2Api, writeHostent } from "./ws2-api.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {
@@ -126,6 +127,27 @@ interface Renderer {
     hwnd: number;
   } | null;
   repaint(): void;
+  /** The renderer's own composite target. compose() retargets this per view. */
+  ctx?: OffscreenCanvasRenderingContext2D;
+  /** Blits child windows that own their surface (Button / TreeView / ListView)
+   *  onto `ctx`, mapping guest-screen coords through `transform`. The vendored
+   *  _repaintOnce calls this after each window's back-canvas; compose() replaces
+   *  _repaintOnce, so it must call it too or those controls never reach screen. */
+  _compositeChildSurfaces?(
+    parent: GuestWin,
+    transform?: {
+      srcX: number;
+      srcY: number;
+      srcW: number;
+      srcH: number;
+      dstX: number;
+      dstY: number;
+      dstW: number;
+      dstH: number;
+    },
+  ): void;
+  /** Guest-screen origin of a window (walks the parent chain for children). */
+  _windowOriginForComposite?(win: GuestWin): { x: number; y: number };
   invalidate(hwnd: number): void;
   handleMouseDown(x: number, y: number, button: number, opts?: { doubleClick?: boolean }): void;
   handleMouseMove(x: number, y: number): void;
@@ -225,6 +247,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let renderer: Renderer | null = null;
   let mode: WineRunMode = "managed";
   let exeName = "program.exe";
+  /** This machine's name, for the guest's gethostname (pc's net-fs hostname). */
+  let hostname = "pc";
   let exited = false;
   let primaryAssigned = false;
   // The last crash/error line the interpreter logged — the failure reason we
@@ -345,7 +369,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   // ── Guest cursor ──────────────────────────────────────────────────────────
 
-  // localStorage["cb.wine.cursorDebug"]="1" (rides BootMessage): narrate the
+  // localStorage["yore.wine.cursorDebug"]="1" (rides BootMessage): narrate the
   // whole cursor pipeline. `q` in the lines below is the guest post-queue
   // depth out of its hard 64-slot cap — at 64, posts (incl. WM_SETCURSOR)
   // are silently DROPPED.
@@ -491,7 +515,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   // ── Live filesystem (#660) ──────────────────────────────────────────────────
 
-  /** Wire the guest's two live drives to pc's VFS. `exeSab` (when the exe folder
+  /** Wire the guest's two live drives to YoreFS. `exeSab` (when the exe folder
    *  is writable) backs C:\ write-through; `hostSab` backs the Z:\ → /Home live
    *  drive. Each client blocks the worker on Atomics.wait and posts its `drive`
    *  tag so the shell services the matching servicer's SAB. */
@@ -580,29 +604,35 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
     // gethostbyname: JS assigns a synthetic address and fills the hostent the
     // WAT pre-allocated (bufGuest = its guest address, bufWa = the same as a
-    // wasm offset). Internal pointers are guest addresses (bufGuest + offset).
+    // wasm offset). Internal pointers are guest addresses (bufGuest + offset);
+    // the struct writer is shared with gethostbyaddr (see ws2-api.ts).
     im.host.sock_gethostbyname = (nameWa: number, bufWa: number, bufGuest: number): number => {
       if (!sockClient) return 0;
       const name = cstr(nameWa);
       const sAddr = sockClient.assignAddr(name);
       if (!sAddr) return 0;
-      const view = dv();
-      const nameBytes = new TextEncoder().encode(name).subarray(0, 190);
-      // hostent (see winsock.ts's layout doc): h_name, h_aliases, h_addrtype(2),
-      // h_length(4), h_addr_list, then addr, addr_list[], aliases[], name.
-      view.setUint32(bufWa + 0, bufGuest + 32, true); // h_name → name copy
-      view.setUint32(bufWa + 4, bufGuest + 28, true); // h_aliases → [NULL]
-      view.setUint16(bufWa + 8, 2, true); // h_addrtype = AF_INET
-      view.setUint16(bufWa + 10, 4, true); // h_length = 4
-      view.setUint32(bufWa + 12, bufGuest + 20, true); // h_addr_list → [&addr, NULL]
-      view.setUint32(bufWa + 16, sAddr, true); // in_addr
-      view.setUint32(bufWa + 20, bufGuest + 16, true); // h_addr_list[0] = &addr
-      view.setUint32(bufWa + 24, 0, true); // h_addr_list[1] = NULL
-      view.setUint32(bufWa + 28, 0, true); // h_aliases[0] = NULL
-      u8().set(nameBytes, bufWa + 32);
-      u8()[bufWa + 32 + nameBytes.length] = 0; // NUL-terminate
+      writeHostent(wine!.memory!.buffer, bufWa, bufGuest, name, sAddr);
       return 1;
     };
+
+    // Everything else in ws2_32 (issue #798) — gethostname, getsockopt,
+    // FD_ISSET, getservby*/getprotoby*, gethostbyaddr, getaddrinfo, sendto/
+    // recvfrom, the byte-order and last-error helpers — arrives through ONE
+    // op-coded import so the hand-written WAT stays mechanical. All of the
+    // logic (and its tests) live in ws2-api.ts.
+    const ws2 = createWs2Api({
+      mem: () => wine!.memory!.buffer,
+      sock: () => sockClient,
+      hostname: () => hostname,
+    });
+    im.host.sock_api = (
+      op: number,
+      a0: number,
+      a1: number,
+      a2: number,
+      a3: number,
+      a4: number,
+    ): number => ws2(op, a0, a1, a2, a3, a4);
 
     im.host.sock_inet_addr = (cpWa: number): number => dottedToAddr(cstr(cpWa));
 
@@ -695,7 +725,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   // ── The managed compositor (replaces Win98Renderer._repaintOnce) ─────────
   // Worker-side port of wine-window.ts composeManaged: instead of mounting
-  // cb-windows it narrates view-open/geom/title/position/close and paints
+  // yore-windows it narrates view-open/geom/title/position/close and paints
   // into the transferred canvases.
 
   function compose(r: Renderer): void {
@@ -826,6 +856,36 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             crop.w,
             crop.h,
           );
+        }
+      }
+
+      // Child controls that own their surface (Button — incl. radios and
+      // group-box frames — plus TreeView and ListView) do NOT paint into the
+      // parent's back-canvas: the renderer keeps a separate canvas per control
+      // so a parent repaint can't erase them, and its own _repaintOnce blits
+      // them afterwards via _compositeChildSurfaces. compose() replaces
+      // _repaintOnce wholesale, so without this call every such control is
+      // silently missing on screen (a PuTTY config dialog renders its labels,
+      // edits and listbox but loses the category tree, both radio groups and
+      // every push button). The renderer draws into its own `ctx`, so point it
+      // at this view and describe the crop as a 1:1 guest-screen → view map.
+      if (r._compositeChildSurfaces) {
+        const origin = r._windowOriginForComposite?.(win) ?? { x: win.x, y: win.y };
+        const prevCtx = r.ctx;
+        r.ctx = view.ctx;
+        try {
+          r._compositeChildSurfaces(win, {
+            srcX: (origin.x | 0) + crop.x,
+            srcY: (origin.y | 0) + crop.y,
+            srcW: crop.w,
+            srcH: crop.h,
+            dstX: 0,
+            dstY: 0,
+            dstW: crop.w,
+            dstH: crop.h,
+          });
+        } finally {
+          r.ctx = prevCtx;
         }
       }
     }
@@ -1066,6 +1126,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     booted = true;
     exeName = msg.name;
     mode = msg.mode;
+    if (msg.hostname) hostname = msg.hostname;
     try {
       // The shim MUST precede importScripts: the vendored classic scripts
       // link through window.* reads (and storage.js snapshots localStorage)
@@ -1170,6 +1231,26 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           const bytes = entry.data.slice();
           post({ type: "file-download", name, bytes }, [bytes.buffer]);
         };
+        // Unimplemented Win32 entry point (issue #797). The vendored handler
+        // dumps registers/stack to the console and records the name; the WAT
+        // then traps, killing the guest. Narrate the name to the shell FIRST so
+        // it can say WHICH feature is missing — with devtools closed the console
+        // dump reaches nobody, and a dead window looks like a hang.
+        const origCrash = im.host.crash_unimplemented as (
+          namePtr: number,
+          esp: number,
+          eip: number,
+          ebp: number,
+        ) => void;
+        im.host.crash_unimplemented = (
+          namePtr: number,
+          esp: number,
+          eip: number,
+          ebp: number,
+        ): void => {
+          origCrash(namePtr, esp, eip, ebp);
+          post({ type: "unimplemented", api: wine?.hostCtx?.lastUnimplemented ?? "" });
+        };
         installSocketImports(im);
         return im;
       };
@@ -1199,7 +1280,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // #660: the exe's folder IS the guest C:\ (importSiblings bulk-seeds it as
       // a one-shot RO import; the fragile vendored read path — findFirstFile
       // fallbacks, MapViewOfFile — runs on identical data). Wrap the guest FS so
-      // every C:\ WRITE persists straight through to pc's VFS (when the folder is
+      // every C:\ WRITE persists straight through to YoreFS (when the folder is
       // writable, msg.sab present), and mount the Z:\ live drive onto /Home
       // (msg.hostSab, always present) so guests can browse the host in place.
       if (w.hostCtx?.vfs && (msg.sab || msg.hostSab)) {

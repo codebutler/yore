@@ -3,14 +3,19 @@
 // the display name prefix is ignored.
 //
 // Two accept paths share this handler:
-//   • cb6 divert (IPv6 fdcb:0000:0009::/48:80) — dest encodes a key hint
+//   • yore6 divert (IPv6 fdcb:0000:0009::/48:80) — dest encodes a key hint
 //   • gateway tcp.listen :80 (IPv4 10.0.2.1 + LAN ULA) — Host header selects
 //
 // net-web/index is lazy-imported so the unknown-Host directory path stays
 // headless under `bun test` (index → bootstrap → network → keyboard/DOM).
 
 import type { ProxyConn } from "../vnet/proxy/types.ts";
-import { matches, IDENTITY_NET_FS, pubkeyFromDnsLabel, isCb6Address } from "../vnet/cb6-addr.ts";
+import {
+  matches,
+  IDENTITY_NET_FS,
+  pubkeyFromDnsLabel,
+  isYore6Address,
+} from "../vnet/yore6-addr.ts";
 import { listProxyDnsZones } from "../vnet/proxy/registry.ts";
 import { registerService, type TcpConn } from "../vnet/services.ts";
 import { parseCidr, parseCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
@@ -38,12 +43,12 @@ function peerKeyFromHost(hostHeader: string | undefined): string | null {
   return pubkeyFromDnsLabel(host);
 }
 
-/** Host names a peer we can serve on this connection (cb6 must match dest). */
+/** Host names a peer we can serve on this connection (yore6 must match dest). */
 function routablePeerKey(hostHeader: string | undefined, destAddr: string): string | null {
   if (hostLooksLikeAddress(hostHeader)) return null;
   const key = peerKeyFromHost(hostHeader);
   if (!key) return null;
-  if (destAddr && isCb6Address(destAddr)) {
+  if (destAddr && isYore6Address(destAddr)) {
     if (!matches(IDENTITY_NET_FS, key, destAddr)) return null;
   }
   return key;
@@ -79,7 +84,7 @@ function serversToDnsNames(servers: DirectoryServer[]) {
 }
 
 async function directoryHtml(): Promise<string> {
-  const zone = listProxyDnsZones()[0] || "surf.internal";
+  const zone = listProxyDnsZones()[0] || "yore.internal";
   let servers: DirectoryServer[] = [];
   try {
     const nw = await loadNetWeb();
@@ -189,7 +194,7 @@ export function ensureGatewayHttpListen(): { port: number; unregister: () => voi
         peerKey: "",
         port: HTTP_PORT,
         protocol: "http",
-        // Empty dest → not cb6; Host header alone selects the peer.
+        // Empty dest → not yore6; Host header alone selects the peer.
         destAddr: "",
         socket,
       };

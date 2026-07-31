@@ -20,7 +20,7 @@ self.onmessage = (e) => {
   }
 };
 
-// Build the pipeline buffer format that cb_spawn_pipeline.c would produce:
+// Build the pipeline buffer format that yore_spawn_pipeline.c would produce:
 //   [NUL-terminated cwd] (#143) [int32 LE nstages]
 //   for each stage: [int32 LE argc] [NUL-terminated arg0] [NUL-terminated arg1] ...
 function makePipelineBuf(stages, cwd = "/Home") {

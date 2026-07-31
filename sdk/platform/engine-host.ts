@@ -1,0 +1,528 @@
+// sdk/platform/engine-host.ts — the emscripten/SDL engine capability
+// (#627 Phase 3 §3). DOOM is the first consumer; ScummVM/TIC-80/DOSBox/
+// tuxracer/classicube/wasm4/wine and the machines emulator screens are
+// meant to land on this same host in later PRs.
+//
+// The binding constraint (proven twice already, see the sdl-emscripten
+// rules doc): an emscripten/SDL engine owns its canvas ELEMENT — the glue
+// calls `getContext` itself, sizes via attrs/CSS probing, resolves the
+// element through `specialHTMLTargets`/`getElementById`, and a worker-blit
+// engine's host needs a real 2d context for SAB frame delivery. So
+// `EngineHost` is the ONE capability that hands a real `<canvas>` to
+// third-party (vendored) code — INSIDE platform. Nothing above this file
+// ever sees the element; a program gets an opaque `EngineBridge` back from
+// `boot()` and casts its `instance` field with its OWN structural interface
+// (never `any`) to read engine-specific fields.
+//
+// This module absorbs:
+//   - the DOM half of `js/wasm-canvas.ts` (adaptShadowCanvas,
+//     installCanvasRefocus, routeWindowTitle, dropEngineEventListeners) —
+//     those stay in wasm-canvas.ts for the not-yet-ported engines
+//     (ScummVM/TIC-80) that still call them directly as a classic DOM
+//     driver; this file re-implements the same fixes as EngineHost methods
+//     so a *ported* (nodom) engine app never touches wasm-canvas.ts (which
+//     is DOM-typed) at all.
+//   - the DOM half of DOOM's old `engine.ts`/`doom-window.ts` (canvas
+//     creation/attrs/contextmenu, the boot-time focus grab + refocus
+//     guard, the teardown choreography: pauseMainLoop, PThread hook,
+//     audio-context close, canvas clone/replace, JSEvents drop,
+//     ABORT/calledRun/script removal for classic-script builds).
+//
+// Every trap-fix this file encodes is documented in prose in
+// .claude/rules/sdl-emscripten.md — read that FIRST if something here looks
+// arbitrary.
+
+import { El, createEl, type Dispose } from "./dom.ts";
+
+// The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
+// `WINDOW_SEL`) — inlined as a literal rather than imported so
+// `sdk/platform/` doesn't take a dependency on `js/` (platform currently
+// imports only from within itself). Keep in sync if the window frame's class
+// ever changes.
+const TK_WINDOW_SEL = ".yore-window";
+
+// A `.yore-window` element carries a `setTitle` JS expando (window-surface.ts),
+// not a standard DOM property — the local view engine-host needs of it.
+interface TitledWindowEl extends Element {
+  setTitle(label: string): void;
+}
+
+/** The three canvas sizing modes an emscripten/SDL2 video driver can be
+ *  built for — see the sdl-emscripten rules doc's "two canvas sizing modes"
+ *  section (a third, "once-then-css", covers old prebuilt glues that can't
+ *  external-size at dpr>1, e.g. TIC-80's official build).
+ *   - "attr-driven": no CSS width/height on the canvas: SDL reads the
+ *     `size` attrs at CreateWindow time and owns the size from then on. Use
+ *     for a fixed-resolution engine window (DOOM: 640×480, `-2` + aspect
+ *     correction, its patched glue no-ops the resize callback so SDL never
+ *     re-probes).
+ *   - "external": the canvas HAS a CSS size; SDL adopts it at creation and
+ *     again on every browser `resize` — the user-resizable-window shape.
+ *   - "once-then-css": dispatch ONE synthetic resize right after boot so
+ *     SDL adopts the initial size, then only ever rescale the canvas's CSS
+ *     box afterward (aspect-fit) — never dispatch `resize` again.
+ */
+export type EngineSizingMode = "attr-driven" | "external" | "once-then-css";
+
+export interface EngineHostOpts {
+  /** The `<canvas>` element id the glue resolves it by. For a
+   *  PROXY_TO_PTHREAD/MODULARIZE off-thread build this MUST be the literal
+   *  `"canvas"` the patched glue codemod hardcodes (see the rules doc's
+   *  off-thread section). */
+  canvasId: string;
+  sizing: EngineSizingMode;
+  /** The stage box — already built + styled by the program (its own plain
+   *  `createEl`-built container) — the host appends its `<canvas>` into. */
+  attach: El;
+  /** Intrinsic backing-store size for "attr-driven" sizing: sets the
+   *  canvas's `width`/`height` ATTRIBUTES (not CSS) once, at construction. */
+  size?: { width: number; height: number };
+  tabIndex?: number;
+  contextMenu?: "suppress";
+  /** Fires when the engine re-asserts a size ("external"/"once-then-css"
+   *  modes only) — the window frame follows. */
+  onGeom?(w: number, h: number): void;
+}
+
+/** Opaque resolved-Module handle from `EngineHost.boot()`. A program casts
+ *  `.instance` with its own structural interface (never `any`) to read
+ *  engine-specific fields (DOOM's `SDL2.audioContext`/`PThread`) — the same
+ *  posture as `.hostEl()`'s opaque element handout. */
+export interface EngineBridge {
+  readonly instance: unknown;
+}
+
+export interface EngineBootOpts {
+  /** The glue script URL — omit only if the glue is already loaded by some
+   *  other means (not used by any current consumer). */
+  scriptUrl?: string;
+  /** Module config VALUES from the program: `arguments`, `locateFile`,
+   *  `preRun`, `print`/`printErr`, etc. — plain data/functions, no DOM.
+   *  `EngineHost` mutates this SAME object in place to inject `canvas`
+   *  before handing it to the glue, so a `preRun` closure that captured
+   *  this reference sees the runtime-attached `FS` too (mirrors how the
+   *  glue itself mutates the config object it's given). */
+  moduleConfig: Record<string, unknown>;
+  /** "classic": a non-module `<script>` whose `Module` resolves via the
+   *  window global convention. "modularize": `-sMODULARIZE` factory
+   *  (`window[factoryName](config) -> Promise<Module>`), required for any
+   *  off-thread (PROXY_TO_PTHREAD) build so relaunch gets a fresh,
+   *  scope-isolated instance (see the rules doc's off-thread section). */
+  mode: "classic" | "modularize";
+  /** Window-global factory name for a MODULARIZE build (DOOM:
+   *  "createDoomModule"). Required when `mode` is "modularize". */
+  factoryName?: string;
+  /** SDL_SetWindowTitle → the yore-window titlebar (was wasm-canvas.ts's
+   *  `routeWindowTitle`). Omit to leave the browser tab title alone. */
+  windowTitle?: { format?(title: string): string };
+}
+
+/** The host-owned 2D surface for a WORKER-BLIT engine (machines' guest
+ *  screens): the 2d context stays inside platform; the program pushes
+ *  decoded frames in. Distinct from `boot()` — a glue-managed engine (DOOM)
+ *  never calls this, since the glue itself calls `getContext` on the same
+ *  canvas (see the module header's binding constraint). */
+export interface BlitTarget {
+  putImageData(data: ImageData, x: number, y: number): void;
+  width(): number;
+  height(): number;
+}
+
+export interface EngineTeardownOpts {
+  /** Engine-specific pre-teardown step (DOOM: `PThread.terminateAllThreads()`
+   *  for the off-thread pthread pool) — runs first, INSIDE the error-
+   *  suppression window below, wrapped in try/catch by the host. */
+  beforeTeardown?(): void;
+  /** Filename/stack substring for the belt-and-suspenders async-teardown
+   *  error swallow (DOOM: "doom.js" — see the rules doc's "unwind escapes
+   *  through async callbacks" + off-thread PThread-straggler notes). Omit
+   *  to skip installing the swallow. */
+  suppressErrorsMatching?: string;
+  /** How long to keep swallowing matched errors, ms. Default 2500. */
+  suppressErrorsMs?: number;
+}
+
+export interface EngineHost {
+  boot(opts: EngineBootOpts): Promise<EngineBridge>;
+  /** The managed `<canvas>`, as an `El` — for a program's own cosmetic
+   *  needs (DOOM adds its `.doom-canvas` class) that don't belong in
+   *  `EngineHostOpts`. Composed through `El`'s methods only, same posture
+   *  as any other platform-handed handle. */
+  canvasEl(): El;
+  blitTarget(): BlitTarget;
+  /** Grab focus into the canvas (`preventScroll` baked in) — the "pull
+   *  focus once the picker hands off to the booted engine" call. */
+  focus(): void;
+  setCssSize(w: number, h: number): void;
+  requestFullscreen(): Promise<void>;
+  /** The full teardown choreography from the rules doc: engine-specific
+   *  pre-step → pauseMainLoop → audio-context close → canvas clone/replace
+   *  (drops SDL's canvas-side listeners) → JSEvents drop (drops SDL's
+   *  window/document-side listeners) → getElementById-shim restore →
+   *  (classic mode only) ABORT/calledRun reset + script-tag removal +
+   *  `window.Module` delete. */
+  teardown(opts?: EngineTeardownOpts): Promise<void>;
+}
+
+// ── shared glue-global helpers (also usable by a program's `preRun`) ────
+
+/** Read a debug-override global a test harness sets ahead of time (DOOM:
+ *  `window.DOOM_CFG_OVERRIDE`) — a narrow, typed read of one named window
+ *  property, so a DOM-free `preRun` closure never names `window` itself. */
+export function readWindowString(name: string): string | undefined {
+  const v = (window as unknown as Record<string, unknown>)[name];
+  return typeof v === "string" ? v : undefined;
+}
+
+/** Write a key onto the glue's `window.ENV` object — classic-script builds
+ *  attach a top-level `var ENV` (see the rules doc's "classic-script
+ *  globals" section). DOOM sets `ENV.TEXTSCREEN_FONT` before the runtime
+ *  reads it during `preRun`. No-ops if the glue hasn't attached `ENV` yet. */
+export function setGlueEnv(key: string, value: string): void {
+  const env = (window as unknown as { ENV?: Record<string, string> }).ENV;
+  if (env) env[key] = value;
+}
+
+// ── internal DOM helpers (ports of js/wasm-canvas.ts's fixes) ───────────
+
+function registerSpecialHTMLTargets(id: string, el: HTMLElement): void {
+  const sht = (window as unknown as { specialHTMLTargets?: Record<string, HTMLElement> })
+    .specialHTMLTargets;
+  if (!sht) return;
+  sht["#canvas"] = el;
+  sht["#" + id] = el;
+  sht[id] = el;
+  sht["canvas"] = el;
+}
+
+function installGetElementByIdShim(id: string, el: HTMLElement): Dispose {
+  const orig = document.getElementById.bind(document);
+  document.getElementById = (lookupId: string) => (lookupId === id ? el : orig(lookupId));
+  return () => {
+    document.getElementById = orig;
+  };
+}
+
+function adaptShadowCanvasRect(canvas: HTMLCanvasElement): void {
+  const origRect = canvas.getBoundingClientRect.bind(canvas);
+  canvas.getBoundingClientRect = () => {
+    const r = origRect();
+    return new DOMRect(r.x, r.y, canvas.offsetWidth, canvas.offsetHeight);
+  };
+}
+
+function installRefocusGuard(canvas: HTMLCanvasElement): void {
+  const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
+  const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
+  const win = ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
+  if (!win) return;
+  const refocus = () => {
+    if (canvas.isConnected && canvasRoot.activeElement !== canvas) {
+      canvas.focus({ preventScroll: true });
+    }
+  };
+  win.addEventListener("pointerdown", refocus, true);
+  win.addEventListener("mousedown", refocus, true);
+  win.addEventListener("focusin", refocus, true);
+}
+
+function applyWindowTitleRouting(canvas: HTMLCanvasElement, format: (t: string) => string): void {
+  const g = window as unknown as {
+    wasmImports?: Record<string, unknown>;
+    UTF8ToString?: (ptr: number) => string;
+  };
+  const imports = g.wasmImports;
+  const utf8ToString = g.UTF8ToString;
+  if (!imports || typeof utf8ToString !== "function") {
+    console.warn("[engine-host] routeWindowTitle: glue not loaded — title not routed");
+    return;
+  }
+  const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
+  const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
+  const win = ((rootHost as Element | null) || canvas).closest(
+    TK_WINDOW_SEL,
+  ) as TitledWindowEl | null;
+  if (!win) return;
+  const route = (ptr: number) => {
+    const title = format(utf8ToString(ptr));
+    if (title) win.setTitle(title);
+  };
+  let patched = false;
+  for (const key of Object.keys(imports)) {
+    const fn = imports[key];
+    if (typeof fn === "function" && /document\.title/.test(Function.prototype.toString.call(fn))) {
+      imports[key] = route;
+      patched = true;
+    }
+  }
+  if (!patched) {
+    console.warn("[engine-host] routeWindowTitle: set_window_title import not found");
+  }
+}
+
+function dropJSEventListeners(): void {
+  try {
+    (
+      window as unknown as { JSEvents?: { removeAllEventListeners?(): void } }
+    ).JSEvents?.removeAllEventListeners?.();
+  } catch (e) {
+    console.warn("[engine-host] removeAllEventListeners failed:", e);
+  }
+}
+
+function audioContextOf(instance: unknown): AudioContext | null {
+  const rec = instance as
+    | { SDL2?: { audioContext?: AudioContext }; audioContext?: AudioContext }
+    | null
+    | undefined;
+  return rec?.SDL2?.audioContext || rec?.audioContext || null;
+}
+
+function installTeardownErrorSuppression(matchStack: string, ms: number): void {
+  const fromMatch = (stack: string | undefined, filename: string | undefined) =>
+    (typeof stack === "string" && stack.includes(matchStack)) ||
+    (typeof filename === "string" && filename.includes(matchStack));
+  const onError = (e: ErrorEvent) => {
+    if (fromMatch(e.error?.stack, e.filename)) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  };
+  const onReject = (e: PromiseRejectionEvent) => {
+    const reason = e.reason as { stack?: string } | undefined;
+    if (fromMatch(reason?.stack, undefined)) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  };
+  window.addEventListener("error", onError, true);
+  window.addEventListener("unhandledrejection", onReject, true);
+  setTimeout(() => {
+    window.removeEventListener("error", onError, true);
+    window.removeEventListener("unhandledrejection", onReject, true);
+  }, ms);
+}
+
+// MODULARIZE factory scripts are loaded once per session and reused across
+// launches (each call makes a fresh, scope-isolated instance) — module-level
+// so the cache survives across multiple `createEngineHost()` calls (repeated
+// app quit/relaunch within one tab session), mirroring DOOM's old
+// module-level `factoryScriptPromise`.
+const modularizeFactoryCache = new Map<string, Promise<void>>();
+
+function loadModularizeFactory(scriptUrl: string, factoryName: string): Promise<void> {
+  const w = window as unknown as Record<string, unknown>;
+  if (typeof w[factoryName] === "function") return Promise.resolve();
+  let p = modularizeFactoryCache.get(scriptUrl);
+  if (!p) {
+    p = new Promise<void>((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = scriptUrl;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        modularizeFactoryCache.delete(scriptUrl);
+        reject(new Error("engine-host: script load failed (" + scriptUrl + ")"));
+      };
+      document.head.appendChild(s);
+    });
+    modularizeFactoryCache.set(scriptUrl, p);
+  }
+  return p;
+}
+
+function loadClassicScript(url: string): Promise<HTMLScriptElement> {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = url;
+    s.async = true;
+    s.onload = () => resolve(s);
+    s.onerror = () => reject(new Error("engine-host: script load failed (" + url + ")"));
+    document.head.appendChild(s);
+  });
+}
+
+// ── the host ──────────────────────────────────────────────────────────
+
+export function createEngineHost(opts: EngineHostOpts): EngineHost {
+  const canvasElHandle = createEl("canvas");
+  canvasElHandle.attr("id", opts.canvasId);
+  if (opts.tabIndex != null) canvasElHandle.attr("tabindex", String(opts.tabIndex));
+  if (opts.size) {
+    canvasElHandle.attr("width", String(opts.size.width));
+    canvasElHandle.attr("height", String(opts.size.height));
+  }
+  if (opts.contextMenu === "suppress") {
+    canvasElHandle.on("contextmenu", (e) => e.preventDefault());
+  }
+  opts.attach.append(canvasElHandle);
+
+  const rawEl = canvasElHandle.raw;
+  if (!(rawEl instanceof HTMLCanvasElement)) {
+    throw new Error("engine-host: created element is not a <canvas>");
+  }
+  const canvas = rawEl;
+
+  let mode: "classic" | "modularize" | null = null;
+  let instance: unknown = null;
+  let scriptEl: HTMLScriptElement | null = null;
+  let restoreGetElementById: Dispose | null = null;
+  let ctx2d: CanvasRenderingContext2D | null = null;
+  let dispatchedOnce = false;
+
+  // "external"/"once-then-css" resize wiring — best-effort, not exercised by
+  // DOOM's "attr-driven" boot (a fixed-size window whose patched glue no-ops
+  // SDL's resize callback entirely — see the rules doc's "Browser-window
+  // coupling" section). Kept minimal until a second engine adopts one of
+  // these modes; validate against the rules doc's fuller recipe then.
+  if (opts.sizing === "external") {
+    const win = ((): Element | null => {
+      const root = canvas.getRootNode() as ShadowRoot | Document;
+      const rootHost = "host" in root ? root.host : null;
+      return ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
+    })();
+    win?.addEventListener("yore-window-geom-changed", () => {
+      const box = opts.attach.measure();
+      canvasElHandle.style("width", box.width + "px");
+      canvasElHandle.style("height", box.height + "px");
+      window.dispatchEvent(new UIEvent("resize"));
+    });
+    new ResizeObserver(() => {
+      opts.onGeom?.(canvas.clientWidth, canvas.clientHeight);
+    }).observe(canvas);
+  }
+
+  function ensureCanvasWiring(): void {
+    registerSpecialHTMLTargets(opts.canvasId, canvas);
+    restoreGetElementById = installGetElementByIdShim(opts.canvasId, canvas);
+    adaptShadowCanvasRect(canvas);
+  }
+
+  return {
+    async boot(bootOpts: EngineBootOpts): Promise<EngineBridge> {
+      ensureCanvasWiring();
+      bootOpts.moduleConfig.canvas = canvas;
+
+      if (bootOpts.mode === "modularize") {
+        if (!bootOpts.scriptUrl || !bootOpts.factoryName) {
+          throw new Error("engine-host: modularize boot needs scriptUrl + factoryName");
+        }
+        await loadModularizeFactory(bootOpts.scriptUrl, bootOpts.factoryName);
+        const w = window as unknown as Record<string, unknown>;
+        const factory = w[bootOpts.factoryName] as
+          | ((cfg: Record<string, unknown>) => Promise<unknown>)
+          | undefined;
+        if (!factory) {
+          throw new Error("engine-host: " + bootOpts.factoryName + " missing after script load");
+        }
+        instance = await factory(bootOpts.moduleConfig);
+      } else {
+        if (!bootOpts.scriptUrl) throw new Error("engine-host: classic boot needs scriptUrl");
+        scriptEl = await loadClassicScript(bootOpts.scriptUrl);
+        instance = (window as unknown as Record<string, unknown>).Module;
+      }
+      mode = bootOpts.mode;
+
+      if (bootOpts.windowTitle) {
+        applyWindowTitleRouting(canvas, bootOpts.windowTitle.format ?? ((t) => t));
+      }
+
+      if (opts.sizing === "once-then-css" && !dispatchedOnce) {
+        dispatchedOnce = true;
+        window.dispatchEvent(new UIEvent("resize"));
+      }
+
+      // Canvas needs focus for SDL2's emscripten key handling to fire.
+      // Initial focus + a focus-grabbing handler on ANY pointer activity
+      // inside the window (chrome clicks otherwise steal focus off canvas).
+      canvas.focus();
+      installRefocusGuard(canvas);
+
+      return { instance };
+    },
+
+    canvasEl(): El {
+      return canvasElHandle;
+    },
+
+    blitTarget(): BlitTarget {
+      if (!ctx2d) {
+        ctx2d = canvas.getContext("2d");
+        if (!ctx2d) throw new Error("engine-host: 2d context unavailable");
+      }
+      const ctx = ctx2d;
+      return {
+        putImageData: (data, x, y) => ctx.putImageData(data, x, y),
+        width: () => canvas.width,
+        height: () => canvas.height,
+      };
+    },
+
+    focus(): void {
+      canvas.focus({ preventScroll: true });
+    },
+
+    setCssSize(w: number, h: number): void {
+      canvasElHandle.style("width", w + "px");
+      canvasElHandle.style("height", h + "px");
+    },
+
+    async requestFullscreen(): Promise<void> {
+      await canvas.requestFullscreen?.();
+    },
+
+    async teardown(teardownOpts: EngineTeardownOpts = {}): Promise<void> {
+      if (teardownOpts.suppressErrorsMatching) {
+        installTeardownErrorSuppression(
+          teardownOpts.suppressErrorsMatching,
+          teardownOpts.suppressErrorsMs ?? 2500,
+        );
+      }
+      try {
+        teardownOpts.beforeTeardown?.();
+      } catch (e) {
+        console.warn("[engine-host] beforeTeardown:", e);
+      }
+      try {
+        (instance as { pauseMainLoop?: () => void } | null)?.pauseMainLoop?.();
+      } catch (e) {
+        console.warn("[engine-host] pauseMainLoop:", e);
+      }
+      const ac = audioContextOf(instance);
+      if (ac) {
+        try {
+          ac.close();
+        } catch {
+          /* already closed */
+        }
+      }
+      // SDL2's input listeners are attached to canvas + window. Replacing
+      // the canvas with a clone drops the canvas-side ones; the window-side
+      // ones are dropped by dropJSEventListeners below (they DON'T leak
+      // harmlessly — see the rules doc's "classic-script globals" section).
+      if (canvas.parentNode) {
+        const clone = canvas.cloneNode(false) as HTMLCanvasElement;
+        canvas.parentNode.replaceChild(clone, canvas);
+      }
+      dropJSEventListeners();
+      restoreGetElementById?.();
+      restoreGetElementById = null;
+
+      if (mode === "classic") {
+        const w = window as unknown as { Module?: unknown; ABORT?: boolean; calledRun?: boolean };
+        if (w.Module === instance) {
+          w.ABORT = true;
+          w.calledRun = false;
+          delete w.Module;
+        }
+        scriptEl?.remove();
+        scriptEl = null;
+      }
+      // MODULARIZE builds: each instance is scope-isolated inside its
+      // factory closure, so there's no shared `window.Module`/ABORT/
+      // calledRun to reset — the factory script itself stays loaded and is
+      // reused by the next launch (see `modularizeFactoryCache` above).
+      instance = null;
+    },
+  };
+}

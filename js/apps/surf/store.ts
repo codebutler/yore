@@ -39,7 +39,7 @@ export function fileUrlToVfs(url: string): string | null {
 }
 
 export function isSurf(url: string): boolean {
-  return /^surf:\/\//i.test(url);
+  return /^yore:\/\//i.test(url);
 }
 export function isHttp(url: string): boolean {
   return /^https?:\/\//i.test(url);
@@ -50,12 +50,12 @@ export function hasScheme(url: string): boolean {
 
 export function normalizeInput(url: string): string {
   if (url.startsWith("/")) return vfsToFileUrl(url);
-  if (!hasScheme(url)) return "surf://" + url.replace(/^\/+/, "") + (url.includes("/") ? "" : "/");
+  if (!hasScheme(url)) return "yore://" + url.replace(/^\/+/, "") + (url.includes("/") ? "" : "/");
   return url;
 }
 
-// The URL bar shows a friendly form (surf://<hostname>/…) when blurred and
-// the real underlying address (surf://<pubkey>/…) when focused — like a
+// The URL bar shows a friendly form (yore://<hostname>/…) when blurred and
+// the real underlying address (yore://<pubkey>/…) when focused — like a
 // real browser. `current` carries {url, pubkey, hostname, path} for surf
 // pages; for local/blank pages just {url}.
 export interface Current {
@@ -67,7 +67,7 @@ export interface Current {
 
 export function displayUrl(cur: Current | null): string {
   if (!cur || !cur.url) return "";
-  if (cur.pubkey && cur.hostname) return "surf://" + cur.hostname + (cur.path || "/");
+  if (cur.pubkey && cur.hostname) return "yore://" + cur.hostname + (cur.path || "/");
   return cur.url;
 }
 
@@ -144,7 +144,7 @@ export function createHistory(): HistoryStore {
   };
 }
 
-// ── surf:// host resolution (sidebar selection sync) ────────────────────
+// ── yore:// host resolution (sidebar selection sync) ────────────────────
 
 export function resolveSurfHost(url: string): string | null {
   if (!isSurf(url)) return null;
@@ -204,7 +204,7 @@ export async function loadLocalPage(
   if (entry && (entry.type === "webpage" || entry.type === "note")) {
     // file:// is a raw VFS view — render the stored markdown as-is, never
     // executing `<?wren ?>`. To run your own site's scripts, view it via
-    // its surf://<pubkey>/ address ("My Site"), which loops back through
+    // its yore://<pubkey>/ address ("My Site"), which loops back through
     // the host the same way a peer's request does.
     onLabel?.(entry.title || entry.name || null);
     if (typeof entry.body === "string") {
@@ -253,7 +253,7 @@ async function fetchText(fileUrl: string): Promise<string | null> {
   }
 }
 
-// ── surf:// page loading ─────────────────────────────────────────────────
+// ── yore:// page loading ─────────────────────────────────────────────────
 
 export interface ResolvedSurf {
   kind: "resolved";
@@ -311,7 +311,7 @@ export function resolveSurfUrl(url: string): ResolveSurfResult {
     path,
     query,
     pathWithQuery,
-    canonicalUrl: "surf://" + pubkey + pathWithQuery,
+    canonicalUrl: "yore://" + pubkey + pathWithQuery,
     hostname: hostnameFor(pubkey) || null,
     authority,
   };

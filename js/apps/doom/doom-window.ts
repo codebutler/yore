@@ -1,23 +1,31 @@
-// doom-window.ts — the DOM-owning driver for DOOM. The toolkit view (view.ts)
-// builds the black stage host and hands it here via `.hostEl()`; everything that
-// genuinely needs DOM — the SDL <canvas> (id MUST be "canvas": the off-thread
-// PROXY_TO_PTHREAD build resolves the pthread-owned OffscreenCanvas by that id),
-// the mode-picker overlay + its click handling, the live match-list scanning,
-// and the boot/teardown lifecycle — lives here. Same seam as dosbox/
-// dosbox-window.ts: a typed `.ts` driver reached from index.ts. DOM-typed:
-// checked with the real `dom` lib by tsconfig.drivers.json (whose `files` list
-// also exempts it from the no-DOM gate), zero `any` — the `.hostEl()` element
-// is cast once at entry. engine.ts (wasm boot/teardown, also a DOM-typed
-// driver — see engine.ts's own header) is imported for its real types; net.js
-// (Trystero + WebSocket polyfill) and buzz-bridge.js stay `.js` modules.
+// doom-window.ts — the driver for DOOM. The toolkit view (view.ts) builds
+// the black stage host and hands it here via `.hostEl()`; this file owns the
+// mode-picker overlay (Single Player / Multi Player / Host / Join / match
+// list) and the netplay state machine + boot/teardown lifecycle. The
+// irreducibly-DOM half — the SDL `<canvas>` (id MUST be "canvas": the
+// off-thread PROXY_TO_PTHREAD build resolves the pthread-owned
+// OffscreenCanvas by that id), specialHTMLTargets/getElementById wiring,
+// the boot-time focus grab + refocus guard, and the glue teardown
+// choreography — lives in `sdk/platform/engine-host.ts` (`EngineHost`),
+// which this file drives through its typed, DOM-free surface only.
 //
-// The picker has three steps (root → mp → join). Network connection only fires
-// when the user clicks Host/Join (or enters the join sub-screen, which begins
-// scanning). Single-player never touches the network.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. It builds its own stage/picker markup with
+// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — the ONE
+// unavoidable unknown→El bridge, mounting the built stage into the opaque
+// `.hostEl()` handout, goes through `mountHostChild`, a platform helper).
+// engine.ts (wasm boot/teardown state machine, also DOM-free now) is
+// imported for its real types; net.js (Trystero + WebSocket polyfill) and
+// buzz-bridge.js stay `.js`/`.ts` program modules.
+//
+// The picker has three steps (root → mp → join). Network connection only
+// fires when the user clicks Host/Join (or enters the join sub-screen,
+// which begins scanning). Single-player never touches the network.
 
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { createEl, wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
+import { createEl, mountHostChild, setDevHook, type El } from "../../../sdk/platform/dom.ts";
+import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 import * as net from "./net.ts";
 
 // One lobby match row (net.js is checkJs:false — typed at the seam).
@@ -30,12 +38,9 @@ interface LobbyMatch {
   maxPlayers?: number | null;
 }
 
-// Note: Stage DOM structure is now built programmatically using El APIs
-// instead of innerHTML from an HTML template string.
-
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
-cb-body { padding: 0; }
+yore-body { padding: 0; }
 .doom-stage {
   position: relative; overflow: hidden; background: #000;
   width: 640px; height: 480px; display: flex; align-items: center; justify-content: center;
@@ -100,20 +105,6 @@ cb-body { padding: 0; }
 .doom-btn--secondary { background: transparent; border-color: rgb(255 255 255 / 0.25); opacity: 0.75; }
 .doom-btn--secondary:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); opacity: 1; }`;
 
-const styledRoots = new WeakSet();
-function ensureStyles(host: El): void {
-  const root = host.raw.getRootNode();
-  // Check if root is valid (a ShadowRoot or the document)
-  if (root == null || typeof root !== "object") return;
-  if (!("adoptedStyleSheets" in root)) return;
-  if (styledRoots.has(root)) return;
-  styledRoots.add(root);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(STAGE_CSS);
-  const rootWithSheets = root as unknown as { adoptedStyleSheets: CSSStyleSheet[] };
-  rootWithSheets.adoptedStyleSheets = [...(rootWithSheets.adoptedStyleSheets || []), sheet];
-}
-
 export interface DoomDriver {
   /** Re-show: reveal the mode picker (no-op if an engine is already booted). */
   showPicker(): void;
@@ -121,24 +112,33 @@ export interface DoomDriver {
 }
 
 export function createDoomDriver(hostEl: unknown): DoomDriver {
-  const host = wrapUnknown(hostEl);
-  ensureStyles(host);
-
-  // Build the stage structure from HTML
+  // Build the stage structure. STAGE_CSS is adopted onto the stage box
+  // itself (adoptWhenRooted retries until it lands in a real root — the
+  // stage isn't mounted yet at this point); no buttons are ever disabled in
+  // this UI (see the click-delegation comment below), so there's no
+  // observable difference from adopting off the (opaque) top-level host.
   const stage = createEl("div");
   stage.addClass("doom-stage");
+  stage.adoptWhenRooted(STAGE_CSS);
 
-  // Canvas
-  const canvas = createEl("canvas");
-  canvas.addClass("doom-canvas");
-  canvas.attr("id", "canvas");
-  canvas.attr("width", "640");
-  canvas.attr("height", "480");
-  canvas.attr("tabindex", "-1");
-  // The original stage markup carried oncontextmenu="event.preventDefault()" —
-  // without it, right-click over the engine canvas pops the browser menu.
-  canvas.on("contextmenu", (e) => e.preventDefault());
-  stage.append(canvas);
+  // Engine host: owns the <canvas> element, its specialHTMLTargets/
+  // getElementById wiring, the boot-time focus grab + refocus guard, and
+  // the full glue teardown choreography. "attr-driven" sizing: DOOM's
+  // patched off-thread glue no-ops SDL's resize callback entirely, so the
+  // 640×480 canvas is fixed for the window's lifetime (see
+  // sdk/platform/engine-host.ts's EngineSizingMode doc + the sdl-emscripten
+  // rules doc's "Browser-window coupling" section).
+  const host = createEngineHost({
+    canvasId: "canvas",
+    sizing: "attr-driven",
+    attach: stage,
+    size: { width: 640, height: 480 },
+    tabIndex: -1,
+    // The original stage markup carried oncontextmenu="event.preventDefault()"
+    // — without it, right-click over the engine canvas pops the browser menu.
+    contextMenu: "suppress",
+  });
+  host.canvasEl().addClass("doom-canvas");
 
   // Placeholder (empty state)
   const placeholderEmpty = createEl("div");
@@ -239,60 +239,41 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
   modesPlaceholder.append(joinButtons);
 
   stage.append(modesPlaceholder);
-  host.append(stage);
+  mountHostChild(hostEl, stage);
 
-  // Keep references for event scanning and boot
-  const stageRef = stage;
-  const canvasRef = canvas;
-
-  // Mode lock — first caller wins; the wasm can't be re-instantiated in place.
-  // Reset by teardown().
+  // Mode lock — first caller wins; the wasm can't be re-instantiated in
+  // place. Reset by teardown().
   let bootMode: string | null = null;
   let bootStarted = false;
   // Match-list polling stop — active only while on the "join" sub-screen.
   let joinScanStop: (() => void) | null = null;
 
-  // Listen on the host (all picker buttons + match list live inside it).
-  const clickListener = host.on("click", (e: Event) => {
-    // Work with EventTarget properties that are universally available
-    if (e.target == null) return;
-
-    // Check if target has closest method (Element interface)
-    const target = e.target as unknown as {
-      closest?(selector: string): unknown;
-      getAttribute?(attr: string): string | null;
-      disabled?: boolean;
-      dataset?: Record<string, string>;
-    };
-
-    if (target.closest) {
-      // Check for button clicks
-      const btnTarget = target.closest(".doom-btn");
-      if (
-        btnTarget &&
-        typeof btnTarget === "object" &&
-        "disabled" in btnTarget &&
-        "getAttribute" in btnTarget
-      ) {
-        const btn = btnTarget as { disabled: boolean; getAttribute(attr: string): string | null };
-        if (!btn.disabled) {
-          const action = btn.getAttribute("data-action");
-          if (action) onPickerButton(action);
-        }
-      }
-
-      // Check for match list item clicks
-      const matchLiTarget = target.closest(".doom-modes-matches li:not(.doom-modes-empty)");
-      if (matchLiTarget && typeof matchLiTarget === "object" && "dataset" in matchLiTarget) {
-        const li = matchLiTarget as { dataset: Record<string, string> };
-        onJoinPick(li);
-      }
+  // Delegated click listener on the stage (all picker buttons + the match
+  // list live inside it; the canvas has no clickable children). Mirrors the
+  // old target.closest(".doom-btn")/getAttribute("data-action") dance via
+  // El.onDelegated's DelegatedTarget — dataOf reads the SAME `data-action`/
+  // `data-match-id`/`data-host-pubkey` attributes `setData` wrote. No button
+  // in this UI is ever disabled (`.doom-btn:disabled` is defensive-only CSS
+  // that never actually fires), so the old `!btn.disabled` guard is dropped
+  // — it was always true in practice.
+  const clickListener = stage.onDelegated("click", (target) => {
+    if (target.closest(".doom-btn")) {
+      const action = target.dataOf(".doom-btn", "action");
+      if (action) onPickerButton(action);
+    }
+    const liSel = ".doom-modes-matches li:not(.doom-modes-empty)";
+    if (target.closest(liSel)) {
+      const matchId = target.dataOf(liSel, "matchId");
+      const hostPubkey = target.dataOf(liSel, "hostPubkey");
+      if (matchId) onJoinPick(matchId, hostPubkey);
     }
   });
 
   // Dev hooks — useful for devtools testing without going through the UI.
-  window.doomHost = (matchId?: string) => hostMatch(matchId);
-  window.doomJoin = (matchId: string, routerPubkey?: string) => joinMatch(matchId, routerPubkey);
+  setDevHook("doomHost", (matchId?: string) => hostMatch(matchId));
+  setDevHook("doomJoin", (matchId: string, routerPubkey?: string) =>
+    joinMatch(matchId, routerPubkey),
+  );
 
   function setModesState(modesState: string): void {
     modesPlaceholder.setData("modesState", modesState);
@@ -300,7 +281,7 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
 
   // Reveal the picker on (re)show when nothing has booted yet.
   function showPicker(): void {
-    if (stage && !bootStarted) stage.setData("mode", "pick");
+    if (!bootStarted) stage.setData("mode", "pick");
   }
 
   async function onPickerButton(action: string): Promise<void> {
@@ -334,12 +315,9 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
     }
   }
 
-  async function onJoinPick(liData: { dataset: Record<string, string> }): Promise<void> {
-    const matchId = liData.dataset.matchId;
-    const hostPub = liData.dataset.hostPubkey || null;
-    if (!matchId) return;
+  async function onJoinPick(matchId: string, hostPubkey: string | null): Promise<void> {
     stopJoinScan();
-    await joinMatch(matchId, hostPub);
+    await joinMatch(matchId, hostPubkey);
   }
 
   // ── Netplay entry points ────────────────────────────────────────────────
@@ -377,7 +355,6 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
   // out (stopJoinScan) without ever joining anything.
   async function startJoinScan(): Promise<void> {
     stopJoinScan();
-    if (!status || !matchesUl) return;
 
     status.text("Connecting…");
     status.setData("status", "connecting");
@@ -401,7 +378,7 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
       alive = false;
     };
     const tick = () => {
-      if (!alive || !host.raw.isConnected) return;
+      if (!alive || !stage.isConnected()) return;
       const matches = lobbyState ? [...lobbyState.matches.values()] : [];
       const key = matches.map((m) => m.matchId + ":" + m.hostPeerId).join("|");
       if (key !== lastKey) {
@@ -469,8 +446,6 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
     try {
       stopJoinScan();
 
-      if (!stageRef) return;
-
       let probe: Response;
       try {
         probe = await fetch("vendor/doom/doom.wasm", { method: "HEAD" });
@@ -489,14 +464,13 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
       // User WADs from /Home/Games only in single-player — netplay peers must
       // agree on game data, so MP always boots the shareware WAD.
       await engine.bootEngine({
-        canvas: canvasRef.raw as HTMLCanvasElement,
-        stage: stageRef.raw as HTMLElement,
+        host,
         extraArgs,
         useUserWads: mode === "sp",
       });
-      stageRef.setData("engine", "ready");
+      stage.setData("engine", "ready");
       // Pull focus to the canvas so SDL2 sees the very next keydown.
-      queueMicrotask(() => canvasRef.focus({ preventScroll: true }));
+      queueMicrotask(() => host.focus());
       running = true;
     } finally {
       if (!running) {
@@ -509,12 +483,11 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
 
   async function teardown(): Promise<void> {
     stopJoinScan();
-    // Dispose of event listeners
-    if (clickListener) clickListener();
+    clickListener();
     try {
       // shutdownEngine releases the emulator slot internally (see engine.ts).
       const { shutdownEngine } = await import("./engine.ts");
-      shutdownEngine();
+      await shutdownEngine();
     } catch (e) {
       console.warn("[doom] quit teardown failed:", e);
     }

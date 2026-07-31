@@ -1,32 +1,32 @@
-// window-surface.ts — a plain-element reproduction of the `cb-window` custom
-// element (js/components/cb-window.js) as a toolkit widget.
+// window-surface.ts — a plain-element reproduction of the `yore-window` custom
+// element (js/components/yore-window.js) as a toolkit widget.
 //
 // Phase 3a of the shell-migration epic. This file is a NON-BREAKING
 // foundation: nothing in the app constructs a `WindowSurface` yet — no
 // `mountWindow` call site is touched, `app-mount.js` is untouched, and
-// `<cb-window>` keeps running the real desktop. `WindowSurface` exists so
+// `<yore-window>` keeps running the real desktop. `WindowSurface` exists so
 // Phase 3c can swap `mountWindow`'s DOM backend from the custom element to
 // this class without changing any app-facing API (`setKeyHandler`, `$root`,
 // `setTitle`, `setBodySize`, `applyHeight`, `activate`, `toggleCollapse` all
-// keep their exact cb-window signatures/semantics — see each method's doc
+// keep their exact yore-window signatures/semantics — see each method's doc
 // comment for the one-line diff against the original).
 //
 // ── Surface vs. #content mount ──
 // `sdk/gui/surface.ts`'s `Surface` is a `position: fixed` host that mounts
 // into `document.body` — the floating-layer convention for menus/dialogs/
-// popovers, which must escape every window's stacking context. A cb-window
+// popovers, which must escape every window's stacking context. A yore-window
 // is the OPPOSITE: `position: absolute` inside `#content` (the desktop
 // surface), sharing that container's stacking context with every other
 // window and the desktop background/icons. Subclassing `Surface` directly
 // would fight its `position: fixed` + `mountToBody()` — both wrong for a
 // window. So `WindowSurface` extends `Box` (a plain positionable div) and
 // only BORROWS `Surface`'s z-band table (`Z_BANDS` from surface.ts), which
-// already documents 1:1 parity with cb-window.js's own scheme (desktop 10,
+// already documents 1:1 parity with yore-window.js's own scheme (desktop 10,
 // sticky 50, windowBase 100, alwaysOnTop 700, modal 800, taskbar 1000) —
 // reusing the table instead of restating the numbers a third time.
 //
 // ── Cluster docking is OUT OF SCOPE (Phase 3b) ──
-// cb-window.js's module-level cluster/dock helpers (reflowCluster,
+// yore-window.js's module-level cluster/dock helpers (reflowCluster,
 // placeDocked, findDockTarget, ensureDefaultDocks, columnMembersFor, …) are
 // NOT ported here. `WindowSurfaceOptions` still accepts `group`/`groupLead`/
 // `dockTo`/`dockSide`/`dockAlign` and stamps them as `data-*` attributes so a
@@ -44,31 +44,31 @@
 //     WindowSurface's plain `<div>`.
 //   - `nextWindowZ`/`nextStickyZ`/`nextAlwaysOnTopZ` — the real z-index
 //     counters, so a WindowSurface's z-index lands in the same monotonic
-//     sequence as every live cb-window (interleaving correctly if both kinds
+//     sequence as every live yore-window (interleaving correctly if both kinds
 //     are ever on screen at once, e.g. mid-migration in 3c).
 // What's NOT reused: `bringToFront`'s cross-window arbitration (dimming
 // every OTHER `.active` window, group-member fan-out, shadow-overlap
 // z-ordering). That function is written directly against
-// `document.querySelectorAll("cb-window...")` — it cannot see a
+// `document.querySelectorAll("yore-window...")` — it cannot see a
 // WindowSurface's `<div>` today. `activate()` below does the parts that are
 // self-contained (raise this window's own z, mark `.active`) and exposes an
 // `onActivate` hook so a caller (3c's mount bridge) can layer the real
 // cross-window arbitration on top once the WM's selectors are generalized
-// past the `cb-window` tag name. This is the single biggest known gap; see
+// past the `yore-window` tag name. This is the single biggest known gap; see
 // the class doc comment below for the full deviation ledger.
 //
 // ── Fade-in ──
-// cb-window relies on TWO cooperating class pairs: the generic `.fade-in`
+// yore-window relies on TWO cooperating class pairs: the generic `.fade-in`
 // utility (js/base-sheet.js — opacity 0 + scale(0.98) → `.visible` triggers
-// the transition to opacity 1 / scale(1)) and cb-window.css's OWN base
+// the transition to opacity 1 / scale(1)) and yore-window.css's OWN base
 // `opacity: 0` + a `.fade-in.visible:not(.active)` dim-to-0.92 override for
 // inactive windows. Reproduced verbatim in `FRAME_CSS` below, keyed on
-// `.tk-window` instead of the `cb-window` tag. `.visible` is deliberately
-// NOT added automatically anywhere in this file — exactly like cb-window,
+// `.yore-window` instead of the `yore-window` tag. `.visible` is deliberately
+// NOT added automatically anywhere in this file — exactly like yore-window,
 // where `app-mount.js` (not the element itself) decides when to flip it
 // (fonts-loaded batch reveal vs. immediate post-boot reveal). The `el`
 // field is public, so the same `el.classList.add("visible")` line that
-// drives a cb-window today drives a WindowSurface unchanged.
+// drives a yore-window today drives a WindowSurface unchanged.
 
 import { Box, Widget, Span, type ClickInfo } from "./toolkit.ts";
 import { Z_BANDS, type ZBand } from "./surface.ts";
@@ -97,7 +97,7 @@ function isMobileMode(): boolean {
 
 // The `_keyHandler` expando `js/window-manager/index.js` reads/writes
 // directly off a raw window DOM element (found via `WINDOW_SEL`) — same
-// shape a real `<cb-window>` carries. Declared once here rather than an
+// shape a real `<yore-window>` carries. Declared once here rather than an
 // inline cast at each use site.
 type WindowElement = HTMLElement & {
   _keyHandler?: ((e: KeyboardEvent) => boolean | void) | null;
@@ -113,7 +113,7 @@ interface WindowManagerModule {
    *  dims every other `.active` window, fans out to group members, assigns
    *  z within the right band, and syncs the keyboard-handler stack. Already
    *  tag-agnostic (Phase 3b's `WINDOW_SEL`), so it works unmodified on a
-   *  WindowSurface's `.tk-window` element. */
+   *  WindowSurface's `.yore-window` element. */
   bringToFront(win: HTMLElement): void;
   /** Refreshes the keyboard-handler broker stack if `win` is the active
    *  window. Called after `_keyHandler` changes (mirrors CbWindow's
@@ -121,8 +121,8 @@ interface WindowManagerModule {
   syncWindowKeyHandler(win: HTMLElement): void;
   /** The taskbar's ENTIRE source of truth for "which windows exist"
    *  (js/window-manager/index.js's `windows` Set) — normally populated by
-   *  `<cb-window>`'s connectedCallback/disconnectedCallback (custom-element
-   *  lifecycle hooks a plain `.tk-window` div has no equivalent of). See
+   *  `<yore-window>`'s connectedCallback/disconnectedCallback (custom-element
+   *  lifecycle hooks a plain `.yore-window` div has no equivalent of). See
    *  `mountToContent`/`watchForDisconnect` below for how a WindowSurface
    *  fills this gap. */
   registerWindow(win: HTMLElement): void;
@@ -137,11 +137,11 @@ function loadWindowManager(): Promise<WindowManagerModule> {
 // The close/minimize/maximize titlebar buttons must go through the REAL
 // window-actions.js functions — not a naive local imitation — because those
 // functions own real cross-cutting behavior a button click can't skip: the
-// unsaved-changes confirm + `cb.window.before-close` emit + the app's
+// unsaved-changes confirm + `yore.window.before-close` emit + the app's
 // `_closeAction` override (closeWindow), the FLIP-morph-into-the-taskbar-
 // button animation (minimizeWindow), and the genie/instant maximize morph +
-// pre-maximize rect stash (toggleMaximize). `<cb-window>`'s own delegators
-// (js/components/cb-window.js) call these same functions — a WindowSurface's
+// pre-maximize rect stash (toggleMaximize). `<yore-window>`'s own delegators
+// (js/components/yore-window.js) call these same functions — a WindowSurface's
 // buttons must match exactly, or minimize/close/maximize silently regress to
 // a bare class toggle with no FLIP morph, no dirty-check, no `_closeAction`.
 interface WindowActionsModule {
@@ -160,7 +160,7 @@ function loadWindowActions(): Promise<WindowActionsModule> {
 // ── Lazy js/ seam: window-manager/cluster.js (dock-subtree drag carry) ──
 // Carries a cluster's docked subordinates along with the lead during a
 // drag, and re-runs the classic re-dock-on-drop detection — ported from
-// cb-window.js's classic `_wireDrag` (git rev 74837b40; see
+// yore-window.js's classic `_wireDrag` (git rev 74837b40; see
 // js/window-manager/cluster.js's header comment for the full ledger of
 // which behavior moved where). Only loaded for a grouped window (see
 // `wireDrag`'s `this.opts.group` guard below) — an ungrouped window (the
@@ -200,10 +200,10 @@ function loadMenu(): Promise<MenuModule> {
   return (menuPromise ??= import("./menu.ts") as unknown as Promise<MenuModule>);
 }
 
-// macOS-style split-screen tiling menu — mirrors cb-window.js's SNAP_MENU /
-// openSnapMenu (js/components/cb-window.js), opened on a right-click of the
+// macOS-style split-screen tiling menu — mirrors yore-window.js's SNAP_MENU /
+// openSnapMenu (js/components/yore-window.js), opened on a right-click of the
 // maximize button. Kept as a small local const rather than importing
-// cb-window.js's copy (not exported, and cb-window.js is Phase 3e's file —
+// yore-window.js's copy (not exported, and yore-window.js is Phase 3e's file —
 // out of scope to touch here).
 const SNAP_MENU: Array<
   { separator: true } | { separator: false; region: string; label: string; icon: string }
@@ -242,7 +242,7 @@ function snapMenuItem(
 }
 
 // ── WM registration bridge (register on mount / unregister on removal) ──
-// `<cb-window>` gets this for free from custom-element connectedCallback/
+// `<yore-window>` gets this for free from custom-element connectedCallback/
 // disconnectedCallback — js/window-manager/index.js's `windows` Set is the
 // taskbar's ENTIRE source of truth for which windows exist (task buttons,
 // the mutation-driven live re-render), so a WindowSurface that never
@@ -251,8 +251,8 @@ function snapMenuItem(
 // explicitly, and this single SHARED (one per page, not per window)
 // MutationObserver detects removal by re-checking every live WindowSurface's
 // `el.isConnected` after any DOM mutation, deferred by a microtask — mirrors
-// `<cb-window>`'s own disconnectedCallback, which defers the SAME
-// `isConnected` recheck so a permanent wrap into a nested `cb-win-host`
+// `<yore-window>`'s own disconnectedCallback, which defers the SAME
+// `isConnected` recheck so a permanent wrap into a nested `yore-win-host`
 // canvas (html-canvas.js's `wrapWindow`, which moves the element under a
 // host that stays in the same parent — so `isConnected` stays true) never
 // causes a false unregister. A shallow per-container observer would get
@@ -284,91 +284,91 @@ const MAXIMIZE_ICON = new URL("../../img/icons/hackernoon/regular/expand.svg", i
   .href;
 
 // ── Frame chrome CSS ──
-// Pixel values copied verbatim from css/cb-window.css so a WindowSurface's
+// Pixel values copied verbatim from css/yore-window.css so a WindowSurface's
 // resting frame is a byte-for-byte visual match (see the verification
 // harness / png-diff). This is TOOLKIT-tier code (sdk/gui/, not
 // js/apps/**), so `.rootCss()` — normally an app-forbidden escape hatch — is
 // its sanctioned use: the few things inline fluent styles can't express
 // (pseudo-elements for the button glyphs, the dark-mode media query for the
 // resize-handle SVG, `:not(.active)`/`:hover` combinators). Keyed on
-// `.tk-window*` classes instead of the `cb-window` tag so this sheet is
-// inert wherever a real cb-window (or nothing) is on screen.
+// `.yore-window*` classes instead of the `yore-window` tag so this sheet is
+// inert wherever a real yore-window (or nothing) is on screen.
 const FRAME_CSS = `
-.tk-window.fade-in {
+.yore-window.fade-in {
   opacity: 0;
   transform: scale(0.98);
   transition: opacity 0.5s ease, transform 0.5s ease, background 0.2s ease;
 }
-.tk-window.fade-in.visible {
+.yore-window.fade-in.visible {
   opacity: 1;
   transform: scale(1);
 }
-.tk-window.fade-in.visible:not(.active) {
+.yore-window.fade-in.visible:not(.active) {
   opacity: 0.92;
 }
-.tk-window.minimized {
+.yore-window.minimized {
   /* !important: the frame's display:flex is set INLINE at construction
    * (flexCol), so a plain display:none here silently loses — a window
    * mounted with minimized:true (Amp's Sequencer) rendered visible while
-   * carrying the class. Classic cb-window had no inline display, so its
+   * carrying the class. Classic yore-window had no inline display, so its
    * plain rule worked; here the override is mandatory. */
   display: none !important;
 }
-.tk-window.settling {
+.yore-window.settling {
   transition:
     transform 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
     width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
     opacity 0.5s ease;
 }
-.tk-window-titlebar {
+.yore-window-titlebar {
   cursor: var(--cursor-grab);
   touch-action: none;
 }
-.tk-window-titlebar:active {
+.yore-window-titlebar:active {
   cursor: var(--cursor-grabbing);
 }
-.tk-window:not(.active) .tk-window-titlebar {
+.yore-window:not(.active) .yore-window-titlebar {
   background: none !important;
 }
-.tkw-btn {
+.yorew-btn {
   display: block;
   position: relative;
   flex: 0 0 auto;
   cursor: var(--cursor-pointer);
 }
-.tkw-btn:active {
+.yorew-btn:active {
   background: color-mix(in srgb, rgb(var(--c-fg)) 10%, var(--bg-button));
 }
-.tkw-btn::after,
-.tkw-btn::before {
+.yorew-btn::after,
+.yorew-btn::before {
   content: "";
   position: absolute;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
-.tkw-btn:hover::after {
+.yorew-btn:hover::after {
   opacity: 1;
 }
-.tkw-btn--close::after {
+.yorew-btn--close::after {
   inset: 0;
   background-color: rgb(var(--c-fg));
   mask: url(${CLOSE_ICON}) center/contain no-repeat;
   -webkit-mask: url(${CLOSE_ICON}) center/contain no-repeat;
 }
-.tkw-btn--min::after {
+.yorew-btn--min::after {
   left: 2px;
   right: 2px;
   bottom: 1px;
   height: 1px;
   background: currentColor;
 }
-.tkw-btn--max::after {
+.yorew-btn--max::after {
   inset: 1px;
   background-color: currentColor;
   mask: url(${MAXIMIZE_ICON}) center/contain no-repeat;
   -webkit-mask: url(${MAXIMIZE_ICON}) center/contain no-repeat;
 }
-.tkw-btn--collapse::after {
+.yorew-btn--collapse::after {
   left: 2px;
   right: 2px;
   top: 50%;
@@ -376,10 +376,10 @@ const FRAME_CSS = `
   background: currentColor;
   transform: translateY(-50%);
 }
-.tk-window.collapsed .tkw-btn--collapse::after {
+.yore-window.collapsed .yorew-btn--collapse::after {
   display: none;
 }
-.tk-window.collapsed .tkw-btn--collapse::before {
+.yore-window.collapsed .yorew-btn--collapse::before {
   left: 2px;
   right: 2px;
   top: 50%;
@@ -388,22 +388,22 @@ const FRAME_CSS = `
   transform: translateY(-50%);
   box-shadow: 0 -2px 0 currentColor, 0 2px 0 currentColor;
 }
-.tk-window.collapsed .tkw-btn--collapse:hover::before {
+.yore-window.collapsed .yorew-btn--collapse:hover::before {
   opacity: 1;
 }
-.tk-window-resize {
+.yore-window-resize {
   touch-action: none;
   background-repeat: no-repeat;
   background-position: center;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23284870' stroke-opacity='0.6' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
 }
 @media (prefers-color-scheme: dark) {
-  .tk-window-resize {
+  .yore-window-resize {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23a0c8ff' stroke-opacity='0.5' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
   }
 }
-.tk-window.collapsed .tk-window-resize,
-.tk-window.maximized .tk-window-resize {
+.yore-window.collapsed .yore-window-resize,
+.yore-window.maximized .yore-window-resize {
   display: none;
 }
 
@@ -415,43 +415,43 @@ const FRAME_CSS = `
  * belongs in CSS is the part that depends on the .active class, which only
  * exists at runtime (drag/focus), never at construction: the titlebar/resize
  * handle hide-when-inactive toggle, and the brighter active-state stripe.
- * Reproduces the .active-dependent rules the old css/cb-window.css's
- * cb-window[skin="paper"] block used to carry (that file — and the
- * cb-window custom element it styled — was deleted once the wayland
+ * Reproduces the .active-dependent rules the old css/yore-window.css's
+ * yore-window[skin="paper"] block used to carry (that file — and the
+ * yore-window custom element it styled — was deleted once the wayland
  * compositor's guest windows became WindowSurfaces too; this FRAME_CSS block
  * is now the sole surviving copy of the frame half). The shadow-adopted
  * scrollbar half still lives in js/app-styles.js's embedded window-body
  * sheet's [skin="paper"] :host-context rules. */
 /* !important: the titlebar's display:flex comes from .flexRow() at
  * construction (inline), so a plain display:none here would never win. */
-.tk-window[skin="paper"]:not(.active) .tk-window-titlebar {
+.yore-window[skin="paper"]:not(.active) .yore-window-titlebar {
   display: none !important;
 }
-.tk-window[skin="paper"]:not(.active) .tk-window-resize {
+.yore-window[skin="paper"]:not(.active) .yore-window-resize {
   opacity: 0;
   pointer-events: none;
 }
-.tk-window[skin="paper"].active .tk-window-resize {
+.yore-window[skin="paper"].active .yore-window-resize {
   opacity: 1;
 }
-.tk-window[skin="paper"] .tkw-btn--collapse {
+.yore-window[skin="paper"] .yorew-btn--collapse {
   display: none;
 }
 /* Close glyph recolor (accent, not --c-fg) — the box border/fill are set
- * inline above; the glyph itself is a pseudo-element (.tkw-btn--close::after's
+ * inline above; the glyph itself is a pseudo-element (.yorew-btn--close::after's
  * mask), which CSS must own. Not .active-dependent, but co-located with the
  * rest of the paper block; wins over the base rule by source order (same
  * specificity, no !important needed since neither side is inline). */
-.tk-window[skin="paper"] .tkw-btn--close::after {
+.yore-window[skin="paper"] .yorew-btn--close::after {
   background-color: rgb(var(--c-accent));
 }
 /* Active titlebar: punch the stripe pattern up from 0.25 to 0.5 so the
  * accent reads as a clearly colored header strip. Both properties are set
  * inline at construction (the default 0.25 stripe + the accent border-
  * bottom), so overriding them for the active+paper case needs !important —
- * same reasoning as the general ":not(.active) .tk-window-titlebar
+ * same reasoning as the general ":not(.active) .yore-window-titlebar
  * {background: none !important}" rule above. */
-.tk-window[skin="paper"].active .tk-window-titlebar {
+.yore-window[skin="paper"].active .yore-window-titlebar {
   background: repeating-linear-gradient(
     0deg,
     transparent 0px, transparent 1px,
@@ -463,11 +463,11 @@ const FRAME_CSS = `
   /* The title pill + close button fills are set inline (light-mode values)
    * at construction; dark mode swaps the color-mix blend target from white
    * to black, so this also needs !important to win over the inline style. */
-  .tk-window[skin="paper"] .tk-window-title {
+  .yore-window[skin="paper"] .yore-window-title {
     background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black) !important;
     color: color-mix(in srgb, rgb(var(--c-accent)) 60%, white) !important;
   }
-  .tk-window[skin="paper"] .tkw-btn--close {
+  .yore-window[skin="paper"] .yorew-btn--close {
     background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black) !important;
   }
 }
@@ -480,27 +480,27 @@ const FRAME_CSS = `
  * mounted window POST-mount (js/linux/wayland-compositor.js adds .wl-csd),
  * and the frame background/border/shadow are committed INLINE at
  * construction, so these need !important to win — same reasoning as the
- * paper-skin .active rules above. (Mirrors css/cb-window.css's
- * cb-window.wl-csd block, which stopped matching when the 3c cutover made
- * guest windows .tk-window divs; CSD windows mount noTitlebar.) */
-.tk-window.wl-csd {
+ * paper-skin .active rules above. (Mirrors css/yore-window.css's
+ * yore-window.wl-csd block, which stopped matching when the 3c cutover made
+ * guest windows .yore-window divs; CSD windows mount noTitlebar.) */
+.yore-window.wl-csd {
   background: transparent !important;
   border-width: 0 !important;
   box-shadow: none !important;
 }
 /* The window's bottom edge. The frame border is committed inline with
- * border-bottom-width: 0 (mirroring the classic cb-window), and the bottom
- * line is drawn as a pseudo-element pinned INSIDE cb-body instead — so the
+ * border-bottom-width: 0 (mirroring the classic yore-window), and the bottom
+ * line is drawn as a pseudo-element pinned INSIDE yore-body instead — so the
  * body's overflow:hidden clips it away naturally as the collapse animation
  * shrinks the body to 0 height. A real border-bottom would render on the
  * zero-height box too, doubling against the titlebar's border-bottom.
- * (Verbatim from the deleted css/cb-window.css's cb-body::after rule, which
+ * (Verbatim from the deleted css/yore-window.css's yore-body::after rule, which
  * the 3c cutover dropped — every window lost its bottom edge.) */
-.tk-window > cb-body {
+.yore-window > yore-body {
   position: relative;
   overflow: hidden;
 }
-.tk-window > cb-body::after {
+.yore-window > yore-body::after {
   content: "";
   position: absolute;
   left: 0;
@@ -510,7 +510,7 @@ const FRAME_CSS = `
   background: rgb(var(--c-accent) / 0.55);
 }
 /* CSD guests draw their own frame — no accent rule under the buffer. */
-.tk-window.wl-csd > cb-body::after {
+.yore-window.wl-csd > yore-body::after {
   display: none;
 }
 
@@ -526,57 +526,57 @@ const FRAME_CSS = `
    tracked by a mobile switcher. Non-lead cluster members (Viz, Playlist,
    Sequencer behind Amp) hide entirely so the mobile experience shows only
    the lead full-screen — their state stays alive in the DOM and is
-   reachable from the lead's own UI. Mirrors the deleted css/cb-window.css's
-   "html.mobile cb-window" block (js/app-styles.js's embedded window-body
-   sheet keeps the app-body half — the .cb-scroll height override +
+   reachable from the lead's own UI. Mirrors the deleted css/yore-window.css's
+   "html.mobile yore-window" block (js/app-styles.js's embedded window-body
+   sheet keeps the app-body half — the .yore-scroll height override +
    touch-target toolbar sizing). */
 /* !important: the titlebar's display:flex comes from .flexRow() at
  * construction (inline) — same reasoning as the paper-skin titlebar-hide
  * rule above — so a plain display:none here would never win. Applied to
  * the resize handle too for the same inline-style-precedence safety.
- * Dialogs are excluded IN THE SELECTOR: classic cb-dialog.css re-showed
+ * Dialogs are excluded IN THE SELECTOR: classic yore-dialog.css re-showed
  * the dialog titlebar (the close X is the primary touch dismissal) by
  * out-specifying a plain hide rule, but specificity can't beat this
  * !important — so the exception moves into the hide itself and the
  * dialog titlebar simply keeps its inline display:flex. */
-html.mobile .tk-window:not(.cb-dialog) > .tk-window-titlebar {
+html.mobile .yore-window:not(.yore-dialog) > .yore-window-titlebar {
   display: none !important;
 }
-html.mobile .tk-window > .tk-window-resize {
+html.mobile .yore-window > .yore-window-resize {
   display: none !important;
 }
 /* border/box-shadow are committed INLINE at construction (this.border(...)/
  * this.shadow(...) above) — same reasoning as the wl-csd !important block
  * above. */
-html.mobile .tk-window {
+html.mobile .yore-window {
   border-width: 0 !important;
   box-shadow: none !important;
 }
-/* The cb-body::after bottom edge (above) is part of the frame chrome, so it
+/* The yore-body::after bottom edge (above) is part of the frame chrome, so it
  * goes with the border/shadow on mobile — mirrors the classic
- * "html.mobile cb-window > cb-body::after { display: none }" rule. */
-html.mobile .tk-window > cb-body::after {
+ * "html.mobile yore-window > yore-body::after { display: none }" rule. */
+html.mobile .yore-window > yore-body::after {
   display: none;
 }
 /* Hide non-lead cluster members on mobile so each cluster shows only its
  * lead. Amp is exempt — its onLayout pass stacks all members vertically
  * into the working area, so they need to remain in flow. Excluding amp
  * here (rather than over-overriding with "display: revert") keeps
- * .tk-window.minimized's "display: none" working: a higher-specificity
+ * .yore-window.minimized's "display: none" working: a higher-specificity
  * revert beats .minimized, so show-desktop / minimize would silently leave
  * the panels onscreen. */
-html.mobile .tk-window[group]:not([group-lead]):not([group="amp"]) {
+html.mobile .yore-window[group]:not([group-lead]):not([group="amp"]) {
   display: none !important;
 }
 /* Visible separator between stacked Amp cluster members on mobile — chrome
  * is hidden so without this each member's bounds blur into the next, and
  * the empty Viz panel reads as "Viz isn't showing up". */
-html.mobile .tk-window[group="amp"]:not([group-lead]) {
+html.mobile .yore-window[group="amp"]:not([group-lead]) {
   border-top: 1px solid rgb(var(--c-accent) / 0.35) !important;
   border-bottom-width: 0;
 }
-/* ---- Group-clustered windows (classic cb-window.css parity — this block
- * was lost when css/cb-window.css was deleted in #528, leaving
+/* ---- Group-clustered windows (classic yore-window.css parity — this block
+ * was lost when css/yore-window.css was deleted in #528, leaving
  * data-edge-covered stamped by cluster.js's markEdgeCoverage with no CSS
  * consuming it). Subordinates drop their window buttons — the cluster
  * minimizes/closes as a unit through the lead (an app that wants a panel's
@@ -589,74 +589,74 @@ html.mobile .tk-window[group="amp"]:not([group-lead]) {
  * separator rule above still wins on specificity (0-4-2 vs 0-4-0). The
  * last rule is the pre-first-reflow fallback for a legacy bottom-chain
  * cluster that hasn't been laid out yet. */
-.tk-window[group]:not([group-lead]) cb-close,
-.tk-window[group]:not([group-lead]) cb-minimize,
-.tk-window[group]:not([group-lead]) cb-maximize {
+.yore-window[group]:not([group-lead]) yore-close,
+.yore-window[group]:not([group-lead]) yore-minimize,
+.yore-window[group]:not([group-lead]) yore-maximize {
   display: none;
 }
-.tk-window[data-dock-side="bottom"][data-edge-covered]:not([data-detached]) {
+.yore-window[data-dock-side="bottom"][data-edge-covered]:not([data-detached]) {
   border-top-width: 0 !important;
 }
-.tk-window[data-dock-side="top"][data-edge-covered]:not([data-detached]) {
+.yore-window[data-dock-side="top"][data-edge-covered]:not([data-detached]) {
   border-bottom-width: 0 !important;
 }
-.tk-window[data-dock-side="right"][data-edge-covered]:not([data-detached]) {
+.yore-window[data-dock-side="right"][data-edge-covered]:not([data-detached]) {
   border-left-width: 0 !important;
 }
-.tk-window[data-dock-side="left"][data-edge-covered]:not([data-detached]) {
+.yore-window[data-dock-side="left"][data-edge-covered]:not([data-detached]) {
   border-right-width: 0 !important;
 }
-.tk-window[group]:not([group-lead]):not([data-detached]):not([data-dock-side]) {
+.yore-window[group]:not([group-lead]):not([data-detached]):not([data-dock-side]) {
   border-top-width: 0 !important;
 }
 /* The body host's own display:flex/flex-direction:column is already set
  * INLINE unconditionally at construction (see the bodyHost setup above) —
- * unlike the classic cb-body, which only flipped to a flex column on
+ * unlike the classic yore-body, which only flipped to a flex column on
  * mobile. What's genuinely mobile-only is how its CHILDREN size: on mobile
  * the app body must fill the maximized window without depending on
  * applyHeight (which bypasses entirely on mobile — see applyHeight()
  * below — and doesn't know about per-app toolbar classes like
- * .cb-filer-toolbar). cb-toolbar and cb-statusbar keep their natural size;
+ * .yore-filer-toolbar). yore-toolbar and yore-statusbar keep their natural size;
  * everything else stretches. NOTE: like the settling-transition rule in
- * js/app-styles.js's embedded window-body sheet, the ".tk-window-body >
- * cb-toolbar"/".tk-window-body > cb-statusbar" selectors below are
+ * js/app-styles.js's embedded window-body sheet, the ".yore-window-body >
+ * yore-toolbar"/".yore-window-body > yore-statusbar" selectors below are
  * host-anchored and so cannot actually
- * reach into a shadow-rooted app toolbar/statusbar either — cb-toolbar/
- * cb-statusbar are shadow-root content, never a light-DOM direct child of
+ * reach into a shadow-rooted app toolbar/statusbar either — yore-toolbar/
+ * yore-statusbar are shadow-root content, never a light-DOM direct child of
  * the body host. Preserved verbatim (same dead-rule shape as the classic
- * cb-window.css rule it mirrors) rather than "fixed" here. */
-html.mobile .tk-window > .tk-window-body > * {
+ * yore-window.css rule it mirrors) rather than "fixed" here. */
+html.mobile .yore-window > .yore-window-body > * {
   flex: 1 1 auto;
   min-height: 0;
 }
-html.mobile .tk-window > .tk-window-body > cb-toolbar,
-html.mobile .tk-window > .tk-window-body > cb-statusbar {
+html.mobile .yore-window > .yore-window-body > yore-toolbar,
+html.mobile .yore-window > .yore-window-body > yore-statusbar {
   flex: 0 0 auto;
 }
 
 /* Drag-anywhere cursor override: while a drag-anywhere window is being
- * dragged, wireDrag() below adds .cb-window-dragging to <html>. Force the
+ * dragged, wireDrag() below adds .yore-window-dragging to <html>. Force the
  * grabbing cursor on every element so the visual cursor stays grabbing
  * regardless of pointer-capture quirks that freeze the captured-element
  * cursor at pointerdown time. Mirrors the identical rule in the deleted
- * css/cb-window.css. */
-html.cb-window-dragging,
-html.cb-window-dragging * {
+ * css/yore-window.css. */
+html.yore-window-dragging,
+html.yore-window-dragging * {
   cursor: var(--cursor-grabbing) !important;
 }
 
-/* ── Dialog frame chrome (relocated verbatim from the deleted css/cb-dialog.css,
+/* ── Dialog frame chrome (relocated verbatim from the deleted css/yore-dialog.css,
  * epic #420 dialogs PR4) ────────────────────────────────────────────────
  * Dialogs (js/dialog.js's alert/confirm/prompt/custom) and the Run launcher
- * (js/run-dialog.js) are mountWindow windows tagged .cb-dialog / .cb-run-
- * dialog on the light-DOM .tk-window frame — the body content (message,
+ * (js/run-dialog.js) are mountWindow windows tagged .yore-dialog / .yore-run-
+ * dialog on the light-DOM .yore-window frame — the body content (message,
  * buttons) is built as sdk/gui toolkit widgets with every visual property a
  * fluent call (see js/dialog.js's header), so only the FRAME rules below —
  * chrome selectors no widget call can reach — survive. Sizing: shrink-to-fit
  * (noResize) but clamped so alerts aren't too narrow and long messages don't
  * run edge-to-edge. The file picker widens this via
- * .tk-window.cb-file-picker-dialog in css/cb-file-picker-dialog.css. */
-.tk-window.cb-dialog {
+ * .yore-window.yore-file-picker-dialog in css/yore-file-picker-dialog.css. */
+.yore-window.yore-dialog {
   min-width: 280px;
   max-width: 440px;
   max-height: calc(100vh - 32px);
@@ -664,35 +664,35 @@ html.cb-window-dragging * {
 
 /* The titlebar is NOT a drag handle (modals are centered; sheets follow their
  * parent), so drop the grab cursor the window titlebar carries. */
-.tk-window.cb-dialog .tk-window-titlebar { cursor: var(--cursor-default); }
+.yore-window.yore-dialog .yore-window-titlebar { cursor: var(--cursor-default); }
 
 /* No roll-up affordance on a dialog — WindowSurface always stamps a
- * cb-collapse button, so suppress it. Close is the only chrome button
+ * yore-collapse button, so suppress it. Close is the only chrome button
  * (minimize/maximize are suppressed at mount via noMinimize/noMaximize). */
-.tk-window.cb-dialog .tkw-btn--collapse { display: none; }
+.yore-window.yore-dialog .yorew-btn--collapse { display: none; }
 
 /* Dialogs/sheets and the Run launcher sit OUTSIDE the window activation stack
  * (a modal lives in a fixed toolkit host div; a sheet/Run loses focus only by
  * being dismissed), so they never reliably get the .active class. Without
  * this they render dimmed + destriped and — worst — the generic inactive
- * rule ".tk-window:not(.active) button { pointer-events:none }" (nothing
+ * rule ".yore-window:not(.active) button { pointer-events:none }" (nothing
  * currently declares that generically here, but a future one might) disables
- * their OWN buttons; this was true of the classic cb-window.css equivalent.
+ * their OWN buttons; this was true of the classic yore-window.css equivalent.
  * Force the active presentation. Higher specificity than the inactive rules
  * (no !important) so the fade-in start state is preserved. */
-.tk-window.cb-dialog.fade-in.visible:not(.active),
-.tk-window.cb-run-dialog.fade-in.visible:not(.active) { opacity: 1; }
-.tk-window.cb-dialog:not(.active) :is(button, [role="button"]),
-.tk-window.cb-run-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
-.tk-window.cb-dialog:not(.active) .tk-window-titlebar,
-.tk-window.cb-run-dialog:not(.active) .tk-window-titlebar {
+.yore-window.yore-dialog.fade-in.visible:not(.active),
+.yore-window.yore-run-dialog.fade-in.visible:not(.active) { opacity: 1; }
+.yore-window.yore-dialog:not(.active) :is(button, [role="button"]),
+.yore-window.yore-run-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
+.yore-window.yore-dialog:not(.active) .yore-window-titlebar,
+.yore-window.yore-run-dialog:not(.active) .yore-window-titlebar {
   background: repeating-linear-gradient(
     0deg, transparent 0px, transparent 1px,
     rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
   ) !important;
 }
-.tk-window.cb-dialog:not(.active) .cb-title,
-.tk-window.cb-run-dialog:not(.active) .cb-title { background: var(--bg-button); }
+.yore-window.yore-dialog:not(.active) .yore-title,
+.yore-window.yore-run-dialog:not(.active) .yore-title { background: var(--bg-button); }
 
 /* Mobile: dialogs become full-screen windows — phone-sized screens have no
  * room for a centered popover that's smaller than the viewport. The dialog
@@ -700,13 +700,13 @@ html.cb-window-dragging * {
  * button-row metrics are set inline by the toolkit widgets — see
  * js/dialog.js's mobile branch — so only the frame/titlebar/close overrides
  * below, which no widget call can reach, are left here). The classic
- * "html.mobile .cb-dialog.open"/".closing { transform: none }" rules are NOT
+ * "html.mobile .yore-dialog.open"/".closing { transform: none }" rules are NOT
  * carried forward: .open/.closing are stamped only on
- * .cb-modal-host/.cb-dialog-sheet-dim by js/window-manager/dialog-host.js,
- * never on the .cb-dialog window itself, so that class combination never
+ * .yore-modal-host/.yore-dialog-sheet-dim by js/window-manager/dialog-host.js,
+ * never on the .yore-dialog window itself, so that class combination never
  * occurs — dead even in the classic sheet — and the base rule below already
  * sets transform: none unconditionally. */
-html.mobile .cb-dialog {
+html.mobile .yore-dialog {
   position: fixed;
   inset: 0;
   margin: 0;
@@ -724,12 +724,12 @@ html.mobile .cb-dialog {
  * (this.h()/this.padX() in the titlebar-building branch above), so plain
  * declarations silently lose here — same reasoning as the paper-skin and
  * general mobile !important rules above. */
-html.mobile .cb-dialog .tk-window-titlebar {
+html.mobile .yore-dialog .yore-window-titlebar {
   height: 44px !important;
   padding: 0 8px !important;
   flex: 0 0 auto;
 }
-html.mobile .cb-dialog .cb-title {
+html.mobile .yore-dialog .yore-title {
   font-size: 16px;
   height: auto !important;
   line-height: 1.2 !important;
@@ -738,20 +738,20 @@ html.mobile .cb-dialog .cb-title {
 /* Touch-first: the X is the primary dismissal (no Esc / backdrop), so
  * enlarge the shared close button to a 36px tap target and force the glyph
  * visible (no hover on touch). */
-html.mobile .cb-dialog cb-close {
+html.mobile .yore-dialog yore-close {
   width: 36px !important;
   height: 36px !important;
   left: 6px !important;
   border-color: rgb(var(--c-accent) / 0.35);
 }
-html.mobile .cb-dialog cb-close::after {
+html.mobile .yore-dialog yore-close::after {
   inset: 9px;
   opacity: 1;
 }
 `;
 
 export interface WindowSurfaceOptions {
-  /** Unique window identity — mirrors cb-window's `name` attribute. */
+  /** Unique window identity — mirrors yore-window's `name` attribute. */
   name: string;
   /** Titlebar + taskbar label. Falls back to `name`. */
   label?: string;
@@ -766,7 +766,7 @@ export interface WindowSurfaceOptions {
   dockAlign?: "start" | "center" | "end";
 
   noResize?: boolean;
-  /** Vertical-only resize (cb-window's `resize-y`). */
+  /** Vertical-only resize (yore-window's `resize-y`). */
   resizeY?: boolean;
   noClose?: boolean;
   noMinimize?: boolean;
@@ -787,7 +787,7 @@ export interface WindowSurfaceOptions {
   alwaysOnTop?: boolean;
 
   /** Pixel floor, or `"content"` to measure the body's min-content size
-   *  (cb-window's `min-width`/`min-height` sentinel). */
+   *  (yore-window's `min-width`/`min-height` sentinel). */
   minWidth?: number | "content";
   minHeight?: number | "content";
   /** "W/H" — resize keeps the body locked to this aspect (width drives). */
@@ -803,7 +803,7 @@ export interface WindowSurfaceOptions {
   left?: number;
   top?: number;
 
-  /** Adopted into the body's shadow root. Mirrors cb-window's `_appSheets`
+  /** Adopted into the body's shadow root. Mirrors yore-window's `_appSheets`
    *  instance field — also settable directly (`surface._appSheets =
    *  sheets`) for exact timing parity with app-mount.js's
    *  `win._appSheets = sheets` (set on the instance BEFORE the DOM
@@ -822,24 +822,24 @@ export interface WindowSurfaceOptions {
   onGeomChanged?: () => void;
 }
 
-/** A titlebar/window-control square button — the `cb-close`/`cb-minimize`/
- *  `cb-maximize`/`cb-collapse` glyph squares, reproduced as one shared shape
+/** A titlebar/window-control square button — the `yore-close`/`yore-minimize`/
+ *  `yore-maximize`/`yore-collapse` glyph squares, reproduced as one shared shape
  *  (border + bg-button face, a `::after` glyph that fades in on hover). The
  *  glyph mask auto-scales to the box (center/contain), so utility mode just
  *  shrinks the box — no separate small-glyph CSS variant needed (a minor,
- *  deliberate simplification vs. cb-window.css's separate 7px `::before`/
+ *  deliberate simplification vs. yore-window.css's separate 7px `::before`/
  *  `::after` width override for utility windows). */
 const BUTTON_TAG: Record<"close" | "min" | "max" | "collapse", string> = {
-  close: "cb-close",
-  min: "cb-minimize",
-  max: "cb-maximize",
-  collapse: "cb-collapse",
+  close: "yore-close",
+  min: "yore-minimize",
+  max: "yore-maximize",
+  collapse: "yore-collapse",
 };
 
 class WinButton extends Widget {
   constructor(kind: "close" | "min" | "max" | "collapse", size: number) {
     super(BUTTON_TAG[kind]);
-    this.cls("tkw-btn").cls(`tkw-btn--${kind}`);
+    this.cls("yorew-btn").cls(`yorew-btn--${kind}`);
     this.w(size).h(size);
     this.border("rgb(var(--c-fg) / 0.7)");
     this.bg("var(--bg-button)");
@@ -848,18 +848,18 @@ class WinButton extends Widget {
   }
 }
 
-/** A plain-element reproduction of `<cb-window>` (js/components/cb-window.js)
+/** A plain-element reproduction of `<yore-window>` (js/components/yore-window.js)
  *  — the frame + titlebar + resize + drag/resize/collapse/activate behaviors,
  *  as a toolkit widget. See the file header for the full parity/deviation
  *  ledger; the short version (updated for Phase 3c, the mountWindow cutover):
  *   - API parity: `setKeyHandler`, `$root`, `setTitle`, `setBodySize`,
- *     `applyHeight`, `activate`, `toggleCollapse` match cb-window's names
+ *     `applyHeight`, `activate`, `toggleCollapse` match yore-window's names
  *     and semantics. `js/app-mount.js`'s `doMountWindow` installs thin
  *     forwarding wrappers for all of these directly on `surface.el`
  *     (`el.setTitle = (l) => surface.setTitle(l)`, etc., plus a `$root`
  *     getter) — see that file's `bindWindowElementApi` — so the DOM node
  *     handed back to app code (`mountWindow`'s return value) behaves exactly
- *     like the old `<cb-window>` custom element for every call site that
+ *     like the old `<yore-window>` custom element for every call site that
  *     does `win.setKeyHandler(...)` / `win.$root` / … without holding a
  *     `WindowSurface` reference at all.
  *   - Instance-state seams: `_contentRoot`, `_appSheets` stay fields on the
@@ -880,30 +880,30 @@ class WinButton extends Widget {
  *     real `bringToFront(this.el)` (js/window-manager/index.js — tag-
  *     agnostic since Phase 3b), so a WindowSurface dims every other active
  *     window, fans out to its group, and syncs the key-handler stack
- *     exactly like a live `<cb-window>`. `onActivate` still fires after, for
+ *     exactly like a live `<yore-window>`. `onActivate` still fires after, for
  *     any caller-side extension.
  *   - Document-window title chrome (file-icon / label / suffix / rename
  *     chevron / click target) IS built, with the SAME light-DOM shape
- *     cb-window.js stamps: `cb-titlebar > .cb-title > .cb-title-label`
- *     (optionally preceded by `.cb-title-icon` and followed by
- *     `.cb-title-chevron`; a `.cb-title-suffix` sits inside `.cb-title-
+ *     yore-window.js stamps: `yore-titlebar > .yore-title > .yore-title-label`
+ *     (optionally preceded by `.yore-title-icon` and followed by
+ *     `.yore-title-chevron`; a `.yore-title-suffix` sits inside `.yore-title-
  *     label`). `js/document-window.js`'s `installDocumentRename` and
  *     `js/app-mount.js`'s document-menu click wiring both query this shape
  *     UNCHANGED. The titlebar/close/minimize/maximize/collapse/resize
- *     elements are also given their classic TAG names (`cb-titlebar`,
- *     `cb-close`, `cb-minimize`, `cb-maximize`, `cb-collapse`, `cb-resize`,
- *     `cb-body` for the body host) alongside their `tkw-*`/`tk-window-*`
+ *     elements are also given their classic TAG names (`yore-titlebar`,
+ *     `yore-close`, `yore-minimize`, `yore-maximize`, `yore-collapse`, `yore-resize`,
+ *     `yore-body` for the body host) alongside their `yorew-*`/`yore-window-*`
  *     styling classes — free of charge for any global (non-shadow) stylesheet
  *     keyed on those descendant tags (this file's own dialog-frame FRAME_CSS
- *     rules — see below — `.tk-window-titlebar`/`.tkw-btn--collapse`/
- *     `.cb-title`; `css/cb-file-picker-dialog.css`'s `cb-body` rule) once its ROOT
+ *     rules — see below — `.yore-window-titlebar`/`.yorew-btn--collapse`/
+ *     `.yore-title`; `css/yore-file-picker-dialog.css`'s `yore-body` rule) once its ROOT
  *     selector is updated to the tag-agnostic union (see that file's Phase 3c
- *     edit) — only the OUTER `cb-window` root token needed fixing, every
+ *     edit) — only the OUTER `yore-window` root token needed fixing, every
  *     descendant-tag selector kept matching for free.
  *   - The elastic sub-cell drag/resize feel is reproduced via
  *     `drag-math.ts`'s `snapWithElastic` (through `Widget.draggable`'s
  *     `snap` option), applied directly to the eased position/size.
- *     cb-window instead keeps the DOM at the pure snapped value and layers
+ *     yore-window instead keeps the DOM at the pure snapped value and layers
  *     a separate `transform: translate()` for the sub-cell wobble, reset
  *     with a `.settling` transition on drop. Same motion curve, simpler
  *     DOM — see `wireDrag`/`wireResize`.
@@ -929,7 +929,7 @@ export class WindowSurface extends Box {
     this.name = opts.name;
     this._appSheets = opts.appSheets ?? null;
 
-    this.cls("tk-window").cls("fade-in").cls("grid-highlight").rootCss(FRAME_CSS);
+    this.cls("yore-window").cls("fade-in").cls("grid-highlight").rootCss(FRAME_CSS);
     this.node.setData("name", opts.name);
     if (opts.group) this.node.setData("group", opts.group);
     if (opts.groupLead) this.node.setData("groupLead", "1");
@@ -942,11 +942,11 @@ export class WindowSurface extends Box {
     if (opts.resizeY) this.node.setData("resizeY", "1");
 
     // ── Bare (non-`data-`) attributes ──
-    // cb-window.js's window-manager/window-actions/cluster-dock queries read
+    // yore-window.js's window-manager/window-actions/cluster-dock queries read
     // these as PLAIN attributes (`[group="x"]`, `hasAttribute("sticky")`, …),
     // not `data-*`. Phase 3b generalized those queries to a shared
-    // `.tk-window` selector (js/window-manager/window-el.js),
-    // so a WindowSurface has to carry the same bare attributes a `<cb-window>`
+    // `.yore-window` selector (js/window-manager/window-el.js),
+    // so a WindowSurface has to carry the same bare attributes a `<yore-window>`
     // would for that union selector to keep matching identically once a
     // WindowSurface is actually constructed (Phase 3c) — this is pure
     // future-proofing today; nothing constructs one yet. Kept ALONGSIDE the
@@ -961,7 +961,7 @@ export class WindowSurface extends Box {
     // embedded window-body sheet's paper-skin scrollbar rules and this
     // file's own paper-skin FRAME_CSS
     // both key on `[skin="paper"]` (matching the classic `skin` attribute
-    // the old cb-window.js custom element also used), and Stickies'
+    // the old yore-window.js custom element also used), and Stickies'
     // `applyColor` (stickies-window.ts) re-asserts
     // it post-mount the same way. Set here at CONSTRUCTION time (not just
     // post-mount) because the titlebar's compact/paper metrics below are
@@ -994,7 +994,7 @@ export class WindowSurface extends Box {
     // minimize/maximize) then wipes the border to computed 0px. Per-side
     // longhands with the same var() color serialize and roundtrip cleanly —
     // defense in depth alongside captureElement's property-level restore.
-    // Bottom stays 0: the bottom edge is drawn by cb-body::after (see
+    // Bottom stays 0: the bottom edge is drawn by yore-body::after (see
     // FRAME_CSS) so collapse can clip it away with the body height.
     const frameBorder = "1px solid rgb(var(--c-accent) / 0.55)";
     this.setInline("border-top", frameBorder);
@@ -1005,7 +1005,7 @@ export class WindowSurface extends Box {
     this.shadow("2px 2px 0 rgb(var(--c-accent) / 0.2)");
 
     // No hardcoded width fallback: leave the box unsized (shrink-to-fit,
-    // like a real cb-window with no inline width) when the caller doesn't
+    // like a real yore-window with no inline width) when the caller doesn't
     // pass one. app-mount.js's DEFAULT_WIDTH/DEFAULT_HEIGHT fallback (with
     // its author-facing console.warn) is the ONE authoritative "caller
     // forgot to size this window" decision — a WindowSurface-level default
@@ -1046,16 +1046,16 @@ export class WindowSurface extends Box {
     // centered) and its per-widget accent coloring (close button, title
     // pill) are genuinely paper-specific. These are resolved HERE, inline,
     // at construction — not left to CSS — because inline style always wins
-    // over a stylesheet rule of any specificity; a `.tk-window[skin="paper"]
-    // .tk-window-titlebar { height: 14px }` rule could never override an
+    // over a stylesheet rule of any specificity; a `.yore-window[skin="paper"]
+    // .yore-window-titlebar { height: 14px }` rule could never override an
     // already-applied `.h(20)`. Only the genuinely RUNTIME-state-dependent
     // paper rules (things that toggle with `.active`, which isn't known at
     // construction time) live in FRAME_CSS below.
     const isPaper = opts.skin === "paper";
     const compact = opts.utility || isPaper || !!opts.compact;
     if (wantTitlebar) {
-      const tb = new Widget("cb-titlebar")
-        .cls("tk-window-titlebar")
+      const tb = new Widget("yore-titlebar")
+        .cls("yore-window-titlebar")
         .flexRow()
         .justify(isPaper ? "start" : "center")
         .relative()
@@ -1079,8 +1079,8 @@ export class WindowSurface extends Box {
         // Paper's close button is accent-tinted (border + fill both derive
         // from the host's inline `--c-accent`, set per-window by Stickies'
         // colors.ts) instead of the system --bg-button/fg face — reproduces
-        // `cb-window[skin="paper"] cb-close` verbatim. The glyph itself
-        // (`.tkw-btn--close::after`'s mask color) stays CSS since it's a
+        // `yore-window[skin="paper"] yore-close` verbatim. The glyph itself
+        // (`.yorew-btn--close::after`'s mask color) stays CSS since it's a
         // pseudo-element (see the paper block in FRAME_CSS).
         if (isPaper) {
           b.border("rgb(var(--c-accent) / 0.75)");
@@ -1112,8 +1112,8 @@ export class WindowSurface extends Box {
       });
 
       const titleSpan = new Span()
-        .cls("tk-window-title")
-        .cls("cb-title")
+        .cls("yore-window-title")
+        .cls("yore-title")
         .font("'VT323', monospace")
         .size(compact ? 11 : 16)
         .letterSpacing(0.05)
@@ -1124,9 +1124,9 @@ export class WindowSurface extends Box {
         .bg(isPaper ? "color-mix(in srgb, rgb(var(--c-accent)) 22%, white)" : "var(--bg-button)")
         .maxW(isPaper ? "calc(100% - 32px)" : "calc(100% - 100px)")
         .ellipsis();
-      // Paper's title pill is absolutely centered (a left-anchored cb-close
+      // Paper's title pill is absolutely centered (a left-anchored yore-close
       // would otherwise shove it off-center in the flex-start titlebar) and
-      // non-interactive — reproduces `cb-window[skin="paper"] .cb-title`
+      // non-interactive — reproduces `yore-window[skin="paper"] .yore-title`
       // verbatim. No fluent `transform` exists on Widget (nothing else has
       // needed centering-by-transform yet), so it's set directly on the
       // widget's own `.el.style` — the same "no Widget method for this one
@@ -1138,26 +1138,26 @@ export class WindowSurface extends Box {
       if (!opts.document) titleSpan.upper();
       // Document-window chrome: file glyph + label + down chevron, with the
       // title itself acting as a click target (wired in app-mount, exactly
-      // as it was for a real cb-window). `data-document-title` opts the
+      // as it was for a real yore-window). `data-document-title` opts the
       // title span OUT of the titlebar's dblclick-to-collapse handler below
       // (a double-click there means "rename", per document-window.js's
-      // installDocumentRename) — same marker cb-window.js stamps.
+      // installDocumentRename) — same marker yore-window.js stamps.
       if (opts.document) {
         titleSpan.attr("data-document-title", "");
         if (opts.documentIcon) {
-          titleSpan.child(new Span().cls("cb-title-icon").cls("px-icon").cls(opts.documentIcon));
+          titleSpan.child(new Span().cls("yore-title-icon").cls("px-icon").cls(opts.documentIcon));
         }
       }
-      const labelText = new Span(opts.label ?? opts.name).cls("cb-title-label");
+      const labelText = new Span(opts.label ?? opts.name).cls("yore-title-label");
       this.titleLabelSpan = labelText;
       if (opts.labelSuffix) {
         labelText.child(
-          new Span(opts.labelSuffix).cls("cb-title-suffix").cls("tk-window-title-suffix"),
+          new Span(opts.labelSuffix).cls("yore-title-suffix").cls("yore-window-title-suffix"),
         );
       }
       titleSpan.child(labelText);
       if (opts.document) {
-        titleSpan.child(new Span("▾").cls("cb-title-chevron"));
+        titleSpan.child(new Span("▾").cls("yore-title-chevron"));
       }
       tb.child(titleSpan);
 
@@ -1175,7 +1175,7 @@ export class WindowSurface extends Box {
         const path = (e as MouseEvent).composedPath();
         if (
           path.some(
-            (el) => el instanceof Element && el.closest?.(".tkw-btn, [data-document-title]"),
+            (el) => el instanceof Element && el.closest?.(".yorew-btn, [data-document-title]"),
           )
         )
           return;
@@ -1185,19 +1185,19 @@ export class WindowSurface extends Box {
 
     // ── Body ── a plain host element; the shadow root attaches lazily in
     // `mountToContent()` (see that method's comment for why). Tagged
-    // `cb-body` (like cb-window.js's real body host) so a global stylesheet
-    // keyed on that descendant tag (css/cb-file-picker-dialog.css's
-    // `cb-body { min-width/min-height }` rule) keeps matching once its root
+    // `yore-body` (like yore-window.js's real body host) so a global stylesheet
+    // keyed on that descendant tag (css/yore-file-picker-dialog.css's
+    // `yore-body { min-width/min-height }` rule) keeps matching once its root
     // selector is updated to the tag-agnostic union.
-    this.bodyHost = createEl("cb-body");
-    this.bodyHost.addClass("tk-window-body");
+    this.bodyHost = createEl("yore-body");
+    this.bodyHost.addClass("yore-window-body");
     this.bodyHost.style("flex", "1 1 auto");
     this.bodyHost.style("min-height", "0");
     this.bodyHost.style("display", "flex");
     this.bodyHost.style("flex-direction", "column");
     // `html.mobile` selectors can't cross the shadow boundary (the shadow
     // root attaches lazily in mountToContent below), so mirror the mobile
-    // flag onto the body host itself, like cb-window.js's real body host
+    // flag onto the body host itself, like yore-window.js's real body host
     // did. App shadow sheets target mobile overrides with
     // `:host([mobile]) …`.
     if (isMobileMode()) this.bodyHost.attr("mobile", "");
@@ -1205,8 +1205,8 @@ export class WindowSurface extends Box {
 
     // ── Resize handle ──
     if (!opts.noResize) {
-      const r = new Widget("cb-resize")
-        .cls("tk-window-resize")
+      const r = new Widget("yore-resize")
+        .cls("yore-window-resize")
         .absolute()
         .bottom(0)
         .right(0)
@@ -1230,10 +1230,10 @@ export class WindowSurface extends Box {
   // object `mountWindow()` resolves to — 50+ across js/apps/** — keeps
   // calling `win.setKeyHandler(...)` / `win.$root` / `win.setTitle(...)` /
   // `win.setBodySize(...)` / `win.applyHeight(...)` / `win.toggleCollapse()`
-  // exactly like it did against a real `<cb-window>` custom element, with
+  // exactly like it did against a real `<yore-window>` custom element, with
   // no awareness a `WindowSurface` wrapper exists underneath. This installs
   // thin forwarders once, at construction. `activate()` isn't forwarded as
-  // a method most apps call (cb-window exposed it mainly for cb-close/cb-
+  // a method most apps call (yore-window exposed it mainly for yore-close/yore-
   // collapse's delegator, which WindowSurface doesn't use) but IS forwarded
   // for the rare direct caller (js/window-manager `activateWindow` back-
   // compat alias, dock.js).
@@ -1260,21 +1260,21 @@ export class WindowSurface extends Box {
     this.node.style(prop, value);
   }
 
-  // Fires the SAME event a real cb-window dispatches on drag/resize end
-  // (`cb-window-geom-changed`) so external listeners — app-mount.js's geom-
+  // Fires the SAME event a real yore-window dispatches on drag/resize end
+  // (`yore-window-geom-changed`) so external listeners — app-mount.js's geom-
   // persistence wiring, apps that re-layout on resize (Amp's sequencer,
   // ScummVM/DOSBox/TIC-80's canvas engines via `closest(WINDOW_SEL)`) —
   // work unchanged against a WindowSurface. `opts.onGeomChanged` (a plain
   // callback) still fires too, for a caller that already held the
   // `WindowSurface` reference before this event existed.
   private notifyGeomChanged(): void {
-    this.node.dispatch("cb-window-geom-changed");
+    this.node.dispatch("yore-window-geom-changed");
     this.opts.onGeomChanged?.();
   }
 
   // ── Frame geometry (hosts-aware) ─────────────────────────────────────
   // Permanent html-in-canvas hosts own left/top/width/height/z-index on the
-  // host canvas, not the `.tk-window` child. Route every frame write through
+  // host canvas, not the `.yore-window` child. Route every frame write through
   // `writeFrame` so drag/resize/z-order keep working whether or not hosts
   // are installed — no CSSOM patching.
   override left(v: number | string): this {
@@ -1298,7 +1298,7 @@ export class WindowSurface extends Box {
     return this;
   }
 
-  // ── Public API (cb-window parity) ──────────────────────────────────
+  // ── Public API (yore-window parity) ──────────────────────────────────
 
   /** Same contract as CbWindow.setKeyHandler: the caller declares its
    *  handler once, stored as a plain expando on `this.el` (NOT a class
@@ -1322,15 +1322,15 @@ export class WindowSurface extends Box {
 
   /** Retitle a live window — mirrors CbWindow.setTitle (updates the
    *  rendered label; the suffix span is untouched, matching the original's
-   *  "preserves any .cb-title-suffix"). */
+   *  "preserves any .yore-title-suffix"). */
   setTitle(label: string | null | undefined): void {
     const text = label == null ? "" : String(label);
     this.el.setAttribute("label", text);
     const labelEl = this.titleLabelSpan?.el;
     if (!labelEl) return;
     // Replace only the leading text node (matching CbWindow.setTitle) so a
-    // `.cb-title-suffix` child span — now nested INSIDE `.cb-title-label`,
-    // same shape as cb-window.js — survives a retitle untouched.
+    // `.yore-title-suffix` child span — now nested INSIDE `.yore-title-label`,
+    // same shape as yore-window.js — survives a retitle untouched.
     const first = labelEl.firstChild;
     if (first && first.nodeType === Node.TEXT_NODE) {
       first.nodeValue = text;
@@ -1373,7 +1373,7 @@ export class WindowSurface extends Box {
    *  manager/index.js) — dims every other `.active` window, fans out to
    *  this window's group members, assigns z within the right band
    *  (shadow-aware ordering for clusters), and syncs the key-handler
-   *  broker stack. Identical behavior to a live `<cb-window>`'s
+   *  broker stack. Identical behavior to a live `<yore-window>`'s
    *  `activate()`. `onActivate` still fires last, for any caller-side
    *  extension (3c's mount bridge doesn't currently need one). */
   activate(): void {
@@ -1460,10 +1460,10 @@ export class WindowSurface extends Box {
   }
 
   /** Delegates to the REAL `closeWindow` (js/window-actions.js) — the same
-   *  function `<cb-window>`'s `cb-close` delegator calls. That function owns
-   *  the unsaved-changes confirm, the `cb.window.before-close` emit, and the
+   *  function `<yore-window>`'s `yore-close` delegator calls. That function owns
+   *  the unsaved-changes confirm, the `yore.window.before-close` emit, and the
    *  app's `_closeAction` override (mountWindow's `onClose` option lands
-   *  there as an expando on `this.el`, exactly like a real cb-window) — none
+   *  there as an expando on `this.el`, exactly like a real yore-window) — none
    *  of which this class can safely reimplement locally. `opts.onClose` is a
    *  secondary convenience hook for a caller that constructs a WindowSurface
    *  directly (bypassing mountWindow) and doesn't need the full close
@@ -1488,9 +1488,9 @@ export class WindowSurface extends Box {
   }
 
   /** Right-click the maximize button → macOS-style split-screen tiling menu.
-   *  Mirrors cb-window.js's `openSnapMenu` exactly (same items, same
+   *  Mirrors yore-window.js's `openSnapMenu` exactly (same items, same
    *  toggleMaximize/snapWindow delegation) so a WindowSurface's maximize
-   *  button has the same snap affordance a real cb-window's does. */
+   *  button has the same snap affordance a real yore-window's does. */
   private openSnapMenu(buttonEl: HTMLElement): void {
     if (this.node.hasAttr("no-maximize")) return;
     const maximized = this.node.hasClass("maximized");
@@ -1514,8 +1514,8 @@ export class WindowSurface extends Box {
   }
 
   /** Append a widget's element into the body shadow root (or queue it until
-   *  `mountToContent` attaches the shadow). Not part of cb-window's API —
-   *  cb-window's equivalent is "author-supplied light-DOM children before
+   *  `mountToContent` attaches the shadow). Not part of yore-window's API —
+   *  yore-window's equivalent is "author-supplied light-DOM children before
    *  connect", which has no toolkit analog (widgets compose via `.child()`
    *  after construction) — this is the seam a 3c caller / this file's own
    *  verification harness uses to put content in the window. */
@@ -1540,18 +1540,18 @@ export class WindowSurface extends Box {
 
   /** Mount into `#content` (or a caller-supplied container — the
    *  verification harness, and app-mount.js's modal path, which passes the
-   *  fixed-position `.cb-modal-host` div created by
+   *  fixed-position `.yore-modal-host` div created by
    *  window-manager/dialog-host.js's `createModalHost()` so the shadow root
    *  attaches directly into its real home; no reparent-after-mount, unlike
    *  the pre-epic-#420-PR2 native-<dialog> path this replaced). Attaches the
    *  body's shadow root HERE — mirroring
-   *  cb-window's connectedCallback timing, where `_appSheets` must be set
+   *  yore-window's connectedCallback timing, where `_appSheets` must be set
    *  on the instance before the element is inserted
    *  (`win._appSheets = sheets; document.body.appendChild(win)`).
    *  Also registers with the real window manager (js/window-manager/
    *  index.js's `registerWindow`) — see `watchForDisconnect`'s doc comment
    *  for why a plain `<div>` needs this done explicitly, unlike a real
-   *  cb-window's connectedCallback. Idempotent. */
+   *  yore-window's connectedCallback. Idempotent. */
   mountToContent(container?: HTMLElement | DocumentFragment): this {
     if (this.mounted) return this;
     this.mounted = true;
@@ -1578,10 +1578,10 @@ export class WindowSurface extends Box {
     let swallowClick = false;
     this.own(
       this.node.onDelegated("pointerdown", (t) => {
-        if (t.closest(".tkw-btn--close, .tkw-btn--min, .tkw-btn--collapse")) return;
+        if (t.closest(".yorew-btn--close, .yorew-btn--min, .yorew-btn--collapse")) return;
         const wasInactive = !this.node.hasClass("active");
         this.activate();
-        if (wasInactive && !t.closest(".tk-window-titlebar")) swallowClick = true;
+        if (wasInactive && !t.closest(".yore-window-titlebar")) swallowClick = true;
       }),
     );
     // Capture phase: the swallow guard must beat the app's own click handlers.
@@ -1601,10 +1601,10 @@ export class WindowSurface extends Box {
   }
 
   // ── Drag ── (Widget.draggable() primitive + drag-math's snap — see the
-  // class doc comment for how the motion differs from cb-window's separate
+  // class doc comment for how the motion differs from yore-window's separate
   // transform-overlay technique)
   //
-  // Cluster docking (classic parity, ported from cb-window.js@74837b40's
+  // Cluster docking (classic parity, ported from yore-window.js@74837b40's
   // `_wireDrag`): when this window carries a `group` attribute, a drag
   // carries the whole dock subtree live — the lead's subtree is the whole
   // cluster, a subordinate's subtree is itself + its own docked
@@ -1622,13 +1622,13 @@ export class WindowSurface extends Box {
     // Mobile: app windows are locked to maximized; only utility windows
     // (popover dialogs) remain draggable so they can be repositioned.
     // isMobileMode() never flips live, so a one-time skip of the wiring
-    // (rather than a per-pointerdown check like cb-window.js's) is
+    // (rather than a per-pointerdown check like yore-window.js's) is
     // equivalent.
     if (isMobileMode() && !this.opts.utility) return;
     const dragAnywhere = !!this.opts.dragAnywhere;
     const wholeWindowSource = !this.titlebarEl || dragAnywhere;
     const handle: Widget = wholeWindowSource ? this : (this.titlebarEl as Widget);
-    // `.tkw-btn` = the close/minimize/collapse squares. `[data-document-title]`
+    // `.yorew-btn` = the close/minimize/collapse squares. `[data-document-title]`
     // = a document window's title pill, which is a CLICK TARGET (opens the
     // document menu, wired in app-mount.js) — starting a drag from it swallows
     // the click (draggable() preventDefaults + captures the pointer on
@@ -1636,7 +1636,7 @@ export class WindowSurface extends Box {
     // click while the rest of the titlebar stays a drag handle. On a
     // non-document window the plain title span carries no such marker, so it
     // keeps dragging the window as before.
-    const ignoreParts = [".tkw-btn", "[data-document-title]"];
+    const ignoreParts = [".yorew-btn", "[data-document-title]"];
     if (wholeWindowSource) {
       ignoreParts.push(
         "textarea",
@@ -1645,7 +1645,7 @@ export class WindowSurface extends Box {
         "select",
         '[contenteditable=""]',
         '[contenteditable="true"]',
-        ".tk-window-resize",
+        ".yore-window-resize",
         "[data-no-drag]",
       );
     }
@@ -1682,7 +1682,7 @@ export class WindowSurface extends Box {
         startTop = origin.top;
         this.el.style.transition = "none";
         this.el.classList.add("dragging");
-        if (dragAnywhere) document.documentElement.classList.add("cb-window-dragging");
+        if (dragAnywhere) document.documentElement.classList.add("yore-window-dragging");
 
         clusterStarts = null;
         const group = this.el.getAttribute("group");
@@ -1732,8 +1732,8 @@ export class WindowSurface extends Box {
         this.el.style.transition = "";
         this.el.classList.remove("dragging");
         this.el.classList.add("settling");
-        if (dragAnywhere) document.documentElement.classList.remove("cb-window-dragging");
-        // Snap fully onto the grid on release (cb-window resets its
+        if (dragAnywhere) document.documentElement.classList.remove("yore-window-dragging");
+        // Snap fully onto the grid on release (yore-window resets its
         // transform-overlay to 0 here; we instead resolve the position
         // itself to the pure snapped value — see the class doc comment).
         const cur = readFramePx(this.el);
@@ -1784,7 +1784,7 @@ export class WindowSurface extends Box {
             if (s.el === this.el) continue;
             s.el.classList.remove("snapped");
             delete s.el.dataset.snapRegion;
-            s.el.dispatchEvent(new CustomEvent("cb-window-geom-changed"));
+            s.el.dispatchEvent(new CustomEvent("yore-window-geom-changed"));
           }
         }
         this.notifyGeomChanged();
@@ -1855,7 +1855,7 @@ export class WindowSurface extends Box {
     });
   }
 
-  // Same measurement technique as cb-window's measureContentMin: briefly
+  // Same measurement technique as yore-window's measureContentMin: briefly
   // swap to min-content, read, restore — synchronous, no intermediate paint.
   private measureContentMin(): { w: number; h: number } {
     const body = this.bodyHost;

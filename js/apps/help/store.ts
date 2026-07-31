@@ -360,7 +360,7 @@ export function buildOutline(apps: AppsMap, index: HelpIndex): Outline {
   return { nodes, labelOf, parentOf, leaves };
 }
 
-// Build cb-tree nodes from the outline, choosing the book/page glyph from
+// Build yore-tree nodes from the outline, choosing the book/page glyph from
 // the current expanded state so collapsed sections show a closed book.
 export function outlineToTreeNodes(nodes: OutlineNode[], expanded: Set<string>): TreeNode[] {
   return nodes.map((n) => {

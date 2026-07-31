@@ -62,7 +62,7 @@ for (let i = 0; i < 8; i++) {
 // Wait for the canvas to paint.
 for (let i = 0; i < 12; i++) {
   const ok = await page.evaluate(() => {
-    const w = document.querySelector('.tk-window[app="linux"]');
+    const w = document.querySelector('.yore-window[app="linux"]');
     const c = w && (w.$root || w.shadowRoot).querySelector("canvas");
     return c && c.width > 1;
   });
@@ -74,7 +74,7 @@ for (let i = 0; i < 12; i++) {
 async function pointAt(fracX, fracY) {
   await page.evaluate(
     ({ fracX, fracY }) => {
-      const w = document.querySelector('.tk-window[app="linux"]');
+      const w = document.querySelector('.yore-window[app="linux"]');
       const c = (w.$root || w.shadowRoot).querySelector("canvas");
       const r = c.getBoundingClientRect();
       const cx = r.left + r.width * fracX;
@@ -89,7 +89,7 @@ async function pointAt(fracX, fracY) {
   );
 }
 
-const winShot = (p) => page.locator('.tk-window[app="linux"]').first().screenshot({ path: p });
+const winShot = (p) => page.locator('.yore-window[app="linux"]').first().screenshot({ path: p });
 
 // Let the guest go FULLY IDLE (no sh, no input) before the test.
 await page.waitForTimeout(2500);
@@ -119,10 +119,10 @@ for (let i = 0; i < 6; i++) {
 }
 // Two windows now (eyes + flowers); grab the newest.
 const flowersIdx = await page.evaluate(
-  () => document.querySelectorAll('.tk-window[app="linux"]').length - 1,
+  () => document.querySelectorAll('.yore-window[app="linux"]').length - 1,
 );
 const flowerShot = (p) =>
-  page.locator('.tk-window[app="linux"]').nth(flowersIdx).screenshot({ path: p });
+  page.locator('.yore-window[app="linux"]').nth(flowersIdx).screenshot({ path: p });
 // NO input, NO sh: if the flower animates, frame-callback events are being
 // delivered to the idle guest via the same host self-wake path.
 await page.waitForTimeout(1500);

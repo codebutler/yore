@@ -36,7 +36,7 @@ import { savedRangeWithin, restoreRange } from "../../shadow-selection.ts";
 import { tooltip } from "../../tooltip.ts";
 import type { SlideViewHandle } from "./view.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
-import { createSelect } from "../../components/cb-select.ts";
+import { createSelect } from "../../components/yore-select.ts";
 import { Box, FieldLabel, Input, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
 
 const ERASER = "#ffffff";
@@ -49,7 +49,7 @@ export function bindPageHide(fn: () => void): () => void {
   return () => window.removeEventListener("pagehide", fn);
 }
 
-// The cb-window handle as Slide uses it (setTitle/_history/_revert are stamped
+// The yore-window handle as Slide uses it (setTitle/_history/_revert are stamped
 // by app-mount / index.ts; shared optional declarations in js/types/globals.d.ts).
 export interface SlideWin extends HTMLElement {
   setTitle(label: string): void;
@@ -59,7 +59,7 @@ export interface SlideWin extends HTMLElement {
   dataset: Record<string, string | undefined>;
   classList: DOMTokenList;
   getAttribute(name: string): string | null;
-  // The app's own per-window record, stashed on the cb-window element so it
+  // The app's own per-window record, stashed on the yore-window element so it
   // survives window-cache hits (matches globals.d.ts's global HTMLElement
   // `_instance?: unknown` — narrowed to Slide's concrete shape here, same
   // posture as `_history`/`_revert` below).
@@ -594,7 +594,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const { customDialog } = await import("../../dialog.ts");
     // Toolkit widgets for the row structure; the color/range inputs stay
     // native (CLAUDE.md's documented "known gaps" — no custom helper yet)
-    // and `createSelect` stays the classic cb-select (an accepted helper, not
+    // and `createSelect` stays the classic yore-select (an accepted helper, not
     // a toolkit widget, since most of its construction sites are classic
     // — non-toolkit — call sites; see CLAUDE.md's UI-primitives notes).
     const wrap = new Box();
@@ -710,9 +710,9 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const stack = entry.stack!;
 
     // Toolkit widgets for the row structure; `createSelect` stays the
-    // classic cb-select (an accepted helper, not a toolkit widget) and the
+    // classic yore-select (an accepted helper, not a toolkit widget) and the
     // file-picker "Choose…" button keeps the documented pre-existing
-    // click-through-.cb-dialog-btn.primary compat hook unchanged.
+    // click-through-.yore-dialog-btn.primary compat hook unchanged.
     const wrap = new Box();
 
     const labelRow = new Box().mB(8);
@@ -766,7 +766,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       pickRequested = true;
       // customDialog is body-mounted, so its primary button lives in the
       // light document — click it to force-resolve, then run pickPath.
-      document.querySelector<HTMLButtonElement>(".cb-dialog .cb-dialog-btn.primary")?.click();
+      document.querySelector<HTMLButtonElement>(".yore-dialog .yore-dialog-btn.primary")?.click();
     });
     fileRow.child(fileInputWidget).child(filePickWidget);
     wrap.child(fileRow);

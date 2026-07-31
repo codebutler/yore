@@ -44,6 +44,7 @@ jobs:
     outputs:
       atlas: ${{ steps.filter.outputs.atlas }}
       guest: ${{ steps.filter.outputs.guest }}
+      wine: ${{ steps.filter.outputs.wine }}
     steps:
       # Check out the PR head with full history so paths-filter's base...head
       # diff resolves. Under pull_request_target the default checkout is the
@@ -93,6 +94,12 @@ jobs:
               - 'js/vnet/**'
               - 'vendor/qemu/**'
               - 'vendor/tinyemu/**'
+            wine:
+              - *shared
+              - 'scripts/e2e/wine-ws2-surface.mjs'
+              - 'scripts/e2e/fixtures/ws2probe.c'
+              - 'js/apps/wine/**'
+              - 'vendor/wine-assembly/**'
 
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against
   # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct.iso).
@@ -223,7 +230,7 @@ jobs:
       - name: Run tinyemu /Ctl e2e
         run: SHOT_DIR=shots node scripts/e2e/tinyemu-ctl.mjs 8931
       # v86 audio bus mirror (#727): FreeDOS bell → PIT/gate events reach the
-      # main-thread bridge (asserted via the cb.machines.audioDebug channel).
+      # main-thread bridge (asserted via the yore.machines.audioDebug channel).
       - name: Run v86 audio e2e
         run: SHOT_DIR=shots node scripts/e2e/v86-audio.mjs 8931
       # v86 /Ctl over virtio-vsock (#708): build the i686 pcctl client, then a
@@ -250,5 +257,50 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: guest-services-shots
+          path: shots/
+          if-no-files-found: ignore
+
+  # Wine's ws2_32 surface (issue #798). A missing winsock entry point does not
+  # return an error — it TRAPS and kills the guest — so only a real Win32 EXE
+  # making the call can catch a regression. The fixture is built here with
+  # mingw (no PE binary in the repo) and needs no network: it covers the
+  # resolver/format/option half of winsock, which is where the gaps were.
+  wine-ws2:
+    needs: changes
+    if: ${{ needs.changes.outputs.wine == 'true' }}
+    runs-on: namespace-profile-md # Playwright + the WAT compile
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          # Run the PR's own code (pull_request_target defaults to base).
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Pin Node 22: the e2e script runs under ambient `node`.
+      # See .claude/rules/ci-workflows.md.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Install the i686 mingw cross compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-i686
+      - name: Start dev server
+        run: |
+          python3 dev-server.py 8941 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:8941/ && break
+            sleep 1
+          done
+      - name: ws2_32 surface e2e
+        run: node scripts/e2e/wine-ws2-surface.mjs --base http://localhost:8941 --shots shots
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wine-ws2-shots
           path: shots/
           if-no-files-found: ignore

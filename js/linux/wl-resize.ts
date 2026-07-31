@@ -3,7 +3,7 @@
 // A CSD Wayland app draws its OWN edge/corner resize handles; grabbing one sends
 // xdg_toplevel.resize(edges), which Greenfield forwards to the DOM-windows shell as
 // surfaceResizeRequested(cs, edges) (greenfield#8). The shell then follows the pointer
-// and resizes the cb-window. This module is the pointer-delta → new-rect math, kept as
+// and resizes the yore-window. This module is the pointer-delta → new-rect math, kept as
 // a browser-free leaf so it can be unit-tested headless (bun test) without importing the
 // compositor / greenfield bundle.
 

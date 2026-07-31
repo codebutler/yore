@@ -120,7 +120,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   });
 
   // ── Nav buttons ─────────────────────────────────────────────────────
-  // Standard toolbar buttons (ToolButton = the shared .cb-toolbar-btn face);
+  // Standard toolbar buttons (ToolButton = the shared .yore-toolbar-btn face);
   // base.css's [disabled] rule supplies the dimmed/inert treatment.
   const navGroup = new NavGroup({
     back: {
@@ -161,8 +161,8 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       .wFull()
       .h("100%")
       .scrollY();
-    // cb-sidebar's own component CSS always paints a 1px border-right
-    // (css/cb-sidebar.css); the classic app overrode its color via an
+    // yore-sidebar's own component CSS always paints a 1px border-right
+    // (css/yore-sidebar.css); the classic app overrode its color via an
     // inline .borderRight(fg(0.15)) rather than removing it. On desktop the
     // SplitView divider is that boundary line — .noBorder() kills the
     // component's built-in border so there isn't a second (1px-narrower-

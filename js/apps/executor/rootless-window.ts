@@ -3,12 +3,18 @@
 // "pc rootless-windows bridge") gives every Mac window a PRIVATE 32bpp
 // backing buffer and publishes a seqlock'd snapshot table + per-window
 // dirty rects into wasm memory; input flows back through an SPSC ring.
-// This driver polls the table each rAF and keeps one pc cb-window per
+// This driver polls the table each rAF and keeps one pc yore-window per
 // visible Mac window: mounts on create, closes on dispose, follows
 // move/resize/retitle, and blits dirty buffer regions into each window's
 // canvas. Guest global coordinates are identity-mapped to pc desktop
 // coordinates (#content is inset:0), so a Mac window at (gx,gy) IS the pc
 // window at left:gx top:gy.
+//
+// Mount vs blit (#734): toolkit setup creates the canvas before winEl is
+// assigned. Dirty must not be acked until the host window is shown, and a
+// new mount flushes immediately — draw-once modals (SFGetFile/SFPutFile)
+// publish one dirty then idle in ModalDialog, so a missed first frame stays
+// blank under idle/headless rAF throttling.
 //
 // DOM-typed, zero `any`: registered in tsconfig.drivers.json (which also
 // exempts it from the no-DOM gate).
@@ -35,6 +41,8 @@ const H_MAGIC = 0,
   H_VERSION = 1,
   H_SEQ = 2,
   H_SCREENW = 4,
+  H_SCREENH = 5,
+  H_BPP = 6,
   H_MBAR = 7,
   H_FRONT = 8,
   H_SCREENBUF = 9,
@@ -102,6 +110,13 @@ interface GuestView {
   h: number;
   gx: number;
   gy: number;
+  // Pixels of the buffer cropped off the top/left so content under the
+  // Platinum menubar (or off the top/left of the Mac screen) isn't shown
+  // on the host. Canvas is offset by (-cropLeft,-cropTop) inside an
+  // overflow:hidden host; input mapping still uses struct origin + the
+  // canvas's getBoundingClientRect (which follows the offset).
+  cropTop: number;
+  cropLeft: number;
   lastDirtySeq: number;
   lastTitleSeq: number;
   setTitle: (t: string) => void;
@@ -160,6 +175,60 @@ function convertRect(
   }
 }
 
+// 1-bit Mac screenBits → RGBA. Used for the menubar strip / menu overlay
+// when rootless runs at bpp 1 (private winbufs stay 32bpp and still use
+// convertRect). Classic convention: set bit = black.
+function convertRect1bit(
+  B: Uint8Array,
+  buf: number,
+  rowBytes: number,
+  srcX: number,
+  srcY: number,
+  image: ImageData,
+  dstX: number,
+  dstY: number,
+  w: number,
+  h: number,
+): void {
+  const out = image.data;
+  for (let y = 0; y < h; y++) {
+    const srcRow = buf + (srcY + y) * rowBytes;
+    let dst = ((dstY + y) * image.width + dstX) * 4;
+    for (let x = 0; x < w; x++) {
+      const sx = srcX + x;
+      const byte = B[srcRow + (sx >> 3)] ?? 0;
+      const black = (byte & (0x80 >> (sx & 7))) !== 0;
+      const v = black ? 0 : 255;
+      out[dst] = v;
+      out[dst + 1] = v;
+      out[dst + 2] = v;
+      out[dst + 3] = 255;
+      dst += 4;
+    }
+  }
+}
+
+/** Blit from the published screenBuf, honoring table.bpp (1 or 32). */
+function convertScreenRect(
+  B: Uint8Array,
+  buf: number,
+  rowBytes: number,
+  bpp: number,
+  srcX: number,
+  srcY: number,
+  image: ImageData,
+  dstX: number,
+  dstY: number,
+  w: number,
+  h: number,
+): void {
+  if (bpp === 1) {
+    convertRect1bit(B, buf, rowBytes, srcX, srcY, image, dstX, dstY, w, h);
+  } else {
+    convertRect(B, buf, rowBytes, srcX, srcY, image, dstX, dstY, w, h);
+  }
+}
+
 // Mac Roman ≈ latin1 for the ASCII range titles are mostly in; decode
 // pascal-string bytes permissively.
 function decodeTitle(bytes: Uint8Array): string {
@@ -185,13 +254,19 @@ export function createRootlessCompositor(
   let cursorCss = "var(--cursor-default)";
   let lastCursorSeq = 0;
   let lastFrontHwnd = 0;
+  // After an async mount, SFGetFile/SFPutFile (and other draw-once modals)
+  // may paint their first updateEvt AFTER winEl is shown. Idle/headless rAF
+  // can starve that follow-up blit (#734) — pulse briefly so pending dirty
+  // is consumed without waiting on the next user gesture.
+  let mountCatchupUntil = 0;
+  let mountCatchupTimer = 0;
 
   // Heap views are re-fetched every use: memory growth replaces them.
   const u32 = () => mod.HEAPU32;
   const u8 = () => mod.HEAPU8;
 
   // Gated diagnostics (CLAUDE.md's instrument-before-theorizing rule):
-  // localStorage["cb.executor.rootlessDebug"]="1" makes the poll loop narrate
+  // localStorage["yore.executor.rootlessDebug"]="1" makes the poll loop narrate
   // what the guest's window-snapshot table publishes each ~second — the
   // magic/ABI handshake, the menubar height, and how many VISIBLE windows the
   // guest reports vs how many pc windows the compositor has mounted. Left
@@ -202,12 +277,20 @@ export function createRootlessCompositor(
   // launched)" from "compositor isn't mirroring a window the guest did open".
   const rootlessDebug = (() => {
     try {
-      return globalThis.localStorage?.getItem("cb.executor.rootlessDebug") === "1";
+      return globalThis.localStorage?.getItem("yore.executor.rootlessDebug") === "1";
     } catch {
       return false;
     }
   })();
   let dbgTicks = 0;
+  if (rootlessDebug) {
+    // Debug-only escape hatch: let the console/probes read the snapshot
+    // table + window buffers directly (heap views re-fetched per access).
+    (globalThis as unknown as Record<string, unknown>).__executorRootless = {
+      mod,
+      tableByte,
+    };
+  }
 
   // ── input ring (SPSC: we write head, engine reads tail) ────────────────
 
@@ -315,6 +398,8 @@ export function createRootlessCompositor(
       h,
       gx: 0,
       gy: 0,
+      cropTop: 0,
+      cropLeft: 0,
       lastDirtySeq: 0,
       lastTitleSeq: 0,
       setTitle: () => {},
@@ -349,6 +434,9 @@ export function createRootlessCompositor(
         const frame = buildExecutorView(chrome);
         frame.withHost((el) => {
           const host = el as HTMLElement;
+          // Clip the buffer to the visible desktop (below the menubar /
+          // on-screen); the canvas may be larger and offset negatively.
+          host.style.overflow = "hidden";
           const canvas = document.createElement("canvas");
           canvas.width = w;
           canvas.height = h;
@@ -377,46 +465,107 @@ export function createRootlessCompositor(
       // Click-to-raise among sibling Mac windows (WM group stacking otherwise
       // freezes z by shadow/position — Amp wants that; Mac windows don't).
       winEl.setAttribute("independent-stack", "");
+      // Opt out of Amp-style cluster docking. We share `group` so N Mac
+      // windows fold into ONE taskbar button (menubar strip = group-lead),
+      // but showWindowGroup → reflowCluster → ensureDefaultDocks would
+      // otherwise bottom-chain them under the strip (desk at y=mbarH,
+      // untitled below the desk — identity-mapped guest coords lost).
+      winEl.dataset.detached = "1";
       view.unwire = wireInput(view);
-      positionView(view);
       // Show FIRST, then fit: windows mount minimized (display:none), and
       // measuring a hidden window reads 0 — the fit would silently skip
       // and the body inset would clip the canvas at the right/bottom.
+      // Detached MUST be set before showWindowGroup (it async-reflows the
+      // cluster); position/fit after so geometry wins over any cascade seed.
       showWindowGroup(win);
+      positionView(view);
       fitView(view);
+      // Mount order is not guest z-order: a later showWindowGroup(desk) can
+      // bury the frontmost untitled. Force the tick loop to re-raise whoever
+      // the guest currently has frontmost once this winEl exists.
+      lastFrontHwnd = 0;
+      // First frame must not wait on the next rAF: Standard File dialogs
+      // (SFGetFile/SFPutFile) draw once then idle in ModalDialog — if the
+      // initial dirty was deferred while winEl was null, an idle-throttled
+      // rAF may never pick it up (#734). Flush now + catch up briefly.
+      flushBlit(view);
+      armMountCatchup();
     });
     return view;
   }
 
-  // Size the pc window so the body exactly fits the buffer canvas — any
-  // residual chrome inset (dw/dh) is added to the frame, never clipped
-  // off the canvas. Always write style width/height (even before the
-  // window is measurable): mountToolkitWindow keeps the INITIAL mount
-  // size, and a guest struct-rect shrink after async mount (Flynn's
-  // Connect dialog goes 1100→343) used to leave a full-desktop-wide
-  // black host behind the canvas — read as "garbage under the menubar".
+  function mbarHeight(): number {
+    return u32()[tableW + H_MBAR] | 0;
+  }
+
+  function screenSize(): { w: number; h: number } {
+    const U = u32();
+    return { w: U[tableW + H_SCREENW] | 0, h: U[tableW + H_SCREENH] | 0 };
+  }
+
+  // Visible host rect: intersection of the guest struct rect with the
+  // desktop below the Platinum menubar (and inside the Mac screen). A
+  // documentProc desk whose titlebar sits at sy=-19 and whose content
+  // covers y=0..screenH would otherwise paint a white/garbage strip
+  // (unpainted frame + menubar rows smashed into screenBits) between
+  // the host menubar strip and the tools.
+  function visibleHostSize(view: GuestView): { x: number; y: number; w: number; h: number } {
+    const mbar = mbarHeight();
+    const { w: scrW, h: scrH } = screenSize();
+    const x0 = Math.max(0, view.gx);
+    const y0 = Math.max(mbar, view.gy);
+    const x1 = Math.min(scrW || view.gx + view.w, view.gx + view.w);
+    const y1 = Math.min(scrH || view.gy + view.h, view.gy + view.h);
+    return {
+      x: x0,
+      y: y0,
+      w: Math.max(1, x1 - x0),
+      h: Math.max(1, y1 - y0),
+    };
+  }
+
+  // Size the pc window to the VISIBLE (cropped) buffer — residual chrome
+  // inset (dw/dh) is added to the frame, never clipped off the canvas.
+  // Always write style width/height (even before the window is measurable):
+  // mountToolkitWindow keeps the INITIAL mount size, and a guest struct-rect
+  // shrink after async mount (Flynn's Connect dialog goes 1100→343) used to
+  // leave a full-desktop-wide black host behind the canvas.
   function fitView(view: GuestView): void {
     const winEl = view.winEl;
     const host = view.canvas?.parentElement;
     if (!winEl || !view.canvas) return;
+    const vis = visibleHostSize(view);
+    view.cropLeft = Math.max(0, vis.x - view.gx);
+    view.cropTop = Math.max(0, vis.y - view.gy);
     view.canvas.style.width = view.w + "px";
     view.canvas.style.height = view.h + "px";
+    view.canvas.style.left = -view.cropLeft + "px";
+    view.canvas.style.top = -view.cropTop + "px";
+    if (host) host.style.overflow = "hidden";
     let dw = 0;
     let dh = 0;
     if (host && winEl.offsetWidth > 0) {
       dw = Math.max(0, winEl.offsetWidth - host.clientWidth);
       dh = Math.max(0, winEl.offsetHeight - host.clientHeight);
     }
-    winEl.style.width = view.w + dw + "px";
-    winEl.style.height = view.h + dh + "px";
+    winEl.style.width = vis.w + dw + "px";
+    winEl.style.height = vis.h + dh + "px";
   }
 
   function positionView(view: GuestView): void {
     if (!view.winEl) return;
-    // Identity map: guest global == pc desktop, and with CSD the frame IS
-    // the struct rect — no chrome offset.
-    view.winEl.style.left = view.gx + "px";
-    view.winEl.style.top = Math.max(0, view.gy) + "px";
+    // Identity map clipped to the desktop below the menubar: guest global
+    // == pc desktop, CSD frame IS the struct rect — but rows under the
+    // Platinum bar (or off the top of the Mac screen) stay hidden.
+    const vis = visibleHostSize(view);
+    view.cropLeft = Math.max(0, vis.x - view.gx);
+    view.cropTop = Math.max(0, vis.y - view.gy);
+    view.winEl.style.left = vis.x + "px";
+    view.winEl.style.top = vis.y + "px";
+    if (view.canvas) {
+      view.canvas.style.left = -view.cropLeft + "px";
+      view.canvas.style.top = -view.cropTop + "px";
+    }
   }
 
   function destroyView(view: GuestView): void {
@@ -429,11 +578,24 @@ export function createRootlessCompositor(
 
   // ── dirty blit: guest 32bpp big-endian XRGB → canvas RGBA ─────────────
 
+  function slotWordFor(hwnd: number): number {
+    const U = u32();
+    for (let i = 0; i < MAX_WINS; i++) {
+      const sw = tableW + HDR_WORDS + i * SLOT_WORDS;
+      if ((U[sw + S_HWND] | 0) === (hwnd | 0)) return sw;
+    }
+    return -1;
+  }
+
   function blit(view: GuestView, slotW: number): void {
     const U = u32();
     const dirtySeq = Atomics.load(U, slotW + S_DIRTYSEQ);
     if (dirtySeq === view.lastDirtySeq) return;
-    if (!view.ctx || !view.image) return;
+    // Defer until the host window is mounted+shown. Canvas is created in the
+    // toolkit setup callback (before winEl), and acking dirty into a still-
+    // minimized host races showWindowGroup — under idle rAF throttling there
+    // may be no later tick to retry, so draw-once modals stay blank (#734).
+    if (!view.winEl || !view.ctx || !view.image) return;
     const B = u8();
     const buf = U[slotW + S_BUF];
     const rowBytes = U[slotW + S_ROWBYTES];
@@ -451,6 +613,40 @@ export function createRootlessCompositor(
     }
     view.lastDirtySeq = dirtySeq;
     Atomics.store(U, slotW + S_DIRTYACK, dirtySeq);
+  }
+
+  /** Force a blit of whatever dirty seq the guest currently has published. */
+  function flushBlit(view: GuestView): void {
+    if (view.dead || !view.winEl || !view.canvas) return;
+    view.lastDirtySeq = 0;
+    const slotW = slotWordFor(view.hwnd);
+    if (slotW < 0) return;
+    blit(view, slotW);
+  }
+
+  function armMountCatchup(): void {
+    mountCatchupUntil = performance.now() + 1000;
+    if (mountCatchupTimer || disposed) return;
+    const pulse = (): void => {
+      mountCatchupTimer = 0;
+      if (disposed) return;
+      const U = u32();
+      for (const view of views.values()) {
+        if (view.dead || !view.winEl || !view.canvas) continue;
+        const slotW = slotWordFor(view.hwnd);
+        if (slotW < 0) continue;
+        if (Atomics.load(U, slotW + S_DIRTYSEQ) !== view.lastDirtySeq) {
+          blit(view, slotW);
+        }
+      }
+      // Keep the rAF pump alive too — headless Chromium can pause rAF while
+      // timers still fire (blog/2026-07-22-run-from-nowhere.md).
+      if (!raf && !disposed) raf = requestAnimationFrame(tick);
+      if (performance.now() < mountCatchupUntil) {
+        mountCatchupTimer = setTimeout(pulse, 32);
+      }
+    };
+    mountCatchupTimer = setTimeout(pulse, 0);
   }
 
   // ── the Platinum menu bar strip (top of the pc desktop, on focus) ──────
@@ -570,7 +766,8 @@ export function createRootlessCompositor(
     const buf = U[tableW + H_SCREENBUF];
     const rowBytes = U[tableW + H_SCREENRB];
     if (!buf || !rowBytes) return;
-    convertRect(u8(), buf, rowBytes, 0, 0, strip.image, 0, 0, strip.w, strip.h);
+    const bpp = U[tableW + H_BPP] | 0;
+    convertScreenRect(u8(), buf, rowBytes, bpp, 0, 0, strip.image, 0, 0, strip.w, strip.h);
     strip.ctx.putImageData(strip.image, 0, 0);
   }
 
@@ -584,7 +781,7 @@ export function createRootlessCompositor(
   // force-show when views is empty.
   function stripVisible(menusOpen: boolean): boolean {
     if (menusOpen) return true;
-    const active = document.querySelector(".tk-window.active");
+    const active = document.querySelector(".yore-window.active");
     return active?.getAttribute("group") === group;
   }
 
@@ -600,7 +797,7 @@ export function createRootlessCompositor(
     const prev = hostFocused;
     hostFocused = focused;
     if (rootlessDebug) {
-      const active = document.querySelector(".tk-window.active");
+      const active = document.querySelector(".yore-window.active");
       console.log(
         `[executor-rootless] hostFocus ${prev}→${focused}` +
           (prev === null ? " (initial)" : ` → ${focused ? "RESUME" : "SUSPEND"}`) +
@@ -670,6 +867,7 @@ export function createRootlessCompositor(
     const buf = U[tableW + H_SCREENBUF];
     const rowBytes = U[tableW + H_SCREENRB];
     if (!buf || !rowBytes) return;
+    const bpp = U[tableW + H_BPP] | 0;
     // Rebuild canvas set when the rect list changes; reblit every frame
     // (menus animate hover state).
     for (let i = 0; i < menuCount && i < MAX_MENUS; i++) {
@@ -695,7 +893,7 @@ export function createRootlessCompositor(
       const ctx = c.cv.getContext("2d");
       if (ctx) {
         const img = new ImageData(c.w, c.h);
-        convertRect(B, buf, rowBytes, c.l, c.t, img, 0, 0, c.w, c.h);
+        convertScreenRect(B, buf, rowBytes, bpp, c.l, c.t, img, 0, 0, c.w, c.h);
         ctx.putImageData(img, 0, 0);
       }
     }
@@ -740,16 +938,22 @@ export function createRootlessCompositor(
   }
 
   // ── desktop-resize → guest screen follows (debounced) ─────────────────
+  // The guest screen tracks the pc viewport so whole-screen apps keep
+  // filling it as the window resizes.
 
   let resizeTimer = 0;
   const onDesktopResize = (): void => {
     clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
       if (disposed) return;
-      const taskbar = document.querySelector("cb-taskbar");
+      const U = u32();
+      const curW = U[tableW + H_SCREENW] | 0;
+      const curH = U[tableW + H_SCREENH] | 0;
+      const taskbar = document.querySelector("yore-taskbar");
       const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
       const w = Math.max(640, window.innerWidth);
       const h = Math.max(480, window.innerHeight - taskH);
+      if (w === curW && h === curH) return;
       pushInput(IN_RESIZE_SCREEN, w, h, 0);
     }, 300);
   };
@@ -800,7 +1004,7 @@ export function createRootlessCompositor(
     syncHostFocus(chromeShown);
     if (strip?.winEl) {
       // visibility, not display: the window's flex layout (display:flex,
-      // set by showWindowGroup) must survive the toggle or cb-body
+      // set by showWindowGroup) must survive the toggle or yore-body
       // collapses to 0 height and the canvas becomes unhittable.
       strip.winEl.style.visibility = chromeShown ? "" : "hidden";
       if (chromeShown) blitStrip();
@@ -836,9 +1040,19 @@ export function createRootlessCompositor(
         view.gy = gy;
         view.lastTitleSeq = U[slotW + S_TITLESEQ];
         views.set(hwnd, view);
-        continue; // still mounting; blit next frame
+        continue; // still mounting; blit after winEl + flushBlit
       }
-      if (!view.canvas) continue; // async mount in flight
+      if (!view.canvas || !view.winEl) {
+        // Keep guest geometry fresh while async mount runs so .then's
+        // positionView/fitView see the post-wCalcRgns struct rect (not the
+        // content-only rect from WindowCreated). Do not blit/ack yet —
+        // canvas can exist before winEl (toolkit setup vs .then).
+        view.gx = gx;
+        view.gy = gy;
+        view.w = w;
+        view.h = h;
+        continue;
+      }
 
       // Shell strip: same focus gate as the menubar (see chromeShown).
       if (view.shell && view.winEl) {
@@ -857,19 +1071,31 @@ export function createRootlessCompositor(
         view.image = new ImageData(w, h);
         view.lastDirtySeq = 0; // force full reblit
         fitView(view);
-      } else if (
-        view.winEl &&
-        (view.winEl.style.width !== view.w + "px" || view.winEl.style.height !== view.h + "px")
-      ) {
+      } else if (view.winEl) {
         // Self-heal: async mount's first fitView can race a later guest
         // shrink, or run while offsetWidth is still 0 and skip — leave the
-        // frame at the stale mount size. Re-fit whenever style drifts.
-        fitView(view);
+        // frame at the stale mount size. Also re-assert position: cluster
+        // reflow used to overwrite identity-mapped tops before we marked
+        // these windows data-detached. Compare left/top exactly; size allows
+        // a few px of chrome inset from fitView's dw/dh.
+        const vis = visibleHostSize(view);
+        const sw = parseFloat(view.winEl.style.width) || 0;
+        const sh = parseFloat(view.winEl.style.height) || 0;
+        if (
+          view.winEl.style.left !== vis.x + "px" ||
+          view.winEl.style.top !== vis.y + "px" ||
+          Math.abs(sw - vis.w) > 4 ||
+          Math.abs(sh - vis.h) > 4
+        ) {
+          positionView(view);
+          fitView(view);
+        }
       }
       if (gx !== view.gx || gy !== view.gy) {
         view.gx = gx;
         view.gy = gy;
         positionView(view);
+        fitView(view);
       }
 
       const titleSeq = U[slotW + S_TITLESEQ];
@@ -940,6 +1166,9 @@ export function createRootlessCompositor(
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      if (mountCatchupTimer) clearTimeout(mountCatchupTimer);
+      mountCatchupTimer = 0;
+      mountCatchupUntil = 0;
       window.removeEventListener("resize", onDesktopResize);
       clearTimeout(resizeTimer);
       dropOverlay();

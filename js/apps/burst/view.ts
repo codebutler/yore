@@ -1,7 +1,7 @@
 // Burst body view — the toolkit chrome for ONE Burst window: the left tool
 // toolbox (select / shape / pen / subselect / text / slice tools, then the
 // place-image action + pixel-snap toggle), the symbol-edit banner (shown while
-// editing a symbol master), and the cb-statusbar (status text + live pointer
+// editing a symbol master), and the yore-statusbar (status text + live pointer
 // coords + the collab share chip). The one irreducibly-DOM region — the SVG
 // document canvas + selection overlay — is an empty host box handed to
 // burst-window.ts (the DOM driver) via `.hostEl()`; the Properties/Layers rail
@@ -161,7 +161,7 @@ export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): Burst
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const status = new Label().bindText(statusText);
-  const coords = new Label().bindText(coordsText).mL("auto").tabularNums().cls("cb-selectable");
+  const coords = new Label().bindText(coordsText).mL("auto").tabularNums().cls("yore-selectable");
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().items("center").child(status).child(coords).child(shareStatus);
 

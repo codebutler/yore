@@ -3,11 +3,11 @@
 // etc. that the emulator paints into directly — v86/minivmac are real DOM-
 // owning engines, not expressible through the no-DOM toolkit gate) into
 // vm-view's `screenHost` (`Widget.hostEl`'s opaque element), and fitting the
-// cb-window to the guest's native resolution afterward. Also the one lookup
+// yore-window to the guest's native resolution afterward. Also the one lookup
 // that needs a live DOM attribute read (finding the "Machines" manager
 // window among `appWindows("machines")` by its `name` attribute, for the
 // gallery sheet's `sheet:` anchor). index.ts stays DOM-free by treating
-// every cb-window handle this file returns as an opaque value.
+// every yore-window handle this file returns as an opaque value.
 //
 // DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
@@ -21,7 +21,7 @@ import type { BootProgress } from "./backends/backend-types.ts";
 // inferred surface is loose). Typed structurally to what this file calls.
 interface VmBackend {
   boot(
-    host: HTMLElement,
+    container: unknown,
     profile: unknown,
     savedState: unknown,
     onProgress?: (p: BootProgress) => void,
@@ -29,7 +29,7 @@ interface VmBackend {
   ): Promise<unknown>;
 }
 
-/** The one "Machines" manager cb-window among `appWindows("machines")` —
+/** The one "Machines" manager yore-window among `appWindows("machines")` —
  *  which also includes every running-VM window (same app id, instance-
  *  keyed). `mountWindow` sets a window's `name` attr from its manifest
  *  title, so the manager is the one titled "Machines". Used as the gallery
@@ -70,7 +70,7 @@ function fitWindowToGuest(win: HTMLElement, host: HTMLElement): void {
 
 /**
  * Boot `backend` into `hostEl` (vm-view's `screenHost` — a `Box().hostEl()`
- * element) and fit `winEl` (the cb-window) to the guest's resolution once
+ * element) and fit `winEl` (the yore-window) to the guest's resolution once
  * booted. Returns the backend's `VmHandle` (opaque to the DOM-free caller).
  */
 export async function bootGuestScreen(
@@ -82,14 +82,13 @@ export async function bootGuestScreen(
   onProgress?: (p: BootProgress) => void,
   diskOverlay?: unknown,
 ): Promise<unknown> {
-  const host = hostEl as HTMLElement;
   const handle = await (backend as VmBackend).boot(
-    host,
+    hostEl,
     profile,
     savedState,
     onProgress,
     diskOverlay,
   );
-  fitWindowToGuest(winEl as HTMLElement, host);
+  fitWindowToGuest(winEl as HTMLElement, hostEl as HTMLElement);
   return handle;
 }

@@ -47,6 +47,7 @@ import {
   type NetBackend,
 } from "./worker/winsock.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
+import { getIdentitySync } from "../../net-fs/identity.ts";
 import { buildGuestFrame } from "./view.ts";
 import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
 import {
@@ -55,6 +56,7 @@ import {
   GUEST_W,
   GUEST_H,
   normalizeNewlines,
+  unimplementedApiMessage,
   type WineBootInput,
   type WineCallbacks,
   type WineDriver,
@@ -130,7 +132,7 @@ function ensureApiTable(): Promise<unknown> {
 // it). This is the guest's screen size in native mode. (Replicates the
 // unexported helper in wine-window.ts — both files are DOM drivers.)
 function desktopSize(): { w: number; h: number } {
-  const taskbar = document.querySelector("cb-taskbar");
+  const taskbar = document.querySelector("yore-taskbar");
   const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
   return {
     w: Math.max(320, window.innerWidth),
@@ -138,7 +140,7 @@ function desktopSize(): { w: number; h: number } {
   };
 }
 
-// One pc cb-window presenting one guest top-level window. lastW/lastH are the
+// One pc yore-window presenting one guest top-level window. lastW/lastH are the
 // tracked logical (device-px) canvas size — the ONLY size source after the
 // canvas transfers its control (the element's width/height attrs are frozen
 // and throw on access). lastX/lastY are guest-desktop coords (native-mode
@@ -323,7 +325,7 @@ export function createWineWorkerDriver(
   // pc app (or another Wine instance) is frontmost.
   let hostFocused: boolean | null = null;
   function syncHostFocus(): void {
-    const active = document.querySelector(".tk-window.active");
+    const active = document.querySelector(".yore-window.active");
     const focused = active?.getAttribute("group") === group;
     if (hostFocused === focused) return;
     const prev = hostFocused;
@@ -369,7 +371,7 @@ export function createWineWorkerDriver(
       {
         app: "wine",
         group,
-        // `title` is the cb-window's unique `name` attribute — keep it
+        // `title` is the yore-window's unique `name` attribute — keep it
         // internal-unique; the visible label is set via chrome.setTitle.
         title: `${exeName} · ${hwnd.toString(16)}`,
         label: view.title || exeName,
@@ -697,7 +699,7 @@ export function createWineWorkerDriver(
 
   function createDropdownFloat(): OffscreenCanvas {
     const el = document.createElement("canvas");
-    // Menu z-band (cb-window scheme: windows 100–700, modal/menus 800) so the
+    // Menu z-band (yore-window scheme: windows 100–700, modal/menus 800) so the
     // dropdown floats above its own window and any sibling. pixelated keeps
     // the Win98 bitmap crisp when the surface is scaled.
     el.style.cssText =
@@ -873,7 +875,9 @@ export function createWineWorkerDriver(
 
   // The primary window never adopted a guest window (load failure / instant
   // exit / crash): close the orphaned boot window (native mode has no titlebar
-  // to dismiss it), and explain why in a standard OK alert. Once-guarded.
+  // to dismiss it), and explain why in a standard OK alert. Once-guarded —
+  // `failed` covers every path that reports the death to the user, so the
+  // missing-API dialog below and this one can never stack.
   let failed = false;
   function failWithoutWindow(reason: string): void {
     if (failed) return;
@@ -881,6 +885,18 @@ export function createWineWorkerDriver(
     const w = cb.getPrimaryWin();
     if (w) closeWindow(w as Element);
     void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
+  }
+
+  // The guest hit an unimplemented Win32 entry point (issue #797). This message
+  // always arrives just BEFORE the trap that kills the guest, and it is the only
+  // place the API's name is known — so report it here rather than waiting for
+  // `exited`, whose generic reason is dropped entirely once a window has shown
+  // (the failure then looks exactly like a hang). Claims the `failed` guard so
+  // the follow-on exit doesn't also alert.
+  function onUnimplemented(api: string): void {
+    if (failed) return;
+    failed = true;
+    void alertDialog(unimplementedApiMessage(exeName, api), { title: "Wine" });
   }
 
   // ── Audio bridge (worker proxy ops → the real shared AudioContext) ───────
@@ -1275,6 +1291,9 @@ export function createWineWorkerDriver(
       case "fatal":
         onFatal(m.message);
         break;
+      case "unimplemented":
+        onUnimplemented(m.api);
+        break;
       case "shutdown-done":
         // Graceful shutdown completed (mirror flushed) — skip the grace timer.
         if (shutdownTimer) {
@@ -1388,6 +1407,10 @@ export function createWineWorkerDriver(
         hostSab,
         netSab,
         mode,
+        // The guest's gethostname() answers with pc's own machine name (the one
+        // net-fs publishes under /Network), not a synthetic one. Sync read: the
+        // identity record is loaded during boot, long before a Wine launch.
+        hostname: getIdentitySync()?.hostname,
         screen,
         wasmModule: cachedWasmModule,
         apiTable,
@@ -1395,10 +1418,10 @@ export function createWineWorkerDriver(
         vendorBase: new URL("../../../vendor/wine-assembly/", import.meta.url).href,
         runtimeDllBase: new URL("../../../vendor/wine-runtime/", import.meta.url).href,
         dropdownCanvas: dropdownOffscreen,
-        // Opt-in guest/host API tracing: localStorage["cb.wine.verbose"]="1"
+        // Opt-in guest/host API tracing: localStorage["yore.wine.verbose"]="1"
         verbose: (() => {
           try {
-            return localStorage.getItem("cb.wine.verbose") === "1";
+            return localStorage.getItem("yore.wine.verbose") === "1";
           } catch {
             return false;
           }

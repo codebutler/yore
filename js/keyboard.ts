@@ -24,7 +24,7 @@
 // This stack IS the entire Escape story. Layers push in the order they open,
 // so LIFO naturally mirrors visual stacking: a menu/popover/listbox
 // (sdk/gui/surface.ts's `Surface.dismissOn({ escape: true })`) pushes at open
-// time; js/dialog.js's alert/confirm/prompt/custom pushes its "cb-dialog"
+// time; js/dialog.js's alert/confirm/prompt/custom pushes its "yore-dialog"
 // handler once the dialog finishes mounting; js/window-manager/dialog-host.js's
 // `hostModal` pushes its "modal-host" handler at mount too, but registered
 // AFTER dialog.js's own push so it sits UNDER it on the stack (the modal
@@ -34,6 +34,8 @@
 // from inside an open modal dialog pops the menu on the first Esc and the
 // dialog on the second — see sdk/gui/surface.ts's header comment for the
 // full z-band + Esc layering picture.
+
+import type { KeySample } from "../sdk/platform/dom.ts";
 
 type KeyHandler = (e: KeyboardEvent) => boolean | void;
 
@@ -57,14 +59,22 @@ export function pushHandler(name: string, handler: KeyHandler) {
 //
 // Must inspect composedPath()[0], not e.target: app bodies render inside a
 // shadow root, so by the time the event reaches this window-level listener
-// the target has been RETARGETED to the shadow host (cb-window/cb-body) and
+// the target has been RETARGETED to the shadow host (yore-window/yore-body) and
 // an input/textarea/contenteditable inside the app — including the
 // terminal's contenteditable screen — would look like a non-text element
 // (typing `?` in the terminal used to open the shortcuts overlay).
 // Accepts real events AND the synthetic `{ key, … }` objects several
 // callers feed through the broker — anything without composedPath/target
 // simply reports false, same as before the TS conversion.
+export function isTextInput(e: KeyboardEvent): boolean;
+export function isTextInput(e: KeySample): boolean;
+export function isTextInput(e: unknown): boolean;
 export function isTextInput(e: unknown) {
+  // KeySample already has inText built in
+  if ("inText" in (e as Partial<KeySample>)) {
+    return (e as KeySample).inText;
+  }
+
   const ev = e as Partial<Event>;
   const t = ev.composedPath?.()[0] ?? ev.target;
   if (!(t instanceof Element)) return false;

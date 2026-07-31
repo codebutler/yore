@@ -1,58 +1,64 @@
-// Type-only declarations for the toy-shell frame (js/lib/toy-shell.js) and
-// the shared shape of each toy game's `./game.js` module. No runtime code —
-// every export here is an `interface`/`type`, so importing this module is
-// free under any tsconfig (root, drivers, nodom) and can never desync the
-// boot graph. Same posture as js/emscripten-types.ts (#612).
+// Type-only declarations for the toy-shell frame (js/lib/toy-shell.ts) and
+// the shared shape of each toy game's `./game.ts` module. No runtime code —
+// every export here is an `interface`/`type` imported `type`-only from
+// sdk/platform, so importing this module is free under any tsconfig (root,
+// drivers, nodom) and can never desync the boot graph. Same posture as
+// js/emscripten-types.ts (#612).
 //
-// toy-shell.js itself is untyped .js (the shared frame — see its header
-// comment for the authoritative "Host shape" contract these types mirror)
-// and stays that way; each of the 8 toy-game `app.ts` drivers
-// (js/apps/{snake,chomp,invaders,arkanoid,asteroids,mines,walls,tetris}/app.ts)
-// imports it once and casts the module namespace to `ToyShellModule` at the
-// seam, rather than re-declaring these shapes per app.
+// #627 Phase 3 §2 — ToyHost v2. toy-shell.ts is DOM-free (composes
+// El/platform/toolkit; its own file names no DOM type), so this module's
+// shapes are DOM-free too: a canvas hand-out is a `CanvasSurface` (never
+// `HTMLCanvasElement`/a 2D context you'd get from one), key/pointer
+// callbacks carry `KeySample`/`PointerSample` (never `KeyboardEvent`/
+// `PointerEvent`), and an obstacle is a plain `Rect` (no `.el` — the survey
+// backing the design doc found no consumer that needs the element itself).
+// `js/apps/snake/{app,game}.ts` is the reference consumer (nodom); the other
+// 7 toy games port against this same contract in the next stage.
 //
-// Each game's own `./game.js` stays .js (nodom pure logic), so `createGame`'s
+// Each game's own `./game.ts` stays pure nodom logic, so `createGame`'s
 // inferred signature is too loose to rely on directly — `CreateGameFn` /
 // `ToyGameHandle` / `ToyGameState` give app.ts a structural contract for the
 // createGame(host, opts) → { destroy, restart, togglePause? } shape every
-// game shares, cast at the same import seam.
+// game shares.
 
-/** One obstacle rect as returned by `Host.getObstacleRects()`
- * (js/desktop-obstacles.js). */
-export interface ObstacleRect {
-  el: Element;
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
+import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
+import type { KeySample, PointerStreamOpts, Rect, Dispose, El } from "../../sdk/platform/dom.ts";
+
+/** A desktop obstacle as the toy-shell host hands it out: a plain `Rect` (the
+ *  DOM-free `left/top/right/bottom/width/height`, no `.el`) PLUS a stable `id`
+ *  string so a game can correlate the SAME obstacle across frames without ever
+ *  holding the element — chomp keys its per-window pellet-rebalancing map on it.
+ *  The id is the DOM-free replacement for the old `el: Element` identity; a game
+ *  that only needs bounds (mines/invaders wall tests) types against `Rect`. */
+export interface ObstacleRect extends Rect {
+  readonly id: string;
 }
 
-/** The "host" object toy-shell.js builds for a game (see toy-shell.js's
- * top-of-file "Host shape" comment — this interface mirrors it exactly).
- * Both `makeWallpaperHost` and `makeWindowedHost` return this shape; the
- * windowed variant's obstacle queries are always empty. */
+/** The "host" a toy game is built against (see toy-shell.ts's top-of-file
+ *  "Host shape" comment — this interface mirrors it exactly). Both
+ *  `makeWallpaperHost` and `makeWindowedHost` return this shape; the
+ *  windowed variant's obstacle queries are always empty. */
 export interface ToyHost {
-  readonly canvas: HTMLCanvasElement;
+  /** Draw surface — `ctx()`/`setBacking()`/`fitBackingToClientBox()`/
+   *  `clientBox()`/`dpr()`. Never the canvas element itself. */
+  readonly surface: CanvasSurface;
   readonly isWindowed: boolean;
-  readonly ctx: CanvasRenderingContext2D;
   getWidth(): number;
   getHeight(): number;
   onResize(fn: () => void): void;
   getObstacleRects(selectors?: string[]): ObstacleRect[];
   getObstacleCellSet(cell: number, selectors?: string[]): Set<string>;
   fillObstacleMask(
-    buf: Uint8Array,
+    buf: Uint8Array | number[],
     cell: number,
     cols: number,
     rows: number,
     selectors?: string[],
   ): void;
-  registerKeyHandler(name: string, fn: (e: KeyboardEvent) => boolean | void): () => void;
-  addPointerListener(
-    type: string,
-    fn: (e: Event) => void,
-    opts?: AddEventListenerOptions | boolean,
-  ): () => void;
+  registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose;
+  /** Free pointer stream on the host's own canvas — replaces the classic
+   *  `addPointerListener(type, fn, opts)`. */
+  addPointer(opts: PointerStreamOpts): Dispose;
   isDark(): boolean;
   onQuit(fn: () => void): void;
   teardown(): void;
@@ -62,13 +68,15 @@ export interface ToyHost {
   requestQuit?: () => void;
 }
 
-/** `buildToyShell()`'s DOM scaffold — a flex column of toolbar/area/
- * statusbar the app entry populates and passes to `makeWindowedHost`. */
-export interface ToyShellDOM {
-  wrapper: HTMLDivElement;
-  toolbar: HTMLElement; // <cb-toolbar>, a plain (unregistered) tag
-  area: HTMLDivElement;
-  statusbar: HTMLElement; // <cb-statusbar>
+/** `buildToyShell()`'s scaffold — a flex column of toolbar/area/statusbar
+ *  `El` handles the app entry populates and passes to `makeWindowedHost`.
+ *  Never raw elements — an `El` is the platform's own opaque handle, not
+ *  `HTMLElement`. */
+export interface ToyShellFrame {
+  wrapper: El;
+  toolbar: El; // a <yore-toolbar> El, the plain (unregistered) tag
+  area: El;
+  statusbar: El; // a <yore-statusbar> El
 }
 
 export interface MakeWallpaperHostOpts {
@@ -77,16 +85,21 @@ export interface MakeWallpaperHostOpts {
 }
 
 export interface MakeWindowedHostOpts {
-  root: HTMLElement;
-  win: HTMLElement;
+  area: El;
+  /** The opaque pc-window handle `mountWindow()`/`getSingletonWindow()`
+   *  hand back — never unwrapped by the caller (#627 Phase 3 §2). */
+  win: unknown;
   pointerEvents?: string;
 }
 
-/** The typed shape of js/lib/toy-shell.js, cast once at each app.ts's
- * import seam (`import * as ToyShellRaw ...; const ToyShell = ToyShellRaw as
- * unknown as ToyShellModule;`). */
+/** The typed shape of js/lib/toy-shell.ts. Real exports now (toy-shell.ts is
+ *  a genuinely typed module, not the classic untyped .js this once mirrored
+ *  via an `as unknown as` cast at each app.ts's import seam) — kept here
+ *  anyway as the single structural reference the game-shape types below sit
+ *  next to, and so a consumer can still type its own local binding against
+ *  it without re-deriving the shape from toy-shell.ts's implementation. */
 export interface ToyShellModule {
-  buildToyShell(): ToyShellDOM;
+  buildToyShell(): ToyShellFrame;
   makeWallpaperHost(opts: MakeWallpaperHostOpts): ToyHost;
   makeWindowedHost(opts: MakeWindowedHostOpts): ToyHost;
 }

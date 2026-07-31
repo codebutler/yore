@@ -191,7 +191,7 @@ guests SLAAC under the vnet ULA `fdcb:0:0:2::/64` from bridge Router
 Advertisements — no DHCPv6; pc#744 dual-stack), with an inittab spawning
 shells on tty1 (VGA) and ttyS0, and an rcS that: DHCPs eth0 when a NIC is
 present (IPv4) and brings the link up so the kernel can SLAAC (IPv6);
-**auto-mounts pc's VFS at `/mnt/pc`** over 9P `trans=tcp` to the vnet
+**auto-mounts Yore's VFS at `/mnt/yore`** over 9P `trans=tcp` to the vnet
 gateway `:564` export once the network is up (#428 Phase 4 — the standard 9P
 transport, since QEMU's virtio-9p reads a host fsdev that wasm has no async
 pc-VFS mapping for; best-effort, backgrounded); and starts the **stock Ubuntu

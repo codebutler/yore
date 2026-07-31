@@ -1,0 +1,217 @@
+// yore6-addr.ts — identity-namespaced pubkey ↔ IPv6 under the yore6 sink prefix.
+// Pure leaf: no DOM/network. Golden vectors in yore6-addr.test.ts freeze the
+// layout below — do not change once guests bookmark literals.
+//
+// IPv6 layout (16 bytes, network order):
+//   [0..6)  fd cb 00 00 00 09     — YORE6_PREFIX /48
+//   [6..8)  identity u16 BE       — e.g. IDENTITY_NET_FS = 0x0001
+//   [8..16) first 8 bytes of key  — truncated embed (H2); full key lives in DNS
+//
+// DNS carries the full key (`name-<fullkey>.yore.internal` for 32-hex net-fs;
+// split labels for 64-hex buzz). The v6 embed is a compact handle verified
+// with matches() on accept.
+
+import { formatIp, parseIpv6Text } from "./wan/codecs.ts";
+
+/** Textual prefix for the yore6 overlay sink (divert + terminate; never wan0). */
+export const YORE6_PREFIX = "fdcb:0000:0009::/48";
+
+/** First 6 bytes of every yore6 address. */
+export const YORE6_PREFIX_BYTES = Uint8Array.of(0xfd, 0xcb, 0x00, 0x00, 0x00, 0x09);
+
+/** Identity family string used in manifests / APIs. */
+export const IDENTITY_NET_FS = "net-fs";
+
+/** Numeric identity+version field for net-fs (big-endian in the address). */
+export const IDENTITY_NET_FS_CODE = 0x0001;
+
+/** Buzz / Nostr secp256k1 x-only pubkey family (64-hex). */
+export const IDENTITY_BUZZ = "buzz";
+
+/** Numeric identity+version field for buzz (big-endian in the address). */
+export const IDENTITY_BUZZ_CODE = 0x0002;
+
+const IDENTITY_CODES: Record<string, number> = {
+  [IDENTITY_NET_FS]: IDENTITY_NET_FS_CODE,
+  [IDENTITY_BUZZ]: IDENTITY_BUZZ_CODE,
+};
+
+const CODE_TO_IDENTITY: Record<number, string> = {
+  [IDENTITY_NET_FS_CODE]: IDENTITY_NET_FS,
+  [IDENTITY_BUZZ_CODE]: IDENTITY_BUZZ,
+};
+
+/** Expected hex length for an identity family (net-fs=32, buzz=64). */
+export function pubkeyHexLen(identity: string): 32 | 64 {
+  if (identity === IDENTITY_BUZZ) return 64;
+  if (identity === IDENTITY_NET_FS) return 32;
+  if (IDENTITY_CODES[identity] != null) return 32;
+  throw new Error(`yore6-addr: unknown identity ${JSON.stringify(identity)}`);
+}
+
+/** Hex pubkey → raw bytes (16 for 32-hex, 32 for 64-hex). */
+export function pubkeyToBytes(pubkeyHex: string): Uint8Array {
+  const hex = normalizePubkeyHex(pubkeyHex);
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+/**
+ * Lowercase hex pubkey. Accepts 32-hex (net-fs) or 64-hex (buzz/Nostr).
+ * Pass `len` to require an exact length.
+ */
+export function normalizePubkeyHex(pubkeyHex: string, len?: 32 | 64): string {
+  const hex = String(pubkeyHex || "")
+    .trim()
+    .toLowerCase();
+  if (len === 32 || len === 64) {
+    if (!new RegExp(`^[0-9a-f]{${len}}$`).test(hex)) {
+      throw new Error(
+        `yore6-addr: pubkey must be ${len} hex chars, got ${JSON.stringify(pubkeyHex)}`,
+      );
+    }
+    return hex;
+  }
+  if (!/^[0-9a-f]{32}$/.test(hex) && !/^[0-9a-f]{64}$/.test(hex)) {
+    throw new Error(
+      `yore6-addr: pubkey must be 32 or 64 hex chars, got ${JSON.stringify(pubkeyHex)}`,
+    );
+  }
+  return hex;
+}
+
+/** Normalize a pubkey for a specific identity family. */
+export function normalizeIdentityPubkey(identity: string, pubkeyHex: string): string {
+  return normalizePubkeyHex(pubkeyHex, pubkeyHexLen(identity));
+}
+
+function identityCode(identity: string): number {
+  const code = IDENTITY_CODES[identity];
+  if (code == null) throw new Error(`yore6-addr: unknown identity ${JSON.stringify(identity)}`);
+  return code;
+}
+
+/** True if `addr` (text or 16 bytes) lies in fdcb:0000:0009::/48. */
+export function isYore6Address(addr: string | Uint8Array): boolean {
+  const bytes = typeof addr === "string" ? tryParseIp6(addr) : addr;
+  if (!bytes || bytes.length !== 16) return false;
+  for (let i = 0; i < 6; i++) {
+    if (bytes[i] !== YORE6_PREFIX_BYTES[i]) return false;
+  }
+  return true;
+}
+
+function tryParseIp6(text: string): Uint8Array | null {
+  try {
+    return parseIpv6Text(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Map (identity, pubkeyHex) → compressed IPv6 string under the yore6 /48.
+ */
+export function toIpv6(identity: string, pubkeyHex: string): string {
+  const code = identityCode(identity);
+  const key = pubkeyToBytes(normalizeIdentityPubkey(identity, pubkeyHex));
+  const out = new Uint8Array(16);
+  out.set(YORE6_PREFIX_BYTES, 0);
+  out[6] = (code >> 8) & 0xff;
+  out[7] = code & 0xff;
+  out.set(key.subarray(0, 8), 8);
+  return formatIp(out);
+}
+
+export interface Yore6Decoded {
+  identity: string;
+  /** First 16 hex chars of the pubkey (embedded IID material). */
+  pubkeyHint: string;
+  /** Raw 16-byte address. */
+  bytes: Uint8Array;
+}
+
+/**
+ * Decode a yore6 address. Returns null outside the prefix or on unknown identity.
+ */
+export function fromIpv6(addr: string | Uint8Array): Yore6Decoded | null {
+  const bytes = typeof addr === "string" ? tryParseIp6(addr) : new Uint8Array(addr);
+  if (!bytes || !isYore6Address(bytes)) return null;
+  const code = (bytes[6] << 8) | bytes[7];
+  const identity = CODE_TO_IDENTITY[code];
+  if (!identity) return null;
+  let hint = "";
+  for (let i = 8; i < 16; i++) hint += bytes[i]!.toString(16).padStart(2, "0");
+  return { identity, pubkeyHint: hint, bytes };
+}
+
+/**
+ * True iff toIpv6(identity, pubkeyHex) equals addr (any textual form).
+ * Use after resolving the full key (e.g. from a DNS label).
+ */
+export function matches(identity: string, pubkeyHex: string, addr: string | Uint8Array): boolean {
+  let expected: string;
+  try {
+    expected = toIpv6(identity, pubkeyHex);
+  } catch {
+    return false;
+  }
+  const got = typeof addr === "string" ? tryParseIp6(addr) : addr;
+  if (!got) return false;
+  try {
+    return formatIp(got) === expected || bytesEqual(got, parseIpv6Text(expected));
+  } catch {
+    return false;
+  }
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * Parse a single DNS label into a full pubkey, or null.
+ * Forms: `{display}-{32hex}` / `{32hex}` (net-fs). 64-hex keys do not fit in
+ * one DNS label (max 63) — use pubkeyFromSplitDnsRest for buzz.
+ */
+export function pubkeyFromDnsLabel(label: string): string | null {
+  const s = String(label || "")
+    .trim()
+    .toLowerCase();
+  const m64 = /(?:^|-)([0-9a-f]{64})$/.exec(s);
+  if (m64) return m64[1]!;
+  const m32 = /(?:^|-)([0-9a-f]{32})$/.exec(s);
+  if (m32) return m32[1]!;
+  if (/^[0-9a-f]{64}$/.test(s) || /^[0-9a-f]{32}$/.test(s)) return s;
+  return null;
+}
+
+/**
+ * Parse split 64-hex DNS rest (no zone): `name-<32>.<32>`, `<32>.<32>`, or
+ * `<32>.<32>.pk`. Returns full 64-hex pubkey or null.
+ */
+export function pubkeyFromSplitDnsRest(rest: string): string | null {
+  let r = String(rest || "")
+    .trim()
+    .toLowerCase();
+  if (r.endsWith(".pk")) r = r.slice(0, -3);
+  const parts = r.split(".");
+  if (parts.length !== 2) return null;
+  const [left, right] = parts;
+  if (!right || !/^[0-9a-f]{32}$/.test(right)) return null;
+  if (/^[0-9a-f]{32}$/.test(left!)) return left + right;
+  const m = /-([0-9a-f]{32})$/.exec(left!);
+  if (m) return m[1]! + right;
+  return null;
+}
+
+/** Split a 64-hex key into two 32-hex DNS labels. */
+export function splitPubkeyDnsLabels(pubkeyHex: string): { a: string; b: string } {
+  const hex = normalizePubkeyHex(pubkeyHex, 64);
+  return { a: hex.slice(0, 32), b: hex.slice(32) };
+}

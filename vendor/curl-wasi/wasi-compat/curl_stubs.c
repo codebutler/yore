@@ -1,5 +1,5 @@
 // curl_stubs.c — the small libc/mbedTLS gaps curl.wasm needs on wasm32-wasi,
-// beyond the socket bridge in cb_net.c. Built into curl.wasm by build.sh.
+// beyond the socket bridge in yore_net.c. Built into curl.wasm by build.sh.
 //
 //  - mbedTLS platform hooks (MBEDTLS_ENTROPY_HARDWARE_ALT +
 //    MBEDTLS_PLATFORM_MS_TIME_ALT — see build.sh's mbedtls config): seed the

@@ -7,9 +7,10 @@
 // can lean against window edges and shape capture regions around the
 // chrome.
 // Windowed-app host: no obstacles — the playfield is the bare interior
-// of the cb-window, just balls bouncing in a rectangle.
+// of the yore-window, just balls bouncing in a rectangle.
 
-import type { ToyHost } from "../../lib/toy-shell-types.ts";
+import type { ToyHost, CreateGameOpts } from "../../lib/toy-shell-types.ts";
+import type { KeySample, PointerSample } from "../../../sdk/platform/dom.ts";
 
 const CELL = 10;
 const BALL_R = 6;
@@ -19,7 +20,7 @@ const TARGET_PCT = 0.75;
 const START_LIVES = 3;
 const LIFE_BONUS_PER_LEVEL = 1;
 const POINTER_GUARD =
-  ".tk-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label";
+  ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
 
 const CELL_OPEN = 0;
 const CELL_WALL = 2;
@@ -47,14 +48,14 @@ interface WallsGameState {
   level: number;
   lives: number;
   score: number;
-  direction: string;
+  direction: "v" | "h";
   wall: WallsWall | null;
   balls: WallsBall[];
   coverage: number;
   levelClearT: number;
 }
 
-export function createGame(host: ToyHost, opts: { onState?: ((s: unknown) => void) | null } = {}) {
+export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   const onState = opts.onState || null;
   // game/permanent/obstacles are set for real by resizeGrid()+resetGame()
   // before any other function runs (see the bottom of this function) — the
@@ -412,7 +413,7 @@ export function createGame(host: ToyHost, opts: { onState?: ((s: unknown) => voi
   }
 
   function render() {
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
@@ -491,7 +492,7 @@ export function createGame(host: ToyHost, opts: { onState?: ((s: unknown) => voi
       ctx.stroke();
     }
 
-    // HUD panel: wallpaper mode only. Windowed mode uses cb-statusbar
+    // HUD panel: wallpaper mode only. Windowed mode uses yore-statusbar
     // populated via publishState() — the coverage % is pushed when it
     // actually changes (see update()), not every frame.
     if (!host.isWindowed) {
@@ -548,16 +549,16 @@ export function createGame(host: ToyHost, opts: { onState?: ((s: unknown) => voi
   }
 
   function pointerToLocal(e: { clientX: number; clientY: number }) {
-    const r = host.canvas.getBoundingClientRect();
+    const r = host.surface.clientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  host.registerKeyHandler("walls", (e: { key: string; code: string }) => {
-    if (e.key === "Escape") {
+  host.registerKeyHandler("walls", (k: KeySample) => {
+    if (k.key === "Escape") {
       host.requestQuit?.();
       return true;
     }
-    if (e.key === " " || e.code === "Space") {
+    if (k.key === " " || k.code === "Space") {
       if (game) {
         game.direction = game.direction === "v" ? "h" : "v";
         publishState();
@@ -566,32 +567,32 @@ export function createGame(host: ToyHost, opts: { onState?: ((s: unknown) => voi
     }
     return false;
   });
-  host.addPointerListener("mousemove", (evt: Event) => {
-    const e = evt as MouseEvent;
-    const p = pointerToLocal(e);
-    mouseX = p.x;
-    mouseY = p.y;
-  });
-  host.addPointerListener("mousedown", (evt: Event) => {
-    const e = evt as MouseEvent;
-    if (!game) return;
-    const target = e.target as Element | null;
-    if (target && target.closest && target.closest(POINTER_GUARD)) {
-      if (target !== host.canvas) return;
-    }
-    if (e.button !== 0) return;
-    if (game.phase === "play") {
-      if (game.wall) return;
+  host.addPointer({
+    onMove(e: PointerSample) {
       const p = pointerToLocal(e);
-      startWall(p.x, p.y);
-    } else if (game.phase === "gameover") {
-      resetGame();
-      publishState();
-    } else if (game.phase === "levelclear") {
-      game.lives += LIFE_BONUS_PER_LEVEL;
-      startLevel(game.level + 1);
-      publishState();
-    }
+      mouseX = p.x;
+      mouseY = p.y;
+    },
+    onDown(e: PointerSample) {
+      if (!game) return;
+      // Wallpaper mode: canvas is pointer-events:none, so pointers land on real
+      // desktop chrome — skip those so a window/button click doesn't drop a
+      // wall. Windowed mode scopes the stream to the canvas already.
+      if (!host.isWindowed && e.hits(POINTER_GUARD)) return;
+      if (e.button !== 0) return;
+      if (game.phase === "play") {
+        if (game.wall) return;
+        const p = pointerToLocal(e);
+        startWall(p.x, p.y);
+      } else if (game.phase === "gameover") {
+        resetGame();
+        publishState();
+      } else if (game.phase === "levelclear") {
+        game.lives += LIFE_BONUS_PER_LEVEL;
+        startLevel(game.level + 1);
+        publishState();
+      }
+    },
   });
   host.onResize(() => {
     if (!destroyed) {

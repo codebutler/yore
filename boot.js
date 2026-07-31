@@ -43,7 +43,7 @@
   const base = script && script.src ? script.src : document.baseURI;
   const swUrl = new URL("sw.js", base).href;
   const mainUrl = new URL("./js/main.ts", base).href;
-  const RELOAD_FLAG = "cb.boot.swReloaded";
+  const RELOAD_FLAG = "yore.boot.swReloaded";
 
   const fatal = (title, detail) => {
     document.body.innerHTML = "";

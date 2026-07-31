@@ -17,9 +17,10 @@
 // on mobile/touch — see shouldShow().
 
 import { isMobile } from "./mobile.ts";
+import { El } from "../sdk/platform/dom.ts";
 
-// Micro-sheet for the shared `.cb-tooltip` floater — relocated here from
-// css/cb-taskbar.css (shell-migration epic #420, taskbar phase T2). The
+// Micro-sheet for the shared `.yore-tooltip` floater — relocated here from
+// css/yore-taskbar.css (shell-migration epic #420, taskbar phase T2). The
 // tooltip is a desktop-wide floater OWNED by this module, not the taskbar;
 // it only used to ride the taskbar's global sheet because that was the only
 // adopted-globally sheet handy. Adopted once, idempotently, alongside the
@@ -30,7 +31,7 @@ const TOOLTIP_CSS = `
    appended to <body>; JS positions it above (or below, if clipped) the
    hovered target. Replaces native title-attr tooltips where opted in
    so we control timing + styling. */
-.cb-tooltip {
+.yore-tooltip {
     position: fixed;
     z-index: 1100; /* above taskbar (1000), below modals/saver */
     padding: 3px 8px;
@@ -52,7 +53,7 @@ const TOOLTIP_CSS = `
         opacity 90ms ease-out,
         transform 90ms ease-out;
 }
-.cb-tooltip.open {
+.yore-tooltip.open {
     opacity: 1;
     transform: translateY(0);
 }
@@ -60,7 +61,7 @@ const TOOLTIP_CSS = `
    AND off-screen so the unpositioned first frame doesn't flash in the
    corner. opacity-suppress preserves the .open class's fade-in once
    measuring is done and the class is removed. */
-.cb-tooltip.measuring {
+.yore-tooltip.measuring {
     left: -10000px !important;
     top: -10000px !important;
     opacity: 0 !important;
@@ -91,7 +92,7 @@ function shouldShow() {
 function ensureEl() {
   if (tooltipEl) return tooltipEl;
   tooltipEl = document.createElement("div");
-  tooltipEl.className = "cb-tooltip";
+  tooltipEl.className = "yore-tooltip";
   document.body.appendChild(tooltipEl);
   return tooltipEl;
 }
@@ -158,7 +159,12 @@ export function refreshIfShowing(target: TooltipTarget) {
 // Idempotent: calling again with new text just updates it. Listeners are
 // attached once per element. The shared popup <div> and placement logic are
 // reused, so styling matches the legacy path exactly.
-export function tooltip(el: TooltipTarget, text: string | null) {
+// Accepts a platform `El` handle too, so a DOM-free caller (a toy game's raw
+// toolbar button built with `createEl`) can attach a tooltip without unwrapping
+// the element itself — the `.raw` reach lives here, at the DOM boundary.
+export function tooltip(elOrHandle: TooltipTarget | El | null | undefined, text: string | null) {
+  const el: TooltipTarget | null | undefined =
+    elOrHandle instanceof El ? (elOrHandle.raw as TooltipTarget) : elOrHandle;
   if (!el) return () => {};
   el.__cbTooltip = text == null ? null : String(text);
   if (currentTarget === el) refreshIfShowing(el);

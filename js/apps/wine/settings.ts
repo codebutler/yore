@@ -15,7 +15,7 @@
 
 export type WineDecorations = "managed" | "native";
 
-const KEY = "cb.wine.decorations";
+const KEY = "yore.wine.decorations";
 const DEFAULT: WineDecorations = "native";
 
 export function wineDecorations(): WineDecorations {
@@ -38,7 +38,7 @@ export function setWineDecorations(mode: WineDecorations): void {
 }
 
 // ── Cursor-pipeline debug logging ───────────────────────────────────────────
-// localStorage["cb.wine.cursorDebug"] = "1" → both drivers narrate the whole
+// localStorage["yore.wine.cursorDebug"] = "1" → both drivers narrate the whole
 // cursor path to the console ([wine-cursor] lines): per-move hit-test codes,
 // guest post-queue depth, every set_cursor from the guest, transition resets,
 // and post drops. For diagnosing "the cursor didn't change" reports.
@@ -46,18 +46,18 @@ export function setWineDecorations(mode: WineDecorations): void {
 export function wineCursorDebug(): boolean {
   const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
   try {
-    return ls?.getItem("cb.wine.cursorDebug") === "1";
+    return ls?.getItem("yore.wine.cursorDebug") === "1";
   } catch {
     return false;
   }
 }
 
-// localStorage["cb.wine.focusDebug"] = "1" → narrate host-focus edges
+// localStorage["yore.wine.focusDebug"] = "1" → narrate host-focus edges
 // ([wine-focus] lines) when the Wine group loses/gains pc activation.
 export function wineFocusDebug(): boolean {
   const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
   try {
-    return ls?.getItem("cb.wine.focusDebug") === "1";
+    return ls?.getItem("yore.wine.focusDebug") === "1";
   } catch {
     return false;
   }
@@ -70,7 +70,7 @@ export function wineFocusDebug(): boolean {
 
 export type WineEngine = "assembly" | "boxed";
 
-const ENGINE_KEY = "cb.wine.engine";
+const ENGINE_KEY = "yore.wine.engine";
 
 /** Catalog toolbar / prefs options (value → localStorage). */
 export const WINE_ENGINE_OPTIONS: ReadonlyArray<{ value: WineEngine; label: string }> = [
@@ -107,6 +107,6 @@ export function setWineEngine(engine: WineEngine): void {
 /** One-line hint for the catalog status bar. */
 export function wineEngineStatus(engine: WineEngine = wineEngine()): string {
   return engine === "boxed"
-    ? "Engine: BoxedWine — any catalog/Open… PE (framed until winepc.drv)"
+    ? "Engine: BoxedWine — any PE; framed until winepc.drv FS zip; TCP/UDP + SyncVfs host ready"
     : "Engine: Assembly — wine-assembly (default)";
 }

@@ -19,7 +19,7 @@ export { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES };
 // System-wide default voice, shared by apps that don't keep their own
 // per-app engine preference (Butler does; Text uses this). localStorage —
 // same persistence class as other lightweight UI prefs.
-const PREF_KEY = "cb.tts.engine";
+const PREF_KEY = "yore.tts.engine";
 
 export function preferredEngine() {
   try {
@@ -38,7 +38,7 @@ export function setPreferredEngine(id: string) {
 // System-wide speaking rate (0.5–2, 1 = the engine's natural pace).
 // Applied as the buffer source's playbackRate — pitch shifts with it,
 // which suits the retro synths. Same persistence story as the engine.
-const RATE_KEY = "cb.tts.rate";
+const RATE_KEY = "yore.tts.rate";
 export const RATE_MIN = 0.5;
 export const RATE_MAX = 2;
 

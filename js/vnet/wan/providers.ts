@@ -22,23 +22,38 @@ export interface ResolvedProvider {
   auth?: { username: string; password: string };
 }
 
+/** The user-entered endpoint behind the `custom` provider (WanPrefs.custom). */
+export interface CustomEndpoint {
+  /** Raw as typed — validated/normalized by validateWispUrl at resolve time. */
+  url: string;
+  wispVersion: 1 | 2;
+}
+
+/** Everything resolve() needs beyond credentials. Only `custom` uses it today. */
+export interface ResolveContext {
+  custom?: CustomEndpoint;
+}
+
 export interface WanProvider {
   id: string;
   label: string;
-  /** UDP-capable relay? Off ⇒ QUIC/UDP guest apps won't work (TCP-only). */
-  udp: boolean;
+  /** UDP-capable relay? Off ⇒ QUIC/UDP guest apps won't work (TCP-only).
+   *  "unknown" for a relay we don't operate and can't characterise (custom). */
+  udp: boolean | "unknown";
   /** Needs a credential/token before resolve() can succeed. */
   requiresAuth: boolean;
   /** Label for the credential the panel prompts for (auth providers only). */
   credentialLabel?: string;
   /** A short human note for the panel (capability caveats, where to get a token). */
   note?: string;
+  /** The panel must collect a relay URL + protocol version for this provider. */
+  needsEndpoint?: boolean;
   /**
    * Produce a concrete endpoint. May perform a network exchange (auth providers);
    * `creds` are the user-entered credentials for those. Demos ignore them.
    * Rejects (with a human-readable message) on a failed login / bad token.
    */
-  resolve(creds?: ProviderCredentials): Promise<ResolvedProvider>;
+  resolve(creds?: ProviderCredentials, ctx?: ResolveContext): Promise<ResolvedProvider>;
 }
 
 // The two public demo relays proven end-to-end in Phase 1. Anonymous, Wisp v1.
@@ -115,8 +130,69 @@ const PUTER: WanProvider = {
   resolve: async (creds) => resolvePuter(creds?.password ?? ""),
 };
 
+export const CUSTOM_PROVIDER_ID = "custom";
+
+/**
+ * Validate + normalize a user-entered Wisp endpoint. Pure (no network), so the
+ * panel can vet the field before the uplink is cycled and bun tests can cover
+ * the shapes people actually paste.
+ *
+ * Accepts ws:// and wss://, and upgrades an http(s):// paste to the matching
+ * WebSocket scheme (a self-hoster reads their gateway's URL out of a browser
+ * far more often than out of a WebSocket client). `new URL` supplies the
+ * trailing slash a bare host would otherwise be missing.
+ */
+export function validateWispUrl(
+  raw: string,
+): { ok: true; url: string } | { ok: false; error: string } {
+  const text = (raw || "").trim();
+  if (!text)
+    return { ok: false, error: "Enter the WebSocket URL of your Wisp relay (ws:// or wss://)." };
+  let parsed: URL;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return { ok: false, error: `"${text}" isn't a valid URL — try wss://relay.example.com/.` };
+  }
+  if (parsed.protocol === "http:") parsed.protocol = "ws:";
+  else if (parsed.protocol === "https:") parsed.protocol = "wss:";
+  if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
+    return {
+      ok: false,
+      error: `A Wisp relay URL must start with ws:// or wss:// (got "${parsed.protocol}//").`,
+    };
+  }
+  return { ok: true, url: parsed.href };
+}
+
+/**
+ * Your own Wisp gateway. The registry used to offer only the two public demo
+ * relays plus Puter, so anyone self-hosting — the natural thing to do if you
+ * care about privacy, reliability, or not depending on a stranger's demo box —
+ * had nowhere to put their URL (pc#799; the legacy `{ enabled, url }` prefs
+ * migration in ./config.ts is the fossil of when you could).
+ *
+ * The endpoint lives in prefs, not here, because it's user data: it arrives via
+ * ResolveContext.custom, which js/vnet/index.ts reads from WanPrefs.
+ */
+const CUSTOM: WanProvider = {
+  id: CUSTOM_PROVIDER_ID,
+  label: "Custom relay",
+  // We don't operate it and can't probe it, so neither "UDP works" nor "TCP
+  // only" would be honest — udpCapability() renders this as an explicit unknown.
+  udp: "unknown",
+  requiresAuth: false,
+  needsEndpoint: true,
+  note: "Any Wisp gateway you can reach — e.g. your own wisp-server. Pick v2 only if your relay negotiates the INFO/PROTOEXT handshake.",
+  resolve: async (_creds, ctx) => {
+    const checked = validateWispUrl(ctx?.custom?.url ?? "");
+    if (!checked.ok) throw new Error(checked.error);
+    return { url: checked.url, wispVersion: ctx?.custom?.wispVersion === 2 ? 2 : 1 };
+  },
+};
+
 /** All selectable providers, in display order. */
-export const WAN_PROVIDERS: WanProvider[] = [DEMO_MERCURY, DEMO_ANURA, PUTER];
+export const WAN_PROVIDERS: WanProvider[] = [DEMO_MERCURY, DEMO_ANURA, PUTER, CUSTOM];
 
 export const DEFAULT_PROVIDER_ID = DEMO_MERCURY.id;
 
@@ -129,13 +205,21 @@ export function getProvider(id: string): WanProvider | undefined {
  *  guest gets no "unsupported" signal), so this is the only place the user learns
  *  QUIC/UDP apps won't work before hitting that silent failure. */
 export function udpCapability(provider: WanProvider): { ok: boolean; text: string } {
+  if (provider.udp === "unknown") {
+    return { ok: true, text: "UDP support depends on your relay (TCP always works)" };
+  }
   return provider.udp
     ? { ok: true, text: "UDP & TCP supported" }
     : { ok: false, text: "TCP only — UDP/QUIC apps (QUIC/HTTP3, some games) won't connect" };
 }
 
-/** Map a legacy stored endpoint URL back to a provider id (prefs migration). */
+/** Map a legacy stored endpoint URL back to a provider id (prefs migration).
+ *  A URL we don't recognise is now a CUSTOM relay rather than being silently
+ *  rewritten to the default demo — that rewrite is what discarded self-hosted
+ *  endpoints when the registry landed (pc#799). */
 export function providerIdForUrl(url: string): string {
   if (url === "wss://anura.pro/") return DEMO_ANURA.id;
-  return DEFAULT_PROVIDER_ID;
+  if (url === "wss://wisp.mercurywork.shop/" || !validateWispUrl(url).ok)
+    return DEFAULT_PROVIDER_ID;
+  return CUSTOM_PROVIDER_ID;
 }

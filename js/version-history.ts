@@ -11,10 +11,10 @@
 // picker-family PR-A6) — css/version-history.css is retired; every rule
 // that survives lives as a fluent style call below. The dead-CSS
 // archaeology finding worth recording: the classic sheet's
-// `.cb-vh-row + .cb-vh-row { border-top: ... }` adjacent-sibling rule
-// NEVER matched — a `.cb-vh-panel` element is unconditionally inserted
+// `.yore-vh-row + .yore-vh-row { border-top: ... }` adjacent-sibling rule
+// NEVER matched — a `.yore-vh-panel` element is unconditionally inserted
 // between every pair of rows (present even while `hidden`), so no two
-// `.cb-vh-row` elements were ever direct siblings. Verified via
+// `.yore-vh-row` elements were ever direct siblings. Verified via
 // getComputedStyle on the pre-port rev (both `border-top: 0px none`).
 // So the port carries no row-separator styling — that's parity, not a
 // regression.
@@ -56,7 +56,7 @@ function isImageBody(snapshot: { type?: string; body?: string } | null | undefin
   return typeof snapshot?.body === "string" && snapshot.body.startsWith("data:image/");
 }
 
-// A dim 13px note line — reproduces `.cb-vh-note` (fg(.6), 2px 0 4px pad).
+// A dim 13px note line — reproduces `.yore-vh-note` (fg(.6), 2px 0 4px pad).
 function note(tk: Toolkit, text: string) {
   return new tk.Label().size(13).color(tk.fg(0.6)).padT(2).padB(4).text(text);
 }
@@ -122,7 +122,7 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
       .bg(tk.bgInput());
     // `<img>` is inline by default — its containing line box stays at least
     // font-line-height tall even with vertical-align, so a 1px-tall preview
-    // still reserved ~20px of panel height. The classic `.cb-vh-image` rule
+    // still reserved ~20px of panel height. The classic `.yore-vh-image` rule
     // set `display: block` to collapse the panel to the image's own height.
     img.style("display", "block");
     img.attr("alt", "Version preview");

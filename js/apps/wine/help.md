@@ -37,7 +37,7 @@ the session).
 
 By default each program wears its **own Win98 titlebar and frame** floating
 directly on the desktop — the authentic look. You can switch to pc-style
-frames (each program in a pc window) via the `cb.wine.decorations` preference
+frames (each program in a pc window) via the `yore.wine.decorations` preference
 (`native` ↔ `managed`).
 
 ## Good first picks
@@ -49,15 +49,17 @@ Screensavers launch straight into their preview.
 ## Engines
 
 The catalog toolbar **Engine** menu chooses the backend (persisted as
-`cb.wine.engine`). Both engines can run catalog programs and Open…:
+`yore.wine.engine`). Both engines can run catalog programs and Open…:
 
 - **Assembly** (default) — wine-assembly, light Win32 interpreter, rootless
   windows.
 - **BoxedWine** — real 32-bit Wine under a usermode x86 shim. The exe folder is
   packed into a zip and mounted as `C:\files`. SkiFree / PuTTY use vendored
   zips (★ in the Engine column) and skip download. Display is still the framed
-  SDL desktop until `winepc.drv` lands; TCP uses the desktop vnet stack; PCM
-  audio goes through the system master gain.
+  SDL desktop until `winepc.drv` is built into the Wine FS zip; TCP/UDP use the
+  desktop vnet stack; PCM audio goes through the system master gain. Overlay
+  dirs live under `/Home/Library/Wine/Boxed/<instance>/` (SyncVfs host ready;
+  guest drive map waits on the FS bridge).
 
 See `docs/boxedwine-integration-report.md` for the full plan (`winepc.drv`,
 `/dev/pcwm`, mounts, hardening).
@@ -67,9 +69,12 @@ See `docs/boxedwine-integration-report.md` for the full plan (`winepc.drv`,
 - The guest desktop is 640×480 (assembly / managed mode).
 - Programs run in a sandboxed C: drive — files they save stay in that session
   unless the exe folder is writable (then saves write through — assembly).
-  BoxedWine mounts are a snapshot for now.
+  BoxedWine app zips are a snapshot; overlay + Z: SyncVfs SABs are prepared on
+  the host for the next FS bridge.
 - wine-assembly is an interpreter, not a full Windows: most era-typical
   programs work, some of the ambitious ones (big game demos, installers) are
   experiments.
-- BoxedWine rootless windows need the guest driver binary (not in the shipped
-  Wine6 zip yet).
+- BoxedWine rootless windows need the guest `winepc.drv` PE (sources under
+  `vendor/boxedwine/winepc/`; not in the shipped Wine6 zip yet).
+- Only one BoxedWine session by default (memory cap); override with
+  `localStorage["yore.wine.boxedAllowMulti"]="1"`.

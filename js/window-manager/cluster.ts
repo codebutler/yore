@@ -1,9 +1,9 @@
 // cluster.js — cross-window dock/cluster layout system (Amp's docked
 // subordinate windows: Viz/Playlist/Sequencer hanging off the lead player).
 //
-// Moved out of js/components/cb-window.js when the shell-migration epic
-// (#420) deleted the `<cb-window>` custom element — every window is now a
-// WindowSurface `.tk-window` div (sdk/gui/window-surface.ts), and this
+// Moved out of js/components/yore-window.js when the shell-migration epic
+// (#420) deleted the `<yore-window>` custom element — every window is now a
+// WindowSurface `.yore-window` div (sdk/gui/window-surface.ts), and this
 // module's functions operate purely on generic DOM (WINDOW_SEL query +
 // dataset attributes + inline styles), so they work unmodified against
 // either kind of window element. reflowCluster (window-actions.js, amp's
@@ -14,10 +14,10 @@
 // The drag-time subtree-shifting and re-dock-on-drop helpers
 // (collectDockSubtree, isDescendantOf, findDockTarget, saveClusterDocks,
 // plus the exported ensureDefaultDocks) were ADDED here later, ported
-// verbatim from the classic cb-window.js `_wireDrag` (git rev 74837b40) to
+// verbatim from the classic yore-window.js `_wireDrag` (git rev 74837b40) to
 // close a regression: WindowSurface's own drag wiring (wireDrag() in
 // window-surface.ts) was deliberately non-cluster-aware when it replaced
-// cb-window's gesture handling, so dragging a cluster lead left its docked
+// yore-window's gesture handling, so dragging a cluster lead left its docked
 // subordinates behind until the next reflowCluster. window-surface.ts now
 // lazy-imports exactly these five exports (mirroring how it already
 // lazy-imports bringToFront from window-manager/index.js) to carry the dock
@@ -46,7 +46,7 @@ function queryMembers(sel: string): WindowEl[] {
 // app mount the cluster owner calls restoreClusterDocks(group) to
 // apply it before layout runs. Entries whose dock-to references a
 // missing title are skipped so renames don't orphan windows.
-const DOCKS_KEY = (group: string) => `cb-docks:${group}`;
+const DOCKS_KEY = (group: string) => `yore-docks:${group}`;
 type DockSnapshot = Record<string, { dockTo: string; dockSide: string; dockAlign?: string }>;
 function restoreClusterDocks(groupName: string | null | undefined) {
   if (!groupName) return;
@@ -69,7 +69,7 @@ function restoreClusterDocks(groupName: string | null | undefined) {
 // the dock-topology persistence above. Restore overrides the mount-time
 // `userClosed` default so a panel the user opened last session comes
 // back open on next launch.
-const OPEN_KEY = (group: string) => `cb-open:${group}`;
+const OPEN_KEY = (group: string) => `yore-open:${group}`;
 function saveClusterOpenState(groupName: string | null | undefined) {
   if (!groupName) return;
   const members = queryMembers(`${WINDOW_SEL}[group="${groupName}"]`);
@@ -136,7 +136,7 @@ function dockTitle(m: Element) {
 // and we shouldn't auto-tether them on the next layout pass.
 //
 // Exported so window-surface.ts's drag-start wiring can call it before
-// collecting the drag subtree — mirrors cb-window.js's classic
+// collecting the drag subtree — mirrors yore-window.js's classic
 // `_wireDrag`, which called this so dragging the lead of a freshly-mounted
 // (not-yet-laid-out) cluster still carries its legacy bottom-chain.
 export function ensureDefaultDocks(groupName: string) {
@@ -158,7 +158,7 @@ export function ensureDefaultDocks(groupName: string) {
 
 // Cycle guard for re-attach: a window can't re-dock onto one of its own
 // descendants without creating an infinite layout loop. Ported verbatim
-// from cb-window.js@74837b40's `isDescendantOf`.
+// from yore-window.js@74837b40's `isDescendantOf`.
 export function isDescendantOf(candidate: HTMLElement, ancestor: HTMLElement) {
   const group = ancestor.getAttribute("group");
   if (!group) return false;
@@ -182,7 +182,7 @@ export function isDescendantOf(candidate: HTMLElement, ancestor: HTMLElement) {
 // are skipped even when their stale dock-to still names a node in the
 // walk: they no longer move with their former parent. The seed node is
 // always included, so dragging a detached window still moves that
-// window. Ported verbatim from cb-window.js@74837b40's
+// window. Ported verbatim from yore-window.js@74837b40's
 // `collectDockSubtree`.
 export function collectDockSubtree(node: WindowEl) {
   const group = node.getAttribute("group");
@@ -206,7 +206,7 @@ export function collectDockSubtree(node: WindowEl) {
 // of `target` the dropped window is on (so 'right' means dropped sits
 // to the right of target). Minimum perpendicular overlap prevents
 // barely-touching corners from registering as a dock. Ported verbatim
-// from cb-window.js@74837b40's `findDockTarget`.
+// from yore-window.js@74837b40's `findDockTarget`.
 export function findDockTarget(dragged: HTMLElement) {
   const groupName = dragged.getAttribute("group");
   if (!groupName) return null;
@@ -248,7 +248,7 @@ export function findDockTarget(dragged: HTMLElement) {
 // snapshot every subordinate's {dockTo, dockSide} keyed by title; on
 // app mount the cluster owner calls restoreClusterDocks(group) to apply
 // it before layout runs (restoreClusterDocks above reads the same
-// DOCKS_KEY). Ported verbatim from cb-window.js@74837b40's
+// DOCKS_KEY). Ported verbatim from yore-window.js@74837b40's
 // `saveClusterDocks`.
 export function saveClusterDocks(groupName: string) {
   if (!groupName) return;

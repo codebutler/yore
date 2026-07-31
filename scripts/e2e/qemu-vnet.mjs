@@ -68,12 +68,12 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 });
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E QemuNet").first().click();
 await manager.getByText("Start", { exact: true }).click();
-await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 60_000 });
+await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 60_000 });
 await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
+  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
     w.$root?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
@@ -160,12 +160,12 @@ await guestRun("udhcpc -i eth0 -n -q", 8000);
 await guestRun("ip addr show eth0", 2500);
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-dhcp.png` });
 
-// /mnt/pc auto-mount (#428 Phase 4): rcS mounts pc's 9P export at /mnt/pc once
+// /mnt/yore auto-mount (#428 Phase 4): rcS mounts pc's 9P export at /mnt/yore once
 // DHCP is up — no manual mount here. Poll for the mount to appear, then write
 // a file through it and confirm the host VFS sees it (proves 9p-over-TCP end
 // to end AND the zero-config auto-mount).
-await guestRun("mount | grep /mnt/pc || echo NOT-YET", 2000);
-await guestRun(`echo ${FILE_TOKEN} > /mnt/pc/Home/from-qemu-net.txt && echo WROTE || echo NO-MOUNT`, 4000);
+await guestRun("mount | grep /mnt/yore || echo NOT-YET", 2000);
+await guestRun(`echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt && echo WROTE || echo NO-MOUNT`, 4000);
 
 let text = null;
 const deadline = Date.now() + 40_000;
@@ -179,14 +179,14 @@ while (Date.now() < deadline) {
   });
   if (text) break;
   // Auto-mount may still be settling — retry the write, then re-poll.
-  await guestRun(`echo ${FILE_TOKEN} > /mnt/pc/Home/from-qemu-net.txt 2>/dev/null`, 1500);
+  await guestRun(`echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt 2>/dev/null`, 1500);
   await page.waitForTimeout(2000);
 }
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-9p.png` });
 if (text !== FILE_TOKEN) {
-  fail(`/mnt/pc auto-mount write not visible on host (got: ${JSON.stringify(text)})`);
+  fail(`/mnt/yore auto-mount write not visible on host (got: ${JSON.stringify(text)})`);
 }
-console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS via the /mnt/pc auto-mount`);
+console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS via the /mnt/yore auto-mount`);
 
 // ── 4. clean Power Off via qemu-guest-agent (#436) ──────────────────────────
 // Click the VM window's Power Off button. The host probes qemu-ga on the
@@ -198,7 +198,7 @@ console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS via the /mnt/
 // text rather than a tag.
 const statusText = () => page.evaluate(() => window.__vmWin?.$root?.textContent ?? "");
 // Scope to the VM window — the manager window has its own power button.
-await page.locator('.tk-window[app="machines"]:not([name="Machines"]) button:has(.px-power)').click();
+await page.locator('.yore-window[app="machines"]:not([name="Machines"]) button:has(.px-power)').click();
 let sawShutdown = false;
 for (const end = Date.now() + 15_000; Date.now() < end; ) {
   const s = await statusText();

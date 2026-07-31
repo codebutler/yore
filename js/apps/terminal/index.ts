@@ -1,5 +1,5 @@
 // index.ts — the Terminal app lifecycle + orchestration. DOM-free (the no-DOM
-// gate): every cb-window handle it touches is an opaque value. Each Start/dock
+// gate): every yore-window handle it touches is an opaque value. Each Start/dock
 // launch opens a FRESH window (its own tab set) — like Filer's new-folder-per-
 // launch — via gui-app.ts's mountToolkitWindow ad-hoc mount seam; there is no
 // singleton. This file owns: the store+view+driver wiring per window, the "+"

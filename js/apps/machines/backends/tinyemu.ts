@@ -153,8 +153,9 @@ export const tinyemuBackend: Backend = {
   catalog(): Profile[] {
     return TINYEMU_PROFILES;
   },
-  async boot(container, profile, _savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: unknown, profile, _savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as TinyEmuConfig;
+    const host = container as HTMLElement;
 
     // Native virtio-9p pc-VFS bridge (#658): raw 9P T-messages from the
     // engine's proxy device round-trip to pc's SHARED 9P server — the same
@@ -174,7 +175,7 @@ export const tinyemuBackend: Backend = {
     }
 
     // Mount surface: fill the screen host with a dark terminal panel.
-    ensureXtermCss(container);
+    ensureXtermCss(host);
     const mount = document.createElement("div");
     Object.assign(mount.style, {
       position: "absolute",
@@ -183,7 +184,7 @@ export const tinyemuBackend: Backend = {
       padding: "4px",
       boxSizing: "border-box",
     });
-    container.appendChild(mount);
+    host.appendChild(mount);
 
     const term = new Terminal({
       fontFamily: "'VT323', monospace",
@@ -249,10 +250,10 @@ export const tinyemuBackend: Backend = {
           activity.pulse(m.kind, m.id);
           break;
         case "9p-request":
-          // A raw 9P T-message from the guest's pcvfs mount (#658) — feed it
+          // A raw 9P T-message from the guest's yorevfs mount (#658) — feed it
           // to the shared server; the bridge posts the R-message back. Pulse
-          // the pcvfs LED (independent of rootfs via device id).
-          activity.pulse("hdd", "pcvfs");
+          // the yorevfs LED (independent of rootfs via device id).
+          activity.pulse("hdd", "yorevfs");
           ninepBridge?.handleRequest(m.id, m.bytes);
           break;
         case "save-disk-result": {
@@ -330,11 +331,11 @@ export const tinyemuBackend: Backend = {
     let destroyed = false;
     return {
       // The rootfs is a virtio-block device (/dev/vda); a virtio NIC when the
-      // profile enables networking; the pcvfs virtio-9p share when enabled.
+      // profile enables networking; the yorevfs virtio-9p share when enabled.
       devices: [
         { kind: "hdd" as const, id: "root", label: "rootfs (virtio-block)" },
         ...(config.pcVfs9p
-          ? [{ kind: "hdd" as const, id: "pcvfs", label: "pc files (virtio-9p)" }]
+          ? [{ kind: "hdd" as const, id: "yorevfs", label: "Yore files (virtio-9p)" }]
           : []),
         ...(config.net ? [{ kind: "network" as const }] : []),
       ],

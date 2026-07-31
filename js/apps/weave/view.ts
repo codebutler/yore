@@ -90,7 +90,7 @@ import {
 } from "./store.ts";
 
 const PREVIEW_DEBOUNCE_MS = 250;
-const TREE_SHOWN_KEY = "cb.weave.treeShown";
+const TREE_SHOWN_KEY = "yore.weave.treeShown";
 
 export interface WeaveView {
   onShown(): Promise<void>;
@@ -114,7 +114,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // (a selected folder, else the open page's folder, else the site root).
   const expanded = new Set<string>();
   let selectedFolder: string | null = null;
-  let treeSel: string | null = null; // mirrors cb-tree's selection for keyboard ops
+  let treeSel: string | null = null; // mirrors yore-tree's selection for keyboard ops
 
   const previewingSig = signal(false);
   const treeShown = signal(storage.get(TREE_SHOWN_KEY) !== "0");
@@ -142,7 +142,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     });
 
   // The SplitView's ratio mode gives pane A (this wrap) the sheet-backed
-  // resting `flex: 1 1 0` itself (its `tk-split-ratio-a` class) — no local
+  // resting `flex: 1 1 0` itself (its `yore-split-ratio-a` class) — no local
   // micro-sheet needed here anymore.
   const areaWrap = new Box().flexRow().items("stretch").minW(0).child(editor);
 
@@ -454,7 +454,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   // ── Toolbar ─────────────────────────────────────────────────────────
   const publishingSig = signal(false);
-  // Standard toolbar button (ToolButton = the shared .cb-toolbar-btn face).
+  // Standard toolbar button (ToolButton = the shared .yore-toolbar-btn face).
   const publishBtn = new ToolButton()
     .tooltip("Publish to the live site")
     .bindAttr(
@@ -492,7 +492,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     }),
   );
   const status = new StatusBar()
-    .cls("cb-selectable")
+    .cls("yore-selectable")
     .tabularNums()
     .flexNone()
     .child(treeToggle)
@@ -502,7 +502,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // ── Assembly ────────────────────────────────────────────────────────
   const edit = new SplitView(areaWrap, previewPane, {
     mode: "ratio",
-    persistKey: "cb.weave.previewSplit",
+    persistKey: "yore.weave.previewSplit",
     min: 0.2,
     max: 0.8,
   })
@@ -848,7 +848,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     }
   }
 
-  // Open the current page in Surf at its real surf:// address.
+  // Open the current page in Surf at its real yore:// address.
   async function viewInSurf(path = currentPath): Promise<void> {
     if (!path) return;
     await doSave();
@@ -859,7 +859,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       /* no identity → no-op */
     }
     if (!pubkey) return;
-    openApp("surf", { url: "surf://" + pubkey + surfPathFor(path) });
+    openApp("surf", { url: "yore://" + pubkey + surfPathFor(path) });
   }
 
   function updateStatus(): void {

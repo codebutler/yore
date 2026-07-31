@@ -34,7 +34,7 @@ The report is sorted by severity: **size** (window dims changed) → **diff**
 
 Add a scene by appending to `SCENES` in `shoot-windows.mjs`: `{ name, open }`
 where `open` runs in the page (import the module + call its opener), plus
-either `win:true` (screenshot the newest `cb-window`) or `shoot:'<selector>'`
+either `win:true` (screenshot the newest `yore-window`) or `shoot:'<selector>'`
 (for a `document.body` floater).
 
 ## How it boots cleanly
@@ -43,7 +43,7 @@ either `win:true` (screenshot the newest `cb-window`) or `shoot:'<selector>'`
   `js/boot-session.js`); falls back to seeding `identity.setScreenName()` +
   reload on revs predating that param.
 - **Freezes** animations/transitions, including inside each window's shadow
-  root, for stable shots — never by stripping `.fade-in` (a cb-window rests at
+  root, for stable shots — never by stripping `.fade-in` (a yore-window rests at
   `opacity: 0`; without the class pair it never paints).
 - **Asserts the target paints** (computed opacity 1, real box) before every
   shot, and **flags near-uniform captures** as `suspect` in the manifest — an

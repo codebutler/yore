@@ -12,14 +12,14 @@ import {
   updateEnvelope,
 } from "./store.ts";
 
-const APP_ID = "cb-mail";
-const ROOM_ID = "cb-mail-lobby";
+const APP_ID = "yore-mail";
+const ROOM_ID = "yore-mail-lobby";
 const ACK_TIMEOUT_MS = 10_000;
 
-export const TOPIC_RECEIVED = "cb.mail.received";
-export const TOPIC_SENT = "cb.mail.sent";
-export const TOPIC_ROSTER = "cb.mail.roster.changed";
-export const TOPIC_OUTBOX = "cb.mail.outbox.changed";
+export const TOPIC_RECEIVED = "yore.mail.received";
+export const TOPIC_SENT = "yore.mail.sent";
+export const TOPIC_ROSTER = "yore.mail.roster.changed";
+export const TOPIC_OUTBOX = "yore.mail.outbox.changed";
 
 // Loose structural shape of the Trystero room + its action pairs — this
 // module only ever calls these members, so a narrow local interface (rather

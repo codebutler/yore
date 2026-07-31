@@ -6,7 +6,7 @@
 // A constructed stylesheet has no location of its own, so the browser
 // resolves relative `url(...)` references against the *document* base URL —
 // not the CSS file. That silently breaks every asset reference when the app
-// is hosted under a subpath (e.g. `/pc/` on a GitHub project page); at the
+// is hosted under a subpath (e.g. https://yore.computer/ or a GitHub project subpath); at the
 // root it only "works" because `../`-paths clamp back to `/`. A real <link>
 // (or a native CSS-module import) resolves `url()` against the stylesheet's
 // own URL. We reproduce that here by rewriting relative url()s to absolute
@@ -70,7 +70,7 @@ export function importCss(metaUrl: string | URL, relPath: string | URL) {
 
 // A named-`@layer`-wrapped variant of importCss used to live here
 // (`importCssLayered`) for js/app-styles.js's `layeredBaseSheets()` to wrap
-// cb-table.css/scrollbar.css through — both are now embedded verbatim text
+// yore-table.css/scrollbar.css through — both are now embedded verbatim text
 // (js/app-styles.js's `layeredCbTableSheet()`, js/base-sheet.js's
 // `layeredScrollbarSheet()`, mirroring base.css/icons.css's own
 // `layeredBaseSheet()`/`layeredIconsSheet()`), so no caller needs a

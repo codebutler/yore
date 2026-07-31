@@ -25,7 +25,7 @@ import type { CalEvent } from "./views/common.ts";
 
 const ROOT = "/Home/Library/Calendar";
 const ROOT_ICON = appFolderIcon("px-calendar-2");
-export const TOPIC_EVENTS_CHANGED = "cb.calendar.events.changed";
+export const TOPIC_EVENTS_CHANGED = "yore.calendar.events.changed";
 
 // An attendee/invitee on a stored event — the shape both invites.ts (send)
 // and the RSVP listener (receive) read/write into `attendees`.

@@ -1,14 +1,14 @@
-// table-grid.ts — the extracted <cb-table> engine as a plain, DOM-owning
+// table-grid.ts — the extracted <yore-table> engine as a plain, DOM-owning
 // factory instead of a custom element. Phase 2d of the shell-migration epic:
-// un-wraps sdk/gui/toolkit.ts's `DataTable` widget off the `<cb-table>`
+// un-wraps sdk/gui/toolkit.ts's `DataTable` widget off the `<yore-table>`
 // custom element (retired) by lifting its @tanstack/table-core state engine
 // + render loop into `createTableGrid(host, opts)`, so BOTH the toolkit
 // widget AND the one remaining raw consumer (js/folder-view.js's list mode)
 // share the exact same engine without a custom-element registration.
 //
-// `createTableGrid(host)` renders `<table class="cb-table-el">` (thead +
-// tbody) INTO `host` and adds `host.cb-table-host` — the same DOM shape
-// `<cb-table>` used to produce, so the cb-table rules (js/app-styles.js's
+// `createTableGrid(host)` renders `<table class="yore-table-el">` (thead +
+// tbody) INTO `host` and adds `host.yore-table-host` — the same DOM shape
+// `<yore-table>` used to produce, so the yore-table rules (js/app-styles.js's
 // `cbTableSheet()`, a base sheet adopted into every app root) style it with
 // no per-caller plumbing. Row click/dblclick report through `opts.onRowClick`/
 // `onRowDblClick` callbacks (row value + index + the real MouseEvent) —
@@ -115,7 +115,7 @@ function freshState(): TableState {
 // Persistence helpers — callers opt in via `setPersist(key)` (e.g.
 // "internals.processes"). Only the bits a user actually customizes are
 // persisted: sort, column widths, column order.
-const PERSIST_PREFIX = "cb-table.";
+const PERSIST_PREFIX = "yore-table.";
 interface PersistSnapshot {
   sorting?: TableState["sorting"];
   columnSizing?: TableState["columnSizing"];
@@ -156,10 +156,10 @@ export function createTableGrid<T = unknown>(
   host: HTMLElement,
   opts: TableGridOpts<T> = {},
 ): TableGridController<T> {
-  host.classList.add("cb-table-host");
+  host.classList.add("yore-table-host");
 
   const tableEl = document.createElement("table");
-  tableEl.className = "cb-table-el";
+  tableEl.className = "yore-table-el";
   const theadEl = document.createElement("thead");
   const tbodyEl = document.createElement("tbody");
   tableEl.appendChild(theadEl);
@@ -200,7 +200,7 @@ export function createTableGrid<T = unknown>(
   }
 
   function clearDragClasses(th: HTMLElement): void {
-    th.classList.remove("cb-table-th-drag-over-left", "cb-table-th-drag-over-right");
+    th.classList.remove("yore-table-th-drag-over-left", "yore-table-th-drag-over-right");
   }
   function onColDragStart(e: DragEvent, id: string): void {
     dragColId = id;
@@ -216,7 +216,7 @@ export function createTableGrid<T = unknown>(
     const rect = th.getBoundingClientRect();
     const before = e.clientX - rect.left < rect.width / 2;
     clearDragClasses(th);
-    th.classList.add(before ? "cb-table-th-drag-over-left" : "cb-table-th-drag-over-right");
+    th.classList.add(before ? "yore-table-th-drag-over-left" : "yore-table-th-drag-over-right");
   }
   function onColDrop(e: DragEvent, targetId: string, th: HTMLElement): void {
     e.preventDefault();
@@ -331,7 +331,7 @@ export function createTableGrid<T = unknown>(
         if (spec?.align) th.style.textAlign = spec.align;
 
         const label = document.createElement("span");
-        label.className = "cb-table-th-label";
+        label.className = "yore-table-th-label";
         const ctx = header.getContext();
         const headerDef = header.column.columnDef.header;
         const headerOut = typeof headerDef === "function" ? headerDef(ctx) : headerDef;
@@ -339,7 +339,7 @@ export function createTableGrid<T = unknown>(
         th.appendChild(label);
 
         if (header.column.getCanSort()) {
-          th.classList.add("cb-table-th-sortable");
+          th.classList.add("yore-table-th-sortable");
           const sorted = header.column.getIsSorted();
           if (sorted) {
             const ind = document.createElement("span");
@@ -347,20 +347,20 @@ export function createTableGrid<T = unknown>(
             // variants are heavier/more solid than the default, which
             // reads better at the sort-indicator's small render size.
             ind.className =
-              "cb-table-sort-ind px-icon " +
+              "yore-table-sort-ind px-icon " +
               (sorted === "asc" ? "px-chevron-up-2" : "px-chevron-down-2");
             th.appendChild(ind);
           }
           th.addEventListener("click", (e) => {
             const target = e.target as HTMLElement;
-            if (target.classList.contains("cb-table-resize-handle")) return;
+            if (target.classList.contains("yore-table-resize-handle")) return;
             header.column.toggleSorting();
           });
         }
 
         if (header.column.getCanResize()) {
           const handle = document.createElement("div");
-          handle.className = "cb-table-resize-handle";
+          handle.className = "yore-table-resize-handle";
           // The th itself is draggable=true (for column reorder). The
           // resize handle has to opt out — otherwise HTML5 drag-and-drop
           // sees a child mousedown on a draggable ancestor and starts

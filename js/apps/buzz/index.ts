@@ -3,7 +3,7 @@
 // and per-channel chat-room windows (instance-keyed), the secondary dialogs,
 // the net recv handlers that route incoming actions into store.ts, the manifest
 // bus-event mirroring, the tray icon, and browser online/offline + disconnection
-// detection. Every cb-window handle is the `Element` mountToolkitWindow/
+// detection. Every yore-window handle is the `Element` mountToolkitWindow/
 // mountToolkitInstanceWindow actually hand back; all UI lives in the view
 // files. No module-level mutable state — create() builds a fresh instance per
 // launch (the factory-closure rule).
@@ -104,7 +104,7 @@ export function create() {
   let signedOn = false;
 
   // Window handles (hand-cached singletons + instance maps). mountToolkitWindow
-  // / mountToolkitInstanceWindow hand back a plain `Element` (the cb-window
+  // / mountToolkitInstanceWindow hand back a plain `Element` (the yore-window
   // node); cast to HTMLElement once at entry since this file (like everywhere
   // else that touches these handles) reads .dataset/.classList off it.
   let signonWin: HTMLElement | null = null;
@@ -138,7 +138,7 @@ export function create() {
     addTray({
       id: "buzz",
       label: trayLabel(),
-      icon: "px-users",
+      icon: "px-buzz",
       onClick: () => toggleAppVisibility("buzz"),
       onContextMenu: (e: { clientX: number; clientY: number }) =>
         openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("buzz") }]),

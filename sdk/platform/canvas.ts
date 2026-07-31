@@ -30,7 +30,16 @@
 // `fitBackingToClientBox`, never the element attributes — those go through the
 // context's own `OffscreenCanvas`, which is what this handle mutates.
 
-import { El, createEl } from "./dom.ts";
+import { El, createEl, wrapUnknown, type Rect } from "./dom.ts";
+
+/** Forwarded to `getContext("2d", …)` when constructing a surface — the one
+ *  option a scratch/sampling canvas needs (`willReadFrequently`, cam's sampler
+ *  canvas reads `getImageData` back every frame). Our own narrow shape rather
+ *  than naming the real `CanvasRenderingContext2DSettings` DOM type at a
+ *  DOM-free call site — callers only ever pass plain data here. */
+export interface CanvasContextOptions {
+  readonly willReadFrequently?: boolean;
+}
 
 /** The on-screen box of a canvas, in CSS pixels, plus the `devicePixelRatio`
  *  in effect — the two numbers a caller multiplies to pick a crisp backing-store
@@ -56,14 +65,14 @@ export class CanvasEl {
   readonly el: El;
   #ctx: OffscreenCanvasRenderingContext2D;
 
-  constructor(el: El) {
+  constructor(el: El, contextOptions?: CanvasContextOptions) {
     const node = el.raw;
     if (!(node instanceof HTMLCanvasElement)) {
       throw new Error("CanvasEl: element is not a <canvas>");
     }
     this.el = el;
     const off = node.transferControlToOffscreen();
-    const ctx = off.getContext("2d");
+    const ctx = off.getContext("2d", contextOptions);
     if (!ctx) throw new Error("CanvasEl: 2d context unavailable");
     this.#ctx = ctx;
   }
@@ -100,6 +109,25 @@ export class CanvasEl {
     return { width: this.el.clientWidth(), height: this.el.clientHeight(), dpr: this.dpr() };
   }
 
+  /** The canvas's viewport-relative layout rectangle (`getBoundingClientRect`)
+   *  — left/top/right/bottom plus width/height, all CSS px. A game converting a
+   *  pointer's client coords to canvas-local pixels (`clientX - clientRect().left`)
+   *  reads this; `clientBox()` alone can't, since it carries no origin. */
+  clientRect(): Rect {
+    return this.el.measure();
+  }
+
+  /** Set an inline style property on the canvas element itself — a narrow,
+   *  named METHOD (never the `.el` escape hatch) for the one thing a surface
+   *  owner legitimately needs post-attach: a live cosmetic toggle with no
+   *  other seam (cam's per-filter `image-rendering: pixelated` vs `auto`).
+   *  Same posture as `EngineHost.canvasEl()` handing out class-only cosmetic
+   *  control — this stays a single property/value passthrough, not a whole
+   *  element handout. */
+  style(prop: string, value: string): void {
+    this.el.style(prop, value);
+  }
+
   /** dpr-aware convenience: size the backing store to the CSS box × dpr
    *  (`round(clientWidth * dpr)` × `round(clientHeight * dpr)`) and return that
    *  box — the exact "crisp fill of my host" pattern a canvas driver runs on every
@@ -115,15 +143,45 @@ export class CanvasEl {
   }
 }
 
+/** The DOM-free half of `CanvasEl` — everything except `.el` (element
+ *  composition/attachment stays a platform-only concern; a caller that only
+ *  draws and sizes — a toy game behind `js/lib/toy-shell.ts`'s `ToyHost`, or
+ *  driver code behind a `.hostEl()` host — never needs to touch the element
+ *  itself, so it's typed against this narrower shape instead of `CanvasEl`).
+ *  `CanvasEl` satisfies this structurally already; there's no separate
+ *  construction path — a caller just hands out a `CanvasEl` where a
+ *  `CanvasSurface` is expected (#627 Phase 3 §2). */
+export interface CanvasSurface {
+  ctx(): OffscreenCanvasRenderingContext2D;
+  dpr(): number;
+  setBacking(w: number, h: number): void;
+  clientBox(): CanvasBox;
+  clientRect(): Rect;
+  fitBackingToClientBox(): CanvasBox;
+}
+
 /** Create a fresh detached `<canvas>` as a `CanvasEl` — append its `.el` where it
- *  should live and drive its context/sizing through the handle. */
-export function createCanvas(): CanvasEl {
-  return new CanvasEl(createEl("canvas"));
+ *  should live and drive its context/sizing through the handle. Never attached
+ *  to any host — the scratch/sampling shape (cam's downsample buffer). */
+export function createCanvas(contextOptions?: CanvasContextOptions): CanvasEl {
+  return new CanvasEl(createEl("canvas"), contextOptions);
 }
 
 /** Adopt an existing `<canvas>` `El` (a `.hostEl()` handout, say) as a `CanvasEl`.
  *  Throws if the element isn't a canvas or its control was already transferred —
  *  a canvas becomes a `CanvasEl` at most once. */
-export function asCanvas(el: El): CanvasEl {
-  return new CanvasEl(el);
+export function asCanvas(el: El, contextOptions?: CanvasContextOptions): CanvasEl {
+  return new CanvasEl(el, contextOptions);
+}
+
+/** Create a fresh `<canvas>`, attach it as a child of `hostEl` — an OPAQUE
+ *  handle (a `.hostEl()` handout) — and hand back the `CanvasEl`. The
+ *  `wrapUnknown` cast lives HERE, inside platform, so a DOM-free caller
+ *  (cam-window.ts) never imports `wrapUnknown`/`El` itself — it just passes
+ *  the opaque host straight through (#627 Phase 3 §4). */
+export function attachCanvas(hostEl: unknown, contextOptions?: CanvasContextOptions): CanvasEl {
+  const host = wrapUnknown(hostEl);
+  const surface = new CanvasEl(createEl("canvas"), contextOptions);
+  host.append(surface.el);
+  return surface;
 }

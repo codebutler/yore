@@ -1,21 +1,23 @@
-// Registry label + icon present as "PC" (entry point to browse
+// Registry label + icon present as "Yore Computer" (entry point to browse
 // the whole VFS). The app itself is still Filer — each opened
 // window labels its titlebar with the current folder name, not
 // the registry label.
 //
-// category:'shell' keeps PC out of every /Apps* and /System* mount
+// category:'shell' keeps Yore Computer out of every /Apps* and /System* mount
 // (nothing lists `shell`). Launch surfaces are the desktop icon
-// and the hard-coded Start menu entry — PC is OS chrome, not
+// and the hard-coded Start menu entry — Yore Computer is OS chrome, not
 // user-installed software, so it shouldn't appear browsing files.
 export const manifest = {
-  label: "PC",
+  label: "Yore Computer",
   kind: "app",
   category: "shell",
-  icon: "px-computer", // launcher glyph (PC entry point)
+  icon: "px-computer", // launcher glyph (Yore Computer entry point)
   fileIcon: "px-folder", // folder-entry glyph
-  description: "File browser for the PC.",
+  description: "File browser for Yore.",
   keywords: ["files", "folders", "browser", "finder", "explorer", "pc", "filer", "directory"],
   opens: ["folder"],
+  // Yore File Protocol — peer Network shares (UI path stays /Network/…).
+  schemes: ["yfp"],
   creates: [
     {
       label: "Folder",
@@ -27,8 +29,8 @@ export const manifest = {
   module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Class name
-  // is overridden to "Filer" (the registry label "PC" would synthesize
-  // a less obvious "PC" class; scripts read better as "Filer.showDesktop()").
+  // is overridden to "Filer" (the registry label "Yore Computer" would synthesize
+  // a less obvious class; scripts read better as "Filer.showDesktop()").
   scriptClass: "Filer",
   verbs: {
     showDesktop: {

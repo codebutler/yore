@@ -57,7 +57,7 @@ page.on("console", (m) => {
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
-  localStorage["cb.machines.mouseDebug"] = "1";
+  localStorage["yore.machines.mouseDebug"] = "1";
   await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
     type: "module",
     updateViaCache: "none",
@@ -67,7 +67,7 @@ await page.evaluate(async () => {
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
 await page.evaluate(() => {
-  localStorage["cb.machines.mouseDebug"] = "1";
+  localStorage["yore.machines.mouseDebug"] = "1";
 });
 await page.waitForTimeout(1500);
 
@@ -75,7 +75,7 @@ await page.waitForTimeout(1500);
 // them from the DOM before each interaction so they can't intercept clicks.
 const nukeTips = () =>
   page.evaluate(() => {
-    for (const w of document.querySelectorAll('.tk-window[app="tips"], .tk-window[app="stickies"]'))
+    for (const w of document.querySelectorAll('.yore-window[app="tips"], .yore-window[app="stickies"]'))
       w.remove();
   });
 await nukeTips();
@@ -122,13 +122,13 @@ await page.evaluate(async (imageUrl) => {
   await reg.openApp("machines");
 }, localImage);
 await nukeTips();
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E MouseAbs").first().click({ timeout: 15_000 });
 await nukeTips();
 await manager.getByText("Start", { exact: true }).click({ timeout: 15_000 });
-await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
+await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
+  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
     w.$root?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
@@ -226,7 +226,7 @@ for (let attempt = 0; attempt < 3 && !(cursorNone && /MOUSEABS \d/.test(clip)); 
   }
 }
 
-const canvas = page.locator('.tk-window[app="machines"] canvas').last();
+const canvas = page.locator('.yore-window[app="machines"] canvas').last();
 await canvas.screenshot({ path: `${SHOT_DIR}/v86-mouse-abs-verified.png` });
 console.log(`mouseDebug tail: ${JSON.stringify(mouseLogs.slice(-4))}`);
 console.log(`clipboard: ${JSON.stringify(clip)}`);

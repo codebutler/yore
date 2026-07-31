@@ -85,9 +85,9 @@ function buildConsoleBody() {
   const root = document.createElement("div");
   root.className = "droplet-console";
   const out = document.createElement("div");
-  out.className = "droplet-console-output cb-scroll cb-selectable";
+  out.className = "droplet-console-output yore-scroll yore-selectable";
   root.appendChild(out);
-  const status = document.createElement("cb-statusbar");
+  const status = document.createElement("yore-statusbar");
   status.textContent = "Closing this console quits the droplet.";
   root.appendChild(status);
   return root;

@@ -1,5 +1,5 @@
 // Phase 2 sub-step 2a smoke: boot vendored Greenfield in pc, launch the
-// prebuilt web:// wl-eyes, and confirm a cb-window's canvas paints the eyes.
+// prebuilt web:// wl-eyes, and confirm a yore-window's canvas paints the eyes.
 import { chromium } from "playwright";
 
 const PORT = process.env.PORT || "8231";
@@ -26,12 +26,12 @@ const launchResult = await page.evaluate(async () => {
 });
 console.log("launch result:", JSON.stringify(launchResult));
 
-// Wait for a surface → cb-window to appear and its canvas to paint.
+// Wait for a surface → yore-window to appear and its canvas to paint.
 let painted = null;
 for (let i = 0; i < 40; i++) {
   await page.waitForTimeout(500);
   painted = await page.evaluate(() => {
-    const wins = Array.from(document.querySelectorAll('.tk-window[app="linux"]'));
+    const wins = Array.from(document.querySelectorAll('.yore-window[app="linux"]'));
     for (const win of wins) {
       const canvas = win.$root?.querySelector("canvas");
       if (!canvas || !canvas.width || !canvas.height) continue;
@@ -75,9 +75,9 @@ for (let i = 0; i < 40; i++) {
 console.log("painted:", JSON.stringify(painted));
 
 if (painted) {
-  // Screenshot just the wl-eyes cb-window.
+  // Screenshot just the wl-eyes yore-window.
   const winHandle = await page.evaluateHandle(() => {
-    const wins = Array.from(document.querySelectorAll('.tk-window[app="linux"]'));
+    const wins = Array.from(document.querySelectorAll('.yore-window[app="linux"]'));
     return wins.find((w) => w.$root?.querySelector("canvas")?.width > 1) || wins[0];
   });
   const el = winHandle.asElement();

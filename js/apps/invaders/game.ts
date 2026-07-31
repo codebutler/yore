@@ -13,13 +13,14 @@ import type {
   ToyGameHandle,
   ObstacleRect,
 } from "../../lib/toy-shell-types.ts";
+import type { PointerSample } from "../../../sdk/platform/dom.ts";
 
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
 // across the dock/watermark. The windowed host ignores selectors (always
 // returns empty), so this is a no-op in app mode but reasonable as default.
-const INVADERS_OBSTACLES = [".tk-window:not(.minimized)"];
+const INVADERS_OBSTACLES = [".yore-window:not(.minimized)"];
 const POINTER_GUARD =
-  ".tk-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label";
+  ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
 
 const PIXEL = 4;
 const ALIEN_COUNT = 24;
@@ -196,7 +197,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
   }
 
   function pointerToLocal(e: { clientX: number; clientY: number }) {
-    const r = host.canvas.getBoundingClientRect();
+    const r = host.surface.clientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
@@ -328,7 +329,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
   }
 
   function drawSprite(sprite: string[], x: number, y: number, scale: number) {
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     for (let row = 0; row < sprite.length; row++) {
       const line = sprite[row];
       for (let col = 0; col < line.length; col++) {
@@ -340,7 +341,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
   function render() {
     if (!game) return;
     const g = game;
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const playerY = H - PLAYER_BOTTOM - PLAYER_H;
@@ -389,7 +390,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     }
 
     // Score panel + lives glyphs: wallpaper mode only — windowed mode
-    // shows them in cb-statusbar.
+    // shows them in yore-statusbar.
     if (!host.isWindowed) {
       ctx.fillStyle = panelBg;
       ctx.fillRect(20, 20, 280, 36);
@@ -430,20 +431,19 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     rafId = requestAnimationFrame(loop);
   }
 
-  function onMove(ev: Event) {
-    const e = ev as MouseEvent;
+  function onMove(e: PointerSample) {
     if (!game) return;
     const W = host.getWidth();
     const p = pointerToLocal(e);
     game.player.x = Math.max(0, Math.min(W - PLAYER_W, p.x - PLAYER_W / 2));
   }
 
-  function onDown(ev: Event) {
-    const e = ev as MouseEvent & { target: Element | null };
+  function onDown(e: PointerSample) {
     if (!game) return;
-    if (e.target && e.target.closest && e.target.closest(POINTER_GUARD)) {
-      if (e.target !== host.canvas) return;
-    }
+    // Wallpaper mode: the canvas is pointer-events:none, so pointers land on
+    // real desktop chrome — skip those so a click on a window/button doesn't
+    // fire the cannon. Windowed mode scopes the stream to the canvas already.
+    if (!host.isWindowed && e.hits(POINTER_GUARD)) return;
     if (e.button !== 0) return;
     if (game.phase === "play") {
       if (game.bullets.length === 0) {
@@ -466,8 +466,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     }
     return false;
   });
-  host.addPointerListener("mousemove", onMove);
-  host.addPointerListener("mousedown", onDown);
+  host.addPointer({ onMove, onDown });
   host.onResize(() => {
     if (!destroyed) {
       resetGame();

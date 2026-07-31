@@ -5,10 +5,41 @@ interpreter + Win32 API layer hand-written in WebAssembly Text (WAT), with a
 JS host that renders GDI to a canvas and services filesystem / registry /
 audio / threading imports.
 
-- Upstream: https://github.com/vgrichina/wine-assembly (MIT)
-- Live demo (the artifact source): https://wine-assembly.berrry.app/
-- Vendored version: upstream `SOURCE_VERSION = '101'` (see `host.js`),
-  fetched 2026-07-14 by `fetch.sh`.
+- **Source of record: the `codebutler/wine-assembly` fork** (MIT) —
+  https://github.com/codebutler/wine-assembly. `fetch.sh` clones the fork; pc
+  does not contact the original author's demo host. Generic emulator fixes pc
+  develops are pushed **up to the fork**, not kept as pc-local hacks.
+- Vendored snapshot: fork `SOURCE_VERSION = '167'` (see `host.js`) + the
+  `patches/` below.
+
+### The v167 re-vendor, and the one thing that actually broke (2026-07-29)
+
+pc moved off the original upstream `v101` + a ~21-patch stack onto the fork's
+`v167`. Most of pc's former patches were already solved in the fork's lineage;
+four generic fixes were pushed **up to the fork** in this pass — the host
+clipboard bridge (`get_clipboard_ptr` / `set_clipboard`), focus-aware captions
+(`is_window_active`), the SAB-safe `draw_text` copy, and separating
+`cbWndExtra` from `GWL_USERDATA` (`SetWindowLong` positive indices).
+
+**The regression that cost the most time was pc-side, not the fork's.** On the
+first swap PuTTY's config dialog lost its Category TreeView, both radio groups,
+every push button and all three group-box frames, while labels, edits and the
+listbox rendered fine. The fork's own headless runner rendered the same EXE
+perfectly, which localized it: `v167` gives Button / TreeView / ListView their
+**own per-control surfaces** (see `_usesOwnWindowSurface` in `lib/renderer.js`)
+and blits them from `_repaintOnce` via `_compositeChildSurfaces()`. pc replaces
+`_repaintOnce` wholesale with its own managed compositor (`compose()` in
+`js/apps/wine/worker/guest-main.ts` — it fans each guest top-level out to its
+own pc window canvas), and that compositor did not blit those child surfaces.
+One `_compositeChildSurfaces` call with a guest-screen → view transform fixes
+it. **If a future re-vendor loses a whole class of control, check that seam
+first** — a control missing from screen while its `CreateWindowEx` shows up in
+`--trace-api` means it painted somewhere pc never composited.
+
+Diagnosis note for next time: the patch triage that started this was done by
+grepping the fork for marker strings, which twice reported a fix as "already
+upstream" when it was not (it missed ~18 `ws2_32` APIs, then a batch of Win32
+fixes). Grep the *behaviour*, or better, run the app.
 
 ## Layout
 
@@ -29,10 +60,26 @@ input wiring) and `lib/recorder.js` (debug session recorder) are NOT vendored
 
 ## pc-local patches (`patches/`)
 
-`fetch.sh` curls pristine upstream, then reapplies every `patches/*.patch` on
+`fetch.sh` copies the fork's tree, then reapplies every `patches/*.patch` on
 top (`git apply`). There is NO separate wasm build — `lib/compile-wat.js`
 compiles the patched `src/*.wat` at runtime — so a patch takes effect on the
 next launch with no rebuild.
+
+**After the v167 move, `patches/` holds exactly one patch: `winsock.patch`.**
+It is pc's winsock integration — the `sock_*` / `sock_api` host imports, the
+socket handler bridge, the `ws2_32` resolver/format soft-stub surface hung off
+`$handle_fallback`, and `WSAGetLastError` reading the host's last-error. This
+one is genuinely pc-specific (the WAT routes into pc's SharedArrayBuffer → Wisp
+JS under `js/apps/wine/worker/`), so it stays here rather than going upstream.
+It is gated green by the `wine-ws2` e2e (the whole `ws2_32` surface, issue
+\#798). No app detection, no window-title matching.
+
+**`patches/pending-v167/`** holds the two pc fixes not yet re-established
+against v167 — the Notepad Edit-menu enable and a paint-yield band-aid. They are
+parked out of the `patches/*.patch` glob so the vendored tree stays coherent;
+neither is gated by CI. Everything else from the old ~21-patch stack either
+already existed in the fork's lineage or was pushed up to it; the per-patch
+notes below are kept as history and as the spec for those two.
 
 - **`nc-active-focus.patch`** (pc Wine host-focus captions) — replaces the
   hard-coded active caption flag in `$defwndproc_do_ncpaint`
@@ -269,6 +316,38 @@ next launch with no rebuild.
   `FD_*`, `sock-connect-async` so WSAAsyncSelect `connect` returns
   `WSAEWOULDBLOCK` instead of parking the interpreter on ash spawn,
   non-blocking mode forced by `WSAAsyncSelect`).
+
+- **`zz-winsock-surface.patch`** (pc issue #798 — the rest of ws2_32) — an
+  entry point that is in neither `src/api_table.json` nor
+  `$winsock_soft_stub` doesn't fail, it TRAPS: the runtime prints
+  `UNIMPLEMENTED API: <name>` and hits `unreachable`, killing the guest. A real
+  winsock EXE found that with `inet_ntoa` — the line right after
+  `gethostbyname` in every period example — so this patch fills in the rest of
+  the classic Winsock 1.1 surface: `gethostname`, `getsockopt`,
+  `__WSAFDIsSet` (what `FD_ISSET` expands to — every `select()` caller needs
+  it), `getservbyname`/`getservbyport`, `getprotobyname`/`getprotobynumber`,
+  `gethostbyaddr`, `getaddrinfo`/`freeaddrinfo`, `inet_ntop`/`inet_pton`,
+  `sendto`/`recvfrom`, `WSASetLastError`, the `WSAHtons`-family byte-order
+  helpers, `WSASocketA/W`, and the blocking-hook family.
+  Structure: a second chain, `$winsock_soft_stub2` (tried BEFORE
+  `$winsock_soft_stub`, so its real `getservbyname` wins over that one's
+  "return NULL"), plus `$winsock_hash_is_soft2` folded into
+  `$winsock_gpa_allow` for the GetProcAddress path. Each entry only reads the
+  stdcall args, `$g2w`-converts pointers and cleans the guest stack — the work
+  goes to ONE new host import, `host.sock_api(op, …)`. Three more lazily
+  allocated static buffers (`$winsock_servent`/`$winsock_protoent`/
+  `$winsock_addrinfo`) back the pointer-returning calls, matching winsock's
+  per-thread-static contract (so `freeaddrinfo` is legitimately a no-op).
+  Touches `src/{01-header,09a6-handlers-crt}.wat`. Named `zz-*` so it applies
+  after `z-winsock-async-select.patch` (same `handle_fallback` site).
+  JS side: `js/apps/wine/worker/ws2-api.ts` (op codes + every struct layout,
+  unit-tested in `ws2-api.test.ts`) wired in `guest-main.ts`; the guest's
+  `gethostname` answers with pc's net-fs machine name, passed in `BootMessage`.
+  Guarded end-to-end by `scripts/e2e/wine-ws2-surface.mjs` +
+  `scripts/e2e/fixtures/ws2probe.c`. Still unimplemented ON PURPOSE (they trap,
+  and #797 now turns that into a dialog): overlapped I/O (`WSASend`/`WSARecv`),
+  the Winsock 2 event objects, the `WSAAsyncGetXByY` resolvers, and service
+  registration.
 
 ## Refresh
 

@@ -7,7 +7,7 @@
 // DOM-free / bun-testable.
 //
 // When `id` is omitted, the throttle key is just `kind` (single-disk backends).
-// When two devices share a kind (root vs pcvfs), pass distinct ids so they
+// When two devices share a kind (root vs yorevfs), pass distinct ids so they
 // throttle and flash independently.
 
 import type { DeviceActivityKey, MachineDeviceKind } from "./backend-types.ts";

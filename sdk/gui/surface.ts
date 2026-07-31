@@ -24,7 +24,7 @@
 // transitions) are wrapped in named `@layer`s, and pc's base.css arrives at
 // the DOCUMENT level as UNLAYERED CSS — an unlayered rule beats every named
 // `@layer` regardless of source order. So `base.css button:hover` would win
-// over a Button's compiled `.tk-*` hover class, and the popover's content
+// over a Button's compiled `.yore-*` hover class, and the popover's content
 // would render wrong. This is the SAME problem PR 1.0b solved for toolkit
 // WINDOWS (`layeredBaseSheets()` / `LEGACY_BASE_LAYER` in js/app-styles.js):
 // wrap base.css in `@layer legacy-base` (declared lowest-priority) so even the
@@ -33,9 +33,9 @@
 // We reuse that exact fix by giving the popover content its OWN shadow root
 // (on the fixed host) and adopting `layeredBaseSheets()` — the layered base
 // files + the toolkit's shared styleRule sheet — into it, mirroring how a
-// cb-window body adopts sheets. This has a second, deliberate benefit: the
+// yore-window body adopts sheets. This has a second, deliberate benefit: the
 // shadow root also SEALS the popover's content from page CSS, exactly like a
-// cb-window shadow seals an app body. Theme tokens + cursor vars + the UI font
+// yore-window shadow seals an app body. Theme tokens + cursor vars + the UI font
 // inherit through the shadow for free (custom properties on :root inherit),
 // so accent()/fg()/etc. resolve with no extra plumbing.
 //
@@ -66,7 +66,7 @@ function loadKeyboard(): Promise<KeyboardModule> {
 }
 
 // ── Z-bands ──
-// The cb-window z-index scheme (js/components/cb-window.js): desktop 10,
+// The yore-window z-index scheme (js/components/yore-window.js): desktop 10,
 // sticky 50, windowBase 100, alwaysOnTop 700, modal 800, taskbar 1000.
 // Popovers default to `modal` — the band js/window-manager/index.js documents
 // as "start menu, context menus, toasts". That puts them above windowBase (the
@@ -109,9 +109,9 @@ export const Z_BANDS: Record<ZBand, number> = {
 export const EDGE_MARGIN = 8;
 
 // ── Class-vocabulary contract (do not rename) — THE canonical copy ──
-// Every Surface-based floater's host stamps `cb-popup` (`openPopover` below,
+// Every Surface-based floater's host stamps `yore-popup` (`openPopover` below,
 // `sdk/gui/listbox.ts`'s `openListbox`). `sdk/gui/menu.ts`'s menu engine
-// stamps its own host with `cb-context-menu` INSTEAD of `cb-popup` (a menu
+// stamps its own host with `yore-context-menu` INSTEAD of `yore-popup` (a menu
 // predates the Popover primitive and kept its historical class name through
 // the menu-convergence epic — #420 PR1/PR2 — rather than force a rename onto
 // every existing guard/selector at once). Six guard sites across the app
@@ -126,7 +126,7 @@ export const EDGE_MARGIN = 8;
 //   - js/crosshair/index.js (a `dataset.animating` check — benign no-match
 //     against a floater host, but the selector still includes both classes)
 // A NEW body-mounted floater (a future dialog/Quick Look host on Surface, a
-// hand-rolled popup like js/taskbar/volume.js's flyout) must stamp `cb-popup`
+// hand-rolled popup like js/taskbar/volume.js's flyout) must stamp `yore-popup`
 // or it silently falls outside every one of those six guards — e.g. clicking
 // it would incorrectly read as "clicked outside" and deactivate the window
 // underneath. Content rows/children inside the shadow (menu row classes,
@@ -146,7 +146,7 @@ export const EDGE_MARGIN = 8;
 // openMenu + sdk/gui/listbox.ts's openListbox). A menu/select/popover opened
 // FROM inside an open modal dialog therefore always paints above it purely
 // by z-index — no reparenting, no MutationObserver, no top-layer
-// coordination — which is what makes a cb-select dropdown inside e.g. the
+// coordination — which is what makes a yore-select dropdown inside e.g. the
 // Log Off panel render correctly.
 //
 // Escape arbitration is the OTHER half of "who's on top", and it's owned
@@ -158,7 +158,7 @@ export const EDGE_MARGIN = 8;
 // pushes its handler at the moment it becomes the frontmost thing on screen:
 //   1. A menu/listbox/popover (`dismissOn({ escape: true })` below) pushes
 //      its handler at OPEN time — the instant it starts existing.
-//   2. js/dialog.js's alert/confirm/prompt/custom pushes its own "cb-dialog"
+//   2. js/dialog.js's alert/confirm/prompt/custom pushes its own "yore-dialog"
 //      handler once the dialog's mount PROMISE resolves (i.e. after the
 //      window is fully up).
 //   3. js/window-manager/dialog-host.js's `hostModal` pushes its Esc handler
@@ -199,7 +199,7 @@ export class Surface extends Box {
     this.z(Z_BANDS.modal);
   }
 
-  /** Set the surface's z-band (cb-window scheme). */
+  /** Set the surface's z-band (yore-window scheme). */
   band(b: ZBand): this {
     return this.z(Z_BANDS[b]);
   }
@@ -373,7 +373,7 @@ export interface PopoverOpts {
   matchWidth?: boolean;
   /** Z-band override (default "modal" — see the Z-bands note above). */
   band?: ZBand;
-  /** Extra class name(s) on the host, alongside the `cb-popup` hit-test class
+  /** Extra class name(s) on the host, alongside the `yore-popup` hit-test class
    *  every popover stamps (see the class-vocabulary contract in
    *  sdk/gui/menu.ts's header comment) — space-separated. */
   className?: string;
@@ -395,11 +395,11 @@ function toBounds(a: ClickInfo | Bounds): Bounds {
 export function openPopover(opts: PopoverOpts): PopoverHandle {
   const surface = new Surface();
   if (opts.band) surface.band(opts.band);
-  // Every Surface-based floater stamps `cb-popup` — the hit-test contract
+  // Every Surface-based floater stamps `yore-popup` — the hit-test contract
   // documented in sdk/gui/menu.ts's header comment (window-manager's
   // CHROME_GUARD, drop-targets, desktop/index.js, etc. all exempt clicks on
-  // `.cb-context-menu`/`.cb-popup` hosts from "outside" handling).
-  surface.cls("cb-popup");
+  // `.yore-context-menu`/`.yore-popup` hosts from "outside" handling).
+  surface.cls("yore-popup");
   if (opts.className) for (const n of opts.className.split(/\s+/).filter(Boolean)) surface.cls(n);
   const host = surface.el;
   host.style.transformOrigin = "top left";

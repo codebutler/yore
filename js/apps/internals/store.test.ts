@@ -105,14 +105,14 @@ describe("registry key tree", () => {
   });
 
   test("builds a nested tree from dotted keys", () => {
-    const tree = buildRegTree(["cb.foo.bar", "cb.foo.baz", "cb.top", "flat"]);
+    const tree = buildRegTree(["yore.foo.bar", "yore.foo.baz", "yore.top", "flat"]);
     expect(tree.leaves).toEqual(["flat"]);
-    expect([...tree.branches.keys()]).toEqual(["cb"]);
-    const cb = tree.branches.get("cb")!;
-    expect(cb.leaves).toEqual(["cb.top"]);
-    expect([...cb.branches.keys()]).toEqual(["foo"]);
-    const foo = cb.branches.get("foo")!;
-    expect(foo.leaves).toEqual(["cb.foo.bar", "cb.foo.baz"]);
+    expect([...tree.branches.keys()]).toEqual(["yore"]);
+    const yore = tree.branches.get("yore")!;
+    expect(yore.leaves).toEqual(["yore.top"]);
+    expect([...yore.branches.keys()]).toEqual(["foo"]);
+    const foo = yore.branches.get("foo")!;
+    expect(foo.leaves).toEqual(["yore.foo.bar", "yore.foo.baz"]);
   });
 
   test("regLeafCount counts across branches", () => {
@@ -138,12 +138,12 @@ describe("registry key tree", () => {
   });
 
   test("displayLeafLabel strips the branch prefix", () => {
-    expect(displayLeafLabel("cb.foo.bar", "cb|foo")).toBe("bar");
+    expect(displayLeafLabel("yore.foo.bar", "yore|foo")).toBe("bar");
     expect(displayLeafLabel("flat", "")).toBe("flat");
   });
 
   test("ancestorPathIds walks every separator level", () => {
-    expect(ancestorPathIds("cb.foo.bar")).toEqual(["cb", "cb|foo"]);
+    expect(ancestorPathIds("yore.foo.bar")).toEqual(["yore", "yore|foo"]);
     expect(ancestorPathIds("flat")).toEqual([]);
   });
 
@@ -164,7 +164,7 @@ describe("registry key tree", () => {
 
 describe("bus/network log filters", () => {
   test("busEventMatchesFilter is case-insensitive substring", () => {
-    const evt = { id: 1, ts: 0, topic: "cb.Foo.Changed", payload: null, kind: "signal" as const };
+    const evt = { id: 1, ts: 0, topic: "yore.Foo.Changed", payload: null, kind: "signal" as const };
     expect(busEventMatchesFilter(evt, "")).toBe(true);
     expect(busEventMatchesFilter(evt, "foo")).toBe(true);
     expect(busEventMatchesFilter(evt, "bar")).toBe(false);

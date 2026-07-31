@@ -3,12 +3,12 @@
 // Boots the vendored Greenfield compositor (vendor/greenfield/greenfield.mjs)
 // in "DOM-windows" mode: instead of compositing every Wayland surface onto a
 // single output canvas, we drive off `session.userShell.events.surface*` and
-// map each surface to its OWN pc cb-window with its OWN <canvas>. Greenfield
+// map each surface to its OWN pc yore-window with its OWN <canvas>. Greenfield
 // still needs ONE driver canvas at `initScene` time (it owns the scene graph /
 // renderer); that canvas is kept hidden — the visible pixels live in the
 // per-surface window canvases, painted from `surfaceContentUpdated.content.bitmap`.
 //
-// Surface → cb-window lifecycle (per the Phase 2 design):
+// Surface → yore-window lifecycle (per the Phase 2 design):
 //   surfaceCreated        → mountWindow({ app:'linux', instanceKey:<surfaceId>, … })
 //                           with a <canvas> created in the window's shadow root.
 //   surfaceContentUpdated → size the canvas to the frame + drawImage(bitmap).
@@ -17,7 +17,7 @@
 //
 // 2a smoke: launchWebApp(url) drives `createAppLauncher(session,'web')` — used to
 // render Greenfield's OWN prebuilt web:// wl-eyes (no guest Linux), proving the
-// vendoring + surface→cb-window pipeline end to end.
+// vendoring + surface→yore-window pipeline end to end.
 //
 // This module is intentionally self-contained and does NOT touch the linux-wasm
 // kernel — the worker→main wl-wire inversion + guest shm pools land in 2b/2c.
@@ -97,7 +97,7 @@ export type WaylandCompositor = {
  * @property [cs] the Greenfield CompositorSurface (for input forwarding).
  * @property [clientId] the Greenfield client id (for closeClient).
  * @property [destroying] set once we've initiated teardown (avoids loops).
- * @property [isPopup] true for an xdg_popup/subsurface overlay (no cb-window).
+ * @property [isPopup] true for an xdg_popup/subsurface overlay (no yore-window).
  * @property [parentKey] the parent surface key, for positioning the overlay.
  * @property [_scale] parent CSS-px-per-buffer-px scale.
  * @property [_csd] true when the client draws its own decorations (no pc titlebar).
@@ -152,7 +152,7 @@ type SurfaceRecord = {
 
 /**
  * Boot (or return the already-booted) Greenfield compositor and wire its
- * surface lifecycle to pc cb-windows. Idempotent — concurrent callers await
+ * surface lifecycle to pc yore-windows. Idempotent — concurrent callers await
  * the same in-flight boot (no double-mount race).
  *
  * @returns {Promise<WaylandCompositor>}
@@ -169,7 +169,7 @@ async function boot() {
 
   // 2. Create the floating-mode session. 'floating' gives the built-in window
   //    manager (xdg_toplevel move/resize semantics) which the wl-eyes client
-  //    relies on; the DOM-windows shell layers our cb-windows on top.
+  //    relies on; the DOM-windows shell layers our yore-windows on top.
   const session = await createCompositorSession({ mode: "floating" });
   session.userShell.events.notify = (variant, message) =>
     console.warn("[greenfield]", variant, message);
@@ -180,7 +180,7 @@ async function boot() {
   //    renderer's size probes work. A fixed 1×1 is fine; the real per-window
   //    sizes come from each surface's content frame.
   const driverCanvas = document.createElement("canvas");
-  driverCanvas.id = "cb-wayland-driver";
+  driverCanvas.id = "yore-wayland-driver";
   driverCanvas.width = 1;
   driverCanvas.height = 1;
   Object.assign(driverCanvas.style, {
@@ -223,7 +223,7 @@ async function boot() {
 
   // key → 'client' | 'server'. Negotiated via xdg-decoration BEFORE the surface
   // maps (surfaceDecorationModeUpdated). 'client' = the guest draws its own
-  // decorations (CSD, e.g. a GTK headerbar) → mount the cb-window with NO pc
+  // decorations (CSD, e.g. a GTK headerbar) → mount the yore-window with NO pc
   // titlebar to avoid a double decoration (#105). Absent/'server' = the shell (pc
   // chrome) decorates, as before. Mirrors a real Wayland desktop: clients are CSD
   // by default; pc only decorates a client that explicitly asks for server-side.
@@ -277,7 +277,7 @@ async function boot() {
       // A CSD client draws its OWN resize affordance (invisible edge/corner
       // borders → xdg_toplevel.resize → surfaceResizeRequested, which we handle
       // below), exactly like a real compositor — so pc must NOT also stamp its
-      // cb-resize grip, which would be a redundant second control sitting out in
+      // yore-resize grip, which would be a redundant second control sitting out in
       // the client's shadow margin. Only a server-decorated ('server') client
       // gets pc's grip, since pc is its decorator. Fixed CSD apps (gcalctool,
       // galculator) are non-resizable anyway, so no grip is doubly correct.
@@ -327,7 +327,7 @@ async function boot() {
     });
   };
 
-  // --- 3a: input forwarding (cb-window body canvas → Greenfield seat) --------
+  // --- 3a: input forwarding (yore-window body canvas → Greenfield seat) --------
   //
   // The browser already hit-tested which window a pointer event belongs to
   // (it landed on THIS surface's canvas), so we use the DOM-windows direct-
@@ -352,7 +352,7 @@ async function boot() {
 
     canvas.addEventListener("pointermove", (ev: { clientX: number; clientY: number }) => {
       // Interactive move in progress (CSD window dragged via xdg_toplevel.move):
-      // reposition the cb-window from the pointer and don't forward motion — the
+      // reposition the yore-window from the pointer and don't forward motion — the
       // compositor grab owns the pointer for the duration of the move.
       if (record._moving && record.win && record._moveAnchor) {
         record.win.style.left = ev.clientX - record._moveAnchor.x + "px";
@@ -360,7 +360,7 @@ async function boot() {
         return;
       }
       // Interactive resize in progress (CSD window's own edge/corner handle via
-      // xdg_toplevel.resize): drive the cb-window geometry from the pointer and tell
+      // xdg_toplevel.resize): drive the yore-window geometry from the pointer and tell
       // the guest to repaint at the new size. Don't forward motion during the resize.
       if (record._resizing && record.win && record._resizeStart) {
         const s = record._resizeStart;
@@ -473,15 +473,15 @@ async function boot() {
     });
   }
 
-  // --- 3b: window lifecycle (cb-window × ⇄ guest xdg_toplevel) ----------------
+  // --- 3b: window lifecycle (yore-window × ⇄ guest xdg_toplevel) ----------------
   //
-  // Clicking the cb-window × must ask the GUEST client to exit (closeClient →
+  // Clicking the yore-window × must ask the GUEST client to exit (closeClient →
   // the client's socket closes → its xdg_toplevel/surface tear down), not just
   // yank the pc window out from under a still-running process. We override the
   // window's close action so × routes to closeClient; the resulting
   // surfaceDestroyed then does the real closeWindow + map cleanup. If the
   // client is already gone, fall through to a direct closeWindow.
-  // Tell a guest surface to repaint at its cb-window's current BODY size (CSS px,
+  // Tell a guest surface to repaint at its yore-window's current BODY size (CSS px,
   // 1:1 with the shm buffer) so a shell-driven geometry change relayouts the guest
   // crisply instead of pc CSS-scaling a stale buffer. Deduped against the last size
   // sent so an idempotent repaint (paintSurface → setBodySize → same size) doesn't
@@ -538,17 +538,17 @@ async function boot() {
   function wireLifecycle(record: SurfaceRecord) {
     const { win } = record;
     if (!win) return;
-    // pc-driven resize: when the cb-window resize handle settles at a new size,
+    // pc-driven resize: when the yore-window resize handle settles at a new size,
     // tell the guest to repaint at the new body size (crisp relayout, not a scaled
     // stale buffer). Skipped while maximized (the maximize handler owns that size).
-    // cb-window-geom-changed also fires after a move, but the dedup in
+    // yore-window-geom-changed also fires after a move, but the dedup in
     // configureGuestToBody no-ops when the size is unchanged.
-    win.addEventListener("cb-window-geom-changed", () => {
+    win.addEventListener("yore-window-geom-changed", () => {
       if (win.classList.contains("maximized")) return;
       configureGuestToBody(record);
     });
-    // Smooth realtime resize. cb-window resizes its body continuously during a grip
-    // drag but only fires cb-window-geom-changed on SETTLE, so a settle-only configure
+    // Smooth realtime resize. yore-window resizes its body continuously during a grip
+    // drag but only fires yore-window-geom-changed on SETTLE, so a settle-only configure
     // makes the guest repaint just once at the end — during the drag pc CSS-stretches a
     // stale buffer. Observe the body's live size instead and, WHILE a resize is in
     // progress (grip or the client's own edge-grab), drive a per-frame (rAF-throttled)
@@ -557,7 +557,7 @@ async function boot() {
     // than staying pinned at a fixed buffer rect. Idle body-size changes (a normal
     // repaint's setBodySize) are ignored — the guard is resizeInProgress — so there's
     // no feedback loop (setBodySize is also suppressed mid-resize via shellOwnsSize).
-    const body = typeof win.querySelector === "function" ? win.querySelector("cb-body") : null;
+    const body = typeof win.querySelector === "function" ? win.querySelector("yore-body") : null;
     if (body && typeof ResizeObserver !== "undefined") {
       const ro = new ResizeObserver(() => {
         if (!resizeInProgress(record)) return;
@@ -619,7 +619,7 @@ async function boot() {
   // --- popup overlays (xdg_popup / subsurface) -------------------------------
   // Combobox dropdowns, menus, and tooltips are child surfaces positioned
   // relative to their parent. They are not desktop surfaces (no titlebar, not a
-  // cb-window), so they get a bare fixed-position <canvas> overlay anchored to the
+  // yore-window), so they get a bare fixed-position <canvas> overlay anchored to the
   // parent window's body canvas + the popup's parent-relative offset.
   /**
    * @param {string} key
@@ -683,7 +683,7 @@ async function boot() {
     // A child surface (xdg_popup / subsurface — combobox dropdowns, menus,
     // tooltips) carries `content.parent`. It is NOT a desktop surface, so
     // surfaceCreated never fired; render it as a positioned overlay anchored to
-    // its parent window's body canvas instead of a cb-window.
+    // its parent window's body canvas instead of a yore-window.
     if (!record && content.parent) {
       record = mountPopupOverlay(key, content.parent);
     }
@@ -727,7 +727,7 @@ async function boot() {
 
   // 3b: reflect Greenfield's activation state onto pc. When Greenfield makes a
   // guest surface active (it became the focused/raised toplevel), raise the
-  // matching cb-window so pc's active chrome + key-handler stack agree with the
+  // matching yore-window so pc's active chrome + key-handler stack agree with the
   // seat focus. Avoid re-entrancy: activateWindow only flips pc state.
   events.surfaceActivationUpdated = (compositorSurface, active) => {
     if (!active) return;
@@ -749,7 +749,7 @@ async function boot() {
   };
 
   // A CSD client asked to interactively move its own toplevel (the user grabbed its
-  // headerbar → xdg_toplevel.move). The cb-window position is owned by pc, so start
+  // headerbar → xdg_toplevel.move). The yore-window position is owned by pc, so start
   // following the pointer here, anchored to the window's current offset under the
   // cursor; wireInput's pointermove repositions until pointerup.
   events.surfaceMoveRequested = (compositorSurface) => {
@@ -768,7 +768,7 @@ async function boot() {
   };
 
   // A CSD client asked to (un)maximize its own toplevel (the headerbar maximize
-  // glyph, or a double-click on the headerbar). The cb-window geometry is owned by
+  // glyph, or a double-click on the headerbar). The yore-window geometry is owned by
   // pc, so drive the pc maximize/restore and tell the guest the new size to repaint
   // at. The compositor has already sent the maximized STATE so GTK adapts its chrome.
   events.surfaceMaximizeRequested = (compositorSurface, maximized) => {
@@ -794,7 +794,7 @@ async function boot() {
     } else {
       if (win.classList.contains("maximized")) unmaximizeWindow(win);
       // 0×0 = "client picks its own size": GTK restores its remembered size and
-      // commits; paintSurface then frames the cb-window to it.
+      // commits; paintSurface then frames the yore-window to it.
       record._lastCfg = null;
       try {
         session.userShell.actions.configureSurfaceSize(record.cs as CompositorSurface, 0, 0);
@@ -805,7 +805,7 @@ async function boot() {
   };
 
   // A CSD client asked to minimize its own toplevel (the headerbar minimize glyph).
-  // Hide the cb-window to the taskbar; the guest keeps running and restores on click.
+  // Hide the yore-window to the taskbar; the guest keeps running and restores on click.
   events.surfaceMinimizeRequested = (compositorSurface) => {
     const record = surfaces.get(keyOf(compositorSurface));
     if (!record?.win) return;
@@ -817,7 +817,7 @@ async function boot() {
   };
 
   // A CSD client started an interactive resize from its OWN edge/corner handle
-  // (xdg_toplevel.resize). pc owns the cb-window geometry, so capture the start rect +
+  // (xdg_toplevel.resize). pc owns the yore-window geometry, so capture the start rect +
   // edges and let wireInput's pointermove follow the pointer (computeResizeGeometry) and
   // repaint the guest via configureSurfaceSize; pointerup ends it. A maximized window
   // ignores the resize (restore first). The pointer is already captured on the canvas
@@ -858,7 +858,7 @@ async function boot() {
     record.destroying = true;
     record._resizeObserver?.disconnect();
     if (record.isPopup) {
-      // A popup's "win" is its overlay canvas, not a cb-window — just remove it.
+      // A popup's "win" is its overlay canvas, not a yore-window — just remove it.
       record.canvas?.remove();
       return;
     }
@@ -1086,7 +1086,7 @@ async function boot() {
 // satisfies Greenfield's InputOutputFD shape (write/read/close) so any code that
 // touches it post-send doesn't crash, but the bytes are captured at creation.
 
-const GUEST_FD_TAG = Symbol("cb-guest-fd");
+const GUEST_FD_TAG = Symbol("yore-guest-fd");
 
 /** Build the per-client InputOutput facility Greenfield needs for fd passing. */
 function makeGuestInputOutput() {
@@ -1189,21 +1189,21 @@ function paintSurface(
   }
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(bitmap, 0, 0);
-  // Frame the cb-window and (for a CSD client) inset it to the window geometry —
+  // Frame the yore-window and (for a CSD client) inset it to the window geometry —
   // owns all the body-sizing so the two paths never fight.
   applyWindowGeometry(record, content.geometry, w, h);
 }
 
-// True while THIS surface's cb-window is being interactively resized — either the
+// True while THIS surface's yore-window is being interactively resized — either the
 // client-edge path (xdg_toplevel.resize → record._resizing) or pc's own grip on a
-// server-decorated window (cb-window stamps the global resizing-window for the drag).
+// server-decorated window (yore-window stamps the global resizing-window for the drag).
 // While it holds, the pointer owns the window size: the shell must not reframe the
 // window from an incoming buffer, and the guest is driven to repaint at the live size.
 function resizeInProgress(record: SurfaceRecord) {
   return !!record._resizing || (!!record.win && getResizingWindow() === record.win);
 }
 
-// Restore the surface canvas to FILL its cb-window body (undo any geometry inset).
+// Restore the surface canvas to FILL its yore-window body (undo any geometry inset).
 // During an interactive resize the guest repaints at the new body size each frame,
 // so the canvas must track the growing/shrinking body instead of staying pinned at a
 // fixed buffer rect (the "grip moves away, contents don't resize" case). The idle
@@ -1212,7 +1212,7 @@ function resetCanvasFill(record: SurfaceRecord) {
   const { win, canvas } = record;
   if (!canvas) return;
   const body = (
-    typeof win?.querySelector === "function" ? win.querySelector("cb-body") : null
+    typeof win?.querySelector === "function" ? win.querySelector("yore-body") : null
   ) as HTMLElement | null;
   if (body) body.style.overflow = "";
   canvas.style.position = "";
@@ -1224,7 +1224,7 @@ function resetCanvasFill(record: SurfaceRecord) {
   record._geomInset = false;
 }
 
-// Frame the cb-window to a surface, honouring the client's window geometry.
+// Frame the yore-window to a surface, honouring the client's window geometry.
 //
 // A compositor decorates a toplevel at its window-geometry size, not the raw
 // buffer size. A CSD client (GTK headerbar app) draws its own frame, rounded
@@ -1234,12 +1234,12 @@ function resetCanvasFill(record: SurfaceRecord) {
 // excluded visible rect within that buffer.
 //
 // We match what a real compositor (mutter/kwin) does with such a window: treat
-// the GEOMETRY as the logical window — size the cb-window to it, so the resize
+// the GEOMETRY as the logical window — size the yore-window to it, so the resize
 // grip and drag bounds hug the window's real edge — while STILL painting the
 // whole buffer, so the client's own drop-shadow fans out beyond that edge instead
 // of the grip sitting a shadow-margin (~26px) out in empty space (#143 follow-up).
 // The full-buffer canvas is positioned absolutely and offset by -(x,y) so the
-// geometry rect lands on the body box; cb-body's clip is relaxed so the shadow
+// geometry rect lands on the body box; yore-body's clip is relaxed so the shadow
 // overflow shows. Pointer mapping is unaffected — surfaceCoords reads the canvas's
 // own bounding rect, which still spans the whole buffer.
 //
@@ -1259,7 +1259,7 @@ function applyWindowGeometry(
 ) {
   const { win, canvas } = record;
   if (!win || !canvas || record.isPopup) return;
-  // DISABLED (#143 regression fix). Cropping the cb-window to the shadow-excluded
+  // DISABLED (#143 regression fix). Cropping the yore-window to the shadow-excluded
   // geometry rect looked right in theory (grip hugs the visible edge) but in
   // practice dropped the client's OWN border + drop-shadow: a GTK CSD app paints
   // those into the buffer margin OUTSIDE the geometry rect, and pc already drops
@@ -1278,7 +1278,7 @@ function applyWindowGeometry(
   if (shellOwnsSize) return;
 
   const body = (
-    typeof win.querySelector === "function" ? win.querySelector("cb-body") : null
+    typeof win.querySelector === "function" ? win.querySelector("yore-body") : null
   ) as HTMLElement | null;
   if (inset && geometry) {
     if (body) body.style.overflow = "visible";

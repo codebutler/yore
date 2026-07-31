@@ -1,8 +1,7 @@
 // boxed-driver.ts — main-thread shell for the BoxedWine worker.
-// Phase 0: framed OffscreenCanvas. Phase 1: netSab + wmSab + audioSab →
-// createSockServicer / createWmServicer / createAudioServicer → vnet /
-// WineRootlessHost / js/audio.ts. Rootless paints only when winepc.drv emits
-// CREATE frames; until then SDL framed canvas remains the display.
+// netSab + wmSab + audioSab → createSockServicer / createWmServicer /
+// createAudioServicer → vnet / WineRootlessHost / js/audio.ts.
+// Guest winepc.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/pcwm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
 import {
@@ -16,13 +15,40 @@ import { createWmSab, createWmServicer, type WmServicer } from "./wm-servicer.ts
 import { createAudioSab, createAudioServicer, type AudioServicer } from "./audio-servicer.ts";
 import { createWineRootlessHost, type WineRootlessHost } from "../../rootless-host.ts";
 import { wineDecorations } from "../../settings.ts";
-import { boxedDriveMap } from "./mounts.ts";
+import {
+  boxedDriveMap,
+  boxedMultiAllowed,
+  boxedRootZipOverride,
+  BOXED_MAX_CONCURRENT,
+  ensureBoxedOverlay,
+  ensureBoxedwineRootBytes,
+} from "./mounts.ts";
+import { createSab, createServicer } from "../../../../kernel/wasi/futex.ts";
+import { vfsSyncBacking } from "../../../../sync-fs/vfs-backing.ts";
+
+type FsServicer = ReturnType<typeof createServicer>;
 
 const VENDOR = new URL("../../../../../vendor/boxedwine/", import.meta.url).href;
 
+/** Live BoxedWine instances (Phase 3 memory cap). */
+let boxedLiveCount = 0;
+
+/** Freeze watchdog: no heartbeat for this long while running → warn. */
+const WATCHDOG_MS = 12_000;
+
 export interface BoxedBootOpts {
-  /** Override root FS zip (default boxedwine.zip / Wine6). */
+  /**
+   * Vendor basename for the root FS zip when skipping the package channel
+   * (localStorage `yore.wine.boxedRootZip` or explicit override). Default boot
+   * uses ensurePackageBlob("boxedwine-fs") → rootZipBytes instead.
+   */
   rootZip?: string;
+  /**
+   * In-memory root FS zip (Wine 11 + winepc). When set, pc-boot writes them
+   * to MEMFS and skips the vendor fetch. Production fills this via
+   * ensurePackageBlob; e2e may pass bytes directly.
+   */
+  rootZipBytes?: Uint8Array;
   /** App content zip mounted as C:\files (basename in MEMFS / fetch name). */
   appZip?: string;
   /**
@@ -37,20 +63,28 @@ export interface BoxedBootOpts {
   sound?: boolean;
   /** Instance key for overlay path (Phase 2 mounts). */
   instanceKey?: string;
+  /** Must match the primary window mount (native vs managed). */
+  decorations?: "native" | "managed";
 }
 
 function makeHostBackend(): NetBackend {
   let seam: Promise<typeof import("../../../../vnet/index.ts")> | null = null;
+  async function vnetReady() {
+    seam ??= import("../../../../vnet/index.ts");
+    const vnet = await seam;
+    // Ensure the LAN stack is up so hostConnect can hairpin to shell-server
+    // (10.0.2.1 / localhost). WAN uplink is optional for LAN destinations.
+    if (!vnet.isEnabled()) {
+      await vnet.enable({ persist: false });
+    }
+    return vnet;
+  }
   return {
     async connect(host, port) {
-      seam ??= import("../../../../vnet/index.ts");
-      const vnet = await seam;
-      // Ensure the LAN stack is up so hostConnect can hairpin to shell-server
-      // (10.0.2.1 / localhost). WAN uplink is optional for LAN destinations.
-      if (!vnet.isEnabled()) {
-        await vnet.enable({ persist: false });
-      }
-      return vnet.hostConnect(host, port);
+      return (await vnetReady()).hostConnect(host, port);
+    },
+    async udpConnect(host, port) {
+      return (await vnetReady()).hostUdpConnect(host, port);
     },
   };
 }
@@ -62,14 +96,16 @@ export function createBoxedWineDriver(
 ): WineDriver {
   const host = hostEl as HTMLElement;
   host.replaceChildren();
+  // Transparent host — a black fill showed as L-gutters around the rootless
+  // canvas whenever the boot window size didn't match the guest HWND.
   host.style.cssText =
-    "position:relative;width:100%;height:100%;min-height:400px;background:#000;overflow:hidden;";
+    "position:relative;width:100%;height:100%;min-height:0;background:transparent;overflow:hidden;";
 
   const canvas = document.createElement("canvas");
   canvas.width = 800;
   canvas.height = 600;
   canvas.style.cssText =
-    "display:block;width:100%;height:100%;image-rendering:pixelated;background:#000;outline:0;";
+    "display:block;width:100%;height:100%;image-rendering:pixelated;background:transparent;outline:0;";
   canvas.tabIndex = -1;
   canvas.oncontextmenu = (e) => e.preventDefault();
   host.appendChild(canvas);
@@ -77,15 +113,28 @@ export function createBoxedWineDriver(
   let worker: Worker | null = null;
   let running = false;
   let booted = false;
+  let counted = false;
   let netServicer: SockServicer | null = null;
   let wmServicer: WmServicer | null = null;
   let audioServicer: AudioServicer | null = null;
+  let hostFsServicer: FsServicer | null = null;
+  let overlayFsServicer: FsServicer | null = null;
   let rootless: WineRootlessHost | null = null;
   let guestAudioStop: (() => void) | null = null;
+  let lastHeartbeat = 0;
+  let watchdogTimer: ReturnType<typeof setInterval> | null = null;
   const inputCleanups: (() => void)[] = [];
+
+  function stopWatchdog(): void {
+    if (watchdogTimer != null) {
+      clearInterval(watchdogTimer);
+      watchdogTimer = null;
+    }
+  }
 
   function teardown(): void {
     running = false;
+    stopWatchdog();
     while (inputCleanups.length) {
       try {
         inputCleanups.pop()?.();
@@ -123,6 +172,8 @@ export function createBoxedWineDriver(
       /* ignore */
     }
     netServicer = null;
+    hostFsServicer = null;
+    overlayFsServicer = null;
     if (worker) {
       try {
         worker.postMessage({ type: "quit" });
@@ -135,6 +186,10 @@ export function createBoxedWineDriver(
         /* ignore */
       }
       worker = null;
+    }
+    if (counted) {
+      boxedLiveCount = Math.max(0, boxedLiveCount - 1);
+      counted = false;
     }
   }
 
@@ -233,6 +288,15 @@ export function createBoxedWineDriver(
     booted = true;
     callbacks.onStatus("Starting BoxedWine…");
 
+    if (boxedLiveCount >= BOXED_MAX_CONCURRENT && !boxedMultiAllowed()) {
+      const message =
+        "Another BoxedWine session is already running (memory cap). " +
+        'Close it first, or set localStorage["yore.wine.boxedAllowMulti"]="1".';
+      callbacks.onStatus(message);
+      callbacks.onFailed?.(message);
+      throw new Error(message);
+    }
+
     const program = bootOpts.program || input.name;
     const appZipBytes = bootOpts.appZipBytes;
     const appZip = bootOpts.appZip || (appZipBytes ? "app.zip" : "");
@@ -241,20 +305,32 @@ export function createBoxedWineDriver(
       throw new Error("BoxedWine boot requires an app zip and program name.");
     }
 
+    const drives = boxedDriveMap({
+      instanceKey: bootOpts.instanceKey || program,
+      exeDirHost: null,
+    });
+    try {
+      await ensureBoxedOverlay(bootOpts.instanceKey || program);
+    } catch (err) {
+      console.warn("[boxedwine] overlay mkdir failed", err);
+    }
+
     const netSab = createSockSab();
     netServicer = createSockServicer(netSab, makeHostBackend());
 
     const wmSab = createWmSab();
     rootless = createWineRootlessHost({
-      mode: wineDecorations(),
+      mode: bootOpts.decorations || wineDecorations(),
       onStatus: callbacks.onStatus,
       onAdopted: () => {
         running = true;
+        lastHeartbeat = Date.now();
         callbacks.onAdopted();
         callbacks.setTitle(program);
       },
       onHostToGuest: (bytes) => wmServicer?.pushHostToGuest(bytes),
       getPrimaryHostEl: () => host,
+      getPrimaryWin: () => (callbacks.getPrimaryWin?.() as HTMLElement | null) ?? null,
     });
     wmServicer = createWmServicer(wmSab, (msg) => rootless?.handleGuestMessage(msg));
 
@@ -264,19 +340,32 @@ export function createBoxedWineDriver(
     guestAudioStop = () => guestAudio.stop();
     audioServicer = createAudioServicer(audioSab, { getSink: () => guestAudio.sink });
 
-    const drives = boxedDriveMap({
-      instanceKey: bootOpts.instanceKey || program,
-      exeDirHost: null,
-    });
+    // Phase 2 SyncVfs SABs — Z: → /Home, overlay → per-instance Library path.
+    // Guest Wine maps these once winepc FS / yorevfs lands; host servicers are live.
+    const vfs = await import("../../../../vfs/index.ts");
+    const hostSab = createSab();
+    hostFsServicer = createServicer(hostSab, vfsSyncBacking(vfs, drives.zDriveHost));
+    const overlaySab = createSab();
+    overlayFsServicer = createServicer(overlaySab, vfsSyncBacking(vfs, drives.overlayHost));
 
     const offscreen = canvas.transferControlToOffscreen();
     worker = new Worker(new URL("./boxed-worker.ts", import.meta.url));
     attachInput(worker);
+    lastHeartbeat = Date.now();
+    watchdogTimer = setInterval(() => {
+      if (!running) return;
+      if (Date.now() - lastHeartbeat > WATCHDOG_MS) {
+        callbacks.onStatus("BoxedWine: guest quiet (watchdog) — still waiting…");
+        lastHeartbeat = Date.now(); // rate-limit the warn
+      }
+    }, 2000);
+
     worker.onmessage = (ev: MessageEvent) => {
       const msg = ev.data || {};
       if (msg.type === "status") callbacks.onStatus(String(msg.message || ""));
       else if (msg.type === "ready") {
         running = true;
+        lastHeartbeat = Date.now();
         callbacks.onAdopted();
         callbacks.setTitle(program);
         try {
@@ -300,10 +389,19 @@ export function createBoxedWineDriver(
         } catch (err) {
           console.error("[boxedwine] audio servicer error", err);
         }
+      } else if (msg.type === "go" && msg.drive === "z") {
+        void hostFsServicer?.service().catch((err) => {
+          console.error("[boxedwine] Z: SyncVfs error", err);
+        });
+      } else if (msg.type === "go" && msg.drive === "overlay") {
+        void overlayFsServicer?.service().catch((err) => {
+          console.error("[boxedwine] overlay SyncVfs error", err);
+        });
       } else if (msg.type === "heartbeat") {
-        // Watchdog feed for long blocking recv — no-op for now (no hang detector).
+        lastHeartbeat = Date.now();
       } else if (msg.type === "fatal") {
         running = false;
+        stopWatchdog();
         const message = String(msg.message || "BoxedWine crashed");
         callbacks.onStatus("Fatal: " + message);
         if (callbacks.onFailed) callbacks.onFailed(message);
@@ -314,10 +412,12 @@ export function createBoxedWineDriver(
         }
       } else if (msg.type === "exited") {
         running = false;
+        stopWatchdog();
       }
     };
     worker.onerror = (e) => {
       running = false;
+      stopWatchdog();
       const message = "Worker error: " + (e.message || "unknown");
       callbacks.onStatus(message);
       callbacks.onFailed?.(message);
@@ -326,6 +426,26 @@ export function createBoxedWineDriver(
     // PCM bridge is the shipping audio path — enable guest sound by default.
     const sound = bootOpts.sound !== false;
 
+    // Root FS: package channel (R2 → Setup wizard → VFS) unless the caller
+    // passed bytes or a vendor basename override (yore.wine.boxedRootZip).
+    const vendorRoot = bootOpts.rootZip || boxedRootZipOverride();
+    let rootZip = vendorRoot || "boxedwine.zip";
+    let rootZipBytes: Uint8Array | null = bootOpts.rootZipBytes
+      ? bootOpts.rootZipBytes.slice()
+      : null;
+    if (!rootZipBytes && !vendorRoot) {
+      callbacks.onStatus("Installing BoxedWine Wine FS…");
+      try {
+        rootZipBytes = await ensureBoxedwineRootBytes();
+      } catch (err) {
+        const message =
+          "BoxedWine Wine FS install failed: " + (err instanceof Error ? err.message : String(err));
+        callbacks.onStatus(message);
+        callbacks.onFailed?.(message);
+        throw err instanceof Error ? err : new Error(message);
+      }
+    }
+
     const transfer: Transferable[] = [offscreen];
     let zipPayload: Uint8Array | null = null;
     if (appZipBytes) {
@@ -333,13 +453,20 @@ export function createBoxedWineDriver(
       zipPayload = appZipBytes.slice();
       transfer.push(zipPayload.buffer);
     }
+    if (rootZipBytes) {
+      transfer.push(rootZipBytes.buffer);
+    }
+
+    boxedLiveCount += 1;
+    counted = true;
 
     worker.postMessage(
       {
         type: "boot",
         canvas: offscreen,
         vendorBase: VENDOR,
-        rootZip: bootOpts.rootZip || "boxedwine.zip",
+        rootZip,
+        rootZipBytes,
         appZip,
         appZipBytes: zipPayload,
         program,
@@ -349,10 +476,15 @@ export function createBoxedWineDriver(
         netSab,
         wmSab,
         audioSab,
+        hostSab,
+        overlaySab,
         overlayHost: drives.overlayHost,
-        bwNetDebug: localStorage.getItem("cb.wine.bwNetDebug") === "1",
-        bwWmDebug: localStorage.getItem("cb.wine.bwWmDebug") === "1",
-        bwAudioDebug: localStorage.getItem("cb.wine.bwAudioDebug") === "1",
+        zDriveHost: drives.zDriveHost,
+        bwNetDebug: localStorage.getItem("yore.wine.bwNetDebug") === "1",
+        bwWmDebug: localStorage.getItem("yore.wine.bwWmDebug") === "1",
+        bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
+        // Optional Wine channel filter, e.g. localStorage yore.wine.wineDebug="+winepc".
+        wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,
       },
       transfer,
     );

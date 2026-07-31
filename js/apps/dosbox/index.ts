@@ -1,5 +1,5 @@
 // DOSBox — DOSBox (MS-DOS emulator) compiled to wasm via js-dos 6.22, vendored
-// under vendor/dosbox/. Single cb-window. This is an sdk/gui toolkit app:
+// under vendor/dosbox/. Single yore-window. This is an sdk/gui toolkit app:
 // index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free — the black
 // canvas stage), and dosbox-window.ts (the DOM-owning wasm host + VFS-mirror
 // driver behind the view's `.hostEl()` host). engine.ts is also a DOM-typed

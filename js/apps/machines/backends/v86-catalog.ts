@@ -126,10 +126,10 @@ export const V86_PROFILES: Profile[] = [
       bzimage_initrd_from_filesystem: true,
       net_device_type: "virtio",
       // pc-specific (#643): Arch roots on its own internal 9p fs (tag host9p,
-      // above), so pc's VFS is exposed as a SECOND virtio-9p device with a
-      // distinct mount tag. In the guest: `mount -t 9p -o trans=virtio pcvfs
-      // /mnt/pc`. Needs our patched libv86 (multiple virtio-9p devices).
-      pc_vfs_9p_extra: { mount_tag: "pcvfs" },
+      // above), so YoreFS is exposed as a SECOND virtio-9p device with a
+      // distinct mount tag. In the guest: `mount -t 9p -o trans=virtio yorevfs
+      // /mnt/yore`. Needs our patched libv86 (multiple virtio-9p devices).
+      pc_vfs_9p_extra: { mount_tag: "yorevfs" },
     },
   },
   {
@@ -338,10 +338,10 @@ export const V86_PROFILES: Profile[] = [
         size: 5166352,
         async: false,
       },
-      // pc's VFS as a virtio-9p device (#428-B) instead of the vestigial empty
+      // YoreFS as a virtio-9p device (#428-B) instead of the vestigial empty
       // fs9p share this profile used to carry (it roots from the bzimage's
       // embedded initramfs, so the internal fs9p served nothing). In-guest:
-      //   mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt/pc
+      //   mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt/yore
       pc_vfs_9p: true,
       // pc-specific (#642): expose a named org.qemu.guest_agent.0 virtio-serial
       // port so a guest running stock qemu-ga binds its canonical channel with

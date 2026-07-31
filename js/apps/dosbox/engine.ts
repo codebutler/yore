@@ -12,7 +12,7 @@
 //
 // This replaces the old main-thread `Dos(canvas,…)` boot + `createVfsMirror`
 // two-way mirror (which can't cross the thread boundary): guest writes to C:\
-// now stream straight through the servicer to pc's VFS, and external changes
+// now stream straight through the servicer to YoreFS, and external changes
 // evict the servicer's read-cache via a vfs.subscribe → invalidatePath wire.
 //
 // DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json

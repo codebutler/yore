@@ -19,9 +19,9 @@ import { ensureOnline, getTrystero } from "../../network/index.ts";
 import { installPresenceProtocol } from "../../network/presence.ts";
 import { current as currentIdentity } from "../../identity.ts";
 
-const APP_ID = "cb-chopper";
-const LOBBY_ROOM = "cb-chopper-lobby";
-const MATCH_ROOM_PREFIX = "cb-chopper-match-";
+const APP_ID = "yore-chopper";
+const LOBBY_ROOM = "yore-chopper-lobby";
+const MATCH_ROOM_PREFIX = "yore-chopper-match-";
 
 // Loose structural shape of the Trystero room + its action pairs — this
 // module only ever calls these members, so a narrow local interface (rather

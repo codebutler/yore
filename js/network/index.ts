@@ -44,7 +44,7 @@ function openContextMenu(x: number, y: number, items: MenuItem[]) {
 // Local code in this module keeps a `state` mirror so existing comparison
 // sites (`if (state === 'online')`) read naturally — the mirror is kept
 // in lockstep by setState.
-export const TOPIC_NETWORK_STATE = "cb.network.state";
+export const TOPIC_NETWORK_STATE = "yore.network.state";
 export const networkState = busProperty(TOPIC_NETWORK_STATE, "offline");
 const stateProp = networkState; // local alias — keeps the diff small below
 let state = stateProp.get();
@@ -52,7 +52,7 @@ let state = stateProp.get();
 // Aggregate per-tick stats (peer count, room count, TX/RX message
 // counters) published on the bus so any module can observe without
 // having to ping the network module directly.
-export const TOPIC_NETWORK_PEER_STATS = "cb.network.peer-stats";
+export const TOPIC_NETWORK_PEER_STATS = "yore.network.peer-stats";
 export const peerStatsProp = busProperty(TOPIC_NETWORK_PEER_STATS, {
   peerCount: 0,
   roomCount: 0,
@@ -101,7 +101,7 @@ export function getTrystero() {
 // it is NOT counted as network traffic. Opt-in per send — broadcasts are
 // untouched, so the "I never see myself" assumption other apps rely on
 // stays intact.
-export const SELF = Symbol("cb.network.self");
+export const SELF = Symbol("yore.network.self");
 
 function cloneForLoopback(data: unknown) {
   try {
@@ -400,7 +400,7 @@ function approxByteSize(v: unknown) {
 // a bus signal so consumers can subscribe live. Capped at MSG_LOG_CAP;
 // preserved across reconnects so a user can inspect what happened
 // right before a disconnect.
-export const TOPIC_NETWORK_MESSAGE = "cb.network.message";
+export const TOPIC_NETWORK_MESSAGE = "yore.network.message";
 const MSG_LOG_CAP = 500;
 
 interface MessageEnvelope {
@@ -602,7 +602,7 @@ async function probeRelays(
   const slug = "probe-" + Math.random().toString(36).slice(2, 12);
   let probeRoom;
   try {
-    probeRoom = trystero.joinRoom({ appId: "cb-net-probe" }, slug);
+    probeRoom = trystero.joinRoom({ appId: "yore-net-probe" }, slug);
   } catch (e) {
     console.warn("[network] relay probe joinRoom threw:", e);
     return false;
@@ -980,7 +980,7 @@ function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
 
   // Bare `px-icon px-modem` sprite span — the classic markup used a single
   // px-icon span (48px tall exactly), NOT the composited Glyph widget (whose
-  // .cb-glyph wrapper is 4px taller); "port what painted".
+  // .yore-glyph wrapper is 4px taller); "port what painted".
   const modem = new Span()
     .cls("px-icon")
     .cls("px-modem")

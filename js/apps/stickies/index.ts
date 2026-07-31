@@ -1,12 +1,12 @@
-// Stickies — desktop-layer floating sticky notes, each a cb-window with
+// Stickies — desktop-layer floating sticky notes, each a yore-window with
 // `sticky` + `noTaskButton` so it sits in the band between the wallpaper
 // and normal windows. Multi-window instanceKey app: one VFS record per
-// note under /Home/Library/Stickies/, one cb-window per record.
+// note under /Home/Library/Stickies/, one yore-window per record.
 //
-// This file is DOM-free (the no-DOM gate) — every cb-window handle it
+// This file is DOM-free (the no-DOM gate) — every yore-window handle it
 // touches is treated as an opaque value (never typed/introspected as a DOM
 // element), which is what keeps it compiling under tsconfig.nodom.json
-// despite orchestrating real cb-windows (same pattern as scribe's
+// despite orchestrating real yore-windows (same pattern as scribe's
 // index.ts). The handful of things that genuinely need `document`/`window`
 // (the dual-adopted chrome stylesheet, geometry style reads/writes,
 // contextmenu/geom-changed wiring, pagehide) live in the typed
@@ -76,7 +76,7 @@ const STICKIES_DIR_ICON = appFolderIcon("px-sticker");
 const TRAY_ID = "stickies";
 
 // Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches DIRECTLY on a cb-window element (stickies-window.ts's own
+// file touches DIRECTLY on a yore-window element (stickies-window.ts's own
 // helpers all take `winEl: unknown` already, so only these direct accesses
 // — dataset/classList/setTitle/the app's own `_instance` stash — need a
 // local structural cast, same posture as page/paint/sheet's WinHandle).

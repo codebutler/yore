@@ -1,8 +1,8 @@
-// Public bus topics scripts can subscribe to. Internal `cb.*` topics
+// Public bus topics scripts can subscribe to. Internal `yore.*` topics
 // carry JS-only payloads (DOM nodes, mutation-tracked objects) and
 // participate in close-flow control paths, so we deliberately do NOT
 // expose them directly. Instead we register a small curated set of
-// script-public topics (no `cb.` prefix) and install bridges from each
+// script-public topics (no `yore.` prefix) and install bridges from each
 // internal source — bus topics, VFS subscriptions — into them, with
 // sanitized JSON-able payloads.
 //
@@ -24,15 +24,15 @@ import { isWindowEl } from "../window-manager/window-el.ts";
 // `description` is what Scribe's Dictionary tab will render (PR C).
 export const PUBLIC_TOPICS = {
   "window.opened": {
-    description: "A cb-window was mounted into the desktop.",
+    description: "A yore-window was mounted into the desktop.",
     payload: { app: "string", label: "string" },
   },
   "window.closed": {
-    description: "A cb-window finished its close animation and was removed.",
+    description: "A yore-window finished its close animation and was removed.",
     payload: { app: "string", label: "string" },
   },
   "window.minimized": {
-    description: "A cb-window minimised to the taskbar.",
+    description: "A yore-window minimised to the taskbar.",
     payload: { app: "string", label: "string" },
   },
   "app.changed": {
@@ -56,14 +56,14 @@ export const PUBLIC_TOPICS = {
 
 // Subscription gate. Returns true for:
 //   - Curated public system/app events (PUBLIC_TOPICS keys)
-//   - Any non-`cb.`-prefixed topic name (the script-public namespace —
+//   - Any non-`yore.`-prefixed topic name (the script-public namespace —
 //     scripts use this for script-to-script messaging)
-// Returns false for `cb.*` (internal topics with JS-only payloads that
+// Returns false for `yore.*` (internal topics with JS-only payloads that
 // can wedge the close-flow control path if a script subscriber throws).
 export function isPublicTopic(topic: string) {
   if (typeof topic !== "string" || !topic) return false;
   if (Object.prototype.hasOwnProperty.call(PUBLIC_TOPICS, topic)) return true;
-  return !topic.startsWith("cb.");
+  return !topic.startsWith("yore.");
 }
 
 // True when scripts are forbidden from emitting on this topic. Per
@@ -78,11 +78,11 @@ export function isEmittableByScript(topic: string) {
   return true;
 }
 
-// The slice of a cb-window element the window.* snapshots read. Handlers
+// The slice of a yore-window element the window.* snapshots read. Handlers
 // receive whatever the internal topics carry, so narrowing is structural.
 type WindowElLike = { getAttribute?: (name: string) => string | null } | null | undefined;
 
-// Snapshot a cb-window into the shape scripts see in window.* payloads.
+// Snapshot a yore-window into the shape scripts see in window.* payloads.
 function snapshotWindow(winEl: WindowElLike) {
   return {
     app: winEl?.getAttribute?.("app") || null,
@@ -127,8 +127,8 @@ export function installScriptingBridges() {
   // tick). MutationObserver on document.body with subtree catches every
   // window arrival — they mount into #content for normal windows and
   // into a <dialog> for modal/sheet windows; both descend from body. A
-  // window is either a `<cb-window>` custom element or a WindowSurface's
-  // `.tk-window` div (isWindowEl is tag-agnostic since Phase 3b/3c).
+  // window is either a `<yore-window>` custom element or a WindowSurface's
+  // `.yore-window` div (isWindowEl is tag-agnostic since Phase 3b/3c).
   if (typeof MutationObserver !== "undefined") {
     const mo = new MutationObserver((records) => {
       for (const rec of records) {

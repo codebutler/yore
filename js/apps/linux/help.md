@@ -8,9 +8,9 @@ a genuine Linux kernel and gives you a terminal to work in.
 - Type standard shell commands at the prompt, just like any Linux terminal.
 - BusyBox provides the common Unix utilities (`ls`, `cat`, `cd`, and so on).
 
-## The /mnt/pc mount
+## The /mnt/yore mount
 
-Your desktop's files are available inside Linux at `/mnt/pc`, shared over
+Your desktop's files are available inside Linux at `/mnt/yore`, shared over
 the 9P protocol. This lets you read and work with the same files you see in
 the rest of the system from the Linux command line.
 

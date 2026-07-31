@@ -1,5 +1,7 @@
 # Buzz
 
+Peer chat over the **Yore Chat Protocol** (on YoreNet).
+
 An instant messenger for chatting with peers — sign on with a screen
 name, keep a contact list, and trade messages in real time.
 

@@ -90,11 +90,33 @@ describe("executorPrefs", () => {
       refresh: 10,
     });
   });
+
+  test("screen depth defaults to auto and round-trips 1/32", () => {
+    expect(executorPrefs().bpp).toBe("auto");
+    setExecutorPrefs({ bpp: "1" });
+    expect(executorPrefs().bpp).toBe("1");
+    setExecutorPrefs({ bpp: "32" });
+    expect(executorPrefs().bpp).toBe("32");
+  });
+
+  test("rejects malformed screen depth", () => {
+    setExecutorPrefs({ bpp: "8" } as unknown as Partial<ExecutorPrefs>);
+    expect(executorPrefs().bpp).toBe("auto");
+  });
 });
 
 describe("executorBootArgs", () => {
   test("default prefs emit appearance + system only", () => {
     expect(executorBootArgs(DEFAULT_PREFS)).toEqual(["--appearance", "mac", "--system", "7.0.0"]);
+  });
+
+  test("platinum appearance maps to --appearance platinum", () => {
+    expect(executorBootArgs({ ...DEFAULT_PREFS, appearance: "platinum" })).toEqual([
+      "--appearance",
+      "platinum",
+      "--system",
+      "7.0.0",
+    ]);
   });
 
   test("full shortlist maps to CLI flags", () => {

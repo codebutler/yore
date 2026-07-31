@@ -1,6 +1,6 @@
 // executor-window.ts — the page-side driver for Executor. The toolkit view
 // hands the stage host here via `.hostEl()`; everything that genuinely needs
-// DOM — the framed screen <canvas>, the rootless compositor's cb-windows,
+// DOM — the framed screen <canvas>, the rootless compositor's yore-windows,
 // input listeners, audio playback, clipboard — lives here. DOM-typed, zero
 // `any`: registered in tsconfig.drivers.json (which also exempts it from the
 // no-DOM gate).
@@ -32,7 +32,13 @@
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
-import { executorBootArgs, executorDecorations, MAC_DIR, MAC_DISKS_DIR } from "./settings.ts";
+import {
+  executorBootArgs,
+  executorDecorations,
+  executorPrefs,
+  MAC_DIR,
+  MAC_DISKS_DIR,
+} from "./settings.ts";
 import {
   createMacVolumeServicer,
   type MacVolumeServicer,
@@ -51,7 +57,7 @@ import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 const PC_VFS_DATA_BYTES = 256 * 1024;
 
 // The pc_mactcp ring's data region (#711) — MUST match PC_MACTCP_DATA_BYTES in
-// vendor/executor/pc_vfs/mactcp_bridge.cpp. A SEPARATE ring from /pc so a
+// codebutler/executor src/wind/mactcp_bridge.cpp. A SEPARATE ring from /pc so a
 // blocking TCPRcv parked on the net futex never stalls a guest file call.
 const PC_MACTCP_DATA_BYTES = 64 * 1024;
 
@@ -134,6 +140,11 @@ export interface ExecutorDriverOptions {
    *  Executor's startup app on THIS boot, or null for a normal Browser boot.
    *  Called once at boot; the app clears its pending launch when read. */
   startupApp?: () => string | null;
+  /** The startup app's manifest-declared screen-depth override (index.ts's
+   *  BUNDLED_APPS — e.g. "1" for MacPaint, a B&W screen-smasher that needs
+   *  #792's screen-backed 1-bit path). Consulted only when the Screen depth
+   *  pref is "auto"; null/absent means the color default. */
+  appBpp?: () => "1" | "32" | null;
   /** Per-instance identity (the per-instance-Executor plan,
    *  docs/executor-per-instance-plan.md). Each running Mac app is its own
    *  engine instance; `group` partitions its windows in the taskbar (the
@@ -468,13 +479,13 @@ export function createExecutorDriver(
     // stays first so IDBFS-side images still work.
     env.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
     try {
-      // localStorage["cb.executor.netDebug"]="1" → the MacTCP `.IPP` driver
+      // localStorage["yore.executor.netDebug"]="1" → the MacTCP `.IPP` driver
       // narrates every socket call it services ([mactcp] lines, #711).
-      if (globalThis.localStorage?.getItem("cb.executor.netDebug") === "1")
+      if (globalThis.localStorage?.getItem("yore.executor.netDebug") === "1")
         env.PC_MACTCP_DEBUG = "1";
-      // localStorage["cb.executor.netSelfTest"]="<host>:<port>:<msg>" → the
+      // localStorage["yore.executor.netSelfTest"]="<host>:<port>:<msg>" → the
       // in-engine MacTCP boot self-test (#711). Test harness only.
-      const selftest = globalThis.localStorage?.getItem("cb.executor.netSelfTest");
+      const selftest = globalThis.localStorage?.getItem("yore.executor.netSelfTest");
       if (selftest) {
         const [sHost, sPort, ...sMsg] = selftest.split(":");
         env.PC_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
@@ -502,24 +513,29 @@ export function createExecutorDriver(
       await ensureVfsDir(DISKS_DIR).catch(() => {});
 
       // Host provided → framed (the canvas IS the Mac screen), even when the
-      // global decoration preference is frameless. Screen-smashing 1-bit apps
-      // (MacPaint) mount a host from the hub while the rest of the desktop
-      // stays rootless — see launch() in index.ts.
+      // global decoration preference is frameless.
       const rootless = host == null && rootlessEnabled();
       // Rootless: the guest screen IS the pc desktop (identity coordinate
-      // map) — size it to the viewport minus the taskbar so maximize/drag
-      // pins (apps pass screen bounds) span the real desktop.
-      const taskbar = document.querySelector("cb-taskbar");
+      // map) — size it to the viewport minus the taskbar. Whole-screen apps
+      // (MacPaint's gray "desk" window with its palettes) then fill the
+      // screen like on a real Mac; windowed apps (Geomys) still float.
+      //
+      // Screen depth (the "Screen depth" pref, ExecutorBpp): default color
+      // (32-bit) — the menubar, theme backgrounds, and plain B&W-port
+      // window content all live at the shared screen depth. Under "auto"
+      // the startup app's manifest override (opts.appBpp — MacPaint
+      // declares "1": a B&W screen-smasher whose rootless support, #792,
+      // needs screen-backed 1-bit windows) takes effect. An explicit pref
+      // always wins. Engines are per-app instances, so the choice is per
+      // launched Mac.
+      const taskbar = document.querySelector("yore-taskbar");
       const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
       const deskW = Math.max(SCREEN_W, window.innerWidth);
       const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
-      // Rootless: 32bpp is required — window backing buffers inherit the
-      // screen depth and the JS blitter reads big-endian XRGB. Framed keeps
-      // the engine default depth (1-bit BitMap) so apps that smash via
-      // screenBits.rowBytes (MacPaint's BufToScrn) don't see the PixMap
-      // 0x8000 flag and OOB.
+      const bppPref = executorPrefs().bpp;
+      const rootlessBpp = bppPref !== "auto" ? bppPref : (opts.appBpp?.() ?? "32");
       const args = rootless
-        ? ["--size", `${deskW}x${deskH}`, "--bpp", "32"]
+        ? ["--size", `${deskW}x${deskH}`, "--bpp", rootlessBpp]
         : ["--size", `${SCREEN_W}x${SCREEN_H}`];
       // Hub Settings shortlist (appearance / system / applzone / refresh /
       // sticky / sound) — see settings.ts. Applied every boot so a prefs
@@ -608,7 +624,7 @@ export function createExecutorDriver(
         vfsSab, // SHARED (a SharedArrayBuffer structured-clones, not transfers)
         vfsDebug: (() => {
           try {
-            return globalThis.localStorage?.getItem("cb.executor.vfsDebug") === "1";
+            return globalThis.localStorage?.getItem("yore.executor.vfsDebug") === "1";
           } catch {
             return false;
           }

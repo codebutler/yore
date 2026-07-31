@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { boxedDriveMap, boxedOverlayRoot } from "./mounts.ts";
+import {
+  BOXED_MAX_CONCURRENT,
+  boxedDriveMap,
+  boxedMultiAllowed,
+  boxedOverlayRoot,
+} from "./mounts.ts";
 
 describe("boxed mounts", () => {
   test("overlay root sanitizes instance key", () => {
@@ -12,5 +17,10 @@ describe("boxed mounts", () => {
     expect(m.zDriveHost).toBe("/Home");
     expect(m.cDriveHost).toBe("/Home/Games/foo");
     expect(m.overlayHost).toContain("/Home/Library/Wine/Boxed/");
+  });
+
+  test("multi-instance cap defaults off", () => {
+    expect(BOXED_MAX_CONCURRENT).toBe(1);
+    expect(boxedMultiAllowed()).toBe(false);
   });
 });

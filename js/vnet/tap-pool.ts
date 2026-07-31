@@ -8,7 +8,7 @@ type FrameStream = { readable: ReadableStream; writable: WritableStream };
 // is a bun-tested leaf); summarizes an ethernet II IPv4 TCP/UDP frame by hand.
 function poolDbgOn(): boolean {
   try {
-    return localStorage.getItem("cb.vnet.wanDebug") === "1";
+    return localStorage.getItem("yore.vnet.wanDebug") === "1";
   } catch {
     return false;
   }

@@ -1,7 +1,7 @@
 // stickies-window.ts — the genuinely DOM-owning residue of the old
 // dom-host.js. Everything that could be expressed through a seam (mounting,
 // menus, VFS, tray, dialogs) now lives in index.ts, which stays on the
-// no-DOM gate by treating every cb-window handle as an opaque value. What's
+// no-DOM gate by treating every yore-window handle as an opaque value. What's
 // left here is real DOM: reading/writing a window's inline style
 // (geometry + the paper palette custom properties — the system paper-skin
 // chrome in sdk/gui/window-surface.ts's `FRAME_CSS` reads them, see
@@ -11,7 +11,7 @@
 //
 // DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
-// index.ts stays DOM-free by passing cb-window handles as opaque `unknown`
+// index.ts stays DOM-free by passing yore-window handles as opaque `unknown`
 // values; each seam here casts its handle ONCE at entry.
 
 import { getAllInstanceWindows } from "../../app-mount.ts";
@@ -23,7 +23,7 @@ import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
 
 // The paper look rides the SYSTEM paper skin (sdk/gui/window-surface.ts's
-// `FRAME_CSS`, `.tk-window[skin="paper"]`) — structural chrome only; all color comes from
+// `FRAME_CSS`, `.yore-window[skin="paper"]`) — structural chrome only; all color comes from
 // the inline custom properties applied here per window. Inline properties
 // inherit into the shadow root, so view.ts's widgets (var(--sticky-paper)
 // etc.) and the skin's scrollbar rules (var(--paper-thumb)) both see them.
@@ -179,9 +179,9 @@ export interface StickyWindowHandlers {
 }
 
 // Wires the per-window DOM listeners dom-host.js used to drive via
-// MutationObserver: geometry changes now come from cb-window's own
-// `cb-window-geom-changed` event (fired at the end of a drag/resize —
-// js/components/cb-window.js), and the active-class flip is detected by
+// MutationObserver: geometry changes now come from yore-window's own
+// `yore-window-geom-changed` event (fired at the end of a drag/resize —
+// js/components/yore-window.js), and the active-class flip is detected by
 // diffing on the shared TOPIC_WINDOWS_CHANGED bus topic (fired on every
 // focus/minimize/etc. change) instead of a per-window MutationObserver.
 // Returns an unwire function.
@@ -195,7 +195,7 @@ export function wireStickyWindowEvents(winEl: unknown, handlers: StickyWindowHan
   win.addEventListener("contextmenu", onContextMenu);
 
   const onGeomChanged = () => handlers.onGeomChange();
-  win.addEventListener("cb-window-geom-changed", onGeomChanged);
+  win.addEventListener("yore-window-geom-changed", onGeomChanged);
 
   let wasActive = win.classList.contains("active");
   const offWindowsChanged = busOn(TOPIC_WINDOWS_CHANGED, () => {
@@ -207,7 +207,7 @@ export function wireStickyWindowEvents(winEl: unknown, handlers: StickyWindowHan
 
   return () => {
     win.removeEventListener("contextmenu", onContextMenu);
-    win.removeEventListener("cb-window-geom-changed", onGeomChanged);
+    win.removeEventListener("yore-window-geom-changed", onGeomChanged);
     offWindowsChanged();
   };
 }

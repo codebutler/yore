@@ -6,7 +6,12 @@
 //
 // Guarded localStorage access keeps this importable headless (no throw at load).
 
-import { DEFAULT_PROVIDER_ID, providerIdForUrl } from "./providers.ts";
+import {
+  CUSTOM_PROVIDER_ID,
+  DEFAULT_PROVIDER_ID,
+  providerIdForUrl,
+  type CustomEndpoint,
+} from "./providers.ts";
 
 // wan0 is an L3 TUN (a routed interface), NOT a host on the LAN. These two
 // constants are its internal identity, never advertised to guests (the guest's
@@ -30,7 +35,7 @@ export const WAN_LAN6_PREFIX_LEN = 64;
 /** Public resolver that guest DNS is forwarded to over Wisp UDP. */
 export const WAN_DNS_UPSTREAM = "1.1.1.1";
 
-const WAN_STORE_KEY = "cb.vnet.wan";
+const WAN_STORE_KEY = "yore.vnet.wan";
 
 export interface WanPrefs {
   enabled: boolean;
@@ -38,6 +43,9 @@ export interface WanPrefs {
   provider: string;
   /** Credential for an auth provider — Puter's API token rides in `password`. */
   credentials?: { username: string; password: string };
+  /** Endpoint for the `custom` provider (your own Wisp gateway) — kept even
+   *  while another provider is selected, so switching back doesn't lose it. */
+  custom?: CustomEndpoint;
 }
 
 const DEFAULT_PREFS: WanPrefs = { enabled: false, provider: DEFAULT_PROVIDER_ID };
@@ -48,11 +56,12 @@ export function loadWanPrefs(): WanPrefs {
     if (!raw) return { ...DEFAULT_PREFS };
     const parsed = JSON.parse(raw) as Partial<WanPrefs> & { url?: string };
     // Migrate the legacy { enabled, url } shape to a provider id.
+    const legacyUrl = typeof parsed.url === "string" ? parsed.url : "";
     const provider =
       typeof parsed.provider === "string" && parsed.provider
         ? parsed.provider
-        : typeof parsed.url === "string"
-          ? providerIdForUrl(parsed.url)
+        : legacyUrl
+          ? providerIdForUrl(legacyUrl)
           : DEFAULT_PROVIDER_ID;
     const prefs: WanPrefs = { enabled: !!parsed.enabled, provider };
     if (parsed.credentials && typeof parsed.credentials.password === "string") {
@@ -60,6 +69,16 @@ export function loadWanPrefs(): WanPrefs {
         username: String(parsed.credentials.username ?? ""),
         password: parsed.credentials.password,
       };
+    }
+    if (parsed.custom && typeof parsed.custom.url === "string") {
+      prefs.custom = {
+        url: parsed.custom.url,
+        wispVersion: parsed.custom.wispVersion === 2 ? 2 : 1,
+      };
+    } else if (provider === CUSTOM_PROVIDER_ID && legacyUrl) {
+      // A legacy self-hosted endpoint: carry the URL onto the custom provider
+      // instead of dropping it on the floor (pc#799).
+      prefs.custom = { url: legacyUrl, wispVersion: 1 };
     }
     return prefs;
   } catch {

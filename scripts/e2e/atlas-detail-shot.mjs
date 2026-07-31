@@ -16,7 +16,7 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 
 await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
-await page.evaluate(() => localStorage.setItem("cb.boot.mobileWarningDismissed", "1"));
+await page.evaluate(() => localStorage.setItem("yore.boot.mobileWarningDismissed", "1"));
 // The R2 channel pointer (latest.json) HANGS through the sandbox proxy rather
 // than failing fast; a real offline browser rejects it immediately, so the
 // channel resolver falls back to the installed disc. Emulate that fast failure.
@@ -33,8 +33,8 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("atlas");
 });
-const win = page.locator('.tk-window[app="atlas"]');
-const canvas = page.locator('.tk-window[app="atlas"] .atlas-canvas');
+const win = page.locator('.yore-window[app="atlas"]');
+const canvas = page.locator('.yore-window[app="atlas"] .atlas-canvas');
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(1200);
 await win.screenshot({ path: `${OUT}/atlas-base.png` });
@@ -67,13 +67,13 @@ const installed = await page.evaluate(async (base) => {
 }, BASE);
 
 // 3. Pick "Detailed" from the edition menu — the genuine user flow: the
-//    toolbar button opens the edition shelf (body-mounted .cb-context-menu);
+//    toolbar button opens the edition shelf (body-mounted .yore-context-menu);
 //    selecting an edition mounts the installed disc and reloads the dataset
 //    (js/apps/atlas/index.js selectEdition → "<label> loaded.").
 await win.locator(".atlas-detail").click();
-await page.locator(".cb-context-menu").waitFor({ state: "visible", timeout: 5000 });
-await page.locator(".cb-context-menu").getByText("Detailed — Natural Earth").click();
-await page.locator('.tk-window[app="atlas"] .atlas-msg').filter({ hasText: "Detailed loaded" }).waitFor({ timeout: 20000 });
+await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
+await page.locator(".yore-context-menu").getByText("Detailed — Natural Earth").click();
+await page.locator('.yore-window[app="atlas"] .atlas-msg').filter({ hasText: "Detailed loaded" }).waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
 const isDetailed = await page.evaluate(() =>
   import("/js/apps/atlas/data-source.ts").then((m) => m.editionInstalled("atlas-data")),

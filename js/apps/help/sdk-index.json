@@ -35,7 +35,7 @@
         {
           "path": "js/app-mount.ts",
           "title": "app-mount",
-          "blurb": "mountWindow(manifest) — creates a <cb-window> from JS and inserts it into the desktop.",
+          "blurb": "mountWindow(manifest) — creates a <yore-window> from JS and inserts it into the desktop.",
           "exports": [
             "getInstanceWindow",
             "getSingletonWindow",
@@ -374,7 +374,7 @@
         {
           "path": "js/gui-app.ts",
           "title": "gui-app",
-          "blurb": "mount an sdk/gui toolkit view inside a pc cb-window.",
+          "blurb": "mount an sdk/gui toolkit view inside a pc yore-window.",
           "exports": [
             "windowChrome",
             "toolkitApp",
@@ -418,6 +418,7 @@
             "glyphForApp",
             "glyphForPath",
             "createGlyph",
+            "setGlyphSyncStatus",
             "upgradeGlyphWhenDetected",
             "paintGlyph"
           ]
@@ -483,7 +484,7 @@
           "path": "js/keyboard.ts",
           "title": "keyboard",
           "blurb": "Global keyboard event broker.",
-          "exports": ["pushHandler", "isTextInput"]
+          "exports": ["pushHandler", "isTextInput", "isTextInput", "isTextInput", "isTextInput"]
         },
         {
           "path": "js/magic.ts",
@@ -592,7 +593,7 @@
         {
           "path": "js/properties-window.ts",
           "title": "properties-window",
-          "blurb": "Properties window — small cb-window showing a label/value table of an entry's metadata.",
+          "blurb": "Properties window — small yore-window showing a label/value table of an entry's metadata.",
           "exports": ["showProperties"]
         },
         {
@@ -709,7 +710,7 @@
           "path": "js/undo-history.ts",
           "title": "undo-history",
           "blurb": "Reusable snapshot-based undo/redo history for the document apps (Page, Sheet, Slide, Text, Paint).",
-          "exports": ["createHistory", "historyKeydown"]
+          "exports": ["createHistory", "historyKeydown", "historyKeydown", "historyKeydown"]
         },
         {
           "path": "js/url-schemes.ts",
@@ -787,7 +788,7 @@
         {
           "path": "js/window-frame.ts",
           "title": "window-frame",
-          "blurb": "Window frame geometry — the positioned box a `.tk-window` occupies on the desktop.",
+          "blurb": "Window frame geometry — the positioned box a `.yore-window` occupies on the desktop.",
           "exports": [
             "WIN_HOST_CLASS",
             "frameOf",
@@ -826,12 +827,6 @@
       "label": "UI components",
       "modules": [
         {
-          "path": "js/components/cb-select.ts",
-          "title": "cb-select",
-          "blurb": "createSelect — factory for a <cb-select>-shaped select-dropdown control.",
-          "exports": ["createSelect"]
-        },
-        {
           "path": "js/components/seek-bar.ts",
           "title": "seek-bar",
           "blurb": "Shared seek-bar component.",
@@ -842,6 +837,12 @@
           "title": "virtual-list",
           "blurb": "Thin vanilla wrapper around @tanstack/virtual-core: renders only the visible window of a (potentially huge) flat list…",
           "exports": ["createVirtualList"]
+        },
+        {
+          "path": "js/components/yore-select.ts",
+          "title": "yore-select",
+          "blurb": "createSelect — factory for a <yore-select>-shaped select-dropdown control.",
+          "exports": ["createSelect"]
         }
       ]
     },
@@ -1028,7 +1029,7 @@
         {
           "path": "js/taskbar/elements.ts",
           "title": "elements",
-          "blurb": "Plain-element factories for the taskbar's \"elements\" — these used to be custom elements (<cb-task-button>, <cb-tray-i…",
+          "blurb": "Plain-element factories for the taskbar's \"elements\" — these used to be custom elements (<yore-task-button>, <yore-tr…",
           "exports": [
             "createTray",
             "createStartButton",
@@ -1219,7 +1220,7 @@
           "path": "js/window-manager/window-el.ts",
           "title": "window-el",
           "blurb": "the shared \"is this a window\" selector.",
-          "exports": ["WINDOW_SEL", "closestWindow", "isWindowEl"]
+          "exports": ["WINDOW_SEL", "closestWindow", "isWindowEl", "isWindowMinimized"]
         }
       ]
     },
@@ -1260,17 +1261,11 @@
       ]
     },
     {
-      "id": "js/collab",
-      "label": "Collaboration",
+      "id": "js/yorelink",
+      "label": "YoreLink",
       "modules": [
         {
-          "path": "js/collab/doc-collab.ts",
-          "title": "doc-collab",
-          "blurb": "Reusable single-session collab controller for document apps that join over Yjs + Trystero.",
-          "exports": ["createDocCollab"]
-        },
-        {
-          "path": "js/collab/invite.ts",
+          "path": "js/yorelink/invite.ts",
           "title": "invite",
           "blurb": "Invite crypto + internal-URL minting/parsing.",
           "exports": [
@@ -1284,28 +1279,34 @@
           ]
         },
         {
-          "path": "js/collab/model-diff.ts",
+          "path": "js/yorelink/model-diff.ts",
           "title": "model-diff",
           "blurb": "Pure keyed-collection diffing for the model-backed collab bindings (Sheet cells, Slide cards/backgrounds).",
           "exports": ["stableStringify", "snapshotUnits", "diffSnapshots", "pushUnits", "readUnits"]
         },
         {
-          "path": "js/collab/share-dialogs.ts",
+          "path": "js/yorelink/share-dialogs.ts",
           "title": "share-dialogs",
           "blurb": "Shared \"collab info\" dialog for collaborative apps (Text, Paint, …).",
           "exports": ["makeShareInfo"]
         },
         {
-          "path": "js/collab/text-diff.ts",
+          "path": "js/yorelink/text-diff.ts",
           "title": "text-diff",
           "blurb": "Pure text-diffing helpers shared by the string-backed collab bindings (Text's textarea, Page's contenteditable HTML).",
           "exports": ["computeTextDiff", "applyTextDiff", "adjustCaretAcrossDelta"]
         },
         {
-          "path": "js/collab/y-session.ts",
+          "path": "js/yorelink/y-session.ts",
           "title": "y-session",
           "blurb": "Generic Yjs↔Trystero session shim.",
           "exports": ["joinSession"]
+        },
+        {
+          "path": "js/yorelink/yorelink-doc.ts",
+          "title": "yorelink-doc",
+          "blurb": "Reusable single-session collab controller for document apps that join over Yjs + Trystero.",
+          "exports": ["createYoreLink"]
         }
       ]
     },
@@ -1830,13 +1831,13 @@
         {
           "path": "js/lib/toy-shell.ts",
           "title": "toy-shell",
-          "blurb": "Shared scaffolding for the 7 toy games (Snake, Arkanoid, Chomp, Invaders, Mines, Turing, Walls).",
+          "blurb": "Shared scaffolding for the 8 toy games (Snake, Arkanoid, Chomp, Invaders, Mines, Turing, Tetris, Asteroids, Walls).",
           "exports": ["buildToyShell", "makeWallpaperHost", "makeWindowedHost"]
         },
         {
           "path": "js/lib/toy-shell-types.ts",
           "title": "toy-shell-types",
-          "blurb": "Type-only declarations for the toy-shell frame (js/lib/toy-shell.js) and the shared shape of each toy game's `./game.…",
+          "blurb": "Type-only declarations for the toy-shell frame (js/lib/toy-shell.ts) and the shared shape of each toy game's `./game.…",
           "exports": []
         }
       ]
@@ -2226,30 +2227,6 @@
       "label": "Virtual network",
       "modules": [
         {
-          "path": "js/vnet/cb6-addr.ts",
-          "title": "cb6-addr",
-          "blurb": "identity-namespaced pubkey ↔ IPv6 under the cb6 sink prefix.",
-          "exports": [
-            "CB6_PREFIX",
-            "CB6_PREFIX_BYTES",
-            "IDENTITY_NET_FS",
-            "IDENTITY_NET_FS_CODE",
-            "IDENTITY_BUZZ",
-            "IDENTITY_BUZZ_CODE",
-            "pubkeyHexLen",
-            "pubkeyToBytes",
-            "normalizePubkeyHex",
-            "normalizeIdentityPubkey",
-            "isCb6Address",
-            "toIpv6",
-            "fromIpv6",
-            "matches",
-            "pubkeyFromDnsLabel",
-            "pubkeyFromSplitDnsRest",
-            "splitPubkeyDnsLabels"
-          ]
-        },
-        {
           "path": "js/vnet/config.ts",
           "title": "config",
           "blurb": "pure config + validation for the virtual network (js/vnet).",
@@ -2287,7 +2264,8 @@
             "ping",
             "hostResolve",
             "hostAddress",
-            "hostConnect"
+            "hostConnect",
+            "hostUdpConnect"
           ]
         },
         {
@@ -2311,6 +2289,30 @@
           "title": "tap-pool",
           "blurb": "",
           "exports": ["makeSlot"]
+        },
+        {
+          "path": "js/vnet/yore6-addr.ts",
+          "title": "yore6-addr",
+          "blurb": "identity-namespaced pubkey ↔ IPv6 under the yore6 sink prefix.",
+          "exports": [
+            "YORE6_PREFIX",
+            "YORE6_PREFIX_BYTES",
+            "IDENTITY_NET_FS",
+            "IDENTITY_NET_FS_CODE",
+            "IDENTITY_BUZZ",
+            "IDENTITY_BUZZ_CODE",
+            "pubkeyHexLen",
+            "pubkeyToBytes",
+            "normalizePubkeyHex",
+            "normalizeIdentityPubkey",
+            "isYore6Address",
+            "toIpv6",
+            "fromIpv6",
+            "matches",
+            "pubkeyFromDnsLabel",
+            "pubkeyFromSplitDnsRest",
+            "splitPubkeyDnsLabels"
+          ]
         }
       ]
     },
@@ -2463,7 +2465,7 @@
         {
           "path": "js/wasm-fs/index.ts",
           "title": "index",
-          "blurb": "VFS ↔ Emscripten FS bridge — the shared service every wasm app uses to see pc's files (#201).",
+          "blurb": "VFS ↔ Emscripten FS bridge — the shared service every wasm app uses to see Yore's files (#201).",
           "exports": [
             "ensureVfsDir",
             "readVfsTree",
@@ -2699,7 +2701,7 @@
         {
           "path": "js/buzz/proxy/index.ts",
           "title": "index",
-          "blurb": "Buzz cb6/gateway proxy plugin (IRC + OSCAR).",
+          "blurb": "Buzz yore6/gateway proxy plugin (IRC + OSCAR).",
           "exports": [
             "IRC_PORT",
             "OSCAR_PORT",
@@ -2816,6 +2818,170 @@
             "u32be",
             "concatBytes"
           ]
+        }
+      ]
+    },
+    {
+      "id": "js/folder-sync",
+      "label": "js/folder-sync",
+      "modules": [
+        {
+          "path": "js/folder-sync/bootstrap.ts",
+          "title": "bootstrap",
+          "blurb": "Bootstrap folder-sync with the network state machine.",
+          "exports": ["start"]
+        },
+        {
+          "path": "js/folder-sync/engine.ts",
+          "title": "engine",
+          "blurb": "Sync engine: local subscribe → chg; remote merge → need/chunk; uploads on need.",
+          "exports": [
+            "stopSession",
+            "startAllSessions",
+            "stopAllSessions",
+            "reloadShare",
+            "getSessions"
+          ]
+        },
+        {
+          "path": "js/folder-sync/hash.ts",
+          "title": "hash",
+          "blurb": "Content hashing for synced files.",
+          "exports": ["sha256Hex", "sha256Blob"]
+        },
+        {
+          "path": "js/folder-sync/index.ts",
+          "title": "index",
+          "blurb": "Public API for folder-sync.",
+          "exports": ["createShare", "joinShare", "joinFromUrl", "leaveShare", "setSharePaused"]
+        },
+        {
+          "path": "js/folder-sync/invite.ts",
+          "title": "invite",
+          "blurb": "Invite mint/parse for folder-sync.",
+          "exports": ["buildSyncJoinUrl", "mintInvite"]
+        },
+        {
+          "path": "js/folder-sync/lobby.ts",
+          "title": "lobby",
+          "blurb": "Per-share Trystero rooms for folder-sync.",
+          "exports": ["joinShareRoom"]
+        },
+        {
+          "path": "js/folder-sync/manifest.ts",
+          "title": "manifest",
+          "blurb": "Walk a local sync root into SyncEntry records.",
+          "exports": ["walkLocalTree", "hashFileAt"]
+        },
+        {
+          "path": "js/folder-sync/merge.ts",
+          "title": "merge",
+          "blurb": "Pure merge decisions for folder-sync.",
+          "exports": ["decideMerge", "mergeClocks", "clockLte"]
+        },
+        {
+          "path": "js/folder-sync/paths.ts",
+          "title": "paths",
+          "blurb": "Path helpers for folder-sync.",
+          "exports": [
+            "sanitizeRelPath",
+            "joinRoot",
+            "relFromRoot",
+            "isUnderRoot",
+            "conflictName",
+            "basename",
+            "dirname"
+          ]
+        },
+        {
+          "path": "js/folder-sync/protocol.ts",
+          "title": "protocol",
+          "blurb": "Wire protocol for folder-sync.",
+          "exports": [
+            "APP_ID",
+            "PROTOCOL_VERSION",
+            "ACT_HELLO",
+            "ACT_MAN_GET",
+            "ACT_MAN_PUT",
+            "ACT_NEED",
+            "ACT_CHUNK",
+            "ACT_CHG",
+            "ACT_ACK",
+            "CHUNK_SIZE",
+            "MAX_FILE_BYTES",
+            "REQ_TIMEOUT_MS",
+            "HEARTBEAT_MS",
+            "LOCAL_DEBOUNCE_MS",
+            "UPLOAD_SLOTS",
+            "DOWNLOAD_SLOTS",
+            "TOMBSTONE_TTL_MS",
+            "LIBRARY_ROOT",
+            "DEFAULT_SYNC_ROOT",
+            "SCHEME",
+            "roomNameForShare",
+            "newReqId",
+            "newShareId"
+          ]
+        },
+        {
+          "path": "js/folder-sync/reexports.ts",
+          "title": "reexports",
+          "blurb": "Narrow re-exports so index.ts can `export { … } from \"./reexports.ts\"` without circular imports through tray/engine.",
+          "exports": []
+        },
+        {
+          "path": "js/folder-sync/sign.ts",
+          "title": "sign",
+          "blurb": "Signed envelope helpers for hello / chg.",
+          "exports": ["signPayload", "verifyPayload"]
+        },
+        {
+          "path": "js/folder-sync/status.ts",
+          "title": "status",
+          "blurb": "Reactive sync status for Filer overlays + tray.",
+          "exports": [
+            "statusProp",
+            "getSnapshot",
+            "getSyncStatus",
+            "subscribeSyncStatus",
+            "setEnabled",
+            "setShares",
+            "setTransfers",
+            "addConflict",
+            "clearConflicts"
+          ]
+        },
+        {
+          "path": "js/folder-sync/status-window.ts",
+          "title": "status-window",
+          "blurb": "Singleton Sync Status window opened from the tray.",
+          "exports": ["openSyncStatus"]
+        },
+        {
+          "path": "js/folder-sync/store.ts",
+          "title": "store",
+          "blurb": "Persist share configs + per-share clocks/manifests under /Home/Library/Sync.",
+          "exports": [
+            "listShares",
+            "loadShare",
+            "saveShare",
+            "deleteShare",
+            "inviteUrlFor",
+            "ensureLocalRoot",
+            "stagingPath"
+          ]
+        },
+        {
+          "path": "js/folder-sync/transfer.ts",
+          "title": "transfer",
+          "blurb": "Chunked binary transfer helpers for folder-sync (Wire-style framing).",
+          "exports": ["sendFileChunks", "ChunkAssembler", "verifyAssembled"]
+        },
+        {
+          "path": "js/folder-sync/tray.ts",
+          "title": "tray",
+          "blurb": "Tray icon while any sync share is configured.",
+          "exports": ["syncTray"]
         }
       ]
     },
@@ -3216,7 +3382,7 @@
         {
           "path": "js/shell-server/lobby.ts",
           "title": "lobby",
-          "blurb": "Shell-server P2P lobby — join `cb-shell`, announce serving presence, keep a roster of peers offering a shell.",
+          "blurb": "Shell-server P2P lobby — join `yore-shell`, announce serving presence, keep a roster of peers offering a shell.",
           "exports": [
             "TOPIC_ROSTER_CHANGED",
             "getRoster",
@@ -3575,8 +3741,8 @@
         {
           "path": "js/vnet/proxy/dispatch.ts",
           "title": "dispatch",
-          "blurb": "accepted cb6 TCP → plugin handleConnection.",
-          "exports": ["cb6ActiveConnections", "tryHandleCb6Tcp", "adaptTcpConnection"]
+          "blurb": "accepted yore6 TCP → plugin handleConnection.",
+          "exports": ["yore6ActiveConnections", "tryHandleYore6Tcp", "adaptTcpConnection"]
         },
         {
           "path": "js/vnet/proxy/dns.ts",
@@ -3593,7 +3759,7 @@
         {
           "path": "js/vnet/proxy/index.ts",
           "title": "index",
-          "blurb": "enable/disable cb6 proxy (registry + status).",
+          "blurb": "enable/disable yore6 proxy (registry + status).",
           "exports": [
             "enableProxy",
             "disableProxy",
@@ -3621,13 +3787,13 @@
         {
           "path": "js/vnet/proxy/sink.ts",
           "title": "sink",
-          "blurb": "wan0 TUN without Wisp: terminate cb6 TCP, drop/close the rest.",
-          "exports": ["enableCb6Sink"]
+          "blurb": "wan0 TUN without Wisp: terminate yore6 TCP, drop/close the rest.",
+          "exports": ["enableYore6Sink"]
         },
         {
           "path": "js/vnet/proxy/types.ts",
           "title": "types",
-          "blurb": "manifest + module shapes for the cb6 proxy plugin seam.",
+          "blurb": "manifest + module shapes for the yore6 proxy plugin seam.",
           "exports": []
         }
       ]
@@ -3722,6 +3888,8 @@
           "exports": [
             "PUTER_API_ORIGIN",
             "resolvePuter",
+            "CUSTOM_PROVIDER_ID",
+            "validateWispUrl",
             "WAN_PROVIDERS",
             "DEFAULT_PROVIDER_ID",
             "getProvider",

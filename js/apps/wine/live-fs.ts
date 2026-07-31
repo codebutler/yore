@@ -4,7 +4,7 @@
 // per drive, js/kernel/wasi/futex.ts, over js/sync-fs/vfs-backing.ts):
 //
 //   • C:\  = the exe's pc folder. WRITE-THROUGH only: every guest mutation
-//     persists straight to pc's VFS (replacing the old debounced createVfsMirror
+//     persists straight to YoreFS (replacing the old debounced createVfsMirror
 //     / mirror-ops / persistMirrorOps write-back). READS stay the importSiblings
 //     boot seed — Wine's guest FS is the vendored Map-based VirtualFS
 //     (vendor/wine-assembly/lib/filesystem.js) whose read path (findFirstFile's
@@ -20,7 +20,7 @@
 //     fragile read path runs against real bytes. Writes persist through the
 //     VFS, whose own policy decides writability (EROFS outside /Home + its
 //     carve-outs) — a guest is no more and no less restricted than a native
-//     pc app. Because pc's VFS is
+//     pc app. Because YoreFS is
 //     CASE-SENSITIVE ("/Home/Documents") while the VirtualFS lowercases every
 //     path, a case map (lowercase guest path → real VFS rel path) is built during
 //     enumeration and consulted for every stat/read/write.
@@ -115,7 +115,7 @@ export function wrapLiveFs(
   };
 
   // ── Z:\ (host) drive: live reads + a case map ──────────────────────────────
-  // The Z: drive maps onto pc's VFS root, which is case-sensitive, so every guest path
+  // The Z: drive maps onto YoreFS root, which is case-sensitive, so every guest path
   // (lowercased by the VirtualFS) resolves to its real-case VFS rel through
   // `caseMap`, populated as directories are listed. Seeded with the drive root.
   const hostDrive = host ? makeHostDrive(vfs, host) : null;

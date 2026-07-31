@@ -2,13 +2,25 @@
 // off the playfield edges, paddle, and bricks.
 //
 // Host wiring lets the same logic run as a desktop wallpaper (where the
-// "bricks" are real cb-windows, dock, etc — those get nudged + collapsed
+// "bricks" are real yore-windows, dock, etc — those get nudged + collapsed
 // on hit) or as a windowed app (where a synthetic brick grid is
 // generated to fill the playfield; bricks disappear on hit and the grid
 // refills when cleared). Opt into the synthetic grid with { bricks: true }.
+//
+// #627 Phase 3 §2: this file stays a DOM DRIVER (tsconfig.drivers.json). Its
+// wallpaper "bricks are real windows" feature reaches through actual window
+// elements — collapse + nudge a whole cluster on hit (nudgeCluster/hitObstacle)
+// — which the DOM-free ToyHost deliberately can't hand out (its obstacle rects
+// carry only a stable id, not the element). So it pulls the el-carrying rects
+// from js/desktop-obstacles.ts directly, gated on `!host.isWindowed` to keep
+// the "no desktop obstacles in windowed mode" contract. The surface/pointer/
+// key concerns still go through the v2 host API; only the window-manipulation
+// half is irreducibly DOM. arkanoid's app.ts IS DOM-free (nodom).
 
 import { getWindowsInGroup } from "../../window-manager/index.ts";
+import { getObstacleRects } from "../../desktop-obstacles.ts";
 import type { ToyHost, CreateGameOpts, ToyGameHandle } from "../../lib/toy-shell-types.ts";
+import type { PointerSample } from "../../../sdk/platform/dom.ts";
 
 // A hit-able desktop window: an HTMLElement carrying WindowSurface's
 // toggleCollapse expando (wallpaper mode's "bricks" are real windows).
@@ -109,12 +121,11 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     // Wallpaper host: clientX/Y is already in viewport pixels which
     // matches the canvas. Windowed host: convert relative to the
     // canvas's bounding rect.
-    const r = host.canvas.getBoundingClientRect();
+    const r = host.surface.clientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  function onMove(ev: Event) {
-    const e = ev as MouseEvent;
+  function onMove(e: PointerSample) {
     if (!game) return;
     const W = host.getWidth();
     const p = pointerToLocal(e);
@@ -122,21 +133,19 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     if (game.phase === "aim") game.ball.x = game.paddleX + PADDLE_W / 2;
   }
 
-  function onDown(ev: Event) {
-    const e = ev as MouseEvent & { target: Element | null };
+  function onDown(e: PointerSample) {
     if (!game) return;
-    // Wallpaper mode: clicks on real desktop chrome (windows, dock,
-    // buttons) should go to those elements, not the game.
+    // Wallpaper mode: the canvas is pointer-events:none so clicks land on real
+    // desktop chrome (windows, dock, buttons) — those should go to the chrome,
+    // not the game. Windowed mode scopes the stream to the canvas, so any click
+    // there always launches (matching the old `target === canvas` exception).
     if (
-      e.target &&
-      e.target.closest &&
-      e.target.closest(
-        ".tk-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label",
+      !host.isWindowed &&
+      e.hits(
+        ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label",
       )
     ) {
-      // Exception: in windowed mode the canvas itself is the click target,
-      // and clicks on it should always launch.
-      if (e.target !== host.canvas) return;
+      return;
     }
     if (game.phase === "aim") {
       const a = -Math.PI / 2 + ((Math.random() - 0.5) * Math.PI) / 3;
@@ -170,7 +179,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
   }
 
   function hitObstacle(el: WindowEl, b: Ball) {
-    if (!el.classList.contains("tk-window")) return;
+    if (!el.classList.contains("yore-window")) return;
     if (typeof el.toggleCollapse === "function") el.toggleCollapse();
     const speed = Math.hypot(b.vx, b.vy);
     if (speed > 0) nudgeCluster(el, (b.vx / speed) * NUDGE_PX, (b.vy / speed) * NUDGE_PX);
@@ -285,8 +294,10 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         b.y = ny;
         return;
       }
-      // Desktop-window obstacles (wallpaper mode). Empty in app mode.
-      const obstacles = host.getObstacleRects();
+      // Desktop-window obstacles (wallpaper mode). Empty in app mode. Pulled
+      // straight from desktop-obstacles so the ball can reach `.el` to nudge
+      // the window it hits — the DOM-free ToyHost only exposes id+bounds.
+      const obstacles = host.isWindowed ? [] : getObstacleRects();
       let hitObs = null;
       for (let i = 0; i < obstacles.length; i++) {
         if (rectsOverlap(ballRect, obstacles[i])) {
@@ -344,7 +355,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
 
   function render() {
     if (!game) return;
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
@@ -371,7 +382,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     ctx.arc(game.ball.x, game.ball.y, BALL_R, 0, Math.PI * 2);
     ctx.fill();
 
-    // Score panel: wallpaper mode only — windowed mode uses cb-statusbar.
+    // Score panel: wallpaper mode only — windowed mode uses yore-statusbar.
     if (!host.isWindowed) {
       ctx.fillStyle = panelBg;
       ctx.fillRect(20, 20, 240, 36);
@@ -432,8 +443,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     }
     return false;
   });
-  host.addPointerListener("mousemove", onMove);
-  host.addPointerListener("mousedown", onDown);
+  host.addPointer({ onMove, onDown });
 
   lastT = performance.now();
   rafId = requestAnimationFrame(loop);

@@ -1,12 +1,16 @@
-// pinball-window.ts — the DOM-owning driver for Pinball. The toolkit view
-// (view.ts) builds the chrome (New Game toolbar + SCORE/BALL statusbar) and hands
-// this file the empty stage host element via `.hostEl()`; everything genuinely
-// DOM or per-frame — the 2D canvas, the game-over overlay, the hand-rolled arcade
-// physics, the rAF loop, and the keyboard input — lives here. Same seam as
-// tuxracer-window.ts / cam-window.ts: a typed `.ts` driver reached from
-// index.ts. DOM-typed: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any` — the
-// `.hostEl()` element is cast once at entry.
+// pinball-window.ts — the DOM-FREE playfield driver for Pinball (#627 Phase 3
+// capability-host port). The toolkit view (view.ts) builds the chrome (New
+// Game toolbar + SCORE/BALL statusbar) and hands this file the empty stage
+// host element via `.hostEl()`; everything genuinely per-frame — the 2D
+// canvas, the game-over overlay, the hand-rolled arcade physics, and the rAF
+// loop — lives here, expressed entirely through `sdk/platform/dom.ts` +
+// `canvas.ts`'s opaque handles (`El`/`CanvasEl`, `wrapUnknown`, the
+// module-level `onGlobalKeys`). No DOM type is named anywhere in this file —
+// it's checked DOM-free by tsconfig.nodom.json, same gate as every other
+// toolkit app. (It used to be a DOM-typed `tsconfig.drivers.json` driver, back
+// when `.hostEl()` handed out a raw `HTMLElement` and keyup only had
+// `document.addEventListener` to reach for; the capability-host primitives
+// retired that need.)
 //
 // Custom-physics pinball — no Matter.js. A hand-rolled arcade engine that's
 // deterministic and matches the toy aesthetic of the other grid games. World:
@@ -16,7 +20,14 @@
 // sub-stepped 6× per frame so the ball can't tunnel; ball speed is clamped after
 // each sub-step.
 
-import { createEl, wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
+import {
+  createEl,
+  wrapUnknown,
+  onGlobalKeys,
+  type El,
+  type Dispose,
+  type KeySample,
+} from "../../../sdk/platform/dom.ts";
 import { asCanvas } from "../../../sdk/platform/canvas.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
@@ -621,12 +632,18 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
     return false;
   }
 
-  function onDocumentKeyUp(e: KeyboardEvent): void {
+  // Global (window-wide, not element-focus-scoped) keyup — a flipper key
+  // released while focus has moved elsewhere (Alt-tab, a click on another
+  // window) must still clear its held-key flag, or it sticks "on" forever.
+  // Down handling has no such concern (it goes through the arbitrated
+  // `cx.chrome.onKey` in view.ts, which only fires while this window is
+  // active), so only "up" samples are handled here.
+  function onDocumentKeyUp(k: KeySample): void {
+    if (k.kind !== "up") return;
     if (!sink.isActive()) return;
-    const k = e.key;
-    if (k === "ArrowLeft") state.leftActive = false;
-    if (k === "ArrowRight") state.rightActive = false;
-    if (k === " " || k === "Spacebar") {
+    if (k.key === "ArrowLeft") state.leftActive = false;
+    if (k.key === "ArrowRight") state.rightActive = false;
+    if (k.key === " " || k.key === "Spacebar") {
       state.spaceHeld = false;
       if (state.phase === "plunger") {
         const power = state.charge;
@@ -659,6 +676,8 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
   buildPlayfield();
   palette = readPalette();
 
+  let offGlobalKeyUp: Dispose | null = null;
+
   return {
     onKeyDown,
     newGame(): void {
@@ -667,7 +686,7 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
     start(): void {
       if (state.phase === "ready" || state.phase === "gameover") startNewGame();
       if (rafId === null) {
-        document.addEventListener("keyup", onDocumentKeyUp, true);
+        offGlobalKeyUp = onGlobalKeys(onDocumentKeyUp);
         lastT = performance.now();
         rafId = requestAnimationFrame(loop);
       }
@@ -677,7 +696,8 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-      document.removeEventListener("keyup", onDocumentKeyUp, true);
+      offGlobalKeyUp?.();
+      offGlobalKeyUp = null;
       state.leftActive = false;
       state.rightActive = false;
       state.spaceHeld = false;

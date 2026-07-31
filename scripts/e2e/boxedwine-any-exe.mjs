@@ -26,17 +26,17 @@ await page.goto(`${BASE}/?user=boxedany&mocknet=1`, {
   timeout: 120000,
 });
 await page.waitForFunction(
-  () => !!document.querySelector("cb-taskbar") && !!navigator.serviceWorker?.controller,
+  () => !!document.querySelector("yore-taskbar") && !!navigator.serviceWorker?.controller,
   null,
   { timeout: 90000 },
 );
 await page.evaluate(() => {
-  localStorage.setItem("cb.wine.engine", "boxed");
-  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.wine.engine", "boxed");
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
 });
 await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(
-  () => !!document.querySelector("cb-taskbar") && !!navigator.serviceWorker?.controller,
+  () => !!document.querySelector("yore-taskbar") && !!navigator.serviceWorker?.controller,
   null,
   { timeout: 90000 },
 );
@@ -45,12 +45,12 @@ await page.evaluate(async () => {
   const { openApp } = await import("/js/app-registry.ts");
   await openApp("wine");
 });
-await page.waitForSelector('.tk-window[app="wine"]', { timeout: 30000 });
+await page.waitForSelector('.yore-window[app="wine"]', { timeout: 30000 });
 await page.waitForTimeout(600);
 
 // Double-click Notepad in the catalog table (not SkiFree — forces zip-on-the-fly).
 await page.evaluate(() => {
-  const win = document.querySelector('.tk-window[app="wine"]');
+  const win = document.querySelector('.yore-window[app="wine"]');
   const root = win.$root;
   const cells = [...root.querySelectorAll("*")].filter(
     (el) => (el.textContent || "").trim() === "Notepad" && el.children.length < 3,

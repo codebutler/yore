@@ -102,6 +102,29 @@ export function bindPageHide(fn: () => void): () => void {
   return () => window.removeEventListener("pagehide", fn);
 }
 
+// Create an SVG surface capability for render.ts functions. Encapsulates DOM
+// element creation so render.ts stays DOM-free.
+function createSvgSurface() {
+  return {
+    el(name: string, attrs: Record<string, string | number>) {
+      const el = document.createElementNS(SVGNS, name);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k.includes("-")) {
+          el.setAttribute(k, String(v));
+        } else if (k === "href") {
+          el.setAttributeNS("http://www.w3.org/1999/xlink", "href", String(v));
+        } else {
+          el.setAttribute(k, String(v));
+        }
+      }
+      return el;
+    },
+    createFragment() {
+      return document.createDocumentFragment();
+    },
+  };
+}
+
 // ── structural slices of model.js's document shapes (checkJs:false), built
 // on panels.ts's canonical shapes (BurstFill/BurstStroke/BurstEffect/
 // BurstStyle/BurstSlice imported above and re-exported) so a value this file
@@ -174,7 +197,7 @@ export interface BurstShareInfo {
   update(s: unknown): void;
   close(): void;
 }
-// The cb-window handle as Burst uses it (setTitle/_history are stamped by
+// The yore-window handle as Burst uses it (setTitle/_history are stamped by
 // app-mount / index.ts; shared optional declarations in js/types/globals.d.ts).
 export interface BurstWin extends HTMLElement {
   setTitle(label: string): void;
@@ -496,7 +519,8 @@ function renderAll(entry: BurstEntry): void {
 }
 
 function renderCanvasOnly(entry: BurstEntry): void {
-  renderDoc(entry.canvas!, entry.doc);
+  const surface = createSvgSurface();
+  renderDoc(entry.canvas!, entry.doc, surface);
   if (entry.pen) {
     drawPenPreview(entry);
     return;
@@ -504,12 +528,12 @@ function renderCanvasOnly(entry: BurstEntry): void {
   if (entry.tool === "subselect") {
     const obj = selectedObj(entry);
     if (obj?.kind === "path") {
-      drawPathEdit(entry.overlay!, entry.doc, obj, 1);
+      drawPathEdit(entry.overlay!, entry.doc, obj, 1, surface);
       return;
     }
   }
   const objs = entry.tool === "select" ? selectedObjs(entry) : [];
-  drawSelection(entry.overlay!, entry.doc, objs, entry.marquee, 1, entry.doc.slices);
+  drawSelection(entry.overlay!, entry.doc, objs, entry.marquee, 1, entry.doc.slices, surface);
 }
 
 function saveStyleFromSelection(entry: BurstEntry): void {

@@ -295,7 +295,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
       else if (name === "xref") hooks.onXref(value);
     });
 
-  // Matches the real OS <cb-empty>'s plain/inline look pixel-for-pixel and
+  // Matches the real OS <yore-empty>'s plain/inline look pixel-for-pixel and
   // leaves `display` alone (osStyle's non-overlay variant), so the
   // `bindHidden` toggle below — a bare `hidden` attribute, same as before —
   // keeps working.

@@ -5172,6 +5172,8 @@ var stringToUTF8Array = (str, heap, outIdx, maxBytesToWrite) => {
             return -this.ENOTCONN;
           case 10022:
             return -this.EINVAL;
+          case 10041:
+            return -this.EPROTOTYPE;
           default:
             return -this.EIO;
         }
@@ -5263,10 +5265,12 @@ var stringToUTF8Array = (str, heap, outIdx, maxBytesToWrite) => {
     }
 
   function _bw_vnet_socket(type, protocol) {
-      if ((type | 0) !== 1) return -BwVnet.EPROTOTYPE;
+      // SOCK_STREAM=1, SOCK_DGRAM=2 (Phase 2 UDP via NetBackend.udpConnect).
+      const t = type | 0;
+      if (t !== 1 && t !== 2) return -BwVnet.EPROTOTYPE;
       if (Module["bwNetDebug"]) console.log("[bw-vnet] socket type="+type+" proto="+protocol);
-      const st = BwVnet.round(BwVnet.SOCK_OP.SOCKET, 0, 2, type | 0, protocol | 0, null, 0);
-      if (st < 0) return -BwVnet.ENETUNREACH;
+      const st = BwVnet.round(BwVnet.SOCK_OP.SOCKET, 0, 2, t, protocol | 0, null, 0);
+      if (st < 0) return BwVnet.wsaToLinux(st);
       return st;
     }
 

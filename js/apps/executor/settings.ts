@@ -20,12 +20,25 @@
 
 export type ExecutorDecorations = "frameless" | "framed";
 
-/** Upstream `--appearance`: Mac System-7 chrome, or the Win3-style pack
- *  (Jim's CDEFs + Infinity Windoid — blue title bars). */
-export type ExecutorAppearance = "mac" | "windows";
+/** Upstream `--appearance`: Mac System-7 chrome, the Win3-style pack
+ *  (Jim's CDEFs + Infinity Windoid — blue title bars), or native Platinum
+ *  Appearance Manager paint (the codebutler/executor fork (`src/platinum/`)). */
+export type ExecutorAppearance = "mac" | "windows" | "platinum";
+
+/** Rootless guest screen depth (`--bpp`).
+ *
+ *  "auto" (default) boots COLOR (32-bit) — menubar, theme backgrounds, and
+ *  plain B&W-port window content all live at the shared screen depth — and
+ *  drops to 1-bit only for MacPaint, the bundled B&W screen-smasher whose
+ *  rootless support (#792) needs screen-backed 1-bit windows. Explicit "1"
+ *  or "32" always wins (engines are per-app instances, so the choice only
+ *  affects Macs launched after the change). */
+export type ExecutorBpp = "auto" | "1" | "32";
 
 export interface ExecutorPrefs {
   appearance: ExecutorAppearance;
+  /** Rootless screen depth — see ExecutorBpp. */
+  bpp: ExecutorBpp;
   /** Reported system version, e.g. "7.0.0" / "6.0.7" / "7.5.3". */
   system: string;
   /** Application zone size for `--applzone`, e.g. "4M". `null` = engine
@@ -48,8 +61,8 @@ export interface ExecutorPrefs {
 export const MAC_DIR = "/Home/Library/Mac";
 export const MAC_DISKS_DIR = MAC_DIR + "/Disks";
 
-const DECOR_KEY = "cb.executor.decorations";
-const PREFS_KEY = "cb.executor.prefs";
+const DECOR_KEY = "yore.executor.decorations";
+const PREFS_KEY = "yore.executor.prefs";
 const DEFAULT_DECOR: ExecutorDecorations = "frameless";
 
 /** Upstream default (`system_version = 0x700` in prefs/options.cpp). */
@@ -57,12 +70,20 @@ export const DEFAULT_SYSTEM = "7.0.0";
 
 export const DEFAULT_PREFS: ExecutorPrefs = {
   appearance: "mac",
+  bpp: "auto",
   system: DEFAULT_SYSTEM,
   applzone: null,
   refresh: null,
   stickyMenus: false,
   sound: true,
 };
+
+/** Screen-depth choices shown in the hub Settings tab. */
+export const BPP_OPTIONS: { value: string; label: string }[] = [
+  { value: "auto", label: "Auto (default)" },
+  { value: "32", label: "Color (32-bit)" },
+  { value: "1", label: "Black & white (1-bit)" },
+];
 
 /** Choices shown in the hub Settings tab. Values are passed to `--system`
  *  as-is (major.minor[.patch]; patch defaults to 0). */
@@ -128,7 +149,9 @@ function parsePrefs(raw: string | null): ExecutorPrefs {
   if (!raw) return { ...DEFAULT_PREFS };
   try {
     const j = JSON.parse(raw) as Partial<ExecutorPrefs>;
-    const appearance: ExecutorAppearance = j.appearance === "windows" ? "windows" : "mac";
+    const appearance: ExecutorAppearance =
+      j.appearance === "windows" || j.appearance === "platinum" ? j.appearance : "mac";
+    const bpp: ExecutorBpp = j.bpp === "1" || j.bpp === "32" ? j.bpp : "auto";
     const system =
       typeof j.system === "string" && /^\d+\.\d+(\.\d+)?$/.test(j.system)
         ? j.system
@@ -143,6 +166,7 @@ function parsePrefs(raw: string | null): ExecutorPrefs {
         : null;
     return {
       appearance,
+      bpp,
       system,
       applzone,
       refresh,

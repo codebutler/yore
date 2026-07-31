@@ -39,6 +39,25 @@ paths:
 
 So **default to vendoring engines under `vendor/`**, exactly like DOOM/ScummVM/x86_64-QEMU. Reach for the disc-package system (`.claude/rules/disc-packages.md`) only when there's a *genuine* reason the bytes can't live in the repo — e.g. multi-GB content (Omnia's corpus, the Linux guest image), content that's legally/practically un-committable, or an upstream-hosted file set (Butler's LLM models). "It's ~10–50 MB and only some users need it" is NOT such a reason: vendor it. (Worked example: #640 originally shipped the aarch64/riscv64 QEMU engines as channel disc packages "too heavy for base load"; they load lazily by URL either way, so the discs + build script + publish workflow + install-wizard flow were pure overhead and got reverted to plain `vendor/qemu/` files — see `vendor/qemu/SOURCE.md`.)
 
+## Exception: deps we fork ourselves → fix it in THE FORK
+
+Some vendored deps have an Eric-owned fork upstream of pc. For those, a generic
+fix goes **into the fork**, not into pc's `patches/`:
+
+- **`vendor/wine-assembly/`** → https://github.com/codebutler/wine-assembly.
+  `fetch.sh` clones it. Push generic emulator fixes straight to the fork's
+  `main` (no PRs on the fork); keep a pc patch only for integration a standalone
+  build couldn't want. **Never contact the original upstream repo, author, or
+  demo host.** Fork-first ordering: land the fix in the fork, *then* re-vendor —
+  the reverse strands generic work in pc. Full rule: `.claude/rules/wine.md`.
+- **`vendor/executor/`** → https://github.com/codebutler/executor.
+  `build.sh` clones it. Generic Toolbox / emulator / wasm-submodule fixes go
+  **into the fork** (PR on the fork, then bump `EXECUTOR_REF` + rebuild wasm).
+  pc's `vendor/executor/patches/` stays empty — even wasm submodule glue lives
+  in the fork (`patches/wasm/` + `scripts/apply-wasm-patches.sh`). **No
+  app-specific hacks.** Full rule: `.claude/rules/executor.md`.
+- **`vendor/linux-wasm/`** → built by the `nix-wasm` repo (see its `SOURCE.md`).
+
 ## Upstream bug in a vendored dependency → FIX IT IN OUR REPO (don't file/track upstream)
 
 When a vendored third-party package has a bug, the default is to **fix it in our

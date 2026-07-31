@@ -77,9 +77,10 @@ well-behaved 68k applications and games. There is no serial port, no
 AppleTalk, no INITs/CDEVs (system extensions), and PowerPC support is
 minimal. **TCP networking works** via a from-scratch MacTCP `.IPP` driver
 that talks to pc's host sockets — MacTCP apps (like the bundled
-[Flynn](https://github.com/ecliptik/flynn) Telnet client and
-[Geomys](https://github.com/ecliptik/geomys) Gopher browser) reach the
-internet as pc apps, not as a guest host. Programs that poke undocumented
+[Flynn](https://github.com/ecliptik/flynn) Telnet client,
+[Geomys](https://github.com/ecliptik/geomys) Gopher browser, and
+[Wallops](https://jcs.org/wallops) IRC client) reach the internet as pc
+apps, not as a guest host. Programs that poke undocumented
 parts of the system will not run — that's the nature of an API
 reimplementation. For real full-machine emulation with genuine Apple
 system software, use **Machines** (Mini vMac) instead.
@@ -87,10 +88,8 @@ system software, use **Machines** (Mini vMac) instead.
 **Bundled apps** (seeded into `/Home/Library/Mac` on first hub open):
 **TeachText** (System 6 editor), **Flynn** (Telnet/Finger), **MacPaint**
 (bitmap editor — Bill Atkinson's classic; click **Continue** past the
-32-bit-clean warning — MacPaint always opens in a 640×480 framed window
-even when Executor is otherwise frameless, because it smashes 1-bit rows
-straight into screen memory), and **Geomys** (Gopher browser). Delete any
-of them and it stays gone — each seed is one-shot.
+32-bit-clean warning), **Geomys** (Gopher browser), and **Wallops** (IRC).
+Delete any of them and it stays gone — each seed is one-shot.
 
 ## Compatibility Database
 
@@ -103,7 +102,13 @@ details and comments.
 
 ## Compatibility notes
 
-- Frameless mode runs in 32-bit color at your desktop size; framed mode is
-  a fixed 640×480 screen.
+- Frameless mode sizes the 1-bit Mac screen to your desktop: windowed apps
+  (like Geomys) float as individual pc windows, while whole-screen apps
+  (like MacPaint, whose tool and pattern palettes live in a full-screen
+  gray "desk" window) fill the screen the way they did on a real Mac. Color
+  windows still get private 32bpp buffers; B&W ports stay screen-backed so
+  classic screen-smashers keep working; host windows are identity-mapped and
+  clipped below the Platinum menubar. Framed mode is a fixed 640×480 screen
+  inside one pc window.
 - A first launch extracts Executor's own minimal System file — no Apple
   software is downloaded or bundled.

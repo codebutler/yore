@@ -56,34 +56,34 @@
 +	FS_SHELLEXEC
 +};
 +
-+/* cb host-bridge imports (M6). fork_run runs a serialized block in a fresh
++/* yore host-bridge imports (M6). fork_run runs a serialized block in a fresh
 + * sh.wasm child (bg=1 returns immediately); fork_capture additionally
 + * captures the child's stdout into outbuf and stores its exit status at
 + * *statusp; fork_block is the child-side fetch (len=0 probes the size). */
-+__attribute__((import_module("cb"), import_name("fork_run")))
-+extern int __cb_fork_run(const char *block, int len, int bg);
-+__attribute__((import_module("cb"), import_name("fork_capture")))
-+extern int __cb_fork_capture(const char *block, int len, char *outbuf,
++__attribute__((import_module("yore"), import_name("fork_run")))
++extern int __yore_fork_run(const char *block, int len, int bg);
++__attribute__((import_module("yore"), import_name("fork_capture")))
++extern int __yore_fork_capture(const char *block, int len, char *outbuf,
 +			     int outbufsize, int *statusp);
-+__attribute__((import_module("cb"), import_name("fork_block")))
-+extern int __cb_fork_block(char *buf, int len);
++__attribute__((import_module("yore"), import_name("fork_block")))
++extern int __yore_fork_block(char *buf, int len);
 +/* fork_pipeline (M6b): N serialized blocks, one per pipeline stage, joined by
 + * host pipe queues. buf = [i32 nstages][per stage: i32 len, block bytes]. */
-+__attribute__((import_module("cb"), import_name("fork_pipeline")))
-+extern int __cb_fork_pipeline(const char *buf, int len, int bg);
++__attribute__((import_module("yore"), import_name("fork_pipeline")))
++extern int __yore_fork_pipeline(const char *buf, int len, int bg);
 +
 +/* here_fd (#182 item 1): hand a heredoc body to the worker, which inserts a
 + * byte-buffer Fd straight into the live WASI fd table and returns its index —
 + * no pipe, no temp file. openhere() dup2s it onto the target fd as usual. */
-+__attribute__((import_module("cb"), import_name("here_fd")))
-+extern int __cb_here_fd(const char *text, int len);
++__attribute__((import_module("yore"), import_name("here_fd")))
++extern int __yore_here_fd(const char *text, int len);
 +
 +/* poll_signal (#180 trap delivery): NON-blocking probe of the host's
 + * pending-signal cell in the futex SAB header (the host Atomics.store's a
 + * signo there at any time; this is a plain shared-memory read, no futex
 + * round). consume=1 clears the cell, consume=0 peeks. */
-+__attribute__((import_module("cb"), import_name("poll_signal")))
-+extern int __cb_poll_signal(int consume);
++__attribute__((import_module("yore"), import_name("poll_signal")))
++extern int __yore_poll_signal(int consume);
 +
 +static int forkshell_run(struct forkshell *fs, int bg);
 +static int forkshell_pipeline(union node *n, int flags);
@@ -102,14 +102,14 @@
  	int retval;
  	struct job *jp;
 +
-+	/* cb forkshell (#180): fork children are host-side workers tracked in a
++	/* yore forkshell (#180): fork children are host-side workers tracked in a
 +	 * HOST job table — ash's own jobtab is always empty here, so the stock
 +	 * dowait/waitpid path can only fail. Delegate to the host's `wait`
 +	 * session command through the spawn bridge (blocks until the job(s)
 +	 * exit, returns the exit status). */
 +	{
-+		extern int cb_spawn(char **xargv);
-+		return cb_spawn(argv);
++		extern int yore_spawn(char **xargv);
++		return yore_spawn(argv);
 +	}
 +
  #if BASH_WAIT_N
@@ -126,7 +126,7 @@
 -		ash_msg_and_raise_perror("can't create pipe");
 +	int fd;
  
-+	/* cb heredoc (#182 item 1): no pipe(), no fork — hand the (expanded)
++	/* yore heredoc (#182 item 1): no pipe(), no fork — hand the (expanded)
 +	 * body to the host worker, which wires it as an in-memory read fd in
 +	 * the WASI fd table. The stock pipe() path wedged the shell (sh.wasm
 +	 * has no pipes); any size works now, not just <= PIPE_BUF. */
@@ -156,7 +156,7 @@
 - out:
 -	close(pip[1]);
 -	return pip[0];
-+	fd = __cb_here_fd(p, (int)strlen(p));
++	fd = __yore_here_fd(p, (int)strlen(p));
 +	if (fd < 0)
 +		ash_msg_and_raise_error("can't create heredoc");
 +	return fd;
@@ -169,7 +169,7 @@
  
 -	/* M3b: $(external_cmd) fast path.
 -	 * For a simple NCMD with no redirects/assigns, try to capture stdout via
--	 * cb_spawn_capture.  argv[0] is passed un-resolved; if the host's applet
+-	 * yore_spawn_capture.  argv[0] is passed un-resolved; if the host's applet
 -	 * runner doesn't know the command it returns -1 and we fall through to
 -	 * the pipe/forkshell path (which also fails for builtins, giving the same
 -	 * behaviour as before). We intentionally skip find_command here to avoid
@@ -180,18 +180,18 @@
 -	    && n->ncmd.args->narg.text != NULL) {
 -		/* Grab the raw command name — we only proceed if it looks like
 -		 * an external name (no slashes, not empty).  Builtins are short-
--		 * circuited on the host side (cb_spawn_capture returns -1). */
+-		 * circuited on the host side (yore_spawn_capture returns -1). */
 -		const char *bq_cmd0 = n->ncmd.args->narg.text;
 -		/* Skip if the first arg has embedded expansions (backquote, $) —
 -		 * those need the full arg-expansion machinery that runs later. */
 -		if (bq_cmd0[0] && bq_cmd0[0] != CTLVAR && bq_cmd0[0] != CTLBACKQ
 -		    && bq_cmd0[0] != CTLENDVAR && !strchr(bq_cmd0, '/')) {
--#define CB_BQ_MAX_ARGC  64
--#define CB_BQ_ARG_BUFSZ 4096
--#define CB_BQ_OUT_BUFSZ 65536
--			static char *bq_argv[CB_BQ_MAX_ARGC + 1];
--			static char  bq_arg_storage[CB_BQ_ARG_BUFSZ];
--			static char  bq_outbuf[CB_BQ_OUT_BUFSZ];
+-#define YORE_BQ_MAX_ARGC  64
+-#define YORE_BQ_ARG_BUFSZ 4096
+-#define YORE_BQ_OUT_BUFSZ 65536
+-			static char *bq_argv[YORE_BQ_MAX_ARGC + 1];
+-			static char  bq_arg_storage[YORE_BQ_ARG_BUFSZ];
+-			static char  bq_outbuf[YORE_BQ_OUT_BUFSZ];
 -			struct arglist bq_arglist;
 -			struct strlist *bq_sp;
 -			struct stackmark bq_smark;
@@ -216,10 +216,10 @@
 -			*bq_arglist.lastp = NULL;
 -
 -			for (bq_sp = bq_arglist.list;
--			     bq_sp && bq_ai < CB_BQ_MAX_ARGC;
+-			     bq_sp && bq_ai < YORE_BQ_MAX_ARGC;
 -			     bq_sp = bq_sp->next) {
 -				bq_tlen = (int)strlen(bq_sp->text) + 1;
--				if (bq_bufoff + bq_tlen > CB_BQ_ARG_BUFSZ) {
+-				if (bq_bufoff + bq_tlen > YORE_BQ_ARG_BUFSZ) {
 -					bq_overflow = 1;
 -					break;
 -				}
@@ -233,8 +233,8 @@
 -			expdest = bq_saved_expdest; /* undo expandarg's writes to the outer expansion */
 -
 -			if (bq_ai > 0 && !bq_overflow) {
--				bq_captured = cb_spawn_capture(bq_argv, bq_outbuf,
--				                               CB_BQ_OUT_BUFSZ);
+-				bq_captured = yore_spawn_capture(bq_argv, bq_outbuf,
+-				                               YORE_BQ_OUT_BUFSZ);
 -				if (bq_captured >= 0) {
 -					if (bq_captured > 0) {
 -						result->buf = xmalloc(bq_captured + 1);
@@ -288,7 +288,7 @@
 -			pip[ip] = fd;
 -		}
 -		pushfd(pip[ip]);
-+	/* cb forkshell (M6, #106 item 1): run the $(...) body in a fresh
++	/* yore forkshell (M6, #106 item 1): run the $(...) body in a fresh
 +	 * sh.wasm child seeded with this shell's serialized state; the host
 +	 * captures the child's stdout and hands it back as a buffer (no pipe,
 +	 * no fork). expbackq() consumes result->buf/nleft and frees the buf. */
@@ -319,7 +319,7 @@
  /*static int funcstringsize;    // size of strings in node */
  static void *funcblock;         /* block to allocate function from */
  static char *funcstring_end;    /* end of block to allocate strings from */
-+/* cb forkshell (M6): non-NULL while forkshell_prepare() is serializing. */
++/* yore forkshell (M6): non-NULL while forkshell_prepare() is serializing. */
 +static int fs_size;
 +static void *fs_start;
  
@@ -333,14 +333,14 @@
 +nodeckstrdup(const char *s)
  {
 +	if (!s)
-+		return NULL;   /* cb forkshell: state fields may be NULL */
++		return NULL;   /* yore forkshell: state fields may be NULL */
  	funcstring_end -= SHELL_ALIGN(strlen(s) + 1);
  	return strcpy(funcstring_end, s);
  }
  
  static union node *copynode(union node *);
  
-+/* cb forkshell (M6): while serializing (fs_size != 0), record the location of
++/* yore forkshell (M6): while serializing (fs_size != 0), record the location of
 + * every pointer written into the block in a bitmap appended after it, so
 + * forkshell_init() can relocate them in the child (the malloc'd block lands
 + * at a different address in the fresh instance). One bit per pointer slot. */
@@ -465,16 +465,16 @@
  	}
  	TRACE(("evaltree(%p: %d, %d) called\n", n, n->type, flags));
  
-+	/* cb signal delivery (#180): the host raises a signal by storing its
++	/* yore signal delivery (#180): the host raises a signal by storing its
 +	 * number in a shared SAB cell; poll it here (a cheap import call, once
 +	 * per node) and feed ash's OWN handler — the dotrap() below then runs
 +	 * trap handlers exactly as on a real OS, and an untrapped SIGINT
 +	 * aborts the in-flight command via raise_interrupt (so ^C breaks a
 +	 * busy loop running inside the shell itself). */
 +	{
-+		int cb_sig = __cb_poll_signal(1);
-+		if (cb_sig > 0 && cb_sig < NSIG)
-+			signal_handler(cb_sig);
++		int yore_sig = __yore_poll_signal(1);
++		if (yore_sig > 0 && yore_sig < NSIG)
++			signal_handler(yore_sig);
 +	}
 +
  	dotrap();
@@ -515,7 +515,7 @@
 -	status = 0;
 -	if (backgnd == FORK_FG)
 -		status = waitforjob(jp);
-+	/* cb forkshell (M6, #106 item 1): serialize state + the subshell node;
++	/* yore forkshell (M6, #106 item 1): serialize state + the subshell node;
 +	 * the host runs it in a fresh sh.wasm child. Foreground blocks for the
 +	 * child's exit status; background ( ... & , cmd & ) returns immediately
 +	 * while the child streams to the terminal. */
@@ -539,7 +539,7 @@
  		}
  	}
  
-+	/* cb forkshell (M6b, #106 item 1): pipelines with shell-code stages
++	/* yore forkshell (M6b, #106 item 1): pipelines with shell-code stages
 +	 * (builtins, compounds, functions). Each stage runs in its own fresh
 +	 * sh.wasm child seeded with this shell's serialized state; the host
 +	 * joins the stages with pipe queues (the M5 plumbing). All-external
@@ -641,14 +641,14 @@
  			inter++;
  			chkmail();
  		}
-+		/* cb signal delivery (#180): a signal raised while the shell was
++		/* yore signal delivery (#180): a signal raised while the shell was
 +		 * blocked reading the prompt (e.g. ^C with a trap set) is picked
 +		 * up here, so the trap fires before the next command instead of
 +		 * being deferred until one runs. */
 +		{
-+			int cb_sig = __cb_poll_signal(1);
-+			if (cb_sig > 0 && cb_sig < NSIG)
-+				signal_handler(cb_sig);
++			int yore_sig = __yore_poll_signal(1);
++			if (yore_sig > 0 && yore_sig < NSIG)
++				signal_handler(yore_sig);
 +			dotrap();
 +		}
  		n = parsecmd(inter);
@@ -658,7 +658,7 @@
  #endif
  	INIT_G_cmdtable();
  
-+	/* cb forkshell child (M6): "sh --fs" — fetch the serialized parent
++	/* yore forkshell child (M6): "sh --fs" — fetch the serialized parent
 +	 * state from the host, install it, run the node. Never returns. */
 +	if (argv[1] && strcmp(argv[1], "--fs") == 0 && !argv[2]) {
 +		forkshell_init();
@@ -679,8 +679,8 @@
 + *
 + * Ported from busybox-w32's shell/ash.c (GPL-2.0), with the Windows shared-
 + * memory mapping replaced by a malloc'd block handed to the host via
-+ * cb.fork_run / cb.fork_capture and re-fetched in the child via
-+ * cb.fork_block. The funcblock/funcstring/relocation-bitmap layout and the
++ * yore.fork_run / yore.fork_capture and re-fetched in the child via
++ * yore.fork_block. The funcblock/funcstring/relocation-bitmap layout and the
 + * copy helpers are kept as close to upstream as the 1.36.1 base allows
 + * (no JOBS, no MAX_HISTORY; basepf/g_parsefile/commandname are file statics
 + * here, not globals_misc members, so they are not serialized).
@@ -1130,7 +1130,7 @@
 +	struct forkshell *blk = forkshell_prepare(fs);
 +	int status;
 +
-+	status = __cb_fork_run((char *)blk, forkshell_blocklen(blk), bg);
++	status = __yore_fork_run((char *)blk, forkshell_blocklen(blk), bg);
 +	free(blk);
 +	if (status < 0)
 +		ash_msg_and_raise_error("can't fork");
@@ -1139,7 +1139,7 @@
 +
 +/* Max captured $(...) output. The host clamps to the SAB data region anyway
 + * (1 MiB); 256 KiB of command substitution is generous for a shell. */
-+#define CB_FORK_CAPTURE_MAX (256*1024)
++#define YORE_FORK_CAPTURE_MAX (256*1024)
 +
 +static int
 +forkshell_capture(struct forkshell *fs, char **bufp, int *statusp)
@@ -1149,9 +1149,9 @@
 +	int n;
 +
 +	*bufp = NULL;
-+	out = ckmalloc(CB_FORK_CAPTURE_MAX);
-+	n = __cb_fork_capture((char *)blk, forkshell_blocklen(blk),
-+			      out, CB_FORK_CAPTURE_MAX, statusp);
++	out = ckmalloc(YORE_FORK_CAPTURE_MAX);
++	n = __yore_fork_capture((char *)blk, forkshell_blocklen(blk),
++			      out, YORE_FORK_CAPTURE_MAX, statusp);
 +	free(blk);
 +	if (n < 0) {
 +		free(out);
@@ -1207,7 +1207,7 @@
 +	buf[2] = (char)((nstages >> 16) & 0xff);
 +	buf[3] = (char)((nstages >> 24) & 0xff);
 +
-+	status = __cb_fork_pipeline(buf, off, n->npipe.pipe_backgnd);
++	status = __yore_fork_pipeline(buf, off, n->npipe.pipe_backgnd);
 +	free(buf);
 +	if (status < 0)
 +		ash_msg_and_raise_error("can't fork");
@@ -1310,11 +1310,11 @@
 +	static struct jmploc fs_handler;
 +
 +	/* fetch the serialized block from the host */
-+	total = __cb_fork_block((char *)NULL, 0);
++	total = __yore_fork_block((char *)NULL, 0);
 +	if (total <= (int)sizeof(struct forkshell))
 +		return;
 +	fs = ckmalloc(total);
-+	if (__cb_fork_block((char *)fs, total) != total)
++	if (__yore_fork_block((char *)fs, total) != total)
 +		return;
 +
 +	/* this memory can't be freed */
@@ -1358,7 +1358,7 @@
 +	reinitvar();
 +
 +	/* Thread the parent's cwd into wasi-libc's emulated cwd so relative
-+	 * paths in the child — and cb_pack_cwd()'s getcwd() for any externals
++	 * paths in the child — and yore_pack_cwd()'s getcwd() for any externals
 +	 * the child spawns — resolve against it (M4 parity). */
 +	if (fs->gmp->curdir[0] == '/')
 +		chdir(fs->gmp->curdir);

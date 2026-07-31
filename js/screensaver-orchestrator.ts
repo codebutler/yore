@@ -18,7 +18,7 @@ export { isSaverActive, isInputShielded, screensaverActive, TOPIC_SCREENSAVER_AC
 
 // ── Tunables ─────────────────────────────────────────────────────────
 const DEFAULT_TIMEOUT_SEC = 120;
-const STORAGE_KEY = "cb.saver";
+const STORAGE_KEY = "yore.saver";
 // ─────────────────────────────────────────────────────────────────────
 
 // Headless/automation guard. Playwright/Puppeteer/Selenium set
@@ -28,12 +28,12 @@ const STORAGE_KEY = "cb.saver";
 // Only the AUTOMATIC path is suppressed — explicit activation (lockScreen /
 // double-click a saver / previewSaver) still works, so a test can exercise the
 // saver deliberately. Escape hatch for a test that wants the real idle timer:
-// `?saver=1` or localStorage["cb.saver.forceIdle"]="1".
+// `?saver=1` or localStorage["yore.saver.forceIdle"]="1".
 function idleFireSuppressed() {
   try {
     if (navigator.webdriver !== true) return false;
     if (new URLSearchParams(location.search).get("saver") === "1") return false;
-    if (localStorage.getItem("cb.saver.forceIdle") === "1") return false;
+    if (localStorage.getItem("yore.saver.forceIdle") === "1") return false;
     return true;
   } catch {
     return false;

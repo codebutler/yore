@@ -40,6 +40,17 @@ export function openFile(entry: { path?: string } | null | undefined): void {
   void openFiler(entry?.path || "/");
 }
 
+/** yfp://<host>/<path> → /Network/<host>/<path> (Yore File Protocol). */
+export function openUrl(url: URL | string): void {
+  const u = typeof url === "string" ? new URL(url) : url;
+  const host = decodeURIComponent(u.hostname || u.host || "").replace(/\.$/, "");
+  let rest = decodeURIComponent(u.pathname || "/");
+  if (!rest.startsWith("/")) rest = "/" + rest;
+  if (rest === "/") rest = "";
+  const path = host ? `/Network/${host}${rest}` : "/Network";
+  void openFiler(path);
+}
+
 // "Filer.showDesktop()" verb — minimise every visible window so the
 // desktop is uncovered. Matches the macOS Finder behaviour from the
 // cross-app scripting demos in docs/cross-app-scripting.md.

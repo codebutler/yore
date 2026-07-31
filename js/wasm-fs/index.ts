@@ -1,5 +1,5 @@
 // VFS ↔ Emscripten FS bridge — the shared service every wasm app uses
-// to see pc's files (#201). Three layers, take what you need:
+// to see Yore's files (#201). Three layers, take what you need:
 //
 //  1. Read-only import (ScummVM game data, DOOM WADs):
 //     `readVfsTree(vfsPath, { ensure, filter })` walks a VFS folder

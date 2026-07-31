@@ -61,7 +61,8 @@ interface ClassiCubeWindowGlobals {
   createClassiCube?(config: ClassiCubeModuleConfig): Promise<EmscriptenModuleInstance>;
 }
 
-export interface EngineInstance {
+// Opaque engine instance handle — DOM types stay internal.
+interface EngineInstance {
   canvas: HTMLCanvasElement;
   module: EmscriptenModuleInstance;
   texturePackUrl: string;
@@ -69,10 +70,10 @@ export interface EngineInstance {
 }
 
 let instance: EngineInstance | null = null; // { canvas, module, texturePackUrl, cleanups } once booted
-let bootPromise: Promise<EngineInstance> | null = null; // in-flight boot, dedup'd across callers
+let bootPromise: Promise<unknown> | null = null; // in-flight boot, dedup'd across callers
 let factoryPromise: Promise<NonNullable<ClassiCubeWindowGlobals["createClassiCube"]>> | null = null; // one-time load of the createClassiCube factory
 
-export function getInstance(): EngineInstance | null {
+export function getInstance(): unknown {
   return instance;
 }
 
@@ -100,7 +101,7 @@ function loadFactory(): Promise<NonNullable<ClassiCubeWindowGlobals["createClass
 }
 
 export interface BootEngineOptions {
-  host?: HTMLElement;
+  host: unknown; // opaque handle to stage element; cast internally
   onStatus?: ((text: string) => void) | null;
 }
 
@@ -108,14 +109,12 @@ export interface BootEngineOptions {
  * Boot ClassiCube into `host` (the toolkit view's stage element). Creates the
  * <canvas> inside it. Dedup'd: concurrent callers share one boot.
  */
-export async function bootEngine({
-  host,
-  onStatus = null,
-}: BootEngineOptions = {}): Promise<EngineInstance> {
+export async function bootEngine({ host, onStatus = null }: BootEngineOptions): Promise<unknown> {
   if (instance) return instance;
   if (bootPromise) return bootPromise;
   if (!host) throw new Error("bootEngine: host is required");
-  const bootHost = host;
+  // Cast the opaque host to HTMLElement once at entry.
+  const bootHost = host as HTMLElement;
 
   bootPromise = (async () => {
     const createClassiCube = await loadFactory();
@@ -150,7 +149,7 @@ export async function bootEngine({
     };
     syncSize();
     // Transform-free getBoundingClientRect so ClassiCube's sizing/mouse math
-    // isn't skewed by the cb-window's .fade-in scale (the #canvas selector
+    // isn't skewed by the yore-window's .fade-in scale (the #canvas selector
     // itself is handled by the glue codemod → Module.canvas).
     adaptShadowCanvas(canvas);
 
@@ -202,7 +201,7 @@ export async function bootEngine({
     });
 
     // Resize: ClassiCube listens for a window 'resize' and re-reads the canvas
-    // backing size. On a cb-window geom change (end of drag / maximize), resize
+    // backing size. On a yore-window geom change (end of drag / maximize), resize
     // the backing store and nudge the engine. A ResizeObserver on the stage
     // covers programmatic layout changes.
     const onGeom = () => {
@@ -213,8 +212,8 @@ export async function bootEngine({
     const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
     const win = (rootHost as Element | null)?.closest?.(WINDOW_SEL);
     if (win) {
-      win.addEventListener("cb-window-geom-changed", onGeom);
-      cleanups.push(() => win.removeEventListener("cb-window-geom-changed", onGeom));
+      win.addEventListener("yore-window-geom-changed", onGeom);
+      cleanups.push(() => win.removeEventListener("yore-window-geom-changed", onGeom));
     }
     const ro = new ResizeObserver(onGeom);
     if (stage) ro.observe(stage);

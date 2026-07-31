@@ -30,6 +30,13 @@
 
 export type Dispose = () => void;
 
+// The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
+// `WINDOW_SEL`) — inlined as a literal (not imported) so `sdk/platform/`
+// doesn't take a dependency on `js/`. Same rationale + duplicate literal as
+// `engine-host.ts`'s private copy; keep both in sync if the window frame's
+// class ever changes.
+const TK_WINDOW_SEL = ".yore-window";
+
 /** A layout rectangle, in CSS pixels relative to the viewport — the DOM-free
  *  shape of `getBoundingClientRect()`. The toolkit anchors menus/click-info to
  *  these bounds without ever naming `DOMRect`. */
@@ -42,15 +49,198 @@ export interface Rect {
   readonly height: number;
 }
 
-/** A single pointer observation delivered by `El.onDrag` — plain data, never a
- *  raw `PointerEvent` (the toolkit and everything above it are DOM-free). */
+/** A single pointer observation delivered by `El.onDrag` / `El.onPointerStream`
+ *  — plain data, never a raw `PointerEvent` (the toolkit and everything above
+ *  it are DOM-free). `button` mirrors `PointerEvent.button` (0 left / 1 middle
+ *  / 2 right) — `onDrag`'s own gesture is always left-button and ignores it,
+ *  but `onPointerStream` callers that must tell buttons apart (a game routing
+ *  left-click to "fire" and right-click to "bomb") need it on the sample
+ *  itself. `preventDefault()` lets a caller suppress the browser's default
+ *  action for one specific sample (e.g. a right-button down that shouldn't
+ *  arm the context menu) without ever naming `PointerEvent`. */
 export interface PointerSample {
   readonly pointerId: number;
+  readonly button: number;
   readonly clientX: number;
   readonly clientY: number;
   readonly shift: boolean;
   readonly alt: boolean;
   readonly pointerType: "mouse" | "touch" | "pen";
+  preventDefault(): void;
+  /** `preventDefault()` + `stopPropagation()` in one call — a wallpaper game
+   *  marking a pointer "handled" so the desktop underneath (whose chrome the
+   *  pointer-events:none canvas lets the event reach) doesn't also act on it,
+   *  and so a right-button `onContextMenu` suppresses the native menu. Same
+   *  idiom as `KeySample.consume()`. */
+  consume(): void;
+  /** Composed-path closest test — true when the pointer landed on (or inside)
+   *  an element matching `selector`, false otherwise. A wallpaper game skips
+   *  pointers that hit real desktop chrome (`hits(".yore-window, yore-taskbar, …")`)
+   *  without ever naming a DOM node; pierces shadow roots. */
+  hits(selector: string): boolean;
+}
+
+/** One key transition (keydown or keyup) from `El.onKeys` or the module-level
+ *  `onGlobalKeys` — plain data, never a raw `KeyboardEvent`. `key`/`code` are
+ *  the DOM strings verbatim (`key` is the logical character, `code` the
+ *  physical position — SDL/engine ports key off `code`), but the SAMPLE
+ *  itself is ours: nothing above `sdk/platform/` may cast an `Event` back to
+ *  `KeyboardEvent`. `consume()` is `preventDefault()` + `stopPropagation()` on
+ *  the underlying event, exposed as a method rather than handing back the
+ *  event itself — a caller marks a key "handled" without ever touching DOM. */
+export interface KeySample {
+  readonly kind: "down" | "up";
+  readonly key: string;
+  readonly code: string;
+  readonly repeat: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  /** Whether the key transition landed while a text input is focused (an
+   *  `<input>`/`<textarea>`/`<select>`/contentEditable, resolved off the
+   *  composed path so it pierces shadow roots). A DOM-free replacement for the
+   *  `isTextInput(event)` guard that global-shortcut handlers (a wallpaper
+   *  game's "R restarts") use to yield while the user is typing — the host
+   *  computes it so the handler never reads `activeElement`/the event target,
+   *  the same posture as the toolkit's `KeyInfo.inText`. */
+  readonly inText: boolean;
+  /** `preventDefault()` alone (no `stopPropagation()`) — for a caller that
+   *  must suppress the browser's default action for a shortcut (e.g. a
+   *  terminal's ⌘T/⌘W tab commands, which would otherwise open/close a real
+   *  browser tab) without also stopping the key from bubbling to any other
+   *  listener, unlike `consume()`. Mirrors `PointerSample`'s separate
+   *  `preventDefault()`/`consume()` pair. */
+  preventDefault(): void;
+  consume(): void;
+}
+
+/** One wheel tick from `El.onWheel` — plain data, never a raw `WheelEvent`.
+ *  `x`/`y` are client coordinates (where the wheel event landed); `dx`/`dy`
+ *  are ALWAYS normalized to CSS pixels, regardless of the browser's reported
+ *  `deltaMode` (line- or page-based wheels are scaled up first), so a caller
+ *  never has to branch on the mode itself. */
+export interface WheelSample {
+  readonly x: number;
+  readonly y: number;
+  readonly dx: number;
+  readonly dy: number;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  consume(): void;
+}
+
+/** Options for `El.onPointerStream` — a free-running pointer observation
+ *  stream on ONE element (down/move/up/cancel), distinct from the capture-drag
+ *  GESTURE `El.onDrag` already provides: a paint canvas or a game that
+ *  hit-tests/paints on every move (not just during a drag) rides this instead.
+ *  `capture: true` calls `setPointerCapture` on down, so move/up/cancel keep
+ *  arriving for that pointer even once it leaves the element's bounds (or the
+ *  browser viewport) — the reliable-release shape a held button state (a
+ *  "firing" flag) needs so it can never get stuck on. Without `capture`, move
+ *  only fires while the pointer is physically over the element, same as a
+ *  plain DOM listener. */
+export interface PointerStreamOpts {
+  capture?: boolean;
+  onDown?(p: PointerSample): void;
+  onMove?(p: PointerSample): void;
+  onUp?(p: PointerSample): void;
+  onCancel?(p: PointerSample): void;
+  /** A completed primary/secondary click (`click` event — down+up on the same
+   *  target). Distinct from `onDown` so a game can act on release, and so a
+   *  wallpaper stream can listen capture-phase to beat the desktop. */
+  onClick?(p: PointerSample): void;
+  /** A context-menu request (`contextmenu` event, right button). `consume()`
+   *  suppresses the native/desktop menu — the reason this can't be folded into
+   *  an `onDown` with `button === 2` (the menu fires on its own event). */
+  onContextMenu?(p: PointerSample): void;
+}
+
+// Shared KeyboardEvent → KeySample / WheelEvent → WheelSample conversions,
+// used by both the element-scoped (`El.onKeys`/`onWheel`) and module-level
+// (`onGlobalKeys`) listeners below. The cast from `Event` lives HERE, once,
+// at the platform boundary — nothing above this file ever names
+// `KeyboardEvent`/`WheelEvent`.
+// Whether an event landed on a text-entry element — resolved off the composed
+// path's first node (`composedPath()[0]`), NOT `e.target`: an app body renders
+// inside a shadow root, so by capture-phase the target has retargeted to the
+// shadow host and an inner input/textarea/contenteditable would look non-text.
+// Mirrors js/keyboard.ts's `isTextInput` (which platform can't import — that's
+// a js/ program module), inlined here so the cast to a DOM node lives at the
+// platform boundary alone.
+function eventInText(e: Event): boolean {
+  const t = e.composedPath()[0] ?? e.target;
+  if (!(t instanceof Element)) return false;
+  if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return true;
+  return t instanceof HTMLElement && t.isContentEditable;
+}
+
+export function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample {
+  return {
+    kind,
+    key: e.key,
+    code: e.code,
+    repeat: e.repeat,
+    shift: e.shiftKey,
+    alt: e.altKey,
+    ctrl: e.ctrlKey,
+    meta: e.metaKey,
+    inText: eventInText(e),
+    preventDefault: () => e.preventDefault(),
+    consume: () => {
+      e.preventDefault();
+      e.stopPropagation();
+    },
+  };
+}
+
+// DOM_DELTA_LINE (1) and DOM_DELTA_PAGE (2) wheel deltas are reported in
+// "lines"/"pages", not pixels — scale them up so `WheelSample.dx`/`dy` are
+// always CSS pixels. 16px approximates one text line; a page is the viewport
+// height. DOM_DELTA_PIXEL (0, the common case — trackpads and most mice)
+// passes through unscaled.
+const WHEEL_LINE_PX = 16;
+function wheelSampleFrom(e: WheelEvent): WheelSample {
+  const scale = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? window.innerHeight : 1;
+  return {
+    x: e.clientX,
+    y: e.clientY,
+    dx: e.deltaX * scale,
+    dy: e.deltaY * scale,
+    shift: e.shiftKey,
+    ctrl: e.ctrlKey,
+    consume: () => {
+      e.preventDefault();
+      e.stopPropagation();
+    },
+  };
+}
+
+// Shared `MouseEvent`/`PointerEvent` → `PointerSample` conversion, used by
+// `El.onDrag`, `El.onPointerStream`, and the module-level
+// `onGlobalPointerStream`. Accepts a plain `MouseEvent` (a `click`/
+// `contextmenu` event is one, and lacks pointerId/pointerType) as well as a
+// `PointerEvent` (its subclass). The cast to the DOM event lives HERE, once,
+// at the platform boundary — nothing above this file names it.
+function pointerSampleFrom(e: MouseEvent): PointerSample {
+  const pe = e as PointerEvent;
+  const pointerType =
+    pe.pointerType === "touch" || pe.pointerType === "pen" ? pe.pointerType : "mouse";
+  return {
+    pointerId: typeof pe.pointerId === "number" ? pe.pointerId : -1,
+    button: e.button,
+    clientX: e.clientX,
+    clientY: e.clientY,
+    shift: e.shiftKey,
+    alt: e.altKey,
+    pointerType,
+    preventDefault: () => e.preventDefault(),
+    consume: () => {
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    hits: (sel) => e.composedPath().some((n) => n instanceof Element && n.matches(sel)),
+  };
 }
 
 /** Options for `El.onDrag` — the one pointer-capture drag loop. Callbacks
@@ -64,6 +254,18 @@ export interface DragMechanics {
   onStart?(p: PointerSample): void;
   onMove(p: PointerSample): void;
   onEnd?(p: PointerSample): void;
+}
+
+/** A single Web-Animations keyframe, expressed as plain property → value data
+ *  — no DOM `Keyframe` type crosses the boundary (see `El.animate`). Mirrors
+ *  `sdk/gui/toolkit.ts`'s `AnimFrame`, duplicated here since platform can't
+ *  depend on the toolkit (the dependency runs the other way). */
+export type AnimFrame = Record<string, string | number>;
+export interface AnimateOpts {
+  duration: number;
+  easing?: string;
+  iterations?: number;
+  fill?: "none" | "forwards" | "backwards" | "both" | "auto";
 }
 
 // ── adopted micro-sheets ─────────────────────────────────────────────────
@@ -184,7 +386,7 @@ export class El {
 
   // ── styling ──
   /** Set an inline style property (or a `--custom` property — the toolkit's
-   *  `--tk-v-*` state-value indirection sets those through here too).
+   *  `--yore-v-*` state-value indirection sets those through here too).
    *  Accepts camelCase too: `setProperty` only understands kebab-case, and a
    *  caller ported off `el.style.alignItems = …` (the IDL spelling) would
    *  otherwise silently no-op — a class of invisible layout regression the
@@ -245,7 +447,7 @@ export class El {
     return this.raw.style.getPropertyValue(normalizeStyleProp(prop));
   }
   /** Dispatch a bubbling-less CustomEvent by name (a window frame announces
-   *  `cb-window-geom-changed` when its geometry settles). */
+   *  `yore-window-geom-changed` when its geometry settles). */
   dispatch(event: string): void {
     this.raw.dispatchEvent(new CustomEvent(event));
   }
@@ -439,6 +641,13 @@ export class El {
   hasClass(c: string): boolean {
     return this.raw.classList.contains(c);
   }
+  /** Whether the element is currently attached to a document/shadow-root tree
+   *  (`Node.isConnected`) — a live-poll loop (a lobby match-list refresh timer)
+   *  uses this to stop once its window has been torn down, without holding an
+   *  opaque top-level host handle just to ask "am I still mounted". */
+  isConnected(): boolean {
+    return this.raw.isConnected;
+  }
   /** Whether `node` is this element or a descendant of it — a containment
    *  hit-test (an outside-pointer handler checking whether a click landed
    *  inside a menu/submenu). */
@@ -449,6 +658,18 @@ export class El {
    *  stack entry against the flyout a hovered row's `closest()` resolved to). */
   is(node: Node): boolean {
     return this.raw === node;
+  }
+  /** The closest ancestor window frame (`.yore-window`), resolved by walking up
+   *  through one shadow boundary (`getRootNode().host`) when this element
+   *  sits inside an app's shadow-DOM body — the same lookup `EngineHost` does
+   *  internally for its own titlebar routing (`sdk/platform/engine-host.ts`'s
+   *  private `TK_WINDOW_SEL` constant). Returns an OPAQUE handle (never
+   *  `Element`) suitable for `pickPath({ parent })` / `customDialog({ parent
+   *  })`, which resolve it back to a real window element internally — `null`
+   *  if this element isn't (yet) inside a mounted window. */
+  closestWindow(): unknown {
+    const root = this.raw.getRootNode();
+    return root instanceof ShadowRoot ? (root.host.closest(TK_WINDOW_SEL) ?? null) : null;
   }
   /** Attach (and return) an open shadow root — the app-isolation host. The
    *  ShadowRoot is a boundary object: app-mount and the mounted app render
@@ -515,6 +736,12 @@ export class El {
   setScrollTop(top: number): void {
     this.raw.scrollTop = top;
   }
+  /** Read this element's own vertical scroll offset (an infinite-scroll
+   *  "near the bottom yet?" check pairs this with `clientHeight()` and
+   *  `scrollHeight()`). */
+  scrollTop(): number {
+    return this.raw.scrollTop;
+  }
   scrollWidth(): number {
     return this.raw.scrollWidth;
   }
@@ -532,15 +759,7 @@ export class El {
    *  lives here. Returns a disposer that detaches everything. */
   onDrag(opts: DragMechanics): Dispose {
     let active: { pointerId: number; prevCursor: string } | null = null;
-    const sample = (pe: PointerEvent): PointerSample => ({
-      pointerId: pe.pointerId,
-      clientX: pe.clientX,
-      clientY: pe.clientY,
-      shift: pe.shiftKey,
-      alt: pe.altKey,
-      pointerType:
-        pe.pointerType === "touch" || pe.pointerType === "pen" ? pe.pointerType : "mouse",
-    });
+    const sample = (pe: PointerEvent): PointerSample => pointerSampleFrom(pe);
     const onMove = (ev: Event) => {
       const pe = ev as PointerEvent;
       if (!active || pe.pointerId !== active.pointerId) return;
@@ -582,6 +801,100 @@ export class El {
       this.raw.removeEventListener("pointerup", onEnd);
       this.raw.removeEventListener("pointercancel", onEnd);
     };
+  }
+
+  // ── keyboard / wheel / free pointer stream (#627 Phase 3 §1) ──
+  /** keydown+keyup on THIS element, as `KeySample`s — fires only while the
+   *  element (or a descendant) holds DOM focus, same as any plain keydown/
+   *  keyup listener would. The element-scoped half of the keyboard
+   *  vocabulary; the module-level `onGlobalKeys` below is the window-wide
+   *  half (for the "keyup anywhere clears held state" pattern several games
+   *  need, where DOM focus can't be relied on to still be on the element by
+   *  the time the key is released). */
+  onKeys(fn: (k: KeySample) => void): Dispose {
+    const down = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "down"));
+    const up = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "up"));
+    this.raw.addEventListener("keydown", down);
+    this.raw.addEventListener("keyup", up);
+    return () => {
+      this.raw.removeEventListener("keydown", down);
+      this.raw.removeEventListener("keyup", up);
+    };
+  }
+
+  /** Wheel ticks on this element, as normalized `WheelSample`s. Registered
+   *  non-passive so `consume()` can actually suppress the browser's default
+   *  scroll/zoom (a passive listener's `preventDefault()` is a silent no-op). */
+  onWheel(fn: (w: WheelSample) => void): Dispose {
+    const handler = (ev: Event) => fn(wheelSampleFrom(ev as WheelEvent));
+    this.raw.addEventListener("wheel", handler, { passive: false });
+    return () => this.raw.removeEventListener("wheel", handler);
+  }
+
+  /** A free-running pointer observation stream on this element — see
+   *  `PointerStreamOpts` for the down/move/up/cancel shape and what
+   *  `capture` does. Unlike `onDrag`, this never calls `preventDefault()` or
+   *  touches `cursor` itself — a caller that needs either does so through the
+   *  `PointerSample`/`El` methods, on its own terms. */
+  onPointerStream(opts: PointerStreamOpts): Dispose {
+    const onDown = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (opts.capture) this.raw.setPointerCapture(pe.pointerId);
+      opts.onDown?.(pointerSampleFrom(pe));
+    };
+    const onMove = (ev: Event) => opts.onMove?.(pointerSampleFrom(ev as PointerEvent));
+    const onUp = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (opts.capture && this.raw.hasPointerCapture(pe.pointerId)) {
+        this.raw.releasePointerCapture(pe.pointerId);
+      }
+      opts.onUp?.(pointerSampleFrom(pe));
+    };
+    const onCancel = (ev: Event) => opts.onCancel?.(pointerSampleFrom(ev as PointerEvent));
+    this.raw.addEventListener("pointerdown", onDown);
+    this.raw.addEventListener("pointermove", onMove);
+    this.raw.addEventListener("pointerup", onUp);
+    this.raw.addEventListener("pointercancel", onCancel);
+    // `click`/`contextmenu` are higher-level than the pointer events above
+    // (they don't exist in the pointer-event stream) — wired only when a
+    // handler asks for them so a pure down/move/up consumer adds no listeners.
+    const onClick = opts.onClick
+      ? (ev: Event) => opts.onClick?.(pointerSampleFrom(ev as MouseEvent))
+      : null;
+    const onContextMenu = opts.onContextMenu
+      ? (ev: Event) => opts.onContextMenu?.(pointerSampleFrom(ev as MouseEvent))
+      : null;
+    if (onClick) this.raw.addEventListener("click", onClick);
+    if (onContextMenu) this.raw.addEventListener("contextmenu", onContextMenu);
+    return () => {
+      this.raw.removeEventListener("pointerdown", onDown);
+      this.raw.removeEventListener("pointermove", onMove);
+      this.raw.removeEventListener("pointerup", onUp);
+      this.raw.removeEventListener("pointercancel", onCancel);
+      if (onClick) this.raw.removeEventListener("click", onClick);
+      if (onContextMenu) this.raw.removeEventListener("contextmenu", onContextMenu);
+    };
+  }
+
+  // ── animation ──
+  /** Awaitable WAAPI animation on this element — plain keyframe DATA, never a
+   *  DOM `Keyframe` type (mirrors `sdk/gui/toolkit.ts`'s free-function
+   *  `animate(widget, …)`, duplicated here since a DOM-free program driving
+   *  an `El` directly — not a toolkit `Widget` — needs the same escape hatch;
+   *  terminal-window.ts's visual-bell flash is the first caller). Always
+   *  resolves (a cancelled animation's rejected `.finished` is swallowed),
+   *  same contract as the toolkit's version. */
+  animate(frames: AnimFrame[], o: AnimateOpts): Promise<void> {
+    const anim = this.raw.animate(frames as Keyframe[], {
+      duration: o.duration,
+      easing: o.easing,
+      iterations: o.iterations,
+      fill: o.fill,
+    });
+    return anim.finished.then(
+      () => undefined,
+      () => undefined,
+    );
   }
 
   // ── adopted sheets ──
@@ -635,4 +948,145 @@ export function wrapUnknown(el: unknown): El {
  *  the raw-DOM reach this seam exists to absorb. */
 export function viewport(): { width: number; height: number } {
   return { width: window.innerWidth, height: window.innerHeight };
+}
+
+// ── module-level window events (#627 Phase 3 §1) ────────────────────────
+// Window-scoped — not tied to any one `El` — for the "keyup anywhere / blur
+// clears held keys" pattern several games need (asteroids/tetris/chopper):
+// a movement key's DOWN is handled through an arbitrated, focus-scoped path
+// (an element's `onKeys`, or a window's own key-routing), but its UP must
+// still be observed even if focus moved on in the meantime, or the held
+// state never clears and the game reads a permanently-stuck key. These fire
+// UNCONDITIONALLY (no window-activation/visibility gating of their own) —
+// the caller gates on its own state inside the handler (a visibility signal,
+// a "did I request this" flag), the same shape as any other broad listener.
+
+/** keydown+keyup on the browser `window`, as `KeySample`s — registered in the
+ *  capture phase so it observes every key transition regardless of which
+ *  element (or shadow root) currently holds focus. See the module note above
+ *  for when to reach for this over the element-scoped `El.onKeys`. */
+export function onGlobalKeys(fn: (k: KeySample) => void): Dispose {
+  const down = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "down"));
+  const up = (ev: Event) => fn(keySampleFrom(ev as KeyboardEvent, "up"));
+  window.addEventListener("keydown", down, true);
+  window.addEventListener("keyup", up, true);
+  return () => {
+    window.removeEventListener("keydown", down, true);
+    window.removeEventListener("keyup", up, true);
+  };
+}
+
+/** Fires when the browser window loses focus entirely (alt-tab, devtools, a
+ *  native dialog) — pairs with `onGlobalKeys` to clear held-key state a keyup
+ *  might never arrive for at all (the key was released while a DIFFERENT
+ *  application had the keyboard). */
+export function onWindowBlur(fn: () => void): Dispose {
+  window.addEventListener("blur", fn);
+  return () => window.removeEventListener("blur", fn);
+}
+
+/** A window/document-scoped pointer stream — the module-level counterpart to
+ *  `El.onPointerStream`, for a surface that must observe pointer activity it
+ *  can't receive on its own element: a wallpaper game's fullscreen canvas is
+ *  `pointer-events: none` (so desktop windows underneath stay draggable), so a
+ *  canvas-scoped listener sees nothing and the stream has to ride the window
+ *  instead. Down/move/up/cancel bind to `window` (bubble, matching the games'
+ *  historical window-level `mousemove`/`mousedown`); `onClick`/`onContextMenu`
+ *  bind to `document` in the CAPTURE phase so a handler can `consume()` before
+ *  the desktop's own bubble-phase context-menu/click handlers run. `capture`
+ *  (setPointerCapture) has no meaning without an owning element and is ignored
+ *  here. Each sample's `hits(selector)` resolves against the real element under
+ *  the pointer (the canvas being transparent), the DOM-free replacement for the
+ *  games' old `e.target.closest(chromeSelector)` desktop-chrome guard. */
+export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
+  const disposers: Dispose[] = [];
+  const bind = (
+    target: Window | Document,
+    type: string,
+    fn: (p: PointerSample) => void,
+    capture: boolean,
+  ) => {
+    const listener = (ev: Event) => fn(pointerSampleFrom(ev as MouseEvent));
+    target.addEventListener(type, listener, capture);
+    disposers.push(() => target.removeEventListener(type, listener, capture));
+  };
+  if (opts.onDown) bind(window, "pointerdown", opts.onDown, false);
+  if (opts.onMove) bind(window, "pointermove", opts.onMove, false);
+  if (opts.onUp) bind(window, "pointerup", opts.onUp, false);
+  if (opts.onCancel) bind(window, "pointercancel", opts.onCancel, false);
+  if (opts.onClick) bind(document, "click", opts.onClick, true);
+  if (opts.onContextMenu) bind(document, "contextmenu", opts.onContextMenu, true);
+  return () => {
+    for (const d of disposers) d();
+  };
+}
+
+// ── opaque pc-window handles (#627 Phase 3 §2 — the toy-shell seam) ──────
+// `mountWindow()`/`getSingletonWindow()` (js/app-mount.ts) hand back a real
+// window element, typed DOM-side as `WindowEl` — but a DOM-free composer
+// (`js/lib/toy-shell.ts`) only ever holds it as `unknown` and must still
+// reach its ONE non-El-shaped capability: the window-ACTIVATION-scoped key
+// route (CbWindow/WindowSurface's `setKeyHandler`, pushed/popped onto the
+// keyboard broker as the window becomes/stops being the active app window —
+// NOT plain DOM focus, so `El.onKeys` is not a substitute). The cast lives
+// here, once, so toy-shell never names `KeyboardEvent`.
+
+interface KeyHandlerHost {
+  setKeyHandler(fn: ((e: KeyboardEvent) => boolean | void) | null): void;
+}
+
+/** Register (or, passing `null`, clear) a `KeySample`-based handler on an
+ *  opaque pc-window handle. */
+export function setOpaqueWindowKeyHandler(
+  win: unknown,
+  fn: ((k: KeySample) => boolean | void) | null,
+): void {
+  (win as KeyHandlerHost).setKeyHandler(
+    fn ? (e) => fn(keySampleFrom(e, e.type === "keyup" ? "up" : "down")) : null,
+  );
+}
+
+/** Append an `El` directly to `document.body` — the body-mounted-floater
+ *  pattern for a DOM-free composer (a wallpaper's fullscreen canvas layer)
+ *  that isn't going through the toolkit's `Surface` (no z-band chrome, just
+ *  a raw layer at its own fixed z-index). Returns a disposer that removes it. */
+export function mountToDocumentBody(el: El): Dispose {
+  document.body.appendChild(el.raw);
+  return () => el.remove();
+}
+
+/** Append `child` into an opaque `.hostEl()` handout (`unknown`) — the single
+ *  unavoidable unknown→`El` bridge for a driver being ported OFF `wrapUnknown`
+ *  itself (#627 Phase 3 §3's `EngineHost` consumers: the driver builds its own
+ *  subtree with `createEl`/`El` methods same as always, but never unwraps the
+ *  opaque host handle it was handed — this does that once, here, so the call
+ *  site never names `wrapUnknown`). */
+export function mountHostChild(hostEl: unknown, child: El): void {
+  wrapUnknown(hostEl).append(child);
+}
+
+/** Observe an opaque `.hostEl()` handout's content-box size — the module-level
+ *  counterpart to `El.observeSize` for a driver that never unwraps its host
+ *  itself (the terminal driver's "refit the active tab as the window resizes"
+ *  watch). Owns the observer; the returned disposer stops it. */
+export function observeHostSize(hostEl: unknown, fn: (w: number, h: number) => void): Dispose {
+  return wrapUnknown(hostEl).observeSize(fn);
+}
+
+/** Fire `fn` on any `pointerdown` anywhere inside an opaque `.hostEl()`
+ *  handout — the terminal driver's "any click in the panes refocuses the
+ *  active tab" (doom-style) watch, for a driver that never unwraps its host
+ *  itself. */
+export function onHostPointerDown(hostEl: unknown, fn: () => void): Dispose {
+  return wrapUnknown(hostEl).on("pointerdown", fn);
+}
+
+/** Register a DevTools-only global hook (`window.<name> = fn`) — for the
+ *  handful of `__x`/`xHost` escape hatches documented in `js/types/globals.d.ts`
+ *  (called only from the browser console, never by typed code). The one
+ *  legitimate `window.<key> =` write a DOM-free program needs; lives here so
+ *  the call site never names `window` itself. `name` must already be declared
+ *  on the ambient `Window` interface. */
+export function setDevHook<K extends keyof Window>(name: K, fn: Window[K]): void {
+  (window as Window)[name] = fn;
 }

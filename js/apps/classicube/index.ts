@@ -1,6 +1,6 @@
 // ClassiCube — the open-source Minecraft Classic engine (classicube.net),
 // compiled to WebAssembly and vendored under vendor/classicube/. Single
-// cb-window that boots into ClassiCube's launcher; Singleplayer generates a
+// yore-window that boots into ClassiCube's launcher; Singleplayer generates a
 // voxel world you can build in. Worlds + settings persist to IndexedDB inside
 // the engine (CCFS) — ClassiCube uses its own filesystem, not emscripten's
 // MEMFS, so there's no VFS mirror here.

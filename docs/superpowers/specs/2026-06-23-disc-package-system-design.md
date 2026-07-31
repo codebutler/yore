@@ -88,7 +88,7 @@ iso-mount, fetch). Apps never touch `iso-mount.js` or the Worker directly;
   concurrent callers share one download/mount (same concurrency-safety lesson
   as `mountWindow`'s cache).
 - **`js/apps/installer/`** — the Setup wizard app (`index.js` +
-  `template.html` + `style.css`). Singleton, shadow-isolated cb-window. Retro
+  `template.html` + `style.css`). Singleton, shadow-isolated yore-window. Retro
   progress bar + byte counter + Cancel; error and "Done" states. UI only;
   driven by `install.js`. Registered in `app-registry.js` and `app-mount.js`
   like any app.

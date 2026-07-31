@@ -22,11 +22,11 @@
 //
 // ── FOLDER_VIEW_CSS / folderViewSheet() ──
 // Shell-migration epic #420, picker-family PR-A2. This module builds the
-// `.cb-folder-view*` DOM itself (the flex container, list-mode chrome —
+// `.yore-folder-view*` DOM itself (the flex container, list-mode chrome —
 // `-list-wrap`/`-list-name`/`-list-glyph` — and icon-mode tile content —
 // `-tile`/`-glyph`/`-name` — plus the shared `-error` state), so it owns
 // their styling too, same posture as js/icon-tile.js's iconTileSheet() for
-// the marquee/rename micro-DOM it builds. `css/cb-folder-view.css` used to
+// the marquee/rename micro-DOM it builds. `css/yore-folder-view.css` used to
 // carry these rules as a separately-adopted sheet; retired in favor of ONE
 // lazily-constructed CSSStyleSheet a caller drops into its own
 // `styles: [...]` array (filer-window.ts, file-picker.js's pickerSheets),
@@ -40,7 +40,12 @@
 //     module load, and `CSSStyleSheet` doesn't exist outside a browser.
 
 import { list as vfsList, isWritablePath, isSharedPath, isUserReadOnly } from "./vfs/index.ts";
-import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
+import {
+  createGlyph,
+  glyphForEntry,
+  upgradeGlyphWhenDetected,
+  setGlyphSyncStatus,
+} from "./icon-glyph.ts";
 // arrowKeyTileNav is the one icon-tile.js helper still imported directly —
 // it drives handleArrowKey below, which is scoped to the WHOLE view root
 // (not a single grid instance: icon mode rebuilds a fresh IconGrid every
@@ -49,6 +54,8 @@ import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-gly
 // wireMarquee moved into the toolkit's IconGrid widget (shell-migration epic
 // #420, picker-family PR-A1) — see buildIconBody below.
 import { arrowKeyTileNav } from "./icon-tile.ts";
+import { getSyncStatus, subscribeSyncStatus } from "./folder-sync/status.ts";
+import { tooltip } from "./tooltip.ts";
 import { makeDraggable, makeFolderDropTarget } from "./drop-targets.ts";
 import { dropOnFolder } from "./drop-action.ts";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
@@ -64,7 +71,7 @@ import { isDropletEntry } from "./scripting/droplet-manifest.ts";
 // header for the same constraint.
 
 const FOLDER_VIEW_CSS = `
-.cb-folder-view {
+.yore-folder-view {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -72,37 +79,37 @@ const FOLDER_VIEW_CSS = `
 }
 
 /* ── List-view body ──────────────────────────────────────────────── */
-.cb-folder-view-list-wrap {
+.yore-folder-view-list-wrap {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
   position: relative;
 }
-.cb-folder-view-list-wrap > cb-table {
+.yore-folder-view-list-wrap > yore-table {
   flex: 1 1 auto;
   min-height: 0;
 }
-.cb-folder-view-list-wrap > cb-table tbody tr:hover { cursor: var(--cursor-default); }
-.cb-folder-view-list-wrap > cb-table tbody tr.dragging { opacity: 0.5; }
-.cb-folder-view-list-wrap > cb-table tbody tr.drop-target {
+.yore-folder-view-list-wrap > yore-table tbody tr:hover { cursor: var(--cursor-default); }
+.yore-folder-view-list-wrap > yore-table tbody tr.dragging { opacity: 0.5; }
+.yore-folder-view-list-wrap > yore-table tbody tr.drop-target {
   outline: 1px solid rgb(var(--c-accent) / 0.85);
   outline-offset: -1px;
 }
-.cb-folder-view-list-name {
+.yore-folder-view-list-name {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.cb-folder-view-list-glyph {
+.yore-folder-view-list-glyph {
   width: 18px;
   height: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.cb-folder-view-list-glyph .px-icon,
-.cb-folder-view-list-glyph img {
+.yore-folder-view-list-glyph .px-icon,
+.yore-folder-view-list-glyph img {
   width: 18px;
   height: 18px;
 }
@@ -115,7 +122,7 @@ const FOLDER_VIEW_CSS = `
    escape hatch, same posture as DataTable's onRowEl), so its styling
    stays here. */
 
-.cb-folder-view-tile {
+.yore-folder-view-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -126,38 +133,38 @@ const FOLDER_VIEW_CSS = `
   font-size: 13px;
   color: rgb(var(--c-fg) / 0.85);
 }
-.cb-folder-view-tile.is-selected {
+.yore-folder-view-tile.is-selected {
   background: rgb(var(--c-accent) / 0.18);
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
 }
-.cb-folder-view-tile.drop-target {
+.yore-folder-view-tile.drop-target {
   background: rgb(var(--c-accent) / 0.28);
   outline: 1px solid rgb(var(--c-accent) / 0.85);
 }
-.cb-folder-view-tile.dragging {
+.yore-folder-view-tile.dragging {
   opacity: 0.5;
 }
-.cb-folder-view-tile[data-selectable="false"] {
+.yore-folder-view-tile[data-selectable="false"] {
   opacity: 0.45;
 }
 /* Unfocused window: muted gray selection, matching the desktop's
    inactive treatment. Only fires when the view is hosted inside a
-   cb-window (Filer). Picker dialogs aren't .active-tracked, so this
+   yore-window (Filer). Picker dialogs aren't .active-tracked, so this
    rule is a no-op there. Tag-agnostic union (Phase 3c's mountWindow
-   cutover) so this still matches a WindowSurface .tk-window div. */
-.tk-window:not(.active) .cb-folder-view-tile.is-selected {
+   cutover) so this still matches a WindowSurface .yore-window div. */
+.yore-window:not(.active) .yore-folder-view-tile.is-selected {
   background: rgb(var(--c-fg) / 0.08);
   outline-color: rgb(var(--c-fg) / 0.35);
 }
 
-.cb-folder-view-name {
+.yore-folder-view-name {
   text-align: center;
   word-break: break-word;
   max-width: 76px;
   line-height: 1.1;
 }
 
-.cb-folder-view-error {
+.yore-folder-view-error {
   padding: 12px;
   color: rgb(var(--c-error, 200 60 60) / 1);
   font-family: 'VT323', monospace;
@@ -273,7 +280,7 @@ export function createFolderView(opts: {
     : null;
 
   const root = document.createElement("div");
-  root.className = "cb-folder-view";
+  root.className = "yore-folder-view";
   root.dataset.viewMode = mode;
 
   // Icon mode's toolkit IconGrid instance — each render builds a fresh one
@@ -290,7 +297,7 @@ export function createFolderView(opts: {
       console.error("[folder-view] render:", err);
       while (root.firstChild) root.removeChild(root.firstChild);
       const errEl = document.createElement("div");
-      errEl.className = "cb-folder-view-error cb-selectable";
+      errEl.className = "yore-folder-view-error yore-selectable";
       errEl.textContent = "Render failed: " + (err?.message || err);
       root.appendChild(errEl);
     });
@@ -330,11 +337,11 @@ export function createFolderView(opts: {
 
   async function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
     const { IconGrid, Box } = await import("../sdk/gui/toolkit.ts");
-    // Keep the historical `.cb-folder-view-tile` class — filer-window.ts
-    // queries it directly (`.cb-folder-view-tile.is-selected`) and
+    // Keep the historical `.yore-folder-view-tile` class — filer-window.ts
+    // queries it directly (`.yore-folder-view-tile.is-selected`) and
     // folderViewSheet()'s tile rules still target it (see IconGrid's
     // class doc for why the selector is a fixed constructor opt).
-    const grid = /** @type {any} */ (new IconGrid({ tileSelector: ".cb-folder-view-tile" }));
+    const grid = /** @type {any} */ (new IconGrid({ tileSelector: ".yore-folder-view-tile" }));
     iconGrid = grid;
 
     // Drop-into-folder targets the *current* folder — for search results
@@ -361,8 +368,8 @@ export function createFolderView(opts: {
     if (listErr) {
       grid.child(
         new Box()
-          .cls("cb-folder-view-error")
-          .cls("cb-selectable")
+          .cls("yore-folder-view-error")
+          .cls("yore-selectable")
           .text("Cannot list " + currentPath + ": " + listErr.message),
       );
     }
@@ -401,7 +408,7 @@ export function createFolderView(opts: {
     grid.on("contextmenu", (e) => {
       const me = e as MouseEvent;
       const target = me.target as HTMLElement;
-      if (target.closest(".cb-folder-view-tile")) return;
+      if (target.closest(".yore-folder-view-tile")) return;
       me.preventDefault();
       // Consume so the event doesn't reach document-level handlers
       // (e.g. the desktop's Toys/New menu) when hosted outside a window.
@@ -416,7 +423,7 @@ export function createFolderView(opts: {
 
   function syncSelectionFromGrid(grid: Element) {
     const next = new Set<string>();
-    for (const tile of grid.querySelectorAll(".cb-folder-view-tile.is-selected")) {
+    for (const tile of grid.querySelectorAll(".yore-folder-view-tile.is-selected")) {
       const t = tile as HTMLElement;
       // Skip tiles that can't be a result: filtered-out files
       // (data-selectable=false) and navigate-only folders.
@@ -430,7 +437,7 @@ export function createFolderView(opts: {
 
   function buildTile(entry: FolderEntry, grid: HTMLElement) {
     const tile = document.createElement("div");
-    tile.className = "cb-folder-view-tile";
+    tile.className = "yore-folder-view-tile";
     tile.dataset.path = entry.path;
     if (
       entry.type === "folder" &&
@@ -450,17 +457,23 @@ export function createFolderView(opts: {
       tile.dataset.selectable = "false";
     }
 
+    const syncStatus = getSyncStatus(entry.path);
     const glyphEl = createGlyph(glyphForEntry(entry), {
-      className: "cb-folder-view-glyph",
+      className: "yore-folder-view-glyph",
       isAlias: entry.type === "alias" || entry.type === "shortcut",
       isShared: entry.type === "folder" && isSharedPath(entry.path),
+      syncStatus,
     });
+    glyphEl.dataset.syncPath = entry.path;
+    if (syncStatus !== "idle") {
+      tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
+    }
     tile.appendChild(glyphEl);
     // Generic files upgrade to their libmagic-detected family icon in place.
     upgradeGlyphWhenDetected(glyphEl, entry);
 
     const name = document.createElement("div");
-    name.className = "cb-folder-view-name";
+    name.className = "yore-folder-view-name";
     name.dataset.role = "name";
     name.textContent = (entry.label || entry.name) as string;
     tile.appendChild(name);
@@ -476,7 +489,7 @@ export function createFolderView(opts: {
     makeDraggable(tile, entry.path, {
       getDragPaths: () => {
         if (!tile.classList.contains("is-selected")) return [entry.path];
-        const paths = [...grid.querySelectorAll(".cb-folder-view-tile.is-selected")]
+        const paths = [...grid.querySelectorAll(".yore-folder-view-tile.is-selected")]
           .map((t) => (t as HTMLElement).dataset.path)
           .filter((p): p is string => Boolean(p));
         return paths.length > 1 ? paths : [entry.path];
@@ -484,12 +497,12 @@ export function createFolderView(opts: {
       onDragStart: ({ paths }) => {
         if (paths.length <= 1) return;
         for (const p of paths) {
-          const t = grid.querySelector(`.cb-folder-view-tile[data-path="${cssEscape(p)}"]`);
+          const t = grid.querySelector(`.yore-folder-view-tile[data-path="${cssEscape(p)}"]`);
           if (t) t.classList.add("dragging");
         }
       },
       onDragEnd: () => {
-        for (const t of grid.querySelectorAll(".cb-folder-view-tile.dragging")) {
+        for (const t of grid.querySelectorAll(".yore-folder-view-tile.dragging")) {
           t.classList.remove("dragging");
         }
       },
@@ -528,7 +541,7 @@ export function createFolderView(opts: {
   async function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
     const { createTableGrid } = await import("../sdk/gui/table-grid.ts");
     const wrap = document.createElement("div");
-    wrap.className = "cb-folder-view-list-wrap";
+    wrap.className = "yore-folder-view-list-wrap";
 
     // See buildIconBody — no drop-into-folder when displaying override
     // entries (search results don't share a parent folder).
@@ -552,7 +565,7 @@ export function createFolderView(opts: {
 
     if (listErr) {
       const err = document.createElement("div");
-      err.className = "cb-folder-view-error cb-selectable";
+      err.className = "yore-folder-view-error yore-selectable";
       err.textContent = "Cannot list " + currentPath + ": " + listErr.message;
       wrap.appendChild(err);
       return wrap;
@@ -624,12 +637,18 @@ export function createFolderView(opts: {
         accessor: (r) => (r.label || r.name || "").toLowerCase(),
         cell: (r) => {
           const wrap = document.createElement("span");
-          wrap.className = "cb-folder-view-list-name";
+          wrap.className = "yore-folder-view-list-name";
+          const syncStatus = getSyncStatus(r.path);
           const glyphEl = createGlyph(glyphForEntry(r), {
-            className: "cb-folder-view-list-glyph",
+            className: "yore-folder-view-list-glyph",
             isAlias: r.type === "alias" || r.type === "shortcut",
             isShared: r.type === "folder" && isSharedPath(r.path),
+            syncStatus,
           });
+          glyphEl.dataset.syncPath = r.path;
+          if (syncStatus !== "idle") {
+            tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
+          }
           wrap.appendChild(glyphEl);
           upgradeGlyphWhenDetected(glyphEl, r);
           const label = document.createElement("span");
@@ -740,15 +759,15 @@ export function createFolderView(opts: {
   // this, arrow-navigation would move the visible highlight but leave the
   // selection model (and selection-survives-refresh) stale.
   const arrowNav = arrowKeyTileNav({
-    getTiles: () => [...root.querySelectorAll(".cb-folder-view-tile")],
+    getTiles: () => [...root.querySelectorAll(".yore-folder-view-tile")],
   });
   function handleArrowKey(e: KeyboardEvent) {
     const consumed = arrowNav(e);
     if (consumed) {
       // IconGrid's own container class (see buildIconBody) — the widget no
-      // longer stamps the retired `.cb-folder-view-grid` class (its layout/
+      // longer stamps the retired `.yore-folder-view-grid` class (its layout/
       // background styling moved into the widget itself).
-      const grid = /** @type {HTMLElement | null} */ (root.querySelector(".tk-icon-grid"));
+      const grid = /** @type {HTMLElement | null} */ (root.querySelector(".yore-icon-grid"));
       if (grid) syncSelectionFromGrid(grid);
     }
     return consumed;
@@ -797,12 +816,22 @@ export function createFolderView(opts: {
   }
 
   function destroy() {
+    unsubSync?.();
+    unsubSync = null;
     if (iconGrid) {
       iconGrid.dispose();
       iconGrid = null;
     }
     while (root.firstChild) root.removeChild(root.firstChild);
   }
+
+  // Live sync overlays: patch glyph classes without a full folder refresh.
+  let unsubSync: (() => void) | null = subscribeSyncStatus((path, state) => {
+    for (const el of root.querySelectorAll<HTMLElement>(`[data-sync-path]`)) {
+      if (el.dataset.syncPath !== path) continue;
+      setGlyphSyncStatus(el, state);
+    }
+  });
 
   render();
   return {

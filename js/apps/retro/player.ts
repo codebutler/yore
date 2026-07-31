@@ -17,6 +17,18 @@
 // runtime and reads its config from window globals (untyped upstream — no
 // vendored types), so those globals are typed once here at the seam
 // (EjsWindow/EjsEmulator) rather than cast per access.
+//
+// The guest-side postMessage handshake (send/receive, origin-checked) and the
+// "block every cross-origin fetch/XHR" guard are shared, byte-identical
+// plumbing with flash/player.ts — both now come from the platform-hosted
+// iframe capability (`sdk/platform/iframe-host.ts`, #627 Phase 3 §5) instead
+// of being hand-rolled per engine.
+
+import {
+  blockRemoteRequests,
+  sendToParent,
+  onParentMessage,
+} from "../../../sdk/platform/iframe-host.ts";
 
 (function () {
   "use strict";
@@ -72,41 +84,10 @@
   // CDN failsafe via XHR); everything it needs is vendored, so block ALL
   // cross-origin requests from this document rather than hand-editing the
   // vendored source.
-  function isRemote(url: string): boolean {
-    try {
-      const u = new URL(url, window.location.href);
-      return (
-        (u.protocol === "http:" || u.protocol === "https:") && u.origin !== window.location.origin
-      );
-    } catch {
-      return false;
-    }
-  }
-  const realFetch = window.fetch.bind(window);
-  window.fetch = function (url: RequestInfo | URL, opts?: RequestInit): Promise<Response> {
-    if (typeof url === "string" && isRemote(url)) {
-      // A quiet 404 rather than a rejection — EmulatorJS's update check
-      // doesn't catch rejections, which would surface as page errors.
-      console.warn("Blocked remote fetch:", url);
-      return Promise.resolve(new Response(null, { status: 404 }));
-    }
-    return realFetch(url, opts);
-  };
-  const realOpen = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (
-    this: XMLHttpRequest,
-    method: string,
-    url: string | URL,
-    ...rest: unknown[]
-  ): void {
-    if (typeof url === "string" && isRemote(url)) {
-      throw new Error("Remote fetch disabled (pc is self-contained)");
-    }
-    (realOpen as (...args: unknown[]) => void).apply(this, [method, url, ...rest]);
-  };
+  blockRemoteRequests();
 
   function send(msg: { type: string }): void {
-    window.parent.postMessage(msg, window.location.origin);
+    sendToParent(msg);
   }
 
   function loadGame(core: string, name: string, rom: ArrayBuffer): void {
@@ -136,9 +117,8 @@
     document.body.appendChild(script);
   }
 
-  window.addEventListener("message", function (e: MessageEvent) {
-    if (e.origin !== window.location.origin) return;
-    const msg = (e.data || {}) as Partial<PlayerMsg>;
+  onParentMessage(function (data: unknown) {
+    const msg = (data || {}) as Partial<PlayerMsg>;
     switch (msg.cmd) {
       case "load": {
         const m = msg as LoadMsg;

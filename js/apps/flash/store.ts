@@ -24,7 +24,7 @@ const METADATA_BASE = "https://archive.org/metadata";
 // local test proxy (the production Worker deploy is a manual step — see the
 // disc-packages norm: CI never hits the live Worker).
 const DEFAULT_PROXY = "https://pc-previews.eric-c6b.workers.dev/archive/";
-const PROXY_OVERRIDE_KEY = "cb.flashGames.proxy";
+const PROXY_OVERRIDE_KEY = "yore.flashGames.proxy";
 
 export function proxyBase(): string {
   const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;

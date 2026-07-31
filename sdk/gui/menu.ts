@@ -11,11 +11,11 @@
 // js/menu-triangle.js (the legacy DOM engine this module was ported from).
 //
 // ── Class-vocabulary contract (do not rename) ──
-// The floater HOST (the Surface element) stamps `cb-context-menu` (+ caller
-// `className`) — the menu engine's own historical name for the `cb-popup`
+// The floater HOST (the Surface element) stamps `yore-context-menu` (+ caller
+// `className`) — the menu engine's own historical name for the `yore-popup`
 // hit-test class every OTHER Surface-based floater uses (openPopover,
-// openListbox). The full contract — the six guard sites, why `cb-context-menu`
-// didn't get renamed to `cb-popup` when the engine landed, and what's free to
+// openListbox). The full contract — the six guard sites, why `yore-context-menu`
+// didn't get renamed to `yore-popup` when the engine landed, and what's free to
 // change — is documented ONCE, canonically, in sdk/gui/surface.ts (the
 // "Class-vocabulary contract" section). Row classes (`cbm-item`, `is-current`,
 // `is-highlighted`, `has-submenu`, …) are shadow-sealed engine-internal detail
@@ -507,7 +507,7 @@ function pendingKeyboard(register: (kb: KeyboardModule) => () => void): () => vo
 
 const CHECK_ICON = new URL("../../img/icons/pixelarticons/check.svg", import.meta.url).href;
 const RADIO_OFF_ICON = new URL("../../img/icons/pixelarticons/circle.svg", import.meta.url).href;
-const RADIO_ON_ICON = new URL("../../img/icons/pc/radio-on.svg", import.meta.url).href;
+const RADIO_ON_ICON = new URL("../../img/icons/yore/radio-on.svg", import.meta.url).href;
 const CHECK_OFF_ICON = new URL("../../img/icons/pixelarticons/checkbox.svg", import.meta.url).href;
 const CHECK_ON_ICON = new URL("../../img/icons/pixelarticons/checkbox-on.svg", import.meta.url)
   .href;
@@ -657,7 +657,7 @@ function mountLevel(opts: MountOpts): void {
 
   const surface = new Surface();
   surface.band(opts.band ?? "menu");
-  addClassNames(surface.el, "cb-context-menu");
+  addClassNames(surface.el, "yore-context-menu");
   if (opts.className) addClassNames(surface.el, opts.className);
   surface.el.style.transformOrigin = "top left";
   surface.el.style.visibility = "hidden";
@@ -783,8 +783,8 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
   host.style.visibility = "";
   // Match the classic js/menu.js open feel: scale(0.94)+fade → resting,
   // ~100ms — same call `openPopover`/`openListbox` make. Plain `Widget.enter()`
-  // is safe here now that css/cb-menu.css (PR3 deleted it) no longer declares
-  // `.cb-context-menu { opacity: 0 }` as a legacy un-important default for
+  // is safe here now that css/yore-menu.css (PR3 deleted it) no longer declares
+  // `.yore-context-menu { opacity: 0 }` as a legacy un-important default for
   // `enter()`'s "remove the inline from-properties" reveal to fall through to
   // — this host's resting opacity/transform now come from nothing but the
   // browser default (1 / none), exactly what `enter()` assumes.
@@ -869,7 +869,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   }
   if (it.radioGroup) row.el.dataset.radioGroup = it.radioGroup;
   if (it.disabled) row.noPointer();
-  // Plain hover wash — matches cb-menu.css's `:hover { background: accent(.1) }`.
+  // Plain hover wash — matches yore-menu.css's `:hover { background: accent(.1) }`.
   // Indicator rows (has-radio/has-check) skip it: the ORIGINAL rule ordering
   // puts their `background: transparent` reset AFTER the hover rule at equal
   // specificity, so they never show the wash (the ::after glyph alone

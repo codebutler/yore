@@ -1,26 +1,21 @@
 // Arkanoid windowed entry. No desktop windows to use as bricks — the
-// game generates its own brick grid inside the cb-window.
+// game generates its own brick grid inside the yore-window.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`. Not
-// a toolkit app — it drives cb-window/toy-shell directly, same shape as the
-// other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
+// DOM-free (#627 Phase 3 §2): checked with the no-DOM lib by
+// tsconfig.nodom.json. Not a toolkit app — it drives yore-window/toy-shell
+// directly, same shape as the other toy games (see js/lib/toy-shell-types.ts
+// for the shared host contract). Every window handle this file touches is
+// opaque (`unknown`) — it never unwraps one itself. (game.ts stays a DOM
+// driver for its wallpaper window-nudging — see its header.)
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import * as ToyShellRaw from "../../lib/toy-shell.ts";
-import type {
-  CreateGameFn,
-  ToyGameHandle,
-  ToyGameState,
-  ToyHost,
-  ToyShellModule,
-} from "../../lib/toy-shell-types.ts";
+import { isWindowMinimized } from "../../window-manager/window-el.ts";
+import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
+import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
 import { importCss } from "../../css-import.ts";
-import { createGame as createGameRaw } from "./game.ts";
-
-const ToyShell = ToyShellRaw as unknown as ToyShellModule;
-const createGame = createGameRaw as unknown as CreateGameFn;
+import { createEl, type El } from "../../../sdk/platform/dom.ts";
+import { createGame } from "./game.ts";
 
 // The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
 // that buildToyShell adopts into `document` doesn't reach the shadow root.
@@ -32,16 +27,16 @@ const TITLE = "Arkanoid";
 const APP_ID = "arkanoid-app";
 
 export function create() {
-  let win: HTMLElement | null = null;
+  let win: unknown = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let scoreEl: HTMLElement | null = null;
-  let pauseBtn: HTMLButtonElement | null = null;
+  let scoreEl: El | null = null;
+  let pauseBtn: El | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID) as unknown as HTMLElement | null;
-    return !!(w && !w.classList.contains("minimized"));
+    const w = getSingletonWindow(APP_ID);
+    return !!w && !isWindowMinimized(w);
   }
 
   async function show(): Promise<void> {
@@ -73,10 +68,9 @@ export function create() {
   }
 
   function applyState(state: ToyGameState): void {
-    if (scoreEl) scoreEl.textContent = "SCORE " + state.score;
+    if (scoreEl) scoreEl.text("SCORE " + state.score);
     if (pauseBtn) {
-      pauseBtn.textContent =
-        state.phase === "gameover" ? "New Game" : state.paused ? "Resume" : "Pause";
+      pauseBtn.text(state.phase === "gameover" ? "New Game" : state.paused ? "Resume" : "Pause");
     }
   }
 
@@ -86,21 +80,22 @@ export function create() {
   }
 
   async function buildWindow(): Promise<void> {
-    const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
+    const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-    const restartBtn = document.createElement("button");
-    restartBtn.className = "cb-toolbar-btn";
-    restartBtn.textContent = "New Game";
-    pauseBtn = document.createElement("button");
-    pauseBtn.className = "cb-toolbar-btn";
-    pauseBtn.textContent = "Pause";
-    toolbar.append(restartBtn, pauseBtn);
+    const restartBtn = createEl("button");
+    restartBtn.addClass("yore-toolbar-btn");
+    restartBtn.text("New Game");
+    pauseBtn = createEl("button");
+    pauseBtn.addClass("yore-toolbar-btn");
+    pauseBtn.text("Pause");
+    toolbar.append(restartBtn);
+    toolbar.append(pauseBtn);
 
-    scoreEl = document.createElement("span");
-    scoreEl.textContent = "SCORE 0";
-    statusbar.appendChild(scoreEl);
+    scoreEl = createEl("span");
+    scoreEl.text("SCORE 0");
+    statusbar.append(scoreEl);
 
-    win = (await mountWindow({
+    win = await mountWindow({
       app: APP_ID,
       title: TITLE,
       singleton: true,
@@ -112,12 +107,12 @@ export function create() {
       width: 640,
       height: 480,
       body: wrapper,
-    })) as unknown as HTMLElement;
+    });
 
-    restartBtn.addEventListener("click", () => game?.restart());
-    pauseBtn.addEventListener("click", () => game?.togglePause?.());
+    restartBtn.on("click", () => game?.restart());
+    pauseBtn.on("click", () => game?.togglePause?.());
 
-    host = ToyShell.makeWindowedHost({ root: area, win, pointerEvents: "auto" });
+    host = makeWindowedHost({ area, win, pointerEvents: "auto" });
   }
 
   return { show, hide, isVisible, onQuit };

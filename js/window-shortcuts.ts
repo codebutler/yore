@@ -96,7 +96,7 @@ export function initWindowShortcuts() {
 // adopted (see sdk/gui/surface.ts's header comment) — otherwise unlayered
 // base.css beats the toolkit's @layer-wrapped widget state classes. This
 // mirrors js/quick-look.js's buildShell(): a Surface host, stamped
-// `cb-popup` (the hit-test contract — a click on the panel must not read as
+// `yore-popup` (the hit-test contract — a click on the panel must not read as
 // "clicked outside" and deactivate the window underneath), with its OWN
 // shadow root adopting layeredBaseSheets(). The Surface doubles as the
 // dimmed, full-viewport backdrop (flex-centering its shadow content) rather
@@ -109,7 +109,7 @@ export function initWindowShortcuts() {
 // that would either sit under the taskbar or (at `menu`) absurdly high.
 const HELP_Z = 11000;
 
-// The classic css/cb-kb-help.css dark-mode override used hand-picked blues
+// The classic css/yore-kb-help.css dark-mode override used hand-picked blues
 // that don't quite match the token helpers' dark accent (rgb(120 180 255)
 // at 0.55/0.6 vs the classic's rgb(140 195 255) at the same alphas) — close
 // but a real byte-diff delta. Reproduced verbatim via the toolkit's rootCss
@@ -266,7 +266,7 @@ async function buildShell(tk: Engine) {
   const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
   const surface = new Surface();
-  surface.cls("cb-popup"); // hit-test contract — see sdk/gui/menu.ts's header
+  surface.cls("yore-popup"); // hit-test contract — see sdk/gui/menu.ts's header
   const se = surface.el;
   se.style.inset = "0";
   se.style.zIndex = String(HELP_Z);
@@ -297,7 +297,7 @@ async function buildShell(tk: Engine) {
   panel.shadow(`4px 4px 0 ${accent(0.2)}`);
   panel.rootCss(DARK_CSS);
 
-  // The classic sheet declared `.cb-kb-help-title { margin-bottom: 6px }`,
+  // The classic sheet declared `.yore-kb-help-title { margin-bottom: 6px }`,
   // but the panel was a plain (non-flex) block container there, where
   // adjacent-sibling margins COLLAPSE — the title's 6px never painted; only
   // the first section header's own 10px margin-top did (max(6,10)=10). A

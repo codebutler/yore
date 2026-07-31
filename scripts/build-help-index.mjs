@@ -31,7 +31,7 @@ const GROUP_LABELS = {
   "js/desktop": "Desktop",
   "js/window-manager": "Window manager",
   "js/network": "Networking",
-  "js/collab": "Collaboration",
+  "js/yorelink": "YoreLink",
   "js/scripting": "Scripting",
   "js/mail": "Mail service",
   "js/buzz": "Buzz service",

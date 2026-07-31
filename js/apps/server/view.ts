@@ -179,7 +179,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
   cx.action("toggle-serving", () => void setServingEnabled(!getServingEnabledSync()));
   cx.action("visit-site", () => {
     void getWebIdentity()
-      .then((id: { pubkey: string }) => openApp("surf", { url: "surf://" + id.pubkey + "/" }))
+      .then((id: { pubkey: string }) => openApp("surf", { url: "yore://" + id.pubkey + "/" }))
       .catch((e: unknown) => console.warn("[server] visit failed:", e));
   });
 
@@ -244,7 +244,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
 
     const pubkeyTile = identityTile("Pubkey", pubkey);
     pubkeyTile.valueWidget
-      .cls("cb-selectable")
+      .cls("yore-selectable")
       .tooltip("Click to copy")
       .cursor("pointer")
       .onClick(() => {
@@ -604,7 +604,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
     .minW(360)
     .minH(240)
     .child(split)
-    .child(new StatusBar().cls("cb-selectable").child(statusBarText));
+    .child(new StatusBar().cls("yore-selectable").child(statusBarText));
 
   function cleanup(): void {
     clearInterval(agoTimer);

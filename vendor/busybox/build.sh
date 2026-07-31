@@ -3,10 +3,10 @@
 # Phase-3 tools (#91), each dispatched on argv (`busybox grep …`) like
 # coreutils.wasm:
 #   - busybox.wasm — grep / sed / awk / vi / telnet (text tools + telnet client).
-#                    telnet links the shared cb_net.c bridge (curl-wasi) so
-#                    BSD sockets become cb.sock_* futex ops → vnet.
+#                    telnet links the shared yore_net.c bridge (curl-wasi) so
+#                    BSD sockets become yore.sock_* futex ops → vnet.
 #   - sh.wasm      — ash (a real shell, item #2). REPL/builtins/arith/functions
-#                    work; external commands need the cb_spawn host bridge (M2).
+#                    work; external commands need the yore_spawn host bridge (M2).
 #                    (SSH is NOT a busybox applet — see vendor/ssh-client/.)
 #
 # Self-contained-WASM subvendor (doom/wren/coreutils pattern): no build.json, so
@@ -28,7 +28,7 @@
 #                   mkstemp real for `sed -i`).
 #   wasi_sh_stubs.c — defs ash reaches (get*id/getppid/umask, dup2/pipe stubs,
 #                   sigaction/sigprocmask no-ops, getrlimit, and the fork/execve/
-#                   waitpid trio — M1 stubs that the cb_spawn host bridge will
+#                   waitpid trio — M1 stubs that the yore_spawn host bridge will
 #                   route in M2).
 # Plus: setjmp via -mllvm -wasm-enable-sjlj (wasm exception-handling), the
 # -D_WASI_EMULATED_* libc shims, and a hand-rolled final link (BusyBox's
@@ -113,9 +113,9 @@ chmod +x "$WORK/wasi-cc" "$WORK/wasi-ld"
   -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/wasi_stubs.c"    -o "$WORK/wasi_stubs.o"
 "$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
   -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/wasi_sh_stubs.c" -o "$WORK/wasi_sh_stubs.o"
-# cb_spawn.c: sh.wasm host bridge for external command spawning (M2, #91 option B)
+# yore_spawn.c: sh.wasm host bridge for external command spawning (M2, #91 option B)
 "$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
-  -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/cb_spawn.c"      -o "$WORK/cb_spawn.o"
+  -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/yore_spawn.c"      -o "$WORK/yore_spawn.o"
 # wasi_vi_stubs.c: busybox.wasm-only shims for vi (poll); kept out of sh.wasm
 "$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
   -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/wasi_vi_stubs.c" -o "$WORK/wasi_vi_stubs.o"
@@ -143,7 +143,7 @@ sed -i 's/^\tdefault SH_IS_ASH/\tdefault SH_IS_NONE/' shell/Config.src
 # vi: force the status-line redraw on the no-SIGWINCH resize path (#119).
 # vi.c isn't compiled into sh.wasm, so this can't move the ash binary.
 patch -p1 < "$COMPAT/vi-win-resize.patch"
-# telnet: keep the cb_net socket fd (don't xmove_fd onto fixed fd 3 — WASI
+# telnet: keep the yore_net socket fd (don't xmove_fd onto fixed fd 3 — WASI
 # dup2 can't alias a bridged socket onto a file-fd slot).
 patch -p1 < "$COMPAT/telnet-no-xmove-fd.patch"
 sed -i '/^[[:space:]]*select SHELL_ASH/d; /^[[:space:]]*select SHELL_HUSH/d' shell/Config.src
@@ -160,10 +160,10 @@ sed -i 's|^CONFIG_EXTRA_LDLIBS=.*|CONFIG_EXTRA_LDLIBS=""|' .config
 # yank/put, the . repeat). No FEATURE_VI_USE_SIGNALS (WASI has no signals — and
 # vi doesn't need them: with WIN_RESIZE on, refresh() itself re-queries the size
 # and reflows, the explicit no-SIGWINCH path in vi.c). WIN_RESIZE routes that
-# re-query through ioctl(TIOCGWINSZ) → the cb.get_winsize host import in
+# re-query through ioctl(TIOCGWINSZ) → the yore.get_winsize host import in
 # wasi_vi_stubs.c, so resize-mid-edit reflows live (#119).
 # Telnet: pass TERM/USER + window size (NAWS) so the shell-server telnetd and
-# other servers get a usable session. IPv6 stays off — the cb_net bridge is
+# other servers get a usable session. IPv6 stays off — the yore_net bridge is
 # IPv4-only (same as curl.wasm).
 set_config FEATURE_VI_COLON FEATURE_VI_SEARCH FEATURE_VI_YANKMARK FEATURE_VI_DOT_CMD \
   FEATURE_VI_WIN_RESIZE FEATURE_TELNET_TTYPE FEATURE_TELNET_AUTOLOGIN FEATURE_TELNET_WIDTH
@@ -174,37 +174,37 @@ grep -q '^CONFIG_SHELL_ASH=y' .config && die "ash leaked into busybox.wasm"
 grep -q '^CONFIG_VI=y' .config || die "vi not enabled for busybox.wasm"
 grep -q '^CONFIG_TELNET=y' .config || die "telnet not enabled for busybox.wasm"
 log "building busybox.wasm"
-# cb_net.c: BSD-sockets → cb.sock_* bridge (shared with curl-wasi). SOCK_FD_BASE
+# yore_net.c: BSD-sockets → yore.sock_* bridge (shared with curl-wasi). SOCK_FD_BASE
 # 700 avoids the ash dup-slot range (500..519) also linked via wasi_sh_stubs.o.
 # --wrap redirects socket/read/write/poll/… to the bridge; vi's poll/ioctl
 # become __real_* and still service stdin / TIOCGWINSZ.
-CB_NET_SRC="$HERE/../curl-wasi/wasi-compat/cb_net.c"
-[ -f "$CB_NET_SRC" ] || die "missing $CB_NET_SRC (shared net bridge)"
+YORE_NET_SRC="$HERE/../curl-wasi/wasi-compat/yore_net.c"
+[ -f "$YORE_NET_SRC" ] || die "missing $YORE_NET_SRC (shared net bridge)"
 CURL_EXTRA="$HERE/../curl-wasi/wasi-compat/curl_extra.h"
 "$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
   -include "$COMPAT/wasi_extra.h" -include "$CURL_EXTRA" -DSOCK_FD_BASE=700 \
-  -O2 -c "$CB_NET_SRC" -o "$WORK/cb_net.o"
+  -O2 -c "$YORE_NET_SRC" -o "$WORK/yore_net.o"
 WRAP_SYMS=(socket connect bind send recv sendto recvfrom read write close poll select fcntl ioctl \
   setsockopt getsockopt getpeername getsockname shutdown getaddrinfo freeaddrinfo getnameinfo)
 WRAP_FLAGS=()
 for s in "${WRAP_SYMS[@]}"; do WRAP_FLAGS+=("-Wl,--wrap=$s"); done
 # busybox.wasm links the termios stubs (wasi_sh_stubs.o) + the vi poll shim +
-# the net bridge. (sh.wasm does NOT get wasi_vi_stubs.o / cb_net.o → ash
+# the net bridge. (sh.wasm does NOT get wasi_vi_stubs.o / yore_net.o → ash
 # binary stays free of the net import surface.)
 build_wasm "$HERE/busybox.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/wasi_vi_stubs.o" \
-  "$WORK/cb_net.o" "${WRAP_FLAGS[@]}"
+  "$WORK/yore_net.o" "${WRAP_FLAGS[@]}"
 
 # === sh.wasm — ash (a real shell) ============================================
 log "configuring sh.wasm (ash)"
 cp "$WORK/Config.src.orig" shell/Config.src   # ash enabled (default SH_IS_ASH)
-# apply the cb_spawn patch: routes ash's CMDUNKNOWN to the host spawn bridge (M2/M2b)
-patch -p1 < "$COMPAT/ash-cb-spawn.patch"
+# apply the yore_spawn patch: routes ash's CMDUNKNOWN to the host spawn bridge (M2/M2b)
+patch -p1 < "$COMPAT/ash-yore-spawn.patch"
 # apply the M3/M4 patch: redirections, $(external) capture, and pwd fix
 patch -p1 < "$COMPAT/ash-m3-m4.patch"
 # apply the forkshell patch (M6, #106 item 1): fork-without-exec — subshells,
 # $(shell-code), and backgrounded commands run in a fresh sh.wasm child seeded
 # with the parent's serialized state (busybox-w32's forkshell, ported to the
-# cb host bridge: cb.fork_run / cb.fork_capture / cb.fork_block)
+# yore host bridge: yore.fork_run / yore.fork_capture / yore.fork_block)
 patch -p1 < "$COMPAT/ash-forkshell.patch"
 make mrproper >/dev/null 2>&1
 make allnoconfig HOSTCC=gcc >/dev/null
@@ -219,36 +219,36 @@ make silentoldconfig HOSTCC=gcc >/dev/null
 grep -q '^CONFIG_SHELL_ASH=y' .config || die "ash not enabled for sh.wasm"
 grep -q '^CONFIG_ASH_ECHO=y'  .config || die "ash builtins not enabled for sh.wasm"
 log "building sh.wasm"
-# sh.wasm gets the cb_spawn.o bridge (imports cb.spawn from the JS host, M2)
-build_wasm "$HERE/sh.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/cb_spawn.o"
+# sh.wasm gets the yore_spawn.o bridge (imports yore.spawn from the JS host, M2)
+build_wasm "$HERE/sh.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/yore_spawn.o"
 
 cp "$SRC/LICENSE" "$HERE/LICENSE"
 printf '["awk","grep","sed","telnet","vi"]\n' > "$HERE/applets.json"
 
-# sanity: busybox.wasm imports wasi_snapshot_preview1 + cb.poll_stdin /
-# cb.get_winsize (vi) + the cb.sock_* net bridge (telnet). sh.wasm additionally
-# imports the cb.spawn* bridge (M2/M2b/M3 #91 option B).
+# sanity: busybox.wasm imports wasi_snapshot_preview1 + yore.poll_stdin /
+# yore.get_winsize (vi) + the yore.sock_* net bridge (telnet). sh.wasm additionally
+# imports the yore.spawn* bridge (M2/M2b/M3 #91 option B).
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
   const allowed=["poll_stdin","get_winsize",
     "sock_connect","sock_send","sock_recv","sock_close","sock_poll","sock_resolve"];
-  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="cb"&&allowed.includes(i.name)));
+  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="yore"&&allowed.includes(i.name)));
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
-  const cbNames=WebAssembly.Module.imports(m).filter(i=>i.module==="cb").map(i=>i.name);
+  const yoreNames=WebAssembly.Module.imports(m).filter(i=>i.module==="yore").map(i=>i.name);
   for (const n of allowed)
-    if (!cbNames.includes(n)) { console.error("cb."+n+" import missing in "+process.argv[1]); process.exit(1); }
-  console.log("busybox.wasm cb imports:", cbNames.join(", "));
+    if (!yoreNames.includes(n)) { console.error("yore."+n+" import missing in "+process.argv[1]); process.exit(1); }
+  console.log("busybox.wasm yore imports:", yoreNames.join(", "));
 ' "$HERE/busybox.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for busybox.wasm"
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
-  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&i.module!=="cb");
+  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&i.module!=="yore");
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
-  const cbImps=WebAssembly.Module.imports(m).filter(i=>i.module==="cb");
-  const cbNames=cbImps.map(i=>i.name);
+  const yoreImps=WebAssembly.Module.imports(m).filter(i=>i.module==="yore");
+  const yoreNames=yoreImps.map(i=>i.name);
   const required=["spawn","spawn_pipeline","spawn_redirect","fork_run","fork_capture","fork_block","fork_pipeline","here_fd","poll_signal","poll_stdin_ms"];
   for (const n of required)
-    if (!cbNames.includes(n)) { console.error("cb."+n+" import missing in "+process.argv[1]); process.exit(1); }
-  console.log("sh.wasm cb imports:", cbNames.join(", "));
+    if (!yoreNames.includes(n)) { console.error("yore."+n+" import missing in "+process.argv[1]); process.exit(1); }
+  console.log("sh.wasm yore imports:", yoreNames.join(", "));
 ' "$HERE/sh.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for sh.wasm"
 
 log "done — busybox.wasm $(wc -c < "$HERE/busybox.wasm") bytes; sh.wasm $(wc -c < "$HERE/sh.wasm") bytes"

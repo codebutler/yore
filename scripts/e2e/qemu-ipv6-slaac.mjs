@@ -36,12 +36,12 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 });
-const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
+const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager.getByText("SLAAC").first().click();
 await manager.getByText("Start", { exact: true }).click();
-await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 60_000 });
+await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 60_000 });
 await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
+  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
     w.$root?.querySelector("canvas"),
   );
   window.__vmWin = vm;
@@ -107,10 +107,10 @@ async function guestRun(cmd, settleMs = 1500) {
 
 // Use 9p after DHCP — same as qemu-vnet.mjs
 await guestRun("udhcpc -i eth0 -n -q", 8000);
-await guestRun("ls /proc/net > /mnt/pc/Home/slaac_procnet.txt", 2000);
-await guestRun("ip addr > /mnt/pc/Home/slaac_ip.txt", 2000);
-await guestRun("cat /proc/net/if_inet6 > /mnt/pc/Home/slaac_inet6.txt", 2000);
-await guestRun("ip -6 route > /mnt/pc/Home/slaac_rt.txt", 2000);
+await guestRun("ls /proc/net > /mnt/yore/Home/slaac_procnet.txt", 2000);
+await guestRun("ip addr > /mnt/yore/Home/slaac_ip.txt", 2000);
+await guestRun("cat /proc/net/if_inet6 > /mnt/yore/Home/slaac_inet6.txt", 2000);
+await guestRun("ip -6 route > /mnt/yore/Home/slaac_rt.txt", 2000);
 await page.locator("canvas").last().screenshot({ path: "/tmp/qemu-slaac.png" });
 
 const files = await page.evaluate(async () => {

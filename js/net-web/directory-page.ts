@@ -1,7 +1,7 @@
 // directory-page.ts — default HTML for gateway / unknown-Host HTTP.
 // Pure / headless-safe — no DOM, network, or storage at load.
 
-import { toIpv6, IDENTITY_NET_FS } from "../vnet/cb6-addr.ts";
+import { toIpv6, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
 import { formatProxyNodeUrl } from "../vnet/proxy/dns.ts";
 import { parseCidr, parseCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
 
@@ -57,10 +57,10 @@ function escapeHtml(s: string): string {
 
 /**
  * Build the Surf directory HTML. Each known hostname lists both its IPv4
- * (gateway A) and IPv6 (cb6 AAAA) addresses so guests can try either stack.
+ * (gateway A) and IPv6 (yore6 AAAA) addresses so guests can try either stack.
  */
 export function renderDirectoryPage(opts: DirectoryPageOpts): string {
-  const zone = (opts.zone || "surf.internal").toLowerCase().replace(/\.$/, "");
+  const zone = (opts.zone || "yore.internal").toLowerCase().replace(/\.$/, "");
   const gatewayIp = opts.gatewayIp || parseCidr(DEFAULT_CONFIG.gatewayCidr).ip || "10.0.2.1";
   const gatewayIp6 =
     opts.gatewayIp6 || parseCidr6(DEFAULT_CONFIG.gatewayCidr6).ip || "fdcb:0:0:2::1";
@@ -200,7 +200,7 @@ export function renderDirectoryPage(opts: DirectoryPageOpts): string {
 <main>
   <header>
     <h1>Surf directory</h1>
-    <p class="lede">Hostnames on this LAN. Open a name to try it — each site is reachable over IPv4 (gateway) and IPv6 (cb6).</p>
+    <p class="lede">Hostnames on this LAN. Open a name to try it — each site is reachable over IPv4 (gateway) and IPv6 (yore6).</p>
   </header>
   ${body}
   <footer>

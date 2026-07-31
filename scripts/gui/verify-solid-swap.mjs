@@ -12,7 +12,7 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
 page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
 await page.goto(URL, { waitUntil: "networkidle" });
-await page.evaluate(() => localStorage.setItem("cb.boot.mobileWarningDismissed", "1"));
+await page.evaluate(() => localStorage.setItem("yore.boot.mobileWarningDismissed", "1"));
 
 const results = [];
 const ok = (name, cond, extra = "") =>
@@ -23,13 +23,13 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("calc");
 });
-await page.waitForSelector('.tk-window[app="calc"]', { timeout: 5000 });
+await page.waitForSelector('.yore-window[app="calc"]', { timeout: 5000 });
 await page.waitForTimeout(150);
 
 // 7 + 6 = 13  (drives signals: display bindText, pending op selected style)
 async function clickKey(label) {
   await page.evaluate((lbl) => {
-    const win = document.querySelector('.tk-window[app="calc"]');
+    const win = document.querySelector('.yore-window[app="calc"]');
     const root = win.$root;
     const btn = [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === lbl);
     btn?.click();
@@ -38,7 +38,7 @@ async function clickKey(label) {
 }
 for (const k of ["7", "+", "6", "="]) await clickKey(k);
 const calcDisplay = await page.evaluate(() => {
-  const root = document.querySelector('.tk-window[app="calc"]').$root;
+  const root = document.querySelector('.yore-window[app="calc"]').$root;
   // display is the large text; grab the element with the biggest font-size number
   const els = [...root.querySelectorAll("div")];
   let best = "";
@@ -56,7 +56,7 @@ await clickKey("C");
 await clickKey("8");
 await clickKey("+");
 const pendingHighlighted = await page.evaluate(() => {
-  const root = document.querySelector('.tk-window[app="calc"]').$root;
+  const root = document.querySelector('.yore-window[app="calc"]').$root;
   const plus = [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === "+");
   const bg = getComputedStyle(plus).backgroundColor;
   // selected pending op = accent(0.28); should not be the resting faint accent
@@ -66,12 +66,12 @@ ok("calc pending-op selected highlight", pendingHighlighted.hasBg, `bg=${pending
 
 // ── tasks ──
 await page.evaluate(() => import("/js/app-registry.ts").then((m) => m.openApp("tasks")));
-await page.waitForSelector('.tk-window[app="tasks"]', { timeout: 5000 });
+await page.waitForSelector('.yore-window[app="tasks"]', { timeout: 5000 });
 await page.waitForTimeout(150);
 
 async function addTask(text) {
   await page.evaluate((t) => {
-    const root = document.querySelector('.tk-window[app="tasks"]').$root;
+    const root = document.querySelector('.yore-window[app="tasks"]').$root;
     const input = root.querySelector('input[aria-label="New task"]') || root.querySelector("input");
     input.focus();
     input.value = t;
@@ -83,7 +83,7 @@ async function addTask(text) {
   // when other windows share the IDB connection).
   await page
     .waitForFunction(
-      (t) => document.querySelector('.tk-window[app="tasks"]').$root.textContent.includes(t),
+      (t) => document.querySelector('.yore-window[app="tasks"]').$root.textContent.includes(t),
       text,
       { timeout: 3000 },
     )
@@ -94,14 +94,14 @@ await addTask("Beta task");
 await addTask("Gamma task");
 
 const shown = await page.evaluate(() => {
-  const t = document.querySelector('.tk-window[app="tasks"]').$root.textContent;
+  const t = document.querySelector('.yore-window[app="tasks"]').$root.textContent;
   return ["Alpha task", "Beta task", "Gamma task"].every((s) => t.includes(s));
 });
 ok("tasks: 3 tasks rendered after add", shown);
 
 // toggle Alpha done, filter Active → Alpha hides, Beta stays (reactive re-derive)
 await page.evaluate(() => {
-  const root = document.querySelector('.tk-window[app="tasks"]').$root;
+  const root = document.querySelector('.yore-window[app="tasks"]').$root;
   const alphaLabel = [...root.querySelectorAll("*")].find((el) =>
     [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() === "Alpha task"),
   );
@@ -111,12 +111,12 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(80);
 await page.evaluate(() => {
-  const root = document.querySelector('.tk-window[app="tasks"]').$root;
+  const root = document.querySelector('.yore-window[app="tasks"]').$root;
   [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === "Active")?.click();
 });
 await page.waitForTimeout(80);
 const filtered = await page.evaluate(() => {
-  const t = document.querySelector('.tk-window[app="tasks"]').$root.textContent;
+  const t = document.querySelector('.yore-window[app="tasks"]').$root.textContent;
   return { alpha: t.includes("Alpha task"), beta: t.includes("Beta task") };
 });
 ok(
@@ -130,7 +130,7 @@ await page
   .screenshot({
     path: "/tmp/solid-calc.png",
     clip: await page.evaluate(() => {
-      const w = document.querySelector('.tk-window[app="calc"]').getBoundingClientRect();
+      const w = document.querySelector('.yore-window[app="calc"]').getBoundingClientRect();
       return { x: w.x, y: w.y, width: w.width, height: w.height };
     }),
   })

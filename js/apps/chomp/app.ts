@@ -1,27 +1,20 @@
 // Chomp windowed entry. No walls (empty obstacle set in app mode), so
 // the whole window is one open arena.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`. Not
-// a toolkit app — it drives cb-window/toy-shell directly, same shape as the
-// other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
+// DOM-free (#627 Phase 3 §2): checked with the no-DOM lib by
+// tsconfig.nodom.json. Not a toolkit app — it drives yore-window/toy-shell
+// directly, same shape as the other toy games (see js/lib/toy-shell-types.ts
+// for the shared host contract). Every window handle this file touches is
+// opaque (`unknown`) — it never unwraps one itself.
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import * as ToyShellRaw from "../../lib/toy-shell.ts";
-import type {
-  CreateGameFn,
-  ToyGameHandle,
-  ToyGameState,
-  ToyHost,
-  ToyShellModule,
-} from "../../lib/toy-shell-types.ts";
+import { isWindowMinimized } from "../../window-manager/window-el.ts";
+import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
+import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
 import { importCss } from "../../css-import.ts";
-import { createGame as createGameRaw } from "./game.ts";
-import { createEl, wrapEl, type El } from "../../../sdk/platform/dom.ts";
-
-const ToyShell = ToyShellRaw as unknown as ToyShellModule;
-const createGame = createGameRaw as unknown as CreateGameFn;
+import { createGame } from "./game.ts";
+import { createEl, type El } from "../../../sdk/platform/dom.ts";
 
 // The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
 // that buildToyShell adopts into `document` doesn't reach the shadow root.
@@ -41,10 +34,8 @@ export function create() {
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID) as unknown;
-    if (!w) return false;
-    const winEl = wrapEl(w as HTMLElement);
-    return !winEl.hasClass("minimized");
+    const w = getSingletonWindow(APP_ID);
+    return !!w && !isWindowMinimized(w);
   }
 
   async function show(): Promise<void> {
@@ -96,20 +87,20 @@ export function create() {
   }
 
   async function buildWindow(): Promise<void> {
-    const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
+    const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
     const restartBtn = createEl("button");
-    restartBtn.addClass("cb-toolbar-btn");
+    restartBtn.addClass("yore-toolbar-btn");
     restartBtn.text("New Game");
     pauseBtn = createEl("button");
-    pauseBtn.addClass("cb-toolbar-btn");
+    pauseBtn.addClass("yore-toolbar-btn");
     pauseBtn.text("Pause");
-    wrapEl(toolbar).append(restartBtn);
-    wrapEl(toolbar).append(pauseBtn);
+    toolbar.append(restartBtn);
+    toolbar.append(pauseBtn);
 
     scoreEl = createEl("span");
     scoreEl.text("0 / 0");
-    wrapEl(statusbar).append(scoreEl);
+    statusbar.append(scoreEl);
 
     win = await mountWindow({
       app: APP_ID,
@@ -129,11 +120,7 @@ export function create() {
     restartBtn.on("click", () => game?.restart());
     pauseBtn.on("click", () => game?.togglePause?.());
 
-    host = ToyShell.makeWindowedHost({
-      root: area,
-      win: win as HTMLElement,
-      pointerEvents: "none",
-    });
+    host = makeWindowedHost({ area, win, pointerEvents: "none" });
   }
 
   return { show, hide, isVisible, onQuit };

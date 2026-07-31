@@ -58,11 +58,11 @@ test("buildroot guests expose the named virtio-serial guest-agent port (#642)", 
   expect(byId("buildroot6").config.virtio_serial).toBe(true);
 });
 
-test("Arch mounts pc's VFS as a SECOND 9p device with a distinct tag (#643)", () => {
-  // Arch roots on its own internal 9p fs (tag host9p); pc's VFS is an
+test("Arch mounts YoreFS as a SECOND 9p device with a distinct tag (#643)", () => {
+  // Arch roots on its own internal 9p fs (tag host9p); YoreFS is an
   // additional virtio-9p device, so its tag must differ from the root's.
   const arch = byId("archlinux-boot");
   expect(arch.config.filesystem).toBeTruthy(); // internal root fs (host9p)
-  expect(arch.config.pc_vfs_9p_extra).toEqual({ mount_tag: "pcvfs" });
+  expect(arch.config.pc_vfs_9p_extra).toEqual({ mount_tag: "yorevfs" });
   expect(arch.config.pc_vfs_9p_extra.mount_tag).not.toBe("host9p");
 });

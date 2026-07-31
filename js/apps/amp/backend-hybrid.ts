@@ -193,7 +193,7 @@ function findVocalChannels(midi: ParsedMidi): { chans: Set<number>; mode: string
 // Persists across sessions.
 function manualOverride(file: string): Set<number> | null {
   if (!file) return null;
-  const arr = storage.getJson("cb-hybrid-channels:" + file, null);
+  const arr = storage.getJson("yore-hybrid-channels:" + file, null);
   if (!Array.isArray(arr) || !arr.every((n) => typeof n === "number")) return null;
   return new Set(arr);
 }
@@ -203,8 +203,8 @@ function manualOverride(file: string): Set<number> | null {
 // Pass null/[] to clear the override and fall back to auto-detection.
 if (typeof window !== "undefined") {
   globalWithSynth.__setCatChannels = (file, chans) => {
-    if (!chans || chans.length === 0) storage.remove("cb-hybrid-channels:" + file);
-    else storage.setJson("cb-hybrid-channels:" + file, chans);
+    if (!chans || chans.length === 0) storage.remove("yore-hybrid-channels:" + file);
+    else storage.setJson("yore-hybrid-channels:" + file, chans);
     console.log("[hybrid] override saved for", file, "→", chans);
   };
 }

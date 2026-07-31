@@ -4,9 +4,11 @@
 // Two backends today — `asciimation` (Simon Jansen's frame format) and
 // `video` (any HTML5 <video>-decodable file dragged in from the OS).
 //
-// The backends are DOM-owning .js modules: they receive the stage/screen
-// elements through the toolkit's hostEl escape hatch as opaque handles —
-// the view itself never touches a DOM type.
+// Both backends are DOM-free (#627 Phase 3 §4 — video-backend.ts's <video>
+// element now lives behind sdk/platform/media-host.ts): they receive the
+// stage/screen elements through the toolkit's hostEl escape hatch as opaque
+// handles — the view itself never touches a DOM type, and neither backend
+// needs to either.
 
 import {
   Window,
@@ -36,7 +38,7 @@ import type { PlaybackBackend } from "./backend-types.ts";
 // 67×13 grid; locking the on-screen <pre> to those dimensions keeps content
 // perfectly centered across frames whose lines vary in width.
 const FRAME_COLS = 67;
-const PROGRESS_MODE_KEY = "cb-flick-progress-mode"; // 'time' | 'frames'
+const PROGRESS_MODE_KEY = "yore-flick-progress-mode"; // 'time' | 'frames'
 
 const DEFAULT_TITLE = "Star Wars";
 const DEFAULT_FILE = "movies/starwars";
@@ -275,17 +277,14 @@ function flickView(
       onPlayingChange: (p: boolean) => playing.set(p),
     };
 
-    // The opaque hostEl handles satisfy the backends' HTMLElement params via
-    // `never` — the one cast shape that type-checks under BOTH configs (the
-    // no-DOM gate has no HTMLElement to name; the strict dom config would
-    // reject `unknown`).
+    // Both backends take the opaque hostEl handle straight through — no cast
+    // needed either side (§627 Phase 3 §4 dropped video-backend.ts's old
+    // `HTMLElement` param; the platform-backed `MediaHost.attach` already
+    // takes `unknown`, same posture as the asciimation backend's `screen`).
     backend =
       kind === "asciimation"
-        ? createAsciimationBackend({
-            screen: screenEl as never,
-            callbacks,
-          })
-        : createVideoBackend({ stage: stageEl as never, callbacks });
+        ? createAsciimationBackend({ screen: screenEl, callbacks })
+        : createVideoBackend({ stage: stageEl, callbacks });
 
     try {
       if (kind === "asciimation") await backend.load({ file });

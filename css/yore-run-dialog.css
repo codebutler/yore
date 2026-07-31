@@ -1,0 +1,17 @@
+/* Run dialog. A non-modal floating yore-window — the frame, chrome, drag, and
+   z-order all come from the window machinery (mounted via mountWindow). The
+   body content (input/hint/error/buttons) is built as sdk/gui toolkit
+   widgets (js/run-dialog.js) — every visual property is a fluent call, so
+   only the window-frame rule below (a chrome selector no widget call can
+   reach) is left here. The suggestions popup is a separate
+   sdk/gui/listbox.ts floater styled with fluent widget calls too, not CSS.
+   No backdrop: the desktop stays live underneath. run-dialog.js anchors it
+   bottom-left (left:16, above the taskbar) on each open; width comes from
+   the manifest. */
+
+/* No roll-up button — yore-window always stamps <yore-collapse>; suppress it so
+   Run shows only the close button (minimize/maximize suppressed at mount).
+   Root selector uses the tag-agnostic `.yore-window` union
+   (Phase 3c's mountWindow cutover) so this still matches once Run mounts as
+   a WindowSurface `.yore-window` div. */
+.yore-window.yore-run-dialog yore-collapse { display: none; }

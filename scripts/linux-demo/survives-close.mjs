@@ -28,18 +28,18 @@ const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
 page.on("pageerror", (e) => { if (!/host glue|secondary cpu/i.test(e.message)) console.log("[pageerror]", e.message); });
 await page.addInitScript(() => {
   try {
-    localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+    localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
     // xterm.js renderer: DOM rows (readable textContent) — Ghostty is canvas.
-    localStorage.setItem("cb.term.defaults", JSON.stringify({ renderer: "xterm", shell: "ash" }));
+    localStorage.setItem("yore.term.defaults", JSON.stringify({ renderer: "xterm", shell: "ash" }));
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("cb-taskbar", { timeout: 20000 });
+await page.waitForSelector("yore-taskbar", { timeout: 20000 });
 
-const winCount = () => page.evaluate(() => document.querySelectorAll('.tk-window[app="terminal"]').length);
-const trayShown = () => page.evaluate(() => !!document.querySelector('cb-tray-icon[data-id="linux"]'));
+const winCount = () => page.evaluate(() => document.querySelectorAll('.yore-window[app="terminal"]').length);
+const trayShown = () => page.evaluate(() => !!document.querySelector('yore-tray-icon[data-id="linux"]'));
 const termText = () => page.evaluate(() =>
-  [...document.querySelectorAll('.tk-window[app="terminal"]')].map((w) => w.$root?.textContent || w.textContent || "").join("\n"));
+  [...document.querySelectorAll('.yore-window[app="terminal"]')].map((w) => w.$root?.textContent || w.textContent || "").join("\n"));
 const panicked = async () => /panic/i.test(await termText());
 
 const openLinux = () => page.evaluate(async () => { const r = await import("/js/app-registry.ts"); await r.openApp("linux"); });
@@ -56,7 +56,7 @@ check(await trayShown(), "tray icon present");
 // Close the window — kernel must survive (tray icon stays).
 await page.evaluate(async () => {
   const r = await import("/js/window-actions.ts");
-  r.closeWindow(document.querySelector('.tk-window[app="terminal"]'));
+  r.closeWindow(document.querySelector('.yore-window[app="terminal"]'));
 });
 await new Promise((r) => setTimeout(r, 1500));
 check((await winCount()) === 0, "after close → no Terminal windows");

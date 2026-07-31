@@ -3,7 +3,7 @@
 // model bridging the sibling `js/apps/wire/*.js` services, browse-window.ts is
 // the per-peer "browse remote files" secondary window. This file wires the
 // window lifecycle (singleton, tray-resident), the network/library/transfer
-// bootstrap, the tray icon, and IDB transfer-resume. Every cb-window handle is
+// bootstrap, the tray icon, and IDB transfer-resume. Every yore-window handle is
 // opaque; all UI lives in view.ts.
 //
 // Tray-resident: the × hides so the network + library + in-flight transfers

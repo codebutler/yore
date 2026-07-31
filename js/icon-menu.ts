@@ -1,5 +1,5 @@
 // Shared context-menu builders for file/folder icons. Used by both the
-// desktop (cb-desktop-icon right-click) and Filer (tile right-click +
+// desktop (yore-desktop-icon right-click) and Filer (tile right-click +
 // empty-area right-click). Same code path both places so behavior stays
 // consistent.
 

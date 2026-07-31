@@ -2,18 +2,18 @@
 
 **Goal.** Make ash run **pipelines of external commands** — `ls | grep foo`,
 `cat f | grep x | wc -l` — by routing them through the host (real kernel pipes
-between stages), building on the M2a `cb_spawn` bridge. PRs #94 (grep/sed/awk) and
+between stages), building on the M2a `yore_spawn` bridge. PRs #94 (grep/sed/awk) and
 #95 (sh.wasm M1+M2a + the worker-COEP fix) are already **merged to `main`** — this
 M2a infra is now in `main`. Work on branch `claude/sh-wasm-m2b` (already checked
 out, off `main`); commit incrementally and push. **Do NOT open a PR** — the
 reviewing session handles PRs with the user.
 
-**Read first:** `docs/terminal-sh-m2-plan.md` (M2a infra: cb_spawn, futex
+**Read first:** `docs/terminal-sh-m2-plan.md` (M2a infra: yore_spawn, futex
 `OP.SPAWN`, the ash `CMDUNKNOWN` patch, sh-session/sh-worker), `vendor/busybox/SOURCE.md`,
 `CLAUDE.md`. The M2a code you're extending: `js/apps/terminal/sh-session.js`,
 `js/apps/terminal/sh-worker.js`, `js/kernel/wasi/futex.js` (`OP.SPAWN`),
 `js/kernel/wasi/coreutils.js` (`makeWorkerBinRunner`), `vendor/busybox/wasi-compat/`
-(`ash-cb-spawn.patch`, `cb_spawn.c`).
+(`ash-yore-spawn.patch`, `yore_spawn.c`).
 
 ## Scope (land in this order, commit each)
 1. **M2b-1 — all-external pipelines** (every stage resolves to `CMDUNKNOWN`, i.e.
@@ -34,18 +34,18 @@ is impossible on wasm (documented). A verified M2b-1 is a good outcome.
 - Walk `n->npipe.cmdlist`. If **every** stage is a simple command (`NCMD`) that
   `find_command` resolves to `CMDUNKNOWN` (an external applet — reuse the same
   resolution the M2a `CMDUNKNOWN` patch hooks), collect each stage's argv into a
-  serialized form and call a new **`cb_spawn_pipeline(stages)`** import; set
+  serialized form and call a new **`yore_spawn_pipeline(stages)`** import; set
   `exitstatus` to the last stage's status; skip the fork loop.
 - Otherwise fall back to the existing path (which errors today — fine; that's the
   mixed/builtin case, deferred to M2b-2).
-- Add the patch to `vendor/busybox/wasi-compat/ash-cb-spawn.patch` (extend it) so
+- Add the patch to `vendor/busybox/wasi-compat/ash-yore-spawn.patch` (extend it) so
   `build.sh` applies it. Prototype against `/tmp/pcw/busybox` first; rebuild sh.wasm
   via `WASI_SDK=/tmp/pcw/wasi-sdk-25.0-x86_64-linux bash vendor/busybox/build.sh`.
 
-`cb_spawn_pipeline` C shim (in a new `vendor/busybox/wasi-compat/` file or extend
-`cb_spawn.c`): marshal N argv arrays into one buffer (e.g. lengths + NUL-joined),
-call a blocking `cb.spawn_pipeline` import, return the final exit code. Mirror
-`cb_spawn.c`'s marshalling.
+`yore_spawn_pipeline` C shim (in a new `vendor/busybox/wasi-compat/` file or extend
+`yore_spawn.c`): marshal N argv arrays into one buffer (e.g. lengths + NUL-joined),
+call a blocking `yore.spawn_pipeline` import, return the final exit code. Mirror
+`yore_spawn.c`'s marshalling.
 
 ## The host side
 - **`futex.js`**: add `OP.SPAWN_PIPELINE` (next int after `OP.SPAWN`), with
@@ -54,7 +54,7 @@ call a blocking `cb.spawn_pipeline` import, return the final exit code. Mirror
   awaits an injected `spawnPipeline(stages) → Promise<number>` callback (same shape
   as the M2a `spawn` injection). Unit-test the codec + a mock end-to-end (extend
   the existing `futex.test.js` / `spawn.worker.fixture.js` patterns).
-- **`sh-worker.js`**: add `cb.spawn_pipeline` to the `cb` import module (reads the
+- **`sh-worker.js`**: add `yore.spawn_pipeline` to the `cb` import module (reads the
   marshalled stages from wasm memory, calls `client.spawnPipeline`).
 - **`sh-session.js`**: implement the `spawnPipeline(stages)` callback — run each
   stage via the existing `makeWorkerBinRunner` runner, wiring `kernel.pipe()` (see
@@ -63,7 +63,7 @@ call a blocking `cb.spawn_pipeline` import, return the final exit code. Mirror
   Return the **last** stage's exit code. Reuse the M2a spawn-servicer wiring.
 
 ## Verify (MANDATORY)
-1. **node** (stub `cb.spawn_pipeline` in `/tmp/pcw/runsh.mjs`): ash routes
+1. **node** (stub `yore.spawn_pipeline` in `/tmp/pcw/runsh.mjs`): ash routes
    `ls | grep x` to the pipeline import with both stages' argv.
 2. **`bun test`** whole suite green + new pipeline codec/e2e tests.
 3. **Browser, BOTH conditions:**

@@ -38,7 +38,7 @@ int mkstemp(char *tmpl) {
 }
 
 /* DNS helpers referenced by libbb/xconnect when a lookup fails. The real
- * resolution is --wrap'd to cb_net.c; these only satisfy the link for the
+ * resolution is --wrap'd to yore_net.c; these only satisfy the link for the
  * error-reporting path. */
 #include <netdb.h>
 #include <arpa/inet.h>

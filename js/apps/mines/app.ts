@@ -1,46 +1,40 @@
 // Mines windowed entry. Solid minefield filling the window.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`. Not
-// a toolkit app — it drives cb-window/toy-shell directly, same shape as the
-// other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
+// DOM-free (#627 Phase 3 §2): checked with the no-DOM lib by
+// tsconfig.nodom.json. Not a toolkit app — it drives yore-window/toy-shell
+// directly, same shape as the other toy games (see js/lib/toy-shell-types.ts
+// for the shared host contract). Every window handle this file touches is
+// opaque (`unknown`) — it never unwraps one itself.
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import * as ToyShellRaw from "../../lib/toy-shell.ts";
-import type {
-  CreateGameFn,
-  ToyGameHandle,
-  ToyGameState,
-  ToyHost,
-  ToyShellModule,
-} from "../../lib/toy-shell-types.ts";
+import { isWindowMinimized } from "../../window-manager/window-el.ts";
+import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
+import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
 import { importCss } from "../../css-import.ts";
 // The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
 // that buildToyShell adopts into `document` doesn't reach the shadow root.
 // Adopt the same sheet into the root via the `styles` manifest field —
 // importCss is per-URL cached, so this shares the one sheet, no duplication.
 const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
-import { createGame as createGameRaw } from "./game.ts";
-
-const ToyShell = ToyShellRaw as unknown as ToyShellModule;
-const createGame = createGameRaw as unknown as CreateGameFn;
+import { createGame } from "./game.ts";
+import { createEl, type El } from "../../../sdk/platform/dom.ts";
 
 const TITLE = "Mines";
 const APP_ID = "mines-app";
 
 export function create() {
-  let win: HTMLElement | null = null;
+  let win: unknown = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let mineCountEl: HTMLElement | null = null;
-  let timerEl: HTMLElement | null = null;
-  let stateEl: HTMLElement | null = null;
+  let mineValEl: El | null = null;
+  let timerValEl: El | null = null;
+  let stateEl: El | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID) as unknown as HTMLElement | null;
-    return !!(w && !w.classList.contains("minimized"));
+    const w = getSingletonWindow(APP_ID);
+    return !!w && !isWindowMinimized(w);
   }
 
   async function show(): Promise<void> {
@@ -66,24 +60,17 @@ export function create() {
       host = null;
     }
     win = null;
-    mineCountEl = null;
-    timerEl = null;
+    mineValEl = null;
+    timerValEl = null;
     stateEl = null;
     mountPromise = null;
   }
 
   function applyState(state: ToyGameState): void {
-    if (mineCountEl) {
-      const v = mineCountEl.querySelector(".mines-stat-val");
-      if (v) v.textContent = String(state.remaining).padStart(3, "0");
-    }
-    if (timerEl) {
-      const v = timerEl.querySelector(".mines-stat-val");
-      if (v) v.textContent = String(state.seconds).padStart(3, "0");
-    }
+    if (mineValEl) mineValEl.text(String(state.remaining).padStart(3, "0"));
+    if (timerValEl) timerValEl.text(String(state.seconds).padStart(3, "0"));
     if (stateEl) {
-      stateEl.textContent =
-        state.phase === "won" ? "CLEARED" : state.phase === "lost" ? "BOOM" : "";
+      stateEl.text(state.phase === "won" ? "CLEARED" : state.phase === "lost" ? "BOOM" : "");
     }
   }
 
@@ -92,37 +79,48 @@ export function create() {
     return mountPromise;
   }
 
-  async function buildWindow(): Promise<void> {
-    const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
+  // A labelled statusbar stat: `<span class="mines-stat"><icon> <val></span>`.
+  // The bare space between icon and value is the visual gap (`.mines-stat` has
+  // no CSS of its own) — kept as an explicit space span so it survives.
+  function stat(icon: string): { el: El; val: El } {
+    const el = createEl("span");
+    el.addClass("mines-stat");
+    const iconEl = createEl("span");
+    iconEl.addClass("px-icon");
+    iconEl.addClass(icon);
+    const gap = createEl("span");
+    gap.text(" ");
+    const val = createEl("span");
+    val.addClass("mines-stat-val");
+    val.text("000");
+    el.append(iconEl);
+    el.append(gap);
+    el.append(val);
+    return { el, val };
+  }
 
-    const restartBtn = document.createElement("button");
-    restartBtn.className = "cb-toolbar-btn";
-    restartBtn.textContent = "New Game";
+  async function buildWindow(): Promise<void> {
+    const { wrapper, toolbar, area, statusbar } = buildToyShell();
+
+    const restartBtn = createEl("button");
+    restartBtn.addClass("yore-toolbar-btn");
+    restartBtn.text("New Game");
     toolbar.append(restartBtn);
 
-    mineCountEl = document.createElement("span");
-    mineCountEl.className = "mines-stat";
-    const mineIcon = document.createElement("span");
-    mineIcon.className = "px-icon px-bomb";
-    const mineVal = document.createElement("span");
-    mineVal.className = "mines-stat-val";
-    mineVal.textContent = "000";
-    mineCountEl.append(mineIcon, " ", mineVal);
-    timerEl = document.createElement("span");
-    timerEl.className = "mines-stat";
-    const clockIcon = document.createElement("span");
-    clockIcon.className = "px-icon px-clock";
-    const timerVal = document.createElement("span");
-    timerVal.className = "mines-stat-val";
-    timerVal.textContent = "000";
-    timerEl.append(clockIcon, " ", timerVal);
-    stateEl = document.createElement("span");
-    stateEl.textContent = "";
-    const spacer = document.createElement("span");
-    spacer.className = "spacer";
-    statusbar.append(mineCountEl, timerEl, spacer, stateEl);
+    const mine = stat("px-bomb");
+    mineValEl = mine.val;
+    const timer = stat("px-clock");
+    timerValEl = timer.val;
+    stateEl = createEl("span");
+    stateEl.text("");
+    const spacer = createEl("span");
+    spacer.addClass("spacer");
+    statusbar.append(mine.el);
+    statusbar.append(timer.el);
+    statusbar.append(spacer);
+    statusbar.append(stateEl);
 
-    win = (await mountWindow({
+    win = await mountWindow({
       app: APP_ID,
       title: TITLE,
       singleton: true,
@@ -134,12 +132,12 @@ export function create() {
       width: 640,
       height: 480,
       body: wrapper,
-    })) as unknown as HTMLElement;
+    });
     // 40px game cells — 640×480 gives 16×12 = 192 cells (~23 mines).
 
-    restartBtn.addEventListener("click", () => game?.restart());
+    restartBtn.on("click", () => game?.restart());
 
-    host = ToyShell.makeWindowedHost({ root: area, win, pointerEvents: "auto" });
+    host = makeWindowedHost({ area, win, pointerEvents: "auto" });
   }
 
   return { show, hide, isVisible, onQuit };

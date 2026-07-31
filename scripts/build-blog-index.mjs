@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Generates js/apps/blog/posts.json — the catalog the Blog app reads to
-// populate its post list. Walks blog/*.md (dated post files only; skips
-// README.md), parses YAML frontmatter via the shared posts.ts helpers, and
-// writes a deterministic newest-first JSON index.
+// Generates js/apps/blog/posts.json — the metadata catalog the Blog app
+// reads to populate its post list. Walks blog/*.md (dated post files only;
+// skips README.md), parses YAML frontmatter via the shared posts.ts helpers,
+// and writes a deterministic newest-first JSON index. Full-text search is
+// built at app start by fetching each post body — this file stays thin.
 //
 // No build step runs in CI for the site itself, so this is committed like
 // the Help sdk-index: run `bun run build:blog-index` after adding/editing a

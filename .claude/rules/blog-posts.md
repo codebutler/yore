@@ -31,7 +31,8 @@ keeping. They're the thing nobody writes and everybody wishes existed.
   purpose — it caused constant merge conflicts across parallel branches/PRs.
   Just add the new post file; nothing else in `blog/README.md` needs editing.
 - **Do regenerate the Blog app catalog:** run `bun run build:blog-index` and
-  commit the updated `js/apps/blog/posts.json` with the post. That JSON is
+  commit the updated `js/apps/blog/posts.json` with the post (frontmatter
+  metadata only — body search is indexed at app start). That JSON is
   machine-generated (newest-first) so conflicts after a parallel merge are
   fixed by regenerating once — not by hand-editing.
 

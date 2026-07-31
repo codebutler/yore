@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  buildBlogFtsIndex,
   comparePostsNewestFirst,
   filterPosts,
   isBlogPostFilename,
@@ -8,6 +9,7 @@ import {
   postMetaFromSource,
   resolveRelative,
   rewriteBlogAssetUrls,
+  searchableTextFromBody,
   welcomeMarkdown,
   type BlogPostMeta,
 } from "./posts.ts";
@@ -62,8 +64,30 @@ Hello.
   });
 });
 
+describe("searchableTextFromBody", () => {
+  test("strips markdown chrome while keeping code + link labels", () => {
+    const text = searchableTextFromBody(`# Title
+
+See [the PR](https://example.com) and ![wave](./a.png).
+
+\`\`\`ts
+const SharedArrayBuffer = 1;
+\`\`\`
+
+- **Bold** item
+`);
+    expect(text.toLowerCase()).toContain("title");
+    expect(text.toLowerCase()).toContain("the pr");
+    expect(text).toContain("const SharedArrayBuffer = 1");
+    expect(text.toLowerCase()).toContain("bold item");
+    expect(text).not.toContain("https://example.com");
+    expect(text).not.toContain("./a.png");
+    expect(text).not.toContain("```");
+  });
+});
+
 describe("postMetaFromSource", () => {
-  test("builds a catalog row from filename + source", () => {
+  test("builds a metadata-only catalog row from filename + source", () => {
     const meta = postMetaFromSource(
       "2026-07-31-example.md",
       `---
@@ -73,7 +97,7 @@ tags: [a]
 summary: "A short blurb."
 ---
 
-Body.
+Body mentions SwiftShader.
 `,
     );
     expect(meta).toEqual({
@@ -96,7 +120,7 @@ Body.
   });
 });
 
-describe("comparePostsNewestFirst / filterPosts", () => {
+describe("comparePostsNewestFirst / filterPosts / FTS", () => {
   const posts: BlogPostMeta[] = [
     {
       slug: "2026-07-01-older",
@@ -121,10 +145,42 @@ describe("comparePostsNewestFirst / filterPosts", () => {
     expect(sorted.map((p) => p.slug)).toEqual(["2026-07-31-newer", "2026-07-01-older"]);
   });
 
-  test("filters across title, tags, summary", () => {
+  test("metadata fallback filters across title, tags, summary", () => {
     expect(filterPosts(posts, "wine").map((p) => p.slug)).toEqual(["2026-07-31-newer"]);
     expect(filterPosts(posts, "disk").map((p) => p.slug)).toEqual(["2026-07-01-older"]);
     expect(filterPosts(posts, "  ").length).toBe(2);
+  });
+
+  test("inverted index finds body-only terms and ranks title hits first", () => {
+    const bodies = new Map([
+      ["2026-07-01-older", "we fixed the SharedArrayBuffer path under coop"],
+      ["2026-07-31-newer", "putty dialog layout was incomplete"],
+    ]);
+    const fts = buildBlogFtsIndex(posts, bodies);
+    expect(filterPosts(posts, "sharedarraybuffer", fts).map((p) => p.slug)).toEqual([
+      "2026-07-01-older",
+    ]);
+    expect(filterPosts(posts, "putty", fts).map((p) => p.slug)).toEqual(["2026-07-31-newer"]);
+    // Title "Newer Wine" ranks above a body-only mention of wine.
+    const withBodyWine = [
+      ...posts,
+      {
+        slug: "2026-06-01-misc",
+        path: "blog/2026-06-01-misc.md",
+        title: "Misc",
+        date: "2026-06-01",
+        tags: [] as string[],
+        summary: "",
+      },
+    ];
+    const fts2 = buildBlogFtsIndex(
+      withBodyWine,
+      new Map([...bodies, ["2026-06-01-misc", "mentions wine in the body only"]]),
+    );
+    expect(filterPosts(withBodyWine, "wine", fts2).map((p) => p.slug)).toEqual([
+      "2026-07-31-newer",
+      "2026-06-01-misc",
+    ]);
   });
 });
 

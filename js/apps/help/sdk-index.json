@@ -360,6 +360,23 @@
           "exports": ["followById"]
         },
         {
+          "path": "js/fts.ts",
+          "title": "fts",
+          "blurb": "Full-text search — shared, pure tokenizer + ranking primitives.",
+          "exports": [
+            "STOPWORDS",
+            "MIN_TOKEN_LEN",
+            "MAX_TOKEN_LEN",
+            "tokenize",
+            "queryTerms",
+            "shardKey",
+            "shardsForTerms",
+            "rankDocs",
+            "buildMemoryIndex",
+            "searchMemoryIndex"
+          ]
+        },
+        {
           "path": "js/guest-services.ts",
           "title": "guest-services",
           "blurb": "the desktop's built-in host services on the virtual LAN.",
@@ -3170,27 +3187,6 @@
           "title": "relays",
           "blurb": "bootstrap relay + Blossom defaults (standard Nostr, not a pc-specific pool).",
           "exports": ["DEFAULT_RELAYS", "DEFAULT_BLOSSOM_SERVERS", "userRelays", "setUserRelays"]
-        }
-      ]
-    },
-    {
-      "id": "js/omnia",
-      "label": "js/omnia",
-      "modules": [
-        {
-          "path": "js/omnia/fts.ts",
-          "title": "fts",
-          "blurb": "Omnia full-text search — the shared, pure tokenizer + ranking primitives behind the encyclopedia's \"Full text\" mode (…",
-          "exports": [
-            "STOPWORDS",
-            "MIN_TOKEN_LEN",
-            "MAX_TOKEN_LEN",
-            "tokenize",
-            "queryTerms",
-            "shardKey",
-            "shardsForTerms",
-            "rankDocs"
-          ]
         }
       ]
     },

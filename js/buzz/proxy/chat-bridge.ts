@@ -17,7 +17,6 @@ import {
   TOPIC_PEER_JOINED,
   getRoster,
   adoptLocalPresence,
-  removeLocalPresence,
   isProxyPeerId,
   findPeerByPubkey,
   getByPubkey,
@@ -98,8 +97,9 @@ async function announceGuest(
 
 async function goodbyeGuest(id: GuestIdentity): Promise<void> {
   const actions = getLobbyActions();
+  // Offline payload drops the local roster row (and plays the door slam).
   const payload = guestPresencePayload(id, "offline");
-  removeLocalPresence(id.signingPubkey);
+  adoptLocalPresence(payload);
   if (!actions) return;
   const sig = await sign(payload, id.signingPrivateKey);
   try {
@@ -188,9 +188,11 @@ export async function acquireBridge(handlers: BridgeHandlers): Promise<() => voi
   ensureGuestHeartbeat();
   await announceGuest(handlers.identity);
   return () => {
+    // Capture before callers null out session state / identity getters.
+    const id = handlers.identity;
     proxySessions.delete(handlers);
     for (const set of roomHandlers.values()) set.delete(handlers);
-    void goodbyeGuest(handlers.identity);
+    void goodbyeGuest(id);
     stopGuestHeartbeatIfIdle();
     void releaseBuzzService("proxy");
   };
@@ -369,7 +371,17 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
   }
 }
 
-export async function leaveBridgeRoom(slug: string, handlers: BridgeHandlers): Promise<void> {
+/**
+ * Leave a Buzz room for one proxy session.
+ * @param opts.silent — skip lobby presence refresh (used on full TCP disconnect,
+ *   where goodbyeGuest owns the offline announce; otherwise leaveBridgeRoom's
+ *   announceGuest races and puts the guest back Online).
+ */
+export async function leaveBridgeRoom(
+  slug: string,
+  handlers: BridgeHandlers,
+  opts: { silent?: boolean } = {},
+): Promise<void> {
   const s = slug.replace(/^#/, "").toLowerCase();
   const id = handlers.identity;
   id.rooms = id.rooms.filter((r) => r !== s);
@@ -406,7 +418,11 @@ export async function leaveBridgeRoom(slug: string, handlers: BridgeHandlers): P
       refreshHostRoomList();
     }
   }
-  await announceGuest(id);
+  // Only refresh lobby presence if this session is still live. On TCP close
+  // release()/goodbyeGuest runs instead — announcing here would revive the row.
+  if (!opts.silent && proxySessions.has(handlers)) {
+    await announceGuest(id);
+  }
 }
 
 export async function sendBridgeChat(

@@ -263,11 +263,22 @@ export async function handleIrcConnection(socket: TcpConn): Promise<void> {
   surface.onData((chunk) => lineBuf.push(chunk));
   surface.onClose(() => {
     dbg("closed", nick);
-    for (const slug of joined) void leaveBridgeRoom(slug, handlers);
+    const slugs = [...joined];
     joined.clear();
-    release?.();
-    release = null;
-    identity = null;
+    // Silent room leaves first (no lobby re-announce), then goodbyeGuest via
+    // release() so the roster drops to offline and stays there.
+    void (async () => {
+      for (const slug of slugs) {
+        try {
+          await leaveBridgeRoom(slug, handlers, { silent: true });
+        } catch (e) {
+          dbg("leave on close failed", slug, e);
+        }
+      }
+      release?.();
+      release = null;
+      identity = null;
+    })();
   });
 
   write("NOTICE", ["*", "Buzz IRC bridge — send NICK/USER to register"]);

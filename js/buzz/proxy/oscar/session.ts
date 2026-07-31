@@ -585,11 +585,20 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
   surface.onData((chunk) => parser.push(chunk));
   surface.onClose(() => {
     dbg("closed", screenName);
-    for (const slug of joinedChats.keys()) void leaveBridgeRoom(slug, handlers);
+    const slugs = [...joinedChats.keys()];
     joinedChats.clear();
-    release?.();
-    release = null;
-    identity = null;
+    void (async () => {
+      for (const slug of slugs) {
+        try {
+          await leaveBridgeRoom(slug, handlers, { silent: true });
+        } catch (e) {
+          dbg("leave on close failed", slug, e);
+        }
+      }
+      release?.();
+      release = null;
+      identity = null;
+    })();
   });
 
   // Server hello

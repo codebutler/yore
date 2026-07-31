@@ -196,6 +196,16 @@ async function main() {
     fake.push("QUIT :bye");
     fake.close();
     await Promise.race([handled, sleep(500)]);
+    // Disconnect must drop the guest from the lobby roster (not leave them Online).
+    await sleep(1200);
+    const rosterAfterQuit = presence.getRoster().map((r) => r.screenName);
+    if (rosterAfterQuit.includes("mac")) {
+      throw new Error("mac still online after IRC close: " + JSON.stringify(rosterAfterQuit));
+    }
+    const membersAfterQuit = rooms.roomMembers("cyberpals").map((m) => m.screenName);
+    if (membersAfterQuit.includes("mac")) {
+      throw new Error("mac still in room after IRC close: " + JSON.stringify(membersAfterQuit));
+    }
 
     return {
       ok: true,
@@ -205,6 +215,7 @@ async function main() {
       members,
       helloFrom: hello.screenName,
       imLine: imLine.slice(0, 160),
+      rosterAfterQuit,
     };
   });
 

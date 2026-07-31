@@ -56,6 +56,8 @@ jobs:
             profile: xs
           - task: "check:help-index" # Help app's sdk-index.json is up to date
             profile: xs
+          - task: "check:blog-index" # Blog app's posts.json is up to date
+            profile: xs
           - task: "typecheck" # tsc -p jsconfig.json (checked-JS)
             profile: sm
           - task: "test" # bun test (pure-logic unit tests)

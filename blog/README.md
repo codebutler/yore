@@ -65,7 +65,17 @@ Keep secret media (tokens, private data) out — link to where it lives.
 
 ## Posts
 
-Browse `blog/*.md` directly — there is no index list here. (An earlier
-version of this file maintained a hand-curated list of posts, but that list
-constantly conflicted across parallel branches/PRs, so it was removed. Do not
-re-add one.)
+Browse `blog/*.md` directly — there is no hand-curated list here. (An earlier
+version of this file maintained one, but it constantly conflicted across
+parallel branches/PRs, so it was removed. Do not re-add one.)
+
+The in-desktop **Blog** app (`js/apps/blog/`) reads a generated catalog at
+`js/apps/blog/posts.json`. After adding or editing a post's frontmatter, run:
+
+```sh
+bun run build:blog-index
+```
+
+and commit the regenerated JSON with the post. CI's `check:blog-index` gate
+fails if the catalog is stale. After merging parallel PRs that each added a
+post, regenerate once to combine them.

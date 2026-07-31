@@ -816,6 +816,12 @@
           "exports": ["initWindowShortcuts", "toggleHelp"]
         },
         {
+          "path": "js/window-snap-prefs.ts",
+          "title": "window-snap-prefs",
+          "blurb": "Snap-windows-to-grid preference.",
+          "exports": ["snapEnabled", "setSnapEnabled"]
+        },
+        {
           "path": "js/windows.ts",
           "title": "windows",
           "blurb": "Thin compat layer over js/window-manager.",

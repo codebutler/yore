@@ -74,7 +74,11 @@ doesn't have a story, don't manufacture one — tell the user and stop.
    removed because it caused constant merge conflicts. Just leave the new post
    file in `blog/`.
 
-7. **Show the user the draft** (send the file / summarize) before treating it as
+7. **Regenerate the in-desktop Blog catalog.** Run `bun run build:blog-index`
+   and commit `js/apps/blog/posts.json` with the post (CI's `check:blog-index`
+   gate requires it). Do not hand-edit the JSON.
+
+8. **Show the user the draft** (send the file / summarize) before treating it as
    done — a blog post is outward-facing; let them steer tone before it ships.
 
 ## Reference

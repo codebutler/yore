@@ -14,7 +14,9 @@ so the desktop boots from nothing.
   "Executor 2000" fork of ARDI's Executor, open-sourced 2008, MIT — see
   LICENSE; the optional cxmon debugger is GPLv2+, which makes the combined
   binary GPL-terms in practice, same as vendor/doom).
-- Pinned revision: `4a9c90a531968a4aba27092d58b833b777875949` (codebutler/executor master)
+- Pinned revision: `09fd2994b8c3be304fcb2422b951600ba88459b0` (codebutler/executor —
+  `cursor/rootless-copybits-winbuf-depth-76be`; rootless CopyBits winbuf
+  depth fix for B&W-port text / Wallops blank panes)
   + the submodule SHAs recorded by that revision.
 - Built with emscripten 3.1.74, boost 1.86.0, SDL2 port 2.32.10.
 - **No app-specific hacks.** An emulator must behave the same no matter which

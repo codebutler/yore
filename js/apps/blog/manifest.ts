@@ -1,0 +1,20 @@
+export const manifest = {
+  label: "Blog",
+  kind: "app",
+  category: "reference",
+  icon: "px-article",
+  description: "Development blog — narratives behind the work, shipped with the desktop.",
+  keywords: [
+    "blog",
+    "devlog",
+    "journal",
+    "posts",
+    "development",
+    "changelog",
+    "stories",
+    "narrative",
+    "session",
+  ],
+  help: "js/apps/blog/help.md",
+  module: () => import("./index.ts"),
+};

@@ -9,8 +9,12 @@ audio / threading imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` clones the fork; pc
   does not contact the original author's demo host. Generic emulator fixes pc
   develops are pushed **up to the fork**, not kept as pc-local hacks.
-- Vendored snapshot: fork `SOURCE_VERSION = '167'` (see `host.js`) + the
-  `patches/` below.
+- Vendored snapshot: fork `SOURCE_VERSION = '168'` (see `host.js`) + the
+  `patches/` below. v168 is a selective bring-up of the fork's Borland PE
+  fixes for mIRC-class apps (import OFT=0, `0x67` disp16 EA, FindNextFile
+  `ERROR_NO_MORE_FILES`, DefFrameProcA / DefMDIChildProcA /
+  FileTimeToDosDateTime) — not a full `fetch.sh` re-vendor (see parity caveat
+  in `fetch.sh`).
 
 ### The v167 re-vendor, and the one thing that actually broke (2026-07-29)
 

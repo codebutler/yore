@@ -1306,6 +1306,7 @@ const ICONS_CSS = `
 .px-briefcase     { --icon: url(../img/icons/pixelarticons/briefcase.svg); }
 .px-book          { --icon: url(../img/icons/pixelarticons/book-open.svg); }
 .px-notebook      { --icon: url(../img/icons/pixelarticons/notebook.svg); }
+.px-article       { --icon: url(../img/icons/pixelarticons/article.svg); }
 .px-bookmark      { --icon: url(../img/icons/pixelarticons/bookmark.svg); }
 .px-folder        { --icon: url(../img/icons/pixelarticons/folder.svg); }
 .px-home          { --icon: url(../img/icons/pixelarticons/home.svg); }

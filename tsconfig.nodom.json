@@ -313,6 +313,7 @@
     "js/apps/archiver/engine.ts",
     "js/apps/arkanoid/app.ts",
     "js/apps/arkanoid/index.ts",
+    "js/apps/arkanoid/game.ts",
     "js/apps/asteroids/app.ts",
     "js/apps/asteroids/game.ts",
     "js/apps/atlas/tiled-source.ts",

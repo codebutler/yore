@@ -1,30 +1,22 @@
-// Arkanoid / Breakout. Paddle follows pointer position, ball bounces
-// off the playfield edges, paddle, and bricks.
+// Arkanoid / Breakout — pure game logic. Built on top of a host
+// (see lib/toy-shell.ts): the host owns the canvas, dimensions, obstacle
+// source, and key registration. The game handles collision detection and
+// scoring for both synthetic brick grids (app mode) and obstacle rects
+// (wallpaper mode). In both modes, obstacles are immovable — the ball bounces
+// off them. Opt into the synthetic grid with { bricks: true }.
 //
-// Host wiring lets the same logic run as a desktop wallpaper (where the
-// "bricks" are real yore-windows, dock, etc — those get nudged + collapsed
-// on hit) or as a windowed app (where a synthetic brick grid is
-// generated to fill the playfield; bricks disappear on hit and the grid
-// refills when cleared). Opt into the synthetic grid with { bricks: true }.
-//
-// #627 Phase 3 §2: this file stays a DOM DRIVER (tsconfig.drivers.json). Its
-// wallpaper "bricks are real windows" feature reaches through actual window
-// elements — collapse + nudge a whole cluster on hit (nudgeCluster/hitObstacle)
-// — which the DOM-free ToyHost deliberately can't hand out (its obstacle rects
-// carry only a stable id, not the element). So it pulls the el-carrying rects
-// from js/desktop-obstacles.ts directly, gated on `!host.isWindowed` to keep
-// the "no desktop obstacles in windowed mode" contract. The surface/pointer/
-// key concerns still go through the v2 host API; only the window-manipulation
-// half is irreducibly DOM. arkanoid's app.ts IS DOM-free (nodom).
+// #627 Phase 3 §2 — DOM-free (#627). The game works purely through the
+// ToyHost v2 API, which provides obstacle rects with stable ids but no
+// elements. All drawing goes through host.surface; all input through
+// host callbacks. No direct DOM access.
 
-import { getWindowsInGroup } from "../../window-manager/index.ts";
-import { getObstacleRects } from "../../desktop-obstacles.ts";
-import type { ToyHost, CreateGameOpts, ToyGameHandle } from "../../lib/toy-shell-types.ts";
+import type {
+  ToyHost,
+  CreateGameOpts,
+  ToyGameHandle,
+  ObstacleRect,
+} from "../../lib/toy-shell-types.ts";
 import type { PointerSample } from "../../../sdk/platform/dom.ts";
-
-// A hit-able desktop window: an HTMLElement carrying WindowSurface's
-// toggleCollapse expando (wallpaper mode's "bricks" are real windows).
-type WindowEl = HTMLElement & { toggleCollapse?: () => void };
 
 type Brick = { left: number; top: number; right: number; bottom: number; row: number };
 type Ball = {
@@ -33,7 +25,7 @@ type Ball = {
   vx: number;
   vy: number;
   speed: number;
-  lastHitEl?: Element | null;
+  lastHitObstacleId?: string | null;
   lastHitT?: number;
 };
 type GameState = { score: number; phase: string; paddleX: number; ball: Ball; bricks: Brick[] };
@@ -46,8 +38,6 @@ const INITIAL_SPEED_PX_S = 320;
 const MAX_SPEED_PX_S = 720;
 const SPEED_GAIN_PER_BOUNCE = 1.025;
 const PADDLE_MAX_ANGLE_RAD = Math.PI / 3;
-const NUDGE_PX = 20;
-const EDGE_MARGIN_PX = 30;
 
 const BRICK_ROWS = 5;
 const BRICK_COLS = 10;
@@ -160,31 +150,6 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     }
   }
 
-  function nudgeCluster(el: WindowEl, dx: number, dy: number) {
-    const group = el.getAttribute("group");
-    const members: WindowEl[] = group ? (getWindowsInGroup(group) as WindowEl[]) : [el];
-    const W = window.innerWidth;
-    const H = window.innerHeight;
-    for (const m of members) {
-      const left = parseFloat(m.style.left) || 0;
-      const top = parseFloat(m.style.top) || 0;
-      const newLeft = Math.max(
-        -m.offsetWidth + EDGE_MARGIN_PX,
-        Math.min(W - EDGE_MARGIN_PX, left + dx),
-      );
-      const newTop = Math.max(0, Math.min(H - EDGE_MARGIN_PX, top + dy));
-      m.style.left = newLeft + "px";
-      m.style.top = newTop + "px";
-    }
-  }
-
-  function hitObstacle(el: WindowEl, b: Ball) {
-    if (!el.classList.contains("yore-window")) return;
-    if (typeof el.toggleCollapse === "function") el.toggleCollapse();
-    const speed = Math.hypot(b.vx, b.vy);
-    if (speed > 0) nudgeCluster(el, (b.vx / speed) * NUDGE_PX, (b.vy / speed) * NUDGE_PX);
-  }
-
   function rectsOverlap(
     a: { left: number; right: number; top: number; bottom: number },
     b: { left: number; right: number; top: number; bottom: number },
@@ -294,11 +259,11 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         b.y = ny;
         return;
       }
-      // Desktop-window obstacles (wallpaper mode). Empty in app mode. Pulled
-      // straight from desktop-obstacles so the ball can reach `.el` to nudge
-      // the window it hits — the DOM-free ToyHost only exposes id+bounds.
-      const obstacles = host.isWindowed ? [] : getObstacleRects();
-      let hitObs = null;
+      // Desktop-window obstacles (wallpaper mode). Empty in app mode. The
+      // ToyHost v2 API provides obstacle rects with stable ids but no element
+      // references. Obstacles are immovable — the ball bounces off them.
+      const obstacles = host.isWindowed ? [] : host.getObstacleRects();
+      let hitObs: ObstacleRect | null = null;
       for (let i = 0; i < obstacles.length; i++) {
         if (rectsOverlap(ballRect, obstacles[i])) {
           hitObs = obstacles[i];
@@ -312,14 +277,13 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         const oT = ballRect.bottom - r.top;
         const oB = r.bottom - ballRect.top;
         const min = Math.min(oL, oR, oT, oB);
-        const now = performance.now();
-        if (r.el !== b.lastHitEl || now - (b.lastHitT || 0) > 200) {
-          hitObstacle(r.el as WindowEl, b);
+        // Debounce: only score once per obstacle id per frame. Track the last
+        // hit obstacle id to avoid re-scoring on consecutive frames.
+        if (r.id !== b.lastHitObstacleId) {
           game.score++;
           publishState();
-          b.lastHitT = now;
         }
-        b.lastHitEl = r.el;
+        b.lastHitObstacleId = r.id;
         if (min === oL) {
           nx = r.left - BALL_R;
           if (b.vx > 0) b.vx = -b.vx;

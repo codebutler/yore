@@ -65,7 +65,6 @@
     "js/apps/mandelbrot/index.ts",
     "js/apps/egg/alerts.ts",
     "js/apps/egg/sounds.ts",
-    "js/apps/arkanoid/game.ts",
     "js/apps/butler/agent.ts",
     "js/apps/buzz/scripts/console.ts",
     "js/apps/buzz/scripts/runtime.ts",

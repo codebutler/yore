@@ -2,11 +2,20 @@
 // No DOM / IndexedDB at module load: safe under `bun test`.
 
 import { parseIpv6Text, formatIp } from "./wan/codecs.ts";
+import { hostLanAddress, IDENTITY_NET_FS } from "./yore6-addr.ts";
+
+/** Sentinel: derive the IPv6 gateway/prefix from this pc's identity key. */
+export const GATEWAY_CIDR6_AUTO = "auto";
+
+/** The pre-keyed shared LAN ULA — the old default, now the no-identity fallback. */
+export const LEGACY_GATEWAY_CIDR6 = "fdcb:0:0:2::1/64";
 
 export const DEFAULT_CONFIG = {
   gatewayCidr: "10.0.2.1/24",
-  /** LAN bridge ULA + prefix length (guests SLAAC under this /64 via RAs). */
-  gatewayCidr6: "fdcb:0:0:2::1/64",
+  /** LAN bridge ULA + prefix length (guests SLAAC under this /64 via RAs).
+   *  "auto" derives the keyed /64 from the net-fs identity at enable time
+   *  (resolveGatewayCidr6); an explicit CIDR is a manual override. */
+  gatewayCidr6: GATEWAY_CIDR6_AUTO,
   /** Serve DHCPv4 on the LAN (option 3/6/54 → this gateway). */
   dhcpServerEnabled: true,
   /** Emit ICMPv6 Router Advertisements so guests SLAAC + install a default route. */
@@ -73,6 +82,39 @@ export function parseCidr6(cidr: string) {
   };
 }
 
+/**
+ * Resolve the config's gatewayCidr6 to a concrete `addr/64` text.
+ * "auto" + a pubkey → this key's derived LAN gateway (`<keyed-prefix>::1/64`);
+ * "auto" + null (identity not loaded / unavailable) → the legacy shared ULA;
+ * an explicit CIDR passes through untouched. Pure — callers supply the pubkey.
+ */
+export function resolveGatewayCidr6(
+  cfg: Pick<VnetConfig, "gatewayCidr6">,
+  identityPubkey: string | null,
+): string {
+  const raw = String(cfg.gatewayCidr6 || GATEWAY_CIDR6_AUTO).trim();
+  if (raw !== GATEWAY_CIDR6_AUTO) return raw;
+  if (!identityPubkey) return LEGACY_GATEWAY_CIDR6;
+  try {
+    return `${hostLanAddress(IDENTITY_NET_FS, identityPubkey)}/64`;
+  } catch {
+    return LEGACY_GATEWAY_CIDR6;
+  }
+}
+
+/**
+ * Migration for configs stored before "auto" existed: a stored gatewayCidr6
+ * equal to the old default (the legacy shared ULA) is treated as "auto" —
+ * the user never chose it, it was just the default. An explicit different
+ * CIDR is a real override and passes through. Applied where the config is
+ * read from localStorage (js/vnet/index.ts loadConfig), keeping this pure.
+ */
+export function migrateGatewayCidr6(value: unknown): string {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw || raw === LEGACY_GATEWAY_CIDR6) return GATEWAY_CIDR6_AUTO;
+  return raw;
+}
+
 export type VnetConfig = {
   gatewayCidr: string;
   gatewayCidr6: string;
@@ -102,10 +144,15 @@ export function validateConfig(cfg: VnetConfig) {
     for (const d of cfg.dnsServers || []) toLong(d);
     for (const r of cfg.dnsRecords || []) toLong(r.ip);
 
-    const v6 = parseCidr6(cfg.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
-    // Guests SLAAC on a /64; anything else is almost certainly a misconfig.
-    if (v6.prefix !== 64) {
-      return { ok: false, error: "IPv6 prefix length must be 64 (SLAAC)" };
+    // "auto" derives a /64 from the identity key at enable time — nothing to
+    // parse here; only an explicit CIDR is validated.
+    const raw6 = String(cfg.gatewayCidr6 || GATEWAY_CIDR6_AUTO).trim();
+    if (raw6 !== GATEWAY_CIDR6_AUTO) {
+      const v6 = parseCidr6(raw6);
+      // Guests SLAAC on a /64; anything else is almost certainly a misconfig.
+      if (v6.prefix !== 64) {
+        return { ok: false, error: "IPv6 prefix length must be 64 (SLAAC)" };
+      }
     }
     return { ok: true };
   } catch (e) {

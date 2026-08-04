@@ -2,13 +2,18 @@
 import { test, expect } from "bun:test";
 import {
   DEFAULT_CONFIG,
+  GATEWAY_CIDR6_AUTO,
+  LEGACY_GATEWAY_CIDR6,
   parseCidr,
   parseCidr6,
   validateConfig,
   dhcpServeOptions,
   maskToPrefix,
   parseDnsRecords,
+  resolveGatewayCidr6,
+  migrateGatewayCidr6,
 } from "./config.ts";
+import { hostLanAddress, IDENTITY_NET_FS } from "./yore6-addr.ts";
 
 test("parseCidr computes netmask + network", () => {
   const r = parseCidr("10.0.2.1/24");
@@ -27,6 +32,37 @@ test("parseCidr6 expands ULA and clears host bits for the network", () => {
 
 test("default config is valid", () => {
   expect(validateConfig(DEFAULT_CONFIG)).toEqual({ ok: true });
+});
+
+test('default gatewayCidr6 is the "auto" sentinel and validates', () => {
+  expect(DEFAULT_CONFIG.gatewayCidr6).toBe(GATEWAY_CIDR6_AUTO);
+  expect(validateConfig({ ...DEFAULT_CONFIG, gatewayCidr6: "auto" })).toEqual({ ok: true });
+});
+
+test('resolveGatewayCidr6: "auto" + pubkey derives the keyed LAN gateway /64', () => {
+  const key = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+  const resolved = resolveGatewayCidr6({ gatewayCidr6: "auto" }, key);
+  expect(resolved).toBe(`${hostLanAddress(IDENTITY_NET_FS, key)}/64`);
+  expect(resolved).toBe("fdcb:a1a1:b2c3:d4e5::1/64");
+});
+
+test('resolveGatewayCidr6: "auto" + null falls back to the legacy shared ULA', () => {
+  expect(resolveGatewayCidr6({ gatewayCidr6: "auto" }, null)).toBe(LEGACY_GATEWAY_CIDR6);
+  expect(resolveGatewayCidr6({ gatewayCidr6: "auto" }, null)).toBe("fdcb:0:0:2::1/64");
+});
+
+test("resolveGatewayCidr6: an explicit CIDR passes through untouched", () => {
+  expect(resolveGatewayCidr6({ gatewayCidr6: "fdcb:beef::1/64" }, "a".repeat(32))).toBe(
+    "fdcb:beef::1/64",
+  );
+});
+
+test('migrateGatewayCidr6 maps the old default (and empty) to "auto", keeps overrides', () => {
+  expect(migrateGatewayCidr6("fdcb:0:0:2::1/64")).toBe(GATEWAY_CIDR6_AUTO);
+  expect(migrateGatewayCidr6("")).toBe(GATEWAY_CIDR6_AUTO);
+  expect(migrateGatewayCidr6(undefined)).toBe(GATEWAY_CIDR6_AUTO);
+  expect(migrateGatewayCidr6("auto")).toBe(GATEWAY_CIDR6_AUTO);
+  expect(migrateGatewayCidr6("fdcb:beef::1/64")).toBe("fdcb:beef::1/64");
 });
 
 test("rejects non-/64 IPv6 prefix", () => {

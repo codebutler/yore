@@ -86,12 +86,17 @@ jobs:
               - 'scripts/e2e/v86-mouse-abs.mjs'
               - 'scripts/e2e/vmmouse-enable.c'
               - 'scripts/e2e/v86-clipboard.mjs'
+              - 'scripts/e2e/keyed-prefix-slaac.mjs'
+              - 'scripts/e2e/keyed-lan-cross-pc.mjs'
+              - 'scripts/e2e/fixtures/guest-tcp6.mjs'
               - 'vendor/v86/**'
               - 'js/apps/machines/**'
               - 'js/wasm-worker/**'
               - 'js/wasm-canvas.js'
               - 'js/network/**'
               - 'js/vnet/**'
+              - 'js/net-fs/**'
+              - 'js/net-web/**'
               - 'vendor/qemu/**'
               - 'vendor/tinyemu/**'
             wine:
@@ -252,6 +257,19 @@ jobs:
       # (clipset) AND browser→guest (clipget), no NIC. Reuses the pcctl built above.
       - name: Run v86 clipboard e2e
         run: SHOT_DIR=shots node scripts/e2e/v86-clipboard.mjs 8931
+      # Keyed host prefix (plan L10, single-pc): a fake-tap guest sees the
+      # key-derived RA (+ legacy lifetime-0 deprecation), status derivation
+      # matches yore6-addr, and an HTTP GET to the host's own identity /128
+      # is served end to end through bridge → TUN → sink → net-web (self-divert).
+      - name: Run keyed-prefix SLAAC e2e
+        run: node scripts/e2e/keyed-prefix-slaac.mjs 8931
+      # Keyed LAN cross-pc (plan L10, simulated two-pc): two browser contexts,
+      # real vnet stacks + real guest-connect engines glued by a node-relayed
+      # transport (no relays in CI); live divert claim + prefix-cache resolve,
+      # reach-policy default-OFF/allowlist, and a real echo splice into a
+      # guest behind the serving pc's lwIP bridge.
+      - name: Run keyed-LAN cross-pc e2e
+        run: node scripts/e2e/keyed-lan-cross-pc.mjs 8931
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

@@ -172,6 +172,27 @@ PY
     if ! grep -q 'disableRouterAdvertisements' "$out"; then
       die "$out missing disableRouterAdvertisements — RA toggle binding failed"
     fi
+    # Bind Stack.setLan6Prefix → wasm `pc_set_lan6_prefix` (keyed LAN /64,
+    # see vendor/tcpip/WASM-PATCH.md §0008). 16 address bytes → four u32
+    # ip6_addr words: little-endian reads of the big-endian byte sequence,
+    # so the wasm's little-endian store reproduces the bytes verbatim.
+    if ! grep -q 'setLan6Prefix' "$out"; then
+      python3 - "$out" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+t = p.read_text()
+old = "this.disableRouterAdvertisements=()=>{try{n.exports.pc_ra_disable()}catch{}}"
+new = old + ';this.setLan6Prefix=(b)=>{if(!(b instanceof Uint8Array)||b.length!==16)throw new Error("setLan6Prefix expects Uint8Array(16)");const d=new DataView(b.buffer,b.byteOffset,16);try{n.exports.pc_set_lan6_prefix(d.getUint32(0,!0),d.getUint32(4,!0),d.getUint32(8,!0),d.getUint32(12,!0))}catch{}}'
+if old not in t:
+    sys.exit("tcpip.mjs: setLan6Prefix anchor (RA-disable binding) not found")
+p.write_text(t.replace(old, new, 1))
+PY
+      log "bound Stack.setLan6Prefix → pc_set_lan6_prefix"
+    fi
+    if ! grep -q 'setLan6Prefix' "$out"; then
+      die "$out missing setLan6Prefix — LAN prefix binding failed"
+    fi
   fi
 
   # Optional "copy": prebuilt assets pulled verbatim from node_modules

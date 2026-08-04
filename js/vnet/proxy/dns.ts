@@ -16,6 +16,24 @@ import { bindingForDnsZone, listProxyDnsZones } from "./registry.ts";
 const ZONE_SERVICE_LABELS = new Set(["irc", "aim", "oscar"]);
 
 /**
+ * Sanitize an arbitrary display name into a DNS label fragment: lowercase,
+ * runs of non-[a-z0-9-] collapse to "-", edge dashes trimmed. May return ""
+ * (caller decides the fallback). Shared by formatProxyNodeUrl and the VM
+ * name registry (js/vnet/vm-names.ts).
+ */
+export function sanitizeDnsLabel(name: string): string {
+  return String(name || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** A syntactically valid (already-lowercase) DNS label, ≤63 chars. */
+const VALID_DNS_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
  * Guest-facing http URL for a key-addressed node (Settings / share sheet).
  * Form: `http://{name}-{fullkey}.{zone}/` for 32-hex keys.
  * For 64-hex (buzz): `http://{name}-{32}.{32}.{zone}/`.
@@ -32,12 +50,7 @@ export function formatProxyNodeUrl(opts: {
   if (!zone) throw new Error("formatProxyNodeUrl: zone required");
 
   const key = normalizePubkeyHex(opts.pubkey);
-  let name = String(opts.hostname || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  let name = sanitizeDnsLabel(opts.hostname);
 
   if (key.length === 64) {
     const { a, b } = splitPubkeyDnsLabels(key);
@@ -70,7 +83,43 @@ export interface AnswerProxyDnsOpts {
   gatewayIp?: string;
   /** LAN gateway IPv6 for zone-apex AAAA (directory on ULA :80). */
   gatewayIp6?: string;
+  /**
+   * This pc's own identity pubkey (hex). When a VM-labelled query's key
+   * matches it, the answer comes from `resolveVmLabel` (local learning
+   * table) instead of the remote seam. Injected — dns.ts stays a pure leaf
+   * (no net-fs import); the caller (js/vnet/index.ts) passes
+   * getIdentitySync()'s key.
+   */
+  ownPubkey?: string;
+  /** Local VM resolver: sanitized vm label → learned guest IPv6 (preferring
+   *  non-link-local), or null → NXDOMAIN. Sync — backed by getPortAddrs. */
+  resolveVmLabel?: (label: string) => string | null;
+  /** Per-call override of the module-registered remote VM resolver. */
+  resolveRemoteVmName?: RemoteVmNameResolver;
 }
+
+/**
+ * Remote VM-name resolver seam (plan L7): asked to resolve
+ * `<vmLabel>` on the pc owning `pubkey` (full hex key). Contract:
+ * resolve to the guest's IPv6 literal (answered with a 30s TTL), or null on
+ * unknown/timeout/offline → the caller NXDOMAINs. Must settle (apply your
+ * own timeout); a rejection is treated as null.
+ */
+export type RemoteVmNameResolver = (pubkey: string, vmLabel: string) => Promise<string | null>;
+
+let remoteVmNameResolver: RemoteVmNameResolver | null = null;
+
+/**
+ * Register the remote VM-name resolver (the guest-connect `resolveName`
+ * sub-action client, plan L7). Pass null to unregister. While unregistered,
+ * foreign-key VM names NXDOMAIN.
+ */
+export function setRemoteVmNameResolver(fn: RemoteVmNameResolver | null): void {
+  remoteVmNameResolver = fn;
+}
+
+/** VM-name answers are short-lived: the learning table churns. */
+const VM_TTL = 30;
 
 /**
  * Try to answer a DNS query for a proxy plugin zone.
@@ -79,12 +128,19 @@ export interface AnswerProxyDnsOpts {
  * Dual-stack: A → gateway IPv4 (Host header selects the peer on :80);
  * AAAA → yore6 address for name-<key> labels, or LAN gateway for the zone apex
  * and service labels (irc/aim).
+ *
+ * VM names (plan L6) — a label LEFT of the key selects a guest ON that host:
+ * `<vm>.<host>-<fullkey>.<zone>` / `<vm>.<fullkey>.pk.<zone>`. Own key →
+ * sync answer from `opts.resolveVmLabel` (learning table); foreign key →
+ * a Promise from the remote resolver seam (the caller awaits — the vendored
+ * dns serve() request handler is async). Null/missing resolver → undefined
+ * (NXDOMAIN). VM names answer AAAA only (no gateway-A vhost for guests).
  */
 export function answerProxyDns(
   name: string,
   type: string,
   opts: AnswerProxyDnsOpts = {},
-): DnsAnswer | undefined {
+): DnsAnswer | undefined | Promise<DnsAnswer | undefined> {
   if (type !== "AAAA" && type !== "A") return undefined;
 
   const n = name.toLowerCase().replace(/\.$/, "");
@@ -115,6 +171,33 @@ export function answerProxyDns(
 
   const binding = bindingForDnsZone(parsed.zone);
   if (!binding) return undefined;
+
+  // VM name: the key selects the host, the extra left label the guest.
+  if (parsed.vmLabel) {
+    if (type !== "AAAA") return undefined; // guests answer AAAA only
+    let key: string;
+    try {
+      key = normalizePubkeyHex(parsed.pubkey, pubkeyHexLen(binding.identity));
+    } catch {
+      return undefined;
+    }
+    let own: string | null = null;
+    try {
+      own = opts.ownPubkey ? normalizePubkeyHex(opts.ownPubkey) : null;
+    } catch {
+      own = null;
+    }
+    if (own && own === key) {
+      const ip = opts.resolveVmLabel?.(parsed.vmLabel) ?? null;
+      return ip ? { type: "AAAA", ip, ttl: VM_TTL } : undefined;
+    }
+    const remote = opts.resolveRemoteVmName ?? remoteVmNameResolver;
+    if (!remote) return undefined;
+    return remote(key, parsed.vmLabel).then(
+      (ip) => (ip ? { type: "AAAA" as const, ip, ttl: VM_TTL } : undefined),
+      () => undefined,
+    );
+  }
 
   if (type === "A") {
     return { type: "A", ip: gatewayIp, ttl: 60 };
@@ -148,9 +231,13 @@ function zoneOf(name: string): string | null {
   return null;
 }
 
-export function parseProxyDnsName(
-  name: string,
-): { zone: string; pubkey: string; display?: string } | null {
+export function parseProxyDnsName(name: string): {
+  zone: string;
+  pubkey: string;
+  display?: string;
+  /** Extra label LEFT of the key: selects a guest VM on the keyed host (L6). */
+  vmLabel?: string;
+} | null {
   const n = name.toLowerCase().replace(/\.$/, "");
   const zone = zoneOf(n);
   if (!zone) return null;
@@ -161,16 +248,34 @@ export function parseProxyDnsName(
   // Service labels are not key addresses.
   if (!rest.includes(".") && ZONE_SERVICE_LABELS.has(rest)) return null;
 
+  const direct = parseKeyRest(rest);
+  if (direct) return { zone, ...direct };
+
+  // One extra label left of the key = a guest VM on that host:
+  // `<vm>.<host>-<fullkey>` / `<vm>.<fullkey>.pk` / `<vm>.<name>-<32>.<32>`.
+  const dot = rest.indexOf(".");
+  if (dot > 0) {
+    const vmLabel = rest.slice(0, dot);
+    if (VALID_DNS_LABEL.test(vmLabel)) {
+      const inner = parseKeyRest(rest.slice(dot + 1));
+      if (inner) return { zone, ...inner, vmLabel };
+    }
+  }
+  return null;
+}
+
+/** Parse the left-of-zone rest into a key (+display), or null. */
+function parseKeyRest(rest: string): { pubkey: string; display?: string } | null {
   // `…pk.<zone>` forms: `<32>.pk`, `<32>.<32>.pk`
   if (rest.endsWith(".pk")) {
     const withoutPk = rest.slice(0, -3);
     if (!withoutPk.includes(".")) {
       const pubkey = pubkeyFromDnsLabel(withoutPk);
-      if (pubkey) return { zone, pubkey };
+      if (pubkey) return { pubkey };
       return null;
     }
     const pubkey = pubkeyFromSplitDnsRest(rest);
-    if (pubkey) return { zone, pubkey };
+    if (pubkey) return { pubkey };
     return null;
   }
 
@@ -180,7 +285,7 @@ export function parseProxyDnsName(
     if (!pubkey) return null;
     const left = rest.split(".")[0]!;
     const m = /^(.+)-[0-9a-f]{32}$/.exec(left);
-    return { zone, pubkey, display: m?.[1] };
+    return { pubkey, display: m?.[1] };
   }
 
   // single label `name-<fullkey>` or bare fullkey under zone (32-hex)
@@ -188,5 +293,5 @@ export function parseProxyDnsName(
   if (!pubkey) return null;
   const keyLen = pubkey.length;
   const display = rest.length > keyLen + 1 ? rest.slice(0, rest.length - keyLen - 1) : undefined;
-  return { zone, pubkey, display };
+  return { pubkey, display };
 }

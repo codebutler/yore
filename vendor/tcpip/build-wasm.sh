@@ -53,6 +53,8 @@ echo "[tcpip] applying IPv6 dual-stack patch"
 git -C "$WORK/tcpip.js" apply "$HERE/wasm-patches/0006-lwip-enable-ipv6.patch"
 echo "[tcpip] applying IPv6 Router Advertisement sender patch"
 git -C "$WORK/tcpip.js" apply "$HERE/wasm-patches/0007-shim-send-router-advertisements.patch"
+echo "[tcpip] applying keyed LAN prefix (pc_set_lan6_prefix) patch"
+git -C "$WORK/tcpip.js" apply "$HERE/wasm-patches/0008-parameterize-lan6-prefix.patch"
 touch "$PKG/lwip/.stamp"   # tell the Makefile lwIP is already cloned+patched
 
 echo "[tcpip] building tcpip.wasm (clang --target=wasm32-wasi)"

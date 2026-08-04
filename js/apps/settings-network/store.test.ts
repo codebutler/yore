@@ -96,9 +96,29 @@ describe("configToFields", () => {
     });
     expect(f.ip).toBe("0.0.0.0");
     expect(f.mask).toBe("0.0.0.0");
-    expect(f.ip6).toBe("fdcb:0:0:2::1");
+    // An unparsable v6 CIDR falls back to identity-derived addressing.
+    expect(f.ip6).toBe("auto");
     expect(f.dhcpStart).toBe("0.0.0.0");
     expect(f.dnsRecordsText).toBe("");
+  });
+
+  test('gatewayCidr6 "auto" round-trips through the form fields', () => {
+    const f = configToFields({
+      gatewayCidr: "10.0.2.1/24",
+      gatewayCidr6: "auto",
+      dhcpServerEnabled: true,
+      routerAdvertisementsEnabled: true,
+      dhcpStart: "10.0.2.100",
+      dhcpEnd: "10.0.2.200",
+      dnsServers: ["10.0.2.1"],
+      dnsRecords: [],
+    });
+    expect(f.ip6).toBe("auto");
+    expect(f.prefix6).toBe("64");
+    expect(fieldsToConfig(f).gatewayCidr6).toBe("auto");
+    // An empty field also means "auto"; "AUTO" is case-insensitive.
+    expect(fieldsToConfig({ ...f, ip6: "" }).gatewayCidr6).toBe("auto");
+    expect(fieldsToConfig({ ...f, ip6: " AUTO " }).gatewayCidr6).toBe("auto");
   });
 });
 

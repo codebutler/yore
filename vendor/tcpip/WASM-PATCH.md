@@ -7,13 +7,15 @@ same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts.
 The JS bundle (`vendor/tcpip/tcpip.mjs`) is produced by `vendor/build.sh`
 (with the `@tcpip/dhcp` INFORM overlay — see `JS-PATCH.md`). After bundling,
 `build.sh` also binds `Stack.disableRouterAdvertisements()` → the wasm export
-`pc_ra_disable` (settings-network "Enable Router Advertisements" toggle). That
-binding is asserted on every rebundle so it can't silently drop.
+`pc_ra_disable` (settings-network "Enable Router Advertisements" toggle) and
+`Stack.setLan6Prefix(bytes16)` → `pc_set_lan6_prefix` (keyed LAN /64, §0008).
+Both bindings are asserted on every rebundle so they can't silently drop.
 
-Six patches are baked into the wasm: the pc#433 bridge-teardown leak, three
+Eight patches are baked into the wasm: the pc#433 bridge-teardown leak, three
 pc#714 guest-egress fixes (TUN-forward Ethernet headroom,
-`LWIP_IP_ACCEPT_UDP_PORT`, forwarded-checksum zeroing), and IPv6 dual-stack
-enablement (0006) plus Router Advertisements (0007).
+`LWIP_IP_ACCEPT_UDP_PORT`, forwarded-checksum zeroing), IPv6 dual-stack
+enablement (0006), Router Advertisements (0007), and the parameterized keyed
+LAN prefix (0008).
 
 ## The bug (pc#433)
 
@@ -144,7 +146,7 @@ untouched. Proven by `js/vnet/wan/forward-checksum.test.ts` (validates the actua
 IP + TCP checksum bytes of the forwarded SYN/ACK the guest receives; it fails
 against the pre-0005 wasm with both fields `0x0000`).
 
-All five source patches are in `wasm-patches/`:
+All source patches are in `wasm-patches/`:
 - `0001-lwip-STABLE-2_2_0-bridge-teardown.patch` (lwIP)
 - `0002-shim-remove_bridge_interface-deinit.patch` (tcpip.js shim)
 - `0003-shim-tun-forward-headroom.patch` (tcpip.js shim, `wasm/tun_interface.c`)
@@ -152,6 +154,8 @@ All five source patches are in `wasm-patches/`:
 - `0005-lwip-forward-checksum-no-offload.patch` (lwIP `src/core/ipv4/ip4.c`)
 - `0006-lwip-enable-ipv6.patch` (tcpip.js shim — dual-stack; see below)
 - `0007-shim-send-router-advertisements.patch` (tcpip.js shim — RA sender; see below)
+- `0008-parameterize-lan6-prefix.patch` (tcpip.js shim — keyed LAN /64 via
+  `pc_set_lan6_prefix`; see below)
 
 ## IPv6 dual-stack (0006)
 
@@ -188,6 +192,43 @@ route via the bridge link-local:
 wan0 stays a TUN — it does not emit RAs. The slirp still terminates off-LAN
 IPv6 once lwIP forwards it.
 
+## Keyed LAN prefix (0008)
+
+The 2026-08-04 keyed-host-address plan gives every pc its own key-derived LAN
+/64 (`fdcb:a...::/64`) instead of the shared legacy `fdcb:0:0:2::/64`. Patch
+0008 parameterizes the prefix that 0006/0007 compiled in:
+
+- A stored 4×u32 prefix (`pc_lan6_words`) defaults to the compile-time legacy
+  `PC_ULA_WORD0..2` — behavior is byte-identical if JS never calls the setter.
+- `EXPORT("pc_set_lan6_prefix")(w0,w1,w2,w3)` installs a new prefix. It is
+  read by `pc_assign_ula` (bridge/tap/wan0 ULA assignment) and the
+  `pc_ip6_route` on-LAN check at interface-create/route time, and
+  **snapshotted by `pc_ra_start`** — so it takes effect for bridges created
+  AFTER the call and never rewrites a live advertiser mid-flight. Call it
+  before `create_bridge_interface`.
+- **Word order (deliberate):** the four u32s are lwIP `ip6_addr_t` words —
+  the address bytes in network order as they sit in wasm little-endian
+  memory (the values `PP_HTONL(<hextet pair>)` produces). The JS binding
+  converts 16 address bytes with `DataView.getUint32(i*4, /*LE*/ true)`: a
+  little-endian read of the big-endian byte sequence gives a u32 whose
+  little-endian store reproduces the bytes verbatim.
+- **Legacy deprecation:** when the snapshotted prefix differs from the legacy
+  one, the initial RA burst (the immediate RA + 2 burst RAs) carries a second
+  Prefix Info option for the legacy prefix with preferred+valid lifetime 0
+  (RFC 4862 §5.5.3), so guests that SLAAC'd on the old prefix drop it
+  immediately. Steady-state RAs carry only the active prefix (the RA `tot`
+  length grows by one `prefix_option` on burst sends only). `pc_ip6_route`
+  keeps treating the legacy /64 as on-LAN so renumbering guests never leak
+  to wan0. No new `sys_timeout` is armed — `MEMP_NUM_SYS_TIMEOUT` stays at
+  `INTERNAL + 2`.
+- `tcpip.mjs` surface: `stack.setLan6Prefix(bytes: Uint8Array(16))`, injected
+  by `vendor/build.sh` next to `disableRouterAdvertisements` (throws on bad
+  input, no-ops via try/catch if the wasm export is absent).
+
+Rebuild after touching 0008: `bash vendor/tcpip/build-wasm.sh` (the script
+applies 0001–0008 and writes `vendor/tcpip.wasm`), then
+`bun test js/vnet/tap-pool.test.js js/vnet/wan/ipv6-ra.test.ts`.
+
 ## Why not `bun patch`?
 
 `bun patch` cannot carry this fix. The leak is C compiled into `tcpip.wasm`, and
@@ -219,6 +260,6 @@ Linux TCP handshake through the vendored `.mjs` + this wasm.
 
 Bumping the `tcpip` dependency regenerates `tcpip.mjs` but **not** this wasm
 (build.json no longer copies it). You MUST re-run `build-wasm.sh` against the new
-version's matching upstream rev, re-check the seven patches still apply (or
+version's matching upstream rev, re-check the eight patches still apply (or
 re-derive them), and re-run the regression gate — otherwise the committed wasm
 is stale relative to the bundled `.mjs`.

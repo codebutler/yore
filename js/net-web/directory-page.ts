@@ -3,7 +3,7 @@
 
 import { toIpv6, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
 import { formatProxyNodeUrl } from "../vnet/proxy/dns.ts";
-import { parseCidr, parseCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
+import { parseCidr, parseCidr6, resolveGatewayCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
 
 export interface DirectoryServer {
   hostname: string;
@@ -63,7 +63,8 @@ export function renderDirectoryPage(opts: DirectoryPageOpts): string {
   const zone = (opts.zone || "yore.internal").toLowerCase().replace(/\.$/, "");
   const gatewayIp = opts.gatewayIp || parseCidr(DEFAULT_CONFIG.gatewayCidr).ip || "10.0.2.1";
   const gatewayIp6 =
-    opts.gatewayIp6 || parseCidr6(DEFAULT_CONFIG.gatewayCidr6).ip || "fdcb:0:0:2::1";
+    // No identity here (pure renderer) — "auto" falls back to the legacy ULA.
+    opts.gatewayIp6 || parseCidr6(resolveGatewayCidr6(DEFAULT_CONFIG, null)).ip || "fdcb:0:0:2::1";
 
   const servers = opts.servers || [];
   const rows = servers

@@ -4,6 +4,9 @@
 // depth perspective trick. Position is snapped to the 10 px blueprint
 // grid so the rendering reads as the same pixel-art idiom as the rest of
 // the desktop.
+//
+// DOM-free: ctx passed as unknown, cast to OffscreenCanvasRenderingContext2D
+// (webworker-lib type legal under no-DOM gate).
 
 import { registerLayer } from "../../canvas-grid.ts";
 
@@ -20,7 +23,7 @@ interface Star {
 }
 
 interface DrawArgs {
-  ctx: CanvasRenderingContext2D;
+  ctx: unknown;
   dt: number;
   W: number;
   H: number;
@@ -63,8 +66,10 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx, dt, W, H, CELL }: DrawArgs) {
+  function draw({ ctx: ctxUntyped, dt, W, H, CELL }: DrawArgs) {
     if (!stars) return;
+    // Cast ctx to webworker-lib type (legal under no-DOM gate)
+    const ctx = ctxUntyped as OffscreenCanvasRenderingContext2D;
     const cx = W / 2;
     const cy = H / 2;
     const maxR = Math.hypot(W, H) / 2;

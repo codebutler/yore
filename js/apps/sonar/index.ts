@@ -6,6 +6,9 @@
 // rotation the silhouettes of all visible windows get traced out in
 // glowing dots. A conic-gradient wake trails the current ray for the
 // "scope" feel.
+//
+// DOM-free: ctx passed as unknown, cast to OffscreenCanvasRenderingContext2D
+// (webworker-lib type legal under no-DOM gate).
 
 import { registerLayer } from "../../canvas-grid.ts";
 import { pushHandler } from "../../keyboard.ts";
@@ -28,7 +31,7 @@ function raycastRect(
   oy: number,
   dx: number,
   dy: number,
-  rect: { el?: Element; left: number; top: number; right: number; bottom: number },
+  rect: { left: number; top: number; right: number; bottom: number },
 ) {
   let tNear = -Infinity;
   let tFar = Infinity;
@@ -73,7 +76,7 @@ interface Blip {
 }
 
 interface LayerFrame {
-  ctx: CanvasRenderingContext2D;
+  ctx: unknown;
   theme: { crosshair: number[] };
   dt: number;
   W: number;
@@ -127,7 +130,9 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx, theme, dt: rawDt, W, H, CELL }: LayerFrame) {
+  function draw({ ctx: ctxUntyped, theme, dt: rawDt, W, H, CELL }: LayerFrame) {
+    // Cast ctx to webworker-lib type (legal under no-DOM gate)
+    const ctx = ctxUntyped as OffscreenCanvasRenderingContext2D;
     const dt = paused ? 0 : rawDt;
     const now = performance.now();
     const cx = W / 2;

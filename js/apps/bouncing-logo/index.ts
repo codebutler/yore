@@ -71,18 +71,10 @@ export function create() {
     return active;
   }
 
-  function draw({
-    ctx,
-    dt,
-    W,
-    H,
-  }: {
-    ctx: CanvasRenderingContext2D;
-    dt: number;
-    W: number;
-    H: number;
-  }) {
+  function draw({ ctx: ctxUntyped, dt, W, H }: { ctx: unknown; dt: number; W: number; H: number }) {
     if (!pos || !identity) return;
+    // Cast ctx to webworker-lib type (legal under no-DOM gate)
+    const ctx = ctxUntyped as OffscreenCanvasRenderingContext2D;
     const text = identity.hostname;
 
     ctx.font = `${FONT_PX}px Workbench, "Bitcount Single Ink", "Share Tech Mono", monospace`;

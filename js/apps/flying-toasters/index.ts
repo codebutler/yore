@@ -7,6 +7,9 @@
 // and triangles colored to read as silver chrome + browned bread.
 // Items snap to pixel coords on render (sharp pixels, no blur) but
 // motion is at sub-pixel precision so it stays smooth.
+//
+// DOM-free: ctx passed as unknown, cast to OffscreenCanvasRenderingContext2D
+// (webworker-lib type legal under no-DOM gate).
 
 import { registerLayer } from "../../canvas-grid.ts";
 
@@ -33,7 +36,7 @@ interface ToastItem {
 }
 
 interface LayerFrame {
-  ctx: CanvasRenderingContext2D;
+  ctx: unknown;
   dt: number;
   W: number;
   H: number;
@@ -65,7 +68,7 @@ function spawn(W: number, H: number): ToastItem {
 // ── Sprites ──────────────────────────────────────────────────────────
 
 function drawToaster(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   x: number,
   y: number,
   scale: number,
@@ -133,7 +136,7 @@ function drawToaster(
 }
 
 function drawToast(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   x: number,
   y: number,
   scale: number,
@@ -199,8 +202,10 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx, dt, W, H }: LayerFrame) {
+  function draw({ ctx: ctxUntyped, dt, W, H }: LayerFrame) {
     if (!state) return;
+    // Cast ctx to webworker-lib type (legal under no-DOM gate)
+    const ctx = ctxUntyped as OffscreenCanvasRenderingContext2D;
     const s = state;
 
     // Spawn (probabilistic).

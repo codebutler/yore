@@ -493,6 +493,12 @@
           "exports": ["getIdentity", "setIdentity"]
         },
         {
+          "path": "js/ifconfig-command.ts",
+          "title": "ifconfig-command",
+          "blurb": "`ifconfig` for the Yore Shell (`ifconfig [iface]`).",
+          "exports": ["netmaskFromPrefix", "buildInterfaces", "renderIfconfig", "runIfconfig"]
+        },
+        {
           "path": "js/input-capture.ts",
           "title": "input-capture",
           "blurb": "Input-capture detection — leaf module (no listeners, safe under bun test).",

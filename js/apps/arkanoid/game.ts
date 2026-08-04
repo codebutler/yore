@@ -2,13 +2,16 @@
 // (see lib/toy-shell.ts): the host owns the canvas, dimensions, obstacle
 // source, and key registration. The game handles collision detection and
 // scoring for both synthetic brick grids (app mode) and obstacle rects
-// (wallpaper mode). In both modes, obstacles are immovable — the ball bounces
-// off them. Opt into the synthetic grid with { bricks: true }.
+// (wallpaper mode). In wallpaper mode, obstacles are real desktop windows —
+// hitting one collapses it and nudges its cluster via host.punchObstacle
+// (the DOM-owning half, see js/desktop-obstacles.ts). Opt into the synthetic
+// grid with { bricks: true }.
 //
 // #627 Phase 3 §2 — DOM-free (#627). The game works purely through the
 // ToyHost v2 API, which provides obstacle rects with stable ids but no
-// elements. All drawing goes through host.surface; all input through
-// host callbacks. No direct DOM access.
+// elements — the game only ever passes an id + nudge vector to
+// host.punchObstacle, never an element. All drawing goes through
+// host.surface; all input through host callbacks. No direct DOM access.
 
 import type {
   ToyHost,
@@ -38,6 +41,7 @@ const INITIAL_SPEED_PX_S = 320;
 const MAX_SPEED_PX_S = 720;
 const SPEED_GAIN_PER_BOUNCE = 1.025;
 const PADDLE_MAX_ANGLE_RAD = Math.PI / 3;
+const NUDGE_PX = 20;
 
 const BRICK_ROWS = 5;
 const BRICK_COLS = 10;
@@ -261,7 +265,9 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
       }
       // Desktop-window obstacles (wallpaper mode). Empty in app mode. The
       // ToyHost v2 API provides obstacle rects with stable ids but no element
-      // references. Obstacles are immovable — the ball bounces off them.
+      // references — the DOM-owning "punch" reaction (collapse + nudge the
+      // hit window's cluster) lives behind host.punchObstacle(id, dx, dy),
+      // see js/desktop-obstacles.ts.
       const obstacles = host.isWindowed ? [] : host.getObstacleRects();
       let hitObs: ObstacleRect | null = null;
       for (let i = 0; i < obstacles.length; i++) {
@@ -277,11 +283,17 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         const oT = ballRect.bottom - r.top;
         const oB = r.bottom - ballRect.top;
         const min = Math.min(oL, oR, oT, oB);
-        // Debounce: only score once per obstacle id per frame. Track the last
-        // hit obstacle id to avoid re-scoring on consecutive frames.
-        if (r.id !== b.lastHitObstacleId) {
+        // Debounce: only score/punch once per 200ms against the same
+        // obstacle, so a ball resting against it doesn't re-hit every frame.
+        const now = performance.now();
+        if (r.id !== b.lastHitObstacleId || now - (b.lastHitT || 0) > 200) {
+          const speed = Math.hypot(b.vx, b.vy);
+          if (speed > 0) {
+            host.punchObstacle(r.id, (b.vx / speed) * NUDGE_PX, (b.vy / speed) * NUDGE_PX);
+          }
           game.score++;
           publishState();
+          b.lastHitT = now;
         }
         b.lastHitObstacleId = r.id;
         if (min === oL) {

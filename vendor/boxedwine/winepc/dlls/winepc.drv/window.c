@@ -173,13 +173,21 @@ void WINEPC_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT
     const RECT *window_rect = &new_rects->window;
     INT w = window_rect->right - window_rect->left;
     INT h = window_rect->bottom - window_rect->top;
-    HWND owner = owner_hint;
+    HWND owner;
     (void)insert_after;
+    (void)owner_hint;
     (void)surface;
-    /* win32u computes owner_hint as GW_OWNER (falling back to the window under
-     * the top-left corner) — the same value winewayland uses to decide which
-     * toplevel a surface belongs to. pc's window manager keeps an owned window
-     * stacked above it, so a modal dialog can't hide behind what it disables. */
+    /* Ownership for pc's window manager, which keeps an owned window stacked
+     * above its owner so a modal dialog can't hide behind what it disables.
+     *
+     * Deliberately NOT owner_hint, even though it's right here: win32u falls
+     * that back to "any window right below our top left corner" when a window
+     * has no owner (a positioning hint for wayland subsurfaces). Taking it at
+     * face value would make two independent top-levels that merely overlap
+     * look like an owner/owned pair and pin one above the other forever.
+     * GW_OWNER is the same call win32u makes two lines earlier, before its
+     * fallback — outside the creation path, so it's safe to ask here. */
+    owner = NtUserGetWindowRelative(hwnd, GW_OWNER);
     if (owner == hwnd)
         owner = 0;
     winepc_send_pos(hwnd, window_rect->left, window_rect->top, w, h, (INT)swp_flags, owner);

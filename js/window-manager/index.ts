@@ -334,6 +334,11 @@ export function setWindowOwner(winEl: unknown, ownerEl: unknown) {
   windowOwners.set(win, owner);
 }
 
+/** Drop the relation — the owner went away, or Win32 dropped ownership. */
+export function clearWindowOwner(winEl: unknown) {
+  windowOwners.delete(winEl as WindowEl);
+}
+
 /**
  * The live owner chain above `win`, outermost first — these are raised
  * BELOW it so clicking a dialog carries its owner forward too.

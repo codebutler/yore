@@ -28,7 +28,7 @@ import {
   PCWM_FMT,
 } from "./winepc-abi.ts";
 import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
-import { setWindowOwner } from "../../window-manager/index.ts";
+import { clearWindowOwner, setWindowOwner } from "../../window-manager/index.ts";
 
 export type WineRootlessMode = "native" | "managed";
 
@@ -583,7 +583,13 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
    * completes the link.
    */
   function linkOwner(view: HostView): void {
-    if (!view.owner || !view.winEl) return;
+    if (!view.winEl) return;
+    if (!view.owner) {
+      // Win32 dropped ownership (or never had it) — the WM must forget too,
+      // or a window keeps being pinned above one it no longer belongs to.
+      clearWindowOwner(view.winEl);
+      return;
+    }
     const ownerWin = views.get(view.owner)?.winEl;
     if (ownerWin) setWindowOwner(view.winEl, ownerWin);
   }
@@ -769,7 +775,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         if (pend) {
           pending.set(msg.hwnd, {
             ...pend,
-            parent: owner || pend.parent,
+            parent: owner,
             x: msg.x,
             y: msg.y,
             w: msg.w > 0 ? msg.w : pend.w,
@@ -779,13 +785,12 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         }
         const v = views.get(msg.hwnd);
         if (!v) break;
-        // Ownership can change over a window's life; keep the WM relation
-        // live. Re-link on every POS, not only when the hwnd changes — the
-        // owner may have finished mounting since the last attempt.
-        if (owner) {
-          v.owner = owner;
-          linkOwner(v);
-        }
+        // Ownership can change over a window's life, including being dropped,
+        // so POS is authoritative. Re-link on every one, not only when the
+        // hwnd changes — the owner may have finished mounting since the last
+        // attempt.
+        v.owner = owner;
+        linkOwner(v);
         v.lastX = msg.x;
         v.lastY = msg.y;
         if (msg.w > 0 && msg.h > 0) ensureBuffer(v, msg.w, msg.h);

@@ -11,7 +11,7 @@
 //   wan0   the opt-in Wisp uplink TUN: its ULA (<prefix>::2) and the endpoint
 //          / flow status. Shown only while the vnet is up (the TUN doesn't
 //          exist otherwise); DOWN when no uplink is configured.
-//   yore0  the P2P bridge identity: this pc's yore6 sink /128, its keyed-LAN
+//   yore0  the YoreNet bridge identity: this pc's yore6 sink /128, its keyed-LAN
 //          /64 gateway address, the net-fs hostname + machine key, and the
 //          live peer count. RUNNING while the net-fs lobby is up.
 //
@@ -49,7 +49,7 @@ export interface IfconfigSnapshot {
   };
   /** net-fs machine identity — null before the identity record has loaded. */
   identity: { pubkey: string; hostname: string } | null;
-  /** P2P lobby state: started + online peer count (0 when down). */
+  /** YoreNet lobby state: started + online peer count (0 when down). */
   p2p: { started: boolean; peers: number };
 }
 
@@ -150,7 +150,7 @@ export function buildInterfaces(snap: IfconfigSnapshot): Iface[] {
       const n = snap.p2p.peers;
       yore.lines.push(`status: active (${n} peer${n === 1 ? "" : "s"} online)`);
     } else {
-      yore.lines.push("status: inactive (p2p bridge is down)");
+      yore.lines.push("status: inactive (YoreNet bridge is down)");
     }
   } else {
     yore.lines.push("status: inactive (no machine identity yet)");

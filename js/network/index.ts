@@ -1,6 +1,6 @@
-// System-wide P2P network service. Owns the Trystero singleton, the
-// WebRTC capability probe, the tray icon that shows connection state,
-// and the Network status window (opened from the tray).
+// System-wide YoreNet service (the peer-to-peer fabric). Owns the
+// Trystero singleton, the WebRTC capability probe, the tray icon that shows
+// connection state, and the YoreNet status window (opened from the tray).
 //
 // Any app that wants the network awaits ensureOnline(). If we're
 // offline, a progress toast drives the connect sequence (WebRTC probe →
@@ -656,7 +656,7 @@ function dismissConnectToast() {
 function beginConnectToast() {
   dismissConnectToast();
   connectToast = notifyProgress("Connecting…", {
-    title: "Network",
+    title: "YoreNet",
     actions: [
       {
         label: "Cancel",
@@ -699,7 +699,7 @@ async function runConnect() {
   if (!webrtcOk) {
     return failConnect(
       "webrtc-blocked",
-      "WebRTC is blocked. P2P requires UDP traffic, which appears blocked on this network.",
+      "WebRTC is blocked. YoreNet requires UDP traffic, which appears blocked on this network.",
     );
   }
 
@@ -717,7 +717,7 @@ async function runConnect() {
   if (!relaysOk) {
     return failConnect(
       "relays-unreachable",
-      "Could not reach any signaling relay. The network is unreachable from here.",
+      "Could not reach any signaling relay. YoreNet is unreachable from here.",
     );
   }
 
@@ -749,7 +749,7 @@ function failConnect(code: string, message: string) {
   if (reject) reject(Object.assign(new Error(code), { code }));
   if (!userOpenedModal) {
     notify(message || code, {
-      title: "Network",
+      title: "YoreNet",
       timeout: 8000,
       actions: [{ label: "Retry", onClick: () => ensureOnline().catch(() => {}) }],
     });
@@ -797,7 +797,7 @@ export async function disconnect() {
   setState("offline");
 }
 
-/** Open the Network Status window (tray Status… / visual harness). */
+/** Open the YoreNet Status window (tray Status… / visual harness). */
 export function openNetworkStatus() {
   userOpenedModal = true;
   return showModal();
@@ -826,8 +826,8 @@ const GLYPH_PER_STATE: Record<string, { icon: string; attention: boolean }> = {
   // online uses signal-strength based on peer count — see below.
 };
 const LABEL_PER_STATE: Record<string, string> = {
-  offline: "Network — offline",
-  connecting: "Network — connecting…",
+  offline: "YoreNet — offline",
+  connecting: "YoreNet — connecting…",
 };
 
 // Map peer count → cellular-signal glyph.
@@ -849,8 +849,8 @@ function updateTrayForState() {
     icon = signalIconForPeers(peerCount);
     label =
       peerCount === 0
-        ? "Network — online (no peers found yet)"
-        : `Network — online (${peerCount} peer${peerCount === 1 ? "" : "s"})`;
+        ? "YoreNet — online (no peers found yet)"
+        : `YoreNet — online (${peerCount} peer${peerCount === 1 ? "" : "s"})`;
   } else {
     const cfg = GLYPH_PER_STATE[state] || GLYPH_PER_STATE.offline;
     icon = cfg.icon;
@@ -892,7 +892,7 @@ function trayContext(e: { clientX: number; clientY: number }) {
   openContextMenu(e.clientX, e.clientY, items);
 }
 
-// ── Network Status window ───────────────────────────────────────────────
+// ── YoreNet Status window ───────────────────────────────────────────────
 //
 // Optional Status UI built from sdk/gui toolkit widgets — every visual
 // property is a fluent call, so the app has zero style.css (the classic
@@ -1133,7 +1133,7 @@ async function ensureModal() {
     const { root: bodyEl, els } = buildDialupBody(kit);
     const win = await mountWindow({
       app: "network",
-      title: "Network",
+      title: "YoreNet",
       minimized: true,
       utility: true,
       noMinimize: true,

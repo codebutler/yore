@@ -331,7 +331,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
 
   const shellCheck = new Checkbox().m(0).onChange((on) => {
     setShellServing(on);
-    setStatus(on ? "Remote shell on (telnet :23, ssh :22, P2P)." : "Remote shell off.");
+    setStatus(on ? "Remote shell on (telnet :23, ssh :22, YoreNet)." : "Remote shell off.");
   });
   const shellRow = new FieldLabel()
     .flexRow()

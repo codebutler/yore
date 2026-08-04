@@ -1,7 +1,7 @@
 # Sharing
 
-Configure how your files and computer are shared with other people on the
-network.
+Configure how your files and computer are shared with other people on
+**YoreNet**.
 
 ## Turning sharing on
 
@@ -30,6 +30,6 @@ Only share folders you're comfortable letting other people see and write to.
 ## Remote shell
 
 - "Allow remote shell" listens on the virtual LAN gateway at port 23 (telnet)
-  and 22 (SSH), and announces over P2P so peers can open a Terminal → Remote
+  and 22 (SSH), and announces over YoreNet so peers can open a Terminal → Remote
   tab (you'll get a consent dialog). Off by default. SSH uses a persisted host
   key; with no password set, auth is open on the LAN (encrypted, host-keyed).

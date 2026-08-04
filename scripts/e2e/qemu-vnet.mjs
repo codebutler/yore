@@ -51,10 +51,21 @@ await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout
 await page.waitForTimeout(1500);
 
 // ── 1. vnet up + 9P listening ────────────────────────────────────────────────
+// Host services register their listeners asynchronously after boot, so poll
+// rather than reading getStatus() once — a single read right after enable()
+// races the 9P/Ctl registration (seen failing on #839 while its sibling run
+// in the same job passed).
 const status = await page.evaluate(async () => {
   const vnet = await import("/js/vnet/index.ts");
   await vnet.enable({ persist: false });
-  return vnet.getStatus();
+  const listening = (s) =>
+    Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
+  let s = vnet.getStatus();
+  for (let i = 0; i < 60 && !listening(s)[564]; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    s = vnet.getStatus();
+  }
+  return s;
 });
 console.log("vnet status:", JSON.stringify(status));
 if (!status.enabled) fail("vnet did not enable");

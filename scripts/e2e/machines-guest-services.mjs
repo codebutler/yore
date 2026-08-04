@@ -76,10 +76,21 @@ await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout
 await page.waitForTimeout(1500);
 
 // ── 1. vnet up + services listening ─────────────────────────────────────────
+// Same race as qemu-vnet.mjs: the 9P + /Ctl listeners register asynchronously
+// after boot, so poll instead of reading getStatus() once.
 const status = await page.evaluate(async () => {
   const vnet = await import("/js/vnet/index.ts");
   await vnet.enable({ persist: false });
-  return vnet.getStatus();
+  const listening = (s) =>
+    Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
+  let s = vnet.getStatus();
+  for (let i = 0; i < 60; i++) {
+    const l = listening(s);
+    if (l[564] && l[1024]) break;
+    await new Promise((r) => setTimeout(r, 250));
+    s = vnet.getStatus();
+  }
+  return s;
 });
 console.log("vnet status:", JSON.stringify(status));
 if (!status.enabled) fail("vnet did not enable");

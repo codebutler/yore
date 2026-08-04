@@ -8,7 +8,7 @@ name, keep a contact list, and trade messages in real time.
 ## Signing on
 
 - Enter a **Screen Name** and click **Sign On**. Buzz connects you to
-  the network and shows your buddy list.
+  YoreNet and shows your buddy list.
 - Set your status — Available, Away, Idle, or Invisible — from the menu
   next to your name.
 
@@ -58,7 +58,7 @@ this window:
   Host `10.0.2.1`, Port `5190`. Mac OS 8/9 AIM 4.x often cannot set a
   host; the guest DNS hijacks `login.oscar.aol.com` to the gateway.
 
-Endpoints are also listed under **Settings → Network → TCP/IP → P2P proxy**.
+Endpoints are also listed under **Settings → Network → TCP/IP → YoreNet proxy**.
 
 ## Scripting
 

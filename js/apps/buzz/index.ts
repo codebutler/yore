@@ -94,7 +94,7 @@ const g = globalThis as GlobalWithDocument;
 
 const SIGNON_PHASE_FLOOR_MS = { contacting: 800, authing: 900, buddyList: 700, done: 400 };
 const ERROR_MESSAGES: Record<string, string> = {
-  "network-unavailable": "Network is offline — could not sign on.",
+  "network-unavailable": "YoreNet is offline — could not sign on.",
   "storage-unavailable": "Could not sign on — local storage unavailable (private browsing?).",
   "relays-unreachable": "Could not reach the Buzz lobby.",
   cancelled: "Sign-on cancelled.",
@@ -948,7 +948,7 @@ export function create() {
     networkState.on((next: string, prev: string | undefined) => {
       if (prev === undefined) return;
       if (prev === "online" && next !== "online" && signedOn) {
-        void handleSignOff({ reason: "Network disconnected. Sign on again to reconnect." });
+        void handleSignOff({ reason: "YoreNet disconnected. Sign on again to reconnect." });
       }
     }),
   );

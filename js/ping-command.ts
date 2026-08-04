@@ -210,7 +210,7 @@ export function resolvePingTarget(target: string, ctx: PingResolveCtx): PingPlan
 
     return {
       kind: "error",
-      message: "IPv6 is pingable only for yore6 P2P addresses (fdcb:…)",
+      message: "IPv6 is pingable only for yore6 YoreNet addresses (fdcb:…)",
     };
   }
 
@@ -267,13 +267,13 @@ async function ensureP2p(): Promise<void> {
   try {
     await net.ensureOnline();
   } catch {
-    throw new Error("network is down");
+    throw new Error("YoreNet is down");
   }
   const boot = await import("./net-fs/bootstrap.ts");
   boot.ensureGuestConnectTransport();
   const lobby = await import("./net-fs/lobby.ts");
   for (let i = 0; i < 50 && !lobby.isStarted(); i++) await sleep(100);
-  if (!lobby.isStarted()) throw new Error("p2p transport did not come up");
+  if (!lobby.isStarted()) throw new Error("YoreNet transport did not come up");
 }
 
 /**
@@ -403,16 +403,16 @@ export async function runPing(ctx: PingCtx): Promise<number> {
       }
     }
     const { pubkey, addr, via } = plan;
-    header = `PING ${target} (${addr}): p2p echo via ${via}\n`;
+    header = `PING ${target} (${addr}): YoreNet echo via ${via}\n`;
     probe = async () => {
       let rtt: number | null;
       try {
         rtt = await gc.pingPeer(pubkey, { timeoutMs });
       } catch (e) {
         const code = (e as Error).message;
-        throw new Error(code === "EHOSTUNREACH" ? "peer went offline" : "p2p transport lost");
+        throw new Error(code === "EHOSTUNREACH" ? "peer went offline" : "YoreNet transport lost");
       }
-      return rtt === null ? null : { rttMs: rtt, from: addr, tag: " (p2p)" };
+      return rtt === null ? null : { rttMs: rtt, from: addr, tag: " (yorenet)" };
     };
   } else {
     const vnet = await import("./vnet/index.ts");

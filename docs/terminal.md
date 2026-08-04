@@ -1531,11 +1531,11 @@ in-session; the artifacts (uutils, Ghostty) gate only the final wiring.
   `kernel.list()`, with per-process Quit/Kill, ps/top parity.
 - **Pipes to/from apps** — e.g. `cat note.txt | open -a notes`, or an app
   publishing a stdin sink, bridging the CLI and GUI worlds.
-- **Networking** — any networked CLI capability rides the **internal P2P stack**
+- **Networking** — any networked CLI capability rides **YoreNet**
   (`js/network/` / trystero), never external sockets/relays (pc stays
   self-contained). Well past v1.
 - **Remote terminals over the internal network stack** (no SSH, no relay — pc
-  stays self-contained on its own P2P). A **`RemoteSession`** `TerminalSession`
+  stays self-contained on YoreNet). A **`RemoteSession`** `TerminalSession`
   backend (§16) over a **WebRTC data channel** (trystero, `js/network/`) to a
   peer's shell server: your Ed25519 **identity *is* the key**, the Buddies roster
   is known-hosts, DTLS encrypts, and it's consent-gated like an incoming IM. It
@@ -1780,7 +1780,7 @@ The work spans these PRs off `main`:
 | M8 | **heredocs** (`yore.here_fd` in-memory fd + op-3 external stdin) + **/dev/null** adapter view (#182 items 1–2) | ✅ shipped |
 | M9 | **truthful isatty** for pipeline/capture stages + **real `read -t`** (timed futex poll) + boot smoke + CI rebuild gate (#181, #182 items 3/5) | ✅ shipped |
 | M10 | **ash is the DEFAULT shell** — JS-shell readline fronts ash; §10.0 reversed (§23.7) | ✅ shipped |
-| M11 | **network utils** — the WASI net bridge + real `curl`, routed through the vnet lwIP stack (§23.10) | ✅ curl + busybox `telnet` shipped; `ssh` is a Go client (`vendor/ssh-client/`); `ping` is a JS command (vnet ICMP + p2p echo, §23.10); `ifconfig` is a JS command (read-only interface report, §23.10); busybox `wget`/`nslookup` still open |
+| M11 | **network utils** — the WASI net bridge + real `curl`, routed through the vnet lwIP stack (§23.10) | ✅ curl + busybox `telnet` shipped; `ssh` is a Go client (`vendor/ssh-client/`); `ping` is a JS command (vnet ICMP + YoreNet echo, §23.10); `ifconfig` is a JS command (read-only interface report, §23.10); busybox `wget`/`nslookup` still open |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `yore.poll_stdin` (#112); resize-mid-edit reflows live via `yore.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -2417,10 +2417,10 @@ ICMP echo** through the vnet lwIP stack (`vnet.pingEcho` — the tcpip.js ping
 session, which reports the round-trip time). A **keyId** (32-hex net-fs
 machine key), a `/Network` peer hostname, or a **yore6 IPv6** literal (the
 `fdcb:0:0:9::` sink /128 or an `fdcb:a…` keyed-LAN address) is an **app-level
-echo over the P2P bridge** — the bridge splices TCP streams only, ICMP cannot
+echo over the YoreNet bridge** — the bridge splices TCP streams only, ICMP cannot
 cross it — via a `GC_PING`/`GC_PING_RESP` round-trip on the net-fs `nfsGc`
-action (`guest-connect-engine.ts`), labeled `(p2p)` in the output. A keyed-LAN
-address resolves to the pc that OWNS the prefix (its P2P gateway; fail-closed
+action (`guest-connect-engine.ts`), labeled `(yorenet)` in the output. A keyed-LAN
+address resolves to the pc that OWNS the prefix (its YoreNet gateway; fail-closed
 on 40-bit prefix collisions, same as the divert) and the header says whose
 gateway answers; our own key/gateway address round-trips through the SELF
 loopback. Own-prefix *guest* addresses are an honest error (no ICMPv6 path to
@@ -2439,7 +2439,7 @@ from the configured CIDR, IPv6 gateway under the LAN /64, attached-port +
 DHCP-lease counts; DOWN when the virtual network is off); `wan0` (the opt-in
 Wisp uplink TUN: its ULA `<prefix>::2`, the endpoint, connect state + flow
 counts; only shown while the vnet is up, DOWN with "no uplink configured" —
-or the `wanError` reason when a configured uplink failed to come up); `yore0` (the P2P bridge identity: the yore6 sink /128, the
+or the `wanError` reason when a configured uplink failed to come up); `yore0` (the YoreNet bridge identity: the yore6 sink /128, the
 keyed-LAN /64 gateway address, net-fs hostname + machine key, live peer
 count; RUNNING while the net-fs lobby is up — no MTU line, the bridge
 carries TCP streams, not packets). `ifconfig <iface>` filters to one

@@ -563,12 +563,29 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       // later activation. A one-shot zIndex bump here was not enough — the WM
       // hands out a fresh z on each raise, so clicking the owner buried its own
       // modal dialog and the app went silent while the dialog was invisible.
-      const ownerWin = view.owner ? views.get(view.owner)?.winEl : null;
-      if (ownerWin) setWindowOwner(winEl, ownerWin);
+      linkOwner(view);
+      // …and adopt any window that named THIS one as its owner while it was
+      // still mounting: both ends mount asynchronously, so a submenu can beat
+      // the menu that owns it (mIRC's "Recent Servers ▸" is exactly that).
+      for (const other of views.values()) {
+        if (other !== view && other.owner === hwnd) linkOwner(other);
+      }
       fitView(view);
       positionNative(view);
       showWindowGroup(el);
     })();
+  }
+
+  /**
+   * Hand the guest's owner relation to the window manager, once both ends have
+   * a mounted `.yore-window`. Idempotent and safe to call repeatedly: mounting
+   * is async at both ends, so whichever settles second is the one that
+   * completes the link.
+   */
+  function linkOwner(view: HostView): void {
+    if (!view.owner || !view.winEl) return;
+    const ownerWin = views.get(view.owner)?.winEl;
+    if (ownerWin) setWindowOwner(view.winEl, ownerWin);
   }
 
   function destroyView(view: HostView): void {
@@ -762,11 +779,12 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         }
         const v = views.get(msg.hwnd);
         if (!v) break;
-        // Ownership can change over a window's life; keep the WM relation live.
-        if (owner && owner !== v.owner) {
+        // Ownership can change over a window's life; keep the WM relation
+        // live. Re-link on every POS, not only when the hwnd changes — the
+        // owner may have finished mounting since the last attempt.
+        if (owner) {
           v.owner = owner;
-          const ownerWin = views.get(owner)?.winEl;
-          if (ownerWin && v.winEl) setWindowOwner(v.winEl, ownerWin);
+          linkOwner(v);
         }
         v.lastX = msg.x;
         v.lastY = msg.y;

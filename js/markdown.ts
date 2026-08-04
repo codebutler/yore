@@ -106,7 +106,59 @@ export const MARKDOWN_CSS = `
   li > input[type="checkbox"] { margin-right: 6px; vertical-align: middle; }
 `;
 
-export function wrapMarkdownHtml(bodyHtml: string | Promise<string>) {
+// Long-form ARTICLE chrome, layered on top of MARKDOWN_CSS by readers that
+// display whole posts rather than inline documentation (Beacon). Two things
+// differ from the base sheet: media are real figures, not inline icons
+// (MARKDOWN_CSS pins `img` to 1.1em so a badge in a Help paragraph sits on
+// the text baseline), and a post's meta header / tag pills get styled.
+//
+// This is READER-side styling and applies to every post whatever backend it
+// came from — a P2P markdown post and an RSS item from any feed are styled by
+// the same rules. A feed only has to emit semantic markup (`.blog-meta`,
+// `.blog-tags`/`.blog-tag`); it must not inline its own look.
+export const ARTICLE_CSS = `
+  .md-doc img {
+    height: auto;
+    max-width: 100%;
+    width: auto;
+    display: block;
+    margin: 14px 0;
+    vertical-align: middle;
+    border: 1px solid rgb(var(--c-fg) / 0.2);
+    border-radius: 2px;
+    background: rgb(var(--c-fg) / 0.04);
+  }
+  .md-doc audio,
+  .md-doc video {
+    display: block;
+    max-width: 100%;
+    margin: 14px 0;
+  }
+  .md-doc .blog-meta {
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    letter-spacing: normal;
+    color: rgb(var(--c-fg) / 0.7);
+    margin: -8px 0 18px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
+  }
+  .md-doc .blog-meta a { color: rgb(var(--c-accent)); }
+  .md-doc .blog-tags { margin: 0 0 14px; }
+  .md-doc .blog-tag {
+    display: inline-block;
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    letter-spacing: normal;
+    padding: 1px 8px;
+    margin: 0 6px 4px 0;
+    border-radius: 2px;
+    background: rgb(var(--c-accent) / 0.12);
+    color: rgb(var(--c-accent));
+  }
+`;
+
+export function wrapMarkdownHtml(bodyHtml: string | Promise<string>, extraCss = "") {
   return `<!doctype html>
 <html>
 <head>
@@ -117,6 +169,7 @@ export function wrapMarkdownHtml(bodyHtml: string | Promise<string>) {
 <style>
   html, body { margin: 0; padding: 0; }
 ${MARKDOWN_CSS}
+${extraCss}
 </style>
 </head>
 <body class="md-doc">

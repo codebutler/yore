@@ -14,8 +14,13 @@
 import { subscribe, getState } from "./state.ts";
 import { beep } from "./sounds.ts";
 import { update as updateTray } from "../../taskbar/tray.ts";
-import { isNamedWindowVisible } from "../../window-manager/window-el.ts";
-import { getTabTitle, setTabTitle, isTabHidden, onTabVisibilityChange } from "../../browser.ts";
+import { isAppWindowVisible } from "../../app-registry.ts";
+import {
+  getTabTitle,
+  setTabTitle,
+  isTabHidden,
+  onTabVisibilityChange,
+} from "../../../sdk/platform/tab.ts";
 
 const TITLE_PREFIX = "(!) ";
 const BEEP_INTERVAL_MS = 45_000;
@@ -63,7 +68,7 @@ function applyAlerts() {
   const attention = !!(s && s.attention);
 
   // 1. Tray icon attention pulse — only when the window is not visible.
-  const windowVisible = isNamedWindowVisible("Egg");
+  const windowVisible = isAppWindowVisible("egg");
   updateTray("egg", { attention: attention && !windowVisible });
 
   // 2. Tab title — only when the tab is hidden.

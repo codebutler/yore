@@ -172,12 +172,9 @@ export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
   canvas.addClass("tama-lcd");
   canvas.attr("id", "tama-lcd");
 
-  // Set canvas dimensions as attributes (before wrapping as CanvasEl)
-  (canvas.raw as HTMLCanvasElement).width = 48;
-  (canvas.raw as HTMLCanvasElement).height = 32;
-
-  // Wrap the canvas El as a CanvasSurface for DOM-free rendering
   const canvasSurface = asCanvas(canvas);
+  // 48x32 LCD backing store; CSS scales it up with image-rendering: pixelated.
+  canvasSurface.setBacking(48, 32);
 
   bezel.append(glow);
   bezel.append(canvas);

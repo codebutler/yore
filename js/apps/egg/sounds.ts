@@ -4,7 +4,7 @@
 // Respects tab visibility (don't beep at background tabs) and the global
 // audio module's mute/volume so the pet honours the player's mute toggle.
 
-import { isTabHidden } from "../../browser.ts";
+import { isTabHidden } from "../../../sdk/platform/tab.ts";
 import { isMuted, getMasterVolume } from "../../audio.ts";
 
 // Minimal structural view of the vendored Tone.js surface this module uses.

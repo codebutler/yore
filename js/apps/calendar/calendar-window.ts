@@ -1,4 +1,4 @@
-// calendar-window.ts — Calendar's main-window DOM driver. The toolkit view
+// calendar-window.ts — Calendar's main-window driver. The toolkit view
 // (view.ts) owns the toolbar / rail chrome / SplitView / category checklist
 // AND (via a reactive bindWidget slot) the grid/list content itself — the
 // month/week/day/agenda views are toolkit widgets built by views/index.ts,
@@ -6,10 +6,12 @@
 // irreducibly-DOM region handed over via `.hostEl()`: the mini-month picker
 // (ported from the classic sidebar.js). It also adopts the mini-month content
 // CSS (the classic style.css rules that PAINTED) into the window's shadow
-// root. DOM-typed driver: checked with the real `dom` lib by
-// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
-// gate), zero `any` — the `.hostEl()` element is cast once at entry.
+// root. DOM-free (#627 Phase 3): checked with the no-DOM lib by
+// tsconfig.nodom.json, built entirely on the `sdk/platform/dom.ts` `El`
+// handle — the `.hostEl()` element arrives as `unknown` and is wrapped once
+// via `wrapUnknown`, never cast to a DOM type directly.
 
+import { wrapUnknown, createEl, type El } from "../../../sdk/platform/dom.ts";
 import {
   addMonths,
   monthGridDays,
@@ -32,85 +34,80 @@ export interface CalendarDriver {
   refreshMini(): void;
 }
 
-const adoptedRoots = new WeakSet<Node>();
-function adoptContentSheet(hostEl: HTMLElement): void {
-  const root = hostEl.getRootNode() as ShadowRoot | Document;
-  if (adoptedRoots.has(root)) return;
-  adoptedRoots.add(root);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(MAIN_CONTENT_CSS);
-  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-}
-
 export function createCalendarDriver(
   miniHostEl: unknown,
   opts: CalendarDriverOpts,
 ): CalendarDriver {
-  const miniHost = miniHostEl as HTMLElement;
-  adoptContentSheet(miniHost);
+  const miniHost = wrapUnknown(miniHostEl);
+  miniHost.adopt(MAIN_CONTENT_CSS);
 
   let browsing = startOfMonth(opts.getFocus());
 
   // ── mini-month (ported from sidebar.js) ──────────────────────────────────
-  const mm = document.createElement("div");
-  mm.className = "cal-minimonth";
-  const head = document.createElement("div");
-  head.className = "cal-mm-head";
-  const prev = document.createElement("button");
-  prev.type = "button";
-  prev.className = "cal-mm-prev";
-  prev.title = "Previous month";
-  prev.appendChild(pxIcon("px-chevron-left"));
-  const label = document.createElement("span");
-  label.className = "cal-mm-label";
-  const next = document.createElement("button");
-  next.type = "button";
-  next.className = "cal-mm-next";
-  next.title = "Next month";
-  next.appendChild(pxIcon("px-chevron-right"));
-  head.append(prev, label, next);
-  const grid = document.createElement("div");
-  grid.className = "cal-mm-grid";
-  mm.append(head, grid);
-  miniHost.appendChild(mm);
+  const mm = createEl("div");
+  mm.addClass("cal-minimonth");
+  const head = createEl("div");
+  head.addClass("cal-mm-head");
+  const prev = createEl("button");
+  prev.attr("type", "button");
+  prev.addClass("cal-mm-prev");
+  prev.attr("title", "Previous month");
+  prev.append(pxIcon("px-chevron-left"));
+  const label = createEl("span");
+  label.addClass("cal-mm-label");
+  const next = createEl("button");
+  next.attr("type", "button");
+  next.addClass("cal-mm-next");
+  next.attr("title", "Next month");
+  next.append(pxIcon("px-chevron-right"));
+  head.append(prev);
+  head.append(label);
+  head.append(next);
+  const grid = createEl("div");
+  grid.addClass("cal-mm-grid");
+  mm.append(head);
+  mm.append(grid);
+  miniHost.append(mm);
 
-  prev.addEventListener("click", () => {
+  prev.on("click", () => {
     browsing = addMonths(browsing, -1);
     renderMini();
   });
-  next.addEventListener("click", () => {
+  next.on("click", () => {
     browsing = addMonths(browsing, 1);
     renderMini();
   });
 
   function renderMini(): void {
-    label.textContent = formatMonthYear(browsing);
-    grid.replaceChildren();
+    label.text(formatMonthYear(browsing));
+    grid.clearChildren();
     for (const lbl of WEEKDAY_SHORT) {
-      const h = document.createElement("span");
-      h.className = "cal-mm-dow";
-      h.textContent = lbl;
-      grid.appendChild(h);
+      const h = createEl("span");
+      h.addClass("cal-mm-dow");
+      h.text(lbl);
+      grid.append(h);
     }
     const days = monthGridDays(browsing);
     const today = now();
     const focus = opts.getFocus();
     for (const day of days) {
-      const cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = "cal-mm-day";
-      cell.textContent = String(day.getDate());
-      cell.title =
-        WEEKDAY_LABELS[day.getDay()] + ", " + MONTH_LABELS[day.getMonth()] + " " + day.getDate();
-      if (day.getMonth() !== browsing.getMonth()) cell.dataset.outside = "1";
-      if (sameDay(day, today)) cell.dataset.today = "1";
-      if (sameDay(day, focus)) cell.dataset.focus = "1";
-      cell.addEventListener("click", () => {
+      const cell = createEl("button");
+      cell.attr("type", "button");
+      cell.addClass("cal-mm-day");
+      cell.text(String(day.getDate()));
+      cell.attr(
+        "title",
+        WEEKDAY_LABELS[day.getDay()] + ", " + MONTH_LABELS[day.getMonth()] + " " + day.getDate(),
+      );
+      if (day.getMonth() !== browsing.getMonth()) cell.setData("outside", "1");
+      if (sameDay(day, today)) cell.setData("today", "1");
+      if (sameDay(day, focus)) cell.setData("focus", "1");
+      cell.on("click", () => {
         browsing = startOfMonth(day);
         opts.onPickDay(new Date(day));
         renderMini();
       });
-      grid.appendChild(cell);
+      grid.append(cell);
     }
   }
 
@@ -127,9 +124,10 @@ export function createCalendarDriver(
   };
 }
 
-function pxIcon(cls: string): HTMLElement {
-  const span = document.createElement("span");
-  span.className = "px-icon " + cls;
+function pxIcon(cls: string): El {
+  const span = createEl("span");
+  span.addClass("px-icon");
+  span.addClass(cls);
   return span;
 }
 

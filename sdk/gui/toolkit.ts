@@ -70,7 +70,7 @@ import {
 // `El` per element; the core write path (style/class/text/attr/children/events/
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
-import { createEl, type El, type PointerSample, type Rect } from "../platform/dom.ts";
+import { createEl, wrapUnknown, type El, type PointerSample, type Rect } from "../platform/dom.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -656,6 +656,16 @@ export class Widget {
    *  is the seam for "the module renders into my box". */
   hostEl(fn: (el: unknown) => void): this {
     fn(this.el);
+    return this;
+  }
+  /** ESCAPE HATCH: the reverse of `.hostEl()` — append THIS widget's root as a
+   *  child of a foreign `unknown` host the caller doesn't own (a DOM-free
+   *  renderer that builds a Widget tree and must hand it back through
+   *  someone else's `.hostEl()` handout — e.g. Mail's preview-renderer
+   *  registry passing Calendar's invite-card renderer its raw preview
+   *  container). Never a DOM type on the caller's side. */
+  mountInto(host: unknown): this {
+    wrapUnknown(host).append(this.node);
     return this;
   }
   /** ESCAPE HATCH: adopt a host-created element (an OS component like the

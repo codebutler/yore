@@ -1,10 +1,7 @@
 {
   "//": "No-DOM gate for toolkit apps \u2014 run via scripts/check-app-nodom.mjs (it asserts zero errors under js/apps/). Standalone (not extends) so `files` is the exact compilation root, never the parent's broad include. lib omits 'dom': console/setTimeout exist (webworker) but document/HTMLElement/Element do not, so any DOM use in app source is a compile error. The toolkit + gui-app bridge (the DOM boundary) are pulled in by imports and error as expected \u2014 those are ignored by the gate; only js/apps/** diagnostics count.",
   "compilerOptions": {
-    "lib": [
-      "es2022",
-      "webworker"
-    ],
+    "lib": ["es2022", "webworker"],
     "types": [],
     "module": "es2022",
     "moduleResolution": "bundler",
@@ -217,6 +214,10 @@
     "js/apps/calendar/view.ts",
     "js/apps/calendar/editor-view.ts",
     "js/apps/calendar/calendar-model.ts",
+    "js/apps/calendar/calendar-window.ts",
+    "js/apps/calendar/calendar-editor-window.ts",
+    "js/apps/calendar/invite-card.ts",
+    "js/apps/calendar/store.ts",
     "js/apps/calendar/views/common.ts",
     "js/apps/calendar/views/index.ts",
     "js/apps/calendar/views/month.ts",

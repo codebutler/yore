@@ -479,17 +479,20 @@ async function boot(msg) {
   };
 
   // No Showing Window → don't open a black framed window.
+  const bootTimeoutMs = Number(msg.bootTimeoutMs) > 0 ? Number(msg.bootTimeoutMs) : 45000;
   const readyFallback = self.setTimeout(() => {
     if (showingWindow) sendReady("timeout-after-show");
     else {
       sendFail(
         "“" +
           launchProg +
-          "” didn’t open a window under BoxedWine (no display after 45s). " +
-          "Try Engine → Assembly, or a different program (SkiFree / Notepad work).",
+          "” didn’t open a window under BoxedWine (no display after " +
+          Math.round(bootTimeoutMs / 1000) +
+          "s). Try Engine → Assembly, or a different program (SkiFree / Notepad work). " +
+          'A slow machine may just need longer — localStorage["yore.wine.bwBootTimeoutMs"].',
       );
     }
-  }, 45000);
+  }, bootTimeoutMs);
 
   self.BoxedWineBoot = {
     canvas,

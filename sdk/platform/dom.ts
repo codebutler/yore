@@ -664,6 +664,19 @@ export class El {
   setSelectionRange(start: number, end: number): void {
     (this.raw as HTMLInputElement | HTMLTextAreaElement).setSelectionRange(start, end);
   }
+  /** The current caret/selection start offset (input / textarea) — falls back
+   *  to the value's length when the control reports null (no active
+   *  selection), matching the common `el.selectionStart ?? value.length`
+   *  idiom every caller of this otherwise needs to repeat. */
+  selectionStart(): number {
+    const el = this.raw as HTMLInputElement | HTMLTextAreaElement;
+    return el.selectionStart ?? el.value.length;
+  }
+  /** The current caret/selection end offset — see `selectionStart`. */
+  selectionEnd(): number {
+    const el = this.raw as HTMLInputElement | HTMLTextAreaElement;
+    return el.selectionEnd ?? el.value.length;
+  }
   /** The rendered content height (textarea auto-grow measures this against a
    *  max, then sets an explicit height). */
   scrollHeight(): number {
@@ -1135,6 +1148,24 @@ export function installFocusGuard(el: El, opts?: { isLive?(): boolean }): void {
   win.addEventListener("focusin", refocus, true);
 }
 
+/** Fires on the browser's own `offline` event — the raw connectivity signal
+ *  (distinct from an app's higher-level reachability/relay state, e.g.
+ *  `js/network/index.ts`'s `networkState`) a session needs to react to
+ *  immediately (Buzz force-signs-off the instant the OS reports no link). */
+export function onBrowserOffline(fn: () => void): Dispose {
+  window.addEventListener("offline", fn);
+  return () => window.removeEventListener("offline", fn);
+}
+
+/** Fires whenever the document's visibility changes, with the new hidden
+ *  state — the DOM-free read of `document.hidden` + a `visibilitychange`
+ *  listener (a session pausing/resuming activity while backgrounded). */
+export function onVisibilityChange(fn: (hidden: boolean) => void): Dispose {
+  const handler = () => fn(document.hidden);
+  document.addEventListener("visibilitychange", handler);
+  return () => document.removeEventListener("visibilitychange", handler);
+}
+
 /** A window/document-scoped pointer stream — the module-level counterpart to
  *  `El.onPointerStream`, for a surface that must observe pointer activity it
  *  can't receive on its own element: a wallpaper game's fullscreen canvas is
@@ -1270,21 +1301,24 @@ export function setHostStyle(hostEl: unknown, prop: string, value: string): void
   wrapUnknown(hostEl).style(prop, value);
 }
 
-/** Adopt a micro-sheet into the containing root of an opaque `.hostEl()`
- *  handout — the module-level counterpart to `El.adopt` for a driver that
- *  never unwraps its host itself (a game driver adopting its stage/canvas/
- *  overlay rules once per shadow root). `adoptMicroSheet` dedupes per
- *  (root, css), so calling it on every mount is safe. Returns false if the
- *  host hasn't landed in a shadow root / the document yet. */
-export function adoptHostStyles(hostEl: unknown, css: string): boolean {
-  return wrapUnknown(hostEl).adopt(css);
-}
-
 /** Add a class to an opaque `.hostEl()` handout — the module-level counterpart
  *  to `El.addClass` for a driver that styles the host element it was handed
  *  without ever unwrapping it. */
 export function addHostClass(hostEl: unknown, cls: string): void {
   wrapUnknown(hostEl).addClass(cls);
+}
+
+/** Bind a full `El` handle onto an opaque `.hostEl()` handout that IS itself
+ *  the element a driver must read/write directly — distinct from
+ *  `mountHostChild`'s "build my own subtree, mount it into an empty host"
+ *  shape. For a driver bound to an ALREADY-BUILT interactive control the
+ *  view constructed (a toolkit `TextArea`/`Input` widget's own element,
+ *  handed out via `.hostEl()`) that needs the full `El` surface — value,
+ *  selection, keys, inline style (buzz-window.ts's composer textarea/color
+ *  input are the reference callers). The unavoidable unknown→El cast lives
+ *  here so the call site never touches `wrapUnknown` itself. */
+export function bindHostEl(hostEl: unknown): El {
+  return wrapUnknown(hostEl);
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

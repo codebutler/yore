@@ -1,15 +1,21 @@
-// buzz-window.ts — the small DOM driver for Buzz's irreducibly-imperative
-// composer bits, handed the raw <textarea> / color-input elements via the
-// toolkit's `.hostEl()` escape hatch. Everything else in Buzz (buddy list,
-// message threads, room member list, dialogs) is toolkit widgets on signals;
-// only these genuinely need the DOM:
+// buzz-window.ts — the small driver for Buzz's irreducibly-imperative
+// composer bits, handed the message <textarea> / color-input elements via
+// the toolkit's `.hostEl()` escape hatch. Everything else in Buzz (buddy
+// list, message threads, room member list, dialogs) is toolkit widgets on
+// signals; only these genuinely need direct element control:
 //   1. the message <textarea> caret (smiley insertion, @mention commit,
 //      enter-to-send, live format preview),
 //   2. the <input type=color> (no color widget in the toolkit yet), and
 //   3. the smiley-picker + @mention autocomplete popovers.
-// Same seam as cam/chirp/machines. DOM-typed driver: checked with the real
-// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
-// the no-DOM gate), zero `any` — `.hostEl()` elements are cast once at entry.
+//
+// DOM-FREE (#627 Phase 3): checked with the no-DOM lib by
+// tsconfig.nodom.json. The `.hostEl()` handouts (the textarea/color-input
+// elements the VIEW already built as toolkit widgets) are bound to a full
+// `El` via `bindHostEl` (sdk/platform/dom.ts) — the one unavoidable
+// unknown→El cast, living in platform, never `wrapUnknown` at this call
+// site. The smiley grid + @mention row are built as toolkit widgets
+// (`GhostButton`/`Img`/`Box`/`Span`) rather than raw markup, since
+// `openPopover`/`openListbox` both take widget content.
 //
 // The two popovers ride the shared floating-layer engine (menu convergence
 // #420 PR3): the smiley grid is a static `openPopover` (sdk/gui/surface.ts —
@@ -27,7 +33,8 @@ import { PICKER_EMOJI } from "./buzz-model.ts";
 import { identiconSvg } from "../../identicon.ts";
 import { openPopover, type PopoverHandle, type Bounds } from "../../../sdk/gui/surface.ts";
 import { openListbox, type ListboxHandle } from "../../../sdk/gui/listbox.ts";
-import { Box, Span, Widget, accent, bgWindow } from "../../../sdk/gui/toolkit.ts";
+import { Box, Span, Img, GhostButton, Widget, accent, bgWindow } from "../../../sdk/gui/toolkit.ts";
+import { createEl, bindHostEl, type El, type KeySample } from "../../../sdk/platform/dom.ts";
 
 interface MentionCandidate {
   pubkey: string;
@@ -59,29 +66,23 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
     .bg(bgWindow())
     .shadow(`2px 2px 0 ${accent(0.2)}`);
   for (const item of PICKER_EMOJI) {
-    const choice = document.createElement("button");
-    choice.type = "button";
-    choice.title = item.label + "   " + item.code;
-    choice.style.cssText =
-      "width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;" +
-      "border:1px solid transparent;background:transparent;padding:0;cursor:var(--cursor-pointer);";
-    choice.addEventListener("pointerenter", () => {
-      choice.style.background = accent(0.12);
-      choice.style.borderColor = accent(0.4);
-    });
-    choice.addEventListener("pointerleave", () => {
-      choice.style.background = "transparent";
-      choice.style.borderColor = "transparent";
-    });
-    const img = document.createElement("img");
-    img.src = item.src;
-    img.alt = item.code;
-    img.width = 16;
-    img.height = 16;
-    img.style.cssText = "image-rendering:pixelated;pointer-events:none;";
-    choice.appendChild(img);
-    choice.addEventListener("click", () => onPick(item.code));
-    grid.el.appendChild(choice);
+    const choice = new GhostButton()
+      .w(28)
+      .h(28)
+      .inlineFlex()
+      .items("center")
+      .justify("center")
+      .padX(0)
+      .padY(0)
+      .tooltip(item.label + "   " + item.code)
+      // Overrides the base hover(bg:transparent) GhostButton set — the
+      // hover layer is a shared map, so this only touches bg/border,
+      // leaving GhostButton's other defaults (minW 0, transparent rest
+      // state) intact.
+      .hover((s) => s.bg(accent(0.12)).border(accent(0.4)));
+    choice.child(new Img().attr("alt", item.code).src(item.src).w(16).h(16));
+    choice.onClick(() => onPick(item.code));
+    grid.child(choice);
   }
   return grid;
 }
@@ -116,9 +117,9 @@ export interface ComposerHandle {
 }
 
 // Detect an in-progress `@mention` at the caret; returns { start, query } or null.
-function mentionContext(el: HTMLTextAreaElement): { start: number; query: string } | null {
-  const value = el.value || "";
-  const caret = el.selectionStart ?? value.length;
+function mentionContext(el: El): { start: number; query: string } | null {
+  const value = el.getValue() || "";
+  const caret = el.selectionStart();
   let i = caret;
   while (i > 0) {
     const ch = value[i - 1];
@@ -135,21 +136,18 @@ function mentionContext(el: HTMLTextAreaElement): { start: number; query: string
 // Build one @mention candidate row: a 16×16 identicon + the screen name.
 function buildMentionRow(c: MentionCandidate): Widget {
   const row = new Box().flexRow().gap(6).padX(6).padY(3);
-  const img = document.createElement("img");
-  img.width = 16;
-  img.height = 16;
-  img.style.cssText = "image-rendering:pixelated;flex:0 0 auto;";
+  const img = new Img().w(16).h(16).flex("0 0 auto");
   void identiconSvg(c.pubkey, 16).then((svg: string) => {
-    img.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+    img.src("data:image/svg+xml;utf8," + encodeURIComponent(svg));
   });
-  row.el.appendChild(img);
+  row.child(img);
   row.child(new Span(c.screenName || "(unknown)"));
   return row;
 }
 
 export function createComposer(opts: ComposerOpts): ComposerHandle {
-  let ta: HTMLTextAreaElement | null = null;
-  let colorEl: HTMLInputElement | null = null;
+  let ta: El | null = null;
+  let colorEl: El | null = null;
 
   // — @mention autocomplete state —
   let mentionCtxStart = 0;
@@ -163,17 +161,18 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   function applyPreview(): void {
     if (!ta) return;
     const f = opts.format();
-    ta.style.fontWeight = f.bold ? "bold" : "";
-    ta.style.fontStyle = f.italic ? "italic" : "";
-    ta.style.textDecoration = f.underline ? "underline" : "";
-    ta.style.color = f.color && f.color !== "#000000" ? f.color : "";
+    ta.style("font-weight", f.bold ? "bold" : "");
+    ta.style("font-style", f.italic ? "italic" : "");
+    ta.style("text-decoration", f.underline ? "underline" : "");
+    ta.style("color", f.color && f.color !== "#000000" ? f.color : "");
   }
 
   function insert(str: string): void {
     if (!ta) return;
-    const start = ta.selectionStart ?? ta.value.length;
-    const end = ta.selectionEnd ?? ta.value.length;
-    ta.value = ta.value.slice(0, start) + str + ta.value.slice(end);
+    const value = ta.getValue();
+    const start = ta.selectionStart();
+    const end = ta.selectionEnd();
+    ta.setValue(value.slice(0, start) + str + value.slice(end));
     const pos = start + str.length;
     ta.setSelectionRange(pos, pos);
     ta.focus();
@@ -185,7 +184,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     closeActiveFloater(); // single-active-popover: closes an open smiley grid
     const handle = openListbox<MentionCandidate>({
       anchor: () => {
-        const r = ta!.getBoundingClientRect();
+        const r = ta!.measure();
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
       },
       placement: "top-start",
@@ -203,10 +202,10 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     if (!c || !handle) return;
     const start = mentionCtxStart;
     closeActiveFloater();
-    const value = ta!.value || "";
-    const caret = ta!.selectionStart ?? value.length;
+    const value = ta!.getValue() || "";
+    const caret = ta!.selectionStart();
     const ins = "@" + c.screenName + " ";
-    ta!.value = value.slice(0, start) + ins + value.slice(caret);
+    ta!.setValue(value.slice(0, start) + ins + value.slice(caret));
     const next = start + ins.length;
     ta!.setSelectionRange(next, next);
     ta!.focus();
@@ -232,80 +231,97 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     handle.setHighlight(activeIndex);
   }
 
-  function bindTextarea(raw: unknown): void {
-    ta = raw as HTMLTextAreaElement;
-    ta.rows = opts.rows ?? 3;
-    // Capture-phase keydown for the mention popover so it runs before the
-    // enter-to-send handler and can intercept Enter/Tab/Arrows while open.
-    // The listbox never registers its own keyboard handling (controlled
-    // highlight — see sdk/gui/listbox.ts's header comment), so this IS the
-    // "ArrowDown" contract for the mention popup.
-    ta.addEventListener(
-      "keydown",
-      (e: KeyboardEvent) => {
-        const handle = activeMention();
-        if (!handle) return;
-        if (e.key === "ArrowDown") {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          activeIndex = (activeIndex + 1) % candidates.length;
-          handle.setHighlight(activeIndex);
-        } else if (e.key === "ArrowUp") {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          activeIndex = (activeIndex - 1 + candidates.length) % candidates.length;
-          handle.setHighlight(activeIndex);
-        } else if (e.key === "Enter" || e.key === "Tab") {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          pickCandidate(activeIndex);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          closeActiveFloater();
-        }
-      },
-      true,
-    );
+  // Merges what used to be TWO keydown listeners (a capture-phase mention-
+  // popover interceptor + a bubble-phase enter-to-send/typing-pulse
+  // listener, the second cut short via stopImmediatePropagation when the
+  // first intercepted a key) into one function on one `onKeys` binding: with
+  // both halves in the same call, an early `return` after the mention branch
+  // is the exact same "don't reach the second half" effect
+  // stopImmediatePropagation gave two separate same-element listeners.
+  function handleKeyDown(k: KeySample): void {
+    const handle = activeMention();
+    if (handle) {
+      if (k.key === "ArrowDown") {
+        k.consume();
+        activeIndex = (activeIndex + 1) % candidates.length;
+        handle.setHighlight(activeIndex);
+        return;
+      } else if (k.key === "ArrowUp") {
+        k.consume();
+        activeIndex = (activeIndex - 1 + candidates.length) % candidates.length;
+        handle.setHighlight(activeIndex);
+        return;
+      } else if (k.key === "Enter" || k.key === "Tab") {
+        k.consume();
+        pickCandidate(activeIndex);
+        return;
+      } else if (k.key === "Escape") {
+        k.consume();
+        closeActiveFloater();
+        return;
+      }
+    }
     // Enter-to-send + typing pulse.
-    ta.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        opts.onSend();
-      } else if (opts.onTyping) {
-        opts.onTyping();
+    if (k.key === "Enter" && !k.shift) {
+      k.preventDefault();
+      opts.onSend();
+    } else if (opts.onTyping) {
+      opts.onTyping();
+    }
+  }
+
+  function bindTextarea(raw: unknown): void {
+    ta = bindHostEl(raw);
+    ta.attr("rows", String(opts.rows ?? 3));
+
+    ta.onKeys((k) => {
+      if (k.kind === "down") {
+        handleKeyDown(k);
+        return;
+      }
+      // keyup — re-evaluate the mention popover on caret movement (arrow/
+      // home/end keys move the caret without an "input" event).
+      if (
+        opts.mentionCandidates &&
+        (k.key === "ArrowLeft" || k.key === "ArrowRight" || k.key === "Home" || k.key === "End")
+      ) {
+        refreshMention();
       }
     });
+
     if (opts.mentionCandidates) {
-      ta.addEventListener("input", () => {
+      ta.on("input", () => {
         activeIndex = 0;
         refreshMention();
-      });
-      ta.addEventListener("keyup", (e: KeyboardEvent) => {
-        if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) refreshMention();
       });
       // A click elsewhere blurs the textarea (rows activate on pointerdown +
       // preventDefault, so clicking a mention row does NOT reach here) —
       // this is the mention popup's outside-dismiss.
-      ta.addEventListener("blur", () => {
+      ta.on("blur", () => {
         if (activeMention()) closeActiveFloater();
       });
     }
   }
 
   function bindColor(host: unknown): void {
-    // The toolkit has no color widget; create the <input type=color> inside the
-    // host slot the view hands us and inline-style it to the classic swatch.
-    colorEl = document.createElement("input");
-    colorEl.type = "color";
-    colorEl.value = opts.format().color || "#000000";
-    colorEl.style.cssText =
-      "border:0;padding:0;height:20px;width:24px;cursor:var(--cursor-pointer);background:transparent;";
-    colorEl.addEventListener("input", () => {
-      if (opts.onColor) opts.onColor(colorEl!.value);
+    // The toolkit has no color widget; create the <input type=color> and
+    // inline-style it to the classic swatch, mounted into the host slot the
+    // view hands us.
+    const hostHandle = bindHostEl(host);
+    colorEl = createEl("input");
+    colorEl.attr("type", "color");
+    colorEl.setValue(opts.format().color || "#000000");
+    colorEl.style("border", "0");
+    colorEl.style("padding", "0");
+    colorEl.style("height", "20px");
+    colorEl.style("width", "24px");
+    colorEl.style("cursor", "var(--cursor-pointer)");
+    colorEl.style("background", "transparent");
+    colorEl.on("input", () => {
+      if (opts.onColor) opts.onColor(colorEl!.getValue());
       applyPreview();
     });
-    (host as HTMLElement).appendChild(colorEl);
+    hostHandle.append(colorEl);
   }
 
   function openSmileyPicker(
@@ -344,10 +360,10 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   return {
     bindTextarea,
     bindColor,
-    getText: () => (ta ? ta.value : ""),
+    getText: () => (ta ? ta.getValue() : ""),
     clear() {
       if (ta) {
-        ta.value = "";
+        ta.setValue("");
         applyPreview();
       }
     },
@@ -369,6 +385,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
 
 // Scroll a log container (captured via `.hostEl()`) to the bottom.
 export function scrollToBottom(raw: unknown): void {
-  const el = raw as HTMLElement | null;
-  if (el) el.scrollTop = el.scrollHeight;
+  if (raw == null) return;
+  const el = bindHostEl(raw);
+  el.setScrollTop(el.scrollHeight());
 }

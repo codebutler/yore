@@ -358,7 +358,7 @@ export function showWindowGroup(leadEl: unknown, { bringToFront: doBringToFront 
 // until the window is activated, at which point the attribute is cleared
 // by bringToFront in window-manager. Use for events that should surface
 // non-intrusively (e.g. Buzz: incoming IM while the window isn't focused).
-export function requestAttention(winOrChild: HTMLElement) {
+export function requestAttention(winOrChild: unknown) {
   const win = !winOrChild ? null : isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
   if (!win) return;
   // If the window is already active and visible, the user is looking at

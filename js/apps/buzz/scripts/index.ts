@@ -11,11 +11,11 @@
 // the user has put there. reload() disposes every VM and re-scans —
 // triggered by the menu in step 6 or programmatically.
 //
-// DOM-free: storage (localStorage-backed, disabled-script list) is injected
-// by the app at init time via the ScriptsStorage interface, decoupling
-// this module from localStorage so it can live in tsconfig.nodom.json.
+// DOM-free: storage (localStorage-backed, disabled-script list) and the
+// Chat.flash window-attention seam are both injected by the app at init
+// time, decoupling this module from localStorage/window handles so it can
+// live in tsconfig.nodom.json.
 
-import type { ScriptsStorage } from "../../../buzz/scripts-storage.ts";
 import * as vfs from "../../../vfs/index.ts";
 import { loadScript } from "./runtime.ts";
 import {
@@ -32,6 +32,15 @@ export { showConsole };
 
 export const SCRIPTS_DIR = "/Home/Library/Buzz/Scripts";
 
+// The disabled-script-list persistence contract this module needs — backed
+// by localStorage in practice, but injected at init() so this module never
+// names localStorage itself (js/apps/buzz/index.ts builds the real
+// implementation over sdk/platform/storage.ts's capability).
+export interface ScriptsStorage {
+  getDisabled(): Set<unknown>;
+  saveDisabled(set: Set<unknown>): void;
+}
+
 // vfs.list()'s entries, narrowed to the fields this module actually reads —
 // vfs/index.js is untyped JS, so this is a local, honest interface for that
 // boundary (same posture as surf/store.ts's own VfsEntry).
@@ -43,6 +52,7 @@ interface WrenFileEntry {
 
 // Injected at init time — allows this module to stay DOM-free.
 let storage: ScriptsStorage;
+let requestAttentionForChannel: (chan: string) => void;
 
 function getDisabledSet() {
   return storage.getDisabled();
@@ -80,9 +90,13 @@ const scripts = new Map(); // filename -> ScriptInstance
 
 let initialized = false;
 
-export async function init(scriptStorage: ScriptsStorage) {
+export async function init(
+  scriptStorage: ScriptsStorage,
+  requestAttentionForChannelCb: (chan: string) => void,
+) {
   if (initialized) return;
   storage = scriptStorage;
+  requestAttentionForChannel = requestAttentionForChannelCb;
   initialized = true;
   try {
     await ensureSeedScripts();
@@ -156,7 +170,7 @@ async function scan() {
     try {
       const blob = await vfs.readBlob(entry.path);
       const source = await blob.text();
-      const inst = await loadScript(entry.name, source);
+      const inst = await loadScript(entry.name, source, requestAttentionForChannel);
       scripts.set(entry.name, inst);
       noteLoaded();
       consoleAppend(entry.name, "(loaded)");

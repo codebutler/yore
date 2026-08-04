@@ -2438,8 +2438,8 @@ loopback to the gateway); `lan0` (the vnet gateway: IPv4 gateway + netmask
 from the configured CIDR, IPv6 gateway under the LAN /64, attached-port +
 DHCP-lease counts; DOWN when the virtual network is off); `wan0` (the opt-in
 Wisp uplink TUN: its ULA `<prefix>::2`, the endpoint, connect state + flow
-counts; only shown while the vnet is up, DOWN with "no uplink configured"
-otherwise); `yore0` (the P2P bridge identity: the yore6 sink /128, the
+counts; only shown while the vnet is up, DOWN with "no uplink configured" —
+or the `wanError` reason when a configured uplink failed to come up); `yore0` (the P2P bridge identity: the yore6 sink /128, the
 keyed-LAN /64 gateway address, net-fs hostname + machine key, live peer
 count; RUNNING while the net-fs lobby is up — no MTU line, the bridge
 carries TCP streams, not packets). `ifconfig <iface>` filters to one

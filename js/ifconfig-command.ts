@@ -40,6 +40,8 @@ export interface IfconfigSnapshot {
     wan6: string;
     /** Wisp uplink status, null when no uplink is configured/enabled. */
     wan: { endpoint: string; connected: boolean; tcpFlows: number; udpFlows: number } | null;
+    /** Why a configured uplink didn't come up (e.g. a bad token), else null. */
+    wanError: string | null;
     /** Attached tap-port count (guests with a live NIC). */
     ports: number;
     /** Active DHCP lease count. */
@@ -82,9 +84,11 @@ interface Iface {
 export function buildInterfaces(snap: IfconfigSnapshot): Iface[] {
   const ifaces: Iface[] = [];
 
+  // Loopback is implemented by the vnet gateway rewrite (classifyDest), so
+  // it is only genuinely reachable while the stack is up — flags say so.
   ifaces.push({
     name: "lo0",
-    flags: ["UP", "LOOPBACK", "RUNNING"],
+    flags: snap.vnet.enabled ? ["UP", "LOOPBACK", "RUNNING"] : ["LOOPBACK"],
     mtu: 65536,
     lines: ["inet 127.0.0.1 netmask 255.0.0.0", "inet6 ::1 prefixlen 128"],
   });
@@ -112,6 +116,10 @@ export function buildInterfaces(snap: IfconfigSnapshot): Iface[] {
           ? `status: connected (${v.wan.tcpFlows} tcp / ${v.wan.udpFlows} udp flows)`
           : "status: connecting",
       );
+    } else if (v.wanError) {
+      // A configured uplink that failed to come up — not the same as none.
+      wanFlags = ["POINTOPOINT"];
+      wanLines.push(`status: uplink error (${v.wanError})`);
     } else {
       wanFlags = ["POINTOPOINT"];
       wanLines.push("status: no uplink configured");
@@ -212,6 +220,7 @@ async function gatherSnapshot(): Promise<IfconfigSnapshot> {
             udpFlows: st.wan.udpFlows,
           }
         : null,
+      wanError: st.wanError ?? null,
       ports: st.ports.filter((p: { attached: boolean }) => p.attached).length,
       leases: st.leases.length,
     },

@@ -22,6 +22,7 @@ function snap(over: Partial<IfconfigSnapshot> = {}): IfconfigSnapshot {
       prefix6: "fdcb:0:1:2::/64",
       wan6: "fdcb:0:0:2::2",
       wan: null,
+      wanError: null,
       ports: 2,
       leases: 1,
     },
@@ -64,6 +65,8 @@ describe("buildInterfaces", () => {
     const lan = ifaces.find((i) => i.name === "lan0")!;
     expect(lan.flags).not.toContain("UP");
     expect(lan.lines).toEqual(["status: inactive (virtual network is down)"]);
+    // Loopback rides the vnet gateway rewrite — down with it.
+    expect(ifaces.find((i) => i.name === "lo0")!.flags).toEqual(["LOOPBACK"]);
   });
 
   test("wan0 without an uplink is honest about it", () => {
@@ -83,6 +86,15 @@ describe("buildInterfaces", () => {
     expect(wan.flags).toEqual(["UP", "POINTOPOINT", "RUNNING"]);
     expect(wan.lines).toContain("wisp wss://wisp.example/");
     expect(wan.lines).toContain("status: connected (3 tcp / 0 udp flows)");
+  });
+
+  test("wan0 with a failed uplink reports the error, not 'no uplink'", () => {
+    const s = snap();
+    s.vnet = { ...s.vnet, wanError: "bad token" };
+    const wan = buildInterfaces(s).find((i) => i.name === "wan0")!;
+    expect(wan.flags).not.toContain("UP");
+    expect(wan.lines).toContain("status: uplink error (bad token)");
+    expect(wan.lines.join("\n")).not.toContain("no uplink configured");
   });
 
   test("yore0 carries the identity /128, keyed-LAN /64, hostname and key", () => {

@@ -9,8 +9,9 @@ summary: >
   mIRC booted under BoxedWine, painted perfectly, and ignored every click on
   its About dialog. The host was encoding the clicks; the guest was reading
   them only while it happened to be repainting — and a static dialog never
-  repaints. The fix is a dedicated drain thread, because the Wine hook that was
-  supposed to do this job can never be called on our setup.
+  repaints. Behind that fix sat two more: a modal dialog the window manager
+  kept burying, and a menu that never painted because the frame which created
+  its window was thrown away.
 ---
 
 Eric's screenshot was mIRC 6.35 under BoxedWine, looking exactly right: Win98
@@ -209,27 +210,63 @@ fresh browser profile), so when input regressed I spent a while suspecting the
 class lookup of breaking window creation. It hadn't. Change one thing per lap,
 especially when a lap costs twenty minutes.
 
-## What's still broken, honestly
+## The bug hiding behind the bug
 
-Dismiss the About nag and mIRC opens its Options dialog — modal, as designed.
-In pc that dialog gets its own window, its own taskbar button, and its own
-canvas... and then the moment you click mIRC's main window, pc's window manager
-raises the main window *above* the modal dialog that's disabling it. The app
-now looks frozen for a completely different reason: menus don't open, typing
-does nothing, because in the guest it is correctly refusing input while a modal
-dialog is up.
+Dismiss the About nag and mIRC opens its Options dialog. In pc that dialog got
+its own window, its own taskbar button, and its own canvas — and then vanished
+the moment you clicked mIRC's main window, because pc's window manager raised
+the main window over it. The app looked frozen all over again, for a completely
+different reason: the guest was correctly refusing input while a dialog was up,
+and the dialog was behind everything.
 
 ![mIRC with an invisible modal dialog: the taskbar shows a MIRC OPTIONS button,
-but the dialog is behind the main window and the app ignores every
-keystroke](./assets/boxedwine-input-drain-thread/mirc-taskbar-buttons.png)
+but the dialog is nowhere on
+screen](./assets/boxedwine-input-drain-thread/mirc-taskbar-buttons.png)
 
-The host never learns the guest's z-order, and the `parent` field in the CREATE
-frame is computed with `GA_PARENT`, which for an owned dialog is the desktop —
-so it's always `0` and the "owned popup stacks above its parent" branch in the
-compositor is effectively dead. The fix is to send `GA_ROOTOWNER` instead and
-teach the host to keep a guest's owned windows above their owner, which is what
-every real window manager does. That's a focused follow-up, not something to
-bolt on at the end of a long session, and it deserves its own verification lap.
+pc's window manager models two relations — `group` (Amp's docked panels move
+together) and z-bands (sticky, always-on-top) — and neither says *B belongs to
+A*. So it got a third, `setWindowOwner`: an owned window stacks directly above
+its owner, and raising either brings the family forward with the owned one on
+top. Win32's owner, X11's transient-for. It lives in a WeakMap, so there's no id
+to mint and a closed window drops out by itself.
+
+The compositor already had the branch for this — `owned` popups were supposed to
+stack above their parent — but the guest filled that field with
+`NtUserGetAncestor(hwnd, GA_PARENT)`, and an owned dialog's *parent* is the
+desktop. A dialog and its owner are siblings; the value was always `0`, so the
+branch had never once run.
+
+My first fix asked for `GA_ROOTOWNER` inside `pCreateWindow` and **wedged Wine's
+boot solid** — one CREATE, then silence. That call walks the window tree from
+inside a half-built window. The right answer was already being handed to us:
+win32u computes `owner_hint` itself and passes it to `pWindowPosChanged`, which
+is exactly what winewayland uses to decide which toplevel a surface belongs to.
+Ownership rides on POS now — no lookup at all, and it tracks changes over the
+window's life for free.
+
+![mIRC's Options dialog staying on top of the main window after clicking the
+main window, fully rendered with its category tree and connect
+fields](./assets/boxedwine-input-drain-thread/mirc-modal-ontop.png)
+
+## And the bug hiding behind *that* one
+
+With the dialog reachable, the File menu opened for the first time — as a
+152×118 window, in the right place, **completely white**.
+
+A secondary guest window is materialized *by* its first `SURFACE_FLUSH`, and
+mounting one is async (dynamic imports, then `mountToolkitWindow`). So that
+first flush — the one that caused the window to exist — arrived at a view whose
+canvas didn't exist yet, and was dropped. Every window I'd tested until then
+repainted constantly (caret, status bar, clock) and filled itself in on the next
+flush. A Win32 menu paints exactly once and then waits for you.
+
+Queue those flushes on the view, replay them from `bindCanvas`, done. 100%
+white / 0% ink became 91% / 3% — which is what a menu of black text on white
+actually measures.
+
+![mIRC's File menu open and fully rendered: Recent Servers with a submenu
+arrow, Connect, a greyed-out Disconnect, Select Server… Alt+E, and
+Exit](./assets/boxedwine-input-drain-thread/mirc-menu.png)
 
 ## Lessons
 
@@ -246,3 +283,12 @@ bolt on at the end of a long session, and it deserves its own verification lap.
   without rediscovering the question.
 - **When a lap costs twenty minutes, change one variable per lap.** I changed
   two, and paid for it twice.
+- **Fixing the reported bug uncovers the next one, and that's the job.** "Can't
+  click" was one bug in the queue: behind it sat an invisible modal, and behind
+  *that* a dropped first frame. Each was only findable once the one in front of
+  it was gone. If I'd stopped at the drain thread — which is what the report
+  literally asked for — mIRC would still have looked broken to the person who
+  filed it.
+- **A hook you're handed beats a lookup you make.** `owner_hint` is passed to
+  every driver on every position change. I went and asked the window tree for
+  the same thing, from inside window creation, and hung the emulator.

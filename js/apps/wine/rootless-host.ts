@@ -101,7 +101,19 @@ interface HostView {
   owned: boolean;
   /** Transient popup (menu / tooltip): a window, but never a taskbar entry. */
   transient: boolean;
+  /**
+   * Flushes that arrived while the window was still mounting. A secondary
+   * window is materialized BY its first SURFACE_FLUSH, and mounting is async
+   * (dynamic imports + mountToolkitWindow), so that flush — and any that
+   * follow before the canvas exists — would otherwise be dropped on the floor.
+   * A window that keeps repainting never noticed; a Win32 menu, which paints
+   * exactly once and then waits for the user, came up blank white forever.
+   */
+  queuedFlush: Extract<DecodedPcwmMessage, { type: "SURFACE_FLUSH" }>[];
 }
+
+/** Cap the pre-mount flush queue (~480KB a frame) — a menu needs one. */
+const MAX_QUEUED_FLUSH = 16;
 
 /**
  * Input pipeline tracing — `localStorage["yore.wine.bwInputDebug"] = "1"`.
@@ -224,6 +236,10 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       ? view.ctx.getImageData(0, 0, view.lastW, view.lastH)
       : new ImageData(view.lastW, view.lastH);
     view.unwire = wireViewInput(view);
+    // Replay whatever painted while we were mounting (see queuedFlush).
+    const queued = view.queuedFlush;
+    view.queuedFlush = [];
+    for (const msg of queued) blitFlush(view, msg);
   }
 
   function ensureBuffer(view: HostView, w: number, h: number): void {
@@ -578,7 +594,11 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     msg: Extract<DecodedPcwmMessage, { type: "SURFACE_FLUSH" }>,
   ): void {
     if (msg.format !== PCWM_FMT.BGRA32) return;
-    if (!view.ctx || !view.image || !view.canvas) return;
+    if (!view.ctx || !view.image || !view.canvas) {
+      // Still mounting — hold the pixels for bindCanvas to replay.
+      if (!view.dead && view.queuedFlush.length < MAX_QUEUED_FLUSH) view.queuedFlush.push(msg);
+      return;
+    }
     let { x, y, w, h, pitch, pixels } = msg;
     if (w <= 0 || h <= 0) return;
     // Grow the backing store if the dirty rect extends past the current size.
@@ -650,6 +670,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       title: msg.title || "",
       unwire: null,
       dead: false,
+      queuedFlush: [],
       owned,
       transient: isTransientPopup(msg.style, msg.exstyle),
     };

@@ -347,7 +347,19 @@ function beaconView(
         // Adopt the channel title when the subscription doesn't have one yet.
         if (feed.title && !sub.title) await doSubscribe(sub.id, feed.title, "rss");
         for (const item of feed.items) {
-          if (knownEvents.has(item.id)) continue;
+          // A stable guid can carry edited content (the blog's guid is the
+          // post slug) — update in place when anything changed. Read state
+          // keys on the id, so a correction doesn't re-flag the post unread.
+          const prev = knownEvents.get(item.id);
+          if (
+            prev &&
+            prev.title === item.title &&
+            prev.body === item.body &&
+            prev.ts === item.ts &&
+            prev.link === item.link
+          ) {
+            continue;
+          }
           knownEvents.set(item.id, item);
           await putSeen(item);
           added++;

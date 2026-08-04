@@ -98,6 +98,12 @@ New wasm patch `0008-parameterize-lan6-prefix.patch`:
   `create_bridge_interface`; RA sender and netif ULA read the stored words
   instead of the compile-time constants. Compile-time default stays the
   legacy prefix (fallback if JS never calls it — old tests keep passing).
+- **Legacy-prefix deprecation (decided):** when the active prefix differs
+  from the legacy `fdcb:0:0:2::/64`, the RA sender includes a **second
+  Prefix Info option for the legacy prefix with preferred/valid lifetime
+  0 during the initial RA burst only** — guests that SLAAC'd on the old
+  prefix drop it immediately instead of aging it out over hours. Steady-
+  state RAs advertise only the keyed prefix.
 - `tcpip.mjs` surface: `stack.setLan6Prefix?.(bytes16)`.
 - Source-rebuild per `vendor/tcpip/build-wasm.sh` + WASM-PATCH.md entry
   (this wasm is a committed artifact; `bun patch` can't carry it).
@@ -149,8 +155,12 @@ the proxy DNS resolver (`js/vnet/proxy/dns.ts`) grows a
 labels select a guest **on** that host. Local resolution answers from the
 learning table; remote pcs resolving another host's VM name get the keyed
 LAN address formed from `toLanPrefix(key)` + an IID they cannot guess —
-so remote VM names resolve via a tiny name→address query in the
-guest-connect protocol (L7) instead of local computation.
+so remote VM names resolve via a `resolveName { vmLabel }` **sub-action of
+the guest-connect protocol** (L7): the querying gateway forwards to the
+key's owner (the name carries the full host key, so it routes exactly like
+a connect), answers the guest's DNS query with the returned address at a
+short TTL (30s), and NXDOMAINs on timeout/offline. Decided — this ships
+with L7, not deferred to the rendezvous swap.
 
 ### Cross-pc routing — outbound (L7)
 
@@ -185,10 +195,14 @@ is IPv4-only today — `classifyDest` / `ipLiteral` only parse dotted quads,
 so a keyed IPv6 dest would misclassify as WAN ("no internet uplink" /
 wrong egress). L8 explicitly extends `classifyDest` + `hostConnect` to
 parse IPv6 literals and classify the derived LAN prefix (and the legacy
-ULA) as on-LAN before the splice path relies on it. **Policy: default OFF.** Per-VM "Reachable from network" toggle in
-Machines (optionally with a port allowlist) — a guest VM is not exposed to
-every peer's guests by default. The host's own :80/:564 service ports stay
-governed by the existing proxy-plugin/manifest table, unchanged.
+ULA) as on-LAN before the splice path relies on it.
+
+**Policy (decided): default OFF, toggle + allowlist.** Per-VM "Reachable
+from network" toggle in Machines, with a port-allowlist text field next to
+it (comma/space-separated ports; **empty = all ports** while the toggle is
+on). Ships in L8, not deferred — a guest VM is not exposed to every peer's
+guests by default. The host's own :80/:564 service ports stay governed by
+the existing proxy-plugin/manifest table, unchanged.
 
 ### Surfacing (L9)
 
@@ -243,11 +257,22 @@ addressing), L7–L8 last (cross-pc), L9–L10 ride along per PR.
 - **No clearnet leak.** Both keyed blocks (`fdcb:0:9::/48` sink and
   `fdcb:a000::/20` LAN) are divert-or-drop — never forwarded to Wisp.
 
-## Open questions (not blockers; decide during implementation)
+## Resolved questions
 
-- Whether the wan TUN ULA moving to `<prefix>::2` needs a compat alias for
-  the settings panel's "wan6" display (display-only today — likely no).
-- Whether L6 remote VM-name resolution ships inside `guestConnect` (a
-  `resolveName` sub-action) or waits for the rendezvous swap.
-- Legacy `fdcb:0:0:2::/64` deprecation: advertise-zero-lifetime on first
-  boot after upgrade, or just let old SLAAC addresses age out.
+All former open questions are decided; the plan is buildable end to end
+with no deferred decisions:
+
+1. **wan TUN ULA display** → **no compat alias.** `wan6` is display-only
+   (`getStatus()` → settings panel); it simply shows the derived
+   `<prefix>::2`. Nothing parses the old literal.
+2. **Remote VM-name resolution** → **ships in L7** as the
+   `resolveName { vmLabel }` sub-action of the guest-connect protocol
+   (30s-TTL answers, NXDOMAIN on timeout) — not deferred to the
+   rendezvous swap. See "VM DNS names".
+3. **Legacy `fdcb:0:0:2::/64` deprecation** → **active deprecation** via a
+   lifetime-0 Prefix Info option in the initial RA burst (part of wasm
+   patch 0008) whenever the active prefix differs from the legacy one.
+   See the L2 section. The same mechanism covers future key-rotation
+   renumbering.
+4. **L8 exposure policy shape** → **toggle + port allowlist** (empty =
+   all ports), default off. See "Cross-pc routing — inbound".

@@ -2096,6 +2096,8 @@
           "title": "proxy",
           "blurb": "Server's HTTP plugin: guest HTTP ↔ net-web webReq.",
           "exports": [
+            "setSelfKeyForTests",
+            "setNetWebForTests",
             "handleConnection",
             "listDnsNames",
             "ensureGatewayHttpListen",
@@ -2153,7 +2155,7 @@
           "path": "js/net-fs/bootstrap.ts",
           "title": "bootstrap",
           "blurb": "Net-fs bootstrap.",
-          "exports": ["start", "ensureNetworkForBrowse"]
+          "exports": ["ensureGuestConnectTransport", "start", "ensureNetworkForBrowse"]
         },
         {
           "path": "js/net-fs/client.ts",
@@ -2170,6 +2172,24 @@
             "write",
             "invalidate"
           ]
+        },
+        {
+          "path": "js/net-fs/guest-connect.ts",
+          "title": "guest-connect",
+          "blurb": "LIVE wiring of the guest-connect engine (plan L7/L8) onto the net-fs lobby actions.",
+          "exports": [
+            "start",
+            "stop",
+            "resolvePeerByLanPrefix",
+            "openGuestStream",
+            "resolveRemoteVmName"
+          ]
+        },
+        {
+          "path": "js/net-fs/guest-connect-engine.ts",
+          "title": "guest-connect-engine",
+          "blurb": "the PURE guest-connect engine (no lobby/DOM imports, headless bun-testable).",
+          "exports": ["bytesToB64", "b64ToBytes", "createGuestConnectEngine"]
         },
         {
           "path": "js/net-fs/host.ts",
@@ -2208,6 +2228,12 @@
           "title": "index",
           "blurb": "netFS — VFS backend that serves remote peers' filesystems under /Network.",
           "exports": ["netFS"]
+        },
+        {
+          "path": "js/net-fs/lan-prefix.ts",
+          "title": "lan-prefix",
+          "blurb": "resolve a keyed-LAN /64 prefix back to a peer pubkey by scanning a roster (plan L7's `resolvePeerByLanPrefix` seam, p…",
+          "exports": ["resolveByLanPrefixIn"]
         },
         {
           "path": "js/net-fs/lobby.ts",
@@ -2250,6 +2276,15 @@
             "HEARTBEAT_MS",
             "STALE_MS",
             "DEFAULT_SHARED",
+            "ACT_GC",
+            "GC_OPEN",
+            "GC_OPEN_RESP",
+            "GC_DATA",
+            "GC_CLOSE",
+            "GC_RESOLVE",
+            "GC_RESOLVE_RESP",
+            "GC_CHUNK",
+            "GC_RESOLVE_TTL_MS",
             "newReqId"
           ]
         }
@@ -2260,13 +2295,23 @@
       "label": "Virtual network",
       "modules": [
         {
+          "path": "js/vnet/addr-learn.ts",
+          "title": "addr-learn",
+          "blurb": "passive per-port guest address learning (plan L5).",
+          "exports": ["ADDR_MAX_AGE_MS", "createAddrLearner"]
+        },
+        {
           "path": "js/vnet/config.ts",
           "title": "config",
           "blurb": "pure config + validation for the virtual network (js/vnet).",
           "exports": [
+            "GATEWAY_CIDR6_AUTO",
+            "LEGACY_GATEWAY_CIDR6",
             "DEFAULT_CONFIG",
             "parseCidr",
             "parseCidr6",
+            "resolveGatewayCidr6",
+            "migrateGatewayCidr6",
             "validateConfig",
             "dhcpServeOptions",
             "maskToPrefix",
@@ -2277,7 +2322,7 @@
           "path": "js/vnet/host-socket.ts",
           "title": "host-socket",
           "blurb": "the shared \"pc host-socket\" seam for app runtimes (Wine's winsock, Executor's MacTCP .ipp, the terminal's curl, any p…",
-          "exports": ["isLoopbackHost", "classifyDest", "adaptByteStream"]
+          "exports": ["parseV6Literal", "isLoopbackHost", "classifyDest", "adaptByteStream"]
         },
         {
           "path": "js/vnet/index.ts",
@@ -2285,6 +2330,7 @@
           "blurb": "the self-contained virtual network service (js/vnet).",
           "exports": [
             "TOPIC_VNET_STATE",
+            "setVnetTestIdentity",
             "getConfig",
             "isEnabled",
             "restore",
@@ -2294,11 +2340,34 @@
             "dnsQueryOverStack",
             "addPort",
             "getStatus",
+            "getPortAddrs",
             "ping",
+            "findGuestPortByIp6",
             "hostResolve",
             "hostAddress",
             "hostConnect",
             "hostUdpConnect"
+          ]
+        },
+        {
+          "path": "js/vnet/lan-inbound.ts",
+          "title": "lan-inbound",
+          "blurb": "the SERVING half of cross-pc guest reachability (plan L8).",
+          "exports": ["serveGuestConnect"]
+        },
+        {
+          "path": "js/vnet/reach-policy.ts",
+          "title": "reach-policy",
+          "blurb": "per-VM cross-pc reachability policy (plan L8, decided shape: toggle + port allowlist, default OFF).",
+          "exports": [
+            "REACH_STORE_KEY",
+            "TOPIC_REACH_CHANGED",
+            "parsePortList",
+            "isPortAllowed",
+            "sanitizePolicyMap",
+            "getReachPolicy",
+            "setReachPolicy",
+            "hasAnyReachable"
           ]
         },
         {
@@ -2318,10 +2387,29 @@
           ]
         },
         {
+          "path": "js/vnet/slirp-originate.ts",
+          "title": "slirp-originate",
+          "blurb": "host-ORIGINATED TCP over the wan0 TUN slirp.",
+          "exports": ["makeSlirpOriginator", "setOriginator", "getOriginator"]
+        },
+        {
           "path": "js/vnet/tap-pool.ts",
           "title": "tap-pool",
           "blurb": "",
           "exports": ["makeSlot"]
+        },
+        {
+          "path": "js/vnet/vm-names.ts",
+          "title": "vm-names",
+          "blurb": "sanitized VM DNS labels → vnet ports (plan L6).",
+          "exports": [
+            "registerVmName",
+            "unregisterVmName",
+            "lookupVmName",
+            "listVmNames",
+            "resetVmNamesForTests",
+            "resolveVmLabel"
+          ]
         },
         {
           "path": "js/vnet/yore6-addr.ts",
@@ -2344,7 +2432,13 @@
             "matches",
             "pubkeyFromDnsLabel",
             "pubkeyFromSplitDnsRest",
-            "splitPubkeyDnsLabels"
+            "splitPubkeyDnsLabels",
+            "YORE6_LAN_BLOCK",
+            "toLanPrefix",
+            "hostLanAddress",
+            "isKeyedLanAddress",
+            "fromLanAddress",
+            "matchesLanPrefix"
           ]
         }
       ]
@@ -3789,7 +3883,9 @@
           "title": "dns",
           "blurb": "resolve name-<fullkey>.<zone> / <fullkey>.pk.<zone> → AAAA.",
           "exports": [
+            "sanitizeDnsLabel",
             "formatProxyNodeUrl",
+            "setRemoteVmNameResolver",
             "answerProxyDns",
             "isProxyDnsName",
             "looksLikeProxyZoneName",
@@ -3807,6 +3903,18 @@
             "proxyStatus",
             "resetProxyForTests"
           ]
+        },
+        {
+          "path": "js/vnet/proxy/lan-divert.ts",
+          "title": "lan-divert",
+          "blurb": "outbound keyed-LAN divert (plan L7 client half).",
+          "exports": ["tryHandleKeyedLanTcp"]
+        },
+        {
+          "path": "js/vnet/proxy/prefix-cache.ts",
+          "title": "prefix-cache",
+          "blurb": "TTL-bound `keyed-LAN /64 prefix → full pubkey` cache.",
+          "exports": ["PREFIX_CACHE_TTL_MS", "prefixKey", "createPrefixCache", "lanPrefixCache"]
         },
         {
           "path": "js/vnet/proxy/registry.ts",

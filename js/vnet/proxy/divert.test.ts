@@ -27,14 +27,16 @@ beforeEach(() => {
 describe("yore6 divert", () => {
   test("tryHandleYore6Tcp accepts and loads plugin; clearnet dest returns false", async () => {
     let handled = false;
+    let seenDestAddr = "";
     rebuildProxyTable({
       server: {
         proxy: {
           identity: IDENTITY_NET_FS,
           listen: [{ port: 80, protocol: "http" }],
           module: async () => ({
-            async handleConnection() {
+            async handleConnection(conn: { destAddr: string }) {
               handled = true;
+              seenDestAddr = conn.destAddr;
             },
           }),
         },
@@ -79,6 +81,9 @@ describe("yore6 divert", () => {
     await Promise.resolve();
     await new Promise((r) => setTimeout(r, 10));
     expect(handled).toBe(true);
+    // destAddr carries the accepted yore6 dest so the plugin can self-divert
+    // (net-web/proxy.ts matches it against this pc's own key).
+    expect(seenDestAddr).toBe(toIpv6(IDENTITY_NET_FS, KEY));
 
     // Clearnet dest is not claimed by tryHandleYore6Tcp alone.
     expect(tryHandleYore6Tcp(connects[0]!, parseIpv6Text("2001:db8::1"), 80)).toBe(false);

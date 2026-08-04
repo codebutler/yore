@@ -6,6 +6,15 @@
 **Related:** [Guest networking](./2026-06-21-guest-networking-design.md),
 vnet dual-stack / RAs (#744), `js/net-web/` (Surf), `js/vnet/wan/` (wan0 Wisp)
 
+> **Addendum (2026-08-04):** the follow-on plan
+> [Keyed host address + LAN prefix](../plans/2026-08-04-keyed-host-address-lan-prefix.md)
+> makes the bridge first-class: the host answers at its own yore6 /128
+> (self-divert), and each pc's guest LAN becomes a key-derived /64 under a
+> new `fdcb:a000::/20` block (replacing the shared `fdcb:0:0:2::/64`
+> default), enabling per-VM addresses and cross-pc guest reachability. The
+> sink layout and decisions below are unchanged; the "host has no address
+> of its own" posture is superseded.
+
 ## Decisions (locked for the plan)
 
 Copied into the implementation plan — do not re-open without updating both docs:

@@ -238,6 +238,7 @@
     "js/apps/machines/vm-view.ts",
     "js/apps/machines/tools-discs.ts",
     "js/apps/machines/store.ts",
+    "js/apps/machines/net-info.ts",
     "js/apps/machines/image-store.ts",
     "js/apps/machines/boot-progress.ts",
     "js/apps/machines/monitor-text.ts",

@@ -11,7 +11,7 @@ import {
   parseCidr6,
   maskToPrefix,
   parseDnsRecords,
-  DEFAULT_CONFIG,
+  GATEWAY_CIDR6_AUTO,
 } from "../../vnet/config.ts";
 import type { VnetConfig } from "../../vnet/config.ts";
 import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../vnet/wan/config.ts";
@@ -48,9 +48,12 @@ export interface NetFormFields {
 export function fieldsToConfig(f: NetFormFields): VnetConfig {
   const prefix = maskToPrefix(f.mask);
   const p6 = Number(String(f.prefix6).trim()) || 64;
+  // "auto" (or an empty field) keeps the identity-derived addressing; an
+  // explicit literal is a manual override CIDR.
+  const ip6 = f.ip6.trim().toLowerCase();
   return {
     gatewayCidr: `${f.ip}/${prefix}`,
-    gatewayCidr6: `${f.ip6.trim()}/${p6}`,
+    gatewayCidr6: !ip6 || ip6 === GATEWAY_CIDR6_AUTO ? GATEWAY_CIDR6_AUTO : `${f.ip6.trim()}/${p6}`,
     dhcpServerEnabled: !!f.dhcpServerEnabled,
     routerAdvertisementsEnabled: !!f.routerAdvertisementsEnabled,
     dhcpStart: f.dhcpStart,
@@ -74,14 +77,16 @@ export function configToFields(cfg: VnetConfig): NetFormFields {
   } catch {
     // leave defaults
   }
-  let ip6 = "fdcb:0:0:2::1";
+  let ip6 = GATEWAY_CIDR6_AUTO;
   let prefix6 = "64";
-  try {
-    const v6 = parseCidr6(cfg.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
-    ip6 = v6.ip;
-    prefix6 = String(v6.prefix);
-  } catch {
-    // leave defaults
+  if (cfg.gatewayCidr6 && cfg.gatewayCidr6 !== GATEWAY_CIDR6_AUTO) {
+    try {
+      const v6 = parseCidr6(cfg.gatewayCidr6);
+      ip6 = v6.ip;
+      prefix6 = String(v6.prefix);
+    } catch {
+      // leave "auto"
+    }
   }
   const dns = cfg.dnsServers || [];
   return {

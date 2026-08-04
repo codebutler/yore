@@ -37,6 +37,33 @@ export const STALE_MS = 5 * 60 * 1000; // drop a roster entry after no hello
 // default for a fresh install.
 export const DEFAULT_SHARED = "/Shared";
 
+// ── guest-connect sub-protocol (plan L7/L8) ─────────────────────────────
+// One extra targeted action, `nfsGc`, multiplexes cross-pc guest TCP streams
+// and remote VM-name resolution over the same Trystero room. Every message
+// is JSON: { v, t, id, ... } where `t` is one of the GC_* kinds and `id` is
+// the opener-chosen stream/request correlation id (newReqId()). Stream bytes
+// ride as base64 (`b64`) in GC_DATA messages, chunked at GC_CHUNK.
+//
+//   open        { id, destAddr, destPort, srcAddr?, srcPort? } → openResp
+//   openResp    { id, ok, error? }
+//   data        { id, b64 }
+//   close       { id, error? }              (either side, either direction)
+//   resolve     { id, vmLabel }             → resolveResp
+//   resolveResp { id, addr: string|null }   (30s-TTL semantics client-side)
+export const ACT_GC = "nfsGc";
+
+export const GC_OPEN = "open";
+export const GC_OPEN_RESP = "openResp";
+export const GC_DATA = "data";
+export const GC_CLOSE = "close";
+export const GC_RESOLVE = "resolve";
+export const GC_RESOLVE_RESP = "resolveResp";
+
+/** Max stream payload bytes per GC_DATA message (pre-base64). */
+export const GC_CHUNK = 16 * 1024;
+/** Client-side TTL for a remote VM-name answer (plan L6/L7: 30 s). */
+export const GC_RESOLVE_TTL_MS = 30 * 1000;
+
 // Short correlation ids. 8 hex chars = 4 bytes — plenty for request
 // in-flight uniqueness given our pending map is at most a few entries.
 export function newReqId() {

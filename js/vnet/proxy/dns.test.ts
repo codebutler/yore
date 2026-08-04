@@ -6,6 +6,8 @@ import {
   parseProxyDnsName,
   looksLikeProxyZoneName,
   formatProxyNodeUrl,
+  sanitizeDnsLabel,
+  setRemoteVmNameResolver,
 } from "./index.ts";
 import { toIpv6, IDENTITY_NET_FS } from "../yore6-addr.ts";
 
@@ -96,6 +98,105 @@ describe("proxy dns", () => {
     const label = host.slice(0, host.length - ".yore.internal".length);
     expect(label.length).toBeLessThanOrEqual(63);
     expect(label.endsWith(`-${KEY}`)).toBe(true);
+  });
+});
+
+describe("vm names left of the key (L6)", () => {
+  const OTHER = "ffb2c3d4e5f6789012345678abcdef01";
+
+  test("parses vm label left of name-key", () => {
+    const p = parseProxyDnsName(`dos622.alice-${KEY}.yore.internal`);
+    expect(p?.pubkey).toBe(KEY);
+    expect(p?.vmLabel).toBe("dos622");
+    expect(p?.display).toBe("alice");
+  });
+
+  test("parses vm label left of pk form", () => {
+    const p = parseProxyDnsName(`win95.${KEY}.pk.yore.internal`);
+    expect(p?.pubkey).toBe(KEY);
+    expect(p?.vmLabel).toBe("win95");
+  });
+
+  test("rejects bad left labels", () => {
+    expect(parseProxyDnsName(`-bad.alice-${KEY}.yore.internal`)).toBeNull();
+    expect(parseProxyDnsName(`two.deep.alice-${KEY}.yore.internal`)).toBeNull();
+  });
+
+  test("own key answers AAAA from the local resolver at 30s TTL", () => {
+    const calls: string[] = [];
+    const ans = answerProxyDns(`dos622.alice-${KEY}.yore.internal`, "AAAA", {
+      ownPubkey: KEY,
+      resolveVmLabel: (label) => {
+        calls.push(label);
+        return "fdcb:a1a1:b2c3:d4e5::abcd";
+      },
+    });
+    expect(ans).toEqual({ type: "AAAA", ip: "fdcb:a1a1:b2c3:d4e5::abcd", ttl: 30 });
+    expect(calls).toEqual(["dos622"]);
+  });
+
+  test("own key + unknown label → undefined (NXDOMAIN)", () => {
+    const ans = answerProxyDns(`nope.alice-${KEY}.yore.internal`, "AAAA", {
+      ownPubkey: KEY,
+      resolveVmLabel: () => null,
+    });
+    expect(ans).toBeUndefined();
+  });
+
+  test("A query for a vm name is not answered", () => {
+    const ans = answerProxyDns(`dos622.alice-${KEY}.yore.internal`, "A", {
+      ownPubkey: KEY,
+      resolveVmLabel: () => "fdcb::1",
+    });
+    expect(ans).toBeUndefined();
+  });
+
+  test("foreign key calls the remote seam (opts injection)", async () => {
+    const calls: [string, string][] = [];
+    const ans = await answerProxyDns(`dos622.bob-${OTHER}.yore.internal`, "AAAA", {
+      ownPubkey: KEY,
+      resolveVmLabel: () => {
+        throw new Error("local resolver must not run for a foreign key");
+      },
+      resolveRemoteVmName: async (pubkey, vmLabel) => {
+        calls.push([pubkey, vmLabel]);
+        return "fdcb:afff:b2c3:d4e5::1";
+      },
+    });
+    expect(ans).toEqual({ type: "AAAA", ip: "fdcb:afff:b2c3:d4e5::1", ttl: 30 });
+    expect(calls).toEqual([[OTHER, "dos622"]]);
+  });
+
+  test("foreign key: remote null/rejection/absence → undefined (NXDOMAIN)", async () => {
+    const q = `dos622.bob-${OTHER}.yore.internal`;
+    expect(
+      await answerProxyDns(q, "AAAA", { ownPubkey: KEY, resolveRemoteVmName: async () => null }),
+    ).toBeUndefined();
+    expect(
+      await answerProxyDns(q, "AAAA", {
+        ownPubkey: KEY,
+        resolveRemoteVmName: async () => {
+          throw new Error("timeout");
+        },
+      }),
+    ).toBeUndefined();
+    // No resolver registered/injected at all.
+    expect(await answerProxyDns(q, "AAAA", { ownPubkey: KEY })).toBeUndefined();
+  });
+
+  test("module-registered remote resolver is used and clearable", async () => {
+    setRemoteVmNameResolver(async () => "fdcb:afff::2");
+    const ans = await answerProxyDns(`vm.bob-${OTHER}.yore.internal`, "AAAA", { ownPubkey: KEY });
+    expect(ans?.ip).toBe("fdcb:afff::2");
+    setRemoteVmNameResolver(null);
+    expect(
+      await answerProxyDns(`vm.bob-${OTHER}.yore.internal`, "AAAA", { ownPubkey: KEY }),
+    ).toBeUndefined();
+  });
+
+  test("sanitizeDnsLabel", () => {
+    expect(sanitizeDnsLabel("DOS 6.22 (backup)")).toBe("dos-6-22-backup");
+    expect(sanitizeDnsLabel("  ---  ")).toBe("");
   });
 });
 

@@ -57,6 +57,16 @@ import {
   type ImageAsset,
   type InstalledImageRow,
 } from "./image-store.ts";
+import { getPortAddrs } from "../../vnet/index.ts";
+import {
+  getReachPolicy,
+  setReachPolicy,
+  parsePortList,
+  TOPIC_REACH_CHANGED,
+} from "../../vnet/reach-policy.ts";
+import { listProxyDnsZones } from "../../vnet/proxy/index.ts";
+import { getIdentity } from "../../net-fs/identity.ts";
+import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { bindPageHide } from "./machines-window.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
@@ -275,6 +285,93 @@ export function createMachines() {
     return catalog;
   }
 
+  // ── Per-VM network surfacing (plan L9) ──────────────────────────────────
+  // While VMs run with a vnet port, keep view.netInfo current: the learned
+  // guest IPv6 (addresses appear asynchronously as the guest DHCPs/SLAACs —
+  // hence the poll), the guest URL, and the reach policy. The policy is keyed
+  // by the guest NIC's MAC; prefer the LEARNED frame-source MAC (the true
+  // per-VM identity) over the backend-reported one when they differ.
+  let hostIdentity: { hostname: string; pubkey: string } | null = null;
+  let identityRequested = false;
+  let netPoll: ReturnType<typeof setInterval> | null = null;
+  let lastNetJson = "";
+
+  function pickZone(): string {
+    const zones = listProxyDnsZones();
+    return zones.find((z) => z === "yore.internal") ?? zones[0] ?? "yore.internal";
+  }
+
+  function refreshNetInfo(): void {
+    if (!view) return;
+    if (!identityRequested) {
+      identityRequested = true;
+      void getIdentity()
+        .then((id: { hostname: string; pubkey: string }) => {
+          hostIdentity = { hostname: id.hostname, pubkey: id.pubkey };
+          refreshNetInfo();
+        })
+        .catch((e: unknown) => console.warn("[machines] identity:", e));
+    }
+    const info: Record<string, VmNetInfo> = {};
+    for (const [id, rec] of running) {
+      const net = rec.handle()?.net;
+      if (!net) continue;
+      const picked = pickGuestIp6(getPortAddrs(net.portId));
+      const mac = picked.mac ?? net.mac;
+      const vm = view.vms.get().find((v) => v.id === id);
+      const url =
+        hostIdentity && vm?.profile
+          ? vmGuestUrl(vm.profile.name, hostIdentity.hostname, hostIdentity.pubkey, pickZone())
+          : null;
+      const policy = getReachPolicy(mac);
+      info[id] = {
+        mac,
+        ip6: picked.ip6,
+        ip4: picked.ip4,
+        url,
+        reachable: !!policy?.reachable,
+        portsText: (policy?.ports ?? []).join(", "),
+      };
+    }
+    // Only publish real changes — the poll would otherwise rebuild the
+    // details pane (and blur its ports input) every tick.
+    const json = JSON.stringify(info);
+    if (json === lastNetJson) return;
+    lastNetJson = json;
+    view.netInfo.set(info);
+  }
+
+  function syncNetPoll(): void {
+    const want = [...running.values()].some((r) => r.handle()?.net);
+    if (want && netPoll == null) netPoll = setInterval(refreshNetInfo, 2000);
+    if (!want && netPoll != null) {
+      clearInterval(netPoll);
+      netPoll = null;
+    }
+    refreshNetInfo();
+  }
+
+  const unsubReach = busOn(TOPIC_REACH_CHANGED, () => refreshNetInfo());
+
+  /** The reach-policy key for a running VM (see refreshNetInfo). */
+  function reachMacFor(vmId: string): string | null {
+    return view?.netInfo.get()[vmId]?.mac ?? running.get(vmId)?.handle()?.net?.mac ?? null;
+  }
+
+  function onReachToggle(vmId: string, reachable: boolean): void {
+    const mac = reachMacFor(vmId);
+    if (!mac) return;
+    const prev = getReachPolicy(mac);
+    setReachPolicy(mac, { reachable, ports: prev?.ports ?? [] });
+  }
+
+  function onReachPorts(vmId: string, text: string): void {
+    const mac = reachMacFor(vmId);
+    if (!mac) return;
+    const prev = getReachPolicy(mac);
+    setReachPolicy(mac, { reachable: prev?.reachable ?? false, ports: parsePortList(text) });
+  }
+
   async function refresh(): Promise<void> {
     if (!view) return;
     const [vms, cat] = await Promise.all([listVms(), ensureCatalog()]);
@@ -289,6 +386,7 @@ export function createMachines() {
     view.statusText.set(
       vms.length ? `${vms.length} machine${vms.length === 1 ? "" : "s"}` : "No machines",
     );
+    refreshNetInfo();
   }
 
   // "New" opens a modal window with the searchable OS gallery, attached as a
@@ -928,6 +1026,7 @@ export function createMachines() {
     }
 
     running.set(id, { win, handle: () => handle, powerOff, lock });
+    syncNetPoll();
     startDiskAutosave(id, () => handle);
     await markBooted(id, Date.now());
 
@@ -941,6 +1040,7 @@ export function createMachines() {
       unsubRunning();
       stopAutosave(id);
       running.delete(id);
+      syncNetPoll();
       refresh();
     });
     refresh();
@@ -986,6 +1086,8 @@ export function createMachines() {
         onRemove: () => removeSelected(),
         onImages: () => openImages(),
         onSelect: (id) => view?.selectedId.set(id),
+        onReachToggle,
+        onReachPorts,
       });
       refresh();
       return view;
@@ -1000,6 +1102,11 @@ export function createMachines() {
         // every guest write on Log Off / killApp.
         unbindPageHide?.();
         unbindPageHide = null;
+        unsubReach();
+        if (netPoll != null) {
+          clearInterval(netPoll);
+          netPoll = null;
+        }
         for (const [id, { handle, lock: held }] of running) {
           stopAutosave(id);
           void persistVm(id, handle?.(), {

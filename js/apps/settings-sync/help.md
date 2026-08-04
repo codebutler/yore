@@ -1,6 +1,6 @@
 # Sync
 
-Keep a folder identical across peers on the network — Dropbox-style, peer-to-peer.
+Keep a folder identical across peers on **YoreNet** — Dropbox-style, no server.
 
 ## How it works
 

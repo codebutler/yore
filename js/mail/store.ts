@@ -183,7 +183,7 @@ export async function seedDefaultsIfNeeded(identity: {
     body: [
       "Hello, and welcome to Yore.",
       "",
-      "This is a peer-to-peer mail client — no servers, no accounts.",
+      "This is YorePost — mail over YoreNet, peer to peer. No servers, no accounts.",
       "Your address is the long key shown in the status bar below.",
       "Share it with friends and they can write to you directly.",
       "",

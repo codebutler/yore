@@ -584,6 +584,12 @@
           "exports": ["createPathBar"]
         },
         {
+          "path": "js/ping-command.ts",
+          "title": "ping-command",
+          "blurb": "`ping` for the Yore Shell (`ping <keyId|host|ipv4|ipv6>`).",
+          "exports": ["parsePingArgv", "resolvePingTarget", "needsP2pTransport", "runPing"]
+        },
+        {
           "path": "js/pixel-draw.ts",
           "title": "pixel-draw",
           "blurb": "Pure pixel-art drawing primitives — Bresenham line, stroked rect / ellipse, flood fill, color-pick.",
@@ -2182,7 +2188,8 @@
             "stop",
             "resolvePeerByLanPrefix",
             "openGuestStream",
-            "resolveRemoteVmName"
+            "resolveRemoteVmName",
+            "pingPeer"
           ]
         },
         {
@@ -2283,6 +2290,8 @@
             "GC_CLOSE",
             "GC_RESOLVE",
             "GC_RESOLVE_RESP",
+            "GC_PING",
+            "GC_PING_RESP",
             "GC_CHUNK",
             "GC_RESOLVE_TTL_MS",
             "newReqId"
@@ -2342,6 +2351,7 @@
             "getStatus",
             "getPortAddrs",
             "ping",
+            "pingEcho",
             "findGuestPortByIp6",
             "hostResolve",
             "hostAddress",

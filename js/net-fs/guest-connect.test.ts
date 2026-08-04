@@ -172,6 +172,35 @@ describe("guest-connect engine", () => {
     );
   });
 
+  test("ping round-trips and reports a non-negative RTT", async () => {
+    const { a } = makePair({});
+    const rtt = await a.ping("peerB", "peerB");
+    expect(rtt).not.toBeNull();
+    expect(rtt!).toBeGreaterThanOrEqual(0);
+  });
+
+  test("ping times out to null when the peer never answers", async () => {
+    const silent = createGuestConnectEngine({
+      send: () => {},
+      pubkeyOf: () => null,
+      serveConnect: async () => Promise.reject(new Error("x")),
+      resolveLocalVmName: async () => null,
+    });
+    expect(await silent.ping("peerB", "peerB", 50)).toBeNull();
+  });
+
+  test("closeAll settles pending pings to null", async () => {
+    const silent = createGuestConnectEngine({
+      send: () => {},
+      pubkeyOf: () => null,
+      serveConnect: async () => Promise.reject(new Error("x")),
+      resolveLocalVmName: async () => null,
+    });
+    const p = silent.ping("peerB", "peerB", 5_000);
+    silent.closeAll();
+    expect(await p).toBeNull();
+  });
+
   test("closeAll rejects pending opens", async () => {
     const silent = createGuestConnectEngine({
       send: () => {},

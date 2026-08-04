@@ -26,6 +26,8 @@ import {
   GC_CLOSE,
   GC_RESOLVE,
   GC_RESOLVE_RESP,
+  GC_PING,
+  GC_PING_RESP,
   GC_CHUNK,
   GC_RESOLVE_TTL_MS,
   PROTOCOL_VERSION,
@@ -104,6 +106,13 @@ interface PendingResolve {
   timer: ReturnType<typeof setTimeout>;
 }
 
+interface PendingPing {
+  /** Settle the ping: RTT on ok (computed internally — closes over its
+   *  start), null on cancel/teardown. */
+  settle: (ok: boolean) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 export interface GuestConnectEngine {
   /** Feed one inbound `nfsGc` message. peerId scopes stream ids per peer. */
   handleMessage(payload: unknown, peerId: string): void;
@@ -111,6 +120,9 @@ export interface GuestConnectEngine {
   open(target: GcTarget, peerScope: string, req: GcOpenRequest): Promise<GcDuplex>;
   /** Resolve a VM label on the peer that owns `target` (30s-TTL cached). */
   resolveName(target: GcTarget, peerScope: string, vmLabel: string): Promise<string | null>;
+  /** App-level echo to `target`: resolves the round-trip ms, or null on
+   *  timeout (an older peer ignores unknown GC kinds, which reads as loss). */
+  ping(target: GcTarget, peerScope: string, timeoutMs?: number): Promise<number | null>;
   /** Tear down every stream + pending request (lobby stop). */
   closeAll(): void;
 }
@@ -124,6 +136,10 @@ export function createGuestConnectEngine(deps: GuestConnectDeps): GuestConnectEn
   const streams = new Map<string, StreamRec>();
   const pendingOpens = new Map<string, PendingOpen>();
   const pendingResolves = new Map<string, PendingResolve>();
+  const pendingPings = new Map<string, PendingPing>();
+  // RTT clock: monotonic when available; deps.now only drives the resolve
+  // cache TTL and stays test-injectable independently.
+  const rttNow = typeof performance !== "undefined" ? () => performance.now() : () => Date.now();
   // `${peerScope}|${label}` → { addr, expiresAt } (GC_RESOLVE_TTL_MS).
   const resolveCache = new Map<string, { addr: string | null; expiresAt: number }>();
 
@@ -305,6 +321,20 @@ export function createGuestConnectEngine(deps: GuestConnectDeps): GuestConnectEn
           pend.resolve(typeof m.addr === "string" ? m.addr : null);
           return;
         }
+        case GC_PING: {
+          // Echo unconditionally: presence is already broadcast via lobby
+          // hellos, so answering reveals nothing a roster peer can't see.
+          sendMsg(peerId, { t: GC_PING_RESP, id });
+          return;
+        }
+        case GC_PING_RESP: {
+          const pend = pendingPings.get(key);
+          if (!pend) return;
+          pendingPings.delete(key);
+          clearTimeout(pend.timer);
+          pend.settle(true);
+          return;
+        }
       }
     },
 
@@ -351,6 +381,23 @@ export function createGuestConnectEngine(deps: GuestConnectDeps): GuestConnectEn
       });
     },
 
+    ping(target, peerScope, timeoutMs) {
+      const id = newReqId();
+      const key = `${peerScope}|${id}`;
+      const started = rttNow();
+      return new Promise<number | null>((resolve) => {
+        const timer = setTimeout(() => {
+          pendingPings.delete(key);
+          resolve(null); // timeout/offline → packet loss upstream
+        }, timeoutMs ?? openTimeout);
+        pendingPings.set(key, {
+          settle: (ok) => resolve(ok ? rttNow() - started : null),
+          timer,
+        });
+        sendMsg(target, { t: GC_PING, id });
+      });
+    },
+
     closeAll() {
       for (const key of Array.from(streams.keys())) drop(key, /*notifyPeer*/ false);
       for (const [key, pend] of pendingOpens) {
@@ -362,6 +409,11 @@ export function createGuestConnectEngine(deps: GuestConnectDeps): GuestConnectEn
         clearTimeout(pend.timer);
         pend.resolve(null);
         pendingResolves.delete(key);
+      }
+      for (const [key, pend] of pendingPings) {
+        clearTimeout(pend.timer);
+        pend.settle(false);
+        pendingPings.delete(key);
       }
       resolveCache.clear();
     },

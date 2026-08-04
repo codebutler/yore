@@ -1,7 +1,7 @@
 # Server
 
 Inspect and control the live web server that hosts your published site to
-other people on the network. Pages are authored in Weave and published to
+other people on YoreNet. Pages are authored in Weave and published to
 `/Home/Library/Web/Public`, which is what Server serves.
 
 ## Status

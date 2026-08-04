@@ -30,7 +30,7 @@ export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Pro
     await joinLobby();
   } catch (e) {
     console.warn("[chopper-lobby] joinLobby failed:", e);
-    status.text("Network unavailable");
+    status.text("YoreNet unavailable");
     // Give the user a moment to read the message before bouncing back.
     await new Promise((res) => setTimeout(res, 1200));
     root.removeClass("is-visible");

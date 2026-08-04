@@ -113,7 +113,7 @@ interface VnetStatus {
   services: VnetService[];
   wan?: VnetWanStatus | null;
   wanError?: string | null;
-  /** Manifest-driven P2P proxy (yore6 sink). */
+  /** Manifest-driven YoreNet proxy (yore6 sink). */
   yore6?: VnetYore6Status | null;
 }
 const readStatus = (): VnetStatus => getStatus() as VnetStatus;
@@ -528,7 +528,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .gap(2)
     .minH(16);
 
-  // P2P proxy (yore6): show this node's guest URL — not internal binding
+  // YoreNet proxy (yore6): show this node's guest URL — not internal binding
   // jargon (ports / identity codes). Guests curl name-<fullkey>.zone.
   const nodeUrl = signal("");
   const nodeUrlHint = signal("Loading…");
@@ -557,8 +557,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       nodeUrl.set("");
       nodeUrlHint.set(
         vstatus.get().enabled
-          ? "No guest P2P services are available."
-          : "Enable the virtual network to use P2P proxy URLs.",
+          ? "No guest YoreNet services are available."
+          : "Enable the virtual network to use YoreNet proxy URLs.",
       );
       return;
     }
@@ -772,7 +772,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .child(portsList),
     )
     .child(
-      groupBox("P2P proxy")
+      groupBox("YoreNet proxy")
         .child(new Label().size(14).opacity(0.6).text("Surf (HTTP)"))
         .child(
           new Box()

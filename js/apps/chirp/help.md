@@ -37,7 +37,7 @@ media proxy under COEP).
 Attach images/video/audio from the composer. Uploads prefer a Blossom server
 (BUD-02) with a signed kind-24242 auth event; if every public host fails, Chirp
 falls back to a same-origin SW upload (`/media-upload`) so attach still works
-(weaker interop). Display under COEP uses `/media-proxy`. Settings → **P2P**
+(weaker interop). Display under COEP uses `/media-proxy`. Settings → **YoreNet**
 lists uploads and can request delete (best-effort per server — mirrors may
 remain).
 
@@ -55,9 +55,9 @@ Block stays local and rejects that author in your feeds.
 ## Relays & deep links
 
 Ordinary Nostr relays + NIP-65 outbox. Edit/publish your kind **10002** list
-in Settings → P2P. There is no peer “be a relay” mode. `nostr:` / `npub1` /
-`note1` / `nevent1` links open in Chirp (NIP-21). Trystero is still used by
-Buzz/collab/games — not by Chirp’s feed.
+in Settings → YoreNet. There is no peer “be a relay” mode. `nostr:` / `npub1` /
+`note1` / `nevent1` links open in Chirp (NIP-21). YoreNet’s Trystero mesh is still used
+by Buzz/YoreLink/games — not by Chirp’s feed.
 
 ## Search
 

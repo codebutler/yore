@@ -388,13 +388,13 @@ function surfView(cx: ViewCx): {
     setSrcdoc(
       messageDoc(
         "Connecting…",
-        `Joining the network — <code>${escapeHtml(label)}</code> will load automatically once you're connected.`,
+        `Joining YoreNet — <code>${escapeHtml(label)}</code> will load automatically once you're connected.`,
       ),
     );
   }
   function showOffline(): void {
     setLabel("Offline");
-    setSrcdoc(messageDoc("You're offline", "Connect to the network to browse the in-world web."));
+    setSrcdoc(messageDoc("You're offline", "Connect to YoreNet to browse the peer web."));
   }
   function showDisabled(label: string, isSelf: boolean): void {
     setLabel("Not sharing");

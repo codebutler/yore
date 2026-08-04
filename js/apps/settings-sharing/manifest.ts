@@ -9,6 +9,7 @@ export const manifest = {
     "settings",
     "preferences",
     "network",
+    "yorenet",
     "p2p",
     "name",
     "identity",

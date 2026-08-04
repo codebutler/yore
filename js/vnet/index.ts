@@ -919,7 +919,7 @@ export function getStatus() {
     wan: wanHandle ? wanHandle.status() : null,
     // Why the uplink didn't come up (e.g. a bad Puter token), else null.
     wanError,
-    // yore6 / P2P proxy bindings (manifest-driven).
+    // yore6 / YoreNet proxy bindings (manifest-driven).
     yore6: proxyStatus(),
   };
 }

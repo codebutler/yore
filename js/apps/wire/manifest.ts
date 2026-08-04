@@ -3,10 +3,11 @@ export const manifest = {
   kind: "app",
   category: "internet",
   icon: "px-lime",
-  description: "P2P file sharing — search peers, share folders, and transfer files.",
+  description: "YoreNet file sharing — search peers, share folders, and transfer files.",
   keywords: [
     "files",
     "sharing",
+    "yorenet",
     "p2p",
     "download",
     "search",

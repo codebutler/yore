@@ -116,7 +116,7 @@ describe("buildInterfaces", () => {
       (i) => i.name === "yore0",
     )!;
     expect(down.flags).toEqual(["POINTOPOINT"]);
-    expect(down.lines).toContain("status: inactive (p2p bridge is down)");
+    expect(down.lines).toContain("status: inactive (YoreNet bridge is down)");
   });
 });
 

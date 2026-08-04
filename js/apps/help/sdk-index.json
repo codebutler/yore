@@ -1268,7 +1268,7 @@
         {
           "path": "js/network/index.ts",
           "title": "index",
-          "blurb": "System-wide P2P network service.",
+          "blurb": "System-wide YoreNet service (the peer-to-peer fabric).",
           "exports": [
             "TOPIC_NETWORK_STATE",
             "networkState",

@@ -2,11 +2,9 @@
 // builds the host and hands it here via `.hostEl()`; everything that genuinely
 // needs DOM — the searchable catalog grid, the <wasm4-app> player, the loading /
 // error overlays, the runtime <script> injection, the disk-prefix element, and
-// the boot fetch interceptor — lives here. Same seam as cam/cam-window.ts +
-// machines/screen-host: a typed `.ts` driver reached from index.ts. DOM-typed:
-// checked with the real `dom` lib by tsconfig.drivers.json (whose `files` list
-// also exempts it from the no-DOM gate), zero `any` — the `.hostEl()` element
-// is cast once at entry.
+// the boot fetch interceptor — lives here. Same seam as doom-window.ts:
+// a typed `.ts` driver registered in tsconfig.drivers.json, DOM-typed with
+// the real `dom` lib (zero `any`), the `.hostEl()` element cast once at entry.
 //
 // Shadow DOM notes:
 //  - <wasm4-app> is a Lit custom element that mounts its OWN shadow root; its
@@ -18,6 +16,7 @@
 
 import { readBlob } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
+import { El } from "../../../sdk/platform/dom.ts";
 
 // One row of vendor/wasm4/catalog.json.
 interface CatalogGame {
@@ -32,7 +31,6 @@ interface CatalogGame {
 let scriptLoadPromise: Promise<unknown> | null = null;
 function loadRuntime(): Promise<unknown> {
   return (scriptLoadPromise ??= new Promise((resolve, reject) => {
-    const doc = document;
     // Inject wasm4-font into the document so it's available inside shadow roots.
     // wasm4.css also has an html,body reset we don't want, so fetch and extract
     // only the @font-face rule.
@@ -40,20 +38,26 @@ function loadRuntime(): Promise<unknown> {
       .then((r) => r.text())
       .then((css: string) => {
         const match = css.match(/@font-face\{[^}]+\}/);
-        if (match && !doc.getElementById("wasm4-font-face")) {
-          const style = doc.createElement("style");
-          style.id = "wasm4-font-face";
-          style.textContent = match[0];
-          doc.head.appendChild(style);
+        if (match) {
+          // Check if the style already exists by looking for it in document
+          const existing = document.getElementById("wasm4-font-face");
+          if (!existing) {
+            const style = new El("style");
+            style.attr("id", "wasm4-font-face");
+            style.raw.textContent = match[0];
+            // Append to document head using raw (platform seam)
+            document.head.appendChild(style.raw);
+          }
         }
       })
       .catch(() => {});
 
-    const s = doc.createElement("script");
-    s.src = "vendor/wasm4/wasm4.js";
-    s.onload = resolve;
-    s.onerror = () => reject(new Error("Could not load vendor/wasm4/wasm4.js"));
-    doc.head.appendChild(s);
+    const s = new El("script");
+    s.attr("src", "vendor/wasm4/wasm4.js");
+    s.raw.onload = () => resolve(undefined);
+    s.raw.onerror = () => reject(new Error("Could not load vendor/wasm4/wasm4.js"));
+    // Append to document head using raw (platform seam)
+    document.head.appendChild(s.raw);
   }));
 }
 
@@ -183,8 +187,8 @@ wasm4-app {
 .w4-err-back-btn { margin-top: 4px; padding: 4px 16px; cursor: var(--cursor-pointer); }`;
 
 const styledRoots = new WeakSet<Node>();
-function ensureStyles(host: HTMLElement): void {
-  const root = host.getRootNode() as ShadowRoot | Document | null;
+function ensureStyles(hostEl: HTMLElement): void {
+  const root = hostEl.getRootNode() as ShadowRoot | Document | null;
   if (!root || styledRoots.has(root)) return;
   styledRoots.add(root);
   const sheet = new CSSStyleSheet();
@@ -198,89 +202,101 @@ export interface Wasm4Driver {
 }
 
 export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
-  const host = hostEl as HTMLElement;
-  const doc = document;
-  ensureStyles(host);
-  host.innerHTML = STAGE_HTML;
+  const host = new El(hostEl as HTMLElement);
+  ensureStyles(host.raw);
+  host.raw.innerHTML = STAGE_HTML;
 
   // ── Wire the picker chrome ────────────────────────────────────────────
-  const searchEl = host.querySelector<HTMLInputElement>(".w4-search");
-  searchEl?.addEventListener("input", () => filterCatalog(searchEl.value));
+  const searchEl = host.query(".w4-search");
+  if (searchEl) {
+    searchEl.on("input", () => {
+      const val = (searchEl.raw as HTMLInputElement).value;
+      filterCatalog(val);
+    });
+  }
 
-  host.querySelector(".w4-toolbar")?.addEventListener("click", (evt: Event) => {
-    const target = evt.target as HTMLElement;
-    const btn = target.closest<HTMLButtonElement>("button[data-act]");
-    if (!btn || btn.disabled) return;
-    if (btn.dataset.act !== "open") return;
-    void (async () => {
-      const entry = await pickPath({ title: "Open WASM-4 Cart" });
-      if (!entry) return;
-      launchVfsCart(entry);
-    })();
-  });
+  const openBtn = host.query(".w4-open-btn");
+  if (openBtn) {
+    openBtn.on("click", () => {
+      void (async () => {
+        const entry = await pickPath({ title: "Open WASM-4 Cart" });
+        if (!entry) return;
+        launchVfsCart(entry);
+      })();
+    });
+  }
 
-  host.querySelector(".w4-back-btn")?.addEventListener("click", () => stopCart());
-  host.querySelector(".w4-err-back-btn")?.addEventListener("click", () => stopCart());
+  const backBtn = host.query(".w4-back-btn");
+  if (backBtn) {
+    backBtn.on("click", () => stopCart());
+  }
+
+  const errBackBtn = host.query(".w4-err-back-btn");
+  if (errBackBtn) {
+    errBackBtn.on("click", () => stopCart());
+  }
 
   void populateCatalog();
 
   // ── Catalog population ────────────────────────────────────────────────
   async function populateCatalog(): Promise<void> {
     const catalog = await loadCatalog();
-    const grid = host.querySelector<HTMLElement>(".w4-catalog-grid");
+    const grid = host.query(".w4-catalog-grid");
     if (!grid || !catalog.length) return;
 
     for (let i = 0; i < catalog.length; i++) {
       const game = catalog[i];
-      const tile = doc.createElement("button");
-      tile.className = "w4-catalog-tile";
-      tile.dataset.label = game.label.toLowerCase();
-      tile.style.setProperty("--cart-color", CART_COLORS[i % CART_COLORS.length]);
+      const tile = new El("button");
+      tile.addClass("w4-catalog-tile");
+      tile.attr("data-label", game.label.toLowerCase());
+      tile.style("--cart-color", CART_COLORS[i % CART_COLORS.length]);
 
-      const thumb = doc.createElement("span");
-      thumb.className = "w4-tile-thumb";
-      const img = doc.createElement("img");
-      img.src = `https://wasm4.org/carts/${game.slug}.png`;
-      img.alt = "";
-      img.loading = "lazy";
+      const thumb = new El("span");
+      thumb.addClass("w4-tile-thumb");
+      const img = new El("img");
+      img.attr("src", `https://wasm4.org/carts/${game.slug}.png`);
+      img.attr("alt", "");
+      img.attr("loading", "lazy");
       // wasm4.org sends ACAO:* but no CORP header; under COEP require-corp a
       // plain <img> is blocked, so load it in CORS mode via crossOrigin.
-      img.crossOrigin = "anonymous";
+      img.attr("crossorigin", "anonymous");
       // Drop the <img> if the screenshot 404s; the colored thumb box remains.
-      img.addEventListener("error", () => img.remove());
-      thumb.appendChild(img);
-      tile.appendChild(thumb);
+      img.on("error", () => img.remove());
+      thumb.append(img);
+      tile.append(thumb);
 
-      const label = doc.createElement("span");
-      label.className = "w4-tile-label";
-      label.textContent = game.label;
-      tile.appendChild(label);
+      const label = new El("span");
+      label.addClass("w4-tile-label");
+      label.raw.textContent = game.label;
+      tile.append(label);
 
-      tile.addEventListener("click", () => launchOnlineCart(game));
-      grid.appendChild(tile);
+      tile.on("click", () => launchOnlineCart(game));
+      grid.append(tile);
     }
 
     // Invisible spacers absorb flex-grow on the last row so those tiles keep the
     // same width as the rest instead of stretching.
     for (let i = 0; i < 8; i++) {
-      const spacer = doc.createElement("div");
-      spacer.className = "w4-catalog-spacer";
-      grid.appendChild(spacer);
+      const spacer = new El("div");
+      spacer.addClass("w4-catalog-spacer");
+      grid.append(spacer);
     }
   }
 
   function filterCatalog(query: string): void {
     const q = query.toLowerCase().trim();
-    const tiles = host.querySelectorAll<HTMLButtonElement>(".w4-catalog-tile");
+    const tiles = host.queryAll(".w4-catalog-tile");
     for (const tile of tiles) {
-      tile.hidden = q ? !tile.dataset.label!.includes(q) : false;
+      const hidden = q ? !tile.raw.dataset.label?.includes(q) : false;
+      tile.setHidden(hidden);
     }
   }
 
   // ── Cart loading ──────────────────────────────────────────────────────
   async function launchOnlineCart(game: CatalogGame): Promise<void> {
     setState("loading");
-    host.querySelector(".w4-loading-msg")!.textContent = `Downloading ${game.label}…`;
+    const msgEl = host.query(".w4-loading-msg");
+    if (msgEl) msgEl.raw.textContent = `Downloading ${game.label}…`;
     try {
       const url = `https://wasm4.org/carts/${game.slug}.wasm`;
       const res = await fetch(url);
@@ -291,8 +307,8 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
       console.error("[wasm4] online cart load failed", err);
       showError(`Could not load "${game.label}": ${(err as Error).message}`);
     } finally {
-      const msgEl = host.querySelector(".w4-loading-msg");
-      if (msgEl) msgEl.textContent = "Loading…";
+      const msg = host.query(".w4-loading-msg");
+      if (msg) msg.raw.textContent = "Loading…";
     }
   }
 
@@ -319,18 +335,21 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
     // component reads the right localStorage key when it connects.
     // (document.getElementById cannot pierce shadow roots, so this must live in
     // the main document.)
-    let prefixEl = doc.getElementById("wasm4-disk-prefix");
+    let prefixEl = document.getElementById("wasm4-disk-prefix");
     if (!prefixEl) {
-      prefixEl = doc.createElement("div");
+      prefixEl = document.createElement("div");
       prefixEl.id = "wasm4-disk-prefix";
       prefixEl.hidden = true;
-      doc.body.appendChild(prefixEl);
+      document.body.appendChild(prefixEl);
     }
     prefixEl.textContent = diskName;
 
     // Remove any previously running <wasm4-app> (disconnects its listeners).
-    const player = host.querySelector(".w4-player")!;
-    player.querySelector("wasm4-app")?.remove();
+    const player = host.query(".w4-player");
+    if (player) {
+      const existingApp = player.query("wasm4-app");
+      if (existingApp) existingApp.remove();
+    }
 
     // Intercept window.fetch so <wasm4-app>'s initial "cart.wasm" boot fetch
     // returns our bytes directly — avoiding a 404 unhandled rejection that would
@@ -350,8 +369,15 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
 
     // Mount a fresh <wasm4-app> — connectedCallback triggers boot, which calls
     // fetch("cart.wasm") and gets our bytes via the interceptor above.
-    const appEl = doc.createElement("wasm4-app");
-    player.insertBefore(appEl, player.firstChild);
+    const appEl = new El("wasm4-app");
+    if (player) {
+      const firstChild = player.raw.firstChild;
+      if (firstChild && firstChild instanceof Node) {
+        player.raw.insertBefore(appEl.raw, firstChild);
+      } else {
+        player.append(appEl);
+      }
+    }
 
     // Wait for the runtime to initialize and load the cart (WebGL, AudioWorklet,
     // wasm instantiation). Restore fetch once the boot fetch has been served.
@@ -363,16 +389,22 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
 
   function stopCart(): void {
     // Remove <wasm4-app> — disconnects window keyboard listeners.
-    host.querySelector(".w4-player wasm4-app")?.remove();
+    const player = host.query(".w4-player");
+    if (player) {
+      const app = player.query("wasm4-app");
+      if (app) app.remove();
+    }
     setState("picker");
   }
 
   // ── State helpers ─────────────────────────────────────────────────────
   function setState(state: string): void {
-    host.querySelector<HTMLElement>(".w4-stage")!.dataset.state = state;
+    const stage = host.query(".w4-stage");
+    if (stage) stage.attr("data-state", state);
   }
   function showError(msg: string): void {
-    host.querySelector(".w4-errmsg")!.textContent = msg;
+    const errMsg = host.query(".w4-errmsg");
+    if (errMsg) errMsg.raw.textContent = msg;
     setState("error");
   }
 
@@ -384,7 +416,8 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
     },
     teardown(): void {
       stopCart();
-      doc.getElementById("wasm4-disk-prefix")?.remove();
+      const prefixEl = document.getElementById("wasm4-disk-prefix");
+      if (prefixEl) prefixEl.remove();
     },
   };
 }

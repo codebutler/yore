@@ -1,4 +1,4 @@
-# PC
+# Yore
 
 Entirely vibe-coded with [Claude Code](https://claude.com/claude-code).
 
@@ -37,7 +37,7 @@ chrome, none of it browser-native.
 - *Internet* — Browser, Buddies (chat + presence), Mail
 - *Media* — Amp, Cam, Groove, Flick
 - *Work* — Write, Sheet, Notes, Paint
-- *Tools* — Calc, Clock, Calendar, Cards, Monitor, PC (Filer)
+- *Tools* — Calc, Clock, Calendar, Cards, Monitor, Yore Computer (Filer)
 - *Games* — Solitaire, Hearts, Reversi, Pinball, DOOM, Egg
 - *Settings* — Screen Saver, Sharing
 

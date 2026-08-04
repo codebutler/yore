@@ -679,7 +679,7 @@
         {
           "path": "js/ssh-client.ts",
           "title": "ssh-client",
-          "blurb": "OpenSSH client for the pc shell (`ssh user@host`).",
+          "blurb": "OpenSSH client for the Yore Shell (`ssh user@host`).",
           "exports": ["parseSshArgv", "runSsh"]
         },
         {

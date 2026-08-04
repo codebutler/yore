@@ -9,7 +9,7 @@ import {
 } from "./terminal-model.ts";
 
 test("PROVIDER_META taxonomy", () => {
-  expect(providerById("ash")?.label).toBe("PC Shell");
+  expect(providerById("ash")?.label).toBe("Yore Shell");
   expect(providerById("ash")?.cwd).toBe(true);
   expect(providerById("linux")?.cwd).toBe(false);
   // menu:true providers are the "+" new-tab entries (ash + linux + remote, not js).

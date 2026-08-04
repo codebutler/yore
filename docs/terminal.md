@@ -1343,7 +1343,7 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
   master); the wiring is the ~4 lines in §6 with `session` in place of `pty`.
   This is the seam V2 reuses (§21.1): a linux-wasm console is just another
   `TerminalSession`, so the *same app + renderer + window* front-ends both —
-  surfaced as session profiles ("pc shell" vs "Linux") or two registry entries.
+  surfaced as session profiles ("Yore Shell" vs "Linux") or two registry entries.
   Factor the app as `renderer + TerminalSession` from the start so V2 is a
   backend swap, not a rewrite.
 - **Resources via `getProc("terminal")`** so kill-path teardown works even if
@@ -2120,11 +2120,11 @@ readline in front of ash:
 
 The tab "shell" axis (§23.7) is generalized to a **session provider** table in
 `js/apps/terminal/index.js` (`PROVIDERS`): `ash` (`openShSession`, labeled
-**PC Shell**), `js` (`openSession`, "JS shell (legacy)"), and `linux` — each
+**Yore Shell**), `js` (`openSession`, "JS shell (legacy)"), and `linux` — each
 `{ id, label, menu, cwd, open(opts) }`. The "Default Shell" radio group, tab
 tooltips, and cwd inheritance (`cwd` is passed only when `provider.cwd`) all
 derive from the table. **Left-clicking "+" opens a new-tab menu** listing the
-`menu: true` providers (PC Shell / Linux — the legacy JS shell stays a
+`menu: true` providers (Yore Shell / Linux — the legacy JS shell stays a
 right-click default only); **⌘T is the instant path**, inheriting the **active
 tab's** provider (a tab next to a Linux tab is another Linux console). The
 persisted default applies to fresh windows.

@@ -56,7 +56,7 @@ jobs:
             profile: xs
           - task: "check:help-index" # Help app's sdk-index.json is up to date
             profile: xs
-          - task: "check:blog-index" # Blog app's posts.json is up to date
+          - task: "check:blog-feed" # Dev-blog RSS feed (blog/feed.xml) is up to date
             profile: xs
           - task: "typecheck" # tsc -p jsconfig.json (checked-JS)
             profile: sm

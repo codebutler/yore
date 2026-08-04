@@ -8,6 +8,8 @@ import {
   lastTsForAuthor,
   maybeBackfill,
   refreshAll,
+  searchEvents,
+  isPeerFeedId,
 } from "./feed-store.ts";
 
 const ME = "a".repeat(64);
@@ -153,4 +155,44 @@ test("refreshAll re-fetches every subscribed+online feed regardless of the backf
   const total = await refreshAll(roster, subSet, events, backfillFrom);
   expect(calls).toEqual([ALICE]);
   expect(total).toBe(5);
+});
+
+// ---- RSS backend interplay -------------------------------------------
+
+const FEED_URL = "blog/feed.xml";
+
+test("isPeerFeedId: 64-hex yes, URLs no", () => {
+  expect(isPeerFeedId(ME)).toBe(true);
+  expect(isPeerFeedId(FEED_URL)).toBe(false);
+  expect(isPeerFeedId("")).toBe(false);
+});
+
+test("eventsForFeed 'public' excludes RSS items; 'all' includes subscribed ones", () => {
+  const events = [
+    ev("p1", ALICE, 10),
+    ev("r1", FEED_URL, 20, { format: "html", body: "<p>hi</p>" }),
+  ];
+  const subs = new Set([ALICE, FEED_URL]);
+  expect(eventsForFeed(events, "public", ME, subs).map((e) => e.id)).toEqual(["p1"]);
+  expect(eventsForFeed(events, "all", ME, subs).map((e) => e.id)).toEqual(["r1", "p1"]);
+  expect(eventsForFeed(events, FEED_URL, ME, subs).map((e) => e.id)).toEqual(["r1"]);
+});
+
+test("discoveredFeeds skips RSS authors", () => {
+  const events = [ev("p1", ALICE, 1), ev("r1", FEED_URL, 2, { format: "html" })];
+  const found = discoveredFeeds(events, ME, [], (p) => p);
+  expect(found.map((f) => f.pubkey)).toEqual([ALICE]);
+});
+
+test("searchEvents: AND terms across title + HTML-stripped body, case-insensitive", () => {
+  const events = [
+    ev("a", ALICE, 1, { title: "Wine cursors", body: "the I-beam never fired" }),
+    ev("b", FEED_URL, 2, { title: "Toolkit", body: "<p>SplitView divider <em>hover</em></p>" }),
+  ];
+  expect(searchEvents(events, "wine beam").map((e) => e.id)).toEqual(["a"]);
+  expect(searchEvents(events, "splitview HOVER").map((e) => e.id)).toEqual(["b"]);
+  // Tag names don't match as text (the <em> markup is stripped).
+  expect(searchEvents(events, "em").map((e) => e.id)).toEqual([]);
+  expect(searchEvents(events, "").length).toBe(2);
+  expect(searchEvents(events, "nomatch").length).toBe(0);
 });

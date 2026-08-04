@@ -24,7 +24,7 @@
 // runs cross-origin isolated (COOP same-origin + COEP require-corp).
 
 import { ensureDisc } from "../../packages/install.ts";
-import { readURL } from "../../vfs/index.js";
+import { readBlob, readURL } from "../../vfs/index.js";
 
 /** Disc package holding the gecko.js bundle + the engine wasm. */
 const GECKO_PKG = "gecko";
@@ -63,6 +63,13 @@ interface GeckoInstance {
 }
 interface GeckoExports {
   Gecko: new (opts: GeckoOptions) => GeckoInstance;
+}
+
+/** disc.json, written by scripts/build-gecko-iso-package.mjs — says which wasm
+ *  variant the disc carries (a RELEASE build ships zstd, a debug build raw). */
+interface DiscManifest {
+  wasm: string;
+  compressed: boolean;
 }
 
 export interface WebViewDriver {
@@ -128,15 +135,16 @@ export function createWebViewDriver(
       // wasm URL is handed to gecko.js, which fetches it itself (its
       // instantiateStreaming falls back to a buffer fetch when the response
       // isn't application/wasm, which is the case for an object URL).
+      const disc = JSON.parse(await (await readBlob(`${mount}/disc.json`)).text()) as DiscManifest;
       const bundleUrl = await readURL(`${mount}/gecko.js`);
-      const wasmUrl = await readURL(`${mount}/gecko.wasm.zst`);
+      const wasmUrl = await readURL(`${mount}/${disc.wasm}`);
       const mod = (await import(bundleUrl)) as GeckoExports;
       if (disposed) throw new Error("WebView closed while the engine was loading");
 
       progress("Starting engine…");
       const g = new mod.Gecko({
         canvas,
-        wasm: { url: wasmUrl, compressed: true },
+        wasm: { url: wasmUrl, compressed: disc.compressed },
         width: Math.max(1, host.clientWidth),
         height: Math.max(1, host.clientHeight),
         env: GPU_ENV,

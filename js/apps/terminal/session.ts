@@ -18,6 +18,7 @@ import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import * as vfs from "../../vfs/index.ts";
 import { installHostCommands } from "../../host-commands.ts";
 import { runSsh } from "../../ssh-client.ts";
+import { runPing } from "../../ping-command.ts";
 import { desktop } from "../../ash/desktop.ts";
 import { createVfsAdapter } from "../../ash/vfs-adapter.ts";
 
@@ -62,7 +63,10 @@ async function ensureBins(
       );
       // Interactive SSH client (Go x/crypto/ssh wasm over vnet.hostConnect).
       kernel.register!("ssh", (ctx: object) => runSsh(ctx as Parameters<typeof runSsh>[0]));
-      return packages.flatMap((pkg) => pkg.applets).concat(hostNames, ["ssh"]);
+      // `ping` — vnet ICMP / p2p peer echo (js/ping-command.ts). The kernel
+      // ctx carries the process abort signal, so ^C ends the echo loop.
+      kernel.register!("ping", (ctx: object) => runPing(ctx as Parameters<typeof runPing>[0]));
+      return packages.flatMap((pkg) => pkg.applets).concat(hostNames, ["ssh", "ping"]);
     });
   }
   return installed;

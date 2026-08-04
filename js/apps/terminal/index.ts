@@ -63,7 +63,7 @@ export function create() {
     let driver!: TerminalDriver;
     let store!: TerminalStore;
 
-    // "+" left-click: one entry per menu:true provider (PC Shell / Linux),
+    // "+" left-click: one entry per menu:true provider (Yore Shell / Linux),
     // inheriting the active tab's cwd.
     const openNewTabMenu = (bounds: MenuBounds) => {
       openMenu({

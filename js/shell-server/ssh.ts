@@ -95,7 +95,7 @@ export function startSshTcp(opts: { port?: number } = {}): void {
   const port = opts.port ?? SSH_PORT;
   handle = registerService({
     port,
-    label: "sshd (pc shell)",
+    label: "sshd (Yore Shell)",
     onConnection(conn: TcpConn) {
       if (!getServingEnabledSync()) {
         try {

@@ -310,27 +310,41 @@ export function create() {
         minimized: true,
         noResize: !useBoxed,
         noMaximize: !useBoxed,
+        // Titlebar even in native/CSD mode: the window is only MINIMIZED while
+        // the guest boots, and the WM can legitimately reveal it before then
+        // (taskbar button, Show Desktop, a relaunch hitting the instanceKey
+        // cache). Frameless + empty read as a broken blank box; pc chrome plus
+        // the view's boot panel reads as "starting". The driver strips the
+        // chrome at adoption — `wl-csd` hides the titlebar (window-surface.ts).
         // BoxedWine rootless resizes to the guest HWND on CREATE; these are
         // only the pre-adopt boot panel size (keep modest so native/CSD
         // doesn't flash a huge empty chrome box).
         width: useBoxed ? 480 : 380,
         height: useBoxed ? 320 : 150,
-        ...(native
-          ? { noTitlebar: true }
-          : {
-              onClose: (w: unknown) => {
-                if (!instRef?.driver.requestClose()) destroyWindowGroup(w);
-              },
-            }),
+        onClose: (w: unknown) => {
+          if (!instRef?.driver.requestClose()) destroyWindowGroup(w);
+        },
       },
       (chrome) => {
-        if (!native) chrome.setTitle(useBoxed ? title : labelName + " — Wine");
-        const view = buildWineView(chrome, native);
+        // Native/CSD hands the frame to the guest at adoption and never
+        // updates the pc title after that, so keep it the bare program label —
+        // it's what the taskbar button shows for the rest of the session.
+        chrome.setTitle(native ? label : useBoxed ? title : labelName + " — Wine");
+        const view = buildWineView(
+          chrome,
+          native,
+          label,
+          useBoxed ? "Starting BoxedWine…" : "Starting…",
+        );
         let driver: WineDriver | undefined;
         view.withHost((el) => {
           const cbs = {
-            onStatus: (m: string) => loading?.setMessage(m),
+            onStatus: (m: string) => {
+              loading?.setMessage(m);
+              view.setStatus(m);
+            },
             onAdopted: () => {
+              view.clearLoading();
               revealPrimary();
               loading?.close();
               loading = null;

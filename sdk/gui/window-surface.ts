@@ -539,6 +539,15 @@ const FRAME_CSS = `
   border-width: 0 !important;
   box-shadow: none !important;
 }
+/* A CSD host contributes NO titlebar either. Most CSD windows mount
+ * noTitlebar (wayland, executor, wine's secondaries) so this is a no-op for
+ * them; wine's PRIMARY window is the case that needs it — it mounts WITH pc
+ * chrome so a mid-boot reveal (taskbar button, Show Desktop, relaunch) shows
+ * a titled window with a boot panel instead of a blank frameless box, and
+ * hands the frame over to the guest by tagging .wl-csd at adoption. */
+.yore-window.wl-csd .yore-window-titlebar {
+  display: none !important;
+}
 /* The window's bottom edge. The frame border is committed inline with
  * border-bottom-width: 0 (mirroring the classic yore-window), and the bottom
  * line is drawn as a pseudo-element pinned INSIDE yore-body instead — so the

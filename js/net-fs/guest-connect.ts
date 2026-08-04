@@ -23,7 +23,11 @@ function makeLiveEngine(): GuestConnectEngine {
   return createGuestConnectEngine({
     send(msg, target) {
       const actions = getActions();
-      actions?.sendGc(msg, target as string | typeof SELF);
+      // The engine replies to an inbound message using its string peer scope;
+      // a loopback (SELF) message stringifies as the symbol's description, so
+      // map it back to the sentinel or the reply targets a nonexistent peer.
+      const resolved = target === SELF || String(target) === String(SELF) ? SELF : target;
+      actions?.sendGc(msg, resolved as string | typeof SELF);
     },
     pubkeyOf(peerId) {
       for (const rec of getRoster()) if (rec.peerId === peerId) return rec.pubkey;
@@ -106,4 +110,25 @@ export async function resolveRemoteVmName(pubkey: string, vmLabel: string): Prom
   const target = findPeerByPubkey(pubkey);
   if (!target) return null;
   return liveEngine.resolveName(target, target, vmLabel);
+}
+
+/**
+ * App-level echo to the pc owning `pubkey` over the P2P wire (the shell's
+ * `ping`). Our own key round-trips through the SELF loopback. Resolves the
+ * RTT in ms, or null on timeout (reads as packet loss upstream). Throws
+ * EOFFLINE when the lobby is down, EHOSTUNREACH when the peer isn't in the
+ * roster.
+ */
+export async function pingPeer(
+  pubkey: string,
+  opts: { timeoutMs?: number } = {},
+): Promise<number | null> {
+  if (!liveEngine) throw new Error("EOFFLINE");
+  const self = getIdentitySync();
+  if (self && pubkey === self.pubkey) {
+    return liveEngine.ping(SELF, String(SELF), opts.timeoutMs);
+  }
+  const target = findPeerByPubkey(pubkey);
+  if (!target) throw new Error("EHOSTUNREACH");
+  return liveEngine.ping(target, target, opts.timeoutMs);
 }

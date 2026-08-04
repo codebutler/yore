@@ -50,6 +50,10 @@ export const DEFAULT_SHARED = "/Shared";
 //   close       { id, error? }              (either side, either direction)
 //   resolve     { id, vmLabel }             → resolveResp
 //   resolveResp { id, addr: string|null }   (30s-TTL semantics client-side)
+//   ping        { id }                      → pingResp (app-level echo; the
+//   pingResp    { id }                        shell's `ping` measures RTT over
+//                                             the P2P bridge — ICMP can't
+//                                             cross it, streams are TCP-only)
 export const ACT_GC = "nfsGc";
 
 export const GC_OPEN = "open";
@@ -58,6 +62,8 @@ export const GC_DATA = "data";
 export const GC_CLOSE = "close";
 export const GC_RESOLVE = "resolve";
 export const GC_RESOLVE_RESP = "resolveResp";
+export const GC_PING = "ping";
+export const GC_PING_RESP = "pingResp";
 
 /** Max stream payload bytes per GC_DATA message (pre-base64). */
 export const GC_CHUNK = 16 * 1024;

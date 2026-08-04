@@ -85,7 +85,9 @@ interface DhcpServer {
 }
 
 interface PingSession {
-  ping(): Promise<unknown>;
+  /** Resolves the PingReply — { host, identifier, sequenceNumber, payload,
+   *  roundTripTime } — or rejects on the session timeout. */
+  ping(): Promise<{ roundTripTime?: number } | null | undefined>;
   close(): Promise<void>;
 }
 
@@ -965,14 +967,30 @@ export async function ping(
   ip: string,
   { timeoutMs = 3000 }: { timeoutMs?: number } = {},
 ): Promise<boolean> {
-  if (!enabled || !stack) return false;
+  return (await pingEcho(ip, { timeoutMs })) !== null;
+}
+
+/**
+ * ICMP echo with timing — the shell `ping` command's IPv4 path. Same
+ * session/timeout mechanics as ping() above, but surfaces the reply's
+ * roundTripTime (lwIP reports it in ms). Resolves { rttMs }, or null when
+ * the network is down / no reply arrived in time.
+ * @param {string} ip
+ * @param {{ timeoutMs?: number }} [opts]
+ */
+export async function pingEcho(
+  ip: string,
+  { timeoutMs = 3000 }: { timeoutMs?: number } = {},
+): Promise<{ rttMs: number } | null> {
+  if (!enabled || !stack) return null;
   let session: PingSession | null = null;
   try {
     session = await stack.ping.createSession({ host: ip, timeout: timeoutMs });
     const reply = await session.ping();
-    return !!reply;
+    if (!reply) return null;
+    return { rttMs: typeof reply.roundTripTime === "number" ? reply.roundTripTime : 0 };
   } catch {
-    return false;
+    return null;
   } finally {
     try {
       await session?.close();

@@ -28,7 +28,7 @@ import { ensurePublicIndex } from "./net-web/ensure-public.ts";
 // removed, repositioned).
 const DESKTOP_SEED_VERSION = 24;
 const DESKTOP_SEED_VERSION_KEY = "yore.desktop-seed-version";
-const QUICKLAUNCH_SEED_VERSION = 10;
+const QUICKLAUNCH_SEED_VERSION = 11;
 const QUICKLAUNCH_SEED_VERSION_KEY = "yore.quicklaunch-seed-version";
 const SHARED_SEED_VERSION = 1;
 const SHARED_SEED_VERSION_KEY = "yore.shared-seed-version";
@@ -110,6 +110,7 @@ const QUICKLAUNCH_PINS = [
   { name: "Surf", target: "/Apps/Internet/Surf.app", icon: "px-globe", ordinal: 100 },
   { name: "Text", target: "/Apps/Accessories/Text.app", icon: "px-file-text", ordinal: 200 },
   { name: "Calc", target: "/Apps/Accessories/Calc.app", icon: "px-calculator", ordinal: 300 },
+  { name: "Terminal", target: "/Apps/System/Terminal.app", icon: "px-terminal", ordinal: 400 },
 ];
 
 // Shortcuts dropped into /Home/Library/Startup — opened on every boot

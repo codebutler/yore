@@ -76,13 +76,7 @@ export const PARACHUTE = bitmap(16, 14, [
   ".......####.....",
 ]);
 
-export function drawSprite(
-  ctx: unknown,
-  sprite: Sprite,
-  x: number,
-  y: number,
-  color: string,
-) {
+export function drawSprite(ctx: unknown, sprite: Sprite, x: number, y: number, color: string) {
   const c = ctx as OffscreenCanvasRenderingContext2D;
   c.fillStyle = color;
   const { w, h, pixels } = sprite;

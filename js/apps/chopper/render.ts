@@ -127,12 +127,7 @@ function isMyColor(unitSide: string, viewSide: string) {
   return unitSide === "player";
 }
 
-function drawBullets(
-  ctx: unknown,
-  bullets: Bullet[],
-  theme: ChopperTheme,
-  viewSide: string,
-) {
+function drawBullets(ctx: unknown, bullets: Bullet[], theme: ChopperTheme, viewSide: string) {
   const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const b of bullets) {
     c.fillStyle = isMyColor(b.side, viewSide) ? theme.fgFull : theme.accentFull;
@@ -148,12 +143,7 @@ function drawBombs(ctx: unknown, bombs: Bomb[], theme: ChopperTheme) {
   }
 }
 
-function drawMissiles(
-  ctx: unknown,
-  missiles: Missile[],
-  theme: ChopperTheme,
-  viewSide: string,
-) {
+function drawMissiles(ctx: unknown, missiles: Missile[], theme: ChopperTheme, viewSide: string) {
   const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const m of missiles) {
     c.save();
@@ -169,11 +159,7 @@ function drawMissiles(
   }
 }
 
-function drawExplosions(
-  ctx: unknown,
-  explosions: Explosion[],
-  theme: ChopperTheme,
-) {
+function drawExplosions(ctx: unknown, explosions: Explosion[], theme: ChopperTheme) {
   const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const e of explosions) {
     const t = e.t / 280;
@@ -259,12 +245,7 @@ function drawGround(ctx: unknown, theme: ChopperTheme) {
   c.stroke();
 }
 
-function drawBunkers(
-  ctx: unknown,
-  bunkers: Bunker[],
-  theme: ChopperTheme,
-  viewSide: string,
-) {
+function drawBunkers(ctx: unknown, bunkers: Bunker[], theme: ChopperTheme, viewSide: string) {
   const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const b of bunkers) {
     const w = b.super ? 80 : 40;
@@ -287,12 +268,7 @@ function drawBunkers(
   }
 }
 
-function drawBases(
-  ctx: unknown,
-  bases: Base[],
-  theme: ChopperTheme,
-  viewSide: string,
-) {
+function drawBases(ctx: unknown, bases: Base[], theme: ChopperTheme, viewSide: string) {
   const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const base of bases) {
     const x = base.x - BASE_WIDTH / 2;
@@ -338,12 +314,7 @@ function drawTurrets(ctx: unknown, turrets: Turret[], theme: ChopperTheme) {
   }
 }
 
-function drawUnits(
-  ctx: unknown,
-  units: Unit[],
-  theme: ChopperTheme,
-  viewSide: string,
-) {
+function drawUnits(ctx: unknown, units: Unit[], theme: ChopperTheme, viewSide: string) {
   const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const u of units) {
     const def = UNITS[u.kind as keyof typeof UNITS];
@@ -446,20 +417,18 @@ export function renderRadar(
 // always have full visibility. The gradient covers only the upper 70%
 // of the canvas; the lower ground band is drawn by drawGround() later
 // under the world transform.
-function drawSky(
-  ctx: unknown,
-  theme: ChopperTheme,
-  tMs: number,
-  difficulty: string,
-) {
+function drawSky(ctx: unknown, theme: ChopperTheme, tMs: number, difficulty: string) {
   const c = ctx as OffscreenCanvasRenderingContext2D;
-  const canvas = (c as any).canvas;
+  const canvas = (c as unknown as Record<string, unknown>).canvas as unknown as Record<
+    string,
+    unknown
+  >;
   const night = difficulty === "tutorial" ? 0 : dayNightFactor(tMs);
-  const g = c.createLinearGradient(0, 0, 0, canvas.height * 0.7);
+  const g = c.createLinearGradient(0, 0, 0, (canvas.height as unknown as number) * 0.7);
   g.addColorStop(0, `rgb(${theme.accent} / ${0.08 * (1 - night) + 0.02})`);
   g.addColorStop(1, `rgb(${theme.fg} / ${0.04 + 0.1 * night})`);
   c.fillStyle = g;
-  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.fillRect(0, 0, canvas.width as unknown as number, canvas.height as unknown as number);
 }
 
 // Distant ridges drawn in SCREEN space. `offset` is camera.x * 0.4 so
@@ -468,19 +437,22 @@ function drawSky(
 // silhouette regardless of where the camera is.
 function drawRidges(ctx: unknown, offset: number, theme: ChopperTheme) {
   const c = ctx as OffscreenCanvasRenderingContext2D;
-  const canvas = (c as any).canvas;
-  const yScale = canvas.height / 360;
+  const canvas = (c as unknown as Record<string, unknown>).canvas as unknown as Record<
+    string,
+    unknown
+  >;
+  const yScale = (canvas.height as unknown as number) / 360;
   c.fillStyle = `rgb(${theme.fg} / 0.12)`;
   c.beginPath();
   c.moveTo(0, GROUND_LINE * yScale);
   const step = 30;
-  for (let x = 0; x <= canvas.width + step; x += step) {
+  for (let x = 0; x <= (canvas.width as unknown as number) + step; x += step) {
     const worldX = x + offset;
     const y = (GROUND_LINE - 40 + Math.sin(worldX * 0.012) * 18) * yScale;
     c.lineTo(x, y);
   }
-  c.lineTo(canvas.width, canvas.height);
-  c.lineTo(0, canvas.height);
+  c.lineTo(canvas.width as unknown as number, canvas.height as unknown as number);
+  c.lineTo(0, canvas.height as unknown as number);
   c.closePath();
   c.fill();
 }
@@ -489,16 +461,14 @@ function drawRidges(ctx: unknown, offset: number, theme: ChopperTheme) {
 // canvas at 60% of foreground parallax plus an absolute drift driven
 // by tMs. The modulo wraps the world so the clouds never bunch up at
 // the far edges of the level.
-function drawClouds(
-  ctx: unknown,
-  offset: number,
-  theme: ChopperTheme,
-  tMs: number,
-) {
+function drawClouds(ctx: unknown, offset: number, theme: ChopperTheme, tMs: number) {
   const c = ctx as OffscreenCanvasRenderingContext2D;
-  const canvas = (c as any).canvas;
+  const canvas = (c as unknown as Record<string, unknown>).canvas as unknown as Record<
+    string,
+    unknown
+  >;
   c.fillStyle = `rgb(${theme.fg} / 0.10)`;
-  const span = canvas.width + 200;
+  const span = (canvas.width as unknown as number) + 200;
   for (let i = 0; i < 6; i++) {
     // Distribute clouds across one viewport-span plus a 100-px gutter,
     // then shift -100 so a fraction always peeks in from either edge.

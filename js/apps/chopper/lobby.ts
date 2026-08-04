@@ -17,7 +17,7 @@ export interface LobbyCallbacks {
   setStatusText(text: string): void;
   setPeersList(peers: Array<{ screenName: string | null; inMatch: boolean }>): void;
   setMatchesList(
-    matches: Array<{ matchId: string; label: string | null; onJoin: () => void }>
+    matches: Array<{ matchId: string; label: string | null; onJoin: () => void }>,
   ): void;
   setHostButtonHandler(fn: () => void): void;
   setLeaveButtonHandler(fn: () => void): void;

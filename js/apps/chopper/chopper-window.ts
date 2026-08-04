@@ -31,7 +31,7 @@ import { hideWindowGroup } from "../../window-actions.ts";
 import { isTextInput } from "../../keyboard.ts";
 import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
-import { renderFrame, renderRadar } from "./render.ts";
+import { renderFrame, renderRadar, type ChopperTheme } from "./render.ts";
 import { attachInput, type ChopperInput } from "./input.ts";
 import type { KeySample } from "../../../sdk/platform/dom.ts";
 import { createAlerts } from "./alerts.ts";
@@ -90,14 +90,6 @@ interface ChopperAI {
 interface ChopperAlerts {
   push(a: string): void;
   tick(now: number): void;
-}
-interface ChopperTheme {
-  fill: string;
-  shadow: string;
-  outline: string;
-  accent: string;
-  marker: string;
-  text: string;
 }
 const newGame = (opts: { difficulty: string }) => createGame(opts) as unknown as ChopperGame;
 const newAI = (game: ChopperGame, diff: string) =>

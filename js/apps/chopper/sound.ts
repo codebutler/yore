@@ -1,8 +1,8 @@
 // Web Audio synthesis for Chopper. Routes audio through the system
-// audio context (js/audio.js seams) to avoid direct DOM access.
+// audio context (js/audio.ts seams) to avoid direct DOM access.
 // Mute state is managed by the driver (chopper-window.ts).
 
-import { getAudioCtx, getMasterGain } from "../../audio.js";
+import { getAudioCtx, getMasterGain } from "../../audio.ts";
 
 let rotor: { src: unknown; gain: unknown; lp: unknown } | null = null;
 let muted = false;
@@ -13,8 +13,8 @@ export function setMuted(v: boolean) {
   if (master) {
     const ac = getAudioCtx();
     const t = (ac?.currentTime || 0) + 0.05;
-    const mgain = master as any;
-    mgain.gain.linearRampToValueAtTime(muted ? 0 : 0.5, t);
+    const mgain = master as unknown as Record<string, unknown>;
+    (mgain.gain as unknown as Record<string, Function>).linearRampToValueAtTime(muted ? 0 : 0.5, t);
   }
 }
 
@@ -42,7 +42,7 @@ export function startRotor() {
   src.loop = true;
 
   const lp = ac.createBiquadFilter();
-  (lp as any).type = "lowpass";
+  (lp as unknown as Record<string, unknown>).type = "lowpass";
   lp.frequency.value = 600;
 
   const gain = ac.createGain();
@@ -59,7 +59,7 @@ export function startRotor() {
 export function stopRotor() {
   if (!rotor) return;
   try {
-    const src = rotor.src as any;
+    const src = rotor.src as unknown as Record<string, Function>;
     src.stop();
   } catch {}
   rotor = null;
@@ -68,10 +68,10 @@ export function stopRotor() {
 export function setRotorIntensity(v: number) {
   if (!rotor) return;
   const c = Math.min(1, Math.max(0, v));
-  const gain = rotor.gain as any;
-  gain.gain.value = 0.1 + 0.15 * c;
-  const lp = rotor.lp as any;
-  lp.frequency.value = 400 + 800 * c;
+  const gain = rotor.gain as unknown as Record<string, unknown>;
+  (gain.gain as unknown as Record<string, unknown>).value = 0.1 + 0.15 * c;
+  const lp = rotor.lp as unknown as Record<string, unknown>;
+  (lp.frequency as unknown as Record<string, unknown>).value = 400 + 800 * c;
 }
 
 // ── One-shot helpers ────────────────────────────────────────────────
@@ -83,7 +83,7 @@ function blip(freq: number, ms: number, type: string = "sine", gain = 0.3) {
 
   const o = ac.createOscillator();
   const g = ac.createGain();
-  (o as any).type = type;
+  (o as unknown as Record<string, unknown>).type = type;
   o.frequency.value = freq;
   g.gain.value = gain;
   o.connect(g);
@@ -106,7 +106,7 @@ function noiseBurst(ms: number, freq: number, bw: number, gain = 0.4) {
   src.buffer = buf;
 
   const bp = ac.createBiquadFilter();
-  (bp as any).type = "bandpass";
+  (bp as unknown as Record<string, unknown>).type = "bandpass";
   bp.frequency.value = freq;
   bp.Q.value = freq / Math.max(1, bw);
 
@@ -134,7 +134,7 @@ export function bomb() {
 
   const o = ac.createOscillator();
   const g = ac.createGain();
-  (o as any).type = "sine";
+  (o as unknown as Record<string, unknown>).type = "sine";
   o.frequency.value = 1000;
   g.gain.value = 0.18;
   o.frequency.linearRampToValueAtTime(200, ac.currentTime + 0.6);

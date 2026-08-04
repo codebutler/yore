@@ -540,9 +540,11 @@ export class El {
     this.raw.appendChild(document.createTextNode(s));
   }
   /** Insert `child` immediately before the existing child `ref` (a reactive
-   *  list that keeps a trailing widget pinned last). */
-  insertBefore(child: El, ref: El): void {
-    this.raw.insertBefore(child.raw, ref.raw);
+   *  list that keeps a trailing widget pinned last), or append at the end
+   *  when `ref` is null — mirrors `Node.insertBefore`'s own
+   *  null-ref-means-append contract. */
+  insertBefore(child: El, ref: El | null): void {
+    this.raw.insertBefore(child.raw, ref ? ref.raw : null);
   }
   /** Insert `child` immediately after the existing child `ref` — the
    *  reorder counterpart to `insertBefore` (a dragged row moving forward
@@ -576,6 +578,41 @@ export class El {
       if (n instanceof HTMLElement) out.push(new El(n));
     }
     return out;
+  }
+  /** The nearest ancestor (starting at this element) matching `selector`,
+   *  wrapped as an `El` (null if none) — a DOM-free `Element.closest`, for a
+   *  driver that resolved a descendant via `queryAll` and needs its owning
+   *  container (a reader pane resolving a plate `<img>` to its `<figure>`). */
+  closest(selector: string): El | null {
+    const hit = this.raw.closest(selector);
+    return hit instanceof HTMLElement ? new El(hit) : null;
+  }
+  /** This element's parent, wrapped as an `El` (null at the root). */
+  parent(): El | null {
+    const p = this.raw.parentElement;
+    return p instanceof HTMLElement ? new El(p) : null;
+  }
+  /** Identity comparison against another `El` — the DOM-free replacement for
+   *  `elA === elB` (two `El` wrappers of the same underlying node don't
+   *  compare equal by reference, only their `.raw` does). */
+  sameAs(other: El | null): boolean {
+    return !!other && this.raw === other.raw;
+  }
+  /** Replace this element's content with raw HTML (unlike `text`, which sets
+   *  `textContent`) — for a driver rendering already-trusted markup (a
+   *  caption banner, a definition popover) it builds itself, never
+   *  attacker-controlled input. */
+  html(markup: string): void {
+    this.raw.innerHTML = markup;
+  }
+  /** This element's OWN already-attached shadow root, wrapped as an
+   *  `ElRoot` (null if none) — the read-only counterpart to `attachShadow`
+   *  (which CREATES one) for a driver that was handed an already-shadow-
+   *  hosting widget's element via `.hostEl()` (e.g. the toolkit `WebView`
+   *  widget, which attaches its content shadow root in its own
+   *  constructor). */
+  shadowContent(): ElRoot | null {
+    return this.raw.shadowRoot ? new ElRoot(this.raw.shadowRoot) : null;
   }
 
   // ── events (caller owns the returned disposer) ──
@@ -1119,6 +1156,80 @@ export class El {
   }
 }
 
+/** A DOM-free handle onto a shadow-root CONTENT SCOPE — the same query/
+ *  mutate/delegate vocabulary `El` exposes for a single element, but for a
+ *  root that OWNS a subtree rather than being an element itself. Reached via
+ *  `El.shadowContent()` (an already-attached shadow root, e.g. a `WebView`
+ *  widget's nested content root handed out through `.hostEl()`) — never
+ *  constructed directly by a driver. Content-rendering (`WebView.loadHtml`)
+ *  stays on the toolkit widget; this is for the imperative DOM-side work a
+ *  widget's declarative API can't express (Omnia's reader-host: figure/
+ *  nation-media hydration, the dblclick definition popover). */
+export class ElRoot {
+  private readonly raw: ShadowRoot;
+  constructor(raw: ShadowRoot) {
+    this.raw = raw;
+  }
+
+  /** First descendant matching `selector`, wrapped as an `El` (null if none). */
+  query(selector: string): El | null {
+    const hit = this.raw.querySelector(selector);
+    return hit instanceof HTMLElement ? new El(hit) : null;
+  }
+  /** All descendants matching `selector`, each wrapped as an `El`. */
+  queryAll(selector: string): El[] {
+    const out: El[] = [];
+    for (const n of this.raw.querySelectorAll(selector)) {
+      if (n instanceof HTMLElement) out.push(new El(n));
+    }
+    return out;
+  }
+  /** Append `child` as this root's last child. */
+  append(child: El): void {
+    this.raw.appendChild(child.raw);
+  }
+  /** Insert `child` immediately before `ref` (append at the end when `ref`
+   *  is null) — mirrors `Node.insertBefore`'s own null-ref-means-append
+   *  contract. */
+  insertBefore(child: El, ref: El | null): void {
+    this.raw.insertBefore(child.raw, ref ? ref.raw : null);
+  }
+
+  /** Delegated listener scoped to this root: fires `handler` with a DOM-free
+   *  view of the target (resolved off the composed path, so content the root
+   *  itself rendered still resolves) and the event. Caller owns the disposer.
+   *  Same contract as `El.onDelegated`. */
+  onDelegated(
+    event: string,
+    handler: (target: DelegatedTarget, e: DelegatedEvent) => void,
+  ): Dispose {
+    const listener = (e: Event) => {
+      const target = resolveDelegatedTarget(e.composedPath());
+      const me = e as MouseEvent;
+      handler(target, {
+        x: me.clientX,
+        y: me.clientY,
+        shift: me.shiftKey,
+        alt: me.altKey,
+        preventDefault: () => e.preventDefault(),
+        stopPropagation: () => e.stopPropagation(),
+      });
+    };
+    this.raw.addEventListener(event, listener);
+    return () => this.raw.removeEventListener(event, listener);
+  }
+
+  /** The current selection's plain text, scoped to this root where the
+   *  browser exposes `ShadowRoot.getSelection()` (Chromium), falling back to
+   *  the document-wide selection otherwise (a reader pane's dblclick lookup,
+   *  when the caret-range word expansion comes up empty). */
+  selectionText(): string {
+    const withSel = this.raw as ShadowRoot & { getSelection?: () => Selection | null };
+    const sel = withSel.getSelection ? withSel.getSelection() : window.getSelection();
+    return (sel?.toString() || "").trim();
+  }
+}
+
 export function createEl(tag: string): El {
   return new El(tag);
 }
@@ -1204,6 +1315,24 @@ export function fontsReady(): Promise<void> {
  *  Winamp-style playlist reorder). */
 export function setBodyCursor(cursor: string): void {
   document.body.style.cursor = cursor;
+}
+
+/** The word under the point `(x, y)` (CSS px, client-relative), expanded from
+ *  the text caret at that point via `document.caretRangeFromPoint` — more
+ *  reliable than reading the live selection (works headless too), and pierces
+ *  shadow roots since it's a document-level API. Returns "" when the point
+ *  doesn't land in a text node or resolves no word-shaped run. A reader
+ *  pane's dblclick-to-define lookup (Omnia) is the reference caller. */
+export function wordAtPoint(x: number, y: number): string {
+  const range = document.caretRangeFromPoint?.(x, y);
+  if (!range || range.startContainer.nodeType !== Node.TEXT_NODE) return "";
+  const text = range.startContainer.textContent ?? "";
+  const isWordChar = (c: string) => !!c && /[A-Za-z'-]/.test(c);
+  let start = range.startOffset;
+  let end = start;
+  while (start > 0 && isWordChar(text[start - 1]!)) start--;
+  while (end < text.length && isWordChar(text[end]!)) end++;
+  return text.slice(start, end).replace(/^['-]+|['-]+$/g, "");
 }
 
 // ── module-level window events (#627 Phase 3 §1) ────────────────────────
@@ -1520,6 +1649,15 @@ export function addHostClass(hostEl: unknown, cls: string): void {
  *  here so the call site never touches `wrapUnknown` itself. */
 export function bindHostEl(hostEl: unknown): El {
   return wrapUnknown(hostEl);
+}
+
+/** An opaque `.hostEl()` handout's OWN already-attached shadow content root
+ *  (null if none) — the module-level counterpart to `El.shadowContent` for a
+ *  driver that never unwraps its host itself (Omnia's reader-host, handed the
+ *  `WebView` widget's element, whose content shadow root the widget attaches
+ *  in its own constructor). */
+export function hostShadowContent(hostEl: unknown): ElRoot | null {
+  return wrapUnknown(hostEl).shadowContent();
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

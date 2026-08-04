@@ -303,9 +303,15 @@ export async function mountToolkitInstanceWindow<T>(
 // singleton window never double-subscribes — and `fn` runs at most once, right
 // before that window's teardown proceeds (TOPIC_BEFORE_CLOSE only fires when the
 // close wasn't cancelled, so a dismissed close-confirmation never triggers `fn`).
-const closeWired = new WeakSet<Element>();
+//
+// Signature takes/hands back an OPAQUE `unknown` handle (not `Element`) — the
+// no-DOM-typed callers this seam exists for (scribe, terminal) pass their own
+// structural window-handle type straight through with no cast; the DOM cast
+// lives here, once, at this platform boundary.
+const closeWired = new WeakSet<object>();
 
-export function onWindowClose(win: Element, fn: (win: Element) => void): void {
+export function onWindowClose(win: unknown, fn: (win: unknown) => void): void {
+  if (typeof win !== "object" || win === null) return;
   if (closeWired.has(win)) return;
   closeWired.add(win);
   const off = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {

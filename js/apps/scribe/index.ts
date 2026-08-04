@@ -14,13 +14,14 @@
 // `mountToolkitWindow` seam (the same `windowChrome()` escape hatch
 // toolkitApp itself is built on — and, per its own doc comment, the exact
 // seam built for Scribe's per-window editor+REPL panes) instead. Per-window
-// close cleanup goes through gui-app.ts's `onWindowClose`. The window handle
-// (`win`) this file holds per entry is `mountToolkitWindow`'s real (bare)
-// `Element` return, narrowed to the local `ScribeWin` shape (the members this
-// file actually drives — `_instance`/`setTitle`, same posture as
-// paint-window.ts's `PaintWin`) rather than left `any`; it's still never
-// used as a general DOM type beyond that, which is what keeps this file
-// compiling under the no-DOM gate despite orchestrating real yore-windows.
+// close cleanup goes through gui-app.ts's `onWindowClose`. DOM-free (#627
+// Phase 3): the window handle (`win`) this file holds per entry is never a
+// DOM type — it's narrowed to the local `ScribeWin` structural interface
+// (only the members this file actually drives — `_instance`/`setTitle`) via
+// a single opaque-handle cast, same posture as `text/index.ts`'s `WinHandle`.
+// `isWinVisible`/close-cleanup route through the window-manager's DOM-free
+// `isWindowMinimized`/`isWindowClosed` seams instead of reading
+// `classList`/`dataset` directly.
 
 import {
   stat as vfsStat,
@@ -33,7 +34,13 @@ import {
 import { followById } from "../../follow-by-id.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { markDocumentEdited, restoreDrafts, createDraft } from "../../document-window.ts";
+import {
+  markDocumentEdited,
+  restoreDrafts,
+  createDraft,
+  type DocumentCfg,
+} from "../../document-window.ts";
+import { isWindowMinimized, isWindowClosed } from "../../window-manager/window-el.ts";
 import { createVM } from "../../wren/index.ts";
 import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
@@ -45,11 +52,16 @@ const SAVE_DEBOUNCE_MS = 400;
 type WrenVM = Awaited<ReturnType<typeof createVM>>;
 type History = ReturnType<typeof createHistory>;
 
-// The window handle as Scribe uses it — a driver-only interface that
-// extends HTMLElement with the app-specific properties this file manages.
-interface ScribeWin extends HTMLElement {
+// The window handle as Scribe uses it — a DOM-free structural interface
+// (never HTMLElement) naming only the members this file actually reads/
+// writes off the opaque handle `mountToolkitWindow` hands back.
+interface ScribeWin {
   setTitle(label: string): void;
   _instance?: ScribeEntry;
+  // Structural match for DocWin's required `dataset` field (js/document-
+  // window.ts) — `markDocumentEdited(entry.win)` passes a ScribeWin straight
+  // through, same posture as text/index.ts's `WinHandle`.
+  dataset: Record<string, string | undefined>;
 }
 
 interface ScribeEntry {
@@ -69,8 +81,7 @@ interface ScribeEntry {
 }
 
 function isWinVisible(win: unknown): boolean {
-  const el = win as HTMLElement;
-  return !el.classList.contains("minimized") && !el.dataset.closed;
+  return !isWindowMinimized(win) && !isWindowClosed(win);
 }
 
 async function ensureParentFolders(path: string): Promise<void> {
@@ -93,7 +104,7 @@ export function create() {
     return getAllInstanceWindows("scribe") as ScribeWin[];
   }
 
-  const scribeDocumentCfg = {
+  const scribeDocumentCfg: DocumentCfg = {
     type: "wren",
     appLabel: "Scribe",
     fileIcon: "px-script",
@@ -103,12 +114,16 @@ export function create() {
     // "Save as Droplet" — move the script into /Home/Library/Scripts/
     // Droplets/ and register it as a launchable pseudo-app (issue #60). The
     // move is inode-preserving, so this window follows via followById.
-    extraMenuItems: (win: ScribeWin) => [
+    // `win` is the shared document-window's opaque `DocWin`; narrow it to
+    // the local `ScribeWin` shape (same single-cast posture as `paint`/
+    // `sheet`'s `extraMenuItems`) since only Scribe's own handle carries
+    // `_instance`.
+    extraMenuItems: (win: unknown) => [
       { separator: true },
       {
         label: "Save as Droplet",
         action: async () => {
-          const entry = win._instance;
+          const entry = (win as ScribeWin)._instance;
           if (!entry) return;
           flushSave(entry);
           try {
@@ -154,16 +169,10 @@ export function create() {
     let target = path;
     if (!target) {
       if (getAllInstanceWindows("scribe").length === 0) {
-        // document-window.ts's inferred param types don't (yet) express the
-        // extraMenuItems item shape scribeDocumentCfg actually uses at
-        // runtime (a real ScribeWin, not the generic DocWin) — cast rather
-        // than widen a shared, out-of-scope file (same as sheet/index.ts).
-        const opened = await restoreDrafts(
-          scribeDocumentCfg as unknown as Parameters<typeof restoreDrafts>[0],
-        );
+        const opened = await restoreDrafts(scribeDocumentCfg);
         if (opened > 0) return;
       }
-      target = await createDraft(scribeDocumentCfg as unknown as Parameters<typeof createDraft>[0]);
+      target = await createDraft(scribeDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
@@ -204,7 +213,10 @@ export function create() {
     // a cache hit (same instanceKey already mounted) skips it, so `view` is
     // `undefined` and there's nothing new to wire (matches the pre-toolkit
     // behavior of the raw `mountWindow` instanceKey cache this seam wraps).
-    const mountedWin = win as ScribeWin;
+    // `ScribeWin`'s required `setTitle`/`dataset` members mean a single-level
+    // cast doesn't "sufficiently overlap" the opaque `win` handle's type —
+    // same bridge `text/index.ts`'s `WinHandle` cast uses.
+    const mountedWin = win as unknown as ScribeWin;
     if (!view) return;
     const created: ScribeEntry = {
       win: mountedWin,

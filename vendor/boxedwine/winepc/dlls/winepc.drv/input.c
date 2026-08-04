@@ -224,12 +224,13 @@ static void handle_clipboard(const BYTE *p, UINT len)
     (void)len;
 }
 
-void winepc_drain_host_events(void)
+BOOL winepc_drain_host_events(void)
 {
     BYTE buf[4096];
+    BOOL any = FALSE;
     INT n;
 
-    if (!winepc_pcwm_ensure()) return;
+    if (!winepc_pcwm_ensure()) return FALSE;
 
     for (;;)
     {
@@ -239,6 +240,7 @@ void winepc_drain_host_events(void)
 
         n = winepc_pcwm_read(buf, sizeof(buf), TRUE);
         if (n <= 0) break;
+        any = TRUE;
         if (n < (INT)PCWM_HDR) continue;
         if (pcwm_get_i32(buf) != (INT32)PCWM_MAGIC) continue;
         if (pcwm_get_u16(buf + 4) != PCWM_VERSION) continue;
@@ -263,6 +265,8 @@ void winepc_drain_host_events(void)
             break;
         }
     }
+
+    return any;
 }
 
 BOOL WINEPC_ProcessEvents(DWORD mask)
@@ -270,4 +274,36 @@ BOOL WINEPC_ProcessEvents(DWORD mask)
     (void)mask;
     winepc_drain_host_events();
     return TRUE;
+}
+
+/*
+ * Dedicated host→guest event thread (started from DllMain — see the comment
+ * there for why pProcessEvents and the flush-time drain are not enough).
+ *
+ * Polls rather than blocks: a blocking read holds the /dev/pcwm SAB turn, and
+ * that turn is shared with the guest's own SURFACE_FLUSH writes, so a blocked
+ * reader stalls painting for the whole emulator. Idle polling is cheap (one
+ * SAB round that the host answers immediately); back off to IDLE_SLEEP_US when
+ * nothing is arriving and tighten to BUSY_SLEEP_US right after a frame so a
+ * drag or a key repeat streams smoothly.
+ */
+#define WINEPC_IDLE_SLEEP_US 20000
+#define WINEPC_BUSY_SLEEP_US 4000
+
+NTSTATUS winepc_read_events(void *arg)
+{
+    (void)arg;
+
+    if (!winepc_pcwm_ensure()) return STATUS_SUCCESS;
+
+    for (;;)
+    {
+        LARGE_INTEGER timeout;
+        BOOL busy = winepc_drain_host_events();
+
+        timeout.QuadPart = -10LL * (busy ? WINEPC_BUSY_SLEEP_US : WINEPC_IDLE_SLEEP_US);
+        NtDelayExecution(FALSE, &timeout);
+    }
+
+    return STATUS_SUCCESS;
 }

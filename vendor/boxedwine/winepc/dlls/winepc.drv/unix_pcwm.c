@@ -114,6 +114,7 @@ const unixlib_entry_t __wine_unix_call_funcs[] = {
     winepc_pcwm_close,
     winepc_unix_pcwm_write,
     winepc_unix_pcwm_read,
+    winepc_read_events,
 };
 
 C_ASSERT(ARRAYSIZE(__wine_unix_call_funcs) == unix_funcs_count);

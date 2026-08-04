@@ -13,6 +13,7 @@
 
 #include <stdlib.h>
 
+#include "wine/unixlib.h" /* ntdll_wcsicmp → wcsicmp inside the unix lib */
 #include "winepc.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(winepc);
@@ -57,6 +58,38 @@ static char *hwnd_title_utf8(HWND hwnd)
     return wchar_to_utf8(wbuf, n);
 }
 
+/*
+ * Wine's own shell chrome (explorer.exe's systray strip and the per-icon
+ * windows it hosts) is emulator furniture, not a guest program window: pc
+ * supplies the desktop's taskbar and tray. On a framed Wine desktop the strip
+ * is part of the desktop; rootless, it maps as a stray captioned 166x52 box in
+ * the corner — and it only appears once some program calls Shell_NotifyIcon,
+ * so it reads as "that app opened a blank window".
+ *
+ * Class-based, not app-based: these two classes are registered by Wine itself
+ * (programs/explorer/systray.c), same category as the desktop HWND skipped
+ * below. No guest program's windows are matched here. Forwarding guest tray
+ * icons into pc's own tray is the follow-up that makes this strip redundant
+ * rather than merely hidden.
+ */
+static BOOL is_wine_shell_chrome(HWND hwnd)
+{
+    static const WCHAR shell_traywnd[] = {'S','h','e','l','l','_','T','r','a','y','W','n','d',0};
+    static const WCHAR wine_tray_icon[] =
+        {'_','_','w','i','n','e','_','t','r','a','y','_','i','c','o','n',0};
+    WCHAR buf[64];
+    UNICODE_STRING name;
+
+    name.Buffer = buf;
+    name.Length = 0;
+    name.MaximumLength = sizeof(buf);
+    /* Returns the length in chars and null-terminates Buffer itself; it never
+     * writes name.Length, so don't re-terminate from it (that truncates to ""
+     * and silently matches nothing). */
+    if (NtUserGetClassName(hwnd, FALSE, &name) <= 0) return FALSE;
+    return !wcsicmp(buf, shell_traywnd) || !wcsicmp(buf, wine_tray_icon);
+}
+
 BOOL WINEPC_CreateWindow(HWND hwnd)
 {
     HWND parent, desktop;
@@ -72,6 +105,8 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
     desktop = NtUserGetDesktopWindow();
     if (hwnd == desktop)
         return TRUE;
+    if (is_wine_shell_chrome(hwnd))
+        return TRUE;
 
     style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
     /* Message-only / child HWNDs aren't product windows — host filters too. */
@@ -82,6 +117,7 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
     /* HWND_MESSAGE hierarchy — not a desktop product window. */
     if (!parent || parent == HWND_MESSAGE)
         return TRUE;
+
     if (parent == desktop)
         parent = 0;
     exstyle = NtUserGetWindowLongW(hwnd, GWL_EXSTYLE);
@@ -89,7 +125,12 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
         SetRect(&rc, 0, 0, 320, 240);
     w = rc.right - rc.left;
     h = rc.bottom - rc.top;
-    if (w <= 1 && h <= 1)
+    /* Publish zero-size windows too: Wine creates menu popups (class #32768)
+     * at 0x0 and sizes them only when the menu is tracked, so skipping them
+     * here meant the host never heard about a menu at all. The host defers the
+     * real window until the first SURFACE_FLUSH, and WindowPosChanged carries
+     * the geometry, so an hwnd that never paints costs nothing. */
+    if (w == 1 && h == 1)
         return TRUE;
     /* Tool / no-activate shells (IME, tip, OLE) — host also defers until FLUSH,
      * but skipping CREATE here avoids pointless SAB traffic for never-painted
@@ -100,8 +141,14 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
     if ((exstyle & WS_EX_NOACTIVATE) && !(style & WS_VISIBLE) && w < 64 && h < 64)
         return TRUE;
     title = hwnd_title_utf8(hwnd);
-    winepc_send_create(hwnd, parent, style, exstyle, rc.left, rc.top, w > 0 ? w : 320,
-                       h > 0 ? h : 240, title ? title : "");
+    /* Report the real size, zero included — the host keeps unsized hwnds out of
+     * the primary-window slot and picks up the geometry from WindowPosChanged. */
+    /* Ownership is NOT reported here: a dialog's parent is the desktop, and
+     * asking for the owner mid-creation is a query into a half-built window.
+     * WindowPosChanged hands us win32u's own owner_hint instead, always before
+     * the window can paint. */
+    winepc_send_create(hwnd, parent, style, exstyle, rc.left, rc.top, w, h,
+                       title ? title : "");
     free(title);
     return TRUE;
 }
@@ -126,10 +173,24 @@ void WINEPC_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT
     const RECT *window_rect = &new_rects->window;
     INT w = window_rect->right - window_rect->left;
     INT h = window_rect->bottom - window_rect->top;
+    HWND owner;
     (void)insert_after;
     (void)owner_hint;
     (void)surface;
-    winepc_send_pos(hwnd, window_rect->left, window_rect->top, w, h, (INT)swp_flags);
+    /* Ownership for pc's window manager, which keeps an owned window stacked
+     * above its owner so a modal dialog can't hide behind what it disables.
+     *
+     * Deliberately NOT owner_hint, even though it's right here: win32u falls
+     * that back to "any window right below our top left corner" when a window
+     * has no owner (a positioning hint for wayland subsurfaces). Taking it at
+     * face value would make two independent top-levels that merely overlap
+     * look like an owner/owned pair and pin one above the other forever.
+     * GW_OWNER is the same call win32u makes two lines earlier, before its
+     * fallback — outside the creation path, so it's safe to ask here. */
+    owner = NtUserGetWindowRelative(hwnd, GW_OWNER);
+    if (owner == hwnd)
+        owner = 0;
+    winepc_send_pos(hwnd, window_rect->left, window_rect->top, w, h, (INT)swp_flags, owner);
     if (swp_flags & WINE_SWP_FULLSCREEN)
         winepc_send_fullscreen(hwnd, TRUE);
 }

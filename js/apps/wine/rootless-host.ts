@@ -27,7 +27,8 @@ import {
   type PcwmInputKind,
   PCWM_FMT,
 } from "./winepc-abi.ts";
-import { acceptGuestCreate } from "./rootless-create-filter.ts";
+import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
+import { clearWindowOwner, setWindowOwner } from "../../window-manager/index.ts";
 
 export type WineRootlessMode = "native" | "managed";
 
@@ -79,7 +80,8 @@ const CURSOR_ALIASES: Record<string, string> = {
 
 interface HostView {
   hwnd: number;
-  parent: number;
+  /** Guest owner HWND (0 = none) — a dialog's owner, not its parent. */
+  owner: number;
   primary: boolean;
   canvas: HTMLCanvasElement | null;
   ctx: CanvasRenderingContext2D | null;
@@ -95,8 +97,47 @@ interface HostView {
   unwire: (() => void) | null;
   /** Secondary still mounting — drop on settle if destroyed meantime. */
   dead: boolean;
-  /** Owned popup / menu (non-zero parent hwnd). */
+  /** Owned popup / dialog / menu at mount time (the guest reported an owner). */
   owned: boolean;
+  /**
+   * This window carries no pc titlebar — the guest paints its own frame. Fixed
+   * at mount, because chrome can't be grown onto a live window: everything that
+   * asks "does this have a frame?" (sizing, the host-driven caption band) must
+   * read THIS and not `owned`, which tracks a relation the guest can change
+   * later.
+   */
+  chromeless: boolean;
+  /** Transient popup (menu / tooltip): a window, but never a taskbar entry. */
+  transient: boolean;
+  /**
+   * Flushes that arrived while the window was still mounting. A secondary
+   * window is materialized BY its first SURFACE_FLUSH, and mounting is async
+   * (dynamic imports + mountToolkitWindow), so that flush — and any that
+   * follow before the canvas exists — would otherwise be dropped on the floor.
+   * A window that keeps repainting never noticed; a Win32 menu, which paints
+   * exactly once and then waits for the user, came up blank white forever.
+   */
+  queuedFlush: Extract<DecodedPcwmMessage, { type: "SURFACE_FLUSH" }>[];
+}
+
+/** Cap the pre-mount flush queue (~480KB a frame) — a menu needs one. */
+const MAX_QUEUED_FLUSH = 16;
+
+/**
+ * Input pipeline tracing — `localStorage["yore.wine.bwInputDebug"] = "1"`.
+ * Prints every host→guest INPUT frame with the hwnd it targets, so a dead
+ * click can be told apart from a click that was never encoded (the driver
+ * pairs this with the /dev/pcwm READ counters — see wm-servicer's stats()).
+ */
+function inputDebug(): boolean {
+  try {
+    return (
+      (globalThis as { localStorage?: Storage }).localStorage?.getItem("yore.wine.bwInputDebug") ===
+      "1"
+    );
+  } catch {
+    return false;
+  }
 }
 
 function keepForBrowser(e: KeyboardEvent): boolean {
@@ -131,6 +172,11 @@ function winSetTitle(winEl: HTMLElement | null, title: string): void {
   w?.setTitle?.(title);
 }
 
+/** Taskbar button text (js/taskbar/task-buttons.ts reads `label`). */
+function setWindowLabel(winEl: HTMLElement | null, title: string): void {
+  if (winEl && title) winEl.setAttribute("label", title);
+}
+
 const DEFAULT_W = 320;
 const DEFAULT_H = 240;
 
@@ -156,6 +202,13 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     dbl?: boolean;
   }): void {
     if (disposed) return;
+    if (inputDebug() && partial.kind !== "move") {
+      console.log(
+        `[wine-input] send ${partial.kind} hwnd=${partial.hwnd.toString(16)} ` +
+          `x=${partial.x ?? "-"} y=${partial.y ?? "-"} abs=${partial.abs ? 1 : 0} ` +
+          `btn=${partial.button ?? "-"} vk=${partial.vk ?? "-"}`,
+      );
+    }
     opts.onHostToGuest(encodeInput(partial));
   }
 
@@ -191,6 +244,10 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       ? view.ctx.getImageData(0, 0, view.lastW, view.lastH)
       : new ImageData(view.lastW, view.lastH);
     view.unwire = wireViewInput(view);
+    // Replay whatever painted while we were mounting (see queuedFlush).
+    const queued = view.queuedFlush;
+    view.queuedFlush = [];
+    for (const msg of queued) blitFlush(view, msg);
   }
 
   function ensureBuffer(view: HostView, w: number, h: number): void {
@@ -237,7 +294,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     // Native/CSD: the guest bitmap IS the frame — size the chromeless pc
     // window to the HWND exactly. Measuring titlebar/border deltas here left
     // grey gutters (boot size 820×660 vs SkiFree 800×800).
-    if (native || view.owned) {
+    if (view.chromeless) {
       winEl.style.width = view.lastW + "px";
       winEl.style.height = view.lastH + "px";
       hostBox.style.width = view.lastW + "px";
@@ -308,6 +365,8 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         view.lastY = ny;
         view.winEl.style.left = nx + "px";
         view.winEl.style.top = ny + "px";
+        if (inputDebug())
+          console.log(`[wine-input] chrome move hwnd=${hwnd.toString(16)} ${nx},${ny}`);
         opts.onHostToGuest(encodeChrome({ hwnd, action: "move", x: nx, y: ny }));
         return;
       }
@@ -334,6 +393,10 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       const local = coords(e.clientX, e.clientY);
       // Native CSD: host owns caption drag so the window moves even when the
       // guest move-loop can't wake on /dev/pcwm mid-gesture.
+      // `owned` (mount-time), NOT `chromeless`: in native mode every window is
+      // chromeless, so testing that here would disable the caption band on the
+      // very windows it exists for. What's excluded is owned popups/menus,
+      // which have no caption to grab.
       if (native && e.button === 0 && !view.owned) {
         const canvasY = native
           ? (() => {
@@ -455,12 +518,16 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       ]);
       if (disposed || view.dead || !views.has(hwnd)) return;
 
-      // Owned popups/menus: chromeless always (parent HWND owns the chrome).
-      const chromeless = native || view.owned;
+      // Owned popups/menus: chromeless always (the owner HWND owns the chrome).
+      const chromeless = view.chromeless;
+      // No `group`: a group makes every guest window a subordinate of one
+      // cluster lead, and the taskbar only builds a button for a lead (see
+      // js/taskbar/task-buttons.ts isLead) — so a whole app's worth of guest
+      // windows collapsed into a single button. Guest top-levels aren't docked
+      // panels; each one is its own window, with its own task button.
       const { win: el } = await mountToolkitWindow(
         {
           app: appId,
-          group: appId,
           title: `${appId} · ${hwnd.toString(16)}`,
           label: view.title || appId,
           width: view.lastW + (chromeless ? 0 : 8),
@@ -468,12 +535,23 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
           noResize: true,
           noMaximize: true,
           minimized: true,
+          // Menus / tooltips are windows, not taskbar entries (see
+          // isTransientPopup — this is Win32's own rule).
+          ...(view.transient ? { noTaskButton: true } : {}),
           ...(chromeless ? { noTitlebar: true } : { onClose: () => sendChromeClose(hwnd) }),
         },
         (chrome) => {
           if (!chromeless) {
             chrome.setTitle(view.title || appId);
-            view.setTitle = (t) => chrome.setTitle(t);
+            view.setTitle = (t) => {
+              chrome.setTitle(t);
+              setWindowLabel(view.winEl, t);
+            };
+          } else {
+            // Chromeless/CSD: the guest paints its own caption, but the task
+            // button still reads the `label` attribute — keep it in sync so a
+            // retitle (WM_SETTEXT) shows up in the taskbar.
+            view.setTitle = (t) => setWindowLabel(view.winEl, t);
           }
           const frame = buildGuestFrame(chrome, chromeless);
           frame.withHost((hostEl) => {
@@ -494,18 +572,40 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       const winEl = el as HTMLElement;
       view.winEl = winEl;
       if (chromeless) winEl.classList.add("wl-csd");
-      // Owned popups stack above their parent when we know it.
-      if (view.owned) {
-        const parent = views.get(view.parent);
-        if (parent?.winEl) {
-          const z = Number.parseInt(getComputedStyle(parent.winEl).zIndex || "0", 10);
-          if (Number.isFinite(z)) winEl.style.zIndex = String(z + 1);
-        }
+      // Guest ownership (dialogs, menus, popups) becomes a real WM relation:
+      // the owned window stacks above its owner and stays there through every
+      // later activation. A one-shot zIndex bump here was not enough — the WM
+      // hands out a fresh z on each raise, so clicking the owner buried its own
+      // modal dialog and the app went silent while the dialog was invisible.
+      linkOwner(view);
+      // …and adopt any window that named THIS one as its owner while it was
+      // still mounting: both ends mount asynchronously, so a submenu can beat
+      // the menu that owns it (mIRC's "Recent Servers ▸" is exactly that).
+      for (const other of views.values()) {
+        if (other !== view && other.owner === hwnd) linkOwner(other);
       }
       fitView(view);
       positionNative(view);
       showWindowGroup(el);
     })();
+  }
+
+  /**
+   * Hand the guest's owner relation to the window manager, once both ends have
+   * a mounted `.yore-window`. Idempotent and safe to call repeatedly: mounting
+   * is async at both ends, so whichever settles second is the one that
+   * completes the link.
+   */
+  function linkOwner(view: HostView): void {
+    if (!view.winEl) return;
+    if (!view.owner) {
+      // Win32 dropped ownership (or never had it) — the WM must forget too,
+      // or a window keeps being pinned above one it no longer belongs to.
+      clearWindowOwner(view.winEl);
+      return;
+    }
+    const ownerWin = views.get(view.owner)?.winEl;
+    if (ownerWin) setWindowOwner(view.winEl, ownerWin);
   }
 
   function destroyView(view: HostView): void {
@@ -531,7 +631,11 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     msg: Extract<DecodedPcwmMessage, { type: "SURFACE_FLUSH" }>,
   ): void {
     if (msg.format !== PCWM_FMT.BGRA32) return;
-    if (!view.ctx || !view.image || !view.canvas) return;
+    if (!view.ctx || !view.image || !view.canvas) {
+      // Still mounting — hold the pixels for bindCanvas to replay.
+      if (!view.dead && view.queuedFlush.length < MAX_QUEUED_FLUSH) view.queuedFlush.push(msg);
+      return;
+    }
     let { x, y, w, h, pitch, pixels } = msg;
     if (w <= 0 || h <= 0) return;
     // Grow the backing store if the dirty rect extends past the current size.
@@ -576,13 +680,19 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
     const w = msg.w > 0 ? msg.w : DEFAULT_W;
     const h = msg.h > 0 ? msg.h : DEFAULT_H;
+    // `msg.parent` carries the guest OWNER hwnd (GA_ROOTOWNER), not the
+    // window parent — an owned dialog's parent is the desktop, which is why
+    // this used to be 0 for every dialog Wine ever opened.
     const owned = msg.parent !== 0 && (views.has(msg.parent) || pending.has(msg.parent));
     // Don't adopt the boot panel for shell chrome (app bars, placeholders) —
     // wait for a real client window (SkiFree 800×800, PuTTY config, etc.).
-    const canBePrimary = !primaryAssigned && !owned && w >= 200 && h >= 200;
+    // Measured against the size the guest REPORTED, not the DEFAULT_W/H
+    // fallback: a menu popup is created 0×0 and must never claim the primary
+    // slot just because the fallback happens to clear the threshold.
+    const canBePrimary = !primaryAssigned && !owned && msg.w >= 200 && msg.h >= 200;
     const view: HostView = {
       hwnd: msg.hwnd,
-      parent: msg.parent | 0,
+      owner: msg.parent | 0,
       primary: canBePrimary,
       canvas: null,
       ctx: null,
@@ -597,8 +707,19 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       title: msg.title || "",
       unwire: null,
       dead: false,
+      queuedFlush: [],
       owned,
+      chromeless: native || owned,
+      transient: isTransientPopup(msg.style, msg.exstyle),
     };
+    if (inputDebug()) {
+      console.log(
+        `[wine-input] materialize hwnd=${msg.hwnd.toString(16)} owner=${view.owner.toString(16)} ` +
+          `${w}x${h} @${msg.x},${msg.y} primary=${view.primary ? 1 : 0} owned=${view.owned ? 1 : 0} ` +
+          `style=${(msg.style >>> 0).toString(16)} ex=${(msg.exstyle >>> 0).toString(16)} ` +
+          `"${view.title}"`,
+      );
+    }
     views.set(msg.hwnd, view);
     pending.delete(msg.hwnd);
     if (view.primary) adoptPrimary(view);
@@ -653,16 +774,29 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         onCreate(msg);
         break;
       case "DESTROY": {
+        if (inputDebug()) console.log(`[wine-input] destroy hwnd=${msg.hwnd.toString(16)}`);
         pending.delete(msg.hwnd);
         const v = views.get(msg.hwnd);
         if (v) destroyView(v);
         break;
       }
       case "POS": {
+        if (inputDebug()) {
+          console.log(
+            `[wine-input] pos hwnd=${msg.hwnd.toString(16)} @${msg.x},${msg.y} ` +
+              `${msg.w}x${msg.h} owner=${(msg.owner ?? 0).toString(16)} flags=${msg.flags.toString(16)}`,
+          );
+        }
+        // POS carries win32u's `owner_hint`, and a window is always positioned
+        // before it can paint — so a still-pending CREATE has the ownership by
+        // the time the first SURFACE_FLUSH materializes it. Stash it on the
+        // pending frame's `parent` slot, which materialize() reads.
+        const owner = msg.owner ?? 0;
         const pend = pending.get(msg.hwnd);
         if (pend) {
           pending.set(msg.hwnd, {
             ...pend,
+            parent: owner,
             x: msg.x,
             y: msg.y,
             w: msg.w > 0 ? msg.w : pend.w,
@@ -672,6 +806,12 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         }
         const v = views.get(msg.hwnd);
         if (!v) break;
+        // Ownership can change over a window's life, including being dropped,
+        // so POS is authoritative. Re-link on every one, not only when the
+        // hwnd changes — the owner may have finished mounting since the last
+        // attempt.
+        v.owner = owner;
+        linkOwner(v);
         v.lastX = msg.x;
         v.lastY = msg.y;
         if (msg.w > 0 && msg.h > 0) ensureBuffer(v, msg.w, msg.h);

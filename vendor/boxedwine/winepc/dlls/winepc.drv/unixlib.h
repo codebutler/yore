@@ -19,6 +19,7 @@ enum winepc_funcs
     unix_pcwm_close,
     unix_pcwm_write,
     unix_pcwm_read,
+    unix_read_events,
     unix_funcs_count
 };
 

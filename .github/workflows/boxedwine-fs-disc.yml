@@ -33,8 +33,13 @@ on:
         required: false
         default: false
         type: boolean
-  # Auto-republish when the prebuilt winepc binaries change.
+  # Auto-republish when the prebuilt winepc binaries change. main ONLY — the
+  # channel this writes is what production installs, so a feature branch
+  # rebuilding the driver must not push a guest binary to every user before the
+  # PR merges (dist/README.md always described this as the main-push path).
   push:
+    branches:
+      - main
     paths:
       - "vendor/boxedwine/winepc/dist/winepc.so"
       - "vendor/boxedwine/winepc/dist/winepc.drv"

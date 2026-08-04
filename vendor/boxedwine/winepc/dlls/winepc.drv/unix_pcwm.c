@@ -32,7 +32,15 @@ static int pcwm_fd = -1;
 BOOL winepc_pcwm_ensure(void)
 {
     if (pcwm_fd >= 0) return TRUE;
-    pcwm_fd = open("/dev/pcwm", O_RDWR | O_CLOEXEC);
+    /* O_NONBLOCK once, at open. Two threads drain this fd — the dedicated
+     * read_events thread and winepc_surface_flush — and the old
+     * fcntl(F_SETFL)/read/fcntl(restore) dance around every read raced between
+     * them: one thread could restore blocking mode while the other was mid-
+     * read, and a blocking read on /dev/pcwm holds the SAB turn and stalls the
+     * whole emulator. (It never worked anyway — BoxedWine reads the flag from
+     * the open node, so F_SETFL after the fact was silently ignored: every
+     * "nonblocking" read logged nb=0.) */
+    pcwm_fd = open("/dev/pcwm", O_RDWR | O_NONBLOCK | O_CLOEXEC);
     if (pcwm_fd < 0)
     {
         ERR("open(/dev/pcwm) failed errno=%d\n", errno);
@@ -61,20 +69,16 @@ INT winepc_pcwm_write(const void *buf, UINT len)
     return (INT)n;
 }
 
+/* The device is always nonblocking (see winepc_pcwm_ensure) — `nonblock` is
+ * kept for ABI shape only. A blocking read here would hold the /dev/pcwm SAB
+ * turn, which is shared with the guest's own SURFACE_FLUSH writes. */
 INT winepc_pcwm_read(void *buf, UINT len, BOOL nonblock)
 {
     ssize_t n;
+    (void)nonblock;
     if (!winepc_pcwm_ensure()) return -1;
-    if (nonblock)
-    {
-        int flags = fcntl(pcwm_fd, F_GETFL, 0);
-        fcntl(pcwm_fd, F_SETFL, flags | O_NONBLOCK);
-        n = read(pcwm_fd, buf, len);
-        fcntl(pcwm_fd, F_SETFL, flags);
-        if (n < 0 && errno == EAGAIN) return 0;
-    }
-    else
-        n = read(pcwm_fd, buf, len);
+    n = read(pcwm_fd, buf, len);
+    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
     return (INT)n;
 }
 
@@ -114,6 +118,7 @@ const unixlib_entry_t __wine_unix_call_funcs[] = {
     winepc_pcwm_close,
     winepc_unix_pcwm_write,
     winepc_unix_pcwm_read,
+    winepc_read_events,
 };
 
 C_ASSERT(ARRAYSIZE(__wine_unix_call_funcs) == unix_funcs_count);

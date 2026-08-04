@@ -1,4 +1,4 @@
-// js/ssh-client.ts — OpenSSH client for the pc shell (`ssh user@host`).
+// js/ssh-client.ts — OpenSSH client for the Yore Shell (`ssh user@host`).
 // Lazy-loads vendor/ssh-client (Go x/crypto/ssh → GOOS=js wasm). JS dials via
 // vnet.hostConnect; the Go engine runs the SSH handshake + PTY shell over that
 // duplex. Companion to shell-server's vnet :22 sshd.

@@ -494,10 +494,20 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
   // coupling" section). ScummVM (`fitToCanvas`) is the first real
   // "external" consumer; see the rules doc's fuller recipe.
   if (opts.sizing === "external") {
-    const win = resolveOwningWindow(canvas);
-    const winEl = win instanceof HTMLElement ? win : null;
+    // The stage is typically still DETACHED when createEngineHost() runs (the
+    // caller builds chrome before mounting it into the .hostEl() host), so
+    // resolveOwningWindow(canvas) would resolve against the canvas's
+    // not-yet-attached root and always return null. Resolve LAZILY instead —
+    // on every ResizeObserver tick — and register the "geom-changed" listener
+    // only once the canvas is actually rooted under a `.yore-window` (a retry
+    // ResizeObserver, same shape as `El.adoptWhenRooted` in dom.ts).
+    const ownerWin = (): HTMLElement | null => {
+      const w = resolveOwningWindow(canvas);
+      return w instanceof HTMLElement ? w : null;
+    };
 
-    win?.addEventListener("yore-window-geom-changed", () => {
+    const onGeomChanged = () => {
+      const winEl = ownerWin();
       const fit = opts.fitToCanvas;
       if (fit?.readyGate && !fit.readyGate()) return;
       let w: number, h: number;
@@ -515,7 +525,16 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       canvasElHandle.style("width", w + "px");
       canvasElHandle.style("height", h + "px");
       window.dispatchEvent(new UIEvent("resize"));
+    };
+    const attachRetry = new ResizeObserver(() => {
+      if (!canvas.isConnected) return;
+      const winEl = ownerWin();
+      if (!winEl) return;
+      winEl.addEventListener("yore-window-geom-changed", onGeomChanged);
+      attachRetry.disconnect();
     });
+    attachRetry.observe(canvas);
+
     new ResizeObserver(() => {
       if (document.fullscreenElement) return;
       const cw = canvas.clientWidth;
@@ -525,9 +544,12 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       if (fit && cw >= fit.minWidth && ch >= fit.minHeight) {
         opts.attach.style("width", cw + "px");
         opts.attach.style("height", ch + "px");
-        if (fit.resizeWindow && winEl) {
-          winEl.style.width = cw + fit.windowBorder.width + "px";
-          winEl.style.height = ch + fit.windowBorder.height + "px";
+        if (fit.resizeWindow) {
+          const winEl = ownerWin();
+          if (winEl) {
+            winEl.style.width = cw + fit.windowBorder.width + "px";
+            winEl.style.height = ch + fit.windowBorder.height + "px";
+          }
         }
       }
     }).observe(canvas);

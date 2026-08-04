@@ -251,7 +251,7 @@ export async function bootEngine({
           if (p.button < 3) buttons[p.button] = true;
           sendMouse("mousedown", p.clientX, p.clientY, p.button, p);
         },
-        onMove: (p) => sendMouse("mousemove", p.clientX, p.clientY, p.button, p),
+        onMove: (p) => sendMouse("mousemove", p.clientX, p.clientY, 0, p),
         onUp: (p) => {
           if (p.button < 3) buttons[p.button] = false;
           sendMouse("mouseup", p.clientX, p.clientY, p.button, p);
@@ -279,7 +279,7 @@ export async function bootEngine({
       worker.postMessage({
         type: "input",
         ev: "key",
-        kind: k.kind,
+        kind: k.kind === "down" ? "keydown" : "keyup",
         key: k.key,
         code: k.code,
         keyCode: k.keyCode,

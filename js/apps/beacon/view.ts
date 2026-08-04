@@ -91,7 +91,7 @@ import {
 import { fetchRssFeed, looksLikeFeedUrl } from "../../beacon/rss.ts";
 import { promptDialog, alertDialog, confirmDialog } from "../../dialog.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { mdToHtml, wrapMarkdownHtml } from "../../markdown.ts";
+import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../markdown.ts";
 import { on as busOn } from "../../bus.ts";
 import { current } from "../../identity.ts";
 import { now } from "../../time.ts";
@@ -100,6 +100,20 @@ import { toExternalLink } from "../../url-schemes.ts";
 import * as tray from "../../taskbar/tray.ts";
 
 const TRAY_ID = "beacon";
+
+// Post bodies render in a sandboxed iframe — they arrive from untrusted peers
+// and arbitrary feeds, so raw-HTML passthrough must never execute. `sandbox`
+// omits `allow-scripts`, which is what enforces that.
+//
+// `allow-same-origin` is required, and costs nothing here: a bare `sandbox=""`
+// gives the frame an OPAQUE origin, and under the desktop's COEP
+// `require-corp` every same-origin subresource then counts as cross-origin and
+// is blocked (`ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep`)
+// — which killed post images AND the frame's own css/fonts.css + css/tokens.css
+// links, so articles lost their theme too. Without `allow-scripts` the document
+// still can't run anything, so a same origin grants it no reach: nested frames
+// inherit the sandbox flags and cannot re-enable scripting.
+const ARTICLE_SANDBOX = "allow-same-origin";
 
 import type { BeaconEvent } from "../../beacon/feed-store.ts";
 interface RosterPeer {
@@ -738,8 +752,8 @@ function beaconView(
     // untrusted in the general case), so scripts never execute either way.
     const bodyHtml = ev.format === "html" ? ev.body || "" : mdToHtml(ev.body || "");
     const frame = new ContentFrame()
-      .attr("sandbox", "")
-      .attr("srcdoc", wrapMarkdownHtml(bodyHtml))
+      .attr("sandbox", ARTICLE_SANDBOX)
+      .attr("srcdoc", wrapMarkdownHtml(bodyHtml, ARTICLE_CSS))
       .grow()
       .wFull()
       .borderNone()
@@ -775,7 +789,7 @@ function beaconView(
       .resize("none")
       .placeholder("Write your post… Markdown supported.");
     const preview = new ContentFrame()
-      .attr("sandbox", "")
+      .attr("sandbox", ARTICLE_SANDBOX)
       .grow()
       .minH(0)
       .wFull()
@@ -809,7 +823,8 @@ function beaconView(
     preview.own(
       effect(() => {
         if (composeTab.get() === "preview") {
-          preview.attr("srcdoc", wrapMarkdownHtml(mdToHtml(body.getValue() || "")));
+          // Same wrapper + sheet as the reader, so Preview is WYSIWYG.
+          preview.attr("srcdoc", wrapMarkdownHtml(mdToHtml(body.getValue() || ""), ARTICLE_CSS));
         } else {
           body.focus();
         }

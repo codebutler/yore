@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { BlogPostMeta } from "./posts.ts";
-import { buildBlogFeedXml, metaHeaderHtml, rfc822FromIso, styleBodyHtml } from "./feed.ts";
+import { buildBlogFeedXml, metaHeaderHtml, rfc822FromIso } from "./feed.ts";
 import { parseRssFeed } from "../beacon/rss.ts";
 
 const post: BlogPostMeta = {
@@ -53,18 +53,26 @@ describe("buildBlogFeedXml", () => {
   });
 });
 
-describe("metaHeaderHtml / styleBodyHtml", () => {
-  test("meta header carries date, author, links, and tag pills inline-styled", () => {
+describe("metaHeaderHtml", () => {
+  test("carries date, author, links, and tag pills as SEMANTIC markup", () => {
     const html = metaHeaderHtml(post);
     expect(html).toContain(`<time datetime="2026-08-01T12:34:56Z">2026-08-01</time>`);
     expect(html).toContain("Claude with Eric");
     expect(html).toContain("Pull request");
     expect(html).toContain("Session");
-    expect(html).toContain(">wasm</span>");
-    expect(html).not.toContain("class=");
+    expect(html).toContain(`<p class="blog-meta">`);
+    expect(html).toContain(`<span class="blog-tag">wasm</span>`);
   });
 
-  test("images get inline figure sizing", () => {
-    expect(styleBodyHtml(`<img src="a.png">`)).toContain(`<img style="max-width:100%`);
+  test("inlines no styling — the reader's ARTICLE_CSS owns the look", () => {
+    expect(metaHeaderHtml(post)).not.toContain("style=");
+  });
+});
+
+describe("buildBlogFeedXml body", () => {
+  test("leaves images unstyled for the reader to size", () => {
+    const xml = buildBlogFeedXml([post], new Map([[post.slug, "x"]]), () => `<img src="a.png">`);
+    expect(xml).toContain(`<img src="a.png">`);
+    expect(xml).not.toContain("max-width:100%");
   });
 });

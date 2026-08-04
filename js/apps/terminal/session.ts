@@ -19,6 +19,7 @@ import * as vfs from "../../vfs/index.ts";
 import { installHostCommands } from "../../host-commands.ts";
 import { runSsh } from "../../ssh-client.ts";
 import { runPing } from "../../ping-command.ts";
+import { runIfconfig } from "../../ifconfig-command.ts";
 import { desktop } from "../../ash/desktop.ts";
 import { createVfsAdapter } from "../../ash/vfs-adapter.ts";
 
@@ -66,7 +67,11 @@ async function ensureBins(
       // `ping` — vnet ICMP / p2p peer echo (js/ping-command.ts). The kernel
       // ctx carries the process abort signal, so ^C ends the echo loop.
       kernel.register!("ping", (ctx: object) => runPing(ctx as Parameters<typeof runPing>[0]));
-      return packages.flatMap((pkg) => pkg.applets).concat(hostNames, ["ssh", "ping"]);
+      // `ifconfig` — read-only interface report (js/ifconfig-command.ts).
+      kernel.register!("ifconfig", (ctx: object) =>
+        runIfconfig(ctx as Parameters<typeof runIfconfig>[0]),
+      );
+      return packages.flatMap((pkg) => pkg.applets).concat(hostNames, ["ssh", "ping", "ifconfig"]);
     });
   }
   return installed;

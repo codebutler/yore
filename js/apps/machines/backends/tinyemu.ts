@@ -319,12 +319,14 @@ export const tinyemuBackend: Backend = {
     // the user's saved TCP/IP preference. Best-effort: a vnet failure degrades
     // to "no network", never a boot failure.
     let netPort: { id: string; detach(): void } | null = null;
+    let netMac: string | null = null;
     let unregisterVmDns: (() => void) | null = null;
     if (netBridge) {
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
         if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-        netPort = vnet.addPort(stream, { mac: nextMac() });
+        netMac = nextMac();
+        netPort = vnet.addPort(stream, { mac: netMac });
         // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
         // guest's learned address; unregistered at destroy().
         unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
@@ -344,6 +346,8 @@ export const tinyemuBackend: Backend = {
           : []),
         ...(config.net ? [{ kind: "network" as const }] : []),
       ],
+      // vnet attachment for the manager's per-VM Network section (plan L9).
+      net: netPort && netMac ? { portId: netPort.id, mac: netMac } : null,
       onActivity: (cb) => activity.onActivity(cb),
       pause() {
         worker.postMessage({ type: "pause" });

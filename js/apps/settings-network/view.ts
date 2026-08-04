@@ -582,6 +582,41 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     }
   }
 
+  // Host identity /128 (plan L9): the same site at the raw keyed address —
+  // no DNS involved, so it works from a guest, from this pc, and from any
+  // peer's guest alike.
+  const identityUrl = computed(() => {
+    const v6 = vstatus.get().identityAddress;
+    return v6 ? `http://[${v6}]/` : "";
+  });
+  const identityUrlLabel = new Span()
+    .size(16)
+    .grow()
+    .minW(0)
+    .wordBreak("break-all")
+    .bindText(computed(() => identityUrl.get() || "—"));
+  const copyIdentityBtn = new Button("Copy")
+    .tint()
+    .nowrap()
+    .bindDisabled(computed(() => !identityUrl.get()))
+    .onClick(() => void onCopyIdentityUrl());
+
+  async function onCopyIdentityUrl(): Promise<void> {
+    const url = identityUrl.get();
+    if (!url) return;
+    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    try {
+      await nav.clipboard?.writeText(url);
+    } catch (e) {
+      console.warn("[settings-network] clipboard:", e);
+      return;
+    }
+    copyIdentityBtn.text("Copied!").disabled(true);
+    setTimeout(() => {
+      copyIdentityBtn.text("Copy").disabled(!identityUrl.get());
+    }, 1200);
+  }
+
   const buzzIrcUrl = signal("irc://10.0.2.1:6667");
   const buzzAimHint = signal(
     "AIM Host 10.0.2.1 Port 5190 — Mac AIM 4 uses login.oscar.aol.com (hijacked to gateway).",
@@ -748,6 +783,22 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .child(copyNodeBtn.flexNone()),
         )
         .child(new Span().size(14).color(fg(0.55)).mT(2).bindText(nodeUrlHint))
+        .child(new Label().size(14).opacity(0.6).mT(10).text("Identity address (IPv6)"))
+        .child(
+          new Box()
+            .flexRow()
+            .gap(8)
+            .items("start")
+            .child(identityUrlLabel)
+            .child(copyIdentityBtn.flexNone()),
+        )
+        .child(
+          new Span()
+            .size(14)
+            .color(fg(0.55))
+            .mT(2)
+            .text("The same site at this PC's keyed /128 — works with no DNS name at all."),
+        )
         .child(new Label().size(14).opacity(0.6).mT(10).text("Buzz IRC"))
         .child(
           new Box()

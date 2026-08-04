@@ -467,6 +467,11 @@ export const qemuBackend: Backend = {
     }, 1000);
 
     const memoryBytes = config.memoryBytes ?? 512 * MB;
+    // The GUEST NIC's MAC (the `-device …,mac=` one) — distinct from the vnet
+    // tap port's MAC below. Captured because it's what the passive address
+    // learner sees as the frame source, i.e. the per-VM identity the manager's
+    // Network section / reach policy key on (plan L9).
+    let guestNicMac: string | null = null;
     const args = [
       "-m",
       `${Math.round(memoryBytes / MB)}M`,
@@ -493,7 +498,7 @@ export const qemuBackend: Backend = {
             "-netdev",
             "wasm,id=n0",
             "-device",
-            `${config.nicModel ?? "virtio-net-pci"},netdev=n0,mac=${nextMac()},romfile=`,
+            `${config.nicModel ?? "virtio-net-pci"},netdev=n0,mac=${(guestNicMac ??= nextMac())},romfile=`,
           ]
         : []),
       // virtio-vsock over the wasm ring seam (#644). guest-cid=3 is the first
@@ -576,12 +581,14 @@ export const qemuBackend: Backend = {
     // the user's saved TCP/IP enabled-preference. Best-effort: a vnet failure
     // degrades to "no network", it must never fail the boot.
     let netPort: { id: string; detach(): void } | null = null;
+    let netMac: string | null = null;
     let unregisterVmDns: (() => void) | null = null;
     if (netBridge) {
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
         if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-        netPort = vnet.addPort(stream, { mac: nextMac() });
+        netMac = nextMac();
+        netPort = vnet.addPort(stream, { mac: netMac });
         // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
         // guest's learned address; unregistered at destroy().
         unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
@@ -763,6 +770,10 @@ export const qemuBackend: Backend = {
         ...(netPort ? [{ kind: "network" as const }] : []),
         ...(config.audio ? [{ kind: "audio" as const, label: "AC97 (wasm audio)" }] : []),
       ] as MachineDevice[],
+      // vnet attachment for the manager's per-VM Network section (plan L9).
+      // MAC = the guest NIC's (what the address learner keys on), not the tap
+      // port's — see guestNicMac above.
+      net: netPort ? { portId: netPort.id, mac: guestNicMac ?? netMac ?? "" } : null,
       onActivity: (cb) => activity.onActivity(cb),
       // The qemu-guest-agent byte channel, per the backend-types contract:
       // channel 1 is the QGA transport (v86 bridges COM2/ttyS1 there; here

@@ -206,11 +206,13 @@ export const basiliskiiBackend: Backend = {
       });
 
       let netPort: { id: string; detach(): void } | null = null;
+      let netMac: string | null = null;
       let unregisterVmDns: (() => void) | null = null;
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
         if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-        netPort = vnet.addPort(stream, { mac: nextPortMac() });
+        netMac = nextPortMac();
+        netPort = vnet.addPort(stream, { mac: netMac });
         // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
         // guest's learned address; unregistered at destroy().
         unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
@@ -259,6 +261,8 @@ export const basiliskiiBackend: Backend = {
 
       return {
         devices,
+        // vnet attachment for the manager's per-VM Network section (plan L9).
+        net: netPort && netMac ? { portId: netPort.id, mac: netMac } : null,
         onActivity: (cb) => activity.onActivity(cb),
         pause() {
           engine?.pause();

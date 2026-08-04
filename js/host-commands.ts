@@ -115,7 +115,7 @@ export function createHostCommands(
     }
   });
 
-  // `mount` — the PC shell's volume verb (#409 follow-up). Forms:
+  // `mount` — the Yore Shell's volume verb (#409 follow-up). Forms:
   //   mount               list every mount (backend, path, policy, removable)
   //   mount <arg>         dispatch over the mounter catalog: a device-style
   //                       type name (`mount host`) mounts via its picker;

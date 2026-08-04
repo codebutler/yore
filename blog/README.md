@@ -74,15 +74,15 @@ Browse `blog/*.md` directly — there is no hand-curated list here. (An earlier
 version of this file maintained one, but it constantly conflicted across
 parallel branches/PRs, so it was removed. Do not re-add one.)
 
-The in-desktop **Blog** app (`js/apps/blog/`) reads a generated metadata
-catalog at `js/apps/blog/posts.json` (frontmatter only — full-text search
-indexes bodies at app start). After adding or editing a post's frontmatter,
-run:
+The blog ships in-desktop as an RSS feed (`blog/feed.xml`) that **Beacon**
+reads as its built-in "Development Blog" subscription (the standalone Blog
+app was merged into Beacon). The feed carries each post's full rendered HTML,
+generated at build time. After adding or editing a post, run:
 
 ```sh
-bun run build:blog-index
+bun run build:blog-feed
 ```
 
-and commit the regenerated JSON with the post. CI's `check:blog-index` gate
-fails if the catalog is stale. After merging parallel PRs that each added a
-post, regenerate once to combine them.
+and commit the regenerated `blog/feed.xml` with the post. CI's
+`check:blog-feed` gate fails if the feed is stale. After merging parallel PRs
+that each added a post, regenerate once to combine them.

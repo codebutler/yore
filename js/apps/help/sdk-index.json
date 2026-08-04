@@ -679,7 +679,7 @@
         {
           "path": "js/ssh-client.ts",
           "title": "ssh-client",
-          "blurb": "OpenSSH client for the pc shell (`ssh user@host`).",
+          "blurb": "OpenSSH client for the Yore Shell (`ssh user@host`).",
           "exports": ["parseSshArgv", "runSsh"]
         },
         {
@@ -2616,8 +2616,10 @@
           "blurb": "js/beacon/feed-store.js Beacon's feed data model — DOM-free filtering/counting/discovery over the reader's known-even…",
           "exports": [
             "parseFollowTarget",
+            "isPeerFeedId",
             "eventsForFeed",
             "discoveredFeeds",
+            "searchEvents",
             "unreadCountFor",
             "totalUnread",
             "lastTsForAuthor",
@@ -2655,6 +2657,12 @@
           ]
         },
         {
+          "path": "js/beacon/rss.ts",
+          "title": "rss",
+          "blurb": "Beacon's RSS backend — parse an RSS 2.0 (or loose Atom-ish) document into the reader's BeaconEvent shape.",
+          "exports": ["looksLikeFeedUrl", "parseRssFeed", "absolutizeItemHtml", "fetchRssFeed"]
+        },
+        {
           "path": "js/beacon/store.ts",
           "title": "store",
           "blurb": "js/beacon/store.js Beacon's durable storage.",
@@ -2669,13 +2677,15 @@
             "markRead",
             "markManyRead",
             "markUnread",
+            "getMeta",
+            "setMeta",
             "deleteMyEvent"
           ]
         },
         {
           "path": "js/beacon/subs.ts",
           "title": "subs",
-          "blurb": "js/beacon/subs.js Beacon's subscription list — the feeds (author pubkeys) you follow.",
+          "blurb": "js/beacon/subs.js Beacon's subscription list — the feeds you follow.",
           "exports": [
             "SUBS_PATH",
             "TOPIC_SUBS_CHANGED",
@@ -2683,6 +2693,39 @@
             "isSubscribed",
             "subscribe",
             "unsubscribe"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/blog",
+      "label": "js/blog",
+      "modules": [
+        {
+          "path": "js/blog/feed.ts",
+          "title": "feed",
+          "blurb": "RSS 2.0 feed generation for the development blog — pure string in/out so bun tests and `scripts/build-blog-feed.mjs` …",
+          "exports": [
+            "BLOG_FEED_PATH",
+            "BLOG_FEED_TITLE",
+            "rfc822FromIso",
+            "metaHeaderHtml",
+            "styleBodyHtml",
+            "buildBlogFeedXml"
+          ]
+        },
+        {
+          "path": "js/blog/posts.ts",
+          "title": "posts",
+          "blurb": "Pure blog-post helpers — frontmatter parsing, date normalization, catalog shaping.",
+          "exports": [
+            "isBlogPostFilename",
+            "normalizeBlogDate",
+            "formatBlogDate",
+            "comparePostsNewestFirst",
+            "parseFrontmatter",
+            "parseSimpleYaml",
+            "postMetaFromSource"
           ]
         }
       ]

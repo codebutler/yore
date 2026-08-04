@@ -224,7 +224,6 @@ import { manifest as calcManifest } from "./apps/calc/manifest.ts";
 import { manifest as installerManifest } from "./apps/installer/manifest.ts";
 import { manifest as atlasManifest } from "./apps/atlas/manifest.ts";
 import { manifest as omniaManifest } from "./apps/omnia/manifest.ts";
-import { manifest as blogManifest } from "./apps/blog/manifest.ts";
 import { manifest as stickiesManifest } from "./apps/stickies/manifest.ts";
 import { manifest as textManifest } from "./apps/text/manifest.ts";
 import { manifest as scribeManifest } from "./apps/scribe/manifest.ts";
@@ -339,7 +338,6 @@ export const APPS: Record<string, AppManifest> = {
   tips: tipsManifest,
   atlas: atlasManifest,
   omnia: omniaManifest,
-  blog: blogManifest,
   stickies: stickiesManifest,
   text: textManifest,
   scribe: scribeManifest,

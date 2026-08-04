@@ -172,16 +172,16 @@ export async function seedDefaultsIfNeeded(identity: {
     localStorage.setItem(SEED_FLAG_KEY, String(Date.now()));
   } catch {}
   const envelope: MailEnvelope = {
-    msgId: "pc-welcome-" + Date.now(),
+    msgId: "yore-welcome-" + Date.now(),
     from: undefined,
     fromName: "Yore",
     to: identity?.signingPubkey || undefined,
     toName: identity?.screenName || "",
-    subject: "Welcome to PC Mail",
+    subject: "Welcome to Yore Mail",
     sentAt: Date.now() - 60_000,
     readAt: undefined,
     body: [
-      "Hello, and welcome to PC.",
+      "Hello, and welcome to Yore.",
       "",
       "This is a peer-to-peer mail client — no servers, no accounts.",
       "Your address is the long key shown in the status bar below.",
@@ -196,7 +196,7 @@ export async function seedDefaultsIfNeeded(identity: {
       "Your messages live in /Home/Library/Mail/ in the file system.",
       "You can drag them around in Filer just like any other file.",
       "",
-      "— PC",
+      "— Yore",
     ].join("\n"),
   };
   try {

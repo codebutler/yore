@@ -1,6 +1,6 @@
 // boxedwine-tcp.mjs — BoxedWine guest TCP → shell-server via hostConnect.
 // Launches packaged PuTTY with `-telnet 10.0.2.1` (gateway) after enabling
-// the pc shell server. Exit 0 when a telnet session appears.
+// the Yore Shell server. Exit 0 when a telnet session appears.
 //
 // Usage: node scripts/e2e/boxedwine-tcp.mjs [baseUrl]
 import { chromium } from "playwright";

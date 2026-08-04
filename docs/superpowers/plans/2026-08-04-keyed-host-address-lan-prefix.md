@@ -54,10 +54,16 @@ byte:   0    1    2         3..7            8..15
   byte, then key bytes).
 - The embed is a **hint**, like the sink's 64-bit embed but shorter (40
   bits is what fits before the /64 SLAAC boundary). Full-key recovery and
-  verification always go through the roster/DNS + a `matches`-style check —
-  never trust the hint alone. Birthday collision at ~2^20 hosts; the
-  verify-on-accept rule makes a collision a connection failure, not a
-  spoof.
+  verification always go through the roster/DNS — never trust the hint
+  alone. Note `matchesLanPrefix` **cannot disambiguate** two keys sharing
+  the same first 40 bits (both derive the identical /64), so it is a
+  *rejection* check, not a selection mechanism. Routing must carry the
+  **full DNS-selected key**: when a guest resolves `<host>-<fullkey>` the
+  gateway caches `prefix → fullkey` (TTL-bound) and routes on that; a raw
+  `[v6]` literal with **multiple** roster candidates for the prefix and no
+  cache entry **fails closed** (RST) rather than picking arbitrarily.
+  Birthday collision at ~2^20 hosts; with fail-closed routing a collision
+  is a connection failure, not a misroute or spoof.
 
 Derived per-host addresses:
 
@@ -151,23 +157,35 @@ guest-connect protocol (L7) instead of local computation.
 Extend the wan-path divert: dest ∈ `fdcb:a000::/20` and **not** my own
 prefix → keyed-LAN divert (sink semantics: never Wisp, never wan0).
 
-- Resolve prefix → peer: scan the roster computing `toLanPrefix` per known
-  pubkey behind a new `resolvePeerByLanPrefix(bytes8)` seam in net-fs
-  (lobby today; rendezvous later swaps under the seam, same rule as
-  `resolvePeer`).
+- Resolve prefix → peer: prefer the DNS-selected full key from the
+  `prefix → fullkey` cache (see Address plan — collision handling); fall
+  back to a roster scan computing `toLanPrefix` per known pubkey behind a
+  new `resolvePeerByLanPrefix(bytes8)` seam in net-fs, failing closed on
+  ambiguity (lobby today; rendezvous later swaps under the seam, same
+  rule as `resolvePeer`).
 - New net-fs protocol action `guestConnect { destAddr, destPort }` →
   bidirectional byte stream over the existing Trystero data channel
   (reuse the 9P framing transport; this is a new action, not a new room).
+- **Lifecycle decoupling:** the net-fs lobby currently stops when the
+  Sharing switch turns off (`bootstrap.ts` → `stopLobby()`), which would
+  kill prefix resolution and both `guestConnect` halves in a supported
+  configuration. L7 separates "presence/transport up" from "file sharing
+  enabled": the lobby joins when Sharing is on **or** any VM reachability
+  toggle is on (or an outbound keyed-LAN connect needs it); the
+  file-sharing switch keeps gating only `nfsReq` file access.
 - Verify before splicing: the resolved peer's full key must satisfy
   `matchesLanPrefix` for the dest — mismatch → RST.
 
 ### Cross-pc routing — inbound (L8)
 
 Serving side of `guestConnect`: validate dest ∈ my prefix, apply policy,
-then `hostConnect(destAddr, destPort)` through lwIP into the guest (the
-host-socket seam from `js/vnet/host-socket.ts` — off-LAN egress exists;
-this is gateway→LAN, same machinery as guest-services' local connect) and
-splice. **Policy: default OFF.** Per-VM "Reachable from network" toggle in
+then `hostConnect(destAddr, destPort)` through lwIP into the guest and
+splice. **Prerequisite:** the host-socket seam (`js/vnet/host-socket.ts`)
+is IPv4-only today — `classifyDest` / `ipLiteral` only parse dotted quads,
+so a keyed IPv6 dest would misclassify as WAN ("no internet uplink" /
+wrong egress). L8 explicitly extends `classifyDest` + `hostConnect` to
+parse IPv6 literals and classify the derived LAN prefix (and the legacy
+ULA) as on-LAN before the splice path relies on it. **Policy: default OFF.** Per-VM "Reachable from network" toggle in
 Machines (optionally with a port allowlist) — a guest VM is not exposed to
 every peer's guests by default. The host's own :80/:564 service ports stay
 governed by the existing proxy-plugin/manifest table, unchanged.

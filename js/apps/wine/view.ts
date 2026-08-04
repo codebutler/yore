@@ -7,19 +7,22 @@
 //     strips the yore-window's own chrome — see wine-worker-shell.ts).
 //   managed — the pc window IS the program's frame.
 //
-// The primary window mounts MINIMIZED while the interpreter compiles + the
-// program boots, and a standard progress dialog (index.ts, js/dialog.ts
-// `progressDialog`) narrates that phase with an indeterminate bar + Cancel.
-// But "minimized" is not "nonexistent": the window is in the WM from the
-// moment it mounts, so anything that legitimately shows a window — its
-// taskbar button, Show Desktop restore, a re-launch that hits mountWindow's
-// instanceKey cache — un-minimizes it mid-boot. With an empty body (and, in
-// native mode, no pc titlebar) that revealed a blank frameless box. So the
-// body carries a BOOT PANEL — program name, indeterminate bar, live status —
-// which the driver clears on adoption (`clearLoading`), and the primary
-// window keeps its pc titlebar until then (index.ts). Secondary guest windows
-// get `buildGuestFrame` (no boot panel — they're materialized from their first
-// SURFACE_FLUSH, so they already have pixels).
+// THE WINDOW IS THE LOADING UI. It opens immediately, carrying a BOOT PANEL —
+// program name, indeterminate bar, live status off the driver's onStatus feed —
+// while the interpreter compiles and the program boots; the driver clears it on
+// adoption (`clearLoading`) and the guest canvas takes over the body. index.ts
+// keeps pc chrome until then even in native/CSD mode, so the booting window is
+// titled, draggable, and cancellable via ×.
+//
+// This replaced a hidden window + a separate progress dialog. "Minimized" is
+// not "nonexistent": the window is in the WM from the moment it mounts, so
+// anything that legitimately shows one — its taskbar button, Show Desktop
+// restore, a re-launch hitting mountWindow's instanceKey cache — un-minimized
+// it mid-boot, revealing an empty body with no titlebar (a blank frameless
+// box) while the dialog still said "Launching…". One surface, always truthful.
+//
+// Secondary guest windows get `buildGuestFrame` (no boot panel — they're
+// materialized from their first SURFACE_FLUSH, so they already have pixels).
 
 import {
   Box,

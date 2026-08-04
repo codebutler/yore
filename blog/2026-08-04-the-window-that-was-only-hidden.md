@@ -89,8 +89,14 @@ takes over.
 sibling, not a child — the rootless compositor does `host.replaceChildren()`
 when it installs the guest canvas): program name, an indeterminate `Progress`,
 and a live status line bound to a signal. `onStatus` already existed to feed the
-progress dialog; it now feeds both. `onAdopted` calls `clearLoading()` alongside
-the reveal.
+progress dialog; it now feeds the panel. `onAdopted` calls `clearLoading()`.
+
+My first pass kept the progress dialog *and* added the panel, and Eric's
+response was immediate and correct: "now we have two loading dialogs tho?" Two
+surfaces narrating one boot, one of which the window manager could out-live —
+which is the whole bug. So the dialog went away. The window opens straight
+away carrying the panel and becomes the guest surface at adoption; its × is the
+Cancel button. One surface, always truthful about what it is.
 
 And the primary window keeps its pc titlebar during boot even in native mode,
 so a mid-boot reveal is a titled, draggable, closable window. At adoption the
@@ -108,9 +114,10 @@ That's a no-op for every existing CSD window (wayland, executor, wine's
 secondaries all mount `noTitlebar`), and it's honest about what the class means:
 a CSD host contributes no chrome. Same click, after:
 
-![The post-fix desktop: the same window now has a "PUTTY.EXE" titlebar and a
-boot panel reading "putty.exe" with an indeterminate progress bar and the status
-"Compiling x86 interpreter…"](./assets/wine-blank-frameless-window/after-boot-panel.png)
+![The post-fix desktop: one window titled "PUTTY.EXE" showing a boot panel —
+"putty.exe", an indeterminate progress bar, and the status "Compiling x86
+interpreter…" — and no separate progress
+dialog](./assets/wine-blank-frameless-window/after-boot-panel.png)
 
 Post-adoption is byte-identical to before: I served the pre-change rev from a
 `git worktree` on a second port and compared. PuTTY's config dialog lands at the
@@ -124,9 +131,17 @@ out of flow. Managed decorations behave the same, with the pc frame kept.
   window is a live participant in the window manager with a public affordance
   attached. Any state you can only defend by assuming nobody looks at it is a
   state that needs to look presentable.
-- **Loading UI belongs in the window, not only in a dialog next to it.** The
-  progress dialog was doing its job; it just wasn't the only surface the user
-  could reach. Every surface that can appear needs to answer "what is this?"
+- **Loading UI belongs in the window, not in a dialog next to it.** The progress
+  dialog was doing its job; it just wasn't the only surface the user could
+  reach. And once the window narrates its own boot, a second surface saying the
+  same thing is redundancy the WM can desynchronize — so the honest shape is one
+  window that opens saying "starting" and turns into the program.
+- **A review comment can be right about code you can't run.** Bugbot spotted
+  that BoxedWine calls `onAdopted` from two places — the rootless host's real
+  adoption *and* the worker's `ready` — so a rootless guest would drop the panel
+  on `ready` and go blank until the first `SURFACE_FLUSH`. I couldn't reproduce
+  it (no 527 MB disc here), but the two call sites are right there in the diff;
+  `ready` now only adopts for the framed display.
 - **When two things on screen disagree, believe both.** The dialog said
   "starting" and the window said "started" — and both were telling the truth
   about their own half of the system. The contradiction was the location of the
@@ -135,5 +150,6 @@ out of flow. Managed decorations behave the same, with the pc frame kept.
   the post-adoption render?" isn't a question worth reasoning about when you can
   serve the old revision and read the pixels.
 
-The whole fix is 99 lines across three files, and most of them are the comment
-explaining why a window that nobody was supposed to see needs to look good.
+The whole fix is a boot panel, a titlebar that leaves when the guest arrives,
+and one deleted dialog — and most of the diff is the comment explaining why a
+window that nobody was supposed to see needs to look good.

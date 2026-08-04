@@ -77,8 +77,13 @@ takes over.</p>
 sibling, not a child — the rootless compositor does <code>host.replaceChildren()</code>
 when it installs the guest canvas): program name, an indeterminate <code>Progress</code>,
 and a live status line bound to a signal. <code>onStatus</code> already existed to feed the
-progress dialog; it now feeds both. <code>onAdopted</code> calls <code>clearLoading()</code> alongside
-the reveal.</p>
+progress dialog; it now feeds the panel. <code>onAdopted</code> calls <code>clearLoading()</code>.</p>
+<p>My first pass kept the progress dialog <em>and</em> added the panel, and Eric&#39;s
+response was immediate and correct: &quot;now we have two loading dialogs tho?&quot; Two
+surfaces narrating one boot, one of which the window manager could out-live —
+which is the whole bug. So the dialog went away. The window opens straight
+away carrying the panel and becomes the guest surface at adoption; its × is the
+Cancel button. One surface, always truthful about what it is.</p>
 <p>And the primary window keeps its pc titlebar during boot even in native mode,
 so a mid-boot reveal is a titled, draggable, closable window. At adoption the
 driver already tags the window <code>.wl-csd</code> — the class that strips pc&#39;s frame so a
@@ -91,9 +96,10 @@ along with one rule in <code>window-surface.ts</code>:</p>
 <p>That&#39;s a no-op for every existing CSD window (wayland, executor, wine&#39;s
 secondaries all mount <code>noTitlebar</code>), and it&#39;s honest about what the class means:
 a CSD host contributes no chrome. Same click, after:</p>
-<p><img style="max-width:100%;height:auto;display:block;margin:14px 0" src="./assets/wine-blank-frameless-window/after-boot-panel.png" alt="The post-fix desktop: the same window now has a &quot;PUTTY.EXE&quot; titlebar and a
-boot panel reading &quot;putty.exe&quot; with an indeterminate progress bar and the status
-&quot;Compiling x86 interpreter…&quot;"></p>
+<p><img style="max-width:100%;height:auto;display:block;margin:14px 0" src="./assets/wine-blank-frameless-window/after-boot-panel.png" alt="The post-fix desktop: one window titled &quot;PUTTY.EXE&quot; showing a boot panel —
+&quot;putty.exe&quot;, an indeterminate progress bar, and the status &quot;Compiling x86
+interpreter…&quot; — and no separate progress
+dialog"></p>
 <p>Post-adoption is byte-identical to before: I served the pre-change rev from a
 <code>git worktree</code> on a second port and compared. PuTTY&#39;s config dialog lands at the
 same <code>[91, 4, 458, 471]</code> with its own Win98 chrome and no pc titlebar, because
@@ -105,9 +111,17 @@ out of flow. Managed decorations behave the same, with the pc frame kept.</p>
 window is a live participant in the window manager with a public affordance
 attached. Any state you can only defend by assuming nobody looks at it is a
 state that needs to look presentable.</li>
-<li><strong>Loading UI belongs in the window, not only in a dialog next to it.</strong> The
-progress dialog was doing its job; it just wasn&#39;t the only surface the user
-could reach. Every surface that can appear needs to answer &quot;what is this?&quot;</li>
+<li><strong>Loading UI belongs in the window, not in a dialog next to it.</strong> The progress
+dialog was doing its job; it just wasn&#39;t the only surface the user could
+reach. And once the window narrates its own boot, a second surface saying the
+same thing is redundancy the WM can desynchronize — so the honest shape is one
+window that opens saying &quot;starting&quot; and turns into the program.</li>
+<li><strong>A review comment can be right about code you can&#39;t run.</strong> Bugbot spotted
+that BoxedWine calls <code>onAdopted</code> from two places — the rootless host&#39;s real
+adoption <em>and</em> the worker&#39;s <code>ready</code> — so a rootless guest would drop the panel
+on <code>ready</code> and go blank until the first <code>SURFACE_FLUSH</code>. I couldn&#39;t reproduce
+it (no 527 MB disc here), but the two call sites are right there in the diff;
+<code>ready</code> now only adopts for the framed display.</li>
 <li><strong>When two things on screen disagree, believe both.</strong> The dialog said
 &quot;starting&quot; and the window said &quot;started&quot; — and both were telling the truth
 about their own half of the system. The contradiction was the location of the
@@ -116,8 +130,9 @@ bug, not noise in the report.</li>
 the post-adoption render?&quot; isn&#39;t a question worth reasoning about when you can
 serve the old revision and read the pixels.</li>
 </ul>
-<p>The whole fix is 99 lines across three files, and most of them are the comment
-explaining why a window that nobody was supposed to see needs to look good.</p>
+<p>The whole fix is a boot panel, a titlebar that leaves when the guest arrives,
+and one deleted dialog — and most of the diff is the comment explaining why a
+window that nobody was supposed to see needs to look good.</p>
 ]]></content:encoded>
     </item>
     <item>

@@ -2096,6 +2096,8 @@
           "title": "proxy",
           "blurb": "Server's HTTP plugin: guest HTTP ↔ net-web webReq.",
           "exports": [
+            "setSelfKeyForTests",
+            "setNetWebForTests",
             "handleConnection",
             "listDnsNames",
             "ensureGatewayHttpListen",
@@ -2270,9 +2272,13 @@
           "title": "config",
           "blurb": "pure config + validation for the virtual network (js/vnet).",
           "exports": [
+            "GATEWAY_CIDR6_AUTO",
+            "LEGACY_GATEWAY_CIDR6",
             "DEFAULT_CONFIG",
             "parseCidr",
             "parseCidr6",
+            "resolveGatewayCidr6",
+            "migrateGatewayCidr6",
             "validateConfig",
             "dhcpServeOptions",
             "maskToPrefix",
@@ -2291,6 +2297,7 @@
           "blurb": "the self-contained virtual network service (js/vnet).",
           "exports": [
             "TOPIC_VNET_STATE",
+            "setVnetTestIdentity",
             "getConfig",
             "isEnabled",
             "restore",

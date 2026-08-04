@@ -102,8 +102,12 @@ interface VnetStatus {
   gateway6?: string | null;
   /** LAN ULA prefix advertised via RA, e.g. fdcb:0:0:2::/64. */
   prefix6?: string | null;
-  /** wan0 TUN ULA (fdcb:0:0:2::2). */
+  /** wan0 TUN ULA (`<prefix>::2`). */
   wan6?: string | null;
+  /** True when IPv6 addressing is identity-derived ("auto"), not manual. */
+  gateway6Auto?: boolean;
+  /** This pc's yore6 identity /128, null before identity loads. */
+  identityAddress?: string | null;
   ports: VnetPort[];
   leases: VnetLease[];
   services: VnetService[];
@@ -196,7 +200,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const dhcpStartInput = new IpInput("0.0.0.0");
   const dhcpEndInput = new IpInput("0.0.0.0");
   const ip6Input = new Input()
-    .placeholder("fdcb:0:0:2::1")
+    .placeholder("auto")
     .size(16)
     .color(fg(0.95))
     .bg("var(--bg-input)")
@@ -384,12 +388,33 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       ),
     )
     .child(
-      groupBox("IPv6 address").child(
-        alignedRows([
-          ["IP address:", ip6Input],
-          ["Subnet prefix length:", prefix6Input],
-        ]),
-      ),
+      groupBox("IPv6 address")
+        .child(
+          alignedRows([
+            ["IP address:", ip6Input],
+            ["Subnet prefix length:", prefix6Input],
+          ]),
+        )
+        .child(
+          // "auto" derives this PC's keyed /64 from its identity; surface the
+          // derived values so the sentinel isn't a mystery. Empty when manual.
+          new Span()
+            .size(13)
+            .color(fg(0.6))
+            .bindText(
+              computed(() => {
+                const s = vstatus.get();
+                if (!s.gateway6Auto) return "";
+                const parts: string[] = [];
+                if (s.gateway6) parts.push(`gateway ${s.gateway6}`);
+                if (s.prefix6) parts.push(`prefix ${s.prefix6}`);
+                if (s.identityAddress) parts.push(`this PC ${s.identityAddress}`);
+                return parts.length
+                  ? `Automatic (this PC's address): ${parts.join(" · ")}`
+                  : "Automatic (this PC's address)";
+              }),
+            ),
+        ),
     )
     .child(
       groupBox("DNS server addresses").child(

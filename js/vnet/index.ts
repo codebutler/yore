@@ -19,9 +19,16 @@ import {
   parseCidr6,
   dhcpServeOptions,
   validateConfig,
+  resolveGatewayCidr6,
+  migrateGatewayCidr6,
+  GATEWAY_CIDR6_AUTO,
 } from "./config.ts";
+import { toIpv6, IDENTITY_NET_FS } from "./yore6-addr.ts";
+import { getIdentity, getIdentitySync } from "../net-fs/identity.ts";
+import { formatIp } from "./wan/codecs.ts";
 import type { VnetConfig } from "./config.ts";
 import { makeSlot } from "./tap-pool.ts";
+import { createAddrLearner, type AddrLearner, type AddrLearnEntry } from "./addr-learn.ts";
 import { classifyDest, adaptByteStream, type HostSocket } from "./host-socket.ts";
 import * as services from "./services.ts";
 import { emit } from "../bus.ts";
@@ -40,7 +47,6 @@ import {
   looksLikeInternetName,
   macBytes,
   ipBytes,
-  ip6Bytes,
   WAN_ROUTER_IP,
   WAN_ROUTER_MAC,
   WAN_ROUTER_IP6,
@@ -114,6 +120,10 @@ interface NetworkStack {
   /** Stop ICMPv6 RAs on the LAN bridge (wasm `pc_ra_disable`). Optional for
    *  older builds that lack the export. */
   disableRouterAdvertisements?: () => void;
+  /** Set the LAN /64 ULA prefix (16 bytes, host bits zero) BEFORE createBridge
+   *  (wasm patch 0008, `pc_set_lan6_prefix`). Optional: older builds keep the
+   *  compile-time legacy prefix. */
+  setLan6Prefix?: (prefix: Uint8Array) => void;
 }
 
 /** A registered tap port (addPort's bookkeeping record). */
@@ -123,6 +133,8 @@ interface PortRecord {
   mac: string;
   release: (() => void) | null;
   waiting: boolean;
+  /** Passive per-port guest address learning (plan L5) — fed by the tap wrap in addPort. */
+  learner: AddrLearner;
 }
 
 export const TOPIC_VNET_STATE = "vnet:state";
@@ -171,10 +183,52 @@ let tapPool: Array<ReturnType<typeof makeSlot>> = [];
 function loadConfig() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    return raw ? { ...DEFAULT_CONFIG, ...JSON.parse(raw) } : { ...DEFAULT_CONFIG };
+    const cfg = raw ? { ...DEFAULT_CONFIG, ...JSON.parse(raw) } : { ...DEFAULT_CONFIG };
+    // Migration: a stored gatewayCidr6 equal to the pre-keyed default is
+    // treated as "auto" (the user never chose it) — see config.ts.
+    cfg.gatewayCidr6 = migrateGatewayCidr6(cfg.gatewayCidr6);
+    return cfg;
   } catch {
     return { ...DEFAULT_CONFIG };
   }
+}
+
+// ── identity-derived IPv6 (plan L3) ────────────────────────────────────────
+// gatewayCidr6 "auto" resolves against the net-fs identity key at enable time.
+// Tests / mocknet inject a fixed key (or null → the legacy shared ULA) via
+// setVnetTestIdentity so derived addressing stays byte-stable.
+let testIdentityPubkey: string | null | undefined;
+
+/** Test/determinism seam: pin the identity pubkey used for "auto" derivation
+ *  (null = behave as if no identity exists → legacy ULA). Call before enable(). */
+export function setVnetTestIdentity(pubkeyHex: string | null) {
+  testIdentityPubkey = pubkeyHex;
+}
+
+/** The identity pubkey for address derivation, sync (null before load). */
+function identityPubkeySync(): string | null {
+  if (testIdentityPubkey !== undefined) return testIdentityPubkey;
+  try {
+    return getIdentitySync()?.pubkey ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Pinned at enable() so getStatus/DNS agree with what the live stack actually
+// advertises even if the identity record loads later; null while disabled.
+let liveCidr6: string | null = null;
+
+/** The concrete gateway CIDR6 text for the current config + identity. */
+function activeCidr6(): string {
+  return liveCidr6 ?? resolveGatewayCidr6(config, identityPubkeySync());
+}
+
+/** The wan0 TUN ULA under the given /64 — `<prefix>::2` (16 bytes). */
+function wanUla6Bytes(cidr6Text: string): Uint8Array {
+  const bytes = new Uint8Array(parseCidr6(cidr6Text).network);
+  bytes[15] = 0x02;
+  return bytes;
 }
 function persist() {
   try {
@@ -243,6 +297,20 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   if (enabled) return;
   const { ip: gw, prefix } = parseCidr(config.gatewayCidr);
 
+  // Load the net-fs identity BEFORE building the v6 config: "auto" derives the
+  // keyed LAN /64 from the identity pubkey (plan L3). Best-effort — a headless
+  // environment without IndexedDB falls back to the legacy shared ULA. The
+  // test seam (setVnetTestIdentity) skips the load entirely.
+  if (testIdentityPubkey === undefined) {
+    try {
+      await getIdentity();
+    } catch {
+      // no identity available → resolveGatewayCidr6 falls back to legacy
+    }
+  }
+  const cidr6Text = resolveGatewayCidr6(config, identityPubkeySync());
+  liveCidr6 = cidr6Text;
+
   // tcpip.js is vendored/minified with no shipped .d.ts (see the NetworkStack
   // comment above) — cast once at this boundary, then everything below reads
   // through our own hand-declared interface.
@@ -301,6 +369,16 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   const needTun = !!wanResolved || listProxyBindings().length > 0;
   const wanTun = needTun ? await netStack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` }) : null;
 
+  // Program the keyed LAN /64 into lwIP BEFORE the bridge exists (the L2
+  // contract, wasm patch 0008): the bridge netif's ULA and the RA Prefix Info
+  // option both read it. Optional-chained — a build without the export keeps
+  // the compile-time legacy prefix.
+  try {
+    netStack.setLan6Prefix?.(parseCidr6(cidr6Text).network);
+  } catch (err) {
+    dbg("setLan6Prefix failed", err);
+  }
+
   bridge =
     (await netStack.interfaces.createBridge({
       ports: tapPool.map((s) => s.tap),
@@ -341,21 +419,23 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // use the gateway resolver (10.0.2.1). No hijacking, no source spoofing.
   _dnsServer = await dns.serve({
     host: gw,
-    request: buildDnsRequestHandler(config),
+    request: buildDnsRequestHandler(config, cidr6Text),
   });
 
   // Bring the uplink / yore6 sink up now that the TUN is a live routed interface.
   cb6SinkHandle = null;
   if (wanTun && wanResolved) {
     const cidr = parseCidr(config.gatewayCidr);
-    const cidr6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
+    const cidr6 = parseCidr6(cidr6Text);
     wanHandle = enableWan(wanTun, {
       url: wanResolved.url,
       wispVersion: wanResolved.wispVersion,
       auth: wanResolved.auth,
       routerMac: macBytes(WAN_ROUTER_MAC),
       routerIp: ipBytes(WAN_ROUTER_IP),
-      routerIp6: ip6Bytes(WAN_ROUTER_IP6),
+      // The TUN's ULA is `<prefix>::2` under the SAME resolved /64 (legacy
+      // fdcb:0:0:2::2 when the prefix is the legacy shared ULA).
+      routerIp6: wanUla6Bytes(cidr6Text),
       // The guest LAN — so broadcast/on-LAN traffic (DHCP, mDNS) isn't uplinked.
       lan: { network: ipBytes(cidr.network), mask: ipBytes(cidr.netmask) },
       lan6: { network: cidr6.network, prefixLen: cidr6.prefix },
@@ -367,11 +447,11 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
     });
   } else if (wanTun && listProxyBindings().length > 0) {
     const cidr = parseCidr(config.gatewayCidr);
-    const cidr6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
+    const cidr6 = parseCidr6(cidr6Text);
     cb6SinkHandle = enableYore6Sink(wanTun, {
       routerMac: macBytes(WAN_ROUTER_MAC),
       routerIp: ipBytes(WAN_ROUTER_IP),
-      routerIp6: ip6Bytes(WAN_ROUTER_IP6),
+      routerIp6: wanUla6Bytes(cidr6Text),
       lan: { network: ipBytes(cidr.network), mask: ipBytes(cidr.netmask) },
       lan6: { network: cidr6.network, prefixLen: cidr6.prefix },
     });
@@ -447,6 +527,7 @@ export async function disable({ persist: persistPref = true }: { persist?: boole
   bridge = null;
   dhcpServer = null;
   _dnsServer = null;
+  liveCidr6 = null;
   enabled = false;
 
   announce();
@@ -594,9 +675,10 @@ async function forwardUpstream(
  * Build a DNS `request` handler from the config's dnsRecords list.
  * Returns undefined for unknown names so the server sends NXDOMAIN.
  * @param {typeof DEFAULT_CONFIG} cfg
+ * @param cidr6Text the resolved (possibly identity-derived) gateway CIDR6
  * @returns {Function}
  */
-function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
+function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): Function {
   /** @type {Map<string, string>} */
   const aRecords: Map<string, string> = new Map();
   for (const r of cfg.dnsRecords || []) {
@@ -624,7 +706,7 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
       const isHijack = await loadOscarHijack();
       if (isHijack(name)) {
         const gw4 = parseCidr(cfg.gatewayCidr).ip;
-        const gw6 = parseCidr6(cfg.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6).ip;
+        const gw6 = parseCidr6(cidr6Text).ip;
         const ip = type === "A" ? gw4 : gw6;
         dbg("dns oscar-hijack", name, type, "→", ip);
         return { type, ip, ttl: 60 };
@@ -635,7 +717,7 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
     // zone apex → gateway on both stacks (directory page). Never wan0.
     if (looksLikeProxyZoneName(name)) {
       const gw4 = parseCidr(cfg.gatewayCidr).ip;
-      const gw6 = parseCidr6(cfg.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6).ip;
+      const gw6 = parseCidr6(cidr6Text).ip;
       const ans = answerProxyDns(name, type, { gatewayIp: gw4, gatewayIp6: gw6 });
       if (ans) {
         dbg("dns yore6", name, type, "→", ans.ip);
@@ -723,7 +805,28 @@ export function addPort(
   const n = nextPortId++;
   const id = `port${n}`;
   const mac = opts.mac || `52:54:00:cb:01:${String(n).padStart(2, "0")}`;
-  const p = { id, stream, mac, release: null, waiting: false };
+  // Passive address learning (plan L5): tee every guest→bridge frame through
+  // the learner ONCE, here — the wrapped readable is what gets leased, so a
+  // stack re-cycle (disable/enable re-leases the same PortRecord) never
+  // re-pipes an already-locked stream. learn() bails immediately on non-IP
+  // ethertypes, so the hot path stays cheap.
+  const learner = createAddrLearner();
+  const learned = {
+    readable: stream.readable.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(frame, controller) {
+          try {
+            learner.learn(frame);
+          } catch {
+            /* learning must never break the frame path */
+          }
+          controller.enqueue(frame);
+        },
+      }),
+    ),
+    writable: stream.writable,
+  };
+  const p = { id, stream: learned, mac, release: null, waiting: false, learner };
   ports.set(id, p);
   if (enabled) {
     attachPort(p);
@@ -746,24 +849,42 @@ export function addPort(
 
 export function getStatus() {
   const gw4Cfg = parseCidr(config.gatewayCidr).ip;
+  const cidr6Text = activeCidr6();
   let gateway6: string | null = null;
   let prefix6 = `${WAN_LAN6_PREFIX}/${WAN_LAN6_PREFIX_LEN}`;
+  let wan6 = WAN_ROUTER_IP6;
   try {
-    const v6 = parseCidr6(config.gatewayCidr6 || DEFAULT_CONFIG.gatewayCidr6);
+    const v6 = parseCidr6(cidr6Text);
     gateway6 = v6.ip;
     prefix6 = `${v6.networkText}/${v6.prefix}`;
+    wan6 = formatIp(wanUla6Bytes(cidr6Text));
   } catch {
     // keep defaults
+  }
+  // This pc's public identity /128 (the yore6 sink form) — null before the
+  // identity record has loaded.
+  const idPubkey = identityPubkeySync();
+  let identityAddress: string | null = null;
+  if (idPubkey) {
+    try {
+      identityAddress = toIpv6(IDENTITY_NET_FS, idPubkey);
+    } catch {
+      // malformed key → no identity address
+    }
   }
   return {
     enabled,
     gateway: enabled ? gw4Cfg : null,
     gateway6,
     prefix6,
+    // Whether the IPv6 addressing is identity-derived ("auto") vs manual.
+    gateway6Auto: config.gatewayCidr6 === GATEWAY_CIDR6_AUTO,
+    identityAddress,
     dhcpServerEnabled: config.dhcpServerEnabled !== false,
     routerAdvertisementsEnabled: config.routerAdvertisementsEnabled !== false,
-    // wan0 TUN's ULA — not advertised to guests; surfaced so dual-stack is visible.
-    wan6: WAN_ROUTER_IP6,
+    // wan0 TUN's ULA (`<prefix>::2`) — not advertised to guests; surfaced so
+    // dual-stack is visible.
+    wan6,
     cidr: config.gatewayCidr,
     // attached = holds a tap-slot lease; waiting = registered while the pool
     // was exhausted, auto-attaches when a slot frees (#434).
@@ -772,6 +893,10 @@ export function getStatus() {
       mac: p.mac,
       attached: !!p.release,
       waiting: !!p.waiting,
+      // Learned guest addresses behind this tap (plan L5), flattened across
+      // MACs. Link-local v6 is deliberately omitted from the status shape —
+      // the full per-MAC snapshot (incl. link-local) is getPortAddrs(id).
+      addrs: flattenAddrs(p.learner.snapshot()),
     })),
     services: services.listServices(),
     // leases is Map<string, DhcpLease> where DhcpLease = { ip, mac, expiresAt }
@@ -783,6 +908,27 @@ export function getStatus() {
     // yore6 / P2P proxy bindings (manifest-driven).
     yore6: proxyStatus(),
   };
+}
+
+/** Union a port's per-MAC learned addresses into the status shape (no link-local). */
+function flattenAddrs(entries: AddrLearnEntry[]): { ip4: string[]; ip6: string[] } {
+  const ip4 = new Set<string>();
+  const ip6 = new Set<string>();
+  for (const e of entries) {
+    for (const a of e.ip4) ip4.add(a);
+    for (const a of e.ip6) ip6.add(a);
+  }
+  return { ip4: [...ip4], ip6: [...ip6] };
+}
+
+/**
+ * Full learned-address snapshot for one port, per guest MAC and INCLUDING
+ * IPv6 link-local (which getStatus().ports[].addrs omits). Null for an
+ * unknown port id. Consumers: the Machines per-VM UI, VM DNS names (L6).
+ */
+export function getPortAddrs(portId: string): AddrLearnEntry[] | null {
+  const p = ports.get(portId);
+  return p ? p.learner.snapshot() : null;
 }
 
 /**

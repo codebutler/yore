@@ -10,6 +10,7 @@
 // headless under `bun test` (index → bootstrap → network → keyboard/DOM).
 
 import type { ProxyConn } from "../vnet/proxy/types.ts";
+import { getIdentitySync } from "../net-fs/identity.ts";
 import {
   matches,
   IDENTITY_NET_FS,
@@ -18,7 +19,7 @@ import {
 } from "../vnet/yore6-addr.ts";
 import { listProxyDnsZones } from "../vnet/proxy/registry.ts";
 import { registerService, type TcpConn } from "../vnet/services.ts";
-import { parseCidr, parseCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
+import { parseCidr, parseCidr6, resolveGatewayCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
 import { readHttpRequest, writeHttpResponse } from "./proxy-http.ts";
 import {
   hostLooksLikeAddress,
@@ -54,6 +55,36 @@ function routablePeerKey(hostHeader: string | undefined, destAddr: string): stri
   return key;
 }
 
+// Test seam: overrides getIdentitySync()'s pubkey so the self-divert path is
+// exercisable under bun test (identity lives in IndexedDB, absent headless).
+let selfKeyOverride: string | null = null;
+export function setSelfKeyForTests(key: string | null) {
+  selfKeyOverride = key;
+}
+
+function ownKey(): string | null {
+  return selfKeyOverride ?? getIdentitySync()?.pubkey ?? null;
+}
+
+/**
+ * Self-divert (L4): when the request addresses this pc's OWN yore6 /128 by
+ * address literal (no Host, raw [v6] Host, or the yore6 dest itself), serve
+ * as SELF instead of falling to the directory. Verified with matches() —
+ * a truncated hint alone never selects a key.
+ */
+function selfKeyForAddress(hostHeader: string | undefined, destAddr: string): string | null {
+  const me = ownKey();
+  if (!me) return null;
+  const candidates: string[] = [];
+  if (destAddr && isYore6Address(destAddr)) candidates.push(destAddr);
+  const host = hostHeader ? stripHostPort(hostHeader) : "";
+  if (host && host !== destAddr && isYore6Address(host)) candidates.push(host);
+  for (const addr of candidates) {
+    if (matches(IDENTITY_NET_FS, me, addr)) return me;
+  }
+  return null;
+}
+
 function bodyToPostFields(body: Uint8Array): Record<string, string> {
   const text = new TextDecoder().decode(body);
   const out: Record<string, string> = {};
@@ -68,8 +99,27 @@ function bodyToPostFields(body: Uint8Array): Record<string, string> {
   return out;
 }
 
-async function loadNetWeb() {
-  return import("./index.ts");
+/** The subset of the net-web façade the proxy uses (mockable in tests). */
+interface NetWebFacade {
+  ensureNetworkForBrowse(): void;
+  fetchPage(
+    pubkey: string,
+    path: string,
+    query: Record<string, string>,
+  ): Promise<{ body?: string }>;
+  fetchPost(pubkey: string, path: string, body: Record<string, string>): Promise<{ body?: string }>;
+  getServers(): unknown[];
+}
+
+// Test seam: bun test can't import the live façade (index → bootstrap →
+// network → DOM), so tests inject a fake here.
+let netWebOverride: NetWebFacade | null = null;
+export function setNetWebForTests(mod: NetWebFacade | null) {
+  netWebOverride = mod;
+}
+
+async function loadNetWeb(): Promise<NetWebFacade> {
+  return netWebOverride ?? import("./index.ts");
 }
 
 let dnsNamesCache: { name: string; pubkey: string }[] = [];
@@ -97,7 +147,8 @@ async function directoryHtml(): Promise<string> {
     servers,
     zone,
     gatewayIp: parseCidr(DEFAULT_CONFIG.gatewayCidr).ip,
-    gatewayIp6: parseCidr6(DEFAULT_CONFIG.gatewayCidr6).ip,
+    // "auto" resolves via this pc's key (legacy shared ULA before identity).
+    gatewayIp6: parseCidr6(resolveGatewayCidr6(DEFAULT_CONFIG, ownKey())).ip,
   });
 }
 
@@ -121,7 +172,14 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
-  const key = routablePeerKey(req.headers.host, conn.destAddr);
+  const key =
+    routablePeerKey(req.headers.host, conn.destAddr) ??
+    // Address-literal requests to our OWN yore6 /128 self-divert instead of
+    // showing the directory (a name-keyed Host that mismatched the dest
+    // still gets the directory — routablePeerKey handled that above).
+    (hostLooksLikeAddress(req.headers.host)
+      ? selfKeyForAddress(req.headers.host, conn.destAddr)
+      : null);
   if (!key) {
     // Missing / IP / unknown Host → directory of hostnames (v4 + v6).
     if (req.method !== "GET" && req.method !== "HEAD") {

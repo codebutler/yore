@@ -5,9 +5,12 @@
 // Wired: ethernet→vnet (SAB RX ring), ExtFS↔/Home/Documents (seed+flush),
 // audio (s16le via audio-bridge), CD-ROM insertCd/ejectCd, clipboard.
 //
-// DOM-typed driver: checked by tsconfig.drivers.json.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. The canvas is a PLAIN `El` (never
+// `sdk/platform/canvas.ts`'s `CanvasEl`) — `js/wasm-worker/basilisk-host.ts`
+// calls `getContext("2d")` on it itself, same reason as minivmac.ts.
 
-import { createEl, wrapUnknown } from "../../../../sdk/platform/dom.ts";
+import { createEl } from "../../../../sdk/platform/dom.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startBasiliskEngine } from "../../../wasm-worker/basilisk-host.ts";
@@ -26,7 +29,7 @@ import {
   mkdir as vfsMkdir,
 } from "../../../vfs/index.ts";
 import { ensureAudio } from "../../../audio.ts";
-import { getClipboardText as getPcClipboardText } from "../../../clipboard.ts";
+import { getClipboardText as getPcClipboardText, readSystemClipboard } from "../../../clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 
 const ENGINE_URL = new URL("../../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
@@ -131,15 +134,13 @@ export const basiliskiiBackend: Backend = {
   async boot(container: unknown, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     acquireSlot("basiliskii", "Basilisk II");
     try {
-      const host = wrapUnknown(container);
       const config = profile.config as unknown as BasiliskConfig;
       const [sw, sh] = config.screen ?? [640, 480];
 
-      const cv = createEl("canvas");
-      cv.attr("width", String(sw));
-      cv.attr("height", String(sh));
-      const screen = mountGuestScreen(host.raw as HTMLElement, cv.raw as HTMLCanvasElement);
-      const canvas = cv.raw as HTMLCanvasElement;
+      const canvas = createEl("canvas");
+      canvas.attr("width", String(sw));
+      canvas.attr("height", String(sh));
+      const screen = mountGuestScreen(container, canvas);
 
       const romBytes = await bytesOf(config.rom);
       let diskBytes: Uint8Array;
@@ -227,10 +228,7 @@ export const basiliskiiBackend: Backend = {
         engine?.pushClipboard(text);
       };
       const refreshOsClipboard = () => {
-        navigator.clipboard
-          ?.readText()
-          .then((text) => pushClip(text))
-          .catch(() => {});
+        readSystemClipboard().then((text) => pushClip(text || ""));
       };
       const onCanvasGesture = () => {
         pushClip(getPcClipboardText() || "");
@@ -242,8 +240,8 @@ export const basiliskiiBackend: Backend = {
           })();
         }
       };
-      canvas.addEventListener("mousedown", onCanvasGesture);
-      canvas.addEventListener("focus", refreshOsClipboard);
+      const offGesture = canvas.on("mousedown", onCanvasGesture);
+      const offFocus = canvas.on("focus", refreshOsClipboard);
 
       const devices: MachineDevice[] = [
         { kind: "hdd", id: "root", label: "System 7.5 HD" },
@@ -280,8 +278,8 @@ export const basiliskiiBackend: Backend = {
           return new Blob([new Uint8Array(packed)]);
         },
         async destroy() {
-          canvas.removeEventListener("mousedown", onCanvasGesture);
-          canvas.removeEventListener("focus", refreshOsClipboard);
+          offGesture();
+          offFocus();
           netPort?.detach();
           netPort = null;
           const files = (await engine?.destroy()) ?? [];

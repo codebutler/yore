@@ -63,6 +63,15 @@ export interface PointerSample {
   readonly button: number;
   readonly clientX: number;
   readonly clientY: number;
+  /** Relative motion since the previous move event on this target (the raw
+   *  `MouseEvent.movementX`/`movementY`) — meaningful WITHOUT a pointer lock
+   *  too (an ordinary mousemove always reports it), unlike
+   *  `pointer-lock.ts`'s `onDelta`, which is scoped to a LOCKED element and
+   *  document-wide. A seamless/absolute tracking surface (Machines' v86/qemu
+   *  guest screens) reads this directly instead of re-deriving deltas from
+   *  consecutive `clientX`/`clientY` samples. */
+  readonly movementX: number;
+  readonly movementY: number;
   readonly shift: boolean;
   readonly alt: boolean;
   readonly pointerType: "mouse" | "touch" | "pen";
@@ -92,6 +101,11 @@ export interface KeySample {
   readonly kind: "down" | "up";
   readonly key: string;
   readonly code: string;
+  /** The legacy numeric `KeyboardEvent.keyCode` — deprecated, but still the
+   *  fallback lookup key for translators that predate `.code` (v86's ported
+   *  `KeyboardAdapter` scancode map, `v86-keymap.ts`'s `KEYCODE_MAP`). 0 when
+   *  the browser doesn't report one. */
+  readonly keyCode: number;
   readonly repeat: boolean;
   readonly shift: boolean;
   readonly alt: boolean;
@@ -127,6 +141,12 @@ export interface WheelSample {
   readonly dy: number;
   readonly shift: boolean;
   readonly ctrl: boolean;
+  /** `preventDefault()` alone (no `stopPropagation()`) — for a caller that
+   *  must suppress the browser's default scroll/zoom without also stopping
+   *  the wheel event from bubbling to any other listener. Mirrors
+   *  `KeySample`/`PointerSample`'s separate `preventDefault()`/`consume()`
+   *  pair. */
+  preventDefault(): void;
   consume(): void;
 }
 
@@ -180,6 +200,7 @@ export function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample 
     kind,
     key: e.key,
     code: e.code,
+    keyCode: e.keyCode,
     repeat: e.repeat,
     shift: e.shiftKey,
     alt: e.altKey,
@@ -209,6 +230,7 @@ function wheelSampleFrom(e: WheelEvent): WheelSample {
     dy: e.deltaY * scale,
     shift: e.shiftKey,
     ctrl: e.ctrlKey,
+    preventDefault: () => e.preventDefault(),
     consume: () => {
       e.preventDefault();
       e.stopPropagation();
@@ -231,6 +253,8 @@ function pointerSampleFrom(e: MouseEvent): PointerSample {
     button: e.button,
     clientX: e.clientX,
     clientY: e.clientY,
+    movementX: pe.movementX || 0,
+    movementY: pe.movementY || 0,
     shift: e.shiftKey,
     alt: e.altKey,
     pointerType,
@@ -721,6 +745,30 @@ export class El {
     ro.observe(this.raw);
     return () => ro.disconnect();
   }
+  /** Observe attribute mutations on this element (`MutationObserver` scoped
+   *  to `attributes: true, attributeFilter: names`); `fn()` fires on each
+   *  mutation batch. Owns the observer; the returned disposer stops it. A
+   *  guest-screen canvas whose `width`/`height` content attributes change at
+   *  runtime (Machines' `screen-host.ts` re-fitting the window to a guest
+   *  resolution change) is the reference use — CSS layout size alone
+   *  (`observeSize`) can't see this, since the canvas is letterbox-scaled
+   *  independently of its intrinsic backing size. */
+  observeAttrs(names: string[], fn: () => void): Dispose {
+    const mo = new MutationObserver(() => fn());
+    mo.observe(this.raw, { attributes: true, attributeFilter: names });
+    return () => mo.disconnect();
+  }
+  /** The `<canvas>` `width`/`height` IDL properties — numeric, canvas-
+   *  specific (NOT a generic attribute read: these have their own per-spec
+   *  parsing/defaulting). Machines' guest-screen re-fit reads a guest's
+   *  native framebuffer resolution this way. Throws if this element isn't a
+   *  canvas. */
+  canvasSize(): { width: number; height: number } {
+    if (!(this.raw instanceof HTMLCanvasElement)) {
+      throw new Error("El.canvasSize: element is not a <canvas>");
+    }
+    return { width: this.raw.width, height: this.raw.height };
+  }
 
   // ── scrolling ──
   /** Scroll the nearest scrollable ancestor just enough to reveal this element. */
@@ -985,6 +1033,15 @@ export function onWindowBlur(fn: () => void): Dispose {
   return () => window.removeEventListener("blur", fn);
 }
 
+/** Fires on `pagehide` (reload, tab close, back/forward-cache navigation) —
+ *  the one genuine `window`-scoped lifecycle event a DOM-free app needs to
+ *  flush unsaved state before the page goes away (Machines' guest disk
+ *  overlays / RAM snapshots; a document editor's final save). */
+export function onPageHide(fn: () => void): Dispose {
+  window.addEventListener("pagehide", fn);
+  return () => window.removeEventListener("pagehide", fn);
+}
+
 /** A window/document-scoped pointer stream — the module-level counterpart to
  *  `El.onPointerStream`, for a surface that must observe pointer activity it
  *  can't receive on its own element: a wallpaper game's fullscreen canvas is
@@ -1079,6 +1136,22 @@ export function observeHostSize(hostEl: unknown, fn: (w: number, h: number) => v
  *  itself. */
 export function onHostPointerDown(hostEl: unknown, fn: () => void): Dispose {
   return wrapUnknown(hostEl).on("pointerdown", fn);
+}
+
+/** The first descendant of an opaque handle matching `selector`, wrapped as
+ *  `El` (null if none) — the query-family counterpart to `mountHostChild`,
+ *  for a driver that never unwraps its host/window handle itself (Machines'
+ *  `screen-host.ts` locating the guest canvas a backend mounted into its
+ *  `.hostEl()` screen host). */
+export function queryHostChild(hostEl: unknown, selector: string): El | null {
+  return wrapUnknown(hostEl).query(selector);
+}
+
+/** Set an inline style property on an opaque handle — a `.hostEl()` handout,
+ *  or any other element a DOM-free caller was only ever given as `unknown`
+ *  (a yore-window handle, for `screen-host.ts`'s guest-resolution re-fit). */
+export function setHostStyle(hostEl: unknown, prop: string, value: string): void {
+  wrapUnknown(hostEl).style(prop, value);
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

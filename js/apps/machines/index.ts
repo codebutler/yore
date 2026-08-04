@@ -6,12 +6,12 @@
 // gate) — every yore-window handle it touches is treated as an opaque value
 // (never typed/introspected as a DOM element), which is what keeps it
 // compiling under tsconfig.nodom.json despite orchestrating real yore-windows
-// (same pattern as stickies'/scribe's index.ts). The one thing that
-// genuinely needs DOM (mounting the backend's guest screen into vm-view's
-// host element, fitting the window to the guest's resolution, and finding
-// the manager window by its `name` attribute) lives in the typed
-// screen-host.ts driver, excluded from the gate. The reactive chrome lives
-// in view.ts/gallery-view.ts/vm-view.ts.
+// (same pattern as stickies'/scribe's index.ts). Mounting the backend's guest
+// screen into vm-view's host element, fitting the window to the guest's
+// resolution, and finding the manager window by its `name` attribute all
+// live in screen-host.ts too — also DOM-free now (#627 Phase 3 §3), driven
+// entirely through sdk/platform/dom.ts's opaque-handle helpers. The reactive
+// chrome lives in view.ts/gallery-view.ts/vm-view.ts.
 
 import { toolkitApp, mountToolkitWindow, mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
@@ -61,13 +61,6 @@ import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { bindPageHide } from "./machines-window.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
-// VmHandle's own fields are plain scalars/Uint8Array/Promise (no DOM) — only
-// Backend.boot's `container: HTMLElement` param makes backend-types.ts a
-// tsconfig.drivers.json file; importing just the type here is the same
-// tolerated pull as boot-progress.ts's BootProgress import (see that file's
-// header + backend-types.ts's "Why this file is a DOM-typed driver" note):
-// the no-DOM gate (scripts/check-app-nodom.mjs) exempts backend-types.ts's
-// own diagnostics since it's listed in tsconfig.drivers.json.
 import type { VmHandle } from "./backends/backend-types.ts";
 
 // How long a clean guest-shutdown gets to halt the guest before the hard stop

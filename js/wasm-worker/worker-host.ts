@@ -5,6 +5,7 @@
 import { INPUT, CONTROL_I32_LEN, framebufferByteLength } from "./protocol.ts";
 import { toMacKeyCode } from "./keymap.ts";
 import { createAudioBridge } from "./audio-bridge.ts";
+import type { El } from "../../sdk/platform/dom.ts";
 
 /**
  * Starts the emulator harness on the main thread.
@@ -27,7 +28,7 @@ import { createAudioBridge } from "./audio-bridge.ts";
  */
 export async function startEngine({
   engineUrl,
-  canvas,
+  canvas: canvasHandle,
   romBytes,
   diskBytes,
   maxW = 512,
@@ -35,7 +36,13 @@ export async function startEngine({
   onDiskActivity,
 }: {
   engineUrl: string;
-  canvas: HTMLCanvasElement;
+  /** The on-screen `<canvas>`, as platform's `El` handle (so a DOM-free
+   *  caller — Machines' minivmac.ts — never names `HTMLCanvasElement` itself).
+   *  MUST be a plain, never-transferred canvas: this file calls
+   *  `getContext("2d")` on it directly, which throws on one whose control was
+   *  already handed to an `OffscreenCanvas` (e.g. via
+   *  `sdk/platform/canvas.ts`'s `CanvasEl`). */
+  canvas: El;
   romBytes: Uint8Array;
   diskBytes: Uint8Array;
   maxW?: number;
@@ -49,6 +56,7 @@ export async function startEngine({
   readDisk(index?: number): Promise<Uint8Array | null>;
   destroy(): void;
 }> {
+  const canvas = canvasHandle.raw as HTMLCanvasElement;
   const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
   const framebufferSAB = new SharedArrayBuffer(framebufferByteLength(maxW, maxH));
   const control = new Int32Array(controlSAB);

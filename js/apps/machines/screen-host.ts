@@ -1,20 +1,23 @@
-// screen-host.ts — Machines' genuinely DOM-owning residue: mounting a
-// running VM's guest screen (the backend's `boot()` attaches a `<canvas>`
-// etc. that the emulator paints into directly — v86/minivmac are real DOM-
-// owning engines, not expressible through the no-DOM toolkit gate) into
+// screen-host.ts — mounting a running VM's guest screen (the backend's
+// `boot()` attaches a `<canvas>` that the emulator paints into directly) into
 // vm-view's `screenHost` (`Widget.hostEl`'s opaque element), and fitting the
 // yore-window to the guest's native resolution afterward. Also the one lookup
-// that needs a live DOM attribute read (finding the "Machines" manager
-// window among `appWindows("machines")` by its `name` attribute, for the
-// gallery sheet's `sheet:` anchor). index.ts stays DOM-free by treating
-// every yore-window handle this file returns as an opaque value.
+// that finds the "Machines" manager window among `appWindows("machines")` by
+// its `name` attribute, for the gallery sheet's `sheet:` anchor.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
-// Values crossing the `.hostEl()` boundary arrive as `unknown` and are cast
-// ONCE at entry to their real DOM type.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. Every yore-window/host handle this file touches stays
+// `unknown`; the platform helpers (`queryHostChild`/`setHostStyle`/
+// `El.observeAttrs`/`El.canvasSize`, `sdk/platform/dom.ts`) do the actual DOM
+// work without this file ever naming a DOM type. `appWindows()` (js/app-
+// registry.ts, a DOM-typed module outside js/apps/) returns real elements,
+// but its own return-type errors under the no-DOM lib don't count against
+// this file's gate (only js/apps/** diagnostics do) — same tolerated pattern
+// archiver/index.ts already rides for the identical `appWindows(...).find(w
+// => w.classList...)` shape.
 
 import { appWindows } from "../../app-registry.ts";
+import { queryHostChild, setHostStyle, viewport } from "../../../sdk/platform/dom.ts";
 import type { BootProgress } from "./backends/backend-types.ts";
 
 // The VM backend seam (js/apps/machines/backends/*.js — checkJs:false, so the
@@ -45,27 +48,26 @@ export function findManagerWindow(): unknown {
 // changes video mode, so we watch those and re-fit; the inline letterbox
 // sizing from backends/screen.ts scales the screen to contain within the
 // host, so it's never clipped or scrolled. Ported from the classic
-// vm-window.js.
-function fitWindowToGuest(win: HTMLElement, host: HTMLElement): void {
-  const canvas = host.querySelector("canvas");
+// vm-window.js. `win`/`host` are opaque handles (the yore-window, the
+// screenHost `.hostEl()` box) — `queryHostChild`/`setHostStyle`/
+// `El.observeAttrs`/`El.canvasSize` do the actual DOM work.
+function fitWindowToGuest(win: unknown, host: unknown): void {
+  const canvas = queryHostChild(host, "canvas");
   if (!canvas) return;
   const CHROME_W = 6; // borders
   const CHROME_H = 58; // toolbar + statusbar + borders
   const apply = () => {
-    const gw = canvas.width;
-    const gh = canvas.height;
+    const { width: gw, height: gh } = canvas.canvasSize();
     if (!gw || !gh) return;
-    const w = Math.min(gw + CHROME_W, Math.round(window.innerWidth * 0.95));
-    const h = Math.min(gh + CHROME_H, Math.round(window.innerHeight * 0.92));
-    win.style.width = w + "px";
-    win.style.height = h + "px";
+    const vp = viewport();
+    const w = Math.min(gw + CHROME_W, Math.round(vp.width * 0.95));
+    const h = Math.min(gh + CHROME_H, Math.round(vp.height * 0.92));
+    setHostStyle(win, "width", w + "px");
+    setHostStyle(win, "height", h + "px");
   };
   apply();
   // Re-fit when the guest switches resolution (e.g. text → graphical).
-  new MutationObserver(apply).observe(canvas, {
-    attributes: true,
-    attributeFilter: ["width", "height"],
-  });
+  canvas.observeAttrs(["width", "height"], apply);
 }
 
 /**
@@ -89,6 +91,6 @@ export async function bootGuestScreen(
     onProgress,
     diskOverlay,
   );
-  fitWindowToGuest(winEl as HTMLElement, hostEl as HTMLElement);
+  fitWindowToGuest(winEl, hostEl);
   return handle;
 }

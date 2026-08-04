@@ -607,11 +607,19 @@ differs. Don't re-derive this — copy the spine and swap the body.
   `document:`/`isolated`, drafts, `win._history`/`_revert`, followById,
   collab via `ShareStatus` + peer windows. Copy it for Page/Sheet/Slide/Paint/
   Burst; only the body changes.
-- **cam / classicube / machines** — the `.hostEl()` + `<name>-window.ts`
-  DOM-driver pattern for a body the toolkit can't model (video/canvas pipeline,
-  WebGL engine, guest screen): chrome as widgets, the one irreducible surface
-  behind a single host handed to a DOM-typed, zero-`any` driver registered in
+- **cam / classicube** — the `.hostEl()` + `<name>-window.ts` DOM-driver
+  pattern for a body the toolkit can't model (video/canvas pipeline, WebGL
+  engine): chrome as widgets, the one irreducible surface behind a single
+  host handed to a DOM-typed, zero-`any` driver registered in
   `tsconfig.drivers.json` (which also exempts it from the no-DOM gate).
+  Machines' guest screen used to be a third example here but is now fully
+  DOM-free (#627 Phase 3 §3) — `screen-host.ts` and every backend
+  (`js/apps/machines/backends/*.ts`) drive their canvases entirely through
+  `sdk/platform/dom.ts`/`engine-host.ts`/`pointer-lock.ts` opaque handles
+  instead of an app-local DOM driver; `js/wasm-worker/`'s SAB-blit harness
+  (`worker-host.ts`/`basilisk-host.ts`) is the one remaining DOM-typed layer,
+  outside `js/apps/` entirely (it takes platform's `El` directly, not a
+  `.hostEl()` `unknown`).
 
 ## Prioritization (Eric's standing directive)
 

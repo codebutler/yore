@@ -14,8 +14,17 @@
 // documented remote-content exception. v86 is plain JS+wasm so it does NOT use
 // emscripten-slot: exclusive = false (multiple VMs may run at once).
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. The on-screen canvas is `sdk/platform/engine-host.ts`'s
+// `createBlitCanvas()` — a plain, never-transferred 2D canvas sized through
+// content ATTRIBUTES (not `sdk/platform/canvas.ts`'s `CanvasEl`, which PINS
+// the element's intrinsic size at `transferControlToOffscreen()` time — wrong
+// here, since `screen-host.ts`'s `fitWindowToGuest` re-fits the yore-window by
+// watching those same attributes with a `MutationObserver` on every guest
+// resolution change). Pointer lock goes through `sdk/platform/pointer-lock.ts`;
+// keyboard through the module-level `onGlobalKeys` (mirrors the original's
+// unconditional `window` keydown/keyup listener, internally gated on
+// `isActive()` exactly as before).
 
 import { V86_PROFILES } from "./v86-catalog.ts";
 import { getInstalledImage, v86StreamedAssets } from "../image-store.ts";
@@ -32,6 +41,16 @@ import { VsockMux } from "./vsock-mux.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
+import { createBlitCanvas } from "../../../../sdk/platform/engine-host.ts";
+import { pointerLock } from "../../../../sdk/platform/pointer-lock.ts";
+import {
+  onGlobalKeys,
+  onGlobalPointerStream,
+  type Dispose,
+  type KeySample,
+  type PointerSample,
+  type WheelSample,
+} from "../../../../sdk/platform/dom.ts";
 import type {
   Backend,
   ImageAsset,
@@ -219,14 +238,17 @@ export const v86Backend: Backend = {
     ];
   },
   async boot(container: unknown, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
-    const canvas = document.createElement("canvas");
+    const cv = createBlitCanvas();
     // Seed an initial size so fitWindowToGuest has dimensions before the first
     // frame; the worker reports the real resolution on the first ImageBitmap.
-    canvas.width = 720;
-    canvas.height = 400;
-    canvas.tabIndex = 0;
+    let curW = 720;
+    let curH = 400;
+    cv.setSize(curW, curH);
+    cv.el.attr("tabindex", "0");
+    const canvas = cv.el;
     const screen = mountGuestScreen(container, canvas);
-    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const blit = cv.ctx();
+    const pl = pointerLock(canvas);
 
     // The worker runs as a Blob URL (not the http-served script directly) so it
     // inherits THIS document's referrer policy — index.html's <meta
@@ -354,13 +376,15 @@ export const v86Backend: Backend = {
           break;
         case "frame": {
           const bmp = m.bitmap;
-          if (m.resized && (canvas.width !== bmp.width || canvas.height !== bmp.height)) {
-            // Setting width/height mutates the attributes, which fitWindowToGuest
-            // observes to re-fit the window on a guest resolution change.
-            canvas.width = bmp.width;
-            canvas.height = bmp.height;
+          if (m.resized && (curW !== bmp.width || curH !== bmp.height)) {
+            // Setting the width/height ATTRIBUTES mutates them, which
+            // fitWindowToGuest observes to re-fit the window on a guest
+            // resolution change.
+            curW = bmp.width;
+            curH = bmp.height;
+            cv.setSize(curW, curH);
           }
-          ctx.drawImage(bmp, 0, 0);
+          blit.drawImageBitmap(bmp, 0, 0);
           bmp.close();
           break;
         }
@@ -541,16 +565,12 @@ export const v86Backend: Backend = {
     let focused = false;
     const buttons = [false, false, false]; // left, middle, right
 
-    // Pointer-lock state: the canvas lives in the VM window's shadow root, so
-    // the document-level pointerLockElement RETARGETS to the shadow HOST (the
-    // same retargeting as document.activeElement — see CLAUDE.md's shadow
-    // rules; chopper's input.ts hit this first). A bare
-    // `document.pointerLockElement === canvas` is therefore ALWAYS false
-    // here, which silently killed the whole v86 mouse pipeline — read the
-    // lock state off the canvas's own root node instead.
-    const isLocked = () =>
-      ((canvas.getRootNode() as Document | ShadowRoot).pointerLockElement ??
-        document.pointerLockElement) === canvas;
+    // Pointer-lock state (sdk/platform/pointer-lock.ts — reads the lock off
+    // the canvas's own shadow root, since the document-level
+    // pointerLockElement RETARGETS to the shadow HOST; see CLAUDE.md's shadow
+    // rules — a bare `document.pointerLockElement === canvas` is ALWAYS false
+    // in an app window and silently killed the whole v86 mouse pipeline).
+    const isLocked = () => pl.locked();
 
     // Mouse-pipeline debug (CLAUDE.md's instrumentation rule): flip
     // localStorage["yore.machines.mouseDebug"]="1" and every capture decision
@@ -577,46 +597,44 @@ export const v86Backend: Backend = {
       dbg("vmmouse absolute →", on, forceRelative ? "(forceRelative)" : "");
       if (on && !forceRelative) {
         try {
-          if (isLocked()) document.exitPointerLock();
+          if (isLocked()) pl.exit();
         } catch {
           /* ignore */
         }
-        canvas.style.cursor = "none";
+        canvas.style("cursor", "none");
       } else if (!on && !forceRelative) {
-        canvas.style.cursor = "";
+        canvas.clearStyle("cursor");
       }
     }
 
     const isActive = () => focused || isLocked();
 
-    const onKey = (down: boolean) => (ev: KeyboardEvent) => {
+    const onKeySample = (k: KeySample) => {
       if (!isActive()) return;
-      const codes = translator.translate(ev.code, ev.keyCode, down, ev.repeat);
+      const codes = translator.translate(k.code, k.keyCode, k.kind === "down", k.repeat);
       if (codes.length) {
-        ev.preventDefault();
+        k.preventDefault();
         worker.postMessage({ type: "scancodes", codes });
       }
     };
-    const kd = onKey(true);
-    const ku = onKey(false);
 
     const releaseHeldKeys = () => {
       const codes = translator.releaseAll();
       if (codes.length) worker.postMessage({ type: "scancodes", codes });
     };
 
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (p: PointerSample) => {
       if (seamless()) {
         // Seamless: forward the pointer's canvas-relative position (no lock).
-        const [x, y, w, h] = v86AbsPayload(ev.clientX, ev.clientY, canvas.getBoundingClientRect());
+        const [x, y, w, h] = v86AbsPayload(p.clientX, p.clientY, canvas.measure());
         // Stock v86 MouseAdapter ALWAYS sends mouse-delta alongside mouse-absolute.
         // Guest vmmouse wakes on the resulting PS/2 IRQ12, ignores those bytes,
         // and reads absolute coords from the VMware backdoor. Machines disables
         // the DOM adapter, so without this dual-send (and the libv86
         // mouse_fake_event wake on queue push) the absolute queue fills and the
         // guest cursor only updates when a click happens to raise IRQ12.
-        const dx = ev.movementX;
-        const dy = ev.movementY;
+        const dx = p.movementX;
+        const dy = p.movementY;
         if (++moveCount % 200 === 1) dbg("abs+delta", x, y, "dxy", dx, dy);
         worker.postMessage({ type: "mouse-abs", x, y, w, h });
         // A zero movement still needs an IRQ wake (QEMU nudges dx by 1). The
@@ -632,41 +650,41 @@ export const v86Backend: Backend = {
         if (++moveCount % 200 === 1) dbg("move dropped (pointer not locked)");
         return;
       }
-      if (++moveCount % 200 === 1) dbg("delta", ev.movementX, ev.movementY);
-      worker.postMessage({ type: "mouse-delta", dx: ev.movementX, dy: ev.movementY });
+      if (++moveCount % 200 === 1) dbg("delta", p.movementX, p.movementY);
+      worker.postMessage({ type: "mouse-delta", dx: p.movementX, dy: p.movementY });
     };
-    const onDown = (ev: MouseEvent) => {
+    const onDown = (p: PointerSample) => {
       canvas.focus();
       // Relative mode: the first click captures the pointer (VirtualBox-style;
       // Esc releases it). Absolute/seamless mode needs no capture — buttons
       // flow straight through. Shift+click forces relative capture even when
       // the guest has enabled vmmouse (recovery after a broken Tools install).
-      if (seamless() && ev.shiftKey && !isLocked()) {
+      if (seamless() && p.shift && !isLocked()) {
         forceRelative = true;
-        canvas.style.cursor = "";
+        canvas.clearStyle("cursor");
         dbg("mousedown → forceRelative + requestPointerLock");
-        canvas.requestPointerLock?.();
+        pl.request();
         return;
       }
       if (!seamless() && !isLocked()) {
         dbg("mousedown → requestPointerLock");
-        canvas.requestPointerLock?.();
+        pl.request();
         return;
       }
-      if (ev.button < 3) buttons[ev.button] = true;
-      dbg("button down", ev.button);
+      if (p.button < 3) buttons[p.button] = true;
+      dbg("button down", p.button);
       worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
     };
-    const onUp = (ev: MouseEvent) => {
+    const onUp = (p: PointerSample) => {
       if (!seamless() && !isLocked()) return;
-      if (ev.button < 3) buttons[ev.button] = false;
-      dbg("button up", ev.button);
+      if (p.button < 3) buttons[p.button] = false;
+      dbg("button up", p.button);
       worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
     };
-    const onWheel = (ev: WheelEvent) => {
+    const onWheel = (w: WheelSample) => {
       if (!seamless() && !isLocked()) return;
-      ev.preventDefault();
-      worker.postMessage({ type: "mouse-wheel", delta: ev.deltaY < 0 ? 1 : -1 });
+      w.preventDefault();
+      worker.postMessage({ type: "mouse-wheel", delta: w.dy < 0 ? 1 : -1 });
     };
     const onFocus = () => {
       focused = true;
@@ -675,8 +693,7 @@ export const v86Backend: Backend = {
       focused = false;
       releaseHeldKeys();
     };
-    const onPointerLockChange = () => {
-      const locked = isLocked();
+    const onPointerLockChange = (locked: boolean) => {
       dbg("pointerlockchange → locked:", locked, forceRelative ? "(forceRelative)" : "");
       worker.postMessage({ type: "mouse-pointer-lock", on: locked });
       if (!locked) {
@@ -684,21 +701,26 @@ export const v86Backend: Backend = {
         if (forceRelative) {
           forceRelative = false;
           dbg("forceRelative cleared");
-          if (absoluteActive) canvas.style.cursor = "none";
+          if (absoluteActive) canvas.style("cursor", "none");
         }
       }
     };
 
-    canvas.addEventListener("mousemove", onMove);
-    canvas.addEventListener("mousedown", onDown);
-    window.addEventListener("mouseup", onUp);
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-    canvas.addEventListener("focus", onFocus);
-    canvas.addEventListener("blur", onBlur);
-    window.addEventListener("keydown", kd);
-    window.addEventListener("keyup", ku);
-    document.addEventListener("pointerlockchange", onPointerLockChange);
+    // Canvas-scoped: mousemove/mousedown/wheel/contextmenu/focus/blur.
+    // Window-scoped (matching the original's `window.addEventListener`
+    // choices): mouseup (so a release outside the canvas is never missed)
+    // and keydown/keyup (SDL-style broad capture, gated by isActive()
+    // inside the handler — see the module header). Document-scoped:
+    // pointerlockchange (`pl.onChange`).
+    const disposers: Dispose[] = [
+      canvas.onPointerStream({ onMove, onDown, onContextMenu: (p) => p.preventDefault() }),
+      onGlobalPointerStream({ onUp }),
+      canvas.onWheel(onWheel),
+      canvas.on("focus", onFocus),
+      canvas.on("blur", onBlur),
+      onGlobalKeys(onKeySample),
+      pl.onChange(onPointerLockChange),
+    ];
 
     return {
       // Virtual hardware shown as status-bar indicators: IDE hard disk, ATAPI
@@ -784,19 +806,11 @@ export const v86Backend: Backend = {
           /* ignore */
         }
         try {
-          if (isLocked()) document.exitPointerLock();
+          if (isLocked()) pl.exit();
         } catch {
           /* ignore */
         }
-        canvas.removeEventListener("mousemove", onMove);
-        canvas.removeEventListener("mousedown", onDown);
-        window.removeEventListener("mouseup", onUp);
-        canvas.removeEventListener("wheel", onWheel);
-        canvas.removeEventListener("focus", onFocus);
-        canvas.removeEventListener("blur", onBlur);
-        window.removeEventListener("keydown", kd);
-        window.removeEventListener("keyup", ku);
-        document.removeEventListener("pointerlockchange", onPointerLockChange);
+        for (const off of disposers) off();
         // Ask the worker to power down, then terminate it.
         await new Promise<void>((resolve) => {
           const onDestroyed = (e: MessageEvent) => {

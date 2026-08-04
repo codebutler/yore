@@ -160,3 +160,203 @@ export function loadWorkletModule(audioCtx: BaseAudioContext, url: string): Prom
   perCtx.set(url, p);
   return p;
 }
+
+// ── Opaque node-graph seams for DOM-free callers (#627 Phase 3) ────────────
+// AudioContext/GainNode/AudioBufferSourceNode/OscillatorNode only exist under
+// lib.dom.d.ts, not the no-DOM gate's webworker lib — so js/apps/** code
+// (Machines' qemu/v86 audio bridges) can't name them directly. These two
+// factories hold the real Web Audio node graph in here (a loose js/ seam,
+// outside the gate) and hand back a narrow, plain-data surface instead.
+
+/** A guest PCM mixer bus: schedule one-shot interleaved-channel blocks onto a
+ *  shared gain feeding the master (qemu-audio-bridge's simple fire-and-forget
+ *  DAC model — no pull/ended bookkeeping, no tone generator). */
+export interface AudioMixBus {
+  /** live AudioContext.currentTime, or null before the context exists yet */
+  now(): number | null;
+  /** Schedule one block (one Float32Array per channel, equal length) to start
+   *  at `atSeconds`. Returns the block's duration in seconds, or 0 if the
+   *  AudioContext isn't ready yet (nothing was scheduled). */
+  scheduleMultiChannel(
+    channels: Float32Array<ArrayBuffer>[],
+    sampleRate: number,
+    atSeconds: number,
+  ): number;
+  /** Disconnect the bus (in-flight blocks stop reaching the speakers). */
+  destroy(): void;
+}
+
+export function createMixBus(): AudioMixBus {
+  let out: GainNode | null = null;
+  function graph(): { ctx: AudioContext; out: GainNode } | null {
+    ensureAudio();
+    const ctx = audioCtx;
+    const master = masterGain;
+    if (!ctx || !master) return null;
+    if (!out) {
+      out = ctx.createGain();
+      out.connect(master);
+    }
+    return { ctx, out };
+  }
+  return {
+    now: () => {
+      ensureAudio(); // matches graph()'s always-prime-the-context behavior
+      return audioCtx?.currentTime ?? null;
+    },
+    scheduleMultiChannel(channels, sampleRate, atSeconds) {
+      const g = graph();
+      if (!g || !channels.length || !channels[0]!.length) return 0;
+      const buf = g.ctx.createBuffer(channels.length, channels[0]!.length, sampleRate);
+      for (let ch = 0; ch < channels.length; ch++) buf.copyToChannel(channels[ch]!, ch);
+      const src = g.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(g.out);
+      src.start(atSeconds);
+      return buf.duration;
+    },
+    destroy() {
+      out?.disconnect();
+      out = null;
+    },
+  };
+}
+
+/** A pull-model DAC bus + a persistent square-wave tone generator — the
+ *  vocabulary Machines' v86-audio-bridge needs (a gapless running-cursor DAC
+ *  with "drop not-yet-started blocks" + a PC-speaker oscillator toggled on
+ *  gate/frequency changes). Distinct from `AudioMixBus`: stereo-only, tracks
+ *  in-flight blocks so a caller can rewind its own pacing cursor after a
+ *  guest DMA disable. */
+export interface DacToneBus {
+  now(): number | null;
+  /** Schedule one stereo block at `atSeconds`; `onEnded` fires once playback
+   *  completes (drives the pull-model's next DMA request). Returns the
+   *  block's duration in seconds, or 0 if not yet schedulable. */
+  scheduleStereo(
+    left: Float32Array<ArrayBuffer>,
+    right: Float32Array<ArrayBuffer>,
+    sampleRate: number,
+    atSeconds: number,
+    onEnded: () => void,
+  ): number;
+  /** Stop+disconnect every block not yet started (queued strictly after
+   *  `now()`); the currently-playing block is left alone. Returns how many
+   *  were dropped, how many were live in total, and the end time of what's
+   *  left playing (a cursor-rewind target). */
+  dropFuture(): { dropped: number; total: number; keepEndSeconds: number };
+  /** Lazily create (once) the square-wave tone generator and set its
+   *  frequency (only applied while `gain > 0`, matching the original
+   *  gate/frequency-can-arrive-in-either-order behavior) + gain. A no-op
+   *  while the tone has never been audible (never touches the AudioContext
+   *  for a silent guest). */
+  setTone(freqHz: number, gain: number): void;
+  /** Tear down every live DAC block + the tone generator + the bus gain. */
+  destroy(): void;
+}
+
+export function createDacToneBus(): DacToneBus {
+  let out: GainNode | null = null;
+  const live = new Map<AudioBufferSourceNode, number>(); // src -> scheduled start time
+  let osc: OscillatorNode | null = null;
+  let oscGain: GainNode | null = null;
+
+  function graph(): { ctx: AudioContext; out: GainNode } | null {
+    ensureAudio();
+    const ctx = audioCtx;
+    const master = masterGain;
+    if (!ctx || !master) return null;
+    if (!out) {
+      out = ctx.createGain();
+      out.connect(master);
+    }
+    return { ctx, out };
+  }
+
+  return {
+    now: () => audioCtx?.currentTime ?? null,
+    scheduleStereo(left, right, sampleRate, atSeconds, onEnded) {
+      const g = graph();
+      if (!g || !left.length) return 0;
+      const buf = g.ctx.createBuffer(2, left.length, sampleRate);
+      buf.copyToChannel(left, 0);
+      buf.copyToChannel(right.length === left.length ? right : left, 1);
+      const src = g.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(g.out);
+      src.addEventListener("ended", () => {
+        live.delete(src);
+        onEnded();
+      });
+      live.set(src, atSeconds);
+      src.start(atSeconds);
+      return buf.duration;
+    },
+    dropFuture() {
+      const ctx = audioCtx;
+      const now = ctx?.currentTime ?? 0;
+      let keepEnd = now;
+      let dropped = 0;
+      const total = live.size;
+      for (const [src, at] of live) {
+        if (at > now + 0.0005) {
+          try {
+            src.stop();
+          } catch {
+            /* already stopped */
+          }
+          try {
+            src.disconnect();
+          } catch {
+            /* already disconnected */
+          }
+          live.delete(src);
+          dropped++;
+        } else {
+          keepEnd = Math.max(keepEnd, at + (src.buffer?.duration ?? 0));
+        }
+      }
+      return { dropped, total, keepEndSeconds: keepEnd };
+    },
+    setTone(freqHz, gain) {
+      if (gain <= 0 && !osc) return; // never touch the AudioContext for a silent guest
+      const g = graph();
+      if (!g) return;
+      if (!osc) {
+        osc = g.ctx.createOscillator();
+        osc.type = "square";
+        oscGain = g.ctx.createGain();
+        oscGain.gain.value = 0;
+        osc.connect(oscGain);
+        oscGain.connect(g.out);
+        osc.start();
+      }
+      if (gain > 0) osc.frequency.value = freqHz;
+      oscGain!.gain.value = gain;
+    },
+    destroy() {
+      for (const [src] of live) {
+        try {
+          src.stop();
+        } catch {
+          /* already stopped */
+        }
+        try {
+          src.disconnect();
+        } catch {
+          /* already disconnected */
+        }
+      }
+      live.clear();
+      try {
+        osc?.stop();
+      } catch {
+        /* already stopped */
+      }
+      osc?.disconnect();
+      oscGain?.disconnect();
+      out?.disconnect();
+      osc = oscGain = out = null;
+    },
+  };
+}

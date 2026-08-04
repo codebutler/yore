@@ -1050,6 +1050,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
         kind: "down",
         key: e.key,
         code: e.code,
+        keyCode: e.keyCode,
         repeat: e.repeat,
         shift: e.shiftKey,
         alt: e.altKey,

@@ -36,9 +36,20 @@
 // fallback. Snapshot restores replay "dac-enable"/"dac-disable" from
 // set_state, so a restored guest resumes cleanly.
 //
-// DOM-typed driver file (AudioContext) — registered in tsconfig.drivers.json.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. The actual Web Audio node graph (AudioContext/
+// GainNode/AudioBufferSourceNode/OscillatorNode — lib.dom.d.ts-only types)
+// lives behind `js/audio.ts`'s `createDacToneBus()` seam; this file only ever
+// sees plain numbers, typed arrays, and its own local `cursor`/`liveSources`-
+// replacement bookkeeping (now owned by the bus).
 
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../../audio.ts";
+import { createDacToneBus, type DacToneBus } from "../../../audio.ts";
+
+// `localStorage` only exists under lib.dom.d.ts — read through a minimal
+// structural cast, same pattern as mouse-debug.ts.
+type MaybeStorage = {
+  localStorage?: { getItem(k: string): string | null };
+};
 
 // Persistent instrumentation (CLAUDE.md's debugging rule, the mouse-debug.ts
 // shape): flip localStorage["yore.machines.audioDebug"]="1" and the bridge
@@ -48,7 +59,7 @@ import { ensureAudio, getAudioCtx, getMasterGain } from "../../../audio.ts";
 function audioDbg(): (...args: unknown[]) => void {
   let on = false;
   try {
-    on = localStorage.getItem("yore.machines.audioDebug") === "1";
+    on = (globalThis as MaybeStorage).localStorage?.getItem("yore.machines.audioDebug") === "1";
   } catch {
     /* storage unavailable — leave the instrumentation off */
   }
@@ -97,47 +108,16 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
   /** At most one outstanding dac-request-data (prevents autoinit over-pull). */
   let pending = false;
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
-  /** In-flight DAC sources with their AudioContext start time. */
-  const liveSources = new Map<AudioBufferSourceNode, number>();
-
-  // Lazy node graph — built on the first audible event so a silent guest
-  // never touches the AudioContext (and ensureAudio()'s pre-gesture suspend
-  // covers autoplay policy: the VM canvas click that focuses the guest is
-  // the unlock).
-  let out: GainNode | null = null;
-  let osc: OscillatorNode | null = null;
-  let oscGain: GainNode | null = null;
   let speakerOn = false; // port 61h gate bit
   let speakerMode = 3; // PIT counter-2 mode; 3 = square-wave tone
   let speakerFreq = 440; // last PIT-programmed frequency
   const stats = { dacBlocks: 0, speakerUpdates: 0, dacRequests: 0 };
 
-  function graph(): { ctx: AudioContext; out: GainNode } | null {
-    ensureAudio();
-    const ctx = getAudioCtx();
-    const master = getMasterGain();
-    if (!ctx || !master) return null;
-    if (!out) {
-      out = ctx.createGain();
-      out.connect(master);
-    }
-    return { ctx, out };
-  }
-
-  function speakerGraph(): { ctx: AudioContext; gain: GainNode } | null {
-    const g = graph();
-    if (!g) return null;
-    if (!osc) {
-      osc = g.ctx.createOscillator();
-      osc.type = "square";
-      oscGain = g.ctx.createGain();
-      oscGain.gain.value = 0;
-      osc.connect(oscGain);
-      oscGain.connect(g.out);
-      osc.start();
-    }
-    return { ctx: g.ctx, gain: oscGain as GainNode };
-  }
+  // The DAC block bookkeeping (in-flight sources + their start times) and the
+  // speaker oscillator/gain live behind this bus (js/audio.ts) — lazily built
+  // on the first audible event, same "never touch the AudioContext for a
+  // silent guest" posture the original hand-rolled graph()/speakerGraph() had.
+  const bus: DacToneBus = createDacToneBus();
 
   // Audible = gate on AND the PIT is in square-wave mode with a sane rate.
   // Frequency + mode arrive on their own event and may precede or follow the
@@ -147,11 +127,7 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
     dbg(
       `pcspeaker ${audible ? "ON" : "off"} gate=${speakerOn} mode=${speakerMode} freq=${Math.round(speakerFreq)}`,
     );
-    if (!audible && !osc) return; // stay off the AudioContext until needed
-    const s = speakerGraph();
-    if (!s || !osc) return;
-    if (audible) osc.frequency.value = speakerFreq;
-    s.gain.gain.value = audible ? SPEAKER_GAIN : 0;
+    bus.setTone(speakerFreq, audible ? SPEAKER_GAIN : 0);
   }
 
   function clearPendingTimer() {
@@ -159,66 +135,17 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
     pendingTimer = null;
   }
 
-  function leadS(ctx: AudioContext): number {
-    return cursor - ctx.currentTime;
-  }
-
-  /**
-   * Drop DAC sources that have not started yet (autoinit copies queued ahead
-   * of the playhead). Leave the currently-playing block alone so a real click
-   * isn't cut off mid-sample; rewind `cursor` to the end of what remains.
-   */
-  function dropFutureDac() {
-    const ctx = getAudioCtx();
-    const now = ctx?.currentTime ?? 0;
-    let keepEnd = now;
-    for (const [src, at] of liveSources) {
-      if (at > now + 0.0005) {
-        try {
-          src.stop();
-        } catch {
-          /* already stopped */
-        }
-        try {
-          src.disconnect();
-        } catch {
-          /* already disconnected */
-        }
-        liveSources.delete(src);
-      } else {
-        const dur = src.buffer?.duration ?? 0;
-        keepEnd = Math.max(keepEnd, at + dur);
-      }
-    }
-    cursor = keepEnd;
-  }
-
-  /** Tear down every DAC source (destroy path). */
-  function dropAllDac() {
-    for (const [src] of liveSources) {
-      try {
-        src.stop();
-      } catch {
-        /* already stopped */
-      }
-      try {
-        src.disconnect();
-      } catch {
-        /* already disconnected */
-      }
-    }
-    liveSources.clear();
-    const ctx = getAudioCtx();
-    if (ctx) cursor = ctx.currentTime;
+  function leadS(now: number): number {
+    return cursor - now;
   }
 
   /** Ask the SB16 for another DMA block when the scheduled lead is thin. */
   function pump() {
     if (destroyed || !dacEnabled || pending) return;
-    const ctx = getAudioCtx();
+    const now = bus.now();
     // No context yet (pre-gesture): still request so the guest's DMA IRQ
     // path keeps moving; schedule() is a no-op until ensureAudio unlocks.
-    if (ctx && leadS(ctx) >= LEAD_S) return;
+    if (now != null && leadS(now) >= LEAD_S) return;
     pending = true;
     stats.dacRequests++;
     clearPendingTimer();
@@ -231,7 +158,7 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
     }, PENDING_MS);
     dbg(
       `dac request #${stats.dacRequests}` +
-        (ctx ? ` lead=${leadS(ctx).toFixed(3)}s` : " (no AudioContext yet)"),
+        (now != null ? ` lead=${leadS(now).toFixed(3)}s` : " (no AudioContext yet)"),
     );
     post.postMessage({ type: "audio-send", ev: "dac-request-data", data: undefined });
   }
@@ -249,12 +176,12 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
    * cannot dump many copies of a short click into the timeline in one burst.
    */
   function requestMore(chunkS: number) {
-    const ctx = getAudioCtx();
-    if (!ctx) {
+    const now = bus.now();
+    if (now == null) {
       schedulePump(Math.max(8, chunkS * 1000));
       return;
     }
-    const L = leadS(ctx);
+    const L = leadS(now);
     if (L >= LEAD_S) return;
     if (L < CRITICAL_S) {
       schedulePump(0);
@@ -265,22 +192,11 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
 
   // structured-clone delivery guarantees plain ArrayBuffer backing (never SAB)
   function schedule(left: Float32Array<ArrayBuffer>, right: Float32Array<ArrayBuffer>) {
-    const g = graph();
-    if (!g || !left.length) return 0;
-    const buf = g.ctx.createBuffer(2, left.length, sampleRate);
-    buf.copyToChannel(left, 0);
-    buf.copyToChannel(right.length === left.length ? right : left, 1);
-    const src = g.ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect(g.out);
-    // Consumption-driven pull (worklet/lb "ended" / process-low watermark).
-    src.addEventListener("ended", () => {
-      liveSources.delete(src);
-      if (!destroyed && dacEnabled) pump();
-    });
-
-    const now = g.ctx.currentTime;
-    const chunkS = buf.duration;
+    const now = bus.now();
+    if (now == null || !left.length) return 0;
+    // AudioBuffer.duration is exactly length/sampleRate — the same value the
+    // bus's own createBuffer(...) will compute once it schedules below.
+    const chunkS = left.length / sampleRate;
     if (cursor < now) {
       // Underrun: snap to now+pad and urgently refill. (Don't invent a long
       // virtual-silence lead — that just schedules more autoinit copies.)
@@ -289,15 +205,18 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
     }
 
     const at = Math.max(cursor, now + PAD_S);
-    liveSources.set(src, at);
-    src.start(at);
-    cursor = at + chunkS;
+    // Consumption-driven pull (worklet/lb "ended" / process-low watermark).
+    const dur = bus.scheduleStereo(left, right, sampleRate, at, () => {
+      if (!destroyed && dacEnabled) pump();
+    });
+    if (!dur) return 0;
+    cursor = at + dur;
     stats.dacBlocks++;
     dbg(
       `dac block #${stats.dacBlocks} ${left.length} frames @${sampleRate}Hz` +
-        ` chunk=${chunkS.toFixed(3)}s lead=${leadS(g.ctx).toFixed(3)}s`,
+        ` chunk=${dur.toFixed(3)}s lead=${leadS(now).toFixed(3)}s`,
     );
-    return chunkS;
+    return dur;
   }
 
   // The SB16 sent "speaker-confirm-initialized" at construction (before this
@@ -321,16 +240,14 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
           pump();
           break;
         case "dac-disable": {
-          const now = getAudioCtx()?.currentTime ?? 0;
-          let future = 0;
-          for (const at of liveSources.values()) if (at > now) future++;
-          dbg(`dac disable (pump off) — drop ${future}/${liveSources.size} future source(s)`);
           dacEnabled = false;
           pending = false;
           clearPendingTimer();
           // Guest paused the DSP — anything queued past "now" is almost
           // certainly autoinit re-copies of the just-finished sound.
-          dropFutureDac();
+          const { dropped, total, keepEndSeconds } = bus.dropFuture();
+          cursor = keepEndSeconds;
+          dbg(`dac disable (pump off) — drop ${dropped}/${total} future source(s)`);
           break;
         }
         case "dac-send-data": {
@@ -365,16 +282,7 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
       dacEnabled = false;
       pending = false;
       clearPendingTimer();
-      dropAllDac();
-      try {
-        osc?.stop();
-      } catch {
-        /* already stopped */
-      }
-      osc?.disconnect();
-      oscGain?.disconnect();
-      out?.disconnect();
-      osc = oscGain = out = null;
+      bus.destroy();
     },
   };
 }

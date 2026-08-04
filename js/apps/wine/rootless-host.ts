@@ -27,7 +27,7 @@ import {
   type PcwmInputKind,
   PCWM_FMT,
 } from "./winepc-abi.ts";
-import { acceptGuestCreate } from "./rootless-create-filter.ts";
+import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
 
 export type WineRootlessMode = "native" | "managed";
 
@@ -97,6 +97,8 @@ interface HostView {
   dead: boolean;
   /** Owned popup / menu (non-zero parent hwnd). */
   owned: boolean;
+  /** Transient popup (menu / tooltip): a window, but never a taskbar entry. */
+  transient: boolean;
 }
 
 /**
@@ -501,6 +503,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
           noResize: true,
           noMaximize: true,
           minimized: true,
+          // Menus / tooltips are windows, not taskbar entries (see
+          // isTransientPopup — this is Win32's own rule).
+          ...(view.transient ? { noTaskButton: true } : {}),
           ...(chromeless ? { noTitlebar: true } : { onClose: () => sendChromeClose(hwnd) }),
         },
         (chrome) => {
@@ -642,6 +647,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       unwire: null,
       dead: false,
       owned,
+      transient: isTransientPopup(msg.style, msg.exstyle),
     };
     if (inputDebug()) {
       console.log(

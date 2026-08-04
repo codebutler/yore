@@ -46,8 +46,6 @@
     "js/apps/paint/strokes.ts",
     "js/apps/retro/player.ts",
     "js/apps/reversi/reversi-window.ts",
-    "js/apps/scummvm/engine.ts",
-    "js/apps/scummvm/scummvm-window.ts",
     "js/apps/sheet/sheet-window.ts",
     "js/apps/sheet/overlay.ts",
     "js/apps/slide/render.ts",

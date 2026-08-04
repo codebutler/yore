@@ -1051,6 +1051,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
         key: e.key,
         code: e.code,
         keyCode: e.keyCode,
+        location: e.location,
         repeat: e.repeat,
         shift: e.shiftKey,
         alt: e.altKey,

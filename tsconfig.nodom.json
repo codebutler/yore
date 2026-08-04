@@ -150,6 +150,8 @@
     "js/apps/doom/engine.ts",
     "js/apps/scummvm/index.ts",
     "js/apps/scummvm/view.ts",
+    "js/apps/scummvm/engine.ts",
+    "js/apps/scummvm/scummvm-window.ts",
     "js/apps/tic80/index.ts",
     "js/apps/tic80/view.ts",
     "js/apps/tic80/engine.ts",

@@ -370,3 +370,57 @@ export function createDacToneBus(): DacToneBus {
     },
   };
 }
+
+/** A dedicated, independent AudioContext-backed gapless PCM scheduler — for
+ *  an off-thread engine that ships decoded PCM buffers to the main thread to
+ *  play (ScummVM's worker: SDL's audio backend runs off-thread and has no
+ *  AudioContext of its own), rather than routing through the shared master
+ *  graph above (each stream needs its own scheduling clock, independent of
+ *  the desktop-wide master gain/mute). This is the "loose js/ audio seam"
+ *  DOM-free `sdk/platform`/`js/apps/**` nodom code holds `AudioContext`
+ *  behind — see `.claude/rules/gui-apps.md` §"Apps are DOM-free": a nodom
+ *  caller imports only `createPcmStream`/`PcmStream`, never names
+ *  `AudioContext` itself. */
+export interface PcmStream {
+  /** Schedule one buffer of decoded PCM, gaplessly appended after whatever
+   *  is already queued (drops silently if scheduling has fallen too far
+   *  behind — see the inline comment). Lazily creates the AudioContext on
+   *  first call. */
+  play(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void;
+  /** Close the AudioContext (idempotent — safe to call on an already-closed
+   *  or never-created stream). */
+  close(): void;
+}
+
+export function createPcmStream(): PcmStream {
+  let ctx: AudioContext | null = null;
+  let nextTime = 0;
+  return {
+    play(sampleRate, channels) {
+      if (!ctx) {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      const frames = channels[0]?.length || 0;
+      if (!frames) return;
+      const buf = ctx.createBuffer(channels.length, frames, sampleRate);
+      for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      const now = ctx.currentTime;
+      if (nextTime < now + 0.02) nextTime = now + 0.06; // prime lookahead
+      if (nextTime > now + 0.5) return; // drop if we somehow ran far ahead
+      src.start(nextTime);
+      nextTime += frames / sampleRate;
+    },
+    close() {
+      try {
+        ctx?.close();
+      } catch {
+        /* already closed */
+      }
+      ctx = null;
+    },
+  };
+}

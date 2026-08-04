@@ -74,6 +74,10 @@ export interface PointerSample {
   readonly movementY: number;
   readonly shift: boolean;
   readonly alt: boolean;
+  /** ctrl/meta modifiers — added for ScummVM's mouse-forward-to-worker path
+   *  (the guest reads them on mouse events, not just keys). */
+  readonly ctrl: boolean;
+  readonly meta: boolean;
   readonly pointerType: "mouse" | "touch" | "pen";
   preventDefault(): void;
   /** `preventDefault()` + `stopPropagation()` in one call — a wallpaper game
@@ -106,6 +110,9 @@ export interface KeySample {
    *  `KeyboardAdapter` scancode map, `v86-keymap.ts`'s `KEYCODE_MAP`). 0 when
    *  the browser doesn't report one. */
   readonly keyCode: number;
+  /** `KeyboardEvent.location` (0 standard / 1 left / 2 right / 3 numpad) —
+   *  same rationale as `keyCode`. */
+  readonly location: number;
   readonly repeat: boolean;
   readonly shift: boolean;
   readonly alt: boolean;
@@ -201,6 +208,7 @@ export function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample 
     key: e.key,
     code: e.code,
     keyCode: e.keyCode,
+    location: e.location,
     repeat: e.repeat,
     shift: e.shiftKey,
     alt: e.altKey,
@@ -257,6 +265,8 @@ function pointerSampleFrom(e: MouseEvent): PointerSample {
     movementY: pe.movementY || 0,
     shift: e.shiftKey,
     alt: e.altKey,
+    ctrl: e.ctrlKey,
+    meta: e.metaKey,
     pointerType,
     preventDefault: () => e.preventDefault(),
     consume: () => {
@@ -703,7 +713,7 @@ export class El {
     return this.raw.attachShadow({ mode: "open" });
   }
 
-  // ── <progress> reads ──
+  // ── <progress> reads/writes ──
   // `.value`/`.position` are computed native reads with no attribute mirror
   // (position is value/max, or -1 when indeterminate), so a progress bar's
   // state queries go through these rather than `getValue`/`attr`.
@@ -712,6 +722,12 @@ export class El {
   }
   progressPosition(): number {
     return (this.raw as HTMLProgressElement).position;
+  }
+  /** Set the live `.value` PROPERTY (not the `value` content attribute —
+   *  `attr("value", …)` only sets the initial state; a driver updating a
+   *  progress bar during a download must write the property). */
+  setProgressValue(v: number): void {
+    (this.raw as HTMLProgressElement).value = v;
   }
 
   // ── measurement / layout reads ──

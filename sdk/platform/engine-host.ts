@@ -82,6 +82,32 @@ export interface EngineHostOpts {
   /** Fires when the engine re-asserts a size ("external"/"once-then-css"
    *  modes only) — the window frame follows. */
   onGeom?(w: number, h: number): void;
+  /** "external" sizing only: keep the stage box (`attach`) — and, unless
+   *  `resizeWindow` is false, the owning yore-window frame too — "snug"
+   *  around the canvas in BOTH resize directions (ScummVM is the first real
+   *  consumer; see the sdl-emscripten rules doc's "two canvas sizing modes"
+   *  section):
+   *    - user resize (`yore-window-geom-changed`): the canvas + stage CSS
+   *      size follow the window's own content box (`windowBorder` is the
+   *      chrome's non-content pixels — border × 2, titlebar + borders).
+   *    - engine resize (the canvas's OWN rendered size changes, e.g. the
+   *      engine adopts a different resolution): the stage — and the
+   *      yore-window frame, unless `resizeWindow` is false (the mobile
+   *      case) — follow the canvas.
+   *  Both directions are skipped below `minWidth`/`minHeight`; the engine-
+   *  resize direction is ALSO skipped while `document.fullscreenElement` is
+   *  set (the canvas overlays the page then — resizing chrome around it is
+   *  meaningless — see the rules doc's "Skip while fullscreened" note).
+   *  `readyGate`, if given, gates the USER-resize direction only — while it
+   *  returns false (a loading/empty/error placeholder is showing) a drag
+   *  doesn't restyle the not-yet-visible canvas. */
+  fitToCanvas?: {
+    minWidth: number;
+    minHeight: number;
+    windowBorder: { width: number; height: number };
+    resizeWindow: boolean;
+    readyGate?(): boolean;
+  };
 }
 
 /** Opaque resolved-Module handle from `EngineHost.boot()`. A program casts
@@ -144,6 +170,25 @@ export interface EngineTeardownOpts {
 
 export interface EngineHost {
   boot(opts: EngineBootOpts): Promise<EngineBridge>;
+  /** For a WORKER-HOSTED engine (ScummVM: rendering runs entirely off-
+   *  thread over a transferred `OffscreenCanvas`, never through a glue-
+   *  managed `boot()`): perform the same canvas wiring `boot()` does
+   *  (specialHTMLTargets/getElementById registration, the transform-free
+   *  getBoundingClientRect adapter — see the module header's binding
+   *  constraint) and hand back an `OffscreenCanvas` via
+   *  `transferControlToOffscreen()`. The canvas element can never be
+   *  un-transferred — that's exactly why `teardown()`'s clone/replace step
+   *  exists: it hands the NEXT launch a fresh, untransferred canvas. Does
+   *  NOT grab focus (the worker's own readiness is asynchronous and unknown
+   *  to the host) — call `focus()` + `installRefocusGuard()` once the
+   *  engine signals it's actually interactive. */
+  transferToWorker(): OffscreenCanvas;
+  /** Install the ongoing refocus guard (pointerdown/mousedown/focusin
+   *  anywhere in the owning yore-window re-grabs focus into the canvas).
+   *  `boot()` installs this itself for a glue-managed engine; a
+   *  worker-hosted engine (`transferToWorker()`) calls it explicitly once
+   *  ready. */
+  installRefocusGuard(): void;
   /** The managed `<canvas>`, as an `El` — for a program's own cosmetic
    *  needs (DOOM adds its `.doom-canvas` class) that don't belong in
    *  `EngineHostOpts`. Composed through `El`'s methods only, same posture
@@ -155,6 +200,12 @@ export interface EngineHost {
   focus(): void;
   setCssSize(w: number, h: number): void;
   requestFullscreen(): Promise<void>;
+  /** Route a title string to the owning yore-window's titlebar — the
+   *  non-glue-managed counterpart to `boot()`'s `windowTitle` option, for an
+   *  engine whose glue runs off-thread and ships its own title strings back
+   *  via postMessage instead of a JS-import patch on the main thread
+   *  (ScummVM). */
+  setWindowTitle(title: string): void;
   /** The full teardown choreography from the rules doc: engine-specific
    *  pre-step → pauseMainLoop → audio-context close → canvas clone/replace
    *  (drops SDL's canvas-side listeners) → JSEvents drop (drops SDL's
@@ -211,10 +262,20 @@ function adaptShadowCanvasRect(canvas: HTMLCanvasElement): void {
   };
 }
 
+/** Walk up through one shadow boundary (an app body's shadow root → its
+ *  host) to the owning `.yore-window` frame — the same lookup every one of
+ *  this file's window-facing helpers needs (refocus guard, title routing,
+ *  the "external" sizing wiring). Returns `null` if the canvas isn't (yet)
+ *  inside a mounted window. */
+function resolveOwningWindow(canvas: HTMLCanvasElement): Element | null {
+  const root = canvas.getRootNode() as ShadowRoot | Document;
+  const rootHost = "host" in root ? root.host : null;
+  return ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
+}
+
 function installRefocusGuard(canvas: HTMLCanvasElement): void {
   const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
-  const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
-  const win = ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
+  const win = resolveOwningWindow(canvas);
   if (!win) return;
   const refocus = () => {
     if (canvas.isConnected && canvasRoot.activeElement !== canvas) {
@@ -237,11 +298,7 @@ function applyWindowTitleRouting(canvas: HTMLCanvasElement, format: (t: string) 
     console.warn("[engine-host] routeWindowTitle: glue not loaded — title not routed");
     return;
   }
-  const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
-  const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
-  const win = ((rootHost as Element | null) || canvas).closest(
-    TK_WINDOW_SEL,
-  ) as TitledWindowEl | null;
+  const win = resolveOwningWindow(canvas) as TitledWindowEl | null;
   if (!win) return;
   const route = (ptr: number) => {
     const title = format(utf8ToString(ptr));
@@ -431,25 +488,48 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
   let ctx2d: CanvasRenderingContext2D | null = null;
   let dispatchedOnce = false;
 
-  // "external"/"once-then-css" resize wiring — best-effort, not exercised by
-  // DOOM's "attr-driven" boot (a fixed-size window whose patched glue no-ops
-  // SDL's resize callback entirely — see the rules doc's "Browser-window
-  // coupling" section). Kept minimal until a second engine adopts one of
-  // these modes; validate against the rules doc's fuller recipe then.
+  // "external"/"once-then-css" resize wiring — not exercised by DOOM's
+  // "attr-driven" boot (a fixed-size window whose patched glue no-ops SDL's
+  // resize callback entirely — see the rules doc's "Browser-window
+  // coupling" section). ScummVM (`fitToCanvas`) is the first real
+  // "external" consumer; see the rules doc's fuller recipe.
   if (opts.sizing === "external") {
-    const win = ((): Element | null => {
-      const root = canvas.getRootNode() as ShadowRoot | Document;
-      const rootHost = "host" in root ? root.host : null;
-      return ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
-    })();
+    const win = resolveOwningWindow(canvas);
+    const winEl = win instanceof HTMLElement ? win : null;
+
     win?.addEventListener("yore-window-geom-changed", () => {
-      const box = opts.attach.measure();
-      canvasElHandle.style("width", box.width + "px");
-      canvasElHandle.style("height", box.height + "px");
+      const fit = opts.fitToCanvas;
+      if (fit?.readyGate && !fit.readyGate()) return;
+      let w: number, h: number;
+      if (fit && winEl) {
+        w = winEl.offsetWidth - fit.windowBorder.width;
+        h = winEl.offsetHeight - fit.windowBorder.height;
+        if (w < fit.minWidth || h < fit.minHeight) return;
+        opts.attach.style("width", w + "px");
+        opts.attach.style("height", h + "px");
+      } else {
+        const box = opts.attach.measure();
+        w = box.width;
+        h = box.height;
+      }
+      canvasElHandle.style("width", w + "px");
+      canvasElHandle.style("height", h + "px");
       window.dispatchEvent(new UIEvent("resize"));
     });
     new ResizeObserver(() => {
-      opts.onGeom?.(canvas.clientWidth, canvas.clientHeight);
+      if (document.fullscreenElement) return;
+      const cw = canvas.clientWidth;
+      const ch = canvas.clientHeight;
+      opts.onGeom?.(cw, ch);
+      const fit = opts.fitToCanvas;
+      if (fit && cw >= fit.minWidth && ch >= fit.minHeight) {
+        opts.attach.style("width", cw + "px");
+        opts.attach.style("height", ch + "px");
+        if (fit.resizeWindow && winEl) {
+          winEl.style.width = cw + fit.windowBorder.width + "px";
+          winEl.style.height = ch + fit.windowBorder.height + "px";
+        }
+      }
     }).observe(canvas);
   }
 
@@ -502,6 +582,15 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       return { instance };
     },
 
+    transferToWorker(): OffscreenCanvas {
+      ensureCanvasWiring();
+      return canvas.transferControlToOffscreen();
+    },
+
+    installRefocusGuard(): void {
+      installRefocusGuard(canvas);
+    },
+
     canvasEl(): El {
       return canvasElHandle;
     },
@@ -530,6 +619,11 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
 
     async requestFullscreen(): Promise<void> {
       await canvas.requestFullscreen?.();
+    },
+
+    setWindowTitle(title: string): void {
+      const win = resolveOwningWindow(canvas) as TitledWindowEl | null;
+      win?.setTitle(title);
     },
 
     async teardown(teardownOpts: EngineTeardownOpts = {}): Promise<void> {

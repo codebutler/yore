@@ -18,6 +18,92 @@ audio / threading imports.
   clone; this agent token cannot push to `codebutler/wine-assembly` (403) —
   re-push that commit to fork `main` before the next full `fetch.sh`.
 
+### Comic Chat generic Win32 fixes (2026-08-04, issue #804)
+
+Second attempt at Microsoft Comic Chat 1.0-pre (an MFC 4.0 OLE doc/view app).
+The gaps below were re-triaged on the current fork with its headless runner
+(`node test/run.js --exe=chat.exe`) and each closed **generically** — pushed
+UP to the fork's `main`, then applied here as a targeted partial vendor (NOT a
+full `fetch.sh`, which would still drop pc's v169 mIRC bring-up — see the parity
+note above). Fork commits `1dab4a7` + `8ddb265`. Generic fixes, verified
+regression-free against the PuTTY config-dialog canary and an mIRC 6.35 boot:
+
+- `IsBadReadPtr` / `IsBadStringPtrA`/`W`: validity ceiling raised to the full
+  128 MB guest space (guest stack sits at ~0x074FFxxx; the old 32 MB ceiling
+  made MFC's `AfxIsValidAddress` assert on stack buffers). The two
+  `IsBadStringPtr` entries were fail-fast stubs; now real.
+- `WSAStartup`: negotiate `wVersion = min(requested, 2.2)` like real winsock —
+  Winsock 1.1 apps check `wsaData.wVersion == requested` and bail otherwise
+  ("Windows sockets initialization failed").
+- CBT hook (`HCBT_CREATEWND`) now fires for **native-class** windows too
+  (child controls like `SysListView32`, native-class top-levels like
+  `tooltips_class32`). Real USER fires it for every window; MFC attaches
+  `m_hWnd` in the hook and `CWnd::CreateEx` asserts `hWnd == m_hWnd` without it.
+  The CACA0002/0026/0027 continuations dispatch a still-native marker proc
+  synchronously instead of jumping to a marker address.
+- `GWL_WNDPROC` returns the `WNDPROC_BUILTIN` sentinel (non-null) instead of 0
+  for default-proc windows — a live window's wndproc is never NULL, and MFC's
+  `CWnd::SubclassWindow` asserts on a NULL previous proc (`wincore.cpp:507`).
+- GDI mapping modes: per-DC map mode + window/viewport extents host-side;
+  `SetMapMode`/`GetMapMode`/`LPtoDP`/`DPtoLP`/`Set{Window,Viewport}ExtEx`/
+  `Get{Window,Viewport}ExtEx` implemented (fixed-scale modes at 96 dpi with y
+  inversion, `MM_ISOTROPIC`/`MM_ANISOTROPIC` via app extents). Previously
+  fail-fast stubs.
+- `msctls_statusbar32` implemented as WAT-native control class 21
+  (`SB_SETTEXT`/`SB_GETTEXT`/`SB_SETPARTS`/`SB_GETPARTS`/`SB_GETBORDERS`/
+  `SB_SETMINHEIGHT`/`SB_SIMPLE` + `WM_PAINT`). MFC's `CStatusBar` asserts on
+  `SB_GETBORDERS` returning FALSE (`barstat.cpp:233`).
+- `AddFontResourceA`/`RemoveFontResourceA`: registered (host font fallback
+  renders by face name).
+- host runner only: DLLs beside the exe always load as real PEs (Win32
+  app-local load order), so Comic Chat's `lhwrap.dll` TTS stub loads.
+
+With these, Comic Chat boots cleanly through **all** of MFC's init asserts and
+into its message loop, where it hit a wall: **OLE structured storage**.
+`StgCreateDocfile` (the temp compound file MFC's `COleDocument` creates for a
+new document) gates the whole UI. Rather than stop there, `IStorage`/`IStream`
+were implemented **generically** as an in-memory compound store on the existing
+DX COM machinery (`src/09a8b-handlers-ole.wat`, DX types 40/41) — no on-disk
+docfile format, just working COM objects, which is all an in-process
+compound-document app needs. That, plus a real `IsChild` ancestor-chain walk
+(`winfrm.cpp:1249`) and `UnionRect`, took Comic Chat all the way to its full UI
+(main frame, menu bar, status bar, Enter-Nickname dialog). Its own IRC JOIN
+still needs OLE monikers (`CreateFileMoniker`, the `.ccr` open path) and a live
+relay, so JOIN is the honest remaining gap.
+
+### OLE handler hardening (2026-08-04, issue #804, fork commit `9008709`)
+
+Robustness pass over `09a8b-handlers-ole.wat` after review (Cursor Bugbot),
+still generic:
+
+- IStorage element names copy into a dedicated 64-byte `OLE_NAME_SCRATCH`
+  (`01-header.wat`, in the 0x00010F00 free block) instead of the 16-byte
+  `PAINT_SCRATCH` RECT — a 35-char name + NUL is 36 bytes and overflowed into
+  `MENU_DATA_TABLE`.
+- `OpenStream`/`OpenStorage` verify the element type (stream vs storage) so a
+  caller can't receive the wrong COM interface (mismatch → `STG_E_FILENOTFOUND`).
+- `CreateStream`/`CreateStorage` check `ole_dir_put`: a full storage (24
+  children) fails with `STG_E_INSUFFICIENTMEMORY` instead of returning `S_OK`
+  with an unregistered object.
+- `IStream::Write`/`SetSize` guard `heap_realloc` failure — keep the old
+  buffer, never deref/advance through NULL, return `STG_E_MEDIUMFULL`.
+- `ole_stream_new`/`ole_storage_new`/`IStream::Clone` guard `heap_alloc` OOM
+  (fork commit `d66109f`): the mint helpers previously `zero_memory`'d through
+  a NULL state pointer and returned an object with no state; now they release
+  the object and return 0 (the OOM contract every caller already handles), and
+  Clone leaves the copy empty rather than `memcpy` through NULL.
+- `IStream::Clone` fails cleanly on mint OOM (fork commit `fe6608c`): nulls
+  `*ppstm` and returns `E_OUTOFMEMORY` instead of `S_OK` with an unset out
+  pointer, matching `CreateStream`.
+- Two flagged leaks (Release/DestroyElement not freeing per-object state) are
+  **deliberately declined**: OLE objects ride `da_release`/`dx_free`, which the
+  whole DX COM layer intentionally never truly reclaims (to stay safe against
+  untracked guest AddRefs); the storage tree is a bounded temp docfile freed
+  wholesale at process teardown. Forcing frees would reintroduce use-after-free.
+  Documented in the module header comment.
+
+The fixes above are generic and benefit every MFC/comctl32/OLE app.
+
 ### The v167 re-vendor, and the one thing that actually broke (2026-07-29)
 
 pc moved off the original upstream `v101` + a ~21-patch stack onto the fork's

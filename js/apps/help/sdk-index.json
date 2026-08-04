@@ -1229,6 +1229,7 @@
             "unregisterWindow",
             "listWindows",
             "setWindowRevealHook",
+            "setWindowOwner",
             "bringToFront",
             "focusPrevious",
             "removeFromActiveStack",

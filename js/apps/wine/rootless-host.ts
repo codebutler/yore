@@ -97,8 +97,16 @@ interface HostView {
   unwire: (() => void) | null;
   /** Secondary still mounting — drop on settle if destroyed meantime. */
   dead: boolean;
-  /** Owned popup / dialog / menu (the guest reported a live owner HWND). */
+  /** Owned popup / dialog / menu at mount time (the guest reported an owner). */
   owned: boolean;
+  /**
+   * This window carries no pc titlebar — the guest paints its own frame. Fixed
+   * at mount, because chrome can't be grown onto a live window: everything that
+   * asks "does this have a frame?" (sizing, the host-driven caption band) must
+   * read THIS and not `owned`, which tracks a relation the guest can change
+   * later.
+   */
+  chromeless: boolean;
   /** Transient popup (menu / tooltip): a window, but never a taskbar entry. */
   transient: boolean;
   /**
@@ -286,7 +294,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     // Native/CSD: the guest bitmap IS the frame — size the chromeless pc
     // window to the HWND exactly. Measuring titlebar/border deltas here left
     // grey gutters (boot size 820×660 vs SkiFree 800×800).
-    if (native || view.owned) {
+    if (view.chromeless) {
       winEl.style.width = view.lastW + "px";
       winEl.style.height = view.lastH + "px";
       hostBox.style.width = view.lastW + "px";
@@ -357,6 +365,8 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         view.lastY = ny;
         view.winEl.style.left = nx + "px";
         view.winEl.style.top = ny + "px";
+        if (inputDebug())
+          console.log(`[wine-input] chrome move hwnd=${hwnd.toString(16)} ${nx},${ny}`);
         opts.onHostToGuest(encodeChrome({ hwnd, action: "move", x: nx, y: ny }));
         return;
       }
@@ -383,6 +393,10 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       const local = coords(e.clientX, e.clientY);
       // Native CSD: host owns caption drag so the window moves even when the
       // guest move-loop can't wake on /dev/pcwm mid-gesture.
+      // `owned` (mount-time), NOT `chromeless`: in native mode every window is
+      // chromeless, so testing that here would disable the caption band on the
+      // very windows it exists for. What's excluded is owned popups/menus,
+      // which have no caption to grab.
       if (native && e.button === 0 && !view.owned) {
         const canvasY = native
           ? (() => {
@@ -504,8 +518,8 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       ]);
       if (disposed || view.dead || !views.has(hwnd)) return;
 
-      // Owned popups/menus: chromeless always (parent HWND owns the chrome).
-      const chromeless = native || view.owned;
+      // Owned popups/menus: chromeless always (the owner HWND owns the chrome).
+      const chromeless = view.chromeless;
       // No `group`: a group makes every guest window a subordinate of one
       // cluster lead, and the taskbar only builds a button for a lead (see
       // js/taskbar/task-buttons.ts isLead) — so a whole app's worth of guest
@@ -695,6 +709,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       dead: false,
       queuedFlush: [],
       owned,
+      chromeless: native || owned,
       transient: isTransientPopup(msg.style, msg.exstyle),
     };
     if (inputDebug()) {
@@ -766,6 +781,12 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         break;
       }
       case "POS": {
+        if (inputDebug()) {
+          console.log(
+            `[wine-input] pos hwnd=${msg.hwnd.toString(16)} @${msg.x},${msg.y} ` +
+              `${msg.w}x${msg.h} owner=${(msg.owner ?? 0).toString(16)} flags=${msg.flags.toString(16)}`,
+          );
+        }
         // POS carries win32u's `owner_hint`, and a window is always positioned
         // before it can paint — so a still-pending CREATE has the ownership by
         // the time the first SURFACE_FLUSH materializes it. Stash it on the

@@ -192,7 +192,7 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
 
   // structured-clone delivery guarantees plain ArrayBuffer backing (never SAB)
   function schedule(left: Float32Array<ArrayBuffer>, right: Float32Array<ArrayBuffer>) {
-    const now = bus.now();
+    const now = bus.prime();
     if (now == null || !left.length) return 0;
     // AudioBuffer.duration is exactly length/sampleRate — the same value the
     // bus's own createBuffer(...) will compute once it schedules below.

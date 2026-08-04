@@ -230,6 +230,12 @@ export function createMixBus(): AudioMixBus {
  *  guest DMA disable. */
 export interface DacToneBus {
   now(): number | null;
+  /** Like `now()`, but also ensures the AudioContext exists first (creating
+   *  it on first call). Callers that gate their only route into `graph()`/
+   *  `ensureAudio()` behind a `now()` check (v86's schedule()) must call this
+   *  instead, or the context is never primed on a guest with no other audio
+   *  entry point. */
+  prime(): number | null;
   /** Schedule one stereo block at `atSeconds`; `onEnded` fires once playback
    *  completes (drives the pull-model's next DMA request). Returns the
    *  block's duration in seconds, or 0 if not yet schedulable. */
@@ -275,6 +281,10 @@ export function createDacToneBus(): DacToneBus {
 
   return {
     now: () => audioCtx?.currentTime ?? null,
+    prime: () => {
+      ensureAudio();
+      return audioCtx?.currentTime ?? null;
+    },
     scheduleStereo(left, right, sampleRate, atSeconds, onEnded) {
       const g = graph();
       if (!g || !left.length) return 0;

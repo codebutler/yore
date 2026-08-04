@@ -16,6 +16,7 @@ let mockNow: number | null = null;
 function fakeDacToneBus() {
   return {
     now: () => mockNow,
+    prime: () => mockNow,
     scheduleStereo(
       left: Float32Array,
       _right: Float32Array,

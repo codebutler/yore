@@ -59,12 +59,42 @@ regression-free against the PuTTY config-dialog canary and an mIRC 6.35 boot:
   app-local load order), so Comic Chat's `lhwrap.dll` TTS stub loads.
 
 With these, Comic Chat boots cleanly through **all** of MFC's init asserts and
-into its message loop. It is then **blocked on OLE structured storage**:
+into its message loop, where it hit a wall: **OLE structured storage**.
 `StgCreateDocfile` (the temp compound file MFC's `COleDocument` creates for a
-new document) is unimplemented, which gates the whole UI. Implementing
-`IStorage`/`IStream` (and the OLE embedding path the comic panels need) is a
-large subsystem not attempted here — Comic Chat's own JOIN is therefore not yet
-reachable. The fixes above are generic and benefit every MFC/comctl32 app.
+new document) gates the whole UI. Rather than stop there, `IStorage`/`IStream`
+were implemented **generically** as an in-memory compound store on the existing
+DX COM machinery (`src/09a8b-handlers-ole.wat`, DX types 40/41) — no on-disk
+docfile format, just working COM objects, which is all an in-process
+compound-document app needs. That, plus a real `IsChild` ancestor-chain walk
+(`winfrm.cpp:1249`) and `UnionRect`, took Comic Chat all the way to its full UI
+(main frame, menu bar, status bar, Enter-Nickname dialog). Its own IRC JOIN
+still needs OLE monikers (`CreateFileMoniker`, the `.ccr` open path) and a live
+relay, so JOIN is the honest remaining gap.
+
+### OLE handler hardening (2026-08-04, issue #804, fork commit `9008709`)
+
+Robustness pass over `09a8b-handlers-ole.wat` after review (Cursor Bugbot),
+still generic:
+
+- IStorage element names copy into a dedicated 64-byte `OLE_NAME_SCRATCH`
+  (`01-header.wat`, in the 0x00010F00 free block) instead of the 16-byte
+  `PAINT_SCRATCH` RECT — a 35-char name + NUL is 36 bytes and overflowed into
+  `MENU_DATA_TABLE`.
+- `OpenStream`/`OpenStorage` verify the element type (stream vs storage) so a
+  caller can't receive the wrong COM interface (mismatch → `STG_E_FILENOTFOUND`).
+- `CreateStream`/`CreateStorage` check `ole_dir_put`: a full storage (24
+  children) fails with `STG_E_INSUFFICIENTMEMORY` instead of returning `S_OK`
+  with an unregistered object.
+- `IStream::Write`/`SetSize` guard `heap_realloc` failure — keep the old
+  buffer, never deref/advance through NULL, return `STG_E_MEDIUMFULL`.
+- Two flagged leaks (Release/DestroyElement not freeing per-object state) are
+  **deliberately declined**: OLE objects ride `da_release`/`dx_free`, which the
+  whole DX COM layer intentionally never truly reclaims (to stay safe against
+  untracked guest AddRefs); the storage tree is a bounded temp docfile freed
+  wholesale at process teardown. Forcing frees would reintroduce use-after-free.
+  Documented in the module header comment.
+
+The fixes above are generic and benefit every MFC/comctl32/OLE app.
 
 ### The v167 re-vendor, and the one thing that actually broke (2026-07-29)
 

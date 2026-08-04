@@ -87,6 +87,11 @@ still generic:
   with an unregistered object.
 - `IStream::Write`/`SetSize` guard `heap_realloc` failure — keep the old
   buffer, never deref/advance through NULL, return `STG_E_MEDIUMFULL`.
+- `ole_stream_new`/`ole_storage_new`/`IStream::Clone` guard `heap_alloc` OOM
+  (fork commit `d66109f`): the mint helpers previously `zero_memory`'d through
+  a NULL state pointer and returned an object with no state; now they release
+  the object and return 0 (the OOM contract every caller already handles), and
+  Clone leaves the copy empty rather than `memcpy` through NULL.
 - Two flagged leaks (Release/DestroyElement not freeing per-object state) are
   **deliberately declined**: OLE objects ride `da_release`/`dx_free`, which the
   whole DX COM layer intentionally never truly reclaims (to stay safe against

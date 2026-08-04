@@ -3,16 +3,17 @@
 // synthesised since the soundfont collection has no drum kit, only melodic
 // instruments (the synthesis itself lives in the loose drum-synth.ts seam —
 // this file is DOM-free under the no-DOM gate, so it can't hold a live
-// AudioContext/AudioNode itself; see the module-level comment below).
+// AudioContext/AudioNode itself).
 //
 // #807 DOM-free port: every `AudioContext`/`AudioNode` this file used to hold
 // is gone. `getAudioCtx()`/`audioNow()`/`audioOutputLatencySec()` (the loose
 // js/audio.ts seam) supply plain numbers; the live context/destination that
 // must reach the UMD `Soundfont.instrument()` call and the drum synth stay
-// OPAQUE (`unknown`), cast once at each import/call boundary — never named.
+// OPAQUE (`unknown`) here — each of those seams takes `unknown` on ITS side
+// and casts once internally, so this file never names an audio type at all.
 
 import { getAudioCtx, loadScript, audioNow, audioOutputLatencySec } from "../../audio.ts";
-import { playDrumHit as playDrumHitOpaque, type Stoppable as DrumStoppable } from "./drum-synth.ts";
+import { playDrumHit } from "./drum-synth.ts";
 
 const SOUNDFONT_PLAYER_URL = new URL(
   "../../../vendor/soundfont-player/soundfont-player.js",
@@ -174,16 +175,6 @@ type SoundfontModule = {
   ) => Promise<SoundfontInstrument>;
 };
 const globalWithSoundfont = globalThis as unknown as { Soundfont?: SoundfontModule };
-
-// The `playDrumHit` cast wrapper — the one boundary crossing into the loose
-// drum-synth.ts seam (real AudioNode param on its side); `dest` stays
-// `unknown` here so this file never names AudioNode.
-const playDrumHit = playDrumHitOpaque as unknown as (
-  dest: unknown,
-  noteNum: number,
-  when: number,
-  velocity: number,
-) => DrumStoppable[];
 
 type SfNote = { time: number; duration: number; midi: number; name: string; velocity: number };
 type SfTrack = {

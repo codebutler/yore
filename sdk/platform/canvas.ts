@@ -30,7 +30,7 @@
 // `fitBackingToClientBox`, never the element attributes — those go through the
 // context's own `OffscreenCanvas`, which is what this handle mutates.
 
-import { El, createEl, wrapUnknown, type Rect } from "./dom.ts";
+import { El, createEl, wrapUnknown, type Dispose, type Rect } from "./dom.ts";
 
 /** Forwarded to `getContext("2d", …)` when constructing a surface — the one
  *  option a scratch/sampling canvas needs (`willReadFrequently`, cam's sampler
@@ -145,6 +145,14 @@ export class CanvasEl {
    *  tokens to pick its trace/cutout colors). */
   computedStyle(prop: string): string {
     return this.el.computedStyle(prop);
+  }
+
+  /** Click on the canvas, as plain viewport coordinates — the one pointer
+   *  event a passive surface (a visualizer whose click cycles its mode, a
+   *  strip whose click selects a column) needs without the whole
+   *  `El.onPointerStream` vocabulary. Caller owns the disposer. */
+  onClick(fn: (x: number, y: number) => void): Dispose {
+    return this.el.onDelegated("click", (_t, e) => fn(e.x, e.y));
   }
 
   /** dpr-aware convenience: size the backing store to the CSS box × dpr

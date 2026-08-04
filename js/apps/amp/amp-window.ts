@@ -14,9 +14,14 @@
 
 import {
   createEl,
-  wrapUnknown,
   mountToDocumentBody,
   mountHostChild,
+  adoptHostSheetWhenRooted,
+  addHostClass,
+  toggleHostClass,
+  setHostStyle,
+  hostClientWidth,
+  onHostDelegated,
   fontsReady,
   setBodyCursor,
   type El,
@@ -249,8 +254,12 @@ export interface AmpDriver {
 }
 
 export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDriver {
-  // Hosts / built surfaces.
-  let nowPlayingEl: El | null = null;
+  // Hosts / built surfaces. `nowPlayingHost` is the OPAQUE `.hostEl()` handout
+  // (the marquee box itself is the styled/measured surface, so the driver marks
+  // it up through the platform's host helpers rather than unwrapping it);
+  // `nowPlayingText` is the one child span it owns.
+  let nowPlayingHost: unknown = null;
+  let nowPlayingText: El | null = null;
   let vizCanvas: CanvasEl | null = null;
   let playlistEl: El | null = null;
   let seqHandle: SequencerHandle | null = null;
@@ -266,9 +275,10 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   let barPeakVel: Float32Array | null = null;
   let barPeakHold: Uint8Array | null = null;
 
-  // Right-click anywhere over a driven surface opens the backend menu.
-  function wireContextMenu(el: El): void {
-    el.onDelegated("contextmenu", (_target, e) => {
+  // Right-click anywhere over a driven surface opens the backend menu. Takes
+  // the OPAQUE host handle — all four surfaces wire it identically.
+  function wireContextMenu(hostEl: unknown): void {
+    onHostDelegated(hostEl, "contextmenu", (_target, e) => {
       if (store.audioMode.get()) return;
       e.preventDefault();
       cb.onBackendMenu(e.x, e.y);
@@ -277,35 +287,38 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // ── now-playing marquee ─────────────────────────────────────────────────
   function attachNowPlaying(hostEl: unknown): void {
-    const host = wrapUnknown(hostEl);
-    host.adoptWhenRooted(BODY_CSS);
-    host.addClass("amp-now-playing");
-    nowPlayingEl = host;
-    wireContextMenu(host);
+    adoptHostSheetWhenRooted(hostEl, BODY_CSS);
+    addHostClass(hostEl, "amp-now-playing");
+    nowPlayingHost = hostEl;
+    wireContextMenu(hostEl);
   }
 
   function setNowPlaying(text: string): void {
-    const el = nowPlayingEl;
-    if (!el) return;
-    el.clearChildren();
+    const host = nowPlayingHost;
+    if (!host) return;
+    // Replace the single text span (rather than mutating it) so the marquee
+    // keyframe animation restarts from the top on every track change — the
+    // pre-port clearChildren()+fresh-span behavior.
+    nowPlayingText?.remove();
     const span = createEl("span");
     span.addClass("amp-now-playing-text");
     span.text(text);
-    el.append(span);
+    mountHostChild(host, span);
+    nowPlayingText = span;
     const measure = (): void => {
       const singleW = span.scrollWidth();
-      if (singleW <= el.clientWidth() + 2) {
-        el.removeClass("is-overflowing");
+      if (singleW <= hostClientWidth(host) + 2) {
+        toggleHostClass(host, "is-overflowing", false);
         return;
       }
       span.text(text + NOW_PLAYING_SEPARATOR);
       const unitW = span.scrollWidth();
       span.text(text + NOW_PLAYING_SEPARATOR + text + NOW_PLAYING_SEPARATOR);
-      el.addClass("is-overflowing");
+      toggleHostClass(host, "is-overflowing", true);
       const charCount = (text + NOW_PLAYING_SEPARATOR).length;
-      el.style("--scroll-distance", unitW + "px");
-      el.style("--scroll-steps", String(charCount));
-      el.style("--scroll-duration", (charCount * STEP_MS) / 1000 + "s");
+      setHostStyle(host, "--scroll-distance", unitW + "px");
+      setHostStyle(host, "--scroll-steps", String(charCount));
+      setHostStyle(host, "--scroll-duration", (charCount * STEP_MS) / 1000 + "s");
     };
     fontsReady().then(() => requestAnimationFrame(measure));
   }
@@ -316,21 +329,20 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       ariaLabel: "Track position",
       onScrub: (ms: number) => cb.onSeek(ms * 0.001),
     });
-    mountHostChild(hostEl, wrapUnknown(seek.el));
+    mountHostChild(hostEl, seek.node);
   }
 
   // ── playlist ────────────────────────────────────────────────────────────
   function attachPlaylist(hostEl: unknown): void {
-    const host = wrapUnknown(hostEl);
-    host.adoptWhenRooted(BODY_CSS);
-    host.addClass("amp-body--playlist");
-    host.style("height", "100%");
-    host.style("min-height", "0");
+    adoptHostSheetWhenRooted(hostEl, BODY_CSS);
+    addHostClass(hostEl, "amp-body--playlist");
+    setHostStyle(hostEl, "height", "100%");
+    setHostStyle(hostEl, "min-height", "0");
     const ol = createEl("ol");
     ol.addClass("amp-playlist");
-    host.append(ol);
+    mountHostChild(hostEl, ol);
     playlistEl = ol;
-    wireContextMenu(host);
+    wireContextMenu(hostEl);
     renderPlaylist();
   }
 
@@ -375,13 +387,20 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // Winamp drag-to-reorder: the row stays put while neighbours swap past it.
-  // Uses El.onDrag's pointer-capture gesture (move/up keep arriving even off
-  // the row) plus El.elementUnderPoint for the coordinate hit-test a captured
-  // pointer's own event target can no longer give us.
+  // WINDOW-scoped onDrag (`scope: "window"`), matching the pre-port window
+  // listeners — and required here: the gesture REPARENTS its own drag surface
+  // on every swap, and Chromium implicitly releases pointer capture when the
+  // capturing element leaves the document, so a captured drag would go deaf
+  // after the first swap (never firing onEnd, leaving the row stuck with
+  // `is-dragging`'s `pointer-events: none` and the body cursor grabbing).
+  // El.elementUnderPoint does the coordinate hit-test — the dragged row is
+  // `pointer-events: none` while dragging, so the hit resolves to the sibling
+  // underneath, same as the classic code's elementFromPoint.
   function attachReorderHandlers(li: El, list: El, setSuppressClick: (v: boolean) => void): void {
     let dragging = false;
     let startY = 0;
     li.onDrag({
+      scope: "window",
       onStart(p) {
         startY = p.clientY;
         dragging = false;
@@ -435,10 +454,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // ── sequencer (delegated to sequencer.ts) ───────────────────────────────
   function attachSequencer(hostEl: unknown): void {
-    const host = wrapUnknown(hostEl);
-    host.adoptWhenRooted(BODY_CSS);
+    adoptHostSheetWhenRooted(hostEl, BODY_CSS);
     seqHandle = mountSequencer(hostEl);
-    wireContextMenu(host);
+    wireContextMenu(hostEl);
   }
 
   function seqInit(midi: MidiData): void {
@@ -461,14 +479,13 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // ── visualizer ──────────────────────────────────────────────────────────
   function attachViz(hostEl: unknown): void {
-    const host = wrapUnknown(hostEl);
-    host.adoptWhenRooted(BODY_CSS);
+    adoptHostSheetWhenRooted(hostEl, BODY_CSS);
     const canvas = attachCanvas(hostEl);
-    canvas.el.addClass("amp-viz");
-    canvas.el.style("cursor", "var(--cursor-pointer)");
+    canvas.addClass("amp-viz");
+    canvas.style("cursor", "var(--cursor-pointer)");
     vizCanvas = canvas;
-    canvas.el.onDelegated("click", () => cycleVizMode());
-    wireContextMenu(host);
+    canvas.onClick(() => cycleVizMode());
+    wireContextMenu(hostEl);
   }
 
   function cycleVizMode(): void {

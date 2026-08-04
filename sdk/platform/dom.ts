@@ -296,6 +296,23 @@ function pointerSampleFrom(e: MouseEvent): PointerSample {
 export interface DragMechanics {
   readonly ignoreSelector?: string;
   readonly cursor?: string;
+  /** Where the gesture's move/up/cancel listeners live for its duration.
+   *
+   *  `"element"` (the default) uses **pointer capture** on the drag surface:
+   *  the browser routes every subsequent move/up to that element even when the
+   *  pointer leaves it — no window listeners at all, and the cleanest shape for
+   *  a splitter/knob/scrubber that stays put while it's dragged.
+   *
+   *  `"window"` binds them to the browser window instead, for the one gesture
+   *  shape capture CANNOT serve: a drag that **reparents its own drag surface**
+   *  (a list row being dragged past its siblings — Amp's Winamp-style playlist
+   *  reorder). Chromium implicitly releases pointer capture the moment the
+   *  capturing element is removed from the document, and an `insertBefore`
+   *  reorder is a remove+insert — so a captured gesture goes deaf after the
+   *  FIRST swap: no further moves, and `onEnd` never runs (the drag class and
+   *  body cursor stay stuck forever). Window listeners have no such coupling
+   *  to the element's position in the tree. */
+  readonly scope?: "element" | "window";
   onStart?(p: PointerSample): void;
   onMove(p: PointerSample): void;
   onEnd?(p: PointerSample): void;
@@ -915,8 +932,16 @@ export class El {
    *  A second pointerdown mid-drag is ignored (single-pointer gestures). The
    *  caller gets plain `PointerSample`s and layers its own axis/snap/delta
    *  logic; all the DOM (capture, cursor, ignore-selector, preventDefault)
-   *  lives here. Returns a disposer that detaches everything. */
+   *  lives here. Returns a disposer that detaches everything.
+   *
+   *  `opts.scope: "window"` swaps the capture routing for window-scoped
+   *  move/up/cancel listeners — the one shape capture can't serve, a gesture
+   *  that reparents its own drag surface (see `DragMechanics.scope`). */
   onDrag(opts: DragMechanics): Dispose {
+    const windowScoped = opts.scope === "window";
+    // Where the in-gesture listeners live: on the element (whose pointer
+    // capture is what keeps them arriving even off-surface) or on the window.
+    const stream: EventTarget = windowScoped ? window : this.raw;
     let active: { pointerId: number; prevCursor: string } | null = null;
     const sample = (pe: PointerEvent): PointerSample => pointerSampleFrom(pe);
     const onMove = (ev: Event) => {
@@ -924,16 +949,21 @@ export class El {
       if (!active || pe.pointerId !== active.pointerId) return;
       opts.onMove(sample(pe));
     };
+    const detach = () => {
+      stream.removeEventListener("pointermove", onMove);
+      stream.removeEventListener("pointerup", onEnd);
+      stream.removeEventListener("pointercancel", onEnd);
+    };
     const onEnd = (ev: Event) => {
       const pe = ev as PointerEvent;
       if (!active || pe.pointerId !== active.pointerId) return;
       const s = sample(pe);
-      if (this.raw.hasPointerCapture(pe.pointerId)) this.raw.releasePointerCapture(pe.pointerId);
+      if (!windowScoped && this.raw.hasPointerCapture(pe.pointerId)) {
+        this.raw.releasePointerCapture(pe.pointerId);
+      }
       if (opts.cursor) this.raw.style.cursor = active.prevCursor;
       active = null;
-      this.raw.removeEventListener("pointermove", onMove);
-      this.raw.removeEventListener("pointerup", onEnd);
-      this.raw.removeEventListener("pointercancel", onEnd);
+      detach();
       opts.onEnd?.(s);
     };
     const onStart = (ev: Event) => {
@@ -946,19 +976,17 @@ export class El {
       pe.preventDefault();
       const prevCursor = this.raw.style.cursor;
       if (opts.cursor) this.raw.style.cursor = opts.cursor;
-      this.raw.setPointerCapture(pe.pointerId);
+      if (!windowScoped) this.raw.setPointerCapture(pe.pointerId);
       active = { pointerId: pe.pointerId, prevCursor };
-      this.raw.addEventListener("pointermove", onMove);
-      this.raw.addEventListener("pointerup", onEnd);
-      this.raw.addEventListener("pointercancel", onEnd);
+      stream.addEventListener("pointermove", onMove);
+      stream.addEventListener("pointerup", onEnd);
+      stream.addEventListener("pointercancel", onEnd);
       opts.onStart?.(sample(pe));
     };
     this.raw.addEventListener("pointerdown", onStart);
     return () => {
       this.raw.removeEventListener("pointerdown", onStart);
-      this.raw.removeEventListener("pointermove", onMove);
-      this.raw.removeEventListener("pointerup", onEnd);
-      this.raw.removeEventListener("pointercancel", onEnd);
+      detach();
     };
   }
 
@@ -1372,6 +1400,45 @@ export function resetHost(hostEl: unknown, styles?: Record<string, string>): voi
   for (const [prop, value] of Object.entries(styles ?? {})) {
     el.style(prop, value);
   }
+}
+
+/** Adopt a micro-sheet into the root containing an opaque `.hostEl()` handout,
+ *  as soon as it lands in one (`El.adoptWhenRooted`) — how a driver ported off
+ *  `wrapUnknown` gets the CSS-only rules inline styles can't express
+ *  (`@keyframes`, `::-webkit-scrollbar`, `:host(...)`) into its window's shadow
+ *  root without ever unwrapping the host. Returns the observer's disposer. */
+export function adoptHostSheetWhenRooted(hostEl: unknown, css: string): Dispose {
+  return wrapUnknown(hostEl).adoptWhenRooted(css);
+}
+
+
+/** Add/remove a state class on an opaque `.hostEl()` handout (the toggle form
+ *  of `addHostClass` — Amp's `is-overflowing` marquee state). */
+export function toggleHostClass(hostEl: unknown, cls: string, on: boolean): void {
+  wrapUnknown(hostEl).toggleClass(cls, on);
+}
+
+
+/** The opaque `.hostEl()` handout's content-box width in CSS px — the one-shot
+ *  read a driver needs when its host is also the measured surface (Amp's
+ *  marquee compares its text's `scrollWidth` against it to decide whether to
+ *  scroll); `observeHostSize` is the reactive counterpart. */
+export function hostClientWidth(hostEl: unknown): number {
+  return wrapUnknown(hostEl).clientWidth();
+}
+
+
+/** Delegated listener on an opaque `.hostEl()` handout — same contract as
+ *  `El.onDelegated` (DOM-free target + event views, composed-path resolution),
+ *  for a driver that never unwraps its host (Amp's right-click-anywhere backend
+ *  menu, wired identically on all four of its surfaces). */
+export function onHostDelegated(
+  hostEl: unknown,
+  event: string,
+  handler: (target: DelegatedTarget, e: DelegatedEvent) => void,
+  opts?: { capture?: boolean },
+): Dispose {
+  return wrapUnknown(hostEl).onDelegated(event, handler, opts);
 }
 
 /** Observe an opaque `.hostEl()` handout's content-box size — the module-level

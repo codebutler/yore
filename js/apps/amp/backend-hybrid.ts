@@ -220,11 +220,19 @@ function manualOverride(file: string): Set<number> | null {
 // Console helper so the user can fix a wrong auto-pick without UI: e.g.,
 // __setCatChannels('numb.mid', [7])  routes channel 7 to the cat synth.
 // Pass null/[] to clear the override and fall back to auto-detection.
-globalWithSynth.__setCatChannels = (file, chans) => {
-  if (!chans || chans.length === 0) storage.remove("yore-hybrid-channels:" + file);
-  else storage.setJson("yore-hybrid-channels:" + file, chans);
-  console.log("[hybrid] override saved for", file, "→", chans);
-};
+//
+// Installed from init(), NOT at module scope: importing this module must not
+// mutate the global object as a side effect (the classic `typeof window !==
+// "undefined"` guard did that job before the port; `window` isn't nameable
+// under the no-DOM gate, and init() is the strictly better hook anyway — the
+// helper only means anything once a Hybrid backend actually exists).
+function installConsoleOverrideHelper(): void {
+  globalWithSynth.__setCatChannels = (file, chans) => {
+    if (!chans || chans.length === 0) storage.remove("yore-hybrid-channels:" + file);
+    else storage.setJson("yore-hybrid-channels:" + file, chans);
+    console.log("[hybrid] override saved for", file, "→", chans);
+  };
+}
 
 async function loadSynth(
   audioCtx: unknown,
@@ -257,6 +265,7 @@ export class HybridBackend {
   userMutedChannels: Set<number> = new Set();
 
   async init(audioCtx: unknown, destination: unknown) {
+    installConsoleOverrideHelper();
     await loadScript(JS_SYNTH_URL);
     await loadWorkletModuleOpaque(audioCtx, LIBFLUIDSYNTH_URL);
     await loadWorkletModuleOpaque(audioCtx, JS_SYNTH_WORKLET_URL);

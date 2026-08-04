@@ -12,9 +12,12 @@
 // module registers in tsconfig.drivers.json instead (real `dom` lib, zero
 // `any`), which also exempts it from the no-DOM gate.
 //
-// backend-soundfont.ts (ported, DOM-free) calls the single exported
-// `playDrumHit(dest, noteNum, when, velocity)` with `dest` kept opaque
-// (`unknown`, cast once at the import boundary) and gets back opaque
+// The EXPORTED seam is opaque (`.claude/rules/gui-apps.md`: "keep the driver's
+// exported seam opaque — `unknown` params / structural interfaces"): the lone
+// export, `playDrumHit(dest, noteNum, when, velocity)`, takes `dest: unknown`
+// and casts it to `AudioNode` ONCE at its entry, then hands the real node to
+// the private voice functions below. backend-soundfont.ts (ported, DOM-free)
+// imports it directly — no cast at the call site — and gets back opaque
 // `Stoppable` handles to push onto its own scheduledNodes cleanup list.
 
 import { getAudioCtx } from "../../audio.ts";
@@ -135,21 +138,24 @@ function playTom(dest: AudioNode, when: number, v: number, noteNum: number): Sto
 }
 
 /** Dispatch + synthesize one drum hit by GM percussion note number. Mirrors
- *  the old `SoundfontBackend._playDrumHit` dispatch exactly. */
+ *  the old `SoundfontBackend._playDrumHit` dispatch exactly. `dest` is the
+ *  destination node, kept OPAQUE in the signature so the DOM-free caller never
+ *  names `AudioNode` — the single cast into the real type lives here. */
 export function playDrumHit(
-  dest: AudioNode,
+  dest: unknown,
   noteNum: number,
   when: number,
   velocity: number,
 ): Stoppable[] {
+  const out = dest as AudioNode;
   const v = velocity || 0.7;
-  if (noteNum === 35 || noteNum === 36) return playKick(dest, when, v);
+  if (noteNum === 35 || noteNum === 36) return playKick(out, when, v);
   if (noteNum === 38 || noteNum === 40 || noteNum === 37 || noteNum === 39) {
-    return playSnare(dest, when, v);
+    return playSnare(out, when, v);
   }
-  if (noteNum === 42 || noteNum === 44) return playHat(dest, when, v, 0.05);
-  if (noteNum === 46) return playHat(dest, when, v, 0.3);
-  if (noteNum >= 49 && noteNum <= 59) return playCymbal(dest, when, v);
-  if (noteNum >= 41 && noteNum <= 50) return playTom(dest, when, v, noteNum);
-  return playSnare(dest, when, v * 0.5);
+  if (noteNum === 42 || noteNum === 44) return playHat(out, when, v, 0.05);
+  if (noteNum === 46) return playHat(out, when, v, 0.3);
+  if (noteNum >= 49 && noteNum <= 59) return playCymbal(out, when, v);
+  if (noteNum >= 41 && noteNum <= 50) return playTom(out, when, v, noteNum);
+  return playSnare(out, when, v * 0.5);
 }

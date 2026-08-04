@@ -25,7 +25,7 @@
 // would throw on the second load. State is closure-local per mount, not a
 // WeakMap<HTMLElement,…> keyed by a root the no-DOM gate can't name.
 
-import { createEl, wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
+import { createEl, addHostClass, mountHostChild, type El } from "../../../sdk/platform/dom.ts";
 import { createCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 
 const PX_PER_SEC = 60;
@@ -100,8 +100,7 @@ interface SeqState {
 /** Build the two-pane sequencer DOM inside `hostEl` (an opaque `.hostEl()`
  *  handout) and return a handle to drive it. Call once per panel mount. */
 export function mountSequencer(hostEl: unknown): SequencerHandle {
-  const host = wrapUnknown(hostEl);
-  host.addClass("amp-sequencer");
+  addHostClass(hostEl, "amp-sequencer");
 
   const labels = createEl("div");
   labels.addClass("amp-sequencer-labels");
@@ -112,15 +111,17 @@ export function mountSequencer(hostEl: unknown): SequencerHandle {
   const scroll = createEl("div");
   scroll.addClass("amp-sequencer-scroll");
   const canvas: CanvasEl = createCanvas();
-  canvas.el.addClass("amp-sequencer-canvas");
+  canvas.addClass("amp-sequencer-canvas");
+  // `createCanvas`'s own contract sanctions appending its `.el` where it should
+  // live; every other canvas touch below goes through the handle's methods.
   scroll.append(canvas.el);
 
   const playhead = createEl("div");
   playhead.addClass("amp-sequencer-playhead");
 
-  host.append(labels);
-  host.append(scroll);
-  host.append(playhead);
+  mountHostChild(hostEl, labels);
+  mountHostChild(hostEl, scroll);
+  mountHostChild(hostEl, playhead);
 
   let st: SeqState | null = null;
 
@@ -190,8 +191,8 @@ export function mountSequencer(hostEl: unknown): SequencerHandle {
     // 1:1 with note rows even when the scroll pane is taller (extra space
     // shows as background below the last row).
     const cssH = Math.max(ROW_HEIGHT, tracks.length * ROW_HEIGHT);
-    canvas.el.style("width", cssW + "px");
-    canvas.el.style("height", cssH + "px");
+    canvas.style("width", cssW + "px");
+    canvas.style("height", cssH + "px");
     canvas.setBacking(Math.round(cssW * dpr), Math.round(cssH * dpr));
     const c = canvas.ctx();
     c.setTransform(dpr, 0, 0, dpr, 0, 0);

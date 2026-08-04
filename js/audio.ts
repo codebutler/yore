@@ -82,6 +82,40 @@ export function ensureAudio() {
   masterGain.connect(analyserWave);
 }
 
+// A per-caller gapless PCM scheduler on the shared master gain — for a
+// worker-hosted engine (Executor's SDL2 audio bridge) that delivers
+// fixed-size Float32 buffers from a Worker and needs them queued
+// back-to-back on the real AudioContext without gaps or overlaps. Each
+// caller gets its OWN lookahead clock (`nextTime`), so concurrent engine
+// instances (two Mac apps running side by side) schedule independently even
+// though they share the one AudioContext/master gain. Routes through
+// ensureAudio()/audioCtx/masterGain like every other consumer here — no
+// AudioContext/GainNode type ever needs to be named OUTSIDE this module
+// (CLAUDE.md's audio-types-stay-behind-the-js/audio-seam rule).
+export function createPcmPlayer() {
+  let nextTime = 0;
+  return {
+    play(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void {
+      ensureAudio();
+      const ctx = audioCtx;
+      if (!ctx) return;
+      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      const frames = channels[0]?.length || 0;
+      if (!frames) return;
+      const buf = ctx.createBuffer(channels.length, frames, sampleRate);
+      for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(masterGain ?? ctx.destination);
+      const now = ctx.currentTime;
+      if (nextTime < now + 0.02) nextTime = now + 0.06; // prime lookahead
+      if (nextTime > now + 0.5) return; // dropped if we ran far ahead
+      src.start(nextTime);
+      nextTime += frames / sampleRate;
+    },
+  };
+}
+
 // Short one-shot tone — a "system beep" for scripts, alerts, etc. Routes
 // through the master gain so the user's volume / mute settings apply. Safe to
 // call before any user-gesture audio unlock — browsers that block autoplay just

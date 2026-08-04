@@ -422,6 +422,16 @@ export function activeWindow() {
   return null;
 }
 
+// The `group` attribute of the currently active window (activeWindow()
+// above), or null when nothing's active or the active window is ungrouped.
+// Lets a per-instance chrome band (Executor's rootless menubar strip) gate
+// its own visibility on "is one of MY windows active" without a DOM-free
+// caller ever querying `.yore-window.active` itself.
+export function activeWindowGroup(): string | null {
+  const w = activeWindow();
+  return w ? w.getAttribute("group") : null;
+}
+
 // The most-recently-active (focus order) still-connected window of one app.
 // Scoped to `app` and — unlike activeWindow() — includes MINIMIZED windows, so
 // a script driving e.g. Calc targets the window the user last focused even if

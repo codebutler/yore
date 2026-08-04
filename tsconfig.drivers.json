@@ -62,8 +62,6 @@
     "js/apps/tuxracer/tuxracer-window.ts",
     "js/apps/viewer/render-engine.ts",
     "js/apps/wasm4/wasm4-window.ts",
-    "js/apps/executor/executor-window.ts",
-    "js/apps/executor/rootless-window.ts",
     "js/apps/wine/wine-worker-shell.ts",
     "js/apps/wine/rootless-host.ts",
     "js/apps/wine/engines/boxed/boxed-driver.ts",

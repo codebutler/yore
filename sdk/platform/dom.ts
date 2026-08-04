@@ -130,6 +130,14 @@ export interface KeySample {
    *  computes it so the handler never reads `activeElement`/the event target,
    *  the same posture as the toolkit's `KeyInfo.inText`. */
   readonly inText: boolean;
+  /** The underlying `KeyboardEvent.location`/`.keyCode` — optional: only a
+   *  caller re-synthesizing a near-full keyboard event for a guest engine
+   *  (Executor's framed-mode key forwarding into its worker's SDL glue)
+   *  needs these; every other consumer reads `key`/`code`. Absent from a
+   *  hand-built `KeySample` (e.g. a driver's own `satisfies KeySample`
+   *  literal) that has no real event to read them from. */
+  readonly location?: number;
+  readonly keyCode?: number;
   /** `preventDefault()` alone (no `stopPropagation()`) — for a caller that
    *  must suppress the browser's default action for a shortcut (e.g. a
    *  terminal's ⌘T/⌘W tab commands, which would otherwise open/close a real
@@ -223,6 +231,8 @@ export function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample 
     alt: e.altKey,
     ctrl: e.ctrlKey,
     meta: e.metaKey,
+    location: e.location,
+    keyCode: e.keyCode,
     inText: eventInText(e),
     preventDefault: () => e.preventDefault(),
     consume: () => {
@@ -693,6 +703,25 @@ export class El {
   isConnected(): boolean {
     return this.raw.isConnected;
   }
+  /** Whether THIS element currently holds DOM focus — resolved against its
+   *  own containing root (`document.activeElement` only resolves to the
+   *  shadow HOST, so an element inside an app's shadow root reads its own
+   *  root's `activeElement` instead). A window-scoped capture-phase key
+   *  listener (`onGlobalKeys`) uses this to gate forwarding to one specific
+   *  element without ever reading `document.activeElement` itself (a
+   *  worker-hosted engine's framed-mode keyboard forwarding — Executor). */
+  hasFocus(): boolean {
+    const root = this.raw.getRootNode() as Document | ShadowRoot;
+    return this.raw.isConnected && root.activeElement === this.raw;
+  }
+  /** This element's parent, wrapped as an `El` (null if detached/parentless)
+   *  — a driver defensively re-asserting a property on its own host
+   *  container (a canvas re-clipping its `.hostEl()` box) without holding a
+   *  separate reference to it. */
+  parent(): El | null {
+    const p = this.raw.parentElement;
+    return p ? new El(p) : null;
+  }
   /** Whether `node` is this element or a descendant of it — a containment
    *  hit-test (an outside-pointer handler checking whether a click landed
    *  inside a menu/submenu). */
@@ -1078,6 +1107,38 @@ export function onWindowBlur(fn: () => void): Dispose {
 export function onPageHide(fn: () => void): Dispose {
   window.addEventListener("pagehide", fn);
   return () => window.removeEventListener("pagehide", fn);
+/** Fires on every browser window resize — the module-level counterpart to
+ *  `El.observeSize` for state that must track the VIEWPORT itself, not one
+ *  element's box (a rootless engine's guest screen following the desktop
+ *  size — Executor). */
+export function onWindowResize(fn: () => void): Dispose {
+  window.addEventListener("resize", fn);
+  return () => window.removeEventListener("resize", fn);
+}
+
+/** Re-grab focus into `el` on pointer activity anywhere inside its owning
+ *  `.yore-window` (SDL-style engines pull keyboard input off the focused
+ *  canvas; a chrome click elsewhere in the window steals it — same fix as
+ *  `sdk/platform/engine-host.ts`'s internal refocus guard, exposed standalone
+ *  for a canvas whose glue lifecycle ISN'T managed by `EngineHost.boot()` —
+ *  Executor's worker-hosted engine transfers canvas control to a Worker and
+ *  never calls `boot()`). `isLive` gates the handler off after teardown; the
+ *  listener itself leaks harmlessly (the window is usually removed with the
+ *  app). */
+export function installFocusGuard(el: El, opts?: { isLive?(): boolean }): void {
+  const isLive = opts?.isLive ?? (() => true);
+  const node = el.raw;
+  const root = node.getRootNode() as ShadowRoot | Document;
+  const rootHost = "host" in root ? root.host : null;
+  const win = ((rootHost as Element | null) || node).closest(TK_WINDOW_SEL);
+  if (!win) return;
+  const refocus = () => {
+    if (isLive() && node.isConnected && root.activeElement !== node) {
+      node.focus({ preventScroll: true });
+    }
+  };
+  win.addEventListener("pointerdown", refocus, true);
+  win.addEventListener("focusin", refocus, true);
 }
 
 /** A window/document-scoped pointer stream — the module-level counterpart to

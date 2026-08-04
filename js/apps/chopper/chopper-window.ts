@@ -31,12 +31,12 @@ import { hideWindowGroup } from "../../window-actions.ts";
 import { isTextInput } from "../../keyboard.ts";
 import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
-import { renderFrame, readTheme, renderRadar } from "./render.ts";
+import { renderFrame, renderRadar } from "./render.ts";
 import { attachInput, type ChopperInput } from "./input.ts";
 import type { KeySample } from "../../../sdk/platform/dom.ts";
 import { createAlerts } from "./alerts.ts";
 import * as sound from "./sound.ts";
-import { openLobby } from "./lobby.ts";
+import { openLobby, type LobbyCallbacks } from "./lobby.ts";
 import {
   hostMatch,
   joinMatch,
@@ -90,6 +90,14 @@ interface ChopperAI {
 interface ChopperAlerts {
   push(a: string): void;
   tick(now: number): void;
+}
+interface ChopperTheme {
+  fill: string;
+  shadow: string;
+  outline: string;
+  accent: string;
+  marker: string;
+  text: string;
 }
 const newGame = (opts: { difficulty: string }) => createGame(opts) as unknown as ChopperGame;
 const newAI = (game: ChopperGame, diff: string) =>
@@ -544,7 +552,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   let rafId: number | null = null;
   let lastT = 0;
   const camera = { x: 0, y: 0, w: 640, h: WORLD_H };
-  let theme: ReturnType<typeof readTheme> | null = null;
+  let theme: ChopperTheme | null = null;
   let input: ChopperInput | null = null;
   let alerts: ChopperAlerts | null = null;
   let paused = false;
@@ -577,7 +585,53 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       if (diff === "net-battle") {
         if (mp) endMatch();
         closeMenu();
-        const result = await openLobby(lobbyEl, lobbyStatus);
+
+        // Find lobby UI elements (created earlier in setup)
+        const peersCol = lobbyEl.querySelector(".chopper-lobby-peers-col") as HTMLElement;
+        const matchesCol = lobbyEl.querySelector(".chopper-lobby-matches-col") as HTMLElement;
+        const hostBtn = lobbyEl.querySelector('[data-act="host"]') as HTMLElement;
+        const leaveBtn = lobbyEl.querySelector('[data-act="leave"]') as HTMLElement;
+
+        const lobbyCallbacks: LobbyCallbacks = {
+          setStatusText(text: string) {
+            lobbyStatus.textContent = text;
+          },
+          setPeersList(peers) {
+            peersCol.innerHTML = "";
+            for (const peer of peers) {
+              const row = document.createElement("div");
+              row.className = "chopper-lobby-row";
+              row.textContent = `${peer.screenName || "Guest"} ${peer.inMatch ? "(in match)" : ""}`;
+              peersCol.append(row);
+            }
+          },
+          setMatchesList(matches) {
+            matchesCol.innerHTML = "";
+            for (const m of matches) {
+              const row = document.createElement("div");
+              row.className = "chopper-lobby-row";
+              row.textContent = m.label || m.matchId;
+              row.addEventListener("click", m.onJoin);
+              matchesCol.append(row);
+            }
+          },
+          setHostButtonHandler(fn: () => void) {
+            hostBtn.addEventListener("click", fn);
+          },
+          setLeaveButtonHandler(fn: () => void) {
+            leaveBtn.addEventListener("click", fn);
+          },
+          show() {
+            lobbyEl.classList.add("is-visible");
+            lobbyEl.hidden = false;
+          },
+          hide() {
+            lobbyEl.classList.remove("is-visible");
+            lobbyEl.hidden = true;
+          },
+        };
+
+        const result = await openLobby(lobbyCallbacks);
         if (result.kind === "cancel") {
           leaveLobby();
           openMenu(true);
@@ -961,8 +1015,8 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       const viewSide = mp?.role === "joiner" ? "enemy" : "player";
       updateCamera(viewSide);
       if (!ctx || !radarCtx || !theme) return;
-      renderFrame(ctx, gm as never, camera, theme, viewSide);
-      renderRadar(radarCtx, gm as never, camera, theme, viewSide);
+      renderFrame(ctx as unknown, gm as never, camera, theme, viewSide);
+      renderRadar(radarCtx as unknown, gm as never, camera, theme, viewSide);
       updateStatusbar(viewSide);
       if (gm.state.alerts && gm.state.alerts.length) {
         for (const a of gm.state.alerts) alerts!.push(a);
@@ -1016,7 +1070,29 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   game = newGame({ difficulty: currentDifficulty });
   ai = newAI(game, currentDifficulty);
-  if (win) theme = readTheme(win);
+  if (win) {
+    const computed = getComputedStyle(win as Element);
+    const rgbVar = (varName: string, alpha?: number) => {
+      const value = computed.getPropertyValue(varName).trim();
+      if (alpha !== undefined) {
+        return `rgba(${value}, ${alpha})`;
+      }
+      return `rgb(${value})`;
+    };
+    const fg = rgbVar("--c-fg");
+    const accent = rgbVar("--c-accent");
+    theme = {
+      fg,
+      accent,
+      fgFull: fg,
+      fgDim: rgbVar("--c-fg", 0.5),
+      fgSoft: rgbVar("--c-fg", 0.2),
+      fgGround: rgbVar("--c-fg", 0.35),
+      accentFull: accent,
+      accentDim: rgbVar("--c-accent", 0.5),
+      accentSoft: rgbVar("--c-accent", 0.2),
+    };
+  }
   camera.x = 0;
   camera.y = 0;
 

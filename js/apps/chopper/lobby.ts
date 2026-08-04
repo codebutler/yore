@@ -1,26 +1,33 @@
-// Net Battle lobby — HTML overlay. openLobby(rootEl, statusEl) returns
-// a Promise that resolves with one of:
+// Net Battle lobby — opaque overlay interface. openLobby accepts callbacks
+// for all DOM operations and returns a Promise that resolves with one of:
 //   { kind: 'host' }
 //   { kind: 'join', matchId }
 //   { kind: 'cancel' }
-// when the user has picked an action. The caller takes it from there:
-// hostMatch() / joinMatch() / reopen menu — index.js Task 26 wires this.
+// when the user has picked an action.
 //
 // While open, the lobby polls getLobbySnapshot() every 500ms to refresh
 // the PLAYERS ONLINE + OPEN MATCHES lists. The poll interval is cleared
 // on every exit path (host, join, cancel).
 
 import { joinLobby, getLobbySnapshot } from "./net.ts";
-import { createEl, wrapEl } from "../../../sdk/platform/dom.ts";
 
 export type LobbyResult = { kind: "host" } | { kind: "join"; matchId: string } | { kind: "cancel" };
 
-export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Promise<LobbyResult> {
-  const root = wrapEl(rootEl);
-  const status = wrapEl(statusEl);
-  root.addClass("is-visible");
-  root.setHidden(false);
-  status.text("Connecting…");
+export interface LobbyCallbacks {
+  setStatusText(text: string): void;
+  setPeersList(peers: Array<{ screenName: string | null; inMatch: boolean }>): void;
+  setMatchesList(
+    matches: Array<{ matchId: string; label: string | null; onJoin: () => void }>
+  ): void;
+  setHostButtonHandler(fn: () => void): void;
+  setLeaveButtonHandler(fn: () => void): void;
+  show(): void;
+  hide(): void;
+}
+
+export async function openLobby(callbacks: LobbyCallbacks): Promise<LobbyResult> {
+  callbacks.show();
+  callbacks.setStatusText("Connecting…");
 
   // ensureOnline() / joinRoom may throw (user cancels the dial-up modal,
   // network is genuinely unreachable). Surface the failure in the status
@@ -30,18 +37,14 @@ export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Pro
     await joinLobby();
   } catch (e) {
     console.warn("[chopper-lobby] joinLobby failed:", e);
-    status.text("Network unavailable");
+    callbacks.setStatusText("Network unavailable");
     // Give the user a moment to read the message before bouncing back.
     await new Promise((res) => setTimeout(res, 1200));
-    root.removeClass("is-visible");
-    root.setHidden(true);
+    callbacks.hide();
     return { kind: "cancel" };
   }
 
-  status.text("Waiting for players…");
-
-  const peersUl = wrapEl(rootEl.querySelector(".chopper-lobby-peers")! as HTMLElement);
-  const matchesUl = wrapEl(rootEl.querySelector(".chopper-lobby-matches")! as HTMLElement);
+  callbacks.setStatusText("Waiting for players…");
 
   let interval: number | null = null;
   let resolveFn: (r: LobbyResult) => void = () => {};
@@ -51,56 +54,37 @@ export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Pro
 
   function refresh() {
     const snap = getLobbySnapshot();
-    // textContent + appendChild only — peer screen names are user-
-    // controlled and must never reach innerHTML. The escapeHtml() helper
-    // below is kept for any future call sites that need it.
-    peersUl.clearChildren();
-    for (const p of snap.peers) {
-      const li = createEl("li");
-      const name = createEl("span");
-      const tag = createEl("span");
-      name.text(p.screenName || "(anon)");
-      tag.text(p.inMatch ? "— in match" : "");
-      li.append(name);
-      li.append(tag);
-      peersUl.append(li);
-    }
-    matchesUl.clearChildren();
-    for (const m of snap.matches) {
-      const li = createEl("li");
-      const label = createEl("span");
-      // Match labels are derived from a peer's screen name — same
-      // story. textContent guards against angle brackets etc.
-      label.text(m.label || m.matchId);
-      const join = createEl("button");
-      join.text("Join");
-      join.on("click", () => {
+    const peers = snap.peers.map((p) => ({
+      screenName: p.screenName ?? null,
+      inMatch: p.inMatch ?? false,
+    }));
+    callbacks.setPeersList(peers);
+
+    const matchesWithHandlers = snap.matches.map((m) => ({
+      matchId: m.matchId,
+      label: m.label ?? null,
+      onJoin: () => {
         cleanup();
         resolveFn({ kind: "join", matchId: m.matchId });
-      });
-      li.append(label);
-      li.append(join);
-      matchesUl.append(li);
-    }
+      },
+    }));
+    callbacks.setMatchesList(matchesWithHandlers);
   }
 
   interval = setInterval(refresh, 500);
   refresh();
 
-  // { once: true } so each button can only resolve the Promise a single
-  // time. cleanup() also cancels the refresh interval and hides the
-  // overlay before the caller takes over.
-  const hostBtn = wrapEl(rootEl.querySelector('[data-act="host"]')! as HTMLElement);
-  const leaveBtn = wrapEl(rootEl.querySelector('[data-act="leave"]')! as HTMLElement);
   let hostClicked = false;
   let leaveClicked = false;
-  hostBtn.on("click", () => {
+
+  callbacks.setHostButtonHandler(() => {
     if (hostClicked) return;
     hostClicked = true;
     cleanup();
     resolveFn({ kind: "host" });
   });
-  leaveBtn.on("click", () => {
+
+  callbacks.setLeaveButtonHandler(() => {
     if (leaveClicked) return;
     leaveClicked = true;
     cleanup();
@@ -112,8 +96,7 @@ export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Pro
       clearInterval(interval);
       interval = null;
     }
-    root.removeClass("is-visible");
-    root.setHidden(true);
+    callbacks.hide();
   }
 
   return result;

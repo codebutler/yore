@@ -12,26 +12,32 @@ const MAX_LEN = 80;
 const PREFIX = ">> ";
 const SEPARATOR = "  ..  ";
 
-/** @param {Element | null} barEl
- *  @param {{ onPush?: (text?: string) => void }} [opts] */
+/** @param {unknown} barEl — opaque handle to the alert bar element
+ *  @param {{ onPush?: (text?: string) => void; setText?: (text: string) => void }} [opts] */
 export function createAlerts(
-  barEl: Element | null,
-  { onPush }: { onPush?: (text?: string) => void } = {},
+  barEl: unknown,
+  {
+    onPush,
+    setText,
+  }: {
+    onPush?: (text?: string) => void;
+    setText?: (text: string) => void;
+  } = {},
 ) {
   // Defensive: if the caller hands us a missing element (e.g. template
   // not yet mounted, or a teardown race), return a noop API so callers
   // can wire push/tick unconditionally without null-guarding.
-  if (!barEl) {
+  if (!barEl || !setText) {
     return {
-      push(/** @type {string} */ _text: string) {},
-      tick(/** @type {number} */ _now: number) {},
+      push(_text: string) {},
+      tick(_now: number) {},
       clear() {},
     };
   }
-  const el: Element = barEl;
 
+  const setTextFn = setText as (text: string) => void;
   let queue: string[] = [];
-  let typing: { acc: number; i: number; text: string } | null = null; // { text, i, acc }
+  let typing: { acc: number; i: number; text: string } | null = null;
   let visible = "";
   let lastT = performance.now();
 
@@ -58,7 +64,7 @@ export function createAlerts(
       }
       // Truncate from the LEFT so the freshest typed chars stay visible.
       if (visible.length > MAX_LEN) visible = visible.slice(-MAX_LEN);
-      el.textContent = visible;
+      setTextFn(visible);
     }
   }
 
@@ -66,7 +72,7 @@ export function createAlerts(
     queue = [];
     typing = null;
     visible = "";
-    el.textContent = "";
+    setTextFn("");
   }
 
   return { push, tick, clear };

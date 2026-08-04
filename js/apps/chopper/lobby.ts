@@ -11,13 +11,27 @@
 // on every exit path (host, join, cancel).
 
 import { joinLobby, getLobbySnapshot } from "./net.ts";
-import { createEl, wrapEl } from "../../../sdk/platform/dom.ts";
+import { createEl, wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
 
 export type LobbyResult = { kind: "host" } | { kind: "join"; matchId: string } | { kind: "cancel" };
 
-export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Promise<LobbyResult> {
-  const root = wrapEl(rootEl);
-  const status = wrapEl(statusEl);
+export interface LobbyElements {
+  root: unknown;
+  status: unknown;
+  peers: unknown;
+  matches: unknown;
+  hostBtn: unknown;
+  leaveBtn: unknown;
+}
+
+export async function openLobby(els: LobbyElements): Promise<LobbyResult> {
+  const root = wrapUnknown(els.root) as El;
+  const status = wrapUnknown(els.status) as El;
+  const peersUl = wrapUnknown(els.peers) as El;
+  const matchesUl = wrapUnknown(els.matches) as El;
+  const hostBtn = wrapUnknown(els.hostBtn) as El;
+  const leaveBtn = wrapUnknown(els.leaveBtn) as El;
+
   root.addClass("is-visible");
   root.setHidden(false);
   status.text("Connecting…");
@@ -39,9 +53,6 @@ export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Pro
   }
 
   status.text("Waiting for players…");
-
-  const peersUl = wrapEl(rootEl.querySelector(".chopper-lobby-peers")! as HTMLElement);
-  const matchesUl = wrapEl(rootEl.querySelector(".chopper-lobby-matches")! as HTMLElement);
 
   let interval: number | null = null;
   let resolveFn: (r: LobbyResult) => void = () => {};
@@ -87,11 +98,9 @@ export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Pro
   interval = setInterval(refresh, 500);
   refresh();
 
-  // { once: true } so each button can only resolve the Promise a single
-  // time. cleanup() also cancels the refresh interval and hides the
-  // overlay before the caller takes over.
-  const hostBtn = wrapEl(rootEl.querySelector('[data-act="host"]')! as HTMLElement);
-  const leaveBtn = wrapEl(rootEl.querySelector('[data-act="leave"]')! as HTMLElement);
+  // Button clicks resolve the Promise a single time. cleanup() also
+  // cancels the refresh interval and hides the overlay before the caller
+  // takes over.
   let hostClicked = false;
   let leaveClicked = false;
   hostBtn.on("click", () => {

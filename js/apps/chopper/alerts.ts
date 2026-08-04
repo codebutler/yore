@@ -7,15 +7,17 @@
 // audio layer to play a "pip" chirp when a new alert arrives, BEFORE
 // it starts typing out.
 
+import { wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
+
 const CHAR_INTERVAL_MS = 18;
 const MAX_LEN = 80;
 const PREFIX = ">> ";
 const SEPARATOR = "  ..  ";
 
-/** @param {Element | null} barEl
+/** @param {unknown} barEl - opaque element handle, or null/undefined
  *  @param {{ onPush?: (text?: string) => void }} [opts] */
 export function createAlerts(
-  barEl: Element | null,
+  barEl: unknown,
   { onPush }: { onPush?: (text?: string) => void } = {},
 ) {
   // Defensive: if the caller hands us a missing element (e.g. template
@@ -23,12 +25,12 @@ export function createAlerts(
   // can wire push/tick unconditionally without null-guarding.
   if (!barEl) {
     return {
-      push(/** @type {string} */ _text: string) {},
-      tick(/** @type {number} */ _now: number) {},
+      push(_text: string) {},
+      tick(_now: number) {},
       clear() {},
     };
   }
-  const el: Element = barEl;
+  const el: El = wrapUnknown(barEl);
 
   let queue: string[] = [];
   let typing: { acc: number; i: number; text: string } | null = null; // { text, i, acc }
@@ -58,7 +60,7 @@ export function createAlerts(
       }
       // Truncate from the LEFT so the freshest typed chars stay visible.
       if (visible.length > MAX_LEN) visible = visible.slice(-MAX_LEN);
-      el.textContent = visible;
+      el.text(visible);
     }
   }
 
@@ -66,7 +68,7 @@ export function createAlerts(
     queue = [];
     typing = null;
     visible = "";
-    el.textContent = "";
+    el.text("");
   }
 
   return { push, tick, clear };

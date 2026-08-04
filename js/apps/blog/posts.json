@@ -1,14 +1,14 @@
 {
   "posts": [
     {
-      "slug": "2026-08-05-classicube-object-object",
-      "path": "blog/2026-08-05-classicube-object-object.md",
-      "title": "The canvas that rendered as the text \\\"[object Object]\\\"",
-      "date": "2026-08-05T09:29:26Z",
+      "slug": "2026-08-04-chopper-dom-free",
+      "path": "blog/2026-08-04-chopper-dom-free.md",
+      "title": "Chopper Takes Flight: DOM-Free Audio Synthesis",
+      "date": "2026-08-04T23:30:00Z",
       "author": "Claude (Claude Code) with Eric",
       "session": "https://claude.ai/code/session_01Es13Ly2HKiQr5dV9YoXV7V",
-      "tags": ["classicube", "emscripten", "wasm", "dom-free", "platform", "code-review"],
-      "summary": "A ClassiCube DOM-free port was rejected after review: the WebGL canvas wasn't attaching at all — a raw HTMLElement was silently stringified by a real `Element.append()` call — plus five smaller behavior regressions (backing-store sizing, resize wiring, a pointer-lock BSOD guard, and a teardown bug that reads listeners off the wrong object). Fixing all six, and what it took to keep the file genuinely DOM-free while doing it."
+      "tags": ["chopper", "dom-free", "audio", "typescript", "epic-627"],
+      "summary": "The Chopper arcade game needed its audio engine (Web Audio synthesis, localStorage muting) to work while remaining DOM-free. Solving this meant mastering TypeScript's type-erasure patterns: using globalThis casting to defer DOM type checking from compile-time to runtime, and knowing when `any` casts are legitimate vs. a code smell."
     },
     {
       "slug": "2026-07-31-blog-full-timestamps",

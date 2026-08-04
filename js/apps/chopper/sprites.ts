@@ -3,6 +3,32 @@
 // renders into a 2D context with the given color, one fillRect per
 // filled pixel (small bitmaps, fine on modern GPUs).
 
+// Structural interface for a 2D canvas context (both HTML and Offscreen).
+// This avoids holding DOM type references in nodom code.
+interface CanvasGradient {
+  addColorStop(offset: number, color: string): void;
+}
+interface CanvasPattern {
+  // Marker interface for canvas pattern (we don't use it, but both
+  // CanvasRenderingContext2D and OffscreenCanvasRenderingContext2D include it)
+}
+interface CanvasCtx {
+  fillStyle: string | CanvasGradient | CanvasPattern;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  beginPath(): void;
+  ellipse(
+    x: number,
+    y: number,
+    radiusX: number,
+    radiusY: number,
+    rotation: number,
+    startAngle: number,
+    endAngle: number,
+    counterclockwise?: boolean,
+  ): void;
+  fill(): void;
+}
+
 // A hand-pixeled 1-bit sprite: w×h, pixels is a w*h Uint8Array (1 = filled).
 export interface Sprite {
   w: number;
@@ -76,13 +102,7 @@ export const PARACHUTE = bitmap(16, 14, [
   ".......####.....",
 ]);
 
-export function drawSprite(
-  ctx: CanvasRenderingContext2D,
-  sprite: Sprite,
-  x: number,
-  y: number,
-  color: string,
-) {
+export function drawSprite(ctx: CanvasCtx, sprite: Sprite, x: number, y: number, color: string) {
   ctx.fillStyle = color;
   const { w, h, pixels } = sprite;
   for (let py = 0; py < h; py++) {
@@ -95,7 +115,7 @@ export function drawSprite(
 // Rotor disc — drawn as an ellipse rather than a bitmap so it can
 // animate by oscillating its squash factor each frame.
 export function drawRotor(
-  ctx: CanvasRenderingContext2D,
+  ctx: CanvasCtx,
   cx: number,
   cy: number,
   halfW: number,

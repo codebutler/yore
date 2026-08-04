@@ -31,7 +31,7 @@ import { hideWindowGroup } from "../../window-actions.ts";
 import { isTextInput } from "../../keyboard.ts";
 import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
-import { renderFrame, readTheme, renderRadar } from "./render.ts";
+import { renderFrame, createTheme, renderRadar, type ChopperTheme } from "./render.ts";
 import { attachInput, type ChopperInput } from "./input.ts";
 import type { KeySample } from "../../../sdk/platform/dom.ts";
 import { createAlerts } from "./alerts.ts";
@@ -480,18 +480,16 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   lobbyCard.append(mk("div", "chopper-lobby-title", "NET BATTLE LOBBY"));
   const lobbyCols = mk("div", "chopper-lobby-cols");
   const peersCol = mk("div", "chopper-lobby-col");
-  peersCol.append(
-    mk("div", "chopper-lobby-col-title", "PLAYERS ONLINE"),
-    mk("ul", "chopper-lobby-peers"),
-  );
+  const peersUl = mk("ul", "chopper-lobby-peers");
+  peersCol.append(mk("div", "chopper-lobby-col-title", "PLAYERS ONLINE"), peersUl);
   const matchesCol = mk("div", "chopper-lobby-col");
-  matchesCol.append(
-    mk("div", "chopper-lobby-col-title", "OPEN MATCHES"),
-    mk("ul", "chopper-lobby-matches"),
-  );
+  const matchesUl = mk("ul", "chopper-lobby-matches");
+  matchesCol.append(mk("div", "chopper-lobby-col-title", "OPEN MATCHES"), matchesUl);
   lobbyCols.append(peersCol, matchesCol);
   const lobbyActions = mk("div", "chopper-lobby-actions");
-  lobbyActions.append(mkMenuBtn("host", "Host a match"), mkMenuBtn("leave", "Back to menu"));
+  const hostBtn = mkMenuBtn("host", "Host a match");
+  const leaveBtn = mkMenuBtn("leave", "Back to menu");
+  lobbyActions.append(hostBtn, leaveBtn);
   const lobbyStatus = mk("div", "chopper-lobby-status");
   lobbyCard.append(lobbyCols, lobbyActions, lobbyStatus);
   lobbyEl.append(lobbyCard);
@@ -544,7 +542,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   let rafId: number | null = null;
   let lastT = 0;
   const camera = { x: 0, y: 0, w: 640, h: WORLD_H };
-  let theme: ReturnType<typeof readTheme> | null = null;
+  let theme: ChopperTheme | null = null;
   let input: ChopperInput | null = null;
   let alerts: ChopperAlerts | null = null;
   let paused = false;
@@ -577,7 +575,14 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       if (diff === "net-battle") {
         if (mp) endMatch();
         closeMenu();
-        const result = await openLobby(lobbyEl, lobbyStatus);
+        const result = await openLobby({
+          root: lobbyEl,
+          status: lobbyStatus,
+          peers: peersUl,
+          matches: matchesUl,
+          hostBtn,
+          leaveBtn,
+        });
         if (result.kind === "cancel") {
           leaveLobby();
           openMenu(true);
@@ -1016,7 +1021,12 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   game = newGame({ difficulty: currentDifficulty });
   ai = newAI(game, currentDifficulty);
-  if (win) theme = readTheme(win);
+  if (win) {
+    const cs = getComputedStyle(win);
+    const fg = cs.getPropertyValue("--c-fg").trim() || "255,255,255";
+    const accent = cs.getPropertyValue("--c-accent").trim() || "255,0,0";
+    theme = createTheme(fg, accent);
+  }
   camera.x = 0;
   camera.y = 0;
 

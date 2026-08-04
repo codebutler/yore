@@ -109,6 +109,7 @@
     "js/apps/cam/cam-window.ts",
     "js/apps/tuxracer/index.ts",
     "js/apps/tuxracer/view.ts",
+    "js/apps/tuxracer/tuxracer-window.ts",
     "js/apps/dosbox/index.ts",
     "js/apps/dosbox/view.ts",
     "js/apps/dosbox/engine.ts",

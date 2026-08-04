@@ -59,7 +59,6 @@
     "js/apps/stickies/stickies-window.ts",
     "js/apps/text/text-window.ts",
     "js/apps/tic80/tic80-driver.ts",
-    "js/apps/tuxracer/tuxracer-window.ts",
     "js/apps/viewer/render-engine.ts",
     "js/apps/wasm4/wasm4-window.ts",
     "js/apps/wine/wine-worker-shell.ts",

@@ -18,14 +18,9 @@
 // the vendored Microsoft winhlp32.exe under wine-assembly (not BoxedWine).
 
 import { appWindows, loadAppModule } from "../../app-registry.ts";
-import {
-  showWindowGroup,
-  hideWindowGroup,
-  closeWindow,
-  destroyWindowGroup,
-} from "../../window-actions.ts";
+import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
-import { alertDialog, confirmDialog, progressDialog } from "../../dialog.ts";
+import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { stat as vfsStat, list as vfsList, readBlob, isWritablePath } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { buildWineView } from "./view.ts";
@@ -299,45 +294,52 @@ export function create() {
     const group = "wine-" + wineInstanceToken(String(entry.id ?? entry.path));
     let winRef: unknown = null;
     let instRef: WineWindowInstance | null = null;
-    let loading: { setMessage: (m: string) => void; close: () => void } | null = null;
-    let revealPrimary = () => {};
     const { win, value } = await mountToolkitInstanceWindow<WineWindowInstance>(
       {
         app: "wine",
         instanceKey: String(entry.id ?? entry.path) + (useBoxed ? ":boxed" : ""),
         title,
         label,
-        minimized: true,
         noResize: !useBoxed,
         noMaximize: !useBoxed,
+        // The window IS the loading UI: it opens straight away carrying the
+        // view's boot panel (program name / bar / live status) and becomes the
+        // guest surface at adoption — no separate progress dialog, which the
+        // WM could out-live anyway (a taskbar-button click un-minimizes a
+        // booting window whether or not a dialog is up, which is how the blank
+        // frameless box got on screen). pc chrome stays until adoption even in
+        // native/CSD mode so the boot panel is titled, draggable and
+        // cancellable via ×; the driver strips it by tagging `wl-csd`, which
+        // hides the titlebar (window-surface.ts).
         // BoxedWine rootless resizes to the guest HWND on CREATE; these are
         // only the pre-adopt boot panel size (keep modest so native/CSD
         // doesn't flash a huge empty chrome box).
         width: useBoxed ? 480 : 380,
         height: useBoxed ? 320 : 150,
-        ...(native
-          ? { noTitlebar: true }
-          : {
-              onClose: (w: unknown) => {
-                if (!instRef?.driver.requestClose()) destroyWindowGroup(w);
-              },
-            }),
+        onClose: (w: unknown) => {
+          if (!instRef?.driver.requestClose()) destroyWindowGroup(w);
+        },
       },
       (chrome) => {
-        if (!native) chrome.setTitle(useBoxed ? title : labelName + " — Wine");
-        const view = buildWineView(chrome, native);
+        // Native/CSD hands the frame to the guest at adoption and never
+        // updates the pc title after that, so keep it the bare program label —
+        // it's what the taskbar button shows for the rest of the session.
+        chrome.setTitle(native ? label : useBoxed ? title : labelName + " — Wine");
+        const view = buildWineView(
+          chrome,
+          native,
+          label,
+          useBoxed ? "Starting BoxedWine…" : "Starting…",
+        );
         let driver: WineDriver | undefined;
         view.withHost((el) => {
           const cbs = {
-            onStatus: (m: string) => loading?.setMessage(m),
+            onStatus: (m: string) => view.setStatus(m),
             onAdopted: () => {
-              revealPrimary();
-              loading?.close();
-              loading = null;
+              view.clearLoading();
+              if (winRef) showWindowGroup(winRef);
             },
             onFailed: (message: string) => {
-              loading?.close();
-              loading = null;
               try {
                 instRef?.driver.teardown();
               } catch {
@@ -364,23 +366,16 @@ export function create() {
       },
     );
     winRef = win;
-    revealPrimary = () => showWindowGroup(win);
     const inst = value;
     instRef = inst;
     onWindowClose(win, () => {
       inst.driver.teardown();
       drivers.delete(inst.driver);
-      loading?.close();
-      loading = null;
     });
+    showWindowGroup(win);
     if (!inst.booted) {
       inst.booted = true;
       drivers.add(inst.driver);
-      loading = progressDialog({
-        title: label,
-        message: useBoxed ? "Starting BoxedWine…" : "Starting…",
-        onCancel: () => void closeWindow(win),
-      });
       void inst.driver
         .boot({
           name: program,
@@ -394,8 +389,6 @@ export function create() {
         .catch(() => {
           /* surfaced by the driver */
         });
-    } else {
-      showWindowGroup(win);
     }
   }
 

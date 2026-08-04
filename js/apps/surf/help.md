@@ -1,7 +1,7 @@
 # Surf
 
-Surf is the browser for the in-world web — pages other people publish from
-their own machines, plus local files.
+Surf is the browser for the **YoreNet** web — pages other people publish
+from their own machines, plus local files.
 
 ## Addresses
 

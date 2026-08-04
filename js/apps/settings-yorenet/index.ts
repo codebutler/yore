@@ -1,14 +1,14 @@
-// settings-p2p — lifecycle; UI in ./view.ts
+// settings-yorenet — lifecycle; UI in ./view.ts
 
 import { toolkitApp } from "../../gui-app.ts";
-import { buildP2pSettingsView, type P2pSettingsView } from "./view.ts";
+import { buildYoreNetSettingsView, type YoreNetSettingsView } from "./view.ts";
 
 export function create() {
-  const app = toolkitApp<P2pSettingsView>(
+  const app = toolkitApp<YoreNetSettingsView>(
     {
-      app: "settings-p2p",
-      title: "P2P",
-      label: "P2P",
+      app: "settings-yorenet",
+      title: "YoreNet",
+      label: "YoreNet",
       singleton: true,
       minimized: true,
       utility: true,
@@ -18,7 +18,7 @@ export function create() {
       width: 480,
       height: 520,
     },
-    (chrome) => buildP2pSettingsView(chrome),
+    (chrome) => buildYoreNetSettingsView(chrome),
     {
       onShow: (view) => view.refresh(),
       onQuit: (view) => view.dispose(),

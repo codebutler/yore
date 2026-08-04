@@ -2,7 +2,7 @@
 
 A side-scrolling helicopter combat game in the spirit of Armor Alley. Fly the
 front line, fight the enemy, and build up your forces. Play against the AI or
-against another person over a peer-to-peer connection.
+against another person over YoreNet.
 
 ## How to play
 

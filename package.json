@@ -9,8 +9,8 @@
     "format:check": "oxfmt --check --threads=1 js",
     "build:help-index": "node scripts/build-help-index.mjs",
     "check:help-index": "node scripts/build-help-index.mjs && git diff --exit-code js/apps/help/sdk-index.json",
-    "build:blog-index": "bun scripts/build-blog-index.mjs && bunx oxfmt --write js/apps/blog/posts.json",
-    "check:blog-index": "bun run build:blog-index && git diff --exit-code js/apps/blog/posts.json",
+    "build:blog-feed": "bun scripts/build-blog-feed.mjs",
+    "check:blog-feed": "bun run build:blog-feed && git diff --exit-code blog/feed.xml",
     "test": "bun test js/ sdk/"
   },
   "devDependencies": {

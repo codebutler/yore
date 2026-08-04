@@ -24,6 +24,10 @@ export interface BeaconEvent {
   title?: string;
   body?: string;
   v?: number;
+  /** "html" for RSS-backend items (prerendered); absent/"md" for P2P posts. */
+  format?: "md" | "html";
+  /** RSS item link, when the feed carried one. */
+  link?: string;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -130,6 +134,22 @@ export async function markManyRead(ids: string[]) {
 // Clear a post's read flag so it shows as unread again.
 export async function markUnread(id: string) {
   await tx("read", "readwrite", (os) => os.delete(id));
+}
+
+// Small key/value metadata (one-shot flags, counters).
+export async function getMeta(key: string): Promise<unknown> {
+  return openDB().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const r = db.transaction("meta", "readonly").objectStore("meta").get(key);
+        r.onsuccess = () => resolve(r.result);
+        r.onerror = () => reject(r.error);
+      }),
+  );
+}
+
+export async function setMeta(key: string, value: unknown) {
+  await tx("meta", "readwrite", (os) => os.put(value, key));
 }
 
 // Delete one of your own posts everywhere it's stored locally. Note: peers

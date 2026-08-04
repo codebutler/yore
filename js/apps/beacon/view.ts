@@ -62,10 +62,14 @@ import {
   subscribe as doSubscribe,
   unsubscribe as doUnsubscribe,
   TOPIC_SUBS_CHANGED,
+  type Subscription,
 } from "../../beacon/subs.ts";
 import {
   getSeen,
   getReadIds,
+  getMeta,
+  setMeta,
+  putSeen,
   markRead as storeMarkRead,
   markUnread as storeMarkUnread,
   markManyRead,
@@ -79,7 +83,10 @@ import {
   totalUnread as totalUnreadPure,
   maybeBackfill as maybeBackfillPure,
   refreshAll as refreshAllPure,
+  searchEvents,
+  isPeerFeedId,
 } from "../../beacon/feed-store.ts";
+import { fetchRssFeed, looksLikeFeedUrl } from "../../beacon/rss.ts";
 import { promptDialog, alertDialog, confirmDialog } from "../../dialog.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.ts";
@@ -118,7 +125,7 @@ function beaconView(
   const knownEvents = new Map<string, BeaconEvent>();
   const backfilled = new Set<string>();
 
-  let subs: { pubkey: string; title?: string }[] = [];
+  let subs: Subscription[] = [];
   let subSet = new Set<string>();
   let rosterRef: RosterPeer[] = [];
   let readIds = new Set<string>();
@@ -135,6 +142,8 @@ function beaconView(
   const dataTick = signal(0);
   const bump = () => dataTick.set(dataTick.get() + 1);
   const statusText = signal("offline");
+  // Toolbar full-text filter over the headline list (title + body).
+  const searchQuery = signal("");
 
   // ---- identity / naming helpers ------------------------------------
   function myPubkey(): string | null {
@@ -142,14 +151,15 @@ function beaconView(
     return c ? c.signingPubkey : null;
   }
   const shortPubkey = (pk: string) => (pk ? pk.slice(0, 8) : "????????");
-  function nameForAuthor(pubkey: string): string {
+  function nameForAuthor(feedId: string): string {
     const me = current();
-    if (me && me.signingPubkey === pubkey) return me.screenName || "You";
-    const r = rosterRef.find((x) => x.pubkey === pubkey);
+    if (me && me.signingPubkey === feedId) return me.screenName || "You";
+    const r = rosterRef.find((x) => x.pubkey === feedId);
     if (r && r.screenName) return r.screenName;
-    const s = subs.find((x) => x.pubkey === pubkey);
+    const s = subs.find((x) => x.id === feedId);
     if (s && s.title) return s.title;
-    return shortPubkey(pubkey);
+    // An RSS feed id is its URL — show it whole, not a hex-style stub.
+    return isPeerFeedId(feedId) ? shortPubkey(feedId) : feedId;
   }
   function relTime(ts: number): string {
     const secs = Math.max(0, Math.round((now().getTime() - ts) / 1000));
@@ -225,7 +235,10 @@ function beaconView(
   }
 
   async function copyPostLink(ev: BeaconEvent): Promise<void> {
-    const link = toExternalLink(`beacon:post?k=${ev.author}&id=${ev.id}`);
+    // P2P posts share a beacon: deep link; RSS items share the item's own link.
+    const link = isPeerFeedId(ev.author)
+      ? toExternalLink(`beacon:post?k=${ev.author}&id=${ev.id}`)
+      : ev.link || ev.author;
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
       await nav.clipboard!.writeText(link);
@@ -305,9 +318,52 @@ function beaconView(
   // ---- subscriptions ------------------------------------------------
   async function refreshSubs(): Promise<void> {
     subs = await getSubs();
-    subSet = new Set(subs.map((s) => s.pubkey));
+    subSet = new Set(subs.map((s) => s.id));
     bump();
     updateStatus();
+  }
+
+  // ---- RSS backend ----------------------------------------------------
+  // Poll every subscribed RSS feed: fetch, parse, persist new items into the
+  // seen cache so they survive reload and share the P2P read-state machinery.
+  async function refreshRssFeeds(): Promise<number> {
+    let added = 0;
+    for (const sub of subs.filter((s) => s.kind === "rss")) {
+      try {
+        const feed = await fetchRssFeed(sub.id);
+        // Adopt the channel title when the subscription doesn't have one yet.
+        if (feed.title && !sub.title) await doSubscribe(sub.id, feed.title, "rss");
+        for (const item of feed.items) {
+          if (knownEvents.has(item.id)) continue;
+          knownEvents.set(item.id, item);
+          await putSeen(item);
+          added++;
+        }
+      } catch (err) {
+        console.warn("[beacon] rss refresh failed", sub.id, err);
+      }
+    }
+    if (added) refresh();
+    return added;
+  }
+
+  async function subscribeRss(url: string): Promise<void> {
+    await doSubscribe(url, "", "rss");
+    await refreshSubs();
+    await refreshRssFeeds();
+  }
+
+  // One-shot: pre-subscribe the built-in dev-blog feed (relative URL — the
+  // feed ships with the site). The meta flag makes unsubscribing stick.
+  const BLOG_FEED_URL = "blog/feed.xml";
+  async function seedDefaultFeeds(): Promise<void> {
+    try {
+      if (await getMeta("rssBlogSeeded")) return;
+      await setMeta("rssBlogSeeded", 1);
+      await doSubscribe(BLOG_FEED_URL, "Development Blog", "rss");
+    } catch (err) {
+      console.warn("[beacon] seed default feeds failed", err);
+    }
   }
 
   async function subscribeTo(pubkey: string): Promise<void> {
@@ -318,14 +374,22 @@ function beaconView(
   }
 
   async function promptFollow(): Promise<void> {
-    const raw = await promptDialog("Paste a feed's pubkey or a Beacon follow link:", {
+    const raw = await promptDialog("Paste a feed's pubkey, a Beacon follow link, or an RSS URL:", {
       title: "Follow Feed",
       okLabel: "Follow",
     });
     if (raw == null) return;
+    if (looksLikeFeedUrl(raw)) {
+      await subscribeRss(raw.trim());
+      selectedFeed.set(raw.trim());
+      clearArticle();
+      return;
+    }
     const pubkey = parseFollowTarget(raw);
     if (!pubkey) {
-      alertDialog("That doesn't look like a feed pubkey or follow link.", { title: "Follow Feed" });
+      alertDialog("That doesn't look like a feed pubkey, follow link, or RSS URL.", {
+        title: "Follow Feed",
+      });
       return;
     }
     if (pubkey === myPubkey()) {
@@ -361,7 +425,10 @@ function beaconView(
     refresh();
   }
 
-  cx.action("refresh", () => void refreshAll());
+  cx.action("refresh", () => {
+    void refreshAll();
+    void refreshRssFeeds();
+  });
   cx.action("compose", () => openComposer());
   cx.action("follow", () => void promptFollow());
   cx.action("mark-all-read", () => void markFeedRead(selectedFeed.get()));
@@ -377,11 +444,28 @@ function beaconView(
       .tooltip(tip)
       .child(new Icon(icon))
       .onClick(() => cx.dispatch(action));
+  const searchInput = new Input({ bare: true })
+    .grow()
+    .minW(0)
+    .attr("autocomplete", "off")
+    .attr("spellcheck", "false")
+    .placeholder("Search posts…");
+  searchInput.onInput((v) => searchQuery.set(v));
   const toolbar = new Toolbar()
     .child(tbBtn("reload", "Refresh — catch up from online feeds", "refresh"))
     .child(tbBtn("edit", "New post to your feed", "compose"))
-    .child(tbBtn("plus", "Follow a feed by pubkey or link", "follow"))
-    .child(new Box().grow())
+    .child(tbBtn("plus", "Follow a feed by pubkey, link, or RSS URL", "follow"))
+    .child(
+      new Box()
+        .grow()
+        .minW(0)
+        .flexRow()
+        .items("center")
+        .gap(6)
+        .padX(8)
+        .child(new Icon("search").w(14).h(14).opacity(0.55).flexNone())
+        .child(searchInput),
+    )
     .child(tbBtn("check", "Mark all read", "mark-all-read"))
     .child(tbBtn("link", "Copy a link to your feed", "share-feed"));
 
@@ -464,7 +548,7 @@ function beaconView(
         items:
           subs.length === 0
             ? [{ id: "no-feeds", label: "No feeds yet", disabled: true }]
-            : subs.map((s) => mkItem(s.pubkey, nameForAuthor(s.pubkey), unreadCountFor(s.pubkey))),
+            : subs.map((s) => mkItem(s.id, nameForAuthor(s.id), unreadCountFor(s.id))),
       },
     ];
 
@@ -573,10 +657,11 @@ function beaconView(
 
   const feedEvents = computed(() => {
     dataTick.get();
-    return eventsForFeed(selectedFeed.get());
+    return searchEvents(eventsForFeed(selectedFeed.get()), searchQuery.get());
   });
   const listEmpty = computed(() => feedEvents.get().length === 0);
   const emptyMessage = computed(() => {
+    if (searchQuery.get().trim()) return "No matching posts. Try a different search.";
     const feed = selectedFeed.get();
     return feed === "mine"
       ? "You haven't posted yet. Use the compose button to publish."
@@ -601,7 +686,7 @@ function beaconView(
     metaRow.child(new Span(`${nameForAuthor(ev.author)} · ${fullTime(ev.ts)}`));
     // Offer a one-click subscribe when reading an unfollowed author (e.g.
     // from the Public Feeds firehose).
-    if (ev.author !== myPubkey() && !subSet.has(ev.author)) {
+    if (ev.author !== myPubkey() && !subSet.has(ev.author) && isPeerFeedId(ev.author)) {
       metaRow.child(new Span(" "));
       metaRow.child(
         new Button("Subscribe")
@@ -617,9 +702,13 @@ function beaconView(
     }
     // Render Markdown in a sandboxed iframe (no scripts) — post bodies come
     // from untrusted peers, so raw-HTML passthrough must not execute.
+    // RSS-backend items arrive as prerendered HTML; P2P posts are markdown.
+    // Both render in the same sandboxed iframe (RSS content is still remote/
+    // untrusted in the general case), so scripts never execute either way.
+    const bodyHtml = ev.format === "html" ? ev.body || "" : mdToHtml(ev.body || "");
     const frame = new ContentFrame()
       .attr("sandbox", "")
-      .attr("srcdoc", wrapMarkdownHtml(mdToHtml(ev.body || "")))
+      .attr("srcdoc", wrapMarkdownHtml(bodyHtml))
       .grow()
       .wFull()
       .borderNone()
@@ -809,8 +898,12 @@ function beaconView(
     readIds = (await getReadIds()) as Set<string>;
     const cached = (await getSeen({ limit: 500 })) as BeaconEvent[];
     for (const ev of cached) knownEvents.set(ev.id, ev);
+    await seedDefaultFeeds();
     await refreshSubs();
     refresh();
+    // RSS feeds poll over plain fetch — no P2P network needed, so kick this
+    // off before (and regardless of) the Trystero connect below.
+    void refreshRssFeeds();
     if (netStarted) return;
     netStarted = true;
     // The net module's JSDoc types the callbacks loosely (object) — adapt.

@@ -3,7 +3,7 @@
 // Used by:
 //   - Omnia encyclopedia (issue #287): build-time sharded inverted index on
 //     the disc (`scripts/omnia/build-fts-index.mjs`) + runtime query path
-//   - Blog: in-memory inverted index built at app start over post bodies
+//   - historically Blog (now merged into Beacon): in-memory inverted index
 //
 // Callers MUST agree on tokenize / shardKey — that's why this lives once.
 // Browser-free leaf (no DOM / VFS / storage at import) so it loads under
@@ -114,7 +114,7 @@ export function rankDocs(
   return ranked.map((r) => r.docId);
 }
 
-// ── In-memory inverted index (Blog and other small corpora) ──────────────
+// ── In-memory inverted index (small corpora) ─────────────────────────────
 
 export interface MemoryFtsDoc {
   /** Stable id returned by search (e.g. post slug). */

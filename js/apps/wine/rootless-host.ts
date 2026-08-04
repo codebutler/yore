@@ -99,6 +99,23 @@ interface HostView {
   owned: boolean;
 }
 
+/**
+ * Input pipeline tracing — `localStorage["yore.wine.bwInputDebug"] = "1"`.
+ * Prints every host→guest INPUT frame with the hwnd it targets, so a dead
+ * click can be told apart from a click that was never encoded (the driver
+ * pairs this with the /dev/pcwm READ counters — see wm-servicer's stats()).
+ */
+function inputDebug(): boolean {
+  try {
+    return (
+      (globalThis as { localStorage?: Storage }).localStorage?.getItem("yore.wine.bwInputDebug") ===
+      "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
 function keepForBrowser(e: KeyboardEvent): boolean {
   const vk = e.keyCode;
   if (e.metaKey) return true;
@@ -131,6 +148,11 @@ function winSetTitle(winEl: HTMLElement | null, title: string): void {
   w?.setTitle?.(title);
 }
 
+/** Taskbar button text (js/taskbar/task-buttons.ts reads `label`). */
+function setWindowLabel(winEl: HTMLElement | null, title: string): void {
+  if (winEl && title) winEl.setAttribute("label", title);
+}
+
 const DEFAULT_W = 320;
 const DEFAULT_H = 240;
 
@@ -156,6 +178,13 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     dbl?: boolean;
   }): void {
     if (disposed) return;
+    if (inputDebug() && partial.kind !== "move") {
+      console.log(
+        `[wine-input] send ${partial.kind} hwnd=${partial.hwnd.toString(16)} ` +
+          `x=${partial.x ?? "-"} y=${partial.y ?? "-"} abs=${partial.abs ? 1 : 0} ` +
+          `btn=${partial.button ?? "-"} vk=${partial.vk ?? "-"}`,
+      );
+    }
     opts.onHostToGuest(encodeInput(partial));
   }
 
@@ -457,10 +486,14 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
       // Owned popups/menus: chromeless always (parent HWND owns the chrome).
       const chromeless = native || view.owned;
+      // No `group`: a group makes every guest window a subordinate of one
+      // cluster lead, and the taskbar only builds a button for a lead (see
+      // js/taskbar/task-buttons.ts isLead) — so a whole app's worth of guest
+      // windows collapsed into a single button. Guest top-levels aren't docked
+      // panels; each one is its own window, with its own task button.
       const { win: el } = await mountToolkitWindow(
         {
           app: appId,
-          group: appId,
           title: `${appId} · ${hwnd.toString(16)}`,
           label: view.title || appId,
           width: view.lastW + (chromeless ? 0 : 8),
@@ -473,7 +506,15 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         (chrome) => {
           if (!chromeless) {
             chrome.setTitle(view.title || appId);
-            view.setTitle = (t) => chrome.setTitle(t);
+            view.setTitle = (t) => {
+              chrome.setTitle(t);
+              setWindowLabel(view.winEl, t);
+            };
+          } else {
+            // Chromeless/CSD: the guest paints its own caption, but the task
+            // button still reads the `label` attribute — keep it in sync so a
+            // retitle (WM_SETTEXT) shows up in the taskbar.
+            view.setTitle = (t) => setWindowLabel(view.winEl, t);
           }
           const frame = buildGuestFrame(chrome, chromeless);
           frame.withHost((hostEl) => {
@@ -579,7 +620,10 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     const owned = msg.parent !== 0 && (views.has(msg.parent) || pending.has(msg.parent));
     // Don't adopt the boot panel for shell chrome (app bars, placeholders) —
     // wait for a real client window (SkiFree 800×800, PuTTY config, etc.).
-    const canBePrimary = !primaryAssigned && !owned && w >= 200 && h >= 200;
+    // Measured against the size the guest REPORTED, not the DEFAULT_W/H
+    // fallback: a menu popup is created 0×0 and must never claim the primary
+    // slot just because the fallback happens to clear the threshold.
+    const canBePrimary = !primaryAssigned && !owned && msg.w >= 200 && msg.h >= 200;
     const view: HostView = {
       hwnd: msg.hwnd,
       parent: msg.parent | 0,
@@ -599,6 +643,14 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       dead: false,
       owned,
     };
+    if (inputDebug()) {
+      console.log(
+        `[wine-input] materialize hwnd=${msg.hwnd.toString(16)} parent=${view.parent.toString(16)} ` +
+          `${w}x${h} @${msg.x},${msg.y} primary=${view.primary ? 1 : 0} owned=${view.owned ? 1 : 0} ` +
+          `style=${(msg.style >>> 0).toString(16)} ex=${(msg.exstyle >>> 0).toString(16)} ` +
+          `"${view.title}"`,
+      );
+    }
     views.set(msg.hwnd, view);
     pending.delete(msg.hwnd);
     if (view.primary) adoptPrimary(view);
@@ -653,6 +705,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         onCreate(msg);
         break;
       case "DESTROY": {
+        if (inputDebug()) console.log(`[wine-input] destroy hwnd=${msg.hwnd.toString(16)}`);
         pending.delete(msg.hwnd);
         const v = views.get(msg.hwnd);
         if (v) destroyView(v);

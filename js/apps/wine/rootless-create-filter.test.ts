@@ -22,6 +22,10 @@ describe("acceptGuestCreate", () => {
     expect(acceptGuestCreate({ style: 0, exstyle: 0, w: 1, h: 1 })).toBe(false);
   });
 
+  test("accepts a zero-size popup — Wine sizes menus after creation", () => {
+    expect(acceptGuestCreate({ style: 0x80000000, exstyle: 0, w: 0, h: 0, title: "" })).toBe(true);
+  });
+
   test("rejects tiny untitled tool windows (ghost shells)", () => {
     expect(
       acceptGuestCreate({

@@ -1,19 +1,19 @@
-// chirp-window.ts — the small DOM driver for Chirp's two irreducibly-imperative
-// composer needs, handed the raw <textarea> element via the toolkit's
-// `.hostEl()` escape hatch. Everything else in Chirp (feeds, cards, profile,
-// threads, lists, search, relay, notifications) is toolkit widgets on signals;
-// only these two genuinely need the DOM:
-//   1. a hidden <input type=file> for media attachment (no file-input widget), and
-//   2. the @mention autocomplete popover, which needs the textarea's caret
-//      (selectionStart / setSelectionRange) and is a body-mounted floater.
-// Same seam as cam/machines. DOM-typed driver: checked with the real `dom` lib
-// by tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
-// gate), zero `any` — the `.hostEl()` textarea arrives as `unknown` and is
-// cast once at entry.
+// chirp-window.ts — Chirp's two irreducibly-imperative composer needs, now
+// DOM-free per #627/#807: local file picking and the @mention autocomplete
+// popover both moved into sdk/platform (`pickLocalFile` in
+// sdk/platform/dom.ts, `attachAutocomplete` in
+// sdk/platform/text-autocomplete.ts — the capability-host pattern PR #806
+// landed), so this file only ever calls typed, DOM-free platform seams and
+// toolkit widgets. Checked with the no-DOM lib by tsconfig.nodom.json.
 
 import { alertDialog, customDialog } from "../../dialog.ts";
 import { current, setScreenName } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
+import { createEl, mountHostChild, pickLocalFile } from "../../../sdk/platform/dom.ts";
+import {
+  attachAutocomplete as platformAttachAutocomplete,
+  type AutocompleteHost,
+} from "../../../sdk/platform/text-autocomplete.ts";
 import { Box, Input, TextArea, Button, FieldLabel, Widget, fg } from "../../../sdk/gui/toolkit.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.ts";
 import { getMedia, hasMedia, putMedia } from "../../chirp/store.ts";
@@ -43,176 +43,27 @@ interface MediaRec {
   h?: number;
 }
 
-// The popover is a document.body floater, so its CSS is adopted globally once
-// (the documented floater exception — same as the classic Chirp popover). Not
-// app-body CSS: it styles an element that lives outside every shadow root.
-const POPOVER_CSS = `
-.chirp-mention-pop {
-  position: absolute;
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-fg) / 0.25);
-  z-index: 10001;
-  min-width: 160px;
-  max-width: 260px;
-  box-shadow: 2px 2px 6px rgb(0 0 0 / 0.3);
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-}
-.chirp-mention-pop-item {
-  padding: 4px 8px;
-  cursor: var(--cursor-pointer);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: rgb(var(--c-fg) / 1);
-}
-.chirp-mention-pop-item:hover,
-.chirp-mention-pop-item.is-selected {
-  background: rgb(var(--c-accent) / 0.18);
-  color: rgb(var(--c-accent) / 1);
-}
-`;
-let popoverSheetInstalled = false;
-function ensurePopoverCss(): void {
-  if (popoverSheetInstalled) return;
-  popoverSheetInstalled = true;
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(POPOVER_CSS);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+/** Pick a single local file via the OS file picker. */
+export function openFilePicker(accept: string, onFile: (file: File) => void): void {
+  pickLocalFile(accept, onFile);
 }
 
-/** Pick a single file via a transient hidden <input type=file>. */
-export function openFilePicker(accept: string, onFile: (file: unknown) => void): void {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = accept;
-  input.style.display = "none";
-  document.body.appendChild(input);
-  input.addEventListener("change", () => {
-    const file = input.files && input.files[0];
-    input.remove();
-    if (file) onFile(file);
-  });
-  input.click();
-}
+export type { AutocompleteHost };
 
-export interface AutocompleteHost {
-  /** Candidate screen-names for the current `@fragment` (already filtered). */
-  getCandidates(fragment: string): string[];
-}
-
-/** Attach @mention autocomplete to a raw <textarea> element. Returns a
+/** Attach @mention autocomplete to a `.hostEl()` textarea handout. Returns a
  *  disposer that removes the listeners and the shared popover. */
 export function attachAutocomplete(hostEl: unknown, host: AutocompleteHost): () => void {
-  const el = hostEl as HTMLTextAreaElement;
-  ensurePopoverCss();
-  let popoverEl: HTMLElement | null = null;
-  let items: string[] = [];
-  let index = -1;
-
-  function destroy(): void {
-    if (popoverEl) {
-      popoverEl.remove();
-      popoverEl = null;
-    }
-    items = [];
-    index = -1;
-  }
-
-  function highlight(i: number): void {
-    if (!popoverEl) return;
-    const rows = popoverEl.querySelectorAll(".chirp-mention-pop-item");
-    for (let k = 0; k < rows.length; k++) rows[k].classList.toggle("is-selected", k === i);
-  }
-
-  function accept(name: string): void {
-    const before = el.value.slice(0, el.selectionStart);
-    const after = el.value.slice(el.selectionStart);
-    const replaced = before.replace(/@([A-Za-z0-9_]*)$/, "@" + name + " ");
-    el.value = replaced + after;
-    const pos = replaced.length;
-    el.setSelectionRange(pos, pos);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    destroy();
-    el.focus();
-  }
-
-  function render(candidates: string[]): void {
-    if (!candidates.length) {
-      destroy();
-      return;
-    }
-    if (!popoverEl) {
-      popoverEl = document.createElement("div");
-      popoverEl.className = "chirp-mention-pop";
-      document.body.appendChild(popoverEl);
-    }
-    popoverEl.textContent = "";
-    items = candidates;
-    index = -1;
-    for (const name of candidates) {
-      const row = document.createElement("div");
-      row.className = "chirp-mention-pop-item";
-      row.textContent = "@" + name;
-      row.addEventListener("mousedown", (e: MouseEvent) => {
-        e.preventDefault(); // keep the textarea focused
-        accept(name);
-      });
-      popoverEl.appendChild(row);
-    }
-    const rect = el.getBoundingClientRect();
-    popoverEl.style.left = rect.left + "px";
-    popoverEl.style.top = rect.bottom + 4 + "px";
-  }
-
-  function onInput(): void {
-    const before = el.value.slice(0, el.selectionStart);
-    const m = /@([A-Za-z0-9_]*)$/.exec(before);
-    if (m) render(host.getCandidates(m[1]));
-    else destroy();
-  }
-
-  function onKeydown(e: KeyboardEvent): void {
-    if (!popoverEl) return;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      index = Math.min(index + 1, items.length - 1);
-      highlight(index);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      index = Math.max(index - 1, 0);
-      highlight(index);
-    } else if (e.key === "Enter" && index >= 0) {
-      e.preventDefault();
-      accept(items[index]);
-    } else if (e.key === "Escape") {
-      destroy();
-    }
-  }
-
-  function onBlur(): void {
-    // Delay so a mousedown on a popover row lands first.
-    setTimeout(() => destroy(), 150);
-  }
-
-  el.addEventListener("input", onInput);
-  el.addEventListener("keydown", onKeydown);
-  el.addEventListener("blur", onBlur);
-
-  return () => {
-    el.removeEventListener("input", onInput);
-    el.removeEventListener("keydown", onKeydown);
-    el.removeEventListener("blur", onBlur);
-    destroy();
-  };
+  return platformAttachAutocomplete(hostEl, host);
 }
 
 // ---------------------------------------------------------------------------
-// Edit Profile — a DOM form in a customDialog (name / bio / links / avatar
-// upload). Kept in the driver because customDialog takes an HTMLElement body
-// and the avatar row needs a live <img> preview + file input. Given the current
-// user's cached profile, it publishes the edited profile event and updates the
-// cross-app screen name; `onSaved` lets the view re-skin already-rendered feeds.
+// Edit Profile — a customDialog form (name / bio / links / avatar upload).
+// Given the current user's cached profile, it publishes the edited profile
+// event and updates the cross-app screen name; `onSaved` lets the view
+// re-skin already-rendered feeds. Toolkit widgets throughout except the
+// avatar preview (a raw `<img>` via `createEl`, for the live blob-URL
+// preview); the upload button drives the platform file picker instead of a
+// hidden `<input type=file>`.
 // ---------------------------------------------------------------------------
 export interface EditProfileDeps {
   profile: unknown; // the user's latest ProfileEvent, or undefined
@@ -221,100 +72,97 @@ export interface EditProfileDeps {
 }
 
 export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
-  const doc = document;
   const me = current();
   if (!me) return;
   const myPk = me.signingPubkey;
   const prof = deps.profile as ProfileSlice | undefined;
 
-  // Toolkit widgets throughout — the classic form was hand-rolled DOM with
-  // inline cssText (never a stylesheet, so no yore-dialog.css dependency), now
-  // reproduced as fluent widget calls. The avatar preview/file-input stays a
-  // native <img>/<input type=file> (a live blob-URL preview + the file picker
-  // affordance are inherently imperative — CLAUDE.md's documented "known
-  // gaps" territory), pulled out via `.el` and wired exactly as before.
   const form = new Box().flexCol().gap(10).minW(280);
 
-  const preview = doc.createElement("img");
-  preview.width = 64;
-  preview.height = 64;
-  preview.alt = "";
-  preview.style.cssText =
-    "width:64px;height:64px;border-radius:50%;object-fit:cover;background:rgb(var(--c-fg) / 0.08);flex:0 0 auto;";
-  identiconSvg(myPk, 64).then((svg: string) => {
-    if (!preview.dataset.custom) preview.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
-  });
+  // Avatar preview — a raw `<img>` (a live blob-URL preview is inherently
+  // imperative, CLAUDE.md's documented "known gaps" territory; built via
+  // sdk/platform's `createEl` rather than a toolkit widget, and mounted into
+  // its row through `mountHostChild` so this file never reads `.el`/`.raw`).
+  // Reproduces the classic inline-style recipe exactly. An identicon by
+  // default, replaced by the profile's real avatar (once fetched) or a
+  // freshly staged upload. `hasCustomAvatar` is a plain race guard: the
+  // identicon fetch and the avatar-hash fetch can both be in flight, and a
+  // late-resolving identicon must not clobber a real avatar that already
+  // landed (or a user's in-dialog upload).
+  const preview = createEl("img");
+  preview.attr("width", "64");
+  preview.attr("height", "64");
+  preview.attr("alt", "");
+  preview.style("width", "64px");
+  preview.style("height", "64px");
+  preview.style("border-radius", "50%");
+  preview.style("object-fit", "cover");
+  preview.style("background", fg(0.08));
+  preview.style("flex", "0 0 auto");
+  let hasCustomAvatar = false;
+  const showIdenticon = () => {
+    identiconSvg(myPk, 64).then((svg: string) => {
+      if (!hasCustomAvatar)
+        preview.attr("src", "data:image/svg+xml;utf8," + encodeURIComponent(svg));
+    });
+  };
+  showIdenticon();
   if (prof && prof.avatar && prof.avatar.hash) {
     const avatarHash = prof.avatar.hash;
     (async () => {
       let rec: MediaRec | null = (await hasMedia(avatarHash)) ? await getMedia(avatarHash) : null;
       if (!rec) rec = (await netRequestMedia(myPk, avatarHash)) as MediaRec | null;
       if (rec && rec.blob) {
-        preview.dataset.custom = "1";
-        preview.src = URL.createObjectURL(rec.blob);
+        hasCustomAvatar = true;
+        preview.attr("src", URL.createObjectURL(rec.blob));
       }
     })();
   }
 
-  const fileInput = doc.createElement("input");
-  fileInput.type = "file";
-  fileInput.accept = "image/*";
-  fileInput.hidden = true;
-  const changeBtn = new Button("Change…").minW(0);
-  const clearBtn = new Button("Use identicon").minW(0);
-  const avControls = new Box().flexCol().gap(6).items("start");
-  avControls.child(changeBtn).child(clearBtn);
-  avControls.el.appendChild(fileInput);
-  const avatarRow = new Box().flexRow().items("center").gap(12);
-  avatarRow.el.appendChild(preview);
-  avatarRow.child(avControls);
-
   let stagedAvatar: AvatarRef | null | undefined; // undefined = unchanged, null = reset, object = new ref
   let stagedUrl: string | null = null;
-  const showIdenticon = () => {
-    delete preview.dataset.custom;
-    identiconSvg(myPk, 64).then((svg: string) => {
-      if (!preview.dataset.custom)
-        preview.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+  const changeBtn = new Button("Change…").minW(0);
+  const clearBtn = new Button("Use identicon").minW(0);
+  changeBtn.onClick(() => {
+    pickLocalFile("image/*", async (file) => {
+      try {
+        const media = (await prepareMedia(file)) as {
+          blob: Blob;
+          mime: string;
+          w?: number;
+          h?: number;
+          hash: string;
+        };
+        await putMedia(media.hash, { blob: media.blob, mime: media.mime, w: media.w, h: media.h });
+        stagedAvatar = { hash: media.hash, mime: media.mime, w: media.w, h: media.h };
+        if (stagedUrl) URL.revokeObjectURL(stagedUrl);
+        stagedUrl = URL.createObjectURL(media.blob);
+        hasCustomAvatar = true;
+        preview.attr("src", stagedUrl);
+      } catch (err) {
+        if (err instanceof MediaTooLargeError) {
+          await alertDialog(
+            `That image is too large. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
+          );
+        } else {
+          await alertDialog("That file isn't a supported image.");
+        }
+      }
     });
-  };
-  changeBtn.onClick(() => fileInput.click());
+  });
   clearBtn.onClick(() => {
     stagedAvatar = null;
     if (stagedUrl) {
       URL.revokeObjectURL(stagedUrl);
       stagedUrl = null;
     }
+    hasCustomAvatar = false;
     showIdenticon();
   });
-  fileInput.addEventListener("change", async () => {
-    const file = fileInput.files && fileInput.files[0];
-    fileInput.value = "";
-    if (!file) return;
-    try {
-      const media = (await prepareMedia(file)) as {
-        blob: Blob;
-        mime: string;
-        w?: number;
-        h?: number;
-        hash: string;
-      };
-      await putMedia(media.hash, { blob: media.blob, mime: media.mime, w: media.w, h: media.h });
-      stagedAvatar = { hash: media.hash, mime: media.mime, w: media.w, h: media.h };
-      if (stagedUrl) URL.revokeObjectURL(stagedUrl);
-      stagedUrl = URL.createObjectURL(media.blob);
-      preview.dataset.custom = "1";
-      preview.src = stagedUrl;
-    } catch (err) {
-      if (err instanceof MediaTooLargeError) {
-        await alertDialog(
-          `That image is too large. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
-        );
-      } else {
-        await alertDialog("That file isn't a supported image.");
-      }
-    }
-  });
+  const avControls = new Box().flexCol().gap(6).items("start").child(changeBtn).child(clearBtn);
+  const avatarRow = new Box().flexRow().items("center").gap(12);
+  avatarRow.hostEl((rowEl) => mountHostChild(rowEl, preview));
+  avatarRow.child(avControls);
 
   // Reproduces the classic `fieldStyle` recipe exactly (full width,
   // border-box, 4/6 padding, bg-input, fg(1) text, fg(.25) border).
@@ -329,31 +177,27 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
       .border(fg(0.25));
   }
 
-  const nameInputWidget = styleField(new Input({ bare: true }));
-  (nameInputWidget.el as HTMLInputElement).maxLength = 40;
-  nameInputWidget.value(me.screenName || "");
-  nameInputWidget.placeholder("Display name");
-  const nameInput = nameInputWidget.el as HTMLInputElement;
+  const nameInputWidget = styleField(new Input({ bare: true }))
+    .maxLen(40)
+    .value(me.screenName || "")
+    .placeholder("Display name");
 
-  const bioInputWidget = styleField(new TextArea());
-  (bioInputWidget.el as HTMLTextAreaElement).maxLength = 200;
-  bioInputWidget.rows(3);
-  bioInputWidget.value((prof && prof.bio) || "");
-  bioInputWidget.placeholder("A short bio");
-  bioInputWidget.el.style.resize = "vertical";
-  const bioInput = bioInputWidget.el as HTMLTextAreaElement;
+  const bioInputWidget = styleField(new TextArea())
+    .attr("maxlength", "200")
+    .rows(3)
+    .value((prof && prof.bio) || "")
+    .placeholder("A short bio")
+    .resizable("vertical");
 
-  const linksInputWidget = styleField(new TextArea());
-  linksInputWidget.rows(3);
-  linksInputWidget.value((prof && prof.links ? prof.links : []).join("\n"));
-  linksInputWidget.placeholder("https://example.com\n(one link per line)");
-  linksInputWidget.el.style.resize = "vertical";
-  const linksInput = linksInputWidget.el as HTMLTextAreaElement;
+  const linksInputWidget = styleField(new TextArea())
+    .rows(3)
+    .value((prof && prof.links ? prof.links : []).join("\n"))
+    .placeholder("https://example.com\n(one link per line)")
+    .resizable("vertical");
 
-  const nip05InputWidget = styleField(new Input({ bare: true }));
-  nip05InputWidget.value((prof && prof.nip05) || "");
-  nip05InputWidget.placeholder("name@example.com");
-  const nip05Input = nip05InputWidget.el as HTMLInputElement;
+  const nip05InputWidget = styleField(new Input({ bare: true }))
+    .value((prof && prof.nip05) || "")
+    .placeholder("name@example.com");
 
   const field = (labelText: string, control: Widget) => {
     const wrap = new FieldLabel().flexCol().gap(4);
@@ -378,9 +222,10 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   if (stagedUrl) URL.revokeObjectURL(stagedUrl);
   if (!ok) return;
 
-  const newName = nameInput.value.trim();
+  const newName = nameInputWidget.getValue().trim();
   if (newName && newName !== (me.screenName || "")) await setScreenName(newName);
-  const links = linksInput.value
+  const links = linksInputWidget
+    .getValue()
     .split("\n")
     .map((s: string) => s.trim())
     .filter(Boolean);
@@ -392,9 +237,9 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     avatar?: AvatarRef;
   } = {
     name: newName || me.screenName || "",
-    bio: bioInput.value,
+    bio: bioInputWidget.getValue(),
     links,
-    nip05: nip05Input.value.trim() || undefined,
+    nip05: nip05InputWidget.getValue().trim() || undefined,
   };
   if (stagedAvatar === undefined) {
     if (prof && prof.avatar) fields.avatar = prof.avatar;

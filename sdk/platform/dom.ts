@@ -752,6 +752,14 @@ export class El {
     const el = this.raw as HTMLInputElement | HTMLTextAreaElement;
     return el.selectionEnd ?? el.value.length;
   }
+  /** Dispatch a genuine bubbling `input` Event on this element — for a
+   *  PROGRAMMATIC value edit (an autocomplete popover accepting a
+   *  suggestion) that must still notify any `input`-bound listener attached
+   *  to it, same as if the user had typed. Distinct from `dispatch()`'s bare
+   *  non-bubbling `CustomEvent` marker. */
+  notifyInput(): void {
+    this.raw.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   /** The rendered content height (textarea auto-grow measures this against a
    *  max, then sets an explicit height). */
   scrollHeight(): number {
@@ -1261,6 +1269,25 @@ export function elFromHost(hostEl: unknown): El {
   return wrapUnknown(hostEl);
 }
 
+/** Open the native OS file picker via a transient hidden `<input type=file>`,
+ *  invoking `onFile` with the chosen `File` — never called if the user
+ *  cancels. The one-shot input is removed from the document either way.
+ *  `accept` is the standard `<input accept>` MIME/extension filter (a
+ *  DOM-free program never builds/clicks the input itself). */
+export function pickLocalFile(accept: string, onFile: (file: File) => void): void {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = accept;
+  input.style.display = "none";
+  document.body.appendChild(input);
+  input.addEventListener("change", () => {
+    const file = input.files && input.files[0];
+    input.remove();
+    if (file) onFile(file);
+  });
+  input.click();
+}
+
 /** The viewport's inner size in CSS pixels — the DOM-free read of
  *  `window.innerWidth`/`innerHeight`. Popup/overlay code (menus, the floating
  *  layer, listbox dropdowns) clamps against this to keep from spilling off the
@@ -1591,6 +1618,17 @@ export function onHostDelegated(
   return wrapUnknown(hostEl).onDelegated(event, handler, opts);
 }
 
+/** Append one opaque host-shaped value as a child of ANOTHER opaque
+ *  `.hostEl()` handout — the fully-untyped counterpart to `mountHostChild`
+ *  for a caller that holds neither side as a typed `El` (a shared system
+ *  module like js/path-bar.ts / js/folder-view.ts that deliberately exposes
+ *  its own raw element for a DOM-owning host to adopt, mounted into a
+ *  toolkit `.hostEl()` host by a DOM-free driver — Filer's path-bar/
+ *  folder-view adoption is the reference caller). */
+export function appendHostChild(hostEl: unknown, child: unknown): void {
+  wrapUnknown(hostEl).append(wrapUnknown(child));
+}
+
 /** Observe an opaque `.hostEl()` handout's content-box size — the module-level
  *  counterpart to `El.observeSize` for a driver that never unwraps its host
  *  itself (the terminal driver's "refit the active tab as the window resizes"
@@ -1650,6 +1688,47 @@ export function bindHostEl(hostEl: unknown): El {
  *  in its own constructor). */
 export function hostShadowContent(hostEl: unknown): ElRoot | null {
   return wrapUnknown(hostEl).shadowContent();
+}
+
+/** Set an inline style property on an opaque `.hostEl()` handout — the
+ *  module-level counterpart to `El.style` for a driver that never unwraps
+ *  its host itself (Mail's preview body sets `white-space`/`word-break`
+ *  once at construction). */
+export function styleHost(hostEl: unknown, prop: string, value: string): void {
+  wrapUnknown(hostEl).style(prop, value);
+}
+
+/** Remove every child of an opaque `.hostEl()` handout — the module-level
+ *  counterpart to `El.clearChildren` (Mail's preview body clearing between
+ *  messages). */
+export function clearHostChildren(hostEl: unknown): void {
+  wrapUnknown(hostEl).clearChildren();
+}
+
+/** Set an opaque `.hostEl()` handout's text content — the module-level
+ *  counterpart to `El.text` (Mail's preview body falling back to plain
+ *  text when a message has no registered custom-kind renderer). */
+export function setHostText(hostEl: unknown, text: string): void {
+  wrapUnknown(hostEl).text(text);
+}
+
+/** Watch until an opaque host element is removed from the document (or its
+ *  shadow root) entirely, firing `fn` exactly once when it happens — a
+ *  MutationObserver-based "was this window closed" watch, for a window
+ *  lifecycle that isn't otherwise hooked into `TOPIC_BEFORE_CLOSE` (Filer's
+ *  per-window teardown: unfollow/unsubscribe/tree-destroy once its
+ *  `.tk-window` leaves the document). Owns the observer; the returned
+ *  disposer stops it early without firing. */
+export function onHostDisconnected(hostEl: unknown, fn: () => void): Dispose {
+  const el = wrapUnknown(hostEl);
+  const obs = new MutationObserver(() => {
+    if (!el.isConnected()) {
+      fn();
+      obs.disconnect();
+    }
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
+  return () => obs.disconnect();
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

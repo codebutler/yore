@@ -1,16 +1,25 @@
-// mail-window.ts — Mail's small DOM driver. The toolkit views (view.ts /
-// compose-view.ts) own all the chrome; this file owns the two irreducibly-DOM
-// bits: the preview BODY host (plain text, or a custom-kind renderer such as a
-// calendar invite that owns its own DOM) and the two rich dialogs (paste-pubkey
-// with an optional Address-Book save, and the "save sender as a card" prompt)
-// that need more than a single text field. DOM-typed driver: checked with the
-// real `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it
-// from the no-DOM gate), zero `any`. index.ts stays DOM-free by calling these
-// seams; the `.hostEl()` element arrives as `unknown` and is cast once.
+// mail-window.ts — Mail's small DOM-touching seam, now DOM-free per
+// #627/#807: the toolkit views (view.ts / compose-view.ts) own all the
+// chrome; this file owns the two irreducibly-imperative bits — the preview
+// BODY host (plain text, or a custom-kind renderer such as a calendar
+// invite that owns its own DOM) and the two rich dialogs (paste-pubkey with
+// an optional Address-Book save, and the "save sender as a card" prompt)
+// that need more than a single text field. Every DOM touch now goes through
+// sdk/platform's opaque-host seams (`styleHost`/`clearHostChildren`/
+// `setHostText`/`mountHostChild`) or toolkit widgets — this file never
+// names a DOM type, reads `.el`/`.raw`, or calls `wrapUnknown` itself.
+// Checked with the no-DOM lib by tsconfig.nodom.json.
 
 import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
 import { customDialog } from "../../dialog.ts";
-import { Box, Input, Checkbox } from "../../../sdk/gui/toolkit.ts";
+import { Box, Input, Checkbox, Span } from "../../../sdk/gui/toolkit.ts";
+import {
+  createEl,
+  mountHostChild,
+  styleHost,
+  clearHostChildren,
+  setHostText,
+} from "../../../sdk/platform/dom.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in js/mail/protocol.js; payload typing is a separate burn-down).
@@ -26,29 +35,31 @@ export interface MailPreview {
 
 // Fill the preview-body host with the message body — a registered custom-kind
 // renderer if the envelope declares one (it owns the container's DOM), else the
-// plain text body. Mirrors the classic mail preview body path.
+// plain text body. Mirrors the classic mail preview body path. `getPreviewRenderer`
+// already hands the renderer an opaque `unknown` host (js/mail/preview-renderers.ts
+// is itself DOM-free by design), so this file passes `hostEl` straight through
+// without ever unwrapping it.
 export function createMailPreview(hostEl: unknown): MailPreview {
-  const host = hostEl as HTMLElement;
-  host.style.whiteSpace = "pre-wrap";
-  host.style.wordBreak = "break-word";
+  styleHost(hostEl, "white-space", "pre-wrap");
+  styleHost(hostEl, "word-break", "break-word");
   return {
     setBody(env: unknown) {
       const e = env as EnvelopeSlice | null | undefined;
-      host.replaceChildren();
+      clearHostChildren(hostEl);
       const renderer = e?.kind ? getPreviewRenderer(e.kind) : null;
       if (renderer) {
         try {
-          renderer(env, host);
+          renderer(env, hostEl);
         } catch (err) {
           console.error("[mail] preview renderer threw:", err);
-          host.textContent = e?.body || "";
+          setHostText(hostEl, e?.body || "");
         }
       } else {
-        host.textContent = e?.body || "";
+        setHostText(hostEl, e?.body || "");
       }
     },
     clear() {
-      host.replaceChildren();
+      clearHostChildren(hostEl);
     },
   };
 }
@@ -63,8 +74,7 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
   const body = new Box();
   const inputWidget = new Input({ bare: true }).w("100%").boxBorder();
   inputWidget.placeholder("64 hex characters");
-  const input = inputWidget.el as HTMLInputElement;
-  input.spellcheck = false;
+  inputWidget.attr("spellcheck", "false");
   body.child(inputWidget);
   body.child(
     new Box()
@@ -75,22 +85,19 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
   );
 
   const saveRow = new Box().mT(8).flexRow().items("center").gap(4);
-  const cbWidget = new Checkbox();
-  const cb = cbWidget.el as HTMLInputElement;
-  cb.id = "mail-compose-paste-save";
-  const cbLabel = document.createElement("label");
-  cbLabel.htmlFor = cb.id;
-  cbLabel.textContent = " Save to Address Book as: ";
+  const cbWidget = new Checkbox().attr("id", "mail-compose-paste-save");
+  const cbLabel = createEl("label");
+  cbLabel.attr("for", "mail-compose-paste-save");
+  cbLabel.text(" Save to Address Book as: ");
   const nameInputWidget = new Input({ bare: true });
   nameInputWidget.placeholder("Name");
-  const nameInput = nameInputWidget.el as HTMLInputElement;
-  nameInput.spellcheck = false;
+  nameInputWidget.attr("spellcheck", "false");
   saveRow.child(cbWidget);
-  saveRow.el.appendChild(cbLabel);
+  saveRow.hostEl((rowEl) => mountHostChild(rowEl, cbLabel));
   saveRow.child(nameInputWidget);
   body.child(saveRow);
 
-  setTimeout(() => input.focus(), 0);
+  setTimeout(() => inputWidget.focus(), 0);
   const ok = await customDialog({
     title: "Add recipient by pubkey",
     body,
@@ -98,10 +105,8 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
     cancelLabel: "Cancel",
   });
   if (!ok) return null;
-  const hex = String(input.value || "")
-    .trim()
-    .toLowerCase();
-  const saveName = cb.checked ? String(nameInput.value || "").trim() : "";
+  const hex = inputWidget.getValue().trim().toLowerCase();
+  const saveName = cbWidget.isChecked() ? nameInputWidget.getValue().trim() : "";
   return { hex, saveName };
 }
 
@@ -111,14 +116,13 @@ export async function newCardDialog(prompt: string, defaultName: string): Promis
   const body = new Box();
   body.child(new Box().text(prompt));
   const nameRow = new Box().mT(8);
-  nameRow.el.appendChild(document.createTextNode("Name: "));
+  nameRow.child(new Span("Name: "));
   const nameInputWidget = new Input({ bare: true });
   nameInputWidget.value(defaultName || "");
-  const nameInput = nameInputWidget.el as HTMLInputElement;
-  nameInput.spellcheck = false;
+  nameInputWidget.attr("spellcheck", "false");
   nameRow.child(nameInputWidget);
   body.child(nameRow);
-  setTimeout(() => nameInput.focus(), 0);
+  setTimeout(() => nameInputWidget.focus(), 0);
   const ok = await customDialog({
     title: "New card",
     body,
@@ -126,11 +130,10 @@ export async function newCardDialog(prompt: string, defaultName: string): Promis
     cancelLabel: "Cancel",
   });
   if (!ok) return null;
-  return String(nameInput.value || "").trim();
+  return nameInputWidget.getValue().trim();
 }
 
-// pagehide flush residue (the one genuine `window` global), parked here.
-export function bindMailPageHide(fn: () => void): () => void {
-  window.addEventListener("pagehide", fn);
-  return () => window.removeEventListener("pagehide", fn);
-}
+// pagehide flush residue (the one genuine `window` global), routed through
+// sdk/platform/dom.ts's `onPageHide` seam so this file never names
+// `window` itself.
+export { onPageHide as bindMailPageHide } from "../../../sdk/platform/dom.ts";

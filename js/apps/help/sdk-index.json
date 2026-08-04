@@ -2260,6 +2260,12 @@
       "label": "Virtual network",
       "modules": [
         {
+          "path": "js/vnet/addr-learn.ts",
+          "title": "addr-learn",
+          "blurb": "passive per-port guest address learning (plan L5).",
+          "exports": ["ADDR_MAX_AGE_MS", "createAddrLearner"]
+        },
+        {
           "path": "js/vnet/config.ts",
           "title": "config",
           "blurb": "pure config + validation for the virtual network (js/vnet).",
@@ -2294,6 +2300,7 @@
             "dnsQueryOverStack",
             "addPort",
             "getStatus",
+            "getPortAddrs",
             "ping",
             "hostResolve",
             "hostAddress",
@@ -2344,7 +2351,13 @@
             "matches",
             "pubkeyFromDnsLabel",
             "pubkeyFromSplitDnsRest",
-            "splitPubkeyDnsLabels"
+            "splitPubkeyDnsLabels",
+            "YORE6_LAN_BLOCK",
+            "toLanPrefix",
+            "hostLanAddress",
+            "isKeyedLanAddress",
+            "fromLanAddress",
+            "matchesLanPrefix"
           ]
         }
       ]

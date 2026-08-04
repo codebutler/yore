@@ -1,4 +1,4 @@
-// Settings → P2P — Nostr section (npub, NIP-65 relays, Blossom upload audit
+// Settings → YoreNet — Nostr section (npub, NIP-65 relays, Blossom upload audit
 // + delete); Trystero prefs placeholder for later.
 
 import {
@@ -22,7 +22,7 @@ import { userRelays, setUserRelays } from "../../nostr/relays.ts";
 import { buildRelayList } from "../../chirp/nip.ts";
 import { confirmDialog, alertDialog } from "../../dialog.ts";
 
-export interface P2pSettingsView {
+export interface YoreNetSettingsView {
   refresh(): Promise<void>;
   dispose(): void;
 }
@@ -40,7 +40,7 @@ function formatWhen(ts: number): string {
   }
 }
 
-function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "dispose"> {
+function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSettingsView, "dispose"> {
   const rows = signal<UploadAuditRow[]>([]);
   const status = signal("");
   const npubHint = signal("loading…");
@@ -56,7 +56,7 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
       npubHint.set(h.npub + (h.mock ? " (mock)" : ""));
     } catch (e) {
       npubHint.set("(identity unavailable)");
-      console.warn("[settings-p2p]", e);
+      console.warn("[settings-yorenet]", e);
     }
     blossomHint.set(blossomServers().join(", "));
     relaysDraft.set(userRelays().join("\n"));
@@ -199,7 +199,7 @@ function p2pSettingsView(cx: ViewCx): { root: Window } & Omit<P2pSettingsView, "
   return { root, refresh };
 }
 
-export function buildP2pSettingsView(chrome: WindowChrome): P2pSettingsView {
-  const { refresh, dispose } = mountView(chrome, (cx) => p2pSettingsView(cx));
+export function buildYoreNetSettingsView(chrome: WindowChrome): YoreNetSettingsView {
+  const { refresh, dispose } = mountView(chrome, (cx) => yoreNetSettingsView(cx));
   return { refresh, dispose };
 }

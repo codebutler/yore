@@ -1,10 +1,12 @@
 export const manifest = {
-  label: "P2P",
+  label: "YoreNet",
   kind: "app",
   category: "setting",
   icon: "px-share",
-  description: "Peer-to-peer settings — Nostr identity & media, Trystero later.",
+  description: "YoreNet settings — Nostr identity & media, Trystero later.",
   keywords: [
+    "yorenet",
+    "network",
     "p2p",
     "peer",
     "nostr",
@@ -18,6 +20,6 @@ export const manifest = {
     "ndk",
     "webrtc",
   ],
-  help: "js/apps/settings-p2p/help.md",
+  help: "js/apps/settings-yorenet/help.md",
   module: () => import("./index.ts"),
 };

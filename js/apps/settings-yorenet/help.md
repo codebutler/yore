@@ -1,6 +1,8 @@
-# P2P
+# YoreNet
 
-System preferences for peer-to-peer networking on this desktop.
+System preferences for **YoreNet** — the peer-to-peer fabric this desktop
+comes online with. (Dial YoreNet itself from the tray: **YoreNet — offline**
+→ Connect.)
 
 ## Nostr
 
@@ -15,5 +17,5 @@ Used by Chirp (and later other apps) for public relays and Blossom media.
 
 ## Trystero
 
-Live mesh settings (WebRTC rooms used by Buzz, collab, games, …) will live
-in this same panel later — not yet.
+Live mesh settings (WebRTC rooms used by Buzz, YoreLink collab, games, …)
+will live in this same panel later — not yet.

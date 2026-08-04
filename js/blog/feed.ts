@@ -59,10 +59,12 @@ function escapeHtml(s: string): string {
 }
 
 /**
- * The post's meta header (date · author · PR / session links + tag pills),
- * rendered with INLINE styles: the HTML travels inside an RSS item and gets
- * displayed verbatim by whatever reader loads it, so it can't rely on an
- * app stylesheet being present.
+ * The post's meta header (date · author · PR / session links + tag pills) as
+ * SEMANTIC markup — `.blog-meta` and `.blog-tags`/`.blog-tag`, no inline
+ * styles. A feed carries content and structure; the look is the reader's job
+ * (`ARTICLE_CSS` in js/markdown.ts styles these classes for every post from
+ * every backend, and a foreign RSS reader applies its own). Inlining a look
+ * here — as this briefly did — silently out-specifies the reader.
  */
 export function metaHeaderHtml(post: BlogPostMeta): string {
   const bits: string[] = [];
@@ -73,30 +75,14 @@ export function metaHeaderHtml(post: BlogPostMeta): string {
   if (post.author) bits.push(escapeHtml(post.author));
   if (post.pr) bits.push(`<a href="${escapeHtml(post.pr)}">Pull request</a>`);
   if (post.session) bits.push(`<a href="${escapeHtml(post.session)}">Session</a>`);
-  const line = bits.length
-    ? `<p style="opacity:0.75;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid rgba(128,128,128,0.35)">${bits.join(" · ")}</p>`
-    : "";
+  const line = bits.length ? `<p class="blog-meta">${bits.join(" · ")}</p>` : "";
   const tags =
     post.tags.length > 0
-      ? `<p style="margin:0 0 14px">${post.tags
-          .map(
-            (t) =>
-              `<span style="display:inline-block;font-size:0.85em;padding:1px 8px;margin:0 6px 4px 0;border:1px solid rgba(128,128,128,0.4);border-radius:2px">${escapeHtml(t)}</span>`,
-          )
+      ? `<p class="blog-tags">${post.tags
+          .map((t) => `<span class="blog-tag">${escapeHtml(t)}</span>`)
           .join("")}</p>`
       : "";
   return line + tags;
-}
-
-/**
- * Post-render pass over the body HTML: images get inline sizing (figures,
- * not icons — same reason for inline styles as the meta header).
- */
-export function styleBodyHtml(html: string): string {
-  return String(html ?? "").replace(
-    /<img\b/g,
-    '<img style="max-width:100%;height:auto;display:block;margin:14px 0"',
-  );
 }
 
 /**
@@ -115,7 +101,7 @@ export function buildBlogFeedXml(
     const body = bodyBySlug.get(post.slug) ?? "";
     // Prefer the frontmatter title as an H1 when the body doesn't open with one.
     const bodyMd = /^\s*#\s/.test(body) ? body : `# ${post.title}\n\n${body}`;
-    const html = metaHeaderHtml(post) + styleBodyHtml(renderMarkdown(bodyMd));
+    const html = metaHeaderHtml(post) + renderMarkdown(bodyMd);
     const lines = [
       "    <item>",
       `      <title>${escapeXml(post.title)}</title>`,

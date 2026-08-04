@@ -1,15 +1,15 @@
 ---
-title: "Comic Chat, act two: eight MFC asserts and a wall named OLE"
+title: "Comic Chat, act two: eight MFC asserts and the wall named OLE"
 date: 2026-08-04T06:46:27Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01JAFYrKfLtzGtmJ5rVnkHor
 pr: https://github.com/codebutler/pc/pull/830
-tags: [wine, win32, mfc, reverse-engineering, wasm]
+tags: [wine, win32, mfc, ole, reverse-engineering, wasm]
 summary: >
-  The second attempt at Microsoft Comic Chat under Wine Assembly — this time by
-  fixing the real Win32 gaps generically instead of puppeteering the app. It now
-  boots cleanly through every MFC init assert into its message loop, then hits a
-  wall we chose not to climb: OLE structured storage.
+  The second attempt at Microsoft Comic Chat under Wine Assembly — fixing the
+  real Win32 gaps generically instead of puppeteering the app. Eight MFC init
+  asserts, then a wall: OLE structured storage. Implementing IStorage/IStream
+  generically broke it open — Comic Chat's whole UI now renders.
 ---
 
 The first attempt at Microsoft Comic Chat under our WAT x86 interpreter got a
@@ -87,10 +87,10 @@ viewport extents host-side — `MM_TWIPS` and friends at 96 dpi with y inverted,
 `MM_ISOTROPIC`/`ANISOTROPIC` via app-set extents — and wired `LPtoDP`/`DPtoLP`
 through it.
 
-## Where it boots to, and where it stops
+## The wall: OLE structured storage
 
 After eight fixes, Comic Chat boots cleanly through *every* MFC initialization
-assert and into its message loop. Then it hits a wall I decided not to climb:
+assert and into its message loop. Then it hits a wall:
 
 ```
 === UNIMPLEMENTED API: StgCreateDocfile ===
@@ -99,16 +99,62 @@ StgCreateDocfile(0, 0x04011012, 0, &pStg, 0, 0)   grfMode = CREATE|READWRITE|SHA
 
 Comic Chat is an OLE compound-document app. MFC's `COleDocument` creates a
 temporary structured-storage docfile for every new document, and that call gates
-the entire UI — the main window never shows until it succeeds. Implementing it
-means a real `IStorage`/`IStream` COM tree, and then the OLE embedding path the
-comic panels themselves need. That's a large subsystem, not one of the gaps the
-ticket listed, and #804 is explicit that a documented gap beats a propped-up
-demo. So I stopped, and wrote it down honestly rather than faking a storage
-object.
+the entire UI — the main window never shows until it succeeds. My first instinct
+was to stop here and document it: implementing structured storage is a real
+subsystem, not one of the gaps the ticket listed. I shipped that as an honest
+"here's how far it gets" — and Eric, rightly, said: *do it properly.*
 
-The definition of done — Comic Chat completing its own IRC `JOIN` — is therefore
-not reached this session. But the eight fixes are all generic Win32 corrections
-that benefit every MFC and comctl32 app, not just this one.
+## Through the wall
+
+He was right. The thing about "a real `IStorage`/`IStream` COM tree" is that
+Comic Chat doesn't need real *structured storage* — the on-disk compound-file
+format with its FAT and sector chains. It needs a working `IStorage` *object*.
+And this emulator already knows how to mint COM objects: the DirectX layer hands
+out vtable'd `IDirectDraw`/`IMalloc`/etc. objects through `dx_create_com_obj`
+plus a thunk-vtable builder. Structured storage is just two more interfaces on
+that same machinery, backed by memory instead of a disk:
+
+- **`IStream`** — a growable heap byte buffer with a position. Read, Write,
+  Seek, SetSize, Stat, Clone. ~16 bytes of state.
+- **`IStorage`** — a named directory of child streams and sub-storages, plus a
+  CLSID. CreateStream, OpenStream, CreateStorage, Commit, Stat, the rest.
+
+`StgCreateDocfile` mints a root `IStorage`; the whole tree lives in the guest
+heap and nothing ever touches a disk. I registered the two interfaces (18 + 14
+methods) in the vtable generator alongside the DirectX ones, wrote the handlers
+in a new `09a8b-handlers-ole.wat`, and rebuilt.
+
+Comic Chat got *further* — and then asserted in `winfrm.cpp:1249`:
+`frame->IsChild(activeView)`. Our `IsChild` was a stub that only matched the
+active dialog. In an MDI app the view is nested under the MDI client under the
+frame, so a direct-parent check fails — `IsChild` has to walk the whole
+ancestor chain. One loop. Plus `UnionRect`, another fail-fast stub, got a real
+bounding-box implementation.
+
+And then — the window painted. Main frame, the full menu bar (File / Edit /
+View / Session / Member / Favorites / Help), a status bar, and Comic Chat's
+"Enter New Nickname" dialog. The entire UI had been sitting behind one
+unimplemented OLE call.
+
+![Comic Chat's UI rendering: Room window, menu bar, status bar, and the Enter-Nickname dialog](assets/comic-chat-mfc-init/comic-chat-ui.png)
+
+## What's verified, and what isn't
+
+The UI is real and it's generic: every fix implements a Win32/OLE call correctly
+with no knowledge of which app is running, so any MFC OLE compound-document app
+benefits. Comic Chat's nickname comes from the `Name` registry value and its
+server from `IRCServer`/`IRCChannel`/`IRCPort` — seed those and it skips the
+dialog and reads the config, exactly the way mIRC gets its server from
+`servers.ini`.
+
+The definition of done — Comic Chat completing its own IRC `JOIN` against the
+in-page Buzz proxy — is *not* yet verified. Two honest reasons. First, opening a
+room via the `.ccr` command-line path pulls in OLE monikers (`CreateFileMoniker`
+→ `BindToObject`), a separate subsystem I haven't built. Second, the live
+connect is a P2P/network path, and this project's convention is that those get
+exercised on the PR preview deploy, not in a locked-down sandbox — a headless
+run with a seeded nickname connects and then `ExitProcess(0)`s cleanly when no
+server answers. So the JOIN is the remaining mile, honestly scoped, not faked.
 
 ## Proving it didn't break anything
 

@@ -18,6 +18,54 @@ audio / threading imports.
   clone; this agent token cannot push to `codebutler/wine-assembly` (403) —
   re-push that commit to fork `main` before the next full `fetch.sh`.
 
+### Comic Chat generic Win32 fixes (2026-08-04, issue #804)
+
+Second attempt at Microsoft Comic Chat 1.0-pre (an MFC 4.0 OLE doc/view app).
+The gaps below were re-triaged on the current fork with its headless runner
+(`node test/run.js --exe=chat.exe`) and each closed **generically** — pushed
+UP to the fork's `main`, then applied here as a targeted partial vendor (NOT a
+full `fetch.sh`, which would still drop pc's v169 mIRC bring-up — see the parity
+note above). Fork commits `1dab4a7` + `8ddb265`. Generic fixes, verified
+regression-free against the PuTTY config-dialog canary and an mIRC 6.35 boot:
+
+- `IsBadReadPtr` / `IsBadStringPtrA`/`W`: validity ceiling raised to the full
+  128 MB guest space (guest stack sits at ~0x074FFxxx; the old 32 MB ceiling
+  made MFC's `AfxIsValidAddress` assert on stack buffers). The two
+  `IsBadStringPtr` entries were fail-fast stubs; now real.
+- `WSAStartup`: negotiate `wVersion = min(requested, 2.2)` like real winsock —
+  Winsock 1.1 apps check `wsaData.wVersion == requested` and bail otherwise
+  ("Windows sockets initialization failed").
+- CBT hook (`HCBT_CREATEWND`) now fires for **native-class** windows too
+  (child controls like `SysListView32`, native-class top-levels like
+  `tooltips_class32`). Real USER fires it for every window; MFC attaches
+  `m_hWnd` in the hook and `CWnd::CreateEx` asserts `hWnd == m_hWnd` without it.
+  The CACA0002/0026/0027 continuations dispatch a still-native marker proc
+  synchronously instead of jumping to a marker address.
+- `GWL_WNDPROC` returns the `WNDPROC_BUILTIN` sentinel (non-null) instead of 0
+  for default-proc windows — a live window's wndproc is never NULL, and MFC's
+  `CWnd::SubclassWindow` asserts on a NULL previous proc (`wincore.cpp:507`).
+- GDI mapping modes: per-DC map mode + window/viewport extents host-side;
+  `SetMapMode`/`GetMapMode`/`LPtoDP`/`DPtoLP`/`Set{Window,Viewport}ExtEx`/
+  `Get{Window,Viewport}ExtEx` implemented (fixed-scale modes at 96 dpi with y
+  inversion, `MM_ISOTROPIC`/`MM_ANISOTROPIC` via app extents). Previously
+  fail-fast stubs.
+- `msctls_statusbar32` implemented as WAT-native control class 21
+  (`SB_SETTEXT`/`SB_GETTEXT`/`SB_SETPARTS`/`SB_GETPARTS`/`SB_GETBORDERS`/
+  `SB_SETMINHEIGHT`/`SB_SIMPLE` + `WM_PAINT`). MFC's `CStatusBar` asserts on
+  `SB_GETBORDERS` returning FALSE (`barstat.cpp:233`).
+- `AddFontResourceA`/`RemoveFontResourceA`: registered (host font fallback
+  renders by face name).
+- host runner only: DLLs beside the exe always load as real PEs (Win32
+  app-local load order), so Comic Chat's `lhwrap.dll` TTS stub loads.
+
+With these, Comic Chat boots cleanly through **all** of MFC's init asserts and
+into its message loop. It is then **blocked on OLE structured storage**:
+`StgCreateDocfile` (the temp compound file MFC's `COleDocument` creates for a
+new document) is unimplemented, which gates the whole UI. Implementing
+`IStorage`/`IStream` (and the OLE embedding path the comic panels need) is a
+large subsystem not attempted here — Comic Chat's own JOIN is therefore not yet
+reachable. The fixes above are generic and benefit every MFC/comctl32 app.
+
 ### The v167 re-vendor, and the one thing that actually broke (2026-07-29)
 
 pc moved off the original upstream `v101` + a ~21-patch stack onto the fork's

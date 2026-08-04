@@ -16310,5 +16310,19 @@
       }
     ],
     "ret": "BOOL"
+  },
+  {
+    "id": 2073,
+    "name": "AddFontResourceA",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1890756352
+  },
+  {
+    "id": 2074,
+    "name": "RemoveFontResourceA",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3342577783
   }
 ]

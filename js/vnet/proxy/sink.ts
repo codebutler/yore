@@ -4,6 +4,8 @@
 import { Slirp, type TCPConnection, type UdpDatagram } from "../wan/slirp.ts";
 import { wrapIp } from "../wan/wan.ts";
 import { tryHandleYore6Tcp } from "./dispatch.ts";
+import { tryHandleKeyedLanTcp } from "./lan-divert.ts";
+import { makeSlirpOriginator, setOriginator } from "../slirp-originate.ts";
 
 export interface Yore6SinkConfig {
   routerMac: Uint8Array;
@@ -38,6 +40,8 @@ export function enableYore6Sink(tun: TunLike, cfg: Yore6SinkConfig): Yore6SinkHa
     },
     onTcpConnect(conn: TCPConnection, destIp: Uint8Array, destPort: number) {
       if (tryHandleYore6Tcp(conn, destIp, destPort)) return;
+      // Keyed LAN block — cross-pc guest connect works without a clearnet uplink.
+      if (tryHandleKeyedLanTcp(conn, destIp, destPort)) return;
       // Non-yore6 while uplink is off — refuse.
       conn.close();
     },
@@ -46,6 +50,8 @@ export function enableYore6Sink(tun: TunLike, cfg: Yore6SinkConfig): Yore6SinkHa
     },
   };
   const slirp = new Slirp(ctx);
+  // Host-originated v6 connects (inbound guestConnect serving, plan L8).
+  setOriginator(makeSlirpOriginator(slirp));
   const reader = tun.readable.getReader();
   let up = true;
   void (async () => {
@@ -64,6 +70,7 @@ export function enableYore6Sink(tun: TunLike, cfg: Yore6SinkConfig): Yore6SinkHa
     disable() {
       if (!up) return;
       up = false;
+      setOriginator(null);
       reader.cancel().catch(() => {});
       writer.releaseLock();
     },

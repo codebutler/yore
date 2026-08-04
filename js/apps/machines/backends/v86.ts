@@ -31,6 +31,7 @@ import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
+import { registerVmName } from "../../../vnet/vm-names.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
 import type {
   Backend,
@@ -528,10 +529,14 @@ export const v86Backend: Backend = {
     // enabled-preference (owned by the control panel). Best-effort: a vnet
     // failure degrades to "no network", it must never fail the boot.
     let netPort: { id: string; detach(): void } | null = null;
+    let unregisterVmDns: (() => void) | null = null;
     try {
       const stream = createV86NetworkStream(netBridge.netShim);
       if (!vnet.isEnabled()) await vnet.enable({ persist: false });
       netPort = vnet.addPort(stream, { mac: nextPortMac() });
+      // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
+      // guest's learned address; unregistered at destroy().
+      unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
     } catch (e) {
       console.warn("[machines] vnet attach failed — guest will have no network:", e);
     }
@@ -779,6 +784,7 @@ export const v86Backend: Backend = {
         stopCtlVsock?.();
         vsockMux?.destroy();
         try {
+          unregisterVmDns?.();
           netPort?.detach();
         } catch {
           /* ignore */

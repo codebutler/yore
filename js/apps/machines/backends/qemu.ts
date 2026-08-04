@@ -30,6 +30,7 @@
 
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
+import { registerVmName } from "../../../vnet/vm-names.ts";
 import { getInstalledImage } from "../image-store.ts";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { mouseDbg } from "./mouse-debug.ts";
@@ -575,11 +576,15 @@ export const qemuBackend: Backend = {
     // the user's saved TCP/IP enabled-preference. Best-effort: a vnet failure
     // degrades to "no network", it must never fail the boot.
     let netPort: { id: string; detach(): void } | null = null;
+    let unregisterVmDns: (() => void) | null = null;
     if (netBridge) {
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
         if (!vnet.isEnabled()) await vnet.enable({ persist: false });
         netPort = vnet.addPort(stream, { mac: nextMac() });
+        // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
+        // guest's learned address; unregistered at destroy().
+        unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
       } catch (e) {
         console.warn("[machines] vnet attach failed — guest will have no network:", e);
       }
@@ -838,6 +843,7 @@ export const qemuBackend: Backend = {
         stopCtlVsock?.();
         vsockMux?.destroy();
         audioBridge?.destroy();
+        unregisterVmDns?.();
         netPort?.detach();
         if (!absPointer) {
           try {

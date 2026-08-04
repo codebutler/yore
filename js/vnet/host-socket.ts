@@ -59,17 +59,60 @@ export interface DestClassifier {
   gatewayIp: string;
   /** Local DNS records, name(lowercased) → dotted IP (config.dnsRecords). */
   localRecords: Map<string, string>;
+  /** This pc's LAN /64 IPv6 prefix (16 bytes, host bits zero). Optional —
+   *  without it every non-legacy v6 literal classifies per the block rules. */
+  lan6Network?: Uint8Array;
+  lan6PrefixLen?: number;
 }
 
 /**
- * Where a connect should go. `lan` carries a resolved literal IP (fed to
- * stack.tcp.connect); `wan` carries whatever the caller asked for (a hostname
- * or a literal off-LAN IP), passed to the Wisp relay which does the real DNS —
- * the same "let the gateway resolve it" contract Wine's synthetic-DNS path had.
+ * Where a connect should go. `lan` carries a resolved literal IPv4 (fed to
+ * stack.tcp.connect); `lan6` a literal on-LAN IPv6 (the v4-only vendored
+ * stack can't dial it — the caller routes it via the slirp originator, see
+ * js/vnet/slirp-originate.ts); `wan` carries whatever the caller asked for
+ * (a hostname or a literal off-LAN IP), passed to the Wisp relay which does
+ * the real DNS; `reject` is a destination that must NEVER egress (a foreign
+ * keyed-overlay address — routing it out would loop our own divert traffic
+ * back through the relay).
  */
-export type Dest = { kind: "lan"; ip: string } | { kind: "wan"; host: string };
+export type Dest =
+  | { kind: "lan"; ip: string }
+  | { kind: "lan6"; ip: string }
+  | { kind: "wan"; host: string }
+  | { kind: "reject"; reason: string };
+
+import { parseIpv6Text, formatIp } from "./wan/codecs.ts";
+import { isKeyedLanAddress, isYore6Address } from "./yore6-addr.ts";
 
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+/** Legacy shared guest LAN /64 — still classified on-LAN (old bookmarks). */
+const LEGACY_LAN6 = Uint8Array.of(0xfd, 0xcb, 0, 0, 0, 0, 0, 2);
+
+/** Parse an IPv6 literal (with or without URL brackets), or null. */
+export function parseV6Literal(host: string): Uint8Array | null {
+  let h = host.trim();
+  if (h.startsWith("[") && h.endsWith("]")) h = h.slice(1, -1);
+  if (!h.includes(":")) return null;
+  try {
+    const bytes = parseIpv6Text(h);
+    return bytes.length === 16 ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when addr's leading prefixLen bits equal network's. */
+function inPrefix6(addr: Uint8Array, network: Uint8Array, prefixLen: number): boolean {
+  const bytes = prefixLen >> 3;
+  const rem = prefixLen & 7;
+  for (let i = 0; i < bytes; i++) if (addr[i] !== network[i]) return false;
+  if (rem) {
+    const mask = (0xff << (8 - rem)) & 0xff;
+    if (((addr[bytes] ?? 0) & mask) !== ((network[bytes] ?? 0) & mask)) return false;
+  }
+  return true;
+}
 
 /** Parse a strict dotted-quad IPv4 to a >>>0 long, or null if malformed. */
 function ipToLong(ip: string): number | null {
@@ -112,6 +155,26 @@ export function classifyDest(host: string, c: DestClassifier): Dest {
   const name = host.trim();
   if (isLoopbackHost(name)) {
     return { kind: "lan", ip: c.gatewayIp };
+  }
+  const v6 = parseV6Literal(name);
+  if (v6) {
+    // Own LAN /64 (identity-derived, from the live config) → on-LAN.
+    if (c.lan6Network && inPrefix6(v6, c.lan6Network, c.lan6PrefixLen ?? 64)) {
+      return { kind: "lan6", ip: formatIp(v6) };
+    }
+    // Legacy shared guest LAN — still on-LAN for old bookmarks/configs.
+    if (inPrefix6(v6, LEGACY_LAN6, 64)) {
+      return { kind: "lan6", ip: formatIp(v6) };
+    }
+    // Foreign keyed-overlay space (sink /48 or keyed LAN /20): a host socket
+    // must never dial it as WAN — that would loop divert-only traffic out the
+    // relay. (Guest traffic to these is diverted on the TUN; host-side
+    // support is future work.)
+    if (isYore6Address(v6) || isKeyedLanAddress(v6)) {
+      return { kind: "reject", reason: "keyed-overlay destination" };
+    }
+    // Any other v6 literal — off-LAN.
+    return { kind: "wan", host: formatIp(v6) };
   }
   if (ipToLong(name) !== null) {
     return inSubnet(name, c.lanNetwork, c.lanNetmask)

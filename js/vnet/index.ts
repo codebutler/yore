@@ -25,11 +25,13 @@ import {
 } from "./config.ts";
 import { toIpv6, IDENTITY_NET_FS } from "./yore6-addr.ts";
 import { getIdentity, getIdentitySync } from "../net-fs/identity.ts";
-import { formatIp } from "./wan/codecs.ts";
+import { formatIp, parseIpv6Text } from "./wan/codecs.ts";
+import { getOriginator } from "./slirp-originate.ts";
 import type { VnetConfig } from "./config.ts";
 import { makeSlot } from "./tap-pool.ts";
 import { createAddrLearner, type AddrLearner, type AddrLearnEntry } from "./addr-learn.ts";
-import { classifyDest, adaptByteStream, type HostSocket } from "./host-socket.ts";
+import { resolveVmLabel } from "./vm-names.ts";
+import { classifyDest, adaptByteStream, parseV6Literal, type HostSocket } from "./host-socket.ts";
 import * as services from "./services.ts";
 import { emit } from "../bus.ts";
 import { enableWan, type WanHandle } from "./wan/wan.ts";
@@ -718,7 +720,17 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): 
     if (looksLikeProxyZoneName(name)) {
       const gw4 = parseCidr(cfg.gatewayCidr).ip;
       const gw6 = parseCidr6(cidr6Text).ip;
-      const ans = answerProxyDns(name, type, { gatewayIp: gw4, gatewayIp6: gw6 });
+      // VM names (plan L6): own-key answers resolve from the per-port
+      // learning table; foreign keys go through the remote resolver seam
+      // (setRemoteVmNameResolver, registered by the guest-connect client —
+      // L7). answerProxyDns may return a Promise for that path; this
+      // handler is async so awaiting covers both.
+      const ans = await answerProxyDns(name, type, {
+        gatewayIp: gw4,
+        gatewayIp6: gw6,
+        ownPubkey: identityPubkeySync() ?? undefined,
+        resolveVmLabel: (label) => resolveVmLabel(label, getPortAddrs),
+      });
       if (ans) {
         dbg("dns yore6", name, type, "→", ans.ip);
         return { type: ans.type, ip: ans.ip, ttl: ans.ttl };
@@ -975,6 +987,39 @@ function recordMap(cfg: typeof DEFAULT_CONFIG): Map<string, string> {
   return m;
 }
 
+/** The live DestClassifier (v4 subnet + the resolved v6 LAN /64). */
+function destClassifier() {
+  const cidr = parseCidr(config.gatewayCidr);
+  const c: import("./host-socket.ts").DestClassifier = {
+    lanNetwork: cidr.network,
+    lanNetmask: cidr.netmask,
+    gatewayIp: cidr.ip,
+    localRecords: recordMap(config),
+  };
+  try {
+    const v6 = parseCidr6(activeCidr6());
+    c.lan6Network = v6.network;
+    c.lan6PrefixLen = v6.prefix;
+  } catch {
+    /* v6 config unusable — classify without it */
+  }
+  return c;
+}
+
+/**
+ * The guest port whose learned addresses include `ip6Text` (plan L8 —
+ * dest IPv6 → owning tap for the reachability policy). Non-link-local only.
+ */
+export function findGuestPortByIp6(ip6Text: string): { portId: string; mac: string } | null {
+  const want = ip6Text.toLowerCase();
+  for (const p of ports.values()) {
+    for (const e of p.learner.snapshot()) {
+      if (e.ip6.some((a) => a.toLowerCase() === want)) return { portId: p.id, mac: e.mac };
+    }
+  }
+  return null;
+}
+
 /**
  * Resolve a host FROM pc, exactly the way the gateway resolves for a guest — the
  * one host-side name-resolution seam (curl's getaddrinfo, any pure-JS resolver).
@@ -985,17 +1030,12 @@ function recordMap(cfg: typeof DEFAULT_CONFIG): Map<string, string> {
  */
 export async function hostResolve(host: string): Promise<string | null> {
   if (!enabled || !stack) return null;
-  const cidr = parseCidr(config.gatewayCidr);
-  const dest = classifyDest(host, {
-    lanNetwork: cidr.network,
-    lanNetmask: cidr.netmask,
-    gatewayIp: cidr.ip,
-    localRecords: recordMap(config),
-  });
+  const dest = classifyDest(host, destClassifier());
   // A literal IP or a local record is already an address (classifyDest returns
   // the resolved IP as dest.ip for lan, and passes a literal IP through as
   // dest.host for an off-LAN literal).
-  if (dest.kind === "lan") return dest.ip;
+  if (dest.kind === "lan" || dest.kind === "lan6") return dest.ip;
+  if (dest.kind === "reject") return null;
   if (ipLiteral(dest.host)) return dest.host;
   await ensureUplink(dest.host);
   const answer = await forwardUpstream(dest.host);
@@ -1042,12 +1082,16 @@ const HOST_CONNECT_MS = 15_000;
 export async function hostConnect(host: string, port: number): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
   const cidr = parseCidr(config.gatewayCidr);
-  const dest = classifyDest(host, {
-    lanNetwork: cidr.network,
-    lanNetmask: cidr.netmask,
-    gatewayIp: cidr.ip,
-    localRecords: recordMap(config),
-  });
+  const dest = classifyDest(host, destClassifier());
+  if (dest.kind === "reject") {
+    // Foreign keyed-overlay v6 — never egress from a host socket (would loop
+    // divert-only traffic through the relay). Host-side cross-pc dials are
+    // future work; guests already reach these via the TUN divert.
+    throw new Error(`vnet: destination not routable from host sockets: ${host}`);
+  }
+  if (dest.kind === "lan6") {
+    return hostConnect6(dest.ip, port);
+  }
   let ip: string;
   if (dest.kind === "lan") {
     ip = dest.ip;
@@ -1058,6 +1102,11 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
     // for a runtime that never hit vnet's DNS handler, so the offer lives here
     // too. Already-decided (enabled or previously declined) resolves without a
     // prompt; a decline leaves wanHandle null and we surface "no uplink".
+    // Off-LAN IPv6 literals can't be dialed from a host socket: the vendored
+    // tcpip.mjs stack.tcp.connect only parses IPv4 (see slirp-originate.ts).
+    if (parseV6Literal(dest.host)) {
+      throw new Error(`vnet: IPv6 WAN connect unsupported from host sockets: ${dest.host}`);
+    }
     await ensureUplink(dest.host);
     if (!wanHandle) throw new Error("vnet: no internet uplink");
     // Resolve the name to a literal so the stack routes it out wan0 (its own
@@ -1113,15 +1162,42 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
  * (best-effort — unmatched datagrams are dropped). Same HostSocket shape as
  * TCP so createSockServicer can reuse attachStream.
  */
+/**
+ * Host-side TCP connect to an ON-LAN IPv6 destination (this pc's keyed /64 or
+ * the legacy shared ULA). The vendored tcpip.mjs stack.tcp.connect cannot
+ * dial v6 (IPv4-only parser + 4-byte create_tcp_connection — audited in
+ * slirp-originate.ts), so the connect is a host-originated TCP injected onto
+ * the wan0 TUN via the slirp originator; lwIP routes it across the bridge to
+ * the guest. `<prefix>::1` (the gateway's own v6) hairpins to the local
+ * service table like the v4 gateway does. Requires the TUN terminator (wan
+ * uplink or yore6 sink) to be up; the source address is this pc's identity
+ * /128 (off-LAN for the guest, so replies route back out the TUN).
+ */
+async function hostConnect6(ipText: string, port: number): Promise<HostSocket> {
+  // Gateway hairpin (`<prefix>::1` — and the legacy fdcb:0:0:2::1).
+  try {
+    const gw6 = parseCidr6(activeCidr6()).ip;
+    if (formatIp(parseIpv6Text(ipText)) === formatIp(parseIpv6Text(gw6))) {
+      return adaptByteStream(services.connectLocalService(port));
+    }
+  } catch {
+    /* fall through to the guest path */
+  }
+  const orig = getOriginator();
+  if (!orig) throw new Error("vnet: no IPv6 path (wan0 TUN terminator is down)");
+  const me = identityPubkeySync();
+  if (!me) throw new Error("vnet: no identity for an IPv6 source address");
+  const src = parseIpv6Text(toIpv6(IDENTITY_NET_FS, me));
+  const duplex = await orig.connect6({ srcIp: src, dstIp: parseIpv6Text(ipText), dstPort: port });
+  return adaptByteStream(duplex);
+}
+
 export async function hostUdpConnect(host: string, port: number): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
-  const cidr = parseCidr(config.gatewayCidr);
-  const dest = classifyDest(host, {
-    lanNetwork: cidr.network,
-    lanNetmask: cidr.netmask,
-    gatewayIp: cidr.ip,
-    localRecords: recordMap(config),
-  });
+  const dest = classifyDest(host, destClassifier());
+  if (dest.kind === "lan6" || dest.kind === "reject") {
+    throw new Error(`vnet: IPv6 UDP not supported from host sockets: ${host}`);
+  }
   let ip: string;
   if (dest.kind === "lan") {
     ip = dest.ip;

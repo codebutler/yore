@@ -22,6 +22,9 @@ export {
   looksLikeProxyZoneName,
   parseProxyDnsName,
   formatProxyNodeUrl,
+  sanitizeDnsLabel,
+  setRemoteVmNameResolver,
+  type RemoteVmNameResolver,
 } from "./dns.ts";
 export { enableYore6Sink } from "./sink.ts";
 

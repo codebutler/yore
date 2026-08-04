@@ -19,6 +19,7 @@ import { applyDiskOverlay, packDiskOverlay } from "../disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
+import { registerVmName } from "../../../vnet/vm-names.ts";
 import {
   list as vfsList,
   readBlob,
@@ -205,10 +206,14 @@ export const basiliskiiBackend: Backend = {
       });
 
       let netPort: { id: string; detach(): void } | null = null;
+      let unregisterVmDns: (() => void) | null = null;
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
         if (!vnet.isEnabled()) await vnet.enable({ persist: false });
         netPort = vnet.addPort(stream, { mac: nextPortMac() });
+        // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
+        // guest's learned address; unregistered at destroy().
+        unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
       } catch (e) {
         console.warn("[machines] basiliskii vnet attach failed — guest will have no network:", e);
       }
@@ -282,6 +287,7 @@ export const basiliskiiBackend: Backend = {
         async destroy() {
           canvas.removeEventListener("mousedown", onCanvasGesture);
           canvas.removeEventListener("focus", refreshOsClipboard);
+          unregisterVmDns?.();
           netPort?.detach();
           netPort = null;
           const files = (await engine?.destroy()) ?? [];

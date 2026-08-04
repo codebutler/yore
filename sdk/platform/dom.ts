@@ -512,6 +512,12 @@ export class El {
   insertBefore(child: El, ref: El): void {
     this.raw.insertBefore(child.raw, ref.raw);
   }
+  /** Insert `child` immediately after the existing child `ref` — the
+   *  reorder counterpart to `insertBefore` (a dragged row moving forward
+   *  past a sibling lands right after it, not right before). */
+  insertAfter(child: El, ref: El): void {
+    this.raw.insertBefore(child.raw, ref.raw.nextSibling);
+  }
   /** Insert `child` as the first child (a header band pushed above existing
    *  content). */
   prepend(child: El): void {
@@ -700,6 +706,14 @@ export class El {
   offsetHeight(): number {
     return this.raw.offsetHeight;
   }
+  /** Border-box left offset relative to the nearest positioned ancestor
+   *  (`HTMLElement.offsetLeft`) — an absolutely-positioned overlay
+   *  (Amp sequencer's playhead) computing its position relative to a
+   *  sibling needs this, not `measure()` (viewport-relative, wrong once
+   *  scroll/position differ from the positioned ancestor's origin). */
+  offsetLeft(): number {
+    return this.raw.offsetLeft;
+  }
   /** Whether the element currently carries class `c` (a window frame branches on
    *  its own `collapsed`/`maximized`/`active` state marker). */
   hasClass(c: string): boolean {
@@ -741,6 +755,38 @@ export class El {
   hasFocus(): boolean {
     const root = this.raw.getRootNode() as ShadowRoot | Document;
     return this.raw.isConnected && root.activeElement === this.raw;
+  }
+
+  /** Reference equality against another `El` — the DOM-free counterpart to
+   *  `is(node)` for a caller that only ever holds `El` handles (a drag/reorder
+   *  handler comparing the hit-tested row against the row being dragged). */
+  equals(other: El): boolean {
+    return this.raw === other.raw;
+  }
+  /** Zero-based index of `child` among THIS element's direct children, or -1
+   *  if `child` isn't one — a drag-reorder computing which direction a
+   *  dragged row crossed a sibling in. */
+  childIndex(child: El): number {
+    return Array.prototype.indexOf.call(this.raw.children, child.raw);
+  }
+  /** Hit-test at viewport coordinates (`elementFromPoint`, resolved against
+   *  this element's own root so it works inside a shadow-rooted app body),
+   *  then walk up from the hit to the nearest ancestor-or-self matching
+   *  `selector` that is a DIRECT CHILD of this element. Returns that child as
+   *  an `El`, or null. For a pointer-CAPTURED drag gesture specifically: once
+   *  an element holds pointer capture, every subsequent event's own target is
+   *  pinned to the capturing element, not whatever the pointer is visually
+   *  over — so "which sibling row is under the cursor right now" (Amp's
+   *  Winamp-style playlist reorder) needs a genuine coordinate hit-test
+   *  instead of the event's `composedPath()`. */
+  elementUnderPoint(x: number, y: number, selector: string): El | null {
+    const root = this.raw.getRootNode() as Document | ShadowRoot;
+    let hit: Element | null = root.elementFromPoint(x, y);
+    while (hit && hit !== this.raw) {
+      if (hit.matches(selector) && hit.parentNode === this.raw) return new El(hit as HTMLElement);
+      hit = hit.parentElement;
+    }
+    return null;
   }
   /** The closest ancestor window frame (`.yore-window`), resolved by walking up
    *  through one shadow boundary (`getRootNode().host`) when this element
@@ -1097,6 +1143,24 @@ export function isMobileUserAgent(): boolean {
   if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
   if (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) return true;
   return false;
+}
+
+/** Resolves once pending web-font loads have settled (`document.fonts.ready`),
+ *  or immediately if the platform has no `document.fonts` — a DOM-free wait
+ *  for text-measurement code that must not measure a fallback-font layout
+ *  (Amp's now-playing marquee overflow check). */
+export function fontsReady(): Promise<void> {
+  const fonts = document.fonts;
+  return fonts ? fonts.ready.then(() => undefined) : Promise.resolve();
+}
+
+/** Set (or, passing `""`, clear) the CSS cursor on `<body>` — the global
+ *  override a drag gesture applies so the cursor stays consistent everywhere
+ *  while pointer capture keeps the drag's move/up events routed to one
+ *  element, regardless of what's visually under the pointer (Amp's
+ *  Winamp-style playlist reorder). */
+export function setBodyCursor(cursor: string): void {
+  document.body.style.cursor = cursor;
 }
 
 // ── module-level window events (#627 Phase 3 §1) ────────────────────────

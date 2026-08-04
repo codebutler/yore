@@ -17,8 +17,6 @@
   },
   "files": [
     "js/types/globals.d.ts",
-    "js/apps/amp/amp-window.ts",
-    "js/apps/amp/sequencer.ts",
     "js/apps/burst/burst-window.ts",
     "js/apps/burst/export.ts",
     "js/apps/burst/render.ts",
@@ -58,8 +56,7 @@
     "js/apps/matrix/index.ts",
     "js/apps/mandelbrot/index.ts",
     "js/apps/omnia/reader-host.ts",
-    "js/apps/amp/backend-hybrid.ts",
-    "js/apps/amp/backend-soundfont.ts",
+    "js/apps/amp/drum-synth.ts",
     "js/apps/atlas/data-source.ts",
     "js/apps/bouncing-logo/index.ts",
     "js/apps/conway/index.ts",

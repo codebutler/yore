@@ -1,23 +1,34 @@
-// amp-window.ts — the DOM-owning driver for Amp. The toolkit views (view.ts)
-// build the chrome as widgets (transport buttons, sliders, toggles, the display
-// grid) and hand this file the empty host boxes for the surfaces that are
-// irreducibly imperative DOM: the now-playing marquee, the shared seek-bar
+// amp-window.ts — Amp's DOM-free driver. The toolkit views (view.ts) build the
+// chrome as widgets (transport buttons, sliders, toggles, the display grid)
+// and hand this file the empty host boxes for the surfaces that are
+// irreducibly imperative: the now-playing marquee, the shared seek-bar
 // component, the spectrum visualizer canvas + its rAF feedback loop, the
-// Winamp-style drag-to-reorder playlist, and the two-pane sequencer (delegated
-// to the untouched sequencer.js). Same seam as cam/butler/machines: a
-// DOM-typed .ts driver reached from index.ts — checked with the real `dom` lib
-// by tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
-// gate), zero `any`. Also owns the two CSS adoptions the toolkit can't
-// express: the cluster CHROME (light-DOM host selectors, adopted GLOBALLY) and
-// the surface BODY styles + keyframes (adopted into each window's shadow root).
+// Winamp-style drag-to-reorder playlist, and the two-pane sequencer
+// (delegated to sequencer.ts's mountSequencer). #807 DOM-free port: every DOM
+// write here goes through sdk/platform's `El`/`CanvasEl` handles — no
+// `document`/`window` reads, no `.raw`, no DOM type names. Registered in
+// tsconfig.nodom.json (es2022+webworker lib). Also owns the two CSS
+// adoptions the toolkit can't express: the cluster CHROME (light-DOM host
+// selectors, adopted GLOBALLY) and the surface BODY styles + keyframes
+// (adopted into each window's shadow root).
 
+import {
+  createEl,
+  wrapUnknown,
+  mountToDocumentBody,
+  mountHostChild,
+  fontsReady,
+  setBodyCursor,
+  type El,
+} from "../../../sdk/platform/dom.ts";
+import { createCanvas, attachCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
-import { getAnalyserFFT, getAnalyserWave } from "../../audio.ts";
+import { prefersDark } from "../../../sdk/gui/toolkit.ts";
+import { hasAnalysers, readFrequencyData, readWaveData } from "../../audio.ts";
 import { createSeekBar } from "../../components/seek-bar.ts";
-import * as sequencer from "./sequencer.ts";
+import { mountSequencer, type SequencerHandle, type SequencerMidi } from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
 import type { Track } from "./amp-model.ts";
-import type { SequencerMidi } from "./sequencer.ts";
 
 // MIDI payload from js/midi-playback.js (checkJs:false — opaque here); cast
 // once to sequencer.ts's SequencerMidi at the one call site that reaches in.
@@ -180,18 +191,16 @@ let chromeAdopted = false;
 export function adoptClusterChrome(): void {
   if (chromeAdopted) return;
   chromeAdopted = true;
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(CLUSTER_CHROME_CSS);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-}
-
-const bodyRoots = new WeakSet<Node>();
-function adoptBodyCss(rootNode: ShadowRoot | Document | null): void {
-  if (!rootNode || bodyRoots.has(rootNode)) return;
-  bodyRoots.add(rootNode);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(BODY_CSS);
-  rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
+  // CLUSTER_CHROME_CSS targets OTHER windows' light-DOM chrome (sibling
+  // .yore-window frames), so it must land in `document.adoptedStyleSheets`,
+  // not any one shadow root. Mount a throwaway marker into document.body
+  // (adoptMicroSheet resolves an element's root to `document` once it's
+  // actually connected there), adopt, then unmount it — the sheet stays
+  // adopted regardless of the marker's own lifetime.
+  const marker = createEl("div");
+  const unmount = mountToDocumentBody(marker);
+  marker.adopt(CLUSTER_CHROME_CSS);
+  unmount();
 }
 
 const NOW_PLAYING_SEPARATOR = "   •   ";
@@ -240,36 +249,37 @@ export interface AmpDriver {
 }
 
 export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDriver {
-  const doc = document;
-
   // Hosts / built surfaces.
-  let nowPlayingEl: HTMLElement | null = null;
-  let vizCanvas: HTMLCanvasElement | null = null;
-  let playlistEl: HTMLElement | null = null;
-  let seqRoot: HTMLElement | null = null;
+  let nowPlayingEl: El | null = null;
+  let vizCanvas: CanvasEl | null = null;
+  let playlistEl: El | null = null;
+  let seqHandle: SequencerHandle | null = null;
   let seek: ReturnType<typeof createSeekBar> | null = null;
 
-  // Viz feedback buffers + bar peaks.
-  let vizBuffer: HTMLCanvasElement | null = null;
+  // Viz feedback buffer (device-px backing size tracked ourselves — CanvasEl
+  // doesn't expose the current backing width/height, only writes) + bar peaks.
+  let vizBuffer: CanvasEl | null = null;
+  let vizBackingW = 0;
+  let vizBackingH = 0;
   let rafId = 0;
   let barPeaks: Float32Array | null = null;
   let barPeakVel: Float32Array | null = null;
   let barPeakHold: Uint8Array | null = null;
 
   // Right-click anywhere over a driven surface opens the backend menu.
-  function wireContextMenu(el: HTMLElement): void {
-    el.addEventListener("contextmenu", (e: MouseEvent) => {
+  function wireContextMenu(el: El): void {
+    el.onDelegated("contextmenu", (_target, e) => {
       if (store.audioMode.get()) return;
       e.preventDefault();
-      cb.onBackendMenu(e.clientX, e.clientY);
+      cb.onBackendMenu(e.x, e.y);
     });
   }
 
   // ── now-playing marquee ─────────────────────────────────────────────────
   function attachNowPlaying(hostEl: unknown): void {
-    const host = hostEl as HTMLElement;
-    adoptBodyCss(host.getRootNode() as ShadowRoot | Document | null);
-    host.className = "amp-now-playing";
+    const host = wrapUnknown(hostEl);
+    host.adoptWhenRooted(BODY_CSS);
+    host.addClass("amp-now-playing");
     nowPlayingEl = host;
     wireContextMenu(host);
   }
@@ -277,28 +287,27 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   function setNowPlaying(text: string): void {
     const el = nowPlayingEl;
     if (!el) return;
-    while (el.firstChild) el.removeChild(el.firstChild);
-    const span = doc.createElement("span");
-    span.className = "amp-now-playing-text";
-    span.textContent = text;
-    el.appendChild(span);
+    el.clearChildren();
+    const span = createEl("span");
+    span.addClass("amp-now-playing-text");
+    span.text(text);
+    el.append(span);
     const measure = (): void => {
-      const singleW = span.scrollWidth;
-      if (singleW <= el.clientWidth + 2) {
-        el.classList.remove("is-overflowing");
+      const singleW = span.scrollWidth();
+      if (singleW <= el.clientWidth() + 2) {
+        el.removeClass("is-overflowing");
         return;
       }
-      span.textContent = text + NOW_PLAYING_SEPARATOR;
-      const unitW = span.scrollWidth;
-      span.textContent = text + NOW_PLAYING_SEPARATOR + text + NOW_PLAYING_SEPARATOR;
-      el.classList.add("is-overflowing");
+      span.text(text + NOW_PLAYING_SEPARATOR);
+      const unitW = span.scrollWidth();
+      span.text(text + NOW_PLAYING_SEPARATOR + text + NOW_PLAYING_SEPARATOR);
+      el.addClass("is-overflowing");
       const charCount = (text + NOW_PLAYING_SEPARATOR).length;
-      el.style.setProperty("--scroll-distance", unitW + "px");
-      el.style.setProperty("--scroll-steps", String(charCount));
-      el.style.setProperty("--scroll-duration", (charCount * STEP_MS) / 1000 + "s");
+      el.style("--scroll-distance", unitW + "px");
+      el.style("--scroll-steps", String(charCount));
+      el.style("--scroll-duration", (charCount * STEP_MS) / 1000 + "s");
     };
-    if (doc.fonts?.ready) doc.fonts.ready.then(() => requestAnimationFrame(measure));
-    else requestAnimationFrame(measure);
+    fontsReady().then(() => requestAnimationFrame(measure));
   }
 
   // ── seek bar ────────────────────────────────────────────────────────────
@@ -307,19 +316,19 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       ariaLabel: "Track position",
       onScrub: (ms: number) => cb.onSeek(ms * 0.001),
     });
-    (hostEl as HTMLElement).appendChild(seek.el);
+    mountHostChild(hostEl, wrapUnknown(seek.el));
   }
 
   // ── playlist ────────────────────────────────────────────────────────────
   function attachPlaylist(hostEl: unknown): void {
-    const host = hostEl as HTMLElement;
-    adoptBodyCss(host.getRootNode() as ShadowRoot | Document | null);
-    host.className = "amp-body--playlist";
-    host.style.height = "100%";
-    host.style.minHeight = "0";
-    const ol = doc.createElement("ol");
-    ol.className = "amp-playlist";
-    host.appendChild(ol);
+    const host = wrapUnknown(hostEl);
+    host.adoptWhenRooted(BODY_CSS);
+    host.addClass("amp-body--playlist");
+    host.style("height", "100%");
+    host.style("min-height", "0");
+    const ol = createEl("ol");
+    ol.addClass("amp-playlist");
+    host.append(ol);
     playlistEl = ol;
     wireContextMenu(host);
     renderPlaylist();
@@ -328,152 +337,137 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   function renderPlaylist(): void {
     const list = playlistEl;
     if (!list) return;
-    while (list.firstChild) list.removeChild(list.firstChild);
+    list.clearChildren();
     store.library.forEach((item, i) => {
-      const li: HTMLLIElement & { _suppressClick?: boolean } = doc.createElement("li");
-      li.className = "amp-playlist-item";
-      li.dataset.file = item.file;
-      li.addEventListener("click", () => {
-        if (li._suppressClick) {
-          li._suppressClick = false;
+      const li = createEl("li");
+      li.addClass("amp-playlist-item");
+      li.setData("file", item.file);
+      let suppressClick = false;
+      li.onDelegated("click", () => {
+        if (suppressClick) {
+          suppressClick = false;
           return;
         }
         cb.onPlayTrack(item);
       });
-      attachReorderHandlers(li, list);
+      attachReorderHandlers(li, list, (v) => {
+        suppressClick = v;
+      });
 
-      const num = doc.createElement("span");
-      num.className = "amp-playlist-num";
-      num.textContent = String(i + 1).padStart(2, "0");
-      li.appendChild(num);
+      const num = createEl("span");
+      num.addClass("amp-playlist-num");
+      num.text(String(i + 1).padStart(2, "0"));
+      li.append(num);
 
-      const title = doc.createElement("span");
-      title.className = "amp-playlist-title";
-      title.textContent = item.title;
-      li.appendChild(title);
+      const title = createEl("span");
+      title.addClass("amp-playlist-title");
+      title.text(item.title);
+      li.append(title);
 
-      const status = doc.createElement("span");
-      status.className = "amp-playlist-status";
-      li.appendChild(status);
+      const status = createEl("span");
+      status.addClass("amp-playlist-status");
+      li.append(status);
 
-      list.appendChild(li);
+      list.append(li);
     });
     const cur = store.currentItem.get();
     if (cur) highlightPlaylist(cur.file);
   }
 
   // Winamp drag-to-reorder: the row stays put while neighbours swap past it.
-  function attachReorderHandlers(
-    li: HTMLLIElement & { _suppressClick?: boolean },
-    list: HTMLElement,
-  ): void {
-    li.addEventListener("pointerdown", (e: PointerEvent) => {
-      if (e.button !== 0) return;
-      const startY = e.clientY;
-      let dragging = false;
-      const onMove = (ev: PointerEvent): void => {
+  // Uses El.onDrag's pointer-capture gesture (move/up keep arriving even off
+  // the row) plus El.elementUnderPoint for the coordinate hit-test a captured
+  // pointer's own event target can no longer give us.
+  function attachReorderHandlers(li: El, list: El, setSuppressClick: (v: boolean) => void): void {
+    let dragging = false;
+    let startY = 0;
+    li.onDrag({
+      onStart(p) {
+        startY = p.clientY;
+        dragging = false;
+      },
+      onMove(p) {
         if (!dragging) {
-          if (Math.abs(ev.clientY - startY) < 4) return;
+          if (Math.abs(p.clientY - startY) < 4) return;
           dragging = true;
-          li.classList.add("is-dragging");
-          doc.body.style.cursor = "var(--cursor-grabbing)";
+          li.addClass("is-dragging");
+          setBodyCursor("var(--cursor-grabbing)");
         }
-        const hitRoot = list.getRootNode() as ShadowRoot | Document;
-        const under = (hitRoot.elementFromPoint(ev.clientX, ev.clientY) || null)?.closest(
-          ".amp-playlist-item",
-        );
-        if (!under || under === li || under.parentNode !== list) return;
-        const liIdx = [...list.children].indexOf(li);
-        const underIdx = [...list.children].indexOf(under);
-        if (liIdx < underIdx) list.insertBefore(li, under.nextSibling);
+        const under = list.elementUnderPoint(p.clientX, p.clientY, ".amp-playlist-item");
+        if (!under || under.equals(li)) return;
+        const liIdx = list.childIndex(li);
+        const underIdx = list.childIndex(under);
+        if (liIdx < underIdx) list.insertAfter(li, under);
         else list.insertBefore(li, under);
         syncOrderFromDom(list);
-      };
-      const onUp = (): void => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onUp);
+      },
+      onEnd() {
         if (!dragging) return;
-        li.classList.remove("is-dragging");
-        doc.body.style.cursor = "";
-        li._suppressClick = true;
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onUp);
+        li.removeClass("is-dragging");
+        setBodyCursor("");
+        setSuppressClick(true);
+      },
     });
   }
 
-  function syncOrderFromDom(list: HTMLElement): void {
-    store.reorderLibrary([...list.children].map((el) => (el as HTMLElement).dataset.file!));
-    list.querySelectorAll<HTMLElement>(".amp-playlist-item").forEach((el, i) => {
-      const num = el.querySelector(".amp-playlist-num");
-      if (num) num.textContent = String(i + 1).padStart(2, "0");
+  function syncOrderFromDom(list: El): void {
+    store.reorderLibrary(list.queryAll(".amp-playlist-item").map((el) => el.getData("file")!));
+    list.queryAll(".amp-playlist-item").forEach((el, i) => {
+      const num = el.query(".amp-playlist-num");
+      if (num) num.text(String(i + 1).padStart(2, "0"));
     });
     cb.onReorder();
   }
 
   function highlightPlaylist(file: string | null): void {
     if (!playlistEl) return;
-    playlistEl.querySelectorAll<HTMLElement>(".amp-playlist-item").forEach((el) => {
-      el.classList.toggle("is-current", el.dataset.file === file);
+    playlistEl.queryAll(".amp-playlist-item").forEach((el) => {
+      el.toggleClass("is-current", el.getData("file") === file);
     });
   }
 
   function setPlaylistLoading(file: string | null, on: boolean): void {
     if (!playlistEl) return;
-    playlistEl.querySelectorAll<HTMLElement>(".amp-playlist-item").forEach((el) => {
-      el.classList.toggle("is-loading", on && el.dataset.file === file);
+    playlistEl.queryAll(".amp-playlist-item").forEach((el) => {
+      el.toggleClass("is-loading", on && el.getData("file") === file);
     });
   }
 
-  // ── sequencer (delegated to sequencer.js) ───────────────────────────────
+  // ── sequencer (delegated to sequencer.ts) ───────────────────────────────
   function attachSequencer(hostEl: unknown): void {
-    const host = hostEl as HTMLElement;
-    adoptBodyCss(host.getRootNode() as ShadowRoot | Document | null);
-    host.className = "amp-sequencer";
-    const labels = doc.createElement("div");
-    labels.className = "amp-sequencer-labels";
-    const scroll = doc.createElement("div");
-    scroll.className = "amp-sequencer-scroll";
-    const canvas = doc.createElement("canvas");
-    canvas.className = "amp-sequencer-canvas";
-    scroll.appendChild(canvas);
-    const playhead = doc.createElement("div");
-    playhead.className = "amp-sequencer-playhead";
-    host.append(labels, scroll, playhead);
-    seqRoot = host;
+    const host = wrapUnknown(hostEl);
+    host.adoptWhenRooted(BODY_CSS);
+    seqHandle = mountSequencer(hostEl);
     wireContextMenu(host);
   }
 
   function seqInit(midi: MidiData): void {
-    if (!seqRoot || !midi) return;
-    sequencer.resetMutes(seqRoot);
-    sequencer.init(seqRoot, midi as SequencerMidi, { onMuteToggle: cb.onMuteToggle });
+    if (!seqHandle || !midi) return;
+    seqHandle.resetMutes();
+    seqHandle.init(midi as SequencerMidi, { onMuteToggle: cb.onMuteToggle });
   }
   function seqTick(sec: number): void {
-    if (seqRoot) sequencer.tick(seqRoot, sec);
+    seqHandle?.tick(sec);
   }
   function seqReset(): void {
-    if (seqRoot) sequencer.resetMutes(seqRoot);
+    seqHandle?.resetMutes();
   }
   function seqSetCatChannels(channels: number[]): void {
-    if (seqRoot) sequencer.setCatChannels(seqRoot, channels);
+    seqHandle?.setCatChannels(channels);
   }
   function seqRelayout(): void {
-    if (seqRoot) sequencer.relayout(seqRoot);
+    seqHandle?.relayout();
   }
 
   // ── visualizer ──────────────────────────────────────────────────────────
   function attachViz(hostEl: unknown): void {
-    const host = hostEl as HTMLElement;
-    adoptBodyCss(host.getRootNode() as ShadowRoot | Document | null);
-    const canvas = doc.createElement("canvas");
-    canvas.className = "amp-viz";
-    canvas.style.cursor = "var(--cursor-pointer)";
-    host.appendChild(canvas);
+    const host = wrapUnknown(hostEl);
+    host.adoptWhenRooted(BODY_CSS);
+    const canvas = attachCanvas(hostEl);
+    canvas.el.addClass("amp-viz");
+    canvas.el.style("cursor", "var(--cursor-pointer)");
     vizCanvas = canvas;
-    canvas.addEventListener("click", cycleVizMode);
+    canvas.el.onDelegated("click", () => cycleVizMode());
     wireContextMenu(host);
   }
 
@@ -486,10 +480,11 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   function clearVizForModeSwitch(): void {
     if (vizCanvas) {
-      vizCanvas.getContext("2d")!.clearRect(0, 0, vizCanvas.clientWidth, vizCanvas.clientHeight);
+      const box = vizCanvas.clientBox();
+      vizCanvas.ctx().clearRect(0, 0, box.width, box.height);
     }
     if (vizBuffer) {
-      vizBuffer.getContext("2d")!.clearRect(0, 0, vizBuffer.width, vizBuffer.height);
+      vizBuffer.ctx().clearRect(0, 0, vizBackingW, vizBackingH);
     }
     if (barPeaks && barPeakVel && barPeakHold) {
       barPeaks.fill(0);
@@ -500,38 +495,38 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   function ensureVizCanvas(): void {
     const canvas = vizCanvas;
-    if (!canvas || canvas.clientWidth === 0) return;
-    const dpr = devicePixelRatio || 1;
-    const wantW = canvas.clientWidth * dpr;
-    const wantH = canvas.clientHeight * dpr;
-    if (canvas.width === wantW && canvas.height === wantH && vizBuffer) return;
-    canvas.width = wantW;
-    canvas.height = wantH;
-    const ctx = canvas.getContext("2d")!;
+    if (!canvas) return;
+    const box = canvas.clientBox();
+    if (box.width === 0) return;
+    const wantW = Math.round(box.width * box.dpr);
+    const wantH = Math.round(box.height * box.dpr);
+    if (wantW === vizBackingW && wantH === vizBackingH && vizBuffer) return;
+    canvas.setBacking(wantW, wantH);
+    vizBackingW = wantW;
+    vizBackingH = wantH;
+    const ctx = canvas.ctx();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.scale(dpr, dpr);
-    if (!vizBuffer) vizBuffer = doc.createElement("canvas");
-    vizBuffer.width = canvas.width;
-    vizBuffer.height = canvas.height;
+    ctx.scale(box.dpr, box.dpr);
+    if (!vizBuffer) vizBuffer = createCanvas();
+    vizBuffer.setBacking(wantW, wantH);
   }
 
   function vizDraw(): void {
     const canvas = vizCanvas;
-    const analyserFFT = getAnalyserFFT();
-    const analyserWave = getAnalyserWave();
-    if (!canvas || !analyserFFT || !analyserWave) return;
+    if (!canvas || !hasAnalysers()) return;
     ensureVizCanvas();
-    const ctx = canvas.getContext("2d")!;
-    const W = canvas.clientWidth;
-    const H = canvas.clientHeight;
-    const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const ctx = canvas.ctx();
+    const box = canvas.clientBox();
+    const W = box.width;
+    const H = box.height;
+    const isDark = prefersDark();
     const fg = isDark ? "rgba(140, 195, 255, 0.9)" : "rgba(40, 70, 140, 0.85)";
     const mode = store.vizMode.get();
 
     if (mode === "bars") {
       ctx.clearRect(0, 0, W, H);
-      const raw = new Uint8Array(analyserFFT.frequencyBinCount);
-      analyserFFT.getByteFrequencyData(raw);
+      const raw = readFrequencyData();
+      if (!raw) return;
       const N_BARS = 48;
       const MIN_BIN = 2;
       const MAX_BIN = raw.length - 1;
@@ -575,7 +570,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         }
       }
       if (vizBuffer) {
-        vizBuffer.getContext("2d")!.clearRect(0, 0, vizBuffer.width, vizBuffer.height);
+        vizBuffer.ctx().clearRect(0, 0, vizBackingW, vizBackingH);
       }
     } else if (mode === "circle") {
       ctx.clearRect(0, 0, W, H);
@@ -585,11 +580,11 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         ctx.translate(W / 2, H / 2);
         ctx.rotate(VIZ_ROTATE);
         ctx.scale(VIZ_ZOOM, VIZ_ZOOM);
-        ctx.drawImage(vizBuffer, 0, 0, vizBuffer.width, vizBuffer.height, -W / 2, -H / 2, W, H);
+        ctx.drawImage(vizBuffer.ctx().canvas, 0, 0, vizBackingW, vizBackingH, -W / 2, -H / 2, W, H);
         ctx.restore();
       }
-      const data = new Uint8Array(analyserWave.frequencyBinCount);
-      analyserWave.getByteTimeDomainData(data);
+      const data = readWaveData();
+      if (!data) return;
       const cx = W / 2;
       const cy = H / 2;
       const baseR = Math.min(W, H) * 0.1;
@@ -616,11 +611,11 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         ctx.save();
         ctx.globalAlpha = VIZ_FADE;
         ctx.drawImage(
-          vizBuffer,
+          vizBuffer.ctx().canvas,
           0,
           0,
-          vizBuffer.width,
-          vizBuffer.height,
+          vizBackingW,
+          vizBackingH,
           -dx,
           -dy,
           W + 2 * dx,
@@ -628,8 +623,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         );
         ctx.restore();
       }
-      const data = new Uint8Array(analyserWave.frequencyBinCount);
-      analyserWave.getByteTimeDomainData(data);
+      const data = readWaveData();
+      if (!data) return;
       ctx.strokeStyle = fg;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -643,9 +638,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     }
 
     if ((mode === "wave" || mode === "circle") && vizBuffer) {
-      const bctx = vizBuffer.getContext("2d")!;
-      bctx.clearRect(0, 0, vizBuffer.width, vizBuffer.height);
-      bctx.drawImage(canvas, 0, 0);
+      const bctx = vizBuffer.ctx();
+      bctx.clearRect(0, 0, vizBackingW, vizBackingH);
+      bctx.drawImage(canvas.ctx().canvas, 0, 0);
     }
   }
 
@@ -665,10 +660,11 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   function stopViz(): void {
     pauseViz();
     if (vizCanvas) {
-      vizCanvas.getContext("2d")!.clearRect(0, 0, vizCanvas.clientWidth, vizCanvas.clientHeight);
+      const box = vizCanvas.clientBox();
+      vizCanvas.ctx().clearRect(0, 0, box.width, box.height);
     }
     if (vizBuffer) {
-      vizBuffer.getContext("2d")!.clearRect(0, 0, vizBuffer.width, vizBuffer.height);
+      vizBuffer.ctx().clearRect(0, 0, vizBackingW, vizBackingH);
     }
   }
 

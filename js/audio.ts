@@ -46,6 +46,65 @@ export function getAnalyserFFT() {
 export function getAnalyserWave() {
   return analyserWave;
 }
+
+// ── DOM-free analyser/context readers (#807 — Amp port) ────────────────────
+// The no-DOM gate's es2022+webworker lib has no Web Audio types, so a ported
+// app file (amp-window.ts, backend-hybrid.ts, backend-soundfont.ts) can't
+// hold an AnalyserNode/AudioContext itself. These return plain data/numbers
+// instead — rule 7's "restructure onto the loose audio seam" — so callers
+// never name AudioContext/AnalyserNode/AudioNode.
+
+/** Whether both analysers exist yet (ensureAudio() has run) — a cheap gate a
+ *  visualizer checks before bothering to read frame data. */
+export function hasAnalysers() {
+  return !!(analyserFFT && analyserWave);
+}
+/** A fresh frequency-domain snapshot (0-255 per bin), or null before
+ *  ensureAudio(). */
+export function readFrequencyData(): Uint8Array | null {
+  if (!analyserFFT) return null;
+  const out = new Uint8Array(analyserFFT.frequencyBinCount);
+  analyserFFT.getByteFrequencyData(out);
+  return out;
+}
+/** A fresh time-domain snapshot (0-255 per sample), or null before
+ *  ensureAudio(). */
+export function readWaveData(): Uint8Array | null {
+  if (!analyserWave) return null;
+  const out = new Uint8Array(analyserWave.frequencyBinCount);
+  analyserWave.getByteTimeDomainData(out);
+  return out;
+}
+/** `audioCtx.currentTime`, or 0 before ensureAudio() — the DOM-free clock a
+ *  MIDI backend schedules playback against. */
+export function audioNow(): number {
+  return audioCtx ? audioCtx.currentTime : 0;
+}
+/** `audioCtx.sampleRate`, or 0 before ensureAudio(). */
+export function audioSampleRate(): number {
+  return audioCtx ? audioCtx.sampleRate : 0;
+}
+/** `outputLatency || baseLatency`, or 0 before ensureAudio() — the render
+ *  delay a plain (non-worklet) backend adds to its scheduling clock. */
+export function audioOutputLatencySec(): number {
+  if (!audioCtx) return 0;
+  return audioCtx.outputLatency || audioCtx.baseLatency || 0;
+}
+/** `audioOutputLatencySec()` plus one 128-frame AudioWorklet render quantum
+ *  — the latency model an AudioWorklet-based synth (FluidSynth, the Hybrid
+ *  backend) schedules its playhead against. 0 before ensureAudio(). */
+export function workletLatencySec(): number {
+  if (!audioCtx) return 0;
+  return (audioCtx.outputLatency || audioCtx.baseLatency || 0) + 128 / audioCtx.sampleRate;
+}
+
+/** Opaque-context variant of `loadWorkletModule` for DOM-free callers
+ *  (backend-hybrid.ts) that hold their AudioContext only as an opaque
+ *  `unknown` under the no-DOM gate — the cast lives here, once, at the
+ *  loose-seam boundary. */
+export function loadWorkletModuleOpaque(audioCtx: unknown, url: string): Promise<void> {
+  return loadWorkletModule(audioCtx as BaseAudioContext, url);
+}
 export function getMasterVolume() {
   return desiredVolume;
 }

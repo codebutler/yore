@@ -24,6 +24,7 @@ import { createSab, createServicer, raiseSignal } from "../kernel/wasi/futex.ts"
 import { createHostCommands } from "../host-commands.ts";
 import { runSsh } from "../ssh-client.ts";
 import { runPing } from "../ping-command.ts";
+import { runIfconfig } from "../ifconfig-command.ts";
 import { createModuleWorker } from "../make-worker.ts";
 import { LineDiscipline } from "../tty/line-discipline.ts";
 import { createReadline } from "../shell/readline.ts";
@@ -272,6 +273,11 @@ export async function openShSession(
         stderr: ctx.stderr,
         signal: ctx.signal,
       });
+    }
+    // `ifconfig` — read-only interface report (js/ifconfig-command.ts). Same
+    // resolve-first seam; one-shot, so no signal plumbing needed.
+    if (ctx.argv[0] === "ifconfig") {
+      return runIfconfig({ argv: ctx.argv, stdout: ctx.stdout, stderr: ctx.stderr });
     }
     if (ctx.argv[0] === "ssh") {
       return withForeground(async (stdin) =>
@@ -1228,6 +1234,7 @@ export async function openShSession(
       ...jobCommands.keys(),
       "ssh", // Go SSH client (js/ssh-client.ts) — not a WASI applet
       "ping", // vnet ICMP + p2p echo (js/ping-command.ts) — not a WASI applet
+      "ifconfig", // interface report (js/ifconfig-command.ts) — not a WASI applet
       ...ASH_BUILTINS,
     ]),
   ].sort();

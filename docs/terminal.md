@@ -1780,7 +1780,7 @@ The work spans these PRs off `main`:
 | M8 | **heredocs** (`yore.here_fd` in-memory fd + op-3 external stdin) + **/dev/null** adapter view (#182 items 1–2) | ✅ shipped |
 | M9 | **truthful isatty** for pipeline/capture stages + **real `read -t`** (timed futex poll) + boot smoke + CI rebuild gate (#181, #182 items 3/5) | ✅ shipped |
 | M10 | **ash is the DEFAULT shell** — JS-shell readline fronts ash; §10.0 reversed (§23.7) | ✅ shipped |
-| M11 | **network utils** — the WASI net bridge + real `curl`, routed through the vnet lwIP stack (§23.10) | ✅ curl + busybox `telnet` shipped; `ssh` is a Go client (`vendor/ssh-client/`); `ping` is a JS command (vnet ICMP + p2p echo, §23.10); busybox `wget`/`nslookup` still open |
+| M11 | **network utils** — the WASI net bridge + real `curl`, routed through the vnet lwIP stack (§23.10) | ✅ curl + busybox `telnet` shipped; `ssh` is a Go client (`vendor/ssh-client/`); `ping` is a JS command (vnet ICMP + p2p echo, §23.10); `ifconfig` is a JS command (read-only interface report, §23.10); busybox `wget`/`nslookup` still open |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `yore.poll_stdin` (#112); resize-mid-edit reflows live via `yore.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -2429,6 +2429,23 @@ interval`, `-W timeout`; ^C (where the ctx carries an abort signal) stops the
 loop and prints the stats. Pure argv parse + target resolution are bun-tested
 leaves (`js/ping-command.test.ts`); the engine echo is covered in
 `guest-connect.test.ts`.
+
+**`ifconfig`:** a JS command registered in both shells
+(`js/ifconfig-command.ts`, the same seam as `ssh`/`ping`). A **read-only**
+BSD-style report of the pc's real network state — it never brings anything
+up. Interfaces: `lo0` (loopback — honest, since classifyDest rewrites
+loopback to the gateway); `lan0` (the vnet gateway: IPv4 gateway + netmask
+from the configured CIDR, IPv6 gateway under the LAN /64, attached-port +
+DHCP-lease counts; DOWN when the virtual network is off); `wan0` (the opt-in
+Wisp uplink TUN: its ULA `<prefix>::2`, the endpoint, connect state + flow
+counts; only shown while the vnet is up, DOWN with "no uplink configured"
+otherwise); `yore0` (the P2P bridge identity: the yore6 sink /128, the
+keyed-LAN /64 gateway address, net-fs hostname + machine key, live peer
+count; RUNNING while the net-fs lobby is up — no MTU line, the bridge
+carries TCP streams, not packets). `ifconfig <iface>` filters to one
+interface; `-a` is accepted (all interfaces are always shown). The snapshot →
+text renderer is a pure bun-tested leaf (`js/ifconfig-command.test.ts`); the
+runner dynamic-imports `vnet.getStatus()` + the net-fs identity/lobby.
 
 **Next — busybox `wget`/`nslookup`:** the bridge is tool-agnostic, so these need
 only `WGET`/`NSLOOKUP` in the busybox config and a rebuilt `busybox.wasm`.

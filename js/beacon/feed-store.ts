@@ -27,8 +27,24 @@ export function parseFollowTarget(raw: string) {
   return null;
 }
 
-export type BeaconEvent = { id: string; author: string; ts: number; title?: string; body: string };
+export type BeaconEvent = {
+  id: string;
+  author: string;
+  ts: number;
+  title?: string;
+  body: string;
+  /** "html" for RSS-backend items (prerendered); absent/"md" for P2P posts. */
+  format?: "md" | "html";
+  /** RSS item link, when the feed carried one. */
+  link?: string;
+};
 type RosterEntry = { pubkey: string };
+
+// A P2P feed id is a 64-hex pubkey; anything else (an RSS feed URL) belongs
+// to a different backend and never appears on the roster / in Discover.
+export function isPeerFeedId(id: string) {
+  return /^[0-9a-fA-F]{64}$/.test(String(id || ""));
+}
 
 // Filter+sort a feed's timeline (newest first). `feed` is one of
 // 'all' | 'mine' | 'public' | '<author pubkey>'.
@@ -44,7 +60,9 @@ export function eventsForFeed(
   } else if (feed === "all") {
     list = list.filter((e) => e.author === myPubkey || subSet.has(e.author));
   } else if (feed === "public") {
-    // Firehose: every post seen on the network, regardless of who you follow.
+    // Firehose: every post seen on the P2P network, regardless of who you
+    // follow. RSS items aren't network broadcasts, so they stay out.
+    list = list.filter((e) => isPeerFeedId(e.author));
   } else {
     list = list.filter((e) => e.author === feed);
   }
@@ -65,6 +83,7 @@ export function discoveredFeeds(
   const seen = new Map();
   for (const e of events) {
     if (e.author === myPubkey) continue;
+    if (!isPeerFeedId(e.author)) continue; // RSS items aren't discoverable peers
     if (!seen.has(e.author)) seen.set(e.author, { pubkey: e.author, online: false });
   }
   for (const r of roster) {
@@ -77,6 +96,30 @@ export function discoveredFeeds(
     if (a.online !== b.online) return a.online ? -1 : 1; // online first
     return nameFor(a.pubkey).localeCompare(nameFor(b.pubkey));
   });
+}
+
+// Full-text filter over the reader's in-memory events (title + body, HTML
+// stripped) — every whitespace-separated query term must appear (AND,
+// case-insensitive). Empty query passes everything through. All known
+// events already live in memory (SEEN_CAP-bounded), so a per-keystroke
+// linear scan is fine — no inverted index needed.
+export function searchEvents(events: readonly BeaconEvent[], query: string): BeaconEvent[] {
+  const terms = String(query || "")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!terms.length) return [...events];
+  return events.filter((e) => {
+    const text = `${e.title || ""} ${stripHtml(e.body || "")}`.toLowerCase();
+    return terms.every((t) => text.includes(t));
+  });
+}
+
+function stripHtml(s: string) {
+  return s
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&[a-z#0-9]+;/gi, " ")
+    .replace(/\s+/g, " ");
 }
 
 export function unreadCountFor(

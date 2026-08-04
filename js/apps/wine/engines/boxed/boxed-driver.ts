@@ -112,6 +112,8 @@ export function createBoxedWineDriver(
 
   let worker: Worker | null = null;
   let running = false;
+  /** Guest is driving /dev/pcwm (rootless) rather than the framed SDL display. */
+  let rootlessGuest = false;
   let booted = false;
   let counted = false;
   let netServicer: SockServicer | null = null;
@@ -332,7 +334,16 @@ export function createBoxedWineDriver(
       getPrimaryHostEl: () => host,
       getPrimaryWin: () => (callbacks.getPrimaryWin?.() as HTMLElement | null) ?? null,
     });
-    wmServicer = createWmServicer(wmSab, (msg) => rootless?.handleGuestMessage(msg));
+    wmServicer = createWmServicer(wmSab, (msg) => {
+      // A guest talking /dev/pcwm is ROOTLESS: its pixels arrive per-HWND and
+      // land in this window only when the rootless host adopts a primary view
+      // (above). The worker's `ready` (SDL "Showing Window") is the FRAMED
+      // display's signal and can fire first — treating it as adoption there
+      // would drop the boot panel while the body is still empty, i.e. the
+      // blank window this whole path exists to avoid.
+      rootlessGuest = true;
+      rootless?.handleGuestMessage(msg);
+    });
 
     const audioSab = createAudioSab();
     const { createGuestAudioSink } = await import("../../../../linux/guest-audio.ts");
@@ -366,8 +377,12 @@ export function createBoxedWineDriver(
       else if (msg.type === "ready") {
         running = true;
         lastHeartbeat = Date.now();
-        callbacks.onAdopted();
-        callbacks.setTitle(program);
+        // Framed only — a rootless guest adopts through the rootless host's
+        // own onAdopted, once a view actually owns this window's body.
+        if (!rootlessGuest) {
+          callbacks.onAdopted();
+          callbacks.setTitle(program);
+        }
         try {
           canvas.focus({ preventScroll: true });
         } catch {

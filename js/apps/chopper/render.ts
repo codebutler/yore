@@ -55,25 +55,18 @@ type ChopperState = {
   explosions: Explosion[];
 };
 
-// The theme object every draw helper receives — derived once per frame
+// The theme object every draw helper receives — pre-computed by the driver
 // from the window's CSS custom properties.
-export type ChopperTheme = ReturnType<typeof readTheme>;
-
-export function readTheme(win: Element) {
-  const cs = getComputedStyle(win);
-  const fg = cs.getPropertyValue("--c-fg").trim() || "230 230 230";
-  const accent = cs.getPropertyValue("--c-accent").trim() || "180 180 200";
-  return {
-    fg,
-    accent,
-    fgFull: `rgb(${fg})`,
-    fgDim: `rgb(${fg} / 0.55)`,
-    fgSoft: `rgb(${fg} / 0.18)`,
-    fgGround: `rgb(${fg} / 0.22)`,
-    accentFull: `rgb(${accent})`,
-    accentDim: `rgb(${accent} / 0.55)`,
-    accentSoft: `rgb(${accent} / 0.18)`,
-  };
+export interface ChopperTheme {
+  fg: string;
+  accent: string;
+  fgFull: string;
+  fgDim: string;
+  fgSoft: string;
+  fgGround: string;
+  accentFull: string;
+  accentDim: string;
+  accentSoft: string;
 }
 
 // `viewSide` is the side this peer identifies as. In single-player the
@@ -81,47 +74,48 @@ export function readTheme(win: Element) {
 // the host's 'enemy' — passing viewSide='enemy' flips the color mapping
 // so the joiner sees themselves as --c-fg on the left of the radar.
 export function renderFrame(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   game: { state: ChopperState },
   camera: { x: number; w: number; h: number },
   theme: ChopperTheme,
   viewSide = "player",
 ) {
-  const { canvas } = ctx;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const c = ctx as OffscreenCanvasRenderingContext2D;
+  const { canvas } = c;
+  c.clearRect(0, 0, canvas.width, canvas.height);
 
   // Backdrop layers in SCREEN space (identity transform), so the
   // gradient fills the visible canvas and parallax can multiply
   // camera.x by an arbitrary factor without the world transform
   // re-applying it. These run before the world transform below.
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  drawSky(ctx, theme, game.state.tMs, game.state.difficulty);
-  drawRidges(ctx, camera.x * 0.4, theme);
-  drawClouds(ctx, camera.x * 0.6, theme, game.state.tMs);
-  ctx.restore();
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  drawSky(c, theme, game.state.tMs, game.state.difficulty);
+  drawRidges(c, camera.x * 0.4, theme);
+  drawClouds(c, camera.x * 0.6, theme, game.state.tMs);
+  c.restore();
 
   // World→screen transform: world coords are (cameraX..cameraX+camera.w).
   // We scale to fit the canvas width.
   const sx = canvas.width / camera.w;
   const sy = canvas.height / camera.h;
-  ctx.save();
-  ctx.scale(sx, sy);
-  ctx.translate(-camera.x, 0);
+  c.save();
+  c.scale(sx, sy);
+  c.translate(-camera.x, 0);
 
-  drawGround(ctx, theme);
-  drawBunkers(ctx, game.state.bunkers, theme, viewSide);
-  drawBases(ctx, game.state.bases, theme, viewSide);
-  drawTurrets(ctx, game.state.turrets, theme);
-  drawUnits(ctx, game.state.units, theme, viewSide);
-  drawHelicopters(ctx, game.state.helicopters, theme, game.state.tMs, viewSide);
-  drawParachutes(ctx, game.state.parachutes, theme, viewSide);
-  drawBullets(ctx, game.state.bullets, theme, viewSide);
-  drawBombs(ctx, game.state.bombs, theme);
-  drawMissiles(ctx, game.state.missiles, theme, viewSide);
-  drawExplosions(ctx, game.state.explosions, theme);
+  drawGround(c, theme);
+  drawBunkers(c, game.state.bunkers, theme, viewSide);
+  drawBases(c, game.state.bases, theme, viewSide);
+  drawTurrets(c, game.state.turrets, theme);
+  drawUnits(c, game.state.units, theme, viewSide);
+  drawHelicopters(c, game.state.helicopters, theme, game.state.tMs, viewSide);
+  drawParachutes(c, game.state.parachutes, theme, viewSide);
+  drawBullets(c, game.state.bullets, theme, viewSide);
+  drawBombs(c, game.state.bombs, theme);
+  drawMissiles(c, game.state.missiles, theme, viewSide);
+  drawExplosions(c, game.state.explosions, theme);
 
-  ctx.restore();
+  c.restore();
 }
 
 // Should this unit render in the local peer's "own" color? When viewSide
@@ -134,70 +128,74 @@ function isMyColor(unitSide: string, viewSide: string) {
 }
 
 function drawBullets(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   bullets: Bullet[],
   theme: ChopperTheme,
   viewSide: string,
 ) {
+  const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const b of bullets) {
-    ctx.fillStyle = isMyColor(b.side, viewSide) ? theme.fgFull : theme.accentFull;
-    ctx.fillRect(b.x - 2, b.y - 1, 4, 2);
+    c.fillStyle = isMyColor(b.side, viewSide) ? theme.fgFull : theme.accentFull;
+    c.fillRect(b.x - 2, b.y - 1, 4, 2);
   }
 }
 
-function drawBombs(ctx: CanvasRenderingContext2D, bombs: Bomb[], theme: ChopperTheme) {
+function drawBombs(ctx: unknown, bombs: Bomb[], theme: ChopperTheme) {
+  const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const b of bombs) {
-    ctx.fillStyle = theme.fgFull;
-    ctx.fillRect(b.x - 2, b.y - 4, 4, 8);
+    c.fillStyle = theme.fgFull;
+    c.fillRect(b.x - 2, b.y - 4, 4, 8);
   }
 }
 
 function drawMissiles(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   missiles: Missile[],
   theme: ChopperTheme,
   viewSide: string,
 ) {
+  const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const m of missiles) {
-    ctx.save();
-    ctx.translate(m.x, m.y);
-    ctx.rotate(m.angle);
+    c.save();
+    c.translate(m.x, m.y);
+    c.rotate(m.angle);
     const mine = isMyColor(m.side, viewSide);
-    ctx.fillStyle = mine ? theme.fgFull : theme.accentFull;
-    ctx.fillRect(-5, -2, 10, 4);
+    c.fillStyle = mine ? theme.fgFull : theme.accentFull;
+    c.fillRect(-5, -2, 10, 4);
     // Tail
-    ctx.fillStyle = `rgb(${mine ? theme.fg : theme.accent} / 0.4)`;
-    ctx.fillRect(-10, -1, 5, 2);
-    ctx.restore();
+    c.fillStyle = `rgb(${mine ? theme.fg : theme.accent} / 0.4)`;
+    c.fillRect(-10, -1, 5, 2);
+    c.restore();
   }
 }
 
 function drawExplosions(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   explosions: Explosion[],
   theme: ChopperTheme,
 ) {
+  const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const e of explosions) {
     const t = e.t / 280;
     const r = e.r * (0.4 + 0.6 * t);
-    ctx.strokeStyle = `rgb(${theme.fg} / ${1 - t})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
-    ctx.stroke();
+    c.strokeStyle = `rgb(${theme.fg} / ${1 - t})`;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(e.x, e.y, r, 0, Math.PI * 2);
+    c.stroke();
     // 6 outward-flung particles
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       const px = e.x + Math.cos(a) * r;
       const py = e.y + Math.sin(a) * r;
-      ctx.fillStyle = `rgb(${theme.accent} / ${1 - t})`;
-      ctx.fillRect(px - 1, py - 1, 2, 2);
+      c.fillStyle = `rgb(${theme.accent} / ${1 - t})`;
+      c.fillRect(px - 1, py - 1, 2, 2);
     }
   }
 }
 
 function drawHelicopters(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   helis: Heli[],
   theme: ChopperTheme,
   tMs: number,
@@ -220,7 +218,7 @@ function drawHelicopters(
 // Parachuting pilots — tinted by side, anchored so (p.x, p.y) is the
 // canopy's top-center / pilot's foot point.
 function drawParachutes(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   parachutes: Parachute[],
   theme: ChopperTheme,
   viewSide: string,
@@ -234,52 +232,55 @@ function drawParachutes(
 // Small fixed-width HP bar for any entity. Color flips from theme.fg
 // (healthy) to theme.accent (warning) below 40%.
 function drawHpBar(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   cx: number,
   topY: number,
   w: number,
   frac: number,
   theme: ChopperTheme,
 ) {
-  ctx.fillStyle = theme.fgSoft;
-  ctx.fillRect(cx - w / 2, topY, w, 3);
-  ctx.fillStyle = frac > 0.4 ? theme.fgFull : theme.accentFull;
-  ctx.fillRect(cx - w / 2, topY, w * frac, 3);
+  const c = ctx as OffscreenCanvasRenderingContext2D;
+  c.fillStyle = theme.fgSoft;
+  c.fillRect(cx - w / 2, topY, w, 3);
+  c.fillStyle = frac > 0.4 ? theme.fgFull : theme.accentFull;
+  c.fillRect(cx - w / 2, topY, w * frac, 3);
 }
 
-function drawGround(ctx: CanvasRenderingContext2D, theme: ChopperTheme) {
-  ctx.fillStyle = theme.fgGround;
-  ctx.fillRect(0, GROUND_LINE, WORLD_W, 360 - GROUND_LINE);
+function drawGround(ctx: unknown, theme: ChopperTheme) {
+  const c = ctx as OffscreenCanvasRenderingContext2D;
+  c.fillStyle = theme.fgGround;
+  c.fillRect(0, GROUND_LINE, WORLD_W, 360 - GROUND_LINE);
   // Ground line
-  ctx.strokeStyle = theme.fgDim;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, GROUND_LINE);
-  ctx.lineTo(WORLD_W, GROUND_LINE);
-  ctx.stroke();
+  c.strokeStyle = theme.fgDim;
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(0, GROUND_LINE);
+  c.lineTo(WORLD_W, GROUND_LINE);
+  c.stroke();
 }
 
 function drawBunkers(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   bunkers: Bunker[],
   theme: ChopperTheme,
   viewSide: string,
 ) {
+  const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const b of bunkers) {
     const w = b.super ? 80 : 40;
     const h = b.super ? 36 : 22;
     const x = b.x - w / 2;
     const y = GROUND_LINE - h;
-    ctx.fillStyle =
+    c.fillStyle =
       b.owner === "neutral"
         ? theme.fgDim
         : isMyColor(b.owner, viewSide)
           ? theme.fgFull
           : theme.accentFull;
-    ctx.fillRect(x, y, w, h);
+    c.fillRect(x, y, w, h);
     // Slit window
-    ctx.fillStyle = `rgb(0 0 0 / 0.5)`;
-    ctx.fillRect(x + w * 0.2, y + h * 0.3, w * 0.6, 3);
+    c.fillStyle = `rgb(0 0 0 / 0.5)`;
+    c.fillRect(x + w * 0.2, y + h * 0.3, w * 0.6, 3);
     // HP bar — shown when damaged.
     const maxHp = b.super ? SUPER_BUNKER_HP_MAX : BUNKER_HP_MAX;
     if (b.hp < maxHp) drawHpBar(ctx, b.x, y - 6, b.super ? 60 : 30, b.hp / maxHp, theme);
@@ -287,37 +288,39 @@ function drawBunkers(
 }
 
 function drawBases(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   bases: Base[],
   theme: ChopperTheme,
   viewSide: string,
 ) {
+  const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const base of bases) {
     const x = base.x - BASE_WIDTH / 2;
     const y = GROUND_LINE - 60;
-    ctx.fillStyle = isMyColor(base.side, viewSide) ? theme.fgFull : theme.accentFull;
-    ctx.fillRect(x, y, BASE_WIDTH, 60);
+    c.fillStyle = isMyColor(base.side, viewSide) ? theme.fgFull : theme.accentFull;
+    c.fillRect(x, y, BASE_WIDTH, 60);
     // Landing pad (top, flat 60-px segment in the center)
-    ctx.fillStyle = theme.fgDim;
-    ctx.fillRect(base.x - 30, y - 4, 60, 4);
+    c.fillStyle = theme.fgDim;
+    c.fillRect(base.x - 30, y - 4, 60, 4);
     // Antenna
-    ctx.strokeStyle = theme.fgDim;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(base.x, y - 4);
-    ctx.lineTo(base.x, y - 30);
-    ctx.stroke();
+    c.strokeStyle = theme.fgDim;
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(base.x, y - 4);
+    c.lineTo(base.x, y - 30);
+    c.stroke();
     // HP bar — shown when damaged.
     if (base.hp < BASE_HP_MAX) drawHpBar(ctx, base.x, y - 38, 80, base.hp / BASE_HP_MAX, theme);
   }
 }
 
-function drawTurrets(ctx: CanvasRenderingContext2D, turrets: Turret[], theme: ChopperTheme) {
+function drawTurrets(ctx: unknown, turrets: Turret[], theme: ChopperTheme) {
+  const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const t of turrets) {
     if (!t.alive) continue;
     const baseY = GROUND_LINE - 12;
-    ctx.fillStyle = theme.accentFull;
-    ctx.fillRect(t.x - 6, baseY, 12, 12);
+    c.fillStyle = theme.accentFull;
+    c.fillRect(t.x - 6, baseY, 12, 12);
     // Aim barrel at _target if any, else straight up.
     let angle = -Math.PI / 2;
     if (t._target) {
@@ -325,22 +328,23 @@ function drawTurrets(ctx: CanvasRenderingContext2D, turrets: Turret[], theme: Ch
       const dy = t._target.y - baseY;
       angle = Math.atan2(dy, dx);
     }
-    ctx.save();
-    ctx.translate(t.x, baseY);
-    ctx.rotate(angle);
-    ctx.fillRect(0, -1, 14, 2);
-    ctx.restore();
+    c.save();
+    c.translate(t.x, baseY);
+    c.rotate(angle);
+    c.fillRect(0, -1, 14, 2);
+    c.restore();
     // HP bar when damaged.
     if (t.hp < TURRET_HP_MAX) drawHpBar(ctx, t.x, baseY - 6, 18, t.hp / TURRET_HP_MAX, theme);
   }
 }
 
 function drawUnits(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   units: Unit[],
   theme: ChopperTheme,
   viewSide: string,
 ) {
+  const c = ctx as OffscreenCanvasRenderingContext2D;
   for (const u of units) {
     const def = UNITS[u.kind as keyof typeof UNITS];
     const color = isMyColor(u.side, viewSide) ? theme.fgFull : theme.accentFull;
@@ -348,35 +352,35 @@ function drawUnits(
     switch (u.kind) {
       case "infantry":
       case "engineer":
-        ctx.fillStyle = color;
-        ctx.fillRect(u.x - 3, y, 6, def.height);
+        c.fillStyle = color;
+        c.fillRect(u.x - 3, y, 6, def.height);
         if (u.kind === "engineer") {
-          ctx.fillStyle = theme.fgFull;
-          ctx.fillRect(u.x - 1, y + 4, 2, 6);
-          ctx.fillRect(u.x - 3, y + 6, 6, 2);
+          c.fillStyle = theme.fgFull;
+          c.fillRect(u.x - 1, y + 4, 2, 6);
+          c.fillRect(u.x - 3, y + 6, 6, 2);
         }
         break;
       case "missile-van":
-        ctx.fillStyle = color;
-        ctx.fillRect(u.x - 11, y + 2, 22, 10);
-        ctx.fillRect(u.x - 9, y, 12, 4); // cab
+        c.fillStyle = color;
+        c.fillRect(u.x - 11, y + 2, 22, 10);
+        c.fillRect(u.x - 9, y, 12, 4); // cab
         break;
       case "tank":
-        ctx.fillStyle = color;
-        ctx.fillRect(u.x - 12, y + 6, 24, 6); // treads
-        ctx.fillRect(u.x - 8, y + 2, 16, 6); // body
-        ctx.fillRect(u.x - 2, y - 2, 4, 6); // turret
+        c.fillStyle = color;
+        c.fillRect(u.x - 12, y + 6, 24, 6); // treads
+        c.fillRect(u.x - 8, y + 2, 16, 6); // body
+        c.fillRect(u.x - 2, y - 2, 4, 6); // turret
         // Tank barrel points in the side's marching direction, which is
         // a sim-side fact (player marches +x, enemy marches -x). This is
         // independent of viewSide — the joiner's tanks still march left
         // in world space.
-        ctx.fillRect(u.x + (u.side === "player" ? 2 : -10), y, 8, 2); // barrel
+        c.fillRect(u.x + (u.side === "player" ? 2 : -10), y, 8, 2); // barrel
         break;
       case "missile-launcher":
-        ctx.fillStyle = color;
-        ctx.fillRect(u.x - 9, y + 8, 18, 4); // base
-        ctx.fillRect(u.x - 1, y, 2, 12); // mast
-        ctx.fillRect(u.x - 6, y - 2, 12, 4); // tube
+        c.fillStyle = color;
+        c.fillRect(u.x - 9, y + 8, 18, 4); // base
+        c.fillRect(u.x - 1, y, 2, 12); // mast
+        c.fillRect(u.x - 6, y - 2, 12, 4); // tube
         break;
     }
   }
@@ -386,54 +390,55 @@ function drawUnits(
 // canvas width. Shows bases, bunkers, units, helicopter blips, and the
 // current camera viewport rectangle.
 export function renderRadar(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   game: { state: Pick<ChopperState, "bunkers" | "bases" | "units" | "helicopters"> },
   camera: { x: number; w: number },
   theme: ChopperTheme,
   viewSide = "player",
 ) {
-  const { width: W, height: H } = ctx.canvas;
-  ctx.clearRect(0, 0, W, H);
+  const c = ctx as OffscreenCanvasRenderingContext2D;
+  const { width: W, height: H } = c.canvas;
+  c.clearRect(0, 0, W, H);
   // Ground line (full width)
-  ctx.fillStyle = theme.fgSoft;
-  ctx.fillRect(0, H - 4, W, 4);
+  c.fillStyle = theme.fgSoft;
+  c.fillRect(0, H - 4, W, 4);
   // Bunkers
   for (const b of game.state.bunkers) {
     const x = (b.x / WORLD_W) * W;
     const w = b.super ? 4 : 2;
-    ctx.fillStyle =
+    c.fillStyle =
       b.owner === "neutral"
         ? theme.fgDim
         : isMyColor(b.owner, viewSide)
           ? theme.fgFull
           : theme.accentFull;
-    ctx.fillRect(x - w / 2, H - 12, w, 8);
+    c.fillRect(x - w / 2, H - 12, w, 8);
   }
   // Bases
   for (const base of game.state.bases) {
     const x = (base.x / WORLD_W) * W;
-    ctx.fillStyle = isMyColor(base.side, viewSide) ? theme.fgFull : theme.accentFull;
-    ctx.fillRect(x - 4, H - 14, 8, 12);
+    c.fillStyle = isMyColor(base.side, viewSide) ? theme.fgFull : theme.accentFull;
+    c.fillRect(x - 4, H - 14, 8, 12);
   }
   // Units (Task 10 will populate game.state.units; harmless when empty)
   for (const u of game.state.units) {
     const x = (u.x / WORLD_W) * W;
-    ctx.fillStyle = isMyColor(u.side, viewSide) ? theme.fgFull : theme.accentFull;
-    ctx.fillRect(x - 1, H - 8, 2, 2);
+    c.fillStyle = isMyColor(u.side, viewSide) ? theme.fgFull : theme.accentFull;
+    c.fillRect(x - 1, H - 8, 2, 2);
   }
   // Helicopter blips
   for (const h of game.state.helicopters) {
     if (!h.alive) continue;
     const x = (h.x / WORLD_W) * W;
-    ctx.fillStyle = isMyColor(h.side, viewSide) ? theme.fgFull : theme.accentFull;
-    ctx.fillRect(x - 2, 2, 4, 4);
+    c.fillStyle = isMyColor(h.side, viewSide) ? theme.fgFull : theme.accentFull;
+    c.fillRect(x - 2, 2, 4, 4);
   }
   // Camera viewport rectangle
   const vpX = (camera.x / WORLD_W) * W;
   const vpW = (camera.w / WORLD_W) * W;
-  ctx.strokeStyle = theme.fgDim;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(vpX, 1, vpW, H - 2);
+  c.strokeStyle = theme.fgDim;
+  c.lineWidth = 1;
+  c.strokeRect(vpX, 1, vpW, H - 2);
 }
 
 // Sky gradient. Drawn in SCREEN space (caller resets transform).
@@ -442,40 +447,42 @@ export function renderRadar(
 // of the canvas; the lower ground band is drawn by drawGround() later
 // under the world transform.
 function drawSky(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   theme: ChopperTheme,
   tMs: number,
   difficulty: string,
 ) {
-  const { canvas } = ctx;
+  const c = ctx as OffscreenCanvasRenderingContext2D;
+  const canvas = (c as any).canvas;
   const night = difficulty === "tutorial" ? 0 : dayNightFactor(tMs);
-  const g = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.7);
+  const g = c.createLinearGradient(0, 0, 0, canvas.height * 0.7);
   g.addColorStop(0, `rgb(${theme.accent} / ${0.08 * (1 - night) + 0.02})`);
   g.addColorStop(1, `rgb(${theme.fg} / ${0.04 + 0.1 * night})`);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  c.fillStyle = g;
+  c.fillRect(0, 0, canvas.width, canvas.height);
 }
 
 // Distant ridges drawn in SCREEN space. `offset` is camera.x * 0.4 so
 // they scroll at 40% of foreground speed — classic parallax. The wave
 // uses sin(worldX * k) so a continuous worldX produces a stable
 // silhouette regardless of where the camera is.
-function drawRidges(ctx: CanvasRenderingContext2D, offset: number, theme: ChopperTheme) {
-  const { canvas } = ctx;
+function drawRidges(ctx: unknown, offset: number, theme: ChopperTheme) {
+  const c = ctx as OffscreenCanvasRenderingContext2D;
+  const canvas = (c as any).canvas;
   const yScale = canvas.height / 360;
-  ctx.fillStyle = `rgb(${theme.fg} / 0.12)`;
-  ctx.beginPath();
-  ctx.moveTo(0, GROUND_LINE * yScale);
+  c.fillStyle = `rgb(${theme.fg} / 0.12)`;
+  c.beginPath();
+  c.moveTo(0, GROUND_LINE * yScale);
   const step = 30;
   for (let x = 0; x <= canvas.width + step; x += step) {
     const worldX = x + offset;
     const y = (GROUND_LINE - 40 + Math.sin(worldX * 0.012) * 18) * yScale;
-    ctx.lineTo(x, y);
+    c.lineTo(x, y);
   }
-  ctx.lineTo(canvas.width, canvas.height);
-  ctx.lineTo(0, canvas.height);
-  ctx.closePath();
-  ctx.fill();
+  c.lineTo(canvas.width, canvas.height);
+  c.lineTo(0, canvas.height);
+  c.closePath();
+  c.fill();
 }
 
 // Drifting clouds drawn in SCREEN space. Each cloud sweeps across the
@@ -483,13 +490,14 @@ function drawRidges(ctx: CanvasRenderingContext2D, offset: number, theme: Choppe
 // by tMs. The modulo wraps the world so the clouds never bunch up at
 // the far edges of the level.
 function drawClouds(
-  ctx: CanvasRenderingContext2D,
+  ctx: unknown,
   offset: number,
   theme: ChopperTheme,
   tMs: number,
 ) {
-  const { canvas } = ctx;
-  ctx.fillStyle = `rgb(${theme.fg} / 0.10)`;
+  const c = ctx as OffscreenCanvasRenderingContext2D;
+  const canvas = (c as any).canvas;
+  c.fillStyle = `rgb(${theme.fg} / 0.10)`;
   const span = canvas.width + 200;
   for (let i = 0; i < 6; i++) {
     // Distribute clouds across one viewport-span plus a 100-px gutter,
@@ -497,8 +505,8 @@ function drawClouds(
     let baseX = ((i * 800 - (offset % 800) + tMs * 0.005) % span) - 100;
     if (baseX < -100) baseX += span;
     const baseY = 30 + 12 * i;
-    ctx.beginPath();
-    ctx.ellipse(baseX, baseY, 60, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
+    c.beginPath();
+    c.ellipse(baseX, baseY, 60, 16, 0, 0, Math.PI * 2);
+    c.fill();
   }
 }

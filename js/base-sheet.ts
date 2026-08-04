@@ -1372,6 +1372,7 @@ const ICONS_CSS = `
 .px-upload        { --icon: url(../img/icons/pixelarticons/upload.svg); }
 .px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
 .px-rss           { --icon: url(../img/icons/pixelarticons/rss.svg); }
+.px-rss-square    { --icon: url(../img/icons/pixelarticons/rss-square.svg); }
 .px-radio-on      { --icon: url(../img/icons/yore/radio-on.svg); }
 .px-keyboard-music { --icon: url(../img/icons/pixelarticons/keyboard-music.svg); }
 .px-square        { --icon: url(../img/icons/pixelarticons/square.svg); }

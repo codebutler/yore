@@ -102,8 +102,12 @@ interface VnetStatus {
   gateway6?: string | null;
   /** LAN ULA prefix advertised via RA, e.g. fdcb:0:0:2::/64. */
   prefix6?: string | null;
-  /** wan0 TUN ULA (fdcb:0:0:2::2). */
+  /** wan0 TUN ULA (`<prefix>::2`). */
   wan6?: string | null;
+  /** True when IPv6 addressing is identity-derived ("auto"), not manual. */
+  gateway6Auto?: boolean;
+  /** This pc's yore6 identity /128, null before identity loads. */
+  identityAddress?: string | null;
   ports: VnetPort[];
   leases: VnetLease[];
   services: VnetService[];
@@ -196,7 +200,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const dhcpStartInput = new IpInput("0.0.0.0");
   const dhcpEndInput = new IpInput("0.0.0.0");
   const ip6Input = new Input()
-    .placeholder("fdcb:0:0:2::1")
+    .placeholder("auto")
     .size(16)
     .color(fg(0.95))
     .bg("var(--bg-input)")
@@ -384,12 +388,33 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       ),
     )
     .child(
-      groupBox("IPv6 address").child(
-        alignedRows([
-          ["IP address:", ip6Input],
-          ["Subnet prefix length:", prefix6Input],
-        ]),
-      ),
+      groupBox("IPv6 address")
+        .child(
+          alignedRows([
+            ["IP address:", ip6Input],
+            ["Subnet prefix length:", prefix6Input],
+          ]),
+        )
+        .child(
+          // "auto" derives this PC's keyed /64 from its identity; surface the
+          // derived values so the sentinel isn't a mystery. Empty when manual.
+          new Span()
+            .size(13)
+            .color(fg(0.6))
+            .bindText(
+              computed(() => {
+                const s = vstatus.get();
+                if (!s.gateway6Auto) return "";
+                const parts: string[] = [];
+                if (s.gateway6) parts.push(`gateway ${s.gateway6}`);
+                if (s.prefix6) parts.push(`prefix ${s.prefix6}`);
+                if (s.identityAddress) parts.push(`this PC ${s.identityAddress}`);
+                return parts.length
+                  ? `Automatic (this PC's address): ${parts.join(" · ")}`
+                  : "Automatic (this PC's address)";
+              }),
+            ),
+        ),
     )
     .child(
       groupBox("DNS server addresses").child(
@@ -555,6 +580,41 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       nodeUrlHint.set("Identity unavailable.");
       console.warn("[settings-network] node url:", e);
     }
+  }
+
+  // Host identity /128 (plan L9): the same site at the raw keyed address —
+  // no DNS involved, so it works from a guest, from this pc, and from any
+  // peer's guest alike.
+  const identityUrl = computed(() => {
+    const v6 = vstatus.get().identityAddress;
+    return v6 ? `http://[${v6}]/` : "";
+  });
+  const identityUrlLabel = new Span()
+    .size(16)
+    .grow()
+    .minW(0)
+    .wordBreak("break-all")
+    .bindText(computed(() => identityUrl.get() || "—"));
+  const copyIdentityBtn = new Button("Copy")
+    .tint()
+    .nowrap()
+    .bindDisabled(computed(() => !identityUrl.get()))
+    .onClick(() => void onCopyIdentityUrl());
+
+  async function onCopyIdentityUrl(): Promise<void> {
+    const url = identityUrl.get();
+    if (!url) return;
+    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    try {
+      await nav.clipboard?.writeText(url);
+    } catch (e) {
+      console.warn("[settings-network] clipboard:", e);
+      return;
+    }
+    copyIdentityBtn.text("Copied!").disabled(true);
+    setTimeout(() => {
+      copyIdentityBtn.text("Copy").disabled(!identityUrl.get());
+    }, 1200);
   }
 
   const buzzIrcUrl = signal("irc://10.0.2.1:6667");
@@ -723,6 +783,22 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .child(copyNodeBtn.flexNone()),
         )
         .child(new Span().size(14).color(fg(0.55)).mT(2).bindText(nodeUrlHint))
+        .child(new Label().size(14).opacity(0.6).mT(10).text("Identity address (IPv6)"))
+        .child(
+          new Box()
+            .flexRow()
+            .gap(8)
+            .items("start")
+            .child(identityUrlLabel)
+            .child(copyIdentityBtn.flexNone()),
+        )
+        .child(
+          new Span()
+            .size(14)
+            .color(fg(0.55))
+            .mT(2)
+            .text("The same site at this PC's keyed /128 — works with no DNS name at all."),
+        )
         .child(new Label().size(14).opacity(0.6).mT(10).text("Buzz IRC"))
         .child(
           new Box()

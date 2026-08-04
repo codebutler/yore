@@ -13,12 +13,15 @@ import {
   Span,
   Icon,
   Button,
+  Checkbox,
+  Input,
   StatusBar,
   Label,
   EmptyState,
   Toolbar,
   ListDetail,
   Panel,
+  type Widget,
   signal,
   computed,
   fg,
@@ -32,6 +35,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { BACKEND_LABELS } from "./backends/registry.ts";
 import { fmtMem, bootSource, mergeVmConfig } from "./store.ts";
+import type { VmNetInfo } from "./net-info.ts";
 
 // Catalog `icon` fields carry the full "px-foo" class (as stored in the
 // backend catalogs); the Icon widget's constructor prepends "px-" itself,
@@ -67,6 +71,9 @@ export interface MachinesViewHandle {
   selectedId: Signal<string | null>;
   runningIds: Signal<Set<string>>;
   statusText: Signal<string>;
+  /** Per-running-VM network info (learned IPv6 / guest URL / reach policy),
+   *  keyed by vm id — index.ts maintains it while VMs run (plan L9). */
+  netInfo: Signal<Record<string, VmNetInfo>>;
 }
 
 export interface MachinesViewOpts {
@@ -77,6 +84,10 @@ export interface MachinesViewOpts {
   onRemove: () => void;
   onImages: () => void;
   onSelect: (id: string) => void;
+  /** "Reachable from network" toggle for a running VM (reach policy, L8). */
+  onReachToggle: (vmId: string, reachable: boolean) => void;
+  /** Commit the port-allowlist text (empty = all ports while reachable). */
+  onReachPorts: (vmId: string, text: string) => void;
 }
 
 // The toolbar's icon-over-label face. Recipe (see the machines port's
@@ -136,6 +147,7 @@ export function buildMachinesView(
   const selectedId = signal<string | null>(null);
   const runningIds = signal<Set<string>>(new Set());
   const statusText = signal("No machines");
+  const netInfo = signal<Record<string, VmNetInfo>>({});
 
   // Settings needs a powered-off selection: the dialog edits the boot-time
   // hardware config (and a rename mid-run would desync the running window's
@@ -249,6 +261,93 @@ export function buildMachinesView(
     return !!sel && runningIds.get().has(sel.id);
   });
 
+  // Per-VM "Network" section (plan L9): learned guest IPv6, the copyable
+  // guest URL, and the cross-pc reachability policy (toggle + port
+  // allowlist, default off). Rendered only while the VM runs with a vnet
+  // port (index.ts populates netInfo for exactly those). Same Panel frame as
+  // detailSection, but with widget values (copy button / toggle / input).
+  function netSection(vmId: string, net: VmNetInfo): Panel {
+    const rows: [string, Widget][] = [];
+    rows.push([
+      "IPv6 Address",
+      net.ip6
+        ? new Span(net.ip6).cls("yore-selectable").minW(0).wordBreak("break-all")
+        : new Span("learning…").opacity(0.6).italic(),
+    ]);
+    if (net.ip4) {
+      rows.push([
+        "IPv4 Address",
+        new Span(net.ip4).cls("yore-selectable").minW(0).wordBreak("break-all"),
+      ]);
+    }
+    const urlRow = new Box().flexRow().gap(8).items("start").minW(0);
+    if (net.url) {
+      const url = net.url;
+      const copyBtn: Button = new Button("Copy")
+        .minW(0)
+        .padY(1)
+        .padX(8)
+        .flexNone()
+        .onClick(() => {
+          const nav = globalThis.navigator as {
+            clipboard?: { writeText(s: string): Promise<void> };
+          };
+          nav.clipboard?.writeText(url).catch(() => {});
+          copyBtn.text("Copied!");
+          setTimeout(() => copyBtn.text("Copy"), 1200);
+        });
+      urlRow
+        .child(new Span(url).cls("yore-selectable").grow().minW(0).wordBreak("break-all"))
+        .child(copyBtn);
+    } else {
+      urlRow.child(new Span("—").opacity(0.6));
+    }
+    rows.push(["Guest URL", urlRow]);
+    rows.push([
+      "Reachable from network",
+      new Checkbox()
+        .m(0)
+        .checked(net.reachable)
+        .tooltip("Allow guests on other pcs to open connections to this VM")
+        .onChange((on: boolean) => opts.onReachToggle(vmId, on)),
+    ]);
+    const portsInput = new Input()
+      .value(net.portsText)
+      .placeholder("all ports")
+      .size(13)
+      .grow()
+      .minW(0)
+      .tooltip("Comma/space-separated TCP ports; empty = all ports");
+    // Input has no disabled() helper; the section rebuilds on policy change,
+    // so a static attribute is enough.
+    if (!net.reachable) portsInput.attr("disabled", "");
+    const commitPorts = () => opts.onReachPorts(vmId, portsInput.getValue());
+    portsInput.onEnter(commitPorts).onBlur(commitPorts);
+    rows.push(["Allowed ports", portsInput]);
+
+    const rowsBox = new Box()
+      .gridCols("auto 1fr")
+      .rowGap(4)
+      .columnGap(10)
+      .padX(10)
+      .padY(6)
+      .items("center");
+    for (const [k, w] of rows) {
+      rowsBox.child(new Span(k).opacity(0.7).nowrap());
+      rowsBox.child(w);
+    }
+    return new Panel()
+      .gap(0)
+      .padX(0)
+      .padY(0)
+      .border(fg(0.15))
+      .rounded(3)
+      .clip()
+      .bg(bgWindow())
+      .headerBand([new Icon("globe").w(16).h(16), new Span("Network")])
+      .child(rowsBox);
+  }
+
   const detailEmpty = new EmptyState()
     .osStyle({ overlay: true })
     .text("Select a machine to see its details.")
@@ -331,6 +430,8 @@ export function buildMachinesView(
             ["Backend", backendLabel],
           ];
     box.child(detailSection("cpu", "System", systemRows));
+    const net = netInfo.get()[sel.id];
+    if (net) box.child(netSection(sel.id, net));
     return box;
   });
 
@@ -374,5 +475,5 @@ export function buildMachinesView(
   const root = new Window(chrome).fill().minH(0);
   root.children([toolbar, main, status]);
 
-  return { root, vms, selectedId, runningIds, statusText };
+  return { root, vms, selectedId, runningIds, statusText, netInfo };
 }

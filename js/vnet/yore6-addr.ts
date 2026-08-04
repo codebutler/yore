@@ -215,3 +215,108 @@ export function splitPubkeyDnsLabels(pubkeyHex: string): { a: string; b: string 
   const hex = normalizePubkeyHex(pubkeyHex, 64);
   return { a: hex.slice(0, 32), b: hex.slice(32) };
 }
+
+// ---------------------------------------------------------------------------
+// Keyed LAN block — fdcb:a000::/20. Golden vectors in yore6-addr.test.ts
+// freeze this layout too — do not change once guests SLAAC under it.
+//
+// IPv6 layout (16 bytes, network order):
+//   [0]      fd
+//   [1]      cb
+//   [2]      0xa0 | identity code   — high nibble tags the block, low nibble
+//                                     is the identity family (0x1 net-fs,
+//                                     0x2 buzz; codes >15 need a new block)
+//   [3..8)   first 5 bytes (40 bits) of the pubkey
+//   [8..16)  interface id           — guest-owned; zero in the prefix
+// ---------------------------------------------------------------------------
+
+/** Textual prefix for the keyed LAN block. */
+export const YORE6_LAN_BLOCK = "fdcb:a000::/20";
+
+/** Interface for a decoded keyed-LAN address. */
+export interface Yore6LanDecoded {
+  identity: string;
+  /** First 10 hex chars (40 bits) of the pubkey (embedded prefix material). */
+  keyHint40: string;
+  /** The 8-byte guest-owned interface id. */
+  iid: Uint8Array;
+}
+
+function lanIdentityByte(identity: string): number {
+  const code = identityCode(identity);
+  if (code > 0x0f) {
+    throw new Error(`yore6-addr: identity code ${code} does not fit the keyed LAN nibble`);
+  }
+  return 0xa0 | code;
+}
+
+/**
+ * Derive this key's LAN /64 prefix. `bytes` is the full 16-byte address with
+ * the interface id zeroed; `cidr` is the compressed `<prefix>::/64` text.
+ */
+export function toLanPrefix(
+  identity: string,
+  pubkeyHex: string,
+): { bytes: Uint8Array; cidr: string } {
+  const idByte = lanIdentityByte(identity);
+  const key = pubkeyToBytes(normalizeIdentityPubkey(identity, pubkeyHex));
+  const out = new Uint8Array(16);
+  out[0] = 0xfd;
+  out[1] = 0xcb;
+  out[2] = idByte;
+  out.set(key.subarray(0, 5), 3);
+  return { bytes: out, cidr: `${formatIp(out)}/64` };
+}
+
+/** The pc's own gateway address under its keyed LAN prefix (`<prefix>::1`). */
+export function hostLanAddress(identity: string, pubkeyHex: string): string {
+  const { bytes } = toLanPrefix(identity, pubkeyHex);
+  const out = new Uint8Array(bytes);
+  out[15] = 0x01;
+  return formatIp(out);
+}
+
+/** True if `addr` (text or 16 bytes) lies in fdcb:a000::/20. */
+export function isKeyedLanAddress(addr: string | Uint8Array): boolean {
+  const bytes = typeof addr === "string" ? tryParseIp6(addr) : addr;
+  if (!bytes || bytes.length !== 16) return false;
+  return bytes[0] === 0xfd && bytes[1] === 0xcb && (bytes[2]! & 0xf0) === 0xa0;
+}
+
+/**
+ * Decode a keyed-LAN address. Returns null outside the block or on unknown
+ * identity nibble. The 40-bit hint identifies a key only via the roster/DNS —
+ * never trust it alone.
+ */
+export function fromLanAddress(addr: string | Uint8Array): Yore6LanDecoded | null {
+  const bytes = typeof addr === "string" ? tryParseIp6(addr) : new Uint8Array(addr);
+  if (!bytes || !isKeyedLanAddress(bytes)) return null;
+  const identity = CODE_TO_IDENTITY[bytes[2]! & 0x0f];
+  if (!identity) return null;
+  let hint = "";
+  for (let i = 3; i < 8; i++) hint += bytes[i]!.toString(16).padStart(2, "0");
+  return { identity, keyHint40: hint, iid: bytes.slice(8, 16) };
+}
+
+/**
+ * True iff `addr`'s first 8 bytes equal toLanPrefix(identity, pubkeyHex)'s.
+ * REJECTION check only: two keys sharing their first 40 bits derive the same
+ * /64 and both match — a mismatch proves "not this key", a match does not
+ * prove "this key". Routing must carry the full DNS-selected key.
+ */
+export function matchesLanPrefix(
+  identity: string,
+  pubkeyHex: string,
+  addr: string | Uint8Array,
+): boolean {
+  let expected: Uint8Array;
+  try {
+    expected = toLanPrefix(identity, pubkeyHex).bytes;
+  } catch {
+    return false;
+  }
+  const got = typeof addr === "string" ? tryParseIp6(addr) : addr;
+  if (!got || got.length !== 16) return false;
+  for (let i = 0; i < 8; i++) if (got[i] !== expected[i]) return false;
+  return true;
+}

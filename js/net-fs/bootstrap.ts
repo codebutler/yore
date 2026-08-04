@@ -27,12 +27,53 @@ import * as lobby from "./lobby.ts";
 import { TOPIC_ROSTER_CHANGED } from "./lobby.ts";
 import * as host from "./host.ts";
 import * as client from "./client.ts";
+import * as guestConnect from "./guest-connect.ts";
+import { hasAnyReachable, TOPIC_REACH_CHANGED } from "../vnet/reach-policy.ts";
 
 let booted = false;
 let _unsubLobby = null;
 let _unsubNetwork = null;
 let _unsubEnabled = null;
+let _unsubReach = null;
 let pendingEnsure: Promise<void> | null = null;
+
+// ── Lobby lifetime = a reason set, not the Sharing switch (plan L7) ─────────
+// The lobby (presence/transport) must be up whenever ANY of these needs it:
+//   "sharing"  — the file-sharing master switch is on (peers browse us);
+//   "reach"    — at least one VM's reachability toggle is on (peers' guests
+//                may dial ours → we must be resolvable + serving);
+//   "connect"  — an outbound keyed-LAN connect / remote VM-name resolve was
+//                attempted this session (held for the rest of the session —
+//                releasing on idle would flap the roster under retries).
+// The Sharing switch keeps gating ONLY file access: host.ts refuses every
+// nfsReq with EOFFLINE while sharing is disabled, lobby up or not.
+const lobbyReasons = new Set<string>();
+
+function syncReason(reason: string, wanted: boolean) {
+  const had = lobbyReasons.has(reason);
+  if (wanted === had) return;
+  if (wanted) lobbyReasons.add(reason);
+  else lobbyReasons.delete(reason);
+  recomputeLobby();
+}
+
+function recomputeLobby() {
+  const shouldRun = lobbyReasons.size > 0 && getState() === "online";
+  if (shouldRun && !lobby.isStarted()) {
+    startLobby().catch((e) => console.warn("[net-fs] start lobby failed:", e));
+  } else if (!shouldRun && lobby.isStarted()) {
+    stopLobby();
+  }
+}
+
+/**
+ * Transport needed for cross-pc guest connectivity (called by the keyed-LAN
+ * divert / remote VM-name resolution). Latches the "connect" reason and (if
+ * online) brings the lobby up so a RETRY of the failed connect can succeed.
+ */
+export function ensureGuestConnectTransport() {
+  syncReason("connect", true);
+}
 
 // "Service active" = the user has the master switch on AND the network
 // is up so peers could actually reach us. The lobby's started/stopped
@@ -65,12 +106,14 @@ export async function start() {
   // (prev is undefined on the first fire).
   _unsubNetwork = networkState.on((next: string, prev: string) => {
     if (prev === undefined) return;
-    if (next === "online" && prev !== "online")
-      maybeStartLobby().catch((e) => {
-        console.warn("[net-fs] start lobby failed:", e);
-      });
-    if (prev === "online" && next !== "online") stopLobby();
+    if (next !== prev) recomputeLobby();
   });
+
+  // Any VM reachability toggle keeps the lobby up even with Sharing off
+  // (plan L7 lifecycle decoupling). Seed from the persisted policy now, and
+  // track changes.
+  syncReason("reach", hasAnyReachable());
+  _unsubReach = busOn(TOPIC_REACH_CHANGED, () => syncReason("reach", hasAnyReachable()));
 
   // React to the user enabling/disabling the service. When toggled on
   // while the network is up, bring the lobby back. When toggled off,
@@ -82,29 +125,22 @@ export async function start() {
   // the toggle (roster-changed alone won't fire for that).
   _unsubEnabled = sharingEnabledProp.on((enabled: boolean, prev: boolean | undefined) => {
     // property.on fires immediately with current value; skip the boot
-    // call so we don't tear/build the lobby before maybeStartLobby below.
+    // call so we don't tear/build the lobby before the seed below.
     if (prev === undefined) return;
     notifyServicesChanged();
     vfsInvalidate("/Network");
-    if (enabled && getState() === "online") {
-      maybeStartLobby().catch((e) => console.warn("[net-fs] start after enable failed:", e));
-    } else if (!enabled) {
-      stopLobby();
-    }
+    // The toggle only adds/removes the "sharing" REASON — the lobby stays up
+    // when another reason (reach/connect) still holds it; file access itself
+    // is refused by host.ts while sharing is off.
+    syncReason("sharing", enabled);
   });
 
-  if (getState() === "online") {
-    await maybeStartLobby();
-  } else {
+  syncReason("sharing", await getSharingEnabled());
+  if (getState() !== "online" || !lobby.isStarted()) {
     // Sharing may still be on while offline — show the self folder now
     // that identity is warm (opening it dials via ensureNetworkForBrowse).
     vfsInvalidate("/Network");
   }
-}
-
-async function maybeStartLobby() {
-  if (!(await getSharingEnabled())) return;
-  return startLobby();
 }
 
 async function startLobby() {
@@ -112,6 +148,7 @@ async function startLobby() {
     await lobby.start();
     host.start();
     client.start();
+    guestConnect.start();
     // Roster may already have entries (peers' hellos arrive between
     // joinRoom and our first listener firing) — kick a re-render.
     vfsInvalidate("/Network");
@@ -122,6 +159,9 @@ async function startLobby() {
 }
 
 function stopLobby() {
+  try {
+    guestConnect.stop();
+  } catch {}
   try {
     client.stop();
   } catch {}

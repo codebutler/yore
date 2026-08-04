@@ -50,7 +50,6 @@
     "js/apps/stickies/stickies-window.ts",
     "js/apps/text/text-window.ts",
     "js/apps/tic80/tic80-driver.ts",
-    "js/apps/viewer/render-engine.ts",
     "js/apps/wine/wine-worker-shell.ts",
     "js/apps/wine/rootless-host.ts",
     "js/apps/wine/engines/boxed/boxed-driver.ts",

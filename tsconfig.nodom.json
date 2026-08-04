@@ -263,6 +263,7 @@
     "js/apps/viewer/index.ts",
     "js/apps/viewer/view.ts",
     "js/apps/viewer/store.ts",
+    "js/apps/viewer/render-engine.ts",
     "js/apps/machines/index.ts",
     "js/apps/machines/view.ts",
     "js/apps/machines/gallery-view.ts",

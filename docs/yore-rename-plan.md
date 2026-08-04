@@ -35,7 +35,7 @@ Domain: **https://yore.computer/** (Porkbun) — canonical public URL.
 
 | Name | Role |
 | --- | --- |
-| **YoreNet** | The network fabric / “come online” layer |
+| **YoreNet** | The network fabric / “come online” layer — the user-facing name for every P2P surface: tray icon + status window (“YoreNet — online (2 peers)”), **Settings → YoreNet** (`js/apps/settings-yorenet/`, was `settings-p2p`), Internals’ YoreNet tab, and app copy that used to say “P2P” / “peer-to-peer” / “the network”. Terminal `ifconfig yore0` / `ping` say YoreNet too. |
 | **`yore://`** | How you browse YoreNet (peer websites) |
 | **Surf** | Browser app that opens `yore://` (app name unchanged) |
 | **Network** | UI for peer folders (`/Network`, Filer) — label unchanged |

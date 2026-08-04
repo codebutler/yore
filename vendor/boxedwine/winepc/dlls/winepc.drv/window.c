@@ -117,6 +117,7 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
     /* HWND_MESSAGE hierarchy — not a desktop product window. */
     if (!parent || parent == HWND_MESSAGE)
         return TRUE;
+
     if (parent == desktop)
         parent = 0;
     exstyle = NtUserGetWindowLongW(hwnd, GWL_EXSTYLE);
@@ -142,6 +143,10 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
     title = hwnd_title_utf8(hwnd);
     /* Report the real size, zero included — the host keeps unsized hwnds out of
      * the primary-window slot and picks up the geometry from WindowPosChanged. */
+    /* Ownership is NOT reported here: a dialog's parent is the desktop, and
+     * asking for the owner mid-creation is a query into a half-built window.
+     * WindowPosChanged hands us win32u's own owner_hint instead, always before
+     * the window can paint. */
     winepc_send_create(hwnd, parent, style, exstyle, rc.left, rc.top, w, h,
                        title ? title : "");
     free(title);
@@ -168,10 +173,16 @@ void WINEPC_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT
     const RECT *window_rect = &new_rects->window;
     INT w = window_rect->right - window_rect->left;
     INT h = window_rect->bottom - window_rect->top;
+    HWND owner = owner_hint;
     (void)insert_after;
-    (void)owner_hint;
     (void)surface;
-    winepc_send_pos(hwnd, window_rect->left, window_rect->top, w, h, (INT)swp_flags);
+    /* win32u computes owner_hint as GW_OWNER (falling back to the window under
+     * the top-left corner) — the same value winewayland uses to decide which
+     * toplevel a surface belongs to. pc's window manager keeps an owned window
+     * stacked above it, so a modal dialog can't hide behind what it disables. */
+    if (owner == hwnd)
+        owner = 0;
+    winepc_send_pos(hwnd, window_rect->left, window_rect->top, w, h, (INT)swp_flags, owner);
     if (swp_flags & WINE_SWP_FULLSCREEN)
         winepc_send_fullscreen(hwnd, TRUE);
 }

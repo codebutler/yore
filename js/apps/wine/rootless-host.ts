@@ -28,6 +28,7 @@ import {
   PCWM_FMT,
 } from "./winepc-abi.ts";
 import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
+import { setWindowOwner } from "../../window-manager/index.ts";
 
 export type WineRootlessMode = "native" | "managed";
 
@@ -79,7 +80,8 @@ const CURSOR_ALIASES: Record<string, string> = {
 
 interface HostView {
   hwnd: number;
-  parent: number;
+  /** Guest owner HWND (0 = none) — a dialog's owner, not its parent. */
+  owner: number;
   primary: boolean;
   canvas: HTMLCanvasElement | null;
   ctx: CanvasRenderingContext2D | null;
@@ -95,7 +97,7 @@ interface HostView {
   unwire: (() => void) | null;
   /** Secondary still mounting — drop on settle if destroyed meantime. */
   dead: boolean;
-  /** Owned popup / menu (non-zero parent hwnd). */
+  /** Owned popup / dialog / menu (the guest reported a live owner HWND). */
   owned: boolean;
   /** Transient popup (menu / tooltip): a window, but never a taskbar entry. */
   transient: boolean;
@@ -540,14 +542,13 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       const winEl = el as HTMLElement;
       view.winEl = winEl;
       if (chromeless) winEl.classList.add("wl-csd");
-      // Owned popups stack above their parent when we know it.
-      if (view.owned) {
-        const parent = views.get(view.parent);
-        if (parent?.winEl) {
-          const z = Number.parseInt(getComputedStyle(parent.winEl).zIndex || "0", 10);
-          if (Number.isFinite(z)) winEl.style.zIndex = String(z + 1);
-        }
-      }
+      // Guest ownership (dialogs, menus, popups) becomes a real WM relation:
+      // the owned window stacks above its owner and stays there through every
+      // later activation. A one-shot zIndex bump here was not enough — the WM
+      // hands out a fresh z on each raise, so clicking the owner buried its own
+      // modal dialog and the app went silent while the dialog was invisible.
+      const ownerWin = view.owner ? views.get(view.owner)?.winEl : null;
+      if (ownerWin) setWindowOwner(winEl, ownerWin);
       fitView(view);
       positionNative(view);
       showWindowGroup(el);
@@ -622,6 +623,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
     const w = msg.w > 0 ? msg.w : DEFAULT_W;
     const h = msg.h > 0 ? msg.h : DEFAULT_H;
+    // `msg.parent` carries the guest OWNER hwnd (GA_ROOTOWNER), not the
+    // window parent — an owned dialog's parent is the desktop, which is why
+    // this used to be 0 for every dialog Wine ever opened.
     const owned = msg.parent !== 0 && (views.has(msg.parent) || pending.has(msg.parent));
     // Don't adopt the boot panel for shell chrome (app bars, placeholders) —
     // wait for a real client window (SkiFree 800×800, PuTTY config, etc.).
@@ -631,7 +635,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     const canBePrimary = !primaryAssigned && !owned && msg.w >= 200 && msg.h >= 200;
     const view: HostView = {
       hwnd: msg.hwnd,
-      parent: msg.parent | 0,
+      owner: msg.parent | 0,
       primary: canBePrimary,
       canvas: null,
       ctx: null,
@@ -651,7 +655,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     };
     if (inputDebug()) {
       console.log(
-        `[wine-input] materialize hwnd=${msg.hwnd.toString(16)} parent=${view.parent.toString(16)} ` +
+        `[wine-input] materialize hwnd=${msg.hwnd.toString(16)} owner=${view.owner.toString(16)} ` +
           `${w}x${h} @${msg.x},${msg.y} primary=${view.primary ? 1 : 0} owned=${view.owned ? 1 : 0} ` +
           `style=${(msg.style >>> 0).toString(16)} ex=${(msg.exstyle >>> 0).toString(16)} ` +
           `"${view.title}"`,
@@ -718,10 +722,16 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         break;
       }
       case "POS": {
+        // POS carries win32u's `owner_hint`, and a window is always positioned
+        // before it can paint — so a still-pending CREATE has the ownership by
+        // the time the first SURFACE_FLUSH materializes it. Stash it on the
+        // pending frame's `parent` slot, which materialize() reads.
+        const owner = msg.owner ?? 0;
         const pend = pending.get(msg.hwnd);
         if (pend) {
           pending.set(msg.hwnd, {
             ...pend,
+            parent: owner || pend.parent,
             x: msg.x,
             y: msg.y,
             w: msg.w > 0 ? msg.w : pend.w,
@@ -731,6 +741,12 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         }
         const v = views.get(msg.hwnd);
         if (!v) break;
+        // Ownership can change over a window's life; keep the WM relation live.
+        if (owner && owner !== v.owner) {
+          v.owner = owner;
+          const ownerWin = views.get(owner)?.winEl;
+          if (ownerWin && v.winEl) setWindowOwner(v.winEl, ownerWin);
+        }
         v.lastX = msg.x;
         v.lastY = msg.y;
         if (msg.w > 0 && msg.h > 0) ensureBuffer(v, msg.w, msg.h);

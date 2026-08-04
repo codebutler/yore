@@ -17,7 +17,7 @@
 #include "winepc.h"
 #include "pcwm_codec.h"
 
-BOOL winepc_send_create(HWND hwnd, HWND parent, DWORD style, DWORD exstyle, INT x, INT y, INT w,
+BOOL winepc_send_create(HWND hwnd, HWND owner, DWORD style, DWORD exstyle, INT x, INT y, INT w,
                         INT h, const char *title_utf8)
 {
     UINT title_len = title_utf8 ? (UINT)strlen(title_utf8) : 0;
@@ -30,7 +30,7 @@ BOOL winepc_send_create(HWND hwnd, HWND parent, DWORD style, DWORD exstyle, INT 
     o = buf + PCWM_HDR;
     pcwm_put_i32(o, (INT)(UINT_PTR)hwnd);
     o += 4;
-    pcwm_put_i32(o, (INT)(UINT_PTR)parent);
+    pcwm_put_i32(o, (INT)(UINT_PTR)owner);
     o += 4;
     pcwm_put_i32(o, (INT)style);
     o += 4;
@@ -58,11 +58,11 @@ BOOL winepc_send_destroy(HWND hwnd)
     return winepc_pcwm_write(buf, sizeof(buf)) >= 0;
 }
 
-BOOL winepc_send_pos(HWND hwnd, INT x, INT y, INT w, INT h, INT flags)
+BOOL winepc_send_pos(HWND hwnd, INT x, INT y, INT w, INT h, INT flags, HWND owner)
 {
-    BYTE buf[PCWM_HDR + 24];
+    BYTE buf[PCWM_HDR + 28];
     BYTE *o = buf + PCWM_HDR;
-    pcwm_write_header(buf, PCWM_G2H_POS, 24);
+    pcwm_write_header(buf, PCWM_G2H_POS, 28);
     pcwm_put_i32(o, (INT)(UINT_PTR)hwnd);
     o += 4;
     pcwm_put_i32(o, x);
@@ -74,6 +74,10 @@ BOOL winepc_send_pos(HWND hwnd, INT x, INT y, INT w, INT h, INT flags)
     pcwm_put_i32(o, h);
     o += 4;
     pcwm_put_i32(o, flags);
+    o += 4;
+    /* Owner (0 = none) — appended after the original 6-field POS; the host
+     * decoder tolerates the shorter frame from an older guest. */
+    pcwm_put_i32(o, (INT)(UINT_PTR)owner);
     return winepc_pcwm_write(buf, sizeof(buf)) >= 0;
 }
 

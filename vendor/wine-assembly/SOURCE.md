@@ -92,6 +92,9 @@ still generic:
   a NULL state pointer and returned an object with no state; now they release
   the object and return 0 (the OOM contract every caller already handles), and
   Clone leaves the copy empty rather than `memcpy` through NULL.
+- `IStream::Clone` fails cleanly on mint OOM (fork commit `fe6608c`): nulls
+  `*ppstm` and returns `E_OUTOFMEMORY` instead of `S_OK` with an unset out
+  pointer, matching `CreateStream`.
 - Two flagged leaks (Release/DestroyElement not freeing per-object state) are
   **deliberately declined**: OLE objects ride `da_release`/`dx_free`, which the
   whole DX COM layer intentionally never truly reclaims (to stay safe against

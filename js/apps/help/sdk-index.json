@@ -536,6 +536,7 @@
             "escapeHtml",
             "mdToHtml",
             "MARKDOWN_CSS",
+            "ARTICLE_CSS",
             "wrapMarkdownHtml",
             "isHtmlPath",
             "wrapPageDoc"
@@ -2820,7 +2821,6 @@
             "BLOG_FEED_TITLE",
             "rfc822FromIso",
             "metaHeaderHtml",
-            "styleBodyHtml",
             "buildBlogFeedXml"
           ]
         },

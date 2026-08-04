@@ -63,6 +63,33 @@ describe("resolvePingTarget", () => {
   test("own hostname → loopback", () => {
     expect(resolvePingTarget("BASEMENT-PC", ctx)).toMatchObject({ kind: "p2p", loopback: true });
   });
+  test("collision-suffixed /Network name (NAME·abcd) → the suffixed peer", () => {
+    // Two peers share a hostname; /Network disambiguates the later one (in
+    // pubkey order) with a ·<short-pubkey> suffix — ping accepts that form.
+    const twinCtx = {
+      selfPubkey: SELF_KEY,
+      selfHostname: "BASEMENT-PC",
+      roster: [
+        { pubkey: PEER_KEY, hostname: "TWIN" },
+        { pubkey: OTHER_KEY, hostname: "TWIN" },
+      ],
+    };
+    const [first, second] = [PEER_KEY, OTHER_KEY].sort();
+    expect(resolvePingTarget("TWIN", twinCtx)).toMatchObject({ kind: "p2p", pubkey: first });
+    expect(resolvePingTarget(`TWIN·${second.slice(0, 4)}`, twinCtx)).toMatchObject({
+      kind: "p2p",
+      pubkey: second,
+    });
+  });
+  test("peer-not-found errors are marked retryable; structural ones are not", () => {
+    expect(resolvePingTarget(OTHER_KEY, ctx)).toMatchObject({ kind: "error", retryable: true });
+    const guest = resolvePingTarget(
+      toLanPrefix(IDENTITY_NET_FS, SELF_KEY).cidr.replace("::/64", "::2"),
+      ctx,
+    );
+    expect(guest).toMatchObject({ kind: "error" });
+    expect((guest as { retryable?: boolean }).retryable).toBeUndefined();
+  });
 
   test("yore6 sink address of a roster peer → p2p", () => {
     const addr = toIpv6(IDENTITY_NET_FS, PEER_KEY);

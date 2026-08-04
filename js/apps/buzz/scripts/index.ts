@@ -10,7 +10,12 @@
 // with starter scripts if empty; subsequent launches keep whatever
 // the user has put there. reload() disposes every VM and re-scans —
 // triggered by the menu in step 6 or programmatically.
+//
+// DOM-free: storage (localStorage-backed, disabled-script list) is injected
+// by the app at init time via the ScriptsStorage interface, decoupling
+// this module from localStorage so it can live in tsconfig.nodom.json.
 
+import type { ScriptsStorage } from "../../../buzz/scripts-storage.ts";
 import * as vfs from "../../../vfs/index.ts";
 import { loadScript } from "./runtime.ts";
 import {
@@ -26,7 +31,6 @@ import { parseAlias } from "./parse-alias.ts";
 export { showConsole };
 
 export const SCRIPTS_DIR = "/Home/Library/Buzz/Scripts";
-const DISABLED_KEY = "yore.buzz.disabledScripts";
 
 // vfs.list()'s entries, narrowed to the fields this module actually reads —
 // vfs/index.js is untyped JS, so this is a local, honest interface for that
@@ -37,20 +41,15 @@ interface WrenFileEntry {
   path: string;
 }
 
+// Injected at init time — allows this module to stay DOM-free.
+let storage: ScriptsStorage;
+
 function getDisabledSet() {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(DISABLED_KEY) || "[]"));
-  } catch {
-    return new Set();
-  }
+  return storage.getDisabled();
 }
 
 function saveDisabledSet(set: Set<unknown>) {
-  try {
-    localStorage.setItem(DISABLED_KEY, JSON.stringify([...set]));
-  } catch {
-    /* ignore — Safari private mode, quota, etc. */
-  }
+  storage.saveDisabled(set);
 }
 
 /** Lists every .wren file in the scripts dir with its loaded/enabled state. */
@@ -81,8 +80,9 @@ const scripts = new Map(); // filename -> ScriptInstance
 
 let initialized = false;
 
-export async function init() {
+export async function init(scriptStorage: ScriptsStorage) {
   if (initialized) return;
+  storage = scriptStorage;
   initialized = true;
   try {
     await ensureSeedScripts();

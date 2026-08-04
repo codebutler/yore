@@ -62,6 +62,7 @@ import { log, warn, dbg, shortPub } from "../../buzz/debug.ts";
 import { issueWarn, handleIncomingWarn } from "./warnings.ts";
 import { isInRoom } from "./rooms.ts";
 import * as buzzScripts from "./scripts/index.ts";
+import { createScriptsStorage } from "../../buzz/scripts-storage.ts";
 import { openScriptsMenu } from "./scripts/menu.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import { createBuzzStore } from "./store.ts";
@@ -970,7 +971,7 @@ export function create() {
 
   async function show(): Promise<void> {
     ensureTrayIcon();
-    void buzzScripts.init();
+    void buzzScripts.init(createScriptsStorage());
     await loadIdentity();
     if (signedOn) await showBuddyList();
     else await showSignon();

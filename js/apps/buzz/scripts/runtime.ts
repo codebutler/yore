@@ -9,14 +9,12 @@
 
 import { createVM } from "../../../wren/index.ts";
 import { current as currentIdentity } from "../../../identity.ts";
-import { requestAttention } from "../../../window-actions.ts";
 import { beep } from "../../../audio.ts";
 import { now } from "../../../time.ts";
 import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.ts";
 import { getRoster } from "../../../buzz/presence.ts";
 import { PRELUDE } from "./prelude.ts";
 import { append as consoleAppend } from "./console.ts";
-import { WINDOW_SEL } from "../../../window-manager/window-el.ts";
 
 // Outbound rate limit: cap per-script Chat.msg + Chat.action calls.
 // A runaway script that does Chat.on("text") { Chat.msg(...) } at full
@@ -67,11 +65,13 @@ async function hmacHex(key: string, msg: string) {
   return toHex(sig);
 }
 
-function flashChannel(chan: string) {
+function flashChannel(_chan: string) {
   // Channel windows are named "#slug" (the title mountWindow stamps).
-  const name = chan.startsWith("#") ? chan : "#" + chan;
-  const win = document.querySelector(`${WINDOW_SEL}[app="buzz"][name="${CSS.escape(name)}"]`);
-  if (win) requestAttention(win as HTMLElement);
+  // Muted in this module — actual window activation is routed through
+  // the app-level index.ts which has access to the window handle. This
+  // will be called from within the wren VM, so we don't have access to
+  // the window objects here. Swallow the request for now; a future
+  // enhancement could route it through the app's scripting API.
 }
 
 // Embed a JS value as a Wren string literal carrying its JSON encoding

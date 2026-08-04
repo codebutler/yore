@@ -267,7 +267,7 @@ async function ensureP2p(): Promise<void> {
   try {
     await net.ensureOnline();
   } catch {
-    throw new Error("network is down");
+    throw new Error("YoreNet is down");
   }
   const boot = await import("./net-fs/bootstrap.ts");
   boot.ensureGuestConnectTransport();

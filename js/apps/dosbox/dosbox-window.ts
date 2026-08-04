@@ -21,14 +21,13 @@
 
 import { readBlob } from "../../vfs/index.ts";
 import { WINDOW_SEL } from "../../window-manager/window-el.ts";
+import { wrapEl } from "../../../sdk/platform/dom.ts";
+import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
 
-// The classic template.html stage, verbatim (SDL/emscripten looks the canvas up
-// by id; keep it stable).
+// The stage container (canvas is created + attached by EngineHost).
 const STAGE_HTML = `
   <div class="dosbox-stage" data-state="idle">
-    <canvas class="dosbox-canvas" id="dosbox-canvas" width="640" height="400"
-            tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
     <div class="dosbox-overlay" data-when="idle">
       <span class="px-icon px-computer dosbox-bigicon"></span>
       <p class="dosbox-msg">Booting DOSBox…</p>
@@ -117,27 +116,39 @@ export function createDosboxDriver(
     label,
   }: { program?: BootProgram | null; label?: string } = {}): Promise<void> {
     const stage = host.querySelector<HTMLElement>(".dosbox-stage");
-    let canvas = host.querySelector<HTMLCanvasElement>(".dosbox-canvas");
-    if (!stage || !canvas) return;
+    if (!stage) return;
 
     const engine = await import("./engine.ts");
     if (engine.getInstance()) {
       engine.shutdownEngine();
-      const fresh = canvas.cloneNode(false) as HTMLCanvasElement;
-      canvas.replaceWith(fresh);
-      canvas = fresh;
+      // Clear the stage canvas for a fresh boot; EngineHost will create a new one
+      const oldCanvas = stage.querySelector("canvas");
+      oldCanvas?.remove();
     }
     stage.setAttribute("data-state", "idle");
 
     try {
+      // Create an El wrapper for the stage container
+      const stageEl = wrapEl(stage);
+
+      // Create the EngineHost, which will create and attach the canvas
+      const engineHost = createEngineHost({
+        canvasId: "dosbox-canvas",
+        sizing: "attr-driven",
+        attach: stageEl,
+        size: { width: 640, height: 400 },
+        tabIndex: -1,
+        contextMenu: "suppress",
+      });
+
       await engine.bootEngine({
-        canvas,
+        host: engineHost,
         program,
-        onTitle: (t) => chrome.setTitle("DOSBox — " + t),
+        onTitle: (t: string) => chrome.setTitle("DOSBox — " + t),
       });
       stage.setAttribute("data-state", "ready");
       chrome.setTitle(label ? "DOSBox — " + label : "DOSBox");
-      queueMicrotask(() => canvas.focus({ preventScroll: true }));
+      engineHost.focus();
     } catch (err) {
       console.warn("[dosbox] boot failed:", err);
       stage.setAttribute("data-state", "error");
@@ -155,7 +166,7 @@ export function createDosboxDriver(
     const { getInstance } = await import("./engine.ts");
     if (getInstance()) {
       // Already running — just focus the canvas (don't disturb the session).
-      const c = host.querySelector<HTMLCanvasElement>(".dosbox-canvas");
+      const c = host.querySelector<HTMLCanvasElement>("canvas");
       queueMicrotask(() => c?.focus({ preventScroll: true }));
       return;
     }

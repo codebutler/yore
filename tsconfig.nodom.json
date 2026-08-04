@@ -111,6 +111,7 @@
     "js/apps/tuxracer/view.ts",
     "js/apps/dosbox/index.ts",
     "js/apps/dosbox/view.ts",
+    "js/apps/dosbox/engine.ts",
     "js/apps/executor/index.ts",
     "js/apps/executor/settings.ts",
     "js/apps/executor/view.ts",

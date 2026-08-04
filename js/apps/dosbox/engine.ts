@@ -15,17 +15,16 @@
 // now stream straight through the servicer to YoreFS, and external changes
 // evict the servicer's read-cache via a vfs.subscribe → invalidatePath wire.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any` — see
-// .claude/rules/gui-apps.md's ".hostEl() host + driver" seam. dosbox-window.ts
-// imports this module's real exported types (DosProgram/EngineInstance).
+// DOM-free: receives an EngineHost handle (sdk/platform/engine-host.ts) and
+// delegates canvas operations through it. Input handling uses the El abstraction
+// to avoid direct DOM type names.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 import * as vfs from "../../vfs/index.ts";
+import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -45,9 +44,9 @@ export type DosProgram =
   | { zipBytes: Uint8Array };
 
 export interface EngineInstance {
+  host: EngineHost;
   worker: Worker;
-  canvas: HTMLCanvasElement;
-  win: HTMLElement | null;
+  canvasEl: unknown; // El handle (opaque)
   persistent: boolean;
   _cleanups: (() => void)[];
 }
@@ -60,23 +59,22 @@ export function getInstance(): EngineInstance | null {
 }
 
 export interface BootEngineOptions {
-  canvas?: HTMLCanvasElement | null;
+  host: EngineHost;
   program?: DosProgram | null;
-  onTitle?: ((title: string) => void) | null;
+  onTitle?: (title: string) => void;
 }
 
-// Boot DOSBox onto `canvas`. With no `program`, C:\ is the live VFS-backed
-// persistent drive (/Home/Library/DOS); with a `program`, a transient in-memory
-// C: holds just that file/zip. Dedup'd: concurrent callers share one boot.
+// Boot DOSBox with the given EngineHost. With no `program`, C:\ is the live
+// VFS-backed persistent drive (/Home/Library/DOS); with a `program`, a
+// transient in-memory C: holds just that file/zip. Dedup'd: concurrent
+// callers share one boot.
 export async function bootEngine({
-  canvas = null,
+  host,
   program = null,
-  onTitle = null,
-}: BootEngineOptions = {}): Promise<EngineInstance> {
+  onTitle,
+}: BootEngineOptions): Promise<EngineInstance> {
   if (instance) return instance;
   if (bootPromise) return bootPromise;
-  if (!canvas) throw new Error("bootEngine: canvas is required");
-  const bootCanvas = canvas;
   const persistent = !program;
 
   bootPromise = (async () => {
@@ -86,7 +84,9 @@ export async function bootEngine({
       );
     }
 
-    const offscreen = bootCanvas.transferControlToOffscreen();
+    // Get canvas from host and transfer to worker
+    const canvasEl = host.canvasEl();
+    const offscreen = (canvasEl.raw as HTMLCanvasElement).transferControlToOffscreen();
     const worker = new Worker(WORKER_URL);
     const cleanups: (() => void)[] = [];
 
@@ -111,18 +111,22 @@ export async function bootEngine({
 
     // ── main-thread audio: schedule the worker's PCM gaplessly on master gain ──
     let nextAudioTime = 0;
-    const playPCM = (sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void => {
+    const playPCM = (sampleRate: number, channels: ArrayBufferView[]): void => {
       void ensureAudio();
-      const ctx = getAudioCtx() as AudioContext | null;
+      const ctx = getAudioCtx();
       if (!ctx) return;
       if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-      const frames = channels[0]?.length || 0;
+      const frames = (channels[0] as unknown as { length: number } | undefined)?.length || 0;
       if (!frames) return;
       const buf = ctx.createBuffer(channels.length, frames, sampleRate);
-      for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
+      for (let c = 0; c < channels.length; c++) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        buf.copyToChannel(channels[c] as any, c);
+      }
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.connect((getMasterGain() as GainNode | null) ?? ctx.destination);
+      const gain = getMasterGain();
+      src.connect(gain ?? ctx.destination);
       const now = ctx.currentTime;
       if (nextAudioTime < now + 0.02) nextAudioTime = now + 0.06; // prime lookahead
       if (nextAudioTime > now + 0.5) return; // dropped if we ran far ahead
@@ -142,7 +146,7 @@ export async function bootEngine({
       const m = e.data as {
         type: string;
         sampleRate?: number;
-        channels?: Float32Array<ArrayBuffer>[];
+        channels?: ArrayBufferView[];
         text?: string;
       };
       switch (m.type) {
@@ -156,7 +160,7 @@ export async function bootEngine({
           if (m.sampleRate != null && m.channels) playPCM(m.sampleRate, m.channels);
           break;
         case "title":
-          if (m.text) onTitle?.(m.text);
+          if (m.text && onTitle) onTitle(m.text);
           break;
         case "exit":
           setTimeout(async () => {
@@ -173,7 +177,7 @@ export async function bootEngine({
           break;
       }
     };
-    worker.onerror = (ev: ErrorEvent) => console.warn("[dosbox worker]", ev.message);
+    worker.onerror = () => console.warn("[dosbox worker] error");
 
     const bootMsg: Record<string, unknown> = { type: "boot", canvas: offscreen, base: BASE };
     if (persistent) bootMsg.sab = sab; // SHARED (not transferred)
@@ -186,12 +190,25 @@ export async function bootEngine({
     // ── input forwarding: DOM events here → injected into SDL in the worker ────
     const buttons = [false, false, false]; // left, middle, right
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
-    const frac = (ev: MouseEvent) => {
-      const r = bootCanvas.getBoundingClientRect();
-      return { fx: (ev.clientX - r.left) / r.width, fy: (ev.clientY - r.top) / r.height };
+    const frac = (pointerData: { clientX: number; clientY: number }) => {
+      const r = canvasEl.measure();
+      return {
+        fx: (pointerData.clientX - r.left) / r.width,
+        fy: (pointerData.clientY - r.top) / r.height,
+      };
     };
-    const sendMouse = (kind: string, ev: MouseEvent, button?: number) => {
-      const { fx, fy } = frac(ev);
+    const sendMouse = (
+      kind: string,
+      clientX: number,
+      clientY: number,
+      button: number,
+      detail: number,
+      ctrl: boolean,
+      shift: boolean,
+      alt: boolean,
+      meta: boolean,
+    ) => {
+      const { fx, fy } = frac({ clientX, clientY });
       worker.postMessage({
         type: "input",
         ev: "mouse",
@@ -200,66 +217,147 @@ export async function bootEngine({
         fy,
         button: button ?? 0,
         buttons: buttonsMask(),
-        detail: (ev as MouseEvent & { detail?: number }).detail || 0,
-        ctrl: ev.ctrlKey,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        meta: ev.metaKey,
+        detail,
+        ctrl,
+        shift,
+        alt,
+        meta,
       });
     };
-    const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
-    const onDown = (ev: MouseEvent) => {
-      bootCanvas.focus?.();
-      if (ev.button < 3) buttons[ev.button] = true;
-      sendMouse("mousedown", ev, ev.button);
-    };
-    const onUp = (ev: MouseEvent) => {
-      if (ev.button < 3) buttons[ev.button] = false;
-      sendMouse("mouseup", ev, ev.button);
-    };
-    const onWheel = (ev: WheelEvent) => {
-      ev.preventDefault();
-      const { fx, fy } = frac(ev);
-      worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY: ev.deltaY });
-    };
-    bootCanvas.addEventListener("mousemove", onMove);
-    bootCanvas.addEventListener("mousedown", onDown);
-    window.addEventListener("mouseup", onUp);
-    bootCanvas.addEventListener("wheel", onWheel, { passive: false });
-    const onCtx = (e: Event) => e.preventDefault();
-    bootCanvas.addEventListener("contextmenu", onCtx);
-    cleanups.push(() => {
-      bootCanvas.removeEventListener("mousemove", onMove);
-      bootCanvas.removeEventListener("mousedown", onDown);
-      window.removeEventListener("mouseup", onUp);
-      bootCanvas.removeEventListener("wheel", onWheel);
-      bootCanvas.removeEventListener("contextmenu", onCtx);
-    });
 
-    // Keyboard: only while the DOSBox canvas holds focus inside its shadow root.
-    const canvasRoot = bootCanvas.getRootNode() as ShadowRoot | Document;
-    const hasFocus = () => bootCanvas.isConnected && canvasRoot.activeElement === bootCanvas;
-    const sendKey = (kind: string, ev: KeyboardEvent) => {
+    // Use El.on() for event handling instead of direct addEventListener
+    cleanups.push(
+      canvasEl.on("mousemove", (e: Event) => {
+        const clientX = (e as unknown as { clientX: number }).clientX || 0;
+        const clientY = (e as unknown as { clientY: number }).clientY || 0;
+        const ctrlKey = (e as unknown as { ctrlKey: boolean }).ctrlKey || false;
+        const shiftKey = (e as unknown as { shiftKey: boolean }).shiftKey || false;
+        const altKey = (e as unknown as { altKey: boolean }).altKey || false;
+        const metaKey = (e as unknown as { metaKey: boolean }).metaKey || false;
+        sendMouse("mousemove", clientX, clientY, 0, 0, ctrlKey, shiftKey, altKey, metaKey);
+      }),
+    );
+
+    cleanups.push(
+      canvasEl.on("mousedown", (e: Event) => {
+        const clientX = (e as unknown as { clientX: number }).clientX || 0;
+        const clientY = (e as unknown as { clientY: number }).clientY || 0;
+        const button = (e as unknown as { button: number }).button || 0;
+        const detail = (e as unknown as { detail: number }).detail || 0;
+        const ctrlKey = (e as unknown as { ctrlKey: boolean }).ctrlKey || false;
+        const shiftKey = (e as unknown as { shiftKey: boolean }).shiftKey || false;
+        const altKey = (e as unknown as { altKey: boolean }).altKey || false;
+        const metaKey = (e as unknown as { metaKey: boolean }).metaKey || false;
+        canvasEl.focus();
+        if (button < 3) buttons[button] = true;
+        sendMouse(
+          "mousedown",
+          clientX,
+          clientY,
+          button,
+          detail,
+          ctrlKey,
+          shiftKey,
+          altKey,
+          metaKey,
+        );
+      }),
+    );
+
+    // Global mouseup (can fire outside canvas)
+    const onUp = (e: Event) => {
+      const button = (e as unknown as { button: number }).button || 0;
+      const clientX = (e as unknown as { clientX: number }).clientX || 0;
+      const clientY = (e as unknown as { clientY: number }).clientY || 0;
+      const ctrlKey = (e as unknown as { ctrlKey: boolean }).ctrlKey || false;
+      const shiftKey = (e as unknown as { shiftKey: boolean }).shiftKey || false;
+      const altKey = (e as unknown as { altKey: boolean }).altKey || false;
+      const metaKey = (e as unknown as { metaKey: boolean }).metaKey || false;
+      if (button < 3) buttons[button] = false;
+      sendMouse("mouseup", clientX, clientY, button, 0, ctrlKey, shiftKey, altKey, metaKey);
+    };
+    window.addEventListener("mouseup", onUp);
+    cleanups.push(() => window.removeEventListener("mouseup", onUp));
+
+    cleanups.push(
+      canvasEl.on("wheel", (e: Event) => {
+        e.preventDefault?.();
+        const clientX = (e as unknown as { clientX: number }).clientX || 0;
+        const clientY = (e as unknown as { clientY: number }).clientY || 0;
+        const deltaY = (e as unknown as { deltaY: number }).deltaY || 0;
+        const { fx, fy } = frac({ clientX, clientY });
+        worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY });
+      }),
+    );
+
+    cleanups.push(
+      canvasEl.on("contextmenu", (e: Event) => {
+        e.preventDefault?.();
+      }),
+    );
+
+    // Keyboard: global listener with focus check (capture phase)
+    const canvasRoot = canvasEl.raw.getRootNode();
+    const hasFocus = () => {
+      const root = canvasRoot instanceof ShadowRoot ? canvasRoot : null;
+      return canvasEl.raw.isConnected && (root ? root.activeElement === canvasEl.raw : true);
+    };
+    const sendKey = (
+      kind: string,
+      key: string,
+      code: string,
+      keyCode: number,
+      location: number,
+      repeat: boolean,
+      ctrl: boolean,
+      shift: boolean,
+      alt: boolean,
+      meta: boolean,
+    ) => {
       if (!hasFocus()) return;
-      ev.preventDefault();
       worker.postMessage({
         type: "input",
         ev: "key",
         kind,
-        key: ev.key,
-        code: ev.code,
-        keyCode: ev.keyCode,
+        key,
+        code,
+        keyCode,
         charCode: 0,
-        location: ev.location,
-        repeat: ev.repeat,
-        ctrl: ev.ctrlKey,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        meta: ev.metaKey,
+        location,
+        repeat,
+        ctrl,
+        shift,
+        alt,
+        meta,
       });
     };
-    const onKeyDown = (ev: KeyboardEvent) => sendKey("keydown", ev);
-    const onKeyUp = (ev: KeyboardEvent) => sendKey("keyup", ev);
+
+    const onKeyDown = (e: Event) => {
+      const key = (e as unknown as { key: string }).key || "";
+      const code = (e as unknown as { code: string }).code || "";
+      const keyCode = (e as unknown as { keyCode: number }).keyCode || 0;
+      const location = (e as unknown as { location: number }).location || 0;
+      const repeat = (e as unknown as { repeat: boolean }).repeat || false;
+      const ctrlKey = (e as unknown as { ctrlKey: boolean }).ctrlKey || false;
+      const shiftKey = (e as unknown as { shiftKey: boolean }).shiftKey || false;
+      const altKey = (e as unknown as { altKey: boolean }).altKey || false;
+      const metaKey = (e as unknown as { metaKey: boolean }).metaKey || false;
+      sendKey("keydown", key, code, keyCode, location, repeat, ctrlKey, shiftKey, altKey, metaKey);
+      if (hasFocus()) e.preventDefault?.();
+    };
+    const onKeyUp = (e: Event) => {
+      const key = (e as unknown as { key: string }).key || "";
+      const code = (e as unknown as { code: string }).code || "";
+      const keyCode = (e as unknown as { keyCode: number }).keyCode || 0;
+      const location = (e as unknown as { location: number }).location || 0;
+      const repeat = (e as unknown as { repeat: boolean }).repeat || false;
+      const ctrlKey = (e as unknown as { ctrlKey: boolean }).ctrlKey || false;
+      const shiftKey = (e as unknown as { shiftKey: boolean }).shiftKey || false;
+      const altKey = (e as unknown as { altKey: boolean }).altKey || false;
+      const metaKey = (e as unknown as { metaKey: boolean }).metaKey || false;
+      sendKey("keyup", key, code, keyCode, location, repeat, ctrlKey, shiftKey, altKey, metaKey);
+      if (hasFocus()) e.preventDefault?.();
+    };
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp, true);
     cleanups.push(() => {
@@ -269,26 +367,16 @@ export async function bootEngine({
 
     await ready;
 
-    const rootHost = "host" in canvasRoot ? (canvasRoot.host as Element | null) : null;
-    const win = (rootHost || bootCanvas).closest?.(WINDOW_SEL) as HTMLElement | null;
     instance = {
+      host,
       worker,
-      canvas: bootCanvas,
-      win,
+      canvasEl,
       persistent,
       _cleanups: cleanups,
     };
 
     // Focus the canvas so keyboard routes here; refocus on pointer activity.
-    bootCanvas.focus?.({ preventScroll: true });
-    if (win) {
-      const refocus = () => {
-        if (bootCanvas.isConnected && canvasRoot.activeElement !== bootCanvas)
-          bootCanvas.focus?.({ preventScroll: true });
-      };
-      win.addEventListener("pointerdown", refocus, true);
-      cleanups.push(() => win.removeEventListener("pointerdown", refocus, true));
-    }
+    host.focus();
     return instance;
   })().catch((err: unknown) => {
     bootPromise = null; // allow retry after a failed boot

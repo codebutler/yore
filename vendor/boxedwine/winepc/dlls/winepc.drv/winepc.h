@@ -28,14 +28,17 @@ int winepc_pcwm_fd(void);
 
 /* input.c */
 BOOL WINEPC_ProcessEvents(DWORD mask);
-/** Nonblocking drain of host→guest PCWM (safe to call from flush / paint). */
-void winepc_drain_host_events(void);
+/** Nonblocking drain of host→guest PCWM (safe to call from flush / paint).
+ *  Returns TRUE when at least one frame was read. */
+BOOL winepc_drain_host_events(void);
+/** Dedicated drain thread body (unix_read_events); never returns. */
+NTSTATUS winepc_read_events(void *arg);
 
 /* pcwm_io.c */
-BOOL winepc_send_create(HWND hwnd, HWND parent, DWORD style, DWORD exstyle, INT x, INT y, INT w,
+BOOL winepc_send_create(HWND hwnd, HWND owner, DWORD style, DWORD exstyle, INT x, INT y, INT w,
                         INT h, const char *title_utf8);
 BOOL winepc_send_destroy(HWND hwnd);
-BOOL winepc_send_pos(HWND hwnd, INT x, INT y, INT w, INT h, INT flags);
+BOOL winepc_send_pos(HWND hwnd, INT x, INT y, INT w, INT h, INT flags, HWND owner);
 BOOL winepc_send_title(HWND hwnd, const char *title_utf8);
 BOOL winepc_send_cursor(const char *name_utf8);
 BOOL winepc_send_fullscreen(HWND hwnd, BOOL enter);

@@ -27,9 +27,31 @@ export function createWmSab(dataBytes = DEFAULT_DATA_BYTES): SharedArrayBuffer {
   return new SharedArrayBuffer(DATA_OFFSET + dataBytes);
 }
 
+export interface WmStats {
+  /** Guest→host frames decoded (CREATE / FLUSH / …). */
+  writes: number;
+  /** READ rounds the guest ran. */
+  reads: number;
+  /** READ rounds that had nothing queued. */
+  readsEmpty: number;
+  /** POLL rounds the guest ran. */
+  polls: number;
+  /** Host→guest frames actually handed to the guest. */
+  delivered: number;
+  /** Host→guest frames still waiting for a guest READ. */
+  queued: number;
+}
+
 export interface WmServicer {
   service(): void;
   pushHostToGuest(bytes: Uint8Array): void;
+  /**
+   * Live SAB round counters. `reads`/`polls` staying flat while `queued` grows
+   * is the signature of a guest that never drains host→guest input — the one
+   * measurement that separates "host isn't sending" from "guest isn't reading"
+   * (see .claude/rules/wine.md; yore.wine.bwInputDebug prints it every 2s).
+   */
+  stats(): WmStats;
   close(): void;
 }
 
@@ -41,6 +63,7 @@ export function createWmServicer(
   const data = new Uint8Array(sab, DATA_OFFSET);
   const capacity = sab.byteLength - DATA_OFFSET;
   const outQ: Uint8Array[] = [];
+  const counters = { writes: 0, reads: 0, readsEmpty: 0, polls: 0, delivered: 0 };
   let closed = false;
 
   function reply(status: number, payload?: Uint8Array): void {
@@ -66,20 +89,25 @@ export function createWmServicer(
           const len = Math.max(0, Math.min(ctrl[I_LEN] | 0, capacity));
           const frame = data.slice(0, len);
           const msg = decodePcwmMessage(frame);
+          counters.writes++;
           if (msg) onGuestMessage(msg);
           reply(len);
         } else if (op === WM_OP.READ) {
           const maxlen = Math.max(0, Math.min(ctrl[I_A] | 0, capacity));
           const nonblock = (ctrl[I_B] | 0) !== 0;
+          counters.reads++;
           if (!outQ.length) {
+            counters.readsEmpty++;
             // Always complete the round — never hold TURN_SERVICER or FLUSH stalls.
             reply(nonblock ? -EAGAIN : 0);
             return;
           }
           const next = outQ.shift()!;
           const n = Math.min(next.length, maxlen || capacity);
+          counters.delivered++;
           reply(n, next.subarray(0, n));
         } else if (op === WM_OP.POLL) {
+          counters.polls++;
           const readable = outQ.length ? 1 : 0;
           reply(readable | 2); // bit0 readable, bit1 writable
         } else {
@@ -93,6 +121,9 @@ export function createWmServicer(
     pushHostToGuest(bytes) {
       if (closed || !bytes.length) return;
       outQ.push(bytes.slice());
+    },
+    stats() {
+      return { ...counters, queued: outQ.length };
     },
     close() {
       closed = true;

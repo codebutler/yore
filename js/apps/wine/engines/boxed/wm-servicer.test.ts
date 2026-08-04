@@ -49,6 +49,33 @@ describe("createWmServicer", () => {
     svc.close();
   });
 
+  test("stats() counts rounds so a guest that never drains is visible", () => {
+    const sab = createWmSab(64 * 1024);
+    const ctrl = new Int32Array(sab, 0, 8);
+    const svc = createWmServicer(sab, () => {});
+
+    svc.pushHostToGuest(new Uint8Array([9, 9]));
+    expect(svc.stats()).toMatchObject({ reads: 0, delivered: 0, queued: 1 });
+
+    // An empty round (nothing queued for the guest yet is the common case).
+    ctrl[I_OP] = 2; // READ
+    ctrl[3] = 16;
+    ctrl[4] = 1;
+    Atomics.store(ctrl, I_TURN, TURN_SERVICER);
+    svc.service();
+    expect(svc.stats()).toMatchObject({ reads: 1, delivered: 1, queued: 0 });
+
+    Atomics.store(ctrl, I_TURN, TURN_SERVICER);
+    svc.service();
+    expect(svc.stats()).toMatchObject({ reads: 2, readsEmpty: 1, delivered: 1, queued: 0 });
+
+    ctrl[I_OP] = 3; // POLL
+    Atomics.store(ctrl, I_TURN, TURN_SERVICER);
+    svc.service();
+    expect(svc.stats().polls).toBe(1);
+    svc.close();
+  });
+
   test("empty blocking READ completes immediately (must not hold SAB turn)", () => {
     const sab = createWmSab(64 * 1024);
     const ctrl = new Int32Array(sab, 0, 8);

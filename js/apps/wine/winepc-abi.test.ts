@@ -47,9 +47,9 @@ describe("winepc-abi", () => {
 
     expect(
       decodePcwmMessage(
-        encodeGuestMessage({ type: "POS", hwnd: 1, x: 2, y: 3, w: 4, h: 5, flags: 6 }),
+        encodeGuestMessage({ type: "POS", hwnd: 1, x: 2, y: 3, w: 4, h: 5, flags: 6, owner: 7 }),
       ),
-    ).toEqual({ type: "POS", hwnd: 1, x: 2, y: 3, w: 4, h: 5, flags: 6 });
+    ).toEqual({ type: "POS", hwnd: 1, x: 2, y: 3, w: 4, h: 5, flags: 6, owner: 7 });
 
     expect(
       decodePcwmMessage(encodeGuestMessage({ type: "TITLE", hwnd: 9, title: "Calc" })),
@@ -126,5 +126,36 @@ describe("winepc-abi", () => {
     ).toEqual({ type: "FULLSCREEN", hwnd: 9, enter: true });
 
     expect(decodeClipboard(encodeClipboard("paste me"))).toBe("paste me");
+  });
+});
+
+describe("winepc-abi POS owner", () => {
+  test("a pre-owner (6-field) POS frame still decodes", () => {
+    // The guest FS ships on the disc channel, the host on gh-pages — a host
+    // update can land before a client's channel catches up, so the shorter
+    // frame an older winepc.drv writes must not fail to decode.
+    const full = encodeGuestMessage({
+      type: "POS",
+      hwnd: 1,
+      x: 2,
+      y: 3,
+      w: 4,
+      h: 5,
+      flags: 6,
+      owner: 7,
+    });
+    const legacy = new Uint8Array(full.length - 4);
+    legacy.set(full.subarray(0, full.length - 4));
+    new DataView(legacy.buffer).setUint32(8, 6 * 4, true); // payload = 6 fields
+    expect(decodePcwmMessage(legacy)).toEqual({
+      type: "POS",
+      hwnd: 1,
+      x: 2,
+      y: 3,
+      w: 4,
+      h: 5,
+      flags: 6,
+      owner: 0,
+    });
   });
 });

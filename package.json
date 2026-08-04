@@ -11,6 +11,7 @@
     "check:help-index": "node scripts/build-help-index.mjs && git diff --exit-code js/apps/help/sdk-index.json",
     "build:blog-feed": "bun scripts/build-blog-feed.mjs",
     "check:blog-feed": "bun run build:blog-feed && git diff --exit-code blog/feed.xml",
+    "check:blog-index": "bun run check:blog-feed",
     "test": "bun test js/ sdk/"
   },
   "devDependencies": {

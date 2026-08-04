@@ -13,6 +13,7 @@
 // alerts + tray services; this driver only owns the device DOM + render loop.
 
 import { createEl, wrapEl, type El } from "../../../sdk/platform/dom.ts";
+import { asCanvas } from "../../../sdk/platform/canvas.ts";
 import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.ts";
 import { handleButton } from "./menu.ts";
 import { getState } from "./state.ts";
@@ -171,9 +172,12 @@ export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
   canvas.addClass("tama-lcd");
   canvas.attr("id", "tama-lcd");
 
-  // Set canvas dimensions as attributes
+  // Set canvas dimensions as attributes (before wrapping as CanvasEl)
   (canvas.raw as HTMLCanvasElement).width = 48;
   (canvas.raw as HTMLCanvasElement).height = 32;
+
+  // Wrap the canvas El as a CanvasSurface for DOM-free rendering
+  const canvasSurface = asCanvas(canvas);
 
   bezel.append(glow);
   bezel.append(canvas);
@@ -204,7 +208,7 @@ export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
   function onButton(label: string): void {
     sink.activate();
     handleButton(label);
-    drawLCD(canvas.raw as HTMLCanvasElement, getState());
+    drawLCD(canvasSurface, getState());
   }
 
   function onKey(e: EggKey): boolean {
@@ -229,13 +233,13 @@ export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
   return {
     onKey,
     startRender(): void {
-      startRenderLoop(canvas.raw as HTMLCanvasElement);
+      startRenderLoop(canvasSurface);
     },
     stopRender(): void {
       stopRenderLoop();
     },
     paint(): void {
-      drawLCD(canvas.raw as HTMLCanvasElement, getState());
+      drawLCD(canvasSurface, getState());
     },
   };
 }

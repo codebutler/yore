@@ -78,3 +78,11 @@ export function isWindowMinimized(el: unknown): boolean {
   const win = isWindowEl(el) ? el : closestWindow(el);
   return !!win && win.classList.contains("minimized");
 }
+
+/** True when a named window is currently visible (exists, not minimized, not
+ *  closed) — the DOM-free replacement for document.querySelector() queries
+ *  that app code uses to check window visibility. */
+export function isNamedWindowVisible(name: string): boolean {
+  const win = document.querySelector(`${WINDOW_SEL}[name="${name}"]`) as WindowEl | null;
+  return !!win && !win.classList.contains("minimized") && !win.dataset.closed;
+}

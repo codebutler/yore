@@ -53,6 +53,11 @@ async function pickRemotePeer(): Promise<string | null> {
   return entered ? entered.trim().toLowerCase() : null;
 }
 
+// Window handle type with properties this file accesses
+interface TerminalWindow {
+  _closePrompt?: () => Promise<boolean>;
+}
+
 export function create() {
   // Live drivers, for the force-quit teardown path (normal closes tear down via
   // onWindowClose below). Not keyed by DOM — this file can't hold DOM handles.
@@ -143,7 +148,7 @@ export function create() {
     drivers.add(inst.driver);
 
     // Close kills the shells; warn first if more than one is running.
-    (win as HTMLElement)._closePrompt = async () => {
+    (win as unknown as TerminalWindow)._closePrompt = async () => {
       const n = inst.store.count();
       if (n <= 1) return true;
       return Boolean(
@@ -178,12 +183,12 @@ export function create() {
 
   function hide(): void {
     for (const w of appWindows("terminal")) {
-      if (!w.classList.contains("minimized")) hideWindowGroup(w);
+      if (!(w as HTMLElement).classList.contains("minimized")) hideWindowGroup(w);
     }
   }
 
   function isVisible(): boolean {
-    return appWindows("terminal").some((w) => !w.classList.contains("minimized"));
+    return appWindows("terminal").some((w) => !(w as HTMLElement).classList.contains("minimized"));
   }
 
   function onQuit(): void {

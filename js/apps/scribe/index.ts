@@ -45,9 +45,8 @@ const SAVE_DEBOUNCE_MS = 400;
 type WrenVM = Awaited<ReturnType<typeof createVM>>;
 type History = ReturnType<typeof createHistory>;
 
-// The yore-window handle as Scribe uses it — same posture as
-// paint-window.ts's PaintWin: declared explicitly (not just inherited)
-// so this DOM-free file sees `_instance`/`setTitle` on the opaque handle.
+// The window handle as Scribe uses it — a driver-only interface that
+// extends HTMLElement with the app-specific properties this file manages.
 interface ScribeWin extends HTMLElement {
   setTitle(label: string): void;
   _instance?: ScribeEntry;
@@ -69,11 +68,9 @@ interface ScribeEntry {
   ready: Promise<void> | null;
 }
 
-function isWinVisible(win: {
-  classList: { contains(c: string): boolean };
-  dataset: { closed?: string };
-}): boolean {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
+function isWinVisible(win: unknown): boolean {
+  const el = win as HTMLElement;
+  return !el.classList.contains("minimized") && !el.dataset.closed;
 }
 
 async function ensureParentFolders(path: string): Promise<void> {

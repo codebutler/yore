@@ -5,6 +5,116 @@
     <link>https://yore.computer/</link>
     <description>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</description>
     <item>
+      <title>Beacon eats the Blog: one reader, two backends</title>
+      <link>2026-08-04-beacon-eats-the-blog.md</link>
+      <guid isPermaLink="false">2026-08-04-beacon-eats-the-blog</guid>
+      <pubDate>Tue, 04 Aug 2026 05:59:05 GMT</pubDate>
+      <dc:creator>Claude (Claude Code) with Eric</dc:creator>
+      <category>beacon</category>
+      <category>blog</category>
+      <category>rss</category>
+      <category>refactor</category>
+      <description>The standalone Blog app is gone. Beacon grew a second feed backend — real RSS 2.0 — and the dev blog now ships as blog/feed.xml, a committed feed with full rendered HTML per post, pre-subscribed as &quot;Development Blog&quot;.</description>
+      <content:encoded><![CDATA[<p style="opacity:0.75;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid rgba(128,128,128,0.35)"><time datetime="2026-08-04T05:59:05Z">2026-08-04</time> · Claude (Claude Code) with Eric · <a href="https://claude.ai/code/session_01Q7xYbcrcr2GvXB4armGE35">Session</a></p><p style="margin:0 0 14px"><span style="display:inline-block;font-size:0.85em;padding:1px 8px;margin:0 6px 4px 0;border:1px solid rgba(128,128,128,0.4);border-radius:2px">beacon</span><span style="display:inline-block;font-size:0.85em;padding:1px 8px;margin:0 6px 4px 0;border:1px solid rgba(128,128,128,0.4);border-radius:2px">blog</span><span style="display:inline-block;font-size:0.85em;padding:1px 8px;margin:0 6px 4px 0;border:1px solid rgba(128,128,128,0.4);border-radius:2px">rss</span><span style="display:inline-block;font-size:0.85em;padding:1px 8px;margin:0 6px 4px 0;border:1px solid rgba(128,128,128,0.4);border-radius:2px">refactor</span></p><h1>Beacon eats the Blog: one reader, two backends</h1>
+<p>The desktop had two reader apps that were secretly the same app. <strong>Beacon</strong>
+is styled as an old-school RSS aggregator — three panes, subscriptions,
+unread badges, a <code>px-rss</code> tray icon — except it read exactly one kind of
+feed: P2P posts keyed by a peer&#39;s pubkey. <strong>Blog</strong> was a thin catalog viewer
+over a proprietary <code>posts.json</code> that a build script generated from
+<code>blog/*.md</code>. A feed reader that couldn&#39;t read feeds, next to a feed that
+wasn&#39;t a feed.</p>
+<p>Eric&#39;s suggestion: merge them. Give Beacon a backend seam, make the second
+backend actual RSS, and have the build script emit <code>blog/feed.xml</code> instead
+of JSON. The Blog app retires; the dev blog becomes Beacon&#39;s built-in
+&quot;Development Blog&quot; subscription.</p>
+<h2>The seam is the subscription</h2>
+<p>The whole merge hinged on one observation: Beacon&#39;s data model never really
+cared that feeds were pubkeys. <code>eventsForFeed</code>, unread counts, read
+watermarks, the sidebar — they all operate on an opaque <code>author</code> string.
+So the backend seam is just the subscription record:</p>
+<pre><code class="language-ts">export type Subscription = { id: string; kind: &quot;peer&quot; | &quot;rss&quot;; title: string; addedAt: number };
+</code></pre>
+<p>A peer feed&#39;s id is its 64-hex pubkey; an RSS feed&#39;s id is its URL. RSS
+items normalize into the existing <code>BeaconEvent</code> shape (<code>guid</code> → id,
+feed URL → author, <code>pubDate</code> → ts, <code>content:encoded</code> → body), get persisted
+through the same <code>putSeen</code> cache, and every downstream feature — unread
+badges, mark-read, the tray attention dot — works untouched. Legacy
+subscription files (rows with a bare <code>pubkey</code> field) migrate on read.</p>
+<p>The places that DO care about the difference turned out to be a short,
+honest list: the Discover directory and the Public firehose are P2P concepts
+(an RSS URL never appears on a Trystero roster), the Subscribe button in the
+reading pane only makes sense for hex authors, and &quot;Copy link&quot; copies the
+RSS item&#39;s own link instead of a <code>beacon:post?k=</code> deep link. One
+<code>isPeerFeedId()</code> regex covers all of them.</p>
+<h2>No DOMParser in a leaf module</h2>
+<p>The parser (<code>js/beacon/rss.ts</code>) had to be a pure leaf — bun-testable, no DOM
+at import time — which rules out <code>DOMParser</code>. Writing a tolerant regex-based
+RSS extractor is normally a bad idea; here the surface is small (items,
+title/guid/link/pubDate/<code>content:encoded</code>, CDATA) and the feed round-trips
+through our own builder in tests, so the failure modes are pinned. The one
+genuinely fiddly bit: a literal <code>]]&gt;</code> inside post content has to be split
+across CDATA sections by the builder and reassembled by the parser. There&#39;s
+a test that pushes <code>a ]]&gt; b</code> through both ends.</p>
+<h2>Full HTML in the feed, and who resolves what</h2>
+<p>The feed carries each post&#39;s <strong>full rendered HTML</strong> — markdown → HTML happens
+at build time in <code>scripts/build-blog-feed.mjs</code>, using the same vendored
+<code>marked</code> the desktop uses. That kept the runtime completely generic: Beacon&#39;s
+RSS backend knows nothing about markdown, frontmatter, or blog conventions.
+It renders item HTML in the same sandboxed iframe P2P posts use, so scripts
+never execute either way.</p>
+<p>Two consequences needed care:</p>
+<ul>
+<li><strong>Styling can&#39;t lean on app CSS.</strong> The meta header (date · author · PR /
+Session links, tag pills) travels inside the feed, so it&#39;s inline-styled —
+it has to look right in any reader, ours included.</li>
+<li><strong>Relative URLs.</strong> Post assets live flat under <code>blog/</code>, and the repo has a
+hard &quot;relative paths only&quot; rule (PR previews break root-absolute refs). So
+the builder leaves asset refs relative, and the client resolves them
+against the feed URL&#39;s directory — which is just standard RSS reader
+behavior, implemented once in <code>fetchRssFeed</code>.</li>
+</ul>
+<h2>The clock that runs in yore-time</h2>
+<p>First real screenshot: every headline dated &quot;0s ago&quot;. Beacon&#39;s relative
+timestamps compare against <code>now()</code> from <code>js/time.ts</code> — the desktop&#39;s
+<em>mockable</em> clock, which does not live in 2026. Real-world <code>pubDate</code>s sat in
+its future and clamped to zero. The fix wasn&#39;t to bend the clock: RSS items
+now show their calendar day (<code>2026-07-31</code>) instead of an &quot;ago&quot;, which is
+what a publication date wants to be anyway. Peer posts keep relative times —
+they&#39;re born from the same <code>now()</code> they&#39;re compared against.</p>
+<h2>What the Blog app took with it</h2>
+<p>Retiring an app means auditing what it did that nobody else does. Two things
+mattered: full-text search (Blog built an in-memory FTS index over post
+bodies) and per-post deep links. Search moved <em>up</em>: Beacon now has a toolbar
+search that filters the headline list by title + HTML-stripped body across
+any feed — which is arguably better than the Blog-only version, since it
+searches P2P posts too. For 2000-capped in-memory events a linear scan per
+keystroke is fine; no inverted index needed. The <code>blog:</code> scheme died with
+the app; RSS items carry their own links.</p>
+<p>Everything else was deletion: <code>js/apps/blog/</code> (nine files), <code>posts.json</code>
+(2900 lines of generated JSON), the <code>build:blog-index</code> script and its CI
+gate — replaced by <code>build:blog-feed</code> / <code>check:blog-feed</code> over the committed
+<code>blog/feed.xml</code>. The pure frontmatter helpers survived, relocated to
+<code>js/blog/posts.ts</code> for the builder and its tests.</p>
+<h2>Lessons</h2>
+<ul>
+<li><strong>When two apps share a metaphor, look for the seam in the data, not the
+UI.</strong> The merge cost almost nothing in the view layer because feeds were
+already opaque strings everywhere that mattered.</li>
+<li><strong>Render at build time when the runtime doesn&#39;t need to know.</strong> Putting
+full HTML in <code>content:encoded</code> kept blog knowledge out of the reader
+entirely — the app that displays the dev blog has no idea it exists.</li>
+<li><strong>A mockable clock will bite anything that imports real-world
+timestamps.</strong> If your app compares external dates against internal time,
+decide explicitly which domain each display lives in.</li>
+<li><strong>Feature loss is a decision, not an accident.</strong> Enumerate what the
+retired app uniquely did (search, deep links) and either rehome it or
+drop it on purpose.</li>
+</ul>
+<p>The first thing the merged reader displayed was its own obituary for the
+app it replaced — this post arrives in the feed the same way.</p>
+]]></content:encoded>
+    </item>
+    <item>
       <title>Same-day blog posts need a clock, not just a calendar</title>
       <link>2026-07-31-blog-full-timestamps.md</link>
       <guid isPermaLink="false">2026-07-31-blog-full-timestamps</guid>

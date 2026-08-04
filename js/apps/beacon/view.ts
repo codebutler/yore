@@ -1,9 +1,11 @@
-// Beacon view (sdk/gui toolkit, DOM-free) — a P2P feed reader (old-school
-// RSS metaphor, no web feeds). A "feed" is a peer's Ed25519 pubkey;
-// subscribing means following that pubkey. Posts are signed events broadcast
-// to online followers and backfilled to offline ones on reconnect.
-// Three-pane reader: subscription sidebar, headline list, reading pane.
-// You can also publish to your own feed.
+// Beacon view (sdk/gui toolkit, DOM-free) — a feed reader with two backends.
+// P2P feeds: a "feed" is a peer's pubkey; subscribing means following that
+// pubkey, posts are signed events broadcast to online followers and
+// backfilled to offline ones on reconnect. RSS feeds: a "feed" is a URL
+// polled over plain fetch (the dev blog ships as the built-in
+// "Development Blog" subscription at blog/feed.xml). Three-pane reader:
+// subscription sidebar, headline list, reading pane. You can also publish
+// to your own (P2P) feed.
 //
 // The sidebar drives the OS yore-sidebar-* chrome through the toolkit's Sidebar
 // component (richer per-item content — unread pills, online dots, discover
@@ -167,6 +169,17 @@ function beaconView(
     if (secs < 3600) return `${Math.floor(secs / 60)}m`;
     if (secs < 86400) return `${Math.floor(secs / 3600)}h`;
     return `${Math.floor(secs / 86400)}d`;
+  }
+  // RSS items carry real-world publish instants that need not relate to the
+  // desktop's own (mockable) clock — show their calendar day, not an "ago".
+  function timeLabel(ev: BeaconEvent): string {
+    if (ev.format !== "html") return relTime(ev.ts);
+    if (!ev.ts) return "";
+    try {
+      return new Date(ev.ts).toISOString().slice(0, 10);
+    } catch {
+      return "";
+    }
   }
   function fullTime(ts: number): string {
     try {
@@ -339,6 +352,8 @@ function beaconView(
           await putSeen(item);
           added++;
         }
+        // Paint per feed — a big first import shouldn't wait for slower feeds.
+        if (added) refresh();
       } catch (err) {
         console.warn("[beacon] rss refresh failed", sub.id, err);
       }
@@ -630,7 +645,7 @@ function beaconView(
     meta.own(
       effect(() => {
         dataTick.get(); // roster/subs changes can update the author's display name
-        meta.text(`${nameForAuthor(ev.author)} · ${relTime(ev.ts)}`);
+        meta.text(`${nameForAuthor(ev.author)} · ${timeLabel(ev)}`);
       }),
     );
 
@@ -683,7 +698,11 @@ function beaconView(
   // ---- reader pane ----------------------------------------------------
   function articlePane(ev: BeaconEvent): Widget {
     const metaRow = new Box().m("0 14px 8px").opacity(0.6).borderBottom(fg(0.15)).padB(8);
-    metaRow.child(new Span(`${nameForAuthor(ev.author)} · ${fullTime(ev.ts)}`));
+    metaRow.child(
+      new Span(
+        `${nameForAuthor(ev.author)} · ${ev.format === "html" ? timeLabel(ev) : fullTime(ev.ts)}`,
+      ),
+    );
     // Offer a one-click subscribe when reading an unfollowed author (e.g.
     // from the Public Feeds firehose).
     if (ev.author !== myPubkey() && !subSet.has(ev.author) && isPeerFeedId(ev.author)) {

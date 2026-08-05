@@ -62,7 +62,10 @@ export function create() {
   let engine: MatterEngine | null = null;
   let world: MatterWorld | null = null;
   let bodies: MatterBody[] = [];
-  const windowBodies = new Map<unknown, WindowBodyEntry>(); // el → { body, cx, cy, prevCx, prevCy, w, h }
+  // Keyed by the obstacle's stable id (desktop-obstacles.ts's WeakMap-backed
+  // per-element id string), not the element itself — snow never holds an
+  // element reference (#627: DOM-free).
+  const windowBodies = new Map<string, WindowBodyEntry>(); // id → { body, cx, cy, prevCx, prevCy, w, h }
 
   function start() {
     if (active) return;
@@ -120,17 +123,17 @@ export function create() {
     // Snow ignores dock-icons (too small to bother snowing on top of); the
     // rest of the desktop chrome acts as a wall.
     for (const r of getObstacleRects(OBSTACLE_SELECTORS)) {
-      const el = r.el;
+      const id = r.id;
       const w = r.right - r.left;
       const h = r.bottom - r.top;
       const cx = r.left + w / 2;
       const cy = r.top + h / 2;
-      let entry = windowBodies.get(el);
+      let entry = windowBodies.get(id);
       if (!entry) {
         const body = makeWindowBody(cx, cy, w, h);
         Matter.Composite.add(world!, body);
         entry = { body, cx, cy, prevCx: cx, prevCy: cy, w, h };
-        windowBodies.set(el, entry);
+        windowBodies.set(id, entry);
       } else {
         if (entry.w !== w || entry.h !== h) {
           Matter.Composite.remove(world!, entry.body);
@@ -153,12 +156,12 @@ export function create() {
         const dtMs = Math.max(1, dt * 1000);
         Matter.Body.setVelocity(entry.body, { x: dCx / dtMs, y: dCy / dtMs });
       }
-      seen.add(el);
+      seen.add(id);
     }
-    for (const [el, entry] of windowBodies) {
-      if (!seen.has(el)) {
+    for (const [id, entry] of windowBodies) {
+      if (!seen.has(id)) {
         Matter.Composite.remove(world!, entry.body);
-        windowBodies.delete(el);
+        windowBodies.delete(id);
       }
     }
   }

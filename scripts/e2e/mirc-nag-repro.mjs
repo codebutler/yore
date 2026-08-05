@@ -410,6 +410,55 @@ const mainRect = await page.evaluate(() => {
 });
 console.log("main window rect for interaction test:", JSON.stringify(mainRect));
 
+// ── MIRC_CONNECT=1: drive a REAL connect to the Buzz IRC proxy ────────────
+// The plumbing exists (buzz manifest listens :6667/irc, vnet DNS answers the
+// buzz.internal zone with the gateway, mIRC is seeded at irc.buzz.internal),
+// but nothing exercised it end to end — mIRC 6.35 does not auto-connect, so
+// every prior run sat at "Status: not connected" having never tried.
+//
+// The load-bearing assertion is the NET BRIDGE ROUND COUNT, not pixels: the
+// guest repaints on the order of seconds here, so a screenshot right after the
+// command proves nothing, while `go[net]` climbing means the guest really
+// pushed a socket call through to the host.
+function lastNetRounds() {
+  for (let i = logs.length - 1; i >= 0; i--) {
+    const m = /go\[wm=\d+ net=(\d+)/.exec(logs[i]);
+    if (m) return Number(m[1]);
+  }
+  return -1;
+}
+
+if (process.env.MIRC_CONNECT === "1" && mainRect) {
+  const netBefore = lastNetRounds();
+  console.log(`CONNECT: net rounds before = ${netBefore}`);
+  await isAlive("before connect command");
+  // Focus the Status window's command line (same spot the poke below uses).
+  await page.mouse.click(mainRect.x + mainRect.width * 0.2, mainRect.y + mainRect.height * 0.76);
+  await page.waitForTimeout(2000);
+  await page.keyboard.type("/server irc.buzz.internal 6667", { delay: 40 });
+  await page.waitForTimeout(2000);
+  await safeShot("6-connect-typed.png");
+  await page.keyboard.press("Enter");
+  console.log("CONNECT: pressed Enter, polling the net bridge…");
+
+  let netAfter = netBefore;
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(3000);
+    netAfter = lastNetRounds();
+    if (netAfter > netBefore) {
+      console.log(`CONNECT: net rounds climbed ${netBefore} → ${netAfter} after ~${(i + 1) * 3}s`);
+      break;
+    }
+  }
+  console.log(
+    netAfter > netBefore
+      ? `CONNECT RESULT: guest reached the host socket bridge (net ${netBefore} → ${netAfter})`
+      : `CONNECT RESULT: NO net activity (still ${netAfter}) — the guest never issued a socket call`,
+  );
+  await isAlive("after connect");
+  await safeShot("7-after-connect.png");
+}
+
 if (mainRect) {
   // Click the mIRC status window's command-line edit — measured off
   // screenshot 3, the caret sits at ~76% down the main canvas, left-aligned.

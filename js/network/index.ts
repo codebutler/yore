@@ -822,11 +822,11 @@ export function noteActivity(_direction?: string) {
 
 const TRAY_ID = "network";
 
-// ONE glyph for every YoreNet surface — the node-graph `px-chart-network`.
-// State is carried by COLOR rather than by swapping the sprite, so the tray
-// keeps a stable, recognizable YoreNet mark (it used to swap px-modem for a
-// px-cellular-signal-* ramp, which read as three unrelated icons).
-const TRAY_ICON = "px-chart-network";
+// ONE glyph for every YoreNet surface — the modem. State is carried by COLOR
+// rather than by swapping the sprite, so the tray keeps a stable, recognizable
+// YoreNet mark (it used to swap in a px-cellular-signal-* ramp by peer count,
+// which read as three unrelated icons).
+const TRAY_ICON = "px-modem";
 
 // State → tint. Tokens only (never raw hex) so both themes track — .px-icon
 // paints with `background-color: currentColor`, so setting `color` on the
@@ -984,12 +984,12 @@ function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
   const { Box, Span, Button, accent, fg } = kit;
   const mobile = isMobile();
 
-  // Bare `px-icon px-chart-network` sprite span — the classic markup used a
-  // single px-icon span (48px tall exactly), NOT the composited Glyph widget
-  // (whose .yore-glyph wrapper is 4px taller); "port what painted".
+  // Bare `px-icon px-modem` sprite span — the classic markup used a single
+  // px-icon span (48px tall exactly), NOT the composited Glyph widget (whose
+  // .yore-glyph wrapper is 4px taller); "port what painted".
   const modem = new Span()
     .cls("px-icon")
-    .cls("px-chart-network")
+    .cls("px-modem")
     .size(mobile ? 96 : 48);
   modem.attr("aria-hidden", "true");
   const logo = new Box()
@@ -1159,7 +1159,7 @@ async function ensureModal() {
     // 'network' isn't in the app registry (it's a system service), so
     // glyphForApp returns null. Pin the modem glyph directly on the window
     // so the switcher's icon slot resolves it via win.getAttribute('icon').
-    win.setAttribute("icon", "px-chart-network");
+    win.setAttribute("icon", "px-modem");
     // Route the titlebar × through hideModal() so it clears userOpenedModal
     // like every other close path (fail toasts reappear once Status is gone).
     win._closeAction = () => hideModal();

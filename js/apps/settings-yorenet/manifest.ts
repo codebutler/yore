@@ -2,7 +2,7 @@ export const manifest = {
   label: "YoreNet",
   kind: "app",
   category: "setting",
-  icon: "px-chart-network",
+  icon: "px-modem",
   description: "YoreNet settings — Nostr identity & media, Trystero later.",
   keywords: [
     "yorenet",

@@ -117,7 +117,9 @@ await page.evaluate(async () => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   localStorage.setItem("yore.tips.disabled", "1");
   localStorage.setItem("yore.wine.engine", "boxed");
-  localStorage.setItem("yore.wine.bwWmDebug", "1");
+  // bwWmDebug logs EVERY /dev/pcwm read (every 4-20ms) — far too noisy for
+  // this already CPU-starved sandbox; it was drowning the renderer in
+  // console-message IPC and made page.screenshot()/evaluate() time out.
   localStorage.setItem("yore.wine.bwInputDebug", "1");
   // This sandbox's software rasterizer + emulator throughput is much slower
   // than a normal dev box — the 45s default boot watchdog trips before the
@@ -181,9 +183,13 @@ while (Date.now() < deadline) {
   await page.waitForTimeout(1000);
 }
 console.log("wine window count:", windowCount);
+// Stop the boot-progress poller — it's done its job, and every extra
+// page.evaluate() is CDP contention this already-slow sandbox can't spare
+// during the actual interaction test below.
+clearInterval(statusPollTimer);
 await page.waitForTimeout(4000);
 
-await page.screenshot({ path: `${OUT}/1-before-close-nag.png`, fullPage: false });
+await page.screenshot({ path: `${OUT}/1-before-close-nag.png`, fullPage: false, timeout: 60000 });
 console.log("Screenshot 1: before closing nag");
 
 const winInfoBefore = await page.evaluate(() =>
@@ -228,24 +234,35 @@ const nagInfo = await page.evaluate(() => {
 console.log("nag/main candidates:", JSON.stringify(nagInfo));
 await writeFile(`${OUT}/nag-candidate.json`, JSON.stringify(nagInfo, null, 2));
 
-if (nagInfo.ok && nagInfo.nagRect) {
-  const r = nagInfo.nagRect;
-  // Click roughly where "Continue" usually sits on this nag layout (lower
-  // half, right-of-center) — we'll screenshot after each attempt so a miss
-  // is visible rather than silently wrong.
-  const candidates = [
-    { x: r.x + r.width * 0.72, y: r.y + r.height * 0.85 },
-    { x: r.x + r.width * 0.5, y: r.y + r.height * 0.9 },
-  ];
-  for (const [i, c] of candidates.entries()) {
-    await page.mouse.click(c.x, c.y);
-    await page.waitForTimeout(1500);
-    await page.screenshot({ path: `${OUT}/2-click-attempt-${i}.png` });
+async function isAlive(label, timeoutMs = 15000) {
+  try {
+    const t0 = Date.now();
+    await page.evaluate(() => 1, { timeout: timeoutMs });
+    console.log(`ALIVE ${label} (${Date.now() - t0}ms)`);
+    return true;
+  } catch (e) {
+    console.log(`DEAD ${label}: ${e.message}`);
+    return false;
   }
 }
 
+await isAlive("before nag click");
+
+if (nagInfo.ok && nagInfo.nagRect) {
+  const r = nagInfo.nagRect;
+  // "About mIRC" nag layout, measured off screenshot 1: Continue's center
+  // sits at ~78% across / ~93% down the nag's canvas rect.
+  const c = { x: r.x + r.width * 0.78, y: r.y + r.height * 0.93 };
+  console.log("Clicking Continue at", JSON.stringify(c));
+  await page.mouse.click(c.x, c.y);
+  await page.waitForTimeout(2000);
+  await isAlive("right after nag click");
+  await page.screenshot({ path: `${OUT}/2-click-attempt-0.png`, timeout: 60000 });
+}
+
 await page.waitForTimeout(3000);
-await page.screenshot({ path: `${OUT}/3-after-close-attempts.png` });
+await isAlive("before after-attempts screenshot");
+await page.screenshot({ path: `${OUT}/3-after-close-attempts.png`, timeout: 60000 });
 
 const winInfoAfter = await page.evaluate(() =>
   [...document.querySelectorAll('.yore-window[app="wine"]')].map((w) => ({
@@ -279,6 +296,7 @@ console.log("main window rect for interaction test:", JSON.stringify(mainRect));
 if (mainRect) {
   // Click near the bottom (command line input in mIRC's status window) and
   // type something; then click near top (menu bar) to probe menu response.
+  await isAlive("before main-window click");
   await page.mouse.click(
     mainRect.x + mainRect.width * 0.5,
     mainRect.y + mainRect.height * 0.92,
@@ -286,12 +304,14 @@ if (mainRect) {
   await page.waitForTimeout(500);
   await page.keyboard.type("hello");
   await page.waitForTimeout(1000);
-  await page.screenshot({ path: `${OUT}/4-main-window-click-type.png` });
+  await isAlive("after main-window click+type");
+  await page.screenshot({ path: `${OUT}/4-main-window-click-type.png`, timeout: 60000 });
 
   // Also try clicking the File menu area (top-left, below the pc titlebar).
   await page.mouse.click(mainRect.x + 10, mainRect.y + 8);
   await page.waitForTimeout(1000);
-  await page.screenshot({ path: `${OUT}/5-main-window-menu-click.png` });
+  await isAlive("after menu click");
+  await page.screenshot({ path: `${OUT}/5-main-window-menu-click.png`, timeout: 60000 });
 }
 
 await writeFile(`${OUT}/logs-final.txt`, logs.join("\n"));

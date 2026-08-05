@@ -109,7 +109,29 @@ function peerFolderEntry({ hostname, pubkey }: { hostname: string; pubkey: strin
 }
 
 function rootEntry() {
-  return { id: "netfs:", name: "Neighbors", type: "folder", path: "/", icon: "px-server" };
+  return {
+    id: "netfs:",
+    name: "Neighbors",
+    type: "folder",
+    path: "/",
+    icon: "px-building-community",
+  };
+}
+
+// Lazy dial: any browse (list) of /Neighbors' root (Filer, terminal, the
+// Desktop alias, …) should nudge the network online without the caller knowing
+// that's a thing — see net-fs/bootstrap.ts's ensureNetworkForBrowse for the
+// idempotent, non-throwing dial itself. Dynamic import keeps this module
+// (and the wider VFS backend graph) importable headless under bun test —
+// bootstrap.ts pulls in the network/lobby/host stack, which isn't leaf-safe.
+// Fire-and-forget: no await, so a slow/failed dial never blocks a listing.
+// ensureNetworkForBrowse() no-ops once already online/connecting, so a
+// roster change → vfsInvalidate('/Neighbors') → relist → this call again
+// can't loop.
+function kickNetworkForBrowse() {
+  import("./bootstrap.ts")
+    .then((m) => m.ensureNetworkForBrowse())
+    .catch((e) => console.warn("[net-fs] ensureNetworkForBrowse failed:", e));
 }
 
 // ── Backend interface ────────────────────────────────────────────────
@@ -137,6 +159,9 @@ export const netFS = {
     const { hostname, remote } = splitPeerPath(sub);
     if (!hostname) {
       // /Neighbors root — self (when sharing is on) first, then online peers.
+      // Any browse of the root (any caller — desktop alias, Filer, terminal)
+      // nudges the network online; see kickNetworkForBrowse above.
+      kickNetworkForBrowse();
       const peers = neighborPeers();
       const idx = buildNameIndex(peers);
       const me = getSharingEnabledSync() ? getIdentitySync() : null;
@@ -168,6 +193,11 @@ export const netFS = {
 
   async stat(sub: string) {
     const { hostname, remote } = splitPeerPath(sub);
+    // NOTE: deliberately no kickNetworkForBrowse() here. stat('/Neighbors')
+    // happens during ordinary UI rendering that is NOT a browse — the desktop
+    // resolves its Neighbors alias (resolveAlias → stat of the target) on every
+    // rerender, i.e. at boot — so dialing from stat would auto-dial the fabric
+    // on load. The dial belongs on list() (an actual browse).
     if (!hostname) return rootEntry();
     const peer = resolveHostname(hostname);
     if (!peer) return null;

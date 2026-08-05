@@ -192,7 +192,7 @@ const MOUNTS: Mount[] = [
     path: "/Neighbors",
     fs: netFS,
     xattrs: {
-      "/": { icon: "px-server" },
+      "/": { icon: "px-building-community" },
     },
   },
 ];

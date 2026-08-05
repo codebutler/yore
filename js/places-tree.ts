@@ -188,6 +188,15 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
       /* ignore */
     }
     const node: TreeNodeData = { id: path, label, icon };
+    if (path === NEIGHBORS_MOUNT) {
+      // Don't probe the netFS root for children just to draw a disclosure
+      // triangle: listing /Neighbors is a "browse" and lazily dials the
+      // network (see net-fs/index.ts's kickNetworkForBrowse), so probing
+      // here would dial the fabric merely because a Filer window opened.
+      // It's always expandable; peers load when the user expands it.
+      node.children = [];
+      return node;
+    }
     let hasSub = false;
     try {
       hasSub = (await vfsList(path)).some((c) => c.type === "folder");

@@ -25,9 +25,26 @@ import { SITE_ROOT } from "./net-web/config.ts";
 import { ensurePublicIndex } from "./net-web/ensure-public.ts";
 
 // Bump when the default desktop layout changes shape (icons added,
-// removed, repositioned).
+// removed, repositioned) — this drives a full wipe-and-reseed of
+// /Home/Desktop, so it's only for changes that should apply to a FRESH
+// profile. Adding an item to an already-seeded (existing) profile without
+// destroying whatever else the user has on their desktop goes through
+// DESKTOP_ALIASES_BACKFILL_VERSION below instead.
 const DESKTOP_SEED_VERSION = 24;
 const DESKTOP_SEED_VERSION_KEY = "yore.desktop-seed-version";
+// One-time additive migration: Home and Neighbors used to be hard-coded
+// builtin desktop icons (DOM-only, positions in localStorage); they're now
+// standard seeded aliases like every other desktop icon (see DESKTOP_ITEMS
+// below). Bumping DESKTOP_SEED_VERSION would wipe an established user's
+// entire Desktop just to add two icons, so instead this backfills the two
+// new aliases in place — once — for any profile that doesn't have them yet.
+// A user who deletes one afterward keeps it deleted (the version guard
+// only fires the backfill once, same shape as TYPE_MIGRATION_VERSION).
+const DESKTOP_ALIASES_BACKFILL_VERSION = 1;
+const DESKTOP_ALIASES_BACKFILL_KEY = "yore.desktop-aliases-backfill-version";
+// Names covered by the backfill above — kept in sync with the "Home" and
+// "Neighbors" entries in DESKTOP_ITEMS.
+const DESKTOP_ALIASES_BACKFILL_NAMES = ["Home", "Neighbors"];
 const QUICKLAUNCH_SEED_VERSION = 11;
 const QUICKLAUNCH_SEED_VERSION_KEY = "yore.quicklaunch-seed-version";
 const SHARED_SEED_VERSION = 1;
@@ -50,14 +67,15 @@ const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 
 // Default icons for the desktop's main (top-right) section, in auto-flow
-// order after the built-ins: Amp, Buzz, Butler, codebutler.com, GitHub.
-// PC, Home, Neighbors and Trash are NOT seeded — the desktop renderer stamps
-// them as built-in DOM-only icons (PC/Neighbors/Home lead the main section;
-// Trash owns the bottom band). Home used to be a VFS alias at
-// /Home/Desktop/Home, which made Filer show a phantom "Home" when browsing
-// Desktop (and let the alias be moved to /Home/Home). Explicit `icon` on
-// each entry so they don't inherit from the resolved target (fragile: an
-// app's category may move under /Apps).
+// order: Home, Neighbors, then Amp, Buzz, Butler, codebutler.com, GitHub.
+// These are ALL standard VFS aliases (and one shortcut) under
+// /Home/Desktop — fully ordinary desktop entries: visible when Filer
+// browses Desktop, movable, deletable. Only Yore Computer (PC) and Trash
+// stay hard-coded builtin DOM-only icons (see js/desktop/index.ts) — PC has
+// no VFS folder identity of its own (it's the whole computer, "/"), and
+// Trash is section-managed (owns the bottom band, can't be dragged/deleted).
+// Explicit `icon` on each entry so they don't inherit from the resolved
+// target (fragile: an app's category may move under /Apps).
 //
 // `kind: 'shortcut'` writes a .desktop-style record whose URL target
 // pops out into the user's real browser via file-opener (not the
@@ -67,6 +85,20 @@ const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 // and wrap responsively; see js/desktop/section-layout.js). Dragging an
 // icon gives it a saved x/y and pins it there.
 const DESKTOP_ITEMS = [
+  {
+    kind: "alias",
+    name: "Home",
+    target: "/Home",
+    icon: "px-home",
+    ordinal: 0,
+  },
+  {
+    kind: "alias",
+    name: "Neighbors",
+    target: "/Neighbors",
+    icon: "px-building-community",
+    ordinal: 1,
+  },
   {
     kind: "alias",
     name: "Amp",
@@ -228,6 +260,73 @@ make yourself at home.
   }
 }
 
+// Pre-conversion Home/Neighbors were hard-coded builtin desktop icons —
+// js/desktop/index.ts kept any user-dragged position for them in this
+// localStorage blob, keyed by a builtin id (not a VFS path). Read-only
+// here: we only ever consult it once, at the moment we create the new
+// alias, and never touch the blob itself (a user's other saved positions —
+// or the same value read by any code that predates this migration — must
+// keep working unmodified).
+const LEGACY_BUILTIN_POS_KEY = "yore.desktop-builtin-positions";
+// Neighbors' builtin id was "network" before the Network → Neighbors
+// rename; check both so a very old dragged position still carries over.
+const LEGACY_BUILTIN_POS_IDS: Record<string, string[]> = {
+  Home: ["home"],
+  Neighbors: ["neighbors", "network"],
+};
+
+function legacyBuiltinPosition(name: string): { x: number; y: number } | null {
+  let all: Record<string, { x?: number; y?: number }>;
+  try {
+    all = JSON.parse(localStorage.getItem(LEGACY_BUILTIN_POS_KEY) || "{}") || {};
+  } catch {
+    return null;
+  }
+  for (const id of LEGACY_BUILTIN_POS_IDS[name] || []) {
+    const pos = all[id];
+    if (pos && typeof pos.x === "number" && typeof pos.y === "number") {
+      return { x: pos.x, y: pos.y };
+    }
+  }
+  return null;
+}
+
+// One-time additive backfill for an established profile: create Home and
+// Neighbors as standard seeded aliases if they don't already exist,
+// without touching anything else on the user's desktop (unlike a
+// DESKTOP_SEED_VERSION bump, which wipes the whole folder). Safe to run
+// every boot — after the version is stamped it's a no-op forever, so a
+// user who later deletes one of these icons keeps it deleted.
+//
+// Position migration: a VFS desktop icon persists its dragged position as
+// plain x/y fields on its own record (patched via vfsPatch — see
+// js/desktop/index.ts's vfsEntryToSpec), not a separate positions store.
+// So carrying over a pre-existing builtin position is just seeding x/y on
+// the alias we're creating — "only if no position already saved" holds
+// for free, since we only ever get here when the alias didn't exist yet.
+async function backfillDesktopAliases() {
+  const stored = parseInt(localStorage.getItem(DESKTOP_ALIASES_BACKFILL_KEY) || "0", 10);
+  if (stored >= DESKTOP_ALIASES_BACKFILL_VERSION) return;
+  for (const item of DESKTOP_ITEMS) {
+    if (!DESKTOP_ALIASES_BACKFILL_NAMES.includes(item.name)) continue;
+    const path = "/Home/Desktop/" + item.name;
+    if (await stat(path).catch(() => null)) continue;
+    const meta: Record<string, unknown> = { ordinal: item.ordinal, icon: item.icon };
+    const legacyPos = legacyBuiltinPosition(item.name);
+    if (legacyPos) Object.assign(meta, legacyPos);
+    try {
+      await mkAlias(path, item.target, meta);
+    } catch (err) {
+      console.warn("[system-defaults] desktop aliases backfill failed:", path, err);
+    }
+  }
+  try {
+    localStorage.setItem(DESKTOP_ALIASES_BACKFILL_KEY, String(DESKTOP_ALIASES_BACKFILL_VERSION));
+  } catch {
+    /* private mode */
+  }
+}
+
 // Reconcile seeded entries on every boot: if a seed item still exists
 // at its seed path, patch icon/target to match the current seed (so an
 // icon swap in DESKTOP_ITEMS propagates without a version bump and
@@ -244,6 +343,12 @@ async function reconcileDesktop() {
     const patches: Record<string, unknown> = {};
     if (entry.icon !== item.icon) patches.icon = item.icon;
     if (entry.target !== item.target) patches.target = item.target;
+    // Also reconcile `ordinal`: the Home/Neighbors conversion renumbered
+    // every seed item, so an already-seeded profile would otherwise keep
+    // stale ordinals that collide with the backfilled aliases (Amp and
+    // Home both 0), jumbling the auto-flow order. Ordinal is seed data,
+    // never user data — a user-placed icon is pinned by its x/y instead.
+    if (entry.ordinal !== item.ordinal) patches.ordinal = item.ordinal;
     if (Object.keys(patches).length === 0) continue;
     try {
       await patch(path, patches);
@@ -680,22 +785,6 @@ async function migrateTypes() {
   }
 }
 
-// Drop a leftover "/Home/Home" alias that pointed at /Home — residue from
-// when Home was a Desktop VFS alias and got moved (or dropped) up a level.
-// Filer then rendered a phantom Home folder inside Home. Safe every boot:
-// only removes the self-alias, never a real user folder of that name.
-async function cleanupPhantomHomeAlias() {
-  const entry = await stat("/Home/Home").catch(() => null);
-  if (!entry) return;
-  if (entry.type === "alias" && entry.target === "/Home") {
-    try {
-      await remove("/Home/Home");
-    } catch (err) {
-      console.warn("[system-defaults] phantom Home alias cleanup failed:", err);
-    }
-  }
-}
-
 // Run after initVFS() so the target folders exist. Idempotent and
 // version-gated — safe to call on every boot.
 export async function seedSystemDefaults() {
@@ -710,6 +799,6 @@ export async function seedSystemDefaults() {
   await seedMovies();
   await seedDocuments();
   await seedGames();
+  await backfillDesktopAliases();
   await reconcileDesktop();
-  await cleanupPhantomHomeAlias();
 }

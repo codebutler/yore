@@ -175,9 +175,10 @@ function stopLobby() {
   notifyServicesChanged();
 }
 
-// Lazy dial helper. The netFS backend calls this from `list('/')` and
-// `stat('/')` so navigating into /Neighbors triggers the network connect
-// modal when offline. Idempotent and non-throwing — failures surface as
+// Lazy dial helper. The netFS backend calls this from `list('/')` (a real
+// browse) so navigating into /Neighbors triggers the network connect
+// modal when offline. Deliberately NOT from `stat('/')` — that fires during
+// ordinary rendering (desktop alias resolution) and would auto-dial at boot. Idempotent and non-throwing — failures surface as
 // an empty /Neighbors listing, which is the right UX.
 export function ensureNetworkForBrowse() {
   const state = getState();

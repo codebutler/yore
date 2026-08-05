@@ -407,9 +407,10 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   const rootNode = body.getRootNode() as ShadowRoot | null;
   ensureStyles(rootNode);
   body.className = "chopper-body";
-  // The yore-window element: input.js needs win.setKeyHandler, render.js's
-  // readTheme reads --c-fg/--c-accent off it. It's the shadow host's
-  // enclosing window.
+  // The yore-window element: input.js needs win.setKeyHandler; this driver
+  // reads --c-fg/--c-accent off it via getComputedStyle and passes them to
+  // render.ts's createTheme(fg, accent). It's the shadow host's enclosing
+  // window.
   const win = rootNode?.host?.closest<HTMLElement>(WINDOW_SEL) ?? null;
 
   // ── Build the classic template DOM ────────────────────────────────
@@ -1023,8 +1024,8 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   ai = newAI(game, currentDifficulty);
   if (win) {
     const cs = getComputedStyle(win);
-    const fg = cs.getPropertyValue("--c-fg").trim() || "255,255,255";
-    const accent = cs.getPropertyValue("--c-accent").trim() || "255,0,0";
+    const fg = cs.getPropertyValue("--c-fg").trim() || "230 230 230";
+    const accent = cs.getPropertyValue("--c-accent").trim() || "180 180 200";
     theme = createTheme(fg, accent);
   }
   camera.x = 0;

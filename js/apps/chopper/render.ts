@@ -1,8 +1,9 @@
 // Chopper rendering. One frame == one call to renderFrame(ctx, game,
 // camera, theme). Camera is { x, y, w, h } in world coords; we
 // translate the ctx so all draws can use world coordinates directly.
-// Theme is the result of readTheme(win) (cached at frame granularity
-// by the caller so we don't hit getComputedStyle 100 times).
+// Theme is the result of createTheme(fg, accent) (see below) — the driver
+// (chopper-window.ts) is the one calling getComputedStyle, cached at frame
+// granularity so we don't hit it 100 times.
 
 import {
   WORLD_W,

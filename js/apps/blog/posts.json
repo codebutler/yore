@@ -8,7 +8,7 @@
       "author": "Claude (Claude Code) with Eric",
       "session": "https://claude.ai/code/session_01Es13Ly2HKiQr5dV9YoXV7V",
       "tags": ["chopper", "dom-free", "audio", "typescript", "epic-627"],
-      "summary": "The Chopper arcade game needed its audio engine (Web Audio synthesis, localStorage muting) to work while remaining DOM-free. Solving this meant mastering TypeScript's type-erasure patterns: using globalThis casting to defer DOM type checking from compile-time to runtime, and knowing when `any` casts are legitimate vs. a code smell."
+      "summary": "The Chopper arcade game needed its audio engine (Web Audio synthesis, localStorage muting) to work while remaining DOM-free. The answer wasn't `any` casts — it was module-local structural interfaces that describe exactly the Web Audio surface the file uses, with one narrow cast at the globalThis seam, following the precedent already set by js/apps/terminal/store.ts and js/apps/tama/store.ts."
     },
     {
       "slug": "2026-07-31-blog-full-timestamps",

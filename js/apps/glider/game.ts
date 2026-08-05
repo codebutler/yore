@@ -468,12 +468,7 @@ export function renderGame(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Draw dithered pattern in the interior region — a tiled CanvasPattern
-  // (built once per palette, from a canvas-origin-anchored 8x8 tile) rather
-  // than looping per-dot: tiling from the CANVAS origin keeps dot rows at
-  // the same absolute y as the pre-port fillRect loop (a region-anchored
-  // loop shifts every row by the region's own offset from the origin), and
-  // one fillRect per frame replaces ~9,600 of them at 60fps.
+  // Interior band, filled with the cached 8x8 dither pattern.
   ensureDither(ctx, fg, bg, dark);
   ctx.fillStyle = ditherPattern ?? bg;
   ctx.fillRect(WALL_W, CEIL_Y, W - WALL_W * 2, FLOOR_Y - CEIL_Y);
@@ -599,13 +594,8 @@ function drawSprite(
   }
 }
 
-// Build (and cache) the dither tile as a repeating CanvasPattern — a sparse
-// dot grid, one pixel per 4x4 cell (~6% coverage), enough to read as
-// patterned wall without drowning the furniture/hazards/plane drawn over it.
-// `OffscreenCanvas` (not `document.createElement("canvas")`) so this stays
-// DOM-free under the no-DOM gate; `createPattern`'s own tiling always starts
-// at the destination canvas's origin, which is what keeps dot rows aligned
-// across the ceiling/floor bands regardless of the fillRect region's offset.
+// The 8x8 tile is built on an `OffscreenCanvas` (not
+// `document.createElement("canvas")`) so this file stays DOM-free.
 function ensureDither(
   ctx: OffscreenCanvasRenderingContext2D,
   fg: string,
@@ -619,6 +609,10 @@ function ensureDither(
   oc.fillStyle = bg;
   oc.fillRect(0, 0, 8, 8);
   oc.fillStyle = fg;
+  // Sparse dot grid — one pixel per 4x4 cell (~6% coverage). A faithful
+  // light System-7 wallpaper texture: enough to read as patterned wall
+  // without drowning the black furniture/hazards/plane drawn over it (a
+  // 50% checker did exactly that — the room looked like solid grey).
   for (let y = 0; y < 8; y += 4) {
     for (let x = 0; x < 8; x += 4) {
       oc.fillRect(x, y, 1, 1);

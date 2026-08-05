@@ -4,10 +4,11 @@
 // stage host element via `.hostEl()`; everything genuinely per-frame — the
 // 512×342 1-bit canvas, the game-over/pause overlay, the physics step, the
 // rAF loop, and the keyboard input — lives here, expressed entirely through
-// `sdk/platform/dom.ts` + `canvas.ts`'s opaque handles (`El`/`CanvasEl`,
-// `wrapUnknown`/`attachCanvas`, the module-level `onGlobalKeys`). No DOM type
-// is named anywhere in this file — it's checked DOM-free by
-// tsconfig.nodom.json, same gate as every other toolkit app. (It used to be a
+// `sdk/platform/dom.ts` + `canvas.ts`'s opaque handles (the module-level host
+// seams `adoptHostStyles`/`addHostClass`/`mountHostChild`, plus `asCanvas` and
+// `onGlobalKeys`). No DOM type is named anywhere in this file — it's checked
+// DOM-free by tsconfig.nodom.json, same gate as every other toolkit app. (It
+// used to be a
 // DOM-typed `tsconfig.drivers.json` driver, back when `.hostEl()` handed out
 // a raw `HTMLElement` and keyup only had `document.addEventListener` to reach
 // for; the capability-host primitives retired that need. Same shape as the
@@ -19,13 +20,14 @@
 
 import {
   createEl,
-  wrapUnknown,
+  mountHostChild,
+  adoptHostStyles,
+  addHostClass,
   onGlobalKeys,
-  type El,
   type Dispose,
   type KeySample,
 } from "../../../sdk/platform/dom.ts";
-import { attachCanvas } from "../../../sdk/platform/canvas.ts";
+import { asCanvas } from "../../../sdk/platform/canvas.ts";
 import { prefersDark } from "../../../sdk/gui/toolkit.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
@@ -83,13 +85,6 @@ const STAGE_CSS = `
 }
 `;
 
-const styledRoots = new WeakSet<El>();
-function ensureStyles(el: El): void {
-  if (styledRoots.has(el)) return;
-  styledRoots.add(el);
-  el.adopt(STAGE_CSS);
-}
-
 export interface GliderKey {
   key: string;
   ctrl: boolean;
@@ -114,19 +109,20 @@ export interface GliderDriver {
 }
 
 export function createGliderDriver(host: unknown, sink: GliderSink): GliderDriver {
-  const stage = wrapUnknown(host);
-  ensureStyles(stage);
-  stage.addClass("glider-stage");
+  adoptHostStyles(host, STAGE_CSS);
+  addHostClass(host, "glider-stage");
 
-  const canvasEl = attachCanvas(host, { willReadFrequently: false });
-  canvasEl.el.addClass("glider-canvas");
+  const canvas = createEl("canvas");
+  canvas.addClass("glider-canvas");
+  mountHostChild(host, canvas);
+  const canvasEl = asCanvas(canvas);
   canvasEl.setBacking(W, H);
   const ctx = canvasEl.ctx();
   ctx.imageSmoothingEnabled = false;
 
   const overlayEl = createEl("div");
   overlayEl.addClass("glider-overlay");
-  stage.append(overlayEl);
+  mountHostChild(host, overlayEl);
 
   let rafId: number | null = null;
   let lastT = 0;

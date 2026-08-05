@@ -2,7 +2,7 @@
 // toolbar (with a control hint) over the fixed 512×342 stage host, and a
 // ROOM / LIVES / SCORE statusbar. The playfield itself (the 1-bit canvas, the
 // physics, the rAF loop, the game-over overlay, keyboard input) is the empty
-// host Box handed to glider-window.ts (the DOM driver) via `.hostEl()`. Zero
+// host Box handed to the DOM-FREE driver glider-window.ts via `.hostEl()`. Zero
 // app CSS: fluent styles + token colors only; the canvas/overlay styling is the
 // driver's adopted sheet. Same shape as the Pinball toolkit port.
 

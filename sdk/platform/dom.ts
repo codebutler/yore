@@ -1255,6 +1255,23 @@ export function setHostStyle(hostEl: unknown, prop: string, value: string): void
   wrapUnknown(hostEl).style(prop, value);
 }
 
+/** Adopt a micro-sheet into the containing root of an opaque `.hostEl()`
+ *  handout — the module-level counterpart to `El.adopt` for a driver that
+ *  never unwraps its host itself (a game driver adopting its stage/canvas/
+ *  overlay rules once per shadow root). `adoptMicroSheet` dedupes per
+ *  (root, css), so calling it on every mount is safe. Returns false if the
+ *  host hasn't landed in a shadow root / the document yet. */
+export function adoptHostStyles(hostEl: unknown, css: string): boolean {
+  return wrapUnknown(hostEl).adopt(css);
+}
+
+/** Add a class to an opaque `.hostEl()` handout — the module-level counterpart
+ *  to `El.addClass` for a driver that styles the host element it was handed
+ *  without ever unwrapping it. */
+export function addHostClass(hostEl: unknown, cls: string): void {
+  wrapUnknown(hostEl).addClass(cls);
+}
+
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the
  *  handful of `__x`/`xHost` escape hatches documented in `js/types/globals.d.ts`
  *  (called only from the browser console, never by typed code). The one

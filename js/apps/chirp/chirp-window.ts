@@ -1,19 +1,18 @@
 // chirp-window.ts — Chirp's two irreducibly-imperative composer needs, now
-// DOM-free per #627/#807: local file picking and the @mention autocomplete
-// popover both moved into sdk/platform (`pickLocalFile` in
-// sdk/platform/dom.ts, `attachAutocomplete` in
-// sdk/platform/text-autocomplete.ts — the capability-host pattern PR #806
-// landed), so this file only ever calls typed, DOM-free platform seams and
-// toolkit widgets. Checked with the no-DOM lib by tsconfig.nodom.json.
+// DOM-free per #627/#807: local file picking moved into sdk/platform
+// (`pickLocalFile` in sdk/platform/dom.ts — the capability-host pattern
+// PR #806 landed), and the `@mention` autocomplete popover rides
+// `sdk/gui/inline-completion.ts` — an app-neutral widget (trigger character +
+// candidate source are opts, no Chirp-specific naming baked in), NOT the
+// platform layer: a shared/generic layer must never know about a specific
+// app. So this file only ever calls typed, DOM-free platform seams and
+// toolkit/gui widgets. Checked with the no-DOM lib by tsconfig.nodom.json.
 
 import { alertDialog, customDialog } from "../../dialog.ts";
 import { current, setScreenName } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
 import { createEl, mountHostChild, pickLocalFile } from "../../../sdk/platform/dom.ts";
-import {
-  attachAutocomplete as platformAttachAutocomplete,
-  type AutocompleteHost,
-} from "../../../sdk/platform/text-autocomplete.ts";
+import { attachInlineCompletion } from "../../../sdk/gui/inline-completion.ts";
 import { Box, Input, TextArea, Button, FieldLabel, Widget, fg } from "../../../sdk/gui/toolkit.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.ts";
 import { getMedia, hasMedia, putMedia } from "../../chirp/store.ts";
@@ -48,12 +47,20 @@ export function openFilePicker(accept: string, onFile: (file: File) => void): vo
   pickLocalFile(accept, onFile);
 }
 
-export type { AutocompleteHost };
+export interface AutocompleteHost {
+  /** Candidate screen-names for the current `@fragment` (already filtered). */
+  getCandidates(fragment: string): string[];
+}
 
-/** Attach @mention autocomplete to a `.hostEl()` textarea handout. Returns a
- *  disposer that removes the listeners and the shared popover. */
+/** Attach @mention autocomplete to a `.hostEl()` textarea handout — Chirp's
+ *  own `@`-trigger + screen-name-list instantiation of the app-neutral
+ *  `sdk/gui/inline-completion.ts` widget. Returns a disposer that removes
+ *  the listeners and the shared popover. */
 export function attachAutocomplete(hostEl: unknown, host: AutocompleteHost): () => void {
-  return platformAttachAutocomplete(hostEl, host);
+  return attachInlineCompletion<string>(hostEl, {
+    trigger: "@",
+    getCandidates: (fragment) => host.getCandidates(fragment),
+  });
 }
 
 // ---------------------------------------------------------------------------

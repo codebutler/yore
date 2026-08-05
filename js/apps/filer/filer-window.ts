@@ -33,7 +33,7 @@
 // shared components this window hosts) are adopted here.
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
-import { appWindows } from "../../app-registry.ts";
+import { appWindowHandles } from "../../app-registry.ts";
 import {
   subscribe as vfsSubscribe,
   stat as vfsStat,
@@ -47,7 +47,9 @@ import { followById } from "../../follow-by-id.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.ts";
 import { glyphForPath } from "../../icon-glyph.ts";
 import { createFolderView, folderViewSheet } from "../../folder-view.ts";
+import type { FolderViewHandle } from "../../folder-view.ts";
 import { createPathBar } from "../../path-bar.ts";
+import type { PathBarHandle } from "../../path-bar.ts";
 import { iconTileSheet } from "../../icon-tile.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -93,39 +95,16 @@ interface FilerEntry {
   [key: string]: unknown;
 }
 
-// js/path-bar.ts's createPathBar() return shape, narrowed to what this
-// driver touches. `el` is path-bar's own documented "one deliberate `.el`
-// boundary" (a raw element handed to a DOM-owning host) — treated here as
-// an opaque `unknown` and passed straight to `appendHostChild`, never read
-// as a DOM type.
-interface PathBarHandle {
-  el: unknown;
-  destroy(): void;
-}
-
-// js/folder-view.ts's createFolderView() return shape, narrowed likewise.
-// `handleArrowKey`'s real parameter is typed `KeyboardEvent` there, but it
-// only ever reads `metaKey`/`ctrlKey`/`altKey`/`shiftKey`/`key` off it
-// (js/icon-tile.ts's `arrowKeyTileNav`) — this driver builds that plain
-// shape from a `KeySample` instead of holding a real event.
-interface FolderViewHandle {
-  el: unknown;
-  setViewMode(mode: string): void;
-  setEntries(entries: unknown[] | null): void;
-  getSelection(): Set<string>;
-  handleArrowKey(e: {
-    metaKey?: boolean;
-    ctrlKey?: boolean;
-    altKey?: boolean;
-    shiftKey?: boolean;
-    key: string;
-  }): boolean;
-  destroy(): void;
-}
+// js/path-bar.ts's `PathBarHandle` and js/folder-view.ts's `FolderViewHandle`
+// are imported directly (both types match their real createX() return shape
+// exactly, so no local narrowing/duplication is needed here). `el` on each is
+// the module's own documented "one deliberate `.el` boundary" (a raw element
+// handed to a DOM-owning host) — treated here as an opaque `unknown` and
+// passed straight to `appendHostChild`, never read as a DOM type.
 
 function findFilerForId(id: string): unknown | null {
-  for (const win of appWindows("filer") as unknown as FilerWin[]) {
-    if (win._filerCurrentId === id) return win;
+  for (const win of appWindowHandles("filer")) {
+    if ((win as FilerWin)._filerCurrentId === id) return win;
   }
   return null;
 }
@@ -293,7 +272,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     pathBar?.destroy();
     // createPathBar is async (lazy-loads sdk/gui toolkit widgets) — see
     // js/path-bar.js's header comment; refresh() is already async.
-    pathBar = (await createPathBar({
+    pathBar = await createPathBar({
       path,
       onNavigate: (p: string) => nav.navigate(p),
       goBack: nav.goBack,
@@ -302,7 +281,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       canGoBack: nav.canGoBack,
       canGoForward: nav.canGoForward,
       canGoUp: nav.canGoUp,
-    })) as unknown as PathBarHandle;
+    });
     // pathBarHost/bodyHost are opaque `unknown` handles (Widget.hostEl) —
     // appendHostChild is the platform seam that moves a foreign module's own
     // element (path-bar's/folder-view's `.el`) into one without either side
@@ -331,7 +310,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
           entries.length + " " + noun + (entries.length === 1 ? "" : noun === "match" ? "es" : "s"),
         );
       },
-    }) as unknown as FolderViewHandle;
+    });
     clearHostChildren(v.bodyHost);
     appendHostChild(v.bodyHost, folderView.el);
 

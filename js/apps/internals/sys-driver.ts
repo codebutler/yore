@@ -17,7 +17,6 @@ import {
   removeItem as lsRemoveItem,
   onStorageChange as lsOnStorageChange,
 } from "../../../sdk/platform/local-storage.ts";
-import { onWindowNetworkEvents } from "../../../sdk/platform/dom.ts";
 import {
   heapStats,
   heapPct,
@@ -154,10 +153,10 @@ export function networkStatus(): {
 }
 
 export function onNetworkChange(fn: () => void): () => void {
-  const offWindow = onWindowNetworkEvents(fn);
-  const offConnection = platformOnNetworkChange(fn);
-  return () => {
-    offWindow();
-    offConnection();
-  };
+  // system-info.ts's onNetworkChange already registers exactly one
+  // `online`, one `offline`, and one `connection.change` listener — the
+  // same set the pre-#807 version wired directly. Do NOT also call
+  // sdk/platform/dom.ts's onWindowNetworkEvents here: it duplicates the
+  // online/offline pair, firing `fn` twice per transition.
+  return platformOnNetworkChange(fn);
 }

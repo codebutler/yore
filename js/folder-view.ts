@@ -72,13 +72,19 @@ import { isDropletEntry } from "./scripting/droplet-manifest.ts";
 
 export interface FolderViewHandle {
   el: unknown;
-  refresh: () => Promise<void>;
-  navigate: (path: string) => Promise<void>;
-  setViewMode: (mode: "icons" | "list") => void;
+  refresh: () => void;
+  navigate: (path: string) => void;
+  setViewMode: (mode: string) => void;
   getSelection: () => Set<string>;
   setSelection: (paths: Set<string> | Iterable<string>) => void;
   setEntries: (entries: unknown[] | null) => void;
-  handleArrowKey: (key: string) => void;
+  handleArrowKey: (e: {
+    metaKey?: boolean;
+    ctrlKey?: boolean;
+    altKey?: boolean;
+    shiftKey?: boolean;
+    key: string;
+  }) => boolean;
   destroy: () => void;
 }
 
@@ -268,7 +274,7 @@ export function createFolderView(opts: {
   onSelectionChange?: (paths: Set<string>) => void;
   onListChange?: (entries: FolderEntry[]) => void;
   entries?: unknown[] | null;
-}) {
+}): FolderViewHandle {
   let currentPath = opts.path;
   let mode = opts.viewMode === "list" ? "list" : "icons";
   /** @type {Set<string>} */
@@ -777,7 +783,13 @@ export function createFolderView(opts: {
   const arrowNav = arrowKeyTileNav({
     getTiles: () => [...root.querySelectorAll(".yore-folder-view-tile")],
   });
-  function handleArrowKey(e: KeyboardEvent) {
+  function handleArrowKey(e: {
+    metaKey?: boolean;
+    ctrlKey?: boolean;
+    altKey?: boolean;
+    shiftKey?: boolean;
+    key: string;
+  }): boolean {
     const consumed = arrowNav(e);
     if (consumed) {
       // IconGrid's own container class (see buildIconBody) — the widget no

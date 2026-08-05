@@ -158,7 +158,7 @@ export async function createPathBar({
   canGoBack?: () => boolean;
   canGoForward?: () => boolean;
   canGoUp?: () => boolean;
-}) {
+}): Promise<PathBarHandle> {
   const engine = await loadEngine();
   const { Box, Span, Icon, GhostButton, Input, accent, fg, openListbox } = engine;
 

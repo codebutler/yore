@@ -177,6 +177,7 @@
     "js/apps/pinball/pinball-window.ts",
     "js/apps/glider/index.ts",
     "js/apps/glider/view.ts",
+    "js/apps/glider/glider-window.ts",
     "js/apps/egg/index.ts",
     "js/apps/egg/view.ts",
     "js/apps/chopper/index.ts",

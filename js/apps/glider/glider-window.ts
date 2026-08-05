@@ -1,21 +1,34 @@
-// glider-window.ts — the DOM-owning driver for Glider. The toolkit view
-// (view.ts) builds the chrome (New Game toolbar + ROOM/LIVES/SCORE statusbar)
-// and hands this file the empty stage host element via `.hostEl()`; everything
-// genuinely DOM or per-frame — the 512×342 1-bit canvas, the game-over/pause
-// overlay, the physics step, the rAF loop, and the keyboard input — lives here.
-// Same seam as pinball-window.ts / cam-window.ts: a typed `.ts` driver reached
-// from index.ts. DOM-typed: checked with the real `dom` lib by
-// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
-// gate), zero `any` — the `.hostEl()` element is cast once at entry.
+// glider-window.ts — the DOM-FREE playfield driver for Glider (#627 Phase 3
+// capability-host port). The toolkit view (view.ts) builds the chrome (New
+// Game toolbar + ROOM/LIVES/SCORE statusbar) and hands this file the empty
+// stage host element via `.hostEl()`; everything genuinely per-frame — the
+// 512×342 1-bit canvas, the game-over/pause overlay, the physics step, the
+// rAF loop, and the keyboard input — lives here, expressed entirely through
+// `sdk/platform/dom.ts` + `canvas.ts`'s opaque handles (`El`/`CanvasEl`,
+// `wrapUnknown`/`attachCanvas`, the module-level `onGlobalKeys`). No DOM type
+// is named anywhere in this file — it's checked DOM-free by
+// tsconfig.nodom.json, same gate as every other toolkit app. (It used to be a
+// DOM-typed `tsconfig.drivers.json` driver, back when `.hostEl()` handed out
+// a raw `HTMLElement` and keyup only had `document.addEventListener` to reach
+// for; the capability-host primitives retired that need. Same shape as the
+// Pinball toolkit port, `js/apps/pinball/pinball-window.ts`.)
 //
 // The game physics + render live unchanged in ./game.ts (createGame / stepGame
 // / renderGame — which internally drive rooms.ts / entities.ts / sprites.ts) and
 // ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
+import {
+  createEl,
+  wrapUnknown,
+  onGlobalKeys,
+  type El,
+  type Dispose,
+  type KeySample,
+} from "../../../sdk/platform/dom.ts";
+import { attachCanvas } from "../../../sdk/platform/canvas.ts";
+import { prefersDark } from "../../../sdk/gui/toolkit.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
-import { asCanvas } from "../../../sdk/platform/canvas.ts";
-import { onGlobalKeys } from "../../../sdk/platform/dom.ts";
 
 const W = 512;
 const H = 342;
@@ -70,13 +83,11 @@ const STAGE_CSS = `
 }
 `;
 
-const styledRoots = new WeakSet<Node>();
-function ensureStyles(rootNode: ShadowRoot | Document | null): void {
-  if (!rootNode || styledRoots.has(rootNode)) return;
-  styledRoots.add(rootNode);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(STAGE_CSS);
-  rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
+const styledRoots = new WeakSet<El>();
+function ensureStyles(el: El): void {
+  if (styledRoots.has(el)) return;
+  styledRoots.add(el);
+  el.adopt(STAGE_CSS);
 }
 
 export interface GliderKey {
@@ -85,7 +96,6 @@ export interface GliderKey {
   meta: boolean;
   alt: boolean;
   inText: boolean;
-  consume?(): void;
 }
 
 export interface GliderSink {
@@ -104,28 +114,19 @@ export interface GliderDriver {
 }
 
 export function createGliderDriver(host: unknown, sink: GliderSink): GliderDriver {
-  const stage = host as HTMLElement;
-  ensureStyles(stage.getRootNode() as ShadowRoot | Document | null);
-  stage.className = "glider-stage";
+  const stage = wrapUnknown(host);
+  ensureStyles(stage);
+  stage.addClass("glider-stage");
 
-  // Create and mount the canvas through the DOM-typed driver layer.
-  const canvas = document.createElement("canvas");
-  canvas.className = "glider-canvas";
-  canvas.width = W;
-  canvas.height = H;
-  stage.appendChild(canvas);
-
-  // Wrap the canvas with CanvasEl to get the context in a DOM-free handle.
-  const canvasEl = asCanvas({ raw: canvas } as unknown as Parameters<typeof asCanvas>[0], {
-    willReadFrequently: false,
-  });
+  const canvasEl = attachCanvas(host, { willReadFrequently: false });
+  canvasEl.el.addClass("glider-canvas");
+  canvasEl.setBacking(W, H);
   const ctx = canvasEl.ctx();
   ctx.imageSmoothingEnabled = false;
 
-  // Create the overlay for game-over/pause messages.
-  const overlayEl = document.createElement("div");
-  overlayEl.className = "glider-overlay";
-  stage.appendChild(overlayEl);
+  const overlayEl = createEl("div");
+  overlayEl.addClass("glider-overlay");
+  stage.append(overlayEl);
 
   let rafId: number | null = null;
   let lastT = 0;
@@ -137,27 +138,21 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
   let paused = false;
   const input = { leftHeld: false, rightHeld: false };
 
-  function isDarkMode(): boolean {
-    return !!(
-      globalThis.matchMedia && globalThis.matchMedia("(prefers-color-scheme: dark)").matches
-    );
-  }
-
   function setOverlay(title: string | null, sub?: string): void {
-    while (overlayEl.firstChild) overlayEl.removeChild(overlayEl.firstChild);
+    overlayEl.clearChildren();
     if (!title) {
-      overlayEl.classList.remove("is-visible");
+      overlayEl.removeClass("is-visible");
       return;
     }
-    const t = document.createElement("div");
-    t.className = "glider-overlay-title";
-    t.textContent = title;
-    const s = document.createElement("div");
-    s.className = "glider-overlay-sub";
-    s.textContent = sub ?? "";
-    overlayEl.appendChild(t);
-    overlayEl.appendChild(s);
-    overlayEl.classList.add("is-visible");
+    const t = createEl("div");
+    t.addClass("glider-overlay-title");
+    t.text(title);
+    const s = createEl("div");
+    s.addClass("glider-overlay-sub");
+    s.text(sub ?? "");
+    overlayEl.append(t);
+    overlayEl.append(s);
+    overlayEl.addClass("is-visible");
   }
 
   function onPhaseChange(phase: string): void {
@@ -182,33 +177,35 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
     sink.setScore(String(game.score ?? 0));
   }
 
-  function onOverlayClick(): void {
+  overlayEl.on("click", () => {
     if (!game) return;
     if (game.phase === "won" || game.phase === "lost") startNewGame();
     else if (paused) {
       paused = false;
       setOverlay(null);
     }
-  }
-  overlayEl.addEventListener("click", onOverlayClick);
+  });
 
-  function onKeyDown(k: GliderKey): void {
-    if (k.inText) return;
-    if (k.meta || k.ctrl || k.alt) return;
-    if (!game) return;
-    const key = k.key;
-    if (key === "ArrowLeft") {
+  function onKeyDown(e: GliderKey): boolean {
+    if (e.inText) return false;
+    if (e.meta || e.ctrl || e.alt) return false;
+    if (!game) return false;
+    const k = e.key;
+    if (k === "ArrowLeft") {
       input.leftHeld = true;
       game.plane.facing = -1;
-      k.consume?.();
-    } else if (key === "ArrowRight") {
+      return true;
+    }
+    if (k === "ArrowRight") {
       input.rightHeld = true;
       game.plane.facing = +1;
-      k.consume?.();
-    } else if (key === " " || key === "Spacebar") {
+      return true;
+    }
+    if (k === " " || k === "Spacebar") {
       if (game.phase === "playing") game.plane.facing = -game.plane.facing;
-      k.consume?.();
-    } else if (key === "Escape") {
+      return true;
+    }
+    if (k === "Escape") {
       if (game.phase === "won" || game.phase === "lost") {
         startNewGame();
       } else {
@@ -216,8 +213,22 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
         if (paused) setOverlay("PAUSED", "Esc to resume");
         else setOverlay(null);
       }
-      k.consume?.();
+      return true;
     }
+    return false;
+  }
+
+  // Global (window-wide, not element-focus-scoped) keyup — a thrust key
+  // released while focus has moved elsewhere (Alt-tab, a click on another
+  // window) must still clear its held-key flag, or it sticks "on" forever.
+  // Down handling has no such concern (it goes through the arbitrated
+  // `cx.chrome.onKey` in view.ts, which only fires while this window is
+  // active), so only "up" samples are handled here.
+  function onDocumentKeyUp(k: KeySample): void {
+    if (k.kind !== "up") return;
+    if (!sink.isActive()) return;
+    if (k.key === "ArrowLeft") input.leftHeld = false;
+    if (k.key === "ArrowRight") input.rightHeld = false;
   }
 
   function loop(now: number): void {
@@ -230,33 +241,22 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
     lastT = now;
     if (!game) return;
     if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
-    renderGame(game, ctx, W, H, isDarkMode());
+    renderGame(game, ctx, W, H, prefersDark());
     syncHud();
   }
 
-  // Subscribe to keyboard input via the platform seam.
-  onGlobalKeys((k) => {
-    if (k.kind === "down") onKeyDown(k as unknown as GliderKey);
-    else if (k.kind === "up") {
-      if (k.key === "ArrowLeft") input.leftHeld = false;
-      if (k.key === "ArrowRight") input.rightHeld = false;
-    }
-  });
+  let offGlobalKeyUp: Dispose | null = null;
 
   return {
-    onKeyDown(e: GliderKey): boolean {
-      // This method is provided for external callers; the main input path
-      // goes through onGlobalKeys subscription above.
-      onKeyDown(e);
-      return true;
-    },
+    onKeyDown,
     newGame(): void {
       startNewGame();
     },
     start(): void {
       if (!game || game.phase === "won" || game.phase === "lost") startNewGame();
       if (rafId === null) {
-        lastT = globalThis.performance.now();
+        offGlobalKeyUp = onGlobalKeys(onDocumentKeyUp);
+        lastT = performance.now();
         rafId = requestAnimationFrame(loop);
       }
     },
@@ -265,10 +265,10 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
         cancelAnimationFrame(rafId);
         rafId = null;
       }
+      offGlobalKeyUp?.();
+      offGlobalKeyUp = null;
       input.leftHeld = input.rightHeld = false;
       paused = false;
-      // Keep keyboard subscription live until the driver is destroyed.
-      // Cleanup happens when the closure is garbage collected.
     },
   };
 }

@@ -30,7 +30,6 @@
     "js/apps/chopper/chopper-window.ts",
     "js/apps/egg/egg-window.ts",
     "js/apps/filer/filer-window.ts",
-    "js/apps/glider/glider-window.ts",
     "js/apps/hearts/hearts-window.ts",
     "js/apps/hearts/hearts.ts",
     "js/apps/internals/sys-driver.ts",

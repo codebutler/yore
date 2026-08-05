@@ -449,6 +449,10 @@ function respawnAfterDeath(
 
 // ── Render ─────────────────────────────────────────────────────────
 
+// Cached dither pattern. Rebuilt when the palette flips (dark mode).
+let ditherPattern: CanvasPattern | null = null;
+let ditherDark: boolean | null = null;
+
 export function renderGame(
   g: GliderState,
   ctx: OffscreenCanvasRenderingContext2D,
@@ -464,8 +468,15 @@ export function renderGame(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Draw dithered pattern in the interior region.
-  drawDither(ctx, fg, WALL_W, CEIL_Y, W - WALL_W * 2, FLOOR_Y - CEIL_Y);
+  // Draw dithered pattern in the interior region — a tiled CanvasPattern
+  // (built once per palette, from a canvas-origin-anchored 8x8 tile) rather
+  // than looping per-dot: tiling from the CANVAS origin keeps dot rows at
+  // the same absolute y as the pre-port fillRect loop (a region-anchored
+  // loop shifts every row by the region's own offset from the origin), and
+  // one fillRect per frame replaces ~9,600 of them at 60fps.
+  ensureDither(ctx, fg, bg, dark);
+  ctx.fillStyle = ditherPattern ?? bg;
+  ctx.fillRect(WALL_W, CEIL_Y, W - WALL_W * 2, FLOOR_Y - CEIL_Y);
 
   // Solid chrome bands: ceiling, floor, side walls.
   ctx.fillStyle = fg;
@@ -588,29 +599,33 @@ function drawSprite(
   }
 }
 
-// Draw dithered pattern: sparse dot grid (one pixel per 4x4 cell) tiled
-// across the given region. ~6% coverage — enough to read as patterned wall
-// without drowning the furniture/hazards/plane drawn over it.
-function drawDither(
+// Build (and cache) the dither tile as a repeating CanvasPattern — a sparse
+// dot grid, one pixel per 4x4 cell (~6% coverage), enough to read as
+// patterned wall without drowning the furniture/hazards/plane drawn over it.
+// `OffscreenCanvas` (not `document.createElement("canvas")`) so this stays
+// DOM-free under the no-DOM gate; `createPattern`'s own tiling always starts
+// at the destination canvas's origin, which is what keeps dot rows aligned
+// across the ceiling/floor bands regardless of the fillRect region's offset.
+function ensureDither(
   ctx: OffscreenCanvasRenderingContext2D,
   fg: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
+  bg: string,
+  dark: boolean,
 ) {
-  ctx.fillStyle = fg;
-  // Tile the 8×8 dither pattern across the region.
-  for (let ty = y; ty < y + h; ty += 8) {
-    for (let tx = x; tx < x + w; tx += 8) {
-      // Draw the sparse dot grid within this 8×8 tile.
-      for (let dy = 0; dy < 8; dy += 4) {
-        for (let dx = 0; dx < 8; dx += 4) {
-          ctx.fillRect(Math.floor(tx + dx), Math.floor(ty + dy), 1, 1);
-        }
-      }
+  if (ditherPattern && ditherDark === dark) return;
+  const off = new OffscreenCanvas(8, 8);
+  const oc = off.getContext("2d");
+  if (!oc) return;
+  oc.fillStyle = bg;
+  oc.fillRect(0, 0, 8, 8);
+  oc.fillStyle = fg;
+  for (let y = 0; y < 8; y += 4) {
+    for (let x = 0; x < 8; x += 4) {
+      oc.fillRect(x, y, 1, 1);
     }
   }
+  ditherPattern = ctx.createPattern(off, "repeat");
+  ditherDark = dark;
 }
 
 function drawPlane(

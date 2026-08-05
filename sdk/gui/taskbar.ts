@@ -261,10 +261,13 @@ yore-show-desktop:active {
 yore-task-button {
     display: inline-flex;
     align-items: center;
-    /* Shrinks aggressively (min-width:0) so a crowded taskbar squeezes the
-     buttons down rather than clipping the trailing ones — the label
-     ellipsifies first, and at the extreme only the glyph survives. */
-    flex: 1 1 auto;
+    /* flex-basis 0 (not auto) forces every button to the SAME width,
+     Win95-style — space is divided evenly among all buttons rather than
+     each claiming its own content width first. Shrinks aggressively
+     (min-width:0) so a crowded taskbar squeezes the buttons down rather
+     than clipping the trailing ones — the label ellipsifies first, and
+     at the extreme only the glyph survives. */
+    flex: 1 1 0;
     min-width: 0;
     max-width: 160px;
     padding: 0 8px;

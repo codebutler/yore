@@ -1354,6 +1354,41 @@ export function wordAtPoint(x: number, y: number): string {
   return text.slice(start, end).replace(/^['-]+|['-]+$/g, "");
 }
 
+/** Whether the OS/browser currently prefers a dark color scheme
+ *  (`prefers-color-scheme: dark`) — the DOM-free read of a one-shot
+ *  `matchMedia` query (a paper/skin re-apply reads this at the moment it
+ *  needs the current scheme, e.g. stickies' `applyPaperProps`). */
+export function prefersDarkMode(): boolean {
+  return !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+}
+
+/** Fires `fn()` whenever the OS/browser dark/light preference FLIPS — does
+ *  NOT fire immediately with the current state (same posture as a raw
+ *  `matchMedia(...).addEventListener("change", ...)`; pair with
+ *  `prefersDarkMode()` for the initial read). The DOM-free replacement for a
+ *  nodom-checked module's own `MediaQueryList` listener. Returns a disposer;
+ *  a no-op disposer if `matchMedia` isn't available. */
+export function onColorSchemeChange(fn: () => void): Dispose {
+  const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+  if (!mq) return () => {};
+  mq.addEventListener("change", fn);
+  return () => mq.removeEventListener("change", fn);
+}
+
+/** Schedule `cb` on the browser's idle queue (`requestIdleCallback`) when
+ *  available, falling back to a same-turn `setTimeout` otherwise — the
+ *  DOM-free replacement for a nodom-checked module's own capability probe
+ *  (bare `requestIdleCallback` is Window-only; it isn't declared under the
+ *  `webworker` lib the no-DOM gate compiles against, so a direct reference
+ *  fails to compile there even though it never names a DOM TYPE). */
+export function scheduleIdle(cb: () => void, timeout = 500): void {
+  const w = window as unknown as {
+    requestIdleCallback?: (fn: () => void, opts: { timeout: number }) => void;
+  };
+  if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(cb, { timeout });
+  else setTimeout(cb, 0);
+}
+
 // ── module-level window events (#627 Phase 3 §1) ────────────────────────
 // Window-scoped — not tied to any one `El` — for the "keyup anywhere / blur
 // clears held keys" pattern several games need (asteroids/tetris/chopper):
@@ -1745,6 +1780,79 @@ export function onHostDisconnected(hostEl: unknown, fn: () => void): Dispose {
   });
   obs.observe(document.body, { childList: true, subtree: true });
   return () => obs.disconnect();
+}
+
+// ── additional opaque-window seams (stickies-window.ts, #807) ──────────
+// The stickies driver reads/writes window attributes and classes directly
+// on its opaque window handle without unwrapping it — instead of using
+// `wrapUnknown(win).method(...)`, it calls these seams that wrap internally.
+
+/** Read whether an opaque window handle currently has a given class —
+ *  the stickies' `.hasClass("active"/"minimized")` check. */
+export function hostHasClass(win: unknown, className: string): boolean {
+  return wrapUnknown(win).hasClass(className);
+}
+
+/** Read a `data-*` attribute value off an opaque window handle (undefined if unset) —
+ *  the stickies' `.getData("color")` read for paper-palette lookup. */
+export function hostGetData(win: unknown, key: string): string | undefined {
+  return wrapUnknown(win).getData(key);
+}
+
+/** Set a `data-*` attribute on an opaque window handle —
+ *  the stickies' `.setData("color", ...)` write. */
+export function hostSetData(win: unknown, key: string, value: string): void {
+  wrapUnknown(win).setData(key, value);
+}
+
+/** Remove a `data-*` attribute from an opaque window handle —
+ *  the stickies' `.removeData("color")` cleanup. */
+export function hostRemoveData(win: unknown, key: string): void {
+  wrapUnknown(win).removeData(key);
+}
+
+/** Set an inline style property on an opaque window handle —
+ *  the stickies' paper-color inline styles. */
+export function hostSetStyle(win: unknown, prop: string, value: string): void {
+  wrapUnknown(win).style(prop, value);
+}
+
+/** Set an attribute on an opaque window handle —
+ *  the stickies' `.attr("skin", "paper")` and similar. */
+export function hostAttr(win: unknown, name: string, value: string): void {
+  wrapUnknown(win).attr(name, value);
+}
+
+/** Remove an attribute from an opaque window handle —
+ *  the stickies' `.removeAttr("sticky")` cleanup. */
+export function hostRemoveAttr(win: unknown, name: string): void {
+  wrapUnknown(win).removeAttr(name);
+}
+
+/** Test whether an opaque window handle has an attribute —
+ *  the stickies' `.hasAttr("sticky")` check. */
+export function hostHasAttr(win: unknown, name: string): boolean {
+  return wrapUnknown(win).hasAttr(name);
+}
+
+/** Remove an opaque window handle from the DOM —
+ *  the stickies' window cleanup. */
+export function hostRemove(win: unknown): void {
+  wrapUnknown(win).remove();
+}
+
+/** Fire `fn` whenever the opaque window handle's `yore-window-geom-changed`
+ *  custom event fires (end-of-resize-drag geometry settle) — the stickies'
+ *  driver never unwraps its window handle to listen for it. */
+export function onHostGeomChanged(win: unknown, fn: () => void): Dispose {
+  return wrapUnknown(win).on("yore-window-geom-changed", () => fn());
+}
+
+/** Fire `fn` with a `PointerSample` on `contextmenu` anywhere inside an
+ *  opaque window handle — the stickies' right-click note menu, for a
+ *  driver that never unwraps its window handle itself. */
+export function onHostContextMenu(win: unknown, fn: (p: PointerSample) => void): Dispose {
+  return wrapUnknown(win).on("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)));
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

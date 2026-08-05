@@ -30,7 +30,6 @@
     "js/apps/paint/paint-window.ts",
     "js/apps/paint/strokes.ts",
     "js/apps/retro/player.ts",
-    "js/apps/reversi/reversi-window.ts",
     "js/apps/sheet/sheet-window.ts",
     "js/apps/sheet/overlay.ts",
     "js/apps/slide/render.ts",
@@ -43,8 +42,6 @@
     "js/apps/solitaire/games/pyramid.ts",
     "js/apps/solitaire/games/types.ts",
     "js/apps/solitaire/solitaire-window.ts",
-    "js/apps/stickies/stickies-window.ts",
-    "js/apps/text/text-window.ts",
     "js/apps/tic80/tic80-driver.ts",
     "js/apps/wine/wine-worker-shell.ts",
     "js/apps/wine/rootless-host.ts",
@@ -56,8 +53,6 @@
     "js/apps/paint/index.ts",
     "js/apps/paint/share.ts",
     "js/apps/slide/transition.ts",
-    "js/apps/tetris/audio.ts",
-    "js/apps/wire/library.ts",
-    "js/apps/wire/settings.ts"
+    "js/apps/tetris/audio.ts"
   ]
 }

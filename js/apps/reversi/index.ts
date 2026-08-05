@@ -27,8 +27,8 @@ export function create() {
       const view = buildReversiView(chrome, {
         onNew: () => driver?.newGame(),
       });
-      view.withBoardHost((el) => {
-        driver = createReversiDriver(el, {
+      view.withBoardHost((boardEl) => {
+        driver = createReversiDriver(boardEl, {
           setScore: (b, w) => view.setScore(b, w),
           setStatus: (text) => view.setStatus(text),
           activate: () => chrome.activate(),

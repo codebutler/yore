@@ -13,6 +13,7 @@ import * as settings from "./settings.ts";
 import { sniffMagic } from "../../magic.ts";
 import { extractMeta } from "./meta.ts";
 import { MAX_FILE_BYTES } from "./protocol.ts";
+import { scheduleIdle } from "../../../sdk/platform/dom.ts";
 
 const MAX_DEPTH = 4;
 const MAX_FILES = 5_000;
@@ -333,10 +334,6 @@ function scheduleIndexing(scanTokenAtStart: number) {
   const queue = catalog.filter((r) => r.indexState === "pending" && !r.oversize);
   if (!queue.length) return;
   let active = 0;
-  const idle = (cb: () => void) =>
-    typeof requestIdleCallback === "function"
-      ? requestIdleCallback(cb, { timeout: 500 })
-      : setTimeout(cb, 0);
 
   const next = () => {
     if (scanTokenAtStart !== scanToken) return;
@@ -344,7 +341,7 @@ function scheduleIndexing(scanTokenAtStart: number) {
       const row = queue.shift();
       if (!row) break;
       active++;
-      idle(() =>
+      scheduleIdle(() =>
         indexOne(row).finally(() => {
           active--;
           next();
@@ -437,6 +434,17 @@ async function materializeBytesForIndex(rec: {
     }
   }
   return null;
+}
+
+// `interface Error { code?: string }` is declared globally in
+// js/types/globals.d.ts, but tsconfig.nodom.json compiles this file as a
+// standalone `files` root (no `include` glob), so that ambient .d.ts never
+// lands in the program and the property read fails there. A local cast
+// avoids depending on the global augmentation at all.
+function codedError(code: string): Error {
+  const err = new Error(code) as Error & { code: string };
+  err.code = code;
+  return err;
 }
 
 function bytesToHex(u8: Iterable<number> | ArrayLike<number>) {
@@ -576,17 +584,13 @@ export async function listTree(path: string): Promise<ListEntry[]> {
     );
   }
   if (!isPathShared(path)) {
-    const err = new Error("EFORBIDDEN");
-    err.code = "EFORBIDDEN";
-    throw err;
+    throw codedError("EFORBIDDEN");
   }
   let entries: VfsListRow[];
   try {
     entries = (await vfsList(path)) as VfsListRow[];
   } catch {
-    const err = new Error("ENOENT");
-    err.code = "ENOENT";
-    throw err;
+    throw codedError("ENOENT");
   }
   // path already passed isPathShared() above, so rootOf(path) is non-null.
   const root = rootOf(path) as string;

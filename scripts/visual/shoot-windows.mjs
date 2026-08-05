@@ -264,7 +264,11 @@ const SCENES = [
   // Connect button, no progress/error/stats. ensureOnline() no longer opens
   // this window (connect feedback is a toast); open it explicitly.
   { name: 'sys-network-dialup', win: true, open: async () => {
-    const n = await import('/js/network/tray.ts');
+    // openNetworkStatus moved to network/tray.ts when the YoreNet chrome was
+    // split out of the fabric (#843). run.sh serves an OLD worktree while
+    // running the CURRENT script, so fall back to the pre-split home or every
+    // cross-ref baseline of this window silently goes missing.
+    const n = await import('/js/network/tray.ts').catch(() => import('/js/network/index.ts'));
     await n.openNetworkStatus();
     const w = /** @type {any} */ (document.querySelector('.yore-window[app="network"]'));
     if (w) { w.removeAttribute('data-pre-scene'); w.classList.remove('minimized'); }

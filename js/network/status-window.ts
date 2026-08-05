@@ -310,9 +310,24 @@ export function hideStatusWindow() {
   userOpenedModal = false; // re-arm; next open decides afresh
 }
 
-/** True while the user has Status open (drives the tray's fail-toast gate). */
-export function isStatusOpen() {
-  return userOpenedModal && !!modalWin && !modalWin.classList.contains("minimized");
+/**
+ * True once the user has ASKED for Status, from the click onward — including
+ * the async mount, before the window exists. This is the fail-toast gate: a
+ * dial that fails while Status is still mounting must not also toast, or the
+ * user gets the error twice (the window is about to show it with a Retry
+ * button). Cleared by hideStatusWindow().
+ */
+export function isStatusRequested() {
+  return userOpenedModal;
+}
+
+/**
+ * True while the window is actually on screen — the stricter predicate, for
+ * the tray's show/hide toggle (a mid-mount click should fall through to
+ * "open", not "hide something that isn't up yet").
+ */
+export function isStatusVisible() {
+  return !!modalWin && !modalWin.classList.contains("minimized");
 }
 
 // Subscribe once, on first mount — before that there is nothing to render

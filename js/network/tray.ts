@@ -101,15 +101,23 @@ export async function openNetworkStatus() {
   return (await loadStatus()).openStatusWindow();
 }
 
-function statusIsOpen() {
-  return !!statusMod?.isStatusOpen();
+// Two predicates, deliberately: the toggle needs "is it on screen?", the
+// fail-toast gate needs "has the user asked for it?" — which is true from the
+// click onward, INCLUDING the async mount. Collapsing them into one lets a
+// dial that fails mid-mount toast an error the window is about to show
+// anyway (caught in review on #844).
+function statusIsVisible() {
+  return !!statusMod?.isStatusVisible();
+}
+function statusIsRequested() {
+  return !!statusMod?.isStatusRequested();
 }
 
 function trayClick() {
   // Toggle: if Status is open, close it; otherwise show it. Manual tray
   // click never auto-dials — Connect (in Status) / tray Connect… /
   // ensureOnline() from apps are the dial paths.
-  if (statusIsOpen()) statusMod?.hideStatusWindow();
+  if (statusIsVisible()) statusMod?.hideStatusWindow();
   else openNetworkStatus();
 }
 
@@ -173,7 +181,7 @@ function onStateChange(next: string) {
   dismissConnectToast();
   const err = getLastError();
   // Status already shows the error + a Retry button, so don't double up.
-  if (err && !statusIsOpen()) {
+  if (err && !statusIsRequested()) {
     notify(err.message || err.code, {
       title: "YoreNet",
       timeout: 8000,

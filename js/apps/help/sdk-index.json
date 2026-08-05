@@ -1304,7 +1304,12 @@
           "path": "js/network/status-window.ts",
           "title": "status-window",
           "blurb": "The YoreNet Status window — the dial-up card the user opens from the tray (Status… / tray click).",
-          "exports": ["openStatusWindow", "hideStatusWindow", "isStatusOpen"]
+          "exports": [
+            "openStatusWindow",
+            "hideStatusWindow",
+            "isStatusRequested",
+            "isStatusVisible"
+          ]
         },
         {
           "path": "js/network/tray.ts",

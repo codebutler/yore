@@ -178,6 +178,21 @@ export interface WheelSample {
  *  plain DOM listener. */
 export interface PointerStreamOpts {
   capture?: boolean;
+  /** `onGlobalPointerStream` only. Binds the down/move/up/cancel trio on
+   *  `document` in the CAPTURE phase instead of the default `window` bubble
+   *  phase — so a handler runs BEFORE every downstream listener in the path
+   *  and its `consume()` (stopPropagation) actually swallows the event for
+   *  them. A wallpaper that has to beat the desktop's own mouse handling (and
+   *  not merely observe it at the last node in the path) opts in here. */
+  phase?: "capture";
+  /** `onGlobalPointerStream` only. Uses the legacy MOUSE event family
+   *  (`mousedown`/`mousemove`/`mouseup`) instead of pointer events for the
+   *  down/move/up trio. Two behaviors differ and a caller may depend on
+   *  either: `preventDefault()` on a `mousemove` suppresses text selection
+   *  (a `pointermove` has no such default action), and some browsers cancel
+   *  the whole gesture when `preventDefault()` is called on a `pointerdown`.
+   *  `onCancel` has no mouse counterpart and stays on `pointercancel`. */
+  family?: "mouse";
   onDown?(p: PointerSample): void;
   onMove?(p: PointerSample): void;
   onUp?(p: PointerSample): void;
@@ -1293,9 +1308,12 @@ export function onVisibilityChange(fn: (hidden: boolean) => void): Dispose {
  *  `pointer-events: none` (so desktop windows underneath stay draggable), so a
  *  canvas-scoped listener sees nothing and the stream has to ride the window
  *  instead. Down/move/up/cancel bind to `window` (bubble, matching the games'
- *  historical window-level `mousemove`/`mousedown`); `onClick`/`onContextMenu`
- *  bind to `document` in the CAPTURE phase so a handler can `consume()` before
- *  the desktop's own bubble-phase context-menu/click handlers run. `capture`
+ *  historical window-level `mousemove`/`mousedown`) unless `phase: "capture"`
+ *  moves them to `document` in the capture phase, and use pointer events
+ *  unless `family: "mouse"` selects the legacy mouse family (see
+ *  `PointerStreamOpts`); `onClick`/`onContextMenu` ALWAYS bind to `document`
+ *  in the CAPTURE phase so a handler can `consume()` before the desktop's own
+ *  bubble-phase context-menu/click handlers run. `capture`
  *  (setPointerCapture) has no meaning without an owning element and is ignored
  *  here. Each sample's `hits(selector)` resolves against the real element under
  *  the pointer (the canvas being transparent), the DOM-free replacement for the
@@ -1312,10 +1330,13 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
     target.addEventListener(type, listener, capture);
     disposers.push(() => target.removeEventListener(type, listener, capture));
   };
-  if (opts.onDown) bind(window, "pointerdown", opts.onDown, false);
-  if (opts.onMove) bind(window, "pointermove", opts.onMove, false);
-  if (opts.onUp) bind(window, "pointerup", opts.onUp, false);
-  if (opts.onCancel) bind(window, "pointercancel", opts.onCancel, false);
+  const capturePhase = opts.phase === "capture";
+  const host: Window | Document = capturePhase ? document : window;
+  const mouse = opts.family === "mouse";
+  if (opts.onDown) bind(host, mouse ? "mousedown" : "pointerdown", opts.onDown, capturePhase);
+  if (opts.onMove) bind(host, mouse ? "mousemove" : "pointermove", opts.onMove, capturePhase);
+  if (opts.onUp) bind(host, mouse ? "mouseup" : "pointerup", opts.onUp, capturePhase);
+  if (opts.onCancel) bind(host, "pointercancel", opts.onCancel, capturePhase);
   if (opts.onClick) bind(document, "click", opts.onClick, true);
   if (opts.onContextMenu) bind(document, "contextmenu", opts.onContextMenu, true);
   return () => {

@@ -8,7 +8,7 @@
       "author": "Claude (Claude Code) with Eric",
       "session": "https://claude.ai/code/session_01Es13Ly2HKiQr5dV9YoXV7V",
       "tags": ["wallpapers", "sdk-platform", "no-dom-gate", "matter-js", "canvas"],
-      "summary": "Ported matrix/mandelbrot/snow/pipes/conway off tsconfig.drivers.json onto the DOM-free no-DOM gate, using the existing sdk/platform seams instead of inventing a new one — plus a redo after review caught a stray DOM-element key hiding in snow's obstacle map."
+      "summary": "Ported matrix/mandelbrot/snow/pipes/conway off tsconfig.drivers.json onto the DOM-free no-DOM gate — plus two rounds of review, one catching a DOM-element key hiding in snow's obstacle map and one catching three \"close enough\" seam swaps that quietly changed mandelbrot's behavior."
     },
     {
       "slug": "2026-07-31-blog-full-timestamps",

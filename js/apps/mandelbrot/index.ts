@@ -13,26 +13,28 @@
 // alias at the boundary.
 //
 // #627: DOM-free. Draws through a platform CanvasEl (a real fullscreen
-// canvas, mounted via mountToDocumentBody — same "js/lib/toy-shell.ts
+// canvas, mounted via mountCanvasToDocumentBody — same "js/lib/toy-shell.ts
 // makeWallpaperHost" shape every other full-window canvas wallpaper uses).
-// Input rides onGlobalPointerStream: down/move/up on `window` (bubble) plus
-// contextmenu on `document` (capture, so we beat the desktop's own
-// right-click menu — the one thing the classic DOM listeners were pinned to
-// capture-phase for). Resize is observed off the canvas element itself
-// (ResizeObserver, via El.observeSize) rather than a `window` "resize"
-// listener, since `window` isn't a legal identifier under the no-DOM lib.
-// Dark-mode reads through sdk/gui/toolkit's prefersDark() instead of
+// Input rides onGlobalPointerStream with `family: "mouse"` + `phase:
+// "capture"`, which reproduces the classic document-capture mouse listeners
+// exactly; the viewport reads go through platform's viewport()/onWindowResize
+// seams. Dark-mode reads through sdk/gui/toolkit's prefersDark() instead of
 // matchMedia.
 
 import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
 import {
-  mountToDocumentBody,
   onGlobalPointerStream,
+  onWindowResize,
+  viewport,
   type Dispose,
   type PointerSample,
 } from "../../../sdk/platform/dom.ts";
-import { createCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
+import {
+  createCanvas,
+  mountCanvasToDocumentBody,
+  type CanvasEl,
+} from "../../../sdk/platform/canvas.ts";
 import { prefersDark } from "../../../sdk/gui/toolkit.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
@@ -131,26 +133,27 @@ export function create() {
 
   function buildCanvas() {
     canvas = createCanvas();
-    const el = canvas.el;
-    el.attr("id", "mandelbrot-canvas");
     // will-change: transform promotes the canvas to its own GPU layer.
     // Without it, the sim-resolution canvas (much smaller than its CSS
     // box) sometimes failed to composite at all on this page — pixels
     // were in the backing store but never blitted to the screen. The
     // hint is essentially free here since we repaint every frame anyway.
-    el.style("position", "fixed");
-    el.style("inset", "0");
-    el.style("width", "100vw");
-    el.style("height", "100vh");
-    el.style("z-index", "10000");
-    el.style("pointer-events", "none");
-    el.style("will-change", "transform");
-    disposeMount = mountToDocumentBody(el);
+    canvas.style("position", "fixed");
+    canvas.style("inset", "0");
+    canvas.style("width", "100vw");
+    canvas.style("height", "100vh");
+    canvas.style("z-index", "10000");
+    canvas.style("pointer-events", "none");
+    canvas.style("will-change", "transform");
+    disposeMount = mountCanvasToDocumentBody(canvas);
   }
 
   function allocate() {
     if (!canvas) return;
-    const box = canvas.clientBox();
+    // The VIEWPORT's size, not the canvas element's client box — an
+    // element's clientWidth excludes a scrollbar, window.innerWidth
+    // doesn't, and the sim grid has always been sized off the latter.
+    const box = viewport();
     cols = Math.max(2, Math.ceil(box.width / SIM_SCALE));
     rows = Math.max(2, Math.ceil(box.height / SIM_SCALE));
     canvas.setBacking(cols, rows);
@@ -374,14 +377,18 @@ export function create() {
       }
       return false;
     });
-    // Pointer-event-based drag-vs-click discrimination: a release after
+    // Mouse-event-based drag-vs-click discrimination: a release after
     // movement > DRAG_THRESHOLD_PX is a pan; otherwise it's a zoom-in
-    // click. down/move/up bind to `window` (bubble); contextmenu binds to
-    // `document` in the CAPTURE phase so we beat the desktop's own
-    // right-click menu (onGlobalPointerStream's fixed contract — see
-    // sdk/platform/dom.ts). Mousedowns landing on a window pass through (we
-    // check the mask at start) so window dragging still works.
+    // click. Mouse events (rather than pointer events) avoid quirks
+    // where preventDefault on pointerdown silently cancels the gesture
+    // in some browsers, and are what makes preventDefault suppress
+    // text-selection during a pan. All listeners are capture-phase so we
+    // beat the desktop context-menu handler. Mousedowns landing on a
+    // window pass through (we check the mask at start) so window dragging
+    // still works.
     unregisterPointer = onGlobalPointerStream({
+      family: "mouse",
+      phase: "capture",
       onDown: (p: PointerSample) => {
         if (p.button !== 0) return;
         if (isMaskedAtClient(p.clientX, p.clientY)) return;
@@ -435,11 +442,9 @@ export function create() {
         zoomAt(p.clientX, p.clientY, 1 / ZOOM_FACTOR);
       },
     });
-    // Resize is observed off the canvas element's own content box (it's
-    // styled 100vw/100vh, so this tracks the viewport) rather than a
-    // `window` "resize" listener — `window` isn't a legal identifier under
-    // the no-DOM lib.
-    unregisterResize = canvas ? canvas.el.observeSize(() => allocate()) : null;
+    unregisterResize = onWindowResize(() => {
+      allocate();
+    });
   }
 
   function detach() {

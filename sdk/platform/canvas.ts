@@ -30,7 +30,14 @@
 // `fitBackingToClientBox`, never the element attributes — those go through the
 // context's own `OffscreenCanvas`, which is what this handle mutates.
 
-import { El, createEl, wrapUnknown, type Dispose, type Rect } from "./dom.ts";
+import {
+  El,
+  createEl,
+  mountToDocumentBody,
+  wrapUnknown,
+  type Dispose,
+  type Rect,
+} from "./dom.ts";
 
 /** Forwarded to `getContext("2d", …)` when constructing a surface — the one
  *  option a scratch/sampling canvas needs (`willReadFrequently`, cam's sampler
@@ -248,4 +255,14 @@ export function dataUrlFromImageData(data: ImageData): string {
   if (!ctx) return "";
   ctx.putImageData(data, 0, 0);
   return scratch.toDataURL();
+}
+
+/** Append a `CanvasEl` straight to `document.body` — the body-mounted
+ *  fullscreen-layer pattern (a wallpaper's `position: fixed; inset: 0` canvas
+ *  at its own z-index), returning a disposer that removes it. Same posture as
+ *  `attachCanvas`: the `.el` reach lives HERE, inside platform, so a DOM-free
+ *  caller composes its layer through `createCanvas` + `style()` + this and
+ *  never touches the element handle. */
+export function mountCanvasToDocumentBody(c: CanvasEl): Dispose {
+  return mountToDocumentBody(c.el);
 }

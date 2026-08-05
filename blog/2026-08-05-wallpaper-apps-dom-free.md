@@ -6,9 +6,9 @@ session: https://claude.ai/code/session_01Es13Ly2HKiQr5dV9YoXV7V
 tags: [wallpapers, sdk-platform, no-dom-gate, matter-js, canvas]
 summary: >
   Ported matrix/mandelbrot/snow/pipes/conway off tsconfig.drivers.json onto
-  the DOM-free no-DOM gate, using the existing sdk/platform seams instead of
-  inventing a new one — plus a redo after review caught a stray DOM-element
-  key hiding in snow's obstacle map.
+  the DOM-free no-DOM gate — plus two rounds of review, one catching a
+  DOM-element key hiding in snow's obstacle map and one catching three
+  "close enough" seam swaps that quietly changed mandelbrot's behavior.
 ---
 
 Epic #627 has been unwinding `js/apps/**` off the DOM one batch at a time —
@@ -33,12 +33,9 @@ Matrix's glyph atlas got the same treatment on the allocation side:
 Mandelbrot is different — it manages its own fullscreen `position:fixed`
 canvas at `z-index: 10000` with `pointer-events: none`, independent of the
 grid. That one moved onto `sdk/platform/canvas.ts`'s `CanvasEl` (construct
-via `createCanvas()`, mount with `dom.ts`'s `mountToDocumentBody`), with
-pointer input riding `onGlobalPointerStream` (window-level down/move/up,
-document-capture contextmenu — preserving "beat the desktop's own
-right-click handler") and resize tracked via `ResizeObserver` on the canvas
-element itself instead of a `window.addEventListener("resize", …)` that
-can't exist under the no-DOM lib.
+via `createCanvas()`, mount with `mountCanvasToDocumentBody`), with pointer
+input riding `onGlobalPointerStream` and the viewport reads riding
+`viewport()` / `onWindowResize()`.
 
 ## Matter.js and the poisoned global
 
@@ -75,11 +72,53 @@ type from `Map<unknown, …>` to `Map<string, …>`) was the whole fix — the
 rest of the physics sync (position/velocity updates, add/remove on the
 Matter world) didn't need to change at all.
 
+## The second redo: "close enough" seams that quietly change behavior
+
+Round two of review was harsher, and more useful. Mandelbrot had passed all
+four gates and *looked* ported, but three of its substitutions were not
+behavior-preserving — each one a case of reaching for the nearest existing
+seam instead of extending platform:
+
+- **`ResizeObserver` is not `window.addEventListener("resize")`.** A
+  `ResizeObserver` fires an initial observation immediately after
+  `observe()`, so `allocate()` ran a second time right after `start()` —
+  reallocating every buffer and wiping the mask fade state. The original
+  never did that. The fix is a five-line `onWindowResize()` next to the
+  existing `onWindowBlur()` in `sdk/platform/dom.ts`. "`window` isn't a
+  legal identifier under the no-DOM lib" is a reason to *add a seam*, not a
+  reason to change semantics.
+- **Pointer events are not mouse events, and bubble is not capture.** The
+  classic code bound `mousedown`/`mousemove`/`mouseup` on `document` with
+  `capture: true`; the port bound `pointerdown`/`pointermove`/`pointerup` on
+  `window` in the bubble phase. Both halves matter: `preventDefault()` on a
+  `pointermove` does nothing (there's no text-selection default action to
+  suppress, so panning started dragging a desktop text selection), and
+  `stopPropagation()` at the `window` bubble step — the last node in the
+  path — is a no-op, so the mouseup the original swallowed now reached
+  everyone. `PointerStreamOpts` grew opt-in `family: "mouse"` and
+  `phase: "capture"` flags that reproduce the original binding exactly.
+- **`clientBox()` is not `window.innerWidth`.** An element's `clientWidth`
+  excludes a scrollbar. `dom.ts` already exported `viewport()` for precisely
+  this read.
+
+None of these would have shown up in a typecheck, a lint, or a screenshot of
+a static frame. The pattern to remember: when a port swaps API A for API B
+because B is "the DOM-free one", write down what differs between them —
+event family, propagation phase, first-callback timing, what a
+`preventDefault()` actually cancels. If anything differs, extend platform.
+The whole point of `sdk/platform/` is that it can grow; a program file
+silently accepting a different behavior is the one thing it can't absorb.
+
+(One instrumented run settles it: dispatching a cancelable `mousemove`
+mid-drag and reading `defaultPrevented` back proves the text-selection
+suppression is live, in a way "the screenshot looks right" never could.)
+
 ## What made this round easy
 
 Most of the actual heavy lifting for this batch was already done upstream:
 `sdk/platform/dom.ts`'s `onGlobalPointerStream`/`mountToDocumentBody` and
-`canvas.ts`'s `CanvasEl` existed and needed zero changes, `desktop-obstacles.ts`
+`canvas.ts`'s `CanvasEl` existed and needed only small, additive extensions
+(three of them, all from round two above), `desktop-obstacles.ts`
 already had a DOM-free-safe `id` field sitting right next to the `el` it was
 mistakenly being used instead of, and `js/keyboard.ts`'s `pushHandler`
 already worked from a structurally-typed `{ key: string }` callback (a

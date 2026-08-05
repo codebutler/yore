@@ -1,16 +1,16 @@
-// Sharing settings view, on the sdk/gui toolkit (DOM-free). Master
-// enable/disable, computer name (visible to peers under /Network), the list of
-// folders peers can browse + drop files into, the net-web "serve my site"
-// switch, and the shell-server "Allow remote shell (telnet)" switch. (The
-// script-permissions table moved to settings-security.) Writes flow through
+// Sharing settings view, on the sdk/gui toolkit (DOM-free). Computer name
+// (visible to peers under /Network) plus three peer services, each with its
+// own toggle: file sharing (the folders peers can browse + drop files into,
+// nested under its row), the net-web "serve my site" switch, and the
+// shell-server "Allow remote shell (telnet)" switch. (The script-permissions
+// table moved to settings-security.) Writes flow through
 // js/net-fs/identity.js; a hostname/folder save triggers a hello re-broadcast
 // so connected peers pick up the change immediately.
 //
-// Redesigned around the toolkit's Panel/ListRow/Dot primitives: a header band
-// with a live status LED + the master switch, a computer-name identity card,
-// icon-led folder rows, service rows (web site / remote shell) with their own
-// LEDs, and the permissions list — replacing the original flat column of
-// checkboxes and blurbs.
+// Redesigned around the toolkit's Panel/Dot primitives: a header band with a
+// live status LED, a computer-name identity card, and a Services panel of
+// FieldLabel rows (File Sharing / Web Site / Remote Shell) with per-service
+// LEDs — replacing the original flat column of checkboxes and blurbs.
 
 import {
   Window,
@@ -192,9 +192,12 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     setStatus("Removed " + path + ".");
   }
 
-  // ── header band: icon + title + live status LED + the master switch ──
+  // ── header band: icon + title + live status LED ──
+  const anyOn = computed(() => enabled.get() || webOn.get() || shellOn.get());
   const statusLine = computed(() =>
-    enabled.get() ? `Visible on YoreNet as “${hostname.get()}”` : "Off — invisible to peers",
+    anyOn.get()
+      ? `Visible on YoreNet as “${hostname.get()}”`
+      : "All services off — invisible to peers",
   );
 
   const header = new Box()
@@ -207,37 +210,13 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
         .gap(3)
         .grow()
         .minW(0)
-        .child(new Bold().size(19).letterSpacing(0.04).text("File Sharing"))
+        .child(new Bold().size(19).letterSpacing(0.04).text("Sharing"))
         .child(
           new Box()
             .flexRow()
             .gap(6)
-            .child(led(enabled))
+            .child(led(anyOn))
             .child(new Span().size(13).color(fg(0.6)).ellipsis().bindText(statusLine)),
-        ),
-    )
-    .child(
-      new FieldLabel()
-        .flexRow()
-        .flexNone()
-        .gap(6)
-        .cursor("pointer")
-        .tooltip("Enable file sharing")
-        .child(
-          new Checkbox()
-            .m(0)
-            .bindChecked(enabled)
-            .onChange(async (on) => {
-              await setSharingEnabled(on);
-              enabled.set(on);
-              setStatus(on ? "Sharing on." : "Sharing off.");
-            }),
-        )
-        .child(
-          new Span()
-            .size(14)
-            .color(fg(0.75))
-            .bindText(computed(() => (enabled.get() ? "On" : "Off"))),
         ),
     );
 
@@ -303,7 +282,8 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
             .flexRow()
             .gap(8)
             .padY(4)
-            .padX(10)
+            .padL(50)
+            .padR(10)
             .hover((s) => s.bg(accent(0.08)))
             .child(new Icon("folder").w(16).h(16).color(accent(0.8)).flexNone())
             .child(new Span().grow().color(fg(0.95)).ellipsis().text(path))
@@ -325,28 +305,13 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .maxH(132)
     .scrollY();
 
-  const foldersPanel = flushPanel("Shared Folders")
-    .child(folderRows)
-    .child(
-      new Box()
-        .flexRow()
-        .gap(8)
-        .padX(10)
-        .padT(2)
-        .child(hint("Peers can browse these and drop files in.").grow())
-        .child(
-          new Button()
-            .icon("plus", "Add Folder…")
-            .flexNone()
-            .onClick(() => void addFolder()),
-        ),
-    );
-
-  // Everything gated by the master switch dims (and stops taking clicks) when
-  // it's off, so the relationship reads at a glance.
-  const gated = new Box()
+  // The folders block nests under the File Sharing service row; it dims (and
+  // stops taking clicks) while that service is off, so the relationship reads
+  // at a glance.
+  const foldersBlock = new Box()
     .flexCol()
-    .gap(10)
+    .gap(2)
+    .padB(4)
     .transition("opacity 120ms ease")
     .bindStyle(
       "opacity",
@@ -356,10 +321,24 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
       "pointer-events",
       computed(() => (enabled.get() ? "auto" : "none")),
     )
-    .child(namePanel)
-    .child(foldersPanel);
+    .child(folderRows)
+    .child(
+      new Box()
+        .flexRow()
+        .gap(8)
+        .padL(50)
+        .padR(10)
+        .padT(2)
+        .child(hint("Peers can browse & drop files.").grow())
+        .child(
+          new Button()
+            .icon("plus", "Add Folder…")
+            .flexNone()
+            .onClick(() => void addFolder()),
+        ),
+    );
 
-  // ── services (net-web site + remote shell) ──
+  // ── services (file sharing + net-web site + remote shell) ──
   function serviceRow(opts: {
     icon: string;
     name: string;
@@ -397,6 +376,24 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
   }
 
   const servicesPanel = flushPanel("Services")
+    .child(
+      serviceRow({
+        icon: "folder",
+        name: "File Sharing",
+        desc: "Your computer appears in /Network; peers browse the folders below.",
+        on: enabled,
+        tooltip: "Enable file sharing",
+        onToggle: (on) => {
+          void (async () => {
+            await setSharingEnabled(on);
+            enabled.set(on);
+            setStatus(on ? "File sharing on." : "File sharing off.");
+          })();
+        },
+      }),
+    )
+    .child(foldersBlock)
+    .child(new Box().borderTop(accent(0.15)))
     .child(
       serviceRow({
         icon: "globe",
@@ -449,7 +446,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .w(384)
     .color(fg(0.9))
     .child(header)
-    .child(gated)
+    .child(namePanel)
     .child(servicesPanel)
     .child(statusBar);
 

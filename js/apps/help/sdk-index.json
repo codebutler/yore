@@ -3382,7 +3382,13 @@
           "path": "js/nostr/relays.ts",
           "title": "relays",
           "blurb": "bootstrap relay + Blossom defaults (standard Nostr, not a pc-specific pool).",
-          "exports": ["DEFAULT_RELAYS", "DEFAULT_BLOSSOM_SERVERS", "userRelays", "setUserRelays"]
+          "exports": [
+            "DEFAULT_RELAYS",
+            "DEFAULT_BLOSSOM_SERVERS",
+            "userRelays",
+            "setUserRelays",
+            "normalizeRelayUrl"
+          ]
         }
       ]
     },

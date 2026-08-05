@@ -59,6 +59,8 @@
             "registerWindow",
             "unregisterWindow",
             "appWindows",
+            "isAppWindowVisible",
+            "appWindowHandles",
             "registerTrayIcon",
             "unregisterTrayIcon",
             "quitApp",
@@ -118,14 +120,26 @@
             "getMasterGain",
             "getAnalyserFFT",
             "getAnalyserWave",
+            "hasAnalysers",
+            "readFrequencyData",
+            "readWaveData",
+            "audioNow",
+            "audioSampleRate",
+            "audioOutputLatencySec",
+            "workletLatencySec",
             "getMasterVolume",
             "isMuted",
             "setMasterVolume",
             "setMuted",
             "ensureAudio",
+            "createPcmPlayer",
             "beep",
             "loadScript",
-            "loadWorkletModule"
+            "loadWorkletModule",
+            "createMixBus",
+            "createDacToneBus",
+            "createPcmStream",
+            "loadSharedWorkletModule"
           ]
         },
         {
@@ -177,7 +191,13 @@
           "path": "js/clipboard.ts",
           "title": "clipboard",
           "blurb": "Central clipboard helper + the \"magic\" that keeps internal URLs portable.",
-          "exports": ["getClipboardText", "copyText", "initClipboard"]
+          "exports": [
+            "getClipboardText",
+            "readSystemClipboard",
+            "writeSystemClipboardRaw",
+            "copyText",
+            "initClipboard"
+          ]
         },
         {
           "path": "js/code-editor.ts",
@@ -213,7 +233,7 @@
           "path": "js/desktop-obstacles.ts",
           "title": "desktop-obstacles",
           "blurb": "Shared \"what are the windows / dock / chrome doing right now\" service.",
-          "exports": ["getObstacleRects", "getObstacleCellSet", "fillObstacleMask"]
+          "exports": ["getObstacleRects", "getObstacleCellSet", "fillObstacleMask", "punchObstacle"]
         },
         {
           "path": "js/dialog.ts",
@@ -827,10 +847,12 @@
             "formatZIndex",
             "readFrame",
             "readFramePx",
+            "readFramePxOf",
             "readFrameComputedPx",
             "readFrameScreenRect",
             "frameScreenRectFromStyle",
-            "writeFrame"
+            "writeFrame",
+            "writeFrameOf"
           ]
         },
         {
@@ -1242,6 +1264,7 @@
             "focusPrevious",
             "removeFromActiveStack",
             "activeWindow",
+            "activeWindowGroup",
             "frontmostWindow",
             "notifyWindowDeactivated",
             "syncWindowKeyHandler",
@@ -1259,7 +1282,13 @@
           "path": "js/window-manager/window-el.ts",
           "title": "window-el",
           "blurb": "the shared \"is this a window\" selector.",
-          "exports": ["WINDOW_SEL", "closestWindow", "isWindowEl", "isWindowMinimized"]
+          "exports": [
+            "WINDOW_SEL",
+            "closestWindow",
+            "isWindowEl",
+            "isWindowMinimized",
+            "isWindowClosed"
+          ]
         }
       ]
     },

@@ -254,7 +254,9 @@ const clipOwns = await page.evaluate(async (token) => {
   // hub reflects ownership — the display-refresh drain can lag a slow boot.
   let owns = false;
   for (let i = 0; i < 10 && !owns; i++) {
-    canvas.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    // The backend consumes the platform PointerSample stream (pointerdown) —
+    // a real user click fires pointer events; mirror that here (#807 port).
+    canvas.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 }));
     await new Promise((r) => setTimeout(r, 700));
     owns = await handle.clipboardOwnsProbe();
   }

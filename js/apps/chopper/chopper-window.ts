@@ -33,7 +33,8 @@ import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
 import { renderFrame, createTheme, renderRadar, type ChopperTheme } from "./render.ts";
 import { attachInput, type ChopperInput } from "./input.ts";
-import type { KeySample } from "../../../sdk/platform/dom.ts";
+import { wrapEl, type KeySample } from "../../../sdk/platform/dom.ts";
+import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 import { createAlerts } from "./alerts.ts";
 import * as sound from "./sound.ts";
 import { openLobby } from "./lobby.ts";
@@ -433,14 +434,17 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   const radarWrap = mk("div", "chopper-radar");
   const radarCanvas = mk("canvas", "chopper-radar-canvas") as HTMLCanvasElement;
-  radarCanvas.width = 640;
-  radarCanvas.height = 28;
+  // transferControlToOffscreen() (inside asCanvas) hands back a GENUINE
+  // OffscreenCanvasRenderingContext2D — render.ts/sprites.ts (no-DOM app
+  // code) draw through it directly, with no cast at the driver boundary.
+  const radarSurface: CanvasEl = asCanvas(wrapEl(radarCanvas));
+  radarSurface.setBacking(640, 28);
   radarWrap.append(radarCanvas);
 
   const stage = mk("div", "chopper-stage");
   const canvas = mk("canvas", "chopper-canvas") as HTMLCanvasElement;
-  canvas.width = 640;
-  canvas.height = 360;
+  const canvasSurface: CanvasEl = asCanvas(wrapEl(canvas));
+  canvasSurface.setBacking(640, 360);
 
   const orderPanelEl = mk("div", "chopper-order-panel");
   orderPanelEl.hidden = true;
@@ -536,13 +540,17 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   const baseHpEl = baseStat.val;
 
   // ── State (mirrors classic index.js create() closure) ─────────────
-  let ctx: CanvasRenderingContext2D | null = canvas.getContext("2d");
-  let radarCtx: CanvasRenderingContext2D | null = radarCanvas.getContext("2d");
+  let ctx: OffscreenCanvasRenderingContext2D | null = canvasSurface.ctx();
+  let radarCtx: OffscreenCanvasRenderingContext2D | null = radarSurface.ctx();
   let game: ChopperGame | null = null;
   let ai: ChopperAI | null = null;
   let rafId: number | null = null;
   let lastT = 0;
   const camera = { x: 0, y: 0, w: 640, h: WORLD_H };
+  // Backing bitmap size of `canvas`, mirroring what `canvas.width`/`.height`
+  // held pre-port — transferControlToOffscreen() pins the element's own
+  // attrs, so input.ts's getCanvasSize() reads this instead.
+  const canvasSize = { w: 640, h: 360 };
   let theme: ChopperTheme | null = null;
   let input: ChopperInput | null = null;
   let alerts: ChopperAlerts | null = null;
@@ -608,7 +616,9 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
               const li = mk("li", "chopper-lobby-match");
               const label = mk("span", "chopper-lobby-match-label", row.label);
               li.append(label);
-              li.addEventListener("click", () => onJoin(row.matchId));
+              const join = mk("button", undefined, "Join");
+              join.addEventListener("click", () => onJoin(row.matchId));
+              li.append(join);
               matchesUl.append(li);
             }
           },
@@ -714,15 +724,20 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   // ── Canvas sizing ─────────────────────────────────────────────────
   function sizeCanvas(): void {
     const r = canvas.getBoundingClientRect();
-    canvas.width = Math.max(1, Math.round(r.width));
-    canvas.height = Math.max(1, Math.round(r.height));
-    camera.w = canvas.width;
-    camera.h = canvas.height * (WORLD_H / 360);
+    const w = Math.max(1, Math.round(r.width));
+    const h = Math.max(1, Math.round(r.height));
+    // transferControlToOffscreen() pins the element's own width/height —
+    // the backing bitmap is resized through the surface, not the attrs.
+    canvasSurface.setBacking(w, h);
+    canvasSize.w = w;
+    canvasSize.h = h;
+    camera.w = w;
+    camera.h = h * (WORLD_H / 360);
   }
   function sizeRadar(): void {
     const r = radarCanvas.getBoundingClientRect();
-    radarCanvas.width = Math.max(1, Math.round(r.width));
-    radarCanvas.height = 28;
+    const w = Math.max(1, Math.round(r.width));
+    radarSurface.setBacking(w, 28);
   }
 
   // ── Statusbar ─────────────────────────────────────────────────────
@@ -1002,24 +1017,11 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       const viewSide = mp?.role === "joiner" ? "enemy" : "player";
       updateCamera(viewSide);
       if (!ctx || !radarCtx || !theme) return;
-      // render.ts/sprites.ts are no-DOM app code, so they type their ctx
-      // as the webworker-lib OffscreenCanvasRenderingContext2D. The two
-      // 2D contexts are structurally the same surface for what they draw;
-      // narrow once here, at the driver boundary.
-      renderFrame(
-        ctx as unknown as OffscreenCanvasRenderingContext2D,
-        gm as never,
-        camera,
-        theme,
-        viewSide,
-      );
-      renderRadar(
-        radarCtx as unknown as OffscreenCanvasRenderingContext2D,
-        gm as never,
-        camera,
-        theme,
-        viewSide,
-      );
+      // ctx/radarCtx are already the genuine OffscreenCanvasRenderingContext2D
+      // that `asCanvas()`'s transferControlToOffscreen() hands back — no cast
+      // needed to call into render.ts/sprites.ts (no-DOM app code).
+      renderFrame(ctx, gm as never, camera, theme, viewSide);
+      renderRadar(radarCtx, gm as never, camera, theme, viewSide);
       updateStatusbar(viewSide);
       if (gm.state.alerts && gm.state.alerts.length) {
         for (const a of gm.state.alerts) alerts!.push(a);
@@ -1089,7 +1091,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   input = attachInput(canvas, {
     getCamera: () => camera,
-    getCanvasSize: () => ({ cw: canvas.width, ch: canvas.height }),
+    getCanvasSize: () => ({ cw: canvasSize.w, ch: canvasSize.h }),
     onMissileLaunch: () => game!.launchSmartMissile("player"),
     onOrderToggle: (open: boolean) => {
       orderPanelEl.hidden = !open;

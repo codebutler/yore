@@ -32,10 +32,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Which system-e2e jobs does this change actually need? Both jobs boot a heavy
-  # browser/emulator (atlas ~15 min, guest-services ~25 min) and used to run on
-  # EVERY PR + claude/** push regardless of what changed — a CSS/single-app tweak
-  # paid the full ~40 min. This filter job scopes each downstream job to the paths
+  # Which system-e2e jobs does this change actually need? Each downstream job
+  # boots a heavy browser/emulator and holds a scarce namespace-profile-md slot,
+  # and they used to run on EVERY PR + claude/** push regardless of what changed
+  # — a CSS/single-app tweak paid for the lot. This filter job scopes each job to the paths
   # that can affect it, so most PRs skip both. It always runs (cheap: checkout +
   # a JS action), so the e2e status check still reports on every PR even when the
   # heavy jobs are skipped — no "expected — waiting" limbo on a required check.
@@ -46,16 +46,25 @@ jobs:
       guest: ${{ steps.filter.outputs.guest }}
       wine: ${{ steps.filter.outputs.wine }}
     steps:
-      # Check out the PR head with full history so paths-filter's base...head
-      # diff resolves. Under pull_request_target the default checkout is the
-      # base ref (HEAD == base → zero changes detected → both heavy jobs wrongly
-      # skipped); pulling the head restores a real diff. fetch-depth: 0 gives
-      # paths-filter the base commit to diff against (and its API fallback,
-      # granted by pull-requests: read above, still covers force-pushes).
+      # Check out the PR head, SHALLOW. Under pull_request_target the default
+      # checkout is the base ref (HEAD == base → zero changes detected → the
+      # heavy jobs wrongly skipped), so the explicit head ref stays.
+      #
+      # fetch-depth is 1, not 0, because paths-filter never needs the history:
+      # on pull_request/pull_request_target it resolves changed files through
+      # the REST API and doesn't need a checkout at all (that's the same API
+      # path — granted by pull-requests: read above — that already covered
+      # force-pushes); on push it uses git, but handles a shallow clone itself
+      # via initial-fetch-depth (100 by default), doubling until the merge-base
+      # is found. So depth 0 bought nothing and cost a full-history clone of a
+      # ~290 MB packfile on the critical path of EVERY e2e run — which on one
+      # degraded runner took 17m19s, stalling every downstream job, against 17s
+      # for the identical checkout on main 24 minutes earlier. Shallow caps that
+      # tail exposure.
       - uses: actions/checkout@v4.2.2
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
+          fetch-depth: 1
       - uses: dorny/paths-filter@v3.0.2
         id: filter
         with:
@@ -66,6 +75,11 @@ jobs:
               - 'bun.lock'
               - 'bun.lockb'
               - '.github/workflows/e2e.yml'
+              # The suite runner and the shared e2e helpers under lib/ (the
+              # boot-window sweeper) control how EVERY scenario runs, so a
+              # change to one of them has to re-run the scenarios themselves.
+              - 'scripts/e2e/run-parallel.mjs'
+              - 'scripts/e2e/lib/**'
             atlas:
               - *shared
               - 'scripts/e2e/disc-install.mjs'
@@ -165,7 +179,9 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.guest == 'true' }}
     runs-on: namespace-profile-md # v86 emulator + Playwright, isolated pool
-    timeout-minutes: 25
+    # ~3 min of real work (the suite runs its scenarios concurrently); the
+    # generous cap only has to cover a cold image cache + a serial retry pass.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4.2.2
         with:
@@ -216,6 +232,16 @@ jobs:
             https://i.copy.sh/freedos722.img
           echo "8ecc7604d4c17c16e136d219a92e64747196d9ae044690e90be9ca0468b1ff12  scripts/e2e/.cache/freedos722.img" \
             | sha256sum -c -
+      # Built here (not inside the parallel run) because the v86 scenarios below
+      # consume these binaries: /Ctl over virtio-vsock (#708) needs the i686
+      # `pcctl`, and the seamless-mouse e2e (#727) needs `vmmouse-enable`. Both
+      # ride the cached Buildroot 6.8 image (its kernel has CONFIG_VIRTIO_VSOCKETS).
+      - name: Build i686 guest clients (pcctl + vmmouse-enable)
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc-multilib
+          mkdir -p scripts/e2e/.cache
+          gcc -m32 -static -Os -o scripts/e2e/.cache/pcctl vendor/qemu/guest/pcctl.c
+          gcc -m32 -static -Os -o scripts/e2e/.cache/vmmouse-enable scripts/e2e/vmmouse-enable.c
       - name: Start dev server
         run: |
           python3 dev-server.py 8931 &
@@ -223,61 +249,43 @@ jobs:
             curl -sf -o /dev/null http://localhost:8931/ && break
             sleep 1
           done
-      - name: Guest-services e2e
-        run: SHOT_DIR=shots node scripts/e2e/machines-guest-services.mjs 8931
-      # QEMU backend vnet NIC (#428 Phase 1) — fully vendored (engine + guest
-      # under vendor/qemu/), so no image cache/fetch step is needed.
-      - name: Run qemu vnet e2e
-        run: SHOT_DIR=shots node scripts/e2e/qemu-vnet.mjs 8931
-      # QEMU wasm audio (#727): guest PC speaker → -audiodev wasm ring → host
-      # bridge (fully vendored; the guest programs the PIT via /dev/port).
-      - name: Run qemu audio e2e
-        run: SHOT_DIR=shots node scripts/e2e/qemu-audio.mjs 8931
-      # TinyEMU native virtio-9p → pc VFS + DHCP lease (#658) — fully vendored
-      # (engine + riscv64 guest under vendor/tinyemu/), no cache/fetch needed.
-      - name: Run tinyemu 9p e2e
-        run: SHOT_DIR=shots node scripts/e2e/tinyemu-9p.mjs 8931
-      # TinyEMU desktop control + bidirectional clipboard over the TCP /Ctl
-      # listener (#727) — the guest carries a baked-in `pcctl` (busybox nc), no
-      # vsock (its 2018 kernel has none). Fully vendored, no build/cache step.
-      - name: Run tinyemu /Ctl e2e
-        run: SHOT_DIR=shots node scripts/e2e/tinyemu-ctl.mjs 8931
-      # v86 audio bus mirror (#727): FreeDOS bell → PIT/gate events reach the
-      # main-thread bridge (asserted via the yore.machines.audioDebug channel).
-      - name: Run v86 audio e2e
-        run: SHOT_DIR=shots node scripts/e2e/v86-audio.mjs 8931
-      # v86 /Ctl over virtio-vsock (#708): build the i686 pcctl client, then a
-      # guest drives the desktop (clipset + open calc) over vsock with no NIC.
-      # Reuses the cached Buildroot 6.8 image (its kernel has CONFIG_VIRTIO_VSOCKETS).
-      - name: Build i686 guest clients (pcctl + vmmouse-enable)
+      # All of these used to be separate serial steps — ~4m10s of wall clock on
+      # an 8-vCPU runner, each script driving one browser (~1 core). They share
+      # nothing but the (threaded) dev server and write uniquely-named
+      # screenshots, so they run concurrently instead; run-parallel.mjs buffers
+      # each job's output and repeats any failure at the end. Ordered
+      # longest-first so the pool packs well. Keep the whole set in ONE step: a
+      # matrix of runner jobs would pay the namespace-profile-md queue wait
+      # (40s–3min, see .claude/rules/ci-workflows.md) per scenario.
+      #
+      # What each scenario covers:
+      #   guest-services     v86 Buildroot: vnet TCP + /Ctl + 9P from the guest
+      #   qemu-vnet          QEMU backend vnet NIC (#428 Phase 1), fully vendored
+      #   qemu-audio         guest PC speaker → -audiodev wasm ring → host (#727)
+      #   tinyemu-9p         TinyEMU native virtio-9p → pc VFS + DHCP lease (#658)
+      #   tinyemu-ctl        desktop control + clipboard over the TCP /Ctl listener (#727)
+      #   v86-audio          FreeDOS bell → PIT/gate events reach the audio bridge (#727)
+      #   v86-vsock          guest drives the desktop over vsock, no NIC (#708)
+      #   v86-mouse-abs      userspace vmmouse enable → 1:1 absolute tracking (#727)
+      #   v86-clipboard      bidirectional guest↔browser clipboard over vsock (#727)
+      #   keyed-prefix-slaac key-derived RA + self-divert HTTP to the host /128 (L10)
+      #   keyed-lan-cross-pc two browser contexts, live divert claim + echo splice (L10)
+      - name: Machines/vnet e2e suite (parallel)
+        env:
+          SHOT_DIR: shots
         run: |
-          sudo apt-get update && sudo apt-get install -y gcc-multilib
-          gcc -m32 -static -Os -o scripts/e2e/.cache/pcctl vendor/qemu/guest/pcctl.c
-          gcc -m32 -static -Os -o scripts/e2e/.cache/vmmouse-enable scripts/e2e/vmmouse-enable.c
-      - name: Run v86 vsock e2e
-        run: SHOT_DIR=shots node scripts/e2e/v86-vsock.mjs 8931
-      # v86 seamless (absolute) mouse (#727): a guest enables VMware vmmouse from
-      # userspace (vmmouse-enable.c), the host auto-switches to 1:1 tracking, and
-      # a host pointer move round-trips into the guest's absolute queue.
-      - name: Run v86 mouse-abs e2e
-        run: SHOT_DIR=shots node scripts/e2e/v86-mouse-abs.mjs 8931
-      # v86 bidirectional guest↔browser clipboard over vsock (#727): guest→browser
-      # (clipset) AND browser→guest (clipget), no NIC. Reuses the pcctl built above.
-      - name: Run v86 clipboard e2e
-        run: SHOT_DIR=shots node scripts/e2e/v86-clipboard.mjs 8931
-      # Keyed host prefix (plan L10, single-pc): a fake-tap guest sees the
-      # key-derived RA (+ legacy lifetime-0 deprecation), status derivation
-      # matches yore6-addr, and an HTTP GET to the host's own identity /128
-      # is served end to end through bridge → TUN → sink → net-web (self-divert).
-      - name: Run keyed-prefix SLAAC e2e
-        run: node scripts/e2e/keyed-prefix-slaac.mjs 8931
-      # Keyed LAN cross-pc (plan L10, simulated two-pc): two browser contexts,
-      # real vnet stacks + real guest-connect engines glued by a node-relayed
-      # transport (no relays in CI); live divert claim + prefix-cache resolve,
-      # reach-policy default-OFF/allowlist, and a real echo splice into a
-      # guest behind the serving pc's lwIP bridge.
-      - name: Run keyed-LAN cross-pc e2e
-        run: node scripts/e2e/keyed-lan-cross-pc.mjs 8931
+          node scripts/e2e/run-parallel.mjs \
+            "guest-services=node scripts/e2e/machines-guest-services.mjs 8931" \
+            "qemu-vnet=node scripts/e2e/qemu-vnet.mjs 8931" \
+            "v86-mouse-abs=node scripts/e2e/v86-mouse-abs.mjs 8931" \
+            "tinyemu-ctl=node scripts/e2e/tinyemu-ctl.mjs 8931" \
+            "v86-clipboard=node scripts/e2e/v86-clipboard.mjs 8931" \
+            "qemu-audio=node scripts/e2e/qemu-audio.mjs 8931" \
+            "tinyemu-9p=node scripts/e2e/tinyemu-9p.mjs 8931" \
+            "v86-vsock=node scripts/e2e/v86-vsock.mjs 8931" \
+            "v86-audio=node scripts/e2e/v86-audio.mjs 8931" \
+            "keyed-prefix-slaac=node scripts/e2e/keyed-prefix-slaac.mjs 8931" \
+            "keyed-lan-cross-pc=node scripts/e2e/keyed-lan-cross-pc.mjs 8931"
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

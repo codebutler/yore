@@ -3769,7 +3769,12 @@ class TabItem extends Widget {
       .set("margin-bottom", "-1px")
       .set("white-space", "nowrap")
       .flex("0 0 auto")
-      .set("display", "inline-block")
+      // inline-flex, not inline-block: a block-level trailing widget (the
+      // YoreNet tab LEDs' Dot) would otherwise wrap to a second line under
+      // the label; the label text becomes an anonymous flex item.
+      .set("display", "inline-flex")
+      .set("align-items", "center")
+      .gap(6)
       .noSelect()
       .set("outline", "none")
       .attr("role", "tab")

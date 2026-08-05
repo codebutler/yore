@@ -28,6 +28,7 @@
 // Run: node scripts/e2e/keyed-lan-cross-pc.mjs [port]   (dev-server.py <port>)
 
 import { chromium } from "playwright";
+import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 
 const PORT = process.argv[2] || "8902";
 
@@ -42,6 +43,8 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 async function bootPc(label, guestIid) {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
   const page = await ctx.newPage();
+  // See lib/quiet-desktop.mjs — boot windows eat clicks if they open late.
+  await suppressBootWindows(page);
   page.on("pageerror", (e) => console.log(`[${label} pageerror]`, e.message));
   await page.goto(`http://localhost:${PORT}/?user=${label}&mocknet=1`, {
     waitUntil: "domcontentloaded",

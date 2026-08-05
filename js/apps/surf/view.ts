@@ -402,7 +402,7 @@ function surfView(cx: ViewCx): {
       messageDoc(
         "Not sharing",
         isSelf
-          ? "Your web site isn't being served. Turn on <b>Serve my web site</b> in Sharing settings."
+          ? "Your web site isn't being served. Turn on <b>Serving</b> in Settings → YoreNet → Web Site."
           : `<code>${escapeHtml(label)}</code> isn't sharing a web site right now.`,
       ),
     );

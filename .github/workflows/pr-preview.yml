@@ -97,11 +97,16 @@ jobs:
             echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "::notice::R2 preview secrets not set — skipping preview deploy. See infra/preview-worker/README.md."
           fi
+      # Shallow: the overlay step below is a TWO-TREE diff (current main vs
+      # HEAD), which needs those two commits' trees and blobs — not the history
+      # connecting them. `git diff A B` works fine between two independently
+      # shallow-fetched commits with no shared ancestry, so full history was
+      # pure cost: a ~290 MB packfile fetched on every push to every PR.
       - uses: actions/checkout@v4.2.2
         if: steps.cfg.outputs.configured == 'true'
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Install rclone
         if: steps.cfg.outputs.configured == 'true'
         run: |
@@ -120,7 +125,8 @@ jobs:
           # not on top of the PR's stale fork point. Using merge-base served a
           # Frankenstein mix of HEAD's changed files + current-main's other
           # files, 404ing on paths that exist in one tree but not the other.)
-          git fetch --no-tags origin main
+          # --depth=1: only main's tip tree is needed for the diff below.
+          git fetch --no-tags --depth=1 origin main
           DIFF_BASE="$(git rev-parse FETCH_HEAD)"
           echo "diffing current main $DIFF_BASE .. HEAD $HEAD_SHA"
 

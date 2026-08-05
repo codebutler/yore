@@ -242,6 +242,16 @@ export interface EngineHost {
    *  via postMessage instead of a JS-import patch on the main thread
    *  (ScummVM). */
   setWindowTitle(title: string): void;
+  /** Dispatch a window `resize` event — the signal an emscripten glue's own
+   *  resize handler listens for to re-read the canvas's (already-updated)
+   *  size/backing-store. For a "once-then-css"/"attr-driven" caller that
+   *  manages its own backing-store math on every window-geom change (a
+   *  non-SDL engine that reads `canvas.width`/`height` directly rather than
+   *  probing CSS itself — see the sdl-emscripten rules doc's sizing-mode
+   *  section) and must re-notify the engine after each resize, mirroring the
+   *  one synthetic dispatch `boot()` already fires post-boot under
+   *  "once-then-css". */
+  notifyResize(): void;
   /** The full teardown choreography from the rules doc: engine-specific
    *  pre-step → pauseMainLoop → audio-context close → canvas clone/replace
    *  (drops SDL's canvas-side listeners) → JSEvents drop (drops SDL's
@@ -298,6 +308,35 @@ function adaptShadowCanvasRect(canvas: HTMLCanvasElement): void {
     const r = origRect();
     return new DOMRect(r.x, r.y, canvas.offsetWidth, canvas.offsetHeight);
   };
+}
+
+// A mouse-look engine (ClassiCube) re-requests pointer lock on every canvas
+// click. Chrome rejects `requestPointerLock()` for ~1s after the user exits a
+// lock (Esc), and an emscripten glue's own EM_ASM call site doesn't catch the
+// returned promise — so the SecurityError surfaces as an unhandled rejection,
+// which the desktop turns into a BSOD over a perfectly healthy engine. This
+// guard swallows both a synchronous throw and a promise rejection (the next
+// click re-acquires the lock normally); installed unconditionally, same
+// posture as `registerSpecialHTMLTargets` — a harmless no-op for a build that
+// never calls `requestPointerLock` at all.
+function installPointerLockGuard(canvas: HTMLCanvasElement): void {
+  const orig = canvas.requestPointerLock?.bind(canvas);
+  if (!orig) return;
+  const guarded = (...args: Parameters<typeof orig>): Promise<void> | undefined => {
+    let r: ReturnType<typeof orig> | undefined;
+    try {
+      r = orig(...args);
+    } catch {
+      return undefined;
+    }
+    if (r && typeof r.then === "function") r.catch(() => {});
+    return r;
+  };
+  canvas.requestPointerLock = guarded as typeof orig;
+}
+
+function dispatchWindowResize(): void {
+  window.dispatchEvent(new UIEvent("resize"));
 }
 
 /** Walk up through one shadow boundary (an app body's shadow root → its
@@ -661,6 +700,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     }
     restoreGetElementById = installGetElementByIdShim(ids);
     adaptShadowCanvasRect(canvas);
+    installPointerLockGuard(canvas);
   }
 
   return {
@@ -706,7 +746,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
 
       if (opts.sizing === "once-then-css" && !dispatchedOnce) {
         dispatchedOnce = true;
-        window.dispatchEvent(new UIEvent("resize"));
+        dispatchWindowResize();
       }
 
       // Canvas needs focus for SDL2's emscripten key handling to fire.
@@ -755,6 +795,10 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     setCssSize(w: number, h: number): void {
       canvasElHandle.style("width", w + "px");
       canvasElHandle.style("height", h + "px");
+    },
+
+    notifyResize(): void {
+      dispatchWindowResize();
     },
 
     async requestFullscreen(): Promise<void> {

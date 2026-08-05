@@ -6,13 +6,15 @@
 // MEMFS, so there's no VFS mirror here.
 //
 // This is a sdk/gui toolkit app: index.ts (lifecycle, DOM-free) + view.ts (the
-// window UI, DOM-free) + engine.ts (the genuinely DOM-owning wasm host, a
-// DOM-typed driver dynamically imported so it stays outside the no-DOM gate —
-// same split as Machines' typed views vs its DOM drivers). index.ts treats
-// the view's `screenHost` as an opaque value and hands it straight to
-// engine.ts through the local `ClassicubeEngineModule` structural type below
-// (host typed `unknown`, matching view.ts's opaque `screenHost` — engine.ts
-// itself is fully typed, zero `any` — see its own header).
+// window UI, DOM-free) + engine.ts (the wasm host, ALSO DOM-free — it drives
+// the DOM only through sdk/platform/engine-host.ts + dom.ts's opaque `El`
+// handles, checked by the same no-DOM gate as this file — see its own
+// header). index.ts treats the view's `screenHost` as an opaque value and
+// hands it straight to engine.ts through the local `ClassicubeEngineModule`
+// structural type below (host typed `unknown`, matching view.ts's opaque
+// `screenHost`; the dynamic `import("./engine.ts")` result is re-typed
+// through this structural shape since a dynamic import can't itself express
+// "same DOM-free contract, checked independently").
 //
 // The app holds the shared emscripten emulator slot (only one classic-glue
 // SDL/emscripten engine — DOOM/ScummVM/TIC-80/ClassiCube — can run at a time;
@@ -26,13 +28,14 @@ import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot
 import { buildClassicubeView, type ClassicubeView } from "./view.ts";
 
 // Structural shape of engine.ts as consumed from this DOM-free file — a
-// dynamic `import("./engine.ts")` result can't carry engine.ts's real
-// DOM-typed signatures (HTMLElement isn't a legal type under the no-DOM
-// gate), so `host` is `unknown` here, matching view.ts's opaque `screenHost`.
+// dynamic `import("./engine.ts")` result is typed `any` by TS, so this
+// structural interface is what keeps the call sites below type-checked;
+// `host` is `unknown`, matching view.ts's opaque `screenHost` and engine.ts's
+// own `BootEngineOptions`.
 interface ClassicubeEngineModule {
   getInstance(): unknown;
   bootEngine(opts: { host: unknown; onStatus?: (text: string) => void }): Promise<unknown>;
-  shutdownEngine(): void;
+  shutdownEngine(): Promise<void>;
 }
 
 export function create() {
@@ -59,14 +62,12 @@ export function create() {
   );
 
   // Boot the wasm host into the view's stage (no-op when already running). The
-  // slot is already held (claimed in show() below). engine.ts is a DOM-typed
-  // driver, dynamically imported so it stays outside the no-DOM gate; its
-  // exports are untyped here (that's fine — this is the DOM boundary).
+  // slot is already held (claimed in show() below). engine.ts is DOM-free
+  // itself (dynamically imported so the two modules load independently);
+  // its exports are re-typed through `ClassicubeEngineModule` here since a
+  // dynamic `import()` result is otherwise `any`.
   async function boot(): Promise<void> {
     if (!view) return;
-    // engine.ts is the DOM-owning wasm host — cast to the opaque structural
-    // shape above (its own file is fully DOM-typed; index.ts stays DOM-free
-    // per the no-DOM gate).
     const engine = (await import("./engine.ts")) as unknown as ClassicubeEngineModule;
     if (engine.getInstance()) return; // already running (re-show)
 
@@ -93,7 +94,7 @@ export function create() {
   async function teardown(): Promise<void> {
     const engine = await import("./engine.ts").catch(() => null);
     try {
-      engine?.shutdownEngine();
+      await engine?.shutdownEngine();
     } catch (e) {
       console.warn("[classicube] teardown failed:", e);
     }

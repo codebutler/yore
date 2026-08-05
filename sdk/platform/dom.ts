@@ -1050,6 +1050,13 @@ export function viewport(): { width: number; height: number } {
   return { width: window.innerWidth, height: window.innerHeight };
 }
 
+/** The current `devicePixelRatio` (1 when the platform reports none) — the
+ *  DOM-free read a backing-store sizing driver needs to pick a crisp
+ *  resolution multiplier without naming `window.devicePixelRatio` itself. */
+export function devicePixelRatio(): number {
+  return window.devicePixelRatio || 1;
+}
+
 // ── module-level window events (#627 Phase 3 §1) ────────────────────────
 // Window-scoped — not tied to any one `El` — for the "keyup anywhere / blur
 // clears held keys" pattern several games need (asteroids/tetris/chopper):

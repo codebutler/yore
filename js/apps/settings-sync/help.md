@@ -16,5 +16,5 @@ live transfers and peer status.
 
 ## Sharing vs Sync
 
-**Sharing** (Settings → Sharing) is the live `/Network` browse and Drop Box inbox.
+**Sharing** (Settings → Sharing) is the live `/Neighbors` browse and Drop Box inbox.
 **Sync** is a private local replica kept in step with peers who hold the invite.

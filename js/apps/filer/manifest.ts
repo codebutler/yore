@@ -16,7 +16,7 @@ export const manifest = {
   description: "File browser for Yore.",
   keywords: ["files", "folders", "browser", "finder", "explorer", "pc", "filer", "directory"],
   opens: ["folder"],
-  // Yore File Protocol — peer Network shares (UI path stays /Network/…).
+  // Yore File Protocol — peer Neighbors shares (UI path stays /Neighbors/…).
   schemes: ["yfp"],
   creates: [
     {

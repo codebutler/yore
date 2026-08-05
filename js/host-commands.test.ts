@@ -78,7 +78,7 @@ describe("mount / umount", () => {
       listMounts: async () => [
         { path: "/Home", backend: "userFS", writable: "yes", removable: false },
         { path: "/Apps", backend: "staticFS", writable: "no", removable: false },
-        { path: "/Network", backend: "netFS", writable: "partial", removable: false },
+        { path: "/Neighbors", backend: "netFS", writable: "partial", removable: false },
         { path: "/Host Folder", backend: "hostFS", writable: "yes", removable: true },
       ],
     });
@@ -87,7 +87,7 @@ describe("mount / umount", () => {
     expect(ctx.out()).toBe(
       "userFS on /Home (rw)\n" +
         "staticFS on /Apps (ro)\n" +
-        "netFS on /Network (rw, partial)\n" +
+        "netFS on /Neighbors (rw, partial)\n" +
         "hostFS on /Host Folder (rw, removable)\n",
     );
   });

@@ -93,7 +93,7 @@ async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) 
   const respond = (resp: HostResp) => {
     try {
       // peerId is a string for real peers; SELF for loopback (browsing
-      // our own machine under /Network/<me>).
+      // our own machine under /Neighbors/<me>).
       actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
     } catch (e) {
       console.warn("[net-fs/host] resp send failed:", e);

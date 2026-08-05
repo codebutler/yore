@@ -1,5 +1,5 @@
 // Random hostnames for the net-fs layer — what other peers see in their
-// /Network folder. Goes for the vibe of a kid in 2003 typing into the
+// /Neighbors folder. Goes for the vibe of a kid in 2003 typing into the
 // "Computer Name" field on the family Windows XP machine. No corporate
 // product names (ThinkPad / PowerMac / Quadra) — those are what came
 // printed on the case, not what a 12-year-old would write in. And no

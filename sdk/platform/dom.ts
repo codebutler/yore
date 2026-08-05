@@ -1450,6 +1450,22 @@ export function onVisibilityChange(fn: (hidden: boolean) => void): Dispose {
   return () => document.removeEventListener("visibilitychange", handler);
 }
 
+/** Fires on any localStorage mutation (including from other tabs/windows). */
+export function onStorageChange(fn: () => void): Dispose {
+  window.addEventListener("storage", fn);
+  return () => window.removeEventListener("storage", fn);
+}
+
+/** Fires when the browser's online/offline status flips. */
+export function onWindowNetworkEvents(fn: () => void): Dispose {
+  window.addEventListener("online", fn);
+  window.addEventListener("offline", fn);
+  return () => {
+    window.removeEventListener("online", fn);
+    window.removeEventListener("offline", fn);
+  };
+}
+
 /** A window/document-scoped pointer stream — the module-level counterpart to
  *  `El.onPointerStream`, for a surface that must observe pointer activity it
  *  can't receive on its own element: a wallpaper game's fullscreen canvas is

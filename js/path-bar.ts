@@ -70,6 +70,12 @@ import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { pushHandler } from "./keyboard.ts";
 
+export interface PathBarHandle {
+  el: unknown;
+  setPath: (next: string) => void;
+  destroy: () => void;
+}
+
 // keyboard.ts's pushHandler signature is over-inferred from its many call
 // sites — retype it structurally at the import seam.
 const pushKeyHandler = pushHandler as unknown as (

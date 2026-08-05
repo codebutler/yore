@@ -70,6 +70,18 @@ import { isDropletEntry } from "./scripting/droplet-manifest.ts";
 // must be SW-controlled before it imports .ts") and js/base-sheet.js's
 // header for the same constraint.
 
+export interface FolderViewHandle {
+  el: unknown;
+  refresh: () => Promise<void>;
+  navigate: (path: string) => Promise<void>;
+  setViewMode: (mode: "icons" | "list") => void;
+  getSelection: () => Set<string>;
+  setSelection: (paths: Set<string> | Iterable<string>) => void;
+  setEntries: (entries: unknown[] | null) => void;
+  handleArrowKey: (key: string) => void;
+  destroy: () => void;
+}
+
 const FOLDER_VIEW_CSS = `
 .yore-folder-view {
   flex: 1 1 auto;

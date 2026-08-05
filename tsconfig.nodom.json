@@ -149,6 +149,7 @@
     "js/apps/wine/demos-store.ts",
     "js/apps/wasm4/index.ts",
     "js/apps/wasm4/view.ts",
+    "js/apps/wasm4/wasm4-window.ts",
     "js/apps/doom/index.ts",
     "js/apps/doom/view.ts",
     "js/apps/doom/doom-window.ts",

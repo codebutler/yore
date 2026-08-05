@@ -1,22 +1,39 @@
-// wasm4-window.ts — the DOM-owning driver for WASM-4. The toolkit view (view.ts)
-// builds the host and hands it here via `.hostEl()`; everything that genuinely
-// needs DOM — the searchable catalog grid, the <wasm4-app> player, the loading /
-// error overlays, the runtime <script> injection, the disk-prefix element, and
-// the boot fetch interceptor — lives here. Same seam as doom-window.ts:
-// a typed `.ts` driver registered in tsconfig.drivers.json, DOM-typed with
-// the real `dom` lib (zero `any`), the `.hostEl()` element cast once at entry.
+// wasm4-window.ts — the DOM-owning driver for WASM-4. The toolkit view
+// (view.ts) builds the host and hands it here via `.hostEl()`; everything
+// that genuinely needs DOM — the searchable catalog grid, the <wasm4-app>
+// player, the loading/error overlays, the runtime <script>/CSS injection,
+// the disk-prefix element, and the boot-fetch interceptor — is reached
+// through the DOM-free `El` platform handle (`sdk/platform/dom.ts`) plus a
+// couple of program-level document seams on `sdk/platform/engine-host.ts`.
+// Same seam as doom-window.ts: DOM-FREE (#627 Phase 3 §3), checked with the
+// no-DOM lib by tsconfig.nodom.json — it builds its own stage markup with
+// `createEl`/`El` (never a raw DOM type, never `.raw`); the one unavoidable
+// unknown→El bridge (mounting the built stage into the opaque `.hostEl()`
+// handout) goes through `mountHostChild`, a platform helper.
 //
 // Shadow DOM notes:
 //  - <wasm4-app> is a Lit custom element that mounts its OWN shadow root; its
-//    canvas is inside that inner shadow. Keys are captured via window listeners
-//    while the element is connected.
-//  - The element is appended/removed to control when the runtime runs and when
-//    global key listeners are active. It's not a classic SDL/emscripten glue
-//    engine, so it doesn't take the shared emulator slot.
+//    canvas is inside that inner shadow. Keys are captured via window
+//    listeners while the element is connected.
+//  - The element is appended/removed to control when the runtime runs and
+//    when global key listeners are active. It's not a classic SDL/emscripten
+//    glue engine, so it doesn't take the shared emulator slot.
 
 import { readBlob } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
-import { El } from "../../../sdk/platform/dom.ts";
+import {
+  createEl,
+  mountHostChild,
+  mountToDocumentBody,
+  whenElementDefined,
+  type El,
+  type Dispose,
+} from "../../../sdk/platform/dom.ts";
+import {
+  loadClassicScript,
+  adoptDocumentCss,
+  serveBootFetch,
+} from "../../../sdk/platform/engine-host.ts";
 
 // One row of vendor/wasm4/catalog.json.
 interface CatalogGame {
@@ -28,37 +45,22 @@ interface CatalogGame {
 // re-register the custom element and throw. Module-level because it caches a
 // page-lifetime resource (the injected runtime <script>), the legitimate
 // immutable-ish exception — same shape as the classic app's scriptLoadPromise.
-let scriptLoadPromise: Promise<unknown> | null = null;
-function loadRuntime(): Promise<unknown> {
-  return (scriptLoadPromise ??= new Promise((resolve, reject) => {
-    // Inject wasm4-font into the document so it's available inside shadow roots.
-    // wasm4.css also has an html,body reset we don't want, so fetch and extract
-    // only the @font-face rule.
+let runtimeLoadPromise: Promise<void> | null = null;
+function loadRuntime(): Promise<void> {
+  return (runtimeLoadPromise ??= (async () => {
+    // Inject wasm4-font into the document so it's available inside shadow
+    // roots. wasm4.css also has an html,body reset we don't want, so fetch
+    // and extract only the @font-face rule.
     fetch("vendor/wasm4/wasm4.css")
       .then((r) => r.text())
       .then((css: string) => {
         const match = css.match(/@font-face\{[^}]+\}/);
-        if (match) {
-          // Check if the style already exists by looking for it in document
-          const existing = document.getElementById("wasm4-font-face");
-          if (!existing) {
-            const style = new El("style");
-            style.attr("id", "wasm4-font-face");
-            style.raw.textContent = match[0];
-            // Append to document head using raw (platform seam)
-            document.head.appendChild(style.raw);
-          }
-        }
+        if (match) adoptDocumentCss("wasm4-font-face", match[0]);
       })
       .catch(() => {});
 
-    const s = new El("script");
-    s.attr("src", "vendor/wasm4/wasm4.js");
-    s.raw.onload = () => resolve(undefined);
-    s.raw.onerror = () => reject(new Error("Could not load vendor/wasm4/wasm4.js"));
-    // Append to document head using raw (platform seam)
-    document.head.appendChild(s.raw);
-  }));
+    await loadClassicScript("vendor/wasm4/wasm4.js");
+  })());
 }
 
 // Bundled catalog JSON (same-origin, available offline).
@@ -80,36 +82,6 @@ const CART_COLORS = [
   "#41a6f6",
   "#7b5e2a",
 ];
-
-// The classic template.html stage, verbatim (data-state: picker|loading|playing|error).
-const STAGE_HTML = `
-  <div class="w4-stage" data-state="picker">
-    <div class="w4-picker">
-      <yore-toolbar class="w4-toolbar">
-        <input class="w4-search" type="search" placeholder="Search 143 games…" aria-label="Search games">
-        <button type="button" class="yore-toolbar-btn w4-open-btn" data-act="open">
-          <span class="px-icon px-folder"></span>
-          Open from Files…
-        </button>
-      </yore-toolbar>
-      <div class="w4-catalog-grid"></div>
-    </div>
-    <div class="w4-player">
-      <button class="w4-back-btn" tabindex="-1" title="Back to launcher">
-        <span class="px-icon px-chevron-left"></span>
-        Launcher
-      </button>
-    </div>
-    <div class="w4-loading-overlay" aria-live="polite">
-      <span class="px-icon px-wasm4 w4-loading-logo"></span>
-      <span class="w4-loading-msg">Loading…</span>
-    </div>
-    <div class="w4-error-overlay">
-      <span class="px-icon px-info-box w4-err-icon"></span>
-      <p class="w4-errmsg"></p>
-      <button class="w4-err-back-btn">Back to Launcher</button>
-    </div>
-  </div>`;
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
@@ -186,74 +158,154 @@ wasm4-app {
 .w4-errmsg { margin: 0; font-size: 14px; color: #b13e53; max-width: 260px; }
 .w4-err-back-btn { margin-top: 4px; padding: 4px 16px; cursor: var(--cursor-pointer); }`;
 
-const styledRoots = new WeakSet<Node>();
-function ensureStyles(hostEl: HTMLElement): void {
-  const root = hostEl.getRootNode() as ShadowRoot | Document | null;
-  if (!root || styledRoots.has(root)) return;
-  styledRoots.add(root);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(STAGE_CSS);
-  root.adoptedStyleSheets = [...(root.adoptedStyleSheets || []), sheet];
-}
-
 export interface Wasm4Driver {
   openFile(entry: unknown): Promise<void>;
   teardown(): void;
 }
 
 export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
-  const host = new El(hostEl as HTMLElement);
-  ensureStyles(host.raw);
-  host.raw.innerHTML = STAGE_HTML;
+  // Build the stage structure (the classic template.html stage, verbatim:
+  // data-state: picker|loading|playing|error). STAGE_CSS is adopted onto the
+  // stage box itself (adoptWhenRooted retries until it lands in a real root
+  // — the stage isn't mounted yet at this point).
+  const stage = createEl("div");
+  stage.addClass("w4-stage");
+  stage.attr("data-state", "picker");
+  stage.adoptWhenRooted(STAGE_CSS);
+
+  const picker = createEl("div");
+  picker.addClass("w4-picker");
+  stage.append(picker);
+
+  const toolbar = createEl("yore-toolbar");
+  toolbar.addClass("w4-toolbar");
+  picker.append(toolbar);
+
+  const searchEl = createEl("input");
+  searchEl.addClass("w4-search");
+  searchEl.attr("type", "search");
+  searchEl.attr("placeholder", "Search 143 games…");
+  searchEl.attr("aria-label", "Search games");
+  toolbar.append(searchEl);
+
+  const openBtn = createEl("button");
+  openBtn.attr("type", "button");
+  openBtn.addClass("yore-toolbar-btn");
+  openBtn.addClass("w4-open-btn");
+  openBtn.setData("act", "open");
+  const openIcon = createEl("span");
+  openIcon.addClass("px-icon");
+  openIcon.addClass("px-folder");
+  openBtn.append(openIcon);
+  openBtn.appendText("Open from Files…");
+  toolbar.append(openBtn);
+
+  const grid = createEl("div");
+  grid.addClass("w4-catalog-grid");
+  picker.append(grid);
+
+  const player = createEl("div");
+  player.addClass("w4-player");
+  stage.append(player);
+
+  const backBtn = createEl("button");
+  backBtn.addClass("w4-back-btn");
+  backBtn.attr("tabindex", "-1");
+  backBtn.attr("title", "Back to launcher");
+  const backIcon = createEl("span");
+  backIcon.addClass("px-icon");
+  backIcon.addClass("px-chevron-left");
+  backBtn.append(backIcon);
+  backBtn.appendText("Launcher");
+  player.append(backBtn);
+
+  const loadingOverlay = createEl("div");
+  loadingOverlay.addClass("w4-loading-overlay");
+  loadingOverlay.attr("aria-live", "polite");
+  const loadingLogo = createEl("span");
+  loadingLogo.addClass("px-icon");
+  loadingLogo.addClass("px-wasm4");
+  loadingLogo.addClass("w4-loading-logo");
+  loadingOverlay.append(loadingLogo);
+  const loadingMsg = createEl("span");
+  loadingMsg.addClass("w4-loading-msg");
+  loadingMsg.text("Loading…");
+  loadingOverlay.append(loadingMsg);
+  stage.append(loadingOverlay);
+
+  const errorOverlay = createEl("div");
+  errorOverlay.addClass("w4-error-overlay");
+  const errIcon = createEl("span");
+  errIcon.addClass("px-icon");
+  errIcon.addClass("px-info-box");
+  errIcon.addClass("w4-err-icon");
+  errorOverlay.append(errIcon);
+  const errMsg = createEl("p");
+  errMsg.addClass("w4-errmsg");
+  errorOverlay.append(errMsg);
+  const errBackBtn = createEl("button");
+  errBackBtn.addClass("w4-err-back-btn");
+  errBackBtn.text("Back to Launcher");
+  errorOverlay.append(errBackBtn);
+  stage.append(errorOverlay);
+
+  mountHostChild(hostEl, stage);
 
   // ── Wire the picker chrome ────────────────────────────────────────────
-  const searchEl = host.query(".w4-search");
-  if (searchEl) {
-    searchEl.on("input", () => {
-      const val = (searchEl.raw as HTMLInputElement).value;
-      filterCatalog(val);
-    });
-  }
+  searchEl.on("input", () => filterCatalog(searchEl.getValue()));
 
-  const openBtn = host.query(".w4-open-btn");
-  if (openBtn) {
-    openBtn.on("click", () => {
-      void (async () => {
-        const entry = await pickPath({ title: "Open WASM-4 Cart" });
-        if (!entry) return;
-        launchVfsCart(entry);
-      })();
-    });
-  }
+  openBtn.on("click", () => {
+    void (async () => {
+      const entry = await pickPath({ title: "Open WASM-4 Cart" });
+      if (!entry) return;
+      launchVfsCart(entry);
+    })();
+  });
 
-  const backBtn = host.query(".w4-back-btn");
-  if (backBtn) {
-    backBtn.on("click", () => stopCart());
-  }
-
-  const errBackBtn = host.query(".w4-err-back-btn");
-  if (errBackBtn) {
-    errBackBtn.on("click", () => stopCart());
-  }
+  backBtn.on("click", () => stopCart());
+  errBackBtn.on("click", () => stopCart());
 
   void populateCatalog();
+
+  // The <wasm4-app> currently mounted in .w4-player, if any (removed on
+  // relaunch/stop — this replaces a live DOM query for it).
+  let currentAppEl: El | null = null;
+
+  // The document-body-mounted disk-prefix element <wasm4-app> reads via
+  // document.getElementById at construction time (a shadow-piercing lookup
+  // it does itself, so this element must live in the real document, not our
+  // app's shadow root). Created lazily, torn down in teardown().
+  let diskPrefixEl: El | null = null;
+  let diskPrefixDispose: Dispose | null = null;
+  function ensureDiskPrefixEl(): El {
+    if (!diskPrefixEl) {
+      diskPrefixEl = createEl("div");
+      diskPrefixEl.attr("id", "wasm4-disk-prefix");
+      diskPrefixEl.setHidden(true);
+      diskPrefixDispose = mountToDocumentBody(diskPrefixEl);
+    }
+    return diskPrefixEl;
+  }
+
+  // Tiles built by populateCatalog — held directly so filterCatalog doesn't
+  // need to re-query the grid.
+  const catalogTiles: El[] = [];
 
   // ── Catalog population ────────────────────────────────────────────────
   async function populateCatalog(): Promise<void> {
     const catalog = await loadCatalog();
-    const grid = host.query(".w4-catalog-grid");
-    if (!grid || !catalog.length) return;
+    if (!catalog.length) return;
 
     for (let i = 0; i < catalog.length; i++) {
       const game = catalog[i];
-      const tile = new El("button");
+      const tile = createEl("button");
       tile.addClass("w4-catalog-tile");
-      tile.attr("data-label", game.label.toLowerCase());
+      tile.setData("label", game.label.toLowerCase());
       tile.style("--cart-color", CART_COLORS[i % CART_COLORS.length]);
 
-      const thumb = new El("span");
+      const thumb = createEl("span");
       thumb.addClass("w4-tile-thumb");
-      const img = new El("img");
+      const img = createEl("img");
       img.attr("src", `https://wasm4.org/carts/${game.slug}.png`);
       img.attr("alt", "");
       img.attr("loading", "lazy");
@@ -265,19 +317,20 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
       thumb.append(img);
       tile.append(thumb);
 
-      const label = new El("span");
+      const label = createEl("span");
       label.addClass("w4-tile-label");
-      label.raw.textContent = game.label;
+      label.text(game.label);
       tile.append(label);
 
       tile.on("click", () => launchOnlineCart(game));
       grid.append(tile);
+      catalogTiles.push(tile);
     }
 
     // Invisible spacers absorb flex-grow on the last row so those tiles keep the
     // same width as the rest instead of stretching.
     for (let i = 0; i < 8; i++) {
-      const spacer = new El("div");
+      const spacer = createEl("div");
       spacer.addClass("w4-catalog-spacer");
       grid.append(spacer);
     }
@@ -285,18 +338,16 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
 
   function filterCatalog(query: string): void {
     const q = query.toLowerCase().trim();
-    const tiles = host.queryAll(".w4-catalog-tile");
-    for (const tile of tiles) {
-      const hidden = q ? !tile.raw.dataset.label?.includes(q) : false;
-      tile.setHidden(hidden);
+    for (const tile of catalogTiles) {
+      const label = tile.getData("label") ?? "";
+      tile.setHidden(q ? !label.includes(q) : false);
     }
   }
 
   // ── Cart loading ──────────────────────────────────────────────────────
   async function launchOnlineCart(game: CatalogGame): Promise<void> {
     setState("loading");
-    const msgEl = host.query(".w4-loading-msg");
-    if (msgEl) msgEl.raw.textContent = `Downloading ${game.label}…`;
+    loadingMsg.text(`Downloading ${game.label}…`);
     try {
       const url = `https://wasm4.org/carts/${game.slug}.wasm`;
       const res = await fetch(url);
@@ -307,8 +358,7 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
       console.error("[wasm4] online cart load failed", err);
       showError(`Could not load "${game.label}": ${(err as Error).message}`);
     } finally {
-      const msg = host.query(".w4-loading-msg");
-      if (msg) msg.raw.textContent = "Loading…";
+      loadingMsg.text("Loading…");
     }
   }
 
@@ -329,82 +379,53 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
   async function startCart(bytes: Uint8Array, diskName: string): Promise<void> {
     // Load the runtime bundle (idempotent — only happens once per page load).
     await loadRuntime();
-    await customElements.whenDefined("wasm4-app");
+    await whenElementDefined("wasm4-app");
 
     // Set the disk-prefix element in the main document so the <wasm4-app>
     // component reads the right localStorage key when it connects.
-    // (document.getElementById cannot pierce shadow roots, so this must live in
-    // the main document.)
-    let prefixEl = document.getElementById("wasm4-disk-prefix");
-    if (!prefixEl) {
-      prefixEl = document.createElement("div");
-      prefixEl.id = "wasm4-disk-prefix";
-      prefixEl.hidden = true;
-      document.body.appendChild(prefixEl);
-    }
-    prefixEl.textContent = diskName;
+    const prefixEl = ensureDiskPrefixEl();
+    prefixEl.text(diskName);
 
     // Remove any previously running <wasm4-app> (disconnects its listeners).
-    const player = host.query(".w4-player");
-    if (player) {
-      const existingApp = player.query("wasm4-app");
-      if (existingApp) existingApp.remove();
+    if (currentAppEl) {
+      currentAppEl.remove();
+      currentAppEl = null;
     }
 
     // Intercept window.fetch so <wasm4-app>'s initial "cart.wasm" boot fetch
     // returns our bytes directly — avoiding a 404 unhandled rejection that would
     // trigger the desktop BSOD handler.
-    const origFetch = globalThis.fetch;
-    globalThis.fetch = ((url: RequestInfo | URL, ...args: [RequestInit?]) => {
-      if (typeof url === "string" && url.endsWith("cart.wasm")) {
-        return Promise.resolve(
-          new Response(bytes as BodyInit, {
-            status: 200,
-            headers: { "content-type": "application/wasm" },
-          }),
-        );
-      }
-      return origFetch.call(globalThis, url, ...args);
-    }) as typeof fetch;
+    const restoreFetch = serveBootFetch("cart.wasm", bytes, "application/wasm");
 
     // Mount a fresh <wasm4-app> — connectedCallback triggers boot, which calls
     // fetch("cart.wasm") and gets our bytes via the interceptor above.
-    const appEl = new El("wasm4-app");
-    if (player) {
-      const firstChild = player.raw.firstChild;
-      if (firstChild && firstChild instanceof Node) {
-        player.raw.insertBefore(appEl.raw, firstChild);
-      } else {
-        player.append(appEl);
-      }
-    }
+    const appEl = createEl("wasm4-app");
+    player.insertBefore(appEl, backBtn);
+    currentAppEl = appEl;
 
     // Wait for the runtime to initialize and load the cart (WebGL, AudioWorklet,
     // wasm instantiation). Restore fetch once the boot fetch has been served.
     await new Promise((res) => setTimeout(res, 600));
-    globalThis.fetch = origFetch;
+    restoreFetch();
 
     setState("playing");
   }
 
   function stopCart(): void {
     // Remove <wasm4-app> — disconnects window keyboard listeners.
-    const player = host.query(".w4-player");
-    if (player) {
-      const app = player.query("wasm4-app");
-      if (app) app.remove();
+    if (currentAppEl) {
+      currentAppEl.remove();
+      currentAppEl = null;
     }
     setState("picker");
   }
 
   // ── State helpers ─────────────────────────────────────────────────────
   function setState(state: string): void {
-    const stage = host.query(".w4-stage");
-    if (stage) stage.attr("data-state", state);
+    stage.attr("data-state", state);
   }
   function showError(msg: string): void {
-    const errMsg = host.query(".w4-errmsg");
-    if (errMsg) errMsg.raw.textContent = msg;
+    errMsg.text(msg);
     setState("error");
   }
 
@@ -416,8 +437,11 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
     },
     teardown(): void {
       stopCart();
-      const prefixEl = document.getElementById("wasm4-disk-prefix");
-      if (prefixEl) prefixEl.remove();
+      if (diskPrefixDispose) {
+        diskPrefixDispose();
+        diskPrefixDispose = null;
+      }
+      diskPrefixEl = null;
     },
   };
 }

@@ -501,6 +501,12 @@ export class El {
   append(child: El): void {
     this.raw.appendChild(child.raw);
   }
+  /** Append a plain text node — for an icon-then-label combo (an icon `El`
+   *  child followed by a trailing text run) where `.text()` can't be used
+   *  because it REPLACES all existing children; this only adds one. */
+  appendText(s: string): void {
+    this.raw.appendChild(document.createTextNode(s));
+  }
   /** Insert `child` immediately before the existing child `ref` (a reactive
    *  list that keeps a trailing widget pinned last). */
   insertBefore(child: El, ref: El): void {
@@ -1190,6 +1196,14 @@ export function setOpaqueWindowKeyHandler(
 export function mountToDocumentBody(el: El): Dispose {
   document.body.appendChild(el.raw);
   return () => el.remove();
+}
+
+/** Await a custom element's registration (`customElements.whenDefined`) —
+ *  the DOM-free wait for a classic-glue custom element (WASM-4's
+ *  `<wasm4-app>` Lit runtime) to finish `customElements.define`-ing before a
+ *  driver constructs/appends an instance of it. */
+export function whenElementDefined(tag: string): Promise<void> {
+  return customElements.whenDefined(tag).then(() => undefined);
 }
 
 /** Append `child` into an opaque `.hostEl()` handout (`unknown`) — the single

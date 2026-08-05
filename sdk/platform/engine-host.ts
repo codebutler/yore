@@ -434,7 +434,16 @@ function loadModularizeFactory(scriptUrl: string, factoryName: string): Promise<
   return p;
 }
 
-function loadClassicScript(url: string): Promise<HTMLScriptElement> {
+/** Load a classic (non-module) `<script>` into `document.head`. Exported so a
+ *  program-level driver whose content isn't booted through a full
+ *  `EngineHost` instance at all (WASM-4's `<wasm4-app>` — a page-lifetime Lit
+ *  runtime, not an SDL/emscripten canvas engine) can still reuse the one
+ *  document.head-script-loading primitive instead of reaching for
+ *  `document.head.appendChild` itself. Not deduplicated by URL — a caller
+ *  that must only ever load a given script once (WASM-4: loading its glue
+ *  twice re-registers the custom element and throws) caches the returned
+ *  promise itself, the same way `EngineHost.boot()`'s own callers do. */
+export function loadClassicScript(url: string): Promise<HTMLScriptElement> {
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
     s.src = url;
@@ -503,6 +512,48 @@ export function createBlitCanvas(): BlitCanvas {
         drawImageBitmap: (bmp, x, y) => ctx2d.drawImage(bmp, x, y),
       };
     },
+  };
+}
+
+/** Inject a `<style id="…">` into `document.head` containing `css`, once per
+ *  id (idempotent — a page-lifetime resource). For CSS a program needs
+ *  available document-WIDE rather than scoped to any one app's shadow root —
+ *  WASM-4's `<wasm4-app>` mounts its OWN nested shadow root the program
+ *  doesn't own, so a per-app `El.adopt`/`adoptWhenRooted` can't reach into
+ *  it; an injected `@font-face` is a document-wide resource anyway (fonts
+ *  aren't shadow-scoped), so a real document-level `<style>` is correct here,
+ *  not a workaround. */
+export function adoptDocumentCss(id: string, css: string): void {
+  if (document.getElementById(id)) return;
+  const style = document.createElement("style");
+  style.id = id;
+  style.textContent = css;
+  document.head.appendChild(style);
+}
+
+/** Serve `bytes` for the next `fetch(url)` whose url ends with `urlSuffix`,
+ *  by monkey-patching `globalThis.fetch` — the boot-fetch interception a
+ *  glue-managed custom element that fetches its own cart/rom itself on
+ *  construction/connect needs (WASM-4's `<wasm4-app>` requests "cart.wasm";
+ *  nothing else in a `.hostEl()` driver can hand it bytes directly, and an
+ *  unhandled 404 there would otherwise reach the desktop's BSOD handler).
+ *  Every other URL falls through to the real `fetch`. Returns a disposer
+ *  that restores the original `fetch`; the caller is responsible for calling
+ *  it once the boot fetch has had time to land (WASM-4 waits out a fixed
+ *  settle window after mounting the element — there's no boot-complete
+ *  signal to await instead). */
+export function serveBootFetch(urlSuffix: string, bytes: Uint8Array, contentType: string): Dispose {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = ((url: RequestInfo | URL, ...args: [RequestInit?]) => {
+    if (typeof url === "string" && url.endsWith(urlSuffix)) {
+      return Promise.resolve(
+        new Response(bytes as BodyInit, { status: 200, headers: { "content-type": contentType } }),
+      );
+    }
+    return origFetch.call(globalThis, url, ...args);
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = origFetch;
   };
 }
 

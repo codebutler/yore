@@ -243,7 +243,6 @@ import { manifest as cardsManifest } from "./apps/cards/manifest.ts";
 import { manifest as internalsManifest } from "./apps/internals/manifest.ts";
 import { manifest as terminalManifest } from "./apps/terminal/manifest.ts";
 import { manifest as linuxManifest } from "./apps/linux/manifest.ts";
-import { manifest as serverManifest } from "./apps/server/manifest.ts";
 import { manifest as glyphsManifest } from "./apps/glyphs/manifest.ts";
 import { manifest as settingsScreensaverManifest } from "./apps/settings-screensaver/manifest.ts";
 import { manifest as settingsPackagesManifest } from "./apps/settings-packages/manifest.ts";
@@ -357,7 +356,6 @@ export const APPS: Record<string, AppManifest> = {
   internals: internalsManifest,
   terminal: terminalManifest,
   linux: linuxManifest,
-  server: serverManifest,
   glyphs: glyphsManifest,
   "settings-screensaver": settingsScreensaverManifest,
   "settings-packages": settingsPackagesManifest,

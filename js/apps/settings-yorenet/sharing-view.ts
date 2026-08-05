@@ -75,14 +75,19 @@ function led(on: ReadSignal<boolean>): Dot {
 const hint = (text: string): Span =>
   new Span().size(13).lineHeight(1.45).color(fg(0.55)).text(text);
 
-// The header band shared by both tabs: icon + name + description on the
-// left, live LED + labeled Enabled checkbox on the right.
-function serviceHeader(opts: {
+// The header band shared by every service tab (File Sharing, Remote Shell,
+// and Web Site — see ./server-view.ts): icon + name + description on the
+// left, live LED + labeled enable checkbox on the right. Exported so
+// server-view.ts's Web Site tab reuses the exact recipe with its own
+// "Serving" checkbox label instead of duplicating it.
+export function serviceHeader(opts: {
   icon: string;
   name: string;
   desc: string;
   on: ReadSignal<boolean>;
   tooltip: string;
+  /** Checkbox label — defaults to "Enabled"; Web Site uses "Serving". */
+  checkboxLabel?: string;
   onToggle: (on: boolean) => void;
 }): Box {
   return new Box()
@@ -106,7 +111,7 @@ function serviceHeader(opts: {
     )
     .child(led(opts.on))
     .child(
-      new Checkbox("Enabled")
+      new Checkbox(opts.checkboxLabel ?? "Enabled")
         .m(0)
         .flexNone()
         .tooltip(opts.tooltip)

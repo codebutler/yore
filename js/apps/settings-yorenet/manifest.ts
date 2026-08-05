@@ -4,7 +4,7 @@ export const manifest = {
   category: "setting",
   icon: "px-modem",
   description:
-    "YoreNet settings — fabric status, system identity, Nostr relays, file sharing, remote shell.",
+    "YoreNet settings — fabric status, system identity, file sharing, web site, remote shell.",
   keywords: [
     "yorenet",
     "network",
@@ -27,7 +27,29 @@ export const manifest = {
     "shell",
     "ssh",
     "folders",
+    // folded in from the retired Server app
+    "server",
+    "web",
+    "netweb",
+    "site",
+    "live",
+    "kv",
+    "store",
+    "log",
+    "requests",
+    "publish",
+    "deploy",
+    "host",
   ],
   help: "js/apps/settings-yorenet/help.md",
   module: () => import("./index.ts"),
+
+  // Guest IPv6 bridge — data eager, handlers lazy (js/vnet/proxy/). Moved
+  // verbatim from the retired Server app's manifest.
+  proxy: {
+    identity: "net-fs",
+    listen: [{ port: 80, protocol: "http" }],
+    dns: { zone: "yore.internal" },
+    module: () => import("../../net-web/proxy.ts"),
+  },
 };

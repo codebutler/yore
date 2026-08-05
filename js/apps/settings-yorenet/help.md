@@ -42,7 +42,43 @@ shared folders and you won't see yourself under Neighbors either.
 
 ## Web Site
 
-Coming soon — folding in the Server app's web-site controls.
+Turn Serving on to publish this computer's site — authored in Weave under
+`/Home/Site` and published to `/Home/Library/Web/Public` — so peers can
+browse it in Surf at `yore://<your pubkey>/`. While off, visitors see a real
+"not sharing" error.
+
+Below the switch, a row of sub-views inspects the live server:
+
+### Overview
+
+- See the server's hostname, public key, and document root.
+- Review totals: number of requests, unique peers, and the last request
+  time.
+- **Visit live site** opens your published site in Surf.
+
+### Live KV
+
+The key/value store your pages read and write at runtime (for example hit
+counters or guestbook entries). Visitors generate this data — it is
+separate from your authored content.
+
+- **Refresh** to reload the current values.
+- **Clear all** to wipe the store.
+- Click a value to edit it; the clock icon shows its edit history and lets
+  you restore a prior value.
+
+### Files
+
+A read-only view of the files currently being served from
+`/Home/Library/Web/Public`. To change them, publish from Weave.
+
+### Request Log
+
+Every request the server has answered, newest first. The log is kept in
+memory only and is cleared on reload.
+
+- **Refresh** to update the list.
+- **Clear log** to empty it.
 
 ## Remote Shell
 

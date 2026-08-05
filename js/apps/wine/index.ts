@@ -455,6 +455,14 @@ export function create() {
           view.setStatus(`Downloading ${demo.label} — ${label} (${done}/${total})`);
         });
         await refreshCatalog(view);
+      } else {
+        // An install predating a catalog change is missing whatever the entry
+        // gained since (new data files, or a corrected guest layout — Comic
+        // Chat's ComicArt tree used to install flat). isInstalled() only proves
+        // the exe is there, so top up the rest: installDemo skips every file
+        // already present, making this a no-op for an up-to-date install.
+        // Best-effort — a straggler must not block launching what IS installed.
+        await installDemo(demo).catch(() => {});
       }
       const eng = wineEngine() === "boxed" ? "BoxedWine" : "Wine";
       view.setStatus(`Launching ${demo.label} (${eng})…`);

@@ -213,10 +213,7 @@ export function create() {
     // a cache hit (same instanceKey already mounted) skips it, so `view` is
     // `undefined` and there's nothing new to wire (matches the pre-toolkit
     // behavior of the raw `mountWindow` instanceKey cache this seam wraps).
-    // `ScribeWin`'s required `setTitle`/`dataset` members mean a single-level
-    // cast doesn't "sufficiently overlap" the opaque `win` handle's type —
-    // same bridge `text/index.ts`'s `WinHandle` cast uses.
-    const mountedWin = win as unknown as ScribeWin;
+    const mountedWin = win as ScribeWin;
     if (!view) return;
     const created: ScribeEntry = {
       win: mountedWin,

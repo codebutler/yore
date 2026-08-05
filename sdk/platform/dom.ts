@@ -795,14 +795,6 @@ export class El {
   isConnected(): boolean {
     return this.raw.isConnected;
   }
-  /** This element's parent, wrapped as an `El` (null if detached/parentless)
-   *  — a driver defensively re-asserting a property on its own host
-   *  container (a canvas re-clipping its `.hostEl()` box) without holding a
-   *  separate reference to it. */
-  parent(): El | null {
-    const p = this.raw.parentElement;
-    return p ? new El(p) : null;
-  }
   /** Whether `node` is this element or a descendant of it — a containment
    *  hit-test (an outside-pointer handler checking whether a click landed
    *  inside a menu/submenu). */

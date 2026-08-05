@@ -269,7 +269,7 @@ export interface ToolkitInstanceWindowOpts {
 export async function mountToolkitInstanceWindow<T>(
   opts: ToolkitInstanceWindowOpts,
   build: (chrome: WindowChrome) => T,
-): Promise<{ win: Element; value: T }> {
+): Promise<{ win: unknown; value: T }> {
   const win = await mountWindow({
     ...opts,
     layeredBase: true,
@@ -336,7 +336,7 @@ export function onWindowClose(win: unknown, fn: (win: unknown) => void): void {
 export async function mountToolkitWindow<T>(
   manifest: Record<string, unknown>,
   build: (chrome: WindowChrome) => T,
-): Promise<{ win: Element; value: T | undefined }> {
+): Promise<{ win: unknown; value: T | undefined }> {
   let value: T | undefined;
   const win = await mountWindow({
     ...manifest,

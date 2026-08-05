@@ -33,7 +33,7 @@ export interface Identity {
 
 // A stored preference value. Most prefs are scalar (screen-name-derived flags,
 // the preferred voice), but some apps persist a small object map under one key
-// (settings-sharing's per-app permission gate → { [appId]: PermValue }).
+// (settings-security's per-app permission gate → { [appId]: PermValue }).
 export type PrefValue = string | boolean | Record<string, unknown>;
 
 let cached: Identity | null = null;

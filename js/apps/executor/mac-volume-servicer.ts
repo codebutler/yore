@@ -10,7 +10,7 @@
 // guest paths, and a mount table dispatches each to the right VFS root.
 // "/mac" ↔ /Home/Library/Mac (the writable Mac disk) is mounted at boot;
 // launching a classic app in place from elsewhere adds a READ-ONLY mount of
-// its containing folder (an ISO, /Network, /Home/Documents) at a fresh guest
+// its containing folder (an ISO, /Neighbors, /Home/Documents) at a fresh guest
 // prefix, so the app runs without being copied into the Mac folder first.
 // `addMount`/`removeMount` are the runtime seam.
 //
@@ -51,7 +51,7 @@ export interface MacMount {
   prefix: string;
   /** Absolute VFS path it serves, e.g. "/Home/Library/Mac" or "/Home/Documents". */
   rootDir: string;
-  /** Reject guest writes with EROFS (in-place launches from ISO/Network/read-only). */
+  /** Reject guest writes with EROFS (in-place launches from ISO/Neighbors/read-only). */
   readOnly?: boolean;
 }
 

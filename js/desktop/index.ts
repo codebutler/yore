@@ -9,11 +9,15 @@
 // column and wrap into a new column when the column reaches the band —
 // so shrinking the window re-flows icons instead of overlapping Trash.
 //
-// Every icon — VFS entries and built-ins (PC, Home, Network, Trash) — runs
-// through the same renderDesktopIcon() so display/drag behave identically.
-// The two sources differ only in how they produce an IconSpec (where the
-// glyph comes from, what double-click does, what context-menu shows, where
-// a dragged position persists to).
+// Every icon — VFS entries (which now includes Home and Neighbors, both
+// standard seeded aliases — see js/system-defaults.ts's DESKTOP_ITEMS) and
+// the two remaining built-ins (PC, Trash) — runs through the same
+// renderDesktopIcon() so display/drag behave identically. The two sources
+// differ only in how they produce an IconSpec (where the glyph comes from,
+// what double-click does, what context-menu shows, where a dragged
+// position persists to). PC has no VFS folder identity of its own (it
+// represents the whole computer, "/"); Trash is section-managed (owns the
+// bottom band, can't be dragged or deleted) — both stay hard-coded.
 //
 // Double-click goes through js/file-opener.js — see openEntry there
 // for the full resolution order (alias → launch types → shortcut →
@@ -115,9 +119,14 @@ function openContextMenu(x: number, y: number, items: MenuItem[]) {
 }
 
 // ── Built-in icon positions ──────────────────────────────────────────
-// PC and Trash live in the DOM only, never in the VFS. A user-dragged
-// position lives in localStorage; absent one, the icon auto-flows into
-// the main section like any unplaced file (see rerender()).
+// PC lives in the DOM only, never in the VFS (Trash is section-managed —
+// see trashSpec — so it never has a saved position at all). A user-dragged
+// PC position lives in localStorage; absent one, it auto-flows into the
+// main section like any unplaced file (see rerender()). Home and Neighbors
+// used to live here too; they're now standard VFS aliases and persist
+// their position the normal way (entry.x/y, patched via vfsPatch — see
+// vfsEntryToSpec) — see migrateBuiltinPosition() below for the one-time
+// carry-over of a pre-existing dragged position.
 
 const BUILTIN_POS_KEY = "yore.desktop-builtin-positions";
 function loadBuiltinPositions() {
@@ -159,7 +168,7 @@ function nameOf(entry: { label?: string; name?: string }) {
 // ── IconSpec adapters ────────────────────────────────────────────────
 // A normalized shape so the renderer doesn't have to care where the
 // icon came from. Shape:
-//   id                stable selector value (path for VFS, 'pc'/'home'/'network'/'trash' for builtins)
+//   id                stable selector value (path for VFS, 'yore-pc'/'trash' for builtins)
 //   name              user-visible label
 //   glyph             Pixelarticon class or null (null → mini-window fallback)
 //   isAlias        true → arrow-overlay badge
@@ -257,29 +266,6 @@ async function pcSpec(): Promise<IconSpec> {
   };
 }
 
-// Home is a built-in (like Yore Computer), not a VFS alias under /Home/Desktop — a
-// Desktop-scoped alias showed up as a phantom "Home" whenever Filer
-// browsed Desktop, and could be moved to /Home/Home.
-async function homeSpec(): Promise<IconSpec> {
-  const positions = loadBuiltinPositions();
-  return {
-    id: "home",
-    name: "Home",
-    glyph: "px-home",
-    isAlias: false,
-    isBuiltin: true,
-    savedPos: positions.home || null,
-    open: () => openFileEntry({ type: "folder", path: "/Home" }),
-    contextMenu: (cx: number, cy: number) =>
-      openContextMenu(cx, cy, [
-        { label: "Open", action: () => openFileEntry({ type: "folder", path: "/Home" }) },
-      ]),
-    persistPosition: ({ x, y }: IconPos) => saveBuiltinPosition("home", { x, y }),
-    onTrash: null,
-    isTrashItself: false,
-  };
-}
-
 async function trashSpec(): Promise<IconSpec> {
   const items = await vfsList("/Home/Trash").catch(() => []);
   const isEmpty = items.length === 0;
@@ -314,36 +300,6 @@ async function trashSpec(): Promise<IconSpec> {
         console.error("[desktop] moveToTrash failed:", err);
       }),
     isTrashItself: true,
-  };
-}
-
-async function networkSpec(): Promise<IconSpec> {
-  const positions = loadBuiltinPositions();
-  // Lazily ask the network service to come online when the user opens
-  // /Network — without this they'd see an empty folder and have no way
-  // to know they need to dial via the tray.
-  const openNetwork = async () => {
-    try {
-      const m = await import("../net-fs/bootstrap.ts");
-      m.ensureNetworkForBrowse();
-    } catch (e) {
-      console.warn("[desktop] net-fs ensure failed:", e);
-    }
-    openFileEntry({ type: "folder", path: "/Network" });
-  };
-  return {
-    id: "network",
-    name: "Network",
-    glyph: "px-server",
-    isAlias: false,
-    isBuiltin: true,
-    savedPos: positions.network || null,
-    open: openNetwork,
-    contextMenu: (cx: number, cy: number) =>
-      openContextMenu(cx, cy, [{ label: "Open", action: openNetwork }]),
-    persistPosition: ({ x, y }: IconPos) => saveBuiltinPosition("network", { x, y }),
-    onTrash: null,
-    isTrashItself: false,
   };
 }
 
@@ -391,8 +347,9 @@ function renderDesktopIcon(spec: IconSpec) {
   // Source side: dragging the icon to reposition it within the main
   // section (clamped out of the trash band by the drag handler). The
   // Trash is fixed to its own section, so it gets no drag wiring. File
-  // icons also carry their path so folder/Trash drop targets can move
-  // them; built-ins (PC / Home / Network) carry no path (reposition only).
+  // icons (including Home/Neighbors, now ordinary VFS aliases) also carry
+  // their path so folder/Trash drop targets can move them; PC carries no
+  // path (reposition only, no VFS identity to move).
   if (!spec.fixed) {
     wireDesktopIconDrag(icon, {
       srcPath: spec.isBuiltin ? null : spec.id,
@@ -459,16 +416,6 @@ async function openQuickLookForIcon(iconEl: HTMLElement) {
     });
     return;
   }
-  if (builtin === "home") {
-    openQuickLook({
-      type: "folder",
-      name: "Home",
-      label: "Home",
-      path: "/Home",
-      icon: "px-home",
-    });
-    return;
-  }
   if (builtin === "trash") {
     openQuickLook({
       type: "folder",
@@ -476,16 +423,6 @@ async function openQuickLookForIcon(iconEl: HTMLElement) {
       label: "Trash",
       path: "/Home/Trash",
       icon: "px-trash",
-    });
-    return;
-  }
-  if (builtin === "network") {
-    openQuickLook({
-      type: "folder",
-      name: "Network",
-      label: "Network",
-      path: "/Network",
-      icon: "px-server",
     });
     return;
   }
@@ -535,8 +472,9 @@ async function rerender() {
   if (myGen !== rerenderGen) return;
 
   // Stable order for auto-flowed icons (those without a saved position):
-  // PC, then Network, then files by seed `ordinal` (curated default
-  // order), then by name. Placed icons keep their own spot regardless,
+  // PC first, then files by seed `ordinal` (curated default order — Home
+  // and Neighbors seed at ordinal 0/1, so they lead the pack same as
+  // before), then by name. Placed icons keep their own spot regardless,
   // so their order here only affects the auto-flow sequence.
   entries.sort((a, b) => {
     const ao = a.ordinal ?? Infinity,
@@ -545,19 +483,14 @@ async function rerender() {
     return nameOf(a).localeCompare(nameOf(b));
   });
 
-  // Build all specs (built-ins + VFS entries) before touching the DOM.
-  // Order: PC, Network, Home, then seeded aliases/shortcuts by ordinal.
+  // Build all specs (built-in PC + VFS entries) before touching the DOM.
+  // Order: PC, then seeded aliases/shortcuts (Home/Neighbors lead, by
+  // ordinal — see js/system-defaults.ts's DESKTOP_ITEMS).
   const pc = await pcSpec();
-  const network = await networkSpec();
-  const home = await homeSpec();
   const trash = await trashSpec();
   /** @type {IconSpec[]} */
-  const mainSpecs: IconSpec[] = [pc, network, home];
+  const mainSpecs: IconSpec[] = [pc];
   for (const entry of entries) {
-    // Skip a leftover VFS Home alias from pre-builtin seeds — the built-in
-    // above is the sole Home tile. (Desktop seed v24 wipes it on upgrade;
-    // this guards mid-session / reconcile races.)
-    if (entry.type === "alias" && entry.name === "Home" && entry.target === "/Home") continue;
     mainSpecs.push(await vfsEntryToSpec(entry));
     if (myGen !== rerenderGen) return;
   }
@@ -609,8 +542,8 @@ export async function initDesktop() {
   // Kick the net-fs subsystem in the background. It waits for the
   // network to be online before doing anything, so this is cheap and
   // safe — once the user dials (via Buzz / the tray icon / the
-  // Network desktop icon below), the yore-netfs lobby joins and peers
-  // populate /Network.
+  // Neighbors desktop icon below), the yore-netfs lobby joins and peers
+  // populate /Neighbors.
   import("../net-fs/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] net-fs bootstrap failed:", e));
@@ -714,7 +647,7 @@ export async function initDesktop() {
       return false;
     }
     // Space: Quick Look the selected desktop icon. Built-ins (PC/Home/
-    // Trash/Network) get a synthetic folder/info entry; VFS icons resolve via
+    // Trash/Neighbors) get a synthetic folder/info entry; VFS icons resolve via
     // stat. If the panel is already open, Space dismisses (Quick Look's
     // own handler runs higher in the stack, but this guards against
     // races where focus skips it).

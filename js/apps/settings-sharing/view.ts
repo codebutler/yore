@@ -1,10 +1,16 @@
-// Sharing settings view, on the sdk/gui toolkit (DOM-free). Master
-// enable/disable, computer name (visible to peers under /Network), the list of
-// folders peers can browse + drop files into, the net-web "serve my site"
-// switch, the shell-server "Allow remote shell (telnet)" switch, and the
-// script-permissions table (issue #66). Writes flow through
+// Sharing settings view, on the sdk/gui toolkit (DOM-free). Computer name
+// (visible to peers under /Neighbors) plus three peer services, each with its
+// own toggle: file sharing (the folders peers can browse + drop files into,
+// nested under its row), the net-web "serve my site" switch, and the
+// shell-server "Allow remote shell (telnet)" switch. (The script-permissions
+// table moved to settings-security.) Writes flow through
 // js/net-fs/identity.js; a hostname/folder save triggers a hello re-broadcast
 // so connected peers pick up the change immediately.
+//
+// Redesigned around the toolkit's Panel/Dot primitives: a header band with a
+// live status LED, a computer-name identity card, and a Services panel of
+// FieldLabel rows (File Sharing / Web Site / Remote Shell) with per-service
+// LEDs — replacing the original flat column of checkboxes and blurbs.
 
 import {
   Window,
@@ -17,15 +23,18 @@ import {
   Button,
   GhostButton,
   Checkbox,
-  Select,
   Input,
   Icon,
+  Dot,
+  Panel,
   EmptyState,
   signal,
   computed,
   each,
   accent,
   fg,
+  success,
+  type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -45,18 +54,8 @@ import {
   getServingEnabledSync as getShellServingSync,
   setServingEnabled as setShellServing,
 } from "../../shell-server/config.ts";
-import { APPS } from "../../app-registry.ts";
-import {
-  addSharedFolder,
-  removeSharedFolder,
-  loadPermissions,
-  setPermission as storeSetPermission,
-  type PermValue,
-} from "./store.ts";
+import { addSharedFolder, removeSharedFolder } from "./store.ts";
 
-// Registry / prefs are inferred-typed .js modules keyed by dynamic ids —
-// widen once at the boundary.
-const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;
 const FONT = '"Share Tech Mono", "VT323", monospace';
 
 export interface SharingView {
@@ -73,34 +72,56 @@ interface Hooks {
 
 function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingView, "dispose"> {
   const enabled = signal(true);
+  const hostname = signal("");
   const folders = signal<string[]>([]);
-  const perms = signal<Array<{ appId: string; value: PermValue }>>([]);
   const status = signal("");
-
-  // The classic sheet's shared button recipe — the toolkit's tinted face.
-  function sharingBtn(label?: string): Button {
-    return new Button(label).tint();
-  }
-
-  function sectionLabel(text: string): Widget {
-    return new Span().opacity(0.7).size(16).text(text);
-  }
-
-  function blurb(parts: Array<string | Widget>): Label {
-    const l = new Label().opacity(0.75).lineHeight(1.4);
-    for (const part of parts) {
-      l.child(typeof part === "string" ? new Span().text(part) : part);
-    }
-    return l;
-  }
-
-  const bold = (text: string) => new Bold().text(text);
-
-  // Empty-state placeholder row — the toolkit's inline EmptyState variant.
-  const emptyRow = (text: string): Widget => new EmptyState(text);
+  const webOn = signal(false);
+  const shellOn = signal(false);
 
   function setStatus(text: string): void {
     status.set(text);
+  }
+
+  // ── shared recipes ──
+
+  // A square accent-tinted icon badge — the visual anchor of the header and
+  // each service row.
+  function iconTile(name: string, size: number, iconSize: number): Box {
+    return new Box()
+      .flexNone()
+      .flexRow()
+      .justify("center")
+      .w(size)
+      .h(size)
+      .bg(accent(0.1))
+      .border(accent(0.35))
+      .child(new Icon(name).w(iconSize).h(iconSize).color(accent(0.9)));
+  }
+
+  // An LED that lights green (with a soft glow) when its signal is on and
+  // rests as a hollow dim ring when off.
+  function led(on: ReadSignal<boolean>): Dot {
+    return new Dot(8)
+      .bindColor(computed(() => (on.get() ? success(0.9) : "transparent")))
+      .bindStyle(
+        "box-shadow",
+        computed(() =>
+          on.get()
+            ? `0 0 6px ${success(0.6)}, 0 0 0 1px ${success(0.5)}`
+            : `inset 0 0 0 1px ${fg(0.3)}`,
+        ),
+      );
+  }
+
+  const hint = (text: string): Label =>
+    new Label().size(13).lineHeight(1.45).color(fg(0.55)).text(text);
+
+  // Full-bleed panel: Panel chrome with the horizontal padding moved onto the
+  // title/rows/footer, so row hover washes run edge to edge.
+  function flushPanel(title: string): Panel {
+    const p = new Panel(title).padX(0).gap(4);
+    p.titleWidget?.padX(10);
+    return p;
   }
 
   // ── data ──
@@ -108,19 +129,14 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     folders.set(await getSharedPaths());
   }
 
-  async function refreshPermissions(): Promise<void> {
-    perms.set(await loadPermissions());
-  }
-
   async function refresh(): Promise<void> {
     const id = await getIdentity();
-    const on = await getSharingEnabled();
-    enabled.set(on);
+    enabled.set(await getSharingEnabled());
+    hostname.set(id.hostname);
     hostInput.value(id.hostname);
-    webCheck.checked(getServingEnabledSync());
-    shellCheck.checked(getShellServingSync());
+    webOn.set(getServingEnabledSync());
+    shellOn.set(getShellServingSync());
     await refreshFolders();
-    await refreshPermissions();
     setStatus("");
   }
 
@@ -138,8 +154,9 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
       // Tell peers right away if the lobby is up; otherwise the new name
       // goes out on the next hello when net-fs comes online.
       if (isStarted()) broadcastHello();
-      vfsInvalidate("/Network");
+      vfsInvalidate("/Neighbors");
     }
+    hostname.set(next);
     setStatus("Saved.");
   }
 
@@ -175,27 +192,33 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     setStatus("Removed " + path + ".");
   }
 
-  async function setPermission(appId: string, value: string): Promise<void> {
-    await storeSetPermission(appId, value);
-    await refreshPermissions();
-  }
+  // ── header band: icon + title + live status LED ──
+  const anyOn = computed(() => enabled.get() || webOn.get() || shellOn.get());
+  const statusLine = computed(() =>
+    anyOn.get()
+      ? `Visible on YoreNet as “${hostname.get()}”`
+      : "All services off — invisible to peers",
+  );
 
-  // ── master switch ──
-  const enabledRow = new FieldLabel()
+  const header = new Box()
     .flexRow()
-    .gap(8)
-    .cursor("pointer")
+    .gap(10)
+    .child(iconTile("share", 40, 22))
     .child(
-      new Checkbox()
-        .m(0)
-        .bindChecked(computed(() => enabled.get()))
-        .onChange(async (on) => {
-          await setSharingEnabled(on);
-          enabled.set(on);
-          setStatus(on ? "Sharing on." : "Sharing off.");
-        }),
-    )
-    .child(new Span().text("Enable file sharing"));
+      new Box()
+        .flexCol()
+        .gap(3)
+        .grow()
+        .minW(0)
+        .child(new Bold().size(19).letterSpacing(0.04).text("Sharing"))
+        .child(
+          new Box()
+            .flexRow()
+            .gap(6)
+            .child(led(anyOn))
+            .child(new Span().size(13).color(fg(0.6)).ellipsis().bindText(statusLine)),
+        ),
+    );
 
   // ── computer name ──
   // NOTE the classic sheet's `.yore-sharing-hostname` face rules (13px inherit
@@ -225,7 +248,8 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .onEnter(() => void saveHostname())
     .onEscape(() => hooks.requestHide());
 
-  const shuffleBtn = sharingBtn()
+  const shuffleBtn = new Button()
+    .tint()
     .flexRow()
     .justify("center")
     .w(28)
@@ -235,10 +259,8 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .onClick(() => shuffleHostname())
     .child(new Icon("reload").w(16).h(16));
 
-  const hostRow = new FieldLabel()
-    .flexCol()
-    .gap(4)
-    .child(sectionLabel("Computer Name"))
+  const namePanel = new Panel("Computer Name")
+    .gap(6)
     .child(
       new Box()
         .flexRow()
@@ -246,21 +268,24 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
         .gap(6)
         .child(hostInput)
         .child(shuffleBtn)
-        .child(sharingBtn("Save").onClick(() => void saveHostname())),
-    );
+        .child(new Button("Save").tint().onClick(() => void saveHostname())),
+    )
+    .child(hint("How your computer appears under /Neighbors — here and on peers."));
 
   // ── shared folders ──
-  const folderList = each(
-    computed(() => (folders.get().length ? folders.get() : ["empty"])),
+  const folderRows = each(
+    computed(() => (folders.get().length ? folders.get() : [" empty"])),
     (path) =>
-      path === "empty"
-        ? emptyRow("No folders shared.")
+      path === " empty"
+        ? new EmptyState("No folders shared.").padY(8)
         : new Box()
             .flexRow()
-            .gap(6)
-            .padY(2)
-            .padX(4)
+            .gap(8)
+            .padY(4)
+            .padL(50)
+            .padR(10)
             .hover((s) => s.bg(accent(0.08)))
+            .child(new Icon("folder").w(16).h(16).color(accent(0.8)).flexNone())
             .child(new Span().grow().color(fg(0.95)).ellipsis().text(path))
             .child(
               new GhostButton()
@@ -269,7 +294,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
                 .rounded(0)
                 .padY(0)
                 .padX(5)
-                .color(fg(0.7))
+                .color(fg(0.6))
                 .hover((s) => s.color(accent(1)).border(accent(0.5)).bg(accent(0.1)))
                 .tooltip("Stop sharing")
                 .onClick(() => void removeFolder(path))
@@ -277,158 +302,153 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
             ),
   )
     .flexCol()
+    .maxH(132)
+    .scrollY();
+
+  // The folders block nests under the File Sharing service row; it dims (and
+  // stops taking clicks) while that service is off, so the relationship reads
+  // at a glance.
+  const foldersBlock = new Box()
+    .flexCol()
     .gap(2)
-    .p(4)
-    .maxH(120)
-    .scrollY()
-    .border(accent(0.25))
-    .bg(accent(0.04));
-
-  const sharedSection = new Box()
-    .flexCol()
-    .gap(4)
-    .child(sectionLabel("Shared Folders"))
-    .child(folderList)
-    .child(
-      new Box()
-        .flexRow()
-        .justify("end")
-        .gap(6)
-        .child(sharingBtn("Add Folder…").onClick(() => void addFolder())),
-    );
-
-  const statusLine = new Label()
-    .color(accent(0.95))
-    .size(16)
-    .bindText(status)
-    .bindVisible(computed(() => !!status.get()));
-
-  // Everything gated by the master switch dims when it's off, so the
-  // relationship reads at a glance.
-  const gated = new Box()
-    .flexCol()
-    .gap(10)
+    .padB(4)
     .transition("opacity 120ms ease")
     .bindStyle(
       "opacity",
       computed(() => (enabled.get() ? "1" : "0.45")),
     )
-    .child(hostRow)
-    .child(sharedSection)
-    .child(statusLine);
+    .bindStyle(
+      "pointer-events",
+      computed(() => (enabled.get() ? "auto" : "none")),
+    )
+    .child(folderRows)
+    .child(
+      new Box()
+        .flexRow()
+        .gap(8)
+        .padL(50)
+        .padR(10)
+        .padT(2)
+        .child(hint("Peers can browse & drop files.").grow())
+        .child(
+          new Button()
+            .icon("plus", "Add Folder…")
+            .flexNone()
+            .onClick(() => void addFolder()),
+        ),
+    );
 
-  // ── web site (net-web) ──
-  const webCheck = new Checkbox().m(0).onChange((on) => {
-    setServingEnabled(on);
-    setStatus(on ? "Web site on." : "Web site off.");
-  });
-  const webRow = new FieldLabel()
+  // ── services (file sharing + net-web site + remote shell) ──
+  function serviceRow(opts: {
+    icon: string;
+    name: string;
+    desc: string;
+    on: typeof webOn;
+    tooltip: string;
+    onToggle: (on: boolean) => void;
+  }): Widget {
+    return new FieldLabel()
+      .flexRow()
+      .gap(10)
+      .padY(6)
+      .padX(10)
+      .cursor("pointer")
+      .hover((s) => s.bg(accent(0.06)))
+      .child(iconTile(opts.icon, 30, 16))
+      .child(
+        new Box()
+          .flexCol()
+          .gap(2)
+          .grow()
+          .minW(0)
+          .child(new Span().size(16).color(fg(0.92)).text(opts.name))
+          .child(new Span().size(13).lineHeight(1.35).color(fg(0.55)).text(opts.desc)),
+      )
+      .child(led(opts.on))
+      .child(
+        new Checkbox()
+          .m(0)
+          .flexNone()
+          .tooltip(opts.tooltip)
+          .bindChecked(opts.on)
+          .onChange(opts.onToggle),
+      );
+  }
+
+  const servicesPanel = flushPanel("Services")
+    .child(
+      serviceRow({
+        icon: "folder",
+        name: "File Sharing",
+        desc: "Your computer appears in /Neighbors; peers browse the folders below.",
+        on: enabled,
+        tooltip: "Enable file sharing",
+        onToggle: (on) => {
+          void (async () => {
+            await setSharingEnabled(on);
+            enabled.set(on);
+            setStatus(on ? "File sharing on." : "File sharing off.");
+          })();
+        },
+      }),
+    )
+    .child(foldersBlock)
+    .child(new Box().borderTop(accent(0.15)))
+    .child(
+      serviceRow({
+        icon: "globe",
+        name: "Web Site",
+        desc: "Peers browse your site in Surf; edit its pages in Weave.",
+        on: webOn,
+        tooltip: "Serve my web site",
+        onToggle: (on) => {
+          setServingEnabled(on);
+          webOn.set(on);
+          setStatus(on ? "Web site on." : "Web site off.");
+        },
+      }),
+    )
+    .child(new Box().borderTop(accent(0.15)))
+    .child(
+      serviceRow({
+        icon: "terminal",
+        name: "Remote Shell",
+        desc: "Guests telnet (:23) / ssh (:22) in; peers open a Remote tab (consent required).",
+        on: shellOn,
+        tooltip: "Allow remote shell",
+        onToggle: (on) => {
+          setShellServing(on);
+          shellOn.set(on);
+          setStatus(on ? "Remote shell on (telnet :23, ssh :22, YoreNet)." : "Remote shell off.");
+        },
+      }),
+    );
+
+  // ── transient status line ──
+  const statusBar = new Box()
     .flexRow()
-    .gap(8)
-    .cursor("pointer")
-    .child(webCheck)
-    .child(new Span().text("Serve my web site"));
-
-  const shellCheck = new Checkbox().m(0).onChange((on) => {
-    setShellServing(on);
-    setStatus(on ? "Remote shell on (telnet :23, ssh :22, YoreNet)." : "Remote shell off.");
-  });
-  const shellRow = new FieldLabel()
-    .flexRow()
-    .gap(8)
-    .cursor("pointer")
-    .child(shellCheck)
-    .child(new Span().text("Allow remote shell"));
-
-  const divider = () => new Box().borderTop(accent(0.25)).mY(2);
-
-  // ── script permissions (issue #66) ──
-  const permList = each(
-    computed(() =>
-      perms.get().length ? perms.get() : [{ appId: "empty", value: "always" as PermValue }],
-    ),
-    (perm) =>
-      perm.appId === "empty"
-        ? emptyRow("No scripts have asked for permission.")
-        : new Box()
-            .flexRow()
-            .gap(6)
-            .padY(2)
-            .padX(4)
-            .hover((s) => s.bg(accent(0.08)))
-            .child(
-              new Span()
-                .grow()
-                .color(fg(0.95))
-                .ellipsis()
-                .text(APP_LABELS[perm.appId]?.label || perm.appId),
-            )
-            .child(
-              new Select([
-                { value: "always", label: "Always" },
-                { value: "never", label: "Never" },
-                { value: "ask", label: "Ask" },
-              ])
-                .flexNone()
-                .minW(80)
-                .value(perm.value)
-                .onChange((v) => void setPermission(perm.appId, v)),
-            ),
-  )
-    .flexCol()
-    .gap(2)
-    .p(4)
-    .maxH(120)
-    .scrollY()
-    .border(accent(0.25))
-    .bg(accent(0.04));
-
-  const permsSection = new Box()
-    .flexCol()
-    .gap(4)
-    .child(sectionLabel("Script Permissions"))
-    .child(blurb(["Apps that scripts have asked to control. “Ask” forgets the saved choice."]))
-    .child(permList);
+    .gap(6)
+    .padY(4)
+    .padX(8)
+    .bg(accent(0.06))
+    .borderLeft(accent(0.5), 3)
+    .bindVisible(computed(() => !!status.get()))
+    .child(new Icon("info-box").w(14).h(14).color(accent(0.9)).flexNone())
+    .child(new Span().size(14).color(fg(0.85)).bindText(status));
 
   const root = new Window(cx.chrome)
     .title("Sharing")
     .gap(10)
     .padY(14)
-    .padX(16)
+    .padX(14)
     .font(FONT)
     .size(16)
-    .w(280)
+    .w(384)
     .color(fg(0.9))
-    .child(enabledRow)
-    .child(
-      blurb([
-        "When on, your computer appears in ",
-        bold("/Network"),
-        " (here and on peers) and they can browse / drop into the folders below.",
-      ]),
-    )
-    .child(gated)
-    .child(divider())
-    .child(webRow)
-    .child(
-      blurb([
-        "When on, peers can browse your site in ",
-        bold("Surf"),
-        ". Edit its pages in Weave.",
-      ]),
-    )
-    .child(shellRow)
-    .child(
-      blurb([
-        "When on, guests can ",
-        bold("telnet"),
-        " (:23) or ",
-        bold("ssh"),
-        " (:22) to the gateway, and peers can open a Remote tab (consent required).",
-      ]),
-    )
-    .child(divider())
-    .child(permsSection);
+    .child(header)
+    .child(namePanel)
+    .child(servicesPanel)
+    .child(statusBar);
 
   return {
     root,

@@ -85,7 +85,12 @@ import {
   shortPubkey,
   snippet,
 } from "./chirp-model.ts";
-import { attachAutocomplete, openEditProfile, openFilePicker } from "./chirp-window.ts";
+import {
+  attachAutocomplete,
+  openEditProfile,
+  openFilePicker,
+  openChirpSettings,
+} from "./chirp-window.ts";
 import type { ChirpEvent, ChirpStore, Notification } from "./store.ts";
 
 const TABS = [
@@ -875,6 +880,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             parentWin: cx.chrome.root,
             onSaved: () => store.touchProfiles(),
           }),
+        ),
+      );
+      actions.child(
+        new Button("Settings…").onClick(
+          () => void openChirpSettings({ parentWin: cx.chrome.root }),
         ),
       );
     } else {

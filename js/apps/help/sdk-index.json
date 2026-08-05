@@ -2236,7 +2236,7 @@
         {
           "path": "js/net-fs/hostnames.ts",
           "title": "hostnames",
-          "blurb": "Random hostnames for the net-fs layer — what other peers see in their /Network folder.",
+          "blurb": "Random hostnames for the net-fs layer — what other peers see in their /Neighbors folder.",
           "exports": ["randomHostname"]
         },
         {
@@ -2262,7 +2262,7 @@
         {
           "path": "js/net-fs/index.ts",
           "title": "index",
-          "blurb": "netFS — VFS backend that serves remote peers' filesystems under /Network.",
+          "blurb": "netFS — VFS backend that serves remote peers' filesystems under /Neighbors.",
           "exports": ["netFS"]
         },
         {
@@ -2289,7 +2289,7 @@
         {
           "path": "js/net-fs/peer-names.ts",
           "title": "peer-names",
-          "blurb": "Display-name resolution for the /Network folder.",
+          "blurb": "Display-name resolution for the /Neighbors folder.",
           "exports": ["uniqueFolderName", "listingPeers", "buildNameIndex"]
         },
         {
@@ -3382,7 +3382,13 @@
           "path": "js/nostr/relays.ts",
           "title": "relays",
           "blurb": "bootstrap relay + Blossom defaults (standard Nostr, not a pc-specific pool).",
-          "exports": ["DEFAULT_RELAYS", "DEFAULT_BLOSSOM_SERVERS", "userRelays", "setUserRelays"]
+          "exports": [
+            "DEFAULT_RELAYS",
+            "DEFAULT_BLOSSOM_SERVERS",
+            "userRelays",
+            "setUserRelays",
+            "normalizeRelayUrl"
+          ]
         }
       ]
     },

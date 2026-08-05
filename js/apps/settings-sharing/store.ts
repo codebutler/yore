@@ -1,12 +1,11 @@
 // Sharing settings store — the reserved-path policy, the shared-folder
 // mutations (dedup + reserved rejection + hello re-broadcast + VFS
-// invalidation), and the script-permissions map read/mutation. Headless-clean
-// at module load (the identity / net-fs / VFS modules it imports do their IDB
-// work lazily); the view owns the dialogs, signals, and status copy.
+// invalidation). Headless-clean at module load (the identity / net-fs / VFS
+// modules it imports do their IDB work lazily); the view owns the dialogs,
+// signals, and status copy. (The script-permissions map moved to
+// settings-security/store.ts.)
 
 import { getSharedPaths, setSharedPaths } from "../../net-fs/identity.ts";
-import { loadOrCreate, setPref } from "../../identity.ts";
-import { PERMISSIONS_PREF_KEY } from "../../scripting/permissions.ts";
 
 // Post-pick guard: the picker shows everything, so we refuse these
 // system / owner-private slots after the user picks. Keep paths
@@ -42,7 +41,7 @@ async function announceFolderChange(): Promise<void> {
   if (isStarted()) broadcastHello();
   invalidate("/Home");
   invalidate("/Home/Desktop");
-  invalidate("/Network");
+  invalidate("/Neighbors");
 }
 
 export type AddFolderResult = "added" | "reserved" | "duplicate";
@@ -64,30 +63,4 @@ export async function removeSharedFolder(path: string): Promise<void> {
   const current = await getSharedPaths();
   await setSharedPaths(current.filter((p: string) => p !== path));
   await announceFolderChange();
-}
-
-// ── script permissions (issue #66) ──
-export type PermValue = "always" | "never";
-export type PermMap = Record<string, PermValue>;
-
-// Read the persisted permission map out of identity prefs, shaped as the
-// sorted row list the view renders.
-export async function loadPermissions(): Promise<Array<{ appId: string; value: PermValue }>> {
-  const prefs = (await loadOrCreate()).prefs as Record<string, unknown>;
-  const map = (prefs[PERMISSIONS_PREF_KEY] || {}) as PermMap;
-  return Object.keys(map)
-    .sort()
-    .map((appId) => ({ appId, value: map[appId] }));
-}
-
-// Persist one app's permission choice; "ask" forgets the saved choice.
-export async function setPermission(appId: string, value: string): Promise<void> {
-  const cur = {
-    ...(((await loadOrCreate()).prefs as Record<string, unknown>)[PERMISSIONS_PREF_KEY] as
-      | PermMap
-      | undefined),
-  };
-  if (value === "ask") delete cur[appId];
-  else cur[appId] = value as PermValue;
-  await setPref(PERMISSIONS_PREF_KEY, cur);
 }

@@ -238,15 +238,16 @@ export function buildSharingTabs(): SharingTabsHandle {
             ),
   )
     .flexCol()
-    .grow()
-    .minH(0)
+    // Natural height with a scroll cap — growing this list instead pins the
+    // Add Folder row to the window bottom with a void above it (a resizable
+    // window has far more slack than the old shrink-to-fit Sharing panel).
+    .maxH(300)
     .scrollY();
 
   // The folders block dims (and stops taking clicks) while File Sharing is
   // off, so the relationship to the header's checkbox reads at a glance.
   const foldersBlock = new Box()
     .flexCol()
-    .grow()
     .minH(0)
     .gap(2)
     .padY(10)

@@ -107,7 +107,10 @@ page.on("console", (m) => {
   const t = m.text();
   logs.push(t);
   if (
-    /pcwm:|bw-pcwm|winepc|wine-input|Loaded boxedwine|Launching|working directory|fatal|Failed|BoxedWine Wine FS|Installing/i.test(
+    // "ran main loop in Nms" is BoxedWine's OWN scheduler reporting how long it
+    // ran the guest before returning to the browser — the single most important
+    // line for this bug, and it was being filtered out.
+    /ran main loop|pcwm:|bw-pcwm|winepc|wine-input|Loaded boxedwine|Launching|working directory|fatal|Failed|BoxedWine Wine FS|Installing/i.test(
       t,
     )
   ) {

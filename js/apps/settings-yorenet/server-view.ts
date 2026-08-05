@@ -1,30 +1,22 @@
-// Server view (sdk/gui toolkit, DOM-free) — net-web's control panel.
-// Four views behind a sidebar:
-//   Status  — on/off switch, hostname, pubkey, total/last/peers, "visit"
-//   Live KV — kvSnapshot table; click value to edit, X to delete, Clear all
-//   Files   — read-only Tree of the deployed copy (/Public)
-//   Log     — live-updating list of every webReq the host answered
-//
-// The sidebar signal selects the view (bindWidget rebuilds the panel — the
-// classic showView re-rendered on every switch too); per-view updaters
-// subscribe to the relevant signals (busOn for the serving property,
-// request-log subscribe for the log) and tear down on dispose. Live KV +
-// Files read straight from VFS/storage (no cache) — refresh is the "trust
-// nothing" button.
+// Settings → YoreNet — Web Site tab (folded in from the retired Server app).
+// A service-header band (globe icon tile, name, one-line description, LED,
+// labeled "Serving" checkbox — the ONE switch, collapsing Sharing's old Web
+// Site toggle and Server's Turn on/off button) over a `Segmented` sub-nav —
+// Overview / Live KV / Files / Request Log — mirroring Server's old sidebar
+// views one-for-one. Inspection views (Live KV/Files/Request Log) stay fully
+// usable while serving is off — you can inspect a stopped server; only the
+// header LED/checkbox reflect the on/off state. Model ops live in
+// ./server-store.ts; this file is widgets + signals only.
 
 import {
-  Window,
   Box,
-  Label,
+  Span,
   Button,
   Icon,
-  Sidebar,
-  SplitView,
-  StatusBar,
+  Segmented,
   Tree,
   Notice,
   Widget,
-  Span,
   InlineCode,
   Table,
   TableHead,
@@ -32,16 +24,13 @@ import {
   TableRow,
   TableHeaderCell,
   TableCell,
-  Dot,
   StatTile,
   EmptyState,
   signal,
   computed,
-  effect,
   bindWidget,
   accent,
   fg,
-  bgInput,
   bgWindow,
   success,
   danger,
@@ -49,9 +38,8 @@ import {
   type ReadSignal,
   treeBranchIds,
   type TreeNode,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openApp } from "../../app-registry.ts";
 import { confirmDialog, promptDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
@@ -74,13 +62,24 @@ import {
 } from "../../net-web/storage.ts";
 import { getLog, getStats, clearLog, subscribe as subLog } from "../../net-web/request-log.ts";
 import { KIND_INFO, KIND_GET, KIND_POST } from "../../net-web/protocol.ts";
-import { buildFileNodes, loadKvRows } from "./store.ts";
+import { buildFileNodes, loadKvRows } from "./server-store.ts";
+import { serviceHeader } from "./sharing-view.ts";
+
+export interface ServerTabHandle {
+  widget: Box;
+  webOn: ReadSignal<boolean>;
+  /** Register the ONE listener for transient status messages — view.ts
+   *  surfaces them in the shared StatusBar. */
+  onNotice(fn: (text: string) => void): void;
+  refresh(): Promise<void>;
+}
 
 const KIND_LABEL: Record<string, string> = {
   [KIND_INFO]: "INFO",
   [KIND_GET]: "GET",
   [KIND_POST]: "POST",
 };
+
 function fmtAgo(ms: number): string {
   if (!ms) return "never";
   const diff = Date.now() - ms;
@@ -111,12 +110,14 @@ interface LogEntry {
   ms: number;
 }
 
-export interface ServerView {
-  dispose(): void;
+export interface ServerTabOpts {
+  /** Whether the Web Site tab is the frontmost tab — the 5s ago-ticker only
+   *  runs while this tab (and its Overview sub-view) are actually on screen. */
+  isActive(): boolean;
 }
 
-function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
-  const view = signal("status");
+export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle {
+  const sub = signal<"overview" | "kv" | "files" | "log">("overview");
   const serving = signal(getServingEnabledSync());
   const hostname = signal("—");
   const pubkey = signal("—");
@@ -126,6 +127,11 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
   const kvRows = signal<{ k: string; val: string; deleted: boolean }[] | null>(null);
   const fileNodes = signal<TreeNode[] | null>(null);
   const logRows = signal<LogEntry[]>([]);
+
+  let noticeListener: ((text: string) => void) | null = null;
+  function notify(text: string): void {
+    noticeListener?.(text);
+  }
 
   function refreshStats(): void {
     const s = getStats();
@@ -145,57 +151,73 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
     logRows.set([...getLog()] as LogEntry[]);
   }
 
-  // ── Subscriptions (torn down in cleanup) ────────────────────────────
-  const unsubServing = servingEnabledProp.on(() => serving.set(getServingEnabledSync()));
-  const unsubKv = busOn(TOPIC_KV_CHANGED, () => {
-    if (view.get() === "store") void refreshKv();
-  });
-  const unsubLog = subLog(() => {
+  async function refresh(): Promise<void> {
+    serving.set(getServingEnabledSync());
     refreshStats();
-    if (view.get() === "log") refreshLog();
-  });
-  // "Last request: 30s ago" needs to keep ticking even with no new events.
-  const agoTimer = setInterval(() => {
-    if (view.get() === "status") refreshStats();
-  }, 5000);
-  refreshStats();
-
-  void getWebIdentity()
-    .then((id: { hostname?: string; pubkey?: string }) => {
+    const id = await getWebIdentity().catch((e: unknown) => {
+      console.warn("[settings-yorenet] web identity:", e);
+      return null;
+    });
+    if (id) {
       hostname.set(id.hostname || "—");
       pubkey.set(id.pubkey || "—");
-    })
-    .catch((e: unknown) => console.warn("[server] identity:", e));
+    }
+    const s = sub.get();
+    if (s === "kv") await refreshKv();
+    else if (s === "files") await refreshFiles();
+    else if (s === "log") refreshLog();
+  }
 
-  // View switch → (re)load that panel's data, classic showView behavior.
-  effect(() => {
-    const v = view.get();
-    if (v === "store") void refreshKv();
-    else if (v === "files") void refreshFiles();
-    else if (v === "log") refreshLog();
-    else if (v === "status") refreshStats();
-  });
+  function toggleServing(on: boolean): void {
+    setServingEnabled(on);
+    notify(on ? "Serving on — peers can reach your site." : "Serving off.");
+  }
 
-  cx.action("toggle-serving", () => void setServingEnabled(!getServingEnabledSync()));
-  cx.action("visit-site", () => {
+  function visitSite(): void {
     void getWebIdentity()
       .then((id: { pubkey: string }) => openApp("surf", { url: "yore://" + id.pubkey + "/" }))
-      .catch((e: unknown) => console.warn("[server] visit failed:", e));
-  });
+      .catch((e: unknown) => console.warn("[settings-yorenet] visit failed:", e));
+  }
+
+  // User-invocable commands (a button click, a future key chord, and
+  // scripting can all dispatch these — the cx contract).
+  cx.action("toggle-serving", () => toggleServing(!serving.get()));
+  cx.action("visit-site", () => visitSite());
+
+  // ── Subscriptions (torn down with the view's ownership root) ──────────
+  onCleanup(servingEnabledProp.on(() => serving.set(getServingEnabledSync())));
+  onCleanup(
+    busOn(TOPIC_KV_CHANGED, () => {
+      if (sub.get() === "kv") void refreshKv();
+    }),
+  );
+  onCleanup(
+    subLog(() => {
+      refreshStats();
+      if (sub.get() === "log") refreshLog();
+    }),
+  );
+  // "Last request: 30s ago" needs to keep ticking even with no new events —
+  // but only while this tab is actually the one on screen (its Overview
+  // sub-view showing the "Last request" stat), so a backgrounded Web Site
+  // tab doesn't churn every 5s for nothing.
+  const agoTimer = setInterval(() => {
+    if (opts.isActive() && sub.get() === "overview") refreshStats();
+  }, 5000);
+  onCleanup(() => clearInterval(agoTimer));
 
   // ── Shared bits ─────────────────────────────────────────────────────
-
   const codeChip = (text: string) => new InlineCode(text).chip();
 
-  function banner(parts: (string | Widget)[], warn = false): Widget {
-    const p = new Notice(warn ? "error" : "info")
+  function banner(parts: (string | Widget)[], warnTone = false): Widget {
+    const p = new Notice(warnTone ? "error" : "info")
       .padY(6)
       .padX(10)
       .color(fg(0.78))
       .size(13)
       .lineHeight(1.45);
     // The real error border is a softer 0.7 alpha, not Notice's opaque default.
-    if (warn) p.borderLeft(danger(0.7), 3);
+    if (warnTone) p.borderLeft(danger(0.7), 3);
     for (const part of parts) {
       p.child(typeof part === "string" ? new Span().text(part) : part);
     }
@@ -218,24 +240,11 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
     return b;
   };
 
-  // ── Status panel ────────────────────────────────────────────────────
-  function statusPanel(): Widget {
-    const led = new Dot(12);
-    led.own(
-      effect(() => {
-        if (serving.get()) {
-          led.bg(success()).glow(success(0.6), success(0.2));
-        } else {
-          // Neutral "off" LED — a dim fg wash tracks the theme in both modes
-          // (the old literal gray ignored dark mode).
-          led.bg(fg(0.35)).shadow(`0 0 0 2px ${fg(0.1)}`);
-        }
-      }),
-    );
-
-    // Hostname/Pubkey/Docroot inherit the row's 13px context in the classic
-    // layout (only the numeric stats row below opts into StatTile's own
-    // 16px headline size), so these three override it back down.
+  // ── Overview panel (Server's old Status panel, minus the on/off row —
+  // that now lives in the header band above) ─────────────────────────
+  function overviewPanel(): Widget {
+    // Hostname/Pubkey/Docroot inherit the row's 13px context (only the
+    // numeric stats row below opts into StatTile's own 16px headline size).
     const identityTile = (label: string, value: string | ReadSignal<string>): StatTile => {
       const t = statTile(label, value);
       t.valueWidget.size(13);
@@ -254,39 +263,9 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
 
     return panel(
       new Box()
-        .flexRow()
-        .items("center")
-        .gap(10)
-        .padY(10)
-        .padX(12)
-        .border(fg(0.18))
-        .bg(bgInput())
-        .child(led)
-        .child(
-          new Label()
-            .grow()
-            .size(15)
-            .letterSpacing(0.02)
-            .bindText(
-              computed(() =>
-                serving.get() ? "Serving — peers can reach this site" : "Off — peers see EDISABLED",
-              ),
-            ),
-        )
-        .child(
-          new Button()
-            .minW(0)
-            .padY(4)
-            .padX(12)
-            .bindText(computed(() => (serving.get() ? "Turn off" : "Turn on")))
-            .onClick(() => cx.dispatch("toggle-serving")),
-        ),
-      new Box()
         .cols(2)
         .gap("4px 16px")
         .size(13)
-        // These three inherit the row's 13px context (StatTile's own
-        // default is a headline 16px, sized for the numeric stats below).
         .child(identityTile("Hostname", hostname))
         .child(pubkeyTile)
         .child(identityTile("Docroot", "/Home/Library/Web/Public")),
@@ -428,7 +407,6 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
   }
 
   // ── Files panel ─────────────────────────────────────────────────────
-
   function filesPanel(): Widget {
     return panel(
       banner([
@@ -549,38 +527,44 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
   }
 
   // ── Assembly ────────────────────────────────────────────────────────
-  const sidebar = new Sidebar(
-    [
-      {
-        header: "",
-        items: [
-          { id: "status", label: "Status" },
-          { id: "store", label: "Live KV" },
-          { id: "files", label: "Files" },
-          { id: "log", label: "Request Log" },
-        ],
-      },
-    ],
-    view,
-  )
-    // 139, not 140: SplitView's divider is an extra 1px sibling next to this
-    // pane, so pane A's own width drops by that 1px to keep the total
-    // sidebar-column width — and therefore the views pane's width —
-    // pixel-identical to the classic layout.
-    .flexNone()
-    .w(139)
-    .minW(0);
+  const header = serviceHeader({
+    icon: "globe",
+    name: "Web Site",
+    desc: "Peers browse your site in Surf; edit its pages in Weave.",
+    on: serving,
+    tooltip: "Serving",
+    checkboxLabel: "Serving",
+    onToggle: () => cx.dispatch("toggle-serving"),
+  });
 
-  const views = bindWidget(() => {
-    switch (view.get()) {
-      case "store":
+  const segmented = new Segmented(
+    [
+      { value: "overview" as const, label: "Overview" },
+      { value: "kv" as const, label: "Live KV" },
+      { value: "files" as const, label: "Files" },
+      { value: "log" as const, label: "Request Log" },
+    ],
+    sub,
+    {
+      onChange: (value) => {
+        if (value === "kv") void refreshKv();
+        else if (value === "files") void refreshFiles();
+        else if (value === "log") refreshLog();
+        else refreshStats();
+      },
+    },
+  ).flexNone();
+
+  const subPanel = bindWidget(() => {
+    switch (sub.get()) {
+      case "kv":
         return storePanel();
       case "files":
         return filesPanel();
       case "log":
         return logPanel();
       default:
-        return statusPanel();
+        return overviewPanel();
     }
   })
     .grow()
@@ -589,39 +573,14 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
     .flexCol()
     .scroll();
 
-  const statusBarText = new Label().bindText(computed(() => (serving.get() ? "Online" : "Off")));
+  const widget = new Box().flexCol().grow().minH(0).child(header).child(segmented).child(subPanel);
 
-  const split = new SplitView(sidebar, views, {
-    persistKey: "server.sidebar.w",
-    min: 110,
-    max: 300,
-  })
-    .grow()
-    .minH(0);
-
-  const root = new Window(cx.chrome)
-    .fill()
-    .minW(360)
-    .minH(240)
-    .child(split)
-    .child(new StatusBar().cls("yore-selectable").child(statusBarText));
-
-  function cleanup(): void {
-    clearInterval(agoTimer);
-    unsubServing?.();
-    unsubKv?.();
-    unsubLog?.();
-  }
-
-  return { root, cleanup };
-}
-
-export function buildServerView(chrome: WindowChrome): ServerView {
-  const { cleanup, dispose } = mountView(chrome, serverView);
   return {
-    dispose: () => {
-      cleanup();
-      dispose();
+    widget,
+    webOn: serving,
+    onNotice: (fn) => {
+      noticeListener = fn;
     },
+    refresh,
   };
 }

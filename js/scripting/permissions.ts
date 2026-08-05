@@ -124,7 +124,7 @@ export function createScriptPermissionGate() {
         )
         .child(
           new TextLabel()
-            .text("“Always” and “Never” are remembered — change them later in Sharing settings.")
+            .text("“Always” and “Never” are remembered — change them later in Security settings.")
             .dialogNote(),
         );
       // Esc / × resolve false → fall through to dismissal (deny once).

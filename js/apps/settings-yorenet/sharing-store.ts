@@ -1,11 +1,11 @@
-// Sharing settings store — the reserved-path policy, the shared-folder
-// mutations (dedup + reserved rejection + hello re-broadcast + VFS
-// invalidation). Headless-clean at module load (the identity / net-fs / VFS
-// modules it imports do their IDB work lazily); the view owns the dialogs,
-// signals, and status copy. (The script-permissions map moved to
-// settings-security/store.ts.)
+// File Sharing store (folded in from settings-sharing) — the reserved-path
+// policy, the shared-folder mutations (dedup + reserved rejection + hello
+// re-broadcast + VFS invalidation). Headless-clean at module load (the
+// identity / net-fs / VFS modules it imports do their IDB work lazily);
+// sharing-view.ts owns the dialogs, signals, and status copy. (The
+// script-permissions map moved to settings-security/store.ts.)
 
-import { getSharedPaths, setSharedPaths } from "../../net-fs/identity.ts";
+import { getIdentity, getSharedPaths, setHostname, setSharedPaths } from "../../net-fs/identity.ts";
 
 // Post-pick guard: the picker shows everything, so we refuse these
 // system / owner-private slots after the user picks. Keep paths
@@ -63,4 +63,29 @@ export async function removeSharedFolder(path: string): Promise<void> {
   const current = await getSharedPaths();
   await setSharedPaths(current.filter((p: string) => p !== path));
   await announceFolderChange();
+}
+
+export type SaveComputerNameResult = "saved" | "empty";
+
+// Persist a new computer (hostname) name: no-ops if unchanged, tells peers
+// right away if the lobby is up (otherwise the new name goes out on the next
+// hello when net-fs comes online), and invalidates /Neighbors so Filer's
+// share overlay + peer listings re-render. Mirrors announceFolderChange's
+// dynamic-import posture (net-fs/lobby.js and vfs/index.js are NOT load-clean
+// headless) — the caller keeps only validation copy, focus, and signal
+// updates.
+export async function saveComputerName(next: string): Promise<SaveComputerNameResult> {
+  const trimmed = next.trim();
+  if (!trimmed) return "empty";
+  const id = await getIdentity();
+  if (trimmed !== id.hostname) {
+    await setHostname(trimmed);
+    const [{ broadcastHello, isStarted }, { invalidate }] = await Promise.all([
+      import("../../net-fs/lobby.ts"),
+      import("../../vfs/index.ts"),
+    ]);
+    if (isStarted()) broadcastHello();
+    invalidate("/Neighbors");
+  }
+  return "saved";
 }

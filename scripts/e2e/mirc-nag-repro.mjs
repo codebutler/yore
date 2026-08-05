@@ -29,6 +29,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+page.setDefaultTimeout(120000);
 
 // Point the channel at a same-origin copy served BY THE DEV SERVER, not a
 // Playwright route.fulfill body — fulfill() (even path-based) base64-encodes
@@ -117,10 +118,15 @@ await page.evaluate(async () => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   localStorage.setItem("yore.tips.disabled", "1");
   localStorage.setItem("yore.wine.engine", "boxed");
-  // bwWmDebug logs EVERY /dev/pcwm read (every 4-20ms) — far too noisy for
-  // this already CPU-starved sandbox; it was drowning the renderer in
-  // console-message IPC and made page.screenshot()/evaluate() time out.
-  localStorage.setItem("yore.wine.bwInputDebug", "1");
+  // Both bwWmDebug (every /dev/pcwm read, every 4-20ms) AND bwInputDebug
+  // (every POS message, and the Options dialog alone fires ~50 of them on
+  // open) turned out to flood the renderer with console-message IPC and
+  // made page.screenshot()/evaluate() start timing out mid-test — a
+  // confound that looks exactly like the bug under investigation but is
+  // actually the test harness's own instrumentation overhead. Leave both
+  // OFF for this run so the timing measured is the real, unaided app.
+  localStorage.removeItem("yore.wine.bwInputDebug");
+  localStorage.removeItem("yore.wine.bwWmDebug");
   // This sandbox's software rasterizer + emulator throughput is much slower
   // than a normal dev box — the 45s default boot watchdog trips before the
   // guest ever paints. Give it generous headroom for investigation only.
@@ -245,6 +251,14 @@ async function isAlive(label, timeoutMs = 15000) {
     return false;
   }
 }
+async function safeShot(name) {
+  try {
+    await page.screenshot({ path: `${OUT}/${name}`, timeout: 90000 });
+    console.log(`Screenshot ${name} OK`);
+  } catch (e) {
+    console.log(`Screenshot ${name} FAILED: ${e.message}`);
+  }
+}
 
 await isAlive("before nag click");
 
@@ -257,12 +271,12 @@ if (nagInfo.ok && nagInfo.nagRect) {
   await page.mouse.click(c.x, c.y);
   await page.waitForTimeout(2000);
   await isAlive("right after nag click");
-  await page.screenshot({ path: `${OUT}/2-click-attempt-0.png`, timeout: 60000 });
+  await safeShot("2-click-attempt-0.png");
 }
 
 await page.waitForTimeout(3000);
 await isAlive("before after-attempts screenshot");
-await page.screenshot({ path: `${OUT}/3-after-close-attempts.png`, timeout: 60000 });
+await safeShot("3-after-close-attempts.png");
 
 const winInfoAfter = await page.evaluate(() =>
   [...document.querySelectorAll('.yore-window[app="wine"]')].map((w) => ({
@@ -294,24 +308,21 @@ const mainRect = await page.evaluate(() => {
 console.log("main window rect for interaction test:", JSON.stringify(mainRect));
 
 if (mainRect) {
-  // Click near the bottom (command line input in mIRC's status window) and
-  // type something; then click near top (menu bar) to probe menu response.
+  // Click the mIRC status window's command-line edit — measured off
+  // screenshot 3, the caret sits at ~76% down the main canvas, left-aligned.
   await isAlive("before main-window click");
-  await page.mouse.click(
-    mainRect.x + mainRect.width * 0.5,
-    mainRect.y + mainRect.height * 0.92,
-  );
+  await page.mouse.click(mainRect.x + mainRect.width * 0.2, mainRect.y + mainRect.height * 0.76);
   await page.waitForTimeout(500);
   await page.keyboard.type("hello");
   await page.waitForTimeout(1000);
   await isAlive("after main-window click+type");
-  await page.screenshot({ path: `${OUT}/4-main-window-click-type.png`, timeout: 60000 });
+  await safeShot("4-main-window-click-type.png");
 
   // Also try clicking the File menu area (top-left, below the pc titlebar).
   await page.mouse.click(mainRect.x + 10, mainRect.y + 8);
   await page.waitForTimeout(1000);
   await isAlive("after menu click");
-  await page.screenshot({ path: `${OUT}/5-main-window-menu-click.png`, timeout: 60000 });
+  await safeShot("5-main-window-menu-click.png");
 }
 
 await writeFile(`${OUT}/logs-final.txt`, logs.join("\n"));

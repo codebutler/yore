@@ -1,18 +1,82 @@
 // mirc-nag-repro.mjs — reproduce "main window unresponsive after closing the
 // mIRC 'please register' nag" under BoxedWine. Ad-hoc investigation script
-// (not part of CI), modeled on scripts/e2e/boxedwine-rootless.mjs.
+// (not part of CI), modeled on scripts/e2e/boxedwine-rootless.mjs. Serves the
+// boxedwine-fs root disc from a local cached copy (BOXEDWINE_FS_ISO) to avoid
+// flaky large in-browser fetches through a proxy.
 // Usage: node scripts/e2e/mirc-nag-repro.mjs [baseUrl]
 import { chromium } from "playwright";
-import { mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 
 const BASE = process.argv[2] || "http://127.0.0.1:8000";
 const OUT = "/tmp/mirc-nag-repro";
 await mkdir(OUT, { recursive: true });
 
+const ISO_PATH = process.env.BOXEDWINE_FS_ISO || "/tmp/boxedwine-cache/boxedwine-fs.iso";
+const isoStat = await stat(ISO_PATH);
+const isoHash = createHash("sha256");
+await new Promise((resolveP, reject) => {
+  createReadStream(ISO_PATH)
+    .on("data", (c) => isoHash.update(c))
+    .on("error", reject)
+    .on("end", resolveP);
+});
+const isoMeta = { bytes: isoStat.size, sha256: isoHash.digest("hex") };
+console.log("Local boxedwine-fs ISO:", ISO_PATH, isoMeta.bytes, isoMeta.sha256);
+
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+
+// Serve the disc from disk instead of over the network — route.fulfill with a
+// path (not a base64 body), so the 500MB never touches Playwright's protocol.
+const pkgBase = "https://pc-previews.eric-c6b.workers.dev/packages/boxedwine-fs";
+await page.route(`${pkgBase}/latest.json`, async (route) => {
+  const body = JSON.stringify({
+    version: 1,
+    image: { url: `${pkgBase}/local.iso`, bytes: isoMeta.bytes, sha256: isoMeta.sha256 },
+  });
+  return route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    headers: {
+      "access-control-allow-origin": "*",
+      "cross-origin-resource-policy": "cross-origin",
+    },
+    body,
+  });
+});
+await page.route(`${pkgBase}/local.iso`, async (route) => {
+  return route.fulfill({
+    status: 200,
+    contentType: "application/x-iso9660-image",
+    headers: {
+      "access-control-allow-origin": "*",
+      "cross-origin-resource-policy": "cross-origin",
+    },
+    path: ISO_PATH,
+  });
+});
+
+let statusPollTimer = setInterval(() => {
+  page
+    .evaluate(() => {
+      const installer = document.querySelector('.yore-window[app="installer"]');
+      const wineWins = [...document.querySelectorAll('.yore-window[app="wine"]')];
+      return {
+        installerText: installer?.$root?.textContent?.trim().slice(0, 300) || null,
+        wineWindowCount: wineWins.length,
+        wineTexts: wineWins.map((w) => ({
+          name: w.getAttribute("name"),
+          minimized: w.classList.contains("minimized"),
+        })),
+      };
+    })
+    .then((s) => console.log("STATUS", JSON.stringify(s)))
+    .catch((e) => console.log("STATUS-ERR", e.message));
+}, 8000);
 
 const logs = [];
 page.on("console", (m) => {
@@ -101,15 +165,13 @@ console.log("Waiting for BoxedWine Wine FS Setup…");
 if (!(await clickSetupNext(120000))) {
   console.log("WARN: no Choose Components Next (already installed?)");
 }
-void (async () => {
-  const ok = await clickSetupNext(900000);
-  console.log(ok ? "Clicked Setup Finish" : "WARN: no Finish click");
-})();
+const finishOk = await clickSetupNext(300000);
+console.log(finishOk ? "Clicked Setup Finish" : "WARN: no Finish click");
 
 await openPromise.catch((e) => console.log("openExe error:", e.message));
 
 // Wait for at least 2 wine windows (main + nag) to show up.
-const deadline = Date.now() + 600000;
+let deadline = Date.now() + 300000;
 let windowCount = 0;
 while (Date.now() < deadline) {
   windowCount = await page.evaluate(
@@ -124,8 +186,68 @@ await page.waitForTimeout(4000);
 await page.screenshot({ path: `${OUT}/1-before-close-nag.png`, fullPage: false });
 console.log("Screenshot 1: before closing nag");
 
-// Dump window titles/labels/sizes for orientation.
-const winInfo = await page.evaluate(() =>
+const winInfoBefore = await page.evaluate(() =>
+  [...document.querySelectorAll('.yore-window[app="wine"]')].map((w) => ({
+    name: w.getAttribute("name"),
+    label: w.getAttribute("label"),
+    minimized: w.classList.contains("minimized"),
+    active: w.classList.contains("active"),
+    rect: w.getBoundingClientRect(),
+    zIndex: getComputedStyle(w).zIndex,
+  })),
+);
+console.log("windows before:", JSON.stringify(winInfoBefore, null, 2));
+await writeFile(`${OUT}/windows-before.json`, JSON.stringify(winInfoBefore, null, 2));
+
+// Find the smallest visible wine window (heuristic: the nag) and click its
+// most button-like spot near the bottom (Continue/OK typically sits there).
+// Prefer an exact text match first via a DOM/canvas OCR-free heuristic isn't
+// possible (guest paints to canvas) — so click a few candidate offsets.
+const nagInfo = await page.evaluate(() => {
+  const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].filter(
+    (w) => !w.classList.contains("minimized"),
+  );
+  wins.sort((a, b) => {
+    const ra = a.getBoundingClientRect();
+    const rb = b.getBoundingClientRect();
+    return ra.width * ra.height - rb.width * rb.height;
+  });
+  const nag = wins[0];
+  const main = wins[wins.length - 1];
+  if (!nag) return { ok: false };
+  const c = nag.$root?.querySelector("canvas");
+  const mc = main?.$root?.querySelector("canvas");
+  return {
+    ok: !!c,
+    nagName: nag.getAttribute("name"),
+    nagRect: c ? c.getBoundingClientRect() : null,
+    mainName: main?.getAttribute("name"),
+    mainRect: mc ? mc.getBoundingClientRect() : null,
+  };
+});
+console.log("nag/main candidates:", JSON.stringify(nagInfo));
+await writeFile(`${OUT}/nag-candidate.json`, JSON.stringify(nagInfo, null, 2));
+
+if (nagInfo.ok && nagInfo.nagRect) {
+  const r = nagInfo.nagRect;
+  // Click roughly where "Continue" usually sits on this nag layout (lower
+  // half, right-of-center) — we'll screenshot after each attempt so a miss
+  // is visible rather than silently wrong.
+  const candidates = [
+    { x: r.x + r.width * 0.72, y: r.y + r.height * 0.85 },
+    { x: r.x + r.width * 0.5, y: r.y + r.height * 0.9 },
+  ];
+  for (const [i, c] of candidates.entries()) {
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${OUT}/2-click-attempt-${i}.png` });
+  }
+}
+
+await page.waitForTimeout(3000);
+await page.screenshot({ path: `${OUT}/3-after-close-attempts.png` });
+
+const winInfoAfter = await page.evaluate(() =>
   [...document.querySelectorAll('.yore-window[app="wine"]')].map((w) => ({
     name: w.getAttribute("name"),
     label: w.getAttribute("label"),
@@ -134,37 +256,46 @@ const winInfo = await page.evaluate(() =>
     rect: w.getBoundingClientRect(),
   })),
 );
-console.log("windows:", JSON.stringify(winInfo, null, 2));
+console.log("windows after:", JSON.stringify(winInfoAfter, null, 2));
+await writeFile(`${OUT}/windows-after.json`, JSON.stringify(winInfoAfter, null, 2));
 
-await writeFile(`${OUT}/logs-before.txt`, logs.join("\n"));
-await writeFile(`${OUT}/windows-before.json`, JSON.stringify(winInfo, null, 2));
-
-console.log("Leaving browser open for manual follow-up — inspect at", OUT);
-console.log("Now attempting to click the nag's Continue/OK-ish button…");
-
-// Try to find and click a button in the frontmost (non-primary, likely
-// topmost/smallest) wine window that looks like a dismiss button.
-const clickResult = await page.evaluate(() => {
+// Now poke the main window: click into it, type, and screenshot — this is
+// the actual "unresponsive" test.
+const mainRect = await page.evaluate(() => {
   const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].filter(
     (w) => !w.classList.contains("minimized"),
   );
-  // Heuristic: the nag is usually the smaller, most-recently-created window.
   wins.sort((a, b) => {
     const ra = a.getBoundingClientRect();
     const rb = b.getBoundingClientRect();
-    return ra.width * ra.height - rb.width * rb.height;
+    return rb.width * rb.height - ra.width * ra.height;
   });
-  const nag = wins[0];
-  if (!nag) return { ok: false, reason: "no windows" };
-  const c = nag.$root?.querySelector("canvas");
-  if (!c) return { ok: false, reason: "no canvas" };
-  const r = c.getBoundingClientRect();
-  return { ok: true, name: nag.getAttribute("name"), rect: r };
+  const main = wins[0];
+  const c = main?.$root?.querySelector("canvas");
+  return c ? c.getBoundingClientRect() : null;
 });
-console.log("nag candidate:", JSON.stringify(clickResult));
+console.log("main window rect for interaction test:", JSON.stringify(mainRect));
 
-await writeFile(`${OUT}/nag-candidate.json`, JSON.stringify(clickResult, null, 2));
+if (mainRect) {
+  // Click near the bottom (command line input in mIRC's status window) and
+  // type something; then click near top (menu bar) to probe menu response.
+  await page.mouse.click(
+    mainRect.x + mainRect.width * 0.5,
+    mainRect.y + mainRect.height * 0.92,
+  );
+  await page.waitForTimeout(500);
+  await page.keyboard.type("hello");
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: `${OUT}/4-main-window-click-type.png` });
+
+  // Also try clicking the File menu area (top-left, below the pc titlebar).
+  await page.mouse.click(mainRect.x + 10, mainRect.y + 8);
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: `${OUT}/5-main-window-menu-click.png` });
+}
+
 await writeFile(`${OUT}/logs-final.txt`, logs.join("\n"));
 
-console.log("DONE — leaving browser + page open is not possible headless; closing.");
+console.log("DONE.");
+clearInterval(statusPollTimer);
 await browser.close();

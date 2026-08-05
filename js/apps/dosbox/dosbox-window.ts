@@ -114,6 +114,13 @@ export function createDosboxDriver(
   // (re)boot, since DOSBox's wasm can't be re-instantiated in place and a
   // transferred canvas can't be transferred a second time.
   let engineHost: EngineHost | null = null;
+  // SDL pulls keys off the focused canvas; any pointer activity elsewhere in
+  // the window (titlebar, padding) would steal focus, so the guard re-grabs
+  // it. Driver-lifetime, exactly as classically: installed as soon as the
+  // canvas exists (so it also covers a boot that fails) and disposed before a
+  // reboot drops that canvas — the guard's listeners sit on the WINDOW frame,
+  // so removing the canvas does not detach them.
+  let disposeRefocus: (() => void) | null = null;
 
   // (Re)boot the emulator in the window. With no `program`, C:\ is the live
   // VFS-backed persistent drive; with one, a transient in-memory C: holds just
@@ -128,6 +135,8 @@ export function createDosboxDriver(
       engine.shutdownEngine();
     }
     if (engineHost) {
+      disposeRefocus?.();
+      disposeRefocus = null;
       engineHost.canvasEl().remove();
       engineHost = null;
     }
@@ -137,8 +146,9 @@ export function createDosboxDriver(
     try {
       // EngineHost owns the <canvas> element + its focus/refocus-guard
       // wiring. DOSBox never calls its glue-managed `boot()` (there is no
-      // emscripten Module here), so engine.ts wires focus/installRefocusGuard
-      // itself once the worker is up.
+      // emscripten Module here), so the refocus guard is installed here (the
+      // moment the canvas exists, so a failed boot is covered too) and
+      // engine.ts pulls the initial focus once the worker is up.
       const host = createEngineHost({
         canvasId: "dosbox-canvas",
         sizing: "attr-driven",
@@ -149,6 +159,7 @@ export function createDosboxDriver(
       });
       host.canvasEl().addClass("dosbox-canvas");
       engineHost = host;
+      disposeRefocus = host.installRefocusGuard();
 
       await engine.bootEngine({
         host,

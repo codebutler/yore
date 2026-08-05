@@ -187,8 +187,13 @@ export interface EngineHost {
    *  anywhere in the owning yore-window re-grabs focus into the canvas).
    *  `boot()` installs this itself for a glue-managed engine; a
    *  worker-hosted engine (`transferToWorker()`) calls it explicitly once
-   *  ready. */
-  installRefocusGuard(): void;
+   *  ready — as does an engine that drives its own protocol off-thread with
+   *  no glue script at all (DOSBox), which never rides `boot()`.
+   *  Returns a disposer that removes the guard's window-frame listeners
+   *  (`teardown()`'s canvas clone only drops canvas-side ones), so a driver
+   *  that reboots must dispose the old guard before dropping the old
+   *  canvas. */
+  installRefocusGuard(): Dispose;
   /** The managed `<canvas>`, as an `El` — for a program's own cosmetic
    *  needs (DOOM adds its `.doom-canvas` class) that don't belong in
    *  `EngineHostOpts`. Composed through `El`'s methods only, same posture
@@ -285,10 +290,10 @@ function resolveOwningWindow(canvas: HTMLCanvasElement): Element | null {
   return ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
 }
 
-function installRefocusGuard(canvas: HTMLCanvasElement): void {
+function wireRefocusGuard(canvas: HTMLCanvasElement): Dispose {
   const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
   const win = resolveOwningWindow(canvas);
-  if (!win) return;
+  if (!win) return () => {};
   const refocus = () => {
     if (canvas.isConnected && canvasRoot.activeElement !== canvas) {
       canvas.focus({ preventScroll: true });
@@ -297,6 +302,14 @@ function installRefocusGuard(canvas: HTMLCanvasElement): void {
   win.addEventListener("pointerdown", refocus, true);
   win.addEventListener("mousedown", refocus, true);
   win.addEventListener("focusin", refocus, true);
+  // These are window-frame listeners, NOT canvas-side ones — teardown()'s
+  // canvas clone/replace does not drop them, so the disposer is the only way
+  // back off the window (engine.ts's classic pointerdown cleanup pairing).
+  return () => {
+    win.removeEventListener("pointerdown", refocus, true);
+    win.removeEventListener("mousedown", refocus, true);
+    win.removeEventListener("focusin", refocus, true);
+  };
 }
 
 function applyWindowTitleRouting(canvas: HTMLCanvasElement, format: (t: string) => string): void {
@@ -497,6 +510,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
   let instance: unknown = null;
   let scriptEl: HTMLScriptElement | null = null;
   let restoreGetElementById: Dispose | null = null;
+  let disposeRefocusGuard: Dispose | null = null;
   let ctx2d: CanvasRenderingContext2D | null = null;
   let dispatchedOnce = false;
 
@@ -611,7 +625,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       // Initial focus + a focus-grabbing handler on ANY pointer activity
       // inside the window (chrome clicks otherwise steal focus off canvas).
       canvas.focus();
-      installRefocusGuard(canvas);
+      disposeRefocusGuard = wireRefocusGuard(canvas);
 
       return { instance };
     },
@@ -619,10 +633,6 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     transferToWorker(): OffscreenCanvas {
       ensureCanvasWiring();
       return canvas.transferControlToOffscreen();
-    },
-
-    installRefocusGuard(): void {
-      installRefocusGuard(canvas);
     },
 
     canvasEl(): El {
@@ -650,8 +660,8 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       canvas.focus({ preventScroll: true });
     },
 
-    installRefocusGuard(): void {
-      installRefocusGuard(canvas);
+    installRefocusGuard(): Dispose {
+      return wireRefocusGuard(canvas);
     },
 
     setCssSize(w: number, h: number): void {
@@ -669,6 +679,10 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     },
 
     async teardown(teardownOpts: EngineTeardownOpts = {}): Promise<void> {
+      // The refocus guard lives on the WINDOW frame, not the canvas — the
+      // clone/replace below can't drop it, so dispose it explicitly first.
+      disposeRefocusGuard?.();
+      disposeRefocusGuard = null;
       if (teardownOpts.suppressErrorsMatching) {
         installTeardownErrorSuppression(
           teardownOpts.suppressErrorsMatching,

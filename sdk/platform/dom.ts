@@ -78,6 +78,10 @@ export interface PointerSample {
    *  (the guest reads them on mouse events, not just keys). */
   readonly ctrl: boolean;
   readonly meta: boolean;
+  /** Mirrors `MouseEvent.detail` — the click-count a multi-click gesture
+   *  carries (1 = single, 2 = double, …); a guest protocol that forwards
+   *  raw mouse events (DOSBox) needs this alongside the coordinates. */
+  readonly detail: number;
   readonly pointerType: "mouse" | "touch" | "pen";
   preventDefault(): void;
   /** `preventDefault()` + `stopPropagation()` in one call — a wallpaper game
@@ -146,6 +150,11 @@ export interface WheelSample {
   readonly y: number;
   readonly dx: number;
   readonly dy: number;
+  /** The browser's verbatim `deltaY`, un-normalized (no `deltaMode` scaling)
+   *  — for a guest protocol that forwards the raw wheel event to a non-browser
+   *  input model (DOSBox's SDL1 wheel injection), where the normalized `dy`
+   *  would overstate a line- or page-mode tick by up to 16x. */
+  readonly rawDy: number;
   readonly shift: boolean;
   readonly ctrl: boolean;
   /** `preventDefault()` alone (no `stopPropagation()`) — for a caller that
@@ -236,6 +245,7 @@ function wheelSampleFrom(e: WheelEvent): WheelSample {
     y: e.clientY,
     dx: e.deltaX * scale,
     dy: e.deltaY * scale,
+    rawDy: e.deltaY,
     shift: e.shiftKey,
     ctrl: e.ctrlKey,
     preventDefault: () => e.preventDefault(),

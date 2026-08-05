@@ -20,7 +20,8 @@
 // canvas element itself; DOSBox never calls its glue-managed `boot()` (there
 // is no emscripten Module here — the worker runs its own wasm and drives the
 // transferred OffscreenCanvas directly), so this file uses only the host's
-// canvas/offscreen/focus/refocus-guard surface. Keyboard/mouse forwarding
+// canvas/offscreen/focus surface (the refocus guard is driver-lifetime and
+// lives in dosbox-window.ts, as it did classically). Keyboard/mouse forwarding
 // rides `sdk/platform/dom.ts`'s typed input primitives (`onGlobalKeys`,
 // `onGlobalPointerStream`, `El.onPointerStream`/`onWheel`) — never a raw
 // `KeyboardEvent`/`MouseEvent`/`WheelEvent`, same posture as chopper's
@@ -254,9 +255,13 @@ export async function bootEngine({
 
     cleanups.push(
       canvasEl.onWheel((w: WheelSample) => {
-        w.consume();
+        // preventDefault() only (never consume()) — the classic handler
+        // suppressed the page scroll without stopping propagation. `rawDy` is
+        // the browser's verbatim deltaY, which is what the guest protocol
+        // forwards (`dy` is deltaMode-normalized and would be up to 16x off).
+        w.preventDefault();
         const { fx, fy } = frac(w.x, w.y);
-        worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY: w.dy });
+        worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY: w.rawDy });
       }),
     );
     // contextmenu suppression is already handled by EngineHostOpts.contextMenu
@@ -270,6 +275,12 @@ export async function bootEngine({
     // module-level, focus-gated stream is the one that fires reliably).
     const sendKey = (k: KeySample) => {
       if (!canvasEl.hasFocus()) return;
+      // preventDefault() only, BEFORE the post — never consume(): the classic
+      // handler let the key keep propagating to every other listener, and
+      // onGlobalKeys registers capture-phase on `window`, so a
+      // stopPropagation() here would sever the whole desktop's key path
+      // whenever the DOSBox canvas holds focus.
+      k.preventDefault();
       worker.postMessage({
         type: "input",
         ev: "key",
@@ -285,7 +296,6 @@ export async function bootEngine({
         alt: k.alt,
         meta: k.meta,
       });
-      k.consume();
     };
     cleanups.push(onGlobalKeys(sendKey));
 
@@ -299,11 +309,11 @@ export async function bootEngine({
       _cleanups: cleanups,
     };
 
-    // Focus the canvas so keyboard routes here; refocus on pointer activity
-    // anywhere in the window (DOSBox never calls host.boot(), so the
-    // refocus guard boot() installs automatically has to be wired here).
+    // Focus the canvas so keyboard routes here. The refocus guard is NOT
+    // installed here: it is driver-lifetime (dosbox-window.ts installs it at
+    // boot-setup time and disposes it on reboot), matching the classic driver,
+    // where it also covered the pre-boot and failed-boot windows.
     host.focus();
-    host.installRefocusGuard();
     return instance;
   })().catch((err: unknown) => {
     bootPromise = null; // allow retry after a failed boot

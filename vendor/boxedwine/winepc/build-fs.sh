@@ -102,6 +102,24 @@ if [[ ! -f opt/wine/lib/wine/i386-unix/winepc.so ]] && \
   exit 1
 fi
 
+# Guest resolver → the vnet gateway, NOT a public nameserver.
+#
+# The upstream TinyCore base ships `nameserver 8.8.8.8`. pc's vnet answers the
+# manifest-driven internal zones (irc.buzz.internal, aim.buzz.internal — see
+# js/vnet/proxy/dns.ts) on its own DNS server at the gateway, so a guest that
+# asks 8.8.8.8 can never resolve them: the query is off-LAN, pc raises the
+# "route through a relay?" prompt, and the Buzz IRC/OSCAR proxies are
+# unreachable by name. Measured with mIRC: `/server irc.buzz.internal 6667`
+# produced real socket traffic to 8.8.8.8 and never reached the proxy.
+#
+# This is generic guest configuration, not app knowledge — every guest program's
+# resolver reads this file. 10.0.2.1 is the vnet default gateway
+# (js/vnet/config.ts DEFAULT_CONFIG.gatewayCidr); baking it here is the
+# trade-off of fixing this in the image, so a NON-default gatewayCidr still
+# needs the host-side write.
+mkdir -p etc
+printf 'nameserver 10.0.2.1\n' > etc/resolv.conf
+
 mkdir -p home/username
 printf '%s' "$VERSION" > wineVersion.txt
 printf 'Wine %s + winepc.drv' "$VERSION" > name.txt

@@ -46,16 +46,25 @@ jobs:
       guest: ${{ steps.filter.outputs.guest }}
       wine: ${{ steps.filter.outputs.wine }}
     steps:
-      # Check out the PR head with full history so paths-filter's base...head
-      # diff resolves. Under pull_request_target the default checkout is the
-      # base ref (HEAD == base → zero changes detected → both heavy jobs wrongly
-      # skipped); pulling the head restores a real diff. fetch-depth: 0 gives
-      # paths-filter the base commit to diff against (and its API fallback,
-      # granted by pull-requests: read above, still covers force-pushes).
+      # Check out the PR head, SHALLOW. Under pull_request_target the default
+      # checkout is the base ref (HEAD == base → zero changes detected → the
+      # heavy jobs wrongly skipped), so the explicit head ref stays.
+      #
+      # fetch-depth is 1, not 0, because paths-filter never needs the history:
+      # on pull_request/pull_request_target it resolves changed files through
+      # the REST API and doesn't need a checkout at all (that's the same API
+      # path — granted by pull-requests: read above — that already covered
+      # force-pushes); on push it uses git, but handles a shallow clone itself
+      # via initial-fetch-depth (100 by default), doubling until the merge-base
+      # is found. So depth 0 bought nothing and cost a full-history clone of a
+      # ~290 MB packfile on the critical path of EVERY e2e run — which on one
+      # degraded runner took 17m19s, stalling every downstream job, against 17s
+      # for the identical checkout on main 24 minutes earlier. Shallow caps that
+      # tail exposure.
       - uses: actions/checkout@v4.2.2
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
+          fetch-depth: 1
       - uses: dorny/paths-filter@v3.0.2
         id: filter
         with:

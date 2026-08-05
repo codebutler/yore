@@ -16,7 +16,7 @@ export function create() {
       minWidth: 520,
       minHeight: 380,
     },
-    (chrome) => buildYoreNetSettingsView(chrome),
+    (chrome) => buildYoreNetSettingsView(chrome, { requestHide: () => app.hide() }),
     {
       onShow: (view) => view.refresh(),
       onQuit: (view) => view.dispose(),

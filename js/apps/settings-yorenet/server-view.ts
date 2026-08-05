@@ -39,7 +39,7 @@ import {
   treeBranchIds,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
-import { onCleanup } from "../../../sdk/gui/view.ts";
+import { onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openApp } from "../../app-registry.ts";
 import { confirmDialog, promptDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
@@ -110,7 +110,13 @@ interface LogEntry {
   ms: number;
 }
 
-export function buildServerTab(): ServerTabHandle {
+export interface ServerTabOpts {
+  /** Whether the Web Site tab is the frontmost tab — the 5s ago-ticker only
+   *  runs while this tab (and its Overview sub-view) are actually on screen. */
+  isActive(): boolean;
+}
+
+export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle {
   const sub = signal<"overview" | "kv" | "files" | "log">("overview");
   const serving = signal(getServingEnabledSync());
   const hostname = signal("—");
@@ -167,6 +173,17 @@ export function buildServerTab(): ServerTabHandle {
     notify(on ? "Serving on — peers can reach your site." : "Serving off.");
   }
 
+  function visitSite(): void {
+    void getWebIdentity()
+      .then((id: { pubkey: string }) => openApp("surf", { url: "yore://" + id.pubkey + "/" }))
+      .catch((e: unknown) => console.warn("[settings-yorenet] visit failed:", e));
+  }
+
+  // User-invocable commands (a button click, a future key chord, and
+  // scripting can all dispatch these — the cx contract).
+  cx.action("toggle-serving", () => toggleServing(!serving.get()));
+  cx.action("visit-site", () => visitSite());
+
   // ── Subscriptions (torn down with the view's ownership root) ──────────
   onCleanup(servingEnabledProp.on(() => serving.set(getServingEnabledSync())));
   onCleanup(
@@ -180,17 +197,14 @@ export function buildServerTab(): ServerTabHandle {
       if (sub.get() === "log") refreshLog();
     }),
   );
-  // "Last request: 30s ago" needs to keep ticking even with no new events.
+  // "Last request: 30s ago" needs to keep ticking even with no new events —
+  // but only while this tab is actually the one on screen (its Overview
+  // sub-view showing the "Last request" stat), so a backgrounded Web Site
+  // tab doesn't churn every 5s for nothing.
   const agoTimer = setInterval(() => {
-    if (sub.get() === "overview") refreshStats();
+    if (opts.isActive() && sub.get() === "overview") refreshStats();
   }, 5000);
   onCleanup(() => clearInterval(agoTimer));
-
-  function visitSite(): void {
-    void getWebIdentity()
-      .then((id: { pubkey: string }) => openApp("surf", { url: "yore://" + id.pubkey + "/" }))
-      .catch((e: unknown) => console.warn("[settings-yorenet] visit failed:", e));
-  }
 
   // ── Shared bits ─────────────────────────────────────────────────────
   const codeChip = (text: string) => new InlineCode(text).chip();
@@ -280,7 +294,11 @@ export function buildServerTab(): ServerTabHandle {
       new Box()
         .flexRow()
         .gap(8)
-        .child(new Button().icon("external-link", "Visit live site").onClick(() => visitSite())),
+        .child(
+          new Button()
+            .icon("external-link", "Visit live site")
+            .onClick(() => cx.dispatch("visit-site")),
+        ),
     );
   }
 
@@ -516,7 +534,7 @@ export function buildServerTab(): ServerTabHandle {
     on: serving,
     tooltip: "Serving",
     checkboxLabel: "Serving",
-    onToggle: toggleServing,
+    onToggle: () => cx.dispatch("toggle-serving"),
   });
 
   const segmented = new Segmented(

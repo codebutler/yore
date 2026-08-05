@@ -13,6 +13,7 @@ export const manifest = {
     "nostr",
     "trystero",
     "settings",
+    "preferences",
     "identity",
     "npub",
     "relay",

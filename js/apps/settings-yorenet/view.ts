@@ -22,7 +22,7 @@ import {
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { buildStatusView } from "./status-view.ts";
 import { buildSharingTabs } from "./sharing-view.ts";
 import { buildServerTab } from "./server-view.ts";
@@ -30,6 +30,11 @@ import { buildServerTab } from "./server-view.ts";
 export interface YoreNetSettingsView {
   refresh(): Promise<void>;
   dispose(): void;
+}
+
+interface Hooks {
+  /** Escape hides the window — the app instance wires this to its own hide(). */
+  requestHide(): void;
 }
 
 // An LED that lights green when its signal is on, and rests as a hollow dim
@@ -46,10 +51,15 @@ function tabLed(on: ReadSignal<boolean>): Dot {
   );
 }
 
-function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSettingsView, "dispose"> {
+function yoreNetSettingsView(
+  cx: ViewCx,
+  hooks: Hooks,
+): { root: Window } & Omit<YoreNetSettingsView, "dispose"> {
+  const current = signal("status");
+
   const status = buildStatusView();
   const sharingTabs = buildSharingTabs();
-  const serverTab = buildServerTab();
+  const serverTab = buildServerTab(cx, { isActive: () => current.get() === "web" });
 
   // ── transient status (Saved. / Added … / Removed …) — surfaced briefly
   // in the shared StatusBar, overriding the fabric summary line. ──
@@ -60,19 +70,30 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
     if (transientTimer) clearTimeout(transientTimer);
     transientTimer = setTimeout(() => transientMsg.set(null), 2500);
   }
+  onCleanup(() => {
+    if (transientTimer) clearTimeout(transientTimer);
+  });
   status.onNotice(showTransient);
   sharingTabs.onNotice(showTransient);
   serverTab.onNotice(showTransient);
 
   const statusBarText = computed(() => transientMsg.get() ?? status.statusBarText.get());
 
+  // Each panel's refresh is independently failure-contained — one panel's IDB
+  // hiccup must not blank the others or escape as an unhandledrejection (BSOD).
   async function refresh(): Promise<void> {
-    await status.refresh();
-    await sharingTabs.refresh();
-    await serverTab.refresh();
+    const results = await Promise.allSettled([
+      status.refresh(),
+      sharingTabs.refresh(),
+      serverTab.refresh(),
+    ]);
+    for (const r of results) {
+      if (r.status === "rejected") console.warn("[settings-yorenet]", r.reason);
+    }
   }
 
-  const current = signal("status");
+  cx.action("close", () => hooks.requestHide());
+  cx.bindKeys({ escape: "close" });
 
   const tabs = new TabbedPane(
     [
@@ -105,12 +126,18 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
         .child(serverTab.widget)
         .child(sharingTabs.remoteShellWidget),
     )
-    .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
+    .child(
+      new StatusBar()
+        .flexNone()
+        .wFull()
+        .cls("yore-selectable")
+        .child(new Span().bindText(statusBarText)),
+    );
 
   return { root, refresh };
 }
 
-export function buildYoreNetSettingsView(chrome: WindowChrome): YoreNetSettingsView {
-  const { refresh, dispose } = mountView(chrome, (cx) => yoreNetSettingsView(cx));
+export function buildYoreNetSettingsView(chrome: WindowChrome, hooks: Hooks): YoreNetSettingsView {
+  const { refresh, dispose } = mountView(chrome, (cx) => yoreNetSettingsView(cx, hooks));
   return { refresh, dispose };
 }

@@ -25,10 +25,18 @@ import {
   success,
   type ReadSignal,
 } from "../../../sdk/gui/toolkit.ts";
-import { getSharingEnabled, setSharingEnabled, getSharedPaths } from "../../net-fs/identity.ts";
+import { onCleanup } from "../../../sdk/gui/view.ts";
+import {
+  getSharingEnabled,
+  getSharingEnabledSync,
+  setSharingEnabled,
+  sharingEnabledProp,
+  getSharedPaths,
+} from "../../net-fs/identity.ts";
 import {
   getServingEnabledSync as getShellServingSync,
   setServingEnabled as setShellServing,
+  servingEnabledProp as shellServingEnabledProp,
 } from "../../shell-server/config.ts";
 import { pickPath } from "../../file-picker.ts";
 import { addSharedFolder, removeSharedFolder } from "./sharing-store.ts";
@@ -121,10 +129,18 @@ export function serviceHeader(opts: {
 }
 
 export function buildSharingTabs(): SharingTabsHandle {
-  const enabled = signal(false);
-  const shellOn = signal(false);
+  // Init from the sync getters (net-fs bootstrap may already have loaded the
+  // identity record by the time this view mounts) and subscribe to the bus
+  // properties for external changes (net-fs bootstrap `quit` sets sharing
+  // off; shell-server bootstrap likewise) — same pattern as server-view.ts's
+  // `servingEnabledProp` subscription, so the LED never flashes off→on.
+  const enabled = signal(getSharingEnabledSync());
+  const shellOn = signal(getShellServingSync());
   const folders = signal<string[]>([]);
   let noticeListener: ((text: string) => void) | null = null;
+
+  onCleanup(sharingEnabledProp.on(() => enabled.set(getSharingEnabledSync())));
+  onCleanup(shellServingEnabledProp.on(() => shellOn.set(getShellServingSync())));
 
   function notify(text: string): void {
     noticeListener?.(text);
@@ -135,8 +151,9 @@ export function buildSharingTabs(): SharingTabsHandle {
   }
 
   async function refresh(): Promise<void> {
-    enabled.set(await getSharingEnabled());
+    enabled.set(getSharingEnabledSync());
     shellOn.set(getShellServingSync());
+    await getSharingEnabled(); // ensures identity is loaded — the prop subscription above updates `enabled`
     await refreshFolders();
   }
 
@@ -144,13 +161,13 @@ export function buildSharingTabs(): SharingTabsHandle {
 
   async function toggleSharing(on: boolean): Promise<void> {
     await setSharingEnabled(on);
-    enabled.set(on);
+    // `enabled` updates via the sharingEnabledProp subscription above.
     notify(on ? "File sharing on." : "File sharing off.");
   }
 
   function toggleShell(on: boolean): void {
     setShellServing(on);
-    shellOn.set(on);
+    // `shellOn` updates via the shellServingEnabledProp subscription above.
     notify(on ? "Remote shell on (telnet :23, ssh :22, YoreNet)." : "Remote shell off.");
   }
 
@@ -295,8 +312,9 @@ export function buildSharingTabs(): SharingTabsHandle {
     )
     .child(
       hint(
-        "Guests telnet (:23) / ssh (:22) in; peers open a Terminal → Remote tab " +
-          "(you'll get a consent dialog).",
+        "Telnet (:23) is plaintext; ssh (:22) is encrypted and host-keyed — prefer " +
+          "ssh where possible. Each connection prompts a one-time consent dialog " +
+          "naming the requester before any commands run.",
       ),
     )
     .child(

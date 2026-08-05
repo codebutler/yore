@@ -33,11 +33,10 @@ import {
   disconnect,
   getRelayCount,
 } from "../../network/index.ts";
-import { getIdentity, setHostname } from "../../net-fs/identity.ts";
+import { getIdentity } from "../../net-fs/identity.ts";
 import { randomHostname } from "../../net-fs/hostnames.ts";
-import { broadcastHello, isStarted } from "../../net-fs/lobby.ts";
-import { invalidate as vfsInvalidate } from "../../vfs/index.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
+import { saveComputerName } from "./sharing-store.ts";
 
 export interface StatusViewHandle {
   widget: Box;
@@ -122,6 +121,47 @@ export function buildStatusView(): StatusViewHandle {
     noticeListener?.(text);
   }
 
+  // Declared here (above refresh(), which reads it) rather than down with
+  // the rest of the Computer Name card widgets — refresh() would otherwise
+  // read `hostInput` before its `const` initializer runs were the call order
+  // ever to change (a TDZ footgun, since function declarations hoist but
+  // `const` bindings don't).
+  // NOTE the classic sheet's `.yore-sharing-hostname` face rules (13px
+  // inherit font, 5px 8px padding, accent-.06 bg) were DEAD — base.css's
+  // `input[type="text"]` (0-1-1) outranked the class (0-1-0) — so the real
+  // rendering was the base control face: 14px VT323, 4px 6px padding,
+  // --bg-input. Mirror what actually painted, not the dead declarations.
+  const hostInput = new Input()
+    .size(16)
+    .h("auto")
+    .padY(4)
+    .padX(6)
+    .color(fg(0.9))
+    .maxLen(64)
+    .attr("spellcheck", "false")
+    .attr("autocomplete", "off")
+    // base.css `input:focus` also paints an inset outline (accent .6, offset
+    // -1) that the classic sheet's `outline: none` (lower specificity) never
+    // suppressed — restore it over the Input default's `outline: none`.
+    .focusStyle((s) =>
+      s
+        .border(accent(0.7))
+        .bg(accent(0.12))
+        .outline(`1px solid ${accent(0.6)}`)
+        .outlineOffset(-1),
+    )
+    .onEnter(() => void saveHostname());
+
+  async function saveHostname(): Promise<void> {
+    const result = await saveComputerName(hostInput.getValue());
+    if (result === "empty") {
+      notify("Name cannot be empty.");
+      hostInput.focus();
+      return;
+    }
+    notify("Saved.");
+  }
+
   async function refresh(): Promise<void> {
     try {
       const id = await loadIdentity();
@@ -190,49 +230,7 @@ export function buildStatusView(): StatusViewHandle {
     .child(connectBtn);
 
   // ── computer name (folded in from the retired Sharing app) ──
-  // NOTE the classic sheet's `.yore-sharing-hostname` face rules (13px
-  // inherit font, 5px 8px padding, accent-.06 bg) were DEAD — base.css's
-  // `input[type="text"]` (0-1-1) outranked the class (0-1-0) — so the real
-  // rendering was the base control face: 14px VT323, 4px 6px padding,
-  // --bg-input. Mirror what actually painted, not the dead declarations.
-  const hostInput = new Input()
-    .size(16)
-    .h("auto")
-    .padY(4)
-    .padX(6)
-    .color(fg(0.9))
-    .maxLen(64)
-    .attr("spellcheck", "false")
-    .attr("autocomplete", "off")
-    // base.css `input:focus` also paints an inset outline (accent .6, offset
-    // -1) that the classic sheet's `outline: none` (lower specificity) never
-    // suppressed — restore it over the Input default's `outline: none`.
-    .focusStyle((s) =>
-      s
-        .border(accent(0.7))
-        .bg(accent(0.12))
-        .outline(`1px solid ${accent(0.6)}`)
-        .outlineOffset(-1),
-    )
-    .onEnter(() => void saveHostname());
-
-  async function saveHostname(): Promise<void> {
-    const next = hostInput.getValue().trim();
-    if (!next) {
-      notify("Name cannot be empty.");
-      hostInput.focus();
-      return;
-    }
-    const id = await getIdentity();
-    if (next !== id.hostname) {
-      await setHostname(next);
-      // Tell peers right away if the lobby is up; otherwise the new name
-      // goes out on the next hello when net-fs comes online.
-      if (isStarted()) broadcastHello();
-      vfsInvalidate("/Neighbors");
-    }
-    notify("Saved.");
-  }
+  // hostInput + saveHostname are declared above, near refresh().
 
   function shuffleHostname(): void {
     hostInput.value(randomHostname()).selectAll();

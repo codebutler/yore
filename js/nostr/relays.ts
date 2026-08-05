@@ -40,3 +40,19 @@ export function setUserRelays(urls: string[]): void {
     JSON.stringify(cleaned.length ? cleaned : [...DEFAULT_RELAYS]),
   );
 }
+
+/** Normalize a typed relay URL (bare hostnames get wss://); null when it
+ *  isn't a usable ws(s):// URL. Pure — safe under bun test. */
+export function normalizeRelayUrl(raw: string): string | null {
+  const s = raw.trim();
+  if (!s) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : "wss://" + s;
+  try {
+    const u = new URL(withScheme);
+    if (u.protocol !== "wss:" && u.protocol !== "ws:") return null;
+    if (!u.hostname) return null;
+    return u.toString().replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+}

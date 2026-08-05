@@ -1,5 +1,9 @@
-// Settings → YoreNet — Nostr section (npub, NIP-65 relays, Blossom upload audit
-// + delete); Trystero prefs placeholder for later.
+// Settings → YoreNet view — the fabric control panel, system-level only. A
+// live status hero (state LED, peer/room/traffic tiles, connect/disconnect)
+// over the desktop's identity panel. App-level Nostr settings (relays,
+// Blossom media) live with Chirp — today's sole consumer — under Profile →
+// Settings…. Model ops live in ./store.ts; this file is widgets + signals
+// only.
 
 import {
   Window,
@@ -7,194 +11,271 @@ import {
   Span,
   Bold,
   Button,
-  EmptyState,
-  TextArea,
+  Badge,
+  Dot,
+  Panel,
+  StatTile,
+  StatusBar,
+  Spacer,
   signal,
   computed,
-  each,
+  accent,
+  fg,
+  success,
+  warn,
+  monoFont,
+  bgWindow,
+  type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
-import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
-import { ensureNostr } from "../../nostr/ensure.ts";
-import { userRelays, setUserRelays } from "../../nostr/relays.ts";
-import { buildRelayList } from "../../chirp/nip.ts";
-import { confirmDialog, alertDialog } from "../../dialog.ts";
+import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
+import {
+  networkState,
+  peerStatsProp,
+  ensureOnline,
+  disconnect,
+  getRelayCount,
+} from "../../network/index.ts";
+import { loadIdentity, formatBytes } from "./store.ts";
 
 export interface YoreNetSettingsView {
   refresh(): Promise<void>;
   dispose(): void;
 }
 
-function shortHash(sha: string): string {
-  if (sha.length <= 12) return sha;
-  return sha.slice(0, 8) + "…" + sha.slice(-4);
-}
-
-function formatWhen(ts: number): string {
-  try {
-    return new Date(ts).toLocaleString();
-  } catch {
-    return String(ts);
-  }
-}
-
 function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSettingsView, "dispose"> {
-  const rows = signal<UploadAuditRow[]>([]);
-  const status = signal("");
-  const npubHint = signal("loading…");
-  const blossomHint = signal(blossomServers().join(", "));
-  const relaysDraft = signal(userRelays().join("\n"));
-  const empty = computed(() => rows.get().length === 0);
+  // ── fabric state (live, bus-fed) ──
+  const fabricState = signal(networkState.get());
+  const stats = signal(peerStatsProp.get());
+  const relayCount = signal(getRelayCount());
+  onCleanup(
+    networkState.on((next) => {
+      fabricState.set(next);
+      relayCount.set(getRelayCount());
+    }),
+  );
+  onCleanup(
+    peerStatsProp.on((next) => {
+      stats.set(next);
+      relayCount.set(getRelayCount());
+    }),
+  );
 
-  async function refresh(): Promise<void> {
-    status.set("");
-    rows.set(await listUploads({ includeDeleted: true }));
-    try {
-      const h = await ensureNostr();
-      npubHint.set(h.npub + (h.mock ? " (mock)" : ""));
-    } catch (e) {
-      npubHint.set("(identity unavailable)");
-      console.warn("[settings-yorenet]", e);
+  const online = computed(() => fabricState.get() === "online");
+  const stateLabel = computed(() => {
+    switch (fabricState.get()) {
+      case "online": {
+        const r = relayCount.get();
+        return r ? `Online — ${r} signaling relay${r === 1 ? "" : "s"}` : "Online";
+      }
+      case "connecting":
+        return "Connecting…";
+      default:
+        return "Offline — connects on demand";
     }
-    blossomHint.set(blossomServers().join(", "));
-    relaysDraft.set(userRelays().join("\n"));
-  }
-
-  async function onSaveRelays(): Promise<void> {
-    const urls = relaysDraft
-      .get()
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!urls.length) {
-      await alertDialog("Add at least one wss:// relay URL.");
-      return;
+  });
+  const dotColor = computed(() => {
+    switch (fabricState.get()) {
+      case "online":
+        return success(1);
+      case "connecting":
+        return warn(1);
+      default:
+        return fg(0.25);
     }
-    try {
-      setUserRelays(urls);
-      const h = await ensureNostr();
-      await h.publish(buildRelayList(urls));
-      status.set("Published relay list (NIP-65 kind 10002).");
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      status.set("Relay publish failed: " + msg);
-    }
-    await refresh();
-  }
-
-  async function onDelete(row: UploadAuditRow): Promise<void> {
-    if (row.deletedAt) return;
-    const ok = await confirmDialog(
-      "Delete this blob from the Blossom server?\n\n" +
-        "This only removes the file on that server. Copies on other servers " +
-        "and Nostr notes that still link the hash may remain.",
-      { title: "Delete upload", okLabel: "Delete" },
-    );
-    if (!ok) return;
-    try {
-      await blossomDelete(row.id);
-      status.set("Deleted on server (best-effort).");
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      status.set("Delete failed: " + msg);
-    }
-    await refresh();
-  }
-
-  function sectionLabel(text: string) {
-    return new Span().opacity(0.7).size(16).text(text);
-  }
-
-  function uploadRow(row: UploadAuditRow) {
-    const deleted = !!row.deletedAt;
-    return new Box()
-      .flexRow()
-      .gap(8)
-      .items("center")
-      .padY(6)
-      .child(
-        new Box()
-          .flexCol()
-          .gap(2)
-          .grow()
-          .child(new Bold().text(shortHash(row.sha256)).size(16))
-          .child(
-            new Span()
-              .opacity(0.65)
-              .size(14)
-              .text(
-                `${row.mime} · ${row.size} B · ${row.sourceApp} · ${formatWhen(row.uploadedAt)}` +
-                  (deleted ? " · deleted" : ""),
-              ),
-          )
-          .child(new Span().opacity(0.5).size(14).text(row.server)),
-      )
-      .child(
-        new Button(deleted ? "Deleted" : "Delete")
-          .tint()
-          .disabled(deleted)
-          .onClick(() => {
-            void onDelete(row);
-          }),
-      );
-  }
-
-  const listHost = new Box().flexCol().gap(4).grow().minH(180);
-  each(rows, uploadRow, listHost);
-  listHost.child(new EmptyState("No uploads yet.").bindVisible(empty));
-
-  const relaysInput = new TextArea()
-    .rows(4)
-    .placeholder("wss://relay.example.com\n(one per line)")
-    .onInput((v: string) => relaysDraft.set(v));
-  // Seed once; refresh() also rewrites the signal — bindValue isn't available
-  // for two-arg TextArea, so set initial via a microtask after mount.
-  queueMicrotask(() => {
-    try {
-      (relaysInput as { value?: (v: string) => unknown }).value?.(relaysDraft.get());
-    } catch {
-      /* */
+  });
+  const connectLabel = computed(() => {
+    switch (fabricState.get()) {
+      case "online":
+        return "Disconnect";
+      case "connecting":
+        return "Cancel";
+      default:
+        return "Connect";
     }
   });
 
-  const root = new Window(cx.chrome)
+  function onConnectToggle(): void {
+    if (fabricState.get() === "offline") {
+      ensureOnline().catch(() => {
+        /* narrated on the bus (tray toast) */
+      });
+    } else {
+      void disconnect();
+    }
+  }
+
+  // ── identity state ──
+  const npub = signal("");
+  const npubMock = signal(false);
+
+  async function refresh(): Promise<void> {
+    try {
+      const id = await loadIdentity();
+      npub.set(id.npub);
+      npubMock.set(id.mock);
+    } catch (e) {
+      npub.set("(identity unavailable)");
+      console.warn("[settings-yorenet]", e);
+    }
+  }
+
+  async function copyText(text: string, btn: Button): Promise<void> {
+    if (!text) return;
+    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    try {
+      await nav.clipboard?.writeText(text);
+    } catch (e) {
+      console.warn("[settings-yorenet] clipboard:", e);
+      return;
+    }
+    btn.text("Copied!").disabled(true);
+    setTimeout(() => btn.text("Copy").disabled(false), 1200);
+  }
+
+  // ── shared little builders ──
+
+  const hint = (text: string) => new Span().size(14).color(fg(0.55)).lineHeight(1.35).text(text);
+
+  const heroTile = (label: string, value: ReadSignal<string>) => {
+    const t = new StatTile(label, value);
+    t.grow().bg(bgWindow()).border(accent(0.25)).padY(7);
+    t.valueWidget.size(18);
+    return t;
+  };
+
+  // ── hero: fabric status ──
+
+  const connectBtn = new Button("Connect")
+    .tint()
+    .nowrap()
+    .bindText(connectLabel)
+    .onClick(() => onConnectToggle());
+
+  const hero = new Box()
+    .flexNone()
     .flexCol()
-    .gap(12)
-    .p(14)
-    .child(sectionLabel("Nostr"))
-    .child(new Span().text("Public id (npub)").opacity(0.75).size(16))
-    .child(new Box().child(new Span().bindText(npubHint).size(16)))
-    .child(new Span().text("Relays (NIP-65)").opacity(0.75).size(16))
+    .gap(10)
+    .padX(14)
+    .padY(12)
+    .bg(accent(0.08))
+    .borderBottom(accent(0.25))
     .child(
-      new Span()
-        .opacity(0.65)
-        .size(14)
-        .text("Bootstrap + published kind 10002 list. One wss:// URL per line."),
+      new Box()
+        .flexRow()
+        .gap(10)
+        .items("center")
+        .child(
+          new Dot(11).bindColor(dotColor).bindStyle(
+            "box-shadow",
+            computed(() =>
+              online.get()
+                ? `0 0 8px ${success(0.6)}, 0 0 0 2px ${success(0.25)}`
+                : `inset 0 0 0 1px ${fg(0.2)}`,
+            ),
+          ),
+        )
+        .child(
+          new Box()
+            .flexCol()
+            .gap(1)
+            .child(new Bold().size(18).letterSpacing(0.04).text("YoreNet Fabric"))
+            .child(new Span().size(14).color(fg(0.6)).bindText(stateLabel)),
+        )
+        .child(new Spacer())
+        .child(connectBtn),
     )
-    .child(relaysInput)
-    .child(new Button("Save & publish relays").onClick(() => void onSaveRelays()))
-    .child(new Span().text("Blossom servers").opacity(0.75).size(16))
-    .child(new Span().opacity(0.65).size(14).bindText(blossomHint))
-    .child(new Span().text("Blossom uploads").opacity(0.75).size(16))
     .child(
-      new Span()
-        .opacity(0.75)
-        .size(16)
-        .text(
-          "Audit log of media uploaded from this desktop (Blossom or same-origin fallback). Delete is best-effort per server.",
+      new Box()
+        .flexRow()
+        .gap(8)
+        .child(
+          heroTile(
+            "Peers",
+            computed(() => String(stats.get().peerCount)),
+          ),
+        )
+        .child(
+          heroTile(
+            "Rooms",
+            computed(() => String(stats.get().roomCount)),
+          ),
+        )
+        .child(
+          heroTile(
+            "Sent",
+            computed(() => formatBytes(stats.get().txBytes)),
+          ),
+        )
+        .child(
+          heroTile(
+            "Received",
+            computed(() => formatBytes(stats.get().rxBytes)),
+          ),
         ),
-    )
-    .child(listHost)
-    .child(new Span().opacity(0.7).size(14).bindText(status))
-    .child(sectionLabel("Trystero"))
-    .child(
-      new Span()
-        .opacity(0.65)
-        .size(16)
-        .text("Live mesh (Buzz, collab, games) settings will appear here later."),
     );
+
+  // ── identity panel ──
+
+  const copyNpubBtn = new Button("Copy")
+    .tint()
+    .nowrap()
+    .bindDisabled(computed(() => !npub.get().startsWith("npub")))
+    .onClick(() => void copyText(npub.get(), copyNpubBtn));
+
+  const identityPanel = new Panel("This desktop's identity")
+    .gap(8)
+    .child(
+      new Box()
+        .flexRow()
+        .gap(8)
+        .items("start")
+        .child(
+          new Span()
+            .grow()
+            .minW(0)
+            .font(monoFont())
+            .size(14)
+            .lineHeight(1.4)
+            .wordBreak("break-all")
+            .color(fg(0.9))
+            .bindText(computed(() => npub.get() || "loading…")),
+        )
+        .child(new Badge().text("mock").bg(warn(0.3)).mT(2).bindVisible(npubMock))
+        .child(copyNpubBtn.flexNone()),
+    )
+    .child(
+      hint(
+        "The system identity key, created at Log On. Everything this desktop " +
+          "publishes — presence, mail, posts — is signed by it; on Nostr it " +
+          "appears as this npub.",
+      ),
+    )
+    .child(
+      hint(
+        "App-level Nostr settings (relays, Blossom media servers, uploads) " +
+          "live in Chirp: Profile → Settings…",
+      ),
+    );
+
+  // ── assembly ──
+
+  const statusBarText = computed(() => {
+    const s = stats.get();
+    if (fabricState.get() !== "online") {
+      return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Fabric offline";
+    }
+    return `Online — ${s.peerCount} peer${s.peerCount === 1 ? "" : "s"} · ${s.roomCount} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
+  });
+
+  const root = new Window(cx.chrome)
+    .fill()
+    .clip()
+    .size(16)
+    .color(fg(0.9))
+    .child(hero)
+    .child(new Box().flexCol().gap(10).grow().scrollY().padX(12).padY(10).child(identityPanel))
+    .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 
   return { root, refresh };
 }

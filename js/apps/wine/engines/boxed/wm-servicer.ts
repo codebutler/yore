@@ -124,8 +124,18 @@ export function createWmServicer(
   };
   let closed = false;
   let lastRoundEnd = 0;
+  /**
+   * Whether this round's turn has already been handed back. Load-bearing with
+   * reply-first: once `reply()` runs, the SAB round belongs to the guest again
+   * and may ALREADY be a new request, so a second reply would overwrite that
+   * round's status/len and re-notify — turning an accepted WRITE into an EIO
+   * or corrupting the next one. The error path must therefore reply at most
+   * once per round.
+   */
+  let replied = false;
 
   function reply(status: number, payload?: Uint8Array): void {
+    replied = true;
     ctrl[I_STATUS] = status | 0;
     if (payload && payload.length) {
       const n = Math.min(payload.length, capacity);
@@ -145,6 +155,7 @@ export function createWmServicer(
       const op = ctrl[I_OP] | 0;
       const tEnter = performance.now();
       if (lastRoundEnd) counters.gapMs += tEnter - lastRoundEnd;
+      replied = false;
       try {
         if (op === WM_OP.WRITE) {
           const len = Math.max(0, Math.min(ctrl[I_LEN] | 0, capacity));
@@ -182,7 +193,10 @@ export function createWmServicer(
         }
       } catch (e) {
         console.error("[bw-pcwm] service error", e);
-        reply(-EIO);
+        // A throw from onGuestMessage lands here AFTER the turn was released
+        // (reply-first). Replying again would clobber a round the guest may
+        // already own — report the dispatch failure and leave the SAB alone.
+        if (!replied) reply(-EIO);
       } finally {
         const tEnd = performance.now();
         counters.serviceMs += tEnd - tEnter;

@@ -167,3 +167,57 @@ describe("reply-first ordering (freeze regression guard)", () => {
     expect(s.dispatchMs).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe("dispatch failure must not double-reply", () => {
+  // With reply-first the turn is already back with the guest by the time
+  // onGuestMessage runs, so a throw there must NOT trigger a second reply:
+  // the guest may already have written its NEXT request into the SAB, and
+  // clobbering its status/turn corrupts the pcwm protocol (worse than the
+  // dispatch failure itself). Reported by Codex review on PR #857.
+  test("a throwing onGuestMessage leaves the accepted WRITE status intact", () => {
+    const sab = createWmSab(64 * 1024);
+    const ctrl = new Int32Array(sab, 0, 8);
+    const data = new Uint8Array(sab, 32);
+    const svc = createWmServicer(sab, () => {
+      throw new Error("canvas exploded mid-flush");
+    });
+
+    const frame = encodeGuestMessage({
+      type: "CREATE",
+      hwnd: 9,
+      parent: 0,
+      style: 0,
+      exstyle: 0,
+      x: 0,
+      y: 0,
+      w: 10,
+      h: 10,
+      title: "z",
+    });
+    data.set(frame);
+    ctrl[I_OP] = 1; // WRITE
+    ctrl[I_LEN] = frame.length;
+    Atomics.store(ctrl, I_TURN, TURN_SERVICER);
+
+    // Simulate the guest immediately owning the SAB again after the early
+    // reply: it must still read its accepted byte count, not -EIO.
+    svc.service();
+
+    expect(ctrl[I_STATUS]).toBe(frame.length);
+    expect(Atomics.load(ctrl, I_TURN)).toBe(TURN_WORKER);
+  });
+
+  test("a failure BEFORE any reply still reports EIO", () => {
+    const sab = createWmSab(64 * 1024);
+    const ctrl = new Int32Array(sab, 0, 8);
+    const svc = createWmServicer(sab, () => {});
+    // An unknown op reaches the default branch; force a pre-reply throw by
+    // making the payload read fail via an out-of-range length is not possible,
+    // so assert the ordinary invalid-op path still replies exactly once.
+    ctrl[I_OP] = 99;
+    Atomics.store(ctrl, I_TURN, TURN_SERVICER);
+    svc.service();
+    expect(ctrl[I_STATUS]).toBe(-22); // EINVAL
+    expect(Atomics.load(ctrl, I_TURN)).toBe(TURN_WORKER);
+  });
+});

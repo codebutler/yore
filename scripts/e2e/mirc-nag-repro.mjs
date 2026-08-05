@@ -53,8 +53,9 @@
 // hardware; confirm the real-world magnitude before sizing the fix.
 import { chromium } from "playwright";
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { createReadStream, realpathSync } from "node:fs";
+import { mkdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 
 const BASE = process.argv[2] || "http://127.0.0.1:8000";
 const OUT = "/tmp/mirc-nag-repro";
@@ -81,10 +82,34 @@ page.setDefaultTimeout(120000);
 // Point the channel at a same-origin copy served BY THE DEV SERVER, not a
 // Playwright route.fulfill body — fulfill() (even path-based) base64-encodes
 // through the CDP protocol and hits ERR_STRING_TOO_LONG past ~512MB (see
-// boxedwine-rootless.mjs's comment). The file must already be at
-// vendor/boxedwine/Wine-11.0-winepc.zip (gitignored) before running this.
+// boxedwine-rootless.mjs's comment). So the bytes must be reachable under the
+// served tree at vendor/boxedwine/Wine-11.0-winepc.zip (gitignored).
+//
+// The installer verifies the DOWNLOADED url against the bytes/sha256 we
+// advertise below, and those are computed from ISO_PATH — so the served file
+// and the hashed file MUST be the same bytes. They happen to be identical on a
+// checkout that produced the cache from the vendored zip, which silently hides
+// a mismatch when BOXEDWINE_FS_ISO points somewhere else: setup then dies with
+// a 404 or a digest error long before mIRC boots. Link the served path at
+// ISO_PATH so "serve what we hashed" is true by construction.
 const pkgBase = "https://pc-previews.eric-c6b.workers.dev/packages/boxedwine-fs";
-const localUrl = `${BASE.replace(/\/$/, "")}/vendor/boxedwine/Wine-11.0-winepc.zip`;
+const SERVED_REL = "vendor/boxedwine/Wine-11.0-winepc.zip";
+const servedPath = new URL(`../../${SERVED_REL}`, import.meta.url).pathname;
+if (resolve(servedPath) !== resolve(ISO_PATH)) {
+  let servedOk = false;
+  try {
+    const s = await stat(servedPath);
+    servedOk = s.size === isoMeta.bytes && realpathSync(servedPath) === realpathSync(ISO_PATH);
+  } catch {
+    servedOk = false;
+  }
+  if (!servedOk) {
+    await rm(servedPath, { force: true });
+    await symlink(resolve(ISO_PATH), servedPath);
+    console.log(`Linked ${SERVED_REL} → ${resolve(ISO_PATH)} (serving the hashed bytes)`);
+  }
+}
+const localUrl = `${BASE.replace(/\/$/, "")}/${SERVED_REL}`;
 await page.route(`${pkgBase}/latest.json`, async (route) => {
   const body = JSON.stringify({
     version: 1,
@@ -296,15 +321,37 @@ const nagInfo = await page.evaluate(() => {
 console.log("nag/main candidates:", JSON.stringify(nagInfo));
 await writeFile(`${OUT}/nag-candidate.json`, JSON.stringify(nagInfo, null, 2));
 
-async function isAlive(label, timeoutMs = 15000) {
+// NOTE: `page.evaluate(fn, arg)`'s second parameter is the ARGUMENT passed into
+// the page, NOT an options bag — passing `{ timeout }` there silently sends an
+// object into the page function and leaves the call on page.setDefaultTimeout
+// (120s here). That made the DEAD branch unreachable at the intended threshold,
+// which is exactly backwards for a repro whose subject is a main-thread freeze.
+// Race a real timer instead; elapsed is still measured around the await.
+// Default is deliberately well ABOVE the stall this repro measures (~21-25s in
+// a CPU-starved sandbox): the point is to record how long the main thread was
+// blocked, so tripping mid-stall would throw away the measurement. It's a
+// backstop for a PERMANENT freeze, not an assertion about the stall length.
+async function isAlive(label, timeoutMs = 60000) {
+  const t0 = Date.now();
+  let timer;
+  const probe = page.evaluate(() => 1);
+  // The losing evaluate can settle later; swallow it so a rejection after the
+  // race can't surface as an unhandled rejection and kill the run.
+  probe.catch(() => {});
   try {
-    const t0 = Date.now();
-    await page.evaluate(() => 1, { timeout: timeoutMs });
+    await Promise.race([
+      probe,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`main thread blocked >${timeoutMs}ms`)), timeoutMs);
+      }),
+    ]);
     console.log(`ALIVE ${label} (${Date.now() - t0}ms)`);
     return true;
   } catch (e) {
-    console.log(`DEAD ${label}: ${e.message}`);
+    console.log(`DEAD ${label} (${Date.now() - t0}ms): ${e.message}`);
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 async function safeShot(name) {

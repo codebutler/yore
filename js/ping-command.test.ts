@@ -63,8 +63,8 @@ describe("resolvePingTarget", () => {
   test("own hostname → loopback", () => {
     expect(resolvePingTarget("BASEMENT-PC", ctx)).toMatchObject({ kind: "p2p", loopback: true });
   });
-  test("collision-suffixed /Network name (NAME·abcd) → the suffixed peer", () => {
-    // Two peers share a hostname; /Network disambiguates the later one (in
+  test("collision-suffixed /Neighbors name (NAME·abcd) → the suffixed peer", () => {
+    // Two peers share a hostname; /Neighbors disambiguates the later one (in
     // pubkey order) with a ·<short-pubkey> suffix — ping accepts that form.
     const twinCtx = {
       selfPubkey: SELF_KEY,

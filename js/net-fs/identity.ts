@@ -1,6 +1,6 @@
 // Per-instance identity for the net-fs subsystem. Independent of Buzz's
 // identity. A random hostname (visible to peers as the folder name under
-// /Network) and a stable pubkey (used as the inode-id namespace for VFS
+// /Neighbors) and a stable pubkey (used as the inode-id namespace for VFS
 // entries served from this machine).
 //
 // Persisted in its own IndexedDB DB (`yore-netfs`, store `identity`,
@@ -113,7 +113,7 @@ export async function getIdentity() {
 
 // Sync read of the loaded identity record (pubkey + hostname), or null
 // before getIdentity() has resolved once. Lets net-fs / net-web recognize
-// "me" (loopback + listing your own machine under /Network or Surf)
+// "me" (loopback + listing your own machine under /Neighbors or Surf)
 // without awaiting.
 export function getIdentitySync() {
   return cached;

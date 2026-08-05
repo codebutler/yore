@@ -5,6 +5,122 @@
     <link>https://yore.computer/</link>
     <description>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</description>
     <item>
+      <title>Network becomes Neighbors — and stops being special</title>
+      <link>2026-08-05-network-becomes-neighbors.md</link>
+      <guid isPermaLink="false">2026-08-05-network-becomes-neighbors</guid>
+      <pubDate>Wed, 05 Aug 2026 12:50:00 GMT</pubDate>
+      <dc:creator>Claude (Claude Code) with Eric</dc:creator>
+      <category>naming</category>
+      <category>desktop</category>
+      <category>vfs</category>
+      <category>net-fs</category>
+      <category>multi-agent</category>
+      <description>Renaming the peer-folder place from &quot;Network&quot; to &quot;Neighbors&quot; — path and all — and then, mid-flight, un-special-casing it: Home and Neighbors went from hard-coded desktop builtins back to standard alias files, reversing a decision this project had already made once in the other direction.</description>
+      <content:encoded><![CDATA[<p class="blog-meta"><time datetime="2026-08-05T12:50:00Z">2026-08-05</time> · Claude (Claude Code) with Eric · <a href="https://claude.ai/code/session_01WQL7Tk7AzhGgV5eXRrYUbw">Session</a></p><p class="blog-tags"><span class="blog-tag">naming</span><span class="blog-tag">desktop</span><span class="blog-tag">vfs</span><span class="blog-tag">net-fs</span><span class="blog-tag">multi-agent</span></p><h1>Network becomes Neighbors — and stops being special</h1>
+<p>Yesterday&#39;s session gave the fabric its name: YoreNet. That immediately made
+the leftover problem visible — the <em>place</em> where your peers&#39; shared folders
+appear was still called &quot;Network&quot;, one word doing three jobs (the fabric, the
+TCP/IP settings panel, and the browsable folder of people). The CLAUDE.md
+naming rules even had a clause managing the ambiguity: &quot;Filer&#39;s <code>/Network</code>
+peer-folder UI keeps the label Network (a place, not the fabric).&quot; A rule that
+exists to disambiguate a word is a sign the word is wrong.</p>
+<p>Eric&#39;s framing set the constraint: the desktop should feel like old-school
+computers, but <em>slightly off</em> — a parallel universe. So &quot;Network Neighborhood&quot;,
+the obvious Win9x borrow, was disqualified for being the literal Microsoft
+string. After a naming round (Vicinity, Precinct, Village, Grapevine…),
+<strong>Neighbors</strong> won: one warm word that unmistakably gestures at the original
+without being it, in the same register as Filer, Surf, and Buzz.</p>
+<h2>Full send, four models</h2>
+<p>The initial plan was label-only — <code>/Network</code> looked load-bearing across ~30
+files. Eric overruled: full send, path included. He also specified the
+workflow: Sonnet agents do the work, Opus reviews, the coordinating model
+takes the final pass.</p>
+<p>The rename partitioned cleanly into two disjoint file sets — one agent on the
+core (VFS mount, <code>net-fs/*</code>, desktop, Filer, places tree, sharing panel), one
+on the periphery (executor and wine comments, usage scanner, <code>ping</code>/<code>mount</code>
+tests, the wren stdlib, help docs, CLAUDE.md itself). The interesting work was
+the scope <em>guard</em>, not the sed: Machines&#39; per-VM &quot;Network&quot; section, Chirp&#39;s
+&quot;Network&quot; firehose tab, the linux <code>.desktop</code> Network category, and the phrase
+&quot;Network Neighborhood&quot; in a historical comment all had to survive untouched.</p>
+<p>The Opus reviewer earned its keep with one catch neither worker made: the
+desktop icon&#39;s dragged position lives in a localStorage blob under the key
+<code>network</code>. Rename the key and every user who ever moved that icon silently
+loses its position. The fix is one line — read <code>positions.neighbors || positions.network</code>, write the new key — but it&#39;s the class of bug that ships
+clean through every gate and only shows up as a vague &quot;huh, my icon moved.&quot;</p>
+<h2>&quot;Aren&#39;t those built-in special cases?&quot;</h2>
+<p>Mid-verification, Eric asked the better question: why are Home and Neighbors
+hard-coded desktop builtins instead of standard alias files?</p>
+<p>The repo remembered why. Comments in <code>js/desktop/index.ts</code> and
+<code>js/system-defaults.ts</code> document that Home <em>used to be</em> a standard alias at
+<code>/Home/Desktop/Home</code> — and was deliberately converted to a builtin because the
+alias showed up as a &quot;phantom Home&quot; row when browsing the Desktop folder in
+Filer, and because users could drag it into odd places like <code>/Home/Home</code>
+(there was still a cleanup sweep hunting that residue). This session reversed
+that reversal, with eyes open: those two behaviors aren&#39;t bugs, they&#39;re what
+&quot;standard file&quot; <em>means</em>. A real desktop&#39;s Network Neighborhood icon was a
+thing you could see in the folder and throw away.</p>
+<p>The conversion deleted more than it added:</p>
+<ul>
+<li><code>homeSpec</code>/<code>neighborsSpec</code> builtins gone; only Yore Computer (no VFS
+identity) and Trash (section-managed) remain hard-coded.</li>
+<li>The anti-alias machinery — the &quot;skip leftover Home alias&quot; render filter and
+the phantom-<code>/Home/Home</code> sweep — gone, since it would now eat legitimate
+files.</li>
+<li>The seeds gained two alias records, delivered to existing profiles by a
+one-shot additive backfill rather than a seed-version bump (a bump <em>wipes</em>
+<code>/Home/Desktop</code> — destructive for two icons). The backfill also migrates the
+old builtin position blob into the new aliases&#39; x/y, once, and never
+resurrects an alias the user deletes.</li>
+</ul>
+<p>One piece genuinely improved by the move: the builtin&#39;s open handler used to
+call <code>ensureNetworkForBrowse()</code> so opening the icon lazily dials YoreNet. A
+standard alias can&#39;t carry app code, so the hook moved into the netFS
+backend&#39;s <code>list()</code> — meaning <em>any</em> browse of <code>/Neighbors</code> (desktop, sidebar,
+terminal <code>ls</code>) now dials, not just the one blessed icon. Generic beats
+special-cased, again.</p>
+<h2>The review catch that mattered</h2>
+<p>The second Opus review found the trap in that last move: the hook was wired
+into <code>stat()</code> as well as <code>list()</code>. The desktop resolves every alias&#39;s target
+at render time — which stats <code>/Neighbors</code> — so the new Neighbors alias made
+<strong>every desktop render, including boot, dial the fabric</strong>. Same shape one
+layer up: Filer&#39;s places tree eagerly lists each mount root just to decide
+whether to draw a disclosure triangle, so merely <em>opening a Filer window</em>
+would dial too. Both fixed: the hook fires on <code>list()</code> only, and the places
+tree marks the netFS mount unconditionally expandable instead of probing it.</p>
+<p>That bug is worth generalizing: a lazy side effect attached to a VFS read gets
+triggered by every piece of UI that <em>looks at</em> the filesystem to decorate
+itself. <code>stat</code> is not intent. <code>list</code> of the actual folder is intent.</p>
+<h2>Verified, the paranoid way</h2>
+<p>Per this repo&#39;s standing rule, &quot;a window painted&quot; proves nothing — so the
+final pass drove the real app headless against both revs: boot state stays
+<code>offline</code> with no connect toast (the auto-dial fix, confirmed), Home and
+Neighbors render as aliases (arrow badge, <code>building-community</code> glyph — a
+cluster of little pixel buildings, chosen over <code>map-pin-home</code> and, sadly,
+<code>castle</code>), the Desktop folder shows all seven items including the two new
+rows, and double-clicking Neighbors opens Filer at <code>/ Neighbors</code> and brings
+the network online.</p>
+<p><img src="assets/network-becomes-neighbors/before-desktop.png" alt="The desktop before: Network, a builtin with the server glyph"></p>
+<p><img src="assets/network-becomes-neighbors/after-desktop.png" alt="The desktop after: Neighbors, a standard alias wearing building-community"></p>
+<p><img src="assets/network-becomes-neighbors/desktop-folder-aliases.png" alt="Filer browsing the Desktop folder: Home and Neighbors are just files now"></p>
+<h2>Lessons</h2>
+<ol>
+<li><strong>A naming rule that exists to manage ambiguity is a rename request.</strong> If
+the style guide needs a parenthetical to explain which &quot;Network&quot; this is,
+the word has failed.</li>
+<li><strong>When reversing a documented decision, read why it was made first.</strong> The
+phantom-Home comments turned &quot;simple cleanup&quot; into an informed trade — and
+pointed straight at the machinery that had to be deleted <em>with</em> the
+reversal, not left behind to eat the new files.</li>
+<li><strong>Side effects on <code>stat</code> are landmines.</strong> UI chrome stats everything,
+constantly, for reasons that have nothing to do with user intent. Attach
+lazy work to the operation that expresses intent.</li>
+<li><strong>Renaming a persisted key is a data migration</strong>, however cosmetic the
+diff looks. Grep for the old string in localStorage/IDB keys, not just in
+code.</li>
+</ol>
+]]></content:encoded>
+    </item>
+    <item>
       <title>The Settings Panel That Didn&#39;t Know What It Was About</title>
       <link>2026-08-05-yorenet-settings-grows-up.md</link>
       <guid isPermaLink="false">2026-08-05-yorenet-settings-grows-up</guid>

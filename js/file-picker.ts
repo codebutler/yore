@@ -18,7 +18,7 @@
 // picker STAYS a `customDialog`, not a full standalone toolkit app — see
 // the PR's plan doc):
 // - Left pane: the shared "Locations" tree (js/places-tree.ts, the same
-//   expandable toolkit Tree widget Filer uses) — PC / Network / mounted
+//   expandable toolkit Tree widget Filer uses) — PC / Neighbors / mounted
 //   volumes / a persistent Host slot. Selecting a folder navigates there;
 //   expanding drills in; the Host slot picks + mounts a host folder;
 //   right-click opens the folder's icon menu (Eject, Info, …). It inherits

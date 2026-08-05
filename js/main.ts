@@ -36,7 +36,7 @@ import { initClipboard } from "./clipboard.ts";
 import { consumeLinkOnBoot } from "./url-schemes.ts";
 import { installScriptingBridges } from "./scripting/system-events.ts";
 import { mountBootCurtain, runBootSession, revealDesktop } from "./boot-session.ts";
-import { initNetwork } from "./network/index.ts";
+import { initNetwork } from "./network/tray.ts";
 import { init as initVFS } from "./vfs/index.ts";
 import { WINDOW_SEL } from "./window-manager/window-el.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
@@ -173,7 +173,7 @@ await startSession();
 revealDesktop();
 consumeLinkOnBoot();
 
-// PR-preview desktop stamp (Windows-beta "Evaluation copy" watermark).
+// PR-preview desktop stamp (Windows-beta build watermark).
 // Only previews carry a preview-stamp.json; gate on the subpath (plus a
 // dev override) so prod never even fetches it.
 if (

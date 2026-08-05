@@ -56,7 +56,7 @@ const DEFAULT_CMDLINE =
 const enc = new TextEncoder();
 
 /**
- * Boot a linux-wasm kernel with a VFS mounted at /mnt/yore over 9P.
+ * Boot a linux-wasm kernel with a VFS mounted at /mnt/pc over 9P.
  *
  * @param {{
  *   vfs: any,                         // the async typed-record VFS (MemVfs in tests, pc vfs in prod)
@@ -66,10 +66,12 @@ const enc = new TextEncoder();
  *   cmdline?: string,                 // kernel command line
  *   onLog?: (text: string) => void,   // host/diagnostic log sink
  *   squashfs?: ArrayBuffer,           // #43: read-only base-system squashfs image, served to the guest as /dev/vdX over virtio-blk (copied into a SAB shared with every worker). Absent → blk device mounts empty.
+ *   stateDisk?: { image: ArrayBuffer|SharedArrayBuffer|Uint8Array, onDirty?: () => void },  // #177: RW state disk (/dev/vdb); saveDisk() packs CBHD dirties
  *   nixCache?: any,                   // a read-only Nix binary cache VFS (createNixCacheExport); registered as the `nixcache` 9P export, mounted at /nix-cache so in-guest nix substitutes from it (#141)
  *   onModuleCached?: () => void,      // fires when a streamed user binary finishes compiling + caching host-side — lets the UI close a "loading <tool>…" indicator (#141)
  *   wayland?: { sendOut: (clientId: number, buffer: Uint8Array, fds: Uint8Array[]) => void, onClose?: (clientId: number) => void },  // Phase 4f: worker→main Greenfield bridge (fire-and-forget); onClose = guest closed a ctx
  *   vsock?: { onReady: (device: import("./virtio/vsock-device.js").VsockVirtioDevice) => void },  // issue #10 option 3: called once with the main-thread virtio-vsock device so a caller (the future pc /Ctl consumer) can device.listen(port, conn => …) over a standard AF_VSOCK channel
+ *   ninepTrace?: (line: string) => void,  // #151 diagnostic: opt-in host-side 9P RPC tracer (localizes 9P I/O under the software MMU); also enabled via the NINEP_TRACE env in node/CI
  *   snd?: { onReady: (device: import("./virtio/snd-device.js").SndVirtioDevice) => void },  // issue #145: called once with the main-thread virtio-snd device so a caller (pc's AudioWorklet sink / a smoke's recorder) can device.setSink({ onPcm, … })
  * }} opts
  * @returns {Promise<{
@@ -78,6 +80,8 @@ const enc = new TextEncoder();
  *   console(vtermno: number): { write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, reset(): void },
  *   pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void,
  *   net: { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array>, setLinkUp(up: boolean): void },
+ *   saveDisk(): Blob|null,
+ *   hasStateDisk(): boolean,
  *   kill(): void,
  * }>}
  */
@@ -132,7 +136,17 @@ export async function bootLinux(opts) {
   // a second export when provided (#141).
   const exports = { "/": vfs };
   if (opts.nixCache) exports.nixcache = opts.nixCache; // read-only Nix binary cache, pc-init mounts at /nix-cache + substituters=file:///nix-cache (#141)
-  const ninepServer = createNinePServer({ exports, msize: NINEP_MSIZE });
+  // #151 diagnostic: opt-in host-side 9P RPC trace to localize file I/O failing
+  // under the software MMU (guest-copy-fault vs transport). Off by default;
+  // enabled via opts.ninepTrace or the NINEP_TRACE env (node/CI only — the
+  // browser has no `process`, so this stays undefined there).
+  const proc = /** @type {any} */ (globalThis).process;
+  const ninepTrace =
+    opts.ninepTrace ||
+    (proc && proc.env && proc.env.NINEP_TRACE
+      ? (/** @type {string} */ line) => console.error(`[9p] ${line}`)
+      : undefined);
+  const ninepServer = createNinePServer({ exports, msize: NINEP_MSIZE, trace: ninepTrace });
 
   // Wayland Phase 1 (1b): cross-worker virtio queue-layout store (SAB), threaded
   // into every task worker so a queue set up on the boot worker is serviceable
@@ -172,6 +186,9 @@ export async function bootLinux(opts) {
     // every task worker (any may service the blk vring) sees the same image.
     // Absent on a --no-nix / busybox-only boot (the blk device mounts empty).
     squashfs: opts.squashfs,
+    // #177: RW state disk (/dev/vdb). Optional; when present, saveDisk() returns
+    // a CBHD Blob of dirty sectors for host persistence.
+    stateDisk: opts.stateDisk,
     wayland,
     // Issue #10 option 3: the virtio-vsock /Ctl bridge hook (passed straight
     // through). The host VsockVirtioDevice runs the vsock protocol; `vsock.onReady`
@@ -253,6 +270,16 @@ export async function bootLinux(opts) {
      *   - `setLinkUp(up)`: flips the reported link-status config bit.
      */
     net: os.net,
+
+    /** #177: pack dirty sectors from the RW state disk (CBHD Blob), or null. */
+    saveDisk() {
+      return os.saveDisk ? os.saveDisk() : null;
+    },
+
+    /** #177: whether a RW state disk was attached at boot. */
+    hasStateDisk() {
+      return os.hasStateDisk ? os.hasStateDisk() : false;
+    },
 
     /** Mark this boot handle dead. The 9P server is passive (driven by the
      *  guest's virtio-9p kicks — no background loop to stop); worker teardown is

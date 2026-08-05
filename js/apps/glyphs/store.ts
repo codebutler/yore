@@ -77,7 +77,7 @@ export const SETS: IconSet[] = [
     mono: true,
     source: "https://thenounproject.com/",
   },
-  { id: "pc", label: "Custom", dir: "pc", mono: true },
+  { id: "yore", label: "Custom", dir: "yore", mono: true },
   {
     id: "dotto",
     label: "Dotto Emoji",
@@ -116,7 +116,7 @@ export const SIDEBAR_GROUPS: Array<{
     header: "Other",
     items: [
       { id: "noun-project", label: "Noun Project" },
-      { id: "pc", label: "Custom" },
+      { id: "yore", label: "Custom" },
       { id: "dotto", label: "Dotto Emoji" },
     ],
   },

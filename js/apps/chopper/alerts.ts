@@ -7,30 +7,35 @@
 // audio layer to play a "pip" chirp when a new alert arrives, BEFORE
 // it starts typing out.
 
-import { wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
+// The bar itself stays with the caller: createAlerts only ever WRITES
+// text, so the seam is a `setText` callback rather than an element
+// handle — which keeps this file free of any element plumbing.
 
 const CHAR_INTERVAL_MS = 18;
 const MAX_LEN = 80;
 const PREFIX = ">> ";
 const SEPARATOR = "  ..  ";
 
-/** @param {unknown} barEl - opaque element handle, or null/undefined
+/** @param {((s: string) => void) | null} setText - writes the bar's text
  *  @param {{ onPush?: (text?: string) => void }} [opts] */
 export function createAlerts(
-  barEl: unknown,
+  setText: ((s: string) => void) | null,
   { onPush }: { onPush?: (text?: string) => void } = {},
 ) {
-  // Defensive: if the caller hands us a missing element (e.g. template
-  // not yet mounted, or a teardown race), return a noop API so callers
-  // can wire push/tick unconditionally without null-guarding.
-  if (!barEl) {
+  // Defensive: if the caller hands us no sink (e.g. template not yet
+  // mounted, or a teardown race), return a noop API so callers can wire
+  // push/tick unconditionally without null-guarding.
+  if (!setText) {
     return {
       push(_text: string) {},
       tick(_now: number) {},
       clear() {},
     };
   }
-  const el: El = wrapUnknown(barEl);
+  // Capture into a const so the null-guard narrowing survives into the
+  // closures below (TS doesn't carry a parameter's narrowing into a
+  // nested function).
+  const write = setText;
 
   let queue: string[] = [];
   let typing: { acc: number; i: number; text: string } | null = null; // { text, i, acc }
@@ -60,7 +65,7 @@ export function createAlerts(
       }
       // Truncate from the LEFT so the freshest typed chars stay visible.
       if (visible.length > MAX_LEN) visible = visible.slice(-MAX_LEN);
-      el.text(visible);
+      write(visible);
     }
   }
 
@@ -68,7 +73,7 @@ export function createAlerts(
     queue = [];
     typing = null;
     visible = "";
-    el.text("");
+    write("");
   }
 
   return { push, tick, clear };

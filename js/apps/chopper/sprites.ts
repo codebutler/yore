@@ -2,32 +2,10 @@
 // pixels is a w*h Uint8Array, 1 = filled, 0 = transparent. drawSprite
 // renders into a 2D context with the given color, one fillRect per
 // filled pixel (small bitmaps, fine on modern GPUs).
-
-// Structural interface for a 2D canvas context (both HTML and Offscreen).
-// This avoids holding DOM type references in nodom code.
-interface CanvasGradient {
-  addColorStop(offset: number, color: string): void;
-}
-interface CanvasPattern {
-  // Marker interface for canvas pattern (we don't use it, but both
-  // CanvasRenderingContext2D and OffscreenCanvasRenderingContext2D include it)
-}
-interface CanvasCtx {
-  fillStyle: string | CanvasGradient | CanvasPattern;
-  fillRect(x: number, y: number, w: number, h: number): void;
-  beginPath(): void;
-  ellipse(
-    x: number,
-    y: number,
-    radiusX: number,
-    radiusY: number,
-    rotation: number,
-    startAngle: number,
-    endAngle: number,
-    counterclockwise?: boolean,
-  ): void;
-  fill(): void;
-}
+//
+// `ctx` is typed as OffscreenCanvasRenderingContext2D — a webworker-lib
+// type, legal under the no-DOM gate; the driver narrows its real 2D
+// context to it once, at the call site.
 
 // A hand-pixeled 1-bit sprite: w×h, pixels is a w*h Uint8Array (1 = filled).
 export interface Sprite {
@@ -102,7 +80,13 @@ export const PARACHUTE = bitmap(16, 14, [
   ".......####.....",
 ]);
 
-export function drawSprite(ctx: CanvasCtx, sprite: Sprite, x: number, y: number, color: string) {
+export function drawSprite(
+  ctx: OffscreenCanvasRenderingContext2D,
+  sprite: Sprite,
+  x: number,
+  y: number,
+  color: string,
+) {
   ctx.fillStyle = color;
   const { w, h, pixels } = sprite;
   for (let py = 0; py < h; py++) {
@@ -115,7 +99,7 @@ export function drawSprite(ctx: CanvasCtx, sprite: Sprite, x: number, y: number,
 // Rotor disc — drawn as an ellipse rather than a bitmap so it can
 // animate by oscillating its squash factor each frame.
 export function drawRotor(
-  ctx: CanvasCtx,
+  ctx: OffscreenCanvasRenderingContext2D,
   cx: number,
   cy: number,
   halfW: number,

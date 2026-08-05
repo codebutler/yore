@@ -967,8 +967,24 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       const viewSide = mp?.role === "joiner" ? "enemy" : "player";
       updateCamera(viewSide);
       if (!ctx || !radarCtx || !theme) return;
-      renderFrame(ctx, gm as never, camera, theme, viewSide);
-      renderRadar(radarCtx, gm as never, camera, theme, viewSide);
+      // render.ts/sprites.ts are no-DOM app code, so they type their ctx
+      // as the webworker-lib OffscreenCanvasRenderingContext2D. The two
+      // 2D contexts are structurally the same surface for what they draw;
+      // narrow once here, at the driver boundary.
+      renderFrame(
+        ctx as unknown as OffscreenCanvasRenderingContext2D,
+        gm as never,
+        camera,
+        theme,
+        viewSide,
+      );
+      renderRadar(
+        radarCtx as unknown as OffscreenCanvasRenderingContext2D,
+        gm as never,
+        camera,
+        theme,
+        viewSide,
+      );
       updateStatusbar(viewSide);
       if (gm.state.alerts && gm.state.alerts.length) {
         for (const a of gm.state.alerts) alerts!.push(a);
@@ -1009,7 +1025,12 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   }
 
   // ── Boot (classic wireUp tail) ────────────────────────────────────
-  alerts = createAlerts(alertBarEl, { onPush: () => sound.pip() }) as unknown as ChopperAlerts;
+  alerts = createAlerts(
+    (s) => {
+      alertBarEl.textContent = s;
+    },
+    { onPush: () => sound.pip() },
+  );
   sizeCanvas();
   sizeRadar();
   const ro = new ResizeObserver(() => {

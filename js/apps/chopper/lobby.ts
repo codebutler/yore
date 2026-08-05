@@ -1,5 +1,8 @@
-// Net Battle lobby — HTML overlay. openLobby(rootEl, statusEl) returns
-// a Promise that resolves with one of:
+// Net Battle lobby — HTML overlay. openLobby(els) takes the overlay's
+// six opaque element handles from the driver — { root, status, peers,
+// matches, hostBtn, leaveBtn } (LobbyElements below) — rather than
+// querying for them itself, and returns a Promise that resolves with
+// one of:
 //   { kind: 'host' }
 //   { kind: 'join', matchId }
 //   { kind: 'cancel' }
@@ -11,7 +14,7 @@
 // on every exit path (host, join, cancel).
 
 import { joinLobby, getLobbySnapshot } from "./net.ts";
-import { createEl, wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
+import { createEl, wrapUnknown } from "../../../sdk/platform/dom.ts";
 
 export type LobbyResult = { kind: "host" } | { kind: "join"; matchId: string } | { kind: "cancel" };
 
@@ -25,12 +28,12 @@ export interface LobbyElements {
 }
 
 export async function openLobby(els: LobbyElements): Promise<LobbyResult> {
-  const root = wrapUnknown(els.root) as El;
-  const status = wrapUnknown(els.status) as El;
-  const peersUl = wrapUnknown(els.peers) as El;
-  const matchesUl = wrapUnknown(els.matches) as El;
-  const hostBtn = wrapUnknown(els.hostBtn) as El;
-  const leaveBtn = wrapUnknown(els.leaveBtn) as El;
+  const root = wrapUnknown(els.root);
+  const status = wrapUnknown(els.status);
+  const peersUl = wrapUnknown(els.peers);
+  const matchesUl = wrapUnknown(els.matches);
+  const hostBtn = wrapUnknown(els.hostBtn);
+  const leaveBtn = wrapUnknown(els.leaveBtn);
 
   root.addClass("is-visible");
   root.setHidden(false);

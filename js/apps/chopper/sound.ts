@@ -1,98 +1,51 @@
-// Web Audio synthesis for Chopper. Lazy AudioContext (created on the
-// first ensure() so we don't run afoul of the browser autoplay policy
-// or fail to load in headless/SSR environments). Master gain is
-// toggled by mute; mute state persists in localStorage under
-// 'yore.chopper.mute' (try/catch-wrapped for Safari private mode).
+// Web Audio synthesis for Chopper. The AudioContext is the SYSTEM one
+// (js/audio.ts's ensureAudio/getAudioCtx) — created lazily on the first
+// ensure() so we don't run afoul of the browser autoplay policy or fail
+// to load in headless/SSR environments. Chopper keeps its OWN master
+// gain wired straight to ctx.destination (deliberately NOT the system
+// getMasterGain(), so the desktop volume/mute controls don't move the
+// game's mix); that gain is what mute toggles. Mute state persists via
+// the app-state storage seam under 'yore.chopper.mute'.
 //
 // All public sound functions call ensure() themselves — callers can
 // invoke them unconditionally without checking module state.
 //
-// No-DOM app code (tsconfig.nodom.json's webworker lib has no Web Audio
-// or localStorage globals), so both are read through minimal structural
-// interfaces/casts at the seam — same pattern as js/apps/terminal/store.ts
-// (localStorage) and js/apps/tama/store.ts (the audio graph), rather than
-// `any`.
+// This file is no-DOM app code (tsconfig.nodom.json): it never names a
+// Web Audio or localStorage type. The node types below are DERIVED from
+// the js/audio.ts seam's own return types, so the shape is declared in
+// exactly zero places here.
+
+import { ensureAudio, getAudioCtx } from "../../audio.ts";
+import { storage } from "../../app-state.ts";
 
 const STORAGE_KEY = "yore.chopper.mute";
 
-// ── Structural Web Audio surface (module-local, no lib-dom names) ──────
+type AudioCtx = NonNullable<ReturnType<typeof getAudioCtx>>;
+type Gain = ReturnType<AudioCtx["createGain"]>;
+type Biquad = ReturnType<AudioCtx["createBiquadFilter"]>;
+type BufferSource = ReturnType<AudioCtx["createBufferSource"]>;
 
-interface AudioParamLike {
-  value: number;
-  linearRampToValueAtTime(value: number, endTime: number): void;
-}
+let ctx: AudioCtx | null = null;
+let master: Gain | null = null;
+let rotor: { src: BufferSource; gain: Gain; lp: Biquad } | null = null;
 
-interface ConnectableLike {
-  connect(dest: ConnectableLike): void;
-}
+// Persisted mute preference (storage.getBool already swallows the
+// private-mode / quota throws, and encodes '1'/'0' — byte-identical to
+// what this key held before).
+let muted = storage.getBool(STORAGE_KEY);
 
-interface GainNodeLike extends ConnectableLike {
-  gain: AudioParamLike;
-}
-
-interface OscillatorLike extends ConnectableLike {
-  type: "sine" | "square" | "sawtooth" | "triangle";
-  frequency: AudioParamLike;
-  start(): void;
-  stop(when?: number): void;
-}
-
-interface BiquadLike extends ConnectableLike {
-  type: string;
-  frequency: { value: number };
-  Q: { value: number };
-}
-
-interface AudioBufferLike {
-  getChannelData(channel: number): Float32Array;
-}
-
-interface BufferSourceLike extends ConnectableLike {
-  buffer: AudioBufferLike | null;
-  loop: boolean;
-  start(): void;
-  stop(): void;
-}
-
-interface AudioCtxLike {
-  readonly currentTime: number;
-  readonly sampleRate: number;
-  readonly destination: ConnectableLike;
-  createGain(): GainNodeLike;
-  createOscillator(): OscillatorLike;
-  createBufferSource(): BufferSourceLike;
-  createBiquadFilter(): BiquadLike;
-  createBuffer(numChannels: number, length: number, sampleRate: number): AudioBufferLike;
-}
-
-const g = globalThis as {
-  AudioContext?: new () => AudioCtxLike;
-  webkitAudioContext?: new () => AudioCtxLike;
-  localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
-};
-
-let ctx: AudioCtxLike | null = null;
-let master: GainNodeLike | null = null;
-let rotor: { src: BufferSourceLike; gain: GainNodeLike; lp: BiquadLike } | null = null;
-
-// Read persisted mute preference. Wrapped in try/catch because
-// localStorage throws in Safari private mode and a few embedded
-// browser contexts.
-let muted = (() => {
-  try {
-    return g.localStorage?.getItem(STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
-})();
-
-// Lazy AudioContext factory. Returns null in environments without
+// Lazy AudioContext acquisition. Returns null in environments without
 // Web Audio (test/SSR) so callers no-op rather than throw.
-function ensure(): AudioCtxLike | null {
+function ensure(): AudioCtx | null {
   if (ctx) return ctx;
-  const Ctor = g.AudioContext ?? g.webkitAudioContext;
-  if (!Ctor) return null;
-  ctx = new Ctor();
+  try {
+    ensureAudio();
+  } catch {
+    return null;
+  }
+  const ac = getAudioCtx();
+  if (!ac) return null;
+  ctx = ac;
   master = ctx.createGain();
   master.gain.value = muted ? 0 : 0.5;
   master.connect(ctx.destination);
@@ -101,9 +54,7 @@ function ensure(): AudioCtxLike | null {
 
 export function setMuted(v: boolean) {
   muted = !!v;
-  try {
-    g.localStorage?.setItem(STORAGE_KEY, muted ? "1" : "0");
-  } catch {}
+  storage.setBool(STORAGE_KEY, muted);
   if (master && ctx) {
     const t = ctx.currentTime + 0.05;
     master.gain.linearRampToValueAtTime(muted ? 0 : 0.5, t);

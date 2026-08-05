@@ -40,7 +40,7 @@ state reads from any tab):
 
 | Tab | Content | Source |
 |---|---|---|
-| **Status** | Fabric hero (LED, state, Connect/Disconnect, peers/rooms/tx/rx tiles) · **Computer Name card** (input + shuffle + save — hoisted here since the name fronts every service) · "This desktop's identity" panel (npub + copy, Chirp pointer) | settings-yorenet + sharing's name card |
+| **Status** | Fabric hero (LED, state line, Connect/Disconnect — **NO stat tiles**; the live peers/rooms/tx/rx figures live ONLY in the StatusBar, per Eric 2026-08-05) · **Computer Name card** (input + shuffle + save — hoisted here since the name fronts every service) · "This desktop's identity" panel (npub + copy, Chirp pointer) | settings-yorenet + sharing's name card |
 | **File Sharing** | Enable checkbox in a service-header band (icon tile, description, LED, checkbox) · Shared Folders panel (list + Add Folder) | settings-sharing |
 | **Web Site** | Enable ("Serving") checkbox in the service-header band — the ONE switch, collapsing Sharing's toggle and Server's Turn on/off · inner `Segmented` sub-views: **Overview** (hostname/docroot/pubkey, request stats, Visit live site) / **Live KV** / **Files** / **Request Log** | server + sharing's Web Site row |
 | **Remote Shell** | Enable checkbox in the service-header band · access description (ports, consent) | settings-sharing |

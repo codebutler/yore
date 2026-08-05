@@ -23,7 +23,28 @@ function detect() {
   return matchMedia("(pointer: coarse)").matches;
 }
 
-if (detect()) document.documentElement.classList.add("mobile");
+// iOS Safari ignores the viewport meta's user-scalable=no, so pinch-zoom has
+// to be cancelled at the event level. (Double-tap zoom is handled by
+// `touch-action: manipulation` on html/body in js/base-sheet.ts; don't
+// preventDefault touchend for it — that also swallows the synthesized click.)
+function installZoomGuards() {
+  const stop = (e: Event) => e.preventDefault();
+  for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+    document.addEventListener(type, stop, { passive: false });
+  }
+  document.addEventListener(
+    "touchmove",
+    (e) => {
+      if (e.touches.length > 1) e.preventDefault();
+    },
+    { passive: false },
+  );
+}
+
+if (detect()) {
+  document.documentElement.classList.add("mobile");
+  installZoomGuards();
+}
 
 export function isMobile() {
   return document.documentElement.classList.contains("mobile");

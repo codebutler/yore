@@ -6,7 +6,7 @@
 // guessed from the path's extension.
 //
 // Writes are limited to writable paths (anything under /Home and one
-// segment deep into /Network/<peer>/<shared>/…); the JS side throws
+// segment deep into /Neighbors/<peer>/<shared>/…); the JS side throws
 // EROFS otherwise and the fiber aborts.
 
 class VFS {

@@ -1,21 +1,21 @@
 // netFS — VFS backend that serves remote peers' filesystems under
-// /Network. Routes sub-paths to a peer (resolved by hostname) via
+// /Neighbors. Routes sub-paths to a peer (resolved by hostname) via
 // js/net-fs/client.js. The peer host only exposes folders it shares,
 // so every folder visible under `<peer>/` is a shared folder; files
 // inside those folders are writable.
 //
-// When file sharing is on, the local machine appears in the /Network
+// When file sharing is on, the local machine appears in the /Neighbors
 // root too (self first). Requests to our own pubkey loop back through
 // the host via client.resolvePeer → SELF — same path peers take.
 //
-// Sub-path convention (relative to the /Network mount):
+// Sub-path convention (relative to the /Neighbors mount):
 //   '/'                              → list of peers (one folder per peer)
 //   '/<hostname>'                    → that peer's shared-folder list
 //   '/<hostname>/Shared/foo.md'      → remote-relative '/Shared/foo.md'
 //
 // Stable inode ids — survive peer hostname renames:
-//   'netfs:'                         → /Network itself
-//   'netfs:<pubkey>:/'               → /Network/<hostname>
+//   'netfs:'                         → /Neighbors itself
+//   'netfs:<pubkey>:/'               → /Neighbors/<hostname>
 //   'netfs:<pubkey>:<remotePath>'    → file/folder inside that peer
 
 import * as client from "./client.ts";
@@ -42,8 +42,8 @@ function splitPeerPath(sub: string) {
   };
 }
 
-// Peers shown under /Network: remote roster, plus self when sharing is on.
-function networkPeers(): Peer[] {
+// Peers shown under /Neighbors: remote roster, plus self when sharing is on.
+function neighborPeers(): Peer[] {
   const roster = getRoster().map((p) => ({ hostname: p.hostname, pubkey: p.pubkey }));
   const id = getSharingEnabledSync() ? getIdentitySync() : null;
   const me = id ? { hostname: id.hostname, pubkey: id.pubkey } : null;
@@ -51,7 +51,7 @@ function networkPeers(): Peer[] {
 }
 
 function nameIndex() {
-  return buildNameIndex(networkPeers());
+  return buildNameIndex(neighborPeers());
 }
 
 function resolveHostname(hostname: string) {
@@ -109,7 +109,29 @@ function peerFolderEntry({ hostname, pubkey }: { hostname: string; pubkey: strin
 }
 
 function rootEntry() {
-  return { id: "netfs:", name: "Network", type: "folder", path: "/", icon: "px-server" };
+  return {
+    id: "netfs:",
+    name: "Neighbors",
+    type: "folder",
+    path: "/",
+    icon: "px-building-community",
+  };
+}
+
+// Lazy dial: any browse (list) of /Neighbors' root (Filer, terminal, the
+// Desktop alias, …) should nudge the network online without the caller knowing
+// that's a thing — see net-fs/bootstrap.ts's ensureNetworkForBrowse for the
+// idempotent, non-throwing dial itself. Dynamic import keeps this module
+// (and the wider VFS backend graph) importable headless under bun test —
+// bootstrap.ts pulls in the network/lobby/host stack, which isn't leaf-safe.
+// Fire-and-forget: no await, so a slow/failed dial never blocks a listing.
+// ensureNetworkForBrowse() no-ops once already online/connecting, so a
+// roster change → vfsInvalidate('/Neighbors') → relist → this call again
+// can't loop.
+function kickNetworkForBrowse() {
+  import("./bootstrap.ts")
+    .then((m) => m.ensureNetworkForBrowse())
+    .catch((e) => console.warn("[net-fs] ensureNetworkForBrowse failed:", e));
 }
 
 // ── Backend interface ────────────────────────────────────────────────
@@ -136,8 +158,11 @@ export const netFS = {
   async list(sub: string) {
     const { hostname, remote } = splitPeerPath(sub);
     if (!hostname) {
-      // /Network root — self (when sharing is on) first, then online peers.
-      const peers = networkPeers();
+      // /Neighbors root — self (when sharing is on) first, then online peers.
+      // Any browse of the root (any caller — desktop alias, Filer, terminal)
+      // nudges the network online; see kickNetworkForBrowse above.
+      kickNetworkForBrowse();
+      const peers = neighborPeers();
       const idx = buildNameIndex(peers);
       const me = getSharingEnabledSync() ? getIdentitySync() : null;
       const out: ReturnType<typeof peerFolderEntry>[] = [];
@@ -168,6 +193,11 @@ export const netFS = {
 
   async stat(sub: string) {
     const { hostname, remote } = splitPeerPath(sub);
+    // NOTE: deliberately no kickNetworkForBrowse() here. stat('/Neighbors')
+    // happens during ordinary UI rendering that is NOT a browse — the desktop
+    // resolves its Neighbors alias (resolveAlias → stat of the target) on every
+    // rerender, i.e. at boot — so dialing from stat would auto-dial the fabric
+    // on load. The dial belongs on list() (an actual browse).
     if (!hostname) return rootEntry();
     const peer = resolveHostname(hostname);
     if (!peer) return null;

@@ -21,6 +21,7 @@
 // sidesteps COEP. Falls back to the remote URL when the cache file is absent.
 
 import { chromium } from "playwright";
+import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 import { existsSync } from "fs";
 
 const PORT = process.argv[2] || "8931";
@@ -50,6 +51,9 @@ const page = await browser.newPage({
   viewport: { width: 1280, height: 900 },
   ignoreHTTPSErrors: true, // the egress proxy re-signs TLS with its own CA
 });
+// Boot windows (Tips / welcome sticky) composite above app windows and eat
+// clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
+await suppressBootWindows(page);
 page.on("console", (m) => {
   const t = m.text();
   if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);

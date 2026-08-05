@@ -8,7 +8,7 @@
 // app. So this file only ever calls typed, DOM-free platform seams and
 // toolkit/gui widgets. Checked with the no-DOM lib by tsconfig.nodom.json.
 
-import { alertDialog, customDialog } from "../../dialog.ts";
+import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
 import { current, setScreenName } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
 import { pickLocalFile } from "../../../sdk/platform/dom.ts";
@@ -20,9 +20,27 @@ import {
   Button,
   FieldLabel,
   Widget,
+  Span,
+  Bold,
+  Badge,
+  Dot,
+  Panel,
+  IconButton,
   fg,
+  accent,
+  monoFont,
   Img,
 } from "../../../sdk/gui/toolkit.ts";
+import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
+import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
+import {
+  userRelays,
+  setUserRelays,
+  normalizeRelayUrl,
+  DEFAULT_RELAYS,
+} from "../../nostr/relays.ts";
+import { ensureNostr } from "../../nostr/ensure.ts";
+import { buildRelayList } from "../../chirp/nip.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.ts";
 import { getMedia, hasMedia, putMedia } from "../../chirp/store.ts";
 import {
@@ -256,4 +274,288 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   }
   await netPublishProfile(fields);
   deps.onSaved();
+}
+
+// ── Chirp Settings (relays + Blossom media) ─────────────────────────────────
+// The NIP-65 relay list and Blossom settings live with Chirp — today's sole
+// consumer of public Nostr relays and Blossom (Settings → YoreNet keeps only
+// the fabric status + system identity). If another app grows a Nostr/Blossom
+// dependency, promote this into a shared settings surface. Imperative
+// (rebuild-on-change) rather than reactive: the dialog is transient and built
+// outside any view ownership root, so signals/effects would leak.
+
+function shortHash(sha: string): string {
+  if (sha.length <= 14) return sha;
+  return sha.slice(0, 10) + "…" + sha.slice(-4);
+}
+
+function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return "—";
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = n;
+  let i = -1;
+  do {
+    v /= 1024;
+    i++;
+  } while (v >= 1024 && i < units.length - 1);
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+
+function formatWhen(ts: number): string {
+  try {
+    const d = new Date(ts);
+    return (
+      d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
+      " " +
+      d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+    );
+  } catch {
+    return String(ts);
+  }
+}
+
+/** Chirp's Settings dialog: the NIP-65 relay list editor, the Blossom server
+ *  list, and the audit log of media uploaded from this desktop with
+ *  best-effort per-server delete. */
+export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Promise<void> {
+  const hint = (text: string) => new Span().size(14).color(fg(0.55)).lineHeight(1.35).text(text);
+
+  // ── relays panel ──
+  let relays = userRelays();
+  let savedRelays = [...relays];
+  const relayStatus = new Span().size(13).color(accent(0.9));
+  const relayListBox = new Box().flexCol();
+  const saveBtn = new Button("Save & Publish").nowrap().disabled(true);
+
+  const relaysDirty = () =>
+    relays.length !== savedRelays.length || relays.some((u, i) => u !== savedRelays[i]);
+  const syncSave = () => saveBtn.disabled(!relaysDirty());
+
+  function relayRow(url: string): Widget {
+    return new Box()
+      .flexRow()
+      .gap(8)
+      .items("center")
+      .padY(4)
+      .padX(2)
+      .borderBottom(fg(0.08))
+      .child(new Dot(6).bg(accent(0.6)))
+      .child(new Span().grow().minW(0).font(monoFont()).size(14).color(fg(0.9)).text(url))
+      .child(
+        new IconButton("close", "Remove relay").iconSize(12).onClick(() => {
+          relays = relays.filter((u) => u !== url);
+          relayStatus.text("");
+          renderRelays();
+        }),
+      );
+  }
+
+  function renderRelays(): void {
+    relayListBox.el.textContent = "";
+    for (const url of relays) relayListBox.child(relayRow(url));
+    syncSave();
+  }
+
+  const relayInput = new Input().placeholder("wss://relay.example.com").font(monoFont()).size(14);
+
+  function addRelay(): void {
+    relayStatus.text("");
+    const url = normalizeRelayUrl(relayInput.getValue());
+    if (!url) {
+      relayStatus.text("Enter a wss:// relay URL.");
+      return;
+    }
+    if (relays.includes(url)) {
+      relayStatus.text("That relay is already listed.");
+      return;
+    }
+    relays = [...relays, url];
+    relayInput.clear();
+    renderRelays();
+  }
+  relayInput.onEnter(() => addRelay());
+
+  async function onPublishRelays(): Promise<void> {
+    relayStatus.text("");
+    if (!relays.length) {
+      relayStatus.text("Keep at least one relay.");
+      return;
+    }
+    try {
+      setUserRelays(relays);
+      const h = await ensureNostr();
+      await h.publish(buildRelayList(relays));
+      savedRelays = [...relays];
+      syncSave();
+      relayStatus.text("Saved & published to the network (NIP-65).");
+    } catch (e) {
+      relayStatus.text("Publish failed: " + (e instanceof Error ? e.message : String(e)));
+    }
+  }
+  saveBtn.onClick(() => void onPublishRelays());
+
+  renderRelays();
+
+  const relaysPanel = new Panel("Nostr relays")
+    .gap(6)
+    .child(relayListBox)
+    .child(
+      new Box()
+        .flexRow()
+        .gap(8)
+        .mT(4)
+        .child(relayInput)
+        .child(
+          new Button("Add")
+            .tint()
+            .nowrap()
+            .onClick(() => addRelay()),
+        ),
+    )
+    .child(
+      new Box()
+        .flexRow()
+        .gap(8)
+        .items("center")
+        .mT(2)
+        .child(saveBtn)
+        .child(
+          new Button("Reset to Defaults")
+            .tint()
+            .nowrap()
+            .onClick(() => {
+              relays = [...DEFAULT_RELAYS];
+              relayStatus.text("");
+              renderRelays();
+            }),
+        ),
+    )
+    .child(relayStatus)
+    .child(
+      hint(
+        "Relays carry your posts and messages. The list is published as NIP-65 (kind 10002) so peers know where to reach you.",
+      ),
+    );
+
+  // ── blossom servers panel ──
+  const serversPanel = new Panel("Blossom media servers").gap(6);
+  for (const url of blossomServers()) {
+    serversPanel.child(
+      new Box()
+        .flexRow()
+        .gap(8)
+        .items("center")
+        .padY(2)
+        .child(new Dot(6).bg(accent(0.7)))
+        .child(new Span().font(monoFont()).size(14).color(fg(0.85)).text(url)),
+    );
+  }
+  serversPanel.child(
+    hint(
+      "Media you attach to a post is uploaded to these servers (BUD-02), addressed by its content hash.",
+    ),
+  );
+
+  const statusLine = new Span().size(13).color(accent(0.9));
+  const listBox = new Box().flexCol().scrollY().maxH(260).minH(60);
+
+  function uploadRow(row: UploadAuditRow): Widget {
+    const deleted = !!row.deletedAt;
+    const head = new Box()
+      .flexRow()
+      .gap(6)
+      .items("center")
+      .child(new Bold().font(monoFont()).size(14).text(shortHash(row.sha256)));
+    if (deleted) head.child(new Badge().text("deleted").bg(fg(0.15)));
+    return new Box()
+      .flexRow()
+      .gap(10)
+      .items("center")
+      .padY(7)
+      .padX(2)
+      .borderBottom(fg(0.08))
+      .opacity(deleted ? 0.55 : 1)
+      .child(
+        new Box()
+          .flexCol()
+          .gap(2)
+          .grow()
+          .minW(0)
+          .child(head)
+          .child(
+            new Span()
+              .size(13)
+              .color(fg(0.6))
+              .text(
+                `${row.mime} · ${formatBytes(row.size)} · ${row.sourceApp} · ${formatWhen(row.uploadedAt)}`,
+              ),
+          )
+          .child(new Span().size(12).color(fg(0.45)).font(monoFont()).text(row.server)),
+      )
+      .child(
+        new Button(deleted ? "Deleted" : "Delete")
+          .tint()
+          .nowrap()
+          .disabled(deleted)
+          .onClick(() => void onDelete(row)),
+      );
+  }
+
+  async function renderList(): Promise<void> {
+    const rows = await listUploads({ includeDeleted: true });
+    listBox.el.textContent = "";
+    if (!rows.length) {
+      listBox.child(new Span().size(14).color(fg(0.5)).italic().padY(10).text("No uploads yet."));
+      return;
+    }
+    for (const row of rows) listBox.child(uploadRow(row));
+  }
+
+  async function onDelete(row: UploadAuditRow): Promise<void> {
+    if (row.deletedAt) return;
+    const ok = await confirmDialog(
+      "Ask the Blossom server to delete this blob?\n\n" +
+        "This only removes the copy on that server. Other servers and notes " +
+        "that link the hash may keep it alive.",
+      { title: "Delete upload", okLabel: "Delete" },
+    );
+    if (!ok) return;
+    try {
+      await blossomDelete(row.id);
+      statusLine.text("Deleted on server (best-effort).");
+    } catch (e) {
+      statusLine.text("Delete failed: " + (e instanceof Error ? e.message : String(e)));
+    }
+    await renderList();
+  }
+
+  await renderList();
+
+  const uploadsPanel = new Panel("Uploads from this desktop")
+    .gap(6)
+    .child(listBox)
+    .child(statusLine)
+    .child(
+      hint(
+        "Every media upload from this desktop is logged here. Delete asks the hosting server to drop its copy — best-effort; other servers may keep theirs.",
+      ),
+    );
+
+  const body = new Box()
+    .flexCol()
+    .gap(10)
+    .w(420)
+    .maxW("100%")
+    .child(relaysPanel)
+    .child(serversPanel)
+    .child(uploadsPanel);
+
+  await customDialog({
+    title: "Chirp Settings",
+    body: body.el,
+    okLabel: "Close",
+    cancel: false,
+    parent: deps.parentWin ?? null,
+  });
 }

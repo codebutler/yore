@@ -140,8 +140,8 @@ export function resolvePingTarget(target: string, ctx: PingResolveCtx): PingPlan
     return { kind: "error", message: "64-hex keys are not pingable (peers are 32-hex keyIds)" };
   }
 
-  // A /Network display name (or our own hostname) — resolved through the
-  // SAME disambiguation the /Network folder uses (peer-names.ts), so a
+  // A /Neighbors display name (or our own hostname) — resolved through the
+  // SAME disambiguation the /Neighbors folder uses (peer-names.ts), so a
   // collision-suffixed `TWIN·abcd` pings the peer it labels in the listing.
   const selfPeer =
     ctx.selfPubkey && ctx.selfHostname
@@ -347,7 +347,7 @@ export async function runPing(ctx: PingCtx): Promise<number> {
   }
 
   // ICMP names resolve through the vnet; when that fails for a dot-free
-  // name, it may be a /Network peer whose lobby just isn't up yet — bring
+  // name, it may be a /Neighbors peer whose lobby just isn't up yet — bring
   // the P2P transport up and re-resolve before declaring "unknown host".
   let resolvedIp: string | null = null;
   if (plan.kind === "icmp4") {

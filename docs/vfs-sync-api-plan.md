@@ -20,7 +20,7 @@ tax for keeping *two* copies consistent. That tax buys real pain:
   large. This is *why* #660 exists: you can't run a classic Mac app "from
   anywhere" because mirroring all of `/Home` is too heavy, so the app is
   relocated into the one mirrored folder first.
-- **Bounded to one folder** — arbitrary host paths (mounted ISOs, `/Network`
+- **Bounded to one folder** — arbitrary host paths (mounted ISOs, `/Neighbors`
   peers) aren't visible unless mirrored; read-only sources can't be the target.
 - **Eventual consistency + divergence windows** — the two-way debounce is subtle
   and has bitten us (see `blog/2026-07-16-a-black-box-that-freezes.md`,
@@ -64,7 +64,7 @@ Four layers. The bottom two are shared and generic; the top one is per-guest.
   guest (in a worker)                      main thread
   ┌──────────────────────────┐            ┌───────────────────────────────┐
   │ engine FS syscalls        │            │  js/vfs (async: IDB, ISO,     │
-  │   │                       │            │   /Network, static)           │
+  │   │                       │            │   /Neighbors, static)         │
   │   ▼                       │            │        ▲                      │
   │ ④ adapter                 │            │        │ vfs.stat/list/       │
   │   • emscripten VFSFS      │            │        │ readBlob/write/       │
@@ -296,7 +296,7 @@ capability staging — every consumer gets full live read+write.
    `~/.executor` untouched. Includes the emscripten rebuild + a
    `vendor/executor/patches/` source patch. **This is what unblocks #660**: a live
    read-through `/mac` makes mounting an app's *containing* folder — an ISO,
-   `/Network` peer, `/Home/Documents` — as an extra read-only volume cheap, so a
+   `/Neighbors` peer, `/Home/Documents` — as an extra read-only volume cheap, so a
    Mac app runs in place with no relocation. ⏳ **JS half built + tested**
    (`mac-volume-backing.ts` + `mac-volume-servicer.ts`, see § Executor Status);
    the C++ backend + rebuild + wire-in + mirror deletion are the remaining half.
@@ -521,7 +521,7 @@ chunked under the ring capacity.
   contract).
 - **Cross-origin isolation** — SAB needs COOP/COEP, already in place project-wide
   via `sw.js`. No new requirement.
-- **Read-only sources (#660)** — mounted ISOs and `/Network` peers are read-only
+- **Read-only sources (#660)** — mounted ISOs and `/Neighbors` peers are read-only
   in `js/vfs`; the servicer surfaces that as EROFS on write, exactly the semantics
   a read-only Mac disc wants. The live read-through means *no* copy of a
   multi-hundred-MB ISO into guest memory (the ISO backend already lazily slices

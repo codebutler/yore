@@ -173,7 +173,7 @@ await startSession();
 revealDesktop();
 consumeLinkOnBoot();
 
-// PR-preview desktop stamp (Windows-beta "Evaluation copy" watermark).
+// PR-preview desktop stamp (Windows-beta build watermark).
 // Only previews carry a preview-stamp.json; gate on the subpath (plus a
 // dev override) so prod never even fetches it.
 if (

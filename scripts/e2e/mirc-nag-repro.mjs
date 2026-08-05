@@ -462,10 +462,22 @@ if (process.env.MIRC_CONNECT === "1" && mainRect) {
   // Click mIRC's "Connect to server" toolbar button (the lightning bolt, first
   // icon) rather than typing `/server`: it connects to the ALREADY-CONFIGURED
   // server, which the switchbar + Status title both show as irc.buzz.internal.
-  // Typing was measured NOT to work here — the host delivers the keystrokes
-  // (93 events incl. Enter, hwnd=<mIRC frame>) but they never land in the MDI
-  // child's command line, so nothing was ever executed. Offsets are measured
-  // from the mIRC frame origin off the boot screenshot.
+  //
+  // STATUS: NEITHER INPUT ROUTE ACTUATES mIRC YET — this phase does not prove
+  // anything about the Buzz proxy, and a passing "net climbed" line here must
+  // NOT be read as a connection (mIRC's own www.mirc.com startup check moves
+  // that counter; it fooled me once). Measured, so don't re-derive it:
+  //   * Typing: the host delivers the keystrokes (93 events incl. Enter, to the
+  //     mIRC FRAME hwnd) but they never land in the MDI child's command line —
+  //     the line stays empty and no `* Connecting to…` is ever printed.
+  //   * This click: delivered at the verified-correct pixel (the first toolbar
+  //     icon really is the lightning bolt, checked at 3x zoom) — the bridge logs
+  //     `send down/up hwnd=<frame> x=188 y=119 abs=1 btn=0` — and mIRC ignores
+  //     it. Untested hunch: the frame may need an activating click first (the
+  //     nag's Continue worked, but that window already had focus).
+  // The robust fix is probably to stop puppeteering the UI and seed mIRC's
+  // config to auto-connect, which is deterministic and focus-independent.
+  // Offsets are measured from the mIRC frame origin off the boot screenshot.
   const btn = { x: mainRect.x + 28, y: mainRect.y + 62 };
   console.log(`CONNECT: clicking the Connect toolbar button at ${JSON.stringify(btn)}`);
   await page.mouse.click(btn.x, btn.y);

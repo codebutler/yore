@@ -1,23 +1,29 @@
 # Beacon
 
-P2P feeds over **YoreNews**.
+Feeds over **YoreNews** — and RSS.
 
-A peer-to-peer feed reader with an old-school RSS feel — but feeds are
-people, not web addresses. A feed is a peer's key; subscribing means
-following that person.
+A feed reader with an old-school RSS feel. Feeds come from two backends:
+**people** (a feed is a peer's key; subscribing means following that
+person over YoreNet) and **RSS** (a feed URL polled over plain fetch).
+The desktop's own development blog ships as a built-in RSS subscription,
+"Development Blog".
 
 ## Reading
 
 - The left sidebar lists the feeds you follow.
 - The middle column shows headlines from the selected feed; click one to
   read it in the reading pane.
+- The toolbar search filters headlines by full text (title + body) across
+  the selected feed.
 - Posts from people you follow arrive while you're online, and are
-  backfilled when an offline peer reconnects.
+  backfilled when an offline peer reconnects. RSS feeds refresh on launch
+  and on the Refresh button.
 
 ## Following
 
-- Subscribe to a feed by its owner's key to start receiving their posts.
-- Unsubscribe at any time to stop following.
+- Subscribe to a peer feed by its owner's key or follow link, or to an RSS
+  feed by its URL, via the Follow toolbar button.
+- Unsubscribe at any time from the sidebar context menu.
 
 ## Publishing
 
@@ -26,5 +32,6 @@ following that person.
 
 ## Notes
 
-- There are no web/RSS URLs — everything is peer-to-peer between people on
-  the network.
+- Peer feeds are person-to-person over YoreNet; RSS feeds must be
+  same-origin or CORS-friendly (the built-in Development Blog is served
+  with the site itself, so it works offline once loaded).

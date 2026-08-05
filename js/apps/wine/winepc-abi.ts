@@ -78,6 +78,11 @@ export type DecodedPcwmMessage =
   | {
       type: "CREATE";
       hwnd: number;
+      /**
+       * Window parent (0 for a desktop child). NOT the owner: a dialog and
+       * the window that owns it are siblings under the desktop, so this is 0
+       * for both. Ownership arrives on POS instead — see its `owner`.
+       */
       parent: number;
       style: number;
       exstyle: number;
@@ -96,6 +101,15 @@ export type DecodedPcwmMessage =
       w: number;
       h: number;
       flags: number;
+      /**
+       * Guest owner hwnd (0 = none), from win32u's own `owner_hint` — the
+       * value it hands every driver in pWindowPosChanged, and what
+       * winewayland uses to decide which toplevel a surface belongs to.
+       * Ownership rides here rather than on CREATE because it can change
+       * over a window's life, and because a window is always positioned
+       * before it can paint.
+       */
+      owner?: number;
     }
   | { type: "TITLE"; hwnd: number; title: string }
   | {
@@ -248,9 +262,9 @@ export function encodeGuestMessage(msg: DecodedPcwmMessage): Uint8Array {
       return buf;
     }
     case "POS": {
-      const { buf, dv } = alloc(PCWM_G2H.POS, 6 * 4);
+      const { buf, dv } = alloc(PCWM_G2H.POS, 7 * 4);
       let o = HDR;
-      for (const n of [msg.hwnd, msg.x, msg.y, msg.w, msg.h, msg.flags]) {
+      for (const n of [msg.hwnd, msg.x, msg.y, msg.w, msg.h, msg.flags, msg.owner ?? 0]) {
         dv.setInt32(o, n | 0, true);
         o += 4;
       }
@@ -341,6 +355,10 @@ export function decodePcwmMessage(bytes: Uint8Array): DecodedPcwmMessage | null 
     case PCWM_G2H.POS:
       return {
         type: "POS",
+        // `owner` was appended after the original 6-field POS; tolerate a
+        // short frame so a host update can precede the guest FS channel
+        // catching up (the disc ships on its own schedule).
+        owner: payloadLen >= 7 * 4 ? dv.getInt32(p + 24, true) : 0,
         hwnd: dv.getInt32(p, true),
         x: dv.getInt32(p + 4, true),
         y: dv.getInt32(p + 8, true),

@@ -1343,7 +1343,7 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
   master); the wiring is the ~4 lines in §6 with `session` in place of `pty`.
   This is the seam V2 reuses (§21.1): a linux-wasm console is just another
   `TerminalSession`, so the *same app + renderer + window* front-ends both —
-  surfaced as session profiles ("pc shell" vs "Linux") or two registry entries.
+  surfaced as session profiles ("Yore Shell" vs "Linux") or two registry entries.
   Factor the app as `renderer + TerminalSession` from the start so V2 is a
   backend swap, not a rewrite.
 - **Resources via `getProc("terminal")`** so kill-path teardown works even if
@@ -1531,11 +1531,11 @@ in-session; the artifacts (uutils, Ghostty) gate only the final wiring.
   `kernel.list()`, with per-process Quit/Kill, ps/top parity.
 - **Pipes to/from apps** — e.g. `cat note.txt | open -a notes`, or an app
   publishing a stdin sink, bridging the CLI and GUI worlds.
-- **Networking** — any networked CLI capability rides the **internal P2P stack**
+- **Networking** — any networked CLI capability rides **YoreNet**
   (`js/network/` / trystero), never external sockets/relays (pc stays
   self-contained). Well past v1.
 - **Remote terminals over the internal network stack** (no SSH, no relay — pc
-  stays self-contained on its own P2P). A **`RemoteSession`** `TerminalSession`
+  stays self-contained on YoreNet). A **`RemoteSession`** `TerminalSession`
   backend (§16) over a **WebRTC data channel** (trystero, `js/network/`) to a
   peer's shell server: your Ed25519 **identity *is* the key**, the Buddies roster
   is known-hosts, DTLS encrypts, and it's consent-gated like an incoming IM. It
@@ -1780,7 +1780,7 @@ The work spans these PRs off `main`:
 | M8 | **heredocs** (`yore.here_fd` in-memory fd + op-3 external stdin) + **/dev/null** adapter view (#182 items 1–2) | ✅ shipped |
 | M9 | **truthful isatty** for pipeline/capture stages + **real `read -t`** (timed futex poll) + boot smoke + CI rebuild gate (#181, #182 items 3/5) | ✅ shipped |
 | M10 | **ash is the DEFAULT shell** — JS-shell readline fronts ash; §10.0 reversed (§23.7) | ✅ shipped |
-| M11 | **network utils** — the WASI net bridge + real `curl`, routed through the vnet lwIP stack (§23.10) | ✅ curl + busybox `telnet` shipped; `ssh` is a Go client (`vendor/ssh-client/`); busybox `wget`/`nslookup` still open |
+| M11 | **network utils** — the WASI net bridge + real `curl`, routed through the vnet lwIP stack (§23.10) | ✅ curl + busybox `telnet` shipped; `ssh` is a Go client (`vendor/ssh-client/`); `ping` is a JS command (vnet ICMP + YoreNet echo, §23.10); `ifconfig` is a JS command (read-only interface report, §23.10); busybox `wget`/`nslookup` still open |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `yore.poll_stdin` (#112); resize-mid-edit reflows live via `yore.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -2120,11 +2120,11 @@ readline in front of ash:
 
 The tab "shell" axis (§23.7) is generalized to a **session provider** table in
 `js/apps/terminal/index.js` (`PROVIDERS`): `ash` (`openShSession`, labeled
-**PC Shell**), `js` (`openSession`, "JS shell (legacy)"), and `linux` — each
+**Yore Shell**), `js` (`openSession`, "JS shell (legacy)"), and `linux` — each
 `{ id, label, menu, cwd, open(opts) }`. The "Default Shell" radio group, tab
 tooltips, and cwd inheritance (`cwd` is passed only when `provider.cwd`) all
 derive from the table. **Left-clicking "+" opens a new-tab menu** listing the
-`menu: true` providers (PC Shell / Linux — the legacy JS shell stays a
+`menu: true` providers (Yore Shell / Linux — the legacy JS shell stays a
 right-click default only); **⌘T is the instant path**, inheriting the **active
 tab's** provider (a tab next to a Linux tab is another Linux console). The
 persisted default applies to fresh windows.
@@ -2410,5 +2410,73 @@ Go `x/crypto/ssh` client compiled to `GOOS=js` (`vendor/ssh-client/`), dialed
 via `vnet.hostConnect` — companion to shell-server's `:22` sshd. Registered as
 a host command in both ash and the JS shell (`js/ssh-client.ts`).
 
+**`ping`:** a JS command registered in both shells (`js/ping-command.ts`, the
+same seam as `ssh`), because no single transport covers its targets. An IPv4
+literal or DNS name (`ping 10.0.2.100`, `ping gateway.internal`) is a **real
+ICMP echo** through the vnet lwIP stack (`vnet.pingEcho` — the tcpip.js ping
+session, which reports the round-trip time). A **keyId** (32-hex net-fs
+machine key), a `/Network` peer hostname, or a **yore6 IPv6** literal (the
+`fdcb:0:0:9::` sink /128 or an `fdcb:a…` keyed-LAN address) is an **app-level
+echo over the YoreNet bridge** — the bridge splices TCP streams only, ICMP cannot
+cross it — via a `GC_PING`/`GC_PING_RESP` round-trip on the net-fs `nfsGc`
+action (`guest-connect-engine.ts`), labeled `(yorenet)` in the output. A keyed-LAN
+address resolves to the pc that OWNS the prefix (its YoreNet gateway; fail-closed
+on 40-bit prefix collisions, same as the divert) and the header says whose
+gateway answers; our own key/gateway address round-trips through the SELF
+loopback. Own-prefix *guest* addresses are an honest error (no ICMPv6 path to
+a guest), as is any non-yore6 IPv6. Flags: `-c count` (default 4), `-i
+interval`, `-W timeout`; ^C (where the ctx carries an abort signal) stops the
+loop and prints the stats. Pure argv parse + target resolution are bun-tested
+leaves (`js/ping-command.test.ts`); the engine echo is covered in
+`guest-connect.test.ts`.
+
+**`ifconfig`:** a JS command registered in both shells
+(`js/ifconfig-command.ts`, the same seam as `ssh`/`ping`). A **read-only**
+BSD-style report of the pc's real network state — it never brings anything
+up. Interfaces: `lo0` (loopback — honest, since classifyDest rewrites
+loopback to the gateway); `lan0` (the vnet gateway: IPv4 gateway + netmask
+from the configured CIDR, IPv6 gateway under the LAN /64, attached-port +
+DHCP-lease counts; DOWN when the virtual network is off); `wan0` (the opt-in
+Wisp uplink TUN: its ULA `<prefix>::2`, the endpoint, connect state + flow
+counts; only shown while the vnet is up, DOWN with "no uplink configured" —
+or the `wanError` reason when a configured uplink failed to come up); `yore0` (the YoreNet bridge identity: the yore6 sink /128, the
+keyed-LAN /64 gateway address, net-fs hostname + machine key, live peer
+count; RUNNING while the net-fs lobby is up — no MTU line, the bridge
+carries TCP streams, not packets). `ifconfig <iface>` filters to one
+interface; `-a` is accepted (all interfaces are always shown). The snapshot →
+text renderer is a pure bun-tested leaf (`js/ifconfig-command.test.ts`); the
+runner dynamic-imports `vnet.getStatus()` + the net-fs identity/lobby.
+
 **Next — busybox `wget`/`nslookup`:** the bridge is tool-agnostic, so these need
 only `WGET`/`NSLOOKUP` in the busybox config and a rebuilt `busybox.wasm`.
+
+### 23.11 The `remote` provider's server picker + lobby tracing (✅ shipped)
+
+The `remote` provider (§23.8's table) opens a peer's `ash` over YoreNet:
+`js/shell-server/lobby.ts` joins the `yore-shell` Trystero room and keeps a
+roster of peers announcing `{hostname, pubkey, serving}`; `p2p-client.ts`'s
+`openRemoteSession({pubkey})` offers a session to one of them, and the host
+side consent-gates it (`p2p-host.ts` — "…wants a remote shell on this pc",
+rejected outright with `EDISABLED` when Settings ▸ Sharing ▸ "Allow remote
+shell" is off).
+
+Choosing the peer is `js/apps/terminal/remote-picker.ts` — a `customDialog`
+listing the live roster (a `SelectList`, refreshed off `TOPIC_ROSTER_CHANGED`
+while open) plus a manual 64-hex field, with **Connect disabled until the
+chosen key is valid**. It never auto-connects: the lobby is ONE global room
+with no pairing, so "exactly one peer is announcing" does not mean "that peer
+is mine" — the previous behavior dialed `roster[0]` unattended, which both
+opened a shell request to a stranger and made a bad roster entry undebuggable
+(the failure surfaced as `remote: pubkey must be 64 hex characters` for a key
+the user never typed).
+
+Two guards came out of that bug. `handleHello` now **shape-checks the
+announced pubkey** (64 lowercase hex) before it reaches the roster, since any
+other shape can only ever produce a failed connection. And
+`localStorage["yore.shellServer.lobbyDebug"] = "1"` turns on `[shell-lobby]`
+tracing (`js/shell-server/debug.ts`) across the whole path — every hello
+accepted or rejected (with the reason), roster add/remove, and the exact
+pubkey string handed to the validator, quoted with its length and validity, so
+a malformed key is identifiable from a log line instead of a guess. The roster
+sweeps stale entries after 45s, which is precisely why after-the-fact
+inspection could not explain the original report.

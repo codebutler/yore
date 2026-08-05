@@ -1,0 +1,181 @@
+From: pc <pc@localhost>
+Subject: [PATCH] Parameterize the LAN /64 prefix (pc_set_lan6_prefix) + legacy deprecation
+
+Applies on top of 0006 (dual-stack) + 0007 (RA sender). Adds a stored 4-word
+LAN prefix, defaulting to the compile-time legacy fdcb:0:0:2::/64
+(PC_ULA_WORD0..2), and EXPORT("pc_set_lan6_prefix")(w0,w1,w2,w3) so JS can
+install the keyed per-pc prefix (fdcb:a...::/64, see the 2026-08-04 plan)
+before creating interfaces. pc_assign_ula (bridge/tap/wan0 ULA assignment)
+and the pc_ip6_route on-LAN check read the stored words; the RA sender
+snapshots them in pc_ra_start, so the new prefix takes effect for bridges
+created AFTER the call and never retroactively rewrites a live advertiser.
+
+Word order: the four u32 arguments are ip6_addr_t words — i.e. the address
+bytes in network order as they sit in wasm (little-endian) memory, exactly
+the values PP_HTONL(<big-endian hextet pair>) produces. JS therefore derives
+each word from the 16 address bytes with
+`new DataView(bytes.buffer).getUint32(i*4, /*littleEndian*/ true)`: a
+little-endian read of the big-endian byte sequence yields a u32 whose
+little-endian store reproduces the bytes verbatim. word3 (and word2 for the
+/64) are host bits; pc_assign_ula substitutes the host id into word3.
+
+Legacy deprecation: when the snapshotted prefix differs from the legacy one,
+the initial RA burst (the immediate RA + the 2 burst RAs, while
+pc_ra_initial_left > 0) carries a SECOND Prefix Info option for the legacy
+prefix with preferred+valid lifetime 0 (RFC 4862 §5.5.3 — guests drop their
+old SLAAC addresses immediately). Steady-state RAs carry only the active
+prefix; `tot` grows by sizeof(struct prefix_option) only on burst sends. No
+new sys_timeout is armed (the one RA timer from 0007 is reused), so
+MEMP_NUM_SYS_TIMEOUT stays at INTERNAL + 2.
+
+diff --git a/packages/tcpip/wasm/ipv6_helpers.c b/packages/tcpip/wasm/ipv6_helpers.c
+--- a/packages/tcpip/wasm/ipv6_helpers.c
++++ b/packages/tcpip/wasm/ipv6_helpers.c
+@@ -14,6 +14,23 @@
+ 
+ struct netif *pc_wan0_netif = NULL;
+ 
++/* Active LAN /64 prefix, stored as ip6_addr_t words (network byte order in
++ * wasm memory). Defaults to the legacy compile-time prefix so behavior is
++ * unchanged when JS never calls pc_set_lan6_prefix. Read at interface-create
++ * time (pc_assign_ula) and snapshotted by pc_ra_start — so a call takes
++ * effect for bridges created AFTER it, never retroactively. */
++u32_t pc_lan6_words[4] = {PC_ULA_WORD0, PC_ULA_WORD1, PC_ULA_WORD2, 0};
++
++/* JS seam: set the keyed LAN /64 before create_bridge_interface. The four
++ * u32s must already be in ip6_addr word order (see ipv6_helpers.h). */
++EXPORT("pc_set_lan6_prefix")
++void pc_set_lan6_prefix(u32_t w0, u32_t w1, u32_t w2, u32_t w3) {
++  pc_lan6_words[0] = w0;
++  pc_lan6_words[1] = w1;
++  pc_lan6_words[2] = w2;
++  pc_lan6_words[3] = w3;
++}
++
+ /* Only the LAN bridge advertises. wan0 is a TUN and must not emit RAs. */
+ static struct netif *pc_ra_netif = NULL;
+ 
+@@ -28,11 +45,19 @@ static struct netif *pc_ra_netif = NULL;
+ #define PC_RA_PREFIX_PREF_S 14400
+ 
+ static u8_t pc_ra_initial_left = 0;
++/* Snapshot of pc_lan6_words taken by pc_ra_start, so a mid-flight
++ * pc_set_lan6_prefix only affects the NEXT bridge, not the live advertiser. */
++static u32_t pc_ra_words[4] = {0, 0, 0, 0};
++/* When the snapshotted prefix differs from the legacy compile-time one, the
++ * initial RA burst (only) also carries a lifetime-0 Prefix Info for the
++ * legacy prefix so guests that SLAAC'd on it renumber immediately. */
++static u8_t pc_ra_deprecate_legacy = 0;
+ 
+ void pc_assign_ula(struct netif *netif, u8_t host_id) {
+   s8_t idx = -1;
+   ip6_addr_t addr6;
+-  IP6_ADDR(&addr6, PC_ULA_WORD0, PC_ULA_WORD1, PC_ULA_WORD2, PP_HTONL((u32_t)host_id));
++  IP6_ADDR(&addr6, pc_lan6_words[0], pc_lan6_words[1], pc_lan6_words[2],
++           PP_HTONL((u32_t)host_id));
+   netif_add_ip6_address(netif, &addr6, &idx);
+   if (idx >= 0) {
+     netif_ip6_addr_set_state(netif, idx, IP6_ADDR_PREFERRED);
+@@ -44,7 +69,12 @@ struct netif *pc_ip6_route(const ip6_addr_t *src, const ip6_addr_t *dest) {
+   if (!dest || !pc_wan0_netif) return NULL;
+   if (ip6_addr_islinklocal(dest)) return NULL;
+   if (ip6_addr_ismulticast(dest)) return NULL;
+-  /* On our ULA /64 — let lwIP match the bridge itself. */
++  /* On the active LAN /64 — let lwIP match the bridge itself. */
++  if (dest->addr[0] == pc_lan6_words[0] && dest->addr[1] == pc_lan6_words[1] &&
++      dest->addr[2] == pc_lan6_words[2]) {
++    return NULL;
++  }
++  /* Legacy ULA /64 — never leak it to wan0 while old guests renumber. */
+   if (dest->addr[0] == PC_ULA_WORD0 && dest->addr[1] == PC_ULA_WORD1 &&
+       dest->addr[2] == PC_ULA_WORD2) {
+     return NULL;
+@@ -63,6 +93,9 @@ static void pc_ra_send(struct netif *netif) {
+   ip6_addr_t prefix;
+   u16_t ll_opt_len;
+   u16_t tot;
++  /* Deprecate the legacy prefix during the initial burst only: the immediate
++   * RA + burst RAs run with pc_ra_initial_left > 0; steady-state RAs don't. */
++  u8_t include_legacy = (u8_t)(pc_ra_deprecate_legacy && pc_ra_initial_left > 0);
+ 
+   if (!netif || !netif_is_up(netif) || !netif_is_link_up(netif)) return;
+   if (!ip6_addr_isvalid(netif_ip6_addr_state(netif, 0))) return;
+@@ -73,6 +106,7 @@ static void pc_ra_send(struct netif *netif) {
+ 
+   ll_opt_len = (u16_t)(((netif->hwaddr_len + 2) + 7) >> 3);
+   tot = (u16_t)(sizeof(struct ra_header) + (ll_opt_len << 3) + sizeof(struct prefix_option));
++  if (include_legacy) tot = (u16_t)(tot + sizeof(struct prefix_option));
+   p = pbuf_alloc(PBUF_IP, tot, PBUF_RAM);
+   if (!p) return;
+ 
+@@ -99,9 +133,22 @@ static void pc_ra_send(struct netif *netif) {
+   pi->flags = ND6_PREFIX_FLAG_ON_LINK | ND6_PREFIX_FLAG_AUTONOMOUS;
+   pi->valid_lifetime = lwip_htonl(PC_RA_PREFIX_VALID_S);
+   pi->preferred_lifetime = lwip_htonl(PC_RA_PREFIX_PREF_S);
+-  IP6_ADDR(&prefix, PC_ULA_WORD0, PC_ULA_WORD1, PC_ULA_WORD2, 0);
++  IP6_ADDR(&prefix, pc_ra_words[0], pc_ra_words[1], pc_ra_words[2], 0);
+   ip6_addr_copy_to_packed(pi->prefix, prefix);
+ 
++  if (include_legacy) {
++    /* Second Prefix Info: the legacy /64 with preferred+valid lifetime 0 —
++     * RFC 4862 §5.5.3: guests drop their legacy-prefix addresses now instead
++     * of aging them out. Memory is already zeroed, so lifetimes stay 0. */
++    pi = (struct prefix_option *)((u8_t *)pi + sizeof(struct prefix_option));
++    pi->type = ND6_OPTION_TYPE_PREFIX_INFO;
++    pi->length = 4;
++    pi->prefix_length = 64;
++    pi->flags = ND6_PREFIX_FLAG_ON_LINK | ND6_PREFIX_FLAG_AUTONOMOUS;
++    IP6_ADDR(&prefix, PC_ULA_WORD0, PC_ULA_WORD1, PC_ULA_WORD2, 0);
++    ip6_addr_copy_to_packed(pi->prefix, prefix);
++  }
++
+ #if CHECKSUM_GEN_ICMP6
+   IF__NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_ICMP6) {
+     ra->chksum = ip6_chksum_pseudo(p, IP6_NEXTH_ICMP6, p->len, src, &dest);
+@@ -145,7 +192,19 @@ void pc_ra_start(struct netif *netif) {
+   ip6_addr_assign_zone(&allrouters, IP6_MULTICAST, netif);
+   (void)mld6_joingroup_netif(netif, &allrouters);
+ 
+-  /* Immediate RA, then the initial/periodic timer chain. */
++  /* Snapshot the active prefix for this advertiser's lifetime; flag legacy
++   * deprecation when it differs from the compile-time legacy prefix. */
++  pc_ra_words[0] = pc_lan6_words[0];
++  pc_ra_words[1] = pc_lan6_words[1];
++  pc_ra_words[2] = pc_lan6_words[2];
++  pc_ra_words[3] = pc_lan6_words[3];
++  pc_ra_deprecate_legacy =
++      (u8_t)(pc_ra_words[0] != PC_ULA_WORD0 || pc_ra_words[1] != PC_ULA_WORD1 ||
++             pc_ra_words[2] != PC_ULA_WORD2);
++
++  /* Immediate RA, then the initial/periodic timer chain. Set the burst count
++   * BEFORE the immediate send so it also carries the legacy deprecation. */
++  pc_ra_initial_left = PC_RA_INITIAL_COUNT;
+   pc_ra_send(netif);
+   pc_ra_initial_left = PC_RA_INITIAL_COUNT - 1; /* already sent one */
+   sys_untimeout(pc_ra_timer, netif);
+@@ -161,6 +220,7 @@ void pc_ra_stop(struct netif *netif) {
+   (void)mld6_leavegroup_netif(netif, &allrouters);
+   pc_ra_netif = NULL;
+   pc_ra_initial_left = 0;
++  pc_ra_deprecate_legacy = 0;
+ }
+ 
+ /* JS toggle (settings-network "Enable Router Advertisements"): stop whatever
+diff --git a/packages/tcpip/wasm/ipv6_helpers.h b/packages/tcpip/wasm/ipv6_helpers.h
+--- a/packages/tcpip/wasm/ipv6_helpers.h
++++ b/packages/tcpip/wasm/ipv6_helpers.h
+@@ -14,6 +14,14 @@
+ 
+ extern struct netif *pc_wan0_netif;
+ 
++/* Active LAN /64 prefix words (ip6_addr_t word layout — network byte order in
++ * memory, i.e. the value PP_HTONL(<big-endian hextet pair>) would produce).
++ * Defaults to the legacy compile-time prefix above; JS overrides it via the
++ * `pc_set_lan6_prefix` export BEFORE creating interfaces. word3 of the /64
++ * prefix is host bits and is ignored by pc_assign_ula (the host id goes there). */
++extern u32_t pc_lan6_words[4];
++void pc_set_lan6_prefix(u32_t w0, u32_t w1, u32_t w2, u32_t w3);
++
+ void pc_assign_ula(struct netif *netif, u8_t host_id);
+ struct netif *pc_ip6_route(const ip6_addr_t *src, const ip6_addr_t *dest);
+ 

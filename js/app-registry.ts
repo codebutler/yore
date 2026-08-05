@@ -224,7 +224,6 @@ import { manifest as calcManifest } from "./apps/calc/manifest.ts";
 import { manifest as installerManifest } from "./apps/installer/manifest.ts";
 import { manifest as atlasManifest } from "./apps/atlas/manifest.ts";
 import { manifest as omniaManifest } from "./apps/omnia/manifest.ts";
-import { manifest as blogManifest } from "./apps/blog/manifest.ts";
 import { manifest as stickiesManifest } from "./apps/stickies/manifest.ts";
 import { manifest as textManifest } from "./apps/text/manifest.ts";
 import { manifest as scribeManifest } from "./apps/scribe/manifest.ts";
@@ -248,11 +247,12 @@ import { manifest as serverManifest } from "./apps/server/manifest.ts";
 import { manifest as glyphsManifest } from "./apps/glyphs/manifest.ts";
 import { manifest as settingsScreensaverManifest } from "./apps/settings-screensaver/manifest.ts";
 import { manifest as settingsPackagesManifest } from "./apps/settings-packages/manifest.ts";
+import { manifest as settingsSecurityManifest } from "./apps/settings-security/manifest.ts";
 import { manifest as settingsSharingManifest } from "./apps/settings-sharing/manifest.ts";
 import { manifest as settingsNetworkManifest } from "./apps/settings-network/manifest.ts";
 import { manifest as settingsSpeechManifest } from "./apps/settings-speech/manifest.ts";
 import { manifest as settingsDisplayManifest } from "./apps/settings-display/manifest.ts";
-import { manifest as settingsP2pManifest } from "./apps/settings-p2p/manifest.ts";
+import { manifest as settingsYoreNetManifest } from "./apps/settings-yorenet/manifest.ts";
 import { manifest as settingsSyncManifest } from "./apps/settings-sync/manifest.ts";
 import { manifest as filerManifest } from "./apps/filer/manifest.ts";
 import { manifest as archiverManifest } from "./apps/archiver/manifest.ts";
@@ -339,7 +339,6 @@ export const APPS: Record<string, AppManifest> = {
   tips: tipsManifest,
   atlas: atlasManifest,
   omnia: omniaManifest,
-  blog: blogManifest,
   stickies: stickiesManifest,
   text: textManifest,
   scribe: scribeManifest,
@@ -363,11 +362,12 @@ export const APPS: Record<string, AppManifest> = {
   glyphs: glyphsManifest,
   "settings-screensaver": settingsScreensaverManifest,
   "settings-packages": settingsPackagesManifest,
+  "settings-security": settingsSecurityManifest,
   "settings-sharing": settingsSharingManifest,
   "settings-network": settingsNetworkManifest,
   "settings-speech": settingsSpeechManifest,
   "settings-display": settingsDisplayManifest,
-  "settings-p2p": settingsP2pManifest,
+  "settings-yorenet": settingsYoreNetManifest,
   "settings-sync": settingsSyncManifest,
   filer: filerManifest,
   archiver: archiverManifest,

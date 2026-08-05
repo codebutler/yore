@@ -69,12 +69,12 @@ export function startTelnetTcp(opts: { port?: number } = {}): void {
   active = true;
   if (handle) {
     // Re-enable after stopTelnetTcp without a second listen().
-    setServiceHandler(port, onTelnetConnection, "telnetd (pc shell)");
+    setServiceHandler(port, onTelnetConnection, "telnetd (Yore Shell)");
     return;
   }
   handle = registerService({
     port,
-    label: "telnetd (pc shell)",
+    label: "telnetd (Yore Shell)",
     onConnection: onTelnetConnection,
   });
 }
@@ -87,7 +87,7 @@ export function stopTelnetTcp(): void {
   if (!handle) return;
   active = false;
   try {
-    setServiceHandler(handle.port, onTelnetConnection, "telnetd (pc shell, stopped)");
+    setServiceHandler(handle.port, onTelnetConnection, "telnetd (Yore Shell, stopped)");
   } catch {
     /* */
   }

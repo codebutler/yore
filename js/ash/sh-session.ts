@@ -23,6 +23,8 @@ import { getSharedNetProvider } from "../kernel/wasi/net-backend.ts";
 import { createSab, createServicer, raiseSignal } from "../kernel/wasi/futex.ts";
 import { createHostCommands } from "../host-commands.ts";
 import { runSsh } from "../ssh-client.ts";
+import { runPing } from "../ping-command.ts";
+import { runIfconfig } from "../ifconfig-command.ts";
 import { createModuleWorker } from "../make-worker.ts";
 import { LineDiscipline } from "../tty/line-discipline.ts";
 import { createReadline } from "../shell/readline.ts";
@@ -260,6 +262,23 @@ export async function openShSession(
     // Interactive SSH client (Go x/crypto/ssh wasm) — not a WASI applet; needs
     // the terminal stdin + vnet hostConnect. Same resolve-first seam as host
     // commands so `ssh user@host` works in ash (and inside pipelines/`$()`).
+    // `ping` — vnet ICMP / p2p peer echo (js/ping-command.ts). Same
+    // resolve-first seam as host commands; honors ctx.signal (pipelines) for
+    // early stop, and a finite default count keeps the plain-spawn path
+    // (which carries no signal) bounded.
+    if (ctx.argv[0] === "ping") {
+      return runPing({
+        argv: ctx.argv,
+        stdout: ctx.stdout,
+        stderr: ctx.stderr,
+        signal: ctx.signal,
+      });
+    }
+    // `ifconfig` — read-only interface report (js/ifconfig-command.ts). Same
+    // resolve-first seam; one-shot, so no signal plumbing needed.
+    if (ctx.argv[0] === "ifconfig") {
+      return runIfconfig({ argv: ctx.argv, stdout: ctx.stdout, stderr: ctx.stderr });
+    }
     if (ctx.argv[0] === "ssh") {
       return withForeground(async (stdin) =>
         runSsh({
@@ -1214,6 +1233,8 @@ export async function openShSession(
       ...hostCommands.keys(),
       ...jobCommands.keys(),
       "ssh", // Go SSH client (js/ssh-client.ts) — not a WASI applet
+      "ping", // vnet ICMP + p2p echo (js/ping-command.ts) — not a WASI applet
+      "ifconfig", // interface report (js/ifconfig-command.ts) — not a WASI applet
       ...ASH_BUILTINS,
     ]),
   ].sort();

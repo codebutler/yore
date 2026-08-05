@@ -36,7 +36,7 @@ export async function openLobby(host: LobbyHost): Promise<LobbyResult> {
     await joinLobby();
   } catch (e) {
     console.warn("[chopper-lobby] joinLobby failed:", e);
-    host.setStatus("Network unavailable");
+    host.setStatus("YoreNet unavailable");
     // Give the user a moment to read the message before bouncing back.
     await new Promise((res) => setTimeout(res, 1200));
     host.setVisible(false);

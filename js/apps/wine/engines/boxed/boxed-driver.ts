@@ -112,6 +112,8 @@ export function createBoxedWineDriver(
 
   let worker: Worker | null = null;
   let running = false;
+  /** Guest is driving /dev/pcwm (rootless) rather than the framed SDL display. */
+  let rootlessGuest = false;
   let booted = false;
   let counted = false;
   let netServicer: SockServicer | null = null;
@@ -123,7 +125,37 @@ export function createBoxedWineDriver(
   let guestAudioStop: (() => void) | null = null;
   let lastHeartbeat = 0;
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
+  let inputStatsTimer: ReturnType<typeof setInterval> | null = null;
   const inputCleanups: (() => void)[] = [];
+
+  /**
+   * `localStorage["yore.wine.bwInputDebug"] = "1"` → print the /dev/pcwm round
+   * counters every 2s alongside rootless-host's per-event lines. Flat `reads`
+   * with a growing `queued` means the guest message loop never drains
+   * host→guest INPUT (see .claude/rules/wine.md).
+   */
+  function startInputStats(): void {
+    if (inputStatsTimer != null) return;
+    if (localStorage.getItem("yore.wine.bwInputDebug") !== "1") return;
+    let prev = "";
+    inputStatsTimer = setInterval(() => {
+      const s = wmServicer?.stats();
+      if (!s) return;
+      const line =
+        `[wine-input] pcwm writes=${s.writes} reads=${s.reads} (empty ${s.readsEmpty}) ` +
+        `polls=${s.polls} delivered=${s.delivered} queued=${s.queued}`;
+      if (line === prev) return;
+      prev = line;
+      console.log(line);
+    }, 2000);
+  }
+
+  function stopInputStats(): void {
+    if (inputStatsTimer != null) {
+      clearInterval(inputStatsTimer);
+      inputStatsTimer = null;
+    }
+  }
 
   function stopWatchdog(): void {
     if (watchdogTimer != null) {
@@ -135,6 +167,7 @@ export function createBoxedWineDriver(
   function teardown(): void {
     running = false;
     stopWatchdog();
+    stopInputStats();
     while (inputCleanups.length) {
       try {
         inputCleanups.pop()?.();
@@ -332,7 +365,17 @@ export function createBoxedWineDriver(
       getPrimaryHostEl: () => host,
       getPrimaryWin: () => (callbacks.getPrimaryWin?.() as HTMLElement | null) ?? null,
     });
-    wmServicer = createWmServicer(wmSab, (msg) => rootless?.handleGuestMessage(msg));
+    wmServicer = createWmServicer(wmSab, (msg) => {
+      // A guest talking /dev/pcwm is ROOTLESS: its pixels arrive per-HWND and
+      // land in this window only when the rootless host adopts a primary view
+      // (above). The worker's `ready` (SDL "Showing Window") is the FRAMED
+      // display's signal and can fire first — treating it as adoption there
+      // would drop the boot panel while the body is still empty, i.e. the
+      // blank window this whole path exists to avoid.
+      rootlessGuest = true;
+      rootless?.handleGuestMessage(msg);
+    });
+    startInputStats();
 
     const audioSab = createAudioSab();
     const { createGuestAudioSink } = await import("../../../../linux/guest-audio.ts");
@@ -366,8 +409,12 @@ export function createBoxedWineDriver(
       else if (msg.type === "ready") {
         running = true;
         lastHeartbeat = Date.now();
-        callbacks.onAdopted();
-        callbacks.setTitle(program);
+        // Framed only — a rootless guest adopts through the rootless host's
+        // own onAdopted, once a view actually owns this window's body.
+        if (!rootlessGuest) {
+          callbacks.onAdopted();
+          callbacks.setTitle(program);
+        }
         try {
           canvas.focus({ preventScroll: true });
         } catch {
@@ -485,6 +532,11 @@ export function createBoxedWineDriver(
         bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
         // Optional Wine channel filter, e.g. localStorage yore.wine.wineDebug="+winepc".
         wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,
+        // Wine 11 boot is quiet for tens of seconds before the first /dev/pcwm
+        // write; the worker's no-display deadline is tuned for a desktop CPU.
+        // Slow machines (and headless CI boxes) need longer — override with
+        // localStorage["yore.wine.bwBootTimeoutMs"].
+        bootTimeoutMs: Number(localStorage.getItem("yore.wine.bwBootTimeoutMs")) || undefined,
       },
       transfer,
     );

@@ -27,7 +27,7 @@ const TABS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "performance", label: "Performance" },
   { value: "vfs", label: "File System" },
   { value: "bus", label: "Bus" },
-  { value: "network", label: "Network" },
+  { value: "network", label: "YoreNet" },
   { value: "catalog", label: "Catalog" },
   { value: "registry", label: "Registry" },
 ];

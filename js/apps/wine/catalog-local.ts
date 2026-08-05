@@ -11,6 +11,56 @@ export type LocalWineDemo = WineDemo & {
   localBase: string;
 };
 
+/** Comic Chat's art tree, relative to the exe folder on both sides. */
+const COMIC_ART = [
+  "ComicArt/Backdrop/field.bmp",
+  "ComicArt/Backdrop/pastoral.bmp",
+  "ComicArt/Backdrop/room8bs.bmp",
+  "ComicArt/Avatars/anna.avb",
+  "ComicArt/Avatars/armando.avb",
+  "ComicArt/Avatars/bolo.avb",
+  "ComicArt/Avatars/connor.avb",
+  "ComicArt/Avatars/cro.avb",
+  "ComicArt/Avatars/dan.avb",
+  "ComicArt/Avatars/denise.avb",
+  "ComicArt/Avatars/fc_ang_l.bmp",
+  "ComicArt/Avatars/fc_ang_s.bmp",
+  "ComicArt/Avatars/fc_bor_l.bmp",
+  "ComicArt/Avatars/fc_bor_s.bmp",
+  "ComicArt/Avatars/fc_coy_l.bmp",
+  "ComicArt/Avatars/fc_coy_s.bmp",
+  "ComicArt/Avatars/fc_ded_l.bmp",
+  "ComicArt/Avatars/fc_hap_l.bmp",
+  "ComicArt/Avatars/fc_hap_s.bmp",
+  "ComicArt/Avatars/fc_hp2_s.bmp",
+  "ComicArt/Avatars/fc_laf_l.bmp",
+  "ComicArt/Avatars/fc_laf_s.bmp",
+  "ComicArt/Avatars/fc_neu_l.bmp",
+  "ComicArt/Avatars/fc_neu_s.bmp",
+  "ComicArt/Avatars/fc_sad_l.bmp",
+  "ComicArt/Avatars/fc_sad_s.bmp",
+  "ComicArt/Avatars/fc_sca_l.bmp",
+  "ComicArt/Avatars/fc_sca_s.bmp",
+  "ComicArt/Avatars/fc_sho_l.bmp",
+  "ComicArt/Avatars/fc_sho_s.bmp",
+  "ComicArt/Avatars/frog1a.bmp",
+  "ComicArt/Avatars/glenda.avb",
+  "ComicArt/Avatars/hugh.avb",
+  "ComicArt/Avatars/jordan.avb",
+  "ComicArt/Avatars/lance.avb",
+  "ComicArt/Avatars/lynnea.avb",
+  "ComicArt/Avatars/margaret.avb",
+  "ComicArt/Avatars/mike.avb",
+  "ComicArt/Avatars/pedagog.avb",
+  "ComicArt/Avatars/rainbow.avb",
+  "ComicArt/Avatars/susan.avb",
+  "ComicArt/Avatars/tiki.avb",
+  "ComicArt/Avatars/tongtyed.avb",
+  "ComicArt/Avatars/tux.avb",
+  "ComicArt/Avatars/waf.avb",
+  "ComicArt/Avatars/xeno.avb",
+];
+
 export const WINE_LOCAL_DEMOS: LocalWineDemo[] = [
   {
     id: "putty",
@@ -20,6 +70,26 @@ export const WINE_LOCAL_DEMOS: LocalWineDemo[] = [
     // (newer CRTs probe IsProcessorFeaturePresent; 0.70+ also need more UI).
     exe: "putty.exe",
     localBase: new URL("../../../vendor/wine-demos/putty/", import.meta.url).href,
+  },
+  {
+    id: "comic-chat",
+    label: "Comic Chat",
+    group: "Internet",
+    // Microsoft Comic Chat 1.0-pre (rup 206) — the 1996 IRC client that renders
+    // conversations as comic strips. MFC 4.0 OLE doc/view app; boots on the
+    // in-emulator OLE structured storage (IStorage/IStream). Connects to the
+    // Buzz IRC proxy at irc.buzz.internal:6667, same as mIRC.
+    exe: "chat.exe",
+    files: [
+      "lhwrap.dll",
+      "profile.txt",
+      "titles.txt",
+      // Subdirectories must be pinned with the object form — a bare string
+      // entry installs flat at C:\<basename> (see WineDemo.files), and Comic
+      // Chat reads its art from <exe dir>\ComicArt\Avatars|Backdrop.
+      ...COMIC_ART.map((p) => ({ url: p, vfsPath: p })),
+    ],
+    localBase: new URL("../../../vendor/wine-demos/comic-chat/", import.meta.url).href,
   },
   {
     id: "mirc",

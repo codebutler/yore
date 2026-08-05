@@ -493,6 +493,12 @@
           "exports": ["getIdentity", "setIdentity"]
         },
         {
+          "path": "js/ifconfig-command.ts",
+          "title": "ifconfig-command",
+          "blurb": "`ifconfig` for the Yore Shell (`ifconfig [iface]`).",
+          "exports": ["netmaskFromPrefix", "buildInterfaces", "renderIfconfig", "runIfconfig"]
+        },
+        {
           "path": "js/input-capture.ts",
           "title": "input-capture",
           "blurb": "Input-capture detection — leaf module (no listeners, safe under bun test).",
@@ -530,6 +536,7 @@
             "escapeHtml",
             "mdToHtml",
             "MARKDOWN_CSS",
+            "ARTICLE_CSS",
             "wrapMarkdownHtml",
             "isHtmlPath",
             "wrapPageDoc"
@@ -582,6 +589,12 @@
           "title": "path-bar",
           "blurb": "Hybrid path bar — Back/Forward/Up nav buttons + a breadcrumb frame that toggles to a free-text path input, with folde…",
           "exports": ["createPathBar"]
+        },
+        {
+          "path": "js/ping-command.ts",
+          "title": "ping-command",
+          "blurb": "`ping` for the Yore Shell (`ping <keyId|host|ipv4|ipv6>`).",
+          "exports": ["parsePingArgv", "resolvePingTarget", "needsP2pTransport", "runPing"]
         },
         {
           "path": "js/pixel-draw.ts",
@@ -679,7 +692,7 @@
         {
           "path": "js/ssh-client.ts",
           "title": "ssh-client",
-          "blurb": "OpenSSH client for the pc shell (`ssh user@host`).",
+          "blurb": "OpenSSH client for the Yore Shell (`ssh user@host`).",
           "exports": ["parseSshArgv", "runSsh"]
         },
         {
@@ -1223,6 +1236,8 @@
             "unregisterWindow",
             "listWindows",
             "setWindowRevealHook",
+            "setWindowOwner",
+            "clearWindowOwner",
             "bringToFront",
             "focusPrevious",
             "removeFromActiveStack",
@@ -1255,13 +1270,16 @@
         {
           "path": "js/network/index.ts",
           "title": "index",
-          "blurb": "System-wide P2P network service.",
+          "blurb": "System-wide YoreNet service — the peer-to-peer FABRIC only.",
           "exports": [
             "TOPIC_NETWORK_STATE",
             "networkState",
             "TOPIC_NETWORK_PEER_STATS",
             "peerStatsProp",
+            "TOPIC_NETWORK_PROGRESS",
+            "TOPIC_NETWORK_ACTIVITY",
             "getState",
+            "getLastError",
             "getTrystero",
             "SELF",
             "getPeerStats",
@@ -1269,11 +1287,11 @@
             "TOPIC_NETWORK_MESSAGE",
             "getMessageLog",
             "clearMessageLog",
+            "cancelConnect",
             "ensureOnline",
             "disconnect",
-            "openNetworkStatus",
             "noteActivity",
-            "initNetwork"
+            "getRelayCount"
           ]
         },
         {
@@ -1281,6 +1299,23 @@
           "title": "presence",
           "blurb": "Reusable peer-discovery presence protocol.",
           "exports": ["installPresenceProtocol"]
+        },
+        {
+          "path": "js/network/status-window.ts",
+          "title": "status-window",
+          "blurb": "The YoreNet Status window — the dial-up card the user opens from the tray (Status… / tray click).",
+          "exports": [
+            "openStatusWindow",
+            "hideStatusWindow",
+            "isStatusRequested",
+            "isStatusVisible"
+          ]
+        },
+        {
+          "path": "js/network/tray.ts",
+          "title": "tray",
+          "blurb": "YoreNet's always-on chrome: the tray icon (state glyph, click/context menu) and the toasts that narrate a dial (progr…",
+          "exports": ["openNetworkStatus", "initNetwork"]
         }
       ]
     },
@@ -2096,6 +2131,8 @@
           "title": "proxy",
           "blurb": "Server's HTTP plugin: guest HTTP ↔ net-web webReq.",
           "exports": [
+            "setSelfKeyForTests",
+            "setNetWebForTests",
             "handleConnection",
             "listDnsNames",
             "ensureGatewayHttpListen",
@@ -2153,7 +2190,7 @@
           "path": "js/net-fs/bootstrap.ts",
           "title": "bootstrap",
           "blurb": "Net-fs bootstrap.",
-          "exports": ["start", "ensureNetworkForBrowse"]
+          "exports": ["ensureGuestConnectTransport", "start", "ensureNetworkForBrowse"]
         },
         {
           "path": "js/net-fs/client.ts",
@@ -2170,6 +2207,25 @@
             "write",
             "invalidate"
           ]
+        },
+        {
+          "path": "js/net-fs/guest-connect.ts",
+          "title": "guest-connect",
+          "blurb": "LIVE wiring of the guest-connect engine (plan L7/L8) onto the net-fs lobby actions.",
+          "exports": [
+            "start",
+            "stop",
+            "resolvePeerByLanPrefix",
+            "openGuestStream",
+            "resolveRemoteVmName",
+            "pingPeer"
+          ]
+        },
+        {
+          "path": "js/net-fs/guest-connect-engine.ts",
+          "title": "guest-connect-engine",
+          "blurb": "the PURE guest-connect engine (no lobby/DOM imports, headless bun-testable).",
+          "exports": ["bytesToB64", "b64ToBytes", "createGuestConnectEngine"]
         },
         {
           "path": "js/net-fs/host.ts",
@@ -2208,6 +2264,12 @@
           "title": "index",
           "blurb": "netFS — VFS backend that serves remote peers' filesystems under /Network.",
           "exports": ["netFS"]
+        },
+        {
+          "path": "js/net-fs/lan-prefix.ts",
+          "title": "lan-prefix",
+          "blurb": "resolve a keyed-LAN /64 prefix back to a peer pubkey by scanning a roster (plan L7's `resolvePeerByLanPrefix` seam, p…",
+          "exports": ["resolveByLanPrefixIn"]
         },
         {
           "path": "js/net-fs/lobby.ts",
@@ -2250,6 +2312,17 @@
             "HEARTBEAT_MS",
             "STALE_MS",
             "DEFAULT_SHARED",
+            "ACT_GC",
+            "GC_OPEN",
+            "GC_OPEN_RESP",
+            "GC_DATA",
+            "GC_CLOSE",
+            "GC_RESOLVE",
+            "GC_RESOLVE_RESP",
+            "GC_PING",
+            "GC_PING_RESP",
+            "GC_CHUNK",
+            "GC_RESOLVE_TTL_MS",
             "newReqId"
           ]
         }
@@ -2260,13 +2333,23 @@
       "label": "Virtual network",
       "modules": [
         {
+          "path": "js/vnet/addr-learn.ts",
+          "title": "addr-learn",
+          "blurb": "passive per-port guest address learning (plan L5).",
+          "exports": ["ADDR_MAX_AGE_MS", "createAddrLearner"]
+        },
+        {
           "path": "js/vnet/config.ts",
           "title": "config",
           "blurb": "pure config + validation for the virtual network (js/vnet).",
           "exports": [
+            "GATEWAY_CIDR6_AUTO",
+            "LEGACY_GATEWAY_CIDR6",
             "DEFAULT_CONFIG",
             "parseCidr",
             "parseCidr6",
+            "resolveGatewayCidr6",
+            "migrateGatewayCidr6",
             "validateConfig",
             "dhcpServeOptions",
             "maskToPrefix",
@@ -2277,7 +2360,7 @@
           "path": "js/vnet/host-socket.ts",
           "title": "host-socket",
           "blurb": "the shared \"pc host-socket\" seam for app runtimes (Wine's winsock, Executor's MacTCP .ipp, the terminal's curl, any p…",
-          "exports": ["isLoopbackHost", "classifyDest", "adaptByteStream"]
+          "exports": ["parseV6Literal", "isLoopbackHost", "classifyDest", "adaptByteStream"]
         },
         {
           "path": "js/vnet/index.ts",
@@ -2285,6 +2368,7 @@
           "blurb": "the self-contained virtual network service (js/vnet).",
           "exports": [
             "TOPIC_VNET_STATE",
+            "setVnetTestIdentity",
             "getConfig",
             "isEnabled",
             "restore",
@@ -2294,11 +2378,35 @@
             "dnsQueryOverStack",
             "addPort",
             "getStatus",
+            "getPortAddrs",
             "ping",
+            "pingEcho",
+            "findGuestPortByIp6",
             "hostResolve",
             "hostAddress",
             "hostConnect",
             "hostUdpConnect"
+          ]
+        },
+        {
+          "path": "js/vnet/lan-inbound.ts",
+          "title": "lan-inbound",
+          "blurb": "the SERVING half of cross-pc guest reachability (plan L8).",
+          "exports": ["serveGuestConnect"]
+        },
+        {
+          "path": "js/vnet/reach-policy.ts",
+          "title": "reach-policy",
+          "blurb": "per-VM cross-pc reachability policy (plan L8, decided shape: toggle + port allowlist, default OFF).",
+          "exports": [
+            "REACH_STORE_KEY",
+            "TOPIC_REACH_CHANGED",
+            "parsePortList",
+            "isPortAllowed",
+            "sanitizePolicyMap",
+            "getReachPolicy",
+            "setReachPolicy",
+            "hasAnyReachable"
           ]
         },
         {
@@ -2318,10 +2426,29 @@
           ]
         },
         {
+          "path": "js/vnet/slirp-originate.ts",
+          "title": "slirp-originate",
+          "blurb": "host-ORIGINATED TCP over the wan0 TUN slirp.",
+          "exports": ["makeSlirpOriginator", "setOriginator", "getOriginator"]
+        },
+        {
           "path": "js/vnet/tap-pool.ts",
           "title": "tap-pool",
           "blurb": "",
           "exports": ["makeSlot"]
+        },
+        {
+          "path": "js/vnet/vm-names.ts",
+          "title": "vm-names",
+          "blurb": "sanitized VM DNS labels → vnet ports (plan L6).",
+          "exports": [
+            "registerVmName",
+            "unregisterVmName",
+            "lookupVmName",
+            "listVmNames",
+            "resetVmNamesForTests",
+            "resolveVmLabel"
+          ]
         },
         {
           "path": "js/vnet/yore6-addr.ts",
@@ -2344,7 +2471,13 @@
             "matches",
             "pubkeyFromDnsLabel",
             "pubkeyFromSplitDnsRest",
-            "splitPubkeyDnsLabels"
+            "splitPubkeyDnsLabels",
+            "YORE6_LAN_BLOCK",
+            "toLanPrefix",
+            "hostLanAddress",
+            "isKeyedLanAddress",
+            "fromLanAddress",
+            "matchesLanPrefix"
           ]
         }
       ]
@@ -2616,8 +2749,10 @@
           "blurb": "js/beacon/feed-store.js Beacon's feed data model — DOM-free filtering/counting/discovery over the reader's known-even…",
           "exports": [
             "parseFollowTarget",
+            "isPeerFeedId",
             "eventsForFeed",
             "discoveredFeeds",
+            "searchEvents",
             "unreadCountFor",
             "totalUnread",
             "lastTsForAuthor",
@@ -2655,6 +2790,12 @@
           ]
         },
         {
+          "path": "js/beacon/rss.ts",
+          "title": "rss",
+          "blurb": "Beacon's RSS backend — parse an RSS 2.0 (or loose Atom-ish) document into the reader's BeaconEvent shape.",
+          "exports": ["looksLikeFeedUrl", "parseRssFeed", "absolutizeItemHtml", "fetchRssFeed"]
+        },
+        {
           "path": "js/beacon/store.ts",
           "title": "store",
           "blurb": "js/beacon/store.js Beacon's durable storage.",
@@ -2669,13 +2810,15 @@
             "markRead",
             "markManyRead",
             "markUnread",
+            "getMeta",
+            "setMeta",
             "deleteMyEvent"
           ]
         },
         {
           "path": "js/beacon/subs.ts",
           "title": "subs",
-          "blurb": "js/beacon/subs.js Beacon's subscription list — the feeds (author pubkeys) you follow.",
+          "blurb": "js/beacon/subs.js Beacon's subscription list — the feeds you follow.",
           "exports": [
             "SUBS_PATH",
             "TOPIC_SUBS_CHANGED",
@@ -2683,6 +2826,38 @@
             "isSubscribed",
             "subscribe",
             "unsubscribe"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/blog",
+      "label": "js/blog",
+      "modules": [
+        {
+          "path": "js/blog/feed.ts",
+          "title": "feed",
+          "blurb": "RSS 2.0 feed generation for the development blog — pure string in/out so bun tests and `scripts/build-blog-feed.mjs` …",
+          "exports": [
+            "BLOG_FEED_PATH",
+            "BLOG_FEED_TITLE",
+            "rfc822FromIso",
+            "metaHeaderHtml",
+            "buildBlogFeedXml"
+          ]
+        },
+        {
+          "path": "js/blog/posts.ts",
+          "title": "posts",
+          "blurb": "Pure blog-post helpers — frontmatter parsing, date normalization, catalog shaping.",
+          "exports": [
+            "isBlogPostFilename",
+            "normalizeBlogDate",
+            "formatBlogDate",
+            "comparePostsNewestFirst",
+            "parseFrontmatter",
+            "parseSimpleYaml",
+            "postMetaFromSource"
           ]
         }
       ]
@@ -3371,6 +3546,12 @@
           ]
         },
         {
+          "path": "js/shell-server/debug.ts",
+          "title": "debug",
+          "blurb": "opt-in tracing for the P2P remote-shell lobby.",
+          "exports": ["lobbyDebugEnabled", "dbg", "describeKey", "PUBKEY_RE"]
+        },
+        {
           "path": "js/shell-server/index.ts",
           "title": "index",
           "blurb": "js/shell-server/ — remote access to the pc ash shell over vnet (telnet), P2P (Trystero), and later SSH.",
@@ -3746,7 +3927,9 @@
           "title": "dns",
           "blurb": "resolve name-<fullkey>.<zone> / <fullkey>.pk.<zone> → AAAA.",
           "exports": [
+            "sanitizeDnsLabel",
             "formatProxyNodeUrl",
+            "setRemoteVmNameResolver",
             "answerProxyDns",
             "isProxyDnsName",
             "looksLikeProxyZoneName",
@@ -3764,6 +3947,18 @@
             "proxyStatus",
             "resetProxyForTests"
           ]
+        },
+        {
+          "path": "js/vnet/proxy/lan-divert.ts",
+          "title": "lan-divert",
+          "blurb": "outbound keyed-LAN divert (plan L7 client half).",
+          "exports": ["tryHandleKeyedLanTcp"]
+        },
+        {
+          "path": "js/vnet/proxy/prefix-cache.ts",
+          "title": "prefix-cache",
+          "blurb": "TTL-bound `keyed-LAN /64 prefix → full pubkey` cache.",
+          "exports": ["PREFIX_CACHE_TTL_MS", "prefixKey", "createPrefixCache", "lanPrefixCache"]
         },
         {
           "path": "js/vnet/proxy/registry.ts",

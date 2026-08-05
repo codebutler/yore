@@ -46,6 +46,15 @@
   const RELOAD_FLAG = "yore.boot.swReloaded";
 
   const fatal = (title, detail) => {
+    // boot.js is a <head> script, so the early failures (no serviceWorker at
+    // all; register() rejecting in a microtask) land while the parser hasn't
+    // reached <body> yet — `document.body` is still null and the panel used to
+    // die on `null.innerHTML`, leaving a blank white page. Defer until there's
+    // a body to mount into.
+    if (!document.body) {
+      document.addEventListener("DOMContentLoaded", () => fatal(title, detail), { once: true });
+      return;
+    }
     document.body.innerHTML = "";
     const box = document.createElement("div");
     box.style.cssText =
@@ -73,9 +82,9 @@
     const sw = navigator.serviceWorker;
     if (!sw) {
       fatal(
-        "PC cannot start in this browser",
+        "Yore cannot start in this browser",
         window.isSecureContext
-          ? "Service workers are unavailable (private-browsing mode or a browser policy?). PC needs one to run its TypeScript source."
+          ? "Service workers are unavailable (private-browsing mode or a browser policy?). Yore needs one to run its TypeScript source."
           : "This page must be served over HTTPS or localhost — service workers need a secure context.",
       );
       return;
@@ -89,7 +98,7 @@
       reg = await sw.register(swUrl, { type: "module", updateViaCache: "none" });
     } catch (err) {
       fatal(
-        "PC cannot start: service-worker registration failed",
+        "Yore cannot start: service-worker registration failed",
         String((err && err.message) || err),
       );
       return;
@@ -128,7 +137,7 @@
       // (a normal navigation attaches to the active worker).
       if (reloadOnce()) return;
       fatal(
-        "PC cannot start: the page never came under service-worker control",
+        "Yore cannot start: the page never came under service-worker control",
         "A reload did not help. Try closing this tab and opening the site again.",
       );
       return;
@@ -153,6 +162,6 @@
 
   boot().catch((err) => {
     console.error("[boot]", err);
-    fatal("PC failed to start", String((err && err.message) || err));
+    fatal("Yore failed to start", String((err && err.message) || err));
   });
 })();

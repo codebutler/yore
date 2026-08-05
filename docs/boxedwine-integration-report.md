@@ -238,11 +238,32 @@ Implement the windowing + surface subset first (GDI apps). Defer
 | `pSetWindowText` / `pSetWindowIcons` | Title / icon |
 | `pSetParent` | Owned / child reparent (popups) |
 | `pSetCapture` / `pActivateWindow` | Focus + capture |
-| `pProcessEvents` | Pump host→guest input (translate to Wine messages) |
+| `pProcessEvents` | Pump host→guest input (translate to Wine messages) — **but see the trap below: it never runs here** |
 | `pCreateWindowSurface` + `window_surface_funcs` | Backing store; flush dirty → host canvas |
 | `pSetCursor` | Cursor id / custom bitmap → `css/cursors` map |
 | Clipboard hooks (`pUpdateClipboard` / …) | Bridge to `js/clipboard.ts` |
 | `pSysCommand` | SC_CLOSE / minimize / restore ↔ pc chrome |
+
+**Trap — `pProcessEvents` is dead code without a queue fd.** win32u calls it
+from exactly one place, `process_driver_events()`
+(`dlls/win32u/message.c`), and only when the queue's internal `QS_DRIVER` bit
+is set. The server sets that bit in exactly one place too,
+`msg_queue_poll_event()` (`server/queue.c`) — i.e. when the fd a driver handed
+to `set_queue_fd()` becomes readable. winepc.drv cannot register `/dev/pcwm`
+that way (wineserver polling a SAB device that shares its turn with the guest's
+own SURFACE_FLUSH writes wedges the single-threaded emulator before any HWND
+exists), so `QS_DRIVER` is never set and the hook never fires.
+
+Consequence, and the shape of the fix: host→guest input has to be drained by
+something other than the app's message loop. Draining opportunistically from
+`window_surface_flush` — which is where it started — ties input to painting:
+an app with a blinking caret looks fine, an app sitting on a static modal
+dialog never sees a single click. The shipping answer is a **dedicated drain
+thread**, the same pattern as winewayland.drv's `read_events` thread:
+`DllMain` → `CreateThread` → a unixlib call that polls the device and injects
+via `NtUserSendHardwareInput` regardless of what the app is doing. It polls
+(with backoff) rather than blocking, because a blocking read holds the SAB turn
+and stalls the guest's own painting.
 
 **Layered / shaped windows:** needed for real menus and some splash screens —
 android/wayland have paths; budget them in v1.1 if Notepad menus work via

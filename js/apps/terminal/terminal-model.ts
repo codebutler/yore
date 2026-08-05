@@ -16,12 +16,12 @@ export interface ProviderMeta {
   cwd: boolean;
 }
 
-// Everything a tab's "shell" can be. `ash` (PC Shell) is the default; `js` is
+// Everything a tab's "shell" can be. `ash` (Yore Shell) is the default; `js` is
 // the legacy JS shell (reachable only via the defaults menu); `linux` boots the
 // Linux kernel console on demand; `remote` opens a peer's ash over P2P
 // (shell-server). Mirrors the classic PROVIDERS table.
 export const PROVIDER_META: ProviderMeta[] = [
-  { id: "ash", label: "PC Shell", menu: true, cwd: true },
+  { id: "ash", label: "Yore Shell", menu: true, cwd: true },
   { id: "js", label: "JS shell (legacy)", menu: false, cwd: true },
   { id: "linux", label: "Linux", menu: true, cwd: false },
   { id: "remote", label: "Remote…", menu: true, cwd: false },
@@ -45,7 +45,7 @@ export function isProvider(id: string | undefined | null): boolean {
 }
 
 /** Parse the persisted new-tab defaults JSON, clamping to known values.
- *  Ghostty + PC Shell (ash) are the fallbacks. Pure — the caller reads the raw
+ *  Ghostty + Yore Shell (ash) are the fallbacks. Pure — the caller reads the raw
  *  localStorage string and hands it in. */
 export function parseTabDefaults(raw: string | null): TabDefaults {
   try {
@@ -64,7 +64,7 @@ export function parseTabDefaults(raw: string | null): TabDefaults {
 /** The bare pixelarticons glyph name for a tab's shell (Icon prepends `px-`). */
 export function tabGlyph(shell: string): string {
   if (shell === "linux") return "linux";
-  if (shell === "remote") return "wifi";
+  if (shell === "remote") return "modem";
   return "terminal";
 }
 

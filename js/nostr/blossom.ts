@@ -1,5 +1,5 @@
 // js/nostr/blossom.ts — BUD-02 upload / delete with kind 24242 Nostr auth.
-// Appends to the local audit log on success. Settings → P2P Delete calls
+// Appends to the local audit log on success. Settings → YoreNet Delete calls
 // blossomDelete().
 
 import { loadOrCreate, requireCurrent, bytesToHex, signBytes, hexToBytes } from "../identity.ts";

@@ -31,15 +31,9 @@ export async function initPreviewStamp() {
   const el = document.createElement("div");
   el.className = "preview-stamp";
   const commit = stamp.commit ? String(stamp.commit).slice(0, 8) : "";
-  const lines = [
-    `PR Preview${stamp.pr ? ` #${stamp.pr}` : ""}`,
-    `Evaluation copy. Build ${commit || "unknown"}`,
-  ];
-  for (const text of lines) {
-    const line = document.createElement("div");
-    line.textContent = text;
-    el.appendChild(line);
-  }
+  const line = document.createElement("div");
+  line.textContent = `PR Preview${stamp.pr ? ` #${stamp.pr}` : ""} · Build ${commit || "unknown"}`;
+  el.appendChild(line);
   // Live inside the virtual-desktop container so it's captured onto the cube
   // faces with the rest of the desktop. Insert it BEFORE #content (the window
   // layer) rather than appending: the stamp shares the window layer's

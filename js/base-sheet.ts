@@ -83,6 +83,11 @@ html, body {
   font-size: 14px;
   letter-spacing: 0.03em;
   color: rgb(var(--c-fg) / 0.9);
+  /* No double-tap-to-zoom on touch devices — the desktop is a fixed-size
+     surface, and a stray double tap on a titlebar or icon must not scale the
+     whole page. \`manipulation\` keeps normal panning/scrolling; elements that
+     need finer control still set their own touch-action. */
+  touch-action: manipulation;
 }
 
 /* The virtual-desktop container groups the on-screen desktop layers (see
@@ -1372,6 +1377,7 @@ const ICONS_CSS = `
 .px-upload        { --icon: url(../img/icons/pixelarticons/upload.svg); }
 .px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
 .px-rss           { --icon: url(../img/icons/pixelarticons/rss.svg); }
+.px-rss-square    { --icon: url(../img/icons/pixelarticons/rss-square.svg); }
 .px-radio-on      { --icon: url(../img/icons/yore/radio-on.svg); }
 .px-keyboard-music { --icon: url(../img/icons/pixelarticons/keyboard-music.svg); }
 .px-square        { --icon: url(../img/icons/pixelarticons/square.svg); }

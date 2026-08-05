@@ -194,24 +194,40 @@ static void handle_chrome(const BYTE *p, UINT len)
     w = pcwm_get_i32(p + 16);
     h = pcwm_get_i32(p + 20);
 
+    /*
+     * EVERY call here must be asynchronous. This runs on the drain thread,
+     * which never owns the window: cross-thread NtUserSetWindowPos and
+     * NtUserShowWindow both fall through to a BLOCKING inter-thread
+     * send_message(WM_WINE_SETWINDOWPOS / WM_WINE_SHOWWINDOW), and the drain
+     * thread is the only thing feeding this guest input — so it blocks, stops
+     * draining, and the app goes deaf. A single window drag did exactly that:
+     * reads froze on the first CHROME move and never resumed while the guest
+     * happily kept painting.
+     *
+     * SWP_ASYNCWINDOWPOS and NtUserShowWindowAsync are the documented escapes
+     * (both route through NtUserSendNotifyMessage instead), and WM_CLOSE was
+     * already posted rather than sent.
+     */
     switch (action)
     {
     case PCWM_CHROME_CLOSE:
         NtUserPostMessage(hwnd, WM_CLOSE, 0, 0);
         break;
     case PCWM_CHROME_MINIMIZE:
-        NtUserShowWindow(hwnd, SW_MINIMIZE);
+        NtUserShowWindowAsync(hwnd, SW_MINIMIZE);
         break;
     case PCWM_CHROME_RESTORE:
-        NtUserShowWindow(hwnd, SW_RESTORE);
+        NtUserShowWindowAsync(hwnd, SW_RESTORE);
         break;
     case PCWM_CHROME_RESIZE:
         if (w > 0 && h > 0)
-            NtUserSetWindowPos(hwnd, 0, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            NtUserSetWindowPos(hwnd, 0, 0, 0, w, h,
+                               SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         break;
     case PCWM_CHROME_MOVE:
         /* Host-driven native caption drag — keep guest HWND in sync. */
-        NtUserSetWindowPos(hwnd, 0, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        NtUserSetWindowPos(hwnd, 0, x, y, 0, 0,
+                           SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         break;
     default:
         break;
@@ -224,12 +240,13 @@ static void handle_clipboard(const BYTE *p, UINT len)
     (void)len;
 }
 
-void winepc_drain_host_events(void)
+BOOL winepc_drain_host_events(void)
 {
     BYTE buf[4096];
+    BOOL any = FALSE;
     INT n;
 
-    if (!winepc_pcwm_ensure()) return;
+    if (!winepc_pcwm_ensure()) return FALSE;
 
     for (;;)
     {
@@ -239,6 +256,7 @@ void winepc_drain_host_events(void)
 
         n = winepc_pcwm_read(buf, sizeof(buf), TRUE);
         if (n <= 0) break;
+        any = TRUE;
         if (n < (INT)PCWM_HDR) continue;
         if (pcwm_get_i32(buf) != (INT32)PCWM_MAGIC) continue;
         if (pcwm_get_u16(buf + 4) != PCWM_VERSION) continue;
@@ -263,6 +281,8 @@ void winepc_drain_host_events(void)
             break;
         }
     }
+
+    return any;
 }
 
 BOOL WINEPC_ProcessEvents(DWORD mask)
@@ -270,4 +290,36 @@ BOOL WINEPC_ProcessEvents(DWORD mask)
     (void)mask;
     winepc_drain_host_events();
     return TRUE;
+}
+
+/*
+ * Dedicated host→guest event thread (started from DllMain — see the comment
+ * there for why pProcessEvents and the flush-time drain are not enough).
+ *
+ * Polls rather than blocks: a blocking read holds the /dev/pcwm SAB turn, and
+ * that turn is shared with the guest's own SURFACE_FLUSH writes, so a blocked
+ * reader stalls painting for the whole emulator. Idle polling is cheap (one
+ * SAB round that the host answers immediately); back off to IDLE_SLEEP_US when
+ * nothing is arriving and tighten to BUSY_SLEEP_US right after a frame so a
+ * drag or a key repeat streams smoothly.
+ */
+#define WINEPC_IDLE_SLEEP_US 20000
+#define WINEPC_BUSY_SLEEP_US 4000
+
+NTSTATUS winepc_read_events(void *arg)
+{
+    (void)arg;
+
+    if (!winepc_pcwm_ensure()) return STATUS_SUCCESS;
+
+    for (;;)
+    {
+        LARGE_INTEGER timeout;
+        BOOL busy = winepc_drain_host_events();
+
+        timeout.QuadPart = -10LL * (busy ? WINEPC_BUSY_SLEEP_US : WINEPC_IDLE_SLEEP_US);
+        NtDelayExecution(FALSE, &timeout);
+    }
+
+    return STATUS_SUCCESS;
 }

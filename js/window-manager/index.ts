@@ -303,6 +303,79 @@ function orderByShadowDependency(members: WindowEl[]) {
   return out.length === members.length ? out : members;
 }
 
+// ── Owner relation (Win32 owner / X11 transient-for) ──────────────────
+//
+// An owned window always stacks directly above its owner: a modal dialog
+// must not disappear behind the window it is disabling, and raising either
+// one brings the whole family forward with the dialog on top. This is the
+// missing third relation next to `group` (docked cluster) and the z-bands
+// (sticky / always-on-top) — those model "these windows move together" and
+// "this class of window floats", neither of which expresses "B belongs to A".
+//
+// Kept in a WeakMap rather than a DOM attribute: the relation is between two
+// live elements, so there's no id to mint, and a closed window drops out of
+// the map on its own.
+//
+// First consumer is the Wine rootless compositor (a guest's dialogs and
+// popups own-stack over their guest parent — js/apps/wine/rootless-host.ts),
+// but nothing here knows about Wine; any app that opens a secondary window
+// which must float above its parent can use it.
+const windowOwners = new WeakMap<WindowEl, WindowEl>();
+
+/** Declare `win` owned by `owner` — it stacks directly above it. */
+export function setWindowOwner(winEl: unknown, ownerEl: unknown) {
+  const win = winEl as WindowEl;
+  const owner = ownerEl as WindowEl;
+  if (!win || !owner || win === owner) return;
+  // An owner cycle would make the raise walk below spin; refuse to close one.
+  for (let a: WindowEl | undefined = owner; a; a = windowOwners.get(a)) {
+    if (a === win) return;
+  }
+  windowOwners.set(win, owner);
+}
+
+/** Drop the relation — the owner went away, or Win32 dropped ownership. */
+export function clearWindowOwner(winEl: unknown) {
+  windowOwners.delete(winEl as WindowEl);
+}
+
+/**
+ * The live owner chain above `win`, outermost first — these are raised
+ * BELOW it so clicking a dialog carries its owner forward too.
+ */
+function ownerChain(win: WindowEl): WindowEl[] {
+  const chain: WindowEl[] = [];
+  for (let up = windowOwners.get(win); up; up = windowOwners.get(up)) {
+    if (chain.includes(up) || !document.body.contains(up)) break;
+    chain.unshift(up);
+  }
+  return chain;
+}
+
+/**
+ * Every live window owned by `win`, directly or transitively, ordered
+ * owner-before-owned so a caller assigning increasing z-indices lands each
+ * one above the window it belongs to.
+ */
+function ownedDescendants(win: WindowEl): WindowEl[] {
+  const out: WindowEl[] = [];
+  const all = [...document.querySelectorAll<WindowEl>(WINDOW_SEL)];
+  let frontier = [win];
+  while (frontier.length) {
+    const next: WindowEl[] = [];
+    for (const candidate of all) {
+      if (out.includes(candidate) || candidate === win) continue;
+      const owner = windowOwners.get(candidate);
+      if (owner && frontier.includes(owner)) {
+        out.push(candidate);
+        next.push(candidate);
+      }
+    }
+    frontier = next;
+  }
+  return out;
+}
+
 export function bringToFront(winEl: unknown) {
   // Callers hand in anything window-shaped (querySelector Elements, apps'
   // structural window views) — the runtime contract is "a .yore-window div".
@@ -355,7 +428,14 @@ export function bringToFront(winEl: unknown) {
     });
     ordered = orderByShadowDependency(groupMembers);
   }
-  for (const m of ordered) {
+  // Owner relation: whatever owns this window is raised just below it, and
+  // whatever it owns is raised just above — so a modal dialog can never end
+  // up behind the window it disables, whichever of the two was clicked. Only
+  // `ordered` (the clicked window's own group) takes focus/.active; the rest
+  // of the family just gets its z reassigned so the stack stays coherent.
+  const raiseUnder = ownerChain(win).filter((w) => !ordered.includes(w));
+  const raiseOver = ownedDescendants(win).filter((w) => !ordered.includes(w));
+  for (const m of [...raiseUnder, ...ordered, ...raiseOver]) {
     writeFrame(m, {
       zIndex: m.hasAttribute("sticky")
         ? nextStickyZ()
@@ -363,6 +443,7 @@ export function bringToFront(winEl: unknown) {
           ? nextAlwaysOnTopZ()
           : nextWindowZ(),
     });
+    if (!ordered.includes(m)) continue;
     if (!m.classList.contains("active")) m.classList.add("active");
     // Activating a window dismisses any pending attention pulse — by
     // definition the user is now looking at it.

@@ -303,6 +303,11 @@ export interface VmHandle {
   /** optional: the guest's virtual hardware, shown as VirtualBox-style
    *  status-bar indicators (see header) */
   devices?: MachineDevice[];
+  /** optional: the guest NIC's vnet attachment (port id + MAC) when the
+   *  profile bridges onto the virtual LAN — the manager surfaces the learned
+   *  guest IPv6 / guest URL / reachability policy from it (plan L9). Null or
+   *  absent when the vnet attach failed or the profile has no NIC. */
+  net?: { portId: string; mac: string } | null;
   /** optional: subscribe to VirtualBox-style device-activity pulses (see
    *  header). The manager registers a single listener after boot; backends
    *  that omit this simply never flash their indicators. */

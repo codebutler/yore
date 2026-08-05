@@ -210,7 +210,7 @@ async function buildNdk(): Promise<NostrHandle> {
   };
 }
 
-/** Lazy NDK (or mock) singleton. Safe to call from Chirp / settings-p2p. */
+/** Lazy NDK (or mock) singleton. Safe to call from Chirp / settings-yorenet. */
 export function ensureNostr(): Promise<NostrHandle> {
   if (!handlePromise) {
     handlePromise = (async () => {

@@ -17,6 +17,7 @@
 
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
+import { registerVmName } from "../../../vnet/vm-names.ts";
 import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
@@ -249,11 +250,17 @@ export const tinyemuBackend: Backend = {
     // the user's saved TCP/IP preference. Best-effort: a vnet failure degrades
     // to "no network", never a boot failure.
     let netPort: { id: string; detach(): void } | null = null;
+    let netMac: string | null = null;
+    let unregisterVmDns: (() => void) | null = null;
     if (netBridge) {
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
         if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-        netPort = vnet.addPort(stream, { mac: nextMac() });
+        netMac = nextMac();
+        netPort = vnet.addPort(stream, { mac: netMac });
+        // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
+        // guest's learned address; unregistered at destroy().
+        unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
       } catch (e) {
         console.warn("[machines] tinyemu vnet attach failed — guest will have no network:", e);
       }
@@ -270,6 +277,8 @@ export const tinyemuBackend: Backend = {
           : []),
         ...(config.net ? [{ kind: "network" as const }] : []),
       ],
+      // vnet attachment for the manager's per-VM Network section (plan L9).
+      net: netPort && netMac ? { portId: netPort.id, mac: netMac } : null,
       onActivity: (cb) => activity.onActivity(cb),
       pause() {
         worker.postMessage({ type: "pause" });
@@ -306,6 +315,7 @@ export const tinyemuBackend: Backend = {
         if (destroyed) return;
         destroyed = true;
         ninepBridge?.close(); // late 9P server replies drop, don't post to a dead worker
+        unregisterVmDns?.();
         netPort?.detach();
         offResize();
         worker.terminate();

@@ -743,7 +743,6 @@ export function isAppWindowVisible(id: string): boolean {
   return appWindows(id).some((w) => !w.classList.contains("minimized"));
 }
 
-
 // All live window handles (opaque) for an app, same as appWindows but typed
 // as unknown to maintain DOM-free opacity in app code.
 export function appWindowHandles(id: string) {

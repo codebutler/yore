@@ -16,12 +16,6 @@ publishes — presence, mail, posts — is signed by it; on the Nostr network it
 appears as the **npub** shown here (Copy puts it on the clipboard). The
 secret key is minted automatically and is not exported from this panel.
 
-## Nostr relays
-
-Where Nostr-speaking apps (Chirp today) publish and listen for this
-identity. Add or remove `wss://` relay URLs, then **Save & Publish** — the
-list is stored locally and published as a NIP-65 (kind 10002) note so peers
-know where to reach you.
-
-Chirp's Blossom media settings (servers + upload audit log) live in Chirp
-itself: **Profile → Media & Uploads…**
+App-level Nostr settings — the relay list, Blossom media servers, and the
+upload audit log — live in Chirp (today's sole consumer of public Nostr
+relays and Blossom): **Profile → Settings…**

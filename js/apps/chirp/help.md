@@ -37,9 +37,10 @@ media proxy under COEP).
 Attach images/video/audio from the composer. Uploads prefer a Blossom server
 (BUD-02) with a signed kind-24242 auth event; if every public host fails, Chirp
 falls back to a same-origin SW upload (`/media-upload`) so attach still works
-(weaker interop). Display under COEP uses `/media-proxy`. **Profile → Media &
-Uploads…** lists the Blossom servers and the upload audit log, and can request
-delete (best-effort per server — mirrors may remain).
+(weaker interop). Display under COEP uses `/media-proxy`. **Profile →
+Settings…** holds the NIP-65 relay list editor, the Blossom server list, and
+the upload audit log with per-row delete (best-effort per server — mirrors
+may remain).
 
 ## Delete
 

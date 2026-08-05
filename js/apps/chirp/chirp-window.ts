@@ -26,12 +26,21 @@ import {
   Badge,
   Dot,
   Panel,
+  IconButton,
   fg,
   accent,
   monoFont,
 } from "../../../sdk/gui/toolkit.ts";
 import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
 import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
+import {
+  userRelays,
+  setUserRelays,
+  normalizeRelayUrl,
+  DEFAULT_RELAYS,
+} from "../../nostr/relays.ts";
+import { ensureNostr } from "../../nostr/ensure.ts";
+import { buildRelayList } from "../../chirp/nip.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.ts";
 import { getMedia, hasMedia, putMedia } from "../../chirp/store.ts";
 import {
@@ -422,10 +431,11 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   deps.onSaved();
 }
 
-// ── Media & Uploads settings ────────────────────────────────────────────────
-// Blossom settings live with Chirp — today's sole Blossom consumer (Settings →
-// YoreNet keeps only the system identity + relay list). If another app grows a
-// Blossom dependency, promote this into a shared settings surface. Imperative
+// ── Chirp Settings (relays + Blossom media) ─────────────────────────────────
+// The NIP-65 relay list and Blossom settings live with Chirp — today's sole
+// consumer of public Nostr relays and Blossom (Settings → YoreNet keeps only
+// the fabric status + system identity). If another app grows a Nostr/Blossom
+// dependency, promote this into a shared settings surface. Imperative
 // (rebuild-on-change) rather than reactive: the dialog is transient and built
 // outside any view ownership root, so signals/effects would leak.
 
@@ -460,11 +470,130 @@ function formatWhen(ts: number): string {
   }
 }
 
-/** Chirp's Media & Uploads dialog: the Blossom server list + the audit log of
- *  media uploaded from this desktop, with best-effort per-server delete. */
-export async function openMediaSettings(deps: { parentWin?: unknown } = {}): Promise<void> {
+/** Chirp's Settings dialog: the NIP-65 relay list editor, the Blossom server
+ *  list, and the audit log of media uploaded from this desktop with
+ *  best-effort per-server delete. */
+export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Promise<void> {
   const hint = (text: string) => new Span().size(14).color(fg(0.55)).lineHeight(1.35).text(text);
 
+  // ── relays panel ──
+  let relays = userRelays();
+  let savedRelays = [...relays];
+  const relayStatus = new Span().size(13).color(accent(0.9));
+  const relayListBox = new Box().flexCol();
+  const saveBtn = new Button("Save & Publish").nowrap().disabled(true);
+
+  const relaysDirty = () =>
+    relays.length !== savedRelays.length || relays.some((u, i) => u !== savedRelays[i]);
+  const syncSave = () => saveBtn.disabled(!relaysDirty());
+
+  function relayRow(url: string): Widget {
+    return new Box()
+      .flexRow()
+      .gap(8)
+      .items("center")
+      .padY(4)
+      .padX(2)
+      .borderBottom(fg(0.08))
+      .child(new Dot(6).bg(accent(0.6)))
+      .child(new Span().grow().minW(0).font(monoFont()).size(14).color(fg(0.9)).text(url))
+      .child(
+        new IconButton("close", "Remove relay").iconSize(12).onClick(() => {
+          relays = relays.filter((u) => u !== url);
+          relayStatus.text("");
+          renderRelays();
+        }),
+      );
+  }
+
+  function renderRelays(): void {
+    relayListBox.el.textContent = "";
+    for (const url of relays) relayListBox.child(relayRow(url));
+    syncSave();
+  }
+
+  const relayInput = new Input().placeholder("wss://relay.example.com").font(monoFont()).size(14);
+
+  function addRelay(): void {
+    relayStatus.text("");
+    const url = normalizeRelayUrl(relayInput.getValue());
+    if (!url) {
+      relayStatus.text("Enter a wss:// relay URL.");
+      return;
+    }
+    if (relays.includes(url)) {
+      relayStatus.text("That relay is already listed.");
+      return;
+    }
+    relays = [...relays, url];
+    relayInput.clear();
+    renderRelays();
+  }
+  relayInput.onEnter(() => addRelay());
+
+  async function onPublishRelays(): Promise<void> {
+    relayStatus.text("");
+    if (!relays.length) {
+      relayStatus.text("Keep at least one relay.");
+      return;
+    }
+    try {
+      setUserRelays(relays);
+      const h = await ensureNostr();
+      await h.publish(buildRelayList(relays));
+      savedRelays = [...relays];
+      syncSave();
+      relayStatus.text("Saved & published to the network (NIP-65).");
+    } catch (e) {
+      relayStatus.text("Publish failed: " + (e instanceof Error ? e.message : String(e)));
+    }
+  }
+  saveBtn.onClick(() => void onPublishRelays());
+
+  renderRelays();
+
+  const relaysPanel = new Panel("Nostr relays")
+    .gap(6)
+    .child(relayListBox)
+    .child(
+      new Box()
+        .flexRow()
+        .gap(8)
+        .mT(4)
+        .child(relayInput)
+        .child(
+          new Button("Add")
+            .tint()
+            .nowrap()
+            .onClick(() => addRelay()),
+        ),
+    )
+    .child(
+      new Box()
+        .flexRow()
+        .gap(8)
+        .items("center")
+        .mT(2)
+        .child(saveBtn)
+        .child(
+          new Button("Reset to Defaults")
+            .tint()
+            .nowrap()
+            .onClick(() => {
+              relays = [...DEFAULT_RELAYS];
+              relayStatus.text("");
+              renderRelays();
+            }),
+        ),
+    )
+    .child(relayStatus)
+    .child(
+      hint(
+        "Relays carry your posts and messages. The list is published as NIP-65 (kind 10002) so peers know where to reach you.",
+      ),
+    );
+
+  // ── blossom servers panel ──
   const serversPanel = new Panel("Blossom media servers").gap(6);
   for (const url of blossomServers()) {
     serversPanel.child(
@@ -573,11 +702,12 @@ export async function openMediaSettings(deps: { parentWin?: unknown } = {}): Pro
     .gap(10)
     .w(420)
     .maxW("100%")
+    .child(relaysPanel)
     .child(serversPanel)
     .child(uploadsPanel);
 
   await customDialog({
-    title: "Media & Uploads",
+    title: "Chirp Settings",
     body: body.el,
     okLabel: "Close",
     cancel: false,

@@ -89,7 +89,7 @@ import {
   attachAutocomplete,
   openEditProfile,
   openFilePicker,
-  openMediaSettings,
+  openChirpSettings,
 } from "./chirp-window.ts";
 import type { ChirpEvent, ChirpStore, Notification } from "./store.ts";
 
@@ -883,8 +883,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         ),
       );
       actions.child(
-        new Button("Media & Uploads…").onClick(
-          () => void openMediaSettings({ parentWin: cx.chrome.root }),
+        new Button("Settings…").onClick(
+          () => void openChirpSettings({ parentWin: cx.chrome.root }),
         ),
       );
     } else {

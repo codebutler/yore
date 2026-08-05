@@ -16,7 +16,7 @@ export function create() {
       noMaximize: true,
       noResize: true,
       width: 520,
-      height: 640,
+      height: 420,
     },
     (chrome) => buildYoreNetSettingsView(chrome),
     {

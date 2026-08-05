@@ -1,9 +1,9 @@
-// Settings → YoreNet view — the fabric control panel, system-focused. A live
-// status hero (state LED, peer/room/traffic tiles, connect/disconnect) over
-// two panels: the desktop's identity key and the Nostr relay list (NIP-65
-// editor + publish). Blossom media settings live with Chirp — today's sole
-// Blossom consumer. Model ops live in ./store.ts; this file is widgets +
-// signals only.
+// Settings → YoreNet view — the fabric control panel, system-level only. A
+// live status hero (state LED, peer/room/traffic tiles, connect/disconnect)
+// over the desktop's identity panel. App-level Nostr settings (relays,
+// Blossom media) live with Chirp — today's sole consumer — under Profile →
+// Settings…. Model ops live in ./store.ts; this file is widgets + signals
+// only.
 
 import {
   Window,
@@ -11,18 +11,14 @@ import {
   Span,
   Bold,
   Button,
-  IconButton,
   Badge,
-  Notice,
   Dot,
   Panel,
   StatTile,
   StatusBar,
-  Input,
   Spacer,
   signal,
   computed,
-  each,
   accent,
   fg,
   success,
@@ -40,14 +36,7 @@ import {
   disconnect,
   getRelayCount,
 } from "../../network/index.ts";
-import {
-  loadIdentity,
-  loadRelays,
-  defaultRelays,
-  normalizeRelayUrl,
-  publishRelays,
-  formatBytes,
-} from "./store.ts";
+import { loadIdentity, formatBytes } from "./store.ts";
 
 export interface YoreNetSettingsView {
   refresh(): Promise<void>;
@@ -116,24 +105,11 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
     }
   }
 
-  // ── identity + relay state ──
+  // ── identity state ──
   const npub = signal("");
   const npubMock = signal(false);
-  const relays = signal<string[]>(loadRelays());
-  const relaysSaved = signal<string[]>(loadRelays());
-  const relayStatus = signal("");
-  const relayError = signal("");
-  const relaysDirty = computed(() => {
-    const a = relays.get();
-    const b = relaysSaved.get();
-    return a.length !== b.length || a.some((u, i) => u !== b[i]);
-  });
 
   async function refresh(): Promise<void> {
-    relayStatus.set("");
-    relayError.set("");
-    relays.set(loadRelays());
-    relaysSaved.set(loadRelays());
     try {
       const id = await loadIdentity();
       npub.set(id.npub);
@@ -141,47 +117,6 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
     } catch (e) {
       npub.set("(identity unavailable)");
       console.warn("[settings-yorenet]", e);
-    }
-  }
-
-  // ── actions ──
-
-  function addRelay(raw: string): void {
-    relayError.set("");
-    relayStatus.set("");
-    const url = normalizeRelayUrl(raw);
-    if (!url) {
-      relayError.set("Enter a wss:// relay URL.");
-      return;
-    }
-    if (relays.get().includes(url)) {
-      relayError.set("That relay is already listed.");
-      return;
-    }
-    relays.set([...relays.get(), url]);
-    relayInput.clear();
-  }
-
-  function removeRelay(url: string): void {
-    relayError.set("");
-    relayStatus.set("");
-    relays.set(relays.get().filter((u) => u !== url));
-  }
-
-  async function onPublishRelays(): Promise<void> {
-    relayError.set("");
-    relayStatus.set("");
-    const urls = relays.get();
-    if (!urls.length) {
-      relayError.set("Keep at least one relay.");
-      return;
-    }
-    try {
-      await publishRelays(urls);
-      relaysSaved.set([...urls]);
-      relayStatus.set("Saved & published to the network (NIP-65).");
-    } catch (e) {
-      relayError.set("Publish failed: " + (e instanceof Error ? e.message : String(e)));
     }
   }
 
@@ -315,80 +250,12 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
           "publishes — presence, mail, posts — is signed by it; on Nostr it " +
           "appears as this npub.",
       ),
-    );
-
-  // ── relays panel ──
-
-  const relayInput = new Input()
-    .placeholder("wss://relay.example.com")
-    .font(monoFont())
-    .size(14)
-    .onEnter((v) => addRelay(v));
-
-  const relayRow = (url: string) =>
-    new Box()
-      .flexRow()
-      .gap(8)
-      .items("center")
-      .padY(4)
-      .padX(2)
-      .borderBottom(fg(0.08))
-      .hover((s) => s.bg(accent(0.06)))
-      .child(new Dot(6).bindColor(computed(() => (online.get() ? success(0.9) : accent(0.6)))))
-      .child(new Span().grow().minW(0).font(monoFont()).size(14).color(fg(0.9)).text(url))
-      .child(new IconButton("close", "Remove relay").iconSize(12).onClick(() => removeRelay(url)));
-
-  const relaysPanel = new Panel("Nostr relays")
-    .gap(6)
-    .child(each(relays, relayRow).flexCol())
-    .child(
-      new Box()
-        .flexRow()
-        .gap(8)
-        .mT(4)
-        .child(relayInput)
-        .child(
-          new Button("Add")
-            .tint()
-            .nowrap()
-            .onClick(() => addRelay(relayInput.getValue())),
-        ),
     )
     .child(
       hint(
-        "Where Nostr-speaking apps (Chirp today) publish and listen for this " +
-          "identity. The list itself is published as NIP-65 (kind 10002) so " +
-          "peers know where to reach you.",
+        "App-level Nostr settings (relays, Blossom media servers, uploads) " +
+          "live in Chirp: Profile → Settings…",
       ),
-    );
-
-  const relaysActions = new Box()
-    .flexRow()
-    .gap(8)
-    .items("center")
-    .child(
-      new Button("Save & Publish")
-        .nowrap()
-        .bindDisabled(computed(() => !relaysDirty.get()))
-        .onClick(() => void onPublishRelays()),
-    )
-    .child(
-      new Button("Reset to Defaults")
-        .tint()
-        .nowrap()
-        .onClick(() => {
-          relayError.set("");
-          relayStatus.set("");
-          relays.set(defaultRelays());
-        }),
-    )
-    .child(
-      new Span()
-        .size(13)
-        .color(fg(0.5))
-        .italic()
-        .text("unpublished changes")
-        .bindVisible(relaysDirty),
     );
 
   // ── assembly ──
@@ -407,34 +274,7 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
     .size(16)
     .color(fg(0.9))
     .child(hero)
-    .child(
-      new Box()
-        .flexCol()
-        .gap(10)
-        .grow()
-        .scrollY()
-        .padX(12)
-        .padY(10)
-        .child(identityPanel)
-        .child(relaysPanel)
-        .child(relaysActions)
-        .child(
-          new Notice("info")
-            .size(14)
-            .padY(4)
-            .padX(8)
-            .bindText(relayStatus)
-            .bindVisible(computed(() => !!relayStatus.get())),
-        )
-        .child(
-          new Notice("error")
-            .size(14)
-            .padY(4)
-            .padX(8)
-            .bindText(relayError)
-            .bindVisible(computed(() => !!relayError.get())),
-        ),
-    )
+    .child(new Box().flexCol().gap(10).grow().scrollY().padX(12).padY(10).child(identityPanel))
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 
   return { root, refresh };

@@ -6,8 +6,9 @@ session: https://claude.ai/code/session_01Br5D5Gu3WUcYKNvYGXf6tt
 tags: [terminal, p2p, debugging, ui]
 summary: >
   Terminal's "Remote…" failed with "pubkey must be 64 hex characters" on a key
-  the user never entered. The roster it auto-connected to turned out to be
-  perfectly valid — and the real bug was that it auto-connected at all.
+  the user never entered. The roster turned out to be perfectly valid, the real
+  bug was that it auto-connected at all — and the debug logging we added then
+  revealed the remote shell had never once worked over a real connection.
 ---
 
 Eric asked a simple question: the terminal has an option to connect to a remote
@@ -137,6 +138,69 @@ original symptom through it:
 One line, and a truncated key stops being a mystery. That's what should have
 existed the first time Eric hit this.
 
+## The logging immediately found a different bug
+
+Eric turned the flag on, picked SPARE-RIG-01 from the new list, and pasted this:
+
+```
+[shell-lobby] connect requested: "b7299da8…5b" (len=64, valid=true)
+[shell-lobby] peer resolved: MeomP8DSR284o9f3rsUm
+[shell-lobby] session open, sid: p2p-1
+```
+
+Negotiation clean end to end. Terminal: black. Not one byte.
+
+The data path is four lines in `p2p-wire.ts`, and one of them was the whole
+problem:
+
+```js
+if (!(payload.b instanceof Uint8Array)) return;
+```
+
+A silent `return`. Trystero only treats a message as binary when the **payload
+itself** is a TypedArray/ArrayBuffer/Blob — everything else goes through
+`toJson`, which in the vendored bundle is exactly `JSON.stringify`, no
+typed-array handling. We were sending `{v, sid, b: Uint8Array}`. So `b` arrived
+as `{"0":36,"1":32}`, the guard rejected it, and every frame in both directions
+went in the bin without a word.
+
+Which means the P2P remote shell had never worked over a real connection. Not
+once. And there's a precise reason nobody noticed: the loopback path
+(`send(payload, SELF)` in `js/network/index.ts`) uses `structuredClone`, which
+*preserves* typed arrays. Anything exercised locally passed. Only two actual
+machines could show it, and until this session nobody had put two machines in
+front of it.
+
+Eric's question, when I explained: *why was this not caught by the
+typechecker?*
+
+Because the type was a claim about a boundary the compiler can't see.
+`makeAction<T>(name)` is a generic **the caller instantiates** — we told it
+`T = DataPayload` with `b: Uint8Array`, and tsc checked, correctly, that both
+ends agreed with our declaration. Trystero's real contract is "JSON-serializable,
+or a top-level binary", and nothing forces those two statements to meet. The
+`as unknown as ShellRoom` cast on `joinRoom` had already thrown away Trystero's
+own types on the way in. The types were internally consistent and externally
+false, which is the most comfortable kind of wrong.
+
+The fix sends bytes top-level with `{v, sid}` in Trystero's metadata argument.
+It also needed `wrapSendBin` — the existing `wrapSend` only forwards two
+arguments, so reusing it would have typechecked through the cast and silently
+dropped the envelope, the identical bug one layer down.
+
+And the test that *does* catch this asserts the round trip rather than the
+declaration:
+
+```js
+const round = overJsonWire({ v: 1, sid: "p2p-1", b: bytes });
+expect(round.b instanceof Uint8Array).toBe(false);   // ← the regression
+expect(round.b).toEqual({ "0": 36, "1": 32 });
+```
+
+Plus two tests that drive the real demux through a fake action pair
+reproducing Trystero's encoding rule — because a fake that's *nicer* than the
+wire (structuredClone, say) is how this hid for so long.
+
 ## Lessons
 
 - **A tidy mechanism is not a diagnosis.** "This code path permits the failure"
@@ -153,6 +217,17 @@ existed the first time Eric hit this.
 - **Ask for the dump before writing the fix.** The console output took Eric ten
   seconds and saved me from shipping a confident explanation of the wrong
   thing.
+- **A type at a serialization boundary is a claim, not a guarantee.** Wherever
+  a generic gets instantiated by the caller — `makeAction<T>`, a cast on a
+  vendored handle — the compiler is checking your story against itself, not
+  against the wire. That's a place for a round-trip test.
+- **A silent `return` in a data path is a bug waiting for an audience.** Four
+  characters of logging on that branch would have turned "black terminal" into
+  "dropped 240 frames, payload is an object."
+- **Make fakes meaner than reality.** Loopback's `structuredClone` was kinder
+  than the wire, so every local test passed a broken protocol.
 
-The connection still needs the far side to say yes. It just doesn't pick who to
-ask anymore.
+The logging was supposed to explain an error message. It found instead that
+the feature it was instrumenting had never worked at all — which is a better
+outcome, and a reminder that the fastest way to learn what your system does is
+to make it say so out loud.

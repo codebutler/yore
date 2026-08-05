@@ -1,21 +1,27 @@
 # YoreNet
 
 System preferences for **YoreNet** — the peer-to-peer fabric this desktop
-comes online with. (Dial YoreNet itself from the tray: **YoreNet — offline**
-→ Connect.)
+comes online with.
 
-## Nostr
+## Fabric status
 
-Used by Chirp (and later other apps) for public relays and Blossom media.
+The header shows the live fabric state (the LED goes green when online) with
+peer, room, and traffic counters, plus a **Connect / Disconnect** button.
+Apps also bring the fabric up on demand — you rarely need to connect by hand.
 
-- **Identity** — your public **npub** (read-only). The secret key is minted
-  automatically and is not exported from this panel yet.
-- **Uploads** — audit log of Blossom media uploads. **Delete** asks that
-  Blossom server to remove the blob (best-effort — other mirrors and notes
-  that still point at the hash may remain).
-- Relay / Blossom server list prefs land here as the Nostr service ships.
+## This desktop's identity
 
-## Trystero
+Your system identity key, created at Log On. Everything this desktop
+publishes — presence, mail, posts — is signed by it; on the Nostr network it
+appears as the **npub** shown here (Copy puts it on the clipboard). The
+secret key is minted automatically and is not exported from this panel.
 
-Live mesh settings (WebRTC rooms used by Buzz, YoreLink collab, games, …)
-will live in this same panel later — not yet.
+## Nostr relays
+
+Where Nostr-speaking apps (Chirp today) publish and listen for this
+identity. Add or remove `wss://` relay URLs, then **Save & Publish** — the
+list is stored locally and published as a NIP-65 (kind 10002) note so peers
+know where to reach you.
+
+Chirp's Blossom media settings (servers + upload audit log) live in Chirp
+itself: **Profile → Media & Uploads…**

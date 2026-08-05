@@ -1,17 +1,13 @@
-// settings-yorenet store — the Nostr-side model ops (identity, NIP-65 relay
-// list, Blossom servers, upload audit) plus pure formatting helpers. No
+// settings-yorenet store — the system-identity + relay-list model ops. No
 // widget/toolkit imports and no signals: the view owns those and calls these
 // plain functions (issue #438's UI-only-view rule). Headless-clean at module
 // load — the nostr modules it imports only touch localStorage/IDB at call
-// time.
+// time. Blossom media settings (servers + upload audit) live with Chirp —
+// today's sole Blossom consumer — not here.
 
-import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
-import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
 import { ensureNostr } from "../../nostr/ensure.ts";
 import { userRelays, setUserRelays, DEFAULT_RELAYS } from "../../nostr/relays.ts";
 import { buildRelayList } from "../../chirp/nip.ts";
-
-export type { UploadAuditRow };
 
 export interface IdentityInfo {
   npub: string;
@@ -29,10 +25,6 @@ export function loadRelays(): string[] {
 
 export function defaultRelays(): string[] {
   return [...DEFAULT_RELAYS];
-}
-
-export function loadBlossomServers(): string[] {
-  return blossomServers();
 }
 
 /** Normalize a typed relay URL (bare hostnames get wss://); null when it
@@ -58,21 +50,7 @@ export async function publishRelays(urls: string[]): Promise<void> {
   await h.publish(buildRelayList(urls));
 }
 
-export async function loadUploads(): Promise<UploadAuditRow[]> {
-  return listUploads({ includeDeleted: true });
-}
-
-/** Best-effort DELETE of the blob on its Blossom server. */
-export async function deleteUpload(row: UploadAuditRow): Promise<void> {
-  await blossomDelete(row.id);
-}
-
 // ── pure formatting ──
-
-export function shortHash(sha: string): string {
-  if (sha.length <= 14) return sha;
-  return sha.slice(0, 10) + "…" + sha.slice(-4);
-}
 
 export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return "—";
@@ -85,17 +63,4 @@ export function formatBytes(n: number): string {
     i++;
   } while (v >= 1024 && i < units.length - 1);
   return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
-}
-
-export function formatWhen(ts: number): string {
-  try {
-    const d = new Date(ts);
-    return (
-      d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
-      " " +
-      d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    );
-  } catch {
-    return String(ts);
-  }
 }

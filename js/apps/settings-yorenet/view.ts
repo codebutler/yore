@@ -1,8 +1,9 @@
-// Settings → YoreNet view — the fabric control panel. A live status hero
-// (state LED, peer/room/traffic tiles, connect/disconnect) over three tabs:
-// Identity (npub + Blossom servers), Relays (NIP-65 list editor + publish),
-// Media (Blossom upload audit + best-effort delete). Model ops live in
-// ./store.ts; this file is widgets + signals only.
+// Settings → YoreNet view — the fabric control panel, system-focused. A live
+// status hero (state LED, peer/room/traffic tiles, connect/disconnect) over
+// two panels: the desktop's identity key and the Nostr relay list (NIP-65
+// editor + publish). Blossom media settings live with Chirp — today's sole
+// Blossom consumer. Model ops live in ./store.ts; this file is widgets +
+// signals only.
 
 import {
   Window,
@@ -17,8 +18,6 @@ import {
   Panel,
   StatTile,
   StatusBar,
-  EmptyState,
-  Tabs,
   Input,
   Spacer,
   signal,
@@ -41,20 +40,13 @@ import {
   disconnect,
   getRelayCount,
 } from "../../network/index.ts";
-import { confirmDialog } from "../../dialog.ts";
 import {
   loadIdentity,
   loadRelays,
   defaultRelays,
-  loadBlossomServers,
   normalizeRelayUrl,
   publishRelays,
-  loadUploads,
-  deleteUpload,
-  shortHash,
   formatBytes,
-  formatWhen,
-  type UploadAuditRow,
 } from "./store.ts";
 
 export interface YoreNetSettingsView {
@@ -124,18 +116,13 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
     }
   }
 
-  // ── nostr-side state ──
-  const tab = signal("identity");
+  // ── identity + relay state ──
   const npub = signal("");
   const npubMock = signal(false);
-  const blossom = signal<string[]>(loadBlossomServers());
   const relays = signal<string[]>(loadRelays());
   const relaysSaved = signal<string[]>(loadRelays());
   const relayStatus = signal("");
   const relayError = signal("");
-  const uploads = signal<UploadAuditRow[]>([]);
-  const uploadStatus = signal("");
-  const uploadsEmpty = computed(() => uploads.get().length === 0);
   const relaysDirty = computed(() => {
     const a = relays.get();
     const b = relaysSaved.get();
@@ -145,11 +132,8 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
   async function refresh(): Promise<void> {
     relayStatus.set("");
     relayError.set("");
-    uploadStatus.set("");
     relays.set(loadRelays());
     relaysSaved.set(loadRelays());
-    blossom.set(loadBlossomServers());
-    uploads.set(await loadUploads());
     try {
       const id = await loadIdentity();
       npub.set(id.npub);
@@ -199,24 +183,6 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
     } catch (e) {
       relayError.set("Publish failed: " + (e instanceof Error ? e.message : String(e)));
     }
-  }
-
-  async function onDeleteUpload(row: UploadAuditRow): Promise<void> {
-    if (row.deletedAt) return;
-    const ok = await confirmDialog(
-      "Ask the Blossom server to delete this blob?\n\n" +
-        "This only removes the copy on that server. Other servers and notes " +
-        "that link the hash may keep it alive.",
-      { title: "Delete upload", okLabel: "Delete" },
-    );
-    if (!ok) return;
-    try {
-      await deleteUpload(row);
-      uploadStatus.set("Deleted on server (best-effort).");
-    } catch (e) {
-      uploadStatus.set("Delete failed: " + (e instanceof Error ? e.message : String(e)));
-    }
-    uploads.set(await loadUploads());
   }
 
   async function copyText(text: string, btn: Button): Promise<void> {
@@ -314,7 +280,7 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
         ),
     );
 
-  // ── Identity tab ──
+  // ── identity panel ──
 
   const copyNpubBtn = new Button("Copy")
     .tint()
@@ -322,64 +288,36 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
     .bindDisabled(computed(() => !npub.get().startsWith("npub")))
     .onClick(() => void copyText(npub.get(), copyNpubBtn));
 
-  const identityPanel = new Box()
-    .flexCol()
-    .gap(10)
-    .grow()
-    .scrollY()
-    .padX(12)
-    .padY(10)
-    .bindVisible(computed(() => tab.get() === "identity"))
+  const identityPanel = new Panel("This desktop's identity")
+    .gap(8)
     .child(
-      new Panel("Nostr identity")
+      new Box()
+        .flexRow()
         .gap(8)
+        .items("start")
         .child(
-          new Box()
-            .flexRow()
-            .gap(8)
-            .items("start")
-            .child(
-              new Span()
-                .grow()
-                .minW(0)
-                .font(monoFont())
-                .size(14)
-                .lineHeight(1.4)
-                .wordBreak("break-all")
-                .color(fg(0.9))
-                .bindText(computed(() => npub.get() || "loading…")),
-            )
-            .child(new Badge().text("mock").bg(warn(0.3)).mT(2).bindVisible(npubMock))
-            .child(copyNpubBtn.flexNone()),
+          new Span()
+            .grow()
+            .minW(0)
+            .font(monoFont())
+            .size(14)
+            .lineHeight(1.4)
+            .wordBreak("break-all")
+            .color(fg(0.9))
+            .bindText(computed(() => npub.get() || "loading…")),
         )
-        .child(
-          hint(
-            "Your public key on the Nostr network. Chirp posts and media uploads are signed by this identity.",
-          ),
-        ),
+        .child(new Badge().text("mock").bg(warn(0.3)).mT(2).bindVisible(npubMock))
+        .child(copyNpubBtn.flexNone()),
     )
     .child(
-      new Panel("Blossom media servers")
-        .gap(6)
-        .child(
-          each(blossom, (url) =>
-            new Box()
-              .flexRow()
-              .gap(8)
-              .items("center")
-              .padY(2)
-              .child(new Dot(6).bg(accent(0.7)))
-              .child(new Span().font(monoFont()).size(14).color(fg(0.85)).text(url)),
-          ).flexCol(),
-        )
-        .child(
-          hint(
-            "Media you attach is uploaded to these servers (BUD-02), addressed by its content hash.",
-          ),
-        ),
+      hint(
+        "The system identity key, created at Log On. Everything this desktop " +
+          "publishes — presence, mail, posts — is signed by it; on Nostr it " +
+          "appears as this npub.",
+      ),
     );
 
-  // ── Relays tab ──
+  // ── relays panel ──
 
   const relayInput = new Input()
     .placeholder("wss://relay.example.com")
@@ -400,152 +338,57 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
       .child(new Span().grow().minW(0).font(monoFont()).size(14).color(fg(0.9)).text(url))
       .child(new IconButton("close", "Remove relay").iconSize(12).onClick(() => removeRelay(url)));
 
-  const relaysPanel = new Box()
-    .flexCol()
-    .gap(10)
-    .grow()
-    .scrollY()
-    .padX(12)
-    .padY(10)
-    .bindVisible(computed(() => tab.get() === "relays"))
-    .child(
-      hint(
-        "Relays carry your posts and messages. The list is published to the network (NIP-65, kind 10002) so peers know where to reach you.",
-      ),
-    )
-    .child(
-      new Panel("Relay list")
-        .gap(6)
-        .child(each(relays, relayRow).flexCol())
-        .child(
-          new Box()
-            .flexRow()
-            .gap(8)
-            .mT(4)
-            .child(relayInput)
-            .child(
-              new Button("Add")
-                .tint()
-                .nowrap()
-                .onClick(() => addRelay(relayInput.getValue())),
-            ),
-        ),
-    )
+  const relaysPanel = new Panel("Nostr relays")
+    .gap(6)
+    .child(each(relays, relayRow).flexCol())
     .child(
       new Box()
         .flexRow()
         .gap(8)
-        .items("center")
+        .mT(4)
+        .child(relayInput)
         .child(
-          new Button("Save & Publish")
-            .nowrap()
-            .bindDisabled(computed(() => !relaysDirty.get()))
-            .onClick(() => void onPublishRelays()),
-        )
-        .child(
-          new Button("Reset to Defaults")
+          new Button("Add")
             .tint()
             .nowrap()
-            .onClick(() => {
-              relayError.set("");
-              relayStatus.set("");
-              relays.set(defaultRelays());
-            }),
-        )
-        .child(
-          new Span()
-            .size(13)
-            .color(fg(0.5))
-            .italic()
-            .text("unpublished changes")
-            .bindVisible(relaysDirty),
+            .onClick(() => addRelay(relayInput.getValue())),
         ),
     )
     .child(
-      new Notice("info")
-        .size(14)
-        .padY(4)
-        .padX(8)
-        .bindText(relayStatus)
-        .bindVisible(computed(() => !!relayStatus.get())),
-    )
-    .child(
-      new Notice("error")
-        .size(14)
-        .padY(4)
-        .padX(8)
-        .bindText(relayError)
-        .bindVisible(computed(() => !!relayError.get())),
+      hint(
+        "Where Nostr-speaking apps (Chirp today) publish and listen for this " +
+          "identity. The list itself is published as NIP-65 (kind 10002) so " +
+          "peers know where to reach you.",
+      ),
     );
 
-  // ── Media tab ──
-
-  const uploadRow = (row: UploadAuditRow) => {
-    const deleted = !!row.deletedAt;
-    return new Box()
-      .flexRow()
-      .gap(10)
-      .items("center")
-      .padY(7)
-      .padX(2)
-      .borderBottom(fg(0.08))
-      .opacity(deleted ? 0.55 : 1)
-      .child(
-        new Box()
-          .flexCol()
-          .gap(2)
-          .grow()
-          .minW(0)
-          .child(
-            new Box()
-              .flexRow()
-              .gap(6)
-              .items("center")
-              .child(new Bold().font(monoFont()).size(14).text(shortHash(row.sha256)))
-              .child(deleted ? new Badge().text("deleted").bg(fg(0.15)) : new Span()),
-          )
-          .child(
-            new Span()
-              .size(13)
-              .color(fg(0.6))
-              .text(
-                `${row.mime} · ${formatBytes(row.size)} · ${row.sourceApp} · ${formatWhen(row.uploadedAt)}`,
-              ),
-          )
-          .child(new Span().size(12).color(fg(0.45)).font(monoFont()).text(row.server)),
-      )
-      .child(
-        new Button(deleted ? "Deleted" : "Delete")
-          .tint()
-          .nowrap()
-          .disabled(deleted)
-          .onClick(() => void onDeleteUpload(row)),
-      );
-  };
-
-  const uploadsList = each(uploads, uploadRow).flexCol().grow().minH(120);
-  uploadsList.child(new EmptyState("No uploads yet.").bindVisible(uploadsEmpty));
-
-  const mediaPanel = new Box()
-    .flexCol()
+  const relaysActions = new Box()
+    .flexRow()
     .gap(8)
-    .grow()
-    .scrollY()
-    .padX(12)
-    .padY(10)
-    .bindVisible(computed(() => tab.get() === "media"))
+    .items("center")
     .child(
-      hint(
-        "Every media upload from this desktop is logged here. Delete asks the hosting server to drop its copy — best-effort; other servers may keep theirs.",
-      ),
+      new Button("Save & Publish")
+        .nowrap()
+        .bindDisabled(computed(() => !relaysDirty.get()))
+        .onClick(() => void onPublishRelays()),
     )
-    .child(uploadsList)
+    .child(
+      new Button("Reset to Defaults")
+        .tint()
+        .nowrap()
+        .onClick(() => {
+          relayError.set("");
+          relayStatus.set("");
+          relays.set(defaultRelays());
+        }),
+    )
     .child(
       new Span()
         .size(13)
-        .color(accent(0.9))
-        .bindText(uploadStatus)
-        .bindVisible(computed(() => !!uploadStatus.get())),
+        .color(fg(0.5))
+        .italic()
+        .text("unpublished changes")
+        .bindVisible(relaysDirty),
     );
 
   // ── assembly ──
@@ -565,22 +408,33 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
     .color(fg(0.9))
     .child(hero)
     .child(
-      new Tabs(
-        [
-          { value: "identity", label: "Identity" },
-          { value: "relays", label: "Relays" },
-          { value: "media", label: "Media" },
-        ],
-        tab,
-      )
-        .flexNone()
-        .padT(10)
+      new Box()
+        .flexCol()
+        .gap(10)
+        .grow()
+        .scrollY()
         .padX(12)
-        .padB(0),
+        .padY(10)
+        .child(identityPanel)
+        .child(relaysPanel)
+        .child(relaysActions)
+        .child(
+          new Notice("info")
+            .size(14)
+            .padY(4)
+            .padX(8)
+            .bindText(relayStatus)
+            .bindVisible(computed(() => !!relayStatus.get())),
+        )
+        .child(
+          new Notice("error")
+            .size(14)
+            .padY(4)
+            .padX(8)
+            .bindText(relayError)
+            .bindVisible(computed(() => !!relayError.get())),
+        ),
     )
-    .child(identityPanel)
-    .child(relaysPanel)
-    .child(mediaPanel)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 
   return { root, refresh };

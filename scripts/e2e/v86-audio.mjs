@@ -14,6 +14,7 @@
 // (expects dev-server.py already running on the port; default 8935)
 
 import { chromium } from "playwright";
+import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 import { existsSync } from "fs";
 
 const PORT = process.argv[2] || "8935";
@@ -32,6 +33,9 @@ if (!localImage) fail("scripts/e2e/.cache/freedos722.img missing (curl it from i
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+// Boot windows (Tips / welcome sticky) composite above app windows and eat
+// clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
+await suppressBootWindows(page);
 
 // The bridge's [machines-audio] lines are the assertion channel.
 const audioLog = [];

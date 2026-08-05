@@ -126,3 +126,31 @@ deps `build-essential libsqlite3-dev zlib1g-dev`). Apt-shipped tools used elsewh
 
 **When you add a new workflow or a new `run: node …` / `bunx wrangler …` step,
 add the `setup-node@v4` pin and update this audit list.**
+
+## Run an e2e suite in parallel, not as N serial steps
+
+`e2e.yml`'s guest-services job used to run its ~11 emulator scenarios as ~11
+serial `run:` steps — 4m11s of wall clock on an 8-vCPU runner where each script
+drives one browser (~1 core). They now go through
+**`scripts/e2e/run-parallel.mjs`** in a single step (`"label=cmd"` args), which
+buffers each job's output, repeats any failure at the end, and retries failures
+serially once. Two rules came out of building it:
+
+- **Concurrency: one job per two cores** (the runner's default; override with
+  `--jobs`/`E2E_JOBS`). At one-per-core the guests boot ~3x slower and the
+  scripts' fixed 30s waits start expiring — a booting emulator is CPU-bound, so
+  oversubscription produces timeouts, not merely slower runs. Measured: 4-core
+  box, 11 scenarios — 337s serial, 174s at `--jobs 2` (all pass), one hard
+  timeout at `--jobs 4`.
+- **Keep it in ONE job, not a matrix.** A runner job per scenario would pay the
+  `namespace-profile-md` queue wait (40s–3min, measured) eleven times over.
+
+**The boot-window race this exposed** (`scripts/e2e/lib/quiet-desktop.mjs`):
+the machines/vnet scripts killed the Tip of the Day + welcome sticky windows
+ONCE, after a fixed `waitForTimeout`. The Startup alias opens Tips whenever boot
+gets there, so under load it appears AFTER the kill, composites above the app
+window, and swallows every click until a 30s locator timeout. `suppressBootWindows(page)`
+sweeps them continuously from an init script instead. Two notes: **detach the
+window (`w.remove()`), don't press its close button** — closing the sticky raises
+an unsaved-changes modal whose backdrop blocks clicks just as well; and
+`yore.tips.disabled`, which several older e2e scripts set, is **read by nobody**.

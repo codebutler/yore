@@ -1,9 +1,9 @@
 // DOSBox body view — the toolkit chrome for the emulator window. Like Tux
 // Racer, there is no toolbar or statusbar: the whole window is the emulator's
 // <canvas> stage (with a boot/error overlay). So the view builds only a Window +
-// one `.hostEl()` host Box (the black stage), handed to dosbox-window.ts (the
-// DOM driver), which builds the canvas + overlays the js-dos engine expects and
-// drives boot/reboot/mirror. Same `.hostEl()` seam as Cam / ClassiCube.
+// one `.hostEl()` host Box (the black stage), handed to dosbox-window.ts, which
+// builds the canvas + overlays via `sdk/platform/engine-host.ts`'s `EngineHost`
+// and drives boot/reboot/the sync-VFS servicer. Same `.hostEl()` seam as DOOM.
 
 import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 

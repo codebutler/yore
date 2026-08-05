@@ -195,6 +195,18 @@ export interface EngineHost {
    *  as any other platform-handed handle. */
   canvasEl(): El;
   blitTarget(): BlitTarget;
+  /** Transfer this canvas's rendering control OFFSCREEN and hand back the
+   *  `OffscreenCanvas` — for an engine whose OWN worker renders the whole
+   *  surface itself (DOSBox: SDL1 runs off-thread and draws straight into a
+   *  transferred canvas), as opposed to a glue-managed `boot()` engine that
+   *  the main thread hands its canvas ELEMENT to instead. `OffscreenCanvas`
+   *  is a webworker-lib type (like `BlitTarget`'s `ImageData`), so a
+   *  DOM-free caller may hold it and pass it straight into
+   *  `Worker.postMessage(msg, [offscreen])` as a transferable without ever
+   *  naming `HTMLCanvasElement`. Callable at most once per host — the
+   *  underlying DOM call itself throws on a second transfer, same as
+   *  calling it twice on a raw canvas would. */
+  takeOffscreen(): OffscreenCanvas;
   /** Grab focus into the canvas (`preventScroll` baked in) — the "pull
    *  focus once the picker hands off to the booted engine" call. */
   focus(): void;
@@ -617,6 +629,10 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       return canvasElHandle;
     },
 
+    takeOffscreen(): OffscreenCanvas {
+      return canvas.transferControlToOffscreen();
+    },
+
     blitTarget(): BlitTarget {
       if (!ctx2d) {
         ctx2d = canvas.getContext("2d");
@@ -632,6 +648,10 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
 
     focus(): void {
       canvas.focus({ preventScroll: true });
+    },
+
+    installRefocusGuard(): void {
+      installRefocusGuard(canvas);
     },
 
     setCssSize(w: number, h: number): void {

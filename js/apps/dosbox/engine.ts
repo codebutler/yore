@@ -15,15 +15,31 @@
 // now stream straight through the servicer to YoreFS, and external changes
 // evict the servicer's read-cache via a vfs.subscribe → invalidatePath wire.
 //
-// DOM-free: receives an EngineHost handle (sdk/platform/engine-host.ts) and
-// delegates canvas operations through it. Input handling uses the El abstraction
-// to avoid direct DOM type names.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. `EngineHost` (sdk/platform/engine-host.ts) owns the
+// canvas element itself; DOSBox never calls its glue-managed `boot()` (there
+// is no emscripten Module here — the worker runs its own wasm and drives the
+// transferred OffscreenCanvas directly), so this file uses only the host's
+// canvas/offscreen/focus/refocus-guard surface. Keyboard/mouse forwarding
+// rides `sdk/platform/dom.ts`'s typed input primitives (`onGlobalKeys`,
+// `onGlobalPointerStream`, `El.onPointerStream`/`onWheel`) — never a raw
+// `KeyboardEvent`/`MouseEvent`/`WheelEvent`, same posture as chopper's
+// `input.ts`.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 import * as vfs from "../../vfs/index.ts";
+import {
+  onGlobalKeys,
+  onGlobalPointerStream,
+  type El,
+  type KeySample,
+  type PointerSample,
+  type WheelSample,
+  type Dispose,
+} from "../../../sdk/platform/dom.ts";
 import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
 
 // The VFS folder that backs the persistent C: drive.
@@ -46,9 +62,9 @@ export type DosProgram =
 export interface EngineInstance {
   host: EngineHost;
   worker: Worker;
-  canvasEl: unknown; // El handle (opaque)
+  canvasEl: El;
   persistent: boolean;
-  _cleanups: (() => void)[];
+  _cleanups: Dispose[];
 }
 
 let instance: EngineInstance | null = null; // resolved after bootEngine()
@@ -84,11 +100,14 @@ export async function bootEngine({
       );
     }
 
-    // Get canvas from host and transfer to worker
+    // Canvas: hand the whole surface off to the worker. DOSBox's SDL1
+    // backend renders directly into the transferred OffscreenCanvas — this
+    // engine never draws a frame itself, so it needs the canvas only for
+    // input coordinates/focus, not a 2d context.
     const canvasEl = host.canvasEl();
-    const offscreen = (canvasEl.raw as HTMLCanvasElement).transferControlToOffscreen();
+    const offscreen = host.takeOffscreen();
     const worker = new Worker(WORKER_URL);
-    const cleanups: (() => void)[] = [];
+    const cleanups: Dispose[] = [];
 
     // ── sync-VFS servicer for the persistent C: drive ─────────────────────────
     // The worker's VFSFS client blocks on Atomics.wait over this SAB; we service
@@ -110,19 +129,19 @@ export async function bootEngine({
     }
 
     // ── main-thread audio: schedule the worker's PCM gaplessly on master gain ──
+    // getAudioCtx/getMasterGain resolve through js/audio.ts's loose seam — this
+    // file never names AudioContext/GainNode (not nodom-legal; see
+    // .claude/rules/workers.md's audio-type note).
     let nextAudioTime = 0;
-    const playPCM = (sampleRate: number, channels: ArrayBufferView[]): void => {
+    const playPCM = (sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void => {
       void ensureAudio();
       const ctx = getAudioCtx();
       if (!ctx) return;
       if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-      const frames = (channels[0] as unknown as { length: number } | undefined)?.length || 0;
+      const frames = channels[0]?.length || 0;
       if (!frames) return;
       const buf = ctx.createBuffer(channels.length, frames, sampleRate);
-      for (let c = 0; c < channels.length; c++) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        buf.copyToChannel(channels[c] as any, c);
-      }
+      for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
       const src = ctx.createBufferSource();
       src.buffer = buf;
       const gain = getMasterGain();
@@ -146,7 +165,7 @@ export async function bootEngine({
       const m = e.data as {
         type: string;
         sampleRate?: number;
-        channels?: ArrayBufferView[];
+        channels?: Float32Array<ArrayBuffer>[];
         text?: string;
       };
       switch (m.type) {
@@ -177,7 +196,7 @@ export async function bootEngine({
           break;
       }
     };
-    worker.onerror = () => console.warn("[dosbox worker] error");
+    worker.onerror = (ev: ErrorEvent) => console.warn("[dosbox worker]", ev.message);
 
     const bootMsg: Record<string, unknown> = { type: "boot", canvas: offscreen, base: BASE };
     if (persistent) bootMsg.sab = sab; // SHARED (not transferred)
@@ -187,28 +206,15 @@ export async function bootEngine({
       bootMsg.program = { bytes: program.bytes, name: program.name, run: program.run };
     worker.postMessage(bootMsg, [offscreen]);
 
-    // ── input forwarding: DOM events here → injected into SDL in the worker ────
+    // ── input forwarding: platform samples here → injected into SDL in the worker ──
     const buttons = [false, false, false]; // left, middle, right
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
-    const frac = (pointerData: { clientX: number; clientY: number }) => {
+    const frac = (clientX: number, clientY: number) => {
       const r = canvasEl.measure();
-      return {
-        fx: (pointerData.clientX - r.left) / r.width,
-        fy: (pointerData.clientY - r.top) / r.height,
-      };
+      return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
     };
-    const sendMouse = (
-      kind: string,
-      clientX: number,
-      clientY: number,
-      button: number,
-      detail: number,
-      ctrl: boolean,
-      shift: boolean,
-      alt: boolean,
-      meta: boolean,
-    ) => {
-      const { fx, fy } = frac({ clientX, clientY });
+    const sendMouse = (kind: string, p: PointerSample, button?: number) => {
+      const { fx, fy } = frac(p.clientX, p.clientY);
       worker.postMessage({
         type: "input",
         ev: "mouse",
@@ -217,153 +223,71 @@ export async function bootEngine({
         fy,
         button: button ?? 0,
         buttons: buttonsMask(),
-        detail,
-        ctrl,
-        shift,
-        alt,
-        meta,
+        detail: p.detail,
+        ctrl: p.ctrl,
+        shift: p.shift,
+        alt: p.alt,
+        meta: p.meta,
       });
     };
 
-    // Use El.on() for event handling instead of direct addEventListener
     cleanups.push(
-      canvasEl.on("mousemove", (e: Event) => {
-        const clientX = (e as unknown as { clientX: number }).clientX || 0;
-        const clientY = (e as unknown as { clientY: number }).clientY || 0;
-        const ctrlKey = (e as unknown as { ctrlKey: boolean }).ctrlKey || false;
-        const shiftKey = (e as unknown as { shiftKey: boolean }).shiftKey || false;
-        const altKey = (e as unknown as { altKey: boolean }).altKey || false;
-        const metaKey = (e as unknown as { metaKey: boolean }).metaKey || false;
-        sendMouse("mousemove", clientX, clientY, 0, 0, ctrlKey, shiftKey, altKey, metaKey);
+      canvasEl.onPointerStream({
+        onMove: (p) => sendMouse("mousemove", p),
+        onDown: (p) => {
+          canvasEl.focus();
+          if (p.button < 3) buttons[p.button] = true;
+          sendMouse("mousedown", p, p.button);
+        },
+      }),
+    );
+
+    // Global mouseup (can fire outside canvas).
+    cleanups.push(
+      onGlobalPointerStream({
+        onUp: (p) => {
+          if (p.button < 3) buttons[p.button] = false;
+          sendMouse("mouseup", p, p.button);
+        },
       }),
     );
 
     cleanups.push(
-      canvasEl.on("mousedown", (e: Event) => {
-        const clientX = (e as unknown as { clientX: number }).clientX || 0;
-        const clientY = (e as unknown as { clientY: number }).clientY || 0;
-        const button = (e as unknown as { button: number }).button || 0;
-        const detail = (e as unknown as { detail: number }).detail || 0;
-        const ctrlKey = (e as unknown as { ctrlKey: boolean }).ctrlKey || false;
-        const shiftKey = (e as unknown as { shiftKey: boolean }).shiftKey || false;
-        const altKey = (e as unknown as { altKey: boolean }).altKey || false;
-        const metaKey = (e as unknown as { metaKey: boolean }).metaKey || false;
-        canvasEl.focus();
-        if (button < 3) buttons[button] = true;
-        sendMouse(
-          "mousedown",
-          clientX,
-          clientY,
-          button,
-          detail,
-          ctrlKey,
-          shiftKey,
-          altKey,
-          metaKey,
-        );
+      canvasEl.onWheel((w: WheelSample) => {
+        w.consume();
+        const { fx, fy } = frac(w.x, w.y);
+        worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY: w.dy });
       }),
     );
+    // contextmenu suppression is already handled by EngineHostOpts.contextMenu
+    // = "suppress" (dosbox-window.ts's createEngineHost call) — no separate
+    // handler needed here.
 
-    // Global mouseup (can fire outside canvas)
-    const onUp = (e: Event) => {
-      const button = (e as unknown as { button: number }).button || 0;
-      const clientX = (e as unknown as { clientX: number }).clientX || 0;
-      const clientY = (e as unknown as { clientY: number }).clientY || 0;
-      const ctrlKey = (e as unknown as { ctrlKey: boolean }).ctrlKey || false;
-      const shiftKey = (e as unknown as { shiftKey: boolean }).shiftKey || false;
-      const altKey = (e as unknown as { altKey: boolean }).altKey || false;
-      const metaKey = (e as unknown as { metaKey: boolean }).metaKey || false;
-      if (button < 3) buttons[button] = false;
-      sendMouse("mouseup", clientX, clientY, button, 0, ctrlKey, shiftKey, altKey, metaKey);
-    };
-    window.addEventListener("mouseup", onUp);
-    cleanups.push(() => window.removeEventListener("mouseup", onUp));
-
-    cleanups.push(
-      canvasEl.on("wheel", (e: Event) => {
-        e.preventDefault?.();
-        const clientX = (e as unknown as { clientX: number }).clientX || 0;
-        const clientY = (e as unknown as { clientY: number }).clientY || 0;
-        const deltaY = (e as unknown as { deltaY: number }).deltaY || 0;
-        const { fx, fy } = frac({ clientX, clientY });
-        worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY });
-      }),
-    );
-
-    cleanups.push(
-      canvasEl.on("contextmenu", (e: Event) => {
-        e.preventDefault?.();
-      }),
-    );
-
-    // Keyboard: global listener with focus check (capture phase)
-    const canvasRoot = canvasEl.raw.getRootNode();
-    const hasFocus = () => {
-      const root = canvasRoot instanceof ShadowRoot ? canvasRoot : null;
-      return canvasEl.raw.isConnected && (root ? root.activeElement === canvasEl.raw : true);
-    };
-    const sendKey = (
-      kind: string,
-      key: string,
-      code: string,
-      keyCode: number,
-      location: number,
-      repeat: boolean,
-      ctrl: boolean,
-      shift: boolean,
-      alt: boolean,
-      meta: boolean,
-    ) => {
-      if (!hasFocus()) return;
+    // Keyboard: window-wide, gated on the canvas holding DOM focus (matches
+    // the classic single-listener-per-window shape; `El.onKeys` won't do —
+    // DOSBox's canvas is never the literal keydown target once focus is
+    // grabbed via a synthetic click elsewhere in the window, so the
+    // module-level, focus-gated stream is the one that fires reliably).
+    const sendKey = (k: KeySample) => {
+      if (!canvasEl.hasFocus()) return;
       worker.postMessage({
         type: "input",
         ev: "key",
-        kind,
-        key,
-        code,
-        keyCode,
+        kind: k.kind === "down" ? "keydown" : "keyup",
+        key: k.key,
+        code: k.code,
+        keyCode: k.keyCode,
         charCode: 0,
-        location,
-        repeat,
-        ctrl,
-        shift,
-        alt,
-        meta,
+        location: k.location,
+        repeat: k.repeat,
+        ctrl: k.ctrl,
+        shift: k.shift,
+        alt: k.alt,
+        meta: k.meta,
       });
+      k.consume();
     };
-
-    const onKeyDown = (e: Event) => {
-      const key = (e as unknown as { key: string }).key || "";
-      const code = (e as unknown as { code: string }).code || "";
-      const keyCode = (e as unknown as { keyCode: number }).keyCode || 0;
-      const location = (e as unknown as { location: number }).location || 0;
-      const repeat = (e as unknown as { repeat: boolean }).repeat || false;
-      const ctrlKey = (e as unknown as { ctrlKey: boolean }).ctrlKey || false;
-      const shiftKey = (e as unknown as { shiftKey: boolean }).shiftKey || false;
-      const altKey = (e as unknown as { altKey: boolean }).altKey || false;
-      const metaKey = (e as unknown as { metaKey: boolean }).metaKey || false;
-      sendKey("keydown", key, code, keyCode, location, repeat, ctrlKey, shiftKey, altKey, metaKey);
-      if (hasFocus()) e.preventDefault?.();
-    };
-    const onKeyUp = (e: Event) => {
-      const key = (e as unknown as { key: string }).key || "";
-      const code = (e as unknown as { code: string }).code || "";
-      const keyCode = (e as unknown as { keyCode: number }).keyCode || 0;
-      const location = (e as unknown as { location: number }).location || 0;
-      const repeat = (e as unknown as { repeat: boolean }).repeat || false;
-      const ctrlKey = (e as unknown as { ctrlKey: boolean }).ctrlKey || false;
-      const shiftKey = (e as unknown as { shiftKey: boolean }).shiftKey || false;
-      const altKey = (e as unknown as { altKey: boolean }).altKey || false;
-      const metaKey = (e as unknown as { metaKey: boolean }).metaKey || false;
-      sendKey("keyup", key, code, keyCode, location, repeat, ctrlKey, shiftKey, altKey, metaKey);
-      if (hasFocus()) e.preventDefault?.();
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
-    cleanups.push(() => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-    });
+    cleanups.push(onGlobalKeys(sendKey));
 
     await ready;
 
@@ -375,8 +299,11 @@ export async function bootEngine({
       _cleanups: cleanups,
     };
 
-    // Focus the canvas so keyboard routes here; refocus on pointer activity.
+    // Focus the canvas so keyboard routes here; refocus on pointer activity
+    // anywhere in the window (DOSBox never calls host.boot(), so the
+    // refocus guard boot() installs automatically has to be wired here).
     host.focus();
+    host.installRefocusGuard();
     return instance;
   })().catch((err: unknown) => {
     bootPromise = null; // allow retry after a failed boot

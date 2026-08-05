@@ -267,6 +267,7 @@ function pointerSampleFrom(e: MouseEvent): PointerSample {
     alt: e.altKey,
     ctrl: e.ctrlKey,
     meta: e.metaKey,
+    detail: e.detail,
     pointerType,
     preventDefault: () => e.preventDefault(),
     consume: () => {
@@ -692,6 +693,17 @@ export class El {
    *  stack entry against the flyout a hovered row's `closest()` resolved to). */
   is(node: Node): boolean {
     return this.raw === node;
+  }
+  /** Whether this element currently holds DOM focus — shadow-root-aware: an
+   *  element mounted inside a shadow root reads `activeElement` off its OWN
+   *  root, since `document.activeElement` retargets to the shadow HOST once
+   *  the element is inside one (same retargeting `pointer-lock.ts`'s
+   *  `locked()` reads around, and `js/shadow-selection.ts`'s header
+   *  comment). An engine-host input bridge (DOSBox) gates its keyboard
+   *  forwarding on this instead of a raw `document.activeElement` read. */
+  hasFocus(): boolean {
+    const root = this.raw.getRootNode() as ShadowRoot | Document;
+    return this.raw.isConnected && root.activeElement === this.raw;
   }
   /** The closest ancestor window frame (`.yore-window`), resolved by walking up
    *  through one shadow boundary (`getRootNode().host`) when this element

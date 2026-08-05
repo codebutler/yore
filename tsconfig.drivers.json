@@ -29,8 +29,6 @@
     "js/apps/chirp/chirp-window.ts",
     "js/apps/chopper/chopper-window.ts",
     "js/apps/classicube/engine.ts",
-    "js/apps/dosbox/dosbox-window.ts",
-    "js/apps/dosbox/engine.ts",
     "js/apps/egg/egg-window.ts",
     "js/apps/filer/filer-window.ts",
     "js/apps/glider/glider-window.ts",

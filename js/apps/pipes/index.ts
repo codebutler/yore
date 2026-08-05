@@ -8,7 +8,8 @@
 // Strokes are batched per-color so the per-frame redraw is ~6 stroke
 // calls regardless of segment count.
 
-import { registerLayer } from "../../canvas-grid.ts";
+import { registerWallpaper, type WallpaperGeom } from "../../lib/wallpaper-host.ts";
+import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
 
 const STEP_HZ = 14;
 const MAX_PIPES = 5;
@@ -156,7 +157,9 @@ export function create() {
     if (active) return;
     active = true;
     state = freshState();
-    unregister = registerLayer(draw);
+    unregister = registerWallpaper("pipes", {
+      onDraw: draw,
+    });
   }
 
   function stop() {
@@ -173,21 +176,11 @@ export function create() {
     return active;
   }
 
-  function draw({
-    ctx,
-    W,
-    H,
-    CELL,
-  }: {
-    ctx: CanvasRenderingContext2D;
-    W: number;
-    H: number;
-    CELL: number;
-  }) {
+  function draw(surface: CanvasSurface, geom: WallpaperGeom) {
     if (!state) return;
     const s = state;
-    const cols = Math.floor(W / CELL);
-    const rows = Math.floor(H / CELL);
+    const cols = Math.floor(geom.W / geom.CELL);
+    const rows = Math.floor(geom.H / geom.CELL);
     if (cols !== s.cols || rows !== s.rows) {
       // Viewport changed — restart cleanly rather than risking stale cells.
       s.occupied.clear();
@@ -216,7 +209,8 @@ export function create() {
       bucket.segs.push(seg);
     }
 
-    ctx.lineWidth = CELL * PIPE_WIDTH_RATIO;
+    const ctx = surface.ctx();
+    ctx.lineWidth = geom.CELL * PIPE_WIDTH_RATIO;
     ctx.lineCap = "butt";
     for (const { color, segs } of byColor.values()) {
       ctx.strokeStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
@@ -224,10 +218,10 @@ export function create() {
       ctx.shadowBlur = 6;
       ctx.beginPath();
       for (const seg of segs) {
-        const cx1 = seg.x1 * CELL + CELL / 2;
-        const cy1 = seg.y1 * CELL + CELL / 2;
-        const cx2 = seg.x2 * CELL + CELL / 2;
-        const cy2 = seg.y2 * CELL + CELL / 2;
+        const cx1 = seg.x1 * geom.CELL + geom.CELL / 2;
+        const cy1 = seg.y1 * geom.CELL + geom.CELL / 2;
+        const cx2 = seg.x2 * geom.CELL + geom.CELL / 2;
+        const cy2 = seg.y2 * geom.CELL + geom.CELL / 2;
         ctx.moveTo(cx1, cy1);
         ctx.lineTo(cx2, cy2);
       }

@@ -6,8 +6,9 @@
 // with their glow baked in — the per-frame draw becomes a cheap
 // drawImage instead of fillText + shadowBlur. Press Escape to stop.
 
-import { registerLayer } from "../../canvas-grid.ts";
-import { pushHandler } from "../../keyboard.ts";
+import { registerWallpaper, type WallpaperGeom } from "../../lib/wallpaper-host.ts";
+import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
+import type { KeySample } from "../../sdk/platform/dom.ts";
 
 const TRAIL_MIN = 8;
 const TRAIL_MAX = 22;
@@ -47,27 +48,13 @@ function rgb(c: number[]) {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 
-// The per-frame payload canvas-grid.js passes to every registered layer.
-type LayerFrame = {
-  ctx: CanvasRenderingContext2D;
-  theme: { crosshair: number[] };
-  now: number;
-  dt: number;
-  W: number;
-  H: number;
-  CELL: number;
-  oY: number;
-  cols: number;
-  rows: number;
-};
 
 export function create() {
   let active = false;
   let unregister: (() => void) | null = null;
-  let unregisterKey: (() => void) | null = null;
   let paused = false;
   let columns: ReturnType<typeof newColumn>[] = [];
-  let atlas: { cellSize: number; canvas: HTMLCanvasElement; fontSize: number } | null = null;
+  let atlas: { cellSize: number; canvas: OffscreenCanvas; fontSize: number } | null = null;
   let atlasKey: string | null = null;
 
   function start() {
@@ -75,18 +62,22 @@ export function create() {
     active = true;
     columns = [];
     paused = false;
-    unregisterKey = pushHandler("matrix", (e: { key: string }) => {
-      if (e.key === "Escape") {
-        stop();
-        return true;
-      }
-      if (e.key === " ") {
-        paused = !paused;
-        return true;
-      }
-      return false;
+    unregister = registerWallpaper("matrix", {
+      onDraw: draw,
+      onKey: (sample: KeySample) => {
+        if (sample.kind === "down") {
+          if (sample.key === "Escape") {
+            stop();
+            return true;
+          }
+          if (sample.key === " ") {
+            paused = !paused;
+            return true;
+          }
+        }
+        return false;
+      },
     });
-    unregister = registerLayer(draw);
   }
 
   function stop() {
@@ -95,10 +86,6 @@ export function create() {
     if (unregister) {
       unregister();
       unregister = null;
-    }
-    if (unregisterKey) {
-      unregisterKey();
-      unregisterKey = null;
     }
     columns = [];
   }
@@ -132,9 +119,7 @@ export function create() {
   function buildAtlas(CELL: number, color: number[]) {
     const fontSize = Math.ceil((CELL + 2) * SCALE_MAX);
     const cellSize = fontSize + ATLAS_PADDING * 2;
-    const canvas = document.createElement("canvas");
-    canvas.width = cellSize * CHARS.length;
-    canvas.height = cellSize;
+    const canvas = new OffscreenCanvas(cellSize * CHARS.length, cellSize);
     const c = canvas.getContext("2d")!;
     c.font = `${fontSize}px "Share Tech Mono", "VT323", monospace`;
     c.textBaseline = "middle";
@@ -168,27 +153,29 @@ export function create() {
     return { canvas, cellSize, fontSize };
   }
 
-  function ensureAtlas(theme: { crosshair: number[] }, CELL: number) {
+  function ensureAtlas(theme: Record<string, any>, CELL: number) {
     // Atlas is keyed by accent color + cell size so a theme change rebuilds it.
-    const key = theme.crosshair.join(",") + ":" + CELL;
+    const crosshair = theme.crosshair as number[] || [200, 200, 200];
+    const key = crosshair.join(",") + ":" + CELL;
     if (atlas && atlasKey === key) return;
-    atlas = buildAtlas(CELL, theme.crosshair);
+    atlas = buildAtlas(CELL, crosshair);
     atlasKey = key;
   }
 
-  function draw({ ctx, theme, dt: rawDt, H, CELL, oY, cols }: LayerFrame) {
+  function draw(surface: CanvasSurface, geom: WallpaperGeom) {
     // Zero dt while paused freezes positions, mutations, and new spawns but
     // keeps painting the current frame so the rain is visibly frozen.
-    const dt = paused ? 0 : rawDt;
-    ensureAtlas(theme, CELL);
+    const dt = paused ? 0 : geom.dt;
+    ensureAtlas(geom.theme, geom.CELL);
     if (!atlas) return;
     const aSize = atlas.cellSize;
     const sourceCanvas = atlas.canvas;
+    const ctx = surface.ctx();
 
-    while (columns.length < cols) columns.push(newColumn());
-    if (columns.length > cols) columns.length = cols;
+    while (columns.length < geom.cols) columns.push(newColumn());
+    if (columns.length > geom.cols) columns.length = geom.cols;
 
-    for (let i = 0; i < cols; i++) {
+    for (let i = 0; i < geom.cols; i++) {
       const col = columns[i];
 
       if (col.strands.length < MAX_STRANDS_PER_COL && Math.random() < SPAWN_RATE * dt) {
@@ -203,7 +190,7 @@ export function create() {
       for (let si = col.strands.length - 1; si >= 0; si--) {
         const s = col.strands[si];
         s.pos += s.speed * dt;
-        const cellPx = s.scale * CELL;
+        const cellPx = s.scale * geom.CELL;
         const headRow = Math.floor(s.pos);
         if (headRow !== s.lastHead && headRow >= 0) {
           s.chars[headRow] = PICK_POOL[(Math.random() * PICK_POOL.length) | 0];
@@ -211,7 +198,7 @@ export function create() {
         }
 
         const destSize = aSize * (s.scale / SCALE_MAX);
-        const xCenter = i * CELL + CELL / 2;
+        const xCenter = i * geom.CELL + geom.CELL / 2;
         const destX = xCenter - destSize / 2;
 
         for (let t = 0; t < s.trail; t++) {
@@ -221,8 +208,8 @@ export function create() {
           // at `speed` jumps/sec. Using `s.pos` here made trail chars drift
           // sub-pixel and snap upward at each row crossing, which read as the
           // glyphs cycling upward instead of the rain falling.
-          const rowYTop = r * cellPx + oY;
-          if (rowYTop > H || rowYTop < -cellPx) continue;
+          const rowYTop = r * cellPx + geom.oY;
+          if (rowYTop > geom.H || rowYTop < -cellPx) continue;
           // Mutations only happen near the leading edge — once a char drifts
           // deeper into the trail it locks in for the rest of its life.
           if (t > 0 && t <= MUTATE_DEPTH && s.chars[r] && Math.random() < MUTATE_RATE * dt) {
@@ -250,7 +237,7 @@ export function create() {
             destSize,
           );
         }
-        if ((s.pos - s.trail) * cellPx > H) {
+        if ((s.pos - s.trail) * cellPx > geom.H) {
           col.strands.splice(si, 1);
         }
       }

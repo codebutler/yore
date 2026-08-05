@@ -4,8 +4,9 @@
 // the playfield when dragged. The simulation wraps torus-style at the
 // viewport edges. Press Escape to stop.
 
-import { registerLayer } from "../../canvas-grid.ts";
-import { pushHandler } from "../../keyboard.ts";
+import { registerWallpaper, type WallpaperGeom } from "../../lib/wallpaper-host.ts";
+import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
+import type { KeySample } from "../../sdk/platform/dom.ts";
 import { fillObstacleMask } from "../../desktop-obstacles.ts";
 
 const STEP_MS = 110; // ~9 generations/sec
@@ -19,7 +20,6 @@ function rgba(c: number[], a: number) {
 export function create() {
   let active = false;
   let unregister: (() => void) | null = null;
-  let unregisterKey: (() => void) | null = null;
   let paused = false;
   let cols = 0;
   let rows = 0;
@@ -35,18 +35,22 @@ export function create() {
     cur = next = obstacles = null;
     lastStep = 0;
     paused = false;
-    unregisterKey = pushHandler("conway", (e: { key: string }) => {
-      if (e.key === "Escape") {
-        stop();
-        return true;
-      }
-      if (e.key === " ") {
-        paused = !paused;
-        return true;
-      }
-      return false;
+    unregister = registerWallpaper("conway", {
+      onDraw: draw,
+      onKey: (sample: KeySample) => {
+        if (sample.kind === "down") {
+          if (sample.key === "Escape") {
+            stop();
+            return true;
+          }
+          if (sample.key === " ") {
+            paused = !paused;
+            return true;
+          }
+        }
+        return false;
+      },
     });
-    unregister = registerLayer(draw);
   }
 
   function stop() {
@@ -55,10 +59,6 @@ export function create() {
     if (unregister) {
       unregister();
       unregister = null;
-    }
-    if (unregisterKey) {
-      unregisterKey();
-      unregisterKey = null;
     }
     cur = next = obstacles = null;
     cols = rows = 0;
@@ -128,23 +128,9 @@ export function create() {
     next = tmp;
   }
 
-  function draw({
-    ctx,
-    theme,
-    CELL,
-    oY,
-    cols: gridCols,
-    rows: gridRows,
-  }: {
-    ctx: CanvasRenderingContext2D;
-    theme: { fill: number[] };
-    CELL: number;
-    oY: number;
-    cols: number;
-    rows: number;
-  }) {
-    if (cols !== gridCols || rows !== gridRows) reset(gridCols, gridRows);
-    recomputeObstacles(CELL);
+  function draw(surface: CanvasSurface, geom: WallpaperGeom) {
+    if (cols !== geom.cols || rows !== geom.rows) reset(geom.cols, geom.rows);
+    recomputeObstacles(geom.CELL);
 
     const now = performance.now();
     if (!paused && (!lastStep || now - lastStep >= STEP_MS)) {
@@ -155,15 +141,17 @@ export function create() {
     const obs = obstacles!;
 
     // Batch alive cells into a single path so we fillRect once.
-    ctx.fillStyle = rgba(theme.fill, CELL_ALPHA);
+    const ctx = surface.ctx();
+    const fill = geom.theme.fill as number[] || [200, 200, 200];
+    ctx.fillStyle = rgba(fill, CELL_ALPHA);
     ctx.beginPath();
     for (let y = 0; y < rows; y++) {
       const row = y * cols;
-      const yPx = y * CELL + oY + 1;
+      const yPx = y * geom.CELL + geom.oY + 1;
       for (let x = 0; x < cols; x++) {
         const idx = row + x;
         if (c[idx] && !obs[idx]) {
-          ctx.rect(x * CELL + 1, yPx, CELL - 2, CELL - 2);
+          ctx.rect(x * geom.CELL + 1, yPx, geom.CELL - 2, geom.CELL - 2);
         }
       }
     }

@@ -12,8 +12,10 @@
 // (continuous escape time) softens the contour bands so they don't
 // alias at the boundary.
 
+import { registerWallpaper, type WallpaperGeom } from "../../lib/wallpaper-host.ts";
+import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
+import type { KeySample, PointerSample } from "../../sdk/platform/dom.ts";
 import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.ts";
-import { pushHandler, isTextInput } from "../../keyboard.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
 const ALPHA_CAP = 200; // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read
@@ -52,29 +54,21 @@ function adaptiveMaxIter(halfW: number) {
 export function create() {
   let active = false;
   let paused = false;
-  let canvas: HTMLCanvasElement | null = null;
-  let ctx: CanvasRenderingContext2D | null = null;
-  let imageData: ImageData | null = null;
-  let rafId: number | null = null;
-  let unregisterKey: (() => void) | null = null;
-  let onMouseDown: ((e: MouseEvent) => void) | null = null;
-  let onMouseMove: ((e: MouseEvent) => void) | null = null;
-  let onMouseUp: ((e: MouseEvent) => void) | null = null;
-  let onContext: ((e: PointerEvent) => void) | null = null;
-  let onResize: (() => void) | null = null;
+  let unregister: (() => void) | null = null;
   let drag: {
     startX: number;
     startY: number;
     moved: boolean;
     startCx: number;
     startCy: number;
-  } | null = null; // { startX, startY, startCx, startCy, moved } while a left-button drag is in progress
+  } | null = null;
 
   let cols = 0,
     rows = 0;
-  let iterBuf: Float32Array | null = null; // Float32Array; smooth iteration count per cell (-1 if in set)
-  let mask: Uint8Array | null = null; // Uint8Array; 1 = under window
-  let cellAlpha: Float32Array | null = null; // Float32Array; per-cell visibility 0..1, lerps toward !mask
+  let iterBuf: Float32Array | null = null;
+  let mask: Uint8Array | null = null;
+  let cellAlpha: Float32Array | null = null;
+  let imageData: ImageData | null = null;
 
   let cam = { ...OVERVIEW };
   let target = { ...OVERVIEW };
@@ -82,63 +76,94 @@ export function create() {
   function start() {
     if (active) return;
     active = true;
-    buildCanvas();
-    allocate();
     cam = { ...OVERVIEW };
     target = { ...OVERVIEW };
-    attach();
-    rafId = requestAnimationFrame(loop);
+    unregister = registerWallpaper("mandelbrot", {
+      onDraw: draw,
+      onKey: (sample: KeySample) => {
+        if (sample.kind === "down") {
+          if (sample.key === "Escape") {
+            stop();
+            return true;
+          }
+          if (sample.key === " ") {
+            paused = !paused;
+            return true;
+          }
+          if (sample.key === "r" || sample.key === "R") {
+            target = { ...OVERVIEW };
+            return true;
+          }
+        }
+        return false;
+      },
+      onPointer: (sample: PointerSample) => {
+        if (sample.kind === "down" && sample.button === 0) {
+          if (isMaskedAt(sample.clientX, sample.clientY)) return;
+          drag = {
+            startX: sample.clientX,
+            startY: sample.clientY,
+            startCx: cam.cx,
+            startCy: cam.cy,
+            moved: false,
+          };
+        } else if (sample.kind === "move" && drag) {
+          const dx = sample.clientX - drag.startX;
+          const dy = sample.clientY - drag.startY;
+          if (!drag.moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD_PX) {
+            drag.moved = true;
+          }
+          if (!drag.moved) return;
+          sample.consume();
+          const aspect = rows / cols;
+          const halfH = cam.halfW * aspect;
+          const dcx = (-dx * (2 * cam.halfW)) / (cols * SIM_SCALE);
+          const dcy = (-dy * (2 * halfH)) / (rows * SIM_SCALE);
+          cam.cx = target.cx = drag.startCx + dcx;
+          cam.cy = target.cy = drag.startCy + dcy;
+        } else if (sample.kind === "up" && drag) {
+          const wasClick = !drag.moved;
+          drag = null;
+          if (wasClick) {
+            sample.consume();
+            zoomAt(sample.clientX, sample.clientY, ZOOM_FACTOR);
+          }
+        } else if (sample.kind === "contextmenu") {
+          if (isMaskedAt(sample.clientX, sample.clientY)) return;
+          sample.consume();
+          zoomAt(sample.clientX, sample.clientY, 1 / ZOOM_FACTOR);
+        }
+      },
+    });
   }
 
   function stop() {
     if (!active) return;
     active = false;
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
+    if (unregister) {
+      unregister();
+      unregister = null;
     }
-    detach();
-    if (canvas) {
-      canvas.remove();
-      canvas = null;
-    }
-    ctx = null;
     iterBuf = mask = cellAlpha = imageData = null;
+    drag = null;
+    paused = false;
   }
 
   function isActive() {
     return active;
   }
 
-  function buildCanvas() {
-    canvas = document.createElement("canvas");
-    canvas.id = "mandelbrot-canvas";
-    // will-change: transform promotes the canvas to its own GPU layer.
-    // Without it, the sim-resolution canvas (much smaller than its CSS
-    // box) sometimes failed to composite at all on this page — pixels
-    // were in the backing store but never blitted to the screen. The
-    // hint is essentially free here since we repaint every frame anyway.
-    canvas.style.cssText =
-      "position:fixed;inset:0;width:100vw;height:100vh;z-index:10000;pointer-events:none;will-change:transform";
-    document.body.appendChild(canvas);
-  }
-
-  function allocate() {
-    if (!canvas) return;
-    cols = Math.max(2, Math.ceil(window.innerWidth / SIM_SCALE));
-    rows = Math.max(2, Math.ceil(window.innerHeight / SIM_SCALE));
-    canvas.width = cols;
-    canvas.height = rows;
-    ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    imageData = ctx.createImageData(cols, rows);
+  function allocate(width: number, height: number) {
+    cols = Math.max(2, Math.ceil(width / SIM_SCALE));
+    rows = Math.max(2, Math.ceil(height / SIM_SCALE));
+    imageData = new ImageData(cols, rows);
     const N = cols * rows;
     iterBuf = new Float32Array(N);
     mask = new Uint8Array(N);
     cellAlpha = new Float32Array(N);
   }
 
-  function getObstacleRects() {
+  function getSnappedObstacleRects() {
     // Snap each desktop rect to the sim's coarse cell grid so the mask
     // edges align with cell boundaries.
     return getDesktopObstacleRects().map((r) => ({
@@ -152,7 +177,7 @@ export function create() {
   function updateMask() {
     if (!mask) return;
     mask.fill(0);
-    const obs = getObstacleRects();
+    const obs = getSnappedObstacleRects();
     for (const o of obs) {
       const x0 = Math.max(0, o.left);
       const x1 = Math.min(cols, o.right);
@@ -163,6 +188,13 @@ export function create() {
         for (let x = x0; x < x1; x++) mask[row + x] = 1;
       }
     }
+  }
+
+  function isMaskedAt(clientX: number, clientY: number): boolean {
+    const sx = Math.floor(clientX / SIM_SCALE);
+    const sy = Math.floor(clientY / SIM_SCALE);
+    if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) return true;
+    return !!mask?.[sy * cols + sx];
   }
 
   // One Mandelbrot iteration per sim cell. Stores the (smooth) escape
@@ -220,26 +252,35 @@ export function create() {
     }
   }
 
-  function render() {
-    if (!ctx || !imageData || !iterBuf || !mask || !cellAlpha) return;
+  function draw(surface: CanvasSurface, geom: WallpaperGeom) {
     const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    // Two color stops: deep accent for cells near the boundary (high iter
-    // count), light accent for cells that escape fast. Light-mode "deep"
-    // is intentionally very dark so the set itself reads as a solid stain
-    // against the pale page background.
     const deepR = isDark ? 60 : 25;
     const deepG = isDark ? 100 : 50;
     const deepB = isDark ? 200 : 130;
     const lightR = isDark ? 200 : 150;
     const lightG = isDark ? 230 : 180;
     const lightB = isDark ? 255 : 230;
+
+    // Allocate buffers on first draw or if size changed
+    if (cols === 0 || imageData === null) {
+      allocate(geom.W, geom.H);
+    }
+
+    // Mask updates always run so windows passing over the wallpaper still
+    // fade in/out cleanly. Camera + field computation stop on pause.
+    updateMask();
+    if (!paused) {
+      advanceCamera();
+      computeField();
+    }
+
+    if (!imageData || !iterBuf || !mask || !cellAlpha) return;
     const data = imageData.data;
     const N: number = iterBuf.length;
     const maxIter = adaptiveMaxIter(cam.halfW);
 
     for (let i = 0; i < N; i++) {
       const off = i * 4;
-      // Lerp visibility alpha toward target (1 open, 0 masked).
       const targetA = mask[i] ? 0 : 1;
       cellAlpha[i] += (targetA - cellAlpha[i]) * MASK_FADE_RATE;
       const vis = cellAlpha[i];
@@ -251,18 +292,12 @@ export function create() {
       const iter = iterBuf[i];
       let r, g, b, a;
       if (iter < 0) {
-        // In the set: deepest accent, solid stain at the cap.
         r = deepR;
         g = deepG;
         b = deepB;
         a = ALPHA_CAP;
       } else {
-        // Outside the set: color lerps from deep (near boundary, high iter)
-        // toward light (far from set, low iter). Alpha is also higher near
-        // the boundary so the densest contour structure reads as a darker
-        // stain; far-from-set wash stays present but lighter. Sinusoidal
-        // modulation gives the topographic-ring banding.
-        const t = Math.max(0, Math.min(1, 1 - iter / maxIter)); // 0 near boundary → 1 far
+        const t = Math.max(0, Math.min(1, 1 - iter / maxIter));
         r = deepR + (lightR - deepR) * t;
         g = deepG + (lightG - deepG) * t;
         b = deepB + (lightB - deepB) * t;
@@ -277,6 +312,8 @@ export function create() {
       data[off + 2] = b;
       data[off + 3] = a;
     }
+
+    const ctx = surface.ctx();
     ctx.putImageData(imageData, 0, 0);
   }
 
@@ -303,138 +340,12 @@ export function create() {
     return { cx, cy };
   }
 
-  // True if the (sim-grid) cell under the given viewport coords is a
-  // wall — i.e. a window/dock/h1 occludes it. Used to decide whether a
-  // click should grab the event or pass through to the underlying UI.
-  function isMaskedAtClient(clientX: number, clientY: number) {
-    const sx = Math.floor(clientX / SIM_SCALE);
-    const sy = Math.floor(clientY / SIM_SCALE);
-    if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) return true;
-    return !!mask?.[sy * cols + sx];
-  }
-
   function zoomAt(clientX: number, clientY: number, factor: number) {
     const { cx, cy } = complexAtClient(clientX, clientY);
     const nextHalfW = Math.max(HALFW_MIN, Math.min(HALFW_MAX, cam.halfW * factor));
     target = { cx, cy, halfW: nextHalfW };
   }
 
-  function loop() {
-    if (!active) return;
-    // Mask updates always run so windows passing over the wallpaper still
-    // fade in/out cleanly. Camera + field computation stop on pause —
-    // render keeps painting the frozen field.
-    updateMask();
-    if (!paused) {
-      advanceCamera();
-      computeField();
-    }
-    render();
-    rafId = requestAnimationFrame(loop);
-  }
-
-  function attach() {
-    unregisterKey = pushHandler("mandelbrot", (e: { key: string }) => {
-      if (e.key === "Escape") {
-        stop();
-        return true;
-      }
-      if (isTextInput(e)) return false;
-      if (e.key === " ") {
-        paused = !paused;
-        return true;
-      }
-      if (e.key === "r" || e.key === "R") {
-        target = { ...OVERVIEW };
-        return true;
-      }
-      return false;
-    });
-    // Mouse-event-based drag-vs-click discrimination: a release after
-    // movement > DRAG_THRESHOLD_PX is a pan; otherwise it's a zoom-in
-    // click. Mouse events (rather than pointer events) avoid quirks
-    // where preventDefault on pointerdown silently cancels the gesture
-    // in some browsers. All listeners are capture-phase so we beat the
-    // desktop context-menu handler. Mousedowns landing on a window pass
-    // through (we check the mask at start) so window dragging still works.
-    onMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0) return;
-      if (isMaskedAtClient(e.clientX, e.clientY)) return;
-      // Defer preventDefault until we KNOW it's a drag — otherwise we'd
-      // suppress text-selection on every click of empty desktop, which
-      // also blocks the synthetic-click path.
-      drag = {
-        startX: e.clientX,
-        startY: e.clientY,
-        startCx: cam.cx,
-        startCy: cam.cy,
-        moved: false,
-      };
-    };
-    onMouseMove = (e: MouseEvent) => {
-      if (!drag) return;
-      const dx = e.clientX - drag.startX;
-      const dy = e.clientY - drag.startY;
-      if (!drag.moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD_PX) {
-        drag.moved = true;
-      }
-      if (!drag.moved) return;
-      e.preventDefault(); // suppress text-selection while panning
-      // Pixel-to-complex conversion: dragging right pulls the world right,
-      // which means the camera moves left (cx decreases). cols × SIM_SCALE
-      // ≈ viewport width; same for rows × SIM_SCALE.
-      const aspect = rows / cols;
-      const halfH = cam.halfW * aspect;
-      const dcx = (-dx * (2 * cam.halfW)) / (cols * SIM_SCALE);
-      const dcy = (-dy * (2 * halfH)) / (rows * SIM_SCALE);
-      // Snap both cam and target during a drag so the view tracks the
-      // cursor 1:1 with no easing — it should feel like a physical map,
-      // not a chase.
-      cam.cx = target.cx = drag.startCx + dcx;
-      cam.cy = target.cy = drag.startCy + dcy;
-    };
-    onMouseUp = (e: MouseEvent) => {
-      if (!drag) return;
-      const wasClick = !drag.moved;
-      drag = null;
-      if (wasClick) {
-        e.preventDefault();
-        e.stopPropagation();
-        zoomAt(e.clientX, e.clientY, ZOOM_FACTOR);
-      }
-    };
-    onContext = (e: PointerEvent) => {
-      if (isMaskedAtClient(e.clientX, e.clientY)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      // Zoom out, pivoting around the cursor so right-click feels like
-      // the inverse of left-click rather than a pure scale.
-      zoomAt(e.clientX, e.clientY, 1 / ZOOM_FACTOR);
-    };
-    onResize = () => {
-      allocate();
-    };
-    document.addEventListener("mousedown", onMouseDown, true);
-    document.addEventListener("mousemove", onMouseMove, true);
-    document.addEventListener("mouseup", onMouseUp, true);
-    document.addEventListener("contextmenu", onContext, true);
-    window.addEventListener("resize", onResize);
-  }
-
-  function detach() {
-    if (unregisterKey) {
-      unregisterKey();
-      unregisterKey = null;
-    }
-    if (onMouseDown) document.removeEventListener("mousedown", onMouseDown, true);
-    if (onMouseMove) document.removeEventListener("mousemove", onMouseMove, true);
-    if (onMouseUp) document.removeEventListener("mouseup", onMouseUp, true);
-    if (onContext) document.removeEventListener("contextmenu", onContext, true);
-    if (onResize) window.removeEventListener("resize", onResize);
-    onMouseDown = onMouseMove = onMouseUp = onContext = onResize = null;
-    drag = null;
-    paused = false;
-  }
 
   return { start, stop, isActive };
 }

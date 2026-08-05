@@ -59,6 +59,7 @@ export interface Rect {
  *  action for one specific sample (e.g. a right-button down that shouldn't
  *  arm the context menu) without ever naming `PointerEvent`. */
 export interface PointerSample {
+  readonly kind: "down" | "move" | "up" | "contextmenu";
   readonly pointerId: number;
   readonly button: number;
   readonly clientX: number;
@@ -222,11 +223,12 @@ function wheelSampleFrom(e: WheelEvent): WheelSample {
 // `contextmenu` event is one, and lacks pointerId/pointerType) as well as a
 // `PointerEvent` (its subclass). The cast to the DOM event lives HERE, once,
 // at the platform boundary — nothing above this file names it.
-function pointerSampleFrom(e: MouseEvent): PointerSample {
+function pointerSampleFrom(e: MouseEvent, kind: "down" | "move" | "up" | "contextmenu"): PointerSample {
   const pe = e as PointerEvent;
   const pointerType =
     pe.pointerType === "touch" || pe.pointerType === "pen" ? pe.pointerType : "mouse";
   return {
+    kind,
     pointerId: typeof pe.pointerId === "number" ? pe.pointerId : -1,
     button: e.button,
     clientX: e.clientX,

@@ -1270,13 +1270,16 @@
         {
           "path": "js/network/index.ts",
           "title": "index",
-          "blurb": "System-wide YoreNet service (the peer-to-peer fabric).",
+          "blurb": "System-wide YoreNet service — the peer-to-peer FABRIC only.",
           "exports": [
             "TOPIC_NETWORK_STATE",
             "networkState",
             "TOPIC_NETWORK_PEER_STATS",
             "peerStatsProp",
+            "TOPIC_NETWORK_PROGRESS",
+            "TOPIC_NETWORK_ACTIVITY",
             "getState",
+            "getLastError",
             "getTrystero",
             "SELF",
             "getPeerStats",
@@ -1284,11 +1287,11 @@
             "TOPIC_NETWORK_MESSAGE",
             "getMessageLog",
             "clearMessageLog",
+            "cancelConnect",
             "ensureOnline",
             "disconnect",
-            "openNetworkStatus",
             "noteActivity",
-            "initNetwork"
+            "getRelayCount"
           ]
         },
         {
@@ -1296,6 +1299,18 @@
           "title": "presence",
           "blurb": "Reusable peer-discovery presence protocol.",
           "exports": ["installPresenceProtocol"]
+        },
+        {
+          "path": "js/network/status-window.ts",
+          "title": "status-window",
+          "blurb": "The YoreNet Status window — the dial-up card the user opens from the tray (Status… / tray click).",
+          "exports": ["openStatusWindow", "hideStatusWindow", "isStatusOpen"]
+        },
+        {
+          "path": "js/network/tray.ts",
+          "title": "tray",
+          "blurb": "YoreNet's always-on chrome: the tray icon (state glyph, click/context menu) and the toasts that narrate a dial (progr…",
+          "exports": ["openNetworkStatus", "initNetwork"]
         }
       ]
     },

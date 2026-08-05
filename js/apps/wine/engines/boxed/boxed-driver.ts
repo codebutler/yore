@@ -143,7 +143,11 @@ export function createBoxedWineDriver(
       if (!s) return;
       const line =
         `[wine-input] pcwm writes=${s.writes} reads=${s.reads} (empty ${s.readsEmpty}) ` +
-        `polls=${s.polls} delivered=${s.delivered} queued=${s.queued}`;
+        `polls=${s.polls} delivered=${s.delivered} queued=${s.queued} ` +
+        // Round cost: dispatch = host window/compositing work, gap =
+        // guest-resume + postMessage + main-thread scheduling per round.
+        // Both multiply by round count; see wm-servicer.ts's reply-first note.
+        `dispatch=${s.dispatchMs | 0}ms service=${s.serviceMs | 0}ms gap=${s.gapMs | 0}ms`;
       if (line === prev) return;
       prev = line;
       console.log(line);

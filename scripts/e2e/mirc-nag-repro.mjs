@@ -152,7 +152,13 @@ await page.evaluate(async () => {
   // confound that looks exactly like the bug under investigation but is
   // actually the test harness's own instrumentation overhead. Leave both
   // OFF for this run so the timing measured is the real, unaided app.
-  localStorage.removeItem("yore.wine.bwInputDebug");
+  //
+  // EXCEPTION: bwInputDebug is a 2s *summary* (one deduped line per interval),
+  // not a per-op flood like bwWmDebug — it is the only way to read the pcwm
+  // round counters (writes / dispatchMs / gapMs) that attribute a long
+  // BoxedWine slice to host round-trips vs guest compute. Its volume is ~1
+  // line/2s, far below the IPC level that confounded the earlier runs.
+  localStorage.setItem("yore.wine.bwInputDebug", "1");
   localStorage.removeItem("yore.wine.bwWmDebug");
   // This sandbox's software rasterizer + emulator throughput is much slower
   // than a normal dev box — the 45s default boot watchdog trips before the

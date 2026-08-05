@@ -91,3 +91,79 @@ describe("createWmServicer", () => {
     svc.close();
   });
 });
+
+describe("reply-first ordering (freeze regression guard)", () => {
+  // The guest blocks in a synchronous Atomics.wait for the WHOLE round
+  // (pc-wm.js `round()`), and BoxedWine's scheduler quantum is counted in
+  // instructions, not wall-clock — so any host work done BEFORE the reply is
+  // time the entire emulator is frozen and cannot yield. mIRC's post-nag
+  // dialog build spent ~41s in one such slice. The turn MUST already be
+  // handed back by the time onGuestMessage runs.
+  test("the SAB turn is released BEFORE onGuestMessage runs", () => {
+    const sab = createWmSab(64 * 1024);
+    const ctrl = new Int32Array(sab, 0, 8);
+    const data = new Uint8Array(sab, 32);
+
+    let turnDuringDispatch = -1;
+    const svc = createWmServicer(sab, () => {
+      // Observed from inside the expensive host-side dispatch.
+      turnDuringDispatch = Atomics.load(ctrl, I_TURN);
+    });
+
+    const frame = encodeGuestMessage({
+      type: "CREATE",
+      hwnd: 7,
+      parent: 0,
+      style: 0,
+      exstyle: 0,
+      x: 0,
+      y: 0,
+      w: 10,
+      h: 10,
+      title: "x",
+    });
+    data.set(frame);
+    ctrl[I_OP] = 1; // WRITE
+    ctrl[I_LEN] = frame.length;
+    Atomics.store(ctrl, I_TURN, TURN_SERVICER);
+    svc.service();
+
+    // TURN_WORKER during dispatch == the guest was already unblocked.
+    expect(turnDuringDispatch).toBe(TURN_WORKER);
+    expect(ctrl[I_STATUS]).toBe(frame.length);
+  });
+
+  test("host dispatch time is attributed to dispatchMs, not the blocked window", () => {
+    const sab = createWmSab(64 * 1024);
+    const ctrl = new Int32Array(sab, 0, 8);
+    const data = new Uint8Array(sab, 32);
+    const svc = createWmServicer(sab, () => {
+      const until = performance.now() + 5;
+      while (performance.now() < until) {
+        /* simulate expensive host compositing */
+      }
+    });
+
+    const frame = encodeGuestMessage({
+      type: "CREATE",
+      hwnd: 8,
+      parent: 0,
+      style: 0,
+      exstyle: 0,
+      x: 0,
+      y: 0,
+      w: 10,
+      h: 10,
+      title: "y",
+    });
+    data.set(frame);
+    ctrl[I_OP] = 1; // WRITE
+    ctrl[I_LEN] = frame.length;
+    Atomics.store(ctrl, I_TURN, TURN_SERVICER);
+    svc.service();
+
+    const s = svc.stats();
+    expect(s.writes).toBe(1);
+    expect(s.dispatchMs).toBeGreaterThanOrEqual(4);
+  });
+});

@@ -24,7 +24,7 @@
 // runs cross-origin isolated (COOP same-origin + COEP require-corp).
 
 import { ensureDisc } from "../../packages/install.ts";
-import { readBlob, readURL } from "../../vfs/index.js";
+import { readBlob, readURL } from "../../vfs/index.ts";
 
 /** Disc package holding the gecko.js bundle + the engine wasm. */
 const GECKO_PKG = "gecko";

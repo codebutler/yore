@@ -17,20 +17,40 @@
 // winepc.drv host->guest input drain or SURFACE_FLUSH blits, so the guest is
 // deaf + unpainted for the whole slice, then catches up all at once.
 //
-// The lever is in BoxedWine's own scheduler (upstream danoon2/Boxedwine,
-// source/kernel/kscheduler.cpp): runThreadSlice() runs one guest thread in
+// ATTRIBUTED (three theories tested and killed by measurement — don't redo):
+//   * NOT the window manager / z-order (PR #838's fixes all behave).
+//   * NOT the network: go[net] does not move ONCE across the stall.
+//   * NOT host round-trip blocking through /dev/pcwm. This one looked
+//     compelling off the CUMULATIVE counters; the DELTAS across the stall
+//     window refute it. Always diff the counters across the window.
+//
+// The measurement, from a run with `yore.wine.bwInputDebug = "1"`:
+//   Δ across a 23.2s stall: go[wm]=116 net=0 audio=0 z=0 overlay=0
+//                           dispatch=6ms  gap=26959ms
+//   BoxedWine's own log:    "ran main loop in 24983ms"   ← ONE slice
+// The guest sits in a SINGLE BoxedWine main-loop pass for ~25s making almost
+// no host calls, pegging the worker; the browser main thread is starved, which
+// is what makes the page (and so the guest's window) look frozen.
+//
+// The lever is upstream in BoxedWine's scheduler (danoon2/Boxedwine,
+// source/kernel/kscheduler.cpp). It ALREADY has wall-clock caps that should
+// bound a pass to ~10ms — runSlice's `while (… && elapsedTime<9000)` and
+// emscripten mainloop's `if (diff>10000 …) break` — and they are plainly not
+// bounding this build. The prime suspect is runThreadSlice's
 //   do { cpu->run(); } while (blockInstructionCount < contextTimeRemaining
 //                             && !cpu->yield);   // contextTime = 100000
-// with NO wall-clock cap inside the loop — a compute-heavy guest thread that
-// doesn't hit a blocking syscall runs far past the intended 9ms runSlice /
-// 10ms mainloop yields. A generic fix (bound a single thread's run by wall
-// time so the emulator yields to the host every few ms during heavy guest
-// compute) belongs in vendor/boxedwine/patches/ + an emsdk rebuild of
-// boxedwine.wasm, and must be verified by re-running THIS script and seeing
-// the `ran main loop in …` slices drop from tens-of-seconds to <~50ms.
+// where the non-JIT NormalCPU::run() does NOT itself increment
+// blockInstructionCount (that lives in START_OP inside the op bodies; the
+// `+= nextOp->blockOpCount` line is #ifdef BOXEDWINE_JIT, and the wasm build
+// is non-JIT). If the counter stays ~0 the loop only exits when the guest
+// yields voluntarily — exactly the observed 25s pass. UNVERIFIED: confirming
+// or fixing it needs an emsdk rebuild of boxedwine.wasm, which the sandbox
+// this was diagnosed in does not have.
+// Verify any fix by re-running THIS script: the `ran main loop in …` slice
+// after the Continue click must drop from tens-of-seconds to <~50ms.
 // NOTE: this sandbox is CPU-starved (software GL, contended cores) — routine
-// slices already log 1-8s here, so absolute durations are inflated ~10x vs.
-// real hardware; confirm the real-world magnitude before sizing the fix.
+// slices already log 1-8s here, so absolute durations are inflated vs. real
+// hardware; confirm the real-world magnitude before sizing the fix.
 import { chromium } from "playwright";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";

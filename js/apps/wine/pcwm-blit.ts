@@ -5,10 +5,14 @@
 // thread inside the /dev/pcwm servicer's dispatch, and every guest round is a
 // blocking Atomics.wait on the emulator's only thread, so time spent here is
 // time the whole guest is queued behind us (see wm-servicer.ts's reply-first
-// note). A full 960x685 window is ~658k pixels; a scalar 4-reads + 4-writes
-// per pixel loop measured ~63ms per flush in a software-rendered sandbox,
-// which dominated both `dispatchMs` and — because the guest's next round waits
-// for the main thread — `gapMs`.
+// note). A full 960x685 window is ~658k pixels, and the scalar 4-reads +
+// 4-writes per pixel loop this replaced accounted for most of the servicer's
+// cumulative `dispatchMs` (27.5s → 20.8s over a boot when it was replaced).
+//
+// This is a host-CPU win, NOT a fix for the "unresponsive after the nag"
+// freeze: that stall is ~25s spent inside ONE BoxedWine main-loop pass with
+// the host idle (6ms of dispatch across it). See wm-servicer.ts's header for
+// the measurement and where the real lever is.
 //
 // So: convert a whole pixel at a time through Uint32Array views when the
 // buffers are 4-byte aligned, falling back to the byte loop when they aren't.

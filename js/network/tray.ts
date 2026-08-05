@@ -14,6 +14,7 @@
 import {
   add as addTray,
   update as updateTray,
+  setStyleVars as setTrayStyleVars,
   flashActivity as flashTrayActivity,
 } from "../taskbar/tray.ts";
 import { notify, notifyProgress } from "../notify.ts";
@@ -43,45 +44,51 @@ function openContextMenu(x: number, y: number, items: MenuItem[]) {
 // ── Tray icon ───────────────────────────────────────────────────────────
 
 const TRAY_ID = "network";
-const GLYPH_PER_STATE: Record<string, { icon: string; attention: boolean }> = {
-  offline: { icon: "px-modem", attention: false },
-  connecting: { icon: "px-modem", attention: false },
-  // online uses signal-strength based on peer count — see below.
-};
+
+// ONE glyph for every YoreNet surface — the modem (the Status window and
+// Settings ▸ YoreNet carry it too). State is carried by COLOR rather than by
+// swapping the sprite, so the tray keeps a stable, recognizable YoreNet mark;
+// it used to swap in a px-cellular-signal-* ramp by peer count, which read as
+// three unrelated icons.
+const TRAY_ICON = "px-modem";
+
+// State → tint. Tokens only (never raw hex) so both themes track — .px-icon
+// paints with `background-color: currentColor`, so setting `color` on the
+// tray element tints the mask.
+//   offline    : dim  — present but inert
+//   connecting : warn — in progress
+//   online     : accent at 0 peers (reachable, nobody around yet),
+//                success once at least one peer is connected
+const TRAY_COLOR = {
+  offline: "rgb(var(--c-fg) / 0.45)",
+  connecting: "rgb(var(--c-warn) / 0.95)",
+  alone: "rgb(var(--c-accent) / 0.9)",
+  peered: "rgb(var(--c-success) / 0.95)",
+} as const;
+
 const LABEL_PER_STATE: Record<string, string> = {
   offline: "YoreNet — offline",
   connecting: "YoreNet — connecting…",
 };
 
-// Map peer count → cellular-signal glyph.
-//   0 peers : signal-0 (relay-reachable, nobody else around)
-//   1 peer  : signal-2 (paired)
-//   2+ peers: signal-3 (full)
-function signalIconForPeers(peers: number) {
-  if (peers >= 2) return "px-cellular-signal-3";
-  if (peers >= 1) return "px-cellular-signal-2";
-  return "px-cellular-signal-0";
-}
-
 function updateTrayForState() {
   const state = getState();
-  let icon,
-    label,
-    attention = false;
+  let label, color;
   if (state === "online") {
     const { peerCount } = getPeerStats();
-    icon = signalIconForPeers(peerCount);
+    color = peerCount > 0 ? TRAY_COLOR.peered : TRAY_COLOR.alone;
     label =
       peerCount === 0
         ? "YoreNet — online (no peers found yet)"
         : `YoreNet — online (${peerCount} peer${peerCount === 1 ? "" : "s"})`;
   } else {
-    const cfg = GLYPH_PER_STATE[state] || GLYPH_PER_STATE.offline;
-    icon = cfg.icon;
-    attention = cfg.attention;
-    label = LABEL_PER_STATE[state];
+    color = state === "connecting" ? TRAY_COLOR.connecting : TRAY_COLOR.offline;
+    label = LABEL_PER_STATE[state] || LABEL_PER_STATE.offline;
   }
-  updateTray(TRAY_ID, { icon, attention, label });
+  // The peer count moved out of the glyph and into the tooltip + Status
+  // window; the tint distinguishes connected-with-peers from alone.
+  updateTray(TRAY_ID, { icon: TRAY_ICON, attention: false, label });
+  setTrayStyleVars(TRAY_ID, { color });
 }
 
 // ── Status window (lazy) ────────────────────────────────────────────────
@@ -196,10 +203,14 @@ export function initNetwork() {
   addTray({
     id: TRAY_ID,
     label: LABEL_PER_STATE.offline,
-    icon: GLYPH_PER_STATE.offline.icon,
+    icon: TRAY_ICON,
     onClick: trayClick,
     onContextMenu: trayContext,
   });
+  // The tint is a style var on the icon element, which only exists once the
+  // tray has rendered it — set it through the same path every later state
+  // change uses rather than leaving the first paint untinted.
+  setTrayStyleVars(TRAY_ID, { color: TRAY_COLOR.offline });
   networkState.on((next: string) => onStateChange(next));
   peerStatsProp.on(() => updateTrayForState());
   busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, onProgress);

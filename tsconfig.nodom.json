@@ -176,6 +176,7 @@
     "js/apps/retro/index.ts",
     "js/apps/retro/view.ts",
     "js/apps/retro/retro-window.ts",
+    "js/apps/retro/player.ts",
     "js/apps/flash/index.ts",
     "js/apps/flash/view.ts",
     "js/apps/flash/store.ts",

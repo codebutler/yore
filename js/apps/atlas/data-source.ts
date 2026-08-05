@@ -22,6 +22,7 @@ import { ensureDisc, CancelError } from "../../packages/install.ts";
 import { readMaybeGzText } from "../../packages/gz.ts";
 import { readBlob, stat as vfsStat } from "../../vfs/index.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
+import { readSetting, writeSetting } from "../../../sdk/platform/storage.ts";
 
 export { CancelError };
 
@@ -70,35 +71,14 @@ export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s) => s.overlay);
 // Disc-backed road editions (everything in the roads group except the builtin).
 export const EDITIONS = ROAD_SOURCES.filter((s) => !s.builtin);
 
-// localStorage, accessed structurally off `globalThis` — the no-DOM gate's
-// es2022+webworker lib has no `localStorage` global, so app code never names
-// it directly (same pattern as executor/settings.ts, wine/settings.ts, …).
-interface MaybeStorage {
-  localStorage?: {
-    getItem(k: string): string | null;
-    setItem(k: string, v: string): void;
-  };
-}
-function ls(): MaybeStorage["localStorage"] | undefined {
-  return (globalThis as MaybeStorage).localStorage;
-}
-
 // Which edition is active, remembered across launches (restored only if the disc
 // is still installed). "base" = the vendored map.
 const ACTIVE_KEY = "yore.atlas.edition";
 export function getActiveEditionId() {
-  try {
-    return ls()?.getItem(ACTIVE_KEY) || "base";
-  } catch {
-    return "base";
-  }
+  return readSetting(ACTIVE_KEY) || "base";
 }
 function setActiveEditionId(id: string) {
-  try {
-    ls()?.setItem(ACTIVE_KEY, id);
-  } catch {
-    /* private mode / no storage — non-fatal */
-  }
+  writeSetting(ACTIVE_KEY, id);
 }
 
 const isoPathOf = (id: string) => `/Home/Library/Discs/${id}.iso`;
@@ -279,18 +259,10 @@ const overlayKey = (id: string) => `yore.atlas.overlay.${id}`;
 const overlayOf = (id: string) => OVERLAY_SOURCES.find((o) => o.id === id);
 
 export function overlayEnabled(id: string) {
-  try {
-    return ls()?.getItem(overlayKey(id)) === "1";
-  } catch {
-    return false;
-  }
+  return readSetting(overlayKey(id)) === "1";
 }
 function setOverlayEnabled(id: string, on: boolean) {
-  try {
-    ls()?.setItem(overlayKey(id), on ? "1" : "0");
-  } catch {
-    /* private mode / no storage — non-fatal */
-  }
+  writeSetting(overlayKey(id), on ? "1" : "0");
 }
 export const overlayInstalled = (id: string) => editionInstalled(id);
 

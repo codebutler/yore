@@ -39,3 +39,17 @@ export function removeLocalStorage(key: string): void {
     /* ignore */
   }
 }
+
+/** Read a stored setting, or `null` when unset / storage is unavailable — the
+ *  settings-shaped alias of `readLocalStorage`, for callers that think in
+ *  "settings" rather than raw keys (atlas/groove/retro). */
+export function readSetting(key: string): string | null {
+  return readLocalStorage(key);
+}
+
+/** Persist a setting; a no-op when storage is unavailable or full — the
+ *  settings-shaped alias of `writeLocalStorage` (whose boolean result a
+ *  settings caller has no use for). */
+export function writeSetting(key: string, value: string): void {
+  writeLocalStorage(key, value);
+}

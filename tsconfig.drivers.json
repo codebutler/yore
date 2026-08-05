@@ -29,7 +29,6 @@
     "js/apps/page/float.ts",
     "js/apps/paint/paint-window.ts",
     "js/apps/paint/strokes.ts",
-    "js/apps/retro/player.ts",
     "js/apps/sheet/sheet-window.ts",
     "js/apps/sheet/overlay.ts",
     "js/apps/slide/render.ts",

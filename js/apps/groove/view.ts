@@ -24,6 +24,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 import { isMobile } from "../../mobile.ts";
 import { VOICES } from "./drums.ts";
@@ -89,12 +90,10 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   cx.bindKeys({ " ": "toggle-play" });
 
   // Stop the transport if the page is going away (bfcache restore must not
-  // resume a phantom groove). Worker-lib-legal: globalThis.addEventListener.
-  // Removed at dispose (mirrors flick's onPagehide) — otherwise a quit +
+  // resume a phantom groove). Disposed at cleanup — otherwise a quit +
   // relaunch stacks a new listener on every mount, each stale one calling
   // into a torn-down view's closure.
-  const onPagehide = () => seq.stop();
-  globalThis.addEventListener("pagehide", onPagehide);
+  const stopPageHide = onPageHide(() => seq.stop());
 
   // ── Toolbar ─────────────────────────────────────────────────────────
   // Standard yore-toolbar chrome — the play button's is-playing indicator uses
@@ -245,7 +244,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   return {
     root,
     stopTransport: () => seq.stop(),
-    cleanup: () => globalThis.removeEventListener("pagehide", onPagehide),
+    cleanup: () => stopPageHide(),
   };
 }
 

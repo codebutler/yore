@@ -17,13 +17,12 @@
 // the parent, guard fetch/XHR against ever leaving pc" boilerplate every
 // player script needs, now written once instead of hand-rolled per engine
 // (it was a byte-identical copy between retro/player.ts and flash/player.ts
-// before this landed). A guest script's engine-specific glue (EmulatorJS's
-// window-global config, Ruffle's `<script>` injection) still stays a
-// DOM-typed driver in its own right — it's the standalone compilation root
-// player.html loads directly (`<script type="module" src="player.ts">`),
-// never imported by anything above it, so "DOM-free program" doesn't apply
-// to it the way it does to a `.hostEl()` driver; what this module buys it is
-// a smaller, shared surface instead of hand-rolled duplication.
+// before this landed). A guest script's engine-specific glue — EmulatorJS's
+// window-global config, Ruffle's `<script>` injection — belongs in a vendor
+// wrapper under `vendors/` for the same reason: retro/player.ts is DOM-free
+// program code now, driving `vendors/emulatorjs.ts` (#627 rule 1 applies to a
+// standalone compilation root as much as to an imported one). Flash's Ruffle
+// glue is still a DOM-typed driver awaiting the same treatment.
 
 import { El, createEl, type Dispose } from "./dom.ts";
 

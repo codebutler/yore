@@ -182,14 +182,14 @@ const MOUNTS: Mount[] = [
     }),
   },
 
-  // ── /Network — remote peers' filesystems via P2P (js/net-fs/). The
+  // ── /Neighbors — remote peers' filesystems via P2P (js/net-fs/). The
   //     backend's policy makes every shared folder (per the peer's own
   //     sharedPaths config, default `/Shared`) writable at one segment
-  //     deep — i.e. you can drop a file into `/Network/<peer>/Shared/`
+  //     deep — i.e. you can drop a file into `/Neighbors/<peer>/Shared/`
   //     but you can't create subfolders or overwrite. Everything else
-  //     under /Network is read-only.
+  //     under /Neighbors is read-only.
   {
-    path: "/Network",
+    path: "/Neighbors",
     fs: netFS,
     xattrs: {
       "/": { icon: "px-server" },
@@ -281,7 +281,7 @@ export function subscribe(prefix: string, fn: VfsListener) {
 }
 
 // External hook for backend-driven changes (e.g. netFS's peer roster
-// gaining/losing entries → /Network's listing changes without any
+// gaining/losing entries → /Neighbors's listing changes without any
 // userFS write). Calls every subscriber whose prefix matches.
 export function invalidate(path: string, extra: VfsEvent = {}) {
   notifyChange(path, extra);
@@ -424,8 +424,8 @@ function writableBackend(op: string, path: string) {
 // records, false for read-only-mount records. A backend may declare
 // finer-grained policy by implementing `isWritablePath(subPath)` —
 // netFS uses this to mark one-segment-deep files inside any peer's
-// shared folder (e.g. `/Network/<peer>/Shared/foo.txt`) as writable
-// while everything else under `/Network` is read-only.
+// shared folder (e.g. `/Neighbors/<peer>/Shared/foo.txt`) as writable
+// while everything else under `/Neighbors` is read-only.
 function reshape(backend: Mount, records: Array<object | null>) {
   if (!Array.isArray(records)) return records;
   const checker =
@@ -766,7 +766,7 @@ export async function rename(srcPath: string, dstPath: string) {
 }
 
 // Copy a single file from src to dst. Unlike move, copy works across
-// mount boundaries — e.g. dragging a local file into /Network/<peer>/Drop
+// mount boundaries — e.g. dragging a local file into /Neighbors/<peer>/Drop
 // Box. Source need not be writable (read-only mounts are valid sources);
 // destination must be writable.
 export async function copy(srcPath: string, dstPath: string) {

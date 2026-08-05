@@ -1,7 +1,7 @@
 # Wire
 
 Peer search and transfer over **YoreWire**, a YoreNet protocol (separate
-from Network / YFP).
+from Neighbors / YFP).
 
 File sharing straight between peers — search across everyone running Wire, browse
 their shared folders, and transfer files directly between machines.

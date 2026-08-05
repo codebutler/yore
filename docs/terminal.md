@@ -2415,7 +2415,7 @@ same seam as `ssh`), because no single transport covers its targets. An IPv4
 literal or DNS name (`ping 10.0.2.100`, `ping gateway.internal`) is a **real
 ICMP echo** through the vnet lwIP stack (`vnet.pingEcho` — the tcpip.js ping
 session, which reports the round-trip time). A **keyId** (32-hex net-fs
-machine key), a `/Network` peer hostname, or a **yore6 IPv6** literal (the
+machine key), a `/Neighbors` peer hostname, or a **yore6 IPv6** literal (the
 `fdcb:0:0:9::` sink /128 or an `fdcb:a…` keyed-LAN address) is an **app-level
 echo over the YoreNet bridge** — the bridge splices TCP streams only, ICMP cannot
 cross it — via a `GC_PING`/`GC_PING_RESP` round-trip on the net-fs `nfsGc`

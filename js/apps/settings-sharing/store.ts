@@ -42,7 +42,7 @@ async function announceFolderChange(): Promise<void> {
   if (isStarted()) broadcastHello();
   invalidate("/Home");
   invalidate("/Home/Desktop");
-  invalidate("/Network");
+  invalidate("/Neighbors");
 }
 
 export type AddFolderResult = "added" | "reserved" | "duplicate";

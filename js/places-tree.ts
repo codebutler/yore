@@ -6,7 +6,7 @@
 // Hierarchy (a FOREST, not a single root):
 //   PC                 the local machine — its fixed volumes only
 //     Home / Apps / System
-//   Network            promoted sibling of PC (netFS)
+//   Neighbors          promoted sibling of PC (netFS)
 //   <Volume>…          every removable/mounted volume (discs, guest 9p), promoted
 //   Host               persistent slot for a host-computer folder (File System
 //                      Access API): a placeholder until picked, then the mount
@@ -34,7 +34,7 @@ export interface TreeNodeData {
   children?: TreeNodeData[];
 }
 
-const NETWORK_MOUNT = "/Network";
+const NEIGHBORS_MOUNT = "/Neighbors";
 const HOST_ICON = "px-monitor";
 /** Sentinel node id for the Host slot while no host folder is mounted.
  *  Selecting it opens the folder picker instead of navigating. */
@@ -50,7 +50,7 @@ function parentOf(path: string): string {
   return i <= 0 ? "/" : path.slice(0, i);
 }
 
-// Leaf label for a mount root: "/Discs/LINUX" → "LINUX", "/Network" → "Network".
+// Leaf label for a mount root: "/Discs/LINUX" → "LINUX", "/Neighbors" → "Neighbors".
 function pathLeaf(path: string): string {
   if (path === "/") return "Yore Computer";
   const i = path.lastIndexOf("/");
@@ -66,16 +66,16 @@ function folderIcon(entry: Parameters<typeof glyphForEntry>[0]): string {
 
 interface MountSplit {
   network: string[]; // the netFS mount(s)
-  volumes: string[]; // removable, non-host, non-network mounts (sorted by label)
+  volumes: string[]; // removable, non-host, non-neighbors mounts (sorted by label)
   hostMount: string | null; // the active host-folder mount, if any
 }
 
 function classifyMounts(): MountSplit {
   const paths = listMounts().map((m) => m.path);
-  const network = paths.filter((p) => p === NETWORK_MOUNT);
+  const network = paths.filter((p) => p === NEIGHBORS_MOUNT);
   const hostMount = paths.find((p) => isHostMount(p)) ?? null;
   const volumes = paths
-    .filter((p) => p !== NETWORK_MOUNT && isEjectable(p) && !isHostMount(p))
+    .filter((p) => p !== NEIGHBORS_MOUNT && isEjectable(p) && !isHostMount(p))
     .sort((a, b) => pathLeaf(a).localeCompare(pathLeaf(b)));
   return { network, volumes, hostMount };
 }
@@ -89,7 +89,7 @@ function promotedPaths(): string[] {
 }
 
 export interface TreeStoreController {
-  /** The top-level forest: PC first, then Network / volumes / Host. */
+  /** The top-level forest: PC first, then Neighbors / volumes / Host. */
   roots(): TreeNodeData[];
   expanded(): Set<string>;
   ensureLoaded(path: string): Promise<void>;

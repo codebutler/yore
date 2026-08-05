@@ -9,7 +9,7 @@
 // column and wrap into a new column when the column reaches the band —
 // so shrinking the window re-flows icons instead of overlapping Trash.
 //
-// Every icon — VFS entries and built-ins (PC, Home, Network, Trash) — runs
+// Every icon — VFS entries and built-ins (PC, Home, Neighbors, Trash) — runs
 // through the same renderDesktopIcon() so display/drag behave identically.
 // The two sources differ only in how they produce an IconSpec (where the
 // glyph comes from, what double-click does, what context-menu shows, where
@@ -159,7 +159,7 @@ function nameOf(entry: { label?: string; name?: string }) {
 // ── IconSpec adapters ────────────────────────────────────────────────
 // A normalized shape so the renderer doesn't have to care where the
 // icon came from. Shape:
-//   id                stable selector value (path for VFS, 'pc'/'home'/'network'/'trash' for builtins)
+//   id                stable selector value (path for VFS, 'pc'/'home'/'neighbors'/'trash' for builtins)
 //   name              user-visible label
 //   glyph             Pixelarticon class or null (null → mini-window fallback)
 //   isAlias        true → arrow-overlay badge
@@ -317,31 +317,33 @@ async function trashSpec(): Promise<IconSpec> {
   };
 }
 
-async function networkSpec(): Promise<IconSpec> {
+async function neighborsSpec(): Promise<IconSpec> {
   const positions = loadBuiltinPositions();
   // Lazily ask the network service to come online when the user opens
-  // /Network — without this they'd see an empty folder and have no way
+  // /Neighbors — without this they'd see an empty folder and have no way
   // to know they need to dial via the tray.
-  const openNetwork = async () => {
+  const openNeighbors = async () => {
     try {
       const m = await import("../net-fs/bootstrap.ts");
       m.ensureNetworkForBrowse();
     } catch (e) {
       console.warn("[desktop] net-fs ensure failed:", e);
     }
-    openFileEntry({ type: "folder", path: "/Network" });
+    openFileEntry({ type: "folder", path: "/Neighbors" });
   };
   return {
-    id: "network",
-    name: "Network",
+    id: "neighbors",
+    name: "Neighbors",
     glyph: "px-server",
     isAlias: false,
     isBuiltin: true,
-    savedPos: positions.network || null,
-    open: openNetwork,
+    // Pre-rename saves used the "network" key; fall back so an existing
+    // user's dragged position survives the Network → Neighbors rename.
+    savedPos: positions.neighbors || positions.network || null,
+    open: openNeighbors,
     contextMenu: (cx: number, cy: number) =>
-      openContextMenu(cx, cy, [{ label: "Open", action: openNetwork }]),
-    persistPosition: ({ x, y }: IconPos) => saveBuiltinPosition("network", { x, y }),
+      openContextMenu(cx, cy, [{ label: "Open", action: openNeighbors }]),
+    persistPosition: ({ x, y }: IconPos) => saveBuiltinPosition("neighbors", { x, y }),
     onTrash: null,
     isTrashItself: false,
   };
@@ -392,7 +394,7 @@ function renderDesktopIcon(spec: IconSpec) {
   // section (clamped out of the trash band by the drag handler). The
   // Trash is fixed to its own section, so it gets no drag wiring. File
   // icons also carry their path so folder/Trash drop targets can move
-  // them; built-ins (PC / Home / Network) carry no path (reposition only).
+  // them; built-ins (PC / Home / Neighbors) carry no path (reposition only).
   if (!spec.fixed) {
     wireDesktopIconDrag(icon, {
       srcPath: spec.isBuiltin ? null : spec.id,
@@ -479,12 +481,12 @@ async function openQuickLookForIcon(iconEl: HTMLElement) {
     });
     return;
   }
-  if (builtin === "network") {
+  if (builtin === "neighbors") {
     openQuickLook({
       type: "folder",
-      name: "Network",
-      label: "Network",
-      path: "/Network",
+      name: "Neighbors",
+      label: "Neighbors",
+      path: "/Neighbors",
       icon: "px-server",
     });
     return;
@@ -535,7 +537,7 @@ async function rerender() {
   if (myGen !== rerenderGen) return;
 
   // Stable order for auto-flowed icons (those without a saved position):
-  // PC, then Network, then files by seed `ordinal` (curated default
+  // PC, then Neighbors, then files by seed `ordinal` (curated default
   // order), then by name. Placed icons keep their own spot regardless,
   // so their order here only affects the auto-flow sequence.
   entries.sort((a, b) => {
@@ -546,13 +548,13 @@ async function rerender() {
   });
 
   // Build all specs (built-ins + VFS entries) before touching the DOM.
-  // Order: PC, Network, Home, then seeded aliases/shortcuts by ordinal.
+  // Order: PC, Neighbors, Home, then seeded aliases/shortcuts by ordinal.
   const pc = await pcSpec();
-  const network = await networkSpec();
+  const neighbors = await neighborsSpec();
   const home = await homeSpec();
   const trash = await trashSpec();
   /** @type {IconSpec[]} */
-  const mainSpecs: IconSpec[] = [pc, network, home];
+  const mainSpecs: IconSpec[] = [pc, neighbors, home];
   for (const entry of entries) {
     // Skip a leftover VFS Home alias from pre-builtin seeds — the built-in
     // above is the sole Home tile. (Desktop seed v24 wipes it on upgrade;
@@ -609,8 +611,8 @@ export async function initDesktop() {
   // Kick the net-fs subsystem in the background. It waits for the
   // network to be online before doing anything, so this is cheap and
   // safe — once the user dials (via Buzz / the tray icon / the
-  // Network desktop icon below), the yore-netfs lobby joins and peers
-  // populate /Network.
+  // Neighbors desktop icon below), the yore-netfs lobby joins and peers
+  // populate /Neighbors.
   import("../net-fs/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] net-fs bootstrap failed:", e));
@@ -714,7 +716,7 @@ export async function initDesktop() {
       return false;
     }
     // Space: Quick Look the selected desktop icon. Built-ins (PC/Home/
-    // Trash/Network) get a synthetic folder/info entry; VFS icons resolve via
+    // Trash/Neighbors) get a synthetic folder/info entry; VFS icons resolve via
     // stat. If the panel is already open, Space dismisses (Quick Look's
     // own handler runs higher in the stack, but this guards against
     // races where focus skips it).

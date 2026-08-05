@@ -6,13 +6,13 @@ Configure how your files and computer are shared with other people on
 ## Turning sharing on
 
 - Use the master switch to enable or disable sharing entirely. While on,
-  your computer appears under `/Network` on this machine and on peers.
+  your computer appears under `/Neighbors` on this machine and on peers.
   While off, peers can't browse your shared folders and you won't see
-  yourself under Network either.
+  yourself under Neighbors either.
 
 ## Computer name
 
-- Set the name for your computer under Network (yours and peers').
+- Set the name for your computer under Neighbors (yours and peers').
   Saving a new name lets connected peers pick it up right away.
 
 ## Shared folders

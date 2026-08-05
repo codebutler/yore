@@ -1,5 +1,5 @@
 // Sharing settings view, on the sdk/gui toolkit (DOM-free). Master
-// enable/disable, computer name (visible to peers under /Network), the list of
+// enable/disable, computer name (visible to peers under /Neighbors), the list of
 // folders peers can browse + drop files into, the net-web "serve my site"
 // switch, the shell-server "Allow remote shell (telnet)" switch, and the
 // script-permissions table (issue #66). Writes flow through
@@ -138,7 +138,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
       // Tell peers right away if the lobby is up; otherwise the new name
       // goes out on the next hello when net-fs comes online.
       if (isStarted()) broadcastHello();
-      vfsInvalidate("/Network");
+      vfsInvalidate("/Neighbors");
     }
     setStatus("Saved.");
   }
@@ -403,7 +403,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .child(
       blurb([
         "When on, your computer appears in ",
-        bold("/Network"),
+        bold("/Neighbors"),
         " (here and on peers) and they can browse / drop into the folders below.",
       ]),
     )

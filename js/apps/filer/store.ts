@@ -137,7 +137,7 @@ export async function recoverPath(
 }
 
 // ── Places sidebar tree ──────────────────────────────────────────────────
-// The tree/forest model (PC + Network + volumes + Host) is shared with the
+// The tree/forest model (PC + Neighbors + volumes + Host) is shared with the
 // file picker, so it lives in js/places-tree.ts. Re-exported here so Filer's
 // view/window keep importing it from the store.
 export {
@@ -153,7 +153,7 @@ export {
 export const FIND_MAX_RESULTS = 500;
 export const FIND_MAX_DEPTH = 16;
 
-const SKIP_PREFIXES = ["/Home/Trash", "/Network"];
+const SKIP_PREFIXES = ["/Home/Trash", "/Neighbors"];
 
 function shouldSkipChild(path: string, rootPath: string): boolean {
   for (const p of SKIP_PREFIXES) {

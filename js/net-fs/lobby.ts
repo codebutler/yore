@@ -174,7 +174,7 @@ function handleHello(payload: unknown, peerId: string) {
   if (p.v !== PROTOCOL_VERSION) return;
   if (typeof p.hostname !== "string" || typeof p.pubkey !== "string") return;
   // Ignore our own broadcast if it loops back somehow (Trystero shouldn't,
-  // but cheap to guard). Self is surfaced in /Network via identity, not
+  // but cheap to guard). Self is surfaced in /Neighbors via identity, not
   // the remote roster — see netFS.list + listingPeers().
   if (_identity && p.pubkey === _identity.pubkey) return;
   const prev = roster.get(peerId);

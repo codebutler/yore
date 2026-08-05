@@ -1,21 +1,21 @@
 // netFS — VFS backend that serves remote peers' filesystems under
-// /Network. Routes sub-paths to a peer (resolved by hostname) via
+// /Neighbors. Routes sub-paths to a peer (resolved by hostname) via
 // js/net-fs/client.js. The peer host only exposes folders it shares,
 // so every folder visible under `<peer>/` is a shared folder; files
 // inside those folders are writable.
 //
-// When file sharing is on, the local machine appears in the /Network
+// When file sharing is on, the local machine appears in the /Neighbors
 // root too (self first). Requests to our own pubkey loop back through
 // the host via client.resolvePeer → SELF — same path peers take.
 //
-// Sub-path convention (relative to the /Network mount):
+// Sub-path convention (relative to the /Neighbors mount):
 //   '/'                              → list of peers (one folder per peer)
 //   '/<hostname>'                    → that peer's shared-folder list
 //   '/<hostname>/Shared/foo.md'      → remote-relative '/Shared/foo.md'
 //
 // Stable inode ids — survive peer hostname renames:
-//   'netfs:'                         → /Network itself
-//   'netfs:<pubkey>:/'               → /Network/<hostname>
+//   'netfs:'                         → /Neighbors itself
+//   'netfs:<pubkey>:/'               → /Neighbors/<hostname>
 //   'netfs:<pubkey>:<remotePath>'    → file/folder inside that peer
 
 import * as client from "./client.ts";
@@ -42,8 +42,8 @@ function splitPeerPath(sub: string) {
   };
 }
 
-// Peers shown under /Network: remote roster, plus self when sharing is on.
-function networkPeers(): Peer[] {
+// Peers shown under /Neighbors: remote roster, plus self when sharing is on.
+function neighborPeers(): Peer[] {
   const roster = getRoster().map((p) => ({ hostname: p.hostname, pubkey: p.pubkey }));
   const id = getSharingEnabledSync() ? getIdentitySync() : null;
   const me = id ? { hostname: id.hostname, pubkey: id.pubkey } : null;
@@ -51,7 +51,7 @@ function networkPeers(): Peer[] {
 }
 
 function nameIndex() {
-  return buildNameIndex(networkPeers());
+  return buildNameIndex(neighborPeers());
 }
 
 function resolveHostname(hostname: string) {
@@ -109,7 +109,7 @@ function peerFolderEntry({ hostname, pubkey }: { hostname: string; pubkey: strin
 }
 
 function rootEntry() {
-  return { id: "netfs:", name: "Network", type: "folder", path: "/", icon: "px-server" };
+  return { id: "netfs:", name: "Neighbors", type: "folder", path: "/", icon: "px-server" };
 }
 
 // ── Backend interface ────────────────────────────────────────────────
@@ -136,8 +136,8 @@ export const netFS = {
   async list(sub: string) {
     const { hostname, remote } = splitPeerPath(sub);
     if (!hostname) {
-      // /Network root — self (when sharing is on) first, then online peers.
-      const peers = networkPeers();
+      // /Neighbors root — self (when sharing is on) first, then online peers.
+      const peers = neighborPeers();
       const idx = buildNameIndex(peers);
       const me = getSharingEnabledSync() ? getIdentitySync() : null;
       const out: ReturnType<typeof peerFolderEntry>[] = [];

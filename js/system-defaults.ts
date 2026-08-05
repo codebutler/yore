@@ -51,8 +51,8 @@ const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 
 // Default icons for the desktop's main (top-right) section, in auto-flow
 // order after the built-ins: Amp, Buzz, Butler, codebutler.com, GitHub.
-// PC, Home, Network and Trash are NOT seeded — the desktop renderer stamps
-// them as built-in DOM-only icons (PC/Network/Home lead the main section;
+// PC, Home, Neighbors and Trash are NOT seeded — the desktop renderer stamps
+// them as built-in DOM-only icons (PC/Neighbors/Home lead the main section;
 // Trash owns the bottom band). Home used to be a VFS alias at
 // /Home/Desktop/Home, which made Filer show a phantom "Home" when browsing
 // Desktop (and let the alias be moved to /Home/Home). Explicit `icon` on
@@ -255,7 +255,7 @@ async function reconcileDesktop() {
 
 // One-time seed for /Home/Shared. Drops a markdown welcome that
 // doubles as a "the P2P share works" proof: peers browsing this host
-// over /Network/<hostname>/Shared see a tangible file that names the
+// over /Neighbors/<hostname>/Shared see a tangible file that names the
 // host they're connected to. Type 'webpage' with an inline `body` —
 // Surf renders it (no static URL to fetch), and net-fs/host.js
 // passes the body through on read. Frozen at seed time; if the user
@@ -291,12 +291,12 @@ async function seedShared() {
   const path = "/Home/Shared/" + title + ".md";
   const body = `# ${title}
 
-If you're a peer reading this from \`/Network/${hostname}/Shared\`,
+If you're a peer reading this from \`/Neighbors/${hostname}/Shared\`,
 the P2P filesystem is working. Welcome!
 
 Locally, \`/Home/Shared\` is where files live that you want other
 peers to be able to see. Anything you drop here shows up to them
-under \`/Network/<your hostname>/Shared\`.
+under \`/Neighbors/<your hostname>/Shared\`.
 
 - **Host:** ${hostname}
 - **Peer ID:** ${peerId}

@@ -16,7 +16,7 @@ set -euo pipefail
 VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$VENDOR_DIR"
 
-PIXELARTICONS_VERSION="${PIXELARTICONS_VERSION:-2.1.1}"
+PIXELARTICONS_VERSION="${PIXELARTICONS_VERSION:-2.2.0}"
 REGISTRY="${PIXELARTICONS_REGISTRY:-https://registry.npmjs.org}"
 
 log() { printf '\033[1;36m[vendor-pixelarticons]\033[0m %s\n' "$*"; }

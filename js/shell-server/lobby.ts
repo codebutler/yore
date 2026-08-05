@@ -7,6 +7,7 @@ import { emit as busEmit } from "../bus.ts";
 import { loadOrCreate } from "../identity.ts";
 import { getIdentity as getNetFsIdentity } from "../net-fs/identity.ts";
 import { getServingEnabledSync } from "./config.ts";
+import { dbg, describeKey, PUBKEY_RE } from "./debug.ts";
 import {
   ROOM,
   APP_ID,
@@ -179,15 +180,42 @@ export function stop() {
 }
 
 function handleHello(payload: HelloPayload, peerId: string) {
-  if (!payload || typeof payload !== "object") return;
-  if (payload.v !== PROTOCOL_VERSION) return;
-  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
+  if (!payload || typeof payload !== "object") {
+    dbg("hello reject", peerId, "not an object:", payload);
+    return;
+  }
+  if (payload.v !== PROTOCOL_VERSION) {
+    dbg("hello reject", peerId, `version ${payload.v} (we speak ${PROTOCOL_VERSION})`);
+    return;
+  }
+  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") {
+    dbg("hello reject", peerId, "hostname/pubkey not strings:", payload);
+    return;
+  }
+  // Shape-check the pubkey HERE, not at connect time. Every consumer requires
+  // 64 lowercase hex (openRemoteSession validates and throws), so a peer
+  // announcing anything else can only ever produce a failed connection — it
+  // must not reach the roster, where the Terminal would offer it as a
+  // choosable server.
+  if (!PUBKEY_RE.test(payload.pubkey)) {
+    dbg("hello reject", peerId, payload.hostname, "bad pubkey:", describeKey(payload.pubkey));
+    return;
+  }
+
+  dbg(
+    "hello",
+    peerId,
+    payload.hostname,
+    describeKey(payload.pubkey),
+    payload.serving ? "serving" : "not serving",
+  );
 
   if (payload.serving === false) {
     const rec = roster.get(peerId);
     if (rec) {
       roster.delete(peerId);
       if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      dbg("roster −", rec.hostname, "stopped serving");
       notify();
     }
     return;
@@ -197,7 +225,10 @@ function handleHello(payload: HelloPayload, peerId: string) {
   const rec = { peerId, hostname: payload.hostname, pubkey: payload.pubkey, ts: Date.now() };
   roster.set(peerId, rec);
   byPubkey.set(payload.pubkey, peerId);
-  if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
+  if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) {
+    dbg("roster +", rec.hostname, rec.pubkey.slice(0, 8), `(${roster.size} serving)`);
+    notify();
+  }
 }
 
 function sweepStale() {
@@ -207,6 +238,7 @@ function sweepStale() {
     if (now - rec.ts > STALE_MS) {
       roster.delete(peerId);
       if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      dbg("roster −", rec.hostname, `stale (${Math.round((now - rec.ts) / 1000)}s since hello)`);
       changed = true;
     }
   }

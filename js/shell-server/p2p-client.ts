@@ -11,6 +11,7 @@ import {
   isStarted,
 } from "./lobby.ts";
 import { clientLive, onDecide } from "./p2p-wire.ts";
+import { dbg, describeKey, PUBKEY_RE } from "./debug.ts";
 import { PROTOCOL_VERSION, type DecidePayload } from "./protocol.ts";
 import type { ShellSession } from "./types.ts";
 
@@ -50,8 +51,12 @@ export async function openRemoteSession(opts: {
   pubkey: string;
   winsize?: { cols: number; rows: number };
 }): Promise<ShellSession> {
+  // Log the RAW value before normalizing: a stray character, an ellipsis from
+  // a copied hint, or a wrong-shaped key is only visible before trim/lowercase.
+  dbg("connect requested:", describeKey(opts.pubkey));
   const pubkey = (opts.pubkey || "").trim().toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(pubkey)) {
+  if (!PUBKEY_RE.test(pubkey)) {
+    dbg("connect rejected — normalized:", describeKey(pubkey));
     throw new Error("remote: pubkey must be 64 hex characters");
   }
 
@@ -61,11 +66,13 @@ export async function openRemoteSession(opts: {
 
   let peerId = findPeerByPubkey(pubkey);
   if (!peerId) {
+    dbg("peer not in roster yet, waiting up to 5s; roster:", getRoster());
     for (let i = 0; i < 20 && !peerId; i++) {
       await new Promise((r) => setTimeout(r, 250));
       peerId = findPeerByPubkey(pubkey);
     }
   }
+  dbg("peer resolved:", peerId ?? "(none)");
   if (!peerId) {
     const names = getRoster()
       .map((r) => r.hostname)
@@ -105,8 +112,10 @@ export async function openRemoteSession(opts: {
   });
 
   if (!decide.ok || !decide.sid) {
+    dbg("host declined:", decide.error || "denied");
     throw new Error(`remote: ${decide.error || "denied"}`);
   }
+  dbg("session open, sid:", decide.sid);
 
   return attachClientSession(decide.sid, peerId);
 }

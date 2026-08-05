@@ -1,0 +1,148 @@
+// remote-picker.ts — the "Remote…" server chooser. A dialog listing the pcs
+// currently announcing a shell on the YoreNet lobby, plus a manual pubkey
+// field for a peer that isn't announcing (or is announcing from a room this
+// machine can't see yet).
+//
+// It NEVER auto-connects. The previous behavior — connect straight to
+// roster[0] whenever exactly one peer was announcing — dialed whichever
+// stranger happened to be the only one serving, since `yore-shell` is a
+// single global Trystero room with no pairing: "one result" is not "my pc".
+// Opening a shell on someone else's machine is not a thing to do implicitly,
+// and it also made a bad roster entry impossible to diagnose (the failure
+// surfaced as a validator error from a key the user never typed).
+//
+// The roster is live while the dialog is open (TOPIC_ROSTER_CHANGED), so a
+// peer that finishes joining a second after the dialog opens appears in the
+// list without a re-open, and one that goes stale drops out of it.
+
+import { customDialog } from "../../dialog.ts";
+import { on as busOn } from "../../bus.ts";
+import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
+import { Box, Label, Input, SelectList, Notice, Span } from "../../../sdk/gui/toolkit.ts";
+import type { SelectListItem } from "../../../sdk/gui/toolkit.ts";
+
+/** 64 lowercase hex — the one shape openRemoteSession accepts. */
+const PUBKEY_RE = /^[0-9a-f]{64}$/;
+
+interface ServerRow {
+  hostname: string;
+  pubkey: string;
+}
+
+/**
+ * Ask the user which pc to open a shell on. Resolves to a 64-hex system
+ * pubkey, or null if they cancelled / picked nothing.
+ */
+export async function pickRemoteServer(): Promise<string | null> {
+  const servers = signal<ServerRow[]>([]);
+  const selected = signal<string | null>(null);
+  const typed = signal<string>("");
+
+  // The chosen key: an explicit list selection, else whatever's typed. Both
+  // feed one validity check so the Connect button can't dispatch a value the
+  // client would only reject.
+  const chosen = computed(() => {
+    const pick = selected.get();
+    if (pick) return pick;
+    return typed.get().trim().toLowerCase();
+  });
+  const valid = computed(() => PUBKEY_RE.test(chosen.get()));
+
+  let refresh = () => {};
+  let rosterTopic = "";
+  try {
+    const { listRemoteShells } = await import("../../shell-server/p2p-client.ts");
+    const { ensureOnline } = await import("../../network/index.ts");
+    const {
+      start: startLobby,
+      isStarted,
+      TOPIC_ROSTER_CHANGED,
+    } = await import("../../shell-server/lobby.ts");
+    rosterTopic = TOPIC_ROSTER_CHANGED;
+    refresh = () => {
+      servers.set(
+        listRemoteShells().map((r: ServerRow) => ({ hostname: r.hostname, pubkey: r.pubkey })),
+      );
+    };
+    await ensureOnline().catch(() => {});
+    if (!isStarted()) await startLobby().catch(() => {});
+    refresh();
+  } catch {
+    /* offline / lobby unavailable — the manual field still works */
+  }
+
+  const items = computed<SelectListItem<string>[]>(() =>
+    servers.get().map((s) => ({
+      id: s.pubkey,
+      label: `${s.hostname} — ${s.pubkey.slice(0, 12)}…`,
+    })),
+  );
+
+  const list = new SelectList<string>(items, selected, {
+    empty: "No pcs are announcing a shell.",
+    onChange: (id) => {
+      selected.set(id);
+      typed.set("");
+    },
+  })
+    .h(132)
+    .scrollY()
+    .bg("var(--bg-input)")
+    .border("rgb(var(--c-fg) / 0.25)");
+
+  const manual = new Input()
+    .placeholder("64 hex characters")
+    .maxLen(64)
+    .bindValue(typed)
+    .onInput((v) => {
+      typed.set(v);
+      // Typing is an explicit override of the list choice.
+      if (v.trim()) selected.set(null);
+    });
+
+  const body = new Box()
+    .flexCol()
+    .gap(8)
+    .w(400)
+    .child(new Label().text("Open a shell on:"))
+    .child(list)
+    .child(new Label().text("Or connect by pubkey:").color("rgb(var(--c-fg) / 0.6)"))
+    .child(manual)
+    .child(
+      new Notice()
+        .padX(8)
+        .padY(6)
+        .size(14)
+        .child(
+          new Span(
+            "The other pc must have Settings ▸ Sharing ▸ “Allow remote shell” on, " +
+              "and someone there has to approve the connection.",
+          ),
+        ),
+    );
+
+  const dlg = customDialog({
+    title: "Remote shell",
+    body,
+    okLabel: "Connect",
+    cancelLabel: "Cancel",
+    primaryEnabled: false,
+  });
+
+  // `.primary` is live the moment customDialog returns (see js/dialog.ts) —
+  // drive the Connect button off the validity computed.
+  const primary = (dlg as unknown as { primary: { setEnabled: (v: boolean) => void } }).primary;
+  const stopValidity = effect(() => primary.setEnabled(valid.get()));
+
+  const unsubRoster = rosterTopic ? busOn(rosterTopic, () => refresh()) : () => {};
+
+  try {
+    const ok = await dlg;
+    // Enter resolves the dialog even with Connect disabled — re-check.
+    if (!ok || !valid.get()) return null;
+    return chosen.get();
+  } finally {
+    unsubRoster();
+    stopValidity();
+  }
+}

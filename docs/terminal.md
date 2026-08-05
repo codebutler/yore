@@ -2449,3 +2449,34 @@ runner dynamic-imports `vnet.getStatus()` + the net-fs identity/lobby.
 
 **Next — busybox `wget`/`nslookup`:** the bridge is tool-agnostic, so these need
 only `WGET`/`NSLOOKUP` in the busybox config and a rebuilt `busybox.wasm`.
+
+### 23.11 The `remote` provider's server picker + lobby tracing (✅ shipped)
+
+The `remote` provider (§23.8's table) opens a peer's `ash` over YoreNet:
+`js/shell-server/lobby.ts` joins the `yore-shell` Trystero room and keeps a
+roster of peers announcing `{hostname, pubkey, serving}`; `p2p-client.ts`'s
+`openRemoteSession({pubkey})` offers a session to one of them, and the host
+side consent-gates it (`p2p-host.ts` — "…wants a remote shell on this pc",
+rejected outright with `EDISABLED` when Settings ▸ Sharing ▸ "Allow remote
+shell" is off).
+
+Choosing the peer is `js/apps/terminal/remote-picker.ts` — a `customDialog`
+listing the live roster (a `SelectList`, refreshed off `TOPIC_ROSTER_CHANGED`
+while open) plus a manual 64-hex field, with **Connect disabled until the
+chosen key is valid**. It never auto-connects: the lobby is ONE global room
+with no pairing, so "exactly one peer is announcing" does not mean "that peer
+is mine" — the previous behavior dialed `roster[0]` unattended, which both
+opened a shell request to a stranger and made a bad roster entry undebuggable
+(the failure surfaced as `remote: pubkey must be 64 hex characters` for a key
+the user never typed).
+
+Two guards came out of that bug. `handleHello` now **shape-checks the
+announced pubkey** (64 lowercase hex) before it reaches the roster, since any
+other shape can only ever produce a failed connection. And
+`localStorage["yore.shellServer.lobbyDebug"] = "1"` turns on `[shell-lobby]`
+tracing (`js/shell-server/debug.ts`) across the whole path — every hello
+accepted or rejected (with the reason), roster add/remove, and the exact
+pubkey string handed to the validator, quoted with its length and validity, so
+a malformed key is identifiable from a log line instead of a guess. The roster
+sweeps stale entries after 45s, which is precisely why after-the-fact
+inspection could not explain the original report.

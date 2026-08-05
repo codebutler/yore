@@ -66,6 +66,11 @@ jobs:
               - 'bun.lock'
               - 'bun.lockb'
               - '.github/workflows/e2e.yml'
+              # The suite runner and the shared e2e helpers under lib/ (the
+              # boot-window sweeper) control how EVERY scenario runs, so a
+              # change to one of them has to re-run the scenarios themselves.
+              - 'scripts/e2e/run-parallel.mjs'
+              - 'scripts/e2e/lib/**'
             atlas:
               - *shared
               - 'scripts/e2e/disc-install.mjs'

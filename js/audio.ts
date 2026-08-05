@@ -508,7 +508,6 @@ export function createPcmStream(): PcmStream {
       ctx = null;
     },
   };
-  };
 }
 
 /** The no-context variant of `loadWorkletModule`, for DOM-free callers that

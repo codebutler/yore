@@ -16,7 +16,6 @@ import {
   createEl,
   mountToDocumentBody,
   mountHostChild,
-  mountHostNode,
   adoptHostSheetWhenRooted,
   addHostClass,
   toggleHostClass,
@@ -330,7 +329,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       ariaLabel: "Track position",
       onScrub: (ms: number) => cb.onSeek(ms * 0.001),
     });
-    mountHostNode(hostEl, seek.el);
+    seek.mountInto(hostEl);
   }
 
   // ── playlist ────────────────────────────────────────────────────────────

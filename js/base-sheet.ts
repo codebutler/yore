@@ -83,6 +83,11 @@ html, body {
   font-size: 14px;
   letter-spacing: 0.03em;
   color: rgb(var(--c-fg) / 0.9);
+  /* No double-tap-to-zoom on touch devices — the desktop is a fixed-size
+     surface, and a stray double tap on a titlebar or icon must not scale the
+     whole page. \`manipulation\` keeps normal panning/scrolling; elements that
+     need finer control still set their own touch-action. */
+  touch-action: manipulation;
 }
 
 /* The virtual-desktop container groups the on-screen desktop layers (see

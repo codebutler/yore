@@ -1443,6 +1443,10 @@ const ICONS_CSS = `
 .px-linux         { --icon: url(../img/icons/yore/linux.svg); }
 /* Painter's easel — the Studio app group icon. */
 .px-easel         { --icon: url(../img/icons/yore/easel.svg); }
+/* Node graph — the shared YoreNet glyph (the p2p fabric: Settings ▸ YoreNet,
+   Terminal's remote tab). From the vendored HackerNoon pixel set.
+   NOTE: this sheet is a template literal — no backticks in these comments. */
+.px-chart-network { --icon: url(../img/icons/hackernoon/regular/chart-network.svg); }
 /* Official TIC-80 icon geometry recolored white-ink/black-hole — the
    SVG is a luminance mask, not the usual alpha mask. */
 .px-tic80         { --icon: url(../img/icons/yore/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }

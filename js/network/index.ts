@@ -18,6 +18,7 @@
 import {
   add as addTray,
   update as updateTray,
+  setStyleVars as setTrayStyleVars,
   flashActivity as flashTrayActivity,
 } from "../taskbar/tray.ts";
 import { mountWindow } from "../app-mount.ts";
@@ -820,44 +821,49 @@ export function noteActivity(_direction?: string) {
 // ── Tray icon ───────────────────────────────────────────────────────────
 
 const TRAY_ID = "network";
-const GLYPH_PER_STATE: Record<string, { icon: string; attention: boolean }> = {
-  offline: { icon: "px-modem", attention: false },
-  connecting: { icon: "px-modem", attention: false },
-  // online uses signal-strength based on peer count — see below.
-};
+
+// ONE glyph for every YoreNet surface — the node-graph `px-chart-network`.
+// State is carried by COLOR rather than by swapping the sprite, so the tray
+// keeps a stable, recognizable YoreNet mark (it used to swap px-modem for a
+// px-cellular-signal-* ramp, which read as three unrelated icons).
+const TRAY_ICON = "px-chart-network";
+
+// State → tint. Tokens only (never raw hex) so both themes track — .px-icon
+// paints with `background-color: currentColor`, so setting `color` on the
+// tray element tints the mask.
+//   offline    : dim  — present but inert
+//   connecting : warn — in progress
+//   online     : accent at 0 peers (reachable, nobody around yet),
+//                success once at least one peer is connected
+const TRAY_COLOR = {
+  offline: "rgb(var(--c-fg) / 0.45)",
+  connecting: "rgb(var(--c-warn) / 0.95)",
+  alone: "rgb(var(--c-accent) / 0.9)",
+  peered: "rgb(var(--c-success) / 0.95)",
+} as const;
+
 const LABEL_PER_STATE: Record<string, string> = {
   offline: "YoreNet — offline",
   connecting: "YoreNet — connecting…",
 };
 
-// Map peer count → cellular-signal glyph.
-//   0 peers : signal-0 (relay-reachable, nobody else around)
-//   1 peer  : signal-2 (paired)
-//   2+ peers: signal-3 (full)
-function signalIconForPeers(peers: number) {
-  if (peers >= 2) return "px-cellular-signal-3";
-  if (peers >= 1) return "px-cellular-signal-2";
-  return "px-cellular-signal-0";
-}
-
 function updateTrayForState() {
-  let icon,
-    label,
-    attention = false;
+  let label, color;
   if (state === "online") {
     const { peerCount } = getPeerStats();
-    icon = signalIconForPeers(peerCount);
+    color = peerCount > 0 ? TRAY_COLOR.peered : TRAY_COLOR.alone;
     label =
       peerCount === 0
         ? "YoreNet — online (no peers found yet)"
         : `YoreNet — online (${peerCount} peer${peerCount === 1 ? "" : "s"})`;
   } else {
-    const cfg = GLYPH_PER_STATE[state] || GLYPH_PER_STATE.offline;
-    icon = cfg.icon;
-    attention = cfg.attention;
-    label = LABEL_PER_STATE[state];
+    color = state === "connecting" ? TRAY_COLOR.connecting : TRAY_COLOR.offline;
+    label = LABEL_PER_STATE[state] || LABEL_PER_STATE.offline;
   }
-  updateTray(TRAY_ID, { icon, attention, label });
+  // The peer count moved out of the glyph and into the tooltip + Status
+  // window; the tint distinguishes connected-with-peers from alone.
+  updateTray(TRAY_ID, { icon: TRAY_ICON, attention: false, label });
+  setTrayStyleVars(TRAY_ID, { color });
 }
 
 function trayClick() {
@@ -978,12 +984,12 @@ function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
   const { Box, Span, Button, accent, fg } = kit;
   const mobile = isMobile();
 
-  // Bare `px-icon px-modem` sprite span — the classic markup used a single
-  // px-icon span (48px tall exactly), NOT the composited Glyph widget (whose
-  // .yore-glyph wrapper is 4px taller); "port what painted".
+  // Bare `px-icon px-chart-network` sprite span — the classic markup used a
+  // single px-icon span (48px tall exactly), NOT the composited Glyph widget
+  // (whose .yore-glyph wrapper is 4px taller); "port what painted".
   const modem = new Span()
     .cls("px-icon")
-    .cls("px-modem")
+    .cls("px-chart-network")
     .size(mobile ? 96 : 48);
   modem.attr("aria-hidden", "true");
   const logo = new Box()
@@ -1153,7 +1159,7 @@ async function ensureModal() {
     // 'network' isn't in the app registry (it's a system service), so
     // glyphForApp returns null. Pin the modem glyph directly on the window
     // so the switcher's icon slot resolves it via win.getAttribute('icon').
-    win.setAttribute("icon", "px-modem");
+    win.setAttribute("icon", "px-chart-network");
     // Route the titlebar × through hideModal() so it clears userOpenedModal
     // like every other close path (fail toasts reappear once Status is gone).
     win._closeAction = () => hideModal();
@@ -1256,8 +1262,12 @@ export function initNetwork() {
   addTray({
     id: TRAY_ID,
     label: LABEL_PER_STATE.offline,
-    icon: GLYPH_PER_STATE.offline.icon,
+    icon: TRAY_ICON,
     onClick: trayClick,
     onContextMenu: trayContext,
   });
+  // The tint is a style var on the icon element, which only exists once the
+  // tray has rendered it — set it through the same path every later state
+  // change uses rather than leaving the first paint untinted.
+  setTrayStyleVars(TRAY_ID, { color: TRAY_COLOR.offline });
 }

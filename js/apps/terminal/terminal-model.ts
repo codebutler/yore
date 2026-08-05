@@ -64,7 +64,7 @@ export function parseTabDefaults(raw: string | null): TabDefaults {
 /** The bare pixelarticons glyph name for a tab's shell (Icon prepends `px-`). */
 export function tabGlyph(shell: string): string {
   if (shell === "linux") return "linux";
-  if (shell === "remote") return "wifi";
+  if (shell === "remote") return "chart-network";
   return "terminal";
 }
 

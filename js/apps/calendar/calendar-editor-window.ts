@@ -9,10 +9,10 @@
 // reads driver.collect() + driver.getInvites(). DOM-free (#627 Phase 3):
 // checked with the no-DOM lib by tsconfig.nodom.json, built entirely on the
 // `sdk/platform/dom.ts` `El` handle — the `.hostEl()` element arrives as
-// `unknown` and is wrapped once via `wrapUnknown`, never cast to a DOM type.
+// `unknown`.
 
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import { wrapUnknown, createEl, type El } from "../../../sdk/platform/dom.ts";
+import { createEl, mountHostChild, type El } from "../../../sdk/platform/dom.ts";
 import {
   parseDateInput,
   parseTimeInput,
@@ -108,14 +108,13 @@ export interface EditorDriver {
 }
 
 export function createEditorDriver(formHostEl: unknown, seedVal: unknown): EditorDriver {
-  const host = wrapUnknown(formHostEl);
   const seed = seedVal as EventSeed;
-  host.adopt(EDITOR_CONTENT_CSS);
   const n = ++counter;
 
   const root = createEl("div");
   root.addClass("cal-editor-body");
-  host.append(root);
+  root.adoptWhenRooted(EDITOR_CONTENT_CSS);
+  mountHostChild(formHostEl, root);
 
   const { els, bydayBoxes } = buildForm(root, n);
 

@@ -1269,6 +1269,18 @@ export function setHostClass(hostEl: unknown, cls: string): void {
   wrapUnknown(hostEl).attr("class", cls);
 }
 
+/** Clear an opaque `.hostEl()` handout and apply inline styles — the unknown→`El`
+ *  bridge so invite-card.ts (and similar template-rendering layers) never need to
+ *  name `wrapUnknown` themselves. The returned host is consumed by `Widget.mountInto`
+ *  or never re-read; the host element is reset for reuse. */
+export function resetHost(hostEl: unknown, styles?: Record<string, string>): void {
+  const el = wrapUnknown(hostEl);
+  el.clearChildren();
+  for (const [prop, value] of Object.entries(styles ?? {})) {
+    el.style(prop, value);
+  }
+}
+
 /** Observe an opaque `.hostEl()` handout's content-box size — the module-level
  *  counterpart to `El.observeSize` for a driver that never unwraps its host
  *  itself (the terminal driver's "refit the active tab as the window resizes"

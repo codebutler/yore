@@ -28,7 +28,7 @@
 // checked with the no-DOM lib by tsconfig.nodom.json.
 
 import { Box, Span, Label, Button, type Widget } from "../../../sdk/gui/toolkit.ts";
-import { wrapUnknown } from "../../../sdk/platform/dom.ts";
+import { resetHost } from "../../../sdk/platform/dom.ts";
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
@@ -68,9 +68,7 @@ function appendRow(card: Box, label: string, value: Widget): void {
 
 export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): void {
   const env = envUnknown as EnvelopeSlice | null | undefined;
-  const host = wrapUnknown(hostUnknown);
-  host.clearChildren();
-  host.style("padding", "8px 0");
+  resetHost(hostUnknown, { padding: "8px 0" });
 
   let payload: InvitePayload | null = null;
   try {

@@ -59,6 +59,7 @@ let statusPollTimer = setInterval(() => {
     .evaluate(() => {
       const installer = document.querySelector('.yore-window[app="installer"]');
       const wineWins = [...document.querySelectorAll('.yore-window[app="wine"]')];
+      const alertDialog = document.querySelector("dialog.yore-dialog, .yore-dialog");
       return {
         installerText: installer?.$root?.textContent?.trim().slice(0, 300) || null,
         wineWindowCount: wineWins.length,
@@ -66,6 +67,7 @@ let statusPollTimer = setInterval(() => {
           name: w.getAttribute("name"),
           minimized: w.classList.contains("minimized"),
         })),
+        alertText: alertDialog?.textContent?.trim().slice(0, 300) || null,
       };
     })
     .then((s) => console.log("STATUS", JSON.stringify(s)))
@@ -117,6 +119,10 @@ await page.evaluate(async () => {
   localStorage.setItem("yore.wine.engine", "boxed");
   localStorage.setItem("yore.wine.bwWmDebug", "1");
   localStorage.setItem("yore.wine.bwInputDebug", "1");
+  // This sandbox's software rasterizer + emulator throughput is much slower
+  // than a normal dev box — the 45s default boot watchdog trips before the
+  // guest ever paints. Give it generous headroom for investigation only.
+  localStorage.setItem("yore.wine.bwBootTimeoutMs", "480000");
   await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
   for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
 });

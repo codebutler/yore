@@ -761,16 +761,15 @@ export class El {
    *  lives here. Returns a disposer that detaches everything. */
   onDrag(opts: DragMechanics): Dispose {
     let active: { pointerId: number; prevCursor: string } | null = null;
-    const sample = (pe: PointerEvent): PointerSample => pointerSampleFrom(pe);
     const onMove = (ev: Event) => {
       const pe = ev as PointerEvent;
       if (!active || pe.pointerId !== active.pointerId) return;
-      opts.onMove(sample(pe));
+      opts.onMove(pointerSampleFrom(pe, "move"));
     };
     const onEnd = (ev: Event) => {
       const pe = ev as PointerEvent;
       if (!active || pe.pointerId !== active.pointerId) return;
-      const s = sample(pe);
+      const s = pointerSampleFrom(pe, "up");
       if (this.raw.hasPointerCapture(pe.pointerId)) this.raw.releasePointerCapture(pe.pointerId);
       if (opts.cursor) this.raw.style.cursor = active.prevCursor;
       active = null;
@@ -794,7 +793,7 @@ export class El {
       this.raw.addEventListener("pointermove", onMove);
       this.raw.addEventListener("pointerup", onEnd);
       this.raw.addEventListener("pointercancel", onEnd);
-      opts.onStart?.(sample(pe));
+      opts.onStart?.(pointerSampleFrom(pe, "down"));
     };
     this.raw.addEventListener("pointerdown", onStart);
     return () => {
@@ -842,17 +841,17 @@ export class El {
     const onDown = (ev: Event) => {
       const pe = ev as PointerEvent;
       if (opts.capture) this.raw.setPointerCapture(pe.pointerId);
-      opts.onDown?.(pointerSampleFrom(pe));
+      opts.onDown?.(pointerSampleFrom(pe, "down"));
     };
-    const onMove = (ev: Event) => opts.onMove?.(pointerSampleFrom(ev as PointerEvent));
+    const onMove = (ev: Event) => opts.onMove?.(pointerSampleFrom(ev as PointerEvent, "move"));
     const onUp = (ev: Event) => {
       const pe = ev as PointerEvent;
       if (opts.capture && this.raw.hasPointerCapture(pe.pointerId)) {
         this.raw.releasePointerCapture(pe.pointerId);
       }
-      opts.onUp?.(pointerSampleFrom(pe));
+      opts.onUp?.(pointerSampleFrom(pe, "up"));
     };
-    const onCancel = (ev: Event) => opts.onCancel?.(pointerSampleFrom(ev as PointerEvent));
+    const onCancel = (ev: Event) => opts.onCancel?.(pointerSampleFrom(ev as PointerEvent, "up"));
     this.raw.addEventListener("pointerdown", onDown);
     this.raw.addEventListener("pointermove", onMove);
     this.raw.addEventListener("pointerup", onUp);
@@ -861,10 +860,10 @@ export class El {
     // (they don't exist in the pointer-event stream) — wired only when a
     // handler asks for them so a pure down/move/up consumer adds no listeners.
     const onClick = opts.onClick
-      ? (ev: Event) => opts.onClick?.(pointerSampleFrom(ev as MouseEvent))
+      ? (ev: Event) => opts.onClick?.(pointerSampleFrom(ev as MouseEvent, "down"))
       : null;
     const onContextMenu = opts.onContextMenu
-      ? (ev: Event) => opts.onContextMenu?.(pointerSampleFrom(ev as MouseEvent))
+      ? (ev: Event) => opts.onContextMenu?.(pointerSampleFrom(ev as MouseEvent, "contextmenu"))
       : null;
     if (onClick) this.raw.addEventListener("click", onClick);
     if (onContextMenu) this.raw.addEventListener("contextmenu", onContextMenu);
@@ -1007,17 +1006,18 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
     type: string,
     fn: (p: PointerSample) => void,
     capture: boolean,
+    kind: "down" | "move" | "up" | "contextmenu",
   ) => {
-    const listener = (ev: Event) => fn(pointerSampleFrom(ev as MouseEvent));
+    const listener = (ev: Event) => fn(pointerSampleFrom(ev as MouseEvent, kind));
     target.addEventListener(type, listener, capture);
     disposers.push(() => target.removeEventListener(type, listener, capture));
   };
-  if (opts.onDown) bind(window, "pointerdown", opts.onDown, false);
-  if (opts.onMove) bind(window, "pointermove", opts.onMove, false);
-  if (opts.onUp) bind(window, "pointerup", opts.onUp, false);
-  if (opts.onCancel) bind(window, "pointercancel", opts.onCancel, false);
-  if (opts.onClick) bind(document, "click", opts.onClick, true);
-  if (opts.onContextMenu) bind(document, "contextmenu", opts.onContextMenu, true);
+  if (opts.onDown) bind(window, "pointerdown", opts.onDown, false, "down");
+  if (opts.onMove) bind(window, "pointermove", opts.onMove, false, "move");
+  if (opts.onUp) bind(window, "pointerup", opts.onUp, false, "up");
+  if (opts.onCancel) bind(window, "pointercancel", opts.onCancel, false, "up");
+  if (opts.onClick) bind(document, "click", opts.onClick, true, "down");
+  if (opts.onContextMenu) bind(document, "contextmenu", opts.onContextMenu, true, "contextmenu");
   return () => {
     for (const d of disposers) d();
   };

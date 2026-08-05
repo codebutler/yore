@@ -5,8 +5,8 @@
 // viewport edges. Press Escape to stop.
 
 import { registerWallpaper, type WallpaperGeom } from "../../lib/wallpaper-host.ts";
-import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
-import type { KeySample } from "../../sdk/platform/dom.ts";
+import type { CanvasSurface } from "../../../sdk/platform/canvas.ts";
+import type { KeySample } from "../../../sdk/platform/dom.ts";
 import { fillObstacleMask } from "../../desktop-obstacles.ts";
 
 const STEP_MS = 110; // ~9 generations/sec
@@ -142,7 +142,7 @@ export function create() {
 
     // Batch alive cells into a single path so we fillRect once.
     const ctx = surface.ctx();
-    const fill = geom.theme.fill as number[] || [200, 200, 200];
+    const fill = (geom.theme.fill as number[]) || [200, 200, 200];
     ctx.fillStyle = rgba(fill, CELL_ALPHA);
     ctx.beginPath();
     for (let y = 0; y < rows; y++) {

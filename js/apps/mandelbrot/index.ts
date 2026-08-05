@@ -13,8 +13,8 @@
 // alias at the boundary.
 
 import { registerWallpaper, type WallpaperGeom } from "../../lib/wallpaper-host.ts";
-import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
-import type { KeySample, PointerSample } from "../../sdk/platform/dom.ts";
+import type { CanvasSurface } from "../../../sdk/platform/canvas.ts";
+import type { KeySample, PointerSample } from "../../../sdk/platform/dom.ts";
 import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
@@ -253,7 +253,14 @@ export function create() {
   }
 
   function draw(surface: CanvasSurface, geom: WallpaperGeom) {
-    const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    // Determine if dark mode by checking theme color luminance
+    const themeColor = (geom.theme.fill || geom.theme.crosshair || [200, 200, 200]) as number[];
+    const luminance =
+      themeColor.length >= 3
+        ? (0.299 * themeColor[0] + 0.587 * themeColor[1] + 0.114 * themeColor[2]) / 255
+        : 0.5;
+    const isDark = luminance < 0.5;
+
     const deepR = isDark ? 60 : 25;
     const deepG = isDark ? 100 : 50;
     const deepB = isDark ? 200 : 130;
@@ -345,7 +352,6 @@ export function create() {
     const nextHalfW = Math.max(HALFW_MIN, Math.min(HALFW_MAX, cam.halfW * factor));
     target = { cx, cy, halfW: nextHalfW };
   }
-
 
   return { start, stop, isActive };
 }

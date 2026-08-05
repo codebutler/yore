@@ -31,10 +31,14 @@
 //   stop() → unregister handler + dispose listeners
 
 import { createCanvas, type CanvasSurface } from "../../sdk/platform/canvas.ts";
-import { keySampleFrom, type KeySample, type PointerSample, type Dispose } from "../../sdk/platform/dom.ts";
+import {
+  keySampleFrom,
+  type KeySample,
+  type PointerSample,
+  type Dispose,
+} from "../../sdk/platform/dom.ts";
 import { registerLayer } from "../canvas-grid.ts";
 import { pushHandler } from "../keyboard.ts";
-import { getObstacleRects } from "../desktop-obstacles.ts";
 
 export interface WallpaperGeom {
   readonly W: number;
@@ -45,7 +49,7 @@ export interface WallpaperGeom {
   readonly oY: number; // vertical scroll offset (blueprint grid)
   readonly now: number; // wall-clock time (ms)
   readonly dt: number; // frame delta (seconds)
-  readonly theme: Record<string, any>; // grid theme colors (RGB arrays)
+  readonly theme: Record<string, unknown>; // grid theme colors (RGB arrays)
 }
 
 export interface WallpaperHandlers {
@@ -79,7 +83,7 @@ export function registerWallpaper(name: string, handlers: WallpaperHandlers): Di
 
   // Unregister layer callback.
   const unregisterLayer = registerLayer(({ W, H, CELL, cols, rows, oY, now, dt, theme }) => {
-    const box = surface.fitBackingToClientBox();
+    const _box = surface.fitBackingToClientBox();
     const geom: WallpaperGeom = { W, H, CELL, cols, rows, oY, now, dt, theme };
     handlers.onDraw(surface, geom);
   });
@@ -148,7 +152,7 @@ export function registerWallpaper(name: string, handlers: WallpaperHandlers): Di
 // This lives here to avoid importing platform types in the wallpaper app code directly.
 function pointerSampleFromEvent(
   e: PointerEvent,
-  kind: "down" | "move" | "up" | "contextmenu"
+  kind: "down" | "move" | "up" | "contextmenu",
 ): PointerSample {
   const pointerType =
     e.pointerType === "touch" || e.pointerType === "pen" ? e.pointerType : "mouse";

@@ -7,8 +7,8 @@
 // drawImage instead of fillText + shadowBlur. Press Escape to stop.
 
 import { registerWallpaper, type WallpaperGeom } from "../../lib/wallpaper-host.ts";
-import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
-import type { KeySample } from "../../sdk/platform/dom.ts";
+import type { CanvasSurface } from "../../../sdk/platform/canvas.ts";
+import type { KeySample } from "../../../sdk/platform/dom.ts";
 
 const TRAIL_MIN = 8;
 const TRAIL_MAX = 22;
@@ -47,7 +47,6 @@ function isKatakana(ch: string) {
 function rgb(c: number[]) {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
-
 
 export function create() {
   let active = false;
@@ -153,9 +152,9 @@ export function create() {
     return { canvas, cellSize, fontSize };
   }
 
-  function ensureAtlas(theme: Record<string, any>, CELL: number) {
+  function ensureAtlas(theme: Record<string, unknown>, CELL: number) {
     // Atlas is keyed by accent color + cell size so a theme change rebuilds it.
-    const crosshair = theme.crosshair as number[] || [200, 200, 200];
+    const crosshair = (theme.crosshair as number[]) || [200, 200, 200];
     const key = crosshair.join(",") + ":" + CELL;
     if (atlas && atlasKey === key) return;
     atlas = buildAtlas(CELL, crosshair);

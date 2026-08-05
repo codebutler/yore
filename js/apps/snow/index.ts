@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 // Falling snow — pure Matter.js physics. Every snowflake is a dynamic
 // body that bounces off windows and other flakes. Windows are kinematic-
 // style bodies (isStatic with a manually-driven velocity each frame) so
@@ -11,9 +13,12 @@
 // the same cell collapse into one render (deduped via a Set), so a tall
 // pile reads as a clean column of pixels instead of a fuzzy stack.
 
+// Matter.js is loaded as a global via <script> in index.html
+declare const Matter: any;
+
 import { registerWallpaper, type WallpaperGeom } from "../../lib/wallpaper-host.ts";
-import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
-import type { KeySample } from "../../sdk/platform/dom.ts";
+import type { CanvasSurface } from "../../../sdk/platform/canvas.ts";
+import type { KeySample } from "../../../sdk/platform/dom.ts";
 import { getObstacleRects } from "../../desktop-obstacles.ts";
 
 const OBSTACLE_SELECTORS = [".yore-window:not(.minimized)", "yore-taskbar", "yore-desktop-icon"];
@@ -208,7 +213,7 @@ export function create() {
 
     // Render — snap to the grid and dedupe overlapping bodies per cell.
     const ctx = surface.ctx();
-    const crosshair = geom.theme.crosshair as number[] || [200, 200, 200];
+    const crosshair = (geom.theme.crosshair as number[]) || [200, 200, 200];
     ctx.fillStyle = rgba(crosshair, FLAKE_ALPHA);
     const drawn = new Set();
     for (let i = 0; i < bodies.length; i++) {

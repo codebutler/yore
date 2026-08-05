@@ -9,7 +9,7 @@
 // calls regardless of segment count.
 
 import { registerWallpaper, type WallpaperGeom } from "../../lib/wallpaper-host.ts";
-import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
+import type { CanvasSurface } from "../../../sdk/platform/canvas.ts";
 
 const STEP_HZ = 14;
 const MAX_PIPES = 5;

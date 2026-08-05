@@ -428,31 +428,69 @@ function lastNetRounds() {
   return -1;
 }
 
+// Dismiss pc's "route off-LAN traffic through a relay?" prompt if it's up.
+// mIRC checks www.mirc.com at startup, so this fires on its own and is modal
+// enough to swallow the toolbar click below. Returns the destination it named,
+// which is the interesting part: a prompt naming irc.buzz.internal would mean
+// the guest STILL isn't resolving the internal zone.
+async function dismissRelayPrompt(tag) {
+  return await page.evaluate((t) => {
+    const dlgs = [...document.querySelectorAll("dialog.yore-dialog, .yore-dialog")];
+    for (const d of dlgs) {
+      const text = d.textContent || "";
+      if (!/reach the internet|off-LAN/i.test(text)) continue;
+      const dest = /internet \(([^)]+)\)/.exec(text)?.[1] ?? "?";
+      const btn = [...d.querySelectorAll("button")].find((b) =>
+        /not now/i.test(b.textContent || ""),
+      );
+      btn?.click();
+      return `${t}: dismissed relay prompt for ${dest}`;
+    }
+    return null;
+  }, tag);
+}
+
 if (process.env.MIRC_CONNECT === "1" && mainRect) {
   const netBefore = lastNetRounds();
   console.log(`CONNECT: net rounds before = ${netBefore}`);
-  await isAlive("before connect command");
-  // Focus the Status window's command line (same spot the poke below uses).
-  await page.mouse.click(mainRect.x + mainRect.width * 0.2, mainRect.y + mainRect.height * 0.76);
-  await page.waitForTimeout(2000);
-  await page.keyboard.type("/server irc.buzz.internal 6667", { delay: 40 });
-  await page.waitForTimeout(2000);
-  await safeShot("6-connect-typed.png");
-  await page.keyboard.press("Enter");
-  console.log("CONNECT: pressed Enter, polling the net bridge…");
+  await isAlive("before connect");
 
+  const pre = await dismissRelayPrompt("CONNECT/pre");
+  if (pre) console.log(pre);
+  await page.waitForTimeout(1000);
+
+  // Click mIRC's "Connect to server" toolbar button (the lightning bolt, first
+  // icon) rather than typing `/server`: it connects to the ALREADY-CONFIGURED
+  // server, which the switchbar + Status title both show as irc.buzz.internal.
+  // Typing was measured NOT to work here — the host delivers the keystrokes
+  // (93 events incl. Enter, hwnd=<mIRC frame>) but they never land in the MDI
+  // child's command line, so nothing was ever executed. Offsets are measured
+  // from the mIRC frame origin off the boot screenshot.
+  const btn = { x: mainRect.x + 28, y: mainRect.y + 62 };
+  console.log(`CONNECT: clicking the Connect toolbar button at ${JSON.stringify(btn)}`);
+  await page.mouse.click(btn.x, btn.y);
+  await page.waitForTimeout(2000);
+  await safeShot("6-connect-clicked.png");
+
+  // Poll for the full window rather than breaking on the first round: a TCP
+  // connect plus the IRC handshake is many rounds, and the guest is slow here.
+  // A relay prompt naming irc.buzz.internal during this window is the smoking
+  // gun that the guest still isn't resolving the internal zone.
   let netAfter = netBefore;
+  let firstClimbAt = -1;
   for (let i = 0; i < 40; i++) {
     await page.waitForTimeout(3000);
+    const seen = await dismissRelayPrompt("CONNECT/poll");
+    if (seen) console.log(seen);
     netAfter = lastNetRounds();
-    if (netAfter > netBefore) {
-      console.log(`CONNECT: net rounds climbed ${netBefore} → ${netAfter} after ~${(i + 1) * 3}s`);
-      break;
+    if (firstClimbAt < 0 && netAfter > netBefore) {
+      firstClimbAt = (i + 1) * 3;
+      console.log(`CONNECT: net rounds first climbed ${netBefore} → ${netAfter} at ~${firstClimbAt}s`);
     }
   }
   console.log(
     netAfter > netBefore
-      ? `CONNECT RESULT: guest reached the host socket bridge (net ${netBefore} → ${netAfter})`
+      ? `CONNECT RESULT: net ${netBefore} → ${netAfter} (first climb ~${firstClimbAt}s) — READ THE SCREENSHOT for whether a session actually established`
       : `CONNECT RESULT: NO net activity (still ${netAfter}) — the guest never issued a socket call`,
   );
   await isAlive("after connect");

@@ -4,6 +4,33 @@
 // boxedwine-fs root disc from a local cached copy (BOXEDWINE_FS_ISO) to avoid
 // flaky large in-browser fetches through a proxy.
 // Usage: node scripts/e2e/mirc-nag-repro.mjs [baseUrl]
+//
+// ── ROOT CAUSE (confirmed 2026-08, this repro) ─────────────────────────────
+// The "unresponsive" window is NOT a pc window-manager, network, or F_NOTIFY
+// bug (all three were reproduced-away / refuted). It is a BoxedWine SCHEDULER
+// long-slice: BoxedWine's single-threaded emscripten main loop prints
+// `ran main loop in <N>ms` and the log shows it running the guest for one
+// UNINTERRUPTED slice per heavy mIRC operation — ~37s booting the UI, ~41s
+// building the Options dialog after the nag closes (matches the 39.6s page
+// stall this script measures via isAlive()), ~55s under follow-up pokes.
+// While BoxedWine is inside that wasm callback the Worker can't service the
+// winepc.drv host->guest input drain or SURFACE_FLUSH blits, so the guest is
+// deaf + unpainted for the whole slice, then catches up all at once.
+//
+// The lever is in BoxedWine's own scheduler (upstream danoon2/Boxedwine,
+// source/kernel/kscheduler.cpp): runThreadSlice() runs one guest thread in
+//   do { cpu->run(); } while (blockInstructionCount < contextTimeRemaining
+//                             && !cpu->yield);   // contextTime = 100000
+// with NO wall-clock cap inside the loop — a compute-heavy guest thread that
+// doesn't hit a blocking syscall runs far past the intended 9ms runSlice /
+// 10ms mainloop yields. A generic fix (bound a single thread's run by wall
+// time so the emulator yields to the host every few ms during heavy guest
+// compute) belongs in vendor/boxedwine/patches/ + an emsdk rebuild of
+// boxedwine.wasm, and must be verified by re-running THIS script and seeing
+// the `ran main loop in …` slices drop from tens-of-seconds to <~50ms.
+// NOTE: this sandbox is CPU-starved (software GL, contended cores) — routine
+// slices already log 1-8s here, so absolute durations are inflated ~10x vs.
+// real hardware; confirm the real-world magnitude before sizing the fix.
 import { chromium } from "playwright";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";

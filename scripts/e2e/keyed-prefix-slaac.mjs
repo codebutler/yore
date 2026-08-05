@@ -17,6 +17,7 @@
 // Run: node scripts/e2e/keyed-prefix-slaac.mjs [port]   (dev-server.py <port>)
 
 import { chromium } from "playwright";
+import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 
 const PORT = process.argv[2] || "8902";
 const TEST_KEY = "a1b2c3d4e5f6789012345678abcdef01";
@@ -29,6 +30,9 @@ const check = (name, ok, detail) => {
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+// Boot windows (Tips / welcome sticky) composite above app windows and eat
+// clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
+await suppressBootWindows(page);
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
 await page.goto(`http://localhost:${PORT}/?user=Test&mocknet=1`, {
   waitUntil: "domcontentloaded",

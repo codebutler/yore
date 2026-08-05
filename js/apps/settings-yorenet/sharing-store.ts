@@ -1,9 +1,9 @@
-// Sharing settings store — the reserved-path policy, the shared-folder
-// mutations (dedup + reserved rejection + hello re-broadcast + VFS
-// invalidation). Headless-clean at module load (the identity / net-fs / VFS
-// modules it imports do their IDB work lazily); the view owns the dialogs,
-// signals, and status copy. (The script-permissions map moved to
-// settings-security/store.ts.)
+// File Sharing store (folded in from settings-sharing) — the reserved-path
+// policy, the shared-folder mutations (dedup + reserved rejection + hello
+// re-broadcast + VFS invalidation). Headless-clean at module load (the
+// identity / net-fs / VFS modules it imports do their IDB work lazily);
+// sharing-view.ts owns the dialogs, signals, and status copy. (The
+// script-permissions map moved to settings-security/store.ts.)
 
 import { getSharedPaths, setSharedPaths } from "../../net-fs/identity.ts";
 

@@ -1,8 +1,9 @@
 // Settings → YoreNet — Status tab: the fabric hero (state LED, state line,
 // Connect/Disconnect — NO stat tiles; the live peers/rooms/traffic figures
-// live ONLY in the shared StatusBar, per Eric 2026-08-05) plus this desktop's
-// Nostr identity panel. Model ops live in ./store.ts; this file is widgets +
-// signals only.
+// live ONLY in the shared StatusBar, per Eric 2026-08-05), the Computer Name
+// card (folded in from the retired Sharing app — it fronts every service,
+// not just File Sharing), and this desktop's Nostr identity panel. Model ops
+// live in ./store.ts; this file is widgets + signals only.
 
 import {
   Box,
@@ -11,6 +12,8 @@ import {
   Button,
   Badge,
   Dot,
+  Icon,
+  Input,
   Panel,
   Spacer,
   signal,
@@ -30,6 +33,10 @@ import {
   disconnect,
   getRelayCount,
 } from "../../network/index.ts";
+import { getIdentity, setHostname } from "../../net-fs/identity.ts";
+import { randomHostname } from "../../net-fs/hostnames.ts";
+import { broadcastHello, isStarted } from "../../net-fs/lobby.ts";
+import { invalidate as vfsInvalidate } from "../../vfs/index.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
 
 export interface StatusViewHandle {
@@ -37,6 +44,9 @@ export interface StatusViewHandle {
   /** Fed to the shared StatusBar in view.ts — the ONLY place the live
    *  peers/rooms/sent/received figures render. */
   statusBarText: ReadSignal<string>;
+  /** Register the ONE listener for transient status messages (Saved. …) —
+   *  view.ts surfaces them in the shared StatusBar. */
+  onNotice(fn: (text: string) => void): void;
   refresh(): Promise<void>;
 }
 
@@ -106,6 +116,12 @@ export function buildStatusView(): StatusViewHandle {
   const npub = signal("");
   const npubMock = signal(false);
 
+  // ── transient status (Saved. / …) ──
+  let noticeListener: ((text: string) => void) | null = null;
+  function notify(text: string): void {
+    noticeListener?.(text);
+  }
+
   async function refresh(): Promise<void> {
     try {
       const id = await loadIdentity();
@@ -115,6 +131,8 @@ export function buildStatusView(): StatusViewHandle {
       npub.set("(identity unavailable)");
       console.warn("[settings-yorenet]", e);
     }
+    const netFsId = await getIdentity();
+    hostInput.value(netFsId.hostname);
   }
 
   async function copyText(text: string, btn: Button): Promise<void> {
@@ -170,6 +188,83 @@ export function buildStatusView(): StatusViewHandle {
     )
     .child(new Spacer())
     .child(connectBtn);
+
+  // ── computer name (folded in from the retired Sharing app) ──
+  // NOTE the classic sheet's `.yore-sharing-hostname` face rules (13px
+  // inherit font, 5px 8px padding, accent-.06 bg) were DEAD — base.css's
+  // `input[type="text"]` (0-1-1) outranked the class (0-1-0) — so the real
+  // rendering was the base control face: 14px VT323, 4px 6px padding,
+  // --bg-input. Mirror what actually painted, not the dead declarations.
+  const hostInput = new Input()
+    .size(16)
+    .h("auto")
+    .padY(4)
+    .padX(6)
+    .color(fg(0.9))
+    .maxLen(64)
+    .attr("spellcheck", "false")
+    .attr("autocomplete", "off")
+    // base.css `input:focus` also paints an inset outline (accent .6, offset
+    // -1) that the classic sheet's `outline: none` (lower specificity) never
+    // suppressed — restore it over the Input default's `outline: none`.
+    .focusStyle((s) =>
+      s
+        .border(accent(0.7))
+        .bg(accent(0.12))
+        .outline(`1px solid ${accent(0.6)}`)
+        .outlineOffset(-1),
+    )
+    .onEnter(() => void saveHostname());
+
+  async function saveHostname(): Promise<void> {
+    const next = hostInput.getValue().trim();
+    if (!next) {
+      notify("Name cannot be empty.");
+      hostInput.focus();
+      return;
+    }
+    const id = await getIdentity();
+    if (next !== id.hostname) {
+      await setHostname(next);
+      // Tell peers right away if the lobby is up; otherwise the new name
+      // goes out on the next hello when net-fs comes online.
+      if (isStarted()) broadcastHello();
+      vfsInvalidate("/Neighbors");
+    }
+    notify("Saved.");
+  }
+
+  function shuffleHostname(): void {
+    hostInput.value(randomHostname()).selectAll();
+  }
+
+  const shuffleBtn = new Button()
+    .tint()
+    .flexRow()
+    .justify("center")
+    .w(28)
+    .p(0)
+    .aspectRatio(1)
+    .tooltip("Generate a new name")
+    .onClick(() => shuffleHostname())
+    .child(new Icon("reload").w(16).h(16));
+
+  const namePanel = new Panel("Computer Name")
+    .gap(6)
+    .child(
+      new Box()
+        .flexRow()
+        .items("stretch")
+        .gap(6)
+        .child(hostInput)
+        .child(shuffleBtn)
+        .child(new Button("Save").tint().onClick(() => void saveHostname())),
+    )
+    .child(
+      hint(
+        "How this computer appears to peers — under /Neighbors, on your web " + "site, everywhere.",
+      ),
+    );
 
   // ── identity panel ──
 
@@ -229,7 +324,24 @@ export function buildStatusView(): StatusViewHandle {
     .grow()
     .minH(0)
     .child(hero)
-    .child(new Box().flexCol().gap(10).grow().scrollY().padX(12).padY(10).child(identityPanel));
+    .child(
+      new Box()
+        .flexCol()
+        .gap(10)
+        .grow()
+        .scrollY()
+        .padX(12)
+        .padY(10)
+        .child(namePanel)
+        .child(identityPanel),
+    );
 
-  return { widget, statusBarText, refresh };
+  return {
+    widget,
+    statusBarText,
+    onNotice: (fn) => {
+      noticeListener = fn;
+    },
+    refresh,
+  };
 }

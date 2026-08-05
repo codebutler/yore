@@ -4,9 +4,9 @@
 // peers/rooms/traffic figures render — see status-view.ts). Each service
 // tab's strip label carries a small LED bound to that service's real
 // enabled state, so on/off reads from any tab regardless of which one is
-// open. Status is live (./status-view.ts); File Sharing and Remote Shell
-// are placeholders here — filled in by the Sharing fold; Web Site is a
-// placeholder for the Server fold.
+// open. Status + File Sharing + Remote Shell are live (./status-view.ts,
+// ./sharing-view.ts — folded in from the retired Sharing app); Web Site is
+// still a placeholder here, for the Server fold.
 
 import {
   Window,
@@ -25,9 +25,8 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { buildStatusView } from "./status-view.ts";
-import { getSharingEnabled } from "../../net-fs/identity.ts";
+import { buildSharingTabs } from "./sharing-view.ts";
 import { getServingEnabledSync } from "../../net-web/config.ts";
-import { getServingEnabledSync as getShellServingSync } from "../../shell-server/config.ts";
 
 export interface YoreNetSettingsView {
   refresh(): Promise<void>;
@@ -50,45 +49,51 @@ function tabLed(on: ReadSignal<boolean>): Dot {
 
 function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSettingsView, "dispose"> {
   const status = buildStatusView();
+  const sharingTabs = buildSharingTabs();
 
-  // Service enabled-state, read directly off the shared services (net-fs /
-  // net-web / shell-server) so every tab's LED reflects reality even before
-  // the Sharing fold gives File Sharing / Remote Shell real tab content.
-  const sharingOn = signal(false);
+  // Web Site is still a placeholder (the Server fold) — read its enabled
+  // state directly off net-web so the tab LED is real from day one, same as
+  // File Sharing / Remote Shell were before their fold landed.
   const webOn = signal(false);
-  const shellOn = signal(false);
+
+  // ── transient status (Saved. / Added … / Removed …) — surfaced briefly
+  // in the shared StatusBar, overriding the fabric summary line. ──
+  const transientMsg = signal<string | null>(null);
+  let transientTimer: ReturnType<typeof setTimeout> | null = null;
+  function showTransient(text: string): void {
+    transientMsg.set(text);
+    if (transientTimer) clearTimeout(transientTimer);
+    transientTimer = setTimeout(() => transientMsg.set(null), 2500);
+  }
+  status.onNotice(showTransient);
+  sharingTabs.onNotice(showTransient);
+
+  const statusBarText = computed(() => transientMsg.get() ?? status.statusBarText.get());
 
   async function refresh(): Promise<void> {
     await status.refresh();
-    sharingOn.set(await getSharingEnabled());
+    await sharingTabs.refresh();
     webOn.set(getServingEnabledSync());
-    shellOn.set(getShellServingSync());
   }
 
   const current = signal("status");
 
-  const sharingPane = new EmptyState(
-    "File Sharing settings live here — coming in the Sharing fold.",
-  ).grow();
   const webPane = new EmptyState("Coming in the Server fold.").grow();
-  const shellPane = new EmptyState(
-    "Remote Shell settings live here — coming in the Sharing fold.",
-  ).grow();
 
   const tabs = new TabbedPane(
     [
       { value: "status", label: "Status" },
-      { value: "sharing", label: "File Sharing", trailing: tabLed(sharingOn) },
+      { value: "sharing", label: "File Sharing", trailing: tabLed(sharingTabs.sharingOn) },
       { value: "web", label: "Web Site", trailing: tabLed(webOn) },
-      { value: "shell", label: "Remote Shell", trailing: tabLed(shellOn) },
+      { value: "shell", label: "Remote Shell", trailing: tabLed(sharingTabs.shellOn) },
     ],
     current,
   )
     .flexNone()
     .pane("status", status.widget)
-    .pane("sharing", sharingPane)
+    .pane("sharing", sharingTabs.fileSharingWidget)
     .pane("web", webPane)
-    .pane("shell", shellPane);
+    .pane("shell", sharingTabs.remoteShellWidget);
 
   const root = new Window(cx.chrome)
     .fill()
@@ -102,11 +107,11 @@ function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSetting
         .minH(0)
         .flexCol()
         .child(status.widget)
-        .child(sharingPane)
+        .child(sharingTabs.fileSharingWidget)
         .child(webPane)
-        .child(shellPane),
+        .child(sharingTabs.remoteShellWidget),
     )
-    .child(new StatusBar().flexNone().wFull().child(new Span().bindText(status.statusBarText)));
+    .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 
   return { root, refresh };
 }

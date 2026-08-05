@@ -70,19 +70,32 @@ export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s) => s.overlay);
 // Disc-backed road editions (everything in the roads group except the builtin).
 export const EDITIONS = ROAD_SOURCES.filter((s) => !s.builtin);
 
+// localStorage, accessed structurally off `globalThis` — the no-DOM gate's
+// es2022+webworker lib has no `localStorage` global, so app code never names
+// it directly (same pattern as executor/settings.ts, wine/settings.ts, …).
+interface MaybeStorage {
+  localStorage?: {
+    getItem(k: string): string | null;
+    setItem(k: string, v: string): void;
+  };
+}
+function ls(): MaybeStorage["localStorage"] | undefined {
+  return (globalThis as MaybeStorage).localStorage;
+}
+
 // Which edition is active, remembered across launches (restored only if the disc
 // is still installed). "base" = the vendored map.
 const ACTIVE_KEY = "yore.atlas.edition";
 export function getActiveEditionId() {
   try {
-    return localStorage.getItem(ACTIVE_KEY) || "base";
+    return ls()?.getItem(ACTIVE_KEY) || "base";
   } catch {
     return "base";
   }
 }
 function setActiveEditionId(id: string) {
   try {
-    localStorage.setItem(ACTIVE_KEY, id);
+    ls()?.setItem(ACTIVE_KEY, id);
   } catch {
     /* private mode / no storage — non-fatal */
   }
@@ -267,14 +280,14 @@ const overlayOf = (id: string) => OVERLAY_SOURCES.find((o) => o.id === id);
 
 export function overlayEnabled(id: string) {
   try {
-    return localStorage.getItem(overlayKey(id)) === "1";
+    return ls()?.getItem(overlayKey(id)) === "1";
   } catch {
     return false;
   }
 }
 function setOverlayEnabled(id: string, on: boolean) {
   try {
-    localStorage.setItem(overlayKey(id), on ? "1" : "0");
+    ls()?.setItem(overlayKey(id), on ? "1" : "0");
   } catch {
     /* private mode / no storage — non-fatal */
   }

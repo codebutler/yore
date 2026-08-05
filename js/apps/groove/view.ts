@@ -27,7 +27,7 @@ import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 import { isMobile } from "../../mobile.ts";
 import { VOICES } from "./drums.ts";
-import { createSequencer, type SequencerVoice } from "./sequencer.ts";
+import { createSequencer } from "./sequencer.ts";
 import { STEP_COUNT, clampBpm, loadState, saveState as persistState } from "./store.ts";
 
 const CELL = 28; // --groove-cell
@@ -48,7 +48,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   // signals and injects the audio seams it schedules through.
   const seq = createSequencer({
     pattern,
-    voices: VOICES as unknown as readonly SequencerVoice[],
+    voices: VOICES,
     getBpm: () => bpm,
     ensureAudio,
     // The sequencer only calls this after ensureAudio(), so the context exists.

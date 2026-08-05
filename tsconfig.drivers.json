@@ -47,12 +47,9 @@
     "js/apps/wine/rootless-host.ts",
     "js/apps/wine/engines/boxed/boxed-driver.ts",
     "js/apps/amp/drum-synth.ts",
-    "js/apps/atlas/data-source.ts",
-    "js/apps/groove/drums.ts",
     "js/apps/page/index.ts",
     "js/apps/paint/index.ts",
     "js/apps/paint/share.ts",
-    "js/apps/slide/transition.ts",
-    "js/apps/tetris/audio.ts"
+    "js/apps/slide/transition.ts"
   ]
 }

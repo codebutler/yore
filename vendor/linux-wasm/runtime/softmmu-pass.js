@@ -87,6 +87,86 @@ const VALTYPE = {
 
 const VT = { i32: 0x7f, i64: 0x7e, f32: 0x7d, f64: 0x7c };
 
+// #128 PAGE-CROSSING scalar accesses: a multi-byte load/store whose
+// `(ea & 0xfff) + width > 0x1000` spans TWO virtual pages, which map to two
+// (generally non-adjacent) physical frames. The single-translate raw access
+// (`phys = translate(ea); raw op@phys`) writes/reads the tail bytes past frame
+// one's end into the physically-next arena bytes — a DIFFERENT virtual page's
+// frame — corrupting/reading foreign memory. (Invisible on NOMMU: no
+// translation, memory is flat/contiguous.) These tables drive the split: for
+// width>=2 accesses the pass emits a fast within-page path + a byte-wise slow
+// path (`__mmu_{load,store}_bytes`) that translates EACH byte's page separately.
+const ACCESS_W = {
+  0x28: 4,
+  0x29: 8,
+  0x2a: 4,
+  0x2b: 8,
+  0x2c: 1,
+  0x2d: 1,
+  0x2e: 2,
+  0x2f: 2,
+  0x30: 1,
+  0x31: 1,
+  0x32: 2,
+  0x33: 2,
+  0x34: 4,
+  0x35: 4,
+  0x36: 4,
+  0x37: 8,
+  0x38: 4,
+  0x39: 8,
+  0x3a: 1,
+  0x3b: 2,
+  0x3c: 1,
+  0x3d: 2,
+  0x3e: 4,
+};
+// Result value-type of each load op (the `if`/`block` result type on the split).
+const LOAD_RESVT = {
+  0x28: VT.i32,
+  0x29: VT.i64,
+  0x2a: VT.f32,
+  0x2b: VT.f64,
+  0x2c: VT.i32,
+  0x2d: VT.i32,
+  0x2e: VT.i32,
+  0x2f: VT.i32,
+  0x30: VT.i64,
+  0x31: VT.i64,
+  0x32: VT.i64,
+  0x33: VT.i64,
+  0x34: VT.i64,
+  0x35: VT.i64,
+};
+// Post-process a load's raw little-endian i64 (from __mmu_load_bytes) into the
+// op's result type: wrap/reinterpret/sign-extend. Opcodes: 0xa7 i32.wrap_i64,
+// 0xbe f32.reinterpret_i32, 0xbf f64.reinterpret_i64, 0xc1 i32.extend16_s,
+// 0xc3 i64.extend16_s, 0xc4 i64.extend32_s. (8/16u/32u already zero-extended.)
+const LOAD_POST = {
+  0x28: [0xa7],
+  0x29: [],
+  0x2a: [0xa7, 0xbe],
+  0x2b: [0xbf],
+  0x2e: [0xa7, 0xc1],
+  0x2f: [0xa7],
+  0x32: [0xc3],
+  0x33: [],
+  0x34: [0xc4],
+  0x35: [],
+};
+// Convert a store's typed value (already on the stack) to the i64 the byte
+// helper stores from (it uses only the low `width` bytes). Opcodes: 0xad
+// i64.extend_i32_u, 0xbc i32.reinterpret_f32, 0xbd i64.reinterpret_f64.
+const STORE_TOI64 = {
+  0x36: [0xad],
+  0x37: [],
+  0x38: [0xbc, 0xad],
+  0x39: [0xbd],
+  0x3b: [0xad],
+  0x3d: [],
+  0x3e: [],
+};
+
 // ---- A2: present-checked translate (#128 Track A2) -------------------------
 //
 // The A1 fast path (above) assumes every PTE is present — correct only under
@@ -144,6 +224,15 @@ const VT = { i32: 0x7f, i64: 0x7e, f32: 0x7d, f64: 0x7c };
 // binary imports these three already) and keeps the module surgery in this
 // pass limited to APPENDING (types/funcs/globals/exports), which is the
 // invariant the rest of `instrument()` already relies on.
+//
+// The "every binary imports it already" precondition holds because every
+// musl-linked guest binary makes 2-arg syscalls, so `__wasm_syscall_2` is a
+// live import. #152 looked like a violation — sommelier read as `func-imports=1`,
+// only `__wasm_ffi_call` — but that was a DECODER bug, not a missing import: the
+// import walkers (`parseImportsDetailed`/`countImports`) desynced on the
+// `__cpp_exception` TAG import (kind 0x04) that `-fwasm-exceptions` C++ binaries
+// carry AHEAD of the syscall imports, so the syscalls went unseen. Handling tag
+// imports (below) restored the invariant; NO musl keep-alive is needed.
 export const NR_MMU_FAULT = 244; // __NR_arch_specific_syscall (asm-generic/unistd.h)
 
 /** Fault `kind` for an atomic op: RMW/cmpxchg/store need write permission. */
@@ -189,6 +278,17 @@ function parseImportsDetailed(body) {
       const vt = body[i++];
       const mut = body[i++];
       globals.push({ module: mod, name, valtype: vt, mutable: mut });
+    } else if (ek === 0x04) {
+      // tag (exception) import: attribute byte + type index. Every guest C++
+      // binary (built `-fwasm-exceptions`) imports the `__cpp_exception` tag,
+      // and wasm-ld can emit it BEFORE the `__wasm_syscall_*` function imports.
+      // Skipping it MUST advance past both descriptor bytes — dropping this
+      // case desyncs the walk and makes every later import (incl. the syscalls
+      // `resolveCheckedImports` needs) invisible (#152: sommelier read as
+      // `func-imports=1`, only `__wasm_ffi_call`). Encoding mirrors the
+      // canonical tag walker in kernel-worker.js.
+      i++; // attribute (0x00 = exception)
+      [, i] = readU(body, i); // type index
     }
   }
   return { funcs, globals };
@@ -236,11 +336,24 @@ function resolveCheckedImports(importSec, typeSec, exportSec) {
   const { funcs, globals } = parseImportsDetailed(importSec.body);
   const syscallFuncIdx = funcs.findIndex((f) => f.name === "__wasm_syscall_2");
   if (syscallFuncIdx === -1) {
+    // #152 diagnostic: report which env.* imports (esp. the __wasm_syscall_N
+    // family) this binary DOES have, so a boot failure localizes the cause:
+    //  - imports other __wasm_syscall_* but NOT _2 → it links libc yet the
+    //    keep-alive (toolchain/musl.nix) did not land in THIS binary;
+    //  - imports NO __wasm_syscall_* → a non-libc / custom-entry binary that
+    //    never routes through __libc_start_main at all.
+    const syscalls = funcs.map((f) => f.name).filter((n) => /^__wasm_syscall_\d$/.test(n));
+    const envImports = funcs
+      .map((f) => f.name)
+      .filter((n) => n.startsWith("__") || n.startsWith("logAPIs") || n.includes("wasm"))
+      .slice(0, 24);
     throw new Error(
       'softmmu: checked mode requires the module to import "__wasm_syscall_2" ' +
         "(musl's syscall2 host trap, used here to route NR_MMU_FAULT to the " +
         "kernel's fault handler) — every real guest binary that links libc " +
-        "imports it; this module does not",
+        "imports it; this module does not. " +
+        `[#152 diag] func-imports=${funcs.length}; __wasm_syscall_* present=[${syscalls.join(",") || "none"}]; ` +
+        `sample env imports=[${envImports.join(",")}]`,
     );
   }
   const types = parseTypeEntries(typeSec ? typeSec.body : null);
@@ -391,6 +504,30 @@ function s(n) {
 }
 const vec = (items) => [...u(items.length), ...items.flat()];
 
+/**
+ * Concatenate an ordered list of byte chunks (each a `number[]` or `Uint8Array`)
+ * into a single `Uint8Array`. Use this instead of `chunks.flat()` + spread when
+ * the aggregate can be large: V8's `Array.prototype.flat` throws
+ * `RangeError: Invalid array length` once the flattened result exceeds its
+ * FixedArray accumulator ceiling (~128M elements empirically — far below
+ * 2**32), which the instrumented code section of a large binary like nix.wasm
+ * (hundreds of MB) blows past mid-boot at `execve`. A summed typed-array copy
+ * has no such ceiling and never materializes a giant intermediate number array.
+ * @param {Array<number[]|Uint8Array>} chunks
+ * @returns {Uint8Array}
+ */
+export function concatBytes(chunks) {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
+}
+
 /** Split a module into [{id, body}] (body excludes id + size). */
 function splitSections(bytes) {
   if (bytes[0] !== 0 || bytes[1] !== 0x61) throw new Error("not wasm");
@@ -408,6 +545,27 @@ function splitSections(bytes) {
 
 // ---- instruction walker: know every immediate so we can find mem ops --------
 
+/**
+ * Skip a blocktype immediate (empty 0x40, a single valtype, or an s33 type
+ * index) — used by block/loop/if AND the exception-handling `try`/`try_table`.
+ */
+function skipBlockType(b, i) {
+  if (
+    b[i] === 0x40 ||
+    b[i] === 0x7f ||
+    b[i] === 0x7e ||
+    b[i] === 0x7d ||
+    b[i] === 0x7c ||
+    b[i] === 0x7b ||
+    b[i] === 0x70 ||
+    b[i] === 0x6f
+  ) {
+    return i + 1;
+  }
+  [, i] = readS(b, i);
+  return i;
+}
+
 /** Index just past the instruction at `i` (opcode + immediates), non-recursing. */
 function skipInstr(b, i) {
   const op = b[i++];
@@ -415,20 +573,37 @@ function skipInstr(b, i) {
     case 0x02: // block
     case 0x03: // loop
     case 0x04: // if
-      if (
-        b[i] === 0x40 ||
-        b[i] === 0x7f ||
-        b[i] === 0x7e ||
-        b[i] === 0x7d ||
-        b[i] === 0x7c ||
-        b[i] === 0x7b ||
-        b[i] === 0x70 ||
-        b[i] === 0x6f
-      ) {
-        i++;
-      } else {
-        [, i] = readS(b, i);
+      return skipBlockType(b, i);
+    // ---- wasm exception handling (guest C++ is built -fwasm-exceptions) -----
+    // Both the legacy (try/catch/…) and standard (try_table/throw_ref) EH
+    // opcode sets appear in a guest binary depending on the LLVM lowering, so
+    // handle all of them. `skipInstr` is a LINEAR (non-recursing) walker, so a
+    // scope opener only needs its immediates skipped — the nested body and the
+    // matching `end`/`catch`/`delegate` are visited as their own instructions.
+    // Without these, instrument() throws "unknown opcode" on the first EH
+    // instruction in sommelier / nix.wasm / any GTK app's code (#152).
+    case 0x06: // try (legacy) — blocktype
+      return skipBlockType(b, i);
+    case 0x1f: {
+      // try_table (standard) — blocktype + vec(catch clause)
+      i = skipBlockType(b, i);
+      let n;
+      [n, i] = readU(b, i);
+      for (let k = 0; k < n; k++) {
+        const ck = b[i++]; // 0 catch, 1 catch_ref, 2 catch_all, 3 catch_all_ref
+        if (ck === 0x00 || ck === 0x01) [, i] = readU(b, i); // tag index
+        [, i] = readU(b, i); // label
       }
+      return i;
+    }
+    case 0x07: // catch (legacy) — tag index
+    case 0x08: // throw — tag index
+    case 0x09: // rethrow (legacy) — relative depth
+    case 0x18: // delegate (legacy) — relative depth
+      [, i] = readU(b, i);
+      return i;
+    case 0x19: // catch_all (legacy) — no immediate
+    case 0x0a: // throw_ref (standard) — no immediate
       return i;
     case 0x0c: // br
     case 0x0d: // br_if
@@ -575,9 +750,34 @@ function skipAtomic(b, i) {
  * @param {{syscallFuncIdx:number, spGlobalIdx:number, tlsFuncIdx:number}|null} [checked]
  *   A2 present-check context (from `resolveCheckedImports`); omit/null for the
  *   default A1 unchecked fast path (byte-identical to before A2 existed).
+ * @param {{translateFunc:number, checkedTranslateFunc:number|null}|null} [helper]
+ *   #164: when set, emit each access's translate as a CALL to the appended
+ *   translate helper (`__mmu_translate` / `__mmu_translate_ck`) instead of
+ *   inlining the walk. Semantically identical — the helper IS the same walk as
+ *   a function — but ~4-5× smaller per access. `instrument()` uses this ONLY for
+ *   a function whose inline body would exceed V8's per-function size limit
+ *   (`kV8MaxWasmFunctionSize`); every other function keeps the measured-fast
+ *   inline path. Null (default) = inline, byte-identical to before #164.
+ * @param {{loadBytes:number, storeBytes:number}|null} [splitFns]
+ *   #128 PAGE-CROSSING split: indices of the appended byte-wise slow-path
+ *   helpers (`__mmu_load_bytes(ea,width)->i64` / `__mmu_store_bytes(ea,val,width)`).
+ *   For every scalar access of width>=2 the pass adds a fast within-page path
+ *   (`(ea&0xfff) <= 0x1000-width`) + a slow byte-wise path that translates each
+ *   byte's page separately, so an access straddling a page boundary reaches the
+ *   correct two (non-adjacent) physical frames. In helper mode a width>=2 access
+ *   ALWAYS takes the byte helper (no inline fast path — keeps the over-limit
+ *   function compact). Null (unit-test direct calls) = pre-fix raw access.
  * @returns {number[]}
  */
-export function rewriteFuncBody(code, numParams, ptBaseGlobal, bulkFns, checked = null) {
+export function rewriteFuncBody(
+  code,
+  numParams,
+  ptBaseGlobal,
+  bulkFns,
+  checked = null,
+  helper = null,
+  splitFns = null,
+) {
   let i = 0;
   let nLocals;
   [nLocals, i] = readU(code, 0);
@@ -665,6 +865,20 @@ export function rewriteFuncBody(code, numParams, ptBaseGlobal, bulkFns, checked 
   // present-bit test can consume a copy while the raw value survives for the
   // next level / the final address computation.
   const emitTranslate = (kind) => {
+    if (helper) {
+      // #164: helper-call translate — call the appended walk function instead
+      // of inlining it, keeping this (over-limit) function under V8's max
+      // function size. `$EA` already holds the effective address (the load/
+      // store/atomic emit set it), exactly as the inline path expects.
+      out.push(0x20, ...u(EA)); // local.get ea
+      if (checked) {
+        out.push(0x41, ...s(kind)); // i32.const kind (fault access-kind)
+        out.push(0x10, ...u(helper.checkedTranslateFunc)); // call __mmu_translate_ck -> phys
+      } else {
+        out.push(0x10, ...u(helper.translateFunc)); // call __mmu_translate -> phys
+      }
+      return;
+    }
     if (!checked) {
       out.push(0x23, ...u(ptBaseGlobal)); // global.get pt_base
       out.push(0x20, ...u(EA)); // local.get ea
@@ -769,17 +983,66 @@ export function rewriteFuncBody(code, numParams, ptBaseGlobal, bulkFns, checked 
         // stack: va  ->  ea = va + offset (in $EA), then phys, then raw load
         if (offset !== 0) out.push(0x41, ...s(offset), 0x6a);
         out.push(0x21, ...u(EA)); // local.set ea
-        emitTranslate(0); // -> phys (kind=0 load)
-        out.push(op, 0x00, ...u(0)); // raw load, align 0 off 0
+        const W = ACCESS_W[op];
+        if (splitFns && W >= 2 && helper) {
+          // #128 helper mode: a width>=2 access ALWAYS takes the byte-wise slow
+          // path (correct for any straddle; no inline fast path so the already-
+          // over-limit function stays compact). load_bytes(ea,W) -> i64, then
+          // post-process into the op's result type.
+          out.push(0x20, ...u(EA), 0x41, ...s(W), 0x10, ...u(splitFns.loadBytes));
+          out.push(...LOAD_POST[op]);
+        } else if (splitFns && W >= 2) {
+          // #128 inline mode: fast within-page path when the whole access fits
+          // in one page ((ea&0xfff) <= 0x1000-W), else the byte-wise slow path
+          // that translates each byte's page separately. Both leave the op's
+          // result value on the stack (the `if`'s result type).
+          out.push(0x20, ...u(EA), 0x41, ...s(0xfff), 0x71); // ea & 0xfff
+          out.push(0x41, ...s(0x1000 - W), 0x4d); // <= (0x1000-W) (i32.le_u)
+          out.push(0x04, LOAD_RESVT[op]); // if (result <loadvt>)
+          emitTranslate(0); // -> phys (kind=0 load)
+          out.push(op, 0x00, ...u(0)); // raw load, align 0 off 0
+          out.push(0x05); // else
+          out.push(0x20, ...u(EA), 0x41, ...s(W), 0x10, ...u(splitFns.loadBytes)); // -> i64
+          out.push(...LOAD_POST[op]); // post-process to loadvt
+          out.push(0x0b); // end if
+        } else {
+          emitTranslate(0); // -> phys (kind=0 load)
+          out.push(op, 0x00, ...u(0)); // raw load, align 0 off 0
+        }
       } else {
         // stack: va, value  ->  save value, ea, phys, value, raw store
         const vl = VAL[VALTYPE[m.n]];
         out.push(0x21, ...u(vl)); // local.set val
         if (offset !== 0) out.push(0x41, ...s(offset), 0x6a);
         out.push(0x21, ...u(EA)); // local.set ea
-        emitTranslate(1); // -> phys (kind=1 store)
-        out.push(0x20, ...u(vl)); // local.get val
-        out.push(op, 0x00, ...u(0)); // raw store, align 0 off 0
+        const W = ACCESS_W[op];
+        if (splitFns && W >= 2 && helper) {
+          // #128 helper mode: width>=2 store ALWAYS byte-wise (see the load
+          // branch). store_bytes(ea, val_as_i64, W) writes the low W bytes,
+          // translating each byte's page (write-kind) separately.
+          out.push(0x20, ...u(EA)); // ea
+          out.push(0x20, ...u(vl)); // val (typed)
+          out.push(...STORE_TOI64[op]); // -> i64
+          out.push(0x41, ...s(W), 0x10, ...u(splitFns.storeBytes)); // store_bytes(ea,val,W)
+        } else if (splitFns && W >= 2) {
+          // #128 inline mode: fast within-page path else byte-wise slow path.
+          out.push(0x20, ...u(EA), 0x41, ...s(0xfff), 0x71); // ea & 0xfff
+          out.push(0x41, ...s(0x1000 - W), 0x4d); // <= (0x1000-W) (i32.le_u)
+          out.push(0x04, 0x40); // if (void)
+          emitTranslate(1); // -> phys (kind=1 store)
+          out.push(0x20, ...u(vl)); // local.get val
+          out.push(op, 0x00, ...u(0)); // raw store, align 0 off 0
+          out.push(0x05); // else
+          out.push(0x20, ...u(EA)); // ea
+          out.push(0x20, ...u(vl)); // val (typed)
+          out.push(...STORE_TOI64[op]); // -> i64
+          out.push(0x41, ...s(W), 0x10, ...u(splitFns.storeBytes)); // store_bytes(ea,val,W)
+          out.push(0x0b); // end if
+        } else {
+          emitTranslate(1); // -> phys (kind=1 store)
+          out.push(0x20, ...u(vl)); // local.get val
+          out.push(op, 0x00, ...u(0)); // raw store, align 0 off 0
+        }
       }
       i = j;
       continue;
@@ -876,6 +1139,14 @@ function countImports(importBody, kind) {
       [, i] = readU(importBody, i);
       if (fl & 1) [, i] = readU(importBody, i);
     } else if (ek === 0x03) i += 2;
+    else if (ek === 0x04) {
+      // tag (exception) import: attribute byte + type index. Must advance past
+      // both or the imported-function count (this feeds the defined-function
+      // index base for renumbering) desyncs on any `-fwasm-exceptions` C++
+      // binary (#152). Same encoding as parseImportsDetailed / kernel-worker.js.
+      i++;
+      [, i] = readU(importBody, i);
+    }
   }
   return count;
 }
@@ -1208,6 +1479,79 @@ function meminitHelperBody(translateFunc, ckFunc, seg) {
 }
 
 /**
+ * __mmu_load_bytes(ea, width) -> i64 — the PAGE-CROSSING slow path for loads.
+ * Reads `width` bytes starting at virtual `ea`, translating EACH byte's page
+ * separately (so a load straddling a page boundary reads the correct two
+ * frames), and assembles them little-endian, zero-extended, into an i64. The
+ * caller post-processes (wrap / reinterpret / sign-extend) per LOAD_POST. Uses
+ * the checked translate when present (each byte's page can independently
+ * demand-fault) else the plain one — same as the bulk helpers.
+ *
+ * @param {number} translateFunc plain `__mmu_translate(va)` index
+ * @param {number|null} ckFunc checked `__mmu_translate_ck(va,kind)` index (or null)
+ */
+function loadBytesHelperBody(translateFunc, ckFunc = null) {
+  const EA = 0,
+    W = 1,
+    I = 2,
+    RES = 3;
+  const o = [];
+  o.push(...u(2), ...u(1), VT.i32, ...u(1), VT.i64); // locals: i(i32), res(i64)
+  o.push(0x42, 0x00, 0x21, ...u(RES)); // res = 0
+  o.push(0x41, 0x00, 0x21, ...u(I)); // i = 0
+  o.push(0x02, 0x40, 0x03, 0x40); // block $done ; loop $loop
+  o.push(0x20, ...u(I), 0x20, ...u(W), 0x4f, 0x0d, ...u(1)); // if i>=width br $done
+  o.push(0x20, ...u(EA), 0x20, ...u(I), 0x6a); // ea + i
+  emitTranslateCall(o, translateFunc, ckFunc, 0); // -> phys (kind=0 read)
+  o.push(0x2d, 0x00, 0x00); // i32.load8_u phys -> byte
+  o.push(0xad); // i64.extend_i32_u -> (i64)byte
+  o.push(0x20, ...u(I), 0xad, 0x42, 0x03, 0x86); // shiftAmt = (i64)i << 3
+  o.push(0x86); // (i64)byte << shiftAmt
+  o.push(0x20, ...u(RES), 0x84, 0x21, ...u(RES)); // res |= that
+  o.push(0x20, ...u(I), 0x41, 0x01, 0x6a, 0x21, ...u(I)); // i++
+  o.push(0x0c, ...u(0)); // br $loop
+  o.push(0x0b, 0x0b); // end loop, end block
+  o.push(0x20, ...u(RES)); // -> res
+  o.push(0x0b); // end function
+  return o;
+}
+
+/**
+ * __mmu_store_bytes(ea, val, width) — the PAGE-CROSSING slow path for stores.
+ * Writes the low `width` bytes of i64 `val` starting at virtual `ea`,
+ * translating EACH byte's page separately with WRITE kind (so a store
+ * straddling a page boundary writes the correct two frames AND each page
+ * independently write-permission-checks / COW-faults). Caller converts the
+ * typed value to i64 per STORE_TOI64 before the call.
+ *
+ * @param {number} translateFunc plain `__mmu_translate(va)` index
+ * @param {number|null} ckFunc checked `__mmu_translate_ck(va,kind)` index (or null)
+ */
+function storeBytesHelperBody(translateFunc, ckFunc = null) {
+  const EA = 0,
+    VAL = 1,
+    W = 2,
+    I = 3;
+  const o = [];
+  o.push(...u(1), ...u(1), VT.i32); // local: i (i32)
+  o.push(0x41, 0x00, 0x21, ...u(I)); // i = 0
+  o.push(0x02, 0x40, 0x03, 0x40); // block $done ; loop $loop
+  o.push(0x20, ...u(I), 0x20, ...u(W), 0x4f, 0x0d, ...u(1)); // if i>=width br $done
+  o.push(0x20, ...u(EA), 0x20, ...u(I), 0x6a); // ea + i
+  emitTranslateCall(o, translateFunc, ckFunc, 1); // -> phys (kind=1 write)
+  o.push(0x20, ...u(VAL)); // val (i64)
+  o.push(0x20, ...u(I), 0xad, 0x42, 0x03, 0x86); // shiftAmt = (i64)i << 3
+  o.push(0x88); // val >> shiftAmt (i64.shr_u)
+  o.push(0xa7); // i32.wrap_i64 -> byte (low 8 used)
+  o.push(0x3a, 0x00, 0x00); // i32.store8 phys, byte
+  o.push(0x20, ...u(I), 0x41, 0x01, 0x6a, 0x21, ...u(I)); // i++
+  o.push(0x0c, ...u(0)); // br $loop
+  o.push(0x0b, 0x0b); // end loop, end block
+  o.push(0x0b); // end function
+  return o;
+}
+
+/**
  * __mmu_translate_ck(va, kind) -> phys — the CHECKED counterpart to the plain
  * `__mmu_translate` helper (translateBody below), appended ONLY when
  * `checked: true`. Bulk-memory helpers (memcpy/memfill/meminit) call THIS
@@ -1339,11 +1683,37 @@ export function isInstrumented(bytes) {
   return false;
 }
 
+/** #152 diagnostic: the wasm "name" custom-section module name, or null. */
+function moduleName(bytes) {
+  try {
+    for (const s of splitSections(bytes)) {
+      if (s.id !== 0) continue; // custom section
+      let i, nm;
+      [nm, i] = readName(s.body, 0);
+      if (nm !== "name") continue;
+      while (i < s.body.length) {
+        const sub = s.body[i++];
+        let sz;
+        [sz, i] = readU(s.body, i);
+        if (sub === 0) return readName(s.body, i)[0]; // module-name subsection
+        i += sz;
+      }
+    }
+  } catch {
+    /* best-effort diagnostic only */
+  }
+  return null;
+}
+
 /**
  * Instrument a wasm module with the inlined software-MMU translate.
  *
  * @param {Uint8Array} bytes
- * @param {{ exportControls?: boolean, checked?: boolean }} [opts]
+ * @param {{ exportControls?: boolean, checked?: boolean, inlineLimit?: number }} [opts]
+ *   `inlineLimit` (#164): the byte size above which a function's inline
+ *   instrumentation is replaced by the helper-call translate (default 6 MiB,
+ *   safely below V8's kV8MaxWasmFunctionSize). Lower it in tests to force the
+ *   fallback on small functions.
  * @returns {Uint8Array}
  */
 export function instrument(bytes, opts = {}) {
@@ -1363,8 +1733,21 @@ export function instrument(bytes, opts = {}) {
 
   // A2 present-check context (null -> every rewritten function stays on the
   // A1 unchecked fast path, byte-identical to before A2 existed).
-  const checkedCtx = opts.checked ? resolveCheckedImports(importSec, typeSec, byId(7)) : null;
-
+  // #152 diagnostic: augment a checked-import failure with the module's byte
+  // size + name-section module name, so a boot failure says WHETHER the
+  // offending binary is a tiny generated module (FFI trampoline / dlopen side
+  // module — a few hundred bytes) or a real program (KiB+). That discriminates
+  // "a non-libc generated module reached the exec/instrument path" from "a real
+  // program lost its keep-alive import".
+  let checkedCtx;
+  try {
+    checkedCtx = opts.checked ? resolveCheckedImports(importSec, typeSec, byId(7)) : null;
+  } catch (e) {
+    if (e instanceof Error) {
+      e.message += ` [binary: ${bytes.length} bytes, module="${moduleName(bytes) ?? "?"}"]`;
+    }
+    throw e;
+  }
   // The wasm START function (__wasm_init_memory under --shared-memory) runs
   // DURING instantiation — before the embedder can set __mmu_pt_base — so its
   // (translated) memory.init/stores would walk a zero table and place data at
@@ -1404,7 +1787,26 @@ export function instrument(bytes, opts = {}) {
   const nAppended = 2 + unhandled.initSegs.length; // memcpy + memfill + per-seg meminit (translate counted separately)
   const checkedTranslateFunc = checkedCtx ? translateFunc + 1 + nAppended : null;
 
+  // #128 PAGE-CROSSING byte-wise slow-path helpers, appended AFTER the checked
+  // translate (or after the bulk set when unchecked) so every existing index
+  // formula above stays untouched. Two new types: (i32,i32)->i64 for load_bytes
+  // and (i32,i64,i32)->() for store_bytes.
+  const splitBase = translateFunc + 1 + nAppended + (checkedCtx ? 1 : 0);
+  const splitFns = { loadBytes: splitBase, storeBytes: splitBase + 1 };
+  const loadBytesType = nTypes + 2 + (checkedCtx ? 1 : 0);
+  const storeBytesType = loadBytesType + 1;
+
   // --- rewrite each defined function body inline -----------------------------
+  // #164: the inline translate expands each access ~4-10× — a large, memory-op-
+  // dense function (seen in nix.wasm: one function inflated to 23 MB) can exceed
+  // V8's per-function limit (kV8MaxWasmFunctionSize = 7,654,321 B) and refuse to
+  // compile(). For any function whose inline body crosses `inlineLimit`, re-emit
+  // it with the HELPER-CALL translate (`__mmu_translate`/`_ck`) — same walk, a
+  // call instead of an inline block, so the body shrinks well under the ceiling.
+  // Every other function keeps the measured-fast inline path. `opts.inlineLimit`
+  // (default 6 MiB, safely below V8's ceiling) is overridable for unit tests.
+  const inlineLimit = opts.inlineLimit ?? 6_000_000;
+  const helperFns = { translateFunc, checkedTranslateFunc };
   const cb = codeSec.body;
   let ci = 0;
   let nCode;
@@ -1416,8 +1818,35 @@ export function instrument(bytes, opts = {}) {
     const body = cb.subarray(ci, ci + size);
     ci += size;
     const numParams = paramCounts[defTypes[f]] ?? 0;
-    const rewritten = rewriteFuncBody(body, numParams, ptBaseGlobal, bulkFns, checkedCtx);
-    newCodeEntries.push([...u(rewritten.length), ...rewritten]);
+    let rewritten = rewriteFuncBody(
+      body,
+      numParams,
+      ptBaseGlobal,
+      bulkFns,
+      checkedCtx,
+      null,
+      splitFns,
+    );
+    if (rewritten.length > inlineLimit) {
+      const viaHelper = rewriteFuncBody(
+        body,
+        numParams,
+        ptBaseGlobal,
+        bulkFns,
+        checkedCtx,
+        helperFns,
+        splitFns,
+      );
+      // Not a silent cap (per #128's boot-debuggability ethos): announce the
+      // fallback + both sizes so a boot log shows exactly which function and why.
+      // eslint-disable-next-line no-console
+      console.warn(
+        `softmmu: function #${f} inline body ${rewritten.length}B ` +
+          `exceeds ${inlineLimit}B — using helper-call translate (${viaHelper.length}B) to stay under V8's max function size`,
+      );
+      rewritten = viaHelper;
+    }
+    newCodeEntries.push(concatBytes([u(rewritten.length), rewritten]));
   }
   // append the translate helper body (RAW loads — it IS the translate):
   //   translate(va): pt_base + ((u32[pt_base + (va>>>12<<2)]) not inlined here)
@@ -1466,28 +1895,40 @@ export function instrument(bytes, opts = {}) {
     0x6a, // +
     0x0b,
   ];
-  newCodeEntries.push([...u(translateBody.length), ...translateBody]);
+  newCodeEntries.push(concatBytes([u(translateBody.length), translateBody]));
   for (const body of [
     memcpyHelperBody(translateFunc, checkedTranslateFunc),
     memfillHelperBody(translateFunc, checkedTranslateFunc),
     ...unhandled.initSegs.map((seg) => meminitHelperBody(translateFunc, checkedTranslateFunc, seg)),
   ]) {
-    newCodeEntries.push([...u(body.length), ...body]);
+    newCodeEntries.push(concatBytes([u(body.length), body]));
   }
   if (checkedCtx) {
     const ckBody = checkedTranslateBody(ptBaseGlobal, checkedCtx);
-    newCodeEntries.push([...u(ckBody.length), ...ckBody]);
+    newCodeEntries.push(concatBytes([u(ckBody.length), ckBody]));
   }
-  const newCodeBody = [
-    ...u(nCode + 1 + nAppended + (checkedCtx ? 1 : 0)),
-    ...newCodeEntries.flat(),
-  ];
+  // #128 PAGE-CROSSING byte-wise slow-path helpers (appended last, after the
+  // checked translate). Each translates every byte's page separately.
+  {
+    const lb = loadBytesHelperBody(translateFunc, checkedTranslateFunc);
+    const sb = storeBytesHelperBody(translateFunc, checkedTranslateFunc);
+    newCodeEntries.push(concatBytes([u(lb.length), lb]));
+    newCodeEntries.push(concatBytes([u(sb.length), sb]));
+  }
+  // Assemble the code section as a Uint8Array via a summed byte copy, NOT
+  // `newCodeEntries.flat()` + spread: the flattened number array of a large
+  // instrumented binary (nix.wasm, hundreds of MB) exceeds V8's Array.flat
+  // ceiling → `RangeError: Invalid array length` (see concatBytes).
+  const newCodeBody = concatBytes([
+    u(nCode + 1 + nAppended + (checkedCtx ? 1 : 0) + 2), // +2: load_bytes/store_bytes
+    ...newCodeEntries,
+  ]);
 
   // --- type section: append (i32)->i32, (i32,i32,i32)->(), and (checked
   // only) (i32,i32)->i32 -------------------------------------------------
   const typeExistingTail = typeSec ? typeSec.body.subarray(u(nTypes).length) : [];
   const newTypeBody = [
-    ...u(nTypes + 2 + (checkedCtx ? 1 : 0)),
+    ...u(nTypes + 2 + (checkedCtx ? 1 : 0) + 2), // +2: load_bytes/store_bytes types
     ...typeExistingTail,
     0x60,
     ...u(1),
@@ -1510,17 +1951,32 @@ export function instrument(bytes, opts = {}) {
           VT.i32, // (i32,i32)->i32: checked translate (va,kind)->phys
         ]
       : []),
+    // #128 page-crossing byte helpers:
+    0x60,
+    ...u(2),
+    VT.i32,
+    VT.i32,
+    ...u(1),
+    VT.i64, // (i32,i32)->i64: __mmu_load_bytes(ea,width)
+    0x60,
+    ...u(3),
+    VT.i32,
+    VT.i64,
+    VT.i32,
+    ...u(0), // (i32,i64,i32)->(): __mmu_store_bytes(ea,val,width)
   ];
 
   // --- function section: append the translate helper's type index, then the
   // bulk helpers', then (checked only) the checked translate helper's -------
   const funcExistingTail = funcSec ? funcSec.body.subarray(u(nDefFuncs).length) : [];
   const newFuncBody = [
-    ...u(nDefFuncs + 1 + nAppended + (checkedCtx ? 1 : 0)),
+    ...u(nDefFuncs + 1 + nAppended + (checkedCtx ? 1 : 0) + 2), // +2: load_bytes/store_bytes
     ...funcExistingTail,
     ...u(translateType),
     ...Array.from({ length: nAppended }, () => u(bulkType)).flat(),
     ...(checkedCtx ? u(checkedTranslateType) : []),
+    ...u(loadBytesType), // #128 __mmu_load_bytes
+    ...u(storeBytesType), // #128 __mmu_store_bytes
   ];
 
   // --- global section: append pt_base (i32 mutable, init 0) -------------------
@@ -1555,12 +2011,14 @@ export function instrument(bytes, opts = {}) {
   const newExportBody = [...u(nEx + adds.length), ...exTail, ...adds.flat()];
 
   // --- reassemble (insert sections that were absent, in canonical order) -----
-  const replaced = new Map([
-    [1, newTypeBody],
-    [3, newFuncBody],
-    [6, newGlobalBody],
-    [10, newCodeBody],
-  ]);
+  // Section bodies are number[] except the code section (newCodeBody), which is
+  // a Uint8Array (assembled via concatBytes to dodge Array.flat's ceiling).
+  /** @type {Map<number, number[]|Uint8Array>} */
+  const replaced = new Map();
+  replaced.set(1, newTypeBody);
+  replaced.set(3, newFuncBody);
+  replaced.set(6, newGlobalBody);
+  replaced.set(10, newCodeBody);
   if (newExportBody) replaced.set(7, newExportBody);
   const present = new Set(secs.map((x) => x.id));
 

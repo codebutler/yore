@@ -13,13 +13,7 @@
 import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
 import { customDialog } from "../../dialog.ts";
 import { Box, Input, Checkbox, Span } from "../../../sdk/gui/toolkit.ts";
-import {
-  createEl,
-  mountHostChild,
-  styleHost,
-  clearHostChildren,
-  setHostText,
-} from "../../../sdk/platform/dom.ts";
+import { styleHost, clearHostChildren, setHostText } from "../../../sdk/platform/dom.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in js/mail/protocol.js; payload typing is a separate burn-down).
@@ -86,14 +80,11 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
 
   const saveRow = new Box().mT(8).flexRow().items("center").gap(4);
   const cbWidget = new Checkbox().attr("id", "mail-compose-paste-save");
-  const cbLabel = createEl("label");
-  cbLabel.attr("for", "mail-compose-paste-save");
-  cbLabel.text(" Save to Address Book as: ");
   const nameInputWidget = new Input({ bare: true });
   nameInputWidget.placeholder("Name");
   nameInputWidget.attr("spellcheck", "false");
   saveRow.child(cbWidget);
-  saveRow.hostEl((rowEl) => mountHostChild(rowEl, cbLabel));
+  saveRow.child(new Span(" Save to Address Book as: "));
   saveRow.child(nameInputWidget);
   body.child(saveRow);
 

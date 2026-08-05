@@ -53,7 +53,6 @@ import type { PathBarHandle } from "../../path-bar.ts";
 import { iconTileSheet } from "../../icon-tile.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import {
-  appendHostChild,
   clearHostChildren,
   onHostDisconnected,
   setOpaqueWindowKeyHandler,
@@ -283,11 +282,10 @@ export async function openFiler(path = "/"): Promise<unknown> {
       canGoUp: nav.canGoUp,
     });
     // pathBarHost/bodyHost are opaque `unknown` handles (Widget.hostEl) —
-    // appendHostChild is the platform seam that moves a foreign module's own
-    // element (path-bar's/folder-view's `.el`) into one without either side
-    // ever being read as a DOM type in this file.
+    // mountInto is the seam that mounts a foreign module's own element into
+    // a host without either side ever being read as a DOM type in this file.
     clearHostChildren(v.pathBarHost);
-    appendHostChild(v.pathBarHost, pathBar.el);
+    pathBar.mountInto(v.pathBarHost);
 
     folderView?.destroy();
     const findOpen = v.findVisible.get() && !!v.findQuery.get().trim();
@@ -312,7 +310,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       },
     });
     clearHostChildren(v.bodyHost);
-    appendHostChild(v.bodyHost, folderView.el);
+    folderView.mountInto(v.bodyHost);
 
     v.root.title(pathLabel(path));
     v.findScopeText.set("in " + pathLabel(path));

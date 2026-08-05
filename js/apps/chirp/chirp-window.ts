@@ -11,9 +11,18 @@
 import { alertDialog, customDialog } from "../../dialog.ts";
 import { current, setScreenName } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
-import { createEl, mountHostChild, pickLocalFile } from "../../../sdk/platform/dom.ts";
+import { pickLocalFile } from "../../../sdk/platform/dom.ts";
 import { attachInlineCompletion } from "../../../sdk/gui/inline-completion.ts";
-import { Box, Input, TextArea, Button, FieldLabel, Widget, fg } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Input,
+  TextArea,
+  Button,
+  FieldLabel,
+  Widget,
+  fg,
+  Img,
+} from "../../../sdk/gui/toolkit.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.ts";
 import { getMedia, hasMedia, putMedia } from "../../chirp/store.ts";
 import {
@@ -86,31 +95,23 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
 
   const form = new Box().flexCol().gap(10).minW(280);
 
-  // Avatar preview — a raw `<img>` (a live blob-URL preview is inherently
-  // imperative, CLAUDE.md's documented "known gaps" territory; built via
-  // sdk/platform's `createEl` rather than a toolkit widget, and mounted into
-  // its row through `mountHostChild` so this file never reads `.el`/`.raw`).
-  // Reproduces the classic inline-style recipe exactly. An identicon by
-  // default, replaced by the profile's real avatar (once fetched) or a
-  // freshly staged upload. `hasCustomAvatar` is a plain race guard: the
-  // identicon fetch and the avatar-hash fetch can both be in flight, and a
-  // late-resolving identicon must not clobber a real avatar that already
-  // landed (or a user's in-dialog upload).
-  const preview = createEl("img");
-  preview.attr("width", "64");
-  preview.attr("height", "64");
-  preview.attr("alt", "");
-  preview.style("width", "64px");
-  preview.style("height", "64px");
-  preview.style("border-radius", "50%");
-  preview.style("object-fit", "cover");
-  preview.style("background", fg(0.08));
-  preview.style("flex", "0 0 auto");
+  // Avatar preview — a toolkit Img widget. An identicon by default, replaced
+  // by the profile's real avatar (once fetched) or a freshly staged upload.
+  // `hasCustomAvatar` is a plain race guard: the identicon fetch and the
+  // avatar-hash fetch can both be in flight, and a late-resolving identicon
+  // must not clobber a real avatar that already landed (or a user's in-dialog
+  // upload).
+  const preview = new Img()
+    .w(64)
+    .h(64)
+    .rounded("50%")
+    .style("object-fit", "cover")
+    .bg(fg(0.08))
+    .style("flex", "0 0 auto");
   let hasCustomAvatar = false;
   const showIdenticon = () => {
     identiconSvg(myPk, 64).then((svg: string) => {
-      if (!hasCustomAvatar)
-        preview.attr("src", "data:image/svg+xml;utf8," + encodeURIComponent(svg));
+      if (!hasCustomAvatar) preview.src("data:image/svg+xml;utf8," + encodeURIComponent(svg));
     });
   };
   showIdenticon();
@@ -121,7 +122,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
       if (!rec) rec = (await netRequestMedia(myPk, avatarHash)) as MediaRec | null;
       if (rec && rec.blob) {
         hasCustomAvatar = true;
-        preview.attr("src", URL.createObjectURL(rec.blob));
+        preview.src(URL.createObjectURL(rec.blob));
       }
     })();
   }
@@ -145,7 +146,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
         if (stagedUrl) URL.revokeObjectURL(stagedUrl);
         stagedUrl = URL.createObjectURL(media.blob);
         hasCustomAvatar = true;
-        preview.attr("src", stagedUrl);
+        preview.src(stagedUrl);
       } catch (err) {
         if (err instanceof MediaTooLargeError) {
           await alertDialog(
@@ -168,7 +169,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   });
   const avControls = new Box().flexCol().gap(6).items("start").child(changeBtn).child(clearBtn);
   const avatarRow = new Box().flexRow().items("center").gap(12);
-  avatarRow.hostEl((rowEl) => mountHostChild(rowEl, preview));
+  avatarRow.child(preview);
   avatarRow.child(avControls);
 
   // Reproduces the classic `fieldStyle` recipe exactly (full width,

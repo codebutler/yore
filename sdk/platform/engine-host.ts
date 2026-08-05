@@ -108,6 +108,15 @@ export interface EngineHostOpts {
     resizeWindow: boolean;
     readyGate?(): boolean;
   };
+  /** Extra DOM ids the engine resolves via `document.getElementById` beyond
+   *  the canvas itself, keyed by the id string the glue looks it up with —
+   *  an `El` the program already built (a HUD span/canvas) and appended
+   *  under `attach` itself. Shimmed alongside the canvas id by
+   *  `ensureCanvasWiring()` and restored together at `teardown()` (TuxRacer.js
+   *  resolves EIGHT ids this way: the canvas plus seven HUD elements — see
+   *  the sdl-emscripten rules doc's shadow-DOM section for why the shim is
+   *  needed at all). */
+  extraIds?: Record<string, El>;
 }
 
 /** Opaque resolved-Module handle from `EngineHost.boot()`. A program casts
@@ -120,21 +129,31 @@ export interface EngineBridge {
 
 export interface EngineBootOpts {
   /** The glue script URL — omit only if the glue is already loaded by some
-   *  other means (not used by any current consumer). */
+   *  other means, or `mode` is "self-managed" (no glue script to load). */
   scriptUrl?: string;
   /** Module config VALUES from the program: `arguments`, `locateFile`,
    *  `preRun`, `print`/`printErr`, etc. — plain data/functions, no DOM.
    *  `EngineHost` mutates this SAME object in place to inject `canvas`
    *  before handing it to the glue, so a `preRun` closure that captured
    *  this reference sees the runtime-attached `FS` too (mirrors how the
-   *  glue itself mutates the config object it's given). */
-  moduleConfig: Record<string, unknown>;
+   *  glue itself mutates the config object it's given). Ignored (and
+   *  optional) for "self-managed" mode — there's no Module object to
+   *  inject `canvas` into. */
+  moduleConfig?: Record<string, unknown>;
   /** "classic": a non-module `<script>` whose `Module` resolves via the
    *  window global convention. "modularize": `-sMODULARIZE` factory
    *  (`window[factoryName](config) -> Promise<Module>`), required for any
    *  off-thread (PROXY_TO_PTHREAD) build so relaunch gets a fresh,
-   *  scope-isolated instance (see the rules doc's off-thread section). */
-  mode: "classic" | "modularize";
+   *  scope-isolated instance (see the rules doc's off-thread section).
+   *  "self-managed": the program resolves its OWN engine module (TuxRacer.js
+   *  is a plain ES module the driver `import()`s itself; it calls
+   *  `document.getElementById`/`canvas.getContext` directly and never
+   *  receives a `Module.canvas` injection) but still wants this host's
+   *  shared DOM wiring — the getElementById/specialHTMLTargets shim (canvas
+   *  id + `extraIds`), the canvas-rect adapter, and the boot-time focus grab
+   *  + refocus guard. `boot()` skips script loading entirely and resolves
+   *  with `EngineBridge.instance` left `null`. */
+  mode: "classic" | "modularize" | "self-managed";
   /** Window-global factory name for a MODULARIZE build (DOOM:
    *  "createDoomModule"). Required when `mode` is "modularize". */
   factoryName?: string;
@@ -263,9 +282,11 @@ function registerSpecialHTMLTargets(id: string, el: HTMLElement): void {
   sht["canvas"] = el;
 }
 
-function installGetElementByIdShim(id: string, el: HTMLElement): Dispose {
+/** Shim `document.getElementById` for a whole map of ids at once — the
+ *  canvas plus any `EngineHostOpts.extraIds` (TuxRacer.js's HUD elements). */
+function installGetElementByIdShim(ids: ReadonlyMap<string, HTMLElement>): Dispose {
   const orig = document.getElementById.bind(document);
-  document.getElementById = (lookupId: string) => (lookupId === id ? el : orig(lookupId));
+  document.getElementById = (lookupId: string) => ids.get(lookupId) ?? orig(lookupId);
   return () => {
     document.getElementById = orig;
   };
@@ -506,7 +527,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
   }
   const canvas = rawEl;
 
-  let mode: "classic" | "modularize" | null = null;
+  let mode: "classic" | "modularize" | "self-managed" | null = null;
   let instance: unknown = null;
   let scriptEl: HTMLScriptElement | null = null;
   let restoreGetElementById: Dispose | null = null;
@@ -583,34 +604,50 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
 
   function ensureCanvasWiring(): void {
     registerSpecialHTMLTargets(opts.canvasId, canvas);
-    restoreGetElementById = installGetElementByIdShim(opts.canvasId, canvas);
+    const ids = new Map<string, HTMLElement>([[opts.canvasId, canvas]]);
+    if (opts.extraIds) {
+      for (const [id, el] of Object.entries(opts.extraIds)) ids.set(id, el.raw);
+    }
+    restoreGetElementById = installGetElementByIdShim(ids);
     adaptShadowCanvasRect(canvas);
   }
 
   return {
     async boot(bootOpts: EngineBootOpts): Promise<EngineBridge> {
       ensureCanvasWiring();
-      bootOpts.moduleConfig.canvas = canvas;
 
-      if (bootOpts.mode === "modularize") {
-        if (!bootOpts.scriptUrl || !bootOpts.factoryName) {
-          throw new Error("engine-host: modularize boot needs scriptUrl + factoryName");
-        }
-        await loadModularizeFactory(bootOpts.scriptUrl, bootOpts.factoryName);
-        const w = window as unknown as Record<string, unknown>;
-        const factory = w[bootOpts.factoryName] as
-          | ((cfg: Record<string, unknown>) => Promise<unknown>)
-          | undefined;
-        if (!factory) {
-          throw new Error("engine-host: " + bootOpts.factoryName + " missing after script load");
-        }
-        instance = await factory(bootOpts.moduleConfig);
+      if (bootOpts.mode === "self-managed") {
+        // No glue to load, no Module to inject `canvas` into — the program
+        // resolves its own engine module and reads the canvas back out via
+        // the getElementById shim `ensureCanvasWiring()` just installed.
+        mode = "self-managed";
       } else {
-        if (!bootOpts.scriptUrl) throw new Error("engine-host: classic boot needs scriptUrl");
-        scriptEl = await loadClassicScript(bootOpts.scriptUrl);
-        instance = (window as unknown as Record<string, unknown>).Module;
+        const moduleConfig = bootOpts.moduleConfig;
+        if (!moduleConfig) {
+          throw new Error("engine-host: " + bootOpts.mode + " boot needs moduleConfig");
+        }
+        moduleConfig.canvas = canvas;
+
+        if (bootOpts.mode === "modularize") {
+          if (!bootOpts.scriptUrl || !bootOpts.factoryName) {
+            throw new Error("engine-host: modularize boot needs scriptUrl + factoryName");
+          }
+          await loadModularizeFactory(bootOpts.scriptUrl, bootOpts.factoryName);
+          const w = window as unknown as Record<string, unknown>;
+          const factory = w[bootOpts.factoryName] as
+            | ((cfg: Record<string, unknown>) => Promise<unknown>)
+            | undefined;
+          if (!factory) {
+            throw new Error("engine-host: " + bootOpts.factoryName + " missing after script load");
+          }
+          instance = await factory(moduleConfig);
+        } else {
+          if (!bootOpts.scriptUrl) throw new Error("engine-host: classic boot needs scriptUrl");
+          scriptEl = await loadClassicScript(bootOpts.scriptUrl);
+          instance = (window as unknown as Record<string, unknown>).Module;
+        }
+        mode = bootOpts.mode;
       }
-      mode = bootOpts.mode;
 
       if (bootOpts.windowTitle) {
         applyWindowTitleRouting(canvas, bootOpts.windowTitle.format ?? ((t) => t));

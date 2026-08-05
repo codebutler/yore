@@ -1,18 +1,18 @@
-// egg-window.ts — the DOM-owning driver for Egg. The toolkit view (view.ts)
+// egg-window.ts — the DOM-free driver for Egg. The toolkit view (view.ts)
 // builds the Window frame + one `.hostEl()` host; this file owns the whole
 // skeuomorphic LCD device — the egg-shaped plastic shell, the inset bezel, the
 // green screen glow, the 48×32 canvas, the three round A/B/C buttons, and the
 // brand text — plus the button/key handling and the render loop. Same seam as
 // pinball-window.ts / butler-window.ts: a typed `.ts` driver reached from
-// index.ts. DOM-typed: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any` — the
-// `.hostEl()` element arrives as `unknown` and is cast once at entry.
+// index.ts. DOM-free: checked with no `dom` lib by tsconfig.nodom.json — the
+// `.hostEl()` element arrives as `unknown` and is wrapped via the platform
+// seam. Zero `any`.
 //
 // The sim, LCD render, menu logic, and sprites live unchanged in ./sim.js,
 // ./render.js, ./menu.js, ./sprites.js, ./state.js — index.ts owns the sim +
 // alerts + tray services; this driver only owns the device DOM + render loop.
 
-import { createEl, wrapEl, type El } from "../../../sdk/platform/dom.ts";
+import { createEl, wrapUnknown } from "../../../sdk/platform/dom.ts";
 import { asCanvas } from "../../../sdk/platform/canvas.ts";
 import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.ts";
 import { handleButton } from "./menu.ts";
@@ -125,14 +125,6 @@ const DEVICE_CSS = `
 }
 `;
 
-const styledRoots = new WeakSet<Node>();
-function ensureStyles(host: El): void {
-  const rootNode = host.raw.getRootNode();
-  if (!rootNode || styledRoots.has(rootNode)) return;
-  styledRoots.add(rootNode);
-  host.adopt(DEVICE_CSS);
-}
-
 export interface EggKey {
   key: string;
   ctrl: boolean;
@@ -155,8 +147,8 @@ export interface EggDriver {
 }
 
 export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
-  const body = wrapEl(host as HTMLElement);
-  ensureStyles(body);
+  const body = wrapUnknown(host);
+  body.adopt(DEVICE_CSS);
   body.attr("class", "tama-body");
 
   const device = createEl("div");

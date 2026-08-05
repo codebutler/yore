@@ -184,6 +184,7 @@
     "js/apps/egg/graveyard.ts",
     "js/apps/egg/alerts.ts",
     "js/apps/egg/sounds.ts",
+    "js/apps/egg/egg-window.ts",
     "js/apps/chopper/index.ts",
     "js/apps/chopper/view.ts",
     "js/apps/chopper/input.ts",

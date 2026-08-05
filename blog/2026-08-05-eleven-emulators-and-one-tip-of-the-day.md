@@ -194,6 +194,50 @@ anything.
   broken *by* running tests at once. It was broken already, rarely, on a machine
   nobody was loading. Making it deterministic is how it finally got fixed.
 
-Four minutes eleven becomes roughly ninety seconds. The more durable win is that
-a race which used to fire only when CI happened to be busy — the worst possible
-time — now can't fire at all.
+Four minutes eleven became **one minute twelve** — measured on the first
+post-merge run, against 4m23s on the `main` push twenty-four minutes earlier.
+The more durable win is that a race which used to fire only when CI happened to
+be busy — the worst possible time — now can't fire at all.
+
+## Coda: the seventeen-minute checkout
+
+Watching that first post-merge run produced a number I had to read twice. The
+`changes` gate job — a checkout and a paths-filter, nothing else — took
+**17 minutes 19 seconds**, essentially all of it inside `actions/checkout`. Every
+heavy job `needs: changes`, so the whole workflow sat behind it. The four minutes
+I'd just saved were rounding error next to that.
+
+The tempting conclusion was that the repo had gotten too big to clone. It hadn't.
+The identical `fetch-depth: 0` checkout on `main` twenty-four minutes earlier took
+**17 seconds**, and inside the slow run itself, on the same commit at the same
+moment, one runner's checkout took 3m59s while another's took 13s. That's a
+degraded runner, not a repo problem — 287 MB in 17 minutes is about 280 KB/s,
+which is a sick link.
+
+So the honest finding was "infrastructure blip, nothing to fix," and I said so
+after having floated it as the next thing to go after. But it did surface a real
+question: *why is that clone deep at all?* Reading `dorny/paths-filter`'s docs
+rather than trusting my memory of them:
+
+> For pull requests it's not necessary to checkout the code
+
+It resolves changed files through the REST API on `pull_request` /
+`pull_request_target` — the same API path the workflow already relied on for
+force-pushes. On `push` it does use git, but handles a shallow clone itself via
+`initial-fetch-depth`, doubling until the merge-base is found. The full-history
+clone bought exactly nothing, on the critical path of every e2e run.
+
+The same reasoning applied to the PR preview deploy, which also cloned deep — but
+there the diff is real work, so it needed proving rather than reasoning. Its
+overlay step is a *two-tree* diff (current `main` vs HEAD), and a two-tree diff
+needs those two trees, not the history connecting them. I made a shallow clone,
+fetched `main` at depth 1 into it, and ran the workflow's actual staging script
+against a synthetic commit with an add, a delete, and a rename. It produced the
+right overlay — including the `R100` rename detection, which requires blob
+content and therefore proves the blobs come along in a shallow fetch.
+
+Steady-state that saves maybe twelve seconds a run. That's not the point. The
+point is that the 17-minute stall was only *possible* because the fetch was
+287 MB; a depth-1 clone caps the tail exposure at close to nothing. The blip
+wasn't a bug to fix — it was a stress test that showed which knob had no reason
+to be turned up.

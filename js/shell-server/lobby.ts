@@ -7,6 +7,7 @@ import { emit as busEmit } from "../bus.ts";
 import { loadOrCreate } from "../identity.ts";
 import { getIdentity as getNetFsIdentity } from "../net-fs/identity.ts";
 import { getServingEnabledSync } from "./config.ts";
+import { dbg, describeKey, PUBKEY_RE } from "./debug.ts";
 import {
   ROOM,
   APP_ID,
@@ -22,7 +23,7 @@ import {
   type HelloPayload,
   type OfferPayload,
   type DecidePayload,
-  type DataPayload,
+  type DataMeta,
   type ResizePayload,
   type HangupPayload,
 } from "./protocol.ts";
@@ -31,8 +32,17 @@ export const TOPIC_ROSTER_CHANGED = "yore.shellServer.roster";
 
 export type PeerTarget = string | typeof SELF | undefined;
 
+// A JSON action: the payload is stringified on the wire, so T must be
+// JSON-round-trippable — NO typed arrays (see DataMeta in protocol.ts).
 type SendFn<T> = (payload: T, target?: PeerTarget) => unknown;
 type RecvFn<T> = (handler: (payload: T, peerId: string | typeof SELF) => void) => void;
+
+// A BINARY action: raw bytes travel top-level (the only form Trystero keeps
+// binary), with a small JSON envelope in the third `metadata` argument.
+type SendBinFn<M> = (payload: Uint8Array, target?: PeerTarget, meta?: M) => unknown;
+type RecvBinFn<M> = (
+  handler: (payload: Uint8Array, peerId: string | typeof SELF, meta: M | undefined) => void,
+) => void;
 
 interface ShellRoom {
   makeAction<T>(name: string): [SendFn<T>, RecvFn<T>];
@@ -46,8 +56,8 @@ export interface ShellActions {
   recvOffer: RecvFn<OfferPayload>;
   sendDecide: SendFn<DecidePayload>;
   recvDecide: RecvFn<DecidePayload>;
-  sendData: SendFn<DataPayload>;
-  recvData: RecvFn<DataPayload>;
+  sendData: SendBinFn<DataMeta>;
+  recvData: RecvBinFn<DataMeta>;
   sendResize: SendFn<ResizePayload>;
   recvResize: RecvFn<ResizePayload>;
   sendHangup: SendFn<HangupPayload>;
@@ -96,7 +106,12 @@ export async function start() {
 
   const [sendOffer, recvOffer] = room.makeAction<OfferPayload>(ACT_OFFER);
   const [sendDecide, recvDecide] = room.makeAction<DecidePayload>(ACT_DECIDE);
-  const [sendData, recvData] = room.makeAction<DataPayload>(ACT_DATA);
+  // Bytes action: same underlying makeAction, but the pair is used with the
+  // binary calling convention (payload = raw bytes, envelope = metadata).
+  const [sendData, recvData] = room.makeAction<Uint8Array>(ACT_DATA) as unknown as [
+    SendBinFn<DataMeta>,
+    RecvBinFn<DataMeta>,
+  ];
   const [sendResize, recvResize] = room.makeAction<ResizePayload>(ACT_RESIZE);
   const [sendHangup, recvHangup] = room.makeAction<HangupPayload>(ACT_HANGUP);
   actions = {
@@ -104,7 +119,7 @@ export async function start() {
     recvOffer,
     sendDecide: wrapSend(sendDecide),
     recvDecide,
-    sendData: wrapSend(sendData),
+    sendData: wrapSendBin(sendData),
     recvData,
     sendResize: wrapSend(sendResize),
     recvResize,
@@ -179,15 +194,42 @@ export function stop() {
 }
 
 function handleHello(payload: HelloPayload, peerId: string) {
-  if (!payload || typeof payload !== "object") return;
-  if (payload.v !== PROTOCOL_VERSION) return;
-  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
+  if (!payload || typeof payload !== "object") {
+    dbg("hello reject", peerId, "not an object:", payload);
+    return;
+  }
+  if (payload.v !== PROTOCOL_VERSION) {
+    dbg("hello reject", peerId, `version ${payload.v} (we speak ${PROTOCOL_VERSION})`);
+    return;
+  }
+  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") {
+    dbg("hello reject", peerId, "hostname/pubkey not strings:", payload);
+    return;
+  }
+  // Shape-check the pubkey HERE, not at connect time. Every consumer requires
+  // 64 lowercase hex (openRemoteSession validates and throws), so a peer
+  // announcing anything else can only ever produce a failed connection — it
+  // must not reach the roster, where the Terminal would offer it as a
+  // choosable server.
+  if (!PUBKEY_RE.test(payload.pubkey)) {
+    dbg("hello reject", peerId, payload.hostname, "bad pubkey:", describeKey(payload.pubkey));
+    return;
+  }
+
+  dbg(
+    "hello",
+    peerId,
+    payload.hostname,
+    describeKey(payload.pubkey),
+    payload.serving ? "serving" : "not serving",
+  );
 
   if (payload.serving === false) {
     const rec = roster.get(peerId);
     if (rec) {
       roster.delete(peerId);
       if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      dbg("roster −", rec.hostname, "stopped serving");
       notify();
     }
     return;
@@ -197,7 +239,10 @@ function handleHello(payload: HelloPayload, peerId: string) {
   const rec = { peerId, hostname: payload.hostname, pubkey: payload.pubkey, ts: Date.now() };
   roster.set(peerId, rec);
   byPubkey.set(payload.pubkey, peerId);
-  if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
+  if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) {
+    dbg("roster +", rec.hostname, rec.pubkey.slice(0, 8), `(${roster.size} serving)`);
+    notify();
+  }
 }
 
 function sweepStale() {
@@ -207,6 +252,7 @@ function sweepStale() {
     if (now - rec.ts > STALE_MS) {
       roster.delete(peerId);
       if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      dbg("roster −", rec.hostname, `stale (${Math.round((now - rec.ts) / 1000)}s since hello)`);
       changed = true;
     }
   }
@@ -217,5 +263,15 @@ function wrapSend<T>(fn: SendFn<T>): SendFn<T> {
   return function tracedSend(payload: T, target?: PeerTarget) {
     noteActivity("tx");
     return fn(payload, target);
+  };
+}
+
+// The binary counterpart — it MUST forward the third argument. Reusing
+// wrapSend here would typecheck through a cast and silently drop the metadata
+// envelope, leaving every data frame without its sid.
+function wrapSendBin<M>(fn: SendBinFn<M>): SendBinFn<M> {
+  return function tracedSendBin(payload: Uint8Array, target?: PeerTarget, meta?: M) {
+    noteActivity("tx");
+    return fn(payload, target, meta);
   };
 }

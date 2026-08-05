@@ -3526,6 +3526,12 @@
           ]
         },
         {
+          "path": "js/shell-server/debug.ts",
+          "title": "debug",
+          "blurb": "opt-in tracing for the P2P remote-shell lobby.",
+          "exports": ["lobbyDebugEnabled", "dbg", "describeKey", "PUBKEY_RE"]
+        },
+        {
           "path": "js/shell-server/index.ts",
           "title": "index",
           "blurb": "js/shell-server/ — remote access to the pc ash shell over vnet (telnet), P2P (Trystero), and later SSH.",

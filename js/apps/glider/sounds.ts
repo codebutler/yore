@@ -12,14 +12,14 @@ import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 // One pulse-frequency note via oscillator. `decay` is in seconds; the
 // envelope is a tiny attack followed by exponential decay so the click
 // doesn't pop.
-function tone(freq: number, decay = 0.12, type: OscillatorType = "square", gain = 0.06) {
+function tone(freq: number, decay = 0.12, type = "square", gain = 0.06) {
   ensureAudio();
   const ctx = getAudioCtx();
   const master = getMasterGain();
   if (!ctx || !master) return;
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
-  osc.type = type;
+  osc.type = type as "sine" | "square" | "triangle" | "sawtooth";
   osc.frequency.value = freq;
   g.gain.value = 0;
   g.gain.linearRampToValueAtTime(gain, ctx.currentTime + 0.005);

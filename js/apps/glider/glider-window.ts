@@ -8,12 +8,14 @@
 // tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
 // gate), zero `any` — the `.hostEl()` element is cast once at entry.
 //
-// The game physics + render live unchanged in ./game.js (createGame / stepGame
-// / renderGame — which internally drive rooms.js / entities.js / sprites.js) and
-// ./sounds.js (play); this file only wires them to the canvas + input + HUD.
+// The game physics + render live unchanged in ./game.ts (createGame / stepGame
+// / renderGame — which internally drive rooms.ts / entities.ts / sprites.ts) and
+// ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
+import { asCanvas } from "../../../sdk/platform/canvas.ts";
+import { onGlobalKeys } from "../../../sdk/platform/dom.ts";
 
 const W = 512;
 const H = 342;
@@ -83,6 +85,7 @@ export interface GliderKey {
   meta: boolean;
   alt: boolean;
   inText: boolean;
+  consume?(): void;
 }
 
 export interface GliderSink {
@@ -105,29 +108,39 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
   ensureStyles(stage.getRootNode() as ShadowRoot | Document | null);
   stage.className = "glider-stage";
 
+  // Create and mount the canvas through the DOM-typed driver layer.
   const canvas = document.createElement("canvas");
   canvas.className = "glider-canvas";
   canvas.width = W;
   canvas.height = H;
+  stage.appendChild(canvas);
+
+  // Wrap the canvas with CanvasEl to get the context in a DOM-free handle.
+  const canvasEl = asCanvas({ raw: canvas } as unknown as Parameters<typeof asCanvas>[0], {
+    willReadFrequently: false,
+  });
+  const ctx = canvasEl.ctx();
+  ctx.imageSmoothingEnabled = false;
+
+  // Create the overlay for game-over/pause messages.
   const overlayEl = document.createElement("div");
   overlayEl.className = "glider-overlay";
-  stage.appendChild(canvas);
   stage.appendChild(overlayEl);
-  const ctx = canvas.getContext("2d");
-  if (ctx) ctx.imageSmoothingEnabled = false;
 
   let rafId: number | null = null;
   let lastT = 0;
-  // Game state owned by ./game.js; held so input handlers can flip
+  // Game state owned by ./game.ts; held so input handlers can flip
   // plane.facing directly.
   let game: ReturnType<typeof createGame> | null = null;
-  // Pause is a host-side concept (the step is skipped) so game.js stays
+  // Pause is a host-side concept (the step is skipped) so game.ts stays
   // oblivious. Toggled via Escape.
   let paused = false;
   const input = { leftHeld: false, rightHeld: false };
 
   function isDarkMode(): boolean {
-    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    return !!(
+      globalThis.matchMedia && globalThis.matchMedia("(prefers-color-scheme: dark)").matches
+    );
   }
 
   function setOverlay(title: string | null, sub?: string): void {
@@ -179,26 +192,23 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
   }
   overlayEl.addEventListener("click", onOverlayClick);
 
-  function onKeyDown(e: GliderKey): boolean {
-    if (e.inText) return false;
-    if (e.meta || e.ctrl || e.alt) return false;
-    if (!game) return false;
-    const k = e.key;
-    if (k === "ArrowLeft") {
+  function onKeyDown(k: GliderKey): void {
+    if (k.inText) return;
+    if (k.meta || k.ctrl || k.alt) return;
+    if (!game) return;
+    const key = k.key;
+    if (key === "ArrowLeft") {
       input.leftHeld = true;
       game.plane.facing = -1;
-      return true;
-    }
-    if (k === "ArrowRight") {
+      k.consume?.();
+    } else if (key === "ArrowRight") {
       input.rightHeld = true;
       game.plane.facing = +1;
-      return true;
-    }
-    if (k === " " || k === "Spacebar") {
+      k.consume?.();
+    } else if (key === " " || key === "Spacebar") {
       if (game.phase === "playing") game.plane.facing = -game.plane.facing;
-      return true;
-    }
-    if (k === "Escape") {
+      k.consume?.();
+    } else if (key === "Escape") {
       if (game.phase === "won" || game.phase === "lost") {
         startNewGame();
       } else {
@@ -206,16 +216,8 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
         if (paused) setOverlay("PAUSED", "Esc to resume");
         else setOverlay(null);
       }
-      return true;
+      k.consume?.();
     }
-    return false;
-  }
-
-  function onDocumentKeyUp(e: KeyboardEvent): void {
-    if (!sink.isActive()) return;
-    const k = e.key;
-    if (k === "ArrowLeft") input.leftHeld = false;
-    if (k === "ArrowRight") input.rightHeld = false;
   }
 
   function loop(now: number): void {
@@ -228,20 +230,33 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
     lastT = now;
     if (!game) return;
     if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
-    renderGame(game, ctx!, W, H, isDarkMode());
+    renderGame(game, ctx, W, H, isDarkMode());
     syncHud();
   }
 
+  // Subscribe to keyboard input via the platform seam.
+  onGlobalKeys((k) => {
+    if (k.kind === "down") onKeyDown(k as unknown as GliderKey);
+    else if (k.kind === "up") {
+      if (k.key === "ArrowLeft") input.leftHeld = false;
+      if (k.key === "ArrowRight") input.rightHeld = false;
+    }
+  });
+
   return {
-    onKeyDown,
+    onKeyDown(e: GliderKey): boolean {
+      // This method is provided for external callers; the main input path
+      // goes through onGlobalKeys subscription above.
+      onKeyDown(e);
+      return true;
+    },
     newGame(): void {
       startNewGame();
     },
     start(): void {
       if (!game || game.phase === "won" || game.phase === "lost") startNewGame();
       if (rafId === null) {
-        document.addEventListener("keyup", onDocumentKeyUp, true);
-        lastT = performance.now();
+        lastT = globalThis.performance.now();
         rafId = requestAnimationFrame(loop);
       }
     },
@@ -250,9 +265,10 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-      document.removeEventListener("keyup", onDocumentKeyUp, true);
       input.leftHeld = input.rightHeld = false;
       paused = false;
+      // Keep keyboard subscription live until the driver is destroyed.
+      // Cleanup happens when the closure is garbage collected.
     },
   };
 }

@@ -449,13 +449,9 @@ function respawnAfterDeath(
 
 // ── Render ─────────────────────────────────────────────────────────
 
-// Cached dither pattern. Rebuilt when the palette flips (dark mode).
-let ditherPattern: CanvasPattern | null = null;
-let ditherDark: boolean | null = null;
-
 export function renderGame(
   g: GliderState,
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   W: number,
   H: number,
   dark: boolean,
@@ -468,9 +464,8 @@ export function renderGame(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  ensureDither(ctx, fg, bg, dark);
-  ctx.fillStyle = ditherPattern ?? bg;
-  ctx.fillRect(WALL_W, CEIL_Y, W - WALL_W * 2, FLOOR_Y - CEIL_Y);
+  // Draw dithered pattern in the interior region.
+  drawDither(ctx, fg, WALL_W, CEIL_Y, W - WALL_W * 2, FLOOR_Y - CEIL_Y);
 
   // Solid chrome bands: ceiling, floor, side walls.
   ctx.fillStyle = fg;
@@ -501,14 +496,14 @@ export function renderGame(
   }
 }
 
-function drawPickup(ctx: CanvasRenderingContext2D, p: Pickup, fg: string) {
+function drawPickup(ctx: OffscreenCanvasRenderingContext2D, p: Pickup, fg: string) {
   if (p.taken) return;
   if (p.kind === "battery") drawSprite(ctx, BATTERY, p.x, p.y, fg);
   else if (p.kind === "balloon") drawSprite(ctx, BALLOON, p.x, p.y, fg);
   else if (p.kind === "rubberband") drawSprite(ctx, RUBBERBAND, p.x, p.y, fg);
 }
 
-function drawHazard(ctx: CanvasRenderingContext2D, h: Hazard, fg: string) {
+function drawHazard(ctx: OffscreenCanvasRenderingContext2D, h: Hazard, fg: string) {
   if (h.kind === "candle") {
     drawSprite(ctx, CANDLE_BODY, h.x - 2, h.y - 7, fg);
     const flame = CANDLE_FLAME[h._frame || 0];
@@ -546,7 +541,7 @@ function drawHazard(ctx: CanvasRenderingContext2D, h: Hazard, fg: string) {
   }
 }
 
-function drawVent(ctx: CanvasRenderingContext2D, v: Vent, color: string) {
+function drawVent(ctx: OffscreenCanvasRenderingContext2D, v: Vent, color: string) {
   if (v.side === "left" || v.side === "right") {
     // Wall-mounted vent — column of horizontal slats.
     ctx.fillStyle = color;
@@ -578,7 +573,7 @@ function drawVent(ctx: CanvasRenderingContext2D, v: Vent, color: string) {
 }
 
 function drawSprite(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   grid: SpriteGrid,
   x: number,
   y: number,
@@ -593,30 +588,37 @@ function drawSprite(
   }
 }
 
-function ensureDither(ctx: CanvasRenderingContext2D, fg: string, bg: string, dark: boolean) {
-  if (ditherPattern && ditherDark === dark) return;
-  const off = document.createElement("canvas");
-  off.width = 8;
-  off.height = 8;
-  const oc = off.getContext("2d");
-  if (!oc) return;
-  oc.fillStyle = bg;
-  oc.fillRect(0, 0, 8, 8);
-  oc.fillStyle = fg;
-  // Sparse dot grid — one pixel per 4x4 cell (~6% coverage). A faithful
-  // light System-7 wallpaper texture: enough to read as patterned wall
-  // without drowning the black furniture/hazards/plane drawn over it (a
-  // 50% checker did exactly that — the room looked like solid grey).
-  for (let y = 0; y < 8; y += 4) {
-    for (let x = 0; x < 8; x += 4) {
-      oc.fillRect(x, y, 1, 1);
+// Draw dithered pattern: sparse dot grid (one pixel per 4x4 cell) tiled
+// across the given region. ~6% coverage — enough to read as patterned wall
+// without drowning the furniture/hazards/plane drawn over it.
+function drawDither(
+  ctx: OffscreenCanvasRenderingContext2D,
+  fg: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  ctx.fillStyle = fg;
+  // Tile the 8×8 dither pattern across the region.
+  for (let ty = y; ty < y + h; ty += 8) {
+    for (let tx = x; tx < x + w; tx += 8) {
+      // Draw the sparse dot grid within this 8×8 tile.
+      for (let dy = 0; dy < 8; dy += 4) {
+        for (let dx = 0; dx < 8; dx += 4) {
+          ctx.fillRect(Math.floor(tx + dx), Math.floor(ty + dy), 1, 1);
+        }
+      }
     }
   }
-  ditherPattern = ctx.createPattern(off, "repeat");
-  ditherDark = dark;
 }
 
-function drawPlane(ctx: CanvasRenderingContext2D, p: Plane, color: string, balloonActive: boolean) {
+function drawPlane(
+  ctx: OffscreenCanvasRenderingContext2D,
+  p: Plane,
+  color: string,
+  balloonActive: boolean,
+) {
   ctx.fillStyle = color;
   const flipped = p.facing < 0;
   for (let r = 0; r < PLANE.length; r++) {

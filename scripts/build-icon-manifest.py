@@ -19,7 +19,7 @@ SETS = [
     ('hackernoon-solid',        'icons',   'hackernoon/solid/*.svg'),
     ('hackernoon-purcats',      'icons',   'hackernoon/purcats/*.svg'),
     ('noun-project',            'icons',   'noun-project/*.svg'),
-    ('pc',                      'icons',   'pc/*.svg'),
+    ('yore',                    'icons',   'yore/*.svg'),
     ('dotto',                   'icons',   'dotto/*.svg'),
     ('pixelarticons-cursors',   'cursors', 'pixelarticons/svg/*.svg'),
 ]

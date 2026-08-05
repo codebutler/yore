@@ -264,7 +264,7 @@ const SCENES = [
   // Connect button, no progress/error/stats. ensureOnline() no longer opens
   // this window (connect feedback is a toast); open it explicitly.
   { name: 'sys-network-dialup', win: true, open: async () => {
-    const n = await import('/js/network/index.ts');
+    const n = await import('/js/network/tray.ts');
     await n.openNetworkStatus();
     const w = /** @type {any} */ (document.querySelector('.yore-window[app="network"]'));
     if (w) { w.removeAttribute('data-pre-scene'); w.classList.remove('minimized'); }

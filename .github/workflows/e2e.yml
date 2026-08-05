@@ -94,6 +94,14 @@ jobs:
               - 'js/wasm-worker/**'
               - 'js/wasm-canvas.js'
               - 'js/network/**'
+              # …but not YoreNet's chrome. The fabric (index.ts, presence.ts) is
+              # what keyed-lan-cross-pc / v86-vsock / qemu-vnet ride; the tray
+              # icon and Status window can't affect guest networking, and used to
+              # cost a ~25-min emulator boot for a glyph swap (#840 → #843). This
+              # negation is only honest BECAUSE the module was split — never
+              # narrow this filter to individual files inside a mixed module.
+              - '!js/network/tray.ts'
+              - '!js/network/status-window.ts'
               - 'js/vnet/**'
               - 'js/net-fs/**'
               - 'js/net-web/**'

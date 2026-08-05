@@ -1,41 +1,32 @@
-// System-wide YoreNet service (the peer-to-peer fabric). Owns the
-// Trystero singleton, the WebRTC capability probe, the tray icon that shows
-// connection state, and the YoreNet status window (opened from the tray).
+// System-wide YoreNet service — the peer-to-peer FABRIC only. Owns the
+// Trystero singleton, the WebRTC/relay capability probes, the instrumented
+// joinRoom (TURN injection, TX/RX counters, peer tracking), the SELF
+// loopback, and the connect sequence.
 //
-// Any app that wants the network awaits ensureOnline(). If we're
-// offline, a progress toast drives the connect sequence (WebRTC probe →
-// relay probe) without opening a window. Once online, all pending
-// ensureOnline() calls resolve and apps can call getTrystero() to
-// access the shared module for joinRoom(). The Status window stays
-// available from the tray for stats / manual Connect / Disconnect.
+// This module has NO UI. Its chrome lives alongside it and subscribes to the
+// bus signals published here (issue #843):
+//   - js/network/tray.ts          — tray icon + connect/fail toasts (always
+//                                   loaded; owns initNetwork()).
+//   - js/network/status-window.ts — the YoreNet Status window (loaded lazily
+//                                   the first time the user opens it).
+// Keeping the split honest matters beyond tidiness: e2e.yml's `guest` paths
+// filter watches js/network/** because the guest-services suite rides the
+// fabric, so a chrome-only edit should not have to sit in that module.
 //
-// State transitions fire onChange() listeners so apps can react to
+// Any app that wants the network awaits ensureOnline(). If we're offline the
+// connect sequence (WebRTC probe → relay probe) runs and narrates itself via
+// TOPIC_NETWORK_PROGRESS; the tray turns that into a progress toast, no window
+// required. Once online, all pending ensureOnline() calls resolve and apps can
+// call getTrystero() to access the shared module for joinRoom().
+//
+// State transitions fire networkState subscribers so apps can react to
 // disconnects (Buzz signs off, Paint share leaves the board).
 //
 // Modeled on screensaver-orchestrator.js: singleton service initialized
 // once from main.js, exports a small public API, manages its own state.
 
-import {
-  add as addTray,
-  update as updateTray,
-  flashActivity as flashTrayActivity,
-} from "../taskbar/tray.ts";
-import { mountWindow } from "../app-mount.ts";
-import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
-import { isMobile } from "../mobile.ts";
-import { notify, notifyProgress } from "../notify.ts";
 import { property as busProperty, emit as busEmit } from "../bus.ts";
 import * as trystero from "../../vendor/trystero/trystero.mjs";
-import { MenuItem } from "../../sdk/gui/menu.ts";
-import type { Widget } from "../../sdk/gui/toolkit.ts";
-
-// Dynamic import: this module is statically imported by main.js (part of
-// the pre-swControlled boot graph), so a static import of the .ts engine
-// would break the first uncontrolled page load — see main.js's
-// `swControlled` comment.
-function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
-}
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -62,10 +53,23 @@ export const peerStatsProp = busProperty(TOPIC_NETWORK_PEER_STATS, {
   rxMsgs: 0,
 });
 
-interface ConnectError {
+export interface ConnectError {
   message: string;
   code: string;
 }
+
+// Connect-sequence narration. The chrome (tray toast, Status window) renders
+// these; the fabric never touches a widget. `frac` is null for a text-only
+// update.
+export const TOPIC_NETWORK_PROGRESS = "yore.network.progress";
+export interface NetworkProgress {
+  text: string;
+  frac: number | null;
+}
+
+// Data moved on a wrapped action — the tray flashes its modem glyph. Throttled
+// at the source (see noteActivity) so a broadcast storm can't strobe.
+export const TOPIC_NETWORK_ACTIVITY = "yore.network.activity";
 
 let lastError: ConnectError | null = null;
 let connectPromise: Promise<void> | null = null; // in-flight Promise resolved on 'online' / rejected on 'error' or cancel
@@ -79,12 +83,19 @@ function setState(next: string, { error = null }: { error?: ConnectError | null 
   state = next;
   lastError = error;
   stateProp.set(next); // fires subscribers with (next, prev)
-  updateTrayForState();
-  updateModalForState();
 }
 
 export function getState() {
   return state;
+}
+
+/**
+ * The error from the most recent failed dial, or null. Set alongside the
+ * 'offline' state transition (so a networkState subscriber can read it
+ * immediately) and cleared by any later transition.
+ */
+export function getLastError(): ConnectError | null {
+  return lastError;
 }
 
 export function getTrystero() {
@@ -448,8 +459,6 @@ function notifyPeerStats() {
     // property's Object.is dedupe never blocks the emit (we tolerate
     // a notify on every poll).
     peerStatsProp.set(stats);
-    updateTrayForState();
-    updateModalForState();
   });
 }
 
@@ -644,44 +653,23 @@ async function probeRelays(
 // ── Connect sequence ────────────────────────────────────────────────────
 
 let cancelRequested = false;
-type ConnectToast = ReturnType<typeof notifyProgress>;
-let connectToast: ConnectToast | null = null;
 
-function dismissConnectToast() {
-  if (!connectToast) return;
-  connectToast.dismiss();
-  connectToast = null;
+/**
+ * Abandon an in-flight dial. The chrome's Cancel affordances (toast action,
+ * Status window button, tray menu) all route here rather than poking module
+ * state.
+ */
+export function cancelConnect() {
+  cancelRequested = true;
 }
 
-function beginConnectToast() {
-  dismissConnectToast();
-  connectToast = notifyProgress("Connecting…", {
-    title: "YoreNet",
-    actions: [
-      {
-        label: "Cancel",
-        onClick: () => {
-          cancelRequested = true;
-        },
-      },
-    ],
-  });
-}
-
-/** Drive the connecting toast + Status window (if the user has it open). */
+/** Narrate the connect sequence to whatever chrome is listening. */
 function setConnectProgress(text: string, frac?: number) {
-  setStatus(text);
-  if (frac != null) setProgress(frac);
-  connectToast?.update(frac == null ? { text } : { text, value: Math.round(frac * 100), max: 100 });
+  busEmit(TOPIC_NETWORK_PROGRESS, { text, frac: frac ?? null } satisfies NetworkProgress);
 }
 
 async function runConnect() {
   cancelRequested = false;
-  beginConnectToast();
-
-  // Status window may already be open (tray → Status… / Connect). Refresh
-  // its connecting chrome if so — do NOT mount/show it for app-driven dials.
-  if (modalEls) updateModalForState();
 
   setConnectProgress("Checking WebRTC…", 0.2);
   const webrtcOk = await probeWebrtc({
@@ -724,9 +712,6 @@ async function runConnect() {
   trysteroMod = trystero;
   setConnectProgress("Connected!", 1);
   setState("online");
-  const toast = connectToast;
-  connectToast = null;
-  toast?.done("Connected!");
   const resolve = connectResolve;
   connectPromise = null;
   connectResolve = null;
@@ -735,29 +720,19 @@ async function runConnect() {
 }
 
 function failConnect(code: string, message: string) {
-  dismissConnectToast();
-  setStatus("");
-  setProgress(0);
+  setConnectProgress("", 0);
   // Land in offline (same as a clean hangup) but stash the error so the
   // Status window can show "Last attempt failed: …" + a Retry button, and
-  // a toast offers Retry when the user isn't looking at Status.
+  // the tray offers a Retry toast when the user isn't looking at Status.
   setState("offline", { error: { code, message } });
   const reject = connectReject;
   connectPromise = null;
   connectResolve = null;
   connectReject = null;
   if (reject) reject(Object.assign(new Error(code), { code }));
-  if (!userOpenedModal) {
-    notify(message || code, {
-      title: "YoreNet",
-      timeout: 8000,
-      actions: [{ label: "Retry", onClick: () => ensureOnline().catch(() => {}) }],
-    });
-  }
 }
 
 function cancelledConnect() {
-  dismissConnectToast();
   // If Status is open, leave it — setState('offline') flips buttons back
   // to Connect so the user can immediately retry.
   setState("offline");
@@ -780,8 +755,8 @@ export async function ensureOnline(): Promise<void> {
   connectPromise = promise;
   setState("connecting");
   // Fire-and-forget the connect sequence; consumers await connectPromise.
-  // Progress is a toast — the Status window is only shown when the user
-  // opens it from the tray.
+  // Progress is narrated on the bus — the tray turns it into a toast, and
+  // the Status window is only shown when the user opens it.
   runConnect().catch((e) => console.error("[network] connect threw:", e));
   return promise;
 }
@@ -790,474 +765,37 @@ export async function disconnect() {
   if (state === "offline") return;
   // Mid-connect: behave like Cancel.
   if (state === "connecting") {
-    cancelRequested = true;
+    cancelConnect();
     return;
   }
   trysteroMod = null;
   setState("offline");
 }
 
-/** Open the YoreNet Status window (tray Status… / visual harness). */
-export function openNetworkStatus() {
-  userOpenedModal = true;
-  return showModal();
-}
-
 // XP-style "two screens flashing" activity indicator. Callers (network
 // action wrappers) call this when data moves; the tray glyph briefly
 // flashes. Throttled to one flash per 100ms so bursty activity (cursor
-// pulses, broadcast storms) doesn't strobe.
+// pulses, broadcast storms) doesn't strobe — the throttle lives here so
+// every consumer of the signal (today: the tray) gets the same rate.
 let lastFlashTs = 0;
 const FLASH_THROTTLE_MS = 100;
-export function noteActivity(_direction?: string) {
+export function noteActivity(direction?: string) {
   if (state !== "online") return;
   const now = Date.now();
   if (now - lastFlashTs < FLASH_THROTTLE_MS) return;
   lastFlashTs = now;
-  flashTrayActivity(TRAY_ID);
+  busEmit(TOPIC_NETWORK_ACTIVITY, direction ?? null);
 }
 
-// ── Tray icon ───────────────────────────────────────────────────────────
-
-const TRAY_ID = "network";
-const GLYPH_PER_STATE: Record<string, { icon: string; attention: boolean }> = {
-  offline: { icon: "px-modem", attention: false },
-  connecting: { icon: "px-modem", attention: false },
-  // online uses signal-strength based on peer count — see below.
-};
-const LABEL_PER_STATE: Record<string, string> = {
-  offline: "YoreNet — offline",
-  connecting: "YoreNet — connecting…",
-};
-
-// Map peer count → cellular-signal glyph.
-//   0 peers : signal-0 (relay-reachable, nobody else around)
-//   1 peer  : signal-2 (paired)
-//   2+ peers: signal-3 (full)
-function signalIconForPeers(peers: number) {
-  if (peers >= 2) return "px-cellular-signal-3";
-  if (peers >= 1) return "px-cellular-signal-2";
-  return "px-cellular-signal-0";
-}
-
-function updateTrayForState() {
-  let icon,
-    label,
-    attention = false;
-  if (state === "online") {
-    const { peerCount } = getPeerStats();
-    icon = signalIconForPeers(peerCount);
-    label =
-      peerCount === 0
-        ? "YoreNet — online (no peers found yet)"
-        : `YoreNet — online (${peerCount} peer${peerCount === 1 ? "" : "s"})`;
-  } else {
-    const cfg = GLYPH_PER_STATE[state] || GLYPH_PER_STATE.offline;
-    icon = cfg.icon;
-    attention = cfg.attention;
-    label = LABEL_PER_STATE[state];
+/** Count of signaling relay sockets currently OPEN (0 when offline). */
+export function getRelayCount() {
+  try {
+    const sockets = (trysteroMod?.getRelaySockets?.() || {}) as Record<
+      string,
+      { readyState?: number }
+    >;
+    return Object.values(sockets).filter((s) => s && s.readyState === 1).length;
+  } catch {
+    return 0;
   }
-  updateTray(TRAY_ID, { icon, attention, label });
-}
-
-function trayClick() {
-  // Toggle: if Status is open, close it; otherwise show it. Manual tray
-  // click never auto-dials — Connect (in Status) / tray Connect… /
-  // ensureOnline() from apps are the dial paths.
-  if (modalWin && !modalWin.classList.contains("minimized")) {
-    hideModal();
-  } else {
-    openNetworkStatus();
-  }
-}
-
-function trayContext(e: { clientX: number; clientY: number }) {
-  const items: MenuItem[] = [];
-  if (state === "online") {
-    items.push({ label: "Disconnect", action: () => disconnect() });
-  } else if (state === "connecting") {
-    items.push({
-      label: "Cancel",
-      action: () => {
-        cancelRequested = true;
-      },
-    });
-  } else {
-    items.push({ label: "Connect…", action: () => ensureOnline().catch(() => {}) });
-  }
-  items.push({
-    label: "Status…",
-    action: () => openNetworkStatus(),
-  });
-  openContextMenu(e.clientX, e.clientY, items);
-}
-
-// ── YoreNet Status window ───────────────────────────────────────────────
-//
-// Optional Status UI built from sdk/gui toolkit widgets — every visual
-// property is a fluent call, so the app has zero style.css (the classic
-// template.html + style.css + loadTemplate path this module used to ride is
-// retired, epic #420 Phase 4). This module is statically imported by main.ts,
-// so it lazy-loads the toolkit inside ensureModal() (always post-boot, when
-// the user opens Status from the tray) rather than pulling it into the boot
-// graph — same discipline as js/run-dialog.ts. App-driven ensureOnline()
-// uses a progress toast and does not mount this window.
-
-type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
-// The modal body's controls, as toolkit WIDGETS (not raw elements) — the
-// controller below drives them entirely through Widget methods
-// (.text/.style/.on/.attr/.setHidden), never `.el`.
-interface ModalEls {
-  connect: Widget;
-  retry: Widget;
-  cancel: Widget;
-  disconnect: Widget;
-  status: Widget;
-  progress: Widget;
-  error: Widget;
-  progressWrap: Widget;
-  stats: Widget;
-  statPeers: Widget;
-  statRooms: Widget;
-  statRelays: Widget;
-  statTx: Widget;
-  statRx: Widget;
-}
-let modalWin: ModalWin | null = null;
-let modalEls: ModalEls | null = null;
-let modalPromise: Promise<ModalWin> | null = null; // in-flight ensureModal() mount, shared by concurrent callers
-// True when the user explicitly opened Status (tray click or "Status…").
-// Fail toasts with a Retry action are skipped while Status is open — the
-// window already shows the error + Retry button.
-let userOpenedModal = false;
-
-// Toolkit pieces the modal body needs — imported once, on first mount. Kept
-// out of the static graph (see the section header): network/index.ts is in
-// main.ts's import chain, and run-dialog established the lazy pattern.
-type ToolkitMod = typeof import("../../sdk/gui/toolkit.ts");
-interface DialupKit {
-  Box: ToolkitMod["Box"];
-  Span: ToolkitMod["Span"];
-  Button: ToolkitMod["Button"];
-  accent: ToolkitMod["accent"];
-  fg: ToolkitMod["fg"];
-}
-let kitPromise: Promise<DialupKit> | null = null;
-function loadKit(): Promise<DialupKit> {
-  return (kitPromise ??= import("../../sdk/gui/toolkit.ts").then((m) => ({
-    Box: m.Box,
-    Span: m.Span,
-    Button: m.Button,
-    accent: m.accent,
-    fg: m.fg,
-  })));
-}
-
-// Toolkit widgets set `display` as an inline style (flex/grid/block), which
-// beats the UA `[hidden]{display:none}` rule the classic markup relied on —
-// so `Widget.setHidden` (the `hidden` attribute) is NOT equivalent here and
-// show/hide instead toggles inline `display` explicitly, through
-// `.style()`/`.readStyle()`. The natural (shown) display is whatever the
-// widget's fluent calls left inline ("" = let the base sheet's
-// `button`/block default apply; `stats`'s `.gridCols()` left "grid").
-const naturalDisplay = new WeakMap<Widget, string>();
-function hideable<T extends Widget>(w: T): T {
-  naturalDisplay.set(w, w.readStyle("display"));
-  return w;
-}
-function setShown(w: Widget, on: boolean) {
-  w.style("display", on ? (naturalDisplay.get(w) ?? "") : "none");
-}
-
-// Build the dial-up card as toolkit widgets — reproduces the retired
-// js/network/{template.html,style.css} exactly (260px card; accent-tinted
-// modem hero; italic status line; thin progress bar; error banner; connected
-// stats grid; right-aligned action row). Mobile (Windows CE) fills the
-// window: hero grows, body claims the middle, actions stretch to the bottom.
-function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
-  const { Box, Span, Button, accent, fg } = kit;
-  const mobile = isMobile();
-
-  // Bare `px-icon px-modem` sprite span — the classic markup used a single
-  // px-icon span (48px tall exactly), NOT the composited Glyph widget (whose
-  // .yore-glyph wrapper is 4px taller); "port what painted".
-  const modem = new Span()
-    .cls("px-icon")
-    .cls("px-modem")
-    .size(mobile ? 96 : 48);
-  modem.attr("aria-hidden", "true");
-  const logo = new Box()
-    .flexCol()
-    .items("center")
-    .justify("center")
-    .bg(accent(0.06))
-    .borderBottom(accent(0.3))
-    .color(accent(0.9))
-    .child(modem);
-  if (mobile) logo.flexNone().padT(36).padX(20).padB(28);
-  else logo.padT(18).padX(12).padB(14);
-
-  const status = new Box()
-    .color(accent(0.9))
-    .italic()
-    .minH(17)
-    .size(mobile ? 16 : 13);
-
-  const progress = new Box()
-    .absolute()
-    .left(0)
-    .top(0)
-    .bottom(0)
-    .w("0%")
-    .bg(accent(0.5))
-    .transition("width", 250, "linear");
-  const progressWrap = new Box()
-    .h(6)
-    .bg(accent(0.06))
-    .border(accent(0.3))
-    .clip()
-    .relative()
-    .child(progress);
-
-  const error = new Box()
-    .size(13)
-    .color(fg(0.9))
-    .bg(accent(0.06))
-    .border(accent(0.3))
-    .padY(5)
-    .padX(7);
-
-  const statValue = () => new Box().align("right").tabularNums();
-  const statLabel = (t: string) => new Box().text(t).letterSpacing(0.08).opacity(0.7);
-  const statPeers = statValue();
-  const statRooms = statValue();
-  const statRelays = statValue();
-  const statTx = statValue();
-  const statRx = statValue();
-  const stats = new Box()
-    .gridCols("1fr auto")
-    .gap("2px 12px")
-    .padY(8)
-    .padX(10)
-    .bg(accent(0.04))
-    .border(accent(0.2))
-    .font('"Geist Mono", monospace')
-    .size(12)
-    .color(fg(0.85))
-    .children([
-      statLabel("Peers"),
-      statPeers,
-      statLabel("Rooms"),
-      statRooms,
-      statLabel("Relays"),
-      statRelays,
-      statLabel("TX"),
-      statTx,
-      statLabel("RX"),
-      statRx,
-    ]);
-
-  const body = new Box().flexCol().child(status).child(progressWrap).child(error).child(stats);
-  if (mobile) body.grow().gap(16).padT(20).padX(24).padB(20).size(16);
-  else body.gap(10).padT(14).padX(14).padB(4).minH(70);
-
-  const mkBtn = (label: string) => {
-    // Plain base-sheet button face (content width) — the classic markup's
-    // bare <button>s carried no min-width, so reset the toolkit Button's
-    // 72px command-button minimum ("port what painted").
-    const b = new Button(label).minW(0);
-    if (mobile) b.grow().minH(48).size(15);
-    return b;
-  };
-  const cancel = mkBtn("Cancel");
-  const retry = mkBtn("Retry");
-  const disconnect = mkBtn("Disconnect");
-  const connect = mkBtn("Connect");
-  const actions = new Box()
-    .flexRow()
-    .flexWrap("wrap")
-    .gap(mobile ? 10 : 6)
-    .child(cancel)
-    .child(retry)
-    .child(disconnect)
-    .child(connect);
-  if (mobile) {
-    // Classic used `justify-content: stretch`, which flexbox treats as
-    // flex-start; the buttons fill the row via `.grow()` (flex:1 1 auto)
-    // regardless, so no justify is needed here.
-    actions.padT(14).padX(24).padB(14);
-    // env(safe-area-inset-bottom) can't be expressed as a fluent px call —
-    // route it through the escape-valve .style() method instead of .el, to
-    // keep the notch inset the classic sheet had.
-    actions.style("padding-bottom", "calc(14px + env(safe-area-inset-bottom))");
-  } else {
-    actions.justify("end").padT(10).padX(14).padB(14);
-  }
-
-  const root = new Box().flexCol().child(logo).child(body).child(actions);
-  if (mobile) root.w("100%").h("100%");
-  else root.w(260);
-
-  for (const w of [error, stats, progressWrap, connect, retry, cancel, disconnect]) hideable(w);
-
-  const els: ModalEls = {
-    status,
-    progressWrap,
-    progress,
-    error,
-    connect,
-    cancel,
-    retry,
-    disconnect,
-    stats,
-    statPeers,
-    statRooms,
-    statRelays,
-    statTx,
-    statRx,
-  };
-  // `root.el`: the modal's mount handle, handed to mountWindow's `body`
-  // array — that boundary takes a raw Node, so this is the one legitimate
-  // `.el` read in this function.
-  return { root: root.el, els };
-}
-
-async function ensureModal() {
-  if (modalWin) return modalWin;
-  // mountWindow is async (it adopts the shadow stylesheet), so a plain
-  // `if (modalWin)` guard races if Status is opened twice quickly. Cache
-  // the in-flight promise so concurrent callers share a single mount.
-  if (modalPromise) return modalPromise;
-  modalPromise = (async () => {
-    const kit = await loadKit();
-    const { root: bodyEl, els } = buildDialupBody(kit);
-    const win = await mountWindow({
-      app: "network",
-      title: "YoreNet",
-      minimized: true,
-      utility: true,
-      noMinimize: true,
-      noMaximize: true,
-      noTaskButton: true,
-      noResize: true,
-      center: true,
-      isolated: true,
-      // The body is sdk/gui toolkit widgets (Button etc.), so it needs the
-      // layered base sheet — without it, base-sheet.js's unlayered
-      // `button:hover`/`:active` rules outrank the widget's compiled
-      // pseudo-state classes (issue #107; same fix as run-dialog / dialog.js).
-      layeredBase: true,
-      body: [bodyEl],
-    });
-    modalEls = els;
-    // 'network' isn't in the app registry (it's a system service), so
-    // glyphForApp returns null. Pin the modem glyph directly on the window
-    // so the switcher's icon slot resolves it via win.getAttribute('icon').
-    win.setAttribute("icon", "px-modem");
-    // Route the titlebar × through hideModal() so it clears userOpenedModal
-    // like every other close path (fail toasts reappear once Status is gone).
-    win._closeAction = () => hideModal();
-    els.connect.on("click", () => ensureOnline().catch(() => {}));
-    els.retry.on("click", () => ensureOnline().catch(() => {}));
-    els.cancel.on("click", () => {
-      cancelRequested = true;
-    });
-    els.disconnect.on("click", () => disconnect());
-    modalWin = win; // publish only once fully wired
-    updateModalForState();
-    return win;
-  })();
-  return modalPromise;
-}
-
-async function showModal() {
-  await ensureModal();
-  updateModalForState();
-  showWindowGroup(modalWin);
-}
-
-function hideModal() {
-  if (modalWin) hideWindowGroup(modalWin);
-  userOpenedModal = false; // re-arm; next showModal decides afresh
-}
-
-function setStatus(text: string) {
-  if (!modalEls) return;
-  modalEls.status.text(text || "");
-}
-
-function setProgress(frac: number) {
-  if (!modalEls) return;
-  modalEls.progress.style("width", Math.round(frac * 100) + "%");
-}
-
-function updateModalForState() {
-  if (!modalEls) return;
-  const lastErr = state === "offline" ? lastError : null;
-  // Visibility per button per state. Retry replaces Connect when the
-  // previous dial failed; they do the same thing but the label tells
-  // the user "you've been here before."
-  setShown(modalEls.connect, state === "offline" && !lastErr);
-  setShown(modalEls.retry, !!lastErr);
-  setShown(modalEls.cancel, state === "connecting");
-  setShown(modalEls.disconnect, state === "online");
-  // Status text + error banner per state
-  if (state === "offline") {
-    setProgress(0);
-    if (lastErr) {
-      setStatus("");
-      setShown(modalEls.error, true);
-      modalEls.error.text(
-        "Last attempt failed: " + (lastErr.message || lastErr.code || "unknown error"),
-      );
-    } else {
-      setStatus("Not connected.");
-      setShown(modalEls.error, false);
-    }
-  } else if (state === "online") {
-    setStatus("Connected.");
-    setProgress(1);
-    setShown(modalEls.error, false);
-  }
-  // connecting state: status/progress are driven by runConnect()
-
-  // Progress bar: only meaningful while a connect is in flight.
-  // Hidden when offline / online (stats take over when online).
-  setShown(modalEls.progressWrap, state === "connecting");
-
-  // Stats panel: only visible while online.
-  {
-    setShown(modalEls.stats, state === "online");
-    if (state === "online") {
-      const { peerCount, roomCount, txMsgs, rxMsgs } = getPeerStats();
-      const relayCount = (() => {
-        try {
-          const sockets = (trysteroMod?.getRelaySockets?.() || {}) as Record<
-            string,
-            { readyState?: number }
-          >;
-          return Object.values(sockets).filter((s) => s && s.readyState === 1).length;
-        } catch {
-          return 0;
-        }
-      })();
-      modalEls.statPeers.text(String(peerCount));
-      modalEls.statRooms.text(String(roomCount));
-      modalEls.statRelays.text(String(relayCount));
-      modalEls.statTx.text(String(txMsgs));
-      modalEls.statRx.text(String(rxMsgs));
-    }
-  }
-}
-
-// ── Boot ────────────────────────────────────────────────────────────────
-
-export function initNetwork() {
-  addTray({
-    id: TRAY_ID,
-    label: LABEL_PER_STATE.offline,
-    icon: GLYPH_PER_STATE.offline.icon,
-    onClick: trayClick,
-    onContextMenu: trayContext,
-  });
 }

@@ -25,7 +25,6 @@
 // inside the shadow and is styled by a plain class selector there.
 
 import { importCss } from "../css-import.ts";
-import { wrapEl } from "../../sdk/platform/dom.ts";
 
 const sheet = await importCss(import.meta.url, "../../css/yore-seek.css");
 
@@ -105,10 +104,6 @@ export function createSeekBar(
     /** The raw host element — for a DOM-side caller that appends it itself
      *  (the toolkit's `Widget.adoptEl` escape hatch). */
     el: root,
-    /** The same element as a platform `El` handle, so a DOM-FREE caller can
-     *  mount it (`mountHostChild(host, seek.node)`) without ever naming
-     *  `wrapUnknown`/an element type — #627/#807. */
-    node: wrapEl(root),
     setMax(m: number) {
       max = Math.max(0, m | 0);
       if (value > max) value = max;

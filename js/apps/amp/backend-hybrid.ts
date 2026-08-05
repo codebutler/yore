@@ -15,12 +15,13 @@
 // stay OPAQUE (`unknown`) — this file never reads a member off them directly;
 // the numbers it needs (currentTime, sampleRate, latency) come from the loose
 // js/audio.ts seam (audioNow/audioSampleRate/workletLatencySec), and the one
-// call that genuinely needs the live context (loadWorkletModule) has an
-// opaque-context variant (loadWorkletModuleOpaque) for exactly this case.
+// call that genuinely needs the live context (loadWorkletModule) goes through
+// its no-context variant (loadSharedWorkletModule), which loads onto the same
+// shared context the caller handed us.
 
 import {
   loadScript,
-  loadWorkletModuleOpaque,
+  loadSharedWorkletModule,
   audioNow,
   audioSampleRate,
   workletLatencySec,
@@ -267,8 +268,8 @@ export class HybridBackend {
   async init(audioCtx: unknown, destination: unknown) {
     installConsoleOverrideHelper();
     await loadScript(JS_SYNTH_URL);
-    await loadWorkletModuleOpaque(audioCtx, LIBFLUIDSYNTH_URL);
-    await loadWorkletModuleOpaque(audioCtx, JS_SYNTH_WORKLET_URL);
+    await loadSharedWorkletModule(LIBFLUIDSYNTH_URL);
+    await loadSharedWorkletModule(JS_SYNTH_WORKLET_URL);
     [this.main, this.cat] = await Promise.all([
       loadSynth(audioCtx, destination, MAIN_SF_URL),
       loadSynth(audioCtx, destination, CAT_SF_URL),

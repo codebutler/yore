@@ -97,14 +97,6 @@ export function workletLatencySec(): number {
   if (!audioCtx) return 0;
   return (audioCtx.outputLatency || audioCtx.baseLatency || 0) + 128 / audioCtx.sampleRate;
 }
-
-/** Opaque-context variant of `loadWorkletModule` for DOM-free callers
- *  (backend-hybrid.ts) that hold their AudioContext only as an opaque
- *  `unknown` under the no-DOM gate — the cast lives here, once, at the
- *  loose-seam boundary. */
-export function loadWorkletModuleOpaque(audioCtx: unknown, url: string): Promise<void> {
-  return loadWorkletModule(audioCtx as BaseAudioContext, url);
-}
 export function getMasterVolume() {
   return desiredVolume;
 }
@@ -516,4 +508,15 @@ export function createPcmStream(): PcmStream {
       ctx = null;
     },
   };
+  };
+}
+
+/** The no-context variant of `loadWorkletModule`, for DOM-free callers that
+ *  hold the shared AudioContext only as an opaque value (backend-hybrid.ts
+ *  under the no-DOM gate) — it loads onto this module's own singleton
+ *  context, which is the one every such caller was handed by `getAudioCtx()`
+ *  after `ensureAudio()`. */
+export function loadSharedWorkletModule(url: string): Promise<void> {
+  if (!audioCtx) throw new Error("call ensureAudio() first");
+  return loadWorkletModule(audioCtx, url);
 }

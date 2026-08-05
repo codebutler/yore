@@ -1402,6 +1402,14 @@ export function resetHost(hostEl: unknown, styles?: Record<string, string>): voi
   }
 }
 
+/** Mount an opaque element built by a js/ DOM component (`createSeekBar().el`,
+ *  …) into an opaque `.hostEl()` handout. Both casts stay inside platform, so
+ *  a DOM-free driver can host a classic component without ever naming
+ *  `wrapUnknown` or an element type — #627/#807. */
+export function mountHostNode(hostEl: unknown, node: unknown): void {
+  wrapUnknown(hostEl).append(wrapUnknown(node));
+}
+
 /** Adopt a micro-sheet into the root containing an opaque `.hostEl()` handout,
  *  as soon as it lands in one (`El.adoptWhenRooted`) — how a driver ported off
  *  `wrapUnknown` gets the CSS-only rules inline styles can't express

@@ -30,13 +30,17 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 
-// Serve the disc from disk instead of over the network — route.fulfill with a
-// path (not a base64 body), so the 500MB never touches Playwright's protocol.
+// Point the channel at a same-origin copy served BY THE DEV SERVER, not a
+// Playwright route.fulfill body — fulfill() (even path-based) base64-encodes
+// through the CDP protocol and hits ERR_STRING_TOO_LONG past ~512MB (see
+// boxedwine-rootless.mjs's comment). The file must already be at
+// vendor/boxedwine/Wine-11.0-winepc.zip (gitignored) before running this.
 const pkgBase = "https://pc-previews.eric-c6b.workers.dev/packages/boxedwine-fs";
+const localUrl = `${BASE.replace(/\/$/, "")}/vendor/boxedwine/Wine-11.0-winepc.zip`;
 await page.route(`${pkgBase}/latest.json`, async (route) => {
   const body = JSON.stringify({
     version: 1,
-    image: { url: `${pkgBase}/local.iso`, bytes: isoMeta.bytes, sha256: isoMeta.sha256 },
+    image: { url: localUrl, bytes: isoMeta.bytes, sha256: isoMeta.sha256 },
   });
   return route.fulfill({
     status: 200,
@@ -48,17 +52,7 @@ await page.route(`${pkgBase}/latest.json`, async (route) => {
     body,
   });
 });
-await page.route(`${pkgBase}/local.iso`, async (route) => {
-  return route.fulfill({
-    status: 200,
-    contentType: "application/x-iso9660-image",
-    headers: {
-      "access-control-allow-origin": "*",
-      "cross-origin-resource-policy": "cross-origin",
-    },
-    path: ISO_PATH,
-  });
-});
+console.log("Channel image URL →", localUrl);
 
 let statusPollTimer = setInterval(() => {
   page

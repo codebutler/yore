@@ -31,42 +31,43 @@ Keep the app id **`settings-yorenet`**, label **"YoreNet"**,
 rule says "settings live in Settings → YoreNet"). The other two ids are
 deleted.
 
-The window changes from a fixed 520×420 utility panel to a **resizable
-`SplitView` + `Sidebar` app** (Server's current shape — per the standing
-"apps with a sidebar must be resizable SplitView" rule), roughly 760×520,
-singleton, min ~520×360.
+The window changes from a fixed 520×420 utility panel to a **tab layout —
+one tab per service** (Eric's call, mockup approved shape:
+`TabbedPane` across the top), roughly 720×560, singleton, resizable.
 
-Sidebar sections:
+Tabs (each service tab carries a small LED in its tab label so on/off
+state reads from any tab):
 
-| Section | Content | Source |
+| Tab | Content | Source |
 |---|---|---|
-| **Status** | Fabric hero (LED, state, Connect/Disconnect, peers/rooms/tx/rx tiles) + "This desktop's identity" panel (npub + copy, Chirp pointer) | settings-yorenet verbatim |
-| **Sharing** | Computer name card (input + shuffle + save) · File Sharing service row + nested shared-folders list · Remote Shell service row | settings-sharing minus the Web Site row |
-| **Web Site** | Server's Status panel (serving LED + toggle, hostname/pubkey/docroot, request stats, "Visit live site") | server + Sharing's Web Site toggle collapse into one switch |
-| **Live KV** | kv table (edit/delete/history/clear) | server |
-| **Files** | read-only Tree of `/Home/Library/Web/Public` | server |
-| **Request Log** | live webReq table | server |
+| **Status** | Fabric hero (LED, state, Connect/Disconnect, peers/rooms/tx/rx tiles) · **Computer Name card** (input + shuffle + save — hoisted here since the name fronts every service) · "This desktop's identity" panel (npub + copy, Chirp pointer) | settings-yorenet + sharing's name card |
+| **File Sharing** | Enable checkbox in a service-header band (icon tile, description, LED, checkbox) · Shared Folders panel (list + Add Folder) | settings-sharing |
+| **Web Site** | Enable ("Serving") checkbox in the service-header band — the ONE switch, collapsing Sharing's toggle and Server's Turn on/off · inner `Segmented` sub-views: **Overview** (hostname/docroot/pubkey, request stats, Visit live site) / **Live KV** / **Files** / **Request Log** | server + sharing's Web Site row |
+| **Remote Shell** | Enable checkbox in the service-header band · access description (ports, consent) | settings-sharing |
 
-(Alternative considered: nest KV/Files/Log as a `TabbedPane` inside one
-"Web Site" section, keeping the sidebar to four rows. Either is fine;
-flat sidebar is less code churn since Server's per-view
-subscribe/refresh wiring maps 1:1 onto the sidebar signal it already
-uses. Decide at build time by eyeballing both.)
+Key moves vs. the three originals:
 
-The Sharing header band ("Sharing" title + any-service LED) becomes the
-section content's own header or is dropped — the window title already says
-YoreNet, and the per-service LEDs carry the state.
+- **The enable checkbox for each service lives at the top of its own tab**
+  (the service-header band from Sharing's serviceRow recipe, widened),
+  not in a shared services list.
+- A disabled service's tab content below the header **dims**
+  (opacity/pointer-events, Sharing's existing foldersBlock pattern).
+- Sharing's "Sharing" header band + any-on LED are dropped — the per-tab
+  LEDs carry that state; the StatusBar keeps the fabric summary line.
+- Server's `Sidebar`/`SplitView` goes away; its four views become the
+  Web Site tab's `Segmented` sub-views (the per-view subscribe/refresh
+  wiring keys off the same view signal, unchanged).
 
 ## File plan
 
 ```
 js/apps/settings-yorenet/
   manifest.ts       — merged label/keywords/help + Server's `proxy:` block
-  index.ts          — toolkitApp: singleton, resizable, ~760×520
-  view.ts           — Window frame: SplitView(sidebar, bindWidget(views)) + StatusBar
-  status-view.ts    — fabric hero + identity (today's view.ts content)
-  sharing-view.ts   — name card + File Sharing/Remote Shell rows + folders
-  server-view.ts    — Web Site status / KV / Files / Log panels
+  index.ts          — toolkitApp: singleton, resizable, ~720×560
+  view.ts           — Window frame: TabbedPane (4 tabs) + StatusBar
+  status-view.ts    — fabric hero + computer name + identity
+  sharing-view.ts   — File Sharing + Remote Shell tabs (service header recipe)
+  server-view.ts    — Web Site tab: header + Segmented Overview/KV/Files/Log
   store.ts          — identity model ops (existing)
   sharing-store.ts  — reserved-path policy + folder mutations (moved verbatim)
   server-store.ts   — buildFileNodes + loadKvRows (moved verbatim)
@@ -103,13 +104,11 @@ they already are.
 4. **Help**: merge the three `help.md`s into one (Status / Sharing /
    Web Site sections), delete the other two, run
    `bun run check:help-index` (CI gate).
-5. **Persisted state**:
-   - `SplitView` persistKey: keep `"server.sidebar.w"` or rename to
-     `"yorenet.sidebar.w"` — renaming just resets a divider width once;
-     do rename for the `yore.*` naming rule.
-   - No other localStorage/IDB is keyed by app id (sharing/serving flags
-     live in `net-fs/identity` + `net-web/config` + `shell-server/config`,
-     untouched).
+5. **Persisted state**: Server's `SplitView` persistKey
+   (`"server.sidebar.w"`) dies with the sidebar — nothing to migrate. No
+   other localStorage/IDB is keyed by app id (sharing/serving flags live
+   in `net-fs/identity` + `net-web/config` + `shell-server/config`,
+   untouched).
 6. **VFS placement**: Server today sits at `/Apps/System/Server`
    (`category: "system"`); that entry disappears. The merged app lists
    only at `/System/Settings/YoreNet`. Acceptable — Filer/Start menu
@@ -150,13 +149,14 @@ they already are.
 
 ## Open questions for Eric
 
-1. **Sidebar granularity** — flat six-row sidebar vs. four rows with
-   KV/Files/Log as tabs inside "Web Site"? (Plan default: flat, least
-   churn.)
-2. **Server's /Apps/System presence** — okay to lose it, or want an alias?
-3. **Window opts** — Server's resizable 720×480 as the base feels right;
-   confirm dropping the utility/noResize posture the two settings panels
-   had.
+1. ~~Sidebar vs. tabs~~ — RESOLVED: tab layout, one tab per service, the
+   enable checkbox at the top of each service's own tab (mockup approved
+   2026-08-05).
+2. **Computer Name placement** — mockup puts it on the Status tab (it
+   fronts every service, not just file sharing); confirm.
+3. **Server's /Apps/System presence** — okay to lose it, or want an alias?
+4. **Window opts** — resizable ~720×560 as the base; confirm dropping the
+   utility/noResize posture the two settings panels had.
 
 ## Sequencing (one PR, three commits)
 

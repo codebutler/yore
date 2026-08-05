@@ -36,16 +36,39 @@
 // source/kernel/kscheduler.cpp). It ALREADY has wall-clock caps that should
 // bound a pass to ~10ms — runSlice's `while (… && elapsedTime<9000)` and
 // emscripten mainloop's `if (diff>10000 …) break` — and they are plainly not
-// bounding this build. The prime suspect is runThreadSlice's
-//   do { cpu->run(); } while (blockInstructionCount < contextTimeRemaining
-//                             && !cpu->yield);   // contextTime = 100000
-// where the non-JIT NormalCPU::run() does NOT itself increment
-// blockInstructionCount (that lives in START_OP inside the op bodies; the
-// `+= nextOp->blockOpCount` line is #ifdef BOXEDWINE_JIT, and the wasm build
-// is non-JIT). If the counter stays ~0 the loop only exits when the guest
-// yields voluntarily — exactly the observed 25s pass. UNVERIFIED: confirming
-// or fixing it needs an emsdk rebuild of boxedwine.wasm, which the sandbox
-// this was diagnosed in does not have.
+// bounding this build.
+//
+// TWO STATIC HYPOTHESES WERE CHECKED AGAINST THE SOURCE AND BOTH ARE WRONG —
+// don't redo them:
+//   * "blockInstructionCount never increments in the non-JIT build, so
+//     runThreadSlice's `do { cpu->run(); } while (blockInstructionCount <
+//     contextTimeRemaining && !cpu->yield)` only exits on a voluntary yield."
+//     FALSE. normalCPU.cpp defines `START_OP(cpu, op)` as
+//     `cpu->blockInstructionCount++` for every non-BOXEDWINE_MULTI_THREADED
+//     build (745 START_OP sites across the op bodies); the empty form is
+//     #ifdef BOXEDWINE_MULTI_THREADED, and this build is SingleThreaded. The
+//     `+= nextOp->blockOpCount` line in NormalCPU::run() is the JIT's separate
+//     accounting, not the only one.
+//   * "Platform::getMicroCounter() returns emscripten_get_now()*1000000.0, so
+//     the wall clock reads 1000x high and every cap trips instantly." FALSE,
+//     and it's not even in the scheduler: that line is in
+//     platform/linux/platform.cpp behind `#ifdef __THIS_HANGS__`, which is
+//     never defined. The live path is getSystemTimeAsMicroSeconds(), correct.
+//
+// REMAINING SUSPECT (source-supported, UNVERIFIED — do not repeat the mistake
+// of reporting it as the cause): `contextTime` is ADAPTIVE and grows without
+// an upper bound. At the end of runSlice,
+//   if (elapsedTime < 9500) contextTime += 20000;   // no ceiling
+//   else if (elapsedTime > 11000 && contextTime > 100000) contextTime -= 20000;
+// so a guest that stays scheduled while doing cheap work ratchets contextTime
+// up 20k instructions per pass indefinitely. runThreadSlice then runs up to
+// that many instructions in ONE do/while with NO wall-clock check inside it —
+// runSlice's `elapsedTime<9000` is only evaluated BETWEEN thread slices, so it
+// cannot interrupt a single long one. That shape matches the measurement
+// (one pass, host idle) but the ratchet has not been observed: confirming it
+// needs contextTime logged from a rebuilt boxedwine.wasm, and the emsdk build
+// is blocked here (the emscripten zlib port fetch is denied by this sandbox's
+// egress policy).
 // Verify any fix by re-running THIS script: the `ran main loop in …` slice
 // after the Continue click must drop from tens-of-seconds to <~50ms.
 // NOTE: this sandbox is CPU-starved (software GL, contended cores) — routine

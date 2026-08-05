@@ -1223,6 +1223,21 @@ export function mountHostChild(hostEl: unknown, child: El): void {
   wrapUnknown(hostEl).append(child);
 }
 
+/** Adopt a micro-sheet into an opaque `.hostEl()` handout's containing root —
+ *  the module-level counterpart to `El.adopt` for a driver being ported OFF
+ *  `wrapUnknown` itself (same posture as `mountHostChild`). Returns false if
+ *  the host hasn't landed in a shadow root / the document yet. */
+export function adoptHostStyles(hostEl: unknown, css: string): boolean {
+  return wrapUnknown(hostEl).adopt(css);
+}
+
+/** Set the `class` attribute on an opaque `.hostEl()` handout — the
+ *  module-level counterpart to `El.attr("class", …)` for a driver being
+ *  ported OFF `wrapUnknown` itself (same posture as `mountHostChild`). */
+export function setHostClass(hostEl: unknown, cls: string): void {
+  wrapUnknown(hostEl).attr("class", cls);
+}
+
 /** Observe an opaque `.hostEl()` handout's content-box size — the module-level
  *  counterpart to `El.observeSize` for a driver that never unwraps its host
  *  itself (the terminal driver's "refit the active tab as the window resizes"

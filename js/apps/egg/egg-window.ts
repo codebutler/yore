@@ -12,7 +12,12 @@
 // ./render.js, ./menu.js, ./sprites.js, ./state.js — index.ts owns the sim +
 // alerts + tray services; this driver only owns the device DOM + render loop.
 
-import { createEl, wrapUnknown } from "../../../sdk/platform/dom.ts";
+import {
+  createEl,
+  adoptHostStyles,
+  setHostClass,
+  mountHostChild,
+} from "../../../sdk/platform/dom.ts";
 import { asCanvas } from "../../../sdk/platform/canvas.ts";
 import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.ts";
 import { handleButton } from "./menu.ts";
@@ -147,9 +152,8 @@ export interface EggDriver {
 }
 
 export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
-  const body = wrapUnknown(host);
-  body.adopt(DEVICE_CSS);
-  body.attr("class", "tama-body");
+  adoptHostStyles(host, DEVICE_CSS);
+  setHostClass(host, "tama-body");
 
   const device = createEl("div");
   device.addClass("tama-device");
@@ -192,7 +196,7 @@ export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
   device.append(bezel);
   device.append(buttons);
   device.append(brand);
-  body.append(device);
+  mountHostChild(host, device);
 
   function onButton(label: string): void {
     sink.activate();

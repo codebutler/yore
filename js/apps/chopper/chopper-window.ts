@@ -577,12 +577,47 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
         if (mp) endMatch();
         closeMenu();
         const result = await openLobby({
-          root: lobbyEl,
-          status: lobbyStatus,
-          peers: peersUl,
-          matches: matchesUl,
-          hostBtn,
-          leaveBtn,
+          setVisible(v: boolean) {
+            if (v) {
+              lobbyEl.classList.add("is-visible");
+              lobbyEl.hidden = false;
+            } else {
+              lobbyEl.classList.remove("is-visible");
+              lobbyEl.hidden = true;
+            }
+          },
+          setStatus(text: string) {
+            lobbyStatus.textContent = text;
+          },
+          setPeers(rows: Array<{ name: string; tag: string }>) {
+            peersUl.textContent = "";
+            for (const row of rows) {
+              const li = mk("li", "chopper-lobby-peer");
+              const name = mk("span", "chopper-lobby-peer-name", row.name);
+              const tag = mk("span", "chopper-lobby-peer-tag", row.tag);
+              li.append(name, tag);
+              peersUl.append(li);
+            }
+          },
+          setMatches(
+            rows: Array<{ matchId: string; label: string }>,
+            onJoin: (id: string) => void,
+          ) {
+            matchesUl.textContent = "";
+            for (const row of rows) {
+              const li = mk("li", "chopper-lobby-match");
+              const label = mk("span", "chopper-lobby-match-label", row.label);
+              li.append(label);
+              li.addEventListener("click", () => onJoin(row.matchId));
+              matchesUl.append(li);
+            }
+          },
+          onHost(fn: () => void) {
+            hostBtn.addEventListener("click", fn);
+          },
+          onLeave(fn: () => void) {
+            leaveBtn.addEventListener("click", fn);
+          },
         });
         if (result.kind === "cancel") {
           leaveLobby();

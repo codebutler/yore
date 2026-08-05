@@ -1,43 +1,32 @@
-// Net Battle lobby — HTML overlay. openLobby(els) takes the overlay's
-// six opaque element handles from the driver — { root, status, peers,
-// matches, hostBtn, leaveBtn } (LobbyElements below) — rather than
-// querying for them itself, and returns a Promise that resolves with
-// one of:
+// Net Battle lobby — host/server model. openLobby(host) takes a LobbyHost
+// interface providing DOM operations, rather than querying for elements or
+// wrapping them itself, and returns a Promise that resolves with one of:
 //   { kind: 'host' }
 //   { kind: 'join', matchId }
 //   { kind: 'cancel' }
 // when the user has picked an action. The caller takes it from there:
-// hostMatch() / joinMatch() / reopen menu — index.js Task 26 wires this.
+// hostMatch() / joinMatch() / reopen menu — chopper-window.ts wires this.
 //
 // While open, the lobby polls getLobbySnapshot() every 500ms to refresh
 // the PLAYERS ONLINE + OPEN MATCHES lists. The poll interval is cleared
 // on every exit path (host, join, cancel).
 
 import { joinLobby, getLobbySnapshot } from "./net.ts";
-import { createEl, wrapUnknown } from "../../../sdk/platform/dom.ts";
 
 export type LobbyResult = { kind: "host" } | { kind: "join"; matchId: string } | { kind: "cancel" };
 
-export interface LobbyElements {
-  root: unknown;
-  status: unknown;
-  peers: unknown;
-  matches: unknown;
-  hostBtn: unknown;
-  leaveBtn: unknown;
+export interface LobbyHost {
+  setVisible(v: boolean): void;
+  setStatus(text: string): void;
+  setPeers(rows: Array<{ name: string; tag: string }>): void;
+  setMatches(rows: Array<{ matchId: string; label: string }>, onJoin: (id: string) => void): void;
+  onHost(fn: () => void): void;
+  onLeave(fn: () => void): void;
 }
 
-export async function openLobby(els: LobbyElements): Promise<LobbyResult> {
-  const root = wrapUnknown(els.root);
-  const status = wrapUnknown(els.status);
-  const peersUl = wrapUnknown(els.peers);
-  const matchesUl = wrapUnknown(els.matches);
-  const hostBtn = wrapUnknown(els.hostBtn);
-  const leaveBtn = wrapUnknown(els.leaveBtn);
-
-  root.addClass("is-visible");
-  root.setHidden(false);
-  status.text("Connecting…");
+export async function openLobby(host: LobbyHost): Promise<LobbyResult> {
+  host.setVisible(true);
+  host.setStatus("Connecting…");
 
   // ensureOnline() / joinRoom may throw (user cancels the dial-up modal,
   // network is genuinely unreachable). Surface the failure in the status
@@ -47,15 +36,14 @@ export async function openLobby(els: LobbyElements): Promise<LobbyResult> {
     await joinLobby();
   } catch (e) {
     console.warn("[chopper-lobby] joinLobby failed:", e);
-    status.text("Network unavailable");
+    host.setStatus("Network unavailable");
     // Give the user a moment to read the message before bouncing back.
     await new Promise((res) => setTimeout(res, 1200));
-    root.removeClass("is-visible");
-    root.setHidden(true);
+    host.setVisible(false);
     return { kind: "cancel" };
   }
 
-  status.text("Waiting for players…");
+  host.setStatus("Waiting for players…");
 
   let interval: number | null = null;
   let resolveFn: (r: LobbyResult) => void = () => {};
@@ -65,37 +53,22 @@ export async function openLobby(els: LobbyElements): Promise<LobbyResult> {
 
   function refresh() {
     const snap = getLobbySnapshot();
-    // textContent + appendChild only — peer screen names are user-
-    // controlled and must never reach innerHTML. The escapeHtml() helper
-    // below is kept for any future call sites that need it.
-    peersUl.clearChildren();
-    for (const p of snap.peers) {
-      const li = createEl("li");
-      const name = createEl("span");
-      const tag = createEl("span");
-      name.text(p.screenName || "(anon)");
-      tag.text(p.inMatch ? "— in match" : "");
-      li.append(name);
-      li.append(tag);
-      peersUl.append(li);
-    }
-    matchesUl.clearChildren();
-    for (const m of snap.matches) {
-      const li = createEl("li");
-      const label = createEl("span");
-      // Match labels are derived from a peer's screen name — same
-      // story. textContent guards against angle brackets etc.
-      label.text(m.label || m.matchId);
-      const join = createEl("button");
-      join.text("Join");
-      join.on("click", () => {
+    host.setPeers(
+      snap.peers.map((p) => ({
+        name: p.screenName || "(anon)",
+        tag: p.inMatch ? "— in match" : "",
+      })),
+    );
+    host.setMatches(
+      snap.matches.map((m) => ({
+        matchId: m.matchId,
+        label: m.label || m.matchId,
+      })),
+      (matchId: string) => {
         cleanup();
-        resolveFn({ kind: "join", matchId: m.matchId });
-      });
-      li.append(label);
-      li.append(join);
-      matchesUl.append(li);
-    }
+        resolveFn({ kind: "join", matchId });
+      },
+    );
   }
 
   interval = setInterval(refresh, 500);
@@ -106,13 +79,13 @@ export async function openLobby(els: LobbyElements): Promise<LobbyResult> {
   // takes over.
   let hostClicked = false;
   let leaveClicked = false;
-  hostBtn.on("click", () => {
+  host.onHost(() => {
     if (hostClicked) return;
     hostClicked = true;
     cleanup();
     resolveFn({ kind: "host" });
   });
-  leaveBtn.on("click", () => {
+  host.onLeave(() => {
     if (leaveClicked) return;
     leaveClicked = true;
     cleanup();
@@ -124,8 +97,7 @@ export async function openLobby(els: LobbyElements): Promise<LobbyResult> {
       clearInterval(interval);
       interval = null;
     }
-    root.removeClass("is-visible");
-    root.setHidden(true);
+    host.setVisible(false);
   }
 
   return result;

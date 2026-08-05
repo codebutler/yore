@@ -26,7 +26,7 @@
 // WeakMap<HTMLElement,…> keyed by a root the no-DOM gate can't name.
 
 import { createEl, addHostClass, mountHostChild, type El } from "../../../sdk/platform/dom.ts";
-import { createCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
+import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
@@ -110,11 +110,10 @@ export function mountSequencer(hostEl: unknown): SequencerHandle {
 
   const scroll = createEl("div");
   scroll.addClass("amp-sequencer-scroll");
-  const canvas: CanvasEl = createCanvas();
-  canvas.addClass("amp-sequencer-canvas");
-  // `createCanvas`'s own contract sanctions appending its `.el` where it should
-  // live; every other canvas touch below goes through the handle's methods.
-  scroll.append(canvas.el);
+  const canvasNode = createEl("canvas");
+  canvasNode.addClass("amp-sequencer-canvas");
+  scroll.append(canvasNode);
+  const canvas: CanvasEl = asCanvas(canvasNode);
 
   const playhead = createEl("div");
   playhead.addClass("amp-sequencer-playhead");

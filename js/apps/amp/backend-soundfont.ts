@@ -174,7 +174,7 @@ type SoundfontModule = {
     opts: { soundfont: string; destination: unknown },
   ) => Promise<SoundfontInstrument>;
 };
-const globalWithSoundfont = globalThis as unknown as { Soundfont?: SoundfontModule };
+const globalWithSoundfont = globalThis as { Soundfont?: SoundfontModule };
 
 type SfNote = { time: number; duration: number; midi: number; name: string; velocity: number };
 type SfTrack = {

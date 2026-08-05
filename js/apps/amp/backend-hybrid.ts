@@ -62,7 +62,7 @@ export type ParsedMidi = { tracks: MidiTrack[]; duration?: number; durationTicks
 
 type ChannelAggregate = { channel: number; notes: MidiNote[]; programs: number[]; names: string[] };
 
-const globalWithSynth = globalThis as unknown as {
+const globalWithSynth = globalThis as {
   JSSynth?: { AudioWorkletNodeSynthesizer: new () => JsSynth };
   __setCatChannels?: (file: string, chans: number[] | null) => void;
 };

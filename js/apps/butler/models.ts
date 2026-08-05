@@ -81,10 +81,14 @@ export const MODELS: ButlerModel[] = [
 // iPadOS 13+ reports a Mac UA, so the touch-points check catches it.
 function isMobileDevice() {
   if (typeof navigator === "undefined") return false;
-  if (navigator.userAgentData?.mobile) return true;
+  const nav = navigator as unknown as {
+    userAgentData?: { mobile?: boolean };
+    maxTouchPoints?: number;
+  };
+  if (nav.userAgentData?.mobile) return true;
   const ua = navigator.userAgent || "";
   if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
-  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return true;
+  if (/Macintosh/.test(ua) && (nav.maxTouchPoints ?? 0) > 1) return true;
   return false;
 }
 

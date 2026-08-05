@@ -200,6 +200,8 @@
     "js/apps/butler/view.ts",
     "js/apps/butler/store.ts",
     "js/apps/butler/butler-model.ts",
+    "js/apps/butler/agent.ts",
+    "js/apps/butler/models.ts",
     "js/apps/paint/palette.ts",
 
     "js/apps/paint/view.ts",

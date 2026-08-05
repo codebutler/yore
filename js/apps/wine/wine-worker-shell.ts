@@ -1408,7 +1408,7 @@ export function createWineWorkerDriver(
         netSab,
         mode,
         // The guest's gethostname() answers with pc's own machine name (the one
-        // net-fs publishes under /Network), not a synthetic one. Sync read: the
+        // net-fs publishes under /Neighbors), not a synthetic one. Sync read: the
         // identity record is loaded during boot, long before a Wine launch.
         hostname: getIdentitySync()?.hostname,
         screen,

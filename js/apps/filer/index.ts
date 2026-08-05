@@ -40,14 +40,14 @@ export function openFile(entry: { path?: string } | null | undefined): void {
   void openFiler(entry?.path || "/");
 }
 
-/** yfp://<host>/<path> → /Network/<host>/<path> (Yore File Protocol). */
+/** yfp://<host>/<path> → /Neighbors/<host>/<path> (Yore File Protocol). */
 export function openUrl(url: URL | string): void {
   const u = typeof url === "string" ? new URL(url) : url;
   const host = decodeURIComponent(u.hostname || u.host || "").replace(/\.$/, "");
   let rest = decodeURIComponent(u.pathname || "/");
   if (!rest.startsWith("/")) rest = "/" + rest;
   if (rest === "/") rest = "";
-  const path = host ? `/Network/${host}${rest}` : "/Network";
+  const path = host ? `/Neighbors/${host}${rest}` : "/Neighbors";
   void openFiler(path);
 }
 

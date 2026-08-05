@@ -71,7 +71,7 @@ interface PlaceResult {
 // (macType/macCreator/finderFlags + resource fork) via the classic-mac VFS
 // plugin, or null when the bytes aren't MacBinary or can't be read. Used when
 // bringing an app into the Mac from a source that never went through ingest
-// folding — a mounted ISO, a /Network peer share, a terminal-written .bin —
+// folding — a mounted ISO, a /Neighbors peer share, a terminal-written .bin —
 // where the record carries no Mac xattrs and a plain copy would land an
 // unrecognized, unlaunchable file.
 async function foldRawMacBinary(
@@ -121,7 +121,7 @@ async function bringFileToMac(entry: {
     for (const dir of chain) await vfs.mkdir(dir).catch(() => {});
 
     // A raw MacBinary container that never went through ingest folding (an app
-    // on a mounted ISO, a /Network peer, a terminal-written .bin) carries no
+    // on a mounted ISO, a /Neighbors peer, a terminal-written .bin) carries no
     // macType/forks on its record, so a plain move/copy lands an unrecognized
     // file the guest Finder can't launch — the "runs from anywhere" promise
     // silently failing for every non-folded source (#711). Fold it as we bring

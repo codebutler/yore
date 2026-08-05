@@ -10,7 +10,7 @@ export interface ScanRoot {
   label: string;
 }
 
-// /Network is deliberately not scannable: listing it fires P2P requests to
+// /Neighbors is deliberately not scannable: listing it fires P2P requests to
 // every peer and can hang offline. It's also skipped inside a "/" scan.
 export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
   { value: "/Home", label: "Home Folder" },
@@ -95,8 +95,8 @@ export async function scan(rootPath: string): Promise<void> {
       let items = 0;
       for (const e of entries) {
         // Aliases are pointers, not content; following them would double-count
-        // (or loop). /Network is P2P — see SCAN_ROOTS.
-        if (e.type === "alias" || e.path === "/Network") continue;
+        // (or loop). /Neighbors is P2P — see SCAN_ROOTS.
+        if (e.type === "alias" || e.path === "/Neighbors") continue;
         if (e.type === "folder" && depth < MAX_DEPTH) {
           const child = await walk(e.path, e.name, depth + 1);
           child.modifiedAt ??= e.modifiedAt ?? null;

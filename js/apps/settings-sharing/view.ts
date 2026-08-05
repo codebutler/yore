@@ -1,5 +1,5 @@
 // Sharing settings view, on the sdk/gui toolkit (DOM-free). Computer name
-// (visible to peers under /Network) plus three peer services, each with its
+// (visible to peers under /Neighbors) plus three peer services, each with its
 // own toggle: file sharing (the folders peers can browse + drop files into,
 // nested under its row), the net-web "serve my site" switch, and the
 // shell-server "Allow remote shell (telnet)" switch. (The script-permissions
@@ -154,7 +154,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
       // Tell peers right away if the lobby is up; otherwise the new name
       // goes out on the next hello when net-fs comes online.
       if (isStarted()) broadcastHello();
-      vfsInvalidate("/Network");
+      vfsInvalidate("/Neighbors");
     }
     hostname.set(next);
     setStatus("Saved.");
@@ -270,7 +270,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
         .child(shuffleBtn)
         .child(new Button("Save").tint().onClick(() => void saveHostname())),
     )
-    .child(hint("How your computer appears under /Network — here and on peers."));
+    .child(hint("How your computer appears under /Neighbors — here and on peers."));
 
   // ── shared folders ──
   const folderRows = each(
@@ -380,7 +380,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
       serviceRow({
         icon: "folder",
         name: "File Sharing",
-        desc: "Your computer appears in /Network; peers browse the folders below.",
+        desc: "Your computer appears in /Neighbors; peers browse the folders below.",
         on: enabled,
         tooltip: "Enable file sharing",
         onToggle: (on) => {

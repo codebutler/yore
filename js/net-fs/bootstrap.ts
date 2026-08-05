@@ -3,9 +3,9 @@
 // whenever the network is online; tears down cleanly when it isn't.
 //
 // Does NOT auto-dial. The user opens the network via Buzz / the
-// network tray icon / or (the inviting path) by entering /Network in
+// network tray icon / or (the inviting path) by entering /Neighbors in
 // Filer — see ensureNetworkForBrowse() below for the lazy-dial helper
-// that the netFS backend can call when /Network is first navigated.
+// that the netFS backend can call when /Neighbors is first navigated.
 
 import { getState, ensureOnline, networkState } from "../network/index.ts";
 import { invalidate } from "../vfs/index.ts";
@@ -88,7 +88,7 @@ export async function start() {
   if (booted) return;
   booted = true;
 
-  // Warm the machine identity so self-listing under /Network and
+  // Warm the machine identity so self-listing under /Neighbors and
   // client.resolvePeer → SELF work before the first announce.
   await getIdentity().catch((e) => console.warn("[net-fs] identity load failed:", e));
 
@@ -98,8 +98,8 @@ export async function start() {
     quit: () => setSharingEnabled(false),
   });
 
-  // Re-render /Network whenever the host roster changes.
-  _unsubLobby = busOn(TOPIC_ROSTER_CHANGED, () => vfsInvalidate("/Network"));
+  // Re-render /Neighbors whenever the host roster changes.
+  _unsubLobby = busOn(TOPIC_ROSTER_CHANGED, () => vfsInvalidate("/Neighbors"));
 
   // React to network up / down. property.on fires immediately with the
   // current value, so guard the bootstrap path against that initial call
@@ -121,14 +121,14 @@ export async function start() {
   // notifyServicesChanged so Task Manager refreshes the row right away
   // (don't wait for the lobby teardown microtask chain — the user-facing
   // toggle is already the source of truth for isSharingActive).
-  // Also invalidate /Network so the self folder appears/disappears with
+  // Also invalidate /Neighbors so the self folder appears/disappears with
   // the toggle (roster-changed alone won't fire for that).
   _unsubEnabled = sharingEnabledProp.on((enabled: boolean, prev: boolean | undefined) => {
     // property.on fires immediately with current value; skip the boot
     // call so we don't tear/build the lobby before the seed below.
     if (prev === undefined) return;
     notifyServicesChanged();
-    vfsInvalidate("/Network");
+    vfsInvalidate("/Neighbors");
     // The toggle only adds/removes the "sharing" REASON — the lobby stays up
     // when another reason (reach/connect) still holds it; file access itself
     // is refused by host.ts while sharing is off.
@@ -139,7 +139,7 @@ export async function start() {
   if (getState() !== "online" || !lobby.isStarted()) {
     // Sharing may still be on while offline — show the self folder now
     // that identity is warm (opening it dials via ensureNetworkForBrowse).
-    vfsInvalidate("/Network");
+    vfsInvalidate("/Neighbors");
   }
 }
 
@@ -151,7 +151,7 @@ async function startLobby() {
     guestConnect.start();
     // Roster may already have entries (peers' hellos arrive between
     // joinRoom and our first listener firing) — kick a re-render.
-    vfsInvalidate("/Network");
+    vfsInvalidate("/Neighbors");
     notifyServicesChanged();
   } catch (e) {
     console.error("[net-fs] bootstrap failed:", e);
@@ -171,14 +171,15 @@ function stopLobby() {
   try {
     lobby.stop();
   } catch {}
-  vfsInvalidate("/Network");
+  vfsInvalidate("/Neighbors");
   notifyServicesChanged();
 }
 
-// Lazy dial helper. The netFS backend calls this from `list('/')` and
-// `stat('/')` so navigating into /Network triggers the network connect
-// modal when offline. Idempotent and non-throwing — failures surface as
-// an empty /Network listing, which is the right UX.
+// Lazy dial helper. The netFS backend calls this from `list('/')` (a real
+// browse) so navigating into /Neighbors triggers the network connect
+// modal when offline. Deliberately NOT from `stat('/')` — that fires during
+// ordinary rendering (desktop alias resolution) and would auto-dial at boot. Idempotent and non-throwing — failures surface as
+// an empty /Neighbors listing, which is the right UX.
 export function ensureNetworkForBrowse() {
   const state = getState();
   if (state === "online" || state === "connecting") return;
@@ -192,6 +193,6 @@ export function ensureNetworkForBrowse() {
     });
 }
 
-// Browsing /Network is a read action; clients dial peers even when their
+// Browsing /Neighbors is a read action; clients dial peers even when their
 // own sharing toggle is off. That switch only governs whether *peers*
 // can see *us*.

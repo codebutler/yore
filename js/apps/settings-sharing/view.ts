@@ -1,8 +1,8 @@
 // Sharing settings view, on the sdk/gui toolkit (DOM-free). Master
 // enable/disable, computer name (visible to peers under /Network), the list of
 // folders peers can browse + drop files into, the net-web "serve my site"
-// switch, the shell-server "Allow remote shell (telnet)" switch, and the
-// script-permissions table (issue #66). Writes flow through
+// switch, and the shell-server "Allow remote shell (telnet)" switch. (The
+// script-permissions table moved to settings-security.) Writes flow through
 // js/net-fs/identity.js; a hostname/folder save triggers a hello re-broadcast
 // so connected peers pick up the change immediately.
 //
@@ -23,7 +23,6 @@ import {
   Button,
   GhostButton,
   Checkbox,
-  Select,
   Input,
   Icon,
   Dot,
@@ -55,18 +54,8 @@ import {
   getServingEnabledSync as getShellServingSync,
   setServingEnabled as setShellServing,
 } from "../../shell-server/config.ts";
-import { APPS } from "../../app-registry.ts";
-import {
-  addSharedFolder,
-  removeSharedFolder,
-  loadPermissions,
-  setPermission as storeSetPermission,
-  type PermValue,
-} from "./store.ts";
+import { addSharedFolder, removeSharedFolder } from "./store.ts";
 
-// Registry / prefs are inferred-typed .js modules keyed by dynamic ids —
-// widen once at the boundary.
-const APP_META = APPS as Record<string, { label?: string; icon?: string } | undefined>;
 const FONT = '"Share Tech Mono", "VT323", monospace';
 
 export interface SharingView {
@@ -85,7 +74,6 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
   const enabled = signal(true);
   const hostname = signal("");
   const folders = signal<string[]>([]);
-  const perms = signal<Array<{ appId: string; value: PermValue }>>([]);
   const status = signal("");
   const webOn = signal(false);
   const shellOn = signal(false);
@@ -141,10 +129,6 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     folders.set(await getSharedPaths());
   }
 
-  async function refreshPermissions(): Promise<void> {
-    perms.set(await loadPermissions());
-  }
-
   async function refresh(): Promise<void> {
     const id = await getIdentity();
     enabled.set(await getSharingEnabled());
@@ -153,7 +137,6 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     webOn.set(getServingEnabledSync());
     shellOn.set(getShellServingSync());
     await refreshFolders();
-    await refreshPermissions();
     setStatus("");
   }
 
@@ -207,11 +190,6 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     await removeSharedFolder(path);
     await refreshFolders();
     setStatus("Removed " + path + ".");
-  }
-
-  async function setPermission(appId: string, value: string): Promise<void> {
-    await storeSetPermission(appId, value);
-    await refreshPermissions();
   }
 
   // ── header band: icon + title + live status LED + the master switch ──
@@ -317,9 +295,9 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
 
   // ── shared folders ──
   const folderRows = each(
-    computed(() => (folders.get().length ? folders.get() : [" empty"])),
+    computed(() => (folders.get().length ? folders.get() : [" empty"])),
     (path) =>
-      path === " empty"
+      path === " empty"
         ? new EmptyState("No folders shared.").padY(8)
         : new Box()
             .flexRow()
@@ -449,57 +427,6 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
       }),
     );
 
-  // ── script permissions (issue #66) ──
-  const permRows = each(
-    computed(() =>
-      perms.get().length ? perms.get() : [{ appId: " empty", value: "always" as PermValue }],
-    ),
-    (perm) =>
-      perm.appId === " empty"
-        ? new EmptyState("No scripts have asked for permission.").padY(8)
-        : new Box()
-            .flexRow()
-            .gap(8)
-            .padY(3)
-            .padX(10)
-            .hover((s) => s.bg(accent(0.08)))
-            .child(
-              new Icon((APP_META[perm.appId]?.icon || "px-script").replace(/^px-/, ""))
-                .w(16)
-                .h(16)
-                .color(accent(0.8))
-                .flexNone(),
-            )
-            .child(
-              new Span()
-                .grow()
-                .color(fg(0.95))
-                .ellipsis()
-                .text(APP_META[perm.appId]?.label || perm.appId),
-            )
-            .child(
-              new Select([
-                { value: "always", label: "Always" },
-                { value: "never", label: "Never" },
-                { value: "ask", label: "Ask" },
-              ])
-                .flexNone()
-                .minW(80)
-                .value(perm.value)
-                .onChange((v) => void setPermission(perm.appId, v)),
-            ),
-  )
-    .flexCol()
-    .gap(2)
-    .maxH(132)
-    .scrollY();
-
-  const permsPanel = flushPanel("Script Permissions")
-    .child(
-      hint("Apps that scripts have asked to control. “Ask” forgets the saved choice.").padX(10),
-    )
-    .child(permRows);
-
   // ── transient status line ──
   const statusBar = new Box()
     .flexRow()
@@ -524,7 +451,6 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .child(header)
     .child(gated)
     .child(servicesPanel)
-    .child(permsPanel)
     .child(statusBar);
 
   return {

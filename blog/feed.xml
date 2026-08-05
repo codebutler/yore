@@ -76,6 +76,30 @@ selector was the bug.</p>
 master toggle didn&#39;t work. Clicking the checkbox input directly proved it did.
 When a UI probe fails, suspect the probe first — especially when the pixels
 disagree with it.</p>
+<h2>The tenant that didn&#39;t belong</h2>
+<p>With the redesign in place, Eric asked the question the new layout had made
+obvious: <em>&quot;Does the script section belong in here?&quot;</em></p>
+<p>It didn&#39;t. The Script Permissions table is <code>js/scripting/permissions.ts</code>&#39;s
+macOS-Automation-style gate — which apps <em>Wren scripts</em> may control. Nothing
+about it is peer- or network-facing; it landed in Sharing back in issue #66
+because that was the settings panel that existed. The redesign sharpened the
+mismatch: a window that now reads &quot;your computer&#39;s presence to peers&quot; ended on
+a panel about local script trust.</p>
+<p>So the section moved out into a new <strong>Settings → Security</strong> app
+(<code>js/apps/settings-security/</code>), wearing the same visual language — shield icon
+tile, a live summary line (&quot;2 apps under saved script decisions&quot;), the
+full-bleed permissions panel — with the store functions hoisted verbatim from
+<code>settings-sharing/store.ts</code>. Sharing tightened up to a pure network-presence
+panel, and future security/privacy controls now have a home.</p>
+<p><img src="./assets/sharing-redesign/security.png" alt="The new Security settings panel"></p>
+<p>One genuinely weird bug from this leg: two invisible <strong>NUL bytes</strong> had crept
+into the view&#39;s <code>&quot; empty&quot;</code> sentinel strings during the original write — and
+sailed through tsc, oxlint, oxfmt, and 2235 tests without a whisper (a NUL is
+a perfectly legal JS string character; the sentinel compared equal to itself,
+so even the UI worked). They only surfaced when <code>grep</code> started answering
+&quot;binary file matches&quot; and <code>file</code> classified the source as <code>data</code>. A
+byte-level scrub fixed it; the lesson is that &quot;all gates green&quot; doesn&#39;t mean
+&quot;the bytes are what you think they are.&quot;</p>
 <h2>Lessons</h2>
 <ul>
 <li><strong>Reread the toolkit before redesigning anything.</strong> Most of this &quot;redesign&quot;

@@ -84,6 +84,36 @@ master toggle didn't work. Clicking the checkbox input directly proved it did.
 When a UI probe fails, suspect the probe first — especially when the pixels
 disagree with it.
 
+## The tenant that didn't belong
+
+With the redesign in place, Eric asked the question the new layout had made
+obvious: *"Does the script section belong in here?"*
+
+It didn't. The Script Permissions table is `js/scripting/permissions.ts`'s
+macOS-Automation-style gate — which apps *Wren scripts* may control. Nothing
+about it is peer- or network-facing; it landed in Sharing back in issue #66
+because that was the settings panel that existed. The redesign sharpened the
+mismatch: a window that now reads "your computer's presence to peers" ended on
+a panel about local script trust.
+
+So the section moved out into a new **Settings → Security** app
+(`js/apps/settings-security/`), wearing the same visual language — shield icon
+tile, a live summary line ("2 apps under saved script decisions"), the
+full-bleed permissions panel — with the store functions hoisted verbatim from
+`settings-sharing/store.ts`. Sharing tightened up to a pure network-presence
+panel, and future security/privacy controls now have a home.
+
+![The new Security settings panel](./assets/sharing-redesign/security.png)
+
+One genuinely weird bug from this leg: two invisible **NUL bytes** had crept
+into the view's `" empty"` sentinel strings during the original write — and
+sailed through tsc, oxlint, oxfmt, and 2235 tests without a whisper (a NUL is
+a perfectly legal JS string character; the sentinel compared equal to itself,
+so even the UI worked). They only surfaced when `grep` started answering
+"binary file matches" and `file` classified the source as `data`. A
+byte-level scrub fixed it; the lesson is that "all gates green" doesn't mean
+"the bytes are what you think they are."
+
 ## Lessons
 
 - **Reread the toolkit before redesigning anything.** Most of this "redesign"

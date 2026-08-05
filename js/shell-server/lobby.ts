@@ -23,7 +23,7 @@ import {
   type HelloPayload,
   type OfferPayload,
   type DecidePayload,
-  type DataPayload,
+  type DataMeta,
   type ResizePayload,
   type HangupPayload,
 } from "./protocol.ts";
@@ -32,8 +32,17 @@ export const TOPIC_ROSTER_CHANGED = "yore.shellServer.roster";
 
 export type PeerTarget = string | typeof SELF | undefined;
 
+// A JSON action: the payload is stringified on the wire, so T must be
+// JSON-round-trippable — NO typed arrays (see DataMeta in protocol.ts).
 type SendFn<T> = (payload: T, target?: PeerTarget) => unknown;
 type RecvFn<T> = (handler: (payload: T, peerId: string | typeof SELF) => void) => void;
+
+// A BINARY action: raw bytes travel top-level (the only form Trystero keeps
+// binary), with a small JSON envelope in the third `metadata` argument.
+type SendBinFn<M> = (payload: Uint8Array, target?: PeerTarget, meta?: M) => unknown;
+type RecvBinFn<M> = (
+  handler: (payload: Uint8Array, peerId: string | typeof SELF, meta: M | undefined) => void,
+) => void;
 
 interface ShellRoom {
   makeAction<T>(name: string): [SendFn<T>, RecvFn<T>];
@@ -47,8 +56,8 @@ export interface ShellActions {
   recvOffer: RecvFn<OfferPayload>;
   sendDecide: SendFn<DecidePayload>;
   recvDecide: RecvFn<DecidePayload>;
-  sendData: SendFn<DataPayload>;
-  recvData: RecvFn<DataPayload>;
+  sendData: SendBinFn<DataMeta>;
+  recvData: RecvBinFn<DataMeta>;
   sendResize: SendFn<ResizePayload>;
   recvResize: RecvFn<ResizePayload>;
   sendHangup: SendFn<HangupPayload>;
@@ -97,7 +106,12 @@ export async function start() {
 
   const [sendOffer, recvOffer] = room.makeAction<OfferPayload>(ACT_OFFER);
   const [sendDecide, recvDecide] = room.makeAction<DecidePayload>(ACT_DECIDE);
-  const [sendData, recvData] = room.makeAction<DataPayload>(ACT_DATA);
+  // Bytes action: same underlying makeAction, but the pair is used with the
+  // binary calling convention (payload = raw bytes, envelope = metadata).
+  const [sendData, recvData] = room.makeAction<Uint8Array>(ACT_DATA) as unknown as [
+    SendBinFn<DataMeta>,
+    RecvBinFn<DataMeta>,
+  ];
   const [sendResize, recvResize] = room.makeAction<ResizePayload>(ACT_RESIZE);
   const [sendHangup, recvHangup] = room.makeAction<HangupPayload>(ACT_HANGUP);
   actions = {
@@ -105,7 +119,7 @@ export async function start() {
     recvOffer,
     sendDecide: wrapSend(sendDecide),
     recvDecide,
-    sendData: wrapSend(sendData),
+    sendData: wrapSendBin(sendData),
     recvData,
     sendResize: wrapSend(sendResize),
     recvResize,
@@ -249,5 +263,15 @@ function wrapSend<T>(fn: SendFn<T>): SendFn<T> {
   return function tracedSend(payload: T, target?: PeerTarget) {
     noteActivity("tx");
     return fn(payload, target);
+  };
+}
+
+// The binary counterpart — it MUST forward the third argument. Reusing
+// wrapSend here would typecheck through a cast and silently drop the metadata
+// envelope, leaving every data frame without its sid.
+function wrapSendBin<M>(fn: SendBinFn<M>): SendBinFn<M> {
+  return function tracedSendBin(payload: Uint8Array, target?: PeerTarget, meta?: M) {
+    noteActivity("tx");
+    return fn(payload, target, meta);
   };
 }

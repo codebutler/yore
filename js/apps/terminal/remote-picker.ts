@@ -35,8 +35,20 @@ interface ServerRow {
  */
 export async function pickRemoteServer(): Promise<string | null> {
   const servers = signal<ServerRow[]>([]);
-  const selected = signal<string | null>(null);
+  const clicked = signal<string | null>(null);
   const typed = signal<string>("");
+
+  // The live selection is DERIVED, not stored: a peer that drops out of the
+  // roster while the dialog is open (the lobby sweeps 45s-stale entries) must
+  // stop being selected, or the row vanishes while Connect stays armed with an
+  // invisible choice — a 5s wait ending in `remote: peer not found`. Deriving
+  // it means the row highlight and the button agree by construction, with no
+  // cleanup step to forget.
+  const selected = computed(() => {
+    const pick = clicked.get();
+    if (!pick) return null;
+    return servers.get().some((s) => s.pubkey === pick) ? pick : null;
+  });
 
   // The chosen key: an explicit list selection, else whatever's typed. Both
   // feed one validity check so the Connect button can't dispatch a value the
@@ -81,7 +93,7 @@ export async function pickRemoteServer(): Promise<string | null> {
   const list = new SelectList<string>(items, selected, {
     empty: "No pcs are announcing a shell.",
     onChange: (id) => {
-      selected.set(id);
+      clicked.set(id);
       typed.set("");
     },
   })
@@ -97,7 +109,7 @@ export async function pickRemoteServer(): Promise<string | null> {
     .onInput((v) => {
       typed.set(v);
       // Typing is an explicit override of the list choice.
-      if (v.trim()) selected.set(null);
+      if (v.trim()) clicked.set(null);
     });
 
   const body = new Box()

@@ -119,7 +119,7 @@ async function acceptP2pSession(opts: {
     },
     write(bytes) {
       if (closed) return;
-      actions.sendData({ v: PROTOCOL_VERSION, sid: opts.sid, b: bytes }, opts.peerId);
+      actions.sendData(bytes, opts.peerId, { v: PROTOCOL_VERSION, sid: opts.sid });
     },
     close() {
       if (closed) return;

@@ -43,10 +43,21 @@ export interface DecidePayload {
   error?: string;
 }
 
-export interface DataPayload {
+/**
+ * Terminal bytes ride the wire as a TOP-LEVEL binary payload with this
+ * envelope in Trystero's `metadata` argument — NOT as `{v, sid, b: Uint8Array}`.
+ *
+ * Trystero only treats a message as binary when the payload ITSELF is a
+ * TypedArray/ArrayBuffer/Blob; anything else goes through `JSON.stringify`
+ * (vendor/trystero: `toJson = JSON.stringify`). A Uint8Array nested in an
+ * object therefore arrives as `{"0":12,"1":34,…}`, and p2p-wire's
+ * `instanceof Uint8Array` guard dropped every frame — a session that
+ * negotiated fine and then rendered nothing. Loopback (`SELF`) hid it, since
+ * that path structuredClones and preserves the type.
+ */
+export interface DataMeta {
   v: number;
   sid: string;
-  b: Uint8Array;
 }
 
 export interface ResizePayload {

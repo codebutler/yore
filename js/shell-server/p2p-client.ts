@@ -141,7 +141,7 @@ function attachClientSession(sid: string, peerId: string): ShellSession {
   return {
     write(bytes) {
       if (closed) return;
-      actions.sendData({ v: PROTOCOL_VERSION, sid, b: bytes }, peerId);
+      actions.sendData(bytes, peerId, { v: PROTOCOL_VERSION, sid });
     },
     onData(cb) {
       onDataCb = cb;

@@ -698,6 +698,10 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     if (opts.extraIds) {
       for (const [id, el] of Object.entries(opts.extraIds)) ids.set(id, el.raw);
     }
+    // A failed boot() leaves the shim installed (the driver may retry on the
+    // next show); restore any prior install first so retries never stack
+    // shims — teardown() then restores to the true document original.
+    restoreGetElementById?.();
     restoreGetElementById = installGetElementByIdShim(ids);
     adaptShadowCanvasRect(canvas);
     installPointerLockGuard(canvas);

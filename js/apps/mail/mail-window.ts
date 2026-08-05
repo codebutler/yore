@@ -12,7 +12,7 @@
 
 import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
 import { customDialog } from "../../dialog.ts";
-import { Box, Input, Checkbox, Span } from "../../../sdk/gui/toolkit.ts";
+import { Box, Input, Checkbox, Span, FieldLabel } from "../../../sdk/gui/toolkit.ts";
 import { styleHost, clearHostChildren, setHostText } from "../../../sdk/platform/dom.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
@@ -84,7 +84,9 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
   nameInputWidget.placeholder("Name");
   nameInputWidget.attr("spellcheck", "false");
   saveRow.child(cbWidget);
-  saveRow.child(new Span(" Save to Address Book as: "));
+  saveRow.child(
+    new FieldLabel(" Save to Address Book as: ").attr("for", "mail-compose-paste-save"),
+  );
   saveRow.child(nameInputWidget);
   body.child(saveRow);
 

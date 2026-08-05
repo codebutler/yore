@@ -100,6 +100,7 @@ export function attachInlineCompletion<T>(hostEl: unknown, opts: InlineCompletio
       });
     }
     listbox.setItems(candidates);
+    listbox.setHighlight(-1);
   }
 
   function onInput(): void {

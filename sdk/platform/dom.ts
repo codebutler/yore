@@ -1049,9 +1049,24 @@ export function wrapEl(el: HTMLElement): El {
  *  The unavoidable cast lives HERE, in the platform layer, so a migrated
  *  driver's entry line is `const host = wrapUnknown(el)` with zero DOM-type
  *  mentions on the caller's side (which must stay clean under the no-DOM
- *  gate's es2022+webworker lib). */
+ *  gate's es2022+webworker lib). TRANSITIONAL (#627 Phase 3 spec §6): program
+ *  code must not import this name directly — use `elFromHost` below, which is
+ *  the sanctioned landing spot for the same cast. */
 export function wrapUnknown(el: unknown): El {
   return new El(el as HTMLElement);
+}
+
+/** Adopt an opaque handle — a `.hostEl()` handout, or the (possibly-null)
+ *  result of `El.closestWindow()` — as a full `El` node handle: append/text/
+ *  measure/style/query/listeners, the whole surface. For a driver that only
+ *  needs ONE narrow operation on a host, prefer the single-purpose seams
+ *  below (`mountHostChild`/`observeHostSize`/`onHostPointerDown`) instead —
+ *  this is for a driver that genuinely needs the full `El` surface (butler's
+ *  character/reply hosts; window-positioning reads/writes off a
+ *  `closestWindow()` result). The cast still lives here, inside platform —
+ *  `wrapUnknown` just isn't the name a DOM-free call site imports. */
+export function elFromHost(hostEl: unknown): El {
+  return wrapUnknown(hostEl);
 }
 
 /** The viewport's inner size in CSS pixels — the DOM-free read of
@@ -1068,6 +1083,20 @@ export function viewport(): { width: number; height: number } {
  *  resolution multiplier without naming `window.devicePixelRatio` itself. */
 export function devicePixelRatio(): number {
   return window.devicePixelRatio || 1;
+}
+
+/** Mobile Safari (and Android browsers) cap per-tab GPU memory tightly
+ *  enough that a multi-GB local LLM usually can't load — Butler's model
+ *  picker (js/apps/butler/models.ts) uses this to pick a phone-friendly
+ *  default instead. iPadOS 13+ reports a Mac UA, so the touch-points check
+ *  catches it. */
+export function isMobileUserAgent(): boolean {
+  if (typeof navigator === "undefined") return false;
+  if (navigator.userAgentData?.mobile) return true;
+  const ua = navigator.userAgent || "";
+  if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
+  if (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) return true;
+  return false;
 }
 
 // ── module-level window events (#627 Phase 3 §1) ────────────────────────

@@ -1,30 +1,31 @@
-// butler-window.ts — the DOM-owning driver for Butler. The toolkit view
+// butler-window.ts — the DOM-free driver for Butler. The toolkit view
 // (view.ts) builds the left/right chrome (status label, input, statusbar) and
 // hands this file the two empty host boxes — the 64×64 character face and the
-// reply area — via Widget.hostEl. Everything that is genuinely imperative DOM
-// lives here: the masked robot sprite, the Bender-style mouth <canvas> that
-// draws the live TTS waveform, the thought/asleep chrome, the SAM→WebAudio
-// voice with its playback-synced text reveal, and the Microsoft Agent character
-// controller (agent.js, imported unchanged). Same seam as cam/slide/machines:
-// a DOM-typed .ts driver reached from index.ts — checked with the real `dom`
-// lib by tsconfig.drivers.json (whose `files` list also exempts it from the
-// no-DOM gate), zero `any`. The pure agent helpers + STANDARD_ANIMATIONS stay in
-// agent.js (with agent.test.js); the pure reply/label helpers in butler-model.ts.
+// reply area — via Widget.hostEl. Everything that is genuinely imperative
+// (the masked robot sprite, the Bender-style mouth <canvas> that draws the
+// live TTS waveform, the thought/asleep chrome, the SAM→WebAudio voice with
+// its playback-synced text reveal, and the Microsoft Agent character
+// controller from agent.ts) lives here, but reaches the DOM only through
+// sdk/platform/dom.ts's `El` handles and sdk/platform/canvas.ts's `CanvasEl`
+// — this file names no lib-dom type of its own, and is listed in
+// tsconfig.nodom.json next to agent.ts/models.ts (#627 Phase 3). The pure
+// agent helpers + STANDARD_ANIMATIONS stay in agent.ts (with agent.test.ts);
+// the pure reply/label helpers in butler-model.ts.
 
 import { createVoice } from "../../tts/index.ts";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
 import type { ButlerStore } from "./store.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.ts";
-import { wrapEl, wrapUnknown, createEl, type El } from "../../../sdk/platform/dom.ts";
+import { createEl, elFromHost, type El } from "../../../sdk/platform/dom.ts";
 import { attachCanvas } from "../../../sdk/platform/canvas.ts";
 
 // The character surface CSS the toolkit can't express: the mask sprite, the
 // mouth cut-out geometry, the asleep/thought chrome, and the gesture keyframes
 // (MS Agent's ~60 Standard Animations map onto this small vocabulary — see
-// agent.js#resolveAnimation). Adopted into the window's shadow root once
-// (WeakSet-guarded), the classic style.css character block ported verbatim.
+// agent.ts#resolveAnimation). Adopted into the window's shadow root once via
+// `El.adopt` (de-duped per root by sdk/platform/dom.ts's `adoptMicroSheet`),
+// the classic style.css character block ported verbatim.
 const CHARACTER_CSS = `
 .butler-face {
   position: relative; width: 64px; height: 64px; flex: 0 0 auto;
@@ -99,16 +100,6 @@ const CHARACTER_CSS = `
 @keyframes butler-gesture-down { 0%,100% { transform: translateY(0); } 50% { transform: translateY(5px) scaleY(0.95); } }
 `;
 
-const adoptedRoots = new WeakSet<Node>();
-function adoptCharacterSheet(el: El): void {
-  const rootNode = (el.raw.getRootNode() as ShadowRoot | Document) ?? null;
-  if (!rootNode || adoptedRoots.has(rootNode)) return;
-  adoptedRoots.add(rootNode);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(CHARACTER_CSS);
-  rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
-}
-
 export interface ButlerDriverOpts {
   store: ButlerStore;
   // Right-click on the character / reply → open the settings menu here.
@@ -140,10 +131,14 @@ export interface ButlerDriver {
 }
 
 interface RenderSegment {
-  node: Text;
+  node: El;
   start: number;
   end: number;
   full: string;
+  // Mirrors the write-skip a `Text.nodeValue !== next` guard gave — avoids a
+  // redundant DOM write on every rAF reveal tick when the visible slice
+  // hasn't changed since the last one.
+  last: string;
 }
 
 export function createButlerDriver(
@@ -152,13 +147,13 @@ export function createButlerDriver(
   opts: ButlerDriverOpts,
 ): ButlerDriver {
   const { store } = opts;
-  const face = wrapUnknown(charHostEl);
-  const reply = wrapUnknown(replyHostEl);
+  const face = elFromHost(charHostEl);
+  const reply = elFromHost(replyHostEl);
 
   face.addClass("butler-face");
   reply.addClass("butler-reply");
   reply.addClass("yore-selectable");
-  adoptCharacterSheet(face);
+  face.adopt(CHARACTER_CSS);
 
   const character = createEl("div");
   character.addClass("butler-character");
@@ -166,12 +161,13 @@ export function createButlerDriver(
   zzz.addClass("butler-zzz");
   zzz.text("zZz");
 
-  const mouth = attachCanvas(charHostEl);
-  mouth.el.addClass("butler-mouth");
-  mouth.el.attr("aria-hidden", "true");
-
   face.append(character);
-  face.append(mouth.el);
+  // attachCanvas appends the canvas straight onto charHostEl (the same host
+  // `face` wraps) — call it between the character/zzz appends so the child
+  // order comes out character → mouth → zzz without a redundant re-append.
+  const mouth = attachCanvas(charHostEl);
+  mouth.addClass("butler-mouth");
+  mouth.attr("aria-hidden", "true");
   face.append(zzz);
 
   const voice = createVoice();
@@ -179,31 +175,30 @@ export function createButlerDriver(
   let speaking = false;
 
   // The yore-window element (light DOM) — reached across the shadow boundary for
-  // MoveTo's window glide. getRootNode().host is yore-body; its closest yore-window
-  // is the frame agent.moveTo repositions.
+  // MoveTo's window glide. `closestWindow()` walks getRootNode()/host/closest
+  // for us; wrap its (possibly-null) result back into a full `El` since
+  // agent.ts's moveTo/gestureAt read the window's measure()/style().
   function getWindow(): El | null {
-    const rootNode = face.raw.getRootNode();
-    if (!(rootNode instanceof ShadowRoot)) return null;
-    const host = rootNode.host;
-    const closest = host.closest(WINDOW_SEL);
-    return closest ? wrapEl(closest as HTMLElement) : null;
+    const win = face.closestWindow();
+    return win ? elFromHost(win) : null;
   }
 
   // ── robot mouth (waveform) ──────────────────────────────────────────────
   function mouthTrace(): string {
-    const triple = mouth.el.computedStyle("--c-accent").trim();
+    const triple = mouth.computedStyle("--c-accent").trim();
     return triple ? `rgb(${triple})` : "rgb(40 70 140)";
   }
   function mouthCutout(): string {
-    return mouth.el.computedStyle("--bg-window").trim() || "#f2f6fa";
+    return mouth.computedStyle("--bg-window").trim() || "#f2f6fa";
   }
-  function mouthCtx(): OffscreenCanvasRenderingContext2D {
+  function mouthCtx(): OffscreenCanvasRenderingContext2D | null {
     const box = mouth.fitBackingToClientBox();
-    if (!box.width || !box.height) throw new Error("mouth canvas has no size");
+    if (!box.width || !box.height) return null;
     return mouth.ctx();
   }
   function drawMouth(data: Uint8Array | number[] | null, trace?: string): void {
     const ctx = mouthCtx();
+    if (!ctx) return;
     const W = ctx.canvas.width;
     const H = ctx.canvas.height;
     const dpr = mouth.dpr();
@@ -267,15 +262,10 @@ export function createButlerDriver(
     reply.text("");
     const out: RenderSegment[] = [];
     for (const s of splitStageDirections(text)) {
-      const textNode = document.createTextNode(s.text);
-      if (s.em) {
-        const em = createEl("em");
-        em.raw.appendChild(textNode);
-        reply.append(em);
-      } else {
-        reply.raw.appendChild(textNode);
-      }
-      out.push({ node: textNode, start: s.start, end: s.end, full: s.text });
+      const seg = s.em ? createEl("em") : createEl("span");
+      seg.text(s.text);
+      reply.append(seg);
+      out.push({ node: seg, start: s.start, end: s.end, full: s.text, last: s.text });
     }
     return out;
   }
@@ -334,14 +324,20 @@ export function createButlerDriver(
           if (end >= s.end) next = s.full;
           else if (end <= s.start) next = "";
           else next = s.full.slice(0, end - s.start);
-          if (s.node.nodeValue !== next) s.node.nodeValue = next;
+          if (s.last !== next) {
+            s.node.text(next);
+            s.last = next;
+          }
         }
         scrollReplyToBottom();
       };
 
       if (!store.voiceOn()) return resolve();
 
-      for (const s of segments) s.node.nodeValue = "";
+      for (const s of segments) {
+        s.node.text("");
+        s.last = "";
+      }
       stopSpeaking();
 
       const trace = mouthTrace();
@@ -388,13 +384,14 @@ export function createButlerDriver(
 
   // ── wiring ────────────────────────────────────────────────────────────────
   character.on("click", () => opts.onCharacterClick());
-  function onContextMenu(e: Event): void {
-    const me = e as MouseEvent;
-    me.preventDefault();
-    opts.onSettingsMenu(me.clientX, me.clientY);
-  }
-  const disposeCharFaceContextMenu = face.on("contextmenu", onContextMenu);
-  const disposeReplyContextMenu = reply.on("contextmenu", onContextMenu);
+  const disposeCharFaceContextMenu = face.onDelegated("contextmenu", (_t, e) => {
+    e.preventDefault();
+    opts.onSettingsMenu(e.x, e.y);
+  });
+  const disposeReplyContextMenu = reply.onDelegated("contextmenu", (_t, e) => {
+    e.preventDefault();
+    opts.onSettingsMenu(e.x, e.y);
+  });
 
   // Asleep chrome (dim sprite + zZz) tracks store.asleep. Owned by the view's
   // reactive root (this driver is built inside mountView's setup).

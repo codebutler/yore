@@ -19,6 +19,8 @@
 // SmolLM2 was the awkward middle (too big for phones, too weak vs.
 // the 3B); Phi never produced replies that felt as on-brand as Llama
 // at the same ~2 GB tier.
+import { isMobileUserAgent } from "../../../sdk/platform/dom.ts";
+
 export interface ButlerModel {
   id: string;
   label: string;
@@ -77,22 +79,9 @@ export const MODELS: ButlerModel[] = [
 // enough that the 2.2 GB Llama 3.2 3B usually can't load — pick a
 // phone-friendly default instead. Qwen3 0.6B at ~400 MB is the
 // smallest model in the list that still gives coherent chat replies.
-//
-// iPadOS 13+ reports a Mac UA, so the touch-points check catches it.
-function isMobileDevice() {
-  if (typeof navigator === "undefined") return false;
-  const nav = navigator as unknown as {
-    userAgentData?: { mobile?: boolean };
-    maxTouchPoints?: number;
-  };
-  if (nav.userAgentData?.mobile) return true;
-  const ua = navigator.userAgent || "";
-  if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
-  if (/Macintosh/.test(ua) && (nav.maxTouchPoints ?? 0) > 1) return true;
-  return false;
-}
-
-export const DEFAULT_MODEL_ID = isMobileDevice()
+// (Detection itself lives in sdk/platform/dom.ts's isMobileUserAgent —
+// it needs the real Navigator type, which this DOM-free file can't name.)
+export const DEFAULT_MODEL_ID = isMobileUserAgent()
   ? "Qwen3-0.6B-q4f16_1-MLC"
   : "Llama-3.2-3B-Instruct-q4f16_1-MLC";
 

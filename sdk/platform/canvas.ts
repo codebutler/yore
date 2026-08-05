@@ -128,6 +128,25 @@ export class CanvasEl {
     this.el.style(prop, value);
   }
 
+  /** Add a CSS class to the canvas element itself — same narrow-named-method
+   *  posture as `style()` (never the `.el` escape hatch): a surface owner's
+   *  own stylesheet keys on a cosmetic class (butler's `.butler-mouth`
+   *  cutout geometry). */
+  addClass(c: string): void {
+    this.el.addClass(c);
+  }
+  /** Set an attribute on the canvas element itself (butler's mouth canvas is
+   *  `aria-hidden` — decorative, not part of the a11y tree). */
+  attr(name: string, value: string): void {
+    this.el.attr(name, value);
+  }
+  /** A resolved computed-style property read off the canvas element itself
+   *  (butler's mouth waveform samples `--c-accent`/`--bg-window` theme
+   *  tokens to pick its trace/cutout colors). */
+  computedStyle(prop: string): string {
+    return this.el.computedStyle(prop);
+  }
+
   /** dpr-aware convenience: size the backing store to the CSS box × dpr
    *  (`round(clientWidth * dpr)` × `round(clientHeight * dpr)`) and return that
    *  box — the exact "crisp fill of my host" pattern a canvas driver runs on every

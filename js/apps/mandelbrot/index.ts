@@ -11,9 +11,29 @@
 // (iterations until |z| > 2) is what we visualize. Smooth coloring
 // (continuous escape time) softens the contour bands so they don't
 // alias at the boundary.
+//
+// #627: DOM-free. Draws through a platform CanvasEl (a real fullscreen
+// canvas, mounted via mountToDocumentBody — same "js/lib/toy-shell.ts
+// makeWallpaperHost" shape every other full-window canvas wallpaper uses).
+// Input rides onGlobalPointerStream: down/move/up on `window` (bubble) plus
+// contextmenu on `document` (capture, so we beat the desktop's own
+// right-click menu — the one thing the classic DOM listeners were pinned to
+// capture-phase for). Resize is observed off the canvas element itself
+// (ResizeObserver, via El.observeSize) rather than a `window` "resize"
+// listener, since `window` isn't a legal identifier under the no-DOM lib.
+// Dark-mode reads through sdk/gui/toolkit's prefersDark() instead of
+// matchMedia.
 
 import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
+import {
+  mountToDocumentBody,
+  onGlobalPointerStream,
+  type Dispose,
+  type PointerSample,
+} from "../../../sdk/platform/dom.ts";
+import { createCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
+import { prefersDark } from "../../../sdk/gui/toolkit.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
 const ALPHA_CAP = 200; // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read
@@ -52,16 +72,14 @@ function adaptiveMaxIter(halfW: number) {
 export function create() {
   let active = false;
   let paused = false;
-  let canvas: HTMLCanvasElement | null = null;
-  let ctx: CanvasRenderingContext2D | null = null;
+  let canvas: CanvasEl | null = null;
+  let ctx: OffscreenCanvasRenderingContext2D | null = null;
   let imageData: ImageData | null = null;
   let rafId: number | null = null;
-  let unregisterKey: (() => void) | null = null;
-  let onMouseDown: ((e: MouseEvent) => void) | null = null;
-  let onMouseMove: ((e: MouseEvent) => void) | null = null;
-  let onMouseUp: ((e: MouseEvent) => void) | null = null;
-  let onContext: ((e: PointerEvent) => void) | null = null;
-  let onResize: (() => void) | null = null;
+  let disposeMount: Dispose | null = null;
+  let unregisterKey: Dispose | null = null;
+  let unregisterPointer: Dispose | null = null;
+  let unregisterResize: Dispose | null = null;
   let drag: {
     startX: number;
     startY: number;
@@ -98,10 +116,11 @@ export function create() {
       rafId = null;
     }
     detach();
-    if (canvas) {
-      canvas.remove();
-      canvas = null;
+    if (disposeMount) {
+      disposeMount();
+      disposeMount = null;
     }
+    canvas = null;
     ctx = null;
     iterBuf = mask = cellAlpha = imageData = null;
   }
@@ -111,26 +130,31 @@ export function create() {
   }
 
   function buildCanvas() {
-    canvas = document.createElement("canvas");
-    canvas.id = "mandelbrot-canvas";
+    canvas = createCanvas();
+    const el = canvas.el;
+    el.attr("id", "mandelbrot-canvas");
     // will-change: transform promotes the canvas to its own GPU layer.
     // Without it, the sim-resolution canvas (much smaller than its CSS
     // box) sometimes failed to composite at all on this page — pixels
     // were in the backing store but never blitted to the screen. The
     // hint is essentially free here since we repaint every frame anyway.
-    canvas.style.cssText =
-      "position:fixed;inset:0;width:100vw;height:100vh;z-index:10000;pointer-events:none;will-change:transform";
-    document.body.appendChild(canvas);
+    el.style("position", "fixed");
+    el.style("inset", "0");
+    el.style("width", "100vw");
+    el.style("height", "100vh");
+    el.style("z-index", "10000");
+    el.style("pointer-events", "none");
+    el.style("will-change", "transform");
+    disposeMount = mountToDocumentBody(el);
   }
 
   function allocate() {
     if (!canvas) return;
-    cols = Math.max(2, Math.ceil(window.innerWidth / SIM_SCALE));
-    rows = Math.max(2, Math.ceil(window.innerHeight / SIM_SCALE));
-    canvas.width = cols;
-    canvas.height = rows;
-    ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const box = canvas.clientBox();
+    cols = Math.max(2, Math.ceil(box.width / SIM_SCALE));
+    rows = Math.max(2, Math.ceil(box.height / SIM_SCALE));
+    canvas.setBacking(cols, rows);
+    ctx = canvas.ctx();
     imageData = ctx.createImageData(cols, rows);
     const N = cols * rows;
     iterBuf = new Float32Array(N);
@@ -222,7 +246,7 @@ export function create() {
 
   function render() {
     if (!ctx || !imageData || !iterBuf || !mask || !cellAlpha) return;
-    const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const isDark = prefersDark();
     // Two color stops: deep accent for cells near the boundary (high iter
     // count), light accent for cells that escape fast. Light-mode "deep"
     // is intentionally very dark so the set itself reads as a solid stain
@@ -350,75 +374,72 @@ export function create() {
       }
       return false;
     });
-    // Mouse-event-based drag-vs-click discrimination: a release after
+    // Pointer-event-based drag-vs-click discrimination: a release after
     // movement > DRAG_THRESHOLD_PX is a pan; otherwise it's a zoom-in
-    // click. Mouse events (rather than pointer events) avoid quirks
-    // where preventDefault on pointerdown silently cancels the gesture
-    // in some browsers. All listeners are capture-phase so we beat the
-    // desktop context-menu handler. Mousedowns landing on a window pass
-    // through (we check the mask at start) so window dragging still works.
-    onMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0) return;
-      if (isMaskedAtClient(e.clientX, e.clientY)) return;
-      // Defer preventDefault until we KNOW it's a drag — otherwise we'd
-      // suppress text-selection on every click of empty desktop, which
-      // also blocks the synthetic-click path.
-      drag = {
-        startX: e.clientX,
-        startY: e.clientY,
-        startCx: cam.cx,
-        startCy: cam.cy,
-        moved: false,
-      };
-    };
-    onMouseMove = (e: MouseEvent) => {
-      if (!drag) return;
-      const dx = e.clientX - drag.startX;
-      const dy = e.clientY - drag.startY;
-      if (!drag.moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD_PX) {
-        drag.moved = true;
-      }
-      if (!drag.moved) return;
-      e.preventDefault(); // suppress text-selection while panning
-      // Pixel-to-complex conversion: dragging right pulls the world right,
-      // which means the camera moves left (cx decreases). cols × SIM_SCALE
-      // ≈ viewport width; same for rows × SIM_SCALE.
-      const aspect = rows / cols;
-      const halfH = cam.halfW * aspect;
-      const dcx = (-dx * (2 * cam.halfW)) / (cols * SIM_SCALE);
-      const dcy = (-dy * (2 * halfH)) / (rows * SIM_SCALE);
-      // Snap both cam and target during a drag so the view tracks the
-      // cursor 1:1 with no easing — it should feel like a physical map,
-      // not a chase.
-      cam.cx = target.cx = drag.startCx + dcx;
-      cam.cy = target.cy = drag.startCy + dcy;
-    };
-    onMouseUp = (e: MouseEvent) => {
-      if (!drag) return;
-      const wasClick = !drag.moved;
-      drag = null;
-      if (wasClick) {
-        e.preventDefault();
-        e.stopPropagation();
-        zoomAt(e.clientX, e.clientY, ZOOM_FACTOR);
-      }
-    };
-    onContext = (e: PointerEvent) => {
-      if (isMaskedAtClient(e.clientX, e.clientY)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      // Zoom out, pivoting around the cursor so right-click feels like
-      // the inverse of left-click rather than a pure scale.
-      zoomAt(e.clientX, e.clientY, 1 / ZOOM_FACTOR);
-    };
-    onResize = () => {
-      allocate();
-    };
-    document.addEventListener("mousedown", onMouseDown, true);
-    document.addEventListener("mousemove", onMouseMove, true);
-    document.addEventListener("mouseup", onMouseUp, true);
-    document.addEventListener("contextmenu", onContext, true);
-    window.addEventListener("resize", onResize);
+    // click. down/move/up bind to `window` (bubble); contextmenu binds to
+    // `document` in the CAPTURE phase so we beat the desktop's own
+    // right-click menu (onGlobalPointerStream's fixed contract — see
+    // sdk/platform/dom.ts). Mousedowns landing on a window pass through (we
+    // check the mask at start) so window dragging still works.
+    unregisterPointer = onGlobalPointerStream({
+      onDown: (p: PointerSample) => {
+        if (p.button !== 0) return;
+        if (isMaskedAtClient(p.clientX, p.clientY)) return;
+        // Defer preventDefault until we KNOW it's a drag — otherwise we'd
+        // suppress text-selection on every click of empty desktop, which
+        // also blocks the synthetic-click path.
+        drag = {
+          startX: p.clientX,
+          startY: p.clientY,
+          startCx: cam.cx,
+          startCy: cam.cy,
+          moved: false,
+        };
+      },
+      onMove: (p: PointerSample) => {
+        if (!drag) return;
+        const dx = p.clientX - drag.startX;
+        const dy = p.clientY - drag.startY;
+        if (!drag.moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD_PX) {
+          drag.moved = true;
+        }
+        if (!drag.moved) return;
+        p.preventDefault(); // suppress text-selection while panning
+        // Pixel-to-complex conversion: dragging right pulls the world right,
+        // which means the camera moves left (cx decreases). cols × SIM_SCALE
+        // ≈ viewport width; same for rows × SIM_SCALE.
+        const aspect = rows / cols;
+        const halfH = cam.halfW * aspect;
+        const dcx = (-dx * (2 * cam.halfW)) / (cols * SIM_SCALE);
+        const dcy = (-dy * (2 * halfH)) / (rows * SIM_SCALE);
+        // Snap both cam and target during a drag so the view tracks the
+        // cursor 1:1 with no easing — it should feel like a physical map,
+        // not a chase.
+        cam.cx = target.cx = drag.startCx + dcx;
+        cam.cy = target.cy = drag.startCy + dcy;
+      },
+      onUp: (p: PointerSample) => {
+        if (!drag) return;
+        const wasClick = !drag.moved;
+        drag = null;
+        if (wasClick) {
+          p.consume();
+          zoomAt(p.clientX, p.clientY, ZOOM_FACTOR);
+        }
+      },
+      onContextMenu: (p: PointerSample) => {
+        if (isMaskedAtClient(p.clientX, p.clientY)) return;
+        p.consume();
+        // Zoom out, pivoting around the cursor so right-click feels like
+        // the inverse of left-click rather than a pure scale.
+        zoomAt(p.clientX, p.clientY, 1 / ZOOM_FACTOR);
+      },
+    });
+    // Resize is observed off the canvas element's own content box (it's
+    // styled 100vw/100vh, so this tracks the viewport) rather than a
+    // `window` "resize" listener — `window` isn't a legal identifier under
+    // the no-DOM lib.
+    unregisterResize = canvas ? canvas.el.observeSize(() => allocate()) : null;
   }
 
   function detach() {
@@ -426,12 +447,14 @@ export function create() {
       unregisterKey();
       unregisterKey = null;
     }
-    if (onMouseDown) document.removeEventListener("mousedown", onMouseDown, true);
-    if (onMouseMove) document.removeEventListener("mousemove", onMouseMove, true);
-    if (onMouseUp) document.removeEventListener("mouseup", onMouseUp, true);
-    if (onContext) document.removeEventListener("contextmenu", onContext, true);
-    if (onResize) window.removeEventListener("resize", onResize);
-    onMouseDown = onMouseMove = onMouseUp = onContext = onResize = null;
+    if (unregisterPointer) {
+      unregisterPointer();
+      unregisterPointer = null;
+    }
+    if (unregisterResize) {
+      unregisterResize();
+      unregisterResize = null;
+    }
     drag = null;
     paused = false;
   }

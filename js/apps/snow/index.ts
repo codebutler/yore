@@ -10,6 +10,13 @@
 // is preserved even though physics is continuous. Multiple bodies inside
 // the same cell collapse into one render (deduped via a Set), so a tall
 // pile reads as a clean column of pixels instead of a fuzzy stack.
+//
+// #627: DOM-free — draw()'s ctx arrives as unknown and is narrowed to the
+// webworker-lib OffscreenCanvasRenderingContext2D once (same pattern as the
+// other canvas-grid wallpapers). Matter.js stays a structurally-typed
+// ambient global (js/types/globals.d.ts's MatterBody/MatterEngine/
+// MatterWorld — no DOM types in that shape), loaded via <script> per
+// CLAUDE.md's "third-party JS goes in as a script global" convention.
 
 import { registerLayer } from "../../canvas-grid.ts";
 import { pushHandler } from "../../keyboard.ts";
@@ -177,20 +184,21 @@ export function create() {
   }
 
   function draw({
-    ctx,
+    ctx: ctxUnknown,
     theme,
     dt: rawDt,
     W,
     H,
     CELL,
   }: {
-    ctx: CanvasRenderingContext2D;
+    ctx: unknown; // CanvasRenderingContext2D (DOM-free: not imported)
     theme: { crosshair: number[] };
     dt: number;
     W: number;
     H: number;
     CELL: number;
   }) {
+    const ctx = ctxUnknown as OffscreenCanvasRenderingContext2D;
     const dt = paused ? 0 : rawDt;
     syncWindows(dt);
 

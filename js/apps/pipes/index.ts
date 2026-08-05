@@ -7,6 +7,11 @@
 // blueprint grid — fits the rest of the desktop's pixel-art idiom.
 // Strokes are batched per-color so the per-frame redraw is ~6 stroke
 // calls regardless of segment count.
+//
+// #627: DOM-free — draw()'s ctx arrives as unknown and is narrowed to the
+// webworker-lib OffscreenCanvasRenderingContext2D once (canvas-grid.ts's
+// shared canvas is a real DOM context at runtime; the two share the full 2D
+// drawing surface).
 
 import { registerLayer } from "../../canvas-grid.ts";
 
@@ -174,16 +179,17 @@ export function create() {
   }
 
   function draw({
-    ctx,
+    ctx: ctxUnknown,
     W,
     H,
     CELL,
   }: {
-    ctx: CanvasRenderingContext2D;
+    ctx: unknown; // CanvasRenderingContext2D (DOM-free: not imported)
     W: number;
     H: number;
     CELL: number;
   }) {
+    const ctx = ctxUnknown as OffscreenCanvasRenderingContext2D;
     if (!state) return;
     const s = state;
     const cols = Math.floor(W / CELL);

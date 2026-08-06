@@ -25,20 +25,27 @@ Guest addressing and what this router offers on the LAN:
 - **DNS records** — local A records (default `gateway.internal`); unknown
   names forward over the uplink when it's up. Prefer `.internal` (IANA
   private-use) over `.local` (mDNS).
+- **Attached ports** — the guest NICs currently on the LAN.
 
 ## YoreNet
 
-What a guest can reach on this desktop:
+What a guest can reach on this desktop. **Services** is one row per listener,
+with the two addresses it answers on:
 
-- **Host services** — listeners on the gateway, plus attached guest ports.
-- **YoreNet proxy** — this node's guest URL (`http://name-<fullkey>.yore.internal/`)
-  with a Copy button. Paste it into a guest browser (Linux, Machines) to open
-  this desktop's Surf site. The name is display-only; the 32-hex key is
-  identity. Bare hostnames without a key do not resolve.
-- **Identity address (IPv6)** — the same site at this PC's keyed `/128`, with
-  no DNS name involved.
-- **Buzz IRC / AIM** — the gateway addresses a guest IRC or classic OSCAR
-  client dials to reach Buzz.
+- **Gateway** — always present. The router's own address, e.g. `10.0.2.1:80`.
+  Addressed by _location_: whatever this machine offers.
+- **YoreNet** — present when the owning app is on YoreNet. A keyed address
+  (`http://name-<fullkey>.yore.internal/`, `irc://name-<key>.buzz.internal:6667`),
+  addressed by _identity_. The name is display-only; the hex key identifies the
+  machine, so the same address works from a peer's desktop. Bare hostnames
+  without a key do not resolve.
+
+A dash in the YoreNet column means that service is gateway-only — 9P and /Ctl
+register a listener but declare no proxy, so they have no keyed address.
+**Copy** takes the keyed address when there is one, else the gateway address.
+
+- **This machine → Identity address (IPv6)** — this PC's keyed `/128`. Surf
+  answers here with no DNS name involved at all.
 
 ## Internet
 

@@ -18,7 +18,9 @@ export function create() {
       noMinimize: true,
       noMaximize: true,
       noResize: true,
-      width: 480,
+      // 600 (not the classic 480): the YoreNet tab's service table carries a
+      // keyed address per row, which a 480px body clipped to uselessness.
+      width: 600,
       height: 640,
     },
     (chrome) => buildNetworkView(chrome, { requestHide: () => app.hide() }),

@@ -63,8 +63,25 @@ export interface PointerSample {
   readonly button: number;
   readonly clientX: number;
   readonly clientY: number;
+  /** Relative motion since the previous move event on this target (the raw
+   *  `MouseEvent.movementX`/`movementY`) — meaningful WITHOUT a pointer lock
+   *  too (an ordinary mousemove always reports it), unlike
+   *  `pointer-lock.ts`'s `onDelta`, which is scoped to a LOCKED element and
+   *  document-wide. A seamless/absolute tracking surface (Machines' v86/qemu
+   *  guest screens) reads this directly instead of re-deriving deltas from
+   *  consecutive `clientX`/`clientY` samples. */
+  readonly movementX: number;
+  readonly movementY: number;
   readonly shift: boolean;
   readonly alt: boolean;
+  /** ctrl/meta modifiers — added for ScummVM's mouse-forward-to-worker path
+   *  (the guest reads them on mouse events, not just keys). */
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  /** Mirrors `MouseEvent.detail` — the click-count a multi-click gesture
+   *  carries (1 = single, 2 = double, …); a guest protocol that forwards
+   *  raw mouse events (DOSBox) needs this alongside the coordinates. */
+  readonly detail: number;
   readonly pointerType: "mouse" | "touch" | "pen";
   preventDefault(): void;
   /** `preventDefault()` + `stopPropagation()` in one call — a wallpaper game
@@ -92,6 +109,14 @@ export interface KeySample {
   readonly kind: "down" | "up";
   readonly key: string;
   readonly code: string;
+  /** The legacy numeric `KeyboardEvent.keyCode` — deprecated, but still the
+   *  fallback lookup key for translators that predate `.code` (v86's ported
+   *  `KeyboardAdapter` scancode map, `v86-keymap.ts`'s `KEYCODE_MAP`). 0 when
+   *  the browser doesn't report one. */
+  readonly keyCode: number;
+  /** `KeyboardEvent.location` (0 standard / 1 left / 2 right / 3 numpad) —
+   *  same rationale as `keyCode`. */
+  readonly location: number;
   readonly repeat: boolean;
   readonly shift: boolean;
   readonly alt: boolean;
@@ -125,8 +150,19 @@ export interface WheelSample {
   readonly y: number;
   readonly dx: number;
   readonly dy: number;
+  /** The browser's verbatim `deltaY`, un-normalized (no `deltaMode` scaling)
+   *  — for a guest protocol that forwards the raw wheel event to a non-browser
+   *  input model (DOSBox's SDL1 wheel injection), where the normalized `dy`
+   *  would overstate a line- or page-mode tick by up to 16x. */
+  readonly rawDy: number;
   readonly shift: boolean;
   readonly ctrl: boolean;
+  /** `preventDefault()` alone (no `stopPropagation()`) — for a caller that
+   *  must suppress the browser's default scroll/zoom without also stopping
+   *  the wheel event from bubbling to any other listener. Mirrors
+   *  `KeySample`/`PointerSample`'s separate `preventDefault()`/`consume()`
+   *  pair. */
+  preventDefault(): void;
   consume(): void;
 }
 
@@ -142,6 +178,21 @@ export interface WheelSample {
  *  plain DOM listener. */
 export interface PointerStreamOpts {
   capture?: boolean;
+  /** `onGlobalPointerStream` only. Binds the down/move/up/cancel trio on
+   *  `document` in the CAPTURE phase instead of the default `window` bubble
+   *  phase — so a handler runs BEFORE every downstream listener in the path
+   *  and its `consume()` (stopPropagation) actually swallows the event for
+   *  them. A wallpaper that has to beat the desktop's own mouse handling (and
+   *  not merely observe it at the last node in the path) opts in here. */
+  phase?: "capture";
+  /** `onGlobalPointerStream` only. Uses the legacy MOUSE event family
+   *  (`mousedown`/`mousemove`/`mouseup`) instead of pointer events for the
+   *  down/move/up trio. Two behaviors differ and a caller may depend on
+   *  either: `preventDefault()` on a `mousemove` suppresses text selection
+   *  (a `pointermove` has no such default action), and some browsers cancel
+   *  the whole gesture when `preventDefault()` is called on a `pointerdown`.
+   *  `onCancel` has no mouse counterpart and stays on `pointercancel`. */
+  family?: "mouse";
   onDown?(p: PointerSample): void;
   onMove?(p: PointerSample): void;
   onUp?(p: PointerSample): void;
@@ -180,6 +231,8 @@ export function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample 
     kind,
     key: e.key,
     code: e.code,
+    keyCode: e.keyCode,
+    location: e.location,
     repeat: e.repeat,
     shift: e.shiftKey,
     alt: e.altKey,
@@ -207,8 +260,10 @@ function wheelSampleFrom(e: WheelEvent): WheelSample {
     y: e.clientY,
     dx: e.deltaX * scale,
     dy: e.deltaY * scale,
+    rawDy: e.deltaY,
     shift: e.shiftKey,
     ctrl: e.ctrlKey,
+    preventDefault: () => e.preventDefault(),
     consume: () => {
       e.preventDefault();
       e.stopPropagation();
@@ -231,8 +286,13 @@ function pointerSampleFrom(e: MouseEvent): PointerSample {
     button: e.button,
     clientX: e.clientX,
     clientY: e.clientY,
+    movementX: pe.movementX || 0,
+    movementY: pe.movementY || 0,
     shift: e.shiftKey,
     alt: e.altKey,
+    ctrl: e.ctrlKey,
+    meta: e.metaKey,
+    detail: e.detail,
     pointerType,
     preventDefault: () => e.preventDefault(),
     consume: () => {
@@ -251,6 +311,23 @@ function pointerSampleFrom(e: MouseEvent): PointerSample {
 export interface DragMechanics {
   readonly ignoreSelector?: string;
   readonly cursor?: string;
+  /** Where the gesture's move/up/cancel listeners live for its duration.
+   *
+   *  `"element"` (the default) uses **pointer capture** on the drag surface:
+   *  the browser routes every subsequent move/up to that element even when the
+   *  pointer leaves it — no window listeners at all, and the cleanest shape for
+   *  a splitter/knob/scrubber that stays put while it's dragged.
+   *
+   *  `"window"` binds them to the browser window instead, for the one gesture
+   *  shape capture CANNOT serve: a drag that **reparents its own drag surface**
+   *  (a list row being dragged past its siblings — Amp's Winamp-style playlist
+   *  reorder). Chromium implicitly releases pointer capture the moment the
+   *  capturing element is removed from the document, and an `insertBefore`
+   *  reorder is a remove+insert — so a captured gesture goes deaf after the
+   *  FIRST swap: no further moves, and `onEnd` never runs (the drag class and
+   *  body cursor stay stuck forever). Window listeners have no such coupling
+   *  to the element's position in the tree. */
+  readonly scope?: "element" | "window";
   onStart?(p: PointerSample): void;
   onMove(p: PointerSample): void;
   onEnd?(p: PointerSample): void;
@@ -456,10 +533,24 @@ export class El {
   append(child: El): void {
     this.raw.appendChild(child.raw);
   }
+  /** Append a plain text node — for an icon-then-label combo (an icon `El`
+   *  child followed by a trailing text run) where `.text()` can't be used
+   *  because it REPLACES all existing children; this only adds one. */
+  appendText(s: string): void {
+    this.raw.appendChild(document.createTextNode(s));
+  }
   /** Insert `child` immediately before the existing child `ref` (a reactive
-   *  list that keeps a trailing widget pinned last). */
-  insertBefore(child: El, ref: El): void {
-    this.raw.insertBefore(child.raw, ref.raw);
+   *  list that keeps a trailing widget pinned last), or append at the end
+   *  when `ref` is null — mirrors `Node.insertBefore`'s own
+   *  null-ref-means-append contract. */
+  insertBefore(child: El, ref: El | null): void {
+    this.raw.insertBefore(child.raw, ref ? ref.raw : null);
+  }
+  /** Insert `child` immediately after the existing child `ref` — the
+   *  reorder counterpart to `insertBefore` (a dragged row moving forward
+   *  past a sibling lands right after it, not right before). */
+  insertAfter(child: El, ref: El): void {
+    this.raw.insertBefore(child.raw, ref.raw.nextSibling);
   }
   /** Insert `child` as the first child (a header band pushed above existing
    *  content). */
@@ -487,6 +578,41 @@ export class El {
       if (n instanceof HTMLElement) out.push(new El(n));
     }
     return out;
+  }
+  /** The nearest ancestor (starting at this element) matching `selector`,
+   *  wrapped as an `El` (null if none) — a DOM-free `Element.closest`, for a
+   *  driver that resolved a descendant via `queryAll` and needs its owning
+   *  container (a reader pane resolving a plate `<img>` to its `<figure>`). */
+  closest(selector: string): El | null {
+    const hit = this.raw.closest(selector);
+    return hit instanceof HTMLElement ? new El(hit) : null;
+  }
+  /** This element's parent, wrapped as an `El` (null at the root). */
+  parent(): El | null {
+    const p = this.raw.parentElement;
+    return p instanceof HTMLElement ? new El(p) : null;
+  }
+  /** Identity comparison against another `El` — the DOM-free replacement for
+   *  `elA === elB` (two `El` wrappers of the same underlying node don't
+   *  compare equal by reference, only their `.raw` does). */
+  sameAs(other: El | null): boolean {
+    return !!other && this.raw === other.raw;
+  }
+  /** Replace this element's content with raw HTML (unlike `text`, which sets
+   *  `textContent`) — for a driver rendering already-trusted markup (a
+   *  caption banner, a definition popover) it builds itself, never
+   *  attacker-controlled input. */
+  html(markup: string): void {
+    this.raw.innerHTML = markup;
+  }
+  /** This element's OWN already-attached shadow root, wrapped as an
+   *  `ElRoot` (null if none) — the read-only counterpart to `attachShadow`
+   *  (which CREATES one) for a driver that was handed an already-shadow-
+   *  hosting widget's element via `.hostEl()` (e.g. the toolkit `WebView`
+   *  widget, which attaches its content shadow root in its own
+   *  constructor). */
+  shadowContent(): ElRoot | null {
+    return this.raw.shadowRoot ? new ElRoot(this.raw.shadowRoot) : null;
   }
 
   // ── events (caller owns the returned disposer) ──
@@ -613,6 +739,27 @@ export class El {
   setSelectionRange(start: number, end: number): void {
     (this.raw as HTMLInputElement | HTMLTextAreaElement).setSelectionRange(start, end);
   }
+  /** The current caret/selection start offset (input / textarea) — falls back
+   *  to the value's length when the control reports null (no active
+   *  selection), matching the common `el.selectionStart ?? value.length`
+   *  idiom every caller of this otherwise needs to repeat. */
+  selectionStart(): number {
+    const el = this.raw as HTMLInputElement | HTMLTextAreaElement;
+    return el.selectionStart ?? el.value.length;
+  }
+  /** The current caret/selection end offset — see `selectionStart`. */
+  selectionEnd(): number {
+    const el = this.raw as HTMLInputElement | HTMLTextAreaElement;
+    return el.selectionEnd ?? el.value.length;
+  }
+  /** Dispatch a genuine bubbling `input` Event on this element — for a
+   *  PROGRAMMATIC value edit (an autocomplete popover accepting a
+   *  suggestion) that must still notify any `input`-bound listener attached
+   *  to it, same as if the user had typed. Distinct from `dispatch()`'s bare
+   *  non-bubbling `CustomEvent` marker. */
+  notifyInput(): void {
+    this.raw.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   /** The rendered content height (textarea auto-grow measures this against a
    *  max, then sets an explicit height). */
   scrollHeight(): number {
@@ -635,6 +782,14 @@ export class El {
   }
   offsetHeight(): number {
     return this.raw.offsetHeight;
+  }
+  /** Border-box left offset relative to the nearest positioned ancestor
+   *  (`HTMLElement.offsetLeft`) — an absolutely-positioned overlay
+   *  (Amp sequencer's playhead) computing its position relative to a
+   *  sibling needs this, not `measure()` (viewport-relative, wrong once
+   *  scroll/position differ from the positioned ancestor's origin). */
+  offsetLeft(): number {
+    return this.raw.offsetLeft;
   }
   /** Whether the element currently carries class `c` (a window frame branches on
    *  its own `collapsed`/`maximized`/`active` state marker). */
@@ -659,6 +814,49 @@ export class El {
   is(node: Node): boolean {
     return this.raw === node;
   }
+  /** Whether this element currently holds DOM focus — shadow-root-aware: an
+   *  element mounted inside a shadow root reads `activeElement` off its OWN
+   *  root, since `document.activeElement` retargets to the shadow HOST once
+   *  the element is inside one (same retargeting `pointer-lock.ts`'s
+   *  `locked()` reads around, and `js/shadow-selection.ts`'s header
+   *  comment). An engine-host input bridge (DOSBox) gates its keyboard
+   *  forwarding on this instead of a raw `document.activeElement` read. */
+  hasFocus(): boolean {
+    const root = this.raw.getRootNode() as ShadowRoot | Document;
+    return this.raw.isConnected && root.activeElement === this.raw;
+  }
+
+  /** Reference equality against another `El` — the DOM-free counterpart to
+   *  `is(node)` for a caller that only ever holds `El` handles (a drag/reorder
+   *  handler comparing the hit-tested row against the row being dragged). */
+  equals(other: El): boolean {
+    return this.raw === other.raw;
+  }
+  /** Zero-based index of `child` among THIS element's direct children, or -1
+   *  if `child` isn't one — a drag-reorder computing which direction a
+   *  dragged row crossed a sibling in. */
+  childIndex(child: El): number {
+    return Array.prototype.indexOf.call(this.raw.children, child.raw);
+  }
+  /** Hit-test at viewport coordinates (`elementFromPoint`, resolved against
+   *  this element's own root so it works inside a shadow-rooted app body),
+   *  then walk up from the hit to the nearest ancestor-or-self matching
+   *  `selector` that is a DIRECT CHILD of this element. Returns that child as
+   *  an `El`, or null. For a pointer-CAPTURED drag gesture specifically: once
+   *  an element holds pointer capture, every subsequent event's own target is
+   *  pinned to the capturing element, not whatever the pointer is visually
+   *  over — so "which sibling row is under the cursor right now" (Amp's
+   *  Winamp-style playlist reorder) needs a genuine coordinate hit-test
+   *  instead of the event's `composedPath()`. */
+  elementUnderPoint(x: number, y: number, selector: string): El | null {
+    const root = this.raw.getRootNode() as Document | ShadowRoot;
+    let hit: Element | null = root.elementFromPoint(x, y);
+    while (hit && hit !== this.raw) {
+      if (hit.matches(selector) && hit.parentNode === this.raw) return new El(hit as HTMLElement);
+      hit = hit.parentElement;
+    }
+    return null;
+  }
   /** The closest ancestor window frame (`.yore-window`), resolved by walking up
    *  through one shadow boundary (`getRootNode().host`) when this element
    *  sits inside an app's shadow-DOM body — the same lookup `EngineHost` does
@@ -679,7 +877,7 @@ export class El {
     return this.raw.attachShadow({ mode: "open" });
   }
 
-  // ── <progress> reads ──
+  // ── <progress> reads/writes ──
   // `.value`/`.position` are computed native reads with no attribute mirror
   // (position is value/max, or -1 when indeterminate), so a progress bar's
   // state queries go through these rather than `getValue`/`attr`.
@@ -688,6 +886,12 @@ export class El {
   }
   progressPosition(): number {
     return (this.raw as HTMLProgressElement).position;
+  }
+  /** Set the live `.value` PROPERTY (not the `value` content attribute —
+   *  `attr("value", …)` only sets the initial state; a driver updating a
+   *  progress bar during a download must write the property). */
+  setProgressValue(v: number): void {
+    (this.raw as HTMLProgressElement).value = v;
   }
 
   // ── measurement / layout reads ──
@@ -720,6 +924,30 @@ export class El {
     const ro = new ResizeObserver(() => fn(this.raw.clientWidth, this.raw.clientHeight));
     ro.observe(this.raw);
     return () => ro.disconnect();
+  }
+  /** Observe attribute mutations on this element (`MutationObserver` scoped
+   *  to `attributes: true, attributeFilter: names`); `fn()` fires on each
+   *  mutation batch. Owns the observer; the returned disposer stops it. A
+   *  guest-screen canvas whose `width`/`height` content attributes change at
+   *  runtime (Machines' `screen-host.ts` re-fitting the window to a guest
+   *  resolution change) is the reference use — CSS layout size alone
+   *  (`observeSize`) can't see this, since the canvas is letterbox-scaled
+   *  independently of its intrinsic backing size. */
+  observeAttrs(names: string[], fn: () => void): Dispose {
+    const mo = new MutationObserver(() => fn());
+    mo.observe(this.raw, { attributes: true, attributeFilter: names });
+    return () => mo.disconnect();
+  }
+  /** The `<canvas>` `width`/`height` IDL properties — numeric, canvas-
+   *  specific (NOT a generic attribute read: these have their own per-spec
+   *  parsing/defaulting). Machines' guest-screen re-fit reads a guest's
+   *  native framebuffer resolution this way. Throws if this element isn't a
+   *  canvas. */
+  canvasSize(): { width: number; height: number } {
+    if (!(this.raw instanceof HTMLCanvasElement)) {
+      throw new Error("El.canvasSize: element is not a <canvas>");
+    }
+    return { width: this.raw.width, height: this.raw.height };
   }
 
   // ── scrolling ──
@@ -756,8 +984,16 @@ export class El {
    *  A second pointerdown mid-drag is ignored (single-pointer gestures). The
    *  caller gets plain `PointerSample`s and layers its own axis/snap/delta
    *  logic; all the DOM (capture, cursor, ignore-selector, preventDefault)
-   *  lives here. Returns a disposer that detaches everything. */
+   *  lives here. Returns a disposer that detaches everything.
+   *
+   *  `opts.scope: "window"` swaps the capture routing for window-scoped
+   *  move/up/cancel listeners — the one shape capture can't serve, a gesture
+   *  that reparents its own drag surface (see `DragMechanics.scope`). */
   onDrag(opts: DragMechanics): Dispose {
+    const windowScoped = opts.scope === "window";
+    // Where the in-gesture listeners live: on the element (whose pointer
+    // capture is what keeps them arriving even off-surface) or on the window.
+    const stream: EventTarget = windowScoped ? window : this.raw;
     let active: { pointerId: number; prevCursor: string } | null = null;
     const sample = (pe: PointerEvent): PointerSample => pointerSampleFrom(pe);
     const onMove = (ev: Event) => {
@@ -765,16 +1001,21 @@ export class El {
       if (!active || pe.pointerId !== active.pointerId) return;
       opts.onMove(sample(pe));
     };
+    const detach = () => {
+      stream.removeEventListener("pointermove", onMove);
+      stream.removeEventListener("pointerup", onEnd);
+      stream.removeEventListener("pointercancel", onEnd);
+    };
     const onEnd = (ev: Event) => {
       const pe = ev as PointerEvent;
       if (!active || pe.pointerId !== active.pointerId) return;
       const s = sample(pe);
-      if (this.raw.hasPointerCapture(pe.pointerId)) this.raw.releasePointerCapture(pe.pointerId);
+      if (!windowScoped && this.raw.hasPointerCapture(pe.pointerId)) {
+        this.raw.releasePointerCapture(pe.pointerId);
+      }
       if (opts.cursor) this.raw.style.cursor = active.prevCursor;
       active = null;
-      this.raw.removeEventListener("pointermove", onMove);
-      this.raw.removeEventListener("pointerup", onEnd);
-      this.raw.removeEventListener("pointercancel", onEnd);
+      detach();
       opts.onEnd?.(s);
     };
     const onStart = (ev: Event) => {
@@ -787,19 +1028,17 @@ export class El {
       pe.preventDefault();
       const prevCursor = this.raw.style.cursor;
       if (opts.cursor) this.raw.style.cursor = opts.cursor;
-      this.raw.setPointerCapture(pe.pointerId);
+      if (!windowScoped) this.raw.setPointerCapture(pe.pointerId);
       active = { pointerId: pe.pointerId, prevCursor };
-      this.raw.addEventListener("pointermove", onMove);
-      this.raw.addEventListener("pointerup", onEnd);
-      this.raw.addEventListener("pointercancel", onEnd);
+      stream.addEventListener("pointermove", onMove);
+      stream.addEventListener("pointerup", onEnd);
+      stream.addEventListener("pointercancel", onEnd);
       opts.onStart?.(sample(pe));
     };
     this.raw.addEventListener("pointerdown", onStart);
     return () => {
       this.raw.removeEventListener("pointerdown", onStart);
-      this.raw.removeEventListener("pointermove", onMove);
-      this.raw.removeEventListener("pointerup", onEnd);
-      this.raw.removeEventListener("pointercancel", onEnd);
+      detach();
     };
   }
 
@@ -917,6 +1156,80 @@ export class El {
   }
 }
 
+/** A DOM-free handle onto a shadow-root CONTENT SCOPE — the same query/
+ *  mutate/delegate vocabulary `El` exposes for a single element, but for a
+ *  root that OWNS a subtree rather than being an element itself. Reached via
+ *  `El.shadowContent()` (an already-attached shadow root, e.g. a `WebView`
+ *  widget's nested content root handed out through `.hostEl()`) — never
+ *  constructed directly by a driver. Content-rendering (`WebView.loadHtml`)
+ *  stays on the toolkit widget; this is for the imperative DOM-side work a
+ *  widget's declarative API can't express (Omnia's reader-host: figure/
+ *  nation-media hydration, the dblclick definition popover). */
+export class ElRoot {
+  private readonly raw: ShadowRoot;
+  constructor(raw: ShadowRoot) {
+    this.raw = raw;
+  }
+
+  /** First descendant matching `selector`, wrapped as an `El` (null if none). */
+  query(selector: string): El | null {
+    const hit = this.raw.querySelector(selector);
+    return hit instanceof HTMLElement ? new El(hit) : null;
+  }
+  /** All descendants matching `selector`, each wrapped as an `El`. */
+  queryAll(selector: string): El[] {
+    const out: El[] = [];
+    for (const n of this.raw.querySelectorAll(selector)) {
+      if (n instanceof HTMLElement) out.push(new El(n));
+    }
+    return out;
+  }
+  /** Append `child` as this root's last child. */
+  append(child: El): void {
+    this.raw.appendChild(child.raw);
+  }
+  /** Insert `child` immediately before `ref` (append at the end when `ref`
+   *  is null) — mirrors `Node.insertBefore`'s own null-ref-means-append
+   *  contract. */
+  insertBefore(child: El, ref: El | null): void {
+    this.raw.insertBefore(child.raw, ref ? ref.raw : null);
+  }
+
+  /** Delegated listener scoped to this root: fires `handler` with a DOM-free
+   *  view of the target (resolved off the composed path, so content the root
+   *  itself rendered still resolves) and the event. Caller owns the disposer.
+   *  Same contract as `El.onDelegated`. */
+  onDelegated(
+    event: string,
+    handler: (target: DelegatedTarget, e: DelegatedEvent) => void,
+  ): Dispose {
+    const listener = (e: Event) => {
+      const target = resolveDelegatedTarget(e.composedPath());
+      const me = e as MouseEvent;
+      handler(target, {
+        x: me.clientX,
+        y: me.clientY,
+        shift: me.shiftKey,
+        alt: me.altKey,
+        preventDefault: () => e.preventDefault(),
+        stopPropagation: () => e.stopPropagation(),
+      });
+    };
+    this.raw.addEventListener(event, listener);
+    return () => this.raw.removeEventListener(event, listener);
+  }
+
+  /** The current selection's plain text, scoped to this root where the
+   *  browser exposes `ShadowRoot.getSelection()` (Chromium), falling back to
+   *  the document-wide selection otherwise (a reader pane's dblclick lookup,
+   *  when the caret-range word expansion comes up empty). */
+  selectionText(): string {
+    const withSel = this.raw as ShadowRoot & { getSelection?: () => Selection | null };
+    const sel = withSel.getSelection ? withSel.getSelection() : window.getSelection();
+    return (sel?.toString() || "").trim();
+  }
+}
+
 export function createEl(tag: string): El {
   return new El(tag);
 }
@@ -936,9 +1249,43 @@ export function wrapEl(el: HTMLElement): El {
  *  The unavoidable cast lives HERE, in the platform layer, so a migrated
  *  driver's entry line is `const host = wrapUnknown(el)` with zero DOM-type
  *  mentions on the caller's side (which must stay clean under the no-DOM
- *  gate's es2022+webworker lib). */
+ *  gate's es2022+webworker lib). TRANSITIONAL (#627 Phase 3 spec §6): program
+ *  code must not import this name directly — use `elFromHost` below, which is
+ *  the sanctioned landing spot for the same cast. */
 export function wrapUnknown(el: unknown): El {
   return new El(el as HTMLElement);
+}
+
+/** Adopt an opaque handle — a `.hostEl()` handout, or the (possibly-null)
+ *  result of `El.closestWindow()` — as a full `El` node handle: append/text/
+ *  measure/style/query/listeners, the whole surface. For a driver that only
+ *  needs ONE narrow operation on a host, prefer the single-purpose seams
+ *  below (`mountHostChild`/`observeHostSize`/`onHostPointerDown`) instead —
+ *  this is for a driver that genuinely needs the full `El` surface (butler's
+ *  character/reply hosts; window-positioning reads/writes off a
+ *  `closestWindow()` result). The cast still lives here, inside platform —
+ *  `wrapUnknown` just isn't the name a DOM-free call site imports. */
+export function elFromHost(hostEl: unknown): El {
+  return wrapUnknown(hostEl);
+}
+
+/** Open the native OS file picker via a transient hidden `<input type=file>`,
+ *  invoking `onFile` with the chosen `File` — never called if the user
+ *  cancels. The one-shot input is removed from the document either way.
+ *  `accept` is the standard `<input accept>` MIME/extension filter (a
+ *  DOM-free program never builds/clicks the input itself). */
+export function pickLocalFile(accept: string, onFile: (file: File) => void): void {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = accept;
+  input.style.display = "none";
+  document.body.appendChild(input);
+  input.addEventListener("change", () => {
+    const file = input.files && input.files[0];
+    input.remove();
+    if (file) onFile(file);
+  });
+  input.click();
 }
 
 /** The viewport's inner size in CSS pixels — the DOM-free read of
@@ -948,6 +1295,98 @@ export function wrapUnknown(el: unknown): El {
  *  the raw-DOM reach this seam exists to absorb. */
 export function viewport(): { width: number; height: number } {
   return { width: window.innerWidth, height: window.innerHeight };
+}
+
+/** The current `devicePixelRatio` (1 when the platform reports none) — the
+ *  DOM-free read a backing-store sizing driver needs to pick a crisp
+ *  resolution multiplier without naming `window.devicePixelRatio` itself. */
+export function devicePixelRatio(): number {
+  return window.devicePixelRatio || 1;
+}
+
+/** Mobile Safari (and Android browsers) cap per-tab GPU memory tightly
+ *  enough that a multi-GB local LLM usually can't load — Butler's model
+ *  picker (js/apps/butler/models.ts) uses this to pick a phone-friendly
+ *  default instead. iPadOS 13+ reports a Mac UA, so the touch-points check
+ *  catches it. */
+export function isMobileUserAgent(): boolean {
+  if (typeof navigator === "undefined") return false;
+  if (navigator.userAgentData?.mobile) return true;
+  const ua = navigator.userAgent || "";
+  if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
+  if (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) return true;
+  return false;
+}
+
+/** Resolves once pending web-font loads have settled (`document.fonts.ready`),
+ *  or immediately if the platform has no `document.fonts` — a DOM-free wait
+ *  for text-measurement code that must not measure a fallback-font layout
+ *  (Amp's now-playing marquee overflow check). */
+export function fontsReady(): Promise<void> {
+  const fonts = document.fonts;
+  return fonts ? fonts.ready.then(() => undefined) : Promise.resolve();
+}
+
+/** Set (or, passing `""`, clear) the CSS cursor on `<body>` — the global
+ *  override a drag gesture applies so the cursor stays consistent everywhere
+ *  while pointer capture keeps the drag's move/up events routed to one
+ *  element, regardless of what's visually under the pointer (Amp's
+ *  Winamp-style playlist reorder). */
+export function setBodyCursor(cursor: string): void {
+  document.body.style.cursor = cursor;
+}
+
+/** The word under the point `(x, y)` (CSS px, client-relative), expanded from
+ *  the text caret at that point via `document.caretRangeFromPoint` — more
+ *  reliable than reading the live selection (works headless too), and pierces
+ *  shadow roots since it's a document-level API. Returns "" when the point
+ *  doesn't land in a text node or resolves no word-shaped run. A reader
+ *  pane's dblclick-to-define lookup (Omnia) is the reference caller. */
+export function wordAtPoint(x: number, y: number): string {
+  const range = document.caretRangeFromPoint?.(x, y);
+  if (!range || range.startContainer.nodeType !== Node.TEXT_NODE) return "";
+  const text = range.startContainer.textContent ?? "";
+  const isWordChar = (c: string) => !!c && /[A-Za-z'-]/.test(c);
+  let start = range.startOffset;
+  let end = start;
+  while (start > 0 && isWordChar(text[start - 1]!)) start--;
+  while (end < text.length && isWordChar(text[end]!)) end++;
+  return text.slice(start, end).replace(/^['-]+|['-]+$/g, "");
+}
+
+/** Whether the OS/browser currently prefers a dark color scheme
+ *  (`prefers-color-scheme: dark`) — the DOM-free read of a one-shot
+ *  `matchMedia` query (a paper/skin re-apply reads this at the moment it
+ *  needs the current scheme, e.g. stickies' `applyPaperProps`). */
+export function prefersDarkMode(): boolean {
+  return !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+}
+
+/** Fires `fn()` whenever the OS/browser dark/light preference FLIPS — does
+ *  NOT fire immediately with the current state (same posture as a raw
+ *  `matchMedia(...).addEventListener("change", ...)`; pair with
+ *  `prefersDarkMode()` for the initial read). The DOM-free replacement for a
+ *  nodom-checked module's own `MediaQueryList` listener. Returns a disposer;
+ *  a no-op disposer if `matchMedia` isn't available. */
+export function onColorSchemeChange(fn: () => void): Dispose {
+  const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+  if (!mq) return () => {};
+  mq.addEventListener("change", fn);
+  return () => mq.removeEventListener("change", fn);
+}
+
+/** Schedule `cb` on the browser's idle queue (`requestIdleCallback`) when
+ *  available, falling back to a same-turn `setTimeout` otherwise — the
+ *  DOM-free replacement for a nodom-checked module's own capability probe
+ *  (bare `requestIdleCallback` is Window-only; it isn't declared under the
+ *  `webworker` lib the no-DOM gate compiles against, so a direct reference
+ *  fails to compile there even though it never names a DOM TYPE). */
+export function scheduleIdle(cb: () => void, timeout = 500): void {
+  const w = window as unknown as {
+    requestIdleCallback?: (fn: () => void, opts: { timeout: number }) => void;
+  };
+  if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(cb, { timeout });
+  else setTimeout(cb, 0);
 }
 
 // ── module-level window events (#627 Phase 3 §1) ────────────────────────
@@ -985,15 +1424,95 @@ export function onWindowBlur(fn: () => void): Dispose {
   return () => window.removeEventListener("blur", fn);
 }
 
+/** Fires on `pagehide` (reload, tab close, back/forward-cache navigation) —
+ *  the one genuine `window`-scoped lifecycle event a DOM-free app needs to
+ *  flush unsaved state before the page goes away (Machines' guest disk
+ *  overlays / RAM snapshots; a document editor's final save). */
+export function onPageHide(fn: () => void): Dispose {
+  window.addEventListener("pagehide", fn);
+  return () => window.removeEventListener("pagehide", fn);
+}
+
+/** Fires on every browser window resize — the module-level counterpart to
+ *  `El.observeSize` for state that must track the VIEWPORT itself, not one
+ *  element's box (a rootless engine's guest screen following the desktop
+ *  size — Executor). */
+export function onWindowResize(fn: () => void): Dispose {
+  window.addEventListener("resize", fn);
+  return () => window.removeEventListener("resize", fn);
+}
+
+/** Re-grab focus into `el` on pointer activity anywhere inside its owning
+ *  `.yore-window` (SDL-style engines pull keyboard input off the focused
+ *  canvas; a chrome click elsewhere in the window steals it — same fix as
+ *  `sdk/platform/engine-host.ts`'s internal refocus guard, exposed standalone
+ *  for a canvas whose glue lifecycle ISN'T managed by `EngineHost.boot()` —
+ *  Executor's worker-hosted engine transfers canvas control to a Worker and
+ *  never calls `boot()`). `isLive` gates the handler off after teardown; the
+ *  listener itself leaks harmlessly (the window is usually removed with the
+ *  app). */
+export function installFocusGuard(el: El, opts?: { isLive?(): boolean }): void {
+  const isLive = opts?.isLive ?? (() => true);
+  const node = el.raw;
+  const root = node.getRootNode() as ShadowRoot | Document;
+  const rootHost = "host" in root ? root.host : null;
+  const win = ((rootHost as Element | null) || node).closest(TK_WINDOW_SEL);
+  if (!win) return;
+  const refocus = () => {
+    if (isLive() && node.isConnected && root.activeElement !== node) {
+      node.focus({ preventScroll: true });
+    }
+  };
+  win.addEventListener("pointerdown", refocus, true);
+  win.addEventListener("focusin", refocus, true);
+}
+
+/** Fires on the browser's own `offline` event — the raw connectivity signal
+ *  (distinct from an app's higher-level reachability/relay state, e.g.
+ *  `js/network/index.ts`'s `networkState`) a session needs to react to
+ *  immediately (Buzz force-signs-off the instant the OS reports no link). */
+export function onBrowserOffline(fn: () => void): Dispose {
+  window.addEventListener("offline", fn);
+  return () => window.removeEventListener("offline", fn);
+}
+
+/** Fires whenever the document's visibility changes, with the new hidden
+ *  state — the DOM-free read of `document.hidden` + a `visibilitychange`
+ *  listener (a session pausing/resuming activity while backgrounded). */
+export function onVisibilityChange(fn: (hidden: boolean) => void): Dispose {
+  const handler = () => fn(document.hidden);
+  document.addEventListener("visibilitychange", handler);
+  return () => document.removeEventListener("visibilitychange", handler);
+}
+
+/** Fires on any localStorage mutation (including from other tabs/windows). */
+export function onStorageChange(fn: () => void): Dispose {
+  window.addEventListener("storage", fn);
+  return () => window.removeEventListener("storage", fn);
+}
+
+/** Fires when the browser's online/offline status flips. */
+export function onWindowNetworkEvents(fn: () => void): Dispose {
+  window.addEventListener("online", fn);
+  window.addEventListener("offline", fn);
+  return () => {
+    window.removeEventListener("online", fn);
+    window.removeEventListener("offline", fn);
+  };
+}
+
 /** A window/document-scoped pointer stream — the module-level counterpart to
  *  `El.onPointerStream`, for a surface that must observe pointer activity it
  *  can't receive on its own element: a wallpaper game's fullscreen canvas is
  *  `pointer-events: none` (so desktop windows underneath stay draggable), so a
  *  canvas-scoped listener sees nothing and the stream has to ride the window
  *  instead. Down/move/up/cancel bind to `window` (bubble, matching the games'
- *  historical window-level `mousemove`/`mousedown`); `onClick`/`onContextMenu`
- *  bind to `document` in the CAPTURE phase so a handler can `consume()` before
- *  the desktop's own bubble-phase context-menu/click handlers run. `capture`
+ *  historical window-level `mousemove`/`mousedown`) unless `phase: "capture"`
+ *  moves them to `document` in the capture phase, and use pointer events
+ *  unless `family: "mouse"` selects the legacy mouse family (see
+ *  `PointerStreamOpts`); `onClick`/`onContextMenu` ALWAYS bind to `document`
+ *  in the CAPTURE phase so a handler can `consume()` before the desktop's own
+ *  bubble-phase context-menu/click handlers run. `capture`
  *  (setPointerCapture) has no meaning without an owning element and is ignored
  *  here. Each sample's `hits(selector)` resolves against the real element under
  *  the pointer (the canvas being transparent), the DOM-free replacement for the
@@ -1010,10 +1529,13 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
     target.addEventListener(type, listener, capture);
     disposers.push(() => target.removeEventListener(type, listener, capture));
   };
-  if (opts.onDown) bind(window, "pointerdown", opts.onDown, false);
-  if (opts.onMove) bind(window, "pointermove", opts.onMove, false);
-  if (opts.onUp) bind(window, "pointerup", opts.onUp, false);
-  if (opts.onCancel) bind(window, "pointercancel", opts.onCancel, false);
+  const capturePhase = opts.phase === "capture";
+  const host: Window | Document = capturePhase ? document : window;
+  const mouse = opts.family === "mouse";
+  if (opts.onDown) bind(host, mouse ? "mousedown" : "pointerdown", opts.onDown, capturePhase);
+  if (opts.onMove) bind(host, mouse ? "mousemove" : "pointermove", opts.onMove, capturePhase);
+  if (opts.onUp) bind(host, mouse ? "mouseup" : "pointerup", opts.onUp, capturePhase);
+  if (opts.onCancel) bind(host, "pointercancel", opts.onCancel, capturePhase);
   if (opts.onClick) bind(document, "click", opts.onClick, true);
   if (opts.onContextMenu) bind(document, "contextmenu", opts.onContextMenu, true);
   return () => {
@@ -1055,6 +1577,14 @@ export function mountToDocumentBody(el: El): Dispose {
   return () => el.remove();
 }
 
+/** Await a custom element's registration (`customElements.whenDefined`) —
+ *  the DOM-free wait for a classic-glue custom element (WASM-4's
+ *  `<wasm4-app>` Lit runtime) to finish `customElements.define`-ing before a
+ *  driver constructs/appends an instance of it. */
+export function whenElementDefined(tag: string): Promise<void> {
+  return customElements.whenDefined(tag).then(() => undefined);
+}
+
 /** Append `child` into an opaque `.hostEl()` handout (`unknown`) — the single
  *  unavoidable unknown→`El` bridge for a driver being ported OFF `wrapUnknown`
  *  itself (#627 Phase 3 §3's `EngineHost` consumers: the driver builds its own
@@ -1063,6 +1593,91 @@ export function mountToDocumentBody(el: El): Dispose {
  *  site never names `wrapUnknown`). */
 export function mountHostChild(hostEl: unknown, child: El): void {
   wrapUnknown(hostEl).append(child);
+}
+
+/** Adopt a micro-sheet into an opaque `.hostEl()` handout's containing root —
+ *  the module-level counterpart to `El.adopt` for a driver being ported OFF
+ *  `wrapUnknown` itself (same posture as `mountHostChild`). Returns false if
+ *  the host hasn't landed in a shadow root / the document yet. */
+export function adoptHostStyles(hostEl: unknown, css: string): boolean {
+  return wrapUnknown(hostEl).adopt(css);
+}
+
+/** Set the `class` attribute on an opaque `.hostEl()` handout — the
+ *  module-level counterpart to `El.attr("class", …)` for a driver being
+ *  ported OFF `wrapUnknown` itself (same posture as `mountHostChild`). */
+export function setHostClass(hostEl: unknown, cls: string): void {
+  wrapUnknown(hostEl).attr("class", cls);
+}
+
+/** Clear an opaque `.hostEl()` handout and apply inline styles — the unknown→`El`
+ *  bridge so invite-card.ts (and similar template-rendering layers) never need to
+ *  name `wrapUnknown` themselves. The returned host is consumed by `Widget.mountInto`
+ *  or never re-read; the host element is reset for reuse. */
+export function resetHost(hostEl: unknown, styles?: Record<string, string>): void {
+  const el = wrapUnknown(hostEl);
+  el.clearChildren();
+  for (const [prop, value] of Object.entries(styles ?? {})) {
+    el.style(prop, value);
+  }
+}
+
+/** Mount an opaque element built by a js/ DOM component (`createSeekBar().el`,
+ *  …) into an opaque `.hostEl()` handout. Both casts stay inside platform, so
+ *  a DOM-free driver can host a classic component without ever naming
+ *  `wrapUnknown` or an element type — #627/#807. */
+export function mountHostNode(hostEl: unknown, node: unknown): void {
+  wrapUnknown(hostEl).append(wrapUnknown(node));
+}
+
+/** Adopt a micro-sheet into the root containing an opaque `.hostEl()` handout,
+ *  as soon as it lands in one (`El.adoptWhenRooted`) — how a driver ported off
+ *  `wrapUnknown` gets the CSS-only rules inline styles can't express
+ *  (`@keyframes`, `::-webkit-scrollbar`, `:host(...)`) into its window's shadow
+ *  root without ever unwrapping the host. Returns the observer's disposer. */
+export function adoptHostSheetWhenRooted(hostEl: unknown, css: string): Dispose {
+  return wrapUnknown(hostEl).adoptWhenRooted(css);
+}
+
+
+/** Add/remove a state class on an opaque `.hostEl()` handout (the toggle form
+ *  of `addHostClass` — Amp's `is-overflowing` marquee state). */
+export function toggleHostClass(hostEl: unknown, cls: string, on: boolean): void {
+  wrapUnknown(hostEl).toggleClass(cls, on);
+}
+
+
+/** The opaque `.hostEl()` handout's content-box width in CSS px — the one-shot
+ *  read a driver needs when its host is also the measured surface (Amp's
+ *  marquee compares its text's `scrollWidth` against it to decide whether to
+ *  scroll); `observeHostSize` is the reactive counterpart. */
+export function hostClientWidth(hostEl: unknown): number {
+  return wrapUnknown(hostEl).clientWidth();
+}
+
+
+/** Delegated listener on an opaque `.hostEl()` handout — same contract as
+ *  `El.onDelegated` (DOM-free target + event views, composed-path resolution),
+ *  for a driver that never unwraps its host (Amp's right-click-anywhere backend
+ *  menu, wired identically on all four of its surfaces). */
+export function onHostDelegated(
+  hostEl: unknown,
+  event: string,
+  handler: (target: DelegatedTarget, e: DelegatedEvent) => void,
+  opts?: { capture?: boolean },
+): Dispose {
+  return wrapUnknown(hostEl).onDelegated(event, handler, opts);
+}
+
+/** Append one opaque host-shaped value as a child of ANOTHER opaque
+ *  `.hostEl()` handout — the fully-untyped counterpart to `mountHostChild`
+ *  for a caller that holds neither side as a typed `El` (a shared system
+ *  module like js/path-bar.ts / js/folder-view.ts that deliberately exposes
+ *  its own raw element for a DOM-owning host to adopt, mounted into a
+ *  toolkit `.hostEl()` host by a DOM-free driver — Filer's path-bar/
+ *  folder-view adoption is the reference caller). */
+export function appendHostChild(hostEl: unknown, child: unknown): void {
+  wrapUnknown(hostEl).append(wrapUnknown(child));
 }
 
 /** Observe an opaque `.hostEl()` handout's content-box size — the module-level
@@ -1079,6 +1694,165 @@ export function observeHostSize(hostEl: unknown, fn: (w: number, h: number) => v
  *  itself. */
 export function onHostPointerDown(hostEl: unknown, fn: () => void): Dispose {
   return wrapUnknown(hostEl).on("pointerdown", fn);
+}
+
+/** The first descendant of an opaque handle matching `selector`, wrapped as
+ *  `El` (null if none) — the query-family counterpart to `mountHostChild`,
+ *  for a driver that never unwraps its host/window handle itself (Machines'
+ *  `screen-host.ts` locating the guest canvas a backend mounted into its
+ *  `.hostEl()` screen host). */
+export function queryHostChild(hostEl: unknown, selector: string): El | null {
+  return wrapUnknown(hostEl).query(selector);
+}
+
+/** Set an inline style property on an opaque handle — a `.hostEl()` handout,
+ *  or any other element a DOM-free caller was only ever given as `unknown`
+ *  (a yore-window handle, for `screen-host.ts`'s guest-resolution re-fit). */
+export function setHostStyle(hostEl: unknown, prop: string, value: string): void {
+  wrapUnknown(hostEl).style(prop, value);
+}
+
+/** Add a class to an opaque `.hostEl()` handout — the module-level counterpart
+ *  to `El.addClass` for a driver that styles the host element it was handed
+ *  without ever unwrapping it. */
+export function addHostClass(hostEl: unknown, cls: string): void {
+  wrapUnknown(hostEl).addClass(cls);
+}
+
+/** Bind a full `El` handle onto an opaque `.hostEl()` handout that IS itself
+ *  the element a driver must read/write directly — distinct from
+ *  `mountHostChild`'s "build my own subtree, mount it into an empty host"
+ *  shape. For a driver bound to an ALREADY-BUILT interactive control the
+ *  view constructed (a toolkit `TextArea`/`Input` widget's own element,
+ *  handed out via `.hostEl()`) that needs the full `El` surface — value,
+ *  selection, keys, inline style (buzz-window.ts's composer textarea/color
+ *  input are the reference callers). The unavoidable unknown→El cast lives
+ *  here so the call site never touches `wrapUnknown` itself. */
+export function bindHostEl(hostEl: unknown): El {
+  return wrapUnknown(hostEl);
+}
+
+/** An opaque `.hostEl()` handout's OWN already-attached shadow content root
+ *  (null if none) — the module-level counterpart to `El.shadowContent` for a
+ *  driver that never unwraps its host itself (Omnia's reader-host, handed the
+ *  `WebView` widget's element, whose content shadow root the widget attaches
+ *  in its own constructor). */
+export function hostShadowContent(hostEl: unknown): ElRoot | null {
+  return wrapUnknown(hostEl).shadowContent();
+}
+
+/** Set an inline style property on an opaque `.hostEl()` handout — the
+ *  module-level counterpart to `El.style` for a driver that never unwraps
+ *  its host itself (Mail's preview body sets `white-space`/`word-break`
+ *  once at construction). */
+export function styleHost(hostEl: unknown, prop: string, value: string): void {
+  wrapUnknown(hostEl).style(prop, value);
+}
+
+/** Remove every child of an opaque `.hostEl()` handout — the module-level
+ *  counterpart to `El.clearChildren` (Mail's preview body clearing between
+ *  messages). */
+export function clearHostChildren(hostEl: unknown): void {
+  wrapUnknown(hostEl).clearChildren();
+}
+
+/** Set an opaque `.hostEl()` handout's text content — the module-level
+ *  counterpart to `El.text` (Mail's preview body falling back to plain
+ *  text when a message has no registered custom-kind renderer). */
+export function setHostText(hostEl: unknown, text: string): void {
+  wrapUnknown(hostEl).text(text);
+}
+
+/** Watch until an opaque host element is removed from the document (or its
+ *  shadow root) entirely, firing `fn` exactly once when it happens — a
+ *  MutationObserver-based "was this window closed" watch, for a window
+ *  lifecycle that isn't otherwise hooked into `TOPIC_BEFORE_CLOSE` (Filer's
+ *  per-window teardown: unfollow/unsubscribe/tree-destroy once its
+ *  `.tk-window` leaves the document). Owns the observer; the returned
+ *  disposer stops it early without firing. */
+export function onHostDisconnected(hostEl: unknown, fn: () => void): Dispose {
+  const el = wrapUnknown(hostEl);
+  const obs = new MutationObserver(() => {
+    if (!el.isConnected()) {
+      fn();
+      obs.disconnect();
+    }
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
+  return () => obs.disconnect();
+}
+
+// ── additional opaque-window seams (stickies-window.ts, #807) ──────────
+// The stickies driver reads/writes window attributes and classes directly
+// on its opaque window handle without unwrapping it — instead of using
+// `wrapUnknown(win).method(...)`, it calls these seams that wrap internally.
+
+/** Read whether an opaque window handle currently has a given class —
+ *  the stickies' `.hasClass("active"/"minimized")` check. */
+export function hostHasClass(win: unknown, className: string): boolean {
+  return wrapUnknown(win).hasClass(className);
+}
+
+/** Read a `data-*` attribute value off an opaque window handle (undefined if unset) —
+ *  the stickies' `.getData("color")` read for paper-palette lookup. */
+export function hostGetData(win: unknown, key: string): string | undefined {
+  return wrapUnknown(win).getData(key);
+}
+
+/** Set a `data-*` attribute on an opaque window handle —
+ *  the stickies' `.setData("color", ...)` write. */
+export function hostSetData(win: unknown, key: string, value: string): void {
+  wrapUnknown(win).setData(key, value);
+}
+
+/** Remove a `data-*` attribute from an opaque window handle —
+ *  the stickies' `.removeData("color")` cleanup. */
+export function hostRemoveData(win: unknown, key: string): void {
+  wrapUnknown(win).removeData(key);
+}
+
+/** Set an inline style property on an opaque window handle —
+ *  the stickies' paper-color inline styles. */
+export function hostSetStyle(win: unknown, prop: string, value: string): void {
+  wrapUnknown(win).style(prop, value);
+}
+
+/** Set an attribute on an opaque window handle —
+ *  the stickies' `.attr("skin", "paper")` and similar. */
+export function hostAttr(win: unknown, name: string, value: string): void {
+  wrapUnknown(win).attr(name, value);
+}
+
+/** Remove an attribute from an opaque window handle —
+ *  the stickies' `.removeAttr("sticky")` cleanup. */
+export function hostRemoveAttr(win: unknown, name: string): void {
+  wrapUnknown(win).removeAttr(name);
+}
+
+/** Test whether an opaque window handle has an attribute —
+ *  the stickies' `.hasAttr("sticky")` check. */
+export function hostHasAttr(win: unknown, name: string): boolean {
+  return wrapUnknown(win).hasAttr(name);
+}
+
+/** Remove an opaque window handle from the DOM —
+ *  the stickies' window cleanup. */
+export function hostRemove(win: unknown): void {
+  wrapUnknown(win).remove();
+}
+
+/** Fire `fn` whenever the opaque window handle's `yore-window-geom-changed`
+ *  custom event fires (end-of-resize-drag geometry settle) — the stickies'
+ *  driver never unwraps its window handle to listen for it. */
+export function onHostGeomChanged(win: unknown, fn: () => void): Dispose {
+  return wrapUnknown(win).on("yore-window-geom-changed", () => fn());
+}
+
+/** Fire `fn` with a `PointerSample` on `contextmenu` anywhere inside an
+ *  opaque window handle — the stickies' right-click note menu, for a
+ *  driver that never unwraps its window handle itself. */
+export function onHostContextMenu(win: unknown, fn: (p: PointerSample) => void): Dispose {
+  return wrapUnknown(win).on("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)));
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

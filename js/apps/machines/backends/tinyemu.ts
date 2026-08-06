@@ -9,24 +9,21 @@
 // emulator itself runs in tinyemu-worker.ts (the workers rule); this adapter
 // owns only the terminal DOM + the worker wiring.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`. The
-// vendored xterm.js bundle ships no types, so its two constructors are cast once
-// at the import seam to the structural shape this file uses (same posture as
-// terminal/renderer-xterm.ts).
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. The xterm.js terminal is
+// `sdk/platform/vendors/xterm-terminal.ts`'s `createRawXtermTerminal()` — the
+// vendored bundle (a DOM-owning third party) is only ever imported from
+// sdk/platform/vendors/**, never from an app.
 
-import {
-  Terminal as TerminalCtorUntyped,
-  FitAddon as FitAddonCtorUntyped,
-} from "../../../../vendor/xterm/xterm.mjs";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import { importCss } from "../../../css-import.ts";
 import * as vnet from "../../../vnet/index.ts";
 import { registerVmName } from "../../../vnet/vm-names.ts";
 import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
+import { createRawXtermTerminal } from "../../../../sdk/platform/vendors/xterm-terminal.ts";
+import { createEl, mountHostChild } from "../../../../sdk/platform/dom.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // Guest NIC MAC allocation on the shared vnet bridge — a module-level counter
@@ -44,58 +41,6 @@ const vend = (name: string) => new URL(`../../../../vendor/tinyemu/${name}`, imp
 const ENGINE_BIOS = vend("bbl64.bin");
 const ENGINE_KERNEL = vend("kernel-riscv64.bin");
 const ENGINE_ROOT = vend("root-riscv64.bin");
-
-// ── xterm.css must be adopted into the VM window's shadow root (the terminal
-// DOM lives there; without it the off-screen measurement row renders as visible
-// garbage). Once per root, WeakSet-guarded — mirrors terminal-window.ts. ─────
-const xtermSheet = importCss(
-  import.meta.url,
-  "../../../../vendor/xterm/xterm.css",
-) as Promise<CSSStyleSheet>;
-const xtermCssRoots = new WeakSet<Node>();
-function ensureXtermCss(el: HTMLElement): void {
-  const rootNode = el.getRootNode() as ShadowRoot | Document | null;
-  if (!rootNode || xtermCssRoots.has(rootNode)) return;
-  xtermCssRoots.add(rootNode);
-  xtermSheet
-    .then((sheet) => {
-      if (!rootNode.adoptedStyleSheets.includes(sheet)) {
-        rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
-      }
-    })
-    .catch(() => {});
-}
-
-// ── Vendor seam: xterm.js constructors cast once to the structural shape this
-// file relies on. ──────────────────────────────────────────────────────────
-interface XtermTerminal {
-  cols: number;
-  rows: number;
-  loadAddon(addon: XtermFitAddon): void;
-  open(el: HTMLElement): void;
-  write(bytes: Uint8Array): void;
-  onData(cb: (s: string) => void): void;
-  onResize(cb: (e: { cols: number; rows: number }) => void): void;
-  focus(): void;
-  dispose(): void;
-}
-interface XtermFitAddon {
-  fit(): void;
-}
-interface XtermTerminalCtor {
-  new (opts: {
-    fontFamily: string;
-    fontSize: number;
-    cursorBlink: boolean;
-    convertEol: boolean;
-    scrollback: number;
-  }): XtermTerminal;
-}
-interface XtermFitAddonCtor {
-  new (): XtermFitAddon;
-}
-const Terminal = TerminalCtorUntyped as unknown as XtermTerminalCtor;
-const FitAddon = FitAddonCtorUntyped as unknown as XtermFitAddonCtor;
 
 // ── Worker message shapes. ──────────────────────────────────────────────────
 interface WorkerConsoleMsg {
@@ -156,7 +101,6 @@ export const tinyemuBackend: Backend = {
   },
   async boot(container: unknown, profile, _savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as TinyEmuConfig;
-    const host = container as HTMLElement;
 
     // Native virtio-9p pc-VFS bridge (#658): raw 9P T-messages from the
     // engine's proxy device round-trip to pc's SHARED 9P server — the same
@@ -176,35 +120,23 @@ export const tinyemuBackend: Backend = {
     }
 
     // Mount surface: fill the screen host with a dark terminal panel.
-    ensureXtermCss(host);
-    const mount = document.createElement("div");
-    Object.assign(mount.style, {
-      position: "absolute",
-      inset: "0",
-      background: "#000",
-      padding: "4px",
-      boxSizing: "border-box",
-    });
-    host.appendChild(mount);
+    const mount = createEl("div");
+    mount.style("position", "absolute");
+    mount.style("inset", "0");
+    mount.style("background", "#000");
+    mount.style("padding", "4px");
+    mount.style("boxSizing", "border-box");
+    mountHostChild(container, mount);
 
-    const term = new Terminal({
+    const term = createRawXtermTerminal({
       fontFamily: "'VT323', monospace",
       fontSize: 16,
       cursorBlink: true,
       convertEol: false, // the guest tty already emits CRLF
       scrollback: 2000,
     });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
     term.open(mount);
-    const safeFit = () => {
-      try {
-        fit.fit();
-      } catch {
-        /* not laid out yet */
-      }
-    };
-    safeFit();
+    term.fit();
     term.focus();
 
     const worker = new Worker(new URL("./tinyemu-worker.ts", import.meta.url), { type: "module" });
@@ -281,12 +213,11 @@ export const tinyemuBackend: Backend = {
       worker.postMessage({ type: "input", bytes }, [bytes.buffer]);
     });
     // xterm reflows → tell the guest the new tty winsize.
-    term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
+    term.onResize((cols, rows) => {
       worker.postMessage({ type: "resize", cols, rows });
     });
     // Re-fit on window resize.
-    const ro = new ResizeObserver(() => safeFit());
-    ro.observe(mount);
+    const offResize = mount.observeSize(() => term.fit());
 
     onProgress?.({ loaded: 0, fileName: "riscv64 guest" });
     let diskOverlayBuf: ArrayBuffer | null = null;
@@ -386,7 +317,7 @@ export const tinyemuBackend: Backend = {
         ninepBridge?.close(); // late 9P server replies drop, don't post to a dead worker
         unregisterVmDns?.();
         netPort?.detach();
-        ro.disconnect();
+        offResize();
         worker.terminate();
         term.dispose();
         mount.remove();

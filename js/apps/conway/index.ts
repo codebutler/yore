@@ -3,6 +3,10 @@
 // cells — they radiate life into the surrounding desktop and reshape
 // the playfield when dragged. The simulation wraps torus-style at the
 // viewport edges. Press Escape to stop.
+//
+// #627: DOM-free — draw()'s ctx arrives as unknown and is narrowed to the
+// webworker-lib OffscreenCanvasRenderingContext2D once (same pattern as
+// js/apps/matrix/index.ts and js/apps/pipes/index.ts).
 
 import { registerLayer } from "../../canvas-grid.ts";
 import { pushHandler } from "../../keyboard.ts";
@@ -129,20 +133,21 @@ export function create() {
   }
 
   function draw({
-    ctx,
+    ctx: ctxUnknown,
     theme,
     CELL,
     oY,
     cols: gridCols,
     rows: gridRows,
   }: {
-    ctx: CanvasRenderingContext2D;
+    ctx: unknown; // CanvasRenderingContext2D (DOM-free: not imported)
     theme: { fill: number[] };
     CELL: number;
     oY: number;
     cols: number;
     rows: number;
   }) {
+    const ctx = ctxUnknown as OffscreenCanvasRenderingContext2D;
     if (cols !== gridCols || rows !== gridRows) reset(gridCols, gridRows);
     recomputeObstacles(CELL);
 

@@ -5,6 +5,13 @@
 // snapped to the grid. Glyphs are pre-rendered into an offscreen atlas
 // with their glow baked in — the per-frame draw becomes a cheap
 // drawImage instead of fillText + shadowBlur. Press Escape to stop.
+//
+// #627: DOM-free. The atlas is a webworker-lib `OffscreenCanvas` (never
+// `document.createElement("canvas")`), and the layer payload's `ctx` is
+// narrowed from `unknown` to `OffscreenCanvasRenderingContext2D` once at the
+// top of draw() — canvas-grid.ts's shared canvas is a real DOM
+// CanvasRenderingContext2D at runtime, but the two context types share the
+// entire 2D drawing surface, so the narrowed handle draws identically.
 
 import { registerLayer } from "../../canvas-grid.ts";
 import { pushHandler } from "../../keyboard.ts";
@@ -48,8 +55,10 @@ function rgb(c: number[]) {
 }
 
 // The per-frame payload canvas-grid.js passes to every registered layer.
+// ctx is typed as unknown to avoid naming a DOM type in this DOM-free module
+// — narrowed to the webworker-lib context type once at the top of draw().
 type LayerFrame = {
-  ctx: CanvasRenderingContext2D;
+  ctx: unknown; // CanvasRenderingContext2D (DOM-free: not imported)
   theme: { crosshair: number[] };
   now: number;
   dt: number;
@@ -67,7 +76,7 @@ export function create() {
   let unregisterKey: (() => void) | null = null;
   let paused = false;
   let columns: ReturnType<typeof newColumn>[] = [];
-  let atlas: { cellSize: number; canvas: HTMLCanvasElement; fontSize: number } | null = null;
+  let atlas: { cellSize: number; canvas: OffscreenCanvas; fontSize: number } | null = null;
   let atlasKey: string | null = null;
 
   function start() {
@@ -132,9 +141,7 @@ export function create() {
   function buildAtlas(CELL: number, color: number[]) {
     const fontSize = Math.ceil((CELL + 2) * SCALE_MAX);
     const cellSize = fontSize + ATLAS_PADDING * 2;
-    const canvas = document.createElement("canvas");
-    canvas.width = cellSize * CHARS.length;
-    canvas.height = cellSize;
+    const canvas = new OffscreenCanvas(cellSize * CHARS.length, cellSize);
     const c = canvas.getContext("2d")!;
     c.font = `${fontSize}px "Share Tech Mono", "VT323", monospace`;
     c.textBaseline = "middle";
@@ -176,7 +183,11 @@ export function create() {
     atlasKey = key;
   }
 
-  function draw({ ctx, theme, dt: rawDt, H, CELL, oY, cols }: LayerFrame) {
+  function draw({ ctx: ctxUnknown, theme, dt: rawDt, H, CELL, oY, cols }: LayerFrame) {
+    // The layer payload carries its 2d context as unknown; narrow it once to
+    // the webworker-lib context type (the canvas primitive's typing trick —
+    // same pattern as js/apps/crosshair/index.ts's draw()).
+    const ctx = ctxUnknown as OffscreenCanvasRenderingContext2D;
     // Zero dt while paused freezes positions, mutations, and new spawns but
     // keeps painting the current frame so the rain is visibly frozen.
     const dt = paused ? 0 : rawDt;

@@ -503,6 +503,22 @@ export function activeWindow() {
   return null;
 }
 
+// The `group` attribute of the window currently carrying the `.active` CSS
+// class (regardless of activeStack membership), or null when no window is
+// active or the active window is ungrouped. Lets a per-instance chrome band
+// (Executor's rootless menubar strip) gate its own visibility on "is one of
+// MY windows active" without a DOM-free caller ever querying
+// `.yore-window.active` itself. Deliberately NOT activeWindow() above: a
+// desktop click strips `.active` from every window without touching
+// activeStack (see the desktop-click handler below), so activeStack can
+// still name a group after the desktop deactivates it — reading the class
+// directly reproduces the original `document.querySelector('.yore-window.active')`
+// read exactly.
+export function activeWindowGroup(): string | null {
+  const w = document.querySelector(`${WINDOW_SEL}.active`);
+  return w ? w.getAttribute("group") : null;
+}
+
 // The most-recently-active (focus order) still-connected window of one app.
 // Scoped to `app` and — unlike activeWindow() — includes MINIMIZED windows, so
 // a script driving e.g. Calc targets the window the user last focused even if

@@ -2,8 +2,8 @@
 // original) on the sdk/gui toolkit. DOM-free lifecycle (the no-DOM gate):
 // windowing goes through toolkitApp, the New Game toolbar + ROOM/LIVES/SCORE
 // statusbar are widgets (view.ts), and the playfield — the 512×342 1-bit
-// canvas, the physics (game.js), the rAF loop, keyboard input — lives behind a
-// `.hostEl()` host owned by glider-window.ts (an `any`-typed DOM driver).
+// canvas, the physics (game.ts), the rAF loop, keyboard input — lives behind a
+// `.hostEl()` host owned by the DOM-FREE driver glider-window.ts.
 // Mirrors the Pinball toolkit port. The window is fixed-size (noResize/
 // noMaximize).
 

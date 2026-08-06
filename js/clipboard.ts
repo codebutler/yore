@@ -20,6 +20,32 @@ export function getClipboardText() {
   return lastCopied;
 }
 
+// `navigator.clipboard` only exists under lib.dom.d.ts (WorkerNavigator has
+// no `.clipboard`), so js/apps/** (DOM-free) can't call it directly — these
+// two raw seams are for a guest→host/host→guest mirror that hands over
+// arbitrary text verbatim, bypassing `copyText`'s internal-URL wrap (Machines'
+// basiliskii/qemu backends).
+
+/** Read the system clipboard as plain text — best-effort (permission-gated,
+ *  async, unavailable in some contexts). Resolves null on any failure. */
+export async function readSystemClipboard(): Promise<string | null> {
+  try {
+    return (await navigator.clipboard?.readText()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Write raw text to the system clipboard, verbatim (no internal-URL wrap —
+ *  see `copyText` for that). Best-effort; swallows failures. */
+export async function writeSystemClipboardRaw(text: string): Promise<void> {
+  try {
+    await navigator.clipboard?.writeText(text);
+  } catch {
+    /* ignore */
+  }
+}
+
 // Copy `text`, wrapping a bare internal URL into its portable web link.
 export async function copyText(text: string) {
   lastCopied = text;

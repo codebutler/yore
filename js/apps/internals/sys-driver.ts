@@ -1,43 +1,51 @@
-// sys-driver.ts — Internals' platform-API boundary. A DOM-typed driver:
-// listed in tsconfig.drivers.json (real `dom` lib, strict, zero `any`),
-// which also exempts it from the no-DOM gate — scripts/check-app-nodom.mjs
-// ignores diagnostics in exactly the files tsconfig.drivers.json enumerates.
-// Pure platform-API glue (`localStorage`, `window` listeners, `performance`,
-// `PerformanceObserver`, `navigator`) — a focused, named, typed driver (the
-// "genuine DOM/imperative machinery" carve-out in gui-apps.md) — driven from
-// the DOM-free views via plain function calls, never a `.hostEl()` escape
-// hatch (the views need no DOM node here, just data + callbacks).
+// sys-driver.ts — Internals' platform-API boundary. DOM-free per #627/#807:
+// `navigator`/`performance`/`requestAnimationFrame`/`PerformanceObserver`/
+// `setInterval` are all declared standalone by the no-DOM (es2022+webworker)
+// lib, so the Performance/Network/File-System reads below stay right here.
+// The two globals that lib genuinely can't type — `localStorage` and
+// `window` itself — are routed through the sdk/platform seam
+// (outside js/apps/, so it's exempt from the no-DOM gate — the same posture
+// js/audio.js's AudioContext/GainNode seam already uses); this file only
+// ever calls its plain, DOM-free-signature functions, never `window`/
+// `localStorage` directly.
 
 import { PerfBucketTracker, type PerfSample, type PerfNumbers } from "./store.ts";
+import {
+  readAllKeys as lsReadAllKeys,
+  getItem as lsGetItem,
+  setItem as lsSetItem,
+  removeItem as lsRemoveItem,
+  onStorageChange as lsOnStorageChange,
+} from "../../../sdk/platform/local-storage.ts";
+import {
+  heapStats,
+  heapPct,
+  deviceMemory,
+  networkStatus as platformNetworkStatus,
+  onNetworkChange as platformOnNetworkChange,
+} from "../../../sdk/platform/system-info.ts";
 
 // ── Registry (localStorage) ────────────────────────────────────────────
 
 export function readAllKeys(): string[] {
-  const ls = localStorage;
-  const keys: string[] = [];
-  for (let i = 0; i < ls.length; i++) {
-    const k = ls.key(i);
-    if (k != null) keys.push(k);
-  }
-  return keys.sort();
+  return lsReadAllKeys();
 }
 
 export function getItem(key: string): string | null {
-  return localStorage.getItem(key);
+  return lsGetItem(key);
 }
 
 export function setItem(key: string, value: string): void {
-  localStorage.setItem(key, value);
+  lsSetItem(key, value);
 }
 
 export function removeItem(key: string): void {
-  localStorage.removeItem(key);
+  lsRemoveItem(key);
 }
 
 /** Fires on any localStorage mutation (including from other tabs/windows). */
 export function onStorageChange(fn: () => void): () => void {
-  window.addEventListener("storage", fn);
-  return () => window.removeEventListener("storage", fn);
+  return lsOnStorageChange(fn);
 }
 
 // ── Performance sampling ───────────────────────────────────────────────
@@ -46,15 +54,6 @@ export function onStorageChange(fn: () => void): () => void {
 // exact cadence the classic Performance tab used). `onSample(snapshot)`
 // fires once per committed bucket; `onNumbers(stats)` fires every 500ms
 // with the numeric-strip data. Returns a stop function.
-
-interface PerformanceMemory {
-  usedJSHeapSize: number;
-  totalJSHeapSize: number;
-  jsHeapSizeLimit: number;
-}
-interface PerfEnabledNavigator extends Navigator {
-  deviceMemory?: number;
-}
 
 export function startPerfMonitor(opts: {
   onSample: (s: PerfSample) => void;
@@ -69,9 +68,7 @@ export function startPerfMonitor(opts: {
   let stopped = false;
 
   function currentHeapPct(): number {
-    const m = (performance as Performance & { memory?: PerformanceMemory }).memory;
-    if (m && m.totalJSHeapSize) return m.usedJSHeapSize / m.totalJSHeapSize;
-    return 0;
+    return heapPct();
   }
 
   function tick(t: number): void {
@@ -101,19 +98,16 @@ export function startPerfMonitor(opts: {
 
   function refreshNumbers(): void {
     const cores = navigator.hardwareConcurrency || 0;
-    const m = (performance as Performance & { memory?: PerformanceMemory }).memory;
-    const deviceMemory = (navigator as PerfEnabledNavigator).deviceMemory ?? null;
+    const heap = heapStats();
+    const deviceMemoryVal = deviceMemory();
     onNumbers({
       lastFrame: tracker.lastFrameMs,
       fps: tracker.lastFrameMs > 0 ? 1000 / tracker.lastFrameMs : 0,
       peak: tracker.peak(),
       cores,
       longTaskCount,
-      heap:
-        m && m.totalJSHeapSize
-          ? { used: m.usedJSHeapSize, total: m.totalJSHeapSize, limit: m.jsHeapSizeLimit }
-          : null,
-      deviceMemory,
+      heap,
+      deviceMemory: deviceMemoryVal,
     });
   }
   refreshNumbers();
@@ -149,38 +143,19 @@ export async function storageEstimate(): Promise<
 
 // ── Network status (Network → Status sub-tab) ──────────────────────────
 
-interface ConnectionInfo extends EventTarget {
-  effectiveType?: string;
-  downlink?: number;
-  rtt?: number;
-}
-interface NetworkAwareNavigator extends Navigator {
-  connection?: ConnectionInfo;
-}
-
 export function networkStatus(): {
   online: boolean;
   effectiveType: string | null;
   downlink: number | null;
   rtt: number | null;
 } {
-  const conn = (navigator as NetworkAwareNavigator).connection;
-  return {
-    online: navigator.onLine,
-    effectiveType: conn?.effectiveType ?? null,
-    downlink: conn?.downlink ?? null,
-    rtt: conn?.rtt ?? null,
-  };
+  return platformNetworkStatus();
 }
 
 export function onNetworkChange(fn: () => void): () => void {
-  window.addEventListener("online", fn);
-  window.addEventListener("offline", fn);
-  const conn = (navigator as NetworkAwareNavigator).connection;
-  conn?.addEventListener?.("change", fn);
-  return () => {
-    window.removeEventListener("online", fn);
-    window.removeEventListener("offline", fn);
-    conn?.removeEventListener?.("change", fn);
-  };
+  // sdk/platform/system-info.ts's onNetworkChange already registers exactly
+  // one `online`, one `offline`, and one `connection.change` listener — the
+  // same set the pre-#807 version wired directly. Delegate to it alone;
+  // don't add a second registration here.
+  return platformOnNetworkChange(fn);
 }

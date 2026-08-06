@@ -1,36 +1,51 @@
-// Web Audio synthesis for Chopper. Lazy AudioContext (created on the
-// first ensure() so we don't run afoul of the browser autoplay policy
-// or fail to load in headless/SSR environments). Master gain is
-// toggled by mute; mute state persists in localStorage under
-// 'yore.chopper.mute' (try/catch-wrapped for Safari private mode).
+// Web Audio synthesis for Chopper. The AudioContext is the SYSTEM one
+// (js/audio.ts's ensureAudio/getAudioCtx) — created lazily on the first
+// ensure() so we don't run afoul of the browser autoplay policy or fail
+// to load in headless/SSR environments. Chopper keeps its OWN master
+// gain wired straight to ctx.destination (deliberately NOT the system
+// getMasterGain(), so the desktop volume/mute controls don't move the
+// game's mix); that gain is what mute toggles. Mute state persists via
+// the app-state storage seam under 'yore.chopper.mute'.
 //
 // All public sound functions call ensure() themselves — callers can
 // invoke them unconditionally without checking module state.
+//
+// This file is no-DOM app code (tsconfig.nodom.json): it never names a
+// Web Audio or localStorage type. The node types below are DERIVED from
+// the js/audio.ts seam's own return types, so the shape is declared in
+// exactly zero places here.
+
+import { ensureAudio, getAudioCtx } from "../../audio.ts";
+import { storage } from "../../app-state.ts";
 
 const STORAGE_KEY = "yore.chopper.mute";
 
-let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
-let rotor: { src: AudioBufferSourceNode; gain: GainNode; lp: BiquadFilterNode } | null = null;
+type AudioCtx = NonNullable<ReturnType<typeof getAudioCtx>>;
+type Gain = ReturnType<AudioCtx["createGain"]>;
+type Biquad = ReturnType<AudioCtx["createBiquadFilter"]>;
+type BufferSource = ReturnType<AudioCtx["createBufferSource"]>;
 
-// Read persisted mute preference. Wrapped in try/catch because
-// localStorage throws in Safari private mode and a few embedded
-// browser contexts.
-let muted = (() => {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
-})();
+let ctx: AudioCtx | null = null;
+let master: Gain | null = null;
+let rotor: { src: BufferSource; gain: Gain; lp: Biquad } | null = null;
 
-// Lazy AudioContext factory. Returns null in environments without
+// Persisted mute preference (storage.getBool already swallows the
+// private-mode / quota throws, and encodes '1'/'0' — byte-identical to
+// what this key held before).
+let muted = storage.getBool(STORAGE_KEY);
+
+// Lazy AudioContext acquisition. Returns null in environments without
 // Web Audio (test/SSR) so callers no-op rather than throw.
-function ensure() {
+function ensure(): AudioCtx | null {
   if (ctx) return ctx;
-  const Ctor = typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext);
-  if (!Ctor) return null;
-  ctx = new Ctor();
+  try {
+    ensureAudio();
+  } catch {
+    return null;
+  }
+  const ac = getAudioCtx();
+  if (!ac) return null;
+  ctx = ac;
   master = ctx.createGain();
   master.gain.value = muted ? 0 : 0.5;
   master.connect(ctx.destination);
@@ -39,11 +54,9 @@ function ensure() {
 
 export function setMuted(v: boolean) {
   muted = !!v;
-  try {
-    localStorage.setItem(STORAGE_KEY, muted ? "1" : "0");
-  } catch {}
-  if (master) {
-    const t = (ctx?.currentTime || 0) + 0.05;
+  storage.setBool(STORAGE_KEY, muted);
+  if (master && ctx) {
+    const t = ctx.currentTime + 0.05;
     master.gain.linearRampToValueAtTime(muted ? 0 : 0.5, t);
   }
 }
@@ -96,19 +109,24 @@ export function setRotorIntensity(v: number) {
 
 // ── One-shot helpers ────────────────────────────────────────────────
 
-function blip(freq: number, ms: number, type: OscillatorType = "sine", gain = 0.3) {
+function blip(
+  freq: number,
+  ms: number,
+  type: "sine" | "square" | "sawtooth" | "triangle" = "sine",
+  gain = 0.3,
+) {
   const ac = ensure();
   if (!ac || !master) return;
   const o = ac.createOscillator();
-  const g = ac.createGain();
+  const gn = ac.createGain();
   o.type = type;
   o.frequency.value = freq;
-  g.gain.value = gain;
-  o.connect(g);
-  g.connect(master);
+  gn.gain.value = gain;
+  o.connect(gn);
+  gn.connect(master);
   o.start();
   o.stop(ac.currentTime + ms / 1000);
-  g.gain.linearRampToValueAtTime(0, ac.currentTime + ms / 1000);
+  gn.gain.linearRampToValueAtTime(0, ac.currentTime + ms / 1000);
 }
 
 function noiseBurst(ms: number, freq: number, bw: number, gain = 0.4) {
@@ -123,13 +141,13 @@ function noiseBurst(ms: number, freq: number, bw: number, gain = 0.4) {
   bp.type = "bandpass";
   bp.frequency.value = freq;
   bp.Q.value = freq / Math.max(1, bw);
-  const g = ac.createGain();
-  g.gain.value = gain;
+  const gn = ac.createGain();
+  gn.gain.value = gain;
   src.connect(bp);
-  bp.connect(g);
-  g.connect(master);
+  bp.connect(gn);
+  gn.connect(master);
   src.start();
-  g.gain.linearRampToValueAtTime(0, ac.currentTime + ms / 1000);
+  gn.gain.linearRampToValueAtTime(0, ac.currentTime + ms / 1000);
 }
 
 // ── Public one-shots ────────────────────────────────────────────────
@@ -143,16 +161,16 @@ export function bomb() {
   const ac = ensure();
   if (!ac || !master) return;
   const o = ac.createOscillator();
-  const g = ac.createGain();
+  const gn = ac.createGain();
   o.type = "sine";
   o.frequency.value = 1000;
-  g.gain.value = 0.18;
+  gn.gain.value = 0.18;
   o.frequency.linearRampToValueAtTime(200, ac.currentTime + 0.6);
-  o.connect(g);
-  g.connect(master);
+  o.connect(gn);
+  gn.connect(master);
   o.start();
   o.stop(ac.currentTime + 0.6);
-  g.gain.linearRampToValueAtTime(0, ac.currentTime + 0.6);
+  gn.gain.linearRampToValueAtTime(0, ac.currentTime + 0.6);
 }
 
 export function explosion() {

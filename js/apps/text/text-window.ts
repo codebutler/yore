@@ -2,16 +2,10 @@
 // nearly everything Text used raw DOM for into toolkit widgets (the editor,
 // preview split, statusbar chip all live in view.ts) and opaque yore-window
 // handles (index.ts drives geometry/title/dataset through `any`-typed wins,
-// never naming a DOM type). All that's left that genuinely needs `window` is
-// the pagehide flush, so this file exists to own that one global behind a
-// plain callback.
-//
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+// never naming a DOM type). All that's left that genuinely needed `window`
+// was the pagehide flush, which now rides `sdk/platform/dom.ts`'s
+// `onPageHide` seam — so this file itself is DOM-free (nodom-checked, same
+// as every other Text module) and just re-exports the seam under its
+// historical name for its one caller (index.ts).
 
-// Flush pending debounced saves when the page is being unloaded (reload, tab
-// close). Returns an unbind function.
-export function bindPageHide(fn: () => void): () => void {
-  window.addEventListener("pagehide", fn);
-  return () => window.removeEventListener("pagehide", fn);
-}
+export { onPageHide as bindPageHide } from "../../../sdk/platform/dom.ts";

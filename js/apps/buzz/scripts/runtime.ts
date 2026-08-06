@@ -9,14 +9,13 @@
 
 import { createVM } from "../../../wren/index.ts";
 import { current as currentIdentity } from "../../../identity.ts";
-import { requestAttention } from "../../../window-actions.ts";
 import { beep } from "../../../audio.ts";
 import { now } from "../../../time.ts";
 import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.ts";
 import { getRoster } from "../../../buzz/presence.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../../sdk/platform/storage.ts";
 import { PRELUDE } from "./prelude.ts";
 import { append as consoleAppend } from "./console.ts";
-import { WINDOW_SEL } from "../../../window-manager/window-el.ts";
 
 // Outbound rate limit: cap per-script Chat.msg + Chat.action calls.
 // A runaway script that does Chat.on("text") { Chat.msg(...) } at full
@@ -67,11 +66,14 @@ async function hmacHex(key: string, msg: string) {
   return toHex(sig);
 }
 
-function flashChannel(chan: string) {
-  // Channel windows are named "#slug" (the title mountWindow stamps).
+// Channel windows are named "#slug" (the title mountWindow stamps) — the
+// same `#`-prefix normalization the classic DOM query used. Window
+// activation itself is delegated to `requestAttentionForChannel`, injected
+// by the app-level index.ts (which holds the window handles) alongside the
+// storage capability, keeping this module DOM-free.
+function flashChannel(chan: string, requestAttentionForChannel: (chan: string) => void): void {
   const name = chan.startsWith("#") ? chan : "#" + chan;
-  const win = document.querySelector(`${WINDOW_SEL}[app="buzz"][name="${CSS.escape(name)}"]`);
-  if (win) requestAttention(win as HTMLElement);
+  requestAttentionForChannel(name);
 }
 
 // Embed a JS value as a Wren string literal carrying its JSON encoding
@@ -90,8 +92,14 @@ function wrenStr(s: string) {
 /**
  * @param {string} name script display name (used in log prefixes)
  * @param {string} source Wren source to run after the prelude
+ * @param {(chan: string) => void} requestAttentionForChannel window-attention
+ *   seam for Chat.flash, injected by the app-level index.ts
  */
-export async function loadScript(name: string, source: string) {
+export async function loadScript(
+  name: string,
+  source: string,
+  requestAttentionForChannel: (chan: string) => void,
+) {
   const aliases = new Set();
   const sendTimes: number[] = []; // sliding window for shouldRateLimit
 
@@ -110,11 +118,13 @@ export async function loadScript(name: string, source: string) {
   const timers = new Map();
   let nextTimerId = 1;
 
-  // Per-script persistent KV, backed by one localStorage blob per script.
+  // Per-script persistent KV, backed by one localStorage blob per script
+  // (via the sdk/platform/storage.ts capability — this module stays
+  // DOM-free / nodom-legal).
   const storageKey = `yore.buzz.storage.${name}`;
   const loadStorage = () => {
     try {
-      return JSON.parse(localStorage.getItem(storageKey) || "{}");
+      return JSON.parse(readLocalStorage(storageKey) || "{}");
     } catch {
       return {};
     }
@@ -125,13 +135,9 @@ export async function loadScript(name: string, source: string) {
       consoleAppend(name, `storage over ${MAX_STORAGE_BYTES} bytes; write dropped`, true);
       return false;
     }
-    try {
-      localStorage.setItem(storageKey, json);
-      return true;
-    } catch {
-      consoleAppend(name, "storage write failed (quota?)", true);
-      return false;
-    }
+    if (writeLocalStorage(storageKey, json)) return true;
+    consoleAppend(name, "storage write failed (quota?)", true);
+    return false;
   };
 
   // Buzz-specific host methods, on the stdlib Host.callJSON envelope:
@@ -181,7 +187,7 @@ export async function loadScript(name: string, source: string) {
       return "null";
     },
     "chat.flash": (json: string) => {
-      flashChannel(JSON.parse(json));
+      flashChannel(JSON.parse(json), requestAttentionForChannel);
       return "null";
     },
     "chat.random": (json: string) => {

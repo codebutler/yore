@@ -109,6 +109,18 @@ export function readFramePx(win: HTMLElement): {
   };
 }
 
+/** Pixel numbers for layout math from an opaque handle — thin wrapper for
+ *  DOM-free code (stickies-window.ts) that receives a `.hostEl()` as `unknown`
+ *  and must call back into this DOM module. The cast lives here once. */
+export function readFramePxOf(win: unknown): {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} {
+  return readFramePx(win as HTMLElement);
+}
+
 /**
  * Live (possibly mid-transition) frame position in CSS pixels.
  * `readFramePx` reads inline style, which jumps to the end value the moment
@@ -223,4 +235,11 @@ export function writeFrame(win: HTMLElement, geom: FrameGeom): void {
     if (sized) syncHostBacking(box);
     requestHostPaints(box);
   }
+}
+
+/** Write frame geometry from an opaque handle — thin wrapper for DOM-free code
+ *  (stickies-window.ts) that receives a `.hostEl()` as `unknown` and must call
+ *  back into this DOM module. The cast lives here once. */
+export function writeFrameOf(win: unknown, geom: FrameGeom): void {
+  writeFrame(win as HTMLElement, geom);
 }

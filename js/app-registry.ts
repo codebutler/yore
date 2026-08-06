@@ -732,6 +732,24 @@ export function appWindows(id: string) {
   }
   return out;
 }
+/** True when the app has at least one open (connected, not closed) window
+ *  that isn't minimized — the DOM-free replacement for a
+ *  document.querySelector-by-name + .dataset.closed/.minimized check. */
+export function isAppWindowVisible(id: string): boolean {
+  return appWindows(id).some((w) => !w.classList.contains("minimized"));
+}
+
+// All live window handles (opaque) for an app, same as appWindows but typed
+// as unknown to maintain DOM-free opacity in app code.
+export function appWindowHandles(id: string) {
+  const rec = processes.get(id);
+  if (!rec) return [];
+  const out: unknown[] = [];
+  for (const w of rec.windows) {
+    if (w.isConnected && !w.dataset.closed) out.push(w);
+  }
+  return out;
+}
 export function registerTrayIcon(trayId: string, trayEl: Element) {
   const ownerId = trayOwnerFor(trayId);
   if (!ownerId || !trayEl) return;

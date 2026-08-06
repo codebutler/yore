@@ -12,12 +12,22 @@
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.ts";
 import { appWindows } from "../../app-registry.ts";
+import { isWindowMinimized } from "../../window-manager/window-el.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver } from "./terminal-window.ts";
+
+// Window handle type with properties this file accesses — a DOM-free
+// structural interface (never HTMLElement); its one member is optional, so
+// `mountToolkitWindow`'s opaque `win` return assigns to it directly with no
+// cast (window-manager's `isWindowMinimized` covers everything else this
+// file used to read off the handle).
+interface TerminalWindow {
+  _closePrompt?: () => Promise<boolean>;
+}
 
 export function create() {
   // Live drivers, for the force-quit teardown path (normal closes tear down via
@@ -110,8 +120,11 @@ export function create() {
     const inst = value!;
     drivers.add(inst.driver);
 
-    // Close kills the shells; warn first if more than one is running.
-    (win as HTMLElement)._closePrompt = async () => {
+    // Close kills the shells; warn first if more than one is running. Cast
+    // `win` ONCE into the local `TerminalWindow` view here (at the point
+    // it's produced) rather than inline at each use site.
+    const term = win as TerminalWindow;
+    term._closePrompt = async () => {
       const n = inst.store.count();
       if (n <= 1) return true;
       return Boolean(
@@ -146,12 +159,12 @@ export function create() {
 
   function hide(): void {
     for (const w of appWindows("terminal")) {
-      if (!w.classList.contains("minimized")) hideWindowGroup(w);
+      if (!isWindowMinimized(w)) hideWindowGroup(w);
     }
   }
 
   function isVisible(): boolean {
-    return appWindows("terminal").some((w) => !w.classList.contains("minimized"));
+    return appWindows("terminal").some((w) => !isWindowMinimized(w));
   }
 
   function onQuit(): void {

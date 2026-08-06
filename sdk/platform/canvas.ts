@@ -30,7 +30,14 @@
 // `fitBackingToClientBox`, never the element attributes — those go through the
 // context's own `OffscreenCanvas`, which is what this handle mutates.
 
-import { El, createEl, wrapUnknown, type Rect } from "./dom.ts";
+import {
+  El,
+  createEl,
+  mountToDocumentBody,
+  wrapUnknown,
+  type Dispose,
+  type Rect,
+} from "./dom.ts";
 
 /** Forwarded to `getContext("2d", …)` when constructing a surface — the one
  *  option a scratch/sampling canvas needs (`willReadFrequently`, cam's sampler
@@ -128,6 +135,33 @@ export class CanvasEl {
     this.el.style(prop, value);
   }
 
+  /** Add a CSS class to the canvas element itself — same narrow-named-method
+   *  posture as `style()` (never the `.el` escape hatch): a surface owner's
+   *  own stylesheet keys on a cosmetic class (butler's `.butler-mouth`
+   *  cutout geometry). */
+  addClass(c: string): void {
+    this.el.addClass(c);
+  }
+  /** Set an attribute on the canvas element itself (butler's mouth canvas is
+   *  `aria-hidden` — decorative, not part of the a11y tree). */
+  attr(name: string, value: string): void {
+    this.el.attr(name, value);
+  }
+  /** A resolved computed-style property read off the canvas element itself
+   *  (butler's mouth waveform samples `--c-accent`/`--bg-window` theme
+   *  tokens to pick its trace/cutout colors). */
+  computedStyle(prop: string): string {
+    return this.el.computedStyle(prop);
+  }
+
+  /** Click on the canvas, as plain viewport coordinates — the one pointer
+   *  event a passive surface (a visualizer whose click cycles its mode, a
+   *  strip whose click selects a column) needs without the whole
+   *  `El.onPointerStream` vocabulary. Caller owns the disposer. */
+  onClick(fn: (x: number, y: number) => void): Dispose {
+    return this.el.onDelegated("click", (_t, e) => fn(e.x, e.y));
+  }
+
   /** dpr-aware convenience: size the backing store to the CSS box × dpr
    *  (`round(clientWidth * dpr)` × `round(clientHeight * dpr)`) and return that
    *  box — the exact "crisp fill of my host" pattern a canvas driver runs on every
@@ -184,4 +218,51 @@ export function attachCanvas(hostEl: unknown, contextOptions?: CanvasContextOpti
   const surface = new CanvasEl(createEl("canvas"), contextOptions);
   host.append(surface.el);
   return surface;
+}
+
+/** Transfer `el`'s rendering control to a fresh OffscreenCanvas for handoff
+ *  to a WORKER-hosted engine that calls `getContext` on it ITSELF (Executor's
+ *  model: the emscripten glue instantiates entirely inside a dedicated Worker
+ *  — MODULARIZE + PROXY_TO_PTHREAD, so the worker is the "main runtime
+ *  thread" — rather than in-page via a `sdk/platform/engine-host.ts` `boot()`
+ *  call; see `js/apps/executor/executor-worker.ts`). Returns the raw,
+ *  UNTOUCHED OffscreenCanvas (a webworker-lib type, legal under the no-DOM
+ *  gate) meant to be `postMessage`d as a transferable — nothing on this side
+ *  may call `getContext` on it afterward. The opposite shape from `CanvasEl`
+ *  (whose context stays inside platform): a canvas becomes ONE of the two —
+ *  a `CanvasEl` or a worker transfer — at most once. Throws if `el` isn't a
+ *  canvas. */
+export function transferCanvasToWorker(el: El): OffscreenCanvas {
+  const node = el.raw;
+  if (!(node instanceof HTMLCanvasElement)) {
+    throw new Error("transferCanvasToWorker: element is not a <canvas>");
+  }
+  return node.transferControlToOffscreen();
+}
+
+/** Encode `data` as a `data:` URL via a detached scratch `<canvas>` — for
+ *  building a CSS `cursor: url(...)` from a small in-memory bitmap (a
+ *  worker-hosted engine's own cursor image — Executor's classic 16×16 Mac
+ *  cursor block). `toDataURL` is `HTMLCanvasElement`-only (no OffscreenCanvas
+ *  equivalent, and it must be synchronous here), so this is the one
+ *  legitimate reason this module reaches past `CanvasEl`'s offscreen-transfer
+ *  contract — the scratch canvas is never attached to any host. */
+export function dataUrlFromImageData(data: ImageData): string {
+  const scratch = document.createElement("canvas");
+  scratch.width = data.width;
+  scratch.height = data.height;
+  const ctx = scratch.getContext("2d");
+  if (!ctx) return "";
+  ctx.putImageData(data, 0, 0);
+  return scratch.toDataURL();
+}
+
+/** Append a `CanvasEl` straight to `document.body` — the body-mounted
+ *  fullscreen-layer pattern (a wallpaper's `position: fixed; inset: 0` canvas
+ *  at its own z-index), returning a disposer that removes it. Same posture as
+ *  `attachCanvas`: the `.el` reach lives HERE, inside platform, so a DOM-free
+ *  caller composes its layer through `createCanvas` + `style()` + this and
+ *  never touches the element handle. */
+export function mountCanvasToDocumentBody(c: CanvasEl): Dispose {
+  return mountToDocumentBody(c.el);
 }

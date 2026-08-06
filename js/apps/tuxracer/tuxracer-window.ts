@@ -1,52 +1,23 @@
 // tuxracer-window.ts — the DOM-owning driver for Tux Racer. The toolkit view
 // (view.ts) builds the black stage host and hands it here via `.hostEl()`;
-// everything that genuinely needs DOM — the WebGL game canvas, the HUD spans,
-// the speedometer/touch-stick canvases, the loading overlay, the getElementById
-// shim the engine needs, and the RAF-loop lifecycle — lives here. Same seam as
-// cam/cam-window.ts + machines/screen-host.ts: a typed `.ts` driver reached from
-// index.ts. DOM-typed driver: checked with the real `dom` lib by
-// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
-// gate), zero `any` — the `.hostEl()` element arrives as `unknown` and is
-// cast once at entry.
+// everything the vendored TuxRacer.js WebGL2 engine needs — the game canvas,
+// the HUD spans, the speedometer/touch-stick canvases, the loading overlay —
+// lives here, built with sdk/platform/dom.ts's `El`. The engine resolves ALL
+// of its DOM (the canvas plus seven HUD elements) via `document.getElementById`
+// and never receives a `Module.canvas` injection — not a classic/modularize
+// emscripten glue, so sdk/platform/engine-host.ts's "self-managed" boot mode
+// wires the shared getElementById/specialHTMLTargets shim (canvas id +
+// `extraIds` for the HUD), the canvas-rect adapter, and the boot-time focus
+// grab + refocus guard without loading any script itself; this driver
+// dynamic-imports vendor/tuxracer/tuxracer.mjs and calls startGame() directly.
 //
-// The vendored TuxRacer.js WebGL2 engine (vendor/tuxracer/) resolves its DOM by
-// element id (document.getElementById), which can't pierce the window's shadow
-// root — so while booting we shim document.getElementById to resolve the game's
-// ids against the shadow root, then restore it.
+// DOM-free (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. Never a `.raw` read — the one unavoidable unknown→El
+// bridge, mounting the built stage into the opaque `.hostEl()` handout, goes
+// through `mountHostChild`, a platform helper.
 
-import { installCanvasRefocus } from "../../wasm-canvas.ts";
-
-// The engine's DOM element ids (see the stage markup below).
-const GAME_IDS = [
-  "game-canvas",
-  "game-speed-canvas",
-  "game-touch-stick-canvas",
-  "game-points",
-  "game-time-minutes",
-  "game-time-seconds",
-  "game-time-deciseconds",
-  "game-speed-text",
-];
-
-// The classic template.html stage, verbatim (ids/classes the engine expects).
-const STAGE_HTML = `
-  <div class="stage" id="game">
-    <canvas id="game-canvas" class="game-canvas" tabindex="-1"></canvas>
-    <div id="game-time-wrapper" class="hud-text">
-      <img src="vendor/tuxracer/assets/hud/time.webp" class="hud-icon" alt="" />
-      <span id="game-time-minutes">00</span>:<span id="game-time-seconds">00</span><span id="game-time-deciseconds">00</span>
-    </div>
-    <div id="game-points-wrapper" class="hud-text">
-      <span id="game-points">000</span>
-      <img src="vendor/tuxracer/assets/hud/herring.webp" class="hud-icon" alt="" />
-    </div>
-    <div id="game-speed-wrapper">
-      <canvas id="game-speed-canvas"></canvas>
-      <span id="game-speed-text" class="hud-text">000</span>
-    </div>
-    <canvas id="game-touch-stick-canvas"></canvas>
-    <div class="loading-overlay"><span>Loading…</span></div>
-  </div>`;
+import { createEl, mountHostChild } from "../../../sdk/platform/dom.ts";
+import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 
 // The classic style.css, verbatim — the game's own stylesheet styles a
 // light-DOM #game tree; since the engine runs inside this window's shadow root,
@@ -88,70 +59,148 @@ yore-body { padding: 0; }
 }
 .loading-overlay[hidden] { display: none; }`;
 
-// Adopt the stage CSS into the host's shadow root exactly once per root.
-const styledRoots = new WeakSet<Node>();
-function ensureStyles(host: HTMLElement): void {
-  const root = host.getRootNode() as ShadowRoot | Document | null;
-  if (!root || styledRoots.has(root)) return;
-  styledRoots.add(root);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(STAGE_CSS);
-  root.adoptedStyleSheets = [...(root.adoptedStyleSheets || []), sheet];
-}
-
 export interface TuxRacerDriver {
   boot(): Promise<void>;
   teardown(): void;
 }
 
 export function createTuxRacerDriver(hostEl: unknown): TuxRacerDriver {
-  const host = hostEl as HTMLElement;
-  ensureStyles(host);
-  host.innerHTML = STAGE_HTML;
+  const stage = createEl("div");
+  stage.addClass("stage");
+  stage.attr("id", "game");
+  // The stage is built detached (not yet under `hostEl`) — adoptWhenRooted
+  // retries until it lands in a real root, unlike a one-shot `adopt()`.
+  stage.adoptWhenRooted(STAGE_CSS);
+
+  // HUD elements the engine resolves by id (`document.getElementById`)
+  // beyond the canvas itself — built up front so they can be registered as
+  // `extraIds` on the engine host below, then appended into the stage in the
+  // same order as the classic markup.
+  const timeMinutes = createEl("span");
+  timeMinutes.attr("id", "game-time-minutes");
+  timeMinutes.text("00");
+  const timeSeconds = createEl("span");
+  timeSeconds.attr("id", "game-time-seconds");
+  timeSeconds.text("00");
+  const timeDeciseconds = createEl("span");
+  timeDeciseconds.attr("id", "game-time-deciseconds");
+  timeDeciseconds.text("00");
+  const points = createEl("span");
+  points.attr("id", "game-points");
+  points.text("000");
+  const speedCanvas = createEl("canvas");
+  speedCanvas.attr("id", "game-speed-canvas");
+  const speedText = createEl("span");
+  speedText.attr("id", "game-speed-text");
+  speedText.addClass("hud-text");
+  speedText.text("000");
+  const touchCanvas = createEl("canvas");
+  touchCanvas.attr("id", "game-touch-stick-canvas");
+
+  // Engine host: owns the WebGL <canvas> (id "game-canvas") and shims
+  // `document.getElementById` for it AND the seven HUD ids above (TuxRacer.js
+  // resolves all eight this way — see the module header). "self-managed"
+  // mode: no glue script to load, since the ES module below is dynamic-
+  // imported by this driver's own boot(). "attr-driven" sizing: the canvas
+  // fills the stage via CSS (`.game-canvas` above), never probed to a fixed
+  // resolution by the engine.
+  const engineHost = createEngineHost({
+    canvasId: "game-canvas",
+    sizing: "attr-driven",
+    attach: stage,
+    tabIndex: -1,
+    extraIds: {
+      "game-speed-canvas": speedCanvas,
+      "game-points": points,
+      "game-time-minutes": timeMinutes,
+      "game-time-seconds": timeSeconds,
+      "game-time-deciseconds": timeDeciseconds,
+      "game-speed-text": speedText,
+      "game-touch-stick-canvas": touchCanvas,
+    },
+  });
+  engineHost.canvasEl().addClass("game-canvas");
+
+  // HUD wrappers — appended in the same DOM order as the classic markup
+  // (canvas first via createEngineHost above, then time/points/speed
+  // wrappers, the touch-stick canvas, and finally the loading overlay).
+  const timeWrapper = createEl("div");
+  timeWrapper.attr("id", "game-time-wrapper");
+  timeWrapper.addClass("hud-text");
+  const timeImg = createEl("img");
+  timeImg.attr("src", "vendor/tuxracer/assets/hud/time.webp");
+  timeImg.addClass("hud-icon");
+  timeImg.attr("alt", "");
+  timeWrapper.append(timeImg);
+  timeWrapper.append(timeMinutes);
+  const colon = createEl("span");
+  colon.text(":");
+  timeWrapper.append(colon);
+  timeWrapper.append(timeSeconds);
+  timeWrapper.append(timeDeciseconds);
+  stage.append(timeWrapper);
+
+  const pointsWrapper = createEl("div");
+  pointsWrapper.attr("id", "game-points-wrapper");
+  pointsWrapper.addClass("hud-text");
+  pointsWrapper.append(points);
+  const pointsImg = createEl("img");
+  pointsImg.attr("src", "vendor/tuxracer/assets/hud/herring.webp");
+  pointsImg.addClass("hud-icon");
+  pointsImg.attr("alt", "");
+  pointsWrapper.append(pointsImg);
+  stage.append(pointsWrapper);
+
+  const speedWrapper = createEl("div");
+  speedWrapper.attr("id", "game-speed-wrapper");
+  speedWrapper.append(speedCanvas);
+  speedWrapper.append(speedText);
+  stage.append(speedWrapper);
+
+  stage.append(touchCanvas);
+
+  const loadingOverlay = createEl("div");
+  loadingOverlay.addClass("loading-overlay");
+  const loadingSpan = createEl("span");
+  loadingSpan.text("Loading…");
+  loadingOverlay.append(loadingSpan);
+  stage.append(loadingOverlay);
+
+  mountHostChild(hostEl, stage);
 
   let gameHandle: { stop(): void } | null = null;
   let booting = false;
-  let origGetElementById: typeof document.getElementById | null = null;
-
-  function installIdShim(): void {
-    origGetElementById = document.getElementById.bind(document);
-    document.getElementById = ((id: string) =>
-      GAME_IDS.includes(id)
-        ? host.querySelector("#" + id)
-        : origGetElementById!(id)) as typeof document.getElementById;
-  }
-  function restoreIdShim(): void {
-    if (origGetElementById) document.getElementById = origGetElementById;
-    origGetElementById = null;
-  }
 
   async function boot(): Promise<void> {
     if (gameHandle || booting) {
-      // Already running — just re-grab canvas focus on re-show.
-      host.querySelector<HTMLCanvasElement>(".game-canvas")?.focus({ preventScroll: true });
+      // Already running (or starting) — just re-grab canvas focus on re-show.
+      engineHost.focus();
       return;
     }
     booting = true;
-    const canvas = host.querySelector<HTMLCanvasElement>(".game-canvas");
-    const overlay = host.querySelector<HTMLElement>(".loading-overlay");
+    const overlay = stage.query(".loading-overlay");
 
-    // STAGE_HTML always contains .game-canvas — assert rather than guard.
-    installCanvasRefocus(canvas!, { isLive: () => !!gameHandle });
-    canvas?.focus({ preventScroll: true });
-
-    installIdShim();
     try {
+      // Wires the getElementById/specialHTMLTargets shim (canvas + the seven
+      // HUD ids), the canvas-rect adapter, and grabs focus + installs the
+      // refocus guard — all before the engine's own getElementById calls run.
+      await engineHost.boot({ mode: "self-managed" });
       const { startGame } = await import("../../../vendor/tuxracer/tuxracer.mjs");
       gameHandle = await startGame({ assetBase: "vendor/tuxracer/" });
-      if (overlay) overlay.hidden = true;
+      if (overlay) {
+        overlay.setHidden(true);
+      }
     } catch (err) {
       console.warn("[tuxracer] boot failed:", err);
-      const span = overlay?.querySelector("span");
-      if (span)
-        span.textContent =
-          "Failed to load: " + String((err as { message?: unknown } | null)?.message || err);
+      if (overlay) {
+        const span = overlay.query("span");
+        if (span) {
+          span.text(
+            "Failed to load: " + String((err as { message?: unknown } | null)?.message || err),
+          );
+        }
+      }
     } finally {
-      restoreIdShim();
       booting = false;
     }
   }
@@ -162,17 +211,10 @@ export function createTuxRacerDriver(hostEl: unknown): TuxRacerDriver {
     } catch (e) {
       console.warn("[tuxracer] stop failed:", e);
     }
-    // The engine's stop() only cancels the RAF loop — it leaves the looping
-    // background music (howler.js Howls independent of the game loop) playing.
-    // The bundled howler exposes its global as globalThis.Howler; unload() stops
-    // every sound and frees the buffers (a fresh launch re-inits its own Howls).
-    try {
-      (globalThis as { Howler?: { unload?: () => void } }).Howler?.unload?.();
-    } catch (e) {
-      console.warn("[tuxracer] audio teardown failed:", e);
-    }
     gameHandle = null;
-    restoreIdShim();
+    engineHost.teardown().catch((e: unknown) => {
+      console.warn("[tuxracer] engine-host teardown failed:", e);
+    });
   }
 
   return { boot, teardown };

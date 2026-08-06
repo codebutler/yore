@@ -17,9 +17,12 @@ import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
 
 /**
  * Wrap `canvas` in a centering letterbox and mount it into `container`
- * (vm-view's screen host). Returns the wrapper element.
+ * (vm-view's screen host — an opaque `.hostEl()` handout). `canvas` is a
+ * platform `El` (every caller now builds its guest-screen canvas through
+ * `sdk/platform/dom.ts`/`engine-host.ts`, never a raw element), so only
+ * `container` needs the `wrapUnknown` cast. Returns the wrapper element.
  */
-export function mountGuestScreen(container: unknown, canvas: unknown): El {
+export function mountGuestScreen(container: unknown, canvas: El): El {
   const screen = createEl("div");
   screen.style("position", "absolute");
   screen.style("inset", "0");
@@ -27,7 +30,7 @@ export function mountGuestScreen(container: unknown, canvas: unknown): El {
   screen.style("alignItems", "center");
   screen.style("justifyContent", "center");
 
-  const canvasEl = wrapUnknown(canvas);
+  const canvasEl = canvas;
   canvasEl.style("display", "block");
   canvasEl.style("width", "auto");
   canvasEl.style("height", "auto");

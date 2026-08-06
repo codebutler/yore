@@ -2,10 +2,15 @@
 // "MOCK VM" canvas so Playwright can exercise the manager + VM-window shell
 // deterministically. Hidden from the production gallery (see registry.js).
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. `container` (the boot() handout) stays opaque
+// `unknown` — `screen.ts`'s `mountGuestScreen` does the one unavoidable cast.
+// The canvas itself is `sdk/platform/canvas.ts`'s `CanvasEl` (this backend
+// draws directly with `ctx()`, never hands the element to code that would
+// call `getContext` on it a second time, so transferring control offscreen
+// is safe here — unlike minivmac/basiliskii, which hand their canvas to
+// `js/wasm-worker/`'s own `getContext` call).
 
-import { wrapUnknown } from "../../../../sdk/platform/dom.ts";
 import { createCanvas } from "../../../../sdk/platform/canvas.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
@@ -44,7 +49,6 @@ export const mockBackend: Backend = {
     _onProgress,
     diskOverlay,
   ): Promise<VmHandle> {
-    const host = wrapUnknown(container);
     const cv = createCanvas();
     cv.setBacking(320, 200);
 
@@ -60,7 +64,7 @@ export const mockBackend: Backend = {
     ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
     if (overlaySize > 0) ctx.fillText(`overlay: ${overlaySize}b`, 12, 50);
 
-    const screen = mountGuestScreen(host.raw, cv.el.raw);
+    const screen = mountGuestScreen(container, cv.el);
     let paused = false;
     // Cycle device LEDs so screenshots/tests can exercise the activity flash
     // without a real guest. Destroy clears the timer.

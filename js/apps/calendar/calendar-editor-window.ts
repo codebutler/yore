@@ -1,4 +1,4 @@
-// calendar-editor-window.ts — the Calendar event-editor's DOM driver. The
+// calendar-editor-window.ts — the Calendar event-editor's driver. The
 // toolkit view (editor-view.ts) owns the window shell + Delete/Cancel/Save
 // actions; this file owns the whole event FORM (title / start+end date+time /
 // all-day checkbox / category + repeats custom-selects / location / notes /
@@ -6,12 +6,13 @@
 // has no widget for. The logic is ported verbatim from the classic editor.js
 // (makeSelect / populate / collect / recurrence / attendees). index.ts drives
 // it: it builds the seed, creates the driver against the form host, and on Save
-// reads driver.collect() + driver.getInvites(). DOM-typed driver: checked
-// with the real `dom` lib by tsconfig.drivers.json (whose `files` list also
-// exempts it from the no-DOM gate), zero `any` — the `.hostEl()` element is
-// cast once at entry.
+// reads driver.collect() + driver.getInvites(). DOM-free (#627 Phase 3):
+// checked with the no-DOM lib by tsconfig.nodom.json, built entirely on the
+// `sdk/platform/dom.ts` `El` handle — the `.hostEl()` element arrives as
+// `unknown`.
 
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
+import { createEl, mountHostChild, type El } from "../../../sdk/platform/dom.ts";
 import {
   parseDateInput,
   parseTimeInput,
@@ -58,30 +59,40 @@ interface EventSeed {
   organizerName?: string;
 }
 
-// The form controls, resolved once at build.
-interface EditorEls {
-  title: HTMLInputElement;
-  startDate: HTMLInputElement;
-  startTime: HTMLInputElement;
-  endDate: HTMLInputElement;
-  endTime: HTMLInputElement;
-  allDay: HTMLInputElement;
-  category: HTMLButtonElement;
-  location: HTMLInputElement;
-  notes: HTMLTextAreaElement;
-  freq: HTMLButtonElement;
-  intervalWrap: HTMLElement;
-  interval: HTMLInputElement;
-  intervalUnit: HTMLElement;
-  rowByday: HTMLElement;
-  byday: HTMLElement;
-  rowRend: HTMLElement;
-  rendInputs: NodeListOf<HTMLInputElement>;
-  until: HTMLInputElement;
-  count: HTMLInputElement;
-  attendeeChips: HTMLElement;
-  attendeeList: HTMLElement;
-  attendeeDetails: HTMLDetailsElement;
+// A `.cal-select-btn` control's three parts (see `buildSelectBtn`/`makeSelect`).
+interface SelectBtnEls {
+  button: El;
+  label: El;
+  swatch: El | null;
+}
+
+// The form controls, resolved once at build. `rend` is the 3-way "ends"
+// radio group (never/on/after), tracked as a small object instead of a
+// NodeList — we build the radios ourselves, so there's no need to re-query
+// or read a `value` attribute back off them.
+interface FormEls {
+  title: El;
+  startDate: El;
+  startTime: El;
+  endDate: El;
+  endTime: El;
+  allDay: El;
+  category: SelectBtnEls;
+  location: El;
+  notes: El;
+  freq: SelectBtnEls;
+  intervalWrap: El;
+  interval: El;
+  intervalUnit: El;
+  rowByday: El;
+  byday: El;
+  rowRend: El;
+  rend: { never: El; on: El; after: El };
+  until: El;
+  count: El;
+  attendeeChips: El;
+  attendeeList: El;
+  attendeeDetails: El;
 }
 
 type SelectHandle = {
@@ -96,54 +107,16 @@ export interface EditorDriver {
   focusTitle(): void;
 }
 
-const adoptedRoots = new WeakSet<Node>();
-function adoptEditorSheet(hostEl: HTMLElement): void {
-  const root = hostEl.getRootNode() as ShadowRoot | Document;
-  if (adoptedRoots.has(root)) return;
-  adoptedRoots.add(root);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(EDITOR_CONTENT_CSS);
-  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-}
-
 export function createEditorDriver(formHostEl: unknown, seedVal: unknown): EditorDriver {
-  const host = formHostEl as HTMLElement;
   const seed = seedVal as EventSeed;
-  adoptEditorSheet(host);
   const n = ++counter;
 
-  const root = document.createElement("div");
-  root.className = "cal-editor-body";
-  root.innerHTML = EDITOR_HTML;
-  host.appendChild(root);
+  const root = createEl("div");
+  root.addClass("cal-editor-body");
+  root.adoptWhenRooted(EDITOR_CONTENT_CSS);
+  mountHostChild(formHostEl, root);
 
-  // The template above always contains every control — assert the lookups.
-  const els: EditorEls = {
-    title: root.querySelector(".cal-editor-title")!,
-    startDate: root.querySelector(".cal-editor-start-date")!,
-    startTime: root.querySelector(".cal-editor-start-time")!,
-    endDate: root.querySelector(".cal-editor-end-date")!,
-    endTime: root.querySelector(".cal-editor-end-time")!,
-    allDay: root.querySelector(".cal-editor-allday")!,
-    category: root.querySelector(".cal-editor-category")!,
-    location: root.querySelector(".cal-editor-location")!,
-    notes: root.querySelector(".cal-editor-notes")!,
-    freq: root.querySelector(".cal-editor-freq")!,
-    intervalWrap: root.querySelector(".cal-editor-interval-wrap")!,
-    interval: root.querySelector(".cal-editor-interval")!,
-    intervalUnit: root.querySelector(".cal-editor-interval-unit")!,
-    rowByday: root.querySelector(".cal-editor-row-byday")!,
-    byday: root.querySelector(".cal-editor-byday")!,
-    rowRend: root.querySelector(".cal-editor-row-rend")!,
-    rendInputs: root.querySelectorAll(
-      'input[type="radio"][value="never"], input[type="radio"][value="on"], input[type="radio"][value="after"]',
-    ),
-    until: root.querySelector(".cal-editor-until")!,
-    count: root.querySelector(".cal-editor-count")!,
-    attendeeChips: root.querySelector(".cal-editor-attendee-chips")!,
-    attendeeList: root.querySelector(".cal-editor-attendee-list")!,
-    attendeeDetails: root.querySelector(".cal-editor-attendee-picker")!,
-  };
+  const { els, bydayBoxes } = buildForm(root, n);
 
   // Selected attendees for this edit session — pubkey → name.
   const selectedAttendees = new Map<string, string>();
@@ -153,7 +126,9 @@ export function createEditorDriver(formHostEl: unknown, seedVal: unknown): Edito
   const newlyInvited = new Set<string>();
 
   const freqSelect = makeSelect(
-    els.freq,
+    els.freq.button,
+    els.freq.label,
+    null,
     [
       { value: "none", label: "Does not repeat" },
       { value: "WEEKLY", label: "Weekly" },
@@ -163,81 +138,355 @@ export function createEditorDriver(formHostEl: unknown, seedVal: unknown): Edito
     () => applyRecurUI(els),
   );
   const categorySelect = makeSelect(
-    els.category,
+    els.category.button,
+    els.category.label,
+    els.category.swatch,
     CATEGORIES.map((c) => ({ value: c.key, label: c.label, swatch: c.color })),
   );
 
-  // Radio groups must be unique per editor instance.
-  const rendName = "cal-rend-" + n;
-  for (const radio of els.rendInputs) radio.name = rendName;
-
-  populateByday(els.byday);
-  populate(els, seed, freqSelect, categorySelect);
+  populate(els, bydayBoxes, seed, freqSelect, categorySelect);
   applyAllDay(els);
   applyRecurUI(els);
 
-  els.allDay.addEventListener("change", () => applyAllDay(els));
+  els.allDay.on("change", () => applyAllDay(els));
 
   populateAttendeePicker(els, selectedAttendees, newlyInvited, renderChips);
   renderChips();
   function renderChips(): void {
-    els.attendeeChips.replaceChildren();
+    els.attendeeChips.clearChildren();
     for (const [pubkey, name] of selectedAttendees) {
-      const chip = document.createElement("span");
-      chip.className = "cal-editor-attendee-chip";
-      chip.textContent = name || pubkey.slice(0, 12) + "…";
-      const x = document.createElement("button");
-      x.type = "button";
-      x.className = "cal-editor-attendee-x";
-      const xIcon = document.createElement("span");
-      xIcon.className = "px-icon px-cancel";
-      x.appendChild(xIcon);
-      x.title = "Remove";
-      x.addEventListener("click", () => {
+      const chip = createEl("span");
+      chip.addClass("cal-editor-attendee-chip");
+      chip.text(name || pubkey.slice(0, 12) + "…");
+      const x = createEl("button");
+      x.attr("type", "button");
+      x.addClass("cal-editor-attendee-x");
+      const xIcon = createEl("span");
+      xIcon.addClass("px-icon");
+      xIcon.addClass("px-cancel");
+      x.append(xIcon);
+      x.attr("title", "Remove");
+      x.on("click", () => {
         selectedAttendees.delete(pubkey);
         newlyInvited.delete(pubkey);
         renderChips();
         populateAttendeePicker(els, selectedAttendees, newlyInvited, renderChips);
       });
-      chip.appendChild(x);
-      els.attendeeChips.appendChild(chip);
+      chip.append(x);
+      els.attendeeChips.append(chip);
     }
   }
 
   return {
-    collect: () => collect(els, seed, selectedAttendees, freqSelect, categorySelect),
+    collect: () => collect(els, bydayBoxes, seed, selectedAttendees, freqSelect, categorySelect),
     getInvites: () =>
       [...newlyInvited].map((pk) => ({ pubkey: pk, name: selectedAttendees.get(pk) || "" })),
     focusTitle: () => els.title.focus(),
   };
 }
 
+// ── form construction (verbatim structure of the classic editor.js markup,
+// built directly with `El` instead of an innerHTML template + querySelector) ──
+
+function labeledRow(labelText: string, extraClass?: string): { row: El; label: El } {
+  const row = createEl("div");
+  row.addClass("cal-editor-row");
+  if (extraClass) row.addClass(extraClass);
+  const label = createEl("span");
+  label.addClass("cal-editor-label");
+  label.text(labelText);
+  row.append(label);
+  return { row, label };
+}
+
+function buildSelectBtn(cls: string, withSwatch: boolean): SelectBtnEls {
+  const button = createEl("button");
+  button.attr("type", "button");
+  button.addClass(cls);
+  button.addClass("cal-select-btn");
+  let swatch: El | null = null;
+  if (withSwatch) {
+    swatch = createEl("span");
+    swatch.addClass("cal-select-swatch");
+    button.append(swatch);
+  }
+  const label = createEl("span");
+  label.addClass("cal-select-label");
+  button.append(label);
+  const caret = createEl("span");
+  caret.addClass("cal-select-caret");
+  caret.addClass("px-icon");
+  caret.addClass("px-chevron-down");
+  button.append(caret);
+  return { button, label, swatch };
+}
+
+function buildByday(): { host: El; boxes: El[] } {
+  const host = createEl("div");
+  host.addClass("cal-editor-byday");
+  const boxes: El[] = [];
+  for (let i = 0; i < WEEKDAY_CODES.length; i++) {
+    const lbl = createEl("label");
+    lbl.addClass("cal-editor-byday-day");
+    const cb = createEl("input");
+    cb.attr("type", "checkbox");
+    cb.attr("value", WEEKDAY_CODES[i]);
+    const text = createEl("span");
+    text.text(WEEKDAY_SHORT[i]);
+    lbl.append(cb);
+    lbl.append(text);
+    host.append(lbl);
+    boxes.push(cb);
+  }
+  return { host, boxes };
+}
+
+function buildForm(root: El, n: number): { els: FormEls; bydayBoxes: El[] } {
+  // Title
+  const { row: titleRow } = labeledRow("Title");
+  const title = createEl("input");
+  title.attr("type", "text");
+  title.addClass("cal-editor-title");
+  title.attr("maxlength", "120");
+  title.attr("placeholder", "(no title)");
+  titleRow.append(title);
+  root.append(titleRow);
+
+  // When
+  const { row: whenRow } = labeledRow("When");
+  const whenWrap = createEl("div");
+  whenWrap.addClass("cal-editor-when");
+  const startDate = createEl("input");
+  startDate.attr("type", "date");
+  startDate.addClass("cal-editor-start-date");
+  const startTime = createEl("input");
+  startTime.attr("type", "time");
+  startTime.addClass("cal-editor-start-time");
+  const dash = createEl("span");
+  dash.addClass("cal-editor-dash");
+  dash.text("→");
+  const endDate = createEl("input");
+  endDate.attr("type", "date");
+  endDate.addClass("cal-editor-end-date");
+  const endTime = createEl("input");
+  endTime.attr("type", "time");
+  endTime.addClass("cal-editor-end-time");
+  whenWrap.append(startDate);
+  whenWrap.append(startTime);
+  whenWrap.append(dash);
+  whenWrap.append(endDate);
+  whenWrap.append(endTime);
+  whenRow.append(whenWrap);
+  root.append(whenRow);
+
+  // All-day
+  const { row: allDayRow } = labeledRow("");
+  const allDayLabel = createEl("label");
+  allDayLabel.addClass("cal-editor-checkbox");
+  const allDay = createEl("input");
+  allDay.attr("type", "checkbox");
+  allDay.addClass("cal-editor-allday");
+  const allDaySpan = createEl("span");
+  allDaySpan.text("All-day");
+  allDayLabel.append(allDay);
+  allDayLabel.append(allDaySpan);
+  allDayRow.append(allDayLabel);
+  root.append(allDayRow);
+
+  // Category
+  const { row: categoryRow } = labeledRow("Category");
+  const category = buildSelectBtn("cal-editor-category", true);
+  categoryRow.append(category.button);
+  root.append(categoryRow);
+
+  // Location
+  const { row: locationRow } = labeledRow("Location");
+  const location = createEl("input");
+  location.attr("type", "text");
+  location.addClass("cal-editor-location");
+  location.attr("maxlength", "200");
+  locationRow.append(location);
+  root.append(locationRow);
+
+  // Invite
+  const { row: inviteRow } = labeledRow("Invite");
+  const attendeesWrap = createEl("div");
+  attendeesWrap.addClass("cal-editor-attendees");
+  const attendeeChips = createEl("div");
+  attendeeChips.addClass("cal-editor-attendee-chips");
+  const attendeeDetails = createEl("details");
+  attendeeDetails.addClass("cal-editor-attendee-picker");
+  const attendeeSummary = createEl("summary");
+  attendeeSummary.addClass("cal-btn");
+  attendeeSummary.text("+ Add invitee");
+  const attendeeList = createEl("div");
+  attendeeList.addClass("cal-editor-attendee-list");
+  attendeeDetails.append(attendeeSummary);
+  attendeeDetails.append(attendeeList);
+  attendeesWrap.append(attendeeChips);
+  attendeesWrap.append(attendeeDetails);
+  inviteRow.append(attendeesWrap);
+  root.append(inviteRow);
+
+  // Repeats
+  const { row: repeatsRow } = labeledRow("Repeats");
+  const repeatWrap = createEl("div");
+  repeatWrap.addClass("cal-editor-repeat");
+  const freq = buildSelectBtn("cal-editor-freq", false);
+  const intervalWrap = createEl("span");
+  intervalWrap.addClass("cal-editor-interval-wrap");
+  intervalWrap.setHidden(true);
+  const everyLabel = createEl("span");
+  everyLabel.text("every ");
+  const interval = createEl("input");
+  interval.attr("type", "number");
+  interval.addClass("cal-editor-interval");
+  interval.attr("min", "1");
+  interval.attr("max", "99");
+  interval.setValue("1");
+  const intervalUnit = createEl("span");
+  intervalUnit.addClass("cal-editor-interval-unit");
+  intervalWrap.append(everyLabel);
+  intervalWrap.append(interval);
+  intervalWrap.append(intervalUnit);
+  repeatWrap.append(freq.button);
+  repeatWrap.append(intervalWrap);
+  repeatsRow.append(repeatWrap);
+  root.append(repeatsRow);
+
+  // On (byday)
+  const { row: rowByday } = labeledRow("On", "cal-editor-row-byday");
+  rowByday.setHidden(true);
+  const { host: byday, boxes: bydayBoxes } = buildByday();
+  rowByday.append(byday);
+  root.append(rowByday);
+
+  // Ends
+  const { row: rowRend } = labeledRow("Ends", "cal-editor-row-rend");
+  rowRend.setHidden(true);
+  const rendWrap = createEl("div");
+  rendWrap.addClass("cal-editor-rend");
+  const rendName = "cal-rend-" + n;
+
+  const neverLabel = createEl("label");
+  neverLabel.addClass("cal-editor-checkbox");
+  const rendNever = createEl("input");
+  rendNever.attr("type", "radio");
+  rendNever.attr("name", rendName);
+  rendNever.attr("value", "never");
+  rendNever.setChecked(true);
+  const neverText = createEl("span");
+  neverText.text("Never");
+  neverLabel.append(rendNever);
+  neverLabel.append(neverText);
+
+  const onLabel = createEl("label");
+  onLabel.addClass("cal-editor-checkbox");
+  const rendOn = createEl("input");
+  rendOn.attr("type", "radio");
+  rendOn.attr("name", rendName);
+  rendOn.attr("value", "on");
+  const onText = createEl("span");
+  onText.text("On");
+  const until = createEl("input");
+  until.attr("type", "date");
+  until.addClass("cal-editor-until");
+  onLabel.append(rendOn);
+  onLabel.append(onText);
+  onLabel.append(until);
+
+  const afterLabel = createEl("label");
+  afterLabel.addClass("cal-editor-checkbox");
+  const rendAfter = createEl("input");
+  rendAfter.attr("type", "radio");
+  rendAfter.attr("name", rendName);
+  rendAfter.attr("value", "after");
+  const afterText = createEl("span");
+  afterText.text("After");
+  const count = createEl("input");
+  count.attr("type", "number");
+  count.addClass("cal-editor-count");
+  count.attr("min", "1");
+  count.attr("max", "999");
+  count.setValue("10");
+  const occurrencesText = createEl("span");
+  occurrencesText.text("occurrences");
+  afterLabel.append(rendAfter);
+  afterLabel.append(afterText);
+  afterLabel.append(count);
+  afterLabel.append(occurrencesText);
+
+  rendWrap.append(neverLabel);
+  rendWrap.append(onLabel);
+  rendWrap.append(afterLabel);
+  rowRend.append(rendWrap);
+  root.append(rowRend);
+
+  // Notes
+  const { row: notesRow } = labeledRow("Notes", "cal-editor-row-notes");
+  const notes = createEl("textarea");
+  notes.addClass("cal-editor-notes");
+  notes.attr("rows", "5");
+  notes.attr("spellcheck", "false");
+  notesRow.append(notes);
+  root.append(notesRow);
+
+  return {
+    els: {
+      title,
+      startDate,
+      startTime,
+      endDate,
+      endTime,
+      allDay,
+      category,
+      location,
+      notes,
+      freq,
+      intervalWrap,
+      interval,
+      intervalUnit,
+      rowByday,
+      byday,
+      rowRend,
+      rend: { never: rendNever, on: rendOn, after: rendAfter },
+      until,
+      count,
+      attendeeChips,
+      attendeeList,
+      attendeeDetails,
+    },
+    bydayBoxes,
+  };
+}
+
 // Wire a `.cal-select-btn` so it behaves like a select: clicking opens the
-// project context menu; picking an item updates dataset.value + the label.
+// project context menu; picking an item updates the dataset value + the
+// label (and swatch, when the button has one).
 function makeSelect(
-  button: HTMLButtonElement,
+  button: El,
+  labelEl: El,
+  swatchEl: El | null,
   options: Array<{ value: string; label: string; swatch?: string }>,
   onChange?: (value: string) => void,
 ): SelectHandle {
-  const labelEl = button.querySelector<HTMLElement>(".cal-select-label")!;
-  const swatchEl = button.querySelector<HTMLElement>(".cal-select-swatch");
   function setValue(value: string, { fireChange = false }: { fireChange?: boolean } = {}): void {
     const opt = options.find((o) => o.value === value) || options[0];
-    button.dataset.value = opt.value;
-    labelEl.textContent = opt.label;
+    button.setData("value", opt.value);
+    labelEl.text(opt.label);
     if (swatchEl) {
       if (opt.swatch) {
-        swatchEl.style.background = opt.swatch;
-        swatchEl.hidden = false;
+        swatchEl.style("background", opt.swatch);
+        swatchEl.setHidden(false);
       } else {
-        swatchEl.hidden = true;
+        swatchEl.setHidden(true);
       }
     }
     if (fireChange && onChange) onChange(opt.value);
   }
-  button.addEventListener("click", (e: MouseEvent) => {
+  button.on("click", (e) => {
     e.preventDefault();
-    const rect = button.getBoundingClientRect();
+    const rect = button.measure();
     openContextMenu(
       rect.left,
       rect.bottom + 2,
@@ -248,94 +497,78 @@ function makeSelect(
     );
   });
   setValue(options[0].value);
-  return { setValue, getValue: () => button.dataset.value! };
+  return { setValue, getValue: () => button.getData("value")! };
 }
 
 function populate(
-  els: EditorEls,
+  els: FormEls,
+  bydayBoxes: El[],
   e: EventSeed,
   freqSelect: SelectHandle,
   categorySelect: SelectHandle,
 ): void {
-  els.title.value = e.title || "";
-  els.location.value = e.location || "";
-  els.notes.value = e.notes || "";
+  els.title.setValue(e.title || "");
+  els.location.setValue(e.location || "");
+  els.notes.setValue(e.notes || "");
   categorySelect.setValue(e.category || "personal");
-  els.allDay.checked = !!e.allDay;
+  els.allDay.setChecked(!!e.allDay);
   const start = new Date(e.dtStart);
   const endRaw = new Date(e.dtEnd);
   const endDisplay = e.allDay ? addDays(endRaw, -1) : endRaw;
-  els.startDate.value = toDateInput(start);
-  els.startTime.value = toTimeInput(start);
-  els.endDate.value = toDateInput(endDisplay);
-  els.endTime.value = toTimeInput(endRaw);
+  els.startDate.setValue(toDateInput(start));
+  els.startTime.setValue(toTimeInput(start));
+  els.endDate.setValue(toDateInput(endDisplay));
+  els.endTime.setValue(toTimeInput(endRaw));
 
   const r = e.recur || null;
   freqSelect.setValue(r?.freq || "none");
-  els.interval.value = String(r?.interval || 1);
+  els.interval.setValue(String(r?.interval || 1));
   if (r?.byday) {
-    for (const cb of els.byday.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
-      cb.checked = r.byday.includes(cb.value);
+    for (let i = 0; i < WEEKDAY_CODES.length; i++) {
+      bydayBoxes[i].setChecked(r.byday.includes(WEEKDAY_CODES[i]));
     }
   } else {
     const seedDow = WEEKDAY_CODES[new Date(e.dtStart).getDay()];
-    for (const cb of els.byday.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
-      cb.checked = cb.value === seedDow;
+    for (let i = 0; i < WEEKDAY_CODES.length; i++) {
+      bydayBoxes[i].setChecked(WEEKDAY_CODES[i] === seedDow);
     }
   }
   if (r?.until) {
-    els.rowRend.querySelector<HTMLInputElement>('input[type="radio"][value="on"]')!.checked = true;
-    els.until.value = toDateInput(new Date(r.until));
+    els.rend.on.setChecked(true);
+    els.until.setValue(toDateInput(new Date(r.until)));
   } else if (r?.count) {
-    els.rowRend.querySelector<HTMLInputElement>('input[type="radio"][value="after"]')!.checked =
-      true;
-    els.count.value = String(r.count);
+    els.rend.after.setChecked(true);
+    els.count.setValue(String(r.count));
   } else {
-    els.rowRend.querySelector<HTMLInputElement>('input[type="radio"][value="never"]')!.checked =
-      true;
+    els.rend.never.setChecked(true);
   }
-  if (!els.until.value) els.until.value = toDateInput(addDays(new Date(e.dtStart), 90));
+  if (!els.until.getValue()) els.until.setValue(toDateInput(addDays(new Date(e.dtStart), 90)));
 }
 
-function populateByday(host: HTMLElement): void {
-  host.replaceChildren();
-  for (let i = 0; i < WEEKDAY_CODES.length; i++) {
-    const lbl = document.createElement("label");
-    lbl.className = "cal-editor-byday-day";
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.value = WEEKDAY_CODES[i];
-    const text = document.createElement("span");
-    text.textContent = WEEKDAY_SHORT[i];
-    lbl.appendChild(cb);
-    lbl.appendChild(text);
-    host.appendChild(lbl);
-  }
+function applyAllDay(els: FormEls): void {
+  const off = els.allDay.getChecked();
+  els.startTime.setDisabled(off);
+  els.endTime.setDisabled(off);
 }
 
-function applyAllDay(els: EditorEls): void {
-  const off = els.allDay.checked;
-  els.startTime.disabled = off;
-  els.endTime.disabled = off;
-}
-
-function applyRecurUI(els: EditorEls): void {
-  const f = els.freq.dataset.value || "none";
+function applyRecurUI(els: FormEls): void {
+  const f = els.freq.button.getData("value") || "none";
   const off = f === "none";
-  els.intervalWrap.hidden = off;
-  els.rowRend.hidden = off;
-  els.rowByday.hidden = f !== "WEEKLY";
-  els.intervalUnit.textContent =
-    f === "WEEKLY" ? "weeks" : f === "MONTHLY" ? "months" : f === "YEARLY" ? "years" : "";
+  els.intervalWrap.setHidden(off);
+  els.rowRend.setHidden(off);
+  els.rowByday.setHidden(f !== "WEEKLY");
+  els.intervalUnit.text(
+    f === "WEEKLY" ? "weeks" : f === "MONTHLY" ? "months" : f === "YEARLY" ? "years" : "",
+  );
 }
 
 async function populateAttendeePicker(
-  els: EditorEls,
+  els: FormEls,
   selected: Map<string, string>,
   newlyInvited: Set<string>,
   onChange: () => void,
 ): Promise<void> {
-  els.attendeeList.replaceChildren();
+  els.attendeeList.clearChildren();
   let peers: Array<{ pubkey: string; screenName?: string; lastSeen?: number }> = [];
   try {
     const { getKnownPeers } = await import("../../mail/net.ts");
@@ -344,47 +577,48 @@ async function populateAttendeePicker(
     console.warn("[calendar] could not load peer roster:", e);
   }
   if (peers.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "cal-editor-attendee-empty";
-    empty.textContent = "No known peers yet. Open Buzz or send Mail first.";
-    els.attendeeList.appendChild(empty);
+    const empty = createEl("div");
+    empty.addClass("cal-editor-attendee-empty");
+    empty.text("No known peers yet. Open Buzz or send Mail first.");
+    els.attendeeList.append(empty);
     return;
   }
   for (const peer of peers) {
     if (selected.has(peer.pubkey)) continue;
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "cal-editor-attendee-option";
+    const row = createEl("button");
+    row.attr("type", "button");
+    row.addClass("cal-editor-attendee-option");
     const display = peer.screenName || "(unnamed)";
-    row.textContent = display + "  ·  " + peer.pubkey.slice(0, 12) + "…";
-    row.addEventListener("click", () => {
+    row.text(display + "  ·  " + peer.pubkey.slice(0, 12) + "…");
+    row.on("click", () => {
       selected.set(peer.pubkey, peer.screenName || "");
       newlyInvited.add(peer.pubkey);
-      els.attendeeDetails.open = false;
+      els.attendeeDetails.removeAttr("open");
       onChange();
-      populateAttendeePicker(els, selected, newlyInvited, onChange);
+      void populateAttendeePicker(els, selected, newlyInvited, onChange);
     });
-    els.attendeeList.appendChild(row);
+    els.attendeeList.append(row);
   }
 }
 
 function collect(
-  els: EditorEls,
+  els: FormEls,
+  bydayBoxes: El[],
   seed: EventSeed,
   selectedAttendees: Map<string, string>,
   freqSelect: SelectHandle,
   categorySelect: SelectHandle,
 ): Record<string, unknown> {
-  const allDay = els.allDay.checked;
-  const sd = parseDateInput(els.startDate.value) || startOfDay(new Date(seed.dtStart));
-  const ed = parseDateInput(els.endDate.value) || sd;
+  const allDay = els.allDay.getChecked();
+  const sd = parseDateInput(els.startDate.getValue()) || startOfDay(new Date(seed.dtStart));
+  const ed = parseDateInput(els.endDate.getValue()) || sd;
   let dtStart: number, dtEnd: number;
   if (allDay) {
     dtStart = startOfDay(sd).getTime();
     dtEnd = startOfDay(addDays(ed, 1)).getTime();
   } else {
-    const [sh, sm] = parseTimeInput(els.startTime.value);
-    const [eh, em] = parseTimeInput(els.endTime.value);
+    const [sh, sm] = parseTimeInput(els.startTime.getValue());
+    const [eh, em] = parseTimeInput(els.endTime.getValue());
     const start = new Date(sd);
     start.setHours(sh, sm, 0, 0);
     const end = new Date(ed);
@@ -393,16 +627,16 @@ function collect(
     dtStart = start.getTime();
     dtEnd = end.getTime();
   }
-  const recur = collectRecur(els, dtStart, freqSelect);
+  const recur = collectRecur(els, bydayBoxes, dtStart, freqSelect);
   const existingAttendees = Array.isArray(seed.attendees) ? seed.attendees : [];
   const attendees = [...selectedAttendees].map(([pubkey, name]) => {
     const prev = existingAttendees.find((a) => a.pubkey === pubkey);
     return prev ? { ...prev, name: name || prev.name } : { pubkey, name, rsvp: "pending" };
   });
   return {
-    title: els.title.value.trim(),
-    location: els.location.value.trim(),
-    notes: els.notes.value,
+    title: els.title.getValue().trim(),
+    location: els.location.getValue().trim(),
+    notes: els.notes.getValue(),
     category: categorySelect.getValue() || "other",
     allDay,
     dtStart,
@@ -416,116 +650,42 @@ function collect(
   };
 }
 
-function collectRecur(els: EditorEls, dtStart: number, freqSelect: SelectHandle): RecurRule | null {
+function collectRecur(
+  els: FormEls,
+  bydayBoxes: El[],
+  dtStart: number,
+  freqSelect: SelectHandle,
+): RecurRule | null {
   const freq = freqSelect.getValue();
   if (freq === "none") return null;
-  const interval = Math.max(1, parseInt(els.interval.value, 10) || 1);
+  const interval = Math.max(1, parseInt(els.interval.getValue(), 10) || 1);
   const rule: RecurRule = { freq, interval };
   if (freq === "WEEKLY") {
     const byday: string[] = [];
-    for (const cb of els.byday.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
-      if (cb.checked) byday.push(cb.value);
+    for (let i = 0; i < WEEKDAY_CODES.length; i++) {
+      if (bydayBoxes[i].getChecked()) byday.push(WEEKDAY_CODES[i]);
     }
     if (byday.length) rule.byday = byday;
   } else if (freq === "MONTHLY") {
     rule.bymonthday = new Date(dtStart).getDate();
   }
-  const rendChecked = [...els.rendInputs].find((r) => r.checked)?.value || "never";
+  const rendChecked = els.rend.on.getChecked()
+    ? "on"
+    : els.rend.after.getChecked()
+      ? "after"
+      : "never";
   if (rendChecked === "on") {
-    const until = parseDateInput(els.until.value);
+    const until = parseDateInput(els.until.getValue());
     if (until) {
       until.setHours(23, 59, 59, 999);
       rule.until = until.getTime();
     }
   } else if (rendChecked === "after") {
-    const nn = Math.max(1, parseInt(els.count.value, 10) || 1);
+    const nn = Math.max(1, parseInt(els.count.getValue(), 10) || 1);
     rule.count = nn;
   }
   return rule;
 }
-
-// The editor form markup (tpl-calendar-editor minus the actions row, which the
-// toolkit view owns as widgets).
-const EDITOR_HTML = `
-  <div class="cal-editor-row">
-    <span class="cal-editor-label">Title</span>
-    <input type="text" class="cal-editor-title" maxlength="120" placeholder="(no title)" />
-  </div>
-  <div class="cal-editor-row">
-    <span class="cal-editor-label">When</span>
-    <div class="cal-editor-when">
-      <input type="date" class="cal-editor-start-date" />
-      <input type="time" class="cal-editor-start-time" />
-      <span class="cal-editor-dash">→</span>
-      <input type="date" class="cal-editor-end-date" />
-      <input type="time" class="cal-editor-end-time" />
-    </div>
-  </div>
-  <div class="cal-editor-row">
-    <span class="cal-editor-label"></span>
-    <label class="cal-editor-checkbox">
-      <input type="checkbox" class="cal-editor-allday" />
-      <span>All-day</span>
-    </label>
-  </div>
-  <div class="cal-editor-row">
-    <span class="cal-editor-label">Category</span>
-    <button type="button" class="cal-editor-category cal-select-btn">
-      <span class="cal-select-swatch"></span>
-      <span class="cal-select-label"></span>
-      <span class="cal-select-caret px-icon px-chevron-down"></span>
-    </button>
-  </div>
-  <div class="cal-editor-row">
-    <span class="cal-editor-label">Location</span>
-    <input type="text" class="cal-editor-location" maxlength="200" />
-  </div>
-  <div class="cal-editor-row">
-    <span class="cal-editor-label">Invite</span>
-    <div class="cal-editor-attendees">
-      <div class="cal-editor-attendee-chips"></div>
-      <details class="cal-editor-attendee-picker">
-        <summary class="cal-btn">+ Add invitee</summary>
-        <div class="cal-editor-attendee-list"></div>
-      </details>
-    </div>
-  </div>
-  <div class="cal-editor-row">
-    <span class="cal-editor-label">Repeats</span>
-    <div class="cal-editor-repeat">
-      <button type="button" class="cal-editor-freq cal-select-btn">
-        <span class="cal-select-label"></span>
-        <span class="cal-select-caret px-icon px-chevron-down"></span>
-      </button>
-      <span class="cal-editor-interval-wrap" hidden>
-        every
-        <input type="number" class="cal-editor-interval" min="1" max="99" value="1" />
-        <span class="cal-editor-interval-unit"></span>
-      </span>
-    </div>
-  </div>
-  <div class="cal-editor-row cal-editor-row-byday" hidden>
-    <span class="cal-editor-label">On</span>
-    <div class="cal-editor-byday"></div>
-  </div>
-  <div class="cal-editor-row cal-editor-row-rend" hidden>
-    <span class="cal-editor-label">Ends</span>
-    <div class="cal-editor-rend">
-      <label class="cal-editor-checkbox"><input type="radio" name="rend" value="never" checked /><span>Never</span></label>
-      <label class="cal-editor-checkbox"><input type="radio" name="rend" value="on" /><span>On</span>
-        <input type="date" class="cal-editor-until" />
-      </label>
-      <label class="cal-editor-checkbox"><input type="radio" name="rend" value="after" /><span>After</span>
-        <input type="number" class="cal-editor-count" min="1" max="999" value="10" />
-        <span>occurrences</span>
-      </label>
-    </div>
-  </div>
-  <div class="cal-editor-row cal-editor-row-notes">
-    <span class="cal-editor-label">Notes</span>
-    <textarea class="cal-editor-notes" rows="5" spellcheck="false"></textarea>
-  </div>
-`;
 
 // The classic editor style.css rules that PAINT the form, minus the actions
 // row (a toolkit widget now) + the outer window frame. Adopted into the editor

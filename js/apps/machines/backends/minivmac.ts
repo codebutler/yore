@@ -9,10 +9,13 @@
 // Legacy VMs that stored the disk under `snapshot` (mislabelled) still boot;
 // the next power-off migrates bytes into disks/hda and clears the snapshot.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. The canvas is a PLAIN `El` (never
+// `sdk/platform/canvas.ts`'s `CanvasEl`/`transferControlToOffscreen`) — the
+// engine host (js/wasm-worker/worker-host.ts) calls `getContext("2d")` on it
+// itself, which throws on a transferred-offscreen canvas.
 
-import { createEl, wrapUnknown } from "../../../../sdk/platform/dom.ts";
+import { createEl } from "../../../../sdk/platform/dom.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.ts";
@@ -57,14 +60,10 @@ export const minivmacBackend: Backend = {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
-      const host = wrapUnknown(container);
-      // A plain canvas, NOT the sdk/platform/canvas.ts primitive: the engine
-      // host (js/wasm-worker/worker-host.ts) calls getContext("2d") on this
-      // element itself, which throws on a transferred-offscreen canvas.
       const cv = createEl("canvas");
       cv.attr("width", "512");
       cv.attr("height", "342"); // native Mac Plus resolution
-      const screen = mountGuestScreen(host.raw, cv.raw);
+      const screen = mountGuestScreen(container, cv);
 
       const config = profile.config as unknown as MinivmacConfig;
       const romBytes = await bytesOf(config.rom);
@@ -82,7 +81,7 @@ export const minivmacBackend: Backend = {
       const activity = createActivityEmitter();
       const engine = await startEngine({
         engineUrl: ENGINE_URL,
-        canvas: cv.raw as HTMLCanvasElement,
+        canvas: cv,
         romBytes, // Uint8Array — the harness copies into MEMFS / a disk SAB
         diskBytes,
         onDiskActivity: () => activity.pulse("hdd", "root"),

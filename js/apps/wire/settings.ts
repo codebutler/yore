@@ -1,6 +1,10 @@
-// Persisted Wire settings — share roots, hot list, wishlist. Tiny
-// localStorage wrappers; the IDB-backed partial-download state lives
-// separately in partials-db.js.
+// Persisted Wire settings — share roots, hot list, wishlist. Stored via
+// app-state.ts's storage wrapper (routed through js/app-state.ts's loose seam —
+// this file is nodom-checked, and `localStorage` isn't declared under the
+// webworker lib); the IDB-backed partial-download state lives separately in
+// partials-db.js.
+
+import { storage } from "../../app-state.ts";
 
 const KEY_ROOTS = "cb:wire:shareRoots";
 const KEY_HOT = "cb:wire:hotlist";
@@ -20,7 +24,7 @@ export interface WishlistEntry {
 
 function read<T>(key: string, fallback: T[]): T[] {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = storage.get(key);
     if (!raw) return fallback;
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as T[]) : fallback;
@@ -31,8 +35,11 @@ function read<T>(key: string, fallback: T[]): T[] {
 
 function write<T>(key: string, value: T[]) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+    storage.set(key, JSON.stringify(value));
+  } catch {
+    // pre-change behavior: a throwing JSON.stringify (e.g. a circular value)
+    // is swallowed, same as the classic try/catch around localStorage.setItem.
+  }
 }
 
 export function getShareRoots(): string[] {

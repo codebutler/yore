@@ -78,3 +78,11 @@ export function isWindowMinimized(el: unknown): boolean {
   const win = isWindowEl(el) ? el : closestWindow(el);
   return !!win && win.classList.contains("minimized");
 }
+
+/** True when an opaque window handle currently carries `dataset.closed` —
+ *  the DOM-free replacement for `el.dataset.closed` truthiness checks (a
+ *  window mid-hide-fade, or `startClosed` at mount, sets this). */
+export function isWindowClosed(el: unknown): boolean {
+  const win = isWindowEl(el) ? el : closestWindow(el);
+  return !!win && !!win.dataset.closed;
+}

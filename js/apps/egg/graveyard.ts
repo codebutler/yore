@@ -31,20 +31,20 @@ export function pushPet(record: PetRecord) {
 // sprites and drawNumber() for tiny digits. Keeps render.js as the single
 // owner of glyph data — we just orchestrate layout here.
 export function drawGraveyardScreen(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   _state: EggState | null,
   {
     blit,
     drawNumber,
   }: {
     blit: (
-      ctx: CanvasRenderingContext2D,
+      ctx: OffscreenCanvasRenderingContext2D,
       sprite: number[][] | null,
       x: number,
       y: number,
       invert?: boolean,
     ) => void;
-    drawNumber: (ctx: CanvasRenderingContext2D, n: number, x: number, y: number) => void;
+    drawNumber: (ctx: OffscreenCanvasRenderingContext2D, n: number, x: number, y: number) => void;
   },
 ) {
   const list = listPets();

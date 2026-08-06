@@ -38,6 +38,13 @@ export interface PointerLock {
    *  caller never sees a spurious first delta. Caller owns the returned
    *  disposer. */
   onDelta(fn: (dx: number, dy: number) => void): Dispose;
+  /** Fires on every `pointerlockchange` (lock engaged OR released, by
+   *  `request()`/`exit()` OR the browser itself — Escape, tab switch), with
+   *  the freshly-read `locked()` state. Document-scoped like `onDelta` (the
+   *  event target retargets unpredictably across shadow boundaries), so a
+   *  caller with several locked elements filters on its own element's
+   *  `locked()` inside the callback if it needs to tell them apart. */
+  onChange(fn: (locked: boolean) => void): Dispose;
 }
 
 /** Build a `PointerLock` over `el` — see `PointerLock` for the contract. */
@@ -70,6 +77,11 @@ export function pointerLock(el: El): PointerLock {
       // element the browser happens to target them at.
       document.addEventListener("mousemove", onMove);
       return () => document.removeEventListener("mousemove", onMove);
+    },
+    onChange(fn: (locked: boolean) => void): Dispose {
+      const onChange = () => fn(isLocked());
+      document.addEventListener("pointerlockchange", onChange);
+      return () => document.removeEventListener("pointerlockchange", onChange);
     },
   };
 }

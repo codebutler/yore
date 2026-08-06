@@ -70,7 +70,12 @@ import {
 import { createCanvas, type CanvasSurface, type CanvasBox } from "../../sdk/platform/canvas.ts";
 import { prefersDark } from "../../sdk/gui/toolkit.ts";
 import { pushHandler } from "../keyboard.ts";
-import { getObstacleRects, getObstacleCellSet, fillObstacleMask } from "../desktop-obstacles.ts";
+import {
+  getObstacleRects,
+  getObstacleCellSet,
+  fillObstacleMask,
+  punchObstacle,
+} from "../desktop-obstacles.ts";
 import { getProc } from "../app-registry.ts";
 import { importCss } from "../css-import.ts";
 import type {
@@ -185,6 +190,9 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
     getObstacleRects(selectors?: string[]): ObstacleRect[] {
       return getObstacleRects(selectors).map(toObstacle);
     },
+    punchObstacle(id: string, dx: number, dy: number) {
+      punchObstacle(id, dx, dy);
+    },
     getObstacleCellSet(cell: number, selectors?: string[]) {
       return getObstacleCellSet(cell, selectors);
     },
@@ -284,6 +292,9 @@ export function makeWindowedHost({
     // become no-ops here, so the same draw/update functions work.
     getObstacleRects(): ObstacleRect[] {
       return [];
+    },
+    punchObstacle() {
+      // No desktop obstacles in windowed mode: nothing to punch.
     },
     getObstacleCellSet() {
       return new Set<string>();

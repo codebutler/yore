@@ -21,14 +21,14 @@
 // otherwise" case the old CSS-adoption machinery hedged against no longer
 // exists; this file needs no per-root stylesheet adoption at all.
 //
-// The container is a raw DOM element (Mail's own driver hands it over as
-// `unknown`, cast once by mail-window.ts) — that's the one seam that keeps
-// this file DOM-typed rather than DOM-free. Registered in
-// tsconfig.drivers.json (not tsconfig.nodom.json) like calendar's other
-// `-window.ts` drivers; zero `any`.
+// The container arrives as an opaque `unknown` handout (Mail's own driver
+// hands it over via its preview-renderer registry) — wrapped once via
+// `wrapUnknown`, and the built widget tree is handed back through it via
+// `Widget.mountInto`, so this file is DOM-free end to end (#627 Phase 3):
+// checked with the no-DOM lib by tsconfig.nodom.json.
 
 import { Box, Span, Label, Button, type Widget } from "../../../sdk/gui/toolkit.ts";
-import { wrapUnknown, wrapEl } from "../../../sdk/platform/dom.ts";
+import { resetHost } from "../../../sdk/platform/dom.ts";
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
@@ -68,9 +68,7 @@ function appendRow(card: Box, label: string, value: Widget): void {
 
 export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): void {
   const env = envUnknown as EnvelopeSlice | null | undefined;
-  const host = wrapUnknown(hostUnknown);
-  host.clearChildren();
-  host.style("padding", "8px 0");
+  resetHost(hostUnknown, { padding: "8px 0" });
 
   let payload: InvitePayload | null = null;
   try {
@@ -84,7 +82,7 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
       .text("(Could not parse invite payload.)")
       .color("rgb(201 58 58)")
       .italic();
-    host.append(wrapEl(err.el as HTMLElement));
+    err.mountInto(hostUnknown);
     return;
   }
   const invite = payload;
@@ -210,5 +208,5 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
 
   card.child(new Box().flexRow().gap(6).mT(4).children([acceptBtn, declineBtn]));
 
-  host.append(wrapEl(card.el as HTMLElement));
+  card.mountInto(hostUnknown);
 }

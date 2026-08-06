@@ -82,6 +82,41 @@ export interface EngineHostOpts {
   /** Fires when the engine re-asserts a size ("external"/"once-then-css"
    *  modes only) — the window frame follows. */
   onGeom?(w: number, h: number): void;
+  /** "external" sizing only: keep the stage box (`attach`) — and, unless
+   *  `resizeWindow` is false, the owning yore-window frame too — "snug"
+   *  around the canvas in BOTH resize directions (ScummVM is the first real
+   *  consumer; see the sdl-emscripten rules doc's "two canvas sizing modes"
+   *  section):
+   *    - user resize (`yore-window-geom-changed`): the canvas + stage CSS
+   *      size follow the window's own content box (`windowBorder` is the
+   *      chrome's non-content pixels — border × 2, titlebar + borders).
+   *    - engine resize (the canvas's OWN rendered size changes, e.g. the
+   *      engine adopts a different resolution): the stage — and the
+   *      yore-window frame, unless `resizeWindow` is false (the mobile
+   *      case) — follow the canvas.
+   *  Both directions are skipped below `minWidth`/`minHeight`; the engine-
+   *  resize direction is ALSO skipped while `document.fullscreenElement` is
+   *  set (the canvas overlays the page then — resizing chrome around it is
+   *  meaningless — see the rules doc's "Skip while fullscreened" note).
+   *  `readyGate`, if given, gates the USER-resize direction only — while it
+   *  returns false (a loading/empty/error placeholder is showing) a drag
+   *  doesn't restyle the not-yet-visible canvas. */
+  fitToCanvas?: {
+    minWidth: number;
+    minHeight: number;
+    windowBorder: { width: number; height: number };
+    resizeWindow: boolean;
+    readyGate?(): boolean;
+  };
+  /** Extra DOM ids the engine resolves via `document.getElementById` beyond
+   *  the canvas itself, keyed by the id string the glue looks it up with —
+   *  an `El` the program already built (a HUD span/canvas) and appended
+   *  under `attach` itself. Shimmed alongside the canvas id by
+   *  `ensureCanvasWiring()` and restored together at `teardown()` (TuxRacer.js
+   *  resolves EIGHT ids this way: the canvas plus seven HUD elements — see
+   *  the sdl-emscripten rules doc's shadow-DOM section for why the shim is
+   *  needed at all). */
+  extraIds?: Record<string, El>;
 }
 
 /** Opaque resolved-Module handle from `EngineHost.boot()`. A program casts
@@ -94,21 +129,31 @@ export interface EngineBridge {
 
 export interface EngineBootOpts {
   /** The glue script URL — omit only if the glue is already loaded by some
-   *  other means (not used by any current consumer). */
+   *  other means, or `mode` is "self-managed" (no glue script to load). */
   scriptUrl?: string;
   /** Module config VALUES from the program: `arguments`, `locateFile`,
    *  `preRun`, `print`/`printErr`, etc. — plain data/functions, no DOM.
    *  `EngineHost` mutates this SAME object in place to inject `canvas`
    *  before handing it to the glue, so a `preRun` closure that captured
    *  this reference sees the runtime-attached `FS` too (mirrors how the
-   *  glue itself mutates the config object it's given). */
-  moduleConfig: Record<string, unknown>;
+   *  glue itself mutates the config object it's given). Ignored (and
+   *  optional) for "self-managed" mode — there's no Module object to
+   *  inject `canvas` into. */
+  moduleConfig?: Record<string, unknown>;
   /** "classic": a non-module `<script>` whose `Module` resolves via the
    *  window global convention. "modularize": `-sMODULARIZE` factory
    *  (`window[factoryName](config) -> Promise<Module>`), required for any
    *  off-thread (PROXY_TO_PTHREAD) build so relaunch gets a fresh,
-   *  scope-isolated instance (see the rules doc's off-thread section). */
-  mode: "classic" | "modularize";
+   *  scope-isolated instance (see the rules doc's off-thread section).
+   *  "self-managed": the program resolves its OWN engine module (TuxRacer.js
+   *  is a plain ES module the driver `import()`s itself; it calls
+   *  `document.getElementById`/`canvas.getContext` directly and never
+   *  receives a `Module.canvas` injection) but still wants this host's
+   *  shared DOM wiring — the getElementById/specialHTMLTargets shim (canvas
+   *  id + `extraIds`), the canvas-rect adapter, and the boot-time focus grab
+   *  + refocus guard. `boot()` skips script loading entirely and resolves
+   *  with `EngineBridge.instance` left `null`. */
+  mode: "classic" | "modularize" | "self-managed";
   /** Window-global factory name for a MODULARIZE build (DOOM:
    *  "createDoomModule"). Required when `mode` is "modularize". */
   factoryName?: string;
@@ -144,17 +189,69 @@ export interface EngineTeardownOpts {
 
 export interface EngineHost {
   boot(opts: EngineBootOpts): Promise<EngineBridge>;
+  /** For a WORKER-HOSTED engine (ScummVM: rendering runs entirely off-
+   *  thread over a transferred `OffscreenCanvas`, never through a glue-
+   *  managed `boot()`): perform the same canvas wiring `boot()` does
+   *  (specialHTMLTargets/getElementById registration, the transform-free
+   *  getBoundingClientRect adapter — see the module header's binding
+   *  constraint) and hand back an `OffscreenCanvas` via
+   *  `transferControlToOffscreen()`. The canvas element can never be
+   *  un-transferred — that's exactly why `teardown()`'s clone/replace step
+   *  exists: it hands the NEXT launch a fresh, untransferred canvas. Does
+   *  NOT grab focus (the worker's own readiness is asynchronous and unknown
+   *  to the host) — call `focus()` + `installRefocusGuard()` once the
+   *  engine signals it's actually interactive. */
+  transferToWorker(): OffscreenCanvas;
+  /** Install the ongoing refocus guard (pointerdown/mousedown/focusin
+   *  anywhere in the owning yore-window re-grabs focus into the canvas).
+   *  `boot()` installs this itself for a glue-managed engine; a
+   *  worker-hosted engine (`transferToWorker()`) calls it explicitly once
+   *  ready — as does an engine that drives its own protocol off-thread with
+   *  no glue script at all (DOSBox), which never rides `boot()`.
+   *  Returns a disposer that removes the guard's window-frame listeners
+   *  (`teardown()`'s canvas clone only drops canvas-side ones), so a driver
+   *  that reboots must dispose the old guard before dropping the old
+   *  canvas. */
+  installRefocusGuard(): Dispose;
   /** The managed `<canvas>`, as an `El` — for a program's own cosmetic
    *  needs (DOOM adds its `.doom-canvas` class) that don't belong in
    *  `EngineHostOpts`. Composed through `El`'s methods only, same posture
    *  as any other platform-handed handle. */
   canvasEl(): El;
   blitTarget(): BlitTarget;
+  /** Transfer this canvas's rendering control OFFSCREEN and hand back the
+   *  `OffscreenCanvas` — for an engine whose OWN worker renders the whole
+   *  surface itself (DOSBox: SDL1 runs off-thread and draws straight into a
+   *  transferred canvas), as opposed to a glue-managed `boot()` engine that
+   *  the main thread hands its canvas ELEMENT to instead. `OffscreenCanvas`
+   *  is a webworker-lib type (like `BlitTarget`'s `ImageData`), so a
+   *  DOM-free caller may hold it and pass it straight into
+   *  `Worker.postMessage(msg, [offscreen])` as a transferable without ever
+   *  naming `HTMLCanvasElement`. Callable at most once per host — the
+   *  underlying DOM call itself throws on a second transfer, same as
+   *  calling it twice on a raw canvas would. */
+  takeOffscreen(): OffscreenCanvas;
   /** Grab focus into the canvas (`preventScroll` baked in) — the "pull
    *  focus once the picker hands off to the booted engine" call. */
   focus(): void;
   setCssSize(w: number, h: number): void;
   requestFullscreen(): Promise<void>;
+  /** Route a title string to the owning yore-window's titlebar — the
+   *  non-glue-managed counterpart to `boot()`'s `windowTitle` option, for an
+   *  engine whose glue runs off-thread and ships its own title strings back
+   *  via postMessage instead of a JS-import patch on the main thread
+   *  (ScummVM). */
+  setWindowTitle(title: string): void;
+  /** Dispatch a window `resize` event — the signal an emscripten glue's own
+   *  resize handler listens for to re-read the canvas's (already-updated)
+   *  size/backing-store. For a "once-then-css"/"attr-driven" caller that
+   *  manages its own backing-store math on every window-geom change (a
+   *  non-SDL engine that reads `canvas.width`/`height` directly rather than
+   *  probing CSS itself — see the sdl-emscripten rules doc's sizing-mode
+   *  section) and must re-notify the engine after each resize, mirroring the
+   *  one synthetic dispatch `boot()` already fires post-boot under
+   *  "once-then-css". */
+  notifyResize(): void;
   /** The full teardown choreography from the rules doc: engine-specific
    *  pre-step → pauseMainLoop → audio-context close → canvas clone/replace
    *  (drops SDL's canvas-side listeners) → JSEvents drop (drops SDL's
@@ -195,9 +292,11 @@ function registerSpecialHTMLTargets(id: string, el: HTMLElement): void {
   sht["canvas"] = el;
 }
 
-function installGetElementByIdShim(id: string, el: HTMLElement): Dispose {
+/** Shim `document.getElementById` for a whole map of ids at once — the
+ *  canvas plus any `EngineHostOpts.extraIds` (TuxRacer.js's HUD elements). */
+function installGetElementByIdShim(ids: ReadonlyMap<string, HTMLElement>): Dispose {
   const orig = document.getElementById.bind(document);
-  document.getElementById = (lookupId: string) => (lookupId === id ? el : orig(lookupId));
+  document.getElementById = (lookupId: string) => ids.get(lookupId) ?? orig(lookupId);
   return () => {
     document.getElementById = orig;
   };
@@ -211,11 +310,50 @@ function adaptShadowCanvasRect(canvas: HTMLCanvasElement): void {
   };
 }
 
-function installRefocusGuard(canvas: HTMLCanvasElement): void {
+// A mouse-look engine (ClassiCube) re-requests pointer lock on every canvas
+// click. Chrome rejects `requestPointerLock()` for ~1s after the user exits a
+// lock (Esc), and an emscripten glue's own EM_ASM call site doesn't catch the
+// returned promise — so the SecurityError surfaces as an unhandled rejection,
+// which the desktop turns into a BSOD over a perfectly healthy engine. This
+// guard swallows both a synchronous throw and a promise rejection (the next
+// click re-acquires the lock normally); installed unconditionally, same
+// posture as `registerSpecialHTMLTargets` — a harmless no-op for a build that
+// never calls `requestPointerLock` at all.
+function installPointerLockGuard(canvas: HTMLCanvasElement): void {
+  const orig = canvas.requestPointerLock?.bind(canvas);
+  if (!orig) return;
+  const guarded = (...args: Parameters<typeof orig>): Promise<void> | undefined => {
+    let r: ReturnType<typeof orig> | undefined;
+    try {
+      r = orig(...args);
+    } catch {
+      return undefined;
+    }
+    if (r && typeof r.then === "function") r.catch(() => {});
+    return r;
+  };
+  canvas.requestPointerLock = guarded as typeof orig;
+}
+
+function dispatchWindowResize(): void {
+  window.dispatchEvent(new UIEvent("resize"));
+}
+
+/** Walk up through one shadow boundary (an app body's shadow root → its
+ *  host) to the owning `.yore-window` frame — the same lookup every one of
+ *  this file's window-facing helpers needs (refocus guard, title routing,
+ *  the "external" sizing wiring). Returns `null` if the canvas isn't (yet)
+ *  inside a mounted window. */
+function resolveOwningWindow(canvas: HTMLCanvasElement): Element | null {
+  const root = canvas.getRootNode() as ShadowRoot | Document;
+  const rootHost = "host" in root ? root.host : null;
+  return ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
+}
+
+function wireRefocusGuard(canvas: HTMLCanvasElement): Dispose {
   const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
-  const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
-  const win = ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
-  if (!win) return;
+  const win = resolveOwningWindow(canvas);
+  if (!win) return () => {};
   const refocus = () => {
     if (canvas.isConnected && canvasRoot.activeElement !== canvas) {
       canvas.focus({ preventScroll: true });
@@ -224,6 +362,14 @@ function installRefocusGuard(canvas: HTMLCanvasElement): void {
   win.addEventListener("pointerdown", refocus, true);
   win.addEventListener("mousedown", refocus, true);
   win.addEventListener("focusin", refocus, true);
+  // These are window-frame listeners, NOT canvas-side ones — teardown()'s
+  // canvas clone/replace does not drop them, so the disposer is the only way
+  // back off the window (engine.ts's classic pointerdown cleanup pairing).
+  return () => {
+    win.removeEventListener("pointerdown", refocus, true);
+    win.removeEventListener("mousedown", refocus, true);
+    win.removeEventListener("focusin", refocus, true);
+  };
 }
 
 function applyWindowTitleRouting(canvas: HTMLCanvasElement, format: (t: string) => string): void {
@@ -237,11 +383,7 @@ function applyWindowTitleRouting(canvas: HTMLCanvasElement, format: (t: string) 
     console.warn("[engine-host] routeWindowTitle: glue not loaded — title not routed");
     return;
   }
-  const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
-  const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
-  const win = ((rootHost as Element | null) || canvas).closest(
-    TK_WINDOW_SEL,
-  ) as TitledWindowEl | null;
+  const win = resolveOwningWindow(canvas) as TitledWindowEl | null;
   if (!win) return;
   const route = (ptr: number) => {
     const title = format(utf8ToString(ptr));
@@ -331,7 +473,16 @@ function loadModularizeFactory(scriptUrl: string, factoryName: string): Promise<
   return p;
 }
 
-function loadClassicScript(url: string): Promise<HTMLScriptElement> {
+/** Load a classic (non-module) `<script>` into `document.head`. Exported so a
+ *  program-level driver whose content isn't booted through a full
+ *  `EngineHost` instance at all (WASM-4's `<wasm4-app>` — a page-lifetime Lit
+ *  runtime, not an SDL/emscripten canvas engine) can still reuse the one
+ *  document.head-script-loading primitive instead of reaching for
+ *  `document.head.appendChild` itself. Not deduplicated by URL — a caller
+ *  that must only ever load a given script once (WASM-4: loading its glue
+ *  twice re-registers the custom element and throws) caches the returned
+ *  promise itself, the same way `EngineHost.boot()`'s own callers do. */
+export function loadClassicScript(url: string): Promise<HTMLScriptElement> {
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
     s.src = url;
@@ -340,6 +491,109 @@ function loadClassicScript(url: string): Promise<HTMLScriptElement> {
     s.onerror = () => reject(new Error("engine-host: script load failed (" + url + ")"));
     document.head.appendChild(s);
   });
+}
+
+// ── the worker-blit canvas (Machines' v86/qemu backends) ────────────────
+//
+// Distinct from `sdk/platform/canvas.ts`'s `CanvasEl`: that primitive calls
+// `transferControlToOffscreen()`, which PINS the element's intrinsic
+// `width`/`height` content ATTRIBUTES at transfer time — later resizes go
+// through the offscreen context only and never touch the element's own
+// attributes again. Machines' v86/qemu backends need the OPPOSITE: the
+// guest's native resolution changes at runtime (text→graphical mode, a
+// Settings change), and `screen-host.ts`'s `fitWindowToGuest` re-fits the
+// yore-window by watching the visible canvas's `width`/`height` ATTRIBUTES
+// with a `MutationObserver` — so the backing store must stay a plain,
+// never-transferred 2D canvas whose size is driven through ordinary
+// attribute writes (`setSize`), exactly like a classic un-transferred
+// canvas always has.
+
+/** The narrow 2D-draw surface `BlitCanvas.ctx()` hands out — the two
+ *  primitives Machines' worker-blit backends draw with (a decoded
+ *  `ImageBitmap` frame, or a raw pixel buffer for a SAB-backed engine).
+ *  Never the raw `CanvasRenderingContext2D` type. */
+export interface BlitCanvas2D {
+  putImageData(data: ImageData, x: number, y: number): void;
+  drawImageBitmap(bmp: ImageBitmap, x: number, y: number): void;
+}
+
+export interface BlitCanvas {
+  /** The canvas node handle — append/style/attr it like any other `El`. */
+  readonly el: El;
+  /** Set the canvas's `width`/`height` content ATTRIBUTES (never transferred
+   *  offscreen, so this is a live resize an external `MutationObserver`
+   *  keeps seeing — see the module note above). */
+  setSize(w: number, h: number): void;
+  ctx(): BlitCanvas2D;
+}
+
+/** Create a fresh, detached, never-transferred on-screen 2D canvas for a
+ *  worker-driven "blit frames the host receives over postMessage" guest
+ *  screen. Append `.el` wherever it belongs (`mountGuestScreen`, typically)
+ *  and size it with `setSize`, never by writing `.el`'s attrs directly. */
+export function createBlitCanvas(): BlitCanvas {
+  const el = createEl("canvas");
+  const raw = el.raw;
+  if (!(raw instanceof HTMLCanvasElement)) {
+    throw new Error("engine-host: created element is not a <canvas>");
+  }
+  const ctx2d = raw.getContext("2d");
+  if (!ctx2d) throw new Error("engine-host: 2d context unavailable");
+  return {
+    el,
+    setSize(w: number, h: number): void {
+      el.attr("width", String(w));
+      el.attr("height", String(h));
+    },
+    ctx(): BlitCanvas2D {
+      return {
+        putImageData: (data, x, y) => ctx2d.putImageData(data, x, y),
+        drawImageBitmap: (bmp, x, y) => ctx2d.drawImage(bmp, x, y),
+      };
+    },
+  };
+}
+
+/** Inject a `<style id="…">` into `document.head` containing `css`, once per
+ *  id (idempotent — a page-lifetime resource). For CSS a program needs
+ *  available document-WIDE rather than scoped to any one app's shadow root —
+ *  WASM-4's `<wasm4-app>` mounts its OWN nested shadow root the program
+ *  doesn't own, so a per-app `El.adopt`/`adoptWhenRooted` can't reach into
+ *  it; an injected `@font-face` is a document-wide resource anyway (fonts
+ *  aren't shadow-scoped), so a real document-level `<style>` is correct here,
+ *  not a workaround. */
+export function adoptDocumentCss(id: string, css: string): void {
+  if (document.getElementById(id)) return;
+  const style = document.createElement("style");
+  style.id = id;
+  style.textContent = css;
+  document.head.appendChild(style);
+}
+
+/** Serve `bytes` for the next `fetch(url)` whose url ends with `urlSuffix`,
+ *  by monkey-patching `globalThis.fetch` — the boot-fetch interception a
+ *  glue-managed custom element that fetches its own cart/rom itself on
+ *  construction/connect needs (WASM-4's `<wasm4-app>` requests "cart.wasm";
+ *  nothing else in a `.hostEl()` driver can hand it bytes directly, and an
+ *  unhandled 404 there would otherwise reach the desktop's BSOD handler).
+ *  Every other URL falls through to the real `fetch`. Returns a disposer
+ *  that restores the original `fetch`; the caller is responsible for calling
+ *  it once the boot fetch has had time to land (WASM-4 waits out a fixed
+ *  settle window after mounting the element — there's no boot-complete
+ *  signal to await instead). */
+export function serveBootFetch(urlSuffix: string, bytes: Uint8Array, contentType: string): Dispose {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = ((url: RequestInfo | URL, ...args: [RequestInit?]) => {
+    if (typeof url === "string" && url.endsWith(urlSuffix)) {
+      return Promise.resolve(
+        new Response(bytes as BodyInit, { status: 200, headers: { "content-type": contentType } }),
+      );
+    }
+    return origFetch.call(globalThis, url, ...args);
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = origFetch;
+  };
 }
 
 // ── the host ──────────────────────────────────────────────────────────
@@ -363,65 +617,132 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
   }
   const canvas = rawEl;
 
-  let mode: "classic" | "modularize" | null = null;
+  let mode: "classic" | "modularize" | "self-managed" | null = null;
   let instance: unknown = null;
   let scriptEl: HTMLScriptElement | null = null;
   let restoreGetElementById: Dispose | null = null;
+  let disposeRefocusGuard: Dispose | null = null;
   let ctx2d: CanvasRenderingContext2D | null = null;
   let dispatchedOnce = false;
 
-  // "external"/"once-then-css" resize wiring — best-effort, not exercised by
-  // DOOM's "attr-driven" boot (a fixed-size window whose patched glue no-ops
-  // SDL's resize callback entirely — see the rules doc's "Browser-window
-  // coupling" section). Kept minimal until a second engine adopts one of
-  // these modes; validate against the rules doc's fuller recipe then.
+  // "external"/"once-then-css" resize wiring — not exercised by DOOM's
+  // "attr-driven" boot (a fixed-size window whose patched glue no-ops SDL's
+  // resize callback entirely — see the rules doc's "Browser-window
+  // coupling" section). ScummVM (`fitToCanvas`) is the first real
+  // "external" consumer; see the rules doc's fuller recipe.
   if (opts.sizing === "external") {
-    const win = ((): Element | null => {
-      const root = canvas.getRootNode() as ShadowRoot | Document;
-      const rootHost = "host" in root ? root.host : null;
-      return ((rootHost as Element | null) || canvas).closest(TK_WINDOW_SEL);
-    })();
-    win?.addEventListener("yore-window-geom-changed", () => {
-      const box = opts.attach.measure();
-      canvasElHandle.style("width", box.width + "px");
-      canvasElHandle.style("height", box.height + "px");
+    // The stage is typically still DETACHED when createEngineHost() runs (the
+    // caller builds chrome before mounting it into the .hostEl() host), so
+    // resolveOwningWindow(canvas) would resolve against the canvas's
+    // not-yet-attached root and always return null. Resolve LAZILY instead —
+    // on every ResizeObserver tick — and register the "geom-changed" listener
+    // only once the canvas is actually rooted under a `.yore-window` (a retry
+    // ResizeObserver, same shape as `El.adoptWhenRooted` in dom.ts).
+    const ownerWin = (): HTMLElement | null => {
+      const w = resolveOwningWindow(canvas);
+      return w instanceof HTMLElement ? w : null;
+    };
+
+    const onGeomChanged = () => {
+      const winEl = ownerWin();
+      const fit = opts.fitToCanvas;
+      if (fit?.readyGate && !fit.readyGate()) return;
+      let w: number, h: number;
+      if (fit && winEl) {
+        w = winEl.offsetWidth - fit.windowBorder.width;
+        h = winEl.offsetHeight - fit.windowBorder.height;
+        if (w < fit.minWidth || h < fit.minHeight) return;
+        opts.attach.style("width", w + "px");
+        opts.attach.style("height", h + "px");
+      } else {
+        const box = opts.attach.measure();
+        w = box.width;
+        h = box.height;
+      }
+      canvasElHandle.style("width", w + "px");
+      canvasElHandle.style("height", h + "px");
       window.dispatchEvent(new UIEvent("resize"));
+    };
+    const attachRetry = new ResizeObserver(() => {
+      if (!canvas.isConnected) return;
+      const winEl = ownerWin();
+      if (!winEl) return;
+      winEl.addEventListener("yore-window-geom-changed", onGeomChanged);
+      attachRetry.disconnect();
     });
+    attachRetry.observe(canvas);
+
     new ResizeObserver(() => {
-      opts.onGeom?.(canvas.clientWidth, canvas.clientHeight);
+      if (document.fullscreenElement) return;
+      const cw = canvas.clientWidth;
+      const ch = canvas.clientHeight;
+      opts.onGeom?.(cw, ch);
+      const fit = opts.fitToCanvas;
+      if (fit && cw >= fit.minWidth && ch >= fit.minHeight) {
+        opts.attach.style("width", cw + "px");
+        opts.attach.style("height", ch + "px");
+        if (fit.resizeWindow) {
+          const winEl = ownerWin();
+          if (winEl) {
+            winEl.style.width = cw + fit.windowBorder.width + "px";
+            winEl.style.height = ch + fit.windowBorder.height + "px";
+          }
+        }
+      }
     }).observe(canvas);
   }
 
   function ensureCanvasWiring(): void {
     registerSpecialHTMLTargets(opts.canvasId, canvas);
-    restoreGetElementById = installGetElementByIdShim(opts.canvasId, canvas);
+    const ids = new Map<string, HTMLElement>([[opts.canvasId, canvas]]);
+    if (opts.extraIds) {
+      for (const [id, el] of Object.entries(opts.extraIds)) ids.set(id, el.raw);
+    }
+    // A failed boot() leaves the shim installed (the driver may retry on the
+    // next show); restore any prior install first so retries never stack
+    // shims — teardown() then restores to the true document original.
+    restoreGetElementById?.();
+    restoreGetElementById = installGetElementByIdShim(ids);
     adaptShadowCanvasRect(canvas);
+    installPointerLockGuard(canvas);
   }
 
   return {
     async boot(bootOpts: EngineBootOpts): Promise<EngineBridge> {
       ensureCanvasWiring();
-      bootOpts.moduleConfig.canvas = canvas;
 
-      if (bootOpts.mode === "modularize") {
-        if (!bootOpts.scriptUrl || !bootOpts.factoryName) {
-          throw new Error("engine-host: modularize boot needs scriptUrl + factoryName");
-        }
-        await loadModularizeFactory(bootOpts.scriptUrl, bootOpts.factoryName);
-        const w = window as unknown as Record<string, unknown>;
-        const factory = w[bootOpts.factoryName] as
-          | ((cfg: Record<string, unknown>) => Promise<unknown>)
-          | undefined;
-        if (!factory) {
-          throw new Error("engine-host: " + bootOpts.factoryName + " missing after script load");
-        }
-        instance = await factory(bootOpts.moduleConfig);
+      if (bootOpts.mode === "self-managed") {
+        // No glue to load, no Module to inject `canvas` into — the program
+        // resolves its own engine module and reads the canvas back out via
+        // the getElementById shim `ensureCanvasWiring()` just installed.
+        mode = "self-managed";
       } else {
-        if (!bootOpts.scriptUrl) throw new Error("engine-host: classic boot needs scriptUrl");
-        scriptEl = await loadClassicScript(bootOpts.scriptUrl);
-        instance = (window as unknown as Record<string, unknown>).Module;
+        const moduleConfig = bootOpts.moduleConfig;
+        if (!moduleConfig) {
+          throw new Error("engine-host: " + bootOpts.mode + " boot needs moduleConfig");
+        }
+        moduleConfig.canvas = canvas;
+
+        if (bootOpts.mode === "modularize") {
+          if (!bootOpts.scriptUrl || !bootOpts.factoryName) {
+            throw new Error("engine-host: modularize boot needs scriptUrl + factoryName");
+          }
+          await loadModularizeFactory(bootOpts.scriptUrl, bootOpts.factoryName);
+          const w = window as unknown as Record<string, unknown>;
+          const factory = w[bootOpts.factoryName] as
+            | ((cfg: Record<string, unknown>) => Promise<unknown>)
+            | undefined;
+          if (!factory) {
+            throw new Error("engine-host: " + bootOpts.factoryName + " missing after script load");
+          }
+          instance = await factory(moduleConfig);
+        } else {
+          if (!bootOpts.scriptUrl) throw new Error("engine-host: classic boot needs scriptUrl");
+          scriptEl = await loadClassicScript(bootOpts.scriptUrl);
+          instance = (window as unknown as Record<string, unknown>).Module;
+        }
+        mode = bootOpts.mode;
       }
-      mode = bootOpts.mode;
 
       if (bootOpts.windowTitle) {
         applyWindowTitleRouting(canvas, bootOpts.windowTitle.format ?? ((t) => t));
@@ -429,20 +750,29 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
 
       if (opts.sizing === "once-then-css" && !dispatchedOnce) {
         dispatchedOnce = true;
-        window.dispatchEvent(new UIEvent("resize"));
+        dispatchWindowResize();
       }
 
       // Canvas needs focus for SDL2's emscripten key handling to fire.
       // Initial focus + a focus-grabbing handler on ANY pointer activity
       // inside the window (chrome clicks otherwise steal focus off canvas).
       canvas.focus();
-      installRefocusGuard(canvas);
+      disposeRefocusGuard = wireRefocusGuard(canvas);
 
       return { instance };
     },
 
+    transferToWorker(): OffscreenCanvas {
+      ensureCanvasWiring();
+      return canvas.transferControlToOffscreen();
+    },
+
     canvasEl(): El {
       return canvasElHandle;
+    },
+
+    takeOffscreen(): OffscreenCanvas {
+      return canvas.transferControlToOffscreen();
     },
 
     blitTarget(): BlitTarget {
@@ -462,16 +792,33 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       canvas.focus({ preventScroll: true });
     },
 
+    installRefocusGuard(): Dispose {
+      return wireRefocusGuard(canvas);
+    },
+
     setCssSize(w: number, h: number): void {
       canvasElHandle.style("width", w + "px");
       canvasElHandle.style("height", h + "px");
+    },
+
+    notifyResize(): void {
+      dispatchWindowResize();
     },
 
     async requestFullscreen(): Promise<void> {
       await canvas.requestFullscreen?.();
     },
 
+    setWindowTitle(title: string): void {
+      const win = resolveOwningWindow(canvas) as TitledWindowEl | null;
+      win?.setTitle(title);
+    },
+
     async teardown(teardownOpts: EngineTeardownOpts = {}): Promise<void> {
+      // The refocus guard lives on the WINDOW frame, not the canvas — the
+      // clone/replace below can't drop it, so dispose it explicitly first.
+      disposeRefocusGuard?.();
+      disposeRefocusGuard = null;
       if (teardownOpts.suppressErrorsMatching) {
         installTeardownErrorSuppression(
           teardownOpts.suppressErrorsMatching,

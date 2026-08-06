@@ -1,13 +1,14 @@
-// reversi-window.ts — the DOM-owning driver for Reversi. The toolkit view
-// (view.ts) builds the header chrome (scores / status / New Game) and hands this
-// file the empty board host element via `.hostEl()`; everything genuinely DOM —
-// the 8×8 grid of cells + discs, the click handling, the AI-move timer, and the
-// legal-move hover affordance — lives here. Same seam as hearts-window.ts: a
-// typed `.ts` driver reached from index.ts. DOM-typed: checked with the real
-// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
-// the no-DOM gate), zero `any` — the `.hostEl()` element is cast once at entry.
-// The pure board rules live in reversi-model.ts (bun-tested).
+// reversi-window.ts — the board driver for Reversi. The toolkit view (view.ts)
+// builds the header chrome (scores / status / New Game) and hands this file the
+// empty board host via `.hostEl()`; everything genuinely DOM — the 8×8 grid of
+// cells + discs, the click handling, the AI-move timer, and the legal-move hover
+// affordance — lives here, entirely through the `sdk/platform/dom.ts` `El`
+// handle (#627 Phase 3: no DOM type/Event ever crosses out of this file). DOM
+// work happens through `El`'s own dom-typed implementation; this file itself is
+// nodom-checked (`tsconfig.nodom.json`). The pure board rules live in
+// reversi-model.ts (bun-tested).
 
+import { createEl, mountHostChild, type El, type Dispose } from "../../../sdk/platform/dom.ts";
 import {
   EMPTY,
   BLACK,
@@ -27,9 +28,9 @@ import {
 const AI_DELAY_MS = 350;
 
 // The classic style.css board rules, verbatim minus the header/pip/button chrome
-// (now toolkit widgets). Adopted into the window's shadow root (WeakSet-guarded
-// so a re-show never re-adopts). The cell/disc class names are produced here, so
-// the sheet travels with the driver.
+// (now toolkit widgets). Adopted into the window's shadow root via `El.adopt`
+// (which is itself per-root dedup'd, so a re-show never re-adopts). The cell/
+// disc class names are produced here, so the sheet travels with the driver.
 const REVERSI_CSS = `
 .reversi-board {
   display: grid;
@@ -82,16 +83,7 @@ const REVERSI_CSS = `
 }
 `;
 
-const adoptedRoots = new WeakSet<Node>();
-function adoptSheet(rootNode: ShadowRoot | Document | null): void {
-  if (!rootNode || adoptedRoots.has(rootNode)) return;
-  adoptedRoots.add(rootNode);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(REVERSI_CSS);
-  rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
-}
-
-export interface ReversiSink {
+export interface ReversiCallbacks {
   setScore(b: number, w: number): void;
   setStatus(text: string): void;
   activate(): void;
@@ -102,10 +94,11 @@ export interface ReversiDriver {
   unmount(): void;
 }
 
-export function createReversiDriver(host: unknown, sink: ReversiSink): ReversiDriver {
-  const boardEl = host as HTMLElement;
-  adoptSheet(boardEl.getRootNode() as ShadowRoot | Document | null);
-  boardEl.className = "reversi-board";
+export function createReversiDriver(host: unknown, callbacks: ReversiCallbacks): ReversiDriver {
+  const boardEl = createEl("div");
+  mountHostChild(host, boardEl);
+  boardEl.adopt(REVERSI_CSS);
+  boardEl.addClass("reversi-board");
 
   const state = {
     board: initialBoard(),
@@ -114,24 +107,30 @@ export function createReversiDriver(host: unknown, sink: ReversiSink): ReversiDr
     thinking: false, // true while an AI move is queued / animating
   };
 
-  const cellEls: HTMLElement[] = Array.from({ length: 64 });
-  const discEls: HTMLElement[] = Array.from({ length: 64 });
+  const cellEls: El[] = Array.from({ length: 64 });
+  const discEls: El[] = Array.from({ length: 64 });
   let aiTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Build the 64 cells once. Discs are always-present children so flips can
   // transition via background-color rather than being added/removed.
   for (let i = 0; i < 64; i++) {
-    const cell = document.createElement("div");
-    cell.className = "reversi-cell";
-    cell.dataset.idx = String(i);
-    const disc = document.createElement("div");
-    disc.className = "reversi-disc";
-    cell.appendChild(disc);
-    boardEl.appendChild(cell);
+    const cell = createEl("div");
+    cell.addClass("reversi-cell");
+    cell.setData("idx", String(i));
+    const disc = createEl("div");
+    disc.addClass("reversi-disc");
+    cell.append(disc);
+    boardEl.append(cell);
     cellEls[i] = cell;
     discEls[i] = disc;
   }
-  boardEl.addEventListener("click", onCellClick);
+  // Delegated click: resolve which cell was hit via its `data-idx` (the same
+  // attribute `setData` wrote), never a raw event target.
+  const unlisten: Dispose = boardEl.onDelegated("click", (target) => {
+    const idxStr = target.dataOf(".reversi-cell", "idx");
+    if (idxStr === null) return;
+    onCellClick(Number(idxStr));
+  });
 
   function render(): void {
     const movesForTurn =
@@ -143,25 +142,25 @@ export function createReversiDriver(host: unknown, sink: ReversiSink): ReversiDr
     for (let i = 0; i < 64; i++) {
       const v = state.board[i];
       const disc = discEls[i];
-      disc.classList.toggle("reversi-disc--black", v === BLACK);
-      disc.classList.toggle("reversi-disc--white", v === WHITE);
-      disc.style.visibility = v === EMPTY ? "hidden" : "visible";
-      cellEls[i].classList.toggle("is-legal", legalSet.has(i));
+      disc.toggleClass("reversi-disc--black", v === BLACK);
+      disc.toggleClass("reversi-disc--white", v === WHITE);
+      disc.style("visibility", v === EMPTY ? "hidden" : "visible");
+      cellEls[i].toggleClass("is-legal", legalSet.has(i));
     }
 
     const { b, w } = counts(state.board);
-    sink.setScore(b, w);
+    callbacks.setScore(b, w);
 
     if (state.gameOver) {
       let msg: string;
       if (b > w) msg = `Game over — Black wins ${b}–${w}`;
       else if (w > b) msg = `Game over — White wins ${w}–${b}`;
       else msg = `Game over — Tie ${b}–${w}`;
-      sink.setStatus(msg);
+      callbacks.setStatus(msg);
     } else if (state.thinking) {
-      sink.setStatus("White thinking…");
+      callbacks.setStatus("White thinking…");
     } else {
-      sink.setStatus(`${state.turn === BLACK ? "Black" : "White"} to move`);
+      callbacks.setStatus(`${state.turn === BLACK ? "Black" : "White"} to move`);
     }
   }
 
@@ -207,12 +206,9 @@ export function createReversiDriver(host: unknown, sink: ReversiSink): ReversiDr
     }, AI_DELAY_MS);
   }
 
-  function onCellClick(e: MouseEvent): void {
-    const cell = (e.target as HTMLElement | null)?.closest<HTMLElement>(".reversi-cell");
-    if (!cell) return;
-    sink.activate();
+  function onCellClick(idx: number): void {
+    callbacks.activate();
     if (state.gameOver || state.turn !== HUMAN || state.thinking) return;
-    const idx = Number(cell.dataset.idx);
     const r = Math.floor(idx / 8);
     const c = idx % 8;
     const flips = flipsFor(state.board, r, c, HUMAN);
@@ -241,7 +237,7 @@ export function createReversiDriver(host: unknown, sink: ReversiSink): ReversiDr
 
   return {
     newGame(): void {
-      sink.activate();
+      callbacks.activate();
       newGame();
     },
     unmount(): void {
@@ -250,6 +246,7 @@ export function createReversiDriver(host: unknown, sink: ReversiSink): ReversiDr
         aiTimer = null;
       }
       state.thinking = false;
+      unlisten();
     },
   };
 }

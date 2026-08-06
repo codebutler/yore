@@ -10,6 +10,7 @@
 
 import { mountToolkitInstanceWindow, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup, requestAttention } from "../../window-actions.ts";
+import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/dom.ts";
 import { toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
@@ -62,6 +63,8 @@ import { log, warn, dbg, shortPub } from "../../buzz/debug.ts";
 import { issueWarn, handleIncomingWarn } from "./warnings.ts";
 import { isInRoom } from "./rooms.ts";
 import * as buzzScripts from "./scripts/index.ts";
+import type { ScriptsStorage } from "./scripts/index.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 import { openScriptsMenu } from "./scripts/menu.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import { createBuzzStore } from "./store.ts";
@@ -77,20 +80,14 @@ import {
   buildPrefsView,
 } from "./dialogs.ts";
 
-// A minimal, honest slice of the global window/document surface this file
-// touches (browser online/offline + visibilitychange watchers) — not the DOM
-// lib's `Window`/`Document` types by name, matching this app's DOM-free
-// posture for everything else.
-interface GlobalWithDocument {
-  addEventListener(type: string, listener: () => void): void;
-  removeEventListener(type: string, listener: () => void): void;
-  document: {
-    hidden: boolean;
-    addEventListener(type: string, listener: () => void): void;
-    removeEventListener(type: string, listener: () => void): void;
-  };
+// Opaque yore-window handle this DOM-free file touches (checked under
+// tsconfig.nodom.json — no real DOM type is available here). Mirrors the
+// text/index.ts `WinHandle` pattern.
+interface WinHandle {
+  classList: { contains(cls: string): boolean };
+  dataset: { closed?: string };
+  remove(): void;
 }
-const g = globalThis as GlobalWithDocument;
 
 const SIGNON_PHASE_FLOOR_MS = { contacting: 800, authing: 900, buddyList: 700, done: 400 };
 const ERROR_MESSAGES: Record<string, string> = {
@@ -101,29 +98,51 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const SCRIPTS_DISABLED_KEY = "yore.buzz.disabledScripts";
+
+// The scripts subsystem's storage capability — a thin ScriptsStorage
+// adapter over sdk/platform/storage.ts's localStorage seam, built here
+// (not in js/buzz/) since the app layer is where DOM/platform capabilities
+// get wired for a DOM-free consumer.
+function createScriptsStorage(): ScriptsStorage {
+  return {
+    getDisabled(): Set<unknown> {
+      try {
+        return new Set(JSON.parse(readLocalStorage(SCRIPTS_DISABLED_KEY) || "[]"));
+      } catch {
+        return new Set();
+      }
+    },
+    saveDisabled(set: Set<unknown>): void {
+      writeLocalStorage(SCRIPTS_DISABLED_KEY, JSON.stringify([...set]));
+    },
+  };
+}
+
 export function create() {
   const store = createBuzzStore();
   let signedOn = false;
 
   // Window handles (hand-cached singletons + instance maps). mountToolkitWindow
   // / mountToolkitInstanceWindow hand back a plain `Element` (the yore-window
-  // node); cast to HTMLElement once at entry since this file (like everywhere
-  // else that touches these handles) reads .dataset/.classList off it.
-  let signonWin: HTMLElement | null = null;
+  // node); cast to the opaque `WinHandle` structural type once at entry since
+  // this file (like everywhere else that touches these handles) reads
+  // .dataset/.classList off it — never a real DOM element type.
+  let signonWin: WinHandle | null = null;
   let signonHandle: SignonHandle | null = null;
   let signonPromise: Promise<void> | null = null;
-  let buddyWin: HTMLElement | null = null;
+  let buddyWin: WinHandle | null = null;
   let buddyHandle: BuddyListHandle | null = null;
   let buddyPromise: Promise<void> | null = null;
-  const imWins = new Map<string, HTMLElement>();
-  const roomWins = new Map<string, HTMLElement>();
+  const imWins = new Map<string, WinHandle>();
+  const roomWins = new Map<string, WinHandle>();
 
   // Dialog singletons.
-  let prefsWin: HTMLElement | null = null;
+  let prefsWin: WinHandle | null = null;
   let prefsHandle: ReturnType<typeof buildPrefsView> | null = null;
-  let awayWin: HTMLElement | null = null;
+  let awayWin: WinHandle | null = null;
   let awayHandle: ReturnType<typeof buildAwayView> | null = null;
-  let joinWin: HTMLElement | null = null;
+  let joinWin: WinHandle | null = null;
   let joinHandle: ReturnType<typeof buildJoinChatView> | null = null;
 
   const cleanups: Array<() => void> = [];
@@ -167,7 +186,7 @@ export function create() {
         },
         (chrome) => buildSignonView(chrome, { onSignOn: doSignOn, initialName }),
       );
-      signonWin = win as HTMLElement;
+      signonWin = win as unknown as WinHandle;
       signonHandle = value as SignonHandle;
     })();
     return signonPromise;
@@ -243,7 +262,7 @@ export function create() {
         },
         (chrome) => buildBuddyListView(chrome, { store, cb: buddyCallbacks }),
       );
-      buddyWin = win as HTMLElement;
+      buddyWin = win as unknown as WinHandle;
       buddyHandle = value as BuddyListHandle;
     })();
     return buddyPromise;
@@ -325,7 +344,7 @@ export function create() {
   async function openImWindow(
     pubkey: string,
     { focus = true, front = true }: { focus?: boolean; front?: boolean } = {},
-  ): Promise<HTMLElement> {
+  ): Promise<WinHandle> {
     const existing = imWins.get(pubkey);
     if (existing) {
       showWindowGroup(existing, { bringToFront: front });
@@ -347,9 +366,9 @@ export function create() {
       },
       (chrome) => buildImView(chrome, { store, pubkey, cb: imCallbacks }),
     );
-    const winEl = win as HTMLElement;
+    const winEl = win as unknown as WinHandle;
     imWins.set(pubkey, winEl);
-    onWindowClose(winEl, () => {
+    onWindowClose(win, () => {
       imWins.delete(pubkey);
       store.dropImConvo(pubkey);
     });
@@ -365,10 +384,7 @@ export function create() {
     onSendInvite: (pubkey: string) => void sendInvite(pubkey),
   };
 
-  async function openRoomWindow(
-    slug: string,
-    password: string | null = null,
-  ): Promise<HTMLElement> {
+  async function openRoomWindow(slug: string, password: string | null = null): Promise<WinHandle> {
     const existing = roomWins.get(slug);
     if (existing) {
       showWindowGroup(existing);
@@ -387,9 +403,9 @@ export function create() {
       },
       (chrome) => buildRoomView(chrome, { store, slug, cb: roomCallbacks }),
     );
-    const winEl = win as HTMLElement;
+    const winEl = win as unknown as WinHandle;
     roomWins.set(slug, winEl);
-    onWindowClose(winEl, () => {
+    onWindowClose(win, () => {
       roomWins.delete(slug);
       void store.closeRoom(slug);
     });
@@ -397,6 +413,15 @@ export function create() {
     showWindowGroup(winEl);
     value.focusInput();
     return winEl;
+  }
+
+  // Scripts subsystem window-attention seam (Chat.flash) — `name` is already
+  // `#`-prefix-normalized by runtime.ts's flashChannel. roomWins is keyed by
+  // whatever slug shape a room was opened with (with or without the leading
+  // "#"), so try both forms.
+  function requestAttentionForChannel(name: string): void {
+    const win = roomWins.get(name) ?? roomWins.get(name.slice(1));
+    if (win) requestAttention(win);
   }
 
   async function sendInvite(recipientPubkey: string): Promise<void> {
@@ -452,7 +477,7 @@ export function create() {
         },
         (chrome) => buildPrefsView(chrome, { onClose: () => hideWindowGroup(prefsWin) }),
       );
-      prefsWin = win as HTMLElement;
+      prefsWin = win as unknown as WinHandle;
       prefsHandle = value ?? null;
     }
     prefsHandle?.refresh();
@@ -473,7 +498,7 @@ export function create() {
         },
         (chrome) => buildAwayView(chrome, { onClose: () => hideWindowGroup(awayWin) }),
       );
-      awayWin = win as HTMLElement;
+      awayWin = win as unknown as WinHandle;
       awayHandle = value ?? null;
     }
     awayHandle?.refresh();
@@ -499,7 +524,7 @@ export function create() {
             onClose: () => hideWindowGroup(joinWin),
           }),
       );
-      joinWin = win as HTMLElement;
+      joinWin = win as unknown as WinHandle;
       joinHandle = value ?? null;
     }
     showWindowGroup(joinWin);
@@ -837,6 +862,8 @@ export function create() {
   // ── disconnection detection + reconnect ────────────────────────────────────
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
   let unsubInbound: (() => void) | null = null;
+  let unsubOffline: (() => void) | null = null;
+  let unsubVisibility: (() => void) | null = null;
   let lastInboundTs = 0;
   let everSeenPeer = false;
   let lastHiddenAt = 0;
@@ -850,12 +877,12 @@ export function create() {
   const ALONE_REJOIN_THRESHOLD_MS = 45_000;
   const MAX_LONELY_REJOINS = 3;
 
-  function onBrowserOffline(): void {
+  function handleBrowserOffline(): void {
     console.warn("[Buzz] browser went offline");
     void handleSignOff({ reason: "You went offline. Sign on again to reconnect." });
   }
-  function onVisibilityChange(): void {
-    if (g.document.hidden) {
+  function handleVisibilityChange(hidden: boolean): void {
+    if (hidden) {
       lastHiddenAt = Date.now();
       return;
     }
@@ -869,8 +896,8 @@ export function create() {
     lonelyRejoinAttempts = 0;
     silenceRejoinTried = false;
     everSeenPeer = false;
-    g.addEventListener("offline", onBrowserOffline);
-    g.document.addEventListener("visibilitychange", onVisibilityChange);
+    unsubOffline = onBrowserOffline(handleBrowserOffline);
+    unsubVisibility = onVisibilityChange(handleVisibilityChange);
     unsubInbound = busOn(TOPIC_PRESENCE_CHANGED, () => {
       if (getRoster().length > 0) {
         everSeenPeer = true;
@@ -880,8 +907,14 @@ export function create() {
     watchdogTimer = setInterval(tickWatchdog, WATCHDOG_INTERVAL_MS);
   }
   function teardownDisconnectionDetection(): void {
-    g.removeEventListener("offline", onBrowserOffline);
-    g.document.removeEventListener("visibilitychange", onVisibilityChange);
+    if (unsubOffline) {
+      unsubOffline();
+      unsubOffline = null;
+    }
+    if (unsubVisibility) {
+      unsubVisibility();
+      unsubVisibility = null;
+    }
     if (unsubInbound) {
       unsubInbound();
       unsubInbound = null;
@@ -955,7 +988,7 @@ export function create() {
 
   // ── public surface ──────────────────────────────────────────────────────────
   function isVisible(): boolean {
-    const shown = (w: HTMLElement | null): boolean =>
+    const shown = (w: WinHandle | null): boolean =>
       !!(w && !w.classList.contains("minimized") && !w.dataset?.closed);
     return shown(signonWin) || shown(buddyWin);
   }
@@ -970,7 +1003,7 @@ export function create() {
 
   async function show(): Promise<void> {
     ensureTrayIcon();
-    void buzzScripts.init();
+    void buzzScripts.init(createScriptsStorage(), requestAttentionForChannel);
     await loadIdentity();
     if (signedOn) await showBuddyList();
     else await showSignon();

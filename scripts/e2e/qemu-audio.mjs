@@ -59,15 +59,23 @@ await page.evaluate(async () => {
     const buf = orig(channels, frames, rate);
     const origCopy = buf.copyToChannel?.bind(buf);
     const origGet = buf.getChannelData.bind(buf);
-    // Peak is read after the bridge fills the channel data; hook getChannelData
-    // to sample it lazily on the next tick.
+    const sample = (d) => {
+      let p = 0;
+      for (let i = 0; i < d.length; i += 7) p = Math.max(p, Math.abs(d[i]));
+      window.__audio.peak = Math.max(window.__audio.peak, p);
+    };
+    // The audio seam fills buffers via copyToChannel (#807); older code wrote
+    // through getChannelData — instrument BOTH so the peak tally sees the
+    // samples whichever write API fills the buffer.
+    if (origCopy) {
+      buf.copyToChannel = (data, ch, start) => {
+        sample(data);
+        return origCopy(data, ch, start);
+      };
+    }
     buf.getChannelData = (ch) => {
       const d = origGet(ch);
-      queueMicrotask(() => {
-        let p = 0;
-        for (let i = 0; i < d.length; i += 7) p = Math.max(p, Math.abs(d[i]));
-        window.__audio.peak = Math.max(window.__audio.peak, p);
-      });
+      queueMicrotask(() => sample(d));
       return d;
     };
     window.__audio.chunks++;

@@ -17,7 +17,15 @@
 // narrower set — e.g. Invaders only treats windows as walls so its
 // fleet can march over the dock.
 
+import { getWindowsInGroup } from "./window-manager/index.ts";
+
 const DEFAULT_SELECTORS = [".yore-window:not(.minimized)", "yore-taskbar", "yore-desktop-icon"];
+
+// A hit-able desktop window: an HTMLElement carrying WindowSurface's
+// toggleCollapse expando (wallpaper "bricks" are real windows).
+type WindowEl = HTMLElement & { toggleCollapse?: () => void };
+
+const EDGE_MARGIN_PX = 30;
 
 // A stable per-element identity string, so a caller that can't hold the element
 // (a DOM-free toy game behind the toy-shell host, which only sees plain rects)
@@ -86,5 +94,34 @@ export function fillObstacleMask(
     for (let y = cy0; y < cy1; y++) {
       for (let x = cx0; x < cx1; x++) buf[y * cols + x] = 1;
     }
+  }
+}
+
+// Resolve an obstacle id (from getObstacleRects's stable id) back to its
+// element and "punch" it — collapse the window and nudge it (+ its cluster
+// group) by (dx, dy). This is the DOM-owning half of a wallpaper game's
+// hit-obstacle reaction (Arkanoid): the game itself only ever sees id+bounds
+// (ToyHost v2 is DOM-free), so it calls through this seam instead of holding
+// an element reference.
+export function punchObstacle(id: string, dx: number, dy: number) {
+  const hit = getObstacleRects().find((r) => r.id === id);
+  if (!hit) return;
+  const el = hit.el as WindowEl;
+  if (!el.classList.contains("yore-window")) return;
+  if (typeof el.toggleCollapse === "function") el.toggleCollapse();
+  const group = el.getAttribute("group");
+  const members: WindowEl[] = group ? (getWindowsInGroup(group) as WindowEl[]) : [el];
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  for (const m of members) {
+    const left = parseFloat(m.style.left) || 0;
+    const top = parseFloat(m.style.top) || 0;
+    const newLeft = Math.max(
+      -m.offsetWidth + EDGE_MARGIN_PX,
+      Math.min(W - EDGE_MARGIN_PX, left + dx),
+    );
+    const newTop = Math.max(0, Math.min(H - EDGE_MARGIN_PX, top + dy));
+    m.style.left = newLeft + "px";
+    m.style.top = newTop + "px";
   }
 }

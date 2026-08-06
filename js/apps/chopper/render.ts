@@ -1,8 +1,14 @@
 // Chopper rendering. One frame == one call to renderFrame(ctx, game,
 // camera, theme). Camera is { x, y, w, h } in world coords; we
 // translate the ctx so all draws can use world coordinates directly.
-// Theme is the result of readTheme(win) (cached at frame granularity
-// by the caller so we don't hit getComputedStyle 100 times).
+// Theme is the result of createTheme(fg, accent) (see below) — the driver
+// (chopper-window.ts) is the one calling getComputedStyle, cached at frame
+// granularity so we don't hit it 100 times.
+//
+// `ctx` is typed as OffscreenCanvasRenderingContext2D — a webworker-lib
+// type, so it's legal under the no-DOM gate (the repo idiom; see
+// js/apps/asteroids/game.ts and js/apps/tetris/game.ts). The driver
+// narrows its real 2D context to it once, at the call site.
 
 import {
   WORLD_W,
@@ -55,14 +61,22 @@ type ChopperState = {
   explosions: Explosion[];
 };
 
-// The theme object every draw helper receives — derived once per frame
-// from the window's CSS custom properties.
-export type ChopperTheme = ReturnType<typeof readTheme>;
+// The theme object every draw helper receives — derived from CSS custom
+// properties. The driver (chopper-window.ts) reads getComputedStyle and
+// calls createTheme() to derive the color strings.
+export interface ChopperTheme {
+  fg: string;
+  accent: string;
+  fgFull: string;
+  fgDim: string;
+  fgSoft: string;
+  fgGround: string;
+  accentFull: string;
+  accentDim: string;
+  accentSoft: string;
+}
 
-export function readTheme(win: Element) {
-  const cs = getComputedStyle(win);
-  const fg = cs.getPropertyValue("--c-fg").trim() || "230 230 230";
-  const accent = cs.getPropertyValue("--c-accent").trim() || "180 180 200";
+export function createTheme(fg: string, accent: string): ChopperTheme {
   return {
     fg,
     accent,
@@ -81,7 +95,7 @@ export function readTheme(win: Element) {
 // the host's 'enemy' — passing viewSide='enemy' flips the color mapping
 // so the joiner sees themselves as --c-fg on the left of the radar.
 export function renderFrame(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   game: { state: ChopperState },
   camera: { x: number; w: number; h: number },
   theme: ChopperTheme,
@@ -134,7 +148,7 @@ function isMyColor(unitSide: string, viewSide: string) {
 }
 
 function drawBullets(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   bullets: Bullet[],
   theme: ChopperTheme,
   viewSide: string,
@@ -145,7 +159,7 @@ function drawBullets(
   }
 }
 
-function drawBombs(ctx: CanvasRenderingContext2D, bombs: Bomb[], theme: ChopperTheme) {
+function drawBombs(ctx: OffscreenCanvasRenderingContext2D, bombs: Bomb[], theme: ChopperTheme) {
   for (const b of bombs) {
     ctx.fillStyle = theme.fgFull;
     ctx.fillRect(b.x - 2, b.y - 4, 4, 8);
@@ -153,7 +167,7 @@ function drawBombs(ctx: CanvasRenderingContext2D, bombs: Bomb[], theme: ChopperT
 }
 
 function drawMissiles(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   missiles: Missile[],
   theme: ChopperTheme,
   viewSide: string,
@@ -173,7 +187,7 @@ function drawMissiles(
 }
 
 function drawExplosions(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   explosions: Explosion[],
   theme: ChopperTheme,
 ) {
@@ -197,7 +211,7 @@ function drawExplosions(
 }
 
 function drawHelicopters(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   helis: Heli[],
   theme: ChopperTheme,
   tMs: number,
@@ -220,7 +234,7 @@ function drawHelicopters(
 // Parachuting pilots — tinted by side, anchored so (p.x, p.y) is the
 // canopy's top-center / pilot's foot point.
 function drawParachutes(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   parachutes: Parachute[],
   theme: ChopperTheme,
   viewSide: string,
@@ -234,7 +248,7 @@ function drawParachutes(
 // Small fixed-width HP bar for any entity. Color flips from theme.fg
 // (healthy) to theme.accent (warning) below 40%.
 function drawHpBar(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   cx: number,
   topY: number,
   w: number,
@@ -247,7 +261,7 @@ function drawHpBar(
   ctx.fillRect(cx - w / 2, topY, w * frac, 3);
 }
 
-function drawGround(ctx: CanvasRenderingContext2D, theme: ChopperTheme) {
+function drawGround(ctx: OffscreenCanvasRenderingContext2D, theme: ChopperTheme) {
   ctx.fillStyle = theme.fgGround;
   ctx.fillRect(0, GROUND_LINE, WORLD_W, 360 - GROUND_LINE);
   // Ground line
@@ -260,7 +274,7 @@ function drawGround(ctx: CanvasRenderingContext2D, theme: ChopperTheme) {
 }
 
 function drawBunkers(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   bunkers: Bunker[],
   theme: ChopperTheme,
   viewSide: string,
@@ -287,7 +301,7 @@ function drawBunkers(
 }
 
 function drawBases(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   bases: Base[],
   theme: ChopperTheme,
   viewSide: string,
@@ -312,7 +326,11 @@ function drawBases(
   }
 }
 
-function drawTurrets(ctx: CanvasRenderingContext2D, turrets: Turret[], theme: ChopperTheme) {
+function drawTurrets(
+  ctx: OffscreenCanvasRenderingContext2D,
+  turrets: Turret[],
+  theme: ChopperTheme,
+) {
   for (const t of turrets) {
     if (!t.alive) continue;
     const baseY = GROUND_LINE - 12;
@@ -336,7 +354,7 @@ function drawTurrets(ctx: CanvasRenderingContext2D, turrets: Turret[], theme: Ch
 }
 
 function drawUnits(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   units: Unit[],
   theme: ChopperTheme,
   viewSide: string,
@@ -386,7 +404,7 @@ function drawUnits(
 // canvas width. Shows bases, bunkers, units, helicopter blips, and the
 // current camera viewport rectangle.
 export function renderRadar(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   game: { state: Pick<ChopperState, "bunkers" | "bases" | "units" | "helicopters"> },
   camera: { x: number; w: number },
   theme: ChopperTheme,
@@ -442,7 +460,7 @@ export function renderRadar(
 // of the canvas; the lower ground band is drawn by drawGround() later
 // under the world transform.
 function drawSky(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   theme: ChopperTheme,
   tMs: number,
   difficulty: string,
@@ -460,7 +478,7 @@ function drawSky(
 // they scroll at 40% of foreground speed — classic parallax. The wave
 // uses sin(worldX * k) so a continuous worldX produces a stable
 // silhouette regardless of where the camera is.
-function drawRidges(ctx: CanvasRenderingContext2D, offset: number, theme: ChopperTheme) {
+function drawRidges(ctx: OffscreenCanvasRenderingContext2D, offset: number, theme: ChopperTheme) {
   const { canvas } = ctx;
   const yScale = canvas.height / 360;
   ctx.fillStyle = `rgb(${theme.fg} / 0.12)`;
@@ -483,7 +501,7 @@ function drawRidges(ctx: CanvasRenderingContext2D, offset: number, theme: Choppe
 // by tMs. The modulo wraps the world so the clouds never bunch up at
 // the far edges of the level.
 function drawClouds(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   offset: number,
   theme: ChopperTheme,
   tMs: number,

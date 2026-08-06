@@ -31,9 +31,10 @@ import { hideWindowGroup } from "../../window-actions.ts";
 import { isTextInput } from "../../keyboard.ts";
 import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
-import { renderFrame, readTheme, renderRadar } from "./render.ts";
+import { renderFrame, createTheme, renderRadar, type ChopperTheme } from "./render.ts";
 import { attachInput, type ChopperInput } from "./input.ts";
-import type { KeySample } from "../../../sdk/platform/dom.ts";
+import { wrapEl, type KeySample } from "../../../sdk/platform/dom.ts";
+import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 import { createAlerts } from "./alerts.ts";
 import * as sound from "./sound.ts";
 import { openLobby } from "./lobby.ts";
@@ -407,9 +408,10 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   const rootNode = body.getRootNode() as ShadowRoot | null;
   ensureStyles(rootNode);
   body.className = "chopper-body";
-  // The yore-window element: input.js needs win.setKeyHandler, render.js's
-  // readTheme reads --c-fg/--c-accent off it. It's the shadow host's
-  // enclosing window.
+  // The yore-window element: input.js needs win.setKeyHandler; this driver
+  // reads --c-fg/--c-accent off it via getComputedStyle and passes them to
+  // render.ts's createTheme(fg, accent). It's the shadow host's enclosing
+  // window.
   const win = rootNode?.host?.closest<HTMLElement>(WINDOW_SEL) ?? null;
 
   // ── Build the classic template DOM ────────────────────────────────
@@ -432,14 +434,17 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   const radarWrap = mk("div", "chopper-radar");
   const radarCanvas = mk("canvas", "chopper-radar-canvas") as HTMLCanvasElement;
-  radarCanvas.width = 640;
-  radarCanvas.height = 28;
+  // transferControlToOffscreen() (inside asCanvas) hands back a GENUINE
+  // OffscreenCanvasRenderingContext2D — render.ts/sprites.ts (no-DOM app
+  // code) draw through it directly, with no cast at the driver boundary.
+  const radarSurface: CanvasEl = asCanvas(wrapEl(radarCanvas));
+  radarSurface.setBacking(640, 28);
   radarWrap.append(radarCanvas);
 
   const stage = mk("div", "chopper-stage");
   const canvas = mk("canvas", "chopper-canvas") as HTMLCanvasElement;
-  canvas.width = 640;
-  canvas.height = 360;
+  const canvasSurface: CanvasEl = asCanvas(wrapEl(canvas));
+  canvasSurface.setBacking(640, 360);
 
   const orderPanelEl = mk("div", "chopper-order-panel");
   orderPanelEl.hidden = true;
@@ -480,18 +485,16 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   lobbyCard.append(mk("div", "chopper-lobby-title", "NET BATTLE LOBBY"));
   const lobbyCols = mk("div", "chopper-lobby-cols");
   const peersCol = mk("div", "chopper-lobby-col");
-  peersCol.append(
-    mk("div", "chopper-lobby-col-title", "PLAYERS ONLINE"),
-    mk("ul", "chopper-lobby-peers"),
-  );
+  const peersUl = mk("ul", "chopper-lobby-peers");
+  peersCol.append(mk("div", "chopper-lobby-col-title", "PLAYERS ONLINE"), peersUl);
   const matchesCol = mk("div", "chopper-lobby-col");
-  matchesCol.append(
-    mk("div", "chopper-lobby-col-title", "OPEN MATCHES"),
-    mk("ul", "chopper-lobby-matches"),
-  );
+  const matchesUl = mk("ul", "chopper-lobby-matches");
+  matchesCol.append(mk("div", "chopper-lobby-col-title", "OPEN MATCHES"), matchesUl);
   lobbyCols.append(peersCol, matchesCol);
   const lobbyActions = mk("div", "chopper-lobby-actions");
-  lobbyActions.append(mkMenuBtn("host", "Host a match"), mkMenuBtn("leave", "Back to menu"));
+  const hostBtn = mkMenuBtn("host", "Host a match");
+  const leaveBtn = mkMenuBtn("leave", "Back to menu");
+  lobbyActions.append(hostBtn, leaveBtn);
   const lobbyStatus = mk("div", "chopper-lobby-status");
   lobbyCard.append(lobbyCols, lobbyActions, lobbyStatus);
   lobbyEl.append(lobbyCard);
@@ -537,14 +540,18 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   const baseHpEl = baseStat.val;
 
   // ── State (mirrors classic index.js create() closure) ─────────────
-  let ctx: CanvasRenderingContext2D | null = canvas.getContext("2d");
-  let radarCtx: CanvasRenderingContext2D | null = radarCanvas.getContext("2d");
+  let ctx: OffscreenCanvasRenderingContext2D | null = canvasSurface.ctx();
+  let radarCtx: OffscreenCanvasRenderingContext2D | null = radarSurface.ctx();
   let game: ChopperGame | null = null;
   let ai: ChopperAI | null = null;
   let rafId: number | null = null;
   let lastT = 0;
   const camera = { x: 0, y: 0, w: 640, h: WORLD_H };
-  let theme: ReturnType<typeof readTheme> | null = null;
+  // Backing bitmap size of `canvas`, mirroring what `canvas.width`/`.height`
+  // held pre-port — transferControlToOffscreen() pins the element's own
+  // attrs, so input.ts's getCanvasSize() reads this instead.
+  const canvasSize = { w: 640, h: 360 };
+  let theme: ChopperTheme | null = null;
   let input: ChopperInput | null = null;
   let alerts: ChopperAlerts | null = null;
   let paused = false;
@@ -577,7 +584,51 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       if (diff === "net-battle") {
         if (mp) endMatch();
         closeMenu();
-        const result = await openLobby(lobbyEl, lobbyStatus);
+        const result = await openLobby({
+          setVisible(v: boolean) {
+            if (v) {
+              lobbyEl.classList.add("is-visible");
+              lobbyEl.hidden = false;
+            } else {
+              lobbyEl.classList.remove("is-visible");
+              lobbyEl.hidden = true;
+            }
+          },
+          setStatus(text: string) {
+            lobbyStatus.textContent = text;
+          },
+          setPeers(rows: Array<{ name: string; tag: string }>) {
+            peersUl.textContent = "";
+            for (const row of rows) {
+              const li = mk("li", "chopper-lobby-peer");
+              const name = mk("span", "chopper-lobby-peer-name", row.name);
+              const tag = mk("span", "chopper-lobby-peer-tag", row.tag);
+              li.append(name, tag);
+              peersUl.append(li);
+            }
+          },
+          setMatches(
+            rows: Array<{ matchId: string; label: string }>,
+            onJoin: (id: string) => void,
+          ) {
+            matchesUl.textContent = "";
+            for (const row of rows) {
+              const li = mk("li", "chopper-lobby-match");
+              const label = mk("span", "chopper-lobby-match-label", row.label);
+              li.append(label);
+              const join = mk("button", undefined, "Join");
+              join.addEventListener("click", () => onJoin(row.matchId));
+              li.append(join);
+              matchesUl.append(li);
+            }
+          },
+          onHost(fn: () => void) {
+            hostBtn.addEventListener("click", fn);
+          },
+          onLeave(fn: () => void) {
+            leaveBtn.addEventListener("click", fn);
+          },
+        });
         if (result.kind === "cancel") {
           leaveLobby();
           openMenu(true);
@@ -673,15 +724,20 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   // ── Canvas sizing ─────────────────────────────────────────────────
   function sizeCanvas(): void {
     const r = canvas.getBoundingClientRect();
-    canvas.width = Math.max(1, Math.round(r.width));
-    canvas.height = Math.max(1, Math.round(r.height));
-    camera.w = canvas.width;
-    camera.h = canvas.height * (WORLD_H / 360);
+    const w = Math.max(1, Math.round(r.width));
+    const h = Math.max(1, Math.round(r.height));
+    // transferControlToOffscreen() pins the element's own width/height —
+    // the backing bitmap is resized through the surface, not the attrs.
+    canvasSurface.setBacking(w, h);
+    canvasSize.w = w;
+    canvasSize.h = h;
+    camera.w = w;
+    camera.h = h * (WORLD_H / 360);
   }
   function sizeRadar(): void {
     const r = radarCanvas.getBoundingClientRect();
-    radarCanvas.width = Math.max(1, Math.round(r.width));
-    radarCanvas.height = 28;
+    const w = Math.max(1, Math.round(r.width));
+    radarSurface.setBacking(w, 28);
   }
 
   // ── Statusbar ─────────────────────────────────────────────────────
@@ -961,6 +1017,9 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       const viewSide = mp?.role === "joiner" ? "enemy" : "player";
       updateCamera(viewSide);
       if (!ctx || !radarCtx || !theme) return;
+      // ctx/radarCtx are already the genuine OffscreenCanvasRenderingContext2D
+      // that `asCanvas()`'s transferControlToOffscreen() hands back — no cast
+      // needed to call into render.ts/sprites.ts (no-DOM app code).
       renderFrame(ctx, gm as never, camera, theme, viewSide);
       renderRadar(radarCtx, gm as never, camera, theme, viewSide);
       updateStatusbar(viewSide);
@@ -1003,7 +1062,12 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   }
 
   // ── Boot (classic wireUp tail) ────────────────────────────────────
-  alerts = createAlerts(alertBarEl, { onPush: () => sound.pip() }) as unknown as ChopperAlerts;
+  alerts = createAlerts(
+    (s) => {
+      alertBarEl.textContent = s;
+    },
+    { onPush: () => sound.pip() },
+  );
   sizeCanvas();
   sizeRadar();
   const ro = new ResizeObserver(() => {
@@ -1016,13 +1080,18 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   game = newGame({ difficulty: currentDifficulty });
   ai = newAI(game, currentDifficulty);
-  if (win) theme = readTheme(win);
+  if (win) {
+    const cs = getComputedStyle(win);
+    const fg = cs.getPropertyValue("--c-fg").trim() || "230 230 230";
+    const accent = cs.getPropertyValue("--c-accent").trim() || "180 180 200";
+    theme = createTheme(fg, accent);
+  }
   camera.x = 0;
   camera.y = 0;
 
   input = attachInput(canvas, {
     getCamera: () => camera,
-    getCanvasSize: () => ({ cw: canvas.width, ch: canvas.height }),
+    getCanvasSize: () => ({ cw: canvasSize.w, ch: canvasSize.h }),
     onMissileLaunch: () => game!.launchSmartMissile("player"),
     onOrderToggle: (open: boolean) => {
       orderPanelEl.hidden = !open;
@@ -1050,6 +1119,8 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
         kind: "down",
         key: e.key,
         code: e.code,
+        keyCode: e.keyCode,
+        location: e.location,
         repeat: e.repeat,
         shift: e.shiftKey,
         alt: e.altKey,

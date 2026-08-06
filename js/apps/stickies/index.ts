@@ -7,12 +7,14 @@
 // touches is treated as an opaque value (never typed/introspected as a DOM
 // element), which is what keeps it compiling under tsconfig.nodom.json
 // despite orchestrating real yore-windows (same pattern as scribe's
-// index.ts). The handful of things that genuinely need `document`/`window`
-// (the dual-adopted chrome stylesheet, geometry style reads/writes,
-// contextmenu/geom-changed wiring, pagehide) live in the typed
-// stickies-window.ts driver, excluded from the gate. Pure logic (paper
-// palette, path/placement math, VFS migration) lives in store.ts. The body
-// widgets (banner + textarea) live in view.ts.
+// index.ts). The handful of things that genuinely need window geometry/
+// events (style reads/writes, contextmenu/geom-changed wiring, pagehide, the
+// dark-scheme flip) live in stickies-window.ts, which is now ALSO DOM-free
+// (#627 Phase 3) — it routes every DOM touch through `sdk/platform/dom.ts`'s
+// `El` handle and window-level seams instead of raw DOM types, so both files
+// compile under tsconfig.nodom.json. Pure logic (paper palette, path/
+// placement math, VFS migration) lives in store.ts. The body widgets (banner
+// + textarea) live in view.ts.
 
 import { signal } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -68,6 +70,7 @@ import {
   removeWindow,
   wireStickyWindowEvents,
   bindPageHide,
+  wireDarkModeSync,
   paperSwatch,
   bringWindowToFront,
 } from "./stickies-window.ts";
@@ -167,6 +170,7 @@ export async function createSticky(
 export function create() {
   let pageHideBound = false;
   let unbindPageHide: (() => void) | null = null;
+  let unwireDarkMode: (() => void) | null = null;
   let unsubscribeDir: (() => void) | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let trayRegistered = false;
@@ -181,6 +185,7 @@ export function create() {
     unbindPageHide = bindPageHide(() => {
       for (const win of liveStickyWindows()) flushSave(entryOf(win));
     });
+    unwireDarkMode = wireDarkModeSync();
     if (!unsubscribeDir) {
       unsubscribeDir = vfsSubscribe(STICKIES_DIR, () => {
         if (syncTimer) return;
@@ -660,6 +665,8 @@ export function create() {
     for (const win of liveStickyWindows()) tearDownWindow(win);
     unbindPageHide?.();
     unbindPageHide = null;
+    unwireDarkMode?.();
+    unwireDarkMode = null;
     pageHideBound = false;
     if (unsubscribeDir) {
       unsubscribeDir();

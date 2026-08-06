@@ -25,6 +25,7 @@
 // inside the shadow and is styled by a plain class selector there.
 
 import { importCss } from "../css-import.ts";
+import { mountHostNode } from "../../sdk/platform/dom.ts";
 
 const sheet = await importCss(import.meta.url, "../../css/yore-seek.css");
 
@@ -101,7 +102,14 @@ export function createSeekBar(
   root.addEventListener("pointercancel", release);
 
   return {
+    /** The raw host element — for a DOM-side caller that appends it itself
+     *  (the toolkit's `Widget.adoptEl` escape hatch). */
     el: root,
+    /** Mount the root node into an opaque host handle (a nodom caller can't
+     *  touch `el` directly under the no-DOM gate). */
+    mountInto(host: unknown): void {
+      mountHostNode(host, root);
+    },
     setMax(m: number) {
       max = Math.max(0, m | 0);
       if (value > max) value = max;

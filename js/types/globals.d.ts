@@ -3,47 +3,9 @@
 // runtime. Picked up automatically because js/types/ falls under the
 // `include` glob in jsconfig.json.
 
-// Minimal structural view of the vendored Matter.js UMD global (loaded via
-// <script> per CLAUDE.md's "third-party JS goes in as a script global"
-// convention — see js/apps/snow/). Only the subset Snow actually calls.
-interface MatterVector {
-  x: number;
-  y: number;
-}
-interface MatterBody {
-  position: MatterVector;
-  [key: string]: unknown;
-}
-interface MatterWorld {
-  [key: string]: unknown;
-}
-interface MatterEngine {
-  world: MatterWorld;
-}
-interface MatterGlobal {
-  Bodies: {
-    rectangle(
-      x: number,
-      y: number,
-      width: number,
-      height: number,
-      options?: Record<string, unknown>,
-    ): MatterBody;
-  };
-  Engine: {
-    create(options?: Record<string, unknown>): MatterEngine;
-    update(engine: MatterEngine, delta?: number): void;
-  };
-  Composite: {
-    add(world: MatterWorld, body: MatterBody): void;
-    remove(world: MatterWorld, body: MatterBody): void;
-  };
-  Body: {
-    setPosition(body: MatterBody, position: MatterVector): void;
-    setVelocity(body: MatterBody, velocity: MatterVector): void;
-  };
-}
-declare const Matter: MatterGlobal;
+// The vendored Matter.js UMD global (js/apps/snow/) is declared in
+// js/types/matter-globals.d.ts, not here — it's DOM-free and shared with
+// tsconfig.nodom.json, unlike the Window/HTMLElement augmentations below.
 
 // The parsed-MIDI shape @tonejs/midi's `Midi` constructor returns — the
 // subset js/midi-playback.ts reads (note timing for skip-to-first-note,

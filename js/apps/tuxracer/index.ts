@@ -51,6 +51,15 @@ export function create() {
       } catch (e) {
         console.warn("[tuxracer] teardown failed:", e);
       }
+      // The engine's stop() only cancels the RAF loop — it leaves the looping
+      // background music (howler.js Howls independent of the game loop) playing.
+      // The bundled howler exposes its global as globalThis.Howler; unload() stops
+      // every sound and frees the buffers (a fresh launch re-inits its own Howls).
+      try {
+        (globalThis as { Howler?: { unload?: () => void } }).Howler?.unload?.();
+      } catch (e) {
+        console.warn("[tuxracer] audio teardown failed:", e);
+      }
       driver = null;
       app.onQuit();
     },

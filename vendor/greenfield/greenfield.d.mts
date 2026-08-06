@@ -65,6 +65,14 @@ export interface UserShellApiEvents {
 
 export interface UserShellApiActions {
   initScene(canvasCreator: () => { canvas: HTMLCanvasElement; id: string }): void;
+  /**
+   * Set the size a scene's wl_output ADVERTISES, when that must differ from the
+   * scene canvas's own dimensions — i.e. for our DOM-windows shell, whose driver
+   * canvas is deliberately 1×1. Rootless Xwayland derives the X screen from the
+   * advertised output, so without this every X client is a one-pixel window.
+   * Safe to call repeatedly: already-bound clients are re-notified.
+   */
+  setSceneOutputSize(sceneId: string, width: number, height: number): void;
   refreshScene(): void;
   destroyScene(sceneId: string): void;
   closeClient(applicationClient: Pick<CompositorClient, "id">): void;

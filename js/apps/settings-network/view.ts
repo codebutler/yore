@@ -550,7 +550,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       {
         id: "yore",
         header: "YoreNet",
-        width: 208,
+        width: 190,
         accessor: (r) => r.yore || "—",
       },
       {

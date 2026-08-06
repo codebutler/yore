@@ -116,6 +116,12 @@ if (process.env.MIRC_NO_TRACE !== "1") {
   });
 }
 
+if (process.env.MIRC_DETACHED_CANVAS === "1") {
+  // #859 experiment: decouple the worker from the DOM canvas's compositor
+  // placeholder (see boxed-driver.ts yore.wine.boxedDetachedCanvas).
+  await page.addInitScript(() => localStorage.setItem("yore.wine.boxedDetachedCanvas", "1"));
+}
+
 await page.addInitScript(() => {
   try {
     const po = new PerformanceObserver((list) => {

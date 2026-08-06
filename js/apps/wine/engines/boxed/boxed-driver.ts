@@ -415,7 +415,16 @@ export function createBoxedWineDriver(
     const overlaySab = createSab();
     overlayFsServicer = createServicer(overlaySab, vfsSyncBacking(vfs, drives.overlayHost));
 
-    const offscreen = canvas.transferControlToOffscreen();
+    // Experiment flag (#859): hand the worker a DETACHED OffscreenCanvas
+    // instead of the DOM canvas's transferred control. The transferred
+    // placeholder couples main-thread compositing to a worker that blocks
+    // for whole guest slices — suspected trigger of the 20-38s renderer
+    // suspensions at window-reveal moments. Rootless guests never paint the
+    // SDL canvas anyway (pixels arrive via /dev/pcwm).
+    const offscreen =
+      localStorage.getItem("yore.wine.boxedDetachedCanvas") === "1"
+        ? new OffscreenCanvas(canvas.width, canvas.height)
+        : canvas.transferControlToOffscreen();
     worker = new Worker(new URL("./boxed-worker.ts", import.meta.url));
     attachInput(worker);
     lastHeartbeat = Date.now();

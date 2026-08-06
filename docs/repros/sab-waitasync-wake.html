@@ -41,6 +41,22 @@
     const worker = new Worker("sab-waitasync-wake.worker.js");
     worker.postMessage(sab);
     const t0 = Date.now();
+    // Main-side allocation churn: force main-initiated GCs while the worker
+    // is blocked mid-task. If a main GC needs a cross-isolate safepoint the
+    // blocked worker can't reach, the whole main thread freezes (#859 shape).
+    let churn = [];
+    const churnIv = setInterval(() => {
+      churn.push(new Uint8Array(4 * 1024 * 1024));
+      if (churn.length > 32) churn = [];
+      if (Atomics.load(ctrl, 3) === 99) clearInterval(churnIv);
+    }, 5);
+    // Watchdog: detect OUR OWN timer stalling (main suspended).
+    let lastTick = Date.now();
+    setInterval(() => {
+      const now = Date.now();
+      if (now - lastTick > 2000) log(`MAIN STALLED ${now - lastTick}ms`);
+      lastTick = now;
+    }, 100);
     const iv = setInterval(() => {
       const rounds = Atomics.load(ctrl, 1);
       const maxUs = Atomics.load(ctrl, 2);

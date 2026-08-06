@@ -28,5 +28,22 @@ onmessage = (ev) => {
   }
   void sink;
 
+  // Phase 3 — app-shaped: a huge resident buffer (BoxedWine TOTAL_MEMORY is
+  // 512MB), then ONE ~30s task that busy-spins (wasm-like, no yield) between
+  // rounds. This is the state during which the app's renderer main thread
+  // freezes (#859): worker mid-task for tens of seconds, main GC-ing.
+  const ballast = new Uint8Array(512 * 1024 * 1024);
+  ballast[0] = 1;
+  Atomics.store(ctrl, 3, 3);
+  const tEnd = Date.now() + 30000;
+  let spinSink = 0;
+  while (Date.now() < tEnd) {
+    const spinUntil = Date.now() + 100;
+    while (Date.now() < spinUntil) spinSink += Math.sqrt(spinSink + 2);
+    round();
+  }
+  void ballast[0];
+  void spinSink;
+
   Atomics.store(ctrl, 3, 99);
 };

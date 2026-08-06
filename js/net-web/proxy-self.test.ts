@@ -5,11 +5,21 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { handleConnection, setNetWebForTests, setSelfKeyForTests } from "./proxy.ts";
 import type { ProxyConn } from "../vnet/proxy/types.ts";
-import { toIpv6, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
+import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../vnet/yore6-addr.ts";
+import { formatProxyNodeUrl } from "../vnet/proxy/dns.ts";
 
 const MY_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
 const OTHER_KEY = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
 const MY_V6 = toIpv6(IDENTITY_YORE, MY_KEY);
+/**
+ * The Host shape the system actually emits: a 64-hex key spans TWO labels.
+ * Building fixtures as a single `name-<64hex>` label passes pubkeyFromDnsLabel
+ * but is not a legal DNS label and is never produced by formatProxyNodeUrl —
+ * that fixture hid a routing bug where only labels[0] was parsed, yielding
+ * half a key.
+ */
+const MY_LABELS = splitPubkeyDnsLabels(MY_KEY);
+const MY_HOST = `mypc-${MY_LABELS.a}.${MY_LABELS.b}.yore.internal`;
 
 function duplexFromRequest(req: string) {
   const readable = new ReadableStream<Uint8Array>({
@@ -83,10 +93,7 @@ afterEach(() => {
 
 describe("self-divert (own key served locally)", () => {
   test("Host with own full key on yore6 dest serves SELF", async () => {
-    const { conn, out } = connFor(
-      `GET /index HTTP/1.1\r\nHost: mypc-${MY_KEY}.yore.internal\r\n\r\n`,
-      MY_V6,
-    );
+    const { conn, out } = connFor(`GET /index HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`, MY_V6);
     await handleConnection(conn);
     expect(fetched).toEqual([{ pubkey: MY_KEY, path: "/index" }]);
     expect(conn.peerKey).toBe(MY_KEY);
@@ -128,6 +135,38 @@ describe("self-divert (own key served locally)", () => {
     const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: [${MY_V6}]\r\n\r\n`, MY_V6);
     await handleConnection(conn);
     expect(fetched.length).toBe(0);
+    expect(out()).toContain("Surf directory");
+  });
+});
+
+describe("split-label hosts (the shape formatProxyNodeUrl emits)", () => {
+  test("the Host from a generated node URL routes to the full key", async () => {
+    const url = formatProxyNodeUrl({ hostname: "MyPC", pubkey: MY_KEY, zone: "yore.internal" });
+    const host = new URL(url).hostname;
+    expect(host).toBe(MY_HOST);
+    const { conn } = connFor(`GET / HTTP/1.1\r\nHost: ${host}\r\n\r\n`, MY_V6);
+    await handleConnection(conn);
+    // The full 64-hex key, not the 32-hex first half.
+    expect(conn.peerKey).toBe(MY_KEY);
+    expect(fetched).toEqual([{ pubkey: MY_KEY, path: "/" }]);
+  });
+
+  test("the nameless .pk form routes too", async () => {
+    const url = formatProxyNodeUrl({ hostname: "  ", pubkey: MY_KEY, zone: "yore.internal" });
+    const host = new URL(url).hostname;
+    expect(host).toBe(`${MY_LABELS.a}.${MY_LABELS.b}.pk.yore.internal`);
+    const { conn } = connFor(`GET / HTTP/1.1\r\nHost: ${host}\r\n\r\n`, MY_V6);
+    await handleConnection(conn);
+    expect(conn.peerKey).toBe(MY_KEY);
+  });
+
+  test("half a key in one label does not route", async () => {
+    const { conn, out } = connFor(
+      `GET / HTTP/1.1\r\nHost: mypc-${MY_LABELS.a}.yore.internal\r\n\r\n`,
+      MY_V6,
+    );
+    await handleConnection(conn);
+    expect(conn.peerKey).toBe("");
     expect(out()).toContain("Surf directory");
   });
 });

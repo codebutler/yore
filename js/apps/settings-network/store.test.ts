@@ -5,6 +5,8 @@ import {
   WAN_PROVIDERS,
   loadWan,
   saveWan,
+  buildServiceRows,
+  yoreAddressFor,
   type NetFormFields,
 } from "./store.ts";
 
@@ -153,5 +155,69 @@ describe("wan uplink", () => {
     const prefs = loadWan();
     expect(prefs.enabled).toBe(false);
     expect(prefs.provider).toBe(WAN_PROVIDERS[0].id);
+  });
+});
+
+// ── the merged service list ────────────────────────────────────────────────
+// "Host services" and "the YoreNet proxy" are one listener reached two ways
+// (gateway = location, yore6 = identity), so the panel shows one row carrying
+// both addresses. A key-32 net-fs zone and a key-64 buzz zone exercise both
+// label layouts formatProxyNodeUrl emits.
+
+const KEY32 = "1".repeat(32);
+const KEY64 = "a".repeat(64);
+
+describe("service rows", () => {
+  const listeners = [
+    { port: 80, label: "Surf HTTP", listening: true },
+    { port: 564, label: "9P file sharing", listening: true },
+    { port: 6667, label: "Buzz IRC", listening: false },
+  ];
+  const bindings = [
+    { identity: "net-fs", port: 80, protocol: "http", dnsZone: "yore.internal" },
+    { identity: "buzz", port: 6667, protocol: "irc", dnsZone: "buzz.internal" },
+  ];
+  const keys = { "net-fs": KEY32, buzz: KEY64 };
+
+  test("one row per listener, carrying both addresses", () => {
+    const rows = buildServiceRows({
+      gateway: "10.0.2.1",
+      services: listeners,
+      bindings,
+      keys,
+      hostname: "buttercup",
+    });
+    expect(rows.map((r) => r.label)).toEqual(["Surf HTTP", "9P file sharing", "Buzz IRC"]);
+    // Every service is reachable at the gateway...
+    expect(rows.map((r) => r.gateway)).toEqual(["10.0.2.1:80", "10.0.2.1:564", "10.0.2.1:6667"]);
+    // ...but only the ones whose app declares a `proxy:` manifest have a keyed
+    // address. 9P registers a gateway listener only — that absence is the real
+    // difference between the two, and the reason they're one table now.
+    expect(rows[0].yore).toBe(`http://buttercup-${KEY32}.yore.internal/`);
+    expect(rows[1].yore).toBe("");
+    expect(rows[2].yore).toBe(
+      `irc://buttercup-${"a".repeat(32)}.${"a".repeat(32)}.buzz.internal:6667`,
+    );
+    expect(rows.map((r) => r.listening)).toEqual([true, true, false]);
+  });
+
+  test("a keyless identity family yields no keyed address (not a broken one)", () => {
+    const rows = buildServiceRows({
+      gateway: "10.0.2.1",
+      services: listeners,
+      bindings,
+      keys: {},
+      hostname: "buttercup",
+    });
+    expect(rows.every((r) => r.yore === "")).toBe(true);
+  });
+
+  test("the protocol picks the scheme; an unknown one falls back to host:port", () => {
+    const b = { identity: "buzz", port: 5190, protocol: "oscar", dnsZone: "buzz.internal" };
+    expect(yoreAddressFor(b, { buzz: KEY64 }, "buttercup")).toBe(
+      `buttercup-${"a".repeat(32)}.${"a".repeat(32)}.buzz.internal:5190`,
+    );
+    // No zone → no keyed address at all.
+    expect(yoreAddressFor({ ...b, dnsZone: undefined }, { buzz: KEY64 }, "buttercup")).toBe("");
   });
 });

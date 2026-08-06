@@ -194,6 +194,43 @@ async function boot() {
   document.body.appendChild(driverCanvas);
   session.userShell.actions.initScene(() => ({ canvas: driverCanvas, id: "driver" }));
 
+  // 3b. Tell the compositor what size to ADVERTISE over wl_output. Without
+  //     this it advertises the driver canvas above — i.e. a 1×1 display.
+  //     Wayland clients never noticed (they size from xdg_toplevel configure,
+  //     and our maximize path hands geometry to this shell rather than reading
+  //     the output), but ROOTLESS XWAYLAND derives the X screen from the
+  //     advertised output and X clamps windows to the screen: every X client
+  //     came up as a one-pixel window, with `xdpyinfo` reporting
+  //     `dimensions: 1x1 pixels`. Neither a client-side -geometry nor
+  //     sommelier's --scale can widen that — the screen itself is the limit.
+  //     (Greenfield-side half: codebutler/greenfield's Output.setLogicalSize.)
+  //
+  //     The viewport is the right "monitor" here: guest windows are yore-windows
+  //     positioned across the whole desktop, and an X screen slightly larger
+  //     than the visible area is normal and harmless, whereas one that is too
+  //     small silently truncates windows. We deliberately do NOT subtract the
+  //     taskbar: this shell computes maximize geometry itself, so the output
+  //     size does not drive window placement, and measuring the taskbar would
+  //     mean reaching into system-owned DOM this module does not own.
+  const publishOutputSize = () => {
+    const w = Math.max(1, Math.round(window.innerWidth));
+    const h = Math.max(1, Math.round(window.innerHeight));
+    session.userShell.actions.setSceneOutputSize("driver", w, h);
+  };
+  publishOutputSize();
+  // Clients cache output specs at bind time, so a resize must re-publish or a
+  // long-lived X server keeps a stale screen. Coalesce to one call per frame:
+  // a drag-resize fires continuously, and each call re-emits to every bound
+  // client (Xwayland then re-runs its RandR screen resize).
+  let outputSizeFrame = 0;
+  window.addEventListener("resize", () => {
+    if (outputSizeFrame) return;
+    outputSizeFrame = requestAnimationFrame(() => {
+      outputSizeFrame = 0;
+      publishOutputSize();
+    });
+  });
+
   // 4. Advertise the Wayland globals (wl_compositor / wl_shm / wl_seat /
   //    xdg_wm_base). wl-eyes binds xdg_wm_base, so this must run before any
   //    client connects.

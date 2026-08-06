@@ -1581,6 +1581,15 @@ export class Form extends Widget {
 export class Fieldset extends Widget {
   constructor() {
     super("fieldset");
+    // Defeat the UA's `fieldset { min-inline-size: min-content }`, which no
+    // caller wants: a fieldset otherwise refuses to shrink below its widest
+    // child, so one wide descendant (a DataTable with fixed column widths,
+    // a long unbroken string) pushes the fieldset past its container and the
+    // SCROLL LANDS ON THE PANEL instead of on the child that owns it. Every
+    // group-box caller wants the fieldset to take the container's width and
+    // let an overflow-auto child scroll itself. `min-width` (physical) beats
+    // the UA's logical `min-inline-size` in the cascade.
+    this.minW(0);
   }
 }
 export class Legend extends Widget {

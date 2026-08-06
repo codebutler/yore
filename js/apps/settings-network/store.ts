@@ -14,6 +14,7 @@ import {
   GATEWAY_CIDR6_AUTO,
 } from "../../vnet/config.ts";
 import type { VnetConfig } from "../../vnet/config.ts";
+import { formatProxyNodeUrl } from "../../vnet/proxy/dns.ts";
 import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../vnet/wan/config.ts";
 import {
   CUSTOM_PROVIDER_ID,
@@ -172,3 +173,89 @@ export async function saveWan(prefs: WanPrefs): Promise<string | null> {
 }
 
 export { isEnabled, getStatus };
+
+// ── the service list ────────────────────────────────────────────────────────
+//
+// "Host services" and "the YoreNet proxy" are the same listeners reached two
+// ways, not two kinds of thing: an app like net-web or buzz registers a
+// gateway listener (js/vnet/services.ts — addressed by LOCATION, the router's
+// IPv4/ULA) AND declares a `proxy:` manifest (js/vnet/proxy/ — addressed by
+// IDENTITY, a keyed yore6 /128 + its DNS zone), both landing in the same
+// handleConnection. So the panel shows ONE row per service carrying both
+// addresses, built here. Services with no `proxy:` manifest (9P, /Ctl) simply
+// have no keyed address; that absence is the real distinction.
+
+/** One merged row: a listener plus the keyed address it also answers on. */
+export interface ServiceRow {
+  /** Stable row identity (the gateway port — one service per port). */
+  id: number;
+  label: string;
+  port: number;
+  /** `<gateway>:<port>` — always present. */
+  gateway: string;
+  /** Keyed yore6 address for this machine, or "" when the app declares none. */
+  yore: string;
+  listening: boolean;
+}
+
+/** yore6 binding rows as `getStatus().yore6.bindings` yields them. */
+export interface ServiceBinding {
+  identity: string;
+  port: number;
+  protocol: string;
+  dnsZone?: string;
+}
+
+/** Gateway listeners as `getStatus().services` yields them. */
+export interface ServiceListener {
+  port: number;
+  label: string;
+  listening: boolean;
+}
+
+// Protocols whose keyed address reads as a URL rather than a bare host:port.
+// Keyed off the binding's declared `protocol` — never off which app owns it.
+const URL_SCHEMES: Record<string, string> = { http: "http", irc: "irc" };
+
+/**
+ * The keyed guest-facing address for one yore6 binding, or "" when it can't
+ * be formed (no DNS zone, or no local key in that identity family yet).
+ * `keys` maps an identity family ("net-fs", "buzz") to this machine's pubkey
+ * hex for it — the caller resolves those, so this stays pure.
+ */
+export function yoreAddressFor(
+  b: ServiceBinding,
+  keys: Record<string, string>,
+  hostname: string,
+): string {
+  const key = keys[b.identity];
+  if (!b.dnsZone || !key) return "";
+  const url = formatProxyNodeUrl({ hostname, pubkey: key, zone: b.dnsZone });
+  if (b.protocol === "http") return url;
+  const host = url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const scheme = URL_SCHEMES[b.protocol];
+  return scheme ? `${scheme}://${host}:${b.port}` : `${host}:${b.port}`;
+}
+
+/** Merge gateway listeners + yore6 bindings into one row per service. */
+export function buildServiceRows(input: {
+  gateway: string;
+  services: ServiceListener[];
+  bindings: ServiceBinding[];
+  keys: Record<string, string>;
+  hostname: string;
+}): ServiceRow[] {
+  const byPort = new Map<number, ServiceBinding>();
+  for (const b of input.bindings) byPort.set(b.port, b);
+  return input.services.map((svc) => {
+    const b = byPort.get(svc.port);
+    return {
+      id: svc.port,
+      label: svc.label,
+      port: svc.port,
+      gateway: `${input.gateway}:${svc.port}`,
+      yore: b ? yoreAddressFor(b, input.keys, input.hostname) : "",
+      listening: svc.listening,
+    };
+  });
+}

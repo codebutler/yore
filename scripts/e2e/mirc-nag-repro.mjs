@@ -112,7 +112,7 @@ page.setDefaultTimeout(120000);
 if (process.env.MIRC_NO_TRACE !== "1") {
   await browser.startTracing(page, {
     path: `${OUT}/trace.json`,
-    categories: ["devtools.timeline", "v8.gc"],
+    categories: ["devtools.timeline", "v8.gc", "toplevel", "scheduler", "base"],
   });
 }
 

@@ -37,9 +37,17 @@ onmessage = (ev) => {
   Atomics.store(ctrl, 3, 3);
   const tEnd = Date.now() + 30000;
   let spinSink = 0;
+  let lastBeat = 0;
   while (Date.now() < tEnd) {
     const spinUntil = Date.now() + 100;
     while (Date.now() < spinUntil) spinSink += Math.sqrt(spinSink + 2);
+    // App-shaped: the blocked worker posts heartbeat messages mid-task
+    // (pc-wm.js heartbeat() per 250ms wait slice) — 212 of these sat
+    // buffered during a real stall. Symptom or trigger? This tests it.
+    if (Date.now() - lastBeat > 250) {
+      lastBeat = Date.now();
+      postMessage({ beat: lastBeat });
+    }
     round();
   }
   void ballast[0];

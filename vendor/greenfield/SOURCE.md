@@ -51,6 +51,29 @@ in cb-windows.
     `surfaceContentUpdated`, so a DOM-windows shell can frame the window to that rect (resize grip at
     the real edge) while still painting the full buffer. Verified in the browser (gcalctool 364×298,
     galculator 383×432, gtk3-demo unchanged).
+  - **#11** — **advertise a real `wl_output` size instead of the driver canvas**
+    (codebutler/greenfield branch `claude/xchat-irc-setup-6t6fe6`). `Output` emitted its
+    mode/physical-size from the scene canvas, and the DOM-windows shell drives that with a
+    hidden **1×1** driver canvas (kept tiny because it carries a GL context — sizing it to
+    the desktop would resurrect the full-scene compositing this shell exists to avoid), so
+    the compositor announced a 1×1 display. Wayland clients never noticed (they size from
+    `xdg_toplevel` configure, and our maximize path hands geometry to the shell rather than
+    reading the output), but **rootless Xwayland derives the X SCREEN from the advertised
+    output and X clamps windows to the screen** — so every X client came up as a one-pixel
+    window (`xdpyinfo`: `dimensions: 1x1 pixels`), and neither a client-side `-geometry`
+    nor sommelier's `--scale` could widen it. Same class as #5's mHz refresh-rate fix: a
+    `wl_output` field clients legitimately consume, reporting an implementation detail
+    instead of reality. `Output.setLogicalSize(w, h)` sets the advertised size and re-emits
+    geometry+mode+done to everyone already bound (clients cache output specs at bind time,
+    so a resize would otherwise leave a stale X screen); unset, the canvas stays the source
+    of truth, so canvas-rendering shells are unchanged. Reachable via the new
+    `setSceneOutputSize(sceneId, w, h)` action — pc calls it from
+    `js/linux/wayland-compositor.ts` with the viewport, re-published per frame on resize.
+    Also **pins `xkeyboard-config`** in `libs/compositor-wasm/xkbcommon/build.sh` (it
+    tracked `master` unpinned, and upstream removed the `xkb-base` meson option in
+    `7f4bfd3a`, breaking every clean `build_wasm.sh` with `ERROR: Unknown option:
+    "xkb-base"`; 2.45 is the last release that has it — libxml2 beside it was already
+    pinned).
 - **Local patch (input):** `src/Pointer.ts` + `src/UserShellApi.ts` add
   `forwardLocalButton` / `pointerButton` — the DOM-windows-mode button-injection
   entry point (the upstream local-input API had motion+leave but no button), with

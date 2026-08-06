@@ -168,7 +168,16 @@ export function createWebViewDriver(
       progress(label);
       await g.load(url);
       onStatus("Done");
-      // The engine has painted the surface — stop covering it.
+      // Uncover the surface. KNOWN GAP: load() resolving means the DOCUMENT
+      // finished loading, not that a frame reached the canvas. In GPU mode
+      // WebRender presents autonomously off the refresh driver, and gecko.js
+      // exposes no first-present callback to wait on — so on the very first
+      // load the window can sit blank for as long as the compositor takes to
+      // bring its device up. That is ~4.5s under software GL (measured:
+      // "RenderThread::InitDeviceTask is slow: 4412"), and much less on real
+      // hardware. Deliberately NOT patched over with a settle timer here; the
+      // fix belongs in gecko.js, which is the only layer that can see the
+      // first present.
       onOverlay(null);
     } catch (err) {
       // A failed boot must not poison the driver: clear the cached promise so a

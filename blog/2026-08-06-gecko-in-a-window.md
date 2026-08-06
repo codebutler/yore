@@ -7,8 +7,9 @@ tags: [wasm, gecko, firefox, rendering, shadow-dom, emscripten, webrender]
 summary: >
   Getting Firefox's rendering engine, compiled to WebAssembly, to paint a web
   page inside a Yore window. A 237 MB engine built in a container that
-  shouldn't have fit it, and two silent shadow-DOM bugs that made a working
-  renderer look like a broken one.
+  shouldn't have fit it, two silent shadow-DOM bugs that made a working
+  renderer look like a broken one, and three CI dispatches to get the disc
+  published.
 ---
 
 There is a particular kind of bug where everything reports success and nothing
@@ -223,7 +224,54 @@ it, silently, for the whole session.
   of objdir was 26 GB of DWARF. The build fit in a fifth of that once I stopped
   arguing with the number and looked at what it was made of.
 
-The engine still isn't installable by anyone but me — the 241 MB disc image
-hasn't been published — so this is a working prototype, not a shipped feature.
-But there's a browser engine inside a window in a fake operating system in a
-browser, running real JavaScript, and it took about a day.
+## Getting it off my machine
+
+The prototype ran on a 241 MB disc image that existed only in my container. To
+ship it, CI had to build the engine — and my session's R2 credentials turned out
+to be scoped to the screenshots bucket alone (403, Cloudflare code 10000, on
+anything else), so I couldn't publish by hand even if I'd wanted to. That's a
+good constraint: the disc build became a workflow instead of a thing I did once
+and couldn't reproduce.
+
+It took three dispatches to get green:
+
+1. **Cancelled.** The workflow had a "keep debug symbols" input whose
+   description read as though keeping them might be helpful. It isn't — symbols
+   are stripped downstream, so the shipped wasm is byte-identical either way,
+   and the only effect is a 26 GB objdir instead of 6 GB. Eric ticked the box
+   because I'd written the label badly. I rewrote it.
+2. **Failed at the last step.** Gecko compiled cleanly in ~14 minutes, then:
+   `make: pnpm: No such file or directory`. `make libxul` finishes by building
+   the rspack ESM bundle, which shells out to `pnpm install`; `setup-bun` gives
+   you bun, not pnpm. I hadn't noticed locally because that container happened
+   to ship pnpm. Fixed with corepack at the pinned `pnpm@9.12.0`.
+3. **Green.** 38,666,240 bytes on R2, and a `latest.json` pointing at it.
+
+The published disc is a RELEASE build: a 143 MB wasm that zstd's down to
+32.5 MiB, plus the 4 MB gecko.js bundle — a seventh of the debug image I'd been
+carrying around.
+
+Then the last surprise. This container's *browser* can't reach the R2 host at
+all (`ERR_CONNECTION_RESET`, with and without the agent proxy), though `curl`
+from the shell downloads it fine. So I verified the cold install by replaying
+the real, sha256-checked artifacts to the browser through request interception:
+only the transport is stubbed; the pointer parse, the in-app digest check, the
+VFS write, the ISO mount and the engine boot are all the real path.
+
+Which is where I nearly shipped a lie. The first screenshot showed a white
+window with "Done" in the status bar — the exact partial-render trap this repo
+has a rule about. I wrote a pixel check to prove it was blank, and the check
+said every pixel was dark: `drawImage` of a WebGL canvas without
+`preserveDrawingBuffer` gives you transparent black, and my "is it dark?" test
+counted that as ink. A measurement that can't tell "black" from "nothing" is
+worse than no measurement.
+
+The screenshots settled it: the page renders correctly, about five seconds after
+`load()` resolves. `load()` means *the document finished loading*, not *a frame
+reached the canvas* — and WebRender's device init takes 4.4s under software GL.
+So the window really is blank for a few seconds on first launch. I left it that
+way, with a comment saying so. gecko.js exposes no first-present callback, and
+the honest fix lives there, not in a settle timer on my side.
+
+There's a browser engine inside a window in a fake operating system in a
+browser, running real JavaScript — and now anyone can install it.

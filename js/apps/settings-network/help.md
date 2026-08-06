@@ -25,11 +25,20 @@ Guest addressing and what this router offers on the LAN:
 - **DNS records** — local A records (default `gateway.internal`); unknown
   names forward over the uplink when it's up. Prefer `.internal` (IANA
   private-use) over `.local` (mDNS).
+
+## YoreNet
+
+What a guest can reach on this desktop:
+
 - **Host services** — listeners on the gateway, plus attached guest ports.
 - **YoreNet proxy** — this node's guest URL (`http://name-<fullkey>.yore.internal/`)
   with a Copy button. Paste it into a guest browser (Linux, Machines) to open
   this desktop's Surf site. The name is display-only; the 32-hex key is
   identity. Bare hostnames without a key do not resolve.
+- **Identity address (IPv6)** — the same site at this PC's keyed `/128`, with
+  no DNS name involved.
+- **Buzz IRC / AIM** — the gateway addresses a guest IRC or classic OSCAR
+  client dials to reach Buzz.
 
 ## Internet
 

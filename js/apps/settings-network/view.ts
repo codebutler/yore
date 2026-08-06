@@ -1,8 +1,9 @@
 // settings-network view — virtual-network control panel on the sdk/gui
 // toolkit (DOM-free). XP-style "Internet Protocol (TCP/IP) Properties"
-// layout: General (IP address + DNS group boxes) and DHCP (server range +
-// DNS records + Status) tabs, enable checkbox, OK / Cancel / Apply row, and
-// a live status bar driven by the vnet bus topic.
+// layout: General (IP address + DNS group boxes), LAN (DHCP server range +
+// RAs + DNS records), YoreNet (host services + proxy URLs) and Internet
+// (Wisp uplink) tabs, enable checkbox, OK / Cancel / Apply row, and a live
+// status bar driven by the vnet bus topic.
 
 import {
   Window,
@@ -764,7 +765,22 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             ),
         ),
     )
-    .child(groupBox("DNS records").child(dnsRecordsArea))
+    .child(groupBox("DNS records").child(dnsRecordsArea));
+
+  // ── YoreNet tab (what a guest can reach on this desktop) ──
+  // Host services (the gateway's listening ports) and the YoreNet proxy URLs
+  // are the same question from two sides — "what can a guest talk to here?" —
+  // so they share one tab instead of trailing the LAN addressing form.
+
+  const yorenetPanel = new Box()
+    .flexCol()
+    .gap(8)
+    .grow()
+    .scrollY()
+    .padT(8)
+    .padX(12)
+    .padB(0)
+    .bindVisible(computed(() => tab.get() === "yorenet"))
     .child(
       groupBox("Host services")
         .child(servicesList)
@@ -1104,6 +1120,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         [
           { value: "general", label: "General" },
           { value: "lan", label: "LAN" },
+          { value: "yorenet", label: "YoreNet" },
           { value: "internet", label: "Internet" },
         ],
         tab,
@@ -1115,6 +1132,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(generalPanel)
     .child(lanPanel)
+    .child(yorenetPanel)
     .child(internetPanel)
     .child(btnRow)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));

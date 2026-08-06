@@ -121,16 +121,14 @@ const PACKAGES: Record<string, PackageEntry> = {
     // of codebutler/firefox-wasm, packages it with
     // scripts/build-gecko-iso-package.mjs, and publishes both the versioned
     // .iso and the pointer — so a republish is pure R2 writes, with no
-    // commit-back here and no redeploy.
-    //
-    // NOTE: nothing is published yet. Until that workflow has run once,
-    // ensureDisc("gecko") has no pointer AND no object at the seed url, so it
-    // fails to fetch — the seed digest below is a real local build (a debug
-    // disc, raw wasm) kept as the offline fallback shape, not something served.
+    // commit-back here and no redeploy. The seed below MUST match the object
+    // currently at the seed url (1.iso) — keep it in sync if 1.iso is ever
+    // republished. Current 1.iso = the first CI build (RELEASE: a 143 MB wasm
+    // shipped as a 32.5 MiB gecko.wasm.zst, plus the 4 MB gecko.js bundle).
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/1.iso",
-    bytes: 241827840,
-    sha256: "3a2f20f795ddd3456ad4e8cb4986fe1b91b55b53e7f58fc49be9a5d71f211e59",
+    bytes: 38666240,
+    sha256: "fbf2c939cbf1abcb869d6175e00b6ac7f68a5c57eebe508a67543617eebec5bd",
     version: 1,
     volumeName: "Gecko Engine",
     icon: "px-frame",

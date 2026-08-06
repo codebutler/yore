@@ -241,9 +241,14 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       view.ctx.fillStyle = "#ffffff";
       view.ctx.fillRect(0, 0, view.lastW, view.lastH);
     }
-    view.image = view.ctx
-      ? view.ctx.getImageData(0, 0, view.lastW, view.lastH)
-      : new ImageData(view.lastW, view.lastH);
+    // Seed the backing ImageData by CONSTRUCTION, never by canvas readback:
+    // its contents are known (the opaque white just painted), and
+    // ctx.getImageData here is a GPU sync+readback on the first frame of
+    // EVERY guest window — measured at 31.9s(!) under a software-GL pipeline
+    // (#859's headline freeze) and a needless pipeline stall on any GPU.
+    // Same recipe as ensureBuffer below.
+    view.image = new ImageData(view.lastW, view.lastH);
+    view.image.data.fill(255);
     view.unwire = wireViewInput(view);
     // Replay whatever painted while we were mounting (see queuedFlush).
     const queued = view.queuedFlush;
@@ -659,8 +664,17 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     // word-at-a-time fast path: this runs on the main thread inside the pcwm
     // dispatch, and the guest's next SAB round queues behind it, so the scalar
     // byte loop this replaced cost ~63ms per flush and starved guest input.
+    const tConv = performance.now();
     blitBgraToRgba(pixels, pitch, x, y, w, h, view.image.data, view.image.width);
+    const tPut = performance.now();
     view.ctx.putImageData(view.image, 0, 0, x, y, w, h);
+    const tDone = performance.now();
+    if (tDone - tConv > 250) {
+      console.warn(
+        `[bw-pcwm] SLOW blit conv=${Math.round(tPut - tConv)}ms put=${Math.round(tDone - tPut)}ms ` +
+          `${w}x${h}@${x},${y} img=${view.image.width}x${view.image.height}`,
+      );
+    }
   }
 
   function materialize(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): HostView | null {
@@ -823,12 +837,27 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         break;
       }
       case "SURFACE_FLUSH": {
+        // Phase timing (#859): one SURFACE_FLUSH dispatch measured 30.7s of
+        // synchronous main-thread time — name the phase before fixing it.
+        const tFlush = performance.now();
         let v = views.get(msg.hwnd);
+        let tMat = tFlush;
         if (!v) {
           const pend = pending.get(msg.hwnd);
-          if (pend) v = materialize(pend) ?? undefined;
+          if (pend) {
+            v = materialize(pend) ?? undefined;
+            tMat = performance.now();
+          }
         }
         if (v) blitFlush(v, msg);
+        const tEnd = performance.now();
+        if (tEnd - tFlush > 250) {
+          console.warn(
+            `[bw-pcwm] SLOW flush hwnd=${msg.hwnd.toString(16)} total=${Math.round(tEnd - tFlush)}ms ` +
+              `materialize=${Math.round(tMat - tFlush)}ms blit=${Math.round(tEnd - tMat)}ms ` +
+              `rect=${msg.w}x${msg.h}@${msg.x},${msg.y}`,
+          );
+        }
         break;
       }
       case "CURSOR":

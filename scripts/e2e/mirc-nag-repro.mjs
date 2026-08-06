@@ -106,6 +106,14 @@ page.setDefaultTimeout(120000);
 // thread. A guest SAB round can only stall while the main thread fails to
 // service it — longtask entries say who held it. Attribution is coarse
 // (script URL at best) but distinguishes "main thread jammed" from "go lost".
+// Chromium timeline trace (#859): the residual ~25s stalls are single
+// main-thread longtasks with NO JS dispatch running — the trace names them
+// (RasterTask / Paint / MajorGC / …). Coarse categories keep the file sane.
+await browser.startTracing(page, {
+  path: `${OUT}/trace.json`,
+  categories: ["devtools.timeline", "v8.gc"],
+});
+
 await page.addInitScript(() => {
   try {
     const po = new PerformanceObserver((list) => {
@@ -574,6 +582,11 @@ if (mainRect) {
 
 await writeFile(`${OUT}/logs-final.txt`, logs.join("\n"));
 
+try {
+  await browser.stopTracing();
+} catch {
+  /* tracing may have died with the page — the log is still the primary output */
+}
 console.log("DONE.");
 clearInterval(statusPollTimer);
 await browser.close();

@@ -1,7 +1,12 @@
 export const manifest = {
   label: "WebView",
   kind: "app",
-  category: "internet",
+  // HIDDEN FOR NOW: category "service" routes to /System/Apps, and the Start
+  // menu only enumerates /Apps — so this stays browsable in Filer (and
+  // launchable by id) without advertising itself while the engine disc is
+  // unpublished and launching would only show an install error. Flip this back
+  // to "internet" once the gecko disc is live.
+  category: "service",
   icon: "px-frame", // launcher glyph (Surf owns px-globe; keep distinct)
   description: "Render HTML with the Gecko engine, compiled to WebAssembly.",
   keywords: ["gecko", "firefox", "engine", "render", "html", "webview", "wasm"],

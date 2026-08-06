@@ -13,8 +13,10 @@ import type { ProxyConn } from "../vnet/proxy/types.ts";
 import { getIdentitySync } from "../net-fs/identity.ts";
 import {
   matches,
-  IDENTITY_NET_FS,
+  IDENTITY_YORE,
   pubkeyFromDnsLabel,
+  pubkeyFromSplitDnsRest,
+  splitPubkeyDnsLabels,
   isYore6Address,
 } from "../vnet/yore6-addr.ts";
 import { listProxyDnsZones } from "../vnet/proxy/registry.ts";
@@ -35,13 +37,16 @@ function peerKeyFromHost(hostHeader: string | undefined): string | null {
   const host = stripHostPort(hostHeader);
   if (!host || hostLooksLikeAddress(hostHeader)) return null;
   const labels = host.split(".");
-  if (labels.length >= 3 && labels[1] === "pk") {
-    return pubkeyFromDnsLabel(labels[0]!);
-  }
+  // A 64-hex key cannot fit one 63-char DNS label, so every name this system
+  // emits spans the FIRST TWO labels: `<name>-<32>.<32>.<zone>`, or
+  // `<32>.<32>.pk.<zone>` with no display name. Reading only labels[0] would
+  // match the first half against pubkeyFromDnsLabel's 32-hex form and route
+  // on half a key — which resolves to nobody.
   if (labels.length >= 2) {
-    return pubkeyFromDnsLabel(labels[0]!);
+    const split = pubkeyFromSplitDnsRest(`${labels[0]}.${labels[1]}`);
+    if (split) return split;
   }
-  return pubkeyFromDnsLabel(host);
+  return pubkeyFromDnsLabel(labels[0] ?? host);
 }
 
 /** Host names a peer we can serve on this connection (yore6 must match dest). */
@@ -50,7 +55,7 @@ function routablePeerKey(hostHeader: string | undefined, destAddr: string): stri
   const key = peerKeyFromHost(hostHeader);
   if (!key) return null;
   if (destAddr && isYore6Address(destAddr)) {
-    if (!matches(IDENTITY_NET_FS, key, destAddr)) return null;
+    if (!matches(IDENTITY_YORE, key, destAddr)) return null;
   }
   return key;
 }
@@ -80,7 +85,7 @@ function selfKeyForAddress(hostHeader: string | undefined, destAddr: string): st
   const host = hostHeader ? stripHostPort(hostHeader) : "";
   if (host && host !== destAddr && isYore6Address(host)) candidates.push(host);
   for (const addr of candidates) {
-    if (matches(IDENTITY_NET_FS, me, addr)) return me;
+    if (matches(IDENTITY_YORE, me, addr)) return me;
   }
   return null;
 }
@@ -127,10 +132,22 @@ let dnsNamesCache: { name: string; pubkey: string }[] = [];
 function serversToDnsNames(servers: DirectoryServer[]) {
   return servers
     .filter((s) => s.hostname && s.pubkey)
-    .map((s) => ({
-      name: `${String(s.hostname).toLowerCase()}-${s.pubkey}`,
-      pubkey: s.pubkey,
-    }));
+    .flatMap((s) => {
+      // Match the shape formatProxyNodeUrl emits: the 64-hex key spans two
+      // labels. A single `name-<64hex>` label would exceed the 63-char limit.
+      let labels: { a: string; b: string };
+      try {
+        labels = splitPubkeyDnsLabels(s.pubkey);
+      } catch {
+        return [];
+      }
+      return [
+        {
+          name: `${String(s.hostname).toLowerCase()}-${labels.a}.${labels.b}`,
+          pubkey: s.pubkey,
+        },
+      ];
+    });
 }
 
 async function directoryHtml(): Promise<string> {

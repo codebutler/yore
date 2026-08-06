@@ -11,20 +11,20 @@ import {
   IPV6_NEXT_TCP,
   type PacketSpec,
 } from "../wan/codecs.ts";
-import { toLanPrefix, IDENTITY_NET_FS } from "../yore6-addr.ts";
+import { toLanPrefix, IDENTITY_YORE } from "../yore6-addr.ts";
 import { tryHandleKeyedLanTcp, type LanDivertDeps } from "./lan-divert.ts";
 
-const MY_KEY = "00112233445566778899aabbccddeeff";
-const PEER_KEY = "a1b2c3d4e5f6789012345678abcdef01";
-const WRONG_KEY = "ffeeddccbbaa99887766554433221100";
+const MY_KEY = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+const PEER_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
+const WRONG_KEY = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
 
 const GW_MAC = new Uint8Array([0x52, 0x54, 0x00, 0xcb, 0x00, 0x03]);
 const buf = createEthEncoderBuf(1500);
 
-const peerPrefix = toLanPrefix(IDENTITY_NET_FS, PEER_KEY).bytes;
+const peerPrefix = toLanPrefix(IDENTITY_YORE, PEER_KEY).bytes;
 const PEER_GUEST = new Uint8Array(peerPrefix);
 PEER_GUEST[15] = 0x42;
-const myPrefix = toLanPrefix(IDENTITY_NET_FS, MY_KEY).bytes;
+const myPrefix = toLanPrefix(IDENTITY_YORE, MY_KEY).bytes;
 const MY_GUEST_SRC = new Uint8Array(myPrefix);
 MY_GUEST_SRC[15] = 0x10;
 

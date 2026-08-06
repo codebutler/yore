@@ -22,7 +22,7 @@
 // exports (bun-tested); runPing dynamic-imports vnet / net-fs / network.
 
 import {
-  IDENTITY_NET_FS,
+  IDENTITY_YORE,
   isYore6Address,
   isKeyedLanAddress,
   fromIpv6,
@@ -92,7 +92,7 @@ export interface PingPeerRec {
 }
 
 export interface PingResolveCtx {
-  /** This pc's net-fs machine key (32-hex), or null before identity load. */
+  /** This pc's system identity key (64-hex), or null before identity load. */
   selfPubkey: string | null;
   selfHostname: string | null;
   /** Online net-fs lobby peers. */
@@ -132,12 +132,15 @@ function p2pPlan(ctx: PingResolveCtx, pubkey: string, addr: string): PingPlan {
 export function resolvePingTarget(target: string, ctx: PingResolveCtx): PingPlan {
   const t = target.trim();
 
-  // A bare 32-hex keyId (the net-fs machine key peers are addressed by).
-  if (HEX32.test(t)) {
-    return p2pPlan(ctx, t, toIpv6(IDENTITY_NET_FS, t));
-  }
+  // A bare 64-hex keyId (the system identity key peers are addressed by).
   if (HEX64.test(t)) {
-    return { kind: "error", message: "64-hex keys are not pingable (peers are 32-hex keyIds)" };
+    return p2pPlan(ctx, t, toIpv6(IDENTITY_YORE, t));
+  }
+  if (HEX32.test(t)) {
+    return {
+      kind: "error",
+      message: "32-hex keys are retired — peers are addressed by their 64-hex identity key",
+    };
   }
 
   // A /Neighbors display name (or our own hostname) — resolved through the
@@ -149,7 +152,7 @@ export function resolvePingTarget(target: string, ctx: PingResolveCtx): PingPlan
       : null;
   for (const [name, peer] of buildNameIndex(listingPeers(ctx.roster, selfPeer))) {
     if (name.toUpperCase() === t.toUpperCase()) {
-      return p2pPlan(ctx, peer.pubkey, toIpv6(IDENTITY_NET_FS, peer.pubkey));
+      return p2pPlan(ctx, peer.pubkey, toIpv6(IDENTITY_YORE, peer.pubkey));
     }
   }
 
@@ -167,13 +170,13 @@ export function resolvePingTarget(target: string, ctx: PingResolveCtx): PingPlan
     // narrows the key, matches() against the full roster key confirms it.
     if (isYore6Address(bytes)) {
       const dec = fromIpv6(bytes);
-      if (!dec || dec.identity !== IDENTITY_NET_FS) {
+      if (!dec || dec.identity !== IDENTITY_YORE) {
         return { kind: "error", message: "unsupported yore6 identity family" };
       }
-      if (ctx.selfPubkey && matches(IDENTITY_NET_FS, ctx.selfPubkey, bytes)) {
+      if (ctx.selfPubkey && matches(IDENTITY_YORE, ctx.selfPubkey, bytes)) {
         return p2pPlan(ctx, ctx.selfPubkey, addr);
       }
-      const owner = ctx.roster.find((p) => matches(IDENTITY_NET_FS, p.pubkey, bytes));
+      const owner = ctx.roster.find((p) => matches(IDENTITY_YORE, p.pubkey, bytes));
       if (!owner) {
         return { kind: "error", message: "no online peer owns this address", retryable: true };
       }
@@ -187,8 +190,8 @@ export function resolvePingTarget(target: string, ctx: PingResolveCtx): PingPlan
       if (!fromLanAddress(bytes)) {
         return { kind: "error", message: "unsupported keyed-LAN identity family" };
       }
-      if (ctx.selfPubkey && matchesLanPrefix(IDENTITY_NET_FS, ctx.selfPubkey, bytes)) {
-        if (addr === hostLanAddress(IDENTITY_NET_FS, ctx.selfPubkey)) {
+      if (ctx.selfPubkey && matchesLanPrefix(IDENTITY_YORE, ctx.selfPubkey, bytes)) {
+        if (addr === hostLanAddress(IDENTITY_YORE, ctx.selfPubkey)) {
           return p2pPlan(ctx, ctx.selfPubkey, addr);
         }
         return {

@@ -13,7 +13,7 @@ import {
   resolveGatewayCidr6,
   migrateGatewayCidr6,
 } from "./config.ts";
-import { hostLanAddress, IDENTITY_NET_FS } from "./yore6-addr.ts";
+import { hostLanAddress, IDENTITY_YORE } from "./yore6-addr.ts";
 
 test("parseCidr computes netmask + network", () => {
   const r = parseCidr("10.0.2.1/24");
@@ -40,10 +40,10 @@ test('default gatewayCidr6 is the "auto" sentinel and validates', () => {
 });
 
 test('resolveGatewayCidr6: "auto" + pubkey derives the keyed LAN gateway /64', () => {
-  const key = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+  const key = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
   const resolved = resolveGatewayCidr6({ gatewayCidr6: "auto" }, key);
-  expect(resolved).toBe(`${hostLanAddress(IDENTITY_NET_FS, key)}/64`);
-  expect(resolved).toBe("fdcb:a1a1:b2c3:d4e5::1/64");
+  expect(resolved).toBe(`${hostLanAddress(IDENTITY_YORE, key)}/64`);
+  expect(resolved).toBe("fdcb:a2a1:b2c3:d4e5::1/64");
 });
 
 test('resolveGatewayCidr6: "auto" + null falls back to the legacy shared ULA', () => {
@@ -52,7 +52,7 @@ test('resolveGatewayCidr6: "auto" + null falls back to the legacy shared ULA', (
 });
 
 test("resolveGatewayCidr6: an explicit CIDR passes through untouched", () => {
-  expect(resolveGatewayCidr6({ gatewayCidr6: "fdcb:beef::1/64" }, "a".repeat(32))).toBe(
+  expect(resolveGatewayCidr6({ gatewayCidr6: "fdcb:beef::1/64" }, "a".repeat(64))).toBe(
     "fdcb:beef::1/64",
   );
 });

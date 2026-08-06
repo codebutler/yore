@@ -44,9 +44,8 @@ import {
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_VNET_STATE } from "../../vnet/index.ts";
-import { IDENTITY_BUZZ, IDENTITY_NET_FS } from "../../vnet/yore6-addr.ts";
+import { IDENTITY_YORE } from "../../vnet/yore6-addr.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
-import { loadOrCreate } from "../../identity.ts";
 import {
   loadFields,
   saveFields,
@@ -502,7 +501,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const serviceRows = signal<ServiceRow[]>([]);
   const serviceHint = signal("Loading…");
 
-  /** Resolve this machine's key per identity family, then rebuild the rows. */
+  /**
+   * Resolve this machine's key, then rebuild the rows. There is ONE identity
+   * family now: getIdentity().pubkey IS the system Nostr key, so every proxy
+   * (Surf, Buzz) resolves to the same key rather than one per family.
+   */
   async function refreshServiceRows(): Promise<void> {
     const s = vstatus.get();
     const keys: Record<string, string> = {};
@@ -510,12 +513,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     try {
       const id = await getIdentity();
       hostname = id.hostname;
-      keys[IDENTITY_NET_FS] = id.pubkey;
-    } catch (e) {
-      console.warn("[settings-network] net-fs identity:", e);
-    }
-    try {
-      keys[IDENTITY_BUZZ] = (await loadOrCreate()).nostrPubkey;
+      keys[IDENTITY_YORE] = id.pubkey;
     } catch (e) {
       console.warn("[settings-network] identity:", e);
     }

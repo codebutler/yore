@@ -35,8 +35,9 @@ const VALID_DNS_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
  * Guest-facing http URL for a key-addressed node (Settings / share sheet).
- * Form: `http://{name}-{fullkey}.{zone}/` for 32-hex keys.
- * For 64-hex (buzz): `http://{name}-{32}.{32}.{zone}/`.
+ * Form: `http://{name}-{first32}.{second32}.{zone}/`, or
+ * `http://{first32}.{second32}.pk.{zone}/` when there is no display name.
+ * The key is always split: 64 hex chars cannot fit one 63-char DNS label.
  */
 export function formatProxyNodeUrl(opts: {
   hostname: string;
@@ -49,27 +50,17 @@ export function formatProxyNodeUrl(opts: {
     .replace(/\.$/, "");
   if (!zone) throw new Error("formatProxyNodeUrl: zone required");
 
-  const key = normalizePubkeyHex(opts.pubkey);
+  const key = normalizePubkeyHex(opts.pubkey, 64);
+  const { a, b } = splitPubkeyDnsLabels(key);
   let name = sanitizeDnsLabel(opts.hostname);
 
-  if (key.length === 64) {
-    const { a, b } = splitPubkeyDnsLabels(key);
-    // First label: name-a (max 63). a is 32 → name ≤ 30.
-    const maxName = 63 - 1 - 32;
-    if (name.length > maxName) {
-      name = name.slice(0, maxName).replace(/-+$/, "");
-    }
-    if (!name) return `http://${a}.${b}.pk.${zone}/`;
-    return `http://${name}-${a}.${b}.${zone}/`;
-  }
-
-  // DNS label max 63: leave room for "-" + 32-hex key.
+  // First label is `name-a` (max 63). a is 32 chars → name ≤ 30.
   const maxName = 63 - 1 - 32;
   if (name.length > maxName) {
     name = name.slice(0, maxName).replace(/-+$/, "");
   }
-  if (!name) return `http://${key}.pk.${zone}/`;
-  return `http://${name}-${key}.${zone}/`;
+  if (!name) return `http://${a}.${b}.pk.${zone}/`;
+  return `http://${name}-${a}.${b}.${zone}/`;
 }
 
 export interface DnsAnswer {

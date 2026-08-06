@@ -114,13 +114,20 @@ const PACKAGES: Record<string, PackageEntry> = {
     pkgId: "gecko",
     title: "Gecko Engine",
     isoName: "gecko.iso",
-    // NOT YET UPLOADED. The .iso is built out of tree (see
-    // scripts/build-gecko-iso-package.mjs) and still has to be pushed to R2 at
-    // this key before `ensureDisc("gecko")` can resolve for anyone else:
-    //   bunx wrangler r2 object put pc-packages/gecko/1.iso \
-    //     --file gecko-engine.iso --content-type application/x-iso9660-image --remote
-    // The bytes + sha256 below are the real digest of that image, so the
-    // integrity check will pass once the object is in place.
+    // CHANNEL package: the live version + digest come from
+    // packages/gecko/latest.json on R2 (js/packages/channel.js); the fields
+    // below are only the seed / offline fallback. The "Rebuild Gecko engine
+    // disc" workflow (.github/workflows/gecko-disc.yml) builds the engine out
+    // of codebutler/firefox-wasm, packages it with
+    // scripts/build-gecko-iso-package.mjs, and publishes both the versioned
+    // .iso and the pointer — so a republish is pure R2 writes, with no
+    // commit-back here and no redeploy.
+    //
+    // NOTE: nothing is published yet. Until that workflow has run once,
+    // ensureDisc("gecko") has no pointer AND no object at the seed url, so it
+    // fails to fetch — the seed digest below is a real local build (a debug
+    // disc, raw wasm) kept as the offline fallback shape, not something served.
+    channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/1.iso",
     bytes: 241827840,
     sha256: "3a2f20f795ddd3456ad4e8cb4986fe1b91b55b53e7f58fc49be9a5d71f211e59",

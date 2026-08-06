@@ -250,10 +250,22 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     view.image = new ImageData(view.lastW, view.lastH);
     view.image.data.fill(255);
     view.unwire = wireViewInput(view);
-    // Replay whatever painted while we were mounting (see queuedFlush).
+    // Replay whatever painted while we were mounting (see queuedFlush) —
+    // starting from the LAST full-surface flush: everything before it is
+    // superseded, and replaying every stale frame enqueues one giant GPU
+    // upload sequence (measured 26-30s of software-GL raster behind which a
+    // renderer sync IPC — and so the whole desktop — sat blocked, #859).
     const queued = view.queuedFlush;
     view.queuedFlush = [];
-    for (const msg of queued) blitFlush(view, msg);
+    let start = 0;
+    for (let i = queued.length - 1; i >= 0; i--) {
+      const q = queued[i]!;
+      if (q.x === 0 && q.y === 0 && q.w >= view.lastW && q.h >= view.lastH) {
+        start = i;
+        break;
+      }
+    }
+    for (let i = start; i < queued.length; i++) blitFlush(view, queued[i]!);
   }
 
   function ensureBuffer(view: HostView, w: number, h: number): void {
@@ -638,8 +650,13 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   ): void {
     if (msg.format !== PCWM_FMT.BGRA32) return;
     if (!view.ctx || !view.image || !view.canvas) {
-      // Still mounting — hold the pixels for bindCanvas to replay.
-      if (!view.dead && view.queuedFlush.length < MAX_QUEUED_FLUSH) view.queuedFlush.push(msg);
+      // Still mounting — hold the pixels for bindCanvas to replay. COPY the
+      // pixels: the servicer reuses one scratch buffer across rounds (GC
+      // churn fix, #859), so a held view would be clobbered by the next
+      // frame. This queue branch is the ONE place a frame outlives dispatch.
+      if (!view.dead && view.queuedFlush.length < MAX_QUEUED_FLUSH) {
+        view.queuedFlush.push({ ...msg, pixels: msg.pixels.slice() });
+      }
       return;
     }
     let { x, y, w, h, pitch, pixels } = msg;

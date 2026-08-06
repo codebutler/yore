@@ -7,6 +7,10 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 - Upstream: https://github.com/danoon2/Boxedwine (GPLv2)
 - Site: https://www.boxedwine.org/
 - Emulator pin: **26R1.0 SingleThreaded** (+ pc patches via `build.sh`)
+- Last rebuild: 2026-08-06, emsdk **6.0.6** (needs `EXTRA_LD_FLAGS="-sDEFAULT_TO_CXX"`
+  — emsdk ≥6 links C++ objects through `emcc`, and the makefile's `$(CC)` link
+  otherwise drops libc++). Carries the SAB-notify wake + round-stall anomaly
+  logging in the `pc-*.js` bridges (#859).
 - Root FS: **Wine 11.0 + winepc.drv** (built by `winepc/build-fs.sh`; shipped
   as disc package `boxedwine-fs` on R2 via `ensurePackageBlob`, not as a git
   blob)

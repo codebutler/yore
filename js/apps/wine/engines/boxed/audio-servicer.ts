@@ -3,6 +3,8 @@
 // file stays bun-testable / nodom-clean). Guest OSS /dev/dsp → bw_pcm_* → SAB
 // → createGuestAudioSink (js/linux/guest-audio.ts) → js/audio.ts master gain.
 
+import { armTurnPump } from "../../sab-pump.ts";
+
 const PCM_OP = { OPEN: 1, WRITE: 2, CLOSE: 3 } as const;
 const I_TURN = 0;
 const I_OP = 1;
@@ -120,7 +122,7 @@ export function createAudioServicer(
     Atomics.notify(ctrl, I_TURN, 1);
   }
 
-  return {
+  const api: AudioServicer = {
     service() {
       if (closed) return;
       if (Atomics.load(ctrl, I_TURN) !== TURN_SERVICER) return;
@@ -163,4 +165,13 @@ export function createAudioServicer(
       sink = null;
     },
   };
+  // SAB-native wake (see sab-pump.ts) — the postMessage go stays as fallback.
+  armTurnPump(
+    ctrl,
+    I_TURN,
+    TURN_WORKER,
+    () => api.service(),
+    () => closed,
+  );
+  return api;
 }

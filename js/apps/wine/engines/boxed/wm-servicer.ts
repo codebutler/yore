@@ -39,6 +39,7 @@
 // `yore.wine.bwInputDebug`. Attribute a freeze with DELTAS across the window.
 
 import { decodePcwmMessage, type DecodedPcwmMessage } from "../../winepc-abi.ts";
+import { armTurnPump } from "../../sab-pump.ts";
 
 const WM_OP = { WRITE: 1, READ: 2, POLL: 3 } as const;
 const I_TURN = 0;
@@ -148,7 +149,7 @@ export function createWmServicer(
     Atomics.notify(ctrl, I_TURN, 1);
   }
 
-  return {
+  const api: WmServicer = {
     service() {
       if (closed) return;
       if (Atomics.load(ctrl, I_TURN) !== TURN_SERVICER) return;
@@ -223,4 +224,13 @@ export function createWmServicer(
       outQ.length = 0;
     },
   };
+  // SAB-native wake (see sab-pump.ts) — the postMessage go stays as fallback.
+  armTurnPump(
+    ctrl,
+    I_TURN,
+    TURN_WORKER,
+    () => api.service(),
+    () => closed,
+  );
+  return api;
 }

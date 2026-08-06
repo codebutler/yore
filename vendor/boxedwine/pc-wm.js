@@ -82,6 +82,11 @@ addToLibrary({
         ctrl[this.I_LEN] = 0;
       }
       Atomics.store(ctrl, this.I_TURN, this.TURN_SERVICER);
+      // Wake the main-thread servicer via the SAB itself (Atomics.waitAsync
+      // peer) — the postMessage go below is UNRELIABLE from a blocked worker:
+      // Chromium defers outbound worker messages until the worker yields or
+      // GCs, measured at 25-38s mid-round (#859).
+      Atomics.notify(ctrl, this.I_TURN);
       this.onGo();
       while (Atomics.load(ctrl, this.I_TURN) === this.TURN_SERVICER) {
         Atomics.wait(ctrl, this.I_TURN, this.TURN_SERVICER, this.WAIT_SLICE_MS);

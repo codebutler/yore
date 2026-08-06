@@ -27,6 +27,7 @@
 // drive it with a fake network and the real SAB codecs (winsock.test.ts). The
 // only live network (a WebSocket via js/vnet/wan/wisp-client.ts) is adapted
 // into a NetBackend on the main thread, never imported here.
+import { armTurnPump } from "../sab-pump.ts";
 
 // ── Wire constants ──────────────────────────────────────────────────────────
 
@@ -307,6 +308,10 @@ export class SyncSockClient {
   private _round(op: number, deferred: number): void {
     this.ctrl[I_OP] = op;
     Atomics.store(this.ctrl, I_TURN, TURN_SERVICER);
+    // Wake the servicer's Atomics.waitAsync pump (sab-pump.ts) via the SAB
+    // itself — the onGo postMessage below is unreliable from a blocked worker
+    // (Chromium defers outbound worker messages until yield/GC; #859).
+    Atomics.notify(this.ctrl, I_TURN);
     this.onGo();
     // Re-check the turn value (not the wait return): a servicer that finished
     // before we parked leaves "not-equal", and a spurious wake still loops.
@@ -440,7 +445,22 @@ export function createSockServicer(
     Atomics.notify(ctrl, I_TURN);
   }
 
+  let serving = false;
   async function service(): Promise<void> {
+    // One service per round: the SAB-pump wake and the fallback postMessage
+    // go can both land for the same round, and a blocking RECV holds the
+    // turn across an await — a second entry would double-respond it.
+    if (serving) return;
+    if (Atomics.load(ctrl, I_TURN) !== TURN_SERVICER) return;
+    serving = true;
+    try {
+      await serviceLocked();
+    } finally {
+      serving = false;
+    }
+  }
+
+  async function serviceLocked(): Promise<void> {
     const op = ctrl[I_OP];
     const fd = ctrl[I_FD];
     switch (op) {
@@ -570,6 +590,8 @@ export function createSockServicer(
     fds.clear();
   }
 
+  // SAB-native wake (see sab-pump.ts) — the postMessage go stays as fallback.
+  armTurnPump(ctrl, I_TURN, TURN_WORKER, service, () => false);
   return { service, connectAsync, closeAll };
 }
 

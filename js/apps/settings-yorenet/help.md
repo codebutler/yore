@@ -1,15 +1,26 @@
 # YoreNet
 
 System preferences for **YoreNet** — the peer-to-peer fabric this desktop
-comes online with.
+comes online with, and how this computer presents itself to peers. One tab
+per service: **Status**, **File Sharing**, **Web Site**, **Remote Shell**.
+Each service tab's label carries a small LED so you can tell what's on/off
+from any tab.
 
-## Fabric status
+## Status
 
-The header shows the live fabric state (the LED goes green when online) with
-peer, room, and traffic counters, plus a **Connect / Disconnect** button.
-Apps also bring the fabric up on demand — you rarely need to connect by hand.
+The fabric hero shows the live state (the LED goes green when online) and a
+**Connect / Disconnect** button. Apps also bring the fabric up on demand —
+you rarely need to connect by hand. Live peer/room/traffic figures appear in
+the status bar at the bottom of the window whenever the fabric is online.
 
-## This desktop's identity
+### Computer Name
+
+Set the name for your computer under `/Neighbors` (yours and peers'), on
+your web site, and everywhere else this desktop identifies itself. Saving a
+new name lets connected peers pick it up right away; the shuffle button
+generates a fresh random one.
+
+### This desktop's identity
 
 Your system identity key, created at Log On. Everything this desktop
 publishes — presence, mail, posts — is signed by it; on the Nostr network it
@@ -19,3 +30,60 @@ secret key is minted automatically and is not exported from this panel.
 App-level Nostr settings — the relay list, Blossom media servers, and the
 upload audit log — live in Chirp (today's sole consumer of public Nostr
 relays and Blossom): **Profile → Settings…**
+
+## File Sharing
+
+Turn file sharing on to make this computer appear under `/Neighbors` on this
+machine and on peers, and choose which folders peers are allowed to browse
+and drop files into. Some system and private locations can't be shared and
+are blocked if you try to add them. Only share folders you're comfortable
+letting other people see and write to. While off, peers can't browse your
+shared folders and you won't see yourself under Neighbors either.
+
+## Web Site
+
+Turn Serving on to publish this computer's site — authored in Weave under
+`/Home/Site` and published to `/Home/Library/Web/Public` — so peers can
+browse it in Surf at `yore://<your pubkey>/`. While off, visitors see a real
+"not sharing" error.
+
+Below the switch, a row of sub-views inspects the live server:
+
+### Overview
+
+- See the server's hostname, public key, and document root.
+- Review totals: number of requests, unique peers, and the last request
+  time.
+- **Visit live site** opens your published site in Surf.
+
+### Live KV
+
+The key/value store your pages read and write at runtime (for example hit
+counters or guestbook entries). Visitors generate this data — it is
+separate from your authored content.
+
+- **Refresh** to reload the current values.
+- **Clear all** to wipe the store.
+- Click a value to edit it; the clock icon shows its edit history and lets
+  you restore a prior value.
+
+### Files
+
+A read-only view of the files currently being served from
+`/Home/Library/Web/Public`. To change them, publish from Weave.
+
+### Request Log
+
+Every request the server has answered, newest first. The log is kept in
+memory only and is cleared on reload.
+
+- **Refresh** to update the list.
+- **Clear log** to empty it.
+
+## Remote Shell
+
+Turn on Remote Shell to listen on the virtual LAN gateway at port 23
+(telnet) and port 22 (SSH), and announce over YoreNet so peers can open a
+Terminal → Remote tab (you'll get a consent dialog). Off by default. SSH
+uses a persisted host key; with no password set, auth is open on the LAN
+(encrypted, host-keyed).

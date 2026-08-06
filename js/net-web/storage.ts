@@ -8,14 +8,14 @@
 // are script-chosen identifiers.
 //
 // Every mutation emits TOPIC_KV_CHANGED on the bus AFTER the IDB write
-// resolves; the Server app's Live KV view subscribes so it reflects a
-// peer's POST that just ticked the counter without a manual Refresh.
+// resolves; the YoreNet panel's Web Site tab's Live KV view subscribes so it
+// reflects a peer's POST that just ticked the counter without a manual Refresh.
 // Payload is { key } for kvSet/kvDelete, null for kvClear.
 //
 // ── Version history (issue #59 follow-up) ────────────────────────
 // Overwrites, deletes, and clears capture the PRIOR value into the
 // sibling `kv-versions` store before mutating, so a misclicked Delete /
-// Clear all in the Server app's Store inspector (guestbook entries, hit
+// Clear all in the YoreNet panel's Web Site tab's Store inspector (guestbook entries, hit
 // counts) is recoverable. Per key: a newest-first list of
 // { ts, value }, capped at KV_VERSIONS_MAX — bounded even for
 // high-churn counters that tick on every page view. Restore goes
@@ -100,7 +100,7 @@ export async function kvSnapshot() {
   return out;
 }
 
-// ── Version API (consumed by the Server app's Live KV view) ─────────
+// ── Version API (consumed by the YoreNet panel's Web Site tab's Live KV view) ─────────
 
 // Newest-first [{ ts, value }] for a key; [] when no history.
 export async function kvVersions(key: string): Promise<KvVersion[]> {

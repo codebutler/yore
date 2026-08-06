@@ -1,286 +1,143 @@
-// Settings → YoreNet view — the fabric control panel, system-level only. A
-// live status hero (state LED, peer/room/traffic tiles, connect/disconnect)
-// over the desktop's identity panel. App-level Nostr settings (relays,
-// Blossom media) live with Chirp — today's sole consumer — under Profile →
-// Settings…. Model ops live in ./store.ts; this file is widgets + signals
-// only.
+// Settings → YoreNet — the merged control panel's window frame: a
+// TabbedPane with one tab per service (Status / File Sharing / Web Site /
+// Remote Shell) plus the shared StatusBar (the ONLY place the live
+// peers/rooms/traffic figures render — see status-view.ts). Each service
+// tab's strip label carries a small LED bound to that service's real
+// enabled state, so on/off reads from any tab regardless of which one is
+// open. All four tabs are live: ./status-view.ts, ./sharing-view.ts (folded
+// in from the retired Sharing app), and ./server-view.ts (folded in from the
+// retired Server app — the Web Site tab).
 
 import {
   Window,
   Box,
-  Span,
-  Bold,
-  Button,
-  Badge,
   Dot,
-  Panel,
-  StatTile,
+  TabbedPane,
   StatusBar,
-  Spacer,
+  Span,
   signal,
   computed,
-  accent,
-  fg,
   success,
-  warn,
-  monoFont,
-  bgWindow,
+  fg,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import {
-  networkState,
-  peerStatsProp,
-  ensureOnline,
-  disconnect,
-  getRelayCount,
-} from "../../network/index.ts";
-import { loadIdentity, formatBytes } from "./store.ts";
+import { buildStatusView } from "./status-view.ts";
+import { buildSharingTabs } from "./sharing-view.ts";
+import { buildServerTab } from "./server-view.ts";
 
 export interface YoreNetSettingsView {
   refresh(): Promise<void>;
   dispose(): void;
 }
 
-function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSettingsView, "dispose"> {
-  // ── fabric state (live, bus-fed) ──
-  const fabricState = signal(networkState.get());
-  const stats = signal(peerStatsProp.get());
-  const relayCount = signal(getRelayCount());
-  onCleanup(
-    networkState.on((next) => {
-      fabricState.set(next);
-      relayCount.set(getRelayCount());
-    }),
-  );
-  onCleanup(
-    peerStatsProp.on((next) => {
-      stats.set(next);
-      relayCount.set(getRelayCount());
-    }),
-  );
+interface Hooks {
+  /** Escape hides the window — the app instance wires this to its own hide(). */
+  requestHide(): void;
+}
 
-  const online = computed(() => fabricState.get() === "online");
-  const stateLabel = computed(() => {
-    switch (fabricState.get()) {
-      case "online": {
-        const r = relayCount.get();
-        return r ? `Online — ${r} signaling relay${r === 1 ? "" : "s"}` : "Online";
-      }
-      case "connecting":
-        return "Connecting…";
-      default:
-        return "Offline — connects on demand";
-    }
-  });
-  const dotColor = computed(() => {
-    switch (fabricState.get()) {
-      case "online":
-        return success(1);
-      case "connecting":
-        return warn(1);
-      default:
-        return fg(0.25);
-    }
-  });
-  const connectLabel = computed(() => {
-    switch (fabricState.get()) {
-      case "online":
-        return "Disconnect";
-      case "connecting":
-        return "Cancel";
-      default:
-        return "Connect";
-    }
-  });
+// An LED that lights green when its signal is on, and rests as a hollow dim
+// ring when off — the per-tab on/off indicator shared by every service tab
+// label (mirrors settings-sharing's `led()` recipe).
+function tabLed(on: ReadSignal<boolean>): Dot {
+  return new Dot(8).bindColor(computed(() => (on.get() ? success(0.9) : "transparent"))).bindStyle(
+    "box-shadow",
+    computed(() =>
+      on.get()
+        ? `0 0 6px ${success(0.6)}, 0 0 0 1px ${success(0.5)}`
+        : `inset 0 0 0 1px ${fg(0.3)}`,
+    ),
+  );
+}
 
-  function onConnectToggle(): void {
-    if (fabricState.get() === "offline") {
-      ensureOnline().catch(() => {
-        /* narrated on the bus (tray toast) */
-      });
-    } else {
-      void disconnect();
-    }
+function yoreNetSettingsView(
+  cx: ViewCx,
+  hooks: Hooks,
+): { root: Window } & Omit<YoreNetSettingsView, "dispose"> {
+  const current = signal("status");
+
+  const status = buildStatusView();
+  const sharingTabs = buildSharingTabs();
+  const serverTab = buildServerTab(cx, { isActive: () => current.get() === "web" });
+
+  // ── transient status (Saved. / Added … / Removed …) — surfaced briefly
+  // in the shared StatusBar, overriding the fabric summary line. ──
+  const transientMsg = signal<string | null>(null);
+  let transientTimer: ReturnType<typeof setTimeout> | null = null;
+  function showTransient(text: string): void {
+    transientMsg.set(text);
+    if (transientTimer) clearTimeout(transientTimer);
+    transientTimer = setTimeout(() => transientMsg.set(null), 2500);
   }
+  onCleanup(() => {
+    if (transientTimer) clearTimeout(transientTimer);
+  });
+  status.onNotice(showTransient);
+  sharingTabs.onNotice(showTransient);
+  serverTab.onNotice(showTransient);
 
-  // ── identity state ──
-  const npub = signal("");
-  const npubMock = signal(false);
+  const statusBarText = computed(() => transientMsg.get() ?? status.statusBarText.get());
 
+  // Each panel's refresh is independently failure-contained — one panel's IDB
+  // hiccup must not blank the others or escape as an unhandledrejection (BSOD).
   async function refresh(): Promise<void> {
-    try {
-      const id = await loadIdentity();
-      npub.set(id.npub);
-      npubMock.set(id.mock);
-    } catch (e) {
-      npub.set("(identity unavailable)");
-      console.warn("[settings-yorenet]", e);
+    const results = await Promise.allSettled([
+      status.refresh(),
+      sharingTabs.refresh(),
+      serverTab.refresh(),
+    ]);
+    for (const r of results) {
+      if (r.status === "rejected") console.warn("[settings-yorenet]", r.reason);
     }
   }
 
-  async function copyText(text: string, btn: Button): Promise<void> {
-    if (!text) return;
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
-    try {
-      await nav.clipboard?.writeText(text);
-    } catch (e) {
-      console.warn("[settings-yorenet] clipboard:", e);
-      return;
-    }
-    btn.text("Copied!").disabled(true);
-    setTimeout(() => btn.text("Copy").disabled(false), 1200);
-  }
+  cx.action("close", () => hooks.requestHide());
+  cx.bindKeys({ escape: "close" });
 
-  // ── shared little builders ──
-
-  const hint = (text: string) => new Span().size(14).color(fg(0.55)).lineHeight(1.35).text(text);
-
-  const heroTile = (label: string, value: ReadSignal<string>) => {
-    const t = new StatTile(label, value);
-    t.grow().bg(bgWindow()).border(accent(0.25)).padY(7);
-    t.valueWidget.size(18);
-    return t;
-  };
-
-  // ── hero: fabric status ──
-
-  const connectBtn = new Button("Connect")
-    .tint()
-    .nowrap()
-    .bindText(connectLabel)
-    .onClick(() => onConnectToggle());
-
-  const hero = new Box()
+  const tabs = new TabbedPane(
+    [
+      { value: "status", label: "Status" },
+      { value: "sharing", label: "File Sharing", trailing: tabLed(sharingTabs.sharingOn) },
+      { value: "web", label: "Web Site", trailing: tabLed(serverTab.webOn) },
+      { value: "shell", label: "Remote Shell", trailing: tabLed(sharingTabs.shellOn) },
+    ],
+    current,
+  )
     .flexNone()
-    .flexCol()
-    .gap(10)
-    .padX(14)
-    .padY(12)
-    .bg(accent(0.08))
-    .borderBottom(accent(0.25))
-    .child(
-      new Box()
-        .flexRow()
-        .gap(10)
-        .items("center")
-        .child(
-          new Dot(11).bindColor(dotColor).bindStyle(
-            "box-shadow",
-            computed(() =>
-              online.get()
-                ? `0 0 8px ${success(0.6)}, 0 0 0 2px ${success(0.25)}`
-                : `inset 0 0 0 1px ${fg(0.2)}`,
-            ),
-          ),
-        )
-        .child(
-          new Box()
-            .flexCol()
-            .gap(1)
-            .child(new Bold().size(18).letterSpacing(0.04).text("YoreNet Fabric"))
-            .child(new Span().size(14).color(fg(0.6)).bindText(stateLabel)),
-        )
-        .child(new Spacer())
-        .child(connectBtn),
-    )
-    .child(
-      new Box()
-        .flexRow()
-        .gap(8)
-        .child(
-          heroTile(
-            "Peers",
-            computed(() => String(stats.get().peerCount)),
-          ),
-        )
-        .child(
-          heroTile(
-            "Rooms",
-            computed(() => String(stats.get().roomCount)),
-          ),
-        )
-        .child(
-          heroTile(
-            "Sent",
-            computed(() => formatBytes(stats.get().txBytes)),
-          ),
-        )
-        .child(
-          heroTile(
-            "Received",
-            computed(() => formatBytes(stats.get().rxBytes)),
-          ),
-        ),
-    );
-
-  // ── identity panel ──
-
-  const copyNpubBtn = new Button("Copy")
-    .tint()
-    .nowrap()
-    .bindDisabled(computed(() => !npub.get().startsWith("npub")))
-    .onClick(() => void copyText(npub.get(), copyNpubBtn));
-
-  const identityPanel = new Panel("This desktop's identity")
-    .gap(8)
-    .child(
-      new Box()
-        .flexRow()
-        .gap(8)
-        .items("start")
-        .child(
-          new Span()
-            .grow()
-            .minW(0)
-            .font(monoFont())
-            .size(14)
-            .lineHeight(1.4)
-            .wordBreak("break-all")
-            .color(fg(0.9))
-            .bindText(computed(() => npub.get() || "loading…")),
-        )
-        .child(new Badge().text("mock").bg(warn(0.3)).mT(2).bindVisible(npubMock))
-        .child(copyNpubBtn.flexNone()),
-    )
-    .child(
-      hint(
-        "The system identity key, created at Log On. Everything this desktop " +
-          "publishes — presence, mail, posts — is signed by it; on Nostr it " +
-          "appears as this npub.",
-      ),
-    )
-    .child(
-      hint(
-        "App-level Nostr settings (relays, Blossom media servers, uploads) " +
-          "live in Chirp: Profile → Settings…",
-      ),
-    );
-
-  // ── assembly ──
-
-  const statusBarText = computed(() => {
-    const s = stats.get();
-    if (fabricState.get() !== "online") {
-      return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Fabric offline";
-    }
-    return `Online — ${s.peerCount} peer${s.peerCount === 1 ? "" : "s"} · ${s.roomCount} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
-  });
+    .pane("status", status.widget)
+    .pane("sharing", sharingTabs.fileSharingWidget)
+    .pane("web", serverTab.widget)
+    .pane("shell", sharingTabs.remoteShellWidget);
 
   const root = new Window(cx.chrome)
     .fill()
     .clip()
     .size(16)
     .color(fg(0.9))
-    .child(hero)
-    .child(new Box().flexCol().gap(10).grow().scrollY().padX(12).padY(10).child(identityPanel))
-    .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
+    .child(tabs)
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .flexCol()
+        .child(status.widget)
+        .child(sharingTabs.fileSharingWidget)
+        .child(serverTab.widget)
+        .child(sharingTabs.remoteShellWidget),
+    )
+    .child(
+      new StatusBar()
+        .flexNone()
+        .wFull()
+        .cls("yore-selectable")
+        .child(new Span().bindText(statusBarText)),
+    );
 
   return { root, refresh };
 }
 
-export function buildYoreNetSettingsView(chrome: WindowChrome): YoreNetSettingsView {
-  const { refresh, dispose } = mountView(chrome, (cx) => yoreNetSettingsView(cx));
+export function buildYoreNetSettingsView(chrome: WindowChrome, hooks: Hooks): YoreNetSettingsView {
+  const { refresh, dispose } = mountView(chrome, (cx) => yoreNetSettingsView(cx, hooks));
   return { refresh, dispose };
 }

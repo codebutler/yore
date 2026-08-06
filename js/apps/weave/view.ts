@@ -107,7 +107,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // every preview render. Lazily seeded from kvSnapshot on first use; renders
   // + Store-tab edits/deletes/clears all operate against it, never the real
   // DB. The author tests against this sandbox; the live KV is inspected from
-  // the separate Server app.
+  // the YoreNet panel's Web Site tab.
   const previewStore = new EventMap();
   let storeRefreshScheduled = false;
   // Tree state: which folders are open, and the folder new items land in
@@ -196,7 +196,10 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
         .padX(8)
         .color(fg(0.75))
         .size(12)
-        .text("Preview store — edits stay sandboxed. Inspect the live store in Server."),
+        .text(
+          "Preview store — edits stay sandboxed. Inspect the live store in " +
+            "Settings → YoreNet → Web Site → Live KV.",
+        ),
     );
     box.child(
       new Box()

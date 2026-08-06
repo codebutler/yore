@@ -24,7 +24,7 @@ import {
   isKeyedLanAddress,
   fromLanAddress,
   matchesLanPrefix,
-  IDENTITY_NET_FS,
+  IDENTITY_YORE,
 } from "../yore6-addr.ts";
 import { adaptTcpConnection } from "./dispatch.ts";
 import { lanPrefixCache } from "./prefix-cache.ts";
@@ -104,7 +104,7 @@ export function tryHandleKeyedLanTcp(
       const deps = depsOverride ?? (await liveDeps());
 
       const own = deps.ownPubkey();
-      if (own && matchesLanPrefix(IDENTITY_NET_FS, own, destIp)) {
+      if (own && matchesLanPrefix(IDENTITY_YORE, own, destIp)) {
         // Own-prefix on the TUN — see the module header.
         dbg("close: own-prefix dest on TUN", destAddr);
         conn.close();
@@ -128,7 +128,7 @@ export function tryHandleKeyedLanTcp(
 
       // Verify before splicing — the hint is a rejection check, the full
       // resolved key is the routing authority (plan: hint truncation).
-      if (!matchesLanPrefix(IDENTITY_NET_FS, key, destIp)) {
+      if (!matchesLanPrefix(IDENTITY_YORE, key, destIp)) {
         dbg("close: resolved key fails prefix verification", destAddr, key);
         lanPrefixCache.drop(destIp);
         conn.close();

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { createPrefixCache, prefixKey } from "./prefix-cache.ts";
-import { toLanPrefix, IDENTITY_NET_FS } from "../yore6-addr.ts";
+import { toLanPrefix, IDENTITY_YORE } from "../yore6-addr.ts";
 
-const KEY = "a1b2c3d4e5f6789012345678abcdef01";
-const PREFIX = toLanPrefix(IDENTITY_NET_FS, KEY).bytes;
+const KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
+const PREFIX = toLanPrefix(IDENTITY_YORE, KEY).bytes;
 
 describe("prefix cache", () => {
   test("seed then get returns the full key", () => {

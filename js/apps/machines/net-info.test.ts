@@ -1,11 +1,13 @@
 import { test, expect } from "bun:test";
 import { vmGuestUrl, pickGuestIp6 } from "./net-info.ts";
 
-const KEY = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+const KEY = "a1b2c3d4e5f60718293a4b5c6d7e8f90fedcba9876543210abcdef0123456789";
+// A 64-hex key is split across two DNS labels (see formatProxyNodeUrl).
+const KEY_LABELS = `${KEY.slice(0, 32)}.${KEY.slice(32)}`;
 
 test("vmGuestUrl composes <vmlabel>.<host>-<key>.<zone>", () => {
   expect(vmGuestUrl("Windows 98 SE", "Buttercup", KEY, "yore.internal")).toBe(
-    `http://windows-98-se.buttercup-${KEY}.yore.internal/`,
+    `http://windows-98-se.buttercup-${KEY_LABELS}.yore.internal/`,
   );
 });
 

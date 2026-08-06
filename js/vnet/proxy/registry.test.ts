@@ -27,7 +27,7 @@ describe("proxy registry", () => {
     const apps = {
       server: {
         proxy: {
-          identity: "net-fs",
+          identity: "yore",
           listen: [
             { port: 80, protocol: "http" },
             { port: 8000, protocol: "http" },
@@ -53,14 +53,14 @@ describe("proxy registry", () => {
     const apps = {
       a: {
         proxy: {
-          identity: "net-fs",
+          identity: "yore",
           listen: [{ port: 80, protocol: "http" }],
           module: async () => fakeMod("a"),
         },
       },
       b: {
         proxy: {
-          identity: "net-fs",
+          identity: "yore",
           listen: [{ port: 80, protocol: "http" }],
           module: async () => fakeMod("b"),
         },

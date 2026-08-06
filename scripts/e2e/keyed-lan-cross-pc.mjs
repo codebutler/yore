@@ -79,7 +79,7 @@ async function bootPc(label, guestIid) {
         await new Promise((r) => setTimeout(r, 100));
       }
       const me = await id.getIdentity();
-      const prefix = addr.toLanPrefix(addr.IDENTITY_NET_FS, me.pubkey);
+      const prefix = addr.toLanPrefix(addr.IDENTITY_YORE, me.pubkey);
       const prefixText = prefix.cidr.replace(/\/64$/, "");
       const mac = label === "PcA" ? "52:54:00:aa:00:0a" : "52:54:00:aa:00:0b";
       const guest = g.makeGuest({ mac, addr: `${prefixText}${guestIid}` });
@@ -238,7 +238,7 @@ const divert = await A.page.evaluate(
   async ({ bGuestAddr, bPubkey }) => {
     const { vnet, addr, guest } = window.__pc;
     const cache = await import("/js/vnet/proxy/prefix-cache.ts");
-    cache.lanPrefixCache.seed(addr.toLanPrefix(addr.IDENTITY_NET_FS, bPubkey).bytes, bPubkey);
+    cache.lanPrefixCache.seed(addr.toLanPrefix(addr.IDENTITY_YORE, bPubkey).bytes, bPubkey);
     guest.solicitGateway(vnet.getStatus().gateway6);
     await new Promise((r) => setTimeout(r, 200));
     const conn = guest.connect({ dst: bGuestAddr, dport: 7 });

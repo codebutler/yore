@@ -23,7 +23,7 @@ import {
   migrateGatewayCidr6,
   GATEWAY_CIDR6_AUTO,
 } from "./config.ts";
-import { toIpv6, IDENTITY_NET_FS } from "./yore6-addr.ts";
+import { toIpv6, IDENTITY_YORE } from "./yore6-addr.ts";
 import { getIdentity, getIdentitySync } from "../net-fs/identity.ts";
 import { formatIp, parseIpv6Text } from "./wan/codecs.ts";
 import { getOriginator } from "./slirp-originate.ts";
@@ -881,7 +881,7 @@ export function getStatus() {
   let identityAddress: string | null = null;
   if (idPubkey) {
     try {
-      identityAddress = toIpv6(IDENTITY_NET_FS, idPubkey);
+      identityAddress = toIpv6(IDENTITY_YORE, idPubkey);
     } catch {
       // malformed key → no identity address
     }
@@ -1205,7 +1205,7 @@ async function hostConnect6(ipText: string, port: number): Promise<HostSocket> {
   if (!orig) throw new Error("vnet: no IPv6 path (wan0 TUN terminator is down)");
   const me = identityPubkeySync();
   if (!me) throw new Error("vnet: no identity for an IPv6 source address");
-  const src = parseIpv6Text(toIpv6(IDENTITY_NET_FS, me));
+  const src = parseIpv6Text(toIpv6(IDENTITY_YORE, me));
   const duplex = await orig.connect6({ srcIp: src, dstIp: parseIpv6Text(ipText), dstPort: port });
   return adaptByteStream(duplex);
 }

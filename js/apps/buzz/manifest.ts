@@ -23,7 +23,7 @@ export const manifest = {
   // Guest IRC + classic AIM (OSCAR) bridge — see
   // docs/superpowers/specs/2026-07-26-buzz-irc-oscar-proxy-design.md
   proxy: {
-    identity: "buzz",
+    identity: "yore",
     listen: [
       { port: 6667, protocol: "irc" },
       { port: 5190, protocol: "oscar" },

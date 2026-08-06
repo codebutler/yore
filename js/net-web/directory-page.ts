@@ -1,7 +1,7 @@
 // directory-page.ts — default HTML for gateway / unknown-Host HTTP.
 // Pure / headless-safe — no DOM, network, or storage at load.
 
-import { toIpv6, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
+import { toIpv6, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
 import { formatProxyNodeUrl } from "../vnet/proxy/dns.ts";
 import { parseCidr, parseCidr6, resolveGatewayCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
 
@@ -75,7 +75,7 @@ export function renderDirectoryPage(opts: DirectoryPageOpts): string {
       let v6: string;
       try {
         url = formatProxyNodeUrl({ hostname, pubkey: s.pubkey, zone });
-        v6 = toIpv6(IDENTITY_NET_FS, s.pubkey);
+        v6 = toIpv6(IDENTITY_YORE, s.pubkey);
       } catch {
         return "";
       }

@@ -302,6 +302,13 @@ export function buildStatusView(): StatusViewHandle {
     )
     .child(
       hint(
+        "It is also the machine's address: file sharing, your web site and " +
+          "Remote Shell all identify this computer by this one key. The hex " +
+          "form is what appears in YoreNet URLs and yore6 addresses.",
+      ),
+    )
+    .child(
+      hint(
         "App-level Nostr settings (relays, Blossom media servers, uploads) " +
           "live in Chirp: Profile → Settings…",
       ),

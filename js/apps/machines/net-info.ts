@@ -25,7 +25,7 @@ export interface VmNetInfo {
 /**
  * Guest-facing URL for a VM's DNS label: the host node URL
  * (formatProxyNodeUrl) with the VM's sanitized label as an extra subdomain on
- * the left — `http://<vmlabel>.<host>-<key>.<zone>/`. Null when the name
+ * the left — `http://<vmlabel>.<host>-<key32>.<key32>.<zone>/`. Null when the name
  * sanitizes to nothing or the key/zone is unusable.
  */
 export function vmGuestUrl(

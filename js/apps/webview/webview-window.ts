@@ -180,6 +180,11 @@ export function createWebViewDriver(
       // and an unexplained blank window is the thing we're avoiding.
       onOverlay(`Error: ${msg}`);
       console.error("[webview]", err);
+      // Report it to the caller as well. The scripting verbs (manifest
+      // `verbs:`) are driven by automation that has no way to read the
+      // statusbar — resolving successfully after rendering nothing would let a
+      // cancelled install or a failed load pass as a completed navigation.
+      throw err;
     }
   }
 

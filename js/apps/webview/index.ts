@@ -42,8 +42,10 @@ export function create() {
           onOverlay: (msg) => view.setOverlay(msg),
         });
         // The engine boots lazily on the first load, so this doubles as the
-        // "bring it up" trigger for a freshly opened window.
-        void driver.loadHtml(WELCOME);
+        // "bring it up" trigger for a freshly opened window. Swallow the
+        // rejection: navigate() already reports failures in the statusbar and
+        // on the surface, and nothing here can act on it.
+        driver.loadHtml(WELCOME).catch(() => {});
       });
 
       return {
@@ -53,7 +55,12 @@ export function create() {
         dispose: () => driver?.dispose(),
       };
     },
-    { onQuit: (inst) => inst.dispose() },
+    // Every window owns a whole Gecko instance (a ~237 MB wasm module, its
+    // pthreads, a ResizeObserver), so closing ONE window has to tear that one
+    // down — onQuit alone only ever visits windows still live at app shutdown.
+    // dispose() is idempotent, so a window that is open at quit time is safe to
+    // hit from both hooks.
+    { onClose: (inst) => inst.dispose(), onQuit: (inst) => inst.dispose() },
   );
 
   // ── Scripting verbs (manifest `verbs:`) — act on the frontmost window ──

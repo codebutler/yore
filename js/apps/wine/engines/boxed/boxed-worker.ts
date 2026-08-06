@@ -541,7 +541,7 @@ async function boot(msg) {
     if (!mod) return;
     if (msg.netSab) {
       mod.bwNetSab = msg.netSab;
-      mod.bwNetOnGo = () => self.postMessage({ type: "go", drive: "net" });
+      mod.bwNetOnGo = () => self.postMessage({ type: "go", drive: "net", t: Date.now() });
       mod.bwNetHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwNetDebug) mod.bwNetDebug = true;
     }
@@ -555,25 +555,25 @@ async function boot(msg) {
           clearLaunchTick();
           self.setTimeout(() => sendReady("pcwm-write"), 1500);
         }
-        self.postMessage({ type: "go", drive: "wm" });
+        self.postMessage({ type: "go", drive: "wm", t: Date.now() });
       };
       mod.bwWmHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwWmDebug) mod.bwWmDebug = true;
     }
     if (msg.audioSab) {
       mod.bwAudioSab = msg.audioSab;
-      mod.bwAudioOnGo = () => self.postMessage({ type: "go", drive: "audio" });
+      mod.bwAudioOnGo = () => self.postMessage({ type: "go", drive: "audio", t: Date.now() });
       mod.bwAudioHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwAudioDebug) mod.bwAudioDebug = true;
     }
     // Phase 2 SyncVfs SABs — ready for a guest yorevfs / Wine drive map.
     if (msg.hostSab) {
       mod.bwHostSab = msg.hostSab;
-      mod.bwHostOnGo = () => self.postMessage({ type: "go", drive: "z" });
+      mod.bwHostOnGo = () => self.postMessage({ type: "go", drive: "z", t: Date.now() });
     }
     if (msg.overlaySab) {
       mod.bwOverlaySab = msg.overlaySab;
-      mod.bwOverlayOnGo = () => self.postMessage({ type: "go", drive: "overlay" });
+      mod.bwOverlayOnGo = () => self.postMessage({ type: "go", drive: "overlay", t: Date.now() });
     }
     if (msg.overlayHost) mod.bwOverlayHost = msg.overlayHost;
     if (msg.zDriveHost) mod.bwZDriveHost = msg.zDriveHost;

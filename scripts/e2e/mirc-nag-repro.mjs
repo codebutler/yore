@@ -102,6 +102,28 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 page.setDefaultTimeout(120000);
 
+// Main-thread jam detector (#859): name any long task on the page's main
+// thread. A guest SAB round can only stall while the main thread fails to
+// service it — longtask entries say who held it. Attribution is coarse
+// (script URL at best) but distinguishes "main thread jammed" from "go lost".
+await page.addInitScript(() => {
+  try {
+    const po = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (e.duration > 500) {
+          const attr = (e.attribution || [])
+            .map((a) => `${a.name || ""}:${a.containerSrc || a.containerName || ""}`)
+            .join(",");
+          console.warn(`[longtask] ${Math.round(e.duration)}ms start=${Math.round(e.startTime)} ${attr}`);
+        }
+      }
+    });
+    po.observe({ entryTypes: ["longtask"] });
+  } catch {
+    /* longtask unsupported — fine, the LATE-go log still fires */
+  }
+});
+
 // Point the channel at a same-origin copy served BY THE DEV SERVER, not a
 // Playwright route.fulfill body — fulfill() (even path-based) base64-encodes
 // through the CDP protocol and hits ERR_STRING_TOO_LONG past ~512MB (see
@@ -178,7 +200,7 @@ page.on("console", (m) => {
     // "ran main loop in Nms" is BoxedWine's OWN scheduler reporting how long it
     // ran the guest before returning to the browser — the single most important
     // line for this bug, and it was being filtered out.
-    /ran main loop|pcwm:|bw-pcwm|winepc|wine-input|Loaded boxedwine|Launching|working directory|fatal|Failed|BoxedWine Wine FS|Installing/i.test(
+    /ran main loop|pcwm:|bw-pcwm|winepc|wine-input|Loaded boxedwine|Launching|working directory|fatal|Failed|BoxedWine Wine FS|Installing|\[sched\]|\[longtask\]|\[bw-go\]/i.test(
       t,
     )
   ) {

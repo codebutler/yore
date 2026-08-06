@@ -168,7 +168,15 @@ export function createWmServicer(
           if (msg) {
             const tDispatch = performance.now();
             onGuestMessage(msg);
-            counters.dispatchMs += performance.now() - tDispatch;
+            const dms = performance.now() - tDispatch;
+            counters.dispatchMs += dms;
+            // A single dispatch this slow parks every subsequent guest SAB
+            // round behind it (the guest is single-threaded) — always worth a
+            // warn, this is never healthy (#859's 25.8s freeze was one of
+            // these hiding under a cumulative counter).
+            if (dms > 250) {
+              console.warn(`[bw-pcwm] SLOW dispatch ${msg.type} ${Math.round(dms)}ms`);
+            }
           }
         } else if (op === WM_OP.READ) {
           const maxlen = Math.max(0, Math.min(ctrl[I_A] | 0, capacity));

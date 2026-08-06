@@ -447,6 +447,14 @@ export function createBoxedWineDriver(
       } else if (msg.type === "go") {
         const drive = String(msg.drive || "");
         if (drive in goCounts) goCounts[drive]!++;
+        // Delivery lag: the worker stamps each go at post time. A late go means
+        // the MAIN THREAD event loop was busy — the guest sat parked in its SAB
+        // round the whole time (#859). Same clock domain, so the delta is real.
+        const t = Number(msg.t) || 0;
+        if (t) {
+          const late = Date.now() - t;
+          if (late > 250) console.warn(`[bw-go] LATE go drive=${drive} ${late}ms`);
+        }
         dispatchGo(drive);
       } else if (msg.type === "heartbeat") {
         lastHeartbeat = Date.now();

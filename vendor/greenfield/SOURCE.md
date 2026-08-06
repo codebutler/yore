@@ -8,11 +8,7 @@ in cb-windows.
 
 - **Upstream:** Greenfield (https://github.com/udevbe/greenfield), extended fork.
 - **Source tree:** `~/Code/greenfield` (outside pc).
-- **Commit:** `9f0f9ec` (codebutler/greenfield branch `claude/xchat-irc-setup-6t6fe6`,
-  = `eadc4d2` master + fix #11 below). NOTE: this bundle is built from a BRANCH,
-  not `master` — merge that branch before the next re-vendor from `master`, or
-  fix #11 is silently lost and X clients go back to one-pixel windows. The
-  DOM-windows-shell
+- **Commit:** `70fcc77` (codebutler/greenfield `master`). The DOM-windows-shell
   chain on top of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield
   (extended fork)"):
   - **#1** `fc4966f` — `pointerButton` / `forwardLocalButton` (DOM-windows click injection).

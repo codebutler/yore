@@ -109,10 +109,12 @@ page.setDefaultTimeout(120000);
 // Chromium timeline trace (#859): the residual ~25s stalls are single
 // main-thread longtasks with NO JS dispatch running — the trace names them
 // (RasterTask / Paint / MajorGC / …). Coarse categories keep the file sane.
-await browser.startTracing(page, {
-  path: `${OUT}/trace.json`,
-  categories: ["devtools.timeline", "v8.gc"],
-});
+if (process.env.MIRC_NO_TRACE !== "1") {
+  await browser.startTracing(page, {
+    path: `${OUT}/trace.json`,
+    categories: ["devtools.timeline", "v8.gc"],
+  });
+}
 
 await page.addInitScript(() => {
   try {
@@ -408,6 +410,10 @@ async function isAlive(label, timeoutMs = 60000) {
   }
 }
 async function safeShot(name) {
+  // MIRC_NO_SHOTS=1 skips screenshots: headless captureScreenshot is itself a
+  // renderer-freezing operation (#859 — stall windows tracked shot moments),
+  // so a timing run must be able to exclude it.
+  if (process.env.MIRC_NO_SHOTS === "1") return;
   try {
     await page.screenshot({ path: `${OUT}/${name}`, timeout: 90000 });
     console.log(`Screenshot ${name} OK`);
@@ -583,7 +589,7 @@ if (mainRect) {
 await writeFile(`${OUT}/logs-final.txt`, logs.join("\n"));
 
 try {
-  await browser.stopTracing();
+  if (process.env.MIRC_NO_TRACE !== "1") await browser.stopTracing();
 } catch {
   /* tracing may have died with the page — the log is still the primary output */
 }

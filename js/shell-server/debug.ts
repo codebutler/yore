@@ -30,7 +30,7 @@ export function dbg(...args: unknown[]): void {
  * Describe an untrusted pubkey for a log line: quoted, with its length and
  * whether it passes the 64-lowercase-hex shape every consumer requires. A bare
  * value in a console line hides exactly the failures worth seeing (empty
- * string, trailing ellipsis, uppercase, 32-hex net-fs key).
+ * string, trailing ellipsis, uppercase, a truncated key).
  */
 export function describeKey(value: unknown): string {
   if (typeof value !== "string") return `${JSON.stringify(value)} (not a string)`;

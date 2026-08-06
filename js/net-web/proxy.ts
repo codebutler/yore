@@ -11,12 +11,7 @@
 
 import type { ProxyConn } from "../vnet/proxy/types.ts";
 import { getIdentitySync } from "../net-fs/identity.ts";
-import {
-  matches,
-  IDENTITY_NET_FS,
-  pubkeyFromDnsLabel,
-  isYore6Address,
-} from "../vnet/yore6-addr.ts";
+import { matches, IDENTITY_YORE, pubkeyFromDnsLabel, isYore6Address } from "../vnet/yore6-addr.ts";
 import { listProxyDnsZones } from "../vnet/proxy/registry.ts";
 import { registerService, type TcpConn } from "../vnet/services.ts";
 import { parseCidr, parseCidr6, resolveGatewayCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
@@ -50,7 +45,7 @@ function routablePeerKey(hostHeader: string | undefined, destAddr: string): stri
   const key = peerKeyFromHost(hostHeader);
   if (!key) return null;
   if (destAddr && isYore6Address(destAddr)) {
-    if (!matches(IDENTITY_NET_FS, key, destAddr)) return null;
+    if (!matches(IDENTITY_YORE, key, destAddr)) return null;
   }
   return key;
 }
@@ -80,7 +75,7 @@ function selfKeyForAddress(hostHeader: string | undefined, destAddr: string): st
   const host = hostHeader ? stripHostPort(hostHeader) : "";
   if (host && host !== destAddr && isYore6Address(host)) candidates.push(host);
   for (const addr of candidates) {
-    if (matches(IDENTITY_NET_FS, me, addr)) return me;
+    if (matches(IDENTITY_YORE, me, addr)) return me;
   }
   return null;
 }

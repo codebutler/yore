@@ -4,12 +4,12 @@
 //
 // IPv6 layout (16 bytes, network order):
 //   [0..6)  fd cb 00 00 00 09     — YORE6_PREFIX /48
-//   [6..8)  identity u16 BE       — e.g. IDENTITY_NET_FS = 0x0001
+//   [6..8)  identity u16 BE       — IDENTITY_YORE = 0x0002
 //   [8..16) first 8 bytes of key  — truncated embed (H2); full key lives in DNS
 //
-// DNS carries the full key (`name-<fullkey>.yore.internal` for 32-hex net-fs;
-// split labels for 64-hex buzz). The v6 embed is a compact handle verified
-// with matches() on accept.
+// DNS carries the full key as split labels (`name-<32>.<32>.yore.internal`) —
+// a 64-hex key does not fit one 63-char label. The v6 embed is a compact
+// handle verified with matches() on accept.
 
 import { formatIp, parseIpv6Text } from "./wan/codecs.ts";
 
@@ -19,33 +19,32 @@ export const YORE6_PREFIX = "fdcb:0000:0009::/48";
 /** First 6 bytes of every yore6 address. */
 export const YORE6_PREFIX_BYTES = Uint8Array.of(0xfd, 0xcb, 0x00, 0x00, 0x00, 0x09);
 
-/** Identity family string used in manifests / APIs. */
-export const IDENTITY_NET_FS = "net-fs";
+/**
+ * The system desktop identity family: the Nostr secp256k1 x-only pubkey from
+ * js/identity.ts (64-hex). One key addresses the whole machine — file sharing,
+ * Surf, Remote Shell and presence all announce this one.
+ *
+ * Code 0x0001 is RETIRED and must never be reassigned: it was `net-fs`, a
+ * separate 16-byte random per-instance id that predated unification. Guests
+ * may still hold literals under it, and they must fail to resolve rather than
+ * silently land on a different machine.
+ */
+export const IDENTITY_YORE = "yore";
 
-/** Numeric identity+version field for net-fs (big-endian in the address). */
-export const IDENTITY_NET_FS_CODE = 0x0001;
-
-/** Buzz / Nostr secp256k1 x-only pubkey family (64-hex). */
-export const IDENTITY_BUZZ = "buzz";
-
-/** Numeric identity+version field for buzz (big-endian in the address). */
-export const IDENTITY_BUZZ_CODE = 0x0002;
+/** Numeric identity+version field for yore (big-endian in the address). */
+export const IDENTITY_YORE_CODE = 0x0002;
 
 const IDENTITY_CODES: Record<string, number> = {
-  [IDENTITY_NET_FS]: IDENTITY_NET_FS_CODE,
-  [IDENTITY_BUZZ]: IDENTITY_BUZZ_CODE,
+  [IDENTITY_YORE]: IDENTITY_YORE_CODE,
 };
 
 const CODE_TO_IDENTITY: Record<number, string> = {
-  [IDENTITY_NET_FS_CODE]: IDENTITY_NET_FS,
-  [IDENTITY_BUZZ_CODE]: IDENTITY_BUZZ,
+  [IDENTITY_YORE_CODE]: IDENTITY_YORE,
 };
 
-/** Expected hex length for an identity family (net-fs=32, buzz=64). */
+/** Expected hex length for an identity family (yore=64). */
 export function pubkeyHexLen(identity: string): 32 | 64 {
-  if (identity === IDENTITY_BUZZ) return 64;
-  if (identity === IDENTITY_NET_FS) return 32;
-  if (IDENTITY_CODES[identity] != null) return 32;
+  if (identity === IDENTITY_YORE) return 64;
   throw new Error(`yore6-addr: unknown identity ${JSON.stringify(identity)}`);
 }
 

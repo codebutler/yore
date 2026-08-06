@@ -9,9 +9,9 @@ import {
   renderIfconfig,
   type IfconfigSnapshot,
 } from "./ifconfig-command.ts";
-import { IDENTITY_NET_FS, toIpv6, hostLanAddress } from "./vnet/yore6-addr.ts";
+import { IDENTITY_YORE, toIpv6, hostLanAddress } from "./vnet/yore6-addr.ts";
 
-const KEY = "0123456789abcdef0123456789abcdef";
+const KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 function snap(over: Partial<IfconfigSnapshot> = {}): IfconfigSnapshot {
   return {
@@ -100,8 +100,8 @@ describe("buildInterfaces", () => {
   test("yore0 carries the identity /128, keyed-LAN /64, hostname and key", () => {
     const yore = buildInterfaces(snap()).find((i) => i.name === "yore0")!;
     expect(yore.flags).toEqual(["UP", "POINTOPOINT", "RUNNING"]);
-    expect(yore.lines).toContain(`inet6 ${toIpv6(IDENTITY_NET_FS, KEY)} prefixlen 128`);
-    expect(yore.lines).toContain(`inet6 ${hostLanAddress(IDENTITY_NET_FS, KEY)} prefixlen 64`);
+    expect(yore.lines).toContain(`inet6 ${toIpv6(IDENTITY_YORE, KEY)} prefixlen 128`);
+    expect(yore.lines).toContain(`inet6 ${hostLanAddress(IDENTITY_YORE, KEY)} prefixlen 64`);
     expect(yore.lines).toContain("hostname BUTTERCUP");
     expect(yore.lines).toContain(`key ${KEY}`);
     expect(yore.lines).toContain("status: active (3 peers online)");

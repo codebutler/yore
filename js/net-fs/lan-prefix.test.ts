@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { resolveByLanPrefixIn } from "./lan-prefix.ts";
-import { toLanPrefix, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
+import { toLanPrefix, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
 
-const A = "a1b2c3d4e5f6789012345678abcdef01";
+const A = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
 // Shares A's first 40 bits (a1 b2 c3 d4 e5) — derives the SAME /64.
-const A2 = "a1b2c3d4e5ffffffffffffffffffffff";
-const B = "0123456789abcdef0123456789abcdef";
+const A2 = "a1b2c3d4e5ffffffffffffffffffffffa1b2c3d4e5ffffffffffffffffffffff";
+const B = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-const prefixOf = (pk: string) => toLanPrefix(IDENTITY_NET_FS, pk).bytes;
+const prefixOf = (pk: string) => toLanPrefix(IDENTITY_YORE, pk).bytes;
 
 describe("resolveByLanPrefixIn", () => {
   test("single match resolves to that key", () => {

@@ -2271,7 +2271,7 @@
         {
           "path": "js/net-fs/identity.ts",
           "title": "identity",
-          "blurb": "Per-instance identity for the net-fs subsystem.",
+          "blurb": "Net-fs machine settings: the hostname peers see as the folder name under /Neighbors, plus which paths this desktop sh…",
           "exports": [
             "TOPIC_SHARED_PATHS",
             "TOPIC_SHARING_ENABLED",
@@ -2486,10 +2486,8 @@
           "exports": [
             "YORE6_PREFIX",
             "YORE6_PREFIX_BYTES",
-            "IDENTITY_NET_FS",
-            "IDENTITY_NET_FS_CODE",
-            "IDENTITY_BUZZ",
-            "IDENTITY_BUZZ_CODE",
+            "IDENTITY_YORE",
+            "IDENTITY_YORE_CODE",
             "pubkeyHexLen",
             "pubkeyToBytes",
             "normalizePubkeyHex",

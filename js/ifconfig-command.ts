@@ -19,7 +19,7 @@
 // (bun-tested in ifconfig-command.test.ts); runIfconfig dynamic-imports the
 // vnet / net-fs state and hands the renderer a snapshot.
 
-import { IDENTITY_NET_FS, toIpv6, hostLanAddress } from "./vnet/yore6-addr.ts";
+import { IDENTITY_YORE, toIpv6, hostLanAddress } from "./vnet/yore6-addr.ts";
 
 const enc = new TextEncoder();
 
@@ -138,8 +138,8 @@ export function buildInterfaces(snap: IfconfigSnapshot): Iface[] {
   if (snap.identity) {
     const { pubkey, hostname } = snap.identity;
     try {
-      yore.lines.push(`inet6 ${toIpv6(IDENTITY_NET_FS, pubkey)} prefixlen 128`);
-      yore.lines.push(`inet6 ${hostLanAddress(IDENTITY_NET_FS, pubkey)} prefixlen 64`);
+      yore.lines.push(`inet6 ${toIpv6(IDENTITY_YORE, pubkey)} prefixlen 128`);
+      yore.lines.push(`inet6 ${hostLanAddress(IDENTITY_YORE, pubkey)} prefixlen 64`);
     } catch {
       // malformed key → no addresses, the key line below still shows it
     }

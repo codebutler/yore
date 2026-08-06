@@ -24,7 +24,7 @@ import {
   PROTOCOL_VERSION,
 } from "./protocol.ts";
 import { lanPrefixCache } from "../vnet/proxy/prefix-cache.ts";
-import { toLanPrefix, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
+import { toLanPrefix, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
 
 // Bus topic for roster changes. Subscribers re-query getRoster().
 export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
@@ -190,9 +190,9 @@ function handleHello(payload: unknown, peerId: string) {
   // verified-enough full key for routing, and re-seeds each heartbeat so the
   // TTL tracks liveness. Malformed keys are skipped.
   try {
-    lanPrefixCache.seed(toLanPrefix(IDENTITY_NET_FS, p.pubkey).bytes, p.pubkey);
+    lanPrefixCache.seed(toLanPrefix(IDENTITY_YORE, p.pubkey).bytes, p.pubkey);
   } catch {
-    /* not a 32-hex net-fs key */
+    /* not a 64-hex identity key */
   }
   if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
 }

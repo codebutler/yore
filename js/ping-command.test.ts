@@ -3,11 +3,11 @@
 // tests; runPing is exercised in the browser.
 import { describe, expect, test } from "bun:test";
 import { parsePingArgv, resolvePingTarget, needsP2pTransport } from "./ping-command.ts";
-import { toIpv6, toLanPrefix, hostLanAddress, IDENTITY_NET_FS } from "./vnet/yore6-addr.ts";
+import { toIpv6, toLanPrefix, hostLanAddress, IDENTITY_YORE } from "./vnet/yore6-addr.ts";
 
-const SELF_KEY = "00112233445566778899aabbccddeeff";
-const PEER_KEY = "a1b2c3d4e5f6789012345678abcdef01";
-const OTHER_KEY = "ffeeddccbbaa99887766554433221100";
+const SELF_KEY = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+const PEER_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
+const OTHER_KEY = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
 
 const ctx = {
   selfPubkey: SELF_KEY,
@@ -53,8 +53,8 @@ describe("resolvePingTarget", () => {
   test("unknown keyId → error", () => {
     expect(resolvePingTarget(OTHER_KEY, ctx).kind).toBe("error");
   });
-  test("64-hex key → error", () => {
-    expect(resolvePingTarget(SELF_KEY + PEER_KEY, ctx).kind).toBe("error");
+  test("retired 32-hex key → error", () => {
+    expect(resolvePingTarget(SELF_KEY.slice(0, 32), ctx).kind).toBe("error");
   });
   test("roster hostname (case-insensitive) → p2p", () => {
     const plan = resolvePingTarget("kids-computer", ctx);
@@ -84,7 +84,7 @@ describe("resolvePingTarget", () => {
   test("peer-not-found errors are marked retryable; structural ones are not", () => {
     expect(resolvePingTarget(OTHER_KEY, ctx)).toMatchObject({ kind: "error", retryable: true });
     const guest = resolvePingTarget(
-      toLanPrefix(IDENTITY_NET_FS, SELF_KEY).cidr.replace("::/64", "::2"),
+      toLanPrefix(IDENTITY_YORE, SELF_KEY).cidr.replace("::/64", "::2"),
       ctx,
     );
     expect(guest).toMatchObject({ kind: "error" });
@@ -92,36 +92,36 @@ describe("resolvePingTarget", () => {
   });
 
   test("yore6 sink address of a roster peer → p2p", () => {
-    const addr = toIpv6(IDENTITY_NET_FS, PEER_KEY);
+    const addr = toIpv6(IDENTITY_YORE, PEER_KEY);
     const plan = resolvePingTarget(addr, ctx);
     expect(plan).toMatchObject({ kind: "p2p", pubkey: PEER_KEY, addr });
   });
   test("yore6 sink address of self → loopback", () => {
-    const plan = resolvePingTarget(toIpv6(IDENTITY_NET_FS, SELF_KEY), ctx);
+    const plan = resolvePingTarget(toIpv6(IDENTITY_YORE, SELF_KEY), ctx);
     expect(plan).toMatchObject({ kind: "p2p", loopback: true });
   });
   test("yore6 sink address nobody owns → error", () => {
-    expect(resolvePingTarget(toIpv6(IDENTITY_NET_FS, OTHER_KEY), ctx).kind).toBe("error");
+    expect(resolvePingTarget(toIpv6(IDENTITY_YORE, OTHER_KEY), ctx).kind).toBe("error");
   });
 
   test("peer keyed-LAN address → p2p via the owning gateway", () => {
-    const { cidr } = toLanPrefix(IDENTITY_NET_FS, PEER_KEY);
+    const { cidr } = toLanPrefix(IDENTITY_YORE, PEER_KEY);
     const guestAddr = cidr.replace("::/64", "::abcd");
     const plan = resolvePingTarget(guestAddr, ctx);
     expect(plan).toMatchObject({ kind: "p2p", pubkey: PEER_KEY, via: "KIDS-COMPUTER" });
   });
   test("own gateway ::1 → loopback; own guest address → honest error", () => {
-    expect(resolvePingTarget(hostLanAddress(IDENTITY_NET_FS, SELF_KEY), ctx)).toMatchObject({
+    expect(resolvePingTarget(hostLanAddress(IDENTITY_YORE, SELF_KEY), ctx)).toMatchObject({
       kind: "p2p",
       loopback: true,
     });
-    const { cidr } = toLanPrefix(IDENTITY_NET_FS, SELF_KEY);
+    const { cidr } = toLanPrefix(IDENTITY_YORE, SELF_KEY);
     const guest = resolvePingTarget(cidr.replace("::/64", "::2"), ctx);
     expect(guest.kind).toBe("error");
     expect((guest as { message: string }).message).toContain("guest");
   });
   test("unowned keyed prefix → error", () => {
-    const { cidr } = toLanPrefix(IDENTITY_NET_FS, OTHER_KEY);
+    const { cidr } = toLanPrefix(IDENTITY_YORE, OTHER_KEY);
     expect(resolvePingTarget(cidr.replace("::/64", "::1"), ctx).kind).toBe("error");
   });
 
@@ -142,8 +142,8 @@ describe("resolvePingTarget", () => {
 describe("needsP2pTransport", () => {
   test("keys and yore6 literals do; v4/names don't", () => {
     expect(needsP2pTransport(SELF_KEY)).toBe(true);
-    expect(needsP2pTransport(toIpv6(IDENTITY_NET_FS, PEER_KEY))).toBe(true);
-    expect(needsP2pTransport(hostLanAddress(IDENTITY_NET_FS, PEER_KEY))).toBe(true);
+    expect(needsP2pTransport(toIpv6(IDENTITY_YORE, PEER_KEY))).toBe(true);
+    expect(needsP2pTransport(hostLanAddress(IDENTITY_YORE, PEER_KEY))).toBe(true);
     expect(needsP2pTransport("10.0.2.1")).toBe(false);
     expect(needsP2pTransport("KIDS-COMPUTER")).toBe(false);
     expect(needsP2pTransport("fe80::1")).toBe(false);

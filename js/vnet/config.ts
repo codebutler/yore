@@ -2,7 +2,7 @@
 // No DOM / IndexedDB at module load: safe under `bun test`.
 
 import { parseIpv6Text, formatIp } from "./wan/codecs.ts";
-import { hostLanAddress, IDENTITY_NET_FS } from "./yore6-addr.ts";
+import { hostLanAddress, IDENTITY_YORE } from "./yore6-addr.ts";
 
 /** Sentinel: derive the IPv6 gateway/prefix from this pc's identity key. */
 export const GATEWAY_CIDR6_AUTO = "auto";
@@ -96,7 +96,7 @@ export function resolveGatewayCidr6(
   if (raw !== GATEWAY_CIDR6_AUTO) return raw;
   if (!identityPubkey) return LEGACY_GATEWAY_CIDR6;
   try {
-    return `${hostLanAddress(IDENTITY_NET_FS, identityPubkey)}/64`;
+    return `${hostLanAddress(IDENTITY_YORE, identityPubkey)}/64`;
   } catch {
     return LEGACY_GATEWAY_CIDR6;
   }

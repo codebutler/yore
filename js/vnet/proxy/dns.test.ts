@@ -9,16 +9,23 @@ import {
   sanitizeDnsLabel,
   setRemoteVmNameResolver,
 } from "./index.ts";
-import { toIpv6, IDENTITY_NET_FS } from "../yore6-addr.ts";
+import { toIpv6, IDENTITY_YORE } from "../yore6-addr.ts";
 
-const KEY = "a1b2c3d4e5f6789012345678abcdef01";
+const KEY = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
+/**
+ * A 64-hex key never fits one 63-char DNS label, so every keyed name is split:
+ * `<name>-<first32>.<second32>.<zone>`, or `<first32>.<second32>.pk.<zone>`
+ * when there is no display name.
+ */
+const keyLabels = (k: string) => `${k.slice(0, 32)}.${k.slice(32)}`;
+const nodeName = (name: string, k: string = KEY) => `${name}-${keyLabels(k)}`;
 
 beforeEach(() => {
   resetProxyRegistryForTests();
   rebuildProxyTable({
     server: {
       proxy: {
-        identity: IDENTITY_NET_FS,
+        identity: IDENTITY_YORE,
         listen: [{ port: 80, protocol: "http" }],
         dns: { zone: "yore.internal" },
         module: async () => ({
@@ -31,25 +38,25 @@ beforeEach(() => {
 
 describe("proxy dns", () => {
   test("parses name-fullkey label", () => {
-    const p = parseProxyDnsName(`alice-${KEY}.yore.internal`);
+    const p = parseProxyDnsName(`${nodeName("alice")}.yore.internal`);
     expect(p?.pubkey).toBe(KEY);
     expect(p?.zone).toBe("yore.internal");
   });
 
   test("parses pk literal", () => {
-    const p = parseProxyDnsName(`${KEY}.pk.yore.internal`);
+    const p = parseProxyDnsName(`${keyLabels(KEY)}.pk.yore.internal`);
     expect(p?.pubkey).toBe(KEY);
   });
 
   test("AAAA equals toIpv6; display ignored", () => {
-    const a = answerProxyDns(`alice-${KEY}.yore.internal`, "AAAA");
-    const b = answerProxyDns(`bob-${KEY}.yore.internal`, "AAAA");
-    expect(a?.ip).toBe(toIpv6(IDENTITY_NET_FS, KEY));
+    const a = answerProxyDns(`${nodeName("alice")}.yore.internal`, "AAAA");
+    const b = answerProxyDns(`${nodeName("bob")}.yore.internal`, "AAAA");
+    expect(a?.ip).toBe(toIpv6(IDENTITY_YORE, KEY));
     expect(b?.ip).toBe(a!.ip);
   });
 
   test("A for name-key points at the gateway (vhost on :80)", () => {
-    const a = answerProxyDns(`alice-${KEY}.yore.internal`, "A", {
+    const a = answerProxyDns(`${nodeName("alice")}.yore.internal`, "A", {
       gatewayIp: "10.0.2.1",
     });
     expect(a).toEqual({ type: "A", ip: "10.0.2.1", ttl: 60 });
@@ -75,19 +82,19 @@ describe("proxy dns", () => {
   });
 
   test("zone detection", () => {
-    expect(looksLikeProxyZoneName(`x-${KEY}.yore.internal`)).toBe(true);
+    expect(looksLikeProxyZoneName(`${nodeName("x")}.yore.internal`)).toBe(true);
     expect(looksLikeProxyZoneName("example.com")).toBe(false);
   });
 
   test("formatProxyNodeUrl prefers name-key form", () => {
     expect(formatProxyNodeUrl({ hostname: "Alice", pubkey: KEY, zone: "yore.internal" })).toBe(
-      `http://alice-${KEY}.yore.internal/`,
+      `http://${nodeName("alice")}.yore.internal/`,
     );
   });
 
   test("formatProxyNodeUrl falls back to .pk when name empty", () => {
     expect(formatProxyNodeUrl({ hostname: "  ", pubkey: KEY, zone: "yore.internal" })).toBe(
-      `http://${KEY}.pk.yore.internal/`,
+      `http://${keyLabels(KEY)}.pk.yore.internal/`,
     );
   });
 
@@ -95,36 +102,39 @@ describe("proxy dns", () => {
     const long = "a".repeat(40);
     const url = formatProxyNodeUrl({ hostname: long, pubkey: KEY, zone: "yore.internal" });
     const host = new URL(url).hostname;
-    const label = host.slice(0, host.length - ".yore.internal".length);
+    // The display name shares the FIRST label with the key's first half, so
+    // that label is what the 63-char limit applies to.
+    const label = host.split(".")[0]!;
     expect(label.length).toBeLessThanOrEqual(63);
-    expect(label.endsWith(`-${KEY}`)).toBe(true);
+    expect(label.endsWith(`-${KEY.slice(0, 32)}`)).toBe(true);
+    expect(label.startsWith("a".repeat(30))).toBe(true);
   });
 });
 
 describe("vm names left of the key (L6)", () => {
-  const OTHER = "ffb2c3d4e5f6789012345678abcdef01";
+  const OTHER = "ffb2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
 
   test("parses vm label left of name-key", () => {
-    const p = parseProxyDnsName(`dos622.alice-${KEY}.yore.internal`);
+    const p = parseProxyDnsName(`dos622.${nodeName("alice")}.yore.internal`);
     expect(p?.pubkey).toBe(KEY);
     expect(p?.vmLabel).toBe("dos622");
     expect(p?.display).toBe("alice");
   });
 
   test("parses vm label left of pk form", () => {
-    const p = parseProxyDnsName(`win95.${KEY}.pk.yore.internal`);
+    const p = parseProxyDnsName(`win95.${keyLabels(KEY)}.pk.yore.internal`);
     expect(p?.pubkey).toBe(KEY);
     expect(p?.vmLabel).toBe("win95");
   });
 
   test("rejects bad left labels", () => {
-    expect(parseProxyDnsName(`-bad.alice-${KEY}.yore.internal`)).toBeNull();
-    expect(parseProxyDnsName(`two.deep.alice-${KEY}.yore.internal`)).toBeNull();
+    expect(parseProxyDnsName(`-bad.${nodeName("alice")}.yore.internal`)).toBeNull();
+    expect(parseProxyDnsName(`two.deep.${nodeName("alice")}.yore.internal`)).toBeNull();
   });
 
   test("own key answers AAAA from the local resolver at 30s TTL", () => {
     const calls: string[] = [];
-    const ans = answerProxyDns(`dos622.alice-${KEY}.yore.internal`, "AAAA", {
+    const ans = answerProxyDns(`dos622.${nodeName("alice")}.yore.internal`, "AAAA", {
       ownPubkey: KEY,
       resolveVmLabel: (label) => {
         calls.push(label);
@@ -136,7 +146,7 @@ describe("vm names left of the key (L6)", () => {
   });
 
   test("own key + unknown label → undefined (NXDOMAIN)", () => {
-    const ans = answerProxyDns(`nope.alice-${KEY}.yore.internal`, "AAAA", {
+    const ans = answerProxyDns(`nope.${nodeName("alice")}.yore.internal`, "AAAA", {
       ownPubkey: KEY,
       resolveVmLabel: () => null,
     });
@@ -144,7 +154,7 @@ describe("vm names left of the key (L6)", () => {
   });
 
   test("A query for a vm name is not answered", () => {
-    const ans = answerProxyDns(`dos622.alice-${KEY}.yore.internal`, "A", {
+    const ans = answerProxyDns(`dos622.${nodeName("alice")}.yore.internal`, "A", {
       ownPubkey: KEY,
       resolveVmLabel: () => "fdcb::1",
     });
@@ -153,7 +163,7 @@ describe("vm names left of the key (L6)", () => {
 
   test("foreign key calls the remote seam (opts injection)", async () => {
     const calls: [string, string][] = [];
-    const ans = await answerProxyDns(`dos622.bob-${OTHER}.yore.internal`, "AAAA", {
+    const ans = await answerProxyDns(`dos622.${nodeName("bob", OTHER)}.yore.internal`, "AAAA", {
       ownPubkey: KEY,
       resolveVmLabel: () => {
         throw new Error("local resolver must not run for a foreign key");
@@ -168,7 +178,7 @@ describe("vm names left of the key (L6)", () => {
   });
 
   test("foreign key: remote null/rejection/absence → undefined (NXDOMAIN)", async () => {
-    const q = `dos622.bob-${OTHER}.yore.internal`;
+    const q = `dos622.${nodeName("bob", OTHER)}.yore.internal`;
     expect(
       await answerProxyDns(q, "AAAA", { ownPubkey: KEY, resolveRemoteVmName: async () => null }),
     ).toBeUndefined();
@@ -186,11 +196,15 @@ describe("vm names left of the key (L6)", () => {
 
   test("module-registered remote resolver is used and clearable", async () => {
     setRemoteVmNameResolver(async () => "fdcb:afff::2");
-    const ans = await answerProxyDns(`vm.bob-${OTHER}.yore.internal`, "AAAA", { ownPubkey: KEY });
+    const ans = await answerProxyDns(`vm.${nodeName("bob", OTHER)}.yore.internal`, "AAAA", {
+      ownPubkey: KEY,
+    });
     expect(ans?.ip).toBe("fdcb:afff::2");
     setRemoteVmNameResolver(null);
     expect(
-      await answerProxyDns(`vm.bob-${OTHER}.yore.internal`, "AAAA", { ownPubkey: KEY }),
+      await answerProxyDns(`vm.${nodeName("bob", OTHER)}.yore.internal`, "AAAA", {
+        ownPubkey: KEY,
+      }),
     ).toBeUndefined();
   });
 
@@ -200,15 +214,13 @@ describe("vm names left of the key (L6)", () => {
   });
 });
 
-const KEY64 = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
-
-describe("proxy dns buzz zone", () => {
+describe("proxy dns second zone", () => {
   beforeEach(() => {
     resetProxyRegistryForTests();
     rebuildProxyTable({
       buzz: {
         proxy: {
-          identity: "buzz",
+          identity: IDENTITY_YORE,
           listen: [
             { port: 6667, protocol: "irc" },
             { port: 5190, protocol: "oscar" },
@@ -236,11 +248,11 @@ describe("proxy dns buzz zone", () => {
   });
 
   test("parses split 64-hex labels", () => {
-    const a = KEY64.slice(0, 32);
-    const b = KEY64.slice(32);
+    const a = KEY.slice(0, 32);
+    const b = KEY.slice(32);
     const p = parseProxyDnsName(`alice-${a}.${b}.buzz.internal`);
-    expect(p?.pubkey).toBe(KEY64);
-    expect(formatProxyNodeUrl({ hostname: "Alice", pubkey: KEY64, zone: "buzz.internal" })).toBe(
+    expect(p?.pubkey).toBe(KEY);
+    expect(formatProxyNodeUrl({ hostname: "Alice", pubkey: KEY, zone: "buzz.internal" })).toBe(
       `http://alice-${a}.${b}.buzz.internal/`,
     );
   });

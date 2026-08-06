@@ -48,7 +48,7 @@ export const manifest = {
   // Guest IPv6 bridge — data eager, handlers lazy (js/vnet/proxy/). Moved
   // verbatim from the retired Server app's manifest.
   proxy: {
-    identity: "net-fs",
+    identity: "yore",
     listen: [{ port: 80, protocol: "http" }],
     dns: { zone: "yore.internal" },
     module: () => import("../../net-web/proxy.ts"),

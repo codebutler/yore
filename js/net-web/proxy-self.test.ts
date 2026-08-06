@@ -5,11 +5,11 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { handleConnection, setNetWebForTests, setSelfKeyForTests } from "./proxy.ts";
 import type { ProxyConn } from "../vnet/proxy/types.ts";
-import { toIpv6, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
+import { toIpv6, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
 
-const MY_KEY = "a1b2c3d4e5f6789012345678abcdef01";
-const OTHER_KEY = "ffeeddccbbaa99887766554433221100";
-const MY_V6 = toIpv6(IDENTITY_NET_FS, MY_KEY);
+const MY_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
+const OTHER_KEY = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
+const MY_V6 = toIpv6(IDENTITY_YORE, MY_KEY);
 
 function duplexFromRequest(req: string) {
   const readable = new ReadableStream<Uint8Array>({
@@ -116,7 +116,7 @@ describe("self-divert (own key served locally)", () => {
   });
 
   test("someone else's v6 literal still gets the directory", async () => {
-    const otherV6 = toIpv6(IDENTITY_NET_FS, OTHER_KEY);
+    const otherV6 = toIpv6(IDENTITY_YORE, OTHER_KEY);
     const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: [${otherV6}]\r\n\r\n`, otherV6);
     await handleConnection(conn);
     expect(fetched.length).toBe(0);

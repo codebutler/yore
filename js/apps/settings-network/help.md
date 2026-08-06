@@ -26,10 +26,12 @@ Guest addressing and what this router offers on the LAN:
   names forward over the uplink when it's up. Prefer `.internal` (IANA
   private-use) over `.local` (mDNS).
 - **Host services** — listeners on the gateway, plus attached guest ports.
-- **YoreNet proxy** — this node's guest URL (`http://name-<fullkey>.yore.internal/`)
-  with a Copy button. Paste it into a guest browser (Linux, Machines) to open
-  this desktop's Surf site. The name is display-only; the 32-hex key is
-  identity. Bare hostnames without a key do not resolve.
+- **YoreNet proxy** — this node's guest URL
+  (`http://name-<key32>.<key32>.yore.internal/` — the 64-hex key is split
+  because it cannot fit one DNS label) with a Copy button. Paste it into a
+  guest browser (Linux, Machines) to open this desktop's Surf site. The name
+  is display-only; the key is identity — the same key shown as this desktop's
+  npub in YoreNet settings. Bare hostnames without a key do not resolve.
 
 ## Internet
 

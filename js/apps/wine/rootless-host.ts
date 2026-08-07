@@ -119,6 +119,10 @@ interface HostView {
    * exactly once and then waits for the user, came up blank white forever.
    */
   queuedFlush: Extract<DecodedPcwmMessage, { type: "SURFACE_FLUSH" }>[];
+  /** Pending dirty rect for the deferred putImageData (see blitFlush). */
+  dirty: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** A deferred putImageData is scheduled for this view. */
+  blitScheduled: boolean;
 }
 
 /** Cap the pre-mount flush queue (~480KB a frame) — a menu needs one. */
@@ -683,14 +687,38 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     // byte loop this replaced cost ~63ms per flush and starved guest input.
     const tConv = performance.now();
     blitBgraToRgba(pixels, pitch, x, y, w, h, view.image.data, view.image.width);
-    const tPut = performance.now();
-    view.ctx.putImageData(view.image, 0, 0, x, y, w, h);
     const tDone = performance.now();
     if (tDone - tConv > 250) {
       console.warn(
-        `[bw-pcwm] SLOW blit conv=${Math.round(tPut - tConv)}ms put=${Math.round(tDone - tPut)}ms ` +
+        `[bw-pcwm] SLOW blit conv=${Math.round(tDone - tConv)}ms ` +
           `${w}x${h}@${x},${y} img=${view.image.width}x${view.image.height}`,
       );
+    }
+    // Defer the GPU-touching putImageData and coalesce to ONE upload per
+    // ~frame: a busy guest flushes far faster than the display can show, and
+    // every upload is real GPU raster work (under software GL a stream of
+    // full-canvas uploads monopolized the GPU process for 26-30s while a
+    // renderer sync IPC blocked behind it — #859 mechanism 3). The pixels are
+    // already in view.image; only the upload waits. setTimeout over rAF: rAF
+    // starves in hidden/occluded pages and the upload must still happen.
+    const d = view.dirty;
+    if (d) {
+      d.x0 = Math.min(d.x0, x);
+      d.y0 = Math.min(d.y0, y);
+      d.x1 = Math.max(d.x1, x + w);
+      d.y1 = Math.max(d.y1, y + h);
+    } else {
+      view.dirty = { x0: x, y0: y, x1: x + w, y1: y + h };
+    }
+    if (!view.blitScheduled) {
+      view.blitScheduled = true;
+      setTimeout(() => {
+        view.blitScheduled = false;
+        const r = view.dirty;
+        view.dirty = null;
+        if (!r || view.dead || !view.ctx || !view.image) return;
+        view.ctx.putImageData(view.image, 0, 0, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+      }, 16);
     }
   }
 
@@ -731,6 +759,8 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       owned,
       chromeless: native || owned,
       transient: isTransientPopup(msg.style, msg.exstyle),
+      dirty: null,
+      blitScheduled: false,
     };
     if (inputDebug()) {
       console.log(

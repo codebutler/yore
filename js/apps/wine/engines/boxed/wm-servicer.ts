@@ -111,6 +111,14 @@ export interface WmServicer {
 export function createWmServicer(
   sab: SharedArrayBuffer,
   onGuestMessage: (msg: DecodedPcwmMessage) => void,
+  pumpOpts?: {
+    /**
+     * Arm the SAB-native wake (sab-pump.ts). Opt-in by the page driver only:
+     * an armed Atomics.waitAsync waiter keeps a Node/bun process alive, so
+     * headless tests (which call service() directly) must not arm one.
+     */
+    sabWake?: boolean;
+  },
 ): WmServicer {
   const ctrl = new Int32Array(sab, 0, HEADER_SLOTS);
   const data = new Uint8Array(sab, DATA_OFFSET);
@@ -234,15 +242,19 @@ export function createWmServicer(
     close() {
       closed = true;
       outQ.length = 0;
+      // Release the pump's pending waitAsync waiter (it re-checks closed).
+      Atomics.notify(ctrl, I_TURN);
     },
   };
   // SAB-native wake (see sab-pump.ts) — the postMessage go stays as fallback.
-  armTurnPump(
-    ctrl,
-    I_TURN,
-    TURN_WORKER,
-    () => api.service(),
-    () => closed,
-  );
+  if (pumpOpts?.sabWake) {
+    armTurnPump(
+      ctrl,
+      I_TURN,
+      TURN_WORKER,
+      () => api.service(),
+      () => closed,
+    );
+  }
   return api;
 }

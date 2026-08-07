@@ -105,6 +105,10 @@ export function resampleToGuestPcm(
 export function createAudioServicer(
   sab: SharedArrayBuffer,
   opts: AudioServicerOpts,
+  pumpOpts?: {
+    /** Arm the SAB-native wake — page driver only (see wm-servicer's note). */
+    sabWake?: boolean;
+  },
 ): AudioServicer {
   const ctrl = new Int32Array(sab, 0, HEADER_SLOTS);
   const data = new Uint8Array(sab, DATA_OFFSET);
@@ -163,15 +167,19 @@ export function createAudioServicer(
         /* ignore */
       }
       sink = null;
+      // Release the pump's pending waitAsync waiter (it re-checks closed).
+      Atomics.notify(ctrl, I_TURN);
     },
   };
   // SAB-native wake (see sab-pump.ts) — the postMessage go stays as fallback.
-  armTurnPump(
-    ctrl,
-    I_TURN,
-    TURN_WORKER,
-    () => api.service(),
-    () => closed,
-  );
+  if (pumpOpts?.sabWake) {
+    armTurnPump(
+      ctrl,
+      I_TURN,
+      TURN_WORKER,
+      () => api.service(),
+      () => closed,
+    );
+  }
   return api;
 }

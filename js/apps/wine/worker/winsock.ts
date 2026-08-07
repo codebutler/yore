@@ -384,6 +384,14 @@ export function createSockServicer(
   sab: SharedArrayBuffer,
   net: NetBackend,
   onSockEvent?: SockEventNotify,
+  opts?: {
+    /**
+     * Arm the SAB-native wake (sab-pump.ts). Opt-in by the page driver only:
+     * an armed Atomics.waitAsync waiter keeps a Node/bun process alive, so
+     * headless tests (which call service() directly) must not arm one.
+     */
+    sabWake?: boolean;
+  },
 ): SockServicer {
   const { ctrl, data, capacity } = viewsOf(sab);
   const fds = new Map<number, FdState>();
@@ -430,11 +438,13 @@ export function createSockServicer(
   }
 
   function respondInt(status: number): void {
+    servingToken = 0; // round is over the moment we respond (see service())
     ctrl[I_STATUS] = status;
     ctrl[I_LEN] = 0;
     flip();
   }
   function respondBytes(bytes: Uint8Array): void {
+    servingToken = 0; // round is over the moment we respond (see service())
     data.set(bytes, 0);
     ctrl[I_STATUS] = bytes.length;
     ctrl[I_LEN] = bytes.length;
@@ -445,18 +455,28 @@ export function createSockServicer(
     Atomics.notify(ctrl, I_TURN);
   }
 
-  let serving = false;
+  /**
+   * Non-zero while a round is being served — the SAB-pump wake and the
+   * fallback postMessage go can both land for the same round, and a blocking
+   * RECV holds the turn across an await; a second entry would double-respond.
+   * The guard must CLEAR SYNCHRONOUSLY at respond time (not in a finally):
+   * the client protocol allows back-to-back synchronous rounds with no
+   * microtask checkpoint between them, and the client blocks its thread in
+   * Atomics.wait — a microtask-deferred release deadlocks it. The token lets
+   * the (still microtask-timed) finally detect that a NEWER round took the
+   * guard and leave it alone.
+   */
+  let servingToken = 0;
+  let tokenSeq = 0;
   async function service(): Promise<void> {
-    // One service per round: the SAB-pump wake and the fallback postMessage
-    // go can both land for the same round, and a blocking RECV holds the
-    // turn across an await — a second entry would double-respond it.
-    if (serving) return;
+    if (servingToken !== 0) return;
     if (Atomics.load(ctrl, I_TURN) !== TURN_SERVICER) return;
-    serving = true;
+    const token = ++tokenSeq;
+    servingToken = token;
     try {
       await serviceLocked();
     } finally {
-      serving = false;
+      if (servingToken === token) servingToken = 0;
     }
   }
 
@@ -581,17 +601,21 @@ export function createSockServicer(
     }
   }
 
+  let servicerClosed = false;
   function closeAll(): void {
+    servicerClosed = true;
     for (const s of fds.values()) {
       s.stream?.close();
       s.closed = true;
       wake(s);
     }
     fds.clear();
+    // Release the pump's pending waitAsync waiter (it re-checks closed).
+    Atomics.notify(ctrl, I_TURN);
   }
 
   // SAB-native wake (see sab-pump.ts) — the postMessage go stays as fallback.
-  armTurnPump(ctrl, I_TURN, TURN_WORKER, service, () => false);
+  if (opts?.sabWake) armTurnPump(ctrl, I_TURN, TURN_WORKER, service, () => servicerClosed);
   return { service, connectAsync, closeAll };
 }
 

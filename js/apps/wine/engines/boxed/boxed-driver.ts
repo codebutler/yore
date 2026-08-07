@@ -373,7 +373,7 @@ export function createBoxedWineDriver(
     }
 
     const netSab = createSockSab();
-    netServicer = createSockServicer(netSab, makeHostBackend());
+    netServicer = createSockServicer(netSab, makeHostBackend(), undefined, { sabWake: true });
 
     const wmSab = createWmSab();
     rootless = createWineRootlessHost({
@@ -389,23 +389,31 @@ export function createBoxedWineDriver(
       getPrimaryHostEl: () => host,
       getPrimaryWin: () => (callbacks.getPrimaryWin?.() as HTMLElement | null) ?? null,
     });
-    wmServicer = createWmServicer(wmSab, (msg) => {
-      // A guest talking /dev/pcwm is ROOTLESS: its pixels arrive per-HWND and
-      // land in this window only when the rootless host adopts a primary view
-      // (above). The worker's `ready` (SDL "Showing Window") is the FRAMED
-      // display's signal and can fire first — treating it as adoption there
-      // would drop the boot panel while the body is still empty, i.e. the
-      // blank window this whole path exists to avoid.
-      rootlessGuest = true;
-      rootless?.handleGuestMessage(msg);
-    });
+    wmServicer = createWmServicer(
+      wmSab,
+      (msg) => {
+        // A guest talking /dev/pcwm is ROOTLESS: its pixels arrive per-HWND and
+        // land in this window only when the rootless host adopts a primary view
+        // (above). The worker's `ready` (SDL "Showing Window") is the FRAMED
+        // display's signal and can fire first — treating it as adoption there
+        // would drop the boot panel while the body is still empty, i.e. the
+        // blank window this whole path exists to avoid.
+        rootlessGuest = true;
+        rootless?.handleGuestMessage(msg);
+      },
+      { sabWake: true },
+    );
     startInputStats();
 
     const audioSab = createAudioSab();
     const { createGuestAudioSink } = await import("../../../../linux/guest-audio.ts");
     const guestAudio = createGuestAudioSink();
     guestAudioStop = () => guestAudio.stop();
-    audioServicer = createAudioServicer(audioSab, { getSink: () => guestAudio.sink });
+    audioServicer = createAudioServicer(
+      audioSab,
+      { getSink: () => guestAudio.sink },
+      { sabWake: true },
+    );
 
     // Phase 2 SyncVfs SABs — Z: → /Home, overlay → per-instance Library path.
     // Guest Wine maps these once winepc FS / yorevfs lands; host servicers are live.

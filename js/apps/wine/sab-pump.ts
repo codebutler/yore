@@ -15,6 +15,12 @@
 // GC, or message delivery. The postMessage go stays as a fallback (older
 // engines without the bridge-side notify, or no waitAsync) — service() is
 // turn-guarded, so double wakes are no-ops.
+//
+// ARMING IS OPT-IN BY THE PAGE DRIVER (`sabWake: true` on each servicer):
+// a pending waitAsync waiter keeps a Node/bun process alive, so headless
+// tests — which drive service() directly — must never arm one (an always-on
+// pump hung `bun test` indefinitely). Owners release the last waiter by
+// Atomics.notify-ing the turn word in their close()/closeAll().
 
 interface WaitAsyncResult {
   async: boolean;

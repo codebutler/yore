@@ -1271,7 +1271,7 @@ yore-start-menu.closing, .yore-start-menu.closing {
 .yore-start-sidebar {
   flex: 0 0 24px;
   align-self: stretch;
-  background: var(--bg-window);
+  background: rgb(var(--c-accent) / 0.9);
   border-right: 1px solid rgb(var(--c-accent) / 0.35);
   position: relative;
   overflow: hidden;
@@ -1282,16 +1282,16 @@ yore-start-menu.closing, .yore-start-menu.closing {
   bottom: 12px;
   /* Pivot around the unrotated bottom-left corner so the rotated text's
      bottom edge ends up at \`bottom: 12px\`. translateX nudges right by
-     ~half a line-height to keep the rotated strip horizontally centered
+     half a line-height to keep the rotated strip horizontally centered
      in the 24px sidebar (which is otherwise off-center because the
      rotation extends only to the LEFT of the pivot). */
   transform-origin: left bottom;
-  transform: translateX(0.6em) rotate(-90deg);
+  transform: translateX(0.5em) rotate(-90deg);
   white-space: nowrap;
   font-family: 'VT323', monospace;
   font-size: 18px;
   letter-spacing: 0.18em;
-  color: rgb(var(--c-accent) / 0.9);
+  color: var(--bg-window);
 }
 
 .yore-start-list {

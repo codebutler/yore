@@ -42,6 +42,24 @@ const GPU_ENV: Record<string, string> = {
   GECKO_APZ: "1",
 };
 
+/**
+ * Engine env plus opt-in present tracing. `localStorage["yore.webview.presentDebug"]="1"`
+ * makes gecko.js log every compositor present and whether the load had settled
+ * yet — which is how the blank-window timing was pinned down (present #1 lands
+ * BEFORE the document's load stop, so it is "the compositor is alive", not
+ * "there is content"). Left in-tree per CLAUDE.md's instrument-before-theorising
+ * rule, so the next person can re-measure instead of re-deriving.
+ */
+function engineEnv(): Record<string, string> {
+  const env = { ...GPU_ENV };
+  try {
+    if (localStorage["yore.webview.presentDebug"] === "1") env.GECKO_PRESENT_DEBUG = "1";
+  } catch {
+    // localStorage can throw in a partitioned/blocked context; tracing is optional.
+  }
+  return env;
+}
+
 // Structural view of the gecko.js seam (the bundle is plain JS loaded at
 // runtime, so there are no types to import — see the drivers rule: type a .js
 // seam with a small interface at the import site rather than `any`).
@@ -60,6 +78,10 @@ interface GeckoInstance {
   load(url: string): Promise<void>;
   resize(width: number, height: number): Promise<void>;
   destroy(): void;
+  /** Resolves once a frame has actually reached the canvas — see navigate().
+   *  Optional: a disc built before gecko.js gained it won't have one, and a
+   *  client that installed that disc keeps using it offline. */
+  firstPaint?: Promise<void>;
 }
 interface GeckoExports {
   Gecko: new (opts: GeckoOptions) => GeckoInstance;
@@ -147,7 +169,7 @@ export function createWebViewDriver(
         wasm: { url: wasmUrl, compressed: disc.compressed },
         width: Math.max(1, host.clientWidth),
         height: Math.max(1, host.clientHeight),
-        env: GPU_ENV,
+        env: engineEnv(),
         forwardInput: true,
         print: (s) => console.log("[gecko]", s),
         printErr: (s) => console.warn("[gecko]", s),
@@ -167,17 +189,16 @@ export function createWebViewDriver(
       const g = engine ?? (await boot());
       progress(label);
       await g.load(url);
+      // load() resolving only means the DOCUMENT finished loading. In GPU mode
+      // WebRender presents autonomously off the refresh driver, so pixels can
+      // arrive seconds later (RenderThread's device init is slow under software
+      // GL) — uncovering here would show a blank window for that whole gap.
+      // gecko.js reports the compositor's presents, so wait rather than guess
+      // with a settle timer. Undefined on a disc built before gecko.js grew
+      // firstPaint (awaiting that is a no-op), which is the pre-fix behaviour —
+      // so a client still on such a disc keeps the blank gap, it doesn't hang.
+      await g.firstPaint;
       onStatus("Done");
-      // Uncover the surface. KNOWN GAP: load() resolving means the DOCUMENT
-      // finished loading, not that a frame reached the canvas. In GPU mode
-      // WebRender presents autonomously off the refresh driver, and gecko.js
-      // exposes no first-present callback to wait on — so on the very first
-      // load the window can sit blank for as long as the compositor takes to
-      // bring its device up. That is ~4.5s under software GL (measured:
-      // "RenderThread::InitDeviceTask is slow: 4412"), and much less on real
-      // hardware. Deliberately NOT patched over with a settle timer here; the
-      // fix belongs in gecko.js, which is the only layer that can see the
-      // first present.
       onOverlay(null);
     } catch (err) {
       // A failed boot must not poison the driver: clear the cached promise so a

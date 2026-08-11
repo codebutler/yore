@@ -1820,37 +1820,10 @@
       "label": "Card engine",
       "modules": [
         {
-          "path": "js/card-engine/anim.ts",
-          "title": "anim",
-          "blurb": "Animations driven by Web Animations API so we can await them.",
-          "exports": [
-            "DEAL_STAGGER_MS",
-            "DEAL_DURATION_MS",
-            "FLIP_MS",
-            "MOVE_MS",
-            "staggerSequence",
-            "moveTo",
-            "flipCard",
-            "fadeOut",
-            "shake",
-            "winWaterfall"
-          ]
-        },
-        {
-          "path": "js/card-engine/card-el.ts",
-          "title": "card-el",
-          "blurb": "DOM factory for a single card.",
-          "exports": ["CARD_W", "CARD_H", "makeCardEl", "setFaceUp"]
-        },
-        {
           "path": "js/card-engine/deck.ts",
           "title": "deck",
           "blurb": "Core card model.",
           "exports": [
-            "SUITS",
-            "SUIT_NAMES",
-            "RED_SUITS",
-            "RANK_LABELS",
             "RANKS",
             "isRed",
             "isBlack",
@@ -1861,12 +1834,6 @@
             "shuffle",
             "makeDecks"
           ]
-        },
-        {
-          "path": "js/card-engine/dnd.ts",
-          "title": "dnd",
-          "blurb": "Pointer-based drag & drop between piles.",
-          "exports": ["makeDnd"]
         },
         {
           "path": "js/card-engine/history.ts",
@@ -1889,35 +1856,10 @@
           ]
         },
         {
-          "path": "js/card-engine/pile.ts",
-          "title": "pile",
-          "blurb": "A Pile owns a logical stack of cards plus the DOM container that positions them.",
-          "exports": [
-            "PILE_TYPES",
-            "makePile",
-            "pushCard",
-            "popCard",
-            "topCard",
-            "cardElById",
-            "pileSlotPos",
-            "relayout",
-            "relayoutAll",
-            "animateToSlot",
-            "nextSlotRect",
-            "pileFootprintRect"
-          ]
-        },
-        {
           "path": "js/card-engine/sfx.ts",
           "title": "sfx",
           "blurb": "Synthesized sound effects shared by Solitaire + Hearts.",
           "exports": ["isMuted", "setMuted", "play"]
-        },
-        {
-          "path": "js/card-engine/types.ts",
-          "title": "types",
-          "blurb": "Shared card-engine domain types — the vocabulary of the deck/pile/anim/ dnd modules, consumed by BOTH card games (Sol…",
-          "exports": []
         }
       ]
     },

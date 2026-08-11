@@ -176,6 +176,12 @@ export interface WheelSample {
  *  "firing" flag) needs so it can never get stuck on. Without `capture`, move
  *  only fires while the pointer is physically over the element, same as a
  *  plain DOM listener. */
+/** Per-gesture control handed to `PointerStreamOpts.onDown` — see its doc. */
+export interface PointerStreamCtl {
+  capture(): void;
+}
+const NOOP_STREAM_CTL: PointerStreamCtl = { capture: () => {} };
+
 export interface PointerStreamOpts {
   capture?: boolean;
   /** `onGlobalPointerStream` only. Binds the down/move/up/cancel trio on
@@ -193,7 +199,13 @@ export interface PointerStreamOpts {
    *  the whole gesture when `preventDefault()` is called on a `pointerdown`.
    *  `onCancel` has no mouse counterpart and stays on `pointercancel`. */
   family?: "mouse";
-  onDown?(p: PointerSample): void;
+  /** `ctl.capture()` takes pointer capture for THIS pointer only — the
+   *  conditional-capture gesture shape (a card table that captures when the
+   *  press lands on a draggable card but must leave a press on an overlay
+   *  button alone — a blanket `capture: true` would retarget the button's
+   *  click to the stream element and break it). Element-scoped streams only;
+   *  the global stream passes a no-op. */
+  onDown?(p: PointerSample, ctl: PointerStreamCtl): void;
   onMove?(p: PointerSample): void;
   onUp?(p: PointerSample): void;
   onCancel?(p: PointerSample): void;
@@ -1079,12 +1091,16 @@ export class El {
     const onDown = (ev: Event) => {
       const pe = ev as PointerEvent;
       if (opts.capture) this.raw.setPointerCapture(pe.pointerId);
-      opts.onDown?.(pointerSampleFrom(pe));
+      opts.onDown?.(pointerSampleFrom(pe), {
+        capture: () => this.raw.setPointerCapture(pe.pointerId),
+      });
     };
     const onMove = (ev: Event) => opts.onMove?.(pointerSampleFrom(ev as PointerEvent));
     const onUp = (ev: Event) => {
       const pe = ev as PointerEvent;
-      if (opts.capture && this.raw.hasPointerCapture(pe.pointerId)) {
+      // Covers both the blanket `capture: true` mode and a per-gesture
+      // `ctl.capture()` — release is by actual held state, not by option.
+      if (this.raw.hasPointerCapture(pe.pointerId)) {
         this.raw.releasePointerCapture(pe.pointerId);
       }
       opts.onUp?.(pointerSampleFrom(pe));
@@ -1532,7 +1548,11 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
   const capturePhase = opts.phase === "capture";
   const host: Window | Document = capturePhase ? document : window;
   const mouse = opts.family === "mouse";
-  if (opts.onDown) bind(host, mouse ? "mousedown" : "pointerdown", opts.onDown, capturePhase);
+  if (opts.onDown) {
+    // No owning element globally → per-gesture capture is a no-op here.
+    const onDown = opts.onDown;
+    bind(host, mouse ? "mousedown" : "pointerdown", (p) => onDown(p, NOOP_STREAM_CTL), capturePhase);
+  }
   if (opts.onMove) bind(host, mouse ? "mousemove" : "pointermove", opts.onMove, capturePhase);
   if (opts.onUp) bind(host, mouse ? "mouseup" : "pointerup", opts.onUp, capturePhase);
   if (opts.onCancel) bind(host, "pointercancel", opts.onCancel, capturePhase);

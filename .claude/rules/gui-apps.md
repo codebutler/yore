@@ -327,7 +327,23 @@ unwound into stores — the audit that closed it is the reference for what
   still mount via `mountWindow`/`toolkitApp` and the API is unchanged.
   (Playwright: the live window selector is `.yore-window[app="<id>"]`, not the
   retired `yore-window[app="<id>"]`; body content is still reached via
-  `win.$root`.)
+  `win.$root`.) **Card games (`sdk/gui/card-table.ts`, #627 Phase 4 / #864):**
+  `CardTable` — the retained card scene (pile frames, card faces, the
+  pointer-capture stack drag, FLIP/deal/flip/waterfall animations, the
+  bottom-center status line) as ONE widget; the pure slot/fan/hit math lives
+  in `card-table-geom.ts` (bun-tested). Rules go in as pure predicates
+  (`canDrag`/`canDrop` over card ids), gestures come out as value events
+  (`onMove`/`onTap`/`onDoubleTap`/`onPress`/`onPileTap`), the widget holds
+  the authoritative pile model behind typed reads (`cardsIn`/`topCardOf`/
+  `card`/`snapshot` — snapshot IS the persisted-savegame shape) and commands
+  (`place`/`moveCards`/`flip`/`dealAnimate`/`removeCards`/`setCardState`/
+  `shake`/`winWaterfall`). On a legal drop it does NOT self-mutate — it emits
+  `onMove` and the game commits via `moveCards` (undo snapshot first).
+  Overlay chrome (hearts' pass button/score/match-over) mounts via `.child()`
+  positioned absolutely in board coordinates and survives `setPiles`
+  rebuilds. Solitaire's four variants + hearts are the consumers (pure rule
+  modules in `js/apps/…`); `js/card-engine/` keeps only the pure half
+  (deck/history/persist/sfx).
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is

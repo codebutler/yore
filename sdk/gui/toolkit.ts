@@ -107,7 +107,7 @@ function adoptIconTileMicroSheet(el: Element): boolean {
 // override style-rule.ts's `styleSheet()` inserts once, unlayered — see its
 // comment for why a single rule covers every compiled class app-wide.
 let reducedMotionQuery: MediaQueryList | null = null;
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   reducedMotionQuery ??= matchMedia("(prefers-reduced-motion: reduce)");
   return reducedMotionQuery.matches;
 }
@@ -785,6 +785,18 @@ export class Widget {
       "justify-content",
       v === "between" ? "space-between" : v === "around" ? "space-around" : v,
     );
+  }
+  /** A static transform (e.g. `translate("-50%")` for the classic
+   *  left-50%-centered overlay button) — position-only; animated motion goes
+   *  through `animate`/`enter`/`exit`, never here. */
+  translate(x: number | string, y: number | string = 0): this {
+    const u = (v: number | string) => (typeof v === "number" ? `${v}px` : v);
+    return this.set("transform", `translate(${u(x)}, ${u(y)})`);
+  }
+  /** `backdrop-filter: blur(px)` — a modal scrim frosting the board behind it
+   *  (Hearts' match-over overlay). */
+  backdropBlur(px: number): this {
+    return this.set("backdrop-filter", `blur(${px}px)`);
   }
   opacity(n: number): this {
     return this.set("opacity", `${n}`);

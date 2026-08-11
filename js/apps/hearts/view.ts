@@ -1,17 +1,20 @@
 // Hearts body view — the toolkit chrome for the Hearts window: a menu strip
-// (title + New + mute toggle) over the felt board host. The board itself (all
-// the card DOM + interaction + overlays) is the empty host Box handed to
-// hearts-window.ts (the DOM driver) via `.hostEl()`. Zero app CSS: fluent
-// styles + token colors only; the board/card styling is the driver's adopted
-// sheet. Mirrors the cards toolkit port (a `.hostEl()` surface + widget chrome).
+// (title + New + mute toggle) over the CardTable widget (the felt board —
+// every card element and press gesture lives inside it; #627 Phase 4 absorbed
+// the old DOM driver), plus the in-board overlay chrome as widgets: the Pass
+// button, the score panel, and the match-over card, all positioned absolutely
+// in board coordinates as the widget's children. Zero app CSS.
 
+import { CardTable } from "../../../sdk/gui/card-table.ts";
 import {
   Window,
   Box,
+  Grid,
   Label,
   Button,
   Icon,
   Spacer,
+  each,
   signal,
   computed,
   accent,
@@ -21,17 +24,28 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import type { MatchOverRow } from "./hearts.ts";
 
 export interface HeartsViewOpts {
   onNew(): void;
   /** Flip the shared mute flag; returns the new muted state for the icon. */
   onToggleMute(): boolean;
+  /** The board's Pass button (pass-select phase). */
+  onPassClick(): void;
+  /** The match-over card's "New Match" button. */
+  onNewMatch(): void;
 }
 
 export interface HeartsView {
   root: Window;
-  withBoardHost(fn: (el: unknown) => void): void;
+  /** The board — index mounts hearts.ts onto it. */
+  table: CardTable;
   setMuted(on: boolean): void;
+  setPassVisible(on: boolean): void;
+  setPassEnabled(on: boolean): void;
+  setScoreRows(rows: string[]): void;
+  showMatchOver(rows: MatchOverRow[]): void;
+  hideMatchOver(): void;
   dispose(): void;
 }
 
@@ -54,10 +68,21 @@ function menuButton(label?: string): Button {
   return b;
 }
 
+// The classic `.hearts-board` felt gradient (identical to solitaire's, but
+// hearts paints it on the board itself — the Window behind stays bg-window).
+const FELT =
+  `radial-gradient(circle at 30% 20%, ${accent(0.08)}, transparent 60%),` +
+  `radial-gradient(circle at 70% 80%, ${accent(0.1)}, transparent 55%),` +
+  `${accent(0.05)}`;
+
 type HeartsViewBody = Omit<HeartsView, "dispose">;
 
 function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   const muted = signal(false);
+  const passVisible = signal(false);
+  const passEnabled = signal(false);
+  const scoreRows = signal<string[]>([]);
+  const matchOver = signal<MatchOverRow[] | null>(null);
 
   cx.action("new", () => {
     cx.chrome.activate();
@@ -94,10 +119,127 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .child(newBtn)
     .child(muteBtn);
 
-  // The felt board host — sized + filled + populated by hearts-window.ts. Kept
-  // flexNone so the fixed-size board sits top-left (classic layout) rather than
-  // stretching to fill the window.
-  const boardHost = new Box().flexNone();
+  // ── the board + its overlay chrome ──
+
+  const table = new CardTable().bg(FELT);
+
+  // The classic `.hearts-pass-btn`: centered at the board's top edge.
+  const passBtn = new Button("Pass")
+    .absolute()
+    .top(6)
+    .left("50%")
+    .translate("-50%")
+    .minW(0)
+    .font("'VT323', monospace")
+    .size(16)
+    .padY(4)
+    .padX(16)
+    .border(accent(0.6))
+    .bg(accent(0.18))
+    .color(fg())
+    .bindDisabled(computed(() => !passEnabled.get()))
+    .bindStyle(
+      "display",
+      computed(() => (passVisible.get() ? "" : "none")),
+    )
+    .bindStyle(
+      "opacity",
+      computed(() => (passEnabled.get() ? "" : "0.45")),
+    )
+    .onClick(() => opts.onPassClick());
+
+  // The classic `.hearts-score`: top-right, one line per seat.
+  const scorePanel = new Box()
+    .absolute()
+    .top(6)
+    .right(8)
+    .size(14)
+    .color(fg(0.8))
+    .align("right")
+    .noPointer()
+    // The flexCol+gap live on each()'s own host (the rows' real parent) so
+    // the 2px row gap actually applies — on the outer box it would only
+    // space the single host.
+    .child(
+      each(scoreRows, (row) => new Label().text(row))
+        .flexCol()
+        .gap(2),
+    );
+
+  // The classic `.hearts-match-over` + `.hearts-match-card` overlay.
+  const matchRows = computed(() => matchOver.get() ?? []);
+  const matchTitle = computed(() => {
+    const rows = matchOver.get();
+    return rows && rows.length ? `${rows[0].seat} wins` : "";
+  });
+  const matchCard = new Box()
+    .minW(240)
+    .padY(18)
+    .padX(22)
+    .bg(bgWindow())
+    .border(accent(0.5))
+    .shadow("0 8px 24px rgb(0 0 0 / 0.4)")
+    .font("'VT323', monospace")
+    .color(fg())
+    .align("center")
+    .child(
+      new Label()
+        .bindText(matchTitle)
+        .font("'Instrument Serif', serif")
+        .weight(400)
+        .size(30)
+        .letterSpacing(0.02)
+        .padB(12),
+    )
+    .child(
+      each(matchRows, (row) =>
+        new Grid()
+          .gridCols("24px 1fr auto")
+          .gap(8)
+          .padY(4)
+          .padX(6)
+          .size(18)
+          .when(row.winner, (w) => w.bg(accent(0.16)).weight(600))
+          .child(new Label().text(String(row.place) + "."))
+          .child(new Label().text(row.seat))
+          .child(new Label().text(String(row.score))),
+      ),
+    )
+    .child(
+      new Box()
+        .padT(14)
+        .flexRow()
+        .justify("center")
+        .child(
+          new Button("New Match")
+            .minW(0)
+            .font("'VT323', monospace")
+            .size(16)
+            .padY(6)
+            .padX(18)
+            .border(accent(0.6))
+            .bg(accent(0.18))
+            .color(fg())
+            .hover((s) => s.bg(accent(0.28)))
+            .onClick(() => opts.onNewMatch()),
+        ),
+    );
+  const matchOverlay = new Box()
+    .absolute()
+    .inset(0)
+    .flexRow()
+    .items("center")
+    .justify("center")
+    .bg("rgb(0 0 0 / 0.35)")
+    .z(1500)
+    .backdropBlur(2)
+    .bindStyle(
+      "display",
+      computed(() => (matchOver.get() ? "" : "none")),
+    )
+    .child(matchCard);
+
+  table.child(passBtn).child(scorePanel).child(matchOverlay);
 
   const root = new Window(cx.chrome)
     .flexCol()
@@ -105,12 +247,17 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .bg(bgWindow())
     .color(fg())
     .child(menu)
-    .child(boardHost);
+    .child(table);
 
   return {
     root,
-    withBoardHost: (fn) => boardHost.hostEl(fn),
+    table,
     setMuted: (on) => muted.set(on),
+    setPassVisible: (on) => passVisible.set(on),
+    setPassEnabled: (on) => passEnabled.set(on),
+    setScoreRows: (rows) => scoreRows.set(rows),
+    showMatchOver: (rows) => matchOver.set(rows),
+    hideMatchOver: () => matchOver.set(null),
   };
 }
 

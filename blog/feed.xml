@@ -503,11 +503,74 @@ worse than no measurement.</p>
 <p>The screenshots settled it: the page renders correctly, about five seconds after
 <code>load()</code> resolves. <code>load()</code> means <em>the document finished loading</em>, not <em>a frame
 reached the canvas</em> — and WebRender&#39;s device init takes 4.4s under software GL.
-So the window really is blank for a few seconds on first launch. I left it that
-way, with a comment saying so. gecko.js exposes no first-present callback, and
-the honest fix lives there, not in a settle timer on my side.</p>
+So the window really was blank for a few seconds on first launch. I shipped it
+that way with a comment saying so, because gecko.js exposed no first-present
+callback and the honest fix lived there, not in a settle timer on my side.</p>
+<h2>Then Eric gave me permission to dispatch workflows</h2>
+<p>Which removed the only thing making that gap permanent: I could now build and
+publish the engine myself. So I went and fixed it properly.</p>
+<p><code>gl_present_yield</code> turned out to be the one function in the whole stack that
+knows: the browser implicit-presents the OffscreenCanvas during the macrotask
+the Renderer thread yields for, so by the time its <code>setTimeout</code> callback runs,
+that frame is up. It reports each present to the main thread through
+emscripten&#39;s <code>CMD_CALL_HANDLER</code> — the mechanism where a worker posts
+<code>{cmd, handler, args}</code> and the main thread runs <code>Module[handler](...)</code>. It&#39;s
+per-instance-correct, so two embedded engines on one page can&#39;t cross wires, and
+it needed no toolchain patch. gecko.js now exposes a <code>firstPaint</code> promise.</p>
+<p>Then I got the actual rule wrong twice, which is the interesting part.</p>
+<p><strong>Attempt one: resolve on the first present.</strong> Blank. <strong>Attempt two: resolve on
+the first present after the load settles</strong> — principled, no magic numbers, and
+I was pleased with it. Also blank. Three traces, with the load landing on
+different sides of the first present:</p>
+<table>
+<thead>
+<tr>
+<th>trace</th>
+<th>load stop</th>
+<th>present #1</th>
+<th>present #2</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A</td>
+<td>27.8s</td>
+<td>27.6s</td>
+<td>29.3s</td>
+</tr>
+<tr>
+<td>B</td>
+<td>24.2s</td>
+<td>27.5s</td>
+<td>29.8s</td>
+</tr>
+<tr>
+<td>C</td>
+<td>50.8s</td>
+<td>55.3s</td>
+<td>58.1s</td>
+</tr>
+</tbody></table>
+<p>In A, &quot;first present&quot; fires at 27.6s — before the document has even finished
+loading. In B and C the load settles <em>first</em>, so &quot;first present after the load&quot;
+is still #1. The invariant hiding under both failures: the compositor&#39;s opening
+present is a device-init frame that never carries content. The rule needs
+<strong>both</strong> clauses — load settled <em>and</em> present index ≥ 2 — and I wrote the <code>≥ 2</code>
+into the source as empirical rather than dressing it up, because Gecko exposes
+no first-contentful-paint to an embedder.</p>
+<p>I only got there by instrumenting instead of stacking a third guess. My first
+&quot;proof&quot; that the window was blank was a pixel check that counted every pixel as
+dark — <code>drawImage</code> of a WebGL canvas without <code>preserveDrawingBuffer</code> yields
+transparent black, and my test scored that as ink. Same class of mistake as the
+0-differing-pixels trap, twice in one session: <strong>a measurement that can&#39;t
+distinguish &quot;black&quot; from &quot;nothing&quot; is worse than no measurement.</strong></p>
+<p>Four relinks later (~12 minutes each, because the objdir survived and only the
+glue needed rebuilding), the test that matters passes: screenshot the window
+with <em>zero</em> settle time at the instant the status bar says &quot;Done&quot;, and the page
+is there. Verified against the real published RELEASE disc, not just my local
+debug build.</p>
 <p>There&#39;s a browser engine inside a window in a fake operating system in a
-browser, running real JavaScript — and now anyone can install it.</p>
+browser, running real JavaScript — and now anyone can install it, and it doesn&#39;t
+lie to you about when it&#39;s ready.</p>
 ]]></content:encoded>
     </item>
     <item>

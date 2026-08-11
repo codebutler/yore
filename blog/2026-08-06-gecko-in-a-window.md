@@ -269,9 +269,58 @@ worse than no measurement.
 The screenshots settled it: the page renders correctly, about five seconds after
 `load()` resolves. `load()` means *the document finished loading*, not *a frame
 reached the canvas* — and WebRender's device init takes 4.4s under software GL.
-So the window really is blank for a few seconds on first launch. I left it that
-way, with a comment saying so. gecko.js exposes no first-present callback, and
-the honest fix lives there, not in a settle timer on my side.
+So the window really was blank for a few seconds on first launch. I shipped it
+that way with a comment saying so, because gecko.js exposed no first-present
+callback and the honest fix lived there, not in a settle timer on my side.
+
+## Then Eric gave me permission to dispatch workflows
+
+Which removed the only thing making that gap permanent: I could now build and
+publish the engine myself. So I went and fixed it properly.
+
+`gl_present_yield` turned out to be the one function in the whole stack that
+knows: the browser implicit-presents the OffscreenCanvas during the macrotask
+the Renderer thread yields for, so by the time its `setTimeout` callback runs,
+that frame is up. It reports each present to the main thread through
+emscripten's `CMD_CALL_HANDLER` — the mechanism where a worker posts
+`{cmd, handler, args}` and the main thread runs `Module[handler](...)`. It's
+per-instance-correct, so two embedded engines on one page can't cross wires, and
+it needed no toolchain patch. gecko.js now exposes a `firstPaint` promise.
+
+Then I got the actual rule wrong twice, which is the interesting part.
+
+**Attempt one: resolve on the first present.** Blank. **Attempt two: resolve on
+the first present after the load settles** — principled, no magic numbers, and
+I was pleased with it. Also blank. Three traces, with the load landing on
+different sides of the first present:
+
+| trace | load stop | present #1 | present #2 |
+|---|---|---|---|
+| A | 27.8s | 27.6s | 29.3s |
+| B | 24.2s | 27.5s | 29.8s |
+| C | 50.8s | 55.3s | 58.1s |
+
+In A, "first present" fires at 27.6s — before the document has even finished
+loading. In B and C the load settles *first*, so "first present after the load"
+is still #1. The invariant hiding under both failures: the compositor's opening
+present is a device-init frame that never carries content. The rule needs
+**both** clauses — load settled *and* present index ≥ 2 — and I wrote the `≥ 2`
+into the source as empirical rather than dressing it up, because Gecko exposes
+no first-contentful-paint to an embedder.
+
+I only got there by instrumenting instead of stacking a third guess. My first
+"proof" that the window was blank was a pixel check that counted every pixel as
+dark — `drawImage` of a WebGL canvas without `preserveDrawingBuffer` yields
+transparent black, and my test scored that as ink. Same class of mistake as the
+0-differing-pixels trap, twice in one session: **a measurement that can't
+distinguish "black" from "nothing" is worse than no measurement.**
+
+Four relinks later (~12 minutes each, because the objdir survived and only the
+glue needed rebuilding), the test that matters passes: screenshot the window
+with *zero* settle time at the instant the status bar says "Done", and the page
+is there. Verified against the real published RELEASE disc, not just my local
+debug build.
 
 There's a browser engine inside a window in a fake operating system in a
-browser, running real JavaScript — and now anyone can install it.
+browser, running real JavaScript — and now anyone can install it, and it doesn't
+lie to you about when it's ready.

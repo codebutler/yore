@@ -122,14 +122,15 @@ const PACKAGES: Record<string, PackageEntry> = {
     // scripts/build-gecko-iso-package.mjs, and publishes both the versioned
     // .iso and the pointer — so a republish is pure R2 writes, with no
     // commit-back here and no redeploy. The seed below MUST match the object
-    // currently at the seed url (1.iso) — keep it in sync if 1.iso is ever
-    // republished. Current 1.iso = the first CI build (RELEASE: a 143 MB wasm
-    // shipped as a 32.5 MiB gecko.wasm.zst, plus the 4 MB gecko.js bundle).
+    // currently at the seed url — keep it in sync whenever the seed url moves.
+    // Current 2.iso is the RELEASE build of fork commit 610ef3d, the first with
+    // gecko.js's `firstPaint` (a 143 MB wasm shipped as a 32.5 MiB
+    // gecko.wasm.zst, plus the 4 MB gecko.js bundle).
     channel: true,
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/1.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/2.iso",
     bytes: 38666240,
-    sha256: "fbf2c939cbf1abcb869d6175e00b6ac7f68a5c57eebe508a67543617eebec5bd",
-    version: 1,
+    sha256: "c18a5d088ff38b0c071078439901beb81a3a4f2b44a099d72ce1fa6c204c193c",
+    version: 2,
     volumeName: "Gecko Engine",
     icon: "px-frame",
   },

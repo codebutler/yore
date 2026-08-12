@@ -21282,16 +21282,15 @@ var XdgSurface = class _XdgSurface {
     return configure;
   }
   commit() {
-    if (this.surface.state.buffer && !this.configured) {
-      // Xwayland (via sommelier -X) attaches a buffer in the same virtio-wl
-      // burst as the initial null commit, before it has dispatched the
-      // compositor's first xdg_surface.configure. Strict xdg-shell would
-      // protocol-error here and kill the X server (`failed to read Wayland
-      // events: Broken pipe`). Skip the error; do NOT mark configured — the
-      // real ack still has to land in handleAckConfigure so serial tracking
-      // stays coherent (marking configured here made the next toplevel ack
-      // `Wrong configure serial` and tore down XChat's Network List).
-    }
+    // Xwayland (via sommelier -X) attaches a buffer in the same virtio-wl
+    // burst as the initial null commit, before it has dispatched the
+    // compositor's first xdg_surface.configure. Strict xdg-shell would
+    // postError(unconfiguredBuffer) here and kill the X server (`failed to
+    // read Wayland events: Broken pipe`). We skip that error. Do NOT mark
+    // `configured` here — the real ack still has to land in
+    // handleAckConfigure so serial tracking stays coherent (an earlier
+    // revision set configured=true, which made the next toplevel ack
+    // `Wrong configure serial` and tore down XChat's Network List).
     if (this.hasNextGeometry && this.nextGeometry) {
       this.surface.updateGeometry(this.nextGeometry);
       this.hasNextGeometry = false;

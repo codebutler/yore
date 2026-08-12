@@ -123,18 +123,15 @@ const PACKAGES: Record<string, PackageEntry> = {
     // .iso and the pointer — so a republish is pure R2 writes, with no
     // commit-back here and no redeploy. The seed below MUST match the object
     // currently at the seed url — keep it in sync whenever the seed url moves.
-    // Current 2.iso is the RELEASE build of fork commit 610ef3d, the first with
-    // gecko.js's `firstPaint` (a 143 MB wasm shipped as a 32.5 MiB
-    // gecko.wasm.zst, plus the 4 MB gecko.js bundle).
-    // #875: fork@1acfa30 adds Module.tcpTransport (d7336ed + TS2683 fix).
-    // Disc v3 rebuild: run 31641418779 — seed bump when latest.json moves.
-    // Until then channel clients on v2 still get firstPaint; tcpTransport is
-    // ignored by the old wisp-net.js (WISP path only).
+    // Current 3.iso is the RELEASE build of fork commit 1acfa30 — firstPaint
+    // plus Module.tcpTransport (d7336ed + TS2683 fix). A 143 MB wasm shipped as
+    // a 32.5 MiB gecko.wasm.zst, plus the gecko.js bundle. Channel clients also
+    // resolve via packages/gecko/latest.json; keep this seed in sync with 3.iso.
     channel: true,
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/2.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/3.iso",
     bytes: 38666240,
-    sha256: "c18a5d088ff38b0c071078439901beb81a3a4f2b44a099d72ce1fa6c204c193c",
-    version: 2,
+    sha256: "8e771f163bbafcb62a03e82f06ef7c4205a67070b956c336ee34ca2d23647c70",
+    version: 3,
     volumeName: "Gecko Engine",
     icon: "px-frame",
   },

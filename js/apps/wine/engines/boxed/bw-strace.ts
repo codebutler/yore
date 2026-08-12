@@ -16,7 +16,7 @@ export interface StraceRec {
   dt?: number;
 }
 
-const MAX_EVENTS = 2000;
+const MAX_EVENTS = 8000;
 
 export interface BwStrace {
   begin(label?: string): void;

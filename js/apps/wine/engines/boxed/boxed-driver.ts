@@ -525,13 +525,26 @@ export function createBoxedWineDriver(
       if (msg.type === "strace") {
         const side =
           msg.side === "wine" || msg.side === "main" || msg.side === "worker" ? msg.side : "worker";
-        strace.rec({
-          side,
-          op: String(msg.op || ""),
-          args: String(msg.args || ""),
-          result: msg.result != null ? String(msg.result) : undefined,
-          dt: msg.dt != null ? Number(msg.dt) : undefined,
-        });
+        const args = String(msg.args || "");
+        // Drop Wine module mapper spam even if someone enables +module — keeps
+        // dump readable (strace of the interesting calls, not every section map).
+        if (
+          side === "wine" &&
+          (/map_image_into_view|FindResourceExW|LoadResource|LdrGetDllFullName|LdrAddRefDll|LdrUnloadDll END/i.test(
+            args,
+          ) ||
+            /section \.[a-z]+ at 0x/i.test(args))
+        ) {
+          /* skip */
+        } else {
+          strace.rec({
+            side,
+            op: String(msg.op || ""),
+            args,
+            result: msg.result != null ? String(msg.result) : undefined,
+            dt: msg.dt != null ? Number(msg.dt) : undefined,
+          });
+        }
       } else if (msg.type === "status") {
         // Prefer strace tail on the panel; still accept status when no recent rec.
         callbacks.onStatus(String(msg.message || ""));

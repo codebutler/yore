@@ -18,13 +18,13 @@ describe("bw-strace", () => {
   test("ring drops oldest past cap", () => {
     const s = createBwStrace();
     s.begin("cap");
-    for (let i = 0; i < 2100; i++) {
+    for (let i = 0; i < 8100; i++) {
       s.rec({ side: "main", op: "x", args: `i=${i}`, result: "ok" });
     }
-    expect(s.events().length).toBeLessThanOrEqual(2000);
+    expect(s.events().length).toBeLessThanOrEqual(8000);
     const dump = s.dump();
-    expect(dump).toContain("i=2099");
-    expect(dump).not.toContain("i=0\n");
+    expect(dump).toContain("i=8099");
+    expect(dump).not.toContain("args=i=0)");
   });
 
   test("formatStraceRec pads and includes optional fields", () => {

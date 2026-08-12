@@ -113,13 +113,12 @@
     params.push("-resolution", resolution);
     if (!sound) params.push("-nosound");
     // Quiet Wine by default historically (-all). Launch diagnosis needs
-    // in-Wine lines in the strace stream — default to winepc + loader
-    // channels. Override via BoxedWineBoot.wineDebug / yore.wine.wineDebug
-    // (use "-all" to silence; "+relay" only if you accept the ST wasm cost).
+    // in-Wine lines in the strace stream. Default is winepc + loaddll only —
+    // +module/+process flood the ring (thousands of map_image_into_view lines)
+    // and erase early boot from yoreBwStrace.dump(). Opt in via
+    // yore.wine.wineDebug (use "-all" to silence; "+relay" is ST-pathological).
     const wineDebug =
-      boot.wineDebug != null
-        ? String(boot.wineDebug)
-        : "+winepc,+loaddll,+module,+process,+tid";
+      boot.wineDebug != null ? String(boot.wineDebug) : "+winepc,+loaddll,+tid";
     params.push("-env", "WINEDEBUG=" + wineDebug);
     params.push("-env", "WINEDLLOVERRIDES=mscoree,mshtml=");
     params.push("/bin/wine");

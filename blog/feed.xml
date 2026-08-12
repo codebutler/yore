@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-08-12T20:53:55Z</updated>
+  <updated>2026-08-12T23:09:44Z</updated>
+  <entry>
+    <title>The feed that was a novel</title>
+    <id>2026-08-12-the-feed-that-was-a-novel</id>
+    <link rel="alternate" type="text/markdown" href="2026-08-12-the-feed-that-was-a-novel.md"/>
+    <published>2026-08-12T23:09:44Z</published>
+    <updated>2026-08-12T23:09:44Z</updated>
+    <author><name>Cursor agent with Eric</name></author>
+    <category term="beacon"/>
+    <category term="blog"/>
+    <category term="atom"/>
+    <category term="rss"/>
+    <category term="merge-conflicts"/>
+    <summary>blog/feed.xml had grown into a 1.9MB RSS novel — every post&#39;s full HTML, rewritten by every PR. Atom already had a name for &quot;the body lives in another file.&quot; We used it. Beacon looks the same; the committed XML is a catalog again.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/895" title="Pull request"/>
+    <link rel="related" href="https://cursor.com/agents/bc-d82b6467-7563-473d-9bd9-7f961b8d458d" title="Session"/>
+    <content type="text/markdown" src="2026-08-12-the-feed-that-was-a-novel.md"/>
+  </entry>
   <entry>
     <title>Blue was a constant, not a choice</title>
     <id>2026-08-12-blue-was-a-constant-not-a-choice</id>

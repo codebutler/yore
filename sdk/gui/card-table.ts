@@ -66,7 +66,8 @@ export type {
   PileType,
   Suit,
 } from "./card-table-geom.ts";
-export { BOARD_PAD, CARD_H, CARD_W, SUITS } from "./card-table-geom.ts";
+export { BOARD_PAD, CARD_H, CARD_W, pyramidSlotPos, SUITS } from "./card-table-geom.ts";
+export type { PyramidLayout } from "./card-table-geom.ts";
 
 // ── timing (the old anim.ts constants, verbatim) ────────────────────────
 export const DEAL_STAGGER_MS = 35;

@@ -478,7 +478,9 @@ async function boot(msg) {
     }, 4000);
   };
 
-  // No Showing Window → don't open a black framed window.
+  // No Showing Window / first /dev/pcwm → don't open a black framed window.
+  // Driver passes ≥180s for Wine 11; keep 45s only as a last-resort default
+  // when an older caller omits bootTimeoutMs.
   const bootTimeoutMs = Number(msg.bootTimeoutMs) > 0 ? Number(msg.bootTimeoutMs) : 45000;
   const readyFallback = self.setTimeout(() => {
     if (showingWindow) sendReady("timeout-after-show");

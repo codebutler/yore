@@ -620,10 +620,14 @@ export function createBoxedWineDriver(
         // Optional Wine channel filter, e.g. localStorage yore.wine.wineDebug="+winepc".
         wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,
         // Wine 11 boot is quiet for tens of seconds before the first /dev/pcwm
-        // write; the worker's no-display deadline is tuned for a desktop CPU.
-        // Slow machines (and headless CI boxes) need longer — override with
-        // localStorage["yore.wine.bwBootTimeoutMs"].
-        bootTimeoutMs: Number(localStorage.getItem("yore.wine.bwBootTimeoutMs")) || undefined,
+        // write. The worker defaults to 45s when this is omitted — that fires
+        // the "didn't open a window" dialog on preview / cold FS installs /
+        // software-GL boxes before winepc ever speaks (seen on #870). Prefer
+        // 3 minutes here; override with localStorage["yore.wine.bwBootTimeoutMs"].
+        bootTimeoutMs: (() => {
+          const n = Number(localStorage.getItem("yore.wine.bwBootTimeoutMs"));
+          return Number.isFinite(n) && n > 0 ? n : 180_000;
+        })(),
       },
       transfer,
     );

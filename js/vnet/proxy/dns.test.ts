@@ -247,6 +247,19 @@ describe("proxy dns second zone", () => {
     });
   });
 
+  test("local.<zone> file:// gateway → gateway (#875)", () => {
+    expect(answerProxyDns("local.buzz.internal", "A", { gatewayIp: "10.0.2.1" })).toEqual({
+      type: "A",
+      ip: "10.0.2.1",
+      ttl: 60,
+    });
+    expect(answerProxyDns("local.yore.internal", "AAAA", { gatewayIp6: "fdcb:0:0:2::1" })).toEqual({
+      type: "AAAA",
+      ip: "fdcb:0:0:2::1",
+      ttl: 60,
+    });
+  });
+
   test("parses split 64-hex labels", () => {
     const a = KEY.slice(0, 32);
     const b = KEY.slice(32);

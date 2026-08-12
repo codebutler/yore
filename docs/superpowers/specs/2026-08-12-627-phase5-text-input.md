@@ -190,9 +190,64 @@ is how this kind of mapping rots:
 > `surface.getText()` is the concatenation, in document order, of every text
 > node's data inside the editor, where each `<br>` and each block-element
 > boundary contributes exactly one `"\n"` and each atomic embed (an element
-> carrying `data-embed-id` — a FancyText `<svg>`, a clipart `<img>`)
-> contributes exactly one `"￼"` (OBJECT REPLACEMENT CHARACTER). Offsets
-> index that string in UTF-16 code units.
+> matched by the surface's **embed recognizer** — a FancyText `<svg>`, a
+> clipart `<img>`) contributes exactly one `"￼"` (OBJECT REPLACEMENT
+> CHARACTER). Offsets index that string in UTF-16 code units.
+
+### Embeds are RECOGNIZED, never re-marked — a back-compat requirement
+
+An earlier draft of the paragraph above defined an atomic embed as "an element
+carrying `data-embed-id`". **Nothing in the tree writes that attribute**, and
+the correction matters for documents users have *already saved*, not just for
+new code. What Page actually persists:
+
+| Embed | Marker | Written at | Read back at |
+|---|---|---|---|
+| Clipart | `data-clipart-id` (on an `<img class="clipart">`) | `js/apps/page/page-window.ts:489` | — |
+| FancyText | `class="fancytext"` + `data-text` + `data-style` (on an `<svg>`) | `js/fancytext.ts:563-564` | `js/apps/page/page-window.ts:740-741` |
+
+(The FancyText markup is written by the **shared** `js/fancytext.ts`, not by
+anything under `js/apps/page/` — and its header comment at `:7-8` says the
+attributes exist precisely "so it round-trips through the VFS verbatim". That
+round-trip is a contract, not an implementation detail.)
+
+Under a `data-embed-id` definition, **every Page document already on disk would
+stop having embeds**: the SVG's own child text and the `<img>` would enter the
+offset space as ordinary content, `embedAt` would return `null`, and selection,
+`replaceEmbed` and `removeEmbed` could not address them — so float, edit and
+delete would silently break on reload, with no error and no failing test unless
+someone opens a pre-port file.
+
+**Resolution: recognize the existing markers; do not normalize, and never write
+a synthetic marker.** The surface takes an **embed recognizer** as part of its
+policy — for Page, exactly today's selector `svg.fancytext, img.clipart`, which
+is already what the click handler matches (`page-window.ts`'s
+`closest("svg.fancytext, img.clipart")`) — plus a `kind` label per rule:
+
+```ts
+export interface EmbedRule { selector: string; kind: string }
+// PAGE_EMBEDS = [
+//   { selector: "svg.fancytext", kind: "fancytext" },
+//   { selector: "img.clipart",   kind: "clipart"   },
+// ]
+```
+
+**Normalizing during `setHtml` was the alternative and it is rejected.**
+Stamping a synthetic id on load means either it leaks into `getHtml()` — which
+is simultaneously the persisted body, the collab payload (`collabRead`/
+`collabWrite`) and the undo snapshot, so a single leak rewrites the user's file
+and every peer's copy — or it must be stripped on every way out, and one missed
+path persists it silently. Recognition has neither failure mode.
+
+Two rules follow, and both are verification items, not commentary:
+
+1. **`getHtml()` must round-trip an existing document byte-identically.** The
+   port may not add, remove or reorder an attribute on a pre-existing embed.
+2. **`EmbedInfo.id` is a session-scoped runtime identity, not persisted state.**
+   It is minted by the surface to address an embed across a single session, and
+   is re-minted after any `setHtml` (reload, revert, collab apply). A program
+   must never store it, put it in a document, or send it to a peer. `data-
+   clipart-id` remains the clipart's own persisted identity and is untouched.
 
 Two properties make this safe rather than aspirational. **Both are part of the
 approved decision, not incidental commentary — an implementation that loses
@@ -273,8 +328,14 @@ export interface PasteSample {
   readonly html: string;
   readonly shift: boolean;
 }
-/** What the handler wants done. Returning nothing means "default". */
-export type PasteVerdict = "default" | { insertText: string } | { insertHtml: string };
+/** What the handler wants done. Returning nothing means "default".
+ *  ANY verdict other than "default" cancels the browser's own paste — see
+ *  "The paste path must carry a policy" under Decision 4. */
+export type PasteVerdict =
+  | "default"                                       // let the browser paste
+  | "cancel"                                        // consume, insert nothing
+  | { insertText: string }                          // plain text, no markup
+  | { insertHtml: string; policy?: HtmlPolicy };    // sanitized; surface default if omitted
 
 export interface CopySample { range: TextRange; text: string; html: string }
 ```
@@ -310,8 +371,11 @@ export interface HtmlPolicy {
 
 export interface RichTextSurface {
   // ── content (values only) ──
+  // `policy` is OPTIONAL everywhere it appears below: omitted, the surface's
+  // own policy (required at attach time) applies. There is deliberately no
+  // way to put markup into the surface without a policy — see below.
   getHtml(): string;
-  setHtml(html: string, policy: HtmlPolicy): void;
+  setHtml(html: string, policy?: HtmlPolicy): void;
   getRuns(): readonly TextRun[];
   setRuns(runs: readonly TextRun[]): void;
   getText(): string;                     // the offset space's authority
@@ -325,7 +389,7 @@ export interface RichTextSurface {
   // ── editing ──
   format(cmd: string, value?: string): void;                 // wraps execCommand
   formatState(cmds: readonly string[]): { active: Set<string>; block: string };
-  insertHtml(html: string, policy: HtmlPolicy, at?: TextRange): void;
+  insertHtml(html: string, at?: TextRange, policy?: HtmlPolicy): void;
   insertText(text: string, at?: TextRange): void;
   linkAt(pos: number): LinkInfo | null;
   setLink(r: TextRange, link: { href: string | null; text?: string }): void;
@@ -338,8 +402,10 @@ export interface RichTextSurface {
   // ── embeds ──
   embedAt(pos: number): EmbedInfo | null;
   setEmbedSelected(id: string | null): void;
-  replaceEmbed(id: string, html: string, policy: HtmlPolicy): void;
+  replaceEmbed(id: string, html: string, policy?: HtmlPolicy): void;
   removeEmbed(id: string): void;
+  /** One-shot re-read of an embed's viewport box. */
+  embedRect(id: string): Rect | null;
 
   // ── state + typed events ──
   setEditable(on: boolean): void;
@@ -350,15 +416,72 @@ export interface RichTextSurface {
   onPaste(fn: (s: PasteSample) => PasteVerdict | void): Dispose;
   onSelectionChange(fn: (s: TextSelection | null) => void): Dispose;
   onEmbedClick(fn: (e: EmbedInfo & { double: boolean }) => void): Dispose;
+  /** Geometry of the CURRENTLY SELECTED embed (`setEmbedSelected`), re-reported
+   *  whenever it moves or resizes for ANY reason — editor scroll, host resize,
+   *  reflow from an edit above it — and `null` when it is deselected or leaves
+   *  the document. The platform owns the scroll listener and the
+   *  `ResizeObserver`; see "A selected embed needs live geometry" below. */
+  onEmbedGeometry(fn: (e: { id: string; rect: Rect } | null) => void): Dispose;
   onLinkClick(fn: (href: string) => boolean): Dispose;   // true = consumed
   onKeys(fn: (k: KeySample) => void): Dispose;
 }
 
 export function attachRichText(
   hostEl: unknown,
-  opts: { className: string; contentCss: string },
+  opts: {
+    className: string;
+    contentCss: string;
+    /** REQUIRED. The surface's default sanitize policy — no surface exists
+     *  without one, so no code path can insert markup unsanitized. */
+    policy: HtmlPolicy;
+    /** REQUIRED for a surface with embeds. How to recognize an atomic embed
+     *  in markup the surface did not author (i.e. every saved document). */
+    embeds?: readonly EmbedRule[];
+  },
 ): RichTextSurface;
 ```
+
+**The paste path must carry a policy — this is a security correction, not an
+ergonomic one.** Page sanitizes pasted HTML today: `sanitizeFragment`
+(`js/apps/page/page-window.ts:335`, called at `:691`) `DOMParser`-parses the
+clipboard markup, strips event handlers and unsafe URLs, and only then inserts
+it — after the driver has already called `e.preventDefault()`. The earlier
+`PasteVerdict` lost both halves of that. `{ insertHtml: string }` named no
+policy, and `attachRichText` had no default one, so the surface had nothing to
+sanitize with; and a handler that instead called `surface.insertHtml(...)`
+imperatively and returned nothing would fall through to `"default"`, letting
+the browser paste the **raw, unsanitized** markup on top of the sanitized copy.
+After Page becomes DOM-free it cannot sanitize for itself, so the platform must.
+Three rules close it:
+
+1. **`attachRichText` requires an `HtmlPolicy`.** Every markup entry point —
+   `setHtml`, `insertHtml`, `replaceEmbed`, and the paste verdict — sanitizes
+   with it unless a call passes a narrower one. There is no unsanitized path,
+   and "forgot the policy" is not expressible.
+2. **Any verdict other than `"default"` cancels the browser's own paste**
+   (`"cancel"`, `{insertText}` and `{insertHtml}` all do), reproducing today's
+   `preventDefault()`. `"cancel"` exists so a handler can consume a paste
+   without inserting anything.
+3. **Handle the paste in the verdict, not by side effect.** Calling
+   `insertHtml` from inside the handler *and* returning nothing is the
+   double-insert bug above; the return value is the contract.
+
+Page's shift-paste stays exactly what it is today: `sample.shift` →
+`{ insertText: sample.text }`.
+
+**A selected embed needs live geometry.** `EmbedInfo.rect` is a snapshot, and
+`js/apps/page/float.ts` cannot work from a snapshot: it listens to editor
+`scroll` (`:108`) and holds a `ResizeObserver` (`:109`), recomputing
+`getBoundingClientRect()` (`:179-180`) on each, because the popover must stay
+pinned to its embed while the user scrolls or the window resizes. A DOM-free
+`float.ts` reading only `EmbedInfo.rect` would leave the popover stranded mid-air
+on the first scroll. Of the two ways out — platform owns the anchored popover,
+or platform reports updated geometry — **this design picks reporting**
+(`onEmbedGeometry` + `embedRect`). The popover's *contents* are program UI
+(toolkit widgets, Page's own actions); moving the whole popover below the
+boundary would drag program chrome into platform to solve a positioning
+problem. Platform owns the listener and the observer; the program keeps its
+popover and just re-anchors on each report.
 
 **Two codecs, deliberately** (author's call — see Decisions item 4; revisit if
 implementation contradicts it). `html` serves Page, whose persisted body, whose
@@ -566,17 +689,24 @@ None of these needs a new primitive except one small print seam.
 
 **Page** — the deep one. `page-window.ts` becomes `view.ts` chrome plus a
 DOM-free driver over `RichTextSurface`: `execCommand` calls → `format()`;
-`DOMParser` sanitizer → `setHtml(html, PAGE_POLICY)` with the policy built
-from `page-model.ts`'s existing `isAllowedClipartSrc`/`sanitizeLinkUrl`;
-`insertNodeAtRange` → `insertHtml(markup, policy, savedSelection)`;
+`DOMParser` sanitizer (`sanitizeFragment`, `:335`) → `PAGE_POLICY` passed once
+to `attachRichText`, built from `page-model.ts`'s existing
+`isAllowedClipartSrc`/`sanitizeLinkUrl` — so `setHtml`, paste and every insert
+sanitize through it without Page naming it again;
+`insertNodeAtRange` → `insertHtml(markup, savedSelection)`;
 `findAncestorAnchor` → `linkAt(pos)`; the link dialog's `anchor.setAttribute`
 surgery → `setLink(range, {href, text})`; the click handler's
-`closest("svg.fancytext, img.clipart")` → `onEmbedClick`; `selectionchange` →
+`closest("svg.fancytext, img.clipart")` → `onEmbedClick` (that same selector
+becomes `PAGE_EMBEDS`, the surface's embed recognizer — see "Embeds are
+RECOGNIZED, never re-marked"); `selectionchange` →
 `onSelectionChange`; `window.getSelection()?.toString()` for awareness →
-`selectedText()`. `find.ts`'s panel becomes toolkit widgets and its
-`createTreeWalker` matcher becomes pure string matching over `getText()` +
-`setHighlights()` — which also makes it unit-testable for the first time.
-`float.ts`'s popover positions off `EmbedInfo.rect`. The `CONTENT_CSS`
+`selectedText()`; the paste handler's `preventDefault()` + `sanitizeFragment` +
+`insertNode` → one `PasteVerdict` return. `find.ts`'s panel becomes toolkit
+widgets and its `createTreeWalker` matcher becomes pure string matching over
+`getText()` + `setHighlights()` — which also makes it unit-testable for the
+first time. `float.ts` positions its popover off `onEmbedGeometry` (its editor
+`scroll` listener and `ResizeObserver` move into the surface), with
+`embedRect(id)` for a one-shot re-read. The `CONTENT_CSS`
 micro-sheet is passed to `attachRichText` as `contentCss` and adopted by the
 surface. `index.ts` needs only the `pdfFromHost` change.
 
@@ -643,7 +773,7 @@ of decision 7 that still binds.
 |---:|---|---|---:|---|
 | 0 | **Free flips.** `burst/render.ts` (zero code change), `slide/transition.ts` (→ `El.animate`), `page/index.ts` (→ `pdfFromHost`) | 3 | 26 → 23 | — |
 | 1 | **`TextField` + toolkit rebase.** `sdk/platform/text-input.ts`; `Input`/`TextArea` internals move onto it; `KeySample.composing` added | 0 | 23 | — |
-| 2 | **`RichTextSurface` + Page.** `sdk/platform/rich-text.ts`, `text-offsets.ts` (+ tests), `print.ts`, `fancytext` markup door; page-window/find/float ported | 3 | 23 → 20 | 1 |
+| 2 | **`RichTextSurface` + Page.** `sdk/platform/rich-text.ts` (incl. the required `HtmlPolicy`, the `EmbedRule` recognizer, and `onEmbedGeometry`), `text-offsets.ts` (+ tests), `print.ts`, `fancytext` markup door; page-window/find/float ported. **Carries the back-compat requirement**: pre-port Page documents keep working and `getHtml()` round-trips them byte-identically | 3 | 23 → 20 | 1 |
 | 3 | **`SvgSurface` promotion + Slide.** `sdk/platform/svg.ts`; slide-window/render/present/rich ported | 4 | 20 → 16 | 2 |
 | 4 | **Sheet.** grid on `El`, cell editor on `TextField`, overlay on widgets | 2 | 16 → 14 | 1 |
 | 5 | **Burst.** SVG surface + `TextField` overlay + `decodeImage`; export | 2 | 14 → 12 | 1, 3 |
@@ -730,7 +860,10 @@ exercised live, headless, dispatching on the focused element:
 4. **Paste of rich content.** Paste HTML containing `<script>`, an `onclick`
    attribute, a `javascript:` href, and a disallowed `<img src>` into Page;
    assert all four are stripped and the visible text is unchanged. Then
-   shift-paste the same payload and assert plain text.
+   shift-paste the same payload and assert plain text. **Also assert the
+   payload lands exactly once** — the double-insert this design corrects
+   (sanitized copy from the handler + raw copy from an uncancelled browser
+   paste) shows up as duplicated content with the unsanitized copy intact.
 5. **Undo across a rename.** Edit a Page document, rename it in Filer
    (`followById` fires), then Ctrl+Z; assert the undo applies to the same
    document and the title stays correct.
@@ -744,6 +877,15 @@ exercised live, headless, dispatching on the focused element:
 8. **Read-only.** Open a Page file on a read-only path; assert the surface is
    not editable, the banner shows, and no save fires.
 9. **`CodeEditor` no-op.** Text and Scribe byte-identical after stage 7.
+10. **Pre-port document compatibility (stage 2, mandatory).** Save a Page
+    document containing a clipart embed AND a FancyText embed on the rev
+    *before* the port; open it on the ported rev and assert each is still an
+    atomic embed — selectable, floatable (its popover anchors and follows a
+    scroll), editable, deletable — and that `getHtml()` returns the stored
+    markup **byte-identically** (no added, removed or reordered attribute).
+    A green suite that only ever exercises documents created after the port
+    proves nothing about this, which is exactly how the `data-embed-id`
+    definition survived review.
 
 **Query rendered widgets by their real tag** — a `ToolButton` renders
 `<button class="yore-toolbar-btn">`, not the retired custom element; pierce

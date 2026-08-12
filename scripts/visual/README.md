@@ -40,8 +40,12 @@ either `win:true` (screenshot the newest `yore-window`) or `shoot:'<selector>'`
 ## How it boots cleanly
 
 - Skips the first-run **Log On** panel via `?user=<name>` (see
-  `js/boot-session.js`); falls back to seeding `identity.setScreenName()` +
-  reload on revs predating that param.
+  `js/boot-session.ts`); falls back to seeding `identity.setScreenName()` +
+  reload on revs predating that param. Also passes `?welcome=0&saver=0` so
+  Tip of the Day / the welcome sticky / the screensaver don't cover shots
+  (Playwright's `navigator.webdriver` already suppresses both; the params
+  cover headed runs). Phase 1 still `openApp('tips')` / `openApp('stickies')`
+  when shooting those apps themselves.
 - **Freezes** animations/transitions, including inside each window's shadow
   root, for stable shots — never by stripping `.fade-in` (a yore-window rests at
   `opacity: 0`; without the class pair it never paints).

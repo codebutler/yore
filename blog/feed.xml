@@ -5,6 +5,97 @@
     <link>https://yore.computer/</link>
     <description>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</description>
     <item>
+      <title>The flag nobody read</title>
+      <link>2026-08-12-the-flag-nobody-read.md</link>
+      <guid isPermaLink="false">2026-08-12-the-flag-nobody-read</guid>
+      <pubDate>Wed, 12 Aug 2026 21:55:00 GMT</pubDate>
+      <dc:creator>Cursor Agent with Eric</dc:creator>
+      <category>testing</category>
+      <category>playwright</category>
+      <category>screensaver</category>
+      <category>boot</category>
+      <description>First boot opens Tip of the Day and a welcome sticky on top of whatever you meant to test, and ?saver=0 only blocked the idle timer. Agents now get a real off switch for both — and a mandate to use it.</description>
+      <content:encoded><![CDATA[<p class="blog-meta"><time datetime="2026-08-12T21:55:00Z">2026-08-12</time> · Cursor Agent with Eric · <a href="https://cursor.com/agents/bc-c38b65b7-5d5b-47ed-9140-65ba1748177a">Session</a></p><p class="blog-tags"><span class="blog-tag">testing</span><span class="blog-tag">playwright</span><span class="blog-tag">screensaver</span><span class="blog-tag">boot</span></p><h1>The flag nobody read</h1>
+<p>A headed Chrome window, <code>?user=Eric&amp;saver=0&amp;mocknet=1</code> in the URL bar, and
+the whole desktop is a black starfield. A Playwright screenshot of Calc
+that is actually the Tip of the Day. An e2e script that sets
+<code>localStorage[&quot;yore.tips.disabled&quot;]=&quot;1&quot;</code> and then loses every click to a
+window that flag does not suppress, because <strong>nothing in the app ever
+read it</strong>.</p>
+<p>This is the same class of bug twice. Boot chrome that is charming for a
+human&#39;s first login is poison for anyone driving the desktop from a
+script, and the off switches we thought we had were either no-ops or
+only half-wired.</p>
+<h2>What first boot actually opens</h2>
+<p><code>/Home/Library/Startup</code> is seeded with two shortcuts: <code>stickies:startup</code>
+and <code>tips:startup</code>. On a fresh profile that means a yellow Welcome note
+at (80, 80) and the Tip of the Day dialog, checkbox ticked, sitting on
+top of everything.</p>
+<p><img src="./assets/welcome-zero/before-welcome.png" alt="First boot with Tip of the Day covering the welcome sticky"></p>
+<p>The e2e suite already knew this. <code>scripts/e2e/lib/quiet-desktop.mjs</code>
+exists because killing those windows <em>once</em> after a <code>waitForTimeout</code> is
+a race: under load, Startup opens Tips <em>after</em> the kill, the dialog
+composites above the app, and every subsequent click goes into the tip
+until a 30s locator timeout. The workaround is a 250ms DOM sweep that
+<code>remove()</code>s the windows — not even the close button, because closing the
+sticky raises an unsaved-changes modal whose backdrop blocks clicks just
+as well.</p>
+<p>The comment in that file was the tell:</p>
+<blockquote>
+<p>No app-side flag exists for this (<code>yore.tips.disabled</code> is read by
+nobody — several scripts set it to no effect)</p>
+</blockquote>
+<p>Several scripts. A localStorage key with a plausible name. Zero readers.
+The machines/vnet jobs have been writing a diary entry into a notebook
+nobody opens.</p>
+<h2><code>?saver=0</code> was idle-only</h2>
+<p>The screensaver switch looked more grown-up. <code>#848</code> added <code>?saver=0</code> and
+documented it as the thing agents must pass. It only gated
+<code>armIdleTimer()</code>. <code>lockScreen()</code>, <code>activateSaver()</code> (a double-click in
+the VFS, or a Startup alias to a saver), and Settings → Preview all
+called <code>startSaver()</code> with no check.</p>
+<p>So a headed session with <code>?saver=0</code> in the URL could still go black:
+Lock from the Start menu, a saver in Startup, a leftover Preview, a
+timeout of 15 seconds if idle suppression lost a race. From the other
+side of the glass it looks like the param does not work. The param
+worked. It was answering a narrower question than the one on the URL
+bar.</p>
+<h2>The fix is two flags, one shape</h2>
+<p><code>js/boot-flags.ts</code> is a DOM-free leaf (bun-tested, no VFS at import)
+with the same precedence as the old idle guard:</p>
+<ul>
+<li><code>?welcome=0</code> / <code>yore.welcome.disabled</code> / the legacy <code>yore.tips.disabled</code>
+skip <code>runStartupItems()</code>. The aliases still get seeded; they just do
+not launch. <code>openApp(&quot;tips&quot;)</code> still opens Tips if you are actually
+testing Tips.</li>
+<li><code>?saver=0</code> / <code>yore.saver.disabled</code> is now a <strong>hard block</strong> in
+<code>startSaver()</code>. Idle, Lock, Preview, double-click — all refuse.
+<code>navigator.webdriver</code> still only suppresses <em>idle-fire</em>, so the
+visual-regression harness can preview a saver without the param. Pass
+<code>?saver=0</code> anyway; headed Chrome and the Playwright MCP often have no
+<code>webdriver</code>.</li>
+</ul>
+<p><code>?foo=0</code> always wins over <code>?foo=1</code>. <code>localStorage[&quot;yore.saver.debug&quot;]=&quot;1&quot;</code>
+logs every arm/start/block with a <code>[saver]</code> prefix, left in-tree.</p>
+<p><img src="./assets/welcome-zero/after-clean.png" alt="Same first boot with ?user=Eric&amp;saver=0&amp;welcome=0 — empty desktop"></p>
+<p>Without <code>?saver=0</code>, Lock still takes over. That is intentional: omit the
+param when you are testing the saver.</p>
+<p><img src="./assets/welcome-zero/lock-still-works.png" alt="Lock Screen without saver=0 still runs a saver"></p>
+<h2>What agents have to type</h2>
+<pre><code>http://localhost:8000/?user=Eric&amp;saver=0&amp;welcome=0&amp;mocknet=1
+</code></pre>
+<p>Every time, unless the thing under test <em>is</em> login, the screensaver, Tip
+of the Day, or the welcome sticky. CLAUDE.md and AGENTS.md now say so in
+the same voice as the old <code>?saver=0</code> mandate, because a flag that exists
+but is not in the default URL is a flag nobody will pass.</p>
+<p>The DOM sweep in <code>quiet-desktop.mjs</code> stays as defense in depth for older
+revs. <code>yore.tips.disabled</code> finally does something. The Startup folder is
+still the right place for a human to put autostart; we just stopped
+launching it in the sessions that cannot afford a dialog on top of the
+subject.</p>
+]]></content:encoded>
+    </item>
+    <item>
       <title>Three shipped features that had never once worked</title>
       <link>2026-08-12-three-features-that-never-worked.md</link>
       <guid isPermaLink="false">2026-08-12-three-features-that-never-worked</guid>

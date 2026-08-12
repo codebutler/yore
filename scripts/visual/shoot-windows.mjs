@@ -64,7 +64,7 @@ page.on('pageerror', (e) => pageErrors.push({ during: currentLabel, error: Strin
 // screen name via the identity module + reloading.
 await page.addInitScript(() => { try { localStorage.setItem('yore.boot.mobileWarningDismissed', '1'); } catch {} });
 const ready = () => page.waitForFunction(async () => { try { const r = await import('/js/app-registry.ts'); return r.appsByKind('app').length > 0; } catch { return false; } }, null, { timeout: 20000 });
-await page.goto(`${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}&welcome=0&saver=0`, { waitUntil: 'domcontentloaded' });
 // If the first-run Log On panel shows (revs without ?user support, or any
 // fresh context), dismiss it: the field is pre-filled with a random name;
 // fill it if empty, then click Log On + wait for it to go away. If ?user=

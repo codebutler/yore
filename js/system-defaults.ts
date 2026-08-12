@@ -154,6 +154,9 @@ const STARTUP_ITEMS = [
   { name: "Stickies", target: "stickies:startup", icon: "px-sticker" },
   { name: "Tips", target: "tips:startup", icon: "px-lightbulb" },
 ];
+// Agents / Playwright skip launching these via `?welcome=0` (see
+// js/boot-flags.ts). The aliases still get seeded so a real user
+// (and `?welcome=1` under automation) still gets the first-boot chrome.
 
 async function wipeFolder(folder: string) {
   const existing = await list(folder);

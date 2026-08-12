@@ -149,8 +149,10 @@ serially once. Two rules came out of building it:
 the machines/vnet scripts killed the Tip of the Day + welcome sticky windows
 ONCE, after a fixed `waitForTimeout`. The Startup alias opens Tips whenever boot
 gets there, so under load it appears AFTER the kill, composites above the app
-window, and swallows every click until a 30s locator timeout. `suppressBootWindows(page)`
-sweeps them continuously from an init script instead. Two notes: **detach the
-window (`w.remove()`), don't press its close button** — closing the sticky raises
-an unsaved-changes modal whose backdrop blocks clicks just as well; and
-`yore.tips.disabled`, which several older e2e scripts set, is **read by nobody**.
+window, and swallows every click until a 30s locator timeout. First-class fix:
+`?welcome=0` / `navigator.webdriver` / `localStorage['yore.welcome.disabled']`
+(and the legacy `yore.tips.disabled` several older e2e scripts already set)
+skip the Startup folder entirely — see `js/boot-flags.ts`. The DOM
+sweep in `suppressBootWindows(page)` remains as defense in depth. If you still
+detach a window, **`w.remove()`**, don't press its close button — closing the
+sticky raises an unsaved-changes modal whose backdrop blocks clicks just as well.

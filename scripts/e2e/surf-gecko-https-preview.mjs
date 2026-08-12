@@ -96,8 +96,20 @@ await page.locator('.yore-window[app="surf"]').screenshot({
 });
 console.log("screenshot:", `${OUT}/surf-gecko-https.png`);
 
-if (!/Example Domain/i.test(title) && !sawExample) {
-  throw new Error("https://example.com did not load in Gecko: title=" + title);
+// Require the document title — a mere xul_load log line is not success (Necko
+// often logs the URL then fails 0x804b000e when WISP/relays are unreachable).
+if (!/Example Domain/i.test(title)) {
+  console.error(
+    "https://example.com did not finish loading in Gecko.\n" +
+      "  title=" +
+      title +
+      " sawExampleLog=" +
+      sawExample +
+      "\n" +
+      "  If this agent sandbox cannot reach WISP relays, verify manually on the\n" +
+      "  PR preview with a real browser: about:flags → Enable → https://example.com",
+  );
+  process.exit(2);
 }
 console.log("OK https");
 await browser.close();

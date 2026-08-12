@@ -209,7 +209,6 @@ export interface AppManifest {
 // ── Lazy app windows ─────────────────────────────────────────────────
 import type { FileActionSpec } from "./file-handlers.ts";
 import { manifest as surfManifest } from "./apps/surf/manifest.ts";
-import { manifest as webviewManifest } from "./apps/webview/manifest.ts";
 import { manifest as weaveManifest } from "./apps/weave/manifest.ts";
 import { manifest as buzzManifest } from "./apps/buzz/manifest.ts";
 import { manifest as butlerManifest } from "./apps/butler/manifest.ts";
@@ -321,7 +320,6 @@ import { manifest as flyingToastersManifest } from "./apps/flying-toasters/manif
 
 export const APPS: Record<string, AppManifest> = {
   surf: surfManifest,
-  webview: webviewManifest,
   weave: weaveManifest,
   buzz: buzzManifest,
   butler: butlerManifest,

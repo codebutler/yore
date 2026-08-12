@@ -1,0 +1,108 @@
+# Diagnosing desktop freezes (the #859 workflow)
+
+How to investigate "the desktop froze" — for BoxedWine/Wine guests, and for any
+future stall. Built after #859 got **three** wrong diagnoses in a row, each one
+plausible, each one shipped or nearly shipped. Read this before theorising.
+
+## The rule that would have prevented all three
+
+**Never accept an explanation that nothing measured.** #859's last wrong turn
+was not a bad theory, it was a comfortable one: residual multi-second stalls
+were written off as "the sandbox's software-GL floor — milliseconds on real
+GPUs", with no control run establishing what that floor actually was. The fix
+shipped, Eric said "still freezing", and the branch was measured to still stall
+**29 seconds**. If you catch yourself explaining away a number you can still
+measure, stop and measure it.
+
+## The instruments (all in-tree, all flag-gated)
+
+| What | Where | Answers |
+|---|---|---|
+| Host heartbeat | `js/apps/wine/freeze-watch.ts` | How long was the main thread unavailable? (= the user-visible freeze, on any hardware) |
+| Turn-word sampling | same | Was the guest parked waiting on us across the stall? |
+| JS self-profiler | same | Was the thread in OUR JavaScript, or in native code with no JS on the stack? |
+| Guest pump probe | `scripts/e2e/guest-probe/wineprobe.c` | Is the guest app's message pump hung? (Windows' own "Not Responding" test) |
+| Scenario driver | `scripts/e2e/wine-freeze-probe.mjs` | Drives the app through the REAL input path and reports per-step |
+
+Turn it on in a real session — this is the whole point of it being shipped, not
+harness-only:
+
+```js
+localStorage["yore.wine.freezeWatch"] = "1";   // then use the app
+yoreFreezeWatch.dump();                         // one compact table
+```
+
+## The 2×2 that assigns blame
+
+A guest SAB round is a blocking `Atomics.wait` on the emulator's only thread, so
+the turn word says at any instant whether the guest is parked on us. Cross that
+with whether round counters advanced:
+
+| Host stalled | Guest progressing | Verdict |
+|---|---|---|
+| yes | yes | `host-busy-servicing` — we were doing guest work; look at dispatch cost |
+| yes | no | `host-not-servicing` — the guest waited on US; go attribute the thread |
+| no | no | `guest-stuck` — stuck inside the VM (guest code or emulator scheduling) |
+
+Then the profiler splits `host-not-servicing` in two, which is the split that
+matters: **`js` samples vs `native` samples**. A long stall with `js≈0` means no
+amount of reading our own source will explain it.
+
+## What #859 turned out to be (measured, twice, then A/B-proven)
+
+- 27.9 s and 29.3 s main-thread freezes at first guest-window materialize, with
+  a **40-byte** `/dev/pcwm` round left unserviced for 25 s.
+- Attribution: **`js=1` sample vs `native=2856`** — 28.6 s of a 29.3 s stall
+  inside browser-native code with no JavaScript on the stack.
+- Causal A/B (`yore.wine.skipBlitUpload=1`, which drops ONLY the GPU-touching
+  `putImageData` and keeps window mount + canvas alloc + pixel conversion):
+  **29 s → 0.6 s, boot stall gone entirely.**
+
+So the cost is the GPU work `putImageData` queues, not the JS that queues it.
+**That is why deferring and coalescing the upload could not fix it** — it
+changes how often we pay, never who pays. The fix is to get guest painting off
+the main thread (a paint worker owning each window's `transferControlToOffscreen`
+canvas, reading the SAB frame and uploading there), per `.claude/rules/workers.md`.
+
+## Traps that cost real time here
+
+- **BoxedWine's console emits guest stdout ONE CHARACTER AT A TIME**, each
+  wrapped in cursor escapes, so `text.includes("PROBE|")` matches nothing. A
+  fully working 17-minute probe run reported "0 probe lines". Decode with
+  `scripts/e2e/lib/deansi.mjs`.
+- **Host-side timestamps cannot time a guest during a host stall.** Console
+  delivery crosses the page's main thread, so every guest line queues and lands
+  in one burst afterwards. The guest must stamp its own clock (the probe does).
+- **A verdict from an empty run is the vacuous-truth trap.** "No item-level MSAA
+  roles found" reads identically whether the API lacks them or the harness saw
+  zero lines. Say which — the harness now refuses to conclude on no data.
+- **`pgrep -f "<script>.mjs"` in a wait-loop matches the wait-loop itself** and
+  never exits. Use the bracket trick or don't self-match.
+- **A probe that gives up too early looks exactly like a broken feature.** The
+  first guest paint can take minutes under software GL; the probe waits 300 s,
+  announces progress every 10 s, and reports the target's exit code.
+
+## Accessibility under Wine — measured, don't assume
+
+If you're tempted to drive a guest app through MSAA/UIA: **Wine 11's `oleacc` is
+nearly empty**. Against real mIRC, `OBJID_MENU` returns `E_NOTIMPL`, the client
+tree is 6 nodes with no rects, and `GetMenu` returns nothing — while the plain
+`EnumChildWindows` tree enumerates every real control with correct rects. The
+app is not at fault (mIRC is screen-reader friendly on Windows); Wine's
+standard-control proxies are the gap. Target via the HWND tree.
+
+The one accessibility-adjacent API that IS worth having:
+`SendMessageTimeout(hwnd, WM_NULL, …, SMTO_ABORTIFHUNG, …)` — literally how
+Windows defines "Not Responding" — works under Wine and measures the guest
+app's pump directly (mIRC: 1369 ms right after boot, ~20 ms once settled).
+
+## Discipline
+
+- **Always run a control.** `--control` exists so no conclusion is drawn without
+  a floor to compare against.
+- **Record the environment** (`renderer`, cores, dpr) with every number. A
+  SwiftShader measurement is not a real-GPU measurement, and saying so is part
+  of the result.
+- **Prefer an A/B over an argument.** When reading the code can't settle which
+  of two things costs the time, build the toggle that removes exactly one of
+  them.

@@ -45,10 +45,9 @@ export function createRootlessPaintClient(): RootlessPaintClient {
       // Own copy: wm-servicer reuses one scratch across rounds; queued flushes
       // already slice, but the live path must not transfer a shared buffer.
       const copy = pixels.slice();
-      getWorker().postMessage(
-        { type: "flush", hwnd, x, y, w, h, pitch, pixels: copy.buffer },
-        [copy.buffer],
-      );
+      getWorker().postMessage({ type: "flush", hwnd, x, y, w, h, pitch, pixels: copy.buffer }, [
+        copy.buffer,
+      ]);
     },
     resize(hwnd, w, h) {
       getWorker().postMessage({ type: "resize", hwnd, w, h });

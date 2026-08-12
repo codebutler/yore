@@ -42,7 +42,10 @@ type InMsg =
 const views = new Map<number, PaintView>();
 let skipUpload = false;
 
-const scope = self as unknown as DedicatedWorkerGlobalScope;
+// tsc types `self` as Window in this unit — narrow to the worker surface we use.
+const scope = self as unknown as {
+  onmessage: ((ev: MessageEvent<InMsg>) => void) | null;
+};
 
 function seedImage(w: number, h: number): ImageData {
   // Construct — never getImageData. Same #859 mechanism-1 rule as the old

@@ -1,22 +1,14 @@
 // pcwm-blit.ts — SURFACE_FLUSH pixel conversion (pure, DOM-free, bun-tested).
 //
 // Wine hands us BGRA32 (BI_RGB, so the 4th byte is padding — often 0), and
-// ImageData wants RGBA with a real alpha. The conversion runs on the MAIN
-// thread inside the /dev/pcwm servicer's dispatch, and every guest round is a
-// blocking Atomics.wait on the emulator's only thread, so time spent here is
-// time the whole guest is queued behind us (see wm-servicer.ts's reply-first
-// note). A full 960x685 window is ~658k pixels, and the scalar 4-reads +
-// 4-writes per pixel loop this replaced accounted for most of the servicer's
-// cumulative `dispatchMs` (27.5s → 20.8s over a boot when it was replaced).
+// ImageData wants RGBA with a real alpha. The conversion runs inside
+// rootless-paint-worker.ts (off the main thread) so a large dirty rect never
+// blocks the desktop or the /dev/pcwm servicer's reply path. Callers pass an
+// ImageData backing array the worker owns.
 //
-// This is a host-CPU win, NOT a fix for the "unresponsive after the nag"
-// freeze: that stall is ~25s spent inside ONE BoxedWine main-loop pass with
-// the host idle (6ms of dispatch across it). See wm-servicer.ts's header for
-// the measurement and where the real lever is.
-//
-// So: convert a whole pixel at a time through Uint32Array views when the
-// buffers are 4-byte aligned, falling back to the byte loop when they aren't.
-// Both paths must produce IDENTICAL bytes — that equivalence is the test.
+// Convert a whole pixel at a time through Uint32Array views when the buffers
+// are 4-byte aligned, falling back to the byte loop when they aren't. Both
+// paths must produce IDENTICAL bytes — that equivalence is the test.
 
 /** Byte offsets are little-endian: a u32 read of [B,G,R,X] is 0xXXRRGGBB. */
 function swizzleWord(s: number): number {

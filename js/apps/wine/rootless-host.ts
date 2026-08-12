@@ -4,11 +4,13 @@
 //   framed (Phase 0 spike) — single SDL/OffscreenCanvas desktop; not this file.
 //   rootless (shipping)    — each top-level HWND → a real `.yore-window`.
 //
-// wine-assembly paints via transferred OffscreenCanvas in the worker
-// (wine-worker-shell.ts). BoxedWine `/dev/pcwm` delivers SURFACE_FLUSH pixels
-// on the MAIN thread (SAB / copy-out) — so this host keeps a regular
-// <canvas> + 2d context per hwnd and NEVER calls transferControlToOffscreen.
-// BGRA dirty rects are converted to RGBA and putImageData'd here.
+// wine-assembly paints via transferred OffscreenCanvas in its guest worker
+// (wine-worker-shell.ts). BoxedWine `/dev/pcwm` delivers SURFACE_FLUSH on the
+// main thread (SAB copy-out), but the GPU-touching upload must NOT stay here:
+// main-thread putImageData was #859's ~29s freeze under software GL (A/B:
+// yore.wine.skipBlitUpload). This host owns DOM / input / window lifecycle,
+// transferControlToOffscreen's each hwnd canvas to rootless-paint-worker, and
+// never calls getContext / putImageData / holds ImageData for guest surfaces.
 //
 // DOM-typed, zero `any`, registered in tsconfig.drivers.json (exempt from the
 // no-DOM gate). Assembly protocol adapter comes later; BoxedWine pcwm is first.
@@ -27,8 +29,8 @@ import {
   type PcwmInputKind,
   PCWM_FMT,
 } from "./winepc-abi.ts";
-import { blitBgraToRgba } from "./pcwm-blit.ts";
 import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
+import { createRootlessPaintClient } from "./rootless-paint.ts";
 import { clearWindowOwner, setWindowOwner } from "../../window-manager/index.ts";
 
 export type WineRootlessMode = "native" | "managed";
@@ -84,9 +86,10 @@ interface HostView {
   /** Guest owner HWND (0 = none) — a dialog's owner, not its parent. */
   owner: number;
   primary: boolean;
+  /** Placeholder element after transferControlToOffscreen (CSS box only). */
   canvas: HTMLCanvasElement | null;
-  ctx: CanvasRenderingContext2D | null;
-  image: ImageData | null;
+  /** True once the OffscreenCanvas has been handed to the paint worker. */
+  paintReady: boolean;
   host: HTMLElement | null;
   winEl: HTMLElement | null;
   setTitle: (t: string) => void;
@@ -119,10 +122,6 @@ interface HostView {
    * exactly once and then waits for the user, came up blank white forever.
    */
   queuedFlush: Extract<DecodedPcwmMessage, { type: "SURFACE_FLUSH" }>[];
-  /** Pending dirty rect for the deferred putImageData (see blitFlush). */
-  dirty: { x0: number; y0: number; x1: number; y1: number } | null;
-  /** A deferred putImageData is scheduled for this view. */
-  blitScheduled: boolean;
 }
 
 /** Cap the pre-mount flush queue (~480KB a frame) — a menu needs one. */
@@ -145,7 +144,7 @@ function inputDebug(): boolean {
   }
 }
 
-/** Diagnostic: drop the GPU upload only — see the call site in blitFlush. */
+/** Diagnostic A/B (#859): drop GPU upload only — forwarded to the paint worker. */
 function skipBlitUpload(): boolean {
   try {
     return (
@@ -206,6 +205,8 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   const pending = new Map<number, Extract<DecodedPcwmMessage, { type: "CREATE" }>>();
   let primaryAssigned = false;
   let disposed = false;
+  const paint = createRootlessPaintClient();
+  paint.setSkipUpload(skipBlitUpload());
 
   function sendInput(partial: {
     hwnd: number;
@@ -251,27 +252,17 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
   function bindCanvas(view: HostView, canvas: HTMLCanvasElement): void {
     view.canvas = canvas;
-    view.ctx = canvas.getContext("2d", { alpha: false });
-    // Opaque white clear — unflushed regions must not show desktop through
-    // (XRGB guests leave alpha 0; alpha:false alone isn't enough after resize).
-    if (view.ctx) {
-      view.ctx.fillStyle = "#ffffff";
-      view.ctx.fillRect(0, 0, view.lastW, view.lastH);
-    }
-    // Seed the backing ImageData by CONSTRUCTION, never by canvas readback:
-    // its contents are known (the opaque white just painted), and
-    // ctx.getImageData here is a GPU sync+readback on the first frame of
-    // EVERY guest window — measured at 31.9s(!) under a software-GL pipeline
-    // (#859's headline freeze) and a needless pipeline stall on any GPU.
-    // Same recipe as ensureBuffer below.
-    view.image = new ImageData(view.lastW, view.lastH);
-    view.image.data.fill(255);
+    // Attribute size MUST be set before transfer (throws after). The worker
+    // reseeds OffscreenCanvas size + opaque white ImageData on adopt — main
+    // never getContext/putImageData (#859).
+    const off = canvas.transferControlToOffscreen();
+    paint.adopt(view.hwnd, off, view.lastW, view.lastH);
+    view.paintReady = true;
     view.unwire = wireViewInput(view);
     // Replay whatever painted while we were mounting (see queuedFlush) —
     // starting from the LAST full-surface flush: everything before it is
-    // superseded, and replaying every stale frame enqueues one giant GPU
-    // upload sequence (measured 26-30s of software-GL raster behind which a
-    // renderer sync IPC — and so the whole desktop — sat blocked, #859).
+    // superseded (same coalescing the old main-thread path used to avoid a
+    // flood of stale GPU uploads at materialize).
     const queued = view.queuedFlush;
     view.queuedFlush = [];
     let start = 0;
@@ -287,37 +278,16 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
   function ensureBuffer(view: HostView, w: number, h: number): void {
     if (w <= 0 || h <= 0) return;
-    if (view.lastW === w && view.lastH === h && view.canvas && view.image) return;
-    const old = view.image;
-    const oldW = view.lastW;
-    const oldH = view.lastH;
+    if (view.lastW === w && view.lastH === h && view.canvas && view.paintReady) return;
     view.lastW = w;
     view.lastH = h;
     const cv = view.canvas;
     if (!cv) return;
-    // Main-thread 2d canvas: width/height attrs are writable (unlike post-transfer).
-    // Resetting width/height drops the 2d context state — reacquire opaque.
-    cv.width = w;
-    cv.height = h;
+    // Post-transfer: element width/height attrs are pinned — only the CSS box
+    // is ours. The paint worker resizes the OffscreenCanvas + ImageData.
     cv.style.width = w + "px";
     cv.style.height = h + "px";
-    view.ctx = cv.getContext("2d", { alpha: false });
-    const next = new ImageData(w, h);
-    // Opaque white fill, then restore prior pixels on grow/shrink.
-    next.data.fill(255);
-    if (old && oldW > 0 && oldH > 0) {
-      const copyW = Math.min(oldW, w);
-      const copyH = Math.min(oldH, h);
-      const src = old.data;
-      const dst = next.data;
-      for (let row = 0; row < copyH; row++) {
-        const s = row * oldW * 4;
-        const d = row * w * 4;
-        dst.set(src.subarray(s, s + copyW * 4), d);
-      }
-    }
-    view.image = next;
-    view.ctx?.putImageData(next, 0, 0);
+    if (view.paintReady) paint.resize(view.hwnd, w, h);
   }
 
   function fitView(view: HostView): void {
@@ -647,12 +617,12 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     view.dead = true;
     view.unwire?.();
     view.unwire = null;
+    paint.drop(view.hwnd);
+    view.paintReady = false;
     if (view.primary) {
       // Primary stays for the session — only drop the canvas.
       view.canvas?.remove();
       view.canvas = null;
-      view.ctx = null;
-      view.image = null;
       view.host = null;
     } else if (view.winEl) {
       closeWindow(view.winEl);
@@ -666,81 +636,31 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     msg: Extract<DecodedPcwmMessage, { type: "SURFACE_FLUSH" }>,
   ): void {
     if (msg.format !== PCWM_FMT.BGRA32) return;
-    if (!view.ctx || !view.image || !view.canvas) {
+    if (!view.paintReady || !view.canvas) {
       // Still mounting — hold the pixels for bindCanvas to replay. COPY the
       // pixels: the servicer reuses one scratch buffer across rounds (GC
       // churn fix, #859), so a held view would be clobbered by the next
-      // frame. This queue branch is the ONE place a frame outlives dispatch.
+      // frame. This queue branch is the ONE place a frame outlives dispatch
+      // on the main thread (the paint client also copies before transfer).
       if (!view.dead && view.queuedFlush.length < MAX_QUEUED_FLUSH) {
         view.queuedFlush.push({ ...msg, pixels: msg.pixels.slice() });
       }
       return;
     }
-    let { x, y, w, h, pitch, pixels } = msg;
+    const { x, y, w, h, pitch, pixels } = msg;
     if (w <= 0 || h <= 0) return;
-    // Grow the backing store if the dirty rect extends past the current size.
+    // Grow the tracked CSS box if the dirty rect extends past the current size.
+    // The worker grows its OffscreenCanvas/ImageData on the same flush.
     const needW = Math.max(view.lastW, x + w);
     const needH = Math.max(view.lastH, y + h);
     if (needW !== view.lastW || needH !== view.lastH) {
       ensureBuffer(view, needW, needH);
       fitView(view);
     }
-    if (!view.image || !view.ctx) return;
-
-    x = Math.max(0, Math.min(x, view.lastW));
-    y = Math.max(0, Math.min(y, view.lastH));
-    w = Math.min(w, view.lastW - x);
-    h = Math.min(h, view.lastH - y);
-    if (w <= 0 || h <= 0) return;
-    if (pitch < w * 4) pitch = w * 4;
-
-    // Pixel conversion is a bun-tested pure leaf (pcwm-blit.ts) with a
-    // word-at-a-time fast path: this runs on the main thread inside the pcwm
-    // dispatch, and the guest's next SAB round queues behind it, so the scalar
-    // byte loop this replaced cost ~63ms per flush and starved guest input.
-    const tConv = performance.now();
-    blitBgraToRgba(pixels, pitch, x, y, w, h, view.image.data, view.image.width);
-    const tDone = performance.now();
-    if (tDone - tConv > 250) {
-      console.warn(
-        `[bw-pcwm] SLOW blit conv=${Math.round(tDone - tConv)}ms ` +
-          `${w}x${h}@${x},${y} img=${view.image.width}x${view.image.height}`,
-      );
-    }
-    // Defer the GPU-touching putImageData and coalesce to ONE upload per
-    // ~frame: a busy guest flushes far faster than the display can show, and
-    // every upload is real GPU raster work (under software GL a stream of
-    // full-canvas uploads monopolized the GPU process for 26-30s while a
-    // renderer sync IPC blocked behind it — #859 mechanism 3). The pixels are
-    // already in view.image; only the upload waits. setTimeout over rAF: rAF
-    // starves in hidden/occluded pages and the upload must still happen.
-    const d = view.dirty;
-    if (d) {
-      d.x0 = Math.min(d.x0, x);
-      d.y0 = Math.min(d.y0, y);
-      d.x1 = Math.max(d.x1, x + w);
-      d.y1 = Math.max(d.y1, y + h);
-    } else {
-      view.dirty = { x0: x, y0: y, x1: x + w, y1: y + h };
-    }
-    if (!view.blitScheduled) {
-      view.blitScheduled = true;
-      setTimeout(() => {
-        view.blitScheduled = false;
-        const r = view.dirty;
-        view.dirty = null;
-        if (!r || view.dead || !view.ctx || !view.image) return;
-        // Diagnostic A/B (#859): `localStorage["yore.wine.skipBlitUpload"]="1"`
-        // keeps every other step — window mount, canvas alloc, pixel
-        // conversion — and drops ONLY the GPU-touching upload. The #859 boot
-        // stall is ~29s of NATIVE main-thread time with ~0 JS samples, so the
-        // cost is not the JS that queues the work; this isolates whether it is
-        // the upload itself or window/canvas creation. Guest windows stay blank
-        // while it's on — that's the point, not a bug.
-        if (skipBlitUpload()) return;
-        view.ctx.putImageData(view.image, 0, 0, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
-      }, 16);
-    }
+    // Conversion + putImageData run in the paint worker — main only posts a
+    // transferred copy. That is the #859 fix: desktop responsiveness no longer
+    // depends on how fast the GPU absorbs the upload.
+    paint.flush(view.hwnd, x, y, w, h, pitch, pixels);
   }
 
   function materialize(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): HostView | null {
@@ -764,8 +684,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       owner: msg.parent | 0,
       primary: canBePrimary,
       canvas: null,
-      ctx: null,
-      image: null,
+      paintReady: false,
       host: null,
       winEl: null,
       setTitle: () => {},
@@ -780,8 +699,6 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       owned,
       chromeless: native || owned,
       transient: isTransientPopup(msg.style, msg.exstyle),
-      dirty: null,
-      blitScheduled: false,
     };
     if (inputDebug()) {
       console.log(
@@ -960,6 +877,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       view.dead = true;
       view.unwire?.();
       view.unwire = null;
+      view.paintReady = false;
       if (view.primary) {
         view.canvas?.remove();
       } else if (view.winEl) {
@@ -967,6 +885,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       }
       views.delete(view.hwnd);
     }
+    paint.dispose();
   }
 
   return { handleGuestMessage, pushClipboard, dispose };

@@ -4,7 +4,10 @@
 // lifecycle. The irreducibly-DOM half — the `<canvas>` element, its focus /
 // refocus-guard wiring, and the OffscreenCanvas handoff — lives in
 // `sdk/platform/engine-host.ts` (`EngineHost`), which this file drives through
-// its typed, DOM-free surface only. The emulator itself runs OFF-thread:
+// its typed, DOM-free surface only. Boot / openFile's reboot / teardown are
+// serialized onto one lifecycle queue here — see `serialize` below for why the
+// engine-level guard alone can't hold that line. The emulator itself runs
+// OFF-thread:
 // engine.ts spawns the worker, transfers the canvas via
 // `EngineHost.takeOffscreen()`, forwards input, plays the worker's PCM, and
 // runs the sync-VFS servicer. Same `.hostEl()` seam as DOSBox / ScummVM.
@@ -167,11 +170,37 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
     }
   }
 
+  // Every runtime lifecycle step (boot, openFile's reboot, teardown) runs on
+  // this one chain, so only one of them is ever in flight.
+  //
+  // The guard they all share — engine.ts's `getInstance()` — only reports a
+  // COMPLETED boot, so it cannot see a boot that is still starting. Unserialized,
+  // two boots both pass that guard: the second detaches the <canvas> the first
+  // had already transferred offscreen, builds a fresh one, and then gets the
+  // FIRST boot's promise handed back (engine.ts dedups on `bootPromise`) — so
+  // the worker keeps rendering into the detached canvas and the visible one
+  // stays blank forever. Opening a .tic cartridge while TIC-80 isn't running is
+  // exactly that sequence: onShow starts a boot, openFile immediately starts
+  // another. Queueing makes the second operation AWAIT the first instead of
+  // racing it, which is also what keeps the host/canvas teardown below out of
+  // reach of a boot that still owns that canvas.
+  let lifecycle: Promise<unknown> = Promise.resolve();
+  function serialize<T>(op: () => Promise<T>): Promise<T> {
+    const next = lifecycle.then(op);
+    // The chain itself must never reject (a failed op would poison every later
+    // one); callers still see their own op's rejection through `next`.
+    lifecycle = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
   // Boot the runtime into the window (no-op focus when already running).
   // Returns true once an engine is running, false if boot bailed — the caller
   // uses this to keep or release the emulator slot. Owns that slot: only one
   // SDL/emscripten engine (DOOM/ScummVM/TIC-80) can run at a time.
-  async function boot(): Promise<boolean> {
+  async function bootInner(): Promise<boolean> {
     let acquired = false;
     try {
       acquireSlot("tic80", "TIC-80");
@@ -271,18 +300,25 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
       return;
     }
 
-    if (getInstance()) await teardown();
-    // Write the cart into the carts folder — it's the live guest FS, so the
-    // console sees it immediately (no bridge, no seed).
-    await write(TIC_DIR + "/" + name, {
-      type: "file",
-      blob: new Blob([bytes as BlobPart], { type: "application/octet-stream" }),
-      mime: "application/octet-stream",
-      size: bytes.length,
-      origName: name,
-    }).catch((e) => console.warn("[tic80] cart write failed:", e));
-
-    if (!(await boot())) return;
+    // teardown → write → boot is ONE queued operation: the "is something
+    // running?" decision and the reboot it implies must not be split by a boot
+    // queued in between (the launch that showed this window is normally already
+    // ahead of us in the queue — we run after it has fully settled, so the
+    // reboot really does replace it with a fresh host + fresh canvas).
+    const booted = await serialize(async () => {
+      if (getInstance()) teardownInner();
+      // Write the cart into the carts folder — it's the live guest FS, so the
+      // console sees it immediately (no bridge, no seed).
+      await write(TIC_DIR + "/" + name, {
+        type: "file",
+        blob: new Blob([bytes as BlobPart], { type: "application/octet-stream" }),
+        mime: "application/octet-stream",
+        size: bytes.length,
+        origName: name,
+      }).catch((e) => console.warn("[tic80] cart write failed:", e));
+      return bootInner();
+    });
+    if (!booted) return;
     const inst = getInstance();
     if (!inst) return;
 
@@ -295,7 +331,7 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
 
   // Tear the wasm down (no-op when not running). Writes are already live in the
   // VFS, so there's nothing to flush.
-  async function teardown(): Promise<void> {
+  function teardownInner(): void {
     try {
       // shutdownEngine releases the emulator slot internally (see engine.ts).
       shutdownEngine();
@@ -304,7 +340,16 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
     }
   }
 
-  return { boot, openFile, teardown };
+  return {
+    // Public entry points queue behind whatever lifecycle step is already in
+    // flight; the `*Inner` bodies are the unqueued ones the queue composes.
+    boot: () => serialize(bootInner),
+    openFile,
+    teardown: () =>
+      serialize(async () => {
+        teardownInner();
+      }),
+  };
 }
 
 // TIC-80's console balks at spaces/odd characters in filenames — keep

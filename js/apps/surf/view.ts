@@ -593,8 +593,13 @@ function surfView(cx: ViewCx): {
     .wFull()
     .minH(0)
     .onStatus((msg) => {
-      // Terse status in the window title while booting; Done clears to host.
+      // Boot/load chatter in the titlebar; "Done" leaves the label to onTitle
+      // (document title) or the hostname from history — don't stick on Loading.
       if (msg && msg !== "Done") setLabel(msg);
+      else if (msg === "Done") {
+        const cur = history.current();
+        setLabel(cur?.hostname || cur?.url || "Surf");
+      }
     })
     .onLocation((info, kind) => {
       recordEngineLocation(info as ReverseUrl, kind as LocationChangeKind);

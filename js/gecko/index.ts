@@ -163,6 +163,8 @@ export function createGeckoEngine(
       classifyLocationChange(poll, engineUrl);
       status("Done");
       overlay(null);
+      // Re-emit title so the host chrome can replace a "Loading…" status label.
+      if (poll.title) handlers.onTitle?.(poll.title);
     } catch (err) {
       booting = null;
       noteLoadSettled(poll);

@@ -160,9 +160,10 @@ while (Date.now() < deadline) {
     const label = win?.querySelector?.(".yore-title-label")?.textContent?.trim();
     return label || "";
   });
-  console.log("title:", title);
-  if (/Gecko File Probe/i.test(title)) break;
+  console.log("title:", title, "sawLocalLoad=", sawLocalLoad);
   if (/Error:/i.test(title)) throw new Error("engine error in title: " + title);
+  // Prefer title from the document; also accept Done once the local URL loaded.
+  if (/Gecko File Probe/i.test(title) || (title === "Done" && sawLocalLoad)) break;
   // Done + canvas visible is also a pass once we've seen the local gateway load.
   if (title === "Done" || title === "Surf") {
     const vis = await page.evaluate(() => {

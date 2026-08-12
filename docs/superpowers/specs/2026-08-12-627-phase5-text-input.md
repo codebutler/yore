@@ -457,13 +457,31 @@ consumed by `js/document-window.ts` (`DocWin._history` / `_revert`).
 
 This **supersedes an earlier reading of this section — "they survive
 unchanged"** — which contradicted #874 (both docs were approved, so both
-readings were live). **#874 wins**, and the reason is structural, not
-stylistic: those expandos typecheck only because of the `interface Window`
-augmentation in `js/types/globals.d.ts`, and retiring that augmentation **is**
-#877 item 3 — which #874 W6 explicitly unblocks. If "survive unchanged" stood,
-the augmentation would have to stay alive and #877 item 3 could never close.
-Per-window state belongs to the window layer, not to expandos on a DOM element.
-So the target shape is #874 Decision 4's interned-handle `WeakMap`s in
+readings were live). **#874 wins for both.** The *reason* differs between the
+two, though, and the difference matters because the obvious argument covers only
+one of them.
+
+**They are declared in different places** (verified, so the next implementer
+does not have to re-derive it — and does not get confused grepping
+`globals.d.ts` for `_revert` and finding nothing):
+
+| Expando | Declared in | Consumed |
+|---|---|---|
+| `_history` | `js/types/globals.d.ts:84`, inside the `interface HTMLElement` augmentation (alongside `_instance` at `:83` and `_closeAction` at `:108`) | `js/document-window.ts` |
+| `_revert` | **not in `globals.d.ts` at all** — `js/document-window.ts:74`, on the local `DocWin` interface | `js/document-window.ts:276, 283, 291, 333` |
+
+- **`_history` is forced to move.** It lives in the augmentation, and retiring
+  that augmentation **is** #877 item 3 — which #874 W6 explicitly unblocks. If
+  "survive unchanged" stood, the augmentation would have to stay alive and #877
+  item 3 could never close.
+- **`_revert` moves on the design ground alone.** The augmentation argument does
+  **not** apply to it: it is a `DocWin` member, so deleting `globals.d.ts` does
+  not touch it. It moves anyway because per-window state belongs to the window
+  layer, and because splitting the pair across two mechanisms — `_history` in a
+  `window-state.ts` WeakMap, `_revert` left as a `DocWin` expando — would leave
+  exactly the kind of half-migration this epic exists to remove.
+
+So the target shape for both is #874 Decision 4's interned-handle `WeakMap`s in
 `js/window-manager/window-state.ts` — one typed accessor pair per concern — with
 the editors calling those accessors.
 
@@ -745,6 +763,15 @@ links (image embeds get stripped by the write path).
   `js/document-window.ts`** — all DOM-ful shared services on #876's tail.
   This phase adds only the narrow doors it needs (`renderFancyTextMarkup`,
   `pdfFromHost`) and ports none of them.
+  - **Caveat on `js/document-window.ts`: it is unowned, and #874 W6 edits it
+    anyway.** This doc puts it out of scope and on #876's tail, and #874 does
+    not claim it either — but W6's sweep is "every `win._*` call site across the
+    app tree", and `document-window.ts` is where `DocWin._history` (`:68`) and
+    `DocWin._revert` (`:74`) are declared and read (`:257`, `:276`, `:283`,
+    `:291`, `:333`). So the file gets touched by a leg that no doc assigns it
+    to. Whoever runs W6 should expect to edit it; the rest of the file (the
+    titlebar menu, drafts, promotion, recents, close prompts) still belongs to
+    #876, and Phase 5 still ports none of it.
 - **`js/keyboard.ts`'s broker collapse** — filed against #876; see Decision 6.
 - **CSS closure.** The editors' content sheets (Page's `CONTENT_CSS`, Slide's
   stage CSS) move into the surfaces they belong to, but `css/` → zero is #878.

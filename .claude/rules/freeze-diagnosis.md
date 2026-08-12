@@ -32,6 +32,19 @@ localStorage["yore.wine.freezeWatch"] = "1";   // then use the app
 yoreFreezeWatch.dump();                         // one compact table
 ```
 
+**Launch strace (BoxedWine):** every boot records a chronolog (`yoreBwStrace`).
+The Wine boot panel shows the live tail. After a hang or a slow launch:
+
+```js
+localStorage["yore.wine.strace"] = "1";   // also mirror lines to the console
+yoreBwStrace.dump();                      // pasteable strace-like log
+```
+
+Default in-Wine channels are `WINEDEBUG=+winepc,+loaddll,+tid` (override with
+`yore.wine.wineDebug`). There is **no** fatal “no display after Ns” kill — the
+trace keeps a `wait(first_pcwm)` heartbeat until winepc speaks or you close
+the window.
+
 ## The 2×2 that assigns blame
 
 A guest SAB round is a blocking `Atomics.wait` on the emulator's only thread, so

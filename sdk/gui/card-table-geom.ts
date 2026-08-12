@@ -1,6 +1,7 @@
 // card-table-geom.ts — the pure geometry + vocabulary half of the CardTable
 // widget (#627 Phase 4, issue #864): card/pile types, face constants, slot/fan
-// math, and drop hit-testing. Browser-free and bun-tested (card-table-geom
+// math (incl. Pyramid's centered triangle), and drop hit-testing. Browser-free
+// and bun-tested (card-table-geom
 // .test.ts) — the widget (card-table.ts) layers DOM on top; the card apps and
 // js/card-engine's pure half (deck/persist) import their vocabulary from here.
 // The math is the former js/card-engine/pile.ts + dnd.ts geometry, verbatim:
@@ -144,6 +145,41 @@ export function pileSlotPos(pile: GeomPile, index: number): { x: number; y: numb
     }
   }
   return { x: pile.x + dx, y: pile.y + dy };
+}
+
+// ── pyramid slot math ───────────────────────────────────────────────────
+
+/** A pyramid board's parameters, in board coordinates. `clientW` is the
+ *  board's FULL client width (content + padding — cards are absolutely
+ *  positioned against the padding box), `top` the y of the apex row, and
+ *  `spacingX`/`spacingY` the step between adjacent slots. */
+export interface PyramidLayout {
+  clientW: number;
+  spacingX: number;
+  spacingY: number;
+  top: number;
+}
+
+/** Where the card at (row, col) sits in a centered card pyramid — row r holds
+ *  r + 1 cards, each straddling the two it covers, so consecutive rows are
+ *  offset by half a step.
+ *
+ *  Centering falls out of the column term: row r spans cols 0…r, whose mean is
+ *  r/2, so measuring the column from r/2 puts EVERY row's midpoint on the
+ *  board's center line — no row is privileged and no row can drift off an
+ *  edge. (Pyramid solitaire used to derive one `startX` from the widest row
+ *  and then apply the half-step shift on top of it, which centered no row at
+ *  all: the apex looked plausible while each lower row marched left until the
+ *  bottom one hung off the board at x = -102 — issue #873.) */
+export function pyramidSlotPos(
+  layout: PyramidLayout,
+  row: number,
+  col: number,
+): { x: number; y: number } {
+  return {
+    x: (layout.clientW - CARD_W) / 2 + (col - row / 2) * layout.spacingX,
+    y: layout.top + row * layout.spacingY,
+  };
 }
 
 export interface SlotRect {

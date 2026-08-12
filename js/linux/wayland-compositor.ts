@@ -13,6 +13,9 @@
 //                           has a client set_title or a buffer larger than 1×1
 //                           (rootless: Xwayland's dummy first-commit is neither).
 //                           Never invent the title "Wayland".
+//                           SSD (pc titlebar/frame) unless xdg-decoration
+//                           negotiated `client` mode — silent X11 clients do
+//                           not bind that protocol and must not look frameless.
 //   surfaceContentUpdated → size the canvas to the frame + drawImage(bitmap);
 //                           may be the trigger that finally maps the window.
 //   surfaceTitleUpdated   → win.setTitle(title); may be the trigger that maps.
@@ -45,7 +48,12 @@ import {
 import { activateWindow, workingArea } from "../window-manager/index.ts";
 import { computeResizeGeometry } from "./wl-resize.ts";
 import { getResizingWindow } from "../state.ts";
-import { clientDisplayTitle, hideFromTaskbar, shouldMapToplevel } from "./wl-map-policy.ts";
+import {
+  clientDisplayTitle,
+  clientDrawsDecorations,
+  hideFromTaskbar,
+  shouldMapToplevel,
+} from "./wl-map-policy.ts";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one
@@ -265,10 +273,11 @@ async function boot() {
 
   // key → 'client' | 'server'. Negotiated via xdg-decoration BEFORE the surface
   // maps (surfaceDecorationModeUpdated). 'client' = the guest draws its own
-  // decorations (CSD, e.g. a GTK headerbar) → mount the yore-window with NO pc
-  // titlebar to avoid a double decoration (#105). Absent/'server' = the shell (pc
-  // chrome) decorates, as before. Mirrors a real Wayland desktop: clients are CSD
-  // by default; pc only decorates a client that explicitly asks for server-side.
+  // decorations (CSD, e.g. a GTK3 headerbar) → mount with NO pc titlebar to
+  // avoid a double frame (#105). Absent or 'server' = the shell (pc chrome)
+  // decorates. Silent clients (Xwayland / GTK2 / xeyes) never bind the
+  // protocol, so the default MUST be server-side — treating unset as CSD left
+  // every X11 window frameless.
   /** @type {Map<string, 'client'|'server'>} */
   const decoMode: Map<string, "client" | "server"> = new Map();
   // Latest pointer position in viewport coords. A CSD window has no pc titlebar to
@@ -295,11 +304,8 @@ async function boot() {
     if (!record || record.win || record._mapping || record.destroying || record.isPopup) return;
     const title = clientTitle(key);
     record._mapping = true;
-    // CSD by default (real-desktop behavior): a client that hasn't negotiated
-    // server-side decorations draws its own, so mount with NO pc titlebar — the
-    // guest's headerbar is the only decoration. Only an explicit 'server' client
-    // keeps pc chrome.
-    const csd = decoMode.get(key) !== "server";
+    // SSD unless the client explicitly negotiated CSD. See clientDrawsDecorations.
+    const csd = clientDrawsDecorations(decoMode.get(key));
     record._csd = csd;
 
     mountWindow({
@@ -820,11 +826,28 @@ async function boot() {
     }
   };
 
-  // xdg-decoration negotiation (#105). Arrives BEFORE surfaceCreated (decoration is
-  // negotiated before the first commit), so surfaceCreated reads decoMode at mount
-  // time to choose noTitlebar. Recorded here keyed by surface.
+  // xdg-decoration negotiation (#105). Usually arrives BEFORE the first commit,
+  // so mapToplevel reads decoMode at mount time. If it lands late (a CSD client
+  // that bound the protocol after mapping), flip the live window onto the CSD
+  // path: `.wl-csd` hides pc's titlebar/frame so we don't double-decorate.
   events.surfaceDecorationModeUpdated = (compositorSurface, mode) => {
-    decoMode.set(keyOf(compositorSurface), mode);
+    const key = keyOf(compositorSurface);
+    decoMode.set(key, mode);
+    const record = surfaces.get(key);
+    if (!record?.win) return;
+    const csd = clientDrawsDecorations(mode);
+    record._csd = csd;
+    if (csd) {
+      record.win.classList.add("wl-csd");
+      record.win.setAttribute("no-titlebar", "");
+      record.win.setAttribute("no-resize", "");
+      record.canvas?.setAttribute("data-no-drag", "");
+    } else {
+      record.win.classList.remove("wl-csd");
+      record.win.removeAttribute("no-titlebar");
+      record.win.removeAttribute("no-resize");
+      record.canvas?.removeAttribute("data-no-drag");
+    }
   };
 
   // A CSD client asked to interactively move its own toplevel (the user grabbed its

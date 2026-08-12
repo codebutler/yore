@@ -8,6 +8,13 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-08-12 (**SSD default for silent Wayland/X11 clients**).
+> Guest toplevels get pc's yore-window titlebar/frame unless they negotiated
+> xdg-decoration `client` mode (GTK3 headerbar CSD). The previous default
+> treated "never bound the protocol" as CSD, so every Xwayland window
+> (XChat, xeyes) mapped `noTitlebar` — a compositor with no decorations.
+> Policy lives in `js/linux/wl-map-policy.ts` (`clientDrawsDecorations`).
+>
 > **Last updated:** 2026-08-12 (**XChat → Buzz IRC**). Headed verification:
 > guest `udhcpc` leases `10.0.2.100`, `irc.buzz.internal` resolves to the
 > gateway, and `DISPLAY=:1 xchat --url=irc://10.0.2.1:6667/#yore` registers

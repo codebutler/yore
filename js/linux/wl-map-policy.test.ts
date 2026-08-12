@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   bufferLooksLikeClient,
   clientDisplayTitle,
+  clientDrawsDecorations,
   hideFromTaskbar,
   shouldMapToplevel,
 } from "./wl-map-policy.ts";
@@ -38,4 +39,11 @@ test("map an untitled toplevel only once it has a real buffer", () => {
 test("untitled mapped surfaces stay off the taskbar", () => {
   expect(hideFromTaskbar("")).toBe(true);
   expect(hideFromTaskbar("XChat")).toBe(false);
+});
+
+test("only an explicit client decoration mode is CSD", () => {
+  expect(clientDrawsDecorations("client")).toBe(true);
+  expect(clientDrawsDecorations("server")).toBe(false);
+  expect(clientDrawsDecorations(undefined)).toBe(false);
+  expect(clientDrawsDecorations(null)).toBe(false);
 });

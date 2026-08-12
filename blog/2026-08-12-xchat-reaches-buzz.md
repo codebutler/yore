@@ -72,6 +72,20 @@ root.](assets/xchat-reaches-buzz/xchat-yore.png)
 Taskbar chips: Tip of the Day, Buzz, Terminal, XChat. Still no
 WAYLAND.
 
+## And then it had no frame
+
+The connected window was a raw GTK client area sitting on the desktop —
+no yore-pc titlebar, no close box, no resize grip. The compositor had
+inverted xdg-decoration: `noTitlebar` unless the client explicitly asked
+for *server*-side chrome. Xwayland never binds that protocol, so every
+X11 window looked like a CSD client that had forgotten to draw a
+headerbar.
+
+The fix is the protocol's actual rule, not an app special-case. Only an
+explicit `client` mode (GTK3 headerbar, anything that negotiated CSD)
+strips pc chrome. Silent clients and `server` get a yore-window frame.
+GTK CSD apps keep drawing their own decorations; XChat gets ours.
+
 ## What this is not
 
 It is not a compositor special-case, not a seeded click on Connect, not

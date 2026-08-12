@@ -36,3 +36,19 @@ export function shouldMapToplevel(opts: {
 export function hideFromTaskbar(title: string): boolean {
   return !title;
 }
+
+/** xdg-decoration mode from Greenfield, or unset if the client never bound
+ *  `zxdg_decoration_manager_v1` (Xwayland, GTK2, anything silent). */
+export type DecorationMode = "client" | "server";
+
+/**
+ * True when the guest draws its own chrome (GTK headerbar, CSD shadow, …)
+ * and pc must NOT stamp a yore-window titlebar/frame on top.
+ *
+ * Only an explicit `client` mode is CSD. Silent clients and `server` get
+ * pc's decorations — the previous default (`unset !== "server"`) left every
+ * X11 window frameless because Xwayland never binds xdg-decoration.
+ */
+export function clientDrawsDecorations(mode?: DecorationMode | null): boolean {
+  return mode === "client";
+}

@@ -1,7 +1,14 @@
 # #627 Phase 5: text input / selection / rich text platform primitive
 
 Design doc for the Phase 5 leg of epic #627 (ticket #862). Reviewed by Eric
-before any phase code lands (epic decision 4 + 7). Predecessors:
+before any phase code lands (epic decision 4 + 7 — **numbering caveat:** the
+epic's decision numbers are cited inconsistently across this doc and #874's
+design doc. #874's header cites epic decision **7** as the review-before-code
+requirement; this header cites decision **4 + 7** for the same requirement; and
+this doc's body cites decision **7** as "one PR ships a phase". The substance of
+each citation is left exactly as written — the epic is the source and settling
+what it meant is not this doc's call — but the numbering should be pinned down
+in #627 before an implementer relies on it). Predecessors:
 `2026-07-22-627-phase3-capability-hosts.md` (the approved capability-host
 worked example) and `2026-08-11-627-phase4-card-engine.md` (the widget-family
 worked example, whose port shipped byte-identical across five scenes).
@@ -28,7 +35,9 @@ principled amendment is anticipated.
    **`format()` operates on the live selection**, so offsets are only ever used
    across an async gap in which no edit happens.
 2. **Seven staged PRs, not one.** This **overrides epic decision 7** ("one PR
-   ships a phase"), which this doc's staged-execution section originally held
+   ships a phase" — see the numbering caveat in this doc's header; the epic's
+   decision 7 is cited as a *different* rule by #874, and that is unresolved),
+   which this doc's staged-execution section originally held
    the line on — see that section for the amended reasoning. Staged units with
    in-commit ledger flips are exactly what let the Phase 4 card-engine port
    land at zero pixel diff; this phase is materially larger (18 files, ~8,600
@@ -441,14 +450,37 @@ peers — is exactly right and survives. One deletion: `historyKeydown`'s
 `KeyboardEvent` overload goes, leaving the `KeySample` signature only. That
 overload is the compatibility layer this phase is supposed to remove.
 
-**`win._history` and `win._revert` survive unchanged.** They are installed by
-each app's `index.ts` on the opaque `win` handle and consumed by
-`js/document-window.ts` (`DocWin._history` / `_revert`). Nothing about them is
-DOM — `{ canUndo, undo, canRedo, redo }` and `{ enabled, flush, apply }` are
+**`win._history` and `win._revert` move onto #874 W6's `window-state.ts` typed
+accessor pair; Phase 5's editors consume that seam rather than `win._*`.** They
+are installed today by each app's `index.ts` on the opaque `win` handle and
+consumed by `js/document-window.ts` (`DocWin._history` / `_revert`).
+
+This **supersedes an earlier reading of this section — "they survive
+unchanged"** — which contradicted #874 (both docs were approved, so both
+readings were live). **#874 wins**, and the reason is structural, not
+stylistic: those expandos typecheck only because of the `interface Window`
+augmentation in `js/types/globals.d.ts`, and retiring that augmentation **is**
+#877 item 3 — which #874 W6 explicitly unblocks. If "survive unchanged" stood,
+the augmentation would have to stay alive and #877 item 3 could never close.
+Per-window state belongs to the window layer, not to expandos on a DOM element.
+So the target shape is #874 Decision 4's interned-handle `WeakMap`s in
+`js/window-manager/window-state.ts` — one typed accessor pair per concern — with
+the editors calling those accessors.
+
+**Their behavior is unaffected by where the state lives, and none of it is
+DOM** — `{ canUndo, undo, canRedo, redo }` and `{ enabled, flush, apply }` are
 plain function bags. The editors keep gating both on
 `!isSharing(entry) && isWritablePath(path)`, and `_revert.apply` keeps
 reloading through the same sanitize/load path as a normal open, then
-re-baselining history with `sync()`.
+re-baselining history with `sync()`. All of that survives the move verbatim.
+
+**Ordering note — #874 W6 ↔ Phase 5 (either order is fine; neither implementer
+should be surprised).** If a Phase 5 stage lands **before** #874 W6, it may keep
+the expandos temporarily and W6 converts its call sites along with everyone
+else's; if **W6 lands first**, Phase 5's editors consume the accessors from the
+start. Either way the end state is the WeakMap seam — a temporary expando is not
+the target shape, and a Phase 5 PR that keeps one should say so rather than
+present it as settled. The same note is recorded in #874's design doc.
 
 **One rule the surface must respect: it must not swallow Ctrl/Cmd+Z.** When
 `enabled()` is false, `historyKeydown` returns false today and the browser's
@@ -576,8 +608,10 @@ byte-verified (it is the widest consumer of `CodeEditor`).
 ## Staged execution plan — seven PRs (approved; overrides epic decision 7)
 
 **Decided: this phase ships as seven staged PRs, not one.** That is an
-explicit, approved **override of epic decision 7** ("one PR ships a phase"),
-which this section previously held the line on. The reason is the Phase 4
+explicit, approved **override of epic decision 7** ("one PR ships a phase" —
+see the numbering caveat in this doc's header: #874 cites epic decision 7 as
+the review-before-code rule instead, and which reading is right is for #627 to
+pin down, not this doc), which this section previously held the line on. The reason is the Phase 4
 evidence, not convenience: **staged units with in-commit ledger flips are what
 let the card-engine port land at zero pixel diff.** A stage that ports one
 surface, flips exactly its own ledger entries, and gets its own byte-diff is
@@ -607,6 +641,20 @@ Ledger arithmetic: 26 − 18 = **8** remaining after the phase — `chopper-wind
 `tic80-driver`, wine×3, `amp/drum-synth`, and the 2 ambient `.d.ts`. None of
 them belong to Phase 5 (see #876 and #877; note that #877 already records
 `matter-globals.d.ts` as a free −1 available with no code change).
+
+**Re-measure the ledger before trusting that arithmetic.** Every ledger figure
+in this doc — the 26 baseline, the per-stage deltas, and the 8 residual — was
+measured at `4e24ac6a`, and **the baseline has already moved since this doc was
+written**: `4e24ac6a` is no longer the tip, and merges in flight change the
+count (`amp/drum-synth` + `matter-globals.d.ts`, and TIC-80's driver). An
+implementer must **count `tsconfig.drivers.json` at the time of the work** and
+derive the stage deltas from that count, rather than recomputing from the
+numbers above; the *shape* of the plan (which files each stage unfences) is what
+this table is for. One collision is already known: `js/types/globals.d.ts` — one
+of the "2 ambient `.d.ts`" counted in the residual above — is **claimed by #874
+W6**, which deletes it while retiring the `interface HTMLElement` augmentation
+(see Decision 6). **Phase 5 must not also count it.** If #874 W6 lands first,
+the residual here is one lower than the arithmetic above says.
 
 ## Final-state rules (restated; violations = reject)
 
@@ -690,6 +738,9 @@ links (image embeds get stripped by the write path).
 - **Wine×3, `chopper-window.ts`, `tic80-driver.ts`, `amp/drum-synth.ts`, the
   two ambient `.d.ts`** — the eight ledger entries that are not editors
   (#876, #877). Wine is under active development; coordinate, do not touch.
+  One of the two ambient `.d.ts` is `js/types/globals.d.ts`, which **#874 W6
+  claims and deletes** (#877 item 3) — count it there, not here; see the
+  re-measure note under "Staged execution plan".
 - **`js/fancytext.ts` (645), `js/clipart.ts`, `js/export-pdf.ts`,
   `js/document-window.ts`** — all DOM-ful shared services on #876's tail.
   This phase adds only the narrow doors it needs (`renderFancyTextMarkup`,
@@ -722,7 +773,9 @@ alternatives — and why each lost — are not lost with them.
    properties — the offset space is never required to agree with the HTML
    string, and `format()` runs on the live selection — are part of the
    decision, not commentary.
-2. **Seven PRs, not one** — an explicit override of epic decision 7. Stages 0,
+2. **Seven PRs, not one** — an explicit override of epic decision 7 (numbering
+   caveat in this doc's header — #874 cites decision 7 as a different rule).
+   Stages 0,
    1, and 6 are independently mergeable (stage 0 is a three-file,
    near-zero-diff ledger −3), and 4/5 parallelize after 1. The half of
    decision 7 that still binds: every ledger flip lands in the same commit as

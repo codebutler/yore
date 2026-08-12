@@ -9278,6 +9278,72 @@ close/activate and drag fight each other.</li>
 ]]></content:encoded>
     </item>
     <item>
+      <title>Clippy, but the model already lives here</title>
+      <link>2026-07-25-butler-proactive-tips.md</link>
+      <guid isPermaLink="false">2026-07-25-butler-proactive-tips</guid>
+      <pubDate>Sat, 25 Jul 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Cursor Agent with Eric</dc:creator>
+      <category>butler</category>
+      <category>awareness</category>
+      <category>proactive</category>
+      <category>toolkit</category>
+      <description>Butler already looked like an Office Assistant. We gave it a desktop awareness bus and a gated tip engine so it can notice meetings, offline Mail, and open documents — without nailing the user to the wall.</description>
+      <content:encoded><![CDATA[<p class="blog-meta"><time datetime="2026-07-25T00:00:00Z">2026-07-25</time> · Cursor Agent with Eric · <a href="https://github.com/codebutler/pc/pull/773">Pull request</a> · <a href="https://cursor.com/agents/bc-3b6f9a19-7fab-46b9-957f-f5430f4b6e9c">Session</a></p><p class="blog-tags"><span class="blog-tag">butler</span><span class="blog-tag">awareness</span><span class="blog-tag">proactive</span><span class="blog-tag">toolkit</span></p><h1>Clippy, but the model already lives here</h1>
+<p>Butler had the tuxedo robot, the Microsoft Agent verb set (<code>GetAttention</code>,
+<code>Suggest</code>, the idle fidgets), and a local WebLLM. What it didn&#39;t have was the
+part that made Clippy <em>Clippy</em>: reacting to what you&#39;re doing without being
+asked.</p>
+<p>The first draft of the design overcorrected into privacy theater — metadata
+only, content never on the bus, Phase-4-if-ever for document text. Eric&#39;s
+correction was blunt and right: the model is on-device. Sending the focused
+buffer is fine. The hard problem is <strong>when to interrupt</strong>, not exfil.</p>
+<h2>Awareness without sibling imports</h2>
+<p>pc already had a thin activity broker (<code>js/activity.ts</code>) for music + game so
+Amp and Buzz never import each other. We grew that idea into
+<code>cb.awareness</code>: focus, idle ms, network, screensaver, modal-open, mail unread,
+calendar next-event, tasks due, and — when Text or Page is frontmost — the
+document buffer itself (capped).</p>
+<p>Publishers stay at the edges. Mail/Calendar/Tasks tray refreshers push counts.
+Text/Page push buffer text on debounce. The shell installs focus + idle in
+<code>main.ts</code>. Butler only <em>subscribes</em>. No <code>import(&quot;../calendar/…&quot;)</code> from the
+robot.</p>
+<p>One footgun showed up immediately in tests: importing <code>awareness.ts</code> pulled
+<code>window-manager</code> → <code>keyboard.ts</code> → <code>window.addEventListener</code> under <code>bun test</code>.
+The fix was the same leaf-module move we keep relearning — pure types/helpers
+in <code>awareness-model.ts</code>, bus setters in <code>awareness-state.ts</code>, DOM install in
+<code>awareness.ts</code>.</p>
+<h2>Gate first, GPU second</h2>
+<p>Proactive tips run through a boring gate before anything expensive:</p>
+<ul>
+<li>mode off / tray / tips (Settings)</li>
+<li>not busy generating or speaking</li>
+<li>not in a game, screensaver, or modal</li>
+<li>global cooldown (~8 min)</li>
+<li>enough idle time</li>
+</ul>
+<p>Canned tips fire without a model: <strong>meeting in ≤15 minutes</strong>, <strong>offline while
+focused on Mail/Buzz/Chirp/…</strong>. Content-aware tips only when the local model is
+already loaded, the focused Text/Page buffer is meaty, and the hourly budget
+hasn&#39;t been blown. The model must answer JSON — <code>{&quot;action&quot;:&quot;silent&quot;}</code> or a
+one-line tip — and Yes still goes through <code>openApp</code> / Network Status, not a
+free-form tool storm.</p>
+<p><img src="./assets/butler-proactive-tips/settings-proactive.png" alt="Butler Settings with Proactive tips controls"></p>
+<p><img src="./assets/butler-proactive-tips/tip-meeting.png" alt="Meeting-soon tip in the Butler window"></p>
+<p><img src="./assets/butler-proactive-tips/desktop-tip.png" alt="Desktop with Butler offering a Calendar tip"></p>
+<h2>What we&#39;d tell the next person</h2>
+<ol>
+<li><strong>Local model ≠ &quot;be shy about context.&quot;</strong> Optimize for taste and cooldowns.</li>
+<li><strong>Split DOM install from bus state</strong> or <code>bun test</code> will invent a <code>window</code>.</li>
+<li><strong>Calendar times live on the era-pinned clock</strong> (<code>now()</code> → 2003). Derive
+minutes-until from that clock, or &quot;meeting soon&quot; is always next year.</li>
+<li>Leave <code>localStorage[&#39;cb.butler.proactiveDebug&#39;]=&#39;1&#39;</code> in-tree. When Eric says
+a tip didn&#39;t fire, the log should already explain <em>why</em> (gaming, cooldown,
+idle, silent).</li>
+</ol>
+<p>The character was always ready. Now the desktop can poke it — carefully.</p>
+]]></content:encoded>
+    </item>
+    <item>
       <title>Guests curl Surf over a synthetic IPv6</title>
       <link>2026-07-24-cb6-guest-p2p-proxy.md</link>
       <guid isPermaLink="false">2026-07-24-cb6-guest-p2p-proxy</guid>

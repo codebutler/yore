@@ -259,14 +259,53 @@ static BOOL CALLBACK find_top_cb(HWND hwnd, LPARAM lparam) {
   return TRUE;
 }
 
-static HWND wait_for_main_window(DWORD timeout_ms) {
+/* Dump EVERY visible top-level window, whatever the pid. "no window for our
+ * pid" is ambiguous on its own — the app may have died, or Wine may have
+ * re-launched it under a different pid. Listing what actually exists tells
+ * those apart without another 10-minute run. */
+static BOOL CALLBACK enum_all_top_cb(HWND hwnd, LPARAM lparam) {
+  DWORD pid = 0;
+  char cls[128], txt[128];
+  RECT r;
+  (void)lparam;
+  if (!IsWindowVisible(hwnd)) return TRUE;
+  GetWindowThreadProcessId(hwnd, &pid);
+  cls[0] = txt[0] = '\0';
+  GetClassNameA(hwnd, cls, sizeof(cls));
+  GetWindowTextA(hwnd, txt, sizeof(txt));
+  if (!GetWindowRect(hwnd, &r)) memset(&r, 0, sizeof(r));
+  P("TOPWIN pid=%lu hwnd=%p cls=\"%s\" text=\"%s\" rect=%ld,%ld,%ld,%ld parent=%p",
+    (unsigned long)pid, (void *)hwnd, cls, txt, r.left, r.top, r.right, r.bottom,
+    (void *)GetParent(hwnd));
+  return TRUE;
+}
+
+static HWND wait_for_main_window(DWORD timeout_ms, HANDLE proc) {
   DWORD waited = 0;
   while (waited < timeout_ms) {
     g_found = NULL;
     EnumWindows(find_top_cb, 0);
     if (g_found) return g_found;
+    /* Did the target simply die? An exited process explains a missing window
+     * completely, and its exit code usually says why. */
+    if (proc) {
+      DWORD code = 0;
+      if (GetExitCodeProcess(proc, &code) && code != STILL_ACTIVE) {
+        P("TARGET EXITED code=%lu after %lums", (unsigned long)code, (unsigned long)waited);
+        return NULL;
+      }
+    }
     Sleep(250);
     waited += 250;
+    /* Say something every 10s. A silent probe that later reports FATAL is
+     * indistinguishable from a probe that never ran — and under a software
+     * rasterizer the guest can take minutes to paint its first window, which
+     * is exactly how a 20s default made a healthy run look like a failure. */
+    if (waited % 10000 == 0) {
+      P("WAITING %lums for a window on pid=%lu", (unsigned long)waited,
+        (unsigned long)g_target_pid);
+      EnumWindows(enum_all_top_cb, 0);
+    }
   }
   return NULL;
 }
@@ -279,7 +318,7 @@ int main(int argc, char **argv) {
   PROCESS_INFORMATION pi;
   HWND hwnd;
   int i;
-  int settle_ms = 20000;
+  int settle_ms = 300000; /* software-GL guests take minutes to first paint */
 
   for (i = 1; i < argc; i++) {
     if (!strncmp(argv[i], "--target=", 9)) target = argv[i] + 9;
@@ -340,7 +379,7 @@ int main(int argc, char **argv) {
   g_target_pid = pi.dwProcessId;
   P("LAUNCHED pid=%lu", (unsigned long)g_target_pid);
 
-  hwnd = wait_for_main_window((DWORD)settle_ms);
+  hwnd = wait_for_main_window((DWORD)settle_ms, pi.hProcess);
   if (!hwnd) {
     P("FATAL no top-level window for pid=%lu within %dms", (unsigned long)g_target_pid, settle_ms);
     return 3;

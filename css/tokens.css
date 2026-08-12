@@ -9,9 +9,9 @@
  * saver always above everything, etc.).
  *
  * Accent palettes are keyed by <html data-accent>, set from Appearance
- * settings (js/accent-prefs.ts). "blue" and "multicolor" keep the :root
- * defaults (the original designed look). Ids MUST stay in sync with
- * ACCENT_SWATCHES in accent-prefs.ts.
+ * settings (js/accent-prefs.ts). "blue" keeps the :root defaults (the
+ * original designed look). Ids MUST stay in sync with ACCENT_SWATCHES
+ * in accent-prefs.ts.
  */
 :root {
   --c-accent: 40 70 140;

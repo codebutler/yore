@@ -47,9 +47,8 @@ and dark values; it just grows a sibling rule per id:
 }
 ```
 
-Blue and Multicolor have no override — they *are* the `:root` defaults, so
-the original look is what you get when the key is missing, garbage, or
-explicitly `blue`. `--c-fg` follows the hue too, at the same
+Blue has no override — it *is* the `:root` default, so the original look
+is what you get when the key is missing, garbage, or explicitly `blue`. `--c-fg` follows the hue too, at the same
 slightly-more-muted relationship the navy pair already had. Backgrounds
 (`--bg-window`, `--bg-button`) stay the cool gray-blue paper; tinting
 those felt like a theme, not an accent.
@@ -93,9 +92,11 @@ gap, not a follow-up I snuck past. Same for Surf's srcdoc error pages,
 which inline the old navy because they can't inherit `:root` into a
 sandboxed iframe.
 
-Multicolor is in the picker because the reference UI had a rainbow
-swatch. It applies the original tokens, same as Blue. Two names, one
-look. If that bothers you, it's the first thing to delete.
+The picker had a Multicolor rainbow swatch because the reference UI did.
+It applied the original tokens, same as Blue — two names, one look. We
+deleted it; a stored `multicolor` id now falls back to Blue.
+
+![Nine swatches, including a rainbow Multicolor chip that did nothing](./assets/appearance-accent/appearance-with-multicolor.png)
 
 ![The old Display panel, navy throughout, no color picker](./assets/appearance-accent/before-display.png)
 

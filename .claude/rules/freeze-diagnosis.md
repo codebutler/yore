@@ -60,9 +60,35 @@ amount of reading our own source will explain it.
 
 So the cost is the GPU work `putImageData` queues, not the JS that queues it.
 **That is why deferring and coalescing the upload could not fix it** — it
-changes how often we pay, never who pays. The fix is to get guest painting off
-the main thread (a paint worker owning each window's `transferControlToOffscreen`
-canvas, reading the SAB frame and uploading there), per `.claude/rules/workers.md`.
+changes how often we pay, never who pays.
+
+## The fix (landed)
+
+Guest painting left the main thread, per `.claude/rules/workers.md`:
+
+- `js/apps/wine/rootless-paint-worker.ts` — one shared module worker per
+  rootless host; owns each hwnd's `OffscreenCanvas` + `ImageData`
+- `rootless-host.ts` calls `transferControlToOffscreen` at bind time and posts
+  transferred BGRA copies; main never `getContext`/`putImageData`s guest pixels
+- Conversion (`pcwm-blit.ts`) + coalesced upload run in the worker
+
+**Verify** (SwiftShader sandbox, same harness that measured 29 s):
+
+```bash
+node scripts/e2e/wine-freeze-probe.mjs http://127.0.0.1:8000 --no-probe --seconds=180
+```
+
+Accept when worst boot `host-not-servicing` collapses to the skip-upload class
+(sub-second / low-hundreds ms) **and** guest windows still paint. Measured on
+the fix branch under SwiftShader: **worst 801 ms `host-busy-servicing`**,
+zero ≥1 s freezes, no 25 s+ `round PENDING` at materialize.
+
+`yore.wine.skipBlitUpload=1` still drops only the worker's `putImageData` for
+A/B (windows stay blank by design).
+
+**Caveat:** magnitude was proven under SwiftShader. On a real GPU, confirm with
+`localStorage["yore.wine.freezeWatch"]="1"` → `yoreFreezeWatch.dump()` — same
+`host-not-servicing` + `js≈0` class means the same bug class.
 
 ## Traps that cost real time here
 

@@ -8,6 +8,58 @@ name, and gate observation below was re-measured for this doc; where it
 disagrees with the ticket or with CLAUDE.md, the disagreement is called out
 explicitly in "Corrections to the ticket and the docs".
 
+## Decisions — approved; this plan is live
+
+The questions this doc originally raised have been ruled on. What follows is a
+**settled plan, not a menu**: an implementer should read the decisions below as
+the shape to build, and treat a departure from them as a design amendment to be
+raised before writing code.
+
+**Approved by the repo owner:**
+
+1. **The seam is a real, interned `WindowHandle` class** in
+   `sdk/platform/window.ts` — **not** the existing "element typed `unknown`"
+   convention (Decision 1). Two reasons, both load-bearing. Interning is a
+   *correctness precondition*: five identity-keyed collections compare window
+   references with `===` — `window-manager`'s `activeStack`, its `windows`
+   Set, the `windowOwners` relation, the per-window observer map, and
+   `gui-app`'s `instances`/`instanceValues` WeakMaps — and a non-interned
+   wrapper silently breaks all five. And the `unknown` convention is a
+   *transitional wart* (11 `host*(win: unknown, …)` free functions with no
+   principled stopping point); the end state of this phase must not enshrine
+   it.
+2. **Window effects become a platform capability host** (Decision 6):
+   `sdk/platform/window-effects.ts` plus `sdk/platform/compositor.ts` (the
+   `js/html-canvas.ts` relocation), with `prefs.ts` and `wobbly-model.ts`
+   staying in `js/`. ~1,732 lines of WebGL with **no policy in them** — the
+   programs keep deciding *whether* and *what target*.
+3. **A new gate, `scripts/check-window-policy-dom.mjs`** — not a widening of
+   `check-app-nodom.mjs`'s `^js/apps/` filter (Decision 7). The reason is the
+   important half and belongs up front: **there is no DOM gate on shared `js/`
+   at all today.** Without a new ratchet, this phase's central claim — "the
+   policy half is DOM-free" — is unverifiable on merge day and unenforceable
+   afterwards. The new gate is additive (it cannot break the existing one) and
+   #878 folds it into the repo-wide gate later.
+4. **Six PRs, staged as W1–W6**, in the order given under "Staged execution
+   plan", including its ordering constraints. **W2 and W6 must not be batched
+   together**: inverting `window-surface.ts` and converting every `win._*`
+   expando across every document editor are different risk profiles with
+   different reviewers.
+
+**Decided by the author, not separately ruled on — flag at implementation if
+either bites:**
+
+5. The **keyboard-help overlay** and the **taskbar desktop-buzz widget** split
+   out of `window-shortcuts.ts` / `virtual-desktops.ts` and are handed to
+   **#876 still DOM-touching**, rather than being ported inside this phase.
+   That leaves two visibly unfinished files at the end of the leg; it is
+   recorded as an honest gap in the risks section, not hidden.
+6. **`window-actions`'s public signatures become strict `WindowHandle`**, with
+   `El.closestWindow()` as the single resolution point, rather than keeping
+   today's `handle | descendant-El` union. Cleaner, but it touches ~40 app call
+   sites; if that conversion turns out to dominate W5, say so rather than
+   quietly reintroducing the union.
+
 ## Why this leg is the hinge
 
 Three other tickets are waiting on it, for one reason each:
@@ -128,7 +180,7 @@ That sprawl is the strongest argument for the shape proposed next.
 
 ## Decision 1 — the seam: a real, interned `WindowHandle` in `sdk/platform/window.ts`
 
-**Recommendation: a genuine platform class, not a branded `unknown`.**
+**Decided (approved): a genuine platform class, not a branded `unknown`.**
 
 ```ts
 // sdk/platform/window.ts — the ONLY module that knows a window is an element
@@ -155,9 +207,10 @@ deleted. That is a measurable, checkable outcome of this leg. (The 20
 `.hostEl()` driver-host functions stay — different contract, different
 ticket.)
 
-### Why not "keep the element, typed `unknown`"
+### Why not "keep the element, typed `unknown`" — the rejected alternative
 
-It is cheaper and it is what exists. It fails three of the ticket's own rules:
+This was the cheaper option, and it is what exists today. It was considered and
+**rejected**, because it fails three of the ticket's own rules:
 it forgery-permits any element (a program can pass a `<div>`), it gives no
 discoverable API (11 free functions and growing), and it cannot express typed
 per-window state — which is precisely what keeps `globals.d.ts` alive. The
@@ -392,7 +445,10 @@ line with it (ledger 26 → 25). #877 item 3 closes.
 
 ## Decision 6 — window effects are a platform effect host, not a program rewrite
 
-The ticket leaves this open. **Recommendation: platform.**
+The ticket left this open. **Decided (approved): platform.** The alternative
+reading of the epic — keep the effects as programs and give platform only a
+"textured overlay" primitive — was considered and rejected on the measurement
+below.
 
 Every one of `genie`/`cube`/`burn`/`wobbly` is the same shape: capture a
 bitmap via `drawElementImage`, upload it as a GL texture on a fullscreen
@@ -445,16 +501,24 @@ verifiable by `bun run typecheck` alone.
 The other entries are untouched by this leg. `sdk/gui/toolkit.ts`'s entry is
 #876/#878's problem; `table-grid.ts`'s is #878's.
 
-### The gate that does not exist yet
+### The gate that does not exist yet — a NEW gate, approved
 
-**Honest gap, and the biggest one in this design.** `scripts/check-app-nodom.mjs`
+**This is the biggest honest gap in the design, and the reason the decision
+went the way it did.** `scripts/check-app-nodom.mjs`
 filters diagnostics to `^js/apps/` (`:61`) and `scripts/check-appjs-dom.mjs`
-walks `js/apps/**/*.js` only. **Nothing gates shared `js/`.** So "the policy
-half is DOM-free" would be an unverifiable claim on merge day and would rot
-within weeks — exactly the failure mode #723 documented when the no-DOM gate
-passed vacuously for months.
+walks `js/apps/**/*.js` only. **Nothing gates shared `js/` at all.** So "the
+policy half is DOM-free" would be an unverifiable claim on merge day and would
+rot within weeks — exactly the failure mode #723 documented when the no-DOM
+gate passed vacuously for months. Without a ratchet, this phase's central
+final-state rule is a promise, not an invariant.
 
-This leg must therefore ship its own ratchet: **`scripts/check-window-policy-dom.mjs`**,
+**Decided: add a new gate rather than widen the existing one.**
+`check-app-nodom.mjs`'s `^js/apps/` diagnostic filter stays as it is; a
+separate script is additive and cannot break the gate that is already green,
+and #878 folds it into the repo-wide gate and deletes it when the allowlist
+mechanisms go.
+
+This leg therefore ships its own ratchet: **`scripts/check-window-policy-dom.mjs`**,
 modelled on `check-toyshell-dom.mjs` (AST, no free DOM-global reference, no DOM
 *type name*, no `.raw` read), with an explicit file list —
 `js/window-manager/**`, `js/window-actions.ts`, `js/window-shortcuts.ts`,
@@ -465,9 +529,9 @@ list only grows. #878 folds it into the repo-wide gate and deletes it.
 
 ## Staged execution plan
 
-Six PRs. Each is independently mergeable and green on all four gates; each
-adds its files to the new gate in the same commit. Ledger flips are noted, but
-see the honest accounting below.
+**Six PRs — approved as staged, in this order.** Each is independently
+mergeable and green on all four gates; each adds its files to the new gate in
+the same commit. Ledger flips are noted, but see the honest accounting below.
 
 | # | PR | Contents | Gate/ledger delta |
 |---|---|---|---|
@@ -487,11 +551,12 @@ expecting a big ledger number from this phase will be disappointed; the
 deliverable is the seam and the new gate, and what it *unblocks* (#876's 15
 taskbar/desktop files, #877 item 3, #878's allowlist deletions).
 
-**Ordering constraints.** W1 → W2 is hard (W2 needs the handle). W3/W4 are
-independent of each other and both need W1. W5 needs W3+W4. W6 needs
-everything (the `win._*` conversion touches every document editor and would
-conflict with anything still writing expandos). W2 is the riskiest-per-line
-and should not be batched with W6.
+**Ordering constraints (part of the approved staging).** W1 → W2 is hard (W2
+needs the handle). W3/W4 are independent of each other and both need W1. W5
+needs W3+W4. W6 needs everything (the `win._*` conversion touches every
+document editor and would conflict with anything still writing expandos). W2
+is the riskiest-per-line, and **W2 and W6 must not be batched into one PR** —
+they have different risk profiles and different reviewers.
 
 **Coordination.** W6 touches `js/apps/wine/rootless-host.ts` (it calls
 `setWindowOwner`) and `js/apps/wine/wine-worker-shell.ts` (14 `window.*`
@@ -627,7 +692,10 @@ labelled links** (`[before](url)` / `[after](url)`) — never `![`, never
 - **The help overlay and the desktop buzz come out of this phase still
   DOM-touching**, handed to #876. That is a deliberate honest gap, not a
   cleanup deferred silently — they are shell floaters that happen to live in
-  window files, and porting them here would duplicate #876's work.
+  window files, and porting them here would duplicate #876's work. **This one
+  is the author's call, not a ruling** (see Decisions item 5): if leaving two
+  visibly unfinished files at the end of the leg turns out to be worse than
+  porting them, say so at implementation rather than quietly doing either.
 - **Wine is under active development** and touches two of the seams (W6).
 
 ## Out of scope
@@ -682,37 +750,51 @@ Stated because the epic's numbers have already been found stale once.
    Deleting the augmentation without widening that signature is a compile
    error at the platform layer.
 
-## Open questions for Eric
+## How the open questions were settled
 
-1. **Handle shape** — this doc says a real, interned `WindowHandle` class in
-   `sdk/platform/window.ts`, and deletes the 11 `host*(win: unknown, …)`
-   free functions in `dom.ts` in favour of methods. The cheaper alternative is
-   to keep today's "element typed `unknown`" convention and just grow the free
-   functions. Confirm the class.
-2. **Effects placement** — this doc says `sdk/platform/window-effects.ts` +
-   `sdk/platform/compositor.ts` (the `html-canvas.ts` relocation), with
-   `prefs.ts` and `wobbly-model.ts` staying in `js/`. The alternative reading
-   of the epic would keep the effects as programs and give platform only a
-   "textured overlay" primitive. Confirm the host.
-3. **Help overlay + desktop buzz** — this doc splits them *out* of
-   `window-shortcuts.ts` / `virtual-desktops.ts` and hands them to #876 still
-   DOM-touching, rather than porting them here. That leaves two visibly
-   unfinished files at the end of this phase. Acceptable, or port them here?
-4. **`window-actions`'s public signatures** currently take `unknown`
-   (`showWindowGroup(leadEl: unknown)`, `closeWindow(winOrChild: unknown)`,
-   `requestAttention(winOrChild: unknown)`, …) and accept *either* a window or
-   a descendant, resolving with `closestWindow`. Should the post-split
-   signatures be strict `WindowHandle` (callers resolve first — cleaner, but
-   touches ~40 app call sites), or keep the `handle | descendant-El` union?
-   This doc assumes **strict `WindowHandle`**, with `El.closestWindow()` as the
-   one resolution point.
-5. **PR count** — six PRs, or fewer/larger? The card-engine leg landed as one.
-   Six is proposed because W2 (inverting `window-surface.ts`) and W6
-   (`dialog-host` + the `win._*` conversion across every document editor) have
-   very different risk profiles and reviewers, and because W1/W3/W4 are
-   genuinely independent once the handle exists.
-6. **New gate name and scope** — `scripts/check-window-policy-dom.mjs` with an
-   explicit growing file list (this doc's proposal), or extend
-   `check-app-nodom.mjs`'s diagnostic filter from `^js/apps/` to a broader
-   prefix set? The former is additive and can't break the existing gate; the
-   latter is one fewer script for #878 to fold in.
+The six questions this doc originally posed are answered. Recorded here so the
+alternatives — and why each lost — are not lost with them.
+
+**Ruled on by the repo owner:**
+
+1. **Handle shape → the interned `WindowHandle` class** (Decision 1). The
+   cheaper alternative (keep "element typed `unknown`", grow the free
+   functions) is rejected: five identity-keyed collections need `===` to mean
+   "same window", and the `unknown` convention is a transitional wart that
+   should not become the phase's end state. The 11 `host*(win: unknown, …)`
+   free functions in `dom.ts` are deleted in favour of methods.
+2. **Effects placement → `sdk/platform/window-effects.ts` +
+   `sdk/platform/compositor.ts`** (Decision 6), with `prefs.ts` and
+   `wobbly-model.ts` staying in `js/`. The alternative reading of the epic
+   (effects stay programs; platform gets only a "textured overlay" primitive)
+   is rejected — there is no policy in those 1,732 lines to keep above the
+   line.
+3. **New gate → `scripts/check-window-policy-dom.mjs`, a new script** with an
+   explicit growing file list (Decision 7), *not* a widening of
+   `check-app-nodom.mjs`'s `^js/apps/` filter. The deciding fact: **no gate
+   covers shared `js/` today at all**, so the phase's final-state rule is
+   unenforceable without one, and an additive script cannot break the gate
+   that is already green. #878 folds it in and deletes it.
+4. **PR count → six, as staged (W1–W6)**, with the ordering constraints kept.
+   The card-engine leg landed as one PR; this leg does not, because W2
+   (inverting `window-surface.ts`) and W6 (`dialog-host` + the `win._*`
+   conversion across every document editor) have very different risk profiles
+   and reviewers, and W1/W3/W4 are genuinely independent once the handle
+   exists. **W2 and W6 must not be batched.**
+
+**Decided by the author — no separate ruling; flag at implementation if it
+bites:**
+
+5. **Help overlay + desktop buzz** split *out* of `window-shortcuts.ts` /
+   `virtual-desktops.ts` and go to #876 **still DOM-touching**, rather than
+   being ported here. Accepted cost: two visibly unfinished files at the end
+   of this phase, recorded in the risks section rather than hidden. If the
+   split proves worse than porting them, raise it — do not silently do either.
+6. **`window-actions`'s public signatures become strict `WindowHandle`.** They
+   currently take `unknown` (`showWindowGroup(leadEl: unknown)`,
+   `closeWindow(winOrChild: unknown)`, `requestAttention(winOrChild: unknown)`,
+   …) and accept *either* a window or a descendant, resolving with
+   `closestWindow`. The post-split signatures resolve at the call site, with
+   `El.closestWindow()` as the one resolution point. Cleaner, but it touches
+   ~40 app call sites; if that conversion dominates W5, say so rather than
+   quietly reintroducing the union.

@@ -1,5 +1,9 @@
 export const manifest = {
   label: "Appearance",
+  // Previous label — VFS still stats `/System/Settings/Display.app` as an
+  // unlisted alias so Quick Launch / desktop pins from before the rename
+  // keep resolving. See `formerLabels` on AppManifest + `appEntries()`.
+  formerLabels: ["Display"],
   kind: "app",
   category: "setting", // lives in /System/Settings
   icon: "px-monitor",

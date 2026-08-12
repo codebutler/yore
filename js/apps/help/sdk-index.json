@@ -962,7 +962,14 @@
           "path": "js/vfs/entries.ts",
           "title": "entries",
           "blurb": "Pure entry-shape mappers.",
-          "exports": ["appEntry", "wpEntry", "saverEntry"]
+          "exports": [
+            "appEntry",
+            "appEntries",
+            "formerAppAliases",
+            "formerAppPathRewrites",
+            "wpEntry",
+            "saverEntry"
+          ]
         },
         {
           "path": "js/vfs/host-mount.ts",

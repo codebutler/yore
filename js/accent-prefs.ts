@@ -12,6 +12,10 @@
 // setting it (or leaving the key unset) is a no-op against :root. The
 // attribute name and localStorage key MUST stay in sync with the early
 // apply in boot.js (a classic script; it can't import this module).
+// Importing this module applies the stored choice, installs the cross-tab
+// storage listener, and publishes `window.yoreAccent` — main.ts imports it
+// for those side effects (boot.js already stamped the attribute for first
+// paint).
 //
 // Kept DOM-light so it imports clean under `bun test`.
 

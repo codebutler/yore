@@ -16,7 +16,7 @@ import { appsByCategory } from "../app-registry.ts";
 import { userFS, type VersionListRow, type VersionRow } from "./user-fs.ts";
 import { staticFs } from "./static-fs.ts";
 import { netFS } from "../net-fs/index.ts";
-import { appEntry, wpEntry, saverEntry, type VfsEntry } from "./entries.ts";
+import { appEntries, wpEntry, saverEntry, type VfsEntry } from "./entries.ts";
 import { getSharedPathsSync } from "../net-fs/identity.ts";
 import {
   createWriter,
@@ -131,18 +131,18 @@ const MOUNTS: Mount[] = [
     fs: staticFs({
       mountPath: "/Apps",
       subtree: {
-        "/": () => appsByCategory("app").map(appEntry),
-        "/Accessories": () => appsByCategory("accessories").map(appEntry),
-        "/Reference": () => appsByCategory("reference").map(appEntry),
-        "/Personal": () => appsByCategory("personal").map(appEntry),
-        "/System": () => appsByCategory("system").map(appEntry),
-        "/Games": () => appsByCategory("game").map(appEntry),
-        "/Games/Beta": () => appsByCategory("game-beta").map(appEntry),
-        "/Legacy": () => appsByCategory("legacy").map(appEntry),
-        "/Internet": () => appsByCategory("internet").map(appEntry),
-        "/Media": () => appsByCategory("media").map(appEntry),
-        "/Studio": () => appsByCategory("studio").map(appEntry),
-        "/Work": () => appsByCategory("desk").map(appEntry),
+        "/": () => appsByCategory("app").flatMap(appEntries),
+        "/Accessories": () => appsByCategory("accessories").flatMap(appEntries),
+        "/Reference": () => appsByCategory("reference").flatMap(appEntries),
+        "/Personal": () => appsByCategory("personal").flatMap(appEntries),
+        "/System": () => appsByCategory("system").flatMap(appEntries),
+        "/Games": () => appsByCategory("game").flatMap(appEntries),
+        "/Games/Beta": () => appsByCategory("game-beta").flatMap(appEntries),
+        "/Legacy": () => appsByCategory("legacy").flatMap(appEntries),
+        "/Internet": () => appsByCategory("internet").flatMap(appEntries),
+        "/Media": () => appsByCategory("media").flatMap(appEntries),
+        "/Studio": () => appsByCategory("studio").flatMap(appEntries),
+        "/Work": () => appsByCategory("desk").flatMap(appEntries),
       },
       xattrs: {
         "/": { icon: "px-blocks" },
@@ -169,10 +169,10 @@ const MOUNTS: Mount[] = [
     fs: staticFs({
       mountPath: "/System",
       subtree: {
-        "/Apps": () => appsByCategory("service").map(appEntry),
+        "/Apps": () => appsByCategory("service").flatMap(appEntries),
         "/Toys": () => appsByCategory("wallpaper").map(wpEntry),
         "/Savers": () => appsByCategory("saver").map(saverEntry),
-        "/Settings": () => appsByCategory("setting").map(appEntry),
+        "/Settings": () => appsByCategory("setting").flatMap(appEntries),
       },
       xattrs: {
         "/": { icon: "px-toolcase" },

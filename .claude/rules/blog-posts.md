@@ -32,11 +32,12 @@ keeping. They're the thing nobody writes and everybody wishes existed.
   file used to keep a hand-curated list of posts and it was removed on
   purpose — it caused constant merge conflicts across parallel branches/PRs.
   Just add the new post file; nothing else in `blog/README.md` needs editing.
-- **Do regenerate the blog RSS feed:** run `bun run build:blog-feed` and
-  commit the updated `blog/feed.xml` with the post (full rendered HTML per
-  item — Beacon's built-in "Development Blog" subscription reads it). The XML
-  is machine-generated (newest-first) so conflicts after a parallel merge are
-  fixed by regenerating once — not by hand-editing.
+- **Do regenerate the blog Atom feed:** run `bun run build:blog-feed` and
+  commit the updated `blog/feed.xml` with the post (metadata + `<content src>`
+  pointing at the markdown — Beacon's built-in "Development Blog"
+  subscription reads it). The XML is machine-generated (newest-first) so
+  conflicts after a parallel merge are fixed by regenerating once — not by
+  hand-editing. Body-only edits do not change the feed.
 
 ## When to skip
 

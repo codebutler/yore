@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { absolutizeItemHtml, looksLikeFeedUrl, parseRssFeed } from "./rss.ts";
+import {
+  absolutizeItemHtml,
+  entryMetaHtml,
+  fetchRssFeed,
+  looksLikeFeedUrl,
+  parseRssFeed,
+} from "./rss.ts";
 
 const FEED = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -69,5 +75,84 @@ describe("looksLikeFeedUrl", () => {
     expect(looksLikeFeedUrl("a".repeat(64))).toBe(false);
     expect(looksLikeFeedUrl("hello world")).toBe(false);
     expect(looksLikeFeedUrl("")).toBe(false);
+  });
+});
+
+const ATOM = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Development Blog</title>
+  <id>https://yore.computer/blog/feed.xml</id>
+  <entry>
+    <title>Example &amp; sons</title>
+    <id>2026-08-01-example</id>
+    <link rel="alternate" type="text/markdown" href="2026-08-01-example.md"/>
+    <published>2026-08-01T12:34:56Z</published>
+    <author><name>Claude with Eric</name></author>
+    <category term="wasm"/>
+    <summary>A short blurb.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1" title="Pull request"/>
+    <content type="text/markdown" src="2026-08-01-example.md"/>
+  </entry>
+</feed>`;
+
+describe("parseRssFeed Atom", () => {
+  test("reads content@src, author, categories; leaves body as summary", () => {
+    const feed = parseRssFeed(ATOM, "blog/feed.xml");
+    expect(feed.title).toBe("Development Blog");
+    expect(feed.items.length).toBe(1);
+    const item = feed.items[0];
+    expect(item.id).toBe("rss:blog/feed.xml#2026-08-01-example");
+    expect(item.contentSrc).toBe("2026-08-01-example.md");
+    expect(item.contentType).toBe("text/markdown");
+    expect(item.creator).toBe("Claude with Eric");
+    expect(item.categories).toEqual(["wasm"]);
+    expect(item.body).toBe("A short blurb.");
+    expect(item.related?.[0]?.title).toBe("Pull request");
+  });
+});
+
+describe("entryMetaHtml", () => {
+  test("carries date, author, links, and tag pills as SEMANTIC markup", () => {
+    const html = entryMetaHtml({
+      id: "rss:blog/feed.xml#2026-08-01-example",
+      author: "blog/feed.xml",
+      ts: Date.parse("2026-08-01T12:34:56Z"),
+      title: "Example",
+      body: "",
+      format: "html",
+      guid: "2026-08-01-example",
+      creator: "Claude with Eric",
+      categories: ["wasm"],
+      related: [{ href: "https://github.com/codebutler/pc/pull/1", title: "Pull request" }],
+    });
+    expect(html).toContain(`<time datetime="2026-08-01T12:34:56Z">2026-08-01</time>`);
+    expect(html).toContain("Claude with Eric");
+    expect(html).toContain("Pull request");
+    expect(html).toContain(`<p class="blog-meta">`);
+    expect(html).toContain(`<span class="blog-tag">wasm</span>`);
+    expect(html).not.toContain("style=");
+  });
+});
+
+describe("fetchRssFeed", () => {
+  test("dereferences Atom content@src markdown and renders HTML", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const u = String(input);
+      if (u.includes("feed.xml")) return new Response(ATOM, { status: 200 });
+      if (u.includes("2026-08-01-example.md")) {
+        return new Response("---\ntitle: Example\n---\n\nHello **world**\n", { status: 200 });
+      }
+      return new Response("missing", { status: 404 });
+    }) as typeof fetch;
+    try {
+      const feed = await fetchRssFeed("blog/feed.xml");
+      const item = feed.items[0];
+      expect(item.body).toContain("Hello <strong>world</strong>");
+      expect(item.body).toContain("Pull request");
+      expect(item.body).toContain("<h1>Example &amp; sons</h1>");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

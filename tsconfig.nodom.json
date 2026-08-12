@@ -175,6 +175,7 @@
     "js/apps/tic80/index.ts",
     "js/apps/tic80/view.ts",
     "js/apps/tic80/engine.ts",
+    "js/apps/tic80/tic80-window.ts",
     "js/apps/reversi/index.ts",
     "js/apps/reversi/view.ts",
     "js/apps/reversi/reversi-model.ts",

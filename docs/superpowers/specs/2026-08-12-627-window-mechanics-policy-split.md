@@ -429,32 +429,45 @@ change removes the largest upward dependency in the file and is what lets
 | `js/window-manager/window-el.ts` (88) | absorbed into `sdk/platform/window.ts` — **but NOT in W1; see below** | `WINDOW_SEL` becomes platform-private; `closestWindow`/`isWindowEl` become `El.closestWindow()`/`windowAt()`; `isWindowMinimized`/`isWindowClosed` become `handle.flags()` reads. The `WindowEl` expando interface dissolves (Decision 4). |
 
 **`window-el.ts` cannot be deleted in W1 — its importers are the whole tree.**
-The file is 88 lines, which makes it look like a W1-sized bite. It is not: **33
+The file is 88 lines, which makes it look like a W1-sized bite. It is not: **30
 other files import it**, most of them far outside this leg's scope, and final-
-state rule 1 forbids leaving a compatibility re-export behind. Measured:
+state rule 1 forbids leaving a compatibility re-export behind.
+
+*How this was counted, because a loose grep gets it wrong:* match the import
+**specifier**, not the string `window-el` —
+`grep -rn 'from "[^"]*window-el\(\.ts\)\?"' js/ sdk/ --include=*.ts --include=*.js -l`
+→ 30 files (31 counting `window-el.ts` itself), with no dynamic `import()` of
+it anywhere. A bare `grep -l window-el` **over-counts**, because several files
+only *mention* the module in a comment. **12** of the 30 import `WINDOW_SEL` by
+name.
 
 - **In this leg (fine, they convert as their wave lands):** `js/window-actions.ts`,
   `js/window-manager/index.ts`, `js/window-manager/cluster.ts`, `js/app-mount.ts`,
-  `js/window-shortcuts.ts`, `js/virtual-desktops.ts`, `js/windows.ts`,
-  `sdk/gui/window-surface.ts`, `sdk/platform/dom.ts`.
+  `js/window-shortcuts.ts`, `js/virtual-desktops.ts`, `js/windows.ts`.
 - **#876's territory:** `js/desktop/index.ts`, `js/taskbar/task-buttons.ts`,
   `js/taskbar/show-desktop.ts`, `js/dialog.ts`, `js/properties-window.ts`,
   `js/activity.ts`, `js/main.ts`, `js/scripting/system-events.ts`,
-  `js/wren/app-dispatch.ts`, `js/wasm-canvas.ts`, `sdk/platform/engine-host.ts`.
+  `js/wren/app-dispatch.ts`, `js/wasm-canvas.ts`.
 - **App drivers:** `js/apps/filer/filer-window.ts`, `js/apps/scribe/index.ts`,
   `js/apps/terminal/index.ts`, `js/apps/chopper/chopper-window.ts`,
-  `js/apps/tic80/tic80-driver.ts`, and the toy games (snake, arkanoid, chomp,
-  invaders, mines, tetris, walls).
+  `js/apps/tic80/tic80-driver.ts`, and the toy games (snake, arkanoid,
+  asteroids, chomp, invaders, mines, tetris, walls).
 
-Seventeen of those use `WINDOW_SEL` directly (including
-`sdk/platform/vendors/xterm-terminal.ts`, which imports the constant without
-importing the module's functions). So **W1 creates the handle and leaves
-`window-el.ts` in place**; deleting it is a later, separately-scoped step that
-must carry its importers — realistically alongside or after #876, since a third
-of them are shell files this leg explicitly does not touch. Recording it here
-because the honest version is worth more than the tidy one: **W1's scope
-shrank**, and a W1 that also tried to delete this file could not be
-independently type-clean, which is the property the staging depends on.
+**Every importer is under `js/`; nothing in `sdk/` imports it** — and that is
+deliberate, not luck. `sdk/platform/dom.ts` (`:33-38`) and
+`sdk/platform/engine-host.ts` (`:37-42`) each inline the selector as a private
+`const TK_WINDOW_SEL = ".yore-window"`, with a comment saying why: platform must
+not depend on `js/`. `sdk/gui/window-surface.ts` mentions the module only in
+comments. That posture is correct, and it makes the eventual deletion strictly
+easier — platform has no edge to cut.
+
+So **W1 creates the handle and leaves `window-el.ts` in place**; deleting it is
+a later, separately-scoped step that must carry its importers — realistically
+alongside or after #876, since a third of them are shell files this leg
+explicitly does not touch. Recording it here because the honest version is worth
+more than the tidy one: **W1's scope shrank**, and a W1 that also tried to
+delete this file could not be independently type-clean, which is the property
+the staging depends on.
 | `js/html-canvas.ts` (1,049) | `sdk/platform/compositor.ts` | It is a wrapper around Chromium's `drawElementImage` + nested `<canvas layoutsubtree>` — by the epic's own test ("wraps a native browser capability code above the boundary cannot reproduce") this is a platform capability, not a program. It is also forced: `window-frame`, `window-actions`, `dialog-host`, and all five effects import it, so it cannot stay in `js/` once they leave. **Not in the ticket's inventory.** |
 | `js/window-effects/{gl-stage,genie,cube,burn,wobbly}.ts` (1,732) | `sdk/platform/window-effects.ts` (+ a small `effects/` dir) | See Decision 6. |
 | `dialog-host.ts`'s modal half (~350 of 946) | `sdk/platform/modal-host.ts` | The host div + backdrop, the refcounted `inert` registry, `collectFocusable`/`deepActiveElement`/`trapTab`, `document.fullscreenElement`/`exitFullscreen`, and the adopted `DIALOG_HOST_CSS`. The epic already names focus management as a platform primitive; this is it. |
@@ -747,7 +760,7 @@ the same commit. Ledger flips are noted, but see the honest accounting below.
 
 | # | PR | Contents | Gate/ledger delta |
 |---|---|---|---|
-| **W1** | **platform window handle + geometry** | New `sdk/platform/window.ts`: the interned `WindowHandle`, the flags model (incl. `snapRegion`), geometry (absorbs all of `js/window-frame.ts`), `onDisconnect`, `onResize`, `beginTitleEdit`'s signature, `desktopRoot()`, `onDesktopPointerDown`. `El.closestWindow()` retyped to `WindowHandle`. The 11 `host*(win: unknown)` free functions in `dom.ts` deleted, call sites (stickies, filer, machines, wine) moved to methods. `setDevHook` widened to `(name: string, fn: unknown)` so W3/W4 can route their console hooks. `js/window-frame.test.ts` moves and grows. **`js/window-manager/window-el.ts` is NOT deleted here** — 33 files import it, most outside this leg (see Decision 3). **No behavior change, no policy touched.** | new gate file added (empty list); `check-gui-dom` unchanged |
+| **W1** | **platform window handle + geometry** | New `sdk/platform/window.ts`: the interned `WindowHandle`, the flags model (incl. `snapRegion`), geometry (absorbs all of `js/window-frame.ts`), `onDisconnect`, `onResize`, `beginTitleEdit`'s signature, `desktopRoot()`, `onDesktopPointerDown`. `El.closestWindow()` retyped to `WindowHandle`. The 11 `host*(win: unknown)` free functions in `dom.ts` deleted, call sites (stickies, filer, machines, wine) moved to methods. `setDevHook` widened to `(name: string, fn: unknown)` so W3/W4 can route their console hooks. `js/window-frame.test.ts` moves and grows. **`js/window-manager/window-el.ts` is NOT deleted here** — 30 files import it, most outside this leg (see Decision 3). **No behavior change, no policy touched.** | new gate file added (empty list); `check-gui-dom` unchanged |
 | **W2** | **invert `window-surface.ts`** | Intent events + gesture value events (Decision 2); the six `js/` imports deleted; policy injected. `window-manager`/`window-actions`/`cluster` bind the intents at mount. `yore-window-geom-changed` deleted, all 6 listeners → `onGeomSettled`. `beginTitleEdit` **implemented** here (the titlebar label DOM is this file's). **`check-gui-dom.mjs`'s `window-surface.ts` allowlist entry deleted.** | **allowlist 11 → 10 entries; window-surface 5 globals → 0** |
 | **W3** | **window-manager + cluster → policy** | `index.ts` and `cluster.ts` onto handles; 12 `querySelectorAll` → registry reads; `MutationObserver` → `onFlagsChange`; `registerReflowCluster` deleted; `snapRectFor` retyped to `SnapRegion` and `reapplyMaximized` reads `flags().snapRegion`. Extract + bun-test `stacking.ts`, `dock-layout.ts`, `snap-geom.ts`. `windows.ts` deleted. **Route `window-{geom-store,snap-prefs}.ts` through `sdk/platform/storage.ts` + the widened `setDevHook` before enrolling them.** | +3 files on the new gate (+2 pref files once routed) |
 | **W4** | **effects host** | `js/html-canvas.ts` → `sdk/platform/compositor.ts`; the five effect modules → `sdk/platform/window-effects.ts`; `wobbly-model` stays as-is; `prefs` stays but is **routed** through `sdk/platform/storage.ts` + `setDevHook` first. `window-actions`'s FLIP moves in. | +2 files on the new gate (+`prefs` once routed) |
@@ -788,7 +801,7 @@ ticket, and both **shrink W1** — which is the right outcome, not a
 disappointment: an independently type-clean W1 is what the whole staging rests
 on.
 
-- **`js/window-manager/window-el.ts` is not W1's to delete.** 33 files import
+- **`js/window-manager/window-el.ts` is not W1's to delete.** 30 files import
   it and a third of them are #876 shell files; final-state rule 1 forbids the
   re-export bridge that would otherwise make a W1 deletion tractable. W1 builds
   the handle *beside* it and leaves it alone; its removal is scoped separately,
@@ -970,6 +983,36 @@ labelled links** (`[before](url)` / `[after](url)`) — never `![`, never
   to `Set<WindowHandle>` is a small, mechanical part of W6; the rest of the
   file (services, tray ownership, packages, scripting) stays for #876.
 - wine ×3 and `chopper-window.ts` — active dev / documented residue.
+- **`sdk/platform/vendors/xterm-terminal.ts` imports up into `js/apps/` — a
+  layering inversion, and NOT this leg's to fix.** Noted here because it was
+  found while auditing `window-el`'s importers and is easy to miss. The file
+  has three imports from an app:
+
+  ```
+  :52  import { createDynamicColors } from "../../../js/apps/terminal/term-colors.ts";
+  :53  import { parseOsc133 }        from "../../../js/apps/terminal/term-marks.ts";
+  :56  import type { TerminalRenderer, PromptMark } from "../../../js/apps/terminal/renderer-types.ts";
+  ```
+
+  Two value imports and one type-only import, from **platform** — the bottom
+  layer — into a **program**. It is the mirror image of the
+  `window-surface.ts` upward-import problem this doc already documents, and it
+  points the wrong way for exactly the reason the epic exists.
+
+  What makes it easy to miss is that the file's own comment three lines below
+  (`:139`) asserts the opposite posture — "not through `js/css-import.ts` —
+  `sdk/platform/` doesn't depend on `js/`, same posture as `engine-host.ts`'s
+  inlined `TK_WINDOW_SEL`" — so the file reads as if it were clean. (That
+  comment is also the reason an earlier draft of this section wrongly listed
+  the file as a `window-el` importer: it names `TK_WINDOW_SEL` in prose while
+  importing nothing of the sort.)
+
+  **Out of scope here.** This leg touches neither xterm nor the terminal, and
+  fixing it means deciding where `term-colors`/`term-marks`/`renderer-types`
+  belong — platform, a shared `js/` service, or inverted behind a
+  program-supplied renderer interface — which is platform-hygiene work owned by
+  whichever leg takes that on (raised separately on #627). Do **not** fold it
+  into W1–W6.
 
 ## Corrections to the ticket and the docs
 

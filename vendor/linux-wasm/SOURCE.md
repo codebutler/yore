@@ -128,7 +128,11 @@ real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@d438b86 on 2026-07-12.
+<<<<<<< HEAD
+<!-- runtime-sync --> Engine synced from nix-wasm@b431e6f on 2026-08-12.
+=======
+<!-- runtime-sync --> Engine synced from nix-wasm@b431e6f on 2026-08-12.
+>>>>>>> 0b4f37f (fix(linux): re-vendor engine — sommelier -X no longer kills its own client)
 
 > Local-ahead (Phase 4e, 2026-06-19): `boot.js` (expose `pushIn` on the handle —
 > surfaces `os.wayland_push_in` for async server→guest events) and `kernel-worker.js`

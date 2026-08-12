@@ -11,8 +11,8 @@
 import { DynamicLoader } from "./dylink.js";
 import { makeCaptureStack, isPendingUnwind, stopUnwind, startRewind } from "./asyncify.js";
 import { instrument as softmmuInstrument, isInstrumented } from "./softmmu-pass.js";
+import { UserFault, readUser, readUserCString, writeUser } from "./mmu-uaccess.js";
 import { FfiTrampolines } from "./ffi-codegen.js";
-import { EchoDevice } from "./virtio/echo-device.js";
 import { WlDevice } from "./virtio/wl-device.js";
 import { NetDevice } from "./virtio/net-device.js";
 import { BlkDevice } from "./virtio/blk-device.js";
@@ -109,6 +109,48 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// A string denoting the runner name (same as Worker name), useful for debugging.
   let runner_name = "[Unknown]";
 
+  // pc (worker #7, xchat-irc-setup spawn-corruption investigation): gated debug
+  // logging for the exec/task-creation path, OFF BY DEFAULT (same posture as
+  // trace_syscalls above — this is a diagnostic aid, not a permanent trace).
+  // Enable with SPAWN_DEBUG=1 in the environment of the Node harness (worker_
+  // threads inherit process.env, so no init-message plumbing is needed for the
+  // Node smokes this was built to drive; a browser session has no process.env
+  // and this stays silent there). Logs, per exec/task-create: the binary's
+  // data_start/table_start/pt_base + byte range, and every memory.grow() call
+  // (old/new page count) — the exact facts needed to tell whether a NEW task's
+  // data segment lands inside the byte range still occupied by another live
+  // task's .data (the hypothesis behind the real Xvfb Popen()->posix_spawn()
+  // .data corruption: ProcVector[] correct before the spawn, corrupted right
+  // after, before the child produced any output — see userspace/spawn-canary-
+  // test.c's file comment for the full case history).
+  const SPAWN_DEBUG = typeof process !== "undefined" && !!(process.env && process.env.SPAWN_DEBUG);
+  const sdbg = (...args) => {
+    if (SPAWN_DEBUG) console.error(`[spawn-dbg ${runner_name}]`, ...args);
+  };
+
+  /// pc (#128 MMU boot speed): content-keyed cache of compiled user-executable
+  /// Modules, seeded from the host at worker creation (init message). Under the
+  /// software MMU EVERY exec must instrument the binary (softmmu-pass over a
+  /// multi-MB wasm) + compile it — seconds per exec — and a shell-heavy boot
+  /// spawns the SAME busybox dozens of times, each in a FRESH worker, so nothing
+  /// was ever reused (the boot took minutes and CI timed out once the #166
+  /// crashes were fixed). WebAssembly.Module is structured-cloneable and clones
+  /// share compiled code, so the host holds the canonical cache and each new
+  /// worker gets a snapshot; a miss here instruments+compiles locally and posts
+  /// the module back (exec_module_add) for all future workers. Keyed on a
+  /// 2xFNV-1a content hash + length of the PRE-instrument bytes (instrumentation
+  /// is deterministic, so equal inputs => equal instrumented module).
+  let exec_modules = new Map();
+  const exec_hash = (bytes) => {
+    let h1 = 0x811c9dc5 | 0;
+    let h2 = 0x01000193 | 0;
+    for (let i = 0; i < bytes.length; i++) {
+      h1 = (Math.imul(h1 ^ bytes[i], 0x01000193) | 0) >>> 0;
+      h2 = (Math.imul(h2 ^ bytes[i], 0x0100019b) | 0) >>> 0;
+    }
+    return h1.toString(16) + ":" + h2.toString(16) + ":" + bytes.length;
+  };
+
   /// SAB-backed storage for last process in switch_to (when it returns back from another task).
   let switch_to_last_task = null;
 
@@ -171,6 +213,17 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// table and every access faults forever (the #129 two-user-task fork bug —
   /// single-task A2 smokes never switch between two user tasks, so never hit it).
   let own_pt_base = 0;
+
+  /// #175 (MMU fork+exec): set true immediately before the kernel's wasm_collapse()
+  /// export is called to abandon the user call stack after exec() (see
+  /// wasm_user_mode_tail below). wasm_collapse() raises a GENUINE wasm trap
+  /// (unreachable), which — unlike the legacy host JS Trap throw — is NOT catchable
+  /// by user wasm-EH catch/catch_all (nix's fork child wraps execve in catch(...),
+  /// which SWALLOWED the JS-throw collapse → old code on the new address space →
+  /// SIGSEGV, #175). The trap surfaces at run_user_entry as a RuntimeError; this flag
+  /// tells user_executable_error it is the deliberate exec collapse, not a crash.
+  /// Only MMU-fork kernels export wasm_collapse; NOMMU keeps the JS-throw path.
+  let reload_pending = false;
 
   /// An exception type used to abort part of execution (useful for collapsing the call stack of user code).
   class Trap extends Error {
@@ -331,17 +384,23 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// serviceable from a userspace task worker.
   let virtio_queues = null;
 
-  /// squashfs image bytes for the BlkDevice (VW_DEV_BLK=3); set from the boot
-  /// message in init(). Zero-length when no squashfs was provided (--no-nix).
+  /// squashfs image bytes for the seed BlkDevice (VW_DEV_BLK=3); set from the
+  /// boot message in init(). Zero-length when no squashfs was provided (--no-nix).
   let squashfsImage = new Uint8Array(0);
+  /// #177: RW state-disk image + dirty bitmap (VW_DEV_BLK_STATE=1 → /dev/vdb).
+  /// SharedArrayBuffer views handed in via the boot message; absent → no state
+  /// disk (installer-only / busybox boots).
+  let stateDiskImage = null;
+  let stateDiskDirty = null;
 
   /// Wayland Phase 1 (1a/1b): the JS virtio device models for the `virtio_wasm`
   /// transport, keyed by the host device index `dev` the guest passes in every
   /// import call. Lazily built on first use because they need the guest's
   /// raise_interrupt export (only available once vmlinux_instance exists; the
   /// kick comes from the CPU-0 worker, which holds the same shared `memory`).
-  /// The transport assigns dev=0 to virtio_wl and dev=1 to the echo self-test,
-  /// with irq = VIRTIO_WASM_IRQ_BASE(8) + dev (see drivers/virtio/virtio_wasm.c).
+  /// The transport assigns dev=0 to virtio_wl and (since ABI 12 / #177) dev=1 to
+  /// the RW state blk (reclaiming the echo self-test slot), with
+  /// irq = VIRTIO_WASM_IRQ_BASE(8) + dev (see drivers/virtio/virtio_wasm.c).
   ///
   /// CPU-0 RULE (1a finding, now owned by VirtioWasmDevice): pc boots maxcpus=1,
   /// so CPU 0 is the only online CPU; the kernel's nominal IRQ_CPU=1 idle loop
@@ -351,7 +410,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// memory.atomic.wait64's on raised_irqs[0], and dispatches on wake.
   const VIRTIO_WASM_IRQ_BASE = 8;
   const VW_DEV_WL = 0;
-  const VW_DEV_ECHO = 1;
+  // #177: RW state disk (/dev/vdb). Reclaims host index 1 from VW_DEV_ECHO.
+  const VW_DEV_BLK_STATE = 1;
   const VW_DEV_NET = 2;
   const VW_DEV_BLK = 3;
   // Issue #10 option 3: virtio-vsock — AF_VSOCK socket channel for the /Ctl
@@ -496,8 +556,23 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           forwardNotify: (dev, q) => port.postMessage({ method: "virtioconsole_notify", dev, q }),
         });
         publish_raised_irqs_addr();
-      } else if (id === VW_DEV_ECHO) d = new EchoDevice(common);
-      else if (id === VW_DEV_NET) {
+      } else if (id === VW_DEV_BLK_STATE) {
+        // #177: RW installed-system disk. Image + dirty bitmap are SABs from
+        // the host init message (shared across every worker). Host always
+        // provides at least a 1 MiB stub when the caller omitted stateDisk —
+        // never allocate a private buffer here (mkfs on one worker / mount on
+        // another would see different bytes). Dirty bits use Atomics (blk-disk.js)
+        // so concurrent task-worker kicks cannot lose a mark.
+        const image =
+          stateDiskImage && stateDiskImage.byteLength ? stateDiskImage : new Uint8Array(0);
+        d = new BlkDevice({
+          ...common,
+          image,
+          readOnly: false,
+          dirtyBitmap: stateDiskDirty,
+          onDirty: () => port.postMessage({ method: "blk_dirty", dev: id }),
+        });
+      } else if (id === VW_DEV_NET) {
         // virtio-net: this worker owns the TX queue (guest egress). Each frame
         // the guest transmits is posted FIRE-AND-FORGET to the main thread,
         // which enqueues it on handle.net.readable. RX (host→guest) is driven
@@ -677,6 +752,24 @@ import { SharedQueues } from "./virtio/shared-queues.js";
     /// pc (new exec ABI): `bin_start`/`bin_end` are now a byte range in the
     /// SHARED kernel memory (binfmt_wasm places the user binary there); compile
     /// it straight from that range. No host Module cache / key resolution.
+    ///
+    /// RETURNS 0 when the image is loaded, nonzero when the host REJECTS it —
+    /// #179 hardening. A binary the host cannot run (e.g. the software-MMU
+    /// instrumentation pass refuses one that does not export __get_tls_base) used
+    /// to throw here; the rejection then surfaced from the promise chain with no
+    /// kernel context, and raise_exception() -> make_task_dead() PANICKED the
+    /// guest ("Aiee, killing interrupt handler!") — one bad user binary killed the
+    /// system. Now start_thread() sees the status and kills just that task (see
+    /// kernel.nix postPatch). NOT an ENGINE_ABI change: only an existing import's
+    /// return type moves, so an old kernel discards the value and a new kernel on
+    /// an old engine reads undefined-coerced-to-0 = "loaded" — i.e. both mixes keep
+    /// the previous behaviour. See abi.js's NOT-A-BUMP note.
+    ///
+    /// Only SYNCHRONOUSLY detectable rejections are reported: the instrument pass
+    /// and the table-size probe run inline here, whereas WebAssembly.compile is a
+    /// promise, so a malformed-module compile error still takes the old late path.
+    /// That is the bound of this fix, not an oversight — #179's class (a missing
+    /// required import/export) is exactly the synchronous one.
     wasm_load_executable: (bin_start, bin_end, data_start, table_start, pt_base) => {
       reset_syscall_trace(); // pc (#139): re-arm the per-exec syscall-trace budget
       // pc (#130): a fresh program image — drop the old image's dynamic-linking
@@ -695,10 +788,63 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       // layout. Skip if the image is already instrumented (a test fixture the
       // harness pre-instrumented — isInstrumented checks the __mmu_start export).
       // NOMMU kernels pass pt_base 0 and this is a no-op (byte-identical boot).
-      if (Number(pt_base || 0) !== 0 && !isInstrumented(bytes)) {
-        bytes = softmmuInstrument(bytes, { checked: true, exportControls: true });
+      // pc (#128 MMU boot speed): on the software MMU, check the content-keyed
+      // Module cache BEFORE the expensive instrument+compile (see exec_modules'
+      // declaration for the design). NOMMU (pt_base 0) keeps its original
+      // byte-identical path.
+      let table_initial;
+      try {
+        if (Number(pt_base || 0) !== 0) {
+          const key = exec_hash(bytes);
+          const hit = exec_modules.get(key);
+          if (hit) {
+            user_executable = Promise.resolve(hit.module);
+            table_initial = hit.table_initial;
+          } else {
+            if (!isInstrumented(bytes)) {
+              bytes = softmmuInstrument(bytes, { checked: true, exportControls: true });
+            }
+            table_initial = table_import_initial(bytes);
+            user_executable = WebAssembly.compile(bytes);
+            const ti = table_initial;
+            user_executable.then(
+              (m) => {
+                exec_modules.set(key, { module: m, table_initial: ti });
+                port.postMessage({
+                  method: "exec_module_add",
+                  hash: key,
+                  module: m,
+                  table_initial: ti,
+                });
+              },
+              () => {}, // compile errors surface via the normal await path
+            );
+          }
+        } else {
+          user_executable = WebAssembly.compile(bytes);
+          table_initial = table_import_initial(bytes);
+        }
+      } catch (e) {
+        // #179: the host cannot run this image. Report it to start_thread instead
+        // of throwing — a throw from here escapes into the kernel's own wasm
+        // frames and only lands later, contextless, in raise_exception() ->
+        // make_task_dead() -> panic("Aiee, killing interrupt handler!"). Leave NO
+        // half-loaded image behind (the kernel will not set _TIF_RELOAD_PROGRAM,
+        // but be explicit) and let the kernel kill just the execing task.
+        console.error(
+          `[user-exec ${runner_name}] rejecting exec image (${bytes.length} bytes): ${e}`,
+        );
+        // A WebAssembly.compile() may already be in flight (the throw can come
+        // from the table probe that runs after it). Nobody will await it now, so
+        // swallow its rejection or the runtime reports an unhandled rejection on
+        // top of the real, already-logged cause.
+        if (user_executable) user_executable.catch(() => {});
+        user_executable = null;
+        user_executable_params = null;
+        user_executable_instance = null;
+        user_executable_imports = null;
+        return 1;
       }
-      user_executable = WebAssembly.compile(bytes);
       user_executable_params = {
         data_start: data_start,
         table_start: table_start,
@@ -708,21 +854,42 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         pt_base: Number(pt_base || 0),
         // pc (#139 Gate 0.2): size the user table from the binary's import
         // section (a table smaller than declared fails instantiate).
-        table_initial: table_import_initial(bytes),
+        table_initial: table_initial,
       };
+      sdbg(
+        `wasm_load_executable: bin=[0x${Number(bin_start).toString(16)}..0x${Number(bin_end).toString(16)}]` +
+          ` (0x${(Number(bin_end) - Number(bin_start)).toString(16)} bytes)` +
+          ` data_start=0x${Number(data_start).toString(16)} table_start=0x${Number(table_start).toString(16)}` +
+          ` pt_base=0x${Number(pt_base || 0).toString(16)} table_initial=0x${Number(table_initial).toString(16)}`,
+      );
 
       // We release our reference already, just to be sure. The promise chain will still have a reference until the
       // kernel exits back to userland, which will termintate the user executable with a Trap.
       user_executable_instance = null;
       user_executable_imports = null;
+      return 0; // #179: image loaded (see the doc comment above)
     },
 
     /// Handle user mode return (e.g. from syscall) that should not proceed normally. (Not called on normal returns.)
     wasm_user_mode_tail: (flow) => {
       if (flow == -1) {
-        // Exec has been called and we should not return from the syscall. Trap() to collapse the call stack of the user
-        // executable. When swallowed, run the new user executable that was already preloaded by wasm_load_executable().
+        // Exec has been called and we should not return from the syscall. Collapse the call stack of the user
+        // executable. When collapsed, run the new user executable that was already preloaded by wasm_load_executable().
         // This takes precedence of signal handlers or signal return - no reason to run any old user code!
+        if (vmlinux_instance.exports.wasm_collapse) {
+          // #175: MMU-fork kernels export wasm_collapse(), which raises a GENUINE wasm trap
+          // (unreachable). Unlike a host JS throw (below), a real trap is NOT catchable by user
+          // wasm-EH catch/catch_all — so nix's fork child (execve wrapped in catch(...) under
+          // -fwasm-exceptions) can no longer SWALLOW the exec collapse and scribble old code onto
+          // the freshly-exec'd address space (the #175 SIGSEGV). reload_pending tells the run-loop
+          // .catch this RuntimeError is the deliberate collapse. See probes: a trap stays
+          // uncatchable across the __wasm_syscall_N and wasm_user_mode_tail JS import frames.
+          reload_pending = true;
+          vmlinux_instance.exports.wasm_collapse(); // never returns (traps)
+          throw new Error("wasm_collapse() returned (it should trap)!");
+        }
+        // Legacy NOMMU path: no catch_all is ever live across exec (posix_spawn execs from a C
+        // clone-thunk), so the catchable host JS throw propagates cleanly to the run-loop .catch.
         throw new Trap("reload_program");
       } else if (flow >= 1 && flow <= 3) {
         // First, handle any signal (possibly stacked). Then, handle any signal return (happens after stacked signals).
@@ -775,6 +942,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
     wasm_cpu_clock_get_monotonic: () => {
       // Convert this double in ms to u64 in us.
       // Modern browsers can on good days reach 5us accuracy, given that the platform supports it.
+      // The `performance.timeOrigin +` anchoring is LOAD-BEARING, not decorative: the kernel's
+      // read_persistent_clock64 (patches/kernel/0028) reads this import's ABSOLUTE value at boot
+      // to initialize CLOCK_REALTIME (the guest's wall clock / "RTC"). A 0-based monotonic value
+      // here would silently boot the guest at the 1970 epoch, which breaks TLS certificate
+      // validation ("not yet valid") and with it Cachix substitution. The clocksource itself only
+      // consumes deltas, which is why this doubled as the persistent clock with no new import.
       return BigInt(Math.round(1000 * (performance.timeOrigin + performance.now()))) * 1000n;
     },
 
@@ -850,6 +1023,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
 
       runner_name = message.runner_name;
       if (message.trace_syscalls) trace_enabled = true; // pc (#139): opt-in deep-debug syscall tracing (off by default)
+      // pc (#128 MMU boot speed): compiled-Module cache seeded by the host at
+      // worker creation (see exec_module_cache in kernel-host.js). A snapshot —
+      // modules first compiled AFTER this worker was created aren't in it, which
+      // is fine: exec falls back to instrument+compile and posts the result back
+      // for future workers.
+      if (message.exec_modules) exec_modules = message.exec_modules;
       memory = message.memory;
       locks = message.locks;
       switch_to_last_task = message.last_task; // Only defined for tasks and CPU 0 (init task).
@@ -863,18 +1042,36 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       if (message.squashfs) {
         squashfsImage = new Uint8Array(message.squashfs);
       }
+      // #177: RW state disk (SAB views — same buffer every worker + main).
+      if (message.stateDisk) {
+        stateDiskImage = new Uint8Array(message.stateDisk);
+      }
+      if (message.stateDiskDirty) {
+        stateDiskDirty = new Uint8Array(message.stateDiskDirty);
+      }
 
       if (message.user_executable) {
         // We are in a new runner that should duplicate the user executable. Happens when someone calls clone().
         // pc (new exec ABI): the binary lives as a byte range in the SHARED
         // kernel memory; compile it straight from there (no host Module cache).
-        host_callbacks.wasm_load_executable(
+        const rejected = host_callbacks.wasm_load_executable(
           message.user_executable.bin_start,
           message.user_executable.bin_end,
           message.user_executable.data_start,
           message.user_executable.table_start,
           message.user_executable.pt_base,
         );
+        // #179: unreachable in practice — a clone re-loads the image the PARENT
+        // already loaded successfully, and the pass is deterministic. There is no
+        // kernel context here to reject into (this is a worker message, not the
+        // execve syscall), so just say so loudly; the setup below then fails on the
+        // absent module through the existing user_executable_error path.
+        if (rejected) {
+          console.error(
+            `[user-exec ${runner_name}] clone re-load REJECTED the parent's image — ` +
+              "this should be impossible (the parent loaded it and the pass is deterministic)",
+          );
+        }
         // pc (#130): a cloning parent's dynamic-linking snapshot — replayed
         // after the user instance is created (wasm_load_executable above just
         // reset it, so set it after).
@@ -1166,37 +1363,78 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             //      dylink.js — GOT resolution, elem-slot dlsym, fpcast rule).
             // dlopen(NULL) is __wasm_dlopen(0,0,0,flags) → handle 1 (the main
             // program); dlsym handle 0 = RTLD_DEFAULT (global scope).
+            // Every pointer these imports receive is a USER VIRTUAL address.
+            // On NOMMU that IS the linear-memory offset; under the software MMU
+            // it is not, and reading it raw fetches unrelated bytes (the
+            // widget-factory "Could not find signal handler" failure: dlsym's
+            // name read; dltest's "not a wasm dylink module": dlopen's image
+            // read). All user reads/writes below therefore go through the
+            // host-side soft uaccess walk (mmu-uaccess.js) keyed on THIS
+            // worker's own_pt_base (0 on NOMMU → identity, byte-identical to
+            // the raw path). A UserFault (non-present page — the host cannot
+            // demand-fault, see mmu-uaccess.js) is logged loudly and turned
+            // into the surface's clean failure code, never a wrong read.
             __wasm_dl_probe: (bufPtr, bufLen, outPtr) => {
-              const b = new Uint8Array(memory.buffer).subarray(
-                Number(bufPtr),
-                Number(bufPtr) + Number(bufLen),
-              );
-              const r = ensure_dyn_loader().probe(b);
-              if (typeof r === "number") return r;
-              const dv = new DataView(memory.buffer);
-              dv.setUint32(Number(outPtr), r.memSize, true);
-              dv.setUint32(Number(outPtr) + 4, r.memAlign, true); // log2, as in dylink.0
-              dv.setUint32(Number(outPtr) + 8, r.tableSize, true);
-              return 0;
+              try {
+                const b = readUser(memory.buffer, own_pt_base, Number(bufPtr), Number(bufLen));
+                const r = ensure_dyn_loader().probe(b);
+                if (typeof r === "number") return r;
+                const out = new Uint8Array(12);
+                const odv = new DataView(out.buffer);
+                odv.setUint32(0, r.memSize, true);
+                odv.setUint32(4, r.memAlign, true); // log2, as in dylink.0
+                odv.setUint32(8, r.tableSize, true);
+                writeUser(memory.buffer, own_pt_base, Number(outPtr), out);
+                return 0;
+              } catch (e) {
+                if (!(e instanceof UserFault)) throw e;
+                console.error(`[dl ${runner_name}] __wasm_dl_probe: ${e.message}`);
+                return -14; // -EFAULT
+              }
             },
             __wasm_dlopen: (bufPtr, bufLen, memoryBase, flags) => {
               if (Number(bufPtr) === 0) return 1; // dlopen(NULL) → the main program
-              const b = new Uint8Array(memory.buffer).subarray(
-                Number(bufPtr),
-                Number(bufPtr) + Number(bufLen),
-              );
-              // musl RTLD_GLOBAL = 0x100; default (RTLD_LOCAL) modules don't
-              // serve symbols to later loads or RTLD_DEFAULT searches.
-              return ensure_dyn_loader().load(b, Number(memoryBase), {
-                name: `dlopen@${Number(bufPtr)}`,
-                global: (Number(flags) & 0x100) !== 0,
-              });
+              // Software-MMU gap (loud, clean — never silent corruption): a
+              // REAL side module's code is instantiated by DynamicLoader
+              // without softmmu instrumentation, so under a nonzero pt_base
+              // its own loads/stores would bypass translation entirely and
+              // read/write the wrong physical bytes. Refuse the load until
+              // side-module instrumentation lands (nix-wasm#185;
+              // dlopen(NULL)+dlsym — the GModule/GtkBuilder path — is
+              // fully supported above/below, the main image IS instrumented).
+              if (own_pt_base) {
+                console.error(
+                  `[dl ${runner_name}] __wasm_dlopen: side modules are not yet ` +
+                    `softmmu-instrumented — refusing load under the software MMU ` +
+                    `(pt_base=0x${own_pt_base.toString(16)}); dlopen(NULL)/dlsym is unaffected`,
+                );
+                return -8; // -ENOEXEC → a clean dlerror, not a mis-executing module
+              }
+              try {
+                const b = readUser(memory.buffer, own_pt_base, Number(bufPtr), Number(bufLen));
+                // musl RTLD_GLOBAL = 0x100; default (RTLD_LOCAL) modules don't
+                // serve symbols to later loads or RTLD_DEFAULT searches.
+                return ensure_dyn_loader().load(b, Number(memoryBase), {
+                  name: `dlopen@${Number(bufPtr)}`,
+                  global: (Number(flags) & 0x100) !== 0,
+                });
+              } catch (e) {
+                if (!(e instanceof UserFault)) throw e;
+                console.error(`[dl ${runner_name}] __wasm_dlopen: ${e.message}`);
+                return -14; // -EFAULT
+              }
             },
             __wasm_dlsym: (handle, namePtr) => {
-              return ensure_dyn_loader().dlsym(
-                Number(handle),
-                get_cstring(memory, Number(namePtr)),
-              );
+              try {
+                return ensure_dyn_loader().dlsym(
+                  Number(handle),
+                  readUserCString(memory.buffer, own_pt_base, Number(namePtr)),
+                );
+              } catch (e) {
+                if (!(e instanceof UserFault)) throw e;
+                console.error(`[dl ${runner_name}] __wasm_dlsym: ${e.message}`);
+                return 0; // symbol lookup fails cleanly (dlerror), cause is logged
+              }
             },
 
             // pc (#126 Track C / #130): runtime libffi. The in-tree
@@ -1212,6 +1450,25 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             // Canonical-thunk targets (fpcast'd modules) get the (i64×128)->i64
             // ABI; the loader decides from which module owns table[funcIndex].
             __wasm_ffi_call: (funcIndex, argPtr, retPtr, sigPtr, sigLen) => {
+              // Software-MMU gap, same shape as __wasm_dlopen's (loud, clean):
+              // the generated trampoline is a runtime wasm module whose loads/
+              // stores at argPtr/retPtr are NOT softmmu-instrumented, so under
+              // a nonzero pt_base it would read args from / write the result to
+              // the wrong physical bytes. Refuse — the C backend turns a
+              // nonzero return into its loud wasm_ffi_unsupported() abort
+              // ("runtime trampoline call failed"), the existing never-mis-call
+              // contract. The static trampoline table (compiled INTO the
+              // calling binary, instrumented with it) is unaffected and covers
+              // every in-tree caller. Tracked with side-module instrumentation
+              // in nix-wasm#185.
+              if (own_pt_base) {
+                console.error(
+                  `[ffi ${runner_name}] __wasm_ffi_call: runtime trampolines are not yet ` +
+                    `softmmu-instrumented — refusing under the software MMU ` +
+                    `(pt_base=0x${own_pt_base.toString(16)}); the static-table fast path is unaffected`,
+                );
+                return 1;
+              }
               const u8 = new Uint8Array(memory.buffer);
               const base = Number(sigPtr);
               const CODES = [null, "i32", "i64", "f32", "f64"];
@@ -1332,7 +1589,48 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           // pointers) has none, so the export is absent. Calling it unconditionally
           // would throw and kill the process at startup. Guard it exactly like the
           // __wasm_call_ctors call below (an optional dylink-module startup export).
-          if (instance.exports.__wasm_apply_data_relocs) {
+          //
+          // pc (worker #7, xchat-irc-setup spawn-corruption fix): apply data relocs
+          // ONLY for a fresh exec, never for a clone child. Unlike
+          // WebAssembly.instantiate()'s implicit __wasm_init_memory (atomic-flag-
+          // gated, so a CLONE_VM child sharing the parent's data_start correctly
+          // finds the flag already set and skips re-copying data segments /
+          // re-clearing bss — see the doc comment on `let woken = …` above), this
+          // explicit call used to be UNCONDITIONAL — it re-ran for every
+          // instantiation, exec OR clone. __wasm_apply_data_relocs blindly rewrites
+          // every relocatable (pointer-valued) global in linear memory to its
+          // LINK-TIME computed value — it has no notion of "was this already
+          // relocated" or "did runtime code subsequently mutate this slot on
+          // purpose". For a FRESH EXEC (should_call_clone_callback == false) that is
+          // correct and necessary — a new program image's own pointer-valued globals
+          // must be relocated to ITS instance's __memory_base. But a clone child
+          // (should_call_clone_callback == true — a CLONE_VM/CLONE_VFORK
+          // clone-with-fn child, a pthread, or an MMU fork child; see
+          // __ret_from_fork, which returns 1 exactly for tasks created WITHOUT a
+          // kernel-thread fn) shares (or COWs) the PARENT's data_start/memory
+          // verbatim: the relocations there are already applied and may have been
+          // legitimately mutated by the running program since. Re-running them
+          // stomped that live state back to link-time defaults — e.g. Xvfb's
+          // AddExtension() writes ProcVector[135] = ProcXkbDispatch over its
+          // dix/tables.c static initializer ProcBadRequest, and the xkbcomp
+          // posix_spawn reverted it, breaking XkbUseExtension for every X client.
+          // Reduced repro + regression guard: userspace/spawn-canary-test.c round 6
+          // (init-canary: 65536/65536 function-pointer entries reverted per spawn
+          // before this gate; spawn-canary-smoke.mjs gates it in CI). The gate is
+          // generic — it keys ONLY on the kernel's clone-vs-exec signal, never on
+          // which program is running. Note the flag is read here BEFORE
+          // user_executable_run consumes+resets it, and a clone child that later
+          // execs re-instantiates through user_executable_chain with the flag
+          // already false, so the fresh image still gets its relocs.
+          sdbg(
+            `__wasm_apply_data_relocs check: present=${!!instance.exports.__wasm_apply_data_relocs} ` +
+              `should_call_clone_callback(=clone child, NOT a fresh exec)=${should_call_clone_callback} ` +
+              `${should_call_clone_callback ? "SKIPPING (shared/COW parent memory already relocated)" : "applying"} ` +
+              `data_start=0x${Number(user_executable_params.data_start).toString(16)} ` +
+              `bin=[0x${user_executable_range ? Number(user_executable_range.bin_start).toString(16) : "?"}..` +
+              `0x${user_executable_range ? Number(user_executable_range.bin_end).toString(16) : "?"}]`,
+          );
+          if (instance.exports.__wasm_apply_data_relocs && !should_call_clone_callback) {
             instance.exports.__wasm_apply_data_relocs();
           }
           if (should_call_clone_callback) {
@@ -1429,6 +1727,35 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             // Ideally libc would do this instead of the usual __init_array stuff (e.g. override __libc_start_init in
             // musl). However, a reference to __wasm_call_ctors becomes a GOT import in -fPIC code, perhaps rightfully
             // so with the current implementation and use case on LLVM. Anyway, we do it here, slightly early on...
+            //
+            // pc (#166, MMU flip): the ctors run BEFORE _start -> __libc_start_main -> __init_tp installs the real
+            // thread pointer, so __musl_tp is still 0 here. Any TLS-touching ctor (libc++ iostream init ->
+            // __uselocale -> __pthread_self()->locale, or plain `errno` at offsetof(struct pthread, errno_val)
+            // == 0x1c) then dereferences a null struct pthread — masked on NOMMU (page 0 is readable linear
+            // memory), a SIGSEGV under CONFIG_MMU that took down every exec'd binary in startup. Seed a valid
+            // main-thread pointer first (musl __set_thread_area.c __wasm_early_tp_init, when present);
+            // __init_tp later installs the real main pthread. Guarded so an older guest libc without the export
+            // just keeps the pre-fix behaviour (fine on NOMMU) — but LOUD on the MMU, see #179 below.
+            if (instance.exports.__wasm_early_tp_init) {
+              instance.exports.__wasm_early_tp_init();
+            } else if (user_executable_params.pt_base) {
+              // pc (#179): on the software MMU the seed is NOT optional — without
+              // it the first TLS-touching ctor stores through a null `struct
+              // pthread` (libc++ ios_base::Init -> errno at VA 0x1c) and the
+              // process SIGSEGVs before _start. The permissive guard above exists
+              // for older NOMMU libcs, so it silently swallowed the 57MB clang's
+              // missing export (toolchain/guest-clang.nix drops --export-all, and
+              // its hand-written export list had drifted) and #179 read as
+              // "clang fails under the softmmu translate". Say so out loud
+              // instead: a startup crash in the very next ctor is now labelled.
+              // Diagnostic only — behaviour is unchanged, so no ENGINE_ABI bump.
+              console.error(
+                "[user-exec] MMU guest image lacks __wasm_early_tp_init: its ctors will " +
+                  "run with a NULL thread pointer and any TLS/errno touch will SIGSEGV " +
+                  "before _start. Relink it with toolchain/wasm-host-exports.nix " +
+                  "(nix-wasm#179).",
+              );
+            }
             if (instance.exports.__wasm_call_ctors) {
               instance.exports.__wasm_call_ctors();
             }
@@ -1443,6 +1770,15 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       };
 
       const user_executable_error = (error) => {
+        if (reload_pending) {
+          // #175: the deliberate exec stack-collapse arrived as an UNCATCHABLE wasm trap
+          // (RuntimeError from the kernel's wasm_collapse()). Consume the flag and run the new
+          // user code already loaded by wasm_load_executable(). (MMU-fork kernels; NOMMU uses the
+          // catchable "reload_program" Trap below.) A trap re-thrown from the signal-delivery
+          // try/catch — exec() from inside a signal handler — also lands here with this flag set.
+          reload_pending = false;
+          return user_executable_chain();
+        }
         if (error instanceof Trap) {
           if (error.kind == "reload_program") {
             // Someone called exec and the currently executing code should stop. We should run the new user code already

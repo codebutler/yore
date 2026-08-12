@@ -5,10 +5,11 @@
 // Also covers the dac-enable → one request handshake without a real
 // AudioContext (schedule is a no-op until ensureAudio unlocks).
 //
-// v86-audio-bridge.ts only ever talks to js/audio.ts's `createDacToneBus()`
-// seam now (the real Web Audio node graph lives behind it, #627 Phase 3) —
-// this fake implements just enough of that contract (now()/scheduleStereo())
-// for the pacing logic under test; no AudioContext/GainNode faking needed.
+// v86-audio-bridge.ts only ever talks to sdk/platform/audio.ts's
+// `createDacToneBus()` seam now (the real Web Audio node graph lives behind
+// it, #627 Phase 3) — this fake implements just enough of that contract
+// (now()/scheduleStereo()) for the pacing logic under test; no
+// AudioContext/GainNode faking needed.
 
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
@@ -33,7 +34,7 @@ function fakeDacToneBus() {
   };
 }
 
-mock.module("../../../audio.ts", () => ({
+mock.module("../../../../sdk/platform/audio.ts", () => ({
   createDacToneBus: fakeDacToneBus,
 }));
 

@@ -30,7 +30,7 @@
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import * as vfs from "../../vfs/index.ts";
 import {
   onGlobalKeys,
@@ -130,8 +130,8 @@ export async function bootEngine({
     }
 
     // ── main-thread audio: schedule the worker's PCM gaplessly on master gain ──
-    // getAudioCtx/getMasterGain resolve through js/audio.ts's loose seam — this
-    // file never names AudioContext/GainNode (not nodom-legal; see
+    // getAudioCtx/getMasterGain resolve through sdk/platform/audio.ts's loose
+    // seam — this file never names AudioContext/GainNode (not nodom-legal; see
     // .claude/rules/workers.md's audio-type note).
     let nextAudioTime = 0;
     const playPCM = (sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void => {

@@ -1,6 +1,6 @@
 // boxed-driver.ts — main-thread shell for the BoxedWine worker.
 // netSab + wmSab + audioSab → createSockServicer / createWmServicer /
-// createAudioServicer → vnet / WineRootlessHost / js/audio.ts.
+// createAudioServicer → vnet / WineRootlessHost / sdk/platform/audio.ts.
 // Guest winepc.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/pcwm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";

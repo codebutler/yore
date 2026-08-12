@@ -1,6 +1,6 @@
 // Web Audio synthesis for Chopper. The AudioContext is the SYSTEM one
-// (js/audio.ts's ensureAudio/getAudioCtx) — created lazily on the first
-// ensure() so we don't run afoul of the browser autoplay policy or fail
+// (sdk/platform/audio.ts's ensureAudio/getAudioCtx) — created lazily on the
+// first ensure() so we don't run afoul of the browser autoplay policy or fail
 // to load in headless/SSR environments. Chopper keeps its OWN master
 // gain wired straight to ctx.destination (deliberately NOT the system
 // getMasterGain(), so the desktop volume/mute controls don't move the
@@ -12,10 +12,10 @@
 //
 // This file is no-DOM app code (tsconfig.nodom.json): it never names a
 // Web Audio or localStorage type. The node types below are DERIVED from
-// the js/audio.ts seam's own return types, so the shape is declared in
-// exactly zero places here.
+// the sdk/platform/audio.ts seam's own return types, so the shape is declared
+// in exactly zero places here.
 
-import { ensureAudio, getAudioCtx } from "../../audio.ts";
+import { ensureAudio, getAudioCtx } from "../../../sdk/platform/audio.ts";
 import { storage } from "../../app-state.ts";
 
 const STORAGE_KEY = "yore.chopper.mute";

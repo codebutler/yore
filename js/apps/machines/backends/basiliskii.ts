@@ -29,7 +29,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
 } from "../../../vfs/index.ts";
-import { ensureAudio } from "../../../audio.ts";
+import { ensureAudio } from "../../../../sdk/platform/audio.ts";
 import { getClipboardText as getPcClipboardText, readSystemClipboard } from "../../../clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 

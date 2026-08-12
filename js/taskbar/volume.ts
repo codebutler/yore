@@ -1,7 +1,7 @@
 // Volume control tray icon. Registered at boot alongside the clock so
 // the tray strip has a permanent system entry. Click → small vertical
 // slider flyout above the icon; right-click → Mute / Unmute. State
-// lives in js/audio.js (already persisted to localStorage).
+// lives in js/audio.ts (already persisted to localStorage).
 //
 // The slider is a custom widget instead of <input type="range"> so it
 // can pick up the CRT chrome cleanly — accent track, accent fill from

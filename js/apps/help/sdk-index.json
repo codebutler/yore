@@ -112,34 +112,16 @@
         {
           "path": "js/audio.ts",
           "title": "audio",
-          "blurb": "Web Audio plumbing: a single AudioContext, a master gain that backends route into, and two analyser nodes the visuali…",
+          "blurb": "Audio POLICY: the desktop-wide master volume/mute preference (persisted + mirrored on the bus), the system beep, and …",
           "exports": [
             "TOPIC_AUDIO",
             "audioProp",
-            "getAudioCtx",
-            "getMasterGain",
-            "getAnalyserFFT",
-            "getAnalyserWave",
-            "hasAnalysers",
-            "readFrequencyData",
-            "readWaveData",
-            "audioNow",
-            "audioSampleRate",
-            "audioOutputLatencySec",
-            "workletLatencySec",
             "getMasterVolume",
             "isMuted",
             "setMasterVolume",
             "setMuted",
-            "ensureAudio",
-            "createPcmPlayer",
             "beep",
-            "loadScript",
-            "loadWorkletModule",
-            "createMixBus",
-            "createDacToneBus",
-            "createPcmStream",
-            "loadSharedWorkletModule"
+            "loadScript"
           ]
         },
         {

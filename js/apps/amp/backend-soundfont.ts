@@ -7,12 +7,13 @@
 //
 // #807 DOM-free port: every `AudioContext`/`AudioNode` this file used to hold
 // is gone. `getAudioCtx()`/`audioNow()`/`audioOutputLatencySec()` (the loose
-// js/audio.ts seam) supply plain numbers; the live context/destination that
+// sdk/platform/audio.ts seam) supply plain numbers; the live context/destination that
 // must reach the UMD `Soundfont.instrument()` call and the drum synth stay
 // OPAQUE (`unknown`) here — each of those seams takes `unknown` on ITS side
 // and casts once internally, so this file never names an audio type at all.
 
-import { getAudioCtx, loadScript, audioNow, audioOutputLatencySec } from "../../audio.ts";
+import { loadScript } from "../../audio.ts";
+import { getAudioCtx, audioNow, audioOutputLatencySec } from "../../../sdk/platform/audio.ts";
 import { playDrumHit } from "../../../sdk/platform/drum-synth.ts";
 
 const SOUNDFONT_PLAYER_URL = new URL(

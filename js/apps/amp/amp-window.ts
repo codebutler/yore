@@ -29,7 +29,7 @@ import {
 import { createCanvas, attachCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
 import { prefersDark } from "../../../sdk/gui/toolkit.ts";
-import { hasAnalysers, readFrequencyData, readWaveData } from "../../audio.ts";
+import { hasAnalysers, readFrequencyData, readWaveData } from "../../../sdk/platform/audio.ts";
 import { createSeekBar } from "../../components/seek-bar.ts";
 import { mountSequencer, type SequencerHandle, type SequencerMidi } from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";

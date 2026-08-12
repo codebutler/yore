@@ -9,8 +9,9 @@
 // real time (the device paces completions, so this only happens transiently)
 // drops the excess loudly rather than buffering unbounded.
 //
-// This file is loaded with audioWorklet.addModule() (see js/audio.js
-// loadWorkletModule) — it runs in the AudioWorkletGlobalScope, not the page.
+// This file is loaded with audioWorklet.addModule() (see
+// sdk/platform/audio.ts's loadWorkletModule) — it runs in the
+// AudioWorkletGlobalScope, not the page.
 
 const GUEST_RATE = 48000;
 const MAX_BUFFERED_FRAMES = GUEST_RATE * 4;

@@ -19,7 +19,7 @@
 // getBoundingClientRect to settle" dance is gone — the board is fixed-size
 // and the centering is deterministic.
 
-import { BOARD_PAD, CARD_H, CARD_W } from "../../../../sdk/gui/card-table.ts";
+import { BOARD_PAD, CARD_H, CARD_W, pyramidSlotPos } from "../../../../sdk/gui/card-table.ts";
 import { makeDeck, shuffle } from "../../../card-engine/deck.ts";
 import { play as sfx } from "../../../card-engine/sfx.ts";
 import type { CardId, CardSpec, CardTable, GameCtx, GameHandle, PileSpec, Suit } from "./types.ts";
@@ -27,7 +27,11 @@ import type { CardId, CardSpec, CardTable, GameCtx, GameHandle, PileSpec, Suit }
 const ROWS = 7;
 const SPACING_X = CARD_W + 6;
 const SPACING_Y = Math.floor(CARD_H * 0.36);
-const PYR_W = ROWS * SPACING_X;
+// The triangle's own footprint: the bottom row is ROWS cards wide, i.e.
+// ROWS - 1 steps plus one card — the old `ROWS * SPACING_X` counted a
+// trailing gap that isn't there (MIN_W's 560 floor wins either way).
+const PYR_W = (ROWS - 1) * SPACING_X + CARD_W;
+const PYR_TOP = 30;
 const PYR_H = ROWS * SPACING_Y + CARD_H;
 
 export const MIN_W = Math.max(560, PYR_W + 40);
@@ -61,16 +65,20 @@ function isPyramidSaved(x: unknown): x is PyramidSnapshot {
 
 type PyrRef = { kind: "pyr"; row: number; col: number; card: Card } | { kind: "waste"; card: Card };
 
-function pyramidStartX(): number {
-  // center the bottom row
-  return (CLIENT_W - PYR_W) / 2 + SPACING_X / 2;
-}
+// The triangle, centered on the board by the shared, bun-tested helper
+// (sdk/gui/card-table-geom.ts). What this replaced derived a single `startX`
+// from the widest row and then applied the per-row half-step shift on top of
+// it, so every row below the apex marched left and row 6 started at x = -102,
+// clipped off the board — issue #873.
+const PYR_LAYOUT = {
+  clientW: CLIENT_W,
+  spacingX: SPACING_X,
+  spacingY: SPACING_Y,
+  top: PYR_TOP,
+};
 
 function slotPos(row: number, col: number): { x: number; y: number } {
-  const startX = pyramidStartX();
-  const x = startX + col * SPACING_X - row * (SPACING_X / 2);
-  const y = 30 + row * SPACING_Y;
-  return { x, y };
+  return pyramidSlotPos(PYR_LAYOUT, row, col);
 }
 
 const slotPileId = (row: number, col: number): string => `P${row}-${col}`;

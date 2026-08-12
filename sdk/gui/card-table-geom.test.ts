@@ -6,6 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  BOARD_PAD,
   CARD_H,
   CARD_W,
   DOWN_FAN,
@@ -15,8 +16,10 @@ import {
   pickHitPile,
   pileFootprintRect,
   pileSlotPos,
+  pyramidSlotPos,
   rankLabel,
   type GeomPile,
+  type PyramidLayout,
 } from "./card-table-geom.ts";
 
 function pile(over: Partial<GeomPile> = {}): GeomPile {
@@ -106,6 +109,74 @@ describe("slot/footprint rects", () => {
       right: CARD_W,
       bottom: 2 * 22 + CARD_H,
     });
+  });
+});
+
+describe("pyramidSlotPos (issue #873 — the pyramid is centered, not clipped)", () => {
+  // Pyramid solitaire's real board: MIN_W 560 of content plus the CardTable's
+  // own padding on both sides (cards are positioned against the padding box),
+  // a one-card-plus-6px horizontal step, and a 7-row triangle.
+  const ROWS = 7;
+  const PYRAMID: PyramidLayout = {
+    clientW: 560 + 2 * BOARD_PAD,
+    spacingX: CARD_W + 6,
+    spacingY: Math.floor(CARD_H * 0.36),
+    top: 30,
+  };
+  const slots = (layout: PyramidLayout, rows: number) =>
+    Array.from({ length: rows }, (_, r) =>
+      Array.from({ length: r + 1 }, (_, c) => pyramidSlotPos(layout, r, c)),
+    );
+
+  test("every slot lands inside the board — the bottom row is no longer at x = -102", () => {
+    const rows = slots(PYRAMID, ROWS);
+    expect(rows[ROWS - 1][0].x).toBe(66); // was -102 before the fix
+    for (const row of rows) {
+      for (const { x } of row) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(PYRAMID.clientW - CARD_W);
+      }
+    }
+  });
+
+  test("every row is centered on the board — equal margins left and right", () => {
+    for (const row of slots(PYRAMID, ROWS)) {
+      const left = row[0].x;
+      const right = PYRAMID.clientW - (row[row.length - 1].x + CARD_W);
+      expect(left).toBeCloseTo(right);
+    }
+  });
+
+  test("the apex sits over the middle of the bottom row", () => {
+    const apex = pyramidSlotPos(PYRAMID, 0, 0);
+    const bottomMid = pyramidSlotPos(PYRAMID, ROWS - 1, (ROWS - 1) / 2);
+    expect(apex.x).toBeCloseTo(bottomMid.x);
+    expect(apex.x).toBeCloseTo((PYRAMID.clientW - CARD_W) / 2);
+  });
+
+  test("each card straddles the two it covers, one step apart along a row", () => {
+    const step = PYRAMID.spacingX;
+    expect(pyramidSlotPos(PYRAMID, 3, 1).x - pyramidSlotPos(PYRAMID, 3, 0).x).toBe(step);
+    // (row+1, col) and (row+1, col+1) are the two cards (row, col) rests on
+    expect(pyramidSlotPos(PYRAMID, 4, 2).x).toBe(pyramidSlotPos(PYRAMID, 3, 2).x - step / 2);
+    expect(pyramidSlotPos(PYRAMID, 4, 3).x).toBe(pyramidSlotPos(PYRAMID, 3, 2).x + step / 2);
+  });
+
+  test("rows step down by spacingY from the top", () => {
+    expect(pyramidSlotPos(PYRAMID, 0, 0).y).toBe(PYRAMID.top);
+    expect(pyramidSlotPos(PYRAMID, 6, 3).y).toBe(PYRAMID.top + 6 * PYRAMID.spacingY);
+  });
+
+  test("centering holds for any board width, step, and row count", () => {
+    for (const clientW of [400, 588, 1000]) {
+      for (const rows of [1, 4, 9]) {
+        const layout: PyramidLayout = { clientW, spacingX: 70, spacingY: 30, top: 0 };
+        const row = slots(layout, rows)[rows - 1];
+        const left = row[0].x;
+        const right = clientW - (row[row.length - 1].x + CARD_W);
+        expect(left).toBeCloseTo(right);
+      }
+    }
   });
 });
 

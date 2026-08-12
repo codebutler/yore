@@ -22,7 +22,7 @@ let muted = storage.getBool("yore-cards-muted", false);
 function ensureCtx() {
   if (ctx) return ctx;
   try {
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx = new AudioContext();
     master = ctx.createGain();
     master!.gain.value = muted ? 0 : 0.5;
     master!.connect(ctx.destination);

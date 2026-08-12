@@ -26,6 +26,7 @@ import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../app-registry.ts";
 import { glyphForApp } from "../../icon-glyph.ts";
 import { getConfig, setConfig, previewSaver } from "../../screensaver-orchestrator.ts";
+import { saverOptedOut } from "../../boot-flags.ts";
 
 // The registry/orchestrator are inferred-typed .js modules keyed by dynamic app
 // ids — widen once at the boundary instead of casting at every lookup.
@@ -83,8 +84,11 @@ function screensaverView(
 
   function preview(id: string | null): void {
     if (!id) return;
+    // Don't hide the settings window unless the takeover actually starts —
+    // with ?saver=0, previewSaver is a no-op and hiding would leave an empty
+    // desktop with no saver and no obvious way back.
+    if (!previewSaver(id)) return;
     hooks.requestHide();
-    previewSaver(id);
   }
 
   // ── saver pool ──
@@ -148,12 +152,13 @@ function screensaverView(
 
   // ── preview + timeout rows ──
   // Standard tinted secondary face (Button.tint()).
+  const previewBlocked = saverOptedOut();
   const previewBtn = new Button("Preview")
     .tint()
-    .bindDisabled(computed(() => selected.get() == null))
+    .bindDisabled(computed(() => selected.get() == null || previewBlocked))
     .bindStyle(
       "opacity",
-      computed(() => (selected.get() == null ? "0.5" : "1")),
+      computed(() => (selected.get() == null || previewBlocked ? "0.5" : "1")),
     )
     .onClick(() => preview(selected.get()));
 

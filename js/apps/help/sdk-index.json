@@ -207,6 +207,12 @@
           ]
         },
         {
+          "path": "js/boot-flags.ts",
+          "title": "boot-flags",
+          "blurb": "Automation / headed-session guards for boot chrome.",
+          "exports": ["welcomeSuppressed", "saverOptedOut", "saverIdleSuppressed"]
+        },
+        {
           "path": "js/boot-session.ts",
           "title": "boot-session",
           "blurb": "Boot session: the full-screen curtain shown during boot, plus the mobile-resolution warning and the Win2000-style log…",
@@ -883,25 +889,6 @@
             "maximizeWindow",
             "unmaximizeWindow",
             "snapWindow"
-          ]
-        },
-        {
-          "path": "js/window-frame.ts",
-          "title": "window-frame",
-          "blurb": "Window frame geometry — the positioned box a `.yore-window` occupies on the desktop.",
-          "exports": [
-            "WIN_HOST_CLASS",
-            "frameOf",
-            "isHosted",
-            "formatZIndex",
-            "readFrame",
-            "readFramePx",
-            "readFramePxOf",
-            "readFrameComputedPx",
-            "readFrameScreenRect",
-            "frameScreenRectFromStyle",
-            "writeFrame",
-            "writeFrameOf"
           ]
         },
         {

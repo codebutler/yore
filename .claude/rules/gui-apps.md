@@ -593,10 +593,11 @@ differs. Don't re-derive this — copy the spine and swap the body.
     screenshot bare wallpaper and diff 0. Freeze animations/transitions via
     the adopted sheet only; leave the classes alone.
   - **Hide every other yore-window before an element screenshot.** Boot
-    auto-opens the welcome sticky AND Tips (seeded startup alias) ABOVE your
-    target; `element.screenshot()` captures whatever composites on top of
-    its box, identically on both revs. `display: none` the non-target
-    windows in the same evaluate that freezes animations.
+    used to auto-open the welcome sticky AND Tips (seeded startup alias)
+    ABOVE your target; `element.screenshot()` captures whatever composites
+    on top of its box, identically on both revs. Pass `?welcome=0` (see
+    CLAUDE.md) so those don't launch at all, and still `display: none` any
+    other non-target windows in the same evaluate that freezes animations.
   - **Eyeball at least one shot per run** (Read the PNG). A diff of two
     wrong screenshots still reads 0 — the number alone proves nothing.
   - Assert the target paints (`getComputedStyle(win).opacity === "1"`)

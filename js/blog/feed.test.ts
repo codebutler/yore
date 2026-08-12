@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { BlogPostMeta } from "./posts.ts";
-import { buildBlogFeedXml, metaHeaderHtml, rfc822FromIso } from "./feed.ts";
+import { buildBlogFeedXml } from "./feed.ts";
 import { parseRssFeed } from "../beacon/rss.ts";
 
 const post: BlogPostMeta = {
@@ -15,28 +15,27 @@ const post: BlogPostMeta = {
   summary: "A short blurb.",
 };
 
-const render = (md: string) => `<md>${md}</md>`;
-
-describe("rfc822FromIso", () => {
-  test("formats UTC instants; empty on junk", () => {
-    expect(rfc822FromIso("2026-08-01T12:34:56Z")).toBe("Sat, 01 Aug 2026 12:34:56 GMT");
-    expect(rfc822FromIso("nope")).toBe("");
-  });
-});
-
 describe("buildBlogFeedXml", () => {
-  const xml = buildBlogFeedXml([post], new Map([[post.slug, "Hello **world**"]]), render);
+  const xml = buildBlogFeedXml([post]);
 
-  test("escapes XML text fields and carries full content in CDATA", () => {
+  test("emits Atom 1.0 with out-of-line markdown content", () => {
+    expect(xml).toContain(`<feed xmlns="http://www.w3.org/2005/Atom">`);
     expect(xml).toContain("<title>Example &amp; sons</title>");
-    expect(xml).toContain(`<guid isPermaLink="false">2026-08-01-example</guid>`);
-    expect(xml).toContain("<pubDate>Sat, 01 Aug 2026 12:34:56 GMT</pubDate>");
-    expect(xml).toContain("<category>wasm</category>");
-    // Body was prefixed with the frontmatter title as an H1.
-    expect(xml).toContain("# Example & sons");
+    expect(xml).toContain("<id>2026-08-01-example</id>");
+    expect(xml).toContain("<published>2026-08-01T12:34:56Z</published>");
+    expect(xml).toContain(`<category term="wasm"/>`);
+    expect(xml).toContain(`<content type="text/markdown" src="2026-08-01-example.md"/>`);
+    expect(xml).toContain(
+      `<link rel="alternate" type="text/markdown" href="2026-08-01-example.md"/>`,
+    );
+    expect(xml).toContain(
+      `<link rel="related" href="https://github.com/codebutler/pc/pull/1" title="Pull request"/>`,
+    );
+    expect(xml).not.toContain("content:encoded");
+    expect(xml).not.toContain("<![CDATA[");
   });
 
-  test("round-trips through Beacon's parser", () => {
+  test("round-trips metadata through Beacon's parser; body stays out of line", () => {
     const feed = parseRssFeed(xml, "blog/feed.xml");
     expect(feed.title).toBe("Development Blog");
     expect(feed.items.length).toBe(1);
@@ -44,35 +43,18 @@ describe("buildBlogFeedXml", () => {
     expect(item.id).toBe("rss:blog/feed.xml#2026-08-01-example");
     expect(item.title).toBe("Example & sons");
     expect(item.ts).toBe(Date.parse("2026-08-01T12:34:56Z"));
-    expect(item.body).toContain("Hello **world**");
-    expect(item.body).toContain("Pull request");
+    expect(item.contentSrc).toBe("2026-08-01-example.md");
+    expect(item.contentType).toBe("text/markdown");
+    expect(item.creator).toBe("Claude with Eric");
+    expect(item.categories).toEqual(["wasm", "toolkit"]);
+    expect(item.body).toBe("A short blurb.");
   });
 
   test("is deterministic", () => {
-    expect(buildBlogFeedXml([post], new Map([[post.slug, "Hello **world**"]]), render)).toBe(xml);
-  });
-});
-
-describe("metaHeaderHtml", () => {
-  test("carries date, author, links, and tag pills as SEMANTIC markup", () => {
-    const html = metaHeaderHtml(post);
-    expect(html).toContain(`<time datetime="2026-08-01T12:34:56Z">2026-08-01</time>`);
-    expect(html).toContain("Claude with Eric");
-    expect(html).toContain("Pull request");
-    expect(html).toContain("Session");
-    expect(html).toContain(`<p class="blog-meta">`);
-    expect(html).toContain(`<span class="blog-tag">wasm</span>`);
+    expect(buildBlogFeedXml([post])).toBe(xml);
   });
 
-  test("inlines no styling — the reader's ARTICLE_CSS owns the look", () => {
-    expect(metaHeaderHtml(post)).not.toContain("style=");
-  });
-});
-
-describe("buildBlogFeedXml body", () => {
-  test("leaves images unstyled for the reader to size", () => {
-    const xml = buildBlogFeedXml([post], new Map([[post.slug, "x"]]), () => `<img src="a.png">`);
-    expect(xml).toContain(`<img src="a.png">`);
-    expect(xml).not.toContain("max-width:100%");
+  test("feed updated is the newest post's date", () => {
+    expect(xml).toContain("<updated>2026-08-01T12:34:56Z</updated>");
   });
 });

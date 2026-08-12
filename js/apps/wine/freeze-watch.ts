@@ -24,10 +24,18 @@
 //                                        busy DOING guest work, not stalled
 //                                        waiting. Look at dispatch cost.
 //
-// We cannot sample DURING a stall — the main thread is what's stalled — so the
-// classification is deliberately built from before/after samples only. Anything
-// claiming to observe the inside of a main-thread stall from the main thread is
-// lying.
+// No CODE OF OURS can run during a stall — the main thread is what's stalled —
+// so the classification above is deliberately built from before/after samples
+// only. Anything claiming to observe the inside of a main-thread stall from the
+// main thread is lying.
+//
+// The one thing that CAN see inside it is the browser's own JS self-profiler,
+// which samples the thread from outside it. That answers the follow-up question
+// the verdict raises: when a stall is host-not-servicing, was the thread inside
+// OUR JavaScript (fixable by us, and the profile names the function) or inside
+// the browser's native code with no JS on the stack at all (a synchronous IPC,
+// raster, compositing — where reading our own source will never explain it)?
+// It needs `Document-Policy: js-profiling`, which dev-server.py sends.
 //
 // Usage (page driver, behind the flag):
 //   const stop = startFreezeWatch({ turnHeld, counters });
@@ -73,7 +81,34 @@ export interface FreezeRecord {
   /** Servicer round counter deltas across the stall. */
   delta: FreezeCounters;
   verdict: FreezeVerdict;
+  /**
+   * What the main thread was actually doing, from the JS self-profiler (only
+   * when the browser exposes it and the page is served `Document-Policy:
+   * js-profiling`). `jsSamples` counts samples that had a JS stack; `nativeSamples`
+   * counts samples that had NONE — time inside the browser's own C++ (a
+   * synchronous IPC, raster, GC of a kind not attributed to JS). A long stall
+   * with `jsSamples: 0` is the strongest possible evidence that no amount of
+   * reading our own JS will explain it.
+   */
+  profile?: {
+    jsSamples: number;
+    nativeSamples: number;
+    /** Heaviest leaf frames during the stall: [name, sampleCount][]. */
+    top: [string, number][];
+  };
 }
+
+/** Minimal structural shape of the JS Self-Profiling API (not in lib.dom). */
+interface ProfilerTrace {
+  frames: { name: string }[];
+  stacks: { frameId: number; parentId?: number }[];
+  samples: { timestamp: number; stackId?: number }[];
+}
+interface ProfilerLike {
+  stop(): Promise<ProfilerTrace>;
+  addEventListener?(type: string, fn: () => void): void;
+}
+type ProfilerCtor = new (opts: { sampleInterval: number; maxBufferSize: number }) => ProfilerLike;
 
 const RING = 256;
 
@@ -124,6 +159,63 @@ export function startFreezeWatch(
   let worst = 0;
   let total = 0;
 
+  // ── self-profiler ────────────────────────────────────────────────────────
+  // Nothing running ON the stalled main thread can observe the stall; the
+  // sampler runs outside it, which is the whole point. One profiler runs
+  // continuously and is harvested (then restarted) at each stall.
+  const Ctor = (globalThis as { Profiler?: ProfilerCtor }).Profiler;
+  let profiler: ProfilerLike | null = null;
+  const startProfiler = (): void => {
+    if (!Ctor) return;
+    try {
+      profiler = new Ctor({ sampleInterval: 10, maxBufferSize: 400000 });
+    } catch {
+      profiler = null; // needs Document-Policy: js-profiling
+    }
+  };
+  startProfiler();
+  if (Ctor && !profiler) {
+    console.warn(
+      "[bw-freeze] Profiler present but refused — is Document-Policy: js-profiling set?",
+    );
+  } else if (!Ctor) {
+    console.warn("[bw-freeze] no JS self-profiler — stalls will be timed but not attributed");
+  }
+
+  function harvest(startTs: number, endTs: number, rec: FreezeRecord): void {
+    const p = profiler;
+    if (!p) return;
+    profiler = null;
+    void p
+      .stop()
+      .then((trace) => {
+        let js = 0;
+        let native = 0;
+        const leaf = new Map<string, number>();
+        for (const s of trace.samples) {
+          if (s.timestamp < startTs || s.timestamp > endTs) continue;
+          if (s.stackId === undefined) {
+            native++;
+            continue;
+          }
+          js++;
+          const st = trace.stacks[s.stackId];
+          const name = st ? (trace.frames[st.frameId]?.name ?? "(anon)") : "(anon)";
+          leaf.set(name, (leaf.get(name) ?? 0) + 1);
+        }
+        const top = [...leaf].sort((a, b) => b[1] - a[1]).slice(0, 5);
+        rec.profile = { jsSamples: js, nativeSamples: native, top };
+        console.warn(
+          `[bw-freeze]   attribution: js=${js} native=${native}` +
+            (top.length
+              ? ` top=${top.map(([n, c]) => `${n}×${c}`).join(", ")}`
+              : " (no JS frames)"),
+        );
+      })
+      .catch(() => {})
+      .then(() => startProfiler());
+  }
+
   const timer = setInterval(() => {
     const now = performance.now();
     const gap = now - last;
@@ -155,6 +247,7 @@ export function startFreezeWatch(
           `turn=${rec.turnHeldBefore ? "held" : "free"}→${rec.turnHeldAfter ? "held" : "free"} ` +
           `rounds+${delta.writes}w/${delta.reads}r/${delta.polls}p`,
       );
+      harvest(last, now, rec);
     }
 
     last = now;

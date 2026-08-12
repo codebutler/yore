@@ -1,7 +1,16 @@
 # #627 Phase 4: window mechanics (platform) / policy (program) split
 
 Design doc for ticket #874 — the window-system leg of epic #627 Phase 4.
-Reviewed by Eric before any phase code lands (epic decision 7).
+Reviewed by Eric before any phase code lands (epic decision 7 — **numbering
+caveat:** the epic's decision numbers are cited inconsistently across this doc
+and #862's Phase 5 design doc. This header cites epic decision **7** as the
+review-before-code requirement; #862's header cites decision **4 + 7** for the
+same requirement; and #862's body cites decision **7** as "one PR ships a
+phase". Compounding it, *this* doc also has its own internal "Decision 7" (the
+`check-gui-dom.mjs` allowlist) which is unrelated to the epic's. The substance
+of each citation is left exactly as written — the epic is the source and
+settling what it meant is not this doc's call — but the numbering should be
+pinned down in #627 before an implementer relies on it.)
 
 Measured against `main` at `4e24ac6a` (post-#871). Every line count, symbol
 name, and gate observation below was re-measured for this doc; where it
@@ -432,6 +441,31 @@ window handoff.
 `js/types/globals.d.ts` is then **deleted**, and its `tsconfig.drivers.json`
 line with it (ledger 26 → 25). #877 item 3 closes.
 
+**Conflict with #862 Decision 6 — resolved in favour of this doc.** #862's
+Decision 6 said "`win._history` and `win._revert` survive unchanged". Both docs
+were approved, so both readings were live; **this one wins**, and #862 has been
+amended to match. The reason is structural, not stylistic: those expandos exist
+only via the `interface Window` augmentation in `js/types/globals.d.ts`, and
+retiring that augmentation **is** #877 item 3 — which W6 explicitly unblocks. If
+"survive unchanged" stood, the augmentation would have to stay alive and #877
+item 3 could never close. Per-window state belongs to the window layer, not to
+expandos on a DOM element. So `_history` and `_revert` are in item 2's list
+above like every other per-window concern: an interned-handle `WeakMap` pair in
+`window-state.ts`, consumed by the document editors through typed accessors.
+Nothing about their *behavior* changes — the `enabled` gate on
+`!isSharing(entry) && isWritablePath(path)` and `_revert.apply` reloading
+through the same sanitize/load path as a normal open both survive the move
+verbatim; only where the state lives changes.
+
+**Ordering note — W6 ↔ #862 Phase 5 (either order is fine; neither implementer
+should be surprised).** If a Phase 5 stage lands **before** W6, it may keep the
+expandos temporarily and W6 converts its call sites along with everyone else's —
+so W6's "every `win._*` call site across the app tree" includes whatever Phase 5
+added in the interim, and its call-site count should be re-derived at
+implementation time rather than taken from this doc. If **W6 lands first**,
+Phase 5's editors consume the accessors from the start. Either way the end state
+is the WeakMap seam. The same note is recorded in #862's design doc.
+
 ## Decision 5 — cross-layer event contracts
 
 | Today | Replacement |
@@ -550,6 +584,19 @@ two `.d.ts` files — no shared-`js/` window file has ever been on it. Anyone
 expecting a big ledger number from this phase will be disappointed; the
 deliverable is the seam and the new gate, and what it *unblocks* (#876's 15
 taskbar/desktop files, #877 item 3, #878's allowlist deletions).
+
+**Re-measure the ledger before trusting the 26 → 25 figure.** Every ledger
+number in this doc was measured at `4e24ac6a`, and **the baseline has already
+moved since this doc was written**: `4e24ac6a` is no longer the tip, and merges
+in flight change the count (`amp/drum-synth` + `matter-globals.d.ts`, and
+TIC-80's driver). W6's contribution is a **−1 for `globals.d.ts`**, and *that*
+is the durable claim; the absolute endpoints on either side of the arrow are
+not. An implementer must **count `tsconfig.drivers.json` at the time of the
+work** and state W6's flip relative to that count. The same caveat is recorded
+in #862's design doc, which measured its own ledger arithmetic from the same
+`4e24ac6a` baseline and counted `globals.d.ts` among its residual entries —
+**`globals.d.ts` is claimed here, by W6; #862 must not also count it.** Neither
+doc's arithmetic should be treated as the live number.
 
 **Ordering constraints (part of the approved staging).** W1 → W2 is hard (W2
 needs the handle). W3/W4 are independent of each other and both need W1. W5
@@ -706,6 +753,9 @@ labelled links** (`[before](url)` / `[after](url)`) — never `![`, never
   `matter-globals.d.ts`. **#877** (items 1, 2, 4 — item 3 is unblocked by
   this leg but still lands there).
 - Text input / selection / rich text and the 18 fenced editor files. **#862.**
+  One seam is shared and must not be re-litigated there: `win._history` /
+  `win._revert` are W6's, per Decision 4's conflict resolution and its ordering
+  note.
 - CSS closure, `css/` → zero, deleting the gate allowlist *mechanisms*, and
   removing `tsconfig.drivers.json`. **#878.** Note that phase's two documented
   blockers (`js/base-sheet.ts`'s synchronous pre-SW boot import, and

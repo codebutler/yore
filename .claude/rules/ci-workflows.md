@@ -84,14 +84,12 @@ forever waiting for a runner that never provisions.
   node. No pin needed.
 - **Pure bun** steps (`bun run …`, `bun test`) use the `setup-bun` toolchain, not
   ambient node. (But `bun run <script>` where the *package.json script* calls
-  `node` — e.g. `build:help-index` → `node scripts/build-help-index.mjs` — DOES
-  hit ambient node, so that workflow still needs the pin.)
+  `node` DOES hit ambient node, so that workflow still needs the pin.)
 - **Go/native CLIs** like `rclone` (preview-base-sync, pr-preview) — not node.
 
 ## Current state (audit, 2026-06-26)
 
 Pinned to Node 22 (have ambient-node `run:` steps):
-- `rebuild-catalogs.yml` — `build:help-index` runs `node scripts/build-help-index.mjs`
 - `e2e.yml` — runs `node scripts/e2e/*.mjs` (Playwright system e2e: disc
   install, Atlas streaming edition, Machines guest-services)
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
@@ -109,10 +107,10 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
 
 No pin needed (no ambient-node step):
-- `ci.yml` (bun-only gates: format, lint, typecheck, test), `deploy.yml` (JS
-  action), `pr-preview.yml` (rclone + JS action), `preview-base-sync.yml`
-  (rclone), `busybox-rebuild.yml` (no node), `sync-linux-engine.yml` (git/grep
-  + `peter-evans/create-pull-request` JS action).
+- `ci.yml` (bun-only gates: format, lint, typecheck, test), `rebuild-catalogs.yml`
+  (bun builders), `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS
+  action), `preview-base-sync.yml` (rclone), `busybox-rebuild.yml` (no node),
+  `sync-linux-engine.yml` (git/grep + `peter-evans/create-pull-request` JS action).
 
 ## Catalog rebuild (blog feed + help index)
 

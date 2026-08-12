@@ -8,7 +8,7 @@
 //
 // No build step runs in CI for the site itself. A `rebuild-catalogs` job on
 // main regenerates this file after merge — do not commit it from a PR.
-// `node scripts/build-help-index.mjs` still exists for local inspection.
+// `bun run build:help-index` still exists for local inspection.
 // The script is deterministic (sorted) so re-running on a clean tree
 // produces no diff.
 

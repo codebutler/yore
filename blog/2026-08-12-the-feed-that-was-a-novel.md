@@ -8,8 +8,8 @@ tags: [beacon, blog, atom, rss, merge-conflicts]
 summary: >
   blog/feed.xml had grown into a 1.9MB RSS novel — every post's full HTML,
   rewritten by every PR. Atom already had a name for "the body lives in
-  another file." We used it. Then we stopped committing the catalog from
-  PRs at all: a job on main rebuilds it after merge.
+  another file." We used it. Beacon looks the same; the committed XML is
+  a catalog again.
 ---
 
 `blog/feed.xml` was 1.9 megabytes and 25,556 lines. Every substantial PR

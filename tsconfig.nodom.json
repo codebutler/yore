@@ -144,6 +144,7 @@
     "js/apps/wine/wine-common.ts",
     "js/apps/wine/worker/protocol.ts",
     "js/apps/wine/winepc-abi.ts",
+    "js/apps/wine/freeze-watch.ts",
     "js/apps/wine/engines/boxed/wm-servicer.ts",
     "js/apps/wine/engines/boxed/audio-servicer.ts",
     "js/apps/wine/engines/boxed/app-zip.ts",

@@ -11,7 +11,15 @@ import {
   type SockServicer,
 } from "../../worker/winsock.ts";
 import { installCanvasRefocus } from "../../../../wasm-canvas.ts";
-import { createWmSab, createWmServicer, type WmServicer } from "./wm-servicer.ts";
+import {
+  createWmSab,
+  createWmServicer,
+  WM_HEADER_SLOTS,
+  WM_I_TURN,
+  WM_TURN_SERVICER,
+  type WmServicer,
+} from "./wm-servicer.ts";
+import { startFreezeWatch } from "../../freeze-watch.ts";
 import { createAudioSab, createAudioServicer, type AudioServicer } from "./audio-servicer.ts";
 import { createWineRootlessHost, type WineRootlessHost } from "../../rootless-host.ts";
 import { wineDecorations } from "../../settings.ts";
@@ -118,6 +126,7 @@ export function createBoxedWineDriver(
   let counted = false;
   let netServicer: SockServicer | null = null;
   let wmServicer: WmServicer | null = null;
+  let stopFreezeWatch: (() => void) | null = null;
   let audioServicer: AudioServicer | null = null;
   let hostFsServicer: FsServicer | null = null;
   let overlayFsServicer: FsServicer | null = null;
@@ -205,6 +214,12 @@ export function createBoxedWineDriver(
       /* ignore */
     }
     rootless = null;
+    try {
+      stopFreezeWatch?.();
+    } catch {
+      /* ignore */
+    }
+    stopFreezeWatch = null;
     try {
       wmServicer?.close();
     } catch {
@@ -403,6 +418,20 @@ export function createBoxedWineDriver(
       },
       { sabWake: true },
     );
+    // Objective freeze detection (#859) — off unless yore.wine.freezeWatch=1.
+    // The turn word is read straight off the SAB so a stall can be blamed on
+    // the host (guest parked waiting on us, counters flat) or the guest (never
+    // asked) with no interpretation required. See freeze-watch.ts.
+    {
+      const wmCtrl = new Int32Array(wmSab, 0, WM_HEADER_SLOTS);
+      stopFreezeWatch = startFreezeWatch({
+        turnHeld: () => Atomics.load(wmCtrl, WM_I_TURN) === WM_TURN_SERVICER,
+        counters: () => {
+          const s = wmServicer?.stats();
+          return { writes: s?.writes ?? 0, reads: s?.reads ?? 0, polls: s?.polls ?? 0 };
+        },
+      });
+    }
     startInputStats();
 
     const audioSab = createAudioSab();

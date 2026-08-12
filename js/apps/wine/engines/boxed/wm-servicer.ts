@@ -64,6 +64,18 @@ export function createWmSab(dataBytes = DEFAULT_DATA_BYTES): SharedArrayBuffer {
   return new SharedArrayBuffer(DATA_OFFSET + dataBytes);
 }
 
+/**
+ * Turn-word address, exported so an observer (freeze-watch) can read whether
+ * the guest is currently parked on a round WITHOUT going through service() —
+ * `Atomics.load(new Int32Array(sab, 0, WM_HEADER_SLOTS), WM_I_TURN) ===
+ * WM_TURN_SERVICER` means the guest is blocked in Atomics.wait on us right now.
+ * Duplicating these constants at the observer would let the protocol drift
+ * silently out from under it.
+ */
+export const WM_I_TURN = I_TURN;
+export const WM_TURN_SERVICER = TURN_SERVICER;
+export const WM_HEADER_SLOTS = HEADER_SLOTS;
+
 export interface WmStats {
   /** Guest→host frames decoded (CREATE / FLUSH / …). */
   writes: number;

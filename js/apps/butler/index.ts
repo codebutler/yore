@@ -265,10 +265,14 @@ export function create() {
     }
     if (action.kind === "open_network_status") {
       try {
-        const net = await import("../../network/index.ts");
+        // The Status window's chrome lives in network/tray.ts, which holds the
+        // lazy handle to network/status-window.ts. network/index.ts is the
+        // fabric only and exposes no window opener.
+        const net = await import("../../network/tray.ts");
         await net.openNetworkStatus();
       } catch (e) {
         console.error("[butler] tip open_network_status failed", e);
+        driver?.setLoadingMessage("Couldn't open YoreNet Status.");
       }
       return;
     }

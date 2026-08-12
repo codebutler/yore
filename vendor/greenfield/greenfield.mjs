@@ -21269,9 +21269,14 @@ var XdgSurface = class _XdgSurface {
     const configure = this.configureList.find((configure2) => configure2.serial === serial);
     this.configureList = this.configureList.filter((configure2) => configure2.serial > serial);
     if (configure === void 0) {
-      this.session.logger.warn(`Client protocol error. Wrong configure serial ${serial}`);
-      resource.postError(XdgWmBaseError.invalidSurfaceState, `Client protocol error. Wrong configure serial ${serial}`);
-      return void 0;
+      // Xwayland (sommelier -X) acks a serial that isn't in this surface's
+      // list: either we accepted its first buffer before the configure was
+      // recorded, or it reused a serial from a just-destroyed sibling
+      // toplevel. Killing the client here takes down the whole X server
+      // (`Wrong configure serial` → Broken pipe). Ignore the unknown ack.
+      this.session.logger.warn(`Ignoring unknown configure serial ${serial}`);
+      this.configured = true;
+      return this.configureList[this.configureList.length - 1];
     }
     this.configured = true;
     return configure;
@@ -21282,10 +21287,10 @@ var XdgSurface = class _XdgSurface {
       // burst as the initial null commit, before it has dispatched the
       // compositor's first xdg_surface.configure. Strict xdg-shell would
       // protocol-error here and kill the X server (`failed to read Wayland
-      // events: Broken pipe`), so every X client died after mapping. Accept
-      // the first buffer and mark configured so the window maps; later
-      // commits still go through a real ack.
-      this.configured = true;
+      // events: Broken pipe`). Skip the error; do NOT mark configured — the
+      // real ack still has to land in handleAckConfigure so serial tracking
+      // stays coherent (marking configured here made the next toplevel ack
+      // `Wrong configure serial` and tore down XChat's Network List).
     }
     if (this.hasNextGeometry && this.nextGeometry) {
       this.surface.updateGeometry(this.nextGeometry);

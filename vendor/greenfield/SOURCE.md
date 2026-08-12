@@ -123,8 +123,12 @@ in cb-windows.
   server (`failed to read Wayland events: Broken pipe`) so every X client
   (xeyes, xchat) died after mapping. The patch (a) sends the first
   configure synchronously + `session.flush()` instead of a microtask, and
-  (b) accepts the first un-acked buffer and marks the surface configured.
-  Apply upstream-side on codebutler/greenfield before any rebuild.
+  (b) skips the unconfigured-buffer protocol error without pretending the
+  surface was acked — an earlier revision set `configured = true` here,
+  which desynced serial tracking so the *next* X toplevel (XChat's
+  Network List) died on `Wrong configure serial`. Unknown configure acks
+  are ignored rather than `postError`. Apply upstream-side on
+  codebutler/greenfield before any rebuild.
 - **Build note:** rebuild with greenfield's **pinned** TypeScript (5.5.2, in
   `packages/compositor/node_modules/typescript`) — `node
   packages/compositor/node_modules/typescript/bin/tsc` from the compositor dir,

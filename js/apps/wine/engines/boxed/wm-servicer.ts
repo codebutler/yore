@@ -28,12 +28,12 @@
 //      incidental worker GC (25-38s). Fixed: guest bridges Atomics.notify
 //      the turn word and servicers arm an Atomics.waitAsync pump
 //      (sab-pump.ts); the go stays as fallback.
-//   3. Under a software-GL pipeline only: giant canvas-upload command
-//      sequences monopolize the GPU process for tens of seconds and a
-//      renderer-main sync mojo GPU IPC blocks behind them, freezing every
-//      queue (timers included). Mitigated by coalescing the queued-flush
-//      replay + the scratch-buffer reuse below; on real GPUs this class is
-//      milliseconds.
+//   3. Main-thread putImageData: GPU absorb time parked the renderer (A/B
+//      skipBlitUpload 29s → 0.6s). Coalescing on main could not fix it —
+//      same thread still paid. Fixed: rootless-paint-worker.ts owns each
+//      hwnd's OffscreenCanvas + conversion + upload; main only posts
+//      transferred BGRA copies. Queued-flush coalesce + scratch reuse below
+//      remain as host-side hygiene, not the freeze fix.
 //
 // The `dispatchMs` / `gapMs` / `serviceMs` counters and boxed-driver's
 // per-drive `go` counts exist to keep this measurable — see stats() and

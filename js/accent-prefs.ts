@@ -1,6 +1,6 @@
 // System accent color.
 //
-// Appearance settings (`settings-display`) is the control panel; the console
+// The Appearance panel (`settings-display`) is the control panel; the console
 // knob still works too:
 //
 //     yoreAccent.get()            // → "blue"

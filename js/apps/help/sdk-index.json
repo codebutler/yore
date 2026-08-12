@@ -5,6 +5,21 @@
       "label": "Core",
       "modules": [
         {
+          "path": "js/accent-prefs.ts",
+          "title": "accent-prefs",
+          "blurb": "System accent color.",
+          "exports": [
+            "DEFAULT_ACCENT",
+            "ACCENT_KEY",
+            "ACCENT_SWATCHES",
+            "parseAccentId",
+            "accentId",
+            "setAccent",
+            "applyStoredAccent",
+            "accentList"
+          ]
+        },
+        {
           "path": "js/activity.ts",
           "title": "activity",
           "blurb": "Local \"what is this user doing right now\" broker.",

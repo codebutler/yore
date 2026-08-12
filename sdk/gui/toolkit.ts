@@ -3923,7 +3923,7 @@ export class ContentFrame extends Widget {
 // SECOND, NESTED shadow root of its own. Unlike ContentFrame's real
 // `<iframe>` (a genuine document boundary: separate browsing context, its own
 // script/navigation, for content that might run scripts or needs real
-// navigation/history), WebView renders in-process: no separate browsing
+// navigation/history), HtmlView renders in-process: no separate browsing
 // context, no navigation — just a second shadow boundary around plain markup
 // you already trust enough to parse in-process (your own app's rendered
 // corpus/preview HTML). Reach for ContentFrame instead when the content is
@@ -3958,9 +3958,9 @@ export class ContentFrame extends Widget {
 // escape hatch hands a DOM-side host module this widget's host element;
 // `el.shadowRoot` IS the nested content root to query/mutate/append into
 // (omnia's reader-host.js is the reference: it renders figures/popovers
-// straight into the WebView's own content root, so both the DOM and the CSS
+// straight into the HtmlView's own content root, so both the DOM and the CSS
 // that styles it live inside the same isolated boundary).
-export class WebView extends Widget {
+export class HtmlView extends Widget {
   private content: ShadowRoot;
   constructor() {
     super("div");
@@ -4023,6 +4023,162 @@ export class WebView extends Widget {
     };
     this.content.addEventListener("click", handler);
     this.disposers.push(() => this.content.removeEventListener("click", handler));
+    return this;
+  }
+}
+
+// A real browser-engine surface — Gecko (or any injected engine) presenting
+// into a <canvas>. Distinct from HtmlView (in-process nested-shadow HTML with
+// no scripts) and ContentFrame (sandboxed iframe). The toolkit must not import
+// js/, so the engine is INJECTED:
+//
+//   import { createGeckoEngine } from "../../gecko/index.ts";
+//   new WebView(createGeckoEngine)
+//     .onStatus(fn).onLocation(fn).onTitle(fn)
+//     .load({ url: "yore://alice/" })
+//
+// Owns: host box, engine canvas, boot/status overlay, ResizeObserver→resize(),
+// reveal gated on the engine clearing the overlay (firstPaint happens inside
+// the factory). park()/unpark() hide or show the surface without disposing
+// the engine; dispose() tears it down (also on widget dispose).
+export type WebViewEngineFactory = (
+  canvas: HTMLCanvasElement,
+  handlers: {
+    onStatus?: (msg: string) => void;
+    onOverlay?: (msg: string | null) => void;
+    onLocation?: (info: unknown, kind: string) => void;
+    onTitle?: (title: string) => void;
+  },
+) => {
+  load(opts: { url: string; pubkey?: string | null; zone?: string }): Promise<void>;
+  reload(): Promise<void>;
+  resize(width: number, height: number): Promise<void>;
+  dispose(): void;
+};
+
+export class WebView extends Widget {
+  #create: WebViewEngineFactory;
+  #canvas: HTMLCanvasElement;
+  #overlay: HTMLElement;
+  #engine: ReturnType<WebViewEngineFactory> | null = null;
+  #onStatus: ((msg: string) => void) | null = null;
+  #onLocation: ((info: unknown, kind: string) => void) | null = null;
+  #onTitle: ((title: string) => void) | null = null;
+  #parked = false;
+
+  constructor(createEngine: WebViewEngineFactory) {
+    super("div");
+    this.#create = createEngine;
+    this.set("position", "relative")
+      .set("overflow", "hidden")
+      .set("min-width", "0")
+      .set("min-height", "0")
+      .set("flex", "1 1 auto");
+
+    const canvasEl = createEl("canvas");
+    canvasEl.style("display", "block");
+    canvasEl.style("width", "100%");
+    canvasEl.style("height", "100%");
+    // Hidden until the engine clears the overlay (firstPaint).
+    canvasEl.style("visibility", "hidden");
+    this.el.appendChild(canvasEl.raw);
+    this.#canvas = canvasEl.raw as HTMLCanvasElement;
+
+    const overlayEl = createEl("div");
+    overlayEl.style("position", "absolute");
+    overlayEl.style("inset", "0");
+    overlayEl.style("display", "grid");
+    overlayEl.style("place-items", "center");
+    overlayEl.style("padding", "16px");
+    overlayEl.style("text-align", "center");
+    overlayEl.style("font", "14px/1.4 VT323,monospace");
+    overlayEl.style("color", "rgb(var(--c-fg)/0.7)");
+    overlayEl.style("background", "rgb(var(--c-bg-window)/1)");
+    overlayEl.style("pointer-events", "none");
+    overlayEl.style("white-space", "pre-wrap");
+    overlayEl.text("Starting…");
+    this.el.appendChild(overlayEl.raw);
+    this.#overlay = overlayEl.raw;
+
+    const ro = new ResizeObserver(() => {
+      if (!this.#engine || this.#parked) return;
+      const w = this.el.clientWidth;
+      const h = this.el.clientHeight;
+      if (w > 0 && h > 0) void this.#engine.resize(w, h);
+    });
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+    this.disposers.push(() => {
+      this.#engine?.dispose();
+      this.#engine = null;
+    });
+  }
+
+  #ensureEngine(): ReturnType<WebViewEngineFactory> {
+    if (this.#engine) return this.#engine;
+    this.#engine = this.#create(this.#canvas, {
+      onStatus: (msg) => this.#onStatus?.(msg),
+      onOverlay: (msg) => {
+        if (msg == null) {
+          this.#overlay.style.display = "none";
+          this.#canvas.style.visibility = "visible";
+        } else {
+          this.#overlay.style.display = "grid";
+          this.#overlay.textContent = msg;
+          // Keep the prior frame visible during reload; only hide on first boot.
+          if (this.#canvas.style.visibility !== "visible") {
+            this.#canvas.style.visibility = "hidden";
+          }
+        }
+      },
+      onLocation: (info, kind) => this.#onLocation?.(info, kind),
+      onTitle: (title) => this.#onTitle?.(title),
+    });
+    return this.#engine;
+  }
+
+  onStatus(fn: (msg: string) => void): this {
+    this.#onStatus = fn;
+    return this;
+  }
+  onLocation(fn: (info: unknown, kind: string) => void): this {
+    this.#onLocation = fn;
+    return this;
+  }
+  onTitle(fn: (title: string) => void): this {
+    this.#onTitle = fn;
+    return this;
+  }
+
+  load(opts: { url: string; pubkey?: string | null; zone?: string }): Promise<void> {
+    return this.#ensureEngine().load(opts);
+  }
+  reload(): Promise<void> {
+    return this.#engine?.reload() ?? Promise.resolve();
+  }
+
+  /** Hide the surface without disposing the engine (Surf parks between uses). */
+  park(): this {
+    this.#parked = true;
+    this.set("display", "none");
+    return this;
+  }
+  unpark(): this {
+    this.#parked = false;
+    this.set("display", "");
+    const w = this.el.clientWidth;
+    const h = this.el.clientHeight;
+    if (this.#engine && w > 0 && h > 0) void this.#engine.resize(w, h);
+    return this;
+  }
+
+  /** Tear down the engine early (also runs on widget dispose). */
+  disposeEngine(): this {
+    this.#engine?.dispose();
+    this.#engine = null;
+    this.#canvas.style.visibility = "hidden";
+    this.#overlay.style.display = "grid";
+    this.#overlay.textContent = "Starting…";
     return this;
   }
 }

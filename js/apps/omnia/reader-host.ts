@@ -1,10 +1,10 @@
 // omnia/reader-host.ts — DOM-free owner of the reading pane's imperative
-// work. content.ts renders HTML into the WebView's own nested shadow root and
+// work. content.ts renders HTML into the HtmlView's own nested shadow root and
 // maps its delegated click intents (section/random/xref) to navigation
 // callbacks; this module handles what that click/HTML model can't express:
 // figure/nation-media hydration off the disc volumes, the double-click
 // definition popover (both its lifecycle and positioning), and dblclick word
-// lookup. #627 Phase 3: DOM-free — the toolkit `WebView` widget hands this
+// lookup. #627 Phase 3: DOM-free — the toolkit `HtmlView` widget hands this
 // module its own host element as an opaque handle via `.hostEl()`; every DOM
 // read/write goes through `sdk/platform/dom.ts`'s `El`/`ElRoot` handles and
 // `wordAtPoint` (never a raw `document`/`HTMLElement`/`ShadowRoot`/`Event`).
@@ -29,14 +29,14 @@ export function createReaderHost(
     isHome: () => boolean;
   },
 ) {
-  // The WebView widget attaches its content shadow root in its own
+  // The HtmlView widget attaches its content shadow root in its own
   // constructor (sdk/gui/toolkit.ts), so it's already present by the time
   // `.hostEl()` fires this callback. Re-bound to a fresh `const` once
   // narrowed non-null — TS control-flow narrowing doesn't reach into the
   // nested functions below that close over it, but a `const` whose own
   // inferred type is already non-null needs no narrowing there.
   const maybeRoot = hostShadowContent(webviewEl);
-  if (!maybeRoot) throw new Error("[omnia] reader host: WebView has no content root");
+  if (!maybeRoot) throw new Error("[omnia] reader host: HtmlView has no content root");
   const root = maybeRoot;
 
   function closePopover() {
@@ -171,7 +171,7 @@ export function createReaderHost(
   }
 
   // Any click in the content root that ISN'T inside the popover dismisses it
-  // (content.ts's WebView.onIntent handles section/random/xref navigation
+  // (content.ts's HtmlView.onIntent handles section/random/xref navigation
   // separately, off the same clicks).
   root.onDelegated("click", (target) => {
     if (target.closest(".omnia-defn-pop")) return; // clicks inside the popover

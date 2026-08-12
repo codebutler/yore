@@ -161,6 +161,30 @@ wasm!&quot;"></p>
 and only one of them is what &quot;it works&quot; means. This project&#39;s own rules say to
 eyeball at least one shot per run, precisely because a diff of two wrong
 screenshots reads as zero.</p>
+<p><strong>A compositor is not a window.</strong> After the output-size fix, headed verification
+finally showed xeyes at 200×200. It also showed a taskbar chip labelled
+WAYLAND. That was not a client. <code>sommelier -X</code> is rootless — there is no X root
+window on the desktop — but Xwayland still creates an xdg_toplevel and attaches
+a 1×1 buffer on its first commit, and the shell mapped every toplevel
+immediately with the fallback title <code>&quot;Wayland&quot;</code>. Untitled GTK dialogs (XChat&#39;s
+&quot;Running IRC as root is stupid!&quot; warning) landed on the same chip. The fix is
+the mapping policy a real compositor already has: don&#39;t mint a yore-window
+until the surface has a client <code>set_title</code> or a buffer larger than 1×1, and
+never invent a caption. Untitled-but-real surfaces still map; they just stay
+off the taskbar.</p>
+<p>And the GTK warning is not XChat. Clicking OK is what reveals the 2.8.8 UI —
+first the Network List (nicks, 2600net, Connect), which is a real client
+window titled <code>XChat: Network List</code>. A screenshot of the dialog is a
+screenshot of a dialog.</p>
+<p>The first headed pass that actually clicked OK then immediately lost every X
+window. Greenfield logged <code>Wrong configure serial 10</code> and killed the Xwayland
+client. An earlier revision of the first-buffer patch had marked the surface
+<code>configured</code> when Xwayland attached before ack, which desynced serial
+tracking so the <em>next</em> toplevel died. Skip the unconfigured-buffer error;
+don&#39;t pretend the ack already happened.</p>
+<p><img src="assets/one-pixel-window/xchat-network-list-desktop.png" alt="XChat 2.8.8 Network List on the wasm desktop: nick root, networks starting
+at 2600net, Connect. Taskbar reads Tip of the Day / Terminal / XChat: Network
+Li… — no Wayland chip."></p>
 <h2>What shipped</h2>
 <p>The X11 stack cross-builds and runs on wasm32-NOMMU: X11 client libs, Xvfb,
 Xwayland with sommelier&#39;s XWM, GTK2 with cairo-xlib, and XChat 2.8.8 rendering

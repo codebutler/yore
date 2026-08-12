@@ -207,9 +207,21 @@ until the surface has a client `set_title` or a buffer larger than 1×1, and
 never invent a caption. Untitled-but-real surfaces still map; they just stay
 off the taskbar.
 
-And the GTK warning is not XChat. Clicking OK is what reveals the 2.8.8 main
-window — menubar, server tree, nick, input line. A screenshot of the dialog is
-a screenshot of a dialog.
+And the GTK warning is not XChat. Clicking OK is what reveals the 2.8.8 UI —
+first the Network List (nicks, 2600net, Connect), which is a real client
+window titled `XChat: Network List`. A screenshot of the dialog is a
+screenshot of a dialog.
+
+The first headed pass that actually clicked OK then immediately lost every X
+window. Greenfield logged `Wrong configure serial 10` and killed the Xwayland
+client. An earlier revision of the first-buffer patch had marked the surface
+`configured` when Xwayland attached before ack, which desynced serial
+tracking so the *next* toplevel died. Skip the unconfigured-buffer error;
+don't pretend the ack already happened.
+
+![XChat 2.8.8 Network List on the wasm desktop: nick root, networks starting
+at 2600net, Connect. Taskbar reads Tip of the Day / Terminal / XChat: Network
+Li… — no Wayland chip.](assets/one-pixel-window/xchat-network-list-desktop.png)
 
 ## What shipped
 

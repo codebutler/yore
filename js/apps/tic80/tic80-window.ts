@@ -1,0 +1,316 @@
+// tic80-window.ts — the driver for TIC-80. The toolkit view (view.ts) builds
+// the letterboxed stage host and hands it here via `.hostEl()`; this file owns
+// the boot/error overlays, the cart-folder seeding, and the boot/reboot
+// lifecycle. The irreducibly-DOM half — the `<canvas>` element, its focus /
+// refocus-guard wiring, and the OffscreenCanvas handoff — lives in
+// `sdk/platform/engine-host.ts` (`EngineHost`), which this file drives through
+// its typed, DOM-free surface only. The emulator itself runs OFF-thread:
+// engine.ts spawns the worker, transfers the canvas via
+// `EngineHost.takeOffscreen()`, forwards input, plays the worker's PCM, and
+// runs the sync-VFS servicer. Same `.hostEl()` seam as DOSBox / ScummVM.
+//
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. It builds its own stage/overlay markup with
+// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read) — the ONE
+// unavoidable unknown→El bridge, mounting the built stage into the opaque
+// `.hostEl()` handout, goes through `mountHostChild`, a platform helper.
+//
+// The console's filesystem IS the VFS folder /Home/TIC-80, live: TIC-80's
+// persist dir is a VFSFS mount serviced by engine.ts (#660), so `dir` lists the
+// folder directly and every in-console save writes straight through — no seed,
+// no snapshot mirror. On first launch ever the bundled cartridges are copied
+// into /Home/TIC-80 (Filer deletes then stick). Engine config is diverted to a
+// hidden /Home/Library/TIC-80 by the servicer's path routing.
+
+import { write, readBlob } from "../../vfs/index.ts";
+import { readVfsTree, ensureVfsDir } from "../../wasm-fs/index.ts";
+import { alertDialog } from "../../dialog.ts";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
+import { createEl, mountHostChild, type Dispose } from "../../../sdk/platform/dom.ts";
+import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
+import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
+
+// The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
+// config is diverted to (must exist before boot so config writes have a parent).
+const TIC_DIR = "/Home/TIC-80";
+const LIBRARY_DIR = "/Home/Library/TIC-80";
+
+// Bundled cartridges (vendor/tic80/carts/ — see SOURCE.md there for the
+// per-cart license/provenance table). Copied into /Home/TIC-80 only when that
+// folder doesn't exist yet.
+const BUNDLED_CARTS = ["8_bit_panda.tic", "wolf_80.tic", "grow_quickly.tic", "nibiruman.tic"];
+
+// The classic style.css, verbatim (bare selectors — the shadow is the scope).
+const STAGE_CSS = `
+yore-body { padding: 0; }
+.tic80-stage {
+  position: relative; overflow: hidden; width: 100%; height: 100%;
+  background: #1a1c2c; display: flex; align-items: center; justify-content: center;
+}
+.tic80-canvas {
+  display: block; width: 100%; height: 100%;
+  image-rendering: pixelated; image-rendering: crisp-edges; background: #1a1c2c; outline: 0;
+}
+.tic80-stage[data-state="ready"] .tic80-overlay { display: none; }
+.tic80-stage:not([data-state="ready"]) .tic80-canvas { visibility: hidden; }
+.tic80-overlay {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; text-align: center;
+  padding: 24px; background: #1a1c2c; color: #94b0c2;
+}
+.tic80-overlay[hidden] { display: none; }
+.tic80-stage:not([data-state="idle"]) .tic80-overlay[data-when="idle"] { display: none; }
+.tic80-bigicon { width: 44px; height: 44px; opacity: 0.85; }
+.tic80-msg { margin: 0; font-size: 18px; letter-spacing: 0.04em; }
+.tic80-errmsg { color: #b13e53; }`;
+
+// TIC-80's full frame (240×136 screen + built-in border) — the 16:9 aspect the
+// displayed canvas is always fitted to.
+const FRAME_W = 256;
+const FRAME_H = 144;
+
+export interface Tic80Driver {
+  /** Start-menu launch / re-show: boot (or focus) the runtime. */
+  boot(): Promise<boolean>;
+  /** file-opener entry point (.tic cartridge) — reboot + load + run. */
+  openFile(entry: unknown): Promise<void>;
+  teardown(): Promise<void>;
+}
+
+export function createTic80Driver(hostEl: unknown): Tic80Driver {
+  const stage = createEl("div");
+  stage.addClass("tic80-stage");
+  stage.setData("state", "idle");
+  stage.adoptWhenRooted(STAGE_CSS);
+
+  const idleOverlay = createEl("div");
+  idleOverlay.addClass("tic80-overlay");
+  idleOverlay.setData("when", "idle");
+  const idleIcon = createEl("span");
+  idleIcon.addClass("px-icon");
+  idleIcon.addClass("px-cartridge");
+  idleIcon.addClass("tic80-bigicon");
+  const idleMsg = createEl("p");
+  idleMsg.addClass("tic80-msg");
+  idleMsg.text("Booting TIC-80…");
+  idleOverlay.append(idleIcon);
+  idleOverlay.append(idleMsg);
+  stage.append(idleOverlay);
+
+  const errorOverlay = createEl("div");
+  errorOverlay.addClass("tic80-overlay");
+  errorOverlay.setData("when", "error");
+  errorOverlay.setHidden(true);
+  const errorIcon = createEl("span");
+  errorIcon.addClass("px-icon");
+  errorIcon.addClass("px-info-box");
+  errorIcon.addClass("tic80-bigicon");
+  const errorMsg = createEl("p");
+  errorMsg.addClass("tic80-msg");
+  errorMsg.addClass("tic80-errmsg");
+  errorMsg.text("TIC-80 failed to start.");
+  errorOverlay.append(errorIcon);
+  errorOverlay.append(errorMsg);
+  stage.append(errorOverlay);
+
+  mountHostChild(hostEl, stage);
+
+  // The live EngineHost/canvas for the current boot — rebuilt on every (re)boot,
+  // since a transferred canvas can't be transferred a second time (openFile
+  // reboots the runtime in the same window).
+  let engineHost: EngineHost | null = null;
+  // SDL pulls keys off the focused canvas; any pointer activity elsewhere in the
+  // window (titlebar, padding) would steal focus, so the guard re-grabs it. Its
+  // listeners sit on the WINDOW frame, so dropping the canvas doesn't detach
+  // them — dispose explicitly before a reboot.
+  let disposeRefocus: Dispose | null = null;
+
+  // Sizing: the canvas always displays at TIC-80's 16:9 frame, aspect-fitted
+  // inside the stage (which letterboxes). The OffscreenCanvas backing store is
+  // worker-owned (TIC-80 drives it); here we only size the CSS box. No SDL
+  // resize dispatch — SDL isn't on this thread to hear it, which is also what
+  // sidesteps the prebuilt glue's dpr>1 external-resize bug (see
+  // .claude/rules/sdl-emscripten.md § "Old prebuilt glues can't external-size").
+  // CSS scaling of the worker-rendered frame is nearest-neighbor on chunky
+  // pixels, which is fine.
+  function fitBox(): void {
+    const host = engineHost;
+    if (!host) return;
+    const s = Math.min(stage.clientWidth() / FRAME_W, stage.clientHeight() / FRAME_H);
+    if (s <= 0) return;
+    host.setCssSize(Math.round(FRAME_W * s), Math.round(FRAME_H * s));
+  }
+  stage.observeSize(fitBox);
+
+  // First launch ever: create /Home/TIC-80 and copy the bundled carts in. A
+  // folder that already HAS carts is left as the user keeps it. (Gate on actual
+  // contents, not stat — stat resolves truthy for a not-yet-created dir.)
+  async function ensureTicDir(): Promise<void> {
+    const existing = await readVfsTree(TIC_DIR).catch(() => []);
+    if (existing.length) return;
+    await ensureVfsDir(TIC_DIR);
+    for (const name of BUNDLED_CARTS) {
+      try {
+        const res = await fetch("vendor/tic80/carts/" + name);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const blob = await res.blob();
+        await write(TIC_DIR + "/" + name, {
+          type: "file",
+          blob,
+          mime: "application/octet-stream",
+          size: blob.size,
+          origName: name,
+        });
+      } catch (e) {
+        console.warn("[tic80] bundled cart seed failed:", name, e);
+      }
+    }
+  }
+
+  // Boot the runtime into the window (no-op focus when already running).
+  // Returns true once an engine is running, false if boot bailed — the caller
+  // uses this to keep or release the emulator slot. Owns that slot: only one
+  // SDL/emscripten engine (DOOM/ScummVM/TIC-80) can run at a time.
+  async function boot(): Promise<boolean> {
+    let acquired = false;
+    try {
+      acquireSlot("tic80", "TIC-80");
+      acquired = true;
+    } catch (e) {
+      if (e instanceof EngineBusyError) {
+        await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
+          title: "Can't start TIC-80",
+          parent: null, // centered screen modal, not a sheet on the running emulator
+        });
+        return false;
+      }
+      throw e;
+    }
+
+    // Hold the slot only while an engine is actually running; release it on any
+    // bail-out. A live engine is released later by onQuit → teardown.
+    let running = false;
+    try {
+      const live = getInstance();
+      if (live) {
+        queueMicrotask(() => live.host.focus());
+        running = true;
+        return true;
+      }
+
+      stage.setData("state", "idle");
+      errorOverlay.setHidden(true);
+
+      // Ensure both VFS folders exist before boot: the carts folder (seeded
+      // with bundled carts on first launch) and the hidden config folder (so
+      // TIC-80's first config write under it has a parent). The guest reads
+      // both live via the VFSFS mount — no seed-into-FS step.
+      await ensureTicDir();
+      await ensureVfsDir(LIBRARY_DIR).catch(() => {});
+
+      try {
+        // A fresh EngineHost (and therefore a fresh <canvas>) per boot: the
+        // previous one's rendering control was transferred offscreen and can
+        // never be handed out again.
+        if (engineHost) {
+          disposeRefocus?.();
+          disposeRefocus = null;
+          engineHost.canvasEl().remove();
+          engineHost = null;
+        }
+        const host = createEngineHost({
+          canvasId: "tic80-canvas",
+          // The worker owns the backing store from the transfer onward (SDL
+          // runs there); nothing on this thread re-probes or re-dispatches a
+          // size, so the host installs no resize wiring at all.
+          sizing: "attr-driven",
+          attach: stage,
+          size: { width: 240, height: 136 },
+          tabIndex: -1,
+          // The original stage markup carried oncontextmenu="event.preventDefault()"
+          // — without it, right-click over the engine canvas pops the browser menu.
+          contextMenu: "suppress",
+        });
+        host.canvasEl().addClass("tic80-canvas");
+        engineHost = host;
+        disposeRefocus = host.installRefocusGuard();
+        fitBox();
+
+        await bootEngine({ host });
+        stage.setData("state", "ready");
+        running = true;
+        return true;
+      } catch (err) {
+        console.warn("[tic80] boot failed:", err);
+        stage.setData("state", "error");
+        errorOverlay.setHidden(false);
+        errorMsg.text(
+          "TIC-80 failed to start: " +
+            String((err as { message?: unknown } | null)?.message || err),
+        );
+        return false;
+      }
+    } finally {
+      if (acquired && !running) releaseSlot("tic80");
+    }
+  }
+
+  // file-opener entry point for .tic cartridges. The cart is written into
+  // TIC-80's filesystem (under its plain name) and loaded+run via synthesized
+  // console input. A running session is rebooted first — a running game would
+  // swallow the keystrokes (same reboot semantics as DOSBox's openFile).
+  async function openFile(entryVal: unknown): Promise<void> {
+    const entry = entryVal as { path?: string; origName?: string; name?: string } | null;
+    if (!entry?.path) return;
+    const name = ticName(entry.origName || entry.name || "cart.tic");
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await (await readBlob(entry.path)).arrayBuffer());
+    } catch (err) {
+      console.warn("[tic80] cart read failed:", err);
+      return;
+    }
+
+    if (getInstance()) await teardown();
+    // Write the cart into the carts folder — it's the live guest FS, so the
+    // console sees it immediately (no bridge, no seed).
+    await write(TIC_DIR + "/" + name, {
+      type: "file",
+      blob: new Blob([bytes as BlobPart], { type: "application/octet-stream" }),
+      mime: "application/octet-stream",
+      size: bytes.length,
+      origName: name,
+    }).catch((e) => console.warn("[tic80] cart write failed:", e));
+
+    if (!(await boot())) return;
+    const inst = getInstance();
+    if (!inst) return;
+
+    // Wait for the interactive console prompt (keystrokes typed during the boot
+    // animation fall into the void), then load + run.
+    await inst.consoleReady;
+    await new Promise((r) => setTimeout(r, 400));
+    typeCommand("load " + name + "\nrun\n");
+  }
+
+  // Tear the wasm down (no-op when not running). Writes are already live in the
+  // VFS, so there's nothing to flush.
+  async function teardown(): Promise<void> {
+    try {
+      // shutdownEngine releases the emulator slot internally (see engine.ts).
+      shutdownEngine();
+    } catch (e) {
+      console.warn("[tic80] teardown failed:", e);
+    }
+  }
+
+  return { boot, openFile, teardown };
+}
+
+// TIC-80's console balks at spaces/odd characters in filenames — keep
+// letters/digits/_/- and the .tic extension.
+function ticName(name: string): string {
+  const stem = name.replace(/\.tic$/i, "");
+  const clean = stem.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 40) || "cart";
+  return clean + ".tic";
+}

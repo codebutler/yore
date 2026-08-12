@@ -2866,7 +2866,7 @@ export class IconGrid extends Box {
 // `&:hover`/`&:active` CSS pseudo-selectors, built fresh per instance so a
 // caller's dividerColor/dividerHoverColor/dividerPx overrides (scribe's two
 // splitters use the classic fg-.15/accent-.4/5px recipe instead of the
-// fg-.18/accent-.6/1px default) land in the class instead of fighting
+// accent-.3/.6/1px default) land in the class instead of fighting
 // inline-style-vs-stylesheet specificity. `styleRule` dedups by content, so
 // every default-styled x-axis divider across the app shares ONE class. The
 // invisible ±4px grab-strip (paints nothing, `&::before`) rides in the same
@@ -2888,7 +2888,8 @@ export interface SplitViewOpts {
   defaultPx?: number;
   /** Divider thickness in px (default 1). */
   dividerPx?: number;
-  /** Divider resting fill (default `fg(0.18)`). */
+  /** Divider resting fill (default `accent(0.3)` — matches the other chrome
+   *  separators, e.g. Toolbar's borderBottom). */
   dividerColor?: string;
   /** Divider hover/drag fill (default `accent(0.6)`). */
   dividerHoverColor?: string;
@@ -2915,7 +2916,7 @@ export class SplitView extends Box {
     this.sizeOpts = opts;
     if (this.axis === "x") this.flexRow().items("stretch");
     else this.flexCol().items("stretch");
-    const divColor = opts.dividerColor ?? fg(0.18);
+    const divColor = opts.dividerColor ?? accent(0.3);
     const divHover = opts.dividerHoverColor ?? accent(0.6);
     const divPx = opts.dividerPx ?? 1;
     const borderProp = this.axis === "x" ? "border-left" : "border-bottom";

@@ -6,6 +6,53 @@ before any phase code lands (epic decision 4 + 7). Predecessors:
 worked example) and `2026-08-11-627-phase4-card-engine.md` (the widget-family
 worked example, whose port shipped byte-identical across five scenes).
 
+## Decisions — approved; this plan is live
+
+The questions this doc originally posed have been ruled on. What follows is a
+**settled plan, not a menu**. An implementer should build the shape below and
+treat a departure from it as a design amendment raised before code — the
+"Where I am not confident" section at the end already names the one place a
+principled amendment is anticipated.
+
+**Approved by the repo owner:**
+
+1. **Positions are integer offsets into a platform-defined text space — not an
+   opaque selection token** (Decision 2). The token was rejected for the reason
+   this doc gives and that reason stands as the settled rationale: *it is a
+   `Range` wearing a number*, and it buys nothing back — find-matching, Slide's
+   run serialization, and every future "where" question would still have to
+   come back below the boundary. The two properties that make offsets safe
+   rather than aspirational are load-bearing and must survive implementation:
+   **the offset space is never required to agree with the HTML string** (the
+   program must never index serialized markup with an offset), and
+   **`format()` operates on the live selection**, so offsets are only ever used
+   across an async gap in which no edit happens.
+2. **Seven staged PRs, not one.** This **overrides epic decision 7** ("one PR
+   ships a phase"), which this doc's staged-execution section originally held
+   the line on — see that section for the amended reasoning. Staged units with
+   in-commit ledger flips are exactly what let the Phase 4 card-engine port
+   land at zero pixel diff; this phase is materially larger (18 files, ~8,600
+   driver lines, two new primitives) and one reviewable blob would forfeit that
+   discipline. Stages **0, 1, and 6 are independently mergeable** (6 needs only
+   0), and **4 and 5 parallelize after 1**.
+
+**Decided by the author, not separately ruled on — revisit if implementation
+contradicts them:**
+
+3. **Two primitives, `TextField` + `RichTextSurface`** (Decision 1), rather
+   than one — so the plain-text cases do not carry the rich-text risk, and the
+   toolkit's `Input`/`TextArea` get a home.
+4. **Two content codecs on one surface** — `html` for Page, `runs` for Slide
+   (Decision 4) — rather than HTML-only with a program-side converter, which
+   would require parsing HTML above the boundary.
+5. **`js/keyboard.ts`'s broker collapse belongs to #876, not this phase**
+   (Decision 6). Phase 5 only removes the *editors'* dependence on the DOM
+   path; the broker's own collapse touches 26 importing modules, most outside
+   the editor fence.
+6. **`CodeEditor` → `sdk/platform/vendors/codemirror.ts` now, in this phase**
+   (Decision 5), consistent with the xterm/pdfjs precedent — even though it is
+   not strictly required to unfence any of the 18 files.
+
 ## Context
 
 `tsconfig.drivers.json` holds **26 files**. Eighteen of them are the editor
@@ -87,9 +134,10 @@ Shared modules in scope:
 
 ## Decision 1 — scope: two platform primitives, and a hard line about what is not text
 
-**Recommendation: `sdk/platform/text-input.ts` (`TextField`) and
-`sdk/platform/rich-text.ts` (`RichTextSurface`), plus one pure bun-tested
-mapping leaf `sdk/platform/text-offsets.ts`. Nothing else new.**
+**Decided (author's call — see Decisions item 3): `sdk/platform/text-input.ts`
+(`TextField`) and `sdk/platform/rich-text.ts` (`RichTextSurface`), plus one
+pure bun-tested mapping leaf `sdk/platform/text-offsets.ts`. Nothing else
+new.**
 
 Text editing qualifies as a platform primitive under the epic's own test: it
 wraps a native browser capability — IME, caret, autocorrect, spellcheck,
@@ -119,7 +167,8 @@ primitive would make the easy one carry the hard one's risk:
 
 ## Decision 2 — a position is a number; nothing holds a `Node`
 
-This is the crux of the phase, so state it plainly:
+**Approved.** This is the crux of the phase, and the single highest-risk
+decision in it, so state it plainly:
 
 > **The surface owns a flat text space. A position in a document is an
 > integer offset into that space. A range is `{ from, to }`. Nothing above
@@ -136,7 +185,9 @@ is how this kind of mapping rots:
 > contributes exactly one `"￼"` (OBJECT REPLACEMENT CHARACTER). Offsets
 > index that string in UTF-16 code units.
 
-Two properties make this safe rather than aspirational:
+Two properties make this safe rather than aspirational. **Both are part of the
+approved decision, not incidental commentary — an implementation that loses
+either has lost the reason the decision was made:**
 
 1. **The space is the platform's own.** Programs use offsets only to talk
    back to the surface. They must never index the HTML string with one. That
@@ -149,15 +200,15 @@ Two properties make this safe rather than aspirational:
    matches, and addressing embeds. In all three, no edit happens between
    read and use.
 
-**Why not an opaque token** (`const m = surface.markSelection(); …
-surface.restore(m)`): it is smaller and carries no traversal risk, and the
-architecture would technically permit it — `El` is opaque too. It is rejected
-because it is a `Range` wearing a number, and it buys nothing back: with a
-token, find-matching still cannot happen above the line (the program can't
-see text positions), Slide's run serialization still cannot happen above the
-line, and every future feature that wants to reason about "where" has to come
-back down. Offsets are values: comparable, serializable, and testable in
-`bun test`.
+**The opaque token was considered and rejected** (`const m =
+surface.markSelection(); … surface.restore(m)`): it is smaller and carries no
+traversal risk, and the architecture would technically permit it — `El` is
+opaque too. **The settled rationale for rejecting it: it is a `Range` wearing
+a number**, and it buys nothing back — with a token, find-matching still
+cannot happen above the line (the program can't see text positions), Slide's
+run serialization still cannot happen above the line, and every future feature
+that wants to reason about "where" has to come back down. Offsets are values:
+comparable, serializable, and testable in `bun test`.
 
 **Mitigation for the traversal risk.** The DOM↔offset mapping goes in
 `sdk/platform/text-offsets.ts` written against a minimal structural node view
@@ -300,7 +351,8 @@ export function attachRichText(
 ): RichTextSurface;
 ```
 
-**Two codecs, deliberately.** `html` serves Page, whose persisted body, whose
+**Two codecs, deliberately** (author's call — see Decisions item 4; revisit if
+implementation contradicts it). `html` serves Page, whose persisted body, whose
 collab payload (`collabRead`/`collabWrite`), and whose undo snapshot are all
 already an HTML string — so nothing new is invented. `runs` serves Slide,
 whose model is `{text, b, i, u}[]` and which must never store or inject raw
@@ -348,10 +400,13 @@ handed to CodeMirror as its parent, a `ResizeObserver` for deferred mount, and
 `toolkit.ts` carries a `ResizeObserver` entry in `check-gui-dom.mjs`'s
 allowlist.
 
-**Recommendation: `js/code-editor.ts` (318 lines) moves to
+**Decided — do it in this phase (author's call, Decisions item 6; revisit if
+implementation contradicts it): `js/code-editor.ts` (318 lines) moves to
 `sdk/platform/vendors/codemirror.ts`; `CodeEditor` stays a `sdk/gui/` widget
 and becomes a thin composition.** The mount-deferral moves onto
-`El.observeSize`, which already exists.
+`El.observeSize`, which already exists. It is not strictly required to unfence
+any of the 18 files — it lands here because it is the last vendored DOM
+library in `js/` and it narrows a `toolkit.ts` allowlist entry on the way past.
 
 Justification, in order:
 
@@ -406,16 +461,15 @@ and `sdk/platform/dom.ts` already has the seam (`onGlobalKeys`, which computes
 rebases onto `onGlobalKeys`, handlers take `KeySample`, and `isTextInput`
 collapses to `(k: KeySample) => k.inText` with its DOM path deleted.
 
-**Recommendation: do the collapse, but as its own PR, and only if the caller
-count holds.** 26 modules import `keyboard.ts`, 24 call `pushHandler`, and 14
-touch `isTextInput`; most are outside the editor fence (window-shortcuts,
-desktop, virtual-desktops, gui-app, run-dialog, file-picker, mandelbrot,
-chopper, amp). Changing the
+**Decided — the collapse belongs to #876, not this phase** (author's call,
+Decisions item 5; revisit if implementation contradicts it). 26 modules import
+`keyboard.ts`, 24 call `pushHandler`, and 14 touch `isTextInput`; most are
+outside the editor fence (window-shortcuts, desktop, virtual-desktops,
+gui-app, run-dialog, file-picker, mandelbrot, chopper, amp). Changing the
 handler signature touches all of them, which is #876's territory, not #862's.
-If Eric wants Phase 5 to stay inside its fence, the honest alternative is:
-Phase 5 only removes the *editor* callers' dependence on the DOM path (they
-will all be feeding `KeySample`s after the port anyway), and the broker's own
-collapse is filed against #876. **This is open question 4.**
+So Phase 5 stays inside its fence: it removes only the *editor* callers'
+dependence on the DOM path (they will all be feeding `KeySample`s after the
+port anyway), and the broker's own collapse is filed against #876.
 
 ## Decision 7 — what the twelve non-text fenced files get
 
@@ -519,14 +573,19 @@ byte-verified (it is the widest consumer of `CodeEditor`).
 | `paint/paint-window.ts` | **deleted** — canvas stack onto `CanvasEl` |
 | `paint/strokes.ts`, `share.ts`, `index.ts` | survive, retyped |
 
-## Staged execution plan
+## Staged execution plan — seven PRs (approved; overrides epic decision 7)
 
-Epic decision 7 says one PR ships a phase. This phase is materially bigger
-than Phase 4 (18 files, ~8,600 driver lines, two new primitives), so the work
-is staged as **seven independently reviewable units on one phase branch**,
-each of which is a legitimate merge point if Eric relaxes decision 7 (open
-question 5). Every stage flips its ledger entries **in the same commit** as
-the port that earns them.
+**Decided: this phase ships as seven staged PRs, not one.** That is an
+explicit, approved **override of epic decision 7** ("one PR ships a phase"),
+which this section previously held the line on. The reason is the Phase 4
+evidence, not convenience: **staged units with in-commit ledger flips are what
+let the card-engine port land at zero pixel diff.** A stage that ports one
+surface, flips exactly its own ledger entries, and gets its own byte-diff is
+reviewable against a specific before/after; one phase-sized blob is not, and
+this phase is materially bigger than Phase 4 (18 files, ~8,600 driver lines,
+two new primitives). Every stage flips its ledger entries **in the same
+commit** as the port that earns them — that rule is unchanged and is the half
+of decision 7 that still binds.
 
 | # | Stage | Flips | Ledger | Depends on |
 |---:|---|---|---:|---|
@@ -539,9 +598,10 @@ the port that earns them.
 | 6 | **Paint.** `CanvasEl` + `PointerSample` | 4 | 12 → 8 | 0 |
 | 7 | **Cleanup.** delete `js/shadow-selection.ts`; delete `historyKeydown`'s `KeyboardEvent` overload; `CodeEditor` → `sdk/platform/vendors/codemirror.ts` | 0 | 8 | 2, 3, 4 |
 
-**Independently mergeable:** 0, 1, 6 (6 needs only 0). **Serial:** 2 → 3, and
-7 last. **Parallelizable after 1:** 4 and 5 alongside 2/3, in separate
-worktrees.
+**Independently mergeable:** 0, 1, 6 (6 needs only 0) — stage 0 in particular
+is a three-file, near-zero-diff ledger −3 that should land on its own.
+**Serial:** 2 → 3, and 7 last. **Parallelizable after 1:** 4 and 5 alongside
+2/3, in separate worktrees.
 
 Ledger arithmetic: 26 − 18 = **8** remaining after the phase — `chopper-window`,
 `tic80-driver`, wine×3, `amp/drum-synth`, and the 2 ambient `.d.ts`. None of
@@ -634,7 +694,7 @@ links (image embeds get stripped by the write path).
   `js/document-window.ts`** — all DOM-ful shared services on #876's tail.
   This phase adds only the narrow doors it needs (`renderFancyTextMarkup`,
   `pdfFromHost`) and ports none of them.
-- **`js/keyboard.ts`'s broker collapse** — see Decision 6 and open question 4.
+- **`js/keyboard.ts`'s broker collapse** — filed against #876; see Decision 6.
 - **CSS closure.** The editors' content sheets (Page's `CONTENT_CSS`, Slide's
   stage CSS) move into the surfaces they belong to, but `css/` → zero is #878.
 - **Fixing bugs found along the way.** Zero behavior change is the bar. Two
@@ -646,31 +706,47 @@ links (image embeds get stripped by the write path).
   already anticipates one. It should be extracted only when Slide and Burst
   have both landed and the shape is proven — not designed up front.
 
-## Open questions for Eric
+## How the open questions were settled
 
-1. **Offsets vs. an opaque selection token.** This doc says positions are
-   integers in a platform-defined text space (Decision 2), and rejects a
-   token as a `Range` wearing a number. The cost is a traversal spec that must
-   be exactly right; the mitigation is a pure bun-tested mapping leaf.
-   Confirm — this is the single highest-risk decision in the phase.
-2. **Two primitives (`TextField` + `RichTextSurface`) or one.** This doc
-   splits them so the plain-text cases don't carry the rich-text risk, and so
-   the toolkit's `Input`/`TextArea` get a home. Confirm.
-3. **Two content codecs (`html` for Page, `runs` for Slide)** on one surface,
-   rather than HTML-only with a program-side converter (which would require
-   parsing HTML above the boundary). Confirm.
-4. **Does `js/keyboard.ts`'s broker collapse belong to this phase or #876?**
-   It touches 13 modules, most outside the editor fence. This doc's default is
-   #876, with Phase 5 only removing the editors' dependence on the DOM path.
-(26 modules import `keyboard.ts`; 14 touch `isTextInput`.)
-5. **One PR or seven?** Epic decision 7 says one PR per phase. Stages 0, 1,
-   and 6 are independently mergeable and would de-risk review substantially
-   (stage 0 is a three-file, near-zero-diff ledger −3). Relax decision 7 here,
-   or hold the line?
-6. **`CodeEditor` → `sdk/platform/vendors/codemirror.ts`** (Decision 5). It
-   is consistent with xterm/pdfjs precedent and narrows a `toolkit.ts`
-   allowlist entry, but it is not strictly required to unfence any of the 18
-   files. Include in this phase, or defer to #878?
+The questions this doc originally posed are answered. Recorded here so the
+alternatives — and why each lost — are not lost with them.
+
+**Ruled on by the repo owner:**
+
+1. **Offsets, not an opaque selection token** (Decision 2). Positions are
+   integers in a platform-defined text space; the token is rejected as *a
+   `Range` wearing a number* that buys nothing back. The cost is a traversal
+   spec that must be exactly right; the mitigation is the pure bun-tested
+   mapping leaf `sdk/platform/text-offsets.ts`, written against a structural
+   node view and tested **before it has a consumer**. The two safety
+   properties — the offset space is never required to agree with the HTML
+   string, and `format()` runs on the live selection — are part of the
+   decision, not commentary.
+2. **Seven PRs, not one** — an explicit override of epic decision 7. Stages 0,
+   1, and 6 are independently mergeable (stage 0 is a three-file,
+   near-zero-diff ledger −3), and 4/5 parallelize after 1. The half of
+   decision 7 that still binds: every ledger flip lands in the same commit as
+   the port that earns it.
+
+**Decided by the author — no separate ruling; revisit if implementation
+contradicts them:**
+
+3. **Two primitives (`TextField` + `RichTextSurface`), not one** (Decision 1),
+   so the plain-text cases don't carry the rich-text risk and the toolkit's
+   `Input`/`TextArea` get a home.
+4. **Two content codecs on one surface** — `html` for Page, `runs` for Slide
+   (Decision 4) — rather than HTML-only with a program-side converter, which
+   would require parsing HTML above the boundary (a DOM parse, illegal there,
+   or regex, a security hole).
+5. **`js/keyboard.ts`'s broker collapse goes to #876, not this phase**
+   (Decision 6). 26 modules import `keyboard.ts` and 14 touch `isTextInput`,
+   most outside the editor fence; Phase 5 removes only the editors' dependence
+   on the DOM path.
+6. **`CodeEditor` → `sdk/platform/vendors/codemirror.ts` in this phase**
+   (Decision 5), consistent with the xterm/pdfjs precedent and narrowing a
+   `toolkit.ts` allowlist entry — even though it is not strictly required to
+   unfence any of the 18 files, and could otherwise have been deferred to
+   #878.
 
 ## Where I am not confident
 

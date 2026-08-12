@@ -9,9 +9,13 @@
 // `HTMLElement`/`Window` type when compiled without the "dom" lib (nothing
 // to merge into), which then poisons every other nodom app's inferred
 // HTMLElement-shaped values project-wide. This file has no such DOM
-// entanglement — every shape below is plain data/function types — so it's
-// safe to include in both tsconfig.drivers.json (real "dom" lib) and
-// tsconfig.nodom.json (no "dom" lib) without divergence.
+// entanglement — every shape below is plain data/function types.
+//
+// It is therefore registered ONLY in tsconfig.nodom.json, the one unit that
+// actually needs it (js/apps/snow/index.ts is the sole `Matter` consumer).
+// It used to be listed in tsconfig.drivers.json as well, which put a
+// DOM-free declaration file on that unit's DOM-driver ledger for no reason —
+// no driver names `Matter`, so #877 dropped that second registration.
 interface MatterVector {
   x: number;
   y: number;

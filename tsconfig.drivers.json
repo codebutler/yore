@@ -17,7 +17,6 @@
   },
   "files": [
     "js/types/globals.d.ts",
-    "js/types/matter-globals.d.ts",
     "js/apps/burst/burst-window.ts",
     "js/apps/burst/export.ts",
     "js/apps/burst/render.ts",

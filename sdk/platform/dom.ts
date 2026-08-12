@@ -28,6 +28,8 @@
 // Named `El` (not `Node`) deliberately: this file compiles with the `dom` lib,
 // where `Node` is a global DOM type — a class named `Node` here would shadow it.
 
+import { windowHandle, type WindowHandle } from "./window.ts";
+
 export type Dispose = () => void;
 
 // The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
@@ -288,8 +290,10 @@ function wheelSampleFrom(e: WheelEvent): WheelSample {
 // `onGlobalPointerStream`. Accepts a plain `MouseEvent` (a `click`/
 // `contextmenu` event is one, and lacks pointerId/pointerType) as well as a
 // `PointerEvent` (its subclass). The cast to the DOM event lives HERE, once,
-// at the platform boundary — nothing above this file names it.
-function pointerSampleFrom(e: MouseEvent): PointerSample {
+// at the platform boundary — nothing above this file names it. Exported for
+// `sdk/platform/window.ts`'s handle events (a sibling INSIDE platform, which
+// must build the same samples); still never imported from above the layer.
+export function pointerSampleFrom(e: MouseEvent): PointerSample {
   const pe = e as PointerEvent;
   const pointerType =
     pe.pointerType === "touch" || pe.pointerType === "pen" ? pe.pointerType : "mouse";
@@ -873,13 +877,16 @@ export class El {
    *  through one shadow boundary (`getRootNode().host`) when this element
    *  sits inside an app's shadow-DOM body — the same lookup `EngineHost` does
    *  internally for its own titlebar routing (`sdk/platform/engine-host.ts`'s
-   *  private `TK_WINDOW_SEL` constant). Returns an OPAQUE handle (never
-   *  `Element`) suitable for `pickPath({ parent })` / `customDialog({ parent
-   *  })`, which resolve it back to a real window element internally — `null`
-   *  if this element isn't (yet) inside a mounted window. */
-  closestWindow(): unknown {
+   *  private `TK_WINDOW_SEL` constant). Returns the interned `WindowHandle`
+   *  (#874 W1 — never an element, and `===`-comparable), suitable for
+   *  `pickPath({ parent })` / `customDialog({ parent })`, which resolve it back
+   *  to a real window internally — `null` if this element isn't (yet) inside a
+   *  mounted window. */
+  closestWindow(): WindowHandle | null {
     const root = this.raw.getRootNode();
-    return root instanceof ShadowRoot ? (root.host.closest(TK_WINDOW_SEL) ?? null) : null;
+    if (!(root instanceof ShadowRoot)) return null;
+    const win = root.host.closest(TK_WINDOW_SEL);
+    return win ? windowHandle(win) : null;
   }
   /** Attach (and return) an open shadow root — the app-isolation host. The
    *  ShadowRoot is a boundary object: app-mount and the mounted app render
@@ -1800,79 +1807,6 @@ export function onHostDisconnected(hostEl: unknown, fn: () => void): Dispose {
   });
   obs.observe(document.body, { childList: true, subtree: true });
   return () => obs.disconnect();
-}
-
-// ── additional opaque-window seams (stickies-window.ts, #807) ──────────
-// The stickies driver reads/writes window attributes and classes directly
-// on its opaque window handle without unwrapping it — instead of using
-// `wrapUnknown(win).method(...)`, it calls these seams that wrap internally.
-
-/** Read whether an opaque window handle currently has a given class —
- *  the stickies' `.hasClass("active"/"minimized")` check. */
-export function hostHasClass(win: unknown, className: string): boolean {
-  return wrapUnknown(win).hasClass(className);
-}
-
-/** Read a `data-*` attribute value off an opaque window handle (undefined if unset) —
- *  the stickies' `.getData("color")` read for paper-palette lookup. */
-export function hostGetData(win: unknown, key: string): string | undefined {
-  return wrapUnknown(win).getData(key);
-}
-
-/** Set a `data-*` attribute on an opaque window handle —
- *  the stickies' `.setData("color", ...)` write. */
-export function hostSetData(win: unknown, key: string, value: string): void {
-  wrapUnknown(win).setData(key, value);
-}
-
-/** Remove a `data-*` attribute from an opaque window handle —
- *  the stickies' `.removeData("color")` cleanup. */
-export function hostRemoveData(win: unknown, key: string): void {
-  wrapUnknown(win).removeData(key);
-}
-
-/** Set an inline style property on an opaque window handle —
- *  the stickies' paper-color inline styles. */
-export function hostSetStyle(win: unknown, prop: string, value: string): void {
-  wrapUnknown(win).style(prop, value);
-}
-
-/** Set an attribute on an opaque window handle —
- *  the stickies' `.attr("skin", "paper")` and similar. */
-export function hostAttr(win: unknown, name: string, value: string): void {
-  wrapUnknown(win).attr(name, value);
-}
-
-/** Remove an attribute from an opaque window handle —
- *  the stickies' `.removeAttr("sticky")` cleanup. */
-export function hostRemoveAttr(win: unknown, name: string): void {
-  wrapUnknown(win).removeAttr(name);
-}
-
-/** Test whether an opaque window handle has an attribute —
- *  the stickies' `.hasAttr("sticky")` check. */
-export function hostHasAttr(win: unknown, name: string): boolean {
-  return wrapUnknown(win).hasAttr(name);
-}
-
-/** Remove an opaque window handle from the DOM —
- *  the stickies' window cleanup. */
-export function hostRemove(win: unknown): void {
-  wrapUnknown(win).remove();
-}
-
-/** Fire `fn` whenever the opaque window handle's `yore-window-geom-changed`
- *  custom event fires (end-of-resize-drag geometry settle) — the stickies'
- *  driver never unwraps its window handle to listen for it. */
-export function onHostGeomChanged(win: unknown, fn: () => void): Dispose {
-  return wrapUnknown(win).on("yore-window-geom-changed", () => fn());
-}
-
-/** Fire `fn` with a `PointerSample` on `contextmenu` anywhere inside an
- *  opaque window handle — the stickies' right-click note menu, for a
- *  driver that never unwraps its window handle itself. */
-export function onHostContextMenu(win: unknown, fn: (p: PointerSample) => void): Dispose {
-  return wrapUnknown(win).on("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)));
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

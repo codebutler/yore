@@ -22,6 +22,7 @@ import {
 } from "../../shadow-selection.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
+import { setDocumentContext } from "../../awareness-state.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.ts";
 import { customDialog } from "../../dialog.ts";
@@ -32,6 +33,7 @@ import type { PageViewHandle } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,
   countDoc,
+  pathLabel,
   readTimeLabel,
   sanitizeLinkUrl as modelSanitizeLinkUrl,
   isAllowedClipartSrc,
@@ -618,11 +620,29 @@ export function createPageDriver(
     view.setBanner(writable ? null : "Read only — this file lives on another machine.");
   }
 
+  // Push buffer text onto cb.awareness for Butler (debounced with status).
+  let awarenessTimer: ReturnType<typeof setTimeout> | null = null;
+  function publishAwareness(): void {
+    if (awarenessTimer) clearTimeout(awarenessTimer);
+    awarenessTimer = setTimeout(() => {
+      awarenessTimer = null;
+      setDocumentContext({
+        appId: "page",
+        path: entry.path,
+        title: pathLabel(entry.path) || "Page",
+        dirty: !!(entry.win as PageWin & { _documentEdited?: boolean })._documentEdited,
+        text: editor.innerText || "",
+        selection: window.getSelection()?.toString() || null,
+      });
+    }, 250);
+  }
+
   // ── editor events ─────────────────────────────────────────────────────────
   editor.addEventListener("input", () => {
     markDocumentEdited(entry.win);
     scheduleSave();
     updateStatus();
+    publishAwareness();
   });
   editor.addEventListener("blur", () => flushSave());
 

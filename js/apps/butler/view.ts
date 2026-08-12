@@ -156,14 +156,20 @@ export interface ButlerSettingsState {
   tools: boolean;
   engine: string;
   voice: boolean;
+  proactive: "off" | "tray" | "tips";
+  proactiveVoice: boolean;
 }
 export interface ButlerSettingsOpts {
   modelOptions: SelectEntry[];
   engineOptions: SelectEntry[];
+  proactiveOptions: SelectEntry[];
   onModel: (id: string) => void;
   onTools: (on: boolean) => void;
   onEngine: (id: string) => void;
   onVoice: (on: boolean) => void;
+  onProactive: (mode: "off" | "tray" | "tips") => void;
+  onProactiveVoice: (on: boolean) => void;
+  onResetDismissed: () => void;
   onClose: () => void;
 }
 export interface ButlerSettingsHandle {
@@ -191,6 +197,21 @@ function settingsView(cx: ViewCx, opts: ButlerSettingsOpts): ButlerSettingsHandl
 
   const voiceBox = new Checkbox("Enable voice").onChange((on) => opts.onVoice(on));
 
+  const proactiveSel = new Select(opts.proactiveOptions).onChange((v) => {
+    if (v === "off" || v === "tray" || v === "tips") opts.onProactive(v);
+  });
+  const proactiveRow = new Box()
+    .flexCol()
+    .gap(2)
+    .child(new Label().text("Proactive tips"))
+    .child(proactiveSel);
+  const proactiveVoiceBox = new Checkbox("Speak proactive tips").onChange((on) =>
+    opts.onProactiveVoice(on),
+  );
+  const resetDismissedBtn = new Button("Reset dismissed tips").onClick(() =>
+    opts.onResetDismissed(),
+  );
+
   const doneBtn = new Button("Done").onClick(() => opts.onClose());
   const footer = new Box().flexRow().items("center").child(new Spacer()).child(doneBtn);
 
@@ -204,6 +225,9 @@ function settingsView(cx: ViewCx, opts: ButlerSettingsOpts): ButlerSettingsHandl
     .child(toolsBox)
     .child(engineRow)
     .child(voiceBox)
+    .child(proactiveRow)
+    .child(proactiveVoiceBox)
+    .child(resetDismissedBtn)
     .child(footer);
 
   return {
@@ -213,6 +237,8 @@ function settingsView(cx: ViewCx, opts: ButlerSettingsOpts): ButlerSettingsHandl
       toolsBox.checked(state.tools);
       engineSel.value(state.engine);
       voiceBox.checked(state.voice);
+      proactiveSel.value(state.proactive);
+      proactiveVoiceBox.checked(state.proactiveVoice);
     },
   };
 }

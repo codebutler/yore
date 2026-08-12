@@ -10,6 +10,7 @@ import { add as addTray, update as updateTray } from "../../taskbar/tray.ts";
 import { onChange, getAllSync, loadAll } from "./store.ts";
 import { isDue, toDateStr, addDays } from "./dates.ts";
 import { now } from "../../time.ts";
+import { setTasksDueToday } from "../../awareness-state.ts";
 
 let registered = false;
 let dailyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -35,6 +36,7 @@ function refresh(): void {
       const active = getAllSync().filter((t) => !t.done);
       const due = active.filter((t) => isDue(t.due, today)).length;
       const remaining = active.length;
+      setTasksDueToday(due);
       updateTray("tasks", {
         attention: due > 0,
         label:

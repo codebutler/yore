@@ -59,6 +59,29 @@ const CHARACTER_CSS = `
 }
 .butler-message.is-loading { font-style: italic; }
 
+/* Clippy-style tip balloon inside the reply pane */
+.butler-tip { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.35; }
+.butler-tip-prompt { color: rgb(var(--c-fg) / 0.9); }
+.butler-tip-choices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.butler-tip-choices li { margin: 0; padding: 0; }
+.butler-tip-choice {
+  display: inline-flex; align-items: center; gap: 8px;
+  color: rgb(var(--c-accent)); text-decoration: underline;
+  cursor: var(--cursor-pointer); background: none; border: 0; padding: 0;
+  font: inherit; text-align: left;
+}
+.butler-tip-choice:hover { color: rgb(var(--c-accent) / 0.85); }
+.butler-tip-bullet {
+  width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
+  background: rgb(var(--c-accent)); box-shadow: inset 0 0 0 1px rgb(var(--c-fg) / 0.25);
+}
+.butler-tip-again {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: 2px; font-size: 12px; color: rgb(var(--c-fg) / 0.7);
+  cursor: var(--cursor-pointer); user-select: none;
+}
+.butler-tip-again input { margin: 0; cursor: var(--cursor-pointer); }
+
 @media (prefers-reduced-motion: no-preference) {
   .butler-face.is-nod { animation: butler-nod 0.7s ease-in-out; }
   .butler-face.is-shake { animation: butler-shake 0.7s ease-in-out; }
@@ -108,6 +131,14 @@ export interface ButlerDriverOpts {
   onCharacterClick: () => void;
 }
 
+export type TipBalloonChoice = { id: string; label: string };
+
+export type TipBalloonOpts = {
+  prompt: string;
+  choices: TipBalloonChoice[];
+  onChoice: (choiceId: string, dontShowAgain: boolean) => void;
+};
+
 export interface ButlerDriver {
   // MS Agent verbs (drive the sprite; none consult the LLM).
   play(animation?: string): Promise<unknown>;
@@ -123,6 +154,10 @@ export interface ButlerDriver {
   clearReply(): void;
   setLoadingMessage(msg: string | null): void;
   setError(msg: string): void;
+  /** Clippy-style multi-choice tip balloon in the reply pane. */
+  showTipBalloon(opts: TipBalloonOpts): void;
+  /** Grow/shrink the utility window while a tip balloon is up. */
+  setTipExpanded(expanded: boolean): void;
   // Voice.
   unlockVoice(): void;
   setEngine(id: string): void;
@@ -257,6 +292,61 @@ export function createButlerDriver(
   }
   function clearReply(): void {
     reply.text("");
+  }
+
+  const NORMAL_H = 120;
+  const TIP_H = 260;
+  function setTipExpanded(expanded: boolean): void {
+    const win = getWindow();
+    if (!win) return;
+    // wrapEl's style is (prop, value) — not CSSStyleDeclaration.
+    win.style("height", `${expanded ? TIP_H : NORMAL_H}px`);
+  }
+
+  function showTipBalloon(opts: TipBalloonOpts): void {
+    stopSpeaking();
+    reply.textContent = "";
+    const root = doc.createElement("div");
+    root.className = "butler-tip";
+
+    const prompt = doc.createElement("div");
+    prompt.className = "butler-tip-prompt";
+    prompt.textContent = opts.prompt;
+    root.appendChild(prompt);
+
+    const list = doc.createElement("ul");
+    list.className = "butler-tip-choices";
+    for (const c of opts.choices) {
+      const li = doc.createElement("li");
+      const btn = doc.createElement("button");
+      btn.type = "button";
+      btn.className = "butler-tip-choice";
+      btn.dataset.choice = c.id;
+      const bullet = doc.createElement("span");
+      bullet.className = "butler-tip-bullet";
+      bullet.setAttribute("aria-hidden", "true");
+      const label = doc.createElement("span");
+      label.textContent = c.label;
+      btn.append(bullet, label);
+      btn.addEventListener("click", () => {
+        const again = !!againBox.checked;
+        opts.onChoice(c.id, again);
+      });
+      li.appendChild(btn);
+      list.appendChild(li);
+    }
+    root.appendChild(list);
+
+    const againLabel = doc.createElement("label");
+    againLabel.className = "butler-tip-again";
+    const againBox = doc.createElement("input");
+    againBox.type = "checkbox";
+    againLabel.append(againBox, doc.createTextNode("Don't show me this tip again"));
+    root.appendChild(againLabel);
+
+    reply.appendChild(root);
+    setTipExpanded(true);
+    scrollReplyToBottom();
   }
   function renderSegments(text: string): RenderSegment[] {
     reply.text("");
@@ -415,6 +505,8 @@ export function createButlerDriver(
     clearReply,
     setLoadingMessage,
     setError,
+    showTipBalloon,
+    setTipExpanded,
     unlockVoice: () => voice.unlock(),
     setEngine: (id) => voice.setEngine(id),
     currentEngineId: () => voice.currentEngineId(),

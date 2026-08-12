@@ -22,9 +22,14 @@ import * as tray from "../../taskbar/tray.ts";
 import {
   toggleAppVisibility,
   quitApp,
+  openApp,
   appsByKind,
   listRunningProcesses,
 } from "../../app-registry.ts";
+import { installProactive, type ProactiveHandle } from "./proactive.ts";
+import type { ProactiveMode, TipChoice, TipPresentation } from "./proactive-tips.ts";
+import type { ButlerProactiveMode } from "./store.ts";
+import { getAwareness } from "../../awareness-state.ts";
 import {
   MODELS,
   DEFAULT_MODEL_ID,
@@ -64,11 +69,23 @@ interface UnhandledRejectionTarget {
 const g = globalThis as unknown as UnhandledRejectionTarget;
 const TRAY_ID = "butler";
 
+function proactiveDebug(...args: unknown[]): void {
+  try {
+    const g = globalThis as unknown as { localStorage?: { getItem(k: string): string | null } };
+    if (g.localStorage?.getItem("cb.butler.proactiveDebug") === "1") {
+      console.log("[butler-proactive]", ...args);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 export function create() {
   const store = createButlerStore();
   let driver: ButlerDriver | null = null;
   let viewHandle: (ButlerViewHandle & { dispose?: () => void }) | null = null;
   let abort: AbortController | null = null;
+  let proactive: ProactiveHandle | null = null;
 
   // Opaque yore-window handle (see gui-app.ts's mountToolkitWindow) — passed
   // straight through to showWindowGroup/hideWindowGroup, never touched
@@ -128,6 +145,7 @@ export function create() {
       store.newChat({ model: prefs.model, voice: prefs.voice, tools: prefs.tools });
       if (prefs.engine) driver?.setEngine(prefs.engine);
     }
+    ensureProactive();
     store.loaded.set(llm.isLoaded());
     // Auto-wake on launch (and on first show after a quit-induced unload).
     if (store.chat && !llm.isLoaded() && !store.loading.get()) {
@@ -137,6 +155,8 @@ export function create() {
 
   function onQuitWindow(h: ButlerViewHandle & { dispose?: () => void }): void {
     stopSpeaking();
+    proactive?.dispose();
+    proactive = null;
     driver?.teardown();
     h.dispose?.();
     store.dispose();
@@ -144,6 +164,145 @@ export function create() {
     void llm.unload();
     driver = null;
     viewHandle = null;
+  }
+
+  function readProactiveMode(): ProactiveMode {
+    const mode = store.loadPrefs().proactive;
+    if (mode === "off" || mode === "tray" || mode === "tips") return mode;
+    return "tips";
+  }
+
+  function ensureProactive(): void {
+    if (proactive) return;
+    proactive = installProactive({
+      getMode: readProactiveMode,
+      isDismissed: (id) => (store.loadPrefs().dismissedTips || []).includes(id),
+      dismiss: (id, forever) => {
+        if (!forever) return;
+        const prefs = store.loadPrefs();
+        const set = new Set(prefs.dismissedTips || []);
+        set.add(id);
+        store.savePrefs({ ...prefs, dismissedTips: [...set] });
+      },
+      isBusy: () => store.generating.get() || store.loading.get() || store.speaking.get(),
+      isModelLoaded: () => llm.isLoaded(),
+      complete: (system, user) => completeProactive(system, user),
+      present: (tip, mode) => presentTip(tip, mode),
+      dbg: proactiveDebug,
+    });
+  }
+
+  async function completeProactive(system: string, user: string): Promise<string> {
+    const model = llm.getModel();
+    if (!model) return '{"action":"silent"}';
+    const result = streamText({
+      model,
+      system,
+      messages: [{ role: "user", content: user }],
+      abortSignal: undefined,
+    });
+    let acc = "";
+    for await (const chunk of result.textStream) {
+      acc += chunk;
+    }
+    return acc;
+  }
+
+  async function presentTip(tip: TipPresentation, mode: ProactiveMode): Promise<void> {
+    if (mode === "tray") {
+      tray.update(TRAY_ID, { attention: true, label: "B.U.T.L.E.R. — tip waiting" });
+      return;
+    }
+    tray.update(TRAY_ID, { attention: true, label: "B.U.T.L.E.R. — tip waiting" });
+    await app.show();
+    if (tip.animation) await driver?.play(tip.animation);
+    driver?.showTipBalloon({
+      prompt: tip.text,
+      choices: tip.choices.map((c) => ({ id: c.id, label: c.label })),
+      onChoice: (choiceId, dontShowAgain) => {
+        void onTipChoice(tip, choiceId, dontShowAgain);
+      },
+    });
+    const prefs = store.loadPrefs();
+    const speak = tip.speak !== false && prefs.proactiveVoice !== false && store.voiceOn();
+    if (speak) void driver?.speak(tip.text);
+  }
+
+  async function onTipChoice(
+    tip: TipPresentation,
+    choiceId: string,
+    dontShowAgain: boolean,
+  ): Promise<void> {
+    const choice = tip.choices.find((c) => c.id === choiceId);
+    tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
+    driver?.clearReply();
+    driver?.setTipExpanded(false);
+    if (dontShowAgain || choice?.action.kind === "dismiss_forever") {
+      proactive?.dismissPending(true);
+    } else {
+      proactive?.clearPending();
+    }
+    if (!choice) return;
+    await runChoiceAction(tip, choice);
+  }
+
+  async function runChoiceAction(tip: TipPresentation, choice: TipChoice): Promise<void> {
+    const action = choice.action;
+    if (action.kind === "dismiss" || action.kind === "dismiss_forever") return;
+    if (action.kind === "wake") {
+      driver?.unlockVoice();
+      if (!llm.isLoaded()) void loadActiveModel();
+      else void greet({ poked: true });
+      return;
+    }
+    if (action.kind === "open_app") {
+      try {
+        await openApp(action.app);
+      } catch (e) {
+        console.error("[butler] tip open_app failed", e);
+      }
+      return;
+    }
+    if (action.kind === "open_network_status") {
+      try {
+        const net = await import("../../network/index.ts");
+        await net.openNetworkStatus();
+      } catch (e) {
+        console.error("[butler] tip open_network_status failed", e);
+      }
+      return;
+    }
+    if (action.kind === "help") {
+      await runHelpTurn(tip, action.prompt);
+    }
+  }
+
+  /** Clippy "Get help…" → a real chat turn with tools, doc context attached. */
+  async function runHelpTurn(tip: TipPresentation, prompt: string): Promise<void> {
+    if (!store.chat) return;
+    if (!llm.isLoaded()) {
+      void loadActiveModel();
+      return;
+    }
+    if (store.generating.get()) return;
+    if (!store.toolsOn()) {
+      store.setTools(true);
+      persistPrefs();
+      await reloadEngine("proactive help needs tools");
+      if (!llm.isLoaded()) return;
+    }
+    const aw = getAwareness();
+    const doc = aw.document;
+    let context = `[Context: user accepted tip "${tip.id}".]`;
+    if (doc && aw.focus?.appId === doc.appId) {
+      context =
+        `[Context: user accepted tip "${tip.id}" while editing ${doc.appId}` +
+        `${doc.path ? ` (${doc.path})` : ""}. Document follows.]\n` +
+        doc.text.slice(0, 4000);
+    }
+    store.pushUser(`${prompt}\n\n${context}`);
+    driver?.clearReply();
+    await streamReply();
   }
 
   function ensureTrayIcon(): void {
@@ -162,6 +321,8 @@ export function create() {
   // ── character / input actions ────────────────────────────────────────────
   function onCharacterClick(): void {
     if (store.loading.get()) return;
+    // Tip balloon is up — choices are the links; poke doesn't auto-accept.
+    if (proactive?.pending()) return;
     // Prime audio inside the click gesture — the greeting speaks much later.
     driver?.unlockVoice();
     if (!llm.isLoaded()) {
@@ -171,8 +332,15 @@ export function create() {
     void greet({ poked: true });
   }
 
-  // Esc — cancel speech first, then in-flight generation.
+  // Esc — dismiss pending tip, else cancel speech, else in-flight generation.
   function onEscClicked(): void {
+    if (proactive?.pending()) {
+      tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
+      proactive.dismissPending(false);
+      driver?.clearReply();
+      driver?.setTipExpanded(false);
+      return;
+    }
     if (store.speaking.get()) {
       stopSpeaking();
       return;
@@ -186,11 +354,30 @@ export function create() {
 
   // ── settings menu ──────────────────────────────────────────────────────
   function openSettingsMenu(x: number, y: number): void {
+    const pendingTip = proactive?.pending() ?? null;
     openMenu({
       x,
       y,
       items: [
         { label: "Voice", indicator: "check", current: store.voiceOn(), action: toggleVoice },
+        ...(pendingTip
+          ? [
+              { separator: true as const },
+              ...pendingTip.choices.map((c) => ({
+                label: c.label,
+                action: () => void onTipChoice(pendingTip, c.id, false),
+              })),
+              {
+                label: "Don't show this tip again",
+                action: () => {
+                  proactive?.dismissPending(true);
+                  tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
+                  driver?.clearReply();
+                  driver?.setTipExpanded(false);
+                },
+              },
+            ]
+          : []),
         { separator: true },
         { label: "Reset", action: resetChat },
         { label: "Settings…", action: () => void openSettings() },
@@ -259,16 +446,25 @@ export function create() {
           noTaskButton: true,
           noResize: true,
           width: 320,
+          height: 420,
           onClose: () => hideWindowGroup(settingsWin),
         },
         (chrome) =>
           buildButlerSettingsView(chrome, {
             modelOptions: modelSelectOptions(),
             engineOptions: engineSelectOptions(),
+            proactiveOptions: [
+              { value: "off", label: "Off" },
+              { value: "tray", label: "Tray attention only" },
+              { value: "tips", label: "Tips (character)" },
+            ],
             onModel: applyModel,
             onTools: applyTools,
             onEngine: applyEngine,
             onVoice: applyVoiceOn,
+            onProactive: applyProactive,
+            onProactiveVoice: applyProactiveVoice,
+            onResetDismissed: resetDismissedTips,
             onClose: () => hideWindowGroup(settingsWin),
           }),
       );
@@ -281,17 +477,33 @@ export function create() {
   async function openSettings(): Promise<void> {
     if (!store.chat) return;
     await ensureSettings();
+    const prefs = store.loadPrefs();
     settingsHandle?.refresh({
       model: store.model(),
       tools: store.toolsOn(),
       engine: driver?.currentEngineId() ?? DEFAULT_ENGINE,
       voice: store.voiceOn(),
+      proactive: readProactiveMode(),
+      proactiveVoice: prefs.proactiveVoice !== false,
     });
     showWindowGroup(settingsWin);
   }
 
+  function applyProactive(mode: ButlerProactiveMode): void {
+    store.savePrefs({ ...store.loadPrefs(), proactive: mode });
+  }
+
+  function applyProactiveVoice(on: boolean): void {
+    store.savePrefs({ ...store.loadPrefs(), proactiveVoice: on });
+  }
+
+  function resetDismissedTips(): void {
+    store.savePrefs({ ...store.loadPrefs(), dismissedTips: [] });
+  }
+
   function persistPrefs(): void {
     store.savePrefs({
+      ...store.loadPrefs(),
       model: store.model(),
       voice: store.chat?.voice,
       tools: store.toolsOn(),

@@ -1,4 +1,5 @@
 import { add as addTray, update as updateTray } from "../../taskbar/tray.ts";
+import { setMailUnread } from "../../awareness-state.ts";
 
 let registered = false;
 let lastCount = 0;
@@ -14,10 +15,12 @@ export function ensureTray({ onClick }: { onClick?: () => void } = {}) {
     onClick: onClick || (() => {}),
   });
   updateTray("mail", { attention: lastCount > 0 });
+  setMailUnread(lastCount);
 }
 
 export function updateUnread(count: number) {
   lastCount = count;
+  setMailUnread(count);
   if (!registered) return;
   updateTray("mail", {
     attention: count > 0,

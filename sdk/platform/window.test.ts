@@ -56,6 +56,26 @@ describe("windowHandle interning", () => {
     expect(stack.filter((w) => w !== windowHandle(a))).toEqual([windowHandle(b)]);
     expect(stack.indexOf(windowHandle(b))).toBe(1);
   });
+
+  test("a handle passed back in returns THAT handle, not a new one", () => {
+    // The WeakMap is keyed by elements, so a handle used to MISS it and mint a
+    // second handle wrapping the handle itself — silent until a method reached
+    // for classList/dataset. `windowAt()` has always had this guard; the two
+    // agree now. `El.closestWindow()` returning a handle makes it reachable.
+    const h = windowHandle(fakeWindow());
+    expect(windowHandle(h)).toBe(h);
+    expect(windowHandle(windowHandle(h))).toBe(h);
+  });
+
+  test("a non-window argument names the function, not the WeakMap", () => {
+    for (const bad of [null, undefined, "win", 7]) {
+      expect(() => windowHandle(bad)).toThrow(/^windowHandle: expected a window element/);
+    }
+    // Specifically NOT the cryptic platform-internal failure it used to be.
+    expect(() => windowHandle(null)).not.toThrow(/weak ?map/i);
+    expect(() => windowHandle(null)).toThrow("got null");
+    expect(() => windowHandle(undefined)).toThrow("got undefined");
+  });
 });
 
 describe("WindowFlags storage table", () => {

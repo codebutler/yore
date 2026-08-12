@@ -552,13 +552,30 @@ const handles = new WeakMap<object, WindowHandle>();
  * opaque boundary (`mountWindow`'s result, `appWindows()`, a `.hostEl()`
  * handout). The one cast lives here. Use `windowAt()` when the value might not
  * be a window at all.
+ *
+ * Two guards, both for misuse that used to fail late and far away:
+ * * an argument that IS already a handle comes straight back out, so
+ *   `windowHandle(h) === h`. It matched nothing in the element-keyed WeakMap
+ *   otherwise, and minted a SECOND handle whose "element" was a `WindowHandle`
+ *   — nothing failed at that point; it exploded the first time some method
+ *   touched `classList`/`dataset`. `windowAt()` below has always opened with
+ *   this guard, and the two have to agree on the same input. `El.closestWindow()`
+ *   returning a handle (#874 W1) made the slip easy to write.
+ * * a non-object argument throws here, naming this function, instead of
+ *   surfacing as a `WeakMap` "Invalid value used as weak map key" TypeError
+ *   from platform internals with no hint about which caller was wrong.
  */
 export function windowHandle(win: unknown): WindowHandle {
-  const key = win as object;
-  let h = handles.get(key);
+  if (win instanceof WindowHandle) return win;
+  if (win === null || typeof win !== "object") {
+    throw new Error(
+      `windowHandle: expected a window element, got ${win === null ? "null" : typeof win}`,
+    );
+  }
+  let h = handles.get(win);
   if (!h) {
     h = WindowHandle._mint(win as HTMLElement);
-    handles.set(key, h);
+    handles.set(win, h);
   }
   return h;
 }

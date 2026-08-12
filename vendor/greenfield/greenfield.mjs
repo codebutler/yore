@@ -21278,9 +21278,14 @@ var XdgSurface = class _XdgSurface {
   }
   commit() {
     if (this.surface.state.buffer && !this.configured) {
-      this.session.logger.warn("Client protocol error. xdg_surface has never been configured.");
-      this.resource.postError(XdgSurfaceError.unconfiguredBuffer, "Client protocol error. xdg_surface has never been configured.");
-      return true;
+      // Xwayland (via sommelier -X) attaches a buffer in the same virtio-wl
+      // burst as the initial null commit, before it has dispatched the
+      // compositor's first xdg_surface.configure. Strict xdg-shell would
+      // protocol-error here and kill the X server (`failed to read Wayland
+      // events: Broken pipe`), so every X client died after mapping. Accept
+      // the first buffer and mark configured so the window maps; later
+      // commits still go through a real ack.
+      this.configured = true;
     }
     if (this.hasNextGeometry && this.nextGeometry) {
       this.surface.updateGeometry(this.nextGeometry);
@@ -21289,6 +21294,14 @@ var XdgSurface = class _XdgSurface {
     return false;
   }
   scheduleConfigure(pendingSame, sendConfigure) {
+    // First configure must leave the compositor before we return to the
+    // virtio-wl loop. A microtask is too late: Xwayland's attach+commit is
+    // already in the next OUT message of the same burst.
+    if (!this.configured && this.configureIdle === void 0) {
+      this.sendConfigure(sendConfigure);
+      this.session.flush();
+      return;
+    }
     if (this.configureIdle !== void 0) {
       if (!pendingSame) {
         return;

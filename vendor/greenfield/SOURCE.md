@@ -114,6 +114,17 @@ in cb-windows.
   (Diagnosed + verified via codebutler/nix-wasm#94's demo, which vendors the same
   greenfield: hovering a GTK window now sets `document.body.style.cursor` to a
   `url(data:image/png…)` of the actual cursor instead of `none`.)
+- **Local patch (Xwayland first-buffer):** `XdgSurface.commit` used to
+  protocol-error (`xdg_surface has never been configured`) when a client
+  attached a buffer before acking the first configure. Native clients
+  (wl-eyes) do a null commit, wait for configure, then attach; **Xwayland
+  via sommelier -X** attaches in the same virtio-wl burst as that null
+  commit, before it has dispatched our configure. The error killed the X
+  server (`failed to read Wayland events: Broken pipe`) so every X client
+  (xeyes, xchat) died after mapping. The patch (a) sends the first
+  configure synchronously + `session.flush()` instead of a microtask, and
+  (b) accepts the first un-acked buffer and marks the surface configured.
+  Apply upstream-side on codebutler/greenfield before any rebuild.
 - **Build note:** rebuild with greenfield's **pinned** TypeScript (5.5.2, in
   `packages/compositor/node_modules/typescript`) — `node
   packages/compositor/node_modules/typescript/bin/tsc` from the compositor dir,

@@ -18,7 +18,7 @@
 // imports this module directly under plain `node` (no transpile step — see
 // the TypeScript section of CLAUDE.md, "a page must be SW-controlled before
 // it imports .ts"), so a `.ts` extension here would break
-// `node scripts/build-help-index.mjs` / `bun run check:help-index`. Typed
+// `node scripts/build-help-index.mjs` / `bun run build:help-index`. Typed
 // tightly via JSDoc instead so it's still checked (loosely) by jsconfig.json.
 
 /**

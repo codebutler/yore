@@ -59,7 +59,7 @@ long-hold heavy jobs can never block the PR path:
 | Profile | Shape (vCPU/GB) | Used by |
 |---|---|---|
 | `namespace-profile-xxs` | 1 / 2  | ci.yml's `format:check` (oxfmt — single-threaded, trivial) |
-| `namespace-profile-xs` | 2 / 4  | ci.yml's `lint` + `check:help-index`; e2e `changes` gate |
+| `namespace-profile-xs` | 2 / 4  | ci.yml's `lint`; e2e `changes` gate; rebuild-catalogs.yml |
 | `namespace-profile-sm` | 4 / 8  | ci.yml's `typecheck` + `test`; previews/deploys (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
 | `namespace-profile-md` | 8 / 16 | e2e.yml's atlas + guest-services (Playwright / v86 emulator) |
 | `namespace-profile-lg` | 16 / 32 | disc builds (omnia, atlas-*) + busybox-rebuild (CPU-heavy compiles) |
@@ -84,14 +84,14 @@ forever waiting for a runner that never provisions.
   node. No pin needed.
 - **Pure bun** steps (`bun run …`, `bun test`) use the `setup-bun` toolchain, not
   ambient node. (But `bun run <script>` where the *package.json script* calls
-  `node` — e.g. `check:help-index` → `node scripts/build-help-index.mjs` — DOES
+  `node` — e.g. `build:help-index` → `node scripts/build-help-index.mjs` — DOES
   hit ambient node, so that workflow still needs the pin.)
 - **Go/native CLIs** like `rclone` (preview-base-sync, pr-preview) — not node.
 
 ## Current state (audit, 2026-06-26)
 
 Pinned to Node 22 (have ambient-node `run:` steps):
-- `ci.yml` — `check:help-index` runs `node scripts/build-help-index.mjs`
+- `rebuild-catalogs.yml` — `build:help-index` runs `node scripts/build-help-index.mjs`
 - `e2e.yml` — runs `node scripts/e2e/*.mjs` (Playwright system e2e: disc
   install, Atlas streaming edition, Machines guest-services)
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
@@ -109,9 +109,35 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
 
 No pin needed (no ambient-node step):
-- `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS action),
-  `preview-base-sync.yml` (rclone), `busybox-rebuild.yml` (no node),
-  `sync-linux-engine.yml` (git/grep + `peter-evans/create-pull-request` JS action).
+- `ci.yml` (bun-only gates: format, lint, typecheck, test), `deploy.yml` (JS
+  action), `pr-preview.yml` (rclone + JS action), `preview-base-sync.yml`
+  (rclone), `busybox-rebuild.yml` (no node), `sync-linux-engine.yml` (git/grep
+  + `peter-evans/create-pull-request` JS action).
+
+## Catalog rebuild (blog feed + help index)
+
+`rebuild-catalogs.yml` runs on `push: main` only (plus manual dispatch). One
+job, concurrency group `rebuild-catalogs` with `cancel-in-progress: true` —
+a burst of merges cancels the in-flight rebuild and starts over from the
+latest main. It regenerates `blog/feed.xml` and `js/apps/help/sdk-index.json`
+and pushes a `chore:` commit if either file changed. No-op if they are
+already current (so a bot commit does not loop).
+
+PRs must **not** commit those files, and PR CI must **not** fail when they
+are stale. The old `check:blog-feed` / `check:help-index` matrix gates are
+gone. Local `bun run build:blog-feed` / `bun run build:help-index` still
+exist for inspection; do not `git add` the output on a feature branch.
+
+This job pushes directly to main. The Default Rules ruleset therefore has to:
+
+1. **Not** require `check (check:blog-feed, xs)` or `check (check:help-index, xs)`
+   — those jobs no longer exist, and leaving them required parks every PR on
+   "expected — waiting."
+2. List **GitHub Actions** as a bypass actor (`always`). Required status
+   checks attach to a SHA; a commit created in this job has none yet, so
+   without a bypass GitHub rejects the push (GH013). The workflow never runs
+   on `pull_request` / `pull_request_target` — it only ever executes
+   already-merged main.
 
 ## apt-package availability — don't assume; the runner is Ubuntu 22.04 (jammy)
 

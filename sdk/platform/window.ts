@@ -1,0 +1,560 @@
+// sdk/platform/window.ts — the interned window handle (#627 Phase 4 / #874 W1).
+//
+// A desktop window is an element. That fact is the window system's single
+// biggest layering leak: every program that wants a window's geometry, its
+// state, or its identity has had to hold an `HTMLElement` (or an `unknown`
+// with the element still inside it) and poke `style` / `classList` / `dataset`
+// directly. This module is where that fact stops. Platform is the ONLY layer
+// that knows a window is an element; everything above holds a `WindowHandle`.
+//
+// ── Interning is a correctness precondition, not a nicety ────────────────────
+// `windowHandle()` mints exactly ONE handle per window element and caches it in
+// a `WeakMap`, so `a === b` iff they name the same window. Five identity-keyed
+// collections in the window layer depend on that — the window-manager's
+// `activeStack` array, its `windows` Set, `windowOwners`, its observer map, and
+// gui-app's `instances`/`instanceValues` WeakMaps. A non-interned wrapper would
+// silently break all of them (symptoms: two taskbar buttons for one window;
+// closing A closes B). `window.test.ts` pins it.
+//
+// ── What lives here ──────────────────────────────────────────────────────────
+// * frame geometry, including the hosted-canvas indirection — absorbed WHOLE
+//   from `js/window-frame.ts`, which is deleted (its four subtly-different
+//   reads are `frame()`/`liveFrame()`/`screenRect()`/`styleRect()` now, and the
+//   hosting distinction stops leaking to callers)
+// * identity, and the typed `WindowFlags` state model — the enumerated
+//   vocabulary that the window layer's ~100 `classList` calls and ~100
+//   `dataset` writes have been using as storage, change-notification, and CSS
+//   trigger all at once. W1 defines and implements it; the wholesale conversion
+//   of those call sites is W5's (see docs/superpowers/specs/2026-08-12-627-
+//   window-mechanics-policy-split.md). Any window class/dataset key NOT in
+//   `FLAG_STORAGE` (or a typed field like `snapRegion`) is a finding.
+//
+// ── What did NOT move (honest scope, #874 W1) ────────────────────────────────
+// `js/window-manager/window-el.ts` is UNTOUCHED. The design doc has W1 absorb
+// it too, but it has 20+ importers across the tree (every taskbar/desktop/
+// scripting/game file that runs `document.querySelectorAll(WINDOW_SEL)` or asks
+// "is this window minimized"), and the epic forbids a compatibility re-export —
+// so absorbing it means either a shim or dragging 20 unrelated files into this
+// wave. Neither is acceptable, so its selector, its `closestWindow`/`isWindowEl`
+// predicates, and its `WindowEl` expando interface all stay where they are.
+// Those predicates become `handle.flag(...)` reads in the wave that carries
+// their callers (W3/W5), and the expandos become handle-keyed WeakMaps in W6.
+//
+// ── The hosted-frame indirection (why geometry is not just `el.style`) ───────
+// When permanent html-in-canvas hosts are active, each window lives inside a
+// `yore-win-host` canvas; left/top/width/height/z-index belong on THAT host,
+// not the child (the child is `position:static` and fills the host). Callers
+// MUST go through the handle instead of poking `win.style` — there is no CSSOM
+// interceptor. With hosts off, the frame box IS the window and these are
+// ordinary style writes. Above this module the distinction is invisible.
+//
+// ── Not here yet (stated plainly) ────────────────────────────────────────────
+// `onFlagsChange`, `desktopRoot()`, `onDesktopPointerDown()`, the gesture/
+// intent value events, and the chrome setters are part of the handle's designed
+// surface but have NO caller until W2/W3 invert `sdk/gui/window-surface.ts` and
+// put the window-manager onto handles. They land in the wave that consumes
+// them, per this project's "widen the surface only when a real caller appears"
+// rule — an unused API here would be a guess at a shape, not a seam.
+
+import { El, wrapUnknown, pointerSampleFrom, type Dispose, type PointerSample } from "./dom.ts";
+
+/** The class a mounted window's frame element carries (a `WindowSurface`'s
+ *  `.yore-window` div — the `<yore-window>` custom element is retired).
+ *  Deliberately private: the tree-wide `document.querySelectorAll(WINDOW_SEL)`
+ *  callers still import the selector from `js/window-manager/window-el.ts`,
+ *  because turning those queries into registry reads is W3's job and moving
+ *  the constant alone would only relocate them. `sdk/platform/dom.ts` and
+ *  `sdk/platform/engine-host.ts` keep their own private copies of the literal
+ *  for the same reason they always have (no `js/` import from platform). */
+const WINDOW_CLASS = "yore-window";
+
+/** Class on the `<canvas>` that hosts a window when html-in-canvas hosting is
+ *  on — see the hosted-frame note in the module header. */
+export const WIN_HOST_CLASS = "yore-win-host";
+
+/** A window frame rectangle in CSS pixels. Deliberately NOT `sdk/platform/dom.ts`'s
+ *  `Rect` (which carries `right`/`bottom` from `getBoundingClientRect`): frame
+ *  geometry is authored as left/top/width/height and round-trips through
+ *  `setFrame` in exactly that shape. */
+export interface FrameRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** A partial frame write. Numbers are CSS px; strings pass through verbatim
+ *  (`"50%"`, `"auto"`); `null` removes the property. Only the keys PRESENT are
+ *  touched — `setFrame({ left: 10 })` leaves size and z-index alone. */
+export type FrameGeom = {
+  left?: string | number | null;
+  top?: string | number | null;
+  width?: string | number | null;
+  height?: string | number | null;
+  zIndex?: string | number | null;
+};
+
+/** The authored frame as raw CSS strings — what the frame box's inline style
+ *  literally holds. The maximize/snap path stashes one of these and writes it
+ *  back verbatim, so an empty string ("never authored") must survive the
+ *  round-trip; `frame()` (numbers) would collapse that to 0. */
+export interface FrameSnapshot {
+  left: string;
+  top: string;
+  width: string;
+  height: string;
+  zIndex: string;
+}
+
+/** The complete enumerated state a window frame can be in. This is the typed
+ *  replacement for the class/dataset soup — every entry maps to exactly one
+ *  legacy marker in `FLAG_STORAGE` below, and that table is the audit: a class
+ *  or `data-*` key on a window that is not in it is a finding, not a feature. */
+export interface WindowFlags {
+  /** Frontmost/focused window (drives the `.active` frame chrome). */
+  active: boolean;
+  /** Minimized to the taskbar. */
+  minimized: boolean;
+  /** Maximized to the working area. */
+  maximized: boolean;
+  /** Snapped/tiled to a screen region (see `snapRegion`). */
+  snapped: boolean;
+  /** Faded in and painting — the `.fade-in.visible` pair; a window without it
+   *  rests at `opacity: 0`. */
+  visible: boolean;
+  /** Hidden/closed (mid fade-out, or mounted `startClosed`). */
+  closed: boolean;
+  /** A show/hide/minimize animation is in flight. */
+  animating: boolean;
+  /** The user closed it (as opposed to a programmatic hide) — restores the
+   *  cluster open-state on next launch. */
+  userClosed: boolean;
+  /** Has unsaved changes (drives the close-confirm prompt). */
+  dirty: boolean;
+  /** Requesting attention (flashes its taskbar button). */
+  attention: boolean;
+  /** Detached from its cluster lead. */
+  detached: boolean;
+  /** Parked on a non-current virtual desktop. */
+  offDesktop: boolean;
+}
+
+type FlagStorage =
+  | { kind: "class"; key: string }
+  | { kind: "data"; key: string }
+  | { kind: "attr"; key: string };
+
+/**
+ * Where each flag physically lives today. Exported (and tested) because it IS
+ * the enumeration — the risk in converting ~200 `classList`/`dataset` writes is
+ * not any single edit, it is that the *set* of markers was never written down
+ * anywhere. The values are the legacy spellings verbatim; changing one changes
+ * what CSS matches.
+ */
+export const FLAG_STORAGE: { readonly [K in keyof WindowFlags]: FlagStorage } = {
+  active: { kind: "class", key: "active" },
+  minimized: { kind: "class", key: "minimized" },
+  maximized: { kind: "class", key: "maximized" },
+  snapped: { kind: "class", key: "snapped" },
+  visible: { kind: "class", key: "visible" },
+  // `yore-ws-hidden` (virtual desktops) is a class, not `data-workspace` —
+  // membership is the dataset field, this is the parked-ness it implies.
+  offDesktop: { kind: "class", key: "yore-ws-hidden" },
+  closed: { kind: "data", key: "closed" },
+  animating: { kind: "data", key: "animating" },
+  userClosed: { kind: "data", key: "userClosed" },
+  detached: { kind: "data", key: "detached" },
+  // `data-dirty` is written as a plain attribute (value "1") by
+  // window-actions' `setWindowDirty`, and `document-window.ts` reads it with
+  // `hasAttribute`. Same storage either way; spelled as an attr so the write
+  // keeps its exact legacy form.
+  dirty: { kind: "attr", key: "data-dirty" },
+  attention: { kind: "attr", key: "attention" },
+};
+
+const FLAG_KEYS = Object.keys(FLAG_STORAGE) as (keyof WindowFlags)[];
+
+/**
+ * z-index is unitless — the px formatter would write `101px`, which browsers
+ * reject (computed stays `auto`, so stacking silently falls back to DOM order).
+ * Exported for the bun gate; `setFrame` is the only runtime caller.
+ */
+export function formatZIndex(v: string | number | null | undefined): string | null {
+  if (v == null || v === "") return null;
+  return String(v);
+}
+
+function cssLen(v: string | number | null | undefined): string | null {
+  if (v == null || v === "") return null;
+  return typeof v === "number" ? `${v}px` : String(v);
+}
+
+function setProp(el: HTMLElement, prop: string, v: string | number | null | undefined) {
+  const css = cssLen(v);
+  if (css == null) el.style.removeProperty(prop);
+  else el.style.setProperty(prop, css);
+}
+
+function syncHostBacking(host: HTMLCanvasElement) {
+  // DPR-sized, matching js/html-canvas.ts's syncBackingStore + drawChild's
+  // device coordinates. Those three have to agree: a CSS-sized backing store
+  // here renders the window at half size on a Retina display.
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = parseFloat(host.style.width) || host.getBoundingClientRect().width || 1;
+  const cssH = parseFloat(host.style.height) || host.getBoundingClientRect().height || 1;
+  const w = Math.max(1, Math.ceil(cssW * dpr));
+  const h = Math.max(1, Math.ceil(cssH * dpr));
+  if (host.width !== w) host.width = w;
+  if (host.height !== h) host.height = h;
+}
+
+function requestHostPaints(host: HTMLCanvasElement) {
+  (host as { requestPaint?: () => void }).requestPaint?.();
+  const screen = document.getElementById("yore-screen");
+  if (screen instanceof HTMLCanvasElement && screen !== host) {
+    (screen as { requestPaint?: () => void }).requestPaint?.();
+  }
+}
+
+/**
+ * One mounted desktop window, as everything above `sdk/platform/` sees it.
+ *
+ * Identity-comparable (see the interning note in the module header): hold it in
+ * a `Set`, key a `WeakMap` with it, `filter(w => w !== other)` — all behave
+ * exactly as the element-keyed code they replace.
+ */
+export class WindowHandle {
+  /** @internal — construct via `windowHandle()`, never directly: a second
+   *  handle for the same window would break every identity-keyed collection. */
+  private constructor(private readonly win: HTMLElement) {}
+
+  /** @internal — the interning factory's only construction point. */
+  static _mint(win: HTMLElement): WindowHandle {
+    return new WindowHandle(win);
+  }
+
+  // ── node access (the platform boundary) ─────────────────────────────────
+  /** This window's frame element as a platform node handle. For code being
+   *  ported OFF raw elements that still needs the full `El` surface (butler's
+   *  window glide reads `measure()`/`style()`); the not-yet-ported dom-typed
+   *  callers in `js/` reach the element through `El`'s documented transitional
+   *  `.raw`, so this module never grows a second escape hatch of its own. */
+  node(): El {
+    return wrapUnknown(this.win);
+  }
+
+  /** The element that owns this window's desktop frame geometry — the host
+   *  `<canvas>` when html-in-canvas hosting is on, otherwise the window itself.
+   *  Above platform, prefer the geometry methods; this exists for the DOM-side
+   *  animation code (the sheet slide's transition + rAF bookkeeping) that W4/W6
+   *  port. */
+  frameNode(): El {
+    return wrapUnknown(this.frameEl());
+  }
+
+  private frameEl(): HTMLElement {
+    const p = this.win.parentElement;
+    if (p instanceof HTMLCanvasElement && p.classList.contains(WIN_HOST_CLASS)) return p;
+    return this.win;
+  }
+
+  /** True when this window is wrapped in an html-in-canvas host (so its
+   *  geometry lives on the host, not the window element). */
+  isHosted(): boolean {
+    return this.frameEl() !== this.win;
+  }
+
+  // ── identity ────────────────────────────────────────────────────────────
+  /** The window's unique `name` (set at mount from the manifest title — stored
+   *  as `name` because HTML's `title` would render a native tooltip). */
+  name(): string {
+    return this.win.getAttribute("name") ?? "";
+  }
+  /** The owning app id (`app="calc"`). */
+  app(): string | null {
+    return this.win.getAttribute("app");
+  }
+  /** The cluster group id shared by a multi-window app (`group="amp"`). */
+  group(): string | null {
+    return this.win.getAttribute("group");
+  }
+
+  // ── state ───────────────────────────────────────────────────────────────
+  /** The window's complete typed state. Reads live storage each call — cheap
+   *  (attribute/class reads), and never stale. */
+  flags(): Readonly<WindowFlags> {
+    const out = {} as WindowFlags;
+    for (const k of FLAG_KEYS) out[k] = this.flag(k);
+    return out;
+  }
+
+  /** One flag, without materializing the whole record. */
+  flag(name: keyof WindowFlags): boolean {
+    const spec = FLAG_STORAGE[name];
+    if (spec.kind === "class") return this.win.classList.contains(spec.key);
+    if (spec.kind === "data") return !!this.win.dataset[spec.key];
+    return this.win.hasAttribute(spec.key);
+  }
+
+  /** Set the flags named in `patch`; untouched flags keep their value. Writes
+   *  the exact legacy marker (`"1"` for a `data-*`, `""` for a bare attribute)
+   *  so CSS and the un-ported readers see no difference. */
+  setFlags(patch: Partial<WindowFlags>): void {
+    for (const k of FLAG_KEYS) {
+      const v = patch[k];
+      if (v === undefined) continue;
+      const spec = FLAG_STORAGE[k];
+      if (spec.kind === "class") this.win.classList.toggle(spec.key, v);
+      else if (spec.kind === "data") {
+        if (v) this.win.dataset[spec.key] = "1";
+        else delete this.win.dataset[spec.key];
+      } else if (v) this.win.setAttribute(spec.key, spec.key === "data-dirty" ? "1" : "");
+      else this.win.removeAttribute(spec.key);
+    }
+  }
+
+  /**
+   * WHICH region a snapped window is tiled to ("left", "top-right", …), or null
+   * when it isn't snapped. Deliberately NOT folded into `WindowFlags`: `snapped`
+   * is a boolean, and the region drives two behaviors a boolean would silently
+   * lose — same-region re-snap toggles the window back out, and the WM re-tiles
+   * every snapped window from this value when the working area changes. A
+   * typed field, so the enumeration in `FLAG_STORAGE` stays honest about being
+   * booleans-only.
+   */
+  snapRegion(): string | null {
+    return this.win.dataset.snapRegion || null;
+  }
+  setSnapRegion(region: string | null): void {
+    if (region == null) delete this.win.dataset.snapRegion;
+    else this.win.dataset.snapRegion = region;
+  }
+
+  // ── geometry ────────────────────────────────────────────────────────────
+  /** The authored frame in CSS px, falling back to the frame's layout box for
+   *  a dimension that was never authored. The layout coordinates every drag,
+   *  clamp, cascade, and dock computation works in. */
+  frame(): FrameRect {
+    const f = this.frameStyle();
+    const box = this.frameEl();
+    const r = box.getBoundingClientRect();
+    return {
+      left: parseFloat(f.left) || 0,
+      top: parseFloat(f.top) || 0,
+      width: parseFloat(f.width) || r.width || 0,
+      height: parseFloat(f.height) || r.height || 0,
+    };
+  }
+
+  /** The authored frame as raw CSS strings — see `FrameSnapshot`. */
+  frameStyle(): FrameSnapshot {
+    const box = this.frameEl();
+    return {
+      left: box.style.left,
+      top: box.style.top,
+      width: box.style.width,
+      height: box.style.height,
+      zIndex: box.style.zIndex,
+    };
+  }
+
+  /**
+   * The live (possibly mid-transition) frame position in CSS px. `frame()`
+   * reads inline style, which jumps to the END value the moment a CSS
+   * left/top transition is assigned — sheet glue and dim sync must use this so
+   * they track a parent while it slides to make room.
+   */
+  liveFrame(): FrameRect {
+    const box = this.frameEl();
+    const cs = getComputedStyle(box);
+    const left = parseFloat(cs.left);
+    const top = parseFloat(cs.top);
+    const width = parseFloat(cs.width);
+    const height = parseFloat(cs.height);
+    if (Number.isFinite(left) && Number.isFinite(top)) {
+      return {
+        left,
+        top,
+        width: width > 0 ? width : box.offsetWidth || 0,
+        height: height > 0 ? height : box.offsetHeight || 0,
+      };
+    }
+    return this.frame();
+  }
+
+  /**
+   * The frame's box in screen (viewport) space — the HOST canvas's box when
+   * hosted, not the window's box inside it. Effects (genie, maximize morph)
+   * capture the host bitmap and must place their overlay on THIS rect.
+   */
+  screenRect(): FrameRect {
+    const r = this.frameEl().getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+
+  /**
+   * The screen box IMPLIED by the authored frame styles under the
+   * drawElementImage hit-test matrix (`transform-origin: 0 0` + a pure CSS-px
+   * translate). Use when the live transform is stale — right after `setFrame`
+   * while the host is skipped from the screen composite, so `onpaint` hasn't
+   * refreshed `style.transform`. Matches `screenRect()` once paint catches up.
+   *
+   * The authored sizes ARE the screen sizes: the DPR lives in the host's
+   * backing store and in drawChild's draw coordinates, never in the hit-test
+   * matrix (js/html-canvas.ts). This used to multiply by devicePixelRatio to
+   * cancel a DPR scale that shouldn't have been there — which is also why every
+   * window painted 2× on a Retina display.
+   */
+  styleRect(): FrameRect {
+    const box = this.frameEl();
+    const width = parseFloat(box.style.width);
+    const height = parseFloat(box.style.height);
+    if (!(width > 0) || !(height > 0)) return this.screenRect();
+    const left = parseFloat(box.style.left);
+    const top = parseFloat(box.style.top);
+    return {
+      left: Number.isFinite(left) ? left : 0,
+      top: Number.isFinite(top) ? top : 0,
+      width,
+      height,
+    };
+  }
+
+  /**
+   * Write frame geometry. Hosted windows: position/z-index go to the host
+   * only; width/height update both host and child (and refresh the host
+   * bitmap). Unhosted: ordinary style writes on the window.
+   */
+  setFrame(geom: FrameGeom): void {
+    const box = this.frameEl();
+    const hosted = box !== this.win;
+    let sized = false;
+
+    if ("left" in geom) setProp(box, "left", geom.left);
+    if ("top" in geom) setProp(box, "top", geom.top);
+    if ("zIndex" in geom) {
+      const z = formatZIndex(geom.zIndex);
+      if (z == null) box.style.removeProperty("z-index");
+      else box.style.setProperty("z-index", z);
+    }
+
+    if ("width" in geom) {
+      setProp(box, "width", geom.width);
+      if (hosted) setProp(this.win, "width", geom.width);
+      sized = true;
+    }
+    if ("height" in geom) {
+      setProp(box, "height", geom.height);
+      if (hosted) setProp(this.win, "height", geom.height);
+      sized = true;
+    }
+
+    if (hosted && box instanceof HTMLCanvasElement) {
+      if (sized) syncHostBacking(box);
+      requestHostPaints(box);
+    }
+  }
+
+  // ── chrome / per-window presentation ────────────────────────────────────
+  /** The structural frame skin (`skin="paper"` — Stickies' note look), or null
+   *  for the standard frame. */
+  skin(): string | null {
+    return this.win.getAttribute("skin");
+  }
+  setSkin(skin: string | null): void {
+    if (skin == null) this.win.removeAttribute("skin");
+    else this.win.setAttribute("skin", skin);
+  }
+
+  /** The window's color id (`data-color`) — the skin's palette selector, read
+   *  back by the app that owns the window and by its context menu. */
+  colorId(): string | undefined {
+    return this.win.dataset.color;
+  }
+  setColorId(id: string | undefined): void {
+    if (id === undefined) delete this.win.dataset.color;
+    else this.win.dataset.color = id;
+  }
+
+  /** "Pinned" — stays put and keeps no taskbar button (`sticky` +
+   *  `no-task-button`, which the taskbar reads when deciding to build one). */
+  pinned(): boolean {
+    return this.win.hasAttribute("sticky");
+  }
+  setPinned(on: boolean): void {
+    if (on) {
+      this.win.setAttribute("sticky", "");
+      this.win.setAttribute("no-task-button", "");
+    } else {
+      this.win.removeAttribute("sticky");
+      this.win.removeAttribute("no-task-button");
+    }
+  }
+
+  /** Set a CSS custom property on the frame. Custom properties inherit through
+   *  the shadow boundary, so this is how a per-window palette reaches both the
+   *  frame chrome and the app body (Stickies' paper colors). */
+  setStyleVar(name: string, value: string): void {
+    this.win.style.setProperty(name, value);
+  }
+
+  // ── lifecycle ───────────────────────────────────────────────────────────
+  /** Whether the window is still attached to the document. */
+  isConnected(): boolean {
+    return this.win.isConnected;
+  }
+
+  /** Detach the window from the DOM. */
+  remove(): void {
+    this.win.remove();
+  }
+
+  // ── events ──────────────────────────────────────────────────────────────
+  /** End-of-gesture geometry settle (the frame fires this once when a drag or
+   *  resize finishes, not per move). W2 replaces the underlying CustomEvent
+   *  with a direct emit from the frame; the handle method is the contract. */
+  onGeomSettled(fn: () => void): Dispose {
+    return this.node().on("yore-window-geom-changed", () => fn());
+  }
+
+  /** Right-click anywhere inside the window, as a `PointerSample` (never a raw
+   *  MouseEvent) — the caller decides whether to `preventDefault()`. */
+  onContextMenu(fn: (p: PointerSample) => void): Dispose {
+    return this.node().on("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)));
+  }
+}
+
+const handles = new WeakMap<object, WindowHandle>();
+
+/**
+ * The handle for a window element — minting it on first call and returning the
+ * SAME handle forever after (see the interning note in the module header).
+ *
+ * Takes `unknown` because most callers hold a window they were handed across an
+ * opaque boundary (`mountWindow`'s result, `appWindows()`, a `.hostEl()`
+ * handout). The one cast lives here. Use `windowAt()` when the value might not
+ * be a window at all.
+ */
+export function windowHandle(win: unknown): WindowHandle {
+  const key = win as object;
+  let h = handles.get(key);
+  if (!h) {
+    h = WindowHandle._mint(win as HTMLElement);
+    handles.set(key, h);
+  }
+  return h;
+}
+
+/**
+ * The handle for `v` when `v` IS a window frame (or already a handle) — null
+ * for anything else, including a descendant of a window. The handle-aware
+ * replacement for `isWindowEl`-style guards on a value that may now arrive as
+ * either (a `parent` option, after `El.closestWindow()` started returning
+ * handles).
+ */
+export function windowAt(v: unknown): WindowHandle | null {
+  if (v instanceof WindowHandle) return v;
+  const node = v as { classList?: DOMTokenList } | null | undefined;
+  if (!node || !node.classList || !node.classList.contains(WINDOW_CLASS)) return null;
+  return windowHandle(v);
+}

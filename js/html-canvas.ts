@@ -16,10 +16,11 @@
 // There is no middle "reparent for two frames" path.
 //
 // Window frame geometry (left/top/width/height/z-index) is a first-class
-// API in `js/window-frame.ts` — when hosted, those properties live on the
-// host canvas. Callers use writeFrame/readFrame; we do not patch CSSOM.
+// API in `sdk/platform/window.ts` — when hosted, those properties live on the
+// host canvas. Callers go through the platform window handle's frame
+// reads/writes; we do not patch CSSOM.
 
-import { WIN_HOST_CLASS, writeFrame } from "./window-frame.ts";
+import { WIN_HOST_CLASS, windowHandle } from "../sdk/platform/window.ts";
 
 const SCREEN_HOST_CLASS = "yore-screen-host";
 
@@ -334,7 +335,7 @@ function stepHostAlpha(host: HostCanvas, win: HTMLElement, now: number) {
 function childDrawOrigin(child: HTMLElement): { x: number; y: number } {
   // Inside a layoutsubtree canvas, offsetLeft/Top are always 0 even for
   // position:absolute children — layout offsets don't propagate. Author
-  // left/top (pinned in pinDesktopLayers / writeFrame) are the draw origin.
+  // left/top (pinned in pinDesktopLayers / setFrame) are the draw origin.
   //
   // Read COMPUTED left/top, not the inline style. CSS transitions (show-
   // desktop float, sheet parent-slide) assign the end value to style.left
@@ -366,7 +367,7 @@ function pumpTransitionPaints() {
 /**
  * CSS left/top transitions on a frame box don't dirty the layoutsubtree
  * canvas on their own — without a per-frame requestPaint the bitmap stays
- * on the pre-transition frame (or snaps once via writeFrame). Watch the
+ * on the pre-transition frame (or snaps once via setFrame). Watch the
  * host and pump paints for the duration of left/top transitions.
  */
 function watchFrameTransitions(el: HTMLElement) {
@@ -585,7 +586,7 @@ let _fadeRaf = 0;
 
 /**
  * Move frame geometry onto the host and put the window in fill mode.
- * Ongoing reads/writes go through `writeFrame` / `readFrame` — no CSSOM
+ * Ongoing reads/writes go through the platform window handle — no CSSOM
  * patching. Call AFTER `win` is a child of `host`.
  */
 function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
@@ -597,11 +598,11 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
     height: win.style.height || null,
     zIndex: win.style.zIndex || null,
   };
-  writeFrame(win, seed);
+  windowHandle(win).setFrame(seed);
 
   // Position/z live on the host only; clear them from the child so a stray
   // `win.style.left` read isn't a lie about layout (callers should use
-  // readFrame, but defense in depth).
+  // the handle's frameStyle(), but defense in depth).
   for (const p of ["left", "top", "right", "bottom", "z-index"] as const) {
     win.style.removeProperty(p);
   }
@@ -624,7 +625,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
       const patch: { width?: string; height?: string } = {};
       if (!host.style.width && r.width) patch.width = `${Math.ceil(r.width)}px`;
       if (!host.style.height && r.height) patch.height = `${Math.ceil(r.height)}px`;
-      if (patch.width || patch.height) writeFrame(win, patch);
+      if (patch.width || patch.height) windowHandle(win).setFrame(patch);
     }
     const r = host.getBoundingClientRect();
     syncBackingStore(host, Math.max(1, r.width), Math.max(1, r.height));

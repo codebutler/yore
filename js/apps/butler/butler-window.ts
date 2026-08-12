@@ -209,13 +209,12 @@ export function createButlerDriver(
   let mouthRaf = 0;
   let speaking = false;
 
-  // The yore-window element (light DOM) — reached across the shadow boundary for
-  // MoveTo's window glide. `closestWindow()` walks getRootNode()/host/closest
-  // for us; wrap its (possibly-null) result back into a full `El` since
-  // agent.ts's moveTo/gestureAt read the window's measure()/style().
+  // The owning window — reached across the shadow boundary for MoveTo's window
+  // glide. `closestWindow()` walks getRootNode()/host/closest for us and hands
+  // back the interned `WindowHandle`; `node()` is that handle's `El`, which is
+  // what agent.ts's moveTo/gestureAt need (they read measure()/style()).
   function getWindow(): El | null {
-    const win = face.closestWindow();
-    return win ? elFromHost(win) : null;
+    return face.closestWindow()?.node() ?? null;
   }
 
   // ── robot mouth (waveform) ──────────────────────────────────────────────

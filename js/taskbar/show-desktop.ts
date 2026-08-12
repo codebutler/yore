@@ -10,7 +10,7 @@
 
 import { workingArea } from "../window-manager/index.ts";
 import { WINDOW_SEL } from "../window-manager/window-el.ts";
-import { frameOf, readFramePx, writeFrame } from "../window-frame.ts";
+import { windowHandle } from "../../sdk/platform/window.ts";
 
 const FLOAT_MS = 300;
 // How much of a window stays on-screen after it floats off its edge.
@@ -41,14 +41,14 @@ function visibleWindows() {
 
 // Slide a window to (left, top), animating the move.
 function moveWindow(win: HTMLElement, left: number, top: number) {
-  const box = frameOf(win);
+  const box = windowHandle(win).frameNode().raw;
   // Flush current geometry so the upcoming left/top change is a real
   // transition from the resting position (not a no-op against a stale
   // computed style). Required for hosted canvases too — their paint path
   // reads computed left/top each frame while the transition runs.
   void box.offsetWidth;
   box.style.transition = `left ${FLOAT_MS}ms ease, top ${FLOAT_MS}ms ease`;
-  writeFrame(win, { left, top });
+  windowHandle(win).setFrame({ left, top });
   setTimeout(() => {
     box.style.transition = "";
   }, FLOAT_MS);
@@ -64,9 +64,9 @@ function floatToEdges() {
   snapshot = [];
   for (const win of visible) {
     // Authored frame position (not the DPR-scaled getBoundingClientRect) so
-    // restore writeFrame lands on the same style coords drag/layout use.
-    const pos = readFramePx(win);
-    const box = frameOf(win).getBoundingClientRect();
+    // the restoring setFrame lands on the same style coords drag/layout use.
+    const pos = windowHandle(win).frame();
+    const box = windowHandle(win).frameNode().measure();
     snapshot.push({ win, left: pos.left, top: pos.top });
 
     // Distance from each window edge to the matching working-area edge —
@@ -78,7 +78,7 @@ function floatToEdges() {
     const min = Math.min(dLeft, dRight, dTop, dBottom);
 
     // Slide off the nearest edge; the other axis stays put. Destinations
-    // are authored CSS coords (same space as writeFrame / readFramePx).
+    // are authored CSS coords (same space as the handle's setFrame/frame).
     let left = pos.left;
     let top = pos.top;
     const cssW = pos.width || box.width;

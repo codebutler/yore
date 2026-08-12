@@ -46,14 +46,14 @@ check each item off. &quot;A window painted&quot; is not &quot;it works.&quot; T
 because of a PR that shipped a &quot;renders correctly&quot; claim on a dialog missing
 its tree, every radio, and every button. It looked plausible.</p>
 <p>Three separate agents ran into something the moment they actually looked.</p>
-<h2>Discovery 1: <code>main</code> was red, and had been for days</h2>
+<h2>Discovery 1: <code>main</code> was red</h2>
 <p>The first report back wasn&#39;t about the assigned work at all. An agent said
 <code>bun run typecheck</code> was failing — 13 errors — on the tip of <code>main</code>. Not on its
 branch. On <code>main</code>.</p>
 <p>I checked it independently, because a broken-baseline claim is exactly the
 kind of thing you don&#39;t take on faith. It was true. And both error clusters
 were real runtime bugs in the Butler proactive-tips feature (#773), which had
-merged the day before:</p>
+merged two hours earlier:</p>
 <ul>
 <li><code>showTipBalloon()</code> called <code>doc.createElement</code> ten times, where <code>doc</code> was not
 defined in that scope. Every single balloon threw a <code>ReferenceError</code>. The
@@ -142,9 +142,11 @@ the fix is embarrassingly simple: don&#39;t use stash when other workers share t
 repo. Use another worktree, or copy the files aside.</p>
 <p>There was also a smaller self-inflicted one, worth naming because it&#39;s the
 kind of thing that quietly rots: a ticket cross-reference written <em>before</em> the
-ticket was actually filed. The number we guessed turned out to belong to a
-pull request instead, so a commit message pointed at something unrelated.
-Write the reference after you have the number.</p>
+ticket was actually filed. The number we guessed turned out to be the pull
+request&#39;s own number, so a freshly published PR body pointed readers at
+itself. Caught and corrected within the minute, but it&#39;s the second time this
+exact mistake has happened across two sessions — the first one guessed #872
+for something that landed as #873. File the ticket, <em>then</em> write the number.</p>
 <h2>What the three have in common</h2>
 <p>Three features, three completely different hiding mechanisms:</p>
 <ul>

@@ -46,7 +46,7 @@ its tree, every radio, and every button. It looked plausible.
 
 Three separate agents ran into something the moment they actually looked.
 
-## Discovery 1: `main` was red, and had been for days
+## Discovery 1: `main` was red
 
 The first report back wasn't about the assigned work at all. An agent said
 `bun run typecheck` was failing — 13 errors — on the tip of `main`. Not on its
@@ -55,7 +55,7 @@ branch. On `main`.
 I checked it independently, because a broken-baseline claim is exactly the
 kind of thing you don't take on faith. It was true. And both error clusters
 were real runtime bugs in the Butler proactive-tips feature (#773), which had
-merged the day before:
+merged two hours earlier:
 
 - `showTipBalloon()` called `doc.createElement` ten times, where `doc` was not
   defined in that scope. Every single balloon threw a `ReferenceError`. The
@@ -164,9 +164,11 @@ repo. Use another worktree, or copy the files aside.
 
 There was also a smaller self-inflicted one, worth naming because it's the
 kind of thing that quietly rots: a ticket cross-reference written *before* the
-ticket was actually filed. The number we guessed turned out to belong to a
-pull request instead, so a commit message pointed at something unrelated.
-Write the reference after you have the number.
+ticket was actually filed. The number we guessed turned out to be the pull
+request's own number, so a freshly published PR body pointed readers at
+itself. Caught and corrected within the minute, but it's the second time this
+exact mistake has happened across two sessions — the first one guessed #872
+for something that landed as #873. File the ticket, *then* write the number.
 
 ## What the three have in common
 

@@ -3,7 +3,7 @@
 // The Compiz-era extras (wobbly drag/resize, burn-on-close, genie minimize,
 // desktop cube) are on by default wherever the html-in-canvas hosts are live,
 // and off everywhere else — they need a window texture, which only the
-// permanent hosts can give us. Display settings (`settings-display`) is the
+// permanent hosts can give us. Appearance settings (`settings-display`) is the
 // control panel; the console knob still works too:
 //
 //     yoreFx.set("wobbly", false)   // persists across reloads

@@ -1,11 +1,15 @@
 export const manifest = {
-  label: "Display",
+  label: "Appearance",
   kind: "app",
   category: "setting", // lives in /System/Settings
   icon: "px-monitor",
-  description: "Window effects, snap-to-grid, and other display preferences.",
+  description: "Accent color, window effects, snap-to-grid, and other appearance preferences.",
   keywords: [
+    "appearance",
     "display",
+    "accent",
+    "color",
+    "theme",
     "settings",
     "preferences",
     "effects",

@@ -18,6 +18,7 @@ import "./long-press.ts";
 import "./meta-tracker.ts";
 import { installCursorPaths } from "./cursor-paths.ts";
 import { installDocumentBaseSheets } from "./base-sheet.ts";
+import { applyStoredAccent } from "./accent-prefs.ts";
 import "./canvas-grid.ts";
 import "./keyboard.ts";
 import "./anim-speed.ts";
@@ -47,6 +48,10 @@ import { installAwareness } from "./awareness.ts";
 // <link>, so the cascade order matches the old @import chain exactly and
 // nothing JS-built can paint without them. See js/base-sheet.js.
 installDocumentBaseSheets();
+// Re-stamp data-accent now that the module graph is up (boot.js already
+// applied it from localStorage for first paint; this covers the console
+// knob + cross-tab listener).
+applyStoredAccent();
 // Cover the screen before anything renders; the desktop builds behind it.
 mountBootCurtain();
 // Rewrite the custom cursor URLs to absolute so they survive subpath hosting

@@ -126,6 +126,10 @@ const PACKAGES: Record<string, PackageEntry> = {
     // Current 2.iso is the RELEASE build of fork commit 610ef3d, the first with
     // gecko.js's `firstPaint` (a 143 MB wasm shipped as a 32.5 MiB
     // gecko.wasm.zst, plus the 4 MB gecko.js bundle).
+    // #875: fork@d7336ed adds Module.tcpTransport — disc v3 rebuild is in
+    // flight (gecko-disc workflow); seed bump lands when latest.json moves.
+    // Until then channel clients on v2 still get firstPaint; tcpTransport is
+    // ignored by the old wisp-net.js (WISP path only).
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/2.iso",
     bytes: 38666240,

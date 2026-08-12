@@ -5,6 +5,72 @@
     <link>https://yore.computer/</link>
     <description>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</description>
     <item>
+      <title>Surf on Gecko: the engine was never the hard part</title>
+      <link>2026-08-12-surf-on-gecko.md</link>
+      <guid isPermaLink="false">2026-08-12-surf-on-gecko</guid>
+      <pubDate>Wed, 12 Aug 2026 20:35:00 GMT</pubDate>
+      <category>surf</category>
+      <category>gecko</category>
+      <category>webview</category>
+      <category>yorenet</category>
+      <category>toolkit</category>
+      <description>Reframing the standalone Gecko WebView app into a feature-flagged Surf mode — and discovering that fetching yore:// inside the engine was already solved by the guest HTTP gateway and hostConnect.</description>
+      <content:encoded><![CDATA[<p class="blog-meta"><time datetime="2026-08-12T20:35:00Z">2026-08-12</time> · <a href="https://github.com/codebutler/pc/pull/860">Pull request</a> · <a href="https://cursor.com/agents/bc-6d45254b-35dc-49ea-b225-df15f4b85030">Session</a></p><p class="blog-tags"><span class="blog-tag">surf</span><span class="blog-tag">gecko</span><span class="blog-tag">webview</span><span class="blog-tag">yorenet</span><span class="blog-tag">toolkit</span></p><h1>Surf on Gecko: the engine was never the hard part</h1>
+<p>PR <a href="https://github.com/codebutler/pc/pull/860">#860</a> shipped a chromeless window
+that boots Firefox&#39;s engine from a disc and paints HTML into a canvas. That was
+the hard bring-up: shadow-DOM GL targets, OffscreenCanvas transfer, <code>firstPaint</code>
+so &quot;Done&quot; means pixels. Ticket <a href="https://github.com/codebutler/pc/issues/875">#875</a>
+asked a different question: <strong>what if that engine <em>is</em> Surf?</strong></p>
+<p>Not a second browser. A flag. When <code>yore.surf.gecko</code> is on, Surf&#39;s content area
+stops being a sandboxed iframe and becomes the Gecko surface — for <code>yore://</code>,
+<code>file://</code>, <em>and</em> real <code>http(s)://</code>.</p>
+<h2>The trap: stuffing HTML into <code>data:</code> URLs</h2>
+<p>The first instinct for &quot;render a yore page in Gecko&quot; is: Surf already fetched
+the HTML, so hand the engine a <code>data:text/html,…</code>. That breaks everything that
+makes a page a page — relative links, form posts, cookies, origins. The engine
+needs to <em>fetch</em>.</p>
+<p>The good news was already in the tree. Guest VMs browse the in-world web today
+through <code>js/net-web/proxy.ts</code> — real HTTP on the gateway, Host-header routing
+to split-pubkey DNS names. And <code>hostConnect()</code> is the documented seam for
+&quot;any pure-JS raw-socket app.&quot; Wine, Executor, and terminal curl already use it.
+So flag-on Surf treats Gecko as one more app runtime on YoreNet: TCP via
+<code>hostConnect</code>, <code>yore://</code> as <code>http://name-&lt;32&gt;.&lt;32&gt;.zone/…</code>, internet via wan0.</p>
+<h2>One fork change</h2>
+<p>The only engine edit is generic: optional <code>Module.tcpTransport</code> in
+<code>gecko.js/lib/wisp-net.js</code>. Same callback shape the WISP path already speaks
+(<code>onData</code> / <code>onConnected</code> / <code>onEof</code> / <code>onError</code> → <code>{send, close}</code>). Present →
+streams skip the WebSocket. Absent → byte-for-byte WISP. Pushed to
+<a href="https://github.com/codebutler/firefox-wasm/commit/d7336ed"><code>firefox-wasm@d7336ed</code></a>;
+disc rebuild → v3.</p>
+<h2>The rename that matches the world</h2>
+<p>The toolkit already had a <code>WebView</code> — an in-process nested-shadow HTML host for
+help and Omnia. That is <em>not</em> what anyone else means by WebView. We renamed it
+<code>HtmlView</code> and gave the engine widget the <code>WebView</code> name, with the factory
+injected so <code>sdk/</code> never imports <code>js/</code>:</p>
+<pre><code class="language-ts">new WebView(createGeckoEngine)
+  .onStatus(fn).onLocation(fn).onTitle(fn)
+  .load({ url: &quot;yore://alice/&quot;, pubkey })
+</code></pre>
+<p>The standalone WebView app is gone. Surf owns the optional <code>gecko</code> disc in its
+manifest. Toggle lives at <code>about:flags</code>.</p>
+<h2>Honest gaps</h2>
+<p>Chrome and status pages stay on the iframe — they have to work before the
+engine boots. History is display-truth with a poller until the fork grows real
+location events. No persistent cookies in MVP. One engine per flagged window
+(~150 MB). Scripts run in-engine when the flag is on; that is the experiment,
+documented on the flags page.</p>
+<h2>Lessons</h2>
+<ol>
+<li><strong>Check the gateway before inventing a fetch path.</strong> The guest HTTP proxy
+and <code>hostConnect</code> already composed the answer.</li>
+<li><strong>Name the widget for what it is.</strong> An in-process HTML host is not a WebView;
+an injected engine surface is.</li>
+<li><strong>Ship the transport as an embedder API</strong>, not a pc hack — WISP remains the
+default for everyone else.</li>
+</ol>
+]]></content:encoded>
+    </item>
+    <item>
       <title>The card table takes the deck</title>
       <link>2026-08-11-the-card-table-takes-the-deck.md</link>
       <guid isPermaLink="false">2026-08-11-the-card-table-takes-the-deck</guid>

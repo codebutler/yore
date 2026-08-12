@@ -2888,10 +2888,10 @@ export interface SplitViewOpts {
   defaultPx?: number;
   /** Divider thickness in px (default 1). */
   dividerPx?: number;
-  /** Divider resting fill (default `accent(0.3)` — matches the other chrome
-   *  separators, e.g. Toolbar's borderBottom). */
+  /** Divider resting border color (default `accent(0.3)` — matches the other
+   *  chrome separators, e.g. Toolbar's borderBottom). */
   dividerColor?: string;
-  /** Divider hover/drag fill (default `accent(0.6)`). */
+  /** Divider hover/drag border color (default `accent(0.6)`). */
   dividerHoverColor?: string;
   /** px mode only: which pane carries the fixed px basis (default "a" — the
    *  near/left/top pane, a left rail). Pass "b" for a fixed RIGHT/bottom

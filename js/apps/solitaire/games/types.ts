@@ -1,68 +1,32 @@
-// games/types.ts — shared domain shapes + a typed seam over the untyped
-// card-engine (deck/pile/card-el/dnd/anim/sfx/persist) for the four
-// Solitaire variants (klondike/freecell/spider/pyramid.ts). Mirrors hearts.ts's
-// approach (#602 — PR-B4a): card-engine stays .js/untyped (out of scope for
-// this port; see .claude/rules/gui-apps.md's `.hostEl()` driver seam), so each
-// raw import is wrapped ONCE here with a concrete signature instead of
-// `any` leaking into every game's logic. This file is a DOM-typed driver
-// unit (registered in tsconfig.drivers.json + .oxlintrc.json's driver
-// override, zero `any`) shared by the four game drivers — one copy of the
-// Card/Pile/GameCtx vocabulary instead of four.
+// games/types.ts — the GameModule contract the four Solitaire variants
+// implement, plus the shared card vocabulary re-exported from the CardTable
+// widget (sdk/gui/card-table.ts). DOM-free (#627 Phase 4, issue #864): games
+// are pure rule modules mounted onto a CardTable — piles/predicates/deal
+// scripts in, typed value events out. The old typed seam over the card-engine
+// DOM half is gone with that half (card-el/pile/dnd/anim were absorbed into
+// the widget); the pure engine modules (deck/history/persist/sfx) are imported
+// by each game directly.
 
-import {
-  makeDeck as makeDeckRaw,
-  makeDecks as makeDecksRaw,
-  shuffle as shuffleRaw,
-  isRed as isRedRaw,
-  SUITS as SUITS_RAW,
-} from "../../../card-engine/deck.ts";
-import {
-  makePile as makePileRaw,
-  pushCard as pushCardRaw,
-  topCard as topCardRaw,
-  relayout as relayoutRaw,
-  relayoutAll as relayoutAllRaw,
-  animateToSlot as animateToSlotRaw,
-} from "../../../card-engine/pile.ts";
-import {
-  makeCardEl as makeCardElRaw,
-  setFaceUp as setFaceUpRaw,
-  CARD_W as CARD_W_RAW,
-  CARD_H as CARD_H_RAW,
-} from "../../../card-engine/card-el.ts";
-import { makeDnd as makeDndRaw } from "../../../card-engine/dnd.ts";
-import {
-  flipCard as flipCardRaw,
-  winWaterfall as winWaterfallRaw,
-  staggerSequence as staggerSequenceRaw,
-  moveTo as moveToRaw,
-  fadeOut as fadeOutRaw,
-  MOVE_MS,
-} from "../../../card-engine/anim.ts";
-import { play as sfxRaw } from "../../../card-engine/sfx.ts";
-import { getMeta as getMetaRaw, setMeta as setMetaRaw } from "../../../card-engine/persist.ts";
+import type { CardTable } from "../../../../sdk/gui/card-table.ts";
 
-// ── Domain types ──────────────────────────────────────────────────────
-// The card/pile vocabulary itself lives in the shared engine
-// (js/card-engine/types.ts) — Hearts consumes the same definitions.
+export type {
+  CardId,
+  CardMove,
+  CardSpec,
+  CardTap,
+  PileId,
+  PileSpec,
+  PileType,
+  Suit,
+} from "../../../../sdk/gui/card-table.ts";
+export type { CardTable };
 
-import type { Suit, Card, CardBase, PileType, Pile, PileOpts } from "../../../card-engine/types.ts";
-export type { Suit, Card, CardBase, PileType, Pile, PileOpts };
-
-// Serialized shapes (id/suit/rank only — faceUp is carried separately where
-// a game needs it; Pyramid's snapshot() omits faceUp entirely).
-export interface CardSnap {
-  id: string;
-  suit: Suit;
-  rank: number;
-  faceUp: boolean;
-}
+// The serialized card shape inside saved games — identical to CardSpec, named
+// for its role in snapshots (`Record<PileId, CardSnap[]>`, the format every
+// saved game has always used and must keep loading).
+export type { CardSpec as CardSnap } from "../../../../sdk/gui/card-table.ts";
 
 // ── The GameModule contract every variant implements ────────────────────
-// (previously private to solitaire-window.ts; hoisted here so the four
-// variants can genuinely `import type` and structurally satisfy it, and
-// solitaire-window.ts imports the same definitions rather than keeping a
-// second copy.)
 
 export interface GameHistory {
   commit(snapshot: unknown): void;
@@ -81,6 +45,8 @@ export interface GameCtx {
 }
 
 export interface GameHandle {
+  id?: string;
+  label?: string;
   serialize(): unknown;
   unmount(): void;
   newGame(): void;
@@ -88,108 +54,11 @@ export interface GameHandle {
   undo?(): boolean;
   getDifficulty?(): number;
   setDifficulty?(n: number): void;
+  minSize?: { w: number; h: number };
 }
 
 export interface GameModule {
   MIN_W?: number;
   MIN_H?: number;
-  mount(board: HTMLElement, ctx: GameCtx): GameHandle;
-}
-
-// ── card-engine seam (untyped .js modules, wrapped once here) ──────────
-
-export function makeDeck(deckIdx = 0): Card[] {
-  return makeDeckRaw(deckIdx) as Card[];
-}
-export function makeDecks(count: number, suits: Suit[]): Card[] {
-  return makeDecksRaw(count, suits) as Card[];
-}
-export function shuffle<T>(arr: T[]): T[] {
-  return shuffleRaw(arr) as T[];
-}
-export function isRed(card: Card): boolean {
-  return isRedRaw(card) as boolean;
-}
-export const SUITS = SUITS_RAW as Suit[];
-
-export function makePile(opts: PileOpts): Pile {
-  return makePileRaw(opts) as Pile;
-}
-export function pushCard(pile: Pile, card: Card, board: HTMLElement): void {
-  pushCardRaw(pile, card, board);
-}
-export function topCard(pile: Pile): Card | null {
-  return topCardRaw(pile) as Card | null;
-}
-export function relayout(pile: Pile): void {
-  relayoutRaw(pile);
-}
-export function relayoutAll(piles: Record<string, Pile>): void {
-  relayoutAllRaw(piles);
-}
-export function animateToSlot(pile: Pile, index: number): Promise<void> {
-  return animateToSlotRaw(pile, index, MOVE_MS) as Promise<void>;
-}
-
-export const CARD_W: number = CARD_W_RAW;
-export const CARD_H: number = CARD_H_RAW;
-export function makeCardEl(card: Card): HTMLElement {
-  return makeCardElRaw(card) as HTMLElement;
-}
-export function setFaceUp(el: HTMLElement, card: Card, faceUp: boolean): void {
-  setFaceUpRaw(el, card, faceUp);
-}
-
-export interface DndOpts {
-  board: HTMLElement;
-  getPiles(): Record<string, Pile>;
-  canDrag(card: Card, pile: Pile, idx: number): Card[] | null;
-  canDrop(picks: Card[], fromPile: Pile, toPile: Pile): boolean;
-  onCommit(picks: Card[], fromPile: Pile, toPile: Pile): void;
-  onTap?(card: Card, pile: Pile, idx: number): void;
-  onDoubleTap?(card: Card, pile: Pile, idx: number): void;
-  onStockClick?(pile: Pile): void;
-}
-export interface Dnd {
-  attach(): void;
-  detach(): void;
-}
-export function makeDnd(opts: DndOpts): Dnd {
-  return makeDndRaw(opts) as Dnd;
-}
-
-export function flipCard(el: HTMLElement, doSwap: () => void): Promise<void> {
-  return flipCardRaw(el, doSwap) as Promise<void>;
-}
-export function winWaterfall(boardEl: HTMLElement, cardEls: HTMLElement[]): Promise<void> {
-  return winWaterfallRaw(boardEl, cardEls) as Promise<void>;
-}
-export function staggerSequence(
-  n: number,
-  step: (i: number) => void,
-  stagger?: number,
-): () => void {
-  return staggerSequenceRaw(n, step, stagger) as () => void;
-}
-export function moveTo(el: HTMLElement, toX: number, toY: number): Promise<void> {
-  return moveToRaw(el, toX, toY) as Promise<void>;
-}
-export function fadeOut(el: HTMLElement): Promise<void> {
-  return fadeOutRaw(el) as Promise<void>;
-}
-
-export function sfx(cue: string): void {
-  sfxRaw(cue);
-}
-
-export interface CardsMeta {
-  lastGame: string;
-  spiderSuits: number;
-  stats: Record<string, unknown>;
-}
-export function getMeta(): CardsMeta {
-  return getMetaRaw() as CardsMeta;
-}
-export function setMeta(patch: Partial<CardsMeta>): CardsMeta {
-  return setMetaRaw(patch) as CardsMeta;
+  mount(table: CardTable, ctx: GameCtx): GameHandle;
 }

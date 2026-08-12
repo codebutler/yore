@@ -130,6 +130,17 @@ const ALLOWLIST = new Map([
     },
   ],
   [
+    "sdk/gui/card-table.ts",
+    {
+      globals: new Set(["requestAnimationFrame"]),
+      reason:
+        "the win-waterfall physics loop — an open-ended per-frame trajectory " +
+        "(launch/gravity/bounce until every card rolls offscreen), which " +
+        "rafTween's fixed-duration 0→1 shape can't express. Timing-only: no DOM " +
+        "type is named; every element write still goes through El.",
+    },
+  ],
+  [
     "sdk/gui/listbox.ts",
     {
       globals: new Set(["CSSStyleSheet"]),

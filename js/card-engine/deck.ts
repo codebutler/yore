@@ -1,40 +1,47 @@
 // Core card model. A card is a plain object so it serializes trivially
-// for undo + savegame; rendering is handled by card-el.js.
+// for undo + savegame; rendering is the CardTable widget's job
+// (sdk/gui/card-table.ts).
 //
 //   { id, suit, rank, faceUp }
 //
 // suit: '♠' | '♥' | '♦' | '♣'
 // rank: 1..13 (1 = Ace, 11 = J, 12 = Q, 13 = K)
-// id:   stable string, "spade-1-0" etc — survives across undo so anim.js
-//       can target the same DOM element when state is restored.
+// id:   stable string, "spade-1-0" etc — survives across undo so the widget
+//       can target the same rendered card when state is restored.
+//
+// The suit/rank vocabulary itself (Suit/CardSpec types, SUITS, rank labels,
+// red-suit test) lives in sdk/gui/card-table-geom.ts — the pure half of the
+// widget — and is re-exported here so game logic keeps one import site for
+// "deck things".
 
-import { Card } from "../apps/solitaire/games/types";
+import {
+  RANK_LABELS,
+  RED_SUITS,
+  SUIT_NAMES,
+  SUITS,
+  type CardSpec as Card,
+  type Suit,
+} from "../../sdk/gui/card-table-geom.ts";
 
-export const SUITS = ["♠", "♥", "♦", "♣"];
-export const SUIT_NAMES: Record<string, string> = {
-  "♠": "spade",
-  "♥": "heart",
-  "♦": "diamond",
-  "♣": "club",
-};
-export const RED_SUITS = new Set(["♥", "♦"]);
-export const RANK_LABELS: Record<number, string> = { 1: "A", 11: "J", 12: "Q", 13: "K" };
+export { RANK_LABELS, RED_SUITS, SUIT_NAMES, SUITS };
+export type { Card, Suit };
+
 export const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
-export function isRed(card: Card) {
+export function isRed(card: { suit: Suit }): boolean {
   return RED_SUITS.has(card.suit);
 }
-export function isBlack(card: Card) {
+export function isBlack(card: { suit: Suit }): boolean {
   return !isRed(card);
 }
-export function rankLabel(r: string | number) {
+export function rankLabel(r: string | number): string {
   return RANK_LABELS[Number(r)] || String(r);
 }
-export function cardLabel(c: { rank: number | string; suit: string }) {
+export function cardLabel(c: { rank: number | string; suit: string }): string {
   return rankLabel(c.rank) + c.suit;
 }
 
-export function makeCard(suit: string, rank: number, deckIdx = 0, faceUp = false) {
+export function makeCard(suit: Suit, rank: number, deckIdx = 0, faceUp = false): Card {
   return {
     id: `${SUIT_NAMES[suit]}-${rank}-${deckIdx}`,
     suit,
@@ -47,8 +54,8 @@ export function makeCard(suit: string, rank: number, deckIdx = 0, faceUp = false
 // (Spider) can keep card ids unique. suits: optional restriction for
 // Spider 1/2-suit (the missing suits are still drawn but as the chosen
 // suit, preserving 104 cards).
-export function makeDeck(deckIdx = 0, suits = SUITS) {
-  const out = [];
+export function makeDeck(deckIdx = 0, suits: Suit[] = SUITS): Card[] {
+  const out: Card[] = [];
   for (let r = 1; r <= 13; r++) {
     for (let s = 0; s < 4; s++) {
       const suit = suits[s % suits.length];
@@ -83,8 +90,8 @@ export function shuffle<T>(arr: T[], seed: number | null = null): T[] {
 }
 
 // Convenience: build N decks worth of cards in one go.
-export function makeDecks(count = 1, suits = SUITS) {
-  const out = [];
+export function makeDecks(count = 1, suits: Suit[] = SUITS): Card[] {
+  const out: Card[] = [];
   for (let d = 0; d < count; d++) out.push(...makeDeck(d, suits));
   return out;
 }

@@ -1,17 +1,28 @@
-// Hearts — single-game windowed app on the sdk/gui toolkit. DOM-free lifecycle
-// (the no-DOM gate): windowing goes through toolkitApp, the menu chrome is
-// widgets (view.ts), and the felt board + game (hearts.ts) live behind a
-// `.hostEl()` host owned by hearts-window.ts. Mirrors the cards toolkit port.
+// Hearts — single-game windowed app on the sdk/gui toolkit. Fully DOM-free
+// (#627 Phase 4): hearts.ts is a pure rule module over the CardTable widget
+// the view builds (the old hearts-window.ts DOM driver is absorbed); this
+// file wires the game to the view's overlay chrome and owns persistence.
 
 import { toolkitApp } from "../../gui-app.ts";
+import { makeHistory } from "../../card-engine/history.ts";
+import { play as sfx } from "../../card-engine/sfx.ts";
+import { getState, setState, recordWin, recordLoss } from "../../card-engine/persist.ts";
+import { GAME_ID, muted, toggleMuted } from "./store.ts";
+import * as hearts from "./hearts.ts";
 import { buildHeartsView, type HeartsView } from "./view.ts";
-import { createHeartsDriver, type HeartsDriver } from "./hearts-window.ts";
-import { muted, toggleMuted } from "./store.ts";
 
 export function create() {
-  // One singleton window → one driver, held for the app's lifetime and cleared
-  // in onQuit (the registry releases the create() instance then).
-  let driver: HeartsDriver | null = null;
+  let view: HeartsView | null = null;
+  let handle: hearts.HeartsHandle | null = null;
+
+  function saveState(): void {
+    if (!handle) return;
+    try {
+      setState(GAME_ID, handle.serialize());
+    } catch (e) {
+      console.warn("[hearts] serialize failed:", e);
+    }
+  }
 
   return toolkitApp<HeartsView>(
     {
@@ -26,21 +37,47 @@ export function create() {
       height: 600,
     },
     (chrome) => {
-      const view = buildHeartsView(chrome, {
-        onNew: () => driver?.newGame(),
+      view = buildHeartsView(chrome, {
+        onNew: () => {
+          if (!handle) return;
+          handle.newGame();
+          saveState();
+          sfx("deal");
+        },
         onToggleMute: () => toggleMuted(),
+        onPassClick: () => handle?.passClick(),
+        onNewMatch: () => {
+          view?.hideMatchOver();
+          handle?.newGame();
+          saveState();
+        },
       });
-      view.withBoardHost((el) => {
-        driver = createHeartsDriver(el);
-      });
+      view.table.w(hearts.MIN_W).h(hearts.MIN_H);
+      handle = hearts.mount(
+        view.table,
+        {
+          history: makeHistory(200),
+          markDirty: () => saveState(),
+          onWin: () => recordWin(GAME_ID),
+          onLose: () => recordLoss(GAME_ID),
+          restore: getState(GAME_ID),
+        },
+        {
+          setPassVisible: (on) => view?.setPassVisible(on),
+          setPassEnabled: (on) => view?.setPassEnabled(on),
+          setScoreRows: (rows) => view?.setScoreRows(rows),
+          showMatchOver: (rows) => view?.showMatchOver(rows),
+        },
+      );
       view.setMuted(muted());
       return view;
     },
     {
-      onQuit: (view) => {
-        driver?.unmount();
-        driver = null;
-        view.dispose();
+      onQuit: (v) => {
+        handle?.unmount();
+        handle = null;
+        v.dispose();
+        view = null;
       },
     },
   );

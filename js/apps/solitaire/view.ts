@@ -1,22 +1,28 @@
 // Solitaire body view — the toolkit chrome for the Solitaire window: a menu
 // strip (the four game buttons, then the Spider difficulty selector, stats,
-// undo, new, mute) over the felt board host. The board itself (all card DOM +
-// interaction + the stats popover) is the empty host Box handed to
-// solitaire-window.ts (the DOM driver) via `.hostEl()`. Zero app CSS: fluent
-// styles + token colors only; the felt fill is the Window bg and the board/card
-// styling is the driver's adopted sheet.
+// undo, new, mute) over the CardTable widget (the felt board — every card,
+// pile, and drag lives inside it; #627 Phase 4 absorbed the old DOM driver).
+// The lifetime-stats popover is widgets here too, dismissed by the platform's
+// global pointer stream exactly like the classic document-level listener.
+// Zero app CSS: fluent styles + token colors only; the felt fill is the
+// Window bg and the card styling is the widget's own sheet.
 
+import { onGlobalPointerStream } from "../../../sdk/platform/dom.ts";
+import { CardTable } from "../../../sdk/gui/card-table.ts";
 import {
   Window,
   Box,
   Button,
   Icon,
+  Label,
   Spacer,
+  each,
   signal,
   computed,
   accent,
   fg,
   bgButton,
+  bgWindow,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -32,14 +38,23 @@ export interface SolitaireViewOpts {
   onDifficulty(): void;
 }
 
+export interface StatsRow {
+  name: string;
+  value: string;
+}
+
 export interface SolitaireView {
   root: Window;
-  withBoardHost(fn: (el: unknown) => void): void;
+  /** The board — games mount onto it (index.ts owns the game lifecycle). */
+  table: CardTable;
   setActiveGame(id: string): void;
   setCanUndo(on: boolean): void;
   /** Spider suit count (1/2/4) shows the difficulty button; null hides it. */
   setDifficulty(d: number | null): void;
   setMuted(on: boolean): void;
+  setStatsRows(rows: StatsRow[]): void;
+  setStatsVisible(on: boolean): void;
+  isStatsVisible(): boolean;
   dispose(): void;
 }
 
@@ -74,6 +89,8 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   const canUndo = signal(false);
   const difficulty = signal<number | null>(null);
   const muted = signal(false);
+  const statsVisible = signal(false);
+  const statsRows = signal<StatsRow[]>([]);
 
   cx.action("new", () => {
     cx.chrome.activate();
@@ -160,9 +177,74 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     .child(newBtn)
     .child(muteBtn);
 
-  // Fixed-size felt board host, populated by solitaire-window.ts. flexNone so
-  // it sits top-left (classic layout); the felt Window bg fills the rest.
-  const boardHost = new Box().flexNone();
+  // The felt board — fixed-size (index sizes it per game), sits top-left
+  // (classic layout); the felt Window bg fills the rest.
+  const table = new CardTable();
+
+  // Lifetime-stats popover — the classic `.solitaire-stats-panel`, floating
+  // over the board at the window's top-right, under the trophy button.
+  const statsPanel = new Box()
+    .cls("solitaire-stats-panel")
+    .absolute()
+    .top(38)
+    .right(8)
+    .z(1000)
+    .minW(200)
+    .padY(8)
+    .padX(10)
+    .bg(bgWindow())
+    .border(accent(0.4))
+    .shadow("0 4px 12px rgb(0 0 0 / 0.25)")
+    .font("'VT323', monospace")
+    .size(15)
+    .color(fg())
+    .bindStyle(
+      "display",
+      computed(() => (statsVisible.get() ? "" : "none")),
+    )
+    .child(
+      new Label()
+        .text("Lifetime stats")
+        .size(13)
+        .upper()
+        .letterSpacing(0.06)
+        .color(fg(0.7))
+        .padB(4),
+    )
+    .child(
+      each(statsRows, (row) =>
+        new Box()
+          .flexRow()
+          .justify("between")
+          .gap(12)
+          .padY(2)
+          .child(new Label().text(row.name).color(fg(0.85)))
+          .child(new Label().text(row.value).color(fg()).tabularNums()),
+      ),
+    );
+
+  // Dismiss on the next outside pointerdown (the classic document-level
+  // capture listener): armed while the panel shows; presses inside the panel
+  // or on the trophy toggle are ignored (the trophy's own click closes it).
+  let offDismiss: (() => void) | null = null;
+  function setStatsVisible(on: boolean): void {
+    statsVisible.set(on);
+    if (on) {
+      setTimeout(() => {
+        if (!statsVisible.get() || offDismiss) return;
+        offDismiss = onGlobalPointerStream({
+          phase: "capture",
+          onDown: (p) => {
+            if (p.hits(".solitaire-stats-panel, .solitaire-stats-btn")) return;
+            setStatsVisible(false);
+          },
+        });
+      }, 0);
+    } else if (offDismiss) {
+      offDismiss();
+      offDismiss = null;
+    }
+  }
 
   const root = new Window(cx.chrome)
     .flexCol()
@@ -170,15 +252,19 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     .bg(FELT)
     .color(fg())
     .child(menu)
-    .child(boardHost);
+    .child(table)
+    .child(statsPanel);
 
   return {
     root,
-    withBoardHost: (fn) => boardHost.hostEl(fn),
+    table,
     setActiveGame: (id) => activeGame.set(id),
     setCanUndo: (on) => canUndo.set(on),
     setDifficulty: (d) => difficulty.set(d),
     setMuted: (on) => muted.set(on),
+    setStatsRows: (rows) => statsRows.set(rows),
+    setStatsVisible,
+    isStatsVisible: () => statsVisible.get(),
   };
 }
 

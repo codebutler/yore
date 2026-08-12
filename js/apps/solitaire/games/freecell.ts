@@ -15,34 +15,21 @@
 //     empty-columns multiplier.
 //   - Empty tableau accepts any card.
 //
-// DOM-typed driver (`.claude/rules/gui-apps.md`'s `.hostEl()` seam): checked
-// with the real `dom` lib by tsconfig.drivers.json, zero `any`. See
-// `./types.ts` for the shared card-engine seam + GameCtx/GameHandle
-// vocabulary (also used by klondike/spider/pyramid.ts).
+// DOM-free rule module (#627 Phase 4) over the CardTable widget — see
+// klondike.ts for the pattern.
 
-import {
-  SUITS,
-  makeDeck,
-  shuffle,
-  isRed,
-  makePile,
-  pushCard,
-  topCard,
-  relayout,
-  relayoutAll,
-  animateToSlot,
-  setFaceUp,
-  CARD_W,
-  CARD_H,
-  makeDnd,
-  winWaterfall,
-  staggerSequence,
-  sfx,
-  type Card,
-  type CardSnap,
-  type Pile,
-  type Dnd,
-  type GameCtx,
+import { CARD_H, CARD_W } from "../../../../sdk/gui/card-table.ts";
+import { isRed, makeDeck, shuffle, SUITS } from "../../../card-engine/deck.ts";
+import { play as sfx } from "../../../card-engine/sfx.ts";
+import type {
+  CardId,
+  CardSnap,
+  CardSpec,
+  CardTable,
+  CardTap,
+  GameCtx,
+  GameHandle,
+  PileId,
 } from "./types.ts";
 
 const GAP = 16;
@@ -63,41 +50,35 @@ function isFreecellSaved(x: unknown): x is FreecellSaved {
   return typeof x === "object" && x !== null && "piles" in x;
 }
 
-export function mount(boardEl: HTMLElement, ctx: GameCtx) {
-  let piles: Record<string, Pile> = {};
-  let dnd: Dnd | null = null;
+const kind = (pid: PileId): "cell" | "foundation" | "tableau" =>
+  pid.startsWith("C") ? "cell" : pid.startsWith("F") ? "foundation" : "tableau";
+
+export function mount(table: CardTable, ctx: GameCtx): GameHandle {
   let won = false;
 
   function build(): void {
-    boardEl.replaceChildren();
-    piles = {};
-    for (let i = 0; i < 4; i++) {
-      piles["C" + i] = makePile({
+    table.setPiles([
+      ...Array.from({ length: 4 }, (_, i) => ({
         id: "C" + i,
-        type: "cell",
+        type: "cell" as const,
         x: i * STEP,
         y: TOP_Y,
         label: "○",
-      });
-    }
-    for (let i = 0; i < 4; i++) {
-      piles["F" + i] = makePile({
+      })),
+      ...Array.from({ length: 4 }, (_, i) => ({
         id: "F" + i,
-        type: "foundation",
+        type: "foundation" as const,
         x: (4 + i) * STEP,
         y: TOP_Y,
         label: SUITS[i],
-      });
-    }
-    for (let i = 0; i < 8; i++) {
-      piles["T" + i] = makePile({
+      })),
+      ...Array.from({ length: 8 }, (_, i) => ({
         id: "T" + i,
-        type: "tableau",
+        type: "tableau" as const,
         x: i * STEP,
         y: TABLEAU_Y,
-      });
-    }
-    for (const p of Object.values(piles)) boardEl.appendChild(p.el);
+      })),
+    ]);
   }
 
   let cancelDeal: (() => void) | null = null;
@@ -105,62 +86,35 @@ export function mount(boardEl: HTMLElement, ctx: GameCtx) {
     won = false;
     if (cancelDeal) cancelDeal();
     const deck = shuffle(makeDeck(0));
-    const order: { pile: Pile; idx: number }[] = [];
+    const cols: CardSpec[][] = Array.from({ length: 8 }, () => []);
+    const dealOrder: CardId[] = [];
     for (let i = 0; i < deck.length; i++) {
-      const card = deck[i] as Card;
+      const card = deck[i];
       card.faceUp = true;
-      const t = piles["T" + (i % 8)] as Pile;
-      pushCard(t, card, boardEl);
-      order.push({ pile: t, idx: t.cards.length - 1 });
+      cols[i % 8].push(card);
+      dealOrder.push(card.id);
     }
-    // Cards arrive from a notional "deck" spot — pick the first cell's
-    // position as a deal origin so the animation comes from the top row.
-    const c0 = piles.C0 as Pile;
-    const sx = c0.x,
-      sy = c0.y;
-    for (const o of order) {
-      const card = o.pile.cards[o.idx];
-      const el = card ? boardEl.querySelector<HTMLElement>(`.card[data-id="${card.id}"]`) : null;
-      if (el) {
-        el.style.left = sx + "px";
-        el.style.top = sy + "px";
-        el.style.zIndex = "999";
-      }
-    }
+    for (let col = 0; col < 8; col++) void table.place("T" + col, cols[col]);
     sfx("deal");
-    cancelDeal = staggerSequence(order.length, (i) => {
-      const o = order[i];
-      if (o) animateToSlot(o.pile, o.idx);
-    });
+    // Cards arrive from a notional "deck" spot — the first cell's position
+    // serves as the deal origin so the animation comes from the top row.
+    cancelDeal = table.dealAnimate("C0", dealOrder).cancel;
     ctx.history.clear();
   }
 
-  function snapshot(): PileSnapshot {
-    const snap: PileSnapshot = {};
-    for (const [pid, p] of Object.entries(piles)) {
-      snap[pid] = p.cards.map((c) => ({ id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp }));
-    }
-    return snap;
+  function pushUndo(): void {
+    ctx.history.commit(table.snapshot());
   }
 
   function restore(snap: PileSnapshot): void {
-    for (const p of Object.values(piles)) p.cards = [];
     for (const [pileId, list] of Object.entries(snap)) {
-      const p = piles[pileId];
-      if (!p) continue;
-      for (const c of list) {
-        const card: Card = { id: c.id, suit: c.suit, rank: c.rank, faceUp: true };
-        p.cards.push(card);
-        const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${c.id}"]`);
-        if (el) setFaceUp(el, card, true);
-      }
+      void table.place(
+        pileId,
+        list.map((c) => ({ ...c, faceUp: true })),
+      );
     }
-    relayoutAll(piles);
   }
 
-  function pushUndo(): void {
-    ctx.history.commit(snapshot());
-  }
   function afterMove(): void {
     ctx.markDirty?.();
     checkWin();
@@ -170,24 +124,24 @@ export function mount(boardEl: HTMLElement, ctx: GameCtx) {
   // Returns true if the board can drain to all foundations using only
   // foundation moves (no cross-tableau help required). Brute-force sim.
   function virtualCanFinish(): boolean {
-    const tabs: Card[][] = [];
-    for (let i = 0; i < 8; i++) tabs.push((piles["T" + i] as Pile).cards.slice());
-    const cs: Card[][] = [];
-    for (let i = 0; i < 4; i++) cs.push((piles["C" + i] as Pile).cards.slice());
-    const fs: Card[][] = [];
-    for (let i = 0; i < 4; i++) fs.push((piles["F" + i] as Pile).cards.slice());
-    const placeOn = (f: Card[], card: Card): boolean => {
+    const tabs: CardSpec[][] = [];
+    for (let i = 0; i < 8; i++) tabs.push(table.cardsIn("T" + i));
+    const cs: CardSpec[][] = [];
+    for (let i = 0; i < 4; i++) cs.push(table.cardsIn("C" + i));
+    const fs: CardSpec[][] = [];
+    for (let i = 0; i < 4; i++) fs.push(table.cardsIn("F" + i));
+    const placeOn = (f: CardSpec[], card: CardSpec): boolean => {
       if (f.length === 0) return card.rank === 1;
-      const t = f[f.length - 1] as Card;
+      const t = f[f.length - 1];
       return t.suit === card.suit && t.rank === card.rank - 1;
     };
     let remaining = tabs.reduce((s, t) => s + t.length, 0) + cs.reduce((s, c) => s + c.length, 0);
     while (remaining > 0) {
       let moved = false;
-      const tryFrom = (arr: Card[][]): boolean => {
+      const tryFrom = (arr: CardSpec[][]): boolean => {
         for (const x of arr) {
           if (!x.length) continue;
-          const top = x[x.length - 1] as Card;
+          const top = x[x.length - 1];
           for (const f of fs) {
             if (placeOn(f, top)) {
               x.pop();
@@ -206,23 +160,19 @@ export function mount(boardEl: HTMLElement, ctx: GameCtx) {
   }
 
   function autoStep(): boolean {
-    const tryFrom = (pile: Pile): boolean => {
-      if (!pile.cards.length) return false;
-      const top = pile.cards[pile.cards.length - 1] as Card;
+    const tryFrom = (pid: PileId): boolean => {
+      const top = table.topCardOf(pid);
+      if (!top) return false;
       for (let j = 0; j < 4; j++) {
-        const f = piles["F" + j] as Pile;
-        if (canPlaceOnFoundation(top, f)) {
-          pile.cards.pop();
-          f.cards.push(top);
-          animateToSlot(f, f.cards.length - 1);
-          relayout(pile);
+        if (canPlaceOnFoundation(top, "F" + j)) {
+          void table.moveCards([top.id], "F" + j);
           return true;
         }
       }
       return false;
     };
-    for (let i = 0; i < 8; i++) if (tryFrom(piles["T" + i] as Pile)) return true;
-    for (let i = 0; i < 4; i++) if (tryFrom(piles["C" + i] as Pile)) return true;
+    for (let i = 0; i < 8; i++) if (tryFrom("T" + i)) return true;
+    for (let i = 0; i < 4; i++) if (tryFrom("C" + i)) return true;
     return false;
   }
 
@@ -243,7 +193,7 @@ export function mount(boardEl: HTMLElement, ctx: GameCtx) {
   }
 
   function isWin(): boolean {
-    for (let i = 0; i < 4; i++) if ((piles["F" + i] as Pile).cards.length !== 13) return false;
+    for (let i = 0; i < 4; i++) if (table.cardsIn("F" + i).length !== 13) return false;
     return true;
   }
 
@@ -252,29 +202,25 @@ export function mount(boardEl: HTMLElement, ctx: GameCtx) {
     won = true;
     sfx("win");
     ctx.onWin?.();
-    const els: HTMLElement[] = [];
+    const ids: CardId[] = [];
     for (let i = 0; i < 4; i++) {
-      const p = piles["F" + i] as Pile;
-      for (let j = p.cards.length - 1; j >= 0; j--) {
-        const card = p.cards[j] as Card;
-        const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${card.id}"]`);
-        if (el) els.push(el);
-      }
+      const f = table.cardsIn("F" + i);
+      for (let j = f.length - 1; j >= 0; j--) ids.push(f[j].id);
     }
-    winWaterfall(boardEl, els);
+    void table.winWaterfall(ids);
   }
 
   function emptyCells(): number {
     let n = 0;
-    for (let i = 0; i < 4; i++) if ((piles["C" + i] as Pile).cards.length === 0) n++;
+    for (let i = 0; i < 4; i++) if (table.cardsIn("C" + i).length === 0) n++;
     return n;
   }
 
   function emptyTableaus(excludeId: string | null = null): number {
     let n = 0;
     for (let i = 0; i < 8; i++) {
-      const t = piles["T" + i] as Pile;
-      if (t.cards.length === 0 && t.id !== excludeId) n++;
+      const tid = "T" + i;
+      if (table.cardsIn(tid).length === 0 && tid !== excludeId) n++;
     }
     return n;
   }
@@ -283,108 +229,100 @@ export function mount(boardEl: HTMLElement, ctx: GameCtx) {
     return (1 + emptyCells()) * Math.pow(2, emptyTableaus(destEmpty ? destEmpty : null));
   }
 
-  function canPlaceOnFoundation(card: Card, fpile: Pile): boolean {
-    const top = topCard(fpile);
+  function canPlaceOnFoundation(card: CardSpec, fpile: PileId): boolean {
+    const top = table.topCardOf(fpile);
     if (!top) return card.rank === 1;
     return top.suit === card.suit && top.rank === card.rank - 1;
   }
 
-  function canPlaceOnTableau(card: Card, tpile: Pile): boolean {
-    const top = topCard(tpile);
+  function canPlaceOnTableau(card: CardSpec, tpile: PileId): boolean {
+    const top = table.topCardOf(tpile);
     if (!top) return true;
     return isRed(card) !== isRed(top) && top.rank === card.rank + 1;
   }
 
-  function isValidRun(cards: Card[]): boolean {
+  function isValidRun(cards: CardSpec[]): boolean {
     for (let i = 1; i < cards.length; i++) {
-      const a = cards[i - 1] as Card,
-        b = cards[i] as Card;
+      const a = cards[i - 1],
+        b = cards[i];
       if (isRed(a) === isRed(b)) return false;
       if (a.rank !== b.rank + 1) return false;
     }
     return true;
   }
 
-  function canDrag(card: Card, pile: Pile, idx: number): Card[] | null {
-    if (pile.type === "foundation") return [card];
-    if (pile.type === "cell") return [card];
-    if (pile.type === "tableau") {
-      const tail = pile.cards.slice(idx);
+  function canDrag(t: CardTap): CardId[] | null {
+    const cards = table.cardsIn(t.pile);
+    const card = cards[t.index];
+    if (!card) return null;
+    const k = kind(t.pile);
+    if (k === "foundation") return [card.id];
+    if (k === "cell") return [card.id];
+    if (k === "tableau") {
+      const tail = cards.slice(t.index);
       if (!isValidRun(tail)) return null;
-      return tail;
+      return tail.map((c) => c.id);
     }
     return null;
   }
 
-  function canDrop(picks: Card[], _fromPile: Pile, toPile: Pile): boolean {
-    if (toPile.type === "foundation") {
+  function canDrop(picks: CardId[], _from: PileId, to: PileId): boolean {
+    const first = table.card(picks[0]);
+    if (!first) return false;
+    const k = kind(to);
+    if (k === "foundation") {
       if (picks.length !== 1) return false;
-      return canPlaceOnFoundation(picks[0] as Card, toPile);
+      return canPlaceOnFoundation(first, to);
     }
-    if (toPile.type === "cell") {
+    if (k === "cell") {
       if (picks.length !== 1) return false;
-      return toPile.cards.length === 0;
+      return table.cardsIn(to).length === 0;
     }
-    if (toPile.type === "tableau") {
-      if (!canPlaceOnTableau(picks[0] as Card, toPile)) return false;
-      const destEmpty = toPile.cards.length === 0 ? toPile.id : null;
+    if (k === "tableau") {
+      if (!canPlaceOnTableau(first, to)) return false;
+      const destEmpty = table.cardsIn(to).length === 0 ? to : null;
       return picks.length <= maxMoveSize(destEmpty);
     }
     return false;
   }
 
-  function onCommit(picks: Card[], fromPile: Pile, toPile: Pile): void {
+  function commitMove(picks: CardId[], _from: PileId, to: PileId): void {
     pushUndo();
-    fromPile.cards.length -= picks.length;
-    const startIdx = toPile.cards.length;
-    for (const c of picks) toPile.cards.push(c);
-    const moves: Promise<void>[] = [];
-    for (let i = 0; i < picks.length; i++) {
-      moves.push(animateToSlot(toPile, startIdx + i));
-    }
-    relayout(fromPile);
-    Promise.all(moves);
+    void table.moveCards(picks, to);
     afterMove();
   }
 
-  function autoFoundationFor(card: Card, fromPile: Pile): Pile | null {
+  function autoFoundationFor(card: CardSpec, fromPile: PileId): PileId | null {
     for (let i = 0; i < 4; i++) {
-      const f = piles["F" + i] as Pile;
+      const f = "F" + i;
       if (f === fromPile) continue;
       if (canPlaceOnFoundation(card, f)) return f;
     }
     return null;
   }
 
-  function firstEmptyCell(): Pile | null {
+  function firstEmptyCell(): PileId | null {
     for (let i = 0; i < 4; i++) {
-      const c = piles["C" + i] as Pile;
-      if (c.cards.length === 0) return c;
+      if (table.cardsIn("C" + i).length === 0) return "C" + i;
     }
     return null;
   }
 
-  function onTap(card: Card, pile: Pile, idx: number): void {
+  function onTap(t: CardTap): void {
     // Top card only — auto-place to foundation, else to an empty cell.
-    if (idx !== pile.cards.length - 1) return;
-    const f = autoFoundationFor(card, pile);
+    const cards = table.cardsIn(t.pile);
+    const card = cards[t.index];
+    if (!card || t.index !== cards.length - 1) return;
+    const f = autoFoundationFor(card, t.pile);
     if (f) {
-      onCommit([card], pile, f);
+      commitMove([card.id], t.pile, f);
       return;
     }
     // From tableau only, also try moving to a cell (handy quick stash).
-    if (pile.type === "tableau") {
+    if (kind(t.pile) === "tableau") {
       const empty = firstEmptyCell();
-      if (empty) onCommit([card], pile, empty);
+      if (empty) commitMove([card.id], t.pile, empty);
     }
-  }
-
-  function onDoubleTap(card: Card, pile: Pile, idx: number): void {
-    onTap(card, pile, idx);
-  }
-
-  function getPiles(): Record<string, Pile> {
-    return piles;
   }
 
   function undo(): boolean {
@@ -398,40 +336,27 @@ export function mount(boardEl: HTMLElement, ctx: GameCtx) {
 
   function newGame(): void {
     won = false;
-    boardEl.replaceChildren();
     build();
     deal();
     sfx("deal");
     ctx.markDirty?.();
   }
 
+  table.reset();
   build();
   if (isFreecellSaved(ctx.restore) && ctx.restore.piles) {
-    for (const [pileId, list] of Object.entries(ctx.restore.piles)) {
-      const p = piles[pileId];
-      if (!p) continue;
-      for (const c of list) {
-        const card: Card = { id: c.id, suit: c.suit, rank: c.rank, faceUp: true };
-        pushCard(p, card, boardEl);
-        const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${c.id}"]`);
-        if (el) setFaceUp(el, card, true);
-      }
-    }
-    relayoutAll(piles);
+    restore(ctx.restore.piles);
   } else {
     deal();
   }
 
-  dnd = makeDnd({
-    board: boardEl,
-    getPiles,
-    canDrag,
-    canDrop,
-    onCommit,
-    onTap,
-    onDoubleTap,
-  });
-  dnd.attach();
+  table
+    .canDrag(canDrag)
+    .canDrop(canDrop)
+    .onMove((m) => commitMove(m.cards, m.from, m.to))
+    .onTap(onTap)
+    .onDoubleTap(onTap)
+    .sounds(sfx);
 
   return {
     id,
@@ -442,13 +367,11 @@ export function mount(boardEl: HTMLElement, ctx: GameCtx) {
         clearTimeout(autoTimer);
         autoTimer = null;
       }
-      dnd?.detach();
-      boardEl.replaceChildren();
     },
     newGame,
     undo,
     serialize(): { piles: PileSnapshot } {
-      return { piles: snapshot() };
+      return { piles: table.snapshot() };
     },
     canUndo(): boolean {
       return ctx.history.canUndo();

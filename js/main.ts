@@ -18,6 +18,7 @@ import "./long-press.ts";
 import "./meta-tracker.ts";
 import { installCursorPaths } from "./cursor-paths.ts";
 import { installDocumentBaseSheets } from "./base-sheet.ts";
+import "./accent-prefs.ts";
 import "./canvas-grid.ts";
 import "./keyboard.ts";
 import "./anim-speed.ts";

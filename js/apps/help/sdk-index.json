@@ -5,6 +5,21 @@
       "label": "Core",
       "modules": [
         {
+          "path": "js/accent-prefs.ts",
+          "title": "accent-prefs",
+          "blurb": "System accent color.",
+          "exports": [
+            "DEFAULT_ACCENT",
+            "ACCENT_KEY",
+            "ACCENT_SWATCHES",
+            "parseAccentId",
+            "accentId",
+            "setAccent",
+            "applyStoredAccent",
+            "accentList"
+          ]
+        },
+        {
           "path": "js/activity.ts",
           "title": "activity",
           "blurb": "Local \"what is this user doing right now\" broker.",
@@ -877,25 +892,6 @@
           ]
         },
         {
-          "path": "js/window-frame.ts",
-          "title": "window-frame",
-          "blurb": "Window frame geometry — the positioned box a `.yore-window` occupies on the desktop.",
-          "exports": [
-            "WIN_HOST_CLASS",
-            "frameOf",
-            "isHosted",
-            "formatZIndex",
-            "readFrame",
-            "readFramePx",
-            "readFramePxOf",
-            "readFrameComputedPx",
-            "readFrameScreenRect",
-            "frameScreenRectFromStyle",
-            "writeFrame",
-            "writeFrameOf"
-          ]
-        },
-        {
           "path": "js/window-geom-store.ts",
           "title": "window-geom-store",
           "blurb": "Per-window geometry persistence.",
@@ -953,7 +949,14 @@
           "path": "js/vfs/entries.ts",
           "title": "entries",
           "blurb": "Pure entry-shape mappers.",
-          "exports": ["appEntry", "wpEntry", "saverEntry"]
+          "exports": [
+            "appEntry",
+            "appEntries",
+            "formerAppAliases",
+            "formerAppPathRewrites",
+            "wpEntry",
+            "saverEntry"
+          ]
         },
         {
           "path": "js/vfs/host-mount.ts",

@@ -22,7 +22,9 @@ import {
 import { getIdentity, getSharedPaths, setSharedPaths } from "./net-fs/identity.ts";
 import { DEFAULT_SHARED } from "./net-fs/protocol.ts";
 import { SITE_ROOT } from "./net-web/config.ts";
+import { APPS } from "./app-registry.ts";
 import { ensurePublicIndex } from "./net-web/ensure-public.ts";
+import { formerAppPathRewrites } from "./vfs/entries.ts";
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned) — this drives a full wipe-and-reseed of
@@ -788,10 +790,82 @@ async function migrateTypes() {
   }
 }
 
+// Rewrite user aliases/shortcuts that still point at a renamed app's old
+// `.app` path (e.g. Display.app → Appearance.app). The static VFS also
+// stats former labels as unlisted aliases, so pins keep launching even
+// before this runs; this walk updates the stored target (and the alias
+// filename when it still matches the old label) so Filer/Quick Launch
+// show the current name. Fingerprinted on the rewrite set so a later
+// rename re-runs without a manual version bump.
+const APP_LABEL_ALIAS_MIGRATION_KEY = "yore.app-label-alias-migration";
+
+function appLabelRewriteList() {
+  const out = [];
+  for (const [id, entry] of Object.entries(APPS)) {
+    out.push(
+      ...formerAppPathRewrites({
+        id,
+        label: entry.label,
+        kind: entry.kind,
+        category: entry.category || entry.kind,
+        icon: entry.icon,
+        formerLabels: entry.formerLabels,
+      }),
+    );
+  }
+  return out;
+}
+
+async function migrateRenamedAppAliases() {
+  const rewrites = appLabelRewriteList();
+  const fingerprint = rewrites
+    .map((r) => r.from + ">" + r.to)
+    .sort()
+    .join("|");
+  try {
+    if (localStorage.getItem(APP_LABEL_ALIAS_MIGRATION_KEY) === fingerprint) return;
+  } catch {
+    /* private mode — still try the walk */
+  }
+  if (rewrites.length) {
+    const byFrom = new Map(rewrites.map((r) => [r.from, r]));
+    try {
+      for await (const e of walkHome()) {
+        if ((e.type !== "alias" && e.type !== "shortcut") || !e.target || !e.path) continue;
+        const hit = byFrom.get(e.target);
+        if (!hit) continue;
+        try {
+          await patch(e.path, { target: hit.to });
+        } catch (err) {
+          console.warn("[system-defaults] app-alias target patch failed:", e.path, err);
+          continue;
+        }
+        if (e.name !== hit.oldFile) continue;
+        const slash = e.path.lastIndexOf("/");
+        const parent = e.parent || (slash <= 0 ? "/" : e.path.slice(0, slash));
+        const dest = parent + "/" + hit.newFile;
+        try {
+          if (!(await stat(dest))) await move(e.path, dest);
+        } catch (err) {
+          console.warn("[system-defaults] app-alias rename failed:", e.path, err);
+        }
+      }
+    } catch (err) {
+      console.warn("[system-defaults] app-alias migration walk failed:", err);
+    }
+  }
+  try {
+    localStorage.setItem(APP_LABEL_ALIAS_MIGRATION_KEY, fingerprint);
+  } catch {
+    /* private mode */
+  }
+}
+
 // Run after initVFS() so the target folders exist. Idempotent and
 // version-gated — safe to call on every boot.
 export async function seedSystemDefaults() {
   await migrateTypes();
+  await migrateRenamedAppAliases();
   await seedDesktop();
   await seedQuickLaunch();
   await seedStickies();

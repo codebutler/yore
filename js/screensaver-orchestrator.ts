@@ -149,14 +149,16 @@ function onIdleFired() {
 // Start a saver via the runner, re-arming the idle timer when it dismisses.
 // Clearing the idle timer up front avoids a pending timer firing mid-run.
 // `?saver=0` hard-blocks every caller (idle, Lock, Preview, VFS open).
-function startSaver(id: string, { isPreview = false } = {}) {
+function startSaver(id: string, { isPreview = false } = {}): boolean {
   if (saverOptedOut()) {
-    dbg("startSaver: blocked by ?saver=0", id, { isPreview });
-    return;
+    dbg("startSaver: blocked (opted out)", id, { isPreview });
+    clearIdleTimer();
+    return false;
   }
   dbg("startSaver: run", id, { isPreview });
   clearIdleTimer();
   runSaver(id, { isPreview, onDismiss: armIdleTimer });
+  return true;
 }
 
 // ── Idle-reset input listeners ───────────────────────────────────────
@@ -225,9 +227,9 @@ export function setConfig(partial: {
   armIdleTimer();
 }
 
-export function previewSaver(id: string) {
-  if (isSaverActive()) return;
-  startSaver(id, { isPreview: true });
+export function previewSaver(id: string): boolean {
+  if (isSaverActive()) return false;
+  return startSaver(id, { isPreview: true });
 }
 
 // Fire a specific saver as a proper takeover — same chrome as idle-fire and

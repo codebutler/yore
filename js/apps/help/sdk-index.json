@@ -192,6 +192,12 @@
           ]
         },
         {
+          "path": "js/boot-flags.ts",
+          "title": "boot-flags",
+          "blurb": "Automation / headed-session guards for boot chrome.",
+          "exports": ["welcomeSuppressed", "saverOptedOut", "saverIdleSuppressed"]
+        },
+        {
           "path": "js/boot-session.ts",
           "title": "boot-session",
           "blurb": "Boot session: the full-screen curtain shown during boot, plus the mobile-resolution warning and the Win2000-style log…",

@@ -59,7 +59,7 @@ page.on('pageerror', (e) => pageErrors.push({ during: currentLabel, error: Strin
 
 // ── Boot + skip the login ────────────────────────────────────────────
 // `?user=<name>` skips the first-run Log On panel on app versions that
-// support it (js/boot-session.js). For older revs (e.g. the "before" side
+// support it (js/boot-session.ts). For older revs (e.g. the "before" side
 // of a regression diff, predating that param) we fall back to seeding the
 // screen name via the identity module + reloading.
 await page.addInitScript(() => { try { localStorage.setItem('yore.boot.mobileWarningDismissed', '1'); } catch {} });

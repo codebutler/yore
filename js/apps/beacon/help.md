@@ -5,8 +5,9 @@ Feeds over **YoreNews** — and RSS.
 A feed reader with an old-school RSS feel. Feeds come from two backends:
 **people** (a feed is a peer's key; subscribing means following that
 person over YoreNet) and **RSS** (a feed URL polled over plain fetch).
-The desktop's own development blog ships as a built-in RSS subscription,
-"Development Blog".
+The desktop's own development blog ships as a built-in Atom subscription,
+"Development Blog" (`blog/feed.xml`; each entry's body is the markdown file
+the feed points at).
 
 ## Reading
 

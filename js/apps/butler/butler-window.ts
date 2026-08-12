@@ -305,46 +305,52 @@ export function createButlerDriver(
 
   function showTipBalloon(opts: TipBalloonOpts): void {
     stopSpeaking();
-    reply.textContent = "";
-    const root = doc.createElement("div");
-    root.className = "butler-tip";
+    reply.text("");
+    const root = createEl("div");
+    root.addClass("butler-tip");
 
-    const prompt = doc.createElement("div");
-    prompt.className = "butler-tip-prompt";
-    prompt.textContent = opts.prompt;
-    root.appendChild(prompt);
+    const prompt = createEl("div");
+    prompt.addClass("butler-tip-prompt");
+    prompt.text(opts.prompt);
+    root.append(prompt);
 
-    const list = doc.createElement("ul");
-    list.className = "butler-tip-choices";
+    // Built BEFORE the choice list so each button's handler closes over an
+    // already-initialized binding — the previous shape declared it after the
+    // loop and relied on the handler never running before the declaration
+    // was reached.
+    const againBox = createEl("input");
+    againBox.attr("type", "checkbox");
+
+    const list = createEl("ul");
+    list.addClass("butler-tip-choices");
     for (const c of opts.choices) {
-      const li = doc.createElement("li");
-      const btn = doc.createElement("button");
-      btn.type = "button";
-      btn.className = "butler-tip-choice";
-      btn.dataset.choice = c.id;
-      const bullet = doc.createElement("span");
-      bullet.className = "butler-tip-bullet";
-      bullet.setAttribute("aria-hidden", "true");
-      const label = doc.createElement("span");
-      label.textContent = c.label;
-      btn.append(bullet, label);
-      btn.addEventListener("click", () => {
-        const again = !!againBox.checked;
-        opts.onChoice(c.id, again);
+      const li = createEl("li");
+      const btn = createEl("button");
+      btn.attr("type", "button");
+      btn.addClass("butler-tip-choice");
+      btn.setData("choice", c.id);
+      const bullet = createEl("span");
+      bullet.addClass("butler-tip-bullet");
+      bullet.attr("aria-hidden", "true");
+      const label = createEl("span");
+      label.text(c.label);
+      btn.append(bullet);
+      btn.append(label);
+      btn.on("click", () => {
+        opts.onChoice(c.id, againBox.getChecked());
       });
-      li.appendChild(btn);
-      list.appendChild(li);
+      li.append(btn);
+      list.append(li);
     }
-    root.appendChild(list);
+    root.append(list);
 
-    const againLabel = doc.createElement("label");
-    againLabel.className = "butler-tip-again";
-    const againBox = doc.createElement("input");
-    againBox.type = "checkbox";
-    againLabel.append(againBox, doc.createTextNode("Don't show me this tip again"));
-    root.appendChild(againLabel);
+    const againLabel = createEl("label");
+    againLabel.addClass("butler-tip-again");
+    againLabel.append(againBox);
+    againLabel.appendText("Don't show me this tip again");
+    root.append(againLabel);
 
-    reply.appendChild(root);
+    reply.append(root);
     setTipExpanded(true);
     scrollReplyToBottom();
   }

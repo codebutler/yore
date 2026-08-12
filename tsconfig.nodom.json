@@ -149,6 +149,7 @@
     "js/apps/wine/rootless-paint.ts",
     "js/apps/wine/rootless-paint-worker.ts",
     "js/apps/wine/pcwm-blit.ts",
+    "js/apps/wine/engines/boxed/bw-strace.ts",
     "js/apps/wine/engines/boxed/wm-servicer.ts",
     "js/apps/wine/engines/boxed/audio-servicer.ts",
     "js/apps/wine/engines/boxed/app-zip.ts",

@@ -52,6 +52,8 @@ export interface WineRootlessHostOpts {
   getPrimaryWin?: () => HTMLElement | null;
   /** Registry / mount app id (default "wine"). */
   appId?: string;
+  /** Optional strace hook for paint adopt/flush (BoxedWine launch diagnosis). */
+  onPaintTrace?: (op: string, args?: string, result?: string, dt?: number) => void;
 }
 
 export interface WineRootlessHost {
@@ -255,8 +257,15 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     // Attribute size MUST be set before transfer (throws after). The worker
     // reseeds OffscreenCanvas size + opaque white ImageData on adopt — main
     // never getContext/putImageData (#859).
+    const t0 = performance.now();
     const off = canvas.transferControlToOffscreen();
     paint.adopt(view.hwnd, off, view.lastW, view.lastH);
+    opts.onPaintTrace?.(
+      "paint_adopt",
+      `hwnd=0x${view.hwnd.toString(16)} ${view.lastW}x${view.lastH}`,
+      "ok",
+      performance.now() - t0,
+    );
     view.paintReady = true;
     view.unwire = wireViewInput(view);
     // Replay whatever painted while we were mounting (see queuedFlush) —
@@ -660,7 +669,14 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     // Conversion + putImageData run in the paint worker — main only posts a
     // transferred copy. That is the #859 fix: desktop responsiveness no longer
     // depends on how fast the GPU absorbs the upload.
+    const t0 = performance.now();
     paint.flush(view.hwnd, x, y, w, h, pitch, pixels);
+    opts.onPaintTrace?.(
+      "paint_flush",
+      `hwnd=0x${view.hwnd.toString(16)} ${w}x${h}@${x},${y}`,
+      "posted",
+      performance.now() - t0,
+    );
   }
 
   function materialize(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): HostView | null {

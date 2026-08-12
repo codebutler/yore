@@ -147,6 +147,8 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
      * asking for the owner mid-creation is a query into a half-built window.
      * WindowPosChanged hands us win32u's own owner_hint instead, always before
      * the window can paint. */
+    TRACE("CreateWindow hwnd=%p owner=%p style=%08lx ex=%08lx %dx%d+%d+%d\n",
+          hwnd, parent, (long)style, (long)exstyle, w, h, rc.left, rc.top);
     winepc_send_create(hwnd, parent, style, exstyle, rc.left, rc.top, w, h,
                        title ? title : "");
     free(title);

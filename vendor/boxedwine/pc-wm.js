@@ -64,6 +64,21 @@ addToLibrary({
       } catch (_) {}
     },
 
+    opName(op) {
+      if (op === this.WM_OP.WRITE) return "pcwm_write";
+      if (op === this.WM_OP.READ) return "pcwm_read";
+      if (op === this.WM_OP.POLL) return "pcwm_poll";
+      return "pcwm_op" + op;
+    },
+
+    strace(op, args, result, dt) {
+      try {
+        if (typeof Module !== "undefined" && typeof Module["bwStrace"] === "function") {
+          Module["bwStrace"](op, args, result, dt);
+        }
+      } catch (_) {}
+    },
+
     round(op, a, b, c, payload, deferred) {
       const v = this.ensureViews();
       if (!v) return -this.ENODEV;
@@ -74,10 +89,12 @@ addToLibrary({
       ctrl[this.I_A] = a | 0;
       ctrl[this.I_B] = b | 0;
       ctrl[this.I_C] = c | 0;
+      var plen = 0;
       if (payload && payload.length) {
         const n = Math.min(payload.length, v.capacity);
         data.set(payload.subarray(0, n), 0);
         ctrl[this.I_LEN] = n;
+        plen = n;
       } else {
         ctrl[this.I_LEN] = 0;
       }
@@ -98,13 +115,18 @@ addToLibrary({
         if (pend > warned + 5000) {
           warned = pend;
           console.log("[bw-pcwm] round PENDING op=" + op + " " + pend + "ms");
+          this.strace(this.opName(op), "len=" + plen + " pending", "WAIT", pend);
         }
       }
       var took = Date.now() - t0;
+      var st = ctrl[this.I_STATUS] | 0;
       if (took > 1000) {
-        console.log("[bw-pcwm] round DONE op=" + op + " took " + took + "ms st=" + (ctrl[this.I_STATUS] | 0));
+        console.log("[bw-pcwm] round DONE op=" + op + " took " + took + "ms st=" + st);
       }
-      return ctrl[this.I_STATUS] | 0;
+      var args = "len=" + plen;
+      if (op === this.WM_OP.READ) args += " nb=" + (b | 0);
+      this.strace(this.opName(op), args, String(st), took);
+      return st;
     },
   },
 

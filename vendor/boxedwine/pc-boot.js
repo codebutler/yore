@@ -68,21 +68,34 @@
     } catch (_) {}
     console.log("[boxedwine]", msg);
   }
+  function strace(op, args, result, dt) {
+    try {
+      boot.onStrace && boot.onStrace(op, args, result, dt);
+    } catch (_) {}
+  }
 
   async function fetchBytes(name) {
     // Same-origin static asset under vendor/boxedwine/ (pc-boot vendorBase),
     // not a remote CDN — Worker has no FS access so we HTTP-GET into MEMFS.
     const url = base + name;
     status("Loading " + name + "…");
+    const t0 = Date.now();
+    strace("fetch", "name=" + name, "start");
     const res = await fetch(url);
-    if (!res.ok) throw new Error("fetch " + name + ": HTTP " + res.status);
-    return new Uint8Array(await res.arrayBuffer());
+    if (!res.ok) {
+      strace("fetch", "name=" + name, "HTTP " + res.status, Date.now() - t0);
+      throw new Error("fetch " + name + ": HTTP " + res.status);
+    }
+    const buf = new Uint8Array(await res.arrayBuffer());
+    strace("fetch", "name=" + name, "bytes=" + buf.byteLength, Date.now() - t0);
+    return buf;
   }
 
   function createFile(name, buf) {
     // Upstream shell drops zips at MEMFS "/"; -zip / -mount take the basename.
     FS.createDataFile("/", name, buf, true, true);
     log("File created: /" + name);
+    strace("memfs_write", "path=/" + name, "bytes=" + (buf ? buf.byteLength : 0));
   }
 
   function buildArgs() {
@@ -99,10 +112,15 @@
     }
     params.push("-resolution", resolution);
     if (!sound) params.push("-nosound");
-    // Quiet Wine + skip Gecko/Mono prompts — ST wasm is CPU-bound; debug
-    // channel formatting and optional downloads just stretch the blank window.
-    // Default silences Wine; override via BoxedWineBoot.wineDebug (e.g. "+winepc").
-    params.push("-env", "WINEDEBUG=" + (boot.wineDebug != null ? String(boot.wineDebug) : "-all"));
+    // Quiet Wine by default historically (-all). Launch diagnosis needs
+    // in-Wine lines in the strace stream — default to winepc + loader
+    // channels. Override via BoxedWineBoot.wineDebug / yore.wine.wineDebug
+    // (use "-all" to silence; "+relay" only if you accept the ST wasm cost).
+    const wineDebug =
+      boot.wineDebug != null
+        ? String(boot.wineDebug)
+        : "+winepc,+loaddll,+module,+process,+tid";
+    params.push("-env", "WINEDEBUG=" + wineDebug);
     params.push("-env", "WINEDLLOVERRIDES=mscoree,mshtml=");
     params.push("/bin/wine");
     if (program) {
@@ -117,6 +135,7 @@
       params.push("explorer", "/desktop=shell");
     }
     log("Emulator params: " + params.join(" "));
+    strace("wine_args", "WINEDEBUG=" + wineDebug, params.join(" ").slice(0, 240));
     return params;
   }
 
@@ -161,11 +180,13 @@
             const args = buildArgs();
             for (let i = 0; i < args.length; i++) Module.arguments.push(args[i]);
             status("Starting Wine…");
+            strace("wine_start", "program=" + (program || "explorer"), "ok");
             Module.removeRunDependency("pc-boxedwine-setup");
           })
           .catch(function (err) {
             const msg = (err && err.message) || String(err);
             status("Boot failed: " + msg);
+            strace("wine_start", "", "fail " + msg);
             console.error("[boxedwine] setup failed", err);
             try {
               self.postMessage({ type: "fatal", message: msg });
@@ -179,13 +200,16 @@
       return base + path;
     },
     print: function (text) {
-      // Worker onLog promotes real milestones (Loaded/Mounted/Launching/
-      // Showing Window) onto the host progress dialog — don't paraphrase here.
+      // Worker onLog promotes real milestones; every Wine/emulator line also
+      // enters the strace stream (in-Wine WINEDEBUG lands here).
       log(text);
+      const t = String(text || "").trim();
+      if (t) strace("wine", t.slice(0, 200), "ok");
     },
     printErr: function (text) {
       console.error("[boxedwine]", text);
       const t = String(text || "");
+      if (t.trim()) strace("wine_err", t.trim().slice(0, 200), "err");
       // wineboot is intentionally absent in the TinyCore web FS (.so.hide);
       // ntdll fails fast (c0000135). Only appears if WINEDEBUG isn't -all.
       if (/failed to start wineboot|wineboot\.exe.*not found/i.test(t)) {

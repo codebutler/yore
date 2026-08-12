@@ -22,6 +22,7 @@ import {
 import { startFreezeWatch } from "../../freeze-watch.ts";
 import { createAudioSab, createAudioServicer, type AudioServicer } from "./audio-servicer.ts";
 import { createWineRootlessHost, type WineRootlessHost } from "../../rootless-host.ts";
+import { createBwStrace, installBwStraceGlobal } from "./bw-strace.ts";
 import { wineDecorations } from "../../settings.ts";
 import {
   boxedDriveMap,
@@ -358,6 +359,18 @@ export function createBoxedWineDriver(
   async function boot(input: WineBootInput): Promise<void> {
     if (booted) return;
     booted = true;
+    const programName = String(bootOpts.program || input.name || "program");
+    const strace = createBwStrace();
+    strace.begin("boxed:" + programName);
+    installBwStraceGlobal(strace);
+    let lastPanelAt = 0;
+    strace.onRec = (line) => {
+      const now = performance.now();
+      if (now - lastPanelAt < 100) return;
+      lastPanelAt = now;
+      callbacks.onStatus(line.trim());
+    };
+    strace.rec({ side: "main", op: "boot_start", args: "program=" + programName });
     callbacks.onStatus("Starting BoxedWine…");
 
     if (boxedLiveCount >= BOXED_MAX_CONCURRENT && !boxedMultiAllowed()) {
@@ -391,18 +404,30 @@ export function createBoxedWineDriver(
     netServicer = createSockServicer(netSab, makeHostBackend(), undefined, { sabWake: true });
 
     const wmSab = createWmSab();
+    let firstCreate = false;
+    let firstFlush = false;
     rootless = createWineRootlessHost({
       mode: bootOpts.decorations || wineDecorations(),
       onStatus: callbacks.onStatus,
       onAdopted: () => {
         running = true;
         lastHeartbeat = Date.now();
+        strace.rec({ side: "main", op: "adopted", args: "program=" + program, result: "ok" });
         callbacks.onAdopted();
         callbacks.setTitle(program);
       },
       onHostToGuest: (bytes) => wmServicer?.pushHostToGuest(bytes),
       getPrimaryHostEl: () => host,
       getPrimaryWin: () => (callbacks.getPrimaryWin?.() as HTMLElement | null) ?? null,
+      onPaintTrace: (op, args, result, dt) => {
+        strace.rec({
+          side: "main",
+          op,
+          args: args ?? "",
+          result,
+          dt,
+        });
+      },
     });
     wmServicer = createWmServicer(
       wmSab,
@@ -414,7 +439,29 @@ export function createBoxedWineDriver(
         // would drop the boot panel while the body is still empty, i.e. the
         // blank window this whole path exists to avoid.
         rootlessGuest = true;
+        const t0 = performance.now();
+        let summary: string = msg.type;
+        if (msg.type === "CREATE") {
+          summary = `CREATE hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h} "${(msg.title || "").slice(0, 40)}"`;
+          if (!firstCreate) {
+            firstCreate = true;
+            strace.rec({ side: "main", op: "pcwm_first_create", args: summary, result: "ok" });
+          }
+        } else if (msg.type === "SURFACE_FLUSH") {
+          summary = `FLUSH hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h}@${msg.x},${msg.y}`;
+          if (!firstFlush) {
+            firstFlush = true;
+            strace.rec({ side: "main", op: "pcwm_first_flush", args: summary, result: "ok" });
+          }
+        }
         rootless?.handleGuestMessage(msg);
+        strace.rec({
+          side: "main",
+          op: "service",
+          args: "pcwm",
+          result: summary,
+          dt: performance.now() - t0,
+        });
       },
       { sabWake: true },
     );
@@ -475,10 +522,28 @@ export function createBoxedWineDriver(
 
     worker.onmessage = (ev: MessageEvent) => {
       const msg = ev.data || {};
-      if (msg.type === "status") callbacks.onStatus(String(msg.message || ""));
-      else if (msg.type === "ready") {
+      if (msg.type === "strace") {
+        const side =
+          msg.side === "wine" || msg.side === "main" || msg.side === "worker" ? msg.side : "worker";
+        strace.rec({
+          side,
+          op: String(msg.op || ""),
+          args: String(msg.args || ""),
+          result: msg.result != null ? String(msg.result) : undefined,
+          dt: msg.dt != null ? Number(msg.dt) : undefined,
+        });
+      } else if (msg.type === "status") {
+        // Prefer strace tail on the panel; still accept status when no recent rec.
+        callbacks.onStatus(String(msg.message || ""));
+      } else if (msg.type === "ready") {
         running = true;
         lastHeartbeat = Date.now();
+        strace.rec({
+          side: "main",
+          op: "worker_ready",
+          args: "why=" + String(msg.why || ""),
+          result: "ok",
+        });
         // Framed only — a rootless guest adopts through the rootless host's
         // own onAdopted, once a view actually owns this window's body.
         if (!rootlessGuest) {
@@ -500,6 +565,15 @@ export function createBoxedWineDriver(
         if (t) {
           const late = Date.now() - t;
           if (late > 250) console.warn(`[bw-go] LATE go drive=${drive} ${late}ms`);
+          if (late > 250) {
+            strace.rec({
+              side: "main",
+              op: "go_late",
+              args: "drive=" + drive,
+              result: "late",
+              dt: late,
+            });
+          }
         }
         dispatchGo(drive);
       } else if (msg.type === "heartbeat") {
@@ -508,6 +582,7 @@ export function createBoxedWineDriver(
         running = false;
         stopWatchdog();
         const message = String(msg.message || "BoxedWine crashed");
+        strace.rec({ side: "main", op: "fatal", args: "", result: message });
         callbacks.onStatus("Fatal: " + message);
         if (callbacks.onFailed) callbacks.onFailed(message);
         else {
@@ -569,11 +644,27 @@ export function createBoxedWineDriver(
       : null;
     if (!rootZipBytes && !vendorRoot) {
       callbacks.onStatus("Installing BoxedWine Wine FS…");
+      const tFs = performance.now();
+      strace.rec({ side: "main", op: "fs_ensure", args: "boxedwine-fs", result: "start" });
       try {
         rootZipBytes = await ensureBoxedwineRootBytes();
+        strace.rec({
+          side: "main",
+          op: "fs_ensure",
+          args: "boxedwine-fs",
+          result: "bytes=" + (rootZipBytes?.byteLength ?? 0),
+          dt: performance.now() - tFs,
+        });
       } catch (err) {
         const message =
           "BoxedWine Wine FS install failed: " + (err instanceof Error ? err.message : String(err));
+        strace.rec({
+          side: "main",
+          op: "fs_ensure",
+          args: "boxedwine-fs",
+          result: "fail " + message,
+          dt: performance.now() - tFs,
+        });
         callbacks.onStatus(message);
         callbacks.onFailed?.(message);
         throw err instanceof Error ? err : new Error(message);
@@ -617,20 +708,18 @@ export function createBoxedWineDriver(
         bwNetDebug: localStorage.getItem("yore.wine.bwNetDebug") === "1",
         bwWmDebug: localStorage.getItem("yore.wine.bwWmDebug") === "1",
         bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
-        // Optional Wine channel filter, e.g. localStorage yore.wine.wineDebug="+winepc".
+        // In-Wine strace: default +winepc/+loaddll/… (pc-boot). Override with
+        // localStorage yore.wine.wineDebug (use "-all" to silence).
         wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,
-        // Wine 11 boot is quiet for tens of seconds before the first /dev/pcwm
-        // write. The worker defaults to 45s when this is omitted — that fires
-        // the "didn't open a window" dialog on preview / cold FS installs /
-        // software-GL boxes before winepc ever speaks (seen on #870). Prefer
-        // 3 minutes here; override with localStorage["yore.wine.bwBootTimeoutMs"].
-        bootTimeoutMs: (() => {
-          const n = Number(localStorage.getItem("yore.wine.bwBootTimeoutMs"));
-          return Number.isFinite(n) && n > 0 ? n : 180_000;
-        })(),
       },
       transfer,
     );
+    strace.rec({
+      side: "main",
+      op: "worker_boot_post",
+      args: "program=" + program + " root=" + rootZip,
+      result: "ok",
+    });
   }
 
   return {

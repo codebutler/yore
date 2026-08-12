@@ -86,6 +86,10 @@ explicit `client` mode (GTK3 headerbar, anything that negotiated CSD)
 strips pc chrome. Silent clients and `server` get a yore-window frame.
 GTK CSD apps keep drawing their own decorations; XChat gets ours.
 
+![XChat in a yore-pc frame: titlebar reads XChat: root @ buzz.internal /
+#yore (), close/min/max on the left, GTK menubar underneath. Still on
+#yore with Eric and root.](assets/xchat-reaches-buzz/xchat-yore-framed.png)
+
 ## What this is not
 
 It is not a compositor special-case, not a seeded click on Connect, not

@@ -7,6 +7,11 @@
  * numbers anywhere else; reference these vars so the layer contract is
  * enforced (windows always below taskbar, modals always above windows,
  * saver always above everything, etc.).
+ *
+ * Accent palettes are keyed by <html data-accent>, set from Appearance
+ * settings (js/accent-prefs.ts). "blue" and "multicolor" keep the :root
+ * defaults (the original designed look). Ids MUST stay in sync with
+ * ACCENT_SWATCHES in accent-prefs.ts.
  */
 :root {
   --c-accent: 40 70 140;
@@ -43,6 +48,36 @@
   --z-dialog:     100500;
   --z-saver:      100600;
 }
+
+:root[data-accent="purple"] {
+  --c-accent: 90 45 140;
+  --c-fg: 75 40 120;
+}
+:root[data-accent="pink"] {
+  --c-accent: 150 40 95;
+  --c-fg: 125 35 80;
+}
+:root[data-accent="red"] {
+  --c-accent: 150 40 45;
+  --c-fg: 125 35 40;
+}
+:root[data-accent="orange"] {
+  --c-accent: 160 85 30;
+  --c-fg: 130 70 25;
+}
+:root[data-accent="yellow"] {
+  --c-accent: 130 105 20;
+  --c-fg: 105 85 18;
+}
+:root[data-accent="green"] {
+  --c-accent: 25 105 55;
+  --c-fg: 20 85 45;
+}
+:root[data-accent="gray"] {
+  --c-accent: 70 78 88;
+  --c-fg: 55 60 68;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --c-accent: 120 180 255;
@@ -56,5 +91,34 @@
     --bg-button: #070e1a;
     --bg-input:  #0c1422;       /* form fields — pops against bg-window */
     --bg-scroll-track: #172232;
+  }
+
+  :root[data-accent="purple"] {
+    --c-accent: 185 145 255;
+    --c-fg: 210 185 255;
+  }
+  :root[data-accent="pink"] {
+    --c-accent: 255 145 195;
+    --c-fg: 255 190 220;
+  }
+  :root[data-accent="red"] {
+    --c-accent: 255 130 130;
+    --c-fg: 255 185 185;
+  }
+  :root[data-accent="orange"] {
+    --c-accent: 255 175 105;
+    --c-fg: 255 205 155;
+  }
+  :root[data-accent="yellow"] {
+    --c-accent: 255 220 110;
+    --c-fg: 255 235 170;
+  }
+  :root[data-accent="green"] {
+    --c-accent: 115 215 155;
+    --c-fg: 165 230 195;
+  }
+  :root[data-accent="gray"] {
+    --c-accent: 175 185 200;
+    --c-fg: 205 212 222;
   }
 }

@@ -5,6 +5,21 @@
       "label": "Core",
       "modules": [
         {
+          "path": "js/accent-prefs.ts",
+          "title": "accent-prefs",
+          "blurb": "System accent color.",
+          "exports": [
+            "DEFAULT_ACCENT",
+            "ACCENT_KEY",
+            "ACCENT_SWATCHES",
+            "parseAccentId",
+            "accentId",
+            "setAccent",
+            "applyStoredAccent",
+            "accentList"
+          ]
+        },
+        {
           "path": "js/activity.ts",
           "title": "activity",
           "blurb": "Local \"what is this user doing right now\" broker.",
@@ -928,7 +943,14 @@
           "path": "js/vfs/entries.ts",
           "title": "entries",
           "blurb": "Pure entry-shape mappers.",
-          "exports": ["appEntry", "wpEntry", "saverEntry"]
+          "exports": [
+            "appEntry",
+            "appEntries",
+            "formerAppAliases",
+            "formerAppPathRewrites",
+            "wpEntry",
+            "saverEntry"
+          ]
         },
         {
           "path": "js/vfs/host-mount.ts",

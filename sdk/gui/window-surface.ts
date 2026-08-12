@@ -1737,7 +1737,7 @@ export class WindowSurface extends Box {
     this.draggable({
       handle,
       ignore,
-      // Live pref (Display → Snap windows to grid). Default ON.
+      // Live pref (Appearance → Snap windows to grid). Default ON.
       snap: () => (snapEnabled() ? CELL : 0),
       cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
       onStart: (info) => {

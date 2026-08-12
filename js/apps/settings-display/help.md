@@ -1,6 +1,14 @@
-# Display
+# Appearance
 
-The Display control panel configures window effects and placement.
+The Appearance control panel sets the system accent color, window effects,
+and window placement.
+
+## Theme
+
+- **Color** — system-wide accent. Highlights, window chrome, selection, and
+  body text follow the chosen hue. **Blue** is the default (the original
+  look). **Multicolor** keeps that same designed palette. The choice
+  persists in this browser and applies immediately.
 
 ## Window effects
 

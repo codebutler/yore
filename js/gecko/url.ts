@@ -19,9 +19,10 @@ import {
   normalizePubkeyHex,
 } from "../vnet/yore6-addr.ts";
 import { sanitizeDnsLabel } from "../vnet/proxy/dns.ts";
+import { LOCAL_FILE_LABEL } from "../net-web/local-gateway-host.ts";
 
 /** Reserved host label for the file:// gateway under a proxy DNS zone. */
-export const LOCAL_FILE_HOST = "local";
+export const LOCAL_FILE_HOST = LOCAL_FILE_LABEL;
 
 export type DisplayUrl =
   | { kind: "yore"; hostname: string; path: string; pubkey?: string }

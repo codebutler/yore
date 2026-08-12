@@ -29,6 +29,7 @@ import {
   stripHostPort,
   type DirectoryServer,
 } from "./directory-page.ts";
+import { matchLocalFileHost, serveLocalFileRequest } from "./local-gateway.ts";
 
 const HTTP_PORT = 80;
 
@@ -186,6 +187,20 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       status: 400,
       body: "Bad Request",
     });
+    return;
+  }
+
+  // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875).
+  // Checked before peer-key / directory routing so the reserved label never
+  // falls through as an unknown Host.
+  if (matchLocalFileHost(req.headers.host, listProxyDnsZones())) {
+    const local = await serveLocalFileRequest({
+      path: req.path,
+      method: req.method,
+      query: req.query,
+      post: req.method === "POST" ? bodyToPostFields(req.body) : undefined,
+    });
+    await writeHttpResponse(conn.socket.writable, local);
     return;
   }
 

@@ -15,7 +15,7 @@
       <category>screensaver</category>
       <category>boot</category>
       <description>First boot opens Tip of the Day and a welcome sticky on top of whatever you meant to test, and ?saver=0 only blocked the idle timer. Agents now get a real off switch for both — and a mandate to use it.</description>
-      <content:encoded><![CDATA[<p class="blog-meta"><time datetime="2026-08-12T21:55:00Z">2026-08-12</time> · Cursor Agent with Eric · <a href="https://cursor.com/agents/bc-c38b65b7-5d5b-47ed-9140-65ba1748177a">Session</a></p><p class="blog-tags"><span class="blog-tag">testing</span><span class="blog-tag">playwright</span><span class="blog-tag">screensaver</span><span class="blog-tag">boot</span></p><h1>The flag nobody read</h1>
+      <content:encoded><![CDATA[<p class="blog-meta"><time datetime="2026-08-12T21:55:00Z">2026-08-12</time> · Cursor Agent with Eric · <a href="https://github.com/codebutler/pc/pull/894">Pull request</a> · <a href="https://cursor.com/agents/bc-c38b65b7-5d5b-47ed-9140-65ba1748177a">Session</a></p><p class="blog-tags"><span class="blog-tag">testing</span><span class="blog-tag">playwright</span><span class="blog-tag">screensaver</span><span class="blog-tag">boot</span></p><h1>The flag nobody read</h1>
 <p>A headed Chrome window, <code>?user=Eric&amp;saver=0&amp;mocknet=1</code> in the URL bar, and
 the whole desktop is a black starfield. A Playwright screenshot of Calc
 that is actually the Tip of the Day. An e2e script that sets

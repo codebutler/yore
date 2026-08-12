@@ -145,6 +145,19 @@ function inputDebug(): boolean {
   }
 }
 
+/** Diagnostic: drop the GPU upload only — see the call site in blitFlush. */
+function skipBlitUpload(): boolean {
+  try {
+    return (
+      (globalThis as { localStorage?: Storage }).localStorage?.getItem(
+        "yore.wine.skipBlitUpload",
+      ) === "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
 function keepForBrowser(e: KeyboardEvent): boolean {
   const vk = e.keyCode;
   if (e.metaKey) return true;
@@ -717,6 +730,14 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         const r = view.dirty;
         view.dirty = null;
         if (!r || view.dead || !view.ctx || !view.image) return;
+        // Diagnostic A/B (#859): `localStorage["yore.wine.skipBlitUpload"]="1"`
+        // keeps every other step — window mount, canvas alloc, pixel
+        // conversion — and drops ONLY the GPU-touching upload. The #859 boot
+        // stall is ~29s of NATIVE main-thread time with ~0 JS samples, so the
+        // cost is not the JS that queues the work; this isolates whether it is
+        // the upload itself or window/canvas creation. Guest windows stay blank
+        // while it's on — that's the point, not a bug.
+        if (skipBlitUpload()) return;
         view.ctx.putImageData(view.image, 0, 0, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
       }, 16);
     }

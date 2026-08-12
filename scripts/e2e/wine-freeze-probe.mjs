@@ -46,8 +46,11 @@ const CONTROL = args.includes("--control");
 // known-good boot. Use it when the in-guest probe can't start the target —
 // the host heartbeat alone still answers "is the desktop freezing".
 const NO_PROBE = args.includes("--no-probe");
+// --skip-upload: the A/B twin. Everything runs identically except the
+// GPU-touching putImageData, so a stall that survives it is NOT the upload.
+const SKIP_UPLOAD = args.includes("--skip-upload");
 const SECONDS = Number((args.find((a) => a.startsWith("--seconds=")) || "").split("=")[1] || 180);
-const TAG = CONTROL ? "control" : NO_PROBE ? "mirc" : "run";
+const TAG = (CONTROL ? "control" : NO_PROBE ? "mirc" : "run") + (SKIP_UPLOAD ? "-noupload" : "");
 const OUT = "/tmp/wine-freeze-probe";
 const REPO = new URL("../..", import.meta.url).pathname;
 await mkdir(OUT, { recursive: true });
@@ -120,14 +123,15 @@ const env = await page.evaluate(() => {
 });
 console.log("ENV", JSON.stringify(env));
 
-await page.evaluate(async () => {
+await page.evaluate(async (skipUpload) => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   localStorage.setItem("yore.wine.engine", "boxed");
   localStorage.setItem("yore.wine.bwBootTimeoutMs", "480000");
   localStorage.setItem("yore.wine.freezeWatch", "1");
+  if (skipUpload) localStorage.setItem("yore.wine.skipBlitUpload", "1");
   await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
   for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
-});
+}, SKIP_UPLOAD);
 await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
 await page.waitForSelector("yore-taskbar", { timeout: 60000 });

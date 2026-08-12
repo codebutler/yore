@@ -36,7 +36,6 @@
     "js/apps/wine/wine-worker-shell.ts",
     "js/apps/wine/rootless-host.ts",
     "js/apps/wine/engines/boxed/boxed-driver.ts",
-    "js/apps/amp/drum-synth.ts",
     "js/apps/page/index.ts",
     "js/apps/paint/index.ts",
     "js/apps/paint/share.ts",
